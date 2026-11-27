@@ -1,0 +1,6 @@
+{"file": ".trellis/tasks/11-26-web-android-rollout/research/baseline.md", "reason": "核对当前源码、环境和设计来源"}
+{"file": ".trellis/tasks/11-26-web-android-rollout/design.md", "reason": "总控、Web 设计链接和用户已确认的 Auth 选择"}
+{"file": ".trellis/tasks/11-26-web-android-rollout/research/02-Android-APK设计稿.md", "reason": "参考 Android 回跳、签名和分发原始设计"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "核对前后端和数据库的跨层边界"}
+{"file": ".trellis/spec/database/supabase/schema-and-object-conventions.md", "reason": "核对数据对象、命名和落位；实施前按基线导航阅读完整数据库契约"}
+{"file": ".trellis/spec/backend/app/logging-integration-planning.md", "reason": "应用项目日志、脱敏和终态门禁"}

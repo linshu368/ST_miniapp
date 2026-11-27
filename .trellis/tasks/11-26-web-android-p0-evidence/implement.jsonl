@@ -1,0 +1,6 @@
+{"file": ".trellis/tasks/11-26-web-android-rollout/research/baseline.md", "reason": "核对当前源码、环境和设计来源"}
+{"file": ".trellis/tasks/11-26-web-android-rollout/design.md", "reason": "总控、Web 设计链接和用户已确认的 Auth 选择"}
+{"file": ".trellis/tasks/11-26-web-android-rollout/research/02-Android-APK设计稿.md", "reason": "参考 Android 回跳、签名和分发原始设计"}
+{"file": ".trellis/spec/database/supabase/schema-and-object-conventions.md", "reason": "核对数据对象、命名和落位；实施前按基线导航阅读完整数据库契约"}
+{"file": ".trellis/spec/database/supabase/index.md", "reason": "沿数据库规范入口核对 registry、权限与环境差异"}
+{"file": ".trellis/spec/backend/app/modules/infrastructure/runtime-data-security.md", "reason": "定位鉴权、Supabase 和运行时配置入口与原有边界"}

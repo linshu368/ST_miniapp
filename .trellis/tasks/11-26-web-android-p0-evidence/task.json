@@ -1,0 +1,126 @@
+{
+  "id": "web-android-p0-evidence",
+  "name": "web-android-p0-evidence",
+  "title": "P0 三端基线与关键路径可行性",
+  "description": "验证 tgid、DB consumer、同站会话、真机回跳与 SSE",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": "backend",
+  "priority": "P1",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-11-26",
+  "completedAt": null,
+  "branch": "codex/trellis-web-android",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "11-26-web-android-rollout",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "只读源码和结构盘点、隔离试验及取证；产生报告和放行决定，无产品运行模块或正式发布改动。"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": [
+        "/auth/login",
+        "/characters",
+        "/creators/:id",
+        "/chats",
+        "/chat/:characterId",
+        "/profile"
+      ],
+      "apis": [
+        "GET /api/characters",
+        "GET /api/v1/conversations",
+        "GET /api/v1/conversations/:id",
+        "POST /api/v1/conversations/:id/messages",
+        "GET /api/auth/session"
+      ],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 3500
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 3500
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 500
+      },
+      "measurement": {
+        "source": "现有 Grafana/Faro/Sentry 与 Backend HTTP 指标，对齐 release/OS/surface；受控 TEST 和 Android 真机采样独立。",
+        "window": "发布前取同口径最近七天；TEST 记录设备/环境，发布后首 24 小时监测及七日按组比较，每关键组至少 200 有效样本再判定。"
+      },
+      "notes": "当前无可见的同口径样本，基线为 null。已上线 TG 在 P0 取实际样本；iOS 仅 H5 Safari 与 Telegram iOS，iOS 原生发行不在范围。现状账号/部署以 E1–E5 回溯。500ms 是后续 session 预算，现有业务 API 按各自 baseline；首 chunk 与首字保留独立口径。样本不足时不由实验推断生产。 低样本记录实际数量并延长观察。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "TEST tgid、共用 Auth、CORS、App Links 与 SSE 取证",
+        "各配置的非生产对照和候选上线门槛"
+      ],
+      "integration_points": [
+        "复用 packages/backend/src/platform/observability/http.ts HTTP 终态与 ALS",
+        "复用 packages/frontend/src/lib/perf 与既有 Faro/Sentry 口径",
+        "只复用验证环境的日志信号，临时证据放任务档且去敏"
+      ],
+      "events": [
+        {
+          "event": "operation.terminal",
+          "operation": "http.request",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "timed_out", "interrupted"],
+          "fields": [
+            "outcome",
+            "duration_ms",
+            "request_id",
+            "trace_id",
+            "http_status",
+            "public_error_code",
+            "span_id"
+          ]
+        },
+        {
+          "event": "operation.terminal",
+          "operation": "conversation.stream",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "failed", "timed_out", "cancelled", "interrupted"],
+          "fields": [
+            "outcome",
+            "duration_ms",
+            "request_id",
+            "trace_id",
+            "stage",
+            "public_error_code",
+            "surface"
+          ]
+        }
+      ],
+      "failure_paths": [
+        "OIDC/签名与身份字段缺失或不匹配",
+        "Admin 保留邮箱、Auth 配额与邮件副作用无法证明隔离",
+        "未验证 App Link、响应缓冲或无可见度量"
+      ],
+      "verification": [
+        "核对真实日志模板、摘要/一次终态、跨端 trace",
+        "P0 去敏 E1–E5 记录分别给出通过或阻断",
+        "读取历史指标仅保留无身份聚合"
+      ],
+      "correlation": "复用 HTTP ALS 的 request_id/trace_id/span_id 与 X-Request-Id/X-Trace-Id；客户端以有限 surface/OS/release 关联，原生生成短期匿名流程标识，后台批次各有独立上下文。",
+      "redaction": "固定字段白名单，{ err } 交既有安全投影；禁止原始邮箱、密码、OTP、授权码/state、initData、Cookie/Bearer、完整 URL/query、正文、媒体签名、设备身份及回放敏感字段。",
+      "alerting": "复用 Pino/observability 与现有告警规则，试点默认不启新增生产通知。安全错绑/越权和记账异常立即停止，429/超时/上游错误按渠道聚合并区分正常取消；通知投递失败不影响请求或归档。"
+    }
+  }
+}
