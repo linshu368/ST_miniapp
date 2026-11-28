@@ -1,7 +1,0 @@
-{"file": ".trellis/tasks/11-26-web-android-rollout/research/baseline.md", "reason": "核对当前源码、环境和设计来源"}
-{"file": ".trellis/tasks/11-26-web-android-rollout/design.md", "reason": "总控、Web 设计链接和用户已确认的 Auth 选择"}
-{"file": ".trellis/spec/frontend/app/architecture-routes-and-files.md", "reason": "保持现有 Next 路由职责并定位共享 UI"}
-{"file": ".trellis/spec/frontend/app/api-dataflow-and-state.md", "reason": "核对 Query/SSE、缓存隔离和现有 API"}
-{"file": ".trellis/spec/shared/contracts/api-contracts.md", "reason": "约束对外 DTO、旧消费者与 runtime schema"}
-{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "核对前后端和数据库的跨层边界"}
-{"file": ".trellis/spec/backend/app/logging-integration-planning.md", "reason": "应用项目日志、脱敏和终态门禁"}

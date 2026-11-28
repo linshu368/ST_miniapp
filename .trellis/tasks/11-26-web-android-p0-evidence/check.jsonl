@@ -1,4 +1,0 @@
-{"file": ".trellis/tasks/11-26-web-android-rollout/research/acceptance-matrix.md", "reason": "按统一矩阵检查跨端、账务、权限及回退"}
-{"file": ".trellis/spec/database/supabase/security-rls-and-grants.md", "reason": "核对跨域 RLS 与最小权限"}
-{"file": ".trellis/spec/backend/app/logging-integration-planning.md", "reason": "应用项目日志、脱敏和终态门禁"}
-{"file": ".trellis/spec/frontend/app/frontend-rules.md", "reason": "核对前端质量与平台边界，并按规则入口定位完整验证说明"}

@@ -1,6 +1,0 @@
-{"file": ".trellis/tasks/11-26-web-android-rollout/research/baseline.md", "reason": "核对当前源码、环境和设计来源"}
-{"file": ".trellis/tasks/11-26-web-android-rollout/research/acceptance-matrix.md", "reason": "按统一矩阵检查跨端、账务、权限及回退"}
-{"file": ".trellis/tasks/11-26-web-android-rollout/research/02-Android-APK设计稿.md", "reason": "参考 Android 回跳、签名和分发原始设计"}
-{"file": ".trellis/spec/database/supabase/migrations-and-rollbacks.md", "reason": "核对真实迁移和恢复证据"}
-{"file": ".trellis/spec/frontend/app/frontend-rules.md", "reason": "核对前端质量与平台边界，并按规则入口定位完整验证说明"}
-{"file": ".trellis/spec/backend/app/logging-integration-planning.md", "reason": "应用项目日志、脱敏和终态门禁"}
