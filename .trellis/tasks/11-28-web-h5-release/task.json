@@ -129,6 +129,7 @@
       "mode": "required",
       "scope": [
         "Web 邮箱、Telegram OIDC、产品会话和策略",
+        "产品注册、重发及找回邮件的可信根地址与配置失败停止",
         "共享页面、授权、恢复和 POST SSE",
         "Web TTZF 充值、VIP、回跳、查单与履约"
       ],
@@ -270,6 +271,7 @@
         }
       ],
       "failure_paths": [
+        "邮件回跳配置缺失或不在精确白名单时不创建主体、不调用发信；provider 拒绝或未知结果不回退默认地址、不自动重试",
         "保留邮箱与 Admin 隔离、模板/配额失败、认证超时或未知恢复、OAuth 拒绝或重复回调",
         "越权、串缓存、跨账号查单、内容/播放链接过期、断流/重试",
         "上游建单未知、付款取消或超时、丢失回跳、金额不符、通知重复和 Worker 查单冲突",
@@ -279,6 +281,7 @@
       "redaction": "先按结构允许字段投影，{ err } 使用现有脱敏。禁止邮箱、密码、OTP、state/code、initData、token、完整 URL/query、支付签名和地址、媒体凭据、正文及真实支付字段进入网络观测或 Replay。",
       "alerting": "复用既有 Pino 和支付告警，通过允许字段识别 Web 通道异常。发现错绑/重复扣款/权限越界立即停止；异常率和耗时走灰度看板，通知失败不影响现行支付或业务。",
       "verification": [
+        "扩展既有 email.test.ts 验证 signup/recovery 显式回跳、非法配置前置拒绝及发信失败；检查现有 auth.email.provider/HTTP 终态不输出邮件地址、token 或 URL",
         "pnpm lint:backend-logging；分别验证认证、策略、取消与失败阶段只输出受控字段",
         "TEST 验证支付回跳、错单、查单和重复通知的日志关联及一份账务结果",
         "核验浏览器、边缘、Railway、Faro、Sentry 和供应商调用错误没有敏感参数",

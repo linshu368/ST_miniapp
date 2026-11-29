@@ -9,6 +9,14 @@ export function requireEmailEnabled(): void {
     throw new ProductAuthError(503, 'AUTH_NOT_ENABLED', '邮箱登录暂未开放');
 }
 
+export function emailRedirectUrl(): string {
+  const config = getProductAuthConfig();
+  // The provider's project-wide Site URL may still belong to local development or Admin.
+  if (!config.webOrigin || !config.origins.includes(config.webOrigin))
+    throw new ProductAuthError(503, 'AUTH_NOT_ENABLED', '邮箱验证跳转地址未配置，请联系支持');
+  return `${config.webOrigin}/`;
+}
+
 export function assertProductOrigin(origin: string | undefined): void {
   const configured = getProductAuthConfig().origins;
   if (!origin || !configured.includes(origin))

@@ -3,6 +3,7 @@ import { getProductAuthConfig } from '../../platform/runtime-config.js';
 import { ProductAuthError } from './types.js';
 import { emailProvider, providerCall } from './provider.js';
 import { authRpc, findProductEmail, issueEmailSession } from './repository.js';
+import { emailRedirectUrl } from './settings.js';
 
 function reserved(email: string): boolean {
   return getProductAuthConfig().reservedEmails.some((value) => value.toLowerCase() === email);
@@ -18,6 +19,7 @@ function rejectCredentials(): never {
 
 export async function registerEmail(input: EmailCredentials): Promise<void> {
   if (reserved(input.email)) return;
+  emailRedirectUrl();
   const provider = emailProvider();
   const created = await providerCall('register', () =>
     provider.auth.admin.createUser({
@@ -36,11 +38,14 @@ export async function registerEmail(input: EmailCredentials): Promise<void> {
 
 export async function sendEmailCode(email: string, type: 'signup' | 'recovery'): Promise<void> {
   if (reserved(email) || !(await findProductEmail(email))) return;
+  const redirectTo = emailRedirectUrl();
   const provider = emailProvider();
   const result =
     type === 'signup'
-      ? await providerCall(type, () => provider.auth.resend({ type: 'signup', email }))
-      : await providerCall(type, () => provider.auth.resetPasswordForEmail(email));
+      ? await providerCall(type, () =>
+          provider.auth.resend({ type: 'signup', email, options: { emailRedirectTo: redirectTo } })
+        )
+      : await providerCall(type, () => provider.auth.resetPasswordForEmail(email, { redirectTo }));
   if (result.error)
     throw new ProductAuthError(503, 'AUTH_EMAIL_UNAVAILABLE', '邮件发送暂时不可用，请稍后重试');
 }

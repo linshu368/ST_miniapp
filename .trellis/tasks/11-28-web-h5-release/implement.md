@@ -10,6 +10,8 @@
 
 ## W1 双认证、权限和兼容迁移（10–15 人日）
 
+- 2026-11-29 邮件回跳专项：检查产品注册/重发/找回、Admin/CLI、OIDC/支付与本地 Supabase 配置；修复产品邮件调用未传回跳地址。扩展已有 email.test.ts，覆盖注册/重发/找回均携带可信根地址、配置缺失/非 HTTPS/白名单不匹配时不创建主体且不发信、provider 失败不降级/不重试。运行 product-auth 回归、Backend typecheck、日志/复杂度检查、全仓 typecheck 和适用构建。远端 TEST Site URL/精确 redirect allowlist 与新的真实邮件需分开验证；无管理能力时明确记录未变更，不把本地 config.toml 当远端配置。复用现有本地 UI 注册/恢复流程，无新脚本。
+
 - W0 的合格证据提交后依序落 shared DTO/schema → 只增对象与 ACL → empty tgid consumer 验证 → 兼容扩展 → Web 邮箱和 Telegram OIDC。定义 PostgreSQL 并发、守卫、索引和 TTL 清理，签收空密码、Otp、state、租期与 stale result。
 - 将选定的通用业务 handler 迁到可信 UUID，保留 TG/Bot/Admin 原入口。分项验证两账号同 Telegram ID、邮箱独立、隔离 Win/Chrome/Safari Cookie、找回栅栏、账号切换、不混用 session、角色/资料/媒体与支付归属。后台回调和账务不因 session 模式改变。
 - 以 Web Telegram、原 Mini App 和 Web 邮箱做成对验收。验证两个入口对同一 Telegram 账号读写同一 UUID，邮箱与任一 Telegram 账号的私有资源相互拒绝。检查后端不会采用请求参数里的 Telegram ID 来解析身份。复用 [账号和内容验收](research/account-boundary.md) 的 I1–I5 并保存双向和并发证据。

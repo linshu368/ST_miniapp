@@ -1,6 +1,6 @@
 # Web/H5 接入与验收
 
-2026-11-29 本地候选，任务为 `.trellis/tasks/11-28-web-h5-release`。数据库迁移尚未在 TEST/生产执行，Web 邮箱、OIDC 和支付均默认关闭；本文的实现说明不代表已发布或已通过真实供应商验收。
+2026-11-29，任务为 `.trellis/tasks/11-28-web-h5-release`。初始候选的邮箱、OIDC 和支付均默认关闭；后续 TEST 配置与状态以本文部署记录为准，尚未签收生产发布或真实供应商验收。
 
 ## 入口与构建
 
@@ -29,6 +29,23 @@ Web 手机保持现有导航和操作顺序；宽屏主内容居中限宽，登�
 
 ## 部署配置与顺序
 
+### 2026-11-29 独立 Web 测试部署
+
+后续默认开发身份问题已修复：`pr-1273` 开启邮箱认证时仍保留开发免登录，导致无 Cookie/Telegram 凭据的 `/api/auth/session` 返回 Dev 身份，前端据此跳过登录页。已关闭目标环境的开发绕过；部署 `e596da85-0dc3-4725-bf96-f6972c5ebd87` SUCCESS，单副本在线，无告警。修复后以 Web 精确 Origin、无任何身份凭据的 HTTPS 请求验证 session=401、capabilities/client-policy 的 email=true/telegram=false。后端既有鉴权与产品会话回归共 18 项通过；本地既有 Web 匿名直链、注册验证/找回流程在 390/320/1440px 共 6 项通过。未修改产品代码或用户数据；刷新网页后丢弃旧客户端会话缓存。在线浏览器控制不可用、当前 Vercel 连接无该项目访问权，因此没有把本地 UI 结果写成线上截图验收。
+
+本次根因属于跨层配置契约与远端验收缺口：前端的已登录分支符合 API 返回，但开启邮箱能力时未同步关闭开发绕过；仅验证能力接口无法发现匿名身份被注入。后续部署按匿名 session → 能力策略 → 登录表单 → 真实邮件/会话逐层验证，不修改开发种子 UUID、不另建登录页。现有 UI 场景继续用于重复验收，另保留在线无凭据检查；跨站 Cookie 与真实邮件尚未签收。
+
+- 团队：`3213527545-4308s-projects`；新项目：`st-miniapp-web`（`prj_aOo33bF2btiKYdIuw3XYTdxPGozE`）。原 Mini App 项目未修改。
+- 入口：https://st-miniapp-web.vercel.app ；Vercel production target 仅表示该项目主域名，后端仍是测试环境 Railway `pr-1273`（`98a977d8-f51d-4c22-a9d2-7304f76d59af`）。
+- 源码：`feat_web_android` 的 `5f7b2b03f5bdfa010ed1f5f244df4498c099e681`；部署 `dpl_DBV9pbqh3xqt7EX7xP3z6EAgMd7n`，状态 READY，构建约 26 秒。
+- 配置：仓库根、Other preset、Node 22；`pnpm install --frozen-lockfile` → `pnpm --filter @miniapp/frontend build:web` → `packages/frontend/dist-web`。公开 `NEXT_PUBLIC_API_URL` 在 production/preview/development 指向 https://stminiapp-pr-1273.up.railway.app 。
+- 该次为 API 指定 Git 提交部署，没有配置 Git 推送自动发布。API 未加载自定义文件名；`vercel.web.json` 的有限页面回退及缓存语义已在项目 Routing Rules 登记，版本 `39cb889a-b895-46c9-8b31-a90e5f271087`。后续维护须同步项目规则，或经 CLI 显式选择该文件。
+- 验证：本地 Web build 与 Frontend typecheck 通过；受保护访问下 `/`、`/auth/login`、`/profile/orders` 返回 200；真实 JS 资源 200 且包含指定后端地址，静态缓存一年；缺失 assets/API 返回 404；文档需重新验证。后端对新主域名返回精确 CORS Origin 和 credentials=true；未修改 Railway 变量。部署后 error/fatal runtime 日志查询无记录，仅静态站点不能据此断言浏览器没有错误。
+- Vercel 默认访问保护保留。后端 capabilities 实测 email=false、telegram=false；本轮未执行迁移、开启登录或修改支付设置。此前匿名 session 检查返回 Dev 身份，故仍按受保护测试环境处理；同站自定义域名、真实登录/REST/SSE/支付、Android/iOS P95 均未签收。
+- 恢复：新项目没有前一版本可回滚；发生异常时停止该项目访问或暂停项目，保留原 Mini App 与 Railway 服务。后续恢复到本次已知提交再验证，不能把测试主域名作为正式开放的验收证据。
+
+随后按用户要求同步 Railway `pr-1273` 的 Web Origin、白名单、Telegram/支付回跳、三项关闭开关和安全生成的状态加密密钥，共八项变量；未用空值覆盖 OIDC Client ID/Secret，也未复制 Bot Token 作为 OIDC 凭据。后续用户明确要求开启邮箱认证，仅更新邮箱开关；部署 `661225a4-d0e6-4aef-90c9-88cd40c0d783` 已 SUCCESS，单副本在线，无告警，HTTPS 能力接口返回 email=true、telegram=false，精确 CORS Origin 与 credentials=true 已复核。插件回读确认变量名存在，但 OAuth 不返回变量值；状态密钥不写入文档或源码。TEST 只读连接确认四张认证表及邮箱查找/签发 RPC 现已存在，本轮未执行迁移，也不据此推定完整迁移账本、SMTP 或真实登录验收完成。OIDC/Web 支付仍关闭；默认托管域名跨站与 SameSite=Lax 的限制仍需解决。需要停止新邮箱认证时关闭邮箱开关并重新部署，保留已有身份、会话和在途业务数据。
+
 2026-11-29 用户确认：Web/H5 统一部署到新的独立 Vercel 项目，继续复用同一环境的 Railway Backend 及其 Supabase/业务服务。Web 独立管理项目和域名，Telegram Mini App 沿用原项目与入口。具体 Vercel 项目名称、Web/API 域名及发布分支后续确定；本次仅记录该部署安排，仍按用户要求保留本地改动。
 
 Vercel Web 构建时显式设置公开 NEXT_PUBLIC_API_URL 为对应环境 Railway API 的 HTTPS 地址。正式登录要求 Web/API 使用同站自定义域名；Railway Backend 将 Web 的精确 Origin 加入 WEB_AUTH_ORIGINS，并设置 WEB_ORIGIN、OIDC callback 和 Web 支付 return preset。默认 vercel.app 与 up.railway.app 的页面连通不等于当前 SameSite=Lax 产品 Cookie 已可用于跨站请求，必须按现有门禁实际验证登录、REST/SSE 和回跳。
@@ -51,6 +68,16 @@ Supabase signup/recovery 邮件须包含可供本页面输入的 OTP，同时验
 Web TTZF preset 固定为 Backend `/api/payment/return/web`，回跳只导向受鉴权订单页，不确认付款。建单、通知、主动查单、Worker、钱包和 VIP 仍走现有权威。单独关闭 Web 新单后，旧单查询和可信通知继续工作。
 
 ## 可重复验证与未完成证据
+
+### 邮件回跳地址修复（2026-11-29，本地未发布）
+
+根因：注册后的 signup 邮件和重发共用 sendEmailCode，但原 resend 未传 options.emailRedirectTo；恢复邮件原 resetPasswordForEmail 也未传 redirectTo。Supabase 会使用项目 Site URL，因而可能把用户带到 localhost；本次没有读取远端 Auth 管理配置，不能把邮件中的地址写成已核实的配置实况。
+
+本地修复：settings.emailRedirectUrl 仅从现有 runtime-config 取 Web Origin，并要求它属于精确 HTTPS 产品白名单，返回根路径；两类 SDK 调用显式使用它。注册在创建未确认主体之前检查配置；发送时同样检查，不向默认地址降级，也不增加外呼或重试。无新增表、凭据存储或公开接口，Admin/CLI、Telegram OIDC 和支付回跳保持原边界。保留原有 auth.email.provider 与 HTTP 终态事件，只记录阶段/结果/错误分类，不记录邮件、token 或回跳 URL。
+
+TEST 部署前在 Supabase Auth → URL Configuration 将 Site URL 指向当前 Web 根地址，并把相同根地址加入 Redirect URLs；保留现有 Admin 地址和其他确有消费者的地址，不用跨项目通配符。当前目标为 https://st-miniapp-web.vercel.app/ 。Supabase 插件没有 Auth 配置管理工具，本地没有管理 token，浏览器控制也不可用，因此本次未修改此远端设置，亦未提交或部署本地补丁。先完成精确 allowlist 再发布 Backend，之后由用户重发新的确认/恢复邮件核验；旧邮件的链接不会被自动修改。本次未发送真实邮件、未打开或保存用户提供的一次性凭据。
+
+同类排查：本地 supabase/config.toml 的 loopback Site URL 服务本地开发，不能当托管 TEST 配置；platform/config 的 frontendUrl 默认值只在未配置时提供开发/CORS来源；generation/upstream 的 HTTP-Referer 是模型请求头，不生成 Auth 邮件。Admin CLI 的 generateLink 在服务端立即兑换且不发邮件，不迁移到产品回跳逻辑。仓库产品发信调用均已覆盖；邮件模板仍需保留 OTP 及现有 Admin 流程，链接点击确认不等于签发产品 Cookie 会话。
 
 本地预览复用 `pnpm preview:ui:web`；登录、手机/窄屏/桌面使用 `pnpm test:ui:web`。`ST_WEB_REGRESSION=true` 可复用已有聊天、大厅、个人中心、充值与影像分组；Next 无 JS 文档壳及 Telegram 原生返回保留在原 Mini App 分组，浏览器根入口另有明确断言。
 

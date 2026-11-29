@@ -10,10 +10,13 @@ const mocks = vi.hoisted(() => ({
   issue: vi.fn(),
   rpc: vi.fn(),
   reserved: false,
+  webOrigin: 'https://web.example.invalid',
 }));
 vi.mock('../../platform/runtime-config.js', () => ({
   getProductAuthConfig: () => ({
     reservedEmails: mocks.reserved ? ['reserved@example.invalid'] : [],
+    webOrigin: mocks.webOrigin,
+    origins: ['https://web.example.invalid'],
   }),
 }));
 vi.mock('./provider.js', () => ({
@@ -40,6 +43,7 @@ const subject = { subject: 'synthetic-subject', credential_version: 2, recovery_
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.reserved = false;
+  mocks.webOrigin = 'https://web.example.invalid';
   mocks.find.mockResolvedValue(subject);
   mocks.create.mockResolvedValue({ data: { user: { id: subject.subject } }, error: null });
   mocks.resend.mockResolvedValue({ error: null });
@@ -67,7 +71,52 @@ describe('email provider and Admin boundary', () => {
       email_confirm: false,
       app_metadata: { product_realm: 'web' },
     });
-    expect(mocks.resend).toHaveBeenCalledWith({ type: 'signup', email: input.email });
+    expect(mocks.resend).toHaveBeenCalledWith({
+      type: 'signup',
+      email: input.email,
+      options: { emailRedirectTo: 'https://web.example.invalid/' },
+    });
+  });
+  it('uses the configured Web root for both signup resends and password recovery', async () => {
+    await sendEmailCode(input.email, 'signup');
+    expect(mocks.resend).toHaveBeenCalledWith({
+      type: 'signup',
+      email: input.email,
+      options: { emailRedirectTo: 'https://web.example.invalid/' },
+    });
+    await sendEmailCode(input.email, 'recovery');
+    expect(mocks.reset).toHaveBeenCalledWith(input.email, {
+      redirectTo: 'https://web.example.invalid/',
+    });
+  });
+  it.each([
+    '',
+    'http://localhost:3000',
+    'https://unlisted.example.invalid',
+    'https://web.example.invalid/',
+  ])(
+    'rejects redirect configuration %s before creating an identity or sending mail',
+    async (origin) => {
+      mocks.webOrigin = origin;
+      await expect(registerEmail(input)).rejects.toMatchObject({
+        status: 503,
+        code: 'AUTH_NOT_ENABLED',
+      });
+      await expect(sendEmailCode(input.email, 'signup')).rejects.toMatchObject({ status: 503 });
+      await expect(sendEmailCode(input.email, 'recovery')).rejects.toMatchObject({ status: 503 });
+      expect(mocks.create).not.toHaveBeenCalled();
+      expect(mocks.resend).not.toHaveBeenCalled();
+      expect(mocks.reset).not.toHaveBeenCalled();
+    }
+  );
+  it('does not retry or fall back to the default address when the provider rejects a mail', async () => {
+    mocks.resend.mockResolvedValueOnce({ error: { code: 'unexpected_failure' } });
+    await expect(sendEmailCode(input.email, 'signup')).rejects.toMatchObject({
+      status: 503,
+      code: 'AUTH_EMAIL_UNAVAILABLE',
+    });
+    expect(mocks.resend).toHaveBeenCalledOnce();
+    expect(mocks.reset).not.toHaveBeenCalled();
   });
   it('does not create or send mail to a reserved Admin address', async () => {
     mocks.reserved = true;

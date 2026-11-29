@@ -18,6 +18,8 @@
 
 ## 双认证与演进
 
+2026-11-29 邮件回跳修复补充（用户要求）：复用 `getProductAuthConfig` 的 Web Origin/精确白名单、`settings.ts` 和现有邮箱 provider；注册及重发 signup 显式传 `options.emailRedirectTo`，recovery 显式传 `redirectTo`，均为可信 Web 根地址。配置不在白名单时在创建主体/发送邮件前以固定 503 停止，禁止回退到 Supabase Site URL、FRONTEND_URL 或请求参数。无新增依赖、文件、状态源、数据库或公开 API；原 5 秒外呼、有限限频、来源/Admin 隔离、OTP 与恢复栅栏保持，发送未知结果不重放。无新并发/事务/补偿需求，注册前校验避免配置错误留下新主体；沿现有 HTTP 终态和 auth.email.provider 记录阶段/结果，不记录邮箱、凭据或回跳参数。部署前单独确认 TEST Auth 的 Site URL/Redirect URLs，保留 Admin 地址；先放行精确 Web 根地址，再部署 Backend。只修本地代码不代表远端管理配置已生效，旧邮件不自动改变；验证用新邮件，不使用用户贴出的凭据。移动页面/API 沿任务现有 P95 声明，无新增网络调用；回退停止受影响发信并保留已有身份，不恢复错误回跳。
+
 1. 在 packages/shared/src/api 定义产品 auth/session、Web 平台策略和兼容扩展后的支付 DTO。现存 TG guard 与 handler 保留入口。通用业务通过可信 Principal 的业务 UUID 调用原 repo/usecase；拒绝混合凭据，optional auth 只在缺少凭据时视为匿名。Admin、Bot、内部 webhook 按已有独立规则，产品凭据和 Supabase 用户标记不能赋予管理权限。
 2. Web 服务端提供 POST /api/auth/email/register、resend、verify、login、recovery/start、recovery/confirm，GET /api/auth/session，POST /api/auth/logout。注册/重发/找回防归属枚举；成功/已存在根据接口约定返回一致确认。只在邮箱验证及密码登录成功后按受信 subject 映射业务账号。去掉 TG 专属赠送依赖并保留经实际配置校验的通用畅聊、签到、会员等权益。验证无资格、余额不足、套餐已下架、限额到顶的现有错误与 UI 行为。
 3. 共用项目试验先用受控 Admin、保留邮箱和非产品历史账号。产品入口先在受限 Backend 校验保留规则和已知 Auth 来源。产品来源标记只由服务端写受保护的 app_metadata，Auth 用户已有但无产品来源时保持原类型。校验 Admin 作者的角色/环境、本项目 Admin UI/CLI 与邮件、配额、公开自助恢复路径。拟先试服务端创建未确认产品账号，再验证 OTP 重发及校验；生产 Auth 配置变化按单独 diff 审核，相关能力隔离失败则保持关闭。每次调用有 deadline 与分类错误，外呼未知或 OTP 被消费时不给自动重试入口。厂商协议参见 [密码登录](https://supabase.com/docs/guides/auth/passwords) 和 [邮件模板](https://supabase.com/docs/guides/auth/auth-email-templates)。

@@ -1,5 +1,9 @@
 # ST_miniapp
 
+2026-11-29 邮箱回跳修复（本地未发布）：产品注册/重发验证与找回密码显式使用白名单中的 Web Origin 根地址，缺配置时在建号/发信前停止，避免回退到 Supabase 的 localhost Site URL。TEST Auth 控制台仍须核对 Site URL 与精确 Redirect URLs；本地修复不代表远端配置已更改，详见 [邮件回跳说明](docs/web-h5-release.md#邮件回跳地址修复2026-11-29本地未发布)。
+
+2026-11-29 Web 测试部署：独立 Vercel 项目 `st-miniapp-web` 已部署提交 `5f7b2b03`，入口为 https://st-miniapp-web.vercel.app ，后端为 Railway `pr-1273`。保留 Vercel 默认访问保护；已按用户要求开启 TEST 邮箱认证，OIDC/Web 支付仍关闭，未签收真实登录、支付或生产发布。部署及恢复证据见 [Web/H5 运行说明](docs/web-h5-release.md#2026-11-29-独立-web-测试部署)。
+
 2026-11-29 Web/H5 本地候选：同包 Vite Web 装配、邮箱注册/验证/登录/恢复、Telegram 自动入口和站外 OIDC、私有缓存隔离及 Web 支付回跳正在按任务验收；真实环境迁移、邮件/支付和发布尚未签收。构建使用 `pnpm --filter @miniapp/frontend build:web`，固定本地验收使用 `pnpm preview:ui:web` / `pnpm test:ui:web`。独立 Web 配置为 `vercel.web.json`，`.nvmrc`/Docker 配方已对齐 Node 22，尚未验证远端镜像。部署配置、开关和恢复见 [Web/H5 运行说明](docs/web-h5-release.md)。
 
 2026-11-26 Relay 迁移 CI 修正（本地候选）：移除两份 SQL 与验证脚本的 13 处旧 schema 引用，仅使用 `analytics`；legacy guard 与现有 PG17 回归通过。生产/TEST 结构已只读核对，未重跑迁移或改账本，见[执行边界](docs/relay-providers.md#迁移验证与恢复)。

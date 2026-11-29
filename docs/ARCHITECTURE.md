@@ -1,5 +1,11 @@
 # ST_miniAPP 架构说明
 
+2026-11-29 邮件回跳候选：Backend product-auth 经 runtime-config 获取可信 Web Origin，注册/重发与恢复分别显式传入 Supabase 的 emailRedirectTo/redirectTo；无效配置在外呼/建号前拒绝。Supabase Auth 的全局 Site URL 与精确 redirect allowlist 属独立部署配置，不能从本地 supabase/config.toml 推定远端状态。本次代码未发布、Auth 管理配置未变更，参见 [运行说明](web-h5-release.md)。
+
+2026-11-29 TEST 配置更新：Railway `pr-1273` 已同步独立 Web 的 Origin、认证/支付回跳及状态加密配置，并按用户要求开启邮箱认证；最新部署 SUCCESS、单副本在线，capabilities 返回 email=true、telegram=false。TEST 认证表和邮箱 RPC 已只读确认存在，本轮未执行迁移；SMTP、跨站 Cookie 和真实登录尚未验收。以下本地候选及首次部署关闭开关的描述保留为历史记录，当前证据见 [运行说明](web-h5-release.md)。
+
+2026-11-29 远端状态补充：独立 Vercel `st-miniapp-web` 已以 Node 22 构建提交 `5f7b2b03`，浏览器 API 指向 Railway `pr-1273`。Web 静态部署已 READY，页面路由和缓存由独立项目 Routing Rules 配置；原 Mini App 项目未修改。认证开关、同站 Cookie、迁移及真实业务验收仍不能由静态部署结果推定完成，详见 [部署记录](web-h5-release.md#2026-11-29-独立-web-测试部署)。
+
 2026-11-29 Web/H5 本地候选：Frontend 增加 Vite 浏览器装配并复用既有页面，Next Mini App 的公开启动壳及原 initData 验签保留。Backend 增加独立产品 Cookie、邮箱 Auth subject 映射、TG OIDC 原 UUID 映射和公开端策略；普通业务按 UUID，TG 证据接口单独限制。独立静态 Web 使用 `vercel.web.json`，Node 22 配方及 Railway Web 变量声明已同步但未远端应用。两份 app_core 兼容迁移、支付 preset、默认关闭的功能和未签收发布证据见 [运行说明](web-h5-release.md)。新增身份不代表 TEST/生产已迁移或已开放。
 
 2026-11-26 Relay schema guard 修正（本地候选）：两份 11-24 SQL 与原验证脚本统一要求当前 `analytics`，移除旧布局回退，运行时代码与数据库形状不变。Supabase MCP 分别确认生产/TEST 已有 relay 扩展且旧 schema 已删除；本轮未执行远端 SQL，已执行迁移不可因 CI 修复重跑或覆盖 checksum。见[运行说明](relay-providers.md#迁移验证与恢复)。

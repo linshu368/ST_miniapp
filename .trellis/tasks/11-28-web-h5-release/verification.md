@@ -1,5 +1,9 @@
 # Web/H5 实施与验收记录
 
+2026-11-29 邮件回跳本地修复：signup resend 与 recovery 原来均省略 SDK 回跳参数，已改为 runtime-config 中精确白名单 Web Origin 的根地址，缺失/非法地址在建号与发送前拒绝。扩展既有 email.test.ts 六项回归，无新测试文件；product-auth 4 文件/40 项及 Backend 全量非 integration 198 文件/2202 项通过，pnpm -r typecheck、Web build、backend logging guard、complexity、日志规划门禁及 Prettier 通过。复杂度、Browserslist/Tailwind/HLS chunk 仅有原有警告。本次没有新数据库对象或迁移；未提交、push、部署后端、修改远端 Auth URL 或发送真实邮件。当前工具缺 Auth 配置管理能力/管理凭据且浏览器连接不可用，TEST Site URL/精确 Redirect URLs 和新邮件仍待验证。已排查产品注册/重发/恢复、CLI/Auth 及仓库 localhost 引用，结论见 docs/web-h5-release.md 邮件回跳说明；未使用或保存用户提供的一次性验证链接。
+
+2026-11-29 后续 TEST 配置修复：Web 指向 `pr-1273`，邮箱能力开启后仍因开发免登录返回 Dev 身份。已在该环境关闭绕过，部署 `e596da85-0dc3-4725-bf96-f6972c5ebd87` SUCCESS，单副本在线。在线无凭据 session 返回 401，邮箱能力与 Web client-policy 仍开启，原测试身份不再自动注入；不改用户数据。既有 backend auth/product-auth 回归 18 项、本地 Web 手机/窄屏/桌面登录与注册恢复回归 6 项通过。Vercel 连接权限和浏览器控制仍阻止直接线上页面观测，真实邮件与跨站 Cookie 未签收。此记录更新下方早期候选与等待部署的历史状态；详细发布证据见 `docs/web-h5-release.md`。
+
 2026-11-29，工作分支 `feat_web_android`，本地候选。任务保持 `in_progress`，未提交、未 push、未部署；TEST/生产未执行新迁移，邮箱/OIDC/Web 新单默认关闭。以下结果来自本地源码与虚构 fixture，不代表 AC1–AC5 已全部签收。
 
 2026-11-29 用户在提交/推送及 TEST 验收授权问题中明确选择「先保留本地改动」。本轮只交付当前工作区，不提交、push、创建 PR 或进行远端迁移/部署；后续外部发布步骤需新的明确授权。现有检查结果保留，任务不因本地候选通过而标记完成。
