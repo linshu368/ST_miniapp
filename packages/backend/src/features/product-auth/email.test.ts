@@ -118,6 +118,31 @@ describe('email provider and Admin boundary', () => {
     expect(mocks.resend).toHaveBeenCalledOnce();
     expect(mocks.reset).not.toHaveBeenCalled();
   });
+  it.each(['signup', 'recovery'] as const)(
+    'preserves upstream rate limiting for %s without exposing provider details or retrying',
+    async (type) => {
+      const send = type === 'signup' ? mocks.resend : mocks.reset;
+      for (const error of [
+        { status: 429 },
+        { code: 'over_email_send_rate_limit' },
+        { code: 'over_request_rate_limit' },
+      ]) {
+        send.mockClear();
+        send.mockResolvedValueOnce({
+          error: { ...error, message: 'synthetic private provider details' },
+        });
+        const result = sendEmailCode(input.email, type);
+        await expect(result).rejects.toMatchObject({ status: 429, code: 'RATE_LIMITED' });
+        await expect(result).rejects.not.toThrow('synthetic private provider details');
+        await expect(result).rejects.toThrow(
+          'code' in error && error.code === 'over_email_send_rate_limit'
+            ? '邮件发送额度已用尽'
+            : '邮件发送过于频繁'
+        );
+        expect(send).toHaveBeenCalledOnce();
+      }
+    }
+  );
   it('does not create or send mail to a reserved Admin address', async () => {
     mocks.reserved = true;
     await registerEmail({ ...input, email: 'reserved@example.invalid' });

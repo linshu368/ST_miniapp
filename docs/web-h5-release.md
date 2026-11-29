@@ -69,7 +69,9 @@ Web TTZF preset 固定为 Backend `/api/payment/return/web`，回跳只导向受
 
 ## 可重复验证与未完成证据
 
-### 邮件回跳地址修复（2026-11-29，本地未发布）
+### 邮件回跳地址修复（2026-11-29）
+
+后续实况覆盖下方初次本地交付记录：回跳修复已提交为 b1d26558，并成功部署到 pr-1273（a223ca9c-355c-4be0-8502-b3a9345d7a94）。首次远端合成无效 token 探测中，默认回跳和显式 Web 根地址均返回 localhost；用户修改配置后，再次同类探测已返回 Web 根地址。探测仅使用固定无效值且不跟随跳转，没有使用真实验证链接、创建会话、发送邮件或修改账号；结果证明回跳策略，不能代替新邮件端到端验证。本轮未直接修改远端 Auth 管理配置。
 
 根因：注册后的 signup 邮件和重发共用 sendEmailCode，但原 resend 未传 options.emailRedirectTo；恢复邮件原 resetPasswordForEmail 也未传 redirectTo。Supabase 会使用项目 Site URL，因而可能把用户带到 localhost；本次没有读取远端 Auth 管理配置，不能把邮件中的地址写成已核实的配置实况。
 
@@ -78,6 +80,12 @@ Web TTZF preset 固定为 Backend `/api/payment/return/web`，回跳只导向受
 TEST 部署前在 Supabase Auth → URL Configuration 将 Site URL 指向当前 Web 根地址，并把相同根地址加入 Redirect URLs；保留现有 Admin 地址和其他确有消费者的地址，不用跨项目通配符。当前目标为 https://st-miniapp-web.vercel.app/ 。Supabase 插件没有 Auth 配置管理工具，本地没有管理 token，浏览器控制也不可用，因此本次未修改此远端设置，亦未提交或部署本地补丁。先完成精确 allowlist 再发布 Backend，之后由用户重发新的确认/恢复邮件核验；旧邮件的链接不会被自动修改。本次未发送真实邮件、未打开或保存用户提供的一次性凭据。
 
 同类排查：本地 supabase/config.toml 的 loopback Site URL 服务本地开发，不能当托管 TEST 配置；platform/config 的 frontendUrl 默认值只在未配置时提供开发/CORS来源；generation/upstream 的 HTTP-Referer 是模型请求头，不生成 Auth 邮件。Admin CLI 的 generateLink 在服务端立即兑换且不发邮件，不迁移到产品回跳逻辑。仓库产品发信调用均已覆盖；邮件模板仍需保留 OTP 及现有 Admin 流程，链接点击确认不等于签发产品 Cookie 会话。
+
+### 发信限流（2026-11-29，提示补丁本地未发布）
+
+Railway pr-1273 日志：北京时间 18:40:59、18:44:27 的 provider 请求返回 200；18:45:50、18:45:57 返回 429。仅投影时间、operation、stage、status、耗时和结果，日志没有邮箱，不能把所有事件绑定到某个用户。现有 sendEmailCode 把一切 provider 错误转换成 503，已在本地修复：429/已知发送频率或额度限制返回现有 RATE_LIMITED 与固定文案；其他错误保留 503，原超时、无重试与账号保护保持。不解析上游 message，不猜测 Retry-After 或恢复时间。
+
+用户尚不确定 SMTP 类型，当前连接无法读取 Auth 管理配置，所以具体冷却/小时额度仍未知；默认服务当前官方限额为每小时两封，不代表本项目已核实采用该配置。检查 TEST Auth → Rate Limits 和 SMTP，按实际服务配额处理，不能通过持续重发、自动扩额或换账号绕过限制。扩展既有 signup/recovery 回归验证三类限流、原文不泄漏和单次调用；product-auth 42 项、Backend typecheck、日志/复杂度与规划门禁通过。没有为排障重发真实邮件，也未发布此提示补丁。
 
 本地预览复用 `pnpm preview:ui:web`；登录、手机/窄屏/桌面使用 `pnpm test:ui:web`。`ST_WEB_REGRESSION=true` 可复用已有聊天、大厅、个人中心、充值与影像分组；Next 无 JS 文档壳及 Telegram 原生返回保留在原 Mini App 分组，浏览器根入口另有明确断言。
 

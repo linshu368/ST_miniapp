@@ -128,12 +128,15 @@
       "schema_version": 1,
       "mode": "required",
       "scope": [
+        "TEST Resend SMTP 配置同步、13 类中文认证/安全模板与私密发件人入口",
         "Web 邮箱、Telegram OIDC、产品会话和策略",
         "产品注册、重发及找回邮件的可信根地址与配置失败停止",
+        "产品发信上游 429/已知限流码的受控错误分类",
         "共享页面、授权、恢复和 POST SSE",
         "Web TTZF 充值、VIP、回跳、查单与履约"
       ],
       "integration_points": [
+        "Auth 配置脚本只输出 target/phase/changed_field_names/template_count/http_status，离线 CLI 与运行时日志分离；应用发信复用现有 provider/HTTP 终态",
         "复用 Backend platform/observability/http.ts 的 Pino/ALS HTTP 终态与现有请求关联",
         "支付沿用 RechargeUseCase、PaymentOperationEvents、PaymentSettlement 和现有 Worker 与消息告警",
         "前端复用 lib/perf、Faro/Sentry 和媒体事件的有界投影"
@@ -271,6 +274,8 @@
         }
       ],
       "failure_paths": [
+        "配置同步缺管理凭据、受限 Resend key、生产目标、配置漂移或写超时停止；不重试 PATCH，不执行用户密钥文件，不输出配置响应正文，不自动发送验收邮件",
+        "Supabase 发信 429/额度或发送频率限制返回现有 RATE_LIMITED，不透传上游原文，不重试、不删已创建账号，其他发信失败保留 503",
         "邮件回跳配置缺失或不在精确白名单时不创建主体、不调用发信；provider 拒绝或未知结果不回退默认地址、不自动重试",
         "保留邮箱与 Admin 隔离、模板/配额失败、认证超时或未知恢复、OAuth 拒绝或重复回调",
         "越权、串缓存、跨账号查单、内容/播放链接过期、断流/重试",
@@ -281,6 +286,8 @@
       "redaction": "先按结构允许字段投影，{ err } 使用现有脱敏。禁止邮箱、密码、OTP、state/code、initData、token、完整 URL/query、支付签名和地址、媒体凭据、正文及真实支付字段进入网络观测或 Replay。",
       "alerting": "复用既有 Pino 和支付告警，通过允许字段识别 Web 通道异常。发现错绑/重复扣款/权限越界立即停止；异常率和耗时走灰度看板，通知失败不影响现行支付或业务。",
       "verification": [
+        "Node 配置工具回归验证 TEST 隔离、无写 plan/preview、秘密脱敏、13 类模板变量/用途、SMTP 写后回读和漂移拒绝；真实收件与 Admin 邮件另验",
+        "既有 email.test.ts 对 signup/recovery 验证 429 与已知限流码分类、无敏感原文、单次发信；在线日志仅核对 upstream_status，不为排障重复发邮件",
         "扩展既有 email.test.ts 验证 signup/recovery 显式回跳、非法配置前置拒绝及发信失败；检查现有 auth.email.provider/HTTP 终态不输出邮件地址、token 或 URL",
         "pnpm lint:backend-logging；分别验证认证、策略、取消与失败阶段只输出受控字段",
         "TEST 验证支付回跳、错单、查单和重复通知的日志关联及一份账务结果",

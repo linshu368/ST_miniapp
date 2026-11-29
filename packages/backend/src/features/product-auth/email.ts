@@ -46,6 +46,18 @@ export async function sendEmailCode(email: string, type: 'signup' | 'recovery'):
           provider.auth.resend({ type: 'signup', email, options: { emailRedirectTo: redirectTo } })
         )
       : await providerCall(type, () => provider.auth.resetPasswordForEmail(email, { redirectTo }));
+  if (
+    result.error &&
+    (result.error.status === 429 ||
+      ['over_email_send_rate_limit', 'over_request_rate_limit'].includes(result.error.code ?? ''))
+  )
+    throw new ProductAuthError(
+      429,
+      'RATE_LIMITED',
+      result.error.code === 'over_email_send_rate_limit'
+        ? '邮件发送额度已用尽，请稍后再试或联系支持'
+        : '邮件发送过于频繁，请稍后再试'
+    );
   if (result.error)
     throw new ProductAuthError(503, 'AUTH_EMAIL_UNAVAILABLE', '邮件发送暂时不可用，请稍后重试');
 }

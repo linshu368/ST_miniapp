@@ -22,6 +22,8 @@ pnpm --filter @miniapp/backend test
 
 ## 部署与验收
 
+- 发信失败先核对目标环境 upstream_status；Supabase 429/已知发信限流码必须保留现有 RATE_LIMITED 与固定中文提示，不能统一伪装 503 或透传 provider message。区分发送冷却、项目额度和 SMTP 服务限制，不根据单次 429 假定恢复时间，不自动重试或放宽配额；日志仅记录已有阶段/状态/分类，排障不重复发邮件。默认服务的官方限额不等于项目实测配置，需单独查看对应 Auth Rate Limits/SMTP。
+
 - 产品邮件必须显式传入由可信 Web Origin 得到的根回跳地址：signup/resend 使用 options.emailRedirectTo，recovery 使用 redirectTo；不得依赖全局 Site URL 或直接信任请求来源。目标 Origin 必须在产品白名单中，配置错误在创建主体/发信前拒绝。部署前核对对应 TEST/生产 Auth 的 Site URL 和精确 Redirect URLs，并保留 Admin 原地址；无效 provider allowlist 可能使显式地址仍回退默认 Site URL，mock 单测不能证明远端配置。不要为修复托管地址而覆盖本地 Supabase 的开发 site_url，不使用用户贴出的验证链接做探测。
 
 - Web 邮箱真实验收必须关闭目标环境的开发免登录，并用不带 Cookie、Authorization 或 X-Init-Data 的请求验证 `/api/auth/session` 返回 401，再分别核对 capabilities/client-policy 的邮箱能力。只检查 email=true 和服务在线会漏掉开发身份绕过；本地 fixture 的匿名测试不能证明远端环境已禁用绕过。不得通过修改或删除开发用户 UUID 修复配置问题。2026-11-29 `pr-1273` 已按此流程关闭绕过，详见 `docs/web-h5-release.md`。

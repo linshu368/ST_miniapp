@@ -1,6 +1,6 @@
 # ST_miniapp
 
-2026-11-29 邮箱回跳修复（本地未发布）：产品注册/重发验证与找回密码显式使用白名单中的 Web Origin 根地址，缺配置时在建号/发信前停止，避免回退到 Supabase 的 localhost Site URL。TEST Auth 控制台仍须核对 Site URL 与精确 Redirect URLs；本地修复不代表远端配置已更改，详见 [邮件回跳说明](docs/web-h5-release.md#邮件回跳地址修复2026-11-29本地未发布)。
+2026-11-29 邮件认证 TEST 状态：回跳修复 `b1d26558` 已部署 Railway `pr-1273`，Auth 回跳策略实测已返回 Web 根地址。最新发信收到 Supabase 429；本地已补充发信频率/额度限制的明确提示，尚未发布此后续补丁。SMTP 与具体配额仍待控制台核验，详见 [邮件回跳说明](docs/web-h5-release.md#邮件回跳地址修复2026-11-29)。
 
 2026-11-29 Web 测试部署：独立 Vercel 项目 `st-miniapp-web` 已部署提交 `5f7b2b03`，入口为 https://st-miniapp-web.vercel.app ，后端为 Railway `pr-1273`。保留 Vercel 默认访问保护；已按用户要求开启 TEST 邮箱认证，OIDC/Web 支付仍关闭，未签收真实登录、支付或生产发布。部署及恢复证据见 [Web/H5 运行说明](docs/web-h5-release.md#2026-11-29-独立-web-测试部署)。
 

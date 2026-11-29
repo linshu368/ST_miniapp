@@ -55,3 +55,8 @@ yunyinghoutai_wenjian/
 
 # Standalone Web build
 packages/frontend/dist-web/
+
+# Offline Auth email previews contain only synthetic samples.
+/output/auth-email/
+# Operator-supplied Resend credential example; never execute or commit it.
+/1.ts

@@ -10,6 +10,12 @@
 
 ## W1 双认证、权限和兼容迁移（10–15 人日）
 
+- 2026-11-29 Resend：保护用户 1.ts 不入 Git，仅解析 key/测试发件人而不执行邮件示例；用只读 API 确认 key 权限，受限 key 不视为无效。新增专用于 TEST 的 Auth SMTP/模板同步工具、固定 13 类中文文案与共用邮件外壳、私密 env 示例及操作说明。预览不联网，plan 不写，apply 只改本次字段并验证目标/漂移/回读；管理访问缺失时不得宣称远端接入完成。新增 Node 回归是配置/凭据/环境写风险的必要测试，覆盖密钥不输出、不执行输入、目标隔离、模板完整性和失败不重试；预览验证 320/390/桌面布局及产品 OTP/其他确认链接分支，人工真邮件仅在明确授权后执行。同步 README/架构/数据库配置规范；不调整原本地 SMTP 或 Admin 触发，不自动提交/push。
+
+  模板布局复用现有 ui-tests 的 Playwright 安装，在同一 Node 回归文件中对离线虚构 HTML 做 320/390/960px 宽度、标题、占位符与截图检查；禁止外网请求，不建立临时 mock Backend，不操作用户浏览器会话。
+
+- 2026-11-29 发信限流专项：读取目标 pr-1273 发信日志，仅投影时间、upstream_status、结果和耗时；使用合成无效 token 的不跟随跳转请求验证 Auth redirect policy，不发送邮件、不使用用户链接。扩展已有 email.test.ts 覆盖 signup/recovery 的 429 与已知限流码、稳定错误文案、一次调用、不重试、不回退地址，保留非限流 503 回归；运行 product-auth 测试、Backend typecheck、日志/复杂度和规划门禁。远端 SMTP/Rate Limits 不可读时明确保留未知，不自动增加额度；下一封邮件需人工触发验收。
+
 - 2026-11-29 邮件回跳专项：检查产品注册/重发/找回、Admin/CLI、OIDC/支付与本地 Supabase 配置；修复产品邮件调用未传回跳地址。扩展已有 email.test.ts，覆盖注册/重发/找回均携带可信根地址、配置缺失/非 HTTPS/白名单不匹配时不创建主体且不发信、provider 失败不降级/不重试。运行 product-auth 回归、Backend typecheck、日志/复杂度检查、全仓 typecheck 和适用构建。远端 TEST Site URL/精确 redirect allowlist 与新的真实邮件需分开验证；无管理能力时明确记录未变更，不把本地 config.toml 当远端配置。复用现有本地 UI 注册/恢复流程，无新脚本。
 
 - W0 的合格证据提交后依序落 shared DTO/schema → 只增对象与 ACL → empty tgid consumer 验证 → 兼容扩展 → Web 邮箱和 Telegram OIDC。定义 PostgreSQL 并发、守卫、索引和 TTL 清理，签收空密码、Otp、state、租期与 stale result。
