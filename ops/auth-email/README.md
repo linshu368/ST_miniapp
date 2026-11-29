@@ -14,6 +14,8 @@
 
 `resend.dev` 是用户选择的测试发件人，只允许发给 Resend 账户自己的收件地址，不能据此签收全体注册用户可用。发件域名与收件人权限由 Resend 执行。不要把这里的变量复制到前端；它们由配置同步工具读取，Supabase 使用同步后的 SMTP 发信，Railway 不直接消费这些凭据。
 
+按用户要求，pr-1273 主 API 已同步 RESEND_API_KEY、RESEND_FROM_EMAIL、RESEND_SENDER_NAME 作为部署运维配置镜像，IaC 保留清单与服务端示例同行维护。SUPABASE_ACCESS_TOKEN 不复制到 Railway。以后替换发件人时保持私密配置与 Railway 镜像一致，再运行本工具同步 Supabase；只修改 Railway 变量不会自动修改 Supabase SMTP，也不需要给业务启动流程增加管理 token。
+
 ## 预览、检查和同步
 
 ```powershell

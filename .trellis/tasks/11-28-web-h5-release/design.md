@@ -18,6 +18,8 @@
 
 ## 双认证与演进
 
+用户随后要求新增变量同步 Railway：只向 pr-1273 主 API 同步 RESEND_API_KEY、RESEND_FROM_EMAIL、RESEND_SENDER_NAME，并在 IaC preserve/服务端示例登记；Supabase Management token 仅留本地，不赋予业务进程账号管理权限。Railway 保存部署运维镜像，实际发送仍由已同步的 Supabase SMTP 执行；修改镜像后需运行 Auth 同步工具，不新增业务启动时的管理 API 写入或另一套发信状态源。
+
 2026-11-29 Resend 与模板方案：复用 Supabase Auth 的验证码/验证/恢复及现有 product-auth，不在 Backend 复制 OTP、发送身份或新增 Resend SDK。通过官方 Management API 仅为明确 TEST 项目同步 Resend SMTP 与 13 类邮件主题/正文；配置工具读取私密 SUPABASE_ACCESS_TOKEN，Resend key 优先读私密环境，其次从用户 1.ts 只解析字面值、绝不执行文件。RESEND_FROM_EMAIL 为发件人入口，用户明确先保留 resend.dev；该限制由 Resend 自身执行，测试域不能作为全体用户发信签收。CLI 采用离线 preview → 只读 plan → 显式 apply，拒绝生产目标、未知输入、换行注入与非 HTTPS Web Origin；保留现有 redirect allowlist、认证与通知开关，仅添加当前精确 Web 根地址并同步 Site URL，现有邮件限额不足 30/h 时为自定义 SMTP 调到 30/h，不覆盖更高现值。单次写入有 10 秒期限，无写重试；结果未知先只读复核，配置漂移拒绝继续，不记录响应正文或凭据。新脚本/模板只为本项目 Auth 配置，不建供应商通用框架；一个邮件外壳和固定 13 类文案，支持保留 Go 模板占位符。产品注册/恢复在 RedirectTo 等于可信 Web 根地址时优先 OTP 与无凭据的对应页面链接，其他调用保留 ConfirmationURL 兼容行为，避免消费产品恢复 OTP 后无法设置密码。通知模板不启用新通知。无数据库变更，无应用额外外呼、重试、并发/事务或补偿需求；成功回读非密钥字段/模板摘要，恢复保留原配置私密快照并按同次 diff 人工恢复，不回退账号数据。安全风险确认需新增 Node 配置工具回归，覆盖只读无写、生产拒绝、秘密不输出、模板变量/用途、漂移拒绝、超时无重试及写后验证。移动与 API P95 继续沿任务声明，SMTP 投递耗时另在 TEST 实际新邮件验证；缺域名/管理凭据时记录阻碍但独立完成可审查模板与配置工具。
 
 2026-11-29 发信限流修复补充：线上 fetch 日志已确认 Supabase 发信返回 429，而 sendEmailCode 原来统一转换为 503。仅在本函数将 provider 的 429/已知发信限流码映射为现有 RATE_LIMITED 和固定中文提示，分别说明请求频繁或发送额度不足，不解析/透传上游 message，也不承诺未经核实的恢复时间。复用 ProductAuthError、现有 HTTP/Pino 终态和 fetch upstream_status；不新建日志、依赖、状态源、配置或 API。原注册/重发/恢复权限、超时与无重试保持；发信失败保留已创建主体，不删用户或自动重放建号，恢复栅栏和密码变更不在范围内。扩展已有 email.test.ts 对 signup/recovery 两条路径验证限流分类、单次调用和其他错误仍为 503。移动/API P95 沿原声明，无新外呼或界面变更。限流额度属远端 Auth/SMTP 配置，当前管理工具不可读，不根据 429 推测具体额度或自动放宽；真实新邮件待配额恢复后人工验证。

@@ -77,6 +77,10 @@ const COMMON_API_VARIABLES = [
   'PAYMENT_NOTIFY_URL',
   'PROD_SUPABASE_PROJECT_REF',
   'REPLICATE_TOKEN',
+  // Mirror Resend configuration for deployment operations; delivery is configured in Supabase Auth.
+  'RESEND_API_KEY',
+  'RESEND_FROM_EMAIL',
+  'RESEND_SENDER_NAME',
   'SENTRY_DSN',
   'SENTRY_ENVIRONMENT',
   'ST_BASE_URL',
