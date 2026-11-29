@@ -1,5 +1,9 @@
 # ST_miniapp
 
+2026-11-29 发件域更新：用户确认Resend域名已验证后，TEST Auth的smtp_admin_email已切为noreply@stmini.new.tg并回读一致；SMTP凭据、13类模板、Site URL和回跳白名单保持。Railway pr-1273的RESEND_FROM_EMAIL镜像已保存，skipDeploys=true，下次部署载入；实际发信由Supabase SMTP即时使用新配置。未发送真实验收邮件。stmini.new.tg的HTTP返回Vercel DEPLOYMENT_NOT_FOUND，主站绑定仍未完成，邮件回跳继续保留现有Vercel根地址。
+
+2026-11-29 邮箱三入口本地更新：注册填写邮箱、密码、验证码；找回密码填写邮箱、新密码、验证码，验证通过即完成操作。成功发码后60秒可重发，旧验证/重置地址兼容新表单，未发送却返回成功的分支改为明确错误。TEST Auth 日志确认当前 resend.dev 发件人因 SMTP 550 限制只能向 Resend 账号自身邮箱投递；用户选择继续保留该测试配置。新增端点和模板尚未发布，按 Backend→模板→Web 顺序上线，详见 [运行说明](docs/web-h5-release.md#邮箱三入口流程2026-11-29)。
+
 2026-11-29 Resend TEST 接入完成：Supabase 已配置 Resend SMTP、13 类中文认证/安全邮件模板，邮件额度由 2/h 调到 30/h；SMTP 认证与 TLS 检查通过，尚未发送真实验收邮件。用户指定先使用 resend.dev 测试发件人，仅支持 Resend 账户自己的收件地址。Railway pr-1273 已同步三项 Resend 配置并部署在线，管理 token 仅留本地。[配置与替换发件人](ops/auth-email/README.md)，[本地模板预览](output/auth-email/index.html)。
 
 2026-11-29 邮件认证 TEST 状态：回跳修复 `b1d26558` 已部署 Railway `pr-1273`，Auth 回跳策略实测已返回 Web 根地址。最新发信收到 Supabase 429；本地已补充发信频率/额度限制的明确提示，尚未发布此后续补丁。SMTP 与具体配额仍待控制台核验，详见 [邮件回跳说明](docs/web-h5-release.md#邮件回跳地址修复2026-11-29)。

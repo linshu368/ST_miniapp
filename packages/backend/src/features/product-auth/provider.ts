@@ -31,6 +31,7 @@ export async function providerCall<T>(stage: string, run: () => Promise<T>): Pro
       outcome: rejected ? 'rejected' : 'succeeded',
       stage,
       duration_ms: Math.round(performance.now() - started),
+      ...(rejected ? { error_code: 'AUTH_PROVIDER_REJECTED' } : {}),
     });
     return result;
   } catch {

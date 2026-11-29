@@ -55,3 +55,41 @@
 3. 先邮箱/Admin、再 TG OIDC 双账号、再四账号资源隔离、真实 SSE 与每渠道支付。对应证据合格后才打开各开关。
 4. 延续现有 `packages/ui-tests` 固定流程；较大 Web 流程已纳入 `@web-auth`，建议继续补真实验收发现的账号切换、键盘/媒体与支付失败恢复状态，不另建临时脚本。
 5. 完成 AC1–AC5 后再签收任务并准备生产差异审批；当前不得标记完成。
+
+## 2026-11-29 邮箱三入口本地验收
+
+用户确认继续使用resend.dev测试发件人。本轮未提交/推送/部署、未执行SQL、未新增或改写Railway变量、未发送真实验收邮件，也未提前同步新版远端模板。
+
+根因证据：确认TEST项目后，用管理API只读核对Auth SMTP为Resend、发送间隔60秒、每小时30封；12:23–12:27 UTC Auth错误日志出现SMTP550，明确是测试域不允许给账号自身以外的收件地址发送。Railway对应调用为上游500；重复注册则上游email_exists422，但旧业务分支返回成功未发信。只记录类别，不保留邮箱/主体/原始日志。
+
+已实现注册、登录、忘记密码三个入口；register/forgot三行单页验证后提交。新增shared code/registration DTO与兼容API；随机暂存密码只在signup OTP通过后替换，复用凭据互斥/版本与旧会话吊销。OTP失败不改密，改密或栅栏结果未知提示支持核实并保持保护。邮箱摘要有界60秒冷却，未知发送不成功且不立刻再发；既有Admin/TG边界及旧API保留。新版confirmation/recovery邮件链接register/forgot、说明用途步骤，其他消费者的ConfirmationURL不变。
+
+验证结果：
+
+- shared：29文件、422测试通过。
+- Backend全量：198文件、2216测试通过（两项后续安全用例加入前）；最终product-auth专项4文件、56测试通过。全量用vitest run --exclude '\*_/_.integration.test.ts' --testTimeout=15000 --maxWorkers=2。默认5秒下聊天route动态import曾超时并连带mock串扰，隔离5秒仍有首用导入超时；调测试超时并限制并行后完整通过，未改产品超时/旧测试或跳过用例。
+- Frontend：85文件、1016测试通过（--maxWorkers=2）。首次与构建并行时Grafana真实SDK导入一项5秒超时，单文件38测试和限制并发后的全量均通过。
+- pnpm -r typecheck全仓通过；后续Backend改密失败路径调整单独重跑Backend typecheck。
+- pnpm test:ui:web：18/18，320/390/1440三宽度。覆盖三行表单、60→1→可重发、错码修正提交、注册及改密终态、发送失败无成功提示且可重试、旧URL、安全returnTo、登录/退出/跨标签/账号缓存和失效TG。已人工查看320注册和1440找回截图，主操作无横向裁切。
+- node --test ops/auth-email/sync.test.mjs：13/13，45种离线邮件布局检查；--preview生成新版预览。
+- Web build和Mini App build通过，frontend lint通过（仅既有图片/hooks警告），日志guard通过437文件，complexity通过（原17文件/72函数基线警告），规划logging gate与git diff --check通过。新文件独立检查不超过500行，单函数不超过120行。
+- pnpm lint:imports脚本在Windows丢失--rule参数花括号引号，原命令退出2；以Node spawnSync参数数组执行同一eslint参数检查通过，未更改仓库脚本。
+- pnpm install --offline --frozen-lockfile --ignore-scripts通过。新增react-hook-form固定7.92.0，lock仅新增所需条目，不升级其他依赖。变更文件私密凭据匹配扫描0项。
+
+构建副作用：本次Mini App构建用PowerShell空环境变量时未能阻止Next从.env.local加载Sentry上传配置，现有构建钩子上传了sourcemap至现有release；没有发布应用。后续需在Node父进程显式设置process.env.SENTRY_AUTH_TOKEN为空字符串再导入build-miniapp.mjs，避免PowerShell把空值变量删除。
+
+未签收：真实验证码收件（当前测试域限制）、真实OTP和密码登录端到端、Vercel与Railway跨站Cookie、真实Android/iOS键盘和P95。发布顺序仍为兼容Backend→模板diff/apply/readback→Web，无数据库迁移或新增环境变量。全部原功能首发门禁继续适用。
+
+### 最终补充：发送未知与自定义域名
+
+发送上游5xx、网络失败归为AUTH_EMAIL_UNCONFIRMED，保留60秒冷却，前端显示错误及倒计时，不报成功。最新product-auth为56测试通过，Web固定回归21/21（含三个宽度的未知结果恢复）。此前18/18为新增此场景前的结果。
+
+域名用户指定stmini.new.tg，DNS平台DNSHe。已准备ops/env/auth-email.custom-domain.env.example，使用现有私密文件和该覆盖文件执行TEST --plan成功，未apply。Railway pr-1273已新增api.stmini.new.tg:8080并list_domains回读；待DNS记录和TLS，真实返回记录写入忽略产物output/auth-email/custom-domain-dns.json。原公共域仍保留，Origin/API/SMTP变量尚未切换。
+
+未完成的外部操作：DNSHe写入（无浏览器/凭据）、Resend域名添加/Verified（现有Key仅发信）、Vercel主站绑定（目标team权限403，授权入口用ID和slug均404）。已向用户请求恢复浏览器并登录目标账号。连接Cloudflare未找到相关zone，未写Cloudflare。当前网络DNS查询不可达，不当作域名无解析证据。
+
+### 启用用户确认已验证的Resend发件域
+
+用户确认Resend已验证。已最小化PATCH TEST Auth smtp_admin_email到noreply@stmini.new.tg，回读一致，所有模板/主题、Site URL/allowlist和确认开关未改变；未读出/更换SMTP secret，未发真实邮件。私密.env已同步，Railway pr-1273对应变量已保存，skipDeploys=true且非staged；配置镜像等下次部署载入，不影响Auth SMTP即时使用新发件人。原发送Key只有sending权限，不能独立查询域验证状态。
+
+网站诊断：HTTP stmini.new.tg返回Vercel404，x-vercel-error为DEPLOYMENT_NOT_FOUND；HTTPS本机ECONNRESET，公共DNS查询超时。该证据说明HTTP到达Vercel但尚未正常路由到部署，不能仅据此断定TLS或DNS的唯一原因。目标Vercel团队API继续403，无写入。暂不将邮件回跳切到尚不可用新站。

@@ -51,8 +51,8 @@ test('all 13 messages explain their purpose, action and unexpected activity with
 
 test('product confirmation/recovery keep OTP and safe page links; other consumers keep confirmation links', () => {
   for (const [id, path] of [
-    ['confirmation', '/auth/verify-email'],
-    ['recovery', '/auth/reset'],
+    ['confirmation', '/auth/register'],
+    ['recovery', '/auth/forgot'],
   ]) {
     const template = renderAuthEmail(id, settings.webOrigin);
     assert.match(template, /{{ \.Token }}/);

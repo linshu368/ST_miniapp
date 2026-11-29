@@ -1,5 +1,9 @@
 # Frontend API、数据流与状态管理
 
+## 邮箱单页 OTP（2026-11-29 本地候选）
+
+产品入口仅login/register/forgot。注册/找回使用RHF与shared Auth schema，依次为邮箱、密码或新密码、验证码。发码用useEmailCode，确认用useEmailAuth，组件不直接发请求，写请求不重试。受理后按绝对截止逐秒显示60秒，429保守冷却，明确失败可重试；受理不代表送达。输入不进入URL/持久化/Replay。旧verify-email/reset分别复用register/forgot表单。OTP通过才完成注册/改密，成功返回密码登录，保持Cookie验证与身份隔离。固定web-auth场景覆盖三宽度，真实投递限制见运行说明。
+
 ## Web/H5 产品会话（2026-11-29 本地候选）
 
 Mini App 在挂载私人 readers 前通过原 initData 请求会话接口，由 Backend 验签并解析原业务 UUID；不能仅凭客户端 user 字段展示私人缓存。公开启动骨架保留在认证门外，HTML native ready 不等待会话网络。浏览器使用 HttpOnly 产品 Cookie，缺失/过期进入登录页，503 保留可重试状态。REST、聊天及润色 SSE 的凭据策略一致，公共请求省略凭据。账号切换/退出使用新文档隔离 Query、在途流与闭包；浏览器 Cookie 标签同步变化，原生 TG 不参与该广播。私人持久化使用账号 scope，不导入未知旧浏览器缓存。访问 localStorage 属性本身也可能抛错，必须放在 try 内；不能在 try 外用 typeof 读取该属性。发布状态见 [运行说明](../../../../docs/web-h5-release.md)。

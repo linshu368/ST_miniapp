@@ -3,6 +3,9 @@ import type {
   AuthConfirmation,
   TelegramLoginStartData,
   EmailCredentials,
+  EmailCodeRequest,
+  EmailCodeAccepted,
+  EmailRegistration,
   EmailRecovery,
   EmailVerification,
   ProductAuthCapabilities,
@@ -43,7 +46,20 @@ type AuthAction =
   | { action: 'login' | 'register'; body: EmailCredentials }
   | { action: 'verify'; body: EmailVerification }
   | { action: 'resend' | 'recovery/start'; body: { email: string } }
-  | { action: 'recovery/confirm'; body: EmailRecovery };
+  | { action: 'recovery/confirm'; body: EmailRecovery }
+  | { action: 'register/confirm'; body: EmailRegistration };
+
+export function useEmailCode() {
+  return useMutation({
+    mutationFn: (body: EmailCodeRequest) =>
+      apiClient<EmailCodeAccepted>('/api/auth/email/code', {
+        method: 'POST',
+        body: JSON.stringify(body),
+        transportRetry: false,
+      }),
+    retry: false,
+  });
+}
 
 export function useEmailAuth() {
   return useMutation({

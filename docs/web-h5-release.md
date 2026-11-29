@@ -104,3 +104,33 @@ Railway pr-1273 日志：北京时间 18:40:59、18:44:27 的 provider 请求返
 `pnpm --filter @miniapp/shared test:auth-migration` 在内存 PostgreSQL 17.5 执行两份原 migration，核对身份、ACL、邮箱无 TG 赠送、恢复栅栏、会话数量、state 重放与清理。它不模拟 Supabase SMTP，也不能代替多连接锁竞争或远端 shape/容量验收。
 
 当前结果及仍未签收项见任务 `verification.md`。真实邮件、两个 Telegram 账号跨端 UUID、四账号私有资源互访、支付渠道/VIP/重复履约、Safari/Android 系统键盘、媒体保存、生产发布和每端 P95 仍需在明确环境取证。指标沿用现有 Faro/Sentry/Pino，增加有限 Web/OS 与认证分组；真实基线缺样本保持 null，不从 fixture 生成生产 P95。
+
+## 邮箱三入口流程（2026-11-29）
+
+当前本地候选保留登录、注册、忘记密码三个入口。注册为邮箱/密码/邮箱验证码，找回为邮箱/新密码/邮箱验证码；点击获取验证码后，成功受理倒计时60秒，验证码通过后才完成注册或修改密码。旧verify-email/reset链接兼容到对应表单，独立验证入口移除。
+
+新增POST /api/auth/email/code接收email和purpose(register/recovery)，成功返回accepted与retryAfterSeconds；POST /api/auth/email/register/confirm接收email/password/token。原login和recovery/confirm及旧API保留。后端创建的暂存身份密码随机，最终密码只在所有权验证后设置；版本栅栏复用既有恢复RPC，未知更新结果需支持核实，不自动解除。无迁移、新增环境变量或Railway变量写入。
+
+排障证据：TEST Auth 12:23–12:27 UTC日志明确SMTP550，Resend测试域拒绝非账号自身邮箱；已注册邮箱导致的无发信200也已确认并修正。用户继续选择resend.dev，因此当前配置仍只能给Resend账号自己的邮箱测试。要向其他用户投递，后续配置已验证域名的RESEND_FROM_EMAIL，再用既有ops/auth-email同步工具更新Supabase SMTP。不要把Railway配置镜像当成Auth已更新，也不要把SMTP认证成功当成邮件送达。
+
+发布顺序是兼容Backend→新版两类邮件模板→Web，模板指向register/forgot并解释用途和步骤，其他消费者保留ConfirmationURL分支。本轮只保留本地代码，不推送/部署，也不提前更改远端模板以免与旧表单不匹配。部署时先node ops/auth-email/sync.mjs --plan核对差异，再--apply并回读；不需要重跑SQL。此前跨站Cookie和真实邮箱收件/登录尚未签收，不能由fixture或build推定完成。
+
+## stmini.new.tg 自定义域名候选
+
+DNS平台由用户确认为DNSHe（https://my.dnshe.com/）。目标网站https://stmini.new.tg，建议API为https://api.stmini.new.tg，发件人为noreply@stmini.new.tg，继续连接Railway pr-1273和TEST Auth。当前尚未写远端：Vercel目标团队权限不足且授权入口404，Resend Key为仅发信，浏览器host未连接。DNS查询失败属于本机网络不可达，不能判定域名无解析。
+
+DNSHe的免费域名API与独立DNS解析API是两套接口，不可混用；免费域名文档支持CNAME/MX/TXT及name相对名称（@或空为当前子域本身），实际以账号页面和返回记录为准。仅在stmini.new.tg范围修改，不操作new.tg的其他用户子域。
+
+准备顺序：Vercel现有Web项目添加stmini.new.tg并获取实际DNS/验证值；Railway现有pr-1273添加api.stmini.new.tg并获取实际CNAME/TXT；Resend添加stmini.new.tg并获取DKIM、send子域SPF TXT/MX。DNSHe写入这些精确记录，等待域名验证、两个HTTPS证书和Resend Verified后，再切应用/发件人配置。主站记录与发信记录位于不同名称，不覆盖已有无关MX/TXT，也不把整个域名所有解析替换成网站CNAME。
+
+Vercel公开构建变量NEXT_PUBLIC_API_URL切到https://api.stmini.new.tg并部署；Railway同一环境WEB_ORIGIN为https://stmini.new.tg，WEB_AUTH_ORIGINS过渡保留https://st-miniapp-web.vercel.app及https://stmini.new.tg，RESEND_FROM_EMAIL切noreply@stmini.new.tg，其余开关保持。Supabase Site URL为新站根，redirect allowlist新增精确根且保留旧站和Admin；13模板以新站渲染。发件域Verified前不切SMTP sender；新域/API证书未ready不切前端API。
+
+候选非私密覆盖文件：ops/env/auth-email.custom-domain.env.example。先加载scripts/.env.resend.local，再加载该文件，可用node --env-file=scripts/.env.resend.local --env-file=ops/env/auth-email.custom-domain.env.example ops/auth-email/sync.mjs --plan进行只读规划；已执行plan且没有apply。密钥只来自私密文件，无新增变量名。切换需要将三个Resend镜像变量同步Railway并更新Auth实际SMTP，不能只改镜像。恢复保留旧站域名/Origin/回跳，必要时切回原API构建和旧发件配置；不删除合法账号。
+
+Railway准备已执行：pr-1273新增api.stmini.new.tg（port8080，domain id 2945f6dd-5b68-4939-856a-a28b6df41b4d），CNAME目标d14ozf70.up.railway.app；平台另要求所有权TXT，实际记录见忽略产物output/auth-email/custom-domain-dns.json。已list_domains回读新别名；证书处于VALIDATING_OWNERSHIP，DNSHe尚未写入。原Railway公共域仍保留，未切应用Origin/API/SMTP。
+
+## 已验证发件域启用（2026-11-29）
+
+2026-11-29 发件域更新：用户确认Resend域名已验证后，TEST Auth的smtp_admin_email已切为noreply@stmini.new.tg并回读一致；SMTP凭据、13类模板、Site URL和回跳白名单保持。Railway pr-1273的RESEND_FROM_EMAIL镜像已保存，skipDeploys=true，下次部署载入；实际发信由Supabase SMTP即时使用新配置。未发送真实验收邮件。stmini.new.tg的HTTP返回Vercel DEPLOYMENT_NOT_FOUND，主站绑定仍未完成，邮件回跳继续保留现有Vercel根地址。
+
+仅PATCH TEST配置的smtp_admin_email，没有运行全量模板sync。配置管理请求前确认SMTP host/user；变更后重新GET，核对sender，以及Site URL/redirect allowlist、确认开关和全部主题/正文未变化。私密scripts/.env.resend.local已同步新发件人；候选custom-domain覆盖文件中的WEB_ORIGIN仍只供新站就绪后切换，当前不可直接apply该覆盖。此前resend.dev限制属于历史状态；当前域验证由用户确认，现有sending-only key不能独立查询Domains状态，真实收件结果仍须用户重新发起验证码验证。

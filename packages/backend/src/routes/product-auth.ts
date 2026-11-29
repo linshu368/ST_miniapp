@@ -1,7 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 import {
   EmailAddressSchema,
+  EmailCodeRequestSchema,
   EmailCredentialsSchema,
+  EmailRegistrationSchema,
   EmailRecoverySchema,
   EmailVerificationSchema,
   fail,
@@ -14,6 +16,7 @@ import { isEmailUser, ProductAuthError } from '../features/product-auth/types.js
 import { requireEmailEnabled, sessionCookie } from '../features/product-auth/settings.js';
 import {
   loginEmail,
+  completeEmailRegistration,
   recoverEmail,
   registerEmail,
   sendEmailCode,
@@ -24,12 +27,15 @@ import { getProductAuthConfig } from '../platform/runtime-config.js';
 import { registerProductTelegramAuth } from './product-telegram-auth.js';
 import { oidcConfig } from '../features/product-auth/oidc.js';
 import { registerProductAuthLimits } from '../features/product-auth/limits.js';
+import { requestEmailCode } from '../features/product-auth/email-codes.js';
 
 export default async function productAuthRoutes(app: FastifyInstance) {
   registerProductAuthLimits(app);
   app.setErrorHandler((error, request, reply) => {
-    if (error instanceof ProductAuthError)
+    if (error instanceof ProductAuthError) {
+      if (error.status === 429) reply.header('Retry-After', '60');
       return reply.status(error.status).send(fail(error.code, error.message));
+    }
     const status =
       error instanceof Error && 'statusCode' in error && typeof error.statusCode === 'number'
         ? error.statusCode
@@ -87,6 +93,28 @@ export default async function productAuthRoutes(app: FastifyInstance) {
     if (!parsed.success)
       return reply.status(400).send(fail('BAD_REQUEST', '请输入有效邮箱和 10–128 位密码'));
     await registerEmail(parsed.data);
+    return ok({ confirmed: true });
+  });
+  // @frontend-ready: true
+  app.post('/api/auth/email/code', { bodyLimit: 2_048 }, async (request, reply) => {
+    requireEmailEnabled();
+    const parsed = EmailCodeRequestSchema.safeParse(request.body);
+    if (!parsed.success)
+      return reply.status(400).send(fail('BAD_REQUEST', '请检查邮箱和验证码用途'));
+    return ok(
+      await requestEmailCode(
+        parsed.data.email,
+        parsed.data.purpose === 'register' ? 'signup' : 'recovery'
+      )
+    );
+  });
+  // @frontend-ready: true
+  app.post('/api/auth/email/register/confirm', { bodyLimit: 2_048 }, async (request, reply) => {
+    requireEmailEnabled();
+    const parsed = EmailRegistrationSchema.safeParse(request.body);
+    if (!parsed.success)
+      return reply.status(400).send(fail('BAD_REQUEST', '请检查邮箱、密码和验证码'));
+    await completeEmailRegistration(parsed.data);
     return ok({ confirmed: true });
   });
   for (const action of ['resend', 'recovery/start'] as const) {

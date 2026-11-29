@@ -1,5 +1,10 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { EmailCredentialsSchema, type ProductSession } from '@miniapp/shared';
+import {
+  EmailCredentialsSchema,
+  EmailRegistrationSchema,
+  EmailCodeRequestSchema,
+  type ProductSession,
+} from '@miniapp/shared';
 
 /** Synthetic local-only identities. No provider, mail delivery or deployment credentials. */
 export function productAuthFixture(input: {
@@ -68,6 +73,29 @@ export function productAuthFixture(input: {
       `preview_account=${parsed.data.email.startsWith('second@') ? 'second' : 'first'}; Path=/; HttpOnly; SameSite=Lax`
     );
     send(200, { confirmed: true });
+    return true;
+  }
+  if (method === 'POST' && path === '/api/auth/email/code') {
+    const parsed = EmailCodeRequestSchema.safeParse(body);
+    if (!parsed.success) send(400, { code: 'BAD_REQUEST', message: '请输入有效邮箱' });
+    else if (parsed.data.email.startsWith('unavailable@'))
+      send(503, { code: 'AUTH_EMAIL_UNAVAILABLE', message: '验证码邮件发送失败，请稍后重试' });
+    else if (parsed.data.email.startsWith('uncertain@'))
+      send(503, {
+        code: 'AUTH_EMAIL_UNCONFIRMED',
+        message: '验证码发送未成功确认，请等待 60 秒后重试',
+      });
+    else send(200, { accepted: true, retryAfterSeconds: 60 });
+    return true;
+  }
+  if (
+    method === 'POST' &&
+    ['/api/auth/email/register/confirm', '/api/auth/email/recovery/confirm'].includes(path)
+  ) {
+    const parsed = EmailRegistrationSchema.safeParse(body);
+    if (!parsed.success || parsed.data.token !== '123456')
+      send(401, { code: 'INVALID_CREDENTIALS', message: '验证码不正确或已过期，请重新获取' });
+    else send(200, { confirmed: true });
     return true;
   }
   if (

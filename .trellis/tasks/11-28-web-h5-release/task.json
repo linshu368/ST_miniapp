@@ -104,7 +104,9 @@
         "GET /api/wallet/balance",
         "GET /api/wallet/spending",
         "GET /api/payment/orders",
-        "钱包签到、VIP、通知、邀请、社群和客服的既有鉴权接口"
+        "钱包签到、VIP、通知、邀请、社群和客服的既有鉴权接口",
+        "POST /api/auth/email/code",
+        "POST /api/auth/email/register/confirm"
       ],
       "android": {
         "page_p95_baseline_ms": null,
@@ -133,7 +135,9 @@
         "产品注册、重发及找回邮件的可信根地址与配置失败停止",
         "产品发信上游 429/已知限流码的受控错误分类",
         "共享页面、授权、恢复和 POST SSE",
-        "Web TTZF 充值、VIP、回跳、查单与履约"
+        "Web TTZF 充值、VIP、回跳、查单与履约",
+        "邮箱三入口code请求、60s防重发与OTP注册最终改密",
+        "stmini.new.tg网站/API/发件域候选切换，复用Auth及HTTP日志，DNS和证书用平台状态回读验收"
       ],
       "integration_points": [
         "Auth 配置脚本只输出 target/phase/changed_field_names/template_count/http_status，离线 CLI 与运行时日志分离；应用发信复用现有 provider/HTTP 终态",
@@ -280,7 +284,8 @@
         "保留邮箱与 Admin 隔离、模板/配额失败、认证超时或未知恢复、OAuth 拒绝或重复回调",
         "越权、串缓存、跨账号查单、内容/播放链接过期、断流/重试",
         "上游建单未知、付款取消或超时、丢失回跳、金额不符、通知重复和 Worker 查单冲突",
-        "Web Telegram 不能映射原 UUID、错用客户端 Telegram ID 或跨邮箱/TG 读取私有资源；共用内容切号时须隔离个性化状态"
+        "Web Telegram 不能映射原 UUID、错用客户端 Telegram ID 或跨邮箱/TG 读取私有资源；共用内容切号时须隔离个性化状态",
+        "SMTP550测试发件域拒绝、existing静默成功消除、OTP消费后改密未知维持栅栏、60s重复发信429"
       ],
       "correlation": "复用现有 request_id/trace_id/span_id 和响应 X-Request-Id/X-Trace-Id。后台对账继续复用已有独立关联；客户端限 OS、surface、release、有限阶段，禁止用户或订单 ID 作为高基数标签。",
       "redaction": "先按结构允许字段投影，{ err } 使用现有脱敏。禁止邮箱、密码、OTP、state/code、initData、token、完整 URL/query、支付签名和地址、媒体凭据、正文及真实支付字段进入网络观测或 Replay。",
@@ -292,7 +297,8 @@
         "pnpm lint:backend-logging；分别验证认证、策略、取消与失败阶段只输出受控字段",
         "TEST 验证支付回跳、错单、查单和重复通知的日志关联及一份账务结果",
         "核验浏览器、边缘、Railway、Faro、Sentry 和供应商调用错误没有敏感参数",
-        "执行账号和内容设计 I1–I5，验证 TG 双端同账号、邮箱/TG 私有边界、同一公开内容目录与退出后的旧流隔离"
+        "执行账号和内容设计 I1–I5，验证 TG 双端同账号、邮箱/TG 私有边界、同一公开内容目录与退出后的旧流隔离",
+        "扩展email.test与web-auth三宽度，核对验证码失败无密码写入、无敏感字段、发送失败不显示成功"
       ]
     }
   }

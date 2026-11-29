@@ -1,5 +1,9 @@
 # ST_miniAPP 架构说明
 
+2026-11-29 发件域更新：用户确认Resend域名已验证后，TEST Auth的smtp_admin_email已切为noreply@stmini.new.tg并回读一致；SMTP凭据、13类模板、Site URL和回跳白名单保持。Railway pr-1273的RESEND_FROM_EMAIL镜像已保存，skipDeploys=true，下次部署载入；实际发信由Supabase SMTP即时使用新配置。未发送真实验收邮件。stmini.new.tg的HTTP返回Vercel DEPLOYMENT_NOT_FOUND，主站绑定仍未完成，邮件回跳继续保留现有Vercel根地址。
+
+2026-11-29 邮箱三入口本地更新：Frontend 使用 RHF 与 shared Zod 校验，在注册/找回单页完成邮箱、密码和 OTP。新增兼容 code 与 register/confirm API，发码只暂存随机密码的未验证 Auth 主体；OTP通过后复用既有凭据版本与恢复栅栏设置最终密码，无新增数据库对象。服务端有界邮箱摘要冷却与 Supabase 60秒 SMTP 频控共同防重发，发送拒绝不再返回成功，无自动重试。Admin/TG和旧API保留。TEST SMTP 550已确认是resend.dev收件人限制；真实邮件与跨站Cookie仍需单独验收，本轮尚未部署。见 [运行说明](web-h5-release.md#邮箱三入口流程2026-11-29)。
+
 2026-11-29 Resend 邮件接入：Supabase Auth 仍负责 OTP、账号验证与恢复，由其自定义 SMTP 通过 Resend 投递；Backend 不新增 OTP 或 Resend SDK。ops/auth-email 的固定文案/邮件外壳与 TEST 同步工具管理 13 类主题/正文，私密环境提供 RESEND_FROM_EMAIL 和发信凭据，Supabase 账号管理 token 不进入业务进程。Railway 主 API 仅按用户要求保存三项 Resend 运维配置镜像，IaC preserve 同步登记；变更镜像后须同步 Auth 配置，不在应用启动时执行管理写入。TEST 远端 SMTP/模板已回读一致、SMTP AUTH 235 且 TLS 校验通过；resend.dev 仍是用户选择的自收件测试限制，真实邮件和正式域名验收未完成。见 [接入说明](../ops/auth-email/README.md)。
 
 2026-11-29 邮件认证更新：Backend product-auth 显式回跳修复已随 `b1d26558` 部署 TEST `pr-1273`，远端 Auth 回跳策略已实测返回 Web 根地址；Supabase 的 Site URL/allowlist 仍是独立部署配置。最新发信上游 429，在本地将发信频率/额度限制保留为现有 RATE_LIMITED，其他错误仍为 503，无自动重试或新增外呼；此后续错误提示补丁尚未发布。SMTP 类型及具体限额不可从 Railway 变量或本地 config.toml 推定，参见 [运行说明](web-h5-release.md)。

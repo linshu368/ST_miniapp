@@ -1,5 +1,9 @@
 # 秘境账号邮件与 Resend SMTP
 
+2026-11-29 发件域更新：用户确认Resend域名已验证后，TEST Auth的smtp_admin_email已切为noreply@stmini.new.tg并回读一致；SMTP凭据、13类模板、Site URL和回跳白名单保持。Railway pr-1273的RESEND_FROM_EMAIL镜像已保存，skipDeploys=true，下次部署载入；实际发信由Supabase SMTP即时使用新配置。未发送真实验收邮件。stmini.new.tg的HTTP返回Vercel DEPLOYMENT_NOT_FOUND，主站绑定仍未完成，邮件回跳继续保留现有Vercel根地址。
+
+2026-11-29 三入口本地模板：confirmation指向/auth/register，recovery指向/auth/forgot，按三行表单说明用途和操作；其他消费者仍保留ConfirmationURL。先发布兼容Backend，再同步模板并发布Web，避免旧页面与新邮件指引不匹配。本轮未同步远端模板。TEST Auth日志已确认SMTP550为resend.dev收件人限制，用户选择继续测试发件人；只有Resend账号自身邮箱可测试收件。SMTP AUTH 235不代表任意收件地址可用。
+
 适用当前 TEST Supabase 项目。沿用 Supabase Auth 生成/校验验证码，不在 Backend 增加第二套验证码或邮件 SDK。`catalog.json` 是 6 类认证与 7 类安全通知文案的单一来源，`layout.html` 是共用邮件外壳。模板包含邮件用途、操作说明、非本人操作提示及账号服务标识，不在主题中展示验证码。
 
 ## 配置入口

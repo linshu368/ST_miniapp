@@ -17,6 +17,15 @@ export const EmailVerificationSchema = z
 export const EmailRecoverySchema = EmailVerificationSchema.extend({
   password: EmailCredentialsSchema.shape.password,
 }).strict();
+export const EmailRegistrationSchema = EmailRecoverySchema;
+export const EmailCodeRequestSchema = EmailAddressSchema.extend({
+  purpose: z.enum(['register', 'recovery']),
+}).strict();
+export const EMAIL_CODE_COOLDOWN_SECONDS = 60;
+export interface EmailCodeAccepted {
+  accepted: true;
+  retryAfterSeconds: number;
+}
 
 export interface ProductSession {
   userId: string;
@@ -33,6 +42,8 @@ export interface ProductAuthCapabilities {
 export type EmailCredentials = z.infer<typeof EmailCredentialsSchema>;
 export type EmailVerification = z.infer<typeof EmailVerificationSchema>;
 export type EmailRecovery = z.infer<typeof EmailRecoverySchema>;
+export type EmailRegistration = z.infer<typeof EmailRegistrationSchema>;
+export type EmailCodeRequest = z.infer<typeof EmailCodeRequestSchema>;
 
 export interface AuthConfirmation {
   confirmed: true;

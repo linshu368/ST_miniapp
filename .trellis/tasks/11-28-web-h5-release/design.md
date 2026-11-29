@@ -56,3 +56,23 @@ OIDC 紧随独立兼容迁移：app_core.auth_login_states（S，Backend product
 - 创作、语音、播放归属按功能台账逐域推进。下载文件、内容上传和 HLS/Range 验证真实 Chrome/Safari。外呼超时、低状态重试、并发容量和计费在既有功能域守卫；第三方回执未知只恢复读取。React Query 使用正确 cache 作用域，避免媒体 URL、播放签名和错误前端遥测泄露。
 - 服务端复用 Pino HTTP 终态和 ALS 关联，增加认证/策略阶段及 Web 支付渠道标签。保留排障 request/trace、耗时、结果和有限枚举；邮箱、密码、OTP、provider token、initData、支付地址参数和媒体签名禁止进入日志或 Replay。
 - 技术验证分波，正式全功能放量要等 RLS/隔离、TG 无回归、各功能消费和真实渠道测试完成。发生错绑、越权、重复扣账或非必要性能回归时停 Web 功能/入口。回滚优先切到兼容 Backend，不回退破坏已有账户或账务的 DB 结构。
+
+## 2026-11-29 邮箱三入口调整（当前方案）
+
+复用调研：复用shared auth schema、product-auth provider/repository、凭据恢复栅栏、React Query、EmailAuthScreen/Button/Input、UI product-auth fixture和13类ops模板。扩展code与register/confirm端点，保留旧端点；无数据库迁移、OTP存储、自建队列或Resend SDK。前端当前无RHF，与spec不一致；此表单增加固定版本RHF和shared Zod校验。
+
+注册code只接收邮箱，缺失主体时创建随机不可知密码的unconfirmed web Auth暂存主体，无业务根/钱包；既有未验证主体允许重新请求。已确认/保留邮箱/非产品身份拒绝，不能静默成功。OTP验证受保护subject后复用begin/finish_email_recovery互斥与版本栅栏写入最终密码；错码不写密码，更新未知保留栅栏并交支持核实，可确定密码拒绝释放栅栏但不恢复旧会话，重新走找回。旧未验证主体的已知密码最多在OTP确认与栅栏之间存在极短窗口，栅栏立即吊销该窗口的任何会话，新客户端随机暂存密码避免此窗口可被利用。
+
+冷却由Supabase smtp_max_frequency=60跨副本强制，并用进程内hash(email)60s预占阻止并发，两个用途共用；明确失败释放，未知结果保留。5000项上限，过期回收，不驱逐活跃限制。各外呼5s，无自动重试；客户端按绝对截止逐秒显示，429后保守等待60s，其他错误可重试。OTP持久化/有效期仍由Auth负责，无新增状态源；不新增事务框架。Admin邮件回跳分支保留。
+
+TEST证据：12:23–12:27 UTC Auth日志SMTP550明确拒绝非Resend账号自身收件地址；原existing/reserved分支没有发送却返回200。Auth的60秒/30封每小时已配置。用户确认继续测试发件人，不修改成无所有权验证。
+
+发布顺序：兼容Backend→两类产品邮件模板→Web。旧verify/reset URL展示对应新表单，旧OTP仍可用；关闭email开关或回退兼容代码停止新操作，保留合法主体，无生产操作/提交/push。日志复用auth.email.provider及HTTP terminal，固定阶段/错误码/耗时关联request与trace，无邮箱、密码、OTP、原始provider错误；沿既有默认关闭告警。Android/iOS P95沿原目标与null基线，无真实样本不推定。
+
+## 自定义域名候选
+
+stmini.new.tg绑定现有Vercel项目，api.stmini.new.tg绑定Railway pr-1273，实现Secure/Lax Cookie同站而不扩大Cookie Domain。DNS具体值只取平台返回值；在权威DNS新增网站/API记录和Resend实际DKIM、send子域SPF/MX，保留无关记录，不猜IP、公钥、区域或更换NS。Resend先Verified，再替换发件人和Auth模板/回跳，PAT只留本地；保留Admin allowlist及旧站回跳，精确CORS/Origin不放宽为通配。
+
+当前Vercel连接只授权其他团队，目标team_5enSiAZSqTPMaNX5ehTSGv1J请求403且团队授权入口404；Resend Key是sending-only，浏览器host未连接，Cloudflare连接无该zone。DNS网络不可达不等于域名不存在。缺DNS管理平台及目标账号访问时只准备候选，不切换线上发件人/Origin。发布后检查DNS/TLS、匿名401、精确CORS、Cookie登录及真实OTP；失败保留旧别名和旧配置可回退。无数据库迁移或新变量名。
+
+用户已确认DNS管理平台是https://my.dnshe.com/，后续仅在该平台管理指定子域，不在无相关zone的Cloudflare写入。DNS记录名称的相对/全名规则以DNSHe当前表单或API实况为准。

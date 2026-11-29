@@ -55,3 +55,13 @@
 - 使用 packages/ui-tests 固定场景运行 pnpm test:ui --grep '@roleplay|@chat|@profile|@recharge|@image'，以当前注册的分组与 fixture 为准。要补的高风险回归是跨登录/资源权限、建号/恢复并发、支付通知重复与请求查单冲突。由各工作包审核回归测试文件必要性，再落测试。模拟路径不能作为供应商实测或生产 P95。
 - 自适应验收扩展现有 @navigation、@layout、@theme、@chat-look、@drama、@recharge 等相关分组与桌面项目。对照相同数据、主题和状态保留差异证据。模拟键盘以外再验真实 Android Chrome、iOS Safari 及桌面键鼠浏览器。
 - 一期估算共 43–71 人日，取决于 Web 兼容测试及平台专属能力映射。该范围覆盖 Web 全功能和旧 TG 对照，真实 SaaS、域名或商户审批等待另计。
+
+## 2026-11-29 三入口执行与验证
+
+1. shared新增code请求/受理与注册确认DTO→Backend兼容端点、真实发信结果与60秒冷却→OTP后凭据栅栏及密码更新。
+2. 扩展既有email.test覆盖未验证重发、确认主体拒绝、Admin边界、错码/重放、并发冷却、未知改密保留栅栏；此安全风险需要回归测试。
+3. RHF+shared Zod实现三入口，register/forgot三行与逐秒倒计时；旧URL兼容。扩展既有fixture和web-auth错码/发送失败/60秒与成功终态，纳入可重复本地验收。
+4. 两类产品邮件指向register/forgot，保留Admin链接分支；先离线13模板及布局回归，再TEST管理diff/apply/readback，不主动发送真实邮件。
+5. shared test、product-auth/Backend及Frontend既有测试、全仓typecheck、lint、Web和MiniApp build、imports/complexity/logging/planning gate，test:ui:web三宽度。记录Resend限制与跨站Cookie未签收，按先前要求仅保留本地代码，不提交/推送。
+
+自定义域名执行：先恢复目标Vercel/Resend及DNSHe访问，读取当前绑定/DNS/验证，再逐条新增并回读；仅Verified与HTTPS就绪后切换候选配置。浏览器/API无访问时只读plan和记录阻塞，不盲写、不移除旧站。不包含生产或Git推送。验收覆盖匿名入口、精确Origin/CORS、Cookie登录、注册/恢复验证码和旧Admin回跳。
