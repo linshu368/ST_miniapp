@@ -1,5 +1,7 @@
 # ST_miniAPP 架构说明
 
+2026-11-29 Resend 邮件接入：Supabase Auth 仍负责 OTP、账号验证与恢复，由其自定义 SMTP 通过 Resend 投递；Backend 不新增 OTP 或 Resend SDK。ops/auth-email 的固定文案/邮件外壳与 TEST 同步工具管理 13 类主题/正文，私密环境提供 RESEND_FROM_EMAIL 和发信凭据，Supabase 账号管理 token 不进入业务进程。Railway 主 API 仅按用户要求保存三项 Resend 运维配置镜像，IaC preserve 同步登记；变更镜像后须同步 Auth 配置，不在应用启动时执行管理写入。TEST 远端 SMTP/模板已回读一致、SMTP AUTH 235 且 TLS 校验通过；resend.dev 仍是用户选择的自收件测试限制，真实邮件和正式域名验收未完成。见 [接入说明](../ops/auth-email/README.md)。
+
 2026-11-29 邮件认证更新：Backend product-auth 显式回跳修复已随 `b1d26558` 部署 TEST `pr-1273`，远端 Auth 回跳策略已实测返回 Web 根地址；Supabase 的 Site URL/allowlist 仍是独立部署配置。最新发信上游 429，在本地将发信频率/额度限制保留为现有 RATE_LIMITED，其他错误仍为 503，无自动重试或新增外呼；此后续错误提示补丁尚未发布。SMTP 类型及具体限额不可从 Railway 变量或本地 config.toml 推定，参见 [运行说明](web-h5-release.md)。
 
 2026-11-29 TEST 配置更新：Railway `pr-1273` 已同步独立 Web 的 Origin、认证/支付回跳及状态加密配置，并按用户要求开启邮箱认证；最新部署 SUCCESS、单副本在线，capabilities 返回 email=true、telegram=false。TEST 认证表和邮箱 RPC 已只读确认存在，本轮未执行迁移；SMTP、跨站 Cookie 和真实登录尚未验收。以下本地候选及首次部署关闭开关的描述保留为历史记录，当前证据见 [运行说明](web-h5-release.md)。

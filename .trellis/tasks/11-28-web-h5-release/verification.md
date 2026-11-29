@@ -1,5 +1,7 @@
 # Web/H5 实施与验收记录
 
+2026-11-29 Resend TEST 已接入：使用用户 1.ts 的 sending-only key 与其选择的 resend.dev 测试发件人，经私密 Supabase Management 配置成功同步 SMTP 和 13 类中文邮件；非密钥字段/模板回读一致，SMTP AUTH 235、TLS 验证通过，未发送真实邮件。发信额度从 2/h 改为 30/h，原认证/通知开关和 Admin redirect 保留。用户要求同步的三个 Resend 变量已写入 Railway pr-1273，回读名称存在，管理 token 没有复制；重部署 546a6035-e2a2-4d73-9cb3-7ae45ccd3e33 SUCCESS，单副本在线。配置工具回归 13 项（含 45 个离线布局场景）、全仓 typecheck、Web build、复杂度/日志规划通过，窄屏/桌面截图已查看。密钥输入/私密 env/旧值快照/预览产物已忽略 Git；本地未提交/push。实际新邮件、非测试发件人、多账号隔离、真实 Admin 邮件和收件兼容尚未签收；详情见 docs/web-h5-release.md 与 ops/auth-email/README.md。
+
 2026-11-29 后续线上诊断：回跳补丁 b1d26558 已由后续发布成功部署 pr-1273，替代下方早期“本地未发布”状态。远端合成无效 token 的手动跳转探测先返回 localhost，用户改配置后已返回 Web 根地址；未使用真实 token 或发送邮件。最新 provider 日志有两次 429，原统一 503 的提示已在本地改为现有 RATE_LIMITED，SMTP/具体配额仍未知。既有 product-auth 4 文件/42 项、Backend typecheck、日志/复杂度及规划门禁通过；本次无 UI/契约/数据库/部署变更，不新增测试文件。只记录无身份数据的日志摘要；未提交或部署本次限流提示补丁，真实发信待配额恢复后人工验证。
 
 2026-11-29 邮件回跳本地修复：signup resend 与 recovery 原来均省略 SDK 回跳参数，已改为 runtime-config 中精确白名单 Web Origin 的根地址，缺失/非法地址在建号与发送前拒绝。扩展既有 email.test.ts 六项回归，无新测试文件；product-auth 4 文件/40 项及 Backend 全量非 integration 198 文件/2202 项通过，pnpm -r typecheck、Web build、backend logging guard、complexity、日志规划门禁及 Prettier 通过。复杂度、Browserslist/Tailwind/HLS chunk 仅有原有警告。本次没有新数据库对象或迁移；未提交、push、部署后端、修改远端 Auth URL 或发送真实邮件。当前工具缺 Auth 配置管理能力/管理凭据且浏览器连接不可用，TEST Site URL/精确 Redirect URLs 和新邮件仍待验证。已排查产品注册/重发/恢复、CLI/Auth 及仓库 localhost 引用，结论见 docs/web-h5-release.md 邮件回跳说明；未使用或保存用户提供的一次性验证链接。

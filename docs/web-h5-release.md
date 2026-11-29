@@ -69,6 +69,18 @@ Web TTZF preset 固定为 Backend `/api/payment/return/web`，回跳只导向受
 
 ## 可重复验证与未完成证据
 
+### Resend SMTP 与邮件模板（2026-11-29，TEST 已同步）
+
+用户提供本地 1.ts 发信示例并明确先继续使用 resend.dev、增加可替换发件人环境变量。只解析其 Resend 字面密钥，不执行示例；该文件和 scripts/.env.resend.local 均忽略 Git，管理 token 只在本地配置工具中使用。密钥权限为 sending-only，读取域名被拒绝不代表密钥无效；测试发件人不能用于全体注册用户。
+
+新增 ops/auth-email：13 类认证/安全文案和共用 HTML 外壳，产品注册/恢复优先 OTP 与无凭据页面链接，其他调用保留 provider ConfirmationURL，未开启新通知或改变验证策略。所有邮件都有品牌、用途、操作说明和非本人操作提示，主题不包含 OTP。通过 --preview 离线审查、--plan 只读差异、--apply 单次受控更新；SMTP/FROM_EMAIL/SENDER_NAME 与模板由 Management API 配置，保留既有 Admin/其他 redirect。无新增数据库对象、依赖或 Backend 发信实现。
+
+当前 TEST 已成功写入并回读非密钥字段和全部模板。原 SMTP 未自定义、发信额度为 2/h；现在为 Resend SMTP 465 和 30/h。另用 TLS 连接进行 SMTP AUTH，返回 235 且证书验证通过，没有 MAIL FROM/RCPT TO/DATA、没有投递邮件。秘密不参与明文回读；旧非密钥字段快照仅在已忽略的 ops/exports/auth-email 中保存，恢复旧 SMTP 需原秘密存储中的密码。真实收件、垃圾箱、验证码过期与原 Admin 场景仍需人工验收，不用配置回读替代。
+
+用户另要求新增变量同步 Railway：pr-1273 主 API 已写入 RESEND_API_KEY、RESEND_FROM_EMAIL、RESEND_SENDER_NAME，插件回读三项名称存在，Management token 不在服务变量中；IaC preserve/后端示例已登记。部署 546a6035-e2a2-4d73-9cb3-7ae45ccd3e33 SUCCESS，单副本在线，无告警。实际发送仍由 Supabase SMTP 完成，修改 Railway 镜像后须再次同步 Auth 配置；不新增启动管理写入或自动发信。
+
+本地 13 项配置/凭据/模板回归通过，包含 13 类产品邮件及两类链接调用分支在 320/390/960px 的 45 个离线布局检查；实看窄屏注册及桌面安全通知截图无溢出。全仓 typecheck、Web build、复杂度及日志规划检查通过。模板输出位于已忽略的 output/auth-email，说明与命令见 ops/auth-email/README.md；本次未提交/push 本地工具与模板，不影响已经通过管理 API 同步的 TEST 配置。
+
 ### 邮件回跳地址修复（2026-11-29）
 
 后续实况覆盖下方初次本地交付记录：回跳修复已提交为 b1d26558，并成功部署到 pr-1273（a223ca9c-355c-4be0-8502-b3a9345d7a94）。首次远端合成无效 token 探测中，默认回跳和显式 Web 根地址均返回 localhost；用户修改配置后，再次同类探测已返回 Web 根地址。探测仅使用固定无效值且不跟随跳转，没有使用真实验证链接、创建会话、发送邮件或修改账号；结果证明回跳策略，不能代替新邮件端到端验证。本轮未直接修改远端 Auth 管理配置。

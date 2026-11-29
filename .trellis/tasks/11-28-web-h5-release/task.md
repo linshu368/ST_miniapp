@@ -1,5 +1,7 @@
 # Web/H5 一期执行清单
 
+- [x] TEST 接入 Resend SMTP，统一 13 类用途/操作说明模板，增加可替换发件人环境配置；同步三个 Resend 变量到 pr-1273 并验证部署在线，管理 token 仅留本地。离线预览/回归通过，真实收件与正式域名仍待签收。
+
 - [x] 新建独立 Web Trellis 任务，记录 Android 二期、Web 全功能与现有支付。
 - [x] 记录保留 Telegram 专属身份条件和共用现有 Supabase Auth 决定。
 - [x] 记录共用一套内容、隔离个人数据及 Web Telegram 账号延续决定。
