@@ -1,5 +1,7 @@
 # ST_miniapp
 
+2026-11-29 Web/H5 本地候选：同包 Vite Web 装配、邮箱注册/验证/登录/恢复、Telegram 自动入口和站外 OIDC、私有缓存隔离及 Web 支付回跳正在按任务验收；真实环境迁移、邮件/支付和发布尚未签收。构建使用 `pnpm --filter @miniapp/frontend build:web`，固定本地验收使用 `pnpm preview:ui:web` / `pnpm test:ui:web`。独立 Web 配置为 `vercel.web.json`，`.nvmrc`/Docker 配方已对齐 Node 22，尚未验证远端镜像。部署配置、开关和恢复见 [Web/H5 运行说明](docs/web-h5-release.md)。
+
 2026-11-26 Relay 迁移 CI 修正（本地候选）：移除两份 SQL 与验证脚本的 13 处旧 schema 引用，仅使用 `analytics`；legacy guard 与现有 PG17 回归通过。生产/TEST 结构已只读核对，未重跑迁移或改账本，见[执行边界](docs/relay-providers.md#迁移验证与恢复)。
 
 2026-11-25 聊天详情与恢复拆分（本地候选）：聊天首屏取最近 3 轮，向上查看时才翻旧页。详情不再等待流式恢复，既有后台任务收口并通过原详情轮询更新。见[读取和恢复说明](docs/chat-history-first-entry.md#2026-11-25-详情与同步恢复拆分)。

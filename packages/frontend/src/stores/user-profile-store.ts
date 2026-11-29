@@ -1,5 +1,7 @@
 'use client';
 
+import { accountScope } from '@/lib/auth/session';
+
 import { create } from 'zustand';
 
 import { DEFAULT_USER_DISPLAY_NAME } from '@miniapp/shared';
@@ -33,7 +35,7 @@ interface UserProfileState {
 function readOverride(): string | undefined {
   if (typeof window === 'undefined') return undefined;
   try {
-    const value = window.localStorage.getItem(STORAGE_KEY);
+    const value = window.localStorage.getItem(`${STORAGE_KEY}:${accountScope()}`);
     return value && value.trim().length > 0 ? value : undefined;
   } catch {
     return undefined;
@@ -44,9 +46,9 @@ function writeOverride(value: string | undefined): void {
   if (typeof window === 'undefined') return;
   try {
     if (value && value.trim().length > 0) {
-      window.localStorage.setItem(STORAGE_KEY, value);
+      window.localStorage.setItem(`${STORAGE_KEY}:${accountScope()}`, value);
     } else {
-      window.localStorage.removeItem(STORAGE_KEY);
+      window.localStorage.removeItem(`${STORAGE_KEY}:${accountScope()}`);
     }
   } catch {
     // 隐私模式 / quota 满 等场景静默失败,内存态仍然生效

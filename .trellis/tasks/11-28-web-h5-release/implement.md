@@ -41,6 +41,8 @@
 
 ## 验证命令与工期
 
+2026-11-29 实施风险评估：身份、恢复并发、Admin 隔离、Cookie/Origin 和邮箱建号触发账务属于必须锁定的安全/计费风险。沿本版 W1/W4 的授权增加 product-auth Vitest 回归与隔离 PostgreSQL 17 的 migration harness，覆盖混合凭据、真实 401/503、Admin/未验证主体拒绝、恢复栅栏、旧会话吊销、单一账号映射、会话上限和邮箱无 TG 注册赠送。扩展 packages/ui-tests 现有 fixture/分组验证 Web 登录跳转、表单失败及切号；不创建一次性浏览器服务。隔离库与 TEST/生产证据分别记录。
+
 - pnpm --filter @miniapp/shared test、pnpm --filter @miniapp/backend test、pnpm --filter @miniapp/frontend test、pnpm --filter @miniapp/frontend lint、pnpm --filter @miniapp/frontend build、pnpm -r typecheck、pnpm lint:imports、pnpm lint:complexity、pnpm lint:backend-logging、pnpm lint:db-contract、pnpm lint:migrations。新增 build:web 在实现后加入 CI 和发布检查。按仓库要求更新 Frontend/Backend/spec/README/架构。
 - 使用 packages/ui-tests 固定场景运行 pnpm test:ui --grep '@roleplay|@chat|@profile|@recharge|@image'，以当前注册的分组与 fixture 为准。要补的高风险回归是跨登录/资源权限、建号/恢复并发、支付通知重复与请求查单冲突。由各工作包审核回归测试文件必要性，再落测试。模拟路径不能作为供应商实测或生产 P95。
 - 自适应验收扩展现有 @navigation、@layout、@theme、@chat-look、@drama、@recharge 等相关分组与桌面项目。对照相同数据、主题和状态保留差异证据。模拟键盘以外再验真实 Android Chrome、iOS Safari 及桌面键鼠浏览器。

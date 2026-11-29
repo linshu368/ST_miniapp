@@ -23,10 +23,9 @@ import {
 
 import { getMobilePerformancePolicy } from '@/lib/mobile-performance';
 import { createRequestId, timedFetch } from '@/lib/perf/request-timing';
-import { getRawInitData } from '@/lib/telegram/auth';
-import { parseTelegramUser } from '@/lib/telegram/user';
+import { accountScope } from '@/lib/auth/session';
 
-import { apiClient, type ApiRequestInit } from './client';
+import { API_URL, apiClient, type ApiRequestInit } from './client';
 import { useRefetchOnForeground } from './use-refetch-on-foreground';
 
 // ==== 纯 fetch 函数（私有，不导出给业务）====
@@ -38,9 +37,15 @@ async function fetchCharacters(
 ): Promise<GetCharactersData> {
   // 大厅经 Vercel 同源代理，不走 apiClient；仍占 critical 槽，避免与直连 Railway 旁路齐射。
   const publicLatest = sort === 'latest' && !headOnly && !ids?.length;
+  const query = `?sort=${sort}${headOnly ? `&limit=${LOBBY_ROTATION_HEAD_SIZE}` : ''}${ids?.length ? `&ids=${ids.join(',')}` : ''}`;
+  // Backend publishes the same public directory/cache headers; static Web has no Next proxy.
+  const endpoint =
+    process.env.NEXT_PUBLIC_APP_SURFACE === 'web'
+      ? `${API_URL}/api/characters${query}`
+      : `/api/lobby-characters${query}`;
   const data = await timedFetch(
-    `/api/lobby-characters?sort=${sort}${headOnly ? `&limit=${LOBBY_ROTATION_HEAD_SIZE}` : ''}${ids?.length ? `&ids=${ids.join(',')}` : ''}`,
-    { ...(publicLatest ? {} : { cache: 'no-store' as const }), signal },
+    endpoint,
+    { ...(publicLatest ? {} : { cache: 'no-store' as const }), credentials: 'omit', signal },
     {
       requestId: createRequestId(),
       priority: 'critical',
@@ -96,13 +101,7 @@ export const characterKeys = {
   lists: () => [...characterKeys.all, 'list'] as const,
   list: (sort: LobbySort) => [...characterKeys.all, 'list', sort] as const,
   detail: (id: string, sessionId?: string | null) =>
-    [
-      ...characterKeys.all,
-      'detail',
-      id,
-      String(parseTelegramUser(getRawInitData()).id ?? 'local-browser'),
-      sessionId ?? null,
-    ] as const,
+    [...characterKeys.all, 'detail', id, accountScope(), sessionId ?? null] as const,
   publicHead: (ids?: readonly string[]) =>
     [...characterKeys.all, 'public-head', ids ?? 'default'] as const,
   latestBadge: () => [...characterKeys.all, 'latest-badge'] as const,

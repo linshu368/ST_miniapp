@@ -96,6 +96,7 @@ test('@profile @layout 已开通会员：每日150、会员身份与充值入口
 test('@profile @theme @layout 昼夜一点即切、重开仍在、首帧不闪，剧场始终深色', async ({
   page,
   preview,
+  hasTouch,
 }) => {
   const root = page.locator('html');
   const theme = () => root.evaluate((node) => getComputedStyle(node.ownerDocument.body).color);
@@ -107,7 +108,8 @@ test('@profile @theme @layout 昼夜一点即切、重开仍在、首帧不闪�
   const hit = await toDay.boundingBox();
   expect(Math.min(hit!.width, hit!.height)).toBeGreaterThanOrEqual(44);
 
-  await toDay.tap();
+  if (hasTouch) await toDay.tap();
+  else await toDay.click();
   await expect(page.getByRole('button', { name: '切换到夜间', exact: true })).toBeVisible();
   await expect(root).not.toHaveClass(/dark/);
   expect(await theme()).not.toBe(nightInk);
@@ -140,12 +142,14 @@ test('@profile @theme @layout 昼夜一点即切、重开仍在、首帧不闪�
   await expect(page.getByRole('button', { name: '切换到夜间', exact: true })).toBeVisible();
   await expect(root).not.toHaveClass(/dark/);
 
-  await page.getByRole('button', { name: '切换到夜间', exact: true }).tap();
+  const toNight = page.getByRole('button', { name: '切换到夜间', exact: true });
+  if (hasTouch) await toNight.tap();
+  else await toNight.click();
   await expect(root).toHaveClass(/dark/);
   expect(await theme()).toBe(nightInk);
 });
 
-test('@profile @theme 存储不可用时仍能切换，只是不记住', async ({ page }) => {
+test('@profile @theme 存储不可用时仍能切换，只是不记住', async ({ page, hasTouch }) => {
   await page.addInitScript(() => {
     Object.defineProperty(window, 'localStorage', {
       get() {
@@ -154,7 +158,9 @@ test('@profile @theme 存储不可用时仍能切换，只是不记住', async (
     });
   });
   await page.goto('/profile');
-  await page.getByRole('button', { name: '切换到白天', exact: true }).tap();
+  const toDay = page.getByRole('button', { name: '切换到白天', exact: true });
+  if (hasTouch) await toDay.tap();
+  else await toDay.click();
   await expect(page.locator('html')).not.toHaveClass(/dark/);
 });
 

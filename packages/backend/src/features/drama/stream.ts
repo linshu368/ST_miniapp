@@ -5,7 +5,7 @@ import { getDramaStreamConfig } from '../../platform/runtime-config.js';
 
 type StreamConfig = NonNullable<ReturnType<typeof getDramaStreamConfig>>;
 
-export function streamExperimentUser(userId: number, config: StreamConfig) {
+export function streamExperimentUser(userId: number | string, config: StreamConfig) {
   const input = `${config.environment}:${config.id}:${userId}`;
   return {
     experiment_id: config.id,

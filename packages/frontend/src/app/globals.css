@@ -505,3 +505,22 @@
     transform: translateX(250%);
   }
 }
+
+/* Web keeps the mobile content order; desktop gets a bounded reading canvas. */
+html[data-surface='web'] body {
+  overflow-x: clip;
+}
+html[data-surface='web'] [data-main-content] {
+  width: 100%;
+  max-width: 72rem;
+  margin-inline: auto;
+}
+@media (min-width: 768px) {
+  html[data-surface='web'] [data-main-content] {
+    padding-inline: 1.5rem;
+  }
+  html[data-surface='web'] input,
+  html[data-surface='web'] textarea {
+    font-size: max(1rem, 1em);
+  }
+}

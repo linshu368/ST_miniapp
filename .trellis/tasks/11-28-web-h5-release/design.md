@@ -6,6 +6,8 @@
 
 ## 架构与最小改造
 
+2026-11-29 用户确认后续拓扑：独立 Vercel Web 项目 → 同一环境既有 Railway Backend → 既有 Supabase/业务服务。Web 使用 build:web 静态产物和 vercel.web.json，Mini App 原项目/入口继续保留；本任务不为 Web 复制 Backend 或数据库。浏览器构建的 NEXT_PUBLIC_API_URL 指向该 Railway API 的公开 HTTPS 地址。正式身份入口使用同站自定义 Web/API 域名，后端精确允许 Web Origin，分别配置 OIDC 和支付回跳；不能仅因 vercel.app 预览能打开页面就认定 SameSite=Lax Cookie 可用。当前用户仅授权保留本地改动，此决定不等于创建远端项目或部署授权。
+
 - 同一环境的 Web 与 Mini App 连接同一个 Backend 和 Supabase。Telegram ID 与邮箱 Auth subject 分别映射业务 UUID，资源授权按真实账号执行。公开角色、剧场和发布内容沿用同一权威目录，个人推荐、收藏、权益和私有资源仍按账号授权。身份解析、公开与私有读模型及迁移验收见 [账号和内容设计](research/account-boundary.md)。
 - packages/frontend 保留 Telegram 的 Next 14 App Router、standalone 构建、早期启动、st_landing rewrite 和原 TG URL。新增同包 Web Vite/History 入口及 build:web；先对 Frontend Next-only 规范做经评审的范围限定更新。把现有路由的业务主体按域下沉到共享 Screen，薄路由负责解析路径、注入 transport 与 capability。以角色 → 聊天纵切验证跨构建依赖和退路后再迁移。Web 不拉入 Telegram SDK 或原生桥。复用 React 18、Tailwind/Radix、Query、Zustand、reply-renderer、现有媒体/定时与草稿工具。避免另建 API 客户端、路由框架、运营后台或复制页面。
 - Web 和 TG 用同一业务 path 与强类型导航规则。Web 的 SPA fallback 只处理 HTML 导航，assets/API 各自响应。界面复用现有组件、主题与内容顺序。H5 保留底栏、原操作位置和触屏交互；PC 使用相同导航组件和入口，通过居中限宽、容器留白和已有弹层的合适宽度适配。桌面独立侧栏移出一期设计。布局按可用宽度响应，功能权限仍由端策略控制。细节与验收见 [自适应设计](research/responsive-ui.md)。
@@ -25,6 +27,22 @@
 7. 首次建号用数据库事务、唯一键和冲突后读取，确保同一来源并发只有一份根/映射，按时间限制重试。密码恢复优先设置栅栏及吊销既有会话，再按固定 subject 更新密码，旧登录校验记录不能跨栅栏签发。外呼结果不明时保留安全状态直至核实上游终态。旧版本能读 nullable 数据及新会话上线前不启新账号。核验触发器、CS/analytics 输出、账务和各 consumer 的空 tgid 形状，保留 forward-fix 镜像。
 
 ## 支付、媒体和发布风险
+
+### 2026-11-29 实施落位与启动
+
+最小充分装配：保留现有 Page 作为共享 Screen，由 Vite glob 懒加载并明确传入动态 params/searchParams；仅 Next 导航、Link/Image/dynamic 和 TG 能力通过 `src/web/` 适配，构建时检查不得混入 Next/TG SDK 运行时。没有批量移动 27 个页面或创建平行业务组件，降低两端行为漂移。相同 fixture 验证既有功能，平台外呼和真实设备另行验收。源码显示剧场已在本分支退役，因此 C3 按当前占位页及旧链接回退验收，原计划中的播放能力不能记录为本轮已签收。未更改上游退役决定。
+
+用户本次明确要求开始实施并完成原任务，沿用本版范围与设计。任务已通过 start 的日志和移动性能门禁。
+
+邮箱纵切首先使用 app_core.email_identities（E，受信 Auth subject 到业务 UUID，账号生命周期）、app_core.auth_sessions（S，digest 会话，七天有效，终态七天保留）、app_core.email_credential_states（S，subject 级版本与恢复互斥，账号生命周期）。权威读写模块是 Backend features/product-auth；只允许 service_role 调用受限 RPC。email_identities 对 app_core.users 为同域 FK，对 auth.users 是受限平台根引用。会话引用邮箱身份和用户；凭据状态只有 subject，不复制密码、邮箱或 provider token。既有 TG 建号入口保持原样，邮箱建号用 issue_email_session 的事务与 subject 锁保证唯一；新用户不触发 TG 注册赠送。
+
+新增函数 find_product_email、issue_email_session、read_product_session、revoke_product_session、begin_email_recovery、finish_email_recovery 均落 app_core，固定 pg_catalog search_path，撤销 PUBLIC/anon/authenticated，仅 service_role 执行。查询现有 Auth subject 时同时要求受保护 app_metadata.product_realm=web 且无 admin.admin_users。恢复先互斥、提升版本并撤销会话，再外呼更新密码；结果未知维持阻断，不自动释放或重试。确认失败须支持人员核实 provider 结果后按 subject 恢复，不能从页面绕过。
+
+Supabase 平台 `auth.users` 坐标是 external × E，生命周期随 Auth subject；新增受保护 `raw_app_meta_data.product_realm=web` 由 Backend product-auth 的 admin.createUser 仅在新建主体时写入，无普通客户端写者，无邮箱/TG 合并或对旧 Admin 的重新标记。该 JSON key 属 provider-owned 来源 claim，不能通过修改 Supabase 平台表新增业务真列替代；作为来源过滤的明确外部 JSON 契约例外登记 registry，并在 PR 说明。业务 user_id、subject、method、版本和恢复栅栏均为 app_core 真列，不建立平行业务状态来源。
+
+迁移扩展 users.tg_id 为 nullable（不回填、不删列），短 lock_timeout 失败停止；先用隔离 PG 验证完整事务、ACL、零 TG 赠送、并发与旧 TG 行，再走现有单文件 TEST workflow。MCP 缺 link_id；后续以明确 TEST 连接只读采集前置 catalog（research/test-auth-catalog.md），不宣称已执行或已签收 W0。Web 邮箱开关默认关闭直到 TEST/Admin/邮件配置和真实流程通过。回滚关闭新登录和新建号，保留 session/身份对象和 nullable 列，使用兼容后端 forward-fix。
+
+OIDC 紧随独立兼容迁移：app_core.auth_login_states（S，Backend product-auth 权威写入；state/Cookie/nonce 仅摘要，PKCE AES-GCM 密文，五分钟有效、终态一天保留）。采用平台无关表名，替代原计划的 telegram_login_states；无跨域 FK。auth_sessions 增加 method 和可空 subject，Telegram 会话仅引用原 users，邮箱会话仍有 subject。只由已验证 RS256、固定 issuer/audience/JWKS、profile.id、nonce 的 Backend 调用签发 RPC；不采用 sub 冒充 Telegram ID。Telegram Web 会话读原 UUID，普通请求不补 Mini App 入口归因、不用空 profile 覆盖 Telegram 资料。nonce 的真实回传和两名 TEST 用户同源验收未通过前，独立开关保持关闭。回调 state 原子 claim 一次，不重试 token POST，网络未知重开新流程；来源、Cookie 同站和 BotFather 设置属于真实发布门禁。
 
 - 支付细案见 [现有模式迁移](research/payment.md)。保留 TTZF 和现有渠道/计费，Web 专属返回地址由 Backend 决定。回跳、主动查单、Worker 与通知共用支付权威，服务端验签后结算并一次履约。Web 跳转失败保留订单恢复，不盲重试建单。相同 TG 账户的历史单继续互通。
 - 创作、语音、播放归属按功能台账逐域推进。下载文件、内容上传和 HLS/Range 验证真实 Chrome/Safari。外呼超时、低状态重试、并发容量和计费在既有功能域守卫；第三方回执未知只恢复读取。React Query 使用正确 cache 作用域，避免媒体 URL、播放签名和错误前端遥测泄露。

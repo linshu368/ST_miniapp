@@ -2,7 +2,7 @@
 
 > 当前业务、基础设施和公共能力的实现位置与调用链见 [功能模块现状索引](./modules/index.md)；模块文件描述当前事实，本目录其他文件继续承载编码规范。
 
-适用于 `packages/frontend`。当前架构是 Next.js 14 App Router 自研 MiniApp UI；`docs/ARCHITECTURE.md` 明确 SillyTavern、iframe、postMessage bridge 已退场。规则来源为根 `AGENTS.md`、本目录 spec 与架构文档；包级 `CLAUDE.md` 已删除，不得恢复 `lib/bridge`、ST mirror 或平行规则来源。
+适用于 `packages/frontend`。Mini App 保留 Next.js 14 App Router；2026-11-29 Web 本地候选新增同包 Vite 装配，复用现有 Page/业务组件，以 `src/web/` 注入浏览器导航和能力，不携带 Next 服务端运行时或 Telegram SDK。边界、默认关闭的认证和发布门禁见 [Web/H5 说明](../../../../docs/web-h5-release.md)。`docs/ARCHITECTURE.md` 明确 SillyTavern、iframe、postMessage bridge 已退场；不得恢复 `lib/bridge`、ST mirror 或平行规则来源。
 
 ## 专题导航
 
@@ -18,7 +18,7 @@
 
 ## 不可谈判规则
 
-1. React 18 函数组件 + Next.js App Router + TypeScript strict；禁止 class、Pages Router 和 `any`。
+1. React 18 函数组件 + TypeScript strict；Mini App 使用 Next.js App Router，Web 只在已批准的同包 Vite 装配边界复用页面。禁止 class、Pages Router 和 `any`。
 2. 服务端数据通过 `src/lib/api/` 的 React Query query/mutation；业务组件不得直接 `fetch/axios`，不得用 `useEffect` 取服务端数据。
 3. 对外 DTO 来自 `@miniapp/shared`；不得使用数据库行类型或 import 其他应用包。
 4. 状态职责：局部交互 `useState/useReducer`；跨组件客户端状态 Zustand；服务器缓存 React Query；URL 可分享状态放路由/search params。

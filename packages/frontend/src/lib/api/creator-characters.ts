@@ -26,14 +26,14 @@ import {
   type CreatorPresetDetailData,
 } from '@miniapp/shared';
 import { getRawInitData, INIT_DATA_HEADER } from '@/lib/telegram/auth';
-import { parseTelegramUser } from '@/lib/telegram/user';
+import { accountScope } from '@/lib/auth/session';
 import { API_URL, apiClient, toApiClientError } from './client';
 import { favoriteKeys } from './favorites';
 import { getMetricDimensions } from '@/lib/perf/env-tags';
 import { recordEngineeringEvent, recordEngineeringMeasurement } from '@/lib/perf/grafana';
 
 function creatorClientIdentity(): string {
-  return String(parseTelegramUser(getRawInitData()).id ?? 'local-browser');
+  return accountScope();
 }
 
 export const creatorCharacterKeys = {
@@ -318,11 +318,14 @@ export async function streamCreatorPolish({ body, signal, onText }: PolishInput)
   try {
     const response = await fetch(`${API_URL}/api/creator/polish`, {
       method: 'POST',
+      credentials: initData ? 'omit' : 'include',
       headers,
       body: JSON.stringify(validated),
       signal: controller.signal,
     });
     timing.headers(response.status);
+    if (response.status === 401 && !initData && typeof window !== 'undefined')
+      window.dispatchEvent(new Event('st_auth_expired'));
     if (!response.ok)
       throw toApiClientError(response.status, await response.json().catch(() => null));
     if (!response.body) throw new Error('未收到润色内容，请重试。原稿已保留。');

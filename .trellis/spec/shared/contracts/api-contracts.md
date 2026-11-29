@@ -2,6 +2,8 @@
 
 ## 当前 API 文件
 
+Web/H5 本地候选新增 `api/auth.ts`（邮箱输入、产品会话、OIDC start）和 `api/client-policy.ts`（公开版本化能力快照）。认证 DTO 不包含 provider token、Cookie 或数据库行，产品凭据只由 Backend 处理；`ProductSession.userId` 是业务 UUID，不是 Telegram ID 或 Auth subject。
+
 | 文件                         | 领域                                                                        |
 | ---------------------------- | --------------------------------------------------------------------------- |
 | `envelope.ts`                | 通用成功/失败包络                                                           |

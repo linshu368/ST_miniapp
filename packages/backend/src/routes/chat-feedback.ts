@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { SaveChatFeedbackRequestSchema, fail, ok } from '@miniapp/shared';
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { requestLogger } from '../lib/logger.js';
 import { ChatFeedbackError, ChatFeedbackRepository } from '../features/chat-feedback/repository.js';
@@ -68,13 +68,13 @@ export default async function chatFeedbackRoutes(app: FastifyInstance) {
   // @frontend-ready: true — only loaded when the feedback sheet opens.
   app.get(
     '/api/v1/conversations/:id/messages/:messageId/feedback',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     handle
   );
   // @frontend-ready: true — reasons/detail are both optional; database deduplicates the reply version.
   app.put(
     '/api/v1/conversations/:id/messages/:messageId/feedback',
-    { preHandler: [requireTelegramAuth], bodyLimit: 8192 },
+    { preHandler: [requireProductAuth], bodyLimit: 8192 },
     handle
   );
 }

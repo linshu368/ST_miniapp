@@ -7,7 +7,7 @@ import {
   ok,
 } from '@miniapp/shared';
 import { loadLobbyHeadCards } from './characters.js';
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import {
   getLobbyRecommendation,
@@ -15,7 +15,7 @@ import {
 } from '../features/lobby/recommendation.js';
 
 export default async function lobbyRecommendationRoutes(app: FastifyInstance) {
-  const options = { preHandler: [requireTelegramAuth] };
+  const options = { preHandler: [requireProductAuth] };
   // @frontend-ready: true — authenticated order IDs are projected onto the existing public catalog.
   app.post('/api/characters/recommendation', options, async (request, reply) => {
     reply.header('Cache-Control', 'private, no-store');

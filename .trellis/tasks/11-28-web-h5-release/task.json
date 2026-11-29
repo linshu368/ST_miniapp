@@ -3,7 +3,7 @@
   "name": "web-h5-release",
   "title": "Web/H5 版本首发规划",
   "description": "独立 Web/H5 首发，复用 Telegram 业务能力和现有 Supabase，规划认证、聊天、验收及发布",
-  "status": "planning",
+  "status": "in_progress",
   "dev_type": null,
   "scope": null,
   "package": "frontend",
@@ -21,7 +21,7 @@
   "children": [],
   "parent": null,
   "relatedFiles": [],
-  "notes": "",
+  "notes": "2026-11-29 local candidate implemented; see verification.md for passed local checks and unverified TEST/production acceptance. Auth/OIDC/Web checkout remain disabled by default.",
   "meta": {
     "module_impact": {
       "schema_version": 1,
@@ -260,6 +260,13 @@
             "stage",
             "public_error_code"
           ]
+        },
+        {
+          "event": "auth.session.cleaned",
+          "operation": "auth.session.cleanup",
+          "levels": ["info", "error"],
+          "outcomes": ["succeeded", "failed", "skipped"],
+          "fields": ["duration_ms", "outcome", "trace_id", "count", "error_code"]
         }
       ],
       "failure_paths": [

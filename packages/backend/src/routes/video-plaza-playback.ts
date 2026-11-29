@@ -12,7 +12,7 @@ import {
   getStreamDownload,
   signPlazaStreamPlayback,
 } from '../features/image-plaza/video-stream-playback.js';
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 import { observation } from '../platform/observability/runtime.js';
 import { routeError } from './image-plaza-errors.js';
 import { UUID_PATTERN, userContext } from './image-plaza-helpers.js';
@@ -21,7 +21,7 @@ export function registerVideoPlazaPlaybackRoutes(app: FastifyInstance) {
   // @frontend-ready: true
   app.get(
     '/api/image-plaza/video-artifacts/:artifactId/playback',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       reply.header('Cache-Control', 'private, no-store');
       const user = await userContext(request, reply);
@@ -53,7 +53,7 @@ export function registerVideoPlazaPlaybackRoutes(app: FastifyInstance) {
   // @frontend-ready: true
   app.get(
     '/api/image-plaza/video-artifacts/:artifactId/download',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       reply.header('Cache-Control', 'private, no-store');
       const user = await userContext(request, reply);
@@ -88,7 +88,7 @@ export function registerVideoPlazaPlaybackRoutes(app: FastifyInstance) {
   app.post(
     '/api/image-plaza/playback-observations',
     {
-      preHandler: [requireTelegramAuth],
+      preHandler: [requireProductAuth],
       bodyLimit: 2048,
       config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
     },

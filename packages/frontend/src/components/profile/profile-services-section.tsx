@@ -14,6 +14,7 @@ import { useSupportUnreadQuery } from '@/lib/api/support';
 import { formatNumber } from '@/lib/utils/payment';
 
 import { useProfileServiceEntriesReady } from './profile-readiness';
+import { hasTelegramIdentity } from '@/lib/auth/session';
 
 const CommunitySheet = dynamic(
   () => import('./community-sheet').then((module) => module.CommunitySheet),
@@ -44,6 +45,12 @@ export function ProfileServicesSection() {
   return (
     <>
       <section ref={sectionRef} aria-label="服务与帮助" className="relative mt-6">
+        {!hasTelegramIdentity() ? (
+          <p className="mb-4 text-xs leading-5 text-muted-foreground">
+            入群、邀请和 Bot 专属活动需要 Telegram 账号。可退出后使用 Telegram
+            登录，邮箱账号的数据会独立保留。
+          </p>
+        ) : null}
         <h2 className="mb-2.5 px-1 text-[11px] font-medium tracking-wider text-muted-foreground dark:text-[#a79da6]">
           服务与帮助
         </h2>

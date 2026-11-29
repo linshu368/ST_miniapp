@@ -21,7 +21,7 @@ import {
   type SavePersonaData,
   type SavePersonaRequest,
 } from '@miniapp/shared';
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { requestLogger } from '../lib/logger.js';
 import {
@@ -37,7 +37,7 @@ const REPOSITORY_ERRORS = {
   CHARACTER_NOT_FOUND: { status: 404, message: '角色不存在' },
 } as const;
 
-const AUTH = { preHandler: [requireTelegramAuth] };
+const AUTH = { preHandler: [requireProductAuth] };
 
 /** 可预期的业务错误映射成对应状态码；其余记 error 日志并返回 500。 */
 function sendFailure(

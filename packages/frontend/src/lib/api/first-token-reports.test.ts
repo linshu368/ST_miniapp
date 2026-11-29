@@ -60,6 +60,16 @@ afterEach(() => {
 });
 
 describe('bounded per-user receipt recovery', () => {
+  it('keeps recovery optional when even accessing the storage property throws', async () => {
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new Error('storage blocked');
+      },
+    });
+    await expect(recoverPendingFirstTokenReports()).resolves.toBeUndefined();
+    expect(mock.api).not.toHaveBeenCalled();
+  });
   it('confirms once, removes the local copy, and ignores repeated terminal callbacks', async () => {
     mock.api.mockResolvedValue({ recorded: true });
     await enqueue();

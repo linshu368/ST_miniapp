@@ -27,7 +27,7 @@ import {
 import { toChatSession } from '../infrastructure/repositories/ChatSessionRepository.js';
 import { requestLogger } from '../lib/logger.js';
 import { getOrCreateDbUser } from '../lib/user.js';
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 import {
   UUID_PATTERN,
   parsePositiveInt,
@@ -114,7 +114,7 @@ export function registerConversationGroups(
   // @frontend-ready: true
   app.get(
     '/api/v1/conversations/groups',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
       const query = request.query as Record<string, string | undefined>;
@@ -172,7 +172,7 @@ export function registerConversationBatch(
   // @frontend-ready: true
   app.post(
     '/api/v1/conversations/batch',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
       const parsed = ConversationBatchRequestSchema.safeParse(request.body ?? {});
@@ -220,7 +220,7 @@ export function registerChatFolders(
   // @frontend-ready: true
   app.post(
     '/api/v1/conversation-folders',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
       const parsed = CreateChatFolderRequestSchema.safeParse(request.body ?? {});
@@ -244,7 +244,7 @@ export function registerChatFolders(
   // @frontend-ready: true
   app.patch(
     '/api/v1/conversation-folders/:id',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
       const folderId = folderIdParam(request);
@@ -266,7 +266,7 @@ export function registerChatFolders(
   // @frontend-ready: true
   app.delete(
     '/api/v1/conversation-folders/:id',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
       const folderId = folderIdParam(request);

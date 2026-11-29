@@ -32,7 +32,11 @@ import { startLogAlerts } from './platform/observability/alert-runtime.js';
 import { requestId } from './platform/observability/context.js';
 import { registerHttpObservation } from './platform/observability/http.js';
 import { observation } from './platform/observability/runtime.js';
-import { getMujianOrigin, isDramaEnabled } from './platform/runtime-config.js';
+import {
+  getMujianOrigin,
+  getProductAuthConfig,
+  isDramaEnabled,
+} from './platform/runtime-config.js';
 import adminCliSessionRoutes from './routes/admin-cli-session.js';
 import adminFreeZoneRoutes from './routes/admin-free-zone.js';
 import adminStatusBarRoutes from './routes/admin-status-bar.js';
@@ -71,6 +75,9 @@ import textPostprocessRoutes from './routes/text-postprocess.js';
 import vipRoutes from './routes/vip.js';
 import voiceRoutes from './routes/voice.js';
 import walletRoutes from './routes/wallet.js';
+import productAuthRoutes from './routes/product-auth.js';
+import clientPolicyRoutes from './routes/client-policy.js';
+import { startProductAuthCleanup } from './features/product-auth/cleanup.js';
 
 export async function buildApp() {
   const stopLogAlerts = startLogAlerts();
@@ -93,7 +100,11 @@ export async function buildApp() {
   await registerCors(app, {
     frontendUrl: config.frontendUrl,
     adminPlatformUrl: config.adminPlatformUrl,
-    frontendAllowedOrigins: [...config.frontendAllowedOrigins, getMujianOrigin()],
+    frontendAllowedOrigins: [
+      ...config.frontendAllowedOrigins,
+      getMujianOrigin(),
+      ...getProductAuthConfig().origins,
+    ],
     development:
       config.nodeEnv !== 'production' ||
       (config.database.target === 'test' && config.devAuthBypass),
@@ -134,8 +145,10 @@ export async function buildApp() {
   startCallCostJob(app.log);
 
   const stopRuntimeMetrics = startRuntimeMetrics();
+  const stopProductAuthCleanup = startProductAuthCleanup();
 
   app.addHook('onClose', async () => {
+    await stopProductAuthCleanup();
     stopRuntimeMetrics();
     stopChatHistorySyncJob();
     stopLobbyRankingRefreshJob();
@@ -152,6 +165,8 @@ export async function buildApp() {
 }
 
 async function registerApplicationRoutes(app: Awaited<ReturnType<typeof Fastify>>) {
+  await app.register(productAuthRoutes);
+  await app.register(clientPolicyRoutes);
   await app.register(characterRoutes);
   await app.register(publicCreatorRoutes);
   await app.register(lobbyRecommendationRoutes);

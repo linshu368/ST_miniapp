@@ -22,7 +22,7 @@ import {
   type InviteRewardRecord,
   type InviteStatsData,
 } from '@miniapp/shared';
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireTelegramIdentity } from '../middleware/product-auth.js';
 import { getOrCreateDbUser, getOrCreateDbUserRecord } from '../lib/user.js';
 import { getDomainDb } from '../lib/supabase.js';
 import { fetchRuntimeConfigEntry } from '../platform/runtime-config.js';
@@ -56,9 +56,23 @@ interface InviteCenterConfigValue {
 
 export default async function inviteRoutes(app: FastifyInstance) {
   // @frontend-ready: true
+  registerInviteEntryStatus(app);
+
+  // @frontend-ready: true
+  registerInviteCenterView(app);
+
+  // @frontend-ready: true
+  registerInviteBind(app);
+
+  // @frontend-ready: true
+  registerInviteStats(app);
+}
+
+function registerInviteEntryStatus(app: FastifyInstance) {
+  // @frontend-ready: true
   app.get(
     '/api/invite/entry-status',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireTelegramIdentity] },
     async (request, reply) => {
       if (!request.user) {
         return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
@@ -87,11 +101,13 @@ export default async function inviteRoutes(app: FastifyInstance) {
       );
     }
   );
+}
 
+function registerInviteCenterView(app: FastifyInstance) {
   // @frontend-ready: true
   app.post(
     '/api/invite/center-view',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireTelegramIdentity] },
     async (request, reply) => {
       if (!request.user) {
         return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
@@ -131,87 +147,99 @@ export default async function inviteRoutes(app: FastifyInstance) {
       );
     }
   );
+}
 
+function registerInviteBind(app: FastifyInstance) {
   // @frontend-ready: true
-  app.post('/api/invite/bind', { preHandler: [requireTelegramAuth] }, async (request, reply) => {
-    if (!request.user) {
-      return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
-    }
-
-    const body = (request.body ?? {}) as Partial<InviteBindRequest>;
-    const inviteCode = normalizeInviteCode(body.invite_code);
-    if (inviteCode === null) {
-      return reply.send(ok<InviteBindData>({ status: 'invalid_code' }));
-    }
-
-    const dbUser = await getOrCreateDbUserRecord(request.user);
-    const { data, error } = await getDomainDb('traffic').rpc('bind_invite', {
-      p_invitee_user_id: dbUser.id,
-      p_invite_code: inviteCode,
-    });
-    if (error) {
-      request.log.error({ err: error }, '[Invite] bind_invite 失败');
-      return reply.status(500).send(fail('INTERNAL', '绑定邀请关系失败'));
-    }
-
-    const row = (data as Array<{ status: InviteBindStatus }> | null)?.[0];
-    const status: InviteBindStatus = row?.status ?? 'invalid_code';
-
-    if (status === 'bound' && !dbUser.source_id) {
-      // 邀请流量渠道归因（已拍板 D1）：仅首次、守卫式写入，失败不影响绑定结果。
-      const { error: sourceErr } = await getDomainDb('traffic')
-        .from('user_attributions')
-        .update({ source_id: INVITE_SOURCE_ID, updated_at: new Date().toISOString() })
-        .eq('user_id', dbUser.id)
-        .is('source_id', null);
-      if (sourceErr) {
-        request.log.error({ err: sourceErr }, '[Invite] 写入 source_id=invite 失败');
+  app.post(
+    '/api/invite/bind',
+    { preHandler: [requireTelegramIdentity] },
+    async (request, reply) => {
+      if (!request.user) {
+        return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
       }
+
+      const body = (request.body ?? {}) as Partial<InviteBindRequest>;
+      const inviteCode = normalizeInviteCode(body.invite_code);
+      if (inviteCode === null) {
+        return reply.send(ok<InviteBindData>({ status: 'invalid_code' }));
+      }
+
+      const dbUser = await getOrCreateDbUserRecord(request.user);
+      const { data, error } = await getDomainDb('traffic').rpc('bind_invite', {
+        p_invitee_user_id: dbUser.id,
+        p_invite_code: inviteCode,
+      });
+      if (error) {
+        request.log.error({ err: error }, '[Invite] bind_invite 失败');
+        return reply.status(500).send(fail('INTERNAL', '绑定邀请关系失败'));
+      }
+
+      const row = (data as Array<{ status: InviteBindStatus }> | null)?.[0];
+      const status: InviteBindStatus = row?.status ?? 'invalid_code';
+
+      if (status === 'bound' && !dbUser.source_id) {
+        // 邀请流量渠道归因（已拍板 D1）：仅首次、守卫式写入，失败不影响绑定结果。
+        const { error: sourceErr } = await getDomainDb('traffic')
+          .from('user_attributions')
+          .update({ source_id: INVITE_SOURCE_ID, updated_at: new Date().toISOString() })
+          .eq('user_id', dbUser.id)
+          .is('source_id', null);
+        if (sourceErr) {
+          request.log.error({ err: sourceErr }, '[Invite] 写入 source_id=invite 失败');
+        }
+      }
+
+      return reply.send(ok<InviteBindData>({ status }));
     }
+  );
+}
 
-    return reply.send(ok<InviteBindData>({ status }));
-  });
-
+function registerInviteStats(app: FastifyInstance) {
   // @frontend-ready: true
-  app.get('/api/invite/stats', { preHandler: [requireTelegramAuth] }, async (request, reply) => {
-    if (!request.user) {
-      return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
-    }
+  app.get(
+    '/api/invite/stats',
+    { preHandler: [requireTelegramIdentity] },
+    async (request, reply) => {
+      if (!request.user) {
+        return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
+      }
 
-    const dbUser = await getOrCreateDbUser(request.user);
-    const trafficDb = getDomainDb('traffic');
+      const dbUser = await getOrCreateDbUser(request.user);
+      const trafficDb = getDomainDb('traffic');
 
-    const [relationCount, rewardRows] = await Promise.all([
-      trafficDb
-        .from('invite_relations')
-        .select('id', { count: 'exact', head: true })
-        .eq('inviter_user_id', dbUser.id),
-      trafficDb
-        .from('invite_reward_logs')
-        .select('credits, rule_key, granted_at')
-        .eq('inviter_user_id', dbUser.id)
-        .order('granted_at', { ascending: false }),
-    ]);
+      const [relationCount, rewardRows] = await Promise.all([
+        trafficDb
+          .from('invite_relations')
+          .select('id', { count: 'exact', head: true })
+          .eq('inviter_user_id', dbUser.id),
+        trafficDb
+          .from('invite_reward_logs')
+          .select('credits, rule_key, granted_at')
+          .eq('inviter_user_id', dbUser.id)
+          .order('granted_at', { ascending: false }),
+      ]);
 
-    if (relationCount.error || rewardRows.error) {
-      request.log.error(
-        { err: relationCount.error ?? rewardRows.error },
-        '[Invite] 查询邀请数据失败'
+      if (relationCount.error || rewardRows.error) {
+        request.log.error(
+          { err: relationCount.error ?? rewardRows.error },
+          '[Invite] 查询邀请数据失败'
+        );
+        return reply.status(500).send(fail('INTERNAL', '查询邀请数据失败'));
+      }
+
+      const rewards = (rewardRows.data ?? []) as InviteRewardRecord[];
+      return reply.send(
+        ok<InviteStatsData>({
+          invited_count: relationCount.count ?? 0,
+          total_reward_credits: rewards.reduce((sum, r) => sum + r.credits, 0),
+          recent_rewards: rewards.slice(0, RECENT_REWARDS_LIMIT),
+          updated_at: new Date().toISOString(),
+          update_mode: 'realtime',
+        })
       );
-      return reply.status(500).send(fail('INTERNAL', '查询邀请数据失败'));
     }
-
-    const rewards = (rewardRows.data ?? []) as InviteRewardRecord[];
-    return reply.send(
-      ok<InviteStatsData>({
-        invited_count: relationCount.count ?? 0,
-        total_reward_credits: rewards.reduce((sum, r) => sum + r.credits, 0),
-        recent_rewards: rewards.slice(0, RECENT_REWARDS_LIMIT),
-        updated_at: new Date().toISOString(),
-        update_mode: 'realtime',
-      })
-    );
-  });
+  );
 }
 
 async function readEntryEnabled(): Promise<boolean> {

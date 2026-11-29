@@ -1,5 +1,7 @@
 # 移动端预览与固定验收
 
+Web/H5 复用本目录的场景与真实业务页面：`pnpm preview:ui:web` 启动 Vite 3120/3121，`pnpm test:ui:web` 在 3130/3131 验证登录、失效 Telegram 启动及跨标签退出，覆盖 390px、320px 与 1440px。PowerShell 扩大既有业务回归：`$env:ST_WEB_REGRESSION='true'; pnpm test:ui:web --project web-android`，也可选择 `web-narrow` / `web-desktop`。Next 无 JS 文档和原生 TG 返回仍用原 `@startup` / `Telegram原生返回` 分组。认证数据均为虚构，不能证明真实邮件、支付、供应商、系统键盘或 P95；完整发布门禁见 [Web/H5 接入](../../docs/web-h5-release.md)。
+
 视频消费明细复用 `spending-video` 场景和 `@profile @wallet-spending`：虚构的同任务预扣/退款分别显示 `-40.5`/`+40.5` 与通用/专项变化，读取前后模拟余额不变。可用 `pnpm test:ui --grep '@wallet-spending'` 后续复验；2026-11-18本轮用户免本地UI，已停止已启动的验收，未记录通过，不替代真实扣费核账。
 
 影像广场复用 `pnpm test:ui --grep '@image'`：`image-masonry`为60条虚构图片/视频的三页横竖比例目录，覆盖320/390px稳定追加、媒体/最新筛选、宽屏固定两列、列表零清单/分片与旧游标仅一次恢复。它不替代真实Stream、Telegram或生产P95；口径见[广场运行说明](../../docs/media-plaza-feed-ranking.md)。

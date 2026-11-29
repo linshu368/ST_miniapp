@@ -72,6 +72,7 @@ function InviteBindReporter() {
     let cancelled = false;
     void afterEntryBackground().then(() => {
       if (cancelled) return;
+      if (!getRawInitData()) return;
       try {
         if (sessionStorage.getItem(INVITE_BIND_DONE_KEY) === '1') return;
 

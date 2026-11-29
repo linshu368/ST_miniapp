@@ -13,6 +13,29 @@ import { observation } from './observability/runtime.js';
 import { getDomainDb } from '../lib/supabase.js';
 import { z } from 'zod';
 import { config } from './config.js';
+import { productOrigins, webPaymentPreset } from './web-config-validation.js';
+
+/** Product credentials have a separate, exact origin allowlist from the Admin UI. */
+export function getProductAuthConfig() {
+  const origins = productOrigins(process.env.WEB_AUTH_ORIGINS || '');
+  return {
+    emailEnabled: process.env.WEB_EMAIL_AUTH_ENABLED === 'true' && origins.length > 0,
+    origins,
+    reservedEmails: config.adminCli.allowedEmails,
+    telegramEnabled: process.env.WEB_TELEGRAM_AUTH_ENABLED === 'true',
+    telegramClientId: process.env.WEB_TELEGRAM_CLIENT_ID || '',
+    telegramClientSecret: process.env.WEB_TELEGRAM_CLIENT_SECRET || '',
+    telegramCallback: process.env.WEB_TELEGRAM_CALLBACK_URL || '',
+    stateKey: process.env.WEB_AUTH_STATE_KEY || '',
+    webPaymentEnabled: process.env.WEB_PAYMENT_ENABLED === 'true',
+    webPaymentReturn: process.env.WEB_PAYMENT_RETURN_URL || '',
+    webOrigin: process.env.WEB_ORIGIN || '',
+  };
+}
+
+export function getWebPaymentConfig() {
+  return webPaymentPreset(getProductAuthConfig());
+}
 
 /** Plaza reuses the existing drama account/signing material; OAuth is never a runtime credential. */
 export function getVideoStreamConfig() {

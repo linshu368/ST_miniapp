@@ -42,7 +42,7 @@ export const paymentKeys = {
 // ==== 纯 fetch 函数（私有）====
 
 async function fetchPlans(): Promise<GetPaymentPlansData> {
-  return apiClient<GetPaymentPlansData>('/api/payment/plans');
+  return apiClient<GetPaymentPlansData>('/api/payment/plans', { auth: 'public' });
 }
 
 async function fetchOrder(id: string): Promise<GetPaymentOrderData> {

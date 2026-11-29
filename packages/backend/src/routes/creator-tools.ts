@@ -10,7 +10,7 @@ import {
   type CreatorPolishEvent,
 } from '@miniapp/shared';
 import { resolveCreatorPresets } from '../features/creator/preset-catalog.js';
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { createCreatorCoverAsset, getCreatorCoverAsset } from '../features/creator/covers.js';
 import { streamCreatorPolish, polishErrorMessage } from '../features/generation/creator-polish.js';
@@ -21,7 +21,7 @@ export default async function creatorToolsRoutes(app: FastifyInstance) {
   // @frontend-ready: true — deliberate detail view; never bundled into the public catalog.
   app.get(
     '/api/creator/presets/:id',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       const parsed = CreatorPresetIdSchema.safeParse((request.params as { id: string }).id);
       if (!parsed.success) return reply.code(404).send(fail('NOT_FOUND', '找不到这套预设'));
@@ -56,7 +56,7 @@ export default async function creatorToolsRoutes(app: FastifyInstance) {
   // @frontend-ready: true
   app.post(
     '/api/creator/covers',
-    { preHandler: [requireTelegramAuth], bodyLimit: 29_000_000 },
+    { preHandler: [requireProductAuth], bodyLimit: 29_000_000 },
     async (request, reply) => {
       const parsed = CreatorCoverRequestSchema.safeParse(request.body);
       if (!parsed.success)
@@ -84,7 +84,7 @@ export default async function creatorToolsRoutes(app: FastifyInstance) {
   // @frontend-ready: true
   app.get(
     '/api/creator/covers/:id',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       const { id } = request.params as { id: string };
       if (!UUID.test(id)) return reply.status(400).send(fail('BAD_REQUEST', '封面编号无效'));
@@ -101,7 +101,7 @@ export default async function creatorToolsRoutes(app: FastifyInstance) {
   // @frontend-ready: true
   app.post(
     '/api/creator/polish',
-    { preHandler: [requireTelegramAuth], bodyLimit: 1_000_000 },
+    { preHandler: [requireProductAuth], bodyLimit: 1_000_000 },
     async (request, reply) => {
       const parsed = CreatorPolishRequestSchema.safeParse(request.body);
       if (!parsed.success)

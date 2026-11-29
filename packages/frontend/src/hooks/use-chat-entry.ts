@@ -15,8 +15,7 @@ import {
   markCriticalSettled,
 } from '@/lib/entry-phase';
 import { usePageReady } from '@/lib/perf/page-ready';
-import { getRawInitData } from '@/lib/telegram/auth';
-import { parseTelegramUser } from '@/lib/telegram/user';
+import { accountScope } from '@/lib/auth/session';
 import { readThinkingPreference, writeThinkingPreference } from '@/lib/chat-thinking';
 import {
   DEFAULT_REPLY_DETAILS_OPEN,
@@ -61,9 +60,7 @@ function useChatPreferences(userScope: string) {
 export function useChatEntry(characterId: string) {
   const session = useChatSession(characterId);
   const activeSessionId = session.activeSessionId;
-  const userScope = String(
-    (typeof window === 'undefined' ? undefined : parseTelegramUser(getRawInitData()).id) ?? 'local'
-  );
+  const userScope = accountScope();
   const preferences = useChatPreferences(userScope);
   const { value: draft, setValue: setDraft } = useMemoryDraft(
     activeSessionId ? `chat:${activeSessionId}` : null

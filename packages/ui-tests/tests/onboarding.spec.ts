@@ -113,7 +113,7 @@ for (const scenario of ['standard', 'onboarding-error'] as const) {
 async function seedBasicGuide(page: Page, finished = true, rounds = 10) {
   await page.addInitScript(
     ({ done, count }) => {
-      const key = 'miniapp:guide:v1:local-browser';
+      const key = 'miniapp:guide:v1:telegram:70000000-0000-4000-8000-000000000001';
       if (!localStorage.getItem(key))
         localStorage.setItem(
           key,
@@ -150,8 +150,11 @@ test('@onboarding @creator-onboarding @layout 9轮试卡不邀请，跨角色满
     .poll(() =>
       page.evaluate(
         () =>
-          JSON.parse(localStorage.getItem('miniapp:guide:v1:local-browser') ?? '{}').completedTurns
-            ?.length
+          JSON.parse(
+            localStorage.getItem(
+              'miniapp:guide:v1:telegram:70000000-0000-4000-8000-000000000001'
+            ) ?? '{}'
+          ).completedTurns?.length
       )
     )
     .toBe(9);

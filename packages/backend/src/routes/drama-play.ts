@@ -1,3 +1,4 @@
+import { isEmailUser } from '../features/product-auth/types.js';
 // 短剧播放地址处理。GET /api/dramas/:id/play（旧客户端）与 POST /api/dramas/play 共用，
 // 两者只负责把参数解析成 { dramaId, options }，签名、计时和视频选源都在这里。
 
@@ -145,7 +146,9 @@ export function createDramaPlayHandler({
     // 未就绪的不签名，直接回不可播，让前端显示「暂无可用集数」
     if (!selected || !playable.includes(selected)) {
       timings.get(request)!.playable = false;
-      const { delivery } = selectDramaDelivery(request.user!.id);
+      const { delivery } = selectDramaDelivery(
+        isEmailUser(request.user!) ? `email:${request.user!.businessUserId}` : request.user!.id!
+      );
       const unavailable = delivery
         ? { ...delivery, provider: 'unknown' as const, reason: 'unavailable' as const }
         : undefined;
@@ -184,7 +187,9 @@ export function createDramaPlayHandler({
     if (stream) {
       return sendStreamPlayback(stream, request, reply, streamManifests, timings, measure);
     }
-    const selection = selectDramaDelivery(request.user!.id);
+    const selection = selectDramaDelivery(
+      isEmailUser(request.user!) ? `email:${request.user!.businessUserId}` : request.user!.id!
+    );
     const timing = timings.get(request)!;
     timing.delivery = selection.delivery;
     const signed = await measure(request, 'sign', () =>

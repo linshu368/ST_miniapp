@@ -7,10 +7,12 @@ import { apiClient } from './client';
 import { paymentKeys } from './payment';
 import { notificationKeys } from './notifications';
 import { useRefetchOnForeground } from './use-refetch-on-foreground';
+import { hasTelegramIdentity } from '@/lib/auth/session';
 
 export const communityKeys = { entry: ['community', 'entry'] as const };
 
 export function useCommunityEntryQuery({ enabled = true }: { enabled?: boolean } = {}) {
+  enabled = enabled && hasTelegramIdentity();
   const query = useQuery({
     queryKey: communityKeys.entry,
     queryFn: () => apiClient<CommunityEntryData>('/api/community/entry'),

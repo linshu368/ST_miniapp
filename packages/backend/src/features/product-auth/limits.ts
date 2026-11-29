@@ -1,0 +1,55 @@
+import type { FastifyInstance } from 'fastify';
+import { createHash } from 'node:crypto';
+import { fail } from '@miniapp/shared';
+import { assertProductOrigin } from './settings.js';
+
+export function registerProductAuthLimits(app: FastifyInstance) {
+  // Fixed window per address, bounded process memory. Edge limits remain required across replicas.
+  const windows = new Map<string, { at: number; count: number }>();
+  const accountWindows = new Map<string, { at: number; count: number }>();
+  app.addHook('onRequest', async (request, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
+    reply.header('Referrer-Policy', 'no-referrer');
+    if (request.method !== 'POST') return;
+    try {
+      assertProductOrigin(request.headers.origin);
+    } catch {
+      return reply.status(403).send(fail('FORBIDDEN', '请从本站操作'));
+    }
+    const now = Date.now();
+    for (const [key, value] of windows) if (now - value.at >= 60_000) windows.delete(key);
+    const window = windows.get(request.ip) ?? { at: now, count: 0 };
+    // Railway may present the same proxy address for many users. Keep this a capacity
+    // ceiling; the parsed account below owns the tighter credential-attempt limit.
+    if (window.count >= 1_200 || (!windows.has(request.ip) && windows.size >= 5_000)) {
+      reply.header('Retry-After', '60');
+      return reply.status(429).send(fail('RATE_LIMITED', '操作频繁，请稍后再试'));
+    }
+    window.count++;
+    windows.set(request.ip, window);
+  });
+  app.addHook('preValidation', async (request, reply) => {
+    if (request.method !== 'POST' || !request.routeOptions.url?.startsWith('/api/auth/email/'))
+      return;
+    const body = request.body;
+    if (
+      !body ||
+      typeof body !== 'object' ||
+      !('email' in body) ||
+      typeof body.email !== 'string' ||
+      body.email.length > 254
+    )
+      return;
+    const key = createHash('sha256').update(body.email.trim().toLowerCase()).digest('hex');
+    const now = Date.now();
+    for (const [id, value] of accountWindows)
+      if (now - value.at >= 60_000) accountWindows.delete(id);
+    const window = accountWindows.get(key) ?? { at: now, count: 0 };
+    if (window.count >= 12 || (!accountWindows.has(key) && accountWindows.size >= 5_000)) {
+      reply.header('Retry-After', '60');
+      return reply.status(429).send(fail('RATE_LIMITED', '操作频繁，请稍后再试'));
+    }
+    window.count++;
+    accountWindows.set(key, window);
+  });
+}

@@ -1,5 +1,10 @@
 import { getDomainDb } from './supabase.js';
 import type { TelegramUser } from '../middleware/auth.js';
+import {
+  isEmailUser,
+  isProductSessionUser,
+  type ProductUser,
+} from '../features/product-auth/types.js';
 import { bindBusinessContext } from '../platform/observability/context.js';
 
 /**
@@ -17,7 +22,7 @@ export const USER_IDENTITY_CACHE_MAX_ENTRIES = 5_000;
 
 export interface MiniappDbUser {
   id: string;
-  tg_id: string;
+  tg_id: string | null;
   source_id: string | null;
   bot_entered_at: string | null;
   miniapp_entered_at: string | null;
@@ -42,9 +47,11 @@ const identityInflight = new Map<string, Promise<MiniappDbUserIdentity>>();
 /**
  * 确保 app_core.users 中有对应的 MiniApp 用户记录并返回。
  */
-export async function getOrCreateDbUser(tgUser: TelegramUser): Promise<MiniappDbUserIdentity> {
+export async function getOrCreateDbUser(tgUser: ProductUser): Promise<MiniappDbUserIdentity> {
   // Bind in each caller, including cache hits and waiters sharing another request's Promise.
-  const user = await loadDbUserIdentity(tgUser);
+  const user = isProductSessionUser(tgUser)
+    ? { id: tgUser.businessUserId, created_at: tgUser.createdAt }
+    : await loadDbUserIdentity(tgUser);
   bindBusinessContext({ user_id: user.id });
   return user;
 }
@@ -69,8 +76,35 @@ async function loadDbUserIdentity(tgUser: TelegramUser): Promise<MiniappDbUserId
 }
 
 /** 需要 source_id / total_round 等可变字段的少数调用方必须显式走完整行读取。 */
-export async function getOrCreateDbUserRecord(tgUser: TelegramUser): Promise<MiniappDbUser> {
-  const user = await getOrCreateMiniappUserByTgId(tgUser.id.toString(), null, true);
+export async function getOrCreateDbUserRecord(tgUser: ProductUser): Promise<MiniappDbUser> {
+  if (isEmailUser(tgUser)) {
+    const [{ data, error }, rounds] = await Promise.all([
+      getDomainDb('app_core')
+        .from('users')
+        .select('id,tg_id,created_at,updated_at')
+        .eq('id', tgUser.businessUserId)
+        .abortSignal(AbortSignal.timeout(USER_READ_TIMEOUT_MS))
+        .single(),
+      getDomainDb('experience')
+        .rpc('user_total_round', { p_user_id: tgUser.businessUserId })
+        .abortSignal(AbortSignal.timeout(USER_READ_TIMEOUT_MS)),
+    ]);
+    if (error) throw new Error('Reading product account failed', { cause: error });
+    if (rounds.error) throw new Error('Reading product progress failed', { cause: rounds.error });
+    bindBusinessContext({ user_id: tgUser.businessUserId });
+    return {
+      ...data,
+      source_id: null,
+      bot_entered_at: null,
+      miniapp_entered_at: null,
+      total_round: Number(rounds.data) || 0,
+    } as MiniappDbUser;
+  }
+  const user = await getOrCreateMiniappUserByTgId(
+    tgUser.id.toString(),
+    null,
+    !isProductSessionUser(tgUser)
+  );
   bindBusinessContext({ user_id: user.id });
   return user;
 }

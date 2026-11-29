@@ -8,6 +8,7 @@ import type {
   InviteStatsData,
 } from '@miniapp/shared';
 import { apiClient } from './client';
+import { hasTelegramIdentity } from '@/lib/auth/session';
 
 export const inviteKeys = {
   all: ['invite'] as const,
@@ -21,7 +22,7 @@ export function useInviteEntryStatusQuery({ enabled = true }: { enabled?: boolea
   return useQuery({
     queryKey: inviteKeys.entryStatus,
     queryFn: () => apiClient<InviteEntryStatusData>('/api/invite/entry-status'),
-    enabled,
+    enabled: enabled && hasTelegramIdentity(),
     staleTime: 60_000,
   });
 }

@@ -7,6 +7,8 @@
  * @Copyright (c) 2026 by git config user.name, All Rights Reserved.
  */
 export * from './api/envelope';
+export * from './api/auth';
+export * from './api/client-policy';
 export * from './api/characters';
 export * from './api/favorites';
 export * from './api/character-social';

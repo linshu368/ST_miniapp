@@ -22,7 +22,7 @@ import { Buffer } from 'node:buffer';
 import { ImagePlazaRepository } from '../features/image-plaza/repository.js';
 import { classifyImagePlazaTags, waitForImagePlazaTags } from '../features/image-plaza/tagging.js';
 import { VideoPlazaRepository } from '../features/image-plaza/video-repository.js';
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 import { routeError } from './image-plaza-errors.js';
 
 import { registerImagePlazaConfigRoute, registerImagePlazaFeedRoute } from './image-plaza-feed.js';
@@ -49,9 +49,41 @@ export default async function imagePlazaRoutes(app: FastifyInstance) {
   registerVideoPlazaShareRoutes(app, repository, videos);
 
   // @frontend-ready: true
+  registerImageWork(app, repository);
+
+  // @frontend-ready: true
+  registerImageLike(app, repository);
+
+  // @frontend-ready: true
+  registerImageQuote(app, repository);
+
+  // @frontend-ready: true
+  registerImageReference(app, repository);
+
+  // @frontend-ready: true
+  registerImageConversations(app, repository);
+
+  // @frontend-ready: true
+  registerImageCreateConversation(app, repository);
+
+  // @frontend-ready: true
+  registerImageConversation(app, repository);
+
+  // @frontend-ready: true
+  registerImageAttempt(app, repository);
+
+  // @frontend-ready: true
+  registerImageAttemptStatus(app, repository);
+
+  // @frontend-ready: true
+  registerImageShare(app, repository);
+}
+
+function registerImageWork(app: FastifyInstance, repository: ImagePlazaRepository) {
+  // @frontend-ready: true
   app.get(
     '/api/image-plaza/works/:workId',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       const context = await userContext(request, reply);
       if (!context) return;
@@ -67,11 +99,13 @@ export default async function imagePlazaRoutes(app: FastifyInstance) {
       }
     }
   );
+}
 
+function registerImageLike(app: FastifyInstance, repository: ImagePlazaRepository) {
   // @frontend-ready: true
   app.put(
     '/api/image-plaza/works/:workId/like',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       const context = await userContext(request, reply);
       if (!context) return;
@@ -98,11 +132,13 @@ export default async function imagePlazaRoutes(app: FastifyInstance) {
       }
     }
   );
+}
 
+function registerImageQuote(app: FastifyInstance, repository: ImagePlazaRepository) {
   // @frontend-ready: true
   app.post(
     '/api/image-plaza/quotes',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       const context = await userContext(request, reply);
       if (!context) return;
@@ -138,12 +174,14 @@ export default async function imagePlazaRoutes(app: FastifyInstance) {
       }
     }
   );
+}
 
+function registerImageReference(app: FastifyInstance, repository: ImagePlazaRepository) {
   // @frontend-ready: true
   app.post(
     '/api/image-plaza/references',
     {
-      preHandler: [requireTelegramAuth],
+      preHandler: [requireProductAuth],
       bodyLimit: 29_000_000,
     },
     async (request, reply) => {
@@ -167,11 +205,13 @@ export default async function imagePlazaRoutes(app: FastifyInstance) {
       }
     }
   );
+}
 
+function registerImageConversations(app: FastifyInstance, repository: ImagePlazaRepository) {
   // @frontend-ready: true
   app.get(
     '/api/image-plaza/conversations',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       const context = await userContext(request, reply);
       if (!context) return;
@@ -186,11 +226,13 @@ export default async function imagePlazaRoutes(app: FastifyInstance) {
       }
     }
   );
+}
 
+function registerImageCreateConversation(app: FastifyInstance, repository: ImagePlazaRepository) {
   // @frontend-ready: true
   app.post(
     '/api/image-plaza/conversations',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       const context = await userContext(request, reply);
       if (!context) return;
@@ -208,11 +250,13 @@ export default async function imagePlazaRoutes(app: FastifyInstance) {
       }
     }
   );
+}
 
+function registerImageConversation(app: FastifyInstance, repository: ImagePlazaRepository) {
   // @frontend-ready: true
   app.get(
     '/api/image-plaza/conversations/:conversationId',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       const context = await userContext(request, reply);
       if (!context) return;
@@ -239,11 +283,13 @@ export default async function imagePlazaRoutes(app: FastifyInstance) {
       }
     }
   );
+}
 
+function registerImageAttempt(app: FastifyInstance, repository: ImagePlazaRepository) {
   // @frontend-ready: true
   app.post(
     '/api/image-plaza/conversations/:conversationId/attempts',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       const context = await userContext(request, reply);
       if (!context) return;
@@ -272,11 +318,13 @@ export default async function imagePlazaRoutes(app: FastifyInstance) {
       }
     }
   );
+}
 
+function registerImageAttemptStatus(app: FastifyInstance, repository: ImagePlazaRepository) {
   // @frontend-ready: true
   app.get(
     '/api/image-plaza/attempts/:attemptId',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       const context = await userContext(request, reply);
       if (!context) return;
@@ -292,11 +340,13 @@ export default async function imagePlazaRoutes(app: FastifyInstance) {
       }
     }
   );
+}
 
+function registerImageShare(app: FastifyInstance, repository: ImagePlazaRepository) {
   // @frontend-ready: true
   app.post(
     '/api/image-plaza/share',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       const context = await userContext(request, reply);
       if (!context) return;

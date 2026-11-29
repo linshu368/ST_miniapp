@@ -1,0 +1,112 @@
+import { lazy, Suspense, useEffect, useMemo } from 'react';
+import { createRoot } from 'react-dom/client';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { getQueryClient } from '@/lib/api/query-client';
+import { ProductAuthGate } from '@/components/auth/product-auth-gate';
+import { AppearanceSync } from '@/components/nav/appearance-sync';
+import { FavoriteFeedbackNotice } from '@/components/characters/favorite-feedback-notice';
+import MainLayout from '@/app/(main)/layout';
+import { usePathname, useRouter, useSearchParams } from './navigation';
+import { matchWebRoute } from './routes';
+import { ErrorBoundary } from '@sentry/react';
+import { PagePerfTracker } from '@/lib/perf/PagePerfTracker';
+import { ensureEntryPhaseWatching, useEntryBackgroundReady } from '@/lib/entry-phase';
+import { bindNavigationQuietWindow } from '@/lib/navigation-quiet-window';
+import { DeferredEntryEffects } from '@/app/deferred-entry-effects';
+import { bindFirstTokenReportRecovery } from '@/lib/api/first-token-reports';
+import '@/lib/sentry/initialize';
+import '@/app/globals.css';
+import { readBrowserLandingPath } from '@/lib/landing-route';
+
+const GrowthPrompts = lazy(() =>
+  import('@/components/growth/growth-prompt-host').then((module) => ({
+    default: module.GrowthPromptHost,
+  }))
+);
+
+function BusinessEffects() {
+  const path = usePathname();
+  const ready = useEntryBackgroundReady(false);
+  useEffect(() => bindFirstTokenReportRecovery(), []);
+  if (path.startsWith('/auth/')) return null;
+  return ready ? (
+    <>
+      <DeferredEntryEffects startParam="" />
+      <Suspense fallback={null}>
+        <GrowthPrompts />
+      </Suspense>
+    </>
+  ) : null;
+}
+
+function Screen() {
+  const pathname = usePathname();
+  const search = useSearchParams();
+  const searchParams = useMemo(() => {
+    const result: Record<string, string | string[]> = {};
+    for (const key of search.keys()) {
+      const values = search.getAll(key);
+      result[key] = values.length > 1 ? values : values[0]!;
+    }
+    return result;
+  }, [search]);
+  const router = useRouter();
+  const route = useMemo(() => matchWebRoute(pathname), [pathname]);
+  const Component = useMemo(() => (route ? lazy(route.load) : null), [route]);
+  const retired = pathname === '/watch' || /^\/dramas\/[^/]+/.test(pathname);
+  useEffect(() => {
+    if (pathname === '/') router.replace(readBrowserLandingPath());
+    if (retired) router.replace('/dramas');
+  }, [pathname, retired, router]);
+  if (retired) return null;
+  if (!Component)
+    return (
+      <main className="grid min-h-dvh place-items-center">
+        <a href="/characters">页面不存在 · 返回秘境</a>
+      </main>
+    );
+  const screen = (
+    <Suspense
+      fallback={
+        <div role="status" className="p-8 text-center">
+          正在加载…
+        </div>
+      }
+    >
+      <Component params={route?.params ?? {}} searchParams={searchParams} />
+    </Suspense>
+  );
+  return pathname.startsWith('/auth/') || pathname.startsWith('/chat/') ? (
+    screen
+  ) : (
+    <MainLayout>{screen}</MainLayout>
+  );
+}
+
+function App() {
+  const pathname = usePathname();
+  useEffect(() => bindNavigationQuietWindow(), []);
+  return (
+    <QueryClientProvider client={getQueryClient()}>
+      <AppearanceSync telegramReady={false} />
+      <PagePerfTracker pathname={pathname} />
+      <ErrorBoundary
+        fallback={
+          <main className="grid min-h-dvh place-items-center p-8">
+            <button onClick={() => window.location.reload()}>页面加载失败，点击重新加载</button>
+          </main>
+        }
+      >
+        <ProductAuthGate>
+          <Screen />
+          <FavoriteFeedbackNotice />
+          <BusinessEffects />
+        </ProductAuthGate>
+      </ErrorBoundary>
+    </QueryClientProvider>
+  );
+}
+
+document.documentElement.dataset.surface = 'web';
+ensureEntryPhaseWatching();
+createRoot(document.getElementById('root')!).render(<App />);

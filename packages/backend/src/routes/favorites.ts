@@ -16,7 +16,7 @@ import {
   type GetCharacterFavoritesData,
   type SetCharacterFavoriteData,
 } from '@miniapp/shared';
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { prisma } from '../lib/db.js';
 import { requestLogger } from '../lib/logger.js';
@@ -31,7 +31,7 @@ const CHARACTER_ID_REGEX =
 export default async function favoriteRoutes(app: FastifyInstance) {
   const favorites = new MiniappCharacterFavoriteRepository();
 
-  app.get('/api/favorites/ids', { preHandler: [requireTelegramAuth] }, async (request, reply) => {
+  app.get('/api/favorites/ids', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 
     const log = requestLogger(request.log, 'favorites');
@@ -49,7 +49,7 @@ export default async function favoriteRoutes(app: FastifyInstance) {
     }
   });
 
-  app.get('/api/favorites', { preHandler: [requireTelegramAuth] }, async (request, reply) => {
+  app.get('/api/favorites', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 
     const log = requestLogger(request.log, 'favorites');
@@ -116,7 +116,7 @@ export default async function favoriteRoutes(app: FastifyInstance) {
     app.route({
       method,
       url: '/api/favorites/:characterId',
-      preHandler: [requireTelegramAuth],
+      preHandler: [requireProductAuth],
       handler: async (request, reply) => {
         if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 

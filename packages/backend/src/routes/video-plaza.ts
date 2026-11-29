@@ -18,7 +18,7 @@ import { getImagePlazaRuntimeConfig } from '../features/image-plaza/config.js';
 import { ImagePlazaRepository } from '../features/image-plaza/repository.js';
 import { wakeVideoPlazaGenerationJob } from '../features/image-plaza/video-job.js';
 import { VideoPlazaRepository } from '../features/image-plaza/video-repository.js';
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 import { routeError } from './image-plaza-errors.js';
 
 import {
@@ -38,7 +38,7 @@ export function registerVideoPlazaQuoteRoutes(
   // @frontend-ready: true
   app.post(
     '/api/image-plaza/video-quotes',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       const context = await userContext(request, reply);
       if (!context) return;
@@ -85,7 +85,7 @@ export function registerVideoPlazaQuoteRoutes(
   // @frontend-ready: true
   app.get(
     '/api/image-plaza/feed/tag-counts',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       const context = await userContext(request, reply);
       if (!context) return;
@@ -128,7 +128,7 @@ export function registerVideoPlazaAttemptRoutes(
   // @frontend-ready: true
   app.post(
     '/api/image-plaza/conversations/:conversationId/video-attempts',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       const context = await userContext(request, reply);
       if (!context) return;
@@ -157,7 +157,7 @@ export function registerVideoPlazaAttemptRoutes(
   // @frontend-ready: true
   app.get(
     '/api/image-plaza/video-attempts/:attemptId',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       const context = await userContext(request, reply);
       if (!context) return;
@@ -183,7 +183,7 @@ export function registerVideoPlazaShareRoutes(
   // @frontend-ready: true
   app.post(
     '/api/image-plaza/video-share',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       const context = await userContext(request, reply);
       if (!context) return;
@@ -226,7 +226,7 @@ export function registerVideoPlazaShareRoutes(
   // @frontend-ready: true
   app.post(
     '/api/image-plaza/image-artifacts/:artifactId/video-reference',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       const context = await userContext(request, reply);
       if (!context) return;

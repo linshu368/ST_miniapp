@@ -1,0 +1,121 @@
+import type { FastifyInstance } from 'fastify';
+import {
+  EmailAddressSchema,
+  EmailCredentialsSchema,
+  EmailRecoverySchema,
+  EmailVerificationSchema,
+  fail,
+  ok,
+  type ProductSession,
+} from '@miniapp/shared';
+import { getOrCreateDbUser } from '../lib/user.js';
+import { requireProductAuth, readSessionCookie } from '../middleware/product-auth.js';
+import { isEmailUser, ProductAuthError } from '../features/product-auth/types.js';
+import { requireEmailEnabled, sessionCookie } from '../features/product-auth/settings.js';
+import {
+  loginEmail,
+  recoverEmail,
+  registerEmail,
+  sendEmailCode,
+  verifyEmail,
+} from '../features/product-auth/email.js';
+import { revokeSession } from '../features/product-auth/repository.js';
+import { getProductAuthConfig } from '../platform/runtime-config.js';
+import { registerProductTelegramAuth } from './product-telegram-auth.js';
+import { oidcConfig } from '../features/product-auth/oidc.js';
+import { registerProductAuthLimits } from '../features/product-auth/limits.js';
+
+export default async function productAuthRoutes(app: FastifyInstance) {
+  registerProductAuthLimits(app);
+  app.setErrorHandler((error, request, reply) => {
+    if (error instanceof ProductAuthError)
+      return reply.status(error.status).send(fail(error.code, error.message));
+    const status =
+      error instanceof Error && 'statusCode' in error && typeof error.statusCode === 'number'
+        ? error.statusCode
+        : 0;
+    if ([400, 413, 415].includes(status))
+      return reply.status(status).send(fail('BAD_REQUEST', '登录请求格式或大小无效'));
+    request.log.warn(
+      { event: 'auth.email.failed', error_code: 'AUTH_DEPENDENCY_UNAVAILABLE' },
+      'Product authentication failed'
+    );
+    return reply.status(503).send(fail('AUTH_DEPENDENCY_UNAVAILABLE', '认证服务暂时不可用'));
+  });
+  // @frontend-ready: true
+  app.get('/api/auth/capabilities', async () =>
+    ok({ email: getProductAuthConfig().emailEnabled, telegram: Boolean(oidcConfig()) })
+  );
+  registerProductTelegramAuth(app);
+  // @frontend-ready: true
+  app.get('/api/auth/session', { preHandler: [requireProductAuth] }, async (request, reply) => {
+    if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', '请登录'));
+    const user = await getOrCreateDbUser(request.user);
+    return ok<ProductSession>({
+      userId: user.id,
+      method: isEmailUser(request.user) ? 'email' : 'telegram',
+      displayName: isEmailUser(request.user) ? '你' : request.user.first_name,
+      expiresAt: null,
+    });
+  });
+  // @frontend-ready: true
+  app.post('/api/auth/logout', async (request, reply) => {
+    const cookie = readSessionCookie(request);
+    if (cookie) await revokeSession(cookie);
+    reply.header('Set-Cookie', sessionCookie('', true));
+    return ok({ confirmed: true });
+  });
+  // @frontend-ready: true
+  app.post('/api/auth/email/login', { bodyLimit: 2_048 }, async (request, reply) => {
+    requireEmailEnabled();
+    const parsed = EmailCredentialsSchema.safeParse(request.body);
+    if (!parsed.success)
+      return reply.status(400).send(fail('BAD_REQUEST', '请输入有效邮箱和 10–128 位密码'));
+    const session = await loginEmail(parsed.data);
+    reply.header('Set-Cookie', sessionCookie(session.value));
+    return ok<ProductSession>({
+      userId: session.userId,
+      method: 'email',
+      displayName: '你',
+      expiresAt: session.expiresAt,
+    });
+  });
+  // @frontend-ready: true
+  app.post('/api/auth/email/register', { bodyLimit: 2_048 }, async (request, reply) => {
+    requireEmailEnabled();
+    const parsed = EmailCredentialsSchema.safeParse(request.body);
+    if (!parsed.success)
+      return reply.status(400).send(fail('BAD_REQUEST', '请输入有效邮箱和 10–128 位密码'));
+    await registerEmail(parsed.data);
+    return ok({ confirmed: true });
+  });
+  for (const action of ['resend', 'recovery/start'] as const) {
+    // @frontend-ready: true
+    app.post(`/api/auth/email/${action}`, { bodyLimit: 2_048 }, async (request, reply) => {
+      requireEmailEnabled();
+      const parsed = EmailAddressSchema.safeParse(request.body);
+      if (!parsed.success) return reply.status(400).send(fail('BAD_REQUEST', '请输入有效邮箱'));
+      await sendEmailCode(parsed.data.email, action === 'resend' ? 'signup' : 'recovery');
+      return ok({ confirmed: true });
+    });
+  }
+  // @frontend-ready: true
+  app.post('/api/auth/email/verify', { bodyLimit: 2_048 }, async (request, reply) => {
+    requireEmailEnabled();
+    const parsed = EmailVerificationSchema.safeParse(request.body);
+    if (!parsed.success)
+      return reply.status(400).send(fail('BAD_REQUEST', '请输入邮箱和邮件验证码'));
+    await verifyEmail(parsed.data);
+    return ok({ confirmed: true });
+  });
+  // @frontend-ready: true
+  app.post('/api/auth/email/recovery/confirm', { bodyLimit: 2_048 }, async (request, reply) => {
+    requireEmailEnabled();
+    const parsed = EmailRecoverySchema.safeParse(request.body);
+    if (!parsed.success)
+      return reply.status(400).send(fail('BAD_REQUEST', '请检查邮箱、验证码和新密码'));
+    await recoverEmail(parsed.data);
+    reply.header('Set-Cookie', sessionCookie('', true));
+    return ok({ confirmed: true });
+  });
+}

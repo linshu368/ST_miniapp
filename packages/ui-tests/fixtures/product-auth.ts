@@ -1,0 +1,88 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { EmailCredentialsSchema, type ProductSession } from '@miniapp/shared';
+
+/** Synthetic local-only identities. No provider, mail delivery or deployment credentials. */
+export function productAuthFixture(input: {
+  req: IncomingMessage;
+  res: ServerResponse;
+  path: string;
+  method: string;
+  body: unknown;
+  scenario: string;
+}): boolean {
+  const { req, res, path, method, body, scenario } = input;
+  if (!path.startsWith('/api/auth/') && path !== '/api/client-policy') return false;
+  const send = (status: number, data: unknown) => {
+    res.writeHead(status, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify(status < 400 ? { success: true, data } : { success: false, error: data })
+    );
+  };
+  if (path === '/api/client-policy') {
+    send(200, {
+      schema_version: 1,
+      revision: 'fixture',
+      surface: 'web',
+      authentication: { email: true, telegram: false },
+      web_checkout: true,
+      telegram_identity_required: ['community', 'invite', 'bot'],
+    });
+    return true;
+  }
+  if (path === '/api/auth/capabilities') {
+    send(200, { email: true, telegram: false });
+    return true;
+  }
+  if (path === '/api/auth/session') {
+    const second = req.headers.cookie?.includes('preview_account=second');
+    const loggedIn = req.headers.cookie?.includes('preview_account=');
+    if (scenario.startsWith('web-auth') && !loggedIn)
+      send(401, { code: 'UNAUTHORIZED', message: '请登录' });
+    else
+      send(200, {
+        userId: second
+          ? '70000000-0000-4000-8000-000000000002'
+          : '70000000-0000-4000-8000-000000000001',
+        method: scenario.startsWith('web-auth') ? 'email' : 'telegram',
+        displayName: '预览用户',
+        expiresAt: null,
+      } satisfies ProductSession);
+    return true;
+  }
+  if (method === 'POST' && path === '/api/auth/logout') {
+    res.setHeader('Set-Cookie', 'preview_account=; Path=/; Max-Age=0; SameSite=Lax');
+    send(200, { confirmed: true });
+    return true;
+  }
+  if (method === 'POST' && path === '/api/auth/email/login') {
+    const parsed = EmailCredentialsSchema.safeParse(body);
+    if (!parsed.success || parsed.data.password.startsWith('incorrect')) {
+      send(401, {
+        code: 'INVALID_CREDENTIALS',
+        message: '邮箱、密码或验证码不正确，或邮箱尚未验证',
+      });
+      return true;
+    }
+    res.setHeader(
+      'Set-Cookie',
+      `preview_account=${parsed.data.email.startsWith('second@') ? 'second' : 'first'}; Path=/; HttpOnly; SameSite=Lax`
+    );
+    send(200, { confirmed: true });
+    return true;
+  }
+  if (
+    method === 'POST' &&
+    [
+      '/api/auth/email/register',
+      '/api/auth/email/resend',
+      '/api/auth/email/verify',
+      '/api/auth/email/recovery/start',
+      '/api/auth/email/recovery/confirm',
+    ].includes(path)
+  ) {
+    send(200, { confirmed: true });
+    return true;
+  }
+  send(404, { code: 'NOT_FOUND', message: 'Unknown local authentication fixture' });
+  return true;
+}

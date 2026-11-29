@@ -6,7 +6,7 @@
  * 这条链路完全不经过 ST：会话列表直读 DB（替代 ST 的 recent 反代，总方案决策 11），
  * 生成走 M2 组 prompt + M3a 的生成出口，计费与 chat_history 与 ST 链路同一个出口、同一套口径。
  *
- * 鉴权统一用 requireTelegramAuth（X-Init-Data）；ownership 校验落在仓库层
+ * 鉴权统一用 requireProductAuth（X-Init-Data）；ownership 校验落在仓库层
  * （每个读写都带 user_id 过滤），所以这里不需要先查一次再判归属。
  */
 
@@ -35,7 +35,7 @@ import { toChatMessages } from '../infrastructure/repositories/ConversationHisto
 import { GenerationObservationRepository } from '../infrastructure/repositories/GenerationObservationRepository.js';
 import { requestLogger } from '../lib/logger.js';
 import { getOrCreateDbUser } from '../lib/user.js';
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 
 import { receiptDiagnostics } from './conversation-receipt-diagnostics.js';
 import { UUID_PATTERN, type ConversationRouteRepositories } from './conversation-route-shared.js';
@@ -47,7 +47,7 @@ export function registerConversationCancel(
   // @frontend-ready: true
   app.post(
     '/api/v1/conversations/:id/cancel',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
       const sessionId = (request.params as { id?: string }).id;
@@ -109,7 +109,7 @@ export function registerConversationFirstToken(
   // @frontend-ready: true
   app.post(
     '/api/v1/conversations/:id/first-token',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
       const sessionId = (request.params as { id?: string }).id;
@@ -139,7 +139,7 @@ export function registerConversationLike(
   // @frontend-ready: true
   app.put(
     '/api/v1/conversations/:id/messages/:messageId/like',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       reply.header('Cache-Control', 'no-store');
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
@@ -203,7 +203,7 @@ export function registerConversationBranch(
   // @frontend-ready: true
   app.post(
     '/api/v1/conversations/:id/branch',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       reply.header('Cache-Control', 'no-store');
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
@@ -277,7 +277,7 @@ export function registerConversationEditMessage(
   // @frontend-ready: true
   app.patch(
     '/api/v1/conversations/:id/messages/:messageId',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
       const { id: sessionId, messageId } = request.params as { id: string; messageId: string };

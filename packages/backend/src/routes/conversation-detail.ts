@@ -9,7 +9,7 @@ import {
 } from '../features/conversations/index.js';
 import { toChatSession } from '../infrastructure/repositories/ChatSessionRepository.js';
 import { getOrCreateDbUser } from '../lib/user.js';
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 import { detailDiagnostics } from './conversation-detail-diagnostics.js';
 import {
   UUID_PATTERN,
@@ -24,7 +24,7 @@ type DetailQuery = { limit?: string; before_turn_index?: string; read_purpose?: 
 
 export function registerConversationDetail(app: FastifyInstance, repositories: Repositories) {
   // @frontend-ready: true
-  app.get('/api/v1/conversations/:id', { preHandler: [requireTelegramAuth] }, (request, reply) =>
+  app.get('/api/v1/conversations/:id', { preHandler: [requireProductAuth] }, (request, reply) =>
     readConversationDetail(request, reply, repositories)
   );
 }

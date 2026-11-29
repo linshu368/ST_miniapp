@@ -7,7 +7,7 @@ import type {
   SetUserAvatarData,
   SetUserAvatarRequest,
 } from '@miniapp/shared';
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 import { registerUserOnboardingRoute } from './user-onboarding.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import {
@@ -26,7 +26,7 @@ export default async function settingsRoutes(app: FastifyInstance) {
   const settings = new MiniappUserSettingsRepository();
 
   // @frontend-ready: true
-  app.get('/api/users/settings', { preHandler: [requireTelegramAuth] }, async (request, reply) => {
+  app.get('/api/users/settings', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 
     const dbUser = await getOrCreateDbUser(request.user);
@@ -36,44 +36,40 @@ export default async function settingsRoutes(app: FastifyInstance) {
   });
 
   // @frontend-ready: true
-  app.patch(
-    '/api/users/settings',
-    { preHandler: [requireTelegramAuth] },
-    async (request, reply) => {
-      if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
+  app.patch('/api/users/settings', { preHandler: [requireProductAuth] }, async (request, reply) => {
+    if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 
-      try {
-        const dbUser = await getOrCreateDbUser(request.user);
-        const parsed = PatchUserSettingsRequestSchema.safeParse(request.body ?? {});
-        if (!parsed.success) {
-          return reply.status(400).send(fail('BAD_REQUEST', '设置字段无效'));
-        }
-        const row = await settings.patch(dbUser.id, request.user, parsed.data);
-        const patch: PatchUserSettingsRequest = parsed.data;
-        if ('avatar_url' in patch) {
-          await deleteStoredUserAvatar(dbUser.id);
-        }
-
-        return reply.send(ok<PatchUserSettingsData>({ settings: toUserSettings(row) }));
-      } catch (error) {
-        request.log.error(
-          {
-            event: 'user.settings.update_failed',
-            error_code: 'USER_SETTINGS_UPDATE_FAILED',
-            err: error,
-          },
-          'User settings update failed'
-        );
-        const message = error instanceof Error ? error.message : 'Update settings failed';
-        return reply.status(400).send(fail('BAD_REQUEST', message));
+    try {
+      const dbUser = await getOrCreateDbUser(request.user);
+      const parsed = PatchUserSettingsRequestSchema.safeParse(request.body ?? {});
+      if (!parsed.success) {
+        return reply.status(400).send(fail('BAD_REQUEST', '设置字段无效'));
       }
+      const row = await settings.patch(dbUser.id, request.user, parsed.data);
+      const patch: PatchUserSettingsRequest = parsed.data;
+      if ('avatar_url' in patch) {
+        await deleteStoredUserAvatar(dbUser.id);
+      }
+
+      return reply.send(ok<PatchUserSettingsData>({ settings: toUserSettings(row) }));
+    } catch (error) {
+      request.log.error(
+        {
+          event: 'user.settings.update_failed',
+          error_code: 'USER_SETTINGS_UPDATE_FAILED',
+          err: error,
+        },
+        'User settings update failed'
+      );
+      const message = error instanceof Error ? error.message : 'Update settings failed';
+      return reply.status(400).send(fail('BAD_REQUEST', message));
     }
-  );
+  });
 
   // @frontend-ready: true
   app.post(
     '/api/users/avatar',
-    { preHandler: [requireTelegramAuth], bodyLimit: 3 * 1024 * 1024 },
+    { preHandler: [requireProductAuth], bodyLimit: 3 * 1024 * 1024 },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 

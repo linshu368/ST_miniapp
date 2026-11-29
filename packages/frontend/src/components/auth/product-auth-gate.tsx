@@ -1,0 +1,100 @@
+'use client';
+
+import { useEffect, type ReactNode } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useProductSession } from '@/lib/api/auth';
+import { isTelegramHost, safeAuthReturn, useProductAuth } from '@/lib/auth/session';
+import { useUserProfileStore } from '@/stores/user-profile-store';
+import { Button } from '@/components/ui/button';
+import { getRawInitData } from '@/lib/telegram/auth';
+import { parseTelegramUser } from '@/lib/telegram/user';
+import { setTelegramUser } from '@/lib/sentry/client';
+
+export function ProductAuthGate({
+  children,
+  pending,
+}: {
+  children: ReactNode;
+  pending?: ReactNode;
+}) {
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const router = useRouter();
+  const telegram = isTelegramHost();
+  const authPage = pathname.startsWith('/auth/');
+  // Launch payloads and storage scopes are client-readable. Verify before mounting private readers.
+  const session = useProductSession(true);
+  const refetchSession = session.refetch;
+  const current = useProductAuth((state) => state.session);
+  const setSession = useProductAuth((state) => state.setSession);
+
+  useEffect(() => {
+    const onChange = (event: StorageEvent) => {
+      if (!telegram && (event.key === 'st_auth_changed' || event.key === 'st_auth_owner'))
+        window.location.reload();
+    };
+    window.addEventListener('storage', onChange);
+    return () => window.removeEventListener('storage', onChange);
+  }, [telegram]);
+
+  useEffect(() => {
+    const expired = () => {
+      if (!telegram) void refetchSession();
+    };
+    window.addEventListener('st_auth_expired', expired);
+    return () => window.removeEventListener('st_auth_expired', expired);
+  }, [telegram, refetchSession]);
+
+  useEffect(() => {
+    if (session.isSuccess) {
+      if (current && session.data && current.userId !== session.data.userId) {
+        window.location.reload();
+        return;
+      }
+      setSession(session.data);
+      if (session.data) {
+        try {
+          if (telegram) {
+            setTelegramUser(parseTelegramUser(getRawInitData()).id);
+          } else {
+            if (localStorage.getItem('st_auth_owner') !== session.data.userId)
+              localStorage.setItem('st_auth_owner', session.data.userId);
+          }
+        } catch {
+          /* Storage is optional; foreground session validation still applies. */
+        }
+        useUserProfileStore.getState().hydrate();
+        if (authPage) router.replace(safeAuthReturn(params.get('returnTo')));
+      } else if (!telegram && !authPage) {
+        const target = safeAuthReturn(window.location.pathname + window.location.search);
+        router.replace(`/auth/login?returnTo=${encodeURIComponent(target)}`);
+      }
+    }
+  }, [telegram, authPage, session.isSuccess, session.data, current, setSession, router, params]);
+
+  if (session.isError)
+    return (
+      <main className="flex min-h-dvh flex-col items-center justify-center gap-4 px-6 text-center">
+        <p role="alert">暂时无法确认登录状态，请检查网络后重试。</p>
+        <Button onClick={() => void session.refetch()}>重试</Button>
+      </main>
+    );
+  if (telegram && session.isSuccess && !session.data)
+    return (
+      <main className="flex min-h-dvh flex-col items-center justify-center gap-4 px-6 text-center">
+        <p role="alert">Telegram 登录已失效，请重新打开小程序。</p>
+        <Button onClick={() => void session.refetch()}>重新验证</Button>
+      </main>
+    );
+  if (!telegram && authPage && session.isSuccess && !session.data) return children;
+  if (!authPage && session.data && current?.userId === session.data.userId) return children;
+  return pending ?? <AuthLoading />;
+}
+
+function AuthLoading() {
+  return (
+    <main className="grid min-h-dvh place-items-center text-sm text-muted-foreground" role="status">
+      正在确认登录状态…
+    </main>
+  );
+}

@@ -49,6 +49,11 @@ export const WISH_IDS = {
 } as const;
 
 export const scenarios = {
+  'web-auth': {
+    label: 'Web 邮箱登录',
+    description: '匿名分流、表单与独立邮箱账号的本地 fixture',
+    path: '/auth/login',
+  },
   'spending-video': {
     label: '视频消费与退款明细',
     description: '同一虚构任务的预扣和原路退回，核对正负号、通用/专项与只读余额',

@@ -1,5 +1,7 @@
 # ST_miniAPP 架构说明
 
+2026-11-29 Web/H5 本地候选：Frontend 增加 Vite 浏览器装配并复用既有页面，Next Mini App 的公开启动壳及原 initData 验签保留。Backend 增加独立产品 Cookie、邮箱 Auth subject 映射、TG OIDC 原 UUID 映射和公开端策略；普通业务按 UUID，TG 证据接口单独限制。独立静态 Web 使用 `vercel.web.json`，Node 22 配方及 Railway Web 变量声明已同步但未远端应用。两份 app_core 兼容迁移、支付 preset、默认关闭的功能和未签收发布证据见 [运行说明](web-h5-release.md)。新增身份不代表 TEST/生产已迁移或已开放。
+
 2026-11-26 Relay schema guard 修正（本地候选）：两份 11-24 SQL 与原验证脚本统一要求当前 `analytics`，移除旧布局回退，运行时代码与数据库形状不变。Supabase MCP 分别确认生产/TEST 已有 relay 扩展且旧 schema 已删除；本轮未执行远端 SQL，已执行迁移不可因 CI 修复重跑或覆盖 checksum。见[运行说明](relay-providers.md#迁移验证与恢复)。
 
 2026-11-25 聊天详情与恢复拆分（本地候选）：聊天首屏取最近 3 轮，向上查看时才翻旧页。详情不再等待流式恢复，既有后台任务收口并通过原详情轮询更新。见[读取和恢复说明](chat-history-first-entry.md#2026-11-25-详情与同步恢复拆分)。

@@ -1,3 +1,4 @@
+import { isEmailUser } from '../features/product-auth/types.js';
 import type { FastifyInstance } from 'fastify';
 import {
   fail,
@@ -9,7 +10,7 @@ import {
   type RecordGrowthPromptEventData,
 } from '@miniapp/shared';
 
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 import { getOrCreateDbUserRecord, type MiniappDbUser } from '../lib/user.js';
 import { readOfficialCommunityConfig } from '../features/community/config.js';
 import { isInCommunityByReceipts, readCommunityClaimFacts } from '../features/community/facts.js';
@@ -111,7 +112,7 @@ async function readVipPrompt(input: {
 
 export default async function growthPromptRoutes(app: FastifyInstance) {
   // @frontend-ready: true
-  app.get('/api/growth/prompts', { preHandler: [requireTelegramAuth] }, async (request, reply) => {
+  app.get('/api/growth/prompts', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
     const started = Date.now();
     try {
@@ -121,6 +122,7 @@ export default async function growthPromptRoutes(app: FastifyInstance) {
         repository.readPaymentFacts(user.id),
       ]);
       const [community, vip] = await Promise.all([
+        !isEmailUser(request.user) &&
         canShowAgain(states.get('community'), promptCap('community'), started)
           ? readCommunityPrompt(user.id, String(request.user.id))
           : null,
@@ -160,7 +162,7 @@ export default async function growthPromptRoutes(app: FastifyInstance) {
   // @frontend-ready: true
   app.post(
     '/api/growth/prompts/events',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
       const body = RecordGrowthPromptEventRequestSchema.safeParse(request.body);

@@ -109,6 +109,7 @@ function proxyUpstreamDuration(value: string | null): number | undefined {
 
 /** 单次请求超时（毫秒）；不传则按路径取默认值。 */
 export type ApiRequestInit = Omit<RequestInit, 'priority'> & {
+  auth?: 'public';
   timeoutMs?: number;
   /** Optional whole logical-request deadline, shared by attempts, queue and backoff. */
   totalTimeoutMs?: number;
@@ -253,7 +254,7 @@ async function apiClientOnce<T>(
 ): Promise<T> {
   const url = `${API_URL}${path}`;
 
-  const initData = getRawInitData();
+  const initData = options?.auth === 'public' ? undefined : getRawInitData();
   const headers = new Headers(options?.headers);
   const requestId = timing?.requestId ?? createRequestId();
   headers.set('X-Request-Id', requestId);
@@ -271,11 +272,16 @@ async function apiClientOnce<T>(
     onAttempt: _onAttempt,
     transportRetry: _transportRetry,
     idempotent: _idempotent,
+    auth: _auth,
     ...fetchOptions
   } = options ?? {};
   return timedFetch(
     url,
-    { ...fetchOptions, headers },
+    {
+      ...fetchOptions,
+      headers,
+      credentials: options?.auth === 'public' || initData ? 'omit' : 'include',
+    },
     {
       requestId,
       timeoutMs: timeoutMs ?? resolveTimeoutMs(path),
@@ -299,7 +305,14 @@ async function apiClientOnce<T>(
       })) as ApiResponse<T> | null;
 
       if (!res.ok) {
-        log.error(`Error ${res.status} for ${url}:`, json);
+        if (
+          res.status === 401 &&
+          !initData &&
+          !path.startsWith('/api/auth/') &&
+          typeof window !== 'undefined'
+        )
+          window.dispatchEvent(new Event('st_auth_expired'));
+        if (!path.startsWith('/api/auth/')) log.error(`Error ${res.status} for ${path}`);
         recordFailedRequest(requestId, path, resolveMethod(options), res.status);
         throw toApiClientError(res.status, json);
       }

@@ -72,8 +72,26 @@ export function getNetworkTags(): { net_type: string; net_rtt_bucket: string } {
 }
 
 /** 指标 attributes：只含低基数维度。 */
-export function getMetricDimensions(): { net_type: string; tg_platform: string } {
-  return { net_type: getNetworkTags().net_type, tg_platform: getTelegramPlatform() };
+export function getMetricDimensions(): {
+  net_type: string;
+  tg_platform: string;
+  surface?: 'web';
+  os?: string;
+} {
+  const base = { net_type: getNetworkTags().net_type, tg_platform: getTelegramPlatform() };
+  const web =
+    process.env.NEXT_PUBLIC_APP_SURFACE === 'web' ||
+    (typeof document !== 'undefined' && document.documentElement?.dataset?.surface === 'web');
+  if (!web) return base;
+  const agent = typeof navigator === 'undefined' ? '' : navigator.userAgent;
+  const os = /android/i.test(agent)
+    ? 'android'
+    : /iPhone|iPad|iPod/i.test(agent)
+      ? 'ios'
+      : agent
+        ? 'desktop'
+        : 'unknown';
+  return { ...base, surface: 'web', os };
 }
 
 /** 只需在启动时调用一次；失败不影响业务（非 Telegram 环境本来就取不到）。 */

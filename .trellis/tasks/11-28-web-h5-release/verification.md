@@ -1,0 +1,49 @@
+# Web/H5 实施与验收记录
+
+2026-11-29，工作分支 `feat_web_android`，本地候选。任务保持 `in_progress`，未提交、未 push、未部署；TEST/生产未执行新迁移，邮箱/OIDC/Web 新单默认关闭。以下结果来自本地源码与虚构 fixture，不代表 AC1–AC5 已全部签收。
+
+2026-11-29 用户在提交/推送及 TEST 验收授权问题中明确选择「先保留本地改动」。本轮只交付当前工作区，不提交、push、创建 PR 或进行远端迁移/部署；后续外部发布步骤需新的明确授权。现有检查结果保留，任务不因本地候选通过而标记完成。
+
+随后用户要求开始处理独立 Vercel Web 项目部署。只读连接核对发现当前 Vercel 仅可见团队 `wanghangcheng's projects`，其项目列表只有 `infra-docs`；用户明确要求换另一个 Vercel。尚未在该团队创建项目、设置变量或部署，等待目标账号连接后核对团队再继续。Railway development API 域名已重新只读核对，仍沿用现有服务。该启动指令不等于生产数据库迁移或生产发布批准。
+
+## 已落地
+
+- 同包独立 Vite Web 构建，懒加载既有页面及动态参数；保留 Next Mini App。构建边界阻止 Next/TG SDK 运行时混入 Web，复用统一导航、主题、聊天、创作与个人中心。
+- 邮箱注册、验证码验证、登录、重发、找回和重置；产品 Auth 来源标记及 Admin/保留邮箱隔离。Secure HttpOnly Cookie、精确 Origin、混合凭据拒绝、恢复栅栏、有限会话和定时清理。
+- Telegram 原 initData 验签确认后进入原首页。浏览器匿名转登录页；失效 Telegram 不展示私人 readers 或邮箱登录。Web OIDC 的 PKCE/state/nonce/JWT/profile.id 验证及原 UUID 映射已实现，真实同源验收前关闭。
+- 通用接口接可信 UUID；入群/邀请/Bot 证据保留 Telegram 身份要求。Cookie REST 与 SSE、浏览器下载、Web 支付返回 preset、所属订单恢复路径、切号后新文档及跨标签退出已接入。
+- 两份扩展迁移及 registry/ACL/生命周期、部署示例、Railway preserve 和独立 `vercel.web.json` 已同步。`.nvmrc` 和 Docker 配方统一 Node 22。
+
+## 已通过的本地检查
+
+- `pnpm -r typecheck`：全部 workspace 消费者通过。
+- Shared：29 文件、422 项；Frontend：85 文件、1016 项；Backend：198 文件、2196 项。后端全量命令为 `pnpm --filter @miniapp/backend exec vitest run --exclude '**/*.integration.test.ts' --maxWorkers=4 --testTimeout=20000`，不包含真库集成。
+- Cookie 损坏/重复及 TG 证据资格断言，`pnpm --filter @miniapp/backend exec vitest run src/features/product-auth --maxWorkers=2`：4 文件、34 项通过；匿名目录/守卫定向 39 项通过，均已包含在最终后端全量结果。
+- `pnpm --filter @miniapp/shared test:auth-migration`：在 PGlite PostgreSQL 17.5 执行两份原 migration 与对应 SQL 测试，验证身份唯一、邮箱零 TG 赠送、旧 TG 连续性、恢复版本、吊销、会话上限、state 重放、清理和 ACL。没有多连接锁竞争证据。
+- Mini App Next 连续两次生产构建通过，第二次构建前发现 standalone 的 112 个链接全部指向产物外；包装器安全移除旧产物后依赖包哨兵仍存在，随后的 Web Vite 构建通过。Admin 生产构建通过。Web 包含运行时依赖边界检查，HLS 懒加载块仍有体积提示；现有 Next img/hook 与 Tailwind/Browserslist 提示未扩大为新豁免。根因及预防见 research/reliability-review.md。
+- `pnpm test:ui:web`：390px、320px、1440px 全部 15 项通过（含截图）。覆盖匿名直链、错误登录重试、登录后回原页、跨标签退出、失效 TG、A→B→A 背景隔离、验证/重置表单与外站 returnTo 拒绝。人工查看桌面登录与窄屏个人中心截图后，补充余额不被说明文字挤成省略号的换行适配，并复跑三端登录流程。
+- Web 390px 既有业务分组 81 项通过。320px/1440px 扩大回归 164 项中初跑 159 项通过；5 个桌面失败来自触屏/居中宽度/首屏容量假设，调整为对应设备的相同业务断言后，4 项定向复验和剩余公共目录场景复验通过。
+- 角色创作/心愿/新人/账户扩大回归：390px/1440px 初跑 72 项中 68 项通过；4 个 onboarding 场景的旧 local-browser seed 改为已确认 fixture 账号作用域后，4 项定向复验全通过。320px 对应的 35 项全通过。包含审核拒绝/格式错误、发布丢响应、润色停止/刷新恢复、草稿冲突恢复、心愿重试、账号背景隔离。
+- `pnpm test:ui --grep 'Telegram原生返回|@startup' --project android`：13 项通过，包括无 JS 公开框架、原生 ready、原生返回层级、首页 rewrite、History 受限恢复与原支付入口。剧场断言与现行退役占位页一致，不重开旧播放功能。
+- `pnpm test:ui:fixtures`：12 项通过。`lint:imports`、`lint:legacy`、`lint:migrations`、`lint:complexity`、`lint:backend-logging`、`logging:validate` 和本任务日志规划门禁通过。复杂度基线收紧到 17 文件/72 函数；DB 契约检查只有 6 条既有 20261118 警告。
+- Windows `pnpm lint:imports` 原脚本的引号传参失败；使用 Node spawn 将相同 ESLint 参数逐项传入后通过，未改变规则。
+- `vercel.web.json` 属性通过官方 Vercel JSON schema 校验（其当前混合 meta-schema 按 draft-07 语义校验），Railway IaC 语法及全部 WEB\_\* preserve 覆盖通过；没有应用远端配置。
+- `pnpm install --frozen-lockfile --force` 通过。Next 14 Windows junction 清理缺陷曾删掉依赖，现已用固定路径的 Node rm 构建前清理修复并通过连续构建，不再以重装依赖作为最终修复。
+
+## 真实环境与剩余门禁
+
+- W0/AC2：Supabase MCP 缺 link_id、CLI 无访问 token；随后通过本地明确的 TEST 连接与强制 READ ONLY 事务只读核对了前置 catalog，详见 research/test-auth-catalog.md（直连证据，不标作 MCP 的 TEST-DB）。只读 Railway 项目/环境/域名显示 development API 地址存在，但没有确认独立 Web 同站 HTTPS 域和受控邮箱。未修改远端变量或部署。
+- 静态 consumer 检查：`ST_cs_platform/packages/server/src/domain/users.ts` 的 `tg_id` 为 nullable，客服 App 路径按 UUID，Bot 转发对空 TG ID 显式跳过。TEST catalog 中 cs_feed 身份/资料视图按 UUID，不滤除 null tg_id，未引入邮箱或 Auth subject；仍需 Admin、analytics、迁移后权限和一次账务验证。
+- W1/AC2：真实 SMTP/OTP 模板与 Admin 邮件互不影响；两个邮箱与两个 TG 账号的双向资源越权、两个 TG 双端同 UUID、恢复并发/未知结果、多连接建号锁竞争、迁移 shape/锁/容量和按日对账尚未完成。
+- W2/W4/AC1/AC3：相同 fixture 自动化已覆盖大量原流程，不能替代全部 27 路由关键动作、两种身份、真实 Android/iOS 系统键盘、Safari 媒体/上传/保存、Telegram 入群/Bot 写权限与延迟恢复。剧场退役按当前产品事实记录。
+- W3/AC4：TTZF 每个实际启用渠道、充值/VIP、真实回跳/取消/延迟/错账户、通知与 Worker 并发一次履约未取证；Web 新单保持关闭。
+- W5/AC5：Node 22 Docker 镜像构建/Prisma/健康检查、独立 Web 托管直链/缓存/404、同站 Cookie、真实 SSE 分块、受控灰度、回滚演练及生产发布未完成。本机无 Docker。
+- Android/iOS 页面/API P95 基线仍为 `null`；按 task.json 既定真实来源、首日/七日和样本门槛验收。没有用 fixture 补零或推算生产 P95。
+
+## 下一轮可执行顺序
+
+1. 确认独立 TEST Web/API 同站 HTTPS 域、受控测试邮箱与连接目标；密钥留部署环境，不进对话或文档。
+2. 当前迁移只在工作区，需先依仓库规则取得提交/push 的明确授权，远端 workflow 才能读取本次文件。按现有单文件迁移 workflow 先逐份 TEST preflight、执行和 shape/ACL/账务复核，再发兼容 Backend、Node 22 镜像和关闭开关的 Web 候选。
+3. 先邮箱/Admin、再 TG OIDC 双账号、再四账号资源隔离、真实 SSE 与每渠道支付。对应证据合格后才打开各开关。
+4. 延续现有 `packages/ui-tests` 固定流程；较大 Web 流程已纳入 `@web-auth`，建议继续补真实验收发现的账号切换、键盘/媒体与支付失败恢复状态，不另建临时脚本。
+5. 完成 AC1–AC5 后再签收任务并准备生产差异审批；当前不得标记完成。

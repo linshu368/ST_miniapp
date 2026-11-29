@@ -10,6 +10,16 @@ export const CHAT_LANDING_COOKIE = 'st_landing';
 const CHAT_LANDING_VALUE = 'chats';
 const ONE_YEAR_SECONDS = 365 * 24 * 60 * 60;
 
+export function readBrowserLandingPath(): '/chats' | '/characters' {
+  try {
+    return document.cookie.split('; ').includes(`${CHAT_LANDING_COOKIE}=${CHAT_LANDING_VALUE}`)
+      ? '/chats'
+      : '/characters';
+  } catch {
+    return '/characters';
+  }
+}
+
 /** Only root is an alias; the actual router tree, not a mutable cookie, owns its page. */
 export function entryPathname(pathname: string, segments: readonly string[]): string {
   if (pathname !== '/') return pathname;

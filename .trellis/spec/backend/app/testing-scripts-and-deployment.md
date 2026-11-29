@@ -22,6 +22,8 @@ pnpm --filter @miniapp/backend test
 
 ## 部署与验收
 
+- 2026-11-29 Web 候选对齐 `.nvmrc` 和 Docker 基础镜像到 Node 22；本地无 Docker，TEST 须验证镜像构建、Prisma、`/health` 和旧 TG 对照后再发布。Web 配置的 IaC preserve 清单与示例已同步，声明不代表远端已应用。
+
 - 主服务部署 Railway；参考 `ops/docker/Dockerfile.backend`、`ops/railway/README.md`、`.railway/railway.ts`。监听 `PORT`，健康检查 `/health`。
 - 日志规则随 `src/platform/observability/alert-rules.json` 发布，不再读取旧规则环境变量；发布前迁入需要保留的旧自定义规则并运行 logging:validate。文件路径独立于 cwd，关闭不读、开启错误文件阻断启动；总开关/通知 secret 仍为部署配置，不进入规则文件。
 - start 先 `prisma generate`，再 `tsx --import ./src/instrumentation.ts src/server.ts`；当前没有传统 `dist` build。
