@@ -100,7 +100,6 @@ const RULES = [
       'packages/shared/migrations/20261117_db_reorg_p3b1_user_marks_contract.sql',
       'packages/shared/migrations/20261117_db_reorg_p3b1_clear_orphan_first_share.sql',
       'packages/shared/migrations/20261117_db_reorg_p3b1_video_share_first_share.sql',
-      'scripts/platform-instruction-slot-windows-assert.sql',
     ],
   },
   {
@@ -134,8 +133,6 @@ const RULES = [
       'packages/shared/migrations/20261117_db_reorg_p3b1_video_share_first_share.sql',
       'packages/shared/migrations/20261117_db_reorg_p3b2_user_profile.sql',
       'packages/shared/migrations/20261117_db_reorg_p3b2_user_profile_contract.sql',
-      'scripts/platform-instruction-slot-windows-assert.sql',
-      'scripts/platform-instruction-slot-windows-bootstrap.sql',
     ],
   },
 
@@ -150,7 +147,6 @@ const RULES = [
     allow: [
       'packages/shared/migrations/20261118_db_reorg_p3c_character_listings.sql',
       'packages/shared/migrations/20261118_db_reorg_p3c_character_listings_contract.sql',
-      'scripts/test-db-reorg-p3c-migration.sh',
     ],
   },
 
@@ -206,7 +202,6 @@ const RULES = [
       'packages/shared/migrations/20261029_first_token_receipt_recovery.sql',
       'packages/shared/migrations/20261102_first_token_server_delivery_billing.sql',
       'packages/shared/migrations/20261119_db_reorg_p6a1_request_timing_cleanup.sql',
-      'scripts/test-db-reorg-p6a1-migration.sh',
     ],
   },
 
@@ -309,7 +304,6 @@ const RULES = [
     // No provisioning, identity mapping or writes to the retired column.
     allow: [
       'packages/shared/migrations/20261111_mujian_entry_funnel.sql',
-      'scripts/mujian-entry-assertions.sql',
       // 20261117 重组 1d：删除 st_handle 列本身（st_initialized_at 仍作幕间资格依据，阶段 3 迁走）。
       'packages/shared/migrations/20261117_db_reorg_cleanup.sql',
       // 20261117 重组 3a：st_initialized_at 作只读历史证据搬到 miniapp_traffic.user_attributions，并删 users 上的列。
@@ -433,8 +427,6 @@ const RULES = [
       'packages/shared/migrations/20261123_db_reorg_p7a_naming.sql',
       // 重放改名前历史迁移的本地夹具，重放完再按生产的做法改名。
       'packages/backend/src/features/lobby/ranking-stats.integration.test.ts',
-      'scripts/mujian-entry-assertions.sql',
-      'scripts/mujian-entry-fixture.sql',
       'scripts/openrouter-retirement-bootstrap.sql',
       // 契约检查的 renamed_from 用例：历史迁移里的旧名字要认作新条目。
       'scripts/db-contract-lint.test.mjs',
