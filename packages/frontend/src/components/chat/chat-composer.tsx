@@ -5,6 +5,7 @@ import { Loader2 } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import { useReplySizeStore } from '@/stores/reply-size-store';
+import { useChatPureModeStore, usePureChromeHidden } from '@/stores/chat-pure-mode-store';
 import { ChatReplyPreferences } from './chat-reply-preferences';
 import { ChatThinkingToggle } from './chat-thinking';
 import {
@@ -60,6 +61,11 @@ export function ChatComposer({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const compositionActiveRef = useRef(false);
   const [expanded, setExpanded] = useState(false);
+  const pure = useChatPureModeStore((state) => state.enabled);
+  const toolsHidden = usePureChromeHidden();
+  const hideTools = () => {
+    if (pure) useChatPureModeStore.getState().setSummoned(false);
+  };
   // 字号变了要重新量一次高度
   const replySizeLevel = useReplySizeStore((state) => state.level);
   const limits = composerViewportLimits(
@@ -96,6 +102,7 @@ export function ChatComposer({
   const send = () => {
     if (!canSend) return;
     textareaRef.current?.blur();
+    hideTools();
     onSend();
   };
 
@@ -110,18 +117,20 @@ export function ChatComposer({
           {notice}
         </p>
       ) : null}
-      <ChatReplyPreferences
-        maxContentHeight={limits.preferences}
-        detailsDefaultOpen={detailsDefaultOpen}
-        onDetailsDefaultOpenChange={onDetailsDefaultOpenChange}
-        thinkingControl={
-          <ChatThinkingToggle
-            enabled={thinkingEnabled}
-            disabled={generating || disabled}
-            onChange={onThinkingEnabledChange}
-          />
-        }
-      />
+      <PureToolsLayer pure={pure} hidden={toolsHidden} leftSlot={leftSlot}>
+        <ChatReplyPreferences
+          maxContentHeight={limits.preferences}
+          detailsDefaultOpen={detailsDefaultOpen}
+          onDetailsDefaultOpenChange={onDetailsDefaultOpenChange}
+          thinkingControl={
+            <ChatThinkingToggle
+              enabled={thinkingEnabled}
+              disabled={generating || disabled}
+              onChange={onThinkingEnabledChange}
+            />
+          }
+        />
+      </PureToolsLayer>
       <div
         className={cn(
           'relative shrink rounded-[22px] border bg-card shadow-[0_6px_22px_rgb(60_40_55/10%)] dark:shadow-[0_8px_28px_rgb(16_13_15/40%)] transition-colors',
@@ -134,19 +143,22 @@ export function ChatComposer({
             : 'border-border focus-within:border-[color-mix(in_srgb,hsl(var(--primary))_55%,hsl(var(--border)))]'
         )}
       >
-        <div
-          className={cn(
-            'flex shrink-0 items-center justify-center',
-            expanded ? 'col-start-1 row-start-2 w-12 self-center' : 'w-[46px]'
-          )}
-        >
-          {leftSlot}
-        </div>
+        {pure ? null : (
+          <div
+            className={cn(
+              'flex shrink-0 items-center justify-center',
+              expanded ? 'col-start-1 row-start-2 w-12 self-center' : 'w-[46px]'
+            )}
+          >
+            {leftSlot}
+          </div>
+        )}
 
         <textarea
           ref={textareaRef}
           value={value}
           onChange={(event) => onChange(event.target.value)}
+          onFocus={hideTools}
           onCompositionStart={() => {
             compositionActiveRef.current = true;
           }}
@@ -179,7 +191,7 @@ export function ChatComposer({
             'chat-scroll-area',
             expanded
               ? 'col-span-3 row-start-1 min-h-[42px] w-full px-3.5 pb-1 pt-3'
-              : 'min-h-[48px] flex-1 pb-2.5 pl-1 pr-1.5 pt-[13px]'
+              : cn('min-h-[48px] flex-1 pb-2.5 pr-1.5 pt-[13px]', pure ? 'pl-4' : 'pl-1')
           )}
         />
 
@@ -233,6 +245,45 @@ export function ChatComposer({
           {value.length} / {MAX_USER_INPUT_LENGTH}
         </p>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * 回复偏好（含深度思考）和工具箱按钮。平常在输入框上方原位；纯净模式改成浮在输入框上方的一排，
+ * 叫出菜单时才显示。始终挂载、只切可见性，偏好抽屉里没保存的输入不会因收起而丢掉。
+ */
+function PureToolsLayer({
+  pure,
+  hidden,
+  leftSlot,
+  children,
+}: {
+  pure: boolean;
+  hidden: boolean;
+  leftSlot?: ReactNode;
+  children: ReactNode;
+}) {
+  if (!pure) return <>{children}</>;
+  const card =
+    'border border-border bg-card shadow-[0_8px_24px_rgb(0_0_0/0.18)] dark:shadow-[0_8px_24px_rgb(0_0_0/0.45)]';
+  return (
+    <div
+      className={cn(
+        'absolute inset-x-2.5 bottom-full z-20 mb-1 flex items-end gap-1.5 transition-[transform,opacity,visibility] duration-200 motion-reduce:transition-none',
+        hidden ? 'invisible translate-y-2 opacity-0' : 'visible translate-y-0 opacity-100'
+      )}
+    >
+      {leftSlot ? (
+        <div
+          className={cn('flex size-[46px] shrink-0 items-center justify-center rounded-full', card)}
+        >
+          {leftSlot}
+        </div>
+      ) : null}
+      <div className={cn('min-w-0 flex-1 rounded-2xl [&>section]:mb-0 [&>section]:border-0', card)}>
+        {children}
+      </div>
     </div>
   );
 }
