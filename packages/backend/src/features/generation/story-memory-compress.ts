@@ -3,7 +3,7 @@
  *
  * 走 Surplus、流式：后台任务不追求速度，但卡住的卖家要尽早放弃——首段输出（思考也算）超过
  * firstOutputTimeoutMs 就中止这次调用，交给任务退避重试（Surplus 会重新选卖家）；另有 240 秒总超时。
- * 思考强度由配置决定（11-27 用户定：强制 none、钉住 DeepSeek 官方；mistral 收到 reasoning 字段会 400）。
+ * 思考强度由调用方给：并入按配置（11-27 用户定强制 none、只用 mistral），先整理单独开 low（11-30）。
  * 万一仍有思考，只计字数，不进档案、不进日志。错误只携带错误码与标量，不附带 prompt 或供应商响应体。
  */
 import {
@@ -73,6 +73,10 @@ export interface StoryMemoryCompressInput {
   prompt: string;
   temperature: number;
   signal?: AbortSignal;
+  /** 不传用 STORY_MEMORY_COMPRESS_TIMEOUT_MS；开思考的整理调用要更长 */
+  timeoutMs?: number;
+  /** 不传用 MAX_OUTPUT_TOKENS；开思考时思考也占输出 token */
+  maxOutputTokens?: number;
 }
 
 class FirstOutputTimeout extends Error {}
@@ -158,15 +162,17 @@ export async function compressStoryMemory(
   input: StoryMemoryCompressInput
 ): Promise<StoryMemoryCompressResult> {
   const startedAt = performance.now();
-  const total = AbortSignal.timeout(STORY_MEMORY_COMPRESS_TIMEOUT_MS);
+  const timeoutMs = input.timeoutMs ?? STORY_MEMORY_COMPRESS_TIMEOUT_MS;
+  const maxOutputTokens = input.maxOutputTokens ?? MAX_OUTPUT_TOKENS;
+  const total = AbortSignal.timeout(timeoutMs);
   const firstOutput = new AbortController();
   const signal = AbortSignal.any(
     [input.signal, total, firstOutput.signal].filter((item): item is AbortSignal => !!item)
   );
   const diagnostics: StoryMemoryCompressDiagnostics = {
     max_response_bytes: MAX_RESPONSE_BYTES,
-    max_output_tokens: MAX_OUTPUT_TOKENS,
-    timeout_ms: STORY_MEMORY_COMPRESS_TIMEOUT_MS,
+    max_output_tokens: maxOutputTokens,
+    timeout_ms: timeoutMs,
     first_output_timeout_ms: input.firstOutputTimeoutMs,
   };
   const firstOutputTimer = setTimeout(
@@ -197,7 +203,7 @@ export async function compressStoryMemory(
         model: input.model,
         stream: true,
         temperature: input.temperature,
-        max_tokens: MAX_OUTPUT_TOKENS,
+        max_tokens: maxOutputTokens,
         messages: [{ role: 'user', content: input.prompt }],
         ...(input.reasoningEffort ? { reasoning: { effort: input.reasoningEffort } } : {}),
         ...surplusRouteBody(input.route),
