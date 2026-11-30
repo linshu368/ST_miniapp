@@ -10,6 +10,9 @@
  *   - 剧情板块（人物 / 主线 / 世界观 / 存疑）随时间逐步简化，越早越概括；
  *   - 方案 A：剧情压完仍超时，「持续状态」「主角现状」也可以合并措辞，但仍然生效的内容一条不能少；
  *   - 不由程序删条目；第一版的逐板块精简 54 次 0 成功，已去掉。
+ *   - 11-30 用户定 B：接近上限（旧档案到目标的八成）先单独整理一次——剧情板块压到一半、状态板块合并措辞压到八成、
+ *     守护板块原文保留——整理完再并入。原因：第三版只靠并入时附数字，过八成的 167 次并入平均仍比给定上限多 2777 字，
+ *     超长重试 128 次只成功 9 次；一次调用既要并两万字新章节又要压旧内容，关思考的模型做不来。
  * 板块按标题关键词找，不按位置：生产 prompt v2 起第一个板块是亲密关系。
  */
 import { countChars } from './text.js';
@@ -30,6 +33,13 @@ const PLOT_FLOOR = 0.6;
 const STATE_FLOOR = 0.8;
 const RECENT_TURNS = 30;
 const EARLY_AFTER_TURNS = 80;
+/** 先整理时的目标：剧情板块压到一半（用户定「压缩近五成」），状态板块只合并措辞压到八成 */
+const CONDENSE_PLOT_RATIO = 0.5;
+const CONDENSE_STATE_RATIO = 0.8;
+/** 整理结果的下限：剧情板块不得少于原来的 40%、状态板块不得少于 70%（防止整块删掉）；不足 100 字的板块不查 */
+const CONDENSE_PLOT_MIN = 0.4;
+const CONDENSE_STATE_MIN = 0.7;
+const CONDENSE_MIN_OLD_CHARS = 100;
 
 const title = (heading: string) => heading.replace(/^##\s*/, '');
 const quote = (headings: string[]) => headings.map((heading) => `「${title(heading)}」`).join('');
@@ -172,4 +182,87 @@ export function renderOverflowRetry(input: {
   );
   if (guarded.length) lines.push(`- ${quote(guarded)}一字不删，只能新增或更新。`);
   return lines.join('\n');
+}
+
+/** 旧档案到了目标的八成：先单独整理一次再并入 */
+export function needsCondense(oldChars: number, targetChars: number): boolean {
+  return oldChars >= targetChars * NEAR_FULL_RATIO;
+}
+
+/** 整理时每个可压板块的目标字数，以及整份的目标 */
+function condenseCaps(oldMemory: string, sections: string[]) {
+  const { plot, state } = groups(sections);
+  const sizes = sectionSizes(oldMemory, sections);
+  const caps = new Map<string, number>();
+  for (const heading of plot)
+    caps.set(heading, Math.ceil(sizes.get(heading)! * CONDENSE_PLOT_RATIO));
+  for (const heading of state)
+    caps.set(heading, Math.ceil(sizes.get(heading)! * CONDENSE_STATE_RATIO));
+  let total = countChars(oldMemory);
+  for (const [heading, cap] of caps) total -= sizes.get(heading)! - cap;
+  return { sizes, caps, total };
+}
+
+/** 整理压过头的第一个板块（剧情少于 40%、状态少于 70%）；没有就返回 null */
+export function overCondensed(
+  oldMemory: string,
+  output: string,
+  sections: string[]
+): { heading: string; before: number; after: number } | null {
+  const { plot, state } = groups(sections);
+  const before = sectionSizes(oldMemory, sections);
+  const after = sectionSizes(output, sections);
+  for (const [headings, floor] of [
+    [plot, CONDENSE_PLOT_MIN],
+    [state, CONDENSE_STATE_MIN],
+  ] as const) {
+    for (const heading of headings) {
+      const old = before.get(heading)!;
+      const now = after.get(heading)!;
+      if (old >= CONDENSE_MIN_OLD_CHARS && now < old * floor)
+        return { heading, before: old, after: now };
+    }
+  }
+  return null;
+}
+
+/** 先整理的 prompt：不带新章节，只给档案全文和每个板块的目标字数 */
+export function renderCondensePrompt(input: {
+  sections: string[];
+  oldMemory: string;
+  nowTurn: number;
+}): { prompt: string; targetChars: number } {
+  const { guarded } = groups(input.sections);
+  const { sizes, caps, total } = condenseCaps(input.oldMemory, input.sections);
+  const lines = [
+    `下面是一部长篇互动小说的《前情档案》全文，目前 ${countChars(input.oldMemory)} 字，快到上限了。请先整理精简，给后面的新章节腾出地方，整份目标约 ${total} 字（不计空白）。`,
+    '',
+    '各板块要求：',
+  ];
+  for (const [heading, cap] of caps) {
+    if (sizes.get(heading)! === 0) continue;
+    const state = STATE_SECTION.test(heading);
+    lines.push(
+      `- ${quote([heading])}现在 ${sizes.get(heading)} 字，压到约 ${cap} 字` +
+        (state
+          ? '，只合并措辞，仍然生效的规则、契约、身体与穿戴状态、能力与物品一条不能少。'
+          : '。')
+    );
+  }
+  if (guarded.length) lines.push(`- ${quote(guarded)}原文保留，一字不改。`);
+  lines.push(
+    '',
+    '怎么压：',
+    `1. 剧情按时间分层${tierLine(input.nowTurn).replace(/^- 现在是 T\d+。剧情分层/, '')}`,
+    '2. 次要人物压成一句"姓名（身份）｜与谁是什么关系｜现状"；已经退场、不再牵涉未解决事项的次要人物合并成一句。',
+    '3. 已经解决的伏笔、已完成的任务、已兑现或作废的约定删掉，结果对后续有影响的并进主线；尚未解决的伏笔、承诺、约定、期限和带「·用户」的条目保留。',
+    '4. 人名、地名、门派、物品、称号等专有名词原样保留，一字不改。',
+    '5. 每条后面保留 (T编号) 标注，合并多条时标范围，例如 (T3-T20)。',
+    '6. 保持原文的直白措辞，不淡化、不改成含糊说法，不添加原文没有的信息。',
+    '7. 输出完整档案：全部板块标题按原顺序保留，没有内容的板块写"（无）"。不要输出解释、思考过程或代码块。',
+    '',
+    '【档案原文】',
+    input.oldMemory
+  );
+  return { prompt: lines.join('\n'), targetChars: total };
 }
