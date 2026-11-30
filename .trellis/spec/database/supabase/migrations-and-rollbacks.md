@@ -33,6 +33,7 @@ GitHub Actions 操作前再次核对 workflow 版本、目标 environment secret
 - 破坏性字段采用 expand → 双兼容/回填 → consumer 切换 → contract；不得同次先删后发。
 - 大表索引/约束评估 concurrent、NOT VALID/VALIDATE、statement/lock timeout 和 Railway/Supabase 连接影响。
 - migration 应可重复检测目标 shape；不能真正幂等时明确“一次性”及安全失败条件。
+- 迁移验证脚本（`scripts/test-*`、`packages/shared/migrations/tests/`、`fixtures/`）只服务执行前验证，不进 CI。迁移在生产执行满 7 天、且没有其他脚本或集成测试依赖时删除；迁移头注释与 README 里的旧路径按 Git 历史取回（`git log --all -- <path>`）。要长期保护的行为写成 CI 单元测试，不靠这些脚本。
 - 回滚可能丢数据时优先 forward-fix；任何恢复步骤都写明数据损失边界和备份前提。
 
 ## 广场视频生产兼容引导（2026-11-18候选，未远端执行）
