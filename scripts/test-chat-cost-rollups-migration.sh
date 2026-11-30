@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Disposable PG17 only (--network none). No remote URI, host ports or real user data.
 #
-# 20261127_chat_cost_rollups.sql 与随后的 20261127_chat_cost_drop_prices.sql 的本地验证（迁移用非超级用户 app_admin 执行）：
+# 20261127_chat_cost_rollups.sql、随后的 20261127_chat_cost_drop_prices.sql 与 20261127_chat_cost_platform.sql 的本地验证（迁移用非超级用户 app_admin 执行）：
 #   - 生产形状夹具：ops.llm_calls、experience.chat_history、analytics.llm_call_costs / llm_turn_costs（2026-11-27 生产原文）；
 #   - 有 pg_cron（生产，模拟托管表只读 + schedule 入口）/ 没有（TEST）两种库都能执行，重跑不变，定时任务各一个；
 #   - 每轮成本结构：首发胜出 / 首发落败与取消 / 兜底 / 重写；待补、补不到、估算分开计；中转渠道无美元不当 0；
@@ -259,4 +259,38 @@ if app_psql broken_db -f - <"$migration2" >"$out_dir/drop-broken.log" 2>&1; then
 grep -q 'run 20261127_chat_cost_rollups.sql first' "$out_dir/drop-broken.log" || { cat "$out_dir/drop-broken.log"; fail 'drop guard message'; }
 pass 'drop migration refuses to run before the rollups migration'
 
-echo "PASS: 20261127_chat_cost_rollups.sql + 20261127_chat_cost_drop_prices.sql"
+echo "== 20261127_chat_cost_platform.sql (after the drop migration)"
+migration3="$repo_root/packages/shared/migrations/20261127_chat_cost_platform.sql"
+before=$(turns_md5 prod_db)
+app_psql prod_db -f - <"$migration3" >"$out_dir/platform.log" 2>&1 || { cat "$out_dir/platform.log"; fail 'platform migration failed'; }
+grep -q 'chat_turn_costs by lane/platform: chat/openrouter=3, chat/packy=1, free_zone/surplus=1' "$out_dir/platform.log" || { cat "$out_dir/platform.log"; fail 'backfill summary'; }
+plat() { q prod_db "SELECT string_agg(chat_history_id || '=' || platform, ',' ORDER BY chat_history_id) FROM analytics.chat_turn_costs"; }
+[[ "$(plat)" == 'a0000000-0000-4000-8000-00000000000a=openrouter,a0000000-0000-4000-8000-00000000000c=packy,a0000000-0000-4000-8000-00000000000d=openrouter,a0000000-0000-4000-8000-00000000000e=openrouter,b0000000-0000-4000-8000-00000000000b=surplus' ]] || fail "platform backfill: $(plat)"
+[[ "$(turns_md5 prod_db)" == "$before" ]] || fail 'platform migration changed other turn columns'
+pass 'backfill fills platform from the primary call; other columns unchanged'
+app_psql prod_db -f - <"$migration3" >"$out_dir/platform2.log" 2>&1 || { cat "$out_dir/platform2.log"; fail 'platform migration rerun failed'; }
+[[ "$(turns_md5 prod_db)" == "$before" ]] || fail 'platform rerun changed rows'
+pass 'platform migration rerun is idempotent'
+# 付费 Surplus 首发 + OpenRouter 兜底：平台按首发记 surplus；与 OpenRouter 同名模型分开
+app_psql prod_db >/dev/null <<'SQL'
+INSERT INTO experience.chat_history VALUES ('a0000000-0000-4000-8000-00000000000f', 'deepseek-v4.1-flash-1017');
+INSERT INTO ops.llm_calls(id, chat_history_id, provider, model, lane, role, slot, dispatched_at, end_reason, cost_source, cost_usd, prompt_tokens, completion_tokens, http_status)
+VALUES
+  ('10000000-0000-4000-8000-00000000000c', 'a0000000-0000-4000-8000-00000000000f', 'surplus', 'deepseek-v4.1-flash-1017', 'chat', 'primary', 0, date_trunc('hour', now()) - interval '50 minutes', 'upstream_error', 'unavailable', NULL, NULL, NULL, 404),
+  ('10000000-0000-4000-8000-00000000000d', 'a0000000-0000-4000-8000-00000000000f', 'openrouter', 'deepseek/deepseek-v4.1-flash-1017', 'chat', 'fallback', 0, date_trunc('hour', now()) - interval '50 minutes' + interval '1 second', 'first_token_observed', 'openrouter_generation', 0.002, 900, 200, 200);
+SQL
+[[ "$(q prod_db "SELECT analytics.refresh_chat_costs(now() - interval '2 hours')")" == t ]] || fail 'refresh after platform migration'
+[[ "$(q prod_db "SELECT concat_ws('|', lane, platform, model_id, total_cost_usd::numeric(12,4), known_calls) FROM analytics.chat_turn_costs WHERE chat_history_id = 'a0000000-0000-4000-8000-00000000000f'")" == 'chat|surplus|deepseek-v4.1-flash-1017|0.0020|2' ]] || fail 'paid surplus turn'
+pass 'paid Surplus primary with OpenRouter fallback is platform surplus'
+[[ "$(reader "SELECT count(DISTINCT platform) FROM analytics.chat_turn_costs")" == 3 ]] || fail 'reader cannot read platform'
+if reader "SELECT analytics.refresh_chat_costs(now() - interval '1 hour')" >/dev/null 2>&1; then fail 'reader executed refresh after platform'; fi
+[[ "$(q prod_db "SELECT count(*) FROM cron.job WHERE jobname IN ('chat_costs_recent_15m', 'chat_costs_week_daily')")" == 2 ]] || fail 'cron jobs changed by platform migration'
+pass 'reader reads platform, cannot refresh; cron unchanged'
+app_psql test_db -f - <"$migration3" >/dev/null 2>&1 || fail 'platform migration without pg_cron failed'
+[[ "$(q test_db "SELECT count(*) FILTER (WHERE platform = 'unknown') = 0 AND count(*) = 5 FROM analytics.chat_turn_costs")" == t ]] || fail 'TEST shape platform backfill'
+pass 'TEST shape: platform migration works without pg_cron'
+if app_psql broken_db -f - <"$migration3" >"$out_dir/platform-broken.log" 2>&1; then fail 'platform migration ran without prerequisites'; fi
+grep -q 'chat_cost_platform: run 20261127_chat_cost_rollups.sql and 20261127_chat_cost_drop_prices.sql first' "$out_dir/platform-broken.log" || { cat "$out_dir/platform-broken.log"; fail 'platform guard message'; }
+pass 'platform migration refuses to run before the earlier migrations'
+
+echo "PASS: 20261127_chat_cost_rollups.sql + 20261127_chat_cost_drop_prices.sql + 20261127_chat_cost_platform.sql"
