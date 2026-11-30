@@ -1,9 +1,9 @@
 # 执行计划
 
-## 1. 数据库（一个迁移文件，`packages/shared/migrations/20261201_novels.sql`）
+## 1. 数据库（一个迁移文件，`packages/shared/migrations/20261130_novels.sql`）
 
 - 建 `app_core.novels`、`app_core.novel_chapters`、`features.novel_likes`、`features.novel_reading_progress`；COMMENT、RLS、只授 service_role。
-- 函数 `app_core.import_novel`、`features.novel_like_counts`。
+- 函数 `app_core.import_novel`（喜欢计数由后端 Prisma 直接 GROUP BY，不另建函数）。
 - 托管 key `novel_feed_config`：`admin.managed_config_keys` 登记 + `validate_managed_config_value` 加 WHEN 分支 + 默认值行。
 - 头部写 domain、执行顺序、回滚说明。`docs/db/registry.yaml` 登记。
 - 隔离验证：`scripts/test-novels-migration.sh`（本机 PG17，照现有 `test-*-migration.sh`）：重放、导入幂等（同 sha 只改元数据 / 新 sha 替换正文）、章长 CHECK、权限（anon/authenticated 无权）、级联删除。

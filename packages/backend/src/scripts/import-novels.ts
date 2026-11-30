@@ -26,10 +26,15 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { NOVEL_TAGS } from '@miniapp/shared';
 import { prisma } from '../lib/db.js';
 import { createLogger } from '../lib/logger.js';
+import {
+  observeBackgroundRun,
+  startStandaloneObservability,
+} from '../lib/background-observability.js';
 import { config } from '../platform/config.js';
 import { withDeadline } from '../features/novels/catalog.js';
 import {
   BLOCKED_TAGS,
+  ResultsMalformedError,
   parseCsv,
   readResults,
   type TagResult,
@@ -147,7 +152,8 @@ async function prepare(
 }
 
 async function write(p: Prepared): Promise<void> {
-  for (let attempt = 0; ; attempt++) {
+  // 有限重试：最多 RETRIES 次，幂等写入可安全重放
+  for (let attempt = 0; attempt <= RETRIES; attempt++) {
     try {
       await withDeadline(
         prisma.$queryRaw`
@@ -175,6 +181,7 @@ async function write(p: Prepared): Promise<void> {
       await sleep(1000 * (attempt + 1));
     }
   }
+  throw new Error('novel import retries exhausted');
 }
 
 async function processRow(
@@ -200,8 +207,8 @@ async function processRow(
       {
         ...fields,
         outcome: 'succeeded',
-        chapters: prepared.chapters.length,
-        chars,
+        chapter_count: prepared.chapters.length,
+        char_count: chars,
         duration_ms: Math.round(performance.now() - started),
       },
       options.apply ? 'novel imported' : 'novel prepared (dry-run)'
@@ -213,7 +220,7 @@ async function processRow(
   }
 }
 
-async function main() {
+async function main(): Promise<'success' | 'partial'> {
   const options = parseArgs(process.argv.slice(2));
   assertApplyAllowed(options);
   const started = performance.now();
@@ -254,29 +261,49 @@ async function main() {
       event: 'novels.import',
       operation: 'novels.import.summary',
       outcome: report.failed.length ? 'failed' : 'succeeded',
-      mode: report.mode,
-      imported: report.imported.length,
-      failed: report.failed.length,
-      skipped: skippedCounts,
-      chapters: report.chapters,
+      stage: report.mode,
+      imported_count: report.imported.length,
+      failed_count: report.failed.length,
+      skipped_count: Object.values(skippedCounts).reduce((sum, n) => sum + n, 0),
+      chapter_count: report.chapters,
       duration_ms: Math.round(performance.now() - started),
     },
     'novel import finished'
   );
-  console.log(
-    `${report.mode}: imported=${report.imported.length} failed=${report.failed.length} ` +
-      `skipped=${JSON.stringify(skippedCounts)} chapters=${report.chapters} report=${options.report}`
-  );
-  if (report.failed.length) process.exitCode = 1;
+  return report.failed.length ? 'partial' : 'success';
 }
 
-main()
-  .catch((err: unknown) => {
-    log.error(
-      { event: 'novels.import', operation: 'novels.import.summary', outcome: 'failed', err },
-      'novel import aborted'
-    );
-    console.error(String((err as { message?: unknown })?.message ?? err));
-    process.exitCode = 1;
-  })
-  .finally(() => prisma.$disconnect());
+// 独立脚本的观测边界：与图片广场种子导入一致（结果进 pino 与后台任务指标）
+const observationStartedAt = performance.now();
+const stopObservability = startStandaloneObservability();
+let outcome: 'success' | 'partial' | 'error' = 'success';
+let terminalError: unknown;
+try {
+  outcome = await main();
+} catch (err) {
+  outcome = 'error';
+  terminalError = err;
+  // 错误正文会被日志脱敏，原因用结构化字段写出来，便于操作人看懂为什么停
+  const malformed = err instanceof ResultsMalformedError ? err.malformedLines : undefined;
+  log.error(
+    {
+      event: 'novels.import',
+      operation: 'novels.import.summary',
+      outcome: 'failed',
+      error_code: malformed !== undefined ? 'results_malformed' : 'import_aborted',
+      malformed_count: malformed,
+      err,
+    },
+    malformed !== undefined ? '打标结果文件有坏行，导入中止' : 'novel import aborted'
+  );
+} finally {
+  await prisma.$disconnect();
+}
+observeBackgroundRun({
+  job: 'novel_import',
+  outcome,
+  startedAt: observationStartedAt,
+  error: terminalError,
+});
+await stopObservability();
+process.exitCode = outcome === 'success' ? 0 : 1;

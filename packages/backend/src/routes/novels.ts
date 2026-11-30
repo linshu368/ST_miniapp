@@ -86,12 +86,12 @@ export default async function novelRoutes(app: FastifyInstance) {
     handle('feed', async (request, reply, userId, fields) => {
       const query = NovelFeedQuerySchema.safeParse(request.query);
       if (!query.success) return reply.code(400).send(fail('BAD_REQUEST', '列表参数无效'));
-      fields.has_tag = Boolean(query.data.tag);
-      fields.has_query = Boolean(query.data.q);
-      fields.offset = Number(query.data.cursor ?? 0);
+      fields.hasTag = Boolean(query.data.tag);
+      fields.hasSearch = Boolean(query.data.q);
+      fields.page_offset = Number(query.data.cursor ?? 0);
       const { data, rankMs } = await novelFeed(userId, query.data);
       fields.rank_ms = Math.round(rankMs * 10) / 10;
-      fields.page_size = data.items.length;
+      fields.item_count = data.items.length;
       fields.hot_included = data.hot !== null;
       return reply.send(ok(data));
     })
@@ -105,7 +105,7 @@ export default async function novelRoutes(app: FastifyInstance) {
       const query = LikedNovelsQuerySchema.safeParse(request.query);
       if (!query.success) return reply.code(400).send(fail('BAD_REQUEST', '列表参数无效'));
       const data = await likedNovels(userId, query.data.cursor);
-      fields.page_size = data.items.length;
+      fields.item_count = data.items.length;
       return reply.send(ok(data));
     })
   );

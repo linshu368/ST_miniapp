@@ -9,6 +9,7 @@
 import {
   DEFAULT_NOVEL_FEED_CONFIG,
   NOVEL_FEED_CONFIG_KEY,
+  NOVEL_TAGS,
   NovelFeedConfigSchema,
   type NovelFeedConfig,
 } from '@miniapp/shared';
@@ -38,6 +39,8 @@ export interface CatalogSnapshot {
   platformLikes: Int32Array;
   weights: Float64Array;
   config: NovelFeedConfig;
+  /** 标签库内的标签按上架小说数从多到少 */
+  topTags: string[];
   loadedAt: number;
   hot: { period: number; indices: number[] } | null;
 }
@@ -115,7 +118,12 @@ function build(
   const weights = Float64Array.from(novels, (novel, i) =>
     qualityWeight(novel.stars, platformLikes[i] ?? 0, config)
   );
-  return { novels, index, idHashes, platformLikes, weights };
+  const tagCounts = new Map<string, number>();
+  for (const novel of novels)
+    for (const tag of novel.tags)
+      if (NOVEL_TAGS.has(tag)) tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
+  const topTags = [...tagCounts].sort((a, b) => b[1] - a[1]).map(([tag]) => tag);
+  return { novels, index, idHashes, platformLikes, weights, topTags };
 }
 
 async function load(): Promise<CatalogSnapshot> {
@@ -144,7 +152,7 @@ async function load(): Promise<CatalogSnapshot> {
       event: 'novels.catalog',
       operation: 'novels.catalog.refresh',
       outcome: 'succeeded',
-      rows: rows.length,
+      row_count: rows.length,
       duration_ms: Math.round(performance.now() - started),
     },
     '小说目录快照已加载'
@@ -165,7 +173,7 @@ function startLoad(): Promise<CatalogSnapshot> {
           operation: 'novels.catalog.refresh',
           outcome: current ? 'degraded' : 'failed',
           kept_previous: Boolean(current),
-          age_s: current ? Math.round((Date.now() - current.loadedAt) / 1000) : null,
+          catalog_age_ms: current ? Date.now() - current.loadedAt : null,
           err,
         },
         '小说目录快照加载失败'

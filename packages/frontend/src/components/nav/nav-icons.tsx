@@ -36,6 +36,14 @@ export const TicketIcon: NavIcon = ({ className }) => (
   </Line>
 );
 
+/** 小说：摊开的书。 */
+export const BookIcon: NavIcon = ({ className }) => (
+  <Line className={className}>
+    <path d="M12 6.6C10 5.3 7.6 4.7 4.8 4.7v12.9c2.8 0 5.2.6 7.2 1.9 2-1.3 4.4-1.9 7.2-1.9V4.7c-2.8 0-5.2.6-7.2 1.9Z" />
+    <path d="M12 6.6v12.9" />
+  </Line>
+);
+
 /** 秘境：主次两颗星芒，中间圆钮专用。 */
 export const SparkIcon: NavIcon = ({ className }) => (
   <Line className={className}>

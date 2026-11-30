@@ -1,0 +1,281 @@
+'use client';
+
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+  type QueryClient,
+} from '@tanstack/react-query';
+import { useCallback, useEffect, useRef } from 'react';
+import type {
+  GetLikedNovelsData,
+  GetNovelChapterData,
+  GetNovelDetailData,
+  GetNovelFeedData,
+  NovelChapter,
+  NovelDetail,
+  NovelSummary,
+  SetNovelLikeData,
+} from '@miniapp/shared';
+
+import { useNovelToastStore } from '@/stores/novel-toast-store';
+import { apiClient } from './client';
+
+export const novelKeys = {
+  all: ['novels'] as const,
+  feed: (tag: string | null, q: string | null) => [...novelKeys.all, 'feed', tag, q] as const,
+  feeds: () => [...novelKeys.all, 'feed'] as const,
+  detail: (id: string) => [...novelKeys.all, 'detail', id] as const,
+  chapter: (id: string, no: number) => [...novelKeys.all, 'chapter', id, no] as const,
+  liked: () => [...novelKeys.all, 'liked'] as const,
+};
+
+const path = (id: string) => `/api/novels/${encodeURIComponent(id)}`;
+
+export function useNovelFeedQuery(tag: string | null, q: string | null) {
+  return useInfiniteQuery({
+    queryKey: novelKeys.feed(tag, q),
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam, signal }) => {
+      const params = new URLSearchParams();
+      if (pageParam) params.set('cursor', pageParam);
+      if (tag) params.set('tag', tag);
+      if (q) params.set('q', q);
+      const qs = params.toString();
+      return apiClient<GetNovelFeedData>(`/api/novels/feed${qs ? `?${qs}` : ''}`, {
+        signal,
+        timeoutMs: 10_000,
+      });
+    },
+    getNextPageParam: (last) => last.next_cursor,
+    // 同人同天顺序固定：缓存 5 分钟内回来不重排
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useNovelDetailQuery(id: string | null) {
+  return useQuery({
+    queryKey: novelKeys.detail(id ?? ''),
+    enabled: Boolean(id),
+    queryFn: async ({ signal }) =>
+      (await apiClient<GetNovelDetailData>(path(id!), { signal, timeoutMs: 8_000 })).novel,
+    staleTime: 30_000,
+  });
+}
+
+function fetchChapter(id: string, no: number, signal?: AbortSignal) {
+  return apiClient<GetNovelChapterData>(`${path(id)}/chapters/${no}`, {
+    signal,
+    timeoutMs: 10_000,
+  }).then((data) => data.chapter);
+}
+
+export function useNovelChapterQuery(id: string, no: number) {
+  return useQuery({
+    queryKey: novelKeys.chapter(id, no),
+    queryFn: ({ signal }) => fetchChapter(id, no, signal),
+    // 正文不变
+    staleTime: Infinity,
+    gcTime: 30 * 60_000,
+  });
+}
+
+/** 读到章内 70% 时预取下一章，翻章不用等 */
+export function prefetchNovelChapter(client: QueryClient, id: string, no: number) {
+  return client.prefetchQuery({
+    queryKey: novelKeys.chapter(id, no),
+    queryFn: ({ signal }) => fetchChapter(id, no, signal),
+    staleTime: Infinity,
+  });
+}
+
+export function readCachedChapter(client: QueryClient, id: string, no: number) {
+  return client.getQueryData<NovelChapter>(novelKeys.chapter(id, no));
+}
+
+export function useLikedNovelsQuery(enabled = true) {
+  return useInfiniteQuery({
+    queryKey: novelKeys.liked(),
+    enabled,
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam, signal }) =>
+      apiClient<GetLikedNovelsData>(
+        `/api/novels/liked${pageParam ? `?cursor=${encodeURIComponent(pageParam)}` : ''}`,
+        { signal, timeoutMs: 8_000 }
+      ),
+    getNextPageParam: (last) => last.next_cursor,
+    staleTime: 30_000,
+    // 取消喜欢的行要留到离开页面：回到前台不自动刷新
+    refetchOnWindowFocus: false,
+  });
+}
+
+// —— 喜欢（= 收藏）——
+
+function patchSummary<T extends NovelSummary>(
+  item: T,
+  id: string,
+  liked: boolean,
+  count?: number
+): T {
+  if (item.id !== id) return item;
+  const delta = item.liked === liked ? 0 : liked ? 1 : -1;
+  return { ...item, liked, like_count: count ?? Math.max(0, item.like_count + delta) };
+}
+
+/** 一次改所有缓存里同一本书的爱心与数字：列表、热门榜、继续阅读、详情、收藏 */
+function patchLike(client: QueryClient, id: string, liked: boolean, count?: number) {
+  client.setQueriesData<InfiniteData<GetNovelFeedData>>({ queryKey: novelKeys.feeds() }, (data) =>
+    data
+      ? {
+          ...data,
+          pages: data.pages.map((page) => ({
+            ...page,
+            items: page.items.map((item) => patchSummary(item, id, liked, count)),
+            hot: page.hot?.map((item) => patchSummary(item, id, liked, count)) ?? null,
+            continue_reading: page.continue_reading
+              ? {
+                  ...page.continue_reading,
+                  novel: patchSummary(page.continue_reading.novel, id, liked, count),
+                }
+              : null,
+          })),
+        }
+      : data
+  );
+  client.setQueryData<NovelDetail>(novelKeys.detail(id), (data) =>
+    data ? patchSummary(data, id, liked, count) : data
+  );
+  client.setQueryData<InfiniteData<GetLikedNovelsData>>(novelKeys.liked(), (data) =>
+    data
+      ? {
+          ...data,
+          pages: data.pages.map((page) => ({
+            ...page,
+            items: page.items.map((item) => patchSummary(item, id, liked, count)),
+          })),
+        }
+      : data
+  );
+}
+
+// 连点只算最后一次：每本书只保留「最终想要的状态」，同一时间最多一个请求在路上，
+// 请求回来时若想要的状态又变了，再发一次。
+const desired = new Map<string, boolean>();
+const inflight = new Set<string>();
+
+async function syncLike(client: QueryClient, id: string, onError: () => void) {
+  if (inflight.has(id)) return;
+  inflight.add(id);
+  try {
+    for (;;) {
+      const want = desired.get(id);
+      if (want === undefined) return;
+      const result = await apiClient<SetNovelLikeData>(`${path(id)}/like`, {
+        method: 'PUT',
+        body: JSON.stringify({ liked: want }),
+        timeoutMs: 8_000,
+      });
+      if (desired.get(id) === want) {
+        desired.delete(id);
+        patchLike(client, id, result.liked, result.like_count);
+        void client.invalidateQueries({ queryKey: novelKeys.liked(), refetchType: 'none' });
+        return;
+      }
+    }
+  } catch {
+    desired.delete(id);
+    onError();
+    // 超时可能已经写成功：不猜，回读真实状态
+    void client.invalidateQueries({ queryKey: novelKeys.all });
+  } finally {
+    inflight.delete(id);
+  }
+}
+
+export function useNovelLike() {
+  const client = useQueryClient();
+  const show = useNovelToastStore((state) => state.show);
+  return useCallback(
+    (novel: Pick<NovelSummary, 'id' | 'liked'>) => {
+      const id = novel.id;
+      const next = !(desired.get(id) ?? novel.liked);
+      desired.set(id, next);
+      patchLike(client, id, next);
+      show(next ? '已喜欢，收进「创作 › 收藏」' : '已取消喜欢');
+      void syncLike(client, id, () => show('没能保存，请稍后再试'));
+    },
+    [client, show]
+  );
+}
+
+// —— 阅读进度 ——
+
+const PROGRESS_THROTTLE_MS = 15_000;
+
+/** 换章立即存；阅读中最多 15 秒存一次；离开页面用 keepalive 补存。失败静默，不打断阅读。 */
+export function useNovelProgressSaver(id: string) {
+  const client = useQueryClient();
+  const latest = useRef<{ chapter_no: number; position: number } | null>(null);
+  const sent = useRef<{ chapter_no: number; position: number; at: number } | null>(null);
+
+  const send = useCallback(
+    (keepalive = false) => {
+      const value = latest.current;
+      if (!value) return;
+      const prev = sent.current;
+      if (
+        prev &&
+        prev.chapter_no === value.chapter_no &&
+        Math.abs(prev.position - value.position) < 0.005
+      )
+        return;
+      sent.current = { ...value, at: Date.now() };
+      void apiClient(`${path(id)}/progress`, {
+        method: 'PUT',
+        body: JSON.stringify(value),
+        timeoutMs: 8_000,
+        keepalive,
+        queuePriority: 'background',
+      })
+        .then(() => {
+          client.setQueryData<NovelDetail>(novelKeys.detail(id), (data) =>
+            data ? { ...data, progress: value } : data
+          );
+          void client.invalidateQueries({ queryKey: novelKeys.feeds(), refetchType: 'none' });
+        })
+        .catch(() => {
+          sent.current = prev;
+        });
+    },
+    [client, id]
+  );
+
+  const report = useCallback(
+    (chapterNo: number, position: number) => {
+      const value = { chapter_no: chapterNo, position: Math.min(1, Math.max(0, position)) };
+      latest.current = value;
+      const prev = sent.current;
+      if (!prev || prev.chapter_no !== chapterNo || Date.now() - prev.at >= PROGRESS_THROTTLE_MS)
+        send();
+    },
+    [send]
+  );
+
+  useEffect(() => {
+    const flush = () => send(true);
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', flush);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', flush);
+      flush();
+    };
+  }, [send]);
+
+  return report;
+}
