@@ -60,6 +60,21 @@ export function notifyStoryMemory(callback: (() => void) | undefined): void {
   }
 }
 
+/**
+ * 先整理（condense）单独开低强度思考，并入照旧关思考。
+ * 11-30 实测（字数打七折 + 大刀阔斧的重写提示词下）：开思考 12 次 7 次压掉 21%～44%、0 次照抄；
+ * 关思考 28 次只 11 次成功、15 次几乎原样返回，同一会话照抄会反复出现。用户同意恢复思考。
+ * 用户要求「耗时一定要把思考算进去，不要因为思考就判断人家超时」：思考增量算首段输出，首字等 60 秒、
+ * 总时长 6 分钟（一块最坏 6+4+4 分钟，在 15 分钟租约内）。输出 64000 token：low 偶尔想到 6.5 万字，
+ * 48000 时 12 次里 2 次被思考写满截断。
+ */
+const CONDENSE_CALL = {
+  reasoningEffort: 'low',
+  firstOutputTimeoutMs: 60_000,
+  timeoutMs: 360_000,
+  maxOutputTokens: 64_000,
+} as const;
+
 export async function compressionAttempt(input: {
   ctx: StoryMemoryCompressionContext;
   prompt: string;
@@ -97,9 +112,12 @@ export async function compressionAttempt(input: {
       route: storyMemoryRoute(ctx.config),
       prompt: input.prompt,
       temperature: ctx.config.temperature,
-      // 整理和并入一样按配置关思考（11-30 用户：去掉思考）
-      reasoningEffort: ctx.config.reasoning_effort,
-      firstOutputTimeoutMs: ctx.config.first_output_timeout_ms,
+      ...(input.stage === 'condense'
+        ? CONDENSE_CALL
+        : {
+            reasoningEffort: ctx.config.reasoning_effort,
+            firstOutputTimeoutMs: ctx.config.first_output_timeout_ms,
+          }),
     });
   } catch (err) {
     const code = err instanceof StoryMemoryCompressError ? err.code : 'internal';
