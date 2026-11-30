@@ -1,4 +1,4 @@
-> **验证脚本的保留期（2026-11-30 起）**：每份迁移的验证脚本只用于执行前验证。迁移在生产执行满 7 天、且没有其他脚本依赖后删除，下文"验证："里的路径可能已不在仓库，按 Git 历史取回（`git log --all -- scripts/test-xxx.sh`）。11-30 首次清理删除了 72 个文件。
+> **验证脚本的保留期（2026-11-30 起）**：每份迁移的验证脚本只用于执行前验证。迁移在生产执行满 7 天、且没有其他脚本依赖后删除，下文"验证："里的路径可能已不在仓库，按 Git 历史取回（`git log --all -- scripts/test-xxx.sh`）。11-30 首次清理删除了 72 个文件。哪些到期可删：先导出生产账本（`SELECT filename, applied_at::date FROM supabase_migrations.repo_migrations ORDER BY 1;`，每行"文件名 日期"），再跑 `pnpm migrations:stale-tests --applied <导出文件>`（只列不删，`--json` 看每个保留原因）。
 
 # 2026-11-30 数据库重组收尾清理（本地 PG17 验证）
 
