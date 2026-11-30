@@ -16,6 +16,7 @@
     "lint:imports": "eslint --no-eslintrc -c .eslintrc.json 'packages/*/src/**/*.{ts,tsx}' --rule '{}' --no-inline-config",
     "lint:legacy": "node scripts/check-legacy-references.mjs",
     "lint:migrations": "node scripts/check-migration-filenames.mjs",
+    "migrations:stale-tests": "node scripts/list-stale-migration-tests.mjs",
     "lint:db-contract": "node scripts/db-contract-lint.mjs",
     "lint:complexity": "node scripts/complexity-budget.mjs check",
     "lint:backend-logging": "node scripts/check-backend-logging.mjs",
