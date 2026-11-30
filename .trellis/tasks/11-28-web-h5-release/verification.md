@@ -93,3 +93,11 @@
 用户确认Resend已验证。已最小化PATCH TEST Auth smtp_admin_email到noreply@stmini.new.tg，回读一致，所有模板/主题、Site URL/allowlist和确认开关未改变；未读出/更换SMTP secret，未发真实邮件。私密.env已同步，Railway pr-1273对应变量已保存，skipDeploys=true且非staged；配置镜像等下次部署载入，不影响Auth SMTP即时使用新发件人。原发送Key只有sending权限，不能独立查询域验证状态。
 
 网站诊断：HTTP stmini.new.tg返回Vercel404，x-vercel-error为DEPLOYMENT_NOT_FOUND；HTTPS本机ECONNRESET，公共DNS查询超时。该证据说明HTTP到达Vercel但尚未正常路由到部署，不能仅据此断定TLS或DNS的唯一原因。目标Vercel团队API继续403，无写入。暂不将邮件回跳切到尚不可用新站。
+
+## 2026-11-29 注册验证码线上缺失修复
+
+直接发布远端已存在的88f841e3，无产品代码修改。Vercel dpl_CndiFofaGzpsoKzizE3wc7XLpU2D READY，主站别名已切换。TEST Backend两个新端点空body均400；SMTP官方Resend、465端口、发件人noreply@stmini.new.tg、60秒频控均回读确认。现有工具plan→apply→readback同步13模板、新Site URL与保留的旧/Admin白名单。未发送邮件、创建账号、提交/push或迁移。
+
+验证：全仓typecheck、Web build、Web固定UI21/21、email.test30/30、邮件工具13/13通过；320px截图已查看。线上资源确认验证码输入/发送/倒计时，旧文案消失且API为同站地址；三入口200、缺失资源/API404、匿名session401及精确CORS正确。浏览器连接超时，未声称线上交互或真实邮件通过。真实收件、OTP登录、Cookie完整流程与Android/iOS P95仍待独立验收；原任务仍in_progress。
+
+根因类别C（变更传播遗漏）及E（隐含假设）：原域名/API部署刻意复用5f7b2b03，所以新表单即使在分支且Backend在线也不会自动出现在独立Web。此前检查域名、API和健康并不足以证明功能源码已上线。复用既有流程无需再造表单或邮件SDK；注册及找回共享组件，两者一并核验。预防项已写Frontend部署spec：发布核对精确SHA、线上auth chunk、同站API及Backend→模板→Web顺序，真实邮件另行验收。本次详细部署与恢复证据见docs/web-h5-release.md。

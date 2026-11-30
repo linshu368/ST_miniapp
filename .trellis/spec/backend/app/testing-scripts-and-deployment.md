@@ -22,6 +22,8 @@ pnpm --filter @miniapp/backend test
 
 ## 部署与验收
 
+- 自定义Web域名须同时验证精确CORS、产品Origin和同站API。Railway的CNAME/TXT解析正确不等于证书已部署；以domain-status verified/VALID及实际TLS域名校验为证据，证书就绪后才切前端构建变量。DNSHe独立申请的证书不会自动用于Railway。发布后核对线上JS地址、匿名session401、capabilities、预检及未授权Origin403；这些不替代真实账号Cookie验收，见 `docs/web-h5-release.md` 的同站API部署记录。
+
 - 新增服务端部署变量必须同步受影响 Railway 环境、IaC preserve 和环境示例，再复核变量名及部署健康；不能只改本地 env。运维管理凭据不属于业务运行时变量，Supabase Management token 不复制到 API 服务。Resend 当前经 Supabase SMTP 发送，Railway 保存的 RESEND_API_KEY/FROM_EMAIL/SENDER_NAME 是运维镜像；修改后还要同步 Auth 配置，不因变量存在就宣称 SMTP 或实际收件成功。
 
 - 发信失败先核对目标环境 upstream_status；Supabase 429/已知发信限流码必须保留现有 RATE_LIMITED 与固定中文提示，不能统一伪装 503 或透传 provider message。区分发送冷却、项目额度和 SMTP 服务限制，不根据单次 429 假定恢复时间，不自动重试或放宽配额；日志仅记录已有阶段/状态/分类，排障不重复发邮件。默认服务的官方限额不等于项目实测配置，需单独查看对应 Auth Rate Limits/SMTP。

@@ -1,5 +1,11 @@
 # ST_miniapp
 
+2026-11-29 注册验证码表单已发布：独立 Web 从旧提交 `5f7b2b03` 更新至 `88f841e3`，注册/找回页提供邮箱、密码、验证码三行和60秒重发按钮。TEST Auth 已同步新站回跳和邮件模板，官方 Resend SMTP 发件人为 `noreply@stmini.new.tg`。线上资源与接口已核对，21项本地Web回归通过；真实收件/OTP登录及真机P95仍待验收，见 [发布记录](docs/web-h5-release.md#注册验证码表单发布2026-11-29)。
+
+2026-11-29 同站 API 已就绪：https://api.stmini.new.tg 已通过Railway所有权与TLS验证，Web已重新部署并使用该API。stmini.new.tg页面直链、邮箱能力及登录预检通过；真实账号登录尚待验收。DNSHe单独申请的证书不用于此托管链路，详见 [部署记录](docs/web-h5-release.md#stmininewtg-自定义域名候选)。
+
+2026-11-29 Web 自定义域名排障：stmini.new.tg 已验证；Railway pr-1273 已修复新 Origin 的403并部署成功，会话/邮箱能力/登录预检复测通过。用户手动配置 api.stmini.new.tg 的 DNS；证书与前端 API 切换尚待完成，实际登录 Cookie 未签收，见 [域名状态](docs/web-h5-release.md#stmininewtg-自定义域名候选)。
+
 2026-11-29 发件域更新：用户确认Resend域名已验证后，TEST Auth的smtp_admin_email已切为noreply@stmini.new.tg并回读一致；SMTP凭据、13类模板、Site URL和回跳白名单保持。Railway pr-1273的RESEND_FROM_EMAIL镜像已保存，skipDeploys=true，下次部署载入；实际发信由Supabase SMTP即时使用新配置。未发送真实验收邮件。stmini.new.tg的HTTP返回Vercel DEPLOYMENT_NOT_FOUND，主站绑定仍未完成，邮件回跳继续保留现有Vercel根地址。
 
 2026-11-29 邮箱三入口本地更新：注册填写邮箱、密码、验证码；找回密码填写邮箱、新密码、验证码，验证通过即完成操作。成功发码后60秒可重发，旧验证/重置地址兼容新表单，未发送却返回成功的分支改为明确错误。TEST Auth 日志确认当前 resend.dev 发件人因 SMTP 550 限制只能向 Resend 账号自身邮箱投递；用户选择继续保留该测试配置。新增端点和模板尚未发布，按 Backend→模板→Web 顺序上线，详见 [运行说明](docs/web-h5-release.md#邮箱三入口流程2026-11-29)。

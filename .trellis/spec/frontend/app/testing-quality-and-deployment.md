@@ -1,5 +1,7 @@
 # Frontend 测试、质量、性能与部署
 
+Web修复发布须核对目标部署的实际commit SHA与线上auth chunk，不能把域名/API重部署成功等同新版功能上线。2026-11-29注册验证码缺失源于独立Web仍以5f7b2b03构建，88f841e3的三行表单只存在于新代码/Backend。部署后同时核对输入框、发送/倒计时文案、API地址、直链与缺失资源404；邮件模板及Site URL按Backend→模板→Web顺序对齐，真实收件另行验收，见docs/web-h5-release.md发布记录。
+
 2026-11-29 TEST 认证配置补充：`pr-1273` 已按用户要求开启邮箱能力，接口返回 email=true、telegram=false；Origin 和状态密钥等配置已同步，OIDC/Web 支付保持关闭。能力开关及服务在线不等于真实登录验收；默认 vercel.app/up.railway.app 跨站 Cookie、SMTP/OTP 和退出恢复仍需独立取证，不能由公开 capabilities 推定通过。
 
 Web 登录页验收同时核对匿名 session 为 401；若后端返回 Dev 用户，ProductAuthGate 会按已登录进入业务页，即使邮箱能力已开启。远端验收须先禁用开发绕过，并刷新文档以丢弃旧 React Query 会话缓存；不要通过增加第二套登录页或删除用户记录修复此配置问题。

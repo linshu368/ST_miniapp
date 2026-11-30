@@ -1,5 +1,15 @@
 # Web/H5 接入与验收
 
+## 注册验证码表单发布（2026-11-29）
+
+用户反馈线上仍无验证码输入框及60秒发送按钮。核对Vercel实况：此前 `dpl_8udFLWwfN9ywHYTQurkBqb9y1B5R` 使用旧提交 `5f7b2b03`，域名/API切换没有带上新版表单；不是输入框条件隐藏。当前分支与远端均为 `88f841e3b5eb2422bbb717bbadb3909dfdbdfd0a`，本轮直接部署该明确提交，无产品代码变更、Git提交/push或数据库迁移。
+
+目标仍为独立 `st-miniapp-web` / TEST Railway `pr-1273` / TEST Auth `zoqelpfhurwehlvypryl`。部署 `dpl_CndiFofaGzpsoKzizE3wc7XLpU2D` READY，`stmini.new.tg`和旧Web别名已指向新版。线上 `assets/email-auth-screen-DI1TMUm9.js`包含 `auth-code`、获取验证码、`s 后重发`，不含旧提交按钮文案；入口JS保持 `https://api.stmini.new.tg`。注册/找回/登录直链200，缺失asset/API均404，匿名session401且精确CORS正确。用空body检查code与register/confirm均400 BAD_REQUEST，未发信或创建主体。
+
+Auth只读确认官方 `smtp.resend.com:465`、用户名resend、发件人 `noreply@stmini.new.tg`、发送间隔60秒。先plan再用现有sync工具apply并回读13模板及非密钥字段，Site URL改为 `https://stmini.new.tg/`，保留旧站/Admin白名单及通知/认证开关；私密非密钥旧值快照由工具保存。恢复按本次快照恢复相关Auth字段并回滚上述旧Web部署，不删合法用户/会话。以后同步须显式指定 `WEB_ORIGIN=https://stmini.new.tg`，避免私密本地默认值回退旧站。
+
+验证：`pnpm -r typecheck`、Web build、`pnpm test:ui:web` 21/21（三宽度含60→1→可重发、错码、失败、结果未知）、既有email.test.ts 30/30、邮件工具13/13通过。人工查看320px注册截图，三行与发送按钮无横向裁切。构建仅既有Browserslist/Tailwind/chunk警告。线上浏览器工具连接超时，线上证据为部署和HTTP/资源核验，本地截图不能当作线上交互验证。未发送真实验收邮件；真实收件、OTP/密码登录、系统键盘和Android/iOS P95尚未签收，不能把本地测试当成这些结论。既有本地 `@web-auth` 已覆盖此完整流程。
+
 2026-11-29，任务为 `.trellis/tasks/11-28-web-h5-release`。初始候选的邮箱、OIDC 和支付均默认关闭；后续 TEST 配置与状态以本文部署记录为准，尚未签收生产发布或真实供应商验收。
 
 ## 入口与构建
@@ -116,6 +126,10 @@ Railway pr-1273 日志：北京时间 18:40:59、18:44:27 的 provider 请求返
 发布顺序是兼容Backend→新版两类邮件模板→Web，模板指向register/forgot并解释用途和步骤，其他消费者保留ConfirmationURL分支。本轮只保留本地代码，不推送/部署，也不提前更改远端模板以免与旧表单不匹配。部署时先node ops/auth-email/sync.mjs --plan核对差异，再--apply并回读；不需要重跑SQL。此前跨站Cookie和真实邮箱收件/登录尚未签收，不能由fixture或build推定完成。
 
 ## stmini.new.tg 自定义域名候选
+
+2026-11-29 同站 API 后续完成：用户手动添加的 api CNAME、\_railway-verify.api TXT 已分别经本机、1.1.1.1、8.8.8.8和权威DNS核对。Railway首次仍为VALIDATING_OWNERSHIP且返回默认证书；请求重新签发后转为verified=true、CERTIFICATE_STATUS_TYPE_VALID，真实TLS校验通过，SAN为api.stmini.new.tg。DNSHe单独签发的证书无需上传，本链路由Railway托管。Vercel NEXT_PUBLIC_API_URL已从Railway公共域改为https://api.stmini.new.tg（production/preview/development），以原已部署源码5f7b2b03重新构建，部署dpl_8udFLWwfN9ywHYTQurkBqb9y1B5R READY；没有顺带发布本地其他功能提交。线上JS确认新API地址且无旧pr-1273地址。首页、登录及订单直链200，缺失assets/API仍404；同站API匿名session401、capabilities200/email=true、登录预检204均带精确CORS，未授权Origin仍403。未创建测试账号、发送邮件或验证真实登录Cookie，实际账号登录/REST/SSE/支付仍需验收；线上error/fatal runtime查询无记录，不代表浏览器无错误。恢复应同时还原NEXT_PUBLIC_API_URL与对应Web部署，并保留Railway域名、现有会话及认证数据；回退公共Railway域仅能恢复旧测试入口，不能视为同站Cookie方案。
+
+2026-11-29 后续实况：网站域名已在 Vercel 验证，HTTPS 首页返回200。本轮复现新 Origin 请求 Railway 被 CORS 拒绝403；已仅在 pr-1273 将 FRONTEND_URL、WEB_ORIGIN 指向 https://stmini.new.tg，WEB_AUTH_ORIGINS 设置为旧 Web Vercel Origin 与新 Origin 两项，保留其他变量及认证/支付开关。部署 081e2f20-acaf-4b0f-9cb8-44d31856f7b9（88f841e）SUCCESS。新 Origin 的匿名 session=401 且带精确 allow-origin/credentials，capabilities=200/email=true，登录预检=204；未授权 Origin 仍403，无放宽通配符或启用开发免登录。未发送真实邮件或使用真实账号。本轮浏览器 DNS 写入未确认成功，用户接手 DNS：api CNAME 与 \_railway-verify.api TXT 须按 Railway 当前要求添加，API HTTPS及证书未就绪前不切 Vercel NEXT_PUBLIC_API_URL；现有前端仍指向 Railway 公共域，因此实际登录 Cookie 仍待同站 API 与真实浏览器验证。真实 Android/iOS P95 无新增样本，不能用此接口检查代替性能签收。恢复可将这三项公开配置按变更前部署/平台历史恢复，再部署并复查原来源；仅回滚镜像不恢复环境变量。
 
 DNS平台由用户确认为DNSHe（https://my.dnshe.com/）。目标网站https://stmini.new.tg，建议API为https://api.stmini.new.tg，发件人为noreply@stmini.new.tg，继续连接Railway pr-1273和TEST Auth。当前尚未写远端：Vercel目标团队权限不足且授权入口404，Resend Key为仅发信，浏览器host未连接。DNS查询失败属于本机网络不可达，不能判定域名无解析。
 

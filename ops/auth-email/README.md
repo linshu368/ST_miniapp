@@ -1,5 +1,7 @@
 # 秘境账号邮件与 Resend SMTP
 
+2026-11-29 最新发布：已同步13模板及新站根回跳 `https://stmini.new.tg/`，发件人保持 `noreply@stmini.new.tg`，官方SMTP host/port/user回读正确。Web新版三行验证码表单已发布，覆盖下文“本轮未同步远端模板”的历史状态。以后plan/apply须显式设置 `WEB_ORIGIN=https://stmini.new.tg`，本地私密文件可能仍保留旧Vercel地址；旧/Admin白名单保留。未主动发送真实邮件，实际收件另行验证，详见 `docs/web-h5-release.md`。
+
 2026-11-29 发件域更新：用户确认Resend域名已验证后，TEST Auth的smtp_admin_email已切为noreply@stmini.new.tg并回读一致；SMTP凭据、13类模板、Site URL和回跳白名单保持。Railway pr-1273的RESEND_FROM_EMAIL镜像已保存，skipDeploys=true，下次部署载入；实际发信由Supabase SMTP即时使用新配置。未发送真实验收邮件。stmini.new.tg的HTTP返回Vercel DEPLOYMENT_NOT_FOUND，主站绑定仍未完成，邮件回跳继续保留现有Vercel根地址。
 
 2026-11-29 三入口本地模板：confirmation指向/auth/register，recovery指向/auth/forgot，按三行表单说明用途和操作；其他消费者仍保留ConfirmationURL。先发布兼容Backend，再同步模板并发布Web，避免旧页面与新邮件指引不匹配。本轮未同步远端模板。TEST Auth日志已确认SMTP550为resend.dev收件人限制，用户选择继续测试发件人；只有Resend账号自身邮箱可测试收件。SMTP AUTH 235不代表任意收件地址可用。
