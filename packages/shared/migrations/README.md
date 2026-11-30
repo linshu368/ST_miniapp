@@ -19,6 +19,8 @@
 
 # 2026-11-27 聊天成本：删掉按上游模型的单价表（本地 PG17 验证）
 
+`20261127_chat_cost_platform.sql`（在 `20261127_chat_cost_drop_prices.sql` 之后）：付费档同时有 Surplus 与 OpenRouter 的同名模型，看板要按平台分开。`analytics.chat_turn_costs` 加 `platform`（首发那一路的 `ops.llm_calls.provider`，常量默认 'unknown'，只改元数据），`analytics.refresh_chat_costs` 原地替换（同口径，只多写 platform），再回填北京 11-20 起。两个事务：加列与换函数先提交（不挡看板读），回填单独一个事务；回填拿不到建议锁（cron 正在刷）就报错，重跑整份即可。前两份没执行就拒绝。验证：`bash scripts/test-chat-cost-rollups-migration.sh`（三份依次执行：回填平台、其余列不变、付费 Surplus 首发 + OpenRouter 兜底记 surplus、重跑幂等、无 pg_cron、顺序守卫、reader 读列）。
+
 `20261127_chat_cost_drop_prices.sql`（在 `20261127_chat_cost_rollups.sql` 之后）：用户只看业务调用维度的成本，看板已删两张上游单价图。`analytics.refresh_chat_costs` 原地替换为只刷每轮成本（去掉小时单价段，其余同口径），同一事务里随后 `DROP analytics.chat_model_prices_hourly`；cron 命令与授权不变。前一份迁移没执行就拒绝。验证：`bash scripts/test-chat-cost-rollups-migration.sh`（两份依次执行：表已删、刷新后每轮数据不变、cron 与授权不变、无 pg_cron、顺序守卫）。
 
 # 2026-11-27 聊天每次调用成本的两张派生表（本地 PG17 验证）
