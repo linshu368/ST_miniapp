@@ -27,6 +27,7 @@ import {
 } from '@/lib/api/status-bar';
 import { useTelegramBackButton } from '@/lib/telegram';
 import { cn } from '@/lib/utils';
+import { useChatPureModeStore, usePureChromeHidden } from '@/stores/chat-pure-mode-store';
 import { MemoryRequestSheet } from './memory-request-sheet';
 import { MemoryTimeline } from './memory-timeline';
 import { RefreshIntroCard, RefreshPriceHint, refreshIntroSeen } from './status-refresh-intro';
@@ -45,11 +46,17 @@ function StatusTab({
   label,
   unseen,
   onOpen,
+  pure,
+  hidden,
 }: {
   data: ConversationStatusData;
   label: string;
   unseen: boolean;
   onOpen: () => void;
+  /** 纯净模式：入口跟着菜单一起滑进滑出 */
+  pure: boolean;
+  /** 纯净模式且没叫出菜单 */
+  hidden: boolean;
 }) {
   const startX = useRef<number | null>(null);
   return (
@@ -62,7 +69,12 @@ function StatusTab({
         if (startX.current !== null && startX.current - event.clientX > 24) onOpen();
         startX.current = null;
       }}
-      className="fixed right-0 top-[58%] z-30 grid w-9 touch-pan-y place-items-center gap-1.5 rounded-l-[18px] bg-card/90 py-3 pr-0.5 text-foreground shadow-[inset_1px_1px_0_hsl(var(--border)),-6px_8px_20px_rgb(60_40_55/0.14)] dark:bg-white/[0.07] dark:shadow-[inset_1px_1px_0_rgb(255_255_255/0.12),-6px_8px_20px_rgb(0_0_0/0.35)] backdrop-blur-md active:translate-x-0.5"
+      className={cn(
+        'fixed right-0 top-[58%] z-30 grid w-9 touch-pan-y place-items-center gap-1.5 rounded-l-[18px] bg-card/90 py-3 pr-0.5 text-foreground shadow-[inset_1px_1px_0_hsl(var(--border)),-6px_8px_20px_rgb(60_40_55/0.14)] dark:bg-white/[0.07] dark:shadow-[inset_1px_1px_0_rgb(255_255_255/0.12),-6px_8px_20px_rgb(0_0_0/0.35)] backdrop-blur-md active:translate-x-0.5',
+        pure &&
+          'transition-[transform,opacity,visibility] duration-200 motion-reduce:transition-none',
+        hidden && 'invisible translate-x-full opacity-0'
+      )}
     >
       <Sparkles className="size-4 text-mauve" aria-hidden />
       <span className="text-[11.5px] font-medium tracking-[4px] text-foreground/80 [writing-mode:vertical-rl]">
@@ -78,6 +90,29 @@ function StatusTab({
         </span>
       ) : null}
     </button>
+  );
+}
+
+/**
+ * 纯净模式收着入口时，原位置留一条看不见的窄条：从右边缘向左滑直接拉出面板。
+ * 只认滑动不认点击，免得点到屏幕边缘误开面板。
+ */
+function EdgeSwipeOpen({ onOpen }: { onOpen: () => void }) {
+  const startX = useRef<number | null>(null);
+  return (
+    <div
+      aria-hidden
+      className="fixed right-0 top-[58%] z-30 h-24 w-3 touch-pan-y"
+      onPointerDown={(event) => {
+        startX.current = event.clientX;
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }}
+      onPointerUp={(event) => {
+        if (startX.current !== null && startX.current - event.clientX > 24) onOpen();
+        startX.current = null;
+      }}
+      onPointerCancel={() => (startX.current = null)}
+    />
   );
 }
 
@@ -358,6 +393,8 @@ export function ChatStatusPanel({
   const [open, setOpen] = useState(false);
   const [seenId, setSeenId] = useState<string | null>(null);
   const [hint, setHint] = useState(false);
+  const pure = useChatPureModeStore((state) => state.enabled);
+  const chromeHidden = usePureChromeHidden();
   const wasGenerating = useRef(generating);
   const data = query.data;
   // 回复结束（generating 从 true 变回 false）后重新读一次：满 3 轮时后台已开始自动更新。
@@ -369,13 +406,17 @@ export function ChatStatusPanel({
     if (sessionId) setSeenId(readLocal(SEEN_KEY(sessionId)));
   }, [sessionId]);
   const enabled = Boolean(sessionId && data && (data.source !== 'none' || data.memory.enabled));
+  // 纯净模式收着入口时先不提示，等入口露出来（叫出菜单或退出纯净）再提示这一次。
   useEffect(() => {
-    if (!enabled || readLocal(HINT_KEY)) return;
+    if (!enabled || chromeHidden || readLocal(HINT_KEY)) return;
     setHint(true);
     writeLocal(HINT_KEY, '1');
     const timer = window.setTimeout(() => setHint(false), 6000);
-    return () => window.clearTimeout(timer);
-  }, [enabled]);
+    return () => {
+      window.clearTimeout(timer);
+      setHint(false);
+    };
+  }, [enabled, chromeHidden]);
   if (!sessionId || !data || !enabled) return null;
   const label = data.source !== 'none' ? '状态' : '记忆';
   const marker = seenMarker(data);
@@ -394,9 +435,17 @@ export function ChatStatusPanel({
   return (
     <>
       {!typing && !open ? (
-        <StatusTab data={data} label={label} unseen={unseen} onOpen={openPanel} />
+        <StatusTab
+          data={data}
+          label={label}
+          unseen={unseen}
+          onOpen={openPanel}
+          pure={pure}
+          hidden={chromeHidden}
+        />
       ) : null}
-      {hint && !typing && !open ? (
+      {!typing && !open && chromeHidden ? <EdgeSwipeOpen onOpen={openPanel} /> : null}
+      {hint && !typing && !open && !chromeHidden ? (
         <div
           role="status"
           className="fixed right-12 top-[calc(58%+0.75rem)] z-30 whitespace-nowrap rounded-xl bg-primary px-3 py-2 text-[12.5px] font-semibold text-primary-foreground shadow-lg"
