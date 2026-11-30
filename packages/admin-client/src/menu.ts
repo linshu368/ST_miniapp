@@ -140,6 +140,7 @@ export const ADMIN_MENU_GROUPS: readonly AdminMenuGroup[] = [
       { kind: 'config', key: 'miniapp_new_user_signup_bonus_credits' },
       { kind: 'config', key: 'miniapp_checkin_new_user_credits' },
       { kind: 'config', key: 'miniapp_checkin_veteran_credits' },
+      { kind: 'config', key: 'growth_experiments' },
       {
         kind: 'view',
         view: 'invite_program',

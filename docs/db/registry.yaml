@@ -734,6 +734,11 @@ tables:
     status: active
     retention_days: 180
     note: 每次聊天调用（一条回复，chat_history_id 软引用 experience.chat_history）一行的业务成本 = 这一轮全部上游调用之和（首发含并发槽位、首字兜底、出字后重写，胜出与落败都算），拆成首发交付 / 首发落败与取消 / 兜底 / 重写，另记待补 / 补不到 / 估算。成本语义取自 analytics.llm_call_costs（美元），total 与 llm_turn_costs 逐轮一致。出字前被上游 4xx 拒绝的调用算成本已知 0（状态码取 ops.llm_calls.http_status）。cron chat_costs_recent_15m 刷 26 小时、chat_costs_week_daily 刷 8 天（20261127_chat_cost_rollups.sql），只授 service_role 与 first_token_metrics_reader；看板 st-chat-cost。platform（首发那一路的上游平台）由 20261127_chat_cost_platform.sql 加，付费同名模型（如 Surplus 与 OpenRouter 的 1017）按它分开。同日按上游模型的小时单价表 chat_model_prices_hourly 已删（20261127_chat_cost_drop_prices.sql，用户：只看业务调用维度）
+  analytics.experiment_assignments:
+    nature: E
+    owner: rpc:analytics.resolve_experiment_config
+    status: active
+    note: 通用增长 A/B 实验的用户分组冻结表（20261130_growth_experiments_ab.sql）。主键 (user_id, experiment_key)，首次命中实验点时写入（ON CONFLICT DO NOTHING），中途调比例不串组；overrides 测试白名单不落本表。开启 RLS，只授 service_role 读写与 first_token_metrics_reader 只读；配套视图 analytics.experiment_user_outcomes 供 Grafana 通用看板直接查询。
   analytics.chat_model_prices_hourly:
     nature: D
     owner: rpc:analytics.refresh_chat_costs

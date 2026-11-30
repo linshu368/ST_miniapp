@@ -18,6 +18,8 @@ import {
   STATUS_MEMORY_MODEL_CONFIG_KEY,
   CHAT_RECOVERY_CONFIG_KEY,
   INITIAL_CHAT_RECOVERY_CONFIG,
+  GROWTH_EXPERIMENTS_CONFIG_KEY,
+  INITIAL_GROWTH_EXPERIMENTS_CONFIG,
   DEFAULT_VIP_CHECKIN_BONUS_CONFIG,
   DEFAULT_VIP_PLANS_CONFIG,
   DEFAULT_VIP_TEXT_DISCOUNT_RATE,
@@ -186,6 +188,12 @@ export const configMetadata: Record<
     description:
       '回复开始出字后出问题时，擦掉已显示的内容（含思考过程），用首字兜底模型从头重写一次：中断（出字后连续若干毫秒没有新字，或流里报错）；拒答（正文前若干字命中词池，正文照常输出不压）。兜底不再兜底；救回来的正常扣费，没救回来的按中断免扣。供应商拒绝或内容过滤且涉及未成年人时系统固定不重写。每 30 秒内生效。没配或配错时两个开关都按关闭处理。',
     defaultValue: INITIAL_CHAT_RECOVERY_CONFIG,
+  },
+  [GROWTH_EXPERIMENTS_CONFIG_KEY]: {
+    label: 'A/B 实验分流',
+    description:
+      '通用增长 A/B 实验配置（按 experiment_key 管理开关、新用户起算时间 eligible_since、万分比 split_bps、白名单 overrides 与分组 params）。关闭 enabled 立即回退默认逻辑；白名单不写 analytics.experiment_assignments、不污染 Grafana 看板。SOP 见 docs/ab-experiments-sop.md。',
+    defaultValue: INITIAL_GROWTH_EXPERIMENTS_CONFIG,
   },
   pref_word_count_tiers: {
     label: '回复长度档位',
