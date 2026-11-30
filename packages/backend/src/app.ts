@@ -51,6 +51,7 @@ import creatorToolsRoutes from './routes/creator-tools.js';
 import dramaInteractionRoutes from './routes/drama-interactions.js';
 import dramaSurveyRoutes from './routes/drama-survey.js';
 import dramaRoutes from './routes/drama.js';
+import novelRoutes from './routes/novels.js';
 import favoriteRoutes from './routes/favorites.js';
 import characterPersonaRoutes from './routes/character-persona.js';
 import statusBarRoutes from './routes/status-bar.js';
@@ -194,5 +195,6 @@ async function registerApplicationRoutes(app: Awaited<ReturnType<typeof Fastify>
     await app.register(telemetryRoutes);
     await app.register(dramaRoutes);
     await app.register(dramaInteractionRoutes);
+    await app.register(novelRoutes);
   }
 }
