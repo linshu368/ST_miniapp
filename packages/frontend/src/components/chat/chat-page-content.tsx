@@ -27,6 +27,7 @@ import { ChatToolsSheet } from './chat-tools-sheet';
 import { ChatTopBar } from './chat-top-bar';
 import { ChatSplash } from './chat-splash';
 import { ChatSecondaryReadyProvider } from './chat-entry-readiness';
+import { ChatPureModeHint, useChatPureMode } from './chat-pure-mode';
 
 const CharacterDetailSheet = dynamic(
   () =>
@@ -56,9 +57,11 @@ const ChatMessageVoiceFooter = dynamic(
   }
 );
 type Props = { model: ChatPageModel };
+type PureProps = Props & { pure: boolean };
 
 export function ChatPageContent({ model }: Props) {
   const { entry, character, viewportHeight } = model;
+  const pure = useChatPureMode();
   return (
     <ChatSecondaryReadyProvider value={entry.enrichReady}>
       <ChatSurface
@@ -68,10 +71,11 @@ export function ChatPageContent({ model }: Props) {
         viewportHeight={viewportHeight}
       >
         <ChatPageHeader model={model} />
-        <ChatPageMessages model={model} />
+        <ChatPageMessages model={model} pure={pure} />
         <ChatPageNotice model={model} />
         <ChatPageComposer model={model} />
         <ChatPagePanels model={model} />
+        <ChatPureModeHint />
         <ChatSplash
           backHref={entry.session.backHref}
           characterId={entry.characterId}
@@ -115,7 +119,7 @@ function ChatPageHeader({ model: m }: Props) {
   );
 }
 
-function ChatPageMessages({ model: m }: Props) {
+function ChatPageMessages({ model: m, pure }: PureProps) {
   const { entry: e, turn: t, history: h, branch } = m;
   return (
     <ChatMessageList
@@ -131,6 +135,7 @@ function ChatPageMessages({ model: m }: Props) {
       hasMore={h.hasMoreEarlier}
       loadingEarlier={h.loadingEarlier}
       onLoadEarlier={() => void h.handleLoadEarlier()}
+      pure={pure}
       awaitingFirstToken={
         t.generating &&
         t.streaming?.assistantMessageId === null &&
@@ -167,10 +172,36 @@ function ChatPageMessages({ model: m }: Props) {
             }
           : undefined
       }
-      renderFooter={(message, tools, editAction) => (
-        <ChatPageFooter model={m} message={message} tools={tools} editAction={editAction} />
-      )}
+      renderFooter={(message, tools, editAction) =>
+        pure ? (
+          <ChatPagePureFooter model={m} message={message} />
+        ) : (
+          <ChatPageFooter model={m} message={message} tools={tools} editAction={editAction} />
+        )
+      }
     />
+  );
+}
+
+function ChatRegenerateAction({ model: m, message }: Props & { message: ChatMessage }) {
+  const { entry: e, turn: t, branch } = m;
+  return (
+    <ChatRegenerateButton
+      onRegenerate={() => void m.guard.runTurn({ mode: 'regenerate' })}
+      pending={false}
+      disabled={t.generating || branch.creating || e.editingMessage || m.guard.saving}
+      label={getChatReplyPresentation(message) === 'complete' ? '换一个回复' : '重新生成'}
+    />
+  );
+}
+
+/** 纯净模式下回复底部只在最后一条留「换一个」；返回 null 时气泡不会回落到编辑菜单。 */
+function ChatPagePureFooter({ model: m, message }: Props & { message: ChatMessage }) {
+  if (!m.turn.canRegenerate || message.id !== m.turn.lastMessage?.id) return null;
+  return (
+    <div className="-mr-2 flex justify-end">
+      <ChatRegenerateAction model={m} message={message} />
+    </div>
   );
 }
 
@@ -231,16 +262,7 @@ function ChatPageFooter({
               }
             : null
         }
-        regenerate={
-          showRegenerate ? (
-            <ChatRegenerateButton
-              onRegenerate={() => void m.guard.runTurn({ mode: 'regenerate' })}
-              pending={false}
-              disabled={t.generating || branch.creating || e.editingMessage || m.guard.saving}
-              label={getChatReplyPresentation(message) === 'complete' ? '换一个回复' : '重新生成'}
-            />
-          ) : null
-        }
+        regenerate={showRegenerate ? <ChatRegenerateAction model={m} message={message} /> : null}
       />
       {likes.likeFeedback?.sessionId === e.activeSessionId &&
       likes.likeFeedback.messageId === message.id &&

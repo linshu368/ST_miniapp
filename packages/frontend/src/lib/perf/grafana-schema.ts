@@ -60,9 +60,11 @@ export const EVENTS = new Set([
   'drama.seek_diagnostic',
   'api.terminal',
   'creator.polish.terminal',
+  'chat.pure_mode',
   'telemetry.health',
 ]);
 export const ENUMS: Readonly<Record<string, readonly string[]>> = {
+  pure_mode: ['on', 'off'],
   media: ['all', 'image', 'video'],
   sort: ['recommended', 'latest'],
   page_kind: ['first_page', 'next_page'],
