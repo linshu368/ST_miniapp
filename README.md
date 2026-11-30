@@ -230,6 +230,8 @@ pnpm supabase:link:test
 | Backend  | Railway / backend Docker 配置                                 | Railway IaC 与变量流程见 [`ops/railway/README.md`](ops/railway/README.md) |
 | Supabase | 托管 PostgreSQL/PostgREST/Auth/Storage                        | migration 与应用部署分离，禁止随应用发布自动执行生产迁移                  |
 
+Vercel 两个项目（Frontend/Admin）都配置了 Ignored Build Step，命令为 `bash "$(git rev-parse --show-toplevel)/scripts/vercel-ignore-build.sh" frontend|admin`：`sync/*` 分支不构建，其余分支只有本项目依赖的目录（见脚本内 `WATCH`）相对上次成功构建有变化才构建；判断不了一律构建。新增 workspace 依赖时同步改脚本。
+
 每次部署记录目标环境、commit、变量变更、数据库前置条件、smoke test 和回滚目标。不要因为测试部署成功就自动修改生产。
 
 ## 8. 编码与架构规则
