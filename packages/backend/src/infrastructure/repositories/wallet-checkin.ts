@@ -6,11 +6,14 @@ import {
   DEFAULT_CHECKIN_NEW_USER_CREDITS,
   DEFAULT_CHECKIN_VETERAN_CREDITS,
   DEFAULT_VIP_CHECKIN_BONUS_CONFIG,
+  EXP_NEW_USER_BONUS_KEY,
+  NewUserBonusExperimentParamsSchema,
   getNextDailyCheckinAt,
   parseCheckinTierCredits,
   type VipCheckinBonusConfig,
 } from '@miniapp/shared';
 import { quoteDailyCheckinReward } from '../../features/vip/checkin-reward.js';
+import { resolveExperiment } from '../../platform/experiments.js';
 import type { DailyCheckinStatus } from './wallet-model.js';
 
 export async function getDailyCheckinStatus(
@@ -23,10 +26,16 @@ export async function getDailyCheckinStatus(
     vipCredits?: VipCheckinBonusConfig;
   }
 ): Promise<DailyCheckinStatus> {
-  const { data: configRows, error: configError } = await appCoreDb
-    .from('runtime_config')
-    .select('key, value, text_value')
-    .in('key', [CHECKIN_NEW_USER_CREDITS_CONFIG_KEY, CHECKIN_VETERAN_CREDITS_CONFIG_KEY]);
+  const [{ data: configRows, error: configError }, bonusExp] = await Promise.all([
+    appCoreDb
+      .from('runtime_config')
+      .select('key, value, text_value')
+      .in('key', [CHECKIN_NEW_USER_CREDITS_CONFIG_KEY, CHECKIN_VETERAN_CREDITS_CONFIG_KEY]),
+    // [EXP: exp_new_user_bonus] 只读预览与 claim_daily_checkin 保持同口径，与配置读并行避免额外 RTT（跑完可移除）
+    resolveExperiment(userId, EXP_NEW_USER_BONUS_KEY, NewUserBonusExperimentParamsSchema, {
+      persist: false,
+    }),
+  ]);
 
   if (configError) {
     throw new Error(`查询签到配置失败：${configError.message}`, { cause: configError });
@@ -39,7 +48,7 @@ export async function getDailyCheckinStatus(
   );
   const newUserRow = byKey.get(CHECKIN_NEW_USER_CREDITS_CONFIG_KEY);
   const veteranRow = byKey.get(CHECKIN_VETERAN_CREDITS_CONFIG_KEY);
-  const newUserCredits = parseCheckinTierCredits(
+  let newUserCredits = parseCheckinTierCredits(
     newUserRow?.value ?? newUserRow?.text_value,
     DEFAULT_CHECKIN_NEW_USER_CREDITS
   );
@@ -47,6 +56,10 @@ export async function getDailyCheckinStatus(
     veteranRow?.value ?? veteranRow?.text_value,
     DEFAULT_CHECKIN_VETERAN_CREDITS
   );
+
+  if (bonusExp?.params.checkin_new_user_credits) {
+    newUserCredits = bonusExp.params.checkin_new_user_credits;
+  }
 
   const now = new Date();
 

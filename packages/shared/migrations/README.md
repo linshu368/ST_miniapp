@@ -1,3 +1,15 @@
+# 2026-11-30 通用增长 A/B 实验底子 + 实验一（新用户赠币/签到）（本地 PG17 验证）
+
+`20261130_growth_experiments_ab.sql`：建立可长期复用的服务端 A/B 实验底子，并接入实验一（`exp_new_user_bonus`）。
+
+- **复用底子**：
+  - `analytics.experiment_assignments`：用户级分组冻结表（`(user_id, experiment_key)` 联合主键，`ON CONFLICT DO NOTHING`）；开启 RLS，只授 `service_role` 读写与 `first_token_metrics_reader` 只读。
+  - `analytics.resolve_experiment_config(p_user_id, p_experiment_key, p_persist)`：读 `app_core.runtime_config['growth_experiments']`，按 `enabled`（止损优先）→ `overrides`（测试白名单不落库）→ 冻结行 → `eligible_since` → PG17 内置 `sha256` 万分比确定性分桶；返回 `{experiment_key, variant, params, overridden}`。
+  - `analytics.experiment_user_outcomes`：Grafana 通用 A/B 指标视图（渠道、开聊、核心沉浸、D1/D3/D7 留存、余粮、建单与 72h/7d/累计付费与收入），授 `service_role` 与 `first_token_metrics_reader`。
+  - `admin.managed_config_keys` 登记 `growth_experiments`，并在 `admin.validate_managed_config_value` 的 `status_memory_model_config` 分支前插入校验分支（锚点必须恰好一处）。
+- **实验一一次性钩子（跑完可移除）**：`billing.grant_new_user_signup_bonus(uuid)`（生产原文 md5 守卫 `c5972acf…`）与 `features.claim_daily_checkin(uuid)`（生产原文 md5 守卫 `368cb219…`）按 `exp_new_user_bonus` 覆盖注册赠币与新手期签到星尘。迁移不写 `runtime_config` 值，默认关闭，上线零影响。
+- 验证：`bash scripts/test-growth-experiments-migration.sh`；SOP 见 `docs/ab-experiments-sop.md`。
+
 # 2026-11-27 长期记忆：回退 1 个被程序删了条目的档案版本（一次性数据修正）
 
 `20261127_story_memory_rollback_trimmed.sql`：#1244 在线期间（北京 15:49–16:22），会话 fab618c5 被程序删了 6 条最早的剧情条目。用户定「不删条目，早期剧情只合并简化」，回到删之前的版本，任务清零重跑。幂等；不改结构。
