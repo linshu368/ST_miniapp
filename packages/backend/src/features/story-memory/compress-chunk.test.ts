@@ -164,7 +164,8 @@ describe('length budget and the over-length retry (production prompt v2, 11-27 t
     await runProd(max, old).promise;
     const merge = prompts()[1]!;
     expect(merge).toContain('不得净增长');
-    expect(merge).toContain(`不超过 ${countChars(old)} 字`);
+    // 接近上限：不得净增长，告诉模型的上限再打七折
+    expect(merge).toContain(`不超过 ${Math.floor(countChars(old) * 0.7)} 字`);
     expect(merge).toContain('已经被取代的旧状态删掉');
   });
 
@@ -187,10 +188,12 @@ describe('length budget and the over-length retry (production prompt v2, 11-27 t
       await expect(promise).resolves.toMatchObject({ content: condensed });
       const [condense, merge] = prompts();
       expect(condense).toContain(`目前 ${countChars(old)} 字`);
-      expect(condense).toContain('「七、故事主线与约定」现在 170 字，压到约 85 字。');
-      expect(condense).toMatch(/「二、持续状态与规则」现在 \d+ 字，压到约 \d+ 字：已经失效的删掉/);
+      // 告诉模型的是预期的七成：主线预期 85 字 → 59 字
+      expect(condense).toContain('「七、故事主线与约定」现在 170 字，不超过 59 字。');
+      expect(condense).toMatch(/「二、持续状态与规则」现在 \d+ 字，不超过 \d+ 字。/);
+      expect(condense).toContain('硬要求');
       // 11-30 起亲密 / 偏好 / 要求也整理到七成
-      expect(condense).toContain('「一、亲密关系与进度」现在 310 字，压到约 217 字：当前状态');
+      expect(condense).toContain('「一、亲密关系与进度」现在 310 字，不超过 151 字。');
       expect(condense).toContain('近期 T91–T120');
       expect(condense).not.toContain('新'.repeat(50));
       expect(merge).toContain('OLD=' + condensed);
@@ -257,7 +260,8 @@ describe('length budget and the over-length retry (production prompt v2, 11-27 t
     expect(compress).toHaveBeenCalledTimes(2);
     const retry = prompts()[1]!;
     expect(retry).toContain(`上次整份 ${countChars(long)} 字，超过上限 ${max} 字`);
-    expect(retry).toMatch(/「七、故事主线与约定」上次 \d+ 字，这次压到 \d+ 字以内/);
+    expect(retry).toMatch(/「七、故事主线与约定」上次 \d+ 字，这次不超过 \d+ 字。/);
+    expect(retry).toContain(`这次整份不超过 ${Math.floor(memoryTargetChars(max) * 0.7)} 字`);
     expect(retry).not.toMatch(/「一、亲密关系与进度」上次/);
     expect(onAttempt.mock.calls.map(([detail]) => [detail.stage, detail.attempt])).toEqual([
       ['merge', 1],
@@ -325,7 +329,8 @@ describe('compressChunk headroom', () => {
   it('tells the model a target below the hard limit', async () => {
     compress.mockResolvedValueOnce(reply(archive(2)));
     await run().promise;
-    expect(compress.mock.calls[0]![0].prompt as string).toContain(`MAX=${memoryTargetChars(200)} `);
+    // 告诉模型的上限 = 硬上限 × 0.7（用户定：要求 700 才能得到 1000 左右）
+    expect(compress.mock.calls[0]![0].prompt as string).toContain(`MAX=${Math.floor(200 * 0.7)} `);
     expect(memoryTargetChars(8000)).toBe(6800);
   });
 

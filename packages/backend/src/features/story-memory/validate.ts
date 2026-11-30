@@ -20,8 +20,8 @@ export type StoryMemoryValidation =
   | { ok: false; reason: StoryMemoryRejection };
 
 const SHRINK_CHECK_MIN_OLD_CHARS = 800;
-/** 旧版接近上限时模型必须压缩早期剧情，此时缩水是正常精简，不检查 */
-const SHRINK_CHECK_MAX_FILL = 0.8;
+/** 旧档案到了硬上限的六成以上，接近上限的并入本来就要大幅压缩（告诉模型的字数打七折），不检查 */
+const SHRINK_CHECK_MAX_FILL = 0.6;
 const MIN_RETAINED_RATIO = 0.7;
 
 export function stripCodeFence(text: string): string {
