@@ -15,8 +15,11 @@ import {
 } from './validate.js';
 
 export interface StoryMemoryAttemptDetail extends StoryMemoryCompressDiagnostics {
-  /** merge = 并入新章节（11-27 第三版起只有这一种；超长时带各板块目标再并一次，attempt=2） */
-  stage: 'merge';
+  /**
+   * condense = 接近上限时先单独整理旧档案（不带新章节，11-30 起）；
+   * merge = 并入新章节（超长时带各板块目标再并一次，attempt=2）
+   */
+  stage: 'condense' | 'merge';
   attempt: number;
   job_attempt?: number;
   model: string;
@@ -69,6 +72,8 @@ export async function compressionAttempt(input: {
   historyChars: number;
   recentChars: number;
   oldMemoryChars: number;
+  /** 基本校验通过后的额外检查，返回拒绝原因就按不合格处理 */
+  check?: (content: string) => StoryMemoryRejection | null;
 }) {
   const { ctx } = input;
   const startedAt = performance.now();
@@ -122,12 +127,15 @@ export async function compressionAttempt(input: {
     );
     throw err;
   }
-  const validation: StoryMemoryValidation = validateStoryMemory({
+  let validation: StoryMemoryValidation = validateStoryMemory({
     output: result.content,
     sections: input.sections,
     maxChars: input.validationMaxChars,
     oldMemory: input.oldMemory,
+    allowShrink: input.stage === 'condense',
   });
+  const extra = validation.ok ? input.check?.(validation.content) : null;
+  if (extra) validation = { ok: false, reason: extra };
   const output = stripCodeFence(result.content);
   const outputChars = countChars(output);
   const observation: StoryMemoryAttemptDetail = {
