@@ -60,20 +60,6 @@ export function notifyStoryMemory(callback: (() => void) | undefined): void {
   }
 }
 
-/**
- * 先整理（condense）单独开低强度思考（11-30 用户同意）：关思考时模型把一万多字的档案几乎原样抄回来
- * （生产 4 次只少十来个字）。用户要求「耗时一定要把思考算进去，不要因为思考就判断人家超时」：
- * 思考的增量本来就算首段输出；首字等 60 秒、总时长 6 分钟（一块最坏 6+4+4 分钟仍在 15 分钟租约内）。
- * 输出 48000 token：low 也要想 3 万字左右（约 2.3 万 token），24000 时生产 2 次都被思考吃满截断；
- * 正文约 7 千 token，留一倍余量。并入照旧关思考。
- */
-const CONDENSE_CALL = {
-  reasoningEffort: 'low',
-  firstOutputTimeoutMs: 60_000,
-  timeoutMs: 360_000,
-  maxOutputTokens: 48_000,
-} as const;
-
 export async function compressionAttempt(input: {
   ctx: StoryMemoryCompressionContext;
   prompt: string;
@@ -111,12 +97,9 @@ export async function compressionAttempt(input: {
       route: storyMemoryRoute(ctx.config),
       prompt: input.prompt,
       temperature: ctx.config.temperature,
-      ...(input.stage === 'condense'
-        ? CONDENSE_CALL
-        : {
-            reasoningEffort: ctx.config.reasoning_effort,
-            firstOutputTimeoutMs: ctx.config.first_output_timeout_ms,
-          }),
+      // 整理和并入一样按配置关思考（11-30 用户：去掉思考）
+      reasoningEffort: ctx.config.reasoning_effort,
+      firstOutputTimeoutMs: ctx.config.first_output_timeout_ms,
     });
   } catch (err) {
     const code = err instanceof StoryMemoryCompressError ? err.code : 'internal';
