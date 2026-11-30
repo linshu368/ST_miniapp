@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/app/logging-integration-planning.md", "reason": "Verify backend logging guard and fail-open paths"}
+{"file": ".trellis/spec/shared/contracts/index.md", "reason": "Verify shared tests and monorepo typecheck"}
