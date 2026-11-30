@@ -1,0 +1,66 @@
+{
+  "id": "chat-pure-mode",
+  "name": "chat-pure-mode",
+  "title": "对话页纯净模式",
+  "description": "对话页纯净模式（方案一收起杂物）：顶栏右上角开关，收起工具与头像，轻点屏幕叫出",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": "frontend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-11-30",
+  "completedAt": null,
+  "branch": "codex/chat-pure-mode",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "只在 frontend 对话页组件内加显示开关，新增一个 Zustand store；不新增模块、接口、契约或表"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "不新增请求、不改接口、不改对话页加载链路与动态导入；只在挂载时读一次 localStorage 并按开关切换 class，页面加载与接口 P95 不受影响。发布后按既有 st_page_ready route=/chat/:id 看板顺带确认无回退。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": ["对话页纯净模式开关（纯前端，无服务端调用）"],
+      "integration_points": [
+        "复用 lib/perf/grafana.ts recordEngineeringEvent（Faro → Loki service_name=st-miniapp），grafana-schema.ts 登记 chat.pure_mode 与 pure_mode 枚举"
+      ],
+      "events": [
+        {
+          "event": "chat.pure_mode",
+          "operation": "chat.pure_mode.toggle",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": ["pure_mode"]
+        }
+      ],
+      "failure_paths": [
+        "localStorage 读写失败：按关闭处理并照常记事件，不影响聊天",
+        "Faro 未启用或排队失败：沿用 telemetry.health 计数，不影响开关"
+      ],
+      "correlation": "无服务端请求；沿用 Faro 会话级维度（route、tg_platform、app_version），不加用户或会话 ID",
+      "redaction": "只记 on/off 枚举，不记角色、会话、正文",
+      "alerting": "不新增告警",
+      "verification": [
+        "pnpm --filter @miniapp/frontend typecheck",
+        "pnpm --filter @miniapp/frontend test",
+        "发布后 Loki 查 st_chat_pure_mode 事件按 pure_mode 计数"
+      ]
+    }
+  }
+}
