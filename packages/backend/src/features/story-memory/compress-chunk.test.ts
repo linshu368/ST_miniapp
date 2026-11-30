@@ -119,7 +119,10 @@ describe('length budget and the over-length retry (production prompt v2, 11-27 t
       onRejected,
       promise: compressChunk({
         ctx: {
-          prompt: { template: 'HISTORY={{new_history}} MAX={{max_chars}}', version: 'v2' },
+          prompt: {
+            template: 'HISTORY={{new_history}} MAX={{max_chars}} OLD={{old_memory}}',
+            version: 'v2',
+          },
           model: 'm',
           config: { ...config, memory_max_chars: maxChars },
           onRejected,
@@ -152,15 +155,77 @@ describe('length budget and the over-length retry (production prompt v2, 11-27 t
     expect(first).not.toContain('不得净增长');
   });
 
-  it('forbids net growth once the old archive passes 80% of the target', async () => {
+  it('forbids net growth when the archive is still near the target after a failed condense', async () => {
     const old = prodDoc(base);
     const max = Math.ceil(countChars(old) / 0.85 / 0.85);
-    compress.mockResolvedValueOnce(reply(old));
+    // 整理结果没变短 → 作废，用原档案并入
+    compress.mockResolvedValueOnce(reply(old)).mockResolvedValueOnce(reply(old));
     await runProd(max, old).promise;
-    const [first] = prompts();
-    expect(first).toContain('不得净增长');
-    expect(first).toContain(`不超过 ${countChars(old)} 字`);
-    expect(first).toContain('「二、持续状态与规则」「六、主角现状」合并措辞');
+    const merge = prompts()[1]!;
+    expect(merge).toContain('不得净增长');
+    expect(merge).toContain(`不超过 ${countChars(old)} 字`);
+    expect(merge).toContain('「二、持续状态与规则」「六、主角现状」合并措辞');
+  });
+
+  describe('condense first when near the limit (user 11-30: B)', () => {
+    const near = () => {
+      const old = prodDoc(base);
+      return { old, max: Math.ceil(countChars(old) / 0.85 / 0.85) };
+    };
+    const condensed = prodDoc({
+      ...base,
+      4: [fill(27, 2)],
+      6: [fill(36, 1), fill(36, 7)],
+      7: [fill(17, 3)],
+    });
+
+    it('condenses plot to half and state to 80% without new chapters, then merges onto it', async () => {
+      const { old, max } = near();
+      compress.mockResolvedValueOnce(reply(condensed)).mockResolvedValueOnce(reply(condensed));
+      const { promise, onAttempt } = runProd(max, old);
+      await expect(promise).resolves.toMatchObject({ content: condensed });
+      const [condense, merge] = prompts();
+      expect(condense).toContain(`目前 ${countChars(old)} 字`);
+      expect(condense).toContain('「七、故事主线与约定」现在 170 字，压到约 85 字。');
+      expect(condense).toMatch(/「二、持续状态与规则」现在 \d+ 字，压到约 \d+ 字，只合并措辞/);
+      expect(condense).toContain(
+        '「一、亲密关系与进度」「三、用户偏好（成人向）」「四、用户的其他要求」原文保留'
+      );
+      expect(condense).toContain('近期 T91–T120');
+      expect(condense).not.toContain('新'.repeat(50));
+      expect(merge).toContain('OLD=' + condensed);
+      expect(merge).not.toContain('不得净增长');
+      expect(onAttempt.mock.calls.map(([detail]) => detail.stage)).toEqual(['condense', 'merge']);
+    });
+
+    it('drops a condense that deletes a plot section wholesale and merges the original', async () => {
+      const { old, max } = near();
+      const gutted = prodDoc({ ...base, 6: [fill(10, 1)] });
+      compress.mockResolvedValueOnce(reply(gutted)).mockResolvedValueOnce(reply(old));
+      const { promise, onRejected } = runProd(max, old);
+      await expect(promise).resolves.toMatchObject({ content: old });
+      expect(onRejected).toHaveBeenCalledWith(
+        'over_condensed',
+        expect.objectContaining({ stage: 'condense' })
+      );
+      expect(prompts()[1]).toContain('OLD=' + old);
+    });
+
+    it('drops a condense that cuts a guarded section and merges the original', async () => {
+      const { old, max } = near();
+      const cut = prodDoc({ ...base, 0: [fill(150, 2)], 6: [fill(36, 1), fill(36, 7)] });
+      compress.mockResolvedValueOnce(reply(cut)).mockResolvedValueOnce(reply(old));
+      const { promise, onRejected } = runProd(max, old);
+      await expect(promise).resolves.toMatchObject({ content: old });
+      expect(onRejected).toHaveBeenCalledWith('guarded_shrink', expect.anything());
+    });
+
+    it('keeps merging with the original archive when the condense call fails', async () => {
+      const { old, max } = near();
+      compress.mockRejectedValueOnce(new Error('upstream down')).mockResolvedValueOnce(reply(old));
+      await expect(runProd(max, old).promise).resolves.toMatchObject({ content: old });
+      expect(prompts()[1]).toContain('OLD=' + old);
+    });
   });
 
   it('retries an over-length merge once with per-section caps, never capping guarded sections', async () => {
@@ -244,15 +309,16 @@ describe('compressChunk headroom', () => {
     expect(memoryTargetChars(8000)).toBe(6800);
   });
 
-  it('merges straight into an old memory above the target line (no pre-shrink call)', async () => {
+  it('condenses an old memory above the target line before merging; a useless condense is dropped', async () => {
     const oldMemory = archive(30);
     expect(countChars(oldMemory)).toBeGreaterThan(memoryTargetChars(200));
-    compress.mockResolvedValueOnce(reply(archive(12)));
+    // 整理没变短 → 作废，原档案照常并入
+    compress.mockResolvedValueOnce(reply(oldMemory)).mockResolvedValueOnce(reply(archive(12)));
     await expect(run(vi.fn(), oldMemory).promise).resolves.toMatchObject({ content: archive(12) });
-    expect(compress).toHaveBeenCalledTimes(1);
-    const first = compress.mock.calls[0]![0].prompt as string;
-    expect(first).toContain('HISTORY=' + HISTORY);
-    expect(first).toContain('OLD=' + oldMemory);
+    expect(compress).toHaveBeenCalledTimes(2);
+    const merge = compress.mock.calls[1]![0].prompt as string;
+    expect(merge).toContain('HISTORY=' + HISTORY);
+    expect(merge).toContain('OLD=' + oldMemory);
   });
 });
 
