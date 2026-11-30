@@ -69,6 +69,17 @@ export const NewUserBonusExperimentParamsSchema = z.object({
 
 export type NewUserBonusExperimentParams = z.infer<typeof NewUserBonusExperimentParamsSchema>;
 
+// ============================================================================
+// 实验二（一次性业务配置，跑完可移除）：新用户 36h 试用期默认畅聊模型
+// ============================================================================
+export const EXP_DEFAULT_FREE_ZONE_KEY = 'exp_default_free_zone';
+
+export const DefaultFreeZoneExperimentParamsSchema = z.object({
+  default_free_model_id: z.string().trim().min(1).max(120).optional(),
+});
+
+export type DefaultFreeZoneExperimentParams = z.infer<typeof DefaultFreeZoneExperimentParamsSchema>;
+
 /** 运营平台新建这项配置时的初始模板（默认关闭，发布开启前零影响）。 */
 export const INITIAL_GROWTH_EXPERIMENTS_CONFIG: GrowthExperimentsConfig = {
   [EXP_NEW_USER_BONUS_KEY]: {
@@ -85,6 +96,19 @@ export const INITIAL_GROWTH_EXPERIMENTS_CONFIG: GrowthExperimentsConfig = {
       treatment: {
         signup_bonus_credits: 60,
         checkin_new_user_credits: 20,
+      },
+    },
+  },
+  [EXP_DEFAULT_FREE_ZONE_KEY]: {
+    enabled: false,
+    eligible_since: null,
+    split_bps: 5000,
+    salt: 'v1',
+    overrides: {},
+    params: {
+      control: {},
+      treatment: {
+        default_free_model_id: 'free-gemini-3-flash-preview',
       },
     },
   },

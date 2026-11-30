@@ -23,6 +23,7 @@ import {
 import { needsAccessFacts } from './access.js';
 import type { AccessFactsLoader } from './access-facts.js';
 import { chooseReplacement, type ListedFreeModel } from './zone-view.js';
+import { resolveExperimentDefaultFreeModelId } from './default-experiment.js';
 import { NO_EXHAUSTED, type ExhaustedFreeModels, type FreeZoneUsageLoader } from './usage-limit.js';
 
 const ZERO_PRICING: FixedDeductionConfig = {
@@ -167,11 +168,15 @@ export async function resolveCatalogFreeZone(input: {
   replacement: SelectionReplacement | null;
 }> {
   const now = input.now ?? new Date();
-  const snapshot = await getFreeZoneSnapshot();
+  const [snapshot, expDefaultFreeModelId] = await Promise.all([
+    getFreeZoneSnapshot(),
+    resolveExperimentDefaultFreeModelId(input.userId, input.settingsModelId),
+  ]);
+  const effectiveModelId = input.settingsModelId ?? expDefaultFreeModelId;
   const [facts, settled] = await Promise.all([
     snapshot && needsAccessFacts(snapshot.config, now) ? input.loadFacts() : null,
     settleFreeZoneSelection({
-      persistedModelId: input.settingsModelId,
+      persistedModelId: effectiveModelId,
       userId: input.userId,
       characterId: input.characterId,
       catalog: input.catalog,
