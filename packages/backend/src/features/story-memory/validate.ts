@@ -10,7 +10,7 @@ export type StoryMemoryRejection =
   | 'missing_section'
   | 'too_long'
   | 'shrink'
-  /** 亲密 / 偏好 / 要求板块比旧档案少了 10% 以上（用户定：只能新增或更新，不得删减） */
+  /** 亲密 / 偏好 / 要求板块不足旧档案的一半（可以简化旧内容，不能整块删掉） */
   | 'guarded_shrink'
   /** 先整理时剧情板块少于原来 40%、状态板块少于 70%（整块被删） */
   | 'over_condensed';
