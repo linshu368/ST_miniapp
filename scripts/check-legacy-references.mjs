@@ -43,11 +43,11 @@ const NEW_MIGRATION_PATTERN = /^20\d{6}_[a-z0-9_]+\.sql$/;
  * 新增 allow 等于宣布又多了一个出口，改这里必须在 PR 里说明理由。
  */
 const RULES = [
-  // ── 旧 schema：099 拆域后 miniapp 只剩空壳，批次 D 待删 ──────────────────
+  // ── 旧 schema：099 拆域后掏空的 miniapp，生产已删除 ──────────────────
   {
     id: 'miniapp-schema-client',
     pattern: /(?:\.schema\(|getDomainDb\()\s*['"]miniapp['"]/g,
-    message: "miniapp schema 已是空壳。按域取客户端：getDomainDb('app_core' | 'experience' | ...)",
+    message: "miniapp schema 已删除。按域取客户端：getDomainDb('app_core' | 'experience' | ...)",
   },
   {
     id: 'miniapp-schema-sql',
@@ -67,7 +67,7 @@ const RULES = [
     pattern:
       /\b(?:from|join|into|update|table)\s+(?:app_core\.alert_incidents|app_core\.alert_delivery_attempts|miniapp_features\.free_zone_events)\b/gi,
     message:
-      '数据库重组 2b 已迁到 ops：ops.alert_incidents、ops.alert_delivery_jobs、ops.free_zone_events。旧名只剩发布窗口内的兼容视图',
+      '数据库重组 2b 已迁到 ops：ops.alert_incidents、ops.alert_delivery_jobs、ops.free_zone_events。旧名与兼容视图已删除（#881）',
     // 建表的历史迁移，以及迁移本身（SET SCHEMA 与兼容视图）。
     allow: [
       'packages/shared/migrations/20261010_payment_alerting_foundation.sql',
@@ -425,7 +425,7 @@ const RULES = [
     message:
       '数据库重组 7 第一批：schema 已改名 analytics / features / traffic；表改名 core_daily、card_quality_sessions、' +
       'community_update_receipts、lobby_recommendations、lobby_ranking_scores、lobby_exposures，函数 refresh_core_daily。' +
-      '旧名字只剩兼容层，收缩步删除',
+      '旧名字与兼容层已于 11-23 删除（#1096）',
     // 改名之前写的迁移按定义用旧名字，执行过的迁移不能改；只拦改名之后的新迁移。
     migrationsFrom: '20261124',
     allow: [
