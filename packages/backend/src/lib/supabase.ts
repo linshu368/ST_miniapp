@@ -94,7 +94,8 @@ export type DomainDb = ReturnType<SupabaseClient['schema']>;
  *
  * 参数写死成域名字面量，是为了让「这段代码在读哪个域」在 review 和 grep 时一眼可见。
  * 目标 schema 必须在 PostgREST 的暴露列表里，否则报 PGRST106；
- * 远程库的暴露列表见 ops/schema-split/postgrest-expose-{test,prod}.sql。
+ * 远程库的暴露列表由迁移设置（ALTER ROLE authenticator SET pgrst.db_schemas），
+ * 最近一次见 packages/shared/migrations/20261123_db_reorg_p7a_naming_contract.sql。
  */
 export function getDomainDb(domain: DomainSchema): DomainDb {
   return getSupabaseClient().schema(domain);

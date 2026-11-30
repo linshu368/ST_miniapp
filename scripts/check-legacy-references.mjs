@@ -256,6 +256,8 @@ const RULES = [
       'packages/shared/migrations/20260923_vip_strategy_media_limit_alignment.sql',
       'packages/shared/migrations/20260928_vip_media_discount_snapshots.sql',
       'packages/shared/migrations/20261119_db_reorg_retire_chat_images.sql',
+      // 11-30 删除只读归档表本身。
+      'packages/shared/migrations/20261130_db_reorg_cleanup.sql',
     ],
   },
 
@@ -286,6 +288,8 @@ const RULES = [
       /\bapiStreamClient\b|\bplatform_presets\b|\bchat_engine_mode\b|routes\/llm-proxy|\bdeduct_wallet_credits\b/g,
     message:
       'ST 时代残留：SSE 客户端用 lib/api/conversation-stream.ts；预设（088）与 chat_engine_mode（083）已删；扣费走 charge_llm_usage',
+    // 11-30 删除生产上仍残留的 billing.deduct_wallet_credits 函数本身。
+    allow: ['packages/shared/migrations/20261130_db_reorg_cleanup.sql'],
   },
 
   {
