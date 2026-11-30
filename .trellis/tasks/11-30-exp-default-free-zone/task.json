@@ -1,0 +1,103 @@
+{
+  "id": "exp-default-free-zone",
+  "name": "exp-default-free-zone",
+  "title": "实验二：新用户 36h 试用期默认畅聊模型（exp_default_free_zone）",
+  "description": "复用 growth_experiments 底子：新用户未手动切过模型且处于 36h 试用期内，treatment 组默认选中 free-gemini-3-flash-preview，到期自动切回付费默认模型",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": "backend",
+  "priority": "P2",
+  "creator": "antigravity",
+  "assignee": "antigravity",
+  "createdAt": "2026-11-30",
+  "completedAt": null,
+  "branch": "feat/exp-default-free-zone",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/src/api/growth-experiments.ts",
+    "packages/backend/src/features/free-zone/default-experiment.ts",
+    "packages/backend/src/features/free-zone/default-experiment.test.ts",
+    "packages/backend/src/features/free-zone/selection.ts",
+    "packages/backend/src/features/generation/resolve-model.ts"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "shared.business.conversation-contracts",
+        "backend.business.conversation-generation"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": [],
+      "apis": ["GET /api/v1/models/config"],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": null
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": null
+      },
+      "api": {
+        "p95_baseline_ms": 481,
+        "p95_target_ms": 520
+      },
+      "measurement": {
+        "source": "Grafana grafanacloud-prom: histogram_quantile(0.95, sum by (le, route, method) (increase(st_http_server_duration_seconds_bucket{route=~\".*models.*\"}[7d])))",
+        "window": "2026-11-23 ~ 2026-11-30，7 天生产实测"
+      },
+      "notes": "页面：不涉及前端代码或路由改动，Android/iOS 页面加载 P95 不受影响，故 pages 为空、双端页面字段为 null。接口：GET /api/v1/models/config 基线 481ms，目标 ≤520ms。resolveExperiment 仅在用户 selected_model_id IS NULL（首次进聊天页/首次发消息）时触发一次并持久化，之后所有请求直接跳过（零额外开销），单次超时 1500ms 且 fail-open。发布开启后 7 天同口径复查。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "实验二新用户默认畅聊模型解析（packages/backend/src/features/free-zone/default-experiment.ts）",
+        "模型目录接口与对话模型解析入口（packages/backend/src/routes/models.ts、packages/backend/src/features/generation/resolve-model.ts）"
+      ],
+      "integration_points": [
+        "复用 packages/backend/src/platform/experiments.ts 的 growth.experiment.* 降级 warn 日志",
+        "复用 routes/models.ts 既有的 models.config.free_zone_replaced / models.config.persist_failed 日志与 resolve-model.ts 既有的 free_zone.selection_replaced 日志",
+        "不新增重复请求日志，实验分组落库在 analytics.experiment_assignments"
+      ],
+      "events": [
+        {
+          "event": "growth.experiment.resolve_failed",
+          "operation": "growth.experiment.resolve",
+          "levels": ["warn"],
+          "outcomes": ["failed"],
+          "fields": ["userId", "experimentKey", "err"]
+        },
+        {
+          "event": "growth.experiment.params_invalid",
+          "operation": "growth.experiment.resolve",
+          "levels": ["warn"],
+          "outcomes": ["rejected"],
+          "fields": ["userId", "experimentKey", "variant"]
+        }
+      ],
+      "failure_paths": [
+        "实验 RPC 报错/超时（1500ms）或参数非合法 free-zone model ID：fail-open 返回 null，沿用默认付费模型，不阻断开聊或目录加载",
+        "free-gemini-3-flash-preview 临时下架或试用期结束：由既有 settleFreeZoneSelection 自动按「同系列→随机在架免费模型→付费默认模型」降级并写回"
+      ],
+      "correlation": "沿用请求级 Pino logger 上下文与 userId / experimentKey，与 analytics.experiment_assignments 及 Grafana 看板 st-growth-ab-experiments 关联",
+      "redaction": "只记录 userId、experimentKey、variant、modelId 与安全投影后的 err；不记录对话正文、token 或完整配置原文",
+      "alerting": "沿用既有 Pino 日志链路，不新增独立告警规则；任何实验异常均自动回退付费默认模型",
+      "verification": [
+        "运行 pnpm run lint:backend-logging、pnpm -r typecheck、vitest default-experiment.test.ts 及全量 backend/shared 单测"
+      ]
+    }
+  }
+}
