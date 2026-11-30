@@ -198,6 +198,25 @@ describe('length budget and the over-length retry (production prompt v2, 11-27 t
       expect(onAttempt.mock.calls.map(([detail]) => detail.stage)).toEqual(['condense', 'merge']);
     });
 
+    it('runs the condense with low thinking and generous limits; merges keep the config', async () => {
+      const { old, max } = near();
+      compress.mockResolvedValueOnce(reply(condensed)).mockResolvedValueOnce(reply(condensed));
+      await runProd(max, old).promise;
+      const [condense, merge] = compress.mock.calls.map((call) => call[0]);
+      expect(condense).toMatchObject({
+        reasoningEffort: 'low',
+        firstOutputTimeoutMs: 60_000,
+        timeoutMs: 360_000,
+        maxOutputTokens: 24_000,
+      });
+      expect(merge).toMatchObject({
+        reasoningEffort: config.reasoning_effort,
+        firstOutputTimeoutMs: config.first_output_timeout_ms,
+      });
+      expect(merge.timeoutMs).toBeUndefined();
+      expect(merge.maxOutputTokens).toBeUndefined();
+    });
+
     it('drops a condense that deletes a plot section wholesale and merges the original', async () => {
       const { old, max } = near();
       const gutted = prodDoc({ ...base, 6: [fill(10, 1)] });
