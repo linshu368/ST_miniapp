@@ -2,12 +2,18 @@ import { compressionAttempt, type StoryMemoryCompressionContext } from './compre
 import {
   guardedShrink,
   mergeBudget,
+  needsCondense,
+  overCondensed,
+  renderCondensePrompt,
   renderMergeBudget,
   renderOverflowRetry,
 } from './archive-sections.js';
 import { countChars, memoryTargetChars, renderPromptTemplate } from './text.js';
 import type { StoryMemoryRejection } from './validate.js';
-import type { StoryMemoryCompressResult } from '../generation/story-memory-compress.js';
+import {
+  StoryMemoryCompressError,
+  type StoryMemoryCompressResult,
+} from '../generation/story-memory-compress.js';
 
 export class StoryMemoryJobError extends Error {
   constructor(readonly code: string) {
@@ -45,8 +51,52 @@ function retryNote(input: {
   return `【上次校验未通过】${input.reason}。保留全部分区标题，不输出思考或解释。`;
 }
 
+/** 整理结果至少要比旧档案短这么多才用，否则白白多一次改写 */
+const CONDENSE_MIN_SAVING = 0.05;
+
 /**
- * 一块最多两次并入（11-27 第三版）：
+ * 接近上限时先单独整理一次旧档案（11-30 用户定 B）：不带新章节，剧情板块压到一半、状态板块合并措辞压到八成、
+ * 守护板块原文保留。整理结果不合格（没变短、守护板块被删、某个板块被整块删掉）或调用失败，就用原档案照常并入。
+ * 整理结果不单独提交，只作为这次并入的底稿。
+ */
+async function condenseFirst(input: {
+  ctx: StoryMemoryCompressionContext;
+  sections: string[];
+  oldMemory: string;
+  nowTurn: number;
+}): Promise<string> {
+  const { ctx, sections, oldMemory } = input;
+  const oldChars = countChars(oldMemory);
+  const { prompt, targetChars } = renderCondensePrompt({
+    sections,
+    oldMemory,
+    nowTurn: input.nowTurn,
+  });
+  try {
+    const { validation } = await compressionAttempt({
+      ctx,
+      sections,
+      oldMemory,
+      stage: 'condense',
+      attempt: 1,
+      prompt,
+      validationMaxChars: Math.floor(oldChars * (1 - CONDENSE_MIN_SAVING)),
+      targetChars,
+      historyChars: 0,
+      recentChars: 0,
+      oldMemoryChars: oldChars,
+      check: (content) => (overCondensed(oldMemory, content, sections) ? 'over_condensed' : null),
+    });
+    return validation.ok ? validation.content : oldMemory;
+  } catch (err) {
+    // 取消要往上抛；超时、上游报错等已由 compressionAttempt 记日志，用原档案继续并入
+    if (err instanceof StoryMemoryCompressError && err.code === 'cancelled') throw err;
+    return oldMemory;
+  }
+}
+
+/**
+ * 接近上限先整理（见 condenseFirst），然后一块最多两次并入（11-27 第三版）：
  *   - 每次都在 prompt 末尾附上程序算好的轮次分层和字数上限（见 archive-sections）；
  *   - 第一次不合格（超长、守护板块被删减、缺板块、含思考等）→ 带具体原因再并一次；
  *   - 两次都不合格按最后的原因失败，退避后重试。没超上限的结果直接用，程序不再额外压缩。
@@ -59,9 +109,13 @@ export async function compressChunk(input: {
   /** 本块最后一轮的编号，用来算近期 / 中期 / 早期的分界 */
   nowTurn: number;
 }): Promise<ChunkResult> {
-  const { ctx, sections, oldMemory } = input;
+  const { ctx, sections } = input;
   const max = ctx.config.memory_max_chars;
   const target = memoryTargetChars(max);
+  const oldMemory =
+    input.oldMemory && needsCondense(countChars(input.oldMemory), target)
+      ? await condenseFirst({ ctx, sections, oldMemory: input.oldMemory, nowTurn: input.nowTurn })
+      : input.oldMemory;
   const historyChars = countChars(input.promptVars.new_history ?? '');
   const oldChars = countChars(oldMemory ?? '');
   const budget = mergeBudget({ oldChars, historyChars, targetChars: target });
@@ -69,6 +123,7 @@ export async function compressChunk(input: {
     renderPromptTemplate(ctx.prompt.template, {
       ...input.promptVars,
       max_chars: String(target),
+      // 整理过就用整理后的档案做底稿
       old_memory: oldMemory ?? input.promptVars.old_memory ?? '（空）',
     }) +
     '\n\n' +
