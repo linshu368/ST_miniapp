@@ -201,18 +201,23 @@ describe('length budget and the over-length retry (production prompt v2, 11-27 t
       expect(onAttempt.mock.calls.map(([detail]) => detail.stage)).toEqual(['condense', 'merge']);
     });
 
-    it('runs the condense with the same no-thinking config as merges (user 11-30)', async () => {
+    it('runs the condense with low thinking and generous limits; merges keep the config', async () => {
       const { old, max } = near();
       compress.mockResolvedValueOnce(reply(condensed)).mockResolvedValueOnce(reply(condensed));
       await runProd(max, old).promise;
-      for (const call of compress.mock.calls.map((item) => item[0])) {
-        expect(call).toMatchObject({
-          reasoningEffort: config.reasoning_effort,
-          firstOutputTimeoutMs: config.first_output_timeout_ms,
-        });
-        expect(call.timeoutMs).toBeUndefined();
-        expect(call.maxOutputTokens).toBeUndefined();
-      }
+      const [condense, merge] = compress.mock.calls.map((call) => call[0]);
+      expect(condense).toMatchObject({
+        reasoningEffort: 'low',
+        firstOutputTimeoutMs: 60_000,
+        timeoutMs: 360_000,
+        maxOutputTokens: 64_000,
+      });
+      expect(merge).toMatchObject({
+        reasoningEffort: config.reasoning_effort,
+        firstOutputTimeoutMs: config.first_output_timeout_ms,
+      });
+      expect(merge.timeoutMs).toBeUndefined();
+      expect(merge.maxOutputTokens).toBeUndefined();
     });
 
     it('drops a condense that deletes a plot section wholesale and merges the original', async () => {
