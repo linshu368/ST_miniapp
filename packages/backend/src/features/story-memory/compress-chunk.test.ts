@@ -149,8 +149,9 @@ describe('length budget and the over-length retry (production prompt v2, 11-27 t
     // 未接近上限：允许按新章节的十分之一增长
     expect(first).toContain(`旧档案 ${countChars(old)} 字`);
     expect(first).toContain(`不超过 ${countChars(old) + 200} 字`);
+    // 11-30 起亲密 / 偏好 / 要求也新详旧略
     expect(first).toContain(
-      '「一、亲密关系与进度」「三、用户偏好（成人向）」「四、用户的其他要求」只能新增或更新'
+      '「一、亲密关系与进度」「三、用户偏好（成人向）」「四、用户的其他要求」也一样新的详细、旧的简化'
     );
     expect(first).not.toContain('不得净增长');
   });
@@ -164,7 +165,7 @@ describe('length budget and the over-length retry (production prompt v2, 11-27 t
     const merge = prompts()[1]!;
     expect(merge).toContain('不得净增长');
     expect(merge).toContain(`不超过 ${countChars(old)} 字`);
-    expect(merge).toContain('「二、持续状态与规则」「六、主角现状」合并措辞');
+    expect(merge).toContain('已经被取代的旧状态删掉');
   });
 
   describe('condense first when near the limit (user 11-30: B)', () => {
@@ -187,10 +188,9 @@ describe('length budget and the over-length retry (production prompt v2, 11-27 t
       const [condense, merge] = prompts();
       expect(condense).toContain(`目前 ${countChars(old)} 字`);
       expect(condense).toContain('「七、故事主线与约定」现在 170 字，压到约 85 字。');
-      expect(condense).toMatch(/「二、持续状态与规则」现在 \d+ 字，压到约 \d+ 字，只合并措辞/);
-      expect(condense).toContain(
-        '「一、亲密关系与进度」「三、用户偏好（成人向）」「四、用户的其他要求」原文保留'
-      );
+      expect(condense).toMatch(/「二、持续状态与规则」现在 \d+ 字，压到约 \d+ 字：已经失效的删掉/);
+      // 11-30 起亲密 / 偏好 / 要求也整理到七成
+      expect(condense).toContain('「一、亲密关系与进度」现在 310 字，压到约 217 字：当前状态');
       expect(condense).toContain('近期 T91–T120');
       expect(condense).not.toContain('新'.repeat(50));
       expect(merge).toContain('OLD=' + condensed);
@@ -230,9 +230,9 @@ describe('length budget and the over-length retry (production prompt v2, 11-27 t
       expect(prompts()[1]).toContain('OLD=' + old);
     });
 
-    it('drops a condense that cuts a guarded section and merges the original', async () => {
+    it('drops a condense that cuts a guarded section below half and merges the original', async () => {
       const { old, max } = near();
-      const cut = prodDoc({ ...base, 0: [fill(150, 2)], 6: [fill(36, 1), fill(36, 7)] });
+      const cut = prodDoc({ ...base, 0: [fill(40, 2)], 6: [fill(36, 1), fill(36, 7)] });
       compress.mockResolvedValueOnce(reply(cut)).mockResolvedValueOnce(reply(old));
       const { promise, onRejected } = runProd(max, old);
       await expect(promise).resolves.toMatchObject({ content: old });
@@ -265,9 +265,10 @@ describe('length budget and the over-length retry (production prompt v2, 11-27 t
     ]);
   });
 
-  it('rejects a merge that cuts a guarded section by more than 10% and names it in the retry', async () => {
+  it('rejects a merge that cuts a guarded section below half and names it in the retry', async () => {
     const old = prodDoc(base);
-    const cut = prodDoc({ ...base, 0: [fill(150, 2)] });
+    // 亲密板块砍到不足一半；主线加长，整体不触发缩水检查
+    const cut = prodDoc({ ...base, 0: [fill(40, 2)], 6: [fill(200, 1), fill(80, 7)] });
     compress.mockResolvedValueOnce(reply(cut)).mockResolvedValueOnce(reply(old));
     const { promise, onRejected } = runProd(5000, old);
     await expect(promise).resolves.toMatchObject({ content: old });

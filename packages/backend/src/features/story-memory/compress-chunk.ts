@@ -46,7 +46,7 @@ function retryNote(input: {
       : null;
   if (shrunk) {
     const title = shrunk.heading.replace(/^##\s*/, '');
-    return `【上次校验未通过】「${title}」从 ${shrunk.before} 字删到了 ${shrunk.after} 字。这一块只能新增或更新，旧条目原文保留，一条都不能删。`;
+    return `【上次校验未通过】「${title}」从 ${shrunk.before} 字删到了 ${shrunk.after} 字，删得太多了。这一块可以简化旧内容，但当前状态、尺度基线和仍然有效的偏好、要求必须保留，不能少于原来的一半。`;
   }
   return `【上次校验未通过】${input.reason}。保留全部分区标题，不输出思考或解释。`;
 }
@@ -56,7 +56,7 @@ const CONDENSE_MIN_SAVING = 0.05;
 
 /**
  * 接近上限时先单独整理一次旧档案（11-30 用户定 B）：不带新章节，剧情板块压到一半、状态板块合并措辞压到八成、
- * 守护板块原文保留。整理结果不合格（没变短、守护板块被删、某个板块被整块删掉）或调用失败，就用原档案照常并入。
+ * 亲密 / 偏好 / 要求压到七成。整理结果不合格（没变短、亲密 / 偏好 / 要求不足一半、某个板块被整块删掉）或调用失败，就用原档案照常并入。
  * 整理结果不单独提交，只作为这次并入的底稿。
  */
 async function condenseFirst(input: {
