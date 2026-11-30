@@ -5,6 +5,13 @@
  */
 export const BLOCKED_TAGS: ReadonlySet<string> = new Set(['涉未成年', '萝莉']);
 
+/** 打标结果文件被改坏：整体中止，不猜测修补 */
+export class ResultsMalformedError extends Error {
+  constructor(readonly malformedLines: number) {
+    super(`results_malformed_lines:${malformedLines}`);
+  }
+}
+
 export interface TagResult {
   title: string;
   tags: string[];
@@ -65,6 +72,6 @@ export function readResults(text: string, version: string): Map<string, TagResul
       });
     } else latest.delete(r.job_id);
   }
-  if (malformed > 0) throw new Error(`results_malformed_lines:${malformed}`);
+  if (malformed > 0) throw new ResultsMalformedError(malformed);
   return latest;
 }

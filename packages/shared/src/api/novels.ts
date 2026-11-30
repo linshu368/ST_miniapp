@@ -180,9 +180,11 @@ export interface NovelContinueReading {
   progress: NovelProgress;
 }
 
-/** GET /api/novels/feed 的响应体。hot / continue_reading 只在首页（无 cursor、无筛选）给。 */
+/** GET /api/novels/feed 的响应体。hot / continue_reading / top_tags 只在首页（无 cursor、无筛选）给。 */
 export interface GetNovelFeedData {
   hot: NovelSummary[] | null;
+  /** 标签横条：按上架小说数从多到少的前几个标签 */
+  top_tags: string[] | null;
   continue_reading: NovelContinueReading | null;
   items: NovelSummary[];
   next_cursor: string | null;

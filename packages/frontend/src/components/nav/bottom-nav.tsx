@@ -32,7 +32,7 @@ export { isBottomNavHidden } from './bottom-nav-shell';
 const BACKGROUND_PREFETCH_GAP_MS = 800;
 
 const PRIMARY_ROUTES: readonly PrimaryNavigationRoute[] = [
-  '/dramas',
+  '/novels',
   '/chats',
   '/characters',
   '/creation',
@@ -42,7 +42,7 @@ const PRIMARY_ROUTES: readonly PrimaryNavigationRoute[] = [
 function primaryRouteOf(pathname: string | null): PrimaryNavigationRoute | null {
   if (pathname === '/characters' || pathname === '/chats') return pathname;
   if (isCreationRoute(pathname)) return '/creation';
-  if (pathname === '/watch' || pathname?.startsWith('/dramas')) return '/dramas';
+  if (pathname?.startsWith('/novels')) return '/novels';
   if (pathname?.startsWith('/profile')) return '/profile';
   return null;
 }
@@ -176,6 +176,12 @@ export function BottomNav() {
         if (!current) beginNavigationQuietWindow(href);
         if (currentRoleplayPath) rememberRoleplayScroll(currentRoleplayPath);
         // 已在大厅或对话列表时再点本栏目：回到顶部，不重新进入页面。
+        // 已在小说页再点「小说」：回到顶部，不重新进入页面
+        if (current && href === '/novels' && pathname === '/novels') {
+          event.preventDefault();
+          window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+          return;
+        }
         if (current && href === currentRoleplayPath) {
           event.preventDefault();
           if (href === '/characters') clearLobbyReturnSnapshot();

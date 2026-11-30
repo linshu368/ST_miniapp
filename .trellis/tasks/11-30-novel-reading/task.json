@@ -75,7 +75,8 @@
         "复用 platform/observability HTTP 终态日志（不重复打印请求）",
         "routes/novels.ts 复用短剧 handle() 写法：requestLogger(request.log,'novels') 的 biz/sys 日志",
         "features/novels/catalog.ts 用后端 pino 记录快照加载 / 刷新",
-        "scripts/import-novels.ts 用 pino 输出到 stdout（railway run）"
+        "scripts/import-novels.ts 用 pino 输出到 stdout（railway run）",
+        "platform/observability/safe-log.ts 与 business-context.ts 登记小说字段（novel_id 走业务 ID 白名单 + UUID 校验）"
       ],
       "events": [
         {
@@ -84,15 +85,14 @@
           "levels": ["info", "warn", "error"],
           "outcomes": ["succeeded", "rejected", "failed", "degraded"],
           "fields": [
-            "action",
             "status",
             "duration_ms",
             "rank_ms",
-            "page_size",
-            "has_tag",
-            "has_query",
+            "page_offset",
+            "item_count",
+            "hasTag",
+            "hasSearch",
             "hot_included",
-            "catalog_age_s",
             "public_error_code"
           ]
         },
@@ -101,42 +101,58 @@
           "operation": "novels.chapter",
           "levels": ["info", "warn", "error"],
           "outcomes": ["succeeded", "rejected", "failed"],
-          "fields": ["action", "status", "duration_ms", "novel_id", "chapter_no", "body_chars"]
+          "fields": ["status", "duration_ms", "novel_id", "chapter_no", "body_chars"]
         },
         {
           "event": "novels.request",
           "operation": "novels.like",
           "levels": ["info", "error"],
           "outcomes": ["succeeded", "rejected", "failed"],
-          "fields": ["action", "status", "duration_ms", "novel_id", "liked"]
+          "fields": ["status", "duration_ms", "novel_id", "liked"]
         },
         {
           "event": "novels.request",
           "operation": "novels.progress",
           "levels": ["info", "error"],
           "outcomes": ["succeeded", "rejected", "failed"],
-          "fields": ["action", "status", "duration_ms", "novel_id", "chapter_no"]
+          "fields": ["status", "duration_ms", "novel_id", "chapter_no"]
         },
         {
           "event": "novels.catalog",
           "operation": "novels.catalog.refresh",
           "levels": ["info", "warn", "error"],
           "outcomes": ["succeeded", "failed", "degraded", "timed_out"],
-          "fields": ["rows", "duration_ms", "age_s", "kept_previous"]
+          "fields": ["row_count", "duration_ms", "catalog_age_ms", "kept_previous"]
         },
         {
           "event": "novels.import",
           "operation": "novels.import.novel",
           "levels": ["info", "warn", "error"],
           "outcomes": ["succeeded", "skipped", "failed"],
-          "fields": ["source_key", "chapters", "chars", "skip_reason", "attempt", "duration_ms"]
+          "fields": [
+            "source_key",
+            "chapter_count",
+            "char_count",
+            "skip_reason",
+            "attempt",
+            "duration_ms"
+          ]
         },
         {
           "event": "novels.import",
           "operation": "novels.import.summary",
           "levels": ["info"],
           "outcomes": ["succeeded", "failed"],
-          "fields": ["imported", "skipped", "failed", "duration_ms"]
+          "fields": [
+            "stage",
+            "imported_count",
+            "failed_count",
+            "skipped_count",
+            "chapter_count",
+            "error_code",
+            "malformed_count",
+            "duration_ms"
+          ]
         }
       ],
       "failure_paths": [
@@ -148,7 +164,7 @@
         "导入单部失败 → failed + 重试 2 次，继续下一部；涉未成年 / 无合格结果 → skipped"
       ],
       "correlation": "HTTP 请求沿用现有 request_id / trace_id；业务关联用 novel_id、chapter_no；目录刷新与导入脚本各自生成运行 id 作为根上下文",
-      "redaction": "只记 ID、计数、耗时、状态码；不记正文、书名、简介、标签、搜索词原文（只记 has_query 布尔）、用户名、initData、token",
+      "redaction": "只记 ID、计数、耗时、状态码；字段经 safe-log 白名单投影，novel_id 走业务 ID 白名单；不记正文、书名、简介、标签、搜索词原文（只记 hasSearch 布尔）、用户名、initData、token",
       "alerting": "不新增告警规则；沿用现有 5xx / 错误日志看板，告警默认关闭",
       "verification": [
         "pnpm lint:backend-logging",

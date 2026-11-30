@@ -7,6 +7,7 @@ export interface BusinessFields {
   character_id?: string;
   creation_id?: string;
   drama_id?: string;
+  novel_id?: string;
   video_id?: string;
   image_conversation_id?: string;
   attempt_id?: string;
@@ -23,6 +24,7 @@ const MODULES = new Set([
   'character',
   'creator',
   'drama',
+  'novel',
   'image',
   'voice',
   'payment',
@@ -39,6 +41,7 @@ const ID_ALIASES = {
   character_id: 'characterId',
   creation_id: 'creationId',
   drama_id: 'dramaId',
+  novel_id: 'novelId',
   video_id: 'videoId',
   image_conversation_id: 'conversationId',
   attempt_id: 'attemptId',

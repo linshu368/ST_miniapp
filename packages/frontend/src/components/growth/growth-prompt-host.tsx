@@ -26,7 +26,7 @@ import { VipFreeZoneCard } from './vip-free-zone-card';
 /** 回复写完、换页或数据刚到之后，留一点空让用户看完再弹。 */
 const SETTLE_MS = 1500;
 const TOAST_MS = 2400;
-const PROMPT_ROUTES = new Set(['/characters', '/chats', '/dramas', '/profile']);
+const PROMPT_ROUTES = new Set(['/characters', '/chats', '/novels', '/profile']);
 
 function isPromptRoute(pathname: string): boolean {
   return PROMPT_ROUTES.has(pathname) || /^\/chat\/[^/]+$/.test(pathname);

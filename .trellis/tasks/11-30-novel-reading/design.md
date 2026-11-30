@@ -1,6 +1,6 @@
 # 小说阅读（第一期）技术设计
 
-交互定稿：同目录 `mockup-v3.html`（2026-11-30，用户确认：顶栏并列、榜单在上全部在下、收藏分角色 / 小说、喜欢 = 收藏单按钮、两种阅读方式默认上下滚动）。
+交互定稿：同目录 `mockup-v3.html`（2026-11-30，用户确认：榜单在上全部在下、收藏分角色 / 小说、喜欢 = 收藏单按钮、两种阅读方式默认上下滚动）。入口后改为底栏原「剧场」位「小说」（用户 11-30 定，短剧暂停），稿中的顶栏并列不再采用。
 
 ## 1. 复用调研
 
@@ -25,11 +25,10 @@
 | `features.novel_likes`            | S             | 用户喜欢（= 收藏）关系，`(novel_id, user_id)` 主键 + `(user_id, created_at desc)` 索引。写：喜欢接口。读：喜欢状态、收藏列表、计数聚合。随功能下线。                                                                        |
 | `features.novel_reading_progress` | S             | 每人每书最新进度 `(user_id, novel_id)` 主键，`chapter_no`、`position`（0–1）、`updated_at`。写：进度接口（最后写入为准）。读：继续阅读、推荐降权、详情按钮。                                                                |
 | `app_core.import_novel(...)`      | 函数          | SECURITY DEFINER，仅 service_role。单部小说在一个事务里 upsert 元数据并替换正文（`content_sha256` 相同则只更新元数据）。幂等键 `source_key`（catalog job_id）。                                                             |
-| `features.novel_like_counts()`    | 函数          | 返回 `(novel_id, count)`，供目录缓存刷新，仅 service_role。                                                                                                                                                                 |
 | `novel_feed_config`               | C（托管 key） | `{alpha:3, platform_like_weight:30, base_weight:50, seen_factor:0.3, hot_min_stars:999, hot_size:20, hot_rotation_days:3}`；登记 `admin.managed_config_keys` + `validate_managed_config_value` 加分支 + admin-client 注册。 |
 
 `app_core.novels` 列：`id uuid pk`、`source_key text unique`、`source_title text`（原始书名，留档不展示）、`title`、`summary`、`tags text[]`（CHECK ≤12）、`source_star_count int`（0–999）、`chapter_count int`、`char_count int`、`content_sha256 text`、`status text CHECK in ('listed','hidden')`、`created_at`、`updated_at`。
-跨域：`features.novel_*` → `app_core.novels(id)`、`app_core.users(id)` 的 FK，与 `character_favorites → characters` 同一惯例（指向根实体）。全部开 RLS，只授 service_role；浏览器无直连。registry.yaml 同 PR 登记。
+跨域：`features.novel_*` → `app_core.novels(id)`、`app_core.users(id)` 的 FK，与 `character_favorites → characters` 同一惯例（指向根实体）。全部开 RLS，收回 PUBLIC / anon / authenticated，service_role 只读；后端经 Prisma（postgres）读写，浏览器无直连。registry.yaml 同 PR 登记。
 喜欢数不建计数列：目录缓存每 10 分钟聚合一次（DAU≈50，聚合成本可忽略），避免触发器。
 
 ## 3. 接口（`packages/shared/src/api/novels.ts`，全部 Telegram 鉴权）
@@ -65,7 +64,8 @@ DTO 只含展示字段：`NovelSummary {id,title,summary,tags,like_count,liked}`
 
 ## 6. 前端
 
-- 路由：`/novels`（小说分栏，含详情面板）、`/novels/[id]/read`（阅读，隐藏底栏）。秘境 `/characters` 与 `/novels` 共用顶栏组件，各自记滚动位置。
+- 路由：`/novels`（底栏「小说」，含详情面板，自有顶栏与启动骨架）、`/novels/[id]/read`（阅读，在 (main) 外，不画底栏）。底栏 `NAV_ITEMS` 首位改 `/novels`，`PRIMARY_ROUTES`、各平台 `routeWarmupOrder`、增长弹窗页、性能路由模板同步把 `/dramas` 换成 `/novels`；短剧代码与 `/dramas` 占位页不动。
+- 标签横条：`/api/novels/feed` 首页给 `top_tags`（目录快照按上架小说数统计，标签库内），前端不写死。
 - `lib/api/novels.ts`：`useNovelFeed`（infinite）、`useNovelDetail`、`useNovelChapter`（预取下一章：读到 70%）、`useNovelLike`（按书 pending、乐观更新、失败回滚、连点合并）、`useNovelProgress`（换章立即存、阅读中 15s 节流、`visibilitychange/pagehide` 用 keepalive 补存）、`useLikedNovels`。
 - `components/novels/`：列表行、热门榜轮播、标签栏 / 全部标签面板、详情面板、阅读器（滚动 / 翻页两个视图共用工具栏、设置、目录、进度条）、通用下拉收起面板 hook。
 - 阅读设置：Zustand persist 到 localStorage（字号、背景、行距、模式）；存储不可用降级为默认值。

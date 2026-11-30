@@ -25,6 +25,7 @@ import { beijingDayIndex, personalOrder } from './ranking.js';
 import { NovelRepository, type ProgressRow, type UserNovelState } from './repository.js';
 
 const repo = new NovelRepository();
+const TOP_TAGS = 9;
 
 export class NovelNotFoundError extends Error {}
 
@@ -119,6 +120,7 @@ export async function novelFeed(
             summary(snapshot, i, state.liked.has(novelAt(snapshot, i).id))
           )
         : null,
+      top_tags: firstPage ? snapshot.topTags.slice(0, TOP_TAGS) : null,
       continue_reading: firstPage ? continueReading(snapshot, state) : null,
       items,
       next_cursor: end < filtered.length ? String(end) : null,
