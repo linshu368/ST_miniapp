@@ -207,7 +207,7 @@ describe('length budget and the over-length retry (production prompt v2, 11-27 t
         reasoningEffort: 'low',
         firstOutputTimeoutMs: 60_000,
         timeoutMs: 360_000,
-        maxOutputTokens: 24_000,
+        maxOutputTokens: 48_000,
       });
       expect(merge).toMatchObject({
         reasoningEffort: config.reasoning_effort,
