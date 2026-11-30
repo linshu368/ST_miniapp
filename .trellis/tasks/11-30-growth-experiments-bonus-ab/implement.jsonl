@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/database/supabase/index.md", "reason": "Migration conventions, RLS/grants, and DB contract requirements"}
+{"file": ".trellis/spec/database/supabase/security-rls-and-grants.md", "reason": "RLS policies, SECURITY DEFINER search_path, and reader grants"}
+{"file": ".trellis/spec/backend/app/logging-integration-planning.md", "reason": "Logging gate and Pino logger conventions for experiments.ts"}
+{"file": ".trellis/spec/admin/app/index.md", "reason": "Admin managed config registration and CLI coverage rules"}
+{"file": ".trellis/spec/shared/contracts/index.md", "reason": "Shared schema and browser-safe export conventions"}

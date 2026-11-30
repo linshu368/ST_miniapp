@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/database/supabase/security-rls-and-grants.md", "reason": "Verify RLS, REVOKE/GRANT, and non-superuser reader access"}
+{"file": ".trellis/spec/backend/app/logging-integration-planning.md", "reason": "Verify logging gate events, fields, and redaction"}
+{"file": ".trellis/spec/admin/app/index.md", "reason": "Verify admin-client schema, menu, editor, and build"}
+{"file": ".trellis/spec/shared/contracts/index.md", "reason": "Verify shared tests and monorepo typecheck"}
