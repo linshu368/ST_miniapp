@@ -15,6 +15,9 @@
  *   - 11-30 用户定 B：接近上限（旧档案到目标的八成）先单独整理一次——剧情板块压到一半、状态板块合并措辞压到八成、
  *     亲密 / 偏好 / 要求压到七成——整理完再并入。原因：第三版只靠并入时附数字，过八成的 167 次并入平均仍比给定上限多 2777 字，
  *     超长重试 128 次只成功 9 次；一次调用既要并两万字新章节又要压旧内容，关思考的模型做不来。
+ *   - 11-30 用户定：告诉模型的字数一律是预期的七成（「要求是 1000 字，那么输出是 700 字，不然肯定超过」）——
+ *     整理在开思考的情况下只压掉 3%～16%（目标是三分之一），模型对字数要求总是往多了写。
+ *     程序校验用的上限不变，只是告诉模型的数字打七折；整理提示词改成「重写成不超过 N 字」的硬要求。
  * 板块按标题关键词找，不按位置：生产 prompt v2 起第一个板块是亲密关系。
  */
 import { countChars } from './text.js';
@@ -22,8 +25,14 @@ import { countChars } from './text.js';
 const GUARDED_SECTION = /亲密|偏好|要求/;
 const PLOT_SECTION = /人物|主线|世界观|存疑/;
 const STATE_SECTION = /持续状态|主角/;
-/** 亲密 / 偏好 / 要求一次不得少于旧档案的这个比例（可以简化旧内容，但不能整块删掉） */
-export const GUARDED_MIN_RATIO = 0.5;
+/** 告诉模型的字数 = 预期 × 这个比例（用户定：模型总会超，要求 700 才能得到 1000 左右） */
+export const PROMPT_RATIO = 0.7;
+const told = (chars: number) => Math.floor(chars * PROMPT_RATIO);
+/**
+ * 亲密 / 偏好 / 要求一次不得少于旧档案的这个比例：只防整块删掉。
+ * 整理时告诉模型的是七成 × 0.7 ≈ 49%，下限必须低于它，否则模型照做反而被拦。
+ */
+export const GUARDED_MIN_RATIO = 0.35;
 /** 旧档案里太短的守护板块不检查：几十字的板块改一句话就会误判 */
 const GUARDED_MIN_OLD_CHARS = 200;
 /** 旧档案达到目标字数的这个比例，本次不得净增长 */
@@ -41,9 +50,9 @@ const CONDENSE_PLOT_RATIO = 0.5;
 const CONDENSE_STATE_RATIO = 0.8;
 /** 亲密 / 偏好 / 要求整理到七成：当前状态和尺度基线保留，早期里程碑合并、被取代的旧版本删掉 */
 const CONDENSE_GUARDED_RATIO = 0.7;
-/** 整理结果的下限：剧情板块不得少于原来的 40%、状态板块不得少于 70%（防止整块删掉）；不足 100 字的板块不查 */
-const CONDENSE_PLOT_MIN = 0.4;
-const CONDENSE_STATE_MIN = 0.7;
+/** 整理结果的下限：剧情板块不得少于原来的 15%、状态板块不得少于 30%（只防整块删掉）；不足 100 字的板块不查 */
+const CONDENSE_PLOT_MIN = 0.15;
+const CONDENSE_STATE_MIN = 0.3;
 const CONDENSE_MIN_OLD_CHARS = 100;
 
 const title = (heading: string) => heading.replace(/^##\s*/, '');
@@ -128,15 +137,16 @@ export function renderMergeBudget(input: {
   targetChars: number;
 }): string {
   const { guarded } = groups(input.sections);
+  const nearFull = input.oldChars >= input.targetChars * NEAR_FULL_RATIO;
+  // 没接近上限时模型守得住（第三版 204 次平均比上限还少 189 字），按原数告诉；接近上限时打七折
+  const cap = nearFull ? told(input.budgetChars) : input.budgetChars;
   const lines = ['【本次整理的篇幅要求】（程序按本次数据算好的，照做）', tierLine(input.nowTurn)];
   if (input.oldChars === 0) {
-    lines.push(`- 本次输出的整份档案不超过 ${input.budgetChars} 字（不计空白）。`);
+    lines.push(`- 本次输出的整份档案不超过 ${cap} 字（不计空白）。`);
   } else {
-    lines.push(
-      `- 旧档案 ${input.oldChars} 字。本次输出的整份档案不超过 ${input.budgetChars} 字（不计空白）。`
-    );
+    lines.push(`- 旧档案 ${input.oldChars} 字。本次输出的整份档案不超过 ${cap} 字（不计空白）。`);
   }
-  if (input.oldChars >= input.targetChars * NEAR_FULL_RATIO) {
+  if (nearFull) {
     lines.push(
       '- 旧档案已接近上限，本次不得净增长：先把各板块里的中期条目改成一事一句、早期条目按阶段合并、' +
         '已经被取代的旧状态删掉，腾出的字数用来并入新章节。'
@@ -182,10 +192,10 @@ export function renderOverflowRetry(input: {
     need -= Math.min(need, room);
   }
   const lines = [
-    `【上次输出超长】上次整份 ${total} 字，超过上限 ${input.maxChars} 字。这次整份不超过 ${input.targetChars} 字。`,
+    `【上次输出超长】上次整份 ${total} 字，超过上限 ${input.maxChars} 字。这次整份不超过 ${told(input.targetChars)} 字，这是硬要求，宁可删掉次要内容也不能超。`,
   ];
   for (const [heading, cap] of caps) {
-    lines.push(`- ${quote([heading])}上次 ${sizes.get(heading)} 字，这次压到 ${cap} 字以内。`);
+    lines.push(`- ${quote([heading])}上次 ${sizes.get(heading)} 字，这次不超过 ${told(cap)} 字。`);
   }
   lines.push(
     '- 各板块都新的详细、旧的简化：中期一事一句，早期按阶段合并，已经被取代的旧状态删掉；' +
@@ -239,41 +249,50 @@ export function overCondensed(
   return null;
 }
 
-/** 先整理的 prompt：不带新章节，只给档案全文和每个板块的目标字数 */
+/**
+ * 先整理的 prompt：不带新章节，只给档案全文和每个板块的字数上限（告诉模型的是预期的七成）。
+ * 写法是「重写成不超过 N 字的新档案」+ 删什么写清楚、必须留的只列几项：此前「保留」写得太多，
+ * 档案里几乎每条都对得上一条保留规则，模型就不敢删。
+ */
 export function renderCondensePrompt(input: {
   sections: string[];
   oldMemory: string;
   nowTurn: number;
 }): { prompt: string; targetChars: number } {
   const { sizes, caps, total } = condenseCaps(input.oldMemory, input.sections);
+  const totalCap = told(total);
+  const tiers = tierLine(input.nowTurn)
+    .replace(/^- 现在是 T\d+。剧情分层：/, '')
+    .replace(/。$/, '');
   const lines = [
-    `下面是一部长篇互动小说的《前情档案》全文，目前 ${countChars(input.oldMemory)} 字，快到上限了。请先整理精简，给后面的新章节腾出地方，整份目标约 ${total} 字（不计空白）。`,
+    `下面是一部长篇互动小说的《前情档案》，目前 ${countChars(input.oldMemory)} 字，快到上限了。请把它重写成一份**不超过 ${totalCap} 字**（不计空白）的新档案，给后面的新章节腾出地方。`,
+    '字数上限是硬要求：宁可删掉次要内容，也不能超字数。大刀阔斧地删，旧的、次要的、已经过去的都可以删。',
     '',
-    '各板块要求：',
+    '各板块字数上限（不超过）：',
   ];
   for (const [heading, cap] of caps) {
     if (sizes.get(heading)! === 0) continue;
-    const note = GUARDED_SECTION.test(heading)
-      ? '：当前状态、尺度基线和仍然有效的偏好、要求保留；早期里程碑合并成一句，已经变了的只留现在的样子。'
-      : STATE_SECTION.test(heading)
-        ? '：已经失效的删掉，仍然生效的规则、契约、身体与穿戴状态、能力与物品一条不能少。'
-        : '。';
-    lines.push(`- ${quote([heading])}现在 ${sizes.get(heading)} 字，压到约 ${cap} 字${note}`);
+    lines.push(`- ${quote([heading])}现在 ${sizes.get(heading)} 字，不超过 ${told(cap)} 字。`);
   }
   lines.push(
     '',
-    '怎么压：',
-    `1. 剧情按时间分层${tierLine(input.nowTurn).replace(/^- 现在是 T\d+。剧情分层/, '')}`,
-    '2. 已经变了的只留现在的样子：关系阶段、称呼、尺度、规则、状态、偏好、要求有了新版本，旧版本删掉。',
-    '3. 次要人物压成一句"姓名（身份）｜与谁是什么关系｜现状"；已经退场、不再牵涉未解决事项的次要人物合并成一句。',
-    '4. 已经解决的伏笔、已完成的任务、已兑现或作废的约定删掉，结果对后续有影响的并进主线；尚未解决的伏笔、承诺、约定、期限和带「·用户」的条目保留。',
-    '5. 人名、地名、门派、物品、称号等专有名词原样保留，一字不改。',
-    '6. 每条后面保留 (T编号) 标注，合并多条时标范围，例如 (T3-T20)。',
-    '7. 保持原文的直白措辞，不淡化、不改成含糊说法，不添加原文没有的信息。',
-    '8. 输出完整档案：全部板块标题按原顺序保留，没有内容的板块写"（无）"。不要输出解释、思考过程或代码块。',
+    '删什么：',
+    '1. 已经变了的只留现在：关系阶段、称呼、尺度、规则、身体状态、偏好、要求有了新版本，旧版本整条删掉。',
+    `2. 剧情按时间分层（${tiers}）。过程、经过、对话和描写一律删掉，只留结果。`,
+    '3. 亲密关系：每对人物一条；早期里程碑合并成一句"已达成：……"；只具体写最近 30 轮的新进展和当前尺度基线。',
+    '4. 用户偏好、其他要求：同类合并成一条，被推翻、撤回的删掉，每条一句话。',
+    '5. 人物档案：主要人物每人一条，只写身份、与谁什么关系、现状；次要人物合并成一条或直接删掉。',
+    '6. 已解决的伏笔、已完成的任务、已兑现或作废的约定删掉；尚未解决的每条一句。',
+    '7. 世界观只留后面剧情还会用到的规则，其余删掉。',
+    '',
+    '必须留下（可以合并成一句）：当前尺度基线；当前仍然生效的规则、契约和身体状态；尚未兑现的承诺和期限；用户亲手引入的人物、物品、称呼。',
+    '写法：人名、地名、称号等专有名词照抄；每条保留 (T编号)，合并时标范围，例如 (T3-T20)；措辞直白，不改成含糊说法；不添加原文没有的信息。',
+    '',
+    '写完先数一下每个板块的字数，超过上限就继续删，到上限以内再输出。',
+    '输出完整档案：全部板块标题按原顺序保留，没有内容的板块写"（无）"。不要输出解释、思考过程或代码块。',
     '',
     '【档案原文】',
     input.oldMemory
   );
-  return { prompt: lines.join('\n'), targetChars: total };
+  return { prompt: lines.join('\n'), targetChars: totalCap };
 }

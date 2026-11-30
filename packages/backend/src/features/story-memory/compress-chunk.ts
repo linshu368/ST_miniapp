@@ -1,6 +1,7 @@
 import { compressionAttempt, type StoryMemoryCompressionContext } from './compression-attempt.js';
 import {
   guardedShrink,
+  PROMPT_RATIO,
   mergeBudget,
   needsCondense,
   overCondensed,
@@ -122,7 +123,8 @@ export async function compressChunk(input: {
   const basePrompt =
     renderPromptTemplate(ctx.prompt.template, {
       ...input.promptVars,
-      max_chars: String(target),
+      // 用户定：告诉模型的上限打七折（模型总会超），程序校验仍按 memory_max_chars
+      max_chars: String(Math.floor(max * PROMPT_RATIO)),
       // 整理过就用整理后的档案做底稿
       old_memory: oldMemory ?? input.promptVars.old_memory ?? '（空）',
     }) +
