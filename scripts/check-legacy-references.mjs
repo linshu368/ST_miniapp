@@ -178,7 +178,6 @@ const RULES = [
       'packages/shared/migrations/20261111_chat_history_display_reads.sql',
       'packages/shared/migrations/tests/chat_history_display.sql',
       'packages/shared/migrations/20261119_db_reorg_p5_chat_history_contract.sql',
-      'scripts/test-db-reorg-p5-migration.sh',
     ],
   },
 

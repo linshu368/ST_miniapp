@@ -1,6 +1,6 @@
 import Fastify, { type FastifyRequest } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fastifyLoggerOptions } from '../lib/logger-options.js';
+import { fastifyLoggerOptions } from '../platform/observability/logger-options.js';
 
 const mocks = vi.hoisted(() => ({ patch: vi.fn(), download: vi.fn() }));
 vi.mock('../middleware/auth.js', () => ({
