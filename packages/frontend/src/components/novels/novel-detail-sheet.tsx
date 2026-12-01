@@ -112,7 +112,7 @@ function TrialNote({ paywall }: { paywall: NovelPaywall }) {
       </span>
       {open ? (
         <p className="mt-1">
-          开通 VIP 读全部付费小说，或用 {paywall.unlock_credits} 星尘永久解锁这一本
+          开通 VIP 畅读全部热门小说，或用 {paywall.unlock_credits} 星尘永久解锁这一本
         </p>
       ) : null}
     </div>

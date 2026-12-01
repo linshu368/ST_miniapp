@@ -103,7 +103,7 @@ function useUnlockButton(novelId: string, price: number, onUnlocked: () => void)
     ? '正在解锁…'
     : armed
       ? `再点一次，扣 ${price} 星尘`
-      : `${price} 星尘解锁本书`;
+      : `${price} 星尘，只解锁这一本`;
   return { press, label, armed, pending: unlock.isPending, balance, short };
 }
 
@@ -144,10 +144,10 @@ export function NovelPaywallDialog({
           {remainingText(remainingChars)}
         </DialogTitle>
         <DialogDescription className="sr-only">
-          开通 VIP 读全部付费小说，或用星尘永久解锁这一本
+          开通 VIP 畅读全部热门小说，或用星尘永久解锁这一本
         </DialogDescription>
         <div className="my-4 grid grid-cols-2 gap-2">
-          <Coupon title="全本畅读" sub="全部付费小说" />
+          <Coupon title="全本畅读" sub="全部热门小说" />
           <Coupon title="免费畅聊" sub="开通即享" />
         </div>
         <button
@@ -155,7 +155,7 @@ export function NovelPaywallDialog({
           onClick={() => router.push(`/vip?returnTo=${encodeURIComponent(returnTo)}`)}
           className={`h-12 w-full rounded-full text-[15px] font-bold active:opacity-90 ${GOLD}`}
         >
-          {paywall.vip_expired ? '续费 VIP，接着读' : '开通 VIP，接着读'}
+          {paywall.vip_expired ? '续费' : '开通'} VIP，热门小说全部畅读
         </button>
         <button
           type="button"
