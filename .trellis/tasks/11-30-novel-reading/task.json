@@ -1,0 +1,177 @@
+{
+  "id": "novel-reading",
+  "name": "novel-reading",
+  "title": "小说阅读（第一期）",
+  "description": "离线小说导入 + 秘境「小说」分栏（加权随机推荐、喜欢即收藏、两种阅读方式）",
+  "status": "in_progress",
+  "dev_type": "feature",
+  "scope": "fullstack",
+  "package": "backend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-11-30",
+  "completedAt": null,
+  "branch": "codex/novel-reading",
+  "base_branch": "dev",
+  "worktree_path": "worktrees/novel-reading",
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "frontend.business.novel-reading",
+        "backend.business.novel-reading",
+        "shared.business.novel-contracts",
+        "frontend.business.character-lobby"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/novels", "/novels/[id]/read", "/creation"],
+      "apis": [
+        "GET /api/novels/feed",
+        "GET /api/novels/:id",
+        "GET /api/novels/:id/chapters/:no",
+        "PUT /api/novels/:id/like",
+        "PUT /api/novels/:id/progress",
+        "GET /api/novels/liked"
+      ],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 1500
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 1500
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 300
+      },
+      "measurement": {
+        "source": "Railway pino HTTP 终态 duration_ms；Faro 页面事件；新页面无线上样本，基线为 null",
+        "window": "发布后 24 小时按 Android / iOS 分别复查"
+      },
+      "notes": "章节接口目标 500ms（服务端处理），其余 300ms；排序计算实测 0.4ms/2300 本。DAU≈50 样本少时只报实际样本数与区间，不推断 P95、不补零。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "小说接口 feed / detail / chapter / like / progress / liked",
+        "小说目录快照加载与刷新",
+        "离线导入脚本 import-novels"
+      ],
+      "integration_points": [
+        "复用 platform/observability HTTP 终态日志（不重复打印请求）",
+        "routes/novels.ts 复用短剧 handle() 写法：requestLogger(request.log,'novels') 的 biz/sys 日志",
+        "features/novels/catalog.ts 用后端 pino 记录快照加载 / 刷新",
+        "scripts/import-novels.ts 用 pino 输出到 stdout（railway run）",
+        "platform/observability/safe-log.ts 与 business-context.ts 登记小说字段（novel_id 走业务 ID 白名单 + UUID 校验）"
+      ],
+      "events": [
+        {
+          "event": "novels.request",
+          "operation": "novels.feed",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "degraded"],
+          "fields": [
+            "status",
+            "duration_ms",
+            "rank_ms",
+            "page_offset",
+            "item_count",
+            "hasTag",
+            "hasSearch",
+            "hot_included",
+            "public_error_code"
+          ]
+        },
+        {
+          "event": "novels.request",
+          "operation": "novels.chapter",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed"],
+          "fields": ["status", "duration_ms", "novel_id", "chapter_no", "body_chars"]
+        },
+        {
+          "event": "novels.request",
+          "operation": "novels.like",
+          "levels": ["info", "error"],
+          "outcomes": ["succeeded", "rejected", "failed"],
+          "fields": ["status", "duration_ms", "novel_id", "liked"]
+        },
+        {
+          "event": "novels.request",
+          "operation": "novels.progress",
+          "levels": ["info", "error"],
+          "outcomes": ["succeeded", "rejected", "failed"],
+          "fields": ["status", "duration_ms", "novel_id", "chapter_no"]
+        },
+        {
+          "event": "novels.catalog",
+          "operation": "novels.catalog.refresh",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "failed", "degraded", "timed_out"],
+          "fields": ["row_count", "duration_ms", "catalog_age_ms", "kept_previous"]
+        },
+        {
+          "event": "novels.import",
+          "operation": "novels.import.novel",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "skipped", "failed"],
+          "fields": [
+            "source_key",
+            "chapter_count",
+            "char_count",
+            "skip_reason",
+            "attempt",
+            "duration_ms"
+          ]
+        },
+        {
+          "event": "novels.import",
+          "operation": "novels.import.summary",
+          "levels": ["info"],
+          "outcomes": ["succeeded", "failed"],
+          "fields": [
+            "stage",
+            "imported_count",
+            "failed_count",
+            "skipped_count",
+            "chapter_count",
+            "error_code",
+            "malformed_count",
+            "duration_ms"
+          ]
+        }
+      ],
+      "failure_paths": [
+        "目录首次加载超时 → 503 + warn；刷新失败 → 保留旧快照 kept_previous=true",
+        "小说不存在 / 已下架 / 章号越界 → 404 rejected",
+        "参数校验失败 → 400 rejected",
+        "DB 读超时 / 错误 → 503 failed，sys.error 记 { err }",
+        "喜欢 / 进度重复请求 → 幂等 succeeded",
+        "导入单部失败 → failed + 重试 2 次，继续下一部；涉未成年 / 无合格结果 → skipped"
+      ],
+      "correlation": "HTTP 请求沿用现有 request_id / trace_id；业务关联用 novel_id、chapter_no；目录刷新与导入脚本各自生成运行 id 作为根上下文",
+      "redaction": "只记 ID、计数、耗时、状态码；字段经 safe-log 白名单投影，novel_id 走业务 ID 白名单；不记正文、书名、简介、标签、搜索词原文（只记 hasSearch 布尔）、用户名、initData、token",
+      "alerting": "不新增告警规则；沿用现有 5xx / 错误日志看板，告警默认关闭",
+      "verification": [
+        "pnpm lint:backend-logging",
+        "backend 路由测试断言 400/404/503 映射与日志字段不含正文",
+        "导入脚本 dry-run 在 TEST 输出计数报告",
+        "发布后 Railway 日志按 operation 抽查耗时"
+      ]
+    }
+  }
+}

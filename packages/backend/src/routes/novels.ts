@@ -1,0 +1,170 @@
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import {
+  LikedNovelsQuerySchema,
+  NovelFeedQuerySchema,
+  SetNovelLikeSchema,
+  SetNovelProgressSchema,
+  fail,
+  ok,
+} from '@miniapp/shared';
+import { requireTelegramAuth } from '../middleware/auth.js';
+import { getOrCreateDbUser } from '../lib/user.js';
+import { requestLogger } from '../lib/logger.js';
+import { NovelCatalogUnavailableError } from '../features/novels/catalog.js';
+import {
+  NovelNotFoundError,
+  likedNovels,
+  novelChapter,
+  novelDetail,
+  novelFeed,
+  saveNovelProgress,
+  setNovelLike,
+} from '../features/novels/feed.js';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** 正文不变；下架后客户端最多再缓存一天，可接受 */
+const CHAPTER_CACHE = 'private, max-age=86400';
+
+type Fields = Record<string, string | number | boolean | null>;
+type Handler = (
+  request: FastifyRequest,
+  reply: FastifyReply,
+  userId: string,
+  fields: Fields
+) => Promise<unknown>;
+
+/** 统一：鉴权取用户、错误码映射、终态业务日志（只记 ID / 计数 / 耗时，不记正文与搜索词） */
+function handle(action: string, run: Handler) {
+  return async (request: FastifyRequest, reply: FastifyReply) => {
+    const log = requestLogger(request.log, 'novels');
+    const started = performance.now();
+    const fields: Fields = {};
+    reply.header('Cache-Control', 'private, no-store');
+    try {
+      if (!request.user) return reply.code(401).send(fail('UNAUTHORIZED', '请重新打开小程序'));
+      const user = await getOrCreateDbUser(request.user);
+      return await run(request, reply, user.id, fields);
+    } catch (err) {
+      if (err instanceof NovelNotFoundError)
+        return reply.code(404).send(fail('NOT_FOUND', '这本书已下架'));
+      if (err instanceof NovelCatalogUnavailableError)
+        log.sys.warn({ err, action }, 'novel catalog unavailable');
+      else log.sys.error({ err, action }, 'novel request failed');
+      return reply.code(503).send(fail('SERVICE_UNAVAILABLE', '暂时没能加载，请稍后重试'));
+    } finally {
+      log.biz.info(
+        {
+          event: 'novels.request',
+          operation: `novels.${action}`,
+          status: reply.statusCode,
+          duration_ms: Math.round(performance.now() - started),
+          ...fields,
+        },
+        'novel request'
+      );
+    }
+  };
+}
+
+function novelId(request: FastifyRequest, reply: FastifyReply, fields: Fields): string | null {
+  const { id } = request.params as { id: string };
+  if (!UUID.test(id)) {
+    reply.code(400).send(fail('BAD_REQUEST', '小说 ID 无效'));
+    return null;
+  }
+  fields.novel_id = id;
+  return id;
+}
+
+export default async function novelRoutes(app: FastifyInstance) {
+  const options = { preHandler: [requireTelegramAuth] };
+
+  // @frontend-ready: true — per-user daily weighted order, first page carries hot list and continue-reading
+  app.get(
+    '/api/novels/feed',
+    options,
+    handle('feed', async (request, reply, userId, fields) => {
+      const query = NovelFeedQuerySchema.safeParse(request.query);
+      if (!query.success) return reply.code(400).send(fail('BAD_REQUEST', '列表参数无效'));
+      fields.hasTag = Boolean(query.data.tag);
+      fields.hasSearch = Boolean(query.data.q);
+      fields.page_offset = Number(query.data.cursor ?? 0);
+      const { data, rankMs } = await novelFeed(userId, query.data);
+      fields.rank_ms = Math.round(rankMs * 10) / 10;
+      fields.item_count = data.items.length;
+      fields.hot_included = data.hot !== null;
+      return reply.send(ok(data));
+    })
+  );
+
+  // @frontend-ready: true — liked novels for creation › favorites › novels, newest first
+  app.get(
+    '/api/novels/liked',
+    options,
+    handle('liked', async (request, reply, userId, fields) => {
+      const query = LikedNovelsQuerySchema.safeParse(request.query);
+      if (!query.success) return reply.code(400).send(fail('BAD_REQUEST', '列表参数无效'));
+      const data = await likedNovels(userId, query.data.cursor);
+      fields.item_count = data.items.length;
+      return reply.send(ok(data));
+    })
+  );
+
+  // @frontend-ready: true — detail sheet: tags, summary, like state, chapter count, progress
+  app.get(
+    '/api/novels/:id',
+    options,
+    handle('detail', async (request, reply, userId, fields) => {
+      const id = novelId(request, reply, fields);
+      if (!id) return;
+      return reply.send(ok({ novel: await novelDetail(userId, id) }));
+    })
+  );
+
+  // @frontend-ready: true — one chapter (≤10k chars) per request, client-cacheable
+  app.get(
+    '/api/novels/:id/chapters/:no',
+    options,
+    handle('chapter', async (request, reply, _userId, fields) => {
+      const id = novelId(request, reply, fields);
+      if (!id) return;
+      const raw = (request.params as { no: string }).no;
+      const chapterNo = /^\d{1,6}$/.test(raw) ? Number(raw) : 0;
+      if (chapterNo < 1) return reply.code(400).send(fail('BAD_REQUEST', '章节号无效'));
+      fields.chapter_no = chapterNo;
+      const chapter = await novelChapter(id, chapterNo);
+      fields.body_chars = chapter.paragraphs.reduce((sum, p) => sum + p.length, 0);
+      reply.header('Cache-Control', CHAPTER_CACHE);
+      return reply.send(ok({ chapter }));
+    })
+  );
+
+  // @frontend-ready: true — desired-state like (= favorite), safe to retry
+  app.put(
+    '/api/novels/:id/like',
+    options,
+    handle('like', async (request, reply, userId, fields) => {
+      const id = novelId(request, reply, fields);
+      if (!id) return;
+      const body = SetNovelLikeSchema.safeParse(request.body);
+      if (!body.success) return reply.code(400).send(fail('BAD_REQUEST', '喜欢参数无效'));
+      fields.liked = body.data.liked;
+      return reply.send(ok(await setNovelLike(userId, id, body.data.liked)));
+    })
+  );
+
+  // @frontend-ready: true — last-write-wins reading position, throttled by the client
+  app.put(
+    '/api/novels/:id/progress',
+    options,
+    handle('progress', async (request, reply, userId, fields) => {
+      const id = novelId(request, reply, fields);
+      if (!id) return;
+      const body = SetNovelProgressSchema.safeParse(request.body);
+      if (!body.success) return reply.code(400).send(fail('BAD_REQUEST', '进度参数无效'));
+      fields.chapter_no = body.data.chapter_no;
+      await saveNovelProgress(userId, id, body.data.chapter_no, body.data.position);
+      return reply.send(ok({ saved: true }));
+    })
+  );
+}

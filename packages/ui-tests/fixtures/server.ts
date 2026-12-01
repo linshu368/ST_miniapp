@@ -6,6 +6,7 @@ import { createChatFeedbackFixture } from './chat-feedback.js';
 import { createChatFolderFixture, makeFolderSessionSamples } from './chat-folders.js';
 import { createGrowthPromptFixture } from './growth-prompts.js';
 import { createMessageCenterFixture } from './message-center.js';
+import { createNovelFixture, NOVEL_NOT_FOUND } from './novels.js';
 import { createChatToolsFixture } from './chat-tools.js';
 import { createMemoryPanelFixture, MemoryPanelFailure } from './memory-panel.js';
 import { randomUUID } from 'node:crypto';
@@ -307,6 +308,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
   const chatFolders = createChatFolderFixture();
   const growthPrompts = createGrowthPromptFixture();
   const messageCenter = createMessageCenterFixture();
+  const novels = createNovelFixture();
   const memoryPanel = createMemoryPanelFixture();
   const chatTools = createChatToolsFixture();
   let messageLikeFailureDelivered = false;
@@ -504,6 +506,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
     chatFolders.reset();
     growthPrompts.reset();
     messageCenter.reset();
+    novels.reset(next);
     memoryPanel.reset(next);
     chatTools.reset();
     messageLikeFailureDelivered = false;
@@ -1137,6 +1140,21 @@ export function createPreviewServer(apiPort: number, appPort: number) {
       if (growthResult !== undefined) {
         ok(res, growthResult);
         return;
+      }
+      if (path.startsWith('/api/novels/')) {
+        if (scenario === 'novels-error' && path === '/api/novels/feed') {
+          fail(res, 503, 'SERVICE_UNAVAILABLE', '暂时没能加载，请稍后重试');
+          return;
+        }
+        const novelResult = novels.handle(method, path, url, body);
+        if (novelResult === NOVEL_NOT_FOUND) {
+          fail(res, 404, 'NOT_FOUND', '这本书已下架');
+          return;
+        }
+        if (novelResult !== undefined) {
+          ok(res, novelResult);
+          return;
+        }
       }
       const messageResult = messageCenter.handle(method, path, url, body, scenario);
       if (messageResult !== undefined) {
