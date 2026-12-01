@@ -55,6 +55,7 @@ export function NovelDetailSheet({
             <button
               type="button"
               onClick={() => onRead(merged.id)}
+              data-reply-tour="novel-read"
               className="h-12 flex-1 rounded-full bg-[linear-gradient(110deg,#e3d5b8,#cdbb95)] text-[15px] font-bold text-[#382f20] active:opacity-90"
             >
               {trial

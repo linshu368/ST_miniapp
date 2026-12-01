@@ -18,6 +18,8 @@ last_verified_at: 2026-10-29
 ## 当前状态
 
 增长弹窗（2026-11-13，任务 `11-13-growth-prompts`）：`components/growth/growth-prompt-host.tsx` 在 providers 的入口后台阶段之后动态挂载，每次打开取一次 `GET /api/growth/prompts`；`lib/growth/prompt-visit.ts` 记录本次打开新完成的轮数（`conversation-stream` onDone 只算新一轮）与唯一弹窗位。服务端轮数 + 本次轮数 ≥ `at_rounds` 时，在大厅/对话/剧场/我的/聊天页的平静时刻（前台、无聚焦输入框、无其它 dialog）停 1.5s 后弹出居中礼券 `growth-prompt-card.tsx`。进群主按钮直接 `openTelegramCommunity`，之后启用社群入口查询，变成 rewarded 时轻提示到账并失效钱包/未读；VIP 主按钮进 `/vip?returnTo=`。新人创作邀请在本次已弹过增长弹窗时让路。本地预览场景：`growth-community`、`growth-vip`。
+后台回复提醒（2026-12-01，任务 `12-01-chat-background-reply`）：`components/background-reply/` 由 providers 在入口后台阶段之后动态挂载。对话页 `use-background-reply-handoff` 在离开时（按返回那一刻或卸载时还在写）把这一轮记进 `stores/background-reply-store`；有底栏页面在底栏上方、小说阅读页贴底（底栏展开时读 `--reply-pill-lift`）显示灵动岛胶囊，`ReplyWatcher` 以 `read_purpose=background` 每 2 秒查共享详情缓存，`lib/background-reply/settle.ts` 判定出结果（完成/中断/失败一样）或 150 秒兜底后变绿点，点它回原会话。一次性引导：`GET /api/growth/prompts` 的 `reply_tour` + 本次打开轮数 ≥10、等回复超过 `wait_ms`、与增长弹窗共用弹窗位时，圆圈停在返回键问「出去逛逛」，再替用户点返回 → 底栏「小说」→ 第一本书 → 阅读按钮（锚点 `data-reply-tour`），变绿时压暗教点胶囊；事件经 `POST /api/growth/reply-tour/events`。本地预览场景：`reply-tour`（回复写到 `/__preview/reply` 放行为止）。
+
 个人中心相关入口与主要查询/变更操作已落地。客服未读继续以服务端跨设备水位为权威；30 秒有效缓存内重复挂载不强制刷新，窗口前台时保留 20 秒轮询，query 取消信号传递到底层请求。前端不增加跨用户或长 TTL 未读结果缓存。
 
 ## 入口与调用者

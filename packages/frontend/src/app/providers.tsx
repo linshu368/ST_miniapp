@@ -57,6 +57,19 @@ const GrowthPromptHost = dynamic(
       }),
   { ssr: false }
 );
+// 离开对话后的后台回复胶囊与一次性引导：同样在入口后台阶段之后才加载。
+const BackgroundReplyHost = dynamic(
+  () =>
+    import('@/components/background-reply/background-reply-host')
+      .then((module) => module.BackgroundReplyHost)
+      .catch(() => {
+        console.warn('[Startup] Background reply module unavailable');
+        return function BackgroundReplyHostUnavailable() {
+          return null;
+        };
+      }),
+  { ssr: false }
+);
 const ReactQueryDevtools = dynamic(
   () => import('@tanstack/react-query-devtools').then((module) => module.ReactQueryDevtools),
   { ssr: false }
@@ -160,6 +173,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       </div>
       {businessReady ? <FavoriteFeedbackNotice /> : null}
       {businessReady && backgroundReady ? <GrowthPromptHost /> : null}
+      {businessReady && backgroundReady ? <BackgroundReplyHost /> : null}
       {showQueryDevtools ? <ReactQueryDevtools initialIsOpen={false} /> : null}
     </QueryClientProvider>
   );
