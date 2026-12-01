@@ -203,7 +203,7 @@ test('@novels 付费书（非会员）：免费试读 → 试读末尾弹解锁 
   const paywall = page.locator('[data-novel-paywall]');
   await expect(paywall).toHaveCount(0); // 打开时不弹，读到末尾才弹
   await page.locator('[data-novel-trial-end]').scrollIntoViewIfNeeded();
-  await expect(paywall.getByRole('button', { name: '开通 VIP，接着读' })).toBeVisible();
+  await expect(paywall.getByRole('button', { name: '开通 VIP，热门小说全部畅读' })).toBeVisible();
   // 等弹出动画结束再截图
   await page.waitForFunction(() =>
     document.getAnimations().every((animation) => animation.playState !== 'running')
@@ -214,7 +214,7 @@ test('@novels 付费书（非会员）：免费试读 → 试读末尾弹解锁 
   await paywall.getByRole('button', { name: '以后再说' }).click();
   await expect(paywall).toHaveCount(0);
   await page.locator('[data-novel-trial-end]').getByRole('button', { name: '继续阅读' }).click();
-  const buy = paywall.getByRole('button', { name: '180 星尘解锁本书' });
+  const buy = paywall.getByRole('button', { name: '180 星尘，只解锁这一本' });
   await buy.click();
   await expect(paywall.getByRole('button', { name: '再点一次，扣 180 星尘' })).toBeVisible();
   await paywall.getByRole('button', { name: '再点一次，扣 180 星尘' }).click();
@@ -259,7 +259,7 @@ test('@novels 付费书翻页模式：翻到试读最后一页不弹，读完再
   await expect(page.locator('[data-novel-trial-end]')).toBeVisible();
   await expect(paywall).toHaveCount(0); // 最后一页还没读，不挡字
   await turn();
-  await expect(paywall.getByRole('button', { name: '开通 VIP，接着读' })).toBeVisible();
+  await expect(paywall.getByRole('button', { name: '开通 VIP，热门小说全部畅读' })).toBeVisible();
 });
 
 test('@novels 收藏 › 小说：取消后这一行变暗留着，离开再回来才消失', async ({ page, preview }) => {
