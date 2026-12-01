@@ -55,9 +55,10 @@ DTO 只含展示字段：`NovelSummary {id,title,summary,tags,like_count,liked}`
 
 ## 5. 导入（`packages/backend/src/scripts/import-novels.ts`）
 
-输入：解压后的 txt 目录、`catalog.csv`、`tagging/results.jsonl`；`--prompt-version` 指定版本（只取 `ok=true` 的该版本最后一条）。
+输入：**原始导入格式**（JSON Lines，一行一部，上游脚本负责生成；定义见 `features/novels/import-file.ts`）：
+`{"source_key","title","tags","stars","text","source_title"?}`——source_key 唯一稳定（job_id）；title 1–60 字；tags 只取标签库、≤12、不重复；stars 非负整数；text 全文；source_title 可选留档。
 
-1. 过滤：标签不在标签库的丢弃；含「涉未成年」整部跳过。书名用模型结果；**简介取正文前 100 字**（折叠空白，跳过开头与书名相同或形如「第…章 / 序章 / 楔子」的标题行），模型生成的简介不入库。
+1. 整份校验：任何一行格式不对整体中止，报告列行号与原因（不含正文）。标签带「涉未成年」「萝莉」或在 `--exclude-jobs` 清单里的整部跳过。**简介取正文前 100 字**（折叠空白，跳过开头与书名相同或形如「第…章 / 序章 / 楔子」的标题行）。
 2. 分章：`n = ceil(字数 / 10000)`，目标长度 `字数 / n`，在目标附近最近的段落边界切；单段超长在句末（。！？…”）切；仍超长硬切。保证每章 ≤ 10000 字、无空章、拼回原文字数守恒（脚本自检）。
 3. 写入：每部调一次 `app_core.import_novel`，并发 4、单次超时 30s、失败重试 2 次（幂等）；结束输出计数报告（导入 / 跳过 / 失败，只有数字和 job_id）。
 4. 凭据：`railway run` 注入；先 development（TEST 库），验收后再 production。

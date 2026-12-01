@@ -17,7 +17,7 @@
 
 - `features/novels/catalog.ts`（快照加载 / 刷新 / 本地计数修正）、`ranking.ts`（纯函数）、`repository.ts`（章节、喜欢、进度、收藏列表）。
 - `routes/novels.ts`（复用短剧 `handle()` 写法）；`app.ts` 注册。
-- `scripts/import-novels.ts`：分章、过滤、自检、并发写入、计数报告。
+- `scripts/import-novels.ts`：只认原始导入格式（`features/novels/import-file.ts`）；整份校验、过滤、分章、自检、并发写入、计数报告。
 - 测试（风险评估确认需要锁定的两处）：`ranking.test.ts`（同人同天稳定、隔天变化、降权生效、权重单调、空目录）；`import-novels` 分章单测（≤1 万字、字数守恒、无空章、超长单段）。
 
 ## 4. admin-client / admin-cli
