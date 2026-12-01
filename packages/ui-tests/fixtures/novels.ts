@@ -1,7 +1,7 @@
 import {
   NOVEL_FEED_PAGE_SIZE,
   NOVEL_LIKED_PAGE_SIZE,
-  NOVEL_TAG_GROUPS,
+  NOVEL_TAGS,
   type GetLikedNovelsData,
   type GetNovelChapterData,
   type GetNovelDetailData,
@@ -68,28 +68,25 @@ const TITLES = [
   '海雾',
   '最后一班电车',
 ];
-const TAGS = NOVEL_TAG_GROUPS.flatMap((g) => g.tags).filter((t) =>
-  [
-    '古风',
-    '修仙',
-    '现代',
-    '穿越',
-    '异世界',
-    '西幻',
-    '民国',
-    '职场',
-    '温柔',
-    '高冷',
-    '腹黑',
-    '傲娇',
-    '纯爱',
-    '青梅竹马',
-    '女上司',
-    '师尊',
-    '精灵',
-    '吸血鬼',
-  ].includes(t)
-);
+// 取自标签库（与打标 prompt 一致），按书库里可能的常见程度排：越靠前越常见，抽到的概率越高
+const TAGS = [
+  '现代',
+  '纯爱',
+  '校园',
+  '人妻',
+  'NTR',
+  '强制',
+  '御姐',
+  '姐姐',
+  '老师',
+  '女上司',
+  '调教',
+  '古风',
+  '修仙',
+  '穿越',
+  '黑丝',
+  '熟女',
+].filter((tag) => NOVEL_TAGS.has(tag));
 const PARAGRAPHS = [
   '雨是从傍晚开始下的。码头上的灯一盏一盏亮起来，照着积水里摇晃的影子，像一群迟迟不肯散去的旧人。',
   '她把伞收起来，靠在门边，抖落的水珠在木地板上洇开一小片深色。柜台后的人抬了抬眼，没有说话，只把一盏热茶推到她面前。',
@@ -111,6 +108,8 @@ interface NovelSeed {
 }
 
 const pick = (i: number, n: number) => (i * 7919 + 13) % n;
+/** 偏向前面的下标：平方让常见标签出现得更多 */
+const skewed = (i: number) => Math.floor(TAGS.length * (pick(i, 997) / 997) ** 2);
 const SEEDS: NovelSeed[] = TITLES.map((title, i) => ({
   id: `00000000-0000-4000-9000-${String(i + 1).padStart(12, '0')}`,
   title,
@@ -118,7 +117,7 @@ const SEEDS: NovelSeed[] = TITLES.map((title, i) => ({
     0,
     100
   ),
-  tags: [...new Set([0, 1, 2, 3, 4].map((k) => TAGS[pick(i * 5 + k, TAGS.length)]!))],
+  tags: [...new Set([0, 1, 2, 3, 4, 5].map((k) => TAGS[skewed(i * 6 + k)]!))],
   stars: i < 24 ? 999 : 200 + pick(i, 700),
   chapterCount: 1 + (i % 12),
 }));

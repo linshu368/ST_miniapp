@@ -51,15 +51,16 @@ test('@novels 全部标签按分类选，选完面板收起、列表只剩该标
   await page.getByRole('button', { name: '全部标签' }).click();
   const sheet = page.getByRole('dialog', { name: '全部标签' });
   await expect(sheet.getByText('题材与世界观')).toBeVisible();
-  await sheet.getByRole('button', { name: '吸血鬼', exact: true }).click();
+  // 「穿越」不在横条的高频标签里，选完会以可取消的小块出现在横条上
+  await sheet.getByRole('button', { name: '穿越', exact: true }).click();
   await expect(sheet).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '取消标签 吸血鬼' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '取消标签 穿越' })).toBeVisible();
   const rows = page.getByLabel('全部小说列表').getByRole('group');
   // 等新列表替换旧列表，再逐行核对
   await expect
     .poll(async () => {
       const texts = await rows.allInnerTexts();
-      return texts.length > 0 && texts.every((text) => text.includes('吸血鬼'));
+      return texts.length > 0 && texts.every((text) => text.includes('穿越'));
     })
     .toBe(true);
 });
