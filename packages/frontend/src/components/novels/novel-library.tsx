@@ -1,137 +1,66 @@
 'use client';
 
-import { Search, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { NovelSummary } from '@miniapp/shared';
 
-import { Input } from '@/components/ui/input';
 import { useNovelFeedQuery } from '@/lib/api/novels';
+import { useTelegramBackButton } from '@/lib/telegram';
+import { cn } from '@/lib/utils';
 import { NovelDetailSheet } from './novel-detail-sheet';
 import { NovelContinueCard, NovelHotCarousel } from './novel-hot-carousel';
+import { ListState, LoadMore, SearchBar, useDebounced, useListAnchor } from './novel-library-parts';
 import { NovelRow } from './novel-row';
 import { NovelTagBar, NovelTagSheet } from './novel-tag-bar';
 import { NovelToast } from './novel-toast';
 import { NovelHeaderFrame } from './novel-shell-skeleton';
 import {
+  readNovelFilter,
   rememberDetailForReturn,
+  rememberNovelFilter,
   takeDetailForReturn,
   useNovelScrollMemory,
 } from './library-navigation';
 
-function useDebounced(value: string, ms: number) {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebounced(value), ms);
-    return () => window.clearTimeout(timer);
-  }, [value, ms]);
-  return debounced;
-}
-
-/** 到底部前 600px 自动加载下一页 */
-function LoadMore({ onVisible, active }: { onVisible: () => void; active: boolean }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || !active) return;
-    const observer = new IntersectionObserver(
-      (entries) => entries[0]?.isIntersecting && onVisible(),
-      {
-        rootMargin: '600px 0px',
-      }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [onVisible, active]);
-  return <div ref={ref} className="h-px" aria-hidden />;
-}
-
-function SearchBar({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  return (
-    <div className="mx-auto w-full max-w-screen-xl px-4 pb-2 pt-2 sm:px-6 lg:px-8">
-      <div className="relative">
-        <Search
-          className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-          aria-hidden
-        />
-        <Input
-          type="search"
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          placeholder="书名或标签"
-          aria-label="搜索小说"
-          enterKeyHint="search"
-          onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
-          className="h-10 rounded-full border-border bg-card pl-10 pr-10 text-foreground placeholder:text-muted-foreground/70"
-        />
-        {value ? (
-          <button
-            type="button"
-            onClick={() => onChange('')}
-            aria-label="清空搜索"
-            className="absolute right-1 top-1 flex size-8 items-center justify-center rounded-full text-muted-foreground"
-          >
-            <X className="size-4" aria-hidden />
-          </button>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
-function ListState({
-  status,
-  onRetry,
-}: {
-  status: 'loading' | 'error' | 'empty';
-  onRetry: () => void;
-}) {
-  if (status === 'loading')
-    return (
-      <div className="space-y-3 px-4 pt-4" role="status" aria-label="正在加载小说">
-        {[0, 1, 2, 3].map((i) => (
-          <div
-            key={i}
-            className="h-20 animate-pulse rounded-xl bg-foreground/[0.04] motion-reduce:animate-none"
-          />
-        ))}
-      </div>
-    );
-  return (
-    <div className="px-6 py-14 text-center text-sm text-muted-foreground">
-      <p role={status === 'error' ? 'alert' : undefined}>
-        {status === 'error' ? '暂时没能加载小说' : '这里还没有小说'}
-      </p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="mt-4 min-h-11 rounded-xl border border-border px-5 text-sm text-primary"
-      >
-        {status === 'error' ? '重新加载' : '看全部'}
-      </button>
-    </div>
-  );
+/** 标签与搜索词：记在本次会话里，从阅读页回来还是同一份列表；搜索时不叠加标签（标签条此时隐藏） */
+function useLibraryFilter() {
+  const [initial] = useState(readNovelFilter);
+  const [text, setText] = useState(initial.text);
+  const [tag, setTag] = useState<string | null>(initial.tag);
+  const debounced = useDebounced(text.trim(), 300);
+  // 输入时防抖；清空立刻生效（清空后马上回到原来的页面）
+  const q = text.trim() ? debounced || null : null;
+  useEffect(() => rememberNovelFilter({ tag, text }), [tag, text]);
+  return { text, setText, tag, setTag, q };
 }
 
 export function NovelLibrary() {
   const router = useRouter();
-  const [text, setText] = useState('');
-  const q = useDebounced(text.trim(), 300) || null;
-  const [tag, setTag] = useState<string | null>(null);
+  const { text, setText, tag, setTag, q } = useLibraryFilter();
   const [opened, setOpened] = useState<NovelSummary | null>(null);
   const [tagSheet, setTagSheet] = useState(false);
+  const { heading, headerHeight, toListStart } = useListAnchor();
 
   const base = useNovelFeedQuery(null, null);
-  const filtered = useNovelFeedQuery(tag, q);
+  const filtered = useNovelFeedQuery(q ? null : tag, q);
   const list = tag || q ? filtered : base;
   const first = base.data?.pages[0];
   const items = useMemo(() => list.data?.pages.flatMap((page) => page.items) ?? [], [list.data]);
-
-  useNovelScrollMemory(Boolean(first));
+  useNovelScrollMemory(Boolean(list.data) && !list.isPlaceholderData);
   useEffect(() => {
     const reopen = takeDetailForReturn('novels');
     if (reopen) setOpened(reopen);
   }, []);
+  // 换标签 / 搜索词后（页面已按新筛选排好）：清空搜索回到页面顶部，其余回到列表开头（没翻过就不动）
+  const lastFilter = useRef({ q, tag });
+  useLayoutEffect(() => {
+    const prev = lastFilter.current;
+    if (prev.q === q && prev.tag === tag) return;
+    lastFilter.current = { q, tag };
+    if (prev.q && !q && !tag) window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    else toListStart();
+  }, [q, tag, toListStart]);
+  useTelegramBackButton(text ? () => setText('') : null, 'page');
 
   const read = useCallback(
     (id: string, chapterNo?: number, fromDetail?: NovelSummary) => {
@@ -140,13 +69,9 @@ export function NovelLibrary() {
     },
     [router]
   );
-  const loadMore = useCallback(() => {
-    if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
-  }, [list]);
   const pickTag = (next: string | null) => {
     setTag(next);
     setTagSheet(false);
-    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   return (
@@ -158,36 +83,38 @@ export function NovelLibrary() {
         <NovelContinueCard item={first.continue_reading} onContinue={(id) => read(id)} />
       ) : null}
       {!q && first?.hot?.length ? <NovelHotCarousel novels={first.hot} onOpen={setOpened} /> : null}
-      <h2 className="mx-4 mt-7 text-[15px] font-semibold">{q ? '搜索结果' : '全部小说'}</h2>
+      <h2 ref={heading} className="mx-4 mt-7 text-[15px] font-semibold">
+        {q ? '搜索结果' : '全部小说'}
+      </h2>
       {!q ? (
-        <NovelTagBar
-          tag={tag}
-          quickTags={first?.top_tags ?? []}
-          onChange={pickTag}
-          onOpenAll={() => setTagSheet(true)}
-        />
-      ) : null}
-      {list.isPending ? (
-        <ListState status="loading" onRetry={() => void list.refetch()} />
-      ) : list.isError && !items.length ? (
-        <ListState status="error" onRetry={() => void list.refetch()} />
-      ) : !items.length ? (
-        <ListState status="empty" onRetry={() => (setText(''), pickTag(null))} />
-      ) : (
-        <div className="px-4 pb-4" aria-label={q ? '搜索结果' : '全部小说列表'}>
-          {items.map((novel) => (
-            <NovelRow key={novel.id} novel={novel} highlightTag={tag} onOpen={setOpened} />
-          ))}
-          <LoadMore onVisible={loadMore} active={Boolean(list.hasNextPage)} />
-          {list.isFetchingNextPage ? (
-            <p className="py-4 text-center text-xs text-muted-foreground">加载中…</p>
-          ) : null}
+        // 标签条吸在顶栏下：翻到列表深处也能直接换标签
+        <div className="sticky z-20 bg-background pb-1" style={{ top: headerHeight }}>
+          <NovelTagBar
+            tag={tag}
+            quickTags={first?.top_tags ?? []}
+            onChange={pickTag}
+            onOpenAll={() => setTagSheet(true)}
+          />
         </div>
-      )}
+      ) : null}
+      <LibraryList
+        list={list}
+        items={items}
+        q={q}
+        tag={tag}
+        onOpen={setOpened}
+        onClearSearch={() => setText('')}
+        onClearTag={() => pickTag(null)}
+      />
       <NovelDetailSheet
         novel={opened}
         onClose={() => setOpened(null)}
         onRead={(id, chapterNo) => read(id, chapterNo, opened ?? undefined)}
+        onTag={(next) => {
+          setOpened(null);
+          setText('');
+          pickTag(next);
+        }}
       />
       <NovelTagSheet
         open={tagSheet}
@@ -197,5 +124,69 @@ export function NovelLibrary() {
       />
       <NovelToast />
     </>
+  );
+}
+
+type FeedQuery = ReturnType<typeof useNovelFeedQuery>;
+
+/** 列表本体：加载 / 失败 / 空 / 书单；换筛选时旧列表变淡留着，新结果到了再换 */
+function LibraryList({
+  list,
+  items,
+  q,
+  tag,
+  onOpen,
+  onClearSearch,
+  onClearTag,
+}: {
+  list: FeedQuery;
+  items: NovelSummary[];
+  q: string | null;
+  tag: string | null;
+  onOpen: (novel: NovelSummary) => void;
+  onClearSearch: () => void;
+  onClearTag: () => void;
+}) {
+  const stale = list.isPlaceholderData;
+  const loadMore = useCallback(() => {
+    if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
+  }, [list]);
+  if (list.isPending) return <ListState status="loading" />;
+  if (list.isError && !items.length)
+    return (
+      <ListState
+        status="error"
+        text="暂时没能加载小说"
+        actionLabel={list.isFetching ? '重试中…' : '重新加载'}
+        onAction={() => void list.refetch()}
+      />
+    );
+  if (!items.length)
+    return (
+      <ListState
+        status="empty"
+        text={
+          q ? `没找到和「${q}」有关的小说` : tag ? `「${tag}」下暂时没有小说` : '这里还没有小说'
+        }
+        actionLabel={q ? '清空搜索' : tag ? '看全部' : undefined}
+        onAction={q ? onClearSearch : onClearTag}
+      />
+    );
+  return (
+    <div
+      className={cn('px-4 pb-4 transition-opacity', stale && 'opacity-50')}
+      aria-label={q ? '搜索结果' : '全部小说列表'}
+      aria-busy={stale}
+    >
+      {items.map((novel) => (
+        <NovelRow key={novel.id} novel={novel} highlightTag={q ? null : tag} onOpen={onOpen} />
+      ))}
+      <LoadMore onVisible={loadMore} active={Boolean(list.hasNextPage) && !stale} />
+      {list.isFetchingNextPage ? (
+        <p className="py-4 text-center text-xs text-muted-foreground">加载中…</p>
+      ) : !list.hasNextPage && items.length > 5 ? (
+        <p className="py-5 text-center text-[11px] text-muted-foreground/70">— 到底了 —</p>
+      ) : null}
+    </div>
   );
 }

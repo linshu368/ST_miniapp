@@ -52,19 +52,37 @@ function orderTags(tags: readonly string[], highlight?: string | null) {
     : [...tags];
 }
 
-/** 详情里的标签：小块、可换行，全部显示 */
-export function NovelTagChips({ tags }: { tags: readonly string[] }) {
+/** 详情里的标签：可换行、全部显示；给了 onPick 就能点，点了看这个标签下的书 */
+export function NovelTagChips({
+  tags,
+  onPick,
+}: {
+  tags: readonly string[];
+  onPick?: (tag: string) => void;
+}) {
   if (!tags.length) return null;
   return (
     <div className="flex flex-wrap gap-1.5">
-      {tags.map((tag) => (
-        <span
-          key={tag}
-          className="rounded px-1.5 py-px text-[11px] text-muted-foreground bg-foreground/[0.06]"
-        >
-          {tag}
-        </span>
-      ))}
+      {tags.map((tag) =>
+        onPick ? (
+          <button
+            key={tag}
+            type="button"
+            onClick={() => onPick(tag)}
+            aria-label={`看「${tag}」标签的小说`}
+            className="flex min-h-8 items-center rounded-full border border-border px-3 text-xs text-muted-foreground active:bg-foreground/5"
+          >
+            {tag}
+          </button>
+        ) : (
+          <span
+            key={tag}
+            className="rounded bg-foreground/[0.06] px-1.5 py-px text-[11px] text-muted-foreground"
+          >
+            {tag}
+          </span>
+        )
+      )}
     </div>
   );
 }

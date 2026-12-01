@@ -65,6 +65,37 @@ test('@novels 全部标签按分类选，选完面板收起、列表只剩该标
     .toBe(true);
 });
 
+test('@novels 翻到深处换标签：停在列表开头而不是页面顶部；读完返回标签还在', async ({
+  page,
+  preview,
+}) => {
+  await preview.scenario('novels');
+  await openNovels(page);
+  await page.mouse.wheel(0, 2400);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(1500);
+  // 标签条吸在顶栏下，深处也能直接点
+  await page.getByRole('button', { name: '纯爱', exact: true }).click();
+  const heading = page.getByRole('heading', { name: '全部小说' });
+  await expect(heading).toBeInViewport();
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+
+  const rows = page.getByLabel('全部小说列表').getByRole('group');
+  await expect
+    .poll(async () => (await rows.allInnerTexts()).every((text) => text.includes('纯爱')))
+    .toBe(true);
+  await rows.first().getByRole('button').first().click();
+  await page
+    .getByRole('dialog', { name: '小说详情' })
+    .getByRole('button', { name: '开始阅读' })
+    .click();
+  await expect(page).toHaveURL(/\/read/);
+  await page.goBack();
+  await expect(page.getByRole('button', { name: '纯爱', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+});
+
 test('@novels 详情 → 阅读 → 设置切翻页 → 翻页 → 目录跳章 → 返回重开详情并显示进度', async ({
   page,
   preview,

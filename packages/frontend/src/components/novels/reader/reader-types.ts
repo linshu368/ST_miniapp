@@ -19,5 +19,7 @@ export interface ReaderViewProps {
   /** 点屏幕中间：呼出 / 收起菜单 */
   onTapCenter: () => void;
   onExit: () => void;
+  /** 跳到某一章开头 */
+  onJump: (chapter: number) => void;
   onNotice: (message: string) => void;
 }

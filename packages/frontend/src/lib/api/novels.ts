@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  keepPreviousData,
   useInfiniteQuery,
   useQuery,
   useQueryClient,
@@ -51,6 +52,8 @@ export function useNovelFeedQuery(tag: string | null, q: string | null) {
     getNextPageParam: (last) => last.next_cursor,
     // 同人同天顺序固定：缓存 5 分钟内回来不重排
     staleTime: 5 * 60_000,
+    // 换标签 / 搜索词时先留着旧列表（页面变淡），新结果到了再换，避免整页塌成骨架、滚动位置乱跳
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -160,6 +163,20 @@ function patchLike(client: QueryClient, id: string, liked: boolean, count?: numb
   );
 }
 
+// 「收进创作 › 收藏」只在前几次提示，之后只说「已喜欢」，不反复打扰
+const LIKE_HINT_KEY = 'st_miniapp_novel_like_hint_v1';
+const LIKE_HINT_TIMES = 3;
+function likedMessage(): string {
+  try {
+    const seen = Number(window.localStorage.getItem(LIKE_HINT_KEY)) || 0;
+    if (seen >= LIKE_HINT_TIMES) return '已喜欢';
+    window.localStorage.setItem(LIKE_HINT_KEY, String(seen + 1));
+  } catch {
+    // 存储不可用：照常给完整提示
+  }
+  return '已喜欢，收进「创作 › 收藏」';
+}
+
 // 连点只算最后一次：每本书只保留「最终想要的状态」，同一时间最多一个请求在路上，
 // 请求回来时若想要的状态又变了，再发一次。
 const desired = new Map<string, boolean>();
@@ -203,7 +220,7 @@ export function useNovelLike() {
       const next = !(desired.get(id) ?? novel.liked);
       desired.set(id, next);
       patchLike(client, id, next);
-      show(next ? '已喜欢，收进「创作 › 收藏」' : '已取消喜欢');
+      show(next ? likedMessage() : '已取消喜欢');
       void syncLike(client, id, () => show('没能保存，请稍后再试'));
     },
     [client, show]

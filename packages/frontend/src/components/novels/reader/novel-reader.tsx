@@ -168,6 +168,7 @@ export function NovelReader({
             onReading={onReading}
             onTapCenter={onTapCenter}
             onExit={exit}
+            onJump={jumpTo}
             onNotice={notice}
           />
           <ReaderTopBar

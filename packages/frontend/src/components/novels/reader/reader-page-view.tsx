@@ -136,7 +136,7 @@ export function ReaderPageView(props: ReaderViewProps) {
   const next = () => {
     if (paging.page < paging.pages - 1) setPaging({ ...paging, page: paging.page + 1 });
     else if (paging.chapter < chapterCount) goChapter(paging.chapter + 1, false);
-    else onNotice('已经是最后一页');
+    else onNotice('全书完');
   };
   const prev = () => {
     if (paging.page > 0) setPaging({ ...paging, page: paging.page - 1 });

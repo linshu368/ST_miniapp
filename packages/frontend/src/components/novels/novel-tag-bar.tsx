@@ -1,6 +1,7 @@
 'use client';
 
 import { ChevronDown, X } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import { NOVEL_TAG_GROUPS } from '@miniapp/shared';
 
 import { cn } from '@/lib/utils';
@@ -48,8 +49,22 @@ export function NovelTagBar({
   onOpenAll: () => void;
 }) {
   const picked = tag && !quickTags.includes(tag) ? tag : null;
+  // 选中的标签滑进可见范围（例如从「全部标签」选完，横条还停在最右边）
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = bar.current;
+    const chip = el?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!el || !chip) return;
+    const left = chip.offsetLeft - 16;
+    const right = chip.offsetLeft + chip.offsetWidth + 16 - el.clientWidth;
+    if (el.scrollLeft > left) el.scrollTo({ left, behavior: 'smooth' });
+    else if (el.scrollLeft < right) el.scrollTo({ left: right, behavior: 'smooth' });
+  }, [tag]);
   return (
-    <div className="flex gap-2 overflow-x-auto px-4 pb-1 pt-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <div
+      ref={bar}
+      className="relative flex gap-2 overflow-x-auto px-4 pb-1 pt-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    >
       <Chip active={!tag} onClick={() => onChange(null)}>
         全部
       </Chip>

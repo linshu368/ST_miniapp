@@ -11,6 +11,7 @@ import type { NovelSummary } from '@miniapp/shared';
  */
 const SCROLL_KEY = 'miniapp:novels:scroll:v1';
 const REOPEN_KEY = 'miniapp:novels:reopen-detail:v1';
+const FILTER_KEY = 'miniapp:novels:filter:v1';
 
 function read(key: string): string | null {
   try {
@@ -72,4 +73,33 @@ export function useNovelScrollMemory(ready: boolean) {
       write(SCROLL_KEY, String(Math.round(window.scrollY)));
     };
   }, [ready]);
+}
+
+/** 当前标签与搜索词：从阅读页 / 其他栏目回来时还是同一份列表，滚动位置才对得上 */
+export interface NovelFilter {
+  tag: string | null;
+  text: string;
+}
+
+export function readNovelFilter(): NovelFilter {
+  if (typeof window === 'undefined') return { tag: null, text: '' };
+  try {
+    const value = JSON.parse(read(FILTER_KEY) ?? 'null') as Partial<NovelFilter> | null;
+    return {
+      tag: typeof value?.tag === 'string' && value.tag ? value.tag : null,
+      text: typeof value?.text === 'string' ? value.text : '',
+    };
+  } catch {
+    return { tag: null, text: '' };
+  }
+}
+
+export function rememberNovelFilter(filter: NovelFilter) {
+  write(FILTER_KEY, filter.tag || filter.text ? JSON.stringify(filter) : null);
+}
+
+/** 从别的页面（收藏里的详情）点标签：小说页打开时直接是这个标签、从头看 */
+export function prepareNovelsAtTag(tag: string) {
+  rememberNovelFilter({ tag, text: '' });
+  write(SCROLL_KEY, null);
 }
