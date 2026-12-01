@@ -269,7 +269,7 @@ test('@navigation @layout 五入口跨模块保持统一，末项与操作条不
   // 保留每项断言原超时，只给串行冷编译留足总预算。
   test.setTimeout(180_000);
   const nav = page.getByRole('navigation', { name: '主导航', exact: true });
-  const labels = ['剧场', '对话', '秘境', '创作', '我的'];
+  const labels = ['小说', '对话', '秘境', '创作', '我的'];
   let baseline:
     | { background: string; radius: string; shadow: string; widths: number[] }
     | undefined;
@@ -374,29 +374,10 @@ test('@navigation @layout 五入口跨模块保持统一，末项与操作条不
   await nav.getByRole('link', { name: '对话', exact: true }).click();
   await expect(page).toHaveURL(/\/chats$/);
   await checkNav('对话');
-  await nav.getByRole('link', { name: '剧场', exact: true }).click();
-  await expect(page).toHaveURL(/\/dramas$/);
-  await checkNav('剧场');
-  const lastDrama = page.getByRole('link', { name: '观看 时光旅人', exact: true });
-  await revealScrollableListTail(page.getByLabel('短剧列表', { exact: true }), lastDrama);
-  await lastDrama.scrollIntoViewIfNeeded();
-  await aboveNav(lastDrama);
-  // 放映从剧场封面进入，全屏播放不显示底栏，也不给底栏留白。
-  await lastDrama.click();
-  await expect(page).toHaveURL(`${previewAppUrl}/watch`);
-  await expect(page.locator('video')).toHaveCount(1);
-  await page.locator('video').evaluate((node: HTMLVideoElement) => node.pause());
-  await expect(nav).toHaveCount(0);
-  await expect
-    .poll(() =>
-      page
-        .locator('[data-main-content]')
-        .evaluate((node) => parseFloat(getComputedStyle(node).paddingBottom))
-    )
-    .toBe(0);
-  await page.goBack();
-  await expect(page).toHaveURL(/\/dramas$/);
-  await checkNav('剧场');
+  // 底栏原剧场位换成小说（短剧暂停，放映入口随之下线）
+  await nav.getByRole('link', { name: '小说', exact: true }).click();
+  await expect(page).toHaveURL(/\/novels$/);
+  await checkNav('小说');
   await nav.getByRole('link', { name: '创作', exact: true }).click();
   await expect(page).toHaveURL(/\/creation$/);
   await checkNav('创作');
@@ -720,19 +701,19 @@ test('@startup 后台归因模块下载失败仍可浏览与跳页，邀请参�
   await expect.poll(() => deferredRequests).toBeGreaterThan(0);
   await page
     .getByRole('navigation', { name: '主导航' })
-    .getByRole('link', { name: '剧场', exact: true })
+    .getByRole('link', { name: '小说', exact: true })
     .click();
-  await expect(page).toHaveURL(/\/dramas$/);
-  await expect(page.getByRole('button', { name: '搜索短剧', exact: true })).toBeVisible();
-  expect((await preview.state()).requests.some((request) => request.path === '/api/dramas')).toBe(
-    true
-  );
+  await expect(page).toHaveURL(/\/novels$/);
+  await expect(page.getByRole('searchbox', { name: '搜索小说', exact: true })).toBeVisible();
+  expect(
+    (await preview.state()).requests.some((request) => request.path === '/api/novels/feed')
+  ).toBe(true);
 });
 
 test.describe('初始 HTML 框架', () => {
   test.use({ javaScriptEnabled: false });
 
-  for (const path of ['/watch', '/characters', '/dramas', '/chats']) {
+  for (const path of ['/watch', '/characters', '/dramas', '/chats', '/novels']) {
     test(`@startup @layout ${path} 无 JS 时仍有框架和主导航`, async ({ page, preview }) => {
       await page.goto(path);
       await expect(page.locator('[data-startup-shell]')).toBeVisible();
@@ -743,7 +724,11 @@ test.describe('初始 HTML 框架', () => {
         await expect(page.getByText('加载中', { exact: true })).toHaveCount(0);
       } else {
         await expect(page.getByRole('navigation', { name: '主导航' })).toBeVisible();
-        await expect(page.getByRole('link', { name: '剧场', exact: true })).toBeVisible();
+        await expect(page.getByRole('link', { name: '小说', exact: true })).toBeVisible();
+      }
+      if (path === '/novels') {
+        await expect(page.getByRole('heading', { name: '小说', exact: true })).toBeVisible();
+        await expect(page.getByRole('status', { name: '正在加载小说' })).toBeVisible();
       }
       if (path === '/chats') {
         await expect(page.getByRole('heading', { name: '对话', exact: true })).toBeVisible();

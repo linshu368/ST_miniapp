@@ -1,0 +1,592 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>秘境 · 小说 交互稿 v3</title>
+<style>
+:root{
+  --bg:#1c181b;--card:#262025;--card2:#2f282d;--fg:#ece3e7;--muted:#9d9198;--faint:#6f656b;
+  --gold:#d9b382;--goldsoft:rgba(217,179,130,.12);--line:rgba(255,255,255,.08);
+  --serif:"Songti SC","Noto Serif SC","Source Han Serif SC",serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:#0f0d0f;color:var(--fg);font:14px/1.5 -apple-system,"PingFang SC","Helvetica Neue",sans-serif}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+.wrap{display:flex;gap:32px;justify-content:center;align-items:flex-start;padding:28px 20px;flex-wrap:wrap}
+.ctrl{width:360px;flex:none}
+.ctrl h1{font-size:18px;margin:0 0 4px}
+.ctrl .sub{color:var(--muted);font-size:12px;margin-bottom:18px}
+.ctrl section{margin-bottom:18px}
+.ctrl h2{font-size:13px;color:var(--gold);margin:0 0 8px;font-weight:600}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;color:var(--muted)}
+.seg button.on{border-color:rgba(217,179,130,.45);background:var(--goldsoft);color:var(--gold)}
+.ctrl p,.ctrl li{color:var(--muted);font-size:12px;margin:6px 0 0}
+.ctrl ul{padding-left:16px;margin:6px 0 0}
+.ctrl b{color:var(--fg);font-weight:600}
+.sim{display:flex;gap:8px}
+.sim button{border:1px solid var(--line);border-radius:10px;padding:7px 12px;font-size:13px}
+.phone{width:390px;height:844px;border-radius:44px;border:10px solid #2a2629;background:var(--bg);position:relative;overflow:hidden;flex:none;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.screen{position:absolute;inset:0;overflow:hidden;user-select:none}
+.scroll{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding-bottom:100px;scrollbar-width:none}
+.scroll::-webkit-scrollbar{display:none}
+.statusbar{height:44px}
+.hdr{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid rgba(255,255,255,.06)}
+.hrow{display:flex;align-items:center;gap:4px;padding:0 16px}
+.htab{position:relative;min-height:44px;padding:0 14px 8px;display:flex;align-items:center;font-size:14px;font-weight:600;color:var(--muted)}
+.htab.on{color:var(--gold)}
+.htab.on::after{content:"";position:absolute;left:12px;right:12px;bottom:0;height:2px;border-radius:2px;background:var(--gold)}
+.create{margin-left:auto;height:34px;padding:0 12px;border-radius:999px;background:linear-gradient(110deg,#e3d5b8,#cdbb95);color:#382f20;font-size:13px;font-weight:600;display:flex;align-items:center;gap:5px}
+.search{padding:8px 16px}
+.search .box{height:40px;border-radius:999px;background:var(--card);border:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 14px;color:var(--faint)}
+.pills{display:flex;gap:8px;padding:4px 16px 6px}
+.pill{border:1px solid transparent;border-radius:999px;padding:6px 16px;font-size:13px;color:var(--muted)}
+.pill.on{border-color:rgba(217,179,130,.3);background:var(--goldsoft);color:var(--gold)}
+.tags{display:flex;gap:8px;overflow-x:auto;padding:6px 16px 4px;scrollbar-width:none}
+.tags::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:12px;color:var(--muted)}
+.chip.on{border-color:rgba(217,179,130,.45);color:var(--gold);background:var(--goldsoft)}
+.chip.more{color:var(--fg)}
+.cont{margin:10px 16px 2px;border-radius:14px;background:var(--card);border:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:11px 12px;width:calc(100% - 32px)}
+.cont .t{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cont .s{font-size:11px;color:var(--muted)}
+.cont .info{min-width:0;flex:1}
+.cont .go{flex:none;font-size:12px;color:var(--gold);border:1px solid rgba(217,179,130,.4);border-radius:999px;padding:5px 12px}
+.bar{height:3px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:var(--gold)}
+/* 文字书单 */
+.list{padding:4px 16px 0}
+.row{display:flex;gap:12px;padding:13px 0;border-bottom:1px solid rgba(255,255,255,.05);width:100%;align-items:flex-start}
+.row .info{min-width:0;flex:1;display:flex;flex-direction:column;gap:7px}
+.row .tt{font-family:var(--serif);font-size:16px;font-weight:700;line-height:1.4;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.row .sm{font-size:13px;line-height:1.55;color:#b9aeb4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.cpage .row .sm{-webkit-line-clamp:1;font-size:12px}
+.no{flex:none;width:26px;font-family:var(--serif);font-size:19px;font-weight:700;color:var(--faint);line-height:1.3;text-align:center}
+.no.top{color:var(--gold)}
+.tagline{display:flex;gap:5px;overflow:hidden}
+.tg{flex:none;font-size:11px;color:var(--muted);background:rgba(255,255,255,.05);border-radius:4px;padding:1px 6px}
+.meta{font-size:11px;color:var(--faint);display:flex;gap:12px;align-items:center}
+.meta .lk{display:inline-flex;align-items:center;gap:3px}
+.likebtn{flex:none;align-self:center;min-width:48px;min-height:48px;margin:-6px -8px -6px 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:12px;font-weight:600;color:#c9bec3;border-radius:12px}
+.likebtn svg{width:20px;height:20px}
+.likebtn.on{color:var(--gold)}
+.likebtn:active{background:rgba(255,255,255,.05)}
+.row.gone{opacity:.4}
+.row{cursor:pointer}
+.meta svg{width:12px;height:12px}
+.sec-title{margin:14px 16px 2px;font-size:15px;font-weight:600;display:flex;align-items:baseline;gap:8px}
+.sec-title small{font-size:11px;color:var(--faint);font-weight:400}
+/* 横滑分页榜 */
+.carousel{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:6px 16px 4px;scrollbar-width:none}
+.carousel::-webkit-scrollbar{display:none}
+.cpage{flex:none;width:86%;scroll-snap-align:start;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:4px 14px}
+.cpage .row{padding:9px 0}
+.cpage .row:last-child{border-bottom:0}
+.cpage .row .tt{font-size:14px;-webkit-line-clamp:1}
+.dots{display:flex;justify-content:center;gap:5px;margin:6px 0 2px}
+.dots i{width:5px;height:5px;border-radius:50%;background:rgba(255,255,255,.18)}
+.dots i.on{background:var(--gold)}
+/* 底栏 */
+.nav{position:absolute;left:0;right:0;bottom:0;height:84px;z-index:20;display:flex;justify-content:space-around;align-items:flex-start;padding-top:8px;background:linear-gradient(to bottom,rgba(28,24,27,0),rgba(28,24,27,.94) 40%,#1c181b)}
+.nav .it{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;color:var(--faint);width:60px}
+.nav .it.on{color:var(--gold)}
+.nav .center{width:52px;height:52px;border-radius:50%;background:var(--card2);border:1px solid rgba(217,179,130,.35);display:flex;align-items:center;justify-content:center;color:var(--gold);margin-top:-6px}
+.nav svg{width:24px;height:24px}
+.cgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px 16px}
+.ccard{aspect-ratio:3/4;border-radius:16px 16px 0 0;background:linear-gradient(160deg,#3a2d36,#221c20);position:relative;overflow:hidden}
+.ccard span{position:absolute;left:10px;bottom:10px;font-size:13px;font-weight:600}
+.note{margin:8px 16px;font-size:11px;color:var(--faint)}
+/* 创作页（近似） */
+.cr-h{padding:8px 16px 0;font-size:20px;font-weight:700}
+.cr-card{margin:12px 16px;height:88px;border-radius:18px;background:linear-gradient(120deg,#3a3026,#2a2420);border:1px solid rgba(217,179,130,.2);display:flex;align-items:center;padding:0 18px;color:var(--gold);font-weight:600}
+.space-h{margin:22px 16px 0;font-size:18px;font-weight:600}
+.space-tabs{display:flex;gap:24px;margin:6px 16px 12px;border-bottom:1px solid rgba(255,255,255,.08)}
+.space-tabs button{position:relative;padding:12px 0;font-size:14px;color:var(--muted)}
+.space-tabs button.on{color:var(--gold);font-weight:600}
+.space-tabs button.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;border-radius:2px;background:var(--gold)}
+.grp-h{margin:14px 16px 4px;font-size:13px;color:var(--muted)}
+.empty{text-align:center;color:var(--faint);padding:50px 20px;font-size:13px}
+.empty button{margin-top:12px;color:var(--gold);border:1px solid rgba(217,179,130,.4);border-radius:999px;padding:6px 16px}
+/* 面板 */
+.mask{position:absolute;inset:0;background:rgba(0,0,0,.55);opacity:0;pointer-events:none;transition:opacity .22s;z-index:40}
+.mask.show{opacity:1;pointer-events:auto}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:41;background:#231e22;border-radius:20px 20px 0 0;border-top:1px solid var(--line);transform:translateY(105%);transition:transform .26s cubic-bezier(.2,.8,.2,1);max-height:86%;display:flex;flex-direction:column}
+.sheet.show{transform:translateY(0)}
+.sheet.dragging{transition:none}
+.handle{padding:10px 0 6px;display:flex;justify-content:center;cursor:grab}
+.handle i{width:38px;height:4px;border-radius:4px;background:rgba(255,255,255,.18)}
+.sbody{overflow-y:auto;padding:4px 20px 30px;scrollbar-width:none}
+.sbody::-webkit-scrollbar{display:none}
+.sheet h4{margin:0 0 10px;font-size:15px}
+.dtitle{font-family:var(--serif);font-size:20px;font-weight:700;line-height:1.4}
+.dmeta{margin-top:8px}
+.dtags{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.dtags .tg{font-size:12px;padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.06)}
+.olabel{margin-top:16px;font-size:12px;color:var(--faint)}
+.open{margin-top:6px;font-family:var(--serif);font-size:14px;line-height:1.9;color:#cfc4c9;position:relative;max-height:5.7em;overflow:hidden}
+.open::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2.2em;background:linear-gradient(to bottom,rgba(35,30,34,0),#231e22)}
+.actions{display:flex;gap:10px;margin-top:18px}
+.btn-main{flex:1;height:46px;border-radius:999px;background:linear-gradient(110deg,#e3d5b8,#cdbb95);color:#382f20;font-size:15px;font-weight:700;text-align:center}
+.btn-ic{height:46px;padding:0 14px;border-radius:999px;border:1px solid var(--line);display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.btn-ic.on{color:var(--gold);border-color:rgba(217,179,130,.45);background:var(--goldsoft)}
+.btn-ic svg{width:18px;height:18px}
+.toc-entry{margin-top:16px;display:flex;justify-content:space-between;padding:12px 0;border-top:1px solid var(--line);font-size:13px;color:var(--muted);width:100%}
+.toc{padding:0;margin:0}
+.toc li{list-style:none;padding:11px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:14px;display:flex;justify-content:space-between;cursor:pointer}
+.toc li.cur{color:var(--gold)}
+.toc li small{color:var(--faint);font-size:11px}
+.tagsheet h5{margin:14px 0 8px;font-size:12px;color:var(--faint);font-weight:500}
+.wrapchips{display:flex;flex-wrap:wrap;gap:8px}
+/* 阅读器 */
+.reader{position:absolute;inset:0;z-index:30;transition:transform .25s cubic-bezier(.2,.8,.2,1)}
+.reader.dragging{transition:none}
+.rscrollbox{position:absolute;inset:0;overflow-y:auto;padding:58px 22px 120px;scrollbar-width:none}
+.rscrollbox::-webkit-scrollbar{display:none}
+.rtext{font-family:var(--serif);text-align:justify}
+.rtext h2{font-size:1.15em;margin:1.2em 0;font-weight:700;letter-spacing:.04em}
+.rtext p{margin:0 0 .9em;text-indent:2em}
+.secend{margin:26px 0 36px;text-align:center;font-size:12px;opacity:.5}
+.rpage{position:absolute;left:0;right:0;top:58px;bottom:64px;overflow:hidden;padding:0 22px}
+.rcols{height:100%;column-gap:44px;transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+.rcols.noanim{transition:none}
+.pinfo{position:absolute;left:22px;right:22px;bottom:30px;display:flex;justify-content:space-between;font-size:11px;opacity:.5}
+.rtop,.rbot{position:absolute;left:0;right:0;z-index:5;transition:transform .22s,opacity .22s}
+.rtop{top:0;height:96px;padding:44px 12px 0;display:flex;align-items:center;gap:6px;border-bottom:1px solid rgba(128,128,128,.15)}
+.rtop .ttl{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rtop .sec{font-size:11px;opacity:.6}
+.rbot{bottom:0;padding:12px 18px 30px;border-top:1px solid rgba(128,128,128,.15)}
+.nav2{display:flex;align-items:center;gap:12px;font-size:12px}
+.scrub{flex:1;position:relative;height:24px;display:flex;align-items:center}
+.scrub input{width:100%;accent-color:var(--gold)}
+.bubble{position:absolute;bottom:28px;transform:translateX(-50%);background:rgba(20,18,19,.92);color:#eee;border-radius:8px;padding:4px 10px;font-size:12px;white-space:nowrap;opacity:0;transition:opacity .15s;pointer-events:none}
+.bubble.show{opacity:1}
+.tools{display:flex;justify-content:space-around;margin-top:12px;font-size:11px}
+.tools button{display:flex;flex-direction:column;align-items:center;gap:3px}
+.rbot svg,.rtop svg{width:22px;height:22px}
+.reader.hide .rtop{transform:translateY(-100%);opacity:0;pointer-events:none}
+.reader.hide .rbot{transform:translateY(100%);opacity:0;pointer-events:none}
+.ib{width:40px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:50%;flex:none}
+.edge-hint{position:absolute;left:0;top:96px;bottom:96px;width:18px;z-index:4}
+.setrow{display:flex;align-items:center;justify-content:space-between;padding:11px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:13px}
+.ctl{display:flex;gap:8px;align-items:center}
+.ctl button{min-width:44px;height:34px;border-radius:999px;border:1px solid var(--line);padding:0 12px;text-align:center}
+.ctl button.on{border-color:rgba(217,179,130,.5);color:var(--gold);background:var(--goldsoft)}
+.sw{width:34px;height:34px;border-radius:50%!important;border:2px solid transparent!important;padding:0!important;min-width:34px!important}
+.sw.on{border-color:var(--gold)!important}
+.toast{position:absolute;left:50%;top:104px;transform:translateX(-50%) translateY(-6px);background:rgba(40,34,38,.97);border:1px solid var(--line);border-radius:999px;padding:8px 16px;font-size:12px;opacity:0;transition:opacity .2s,transform .2s;z-index:60;pointer-events:none;white-space:nowrap;color:var(--fg)}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <aside class="ctrl">
+    <h1>秘境 · 小说</h1>
+    <div class="sub">交互稿 v3（定稿方案）· 书名、标签、正文都是占位</div>
+    <section>
+      <h2>已定</h2>
+      <ul>
+        <li>入口：顶栏并列「发现 · 小说」。</li>
+        <li>书库：热门榜（前 20，横滑每页 5 本）在上，全部小说在下。</li>
+        <li>书卡：书名（最多两行）+ 标签；<b>右侧一个喜欢按钮</b>，直接点。列表不显示章数、字数。</li>
+        <li><b>喜欢 = 收藏</b>，只有一个按钮：点了喜欢数 +1，同时出现在「创作 › 我的空间 › 收藏 › 小说」。</li>
+        <li>喜欢数最多显示 999，超过显示 999+。</li>
+        <li>章数只在详情里出现；每章最多 1 万字。</li>
+        <li>上下滚动、左右翻页都支持，阅读页「设置」里切，默认上下滚动。</li>
+      </ul>
+    </section>
+    <section>
+      <h2>模拟</h2>
+      <div class="sim"><button id="tgBack">Telegram 返回键</button><button id="reset">重置</button></div>
+      <p>键盘 Esc 也等于返回键。点底栏「创作」看收藏。</p>
+    </section>
+    <section>
+      <h2>手势与减少摩擦</h2>
+      <ul>
+        <li><b>喜欢按钮</b>：列表、详情、阅读页顶栏都是同一个按钮；点了立刻变、失败自动恢复并提示；连点只算最后一次。按钮热区比图标大，不会误点进详情。</li>
+        <li><b>收藏里取消</b>：在「收藏 › 小说」里点掉喜欢，这一行先留着（变暗），再点一次就恢复；离开页面后才真正消失，防手滑。</li>
+        <li><b>返回键</b>：先关面板 → 再退出阅读（从详情进就回详情，从「继续阅读」进就回列表）→ 从创作回秘境。</li>
+        <li><b>详情 / 目录 / 标签面板</b>：内容滚到顶时，在面板任意位置往下拖都能收起，跟手；拖过四分之一或快速下划就收，否则弹回。点遮罩也收。</li>
+        <li><b>上下滚动</b>：从屏幕左边缘往右滑退出阅读，跟手，没滑够弹回；一章读完自动接下一章。</li>
+        <li><b>左右翻页</b>：横滑翻页，页面跟手，没滑够弹回；点左侧三分之一上一页、右侧三分之一下一页，中间呼出菜单；翻到章尾直接进下一章。</li>
+        <li><b>菜单</b>：刚打开显示，开始读就收起；点屏幕中间呼出 / 收起。</li>
+        <li><b>跳章</b>：拖底部进度条，气泡实时显示「第 N 章」，松手跳过去；目录打开时自动滚到当前章并高亮。</li>
+        <li><b>设置面板</b>只占下方一小块，遮罩很淡，改了立刻看到效果；记在本机。</li>
+        <li><b>进度</b>：精确记到章内位置；列表顶部出现「继续阅读」。</li>
+        <li><b>列表</b>：「发现」「小说」各自记住滚动位置；再点一次「小说」回顶部；选了标签面板收起、列表回到「全部小说」。</li>
+        <li>阅读页关掉长按选字和双击缩放；系统开了“减少动态效果”时不做动画。</li>
+      </ul>
+    </section>
+  </aside>
+
+  <div class="phone"><div class="screen" id="screen"></div></div>
+</div>
+
+<script>
+const ICON = {
+  ticket:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.2A2.2 2.2 0 0 1 6.2 5h11.6A2.2 2.2 0 0 1 20 7.2v2.3a2.5 2.5 0 0 0 0 5v2.3a2.2 2.2 0 0 1-2.2 2.2H6.2A2.2 2.2 0 0 1 4 16.8v-2.3a2.5 2.5 0 0 0 0-5Z"/><path d="M14.6 7.6v1.4M14.6 11.3v1.4M14.6 15v1.4"/></svg>',
+  chat:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M7.6 4h8.8A2.6 2.6 0 0 1 19 6.6v6.8a2.6 2.6 0 0 1-2.6 2.6h-5.2l-3.8 3.4V16A2.4 2.4 0 0 1 5 13.6v-7A2.6 2.6 0 0 1 7.6 4Z"/><path d="M9 8.8h6M9 11.8h3.6"/></svg>',
+  spark:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M11 3.8l1.75 4.95 4.95 1.75-4.95 1.75L11 17.2l-1.75-4.95L4.3 10.5l4.95-1.75z"/><path d="M18 14.6l.7 1.7 1.7.7-1.7.7-.7 1.7-.7-1.7-1.7-.7 1.7-.7z" fill="currentColor" stroke="none"/></svg>',
+  nib:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2l5.6 7.3L12 20.8 6.4 10.5z"/><path d="M12 12.6v8.2"/><circle cx="12" cy="10.4" r="1.25" fill="currentColor" stroke="none"/></svg>',
+  person:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.6" r="3.6"/><path d="M5 20.2c1.3-3.7 4-5.6 7-5.6s5.7 1.9 7 5.6"/></svg>',
+  search:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/></svg>',
+  pen:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+  heart:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/></svg>',
+  heartf:'<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/></svg>',
+  star:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8Z"/></svg>',
+  starf:'<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8Z"/></svg>',
+  back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>',
+  list:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>',
+  aa:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19 8 6l5 13M5 14.5h6M14 19l3.5-8 3.5 8M15.2 16.5h4.6"/></svg>',
+  moon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/></svg>',
+};
+
+const TITLES = [
+  '雨夜客栈','魔域护法','长夜无灯','她的第七封信',
+  '白塔之下','惊蛰','反派的女仆','月落江南',
+  '废墟图书馆','不夜城','听雪楼','女上司的辞职信',
+  '山海未眠','旧梦回廊','南风知我意','霜降','烟雨客栈','银河尽头的旅店',
+  '重回十七岁的雨季','精灵王的契约新娘','民国旧梦：督军府的秘密','无限副本里只有我知道剧本',
+];
+const SUMMARIES = [
+  '雨夜客栈只接待一种客人：三年前死在港口的人。',
+  '被逐出师门那天，她在魔域捡回了自己的前世。',
+  '整座城停电的第七夜，楼下搬来一个从不开灯的女人。',
+  '每一封寄错的信，都在改写收信人的结局。',
+  '白塔守了三百年的秘密，只等一个人回来开门。',
+  '惊雷落下，她醒在了自己的葬礼上。',
+  '穿成反派的女仆，她只想活过第一章。',
+  '江南的月亮落下去时，有人在桥上等了一辈子。',
+];
+const TAGPOOL = ['古风','修仙','职场','末世','西幻','民国','穿越','异世界','现代','克苏鲁','无限流','赛博朋克','温柔','高冷','腹黑','傲娇','纯爱','青梅竹马','女上司','师尊','精灵','吸血鬼'];
+const LIB = {
+  '性格与人设':['傲娇','病娇','三无','小恶魔','元气','毒舌','圣母','弱气','女王','高冷','腹黑','温柔','内向','外向','天然呆','冷酷'],
+  '身份与关系':['女仆','女上司','女总裁','老师','师尊','护士','医生','偶像','青梅竹马','前任','姐姐','公主'],
+  '题材与世界观':['古风','修仙','赛博朋克','末世','废土','西幻','克苏鲁','无限流','职场','穿越','异世界','现代','民国','都市传说'],
+  '外貌与特征':['黑丝','兽耳','精灵','天使','恶魔','吸血鬼','机器人','仿生人','人偶','幽灵','御姐'],
+  '玩法与XP':['纯爱','强制','调教','逆推','精神控制','常识修改','禁锢','百合'],
+};
+function rnd(i){const x=Math.sin(i*99.13)*10000;return x-Math.floor(x)}
+const NOVELS = TITLES.map((t,i)=>{
+  const tags=[];for(let k=0;tags.length<6;k++){const tg=TAGPOOL[Math.floor(rnd(i*7+k)*TAGPOOL.length)];if(!tags.includes(tg))tags.push(tg)}
+  return {id:i+1,title:t,summary:SUMMARIES[i%SUMMARIES.length],tags,chapters:Math.max(1,Math.round((rnd(i+3)**2)*180)+1),likes:Math.round(rnd(i+5)*990)+9};
+});
+const PARAS = [
+  '雨是从傍晚开始下的。码头上的灯一盏一盏亮起来，照着积水里摇晃的影子，像一群迟迟不肯散去的旧人。',
+  '她把伞收起来，靠在门边，抖落的水珠在木地板上洇开一小片深色。柜台后的人抬了抬眼，没有说话，只把一盏热茶推到她面前。',
+  '“你来晚了三年。”他终于开口，声音很低，像是怕惊动了屋檐下躲雨的燕子。',
+  '她没有接话。窗外的汽笛声远远传来，一艘船正缓缓离港，船尾拖着一道白色的水痕，很快就被夜色吞没了。',
+  '桌上那封信已经泛黄，边角卷起，火漆印还是完整的。她认得那个印记，也认得信封上那一行歪歪扭扭的字。',
+  '那年冬天很冷，港口结了薄冰。所有人都说，那艘船不会再回来了，只有她每天傍晚都到码头上站一会儿。',
+  '后来她不去了。不是不等了，而是终于明白，有些人走的时候，就没打算让人等。',
+  '茶凉了。他起身去换，背影比记忆里瘦了许多。她忽然想起很多年前，他也是这样站在灶台前，笨手笨脚地替她煮一碗面。',
+  '“信里写了什么？”她问。他的手顿了一下，水壶里的水溢出来，烫红了指节，他却像没察觉似的。',
+  '“写了一个地址。”他说，“和一句对不起。”',
+  '雨更大了。屋檐下的燕子缩成一团，偶尔扑一下翅膀。她把信收进怀里，站起身来，说：“那就去那个地址看看。”',
+  '他看着她，像是想说什么，最后只是点了点头，从墙上取下那件旧大衣，替她披上。',
+];
+const secTitle = i => `第 ${i+1} 章`;
+function secParas(i){const out=[];for(let k=0;k<12;k++)out.push(PARAS[(i*5+k)%PARAS.length]);return out}
+const likeText = n => n>999?'999+':String(n);
+
+const S = {
+  lib:'stack', fav:'split',
+  page:'lobby', lobbyTab:'novel', novelList:'hot', tag:'全部', favTab:'novels', spaceTab:'fav',
+  sheet:null, sheetNovel:null, scrollMem:{},
+  liked:new Set([2,3,5]), favSnap:null, progress:{},
+  set:{size:18, theme:'night', lh:1.9, mode:'scroll'},
+  reading:null, readerFrom:null,
+};
+const THEMES = {night:{bg:'#1a1618',fg:'#cfc5ca',name:'夜间'}, paper:{bg:'#efe6d3',fg:'#3a3027',name:'羊皮纸'}, light:{bg:'#f7f5f2',fg:'#2a2627',name:'浅色'}, green:{bg:'#1f2723',fg:'#c6d0c9',name:'墨绿'}};
+const $ = s=>document.querySelector(s);
+const screen = $('#screen');
+const novel = id => NOVELS[id-1];
+const liked = n => S.liked.has(n.id);
+const likes = n => n.likes + (liked(n)?1:0);
+
+function meta(n){return `<div class="meta"><span class="lk">${liked(n)?ICON.heartf:ICON.heart}${likeText(likes(n))}</span><span>${n.chapters} 章</span></div>`}
+function tagline(n,max){return `<div class="tagline">${n.tags.slice(0,max).map(t=>`<span class="tg">${t}</span>`).join('')}</div>`}
+function likeBtn(n,noCount){const l=liked(n);return `<button class="likebtn ${l?'on':''}" data-act="like" data-id="${n.id}" aria-label="${l?'取消喜欢':'喜欢'}">${l?ICON.heartf:ICON.heart}${noCount?'':`<span>${likeText(likes(n))}</span>`}</button>`}
+function row(n,rank,extra=''){return `<div class="row ${extra}" data-act="open" data-id="${n.id}">${rank?`<span class="no ${rank<=3?'top':''}">${rank}</span>`:''}<div class="info"><div class="tt">${n.title}</div><div class="sm">${n.summary}</div>${tagline(n,rank?3:4)}</div>${likeBtn(n,!!rank)}</div>`}
+const hot = () => [...NOVELS].sort((a,b)=>likes(b)-likes(a)).slice(0,20);
+const all = () => NOVELS.filter(n=>S.tag==='全部'||n.tags.includes(S.tag)).sort((a,b)=>likes(b)-likes(a));
+
+function navBar(){
+  const on = p => S.page===p?'on':'';
+  return `<nav class="nav">
+    <button class="it">${ICON.ticket}剧场</button>
+    <button class="it">${ICON.chat}对话</button>
+    <button class="it ${on('lobby')}" data-act="nav" data-v="lobby"><span class="center">${ICON.spark}</span></button>
+    <button class="it ${on('creation')}" data-act="nav" data-v="creation">${ICON.nib}创作</button>
+    <button class="it">${ICON.person}我的</button>
+  </nav>`;
+}
+
+function continueStrip(){
+  const ids = Object.keys(S.progress); if(!ids.length) return '';
+  const id = +ids.sort((a,b)=>S.progress[b].at-S.progress[a].at)[0]; const n = novel(id); const p = S.progress[id];
+  const pct = Math.min(100,Math.round(((p.section+p.ratio)/n.chapters)*100));
+  return `<button class="cont" data-act="cont" data-id="${id}"><div class="info"><div class="t">继续阅读 · ${n.title}</div><div class="s">${secTitle(p.section)} · 已读 ${pct}%</div><div class="bar"><i style="width:${pct}%"></i></div></div><span class="go">继续</span></button>`;
+}
+function tagRow(){
+  const chips = ['全部',...TAGPOOL.slice(0,9)];
+  const picked = S.tag!=='全部' && !chips.includes(S.tag) ? `<button class="chip on" data-act="tag" data-v="全部">${S.tag} ✕</button>` : '';
+  return `<div class="tags">${chips.map((t,i)=>`<button class="chip ${S.tag===t?'on':''}" data-act="tag" data-v="${t}">${t}</button>${i===0?picked:''}`).join('')}<button class="chip more" data-act="alltags">全部标签 ▾</button></div>`;
+}
+function allList(){const arr=all(); return arr.length?`<div class="list">${arr.map(n=>row(n)).join('')}</div>`:`<div class="empty">这个标签下还没有小说<br><button data-act="tag" data-v="全部">看全部</button></div>`}
+
+function novelBody(){
+  if(S.lib==='tabs'){
+    let h = `<div class="pills"><button class="pill ${S.novelList==='hot'?'on':''}" data-act="nlist" data-v="hot">热门榜</button><button class="pill ${S.novelList==='all'?'on':''}" data-act="nlist" data-v="all">全部小说</button></div>`;
+    h += continueStrip();
+    if(S.novelList==='hot') h += `<div class="list">${hot().map((n,i)=>row(n,i+1)).join('')}</div>`;
+    else h += tagRow() + allList();
+    return h;
+  }
+  const top = hot(); const pages=[0,1,2,3].map(p=>top.slice(p*5,p*5+5));
+  return continueStrip()
+    + `<div class="sec-title">热门榜 <small>每 3 天更新</small></div>`
+    + `<div class="carousel" id="carousel">${pages.map((pg,p)=>`<div class="cpage">${pg.map((n,i)=>row(n,p*5+i+1)).join('')}</div>`).join('')}</div>`
+    + `<div class="dots" id="dots">${pages.map((_,i)=>`<i class="${i===0?'on':''}"></i>`).join('')}</div>`
+    + `<div class="sec-title">全部小说</div>` + tagRow() + allList();
+}
+
+function lobby(){
+  const body = S.lobbyTab==='discover'
+    ? `<div class="note">「发现」以线上为准，这里只画占位</div><div class="cgrid">${['夜航船','白衣客','烛影','南山','听潮','青梧'].map(x=>`<div class="ccard"><span>${x}</span></div>`).join('')}</div>`
+    : novelBody();
+  return `<div class="scroll" id="pageScroll"><div class="hdr"><div class="statusbar"></div>
+    <div class="hrow"><button class="htab ${S.lobbyTab==='discover'?'on':''}" data-act="ltab" data-v="discover">发现</button><button class="htab ${S.lobbyTab==='novel'?'on':''}" data-act="ltab" data-v="novel">小说</button><span class="create">${ICON.pen}创作角色</span></div>
+    <div class="search"><div class="box">${ICON.search}${S.lobbyTab==='novel'?'书名或标签':'角色、标签或作者'}</div></div></div>${body}</div>`;
+}
+
+function creation(){
+  if(!S.favSnap) S.favSnap=[...S.liked];
+  const favNovels = S.favSnap.map(novel);
+  const novelRows = favNovels.length ? `<div class="list">${favNovels.map(n=>{const p=S.progress[n.id];return row(n,0,liked(n)?'':'gone').replace('</div><button class="likebtn',`${p?`<div class="meta" style="color:var(--gold)">读到${secTitle(p.section)}</div>`:''}</div><button class="likebtn`)}).join('')}</div>` : `<div class="empty">喜欢的小说，收藏在这里<br><button data-act="nav" data-v="lobby">去看小说</button></div>`;
+  const charGrid = `<div class="cgrid">${['夜航船','白衣客','烛影','南山'].map(x=>`<div class="ccard"><span>${x}</span></div>`).join('')}</div>`;
+  let favBody;
+  if(S.fav==='split'){
+    favBody = `<div class="pills" style="padding-top:0"><button class="pill ${S.favTab==='chars'?'on':''}" data-act="favtab" data-v="chars">角色</button><button class="pill ${S.favTab==='novels'?'on':''}" data-act="favtab" data-v="novels">小说</button></div>`
+      + (S.favTab==='chars'?charGrid:novelRows);
+  } else {
+    favBody = `<div class="grp-h">角色</div>${charGrid}<div class="grp-h">小说</div>${novelRows}`;
+  }
+  return `<div class="scroll" id="pageScroll"><div class="statusbar"></div><div class="cr-h">创作</div><div class="cr-card">创作入口（以线上为准）</div>
+    <div class="space-h">我的空间</div>
+    <div class="space-tabs"><button class="${S.spaceTab==='fav'?'on':''}" data-act="space" data-v="fav">收藏</button><button class="${S.spaceTab==='mine'?'on':''}" data-act="space" data-v="mine">我的创作</button></div>
+    ${S.spaceTab==='fav'?favBody:'<div class="note">我的创作以线上为准</div>'}</div>`;
+}
+
+function render(){
+  if(S.reading) return;
+  const key = S.page==='lobby'?'lobby-'+S.lobbyTab:'creation';
+  screen.innerHTML = (S.page==='lobby'?lobby():creation()) + navBar()
+    + `<div class="mask" id="mask"></div><div class="sheet" id="sheet"><div class="handle"><i></i></div><div class="sbody" id="sbody"></div></div><div class="toast" id="toast"></div>`;
+  const sc = $('#pageScroll'); sc.scrollTop = S.scrollMem[key]||0;
+  sc.addEventListener('scroll',()=>{S.scrollMem[key]=sc.scrollTop});
+  const car = $('#carousel');
+  if(car) car.addEventListener('scroll',()=>{const i=Math.round(car.scrollLeft/(car.firstElementChild.offsetWidth+10)); document.querySelectorAll('#dots i').forEach((d,k)=>d.classList.toggle('on',k===i))});
+  bindSheet();
+  if(S.sheet) openSheet(S.sheet,S.sheetNovel,true);
+}
+
+// —— 面板 ——
+function detailSheet(n){
+  const p=S.progress[n.id], l=liked(n);
+  return `<div class="dtitle">${n.title}</div>
+    <div class="dtags">${n.tags.map(t=>`<span class="tg">${t}</span>`).join('')}</div>
+    <div class="olabel">简介</div><div style="margin-top:6px;font-size:14px;line-height:1.7;color:#d6cbd0">${n.summary}</div>
+    <div class="actions">
+      <button class="btn-main" data-act="read" data-id="${n.id}">${p?`继续阅读 · ${secTitle(p.section)}`:'开始阅读'}</button>
+      <button class="btn-ic ${l?'on':''}" data-act="like" data-id="${n.id}" aria-label="${l?'取消喜欢':'喜欢'}">${l?ICON.heartf:ICON.heart}${likeText(likes(n))}</button>
+    </div>
+    <button class="toc-entry" data-act="toc" data-id="${n.id}"><span>目录 · 共 ${n.chapters} 章</span><span>›</span></button>`;
+}
+function tocSheet(n,cur){return `<h4>目录 · 共 ${n.chapters} 章</h4><ul class="toc" id="toc">${Array.from({length:n.chapters},(_,i)=>`<li class="${i===cur?'cur':''}" data-act="jump" data-id="${n.id}" data-sec="${i}"><span>${secTitle(i)}</span><small>${i===cur?'读到这里':''}</small></li>`).join('')}</ul>`}
+function tagSheet(){return `<div class="tagsheet"><h4>全部标签</h4>${Object.entries(LIB).map(([k,v])=>`<h5>${k}</h5><div class="wrapchips">${v.map(t=>`<button class="chip ${S.tag===t?'on':''}" data-act="pickTag" data-v="${t}">${t}</button>`).join('')}</div>`).join('')}</div>`}
+function settingsSheet(){
+  return `<h4>阅读设置</h4>
+    <div class="setrow"><span>翻页方式</span><div class="ctl">${[['scroll','上下滚动'],['page','左右翻页']].map(([v,l])=>`<button class="${S.set.mode===v?'on':''}" data-act="mode" data-v="${v}">${l}</button>`).join('')}</div></div>
+    <div class="setrow"><span>字号</span><div class="ctl"><button data-act="fs" data-v="-1">A-</button><span style="min-width:28px;text-align:center">${S.set.size}</span><button data-act="fs" data-v="1">A+</button></div></div>
+    <div class="setrow"><span>背景</span><div class="ctl">${Object.entries(THEMES).map(([k,t])=>`<button class="sw ${S.set.theme===k?'on':''}" style="background:${t.bg}" data-act="theme" data-v="${k}" aria-label="${t.name}"></button>`).join('')}</div></div>
+    <div class="setrow" style="border:0"><span>行距</span><div class="ctl">${[[1.6,'紧'],[1.9,'适中'],[2.2,'松']].map(([v,l])=>`<button class="${S.set.lh===v?'on':''}" data-act="lh" data-v="${v}">${l}</button>`).join('')}</div></div>`;
+}
+function openSheet(kind,id,instant){
+  S.sheet=kind; S.sheetNovel=id;
+  const n=id?novel(id):null, body=$('#sbody');
+  body.innerHTML = kind==='detail'?detailSheet(n):kind==='toc'?tocSheet(n,S.reading?S.reading.section:(S.progress[id]?.section??-1)):kind==='tags'?tagSheet():settingsSheet();
+  body.scrollTop=0;
+  const sheet=$('#sheet'), mask=$('#mask');
+  // 设置面板在阅读页上要看得到正文：遮罩调淡
+  mask.style.background = kind==='settings'?'rgba(0,0,0,.08)':'';
+  sheet.style.transform='';
+  if(instant){sheet.classList.add('dragging','show');mask.classList.add('show');sheet.offsetHeight;sheet.classList.remove('dragging')}
+  else requestAnimationFrame(()=>{sheet.classList.add('show');mask.classList.add('show')});
+  if(kind==='toc'){ requestAnimationFrame(()=>{ const cur=body.querySelector('li.cur'); if(cur) body.scrollTop = cur.offsetTop - body.clientHeight/2; }); }
+}
+function closeSheet(){
+  S.sheet=null; S.sheetNovel=null;
+  const sheet=$('#sheet'), mask=$('#mask');
+  if(sheet){sheet.style.transform='';sheet.classList.remove('show')} if(mask) mask.classList.remove('show');
+}
+// 面板：内容在顶部时任意位置下拖收起；跟手；过 1/4 或快速下划收起
+function bindSheet(){
+  const sheet=$('#sheet'), body=$('#sbody');
+  let y0=null, dy=0, t0=0, dragging=false;
+  sheet.addEventListener('pointerdown',e=>{ y0=e.clientY; dy=0; t0=Date.now(); dragging=false; });
+  sheet.addEventListener('pointermove',e=>{
+    if(y0===null) return; const d=e.clientY-y0;
+    if(!dragging && d>6 && body.scrollTop<=0){ dragging=true; sheet.classList.add('dragging'); sheet.setPointerCapture(e.pointerId); }
+    if(dragging){ dy=Math.max(0,d); sheet.style.transform=`translateY(${dy}px)`; }
+  });
+  const end=()=>{ if(y0===null) return; y0=null; if(!dragging) return; sheet.classList.remove('dragging');
+    const fast = dy/(Date.now()-t0) > .6;
+    if(dy > sheet.offsetHeight/4 || (fast && dy>30)) closeSheet(); else sheet.style.transform='';
+    setTimeout(()=>{dragging=false},0); };
+  sheet.addEventListener('pointerup',end); sheet.addEventListener('pointercancel',end);
+  sheet.addEventListener('click',e=>{ if(dragging){e.stopPropagation();e.preventDefault()} },true);
+  $('#mask').addEventListener('click',closeSheet);
+}
+function toast(msg){const t=$('#toast');if(!t)return;t.textContent=msg;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('show'),1600)}
+
+// —— 阅读器 ——
+function openReader(id,section,from){
+  const p=S.progress[id];
+  S.readerFrom = from ?? S.readerFrom;
+  S.reading={id, section: section ?? (p?p.section:0), ratio: section!=null?0:(p?p.ratio:0), page:0};
+  closeSheet(); buildReader(true);
+}
+function buildReader(showChrome){
+  $('#reader')?.remove();
+  const n=novel(S.reading.id), th=THEMES[S.set.theme];
+  const r=document.createElement('div'); r.className='reader'+(showChrome?'':' hide'); r.id='reader';
+  r.style.background=th.bg; r.style.color=th.fg;
+  r.innerHTML = `
+    ${S.set.mode==='scroll'?`<div class="rscrollbox" id="rbox"><div class="rtext" id="rtext"></div></div><div class="edge-hint" id="edge"></div>`:`<div class="rpage" id="rpage"><div class="rcols rtext" id="rcols"></div></div><div class="pinfo"><span id="psec"></span><span id="pnum"></span></div>`}
+    <div class="rtop" style="background:${th.bg}"><button class="ib" data-ract="back">${ICON.back}</button><div style="flex:1;min-width:0"><div class="ttl">${n.title}</div><div class="sec" id="rsec"></div></div><button class="ib" data-ract="like" id="rlike" style="${liked(n)?'color:var(--gold)':''}" aria-label="喜欢">${liked(n)?ICON.heartf:ICON.heart}</button></div>
+    <div class="rbot" style="background:${th.bg}">
+      <div class="nav2"><button data-ract="prev">上一章</button><div class="scrub"><span class="bubble" id="bubble"></span><input type="range" id="scrub" min="0" max="${n.chapters-1}" step="1" value="${S.reading.section}"></div><button data-ract="next">下一章</button></div>
+      <div class="tools"><button data-ract="toc">${ICON.list}目录</button><button data-ract="settings">${ICON.aa}设置</button><button data-ract="night">${ICON.moon}${S.set.theme==='night'?'日间':'夜间'}</button></div>
+    </div>`;
+  screen.insertBefore(r, $('#mask'));
+  const t=$('#rtext')||$('#rcols'); t.style.fontSize=S.set.size+'px'; t.style.lineHeight=S.set.lh;
+  bindScrub(n);
+  if(S.set.mode==='scroll') setupScroll(n); else setupPages(n);
+}
+function bindScrub(n){
+  const sc=$('#scrub'), bub=$('#bubble');
+  const pos=()=>{ const f=n.chapters>1?sc.value/(n.chapters-1):0; bub.style.left=`calc(${f*100}% + ${(0.5-f)*16}px)`; bub.textContent=secTitle(+sc.value); };
+  sc.addEventListener('input',()=>{pos();bub.classList.add('show')});
+  sc.addEventListener('change',()=>{bub.classList.remove('show'); jumpTo(+sc.value)});
+  sc.addEventListener('pointerdown',e=>e.stopPropagation());
+}
+function sectionHTML(i){return `<section data-sec="${i}"><h2>${secTitle(i)}</h2>${secParas(i).map(p=>`<p>${p}</p>`).join('')}</section>`}
+function endMark(n,i){return `<div class="secend">${i<n.chapters-1?'— 下一章自动接上 —':'— 全书完 —'}</div>`}
+function setupScroll(n){
+  const box=$('#rbox'), text=$('#rtext'); let last=S.reading.section;
+  text.innerHTML = sectionHTML(last)+endMark(n,last);
+  const openedAt=Date.now();
+  requestAnimationFrame(()=>{ const sec=text.querySelector('section'); box.scrollTop = sec.offsetTop + sec.offsetHeight*S.reading.ratio - 58; info(); });
+  let lastTop=0;
+  box.addEventListener('scroll',()=>{
+    const dt=box.scrollTop-lastTop; lastTop=box.scrollTop;
+    if(dt>6 && Date.now()-openedAt>400) $('#reader').classList.add('hide');
+    if(box.scrollTop+box.clientHeight > box.scrollHeight-300 && last<n.chapters-1){ last++; text.lastElementChild.remove(); text.insertAdjacentHTML('beforeend',sectionHTML(last)+endMark(n,last)); }
+    info();
+  });
+  box.addEventListener('click',e=>{ if(!e.target.closest('button')) $('#reader').classList.toggle('hide') });
+  function info(){
+    const secs=[...box.querySelectorAll('section')]; let cur=secs[0];
+    for(const s of secs) if(s.offsetTop-58<=box.scrollTop+40) cur=s;
+    const i=+cur.dataset.sec; S.reading.section=i; S.reading.ratio=Math.min(1,Math.max(0,(box.scrollTop+58-cur.offsetTop)/cur.offsetHeight));
+    $('#rsec').textContent=secTitle(i); $('#scrub').value=i;
+  }
+  // 左边缘右滑退出：跟手，没滑够弹回
+  const r=$('#reader'), edge=$('#edge'); let x0=null, dx=0;
+  edge.addEventListener('pointerdown',e=>{x0=e.clientX;dx=0;r.classList.add('dragging');edge.setPointerCapture(e.pointerId)});
+  edge.addEventListener('pointermove',e=>{if(x0===null)return;dx=Math.max(0,e.clientX-x0);r.style.transform=`translateX(${dx}px)`});
+  const end=()=>{if(x0===null)return;x0=null;r.classList.remove('dragging');if(dx>r.offsetWidth/3){r.style.transform=`translateX(100%)`;setTimeout(exitReader,220)}else r.style.transform=''};
+  edge.addEventListener('pointerup',end); edge.addEventListener('pointercancel',end);
+}
+function setupPages(n){
+  const box=$('#rpage'), cols=$('#rcols'), gap=44, w=box.clientWidth-44;
+  cols.style.columnWidth=w+'px';
+  const count=()=>Math.max(1,Math.round((cols.scrollWidth+gap)/(w+gap)));
+  const place=(extra=0)=>{cols.style.transform=`translateX(${-S.reading.page*(w+gap)+extra}px)`};
+  const info=()=>{const c=count(); $('#psec').textContent=secTitle(S.reading.section); $('#pnum').textContent=`${S.reading.page+1} / ${c}`; $('#rsec').textContent=secTitle(S.reading.section); $('#scrub').value=S.reading.section; S.reading.ratio=c>1?S.reading.page/(c-1):0};
+  const load=(i,toEnd)=>{ S.reading.section=i; cols.classList.add('noanim'); cols.innerHTML=sectionHTML(i); requestAnimationFrame(()=>{ const c=count(); S.reading.page = toEnd?c-1:Math.min(c-1,Math.round(S.reading.ratio*(c-1))); place(); info(); requestAnimationFrame(()=>cols.classList.remove('noanim')); }); };
+  const next=()=>{ if(S.reading.page<count()-1){S.reading.page++;place();info()} else if(S.reading.section<n.chapters-1){S.reading.ratio=0;load(S.reading.section+1,false)} else {place();toast('已经是最后一页')} };
+  const prev=()=>{ if(S.reading.page>0){S.reading.page--;place();info()} else if(S.reading.section>0){load(S.reading.section-1,true)} else {place();toast('已经是第一页')} };
+  S._load=load;
+  load(S.reading.section,false);
+  let x0=null,y0=null,dx=0,moved=false;
+  box.addEventListener('pointerdown',e=>{x0=e.clientX;y0=e.clientY;dx=0;moved=false;box.setPointerCapture(e.pointerId)});
+  box.addEventListener('pointermove',e=>{ if(x0===null) return; dx=e.clientX-x0; if(Math.abs(dx)>8 && Math.abs(dx)>Math.abs(e.clientY-y0)){ moved=true; cols.classList.add('noanim'); place(dx); } });
+  box.addEventListener('pointerup',e=>{
+    if(x0===null) return; x0=null; cols.classList.remove('noanim'); const r=$('#reader');
+    if(moved){ if(Math.abs(dx)>w*.18){ dx<0?next():prev() } else place(); r.classList.add('hide'); return; }
+    const rect=box.getBoundingClientRect(), fx=(e.clientX-rect.left)/rect.width;
+    if(fx<.33){prev();r.classList.add('hide')} else if(fx>.67){next();r.classList.add('hide')} else r.classList.toggle('hide');
+  });
+}
+function jumpTo(sec){
+  closeSheet();
+  if(S.set.mode==='scroll'){ S.reading.section=sec; S.reading.ratio=0; buildReader(false); }
+  else { S.reading.ratio=0; S._load(sec,false); }
+}
+function saveProgress(){ const {id,section,ratio}=S.reading; S.progress[id]={section,ratio,at:Date.now()}; }
+function exitReader(){
+  saveProgress(); const id=S.reading.id; S.reading=null; $('#reader')?.remove();
+  render(); if(S.readerFrom==='detail') openSheet('detail',id);
+}
+
+// —— 事件 ——
+screen.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act],[data-ract]'); if(!b) return;
+  const a=b.dataset.act, ra=b.dataset.ract, v=b.dataset.v, id=+b.dataset.id;
+  if(ra){
+    e.stopPropagation(); const n=novel(S.reading.id);
+    if(ra==='back') return goBack();
+    if(ra==='like'){ const on=toggleLike(n.id); b.innerHTML=on?ICON.heartf:ICON.heart; b.style.color=on?'var(--gold)':''; return; }
+    if(ra==='toc') return openSheet('toc',n.id);
+    if(ra==='settings') return openSheet('settings',n.id);
+    if(ra==='night'){ S.set.theme=S.set.theme==='night'?'paper':'night'; saveProgress(); return buildReader(true); }
+    if(ra==='next'||ra==='prev'){ const to=S.reading.section+(ra==='next'?1:-1); if(to<0||to>=n.chapters) return toast(ra==='next'?'已经是最后一章':'已经是第一章'); return jumpTo(to); }
+    return;
+  }
+  if(a==='nav'){ if(v!=='creation') S.favSnap=null; S.page=v; return render(); }
+  if(a==='ltab'){ if(S.lobbyTab===v && v==='novel'){ $('#pageScroll').scrollTo({top:0,behavior:'smooth'}); return; } S.lobbyTab=v; return render(); }
+  if(a==='nlist'){ S.novelList=v; return render(); }
+  if(a==='space'){ S.spaceTab=v; return render(); }
+  if(a==='favtab'){ S.favSnap=null; S.favTab=v; return render(); }
+  if(a==='tag'){ S.tag=v; return render(); }
+  if(a==='alltags') return openSheet('tags');
+  if(a==='pickTag'){ S.tag=v; S.sheet=null; S.scrollMem['lobby-novel']=0; if(S.lib==='tabs') S.novelList='all'; render(); return; }
+  if(a==='open') return openSheet('detail',id);
+  if(a==='toc') return openSheet('toc',id);
+  if(a==='read') return openReader(id,undefined,'detail');
+  if(a==='cont') return openReader(id,undefined,'list');
+  if(a==='jump'){ const sec=+b.dataset.sec; if(S.reading) return jumpTo(sec); return openReader(id,sec,'detail'); }
+  if(a==='like'){ toggleLike(id); if(S.sheet==='detail') openSheet('detail',id,true); refreshPage(); return; }
+  if(a==='mode'){ S.set.mode=v; saveProgress(); buildReader(true); return openSheet('settings',S.reading.id,true); }
+  if(a==='fs'){ S.set.size=Math.min(26,Math.max(14,S.set.size+(+v))); saveProgress(); buildReader(true); return openSheet('settings',S.reading.id,true); }
+  if(a==='lh'){ S.set.lh=+v; saveProgress(); buildReader(true); return openSheet('settings',S.reading.id,true); }
+  if(a==='theme'){ S.set.theme=v; saveProgress(); buildReader(true); return openSheet('settings',S.reading.id,true); }
+});
+function toggleLike(id){ const on=!S.liked.has(id); on?S.liked.add(id):S.liked.delete(id); toast(on?'已喜欢，收进「创作 › 收藏」':'已取消喜欢'); return on; }
+function refreshPage(){ const sc=$('#pageScroll'); if(!sc) return; const top=sc.scrollTop; const tmp=document.createElement('div'); tmp.innerHTML=S.page==='lobby'?lobby():creation(); sc.replaceWith(tmp.firstElementChild); const n=$('#pageScroll'); n.scrollTop=top; const key=S.page==='lobby'?'lobby-'+S.lobbyTab:'creation'; n.addEventListener('scroll',()=>{S.scrollMem[key]=n.scrollTop}); }
+function goBack(){
+  if(S.sheet){ closeSheet(); return; }
+  if(S.reading){ exitReader(); return; }
+  if(S.page==='creation'){ S.favSnap=null; S.page='lobby'; render(); return; }
+  toast('已在秘境首页');
+}
+$('#tgBack').addEventListener('click',goBack);
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') goBack(); });
+$('#reset').addEventListener('click',()=>{ Object.assign(S,{page:'lobby',lobbyTab:'novel',novelList:'hot',tag:'全部',favTab:'novels',spaceTab:'fav',sheet:null,sheetNovel:null,scrollMem:{},liked:new Set([2,3,5]),favSnap:null,progress:{},reading:null,readerFrom:null}); S.set.mode='scroll'; $('#reader')?.remove(); render(); });
+render();
+</script>
+</body>
+</html>
