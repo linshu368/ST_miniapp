@@ -7,7 +7,7 @@ import type { NovelSummary } from '@miniapp/shared';
 import { useNovelDetailQuery } from '@/lib/api/novels';
 import { cn } from '@/lib/utils';
 import { NovelSheet } from './novel-sheet';
-import { NovelLikeButton, NovelTags } from './novel-row';
+import { NovelLikeButton, NovelTagChips } from './novel-row';
 
 /** 点书卡弹出：书名、标签、简介、开始 / 继续阅读、喜欢、目录。列表数据先画，章数与进度随后补齐。 */
 export function NovelDetailSheet({
@@ -41,8 +41,8 @@ export function NovelDetailSheet({
       {merged && view === 'detail' ? (
         <div>
           <h2 className="font-serif text-xl font-bold leading-snug">{merged.title}</h2>
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            <NovelTags tags={merged.tags} max={12} />
+          <div className="mt-3">
+            <NovelTagChips tags={merged.tags} />
           </div>
           <p className="mt-4 text-xs text-muted-foreground">简介</p>
           <p className="mt-1.5 text-sm leading-relaxed text-foreground/85">{merged.summary}…</p>

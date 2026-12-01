@@ -158,7 +158,7 @@ export function NovelLibrary() {
         <NovelContinueCard item={first.continue_reading} onContinue={(id) => read(id)} />
       ) : null}
       {!q && first?.hot?.length ? <NovelHotCarousel novels={first.hot} onOpen={setOpened} /> : null}
-      <h2 className="mx-4 mt-4 text-[15px] font-semibold">{q ? '搜索结果' : '全部小说'}</h2>
+      <h2 className="mx-4 mt-7 text-[15px] font-semibold">{q ? '搜索结果' : '全部小说'}</h2>
       {!q ? (
         <NovelTagBar
           tag={tag}

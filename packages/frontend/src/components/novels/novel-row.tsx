@@ -1,6 +1,7 @@
 'use client';
 
 import { Heart } from 'lucide-react';
+import { Fragment } from 'react';
 import { formatNovelLikeCount, type NovelSummary } from '@miniapp/shared';
 
 import { useNovelLike } from '@/lib/api/novels';
@@ -45,8 +46,31 @@ export function NovelLikeButton({
   );
 }
 
-/** 标签一行；筛选中的标签排到最前并高亮，免得它被截掉、看起来像没筛对 */
-export function NovelTags({
+function orderTags(tags: readonly string[], highlight?: string | null) {
+  return highlight && tags.includes(highlight)
+    ? [highlight, ...tags.filter((t) => t !== highlight)]
+    : [...tags];
+}
+
+/** 详情里的标签：小块、可换行，全部显示 */
+export function NovelTagChips({ tags }: { tags: readonly string[] }) {
+  if (!tags.length) return null;
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {tags.map((tag) => (
+        <span
+          key={tag}
+          className="rounded px-1.5 py-px text-[11px] text-muted-foreground bg-foreground/[0.06]"
+        >
+          {tag}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** 列表里的标签：一行淡色文字，用点隔开；筛选中的标签排到最前并高亮，免得被截掉、看起来像没筛对 */
+function NovelTagLine({
   tags,
   max,
   highlight,
@@ -56,30 +80,25 @@ export function NovelTags({
   highlight?: string | null;
 }) {
   if (!tags.length) return null;
-  const ordered =
-    highlight && tags.includes(highlight)
-      ? [highlight, ...tags.filter((t) => t !== highlight)]
-      : tags;
   return (
-    <div className="flex gap-1.5 overflow-hidden">
-      {ordered.slice(0, max).map((tag) => (
-        <span
-          key={tag}
-          className={cn(
-            'shrink-0 rounded px-1.5 py-px text-[11px]',
-            tag === highlight
-              ? 'bg-primary/15 text-primary'
-              : 'bg-foreground/[0.06] text-muted-foreground'
-          )}
-        >
-          {tag}
-        </span>
-      ))}
-    </div>
+    <span className="block truncate text-xs text-muted-foreground">
+      {orderTags(tags, highlight)
+        .slice(0, max)
+        .map((tag, i) => (
+          <Fragment key={tag}>
+            {i ? (
+              <span className="mx-1.5 opacity-50" aria-hidden>
+                ·
+              </span>
+            ) : null}
+            <span className={tag === highlight ? 'text-primary' : undefined}>{tag}</span>
+          </Fragment>
+        ))}
+    </span>
   );
 }
 
-/** 书单一行：书名一行、简介两行、标签一行，右侧喜欢按钮 */
+/** 书单一行：书名、一行标签，右侧喜欢按钮。简介只在详情里出现，列表保持清爽。 */
 export function NovelRow({
   novel,
   rank,
@@ -94,6 +113,7 @@ export function NovelRow({
   rank?: number;
   showLikeCount?: boolean;
   dimmed?: boolean;
+  /** 热门榜：书名只占一行，行距收紧 */
   compact?: boolean;
   highlightTag?: string | null;
   onOpen: (novel: NovelSummary) => void;
@@ -104,15 +124,16 @@ export function NovelRow({
       role="group"
       aria-label={novel.title}
       className={cn(
-        'flex w-full items-start gap-3 border-b border-foreground/[0.05] py-3 transition-opacity last:border-b-0',
+        'flex w-full items-center gap-3 border-b border-foreground/[0.04] transition-opacity last:border-b-0',
+        compact ? 'py-3' : 'py-4',
         dimmed && 'opacity-40'
       )}
     >
       {rank ? (
         <span
           className={cn(
-            'w-6 shrink-0 pt-0.5 text-center font-serif text-lg font-bold leading-tight',
-            rank <= 3 ? 'text-primary' : 'text-muted-foreground/70'
+            'w-5 shrink-0 text-center font-serif text-base font-bold',
+            rank <= 3 ? 'text-primary' : 'text-muted-foreground/60'
           )}
         >
           {rank}
@@ -123,21 +144,18 @@ export function NovelRow({
         onClick={() => onOpen(novel)}
         className="flex min-w-0 flex-1 flex-col gap-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <span className="truncate font-serif text-base font-bold leading-snug text-foreground">
-          {novel.title}
-        </span>
         <span
           className={cn(
-            'text-[13px] leading-relaxed text-foreground/70',
-            compact ? 'line-clamp-1 text-xs' : 'line-clamp-2'
+            'font-serif text-base font-bold leading-snug text-foreground',
+            compact ? 'truncate' : 'line-clamp-2'
           )}
         >
-          {novel.summary}
+          {novel.title}
         </span>
-        <NovelTags tags={novel.tags} max={rank ? 3 : 4} highlight={highlightTag} />
+        <NovelTagLine tags={novel.tags} max={rank ? 3 : 5} highlight={highlightTag} />
         {extra}
       </button>
-      <NovelLikeButton novel={novel} showCount={showLikeCount} className="-mr-2 self-center" />
+      <NovelLikeButton novel={novel} showCount={showLikeCount} className="-mr-2" />
     </div>
   );
 }

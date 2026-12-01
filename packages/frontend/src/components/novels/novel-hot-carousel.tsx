@@ -23,7 +23,7 @@ export function NovelHotCarousel({
     novels.slice(i * PAGE, i * PAGE + PAGE)
   );
   return (
-    <section aria-label="热门榜" className="pt-3">
+    <section aria-label="热门榜" className="pt-6">
       <h2 className="flex items-baseline gap-2 px-4 text-[15px] font-semibold">
         热门榜 <small className="text-[11px] font-normal text-muted-foreground">每 3 天更新</small>
       </h2>
@@ -34,12 +34,12 @@ export function NovelHotCarousel({
           const width = (el.firstElementChild as HTMLElement | null)?.offsetWidth ?? el.clientWidth;
           setPage(Math.round(el.scrollLeft / (width + 10)));
         }}
-        className="mt-2 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="mt-2.5 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {pages.map((items, p) => (
           <div
             key={p}
-            className="w-[86%] shrink-0 snap-start rounded-2xl border border-border bg-card px-3.5"
+            className="w-[86%] shrink-0 snap-start rounded-2xl border border-border bg-card px-4 py-1"
           >
             {items.map((novel, i) => (
               <NovelRow
@@ -87,7 +87,7 @@ export function NovelContinueCard({
     <button
       type="button"
       onClick={() => onContinue(novel.id)}
-      className="mx-4 mt-3 flex w-[calc(100%-2rem)] items-center gap-3 rounded-2xl border border-border bg-card px-3.5 py-3 text-left active:opacity-90"
+      className="mx-4 mt-4 flex w-[calc(100%-2rem)] items-center gap-3 rounded-2xl border border-border bg-card px-3.5 py-3 text-left active:opacity-90"
     >
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[13px] font-semibold">继续阅读 · {novel.title}</span>
