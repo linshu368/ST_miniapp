@@ -277,6 +277,7 @@ export const scenarios = {
   'free-zone-vip-member': { ...FREE_ZONE_SCENARIOS['free-zone-vip-member'], path: '/profile' },
   messages: { ...MESSAGE_CENTER_SCENARIOS.messages, path: '/profile/messages' },
   novels: { ...NOVEL_SCENARIOS.novels, path: '/novels' },
+  'novels-paywall': { ...NOVEL_SCENARIOS['novels-paywall'], path: '/novels' },
   'novels-error': { ...NOVEL_SCENARIOS['novels-error'], path: '/novels' },
   'memory-panel': {
     ...MEMORY_PANEL_SCENARIOS['memory-panel'],

@@ -22,4 +22,11 @@ export interface ReaderViewProps {
   /** 跳到某一章开头 */
   onJump: (chapter: number) => void;
   onNotice: (message: string) => void;
+  /** 付费书只能试读时才有：试读末尾显示入口，读到末尾通知一次（自动弹解锁弹窗） */
+  paywall: ReaderPaywall | null;
+}
+
+export interface ReaderPaywall {
+  open: () => void;
+  reachedEnd: () => void;
 }

@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-import { useNovelChapterQuery } from '@/lib/api/novels';
-import type { ReaderViewProps } from './reader-types';
+import { isNovelLockedError, useNovelChapterQuery } from '@/lib/api/novels';
+import { TRIAL_FADE, TrialEnd } from './novel-paywall';
+import type { ReaderPaywall, ReaderViewProps } from './reader-types';
 
 const TOP_PAD = 64;
 const LOAD_AHEAD_PX = 1_200;
@@ -13,10 +14,12 @@ function ScrollChapter({
   novelId,
   no,
   onLoaded,
+  paywall,
 }: {
   novelId: string;
   no: number;
   onLoaded: (no: number) => void;
+  paywall: ReaderPaywall | null;
 }) {
   const chapter = useNovelChapterQuery(novelId, no);
   const loaded = Boolean(chapter.data);
@@ -27,11 +30,15 @@ function ScrollChapter({
     <section data-chapter={no} className="min-h-[60vh]">
       <h2 className="mb-5 mt-2 text-[1.15em] font-bold tracking-wide">第 {no} 章</h2>
       {chapter.data ? (
-        chapter.data.paragraphs.map((text, i) => (
-          <p key={i} className="mb-[0.9em] indent-[2em]">
-            {text}
-          </p>
-        ))
+        <div className={chapter.data.trial ? TRIAL_FADE : undefined}>
+          {chapter.data.paragraphs.map((text, i) => (
+            <p key={i} className="mb-[0.9em] indent-[2em]">
+              {text}
+            </p>
+          ))}
+        </div>
+      ) : isNovelLockedError(chapter.error) && paywall ? (
+        <TrialEnd onOpen={paywall.open} />
       ) : chapter.isError ? (
         <div className="py-10 text-center text-sm opacity-70">
           <p>这一章没能加载</p>
@@ -65,9 +72,41 @@ function PrevChapter({ no, onJump }: { no: number; onJump: (chapter: number) => 
   );
 }
 
-/** 底部：没读完提示自动接下一章；读完给返回 */
-function ScrollEnd({ finished, onExit }: { finished: boolean; onExit: () => void }) {
+/** 试读末尾：出现在视野里时通知一次（自动弹解锁弹窗） */
+function ScrollTrialEnd({ paywall }: { paywall: ReaderPaywall }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const { reachedEnd } = paywall;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) reachedEnd();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [reachedEnd]);
+  return (
+    <div ref={ref}>
+      <TrialEnd onOpen={paywall.open} />
+    </div>
+  );
+}
+
+/** 底部：没读完提示自动接下一章；读完给返回；只能试读时换成解锁入口 */
+function ScrollEnd({
+  finished,
+  loaded,
+  onExit,
+  paywall,
+}: {
+  finished: boolean;
+  /** 最后一章已加载：试读入口要等正文出来，否则一打开就在视野里、立刻弹窗 */
+  loaded: boolean;
+  onExit: () => void;
+  paywall: ReaderPaywall | null;
+}) {
   if (!finished) return <p className="py-9 text-center text-xs opacity-50">— 下一章自动接上 —</p>;
+  if (paywall) return loaded ? <ScrollTrialEnd paywall={paywall} /> : null;
   return (
     <div className="flex flex-col items-center gap-4 py-9 text-xs">
       <p className="opacity-50">— 全书完 —</p>
@@ -125,6 +164,18 @@ function useEdgeSwipe(root: React.RefObject<HTMLDivElement | null>, onExit: () =
   }, [root, onExit]);
 }
 
+/** 视野顶部所在的章与章内位置（0–1） */
+function readLocation(el: HTMLElement): { chapter: number; position: number } | null {
+  const sections = el.querySelectorAll<HTMLElement>('[data-chapter]');
+  let current: HTMLElement | null = null;
+  for (const section of sections)
+    if (section.offsetTop - TOP_PAD <= el.scrollTop + 40) current = section;
+  current ??= sections[0] ?? null;
+  if (!current) return null;
+  const position = (el.scrollTop + TOP_PAD - current.offsetTop) / current.offsetHeight;
+  return { chapter: Number(current.dataset.chapter), position: Math.min(1, Math.max(0, position)) };
+}
+
 /** 上下滚动：一章读完自动接下一章 */
 export function ReaderScrollView(props: ReaderViewProps) {
   const {
@@ -137,6 +188,7 @@ export function ReaderScrollView(props: ReaderViewProps) {
     onTapCenter,
     onExit,
     onJump,
+    paywall,
   } = props;
   const box = useRef<HTMLDivElement>(null);
   const [range, setRange] = useState({ first: start.chapter, last: start.chapter });
@@ -176,9 +228,11 @@ export function ReaderScrollView(props: ReaderViewProps) {
     if (loadedRef.current.has(lastLocation.current.chapter)) restore(lastLocation.current.chapter);
   }, [restore, settings.fontSize, settings.lineHeight]);
 
+  const [lastLoaded, setLastLoaded] = useState(0);
   const onLoaded = useCallback(
     (no: number) => {
       loadedRef.current.add(no);
+      setLastLoaded((n) => Math.max(n, no));
       restore(no);
     },
     [restore]
@@ -190,19 +244,10 @@ export function ReaderScrollView(props: ReaderViewProps) {
     let lastTop = el.scrollTop;
     let frame = 0;
     const measure = () => {
-      const sections = el.querySelectorAll<HTMLElement>('[data-chapter]');
-      let current: HTMLElement | null = null;
-      for (const section of sections)
-        if (section.offsetTop - TOP_PAD <= el.scrollTop + 40) current = section;
-      current ??= sections[0] ?? null;
-      if (current) {
-        const no = Number(current.dataset.chapter);
-        const position = Math.min(
-          1,
-          Math.max(0, (el.scrollTop + TOP_PAD - current.offsetTop) / current.offsetHeight)
-        );
-        lastLocation.current = { chapter: no, position };
-        onLocation(no, position);
+      const at = readLocation(el);
+      if (at) {
+        lastLocation.current = at;
+        onLocation(at.chapter, at.position);
       }
       setRange((r) =>
         el.scrollHeight - el.scrollTop - el.clientHeight < LOAD_AHEAD_PX &&
@@ -238,9 +283,14 @@ export function ReaderScrollView(props: ReaderViewProps) {
     >
       {range.first > 1 ? <PrevChapter no={range.first - 1} onJump={onJump} /> : null}
       {chapters.map((no) => (
-        <ScrollChapter key={no} novelId={novelId} no={no} onLoaded={onLoaded} />
+        <ScrollChapter key={no} novelId={novelId} no={no} onLoaded={onLoaded} paywall={paywall} />
       ))}
-      <ScrollEnd finished={range.last >= chapterCount} onExit={onExit} />
+      <ScrollEnd
+        finished={range.last >= chapterCount}
+        loaded={lastLoaded >= chapterCount}
+        onExit={onExit}
+        paywall={paywall}
+      />
     </div>
   );
 }

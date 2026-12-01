@@ -4,15 +4,20 @@
  * - 只含上架小说的展示字段与排序输入（全库 1 万本约 4MB）。
  * - 首个请求等待加载（最多 12s）；之后过期（10 分钟）先用旧快照、后台刷新，刷新失败保留旧快照。
  * - 本站喜欢数每次刷新时聚合；本进程内的喜欢写入立即修正计数，其他副本最多晚 10 分钟。
- * - 运营配置 novel_feed_config 随快照一起读；没配或配坏用默认值并 warn。
+ * - 运营配置 novel_feed_config / novel_paywall_config 随快照一起读；没配或配坏用默认值（读失败沿用上次）并 warn。
  */
 import {
   DEFAULT_NOVEL_FEED_CONFIG,
+  DEFAULT_NOVEL_PAYWALL_CONFIG,
   NOVEL_FEED_CONFIG_KEY,
+  NOVEL_PAYWALL_CONFIG_KEY,
   NOVEL_TAGS,
   NovelFeedConfigSchema,
+  NovelPaywallConfigSchema,
   type NovelFeedConfig,
+  type NovelPaywallConfig,
 } from '@miniapp/shared';
+import type { z } from 'zod';
 import { prisma } from '../../lib/db.js';
 import { createLogger } from '../../lib/logger.js';
 import { fetchRuntimeConfigEntry } from '../../platform/runtime-config.js';
@@ -30,6 +35,7 @@ export interface CatalogNovel {
   tags: string[];
   stars: number;
   chapterCount: number;
+  charCount: number;
 }
 
 export interface CatalogSnapshot {
@@ -39,6 +45,7 @@ export interface CatalogSnapshot {
   platformLikes: Int32Array;
   weights: Float64Array;
   config: NovelFeedConfig;
+  paywall: NovelPaywallConfig;
   /** 标签库内的标签按上架小说数从多到少 */
   topTags: string[];
   loadedAt: number;
@@ -52,6 +59,7 @@ interface NovelRow {
   tags: string[];
   source_star_count: number;
   chapter_count: number;
+  char_count: number;
 }
 
 export class NovelCatalogUnavailableError extends Error {}
@@ -73,26 +81,27 @@ export async function withDeadline<T>(work: PromiseLike<T>, ms: number, label: s
   }
 }
 
-async function readConfig(): Promise<NovelFeedConfig> {
+/** 读一个托管配置：没配 → 默认值；配坏 → 默认值并 warn；读失败 → 沿用上次（没有上次用默认值）并 warn */
+async function readConfig<T>(
+  key: string,
+  schema: z.ZodType<T>,
+  fallback: T,
+  previous: T | undefined
+): Promise<T> {
   try {
-    const entry = await fetchRuntimeConfigEntry(
-      NOVEL_FEED_CONFIG_KEY,
-      AbortSignal.timeout(CONFIG_READ_MS)
-    );
-    if (!entry) return DEFAULT_NOVEL_FEED_CONFIG;
-    const parsed = NovelFeedConfigSchema.safeParse(entry.value);
+    const entry = await fetchRuntimeConfigEntry(key, AbortSignal.timeout(CONFIG_READ_MS));
+    if (!entry) return fallback;
+    const parsed = schema.safeParse(entry.value);
     if (parsed.success) return parsed.data;
     logger.warn(
-      { event: 'novels.config.invalid', config_version: entry.version },
-      'novel_feed_config 配坏，使用默认值'
+      { event: 'novels.config.invalid', config_key: key, config_version: entry.version },
+      `${key} 配坏，使用默认值`
     );
+    return fallback;
   } catch (err) {
-    logger.warn(
-      { event: 'novels.config.read_failed', err },
-      'novel_feed_config 读取失败，使用默认值'
-    );
+    logger.warn({ event: 'novels.config.read_failed', config_key: key, err }, `${key} 读取失败`);
   }
-  return current?.config ?? DEFAULT_NOVEL_FEED_CONFIG;
+  return previous ?? fallback;
 }
 
 function build(
@@ -107,6 +116,7 @@ function build(
     tags: row.tags,
     stars: row.source_star_count,
     chapterCount: row.chapter_count,
+    charCount: row.char_count,
   }));
   const index = new Map(novels.map((novel, i) => [novel.id, i]));
   const platformLikes = new Int32Array(novels.length);
@@ -128,15 +138,26 @@ function build(
 
 async function load(): Promise<CatalogSnapshot> {
   const started = performance.now();
-  const [rows, likeRows, config] = await withDeadline(
+  const [rows, likeRows, config, paywall] = await withDeadline(
     Promise.all([
       prisma.$queryRaw<NovelRow[]>`
-        SELECT id::text AS id, title, summary, tags, source_star_count, chapter_count
+        SELECT id::text AS id, title, summary, tags, source_star_count, chapter_count, char_count
           FROM app_core.novels WHERE status = 'listed'`,
       prisma.$queryRaw<Array<{ novel_id: string; n: number }>>`
         SELECT novel_id::text AS novel_id, count(*)::int AS n
           FROM features.novel_likes GROUP BY novel_id`,
-      readConfig(),
+      readConfig(
+        NOVEL_FEED_CONFIG_KEY,
+        NovelFeedConfigSchema,
+        DEFAULT_NOVEL_FEED_CONFIG,
+        current?.config
+      ),
+      readConfig(
+        NOVEL_PAYWALL_CONFIG_KEY,
+        NovelPaywallConfigSchema,
+        DEFAULT_NOVEL_PAYWALL_CONFIG,
+        current?.paywall
+      ),
     ]),
     LOAD_BUDGET_MS,
     'novel catalog load'
@@ -144,6 +165,7 @@ async function load(): Promise<CatalogSnapshot> {
   const snapshot: CatalogSnapshot = {
     ...build(rows, likeRows, config),
     config,
+    paywall,
     loadedAt: Date.now(),
     hot: null,
   };

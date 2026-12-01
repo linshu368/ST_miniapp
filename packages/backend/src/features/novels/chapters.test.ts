@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { chapterFingerprint, openingSummary, splitChapters, verifyChapters } from './chapters.js';
+import {
+  chapterFingerprint,
+  openingSummary,
+  splitChapters,
+  trialParagraphs,
+  verifyChapters,
+} from './chapters.js';
 
 const para = (n: number, ch = '字') => `${ch.repeat(n - 1)}。`;
 
@@ -78,5 +84,37 @@ describe('chapterFingerprint', () => {
   it('changes when the chapter boundaries change', () => {
     expect(chapterFingerprint(['ab', 'c'])).not.toBe(chapterFingerprint(['a', 'bc']));
     expect(chapterFingerprint(['ab', 'c'])).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe('trialParagraphs', () => {
+  it('gives whole paragraphs while they fit and never exceeds the limit', () => {
+    const paragraphs = [para(600), para(600), para(600)];
+    const trial = trialParagraphs(paragraphs, 1500);
+    expect(trial.paragraphs).toEqual([para(600), para(600)]);
+    expect(trial.chars).toBe(1200);
+  });
+
+  it('cuts the next paragraph at a sentence end when too little was given', () => {
+    const long = `${'甲'.repeat(299)}。${'乙'.repeat(299)}。${'丙'.repeat(2000)}`;
+    const trial = trialParagraphs([para(200), long], 1500);
+    expect(trial.paragraphs[1]).toBe(`${'甲'.repeat(299)}。${'乙'.repeat(299)}。`);
+    expect(trial.chars).toBe(800);
+    expect(trial.chars).toBeLessThanOrEqual(1500);
+  });
+
+  it('hard-cuts a single paragraph without sentence ends, keeping surrogate pairs whole', () => {
+    const emoji = '😀'; // 2 UTF-16 units
+    const text = `${'字'.repeat(9)}${emoji}${'字'.repeat(100)}`;
+    const trial = trialParagraphs([text], 10);
+    expect(trial.paragraphs).toEqual(['字'.repeat(9)]);
+    expect(trial.chars).toBe(9);
+  });
+
+  it('returns everything when the chapter is shorter than the limit', () => {
+    const trial = trialParagraphs([para(100), para(100)], 1500);
+    expect(trial.paragraphs).toHaveLength(2);
+    expect(trial.chars).toBe(200);
+    expect(trialParagraphs([], 1500)).toEqual({ paragraphs: [], chars: 0 });
   });
 });

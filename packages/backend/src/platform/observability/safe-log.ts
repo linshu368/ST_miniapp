@@ -33,6 +33,9 @@ const TEXT_FIELDS = new Set([
   'service',
   'event_name',
   'public_error_code',
+  // 小说付费墙：阅读权限（free / trial / vip / unlocked）、出错的配置 key
+  'access',
+  'config_key',
   'code',
   'errorClass',
   'eventKind',
@@ -124,10 +127,14 @@ const NUMBER_FIELDS = new Set([
   'totalChars',
   'removedTurns',
   'removedChars',
-  // 小说：章号、正文字数、列表偏移
+  // 小说：章号、正文字数、列表偏移；付费墙试读字数与解锁扣费（星尘，专项 / 通用拆分）
   'chapter_no',
   'body_chars',
   'page_offset',
+  'trial_chars',
+  'charged_credits',
+  'main_credits',
+  'bonus_credits',
 ]);
 const BOOLEAN_FIELDS = new Set([
   'outcome_known',

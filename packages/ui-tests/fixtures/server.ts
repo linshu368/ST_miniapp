@@ -6,7 +6,7 @@ import { createChatFeedbackFixture } from './chat-feedback.js';
 import { createChatFolderFixture, makeFolderSessionSamples } from './chat-folders.js';
 import { createGrowthPromptFixture } from './growth-prompts.js';
 import { createMessageCenterFixture } from './message-center.js';
-import { createNovelFixture, NOVEL_NOT_FOUND } from './novels.js';
+import { createNovelFixture, NOVEL_LOCKED, NOVEL_NOT_FOUND } from './novels.js';
 import { createChatToolsFixture } from './chat-tools.js';
 import { createMemoryPanelFixture, MemoryPanelFailure } from './memory-panel.js';
 import { randomUUID } from 'node:crypto';
@@ -1149,6 +1149,10 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         const novelResult = novels.handle(method, path, url, body);
         if (novelResult === NOVEL_NOT_FOUND) {
           fail(res, 404, 'NOT_FOUND', '这本书已下架');
+          return;
+        }
+        if (novelResult === NOVEL_LOCKED) {
+          fail(res, 403, 'NOVEL_LOCKED', '开通 VIP 或解锁后继续阅读');
           return;
         }
         if (novelResult !== undefined) {
