@@ -14,10 +14,13 @@ export function NovelDetailSheet({
   novel,
   onClose,
   onRead,
+  onTag,
 }: {
   novel: NovelSummary | null;
   onClose: () => void;
   onRead: (id: string, chapterNo?: number) => void;
+  /** 点标签：看这个标签下的小说 */
+  onTag?: (tag: string) => void;
 }) {
   const [view, setView] = useState<'detail' | 'toc'>('detail');
   const [shown, setShown] = useState<NovelSummary | null>(novel);
@@ -42,7 +45,7 @@ export function NovelDetailSheet({
         <div>
           <h2 className="font-serif text-xl font-bold leading-snug">{merged.title}</h2>
           <div className="mt-3">
-            <NovelTagChips tags={merged.tags} />
+            <NovelTagChips tags={merged.tags} onPick={onTag} />
           </div>
           <p className="mt-4 text-xs text-muted-foreground">简介</p>
           <p className="mt-1.5 text-sm leading-relaxed text-foreground/85">{merged.summary}…</p>

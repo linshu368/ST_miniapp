@@ -17,7 +17,10 @@ export function NovelShellSkeleton() {
 
 export function NovelHeaderFrame({ children }: { children?: React.ReactNode }) {
   return (
-    <header className="sticky top-0 z-30 w-full shrink-0 border-b border-border/70 bg-background pb-1 pt-[calc(0.5rem+env(safe-area-inset-top))]">
+    <header
+      data-novel-header
+      className="sticky top-0 z-30 w-full shrink-0 border-b border-border/70 bg-background pb-1 pt-[calc(0.5rem+env(safe-area-inset-top))]"
+    >
       <div className="mx-auto flex w-full max-w-screen-xl px-4 sm:px-6 lg:px-8">
         <h1 className="relative flex min-h-11 min-w-16 items-center justify-center px-4 pb-2 text-sm font-semibold text-primary">
           小说

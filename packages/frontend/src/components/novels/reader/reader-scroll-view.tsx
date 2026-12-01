@@ -52,6 +52,36 @@ function ScrollChapter({
   );
 }
 
+/** 从中间某章开始读时，往上翻到头能回到上一章 */
+function PrevChapter({ no, onJump }: { no: number; onJump: (chapter: number) => void }) {
+  return (
+    <button
+      type="button"
+      onClick={() => onJump(no)}
+      className="mb-6 flex min-h-11 w-full items-center justify-center rounded-xl border border-current/20 text-sm opacity-70"
+    >
+      阅读上一章 · 第 {no} 章
+    </button>
+  );
+}
+
+/** 底部：没读完提示自动接下一章；读完给返回 */
+function ScrollEnd({ finished, onExit }: { finished: boolean; onExit: () => void }) {
+  if (!finished) return <p className="py-9 text-center text-xs opacity-50">— 下一章自动接上 —</p>;
+  return (
+    <div className="flex flex-col items-center gap-4 py-9 text-xs">
+      <p className="opacity-50">— 全书完 —</p>
+      <button
+        type="button"
+        onClick={onExit}
+        className="min-h-11 rounded-xl border border-current/30 px-6 text-sm"
+      >
+        返回
+      </button>
+    </div>
+  );
+}
+
 /** 左边缘右滑退出：跟手，过三分之一宽度退出，否则弹回 */
 function useEdgeSwipe(root: React.RefObject<HTMLDivElement | null>, onExit: () => void) {
   useEffect(() => {
@@ -97,8 +127,17 @@ function useEdgeSwipe(root: React.RefObject<HTMLDivElement | null>, onExit: () =
 
 /** 上下滚动：一章读完自动接下一章 */
 export function ReaderScrollView(props: ReaderViewProps) {
-  const { novelId, chapterCount, start, settings, onLocation, onReading, onTapCenter, onExit } =
-    props;
+  const {
+    novelId,
+    chapterCount,
+    start,
+    settings,
+    onLocation,
+    onReading,
+    onTapCenter,
+    onExit,
+    onJump,
+  } = props;
   const box = useRef<HTMLDivElement>(null);
   const [range, setRange] = useState({ first: start.chapter, last: start.chapter });
   const loadedRef = useRef(new Set<number>());
@@ -197,12 +236,11 @@ export function ReaderScrollView(props: ReaderViewProps) {
       className="absolute inset-0 overflow-y-auto overscroll-contain px-[22px] pb-32 pt-16 text-justify font-serif [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       style={{ fontSize: settings.fontSize, lineHeight: settings.lineHeight }}
     >
+      {range.first > 1 ? <PrevChapter no={range.first - 1} onJump={onJump} /> : null}
       {chapters.map((no) => (
         <ScrollChapter key={no} novelId={novelId} no={no} onLoaded={onLoaded} />
       ))}
-      <p className="py-9 text-center text-xs opacity-50">
-        {range.last >= chapterCount ? '— 全书完 —' : '— 下一章自动接上 —'}
-      </p>
+      <ScrollEnd finished={range.last >= chapterCount} onExit={onExit} />
     </div>
   );
 }
