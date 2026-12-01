@@ -21,7 +21,6 @@ export type AdminViewKey =
   | 'reply_style_options'
   | 'vip_strategy'
   | 'text_postprocess'
-  | 'characters'
   | 'announcements'
   | 'releases';
 
@@ -90,7 +89,6 @@ export function resolveAdminMenuSelection(key: string): {
     key === 'platform_instructions' ||
     key === 'vip_strategy' ||
     key === 'text_postprocess' ||
-    key === 'characters' ||
     key === 'announcements' ||
     key === 'releases'
   ) {

@@ -115,10 +115,6 @@ export function getAdminApiUrl(environment: AdminEnvironment): string {
   return apiUrl;
 }
 
-export function getAdminSupabaseUrl(environment: AdminEnvironment): string {
-  return configs[environment].url.replace(/\/+$/, '');
-}
-
 export async function checkAdminApiReachability(
   environment: AdminEnvironment,
   fetchImpl: typeof fetch = fetch

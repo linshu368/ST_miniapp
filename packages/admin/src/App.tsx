@@ -36,13 +36,11 @@ import { LoginPage } from './components/LoginPage';
 import { AdminApiProvider } from './lib/adminApiContext';
 import { ConfigValueEditor } from './components/ConfigValueEditor';
 import { findDuplicateOpenRouterAssignments } from './components/ModelCatalogEditor';
-import { CharacterCardsView } from './components/CharacterCardsView';
 import { AnnouncementsView } from './components/AnnouncementsView';
 import { InviteProgramView } from './components/InviteProgramView';
 import { VipStrategyView } from './components/VipStrategyView';
 import {
   discardDraft,
-  getCharacters,
   getCurrentAdmin,
   getDrafts,
   getManagedConfigs,
@@ -53,7 +51,6 @@ import {
   testCreatorCharacterReview,
   uploadInvitePoster,
   type AdminUser,
-  type CharacterCard,
   type ConfigDraft,
   type ConfigRelease,
   type ManagedConfig,
@@ -359,9 +356,6 @@ function AdminWorkspace(props: {
   const [configs, setConfigs] = useState<ManagedConfig[]>([]);
   const [drafts, setDrafts] = useState<ConfigDraft[]>([]);
   const [releases, setReleases] = useState<ConfigRelease[]>([]);
-  const [characters, setCharacters] = useState<CharacterCard[]>([]);
-  const [charactersLoading, setCharactersLoading] = useState(false);
-  const [charactersError, setCharactersError] = useState<string | null>(null);
   const [workingValue, setWorkingValue] = useState<unknown>(
     configMetadata.llm_model_catalog.defaultValue
   );
@@ -436,22 +430,6 @@ function AdminWorkspace(props: {
   useEffect(() => {
     void reload();
   }, [reload]);
-
-  const reloadCharacters = useCallback(async () => {
-    setCharactersLoading(true);
-    setCharactersError(null);
-    try {
-      setCharacters(await getCharacters(props.client));
-    } catch (error) {
-      setCharactersError(error instanceof Error ? error.message : '角色卡加载失败');
-    } finally {
-      setCharactersLoading(false);
-    }
-  }, [props.client]);
-
-  useEffect(() => {
-    if (view === 'characters') void reloadCharacters();
-  }, [reloadCharacters, view]);
 
   const reloadProviderDirectory = useCallback(
     async (provider: LlmModelProvider, forceRefresh = false) => {
@@ -1069,16 +1047,6 @@ function AdminWorkspace(props: {
             <div className="content-loading">
               <Spin />
             </div>
-          ) : view === 'characters' ? (
-            <CharacterCardsView
-              client={props.client}
-              characters={characters}
-              environment={props.environment}
-              loading={charactersLoading}
-              error={charactersError}
-              canWrite={canWrite}
-              onRefresh={reloadCharacters}
-            />
           ) : view === 'announcements' ? (
             <AnnouncementsView
               client={props.client}
