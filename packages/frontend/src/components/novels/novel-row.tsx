@@ -160,6 +160,7 @@ export function NovelRow({
       <button
         type="button"
         onClick={() => onOpen(novel)}
+        data-reply-tour="novel"
         className="flex min-w-0 flex-1 flex-col gap-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span

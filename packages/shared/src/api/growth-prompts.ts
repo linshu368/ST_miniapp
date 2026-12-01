@@ -51,12 +51,23 @@ export interface VipGrowthPrompt {
 
 export type GrowthPrompt = CommunityGrowthPrompt | VipGrowthPrompt;
 
+/**
+ * 后台回复一次性引导（2026-12-01）：累计 at_rounds 轮之后，第一次等回复超过 wait_ms 还没出结果时，
+ * 替用户走一遍「退出对话 → 小说 → 开始阅读」，教他回复会在后台接着写、变绿点回来。只教一次。
+ */
+export interface ReplyTourPrompt {
+  at_rounds: number;
+  wait_ms: number;
+}
+
 // ==== GET /api/growth/prompts ====
 export interface GetGrowthPromptsData {
   /** 服务端累计成功轮数（不分角色） */
   total_rounds: number;
   /** 按优先级排序：进群在前，VIP 在后 */
   prompts: GrowthPrompt[];
+  /** 还没教过时给出时机；null = 教过了。旧后端不返回 */
+  reply_tour?: ReplyTourPrompt | null;
 }
 
 // ==== POST /api/growth/prompts/events ====
@@ -70,5 +81,44 @@ export type RecordGrowthPromptEventRequest = z.infer<typeof RecordGrowthPromptEv
 
 export interface RecordGrowthPromptEventData {
   /** shown 超出上限或间隔时为 false，前端不应再弹 */
+  recorded: boolean;
+}
+
+// ==== POST /api/growth/reply-tour/events ====
+/**
+ * shown：引导出现（记"教过"）；accepted：选了出去逛逛；declined：选了继续等；
+ * skipped：中途跳过；aborted：页面元素等不到或路径意外变化，引导自己结束；completed：点绿点回到对话。
+ */
+export const REPLY_TOUR_EVENTS = [
+  'shown',
+  'accepted',
+  'declined',
+  'skipped',
+  'aborted',
+  'completed',
+] as const;
+export type ReplyTourEvent = (typeof REPLY_TOUR_EVENTS)[number];
+
+export const REPLY_TOUR_STEPS = [
+  'propose',
+  'pill',
+  'novels',
+  'book',
+  'read',
+  'handoff',
+  'green',
+] as const;
+export type ReplyTourStep = (typeof REPLY_TOUR_STEPS)[number];
+
+export const RecordReplyTourEventRequestSchema = z
+  .object({
+    event: z.enum(REPLY_TOUR_EVENTS),
+    step: z.enum(REPLY_TOUR_STEPS).optional(),
+  })
+  .strict();
+export type RecordReplyTourEventRequest = z.infer<typeof RecordReplyTourEventRequestSchema>;
+
+export interface RecordReplyTourEventData {
+  /** 只有 shown 会写标记；其他事件只记日志，恒为 false */
   recorded: boolean;
 }

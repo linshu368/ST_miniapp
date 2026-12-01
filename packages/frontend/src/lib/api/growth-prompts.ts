@@ -1,11 +1,14 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type QueryClient } from '@tanstack/react-query';
 import type {
   GetGrowthPromptsData,
   GrowthPromptEvent,
   GrowthPromptKind,
   RecordGrowthPromptEventData,
+  RecordReplyTourEventData,
+  ReplyTourEvent,
+  ReplyTourStep,
 } from '@miniapp/shared';
 
 import { apiClient } from './client';
@@ -44,4 +47,24 @@ export function recordGrowthPromptEvent(
     timeoutMs: 5000,
     queuePriority: 'background',
   }).catch(() => null);
+}
+
+/** 后台回复引导的漏斗事件；shown 由服务端记"教过"。失败不重试，最多下次再教一次。 */
+export function recordReplyTourEvent(
+  event: ReplyTourEvent,
+  step?: ReplyTourStep
+): Promise<RecordReplyTourEventData | null> {
+  return apiClient<RecordReplyTourEventData>('/api/growth/reply-tour/events', {
+    method: 'POST',
+    body: JSON.stringify(step ? { event, step } : { event }),
+    timeoutMs: 5000,
+    queuePriority: 'background',
+  }).catch(() => null);
+}
+
+/** 引导出现后本次打开不再触发：缓存里直接清掉时机（下次打开由服务端标记决定） */
+export function consumeReplyTour(client: QueryClient): void {
+  client.setQueryData<GetGrowthPromptsData>(growthPromptKeys.all, (data) =>
+    data ? { ...data, reply_tour: null } : data
+  );
 }

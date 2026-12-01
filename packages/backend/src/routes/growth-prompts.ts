@@ -3,10 +3,12 @@ import {
   fail,
   ok,
   RecordGrowthPromptEventRequestSchema,
+  RecordReplyTourEventRequestSchema,
   vipCheckinBonusCredits,
   type GetGrowthPromptsData,
   type GrowthPrompt,
   type RecordGrowthPromptEventData,
+  type RecordReplyTourEventData,
 } from '@miniapp/shared';
 
 import { requireTelegramAuth } from '../middleware/auth.js';
@@ -19,6 +21,7 @@ import {
   pickVipPromptContext,
   PROMPT_AT_ROUNDS,
   promptCap,
+  REPLY_TOUR,
   vipPromptCap,
   type PromptState,
 } from '../features/growth/prompt-rules.js';
@@ -26,8 +29,59 @@ import { evaluateFreeZoneAccess } from '../features/free-zone/access.js';
 import { fetchFreeZoneConfig } from '../features/free-zone/config.js';
 import { readVipStrategy } from '../platform/vip-strategy.js';
 import { GrowthPromptRepository } from '../infrastructure/repositories/GrowthPromptRepository.js';
+import {
+  USER_MARK_KEYS,
+  UserMarksRepository,
+} from '../infrastructure/repositories/UserMarksRepository.js';
 
 const repository = new GrowthPromptRepository();
+const marks = new UserMarksRepository();
+
+/** 后台回复一次性引导：只记"出现过"一次；其他事件只进日志看漏斗 */
+function registerReplyTourRoute(app: FastifyInstance) {
+  // @frontend-ready: true
+  app.post(
+    '/api/growth/reply-tour/events',
+    { preHandler: [requireTelegramAuth] },
+    async (request, reply) => {
+      if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
+      const body = RecordReplyTourEventRequestSchema.safeParse(request.body);
+      if (!body.success) return reply.status(400).send(fail('INVALID_REQUEST', '参数不正确'));
+      const started = Date.now();
+      const { event, step } = body.data;
+      try {
+        const user = await getOrCreateDbUserRecord(request.user);
+        const recorded = event === 'shown';
+        if (recorded) await marks.touch(user.id, USER_MARK_KEYS.replyTourShown);
+        request.log.info(
+          {
+            event: 'growth.reply_tour.event',
+            kind: 'biz',
+            action: event,
+            tour_step: step ?? null,
+            recorded,
+            duration_ms: Date.now() - started,
+          },
+          'reply tour event'
+        );
+        return reply.send(ok<RecordReplyTourEventData>({ recorded }));
+      } catch (err) {
+        request.log.warn(
+          {
+            err,
+            event: 'growth.reply_tour.event_failed',
+            kind: 'sys',
+            action: event,
+            tour_step: step ?? null,
+            duration_ms: Date.now() - started,
+          },
+          'reply tour event failed'
+        );
+        return reply.status(503).send(fail('GROWTH_PROMPTS_UNAVAILABLE', '暂时无法记录'));
+      }
+    }
+  );
+}
 
 /** 社群开启时才读领奖与在群事实；未配置就不弹进群。 */
 async function readCommunityPrompt(
@@ -110,16 +164,22 @@ async function readVipPrompt(input: {
 }
 
 export default async function growthPromptRoutes(app: FastifyInstance) {
+  registerReplyTourRoute(app);
+
   // @frontend-ready: true
   app.get('/api/growth/prompts', { preHandler: [requireTelegramAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
     const started = Date.now();
     try {
       const user = await getOrCreateDbUserRecord(request.user);
-      const [states, payment] = await Promise.all([
+      const [states, payment, replyTourMark] = await Promise.all([
         repository.readStates(user.id),
         repository.readPaymentFacts(user.id),
+        marks.readOne(user.id, USER_MARK_KEYS.replyTourShown),
       ]);
+      const replyTour = replyTourMark?.count
+        ? null
+        : { at_rounds: REPLY_TOUR.atRounds, wait_ms: REPLY_TOUR.waitMs };
       const [community, vip] = await Promise.all([
         canShowAgain(states.get('community'), promptCap('community'), started)
           ? readCommunityPrompt(user.id, String(request.user.id))
@@ -141,13 +201,18 @@ export default async function growthPromptRoutes(app: FastifyInstance) {
           vip_prompt: prompts.some((prompt) => prompt.kind === 'vip'),
           // 有场景但被频次挡住时也记下来，方便看弹窗为什么没出
           vip_context: vip.context,
+          reply_tour_prompt: replyTour !== null,
           duration_ms: Date.now() - started,
         },
         'growth prompts read'
       );
-      return reply
-        .header('Cache-Control', 'private, no-store')
-        .send(ok<GetGrowthPromptsData>({ total_rounds: Number(user.total_round) || 0, prompts }));
+      return reply.header('Cache-Control', 'private, no-store').send(
+        ok<GetGrowthPromptsData>({
+          total_rounds: Number(user.total_round) || 0,
+          prompts,
+          reply_tour: replyTour,
+        })
+      );
     } catch (err) {
       request.log.warn(
         { err, event: 'growth.prompts.read_failed', duration_ms: Date.now() - started },

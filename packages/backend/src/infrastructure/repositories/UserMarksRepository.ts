@@ -9,6 +9,8 @@ export const USER_MARK_KEYS = {
   charactersLatestSeen: 'characters_latest.seen',
   growthPromptCommunity: 'growth_prompt.community',
   growthPromptVip: 'growth_prompt.vip',
+  /** 后台回复一次性引导出现过（count>0 即教过） */
+  replyTourShown: 'reply_tour.shown',
 } as const;
 
 export type UserMarkKey = (typeof USER_MARK_KEYS)[keyof typeof USER_MARK_KEYS];

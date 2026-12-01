@@ -1,0 +1,125 @@
+{
+  "id": "chat-background-reply",
+  "name": "chat-background-reply",
+  "title": "对话后台回复提醒与一次性引导",
+  "description": "离开对话后其他页面底部显示灵动岛胶囊（生成中莫兰迪竖条、出结果变绿点），点回原会话；满 10 轮后第一次等回复超 6 秒手把手教一次",
+  "status": "in_progress",
+  "dev_type": "feature",
+  "scope": "fullstack",
+  "package": "frontend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-01",
+  "completedAt": null,
+  "branch": "codex/chat-background-reply",
+  "base_branch": "dev",
+  "worktree_path": "worktrees/chat-background-reply",
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "frontend.business.conversation-ui",
+        "frontend.business.engagement-support",
+        "frontend.infrastructure.client-ui-foundation",
+        "backend.business.engagement-support",
+        "shared.business.engagement-support-contracts",
+        "shared.business.conversation-contracts"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/characters", "/chats", "/novels", "/novels/[id]/read", "/chat/[characterId]"],
+      "apis": [
+        "GET /api/growth/prompts",
+        "POST /api/growth/reply-tour/events",
+        "GET /api/v1/conversations/:id (read_purpose=background)"
+      ],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 1500
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 1500
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 500
+      },
+      "measurement": {
+        "source": "Railway pino：growth.prompts.read / growth.reply_tour.event duration_ms；conversation detail 诊断日志 history_page_kind=background 的耗时与条数；Faro 页面事件。新接口与新读取目的暂无基线，记 null",
+        "window": "发布后 24 小时按 Android / iOS 分别复查 growth.prompts.read 耗时、后台轮询条数与耗时"
+      },
+      "notes": "宿主 dynamic 加载，不进首屏包；胶囊只在有跟踪时渲染。GET /api/growth/prompts 多一个并行的 user_marks 点查。后台轮询只在页面可见且未出结果时 2 秒一次（limit=6 的轻量详情），150 秒封顶。DAU≈50 样本少时只报样本数与区间，不推断 P95、不补零。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "GET /api/growth/prompts 返回 reply_tour",
+        "新接口 POST /api/growth/reply-tour/events（引导漏斗）",
+        "前端后台轮询对话详情（read_purpose=background）"
+      ],
+      "integration_points": [
+        "复用 routes/growth-prompts.ts 现有 request.log：growth.prompts.read 加 reply_tour_prompt；失败沿用 growth.prompts.read_failed",
+        "新路由沿用 growth.prompt.event 的写法：info growth.reply_tour.event / warn growth.reply_tour.event_failed { err }",
+        "routes/conversation-detail-diagnostics.ts 现有 history_page_kind 覆盖 background 读取",
+        "platform/observability/safe-log.ts 白名单补 reply_tour_prompt、tour_step"
+      ],
+      "events": [
+        {
+          "event": "growth.prompts.read",
+          "operation": "growth.prompts.read",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "failed"],
+          "fields": [
+            "community_prompt",
+            "vip_prompt",
+            "vip_context",
+            "reply_tour_prompt",
+            "duration_ms"
+          ]
+        },
+        {
+          "event": "growth.reply_tour.event",
+          "operation": "growth.reply_tour.event",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "rejected", "failed"],
+          "fields": ["action", "tour_step", "recorded", "duration_ms"]
+        },
+        {
+          "event": "conversation.detail",
+          "operation": "conversations.detail",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "failed"],
+          "fields": ["history_page_kind", "duration_ms"]
+        }
+      ],
+      "failure_paths": [
+        "标记读取失败 → GET /api/growth/prompts 整体 503（沿用 read_failed warn），前端不教",
+        "事件写入失败 → 503 + growth.reply_tour.event_failed { err }；前端不重试，最多下次再教一次",
+        "参数非法 → 400 rejected，不写标记",
+        "引导元素等不到 / 路径意外变化 → 前端上报 aborted(step)，后端记 growth.reply_tour.event action=aborted",
+        "后台轮询失败 → 前端按间隔重试，150 秒兜底变绿；后端沿用详情诊断日志"
+      ],
+      "correlation": "沿用请求 request_id / trace_id；引导漏斗按用户与时间串联（shown → accepted/declined → skipped/aborted/completed），步骤用 tour_step；后台轮询按 history_page_kind=background 区分",
+      "redaction": "只记枚举、布尔、耗时与状态码；不记会话 id 之外的对话内容、不记 initData、token",
+      "alerting": "不新增告警；发布后 24 小时人工看 growth.reply_tour.event 的 aborted 占比与步骤分布、background 轮询量",
+      "verification": [
+        "pnpm lint:backend-logging",
+        "backend 路由测试断言 reply_tour 返回与事件日志字段",
+        "发布后 Railway 日志按 event=growth.reply_tour.event 抽查漏斗"
+      ]
+    }
+  }
+}
