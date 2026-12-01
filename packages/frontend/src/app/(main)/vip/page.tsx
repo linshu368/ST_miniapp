@@ -2,16 +2,18 @@
 
 import { vipPlanRewardLabel, vipCheckinRewardLabel } from '@/lib/vip/rewards';
 import { usePageReady } from '@/lib/perf/page-ready';
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AlertCircle, ChevronLeft, Crown, ChevronRight, Loader2, Sparkles } from 'lucide-react';
-import { type CreatePaymentOrderData, type PaymentType } from '@miniapp/shared';
+import { type CreatePaymentOrderData } from '@miniapp/shared';
 
 import { VipBenefitArt, VipDailyBenefits } from '@/components/vip/vip-benefit-art';
 import { VipFreeZoneBenefit } from '@/components/vip/vip-free-zone-benefit';
 import { Button } from '@/components/ui/button';
 import { AlipayIcon, WeChatPayIcon } from '@/components/icons';
+import { RecommendBadge } from '@/components/payment/recommend-badge';
+import { useCheckoutPaymentType } from '@/hooks/use-checkout-payment-type';
 import { formatNumber, formatYuanShort, safePaymentReturnTo } from '@/lib/utils/payment';
 import { useCreatePaymentOrderMutation, usePaymentPlansQuery } from '@/lib/api/payment';
 import { useVipStatusQuery } from '@/lib/api/vip';
@@ -60,24 +62,21 @@ function VipPageContent() {
     plansQuery.isError || vipQuery.isError
   );
   const createOrder = useCreatePaymentOrderMutation();
-  const [paymentType, setPaymentType] = useState<PaymentType>('alipay');
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const submitLock = useRef(false);
 
   // VIP 只有月卡：商品展示与下单都只认发布中的月卡。
   const monthlyPlan = plansQuery.data?.vip_plans?.find((plan) => plan.id === 'month');
   const paymentChannels = plansQuery.data?.payment_channels;
-  const paymentTypes = useMemo<PaymentType[]>(() => {
-    if (!paymentChannels) return ['alipay'];
-    return (['alipay', 'wxpay'] as const).filter((type) =>
-      type === 'alipay' ? paymentChannels.alipay_enabled : paymentChannels.wxpay_enabled
-    );
-  }, [paymentChannels]);
-  const defaultPaymentType = paymentChannels?.default_payment_type ?? 'alipay';
-
-  useEffect(() => {
-    if (!paymentTypes.includes(paymentType)) setPaymentType(defaultPaymentType);
-  }, [defaultPaymentType, paymentType, paymentTypes]);
+  const {
+    paymentType,
+    setPaymentType,
+    paymentTypes,
+    visiblePaymentTypes,
+    hasMorePaymentTypes,
+    showAllPaymentTypes,
+    recommendAlipay,
+  } = useCheckoutPaymentType(paymentChannels);
   const selection = resolveCheckoutSelection({
     selectedKey: monthlyPlan ? selectionKey('vip', monthlyPlan.id) : null,
     creditPlans: [],
@@ -271,7 +270,7 @@ function VipPageContent() {
         ) : null}
         <div className="space-y-3">
           <div role="radiogroup" aria-label="支付方式" className="flex flex-wrap gap-2">
-            {paymentTypes.map((type) => {
+            {visiblePaymentTypes.map((type) => {
               const active = paymentType === type;
               const isAlipay = type === 'alipay';
               const Icon = isAlipay ? AlipayIcon : WeChatPayIcon;
@@ -287,7 +286,7 @@ function VipPageContent() {
                     setPaymentType(type);
                   }}
                   className={cn(
-                    'flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors',
+                    'relative flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors',
                     active
                       ? isAlipay
                         ? 'border-[#1677FF] bg-[#1677FF]/15 text-[#0b55c4] dark:text-[#1677FF]'
@@ -297,9 +296,23 @@ function VipPageContent() {
                 >
                   <Icon className="h-4 w-4" aria-hidden />
                   {paymentTypeLabel(type)}
+                  {isAlipay && recommendAlipay ? <RecommendBadge /> : null}
                 </button>
               );
             })}
+            {hasMorePaymentTypes ? (
+              <button
+                type="button"
+                onClick={() => {
+                  whisper();
+                  showAllPaymentTypes();
+                }}
+                className="ml-auto flex min-h-11 items-center gap-0.5 px-1 text-[11px] text-muted-foreground"
+              >
+                更多支付方式
+                <ChevronRight className="size-3" aria-hidden />
+              </button>
+            ) : null}
           </div>
           <Button
             disabled={
