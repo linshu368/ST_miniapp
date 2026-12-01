@@ -89,6 +89,43 @@ export function openingSummary(raw: string, titles: readonly string[], limit = 1
   return Array.from(body).slice(0, limit).join('');
 }
 
+/**
+ * 试读：从开头起整段整段地给，总字数不超过 limit。
+ * 下一段放不下时：已给的太少（不到 limit 的 70%，或一段都没有）就把这一段截到预算内最后一个句末，
+ * 没有句末就在预算处硬截（不拆代理对）；否则停在上一段结尾，读起来是完整的一段。
+ */
+export function trialParagraphs(
+  paragraphs: readonly string[],
+  limit: number
+): { paragraphs: string[]; chars: number } {
+  const out: string[] = [];
+  let used = 0;
+  for (const paragraph of paragraphs) {
+    if (used + paragraph.length <= limit) {
+      out.push(paragraph);
+      used += paragraph.length;
+      continue;
+    }
+    const room = limit - used;
+    if (out.length === 0 || used < limit * 0.7) {
+      let cut = 0;
+      for (let i = room; i > 0; i--) {
+        if (SENTENCE_END.test(paragraph.charAt(i - 1))) {
+          cut = i;
+          break;
+        }
+      }
+      if (cut === 0) cut = isHighSurrogate(paragraph.charCodeAt(room - 1)) ? room - 1 : room;
+      if (cut > 0) {
+        out.push(paragraph.slice(0, cut));
+        used += cut;
+      }
+    }
+    break;
+  }
+  return { paragraphs: out, chars: used };
+}
+
 /** 分章指纹：分章方式或正文任一变化都会变 */
 export function chapterFingerprint(chapters: readonly string[]): string {
   return createHash('sha256').update(chapters.join('\u0000')).digest('hex');

@@ -14,13 +14,7 @@ import { NovelRow } from './novel-row';
 import { NovelTagBar, NovelTagSheet } from './novel-tag-bar';
 import { NovelToast } from './novel-toast';
 import { NovelHeaderFrame } from './novel-shell-skeleton';
-import {
-  readNovelFilter,
-  rememberDetailForReturn,
-  rememberNovelFilter,
-  takeDetailForReturn,
-  useNovelScrollMemory,
-} from './library-navigation';
+import { readNovelFilter, rememberNovelFilter, useNovelScrollMemory } from './library-navigation';
 
 /** 标签与搜索词：记在本次会话里，从阅读页回来还是同一份列表；搜索时不叠加标签（标签条此时隐藏） */
 function useLibraryFilter() {
@@ -47,10 +41,6 @@ export function NovelLibrary() {
   const first = base.data?.pages[0];
   const items = useMemo(() => list.data?.pages.flatMap((page) => page.items) ?? [], [list.data]);
   useNovelScrollMemory(Boolean(list.data) && !list.isPlaceholderData);
-  useEffect(() => {
-    const reopen = takeDetailForReturn('novels');
-    if (reopen) setOpened(reopen);
-  }, []);
   // 换标签 / 搜索词后（页面已按新筛选排好）：清空搜索回到页面顶部，其余回到列表开头（没翻过就不动）
   const lastFilter = useRef({ q, tag });
   useLayoutEffect(() => {
@@ -63,10 +53,8 @@ export function NovelLibrary() {
   useTelegramBackButton(text ? () => setText('') : null, 'page');
 
   const read = useCallback(
-    (id: string, chapterNo?: number, fromDetail?: NovelSummary) => {
-      rememberDetailForReturn(fromDetail ?? null, 'novels');
-      router.push(`/novels/${id}/read${chapterNo ? `?chapter=${chapterNo}` : ''}`);
-    },
+    (id: string, chapterNo?: number) =>
+      router.push(`/novels/${id}/read${chapterNo ? `?chapter=${chapterNo}` : ''}`),
     [router]
   );
   const pickTag = (next: string | null) => {
@@ -109,7 +97,7 @@ export function NovelLibrary() {
       <NovelDetailSheet
         novel={opened}
         onClose={() => setOpened(null)}
-        onRead={(id, chapterNo) => read(id, chapterNo, opened ?? undefined)}
+        onRead={read}
         onTag={(next) => {
           setOpened(null);
           setText('');

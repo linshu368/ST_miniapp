@@ -6,6 +6,7 @@ import {
   STATUS_MEMORY_MODEL_CONFIG_KEY,
   CHAT_RECOVERY_CONFIG_KEY,
   NOVEL_FEED_CONFIG_KEY,
+  NOVEL_PAYWALL_CONFIG_KEY,
   STORY_MEMORY_CONFIG_KEY,
   STORY_MEMORY_PROMPT_KEY,
   VIP_STRATEGY_CONFIG_KEYS,
@@ -120,6 +121,7 @@ export const ADMIN_MENU_GROUPS: readonly AdminMenuGroup[] = [
       { kind: 'config', key: CREATOR_REVIEW_PROMPT_KEY, label: '角色卡审核' },
       { kind: 'config', key: 'lobby_ranking_params' },
       { kind: 'config', key: NOVEL_FEED_CONFIG_KEY, label: '小说推荐' },
+      { kind: 'config', key: NOVEL_PAYWALL_CONFIG_KEY, label: '小说付费' },
     ],
   },
   {

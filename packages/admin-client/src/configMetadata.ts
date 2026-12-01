@@ -20,6 +20,8 @@ import {
   INITIAL_CHAT_RECOVERY_CONFIG,
   NOVEL_FEED_CONFIG_KEY,
   DEFAULT_NOVEL_FEED_CONFIG,
+  NOVEL_PAYWALL_CONFIG_KEY,
+  DEFAULT_NOVEL_PAYWALL_CONFIG,
   GROWTH_EXPERIMENTS_CONFIG_KEY,
   INITIAL_GROWTH_EXPERIMENTS_CONFIG,
   DEFAULT_VIP_CHECKIN_BONUS_CONFIG,
@@ -208,6 +210,12 @@ export const configMetadata: Record<
     description:
       '秘境「小说」分栏的排序参数。全部小说：每人每天一次质量加权随机顺序，权重 =（来源星标 + 本站喜欢 × platform_like_weight + base_weight）的 alpha 次方，alpha 越大越偏向好书、新鲜感越弱；读过或已喜欢的权重乘 seen_factor 往后放。热门榜：全站同一份，每 hot_rotation_days 天（北京时间）换一次，从来源星标 ≥ hot_min_stars 的小说里等概率抽 hot_size 本。各后端进程每 10 分钟刷新一次后生效。没配或配错时用默认值（alpha 3、喜欢权重 30、基数 50、读过 0.3、热门榜 999 星 / 20 本 / 3 天）。',
     defaultValue: DEFAULT_NOVEL_FEED_CONFIG,
+  },
+  [NOVEL_PAYWALL_CONFIG_KEY]: {
+    label: '小说付费',
+    description:
+      '收藏量（来源星标 + 本站喜欢）≥ min_likes 的小说，非会员只能试读开头 trial_chars 字，之后开 VIP 或花 unlock_credits 星尘永久解锁这一本（先扣专项再扣通用）。enabled 关掉即全部免费。各后端进程每 10 分钟刷新一次后生效。没配时用默认值（开、999、1500 字、180 星尘）。',
+    defaultValue: DEFAULT_NOVEL_PAYWALL_CONFIG,
   },
   lobby_ranking_params: {
     label: '推荐轮换与质量评分',

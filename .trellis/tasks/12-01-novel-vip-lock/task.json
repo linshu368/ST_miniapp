@@ -1,0 +1,145 @@
+{
+  "id": "novel-vip-lock",
+  "name": "novel-vip-lock",
+  "title": "小说 VIP 锁（试读 + 星尘单本解锁）",
+  "description": "收藏量≥999 的小说非会员试读 1500 字，之后开 VIP 或 180 星尘单本永久解锁（专项优先）",
+  "status": "in_progress",
+  "dev_type": "feature",
+  "scope": "fullstack",
+  "package": "backend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-01",
+  "completedAt": null,
+  "branch": "codex/novel-vip-lock",
+  "base_branch": "dev",
+  "worktree_path": "worktrees/novel-vip-lock",
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "frontend.business.novel-reading",
+        "backend.business.novel-reading",
+        "shared.business.novel-contracts",
+        "backend.business.billing",
+        "admin.business.managed-config"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/novels", "/novels/[id]/read"],
+      "apis": [
+        "GET /api/novels/:id",
+        "GET /api/novels/:id/chapters/:no",
+        "POST /api/novels/:id/unlock"
+      ],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 1500
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 1500
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 500
+      },
+      "measurement": {
+        "source": "Railway pino novels.request 终态 duration_ms（detail / chapter / unlock）；Faro 页面事件。小说 11-30 才上线，暂无可用基线，记 null",
+        "window": "发布后 24 小时按 Android / iOS 分别复查付费书与免费书的 detail / chapter 耗时"
+      },
+      "notes": "免费书零额外查询；付费书多 2 个并行点查（会员状态、解锁记录）。章节目标沿用 500ms；解锁接口含一次扣费 RPC，目标 500ms。DAU≈50 样本少时只报样本数与区间，不推断 P95、不补零。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "小说详情 / 章节接口的付费判定",
+        "新接口 POST /api/novels/:id/unlock（星尘扣费）",
+        "目录快照读取 novel_paywall_config"
+      ],
+      "integration_points": [
+        "复用 routes/novels.ts handle()：requestLogger(request.log,'novels') biz/sys 日志与 HTTP 终态日志",
+        "features/novels/catalog.ts 现有 novels.config.* warn 覆盖新 key 读取失败 / 配坏",
+        "NovelUnlockRepository 抛错由 handle() 记 sys.error { err }",
+        "platform/observability/safe-log.ts 白名单补 access / outcome / charged_credits / trial_chars"
+      ],
+      "events": [
+        {
+          "event": "novels.request",
+          "operation": "novels.detail",
+          "levels": ["info", "error"],
+          "outcomes": ["succeeded", "rejected", "failed"],
+          "fields": ["status", "duration_ms", "novel_id", "access"]
+        },
+        {
+          "event": "novels.request",
+          "operation": "novels.chapter",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed"],
+          "fields": [
+            "status",
+            "duration_ms",
+            "novel_id",
+            "chapter_no",
+            "body_chars",
+            "access",
+            "trial_chars",
+            "public_error_code"
+          ]
+        },
+        {
+          "event": "novels.request",
+          "operation": "novels.unlock",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed"],
+          "fields": [
+            "status",
+            "duration_ms",
+            "novel_id",
+            "outcome",
+            "charged_credits",
+            "main_credits",
+            "bonus_credits",
+            "public_error_code"
+          ]
+        },
+        {
+          "event": "novels.config.invalid",
+          "operation": "novels.catalog.refresh",
+          "levels": ["warn"],
+          "outcomes": ["degraded"],
+          "fields": ["config_key", "config_version"]
+        }
+      ],
+      "failure_paths": [
+        "会员状态 / 解锁记录读取失败或超时 → 503 failed，sys.error { err }，不降级成非会员",
+        "非会员请求付费书第 2 章起 → 403 rejected public_error_code=NOVEL_LOCKED",
+        "价格不一致 → 409 rejected PRICE_CHANGED，不扣费",
+        "余额不足 → 402 rejected INSUFFICIENT_CREDITS，不写扣费行",
+        "扣费 RPC 超时 / 错误 → 503 failed；数据库事务保证不会只扣钱不解锁，客户端再点由咨询锁 + 已解锁检查保证不重复扣",
+        "配置读坏 → 沿用上次 / 默认值 warn"
+      ],
+      "correlation": "沿用请求 request_id / trace_id；业务关联 novel_id、chapter_no；扣费关联 billing.usage_charges.id（charge id 不进日志，按 user+novel 可在库内查）",
+      "redaction": "只记 ID、计数、金额、耗时、状态码与枚举；不记正文、书名、余额以外的钱包明细、initData、token",
+      "alerting": "不新增告警规则；沿用 5xx / 错误日志看板。发布后 24 小时人工复查 novels.unlock failed 条数",
+      "verification": [
+        "pnpm lint:backend-logging",
+        "backend 路由测试断言 403/409/402/503 映射与日志字段",
+        "migration 测试脚本并发扣费只记一条流水",
+        "发布后 Railway 日志按 operation=novels.unlock / novels.chapter 抽查"
+      ]
+    }
+  }
+}

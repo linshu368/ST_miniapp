@@ -96,7 +96,7 @@ test('@novels 翻到深处换标签：停在列表开头而不是页面顶部；
   );
 });
 
-test('@novels 详情 → 阅读 → 设置切翻页 → 翻页 → 目录跳章 → 返回重开详情并显示进度', async ({
+test('@novels 详情 → 阅读 → 设置切翻页 → 翻页 → 目录跳章 → 返回列表不弹详情、再打开显示进度', async ({
   page,
   preview,
 }) => {
@@ -142,12 +142,96 @@ test('@novels 详情 → 阅读 → 设置切翻页 → 翻页 → 目录跳章 
   await page.mouse.click(viewport.width / 2, viewport.height / 2);
   await page.locator('header').getByRole('button', { name: '返回' }).click();
   await expect(page).toHaveURL(/\/novels$/);
+  await expect(row(page, '她的第七封信')).toBeVisible();
+  await expect(page.getByRole('dialog', { name: '小说详情' })).toHaveCount(0); // 回到列表，不自动弹详情
+  await row(page, '她的第七封信').getByRole('button').first().click();
   await expect(
     page
       .getByRole('dialog', { name: '小说详情' })
       .getByRole('button', { name: '继续阅读 · 第 2 章' })
   ).toBeVisible();
-  await preview.screenshot('小说-返回重开详情', { fullPage: false });
+  await preview.screenshot('小说-返回列表', { fullPage: false });
+});
+
+test('@novels 付费书（非会员）：免费试读 → 试读末尾弹解锁 → 以后再说留入口 → 星尘二次确认解锁后接着读', async ({
+  page,
+  preview,
+}) => {
+  test.setTimeout(120_000);
+  await preview.scenario('novels-paywall');
+  await openNovels(page);
+  await search(page, '她的第七封信');
+  await row(page, '她的第七封信').getByRole('button').first().click();
+  const detail = page.getByRole('dialog', { name: '小说详情' });
+  await expect(detail.getByText('会员专享 · 可试读 1500 字')).toBeVisible();
+  await expect(detail.getByText(/星尘永久解锁/)).toHaveCount(0); // 细则收在小问号里
+  await detail.getByRole('button', { name: '试读说明' }).click();
+  await expect(detail.getByText(/180 星尘永久解锁这一本/)).toBeVisible();
+  await detail.getByRole('button', { name: '免费试读' }).click();
+  await expect(page.getByRole('heading', { name: '第 1 章' }).first()).toBeVisible({
+    timeout: 60_000,
+  });
+
+  const paywall = page.locator('[data-novel-paywall]');
+  await expect(paywall).toHaveCount(0); // 打开时不弹，读到末尾才弹
+  await page.locator('[data-novel-trial-end]').scrollIntoViewIfNeeded();
+  await expect(paywall.getByRole('button', { name: '开通 VIP，接着读' })).toBeVisible();
+  // 等弹出动画结束再截图
+  await page.waitForFunction(() =>
+    document.getAnimations().every((animation) => animation.playState !== 'running')
+  );
+  await expectMobileLayout(page);
+  await preview.screenshot('小说-付费墙弹窗', { fullPage: false });
+
+  await paywall.getByRole('button', { name: '以后再说' }).click();
+  await expect(paywall).toHaveCount(0);
+  await page.locator('[data-novel-trial-end]').getByRole('button', { name: '继续阅读' }).click();
+  const buy = paywall.getByRole('button', { name: '180 星尘解锁本书' });
+  await buy.click();
+  await expect(paywall.getByRole('button', { name: '再点一次，扣 180 星尘' })).toBeVisible();
+  await paywall.getByRole('button', { name: '再点一次，扣 180 星尘' }).click();
+  await expect(page.getByText('已解锁，接着读吧')).toBeVisible();
+  await expect(paywall).toHaveCount(0);
+  await expect(page.locator('[data-novel-trial-end]')).toHaveCount(0);
+  await expect(page.getByText('— 下一章自动接上 —')).toBeVisible();
+});
+
+test('@novels 付费书翻页模式：翻到试读最后一页不弹，读完再往后翻才弹', async ({
+  page,
+  preview,
+}) => {
+  test.setTimeout(120_000);
+  await preview.scenario('novels-paywall');
+  await openNovels(page);
+  await search(page, '她的第七封信');
+  await row(page, '她的第七封信').getByRole('button').first().click();
+  await page
+    .getByRole('dialog', { name: '小说详情' })
+    .getByRole('button', { name: '免费试读' })
+    .click();
+  await expect(page.getByRole('heading', { name: '第 1 章' }).first()).toBeVisible({
+    timeout: 60_000,
+  });
+  await page.locator('footer').getByRole('button', { name: '设置' }).click();
+  const settings = page.getByRole('dialog', { name: '阅读设置' });
+  await settings.getByRole('button', { name: '左右翻页' }).click();
+  await page.keyboard.press('Escape');
+  await expect(settings).toHaveCount(0); // 面板收起动画结束前点击会落在遮罩上
+
+  const indicator = page.getByText(/^1 \/ \d+$/);
+  await expect(indicator).toBeVisible();
+  const total = Number((await indicator.innerText()).split('/')[1]);
+  const viewport = page.viewportSize()!;
+  const turn = () => page.mouse.click(viewport.width - 20, viewport.height / 2);
+  for (let i = 2; i <= total; i += 1) {
+    await turn();
+    await expect(page.getByText(`${i} / ${total}`)).toBeVisible();
+  }
+  const paywall = page.locator('[data-novel-paywall]');
+  await expect(page.locator('[data-novel-trial-end]')).toBeVisible();
+  await expect(paywall).toHaveCount(0); // 最后一页还没读，不挡字
+  await turn();
+  await expect(paywall.getByRole('button', { name: '开通 VIP，接着读' })).toBeVisible();
 });
 
 test('@novels 收藏 › 小说：取消后这一行变暗留着，离开再回来才消失', async ({ page, preview }) => {
