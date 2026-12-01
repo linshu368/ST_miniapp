@@ -1,7 +1,10 @@
 import type { HealthData } from '@miniapp/shared';
 import { ok } from '@miniapp/shared';
 import Fastify, { type FastifyServerOptions } from 'fastify';
-import { startCallCostJob, stopCallCostJob } from './features/generation/call-costs.js';
+import {
+  startGenerationBackgroundJobs,
+  stopGenerationBackgroundJobs,
+} from './features/generation/background-jobs.js';
 import { startChatHistorySyncJob, stopChatHistorySyncJob } from './features/generation/index.js';
 import { loadListedChatModels } from './features/generation/listed-chat-models.js';
 import {
@@ -131,7 +134,7 @@ export async function buildApp() {
   startImagePlazaGenerationJob(app.log);
   startVideoPlazaGenerationJob(app.log);
   startStoryMemoryJob(app.log);
-  startCallCostJob(app.log);
+  startGenerationBackgroundJobs(app.log);
 
   const stopRuntimeMetrics = startRuntimeMetrics();
 
@@ -142,7 +145,7 @@ export async function buildApp() {
     stopImagePlazaGenerationJob();
     await stopVideoPlazaGenerationJob();
     stopStoryMemoryJob();
-    stopCallCostJob();
+    stopGenerationBackgroundJobs();
     shutdownTextPostprocessValidation();
     await stopEngineeringTelemetry();
     await stopLogAlerts();
