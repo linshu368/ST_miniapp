@@ -208,7 +208,14 @@ export interface GetConversationQuery {
 }
 
 export const CONVERSATION_ENTRY_MESSAGE_LIMIT = 6;
-export const ConversationReadPurposeSchema = z.enum(['entry', 'older', 'poll', 'refresh']);
+/** background：用户离开对话页后，后台回复胶囊在别的页面查这一轮出没出结果 */
+export const ConversationReadPurposeSchema = z.enum([
+  'entry',
+  'older',
+  'poll',
+  'refresh',
+  'background',
+]);
 export type ConversationReadPurpose = z.infer<typeof ConversationReadPurposeSchema>;
 
 export interface GetConversationData {

@@ -1,7 +1,7 @@
 'use client';
 
 import { ChevronLeft, List, Moon, Sun, Type } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { NovelDetail } from '@miniapp/shared';
 
 import { cn } from '@/lib/utils';
@@ -53,6 +53,24 @@ export function ReaderTopBar({
   );
 }
 
+/**
+ * 底栏展开时把后台回复胶囊抬到底栏上方，免得压住中间的「设置」；收起或离开阅读页时放回去。
+ * 用 CSS 变量传给全局胶囊，阅读器不需要知道胶囊在不在。
+ */
+function useReplyPillLift(visible: boolean) {
+  const bar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const root = document.documentElement;
+    if (visible && bar.current) {
+      root.style.setProperty('--reply-pill-lift', `${bar.current.offsetHeight}px`);
+    } else root.style.removeProperty('--reply-pill-lift');
+    return () => {
+      root.style.removeProperty('--reply-pill-lift');
+    };
+  }, [visible]);
+  return bar;
+}
+
 /** 底栏：上一章 / 进度条（拖动时气泡显示「第 N 章」，松手跳章）/ 下一章；目录、设置、日夜 */
 export function ReaderBottomBar({
   chapter,
@@ -76,10 +94,12 @@ export function ReaderBottomBar({
   onToggleNight: () => void;
 }) {
   const [scrub, setScrub] = useState<number | null>(null);
+  const bar = useReplyPillLift(visible);
   const value = scrub ?? chapter;
   const fraction = chapterCount > 1 ? (value - 1) / (chapterCount - 1) : 0;
   return (
     <footer
+      ref={bar}
       className={cn(
         'absolute inset-x-0 bottom-0 z-10 border-t border-current/10 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 transition-[transform,opacity] duration-200 motion-reduce:transition-none',
         visible ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-full opacity-0'

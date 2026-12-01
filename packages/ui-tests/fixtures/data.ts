@@ -279,6 +279,11 @@ export const scenarios = {
   novels: { ...NOVEL_SCENARIOS.novels, path: '/novels' },
   'novels-paywall': { ...NOVEL_SCENARIOS['novels-paywall'], path: '/novels' },
   'novels-error': { ...NOVEL_SCENARIOS['novels-error'], path: '/novels' },
+  'reply-tour': {
+    label: '后台回复引导',
+    description: '累计 12 轮、等回复 1.5 秒后手把手教一次离开对话；回复 25 秒后写完（用例可停住）',
+    path: `/chat/${IDS.character}?session=${IDS.session}&from=discover`,
+  },
   'memory-panel': {
     ...MEMORY_PANEL_SCENARIOS['memory-panel'],
     path: `/chat/${IDS.character}?session=${IDS.session}&from=discover`,
