@@ -7,11 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LikedNovel, NovelSummary } from '@miniapp/shared';
 
 import { useLikedNovelsQuery } from '@/lib/api/novels';
-import {
-  prepareNovelsAtTag,
-  rememberDetailForReturn,
-  takeDetailForReturn,
-} from './library-navigation';
+import { prepareNovelsAtTag } from './library-navigation';
 import { NovelDetailSheet } from './novel-detail-sheet';
 import { NovelRow } from './novel-row';
 import { NovelToast } from './novel-toast';
@@ -33,10 +29,6 @@ export function LikedNovels() {
     return all.filter((novel) => seenLiked.current.has(novel.id));
   }, [query.data]);
 
-  useEffect(() => {
-    const reopen = takeDetailForReturn('liked');
-    if (reopen) setOpened(reopen);
-  }, []);
   useEffect(() => {
     const el = sentinel.current;
     if (!el || !query.hasNextPage) return;
@@ -113,10 +105,9 @@ export function LikedNovels() {
       <NovelDetailSheet
         novel={opened}
         onClose={() => setOpened(null)}
-        onRead={(id, chapterNo) => {
-          rememberDetailForReturn(opened, 'liked');
-          router.push(`/novels/${id}/read${chapterNo ? `?chapter=${chapterNo}` : ''}`);
-        }}
+        onRead={(id, chapterNo) =>
+          router.push(`/novels/${id}/read${chapterNo ? `?chapter=${chapterNo}` : ''}`)
+        }
         onTag={(tag) => {
           setOpened(null);
           prepareNovelsAtTag(tag);

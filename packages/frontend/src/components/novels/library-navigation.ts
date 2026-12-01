@@ -1,16 +1,13 @@
 'use client';
 
 import { useEffect } from 'react';
-import type { NovelSummary } from '@miniapp/shared';
 
 /**
- * 小说分栏的「回到原处」：
- * - 列表滚动位置存 sessionStorage，从阅读页 / 其他栏目回来时恢复；
- * - 从详情面板进入阅读时记下这本书，返回列表后重新打开它的详情（回到来源）。
+ * 小说分栏的「回到原处」：列表滚动位置与筛选存 sessionStorage，从阅读页 / 其他栏目回来时恢复。
+ * 不重开详情面板：读完返回就是列表，自动弹出详情会打断用户。
  * 存储不可用时静默降级，不影响导航。
  */
 const SCROLL_KEY = 'miniapp:novels:scroll:v1';
-const REOPEN_KEY = 'miniapp:novels:reopen-detail:v1';
 const FILTER_KEY = 'miniapp:novels:filter:v1';
 
 function read(key: string): string | null {
@@ -27,30 +24,6 @@ function write(key: string, value: string | null) {
     else window.sessionStorage.setItem(key, value);
   } catch {
     // 存储不可用：不记位置
-  }
-}
-
-/** 只有记下它的那个页面能取（小说页 / 创作收藏），30 分钟后作废 */
-type ReturnOrigin = 'novels' | 'liked';
-const REOPEN_TTL_MS = 30 * 60_000;
-
-export function rememberDetailForReturn(novel: NovelSummary | null, origin: ReturnOrigin) {
-  write(REOPEN_KEY, novel ? JSON.stringify({ novel, origin, at: Date.now() }) : null);
-}
-
-export function takeDetailForReturn(origin: ReturnOrigin): NovelSummary | null {
-  const raw = read(REOPEN_KEY);
-  if (!raw) return null;
-  try {
-    const value = JSON.parse(raw) as { novel?: NovelSummary; origin?: string; at?: number };
-    if (value.origin !== origin) return null; // 别的页面记的，留给它
-    write(REOPEN_KEY, null);
-    const novel = value.novel;
-    if (!novel || typeof novel.id !== 'string' || typeof novel.title !== 'string') return null;
-    return Date.now() - (value.at ?? 0) < REOPEN_TTL_MS ? novel : null;
-  } catch {
-    write(REOPEN_KEY, null);
-    return null;
   }
 }
 

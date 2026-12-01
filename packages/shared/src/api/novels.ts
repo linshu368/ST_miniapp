@@ -201,9 +201,25 @@ export const NovelFeedQuerySchema = z
   .strict();
 export type NovelFeedQuery = z.infer<typeof NovelFeedQuerySchema>;
 
+/**
+ * 付费书的阅读权限：trial = 只能试读开头；vip = 会员期内全本；unlocked = 用星尘永久解锁过。
+ * 免费书（收藏量不到门槛或付费墙关闭）没有这个对象。
+ */
+export type NovelAccess = 'trial' | 'vip' | 'unlocked';
+
+export interface NovelPaywall {
+  access: NovelAccess;
+  trial_chars: number;
+  /** 星尘单本解锁价；解锁时原样带回，服务端价格变了会拒绝 */
+  unlock_credits: number;
+  /** 曾经是会员、现已过期：弹窗用「续费」 */
+  vip_expired: boolean;
+}
+
 export interface NovelDetail extends NovelSummary {
   chapter_count: number;
   progress: NovelProgress | null;
+  paywall: NovelPaywall | null;
 }
 
 export interface GetNovelDetailData {
@@ -217,6 +233,34 @@ export interface NovelChapter {
   /** 「第 N 章」 */
   title: string;
   paragraphs: string[];
+  /** 非 null = 只给了试读部分（付费书、未解锁，只会出现在第 1 章） */
+  trial: NovelChapterTrial | null;
+}
+
+export interface NovelChapterTrial {
+  /** 试读给出的字数 */
+  chars: number;
+  /** 本章全文字数：试读位置 × chars / chapter_chars = 全章位置 */
+  chapter_chars: number;
+  /** 全书剩余字数（约数，用于「后面还有 X 万字」） */
+  remaining_chars: number;
+}
+
+/** 非会员请求付费书第 2 章起：403 */
+export const NOVEL_LOCKED_ERROR_CODE = 'NOVEL_LOCKED';
+/** 解锁时带的价格与服务端不一致：409，消息里有新价格 */
+export const NOVEL_PRICE_CHANGED_ERROR_CODE = 'PRICE_CHANGED';
+
+/** POST /api/novels/:id/unlock：credits = 用户看到并确认的价格 */
+export const UnlockNovelSchema = z
+  .object({ credits: z.number().int().min(1).max(100_000) })
+  .strict();
+export type UnlockNovel = z.infer<typeof UnlockNovelSchema>;
+
+export interface UnlockNovelData {
+  /** charged = 这次扣了；already_unlocked = 之前买过；vip = 会员不用买；free = 免费书 */
+  outcome: 'charged' | 'already_unlocked' | 'vip' | 'free';
+  charged_credits: number;
 }
 
 export interface GetNovelChapterData {
@@ -272,6 +316,30 @@ export const NovelFeedConfigSchema = z
   })
   .strict();
 export type NovelFeedConfig = z.infer<typeof NovelFeedConfigSchema>;
+
+/**
+ * 运营托管配置 novel_paywall_config：收藏量（来源星标 + 本站喜欢）≥ min_likes 的书，非会员只能试读开头
+ * trial_chars 字，之后开 VIP 或用 unlock_credits 星尘单本永久解锁（先扣专项再扣通用）。enabled=false 即全部免费。
+ * 随目录快照读取（最多 10 分钟生效）；没配或配坏用 DEFAULT_NOVEL_PAYWALL_CONFIG 并记 warn。
+ */
+export const NOVEL_PAYWALL_CONFIG_KEY = 'novel_paywall_config';
+
+export const NovelPaywallConfigSchema = z
+  .object({
+    enabled: z.boolean(),
+    min_likes: z.number().int().min(1).max(1_000_000),
+    trial_chars: z.number().int().min(100).max(10_000),
+    unlock_credits: z.number().int().min(1).max(100_000),
+  })
+  .strict();
+export type NovelPaywallConfig = z.infer<typeof NovelPaywallConfigSchema>;
+
+export const DEFAULT_NOVEL_PAYWALL_CONFIG: NovelPaywallConfig = {
+  enabled: true,
+  min_likes: 999,
+  trial_chars: 1500,
+  unlock_credits: 180,
+};
 
 export const DEFAULT_NOVEL_FEED_CONFIG: NovelFeedConfig = {
   alpha: 3,

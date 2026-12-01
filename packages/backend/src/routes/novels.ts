@@ -1,9 +1,12 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
   LikedNovelsQuerySchema,
+  NOVEL_LOCKED_ERROR_CODE,
+  NOVEL_PRICE_CHANGED_ERROR_CODE,
   NovelFeedQuerySchema,
   SetNovelLikeSchema,
   SetNovelProgressSchema,
+  UnlockNovelSchema,
   fail,
   ok,
 } from '@miniapp/shared';
@@ -19,10 +22,16 @@ import {
   novelFeed,
   saveNovelProgress,
   setNovelLike,
+  unlockNovel,
 } from '../features/novels/feed.js';
+import {
+  NovelCreditsInsufficientError,
+  NovelLockedError,
+  NovelPriceChangedError,
+} from '../features/novels/paywall.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** 正文不变；下架后客户端最多再缓存一天，可接受 */
+/** 免费书正文不变；下架后客户端最多再缓存一天，可接受。付费书不缓存：权限会变（开通、解锁、会员到期） */
 const CHAPTER_CACHE = 'private, max-age=86400';
 
 type Fields = Record<string, string | number | boolean | null>;
@@ -47,6 +56,11 @@ function handle(action: string, run: Handler) {
     } catch (err) {
       if (err instanceof NovelNotFoundError)
         return reply.code(404).send(fail('NOT_FOUND', '这本书已下架'));
+      const rejected = paywallRejection(err);
+      if (rejected) {
+        fields.public_error_code = rejected.code;
+        return reply.code(rejected.status).send(fail(rejected.code, rejected.message));
+      }
       if (err instanceof NovelCatalogUnavailableError)
         log.sys.warn({ err, action }, 'novel catalog unavailable');
       else log.sys.error({ err, action }, 'novel request failed');
@@ -64,6 +78,21 @@ function handle(action: string, run: Handler) {
       );
     }
   };
+}
+
+/** 付费墙的业务拒绝（不是故障）：映射成给前端分支用的错误码 */
+function paywallRejection(err: unknown): { status: number; code: string; message: string } | null {
+  if (err instanceof NovelLockedError)
+    return { status: 403, code: NOVEL_LOCKED_ERROR_CODE, message: '开通 VIP 或解锁后继续阅读' };
+  if (err instanceof NovelPriceChangedError)
+    return {
+      status: 409,
+      code: NOVEL_PRICE_CHANGED_ERROR_CODE,
+      message: `价格已更新为 ${err.credits} 星尘，请再确认一次`,
+    };
+  if (err instanceof NovelCreditsInsufficientError)
+    return { status: 402, code: 'INSUFFICIENT_CREDITS', message: '星尘不够了' };
+  return null;
 }
 
 function novelId(request: FastifyRequest, reply: FastifyReply, fields: Fields): string | null {
@@ -117,25 +146,47 @@ export default async function novelRoutes(app: FastifyInstance) {
     handle('detail', async (request, reply, userId, fields) => {
       const id = novelId(request, reply, fields);
       if (!id) return;
-      return reply.send(ok({ novel: await novelDetail(userId, id) }));
+      const novel = await novelDetail(userId, id);
+      fields.access = novel.paywall?.access ?? 'free';
+      return reply.send(ok({ novel }));
     })
   );
 
-  // @frontend-ready: true — one chapter (≤10k chars) per request, client-cacheable
+  // @frontend-ready: true — one chapter (≤10k chars) per request; free books client-cacheable, paywalled trimmed to the trial
   app.get(
     '/api/novels/:id/chapters/:no',
     options,
-    handle('chapter', async (request, reply, _userId, fields) => {
+    handle('chapter', async (request, reply, userId, fields) => {
       const id = novelId(request, reply, fields);
       if (!id) return;
       const raw = (request.params as { no: string }).no;
       const chapterNo = /^\d{1,6}$/.test(raw) ? Number(raw) : 0;
       if (chapterNo < 1) return reply.code(400).send(fail('BAD_REQUEST', '章节号无效'));
       fields.chapter_no = chapterNo;
-      const chapter = await novelChapter(id, chapterNo);
+      const { chapter, access } = await novelChapter(userId, id, chapterNo);
+      fields.access = access ?? 'free';
       fields.body_chars = chapter.paragraphs.reduce((sum, p) => sum + p.length, 0);
-      reply.header('Cache-Control', CHAPTER_CACHE);
+      if (chapter.trial) fields.trial_chars = chapter.trial.chars;
+      if (!access) reply.header('Cache-Control', CHAPTER_CACHE);
       return reply.send(ok({ chapter }));
+    })
+  );
+
+  // @frontend-ready: true — permanent single-book unlock with stardust (bonus first); idempotent per user + book
+  app.post(
+    '/api/novels/:id/unlock',
+    options,
+    handle('unlock', async (request, reply, userId, fields) => {
+      const id = novelId(request, reply, fields);
+      if (!id) return;
+      const body = UnlockNovelSchema.safeParse(request.body);
+      if (!body.success) return reply.code(400).send(fail('BAD_REQUEST', '解锁参数无效'));
+      const result = await unlockNovel(userId, id, body.data.credits);
+      fields.outcome = result.data.outcome;
+      fields.charged_credits = result.data.charged_credits;
+      fields.main_credits = result.mainCredits;
+      fields.bonus_credits = result.bonusCredits;
+      return reply.send(ok(result.data));
     })
   );
 

@@ -9,9 +9,11 @@ import {
   type NovelChapter,
   type NovelContinueReading,
   type NovelDetail,
+  type NovelAccess,
   type NovelFeedQuery,
   type NovelProgress,
   type NovelSummary,
+  type UnlockNovelData,
 } from '@miniapp/shared';
 import {
   type CatalogSnapshot,
@@ -21,6 +23,8 @@ import {
   likeCount,
   novelAt,
 } from './catalog.js';
+import { trialParagraphs } from './chapters.js';
+import { NovelLockedError, chargeUnlock, paywallConfigFor, resolvePaywall } from './paywall.js';
 import { beijingDayIndex, personalOrder } from './ranking.js';
 import { NovelRepository, type ProgressRow, type UserNovelState } from './repository.js';
 
@@ -137,30 +141,91 @@ async function listedIndex(novelId: string): Promise<{ snapshot: CatalogSnapshot
 
 export async function novelDetail(userId: string, novelId: string): Promise<NovelDetail> {
   const { snapshot, index } = await listedIndex(novelId);
-  const state = await repo.novelState(userId, novelId);
+  const config = paywallConfigFor(snapshot, index);
+  const [state, paywall] = await Promise.all([
+    repo.novelState(userId, novelId),
+    config ? resolvePaywall(userId, novelId, config) : null,
+  ]);
   const chapterCount = novelAt(snapshot, index).chapterCount;
   return {
     ...summary(snapshot, index, state.liked),
     chapter_count: chapterCount,
     progress: progressDto(state.progress, chapterCount),
+    paywall,
   };
 }
 
-export async function novelChapter(novelId: string, chapterNo: number): Promise<NovelChapter> {
+export interface ChapterResult {
+  chapter: NovelChapter;
+  /** null = 免费书 */
+  access: NovelAccess | null;
+}
+
+/**
+ * 正文按权限给：免费书 / 会员 / 解锁过 → 全章；只能试读 → 第 1 章只给开头 trial_chars 字，第 2 章起拒绝。
+ * 试读之外的正文不出服务端。
+ */
+export async function novelChapter(
+  userId: string,
+  novelId: string,
+  chapterNo: number
+): Promise<ChapterResult> {
   const { snapshot, index } = await listedIndex(novelId);
-  const chapterCount = novelAt(snapshot, index).chapterCount;
-  if (chapterNo > chapterCount) throw new NovelNotFoundError(`${novelId}#${chapterNo}`);
+  const novel = novelAt(snapshot, index);
+  if (chapterNo > novel.chapterCount) throw new NovelNotFoundError(`${novelId}#${chapterNo}`);
+  const config = paywallConfigFor(snapshot, index);
+  const access = config ? (await resolvePaywall(userId, novelId, config)).access : null;
+  if (access === 'trial' && chapterNo > 1) throw new NovelLockedError(`${novelId}#${chapterNo}`);
   const body = await repo.chapterBody(novelId, chapterNo);
   if (body === null) throw new NovelNotFoundError(`${novelId}#${chapterNo}`);
-  return {
+  const paragraphs = body
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const base = {
     novel_id: novelId,
     chapter_no: chapterNo,
-    chapter_count: chapterCount,
+    chapter_count: novel.chapterCount,
     title: `第 ${chapterNo} 章`,
-    paragraphs: body
-      .split(/\n+/)
-      .map((line) => line.trim())
-      .filter(Boolean),
+  };
+  if (access !== 'trial' || !config)
+    return { access, chapter: { ...base, paragraphs, trial: null } };
+  const trial = trialParagraphs(paragraphs, config.trial_chars);
+  const chapterChars = paragraphs.reduce((sum, p) => sum + p.length, 0);
+  return {
+    access,
+    chapter: {
+      ...base,
+      paragraphs: trial.paragraphs,
+      trial: {
+        chars: trial.chars,
+        chapter_chars: Math.max(chapterChars, trial.chars),
+        remaining_chars: Math.max(0, novel.charCount - trial.chars),
+      },
+    },
+  };
+}
+
+export interface UnlockNovelResult {
+  data: UnlockNovelData;
+  mainCredits: number;
+  bonusCredits: number;
+}
+
+export async function unlockNovel(
+  userId: string,
+  novelId: string,
+  credits: number
+): Promise<UnlockNovelResult> {
+  const { snapshot, index } = await listedIndex(novelId);
+  const config = paywallConfigFor(snapshot, index);
+  if (!config)
+    return { data: { outcome: 'free', charged_credits: 0 }, mainCredits: 0, bonusCredits: 0 };
+  const result = await chargeUnlock(userId, novelId, config, credits);
+  return {
+    data: { outcome: result.outcome, charged_credits: result.chargedCredits },
+    mainCredits: result.mainCredits,
+    bonusCredits: result.bonusCredits,
   };
 }
 
