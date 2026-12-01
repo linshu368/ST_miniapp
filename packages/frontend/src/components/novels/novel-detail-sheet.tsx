@@ -7,6 +7,7 @@ import type { NovelPaywall, NovelSummary } from '@miniapp/shared';
 import { HelpButton } from '@/components/ui/help-button';
 import { useNovelDetailQuery } from '@/lib/api/novels';
 import { cn } from '@/lib/utils';
+import { NovelChapterGrid } from './novel-chapter-grid';
 import { NovelSheet } from './novel-sheet';
 import { NovelLikeButton, NovelTagChips } from './novel-row';
 
@@ -88,7 +89,7 @@ export function NovelDetailSheet({
         </div>
       ) : null}
       {merged && data && view === 'toc' ? (
-        <NovelToc
+        <NovelChapterGrid
           chapterCount={data.chapter_count}
           current={progress?.chapter_no ?? null}
           lockedFrom={trial ? 2 : null}
@@ -111,7 +112,7 @@ function TrialNote({ paywall }: { paywall: NovelPaywall }) {
       </span>
       {open ? (
         <p className="mt-1">
-          开通 VIP 读全部付费小说，或用 {paywall.unlock_credits} 星尘永久解锁这一本
+          开通 VIP 畅读全部热门小说，或用 {paywall.unlock_credits} 星尘永久解锁这一本
         </p>
       ) : null}
     </div>

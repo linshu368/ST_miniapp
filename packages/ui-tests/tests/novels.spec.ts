@@ -96,6 +96,34 @@ test('@novels 翻到深处换标签：停在列表开头而不是页面顶部；
   );
 });
 
+test('@novels 长篇目录：剧集式数字格子，分段切到后面直接开读那一章', async ({ page, preview }) => {
+  test.setTimeout(90_000);
+  await preview.scenario('novels');
+  await openNovels(page);
+  await search(page, '山海未眠');
+  await row(page, '山海未眠').getByRole('button').first().click();
+  const detail = page.getByRole('dialog', { name: '小说详情' });
+  await detail.getByRole('button', { name: '目录 · 共 186 章' }).click();
+
+  const ranges = detail.getByRole('group', { name: '章节分段' });
+  await expect(ranges.getByRole('button')).toHaveCount(4);
+  await expect(ranges.getByRole('button', { name: '1-50' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  await expect(detail.getByRole('button', { name: '第 50 章', exact: true })).toBeVisible();
+  await expectMobileLayout(page);
+  await preview.screenshot('小说-长篇目录格子', { fullPage: false });
+
+  await ranges.getByRole('button', { name: '151-186' }).click();
+  await expect(detail.getByRole('button', { name: '第 50 章', exact: true })).toHaveCount(0);
+  await detail.getByRole('button', { name: '第 160 章', exact: true }).click();
+  await expect(page).toHaveURL(/\/read\?chapter=160/);
+  await expect(page.getByRole('heading', { name: '第 160 章' }).first()).toBeVisible({
+    timeout: 60_000,
+  });
+});
+
 test('@novels 详情 → 阅读 → 设置切翻页 → 翻页 → 目录跳章 → 返回列表不弹详情、再打开显示进度', async ({
   page,
   preview,
@@ -175,7 +203,7 @@ test('@novels 付费书（非会员）：免费试读 → 试读末尾弹解锁 
   const paywall = page.locator('[data-novel-paywall]');
   await expect(paywall).toHaveCount(0); // 打开时不弹，读到末尾才弹
   await page.locator('[data-novel-trial-end]').scrollIntoViewIfNeeded();
-  await expect(paywall.getByRole('button', { name: '开通 VIP，接着读' })).toBeVisible();
+  await expect(paywall.getByRole('button', { name: '开通 VIP，热门小说全部畅读' })).toBeVisible();
   // 等弹出动画结束再截图
   await page.waitForFunction(() =>
     document.getAnimations().every((animation) => animation.playState !== 'running')
@@ -186,7 +214,7 @@ test('@novels 付费书（非会员）：免费试读 → 试读末尾弹解锁 
   await paywall.getByRole('button', { name: '以后再说' }).click();
   await expect(paywall).toHaveCount(0);
   await page.locator('[data-novel-trial-end]').getByRole('button', { name: '继续阅读' }).click();
-  const buy = paywall.getByRole('button', { name: '180 星尘解锁本书' });
+  const buy = paywall.getByRole('button', { name: '180 星尘，只解锁这一本' });
   await buy.click();
   await expect(paywall.getByRole('button', { name: '再点一次，扣 180 星尘' })).toBeVisible();
   await paywall.getByRole('button', { name: '再点一次，扣 180 星尘' }).click();
@@ -231,7 +259,7 @@ test('@novels 付费书翻页模式：翻到试读最后一页不弹，读完再
   await expect(page.locator('[data-novel-trial-end]')).toBeVisible();
   await expect(paywall).toHaveCount(0); // 最后一页还没读，不挡字
   await turn();
-  await expect(paywall.getByRole('button', { name: '开通 VIP，接着读' })).toBeVisible();
+  await expect(paywall.getByRole('button', { name: '开通 VIP，热门小说全部畅读' })).toBeVisible();
 });
 
 test('@novels 收藏 › 小说：取消后这一行变暗留着，离开再回来才消失', async ({ page, preview }) => {
