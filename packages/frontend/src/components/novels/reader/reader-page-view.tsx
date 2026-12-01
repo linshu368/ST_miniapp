@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-import { useNovelChapterQuery } from '@/lib/api/novels';
+import { isNovelLockedError, useNovelChapterQuery } from '@/lib/api/novels';
+import { TrialEnd } from './novel-paywall';
 import type { ReaderViewProps } from './reader-types';
 
 const GAP = 44;
@@ -25,6 +26,8 @@ function usePageGestures(
   const gesture = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const handlers = {
     onPointerDown: (event: React.PointerEvent) => {
+      // 页内按钮（重试、试读入口）自己处理点击：不抢指针，否则点击会落到翻页区
+      if ((event.target as Element).closest('button')) return;
       gesture.current = { x: event.clientX, y: event.clientY, moved: false };
       event.currentTarget.setPointerCapture(event.pointerId);
     },
@@ -100,6 +103,17 @@ function usePagingLayout(
   useLayoutEffect(() => {
     target.current = { ratio: ratioNow.current, toEnd: false };
   }, [settings.fontSize, settings.lineHeight]);
+  // 解锁后试读版换成全章：停在试读读到的同一处（试读比例 × 试读占全章的比例），而不是跳回章首
+  const lastTrial = useRef(data?.trial ?? null);
+  useLayoutEffect(() => {
+    const before = lastTrial.current;
+    lastTrial.current = data?.trial ?? null;
+    if (data && before && !data.trial && before.chapter_chars > 0)
+      target.current = {
+        ratio: ratioNow.current * (before.chars / before.chapter_chars),
+        toEnd: false,
+      };
+  }, [data]);
   useLayoutEffect(() => {
     if (data) measure();
   }, [data, measure, resetTick, settings.fontSize, settings.lineHeight]);
@@ -127,7 +141,7 @@ function usePagingLayout(
 
 /** 左右翻页：CSS 多栏一栏一页；改字号 / 行距 / 窗口尺寸后按章内比例重新定位；章尾直接进下一章 */
 export function ReaderPageView(props: ReaderViewProps) {
-  const { chapterCount, settings, onReading, onTapCenter, onNotice } = props;
+  const { chapterCount, settings, onReading, onTapCenter, onNotice, paywall } = props;
   const frame = useRef<HTMLDivElement>(null);
   const columns = useRef<HTMLDivElement>(null);
   const { paging, setPaging, goChapter, chapter, data } = usePagingLayout(props, frame, columns);
@@ -136,6 +150,8 @@ export function ReaderPageView(props: ReaderViewProps) {
   const next = () => {
     if (paging.page < paging.pages - 1) setPaging({ ...paging, page: paging.page + 1 });
     else if (paging.chapter < chapterCount) goChapter(paging.chapter + 1, false);
+    // 只能试读时：读完最后一页再往后翻才弹解锁（一翻到最后一页就弹会挡住这页还没读的字）
+    else if (paywall) paywall.open();
     else onNotice('全书完');
   };
   const prev = () => {
@@ -168,10 +184,24 @@ export function ReaderPageView(props: ReaderViewProps) {
               第 {paging.chapter} 章
             </h2>
             {data.paragraphs.map((text, i) => (
-              <p key={i} className="mb-[0.9em] indent-[2em]">
+              <p
+                key={i}
+                className={`mb-[0.9em] indent-[2em] ${data.trial && i === data.paragraphs.length - 1 ? 'opacity-50' : ''}`}
+              >
                 {text}
               </p>
             ))}
+            {data.trial && paywall ? (
+              <div className="break-inside-avoid" onPointerUp={(event) => event.stopPropagation()}>
+                <TrialEnd onOpen={paywall.open} />
+              </div>
+            ) : null}
+          </div>
+        ) : isNovelLockedError(chapter.error) && paywall ? (
+          <div className="flex h-full items-center justify-center">
+            <div onPointerUp={(event) => event.stopPropagation()}>
+              <TrialEnd onOpen={paywall.open} />
+            </div>
           </div>
         ) : (
           <div className="flex h-full items-center justify-center text-sm opacity-60" role="status">

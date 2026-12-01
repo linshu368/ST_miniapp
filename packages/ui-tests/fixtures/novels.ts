@@ -6,25 +6,38 @@ import {
   type GetNovelChapterData,
   type GetNovelDetailData,
   type GetNovelFeedData,
+  type NovelAccess,
+  type NovelChapterTrial,
+  type NovelPaywall,
   type NovelProgress,
   type NovelSummary,
   type SetNovelLikeData,
+  type UnlockNovelData,
 } from '@miniapp/shared';
 
 /**
  * 小说的本地虚构数据：40 部、书名 / 简介 / 正文全部是占位文字，与真实书库无关。
  * 所有场景都提供 /api/novels*（底栏「小说」常驻）；novels 场景带一条阅读进度和两本已喜欢，
  * novels-error 场景让列表接口失败。
+ * 付费书（喜欢数 ≥ 999，即前 24 部）：novels 场景按会员看（全本）；novels-paywall 场景按非会员看（试读 + 星尘解锁）。
  */
 export const NOVEL_SCENARIOS = {
   novels: {
     label: '小说',
-    description: '继续阅读、热门榜横滑、标签筛选、详情、喜欢即收藏、两种阅读方式、目录跳章',
+    description:
+      '继续阅读、热门榜横滑、标签筛选、详情、喜欢即收藏、两种阅读方式、目录跳章（会员视角）',
+  },
+  'novels-paywall': {
+    label: '小说付费墙',
+    description: '非会员：付费书详情「免费试读」、读到试读末尾弹解锁、星尘解锁后接着读',
   },
   'novels-error': { label: '小说列表失败', description: '列表加载失败与重试入口' },
 } as const;
 
 export const NOVEL_NOT_FOUND = Symbol('novel-not-found');
+export const NOVEL_LOCKED = Symbol('novel-locked');
+
+const PAYWALL = { min_likes: 999, trial_chars: 1500, unlock_credits: 180 } as const;
 
 const TITLES = [
   '雨夜客栈',
@@ -126,10 +139,30 @@ function chapterParagraphs(no: number): string[] {
   return Array.from({ length: 30 }, (_, k) => PARAGRAPHS[(no * 3 + k) % PARAGRAPHS.length]!);
 }
 
+/** 与后端一致的整段试读（示意数据每段都短，只需整段截取） */
+function trialOf(paragraphs: string[], chapterCount: number) {
+  const out: string[] = [];
+  let chars = 0;
+  for (const p of paragraphs) {
+    if (chars + p.length > PAYWALL.trial_chars) break;
+    out.push(p);
+    chars += p.length;
+  }
+  const chapterChars = paragraphs.reduce((sum, p) => sum + p.length, 0);
+  const trial: NovelChapterTrial = {
+    chars,
+    chapter_chars: chapterChars,
+    remaining_chars: chapterChars * chapterCount - chars,
+  };
+  return { paragraphs: out, trial };
+}
+
 export function createNovelFixture() {
   let liked = new Set<string>();
   let platformLikes = new Map<string, number>();
   let progress = new Map<string, NovelProgress & { at: number }>();
+  let member = true;
+  let unlocked = new Set<string>();
 
   const summary = (seed: NovelSeed): NovelSummary => ({
     id: seed.id,
@@ -140,6 +173,16 @@ export function createNovelFixture() {
     liked: liked.has(seed.id),
   });
   const find = (id: string) => SEEDS.find((seed) => seed.id === id);
+  const paywallOf = (seed: NovelSeed): NovelPaywall | null => {
+    if (summary(seed).like_count < PAYWALL.min_likes) return null;
+    const access: NovelAccess = member ? 'vip' : unlocked.has(seed.id) ? 'unlocked' : 'trial';
+    return {
+      access,
+      trial_chars: PAYWALL.trial_chars,
+      unlock_credits: PAYWALL.unlock_credits,
+      vip_expired: false,
+    };
+  };
   const tagCounts = () => {
     const counts = new Map<string, number>();
     for (const seed of SEEDS)
@@ -209,7 +252,7 @@ export function createNovelFixture() {
     method: string,
     rest: string[],
     body: unknown
-  ): unknown | typeof NOVEL_NOT_FOUND | undefined {
+  ): unknown | typeof NOVEL_NOT_FOUND | typeof NOVEL_LOCKED | undefined {
     const [id, action, no] = rest;
     const seed = id ? find(id) : undefined;
     if (!seed) return NOVEL_NOT_FOUND;
@@ -220,21 +263,43 @@ export function createNovelFixture() {
           ...summary(seed),
           chapter_count: seed.chapterCount,
           progress: p ? { chapter_no: p.chapter_no, position: p.position } : null,
+          paywall: paywallOf(seed),
         },
       } satisfies GetNovelDetailData;
     }
     if (action === 'chapters' && method === 'GET') {
       const n = Number(no);
       if (!Number.isInteger(n) || n < 1 || n > seed.chapterCount) return NOVEL_NOT_FOUND;
+      const trialOnly = paywallOf(seed)?.access === 'trial';
+      if (trialOnly && n > 1) return NOVEL_LOCKED;
+      const full = chapterParagraphs(n);
+      const { paragraphs, trial } = trialOnly
+        ? trialOf(full, seed.chapterCount)
+        : { paragraphs: full, trial: null };
       return {
         chapter: {
           novel_id: seed.id,
           chapter_no: n,
           chapter_count: seed.chapterCount,
           title: `第 ${n} 章`,
-          paragraphs: chapterParagraphs(n),
+          paragraphs,
+          trial,
         },
       } satisfies GetNovelChapterData;
+    }
+    if (action === 'unlock' && method === 'POST') {
+      const paywall = paywallOf(seed);
+      if (!paywall) return { outcome: 'free', charged_credits: 0 } satisfies UnlockNovelData;
+      if (paywall.access !== 'trial')
+        return {
+          outcome: paywall.access === 'vip' ? 'vip' : 'already_unlocked',
+          charged_credits: 0,
+        } satisfies UnlockNovelData;
+      unlocked.add(seed.id);
+      return {
+        outcome: 'charged',
+        charged_credits: PAYWALL.unlock_credits,
+      } satisfies UnlockNovelData;
     }
     if (action === 'like' && method === 'PUT') {
       const want = (body as { liked?: unknown })?.liked === true;
@@ -265,6 +330,8 @@ export function createNovelFixture() {
       liked = new Set();
       platformLikes = new Map();
       progress = new Map();
+      member = scenario !== 'novels-paywall';
+      unlocked = new Set();
       if (scenario === 'novels') {
         liked = new Set([SEEDS[1]!.id, SEEDS[4]!.id]);
         progress.set(SEEDS[2]!.id, { chapter_no: 2, position: 0.4, at: Date.now() });
@@ -275,11 +342,11 @@ export function createNovelFixture() {
       path: string,
       url: URL,
       body: unknown
-    ): unknown | typeof NOVEL_NOT_FOUND | undefined {
+    ): unknown | typeof NOVEL_NOT_FOUND | typeof NOVEL_LOCKED | undefined {
       if (path === '/api/novels/feed' && method === 'GET') return feed(url);
       if (path === '/api/novels/liked' && method === 'GET') return likedList(url);
       const match = path.match(
-        /^\/api\/novels\/([^/]+)(?:\/(chapters|like|progress)(?:\/(\d+))?)?$/
+        /^\/api\/novels\/([^/]+)(?:\/(chapters|like|progress|unlock)(?:\/(\d+))?)?$/
       );
       if (!match) return undefined;
       return byId(

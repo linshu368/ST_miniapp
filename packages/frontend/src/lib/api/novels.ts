@@ -3,6 +3,7 @@
 import {
   keepPreviousData,
   useInfiniteQuery,
+  useMutation,
   useQuery,
   useQueryClient,
   type InfiniteData,
@@ -18,10 +19,14 @@ import type {
   NovelDetail,
   NovelSummary,
   SetNovelLikeData,
+  UnlockNovelData,
 } from '@miniapp/shared';
+import { NOVEL_LOCKED_ERROR_CODE } from '@miniapp/shared';
 
 import { useNovelToastStore } from '@/stores/novel-toast-store';
-import { apiClient } from './client';
+import { ApiClientError, apiClient } from './client';
+import { paymentKeys } from './payment';
+import { vipKeys } from './vip';
 
 export const novelKeys = {
   all: ['novels'] as const,
@@ -74,12 +79,15 @@ function fetchChapter(id: string, no: number, signal?: AbortSignal) {
   }).then((data) => data.chapter);
 }
 
-export function useNovelChapterQuery(id: string, no: number) {
+export function useNovelChapterQuery(id: string, no: number, enabled = true) {
   return useQuery({
     queryKey: novelKeys.chapter(id, no),
     queryFn: ({ signal }) => fetchChapter(id, no, signal),
-    // 正文不变
+    enabled,
+    // 正文不变；付费书权限变化时由 refreshNovelAccess 显式失效
     staleTime: Infinity,
+    // 「这一章要解锁」不是网络问题，不重试
+    retry: (count, error) => !isNovelLockedError(error) && count < 3,
     gcTime: 30 * 60_000,
   });
 }
@@ -95,6 +103,37 @@ export function prefetchNovelChapter(client: QueryClient, id: string, no: number
 
 export function readCachedChapter(client: QueryClient, id: string, no: number) {
   return client.getQueryData<NovelChapter>(novelKeys.chapter(id, no));
+}
+
+// —— 付费书 ——
+
+export function isNovelLockedError(error: unknown): boolean {
+  return error instanceof ApiClientError && error.code === NOVEL_LOCKED_ERROR_CODE;
+}
+
+/**
+ * 权限可能变了（刚开通 VIP、刚解锁、从会员页 / 充值页回来）：先拿新详情，再让本书已读到的章节重新取。
+ * 章节平时永不过期，这里必须显式失效，否则开通后看到的还是试读版。
+ */
+export async function refreshNovelAccess(client: QueryClient, id: string) {
+  void client.invalidateQueries({ queryKey: vipKeys.status });
+  void client.invalidateQueries({ queryKey: paymentKeys.wallet() });
+  await client.invalidateQueries({ queryKey: novelKeys.detail(id) });
+  await client.invalidateQueries({ queryKey: [...novelKeys.all, 'chapter', id] });
+}
+
+/** 星尘单本解锁：credits 是用户看到并确认的价格 */
+export function useNovelUnlock(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (credits: number) =>
+      apiClient<UnlockNovelData>(`${path(id)}/unlock`, {
+        method: 'POST',
+        body: JSON.stringify({ credits }),
+        timeoutMs: 15_000,
+      }),
+    onSettled: () => refreshNovelAccess(client, id),
+  });
 }
 
 export function useLikedNovelsQuery(enabled = true) {

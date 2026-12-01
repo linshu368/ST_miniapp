@@ -12,12 +12,14 @@ import { useNovelToastStore } from '@/stores/novel-toast-store';
 import { NovelToc } from '../novel-detail-sheet';
 import { NovelSheet } from '../novel-sheet';
 import { NovelToast } from '../novel-toast';
+import { NovelPaywallDialog } from './novel-paywall';
 import { ReaderBottomBar, ReaderSettingsSheet, ReaderTopBar } from './reader-chrome';
 import { ReaderPageView } from './reader-page-view';
 import { ReaderScrollView } from './reader-scroll-view';
 import type { ReaderStart } from './reader-types';
+import { type TrialScale, useReaderPaywall } from './use-reader-paywall';
 
-/** 退出阅读：回到进来的地方（列表或详情，由列表页恢复详情面板）；直接打开时回小说页 */
+/** 退出阅读：回到进来的列表（不重开详情面板）；直接打开时回小说页 */
 function useExit() {
   const router = useRouter();
   return useCallback(() => {
@@ -63,20 +65,40 @@ function ReaderMessage({
   );
 }
 
-/** 阅读位置：起点（URL 指定章 → 服务端进度 → 第 1 章）、当前位置、跳章；同步保存进度并在 70% 处预取下一章 */
+/** 只能试读时的起点：试读内位置；进度在试读之外或从目录点了后面的章 → 直接到试读末尾（弹解锁） */
+function trialStart(novel: NovelDetail, chapterParam: number | null, scale: TrialScale) {
+  if (scale.beyond || (chapterParam ?? 1) > 1) return 1;
+  if (chapterParam) return 0;
+  const saved = novel.progress?.chapter_no === 1 ? novel.progress.position : 0;
+  return scale.ratio > 0 ? Math.min(1, saved / scale.ratio) : 0;
+}
+
+/**
+ * 阅读位置：起点（URL 指定章 → 服务端进度 → 第 1 章）、当前位置、跳章；同步保存进度并在 70% 处预取下一章。
+ * 只能试读时（scale 非 null）：等第 1 章到了再定起点；进度按全章比例保存，试读之外的进度不覆盖。
+ */
 function useReaderLocation(
   novelId: string,
   novel: NovelDetail | undefined,
-  chapterParam: number | null
+  chapterParam: number | null,
+  scale: TrialScale | null | undefined
 ) {
   const client = useQueryClient();
   const saveProgress = useNovelProgressSaver(novelId);
   const [start, setStart] = useState<ReaderStart | null>(null);
   const [location, setLocation] = useState({ chapter: 1, position: 0 });
   const prefetched = useRef(new Set<number>());
+  const scaleRef = useRef(scale);
+  scaleRef.current = scale;
 
   useEffect(() => {
-    if (!novel || start) return;
+    if (!novel || start || scale === undefined) return;
+    if (scale) {
+      const position = trialStart(novel, chapterParam, scale);
+      setStart({ chapter: 1, position, seq: 0 });
+      setLocation({ chapter: 1, position });
+      return;
+    }
     const chapter = Math.min(
       novel.chapter_count,
       Math.max(1, chapterParam ?? novel.progress?.chapter_no ?? 1)
@@ -84,7 +106,7 @@ function useReaderLocation(
     const position = chapterParam ? 0 : (novel.progress?.position ?? 0);
     setStart({ chapter, position, seq: 0 });
     setLocation({ chapter, position });
-  }, [novel, start, chapterParam]);
+  }, [novel, start, chapterParam, scale]);
 
   const onLocation = useCallback(
     (chapter: number, position: number) => {
@@ -93,8 +115,11 @@ function useReaderLocation(
           ? prev
           : { chapter, position }
       );
-      saveProgress(chapter, position);
+      const trial = scaleRef.current;
+      if (!trial) saveProgress(chapter, position);
+      else if (!trial.beyond) saveProgress(chapter, position * trial.ratio);
       if (
+        !trial &&
         position > 0.7 &&
         novel &&
         chapter < novel.chapter_count &&
@@ -114,6 +139,28 @@ function useReaderLocation(
   return { start, location, onLocation, jumpTo };
 }
 
+/** 跳章：只能试读时第 2 章起改为弹解锁；解锁成功后接着读（会员过期前读到后面的，回到那一章） */
+function useGatedJump(
+  gate: ReturnType<typeof useReaderPaywall>,
+  novel: NovelDetail | undefined,
+  jumpTo: (chapter: number) => void,
+  closePanel: () => void,
+  notice: (message: string) => void
+) {
+  const jump = (chapter: number) => {
+    closePanel();
+    if (gate.viewPaywall && chapter > 1) gate.viewPaywall.open();
+    else jumpTo(chapter);
+  };
+  const onUnlocked = () => {
+    gate.closeDialog();
+    notice('已解锁，接着读吧');
+    const progress = novel?.progress;
+    if (gate.scale?.beyond && progress && progress.chapter_no > 1) jumpTo(progress.chapter_no);
+  };
+  return { jump, onUnlocked };
+}
+
 export function NovelReader({
   novelId,
   chapterParam,
@@ -128,7 +175,14 @@ export function NovelReader({
   const [chrome, setChrome] = useState(true);
   const [panel, setPanel] = useState<'toc' | 'settings' | null>(null);
   const novel = detail.data;
-  const { start, location, onLocation, jumpTo } = useReaderLocation(novelId, novel, chapterParam);
+  const gate = useReaderPaywall(novelId, novel);
+  const { start, location, onLocation, jumpTo } = useReaderLocation(
+    novelId,
+    novel,
+    chapterParam,
+    gate.scale
+  );
+  const chapterCount = gate.locked ? 1 : (novel?.chapter_count ?? 1);
 
   useTelegramBackButton(exit, 'page');
   const hydrate = useNovelReaderStore((s) => s.hydrate);
@@ -136,10 +190,7 @@ export function NovelReader({
 
   const onReading = useCallback(() => setChrome(false), []);
   const onTapCenter = useCallback(() => setChrome((v) => !v), []);
-  const jump = (chapter: number) => {
-    setPanel(null);
-    jumpTo(chapter);
-  };
+  const { jump, onUnlocked } = useGatedJump(gate, novel, jumpTo, () => setPanel(null), notice);
 
   const theme = READER_THEMES[settings.theme];
   const View = settings.mode === 'page' ? ReaderPageView : ReaderScrollView;
@@ -161,7 +212,7 @@ export function NovelReader({
           <View
             key={settings.mode}
             novelId={novelId}
-            chapterCount={novel.chapter_count}
+            chapterCount={chapterCount}
             start={locationStart(start, location)}
             settings={settings}
             onLocation={onLocation}
@@ -170,6 +221,7 @@ export function NovelReader({
             onExit={exit}
             onJump={jumpTo}
             onNotice={notice}
+            paywall={gate.viewPaywall}
           />
           <ReaderTopBar
             novel={novel}
@@ -196,6 +248,7 @@ export function NovelReader({
               <NovelToc
                 chapterCount={novel.chapter_count}
                 current={location.chapter}
+                lockedFrom={gate.locked ? 2 : null}
                 onPick={jump}
               />
             ) : null}
@@ -206,6 +259,17 @@ export function NovelReader({
             onChange={settings.update}
             onClose={() => setPanel(null)}
           />
+          {/* 解锁成功后权限先刷新（不再锁定）再回调：弹窗保持挂载，否则成功回调会随卸载丢失 */}
+          {gate.paywall ? (
+            <NovelPaywallDialog
+              open={gate.dialog && gate.locked}
+              novelId={novelId}
+              paywall={gate.paywall}
+              remainingChars={gate.remainingChars}
+              onClose={gate.closeDialog}
+              onUnlocked={onUnlocked}
+            />
+          ) : null}
         </>
       )}
       <NovelToast />
