@@ -29,7 +29,7 @@ import { CliError } from '../errors';
 import { table } from '../output';
 
 /**
- * 角色上下架、删除、排序都走“布局草稿 → 发布”，与网页角色卡页一致；
+ * 角色上下架、删除、排序都走“布局草稿 → 发布”（运营平台网页已不再提供角色卡页，只能用 CLI）；
  * 早期直接改上下架、排序、归档的三个 RPC 已在数据库重组 3c 删除；
  * 上架状态现在在 app_core.character_listings，只经布局发布等数据库函数写入。
  */
