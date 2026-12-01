@@ -188,6 +188,8 @@ export function BottomNavShell({
                 onClick={(event) => onNavigate?.(event, href, current)}
                 aria-current={current ? 'page' : undefined}
                 aria-label={label}
+                // 后台回复一次性引导替用户点「小说」时找它
+                data-reply-tour={href === '/novels' ? 'tab-novels' : undefined}
                 className={cn(
                   'group relative flex h-14 min-w-0 flex-col items-center justify-end rounded-[16px] pb-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:focus-visible:ring-[#d9b88a]/70',
                   item.center

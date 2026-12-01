@@ -67,6 +67,8 @@ const TEXT_FIELDS = new Set([
   'assigned_group',
   'experiment_identity',
   'prompt_kind',
+  // 后台回复一次性引导：事件发生在哪一步
+  'tour_step',
   'sort',
   'media',
   'mode',
@@ -148,6 +150,7 @@ const BOOLEAN_FIELDS = new Set([
   'with_button',
   'community_prompt',
   'vip_prompt',
+  'reply_tour_prompt',
   'hasCursor',
   'hasSearch',
   'hasTag',

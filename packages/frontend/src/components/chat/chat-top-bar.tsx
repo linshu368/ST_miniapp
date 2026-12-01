@@ -95,6 +95,7 @@ export function ChatTopBar({
               type="button"
               onClick={onBack}
               aria-label={backLabel}
+              data-reply-tour="back"
               className="flex min-h-10 shrink-0 items-center gap-0.5 rounded-full px-1.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:scale-95"
             >
               <ChevronLeft className="size-4" strokeWidth={2.2} aria-hidden />

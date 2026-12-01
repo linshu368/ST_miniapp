@@ -24,6 +24,7 @@ import { useChatVoice } from './use-chat-voice';
 import { useThinkingNotice } from './use-thinking-notice';
 import { useApiConnectionWarmth } from './use-connection-warmth';
 import { useChatBack, useChatChoices } from './use-chat-page-actions';
+import { useBackgroundReplyHandoff } from './use-background-reply-handoff';
 
 function useChatReturnWarmup(href: string, ready: boolean): void {
   const router = useRouter();
@@ -108,6 +109,14 @@ export function useChatPage(characterId: string) {
     goBack,
     onRestoreSendContent: handoff.restoreSendContent,
     onThinkingIgnored: thinkingNotice.onThinkingIgnored,
+  });
+  useBackgroundReplyHandoff({
+    sessionId: activeSessionId,
+    returnHref: session.returnTo,
+    generating: turn.generating,
+    serverBusy: turn.serverBusy,
+    streaming: turn.streaming,
+    draft: entry.draft,
   });
   const guard = useChatPreferenceGuard(turn.runTurn);
   const settings = useUserSettingsQuery({ enabled: entry.backgroundReady });
