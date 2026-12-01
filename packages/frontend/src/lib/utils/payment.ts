@@ -20,6 +20,18 @@ export function paymentTypeLabel(type: PaymentType): string {
   return type === 'alipay' ? '支付宝' : '微信';
 }
 
+/**
+ * 收银台默认露出的支付方式。微信通道不稳定，不鼓励使用：支付宝可用时收进「更多支付方式」，
+ * 给没有支付宝的用户留入口。支付宝关闭，或运营把默认渠道设为微信时，微信直接露出。
+ */
+export function collapsedPaymentTypes(
+  enabled: PaymentType[],
+  defaultType: PaymentType
+): PaymentType[] {
+  if (!enabled.includes('alipay') || defaultType === 'wxpay') return enabled;
+  return enabled.filter((type) => type !== 'wxpay');
+}
+
 export function orderStatusLabel(status: PaymentOrderStatus): string {
   switch (status) {
     case 'pending':
