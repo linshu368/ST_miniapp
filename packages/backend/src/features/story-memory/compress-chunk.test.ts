@@ -17,6 +17,7 @@ vi.mock('../conversations/turn-repositories.js', () => ({
 }));
 
 import { compressChunk, runStoryMemoryJob, StoryMemoryJobError } from './compress-job.js';
+import { StoryMemoryCompressError } from '../generation/story-memory-compress.js';
 import type { StoryMemoryRepository } from '../../infrastructure/repositories/StoryMemoryRepository.js';
 import { countChars, memoryTargetChars } from './text.js';
 
@@ -188,8 +189,11 @@ describe('length budget and the over-length retry (production prompt v2, 11-27 t
       await expect(promise).resolves.toMatchObject({ content: condensed });
       const [condense, merge] = prompts();
       expect(condense).toContain(`目前 ${countChars(old)} 字`);
-      // 告诉模型的是预期的七成：主线预期 85 字 → 59 字
-      expect(condense).toContain('「七、故事主线与约定」现在 170 字，不超过 59 字。');
+      // 告诉模型的是预期的七成：主线预期 170×0.4=68 字 → 47 字（12-01 起剧情预期压到四成）
+      expect(condense).toContain('「七、故事主线与约定」现在 170 字，不超过 47 字。');
+      expect(condense).toContain('剧情类板块（人物、主线、世界观、存疑）大胆删');
+      expect(condense).toContain('不需要逐字计数');
+      expect(condense).not.toContain('写完先数一下');
       expect(condense).toMatch(/「二、持续状态与规则」现在 \d+ 字，不超过 \d+ 字。/);
       expect(condense).toContain('硬要求');
       // 11-30 起亲密 / 偏好 / 要求也整理到七成
@@ -240,6 +244,40 @@ describe('length budget and the over-length retry (production prompt v2, 11-27 t
       const { promise, onRejected } = runProd(max, old);
       await expect(promise).resolves.toMatchObject({ content: old });
       expect(onRejected).toHaveBeenCalledWith('guarded_shrink', expect.anything());
+    });
+
+    it('retries the condense once without thinking when thinking runs out of tokens', async () => {
+      const { old, max } = near();
+      compress
+        .mockRejectedValueOnce(new StoryMemoryCompressError('incomplete'))
+        .mockResolvedValueOnce(reply(condensed))
+        .mockResolvedValueOnce(reply(condensed));
+      const { promise, onAttempt } = runProd(max, old);
+      await expect(promise).resolves.toMatchObject({ content: condensed });
+      const [first, second, merge] = compress.mock.calls.map((call) => call[0]);
+      expect(first.reasoningEffort).toBe('low');
+      expect(second).toMatchObject({
+        reasoningEffort: config.reasoning_effort,
+        firstOutputTimeoutMs: config.first_output_timeout_ms,
+      });
+      expect(second.maxOutputTokens).toBeUndefined();
+      expect(merge.prompt).toContain('OLD=' + condensed);
+      // 第一次（开思考）被截断也记一条，第二次关思考
+      expect(onAttempt.mock.calls.map(([detail]) => [detail.stage, detail.attempt])).toEqual([
+        ['condense', 1],
+        ['condense', 2],
+        ['merge', 1],
+      ]);
+    });
+
+    it('does not retry the condense for other upstream errors', async () => {
+      const { old, max } = near();
+      compress
+        .mockRejectedValueOnce(new StoryMemoryCompressError('http_500'))
+        .mockResolvedValueOnce(reply(old));
+      await expect(runProd(max, old).promise).resolves.toMatchObject({ content: old });
+      expect(compress).toHaveBeenCalledTimes(2);
+      expect(compress.mock.calls[1]![0].prompt).toContain('OLD=' + old);
     });
 
     it('keeps merging with the original archive when the condense call fails', async () => {

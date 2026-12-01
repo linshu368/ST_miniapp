@@ -89,6 +89,8 @@ export async function compressionAttempt(input: {
   oldMemoryChars: number;
   /** 基本校验通过后的额外检查，返回拒绝原因就按不合格处理 */
   check?: (content: string) => StoryMemoryRejection | null;
+  /** 整理默认开低强度思考；思考写满被截断或超时后补的那一次传 false，按配置关思考 */
+  thinking?: boolean;
 }) {
   const { ctx } = input;
   const startedAt = performance.now();
@@ -112,7 +114,7 @@ export async function compressionAttempt(input: {
       route: storyMemoryRoute(ctx.config),
       prompt: input.prompt,
       temperature: ctx.config.temperature,
-      ...(input.stage === 'condense'
+      ...(input.stage === 'condense' && input.thinking !== false
         ? CONDENSE_CALL
         : {
             reasoningEffort: ctx.config.reasoning_effort,
