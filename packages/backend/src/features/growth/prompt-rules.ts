@@ -14,10 +14,10 @@ import type { FreeZoneAccessResult } from '../free-zone/access.js';
 export const PROMPT_AT_ROUNDS: Record<'community', number> = { community: 13 };
 
 /**
- * 后台回复一次性引导（2026-12-01）：新用户前 10 轮不打扰，之后第一次等回复超过 6 秒还没出结果时教一次。
+ * 后台回复一次性引导（2026-12-01）：新用户前 10 轮不打扰，之后第一次等回复超过 4 秒还没出结果时教一次（12-01 由 6 秒改 4 秒）。
  * 时机由前端判断，服务端只按 user_marks 是否教过决定给不给。
  */
-export const REPLY_TOUR = { atRounds: 10, waitMs: 6_000 } as const;
+export const REPLY_TOUR = { atRounds: 10, waitMs: 4_000 } as const;
 
 const DAY_SECONDS = 24 * 60 * 60;
 
