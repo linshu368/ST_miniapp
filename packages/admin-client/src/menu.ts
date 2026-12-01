@@ -46,7 +46,6 @@ export type AdminMenuViewId =
   | 'platform_instructions'
   | 'reply_style_options'
   | 'text_postprocess'
-  | 'characters'
   | 'vip_strategy'
   | 'invite_program'
   | 'announcements'
@@ -117,7 +116,6 @@ export const ADMIN_MENU_GROUPS: readonly AdminMenuGroup[] = [
     id: 'characters',
     label: '角色与大厅',
     items: [
-      { kind: 'view', view: 'characters', label: '角色卡', configKeys: [] },
       { kind: 'config', key: CREATOR_REVIEW_PROMPT_KEY, label: '角色卡审核' },
       { kind: 'config', key: 'lobby_ranking_params' },
       { kind: 'config', key: NOVEL_FEED_CONFIG_KEY, label: '小说推荐' },
