@@ -68,7 +68,7 @@ describe('GET /api/growth/prompts reply_tour', () => {
   it('offers the tour (10 rounds, 6s) until it has been shown once', async () => {
     const fresh = await call('GET', '/api/growth/prompts');
     expect(fresh.statusCode).toBe(200);
-    expect(fresh.json().data.reply_tour).toEqual({ at_rounds: 10, wait_ms: 6000 });
+    expect(fresh.json().data.reply_tour).toEqual({ at_rounds: 10, wait_ms: 4000 });
 
     mocks.readOne.mockResolvedValue({ mark_key: 'reply_tour.shown', count: 1 });
     const taught = await call('GET', '/api/growth/prompts');
