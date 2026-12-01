@@ -7,6 +7,7 @@ import type { NovelPaywall, NovelSummary } from '@miniapp/shared';
 import { HelpButton } from '@/components/ui/help-button';
 import { useNovelDetailQuery } from '@/lib/api/novels';
 import { cn } from '@/lib/utils';
+import { NovelChapterGrid } from './novel-chapter-grid';
 import { NovelSheet } from './novel-sheet';
 import { NovelLikeButton, NovelTagChips } from './novel-row';
 
@@ -88,7 +89,7 @@ export function NovelDetailSheet({
         </div>
       ) : null}
       {merged && data && view === 'toc' ? (
-        <NovelToc
+        <NovelChapterGrid
           chapterCount={data.chapter_count}
           current={progress?.chapter_no ?? null}
           lockedFrom={trial ? 2 : null}
