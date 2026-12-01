@@ -96,6 +96,34 @@ test('@novels 翻到深处换标签：停在列表开头而不是页面顶部；
   );
 });
 
+test('@novels 长篇目录：剧集式数字格子，分段切到后面直接开读那一章', async ({ page, preview }) => {
+  test.setTimeout(90_000);
+  await preview.scenario('novels');
+  await openNovels(page);
+  await search(page, '山海未眠');
+  await row(page, '山海未眠').getByRole('button').first().click();
+  const detail = page.getByRole('dialog', { name: '小说详情' });
+  await detail.getByRole('button', { name: '目录 · 共 186 章' }).click();
+
+  const ranges = detail.getByRole('group', { name: '章节分段' });
+  await expect(ranges.getByRole('button')).toHaveCount(4);
+  await expect(ranges.getByRole('button', { name: '1-50' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  await expect(detail.getByRole('button', { name: '第 50 章', exact: true })).toBeVisible();
+  await expectMobileLayout(page);
+  await preview.screenshot('小说-长篇目录格子', { fullPage: false });
+
+  await ranges.getByRole('button', { name: '151-186' }).click();
+  await expect(detail.getByRole('button', { name: '第 50 章', exact: true })).toHaveCount(0);
+  await detail.getByRole('button', { name: '第 160 章', exact: true }).click();
+  await expect(page).toHaveURL(/\/read\?chapter=160/);
+  await expect(page.getByRole('heading', { name: '第 160 章' }).first()).toBeVisible({
+    timeout: 60_000,
+  });
+});
+
 test('@novels 详情 → 阅读 → 设置切翻页 → 翻页 → 目录跳章 → 返回列表不弹详情、再打开显示进度', async ({
   page,
   preview,

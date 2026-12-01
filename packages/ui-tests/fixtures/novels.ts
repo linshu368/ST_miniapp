@@ -132,7 +132,8 @@ const SEEDS: NovelSeed[] = TITLES.map((title, i) => ({
   ),
   tags: [...new Set([0, 1, 2, 3, 4, 5].map((k) => TAGS[skewed(i * 6 + k)]!))],
   stars: i < 24 ? 999 : 200 + pick(i, 700),
-  chapterCount: 1 + (i % 12),
+  // 「山海未眠」是长篇（几百章）：详情目录用剧集式数字格子 + 分段
+  chapterCount: title === '山海未眠' ? 186 : 1 + (i % 12),
 }));
 
 function chapterParagraphs(no: number): string[] {
