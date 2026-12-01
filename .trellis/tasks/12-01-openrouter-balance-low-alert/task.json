@@ -1,0 +1,95 @@
+{
+  "id": "openrouter-balance-low-alert",
+  "name": "openrouter-balance-low-alert",
+  "title": "OpenRouter 余额低于阈值告警",
+  "description": "OpenRouter 余额 ≤ $20 时发 P0 飞书告警（定时查 /credits，复用 alert_incidents 状态机），保留原 402 告警",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": "backend",
+  "priority": "P2",
+  "creator": "linshu",
+  "assignee": "linshu",
+  "createdAt": "2026-12-01",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/backend/src/features/generation/openrouter-credits.ts",
+    "packages/backend/src/features/generation/balance-alert-job.ts",
+    "packages/backend/src/app.ts"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "仅在 generation 下新增后台告警任务，复用现有告警管道，不改变模块边界、契约与数据库结构"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "仅后端后台定时任务（每 5 分钟一次对外只读 GET），不新增 HTTP 路由、不在请求路径上，不影响任何页面加载与接口 P95"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": ["OpenRouter 余额定时检查任务 openrouter_balance_alert（每 5 分钟）"],
+      "integration_points": [
+        "复用 platform/observability/jobs.ts 的 runObservedJob 与 lib/background-observability.ts 的 observeBackgroundRun",
+        "外部调用复用 platform/observability/fetch.ts 的 clientFetch('generation.balance','openrouter')",
+        "告警发布复用 features/alerting/publisher.ts 的 AlertPublisher，应用 logger 沿用 createLogger('llm-balance-alert') 的 biz/sys"
+      ],
+      "events": [
+        {
+          "event": "llm.balance_alert.checked",
+          "operation": "openrouter_balance_alert",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": [
+            "balance_usd",
+            "threshold_usd",
+            "below_threshold",
+            "publish_result",
+            "duration_ms"
+          ]
+        },
+        {
+          "event": "llm.balance_alert.fetch_failed",
+          "operation": "openrouter_balance_alert",
+          "levels": ["warn"],
+          "outcomes": ["failed", "timed_out", "skipped"],
+          "fields": ["http_status", "reason", "duration_ms"]
+        },
+        {
+          "event": "llm.balance_alert.publish_failed",
+          "operation": "openrouter_balance_alert",
+          "levels": ["warn"],
+          "outcomes": ["failed"],
+          "fields": ["publish_reason", "below_threshold"]
+        }
+      ],
+      "failure_paths": [
+        "/credits 超时、非 2xx、非 JSON 或字段缺失：返回 null，记 fetch_failed 并跳过本轮，不改变事故状态",
+        "缺少 LLM_API_KEY：同样跳过并记录 reason=no_key",
+        "告警发布失败（校验/持久化）：记 publish_failed，下一轮重新评估重试",
+        "上一轮未结束：observeBackgroundRun 记 skipped",
+        "多副本并发：由 alert_incidents 行锁去重，最多一张 firing 卡片"
+      ],
+      "correlation": "任务由 runObservedJob 建立独立根上下文，内部 clientFetch 子 span 与任务终态共享 trace；无用户/请求关联字段",
+      "redaction": "只输出余额与阈值数值、状态码、失败原因枚举；不记录 API key、Authorization 头、响应原文；原始错误以 { err } 交给安全投影",
+      "alerting": "告警本身经 AlertPublisher 发飞书（P0）；日志告警沿用既有规则、默认关闭；查询或发布失败不影响业务请求",
+      "verification": [
+        "pnpm --filter backend test -- balance-alert：覆盖阈值边界、查询失败不发布、发布失败不抛",
+        "pnpm lint:backend-logging 通过，确认无裸 fetch 与无观测的周期回调",
+        "上线后 railway logs 检索 llm.balance_alert.checked，确认每 5 分钟一条且不含密钥"
+      ]
+    }
+  }
+}
