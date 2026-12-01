@@ -1,0 +1,180 @@
+import type { Page } from '@playwright/test';
+import { previewApiUrl, test, expect, expectMobileLayout } from './fixtures.js';
+
+// 小说：数据全部来自 fixtures/novels.ts 的虚构书目（40 部，热门榜取 999 星前 20 部）。
+// novels 场景：「魔域护法」「白塔之下」已喜欢，「长夜无灯」读到第 2 章。
+const mainNav = (page: Page) => page.getByRole('navigation', { name: '主导航', exact: true });
+const row = (page: Page, title: string) => page.getByRole('group', { name: title, exact: true });
+
+async function openNovels(page: Page) {
+  await page.goto('/novels');
+  await expect(page.getByRole('heading', { name: '小说', exact: true })).toBeVisible();
+  await expect(page.getByLabel('全部小说列表')).toBeVisible({ timeout: 60_000 });
+}
+
+async function search(page: Page, text: string) {
+  await page.getByRole('searchbox', { name: '搜索小说' }).fill(text);
+  await expect(page.getByLabel('搜索结果')).toBeVisible();
+}
+
+test('@novels @layout 底栏小说位：继续阅读、热门榜不显示喜欢数、喜欢即点即变', async ({
+  page,
+  preview,
+}) => {
+  await preview.scenario('novels');
+  await openNovels(page);
+  await expect(mainNav(page).getByRole('link', { name: '小说', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page'
+  );
+  await expect(page.getByRole('button', { name: /继续阅读 · 长夜无灯/ })).toBeVisible();
+
+  const hot = page.getByRole('region', { name: '热门榜' });
+  await expect(hot.getByRole('group')).toHaveCount(20);
+  await expect(hot.getByRole('button', { name: /喜欢/ }).filter({ hasText: /\d/ })).toHaveCount(0);
+  await expectMobileLayout(page);
+  await preview.screenshot('小说-列表', { fullPage: false });
+
+  await search(page, '潮汐之间');
+  const like = row(page, '潮汐之间').getByRole('button', { name: '喜欢', exact: true });
+  const before = Number(await like.innerText());
+  await like.click();
+  const liked = row(page, '潮汐之间').getByRole('button', { name: '取消喜欢', exact: true });
+  await expect(liked).toHaveText(String(before + 1));
+  await expect(page.getByText('已喜欢，收进「创作 › 收藏」')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0); // 点爱心不进详情
+});
+
+test('@novels 全部标签按分类选，选完面板收起、列表只剩该标签', async ({ page, preview }) => {
+  await preview.scenario('novels');
+  await openNovels(page);
+  await page.getByRole('button', { name: '全部标签' }).click();
+  const sheet = page.getByRole('dialog', { name: '全部标签' });
+  await expect(sheet.getByText('题材与世界观')).toBeVisible();
+  // 「穿越」不在横条的高频标签里，选完会以可取消的小块出现在横条上
+  await sheet.getByRole('button', { name: '穿越', exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '取消标签 穿越' })).toBeVisible();
+  const rows = page.getByLabel('全部小说列表').getByRole('group');
+  // 等新列表替换旧列表，再逐行核对
+  await expect
+    .poll(async () => {
+      const texts = await rows.allInnerTexts();
+      return texts.length > 0 && texts.every((text) => text.includes('穿越'));
+    })
+    .toBe(true);
+});
+
+test('@novels 翻到深处换标签：停在列表开头而不是页面顶部；读完返回标签还在', async ({
+  page,
+  preview,
+}) => {
+  await preview.scenario('novels');
+  await openNovels(page);
+  await page.mouse.wheel(0, 2400);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(1500);
+  // 标签条吸在顶栏下，深处也能直接点
+  await page.getByRole('button', { name: '纯爱', exact: true }).click();
+  const heading = page.getByRole('heading', { name: '全部小说' });
+  await expect(heading).toBeInViewport();
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+
+  const rows = page.getByLabel('全部小说列表').getByRole('group');
+  await expect
+    .poll(async () => (await rows.allInnerTexts()).every((text) => text.includes('纯爱')))
+    .toBe(true);
+  await rows.first().getByRole('button').first().click();
+  await page
+    .getByRole('dialog', { name: '小说详情' })
+    .getByRole('button', { name: '开始阅读' })
+    .click();
+  await expect(page).toHaveURL(/\/read/);
+  await page.goBack();
+  await expect(page.getByRole('button', { name: '纯爱', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+});
+
+test('@novels 详情 → 阅读 → 设置切翻页 → 翻页 → 目录跳章 → 返回重开详情并显示进度', async ({
+  page,
+  preview,
+}) => {
+  test.setTimeout(120_000);
+  await preview.scenario('novels');
+  await openNovels(page);
+  await search(page, '她的第七封信');
+  await row(page, '她的第七封信').getByRole('button').first().click();
+  const detail = page.getByRole('dialog', { name: '小说详情' });
+  await expect(detail.getByText('简介')).toBeVisible();
+  await expect(detail.getByRole('button', { name: '目录 · 共 4 章' })).toBeVisible();
+  await detail.getByRole('button', { name: '开始阅读' }).click();
+  await expect(page).toHaveURL(/\/novels\/[^/]+\/read/);
+  await expect(page.getByRole('heading', { name: '第 1 章' }).first()).toBeVisible({
+    timeout: 60_000,
+  });
+
+  const footer = page.locator('footer');
+  await footer.getByRole('button', { name: '设置' }).click();
+  const settings = page.getByRole('dialog', { name: '阅读设置' });
+  await expect(settings.getByRole('button', { name: '上下滚动' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  await settings.getByRole('button', { name: '字号增大' }).click();
+  await expect(settings.getByText('19', { exact: true })).toBeVisible();
+  await settings.getByRole('button', { name: '左右翻页' }).click();
+  await page.keyboard.press('Escape'); // 返回键 / Esc 先关面板
+  await expect(settings).toHaveCount(0);
+  await expect(page.getByText(/^1 \/ \d+$/)).toBeVisible();
+
+  const viewport = page.viewportSize()!;
+  await page.mouse.click(viewport.width - 20, viewport.height / 2); // 右侧三分之一：下一页
+  await expect(page.getByText(/^2 \/ \d+$/)).toBeVisible();
+
+  await page.mouse.click(viewport.width / 2, viewport.height / 2); // 中间：呼出菜单
+  await footer.getByRole('button', { name: '目录' }).click();
+  const toc = page.getByRole('dialog', { name: '目录' });
+  await expect(toc.getByText('读到这里')).toBeVisible();
+  await toc.getByRole('button', { name: '第 2 章', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '第 2 章' }).first()).toBeVisible();
+
+  await page.mouse.click(viewport.width / 2, viewport.height / 2);
+  await page.locator('header').getByRole('button', { name: '返回' }).click();
+  await expect(page).toHaveURL(/\/novels$/);
+  await expect(
+    page
+      .getByRole('dialog', { name: '小说详情' })
+      .getByRole('button', { name: '继续阅读 · 第 2 章' })
+  ).toBeVisible();
+  await preview.screenshot('小说-返回重开详情', { fullPage: false });
+});
+
+test('@novels 收藏 › 小说：取消后这一行变暗留着，离开再回来才消失', async ({ page, preview }) => {
+  await preview.scenario('novels');
+  await page.goto('/creation?tab=favorites&fav=novels');
+  const list = page.getByLabel('收藏的小说');
+  const kinds = page.getByRole('navigation', { name: '收藏分类' });
+  await expect(list.getByRole('button', { name: '取消喜欢' })).toHaveCount(2, { timeout: 60_000 });
+  await list.getByRole('button', { name: '取消喜欢' }).first().click();
+  await expect(list.getByRole('button', { name: '喜欢', exact: true })).toHaveCount(1); // 还在，只是变暗
+  await kinds.getByRole('link', { name: '角色', exact: true }).click();
+  await kinds.getByRole('link', { name: '小说', exact: true }).click();
+  await expect(page.getByLabel('收藏的小说').getByRole('group')).toHaveCount(1);
+});
+
+test('@novels 列表失败给重试入口', async ({ page, preview }) => {
+  await preview.scenario('novels-error');
+  await page.goto('/novels');
+  // Next 自带一个 role=alert 的路由播报节点，按文字筛
+  await expect(page.getByRole('alert').filter({ hasText: '暂时没能加载小说' })).toBeVisible({
+    timeout: 60_000,
+  });
+  // 页面不离开，只把模拟服务切回正常，再点重试
+  const reset = await page.request.post(`${previewApiUrl}/__preview/reset`, {
+    data: { scenario: 'novels' },
+  });
+  expect(reset.ok()).toBeTruthy();
+  await page.getByRole('button', { name: '重新加载' }).click();
+  await expect(page.getByLabel('全部小说列表')).toBeVisible({ timeout: 30_000 });
+});

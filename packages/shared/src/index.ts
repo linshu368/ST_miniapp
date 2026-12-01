@@ -40,6 +40,7 @@ export * from './api/provider-routing';
 export * from './api/notifications';
 export * from './api/support';
 export * from './api/drama';
+export * from './api/novels';
 export * from './api/drama-timing';
 export * from './api/drama-timing-hls';
 export * from './api/text-postprocess';

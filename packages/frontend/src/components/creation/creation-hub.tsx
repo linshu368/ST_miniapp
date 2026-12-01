@@ -28,12 +28,15 @@ import { afterEntryBackground } from '@/lib/entry-phase';
 import { useFreshAfterFetch, usePageReady } from '@/lib/perf/page-ready';
 import { cn } from '@/lib/utils';
 import { CreatedCharacters } from './created-characters';
+import { LikedNovels } from '@/components/novels/liked-novels';
 
 export function CreationHub() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const searchParams = useSearchParams();
   const tab = searchParams.get('tab') === 'created' ? 'created' : 'favorites';
+  // 收藏里再分「角色 / 小说」；放在 URL 里，从阅读页返回仍停在原小栏
+  const favoriteKind = searchParams.get('fav') === 'novels' ? 'novels' : 'characters';
   const [benefitsOpen, setBenefitsOpen] = useState(false);
   const [preview, setPreview] = useState<{ id: string; tab: CharacterDetailTab } | null>(null);
   const favorites = useFavoritesQuery();
@@ -204,6 +207,35 @@ export function CreationHub() {
         </nav>
 
         {tab === 'favorites' ? (
+          <nav aria-label="收藏分类" className="-mt-1 mb-4 flex gap-2">
+            {(
+              [
+                { key: 'characters', label: '角色', href: '/creation?tab=favorites' },
+                { key: 'novels', label: '小说', href: '/creation?tab=favorites&fav=novels' },
+              ] as const
+            ).map((item) => (
+              <Link
+                key={item.key}
+                href={item.href}
+                replace
+                scroll={false}
+                prefetch={false}
+                aria-current={favoriteKind === item.key ? 'page' : undefined}
+                className={cn(
+                  'flex min-h-9 items-center rounded-full border px-4 text-[13px] transition-colors',
+                  favoriteKind === item.key
+                    ? 'border-primary/30 bg-primary/10 text-primary'
+                    : 'border-transparent text-muted-foreground'
+                )}
+              >
+                {item.label}
+              </Link>
+            ))}
+          </nav>
+        ) : null}
+        {tab === 'favorites' && favoriteKind === 'novels' ? (
+          <LikedNovels />
+        ) : tab === 'favorites' ? (
           <div aria-label="收藏的角色">
             {favorites.isPending ? (
               <div className="grid grid-cols-2 gap-3" role="status" aria-label="正在读取收藏">

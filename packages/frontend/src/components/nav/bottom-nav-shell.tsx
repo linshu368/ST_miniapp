@@ -3,20 +3,20 @@
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { canPrefetchInBackground } from '@/lib/background-prefetch';
-import { ChatIcon, NibIcon, PersonIcon, SparkIcon, TicketIcon, type NavIcon } from './nav-icons';
+import { ChatIcon, NibIcon, PersonIcon, SparkIcon, BookIcon, type NavIcon } from './nav-icons';
 
 type NavItem = { href: string; label: string; Icon: NavIcon; center?: true };
 
-// 名称按页面职责取：剧场=找剧刷剧（放映从剧场进入），对话=接着聊，秘境=角色大厅（冷启动落地页，居中）。
+// 名称按页面职责取：小说=看小说（短剧暂停，占原剧场位），对话=接着聊，秘境=角色大厅（冷启动落地页，居中）。
 const NAV_ITEMS: readonly NavItem[] = [
-  { href: '/dramas', label: '剧场', Icon: TicketIcon },
+  { href: '/novels', label: '小说', Icon: BookIcon },
   { href: '/chats', label: '对话', Icon: ChatIcon },
   { href: '/characters', label: '秘境', Icon: SparkIcon, center: true },
   { href: '/creation', label: '创作', Icon: NibIcon },
   { href: '/profile', label: '我的', Icon: PersonIcon },
 ];
 
-const HEAVY_ROUTE_HREFS = new Set<string>(['/dramas', '/creation']);
+const HEAVY_ROUTE_HREFS = new Set<string>(['/creation']);
 const EASE_OUT = 'ease-[cubic-bezier(0.22,1,0.36,1)]';
 
 export function isCreationRoute(pathname: string | null | undefined): boolean {

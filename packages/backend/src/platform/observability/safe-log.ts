@@ -75,6 +75,8 @@ const TEXT_FIELDS = new Set([
   'stream_error',
   'stream_end',
   'skip_reason',
+  // 小说导入：离线批次 job_id（形如 all-direct-0004，不含书名）
+  'source_key',
   'fallback_model',
   // 记忆压缩：Surplus 请求号（去 Surplus 后台查单）
   'upstream_request_id',
@@ -122,6 +124,10 @@ const NUMBER_FIELDS = new Set([
   'totalChars',
   'removedTurns',
   'removedChars',
+  // 小说：章号、正文字数、列表偏移
+  'chapter_no',
+  'body_chars',
+  'page_offset',
 ]);
 const BOOLEAN_FIELDS = new Set([
   'outcome_known',
@@ -141,6 +147,9 @@ const BOOLEAN_FIELDS = new Set([
   'liked',
   'reset',
   'floorBinding',
+  // 小说：首页是否带热门榜、目录刷新失败时是否沿用旧快照
+  'hot_included',
+  'kept_previous',
 ]);
 
 export function safeLogAttributes(

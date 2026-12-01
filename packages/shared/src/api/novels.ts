@@ -1,0 +1,284 @@
+/**
+ * 小说阅读契约（第一期）。
+ *
+ * 数据来自离线导入（app_core.novels / novel_chapters）。对外只给展示字段：
+ * 不透传原始书名（常混标签、作者）、来源 job_id、分章指纹。
+ * 喜欢 = 收藏，只有一个按钮；like_count = 来源星标 + 本站喜欢数，前端用 formatNovelLikeCount 显示（>999 显示 999+）。
+ */
+import { z } from 'zod';
+
+/** 标签库（用户给定，模型只能从中选；导入时库外标签丢弃）。「全部标签」面板按这五组展开。 */
+export const NOVEL_TAG_GROUPS: ReadonlyArray<{ name: string; tags: readonly string[] }> = [
+  {
+    name: '性格与人设',
+    tags: [
+      '傲娇',
+      '病娇',
+      '三无',
+      '小恶魔',
+      '元气',
+      '毒舌',
+      '圣母',
+      '圣女',
+      '弱气',
+      '女王',
+      '辣妹',
+      '笨蛋美人',
+      '高冷',
+      '腹黑',
+      '温柔',
+      '内向',
+      '外向',
+      '天然呆',
+      '病弱',
+      '疯狂',
+      '冷酷',
+    ],
+  },
+  {
+    name: '身份与关系',
+    tags: [
+      '妈妈',
+      '人妻',
+      '女仆',
+      '女上司',
+      '女总裁',
+      '老师',
+      '师尊',
+      '护士',
+      '医生',
+      '修女',
+      '偶像',
+      '魅魔',
+      '青梅竹马',
+      '前任',
+      '前女友',
+      '继母',
+      '继女',
+      '姐姐',
+      '妹妹',
+      '女儿',
+      '同桌',
+      '学姐',
+      '学妹',
+      '寡妇',
+      '未亡人',
+      '公主',
+      '伪娘',
+    ],
+  },
+  {
+    name: '题材与世界观',
+    tags: [
+      '古风',
+      '修仙',
+      '校园',
+      '赛博朋克',
+      '末世',
+      '废土',
+      '西幻',
+      'ABO',
+      '克苏鲁',
+      '无限流',
+      '职场',
+      '办公室',
+      '穿越',
+      '异世界',
+      '现代',
+      '民国',
+      '魔法少女',
+      '都市传说',
+      '监狱',
+    ],
+  },
+  {
+    name: '外貌与特征',
+    tags: [
+      '黑丝',
+      '白丝',
+      '兽耳',
+      '兽娘',
+      '精灵',
+      '天使',
+      '恶魔',
+      '吸血鬼',
+      '机器人',
+      '仿生人',
+      '人偶',
+      '幽灵',
+      '僵尸',
+      '扶他',
+      '巨乳',
+      '贫乳',
+      '御姐',
+      '熟女',
+    ],
+  },
+  {
+    name: '玩法与XP',
+    tags: [
+      '纯爱',
+      '催眠',
+      '恶堕',
+      '怀孕',
+      '授种',
+      '露出',
+      '睡眠',
+      '夜袭',
+      '强制',
+      '脏话',
+      '粗口',
+      'M向(受)',
+      'S向(攻/抖S)',
+      '调教',
+      '逆推',
+      'NTR',
+      '乱伦',
+      '精神控制',
+      '常识修改',
+      '禁锢',
+      '监禁',
+      '多人',
+      '3P',
+      '百合',
+    ],
+  },
+];
+export const NOVEL_TAGS: ReadonlySet<string> = new Set(
+  NOVEL_TAG_GROUPS.flatMap((group) => group.tags)
+);
+
+export const NOVEL_FEED_PAGE_SIZE = 30;
+export const NOVEL_LIKED_PAGE_SIZE = 30;
+
+/** 喜欢数显示：最多 999，超过显示 999+ */
+export function formatNovelLikeCount(count: number): string {
+  if (!Number.isFinite(count) || count <= 0) return '0';
+  return count > 999 ? '999+' : String(Math.floor(count));
+}
+
+export interface NovelSummary {
+  id: string;
+  title: string;
+  /** 正文前 100 字 */
+  summary: string;
+  tags: string[];
+  like_count: number;
+  liked: boolean;
+}
+
+export interface NovelProgress {
+  /** 从 1 开始 */
+  chapter_no: number;
+  /** 章内位置 0–1 */
+  position: number;
+}
+
+export interface NovelContinueReading {
+  novel: NovelSummary;
+  chapter_count: number;
+  progress: NovelProgress;
+}
+
+/** GET /api/novels/feed 的响应体。hot / continue_reading / top_tags 只在首页（无 cursor、无筛选）给。 */
+export interface GetNovelFeedData {
+  hot: NovelSummary[] | null;
+  /** 标签横条：按上架小说数从多到少的前几个标签 */
+  top_tags: string[] | null;
+  continue_reading: NovelContinueReading | null;
+  items: NovelSummary[];
+  next_cursor: string | null;
+}
+
+const OffsetCursorSchema = z.string().regex(/^\d{1,6}$/);
+
+export const NovelFeedQuerySchema = z
+  .object({
+    cursor: OffsetCursorSchema.optional(),
+    tag: z.string().trim().min(1).max(20).optional(),
+    q: z.string().trim().min(1).max(40).optional(),
+  })
+  .strict();
+export type NovelFeedQuery = z.infer<typeof NovelFeedQuerySchema>;
+
+export interface NovelDetail extends NovelSummary {
+  chapter_count: number;
+  progress: NovelProgress | null;
+}
+
+export interface GetNovelDetailData {
+  novel: NovelDetail;
+}
+
+export interface NovelChapter {
+  novel_id: string;
+  chapter_no: number;
+  chapter_count: number;
+  /** 「第 N 章」 */
+  title: string;
+  paragraphs: string[];
+}
+
+export interface GetNovelChapterData {
+  chapter: NovelChapter;
+}
+
+export const SetNovelLikeSchema = z.object({ liked: z.boolean() }).strict();
+export type SetNovelLike = z.infer<typeof SetNovelLikeSchema>;
+
+export interface SetNovelLikeData {
+  liked: boolean;
+  like_count: number;
+}
+
+export const SetNovelProgressSchema = z
+  .object({
+    chapter_no: z.number().int().min(1).max(100_000),
+    position: z.number().min(0).max(1),
+  })
+  .strict();
+export type SetNovelProgress = z.infer<typeof SetNovelProgressSchema>;
+
+export const LikedNovelsQuerySchema = z.object({ cursor: OffsetCursorSchema.optional() }).strict();
+
+export interface LikedNovel extends NovelSummary {
+  progress: NovelProgress | null;
+}
+
+/** GET /api/novels/liked：创作 › 收藏 › 小说，按喜欢时间倒序 */
+export interface GetLikedNovelsData {
+  items: LikedNovel[];
+  next_cursor: string | null;
+}
+
+/**
+ * 运营托管配置 novel_feed_config。
+ * - 全部小说：每人每天一次质量加权随机顺序，权重 = (来源星标 + 本站喜欢 × platform_like_weight + base_weight) ^ alpha；
+ *   读过 / 已喜欢的权重乘 seen_factor。
+ * - 热门榜：全站同一份，每 hot_rotation_days 天（北京时间）换一次，从来源星标 ≥ hot_min_stars 的小说里等概率抽 hot_size 本。
+ * 没配或配坏时后端用 DEFAULT_NOVEL_FEED_CONFIG 并记 warn。
+ */
+export const NOVEL_FEED_CONFIG_KEY = 'novel_feed_config';
+
+export const NovelFeedConfigSchema = z
+  .object({
+    alpha: z.number().min(0).max(10),
+    platform_like_weight: z.number().min(0).max(1_000),
+    base_weight: z.number().min(1).max(100_000),
+    seen_factor: z.number().min(0).max(1),
+    hot_min_stars: z.number().int().min(0).max(100_000),
+    hot_size: z.number().int().min(1).max(100),
+    hot_rotation_days: z.number().int().min(1).max(30),
+  })
+  .strict();
+export type NovelFeedConfig = z.infer<typeof NovelFeedConfigSchema>;
+
+export const DEFAULT_NOVEL_FEED_CONFIG: NovelFeedConfig = {
+  alpha: 3,
+  platform_like_weight: 30,
+  base_weight: 50,
+  seen_factor: 0.3,
+  hot_min_stars: 999,
+  hot_size: 20,
+  hot_rotation_days: 3,
+};

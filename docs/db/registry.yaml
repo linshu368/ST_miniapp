@@ -187,6 +187,20 @@ tables:
     }
   app_core.character_access_grants:
     { nature: S, owner: backend/src/features/creator, status: active }
+  app_core.novels:
+    {
+      nature: E,
+      owner: backend/src/scripts/import-novels.ts（经 app_core.import_novel 写）；backend/src/features/novels（读）,
+      status: active,
+      note: 离线导入的上架小说元数据；source_key 幂等；下架改 status=hidden；第二期世界观 / 角色会引用（20261130_novels.sql）,
+    }
+  app_core.novel_chapters:
+    {
+      nature: E,
+      owner: backend/src/scripts/import-novels.ts（经 app_core.import_novel 写）；backend/src/features/novels（读）,
+      status: active,
+      note: 正文一章一行，每章 1–10000 字；随小说级联删除,
+    }
 
   app_core.runtime_config:
     nature: C
@@ -593,6 +607,20 @@ tables:
     }
   features.character_likes:
     { nature: S, owner: backend/src/features/character-social, status: active }
+  features.novel_likes:
+    {
+      nature: S,
+      owner: backend/src/features/novels,
+      status: active,
+      note: 小说喜欢 = 收藏；喜欢数 = novels.source_star_count + 本表计数（目录缓存聚合，不建计数列）,
+    }
+  features.novel_reading_progress:
+    {
+      nature: S,
+      owner: backend/src/features/novels,
+      status: active,
+      note: 每人每书最新阅读位置（chapter_no + position），最后写入为准,
+    }
   features.character_wishes:
     { nature: E, owner: backend/src/features/character-wishes, status: active }
   features.character_wish_supports:
