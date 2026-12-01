@@ -55,9 +55,13 @@ function retryNote(input: {
 /** 整理结果至少要比旧档案短这么多才用，否则白白多一次改写 */
 const CONDENSE_MIN_SAVING = 0.05;
 
+/** 开思考的整理被这些原因打断（思考写满 token、超时）时，补一次关思考的整理 */
+const RETRY_WITHOUT_THINKING = new Set(['incomplete', 'timeout', 'first_output_timeout']);
+
 /**
- * 接近上限时先单独整理一次旧档案（11-30 用户定 B）：不带新章节，剧情板块压到一半、状态板块合并措辞压到八成、
- * 亲密 / 偏好 / 要求压到七成。整理结果不合格（没变短、亲密 / 偏好 / 要求不足一半、某个板块被整块删掉）或调用失败，就用原档案照常并入。
+ * 接近上限时先单独整理一次旧档案（11-30 用户定 B）：不带新章节，按 archive-sections 给的板块上限重写。
+ * 先开低强度思考整理；思考写满被截断或超时（12-01 统计 228 次里 89 次），再补一次关思考的整理。
+ * 整理结果不合格（没变短、亲密 / 偏好 / 要求删过头、某个板块被整块删掉）或调用失败，就用原档案照常并入。
  * 整理结果不单独提交，只作为这次并入的底稿。
  */
 async function condenseFirst(input: {
@@ -73,13 +77,14 @@ async function condenseFirst(input: {
     oldMemory,
     nowTurn: input.nowTurn,
   });
-  try {
-    const { validation } = await compressionAttempt({
+  const attemptOnce = (attempt: number, thinking: boolean) =>
+    compressionAttempt({
       ctx,
       sections,
       oldMemory,
       stage: 'condense',
-      attempt: 1,
+      attempt,
+      thinking,
       prompt,
       validationMaxChars: Math.floor(oldChars * (1 - CONDENSE_MIN_SAVING)),
       targetChars,
@@ -88,12 +93,22 @@ async function condenseFirst(input: {
       oldMemoryChars: oldChars,
       check: (content) => (overCondensed(oldMemory, content, sections) ? 'over_condensed' : null),
     });
-    return validation.ok ? validation.content : oldMemory;
-  } catch (err) {
-    // 取消要往上抛；超时、上游报错等已由 compressionAttempt 记日志，用原档案继续并入
-    if (err instanceof StoryMemoryCompressError && err.code === 'cancelled') throw err;
-    return oldMemory;
+  for (const [attempt, thinking] of [
+    [1, true],
+    [2, false],
+  ] as const) {
+    try {
+      const { validation } = await attemptOnce(attempt, thinking);
+      return validation.ok ? validation.content : oldMemory;
+    } catch (err) {
+      // 取消要往上抛；超时、上游报错等已由 compressionAttempt 记日志
+      if (err instanceof StoryMemoryCompressError && err.code === 'cancelled') throw err;
+      const retry =
+        thinking && err instanceof StoryMemoryCompressError && RETRY_WITHOUT_THINKING.has(err.code);
+      if (!retry) return oldMemory;
+    }
   }
+  return oldMemory;
 }
 
 /**
