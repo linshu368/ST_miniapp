@@ -1,20 +1,12 @@
 'use client';
 
 import Link from 'next/link';
+import { TAB_IDS, type TabId } from '@miniapp/shared';
 import { cn } from '@/lib/utils';
 import { canPrefetchInBackground } from '@/lib/background-prefetch';
-import { ChatIcon, NibIcon, PersonIcon, SparkIcon, TicketIcon, type NavIcon } from './nav-icons';
+import { TAB_REGISTRY, type TabMeta } from './tab-registry';
 
-type NavItem = { href: string; label: string; Icon: NavIcon; center?: true };
-
-// 名称按页面职责取：剧场=找剧刷剧（放映从剧场进入），对话=接着聊，秘境=角色大厅（冷启动落地页，居中）。
-const NAV_ITEMS: readonly NavItem[] = [
-  { href: '/dramas', label: '剧场', Icon: TicketIcon },
-  { href: '/chats', label: '对话', Icon: ChatIcon },
-  { href: '/characters', label: '秘境', Icon: SparkIcon, center: true },
-  { href: '/creation', label: '创作', Icon: NibIcon },
-  { href: '/profile', label: '我的', Icon: PersonIcon },
-];
+type NavItem = TabMeta & { center: boolean };
 
 const HEAVY_ROUTE_HREFS = new Set<string>(['/dramas', '/creation']);
 const EASE_OUT = 'ease-[cubic-bezier(0.22,1,0.36,1)]';
@@ -58,17 +50,19 @@ export function isBottomNavHidden(pathname: string | null) {
   );
 }
 
-/** 选中项下方的香槟光底：只动 transform/opacity，切换时从原位置滑到新位置。 */
-function ActivePill({ index }: { index: number }) {
-  const visible = index >= 0 && !NAV_ITEMS[index]?.center;
+/** 选中项下方的香槟光底：按当前可见 Tab 数量自适应宽度，只动 transform/opacity。 */
+function ActivePill({ index, items }: { index: number; items: readonly NavItem[] }) {
+  const count = Math.max(items.length, 1);
+  const visible = index >= 0 && !items[index]?.center;
   return (
     <span
       aria-hidden="true"
       className={cn(
-        'absolute left-[5px] top-[6px] h-[44px] w-[calc(20%-10px)] rounded-[16px] bg-primary/10 transition-[transform,opacity] dark:bg-[#d9b88a]/[0.12] duration-[420ms] motion-reduce:transition-none',
+        'absolute left-[5px] top-[6px] h-[44px] rounded-[16px] bg-primary/10 transition-[transform,opacity] dark:bg-[#d9b88a]/[0.12] duration-[420ms] motion-reduce:transition-none',
         EASE_OUT
       )}
       style={{
+        width: `calc(${100 / count}% - 10px)`,
         transform: `translateX(calc(${Math.max(index, 0)} * (100% + 10px)))`,
         opacity: visible ? 1 : 0,
       }}
@@ -141,17 +135,25 @@ export function BottomNavShell({
   pathname,
   highlighted = pathname,
   hasUnread = false,
+  tabs = TAB_IDS,
+  centerTab = 'characters',
   onIntent,
   onNavigate,
 }: {
   pathname: string;
   highlighted?: string | null;
   hasUnread?: boolean;
+  tabs?: readonly TabId[];
+  centerTab?: TabId | null;
   onIntent?: (href: string) => void;
   onNavigate?: (event: React.MouseEvent<HTMLAnchorElement>, href: string, current: boolean) => void;
 }) {
   if (isBottomNavHidden(pathname)) return null;
-  const activeIndex = NAV_ITEMS.findIndex(({ href }) => matchesNavItem(href, highlighted));
+  const visibleItems: NavItem[] = (tabs.length > 0 ? tabs : TAB_IDS).map((id) => ({
+    ...TAB_REGISTRY[id],
+    center: centerTab === id,
+  }));
+  const activeIndex = visibleItems.findIndex(({ href }) => matchesNavItem(href, highlighted));
   return (
     // 不用 backdrop-blur：导航悬浮在持续滚动、带流光动画的列表上方，模糊要每帧重采样背后内容，
     // 弱机 WebView 上会占满合成线程。岛外只铺一层静态渐隐，让内容自然沉到岛下。
@@ -162,11 +164,14 @@ export function BottomNavShell({
       <nav aria-label="主导航" className="relative h-[var(--app-nav-height)] w-full max-w-lg">
         {/* 有底部安全区时岛下沉一点，避免 iOS 上离 Home 条过远；没有时保留 10px 悬浮间距。 */}
         <div
-          className="pointer-events-auto absolute inset-x-3 grid h-14 grid-cols-5 grid-rows-[3.5rem] rounded-[22px] bg-[linear-gradient(180deg,#ffffff,#fdfbfc)] text-muted-foreground shadow-[inset_0_0_0_1px_hsl(var(--border)),0_10px_26px_rgba(60,40,55,0.14)] dark:bg-[linear-gradient(180deg,#221f22,#181618)] dark:text-[#8f878c] dark:shadow-[inset_0_0.5px_0_rgba(241,223,195,0.16),0_12px_28px_rgba(0,0,0,0.55)]"
-          style={{ bottom: 'calc(0.625rem - min(env(safe-area-inset-bottom), 1rem))' }}
+          className="pointer-events-auto absolute inset-x-3 grid h-14 grid-rows-[3.5rem] rounded-[22px] bg-[linear-gradient(180deg,#ffffff,#fdfbfc)] text-muted-foreground shadow-[inset_0_0_0_1px_hsl(var(--border)),0_10px_26px_rgba(60,40,55,0.14)] dark:bg-[linear-gradient(180deg,#221f22,#181618)] dark:text-[#8f878c] dark:shadow-[inset_0_0.5px_0_rgba(241,223,195,0.16),0_12px_28px_rgba(0,0,0,0.55)]"
+          style={{
+            bottom: 'calc(0.625rem - min(env(safe-area-inset-bottom), 1rem))',
+            gridTemplateColumns: `repeat(${visibleItems.length}, minmax(0, 1fr))`,
+          }}
         >
-          <ActivePill index={activeIndex} />
-          {NAV_ITEMS.map((item, index) => {
+          <ActivePill index={activeIndex} items={visibleItems} />
+          {visibleItems.map((item, index) => {
             const { href, label } = item;
             const current = matchesNavItem(href, pathname);
             const prefetchOnIntent = () => {

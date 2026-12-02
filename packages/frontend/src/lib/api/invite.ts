@@ -8,7 +8,7 @@ import type {
   InviteStatsData,
 } from '@miniapp/shared';
 import { apiClient } from './client';
-import { hasTelegramIdentity } from '@/lib/auth/session';
+import { useFeature } from '@/lib/policy/use-feature';
 
 export const inviteKeys = {
   all: ['invite'] as const,
@@ -19,10 +19,11 @@ export const inviteKeys = {
 
 /** 邀请入口显隐 + "2200星尘"提醒标签状态（我的页 / 充值页 / 星尘不足弹窗共享缓存）。 */
 export function useInviteEntryStatusQuery({ enabled = true }: { enabled?: boolean } = {}) {
+  const inviteFeature = useFeature('profile.invite');
   return useQuery({
     queryKey: inviteKeys.entryStatus,
     queryFn: () => apiClient<InviteEntryStatusData>('/api/invite/entry-status'),
-    enabled: enabled && hasTelegramIdentity(),
+    enabled: enabled && inviteFeature.enabled,
     staleTime: 60_000,
   });
 }

@@ -1,12 +1,13 @@
 'use client';
 
 import { useLogout } from '@/lib/api/auth';
-import { isTelegramHost } from '@/lib/auth/session';
+import { useFeature } from '@/lib/policy/use-feature';
 import { Button } from '@/components/ui/button';
 
 export function AccountActions() {
   const logout = useLogout();
-  if (isTelegramHost()) return null;
+  const accountSwitch = useFeature('profile.account_switch');
+  if (!accountSwitch.enabled) return null;
   return (
     <section className="mt-6 border-t border-border pt-5">
       <Button

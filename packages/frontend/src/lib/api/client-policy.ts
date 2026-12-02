@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { ClientPolicySchema } from '@miniapp/shared';
+import { ClientPolicySchema, type ClientSurface } from '@miniapp/shared';
 import { apiClient } from './client';
 
-export function useClientPolicy(surface: 'web' | 'telegram') {
+export function useClientPolicy(surface: ClientSurface) {
   return useQuery({
     queryKey: ['client-policy', 1, surface],
     queryFn: async ({ signal }) =>
