@@ -94,7 +94,7 @@ describe('Surplus upstream routing', () => {
   });
 });
 
-describe('Surplus always blocks Alibaba (dashscope-cn)', () => {
+describe('Surplus always blocks Alibaba (dashscope-cn, by id and by host)', () => {
   it('adds providers_blocked to every Surplus request and keeps the caller’s own blocks', async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}', { status: 200 }));
     vi.stubGlobal('fetch', fetchImpl);
@@ -115,9 +115,18 @@ describe('Surplus always blocks Alibaba (dashscope-cn)', () => {
       expect(sent[0]).toEqual({
         model: 'm',
         provider: ['mistral'],
-        providers_blocked: ['dashscope-cn'],
+        providers_blocked: [
+          'dashscope-cn',
+          'dashscope.aliyuncs.com',
+          'dashscope-intl.aliyuncs.com',
+        ],
       });
-      expect(sent[1]?.providers_blocked).toEqual(['venice', 'dashscope-cn']);
+      expect(sent[1]?.providers_blocked).toEqual([
+        'venice',
+        'dashscope-cn',
+        'dashscope.aliyuncs.com',
+        'dashscope-intl.aliyuncs.com',
+      ]);
     } finally {
       vi.unstubAllGlobals();
     }
