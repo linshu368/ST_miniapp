@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { previewApiUrl, test, expect, expectMobileLayout } from './fixtures.js';
 
-// 小说：数据全部来自 fixtures/novels.ts 的虚构书目（40 部，热门榜取 999 星前 20 部）。
+// 小说：数据全部来自 fixtures/novels.ts 的虚构书目（40 部）。
 // novels 场景：「魔域护法」「白塔之下」已喜欢，「长夜无灯」读到第 2 章。
 const mainNav = (page: Page) => page.getByRole('navigation', { name: '主导航', exact: true });
 const row = (page: Page, title: string) => page.getByRole('group', { name: title, exact: true });
@@ -17,7 +17,7 @@ async function search(page: Page, text: string) {
   await expect(page.getByLabel('搜索结果')).toBeVisible();
 }
 
-test('@novels @layout 底栏小说位：继续阅读、热门榜不显示喜欢数、喜欢即点即变', async ({
+test('@novels @layout 底栏小说位：继续阅读、不放热门榜、喜欢即点即变', async ({
   page,
   preview,
 }) => {
@@ -29,9 +29,9 @@ test('@novels @layout 底栏小说位：继续阅读、热门榜不显示喜欢�
   );
   await expect(page.getByRole('button', { name: /继续阅读 · 长夜无灯/ })).toBeVisible();
 
-  const hot = page.getByRole('region', { name: '热门榜' });
-  await expect(hot.getByRole('group')).toHaveCount(20);
-  await expect(hot.getByRole('button', { name: /喜欢/ }).filter({ hasText: /\d/ })).toHaveCount(0);
+  // 热门榜全是付费书，会让人以为小说都要花钱，所以书库不放热门榜
+  await expect(page.getByRole('region', { name: '热门榜' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: '全部小说' })).toBeVisible();
   await expectMobileLayout(page);
   await preview.screenshot('小说-列表', { fullPage: false });
 

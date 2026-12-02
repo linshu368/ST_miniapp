@@ -8,7 +8,7 @@ import { useNovelFeedQuery } from '@/lib/api/novels';
 import { useTelegramBackButton } from '@/lib/telegram';
 import { cn } from '@/lib/utils';
 import { NovelDetailSheet } from './novel-detail-sheet';
-import { NovelContinueCard, NovelHotCarousel } from './novel-hot-carousel';
+import { NovelContinueCard } from './novel-continue-card';
 import { ListState, LoadMore, SearchBar, useDebounced, useListAnchor } from './novel-library-parts';
 import { NovelRow } from './novel-row';
 import { NovelTagBar, NovelTagSheet } from './novel-tag-bar';
@@ -70,7 +70,6 @@ export function NovelLibrary() {
       {!q && first?.continue_reading ? (
         <NovelContinueCard item={first.continue_reading} onContinue={(id) => read(id)} />
       ) : null}
-      {!q && first?.hot?.length ? <NovelHotCarousel novels={first.hot} onOpen={setOpened} /> : null}
       <h2 ref={heading} className="mx-4 mt-7 text-[15px] font-semibold">
         {q ? '搜索结果' : '全部小说'}
       </h2>
