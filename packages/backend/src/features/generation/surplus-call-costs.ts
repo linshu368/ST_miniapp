@@ -155,7 +155,9 @@ export async function fillProviderNames(rows: Array<{ id: string; name: string }
 
 /**
  * 已有 Surplus 金额（记录函数从流里写的交付那一路）但还没有供应商的对话调用：按请求号查记录只补供应商。
- * 只看收费轮与畅聊（走 llm_calls_chat_dispatched_idx），每轮最多 PER_RUN 条，旧的先查。
+ * 只看收费轮与畅聊（走 llm_calls_chat_dispatched_idx），每轮最多 PER_RUN 条。
+ * 新的先查：记录里本来就没有供应商的（如没派到卖家的首发）会在窗口内每轮重查，
+ * 旧的先查时高峰期它们会占满名额、挤掉新交付的调用；新的先查保证每条交付满 20 分钟后的第一轮就被查到。
  */
 export async function fillSurplusDeliveredProviders(
   now: number,
@@ -168,7 +170,7 @@ export async function fillSurplusDeliveredProviders(
       AND l.provider_name IS NULL AND l.request_id IS NOT NULL AND l.cost_source = 'surplus_buyer'
       AND l.dispatched_at >= ${new Date(now - DELIVERED_WINDOW_MS)}
       AND l.dispatched_at < ${new Date(now - DELIVERED_SETTLE_MS)}
-    ORDER BY l.dispatched_at
+    ORDER BY l.dispatched_at DESC
     LIMIT ${PER_RUN}`;
   if (!rows.length) return 0;
   const results = await fetchRecords(
