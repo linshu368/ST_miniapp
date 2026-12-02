@@ -1,6 +1,5 @@
 'use client';
 
-import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   GetGenerationConfigData,
@@ -8,7 +7,6 @@ import type {
   PatchGenerationConfigRequest,
   UserGenerationConfig,
 } from '@miniapp/shared';
-import { getTelegramDefaultDisplayName } from '@/lib/telegram/user';
 import { apiClient } from './client';
 
 export const generationConfigKeys = {
@@ -131,15 +129,6 @@ export function useGenerationConfigQuery(enabled = true) {
       }),
     staleTime: 5 * 60 * 1000,
   });
-}
-
-/**
- * 故事里称呼玩家的名字，与服务端 resolveStoryName 同口径：偏好里的名字 > TG 名。
- * 只读已有缓存、不发请求——服务端返回的消息已替换过 {{user}}，这里只兜漏网的占位。
- */
-export function useStoryName(): string {
-  const storyName = useGenerationConfigQuery(false).data?.config.pref_story_name?.trim();
-  return useMemo(() => storyName || getTelegramDefaultDisplayName(), [storyName]);
 }
 
 /**
