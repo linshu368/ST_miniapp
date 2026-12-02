@@ -33,6 +33,7 @@ function useReplyPreferenceState() {
   const config = query.data?.config;
   const styleOptions = query.data?.reply_style_options ?? [];
   const driveModes = query.data?.drive_modes;
+  const narrativePersons = query.data?.narrative_persons;
   const wordCountTiers = query.data?.word_count_tiers;
   const lengthOptions = (wordCountTiers?.tiers ?? [])
     .slice()
@@ -89,6 +90,7 @@ function useReplyPreferenceState() {
     config,
     styleOptions,
     driveModes,
+    narrativePersons,
     wordCountTiers,
     lengthOptions,
     setScroller,

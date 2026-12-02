@@ -310,6 +310,10 @@ v1 是旧 bot `SimplePromptEngine` 的忠实移植，最终形状：
 
 剧情模式目录存储在 `runtime_config.drive_mode_options`（shared `DriveModesConfigSchema`：1–8 档，每档 id/名称/说明/规则/启停/排序，另有默认档）。主体模板用 `{{DRIVE_RULES}}` 标出注入位置，引擎按用户 `miniapp_user_settings.pref_drive_mode` 取档（未选、停用、未知 id 回落默认档），模型每次只看到一档；目录缺失或损坏时注入 shared `FALLBACK_DRIVE_RULES`（等同上线前的防抢话）。模式已配置而模板缺占位符时记 `engine.drive_slot_missing` 并置 degraded。替换顺序：回复风格 marker → `{{DRIVE_RULES}}` → 固定占位符 → 用户手写偏好。generation-config API 只公开启用档位的 id/名称/说明；PATCH 只接受启用档位。每轮实际档位写入 `experience.chat_history.rich_reply_metadata.drive_mode`。迁移 `20261117_drive_mode.sql` 须先 TEST 后 Production，再部署消费者，最后发布运营配置；回滚先回滚主体模板，再回退代码。
 
+叙述人称目录存储在 `runtime_config.narrative_person_config`（shared `NarrativePersonConfigSchema`：1–4 项，每项 id/按钮名/规则/末尾提醒/启停/排序，**没有默认项**）。用户在回复偏好里可选第一或第三人称，也可都不选；选择存 `app_core.user_preferences.pref_narrative_person`。主体模板用 `{{PERSON_RULES}}`、`{{PERSON_REMINDER}}` 标出位置；没选、所选已停用或目录缺失/损坏时两处都替换为空（与上线前一致）。选了而模板缺 `{{PERSON_RULES}}` 时规则追加到平台规则末尾并记 `engine.person_slot_missing`；目录损坏记 `engine.narrative_person_degraded`。替换顺序：回复风格 marker → `{{DRIVE_RULES}}` → 人称两处 → 固定占位符 → 用户手写偏好。每轮人称只记在 `conversation.instruction_slots.resolved.narrativePerson` 日志里。
+
+故事里的 `{{user}}`（生成、长期记忆压缩、会话详情/列表/新建/分支的占位替换、前端 markdown 兜底）统一按 **`user_preferences.pref_story_name`（回复偏好里的「名字」，全局） > TG first_name > TG username > 「你」** 解析（`resolveStoryName` / `getStoryName`）。「我的」页公开昵称 `users.display_name` 同时是作者署名，不再进入故事。迁移 `20261202_narrative_person.sql` 把昵称与 TG 名不同的用户的昵称回填为故事名字，保持其称呼不变。
+
 ### 4.4.1 AI 回复后处理与展示
 
 后处理不改变模型输入、生成计费或原始回复正文。模型输出协议以 `packages/shared/src/rich-reply-protocol.ts` 为唯一版本化事实源：固定 choices/status/memory 与中文引号对白先由 shared 解析为可信结构化 slot；原始回复不回写，已识别的畸形模块安全降级，边界不明确时保留原文；运营规则只处理其余文本。Admin 编辑的是版本化 source；Backend 发布时在可终止 Worker 中编译，并把 source 与 compiled artifact 原子写入 `app_core.text_postprocess_versions`。Frontend 与 Admin 的最终展示都复用 `@miniapp/reply-renderer`，renderer 只消费已校验 artifact 和原文，不接触发布 API、数据库或 source compiler。

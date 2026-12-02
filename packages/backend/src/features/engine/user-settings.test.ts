@@ -14,6 +14,7 @@ const INSTRUCTIONS: EnginePlatformInstructions = {
   choiceRules: { on_first_two_turns: '', on_later_turns: '', off: '' },
   replyStyles: [],
   driveModes: null,
+  narrativePersons: null,
 };
 
 const USER_CONFIG: UserGenerationConfig = {

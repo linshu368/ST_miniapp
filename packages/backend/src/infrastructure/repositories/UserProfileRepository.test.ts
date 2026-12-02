@@ -67,6 +67,8 @@ function preferences(overrides: Partial<UserPreferencesRow> = {}): UserPreferenc
     pref_show_memory: true,
     pref_reply_styles: {},
     pref_drive_mode: null,
+    pref_narrative_person: null,
+    pref_story_name: null,
     pref_custom_instructions: null,
     selected_model_id: null,
     pref_voice_id: null,

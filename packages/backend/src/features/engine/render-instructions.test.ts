@@ -5,6 +5,7 @@ import {
   RICH_REPLY_PROTOCOL_INSTRUCTIONS,
   RICH_REPLY_PROTOCOL_VERSION,
   type DriveModesConfig,
+  type NarrativePersonConfig,
 } from '@miniapp/shared';
 import {
   applyReplyStyles,
@@ -38,6 +39,7 @@ const INSTRUCTIONS: EnginePlatformInstructions = {
   choiceRules: { on_first_two_turns: '选择完整', on_later_turns: '选择简洁', off: '选择关闭' },
   replyStyles: [],
   driveModes: null,
+  narrativePersons: null,
 };
 
 const MODES: InstructionSlotModes = { choice: 'full' };
@@ -300,6 +302,103 @@ describe('剧情模式注入', () => {
     );
     expect(rendered).toContain(`模式：[${FALLBACK_DRIVE_RULES}]`);
     expect(rendered).not.toContain('{{DRIVE_RULES}}');
+  });
+});
+
+describe('renderPlatformInstructions 叙述人称', () => {
+  const PERSONS: NarrativePersonConfig = {
+    options: [
+      {
+        id: 'first',
+        ui_label: '第一人称',
+        rules: '一人称规则 {{user}}',
+        reminder: '一人称提醒',
+        enabled: true,
+        sort_order: 0,
+      },
+      {
+        id: 'third',
+        ui_label: '第三人称',
+        rules: '三人称规则',
+        reminder: '',
+        enabled: true,
+        sort_order: 1,
+      },
+      {
+        id: 'second',
+        ui_label: '第二人称',
+        rules: '停用规则',
+        reminder: '停用提醒',
+        enabled: false,
+        sort_order: 2,
+      },
+    ],
+  };
+  const WITH_SLOTS: EnginePlatformInstructions = {
+    ...INSTRUCTIONS,
+    template: `人称：[{{PERSON_RULES}}]\n${INSTRUCTIONS.template}\n提醒：[{{PERSON_REMINDER}}]`,
+    narrativePersons: PERSONS,
+  };
+
+  it('按所选人称注入规则与提醒；{{user}} 留给 prompt 组装统一替换', () => {
+    const rendered = renderPlatformInstructions(
+      WITH_SLOTS,
+      config({ pref_narrative_person: 'first' }),
+      MODE_SLOTS
+    );
+    expect(rendered).toContain('人称：[一人称规则 {{user}}]');
+    expect(rendered).toContain('提醒：[一人称提醒]');
+
+    const third = renderPlatformInstructions(
+      WITH_SLOTS,
+      config({ pref_narrative_person: 'third' }),
+      MODE_SLOTS
+    );
+    expect(third).toContain('人称：[三人称规则]');
+    expect(third).toContain('提醒：[]');
+  });
+
+  // 不选必须与上线前一致：两个槽位清空，不留占位符，不注入任何人称规则。
+  it('没选、已停用、未知 id、未配置时两个槽位都清空', () => {
+    const cases: Array<[EnginePlatformInstructions, string | null | undefined]> = [
+      [WITH_SLOTS, undefined],
+      [WITH_SLOTS, null],
+      [WITH_SLOTS, 'second'],
+      [WITH_SLOTS, 'gone'],
+      [{ ...WITH_SLOTS, narrativePersons: null }, 'first'],
+    ];
+    for (const [instructions, pref] of cases) {
+      const rendered = renderPlatformInstructions(
+        instructions,
+        config({ pref_narrative_person: pref }),
+        MODE_SLOTS
+      );
+      expect(rendered).toContain('人称：[]');
+      expect(rendered).toContain('提醒：[]');
+      expect(rendered).not.toContain('{{PERSON_');
+      expect(rendered).not.toContain('规则 {{user}}');
+    }
+  });
+
+  it('模板缺 {{PERSON_RULES}} 时规则追加在平台规则末尾', () => {
+    const rendered = renderPlatformInstructions(
+      { ...INSTRUCTIONS, narrativePersons: PERSONS },
+      config({ pref_narrative_person: 'third' }),
+      MODE_SLOTS
+    );
+    expect(rendered).toContain('三人称规则');
+    expect(rendered.indexOf('三人称规则')).toBeLessThan(
+      rendered.indexOf(RICH_REPLY_PROTOCOL_INSTRUCTIONS)
+    );
+  });
+
+  it('用户手写偏好里的同名占位不会被展开', () => {
+    const rendered = renderPlatformInstructions(
+      WITH_SLOTS,
+      config({ pref_narrative_person: 'third', pref_custom_instructions: '原样{{PERSON_RULES}}' }),
+      MODE_SLOTS
+    );
+    expect(rendered).toContain('偏好：原样{{PERSON_RULES}}');
   });
 });
 

@@ -1,0 +1,136 @@
+{
+  "id": "narrative-person",
+  "name": "narrative-person",
+  "title": "叙述人称：第一/第三人称 + 故事名字",
+  "description": "回复偏好加「第一人称/第三人称」（可都不选）与全局故事名字；{{user}} 口径改为故事名字 > TG 名",
+  "status": "in_progress",
+  "dev_type": "fullstack",
+  "scope": null,
+  "package": "backend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-02",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "backend.business.conversation-generation",
+        "frontend.business.conversation-ui",
+        "shared.business.conversation-contracts",
+        "database.business.conversation-storage",
+        "admin.business.operations"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/chat/:id"],
+      "apis": [
+        "GET /api/v1/generation-config",
+        "PATCH /api/v1/generation-config",
+        "GET /api/v1/conversations/:id"
+      ],
+      "android": {
+        "page_p95_baseline_ms": 1734.33,
+        "page_p95_target_ms": 1821,
+        "baseline_route": "/chat/:id",
+        "baseline_measurement": "sentry metrics page.ready.duration",
+        "note": "样本 6080；人称栏目只在抽屉展开后渲染，首屏请求数不变，目标 +5% 以内"
+      },
+      "ios": {
+        "page_p95_baseline_ms": 1683.7,
+        "page_p95_target_ms": 1768,
+        "baseline_route": "/chat/:id",
+        "baseline_measurement": "sentry metrics page.ready.duration",
+        "note": "样本 908；目标 +5% 以内"
+      },
+      "api": {
+        "p95_baseline_ms": 1935.16,
+        "p95_target_ms": 2032,
+        "endpoint": "GET /api/v1/generation-config",
+        "baseline_platform": "android",
+        "reason": "Sentry 近 7 天无 http.server 分路由 span，基线取前端 http.client span（全平台合计，样本 4470，含移动网络往返）；新配置并入既有平台规则快照，不增加数据库往返。PATCH 基线 1106.4ms（样本 15，偏少仅作参考），目标 +5%。会话详情的名字读取多一个并行主键查询，用 conversation.detail 诊断里的 settings 段对比。"
+      },
+      "measurement": {
+        "source": "Sentry metrics page.ready.duration（route × tg_platform）；接口看 Sentry http.client span（span.description 含 generation-config）",
+        "window": "基线 2026-11-25—12-02 近 7 天；发布后 24 小时同口径复查"
+      },
+      "notes": "生成链路只多两次内存字符串替换；故事名字读取与偏好读取并行。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "platform instructions snapshot（narrative_person_config 读取与模板槽位校验）",
+        "GET/PATCH /api/v1/generation-config（人称与名字读写）",
+        "conversation turn（每轮人称记录）",
+        "故事名字解析（生成、记忆压缩、会话详情/列表）"
+      ],
+      "integration_points": [
+        "复用 engine 的 observation.emit（engine.config）、conversation-generation 路由的 request pino logger、generate.ts 的 log.biz；不新增日志通道"
+      ],
+      "events": [
+        {
+          "event": "engine.narrative_person_degraded",
+          "operation": "engine.config",
+          "levels": ["warn"],
+          "outcomes": ["degraded"],
+          "fields": ["resource", "config_version"]
+        },
+        {
+          "event": "engine.person_slot_missing",
+          "operation": "engine.config",
+          "levels": ["warn"],
+          "outcomes": ["degraded"],
+          "fields": ["resource", "config_version"]
+        },
+        {
+          "event": "conversation.instruction_slots.resolved",
+          "operation": "conversation.turn",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": [
+            "sessionId",
+            "turnIndex",
+            "revision",
+            "slotModes",
+            "driveMode",
+            "narrativePerson"
+          ]
+        },
+        {
+          "event": "conversation.config.update_failed",
+          "operation": "http.request",
+          "levels": ["error"],
+          "outcomes": ["rejected"],
+          "fields": ["error_code", "err"]
+        }
+      ],
+      "failure_paths": [
+        "narrative_person_config 缺失 → 不注入、栏目隐藏（不告警）；JSON 损坏 → 同上 + narrative_person_degraded；模板缺 {{PERSON_RULES}} 而用户选了 → 规则追加末尾 + person_slot_missing 且 snapshot degraded；PATCH 非启用人称 id、配置不可用时写非 null、名字超长 → 400 + config.update_failed；名字读取失败 → 沿用各路由既有错误处理（生成整体失败，不降级成别的名字）"
+      ],
+      "correlation": "沿用请求 ALS 与 turn 日志上下文（sessionId/turnIndex/revision）；人称与剧情模式写在同一条 instruction_slots.resolved 里。",
+      "redaction": "只记录配置 key、版本号与人称 id；不记录规则正文、模板正文、校验错误详情、用户名字或 TG 名。",
+      "alerting": "不新增告警规则；degraded 事件为 warn，沿用既有 conversation.instructions.degraded 观测。",
+      "verification": [
+        "render-instructions.test：选第一/第三人称注入对应规则与提醒、未选/停用/未配置两个占位清空、模板缺槽时追加末尾",
+        "platform-instructions.test：损坏配置降级且 emit 不含规则正文",
+        "effective-display-name.test：故事名字 > TG first_name > TG username > 你",
+        "pnpm lint:backend-logging 与 logging:validate 通过"
+      ]
+    }
+  }
+}
