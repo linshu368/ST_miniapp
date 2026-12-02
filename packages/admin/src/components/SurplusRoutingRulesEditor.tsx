@@ -13,7 +13,7 @@ import {
   Tag,
   Typography,
 } from 'antd';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { fetchSurplusProviderMarket } from '@miniapp/admin-client';
 import {
   SURPLUS_ALWAYS_BLOCKED_PROVIDERS,
@@ -117,9 +117,17 @@ function useSurplusMarkets() {
       setLoading((current) => ({ ...current, [key]: false }));
     }
   };
+  // 自动读取每个「环境 + 模型」只发一次；读不到也不自动重试，留给「刷新报价」按钮
+  const requested = useRef(new Set<string>());
+  const ensure = (model: string) => {
+    if (!api || !model.trim() || requested.current.has(keyOf(model))) return;
+    requested.current.add(keyOf(model));
+    void load(model);
+  };
   return {
     available: !!api,
     load,
+    ensure,
     market: (model: string) => markets[keyOf(model)],
     loading: (model: string) => loading[keyOf(model)] === true,
     error: (model: string) => errors[keyOf(model)] || null,
@@ -177,6 +185,8 @@ function ProviderSelect(props: {
   disabled?: boolean;
   placeholder: string;
   options: Array<{ value: string; label: string }>;
+  /** 没有候选时下拉框里的提示：报价读取中 / 读不到 / 还没选模型 */
+  emptyHint: string;
   onChange: (value: string[]) => void;
 }) {
   return (
@@ -187,10 +197,18 @@ function ProviderSelect(props: {
       options={props.options}
       disabled={props.disabled}
       placeholder={props.placeholder}
+      notFoundContent={<Typography.Text type="secondary">{props.emptyHint}</Typography.Text>}
       tokenSeparators={[',', ' ']}
       onChange={props.onChange}
     />
   );
+}
+
+function providerEmptyHint(input: { model: string; loading: boolean; error: string | null }) {
+  if (!input.model.trim()) return '先选模型，会自动列出各家供应商';
+  if (input.loading) return '正在读取各家报价…';
+  if (input.error) return '报价读不到，点「刷新报价」重试，也可以直接输入供应商名';
+  return '点「查看各家报价」列出供应商，也可以直接输入供应商名';
 }
 
 type SurplusMarkets = ReturnType<typeof useSurplusMarkets>;
@@ -267,6 +285,18 @@ function SurplusRuleCard(props: {
     value: row.provider,
     label: providerOptionLabel(row),
   }));
+  // 供应商候选来自报价：打开页面时已存的模型、从下拉里选中的模型都自动读一次，不用先点按钮。
+  // 手打到一半的名字（不在模型列表里）不读，免得边打边报「读不到」。
+  const savedModel = useRef(model);
+  const autoLoad =
+    !!model.trim() &&
+    (model === savedModel.current || props.modelOptions.some((option) => option.value === model));
+  useEffect(() => {
+    if (!autoLoad) return;
+    const timer = setTimeout(() => markets.ensure(model), 300);
+    return () => clearTimeout(timer);
+  }, [autoLoad, model]);
+  const emptyHint = providerEmptyHint({ model, loading: markets.loading(model), error });
   return (
     <Card
       size="small"
@@ -315,6 +345,7 @@ function SurplusRuleCard(props: {
           rule={rule}
           disabled={props.disabled}
           options={providerOptions}
+          emptyHint={emptyHint}
           onChange={props.onChange}
         />
         <RoutePreferenceFields rule={rule} disabled={props.disabled} onChange={props.onChange} />
@@ -327,6 +358,7 @@ function ProviderListFields(props: {
   rule: EditableSurplusRule;
   disabled?: boolean;
   options: ProviderOptions;
+  emptyHint: string;
   onChange: (patch: Partial<EditableSurplusRule>) => void;
 }) {
   const fields = [
@@ -350,6 +382,7 @@ function ProviderListFields(props: {
           <ProviderSelect
             value={props.rule[field.key]}
             options={props.options}
+            emptyHint={props.emptyHint}
             disabled={props.disabled}
             placeholder={field.placeholder}
             onChange={(value) => props.onChange({ [field.key]: value })}
