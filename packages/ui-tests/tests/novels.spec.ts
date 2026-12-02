@@ -5,11 +5,14 @@ import { previewApiUrl, test, expect, expectMobileLayout } from './fixtures.js';
 // novels 场景：「魔域护法」「白塔之下」已喜欢，「长夜无灯」读到第 2 章。
 const mainNav = (page: Page) => page.getByRole('navigation', { name: '主导航', exact: true });
 const row = (page: Page, title: string) => page.getByRole('group', { name: title, exact: true });
+const libraryList = (page: Page) => page.getByLabel(/^(免费畅读|人气精选)列表$/);
+const zone = (page: Page, name: '免费畅读' | '人气精选') =>
+  page.getByRole('group', { name: '小说专区' }).getByRole('button', { name, exact: true });
 
 async function openNovels(page: Page) {
   await page.goto('/novels');
   await expect(page.getByRole('heading', { name: '小说', exact: true })).toBeVisible();
-  await expect(page.getByLabel('全部小说列表')).toBeVisible({ timeout: 60_000 });
+  await expect(libraryList(page)).toBeVisible({ timeout: 60_000 });
 }
 
 async function search(page: Page, text: string) {
@@ -31,7 +34,7 @@ test('@novels @layout 底栏小说位：继续阅读、不放热门榜、喜欢�
 
   // 热门榜全是付费书，会让人以为小说都要花钱，所以书库不放热门榜
   await expect(page.getByRole('region', { name: '热门榜' })).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: '全部小说' })).toBeVisible();
+  await expect(zone(page, '免费畅读')).toHaveAttribute('aria-pressed', 'true');
   await expectMobileLayout(page);
   await preview.screenshot('小说-列表', { fullPage: false });
 
@@ -55,7 +58,7 @@ test('@novels 全部标签按分类选，选完面板收起、列表只剩该标
   await sheet.getByRole('button', { name: '穿越', exact: true }).click();
   await expect(sheet).toHaveCount(0);
   await expect(page.getByRole('button', { name: '取消标签 穿越' })).toBeVisible();
-  const rows = page.getByLabel('全部小说列表').getByRole('group');
+  const rows = libraryList(page).getByRole('group');
   // 等新列表替换旧列表，再逐行核对
   await expect
     .poll(async () => {
@@ -71,15 +74,17 @@ test('@novels 翻到深处换标签：停在列表开头而不是页面顶部；
 }) => {
   await preview.scenario('novels');
   await openNovels(page);
+  // 人气精选是全部书，列表够长才翻得到深处
+  await zone(page, '人气精选').click();
+  await expect(page.getByLabel('人气精选列表')).toBeVisible();
   await page.mouse.wheel(0, 2400);
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(1500);
   // 标签条吸在顶栏下，深处也能直接点
   await page.getByRole('button', { name: '纯爱', exact: true }).click();
-  const heading = page.getByRole('heading', { name: '全部小说' });
-  await expect(heading).toBeInViewport();
+  await expect(page.getByRole('group', { name: '小说专区' })).toBeInViewport();
   expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
 
-  const rows = page.getByLabel('全部小说列表').getByRole('group');
+  const rows = page.getByLabel('人气精选列表').getByRole('group');
   await expect
     .poll(async () => (await rows.allInnerTexts()).every((text) => text.includes('纯爱')))
     .toBe(true);
@@ -94,6 +99,31 @@ test('@novels 翻到深处换标签：停在列表开头而不是页面顶部；
     'aria-pressed',
     'true'
   );
+  await expect(zone(page, '人气精选')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('@novels 专区：默认免费畅读里没有付费书，人气精选才有；搜索搜全库', async ({
+  page,
+  preview,
+}) => {
+  await preview.scenario('novels');
+  await openNovels(page);
+  // 付费书 = 喜欢数到 999；免费畅读里每一行都要低于它
+  const likeCounts = async (label: string) =>
+    (await page.getByLabel(label).getByRole('button', { name: /喜欢/ }).allInnerTexts()).map(
+      (text) => Number(text.replace(/\D/g, ''))
+    );
+  await expect.poll(async () => (await likeCounts('免费畅读列表')).length).toBeGreaterThan(5);
+  expect((await likeCounts('免费畅读列表')).every((count) => count < 999)).toBe(true);
+
+  await zone(page, '人气精选').click();
+  await expect
+    .poll(async () => (await likeCounts('人气精选列表')).some((count) => count >= 999))
+    .toBe(true);
+
+  await zone(page, '免费畅读').click();
+  await search(page, '山海未眠');
+  await expect(row(page, '山海未眠')).toBeVisible();
 });
 
 test('@novels 长篇目录：剧集式数字格子，分段切到后面直接开读那一章', async ({ page, preview }) => {
@@ -203,7 +233,7 @@ test('@novels 付费书（非会员）：免费试读 → 试读末尾弹解锁 
   const paywall = page.locator('[data-novel-paywall]');
   await expect(paywall).toHaveCount(0); // 打开时不弹，读到末尾才弹
   await page.locator('[data-novel-trial-end]').scrollIntoViewIfNeeded();
-  await expect(paywall.getByRole('button', { name: '开通 VIP，热门小说全部畅读' })).toBeVisible();
+  await expect(paywall.getByRole('button', { name: '开通 VIP，人气精选全部畅读' })).toBeVisible();
   // 等弹出动画结束再截图
   await page.waitForFunction(() =>
     document.getAnimations().every((animation) => animation.playState !== 'running')
@@ -259,7 +289,7 @@ test('@novels 付费书翻页模式：翻到试读最后一页不弹，读完再
   await expect(page.locator('[data-novel-trial-end]')).toBeVisible();
   await expect(paywall).toHaveCount(0); // 最后一页还没读，不挡字
   await turn();
-  await expect(paywall.getByRole('button', { name: '开通 VIP，热门小说全部畅读' })).toBeVisible();
+  await expect(paywall.getByRole('button', { name: '开通 VIP，人气精选全部畅读' })).toBeVisible();
 });
 
 test('@novels 收藏 › 小说：取消后这一行变暗留着，离开再回来才消失', async ({ page, preview }) => {
@@ -288,5 +318,5 @@ test('@novels 列表失败给重试入口', async ({ page, preview }) => {
   });
   expect(reset.ok()).toBeTruthy();
   await page.getByRole('button', { name: '重新加载' }).click();
-  await expect(page.getByLabel('全部小说列表')).toBeVisible({ timeout: 30_000 });
+  await expect(libraryList(page)).toBeVisible({ timeout: 30_000 });
 });

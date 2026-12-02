@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import type { NovelFeedZone } from '@miniapp/shared';
 
 /**
  * 小说分栏的「回到原处」：列表滚动位置与筛选存 sessionStorage，从阅读页 / 其他栏目回来时恢复。
@@ -48,31 +49,36 @@ export function useNovelScrollMemory(ready: boolean) {
   }, [ready]);
 }
 
-/** 当前标签与搜索词：从阅读页 / 其他栏目回来时还是同一份列表，滚动位置才对得上 */
+/** 当前专区、标签与搜索词：从阅读页 / 其他栏目回来时还是同一份列表，滚动位置才对得上。默认免费畅读 */
 export interface NovelFilter {
+  zone: NovelFeedZone;
   tag: string | null;
   text: string;
 }
 
+const DEFAULT_FILTER: NovelFilter = { zone: 'free', tag: null, text: '' };
+
 export function readNovelFilter(): NovelFilter {
-  if (typeof window === 'undefined') return { tag: null, text: '' };
+  if (typeof window === 'undefined') return DEFAULT_FILTER;
   try {
     const value = JSON.parse(read(FILTER_KEY) ?? 'null') as Partial<NovelFilter> | null;
     return {
+      zone: value?.zone === 'popular' ? 'popular' : 'free',
       tag: typeof value?.tag === 'string' && value.tag ? value.tag : null,
       text: typeof value?.text === 'string' ? value.text : '',
     };
   } catch {
-    return { tag: null, text: '' };
+    return DEFAULT_FILTER;
   }
 }
 
 export function rememberNovelFilter(filter: NovelFilter) {
-  write(FILTER_KEY, filter.tag || filter.text ? JSON.stringify(filter) : null);
+  const isDefault = filter.zone === 'free' && !filter.tag && !filter.text;
+  write(FILTER_KEY, isDefault ? null : JSON.stringify(filter));
 }
 
 /** 从别的页面（收藏里的详情）点标签：小说页打开时直接是这个标签、从头看 */
 export function prepareNovelsAtTag(tag: string) {
-  rememberNovelFilter({ tag, text: '' });
+  rememberNovelFilter({ zone: 'free', tag, text: '' });
   write(SCROLL_KEY, null);
 }
