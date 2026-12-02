@@ -137,7 +137,8 @@ export interface LlmProviderRuntimeConfig {
 export function getLlmProviderRuntimeConfig(provider: LlmModelProvider): LlmProviderRuntimeConfig {
   switch (provider) {
     case 'packy':
-    case 'onexmodel': {
+    case 'onexmodel':
+    case 'apipaths': {
       const capability = LLM_PROVIDER_CAPABILITIES[provider];
       return {
         baseUrl: normalizeRelayBaseUrl(
@@ -167,6 +168,8 @@ export function getLlmProviderRuntimeConfig(provider: LlmModelProvider): LlmProv
 
 /** Management credentials must never be used by the inference transport. Preserve deployed spelling. */
 export function getRelayManagementConfig(provider: RelayProvider) {
+  // apipaths has no system token: its cost lookup uses the inference Key's own log, never a management API.
+  if (provider === 'apipaths') return { baseUrl: '', apiKey: '', userId: '' };
   const prefix = provider === 'packy' ? 'PACKY' : 'ONEXM';
   const base = process.env[`${prefix}_API_SECRET_BASE`]?.trim();
   const apiKey = process.env[`${prefix}_API_SECRET_KEY`]?.trim() || '';
@@ -180,6 +183,7 @@ export function getRelayManagementConfig(provider: RelayProvider) {
 
 /** Local optional proxy, matching Venice's opt-in behavior; production defaults to direct egress. */
 export function getRelayProxyUrl(provider: RelayProvider): string {
+  if (provider === 'apipaths') return '';
   return (
     process.env[provider === 'packy' ? 'PACKY_HTTPS_PROXY' : 'ONEXM_HTTPS_PROXY']?.trim() || ''
   );

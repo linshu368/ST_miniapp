@@ -1,4 +1,8 @@
-import { LLM_PROVIDER_CAPABILITIES, type OpenRouterProviderPreferences } from '@miniapp/shared';
+import {
+  LLM_PROVIDER_CAPABILITIES,
+  isRelayProvider,
+  type OpenRouterProviderPreferences,
+} from '@miniapp/shared';
 import { applyPromptCaching, type UpstreamMessage } from './prompt-caching.js';
 import type { GenerationRequest } from './types.js';
 
@@ -35,7 +39,8 @@ export function buildUpstreamBody(
         }
       : request.model.provider === 'openrouter'
         ? { reasoning: { enabled: thinkingEnabled, exclude: !thinkingEnabled } }
-        : ['surplus', 'packy', 'onexmodel'].includes(request.model.provider) && request.stream
+        : (request.model.provider === 'surplus' || isRelayProvider(request.model.provider)) &&
+            request.stream
           ? { stream_options: { include_usage: true } }
           : {}),
     ...(request.promptCaching &&

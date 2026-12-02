@@ -11,6 +11,25 @@ export const relayIdentity = (value: unknown): string | null =>
     ? value
     : null;
 
+/**
+ * Platform request id used to match the provider's own bill. apipaths (new-api) returns it in
+ * `x-oneapi-request-id`; its generic `x-request-id` is a different trace id on non-stream responses,
+ * so it must not be read first. The body `id` is `chatcmpl-<same id>` and is only a fallback.
+ */
+export function relayRequestId(
+  provider: string,
+  headers: Headers,
+  bodyId?: unknown
+): string | null {
+  if (provider === 'apipaths') {
+    const fromHeader = relayIdentity(headers.get('x-oneapi-request-id'));
+    if (fromHeader) return fromHeader;
+    const id = relayIdentity(bodyId);
+    return id?.startsWith('chatcmpl-') ? relayIdentity(id.slice('chatcmpl-'.length)) : null;
+  }
+  return relayIdentity(headers.get('x-request-id') ?? headers.get('request-id'));
+}
+
 /** Cache/reasoning counters are subsets; they are never added to prompt/completion totals. */
 export function relayUsageSnapshot(value: unknown) {
   const usage = isRelayRecord(value) ? value : {};

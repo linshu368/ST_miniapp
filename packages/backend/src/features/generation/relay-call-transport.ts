@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { RelayProviderSchema } from '@miniapp/shared';
 import { isRelayRecord } from '../../infrastructure/relay-provider-client.js';
 import { writeRelayCall, type RelayCallObservation } from './relay-call-ledger.js';
-import { relayIdentity } from './relay-usage.js';
+import { relayIdentity, relayRequestId } from './relay-usage.js';
 import type { GenerationRequest, GenerationLogger } from './types.js';
 
 /** Observes exactly the bytes consumed by existing arbitration/transport. Never drains cancelled losers. */
@@ -52,7 +52,10 @@ export async function forwardRelayCall(input: {
     validPayload = true;
     if (value.error) providerError = true;
     observation.generationId ??= relayIdentity(value.id);
-    observation.requestId ??= relayIdentity(value.request_id);
+    observation.requestId ??=
+      provider === 'apipaths'
+        ? relayRequestId(provider, new Headers(), value.id)
+        : relayIdentity(value.request_id);
     if (isRelayRecord(value.usage)) observation.usage = value.usage;
     const choice =
       Array.isArray(value.choices) && isRelayRecord(value.choices[0]) ? value.choices[0] : null;
@@ -84,9 +87,7 @@ export async function forwardRelayCall(input: {
   try {
     const response = await input.dispatch();
     observation.httpStatus = response.status;
-    observation.requestId = relayIdentity(
-      response.headers.get('x-request-id') ?? response.headers.get('request-id')
-    );
+    observation.requestId = relayRequestId(provider, response.headers);
     if (!response.ok || !response.body) {
       finish(response.ok ? 'interrupted' : 'failed');
       return response;

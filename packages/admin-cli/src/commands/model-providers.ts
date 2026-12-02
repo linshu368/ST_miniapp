@@ -15,7 +15,7 @@ export const modelProviderCommands: CommandSpec[] = [
     positionals: [
       {
         name: 'provider',
-        description: 'openrouter / venice / surplus / packy / onexmodel',
+        description: 'openrouter / venice / surplus / packy / onexmodel / apipaths',
         required: true,
       },
     ],
@@ -35,7 +35,8 @@ export const modelProviderCommands: CommandSpec[] = [
   },
   {
     name: 'model-provider balance',
-    summary: '读取 Packy / OneXModel 账户原生额度（与 Key 限额不同）',
+    summary:
+      '读取 Packy / OneXModel 账户原生额度（与 Key 限额不同；apipaths 无系统令牌，返回 not_configured）',
     write: false,
     positionals: [{ name: 'provider', description: 'packy / onexmodel', required: true }],
     options: { refresh: { type: 'boolean', description: '刷新短期余额缓存' } },

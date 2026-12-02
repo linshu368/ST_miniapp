@@ -23,7 +23,8 @@ export function RelayProviderBalance({ provider }: { provider: LlmModelProvider 
     };
   }, [identity]);
   const parsed = RelayProviderSchema.safeParse(provider);
-  if (!parsed.success || !api) return null;
+  // apipaths has no system token, so there is no account balance to query.
+  if (!parsed.success || parsed.data === 'apipaths' || !api) return null;
   const visible = state.identity === identity ? state : { identity, loading: false };
   const refresh = async () => {
     setState({ identity, loading: true });

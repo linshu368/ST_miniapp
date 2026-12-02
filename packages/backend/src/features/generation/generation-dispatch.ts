@@ -2,6 +2,7 @@ import {
   FIRST_TOKEN_FALLBACK_MODEL_ID,
   LLM_PROVIDER_CAPABILITIES,
   fallbackProviderPreferences,
+  isRelayProvider,
   resolveFallbackProviders,
 } from '@miniapp/shared';
 import type { ModelBillingContext } from '../../platform/model-tiers.js';
@@ -150,7 +151,7 @@ function createForward(input: DispatchInput) {
       if (pinnedProvider) void learnSurplusReasoningRejection(response, pinnedProvider);
       return response;
     };
-    if (model.provider === 'packy' || model.provider === 'onexmodel')
+    if (isRelayProvider(model.provider))
       return forwardRelayCall({
         request: actualRequest,
         signal: attemptSignal,
