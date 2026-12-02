@@ -52,6 +52,24 @@ describe('planPendingCall for Surplus calls nobody writes a cost for', () => {
       )
     ).toBe('wait');
   });
+
+  it('looks the record up for a represented call that still has no cost after 2 hours', () => {
+    const owned = (overrides: Partial<PendingCall>) =>
+      call({
+        provider: 'surplus',
+        representsAttempt: true,
+        requestId: 'req-1',
+        generationId: null,
+        dispatchedAt: now - minutes(130),
+        ...overrides,
+      });
+    expect(planPendingCall(owned({}), now)).toBe('surplus_lookup');
+    expect(planPendingCall(owned({ requestId: null }), now)).toBe('unavailable');
+    expect(planPendingCall(owned({ attempts: 8 }), now)).toBe('unavailable');
+    expect(planPendingCall(owned({ dispatchedAt: now - minutes(25 * 60) }), now)).toBe(
+      'unavailable'
+    );
+  });
 });
 
 describe('planPendingCall', () => {

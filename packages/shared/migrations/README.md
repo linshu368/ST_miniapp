@@ -1,3 +1,11 @@
+# 2026-12-02 每次调用成本视图加实际供应商列（本地 PG17 验证）
+
+`20261202_llm_call_costs_provider_name.sql`：`analytics.llm_call_costs` 末尾加 `provider_name`（取 `ops.llm_calls.provider_name`），给看板「聊天｜02 兜底成功率与失败原因」按实际供应商拆兜底 / 重写结果。同批后端改动让补成本任务把查到的供应商填进落败、超时、重写的调用（以前只有交付那一路有）。
+
+- 在现行定义的选择列表末尾原地追加一列，其余原样；依赖视图 `llm_turn_costs`、`free_zone_call_costs` 按列名引用，不受影响；授权保留，末尾核对 reader 与 service_role 仍能读。
+- 守卫：已有该列跳过；现有输出列不是 12-02 生产的 17 列，或找不到唯一的 `l.completion_tokens FROM` 就拒绝。
+- 与后端发布互不依赖。验证：本地 PG17 用生产视图原文连跑两遍（第二遍跳过）、reader 读新列与依赖视图；TEST 执行后 inspect。回滚见文件头（一般不需要）。
+
 # 2026-11-30 长期记忆：重新排队卡住的压缩任务（一次性数据修正）
 
 `20261130_story_memory_rearm.sql`：过八成的会话并入连续超长，连续 5 次失败后转 failed，只有用户继续聊天才会被唤醒。#1285 与 prompt v5 上线后把失败中的任务（pending / failed 且 last_error 不为空、会话未删除）重新排到马上执行，attempts 清零。running 的行不动。幂等；不改结构、不碰档案内容。**在 #1285 部署成功之后执行**。
