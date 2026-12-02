@@ -661,6 +661,33 @@ test('@chat @layout 多行输入与回复偏好可操作，多个风格独立开
   await expect(
     page.getByRole('radiogroup', { name: '剧情模式' }).getByRole('radio', { name: '替我演' })
   ).toBeChecked();
+  // 人称：两项可都不选——再点已选中的一项即取消；名字全局保存，刷新后仍在。
+  const persons = page.getByRole('region', { name: '人称', exact: true });
+  const first = persons.getByRole('button', { name: '第一人称', exact: true });
+  const third = persons.getByRole('button', { name: '第三人称', exact: true });
+  await expect(first).toHaveAttribute('aria-pressed', 'true');
+  await third.click();
+  await expect(third).toHaveAttribute('aria-pressed', 'true');
+  await expect(first).toHaveAttribute('aria-pressed', 'false');
+  await third.click();
+  await expect(third).toHaveAttribute('aria-pressed', 'false');
+  await expect(first).toHaveAttribute('aria-pressed', 'false');
+  await third.click();
+  await expect(third).toHaveAttribute('aria-pressed', 'true');
+  const storyName = persons.getByRole('textbox', { name: '名字' });
+  await storyName.fill('  阿  轩 ');
+  await storyName.press('Enter');
+  await expect(storyName).toHaveValue('阿 轩');
+  await expectMobileLayout(page);
+  await preview.screenshot('回复偏好-人称与名字');
+  await page.reload();
+  await page.getByRole('button', { name: /回复偏好/ }).click();
+  const reloaded = page.getByRole('region', { name: '人称', exact: true });
+  await expect(reloaded.getByRole('textbox', { name: '名字' })).toHaveValue('阿 轩');
+  await expect(reloaded.getByRole('button', { name: '第三人称', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
   await page.getByRole('button', { name: '详细', exact: true }).click();
   const dialogue = page.getByRole('switch', { name: '角色多说话', exact: true });
   const concise = page.getByRole('switch', { name: '节奏紧凑', exact: true });

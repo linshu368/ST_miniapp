@@ -28,6 +28,7 @@ export {
 } from './render-instructions.js';
 
 export { selectDriveRules } from './drive-mode.js';
+export { selectNarrativePerson } from './narrative-person.js';
 
 export {
   engineWordCountTiersToConfig,

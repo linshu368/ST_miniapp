@@ -13,7 +13,7 @@ vi.mock('../generation/story-memory-compress.js', () => ({
 }));
 vi.mock('../conversations/turn-repositories.js', () => ({
   characters: () => ({ requireCard: async () => ({ name: 'character' }) }),
-  userSettings: () => ({ getDisplayName: async () => 'user' }),
+  userSettings: () => ({ getStoryName: async () => 'user' }),
 }));
 
 import { compressChunk, runStoryMemoryJob, StoryMemoryJobError } from './compress-job.js';

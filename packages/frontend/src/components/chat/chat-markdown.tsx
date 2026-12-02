@@ -5,7 +5,7 @@ import DOMPurify, { type Config as SanitizeConfig } from 'dompurify';
 import { Converter } from 'showdown';
 import { replaceUserPlaceholder, stripLegacyPanelBlocks } from '@miniapp/shared';
 
-import { useUserProfileStore } from '@/stores/user-profile-store';
+import { useStoryName } from '@/lib/api/generation-config';
 
 // 模型输出里最常见的就是这四类：强调、列表、引用体旁白、分段。
 // 表格与图片刻意不开——角色扮演场景用不到，开着只是扩大 XSS 面。
@@ -45,18 +45,18 @@ export const CHAT_MARKDOWN_CLASS =
  * 渲染模型输出。
  *
  * memo 的比较键是 `content`：流式期间父组件每帧重渲染，但只有正在生成的那条内容在变，
- * 历史消息不该跟着重新 makeHtml + sanitize。displayName 来自 store，改名后会再替一次 {{user}}。
+ * 历史消息不该跟着重新 makeHtml + sanitize。故事名字来自偏好缓存，改名后会再替一次 {{user}}。
  */
 export const ChatMarkdown = memo(function ChatMarkdown({ content }: { content: string }) {
-  const displayName = useUserProfileStore((s) => s.displayName);
+  const storyName = useStoryName();
   const html = useMemo(() => {
     // dompurify 需要真实 DOM。本组件只在客户端拿到会话数据后才有内容可渲染，
     // 真跑到服务端说明前提变了——那就什么都不输出，绝不放未净化的 HTML 过去。
     if (typeof window === 'undefined') return '';
     // 旧版状态栏、记忆栏不再显示（改由聊天页右侧面板展示）。
-    const rendered = replaceUserPlaceholder(stripLegacyPanelBlocks(content), displayName);
+    const rendered = replaceUserPlaceholder(stripLegacyPanelBlocks(content), storyName);
     return DOMPurify.sanitize(converter.makeHtml(rendered), SANITIZE_OPTIONS);
-  }, [content, displayName]);
+  }, [content, storyName]);
 
   return <div className={CHAT_MARKDOWN_CLASS} dangerouslySetInnerHTML={{ __html: html }} />;
 });

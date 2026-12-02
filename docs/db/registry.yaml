@@ -108,12 +108,14 @@ tables:
         pref_show_memory,
         pref_reply_styles,
         pref_drive_mode,
+        pref_narrative_person,
+        pref_story_name,
         pref_voice_id,
         pref_voice_playback_rate,
         created_at,
         updated_at,
       ]
-    note: 用户级生成与语音偏好（每用户一行，无行=全部默认）。由 miniapp_user_settings 改名（3b-2）；回复风格、三个指令槽开关只经各自 RPC 原子更新
+    note: 用户级生成与语音偏好（每用户一行，无行=全部默认）。由 miniapp_user_settings 改名（3b-2）；回复风格、三个指令槽开关只经各自 RPC 原子更新；pref_narrative_person（叙述人称，NULL=不注入）与 pref_story_name（故事里称呼玩家的名字，全局，NULL=用 TG 名）为普通单列写（20261202_narrative_person.sql）
 
   app_core.user_personas:
     nature: E

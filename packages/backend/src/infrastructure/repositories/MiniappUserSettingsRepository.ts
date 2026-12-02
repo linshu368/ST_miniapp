@@ -1,8 +1,10 @@
 import { getDomainDb } from '../../lib/supabase.js';
 import {
   enabledDriveModes,
+  enabledNarrativePersons,
   ReplyStylePreferencesSchema,
   resolveDriveMode,
+  resolveNarrativePerson,
   type PatchUserSettingsRequest,
   type UserGenerationConfig,
   type VoiceConfig,
@@ -14,7 +16,7 @@ import {
   resolvePlaybackRate,
   resolveVoiceId,
 } from '../../features/voice/voice-catalog.js';
-import { resolveEffectiveDisplayName } from './effective-display-name.js';
+import { resolveStoryName } from './effective-display-name.js';
 import type { TelegramUser } from '../../middleware/auth.js';
 import {
   fetchPlatformInstructions,
@@ -29,6 +31,7 @@ import {
   omitInstructionSlotPreferences,
   normalizeReplyStylePreferences,
   normalizeNullableText,
+  normalizeStoryName,
   splitProfileFields,
   type UserPreferencesRow,
 } from './user-settings-model.js';
@@ -39,7 +42,7 @@ export { type MiniappUserSettingsRow, toUserSettings } from './user-settings-mod
 /** 偏好表（数据库重组 3b-2 起；资料在 app_core.users，经 UserProfileRepository）。 */
 const PREFERENCES = 'user_preferences';
 const GENERATION_PREFERENCE_COLUMNS =
-  'selected_model_id, pref_word_count, pref_show_options, pref_show_status, pref_show_memory, pref_reply_styles, pref_drive_mode, pref_custom_instructions';
+  'selected_model_id, pref_word_count, pref_show_options, pref_show_status, pref_show_memory, pref_reply_styles, pref_drive_mode, pref_narrative_person, pref_story_name, pref_custom_instructions';
 
 export class MiniappUserSettingsRepository {
   private readonly db = getDomainDb('app_core');
@@ -169,7 +172,7 @@ export class MiniappUserSettingsRepository {
   }
 
   /**
-   * 一轮只读一次：模型、提示偏好与 persona 昵称在本轮内冻结。
+   * 一轮只读一次：模型、提示偏好与故事名字在本轮内冻结。
    * 偏好与资料分在两张表，同一请求内并行读取；任一失败即整体失败，不降级。
    */
   async getGenerationContext(
@@ -182,7 +185,7 @@ export class MiniappUserSettingsRepository {
         throw new Error(`查询用户生成配置失败：${(err as Error).message}`, { cause: err });
       }),
     ]);
-    return { config, displayName: resolveEffectiveDisplayName(names) };
+    return { config, displayName: resolveStoryName(config.pref_story_name, names) };
   }
 
   private async readGenerationConfig(
@@ -210,6 +213,8 @@ export class MiniappUserSettingsRepository {
       | 'pref_show_memory'
       | 'pref_reply_styles'
       | 'pref_drive_mode'
+      | 'pref_narrative_person'
+      | 'pref_story_name'
       | 'pref_custom_instructions'
     > | null;
 
@@ -231,6 +236,12 @@ export class MiniappUserSettingsRepository {
       ...(driveModes
         ? { pref_drive_mode: resolveDriveMode(row?.pref_drive_mode, driveModes).id }
         : {}),
+      pref_narrative_person:
+        resolveNarrativePerson(
+          row?.pref_narrative_person,
+          instructions.instructions.narrativePersons
+        )?.id ?? null,
+      pref_story_name: row?.pref_story_name ?? null,
       pref_custom_instructions: row?.pref_custom_instructions ?? null,
     };
     return config;
@@ -289,13 +300,26 @@ export class MiniappUserSettingsRepository {
   }
 
   /**
-   * 引擎 persona 与 {{user}} 注入的取数通道。
-   *
-   * 返回「我的」页同一套生效名：自定义 display_name > TG first_name > TG username > 「你」。
-   * 与 getGenerationConfig 分开是因为 UserGenerationConfig 是对外契约，显示名属于用户资料。
+   * 故事里 {{user}} 的取数通道（会话详情 / 列表预览 / 新建 / 分支 / 长期记忆压缩）。
+   * 与生成同一口径：故事名字 > TG first_name > TG username > 「你」。两张表并行按主键读。
    */
-  async getDisplayName(userId: string): Promise<string> {
-    return resolveEffectiveDisplayName(await this.profiles.readNames(userId));
+  async getStoryName(userId: string): Promise<string> {
+    const [preference, names] = await Promise.all([
+      this.db
+        .from(PREFERENCES)
+        .select('pref_story_name')
+        .eq('user_id', userId)
+        .abortSignal(AbortSignal.timeout(5_000))
+        .maybeSingle(),
+      this.profiles.readNames(userId),
+    ]);
+    if (preference.error) {
+      throw new Error(`查询故事名字失败：${preference.error.message}`, {
+        cause: preference.error,
+      });
+    }
+    const row = preference.data as Pick<UserPreferencesRow, 'pref_story_name'> | null;
+    return resolveStoryName(row?.pref_story_name, names);
   }
 
   /** pref_word_count 刻意不写：留 NULL 才表示「未选过」，新用户才会跟随运营台的默认档（086）。 */
@@ -382,10 +406,27 @@ export class MiniappUserSettingsRepository {
       }
       update.pref_drive_mode = next;
     }
+    if ('pref_narrative_person' in patch) {
+      update.pref_narrative_person = await normalizeNarrativePerson(patch.pref_narrative_person);
+    }
+    if ('pref_story_name' in patch) {
+      update.pref_story_name = normalizeStoryName(patch.pref_story_name);
+    }
     if ('pref_custom_instructions' in patch) {
       update.pref_custom_instructions = normalizeNullableText(patch.pref_custom_instructions, 2000);
     }
 
     return update;
   }
+}
+
+/** null = 取消选择；其余只接受当前启用的人称，配置不可用时拒绝，避免存下日后才失效的值。 */
+async function normalizeNarrativePerson(value: string | null | undefined): Promise<string | null> {
+  if (value === null || value === undefined) return null;
+  const next = value.trim();
+  const config = (await fetchPlatformInstructions()).instructions.narrativePersons;
+  if (!config || !enabledNarrativePersons(config).some((option) => option.id === next)) {
+    throw new Error('无效的人称');
+  }
+  return next;
 }

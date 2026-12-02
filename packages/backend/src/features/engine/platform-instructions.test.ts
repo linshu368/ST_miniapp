@@ -253,6 +253,54 @@ describe('buildSnapshot：字数档位的契约校验与降级', () => {
     expect(logged.mock.calls.map((call) => call[0])).toContain('engine.drive_slot_missing');
   });
 
+  it('叙述人称随平台规则读取；缺失不降级，损坏时置空且日志不含规则正文，缺槽位告警', () => {
+    const option = {
+      id: 'first',
+      ui_label: '第一人称',
+      rules: 'secret person rule',
+      reminder: 'secret reminder',
+      enabled: true,
+      sort_order: 0,
+    };
+    const withPersons = entries(VALID);
+    withPersons.set('system_instructions', {
+      value: null,
+      textValue: `${TEMPLATE} {{PERSON_RULES}} {{PERSON_REMINDER}}`,
+      version: 2,
+    });
+    withPersons.set('narrative_person_config', {
+      value: { options: [option] },
+      textValue: null,
+      version: 1,
+    });
+    const snapshot = buildSnapshot(withPersons);
+    expect(snapshot.degraded).toBe(false);
+    expect(snapshot.instructions.narrativePersons?.options[0]?.id).toBe('first');
+    expect(buildSnapshot(entries(VALID)).instructions.narrativePersons).toBeNull();
+    expect(buildSnapshot(entries(VALID)).degraded).toBe(false);
+
+    const logged = vi.spyOn(observation, 'emit').mockImplementation(() => {});
+    withPersons.set('narrative_person_config', {
+      value: { options: [{ ...option, id: 'First' }] },
+      textValue: null,
+      version: 2,
+    });
+    const broken = buildSnapshot(withPersons);
+    expect(broken.degraded).toBe(true);
+    expect(broken.instructions.narrativePersons).toBeNull();
+    expect(logged.mock.calls.map((call) => call[0])).toContain('engine.narrative_person_degraded');
+    expect(JSON.stringify(logged.mock.calls)).not.toContain('secret');
+
+    const noSlot = entries(VALID);
+    noSlot.set('narrative_person_config', {
+      value: { options: [option] },
+      textValue: null,
+      version: 3,
+    });
+    expect(buildSnapshot(noSlot).degraded).toBe(true);
+    expect(logged.mock.calls.map((call) => call[0])).toContain('engine.person_slot_missing');
+  });
+
   it('回复风格目录随平台规则读取；缺失不降级，损坏时不注入且日志不含规则正文', () => {
     const style = {
       id: 'style-a',

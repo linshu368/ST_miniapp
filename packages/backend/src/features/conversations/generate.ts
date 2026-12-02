@@ -23,14 +23,20 @@ import {
   FIRST_TOKEN_FALLBACK_MODEL_ID,
   type ChatMessageStatus,
   type StoryMemoryConfig,
+  type UserGenerationConfig,
 } from '@miniapp/shared';
 import type { ChatSessionRow } from '../../infrastructure/repositories/ChatSessionRepository.js';
 import type { CharacterCardRow } from '../../infrastructure/repositories/CharacterCardRepository.js';
 import { observeChatFirstToken } from '../../lib/engineering-observability.js';
 import type { RequestLogger } from '../../lib/logger.js';
 import type { fetchModelCatalogSnapshot } from '../../platform/model-tiers.js';
-import { buildPrompt, selectDriveRules, type EngineCharacter } from '../engine/index.js';
-import type { InstructionSlotModes } from '../engine/types.js';
+import {
+  buildPrompt,
+  selectDriveRules,
+  selectNarrativePerson,
+  type EngineCharacter,
+} from '../engine/index.js';
+import type { EnginePlatformInstructions, InstructionSlotModes } from '../engine/types.js';
 import { execute, type GenerationStatus, type ResolvedModel } from '../generation/index.js';
 import {
   buildGenerationRequest,
@@ -183,11 +189,7 @@ export async function runConversationTurn(
   preparation.enter('turn_open', model);
   const turn = await startTurn(session.id, mode, model.openRouterModelId);
   preparation.enter('context');
-  // 与 prompt 渲染同一来源、同一解析口径，记录本轮实际注入的剧情模式。
-  const driveMode = selectDriveRules(
-    instructions.instructions.driveModes,
-    userConfig.pref_drive_mode
-  ).modeId;
+  const { driveMode, narrativePerson } = resolveTurnOptions(instructions.instructions, userConfig);
   log.biz.info(
     {
       event: 'conversation.instruction_slots.resolved',
@@ -196,6 +198,7 @@ export async function runConversationTurn(
       revision: turn.revision,
       slotModes: turn.slotModes,
       driveMode,
+      narrativePerson,
     },
     '已使用持久化的平台规则槽位模式'
   );
@@ -402,5 +405,19 @@ async function startTurn(
     contextWindowStartTurn: started.contextWindowStartTurn,
     postprocessVersion: started.postprocessVersion,
     slotModes: started.slotModes,
+  };
+}
+
+/** 与 prompt 渲染同一来源、同一解析口径，记录本轮实际注入的剧情模式与叙述人称。 */
+function resolveTurnOptions(
+  instructions: EnginePlatformInstructions,
+  userConfig: UserGenerationConfig
+): { driveMode: string | null; narrativePerson: string | null } {
+  return {
+    driveMode: selectDriveRules(instructions.driveModes, userConfig.pref_drive_mode).modeId,
+    narrativePerson: selectNarrativePerson(
+      instructions.narrativePersons,
+      userConfig.pref_narrative_person
+    ).personId,
   };
 }
