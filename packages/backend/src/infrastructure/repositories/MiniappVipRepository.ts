@@ -52,6 +52,18 @@ export class MiniappVipRepository {
     };
   }
 
+  /** 会员到期时间；没开过为 null */
+  async readValidUntil(userId: string): Promise<string | null> {
+    const { data, error } = await this.billing
+      .from('vip_memberships')
+      .select('valid_until')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error) throw new Error(`查询 VIP 会员失败：${error.message}`, { cause: error });
+    const validUntil = (data as { valid_until?: unknown } | null)?.valid_until;
+    return typeof validUntil === 'string' ? validUntil : null;
+  }
+
   /** 最近一次开通/续费的时间（畅聊开通礼从这里算）；走 (user_id, granted_at DESC) 索引 */
   async readLatestGrantAt(userId: string): Promise<string | null> {
     const { data, error } = await this.billing

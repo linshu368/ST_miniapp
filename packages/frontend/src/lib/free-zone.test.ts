@@ -118,6 +118,11 @@ describe('free zone copy', () => {
     };
     expect(freeZoneStatusText(trial, now)).toBe('新人体验 · 剩 2 天');
     expect(remainingText('2026-11-25T17:00:00+08:00', now)).toBe('剩 5 小时');
+    const community: PublicFreeZone = {
+      ...trial,
+      access: { ...access, via: 'community', audience: 'non_vip' },
+    };
+    expect(freeZoneStatusText(community, now)).toBe('进群福利 · 剩 2 天');
   });
 
   it('writes the audience rules before the operator notes', () => {

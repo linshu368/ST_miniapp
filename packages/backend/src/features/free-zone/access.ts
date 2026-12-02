@@ -1,5 +1,7 @@
 /**
- * 畅聊按身份开放（纯函数）：福利期所有人；福利期外按「新人试用 / 会员开通礼 / 会员每周畅聊日」。
+ * 畅聊按身份开放（纯函数）：福利期所有人；福利期外按「新人试用 / 进群福利 / 会员开通礼 / 会员每周畅聊日」。
+ * 新人试用、进群福利、开通礼是一段段首尾相接的个人时段：后发的接在发放时已有的时段之后（顺延叠加），
+ * 进群福利的起止在领奖时落库（freeZoneCoveredUntil 算起点），开通礼的起点在这里按开通时刻推出来。
  *
  * 时间一律按北京时间（UTC+8，无夏令时）算，直接加偏移，不引时区库。
  * 总开关 access.enabled 关着时只看福利期，结果与最初版本的栏目完全一致——这是关开关即回滚的前提。
@@ -22,6 +24,13 @@ export const RECENTLY_ENDED_MS = 7 * DAY_MS;
 /** 读用户事实失败时临时放行多久（到点前端会重新拉目录） */
 const DEGRADED_OPEN_MS = 30 * MINUTE_MS;
 
+/** 进群送的畅聊（领奖记录上的起止） */
+export interface CommunityFreeChatFact {
+  grantedAt: string;
+  startsAt: string;
+  endsAt: string;
+}
+
 /** 判定要用到的用户事实；读失败时调用方传 null（按开放处理，见 evaluateFreeZoneAccess） */
 export interface FreeZoneAccessFacts {
   /** 注册时间 */
@@ -29,11 +38,17 @@ export interface FreeZoneAccessFacts {
   vipValidUntil: string | null;
   /** 最近一次开通/续费 VIP 的时间 */
   lastVipGrantAt: string | null;
+  /** 进群送的畅聊；没领、领的是旧的星尘奖励、或没读（缺省）都按没有 */
+  communityFreeChat?: CommunityFreeChatFact | null;
 }
 
 export interface TimeWindow {
   startsAt: number;
   endsAt: number;
+}
+
+interface Segment extends TimeWindow {
+  via: FreeZoneAccessVia;
 }
 
 export type FreeZoneAccessState =
@@ -46,10 +61,14 @@ export type FreeZoneAccessState =
 export interface FreeZoneAccessResult {
   state: FreeZoneAccessState;
   audience: FreeZoneAudience;
-  /** 最近 7 天内刚结束的试用或福利期（取较晚的），给 VIP 弹窗选场景 */
-  recentlyEnded: { reason: 'trial' | 'welfare'; at: number } | null;
-  /** 正在新人试用期内（试用期不弹 VIP） */
+  /** 最近 7 天内刚结束的试用、进群福利或福利期（取最晚的），给 VIP 弹窗选场景 */
+  recentlyEnded: { reason: 'trial' | 'welfare' | 'community'; at: number } | null;
+  /** 正在新人试用期内 */
   inTrial: boolean;
+  /** 正在新人试用或进群福利里（这期间不弹 VIP） */
+  inFreeGrant: boolean;
+  /** 新人试用结束时间；没有试用或按身份开放关着为 null（给进群弹窗判断「体验刚结束」） */
+  trialEndsAt: number | null;
   vipActive: boolean;
   /** 前端写文案用；只有福利期的老配置也照样给 */
   publicAccess: PublicFreeZoneAccess;
@@ -84,6 +103,150 @@ export function weeklyWindows(
   return { current, next: { startsAt: nextStart, endsAt: nextStart + duration } };
 }
 
+/** 从 fromMs 起，各时段首尾相接能一直开放到哪；fromMs 不在任何时段里返回 null。 */
+export function coveredUntil(segments: readonly TimeWindow[], fromMs: number): number | null {
+  const ordered = segments
+    .filter((segment) => segment.endsAt > fromMs)
+    .sort((a, b) => a.startsAt - b.startsAt);
+  let cursor = fromMs;
+  let reached: number | null = null;
+  for (const segment of ordered) {
+    if (segment.startsAt > cursor) break;
+    if (segment.endsAt > cursor) {
+      cursor = segment.endsAt;
+      reached = cursor;
+    }
+  }
+  return reached;
+}
+
+interface UserTimeline {
+  createdAt: number | null;
+  trialEnd: number | null;
+  community: (TimeWindow & { grantedAt: number }) | null;
+  vipUntil: number | null;
+  vipActive: boolean;
+}
+
+function readTimeline(
+  access: FreeZoneConfig['access'],
+  facts: FreeZoneAccessFacts | null,
+  nowMs: number
+): UserTimeline {
+  const vipUntil = parseTime(facts?.vipValidUntil);
+  const createdAt = parseTime(facts?.createdAt);
+  const trialSince = parseTime(access.trial_since);
+  const trialEligible = createdAt !== null && trialSince !== null && createdAt >= trialSince;
+  const raw = facts?.communityFreeChat;
+  const community = raw
+    ? {
+        grantedAt: parseTime(raw.grantedAt),
+        startsAt: parseTime(raw.startsAt),
+        endsAt: parseTime(raw.endsAt),
+      }
+    : null;
+  return {
+    createdAt,
+    trialEnd: trialEligible ? createdAt + access.trial_hours * HOUR_MS : null,
+    community:
+      community &&
+      community.grantedAt !== null &&
+      community.startsAt !== null &&
+      community.endsAt !== null &&
+      community.endsAt > community.startsAt
+        ? {
+            grantedAt: community.grantedAt,
+            startsAt: community.startsAt,
+            endsAt: community.endsAt,
+          }
+        : null,
+    vipUntil,
+    vipActive: vipUntil !== null && vipUntil > nowMs,
+  };
+}
+
+/**
+ * 开通礼：从开通时刻起，若开通时还在新人试用里、或之前领的进群福利还没用完，就接在它们后面（顺延），
+ * 长 vip_welcome_days 天，不超过会员到期。续费只看最近一次开通（与原规则一致）。
+ */
+function welcomeWindow(
+  access: FreeZoneConfig['access'],
+  timeline: UserTimeline,
+  grantAt: number | null,
+  nowMs: number
+): TimeWindow | null {
+  if (grantAt === null || access.vip_welcome_days <= 0 || grantAt > nowMs) return null;
+  if (timeline.vipUntil === null) return null;
+  const earlier: TimeWindow[] = [];
+  if (timeline.createdAt !== null && timeline.trialEnd !== null) {
+    earlier.push({ startsAt: timeline.createdAt, endsAt: timeline.trialEnd });
+  }
+  if (timeline.community && timeline.community.grantedAt <= grantAt) {
+    earlier.push(timeline.community);
+  }
+  const startsAt = coveredUntil(earlier, grantAt) ?? grantAt;
+  const endsAt = Math.min(startsAt + access.vip_welcome_days * DAY_MS, timeline.vipUntil);
+  return endsAt > startsAt ? { startsAt, endsAt } : null;
+}
+
+/** 这个用户的个人时段（福利期除外）：试用、进群福利、开通礼、此刻这一次会员畅聊日 */
+function personalSegments(
+  access: FreeZoneConfig['access'],
+  timeline: UserTimeline,
+  lastVipGrantAt: string | null | undefined,
+  weekly: { current: TimeWindow | null },
+  nowMs: number
+): Segment[] {
+  const segments: Segment[] = [];
+  if (timeline.createdAt !== null && timeline.trialEnd !== null) {
+    segments.push({ via: 'trial', startsAt: timeline.createdAt, endsAt: timeline.trialEnd });
+  }
+  if (timeline.community) {
+    const { startsAt, endsAt } = timeline.community;
+    segments.push({ via: 'community', startsAt, endsAt });
+  }
+  if (timeline.vipActive && timeline.vipUntil !== null) {
+    const welcome = welcomeWindow(access, timeline, parseTime(lastVipGrantAt), nowMs);
+    if (welcome) segments.push({ via: 'vip_welcome', ...welcome });
+    if (weekly.current) {
+      segments.push({
+        via: 'vip_weekly',
+        startsAt: weekly.current.startsAt,
+        endsAt: Math.min(weekly.current.endsAt, timeline.vipUntil),
+      });
+    }
+  }
+  return segments;
+}
+
+/**
+ * 此刻起畅聊能首尾相接一直开放到什么时候（含福利期、已排好的进群福利与开通礼）；此刻没开放返回 null。
+ * 进群奖励从这里顺延：max(这个时间, 领奖时刻) + 天数。facts 必须是真读到的（不能拿 null 降级）。
+ */
+export function freeZoneCoveredUntil(input: {
+  config: FreeZoneConfig;
+  now: Date;
+  facts: FreeZoneAccessFacts;
+}): number | null {
+  const { config } = input;
+  if (!config.enabled) return null;
+  const nowMs = input.now.getTime();
+  const segments: TimeWindow[] = [];
+  const periodStart = parseTime(config.period?.starts_at);
+  const periodEnd = parseTime(config.period?.ends_at);
+  if (periodStart !== null && periodEnd !== null) {
+    segments.push({ startsAt: periodStart, endsAt: periodEnd });
+  }
+  if (config.access.enabled) {
+    const timeline = readTimeline(config.access, input.facts, nowMs);
+    const weekly = weeklyWindows(config.access.vip_weekly, nowMs);
+    segments.push(
+      ...personalSegments(config.access, timeline, input.facts.lastVipGrantAt, weekly, nowMs)
+    );
+  }
+  return coveredUntil(segments, nowMs);
+}
+
 export function evaluateFreeZoneAccess(input: {
   config: FreeZoneConfig;
   now: Date;
@@ -96,13 +259,11 @@ export function evaluateFreeZoneAccess(input: {
   const periodStart = parseTime(config.period?.starts_at);
   const periodEnd = parseTime(config.period?.ends_at);
   const facts = input.facts;
-  const vipUntil = parseTime(facts?.vipValidUntil);
-  const vipActive = vipUntil !== null && vipUntil > nowMs;
-  const createdAt = parseTime(facts?.createdAt);
-  const trialSince = parseTime(access.trial_since);
-  const trialEligible = createdAt !== null && trialSince !== null && createdAt >= trialSince;
-  const trialEnd = trialEligible ? createdAt + access.trial_hours * HOUR_MS : null;
+  const timeline = readTimeline(access, facts, nowMs);
+  const { trialEnd, community, vipActive, vipUntil, createdAt } = timeline;
   const inTrial = access.enabled && trialEnd !== null && nowMs < trialEnd;
+  const inCommunity =
+    access.enabled && community !== null && community.startsAt <= nowMs && nowMs < community.endsAt;
 
   const result = (
     state: FreeZoneAccessState,
@@ -113,6 +274,8 @@ export function evaluateFreeZoneAccess(input: {
     audience,
     recentlyEnded: extra.recentlyEnded ?? null,
     inTrial,
+    inFreeGrant: inTrial || inCommunity,
+    trialEndsAt: config.enabled && access.enabled ? trialEnd : null,
     vipActive,
     degraded: extra.degraded ?? false,
     publicAccess: {
@@ -146,25 +309,18 @@ export function evaluateFreeZoneAccess(input: {
       periodEnd !== null && createdAt !== null && createdAt < periodEnd
         ? { reason: 'welfare', at: periodEnd }
         : null,
+      community !== null ? { reason: 'community', at: community.endsAt } : null,
     ],
     nowMs
   );
 
-  const open: Array<{ via: FreeZoneAccessVia; endsAt: number }> = [];
-  if (inTrial && trialEnd !== null) open.push({ via: 'trial', endsAt: trialEnd });
   const weekly = weeklyWindows(access.vip_weekly, nowMs);
-  if (vipActive && vipUntil !== null) {
-    const grantAt = parseTime(facts.lastVipGrantAt);
-    if (grantAt !== null && access.vip_welcome_days > 0 && grantAt <= nowMs) {
-      const welcomeEnd = Math.min(grantAt + access.vip_welcome_days * DAY_MS, vipUntil);
-      if (nowMs < welcomeEnd) open.push({ via: 'vip_welcome', endsAt: welcomeEnd });
-    }
-    if (weekly.current) {
-      open.push({ via: 'vip_weekly', endsAt: Math.min(weekly.current.endsAt, vipUntil) });
-    }
-  }
+  // 个人时段首尾相接、互不重叠；只有会员畅聊日可能和开通礼重叠，取结束较晚的那个。
+  const open = personalSegments(access, timeline, facts.lastVipGrantAt, weekly, nowMs).filter(
+    (segment) => segment.startsAt <= nowMs && nowMs < segment.endsAt
+  );
   const audience: FreeZoneAudience = inTrial ? 'trial' : vipActive ? 'vip' : 'non_vip';
-  const latest = open.reduce<(typeof open)[number] | null>(
+  const latest = open.reduce<Segment | null>(
     (best, item) => (best === null || item.endsAt > best.endsAt ? item : best),
     null
   );
@@ -185,7 +341,7 @@ export function evaluateFreeZoneAccess(input: {
 }
 
 function pickRecentlyEnded(
-  items: Array<{ reason: 'trial' | 'welfare'; at: number } | null>,
+  items: Array<{ reason: 'trial' | 'welfare' | 'community'; at: number } | null>,
   nowMs: number
 ): FreeZoneAccessResult['recentlyEnded'] {
   let best: FreeZoneAccessResult['recentlyEnded'] = null;

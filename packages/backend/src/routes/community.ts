@@ -15,6 +15,11 @@ import { registerCommunityGroupCheckin } from '../features/community/group-check
 import { readOfficialCommunityConfig } from '../features/community/config.js';
 import { hasEarlierEligibleJoin, readCommunityClaimFacts } from '../features/community/facts.js';
 import {
+  grantCommunityFreeChat,
+  readCommunityFreeChatDays,
+  type CommunityFreeChatGrant,
+} from '../features/community/free-chat.js';
+import {
   getCommunityMemberStatus,
   isActiveCommunityMember,
 } from '../features/community/telegram-client.js';
@@ -32,14 +37,9 @@ interface CommunityUpdate {
     };
   };
 }
-type GrantRow = {
-  status: 'rewarded' | 'already_rewarded' | 'ineligible' | 'disabled';
-  credits: number;
-  granted_at: string | null;
-};
 type JoinOutcome =
   | { matched: false; status?: 'failed' }
-  | { matched: true; status: VerifyCommunityMembershipData['status'] | 'failed'; credits?: number };
+  | { matched: true; status: VerifyCommunityMembershipData['status'] | 'failed'; days?: number };
 
 export default async function communityRoutes(app: FastifyInstance) {
   registerCommunityEntry(app);
@@ -52,9 +52,10 @@ function registerCommunityEntry(app: FastifyInstance) {
   // @frontend-ready: true
   app.get('/api/community/entry', { preHandler: [requireTelegramAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
-    const [community, user] = await Promise.all([
+    const [community, user, rewardDays] = await Promise.all([
       readOfficialCommunityConfig(),
       getOrCreateDbUser(request.user),
+      readCommunityFreeChatDays(),
     ]);
     let facts = { grantedAt: null as string | null, excluded: false };
     try {
@@ -69,7 +70,7 @@ function registerCommunityEntry(app: FastifyInstance) {
         enabled: community.enabled && Boolean(community.chatId && community.startedAt),
         title: community.title,
         description: community.description,
-        reward_credits: community.rewardCredits,
+        reward_days: rewardDays,
         telegram_url: community.url,
         fallback_handle: community.handle,
         claim_status: resolveCommunityClaimStatus(Boolean(facts.grantedAt), facts.excluded),
@@ -86,15 +87,21 @@ function registerCommunityVerify(app: FastifyInstance) {
     { preHandler: [requireTelegramAuth] },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
-      const community = await readOfficialCommunityConfig();
-      if (!community.enabled || !community.chatId || !community.startedAt)
-        return reply.send(
+      const [community, rewardDays] = await Promise.all([
+        readOfficialCommunityConfig(),
+        readCommunityFreeChatDays(),
+      ]);
+      const notGranted = (status: VerifyCommunityMembershipData['status']) =>
+        reply.send(
           ok<VerifyCommunityMembershipData>({
-            status: 'disabled',
-            reward_credits: community.rewardCredits,
+            status,
+            reward_days: rewardDays,
             rewarded_at: null,
+            free_chat_ends_at: null,
           })
         );
+      if (!community.enabled || !community.chatId || !community.startedAt)
+        return notGranted('disabled');
       if (!config.telegramCommunityBotToken)
         return reply.status(503).send(fail('UNAVAILABLE', '社群验证暂不可用'));
       const user = await getOrCreateDbUser(request.user);
@@ -104,14 +111,7 @@ function registerCommunityVerify(app: FastifyInstance) {
           community.chatId,
           String(request.user.id)
         );
-        if (!isActiveCommunityMember(member))
-          return reply.send(
-            ok<VerifyCommunityMembershipData>({
-              status: 'not_member',
-              reward_credits: community.rewardCredits,
-              rewarded_at: null,
-            })
-          );
+        if (!isActiveCommunityMember(member)) return notGranted('not_member');
         const existingMember = await getDomainDb('features')
           .from('community_reward_exclusions')
           .select('telegram_user_id')
@@ -119,24 +119,19 @@ function registerCommunityVerify(app: FastifyInstance) {
           .eq('telegram_user_id', String(request.user.id))
           .maybeSingle();
         if (existingMember.error) throw existingMember.error;
-        if (!existingMember.data)
-          return reply.send(
-            ok<VerifyCommunityMembershipData>({
-              status: 'ineligible',
-              reward_credits: community.rewardCredits,
-              rewarded_at: null,
-            })
-          );
+        if (!existingMember.data) return notGranted('ineligible');
+        const result = await grantAndLog(
+          { userId: user.id, telegramUserId: String(request.user.id), chatId: community.chatId },
+          null,
+          request.log
+        );
         return reply.send(
-          ok(
-            await grant(
-              user.id,
-              String(request.user.id),
-              community.chatId,
-              community.rewardCredits,
-              null
-            )
-          )
+          ok<VerifyCommunityMembershipData>({
+            status: result.status,
+            reward_days: result.days,
+            rewarded_at: result.grantedAt,
+            free_chat_ends_at: result.endsAt,
+          })
         );
       } catch (err) {
         request.log.error({ err }, '[community] verify failed');
@@ -220,7 +215,7 @@ function registerCommunityWebhook(app: FastifyInstance) {
     const outcome = await settleEligibleJoin(
       receiptId,
       String(telegramUserId),
-      community,
+      community.chatId,
       request.log
     );
     // 欢迎语在应答之外异步发送：Telegram 慢或失败都不影响发奖与 webhook 2xx。
@@ -249,7 +244,7 @@ function registerCommunityWebhook(app: FastifyInstance) {
 async function settleEligibleJoin(
   receiptId: number,
   telegramUserId: string,
-  community: { chatId: string; rewardCredits: number },
+  chatId: string,
   log: FastifyBaseLogger
 ): Promise<JoinOutcome> {
   const user = await getDomainDb('app_core')
@@ -275,16 +270,10 @@ async function settleEligibleJoin(
     }
     return { matched: false };
   }
-  let result: VerifyCommunityMembershipData;
+  let result: CommunityFreeChatGrant;
   bindBusinessContext({ user_id: user.data.id });
   try {
-    result = await grant(
-      user.data.id,
-      telegramUserId,
-      community.chatId,
-      community.rewardCredits,
-      receiptId
-    );
+    result = await grantAndLog({ userId: user.data.id, telegramUserId, chatId }, receiptId, log);
   } catch (err) {
     await markReceiptFailed(receiptId, log, err);
     // 收据保留失败事实，交由人工补偿；返回 2xx 防止 Telegram 持续重投打库。
@@ -301,27 +290,27 @@ async function settleEligibleJoin(
       '[community] rewarded receipt update failed'
     );
   }
-  return { matched: true, status: result.status, credits: result.reward_credits };
+  return { matched: true, status: result.status, days: result.days };
 }
 
 /**
- * 首次领到奖励：欢迎并写明到账星尘；还没账号的人：只在第一次有效入群时欢迎并引导进秘境。
+ * 首次领到奖励：欢迎并写明送了几天畅聊；还没账号的人：只在第一次有效入群时欢迎并引导进秘境。
  * 退群重进（already_rewarded / 已欢迎过）不再发，避免刷屏。
  */
 async function welcomeAfterJoin(
   outcome: JoinOutcome,
   receiptId: number,
-  base: Omit<CommunityWelcomeInput, 'rewardCredits'>,
+  base: Omit<CommunityWelcomeInput, 'rewardDays'>,
   log: FastifyBaseLogger
 ): Promise<void> {
   try {
     if (outcome.matched && outcome.status === 'rewarded') {
-      await sendCommunityWelcome({ ...base, rewardCredits: outcome.credits ?? null }, log);
+      await sendCommunityWelcome({ ...base, rewardDays: outcome.days ?? null }, log);
       return;
     }
     if (outcome.matched || outcome.status === 'failed') return;
     if (await hasEarlierEligibleJoin(String(base.telegramUserId), base.chatId, receiptId)) return;
-    await sendCommunityWelcome({ ...base, rewardCredits: null }, log);
+    await sendCommunityWelcome({ ...base, rewardDays: null }, log);
   } catch (err) {
     log.warn({ err, event: 'community.welcome.failed' }, '[community] welcome skipped');
   }
@@ -359,24 +348,27 @@ async function markReceiptFailed(
   log.error({ err, updateId }, '[community] reward failed');
 }
 
-async function grant(
-  userId: string,
-  telegramUserId: string,
-  chatId: string,
-  credits: number,
-  updateId: number | null
-): Promise<VerifyCommunityMembershipData> {
-  const { data, error } = await getDomainDb('features').rpc('grant_community_join_reward', {
-    p_user_id: userId,
-    p_telegram_user_id: telegramUserId,
-    p_community_chat_id: chatId,
-    p_reward_credits: credits,
-    p_telegram_update_id: updateId,
-  });
-  if (error) throw error;
-  const row = (data as GrantRow[] | null)?.[0];
-  if (!row) throw new Error('community reward RPC returned no row');
-  return { status: row.status, reward_credits: row.credits, rewarded_at: row.granted_at };
+/** 发进群畅聊并记一条结果日志；失败抛给调用方（webhook 记收据 failed，手动验证回 502）。 */
+async function grantAndLog(
+  who: { userId: string; telegramUserId: string; chatId: string },
+  updateId: number | null,
+  log: FastifyBaseLogger
+): Promise<CommunityFreeChatGrant> {
+  const started = Date.now();
+  const result = await grantCommunityFreeChat({ ...who, updateId });
+  log.info(
+    {
+      event: 'community.free_chat.granted',
+      kind: 'biz',
+      status: result.status,
+      free_chat_days: result.days,
+      extended: result.extended,
+      claim_method: updateId === null ? 'existing_member_verification' : 'join_webhook',
+      duration_ms: Date.now() - started,
+    },
+    '[community] free chat reward settled'
+  );
+  return result;
 }
 
 export function resolveCommunityClaimStatus(

@@ -11,7 +11,6 @@ import { useInviteEntryStatusQuery } from '@/lib/api/invite';
 import { notificationKeys } from '@/lib/api/notifications';
 import { paymentKeys } from '@/lib/api/payment';
 import { useSupportUnreadQuery } from '@/lib/api/support';
-import { formatNumber } from '@/lib/utils/payment';
 
 import { useProfileServiceEntriesReady } from './profile-readiness';
 
@@ -101,7 +100,8 @@ export function ProfileServicesSection() {
                       communityEntry.data.claim_status === 'unclaimed' ||
                       communityEntry.data.claim_status === 'existing_member' ? (
                         <span className="text-[11px] font-medium tabular-nums text-primary">
-                          {formatNumber(communityEntry.data.reward_credits)} 星尘
+                          {/* 前后端部署间隙旧后端还没有 reward_days */}
+                          {communityEntry.data.reward_days ?? 3} 天畅聊
                         </span>
                       ) : undefined
                     }
