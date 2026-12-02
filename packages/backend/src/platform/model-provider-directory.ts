@@ -420,6 +420,7 @@ export const providerDirectoryClients: Record<
   surplus: surplusProviderDirectoryClient,
   packy: new RelayProviderDirectoryClient('packy'),
   onexmodel: new RelayProviderDirectoryClient('onexmodel'),
+  apipaths: new RelayProviderDirectoryClient('apipaths'),
 };
 
 export async function getProviderModelDirectory(

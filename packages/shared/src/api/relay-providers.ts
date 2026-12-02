@@ -1,7 +1,12 @@
 import { z } from 'zod';
 
-export const RelayProviderSchema = z.enum(['packy', 'onexmodel']);
+export const RelayProviderSchema = z.enum(['packy', 'onexmodel', 'apipaths']);
 export type RelayProvider = z.infer<typeof RelayProviderSchema>;
+
+export function isRelayProvider(value: unknown): value is RelayProvider {
+  return RelayProviderSchema.safeParse(value).success;
+}
+
 export const LLM_RELAY_PROVIDER_CONFIG_KEY = 'llm_relay_provider_config' as const;
 
 /** Quota is a platform unit. USD conversion requires an explicitly published, versioned basis. */
@@ -43,12 +48,15 @@ export const LlmRelayProviderConfigSchema = z
   .object({
     packy: RelayProviderPolicySchema,
     onexmodel: RelayProviderPolicySchema,
+    // Published configs predate apipaths; a missing key means the default (unknown conversion, no monitor).
+    apipaths: RelayProviderPolicySchema.default({}),
   })
   .strict();
 export type LlmRelayProviderConfig = z.infer<typeof LlmRelayProviderConfigSchema>;
 export const DEFAULT_LLM_RELAY_PROVIDER_CONFIG: LlmRelayProviderConfig = {
   packy: RelayProviderPolicySchema.parse({}),
   onexmodel: RelayProviderPolicySchema.parse({}),
+  apipaths: RelayProviderPolicySchema.parse({}),
 };
 
 export const ProviderBalanceSchema = z
