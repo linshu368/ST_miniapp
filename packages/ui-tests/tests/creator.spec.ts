@@ -759,15 +759,22 @@ test('@creator @wishes @layout 心愿墙说明匿名公开、支持想玩与本�
 }) => {
   await preview.scenario('wishes');
   await page.goto('/characters');
-  const wishEntry = page.getByRole('link', { name: '许个愿', exact: true });
-  await expect(wishEntry).toBeInViewport();
-  await expect(wishEntry).toHaveAttribute('href', '/wishes?from=characters');
+  // 大厅顶部不再放许个愿按钮；入口是卡片流里第 5～8 格随机出现的许愿卡。
+  await expect(page.getByRole('link', { name: '许个愿', exact: true })).toHaveCount(0);
+  const wishEntry = page.getByRole('link', { name: /许个愿$/ }).first();
+  await expect(wishEntry).toHaveAttribute('href', '/wishes?from=characters&compose=1');
   const search = page.getByRole('textbox', { name: '搜索角色', exact: true });
   await search.fill('不存在的心愿角色');
   await expect(page.getByRole('link', { name: '许个愿，让创作者看见', exact: true })).toBeVisible();
-  await expect(wishEntry).toBeInViewport();
   await page.getByRole('button', { name: '清空搜索', exact: true }).click();
+  await wishEntry.scrollIntoViewIfNeeded();
   await wishEntry.click();
+  const composer = page.getByRole('dialog');
+  await expect(
+    composer.getByRole('textbox', { name: '你想玩什么样的角色', exact: true })
+  ).toBeVisible();
+  await composer.getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: '心愿墙', exact: true })).toBeVisible();
   await expect(
     page.getByText('所有心愿均匿名公开，不展示昵称和头像。', { exact: true })

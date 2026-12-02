@@ -4,12 +4,10 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { RefreshCw, Search, Sparkles, Undo2, X } from 'lucide-react';
+import { Sparkles, Undo2 } from 'lucide-react';
 
 import type { LobbySort } from '@miniapp/shared';
 
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
 import { useLobbyLatestBadgeQuery, useMarkLobbyLatestSeenMutation } from '@/lib/api/characters';
@@ -35,10 +33,11 @@ import {
   saveLobbyReturnSnapshot,
   type LobbyReturnSnapshot,
 } from '@/lib/lobby-return';
+import { readLobbyWishSeed } from '@/lib/lobby-wish-slots';
 
-import { CharacterCard } from './character-card';
+import { LobbyGrid } from './lobby-grid';
+import { LobbySearchBar, LobbySortTabs } from './lobby-header-controls';
 import { useLobbyExposures } from './use-lobby-exposures';
-import type { CharacterDetailTab } from './character-detail-sheet';
 import { RoleplayHeader } from '@/components/roleplay/roleplay-header';
 
 const CharacterDetailSheet = dynamic(
@@ -49,12 +48,7 @@ const CharacterDetailSheet = dynamic(
   { ssr: false }
 );
 
-const LOBBY_TABS: ReadonlyArray<{ value: LobbySort; label: string }> = [
-  { value: 'recommended', label: '推荐' },
-  { value: 'latest', label: '最新' },
-];
-
-// 首帧只挂这么多张卡，其余滚动到接近底部时再分批补齐：每张卡带图片、收藏订阅和金框，
+// 首帧只挂这么多张卡，其余滚动到接近底部时再分批补齐：每张卡带图片和点赞订阅，
 // 一次挂几十张会让底部 tab 切回大厅时主线程被占满、转场掉帧。
 // 返回大厅时锚点之后额外挂的卡数：两列约 4 行再留余量，其余随滚动补齐。
 const RESTORE_TAIL_COUNT = 12;
@@ -229,7 +223,7 @@ function CharacterGalleryView() {
     rememberRoleplayDiscovery({ sort, query, favoritesOnly: false });
   }, [sort, query]);
   const [previewId, setPreviewId] = useState<string | null>(null);
-  const [previewTab, setPreviewTab] = useState<CharacterDetailTab>('intro');
+  const [wishSeed] = useState(readLobbyWishSeed);
   const [detailLoaded, setDetailLoaded] = useState(false);
   const [enteringId, setEnteringId] = useState<string | null>(null);
   const enteringRef = useRef(false);
@@ -283,36 +277,16 @@ function CharacterGalleryView() {
     [characters, previewId]
   );
 
-  // 引用必须稳定，CharacterCard 的 memo 才有意义：打开弹层不再重渲染整页卡片。
+  // 引用必须稳定，LobbyPosterCard 的 memo 才有意义：打开弹层不再重渲染整页卡片。
   const handleSelectCharacter = useCallback(
     (id: string) => {
       if (!enteringId) {
         setDetailLoaded(true);
-        setPreviewTab('intro');
         setPreviewId(id);
       }
     },
     [enteringId]
   );
-
-  const handleCharacterComments = useCallback(
-    (id: string) => {
-      if (!enteringId) {
-        setDetailLoaded(true);
-        setPreviewTab('comments');
-        setPreviewId(id);
-      }
-    },
-    [enteringId]
-  );
-
-  // 弹层盖住大厅期间暂停底下所有金框流光（弹层自己的金框不受影响，见 globals.css）。
-  useEffect(() => {
-    if (!previewId) return;
-    const root = document.documentElement;
-    root.classList.add('featured-paused');
-    return () => root.classList.remove('featured-paused');
-  }, [previewId]);
 
   useEffect(() => {
     if (!restoreSnapshot) return;
@@ -683,133 +657,43 @@ function CharacterGalleryView() {
 
   const hiddenWhileRestoring = isRestoring ? 'invisible' : undefined;
 
-  // 搜索框单独抽出,在 loading / 空态下也保持挂载,避免输入时焦点跳掉
   const searchBar = (
-    <div
-      className={cn(
-        'mx-auto flex w-full max-w-screen-xl items-center gap-2 px-4 pb-2 pt-2 sm:px-6 lg:px-8',
-        hiddenWhileRestoring
-      )}
-    >
-      <div className="relative min-w-0 flex-1">
-        <Search
-          className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-          aria-hidden="true"
-        />
-        <Input
-          type="text"
-          value={query}
-          onChange={(e) => {
-            cancelRestore();
-            setQuery(e.target.value);
-          }}
-          placeholder="角色、标签或作者"
-          className={cn(
-            'h-10 rounded-full border-border bg-card pl-10 pr-3 text-foreground placeholder:text-muted-foreground/70 focus-visible:ring-ring/50 focus-visible:bg-secondary transition-all',
-            query && 'pr-10'
-          )}
-          aria-label="搜索角色"
-        />
-        {query && (
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => {
-              cancelRestore();
-              setQuery('');
-            }}
-            aria-label="清空搜索"
-            className="absolute right-1 top-1 h-8 w-8 rounded-full text-muted-foreground hover:text-foreground hover:bg-secondary"
-          >
-            <X className="h-4 w-4" />
-          </Button>
-        )}
-      </div>
-      <Link
-        href="/wishes?from=characters"
-        className="group inline-flex min-h-11 shrink-0 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <span className="inline-flex h-10 items-center gap-1.5 rounded-full border border-primary/15 bg-primary/5 px-2.5 text-[12px] font-medium text-foreground/80 transition-colors group-hover:bg-primary/10 group-hover:text-foreground group-active:bg-primary/15">
-          <Sparkles className="size-3.5 text-primary/80" strokeWidth={1.6} aria-hidden />
-          许个愿
-        </span>
-      </Link>
-    </div>
+    <LobbySearchBar
+      className={hiddenWhileRestoring}
+      query={query}
+      onQueryChange={(value) => {
+        cancelRestore();
+        setQuery(value);
+      }}
+    />
   );
 
-  // 切换只改列表顺序，搜索词与卡片上的既有能力都保持不变。
   const sortTabs = (
-    <div
-      className={cn(
-        'mx-auto flex w-full max-w-screen-xl items-center gap-2 px-4 pb-1 pt-1.5 sm:px-6 lg:px-8',
-        hiddenWhileRestoring
-      )}
-    >
-      <div role="tablist" aria-label="角色排序" className="flex items-center gap-2">
-        {LOBBY_TABS.map((tab) => {
-          const active = sort === tab.value;
-          return (
-            <button
-              key={tab.value}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => {
-                if (sort !== tab.value) {
-                  cancelRestore();
-                  setRestoreSnapshot(null);
-                  resetVisit();
-                  setTailRequested(false);
-                  setManualBatchChanged(false);
-                  setRenderLimit(listBudget.initialRenderCount);
-                  setBatchNotice(null);
-                  previousView.current = undefined;
-                  setSort(tab.value);
-                }
-              }}
-              className={cn(
-                'relative rounded-full border px-4 py-1.5 text-[13px] transition-all',
-                active
-                  ? 'border-primary/30 bg-primary/10 text-primary'
-                  : 'border-transparent text-muted-foreground hover:bg-card hover:text-foreground'
-              )}
-            >
-              {tab.label}
-              {/* 气泡浮在按钮右上角外侧，不压文字；pointer-events-none 保证点击区域完整。 */}
-              {tab.value === 'latest' && showLatestBadge ? (
-                <span
-                  role="status"
-                  aria-label="有新角色卡"
-                  className="pointer-events-none absolute -right-1 -top-1.5 rounded-full border border-success/50 bg-success/15 px-1.5 text-[9px] font-bold leading-[14px] tracking-wide text-success"
-                >
-                  New
-                </span>
-              ) : null}
-            </button>
-          );
-        })}
-      </div>
-      {sort === 'recommended' && !query.trim() && (recommendation.data?.enabled || publicView) ? (
-        <button
-          type="button"
-          aria-label="换一批推荐角色"
-          aria-busy={recommendation.pending}
-          disabled={recommendation.pending || (!publicView && !recommendation.ready)}
-          onClick={() => void changeBatch()}
-          className="ml-auto inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-card hover:text-foreground active:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-        >
-          <RefreshCw
-            className={cn(
-              'size-3.5',
-              recommendation.pending && 'animate-spin motion-reduce:animate-none'
-            )}
-            strokeWidth={1.7}
-            aria-hidden
-          />
-          换一批
-        </button>
-      ) : null}
-    </div>
+    <LobbySortTabs
+      className={hiddenWhileRestoring}
+      sort={sort}
+      showLatestBadge={showLatestBadge}
+      onSelect={(value) => {
+        cancelRestore();
+        setRestoreSnapshot(null);
+        resetVisit();
+        setTailRequested(false);
+        setManualBatchChanged(false);
+        setRenderLimit(listBudget.initialRenderCount);
+        setBatchNotice(null);
+        previousView.current = undefined;
+        setSort(value);
+      }}
+      batch={
+        sort === 'recommended' && !query.trim() && (recommendation.data?.enabled || publicView)
+          ? {
+              pending: recommendation.pending,
+              disabled: recommendation.pending || (!publicView && !recommendation.ready),
+              onClick: () => void changeBatch(),
+            }
+          : null
+      }
+    />
   );
 
   const listHeader = (
@@ -861,10 +745,7 @@ function CharacterGalleryView() {
           aria-label="加载中"
         >
           {Array.from({ length: 4 }).map((_, i) => (
-            <div
-              key={i}
-              className="aspect-[3/4] w-full animate-breath rounded-[16px] bg-card border border-border"
-            />
+            <div key={i} className="aspect-[3/4] w-full animate-breath rounded-[14px] bg-card" />
           ))}
         </div>
       </>
@@ -928,25 +809,17 @@ function CharacterGalleryView() {
           </Link>
         </div>
       ) : (
-        <div
-          className={cn(
-            'mx-auto grid w-full max-w-screen-xl grid-cols-2 gap-2.5 px-3 pb-10 pt-2 sm:grid-cols-[repeat(auto-fit,minmax(10.5rem,1fr))] sm:gap-4 sm:px-6 lg:grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] lg:px-8',
-            hiddenWhileRestoring
-          )}
-        >
-          {visibleCharacters.map((c, index) => (
-            <CharacterCard
-              key={c.id}
-              character={c}
-              experienced={experiencedIds.has(c.id)}
-              eager={index < listBudget.eagerImageCount}
-              priority={index < listBudget.highPriorityImageCount}
-              onImageSettled={handleImageSettled}
-              onSelect={handleSelectCharacter}
-              onComments={handleCharacterComments}
-            />
-          ))}
-        </div>
+        <LobbyGrid
+          className={hiddenWhileRestoring}
+          characters={visibleCharacters}
+          experiencedIds={experiencedIds}
+          eagerImageCount={listBudget.eagerImageCount}
+          highPriorityImageCount={listBudget.highPriorityImageCount}
+          wishSeed={wishSeed}
+          sort={sort}
+          onImageSettled={handleImageSettled}
+          onSelect={handleSelectCharacter}
+        />
       )}
       {/* 渲染哨兵放在网格外：恢复滚动期间网格带 invisible，哨兵不受影响。 */}
       {hasMoreToRender ? (
@@ -964,7 +837,6 @@ function CharacterGalleryView() {
       {detailLoaded ? (
         <CharacterDetailSheet
           characterId={previewId}
-          initialTab={previewTab}
           summary={previewSummary}
           entering={enteringId !== null}
           onClose={() => {
