@@ -73,9 +73,19 @@ const SURPLUS_ROUTING_HEADERS: Record<string, string> = {
 };
 
 /**
+ * providers_blocked 按「供应商族名或域名」匹配，行情里的供应商编号不一定认。2026-12-02 实测 glm-5：
+ * 写 dashscope-cn、dashscope 仍派给阿里（今天上架的 Surplus 付费模型几乎全落到阿里、角色扮演写到一半被掐），
+ * 写域名 dashscope.aliyuncs.com 才避开。国际站域名一并写上：多写一个不存在的域名不会报错。
+ */
+const SURPLUS_ALWAYS_BLOCKED_HOSTS: readonly string[] = [
+  'dashscope.aliyuncs.com',
+  'dashscope-intl.aliyuncs.com',
+];
+
+/**
  * 所有 Surplus 请求永远屏蔽阿里 dashscope-cn 等（用户 11-26 定：只要是 Surplus 就必须生效）：
  * 在唯一出口给 JSON body 合并 providers_blocked（Surplus 文档：硬拒绝、不会放开），调用方自己的屏蔽取并集。
- * 解析不了的 body 原样发（不会发生：调用方都是 JSON.stringify 的对象）。
+ * 供应商编号与域名两种写法都发。解析不了的 body 原样发（不会发生：调用方都是 JSON.stringify 的对象）。
  */
 export function withSurplusBlockedProviders(body: BodyInit | undefined): BodyInit | undefined {
   if (typeof body !== 'string') return body;
@@ -90,7 +100,9 @@ export function withSurplusBlockedProviders(body: BodyInit | undefined): BodyIni
   const existing = Array.isArray(record.providers_blocked)
     ? record.providers_blocked.filter((item): item is string => typeof item === 'string')
     : [];
-  const blocked = [...new Set([...existing, ...SURPLUS_ALWAYS_BLOCKED_PROVIDERS])];
+  const blocked = [
+    ...new Set([...existing, ...SURPLUS_ALWAYS_BLOCKED_PROVIDERS, ...SURPLUS_ALWAYS_BLOCKED_HOSTS]),
+  ];
   return JSON.stringify({ ...record, providers_blocked: blocked });
 }
 
