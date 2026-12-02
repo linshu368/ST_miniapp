@@ -92,6 +92,9 @@ const TEXT_FIELDS = new Set([
   'fallback_model',
   // 记忆压缩：Surplus 请求号（去 Surplus 后台查单）
   'upstream_request_id',
+  // 每轮生效的剧情模式 / 叙述人称（运营配置里的 id，如 novel、first；没选为 null）
+  'driveMode',
+  'narrativePerson',
 ]);
 const NUMBER_FIELDS = new Set([
   'config_version',
