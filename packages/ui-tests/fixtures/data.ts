@@ -229,7 +229,13 @@ export const scenarios = {
   'vip-error': { label: '权益暂不可读', description: '不展示未经确认的会员收益', path: '/profile' },
   'growth-community': {
     label: '增长弹窗 · 进群',
-    description: '累计 13 轮，聊天页弹出进群礼券；点主按钮后社群入口改报已领取，回到页面提示到账',
+    description:
+      '累计 13 轮，聊天页弹出进群送畅聊礼券；点主按钮后社群入口改报已领取，回到页面提示「免费畅聊 +3 天」',
+    path: `/chat/${IDS.character}?session=${IDS.session}&from=chats`,
+  },
+  'growth-community-trial-ended': {
+    label: '增长弹窗 · 体验结束进群',
+    description: '新人体验刚结束：弹「免费畅聊已结束，加入官方群再送 3 天」',
     path: `/chat/${IDS.character}?session=${IDS.session}&from=chats`,
   },
   'growth-vip': {

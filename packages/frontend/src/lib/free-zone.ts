@@ -58,6 +58,7 @@ export function freeZoneStatusText(zone: PublicFreeZone, now = new Date()): stri
       const via = zone.access?.via;
       if (via === 'trial') return `新人体验 · ${remainingText(zone.ends_at, now)}`;
       if (via === 'vip_welcome') return `开通礼 · ${remainingText(zone.ends_at, now)}`;
+      if (via === 'community') return `进群福利 · ${remainingText(zone.ends_at, now)}`;
       return `${formatFreeZoneTime(zone.ends_at, now)} 结束`;
     }
     case 'not_started':

@@ -1,9 +1,15 @@
 import { getDomainDb } from '../../lib/supabase.js';
+import type { CommunityFreeChatFact } from '../free-zone/access.js';
 import { isActiveCommunityMember } from './telegram-client.js';
+
+/** 生成链路也会读它（选着免费模型时），和读注册时间同一个上限 */
+const FREE_CHAT_READ_TIMEOUT_MS = 5_000;
 
 export interface CommunityClaimFacts {
   /** 已领过入群奖励的时间；null = 未领 */
   grantedAt: string | null;
+  /** 领到的免费畅聊；没领或领的是 12-02 前的星尘奖励为 null */
+  freeChat: CommunityFreeChatFact | null;
   /** 活动开始时已在群里的成员（走手动验证，不走 webhook 发奖） */
   excluded: boolean;
 }
@@ -18,7 +24,7 @@ export async function readCommunityClaimFacts(
   const [claim, exclusion] = await Promise.all([
     db
       .from('community_reward_claims')
-      .select('granted_at')
+      .select('granted_at, free_chat_starts_at, free_chat_ends_at')
       .eq('user_id', userId)
       .eq('community_chat_id', chatId)
       .maybeSingle(),
@@ -31,10 +37,45 @@ export async function readCommunityClaimFacts(
   ]);
   if (claim.error) throw claim.error;
   if (exclusion.error) throw exclusion.error;
+  const row = claim.data as ClaimRow | null;
   return {
-    grantedAt: (claim.data as { granted_at: string } | null)?.granted_at ?? null,
+    grantedAt: row?.granted_at ?? null,
+    freeChat: toFreeChat(row),
     excluded: Boolean(exclusion.data),
   };
+}
+
+interface ClaimRow {
+  granted_at: string;
+  free_chat_starts_at: string | null;
+  free_chat_ends_at: string | null;
+}
+
+function toFreeChat(row: ClaimRow | null): CommunityFreeChatFact | null {
+  if (!row?.free_chat_starts_at || !row.free_chat_ends_at) return null;
+  return {
+    grantedAt: row.granted_at,
+    startsAt: row.free_chat_starts_at,
+    endsAt: row.free_chat_ends_at,
+  };
+}
+
+/**
+ * 畅聊开放判定用：这个用户领到的进群畅聊（不看是哪个群，只有一个官方群）。
+ * 走 (user_id, community_chat_id) 唯一索引前缀；旧的星尘奖励起止为空，过滤掉。
+ */
+export async function readCommunityFreeChat(userId: string): Promise<CommunityFreeChatFact | null> {
+  const { data, error } = await getDomainDb('features')
+    .from('community_reward_claims')
+    .select('granted_at, free_chat_starts_at, free_chat_ends_at')
+    .eq('user_id', userId)
+    .not('free_chat_ends_at', 'is', null)
+    .order('granted_at', { ascending: false })
+    .limit(1)
+    .abortSignal(AbortSignal.timeout(FREE_CHAT_READ_TIMEOUT_MS))
+    .maybeSingle();
+  if (error) throw new Error(`查询进群畅聊失败：${error.message}`, { cause: error });
+  return toFreeChat(data as ClaimRow | null);
 }
 
 /**
