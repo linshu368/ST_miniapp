@@ -15,6 +15,7 @@ import { apiClient } from './client';
 import { paymentKeys, useDailyCheckinMutation } from './payment';
 import { communityKeys, useVerifyCommunityMembershipMutation } from './community';
 import { notificationKeys, prefetchNotifications, useNotificationsQuery } from './notifications';
+import { modelCatalogKeys } from './models';
 
 const hooks = vi.hoisted(() => ({ mutation: vi.fn(), client: vi.fn(), query: vi.fn() }));
 vi.mock('@tanstack/react-query', async (original) => ({
@@ -42,7 +43,7 @@ const community: CommunityEntryData = {
   enabled: true,
   title: '官方社群',
   description: '测试社群',
-  reward_credits: 300,
+  reward_days: 3,
   telegram_url: 'https://t.me/fixture_community',
   fallback_handle: '@fixture_community',
   claim_status: 'unclaimed',
@@ -58,6 +59,7 @@ beforeEach(() => {
   client.setQueryData(paymentKeys.checkin(), checkin);
   client.setQueryData(communityKeys.entry, community);
   client.setQueryData(notificationKeys.unread, { total: 0 });
+  client.setQueryData(modelCatalogKeys.context(1, 'card'), { selected_model_id: 'free' });
 });
 afterEach(() => client.clear());
 
@@ -150,8 +152,9 @@ describe('community reward entry completion', () => {
       useVerifyCommunityMembershipMutation();
       const result: VerifyCommunityMembershipData = {
         status,
-        reward_credits: 300,
+        reward_days: 3,
         rewarded_at: '2026-10-23T09:00:00Z',
+        free_chat_ends_at: '2026-10-26T09:00:00Z',
       };
       vi.mocked(apiClient).mockResolvedValue(result);
       await mutation<VerifyCommunityMembershipData>().execute(undefined);
@@ -163,8 +166,9 @@ describe('community reward entry completion', () => {
         claim_status: 'rewarded',
         rewarded_at: result.rewarded_at,
       });
-      expect(client.getQueryState(paymentKeys.wallet())?.isInvalidated).toBe(true);
-      expect(client.getQueryData(paymentKeys.wallet())).toEqual(wallet);
+      // 奖励是免费畅聊：刷新模型目录（畅聊栏目），不动钱包
+      expect(client.getQueryState(modelCatalogKeys.context(1, 'card'))?.isInvalidated).toBe(true);
+      expect(client.getQueryState(paymentKeys.wallet())?.isInvalidated).toBe(false);
       expect(client.getQueryState(notificationKeys.unread)?.isInvalidated).toBe(true);
     }
   );
@@ -173,10 +177,15 @@ describe('community reward entry completion', () => {
     'keeps the entry available for %s instead of pretending the reward arrived',
     async (status) => {
       useVerifyCommunityMembershipMutation();
-      vi.mocked(apiClient).mockResolvedValue({ status, reward_credits: 0, rewarded_at: null });
+      vi.mocked(apiClient).mockResolvedValue({
+        status,
+        reward_days: 3,
+        rewarded_at: null,
+        free_chat_ends_at: null,
+      });
       await mutation<VerifyCommunityMembershipData>().execute(undefined);
       expect(client.getQueryData(communityKeys.entry)).toEqual(community);
-      expect(client.getQueryState(paymentKeys.wallet())?.isInvalidated).toBe(false);
+      expect(client.getQueryState(modelCatalogKeys.context(1, 'card'))?.isInvalidated).toBe(false);
     }
   );
 
@@ -194,8 +203,9 @@ describe('community reward entry completion', () => {
     useVerifyCommunityMembershipMutation();
     vi.mocked(apiClient).mockResolvedValue({
       status: 'rewarded',
-      reward_credits: 300,
+      reward_days: 3,
       rewarded_at: null,
+      free_chat_ends_at: null,
     });
     await mutation<VerifyCommunityMembershipData>().execute(undefined);
     expect(client.getQueryData(communityKeys.entry)).toBeUndefined();

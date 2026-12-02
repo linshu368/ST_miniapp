@@ -69,6 +69,11 @@ const TEXT_FIELDS = new Set([
   'prompt_kind',
   // 后台回复一次性引导：事件发生在哪一步
   'tour_step',
+  // 增长弹窗：进群 / VIP 弹窗此刻的场景（rounds、trial_ended、community_ended…）
+  'community_context',
+  'vip_context',
+  // 进群奖励：webhook 新入群 / 活动前老成员手动验证
+  'claim_method',
   // 小说书库专区：free / popular
   'zone',
   'sort',
@@ -91,6 +96,8 @@ const TEXT_FIELDS = new Set([
 const NUMBER_FIELDS = new Set([
   'config_version',
   'ranking_version',
+  // 进群奖励送了几天畅聊
+  'free_chat_days',
   'pid',
   'schema_version',
   'http_status',
@@ -153,6 +160,8 @@ const BOOLEAN_FIELDS = new Set([
   'community_prompt',
   'vip_prompt',
   'reply_tour_prompt',
+  // 进群畅聊是接在已有畅聊之后（顺延）发的
+  'extended',
   'hasCursor',
   'hasSearch',
   'hasTag',

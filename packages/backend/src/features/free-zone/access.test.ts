@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { FreeZoneConfigSchema } from '@miniapp/shared';
 import {
+  coveredUntil,
   evaluateFreeZoneAccess,
+  freeZoneCoveredUntil,
   needsAccessFacts,
   weeklyWindows,
   type FreeZoneAccessFacts,
@@ -177,5 +179,129 @@ describe('evaluateFreeZoneAccess', () => {
       vip_weekly: { weekday: 4, start_minute: 720, duration_minutes: 900 },
     });
     expect(iso('2026-11-26T12:00:00')).toBe('2026-11-26T04:00:00.000Z');
+  });
+});
+
+describe('stacked personal windows (community reward, VIP welcome)', () => {
+  // 新人 11-23 09:00 注册，体验 72h 到 11-26 09:00
+  const newbie: FreeZoneAccessFacts = { ...oldUser, createdAt: '2026-11-23T09:00:00+08:00' };
+  const covered = (now: string, facts: FreeZoneAccessFacts, cfg = config) =>
+    freeZoneCoveredUntil({ config: cfg, now: bj(now), facts });
+
+  it('chains touching windows and stops at gaps', () => {
+    const w = (a: number, b: number) => ({ startsAt: a, endsAt: b });
+    expect(coveredUntil([w(0, 10), w(10, 20), w(25, 30)], 5)).toBe(20);
+    expect(coveredUntil([w(10, 20), w(0, 10)], 0)).toBe(20);
+    expect(coveredUntil([w(0, 10)], 10)).toBeNull();
+    expect(coveredUntil([], 0)).toBeNull();
+  });
+
+  it('extends a join during the trial from the trial end, not from now', () => {
+    expect(covered('2026-11-23T09:10:00', newbie)).toBe(bj('2026-11-26T09:00:00').getTime());
+    // 体验结束后、老用户：此刻没开放，从现在算
+    expect(covered('2026-11-26T10:00:00', newbie)).toBeNull();
+    expect(covered('2026-11-25T10:00:00', oldUser)).toBeNull();
+    // 福利期里领：接在福利期之后
+    expect(covered('2026-11-20T10:00:00', oldUser)).toBe(bj('2026-11-22T00:00:00').getTime());
+    // 总开关关着：不顺延
+    expect(covered('2026-11-23T09:10:00', newbie, { ...config, enabled: false })).toBeNull();
+  });
+
+  it('extends from the end of the VIP welcome and the VIP day', () => {
+    const fresh = { ...vipUser, lastVipGrantAt: '2026-11-23T10:00:00+08:00' };
+    expect(covered('2026-11-24T09:00:00', fresh)).toBe(bj('2026-11-28T10:00:00').getTime());
+    const late = { ...vipUser, lastVipGrantAt: '2026-11-22T00:00:00+08:00' };
+    // 开通礼 11-27 00:00 结束、畅聊日 11-26 12:00 到 11-27 03:00：首尾相接取 03:00
+    expect(covered('2026-11-26T13:00:00', late)).toBe(bj('2026-11-27T03:00:00').getTime());
+  });
+
+  it('opens the community window right after the trial with no gap', () => {
+    const joined: FreeZoneAccessFacts = {
+      ...newbie,
+      communityFreeChat: {
+        grantedAt: '2026-11-23T09:10:00+08:00',
+        startsAt: '2026-11-26T09:00:00+08:00',
+        endsAt: '2026-11-29T09:00:00+08:00',
+      },
+    };
+    const during = run('2026-11-25T09:00:00', joined);
+    expect(during.state).toMatchObject({
+      via: 'trial',
+      endsAt: bj('2026-11-26T09:00:00').getTime(),
+    });
+    expect(during).toMatchObject({ inTrial: true, inFreeGrant: true });
+    const after = run('2026-11-26T09:00:00', joined);
+    expect(after.state).toMatchObject({
+      via: 'community',
+      endsAt: bj('2026-11-29T09:00:00').getTime(),
+    });
+    expect(after).toMatchObject({ inTrial: false, inFreeGrant: true, audience: 'non_vip' });
+    const ended = run('2026-11-29T10:00:00', joined);
+    expect(ended.state.kind).toBe('vip_only');
+    expect(ended.recentlyEnded).toEqual({
+      reason: 'community',
+      at: bj('2026-11-29T09:00:00').getTime(),
+    });
+    // 已经开放的进群畅聊继续顺延后续的领取：下一段从它结束开始
+    expect(covered('2026-11-27T00:00:00', joined)).toBe(bj('2026-11-29T09:00:00').getTime());
+  });
+
+  it('starts the VIP welcome after the trial and an earlier community window', () => {
+    const boughtInTrial: FreeZoneAccessFacts = {
+      ...newbie,
+      vipValidUntil: '2026-12-31T00:00:00+08:00',
+      lastVipGrantAt: '2026-11-24T09:00:00+08:00',
+    };
+    expect(run('2026-11-25T09:00:00', boughtInTrial).state).toMatchObject({ via: 'trial' });
+    expect(run('2026-11-27T09:00:00', boughtInTrial).state).toMatchObject({
+      via: 'vip_welcome',
+      endsAt: bj('2026-12-01T09:00:00').getTime(),
+    });
+    const joinedThenBought: FreeZoneAccessFacts = {
+      ...boughtInTrial,
+      communityFreeChat: {
+        grantedAt: '2026-11-23T10:00:00+08:00',
+        startsAt: '2026-11-26T09:00:00+08:00',
+        endsAt: '2026-11-29T09:00:00+08:00',
+      },
+    };
+    expect(run('2026-11-28T09:00:00', joinedThenBought).state).toMatchObject({
+      via: 'community',
+    });
+    expect(run('2026-11-30T09:00:00', joinedThenBought).state).toMatchObject({
+      via: 'vip_welcome',
+      endsAt: bj('2026-12-04T09:00:00').getTime(),
+    });
+    // 先开通、后进群：进群接在开通礼之后（落库的起止），开通礼不再往后挪
+    const boughtThenJoined: FreeZoneAccessFacts = {
+      ...boughtInTrial,
+      communityFreeChat: {
+        grantedAt: '2026-11-24T10:00:00+08:00',
+        startsAt: '2026-12-01T09:00:00+08:00',
+        endsAt: '2026-12-04T09:00:00+08:00',
+      },
+    };
+    expect(run('2026-11-30T09:00:00', boughtThenJoined).state).toMatchObject({
+      via: 'vip_welcome',
+      endsAt: bj('2026-12-01T09:00:00').getTime(),
+    });
+    expect(run('2026-12-02T09:00:00', boughtThenJoined).state).toMatchObject({
+      via: 'community',
+    });
+    expect(covered('2026-11-24T10:00:00', boughtInTrial)).toBe(bj('2026-12-01T09:00:00').getTime());
+  });
+
+  it('ignores the community window when access is off', () => {
+    const joined: FreeZoneAccessFacts = {
+      ...oldUser,
+      communityFreeChat: {
+        grantedAt: '2026-11-24T10:00:00+08:00',
+        startsAt: '2026-11-24T10:00:00+08:00',
+        endsAt: '2026-11-27T10:00:00+08:00',
+      },
+    };
+    expect(run('2026-11-25T10:00:00', joined).state).toMatchObject({ via: 'community' });
+    const off = { ...config, access: { ...config.access, enabled: false } };
+    expect(run('2026-11-25T10:00:00', joined, off).state.kind).toBe('hidden');
   });
 });

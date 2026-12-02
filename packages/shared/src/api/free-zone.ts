@@ -170,8 +170,9 @@ export const FreeZoneAccessPromptSchema = z.object({
  * 福利期之外按身份开放（北京时间）。总开关关着时只有福利期，和最初版本一样。
  * - 新人试用：trial_since 之后注册的用户，注册起 trial_hours 小时；
  * - 会员开通礼：最近一次开通/续费起 vip_welcome_days 天；
- * - 会员每周畅聊日：vip_weekly。
- * 都只在会员有效期内算；对用户关闭时选着免费模型的照常生成，换成付费默认模型。
+ * - 会员每周畅聊日：vip_weekly；
+ * - 进群福利：领官方社群入群奖励送 community_days 天，接在领奖时开放中的畅聊之后（顺延叠加）。
+ * 开通礼与会员畅聊日只在会员有效期内算；对用户关闭时选着免费模型的照常生成，换成付费默认模型。
  */
 export const FreeZoneAccessSchema = z.object({
   enabled: z.boolean().default(false),
@@ -180,6 +181,8 @@ export const FreeZoneAccessSchema = z.object({
   trial_hours: z.number().int().min(1).max(720).default(72),
   /** 0 表示不送开通礼 */
   vip_welcome_days: z.number().int().min(0).max(31).default(5),
+  /** 进官方社群送几天畅聊（领奖时落库起止，改这里不影响已发的） */
+  community_days: z.number().int().min(1).max(31).default(3),
   vip_weekly: FreeZoneVipWeeklySchema.default({}),
   prompt: FreeZoneAccessPromptSchema.default({}),
 });
@@ -290,7 +293,13 @@ export const PublicFreeZoneModelSchema = z.object({
   limit_resets_at: IsoTimeSchema.nullable().optional(),
 });
 
-export const FREE_ZONE_ACCESS_VIA = ['welfare', 'trial', 'vip_welcome', 'vip_weekly'] as const;
+export const FREE_ZONE_ACCESS_VIA = [
+  'welfare',
+  'trial',
+  'vip_welcome',
+  'vip_weekly',
+  'community',
+] as const;
 export type FreeZoneAccessVia = (typeof FREE_ZONE_ACCESS_VIA)[number];
 
 export const FREE_ZONE_AUDIENCES = ['everyone', 'trial', 'vip', 'non_vip'] as const;

@@ -1067,3 +1067,26 @@ test('@chat @status-refresh 星尘不够：底部换成去充值，带回跳与�
   expect(url.searchParams.get('required')).toBe('6');
   expect(url.searchParams.get('returnTo')).toContain(`/chat/${IDS.character}`);
 });
+
+test('@growth 进群礼券送免费畅聊：13 轮与体验刚结束两种文案', async ({ page, preview }) => {
+  const card = page.locator('[data-growth-prompt="community"]');
+  await preview.scenario('growth-community');
+  await page.goto(`/chat/${IDS.character}?session=${IDS.session}&from=chats`);
+  await expect(card).toBeVisible({ timeout: 15_000 });
+  await expect(card).toContainText('3');
+  await expect(card).toContainText('天 · 免费畅聊');
+  await expect(card).toContainText('进官方社群就送');
+  await expect(card).toContainText('体验结束后自动顺延');
+  await expect(card).not.toContainText('星尘');
+  await preview.screenshot('growth-community-rounds');
+
+  await preview.scenario('growth-community-trial-ended');
+  await page.goto(`/chat/${IDS.character}?session=${IDS.session}&from=chats`);
+  await expect(card).toBeVisible({ timeout: 15_000 });
+  await expect(card).toContainText('免费畅聊已结束');
+  await expect(card).toContainText('加入官方群，再送');
+  await expect(card.getByRole('button', { name: /立即进群领取/ })).toBeVisible();
+  await preview.screenshot('growth-community-trial-ended');
+  await card.getByRole('button', { name: '以后再说' }).click();
+  await expect(card).toHaveCount(0);
+});

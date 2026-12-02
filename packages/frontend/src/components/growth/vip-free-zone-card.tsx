@@ -10,6 +10,7 @@ import { formatNumber, formatYuanShort } from '@/lib/utils/payment';
 const EYEBROW: Record<VipPromptContext, string> = {
   trial_ended: '新人畅聊体验已结束',
   welfare_ended: '畅聊福利期已结束',
+  community_ended: '进群畅聊福利已结束',
   vip_day: '今天是 VIP 畅聊日',
 };
 

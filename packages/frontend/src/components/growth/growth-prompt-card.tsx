@@ -10,20 +10,40 @@ import { formatNumber, formatYuanShort } from '@/lib/utils/payment';
 
 interface CardContent {
   eyebrow: string;
-  amount: number;
+  /** 礼券上最醒目的数字 */
+  amount: string;
+  unit: string;
+  /** chat = 畅聊冰蓝（进群送畅聊）；gold = 星尘金（VIP 送星尘） */
+  tone: 'chat' | 'gold';
   title: string;
   sub: string;
   chips: ReactNode[];
   cta: ReactNode;
 }
 
+/** 进群送畅聊：体验刚结束那次直说「畅聊已结束、进群再送」，13 轮那次强调接在体验之后 */
+const COMMUNITY_COPY = {
+  rounds: {
+    eyebrow: '官方社群福利',
+    title: '进官方社群就送',
+    sub: '体验结束后自动顺延，一天不少',
+  },
+  trial_ended: {
+    eyebrow: '免费畅聊已结束',
+    title: '加入官方群，再送',
+    sub: '一键进群，马上接着免费聊',
+  },
+} as const;
+
 function contentFor(prompt: GrowthPrompt): CardContent {
   if (prompt.kind === 'community') {
+    // 前后端部署间隙旧后端还没有 reward_days / context
+    const copy = COMMUNITY_COPY[prompt.context ?? 'rounds'];
     return {
-      eyebrow: '官方社群福利',
-      amount: prompt.reward_credits,
-      title: '进官方社群就送',
-      sub: '一键进群，奖励自动到账',
+      ...copy,
+      amount: String(prompt.reward_days ?? 3),
+      unit: '天 · 免费畅聊',
+      tone: 'chat',
       chips: [],
       cta: (
         <>
@@ -37,7 +57,9 @@ function contentFor(prompt: GrowthPrompt): CardContent {
   const monthMax = prompt.bonus_credits + prompt.checkin_daily_credits * prompt.duration_days;
   return {
     eyebrow: 'VIP 月卡',
-    amount: prompt.bonus_credits,
+    amount: formatNumber(prompt.bonus_credits),
+    unit: '星尘',
+    tone: 'gold',
     title: '开通立得',
     sub: `${prompt.duration_days} 天会员 · 平均每天 ¥${perDay}`,
     chips: [
@@ -64,6 +86,7 @@ function contentFor(prompt: GrowthPrompt): CardContent {
 
 /**
  * 居中礼券（对比稿 B）：奖励数字最醒目，主按钮金色带光泽，「以后再说」压暗。
+ * 进群送畅聊的数字用畅聊冰蓝（12-02 对比稿 B），和畅聊栏目、VIP 弹窗的畅聊券同色。
  * 不显示与用户无关的轮数；遮罩不用模糊，动效只有缩放与透明度。
  */
 export function GrowthPromptCard({
@@ -89,10 +112,24 @@ export function GrowthPromptCard({
       >
         <p className="text-xs text-[#a5959e]">{content.eyebrow}</p>
         <p className="mt-3 flex items-baseline justify-center gap-1.5">
-          <span className="bg-gradient-to-b from-[#f6dcb2] via-[#d9b48a] to-[#b8875a] bg-clip-text text-[64px] font-extrabold leading-none tracking-tight text-transparent tabular-nums">
-            {formatNumber(content.amount)}
+          <span
+            className={cn(
+              'bg-clip-text text-[64px] font-extrabold leading-none tracking-tight text-transparent tabular-nums',
+              content.tone === 'chat'
+                ? 'bg-gradient-to-b from-[#d4f0fe] via-free-zone to-[#3d9fd0]'
+                : 'bg-gradient-to-b from-[#f6dcb2] via-[#d9b48a] to-[#b8875a]'
+            )}
+          >
+            {content.amount}
           </span>
-          <span className="text-base font-semibold text-[#d9b48a]">星尘</span>
+          <span
+            className={cn(
+              'text-base font-semibold',
+              content.tone === 'chat' ? 'text-free-zone' : 'text-[#d9b48a]'
+            )}
+          >
+            {content.unit}
+          </span>
         </p>
         <DialogTitle className="mt-2 text-[19px] font-bold text-[#ece3e7]">
           {content.title}

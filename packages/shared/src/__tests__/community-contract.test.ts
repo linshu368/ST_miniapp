@@ -15,7 +15,7 @@ describe('official community contracts', () => {
       enabled: true,
       title: '加入官方社群',
       description: '加入秘境官方社群，与大家一起交流。',
-      reward_credits: 500,
+      reward_days: 3,
       telegram_url: 'https://t.me/MijingAI_Official',
       fallback_handle: '@MijingAI_Official',
       claim_status: 'existing_member',
@@ -34,8 +34,9 @@ describe('official community contracts', () => {
   ] as const)('supports verify status %s', (status) => {
     const result: VerifyCommunityMembershipData = {
       status,
-      reward_credits: 500,
+      reward_days: 3,
       rewarded_at: status === 'rewarded' ? '2026-09-03T00:00:00.000Z' : null,
+      free_chat_ends_at: status === 'rewarded' ? '2026-09-06T00:00:00.000Z' : null,
     };
     expect(result.status).toBe(status);
   });
