@@ -61,6 +61,7 @@ export const EVENTS = new Set([
   'api.terminal',
   'creator.polish.terminal',
   'chat.pure_mode',
+  'lobby.wish_card',
   'telemetry.health',
 ]);
 export const ENUMS: Readonly<Record<string, readonly string[]>> = {

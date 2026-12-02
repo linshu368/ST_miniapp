@@ -466,14 +466,6 @@
   animation: featured-frame-flow 3s linear infinite;
 }
 
-/* 详情弹层打开时大厅被遮罩盖住，暂停底下的流光，省掉每帧合成；
-   弹层自己的金框带 --live 修饰类，继续流动。 */
-.featured-paused
-  .featured-character-frame:not(.featured-character-frame--live)
-  .featured-character-frame__flow {
-  animation-play-state: paused;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .featured-character-frame__flow {
     animation: none;

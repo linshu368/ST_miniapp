@@ -1,0 +1,85 @@
+{
+  "id": "lobby-poster-cards",
+  "name": "lobby-poster-cards",
+  "title": "角色大厅海报卡片与许愿卡",
+  "description": "大厅角色卡改海报样式（去精选金框、卡上只留点赞），许个愿卡不定期插入卡片流，顶部换质感并去掉顶部许个愿",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": "frontend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-02",
+  "completedAt": null,
+  "branch": "codex/lobby-poster-cards",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "只改 frontend 大厅展示组件（新增海报卡、许愿卡、顶部控件拆分）与一个前端纯函数；不新增模块、接口、契约或表"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/characters"],
+      "apis": [],
+      "android": {
+        "page_p95_baseline_ms": 3889,
+        "page_p95_target_ms": 3889
+      },
+      "ios": {
+        "page_p95_baseline_ms": 2833,
+        "page_p95_target_ms": 2833
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": null
+      },
+      "measurement": {
+        "source": "Loki Faro st_page_critical_visual route=/characters navigation_type=mount，quantile_over_time 0.95 按 tg_platform（2026-12-02 取近 7 天）",
+        "window": "发布后 24 小时与 7 天按同口径复查"
+      },
+      "notes": "不新增请求、不改接口与动态导入；卡片 DOM 比原来少（去掉每卡收藏/评论按钮与收藏订阅、金框流光层），首屏图片数量与 eager/priority 预算不变。目标为不劣于基线。apis 为空：本次不改任何接口。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": ["大厅卡片流中的许愿卡（纯前端，无服务端调用）"],
+      "integration_points": [
+        "复用 lib/perf/grafana.ts recordEngineeringEvent（Faro → Loki service_name=st-miniapp），grafana-schema.ts 登记 lobby.wish_card，属性复用已有 sort 枚举"
+      ],
+      "events": [
+        {
+          "event": "lobby.wish_card",
+          "operation": "lobby.wish_card.click",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": ["sort"]
+        }
+      ],
+      "failure_paths": [
+        "sessionStorage 读写失败：按随机种子排位，不影响列表与点击",
+        "Faro 未启用或排队失败：沿用 telemetry.health 计数，不影响跳转",
+        "点赞失败：沿用 useCharacterLikeToggle 的回滚与错误文案（卡片上显示）"
+      ],
+      "correlation": "无服务端请求；沿用 Faro 会话级维度（route、tg_platform、app_version），不加用户 ID",
+      "redaction": "只记 sort 枚举，不记角色、搜索词",
+      "alerting": "不新增告警",
+      "verification": [
+        "pnpm --filter @miniapp/frontend typecheck",
+        "pnpm --filter @miniapp/frontend test",
+        "发布后 Loki 查 st_lobby_wish_card 事件计数"
+      ]
+    }
+  }
+}
