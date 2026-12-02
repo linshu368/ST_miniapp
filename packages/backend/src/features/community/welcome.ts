@@ -8,7 +8,7 @@ const fetch = clientFetch('community.welcome.telegram', 'telegram');
 
 /**
  * 入群欢迎语：由发奖 bot（TELEGRAM_COMMUNITY_BOT_TOKEN）在发奖结果确定后发到官方群。
- * 发奖 webhook 最清楚「这次有没有发、发了多少」，所以欢迎语挂在这里而不是群管 bot。
+ * 发奖 webhook 最清楚「这次有没有发、送了几天畅聊」，所以欢迎语挂在这里而不是群管 bot。
  */
 const NAME_MAX = 24;
 const TELEGRAM_TIMEOUT_MS = 5_000;
@@ -19,8 +19,8 @@ export interface CommunityWelcomeInput {
   telegramUserId: number;
   firstName?: string;
   lastName?: string;
-  /** 本次到账的星尘；null 表示还没有账号、没有奖励 */
-  rewardCredits: number | null;
+  /** 本次到账的免费畅聊天数；null 表示还没有账号、没有奖励 */
+  rewardDays: number | null;
 }
 
 export interface CommunityWelcomeMessage {
@@ -48,9 +48,9 @@ export function welcomeDisplayName(firstName?: string, lastName?: string): strin
 export function buildCommunityWelcome(input: CommunityWelcomeInput): CommunityWelcomeMessage {
   const name = escapeTelegramHtml(welcomeDisplayName(input.firstName, input.lastName));
   const mention = `<a href="tg://user?id=${input.telegramUserId}">${name}</a>`;
-  if (input.rewardCredits !== null) {
+  if (input.rewardDays !== null) {
     return {
-      text: `🎉 欢迎 ${mention} 加入秘境社群！\n入群奖励 <b>${input.rewardCredits} 星尘</b>已到账。`,
+      text: `🎉 欢迎 ${mention} 加入秘境社群！\n入群奖励 <b>${input.rewardDays} 天免费畅聊</b>已到账。`,
       buttonText: '回到秘境继续聊 ›',
     };
   }
@@ -109,7 +109,7 @@ export async function sendCommunityWelcome(
     log.info(
       {
         event: 'community.welcome.sent',
-        rewarded: input.rewardCredits !== null,
+        rewarded: input.rewardDays !== null,
         with_button: Boolean(link),
         duration_ms: Date.now() - started,
       },

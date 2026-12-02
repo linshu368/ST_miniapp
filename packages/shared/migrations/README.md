@@ -1,5 +1,17 @@
 > **验证脚本的保留期（2026-11-30 起）**：每份迁移的验证脚本只用于执行前验证。迁移在生产执行满 7 天、且没有其他脚本依赖后删除，下文"验证："里的路径可能已不在仓库，按 Git 历史取回（`git log --all -- scripts/test-xxx.sh`）。11-30 首次清理删除了 72 个文件。哪些到期可删：先导出生产账本（`SELECT filename, applied_at::date FROM supabase_migrations.repo_migrations ORDER BY 1;`，每行"文件名 日期"），再跑 `pnpm migrations:stale-tests --applied <导出文件>`（只列不删，`--json` 看每个保留原因）。
 
+# 2026-12-02 官方社群入群奖励改为免费畅聊（本地 PG17 验证）
+
+`20261202_community_join_free_chat.sql`：入群奖励不再发 500 星尘，改发免费畅聊（天数由后端从 `free_zone_config.access.community_days` 传入，默认 3）。
+
+- `features.community_reward_claims` 加 `free_chat_starts_at` / `free_chat_ends_at`；`reward_credits > 0` 的 CHECK 换成 `community_reward_claims_reward_kind_check`（旧记录只有星尘、新记录星尘为 0 且畅聊起止都有）。现有行都满足旧形态，表百余行。
+- 新函数 `features.grant_community_join_free_chat(uuid,text,text,integer,timestamptz,bigint)`：资格校验、建议锁、幂等照搬旧函数；开始 = `greatest(now(), p_extend_from)`（后端算好的当前畅聊结束时间，顺延叠加），结束 = 开始 + 天数 × 24h；写站内通知「N 天免费畅聊已到账」。不碰 billing。只授 service_role。
+- 旧函数不动，旧后端照常发星尘，先执行无影响。**执行顺序：TEST → 生产 → 发布后端。**
+
+`20261202_community_join_free_chat_cleanup.sql`：**新后端部署成功、确认不回滚之后**执行。删旧函数 `features.grant_community_join_reward(uuid,text,text,integer,bigint)` 与配置行 `miniapp_official_community_reward_credits`；守卫：新函数不存在或还有函数 / 视图引用旧函数名就拒绝。
+
+验证：`bash scripts/test-community-join-free-chat-migration.sh`（两份各连跑两遍；体验中顺延、过去起点按现在、重复领、领过星尘的老用户、老成员手动验证、收据不符 / 早于活动 / 错群、非法天数与过远起点、形态约束、关闭、不依赖星尘配置、两会话竞态只发一次、权限、清理守卫两种拒绝）。回滚见文件头。
+
 # 2026-12-02 每次调用成本视图加实际供应商列（本地 PG17 验证）
 
 `20261202_llm_call_costs_provider_name.sql`：`analytics.llm_call_costs` 末尾加 `provider_name`（取 `ops.llm_calls.provider_name`），给看板「聊天｜02 兜底成功率与失败原因」按实际供应商拆兜底 / 重写结果。同批后端改动让补成本任务把查到的供应商填进落败、超时、重写的调用（以前只有交付那一路有）。

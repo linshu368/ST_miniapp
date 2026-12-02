@@ -4,6 +4,7 @@ import { evaluateFreeZoneAccess, type FreeZoneAccessFacts } from '../free-zone/a
 import {
   canShowAgain,
   isCommunityPromptEligible,
+  pickCommunityPromptContext,
   pickVipPromptContext,
   promptCap,
   vipPromptCap,
@@ -82,6 +83,7 @@ describe('pickVipPromptContext', () => {
         },
       }),
       state: lastShown ? { shown_count: 1, last_shown_at: `${lastShown}+08:00` } : undefined,
+      nowMs: bj(nowLocal).getTime(),
     });
 
   it('does not prompt members or users still in their trial', () => {
@@ -125,8 +127,81 @@ describe('pickVipPromptContext', () => {
         },
       }),
       state: undefined,
+      nowMs: bj('2026-12-03T13:00:00').getTime(),
     });
     expect(result).toBeNull();
     expect(DAY).toBe(86_400_000);
+  });
+
+  it('stays quiet during community free chat and prompts once after it ends', () => {
+    // 体验 11-23 09:00 起 72h（到 11-26 09:00），体验中进群，接 3 天到 11-29 09:00
+    const joined = {
+      createdAt: '2026-11-23T09:00:00+08:00',
+      communityFreeChat: {
+        grantedAt: '2026-11-23T10:00:00+08:00',
+        startsAt: '2026-11-26T09:00:00+08:00',
+        endsAt: '2026-11-29T09:00:00+08:00',
+      },
+    };
+    expect(pick('2026-11-26T10:00:00', joined)).toBeNull();
+    expect(pick('2026-11-29T10:00:00', joined)).toEqual({
+      context: 'community_ended',
+      afterNextRound: true,
+    });
+    expect(pick('2026-11-29T12:00:00', joined, '2026-11-29T11:00:00')).toBeNull();
+  });
+});
+
+describe('pickCommunityPromptContext', () => {
+  const config = FreeZoneConfigSchema.parse({
+    enabled: true,
+    access: { enabled: true, trial_since: '2026-11-22T00:00:00+08:00', trial_hours: 36 },
+  });
+  const bj = (local: string) => new Date(`${local}+08:00`);
+  const newbie: FreeZoneAccessFacts = {
+    createdAt: '2026-12-01T09:00:00+08:00',
+    vipValidUntil: null,
+    lastVipGrantAt: null,
+  };
+  const pick = (
+    nowLocal: string,
+    facts: FreeZoneAccessFacts,
+    state?: { shown_count: number; last_shown_at: string }
+  ) =>
+    pickCommunityPromptContext({
+      access: evaluateFreeZoneAccess({ config, now: bj(nowLocal), facts }),
+      state: state && { ...state, last_shown_at: `${state.last_shown_at}+08:00` },
+      nowMs: bj(nowLocal).getTime(),
+    });
+
+  it('uses the 13-round rule while the trial runs', () => {
+    expect(pick('2026-12-01T12:00:00', newbie)?.context).toBe('rounds');
+    expect(
+      pick('2026-12-01T12:00:00', newbie, { shown_count: 2, last_shown_at: '2026-11-30T00:00:00' })
+    ).toBeNull();
+  });
+
+  it('prompts once right after the trial ends, outside the two-show budget', () => {
+    const spent = { shown_count: 2, last_shown_at: '2026-12-01T20:00:00' };
+    expect(pick('2026-12-02T22:00:00', newbie, spent)).toEqual({
+      context: 'trial_ended',
+      cap: { maxShows: 3, minIntervalSeconds: 0 },
+    });
+    // 结束后已经弹过：回到 13 轮规则（额度已用完）
+    expect(
+      pick('2026-12-02T23:00:00', newbie, { shown_count: 3, last_shown_at: '2026-12-02T22:00:00' })
+    ).toBeNull();
+    // 超过 7 天不再算「刚结束」
+    expect(pick('2026-12-10T00:00:00', newbie)?.context).toBe('rounds');
+  });
+
+  it('skips the trial-ended prompt for members and old users', () => {
+    const member = { ...newbie, vipValidUntil: '2026-12-31T00:00:00+08:00' };
+    expect(pick('2026-12-02T22:00:00', member)?.context).toBe('rounds');
+    const oldUser = { ...newbie, createdAt: '2026-11-01T09:00:00+08:00' };
+    expect(pick('2026-12-02T22:00:00', oldUser)?.context).toBe('rounds');
+    expect(
+      pickCommunityPromptContext({ access: null, state: undefined, nowMs: Date.now() })?.context
+    ).toBe('rounds');
   });
 });

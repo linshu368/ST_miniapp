@@ -683,7 +683,12 @@ tables:
   features.notification_reads:
     { nature: S, owner: backend/src/routes/notifications.ts, status: active }
   features.community_reward_claims:
-    { nature: E, owner: backend/src/features/community, status: active }
+    {
+      nature: E,
+      owner: backend/src/features/community,
+      status: active,
+      note: 一人一群一行；2026-12-02 起入群奖励发免费畅聊（free_chat_starts_at/ends_at，reward_credits=0），之前的行是星尘奖励；畅聊开放判定读起止,
+    }
   features.community_reward_exclusions:
     { nature: S, owner: backend/src/features/community, status: active }
   features.community_update_receipts:
@@ -933,7 +938,6 @@ runtime_config_keys:
             miniapp_official_community_url,
             miniapp_official_community_fallback_handle,
             miniapp_official_community_copy,
-            miniapp_official_community_reward_credits,
             miniapp_official_community_reward_started_at,
           ],
       }

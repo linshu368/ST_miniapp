@@ -12,10 +12,20 @@ export type GrowthPromptKind = (typeof GROWTH_PROMPT_KINDS)[number];
 export const GROWTH_PROMPT_EVENTS = ['shown', 'accepted', 'dismissed'] as const;
 export type GrowthPromptEvent = (typeof GROWTH_PROMPT_EVENTS)[number];
 
+/**
+ * 进群弹窗场景：
+ * - rounds：累计轮数到点（最多 2 次、间隔 24 小时）；
+ * - trial_ended：新人体验刚结束，完成被切到付费的那一轮后弹，每次结束一次，不占 rounds 的次数。
+ */
+export const COMMUNITY_PROMPT_CONTEXTS = ['rounds', 'trial_ended'] as const;
+export type CommunityPromptContext = (typeof COMMUNITY_PROMPT_CONTEXTS)[number];
+
 export interface CommunityGrowthPrompt {
   kind: 'community';
   at_rounds: number;
-  reward_credits: number;
+  /** 进群送几天免费畅聊（接在当前畅聊之后） */
+  reward_days: number;
+  context: CommunityPromptContext;
   telegram_url: string;
   /** openTelegramLink 不可用时让用户手动搜索的账号 */
   fallback_handle: string;
@@ -25,9 +35,15 @@ export interface CommunityGrowthPrompt {
  * VIP 弹窗场景（畅聊按身份开放之后）：
  * - trial_ended：新人试用刚结束，完成被切到付费的那一轮后弹；
  * - welfare_ended：畅聊福利期刚结束，同上，只弹一次；
+ * - community_ended：进群送的畅聊刚结束，同上，只弹一次；
  * - vip_day：会员畅聊日开放中，非会员打开小程序时弹。
  */
-export const VIP_PROMPT_CONTEXTS = ['trial_ended', 'welfare_ended', 'vip_day'] as const;
+export const VIP_PROMPT_CONTEXTS = [
+  'trial_ended',
+  'welfare_ended',
+  'community_ended',
+  'vip_day',
+] as const;
 export type VipPromptContext = (typeof VIP_PROMPT_CONTEXTS)[number];
 
 export interface VipGrowthPrompt {

@@ -1199,7 +1199,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
           enabled: true,
           title: '官方社群',
           description: '交流灵感，领取奖励',
-          reward_credits: scenario === 'growth-community' ? 500 : 100,
+          reward_days: 3,
           telegram_url: 'https://t.me/preview_community',
           fallback_handle: '@preview_community',
           claim_status:

@@ -14,11 +14,9 @@ import { useCommunityEntryQuery } from '@/lib/api/community';
 import { recordGrowthPromptEvent, useGrowthPromptsQuery } from '@/lib/api/growth-prompts';
 import { modelCatalogKeys } from '@/lib/api/models';
 import { notificationKeys } from '@/lib/api/notifications';
-import { paymentKeys } from '@/lib/api/payment';
 import { claimPromptSlot, isPromptSlotTaken, useRoundsThisVisit } from '@/lib/growth/prompt-visit';
 import { useHaptic } from '@/lib/telegram';
 import { openTelegramCommunity } from '@/lib/telegram/hooks';
-import { formatNumber } from '@/lib/utils/payment';
 
 import { GrowthPromptCard } from './growth-prompt-card';
 import { VipFreeZoneCard } from './vip-free-zone-card';
@@ -124,11 +122,12 @@ export function GrowthPromptHost() {
   }, [active, close, router]);
 
   const onRewarded = useCallback(
-    (credits: number) => {
+    (days: number) => {
       setWatchReward(false);
       notification('success');
-      setToast(`${formatNumber(credits)} 星尘已到账`);
-      void queryClient.invalidateQueries({ queryKey: paymentKeys.wallet() });
+      setToast(`免费畅聊 +${days} 天`);
+      // 畅聊栏目按新的开放时间刷新（体验期内进群的，到体验结束才显示进群福利）
+      void queryClient.invalidateQueries({ queryKey: modelCatalogKeys.detail });
       void queryClient.invalidateQueries({ queryKey: notificationKeys.unread });
     },
     [notification, queryClient]
@@ -168,14 +167,14 @@ export function GrowthPromptHost() {
  * 点了进群之后才启用社群入口查询：未领奖时它每 15 秒、以及回到前台时刷新，
  * 用户在群里点完「加入」回来，很快就能看到到账提示。
  */
-function CommunityRewardWatcher({ onRewarded }: { onRewarded: (credits: number) => void }) {
+function CommunityRewardWatcher({ onRewarded }: { onRewarded: (days: number) => void }) {
   const entry = useCommunityEntryQuery({ enabled: true });
   const status = entry.data?.claim_status;
-  const credits = entry.data?.reward_credits ?? 0;
+  const days = entry.data?.reward_days ?? 3;
   // 进群卡只发给未领奖的人，所以这里看到 rewarded 就是刚到账。
   useEffect(() => {
-    if (status === 'rewarded') onRewarded(credits);
-  }, [status, credits, onRewarded]);
+    if (status === 'rewarded') onRewarded(days);
+  }, [status, days, onRewarded]);
   return null;
 }
 
