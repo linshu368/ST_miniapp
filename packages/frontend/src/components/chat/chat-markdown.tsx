@@ -5,7 +5,7 @@ import DOMPurify, { type Config as SanitizeConfig } from 'dompurify';
 import { Converter } from 'showdown';
 import { replaceUserPlaceholder, stripLegacyPanelBlocks } from '@miniapp/shared';
 
-import { useStoryName } from '@/lib/api/generation-config';
+import { useUserProfileStore } from '@/stores/user-profile-store';
 
 // 模型输出里最常见的就是这四类：强调、列表、引用体旁白、分段。
 // 表格与图片刻意不开——角色扮演场景用不到，开着只是扩大 XSS 面。
@@ -45,10 +45,10 @@ export const CHAT_MARKDOWN_CLASS =
  * 渲染模型输出。
  *
  * memo 的比较键是 `content`：流式期间父组件每帧重渲染，但只有正在生成的那条内容在变，
- * 历史消息不该跟着重新 makeHtml + sanitize。故事名字来自偏好缓存，改名后会再替一次 {{user}}。
+ * 历史消息不该跟着重新 makeHtml + sanitize。故事名字来自 store（回复偏好加载后写入），改名后会再替一次 {{user}}。服务端返回的消息已替换过，这里只兜漏网的占位。
  */
 export const ChatMarkdown = memo(function ChatMarkdown({ content }: { content: string }) {
-  const storyName = useStoryName();
+  const storyName = useUserProfileStore((s) => s.storyName);
   const html = useMemo(() => {
     // dompurify 需要真实 DOM。本组件只在客户端拿到会话数据后才有内容可渲染，
     // 真跑到服务端说明前提变了——那就什么都不输出，绝不放未净化的 HTML 过去。

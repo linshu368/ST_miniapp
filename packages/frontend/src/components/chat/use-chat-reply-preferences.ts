@@ -8,6 +8,7 @@ import {
 import { useChatEnrichReady } from './chat-entry-readiness';
 import { isInstructionSlotEnabled } from './chat-generation-settings-state';
 import { claimReplyPreferenceGuide } from './reply-preference-display';
+import { useUserProfileStore } from '@/stores/user-profile-store';
 import { usePullDownToClose } from './use-pull-down-close';
 export const MAX_CUSTOM_INSTRUCTIONS = 500;
 
@@ -75,6 +76,14 @@ function useReplyPreferenceState() {
     if (instructionsDirty) return;
     setInstructions(config?.pref_custom_instructions ?? '');
   }, [config?.pref_custom_instructions, instructionsDirty]);
+
+  // 故事名字同步给 markdown 的 {{user}} 兜底替换；不让聊天正文组件依赖接口层。
+  const applyStoryName = useUserProfileStore((s) => s.applyStoryName);
+  const configLoaded = config !== undefined;
+  const storyName = config?.pref_story_name;
+  useEffect(() => {
+    if (configLoaded) applyStoryName(storyName);
+  }, [applyStoryName, configLoaded, storyName]);
 
   const changeOpen = (next: boolean) => {
     setOpen(next);
