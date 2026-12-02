@@ -69,6 +69,8 @@ const TEXT_FIELDS = new Set([
   'prompt_kind',
   // 后台回复一次性引导：事件发生在哪一步
   'tour_step',
+  // 小说书库专区：free / popular
+  'zone',
   'sort',
   'media',
   'mode',
@@ -157,8 +159,7 @@ const BOOLEAN_FIELDS = new Set([
   'liked',
   'reset',
   'floorBinding',
-  // 小说：首页是否带热门榜、目录刷新失败时是否沿用旧快照
-  'hot_included',
+  // 小说：目录刷新失败时是否沿用旧快照
   'kept_previous',
 ]);
 

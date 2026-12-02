@@ -19,14 +19,18 @@ interface NumberField<K extends string> {
   step?: number;
 }
 
-type FeedNumberKey = keyof NovelFeedConfig;
+/** 热门榜 12-02 下线，hot_* 三项不再生效：表单不显示，值原样保留（数据库校验仍要求这 7 个键） */
+type FeedNumberKey = Exclude<
+  keyof NovelFeedConfig,
+  'hot_min_stars' | 'hot_size' | 'hot_rotation_days'
+>;
 type PaywallNumberKey = Exclude<keyof NovelPaywallConfig, 'enabled'>;
 
 const FEED_FIELDS: Array<NumberField<FeedNumberKey>> = [
   {
     key: 'alpha',
     label: '质量加权指数 alpha',
-    hint: '「全部小说」每人每天一次随机顺序，越大越偏向收藏多的书、新鲜感越弱。',
+    hint: '书库每人每天一次随机顺序，越大越偏向收藏多的书、新鲜感越弱。',
     min: 0,
     max: 10,
     step: 0.5,
@@ -52,21 +56,6 @@ const FEED_FIELDS: Array<NumberField<FeedNumberKey>> = [
     min: 0,
     max: 1,
     step: 0.05,
-  },
-  {
-    key: 'hot_min_stars',
-    label: '热门榜星标门槛',
-    hint: '来源星标达到它的书才进热门榜候选。',
-    min: 0,
-    max: 100000,
-  },
-  { key: 'hot_size', label: '热门榜本数', hint: '每期从候选里等概率抽几本。', min: 1, max: 100 },
-  {
-    key: 'hot_rotation_days',
-    label: '热门榜轮换天数',
-    hint: '全站同一份，按北京时间每隔几天换一期。',
-    min: 1,
-    max: 30,
   },
 ];
 
@@ -147,7 +136,7 @@ function NumberFields<T extends object, K extends keyof T & string>(props: {
   );
 }
 
-/** novel_feed_config：「全部小说」的质量加权随机顺序与热门榜参数 */
+/** novel_feed_config：书库（免费畅读 / 人气精选）的质量加权随机顺序 */
 export function NovelFeedConfigEditor(props: {
   value: unknown;
   disabled?: boolean;

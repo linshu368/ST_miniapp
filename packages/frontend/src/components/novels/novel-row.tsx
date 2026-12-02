@@ -119,20 +119,13 @@ function NovelTagLine({
 /** 书单一行：书名、一行标签，右侧喜欢按钮。简介只在详情里出现，列表保持清爽。 */
 export function NovelRow({
   novel,
-  rank,
-  showLikeCount = true,
   dimmed = false,
-  compact = false,
   highlightTag,
   onOpen,
   extra,
 }: {
   novel: NovelSummary;
-  rank?: number;
-  showLikeCount?: boolean;
   dimmed?: boolean;
-  /** 热门榜：书名只占一行，行距收紧 */
-  compact?: boolean;
   highlightTag?: string | null;
   onOpen: (novel: NovelSummary) => void;
   extra?: React.ReactNode;
@@ -143,38 +136,23 @@ export function NovelRow({
       aria-label={novel.title}
       className={cn(
         'flex w-full items-center gap-3 border-b border-foreground/[0.04] transition-opacity last:border-b-0',
-        compact ? 'py-3' : 'py-4',
+        'py-4',
         dimmed && 'opacity-40'
       )}
     >
-      {rank ? (
-        <span
-          className={cn(
-            'w-5 shrink-0 text-center font-serif text-base font-bold',
-            rank <= 3 ? 'text-primary' : 'text-muted-foreground/60'
-          )}
-        >
-          {rank}
-        </span>
-      ) : null}
       <button
         type="button"
         onClick={() => onOpen(novel)}
         data-reply-tour="novel"
         className="flex min-w-0 flex-1 flex-col gap-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <span
-          className={cn(
-            'font-serif text-base font-bold leading-snug text-foreground',
-            compact ? 'truncate' : 'line-clamp-2'
-          )}
-        >
+        <span className="line-clamp-2 font-serif text-base font-bold leading-snug text-foreground">
           {novel.title}
         </span>
-        <NovelTagLine tags={novel.tags} max={rank ? 3 : 5} highlight={highlightTag} />
+        <NovelTagLine tags={novel.tags} max={5} highlight={highlightTag} />
         {extra}
       </button>
-      <NovelLikeButton novel={novel} showCount={showLikeCount} className="-mr-2" />
+      <NovelLikeButton novel={novel} className="-mr-2" />
     </div>
   );
 }

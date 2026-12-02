@@ -5,7 +5,6 @@
  *   key = ln(u) / w，u 由「用户 + 北京日期 + 小说 ID」哈希得到；key 越接近 0 越靠前。
  *   同人同天顺序稳定（翻页、返回不乱跳），隔天整体换；随机数只依赖小说 ID，
  *   与目录行序、进程、快照刷新无关，所以多副本、新批次导入都不会打乱当天顺序。
- * 热门榜：全站同一份，每 N 天换一次，从高星标池里等概率抽取。
  *
  * 用 32 位整数哈希 + 对数而不是加密哈希 + 开方：1 万本单次排序约 2ms。
  */
@@ -70,24 +69,4 @@ export function personalOrder(input: {
   }
   order.sort((a, b) => (keys[b] ?? 0) - (keys[a] ?? 0));
   return order;
-}
-
-/** 热门榜周期：北京日期按 rotationDays 分段 */
-export function hotPeriod(nowMs: number, rotationDays: number): number {
-  return Math.floor(beijingDayIndex(nowMs) / Math.max(1, rotationDays));
-}
-
-/** 从候选下标里等概率抽 size 个（按周期固定）；候选不足时全部返回 */
-export function pickHot(input: {
-  candidates: readonly number[];
-  idHashes: Uint32Array;
-  period: number;
-  size: number;
-}): number[] {
-  const seed = hashText(`hot|${input.period}`);
-  return [...input.candidates]
-    .map((index) => ({ index, key: mix32(seed ^ (input.idHashes[index] ?? 0)) }))
-    .sort((a, b) => a.key - b.key || a.index - b.index)
-    .slice(0, input.size)
-    .map((item) => item.index);
 }

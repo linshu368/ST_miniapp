@@ -194,12 +194,15 @@ export function createNovelFixture() {
   function feed(url: URL): GetNovelFeedData {
     const tag = url.searchParams.get('tag');
     const q = url.searchParams.get('q');
+    // 免费畅读不放付费书；搜索搜全库
+    const freeOnly = !q && url.searchParams.get('zone') === 'free';
     const offset = Number(url.searchParams.get('cursor') ?? 0);
     const ordered = [...SEEDS].sort(
       (a, b) => pick(SEEDS.indexOf(a), 97) - pick(SEEDS.indexOf(b), 97)
     );
     const filtered = ordered.filter(
       (s) =>
+        (!freeOnly || summary(s).like_count < PAYWALL.min_likes) &&
         (!tag || s.tags.includes(tag)) &&
         (!q || s.title.includes(q) || s.tags.some((t) => t.includes(q)))
     );
@@ -207,11 +210,6 @@ export function createNovelFixture() {
     const latest = [...progress.entries()].sort((a, b) => b[1].at - a[1].at)[0];
     const latestSeed = latest ? find(latest[0]) : undefined;
     return {
-      hot: first
-        ? SEEDS.filter((s) => s.stars >= 999)
-            .slice(0, 20)
-            .map(summary)
-        : null,
       top_tags: first ? tagCounts().slice(0, 9) : null,
       continue_reading:
         first && latest && latestSeed
