@@ -5,6 +5,9 @@
  *
  * 只读外部接口、只写 ops.llm_calls 成本列与供应商列、ops.llm_cost_jobs 次数；供应商只填空值。
  * 金额查不到就累计次数，下一轮再查，到上限记 unavailable。
+ *
+ * 交付那一路的金额由记录函数从流里写好，不进上面的补查，供应商却多半是空的
+ * （12-02 查：畅聊首发 12-01 起 2000 多条交付全空）：fillSurplusDeliveredProviders 另查一次只补供应商。
  */
 import { prisma } from '../../lib/db.js';
 import { clientFetch } from '../../platform/observability/fetch.js';
@@ -17,6 +20,9 @@ const fetch = clientFetch('provider.surplus.call_cost', 'surplus');
 // 2026-12-01 半夜高峰每轮都打满 60 条、积压数小时；Surplus 限流 1200 次/分钟，聊天占用很少
 const PER_RUN = 120;
 const TIMEOUT_MS = 5_000;
+// 结算 20 分钟后记录才稳定；窗口 2 小时，记录里确实没有供应商的最多重查约 10 次
+const DELIVERED_SETTLE_MS = 20 * 60 * 1000;
+const DELIVERED_WINDOW_MS = 2 * 60 * 60 * 1000;
 
 export interface SurplusCostRow {
   id: string;
@@ -69,37 +75,52 @@ export interface SurplusLookupResult {
   providers: number;
 }
 
+type FetchRecord = (requestId: string) => Promise<SurplusRequestRecord | null>;
+
+function defaultFetchRecord(): FetchRecord {
+  const runtime = getLlmProviderRuntimeConfig('surplus');
+  if (!runtime.apiKey) return async () => null;
+  return (requestId: string) =>
+    fetchSurplusRequestRecord(requestId, { baseUrl: runtime.baseUrl, apiKey: runtime.apiKey! });
+}
+
+/** 4 路并发查记录，按行返回结果（查不到为 null） */
+async function fetchRecords(
+  rows: SurplusCostRow[],
+  fetchRecord: FetchRecord
+): Promise<Array<{ row: SurplusCostRow; record: SurplusRequestRecord | null }>> {
+  const results: Array<{ row: SurplusCostRow; record: SurplusRequestRecord | null }> = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < rows.length) {
+      const row = rows[next++]!;
+      results.push({ row, record: await fetchRecord(row.requestId) });
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(4, rows.length) }, worker));
+  return results;
+}
+
+function providersOf(results: Array<{ row: SurplusCostRow; record: SurplusRequestRecord | null }>) {
+  return results.flatMap(({ row, record }) =>
+    record?.providerName ? [{ id: row.id, name: record.providerName }] : []
+  );
+}
+
 export async function lookupSurplusCallCosts(
   rows: SurplusCostRow[],
-  deps: { fetchRecord?: (requestId: string) => Promise<SurplusRequestRecord | null> } = {}
+  deps: { fetchRecord?: FetchRecord } = {}
 ): Promise<SurplusLookupResult> {
   const lookups = rows.slice(0, PER_RUN);
   if (!lookups.length) return { found: 0, providers: 0 };
-  const fetchRecord =
-    deps.fetchRecord ??
-    (() => {
-      const runtime = getLlmProviderRuntimeConfig('surplus');
-      if (!runtime.apiKey) return async () => null;
-      return (requestId: string) =>
-        fetchSurplusRequestRecord(requestId, {
-          baseUrl: runtime.baseUrl,
-          apiKey: runtime.apiKey!,
-        });
-    })();
+  const results = await fetchRecords(lookups, deps.fetchRecord ?? defaultFetchRecord());
   const found: Array<{ id: string; usd: string }> = [];
-  const providers: Array<{ id: string; name: string }> = [];
   const missed: string[] = [];
-  let next = 0;
-  const worker = async () => {
-    while (next < lookups.length) {
-      const row = lookups[next++]!;
-      const record = await fetchRecord(row.requestId);
-      if (record?.providerName) providers.push({ id: row.id, name: record.providerName });
-      if (record && record.usd !== null) found.push({ id: row.id, usd: record.usd });
-      else missed.push(row.id);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(4, lookups.length) }, worker));
+  for (const { row, record } of results) {
+    if (record && record.usd !== null) found.push({ id: row.id, usd: record.usd });
+    else missed.push(row.id);
+  }
+  const providers = providersOf(results);
   await fillProviderNames(providers);
   if (found.length) {
     await prisma.$executeRaw`
@@ -130,4 +151,31 @@ export async function fillProviderNames(rows: Array<{ id: string; name: string }
     FROM unnest(${rows.map((item) => item.id)}::uuid[], ${rows.map((item) => item.name)}::text[])
       AS u(id, name)
     WHERE l.id = u.id AND l.provider_name IS NULL`;
+}
+
+/**
+ * 已有 Surplus 金额（记录函数从流里写的交付那一路）但还没有供应商的对话调用：按请求号查记录只补供应商。
+ * 只看收费轮与畅聊（走 llm_calls_chat_dispatched_idx），每轮最多 PER_RUN 条，旧的先查。
+ */
+export async function fillSurplusDeliveredProviders(
+  now: number,
+  deps: { fetchRecord?: FetchRecord } = {}
+): Promise<number> {
+  const rows = await prisma.$queryRaw<Array<{ id: string; request_id: string }>>`
+    SELECT l.id::text, l.request_id
+    FROM ops.llm_calls l
+    WHERE l.lane IN ('chat', 'free_zone') AND l.provider = 'surplus'
+      AND l.provider_name IS NULL AND l.request_id IS NOT NULL AND l.cost_source = 'surplus_buyer'
+      AND l.dispatched_at >= ${new Date(now - DELIVERED_WINDOW_MS)}
+      AND l.dispatched_at < ${new Date(now - DELIVERED_SETTLE_MS)}
+    ORDER BY l.dispatched_at
+    LIMIT ${PER_RUN}`;
+  if (!rows.length) return 0;
+  const results = await fetchRecords(
+    rows.map((row) => ({ id: row.id, requestId: row.request_id })),
+    deps.fetchRecord ?? defaultFetchRecord()
+  );
+  const providers = providersOf(results);
+  await fillProviderNames(providers);
+  return providers.length;
 }
