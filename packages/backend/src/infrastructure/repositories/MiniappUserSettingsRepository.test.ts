@@ -39,6 +39,8 @@ function initialRow(): MiniappUserSettingsRow {
     pref_show_memory: true,
     pref_reply_styles: {},
     pref_drive_mode: null,
+    pref_narrative_person: null,
+    pref_story_name: null,
     pref_custom_instructions: 'existing preference',
     selected_model_id: null,
     pref_voice_id: null,
@@ -134,6 +136,7 @@ describe('reply-style user preference persistence boundary', () => {
         choiceRules: { on_first_two_turns: 'first', on_later_turns: 'later', off: 'off' },
         replyStyles: [],
         driveModes: null,
+        narrativePersons: null,
       },
     };
     const result = await repository.getGenerationContext('test-user', Promise.resolve(snapshot));
@@ -143,9 +146,10 @@ describe('reply-style user preference persistence boundary', () => {
     expect(database.read).toHaveBeenCalledTimes(2);
   });
 
-  it('freezes model, prompt preferences and persona in one read for the whole turn', async () => {
+  it('freezes model, prompt preferences and story name in one read for the whole turn', async () => {
     stored.selected_model_id = 'operator-model';
-    stored.display_name = '本轮昵称';
+    stored.display_name = '公开昵称';
+    stored.pref_story_name = '本轮名字';
     stored.pref_word_count = 'retired-tier';
     stored.pref_show_options = false;
     const result = await repository.getGenerationContext('test-user');
@@ -156,7 +160,7 @@ describe('reply-style user preference persistence boundary', () => {
     ]);
     expect(database.read).toHaveBeenCalledTimes(2);
     expect(result).toMatchObject({
-      displayName: '本轮昵称',
+      displayName: '本轮名字',
       config: {
         selected_model_id: 'operator-model',
         pref_word_count: '300-500',
@@ -179,11 +183,12 @@ describe('reply-style user preference persistence boundary', () => {
     expect((await repository.getGenerationContext('test-user')).displayName).toBe('Telegram name');
   });
 
-  it('takes the persona from the profile even when no preference row exists yet', async () => {
+  // 公开昵称同时是作者署名，不进故事：没有故事名字时用 TG 名。
+  it('falls back to the Telegram name, never the public display name, without a preference row', async () => {
     stored.display_name = '资料昵称';
     database.read.mockResolvedValueOnce({ data: null, error: null });
     expect(await repository.getGenerationContext('test-user')).toMatchObject({
-      displayName: '资料昵称',
+      displayName: 'Test',
       config: { selected_model_id: null, pref_show_options: true },
     });
   });

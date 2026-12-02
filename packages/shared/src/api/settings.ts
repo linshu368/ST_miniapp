@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { ReplyStylePreferencesSchema, type ReplyStylePreferences } from './reply-style-options';
 import { DriveModeIdSchema } from './drive-modes';
+import { NarrativePersonIdSchema } from './narrative-person';
 
 /** GET /api/users/onboarding: advisory UI only, never a permission or reward. */
 export const UserOnboardingSchema = z
@@ -89,6 +90,10 @@ export interface PatchUserSettingsRequest {
   pref_reply_styles?: ReplyStylePreferences;
   /** 必须是当前启用的剧情模式 id */
   pref_drive_mode?: string;
+  /** 当前启用的人称 id；null = 取消选择 */
+  pref_narrative_person?: string | null;
+  /** 故事名字；空串或 null = 清空 */
+  pref_story_name?: string | null;
   pref_custom_instructions?: string | null;
 }
 
@@ -103,6 +108,8 @@ export const PatchUserSettingsRequestSchema: z.ZodType<PatchUserSettingsRequest>
     pref_show_memory: z.boolean().optional(),
     pref_reply_styles: ReplyStylePreferencesSchema.optional(),
     pref_drive_mode: DriveModeIdSchema.optional(),
+    pref_narrative_person: NarrativePersonIdSchema.nullable().optional(),
+    pref_story_name: z.string().nullable().optional(),
     pref_custom_instructions: z.string().nullable().optional(),
   })
   .strict();

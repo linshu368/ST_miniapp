@@ -18,7 +18,7 @@ const mocks = vi.hoisted(() => ({
   resolveModel: vi.fn(),
   requireCard: vi.fn(),
   getGenerationConfig: vi.fn(),
-  getDisplayName: vi.fn(),
+  getStoryName: vi.fn(),
   fetchStoryMemoryConfig: vi.fn(),
   readStoryMemory: vi.fn(),
   readSnapshots: vi.fn(),
@@ -66,7 +66,7 @@ vi.mock('../../infrastructure/repositories/MiniappUserSettingsRepository.js', ()
     async getGenerationContext() {
       return {
         config: await mocks.getGenerationConfig(),
-        displayName: await mocks.getDisplayName(),
+        displayName: await mocks.getStoryName(),
       };
     }
   },
@@ -88,6 +88,7 @@ vi.mock('../engine/index.js', () => ({
   buildPrompt: mocks.buildPrompt,
   fetchPlatformInstructions: mocks.fetchInstructions,
   selectDriveRules: () => ({ modeId: null, rules: '' }),
+  selectNarrativePerson: () => ({ personId: null, rules: '', reminder: '' }),
 }));
 
 vi.mock('../story-memory/config.js', () => ({
@@ -157,7 +158,7 @@ describe('runConversationTurn postprocess binding', () => {
       post_history_instructions: '',
     });
     mocks.getGenerationConfig.mockResolvedValue({});
-    mocks.getDisplayName.mockResolvedValue('Alice');
+    mocks.getStoryName.mockResolvedValue('Alice');
     mocks.fetchInstructions.mockResolvedValue({ instructions: {}, degraded: false });
     mocks.fetchStoryMemoryConfig.mockResolvedValue(DEFAULT_STORY_MEMORY_CONFIG);
     mocks.readStoryMemory.mockResolvedValue({

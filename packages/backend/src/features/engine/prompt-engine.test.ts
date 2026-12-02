@@ -38,6 +38,7 @@ const INSTRUCTIONS: EnginePlatformInstructions = {
   choiceRules: { on_first_two_turns: '选项完整', on_later_turns: '选项简洁', off: '选项关闭' },
   replyStyles: [],
   driveModes: null,
+  narrativePersons: null,
 };
 
 const SLOT_MODES: InstructionSlotModes = { choice: 'full' };

@@ -29,6 +29,8 @@ import {
   DEFAULT_VIP_TEXT_DISCOUNT_RATE,
   DEFAULT_WORD_COUNT_TIERS_CONFIG,
   DRIVE_MODE_OPTIONS_KEY,
+  DEFAULT_NARRATIVE_PERSON_CONFIG,
+  NARRATIVE_PERSON_CONFIG_KEY,
   FREE_ZONE_CONFIG_KEY,
   LlmPricingConfigSchema,
   STORY_MEMORY_CONFIG_KEY,
@@ -156,6 +158,12 @@ export const configMetadata: Record<
     description:
       '回复偏好最上方的「剧情模式」：用户选择剧情由谁推动。每档的名称和说明展示给用户；规则替换主体模板里的 {{DRIVE_RULES}}，模型每次只看到用户所选的一档，所以每档规则必须自成一体。未选择的用户使用默认档。',
     defaultValue: DEFAULT_DRIVE_MODES_CONFIG,
+  },
+  [NARRATIVE_PERSON_CONFIG_KEY]: {
+    label: '叙述人称',
+    description:
+      '回复偏好里的「人称」：第一人称 / 第三人称，用户可以都不选（不选 = 不注入，与以前一样）。按钮名展示给用户；规则替换主体模板里的 {{PERSON_RULES}}，末尾提醒替换 {{PERSON_REMINDER}}，没选时两处都为空。规则里可用 {{user}} 指代玩家的名字（偏好里填的名字，没填用 TG 名）。停用某项后，选过它的用户视为没选。',
+    defaultValue: DEFAULT_NARRATIVE_PERSON_CONFIG,
   },
   [FREE_ZONE_CONFIG_KEY]: {
     label: '畅聊（免费模型）',

@@ -105,7 +105,7 @@ async function readOwnedDetail(
   diagnostic: ReturnType<typeof detailDiagnostics>
 ) {
   const owner = diagnostic.measure('owner', () => sessions.requireSession(sessionId, userId));
-  const names = diagnostic.measure('settings', () => settings.getDisplayName(userId));
+  const names = diagnostic.measure('settings', () => settings.getStoryName(userId));
   const content = owner.then(async (session) => {
     signal.throwIfAborted();
     const opening = diagnostic.measure('opening', () =>

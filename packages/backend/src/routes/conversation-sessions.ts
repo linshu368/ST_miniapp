@@ -65,7 +65,7 @@ export function registerConversationCreate(
       try {
         const [created, displayName] = await Promise.all([
           sessions.createSession(dbUser.id, characterId),
-          settings.getDisplayName(dbUser.id),
+          settings.getStoryName(dbUser.id),
         ]);
         bindBusinessContext({ session_id: created.session.id });
         log.biz.info(
@@ -133,7 +133,7 @@ export function registerConversationList(
           offset,
           ...filters,
         }),
-        settings.getDisplayName(dbUser.id),
+        settings.getStoryName(dbUser.id),
         wantsSummary ? readFolderSummary(folders, dbUser.id, request.log) : null,
       ]);
 
@@ -195,7 +195,7 @@ export function registerConversationUpdate(
             ...(body.pinned === undefined ? {} : { pinned: body.pinned }),
             ...(hasFolder ? { folderId: body.folder_id ?? null } : {}),
           }),
-          settings.getDisplayName(dbUser.id),
+          settings.getStoryName(dbUser.id),
         ]);
         return reply.send(
           ok<UpdateConversationData>({

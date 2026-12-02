@@ -64,7 +64,7 @@ export async function loadStoryContext(job: {
 }) {
   const [card, displayName] = await Promise.all([
     characters().requireCard(job.characterId, job.userId, job.sessionId),
-    userSettings().getDisplayName(job.userId),
+    userSettings().getStoryName(job.userId),
   ]);
   return { userName: displayName, charName: card.name };
 }

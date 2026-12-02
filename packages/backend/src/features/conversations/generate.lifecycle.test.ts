@@ -67,6 +67,7 @@ vi.mock('../engine/index.js', () => ({
   fetchPlatformInstructions: async () => ({ degraded: false, instructions: {} }),
   buildPrompt: mocks.buildPrompt,
   selectDriveRules: () => ({ modeId: null, rules: '' }),
+  selectNarrativePerson: () => ({ personId: null, rules: '', reminder: '' }),
 }));
 vi.mock('../generation/index.js', () => ({
   execute: mocks.execute,

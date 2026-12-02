@@ -20,7 +20,13 @@ import type {
   RegenerateRequest,
   SendMessageRequest,
 } from '@miniapp/shared';
-import { fail, ok, PatchGenerationConfigRequestSchema, toPublicDriveModes } from '@miniapp/shared';
+import {
+  fail,
+  ok,
+  PatchGenerationConfigRequestSchema,
+  toPublicDriveModes,
+  toPublicNarrativePersons,
+} from '@miniapp/shared';
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply } from 'fastify';
 import {
   createReplyStreamSink,
@@ -36,6 +42,7 @@ import { prepareConversationAdmission } from '../features/conversations/turn-pre
 import {
   fetchPlatformInstructions,
   toPublicWordCountTiersFromEngine,
+  type PlatformInstructionsSnapshot,
 } from '../features/engine/platform-instructions.js';
 import { ChatSessionRepository } from '../infrastructure/repositories/ChatSessionRepository.js';
 import { requestLogger, type RequestLogger } from '../lib/logger.js';
@@ -167,13 +174,12 @@ export function registerConversationGetConfig(
       const word_count_tiers = toPublicWordCountTiersFromEngine(
         platform.instructions.wordCountTiers
       );
-      const driveModes = platform.instructions.driveModes;
       return reply.send(
         ok<GetGenerationConfigData>({
           config,
           word_count_tiers,
           reply_style_options,
-          ...(driveModes ? { drive_modes: toPublicDriveModes(driveModes) } : {}),
+          ...publicOptionCatalogs(platform),
         })
       );
     }
@@ -213,6 +219,10 @@ export function registerConversationPatchConfig(
       if ('pref_show_memory' in body) patch.pref_show_memory = body.pref_show_memory;
       if ('pref_reply_styles' in body) patch.pref_reply_styles = body.pref_reply_styles;
       if ('pref_drive_mode' in body) patch.pref_drive_mode = body.pref_drive_mode;
+      if ('pref_narrative_person' in body) {
+        patch.pref_narrative_person = body.pref_narrative_person;
+      }
+      if ('pref_story_name' in body) patch.pref_story_name = body.pref_story_name;
       if ('pref_custom_instructions' in body) {
         patch.pref_custom_instructions = body.pref_custom_instructions;
       }
@@ -241,17 +251,25 @@ export function registerConversationPatchConfig(
       const word_count_tiers = toPublicWordCountTiersFromEngine(
         platform.instructions.wordCountTiers
       );
-      const driveModes = platform.instructions.driveModes;
       return reply.send(
         ok<PatchGenerationConfigData>({
           config,
           word_count_tiers,
           reply_style_options,
-          ...(driveModes ? { drive_modes: toPublicDriveModes(driveModes) } : {}),
+          ...publicOptionCatalogs(platform),
         })
       );
     }
   );
+}
+
+/** 剧情模式与叙述人称的公开目录；未配置的不下发，前端据此隐藏对应栏目。 */
+function publicOptionCatalogs(platform: PlatformInstructionsSnapshot) {
+  const { driveModes, narrativePersons } = platform.instructions;
+  return {
+    ...(driveModes ? { drive_modes: toPublicDriveModes(driveModes) } : {}),
+    ...(narrativePersons ? { narrative_persons: toPublicNarrativePersons(narrativePersons) } : {}),
+  };
 }
 
 /** 发消息与重生成只差一个 mode，收口逻辑（402 / 502 / 流内错误）完全一样 */
