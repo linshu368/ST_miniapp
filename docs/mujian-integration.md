@@ -67,7 +67,6 @@ pnpm -r typecheck
 pnpm --filter @miniapp/shared test
 # 不可连接的本机占位地址用于现有单元测试初始化；不加载线上配置。
 DATABASE_URL=postgresql://127.0.0.1:1/mujian_unit NODE_ENV=test pnpm --filter @miniapp/backend test
-bash scripts/test-mujian-entry-local.sh
 pnpm --filter @miniapp/ui-tests exec playwright test -c playwright.mujian.config.ts
 pnpm --filter @miniapp/frontend build
 ```

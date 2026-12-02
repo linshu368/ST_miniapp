@@ -7,6 +7,7 @@ import { createChatFeedbackFixture } from './chat-feedback.js';
 import { createChatFolderFixture, makeFolderSessionSamples } from './chat-folders.js';
 import { createGrowthPromptFixture } from './growth-prompts.js';
 import { createMessageCenterFixture } from './message-center.js';
+import { createNovelFixture, NOVEL_LOCKED, NOVEL_NOT_FOUND } from './novels.js';
 import { createChatToolsFixture } from './chat-tools.js';
 import { createMemoryPanelFixture, MemoryPanelFailure } from './memory-panel.js';
 import { randomUUID } from 'node:crypto';
@@ -209,6 +210,24 @@ export function createPreviewServer(apiPort: number, appPort: number) {
   const canClaimCheckin = () =>
     !claimedAt || Date.now() >= Date.parse(getNextDailyCheckinAt(claimedAt));
   let epoch = 0;
+  // 回复停住直到测试放行（POST /__preview/reply）：reply-tour 场景默认停住，其他场景可由 { hold: true } 打开。
+  // 让「离开时还在写」这类断言不受开发模式现编译页面的快慢影响。
+  let holdingReplies = false;
+  let holdCapMs = 60_000;
+  let releaseReplies: () => void = () => {};
+  let repliesReleased: Promise<void> = Promise.resolve();
+  const holdReplies = (capMs: number) => {
+    holdingReplies = true;
+    holdCapMs = capMs;
+    repliesReleased = new Promise((resolve) => {
+      releaseReplies = resolve;
+    });
+  };
+  const letRepliesGo = () => {
+    holdingReplies = false;
+    releaseReplies();
+    repliesReleased = Promise.resolve();
+  };
   let favoriteIds = new Set<string>();
   const characterLikes = new Set<string>();
   const characterComments = new Map<string, CharacterComment[]>();
@@ -308,6 +327,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
   const chatFolders = createChatFolderFixture();
   const growthPrompts = createGrowthPromptFixture();
   const messageCenter = createMessageCenterFixture();
+  const novels = createNovelFixture();
   const memoryPanel = createMemoryPanelFixture();
   const chatTools = createChatToolsFixture();
   let messageLikeFailureDelivered = false;
@@ -391,6 +411,9 @@ export function createPreviewServer(apiPort: number, appPort: number) {
             ? 1
             : 0;
     epoch += 1;
+    letRepliesGo();
+    // 人工预览时 25 秒后自己写完，够走完一遍引导；用例要精确控制时显式 { hold: true }
+    if (next === 'reply-tour') holdReplies(25_000);
     for (const stream of streams) stream.end();
     streams.clear();
     data = makeData(api, next.startsWith('lobby-rotation') ? lobbyCardCount : 18);
@@ -505,6 +528,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
     chatFolders.reset();
     growthPrompts.reset();
     messageCenter.reset();
+    novels.reset(next);
     memoryPanel.reset(next);
     chatTools.reset();
     messageLikeFailureDelivered = false;
@@ -782,6 +806,14 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         }
         reset(requested, count);
         json(res, 200, { scenario });
+        return;
+      }
+      if (path === '/__preview/reply' && method === 'POST') {
+        const hold =
+          typeof body === 'object' && body !== null && 'hold' in body && body.hold === true;
+        if (hold) holdReplies(60_000);
+        else letRepliesGo();
+        ok(res, { holding: hold });
         return;
       }
       if (path === '/__preview/lobby' && method === 'POST') {
@@ -1141,6 +1173,25 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         ok(res, growthResult);
         return;
       }
+      if (path.startsWith('/api/novels/')) {
+        if (scenario === 'novels-error' && path === '/api/novels/feed') {
+          fail(res, 503, 'SERVICE_UNAVAILABLE', '暂时没能加载，请稍后重试');
+          return;
+        }
+        const novelResult = novels.handle(method, path, url, body);
+        if (novelResult === NOVEL_NOT_FOUND) {
+          fail(res, 404, 'NOT_FOUND', '这本书已下架');
+          return;
+        }
+        if (novelResult === NOVEL_LOCKED) {
+          fail(res, 403, 'NOVEL_LOCKED', '开通 VIP 或解锁后继续阅读');
+          return;
+        }
+        if (novelResult !== undefined) {
+          ok(res, novelResult);
+          return;
+        }
+      }
       const messageResult = messageCenter.handle(method, path, url, body, scenario);
       if (messageResult !== undefined) {
         ok(res, messageResult);
@@ -1151,7 +1202,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
           enabled: true,
           title: '官方社群',
           description: '交流灵感，领取奖励',
-          reward_credits: scenario === 'growth-community' ? 500 : 100,
+          reward_days: 3,
           telegram_url: 'https://t.me/preview_community',
           fallback_handle: '@preview_community',
           claim_status:
@@ -2339,19 +2390,17 @@ export function createPreviewServer(apiPort: number, appPort: number) {
           await delay(150);
           if (parsed.thinking_enabled !== false || keepsThinking)
             write({ type: 'reasoning', text: '沿着当前故事线，准备一个自然的回应。' });
-          await delay(
-            scenario === 'chat-slow' || scenario === 'chat-surplus-fallback'
-              ? 2200
-              : scenario === 'chat-late-first-token'
-                ? 2500
-                : 700
-          );
-          if (
-            currentEpoch !== epoch ||
-            res.destroyed ||
-            res.writableEnded ||
-            message.status !== 'streaming'
-          ) {
+          await (holdingReplies
+            ? Promise.race([repliesReleased, delay(holdCapMs)])
+            : delay(
+                scenario === 'chat-slow' || scenario === 'chat-surplus-fallback'
+                  ? 2200
+                  : scenario === 'chat-late-first-token'
+                    ? 2500
+                    : 700
+              ));
+          // 与真实后端一致：浏览器离开（断流）不终止生成，只有取消 / 重置才停
+          if (currentEpoch !== epoch || message.status !== 'streaming') {
             if (!res.writableEnded) res.end();
             return;
           }
@@ -2369,7 +2418,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
               '旅人轻轻合上地图，',
               '把下一步的选择留给你。',
             ]) {
-              if (res.destroyed || currentEpoch !== epoch || message.status !== 'streaming') break;
+              if (currentEpoch !== epoch || message.status !== 'streaming') break;
               message.content += text;
               write({ type: 'delta', text });
               await delay(170);

@@ -122,6 +122,19 @@ describe('story memory compression on Surplus', () => {
     expect(body).not.toHaveProperty('provider_order');
   });
 
+  it('lets the condense call raise the token and time limits for its thinking', async () => {
+    upstream.forward.mockResolvedValue(streamed(['archive']));
+    const result = await compressStoryMemory({
+      ...input,
+      reasoningEffort: 'low',
+      timeoutMs: 360_000,
+      maxOutputTokens: 24_000,
+    });
+    const body = JSON.parse(upstream.forward.mock.calls[0]![0].body);
+    expect(body).toMatchObject({ max_tokens: 24000, reasoning: { effort: 'low' } });
+    expect(result.diagnostics).toMatchObject({ max_output_tokens: 24000, timeout_ms: 360_000 });
+  });
+
   it('keeps the old shape when not pinned and no effort is configured', async () => {
     upstream.forward.mockResolvedValue(streamed(['archive']));
     await compressStoryMemory({

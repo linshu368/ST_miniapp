@@ -16,6 +16,7 @@
     "lint:imports": "eslint --no-eslintrc -c .eslintrc.json 'packages/*/src/**/*.{ts,tsx}' --rule '{}' --no-inline-config",
     "lint:legacy": "node scripts/check-legacy-references.mjs",
     "lint:migrations": "node scripts/check-migration-filenames.mjs",
+    "migrations:stale-tests": "node scripts/list-stale-migration-tests.mjs",
     "lint:db-contract": "node scripts/db-contract-lint.mjs",
     "lint:complexity": "node scripts/complexity-budget.mjs check",
     "lint:backend-logging": "node scripts/check-backend-logging.mjs",
@@ -33,7 +34,6 @@
     "format:check": "prettier --check .",
     "prepare": "husky",
     "test:lobby-ranking": "pnpm --filter @miniapp/backend test:lobby-ranking",
-    "test:lobby-deep-experience": "bash scripts/test-character-deep-experience-migration.sh",
     "admin": "node packages/admin-cli/bin/mijing-admin.mjs",
     "preview:ui:web": "pnpm --filter @miniapp/ui-tests preview:web",
     "test:ui:web": "pnpm --filter @miniapp/ui-tests test:ui:web"

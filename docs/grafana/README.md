@@ -26,6 +26,7 @@
 
 - **成本** = 这一轮全部上游调用之和：首发（含并发其余几路）、竞速落败或被取消的、首字兜底、出字后重写。
 - **模型**按用户选的：付费是目录模型，畅聊是候选。
+- **平台**是这一轮首发那一路的上游平台（`analytics.chat_turn_costs.platform`，20261127_chat_cost_platform.sql 起），按模型的表和两张走势图都按「平台 · 模型」分开，付费同名模型（如 Surplus 与 OpenRouter 的 1017）不再混在一起；顶部原「平台」筛选实为付费 / 畅聊，已改名「栏目」。
 - 金额一律美元；人民币来源按固定汇率 1 美元 = 7.2 元，目前聊天没有人民币来源。
 
 **数据来源**
@@ -87,7 +88,7 @@
 
 源：`20261026_grafana_light_core.sql`、本目录JSON。JSON数据源`${DS_POSTGRES}`发布时绑定现有生产只读数据源`fg1oltvmm56v4b`。
 
-真实本地PG测试：`bash scripts/test-grafana-light-core-local.sh`。验证聚合、北京日界、原型号、缺报/0、支付和星尘分离、失败原子性、权限和同批SQL超时。
+真实本地PG测试：`bash scripts/test-grafana-light-core-local.sh`（迁移已在生产执行，脚本 2026-11-30 删除，需要时按 Git 历史取回）。验证聚合、北京日界、原型号、缺报/0、支付和星尘分离、失败原子性、权限和同批SQL超时。
 
 TEST与生产依次通过Database Migration workflow执行单文件。迁移只建轻量对象并退出旧job，不做全历史回填，新job首次关闭。以调用方5秒上限逐天引导近14天，生产当天必须通过实测后才能启用`grafana_core_recent_30m`。缓存和看板读取验证后发布。旧看板/cron定义保存在本次执行环境`/private/tmp/*-before-light.json`与`st-grafana-legacy-cron-backup.json`，不包含密钥/业务行。
 

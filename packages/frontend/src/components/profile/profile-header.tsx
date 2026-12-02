@@ -1,12 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { Bell, Crown, Moon, Pencil, Sun } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Bell, Crown, Moon, Sun } from 'lucide-react';
 
 import { ProfileAvatar } from '@/components/profile/profile-avatar';
-import { Input } from '@/components/ui/input';
-import { usePatchUserSettingsMutation } from '@/lib/api/settings';
 import { useThemeStore } from '@/stores/theme-store';
 import { useUserProfileStore } from '@/stores/user-profile-store';
 import { useProductAuth } from '@/lib/auth/session';
@@ -43,65 +40,13 @@ export function ProfileHeader({
   const displayName = useUserProfileStore((s) => s.displayName);
   const account = useProductAuth((s) => s.session);
   const photoUrl = useUserProfileStore((s) => s.photoUrl);
-  const setDisplayName = useUserProfileStore((s) => s.setDisplayName);
-  // 显示名和头像已有本地 profile store；只有打开头像菜单才需要读取服务端来源设置。
-  const patchSettings = usePatchUserSettingsMutation();
-  const [isEditing, setIsEditing] = useState(false);
-  const [draft, setDraft] = useState('');
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (isEditing) {
-      inputRef.current?.focus();
-      inputRef.current?.select();
-    }
-  }, [isEditing]);
-
-  const commit = () => {
-    const next = draft.trim();
-    setDisplayName(next);
-    patchSettings.mutate({ display_name: next || null });
-    setIsEditing(false);
-  };
 
   return (
     <header className="relative z-20 flex items-center gap-3.5 px-1 pb-6">
       <ProfileAvatar displayName={displayName} photoUrl={photoUrl} vipActive={vipActive} />
       <div className="min-w-0 flex-1">
-        {isEditing ? (
-          <Input
-            ref={inputRef}
-            type="text"
-            value={draft}
-            maxLength={32}
-            onChange={(event) => setDraft(event.target.value)}
-            onBlur={commit}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                commit();
-              } else if (event.key === 'Escape') {
-                event.preventDefault();
-                setIsEditing(false);
-              }
-            }}
-            className="h-11 min-w-0 bg-card text-lg font-bold"
-            aria-label="编辑显示名"
-          />
-        ) : (
-          <button
-            type="button"
-            onClick={() => {
-              setDraft(displayName);
-              setIsEditing(true);
-            }}
-            className="flex min-h-11 max-w-full items-center gap-2 rounded-lg text-left text-lg font-semibold tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            aria-label="编辑显示名"
-          >
-            <span className="truncate">{displayName || '设置昵称'}</span>
-            <Pencil className="size-3 shrink-0 text-muted-foreground/70" aria-hidden />
-          </button>
-        )}
+        {/* 名字只在对话页的回复偏好里改（故事名字）；这里只展示，不提供编辑入口。 */}
+        <p className="truncate text-lg font-semibold tracking-tight">{displayName}</p>
         <div className="flex min-w-0 items-center gap-2">
           {vipActive ? (
             <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-primary/25 bg-primary/10 px-1.5 py-0.5 text-[9px] font-bold text-primary">

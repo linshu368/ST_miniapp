@@ -1,6 +1,9 @@
 /**
  * 模型调用成本补查任务：每 10 分钟给 ops.llm_calls 里还没定成本的调用（收费轮与畅聊、首发与兜底）补上成本。
  * 规则见 call-cost-rules.ts；每轮总成本见视图 analytics.llm_turn_costs。
+ * 查到的 OpenRouter 生成记录 / Surplus 请求记录里有实际供应商，顺带填进空的 provider_name：
+ * 超时、落败的那一路当场不知道走的哪家，只能事后查（看板「聊天｜02」按供应商拆兜底成功率）；
+ * Surplus 交付那一路金额早已写好、供应商多半空着，另查一次只补供应商。
  *
  * 只写成本相关列且只改 cost_source 仍为空的行：Surplus 记录函数、元数据补齐（sync-job）先写的，这里不覆盖。
  * 外部接口拿不到就本轮跳过，下一轮再补；OpenRouter 查询次数记在 ops.llm_cost_jobs（kind = call_cost）。
@@ -12,7 +15,13 @@ import { runObservedJob } from '../../platform/observability/jobs.js';
 import { openRouterModelsClient } from '../../platform/openrouter-models.js';
 import { fetchGenerationData, type GenerationData } from './openrouter-metadata.js';
 import { settleRelayCallCosts } from './relay-call-costs.js';
-import { lookupSurplusCallCosts, type SurplusCostRow } from './surplus-call-costs.js';
+import {
+  fillProviderNames,
+  fillSurplusDeliveredProviders,
+  lookupSurplusCallCosts,
+  type SurplusCostRow,
+  type SurplusLookupResult,
+} from './surplus-call-costs.js';
 import {
   KNOWN_SOURCE_BY_PROVIDER,
   OPENROUTER_MAX_ATTEMPTS,
@@ -48,8 +57,10 @@ interface PendingRow {
 
 export interface CallCostDeps {
   fetchGeneration(id: string): Promise<GenerationData | null>;
-  /** 不代表 attempt 的 Surplus 调用按请求号补查（默认查 Surplus 请求记录） */
-  lookupSurplus?(rows: SurplusCostRow[]): Promise<number>;
+  /** 没人写金额的 Surplus 调用按请求号补查（默认查 Surplus 请求记录） */
+  lookupSurplus?(rows: SurplusCostRow[]): Promise<SurplusLookupResult>;
+  /** 已有金额的 Surplus 交付调用补供应商（默认查 Surplus 请求记录），返回写上的条数 */
+  fillSurplusDelivered?(now: number): Promise<number>;
   /** OpenRouter 模型目录（进程内缓存 15 分钟），取输入单价 */
   modelPrices(): Promise<readonly PricedModel[]>;
   now(): number;
@@ -102,20 +113,33 @@ function openRouterCost(data: GenerationData | null) {
   };
 }
 
-async function lookupOpenRouter(rows: PendingRow[], deps: CallCostDeps): Promise<number> {
+function openRouterProvider(data: GenerationData | null): string | null {
+  if (!data || data.error || typeof data.provider_name !== 'string') return null;
+  return data.provider_name.trim().slice(0, 128) || null;
+}
+
+async function lookupOpenRouter(
+  rows: PendingRow[],
+  deps: CallCostDeps
+): Promise<{ found: number; providers: number }> {
   const lookups = rows.slice(0, OPENROUTER_PER_RUN);
   const found: Array<{ id: string; costUsd: string; prompt: string; completion: string }> = [];
+  const providers: Array<{ id: string; name: string }> = [];
   const missed: string[] = [];
   let next = 0;
   const worker = async () => {
     while (next < lookups.length) {
       const row = lookups[next++]!;
-      const cost = openRouterCost(await deps.fetchGeneration(row.generation_id!));
+      const data = await deps.fetchGeneration(row.generation_id!);
+      const provider = openRouterProvider(data);
+      if (provider) providers.push({ id: row.id, name: provider });
+      const cost = openRouterCost(data);
       if (cost) found.push({ id: row.id, ...cost });
       else missed.push(row.id);
     }
   };
   await Promise.all(Array.from({ length: Math.min(4, lookups.length) }, worker));
+  await fillProviderNames(providers);
   if (found.length) {
     await prisma.$executeRaw`
       UPDATE ops.llm_calls l
@@ -139,7 +163,7 @@ async function lookupOpenRouter(rows: PendingRow[], deps: CallCostDeps): Promise
       ON CONFLICT (call_id) DO UPDATE
         SET attempts = least(j.attempts + 1, ${OPENROUTER_MAX_ATTEMPTS}::int), updated_at = now()
         WHERE j.kind = 'call_cost'`;
-  return found.length;
+  return { found: found.length, providers: providers.length };
 }
 
 interface EstimateInput {
@@ -228,6 +252,7 @@ export async function settleCallCosts(deps: CallCostDeps = defaultDeps) {
   const looked = await lookupOpenRouter(by.lookup, deps);
   const surplusRows = by.surplus_lookup.map((row) => ({ id: row.id, requestId: row.request_id! }));
   const surplusLooked = await (deps.lookupSurplus ?? lookupSurplusCallCosts)(surplusRows);
+  const deliveredFilled = await (deps.fillSurplusDelivered ?? fillSurplusDeliveredProviders)(now);
   const estimation = await estimate(
     by.estimate.map((row) => row.id),
     deps
@@ -238,8 +263,12 @@ export async function settleCallCosts(deps: CallCostDeps = defaultDeps) {
   return {
     pending: pending.length,
     known: by.known.length,
-    looked,
-    surplus_looked_count: surplusLooked,
+    looked: looked.found,
+    surplus_looked_count: surplusLooked.found,
+    // 本轮写上实际供应商的调用数（OpenRouter 生成记录 + Surplus 请求记录）
+    provider_filled_count: looked.providers + surplusLooked.providers + deliveredFilled,
+    // 其中 Surplus 交付那一路（金额早已写好、只补供应商）
+    surplus_delivered_provider_count: deliveredFilled,
     estimated: estimation.estimated,
     unavailable: unavailable.length + estimation.unpriced,
     // OpenRouter 模型目录取不到：待估调用整批留到下一轮

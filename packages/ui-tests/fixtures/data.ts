@@ -6,6 +6,7 @@ import {
   ImagePlazaWorkSchema,
   PlazaVideoWorkSchema,
   PublicDriveModesSchema,
+  PublicNarrativePersonsSchema,
   toPublicWordCountTiers,
   UserGenerationConfigSchema,
   UserSettingsSchema,
@@ -22,6 +23,7 @@ import {
 import { FREE_ZONE_SCENARIOS } from './free-zone.js';
 import { MEMORY_PANEL_SCENARIOS } from './memory-panel.js';
 import { MESSAGE_CENTER_SCENARIOS } from './message-center.js';
+import { NOVEL_SCENARIOS } from './novels.js';
 
 export const IDS = {
   character: '10000000-0000-4000-8000-000000000001',
@@ -237,7 +239,13 @@ export const scenarios = {
   'vip-error': { label: '权益暂不可读', description: '不展示未经确认的会员收益', path: '/profile' },
   'growth-community': {
     label: '增长弹窗 · 进群',
-    description: '累计 13 轮，聊天页弹出进群礼券；点主按钮后社群入口改报已领取，回到页面提示到账',
+    description:
+      '累计 13 轮，聊天页弹出进群送畅聊礼券；点主按钮后社群入口改报已领取，回到页面提示「免费畅聊 +3 天」',
+    path: `/chat/${IDS.character}?session=${IDS.session}&from=chats`,
+  },
+  'growth-community-trial-ended': {
+    label: '增长弹窗 · 体验结束进群',
+    description: '新人体验刚结束：弹「免费畅聊已结束，加入官方群再送 3 天」',
     path: `/chat/${IDS.character}?session=${IDS.session}&from=chats`,
   },
   'growth-vip': {
@@ -285,6 +293,14 @@ export const scenarios = {
   'free-zone-vip-offer': { ...FREE_ZONE_SCENARIOS['free-zone-vip-offer'], path: '/profile' },
   'free-zone-vip-member': { ...FREE_ZONE_SCENARIOS['free-zone-vip-member'], path: '/profile' },
   messages: { ...MESSAGE_CENTER_SCENARIOS.messages, path: '/profile/messages' },
+  novels: { ...NOVEL_SCENARIOS.novels, path: '/novels' },
+  'novels-paywall': { ...NOVEL_SCENARIOS['novels-paywall'], path: '/novels' },
+  'novels-error': { ...NOVEL_SCENARIOS['novels-error'], path: '/novels' },
+  'reply-tour': {
+    label: '后台回复引导',
+    description: '累计 12 轮、等回复 1.5 秒后手把手教一次离开对话；回复 25 秒后写完（用例可停住）',
+    path: `/chat/${IDS.character}?session=${IDS.session}&from=discover`,
+  },
   'memory-panel': {
     ...MEMORY_PANEL_SCENARIOS['memory-panel'],
     path: `/chat/${IDS.character}?session=${IDS.session}&from=discover`,
@@ -555,6 +571,8 @@ export function makeData(api: string, characterCount = 18) {
       pref_show_memory: false,
       pref_reply_styles: {},
       pref_drive_mode: 'active',
+      pref_narrative_person: 'first',
+      pref_story_name: null,
       pref_custom_instructions: null,
     }),
     word_count_tiers: toPublicWordCountTiers(DEFAULT_WORD_COUNT_TIERS_CONFIG),
@@ -575,6 +593,12 @@ export function makeData(api: string, characterCount = 18) {
         { id: 'novel', ui_label: '替我演', description: '你只管定方向，连你的戏份也一起写好。' },
       ],
       default_mode_id: 'active',
+    }),
+    narrative_persons: PublicNarrativePersonsSchema.parse({
+      options: [
+        { id: 'first', ui_label: '第一人称' },
+        { id: 'third', ui_label: '第三人称' },
+      ],
     }),
     reply_style_options: [
       { id: 'style-dialogue', name: '角色多说话', description: '以角色对白为主，减少环境旁白。' },

@@ -203,6 +203,7 @@ test('@web-auth @surface-policy 动态 TabBar 裁剪与路由守卫（redirect �
     'page'
   );
   await expect(nav.getByRole('link', { name: '我的', exact: true })).toBeVisible();
+  await expect(nav.getByRole('link', { name: '小说', exact: true })).toHaveCount(0);
   await expect(nav.getByRole('link', { name: '剧场', exact: true })).toHaveCount(0);
   await expect(nav.getByRole('link', { name: '创作', exact: true })).toHaveCount(0);
   await expectMobileLayout(page);

@@ -330,6 +330,10 @@ v1 是旧 bot `SimplePromptEngine` 的忠实移植，最终形状：
 
 剧情模式目录存储在 `runtime_config.drive_mode_options`（shared `DriveModesConfigSchema`：1–8 档，每档 id/名称/说明/规则/启停/排序，另有默认档）。主体模板用 `{{DRIVE_RULES}}` 标出注入位置，引擎按用户 `miniapp_user_settings.pref_drive_mode` 取档（未选、停用、未知 id 回落默认档），模型每次只看到一档；目录缺失或损坏时注入 shared `FALLBACK_DRIVE_RULES`（等同上线前的防抢话）。模式已配置而模板缺占位符时记 `engine.drive_slot_missing` 并置 degraded。替换顺序：回复风格 marker → `{{DRIVE_RULES}}` → 固定占位符 → 用户手写偏好。generation-config API 只公开启用档位的 id/名称/说明；PATCH 只接受启用档位。每轮实际档位写入 `experience.chat_history.rich_reply_metadata.drive_mode`。迁移 `20261117_drive_mode.sql` 须先 TEST 后 Production，再部署消费者，最后发布运营配置；回滚先回滚主体模板，再回退代码。
 
+叙述人称目录存储在 `runtime_config.narrative_person_config`（shared `NarrativePersonConfigSchema`：1–4 项，每项 id/按钮名/规则/末尾提醒/启停/排序，**没有默认项**）。用户在回复偏好里可选第一或第三人称，也可都不选；选择存 `app_core.user_preferences.pref_narrative_person`。主体模板用 `{{PERSON_RULES}}`、`{{PERSON_REMINDER}}` 标出位置；没选、所选已停用或目录缺失/损坏时两处都替换为空（与上线前一致）。选了而模板缺 `{{PERSON_RULES}}` 时规则追加到平台规则末尾并记 `engine.person_slot_missing`；目录损坏记 `engine.narrative_person_degraded`。替换顺序：回复风格 marker → `{{DRIVE_RULES}}` → 人称两处 → 固定占位符 → 用户手写偏好。每轮人称只记在 `conversation.instruction_slots.resolved.narrativePerson` 日志里。
+
+故事里的 `{{user}}`（生成、长期记忆压缩、会话详情/列表/新建/分支的占位替换、前端 markdown 兜底）统一按 **`user_preferences.pref_story_name`（回复偏好里的「名字」，全局） > TG first_name > TG username > 「你」** 解析（`resolveStoryName` / `getStoryName`）。「我的」页公开昵称 `users.display_name` 同时是作者署名，不再进入故事。迁移 `20261202_narrative_person.sql` 把昵称与 TG 名不同的用户的昵称回填为故事名字，保持其称呼不变。
+
 ### 4.4.1 AI 回复后处理与展示
 
 后处理不改变模型输入、生成计费或原始回复正文。模型输出协议以 `packages/shared/src/rich-reply-protocol.ts` 为唯一版本化事实源：固定 choices/status/memory 与中文引号对白先由 shared 解析为可信结构化 slot；原始回复不回写，已识别的畸形模块安全降级，边界不明确时保留原文；运营规则只处理其余文本。Admin 编辑的是版本化 source；Backend 发布时在可终止 Worker 中编译，并把 source 与 compiled artifact 原子写入 `app_core.text_postprocess_versions`。Frontend 与 Admin 的最终展示都复用 `@miniapp/reply-renderer`，renderer 只消费已校验 artifact 和原文，不接触发布 API、数据库或 source compiler。
@@ -393,18 +397,9 @@ T9 专表 contract：`20261016_openrouter_chat_history_drop_legacy_aliases.sql` 
 
 **计费状态**：首版按次扣费（PR #293，迁移 101/102）2026-08-28 整体 revert（PR #298），test 库用 `104_rollback_voice_billing.sql` 清理（生产从未执行 101/102，**不要在生产跑 104**）。随后以 `105_voice_billing_atomic.sql` 重做：`billing.charge_voice_usage` RPC 在 Storage 已有可播 URL 之后、`markReady` 之前原子扣费，幂等键 `charge_key = audio_id`，结果写回 `chat_message_audio.credits_charged / debit_ledger_id / charged_at`。应用侧入口是 `features/voice/billing.ts`（`precheckVoiceCredits` / `settleVoiceGeneration`），与聊天 LLM 计费刻意平行、不共用 `applyLlmCharge`。**是否真扣**由 `runtime_config.voice_billing_enabled` 决定（`voice-billing-config.ts` 读七个 `voice_*` key，默认 `enabled: false`、15 星尘/次）；这些 key **不在 admin 的 managed key 清单里**，目前只能走迁移改。语音成功免费次数另由已发布 `feature_free_trial_limits.voice` 控制，和初级图片分开计数；失败释放预留，不计成功次数。超过上限后只扣充值钱包。
 
-### 4.7 角色回复图片（代码已落地，runtime 开关默认关）
+### 4.7 角色回复图片（已下线）
 
-| 方法 / 路径                                   | 职责                                     |
-| --------------------------------------------- | ---------------------------------------- |
-| `GET /api/v1/images/config`                   | 安全展示配置、价格、尺寸与提示           |
-| `GET /api/v1/conversations/:sessionId/images` | 会话内图片 current/latest 聚合与轮询恢复 |
-| `POST .../:messageId/image-description`       | DeepSeek 免费生成中文分镜描述            |
-| `POST .../:messageId/image`                   | 确认中文稿并创建 pending attempt（202）  |
-
-流水线：角色视觉锚点与回复资格校验 → 默认 DeepSeek 写稿或保留自定义中文稿 → `experience.chat_message_images` pending → `claim_chat_image_jobs` 租约领取 → DeepSeek 直译英文 → Grok/Liaobots（失败后以相同内容降级 Replicate Z）→ 下载 URL 的 HTTPS/私网/大小/MIME 防护 → Storage `miniapp-chat-images` → `billing.settle_image_generation` 原子扣款、ledger 与 current ready。provider 写请求不自动重投；Replicate 仅轮询同一个 prediction。余额竞争明确失败时删除对象，结算响应未知时保留对象和状态等待幂等对账。
-
-初级图片成功免费次数读取已发布 `feature_free_trial_limits.basic_image`，与语音隔离；高级图片没有免费额度，且非有效 VIP 时后端拒绝。已展示内容使用本次 attempt 快照，发起或重试按钮使用下一次可用额度。图片 runtime 开关仍默认关闭；真实 provider、Storage 与生产开放不因 VIP 验收通过而视为已打开。
+9-29 关闭，11-19 下线（代码、接口、任务函数、扣费函数与 15 个配置 key 删除，`20261119_db_reorg_retire_chat_images.sql`），11-30 删除只读归档表 `experience.chat_message_images` 与存储桶 `miniapp-chat-images`（`20261130_db_reorg_cleanup.sql`）。当时的扣费记录仍在 `billing.wallet_ledger`。图片生成走图片广场；原设计按 Git 历史取回。
 
 ### 4.8 VIP 会员、策略与到期提醒
 
@@ -419,6 +414,8 @@ T9 专表 contract：`20261016_openrouter_chat_history_drop_legacy_aliases.sql` 
 到期提醒脚本是 `packages/backend/src/scripts/send-vip-expiry-reminders.ts`。`--dry-run` 只计数。`--write` 还要求已发布 `vip_reminders_enabled` 恰好为 true。窗口是 Asia/Shanghai 的到期当天和提前 3 天，同一周期不重复插入。Railway development 的 `stminiapp-vip-reminder-cron` 以 `--write` 运行；production IaC 不声明该 Cron。消息详情是 `GET /api/notifications/:id`；`POST /api/notifications/read` 必须带具体 id，只提交 scope 会 400。历史通知正文不因续费改写。
 
 **畅聊按身份开放（2026-11-17）**：`free_zone_config.access`（默认关）打开后，福利期之外畅聊只对三类人开放（北京时间）：`trial_since` 之后注册的新用户注册起 `trial_hours` 小时；有效会员最近一次开通/续费（`billing.vip_purchase_grants.granted_at`）起 `vip_welcome_days` 天；有效会员每周 `vip_weekly` 窗口（默认周四 12:00 起 15 小时）。判定是纯函数 `features/free-zone/access.ts`，用户事实由 `access-facts.ts` 惰性读取（注册时间、最近开通），读失败临时放行并打 `free_zone.access_facts_failed`。对用户关闭时沿用原替换逻辑：选着免费模型的直接换成付费默认模型照常生成计费；前端在「免费 → 付费」那一轮前加分隔线（按 `ChatMessage.credits_per_turn` 推导，即已有的 `chat_history.deduction_rate`，0 为免费轮；切换原因不落库）。VIP 增长弹窗改为跟着畅聊走：试用/会员期间不弹，试用或福利期刚结束 → 被切到付费的下一轮后弹一次，会员畅聊日 → 非会员打开即弹；频次见 `access.prompt`（默认间隔 3 天、每 3 次停 30 天），仍复用 `record_growth_prompt_event` 的 `prompt='vip'` 记录。原「累计 50 轮」触发已去掉。
+
+**进群送畅聊（2026-12-02）**：官方社群入群奖励从 500 星尘改为 `access.community_days`（默认 3）天免费畅聊，`access` 打开时才生效。发放走 `features.grant_community_join_free_chat`（不碰钱包），起止落在 `features.community_reward_claims.free_chat_starts_at/ends_at`；起点 = `max(now, 此刻已开放且首尾相接的畅聊到期时间)`（体验、开通礼、福利期、畅聊日都算），由后端 `freeZoneCoveredUntil` 算好传入，所以体验期内进群不会吞掉体验。开通礼也顺延：在体验或进群畅聊期间开通，5 天从它们结束后开始（按开通时间之前已领的进群畅聊算）。access 判定把进群畅聊当作一段 `via='community'`；畅聊期间不弹 VIP，结束后弹一次 `community_ended`。进群弹窗除了 13 轮，新人体验刚结束（非会员、栏目已关）再弹一次 `context='trial_ended'`，不占 13 轮的 2 次额度。
 
 **畅聊候选派单方式（2026-11-26）**：候选的 `route_objective`（运营平台线上状态表「派单」列）留空时，首发走统一的 Surplus 头（reliability、价格带 100%，从最便宜的卖家起算）；设了 latency（首字优先）或 reliability，首发按它排序，并把价格带放到 `FREE_ZONE_WIDE_TOLERANCE_PCT`（10000%，Surplus 服务端会截到允许的上限），让折扣底线以上的卖家都参与排序；价格上限仍由这个候选的 `X-Min-Discount` 把关，钉住的供应商白名单不变。实现：`surplus-route.ts` 的 `freeZonePrimaryRoute`。
 
@@ -496,7 +493,6 @@ experience.chat_sessions  1 ─── N  experience.chat_history
 | 回复后处理版本快照 | `app_core.text_postprocess_versions` + `runtime_config` 正式指针                       | source/artifact 不可变；旧消息按自身版本展示，不按最新版本重解释  |
 | 回复后处理运营过程 | `admin` 草稿 / 发布请求 / 审计对象                                                     | Admin 是唯一权威写入入口；发布事务原子切换 runtime 指针           |
 | 语音消息           | `experience.chat_message_audio` + Storage `miniapp-chat-voice`                         | 每条 assistant 回复的 TTS 产物元数据                              |
-| 图片消息           | `experience.chat_message_images`（11-19 下线，只读归档）                               | 不再写入                                                          |
 | 图片广场作品       | `media_plaza.image_plaza_works` / `image_plaza_artifacts` + Storage `image-plaza`      | generated 与 seed 共用公开投影；source 字段仅内部可见             |
 | 图片广场本地点赞   | `media_plaza.image_plaza_likes`                                                        | 唯一决定公开 `like_count`，与来源热度隔离                         |
 | 用户生成配置       | `app_core.user_preferences`                                                            | 生成与语音偏好，每用户一行，无行 = 默认值                         |

@@ -9,9 +9,9 @@ import { DEFAULT_USER_DISPLAY_NAME } from '@miniapp/shared';
 import { getTelegramDefaultDisplayName, getTelegramPhotoUrl } from '@/lib/telegram/user';
 import { DEFAULT_USER_AVATAR_URL } from '@/lib/user-avatar';
 
-// 用户在 chat 内的"显示名"——也就是 markdown 管线 {{user}} 宏要替换成的字符串。
-// 优先级:用户在 profile 页的自定义 > Telegram first_name/username > DEFAULT_USER_DISPLAY_NAME
+// 「我的」页显示名:用户在 profile 页的自定义 > Telegram first_name/username > DEFAULT_USER_DISPLAY_NAME
 // 持久化:localStorage,key = 'st_miniapp_display_name'
+// 故事里的 {{user}} 另用 storyName:回复偏好里的名字 > Telegram 名,与服务端 resolveStoryName 同口径。
 
 const STORAGE_KEY = 'st_miniapp_display_name';
 
@@ -22,6 +22,10 @@ interface UserProfileState {
   photoUrl?: string;
   /** 是否用户手动设置过(true=覆盖了默认,false=跟随 telegram 默认) */
   hasCustomName: boolean;
+  /** 故事里称呼玩家的名字(markdown 的 {{user}});服务端偏好到达前先用 Telegram 名 */
+  storyName: string;
+  /** generation-config 返回后调用;null 表示没填,回落 Telegram 名 */
+  applyStoryName: (next: string | null | undefined) => void;
   /** 客户端首次进入页面时调用,从 telegram + localStorage 恢复状态 */
   hydrate: () => void;
   /** 用户在 profile 页改名时调用。空字符串 → 清除自定义,回退到 telegram 默认 */
@@ -59,15 +63,21 @@ export const useUserProfileStore = create<UserProfileState>((set) => ({
   displayName: DEFAULT_USER_DISPLAY_NAME,
   photoUrl: DEFAULT_USER_AVATAR_URL,
   hasCustomName: false,
+  storyName: DEFAULT_USER_DISPLAY_NAME,
   hydrate: () => {
     if (typeof window === 'undefined') return;
     const override = readOverride();
     const fallback = getTelegramDefaultDisplayName();
-    set({
+    set((state) => ({
       displayName: override ?? fallback,
       photoUrl: getTelegramPhotoUrl() ?? DEFAULT_USER_AVATAR_URL,
       hasCustomName: !!override,
-    });
+      // 偏好已先到时不覆盖
+      storyName: state.storyName === DEFAULT_USER_DISPLAY_NAME ? fallback : state.storyName,
+    }));
+  },
+  applyStoryName: (next) => {
+    set({ storyName: next?.trim() || getTelegramDefaultDisplayName() });
   },
   setDisplayName: (next) => {
     const trimmed = next.trim();

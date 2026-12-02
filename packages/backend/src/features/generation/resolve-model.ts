@@ -31,6 +31,7 @@ import { createAccessFactsLoader } from '../free-zone/access-facts.js';
 import { settleFreeZoneSelection, type SelectionReplacement } from '../free-zone/selection.js';
 import { createFreeZoneUsageLoader } from '../free-zone/usage-limit.js';
 import { buildFreeZoneResolvedModel } from '../free-zone/resolved-model.js';
+import { resolveExperimentDefaultFreeModelId } from '../free-zone/default-experiment.js';
 import { MiniappUserSettingsRepository } from '../../infrastructure/repositories/MiniappUserSettingsRepository.js';
 import { createLogger } from '../../lib/logger.js';
 import { VipStatusService } from '../vip/vip-status.js';
@@ -196,8 +197,12 @@ async function resolveFreeZoneTurn(input: {
   persistedModelId: string | null;
   limitSwitch: FreeZoneLimitSwitch | null;
 }> {
+  const expDefaultFreeModelId = await resolveExperimentDefaultFreeModelId(
+    input.userId,
+    input.persistedModelId
+  );
   const settled = await settleFreeZoneSelection({
-    persistedModelId: input.persistedModelId,
+    persistedModelId: input.persistedModelId ?? expDefaultFreeModelId,
     userId: input.userId,
     characterId: input.characterId,
     catalog: input.snapshot.catalog,
@@ -208,6 +213,18 @@ async function resolveFreeZoneTurn(input: {
     }),
     loadUsage: createFreeZoneUsageLoader(input.userId),
   });
+  if (
+    input.persistedModelId === null &&
+    !settled.replacement &&
+    settled.usable &&
+    settled.modelId
+  ) {
+    try {
+      await userSettings().correctSelectedModelId(input.userId, settled.modelId);
+    } catch {
+      // 首次默认畅聊写回失败不阻断本轮，后续目录接口会再写回。
+    }
+  }
   if (settled.replacement) {
     try {
       if (settled.modelId)

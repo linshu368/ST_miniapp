@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, ChevronLeft, PanelLeft } from 'lucide-react';
+import { ChevronDown, ChevronLeft, PanelLeft, Scan } from 'lucide-react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 
 import { FavoriteButton } from '@/components/characters/favorite-button';
@@ -11,6 +11,7 @@ import { modelCatalogKeys, useModelCatalogQuery } from '@/lib/api/models';
 import { freeZoneBoundaryDelay, isFreeZoneOpen, selectedFreeZoneModel } from '@/lib/free-zone';
 import { useChatEnrichReady } from './chat-entry-readiness';
 import { cn } from '@/lib/utils';
+import { useChatPureModeStore } from '@/stores/chat-pure-mode-store';
 
 import { ChatModelSwitcher } from './chat-model-switcher';
 
@@ -48,6 +49,13 @@ export function ChatTopBar({
   generating,
 }: ChatTopBarProps) {
   const [modelOpen, setModelOpen] = useState(false);
+  const pure = useChatPureModeStore((state) => state.enabled);
+  const summoned = useChatPureModeStore((state) => state.summoned);
+  const hidden = pure && !summoned;
+  // 纯净模式收起顶栏时，挂在顶栏里的引擎面板一起关掉，免得下次叫出时还开着。
+  useEffect(() => {
+    if (hidden) setModelOpen(false);
+  }, [hidden]);
   // 与聊天页同波：P0 会话优先；有 last-good 占位时可先展示标签。
   const enrichReady = useChatEnrichReady();
   const catalog = useModelCatalogQuery({ enabled: enrichReady || modelOpen, characterId });
@@ -80,13 +88,14 @@ export function ChatTopBar({
 
   return (
     <DialogPrimitive.Root open={modelOpen} onOpenChange={setModelOpen} modal={false}>
-      <header className="sticky top-0 z-20 border-b border-border/60 bg-background/95 px-2 py-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] shadow-[0_1px_12px_rgba(15,23,42,0.04)] backdrop-blur-xl group-data-[bg=on]/chat:bg-background/75 group-data-[bg=on]/chat:backdrop-blur-none">
+      <header className={headerClass(pure, hidden)}>
         <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1">
           <div className="flex items-center">
             <button
               type="button"
               onClick={onBack}
               aria-label={backLabel}
+              data-reply-tour="back"
               className="flex min-h-10 shrink-0 items-center gap-0.5 rounded-full px-1.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:scale-95"
             >
               <ChevronLeft className="size-4" strokeWidth={2.2} aria-hidden />
@@ -116,40 +125,88 @@ export function ChatTopBar({
           </div>
 
           <div className="flex shrink-0 items-center pr-1">
+            <PureModeToggle />
             <FavoriteButton characterId={characterId} variant="header" />
           </div>
         </div>
 
-        {/* 非模态 Radix 面板保留 Esc、焦点恢复与外部点击关闭，位置随 sticky 顶栏移动。 */}
-        <DialogPrimitive.Content
-          className="chat-scroll-area absolute inset-x-2 top-full mt-2 max-h-[min(70dvh,36rem)] overflow-y-auto overscroll-contain rounded-3xl border border-primary/25 bg-background p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] shadow-2xl outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-top-2 duration-150 motion-reduce:animate-none motion-reduce:transition-none sm:inset-x-0 sm:mx-auto sm:max-w-md"
-          onInteractOutside={(event) => {
-            // VIP 说明使用 Portal；在其内部交互不应卸载承载该弹窗的引擎面板。
-            if (
-              event.target instanceof Element &&
-              event.target.closest('[data-model-vip-dialog]')
-            ) {
-              event.preventDefault();
-            }
-          }}
-        >
-          <DialogPrimitive.Title className="text-[16px] font-bold text-foreground">
-            引擎选择
-          </DialogPrimitive.Title>
-          <DialogPrimitive.Description className="sr-only">
-            选择驱动对话的引擎与模型
-          </DialogPrimitive.Description>
-          <div className="mt-4">
-            <ChatModelSwitcher
-              characterId={characterId}
-              returnTo={returnTo}
-              generating={generating}
-              onSwitched={() => setModelOpen(false)}
-            />
-          </div>
-        </DialogPrimitive.Content>
+        <ModelPanel
+          characterId={characterId}
+          returnTo={returnTo}
+          generating={generating}
+          onSwitched={() => setModelOpen(false)}
+        />
       </header>
     </DialogPrimitive.Root>
+  );
+}
+
+function headerClass(pure: boolean, hidden: boolean): string {
+  return cn(
+    'z-20 border-b border-border/60 bg-background/95 px-2 py-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] shadow-[0_1px_12px_rgba(15,23,42,0.04)] backdrop-blur-xl group-data-[bg=on]/chat:bg-background/75 group-data-[bg=on]/chat:backdrop-blur-none',
+    // 纯净模式：顶栏浮在正文上方，叫出时滑下来，不把正文往下挤。
+    pure
+      ? cn(
+          'absolute inset-x-0 top-0 transition-[transform,opacity,visibility] duration-200 motion-reduce:transition-none',
+          hidden ? 'invisible -translate-y-full opacity-0' : 'visible translate-y-0 opacity-100'
+        )
+      : 'sticky top-0'
+  );
+}
+
+/** 纯净模式开关：进和出都是这一个按钮，放在收藏左边。 */
+function PureModeToggle() {
+  const pure = useChatPureModeStore((state) => state.enabled);
+  const setPure = useChatPureModeStore((state) => state.setEnabled);
+  return (
+    <IconButton
+      label={pure ? '退出纯净模式' : '纯净模式'}
+      onClick={() => setPure(!pure)}
+      pressed={pure}
+      muted
+    >
+      <Scan className="size-[19px]" strokeWidth={2} aria-hidden />
+    </IconButton>
+  );
+}
+
+function ModelPanel({
+  characterId,
+  returnTo,
+  generating,
+  onSwitched,
+}: {
+  characterId: string;
+  returnTo: string;
+  generating: boolean;
+  onSwitched: () => void;
+}) {
+  // 非模态 Radix 面板保留 Esc、焦点恢复与外部点击关闭，位置随 sticky 顶栏移动。
+  return (
+    <DialogPrimitive.Content
+      className="chat-scroll-area absolute inset-x-2 top-full mt-2 max-h-[min(70dvh,36rem)] overflow-y-auto overscroll-contain rounded-3xl border border-primary/25 bg-background p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] shadow-2xl outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-top-2 duration-150 motion-reduce:animate-none motion-reduce:transition-none sm:inset-x-0 sm:mx-auto sm:max-w-md"
+      onInteractOutside={(event) => {
+        // VIP 说明使用 Portal；在其内部交互不应卸载承载该弹窗的引擎面板。
+        if (event.target instanceof Element && event.target.closest('[data-model-vip-dialog]')) {
+          event.preventDefault();
+        }
+      }}
+    >
+      <DialogPrimitive.Title className="text-[16px] font-bold text-foreground">
+        引擎选择
+      </DialogPrimitive.Title>
+      <DialogPrimitive.Description className="sr-only">
+        选择驱动对话的引擎与模型
+      </DialogPrimitive.Description>
+      <div className="mt-4">
+        <ChatModelSwitcher
+          characterId={characterId}
+          returnTo={returnTo}
+          generating={generating}
+          onSwitched={onSwitched}
+        />
+      </div>
+    </DialogPrimitive.Content>
   );
 }
 
@@ -157,11 +214,14 @@ function IconButton({
   label,
   onClick,
   muted,
+  pressed,
   children,
 }: {
   label: string;
   onClick: () => void;
   muted?: boolean;
+  /** 开关类按钮：打开时用主色底标出当前状态 */
+  pressed?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -169,9 +229,14 @@ function IconButton({
       type="button"
       onClick={onClick}
       aria-label={label}
+      aria-pressed={pressed}
       className={cn(
         'flex size-11 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-muted active:scale-95',
-        muted ? 'text-muted-foreground hover:text-foreground' : 'text-foreground'
+        pressed
+          ? 'bg-primary/15 text-primary hover:bg-primary/20'
+          : muted
+            ? 'text-muted-foreground hover:text-foreground'
+            : 'text-foreground'
       )}
     >
       {children}

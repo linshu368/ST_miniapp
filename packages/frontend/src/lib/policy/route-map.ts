@@ -13,6 +13,7 @@ export function resolveRouteId(pathname: string | null | undefined): RouteId | n
   if (matchesPrefix(pathname, '/profile')) return 'profile';
   if (matchesPrefix(pathname, '/characters')) return 'characters';
   if (matchesPrefix(pathname, '/chats') || matchesPrefix(pathname, '/chat')) return 'chats';
+  if (matchesPrefix(pathname, '/novels')) return 'novels';
   if (matchesPrefix(pathname, '/dramas') || pathname === '/watch') return 'dramas';
   if (matchesPrefix(pathname, '/creation') || matchesPrefix(pathname, '/create')) return 'creation';
   if (matchesPrefix(pathname, '/vip')) return 'vip';

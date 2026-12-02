@@ -1,0 +1,130 @@
+{
+  "id": "community-join-free-chat",
+  "name": "community-join-free-chat",
+  "title": "进群奖励改为免费畅聊（顺延叠加）",
+  "description": "进群奖励由 500 星尘改为免费畅聊（默认 3 天，运营平台可调），顺延叠加在当前畅聊之后；开通礼同样顺延；体验刚结束加一次进群弹窗",
+  "status": "in_progress",
+  "dev_type": "feature",
+  "scope": "fullstack",
+  "package": "backend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-02",
+  "completedAt": null,
+  "branch": "codex/join-reward-free-zone",
+  "base_branch": "dev",
+  "worktree_path": "worktrees/join-reward-free-zone",
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "backend.business.engagement-support",
+        "backend.business.conversation-generation",
+        "frontend.business.engagement-support",
+        "frontend.business.conversation-ui",
+        "shared.business.engagement-support-contracts",
+        "admin.business.operations",
+        "database.infrastructure.schema-security"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/chat/[characterId]", "/profile", "/characters", "/chats"],
+      "apis": [
+        "GET /api/growth/prompts",
+        "POST /api/growth/prompts/events",
+        "GET /api/community/entry",
+        "POST /api/community/verify-membership",
+        "POST /api/telegram/community-webhook",
+        "GET /api/models/catalog（畅聊栏目判定多一个并行点查）",
+        "POST 生成（选着免费模型且福利期外时多一个并行点查）"
+      ],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 1500
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 1500
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 500
+      },
+      "measurement": {
+        "source": "Railway pino：growth.prompts.read duration_ms、community webhook 日志、模型目录与生成链路现有耗时日志；Faro 页面事件。本次未取到可按机型拆分的可见样本，基线记 null，不补零",
+        "window": "发布后 24 小时复查 growth.prompts.read 与目录接口耗时（样本少时只报样本数与区间）"
+      },
+      "notes": "页面不新增请求，只改文案与样式；后端判定多一个与现有读取并行的唯一索引点查（community_reward_claims），不增加串行往返。DAU≈50 不推断 P95。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "进群发奖改发畅聊（webhook 与手动验证）",
+        "增长弹窗进群场景 trial_ended / VIP 场景 community_ended",
+        "畅聊开放判定读进群畅聊"
+      ],
+      "integration_points": [
+        "routes/community.ts 现有 request.log / log：发奖结果日志加 free_chat_days、extended；失败沿用 [community] reward failed { err }",
+        "routes/growth-prompts.ts growth.prompts.read 加 community_context",
+        "features/free-zone/access-facts.ts 读失败沿用 free_zone.access_facts_failed warn",
+        "platform/observability/safe-log.ts 白名单补新字段"
+      ],
+      "events": [
+        {
+          "event": "community.free_chat.granted",
+          "operation": "community.reward",
+          "levels": ["info", "error"],
+          "outcomes": ["succeeded", "rejected", "failed"],
+          "fields": ["status", "free_chat_days", "extended", "claim_method", "duration_ms"]
+        },
+        {
+          "event": "growth.prompts.read",
+          "operation": "growth.prompts.read",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "failed"],
+          "fields": [
+            "community_prompt",
+            "community_context",
+            "vip_prompt",
+            "vip_context",
+            "reply_tour_prompt",
+            "duration_ms"
+          ]
+        },
+        {
+          "event": "free_zone.access_facts_failed",
+          "operation": "free_zone.access",
+          "levels": ["warn"],
+          "outcomes": ["failed"],
+          "fields": ["userId", "durationMs"]
+        }
+      ],
+      "failure_paths": [
+        "算顺延起点读事实失败 → 收据 failed + error 日志 { err }，webhook 2xx，人工补发",
+        "新函数报错 → 同上",
+        "手动验证失败 → 502 + error 日志（原规则）",
+        "弹窗读取失败 → 503 growth.prompts.read_failed（原规则），前端不弹"
+      ],
+      "correlation": "沿用请求 request_id / trace_id 与 bindBusinessContext(user_id / telegram_user_id)",
+      "redaction": "只记状态枚举、天数、布尔与耗时；不记 Telegram 名字、initData、token",
+      "alerting": "不新增告警；发布后人工看 webhook 结果分布与 growth.prompts.read 的 community_context",
+      "verification": [
+        "pnpm lint:backend-logging",
+        "后端测试断言发奖路径与弹窗场景",
+        "发布后 Railway 日志按 community / growth.prompts.read 抽查"
+      ]
+    }
+  }
+}

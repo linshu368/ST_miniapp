@@ -1,0 +1,115 @@
+/**
+ * 通用增长 A/B 实验托管配置契约（app_core.runtime_config['growth_experiments']）。
+ *
+ * 设计原则：
+ * - 底子长期复用：任何新实验只需要新增一个 experiment_key 条目，无需改 schema、DB 校验函数或后台结构；
+ * - 业务逻辑与底子解耦：单次实验的参数 schema（例如实验一 NewUserBonusExperimentParamsSchema）独立声明，
+ *   实验结束后可直接删除，不影响底子。
+ */
+import { z } from 'zod';
+
+export const GROWTH_EXPERIMENTS_CONFIG_KEY = 'growth_experiments';
+
+export const EXPERIMENT_VARIANTS = ['control', 'treatment'] as const;
+export type ExperimentVariant = (typeof EXPERIMENT_VARIANTS)[number];
+
+export const ExperimentKeySchema = z
+  .string()
+  .regex(/^[a-z0-9][a-z0-9_-]{1,63}$/, '实验 key 需为 2–64 位小写字母、数字、下划线或连字符');
+
+export const ExperimentVariantSchema = z.enum(EXPERIMENT_VARIANTS);
+
+const ParamsRecordSchema = z.record(z.string(), z.unknown());
+
+export const GrowthExperimentRuleSchema = z
+  .object({
+    /** 紧急总开关；false 时所有人回退默认逻辑（优先级高于已冻结分组） */
+    enabled: z.boolean(),
+    /** ISO-8601 时间戳；仅 created_at >= eligible_since 的新用户入组，null 表示不限 */
+    eligible_since: z
+      .string()
+      .trim()
+      .min(1)
+      .refine((v) => Number.isFinite(Date.parse(v)), 'eligible_since 必须是合法 ISO 时间戳')
+      .nullable(),
+    /** treatment 流量万分比（0–10000，5000 = 50% / 50%） */
+    split_bps: z.number().int().min(0).max(10_000),
+    /** 分桶哈希盐值，改 salt 可重新洗牌 */
+    salt: z.string().trim().min(1, 'salt 不能为空').max(32, 'salt 最多 32 字符'),
+    /** 测试白名单（user_id -> variant）；命中不落 experiment_assignments，不污染看数 */
+    overrides: z
+      .record(z.string().min(1), ExperimentVariantSchema)
+      .refine((obj) => Object.keys(obj).length <= 100, '白名单最多 100 条'),
+    params: z
+      .object({
+        control: ParamsRecordSchema,
+        treatment: ParamsRecordSchema,
+      })
+      .strict(),
+  })
+  .strict();
+
+export type GrowthExperimentRule = z.infer<typeof GrowthExperimentRuleSchema>;
+
+export const GrowthExperimentsConfigSchema = z
+  .record(ExperimentKeySchema, GrowthExperimentRuleSchema)
+  .refine((obj) => Object.keys(obj).length <= 50, '最多同时保留 50 条实验配置');
+
+export type GrowthExperimentsConfig = z.infer<typeof GrowthExperimentsConfigSchema>;
+
+// ============================================================================
+// 实验一（一次性业务配置，跑完可移除）：新用户注册赠币 & 新手签到收薄
+// ============================================================================
+export const EXP_NEW_USER_BONUS_KEY = 'exp_new_user_bonus';
+
+export const NewUserBonusExperimentParamsSchema = z.object({
+  signup_bonus_credits: z.number().int().min(1).max(100_000).optional(),
+  checkin_new_user_credits: z.number().int().min(1).max(100_000).optional(),
+});
+
+export type NewUserBonusExperimentParams = z.infer<typeof NewUserBonusExperimentParamsSchema>;
+
+// ============================================================================
+// 实验二（一次性业务配置，跑完可移除）：新用户 36h 试用期默认畅聊模型
+// ============================================================================
+export const EXP_DEFAULT_FREE_ZONE_KEY = 'exp_default_free_zone';
+
+export const DefaultFreeZoneExperimentParamsSchema = z.object({
+  default_free_model_id: z.string().trim().min(1).max(120).optional(),
+});
+
+export type DefaultFreeZoneExperimentParams = z.infer<typeof DefaultFreeZoneExperimentParamsSchema>;
+
+/** 运营平台新建这项配置时的初始模板（默认关闭，发布开启前零影响）。 */
+export const INITIAL_GROWTH_EXPERIMENTS_CONFIG: GrowthExperimentsConfig = {
+  [EXP_NEW_USER_BONUS_KEY]: {
+    enabled: false,
+    eligible_since: null,
+    split_bps: 5000,
+    salt: 'v1',
+    overrides: {},
+    params: {
+      control: {
+        signup_bonus_credits: 200,
+        checkin_new_user_credits: 60,
+      },
+      treatment: {
+        signup_bonus_credits: 60,
+        checkin_new_user_credits: 20,
+      },
+    },
+  },
+  [EXP_DEFAULT_FREE_ZONE_KEY]: {
+    enabled: false,
+    eligible_since: null,
+    split_bps: 5000,
+    salt: 'v1',
+    overrides: {},
+    params: {
+      control: {},
+      treatment: {
+        default_free_model_id: 'free-gemini-3-flash-preview',
+      },
+    },
+  },
+};

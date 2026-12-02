@@ -48,6 +48,7 @@ pnpm test:ui --grep @profile       # 签到、VIP、充值与社群展示
 pnpm test:ui --grep @recharge      # 充值金额、到账确认、失败恢复、VIP回流和窄屏
 pnpm test:ui --grep @roleplay      # 角色发现、进入对话与返回
 pnpm test:ui --grep @chat          # 深度思考、回复偏好、多行输入、余额不足
+pnpm test:ui --grep @growth        # 进群礼券送免费畅聊：13 轮与新人体验刚结束两种文案
 pnpm test:ui --grep @onboarding    # 新人主线、编辑分支引导、跳过、旧用户与失败降级
 pnpm test:ui --grep @drama         # 双列剧场、点封面进放映与返回定位、选集、追剧、续看与错误恢复
 pnpm test:ui --grep @messages      # 消息中心：分类红点、全部已读、14 天前整组收起、返回保留分类与展开

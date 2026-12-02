@@ -283,7 +283,7 @@ Good：迁移后首页一次请求带列表与汇总。Base：迁移前默认列
 
 ### 6. Tests Required
 
-`scripts/test-chat-folders-migration.sh`（一次性 PG17：重复执行、跨用户 FK、列级置空、汇总/归拢/分页、ACL、用户级联）；后端既有单测全量；`pnpm test:ui --grep @chats` 覆盖新建→挑选放入→删分组、单条移动、按角色与整组操作、搜索翻页、快速筛选批量删除、少量对话不出工具。
+`scripts/test-chat-folders-migration.sh`（迁移已在生产执行，脚本 2026-11-30 删除，需要时按 Git 历史取回）（一次性 PG17：重复执行、跨用户 FK、列级置空、汇总/归拢/分页、ACL、用户级联）；后端既有单测全量；`pnpm test:ui --grep @chats` 覆盖新建→挑选放入→删分组、单条移动、按角色与整组操作、搜索翻页、快速筛选批量删除、少量对话不出工具。
 
 ## Content-path optimization (2026-11-16, local candidate)
 

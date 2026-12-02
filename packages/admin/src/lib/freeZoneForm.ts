@@ -128,6 +128,7 @@ const FIELD_LABELS: Record<string, string> = {
   trial_since: '新人试用起始注册时间',
   trial_hours: '新人试用时长',
   vip_welcome_days: '会员开通礼天数',
+  community_days: '进群送畅聊天数',
   vip_weekly: '会员畅聊日',
   weekday: '周几',
   start_minute: '开始时间',
@@ -237,5 +238,5 @@ export function describeFreeZoneAccess(config: FreeZoneConfig): string {
     : '不开新人试用';
   const welcome =
     access.vip_welcome_days > 0 ? `会员开通/续费起 ${access.vip_welcome_days} 天` : '不送开通礼';
-  return `${trial}；${welcome}；会员每${formatVipWeeklyWindow(access.vip_weekly)}（北京时间）。其余时间选着免费模型的会直接切到付费默认模型。`;
+  return `${trial}；${welcome}；进官方群送 ${access.community_days} 天（接在已有畅聊之后）；会员每${formatVipWeeklyWindow(access.vip_weekly)}（北京时间）。其余时间选着免费模型的会直接切到付费默认模型。`;
 }

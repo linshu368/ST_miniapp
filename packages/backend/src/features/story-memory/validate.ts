@@ -10,16 +10,18 @@ export type StoryMemoryRejection =
   | 'missing_section'
   | 'too_long'
   | 'shrink'
-  /** 亲密 / 偏好 / 要求板块比旧档案少了 10% 以上（用户定：只能新增或更新，不得删减） */
-  | 'guarded_shrink';
+  /** 亲密 / 偏好 / 要求板块不足旧档案的一半（可以简化旧内容，不能整块删掉） */
+  | 'guarded_shrink'
+  /** 先整理时剧情板块少于原来 40%、状态板块少于 70%（整块被删） */
+  | 'over_condensed';
 
 export type StoryMemoryValidation =
   | { ok: true; content: string }
   | { ok: false; reason: StoryMemoryRejection };
 
 const SHRINK_CHECK_MIN_OLD_CHARS = 800;
-/** 旧版接近上限时模型必须压缩早期剧情，此时缩水是正常精简，不检查 */
-const SHRINK_CHECK_MAX_FILL = 0.8;
+/** 旧档案到了硬上限的六成以上，接近上限的并入本来就要大幅压缩（告诉模型的字数打七折），不检查 */
+const SHRINK_CHECK_MAX_FILL = 0.6;
 const MIN_RETAINED_RATIO = 0.7;
 
 export function stripCodeFence(text: string): string {
@@ -33,6 +35,8 @@ export function validateStoryMemory(input: {
   sections: string[];
   maxChars: number;
   oldMemory: string | null;
+  /** 先整理（condense）本来就要变短，不做整体缩水检查；守护板块照查 */
+  allowShrink?: boolean;
 }): StoryMemoryValidation {
   const content = stripCodeFence(input.output);
   if (!content) return { ok: false, reason: 'empty' };
@@ -48,6 +52,7 @@ export function validateStoryMemory(input: {
 
   const oldChars = input.oldMemory ? countChars(input.oldMemory) : 0;
   if (
+    !input.allowShrink &&
     oldChars >= SHRINK_CHECK_MIN_OLD_CHARS &&
     oldChars < input.maxChars * SHRINK_CHECK_MAX_FILL &&
     chars < oldChars * MIN_RETAINED_RATIO

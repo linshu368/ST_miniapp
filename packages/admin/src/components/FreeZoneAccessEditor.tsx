@@ -72,6 +72,20 @@ function TrialFields({ value, disabled, update }: AccessProps) {
           onChange={(next) => update({ vip_welcome_days: next ?? value.vip_welcome_days })}
         />
       </Field>
+      <Field
+        label="进官方群送畅聊（天）"
+        hint="领奖时接在已有畅聊（体验、开通礼等）之后；改了只影响之后领的人"
+      >
+        <InputNumber
+          className="field-full"
+          min={1}
+          max={31}
+          precision={0}
+          disabled={disabled}
+          value={value.community_days}
+          onChange={(next) => update({ community_days: next ?? value.community_days })}
+        />
+      </Field>
     </>
   );
 }

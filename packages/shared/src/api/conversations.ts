@@ -2,18 +2,13 @@
 // 方案：docs/ST_remove-MVP实施方案.md（§八 接口清单）
 // 路由前缀 /api/v1/conversations 由 M3b 实现、M5 消费；鉴权统一走 requireTelegramAuth（X-Init-Data）
 
-import type { PreferredWordCount } from './settings';
 import type { ChatFolderSummary } from './conversation-folders';
 import { z } from 'zod';
 import { splitEditableReply } from '../rich-reply-protocol';
-import {
-  ReplyStylePreferencesSchema,
-  type ReplyStylePreferences,
-  type PublicReplyStyleOption,
-} from './reply-style-options';
-import type { PublicWordCountTiers } from './word-count-tiers';
-import { DriveModeIdSchema, type PublicDriveModes } from './drive-modes';
 import type { FreeZoneLimitSwitch } from './free-zone';
+
+// 用户级生成偏好（GET/PATCH /api/v1/generation-config）拆在 generation-config.ts，从这里一并导出。
+export * from './generation-config';
 
 // ==== 领域对象 ====
 
@@ -85,45 +80,6 @@ export interface ChatSession {
   created_at: string;
   updated_at: string;
 }
-
-/**
- * 用户级生成配置：对该用户所有会话生效，不做会话级覆盖（总方案决策 10）。
- * 存储于 app_core.user_preferences；公开数据不包含运营规则。
- */
-export interface UserGenerationConfig {
-  /**
-   * 用户存下来的模型选择原值，null = 从未选过。
-   * 生效模型由生成侧的 resolveModel 在目录里做一次回退解析（与 llm-proxy 同一套口径），
-   * 这里刻意不提前替换成默认值，否则「用户选过」与「回退到默认」两种状态无法区分。
-   */
-  selected_model_id: string | null;
-  pref_word_count: PreferredWordCount;
-  pref_show_options: boolean;
-  pref_show_status: boolean;
-  pref_show_memory: boolean;
-  /** Missing means no selected styles; independent boolean choices. */
-  pref_reply_styles?: ReplyStylePreferences;
-  /**
-   * 生效的剧情模式 id（已按启用档位与默认档解析）。未配置剧情模式时缺省，
-   * 此时引擎使用内置的保守规则。
-   */
-  pref_drive_mode?: string;
-  pref_custom_instructions: string | null;
-}
-
-/** 生成链路可见的用户偏好；规则窗口计数和单轮模式永不下发。 */
-export const UserGenerationConfigSchema: z.ZodType<UserGenerationConfig> = z
-  .object({
-    selected_model_id: z.string().nullable(),
-    pref_word_count: z.string(),
-    pref_show_options: z.boolean(),
-    pref_show_status: z.boolean(),
-    pref_show_memory: z.boolean(),
-    pref_reply_styles: ReplyStylePreferencesSchema.optional(),
-    pref_drive_mode: DriveModeIdSchema.optional(),
-    pref_custom_instructions: z.string().nullable(),
-  })
-  .strict();
 
 /**
  * 本域的业务错误码，配合 envelope 的 fail(code, message) 使用。
@@ -208,7 +164,14 @@ export interface GetConversationQuery {
 }
 
 export const CONVERSATION_ENTRY_MESSAGE_LIMIT = 6;
-export const ConversationReadPurposeSchema = z.enum(['entry', 'older', 'poll', 'refresh']);
+/** background：用户离开对话页后，后台回复胶囊在别的页面查这一轮出没出结果 */
+export const ConversationReadPurposeSchema = z.enum([
+  'entry',
+  'older',
+  'poll',
+  'refresh',
+  'background',
+]);
 export type ConversationReadPurpose = z.infer<typeof ConversationReadPurposeSchema>;
 
 export interface GetConversationData {
@@ -371,57 +334,6 @@ export type ConversationStreamEvent =
   | ConversationStreamResetEvent
   | ConversationStreamDoneEvent
   | ConversationStreamErrorEvent;
-
-// ==== GET /api/v1/generation-config ====
-
-export interface GetGenerationConfigData {
-  config: UserGenerationConfig;
-  /** 当前启用的回复长度档位，驱动 MiniApp「生成偏好」按钮文案与布局 */
-  word_count_tiers: PublicWordCountTiers;
-  /** Enabled options in operator order; no private marker or rule text. */
-  reply_style_options?: PublicReplyStyleOption[];
-  /** 启用的剧情模式；未配置时缺省，前端隐藏该栏目。不含规则正文。 */
-  drive_modes?: PublicDriveModes;
-}
-
-// ==== PATCH /api/v1/generation-config ====
-
-/**
- * 只收用户可编辑偏好。selected_model_id 是只读镜像，改模型走 POST /api/v1/models/select——
- * 那条路由带着「切到付费模型前先查余额」的业务闸门，从这里旁路改会绕过它。
- */
-export interface PatchGenerationConfigRequest {
-  pref_word_count?: PreferredWordCount;
-  pref_show_options?: boolean;
-  pref_show_status?: boolean;
-  pref_show_memory?: boolean;
-  /** Partial map merge; unrelated option IDs are preserved. */
-  pref_reply_styles?: ReplyStylePreferences;
-  /** 必须是当前启用的剧情模式 id */
-  pref_drive_mode?: string;
-  pref_custom_instructions?: string | null;
-}
-
-/** PATCH 字段全可选，但未知字段和非布尔开关必须拒绝。 */
-export const PatchGenerationConfigRequestSchema: z.ZodType<PatchGenerationConfigRequest> = z
-  .object({
-    pref_word_count: z.string().optional(),
-    pref_show_options: z.boolean().optional(),
-    pref_show_status: z.boolean().optional(),
-    pref_show_memory: z.boolean().optional(),
-    pref_reply_styles: ReplyStylePreferencesSchema.optional(),
-    pref_drive_mode: DriveModeIdSchema.optional(),
-    pref_custom_instructions: z.string().nullable().optional(),
-  })
-  .strict();
-
-export interface PatchGenerationConfigData {
-  config: UserGenerationConfig;
-  word_count_tiers: PublicWordCountTiers;
-  /** Enabled options in operator order; no private marker or rule text. */
-  reply_style_options?: PublicReplyStyleOption[];
-  drive_modes?: PublicDriveModes;
-}
 
 /** POST /api/v1/conversations/:id/cancel. The ID binds cancellation to one revision. */
 export interface CancelConversationTurnRequest {

@@ -5,14 +5,23 @@ export const CLIENT_SURFACES = ['telegram', 'web'] as const;
 export const ClientSurfaceSchema = z.enum(CLIENT_SURFACES);
 export type ClientSurface = z.infer<typeof ClientSurfaceSchema>;
 
-export const TAB_IDS = ['dramas', 'chats', 'characters', 'creation', 'profile'] as const;
+export const TAB_IDS = ['novels', 'dramas', 'chats', 'characters', 'creation', 'profile'] as const;
 export const TabIdSchema = z.enum(TAB_IDS);
 export type TabId = z.infer<typeof TabIdSchema>;
+
+export const DEFAULT_NAVIGATION_TABS: readonly TabId[] = [
+  'novels',
+  'chats',
+  'characters',
+  'creation',
+  'profile',
+];
 
 export const ROUTE_IDS = [
   'auth',
   'characters',
   'chats',
+  'novels',
   'dramas',
   'creation',
   'profile',
@@ -31,6 +40,7 @@ export const FEATURE_IDS = [
   'profile.account_switch',
   'profile.community',
   'profile.invite',
+  'novels.entry',
   'drama.entry',
 ] as const;
 export const FeatureIdSchema = z.enum(FEATURE_IDS);
@@ -76,6 +86,7 @@ export const ClientPolicyFeaturesSchema = z
     'profile.account_switch': FeatureDecisionSchema,
     'profile.community': FeatureDecisionSchema,
     'profile.invite': FeatureDecisionSchema,
+    'novels.entry': FeatureDecisionSchema,
     'drama.entry': FeatureDecisionSchema,
   })
   .strict();

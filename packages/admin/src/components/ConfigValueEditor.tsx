@@ -18,6 +18,12 @@ export function ConfigValueEditor(props: ConfigValueEditorProps) {
   if (group1 !== null) return group1;
   const group2 = renderConfigGroup3(props);
   if (group2 !== null) return group2;
+  // 走到这里只该是模型目录（含兜底页）；新加的托管 key 漏配编辑器时明确提示，不要套用模型目录编辑器
+  if (props.configKey !== 'llm_model_catalog') {
+    return (
+      <Alert type="error" showIcon message={`「${props.configKey}」还没有编辑器，请联系开发。`} />
+    );
+  }
   const parsedCatalog = ModelCatalogSchema.safeParse(props.value);
   const editableCatalog = EditableModelCatalogSchema.safeParse(props.value);
   const modelCatalog = editableCatalog.success

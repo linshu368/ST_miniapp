@@ -40,7 +40,7 @@ export function productAuthFixture(input: {
             center_tab: 'characters',
           }
         : {
-            tabs: ['dramas', 'chats', 'characters', 'creation', 'profile'],
+            tabs: ['novels', 'chats', 'characters', 'creation', 'profile'],
             default_tab: 'characters',
             center_tab: 'characters',
           },
@@ -61,6 +61,7 @@ export function productAuthFixture(input: {
         'profile.account_switch': { state: surface === 'web' ? 'enabled' : 'hidden' },
         'profile.community': { state: 'enabled' },
         'profile.invite': { state: 'enabled' },
+        'novels.entry': { state: isCustomPolicy ? 'hidden' : 'enabled' },
         'drama.entry': { state: isCustomPolicy ? 'hidden' : 'enabled' },
       },
     });

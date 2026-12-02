@@ -1,14 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { TAB_IDS, type TabId } from '@miniapp/shared';
+import { DEFAULT_NAVIGATION_TABS, type TabId } from '@miniapp/shared';
 import { cn } from '@/lib/utils';
 import { canPrefetchInBackground } from '@/lib/background-prefetch';
 import { TAB_REGISTRY, type TabMeta } from './tab-registry';
 
 type NavItem = TabMeta & { center: boolean };
 
-const HEAVY_ROUTE_HREFS = new Set<string>(['/dramas', '/creation']);
+const HEAVY_ROUTE_HREFS = new Set<string>(['/creation']);
 const EASE_OUT = 'ease-[cubic-bezier(0.22,1,0.36,1)]';
 
 export function isCreationRoute(pathname: string | null | undefined): boolean {
@@ -135,7 +135,7 @@ export function BottomNavShell({
   pathname,
   highlighted = pathname,
   hasUnread = false,
-  tabs = TAB_IDS,
+  tabs = DEFAULT_NAVIGATION_TABS,
   centerTab = 'characters',
   onIntent,
   onNavigate,
@@ -149,7 +149,7 @@ export function BottomNavShell({
   onNavigate?: (event: React.MouseEvent<HTMLAnchorElement>, href: string, current: boolean) => void;
 }) {
   if (isBottomNavHidden(pathname)) return null;
-  const visibleItems: NavItem[] = (tabs.length > 0 ? tabs : TAB_IDS).map((id) => ({
+  const visibleItems: NavItem[] = (tabs.length > 0 ? tabs : DEFAULT_NAVIGATION_TABS).map((id) => ({
     ...TAB_REGISTRY[id],
     center: centerTab === id,
   }));
@@ -193,6 +193,8 @@ export function BottomNavShell({
                 onClick={(event) => onNavigate?.(event, href, current)}
                 aria-current={current ? 'page' : undefined}
                 aria-label={label}
+                // 后台回复一次性引导替用户点「小说」时找它
+                data-reply-tour={href === '/novels' ? 'tab-novels' : undefined}
                 className={cn(
                   'group relative flex h-14 min-w-0 flex-col items-center justify-end rounded-[16px] pb-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:focus-visible:ring-[#d9b88a]/70',
                   item.center

@@ -132,6 +132,20 @@ jobs:
       - name: Test admin package
         run: pnpm --filter @miniapp/admin test
 
+      # 以下几个包的单测此前不在 CI 里（2026-11-30 补上）：回复富文本渲染、运营台客户端，
+      # 以及 admin-cli 的命令登记覆盖检查（AGENTS.md 要求运营台新功能必须在 CLI 登记）。
+      - name: Test reply renderer package
+        run: pnpm --filter @miniapp/reply-renderer test
+
+      - name: Test admin client package
+        run: pnpm --filter @miniapp/admin-client test
+
+      - name: Test admin CLI package
+        run: pnpm --filter @miniapp/admin-cli test
+
+      - name: Test UI fixture server
+        run: pnpm --filter @miniapp/ui-tests test:fixtures
+
       - name: Build frontend
         run: pnpm --filter @miniapp/frontend build
 

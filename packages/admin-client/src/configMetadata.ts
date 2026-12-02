@@ -18,11 +18,19 @@ import {
   STATUS_MEMORY_MODEL_CONFIG_KEY,
   CHAT_RECOVERY_CONFIG_KEY,
   INITIAL_CHAT_RECOVERY_CONFIG,
+  NOVEL_FEED_CONFIG_KEY,
+  DEFAULT_NOVEL_FEED_CONFIG,
+  NOVEL_PAYWALL_CONFIG_KEY,
+  DEFAULT_NOVEL_PAYWALL_CONFIG,
+  GROWTH_EXPERIMENTS_CONFIG_KEY,
+  INITIAL_GROWTH_EXPERIMENTS_CONFIG,
   DEFAULT_VIP_CHECKIN_BONUS_CONFIG,
   DEFAULT_VIP_PLANS_CONFIG,
   DEFAULT_VIP_TEXT_DISCOUNT_RATE,
   DEFAULT_WORD_COUNT_TIERS_CONFIG,
   DRIVE_MODE_OPTIONS_KEY,
+  DEFAULT_NARRATIVE_PERSON_CONFIG,
+  NARRATIVE_PERSON_CONFIG_KEY,
   FREE_ZONE_CONFIG_KEY,
   LlmPricingConfigSchema,
   STORY_MEMORY_CONFIG_KEY,
@@ -151,6 +159,12 @@ export const configMetadata: Record<
       '回复偏好最上方的「剧情模式」：用户选择剧情由谁推动。每档的名称和说明展示给用户；规则替换主体模板里的 {{DRIVE_RULES}}，模型每次只看到用户所选的一档，所以每档规则必须自成一体。未选择的用户使用默认档。',
     defaultValue: DEFAULT_DRIVE_MODES_CONFIG,
   },
+  [NARRATIVE_PERSON_CONFIG_KEY]: {
+    label: '叙述人称',
+    description:
+      '回复偏好里的「人称」：第一人称 / 第三人称，用户可以都不选（不选 = 不注入，与以前一样）。按钮名展示给用户；规则替换主体模板里的 {{PERSON_RULES}}，末尾提醒替换 {{PERSON_REMINDER}}，没选时两处都为空。规则里可用 {{user}} 指代玩家的名字（偏好里填的名字，没填用 TG 名）。停用某项后，选过它的用户视为没选。',
+    defaultValue: DEFAULT_NARRATIVE_PERSON_CONFIG,
+  },
   [FREE_ZONE_CONFIG_KEY]: {
     label: '畅聊（免费模型）',
     description:
@@ -187,11 +201,29 @@ export const configMetadata: Record<
       '回复开始出字后出问题时，擦掉已显示的内容（含思考过程），用首字兜底模型从头重写一次：中断（出字后连续若干毫秒没有新字，或流里报错）；拒答（正文前若干字命中词池，正文照常输出不压）。兜底不再兜底；救回来的正常扣费，没救回来的按中断免扣。供应商拒绝或内容过滤且涉及未成年人时系统固定不重写。每 30 秒内生效。没配或配错时两个开关都按关闭处理。',
     defaultValue: INITIAL_CHAT_RECOVERY_CONFIG,
   },
+  [GROWTH_EXPERIMENTS_CONFIG_KEY]: {
+    label: 'A/B 实验分流',
+    description:
+      '通用增长 A/B 实验配置（按 experiment_key 管理开关、新用户起算时间 eligible_since、万分比 split_bps、白名单 overrides 与分组 params）。关闭 enabled 立即回退默认逻辑；白名单不写 analytics.experiment_assignments、不污染 Grafana 看板。SOP 见 docs/ab-experiments-sop.md。',
+    defaultValue: INITIAL_GROWTH_EXPERIMENTS_CONFIG,
+  },
   pref_word_count_tiers: {
     label: '回复长度档位',
     description:
       '生成偏好「回复长度」的档位表：可增删档位、改按钮文案与列布局；prompt_value 注入 {{WORD_COUNT}}。',
     defaultValue: DEFAULT_WORD_COUNT_TIERS_CONFIG,
+  },
+  [NOVEL_FEED_CONFIG_KEY]: {
+    label: '小说推荐',
+    description:
+      '秘境「小说」书库（免费畅读 / 人气精选）的排序参数：每人每天一次质量加权随机顺序，权重 =（来源星标 + 本站喜欢 × platform_like_weight + base_weight）的 alpha 次方，alpha 越大越偏向好书、新鲜感越弱；读过或已喜欢的权重乘 seen_factor 往后放。免费畅读不含付费书（门槛见「小说付费」）。各后端进程每 10 分钟刷新一次后生效。没配或配错时用默认值（alpha 3、喜欢权重 30、基数 50、读过 0.3）。',
+    defaultValue: DEFAULT_NOVEL_FEED_CONFIG,
+  },
+  [NOVEL_PAYWALL_CONFIG_KEY]: {
+    label: '小说付费',
+    description:
+      '收藏量（来源星标 + 本站喜欢）≥ min_likes 的小说，非会员只能试读开头 trial_chars 字，之后开 VIP 或花 unlock_credits 星尘永久解锁这一本（先扣专项再扣通用）。enabled 关掉即全部免费。各后端进程每 10 分钟刷新一次后生效。没配时用默认值（开、999、1500 字、180 星尘）。',
+    defaultValue: DEFAULT_NOVEL_PAYWALL_CONFIG,
   },
   lobby_ranking_params: {
     label: '推荐轮换与质量评分',

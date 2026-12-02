@@ -1,6 +1,7 @@
 'use client';
 
 import { useEntryEnrichReady } from '@/lib/entry-phase';
+import { cn } from '@/lib/utils';
 import type { ReplyChoicePayload } from '@miniapp/reply-renderer';
 import {
   CHAT_MESSAGE_EDIT_ROUNDS,
@@ -18,6 +19,7 @@ import { messageThinkingKey, type MessageThinkingMap } from '@/lib/chat-thinking
 import { freeZoneSwitchDividers, type FreeZoneSwitchDivider } from '@/lib/free-zone';
 import { ChatFreeZoneDivider } from './chat-free-zone-divider';
 import { ChatMessageBubble, ChatTypingBubble } from './chat-message-bubble';
+import { usePureSummonTap } from './use-pure-summon-tap';
 const ChatGuide = dynamic(
   () => import('@/components/onboarding/chat-guide').then((module) => module.ChatGuide),
   { ssr: false }
@@ -54,6 +56,8 @@ interface ChatMessageListProps {
   onEditingChange?: (editing: boolean) => void;
   /** 模型目录：用来在「免费 → 付费」那一轮前加分隔线 */
   freeZoneCatalog?: GetModelCatalogData;
+  /** 对话页纯净模式：收起头像名字、思考和消息操作，轻点消息区叫出菜单 */
+  pure?: boolean;
 }
 
 export function ChatMessageList(props: ChatMessageListProps) {
@@ -70,7 +74,9 @@ export function ChatMessageList(props: ChatMessageListProps) {
     thinkingByMessage,
     editDisabled = false,
     onEditingChange,
+    pure = false,
   } = props;
+  const pureTap = usePureSummonTap(pure);
   const latestTurn = Math.max(0, ...messages.map((message) => message.turn_index));
   const switchDividers = useMemo(
     () => freeZoneSwitchDividers(messages, props.freeZoneCatalog),
@@ -106,10 +112,22 @@ export function ChatMessageList(props: ChatMessageListProps) {
       <div
         ref={scrollRef}
         onScroll={handleScroll}
-        onWheel={handleWheel}
+        onWheel={(event) => {
+          handleWheel(event);
+          pureTap.onWheel();
+        }}
         onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        className="chat-scroll-area min-h-0 flex-1 overflow-y-auto overscroll-contain pb-2 pt-3"
+        onTouchMove={(event) => {
+          handleTouchMove(event);
+          pureTap.onTouchMove(event);
+        }}
+        onPointerDown={pureTap.onPointerDown}
+        onClick={pureTap.onClick}
+        // 纯净模式顶栏收起，消息区自己让出刘海/状态栏的安全区。
+        className={cn(
+          'chat-scroll-area min-h-0 flex-1 overflow-y-auto overscroll-contain pb-2',
+          pure ? 'pt-[calc(env(safe-area-inset-top)+0.75rem)]' : 'pt-3'
+        )}
       >
         <div ref={contentRef}>
           {hasMore ? (
@@ -140,6 +158,7 @@ export function ChatMessageList(props: ChatMessageListProps) {
               characterName={characterName}
               characterAvatarUrl={characterAvatarUrl}
               stalled={replyStalled}
+              pure={pure}
             />
           ) : null}
           {enrichReady && messages.length > 0 ? (
@@ -156,16 +175,22 @@ export function ChatMessageList(props: ChatMessageListProps) {
         </div>
       </div>
       {showLatestJump && !editing ? (
-        <button
-          type="button"
-          onClick={returnToLatest}
-          className="absolute bottom-3 right-3 z-10 inline-flex min-h-11 items-center gap-1.5 rounded-full border border-primary/30 bg-card/95 px-4 text-xs font-medium text-primary shadow-lg backdrop-blur focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <ArrowDown className="size-3.5" aria-hidden />
-          {hasUnseenReply ? '有新回复 · 回到最新' : '回到最新'}
-        </button>
+        <LatestJumpButton unseen={hasUnseenReply} onClick={returnToLatest} />
       ) : null}
     </div>
+  );
+}
+
+function LatestJumpButton({ unseen, onClick }: { unseen: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="absolute bottom-3 right-3 z-10 inline-flex min-h-11 items-center gap-1.5 rounded-full border border-primary/30 bg-card/95 px-4 text-xs font-medium text-primary shadow-lg backdrop-blur focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <ArrowDown className="size-3.5" aria-hidden />
+      {unseen ? '有新回复 · 回到最新' : '回到最新'}
+    </button>
   );
 }
 
@@ -203,6 +228,7 @@ function MessageRows({
     onChoice,
     detailsDefaultOpen,
     thinkingByMessage,
+    pure,
   } = list;
   return (
     <>
@@ -250,6 +276,7 @@ function MessageRows({
               }
               detailsDefaultOpen={detailsDefaultOpen}
               thinkingText={thinkingByMessage?.[messageThinkingKey(message)]}
+              pure={pure}
             />
           </Fragment>
         ))}

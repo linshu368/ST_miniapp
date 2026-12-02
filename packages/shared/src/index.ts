@@ -42,6 +42,7 @@ export * from './api/provider-routing';
 export * from './api/notifications';
 export * from './api/support';
 export * from './api/drama';
+export * from './api/novels';
 export * from './api/drama-timing';
 export * from './api/drama-timing-hls';
 export * from './api/text-postprocess';
@@ -72,6 +73,7 @@ export * from './memory-bar';
 export * from './telemetry/sanitize';
 export * from './api/reply-style-options';
 export * from './api/drive-modes';
+export * from './api/narrative-person';
 
 export * from './api/creator-characters';
 
@@ -87,4 +89,5 @@ export * from './api/drama-survey';
 export * from './api/character-persona';
 export * from './api/status-bar';
 export * from './api/chat-recovery';
+export * from './api/growth-experiments';
 export * from './api/relay-providers.js';

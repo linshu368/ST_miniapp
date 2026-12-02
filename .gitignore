@@ -60,3 +60,6 @@ packages/frontend/dist-web/
 /output/auth-email/
 # Operator-supplied Resend credential example; never execute or commit it.
 /1.ts
+
+# ops/schema-split/run-inventory.sh 的盘点输出（含全部函数原文），只留本地对账用，不入库（11-30 清理 8 月快照）
+ops/schema-split/snapshots/

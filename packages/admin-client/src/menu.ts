@@ -1,10 +1,13 @@
 import {
   CREATOR_REVIEW_PROMPT_KEY,
   DRIVE_MODE_OPTIONS_KEY,
+  NARRATIVE_PERSON_CONFIG_KEY,
   FREE_ZONE_CONFIG_KEY,
   MEMORY_BAR_PROMPT_KEY,
   STATUS_MEMORY_MODEL_CONFIG_KEY,
   CHAT_RECOVERY_CONFIG_KEY,
+  NOVEL_FEED_CONFIG_KEY,
+  NOVEL_PAYWALL_CONFIG_KEY,
   STORY_MEMORY_CONFIG_KEY,
   STORY_MEMORY_PROMPT_KEY,
   VIP_STRATEGY_CONFIG_KEYS,
@@ -44,7 +47,6 @@ export type AdminMenuViewId =
   | 'platform_instructions'
   | 'reply_style_options'
   | 'text_postprocess'
-  | 'characters'
   | 'vip_strategy'
   | 'invite_program'
   | 'announcements'
@@ -103,6 +105,7 @@ export const ADMIN_MENU_GROUPS: readonly AdminMenuGroup[] = [
         configKeys: ['reply_style_options'],
       },
       { kind: 'config', key: DRIVE_MODE_OPTIONS_KEY, label: '剧情模式' },
+      { kind: 'config', key: NARRATIVE_PERSON_CONFIG_KEY, label: '叙述人称' },
       { kind: 'config', key: 'pref_word_count_tiers' },
       { kind: 'view', view: 'text_postprocess', label: '回复富文本规则', configKeys: [] },
       { kind: 'config', key: STORY_MEMORY_CONFIG_KEY, label: '长期记忆参数' },
@@ -115,9 +118,10 @@ export const ADMIN_MENU_GROUPS: readonly AdminMenuGroup[] = [
     id: 'characters',
     label: '角色与大厅',
     items: [
-      { kind: 'view', view: 'characters', label: '角色卡', configKeys: [] },
       { kind: 'config', key: CREATOR_REVIEW_PROMPT_KEY, label: '角色卡审核' },
       { kind: 'config', key: 'lobby_ranking_params' },
+      { kind: 'config', key: NOVEL_FEED_CONFIG_KEY, label: '小说推荐' },
+      { kind: 'config', key: NOVEL_PAYWALL_CONFIG_KEY, label: '小说付费' },
     ],
   },
   {
@@ -140,6 +144,7 @@ export const ADMIN_MENU_GROUPS: readonly AdminMenuGroup[] = [
       { kind: 'config', key: 'miniapp_new_user_signup_bonus_credits' },
       { kind: 'config', key: 'miniapp_checkin_new_user_credits' },
       { kind: 'config', key: 'miniapp_checkin_veteran_credits' },
+      { kind: 'config', key: 'growth_experiments' },
       {
         kind: 'view',
         view: 'invite_program',

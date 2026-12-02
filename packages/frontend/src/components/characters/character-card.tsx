@@ -1,15 +1,16 @@
 'use client';
 
-import { memo, useCallback, useRef, useState } from 'react';
+import { memo } from 'react';
 import type { CharacterSummary } from '@miniapp/shared';
 import { Flame } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
-import { characterRoomGradient } from '@/lib/utils/character-hue';
-import { supabasePublicImageUrl } from '@/lib/supabase-image';
 
+import { CharacterCoverImage } from './character-cover-image';
 import { CharacterSocialBar } from './character-social-bar';
 import { FeaturedFrame } from './featured-frame';
+
+export { lobbyImageUrl } from './character-cover-image';
 
 interface CharacterCardProps {
   character: CharacterSummary;
@@ -20,10 +21,6 @@ interface CharacterCardProps {
   priority?: boolean;
   experienced?: boolean;
   onImageSettled?: (id: string, outcome: 'loaded' | 'error') => void;
-}
-
-export function lobbyImageUrl(source: string): string {
-  return supabasePublicImageUrl(source, { width: 360, height: 480, quality: 68 });
 }
 
 // memo：打开详情弹层只改 previewId，不该连带重渲染整页卡片（调用方保证 onSelect 引用稳定）。
@@ -37,20 +34,6 @@ export const CharacterCard = memo(function CharacterCard({
   experienced = false,
   onImageSettled,
 }: CharacterCardProps) {
-  const gradient = characterRoomGradient(character.id);
-  const hasAvatar = !!character.avatar_url;
-  const [imageLoaded, setImageLoaded] = useState(false);
-  const [imageFailed, setImageFailed] = useState(false);
-  const imageSettled = useRef(false);
-  const settleImage = useCallback(
-    (outcome: 'loaded' | 'error') => {
-      if (imageSettled.current) return;
-      imageSettled.current = true;
-      onImageSettled?.(character.id, outcome);
-    },
-    [character.id, onImageSettled]
-  );
-
   const cardButton = (
     <button
       type="button"
@@ -79,44 +62,14 @@ export const CharacterCard = memo(function CharacterCard({
             <Flame className="size-[18px] fill-primary/80 text-primary" aria-hidden="true" />
           </span>
         )}
-        <div
-          className={`absolute inset-0 transition-opacity duration-300 ${
-            imageLoaded ? 'opacity-0' : 'opacity-100'
-          }`}
-          aria-hidden="true"
-          style={{ background: gradient }}
+        <CharacterCoverImage
+          characterId={character.id}
+          name={character.name}
+          avatarUrl={character.avatar_url}
+          eager={eager}
+          priority={priority}
+          onImageSettled={onImageSettled}
         />
-        {hasAvatar && !imageFailed ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            // 从会话/详情返回时卡片重挂，图片多半已在内存缓存里：commit 阶段发现已解码完成就直接
-            // 显示，避免“渐变占位 → 300ms 淡入”再闪一次（此处 setState 会在首次绘制前同步重渲染）。
-            ref={(node) => {
-              if (node && node.complete && node.naturalWidth > 0) {
-                setImageLoaded(true);
-                settleImage('loaded');
-              }
-            }}
-            src={lobbyImageUrl(character.avatar_url)}
-            alt={character.name}
-            width={360}
-            height={480}
-            loading={priority || eager ? 'eager' : 'lazy'}
-            fetchPriority={priority ? 'high' : 'auto'}
-            decoding="async"
-            onLoad={() => {
-              setImageLoaded(true);
-              settleImage('loaded');
-            }}
-            onError={() => {
-              setImageFailed(true);
-              settleImage('error');
-            }}
-            className={`absolute inset-0 h-full w-full object-cover object-top transition-opacity duration-300 ${
-              imageLoaded ? 'opacity-100' : 'opacity-0'
-            }`}
-          />
-        ) : null}
 
         {/* 渐变遮罩 */}
         <div

@@ -4,90 +4,193 @@ import {
   fail,
   ok,
   RecordGrowthPromptEventRequestSchema,
+  RecordReplyTourEventRequestSchema,
   vipCheckinBonusCredits,
   type GetGrowthPromptsData,
   type GrowthPrompt,
   type RecordGrowthPromptEventData,
+  type RecordReplyTourEventData,
 } from '@miniapp/shared';
 
 import { requireProductAuth } from '../middleware/product-auth.js';
 import { getOrCreateDbUserRecord, type MiniappDbUser } from '../lib/user.js';
-import { readOfficialCommunityConfig } from '../features/community/config.js';
-import { isInCommunityByReceipts, readCommunityClaimFacts } from '../features/community/facts.js';
+import {
+  readOfficialCommunityConfig,
+  type OfficialCommunityConfig,
+} from '../features/community/config.js';
+import {
+  isInCommunityByReceipts,
+  readCommunityClaimFacts,
+  type CommunityClaimFacts,
+} from '../features/community/facts.js';
 import {
   canShowAgain,
   isCommunityPromptEligible,
+  pickCommunityPromptContext,
   pickVipPromptContext,
   PROMPT_AT_ROUNDS,
   promptCap,
+  REPLY_TOUR,
   vipPromptCap,
+  type PromptCap,
   type PromptState,
 } from '../features/growth/prompt-rules.js';
-import { evaluateFreeZoneAccess } from '../features/free-zone/access.js';
+import { evaluateFreeZoneAccess, type FreeZoneAccessResult } from '../features/free-zone/access.js';
 import { fetchFreeZoneConfig } from '../features/free-zone/config.js';
+import type { FreeZoneConfig } from '@miniapp/shared';
 import { readVipStrategy } from '../platform/vip-strategy.js';
 import { GrowthPromptRepository } from '../infrastructure/repositories/GrowthPromptRepository.js';
+import {
+  USER_MARK_KEYS,
+  UserMarksRepository,
+} from '../infrastructure/repositories/UserMarksRepository.js';
 
 const repository = new GrowthPromptRepository();
+const marks = new UserMarksRepository();
 
-/** 社群开启时才读领奖与在群事实；未配置就不弹进群。 */
-async function readCommunityPrompt(
-  userId: string,
-  telegramUserId: string
-): Promise<GrowthPrompt | null> {
-  const community = await readOfficialCommunityConfig();
-  const configured = community.enabled && Boolean(community.chatId && community.startedAt);
-  if (!configured) return null;
-  const [facts, inGroup] = await Promise.all([
-    readCommunityClaimFacts(userId, telegramUserId, community.chatId),
-    isInCommunityByReceipts(telegramUserId, community.chatId),
+/** 后台回复一次性引导：只记"出现过"一次；其他事件只进日志看漏斗 */
+function registerReplyTourRoute(app: FastifyInstance) {
+  // @frontend-ready: true
+  app.post(
+    '/api/growth/reply-tour/events',
+    { preHandler: [requireProductAuth] },
+    async (request, reply) => {
+      if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
+      const body = RecordReplyTourEventRequestSchema.safeParse(request.body);
+      if (!body.success) return reply.status(400).send(fail('INVALID_REQUEST', '参数不正确'));
+      const started = Date.now();
+      const { event, step } = body.data;
+      try {
+        const user = await getOrCreateDbUserRecord(request.user);
+        const recorded = event === 'shown';
+        if (recorded) await marks.touch(user.id, USER_MARK_KEYS.replyTourShown);
+        request.log.info(
+          {
+            event: 'growth.reply_tour.event',
+            kind: 'biz',
+            action: event,
+            tour_step: step ?? null,
+            recorded,
+            duration_ms: Date.now() - started,
+          },
+          'reply tour event'
+        );
+        return reply.send(ok<RecordReplyTourEventData>({ recorded }));
+      } catch (err) {
+        request.log.warn(
+          {
+            err,
+            event: 'growth.reply_tour.event_failed',
+            kind: 'sys',
+            action: event,
+            tour_step: step ?? null,
+            duration_ms: Date.now() - started,
+          },
+          'reply tour event failed'
+        );
+        return reply.status(503).send(fail('GROWTH_PROMPTS_UNAVAILABLE', '暂时无法记录'));
+      }
+    }
+  );
+}
+
+interface PromptFacts {
+  config: FreeZoneConfig;
+  community: OfficialCommunityConfig;
+  /** 社群没配置时为 null（不弹进群） */
+  claim: CommunityClaimFacts | null;
+  inGroup: boolean;
+  /** 畅聊按身份开放没开时为 null */
+  access: FreeZoneAccessResult | null;
+}
+
+function isCommunityConfigured(community: OfficialCommunityConfig): boolean {
+  return community.enabled && Boolean(community.chatId && community.startedAt);
+}
+
+/**
+ * 进群与 VIP 弹窗共用的事实：畅聊开放判定（含进群畅聊）、领奖与在群事实。
+ * 开通记录不读：会员不弹 VIP，进群的「体验刚结束」场景也不给会员，用不到开通礼。
+ */
+async function readPromptFacts(input: {
+  user: MiniappDbUser;
+  telegramUserId: string | null;
+  vipValidUntil: string | null;
+  now: Date;
+}): Promise<PromptFacts> {
+  const [config, community] = await Promise.all([
+    fetchFreeZoneConfig(),
+    readOfficialCommunityConfig(),
   ]);
+  const configured = isCommunityConfigured(community) && Boolean(input.telegramUserId);
+  const [claim, inGroup] = configured
+    ? await Promise.all([
+        readCommunityClaimFacts(input.user.id, input.telegramUserId!, community.chatId),
+        isInCommunityByReceipts(input.telegramUserId!, community.chatId),
+      ])
+    : [null, false];
+  const access =
+    config.enabled && config.access.enabled
+      ? evaluateFreeZoneAccess({
+          config,
+          now: input.now,
+          facts: {
+            createdAt: input.user.created_at,
+            vipValidUntil: input.vipValidUntil,
+            lastVipGrantAt: null,
+            communityFreeChat: claim?.freeChat ?? null,
+          },
+        })
+      : null;
+  return { config, community, claim, inGroup, access };
+}
+
+/** 进群弹窗：资格满足时按场景给出；体验刚结束的要等被切到付费的那一轮写完。 */
+function buildCommunityPrompt(
+  facts: PromptFacts,
+  state: PromptState | undefined,
+  totalRounds: number,
+  nowMs: number
+): GrowthPrompt | null {
+  const { claim, community } = facts;
+  if (!claim) return null;
   const eligible = isCommunityPromptEligible({
-    configured,
-    claimed: Boolean(facts.grantedAt),
-    excluded: facts.excluded,
-    inGroup,
+    configured: true,
+    claimed: Boolean(claim.grantedAt),
+    excluded: claim.excluded,
+    inGroup: facts.inGroup,
   });
   if (!eligible) return null;
+  const picked = pickCommunityPromptContext({ access: facts.access, state, nowMs });
+  if (!picked) return null;
   return {
     kind: 'community',
-    at_rounds: PROMPT_AT_ROUNDS.community,
-    reward_credits: community.rewardCredits,
+    context: picked.context,
+    at_rounds: picked.context === 'trial_ended' ? totalRounds + 1 : PROMPT_AT_ROUNDS.community,
+    reward_days: facts.config.access.community_days,
     telegram_url: community.url,
     fallback_handle: community.handle,
   };
 }
 
-/**
- * VIP 弹窗跟着畅聊按身份开放走：先判场景（刚结束 / 畅聊日），再看频次。
- * 只看会员到期与注册时间，非会员不需要开通记录。
- */
-async function readVipPrompt(input: {
+/** VIP 弹窗跟着畅聊按身份开放走：先判场景（刚结束 / 畅聊日），再看频次。 */
+async function buildVipPrompt(input: {
+  facts: PromptFacts;
   user: MiniappDbUser;
-  vipValidUntil: string | null;
   state: PromptState | undefined;
-  now: Date;
+  nowMs: number;
 }): Promise<{ prompt: GrowthPrompt | null; context: string | null }> {
-  const [strategy, config] = await Promise.all([readVipStrategy(), fetchFreeZoneConfig()]);
-  if (!config.enabled || !config.access.enabled) return { prompt: null, context: null };
-  const access = evaluateFreeZoneAccess({
-    config,
-    now: input.now,
-    facts: {
-      createdAt: input.user.created_at,
-      vipValidUntil: input.vipValidUntil,
-      lastVipGrantAt: null,
-    },
-  });
+  const { access, config } = input.facts;
+  if (!access) return { prompt: null, context: null };
+  const strategy = await readVipStrategy();
   const picked = pickVipPromptContext({
     purchaseEnabled: strategy.purchaseEnabled,
     access,
     state: input.state,
+    nowMs: input.nowMs,
   });
   if (!picked) return { prompt: null, context: null };
-  if (
-    !canShowAgain(input.state, vipPromptCap(input.state, config.access.prompt), input.now.getTime())
-  ) {
+  if (!canShowAgain(input.state, vipPromptCap(input.state, config.access.prompt), input.nowMs)) {
     return { prompt: null, context: picked.context };
   }
   const plan = strategy.plans.month;
@@ -110,29 +213,69 @@ async function readVipPrompt(input: {
   };
 }
 
+/** 展示事件的上限：VIP 按当前次数与频次参数；进群按此刻场景（体验刚结束只放行一次）。 */
+async function shownCap(
+  kind: 'community' | 'vip',
+  user: MiniappDbUser,
+  telegramUserId: string | null,
+  nowMs: number
+): Promise<PromptCap> {
+  const states = await repository.readStates(user.id);
+  if (kind === 'vip') {
+    const config = await fetchFreeZoneConfig();
+    return vipPromptCap(states.get('vip'), config.access.prompt);
+  }
+  const payment = await repository.readPaymentFacts(user.id);
+  const facts = await readPromptFacts({
+    user,
+    telegramUserId,
+    vipValidUntil: payment.vipValidUntil,
+    now: new Date(nowMs),
+  });
+  const picked = pickCommunityPromptContext({
+    access: facts.access,
+    state: states.get('community'),
+    nowMs,
+  });
+  return picked?.cap ?? promptCap('community');
+}
+
 export default async function growthPromptRoutes(app: FastifyInstance) {
+  registerReplyTourRoute(app);
+
   // @frontend-ready: true
   app.get('/api/growth/prompts', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
     const started = Date.now();
     try {
       const user = await getOrCreateDbUserRecord(request.user);
-      const [states, payment] = await Promise.all([
+      const [states, payment, replyTourMark] = await Promise.all([
         repository.readStates(user.id),
         repository.readPaymentFacts(user.id),
+        marks.readOne(user.id, USER_MARK_KEYS.replyTourShown),
       ]);
-      const [community, vip] = await Promise.all([
-        !isEmailUser(request.user) &&
-        canShowAgain(states.get('community'), promptCap('community'), started)
-          ? readCommunityPrompt(user.id, String(request.user.id))
-          : null,
-        readVipPrompt({
-          user,
-          vipValidUntil: payment.vipValidUntil,
-          state: states.get('vip'),
-          now: new Date(started),
-        }),
-      ]);
+      const replyTour = replyTourMark?.count
+        ? null
+        : { at_rounds: REPLY_TOUR.atRounds, wait_ms: REPLY_TOUR.waitMs };
+      const telegramUserId = isEmailUser(request.user) ? null : String(request.user.id);
+      const facts = await readPromptFacts({
+        user,
+        telegramUserId,
+        vipValidUntil: payment.vipValidUntil,
+        now: new Date(started),
+      });
+      const community = buildCommunityPrompt(
+        facts,
+        states.get('community'),
+        Number(user.total_round) || 0,
+        started
+      );
+      const vip = await buildVipPrompt({
+        facts,
+        user,
+        state: states.get('vip'),
+        nowMs: started,
+      });
       const prompts = [community, vip.prompt].filter(
         (prompt): prompt is GrowthPrompt => prompt !== null
       );
@@ -140,16 +283,22 @@ export default async function growthPromptRoutes(app: FastifyInstance) {
         {
           event: 'growth.prompts.read',
           community_prompt: prompts.some((prompt) => prompt.kind === 'community'),
+          community_context: community?.kind === 'community' ? community.context : null,
           vip_prompt: prompts.some((prompt) => prompt.kind === 'vip'),
           // 有场景但被频次挡住时也记下来，方便看弹窗为什么没出
           vip_context: vip.context,
+          reply_tour_prompt: replyTour !== null,
           duration_ms: Date.now() - started,
         },
         'growth prompts read'
       );
-      return reply
-        .header('Cache-Control', 'private, no-store')
-        .send(ok<GetGrowthPromptsData>({ total_rounds: Number(user.total_round) || 0, prompts }));
+      return reply.header('Cache-Control', 'private, no-store').send(
+        ok<GetGrowthPromptsData>({
+          total_rounds: Number(user.total_round) || 0,
+          prompts,
+          reply_tour: replyTour,
+        })
+      );
     } catch (err) {
       request.log.warn(
         { err, event: 'growth.prompts.read_failed', duration_ms: Date.now() - started },
@@ -171,17 +320,10 @@ export default async function growthPromptRoutes(app: FastifyInstance) {
       const { kind, event } = body.data;
       try {
         const user = await getOrCreateDbUserRecord(request.user);
-        // VIP 的上限按当前次数算（每批之后换成冷却期），展示时现读一次状态与频次参数。
+        // 展示时按此刻场景现算上限：VIP 按次数换冷却期，进群的「体验刚结束」只放行一次。
+        const telegramUserId = isEmailUser(request.user) ? null : String(request.user.id);
         const cap =
-          kind === 'vip' && event === 'shown'
-            ? await (async () => {
-                const [states, config] = await Promise.all([
-                  repository.readStates(user.id),
-                  fetchFreeZoneConfig(),
-                ]);
-                return vipPromptCap(states.get('vip'), config.access.prompt);
-              })()
-            : promptCap(kind);
+          event === 'shown' ? await shownCap(kind, user, telegramUserId, started) : promptCap(kind);
         const recorded = await repository.recordEvent(user.id, kind, event, cap);
         request.log.info(
           {

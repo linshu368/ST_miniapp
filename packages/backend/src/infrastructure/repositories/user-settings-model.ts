@@ -1,6 +1,7 @@
 import {
   normalizeTelegramAvatarUrl,
   ReplyStylePreferencesSchema,
+  STORY_NAME_MAX_LENGTH,
   type ReplyStylePreferences,
   type StoredPreferredWordCount,
   type UserSettings,
@@ -19,6 +20,10 @@ export interface UserPreferencesRow {
   pref_reply_styles: ReplyStylePreferences;
   /** NULL = 从未选择，跟随 drive_mode_options 的默认档 */
   pref_drive_mode: string | null;
+  /** NULL = 没选人称，不注入人称规则 */
+  pref_narrative_person: string | null;
+  /** NULL = 没填故事名字，故事里用 TG 名 */
+  pref_story_name: string | null;
   pref_custom_instructions: string | null;
   selected_model_id: string | null;
   pref_voice_id: string | null;
@@ -66,6 +71,8 @@ export type MutableUserSettingsFields = Partial<
     | 'pref_show_memory'
     | 'pref_reply_styles'
     | 'pref_drive_mode'
+    | 'pref_narrative_person'
+    | 'pref_story_name'
     | 'pref_custom_instructions'
   >
 >;
@@ -133,6 +140,21 @@ export function toUserSettings(row: MiniappUserSettingsRow): UserSettings {
 export function normalizeReplyStylePreferences(value: unknown): ReplyStylePreferences {
   const parsed = ReplyStylePreferencesSchema.safeParse(value);
   return parsed.success ? parsed.data : {};
+}
+
+/**
+ * 故事名字：折叠空白、去首尾，空串存 NULL；超长直接拒绝而不是截断——截掉一半的名字比报错更难察觉。
+ * 按码点计数，与数据库 char_length 一致，也不会把 emoji 切成半个代理对。
+ */
+export function normalizeStoryName(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== 'string') throw new Error('设置字段类型错误');
+  const collapsed = value.replace(/\s+/g, ' ').trim();
+  if (!collapsed) return null;
+  if (Array.from(collapsed).length > STORY_NAME_MAX_LENGTH) {
+    throw new Error(`名字不超过 ${STORY_NAME_MAX_LENGTH} 个字`);
+  }
+  return collapsed;
 }
 
 export function normalizeNullableText(value: unknown, maxLength: number): string | null {

@@ -66,6 +66,12 @@ async function openRecommendedLobby(page: Page, path = '/characters'): Promise<v
   await expect(recommended).toHaveAttribute('aria-selected', 'true');
 }
 
+// 大厅海报卡上只有点赞；评论从详情弹层的「评论」页签进。
+async function openLobbyComments(page: Page, name: string): Promise<void> {
+  await page.getByRole('button', { name: `查看 ${name} 的详情`, exact: true }).click();
+  await page.getByRole('dialog').getByRole('tab', { name: '评论', exact: true }).click();
+}
+
 test('@roleplay @layout 浏览角色时栏目固定，进聊天后可返回', async ({ page, preview }) => {
   // 自动验收会启动独立 Next dev；390 项目首次进入动态 chat 路由包含冷编译，
   // 这里验证功能链路，不把开发编译时间当作 production 导航预算。
@@ -274,7 +280,7 @@ test('@navigation @layout 五入口跨模块保持统一，末项与操作条不
   // 保留每项断言原超时，只给串行冷编译留足总预算。
   test.setTimeout(180_000);
   const nav = page.getByRole('navigation', { name: '主导航', exact: true });
-  const labels = ['剧场', '对话', '秘境', '创作', '我的'];
+  const labels = ['小说', '对话', '秘境', '创作', '我的'];
   let baseline:
     | { background: string; radius: string; shadow: string; widths: number[] }
     | undefined;
@@ -380,35 +386,10 @@ test('@navigation @layout 五入口跨模块保持统一，末项与操作条不
   await nav.getByRole('link', { name: '对话', exact: true }).click();
   await expect(page).toHaveURL(/\/chats$/);
   await checkNav('对话');
-  await nav.getByRole('link', { name: '剧场', exact: true }).click();
-  await expect(page).toHaveURL(/\/dramas$/);
-  await checkNav('剧场');
-  // The current release deliberately retires theater playback; retain its navigation checks.
-  const theaterStatus = page.getByRole('main').getByRole('status');
-  if (await theaterStatus.isVisible()) {
-    await expect(theaterStatus).toContainText('好戏筹备中');
-  } else {
-    const lastDrama = page.getByRole('link', { name: '观看 时光旅人', exact: true });
-    await revealScrollableListTail(page.getByLabel('短剧列表', { exact: true }), lastDrama);
-    await lastDrama.scrollIntoViewIfNeeded();
-    await aboveNav(lastDrama);
-    // 放映从剧场封面进入，全屏播放不显示底栏，也不给底栏留白。
-    await lastDrama.click();
-    await expect(page).toHaveURL(`${previewAppUrl}/watch`);
-    await expect(page.locator('video')).toHaveCount(1);
-    await page.locator('video').evaluate((node: HTMLVideoElement) => node.pause());
-    await expect(nav).toHaveCount(0);
-    await expect
-      .poll(() =>
-        page
-          .locator('[data-main-content]')
-          .evaluate((node) => parseFloat(getComputedStyle(node).paddingBottom))
-      )
-      .toBe(0);
-    await page.goBack();
-    await expect(page).toHaveURL(/\/dramas$/);
-    await checkNav('剧场');
-  }
+  // 底栏原剧场位换成小说（短剧暂停，放映入口随之下线）
+  await nav.getByRole('link', { name: '小说', exact: true }).click();
+  await expect(page).toHaveURL(/\/novels$/);
+  await checkNav('小说');
   await nav.getByRole('link', { name: '创作', exact: true }).click();
   await expect(page).toHaveURL(/\/creation$/);
   await checkNav('创作');
@@ -489,39 +470,35 @@ test('@roleplay @character-social @layout 点赞收藏独立，列表详情和�
   await openRecommendedLobby(page);
   const card = page.locator(`[data-lobby-character-id="${IDS.character}"]`);
   const like = () => card.getByRole('button', { name: /^(取消)?点赞 林间旅人$/ });
-  const favorite = () => card.getByRole('button', { name: /^(收藏角色卡|取消收藏)$/ });
   await expect(like()).toContainText('128');
-  await expect(favorite()).toHaveAttribute('aria-pressed', 'true');
-  await expect(favorite()).toContainText('87');
-  const buttons = card
-    .getByRole('group', { name: '林间旅人的互动', exact: true })
-    .getByRole('button');
-  await expect(buttons).toHaveCount(3);
-  for (const button of await buttons.all()) {
-    const box = await button.boundingBox();
-    expect(box!.width, '手机互动触区不应要求精确瞄准').toBeGreaterThanOrEqual(44);
-    expect(box!.height).toBeGreaterThanOrEqual(44);
-  }
+  // 海报卡上只留点赞；收藏、评论在详情里。
+  await expect(card.getByRole('button', { name: /^(收藏角色卡|取消收藏)$/ })).toHaveCount(0);
+  await expect(card.getByRole('button', { name: '查看 林间旅人 的评论', exact: true })).toHaveCount(
+    0
+  );
+  const box = await like().boundingBox();
+  expect(box!.width, '手机互动触区不应要求精确瞄准').toBeGreaterThanOrEqual(44);
+  expect(box!.height).toBeGreaterThanOrEqual(44);
   await like().click();
   await expect(like()).toHaveAttribute('aria-pressed', 'true');
   await expect(like()).toContainText('129');
-  await expect(favorite()).toHaveAttribute('aria-pressed', 'true');
-  await favorite().click();
-  await expect(favorite()).toHaveAttribute('aria-pressed', 'false');
-  await expect(favorite()).toContainText('86');
-  await expect(like()).toHaveAttribute('aria-pressed', 'true');
-  await favorite().click();
-  await expect(favorite()).toContainText('87');
   await expect(page).toHaveURL(/\/characters$/);
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await preview.screenshot('角色卡轻量互动栏', { fullPage: false });
+  await preview.screenshot('角色海报卡', { fullPage: false });
 
   await card.getByRole('button', { name: '查看 林间旅人 的详情', exact: true }).click();
   const detail = page.getByRole('dialog');
-  await expect(
-    detail.getByRole('button', { name: '取消点赞 林间旅人', exact: true })
-  ).toContainText('129');
-  await expect(detail.getByRole('button', { name: '取消收藏', exact: true })).toContainText('87');
+  const detailLike = detail.getByRole('button', { name: '取消点赞 林间旅人', exact: true });
+  await expect(detailLike).toContainText('129');
+  const favorite = () => detail.getByRole('button', { name: /^(收藏角色卡|取消收藏)$/ });
+  await expect(favorite()).toHaveAttribute('aria-pressed', 'true');
+  await expect(favorite()).toContainText('87');
+  await favorite().click();
+  await expect(favorite()).toHaveAttribute('aria-pressed', 'false');
+  await expect(favorite()).toContainText('86');
+  await expect(detailLike).toHaveAttribute('aria-pressed', 'true');
+  await favorite().click();
+  await expect(favorite()).toContainText('87');
   await detail.getByRole('button', { name: '继续对话', exact: true }).click();
   await expect(page.getByRole('textbox', { name: '输入消息', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '取消收藏', exact: true })).toHaveAttribute(
@@ -530,7 +507,6 @@ test('@roleplay @character-social @layout 点赞收藏独立，列表详情和�
   );
   await page.getByRole('button', { name: '返回发现', exact: true }).click();
   await expect(like()).toHaveAttribute('aria-pressed', 'true');
-  await expect(favorite()).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('tab', { name: '已收藏', exact: true })).toHaveCount(0);
   await page.goto('/creation?tab=favorites');
   await expect(page.locator('[data-lobby-character-id]')).toHaveCount(1);
@@ -538,14 +514,14 @@ test('@roleplay @character-social @layout 点赞收藏独立，列表详情和�
   await expectMobileLayout(page);
 });
 
-test('@roleplay @character-social @layout 评论直达同层面板，分页发表删除举报可用', async ({
+test('@roleplay @character-social @layout 评论在详情同层面板，分页发表删除举报可用', async ({
   page,
   preview,
 }) => {
   await preview.scenario('character-social');
   await openRecommendedLobby(page);
   const card = page.locator(`[data-lobby-character-id="${IDS.character}"]`);
-  await card.getByRole('button', { name: '查看 林间旅人 的评论', exact: true }).click();
+  await openLobbyComments(page, '林间旅人');
   const detail = page.getByRole('dialog');
   await expect(detail).toHaveCount(1);
   await expect(page).toHaveURL(/\/characters$/);
@@ -581,9 +557,7 @@ test('@roleplay @character-social @layout 评论直达同层面板，分页发�
     .toBe(true);
   await detail.getByRole('button', { name: '关闭角色详情', exact: true }).click();
   await expect(page).toHaveURL(/\/characters$/);
-  await expect(
-    card.getByRole('button', { name: '查看 林间旅人 的评论', exact: true })
-  ).toContainText('23');
+  await expect(card).toBeVisible();
   await expectMobileLayout(page);
 });
 
@@ -599,6 +573,7 @@ test('@roleplay @character-social @layout 互动失败恢复，关面板后草�
   await like.click();
   await expect(like).toHaveAttribute('aria-pressed', 'false');
   await expect(like).toContainText('128');
+  await expect(card.getByRole('alert')).toContainText('点赞没能保存');
   await expect
     .poll(
       async () =>
@@ -607,12 +582,12 @@ test('@roleplay @character-social @layout 互动失败恢复，关面板后草�
         ).length
     )
     .toBe(1);
-  await card.getByRole('button', { name: '收藏角色卡', exact: true }).click();
-  await expect(card.getByRole('button', { name: '收藏角色卡', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'false'
-  );
-  await expect(card.getByRole('button', { name: '收藏角色卡', exact: true })).toContainText('86');
+  await card.getByRole('button', { name: '查看 林间旅人 的详情', exact: true }).click();
+  const detail = page.getByRole('dialog');
+  const favorite = detail.getByRole('button', { name: '收藏角色卡', exact: true });
+  await favorite.click();
+  await expect(favorite).toHaveAttribute('aria-pressed', 'false');
+  await expect(favorite).toContainText('86');
   await expect
     .poll(
       async () =>
@@ -622,8 +597,7 @@ test('@roleplay @character-social @layout 互动失败恢复，关面板后草�
         ).length
     )
     .toBe(1);
-  await card.getByRole('button', { name: '查看 林间旅人 的评论', exact: true }).click();
-  const detail = page.getByRole('dialog');
+  await detail.getByRole('tab', { name: '评论', exact: true }).click();
   const input = detail.getByRole('textbox', { name: '公开角色评论', exact: true });
   const body = '这段对话让我很想继续探索，\n下次还要回来。';
   await input.fill(body);
@@ -631,7 +605,7 @@ test('@roleplay @character-social @layout 互动失败恢复，关面板后草�
   await expect(detail.getByRole('alert').filter({ hasText: '内容已保留' })).toBeVisible();
   await expect(input).toHaveValue(body);
   await detail.getByRole('button', { name: '关闭角色详情', exact: true }).click();
-  await card.getByRole('button', { name: '查看 林间旅人 的评论', exact: true }).click();
+  await openLobbyComments(page, '林间旅人');
   await expect(input).toHaveValue(body);
   const originalSize = page.viewportSize()!;
   await page.setViewportSize({ width: originalSize.width, height: 360 });
@@ -644,9 +618,7 @@ test('@roleplay @character-social @layout 互动失败恢复，关面板后草�
   await expect(detail.getByText(body, { exact: true })).toHaveCount(1);
   await page.setViewportSize(originalSize);
   await detail.getByRole('button', { name: '关闭角色详情', exact: true }).click();
-  await expect(
-    card.getByRole('button', { name: '查看 林间旅人 的评论', exact: true })
-  ).toContainText('24');
+  await expect(card).toBeVisible();
   await expectMobileLayout(page);
 });
 
@@ -656,7 +628,7 @@ test('@roleplay @character-social @layout 草稿按角色保留，聊天面板�
 }) => {
   await openRecommendedLobby(page);
   const first = page.locator(`[data-lobby-character-id="${IDS.character}"]`);
-  await first.getByRole('button', { name: '查看 林间旅人 的评论', exact: true }).click();
+  await openLobbyComments(page, '林间旅人');
   const detail = page.getByRole('dialog');
   const input = detail.getByRole('textbox', { name: '公开角色评论', exact: true });
   await input.fill('这是留给林间旅人的草稿。');
@@ -664,7 +636,7 @@ test('@roleplay @character-social @layout 草稿按角色保留，聊天面板�
   await detail.getByRole('tab', { name: '评论', exact: true }).click();
   await expect(input).toHaveValue('这是留给林间旅人的草稿。');
   await detail.getByRole('button', { name: '关闭角色详情', exact: true }).click();
-  await page.getByRole('button', { name: '查看 故事旅人 2 的评论', exact: true }).click();
+  await openLobbyComments(page, '故事旅人 2');
   await expect(input).toHaveValue('');
   await input.fill('这是另一位角色的草稿。');
   await detail.getByRole('button', { name: '关闭角色详情', exact: true }).click();
@@ -688,7 +660,7 @@ test('@roleplay @character-social @layout 草稿按角色保留，聊天面板�
   );
   await detail.getByRole('button', { name: '关闭角色详情', exact: true }).click();
   await page.getByRole('button', { name: '返回发现', exact: true }).click();
-  await page.getByRole('button', { name: '查看 故事旅人 2 的评论', exact: true }).click();
+  await openLobbyComments(page, '故事旅人 2');
   await expect(input).toHaveValue('这是另一位角色的草稿。');
   await expectMobileLayout(page);
   await preview.screenshot('角色评论草稿与聊天隔离', { fullPage: false });
@@ -732,21 +704,19 @@ test('@startup 后台归因模块下载失败仍可浏览与跳页，邀请参�
   await expect.poll(() => deferredRequests).toBeGreaterThan(0);
   await page
     .getByRole('navigation', { name: '主导航' })
-    .getByRole('link', { name: '剧场', exact: true })
+    .getByRole('link', { name: '小说', exact: true })
     .click();
-  await expect(page).toHaveURL(/\/dramas$/);
-  await expect(page.getByRole('main', { name: '剧场' }).getByRole('status')).toContainText(
-    '好戏筹备中，敬请期待'
-  );
-  expect((await preview.state()).requests.some((request) => request.path === '/api/dramas')).toBe(
-    false
-  );
+  await expect(page).toHaveURL(/\/novels$/);
+  await expect(page.getByRole('searchbox', { name: '搜索小说', exact: true })).toBeVisible();
+  expect(
+    (await preview.state()).requests.some((request) => request.path === '/api/novels/feed')
+  ).toBe(true);
 });
 
 test.describe('初始 HTML 框架', () => {
   test.use({ javaScriptEnabled: false });
 
-  for (const path of ['/watch', '/characters', '/dramas', '/chats']) {
+  for (const path of ['/watch', '/characters', '/dramas', '/chats', '/novels']) {
     test(`@startup @layout ${path} 无 JS 时仍有框架和主导航`, async ({ page, preview }) => {
       await page.goto(path);
       await expect(page.locator('[data-startup-shell]')).toBeVisible();
@@ -755,7 +725,11 @@ test.describe('初始 HTML 框架', () => {
         await expect(page.getByRole('navigation', { name: '主导航' })).toHaveCount(0);
       } else {
         await expect(page.getByRole('navigation', { name: '主导航' })).toBeVisible();
-        await expect(page.getByRole('link', { name: '剧场', exact: true })).toBeVisible();
+        await expect(page.getByRole('link', { name: '小说', exact: true })).toBeVisible();
+      }
+      if (path === '/novels') {
+        await expect(page.getByRole('heading', { name: '小说', exact: true })).toBeVisible();
+        await expect(page.getByRole('status', { name: '正在加载小说' })).toBeVisible();
       }
       if (path === '/chats') {
         await expect(page.getByRole('heading', { name: '对话', exact: true })).toBeVisible();
@@ -1019,23 +993,16 @@ test('@roleplay @lobby-rotation @layout 换批保留质量分层入口，撤回�
   await openRecommendedLobby(page);
   const rotate = page.getByRole('button', { name: '换一批推荐角色', exact: true });
   await expect(rotate).toBeVisible();
-  const wishEntry = page.getByRole('link', { name: '许个愿', exact: true });
+  // 顶部只留搜索框；许愿入口在卡片流里。
+  await expect(page.getByRole('link', { name: '许个愿', exact: true })).toHaveCount(0);
   const search = page.getByRole('textbox', { name: '搜索角色', exact: true });
-  await expect(wishEntry).toBeInViewport();
   await expect(search).toBeInViewport();
   const box = await rotate.boundingBox();
   expect(box!.height).toBeGreaterThanOrEqual(40);
-  const wishBox = await wishEntry.boundingBox();
   const searchBox = await search.boundingBox();
-  expect(wishBox!.height).toBeGreaterThanOrEqual(44);
-  expect(wishBox!.width).toBeGreaterThanOrEqual(44);
-  expect(wishBox!.x).toBeGreaterThanOrEqual(searchBox!.x + searchBox!.width);
-  expect(
-    Math.abs(wishBox!.y + wishBox!.height / 2 - searchBox!.y - searchBox!.height / 2)
-  ).toBeLessThanOrEqual(2);
-  expect(wishBox!.y + wishBox!.height).toBeLessThanOrEqual(box!.y);
+  expect(searchBox!.y + searchBox!.height).toBeLessThanOrEqual(box!.y);
   await expectMobileLayout(page);
-  await preview.screenshot('搜索旁心愿入口与独立换批行', { fullPage: false });
+  await preview.screenshot('搜索框与独立换批行', { fullPage: false });
   const before = (await preview.state()).lobby.current!;
   await expect
     .poll(() =>
@@ -1061,13 +1028,11 @@ test('@roleplay @lobby-rotation @layout 换批保留质量分层入口，撤回�
     .toBe(before.character_ids[0]);
   expect((await preview.state()).lobby.batches_created).toBe(2);
   await page.evaluate(() => window.scrollTo(0, 700));
-  await expect(wishEntry).toBeInViewport();
   await expect(search).toBeInViewport();
   await expect(rotate).not.toBeInViewport();
-  await expect(wishEntry).toHaveCount(1);
   await expectMobileLayout(page);
   await expect(page.getByRole('status').filter({ hasText: '已回到上一批' })).not.toBeVisible();
-  await preview.screenshot('下滑后搜索与心愿入口保持可见', { fullPage: false });
+  await preview.screenshot('下滑后搜索保持可见', { fullPage: false });
 });
 
 test('@roleplay @lobby-rotation 超过24小时试聊返回仍保原批，新打开才轮换', async ({

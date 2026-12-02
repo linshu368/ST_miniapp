@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import type { CommunityEntryData, VerifyCommunityMembershipData } from '@miniapp/shared';
 import { apiClient } from './client';
-import { paymentKeys } from './payment';
+import { modelCatalogKeys } from './models';
 import { notificationKeys } from './notifications';
 import { useRefetchOnForeground } from './use-refetch-on-foreground';
 import { useFeature } from '@/lib/policy/use-feature';
@@ -47,7 +47,8 @@ export function useVerifyCommunityMembershipMutation() {
             : current
         );
         void client.invalidateQueries({ queryKey: communityKeys.entry });
-        void client.invalidateQueries({ queryKey: paymentKeys.wallet() });
+        // 奖励是免费畅聊：刷新模型目录让畅聊栏目立刻按新的开放时间显示
+        void client.invalidateQueries({ queryKey: modelCatalogKeys.detail });
         void client.invalidateQueries({ queryKey: notificationKeys.unread });
       }
     },

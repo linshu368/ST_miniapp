@@ -39,7 +39,7 @@ const summary = { all: 1, ungrouped: 1, folders: [] };
 beforeEach(() => {
   vi.spyOn(folders, 'listGroups').mockImplementation(mocks.listGroups);
   vi.spyOn(folders, 'summary').mockImplementation(mocks.summary);
-  vi.spyOn(settings, 'getDisplayName').mockImplementation(mocks.displayName);
+  vi.spyOn(settings, 'getStoryName').mockImplementation(mocks.displayName);
   vi.spyOn(sessions, 'listSessions').mockResolvedValue({ sessions: [], total: 0 });
   mocks.user.mockResolvedValue({ id: 'fixture-user' });
   mocks.displayName.mockResolvedValue('Fixture');

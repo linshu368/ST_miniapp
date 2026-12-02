@@ -17,6 +17,13 @@ import {
 import { ConversationPersistenceError } from '../../infrastructure/repositories/conversation-errors.js';
 import { WalletInsufficientBalanceError } from '../../infrastructure/repositories/wallet-errors.js';
 
+/** 每个 Surplus 请求都带的阿里屏蔽：供应商编号 + 域名（Surplus 只认域名写法） */
+const SURPLUS_ALWAYS_BLOCKED = [
+  'dashscope-cn',
+  'dashscope.aliyuncs.com',
+  'dashscope-intl.aliyuncs.com',
+];
+
 const originalVeniceConfig = { ...config.venice };
 
 describe('generation failure ownership diagnostics', () => {
@@ -2164,7 +2171,7 @@ describe('畅聊专用兜底（Surplus，不设折扣底线、按速度排、屏
     expect(primary.headers['X-SI-Route-Tolerance-Pct']).toBe('10000');
     expect(primary.body).toMatchObject({
       provider: ['google'],
-      providers_blocked: ['dashscope-cn'],
+      providers_blocked: SURPLUS_ALWAYS_BLOCKED,
     });
   });
 
@@ -2182,7 +2189,7 @@ describe('畅聊专用兜底（Surplus，不设折扣底线、按速度排、屏
     expect(primary.body).toMatchObject({
       model: 'gemini-3-flash-preview',
       provider: ['google'],
-      providers_blocked: ['dashscope-cn'],
+      providers_blocked: SURPLUS_ALWAYS_BLOCKED,
     });
     // 兜底：Surplus、原价也兜（没有底线）、按速度排、mistral 优先但不限定、阿里屏蔽、思考参数跟开关
     expect(new URL(fallback.url).host).toBe('surplus.example');
@@ -2192,7 +2199,7 @@ describe('畅聊专用兜底（Surplus，不设折扣底线、按速度排、屏
     expect(fallback.body.model).toBe(FALLBACK);
     expect(fallback.body.provider).toBeUndefined();
     expect(fallback.body.provider_order).toEqual(['mistral']);
-    expect(fallback.body.providers_blocked).toEqual(['dashscope-cn']);
+    expect(fallback.body.providers_blocked).toEqual(SURPLUS_ALWAYS_BLOCKED);
     expect(fallback.body.reasoning).toEqual({ effort: 'medium' });
     expect(req.firstToken!.store.prepareFallback).toHaveBeenCalledWith(
       expect.objectContaining({ role: 'fallback', provider: 'surplus', model: FALLBACK }),
@@ -2221,7 +2228,7 @@ describe('畅聊专用兜底（Surplus，不设折扣底线、按速度排、屏
     expect(rewrite.headers).not.toHaveProperty('X-Min-Discount');
     expect(rewrite.headers['X-SI-Route-Objective']).toBe('latency');
     expect(rewrite.body.provider_order).toEqual(['mistral']);
-    expect(rewrite.body.providers_blocked).toEqual(['dashscope-cn']);
+    expect(rewrite.body.providers_blocked).toEqual(SURPLUS_ALWAYS_BLOCKED);
   });
 
   it('paid turns keep the catalog fallback on OpenRouter', async () => {
@@ -2322,7 +2329,7 @@ describe('付费档 Surplus 首发按「模型供应商路由」的 Surplus 规�
     expect(primary.headers['X-SI-Route-Tolerance-Pct']).toBe('500');
     expect(primary.body.provider).toBeUndefined();
     expect(primary.body.provider_order).toEqual(['mistral', 'deepseek']);
-    expect(primary.body.providers_blocked).toEqual(['inferhub', 'dashscope-cn']);
+    expect(primary.body.providers_blocked).toEqual(['inferhub', ...SURPLUS_ALWAYS_BLOCKED]);
     expect(primary.body.reasoning).toEqual({ effort: 'medium' });
   });
 
@@ -2335,7 +2342,7 @@ describe('付费档 Surplus 首发按「模型供应商路由」的 Surplus 规�
     const [primary] = calls as [Call];
     expect(primary.body.provider).toEqual(['deepseek']);
     expect(primary.body.provider_order).toBeUndefined();
-    expect(primary.body.providers_blocked).toEqual(['dashscope-cn']);
+    expect(primary.body.providers_blocked).toEqual(SURPLUS_ALWAYS_BLOCKED);
     expect(primary.headers).not.toHaveProperty('X-Min-Discount');
     expect(primary.headers['X-SI-Route-Objective']).toBe('reliability');
     expect(primary.headers['X-SI-Route-Tolerance-Pct']).toBe('100');
@@ -2354,7 +2361,7 @@ describe('付费档 Surplus 首发按「模型供应商路由」的 Surplus 规�
     const [primary] = calls as [Call];
     expect(primary.body.provider).toBeUndefined();
     expect(primary.body.provider_order).toBeUndefined();
-    expect(primary.body.providers_blocked).toEqual(['dashscope-cn']);
+    expect(primary.body.providers_blocked).toEqual(SURPLUS_ALWAYS_BLOCKED);
     expect(primary.headers).not.toHaveProperty('X-Min-Discount');
   });
 

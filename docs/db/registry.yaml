@@ -30,14 +30,14 @@ schemas:
       status: active,
       purpose: 随功能上下线的产品状态,
       renamed_from: miniapp_features,
-      note: 20261123_db_reorg_p7a_naming.sql 改名；旧名兼容层到收缩步删除,
+      note: 20261123_db_reorg_p7a_naming.sql 改名；旧名兼容层已于 11-23 删除（#1096）,
     }
   traffic:
     {
       status: active,
       purpose: 渠道、入口、邀请、用户归因,
       renamed_from: miniapp_traffic,
-      note: 20261123_db_reorg_p7a_naming.sql 改名；旧名兼容层到收缩步删除,
+      note: 20261123_db_reorg_p7a_naming.sql 改名；旧名兼容层已于 11-23 删除（#1096）,
     }
   admin: { status: active, purpose: 运营平台过程 }
   analytics:
@@ -45,7 +45,7 @@ schemas:
       status: active,
       purpose: 看数视图与离线汇总；Grafana/指标读者唯一入口,
       renamed_from: miniapp_analytics,
-      note: 20261123_db_reorg_p7a_naming.sql 改名；旧名兼容层到收缩步删除,
+      note: 20261123_db_reorg_p7a_naming.sql 改名；旧名兼容层已于 11-23 删除（#1096）,
     }
   ops:
     {
@@ -156,12 +156,14 @@ tables:
         pref_show_memory,
         pref_reply_styles,
         pref_drive_mode,
+        pref_narrative_person,
+        pref_story_name,
         pref_voice_id,
         pref_voice_playback_rate,
         created_at,
         updated_at,
       ]
-    note: 用户级生成与语音偏好（每用户一行，无行=全部默认）。由 miniapp_user_settings 改名（3b-2）；回复风格、三个指令槽开关只经各自 RPC 原子更新
+    note: 用户级生成与语音偏好（每用户一行，无行=全部默认）。由 miniapp_user_settings 改名（3b-2）；回复风格、三个指令槽开关只经各自 RPC 原子更新；pref_narrative_person（叙述人称，NULL=不注入）与 pref_story_name（故事里称呼玩家的名字，全局，NULL=用 TG 名）为普通单列写（20261202_narrative_person.sql）
 
   app_core.user_personas:
     nature: E
@@ -235,6 +237,20 @@ tables:
     }
   app_core.character_access_grants:
     { nature: S, owner: backend/src/features/creator, status: active }
+  app_core.novels:
+    {
+      nature: E,
+      owner: backend/src/scripts/import-novels.ts（经 app_core.import_novel 写）；backend/src/features/novels（读）,
+      status: active,
+      note: 离线导入的上架小说元数据；source_key 幂等；下架改 status=hidden；第二期世界观 / 角色会引用（20261130_novels.sql）,
+    }
+  app_core.novel_chapters:
+    {
+      nature: E,
+      owner: backend/src/scripts/import-novels.ts（经 app_core.import_novel 写）；backend/src/features/novels（读）,
+      status: active,
+      note: 正文一章一行，每章 1–10000 字；随小说级联删除,
+    }
 
   app_core.runtime_config:
     nature: C
@@ -388,9 +404,9 @@ tables:
 
   experience.chat_message_images:
     nature: E
-    owner: 无（只读归档）
-    status: frozen
-    note: 聊天配图 9-29 关闭、11-19 下线（用户确认）。写入与读取代码、任务函数、扣费函数 billing.settle_image_generation、15 个配置 key 均已删除；274 行保留归档、收回 API 角色权限，扣费以 billing.wallet_ledger 为准，图片文件在存储桶 miniapp-chat-images。原计划拆出的 chat_image_jobs 与 6b-3 不再做
+    owner: 无（已删除）
+    status: drop
+    note: 聊天配图 9-29 关闭、11-19 下线；11-30 删表（20261130_db_reorg_cleanup.sql，用户确认）并清空、删除存储桶 miniapp-chat-images。扣费记录仍在 billing.wallet_ledger；条目只为历史迁移的契约检查保留
   experience.user_chat_stats:
     {
       nature: D,
@@ -532,7 +548,7 @@ tables:
     nature: M
     owner: backend/src/infrastructure/repositories/MiniappPaymentOrderRepository.ts（入账只走 PaymentSettlement.settlePaidOrder）
     status: active
-    note: 4a 起只留订单与履约事实：对账调度在 payment_reconcile_jobs；结账确认只记 ops.payment_events 的 checkout_confirmation 事件（原 3 列无读者，收缩步删）
+    note: 4a 起只留订单与履约事实：对账调度在 payment_reconcile_jobs；结账确认只记 ops.payment_events 的 checkout_confirmation 事件（原 3 列无读者，4a 收缩已删）
 
   billing.payment_reconcile_jobs:
     nature: J
@@ -543,7 +559,7 @@ tables:
 
   billing.usage_charges:
     nature: M
-    owner: 文本：rpc:billing.charge_llm_usage / reconcile_llm_usage / refund_llm_usage_charge（扣费）、billing.record_chat_turn_charge / save_chat_turn_quote（轮次结算结果与报价），开轮与交付函数写报价快照；状态面板立即更新：rpc:billing.charge_status_refresh（kind=status_refresh，subject_id=会话，后端 features/generation/status-refresh-billing.ts 调用，20261126）；语音 / 广场计费尚未并入
+    owner: 文本：rpc:billing.charge_llm_usage / reconcile_llm_usage / refund_llm_usage_charge（扣费）、billing.record_chat_turn_charge / save_chat_turn_quote（轮次结算结果与报价），开轮与交付函数写报价快照；状态面板立即更新：rpc:billing.charge_status_refresh（kind=status_refresh，subject_id=会话，后端 features/generation/status-refresh-billing.ts 调用，20261126）；小说单本解锁：rpc:billing.charge_novel_unlock（kind=novel_unlock，subject_id=小说 soft ref → app_core.novels，charged 行即永久解锁事实，后端 features/novels/paywall.ts 经 NovelUnlockRepository 调用与读取，20261201）；语音 / 广场计费尚未并入
     status: active
     phase: 6
     reservation: 20261123候选reserved_main_credits/reserved_bonus_credits；开轮原子预留，终账/明确失败归零。余额不足永久failed且实扣0，不因充值重开。
@@ -585,7 +601,7 @@ tables:
   billing.wallet_ledger:
     {
       nature: M,
-      owner: rpc:billing.grant_bonus_credits / apply_wallet_debit（entry_type 含 status_refresh：状态面板立即更新，经 charge_status_refresh）,
+      owner: rpc:billing.grant_bonus_credits / apply_wallet_debit（entry_type 含 status_refresh：状态面板立即更新，经 charge_status_refresh；novel_unlock：小说单本解锁，经 charge_novel_unlock）,
       status: active,
       keys: { metadata: [存量冻结，不加新键] },
     }
@@ -641,6 +657,20 @@ tables:
     }
   features.character_likes:
     { nature: S, owner: backend/src/features/character-social, status: active }
+  features.novel_likes:
+    {
+      nature: S,
+      owner: backend/src/features/novels,
+      status: active,
+      note: 小说喜欢 = 收藏；喜欢数 = novels.source_star_count + 本表计数（目录缓存聚合，不建计数列）,
+    }
+  features.novel_reading_progress:
+    {
+      nature: S,
+      owner: backend/src/features/novels,
+      status: active,
+      note: 每人每书最新阅读位置（chapter_no + position），最后写入为准,
+    }
   features.character_wishes:
     { nature: E, owner: backend/src/features/character-wishes, status: active }
   features.character_wish_supports:
@@ -701,7 +731,12 @@ tables:
   features.notification_reads:
     { nature: S, owner: backend/src/routes/notifications.ts, status: active }
   features.community_reward_claims:
-    { nature: E, owner: backend/src/features/community, status: active }
+    {
+      nature: E,
+      owner: backend/src/features/community,
+      status: active,
+      note: 一人一群一行；2026-12-02 起入群奖励发免费畅聊（free_chat_starts_at/ends_at，reward_credits=0），之前的行是星尘奖励；畅聊开放判定读起止,
+    }
   features.community_reward_exclusions:
     { nature: S, owner: backend/src/features/community, status: active }
   features.community_update_receipts:
@@ -781,7 +816,12 @@ tables:
     owner: rpc:analytics.refresh_chat_costs
     status: active
     retention_days: 180
-    note: 每次聊天调用（一条回复，chat_history_id 软引用 experience.chat_history）一行的业务成本 = 这一轮全部上游调用之和（首发含并发槽位、首字兜底、出字后重写，胜出与落败都算），拆成首发交付 / 首发落败与取消 / 兜底 / 重写，另记待补 / 补不到 / 估算。成本语义取自 analytics.llm_call_costs（美元），total 与 llm_turn_costs 逐轮一致。出字前被上游 4xx 拒绝的调用算成本已知 0（状态码取 ops.llm_calls.http_status）。cron chat_costs_recent_15m 刷 26 小时、chat_costs_week_daily 刷 8 天（20261127_chat_cost_rollups.sql），只授 service_role 与 first_token_metrics_reader；看板 st-chat-cost。同日按上游模型的小时单价表 chat_model_prices_hourly 已删（20261127_chat_cost_drop_prices.sql，用户：只看业务调用维度）
+    note: 每次聊天调用（一条回复，chat_history_id 软引用 experience.chat_history）一行的业务成本 = 这一轮全部上游调用之和（首发含并发槽位、首字兜底、出字后重写，胜出与落败都算），拆成首发交付 / 首发落败与取消 / 兜底 / 重写，另记待补 / 补不到 / 估算。成本语义取自 analytics.llm_call_costs（美元），total 与 llm_turn_costs 逐轮一致。出字前被上游 4xx 拒绝的调用算成本已知 0（状态码取 ops.llm_calls.http_status）。cron chat_costs_recent_15m 刷 26 小时、chat_costs_week_daily 刷 8 天（20261127_chat_cost_rollups.sql），只授 service_role 与 first_token_metrics_reader；看板 st-chat-cost。platform（首发那一路的上游平台）由 20261127_chat_cost_platform.sql 加，付费同名模型（如 Surplus 与 OpenRouter 的 1017）按它分开。同日按上游模型的小时单价表 chat_model_prices_hourly 已删（20261127_chat_cost_drop_prices.sql，用户：只看业务调用维度）
+  analytics.experiment_assignments:
+    nature: E
+    owner: rpc:analytics.resolve_experiment_config
+    status: active
+    note: 通用增长 A/B 实验的用户分组冻结表（20261130_growth_experiments_ab.sql）。主键 (user_id, experiment_key)，首次命中实验点时写入（ON CONFLICT DO NOTHING），中途调比例不串组；overrides 测试白名单不落本表。开启 RLS，只授 service_role 读写与 first_token_metrics_reader 只读；配套视图 analytics.experiment_user_outcomes 供 Grafana 通用看板直接查询。
   analytics.chat_model_prices_hourly:
     nature: D
     owner: rpc:analytics.refresh_chat_costs
@@ -807,7 +847,7 @@ tables:
       cost_native_unit: quota
       cost_usd_per_native_unit: frozen conversion basis; null without published provenance
       panel_trigger: 状态栏/记忆栏调用的触发方式 auto / manual；聊天 lane 为空（llm_calls_panel_shape_check）
-    note: 每次上游调用一行（收费轮每个 attempt + 畅聊每个槽位，lane 区分）。代表 attempt 的那一路 id = attempt_id = experience.chat_generation_attempts.id（软引用），畅聊其余并发槽位 attempt_id 为空；10-23 前旧明细行沿用原行 id。成本统一美元（Venice 原值为微美元），cost_source 为空 = 待补（只看 7 天），unavailable 汇总按 0。每轮总成本见 analytics.llm_turn_costs。6a-2c-1 收 OpenRouter / Venice 明细，2c-2 收 Surplus，2c-3 收畅聊调用与落败片段并归一化记账（free_zone_calls 与 attempts.discarded_response 已删；畅聊视图 free_zone_call_costs / free_zone_turn_costs 是 llm_call_costs / llm_turn_costs 的 lane=free_zone 子集）；11-24 加 stream_end（交付那一路出字后的结束方式，写在胜出行与 rewrite 行：completed/stalled/stream_error/content_filter/provider_error/disconnected/refused/cancelled/output_cap/length，按平台+模型聚合中断率，含被兜底救回的轮次）与 role rewrite（出字后中断或拒答，擦掉重写），见 20261124_llm_calls_stream_end.sql Relay follow-up uses canonical analytics cost view; unknown relay USD stays NULL/cost_pending; TEST source hashes verified, no remote migration.；11-26 加 lane status_bar / memory_bar（20261126_panel_llm_calls.sql）：状态栏/记忆栏每次模型调用一行（首发、兜底、失败都记），chat_history_id 为空（不属于聊天轮次，不进经营核心与每轮成本视图），panel_trigger 区分自动/手动；看板读 analytics.panel_call_costs（调用成本）与 analytics.panel_refresh_revenue（立即更新星尘收入），只授 service_role 与 first_token_metrics_reader；11-27 加聊天 lane 的 dispatched_at 部分索引 llm_calls_chat_dispatched_idx，供 analytics.refresh_chat_costs 按时间窗取调用（20261127_chat_cost_rollups.sql）
+    note: 每次上游调用一行（收费轮每个 attempt + 畅聊每个槽位，lane 区分）。代表 attempt 的那一路 id = attempt_id = experience.chat_generation_attempts.id（软引用），畅聊其余并发槽位 attempt_id 为空；10-23 前旧明细行沿用原行 id。成本统一美元（Venice 原值为微美元），cost_source 为空 = 待补（只看 7 天），unavailable 汇总按 0。每轮总成本见 analytics.llm_turn_costs。6a-2c-1 收 OpenRouter / Venice 明细，2c-2 收 Surplus，2c-3 收畅聊调用与落败片段并归一化记账（free_zone_calls 与 attempts.discarded_response 已删；畅聊视图 free_zone_call_costs / free_zone_turn_costs 是 llm_call_costs / llm_turn_costs 的 lane=free_zone 子集）；11-24 加 stream_end（交付那一路出字后的结束方式，写在胜出行与 rewrite 行：completed/stalled/stream_error/content_filter/provider_error/disconnected/refused/cancelled/output_cap/length，按平台+模型聚合中断率，含被兜底救回的轮次）与 role rewrite（出字后中断或拒答，擦掉重写），见 20261124_llm_calls_stream_end.sql Relay follow-up uses canonical analytics cost view; unknown relay USD stays NULL/cost_pending; TEST source hashes verified, no remote migration.；11-26 加 lane status_bar / memory_bar（20261126_panel_llm_calls.sql）：状态栏/记忆栏每次模型调用一行（首发、兜底、失败都记），chat_history_id 为空（不属于聊天轮次，不进经营核心与每轮成本视图），panel_trigger 区分自动/手动；看板读 analytics.panel_call_costs（调用成本）与 analytics.panel_refresh_revenue（立即更新星尘收入），只授 service_role 与 first_token_metrics_reader；11-27 加聊天 lane 的 dispatched_at 部分索引 llm_calls_chat_dispatched_idx，供 analytics.refresh_chat_costs 按时间窗取调用（20261127_chat_cost_rollups.sql）；12-02 provider_name（实际上游供应商）除交付那一路外，补成本任务查到 OpenRouter 生成记录 / Surplus 请求记录时顺带填进其余调用（只填空值），analytics.llm_call_costs 末尾加同名列供看板「聊天｜02」按供应商拆兜底结果（20261202_llm_call_costs_provider_name.sql）
     keys:
       {
         raw_request: [供应商请求参数原样],
@@ -946,7 +986,6 @@ runtime_config_keys:
             miniapp_official_community_url,
             miniapp_official_community_fallback_handle,
             miniapp_official_community_copy,
-            miniapp_official_community_reward_credits,
             miniapp_official_community_reward_started_at,
           ],
       }

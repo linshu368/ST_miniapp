@@ -466,14 +466,6 @@
   animation: featured-frame-flow 3s linear infinite;
 }
 
-/* 详情弹层打开时大厅被遮罩盖住，暂停底下的流光，省掉每帧合成；
-   弹层自己的金框带 --live 修饰类，继续流动。 */
-.featured-paused
-  .featured-character-frame:not(.featured-character-frame--live)
-  .featured-character-frame__flow {
-  animation-play-state: paused;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .featured-character-frame__flow {
     animation: none;
@@ -522,5 +514,218 @@ html[data-surface='web'] [data-main-content] {
   html[data-surface='web'] input,
   html[data-surface='web'] textarea {
     font-size: max(1rem, 1em);
+  }
+}
+
+/*
+  后台回复胶囊（灵动岛风格，两种主题都是黑底）：
+  生成中五根莫兰迪色竖条各自节奏、错开相位，像一道横着走的慢波，不催；
+  出结果（完成 / 中断 / 失败一样）收成绿点 + 淡箭头，静止。
+*/
+.reply-pill {
+  position: fixed;
+  left: 50%;
+  z-index: 45;
+  display: flex;
+  height: 28px;
+  width: 58px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 14px;
+  background: #030203;
+  box-shadow:
+    0 6px 18px rgb(0 0 0 / 0.45),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.08);
+  transform: translateX(-50%);
+  transition:
+    width 0.55s cubic-bezier(0.34, 1.45, 0.5, 1),
+    bottom 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+    scale 0.15s;
+  animation: reply-pill-in 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+  -webkit-tap-highlight-color: transparent;
+}
+.reply-pill:active {
+  scale: 0.92;
+}
+.reply-pill[data-ready='true'] {
+  width: 44px;
+}
+/* 引导圈出它、或压暗只留它时，抬到引导遮罩之上 */
+.reply-pill[data-tour='true'] {
+  z-index: 95;
+  box-shadow:
+    0 0 0 4px #030203,
+    0 0 0 5.5px rgb(217 176 127 / 0.75),
+    0 6px 18px rgb(0 0 0 / 0.45);
+}
+@keyframes reply-pill-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+.reply-pill-eq {
+  display: flex;
+  height: 14px;
+  align-items: center;
+  gap: 3px;
+}
+.reply-pill-eq i {
+  width: 2.5px;
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(to top, var(--bar), color-mix(in srgb, var(--bar) 82%, white));
+  animation: var(--beat) var(--period) ease-in-out infinite;
+}
+.reply-pill-eq i:nth-child(1) {
+  --bar: #a8977f;
+  --beat: reply-beat-a;
+  --period: 2.3s;
+}
+.reply-pill-eq i:nth-child(2) {
+  --bar: #9c8283;
+  --beat: reply-beat-b;
+  --period: 2s;
+  animation-delay: -0.3s;
+}
+.reply-pill-eq i:nth-child(3) {
+  --bar: #877f96;
+  --beat: reply-beat-c;
+  --period: 2.5s;
+  animation-delay: -0.6s;
+}
+.reply-pill-eq i:nth-child(4) {
+  --bar: #7c8c91;
+  --beat: reply-beat-b;
+  --period: 2.15s;
+  animation-delay: -0.9s;
+}
+.reply-pill-eq i:nth-child(5) {
+  --bar: #8d977f;
+  --beat: reply-beat-a;
+  --period: 2.4s;
+  animation-delay: -1.2s;
+}
+@keyframes reply-beat-a {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+  }
+  18% {
+    transform: scaleY(0.75);
+  }
+  36% {
+    transform: scaleY(0.45);
+  }
+  58% {
+    transform: scaleY(0.9);
+  }
+  80% {
+    transform: scaleY(0.4);
+  }
+}
+@keyframes reply-beat-b {
+  0%,
+  100% {
+    transform: scaleY(0.55);
+  }
+  25% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(0.85);
+  }
+  72% {
+    transform: scaleY(0.5);
+  }
+  88% {
+    transform: scaleY(0.7);
+  }
+}
+@keyframes reply-beat-c {
+  0%,
+  100% {
+    transform: scaleY(0.7);
+  }
+  22% {
+    transform: scaleY(0.35);
+  }
+  45% {
+    transform: scaleY(0.65);
+  }
+  65% {
+    transform: scaleY(0.35);
+  }
+  85% {
+    transform: scaleY(0.9);
+  }
+}
+.reply-pill-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #5fd37f;
+  box-shadow: 0 0 8px rgb(95 211 127 / 0.5);
+  animation: reply-pop 0.5s cubic-bezier(0.34, 1.45, 0.5, 1);
+}
+.reply-pill-go {
+  width: 6px;
+  height: 6px;
+  margin-left: -1px;
+  border-top: 1.5px solid #8d8389;
+  border-right: 1.5px solid #8d8389;
+  rotate: 45deg;
+  animation: reply-pop 0.5s cubic-bezier(0.34, 1.45, 0.5, 1);
+}
+@keyframes reply-pop {
+  from {
+    opacity: 0;
+    scale: 0.2;
+  }
+}
+
+/* 引导：替用户点的金色圆圈 */
+.reply-tour-ring {
+  position: fixed;
+  z-index: 96;
+  width: 38px;
+  height: 38px;
+  margin: -19px 0 0 -19px;
+  border-radius: 50%;
+  border: 2px solid rgb(217 176 127 / 0.9);
+  background: rgb(217 176 127 / 0.18);
+  pointer-events: none;
+  transition:
+    left 0.65s cubic-bezier(0.2, 0.8, 0.2, 1),
+    top 0.65s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.25s;
+}
+.reply-tour-ring[data-mode='hover'] {
+  animation: reply-ring-hover 1.6s ease-in-out infinite;
+}
+.reply-tour-ring[data-mode='press'] {
+  animation: reply-ring-press 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes reply-ring-hover {
+  50% {
+    scale: 1.14;
+  }
+}
+@keyframes reply-ring-press {
+  40% {
+    scale: 0.72;
+    background: rgb(217 176 127 / 0.45);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reply-pill,
+  .reply-pill-eq i,
+  .reply-pill-dot,
+  .reply-pill-go,
+  .reply-tour-ring {
+    animation: none;
+    transition: none;
   }
 }

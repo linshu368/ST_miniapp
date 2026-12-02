@@ -130,7 +130,7 @@ export function registerConversationGroups(
             limit: Math.min(parsePositiveInt(query.limit) ?? 20, 100),
             offset,
           }),
-          settings.getDisplayName(dbUser.id),
+          settings.getStoryName(dbUser.id),
           query.summary === '1' && !offset
             ? readFolderSummary(folders, dbUser.id, request.log)
             : null,

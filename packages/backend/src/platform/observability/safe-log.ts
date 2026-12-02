@@ -33,6 +33,9 @@ const TEXT_FIELDS = new Set([
   'service',
   'event_name',
   'public_error_code',
+  // 小说付费墙：阅读权限（free / trial / vip / unlocked）、出错的配置 key
+  'access',
+  'config_key',
   'code',
   'errorClass',
   'eventKind',
@@ -64,6 +67,15 @@ const TEXT_FIELDS = new Set([
   'assigned_group',
   'experiment_identity',
   'prompt_kind',
+  // 后台回复一次性引导：事件发生在哪一步
+  'tour_step',
+  // 增长弹窗：进群 / VIP 弹窗此刻的场景（rounds、trial_ended、community_ended…）
+  'community_context',
+  'vip_context',
+  // 进群奖励：webhook 新入群 / 活动前老成员手动验证
+  'claim_method',
+  // 小说书库专区：free / popular
+  'zone',
   'sort',
   'media',
   'mode',
@@ -75,13 +87,20 @@ const TEXT_FIELDS = new Set([
   'stream_error',
   'stream_end',
   'skip_reason',
+  // 小说导入：离线批次 job_id（形如 all-direct-0004，不含书名）
+  'source_key',
   'fallback_model',
   // 记忆压缩：Surplus 请求号（去 Surplus 后台查单）
   'upstream_request_id',
+  // 每轮生效的剧情模式 / 叙述人称（运营配置里的 id，如 novel、first；没选为 null）
+  'driveMode',
+  'narrativePerson',
 ]);
 const NUMBER_FIELDS = new Set([
   'config_version',
   'ranking_version',
+  // 进群奖励送了几天畅聊
+  'free_chat_days',
   'pid',
   'schema_version',
   'http_status',
@@ -122,6 +141,14 @@ const NUMBER_FIELDS = new Set([
   'totalChars',
   'removedTurns',
   'removedChars',
+  // 小说：章号、正文字数、列表偏移；付费墙试读字数与解锁扣费（星尘，专项 / 通用拆分）
+  'chapter_no',
+  'body_chars',
+  'page_offset',
+  'trial_chars',
+  'charged_credits',
+  'main_credits',
+  'bonus_credits',
 ]);
 const BOOLEAN_FIELDS = new Set([
   'outcome_known',
@@ -135,12 +162,17 @@ const BOOLEAN_FIELDS = new Set([
   'with_button',
   'community_prompt',
   'vip_prompt',
+  'reply_tour_prompt',
+  // 进群畅聊是接在已有畅聊之后（顺延）发的
+  'extended',
   'hasCursor',
   'hasSearch',
   'hasTag',
   'liked',
   'reset',
   'floorBinding',
+  // 小说：目录刷新失败时是否沿用旧快照
+  'kept_previous',
 ]);
 
 export function safeLogAttributes(

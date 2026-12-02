@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -13,11 +13,7 @@ import {
   MessageCircle,
   Sparkles,
 } from 'lucide-react';
-import {
-  RECHARGE_PAGE_DISPLAY,
-  type CreatePaymentOrderData,
-  type PaymentType,
-} from '@miniapp/shared';
+import { RECHARGE_PAGE_DISPLAY, type CreatePaymentOrderData } from '@miniapp/shared';
 
 import { AlipayIcon, WeChatPayIcon } from '@/components/icons';
 import { VipEntryCard } from '@/components/vip/vip-entry-card';
@@ -35,6 +31,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 import { cn } from '@/lib/utils';
 import { PlanCard } from '@/components/payment/plan-card';
+import { RecommendBadge } from '@/components/payment/recommend-badge';
+import { useCheckoutPaymentType } from '@/hooks/use-checkout-payment-type';
 import { useInviteEntryStatusQuery } from '@/lib/api/invite';
 import {
   useCreatePaymentOrderMutation,
@@ -88,24 +86,21 @@ function RechargePageContent() {
   }, [router]);
 
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  const [paymentType, setPaymentType] = useState<PaymentType>('alipay');
   const [noticeDismissed, setNoticeDismissed] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const submitLock = useRef(false);
 
   const plans = data?.plans ?? [];
   const paymentChannels = data?.payment_channels;
-  const paymentTypes = useMemo<PaymentType[]>(() => {
-    if (!paymentChannels) return ['alipay'];
-    return (['alipay', 'wxpay'] as const).filter((type) =>
-      type === 'alipay' ? paymentChannels.alipay_enabled : paymentChannels.wxpay_enabled
-    );
-  }, [paymentChannels]);
-  const defaultPaymentType = paymentChannels?.default_payment_type ?? 'alipay';
-
-  useEffect(() => {
-    if (!paymentTypes.includes(paymentType)) setPaymentType(defaultPaymentType);
-  }, [defaultPaymentType, paymentType, paymentTypes]);
+  const {
+    paymentType,
+    setPaymentType,
+    paymentTypes,
+    visiblePaymentTypes,
+    hasMorePaymentTypes,
+    showAllPaymentTypes,
+    recommendAlipay,
+  } = useCheckoutPaymentType(paymentChannels);
   const showInsufficientCreditsNotice =
     searchParams.get('reason') === 'insufficient_credits' && !!data && !noticeDismissed;
   const selection = useMemo(
@@ -386,7 +381,7 @@ function RechargePageContent() {
             支付方式
           </span>
           <div role="radiogroup" aria-label="支付方式" className="flex flex-wrap justify-end gap-2">
-            {paymentTypes.map((t) => {
+            {visiblePaymentTypes.map((t) => {
               const active = paymentType === t;
               const Icon = t === 'alipay' ? AlipayIcon : WeChatPayIcon;
               return (
@@ -401,7 +396,7 @@ function RechargePageContent() {
                     setPaymentType(t);
                   }}
                   className={cn(
-                    'flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs transition-colors disabled:opacity-60',
+                    'relative flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs transition-colors disabled:opacity-60',
                     active
                       ? 'border-border dark:border-white/15 bg-secondary dark:bg-white/[0.04] text-foreground dark:text-[#f2ece5]'
                       : 'border-transparent text-muted-foreground dark:text-[#a99b9b] hover:bg-border/70 dark:hover:bg-white/5'
@@ -417,12 +412,27 @@ function RechargePageContent() {
                     aria-hidden
                   />
                   {paymentTypeLabel(t)}
+                  {t === 'alipay' && recommendAlipay ? <RecommendBadge /> : null}
                   {active ? (
                     <Check className="ml-0.5 size-3 text-primary dark:text-[#d8c1a2]" aria-hidden />
                   ) : null}
                 </button>
               );
             })}
+            {hasMorePaymentTypes ? (
+              <button
+                type="button"
+                disabled={createOrder.isPending}
+                onClick={() => {
+                  whisper();
+                  showAllPaymentTypes();
+                }}
+                className="flex min-h-11 items-center gap-0.5 px-1 text-[11px] text-muted-foreground disabled:opacity-60 dark:text-[#a99b9b]"
+              >
+                更多支付方式
+                <ChevronRight className="size-3" aria-hidden />
+              </button>
+            ) : null}
             {paymentTypes.length === 0 ? (
               <span className="text-xs text-muted-foreground dark:text-[#b2a5a4]">
                 暂时用不了，稍后再试

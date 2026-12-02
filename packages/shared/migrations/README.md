@@ -1,3 +1,51 @@
+> **验证脚本的保留期（2026-11-30 起）**：每份迁移的验证脚本只用于执行前验证。迁移在生产执行满 7 天、且没有其他脚本依赖后删除，下文"验证："里的路径可能已不在仓库，按 Git 历史取回（`git log --all -- scripts/test-xxx.sh`）。11-30 首次清理删除了 72 个文件。哪些到期可删：先导出生产账本（`SELECT filename, applied_at::date FROM supabase_migrations.repo_migrations ORDER BY 1;`，每行"文件名 日期"），再跑 `pnpm migrations:stale-tests --applied <导出文件>`（只列不删，`--json` 看每个保留原因）。
+
+# 2026-12-02 官方社群入群奖励改为免费畅聊（本地 PG17 验证）
+
+`20261202_community_join_free_chat.sql`：入群奖励不再发 500 星尘，改发免费畅聊（天数由后端从 `free_zone_config.access.community_days` 传入，默认 3）。
+
+- `features.community_reward_claims` 加 `free_chat_starts_at` / `free_chat_ends_at`；`reward_credits > 0` 的 CHECK 换成 `community_reward_claims_reward_kind_check`（旧记录只有星尘、新记录星尘为 0 且畅聊起止都有）。现有行都满足旧形态，表百余行。
+- 新函数 `features.grant_community_join_free_chat(uuid,text,text,integer,timestamptz,bigint)`：资格校验、建议锁、幂等照搬旧函数；开始 = `greatest(now(), p_extend_from)`（后端算好的当前畅聊结束时间，顺延叠加），结束 = 开始 + 天数 × 24h；写站内通知「N 天免费畅聊已到账」。不碰 billing。只授 service_role。
+- 旧函数不动，旧后端照常发星尘，先执行无影响。**执行顺序：TEST → 生产 → 发布后端。**
+
+`20261202_community_join_free_chat_cleanup.sql`：**新后端部署成功、确认不回滚之后**执行。删旧函数 `features.grant_community_join_reward(uuid,text,text,integer,bigint)` 与配置行 `miniapp_official_community_reward_credits`；守卫：新函数不存在或还有函数 / 视图引用旧函数名就拒绝。
+
+验证：`bash scripts/test-community-join-free-chat-migration.sh`（两份各连跑两遍；体验中顺延、过去起点按现在、重复领、领过星尘的老用户、老成员手动验证、收据不符 / 早于活动 / 错群、非法天数与过远起点、形态约束、关闭、不依赖星尘配置、两会话竞态只发一次、权限、清理守卫两种拒绝）。回滚见文件头。
+
+# 2026-12-02 每次调用成本视图加实际供应商列（本地 PG17 验证）
+
+`20261202_llm_call_costs_provider_name.sql`：`analytics.llm_call_costs` 末尾加 `provider_name`（取 `ops.llm_calls.provider_name`），给看板「聊天｜02 兜底成功率与失败原因」按实际供应商拆兜底 / 重写结果。同批后端改动让补成本任务把查到的供应商填进落败、超时、重写的调用（以前只有交付那一路有）。
+
+- 在现行定义的选择列表末尾原地追加一列，其余原样；依赖视图 `llm_turn_costs`、`free_zone_call_costs` 按列名引用，不受影响；授权保留，末尾核对 reader 与 service_role 仍能读。
+- 守卫：已有该列跳过；现有输出列不是 12-02 生产的 17 列，或找不到唯一的 `l.completion_tokens FROM` 就拒绝。
+- 与后端发布互不依赖。验证：本地 PG17 用生产视图原文连跑两遍（第二遍跳过）、reader 读新列与依赖视图；TEST 执行后 inspect。回滚见文件头（一般不需要）。
+
+# 2026-11-30 数据库重组收尾清理（本地 PG17 验证）
+
+`20261130_db_reorg_cleanup.sql`（不需要发布后端，没有代码读写这些对象）：用户 11-30 确认，删掉重组后剩下的无用对象。11-30 生产只读核对：下列对象没有函数、视图、定时任务、权限策略或代码引用，pg_stat_statements 10-23 起没有调用。
+
+- 删 `experience.chat_message_images`：聊天配图 11-19 下线后的只读归档（274 行，最后写入 9-29）；扣费记录在 `billing.wallet_ledger`，不动。表有 4 个外键指向热表，先逐个删外键（每个一个事务），再删表，不同时持有多张热表的锁。存储桶 `miniapp-chat-images` 不能用 SQL 删，执行后经 Storage 接口清空并删除。
+- 删 3 个没有调用方的函数：`billing.deduct_wallet_credits(uuid,numeric)`（ST 时代直接改余额、不记流水的旧扣费入口）、`features.get_character_favorite_counts(uuid[])`、`admin.validate_platform_preset_payload(jsonb)`。
+- 删 `billing.usage_charges.quote_expires_at`：6b-1a 建表时的预留列，从未写入（49 万行全空）。
+- 守卫在第一个块：函数 / 视图 / 定时任务还提到这些名字、预留列有值、归档表 11-20 后有写入，就整体拒绝，什么都不删。全表检查只拿共享锁。每个 DDL 的 lock_timeout 1 秒，拿不到锁等 2 秒重试，最多 10 次；中途放弃时已删的外键不回退，整份重跑即可补完。对象不存在就跳过（TEST 可能不同构）。
+- 验证：`bash scripts/test-db-reorg-cleanup-1130.sh`（守卫拒绝 5 种、持锁时重试、拿不到锁报错后重跑补完、重跑不变、空库通过）。回滚见文件头，函数原文在测试夹具里。
+
+# 2026-11-30 长期记忆：重新排队卡住的压缩任务（一次性数据修正）
+
+`20261130_story_memory_rearm.sql`：过八成的会话并入连续超长，连续 5 次失败后转 failed，只有用户继续聊天才会被唤醒。#1285 与 prompt v5 上线后把失败中的任务（pending / failed 且 last_error 不为空、会话未删除）重新排到马上执行，attempts 清零。running 的行不动。幂等；不改结构、不碰档案内容。**在 #1285 部署成功之后执行**。
+
+# 2026-11-30 通用增长 A/B 实验底子 + 实验一（新用户赠币/签到）（本地 PG17 验证）
+
+`20261130_growth_experiments_ab.sql`：建立可长期复用的服务端 A/B 实验底子，并接入实验一（`exp_new_user_bonus`）。
+
+- **复用底子**：
+  - `analytics.experiment_assignments`：用户级分组冻结表（`(user_id, experiment_key)` 联合主键，`ON CONFLICT DO NOTHING`）；开启 RLS，只授 `service_role` 读写与 `first_token_metrics_reader` 只读。
+  - `analytics.resolve_experiment_config(p_user_id, p_experiment_key, p_persist)`：读 `app_core.runtime_config['growth_experiments']`，按 `enabled`（止损优先）→ `overrides`（测试白名单不落库）→ 冻结行 → `eligible_since` → PG17 内置 `sha256` 万分比确定性分桶；返回 `{experiment_key, variant, params, overridden}`。
+  - `analytics.experiment_user_outcomes`：Grafana 通用 A/B 指标视图（渠道、开聊、核心沉浸、D1/D3/D7 留存、余粮、建单与 72h/7d/累计付费与收入），授 `service_role` 与 `first_token_metrics_reader`。
+  - `admin.managed_config_keys` 登记 `growth_experiments`，并在 `admin.validate_managed_config_value` 的 `status_memory_model_config` 分支前插入校验分支（锚点必须恰好一处）。
+- **实验一一次性钩子（跑完可移除）**：`billing.grant_new_user_signup_bonus(uuid)`（生产原文 md5 守卫 `c5972acf…`）与 `features.claim_daily_checkin(uuid)`（生产原文 md5 守卫 `368cb219…`）按 `exp_new_user_bonus` 覆盖注册赠币与新手期签到星尘。迁移不写 `runtime_config` 值，默认关闭，上线零影响。
+- 验证：`bash scripts/test-growth-experiments-migration.sh`；SOP 见 `docs/ab-experiments-sop.md`。
+
 # 2026-11-27 长期记忆：回退 1 个被程序删了条目的档案版本（一次性数据修正）
 
 `20261127_story_memory_rollback_trimmed.sql`：#1244 在线期间（北京 15:49–16:22），会话 fab618c5 被程序删了 6 条最早的剧情条目。用户定「不删条目，早期剧情只合并简化」，回到删之前的版本，任务清零重跑。幂等；不改结构。
@@ -18,6 +66,8 @@
 验证：`bash scripts/test-story-memory-migration.sh`。
 
 # 2026-11-27 聊天成本：删掉按上游模型的单价表（本地 PG17 验证）
+
+`20261127_chat_cost_platform.sql`（在 `20261127_chat_cost_drop_prices.sql` 之后）：付费档同时有 Surplus 与 OpenRouter 的同名模型，看板要按平台分开。`analytics.chat_turn_costs` 加 `platform`（首发那一路的 `ops.llm_calls.provider`，常量默认 'unknown'，只改元数据），`analytics.refresh_chat_costs` 原地替换（同口径，只多写 platform），再回填北京 11-20 起。两个事务：加列与换函数先提交（不挡看板读），回填单独一个事务；回填拿不到建议锁（cron 正在刷）就报错，重跑整份即可。前两份没执行就拒绝。验证：`bash scripts/test-chat-cost-rollups-migration.sh`（三份依次执行：回填平台、其余列不变、付费 Surplus 首发 + OpenRouter 兜底记 surplus、重跑幂等、无 pg_cron、顺序守卫、reader 读列）。
 
 `20261127_chat_cost_drop_prices.sql`（在 `20261127_chat_cost_rollups.sql` 之后）：用户只看业务调用维度的成本，看板已删两张上游单价图。`analytics.refresh_chat_costs` 原地替换为只刷每轮成本（去掉小时单价段，其余同口径），同一事务里随后 `DROP analytics.chat_model_prices_hourly`；cron 命令与授权不变。前一份迁移没执行就拒绝。验证：`bash scripts/test-chat-cost-rollups-migration.sh`（两份依次执行：表已删、刷新后每轮数据不变、cron 与授权不变、无 pg_cron、顺序守卫）。
 

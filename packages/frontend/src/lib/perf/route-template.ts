@@ -28,6 +28,8 @@ export const ENGINEERING_PAGE_ROUTES = new Set([
   '/creators/:id',
   '/dramas',
   '/dramas/:id',
+  '/novels',
+  '/novels/:id/read',
   '/vip',
   '/profile',
   '/profile/recharge',

@@ -4,6 +4,7 @@ import { ChevronDown, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { isInstructionSlotEnabled } from './chat-generation-settings-state';
 import { ChatDriveModePicker } from './chat-drive-mode-picker';
+import { ChatNarrativePersonPicker } from './chat-narrative-person-picker';
 import type { ReplyDetailsDefaultOpen } from './reply-preference-display';
 import {
   MAX_CUSTOM_INSTRUCTIONS,
@@ -123,6 +124,7 @@ function PreferenceContent({
   const {
     setScroller,
     driveModes,
+    narrativePersons,
     config,
     pendingDriveMode,
     driveModeFailed,
@@ -149,6 +151,12 @@ function PreferenceContent({
             failed={driveModeFailed}
             onChange={changeDriveMode}
           />
+        </div>
+      ) : null}
+
+      {narrativePersons && config ? (
+        <div className="mb-3 border-b border-border/60">
+          <ChatNarrativePersonPicker persons={narrativePersons} config={config} />
         </div>
       ) : null}
 

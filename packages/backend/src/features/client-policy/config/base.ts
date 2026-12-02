@@ -1,8 +1,9 @@
-import type {
-  ClientPolicy,
-  ClientPolicyFeatures,
-  ClientPolicyRoutes,
-  NavigationPolicy,
+import {
+  DEFAULT_NAVIGATION_TABS,
+  type ClientPolicy,
+  type ClientPolicyFeatures,
+  type ClientPolicyRoutes,
+  type NavigationPolicy,
 } from '@miniapp/shared';
 
 export interface SurfacePolicyOverride {
@@ -13,7 +14,7 @@ export interface SurfacePolicyOverride {
 }
 
 export const BASE_NAVIGATION: NavigationPolicy = {
-  tabs: ['dramas', 'chats', 'characters', 'creation', 'profile'],
+  tabs: [...DEFAULT_NAVIGATION_TABS],
   default_tab: 'characters',
   center_tab: 'characters',
 };
@@ -25,6 +26,7 @@ export const BASE_FEATURES: ClientPolicyFeatures = {
   'profile.account_switch': { state: 'hidden' },
   'profile.community': { state: 'enabled' },
   'profile.invite': { state: 'enabled' },
+  'novels.entry': { state: 'enabled' },
   'drama.entry': { state: 'enabled' },
 };
 

@@ -93,6 +93,8 @@ interface ChatMessageBubbleProps {
   onEditingChange?: (editing: boolean) => void;
   editActions?: ReactNode;
   inlineEditor?: ReactNode;
+  /** 对话页纯净模式：不显示头像名字、思考和消息操作，只留调用方给的 footer */
+  pure?: boolean;
 }
 
 export function ChatMessageBubble(props: ChatMessageBubbleProps) {
@@ -119,12 +121,15 @@ export function ChatMessageBubble(props: ChatMessageBubbleProps) {
             }
             inlineEditor={editor}
             footer={
-              props.renderFooter?.(actions, editAction) ?? (
-                <>
-                  {editAction}
-                  {actions}
-                </>
-              )
+              // 纯净模式只用调用方给的（只有「换一个」），不回落到编辑菜单。
+              props.pure
+                ? props.renderFooter?.(actions, editAction)
+                : (props.renderFooter?.(actions, editAction) ?? (
+                    <>
+                      {editAction}
+                      {actions}
+                    </>
+                  ))
             }
           />
         )}
@@ -150,13 +155,16 @@ function ChatMessageContent({
   thinkingText,
   editActions,
   inlineEditor,
+  pure,
 }: ChatMessageBubbleProps) {
   if (message.role === 'user') {
     return (
       <div className="flex flex-col items-end gap-1 px-6 pb-2.5 pt-1.5 min-[521px]:px-10">
-        <div className="flex items-center gap-1">
-          <Avatar url={userAvatarUrl} alt="" className={HEADER_AVATAR_CLASS} />
-        </div>
+        {pure ? null : (
+          <div className="flex items-center gap-1">
+            <Avatar url={userAvatarUrl} alt="" className={HEADER_AVATAR_CLASS} />
+          </div>
+        )}
         {inlineEditor ?? (
           <div className="w-fit max-w-full whitespace-pre-wrap rounded-[20px_20px_6px_20px] border border-primary/[0.18] bg-bubble-user px-3.5 py-[11px] text-foreground min-[521px]:max-w-[30rem]">
             <span data-user-text className={USER_TEXT_CLASS}>
@@ -164,7 +172,7 @@ function ChatMessageContent({
             </span>
           </div>
         )}
-        {!inlineEditor && editActions ? (
+        {!pure && !inlineEditor && editActions ? (
           <div className="flex justify-end">{editActions}</div>
         ) : null}
       </div>
@@ -176,12 +184,9 @@ function ChatMessageContent({
   return (
     <div className="pb-3.5 pt-3">
       <div className={ASSISTANT_CONTENT_CLASS}>
-        <div className="mb-1.5 flex min-h-[24px] items-center gap-2">
-          <Avatar url={characterAvatarUrl} alt="" className={HEADER_AVATAR_CLASS} />
-          <span className={HEADER_TITLE_CLASS}>{characterName}</span>
-        </div>
+        {pure ? null : <CharacterHeader name={characterName} avatarUrl={characterAvatarUrl} />}
         <div className="min-w-0">
-          {thinkingText ? (
+          {thinkingText && !pure ? (
             <ChatThinking
               text={thinkingText}
               streaming={Boolean(streaming)}
@@ -217,7 +222,9 @@ function ChatMessageContent({
           </div>
           {!inlineEditor && footer ? <div className="pt-1.5">{footer}</div> : null}
         </div>
-        {!message.content && streaming && !thinkingText ? (
+        {!message.content && streaming && pure ? (
+          <TypingDots />
+        ) : !message.content && streaming && !thinkingText ? (
           <p className="mt-1 text-[12px] text-muted-foreground" role="status">
             正在准备回复…
           </p>
@@ -232,30 +239,50 @@ export function ChatTypingBubble({
   characterName,
   characterAvatarUrl,
   stalled,
+  pure,
 }: {
   characterName: string;
   characterAvatarUrl: string | null;
   stalled?: boolean;
+  /** 纯净模式只留呼吸点 */
+  pure?: boolean;
 }) {
   return (
     <div className="pb-3.5 pt-3">
       <div className={ASSISTANT_CONTENT_CLASS}>
-        <div className="mb-1.5 flex min-h-[24px] items-center gap-2">
-          <Avatar url={characterAvatarUrl} alt="" className={HEADER_AVATAR_CLASS} />
-          <span className={HEADER_TITLE_CLASS}>{characterName}</span>
-        </div>
-        <div className="flex items-center gap-1 pt-1">
-          <span className="mr-1 text-[12px] text-muted-foreground">正在准备回复</span>
-          {[0, 1, 2].map((index) => (
-            <span
-              key={index}
-              className="size-1.5 rounded-full bg-primary/70"
-              style={{ animation: `splash-dot 1.3s ease-in-out ${index * 0.18}s infinite` }}
-            />
-          ))}
-        </div>
+        {pure ? null : <CharacterHeader name={characterName} avatarUrl={characterAvatarUrl} />}
+        <TypingDots label={pure ? undefined : '正在准备回复'} />
         {stalled ? <ReplyNotice>TA 回应得有点久，再等一会儿。</ReplyNotice> : null}
       </div>
+    </div>
+  );
+}
+
+function CharacterHeader({ name, avatarUrl }: { name: string; avatarUrl: string | null }) {
+  return (
+    <div className="mb-1.5 flex min-h-[24px] items-center gap-2">
+      <Avatar url={avatarUrl} alt="" className={HEADER_AVATAR_CLASS} />
+      <span className={HEADER_TITLE_CLASS}>{name}</span>
+    </div>
+  );
+}
+
+/** 呼吸点；不带文字时给读屏一个状态说明。 */
+function TypingDots({ label }: { label?: string }) {
+  return (
+    <div
+      className="flex items-center gap-1 pt-1"
+      role={label ? undefined : 'status'}
+      aria-label={label ? undefined : '正在回复'}
+    >
+      {label ? <span className="mr-1 text-[12px] text-muted-foreground">{label}</span> : null}
+      {[0, 1, 2].map((index) => (
+        <span
+          key={index}
+          className="size-1.5 rounded-full bg-primary/70"
+          style={{ animation: `splash-dot 1.3s ease-in-out ${index * 0.18}s infinite` }}
+        />
+      ))}
     </div>
   );
 }

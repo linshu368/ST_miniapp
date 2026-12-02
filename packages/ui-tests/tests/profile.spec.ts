@@ -93,7 +93,7 @@ test('@profile @layout 已开通会员：每日150、会员身份与充值入口
   await preview.screenshot('会员充值页');
 });
 
-test('@profile @theme @layout 昼夜一点即切、重开仍在、首帧不闪，剧场始终深色', async ({
+test('@profile @theme @layout 昼夜一点即切、重开仍在、首帧不闪，小说页跟随昼夜', async ({
   page,
   preview,
   hasTouch,
@@ -135,9 +135,10 @@ test('@profile @theme @layout 昼夜一点即切、重开仍在、首帧不闪�
     .toEqual(Array(8).fill(false));
   await preview.screenshot('角色-白天', { fullPage: false });
 
-  await page.getByRole('link', { name: '剧场', exact: true }).click();
-  await expect(page).toHaveURL(/\/dramas$/);
-  await expect(root).toHaveClass(/dark/);
+  // 底栏原剧场位换成小说（短剧暂停）；小说页跟随昼夜，不强制深色
+  await page.getByRole('link', { name: '小说', exact: true }).click();
+  await expect(page).toHaveURL(/\/novels$/);
+  await expect(root).not.toHaveClass(/dark/);
   await page.getByRole('link', { name: '我的', exact: true }).click();
   await expect(page.getByRole('button', { name: '切换到夜间', exact: true })).toBeVisible();
   await expect(root).not.toHaveClass(/dark/);
@@ -235,7 +236,7 @@ async function expectProfileLayout(page: Page) {
   await expect(wallet.getByText('600', { exact: true })).toBeVisible();
   await expect(checkin).toBeEnabled();
   await expect(membership.getByRole('button')).toBeEnabled();
-  await expect(nav.getByRole('link', { name: '剧场', exact: true })).toBeVisible();
+  await expect(nav.getByRole('link', { name: '小说', exact: true })).toBeVisible();
   await expectMobileLayout(page);
 
   const walletBox = await wallet.boundingBox();

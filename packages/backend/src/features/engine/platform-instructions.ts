@@ -16,6 +16,7 @@ import {
   DEFAULT_WORD_COUNT_TIERS_CONFIG,
   InstructionSlotRulesSchema,
   DRIVE_MODE_OPTIONS_KEY,
+  NARRATIVE_PERSON_CONFIG_KEY,
   ReplyStyleOptionsConfigSchema,
   toPublicWordCountTiers,
   WordCountTiersConfigSchema,
@@ -33,6 +34,7 @@ import type {
   EngineWordCountTiers,
 } from './types.js';
 import { readDriveModes, warnIfDriveSlotMissing } from './drive-mode.js';
+import { readNarrativePersons, warnIfPersonSlotMissing } from './narrative-person.js';
 
 export const PLATFORM_INSTRUCTIONS_TEMPLATE_KEY = 'system_instructions';
 export const WORD_COUNT_TIERS_KEY = 'pref_word_count_tiers';
@@ -45,6 +47,7 @@ const CONFIG_KEYS = [
   CHOICE_RULES_KEY,
   REPLY_STYLE_OPTIONS_KEY,
   DRIVE_MODE_OPTIONS_KEY,
+  NARRATIVE_PERSON_CONFIG_KEY,
 ] as const;
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
@@ -64,6 +67,7 @@ const FALLBACK_TEMPLATE = [
   'Roleplay System Instructions',
   '',
   '{{CHOICE_RULES}}',
+  '{{PERSON_RULES}}',
   '{{DRIVE_RULES}}',
   '输出篇幅为 {{WORD_COUNT}} 字，仅使用简体中文。',
   '用户个人偏好为：{{USER_CUSTOM_INSTRUCTIONS}}',
@@ -285,14 +289,14 @@ export function buildSnapshot(
 
   const driveModes = readDriveModes(entries);
   if (driveModes.degraded) degraded = true;
+  const narrativePersons = readNarrativePersons(entries);
+  if (narrativePersons.degraded) degraded = true;
   const effectiveTemplate = template && isCurrentTemplate(template) ? template : FALLBACK_TEMPLATE;
-  if (
-    warnIfDriveSlotMissing(
-      effectiveTemplate,
-      driveModes.config,
-      entries.get(PLATFORM_INSTRUCTIONS_TEMPLATE_KEY)?.version
-    )
-  ) {
+  const templateVersion = entries.get(PLATFORM_INSTRUCTIONS_TEMPLATE_KEY)?.version;
+  if (warnIfDriveSlotMissing(effectiveTemplate, driveModes.config, templateVersion)) {
+    degraded = true;
+  }
+  if (warnIfPersonSlotMissing(effectiveTemplate, narrativePersons.config, templateVersion)) {
     degraded = true;
   }
 
@@ -303,6 +307,7 @@ export function buildSnapshot(
       choiceRules: choiceRules.rules,
       replyStyles: replyStyles.styles,
       driveModes: driveModes.config,
+      narrativePersons: narrativePersons.config,
     },
     degraded,
   };

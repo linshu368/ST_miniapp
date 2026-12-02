@@ -225,7 +225,7 @@ export function registerConversationBranch(
             messageId: parsed.data.message_id,
             requestId: parsed.data.request_id,
           }),
-          settings.getDisplayName(dbUser.id),
+          settings.getStoryName(dbUser.id),
         ]);
         const openingMessage = await sessions.getCharacterFirstMes(
           branched.character_id,

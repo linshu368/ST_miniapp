@@ -23,6 +23,11 @@ const GrowthPrompts = lazy(() =>
     default: module.GrowthPromptHost,
   }))
 );
+const BackgroundReplyHost = lazy(() =>
+  import('@/components/background-reply/background-reply-host').then((module) => ({
+    default: module.BackgroundReplyHost,
+  }))
+);
 
 function BusinessEffects() {
   const path = usePathname();
@@ -34,6 +39,7 @@ function BusinessEffects() {
       <DeferredEntryEffects startParam="" />
       <Suspense fallback={null}>
         <GrowthPrompts />
+        <BackgroundReplyHost />
       </Suspense>
     </>
   ) : null;

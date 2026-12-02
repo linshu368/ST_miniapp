@@ -6,7 +6,7 @@ import { getTelegramPlatform } from '@/lib/perf/env-tags';
 
 export type MobilePlatformGroup = 'android' | 'ios' | 'other';
 export type PrimaryNavigationRoute =
-  | '/dramas'
+  | '/novels'
   | '/chats'
   | '/characters'
   | '/creation'
@@ -82,7 +82,7 @@ const POLICIES: Record<MobilePlatformGroup, MobilePerformancePolicy> = {
     },
     homePoster: { width: 480, height: 640, quality: 64, videoPreload: 'metadata' },
     routePriority: ['characters', 'home', 'dramas', 'other'],
-    routeWarmupOrder: ['/characters', '/profile', '/chats', '/dramas', '/creation'],
+    routeWarmupOrder: ['/characters', '/profile', '/chats', '/novels', '/creation'],
   },
   ios: {
     platform: 'ios',
@@ -118,7 +118,7 @@ const POLICIES: Record<MobilePlatformGroup, MobilePerformancePolicy> = {
     },
     homePoster: { width: 480, height: 640, quality: 64, videoPreload: 'metadata' },
     routePriority: ['home', 'dramas', 'characters', 'other'],
-    routeWarmupOrder: ['/profile', '/characters', '/chats', '/dramas', '/creation'],
+    routeWarmupOrder: ['/profile', '/characters', '/chats', '/novels', '/creation'],
   },
   other: {
     platform: 'other',
@@ -156,7 +156,7 @@ const POLICIES: Record<MobilePlatformGroup, MobilePerformancePolicy> = {
     },
     homePoster: { width: 480, height: 640, quality: 64, videoPreload: 'auto' },
     routePriority: ['home', 'characters', 'dramas', 'other'],
-    routeWarmupOrder: ['/dramas', '/characters', '/chats', '/profile', '/creation'],
+    routeWarmupOrder: ['/novels', '/characters', '/chats', '/profile', '/creation'],
   },
 };
 

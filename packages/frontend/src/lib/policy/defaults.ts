@@ -1,4 +1,4 @@
-import type { ClientPolicy, ClientSurface } from '@miniapp/shared';
+import { DEFAULT_NAVIGATION_TABS, type ClientPolicy, type ClientSurface } from '@miniapp/shared';
 import { isTelegramHost } from '@/lib/auth/session';
 
 /** 检测当前运行端；后续新增端时在此补齐宿主识别分支。 */
@@ -11,7 +11,7 @@ export function currentClientSurface(): ClientSurface {
 }
 
 const DEFAULT_NAVIGATION: ClientPolicy['navigation'] = {
-  tabs: ['dramas', 'chats', 'characters', 'creation', 'profile'],
+  tabs: [...DEFAULT_NAVIGATION_TABS],
   default_tab: 'characters',
   center_tab: 'characters',
 };
@@ -37,6 +37,7 @@ export const SURFACE_DEFAULT_POLICIES: Record<ClientSurface, ClientPolicy> = {
       'profile.account_switch': { state: 'hidden' },
       'profile.community': { state: 'enabled' },
       'profile.invite': { state: 'enabled' },
+      'novels.entry': { state: 'enabled' },
       'drama.entry': { state: 'enabled' },
     },
   },
@@ -56,6 +57,7 @@ export const SURFACE_DEFAULT_POLICIES: Record<ClientSurface, ClientPolicy> = {
       'profile.account_switch': { state: 'enabled' },
       'profile.community': { state: 'enabled' },
       'profile.invite': { state: 'enabled' },
+      'novels.entry': { state: 'enabled' },
       'drama.entry': { state: 'enabled' },
     },
   },
