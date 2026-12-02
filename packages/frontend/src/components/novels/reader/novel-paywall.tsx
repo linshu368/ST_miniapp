@@ -144,10 +144,10 @@ export function NovelPaywallDialog({
           {remainingText(remainingChars)}
         </DialogTitle>
         <DialogDescription className="sr-only">
-          开通 VIP 畅读全部热门小说，或用星尘永久解锁这一本
+          开通 VIP 畅读人气精选全部小说，或用星尘永久解锁这一本
         </DialogDescription>
         <div className="my-4 grid grid-cols-2 gap-2">
-          <Coupon title="全本畅读" sub="全部热门小说" />
+          <Coupon title="全本畅读" sub="人气精选全部可读" />
           <Coupon title="免费畅聊" sub="开通即享" />
         </div>
         <button
@@ -155,7 +155,7 @@ export function NovelPaywallDialog({
           onClick={() => router.push(`/vip?returnTo=${encodeURIComponent(returnTo)}`)}
           className={`h-12 w-full rounded-full text-[15px] font-bold active:opacity-90 ${GOLD}`}
         >
-          {paywall.vip_expired ? '续费' : '开通'} VIP，热门小说全部畅读
+          {paywall.vip_expired ? '续费' : '开通'} VIP，人气精选全部畅读
         </button>
         <button
           type="button"

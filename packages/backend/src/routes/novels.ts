@@ -108,7 +108,7 @@ function novelId(request: FastifyRequest, reply: FastifyReply, fields: Fields): 
 export default async function novelRoutes(app: FastifyInstance) {
   const options = { preHandler: [requireTelegramAuth] };
 
-  // @frontend-ready: true — per-user daily weighted order, first page carries hot list and continue-reading
+  // @frontend-ready: true — per-user daily weighted order (zone free / popular), first page carries continue-reading
   app.get(
     '/api/novels/feed',
     options,
@@ -117,11 +117,11 @@ export default async function novelRoutes(app: FastifyInstance) {
       if (!query.success) return reply.code(400).send(fail('BAD_REQUEST', '列表参数无效'));
       fields.hasTag = Boolean(query.data.tag);
       fields.hasSearch = Boolean(query.data.q);
+      fields.zone = query.data.zone ?? null;
       fields.page_offset = Number(query.data.cursor ?? 0);
       const { data, rankMs } = await novelFeed(userId, query.data);
       fields.rank_ms = Math.round(rankMs * 10) / 10;
       fields.item_count = data.items.length;
-      fields.hot_included = data.hot !== null;
       return reply.send(ok(data));
     })
   );

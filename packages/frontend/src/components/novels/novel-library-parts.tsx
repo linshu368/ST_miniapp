@@ -128,11 +128,11 @@ export function ListState({
 }
 
 /**
- * 换标签 / 搜索时的位置：已经往下翻过「全部小说」标题，就回到标题处（列表从头看，标签条吸在顶栏下）；
+ * 换标签 / 搜索时的位置：已经往下翻过专区切换，就回到切换处（列表从头看，标签条吸在顶栏下）；
  * 还没翻到那里就不动，不把人甩回页面最上面。顶栏高度随安全区变化，实测。
  */
 export function useListAnchor() {
-  const heading = useRef<HTMLHeadingElement>(null);
+  const heading = useRef<HTMLDivElement>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
   useEffect(() => {
     const el = document.querySelector<HTMLElement>('[data-novel-header]');

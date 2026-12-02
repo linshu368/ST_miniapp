@@ -180,9 +180,8 @@ export interface NovelContinueReading {
   progress: NovelProgress;
 }
 
-/** GET /api/novels/feed 的响应体。hot / continue_reading / top_tags 只在首页（无 cursor、无筛选）给。 */
+/** GET /api/novels/feed 的响应体。continue_reading / top_tags 只在首页（无 cursor、无筛选）给。 */
 export interface GetNovelFeedData {
-  hot: NovelSummary[] | null;
   /** 标签横条：按上架小说数从多到少的前几个标签 */
   top_tags: string[] | null;
   continue_reading: NovelContinueReading | null;
@@ -192,9 +191,18 @@ export interface GetNovelFeedData {
 
 const OffsetCursorSchema = z.string().regex(/^\d{1,6}$/);
 
+/**
+ * 书库专区：free「免费畅读」只放非会员也能读全本的书（不含收藏量到付费门槛的书）；
+ * popular「人气精选」是全部上架小说，按收藏加权，收藏多的付费书靠前。
+ * 不传按 popular 处理（旧客户端）；有搜索词时忽略专区，搜全库。
+ */
+export const NOVEL_FEED_ZONES = ['free', 'popular'] as const;
+export type NovelFeedZone = (typeof NOVEL_FEED_ZONES)[number];
+
 export const NovelFeedQuerySchema = z
   .object({
     cursor: OffsetCursorSchema.optional(),
+    zone: z.enum(NOVEL_FEED_ZONES).optional(),
     tag: z.string().trim().min(1).max(20).optional(),
     q: z.string().trim().min(1).max(40).optional(),
   })
@@ -299,7 +307,8 @@ export interface GetLikedNovelsData {
  * 运营托管配置 novel_feed_config。
  * - 全部小说：每人每天一次质量加权随机顺序，权重 = (来源星标 + 本站喜欢 × platform_like_weight + base_weight) ^ alpha；
  *   读过 / 已喜欢的权重乘 seen_factor。
- * - 热门榜：全站同一份，每 hot_rotation_days 天（北京时间）换一次，从来源星标 ≥ hot_min_stars 的小说里等概率抽 hot_size 本。
+ * - hot_min_stars / hot_size / hot_rotation_days：原热门榜参数，热门榜 12-02 已下线、后端不再读取；
+ *   数据库校验仍要求这 7 个键，等迁移改校验时一起删。
  * 没配或配坏时后端用 DEFAULT_NOVEL_FEED_CONFIG 并记 warn。
  */
 export const NOVEL_FEED_CONFIG_KEY = 'novel_feed_config';
