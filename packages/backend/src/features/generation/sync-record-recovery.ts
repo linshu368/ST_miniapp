@@ -1,5 +1,5 @@
 import type { FastifyBaseLogger } from 'fastify';
-import type { LlmModelProvider } from '@miniapp/shared';
+import { isRelayProvider, type LlmModelProvider } from '@miniapp/shared';
 import { GenerationObservationRepository } from '../../infrastructure/repositories/GenerationObservationRepository.js';
 import {
   ConversationHistoryRepository,
@@ -53,7 +53,7 @@ export async function processSyncRecord(input: SyncRecordInput): Promise<SyncRec
     return 'completed';
   if (
     provider !== 'openrouter' &&
-    (generationId || ['surplus', 'packy', 'onexmodel'].includes(provider))
+    (generationId || provider === 'surplus' || isRelayProvider(provider))
   ) {
     const outcome = await reconcileFixedProviderRecord({
       record,

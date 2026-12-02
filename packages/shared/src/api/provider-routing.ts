@@ -115,9 +115,9 @@ export const SurplusRoutingRuleSchema = z
     preferred_providers: z.array(ProviderSlugSchema).max(20).default([]),
     blocked_providers: z.array(ProviderSlugSchema).max(20).default([]),
     min_discount_pct: z.number().int().min(1).max(100).nullable().default(null),
-    /** 留空 = 全平台统一的可靠优先 */
+    /** 留空 = 付费默认的首字优先（backend SURPLUS_PRICE_FIRST_ROUTE） */
     route_objective: SurplusRouteObjectiveSchema.nullable().default(null),
-    /** 价格带：比最便宜的达标报价贵多少百分比以内按派单方式排（服务端会截断）；留空 = 统一的 100 */
+    /** 价格带：比最便宜的达标报价贵多少百分比以内按派单方式排（服务端会截断）；留空 = 付费默认的 20 */
     price_tolerance_pct: z.number().int().min(0).max(10_000).nullable().default(null),
     note: z.string().trim().max(200).default(''),
   })
@@ -189,7 +189,7 @@ export const DEFAULT_LLM_PROVIDER_ROUTING_CONFIG: LlmProviderRoutingConfig = {
   surplus_rules: [],
 };
 
-/** 某个 Surplus 模型命中的规则；未命中为 null（请求沿用全平台统一的可靠优先）。 */
+/** 某个 Surplus 模型命中的规则；未命中为 null（请求按付费默认：便宜的先上）。 */
 export function resolveSurplusRoutingRule(
   config: LlmProviderRoutingConfig,
   surplusModelId: string

@@ -80,7 +80,7 @@ async function loadPending(now: number): Promise<PendingRow[]> {
     FROM ops.llm_calls l
     LEFT JOIN ops.llm_cost_jobs j ON j.call_id = l.id AND j.kind = 'call_cost'
     WHERE l.cost_source IS NULL AND l.dispatched_at IS NOT NULL
-      AND l.provider NOT IN ('packy', 'onexmodel')
+      AND l.provider NOT IN ('packy', 'onexmodel', 'apipaths')
       AND l.dispatched_at >= ${new Date(now - PENDING_WINDOW_MS)}
     ORDER BY l.dispatched_at
     LIMIT ${BATCH}`;

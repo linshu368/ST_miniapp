@@ -2,7 +2,10 @@ import { createHash } from 'node:crypto';
 import type { RelayProvider } from '@miniapp/shared';
 import { prisma } from '../../lib/db.js';
 import { config } from '../../platform/config.js';
-import { getRelayManagementConfig } from '../../platform/runtime-config.js';
+import {
+  getLlmProviderRuntimeConfig,
+  getRelayManagementConfig,
+} from '../../platform/runtime-config.js';
 import { relayUsageSnapshot } from './relay-usage.js';
 
 /** Stable across Key rotation so one account invoice cannot be claimed twice under two Keys. */
@@ -10,7 +13,10 @@ export function relayAccountRef(provider: RelayProvider): string {
   let management = '';
   try {
     const settings = getRelayManagementConfig(provider);
-    management = `${settings.baseUrl}:${settings.userId}`;
+    // No management account (apipaths): the account identity is its base URL, never the Key.
+    management = settings.baseUrl
+      ? `${settings.baseUrl}:${settings.userId}`
+      : getLlmProviderRuntimeConfig(provider).baseUrl;
   } catch {
     /* Inference does not depend on management config. */
   }

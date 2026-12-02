@@ -6,6 +6,7 @@ export const LlmModelProviderSchema = z.enum([
   'surplus',
   'packy',
   'onexmodel',
+  'apipaths',
 ]);
 export type LlmModelProvider = z.infer<typeof LlmModelProviderSchema>;
 
@@ -15,6 +16,7 @@ export const LLM_MODEL_PROVIDER_LABELS: Record<LlmModelProvider, string> = {
   surplus: 'Surplus Intelligence',
   packy: 'PackyAPI',
   onexmodel: 'OneXModel',
+  apipaths: 'apipaths',
 };
 
 export interface LlmProviderCapability {
@@ -85,6 +87,18 @@ export const LLM_PROVIDER_CAPABILITIES: Record<LlmModelProvider, LlmProviderCapa
     defaultBaseUrl: 'https://api.1xm.ai/v1',
     apiKeyEnv: 'ONEXM_API_KEY',
     baseUrlEnv: 'ONEXM_API_BASE_URL',
+    chatCompletionsPath: '/chat/completions',
+    modelsPath: '/models',
+    supportsOpenRouterProviderRouting: false,
+    supportsOpenRouterGenerationMetadata: false,
+    promptCachingMode: 'none',
+  },
+  apipaths: {
+    id: 'apipaths',
+    label: 'apipaths',
+    defaultBaseUrl: 'https://apipaths.com/v1',
+    apiKeyEnv: 'APIPATHS_API_KEY',
+    baseUrlEnv: 'APIPATHS_API_BASE_URL',
     chatCompletionsPath: '/chat/completions',
     modelsPath: '/models',
     supportsOpenRouterProviderRouting: false,

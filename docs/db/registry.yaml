@@ -211,7 +211,7 @@ tables:
     note: key 规则见 CONTRACT §3.4；待清理 key 见下方 runtime_config_keys
 
     keys:
-      llm_relay_provider_config: [packy, onexmodel]
+      llm_relay_provider_config: [packy, onexmodel, apipaths]
     relay_policy_fields:
       [
         quota_per_unit,

@@ -16,6 +16,7 @@ import { StringDecoder } from 'node:string_decoder';
 import {
   LLM_PROVIDER_CAPABILITIES,
   MAX_CONVERSATION_REASONING_LENGTH,
+  isRelayProvider,
   SURPLUS_ALWAYS_BLOCKED_PROVIDERS,
   type LlmModelProvider,
 } from '@miniapp/shared';
@@ -120,10 +121,9 @@ export async function forwardToUpstream(input: {
   headers?: Record<string, string>;
 }): Promise<Response> {
   const provider = input.provider ?? 'openrouter';
-  const providerFetch =
-    provider === 'packy' || provider === 'onexmodel'
-      ? relayProviderFetch(provider, 'generation.transport')
-      : fetch;
+  const providerFetch = isRelayProvider(provider)
+    ? relayProviderFetch(provider, 'generation.transport')
+    : fetch;
   const body = provider === 'surplus' ? withSurplusBlockedProviders(input.body) : input.body;
   const forwardHeaders: Record<string, string> = {
     // 调用方可覆盖（畅聊专用兜底按速度排、放宽价格带）

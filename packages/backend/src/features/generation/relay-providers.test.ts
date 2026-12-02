@@ -322,7 +322,7 @@ describe('relay terminal observation', () => {
     });
   });
   it('requests streaming usage without vendor-specific routing or caching fields', () => {
-    for (const provider of ['packy', 'onexmodel'] as const) {
+    for (const provider of ['packy', 'onexmodel', 'apipaths'] as const) {
       const input = request();
       input.model.provider = provider;
       const body = buildUpstreamBody(input, { order: ['synthetic-route'] });
@@ -331,6 +331,62 @@ describe('relay terminal observation', () => {
       expect(body).not.toHaveProperty('venice_parameters');
       expect(body).not.toHaveProperty('prompt_cache_key');
     }
+  });
+  it('apipaths: reads the platform request id from x-oneapi-request-id, never the generic x-request-id', async () => {
+    const input = request();
+    input.model.provider = 'apipaths';
+    const body =
+      'data: {"id":"chatcmpl-REQ123","choices":[{"delta":{"content":"hi"}}]}\n\n' +
+      'data: {"usage":{"prompt_tokens":3,"completion_tokens":9},"choices":[]}\n\ndata: [DONE]\n\n';
+    const response = await forwardRelayCall({
+      request: input,
+      signal: new AbortController().signal,
+      log,
+      dispatch: async () =>
+        new Response(body, {
+          headers: { 'x-oneapi-request-id': 'REQ123', 'x-request-id': 'unrelated-trace' },
+        }),
+    });
+    await response.text();
+    await vi.waitFor(() => expect(writeRelayCall).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(writeRelayCall).mock.calls[1]?.[0]).toMatchObject({
+      provider: 'apipaths',
+      requestId: 'REQ123',
+    });
+  });
+  it('apipaths: falls back to the chatcmpl- body id, and stays unknown when neither exists', async () => {
+    const run = async (payload: string) => {
+      vi.clearAllMocks();
+      const input = request();
+      input.model.provider = 'apipaths';
+      const response = await forwardRelayCall({
+        request: input,
+        signal: new AbortController().signal,
+        log,
+        dispatch: async () => new Response(payload),
+      });
+      await response.text();
+      await vi.waitFor(() => expect(writeRelayCall).toHaveBeenCalledTimes(2));
+      return vi.mocked(writeRelayCall).mock.calls[1]?.[0];
+    };
+    expect(
+      await run('data: {"id":"chatcmpl-FALLBACK9","choices":[]}\n\ndata: [DONE]\n\n')
+    ).toMatchObject({ requestId: 'FALLBACK9' });
+    expect(await run('data: {"id":"other-id","choices":[]}\n\ndata: [DONE]\n\n')).toMatchObject({
+      requestId: null,
+    });
+  });
+  it('relay policy published before apipaths (no apipaths key) still parses with defaults', () => {
+    const parsed = LlmRelayProviderConfigSchema.parse({ packy: {}, onexmodel: {} });
+    expect(parsed.apipaths).toEqual(DEFAULT_LLM_RELAY_PROVIDER_CONFIG.apipaths);
+    expect(parsed.apipaths.monitor_enabled).toBe(false);
+    expect(
+      LlmRelayProviderConfigSchema.safeParse({
+        packy: {},
+        onexmodel: {},
+        apipaths: { quota_per_unit: 500000, cny_per_unit: 1 },
+      }).success
+    ).toBe(true);
   });
 });
 
