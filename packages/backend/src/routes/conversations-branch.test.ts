@@ -46,7 +46,7 @@ vi.mock('../infrastructure/repositories/ConversationHistoryRepository.js', () =>
 }));
 vi.mock('../infrastructure/repositories/MiniappUserSettingsRepository.js', () => ({
   MiniappUserSettingsRepository: class {
-    getDisplayName = mocks.displayName;
+    getStoryName = mocks.displayName;
   },
 }));
 vi.mock('../features/conversations/index.js', async () => ({

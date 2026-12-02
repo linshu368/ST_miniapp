@@ -6,6 +6,7 @@ import {
   ImagePlazaWorkSchema,
   PlazaVideoWorkSchema,
   PublicDriveModesSchema,
+  PublicNarrativePersonsSchema,
   toPublicWordCountTiers,
   UserGenerationConfigSchema,
   UserSettingsSchema,
@@ -554,6 +555,8 @@ export function makeData(api: string, characterCount = 18) {
       pref_show_memory: false,
       pref_reply_styles: {},
       pref_drive_mode: 'active',
+      pref_narrative_person: 'first',
+      pref_story_name: null,
       pref_custom_instructions: null,
     }),
     word_count_tiers: toPublicWordCountTiers(DEFAULT_WORD_COUNT_TIERS_CONFIG),
@@ -574,6 +577,12 @@ export function makeData(api: string, characterCount = 18) {
         { id: 'novel', ui_label: '替我演', description: '你只管定方向，连你的戏份也一起写好。' },
       ],
       default_mode_id: 'active',
+    }),
+    narrative_persons: PublicNarrativePersonsSchema.parse({
+      options: [
+        { id: 'first', ui_label: '第一人称' },
+        { id: 'third', ui_label: '第三人称' },
+      ],
     }),
     reply_style_options: [
       { id: 'style-dialogue', name: '角色多说话', description: '以角色对白为主，减少环境旁白。' },

@@ -23,6 +23,7 @@ import type {
   InstructionSlotModes,
 } from './types.js';
 import { selectDriveRules } from './drive-mode.js';
+import { applyNarrativePerson, selectNarrativePerson } from './narrative-person.js';
 
 /** pref_custom_instructions 为空时注入模板的占位文案，与 bot 一致 */
 export const EMPTY_CUSTOM_INSTRUCTIONS = '暂无';
@@ -131,7 +132,7 @@ export function renderPlatformInstructions(
   const customInstructions =
     userConfig.pref_custom_instructions?.trim() || EMPTY_CUSTOM_INSTRUCTIONS;
 
-  // 先处理运营写的风格 marker，最后才填用户自由文本，用户文本里的同名字符串不会被展开。
+  // 先处理运营写的风格 marker、剧情模式、人称，最后才填用户自由文本，用户文本里的同名字符串不会被展开。
   let rendered = applyReplyStyles(
     instructions.template,
     instructions.replyStyles,
@@ -141,6 +142,10 @@ export function renderPlatformInstructions(
     rendered,
     /\{\{DRIVE_RULES\}\}/g,
     selectDriveRules(instructions.driveModes, userConfig.pref_drive_mode).rules
+  );
+  rendered = applyNarrativePerson(
+    rendered,
+    selectNarrativePerson(instructions.narrativePersons, userConfig.pref_narrative_person)
   );
   rendered = replaceAll(
     rendered,

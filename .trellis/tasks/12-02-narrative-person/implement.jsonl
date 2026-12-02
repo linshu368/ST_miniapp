@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/app/index.md", "reason": "engine/repository/route 约定"}
+{"file": ".trellis/spec/shared/contracts/index.md", "reason": "generation-config 契约扩展"}
+{"file": "docs/db/CONTRACT.md", "reason": "user_preferences 加列、托管 key"}
+{"file": ".trellis/spec/backend/app/logging-integration-planning.md", "reason": "日志接入"}

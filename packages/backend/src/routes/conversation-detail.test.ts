@@ -46,7 +46,7 @@ beforeEach(() => {
   registerConversationDetail(app, {
     sessions: { requireSession: mocks.owner, getCharacterFirstMes: mocks.opening },
     history: { recoverStaleStreaming: mocks.recover, listMessages: mocks.list },
-    settings: { getDisplayName: mocks.names },
+    settings: { getStoryName: mocks.names },
   } as unknown as ConversationRouteRepositories);
 });
 afterEach(async () => {

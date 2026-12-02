@@ -19,3 +19,19 @@ export function resolveEffectiveDisplayName(
     DEFAULT_USER_DISPLAY_NAME
   );
 }
+
+/**
+ * 故事里的 {{user}}：偏好里的故事名字（全局）> TG first_name > TG username > 「你」。
+ * 刻意不用「我的」页公开昵称 display_name——它同时是角色卡作者署名，与故事里怎么称呼玩家无关。
+ */
+export function resolveStoryName(
+  storyName: string | null | undefined,
+  names: { tg_first_name: string | null; tg_username: string | null } | null
+): string {
+  return (
+    storyName?.trim() ||
+    names?.tg_first_name?.trim() ||
+    names?.tg_username?.trim() ||
+    DEFAULT_USER_DISPLAY_NAME
+  );
+}
