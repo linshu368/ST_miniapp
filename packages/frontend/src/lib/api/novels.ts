@@ -17,6 +17,7 @@ import type {
   GetNovelFeedData,
   NovelChapter,
   NovelDetail,
+  NovelFeedZone,
   NovelSummary,
   SetNovelLikeData,
   UnlockNovelData,
@@ -30,7 +31,8 @@ import { vipKeys } from './vip';
 
 export const novelKeys = {
   all: ['novels'] as const,
-  feed: (tag: string | null, q: string | null) => [...novelKeys.all, 'feed', tag, q] as const,
+  feed: (zone: NovelFeedZone, tag: string | null, q: string | null) =>
+    [...novelKeys.all, 'feed', zone, tag, q] as const,
   feeds: () => [...novelKeys.all, 'feed'] as const,
   detail: (id: string) => [...novelKeys.all, 'detail', id] as const,
   chapter: (id: string, no: number) => [...novelKeys.all, 'chapter', id, no] as const,
@@ -39,13 +41,16 @@ export const novelKeys = {
 
 const path = (id: string) => `/api/novels/${encodeURIComponent(id)}`;
 
-export function useNovelFeedQuery(tag: string | null, q: string | null) {
+/** 搜索时专区不生效（服务端搜全库），缓存也按全库记，切专区不重复请求同一个搜索词 */
+export function useNovelFeedQuery(zone: NovelFeedZone, tag: string | null, q: string | null) {
+  const scope: NovelFeedZone = q ? 'popular' : zone;
   return useInfiniteQuery({
-    queryKey: novelKeys.feed(tag, q),
+    queryKey: novelKeys.feed(scope, tag, q),
     initialPageParam: null as string | null,
     queryFn: ({ pageParam, signal }) => {
       const params = new URLSearchParams();
       if (pageParam) params.set('cursor', pageParam);
+      if (!q) params.set('zone', scope);
       if (tag) params.set('tag', tag);
       if (q) params.set('q', q);
       const qs = params.toString();
@@ -166,7 +171,7 @@ function patchSummary<T extends NovelSummary>(
   return { ...item, liked, like_count: count ?? Math.max(0, item.like_count + delta) };
 }
 
-/** 一次改所有缓存里同一本书的爱心与数字：列表、热门榜、继续阅读、详情、收藏 */
+/** 一次改所有缓存里同一本书的爱心与数字：列表、继续阅读、详情、收藏 */
 function patchLike(client: QueryClient, id: string, liked: boolean, count?: number) {
   client.setQueriesData<InfiniteData<GetNovelFeedData>>({ queryKey: novelKeys.feeds() }, (data) =>
     data
@@ -175,7 +180,6 @@ function patchLike(client: QueryClient, id: string, liked: boolean, count?: numb
           pages: data.pages.map((page) => ({
             ...page,
             items: page.items.map((item) => patchSummary(item, id, liked, count)),
-            hot: page.hot?.map((item) => patchSummary(item, id, liked, count)) ?? null,
             continue_reading: page.continue_reading
               ? {
                   ...page.continue_reading,

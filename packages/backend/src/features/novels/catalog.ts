@@ -21,7 +21,7 @@ import type { z } from 'zod';
 import { prisma } from '../../lib/db.js';
 import { createLogger } from '../../lib/logger.js';
 import { fetchRuntimeConfigEntry } from '../../platform/runtime-config.js';
-import { hashText, hotPeriod, pickHot, qualityWeight } from './ranking.js';
+import { hashText, qualityWeight } from './ranking.js';
 
 const REFRESH_MS = 10 * 60_000;
 const LOAD_BUDGET_MS = 12_000;
@@ -49,7 +49,6 @@ export interface CatalogSnapshot {
   /** 标签库内的标签按上架小说数从多到少 */
   topTags: string[];
   loadedAt: number;
-  hot: { period: number; indices: number[] } | null;
 }
 
 interface NovelRow {
@@ -167,7 +166,6 @@ async function load(): Promise<CatalogSnapshot> {
     config,
     paywall,
     loadedAt: Date.now(),
-    hot: null,
   };
   logger.info(
     {
@@ -235,25 +233,6 @@ export function novelAt(snapshot: CatalogSnapshot, index: number): CatalogNovel 
 
 export function likeCount(snapshot: CatalogSnapshot, index: number): number {
   return novelAt(snapshot, index).stars + (snapshot.platformLikes[index] ?? 0);
-}
-
-/** 当前周期的热门榜下标（每个快照每个周期只算一次） */
-export function hotIndices(snapshot: CatalogSnapshot, nowMs: number): number[] {
-  const { config } = snapshot;
-  const period = hotPeriod(nowMs, config.hot_rotation_days);
-  if (snapshot.hot?.period === period) return snapshot.hot.indices;
-  const candidates: number[] = [];
-  snapshot.novels.forEach((novel, i) => {
-    if (novel.stars >= config.hot_min_stars) candidates.push(i);
-  });
-  const indices = pickHot({
-    candidates,
-    idHashes: snapshot.idHashes,
-    period,
-    size: config.hot_size,
-  });
-  snapshot.hot = { period, indices };
-  return indices;
 }
 
 /** 仅供测试：清空进程内快照 */

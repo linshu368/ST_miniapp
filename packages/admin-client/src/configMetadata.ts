@@ -208,7 +208,7 @@ export const configMetadata: Record<
   [NOVEL_FEED_CONFIG_KEY]: {
     label: '小说推荐',
     description:
-      '秘境「小说」分栏的排序参数。全部小说：每人每天一次质量加权随机顺序，权重 =（来源星标 + 本站喜欢 × platform_like_weight + base_weight）的 alpha 次方，alpha 越大越偏向好书、新鲜感越弱；读过或已喜欢的权重乘 seen_factor 往后放。热门榜：全站同一份，每 hot_rotation_days 天（北京时间）换一次，从来源星标 ≥ hot_min_stars 的小说里等概率抽 hot_size 本。各后端进程每 10 分钟刷新一次后生效。没配或配错时用默认值（alpha 3、喜欢权重 30、基数 50、读过 0.3、热门榜 999 星 / 20 本 / 3 天）。',
+      '秘境「小说」书库（免费畅读 / 人气精选）的排序参数：每人每天一次质量加权随机顺序，权重 =（来源星标 + 本站喜欢 × platform_like_weight + base_weight）的 alpha 次方，alpha 越大越偏向好书、新鲜感越弱；读过或已喜欢的权重乘 seen_factor 往后放。免费畅读不含付费书（门槛见「小说付费」）。各后端进程每 10 分钟刷新一次后生效。没配或配错时用默认值（alpha 3、喜欢权重 30、基数 50、读过 0.3）。',
     defaultValue: DEFAULT_NOVEL_FEED_CONFIG,
   },
   [NOVEL_PAYWALL_CONFIG_KEY]: {

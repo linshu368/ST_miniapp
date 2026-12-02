@@ -11,6 +11,7 @@ import {
   type NovelDetail,
   type NovelAccess,
   type NovelFeedQuery,
+  type NovelFeedZone,
   type NovelProgress,
   type NovelSummary,
   type UnlockNovelData,
@@ -19,7 +20,6 @@ import {
   type CatalogSnapshot,
   adjustPlatformLikes,
   getCatalog,
-  hotIndices,
   likeCount,
   novelAt,
 } from './catalog.js';
@@ -73,8 +73,14 @@ function continueReading(
   };
 }
 
+/** 搜索时忽略专区（搜全库）；免费畅读不放付费书，不传专区按人气精选（全部） */
+function zoneOf(query: NovelFeedQuery): NovelFeedZone {
+  return query.q ? 'popular' : (query.zone ?? 'popular');
+}
+
 function matches(snapshot: CatalogSnapshot, index: number, query: NovelFeedQuery): boolean {
   const novel = novelAt(snapshot, index);
+  if (zoneOf(query) === 'free' && paywallConfigFor(snapshot, index)) return false;
   if (query.tag && !novel.tags.includes(query.tag)) return false;
   if (
     query.q &&
@@ -107,8 +113,8 @@ export async function novelFeed(
     },
     seenFactor: snapshot.config.seen_factor,
   });
-  const filtered =
-    query.tag || query.q ? Array.from(order).filter((i) => matches(snapshot, i, query)) : order;
+  const narrowed = Boolean(query.tag || query.q) || zoneOf(query) === 'free';
+  const filtered = narrowed ? Array.from(order).filter((i) => matches(snapshot, i, query)) : order;
   const rankMs = performance.now() - started;
   const offset = query.cursor ? Number(query.cursor) : 0;
   const end = offset + NOVEL_FEED_PAGE_SIZE;
@@ -119,11 +125,6 @@ export async function novelFeed(
   return {
     rankMs,
     data: {
-      hot: firstPage
-        ? hotIndices(snapshot, nowMs).map((i) =>
-            summary(snapshot, i, state.liked.has(novelAt(snapshot, i).id))
-          )
-        : null,
       top_tags: firstPage ? snapshot.topTags.slice(0, TOP_TAGS) : null,
       continue_reading: firstPage ? continueReading(snapshot, state) : null,
       items,

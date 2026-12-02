@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_NOVEL_FEED_CONFIG } from '@miniapp/shared';
-import {
-  beijingDayIndex,
-  hashText,
-  hotPeriod,
-  personalOrder,
-  pickHot,
-  qualityWeight,
-} from './ranking.js';
+import { hashText, personalOrder, qualityWeight } from './ranking.js';
 
 const N = 400;
 const ids = Array.from(
@@ -88,26 +81,5 @@ describe('qualityWeight', () => {
     expect(qualityWeight(100, 2, config)).toBe(
       100 + 2 * config.platform_like_weight + config.base_weight
     );
-  });
-});
-
-describe('hot list', () => {
-  it('rotates every N Beijing days and is uniform over candidates', () => {
-    // 2026-11-30 15:59:59Z = 23:59:59 北京；16:00:00Z = 次日 00:00 北京
-    const before = Date.parse('2026-11-30T15:59:59Z');
-    const after = Date.parse('2026-11-30T16:00:00Z');
-    expect(beijingDayIndex(after) - beijingDayIndex(before)).toBe(1);
-    expect(hotPeriod(before, 3)).toBe(Math.floor(beijingDayIndex(before) / 3));
-  });
-
-  it('picks a fixed set per period, bounded by size and candidate count', () => {
-    const candidates = ids.map((_, i) => i).filter((i) => i % 2 === 0);
-    const first = pickHot({ candidates, idHashes, period: 7, size: 20 });
-    expect(pickHot({ candidates, idHashes, period: 7, size: 20 })).toEqual(first);
-    expect(first).toHaveLength(20);
-    expect(first.every((i) => i % 2 === 0)).toBe(true);
-    const next = pickHot({ candidates, idHashes, period: 8, size: 20 });
-    expect(next.filter((i) => first.includes(i)).length).toBeLessThan(10);
-    expect(pickHot({ candidates: [1, 3], idHashes, period: 7, size: 20 })).toHaveLength(2);
   });
 });
