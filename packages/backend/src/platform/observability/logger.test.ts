@@ -605,6 +605,16 @@ describe('Pino compatibility safety', () => {
     });
     expect(() => validatedDramaLog({ ...report, token: 'private' })).toThrow();
   });
+  it('keeps the per-turn drive mode and narrative person ids', () => {
+    expect(
+      safeLogRecord({
+        event: 'conversation.instruction_slots.resolved',
+        driveMode: 'novel',
+        narrativePerson: 'first',
+        body: 'private',
+      })
+    ).toMatchObject({ driveMode: 'novel', narrativePerson: 'first' });
+  });
   it('sanitizes Error-derived messages and causes and adds active correlation to child loggers', () => {
     const lines: string[] = [];
     const output = new Writable({
