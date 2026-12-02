@@ -11,19 +11,16 @@ export function LobbyShellSkeleton() {
       aria-busy="true"
       aria-label="加载中"
     >
-      <div className="mx-auto w-full max-w-screen-xl px-4 pb-2 pt-2 sm:px-6 lg:px-8">
-        <div className="h-10 rounded-full border border-border bg-card" />
+      <div className="mx-auto w-full max-w-screen-xl px-4 pb-2 pt-1 sm:px-6 lg:px-8">
+        <div className="h-[46px] rounded-[15px] border border-border bg-card" />
       </div>
-      <div className="mx-auto flex w-full max-w-screen-xl items-center gap-2 px-4 pb-1 pt-1.5 sm:px-6 lg:px-8">
-        <div className="h-[30px] w-16 rounded-full border border-primary/30 bg-primary/10" />
-        <div className="h-[30px] w-16 rounded-full" />
+      <div className="mx-auto flex h-11 w-full max-w-screen-xl items-center gap-[26px] px-5 sm:px-6 lg:px-8">
+        <div className="h-4 w-9 rounded-full bg-card" />
+        <div className="h-4 w-9 rounded-full bg-card/60" />
       </div>
-      <div className="mx-auto grid w-full max-w-screen-xl grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-3 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto grid w-full max-w-screen-xl grid-cols-2 gap-2.5 px-3 pt-3 sm:grid-cols-[repeat(auto-fit,minmax(10.5rem,1fr))] sm:gap-4 sm:px-6 lg:px-8">
         {Array.from({ length: 4 }).map((_, i) => (
-          <div
-            key={i}
-            className="aspect-[3/4] w-full animate-breath rounded-[16px] border border-border bg-card"
-          />
+          <div key={i} className="aspect-[3/4] w-full animate-breath rounded-[14px] bg-card" />
         ))}
       </div>
     </main>

@@ -1,0 +1,63 @@
+'use client';
+
+import { Fragment, useMemo } from 'react';
+import type { CharacterSummary, LobbySort } from '@miniapp/shared';
+
+import { cn } from '@/lib/utils';
+import { lobbyWishSlots } from '@/lib/lobby-wish-slots';
+
+import { LobbyPosterCard } from './lobby-poster-card';
+import { LobbyWishCard } from './lobby-wish-card';
+
+interface LobbyGridProps {
+  characters: readonly CharacterSummary[];
+  experiencedIds: ReadonlySet<string>;
+  eagerImageCount: number;
+  highPriorityImageCount: number;
+  wishSeed: number;
+  sort: LobbySort;
+  onSelect: (id: string) => void;
+  onImageSettled: (id: string, outcome: 'loaded' | 'error') => void;
+  className?: string;
+}
+
+/** 大厅卡片网格；许愿卡按 lobbyWishSlots 不定期插在角色卡之间，不占用角色卡的图片预算。 */
+export function LobbyGrid({
+  characters,
+  experiencedIds,
+  eagerImageCount,
+  highPriorityImageCount,
+  wishSeed,
+  sort,
+  onSelect,
+  onImageSettled,
+  className,
+}: LobbyGridProps) {
+  const slots = useMemo(
+    () => lobbyWishSlots(wishSeed, characters.length),
+    [wishSeed, characters.length]
+  );
+  let wishOrdinal = 0;
+  return (
+    <div
+      className={cn(
+        'mx-auto grid w-full max-w-screen-xl grid-cols-2 gap-2.5 px-3 pb-10 pt-3 sm:grid-cols-[repeat(auto-fit,minmax(10.5rem,1fr))] sm:gap-4 sm:px-6 lg:grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] lg:px-8',
+        className
+      )}
+    >
+      {characters.map((c, index) => (
+        <Fragment key={c.id}>
+          {slots.has(index) ? <LobbyWishCard ordinal={wishOrdinal++} sort={sort} /> : null}
+          <LobbyPosterCard
+            character={c}
+            experienced={experiencedIds.has(c.id)}
+            eager={index < eagerImageCount}
+            priority={index < highPriorityImageCount}
+            onImageSettled={onImageSettled}
+            onSelect={onSelect}
+          />
+        </Fragment>
+      ))}
+    </div>
+  );
+}
