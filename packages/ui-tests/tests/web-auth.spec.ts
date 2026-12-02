@@ -165,3 +165,53 @@ test('@web-auth 邮件发送结果未知时显示错误并等待60秒，之后�
   await page.getByRole('button', { name: '获取验证码' }).click();
   await expect(page.getByRole('status')).toContainText('验证码请求已受理');
 });
+
+test('@web-auth @surface-policy 策略按身份收敛我的页入群与邀请入口（Telegram 展示，邮箱隐藏并提示）', async ({
+  page,
+  preview,
+}) => {
+  await preview.scenario('standard');
+  await page.goto('/profile');
+  await expect(page.getByRole('button', { name: /官方社群/ })).toBeVisible();
+  await expect(page.getByText(/需要 Telegram 账号/)).toHaveCount(0);
+
+  await preview.scenario('web-auth');
+  await page.goto('/auth/login?returnTo=%2Fprofile');
+  await page.getByLabel('邮箱', { exact: true }).fill('first@example.invalid');
+  await page.getByLabel('密码', { exact: true }).fill('synthetic fixture password');
+  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await expect(page).toHaveURL(/\/profile$/);
+  await expect(page.getByText(/需要 Telegram 账号/)).toBeVisible();
+  await expect(page.getByRole('link', { name: /邀请有礼/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /官方社群/ })).toHaveCount(0);
+  const paths = (await preview.state()).requests.map((r) => r.path);
+  expect(paths).not.toContain('/api/invite/entry-status');
+  expect(paths).not.toContain('/api/community/entry');
+});
+
+test('@web-auth @surface-policy 动态 TabBar 裁剪与路由守卫（redirect 与 placeholder）', async ({
+  page,
+  preview,
+}) => {
+  await preview.scenario('web-policy-custom');
+  await page.goto('/characters');
+  const nav = page.getByRole('navigation', { name: '主导航' });
+  await expect(nav.getByRole('link')).toHaveCount(3);
+  await expect(nav.getByRole('link', { name: '对话', exact: true })).toBeVisible();
+  await expect(nav.getByRole('link', { name: '秘境', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page'
+  );
+  await expect(nav.getByRole('link', { name: '我的', exact: true })).toBeVisible();
+  await expect(nav.getByRole('link', { name: '剧场', exact: true })).toHaveCount(0);
+  await expect(nav.getByRole('link', { name: '创作', exact: true })).toHaveCount(0);
+  await expectMobileLayout(page);
+
+  await page.goto('/dramas');
+  await expect(page).toHaveURL(/\/characters$/);
+
+  await page.goto('/creation');
+  await expect(page.getByText('创作空间暂未在当前端开放')).toBeVisible();
+  await page.getByRole('link', { name: '返回秘境' }).click();
+  await expect(page).toHaveURL(/\/characters$/);
+});

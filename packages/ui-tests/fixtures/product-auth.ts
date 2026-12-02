@@ -24,13 +24,45 @@ export function productAuthFixture(input: {
     );
   };
   if (path === '/api/client-policy') {
+    const surface = req.url?.includes('surface=telegram') ? 'telegram' : 'web';
+    const isCustomPolicy = scenario === 'web-policy-custom';
     send(200, {
       schema_version: 1,
-      revision: 'fixture',
-      surface: 'web',
-      authentication: { email: true, telegram: false },
+      revision: isCustomPolicy ? 'fixture-custom' : 'fixture',
+      surface,
+      authentication: { email: surface === 'web', telegram: surface === 'telegram' },
       web_checkout: true,
       telegram_identity_required: ['community', 'invite', 'bot'],
+      navigation: isCustomPolicy
+        ? {
+            tabs: ['chats', 'characters', 'profile'],
+            default_tab: 'characters',
+            center_tab: 'characters',
+          }
+        : {
+            tabs: ['dramas', 'chats', 'characters', 'creation', 'profile'],
+            default_tab: 'characters',
+            center_tab: 'characters',
+          },
+      routes: isCustomPolicy
+        ? {
+            dramas: { access: 'redirect', redirect_to: '/characters' },
+            creation: {
+              access: 'placeholder',
+              reason: '创作空间暂未在当前端开放',
+              redirect_to: '/characters',
+            },
+          }
+        : {},
+      features: {
+        'auth.email': { state: surface === 'web' ? 'enabled' : 'hidden' },
+        'auth.telegram': { state: surface === 'telegram' ? 'enabled' : 'hidden' },
+        'payment.checkout': { state: 'enabled' },
+        'profile.account_switch': { state: surface === 'web' ? 'enabled' : 'hidden' },
+        'profile.community': { state: 'enabled' },
+        'profile.invite': { state: 'enabled' },
+        'drama.entry': { state: isCustomPolicy ? 'hidden' : 'enabled' },
+      },
     });
     return true;
   }

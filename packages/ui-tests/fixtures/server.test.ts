@@ -1,6 +1,7 @@
 import {
   CharacterWishDetailDataSchema,
   CharacterWishListDataSchema,
+  ClientPolicySchema,
   GetModelCatalogDataSchema,
   PlazaWorkSchema,
   PublicReplyStyleOptionSchema,
@@ -407,4 +408,26 @@ test('wish creation fixture rejects private requests, recovers without duplicate
   );
   await fetch(api + `/api/character-wishes/${input.id}`, { method: 'DELETE' });
   assert.equal((await fetch(api + `/api/character-wishes/${input.id}`)).status, 404);
+});
+
+test('client-policy fixture matches shared ClientPolicySchema across standard and custom policy scenarios', async () => {
+  await post('/__preview/reset', { scenario: 'standard' });
+  const webPolicy = ClientPolicySchema.parse(
+    (await (await fetch(api + '/api/client-policy?surface=web')).json()).data
+  );
+  assert.equal(webPolicy.navigation.tabs.length, 5);
+  assert.equal(webPolicy.features['profile.account_switch'].state, 'enabled');
+
+  const tgPolicy = ClientPolicySchema.parse(
+    (await (await fetch(api + '/api/client-policy?surface=telegram')).json()).data
+  );
+  assert.equal(tgPolicy.features['profile.account_switch'].state, 'hidden');
+
+  await post('/__preview/reset', { scenario: 'web-policy-custom' });
+  const customPolicy = ClientPolicySchema.parse(
+    (await (await fetch(api + '/api/client-policy?surface=web')).json()).data
+  );
+  assert.deepEqual(customPolicy.navigation.tabs, ['chats', 'characters', 'profile']);
+  assert.equal(customPolicy.routes.dramas?.access, 'redirect');
+  assert.equal(customPolicy.routes.creation?.access, 'placeholder');
 });
