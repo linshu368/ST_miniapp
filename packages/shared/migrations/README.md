@@ -1,5 +1,13 @@
 > **验证脚本的保留期（2026-11-30 起）**：每份迁移的验证脚本只用于执行前验证。迁移在生产执行满 7 天、且没有其他脚本依赖后删除，下文"验证："里的路径可能已不在仓库，按 Git 历史取回（`git log --all -- scripts/test-xxx.sh`）。11-30 首次清理删除了 72 个文件。哪些到期可删：先导出生产账本（`SELECT filename, applied_at::date FROM supabase_migrations.repo_migrations ORDER BY 1;`，每行"文件名 日期"），再跑 `pnpm migrations:stale-tests --applied <导出文件>`（只列不删，`--json` 看每个保留原因）。
 
+# 2026-12-02 每次调用成本视图加实际供应商列（本地 PG17 验证）
+
+`20261202_llm_call_costs_provider_name.sql`：`analytics.llm_call_costs` 末尾加 `provider_name`（取 `ops.llm_calls.provider_name`），给看板「聊天｜02 兜底成功率与失败原因」按实际供应商拆兜底 / 重写结果。同批后端改动让补成本任务把查到的供应商填进落败、超时、重写的调用（以前只有交付那一路有）。
+
+- 在现行定义的选择列表末尾原地追加一列，其余原样；依赖视图 `llm_turn_costs`、`free_zone_call_costs` 按列名引用，不受影响；授权保留，末尾核对 reader 与 service_role 仍能读。
+- 守卫：已有该列跳过；现有输出列不是 12-02 生产的 17 列，或找不到唯一的 `l.completion_tokens FROM` 就拒绝。
+- 与后端发布互不依赖。验证：本地 PG17 用生产视图原文连跑两遍（第二遍跳过）、reader 读新列与依赖视图；TEST 执行后 inspect。回滚见文件头（一般不需要）。
+
 # 2026-11-30 数据库重组收尾清理（本地 PG17 验证）
 
 `20261130_db_reorg_cleanup.sql`（不需要发布后端，没有代码读写这些对象）：用户 11-30 确认，删掉重组后剩下的无用对象。11-30 生产只读核对：下列对象没有函数、视图、定时任务、权限策略或代码引用，pg_stat_statements 10-23 起没有调用。

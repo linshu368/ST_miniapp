@@ -1,0 +1,83 @@
+{
+  "id": "llm-call-provider-name",
+  "name": "llm-call-provider-name",
+  "title": "记录每次模型调用的实际供应商",
+  "description": "事后补查每次对话模型调用的实际上游供应商写入 ops.llm_calls.provider_name，视图与看板按供应商拆兜底/重写成功率",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": "backend",
+  "priority": "P2",
+  "creator": "linshu",
+  "assignee": "linshu",
+  "createdAt": "2026-12-02",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/backend/src/features/generation/call-costs.ts",
+    "packages/backend/src/features/generation/surplus-call-costs.ts",
+    "packages/backend/src/features/generation/call-cost-rules.ts",
+    "packages/shared/migrations/20261202_llm_call_costs_provider_name.sql",
+    "docs/db/registry.yaml"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "只在 generation 现有补成本任务里多写已有列 provider_name，并给只读视图 analytics.llm_call_costs 末尾加一列；不改变模块边界、对外 API 契约与写入归属"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "只改后台 10 分钟补成本任务与 Grafana 只读视图，不新增或修改 HTTP 路由、不在对话请求路径上，不影响任何页面加载与接口 P95"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "补成本任务 llm_call_costs 顺带补写实际供应商（OpenRouter 生成记录 / Surplus 请求记录）"
+      ],
+      "integration_points": [
+        "复用 call-costs.ts 的 runObservedJob + observeBackgroundRun 与汇总日志 llm.call_costs_done",
+        "外部调用复用 openrouter-metadata.ts 的 clientFetch('generation.metadata','openrouter') 与 surplus-call-costs.ts 的 clientFetch('provider.surplus.call_cost','surplus')"
+      ],
+      "events": [
+        {
+          "event": "llm.call_costs_done",
+          "operation": "job.llm_call_costs",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": ["surplus_looked_count", "provider_filled_count"]
+        },
+        {
+          "event": "llm.call_costs_failed",
+          "operation": "job.llm_call_costs",
+          "levels": ["error"],
+          "outcomes": ["failed"],
+          "fields": ["err"]
+        }
+      ],
+      "failure_paths": [
+        "生成记录 / 请求记录查不到、超时、非 2xx、身份不符：不写供应商，成本照旧累计次数下一轮再查",
+        "整轮数据库写入失败：记 llm.call_costs_failed，下一轮重跑（只填空值，幂等）",
+        "上一轮未结束：observeBackgroundRun 记 skipped"
+      ],
+      "correlation": "任务由 runObservedJob 建立独立根上下文，clientFetch 子 span 共享 trace；无用户 / 请求关联字段",
+      "redaction": "日志只输出计数；供应商名只写库不进日志；不记录 key、Authorization、响应原文、生成编号或请求号",
+      "alerting": "沿用既有任务失败日志，不新增告警；查不到供应商只表现为看板上的「未知」",
+      "verification": [
+        "pnpm --filter backend test -- call-cost-rules surplus-call-costs",
+        "pnpm lint:backend-logging",
+        "上线后 Railway 日志 llm.call_costs_done 出现 provider_filled_count > 0"
+      ]
+    }
+  }
+}
