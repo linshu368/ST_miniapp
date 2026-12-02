@@ -53,7 +53,7 @@ function time(iso: string | null): string {
 
 function detail(model: AdminFreeZoneStatusModel): string {
   if (model.status === 'listed') {
-    return `用 ${model.providers.join('、')}，${time(model.provider_since)} 起`;
+    return `上架时用 ${model.providers.join('、')}（派单不限定），${time(model.provider_since)} 起`;
   }
   if (!model.last_delist) return model.ever_listed ? '—' : '没上过架';
   return `${time(model.last_delist.at)} 下架：${freeZoneDelistText(model) || '—'}`;

@@ -23,7 +23,7 @@ export const DISCOUNT_HINT =
   '这个模型单独的折扣底线：空着用统一底线，填了就按它（上架选供应商和真实请求都按它）。原价本来就低的模型可以放宽。改完保存并发布配置后生效。';
 
 export const ROUTE_HINT =
-  '首发怎么在 Surplus 挑卖家。统一：最便宜那一档里按成功率挑；首字优先：折扣底线以上的卖家都按实测首字快慢挑（价格上限就是折扣底线）。改完保存并发布配置后生效。';
+  '首发怎么在 Surplus 挑卖家（不再只派给上架时的供应商）。便宜的先上：比最便宜的合格报价贵 20% 以内的卖家按实测首字快慢挑，其余按便宜程度排在后面；成功率优先：同一价格带里按近期成功率挑。价格上限都是折扣底线。改完保存并发布配置后生效。';
 
 export const TURN_LIMIT_HINT =
   '每人每天最多用几轮（北京时间 12 点清零，只数成功的，含重新生成）：空着用「用量上限」里的全局值。用满后发消息时自动换同系列、再换其他没用满的免费模型，都用满了换付费默认模型，并在那条回复下轻提示一句。改完保存并发布配置后生效。';
@@ -95,8 +95,8 @@ export function FreeZoneDiscountInput(props: Props) {
 }
 
 const ROUTE_OPTIONS = [
-  { value: 'default', label: '统一' },
-  { value: 'latency', label: '首字优先' },
+  { value: 'default', label: '默认（便宜的先上）' },
+  { value: 'latency', label: '首字优先（同默认）' },
   { value: 'reliability', label: '成功率优先' },
 ];
 

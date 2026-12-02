@@ -56,14 +56,14 @@ export interface ResolvedModel {
     catalogVersion: number;
   };
   /**
-   * 畅聊免费模型。只作用于 Surplus 主调用：请求带折扣底线头和供应商白名单；
+   * 畅聊免费模型。只作用于 Surplus 主调用：请求带折扣底线头、便宜的先上（providers 是上架时记下的供应商，只做记录不当白名单）；
    * 兜底不受影响（畅聊专用兜底的路由在 firstTokenPolicy.fallback.surplusRoute）。
    */
   freeZone?: {
     candidateId: string;
     providers: string[];
     minDiscountPct: number;
-    /** 首发怎么挑卖家（free_zone_config 候选的 route_objective）；空 = 统一的可靠优先 */
+    /** 首发怎么挑卖家（free_zone_config 候选的 route_objective）；空 = 便宜的先上（首字优先、价格带 20%） */
     routeObjective?: SurplusRouteObjective | null;
     /** 同时发几路主请求（1–3），先出字的胜出 */
     parallelRequests?: number;
