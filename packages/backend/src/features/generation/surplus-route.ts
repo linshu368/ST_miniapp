@@ -1,11 +1,11 @@
 /**
  * 一次 Surplus 调用的路由参数：折扣底线、供应商白名单 / 排序、屏蔽、路由目标与价格带。
  *
- * - 畅聊候选首发：折扣底线 + 白名单钉住上架时的那一家（思考参数按供应商定，不能随便派），路由目标沿用统一的可靠优先；
- *   候选设了 route_objective（如首字优先）就按它排，价格带放到最宽，让折扣底线以上的卖家都参与排序；
+ * - 畅聊候选首发：折扣底线 + 便宜的先上（SURPLUS_PRICE_FIRST_ROUTE），不再钉住上架时的供应商；
+ *   候选设了 route_objective 就按它排，价格带不变；
  * - 畅聊专用兜底（free_zone_config.fallback）：不设折扣底线（原价也兜底），优先的供应商只排序不限定，
  *   默认按速度排（latency）并放宽价格带。
- * - 付费档（模型目录）里的 Surplus 首发：运营平台「模型供应商路由」按模型配的规则（catalogSurplusRoute）。
+ * - 付费档（模型目录）里的 Surplus 首发：便宜的先上，运营平台「模型供应商路由」按模型配的规则覆盖（catalogSurplusRoute）。
  * 所有 Surplus 请求永远屏蔽 SURPLUS_ALWAYS_BLOCKED_PROVIDERS（在 upstream.forwardToUpstream 统一合并）。
  */
 import type {
@@ -52,23 +52,29 @@ export function surplusRouteHeaders(route: SurplusRoute | undefined): Record<str
 }
 
 /**
- * 候选单独设了路由目标时的价格带：放到最宽（服务端会截到它允许的上限）。价格带从最便宜的卖家起算，
- * Gemini 3 Flash 最便宜约 99.5% 折扣，统一的 100% 只覆盖到约 99%；放宽后价格上限由 X-Min-Discount 把关。
+ * 付费档与畅聊 Surplus 首发的默认派单：便宜的先上（用户 12-02 定）。
+ * 价格带 20%：只有比最便宜的合格报价贵 20% 以内的卖家按首字快慢比，其余按便宜程度排在后面；
+ * 不点名、不钉供应商——Surplus 的 provider_order 排在价格之前，点名了就会无视更便宜的卖家
+ * （12-02 实测：优先 mistral 时付了 30% 档，同时 deepseek 官方 70%~85% 档在线却用不上）。
  */
-export const FREE_ZONE_WIDE_TOLERANCE_PCT = 10_000;
+export const SURPLUS_PRICE_FIRST_ROUTE = {
+  objective: 'latency',
+  tolerancePct: 20,
+} as const satisfies SurplusRoute;
 
-/** 畅聊候选首发的路由：折扣底线 + 白名单；单独设了路由目标就按它在底线以上全部排 */
+/**
+ * 畅聊候选首发：折扣底线 + 便宜的先上。上架时记下的供应商只做记录、不再当白名单
+ * （12-02 前钉住时，1017 钉 mistral 遇上它断供，6 小时里 87% 的首发被 404 拒单）。
+ * 候选单独设了路由目标就按它排，价格带不变。
+ */
 export function freeZonePrimaryRoute(freeZone: {
-  providers: string[];
   minDiscountPct: number;
   routeObjective?: SurplusRouteObjective | null;
 }): SurplusRoute {
   return {
-    providers: freeZone.providers,
+    ...SURPLUS_PRICE_FIRST_ROUTE,
     minDiscountPct: freeZone.minDiscountPct,
-    ...(freeZone.routeObjective
-      ? { objective: freeZone.routeObjective, tolerancePct: FREE_ZONE_WIDE_TOLERANCE_PCT }
-      : {}),
+    ...(freeZone.routeObjective ? { objective: freeZone.routeObjective } : {}),
   };
 }
 
@@ -109,11 +115,13 @@ export function storyMemoryRoute(
 }
 
 /**
- * 模型目录付费档里的 Surplus 首发：运营平台「模型供应商路由」的 Surplus 规则（按模型）。
- * 没填的项不发，沿用 upstream 统一的可靠优先、价格带 100 和统一屏蔽。
+ * 模型目录付费档里的 Surplus 首发：默认便宜的先上（SURPLUS_PRICE_FIRST_ROUTE），
+ * 运营平台「模型供应商路由」的 Surplus 规则（按模型）里填了的项覆盖默认；没规则也按默认发。
  */
-export function catalogSurplusRoute(rule: SurplusRoutingRule): SurplusRoute {
+export function catalogSurplusRoute(rule: SurplusRoutingRule | null): SurplusRoute {
+  if (!rule) return { ...SURPLUS_PRICE_FIRST_ROUTE };
   return {
+    ...SURPLUS_PRICE_FIRST_ROUTE,
     ...(rule.allowed_providers.length ? { providers: [...rule.allowed_providers] } : {}),
     ...(rule.preferred_providers.length ? { providerOrder: [...rule.preferred_providers] } : {}),
     ...(rule.blocked_providers.length ? { blocked: [...rule.blocked_providers] } : {}),

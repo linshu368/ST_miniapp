@@ -165,6 +165,6 @@ async function resolveTransport(
     routingPreferences,
     surplusReasoning,
     fallbackSurplusReasoning,
-    surplusRoute: surplusRule ? catalogSurplusRoute(surplusRule) : undefined,
+    surplusRoute: catalogSurplus ? catalogSurplusRoute(surplusRule ?? null) : undefined,
   };
 }

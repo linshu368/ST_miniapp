@@ -237,7 +237,8 @@ export function SurplusRoutingRulesEditor(props: {
             只能指定到供应商，同一供应商下的卖家选不了；默认只派给可信供应商；
             {SURPLUS_ALWAYS_BLOCKED_PROVIDERS.join('、')} 已统一屏蔽。深度思考开关照常生效（开 =
             medium、关 = none），某家不认思考参数时自动停发 6
-            小时。没填的项沿用统一默认：可靠优先、价格带 100%、不设折扣底线。
+            小时。没填的项沿用付费默认：便宜的先上（首字优先、价格带 20%）、不设折扣底线。
+            「优先这几家」会排在价格之前，填了就可能放着更便宜的卖家不用。
           </>
         }
       />
@@ -421,7 +422,7 @@ function RoutePreferenceFields(props: {
           value={rule.route_objective ?? 'default'}
           disabled={props.disabled}
           options={[
-            { value: 'default', label: '统一默认（可靠优先）' },
+            { value: 'default', label: '付费默认（首字优先，价格带 20%）' },
             { value: 'reliability', label: '可靠优先（按近期成功率）' },
             { value: 'latency', label: '首字优先（按实测首字）' },
           ]}
@@ -441,7 +442,7 @@ function RoutePreferenceFields(props: {
           precision={0}
           value={rule.price_tolerance_pct}
           disabled={props.disabled}
-          placeholder="留空 = 100"
+          placeholder="留空 = 20"
           onChange={(value) => props.onChange({ price_tolerance_pct: value ?? null })}
         />
       </Col>
