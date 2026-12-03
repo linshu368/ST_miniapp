@@ -1,5 +1,5 @@
 /**
- * 离线导入用的纯函数：分章、开篇简介、分章指纹。
+ * 导入与读取共用的纯函数：分章、接回硬折行、开篇简介、试读、分章指纹。
  *
  * 分章：每章最多 max 字。n = ceil(总字数 / max)，目标长度 = 总字数 / n（章节长短均匀），
  * 在目标附近找段落边界切；找不到就在目标附近的句末（。！？…」”）切；还不行在目标处硬切（不拆代理对）。
@@ -18,6 +18,58 @@ export function normalizeText(raw: string): string {
     .replace(/[ \t　]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+}
+
+/** 段落能在这里结束的行尾：以这些字符结尾的行不当作被折断 */
+const PARAGRAPH_END = /[。！？!?…」”』"’）)】～~—]$/;
+/** 折行宽度至少 20 个汉字（显示宽度 40），再短的整齐行多半是诗句、对白 */
+const MIN_WRAP_WIDTH = 40;
+const WRAP_MIN_LINES = 5;
+const WRAP_MIN_SHARE = 0.08;
+
+/** 显示宽度：全角 2、半角 1。来源网站按这个宽度折行，按字数算会被夹杂的半角字符打乱 */
+function displayWidth(line: string): number {
+  let width = 0;
+  for (const ch of line) width += (ch.codePointAt(0) ?? 0) > 0xff ? 2 : 1;
+  return width;
+}
+
+/** 停在半句、宽度 ≥40 的行里出现得足够多的宽度，就是这本书的折行宽度（常见两种并存，如 66 和 70） */
+function wrapWidths(lines: readonly string[]): number[] {
+  const counts = new Map<number, number>();
+  for (const line of lines) {
+    const width = displayWidth(line);
+    if (width >= MIN_WRAP_WIDTH && !PARAGRAPH_END.test(line))
+      counts.set(width, (counts.get(width) ?? 0) + 1);
+  }
+  const floor = Math.max(WRAP_MIN_LINES, lines.length * WRAP_MIN_SHARE);
+  return [...counts].filter(([, n]) => n >= floor).map(([width]) => width);
+}
+
+/**
+ * 把来源网站的定宽硬折行接回去：约四成导入的书原文每 33 或 35 个汉字强制换行，
+ * 按换行分段会在手机上半行处断开。宽度贴着折行宽度（-2..+1，避头尾会让行短一两个字）
+ * 且停在半句的行，和下一行接上；下一行是空行或章节标题时不接。
+ * 没有折行宽度（排版正常的书）原样返回。导入分章前和读取章节时都会调用；对已接过的正文再调用，
+ * 最多再接上少量同样停在半句、贴着折行宽度的行。
+ */
+export function reflowHardWraps(text: string): string {
+  const lines = text.split('\n');
+  const widths = wrapWidths(lines.map((line) => line.trim()).filter(Boolean));
+  if (!widths.length) return text;
+  let out = '';
+  let carry = false;
+  lines.forEach((line, i) => {
+    const trimmed = line.trim();
+    const join = carry && trimmed !== '' && !(HEADING.test(trimmed) && trimmed.length <= 30);
+    out += join ? trimmed : `${i > 0 ? '\n' : ''}${line}`;
+    const width = displayWidth(trimmed);
+    carry =
+      trimmed !== '' &&
+      !PARAGRAPH_END.test(trimmed) &&
+      widths.some((w) => width >= w - 2 && width <= w + 1);
+  });
+  return out;
 }
 
 function isHighSurrogate(code: number) {
@@ -46,7 +98,8 @@ function findCut(text: string, start: number, ideal: number, hardEnd: number): n
 }
 
 export function splitChapters(raw: string, max = MAX_CHAPTER_CHARS): string[] {
-  const text = normalizeText(raw);
+  // 先接回硬折行：否则切点会落在折行处，章节停在半句
+  const text = reflowHardWraps(normalizeText(raw));
   if (!text) return [];
   const total = text.length;
   const target = Math.ceil(total / Math.ceil(total / max));
