@@ -36,6 +36,7 @@ import {
 } from '../features/growth/prompt-rules.js';
 import { evaluateFreeZoneAccess, type FreeZoneAccessResult } from '../features/free-zone/access.js';
 import { fetchFreeZoneConfig } from '../features/free-zone/config.js';
+import { resolveTrialHoursOverride } from '../features/free-zone/trial-hours-experiment.js';
 import type { FreeZoneConfig } from '@miniapp/shared';
 import { readVipStrategy } from '../platform/vip-strategy.js';
 import { GrowthPromptRepository } from '../infrastructure/repositories/GrowthPromptRepository.js';
@@ -122,25 +123,33 @@ async function readPromptFacts(input: {
     readOfficialCommunityConfig(),
   ]);
   const configured = isCommunityConfigured(community);
-  const [claim, inGroup] = configured
-    ? await Promise.all([
-        readCommunityClaimFacts(input.user.id, input.telegramUserId, community.chatId),
-        isInCommunityByReceipts(input.telegramUserId, community.chatId),
-      ])
-    : [null, false];
-  const access =
-    config.enabled && config.access.enabled
-      ? evaluateFreeZoneAccess({
-          config,
-          now: input.now,
-          facts: {
-            createdAt: input.user.created_at,
-            vipValidUntil: input.vipValidUntil,
-            lastVipGrantAt: null,
-            communityFreeChat: claim?.freeChat ?? null,
-          },
+  const accessActive = config.enabled && config.access.enabled;
+  const [[claim, inGroup], trialHoursOverride] = await Promise.all([
+    configured
+      ? Promise.all([
+          readCommunityClaimFacts(input.user.id, input.telegramUserId, community.chatId),
+          isInCommunityByReceipts(input.telegramUserId, community.chatId),
+        ])
+      : Promise.resolve<[CommunityClaimFacts | null, boolean]>([null, false]),
+    accessActive
+      ? resolveTrialHoursOverride(input.user.id, input.user.created_at, {
+          nowMs: input.now.getTime(),
         })
-      : null;
+      : Promise.resolve(null),
+  ]);
+  const access = accessActive
+    ? evaluateFreeZoneAccess({
+        config,
+        now: input.now,
+        facts: {
+          createdAt: input.user.created_at,
+          vipValidUntil: input.vipValidUntil,
+          lastVipGrantAt: null,
+          communityFreeChat: claim?.freeChat ?? null,
+          trialHoursOverride,
+        },
+      })
+    : null;
   return { config, community, claim, inGroup, access };
 }
 

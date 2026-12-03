@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   validUntil: vi.fn(),
   latestGrant: vi.fn(),
   config: vi.fn(),
+  trialHoursOverride: vi.fn(),
 }));
 
 vi.mock('../../lib/supabase.js', () => ({
@@ -20,6 +21,9 @@ vi.mock('../../infrastructure/repositories/MiniappVipRepository.js', () => ({
   },
 }));
 vi.mock('../free-zone/config.js', () => ({ fetchFreeZoneConfig: mocks.config }));
+vi.mock('../free-zone/trial-hours-experiment.js', () => ({
+  resolveTrialHoursOverride: mocks.trialHoursOverride,
+}));
 
 const { grantCommunityFreeChat } = await import('./free-chat.js');
 
@@ -41,6 +45,7 @@ beforeEach(() => {
   mocks.config.mockResolvedValue(config);
   mocks.validUntil.mockResolvedValue(null);
   mocks.latestGrant.mockResolvedValue(null);
+  mocks.trialHoursOverride.mockResolvedValue(null);
   mocks.rpc.mockResolvedValue({
     data: [
       {
@@ -91,5 +96,14 @@ describe('grantCommunityFreeChat', () => {
     mocks.createdAt.mockResolvedValue(null);
     mocks.rpc.mockResolvedValue({ data: null, error: new Error('boom') });
     await expect(grant()).rejects.toThrow('boom');
+  });
+
+  it('extends from 72h trial end when trial-hours experiment overrides trial_hours', async () => {
+    mocks.createdAt.mockResolvedValue('2026-12-02T10:00:00+08:00');
+    mocks.trialHoursOverride.mockResolvedValue(72);
+    await grant();
+    expect(mocks.rpc.mock.calls[0]?.[1]).toMatchObject({
+      p_extend_from: new Date('2026-12-05T10:00:00+08:00').toISOString(),
+    });
   });
 });
