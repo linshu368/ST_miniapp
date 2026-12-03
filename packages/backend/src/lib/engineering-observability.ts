@@ -12,9 +12,11 @@ import type { UpstreamTiming } from '../features/generation/upstream-timing.js';
 import {
   DRAMA_TIMING_BODY_LIMIT,
   DramaTimingReportSchema,
+  LLM_MODEL_PROVIDERS,
   type DramaTimingReport,
 } from '@miniapp/shared';
-const LLM_PROVIDERS = new Set(['openrouter', 'venice', 'surplus']);
+// 取自 shared 的平台清单：新增平台只改一处，避免漏登记后看板「平台」被抹成 unknown。清单有界，不会撑大标签基数。
+const LLM_PROVIDERS: ReadonlySet<string> = new Set(LLM_MODEL_PROVIDERS);
 type MetricAttributes = Record<string, string | number | boolean>;
 
 export function engineeringRoute(route: string): string {
