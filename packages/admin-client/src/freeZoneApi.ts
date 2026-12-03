@@ -1,9 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
+  AdminFreeChatExtendResponseSchema,
   AdminFreeZoneDelistNowResponseSchema,
   AdminFreeZoneListNowResponseSchema,
   AdminFreeZonePinResponseSchema,
   AdminFreeZoneStatusResponseSchema,
+  type AdminFreeChatExtendRequest,
+  type AdminFreeChatExtendResponse,
   type AdminFreeZoneDelistNowRequest,
   type AdminFreeZoneDelistNowResponse,
   type AdminFreeZoneListNowRequest,
@@ -113,6 +116,23 @@ export function delistFreeZoneModelNow(
     apiUrl(apiBaseUrl, '/api/admin/free-zone/delist-now'),
     { method: 'POST', body: request, timeoutMs: STATUS_TIMEOUT_MS },
     AdminFreeZoneDelistNowResponseSchema
+  );
+}
+
+/**
+ * 给某个用户延长免费畅聊：接在此刻已有畅聊之后。dry_run 只算不写（CLI 先用它给运营看差异）。
+ * 写入不幂等，所以不重试；超时后先 dry_run 看现在的畅聊到期时间再决定要不要再来一次。
+ */
+export function extendFreeChat(
+  client: SupabaseClient,
+  apiBaseUrl: string,
+  request: AdminFreeChatExtendRequest
+): Promise<AdminFreeChatExtendResponse> {
+  return callFreeZoneApi(
+    client,
+    apiUrl(apiBaseUrl, '/api/admin/free-zone/extend'),
+    { method: 'POST', body: request, timeoutMs: STATUS_TIMEOUT_MS },
+    AdminFreeChatExtendResponseSchema
   );
 }
 

@@ -123,6 +123,11 @@ describe('free zone copy', () => {
       access: { ...access, via: 'community', audience: 'non_vip' },
     };
     expect(freeZoneStatusText(community, now)).toBe('进群福利 · 剩 2 天');
+    const manual: PublicFreeZone = {
+      ...trial,
+      access: { ...access, via: 'manual', audience: 'non_vip' },
+    };
+    expect(freeZoneStatusText(manual, now)).toBe('赠送畅聊 · 剩 2 天');
   });
 
   it('writes the audience rules before the operator notes', () => {
