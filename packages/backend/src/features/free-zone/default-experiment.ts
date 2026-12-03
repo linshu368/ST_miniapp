@@ -1,15 +1,16 @@
 /**
- * [EXP: exp_default_free_zone] 实验二一次性接入模块（跑完可整体移除）：
+ * 新用户畅聊默认模型选型（全量默认畅聊 + 2026-12-03 模型对比实验）：
  *
- * 新用户尚未持久化任何模型选择（selected_model_id === null）时，解析 exp_default_free_zone：
- * - treatment 且配置了合法的畅聊免费模型 ID（如 free-gemini-3-flash-preview）→ 返回该模型 ID；
- * - 已有持久化选择、control、实验关闭、老用户、或 RPC 异常 → 返回 null（沿用默认付费模型）。
+ * - 已有持久化选择（persistedModelId !== null）或畅聊当前未对该用户开放（!open）→ 返回 null（0 RPC）；
+ * - 否则解析 2026-12-03 实验（control/treatment 均读取 params.default_free_model_id）；
+ * - 若实验关闭、未命中、RPC 异常或参数非合法畅聊模型 ID → 回退全量畅聊基准模型（DEFAULT_FREE_ZONE_MODEL_ID）。
  *
  * 36h 试用期结束后的回切与下架兜底完全交由既有 settleFreeZoneSelection 处理。
  */
 import {
+  DEFAULT_FREE_ZONE_MODEL_ID,
   DefaultFreeZoneExperimentParamsSchema,
-  EXP_DEFAULT_FREE_ZONE_KEY,
+  EXP_FREE_ZONE_MODEL_20261203_KEY,
   isFreeZoneModelId,
   type DefaultFreeZoneExperimentParams,
 } from '@miniapp/shared';
@@ -22,19 +23,19 @@ type ExperimentResolver = (
   options?: { persist?: boolean }
 ) => Promise<ResolvedExperiment<DefaultFreeZoneExperimentParams> | null>;
 
-export async function resolveExperimentDefaultFreeModelId(
+export async function resolveDefaultFreeModelId(
   userId: string,
   persistedModelId: string | null,
+  open: boolean,
   resolver: ExperimentResolver = resolveExperiment
 ): Promise<string | null> {
-  if (persistedModelId !== null) return null;
+  if (persistedModelId !== null || !open) return null;
   const resolved = await resolver(
     userId,
-    EXP_DEFAULT_FREE_ZONE_KEY,
+    EXP_FREE_ZONE_MODEL_20261203_KEY,
     DefaultFreeZoneExperimentParamsSchema,
     { persist: true }
   );
-  if (!resolved || resolved.variant !== 'treatment') return null;
-  const candidate = resolved.params.default_free_model_id;
-  return candidate && isFreeZoneModelId(candidate) ? candidate : null;
+  const candidate = resolved?.params.default_free_model_id;
+  return candidate && isFreeZoneModelId(candidate) ? candidate : DEFAULT_FREE_ZONE_MODEL_ID;
 }
