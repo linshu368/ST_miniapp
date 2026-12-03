@@ -1,0 +1,141 @@
+{
+  "id": "apipaths-relay-provider",
+  "name": "apipaths-relay-provider",
+  "title": "接入 apipaths 中转平台：模型上下架与调用成本对账",
+  "description": "Add apipaths as the third relay provider: Admin directory/publish/delist, generation transport, ops.llm_calls usage and exact-request-id cost reconciliation via key-scoped token log.",
+  "status": "in_progress",
+  "dev_type": "fullstack",
+  "scope": "backend,admin,admin-client,admin-cli,shared,database",
+  "package": "backend",
+  "priority": "P1",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-02",
+  "completedAt": null,
+  "branch": "feat/apipaths-provider",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/src/api/model-providers.ts",
+    "packages/shared/src/api/relay-providers.ts",
+    "packages/backend/src/platform/runtime-config.ts",
+    "packages/backend/src/platform/model-provider-directory.ts",
+    "packages/backend/src/features/generation/relay-call-transport.ts",
+    "packages/backend/src/features/generation/relay-call-costs.ts",
+    "packages/backend/src/features/generation/relay-invoices.ts",
+    "packages/shared/migrations/20261124_relay_provider_expand.sql",
+    "docs/relay-providers.md"
+  ],
+  "notes": "Main already has the relay framework (packy/onexmodel). apipaths has no management token: cost uses key-scoped /api/log/token matched by request_id (log id is positional, not stable). 500000 quota = CNY 1. Two PRs: PR1 list/delist/dispatch + migration, PR2 cost reconciliation. Key stays in Railway env only.",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "backend.business.conversation-generation",
+        "backend.infrastructure.runtime-data-security",
+        "admin.business.operations",
+        "admin.infrastructure.admin-client-auth",
+        "shared.business.conversation-contracts",
+        "database.business.conversation-storage",
+        "database.infrastructure.schema-security"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": [
+        "/chat/[characterId]: chat detail and model selection; generation runs on apipaths only after operators publish an apipaths model"
+      ],
+      "apis": [
+        "POST /api/v1/conversations/:id/messages",
+        "POST /api/v1/conversations/:id/regenerate",
+        "GET /api/v1/models/config"
+      ],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 2500
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 2500
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 1000
+      },
+      "measurement": {
+        "source": "Existing Frontend/Faro readiness and Backend Pino request duration, separated by Android/iOS, environment, version and provider. No visible real baseline samples collected.",
+        "window": "Separate continuous 24-hour windows before and after release; record N for each cohort. Insufficient samples remain explicitly unverified."
+      },
+      "notes": "All baselines are null because no real samples are visible. Targets are planned ceilings, not measured claims. Android and iOS require separate verification. Generation first-text timing follows the existing shared deadline; no directory or management I/O is added to the generation hot path; cost reconciliation runs in the background worker."
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "Admin apipaths model directory refresh",
+        "Generation dispatch and call-ledger terminal paths for provider apipaths",
+        "Background cost reconciliation via key-scoped token log"
+      ],
+      "integration_points": [
+        "platform/relay-provider-directory.ts provider.directory.completed (existing, provider-parameterized)",
+        "features/generation/relay-call-transport.ts and relay-call-ledger.ts llm.call_record_completed (existing)",
+        "features/generation/relay-call-costs.ts llm.call_cost_lookup_completed and runObservedJob in call-costs.ts (existing; apipaths batch path reports through the same event)",
+        "infrastructure/relay-provider-client.ts relayGet observed fetch with timeout"
+      ],
+      "events": [
+        {
+          "event": "provider.directory.completed",
+          "operation": "provider.models",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "failed", "degraded"],
+          "fields": ["provider", "count", "duration_ms", "error_code"]
+        },
+        {
+          "event": "llm.call_record_completed",
+          "operation": "generation.call_metadata",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "failed", "cancelled", "interrupted", "unknown"],
+          "fields": ["provider", "attemptId", "historyId", "outcome", "durationMs"]
+        },
+        {
+          "event": "llm.call_cost_lookup_completed",
+          "operation": "generation.call_cost_lookup",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "failed", "skipped", "unknown"],
+          "fields": [
+            "provider",
+            "batch_size",
+            "matched_count",
+            "unavailable_count",
+            "window_covered",
+            "duration_ms",
+            "job_attempt",
+            "error_code",
+            "http_status"
+          ]
+        }
+      ],
+      "failure_paths": [
+        "Directory missing key, 401/403, HTML or bad JSON, 429 and timeout keep explicit error or stale state",
+        "Missing request-id header, pre-stream error, interrupted stream and cancellation keep one terminal observation without a second POST",
+        "Token-log failure, 429, timeout, oversize body, duplicate or conflicting rows, log window already past dispatch time and lost lease never alter user billing and end as pending-with-backoff or unavailable",
+        "Migration anchor drift stops the migration before any DDL"
+      ],
+      "correlation": "Reuse HTTP ALS request_id/trace_id/span_id plus history/attempt/call identity; the platform request id is stored as ops.llm_calls.request_id for reconciliation. Cost rounds run as isolated job roots under runObservedJob with database leases.",
+      "redaction": "Only allowlisted bounded scalars. Never log the API key, Authorization headers, token-log row bodies, chat content, group names or IP addresses from the platform log. Original errors use safe { err } projection.",
+      "alerting": "Reuse existing job-failure and provider-response rules; no new alert rules and no balance monitor for apipaths. Notification failure cannot affect business results.",
+      "verification": [
+        "Run pnpm lint:backend-logging and pnpm --filter @miniapp/backend logging:validate",
+        "Extend relay-providers.test.ts for missing header, duplicate/conflict rows, window-past and lease-loss paths and inspect emitted fields for key and row-body absence",
+        "TEST: one real call per path with request_id equal to the response header and a matching relay_invoice row"
+      ]
+    }
+  }
+}

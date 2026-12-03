@@ -2,7 +2,7 @@ import { createDatabaseConfig, resolveDefaultUserAvatarUrl } from '@miniapp/shar
 import dotenv from 'dotenv';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { ProxyAgent, setGlobalDispatcher } from 'undici';
+import { Agent, ProxyAgent, setGlobalDispatcher } from 'undici';
 import { loadLogAlertPolicy } from './observability/alert-config.js';
 
 dotenv.config();
@@ -21,6 +21,11 @@ if (!process.env.HTTPS_PROXY?.trim() && !process.env.HTTP_PROXY?.trim()) {
 const outboundHttpsProxy = process.env.HTTPS_PROXY?.trim() || process.env.HTTP_PROXY?.trim() || '';
 if (outboundHttpsProxy) {
   setGlobalDispatcher(new ProxyAgent(outboundHttpsProxy));
+} else {
+  // Node 默认空闲 4s 就断开连接。Supabase REST 和模型平台都在 Cloudflare 后面，
+  // 链路变慢时每次重新建连要多付 TCP+TLS 约 3 个往返（12-02 实测 connection_wait P90 0.02→0.45s）。
+  // 空闲保活拉长到 30s 后，低谷时段也能复用连接。
+  setGlobalDispatcher(new Agent({ keepAliveTimeout: 30_000, keepAliveMaxTimeout: 60_000 }));
 }
 
 const nodeEnv = process.env.NODE_ENV || 'development';

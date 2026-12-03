@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   chapterFingerprint,
   openingSummary,
+  reflowHardWraps,
   splitChapters,
   trialParagraphs,
   verifyChapters,
@@ -116,5 +117,43 @@ describe('trialParagraphs', () => {
     expect(trial.paragraphs).toHaveLength(2);
     expect(trial.chars).toBe(200);
     expect(trialParagraphs([], 1500)).toEqual({ paragraphs: [], chars: 0 });
+  });
+});
+
+describe('reflowHardWraps', () => {
+  // 来源网站按 33 个汉字（显示宽度 66）定宽折行：段落被切成整行 + 一截尾巴
+  const wrapped = (paragraph: string) => paragraph.match(/.{1,33}/gu)!.join('\n');
+  const paragraphs = Array.from(
+    { length: 12 },
+    (_, i) => `${'甲乙丙丁戊'.repeat(14)}${i}号段落到此为止。`
+  );
+
+  it('joins lines broken at the source wrap width back into paragraphs', () => {
+    const text = paragraphs.map(wrapped).join('\n');
+    expect(reflowHardWraps(text)).toBe(paragraphs.join('\n'));
+  });
+
+  it('keeps well-formatted text unchanged', () => {
+    const text = paragraphs.join('\n');
+    expect(reflowHardWraps(text)).toBe(text);
+  });
+
+  it('does not join across blank lines or into chapter headings', () => {
+    const text = [wrapped(paragraphs[0]!), ...paragraphs.slice(1, 6).map(wrapped)]
+      .join('\n')
+      .concat(`\n${'字'.repeat(33)}\n第二章 夜雨\n${'字'.repeat(33)}\n\n后文。`);
+    const out = reflowHardWraps(text).split('\n');
+    expect(out).toContain('第二章 夜雨');
+    expect(out).toContain('后文。');
+    expect(out).toContain('');
+  });
+
+  it('never drops characters and keeps chapter splitting verifiable', () => {
+    const text = Array.from({ length: 30 }, () => paragraphs.map(wrapped).join('\n')).join('\n');
+    const out = reflowHardWraps(text);
+    expect(out.replace(/\s/g, '')).toBe(text.replace(/\s/g, ''));
+    const chapters = splitChapters(text, 10_000);
+    expect(verifyChapters(text, chapters)).toBe(true);
+    expect(chapters.every((c) => c.endsWith('。'))).toBe(true); // 切点落在真正的段末
   });
 });

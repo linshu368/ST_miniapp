@@ -292,6 +292,77 @@ test('@novels 付费书翻页模式：翻到试读最后一页不弹，读完再
   await expect(paywall.getByRole('button', { name: '开通 VIP，人气精选全部畅读' })).toBeVisible();
 });
 
+test('@novels 上下滚动：右侧细线滑块按住拖到本章任意处，底栏无章节进度条和日夜键，背景跟 App 昼夜', async ({
+  page,
+  preview,
+}) => {
+  test.setTimeout(120_000);
+  await preview.scenario('novels');
+  await openNovels(page);
+  await search(page, '她的第七封信');
+  await row(page, '她的第七封信').getByRole('button').first().click();
+  await page
+    .getByRole('dialog', { name: '小说详情' })
+    .getByRole('button', { name: '开始阅读' })
+    .click();
+  await expect(page.getByRole('heading', { name: '第 1 章' }).first()).toBeVisible({
+    timeout: 60_000,
+  });
+
+  const footer = page.locator('footer');
+  await expect(footer.getByRole('slider')).toHaveCount(0);
+  await expect(footer.getByRole('button', { name: /^(夜间|日间)$/ })).toHaveCount(0);
+  await expect(footer.getByRole('button', { name: '上一章' })).toBeDisabled();
+  await expect(footer.getByRole('button', { name: '下一章' })).toBeEnabled();
+
+  // 菜单展开时滑块常驻
+  const thumb = page.locator('[data-reader-thumb]');
+  await expect(thumb).toHaveCSS('opacity', '1');
+  const viewport = page.viewportSize()!;
+  await page.mouse.click(viewport.width / 2, viewport.height / 2); // 点中间收起菜单
+  await expect(thumb).toHaveCSS('opacity', '0', { timeout: 5_000 }); // 不滚动就不出现
+  await page.mouse.wheel(0, 300);
+  await expect(thumb).toHaveCSS('opacity', '1'); // 一滑就出现
+
+  const box = (await thumb.boundingBox())!;
+  expect(box.width).toBeGreaterThanOrEqual(44); // 触控区够大
+  const reader = page.locator('[data-chapter="1"]').locator('..');
+  const before = await reader.evaluate((el) => el.scrollTop);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 240, { steps: 8 });
+  const percent = page.locator('[data-reader-thumb-percent]');
+  await expect(percent).toHaveCSS('opacity', '1');
+  await expect(percent).toHaveText(/^([1-9]\d?|100)%$/);
+  await preview.screenshot('小说-阅读-滑块拖动', { fullPage: false });
+  await page.mouse.up();
+  expect(await reader.evaluate((el) => el.scrollTop)).toBeGreaterThan(before + 200);
+  await expect(percent).toHaveCSS('opacity', '0');
+  await expect(page.locator('header')).toHaveCSS('opacity', '0'); // 拖滑块不呼出菜单
+  await expect(thumb).toHaveCSS('opacity', '0', { timeout: 5_000 }); // 停下 1.5 秒收起
+
+  // App 切到白天：阅读页换成白天背景，设置里背景只列白天两种
+  await page.addInitScript(() => window.localStorage.setItem('st_miniapp_theme', 'day'));
+  await page.reload();
+  await expect(page.getByRole('heading', { name: '第 1 章' }).first()).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(footer.locator('..')).toHaveCSS('background-color', 'rgb(239, 230, 211)');
+  await footer.getByRole('button', { name: '设置' }).click();
+  const settings = page.getByRole('dialog', { name: '阅读设置' });
+  await expect(settings.getByRole('button', { name: '羊皮纸' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  await expect(settings.getByRole('button', { name: '浅色' })).toBeVisible();
+  await expect(settings.getByRole('button', { name: '夜间' })).toHaveCount(0);
+  await settings.getByRole('button', { name: '浅色' }).click();
+  await expect(footer.locator('..')).toHaveCSS('background-color', 'rgb(247, 245, 242)');
+  await page.keyboard.press('Escape');
+  await expect(settings).toHaveCount(0);
+  await preview.screenshot('小说-阅读-白天浅色', { fullPage: false });
+});
+
 test('@novels 收藏 › 小说：取消后这一行变暗留着，离开再回来才消失', async ({ page, preview }) => {
   await preview.scenario('novels');
   await page.goto('/creation?tab=favorites&fav=novels');

@@ -66,8 +66,8 @@ export const FreeZoneCandidateSchema = z.object({
   /** 这个模型每人每天最多几轮；留空用全局上限（usage_limit.turns_per_24h） */
   turns_per_24h: FreeZoneTurnLimitSchema.default(null),
   /**
-   * 首发怎么挑卖家：留空 = 统一的可靠优先（最便宜一档里按成功率）；latency = 首字优先，
-   * 折扣底线以上的卖家都按实测首字 p50 排（价格带放到最宽，价格上限就是折扣底线）。
+   * 首发怎么挑卖家：留空 = 便宜的先上（比最便宜的合格报价贵 20% 以内按首字快慢排）；
+   * reliability = 同一价格带里按近期成功率排。价格上限都是折扣底线。
    */
   route_objective: SurplusRouteObjectiveSchema.nullable().default(null),
 });
@@ -299,6 +299,7 @@ export const FREE_ZONE_ACCESS_VIA = [
   'vip_welcome',
   'vip_weekly',
   'community',
+  'manual',
 ] as const;
 export type FreeZoneAccessVia = (typeof FREE_ZONE_ACCESS_VIA)[number];
 

@@ -11,6 +11,7 @@ import {
 const EditableRelayConfigSchema = LlmRelayProviderConfigSchema.extend({
   packy: RelayProviderPolicySchema.innerType(),
   onexmodel: RelayProviderPolicySchema.innerType(),
+  apipaths: RelayProviderPolicySchema.innerType().default({}),
 });
 
 export function RelayProviderConfigEditor(props: {
@@ -35,7 +36,7 @@ export function RelayProviderConfigEditor(props: {
         type="info"
         message="平台额度不是美元。只填写已核验的换算；留空表示未知。新策略默认关闭。"
       />
-      {(['packy', 'onexmodel'] as const).map((provider) => {
+      {(['packy', 'onexmodel', 'apipaths'] as const).map((provider) => {
         const update = (patch: Partial<RelayProviderPolicy>) =>
           props.onChange({ ...value, [provider]: { ...value[provider], ...patch } });
         return (
@@ -66,14 +67,21 @@ export function RelayProviderConfigEditor(props: {
                 disabled={props.disabled}
                 onChange={(event) => update({ conversion_source: event.target.value || null })}
               />
-              <Space>
-                <Typography.Text>启用低余额监控</Typography.Text>
-                <Switch
-                  checked={value[provider].monitor_enabled}
-                  disabled={props.disabled}
-                  onChange={(monitor_enabled) => update({ monitor_enabled })}
-                />
-              </Space>
+              {provider === 'apipaths' ? (
+                <Typography.Text type="secondary">
+                  apipaths 按人民币计费（500000 额度 = ¥1，即
+                  quota_per_unit=500000、cny_per_unit=1）；无系统令牌，不支持余额监控。
+                </Typography.Text>
+              ) : (
+                <Space>
+                  <Typography.Text>启用低余额监控</Typography.Text>
+                  <Switch
+                    checked={value[provider].monitor_enabled}
+                    disabled={props.disabled}
+                    onChange={(monitor_enabled) => update({ monitor_enabled })}
+                  />
+                </Space>
+              )}
             </Space>
           </Card>
         );

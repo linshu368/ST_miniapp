@@ -31,6 +31,13 @@ export interface CommunityFreeChatFact {
   endsAt: string;
 }
 
+/** 运营手动延长的畅聊（features.free_chat_grants 一行） */
+export interface ManualFreeChatFact {
+  grantedAt: string;
+  startsAt: string;
+  endsAt: string;
+}
+
 /** 判定要用到的用户事实；读失败时调用方传 null（按开放处理，见 evaluateFreeZoneAccess） */
 export interface FreeZoneAccessFacts {
   /** 注册时间 */
@@ -40,6 +47,23 @@ export interface FreeZoneAccessFacts {
   lastVipGrantAt: string | null;
   /** 进群送的畅聊；没领、领的是旧的星尘奖励、或没读（缺省）都按没有 */
   communityFreeChat?: CommunityFreeChatFact | null;
+  /** 运营手动延长的畅聊（可能多段）；没有或没读（缺省）都按没有 */
+  manualFreeChat?: readonly ManualFreeChatFact[] | null;
+  /** 按用户覆盖的新人试用小时数（A/B 实验用）；缺省沿用 config.access.trial_hours */
+  trialHoursOverride?: number | null;
+}
+
+function effectiveTrialHours(
+  access: FreeZoneConfig['access'],
+  facts: FreeZoneAccessFacts | null
+): number {
+  const override = facts?.trialHoursOverride;
+  return typeof override === 'number' &&
+    Number.isInteger(override) &&
+    override >= 1 &&
+    override <= 720
+    ? override
+    : access.trial_hours;
 }
 
 export interface TimeWindow {
@@ -124,6 +148,7 @@ interface UserTimeline {
   createdAt: number | null;
   trialEnd: number | null;
   community: (TimeWindow & { grantedAt: number }) | null;
+  manual: Array<TimeWindow & { grantedAt: number }>;
   vipUntil: number | null;
   vipActive: boolean;
 }
@@ -145,9 +170,19 @@ function readTimeline(
         endsAt: parseTime(raw.endsAt),
       }
     : null;
+  const trialHours = effectiveTrialHours(access, facts);
+  const manual = (facts?.manualFreeChat ?? []).flatMap((item) => {
+    const grantedAt = parseTime(item.grantedAt);
+    const startsAt = parseTime(item.startsAt);
+    const endsAt = parseTime(item.endsAt);
+    return grantedAt !== null && startsAt !== null && endsAt !== null && endsAt > startsAt
+      ? [{ grantedAt, startsAt, endsAt }]
+      : [];
+  });
   return {
     createdAt,
-    trialEnd: trialEligible ? createdAt + access.trial_hours * HOUR_MS : null,
+    manual,
+    trialEnd: trialEligible ? createdAt + trialHours * HOUR_MS : null,
     community:
       community &&
       community.grantedAt !== null &&
@@ -184,6 +219,7 @@ function welcomeWindow(
   if (timeline.community && timeline.community.grantedAt <= grantAt) {
     earlier.push(timeline.community);
   }
+  earlier.push(...timeline.manual.filter((window) => window.grantedAt <= grantAt));
   const startsAt = coveredUntil(earlier, grantAt) ?? grantAt;
   const endsAt = Math.min(startsAt + access.vip_welcome_days * DAY_MS, timeline.vipUntil);
   return endsAt > startsAt ? { startsAt, endsAt } : null;
@@ -204,6 +240,9 @@ function personalSegments(
   if (timeline.community) {
     const { startsAt, endsAt } = timeline.community;
     segments.push({ via: 'community', startsAt, endsAt });
+  }
+  for (const { startsAt, endsAt } of timeline.manual) {
+    segments.push({ via: 'manual', startsAt, endsAt });
   }
   if (timeline.vipActive && timeline.vipUntil !== null) {
     const welcome = welcomeWindow(access, timeline, parseTime(lastVipGrantAt), nowMs);
@@ -260,10 +299,12 @@ export function evaluateFreeZoneAccess(input: {
   const periodEnd = parseTime(config.period?.ends_at);
   const facts = input.facts;
   const timeline = readTimeline(access, facts, nowMs);
-  const { trialEnd, community, vipActive, vipUntil, createdAt } = timeline;
+  const { trialEnd, community, manual, vipActive, vipUntil, createdAt } = timeline;
   const inTrial = access.enabled && trialEnd !== null && nowMs < trialEnd;
   const inCommunity =
     access.enabled && community !== null && community.startsAt <= nowMs && nowMs < community.endsAt;
+  const inManual =
+    access.enabled && manual.some((window) => window.startsAt <= nowMs && nowMs < window.endsAt);
 
   const result = (
     state: FreeZoneAccessState,
@@ -274,14 +315,14 @@ export function evaluateFreeZoneAccess(input: {
     audience,
     recentlyEnded: extra.recentlyEnded ?? null,
     inTrial,
-    inFreeGrant: inTrial || inCommunity,
+    inFreeGrant: inTrial || inCommunity || inManual,
     trialEndsAt: config.enabled && access.enabled ? trialEnd : null,
     vipActive,
     degraded: extra.degraded ?? false,
     publicAccess: {
       via: state.kind === 'open' ? state.via : null,
       audience,
-      trial_hours: access.trial_hours,
+      trial_hours: effectiveTrialHours(access, facts),
       vip_welcome_days: access.vip_welcome_days,
       vip_weekly: { ...access.vip_weekly },
     },

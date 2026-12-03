@@ -102,9 +102,17 @@ export async function authorizeAdminOperator(
   reply: FastifyReply,
   access: AdminAccess = 'write'
 ): Promise<boolean> {
+  return (await authorizeAdminActor(request, reply, access)) !== null;
+}
+
+/** 同上，但把运营身份还给调用方（需要记操作人的写操作用）；拒绝时已回复，返回 null。 */
+export async function authorizeAdminActor(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  access: AdminAccess = 'write'
+): Promise<AdminActor | null> {
   try {
-    await requireAdminActor(request.headers.authorization, access);
-    return true;
+    return await requireAdminActor(request.headers.authorization, access);
   } catch (error) {
     if (error instanceof AdminSessionError) {
       await reply.status(error.statusCode).send({
@@ -116,7 +124,7 @@ export async function authorizeAdminOperator(
               ? 'UNAUTHORIZED'
               : 'FORBIDDEN',
       });
-      return false;
+      return null;
     }
     throw error;
   }

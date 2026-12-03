@@ -71,6 +71,8 @@ export function getLogAlertSettings() {
 }
 import {
   LLM_PROVIDER_CAPABILITIES,
+  llmProviderKeyEnv,
+  type LlmKeySlot,
   type LlmModelProvider,
   type RelayProvider,
 } from '@miniapp/shared';
@@ -156,18 +158,26 @@ export interface LlmProviderRuntimeConfig {
   apiKey: string;
 }
 
-/** Provider credentials stay in backend runtime config; catalogs only store public provider IDs. */
-export function getLlmProviderRuntimeConfig(provider: LlmModelProvider): LlmProviderRuntimeConfig {
+/**
+ * Provider credentials stay in backend runtime config; catalogs only store public provider IDs.
+ * keySlot 只对中转类供应商有意义：secondary 读 `<apiKeyEnv>_2`，读不到就是空（调用方报缺 key），
+ * 绝不回退到 default——否则漏配时会悄悄用错账号、账单对不上。
+ */
+export function getLlmProviderRuntimeConfig(
+  provider: LlmModelProvider,
+  keySlot: LlmKeySlot = 'default'
+): LlmProviderRuntimeConfig {
   switch (provider) {
     case 'packy':
-    case 'onexmodel': {
+    case 'onexmodel':
+    case 'apipaths': {
       const capability = LLM_PROVIDER_CAPABILITIES[provider];
       return {
         baseUrl: normalizeRelayBaseUrl(
           process.env[capability.baseUrlEnv!] || capability.defaultBaseUrl,
           'inference'
         ),
-        apiKey: process.env[capability.apiKeyEnv]?.trim() || '',
+        apiKey: process.env[llmProviderKeyEnv(provider, keySlot)]?.trim() || '',
       };
     }
     case 'openrouter':
@@ -190,6 +200,8 @@ export function getLlmProviderRuntimeConfig(provider: LlmModelProvider): LlmProv
 
 /** Management credentials must never be used by the inference transport. Preserve deployed spelling. */
 export function getRelayManagementConfig(provider: RelayProvider) {
+  // apipaths has no system token: its cost lookup uses the inference Key's own log, never a management API.
+  if (provider === 'apipaths') return { baseUrl: '', apiKey: '', userId: '' };
   const prefix = provider === 'packy' ? 'PACKY' : 'ONEXM';
   const base = process.env[`${prefix}_API_SECRET_BASE`]?.trim();
   const apiKey = process.env[`${prefix}_API_SECRET_KEY`]?.trim() || '';
@@ -203,6 +215,7 @@ export function getRelayManagementConfig(provider: RelayProvider) {
 
 /** Local optional proxy, matching Venice's opt-in behavior; production defaults to direct egress. */
 export function getRelayProxyUrl(provider: RelayProvider): string {
+  if (provider === 'apipaths') return '';
   return (
     process.env[provider === 'packy' ? 'PACKY_HTTPS_PROXY' : 'ONEXM_HTTPS_PROXY']?.trim() || ''
   );

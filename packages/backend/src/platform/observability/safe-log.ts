@@ -69,6 +69,9 @@ const TEXT_FIELDS = new Set([
   'prompt_kind',
   // 后台回复一次性引导：事件发生在哪一步
   'tour_step',
+  // 运营延长畅聊的起止（ISO 时间）
+  'starts_at',
+  'ends_at',
   // 增长弹窗：进群 / VIP 弹窗此刻的场景（rounds、trial_ended、community_ended…）
   'community_context',
   'vip_context',
@@ -101,6 +104,8 @@ const NUMBER_FIELDS = new Set([
   'ranking_version',
   // 进群奖励送了几天畅聊
   'free_chat_days',
+  // 运营手动延长畅聊的小时数
+  'extend_hours',
   'pid',
   'schema_version',
   'http_status',
@@ -173,6 +178,8 @@ const BOOLEAN_FIELDS = new Set([
   'floorBinding',
   // 小说：目录刷新失败时是否沿用旧快照
   'kept_previous',
+  // 使用时长上报：写入失败时这一报的总秒数
+  'totalSeconds',
 ]);
 
 export function safeLogAttributes(

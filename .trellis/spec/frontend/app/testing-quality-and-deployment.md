@@ -114,6 +114,7 @@ PR #525 已移除独立 `/drama-cdn-experiment` 页面及实验取址/上报。�
 - Frontend 部署 Vercel，配置见根/包部署文件和 `next.config.mjs`；`NEXT_PUBLIC_*` 都是公开值，secret 不得使用此前缀。
 - Next.js 只把**静态成员访问** `process.env.NEXT_PUBLIC_*` 内联进客户端包；经 `const env = process.env` 再读属性时，Preview/生产 bundle 里永远是 `undefined`。
 - Preview/production 的 `NEXT_PUBLIC_API_URL` 必须指向匹配 Backend。Feature PR 按 `VERCEL_GIT_PULL_REQUEST_ID`（或自定义环境名 `pr-{n}`）1:1 指向 `https://stminiapp-pr-{n}.up.railway.app`，构建时覆盖 Preview 共享变量里上一轮 PR 的残留值；`dev` 分支指向 development，production 指向 production。构建采用 standalone 并转译 shared。环境变化同时验证 CORS、Telegram Bot WebApp URL、Sentry release/source maps。
+- Feature/fix/release 等分支默认不出 Vercel 预览（`scripts/vercel-ignore-build.sh`）：需要验收时在最后一个提交信息带 `[preview]` / `[preview:frontend]`，或在 PR 打开后运行 `pnpm vercel:preview frontend`；`main`/`dev` 按依赖目录变化自动构建。
 - 数据库 migration 和 Backend 部署与 Frontend 解耦；契约演进遵循兼容 producer-first 顺序。
 - 发布前 `build` 必须通过；发布后 smoke test 冷启动落地页（/ → /characters）、视频流 /watch、health/API、聊天、支付回跳并监控错误率。回滚 Vercel deployment 时确认 Backend/契约仍向后兼容。
 

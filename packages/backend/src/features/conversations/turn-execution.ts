@@ -69,6 +69,34 @@ export function buildGenerationRequest(
   };
 }
 
+/**
+ * 兜底保底：首字时限从路由入口起算，准备阶段（读设置、开轮、组 prompt）一慢就把预算吃掉。
+ * 剩余不足兜底预留时，首发会被跳过、兜底只剩一两秒必然超时（12-02 链路变慢实测）。
+ * 这时把本轮时限延长到「已用 + 预留」，保证兜底发出后有完整的预留时间。
+ * policy 与 request.model.firstTokenPolicy 是同一对象：竞速、输出前检查和 start 事件都读它。
+ */
+function guaranteeFallbackBudget(scope: TurnScope): void {
+  const { policy, control, requestStartedAt, turn, model, log } = scope;
+  const elapsedMs = performance.now() - requestStartedAt;
+  if (policy.deadlineMs - elapsedMs >= policy.fallbackTimeoutMs) return;
+  const configuredDeadlineMs = policy.deadlineMs;
+  const extendedDeadlineMs = Math.ceil(elapsedMs + policy.fallbackTimeoutMs);
+  if (!control.extendFirstTokenDeadline(extendedDeadlineMs)) return;
+  policy.deadlineMs = extendedDeadlineMs;
+  log.sys.warn(
+    {
+      event: 'conversation.first_token.deadline_extended',
+      historyId: turn.historyId,
+      requestedModel: model.modelId,
+      configuredDeadlineMs,
+      extendedDeadlineMs,
+      elapsedMs: Math.round(elapsedMs),
+      fallbackTimeoutMs: policy.fallbackTimeoutMs,
+    },
+    '准备阶段耗时过长，首字时限延长以保证兜底预留'
+  );
+}
+
 /** 可见增量：先校验首字截止，再写交付预览、首字检查点，最后发给浏览器。 */
 function createDeltaEmitter(scope: TurnScope) {
   const { control, requestStartedAt, policy, turn, observations, sink } = scope;
@@ -125,6 +153,8 @@ export function createExecutionHooks(
       await observations.begin({ ...observationInput, snapshot, history: prompt.messages });
       control.signal.throwIfAborted();
       preparation.ready();
+      // 必须在 emitStart 之前：start 事件把（可能已延长的）时限告诉前端
+      guaranteeFallbackBudget(scope);
       emitStart();
       schedulePromptSnapshot(scope, prompt.messages);
     },

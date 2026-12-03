@@ -74,6 +74,7 @@ export * from './telemetry/sanitize';
 export * from './api/reply-style-options';
 export * from './api/drive-modes';
 export * from './api/narrative-person';
+export * from './api/usage-time';
 
 export * from './api/creator-characters';
 

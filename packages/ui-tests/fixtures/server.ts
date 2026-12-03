@@ -916,6 +916,10 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         ok(res, { accepted: true });
         return;
       }
+      if (path === '/api/telemetry/usage-time' && method === 'POST') {
+        ok(res, { accepted: true });
+        return;
+      }
       if (method === 'POST' && /^\/api\/telemetry\/(page|action|drama|request)/.test(path)) {
         ok(res, { recorded: true });
         return;

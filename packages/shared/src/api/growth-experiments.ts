@@ -70,15 +70,46 @@ export const NewUserBonusExperimentParamsSchema = z.object({
 export type NewUserBonusExperimentParams = z.infer<typeof NewUserBonusExperimentParamsSchema>;
 
 // ============================================================================
-// 实验二（一次性业务配置，跑完可移除）：新用户 36h 试用期默认畅聊模型
+// 畅聊默认模型基准与实验配置：新用户 36h 试用期全量默认进畅聊 + 2026-12-03 模型对比实验
 // ============================================================================
+/** 全量新用户畅聊试用期默认基准模型（exp_default_free_zone 2026-11-30 已验证显著胜出并推全） */
+export const DEFAULT_FREE_ZONE_MODEL_ID = 'free-gemini-3-flash-preview';
+
+/** @deprecated 2026-11-30 畅聊全量实验已得出结论并归档，保留常量供历史脚本引用 */
 export const EXP_DEFAULT_FREE_ZONE_KEY = 'exp_default_free_zone';
+
+/** 2026-12-03 畅聊默认模型对比实验（Gemini 3 Flash Preview vs DeepSeek V4.1 Flash 1017） */
+export const EXP_FREE_ZONE_MODEL_20261203_KEY = '2026-12-03';
 
 export const DefaultFreeZoneExperimentParamsSchema = z.object({
   default_free_model_id: z.string().trim().min(1).max(120).optional(),
 });
 
 export type DefaultFreeZoneExperimentParams = z.infer<typeof DefaultFreeZoneExperimentParamsSchema>;
+
+// ============================================================================
+// 2026-12-03-trial-72h：新用户畅聊试用时长对比实验（72 小时 vs 36 小时）
+// ============================================================================
+export const EXP_TRIAL_HOURS_20261203_KEY = '2026-12-03-trial-72h';
+
+export const TrialHoursExperimentParamsSchema = z.object({
+  trial_hours: z.number().int().min(1).max(720).optional(),
+});
+
+export type TrialHoursExperimentParams = z.infer<typeof TrialHoursExperimentParamsSchema>;
+
+// ============================================================================
+// 2026-12-03-first-chat：新用户首聊破冰实验（大厅高转化首卡直达 + 对话前3轮剧情胶囊）
+// ============================================================================
+export const EXP_FIRST_CHAT_20261203_KEY = '2026-12-03-first-chat';
+
+export const FirstChatExperimentParamsSchema = z.object({
+  mode: z.enum(['baseline', 'icebreaker']).optional(),
+  max_starter_turns: z.number().int().min(1).max(5).optional(),
+  quick_card_count: z.number().int().min(1).max(6).optional(),
+});
+
+export type FirstChatExperimentParams = z.infer<typeof FirstChatExperimentParamsSchema>;
 
 /** 运营平台新建这项配置时的初始模板（默认关闭，发布开启前零影响）。 */
 export const INITIAL_GROWTH_EXPERIMENTS_CONFIG: GrowthExperimentsConfig = {
@@ -99,16 +130,50 @@ export const INITIAL_GROWTH_EXPERIMENTS_CONFIG: GrowthExperimentsConfig = {
       },
     },
   },
-  [EXP_DEFAULT_FREE_ZONE_KEY]: {
+  [EXP_FREE_ZONE_MODEL_20261203_KEY]: {
     enabled: false,
     eligible_since: null,
     split_bps: 5000,
     salt: 'v1',
     overrides: {},
     params: {
-      control: {},
-      treatment: {
+      control: {
         default_free_model_id: 'free-gemini-3-flash-preview',
+      },
+      treatment: {
+        default_free_model_id: 'free-deepseek-v4-1-flash-1017',
+      },
+    },
+  },
+  [EXP_TRIAL_HOURS_20261203_KEY]: {
+    enabled: false,
+    eligible_since: null,
+    split_bps: 5000,
+    salt: 'v1',
+    overrides: {},
+    params: {
+      control: {
+        trial_hours: 36,
+      },
+      treatment: {
+        trial_hours: 72,
+      },
+    },
+  },
+  [EXP_FIRST_CHAT_20261203_KEY]: {
+    enabled: false,
+    eligible_since: null,
+    split_bps: 5000,
+    salt: 'v1',
+    overrides: {},
+    params: {
+      control: {
+        mode: 'baseline',
+      },
+      treatment: {
+        mode: 'icebreaker',
+        max_starter_turns: 3,
+        quick_card_count: 3,
       },
     },
   },

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { ArrowUpRight, MessagesSquare, Sparkles, X } from 'lucide-react';
 import { useGuideInputBusy, useOnboarding } from '@/hooks/use-onboarding';
+import { StarterCardsGuide } from './starter-cards';
 
 export function DiscoveryGuide({ conversations = false }: { conversations?: boolean }) {
   const { active, progress, update } = useOnboarding();
@@ -10,6 +11,21 @@ export function DiscoveryGuide({ conversations = false }: { conversations?: bool
   if (!active || !progress || inputBusy) return null;
   const returning = progress.replied && !progress.returned;
   if (!returning && (progress.started || conversations)) return null;
+  if (
+    !returning &&
+    !conversations &&
+    progress.firstChatMode === 'icebreaker' &&
+    progress.starterCards &&
+    progress.starterCards.length > 0
+  ) {
+    return (
+      <StarterCardsGuide
+        cards={progress.starterCards}
+        onStart={() => update({ started: true })}
+        onSkip={() => update({ skipped: true })}
+      />
+    );
+  }
   return (
     <aside
       aria-label="新手引导"

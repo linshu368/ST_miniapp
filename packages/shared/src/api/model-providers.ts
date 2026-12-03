@@ -6,6 +6,7 @@ export const LlmModelProviderSchema = z.enum([
   'surplus',
   'packy',
   'onexmodel',
+  'apipaths',
 ]);
 export type LlmModelProvider = z.infer<typeof LlmModelProviderSchema>;
 
@@ -15,6 +16,7 @@ export const LLM_MODEL_PROVIDER_LABELS: Record<LlmModelProvider, string> = {
   surplus: 'Surplus Intelligence',
   packy: 'PackyAPI',
   onexmodel: 'OneXModel',
+  apipaths: 'apipaths',
 };
 
 export interface LlmProviderCapability {
@@ -91,6 +93,33 @@ export const LLM_PROVIDER_CAPABILITIES: Record<LlmModelProvider, LlmProviderCapa
     supportsOpenRouterGenerationMetadata: false,
     promptCachingMode: 'none',
   },
+  apipaths: {
+    id: 'apipaths',
+    label: 'apipaths',
+    defaultBaseUrl: 'https://apipaths.com/v1',
+    apiKeyEnv: 'APIPATHS_API_KEY',
+    baseUrlEnv: 'APIPATHS_API_BASE_URL',
+    chatCompletionsPath: '/chat/completions',
+    modelsPath: '/models',
+    supportsOpenRouterProviderRouting: false,
+    supportsOpenRouterGenerationMetadata: false,
+    promptCachingMode: 'none',
+  },
 };
+
+/**
+ * 同一供应商的第二把推理 key。目录里只存槽位名（不存密钥、不存变量名）；
+ * 密钥放在环境变量 `<apiKeyEnv>_2`，例如 APIPATHS_API_KEY_2。仅中转类供应商（packy / onexmodel / apipaths）可用。
+ */
+export const LlmKeySlotSchema = z.enum(['default', 'secondary']);
+export type LlmKeySlot = z.infer<typeof LlmKeySlotSchema>;
+
+export function llmProviderKeyEnv(
+  provider: LlmModelProvider,
+  slot: LlmKeySlot = 'default'
+): string {
+  const base = LLM_PROVIDER_CAPABILITIES[provider].apiKeyEnv;
+  return slot === 'secondary' ? `${base}_2` : base;
+}
 
 export const LLM_MODEL_PROVIDERS = Object.keys(LLM_PROVIDER_CAPABILITIES) as LlmModelProvider[];

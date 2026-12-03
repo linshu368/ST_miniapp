@@ -2159,20 +2159,23 @@ describe('畅聊专用兜底（Surplus，不设折扣底线、按速度排、屏
       'data: [DONE]\n\n',
     ]);
 
-  it('候选设了首字优先：首发按首字排、价格带放到最宽，折扣底线与钉住的供应商不变', async () => {
+  it('候选设了成功率优先：首发按成功率排，价格带与折扣底线不变，不钉上架时的供应商', async () => {
     const calls = capture([() => reply('首发')]);
     const req = freeZoneRequest();
-    req.model.freeZone = { ...req.model.freeZone!, minDiscountPct: 85, routeObjective: 'latency' };
+    req.model.freeZone = {
+      ...req.model.freeZone!,
+      minDiscountPct: 85,
+      routeObjective: 'reliability',
+    };
     const result = await execute(req, undefined, fakeLogger());
     expect(result.status).toBe('success');
     const [primary] = calls as [Call];
     expect(primary.headers['X-Min-Discount']).toBe('85');
-    expect(primary.headers['X-SI-Route-Objective']).toBe('latency');
-    expect(primary.headers['X-SI-Route-Tolerance-Pct']).toBe('10000');
-    expect(primary.body).toMatchObject({
-      provider: ['google'],
-      providers_blocked: SURPLUS_ALWAYS_BLOCKED,
-    });
+    expect(primary.headers['X-SI-Route-Objective']).toBe('reliability');
+    expect(primary.headers['X-SI-Route-Tolerance-Pct']).toBe('20');
+    expect(primary.body.provider).toBeUndefined();
+    expect(primary.body.provider_order).toBeUndefined();
+    expect(primary.body.providers_blocked).toEqual(SURPLUS_ALWAYS_BLOCKED);
   });
 
   it('first-token fallback goes to Surplus 1017 without the primary floor or provider', async () => {
@@ -2182,15 +2185,15 @@ describe('畅聊专用兜底（Surplus，不设折扣底线、按速度排、屏
     expect(result.status).toBe('success');
     expect(calls).toHaveLength(2);
     const [primary, fallback] = calls as [Call, Call];
-    // 首发不变：折扣底线 + 钉住上架时的供应商；阿里一律屏蔽
+    // 首发：折扣底线 + 便宜的先上（首字优先、价格带 20），不钉上架时的供应商；阿里一律屏蔽
     expect(primary.headers['X-Min-Discount']).toBe('70');
-    expect(primary.headers['X-SI-Route-Objective']).toBe('reliability');
-    expect(primary.headers['X-SI-Route-Tolerance-Pct']).toBe('100');
+    expect(primary.headers['X-SI-Route-Objective']).toBe('latency');
+    expect(primary.headers['X-SI-Route-Tolerance-Pct']).toBe('20');
     expect(primary.body).toMatchObject({
       model: 'gemini-3-flash-preview',
-      provider: ['google'],
       providers_blocked: SURPLUS_ALWAYS_BLOCKED,
     });
+    expect(primary.body.provider).toBeUndefined();
     // 兜底：Surplus、原价也兜（没有底线）、按速度排、mistral 优先但不限定、阿里屏蔽、思考参数跟开关
     expect(new URL(fallback.url).host).toBe('surplus.example');
     expect(fallback.headers).not.toHaveProperty('X-Min-Discount');
@@ -2333,7 +2336,7 @@ describe('付费档 Surplus 首发按「模型供应商路由」的 Surplus 规�
     expect(primary.body.reasoning).toEqual({ effort: 'medium' });
   });
 
-  it('只走一家：白名单钉住，没填的项沿用统一的可靠优先，思考参数照常发', async () => {
+  it('只走一家：白名单钉住，没填的项沿用付费默认（首字优先、价格带 20），思考参数照常发', async () => {
     preparation.readRoutingConfig.mockImplementation(async () =>
       rule({ allowed_providers: ['deepseek'] })
     );
@@ -2344,12 +2347,26 @@ describe('付费档 Surplus 首发按「模型供应商路由」的 Surplus 规�
     expect(primary.body.provider_order).toBeUndefined();
     expect(primary.body.providers_blocked).toEqual(SURPLUS_ALWAYS_BLOCKED);
     expect(primary.headers).not.toHaveProperty('X-Min-Discount');
-    expect(primary.headers['X-SI-Route-Objective']).toBe('reliability');
-    expect(primary.headers['X-SI-Route-Tolerance-Pct']).toBe('100');
+    expect(primary.headers['X-SI-Route-Objective']).toBe('latency');
+    expect(primary.headers['X-SI-Route-Tolerance-Pct']).toBe('20');
     expect(primary.body.reasoning).toEqual({ effort: 'medium' });
   });
 
-  it('没有规则的 Surplus 模型行为不变', async () => {
+  it('只填折扣底线：便宜的先上（首字优先、价格带 20），不点名优先供应商', async () => {
+    preparation.readRoutingConfig.mockImplementation(async () => rule({ min_discount_pct: 60 }));
+    const calls = capture();
+    await execute(paidSurplus(), undefined, fakeLogger());
+    const [primary] = calls as [Call];
+    expect(primary.headers['X-Min-Discount']).toBe('60');
+    expect(primary.headers['X-SI-Route-Objective']).toBe('latency');
+    expect(primary.headers['X-SI-Route-Tolerance-Pct']).toBe('20');
+    expect(primary.body.provider).toBeUndefined();
+    expect(primary.body.provider_order).toBeUndefined();
+    expect(primary.body.providers_blocked).toEqual(SURPLUS_ALWAYS_BLOCKED);
+    expect(primary.body.reasoning).toEqual({ effort: 'medium' });
+  });
+
+  it('没有规则的付费 Surplus 模型也按付费默认：便宜的先上、不设折扣底线', async () => {
     preparation.readRoutingConfig.mockImplementation(async () =>
       LlmProviderRoutingConfigSchema.parse({
         rules: [],
@@ -2363,9 +2380,11 @@ describe('付费档 Surplus 首发按「模型供应商路由」的 Surplus 规�
     expect(primary.body.provider_order).toBeUndefined();
     expect(primary.body.providers_blocked).toEqual(SURPLUS_ALWAYS_BLOCKED);
     expect(primary.headers).not.toHaveProperty('X-Min-Discount');
+    expect(primary.headers['X-SI-Route-Objective']).toBe('latency');
+    expect(primary.headers['X-SI-Route-Tolerance-Pct']).toBe('20');
   });
 
-  it('畅聊候选同一个模型也不吃付费规则：仍按上架时钉的供应商和底线', async () => {
+  it('畅聊候选同一个模型也不吃付费规则：按畅聊自己的底线，不钉供应商', async () => {
     preparation.readRoutingConfig.mockImplementation(async () =>
       rule({ allowed_providers: ['deepseek'], min_discount_pct: 50 })
     );
@@ -2374,7 +2393,9 @@ describe('付费档 Surplus 首发按「模型供应商路由」的 Surplus 规�
     req.model.freeZone = { candidateId: 'free-1017', providers: ['mistral'], minDiscountPct: 80 };
     await execute(req, undefined, fakeLogger());
     const [primary] = calls as [Call];
-    expect(primary.body.provider).toEqual(['mistral']);
+    expect(primary.body.provider).toBeUndefined();
     expect(primary.headers['X-Min-Discount']).toBe('80');
+    expect(primary.headers['X-SI-Route-Objective']).toBe('latency');
+    expect(primary.headers['X-SI-Route-Tolerance-Pct']).toBe('20');
   });
 });

@@ -1,5 +1,36 @@
 > **验证脚本的保留期（2026-11-30 起）**：每份迁移的验证脚本只用于执行前验证。迁移在生产执行满 7 天、且没有其他脚本依赖后删除，下文"验证："里的路径可能已不在仓库，按 Git 历史取回（`git log --all -- scripts/test-xxx.sh`）。11-30 首次清理删除了 72 个文件。哪些到期可删：先导出生产账本（`SELECT filename, applied_at::date FROM supabase_migrations.repo_migrations ORDER BY 1;`，每行"文件名 日期"），再跑 `pnpm migrations:stale-tests --applied <导出文件>`（只列不删，`--json` 看每个保留原因）。
 
+# 2026-12-03 运营手动延长免费畅聊（本地 PG17 验证）
+
+`20261203_free_chat_grants.sql`：新表 `features.free_chat_grants`（一次延长一行：起止、小时数、操作人、原因）和函数 `features.grant_free_chat_manual(uuid,integer,timestamptz,text,text)`，给运营 CLI `free-zone extend` 用。
+
+- 开始 = `greatest(now(), 后端算好的当前畅聊结束时间)`，结束 = 开始 + 小时数；每次调用新增一行，不幂等（是有意的）；小时数 1..720，起点最远 62 天后，用户必须存在，操作人必填。
+- 表和函数只授 service_role；不碰钱包，不动其他表。旧后端不认识新表，**先执行无影响**。执行顺序：TEST → 生产 → 发布后端。
+
+验证：`bash scripts/test-free-chat-grants-migration.sh`（连跑两遍；无已有畅聊从现在起、接在已有畅聊后、过去起点按现在、非法小时数/过远起点/空操作人/用户不存在不落库、权限）。回滚见文件头。
+
+# 2026-12-03 各板块使用时长（本地 PG17 验证）
+
+`20261203_usage_time.sql`：看老用户把时间花在哪些板块（用户 12-03：决定往哪里发力；2 小时粒度；全部老用户 / 付费老用户两层）。
+
+- `ops.usage_time_observations`：用户 × 2 小时格（北京偶数点）× 板块的有效使用秒数，单格封顶 7200；user_id 软引用、不建外键；RLS 开、不授任何角色直读。保留 400 天，生产 pg_cron `usage_time_observations_retention` 每天北京 04:37 清理（TEST 无 pg_cron 只建函数）。
+- `app_core.record_usage_time(uuid, jsonb)`：后端 `POST /api/telemetry/usage-time` 调用，按服务端时间归格、按板块排序原子累加；SECURITY DEFINER，只授 service_role；非法上报（空、超 16 项、板块格式错、秒数非 1–900 整数、板块重复）整体拒绝。
+- `analytics.usage_time_buckets`（每格每板块，带中文名）、`analytics.usage_time_user_days`（每人每北京日，`is_veteran` / `is_payer`），授 service_role 与 first_token_metrics_reader。
+- **执行顺序：TEST → 生产 → 发布后端与前端。** 先执行迁移无副作用（没有写入方）。
+- 验证：`bash scripts/test-usage-time-migration.sh`（连跑两遍、累加与封顶、10 种非法上报不写库、人群判定、授权、保留期守卫与分批清理、两会话交叉顺序并发 40 次不丢更新不死锁）。回滚见文件头。
+
+# 2026-12-02 apipaths 作为第 3 个中转平台（本地 PG17 验证，生产只读结构已核对）
+
+`20261202_apipaths_provider_expand.sql`：把 `apipaths` 加进所有写死 `packy` / `onexmodel` 的位置，只扩展、不动钱、不改历史成本。
+
+- 三个 provider CHECK（`ops.llm_calls`、`experience.chat_generation_attempts`、`experience.chat_generation_requests`）与 `ops.llm_calls.llm_calls_relay_cost_check`（raw_usage ≤ 32 KiB 的中转平台口径）加入 `apipaths`：事务内 `NOT VALID`，事务提交后再 `VALIDATE`（不挡写入；`ops.llm_calls` 约 57 万行）。
+- 函数按「锚点恰好一处」原地替换：`admin.validate_model_catalog_core`（不改则无法发布 apipaths 模型）、`experience.record_llm_call_metadata`、`experience.select_chat_generation_delivery`、`experience.list_chat_settlement_candidates`、`admin.validate_llm_relay_provider_config`（`apipaths` 键可缺省，已发布的旧配置不受影响）。**不使用整函数 md5 守卫**：`select_chat_generation_delivery` 在 20261124 后被 20261126 改过。
+- `analytics.llm_call_costs` 两处中转平台口径（`cost_usd` 不补 0、`cost_pending` 含未知 USD）扩为含 `apipaths`；保留 reloptions 与授权。
+- 守卫：任一锚点缺失/次数不对、现有 CHECK 既非旧形态也非新形态、成本视图口径找不到，都在任何 DDL 之前整体拒绝；已含 `apipaths` 的对象跳过（重跑无变化）。
+- **执行顺序：TEST → 用户批准后生产 → 部署后端 → 运营发布 apipaths 模型。** 先执行迁移没有副作用。
+- 验证（2026-12-02，本机 PG17，用生产只读采集的函数/约束/视图定义搭同形库）：连跑两遍（第二遍无变化）、4 个约束 VALID、5 个函数和视图含 `apipaths`、授权保留、apipaths 行可写入且 raw_usage 超 32 KiB 被拒、策略校验（旧配置通过 / 缺换算依据的 USD 被拒 / 未知键被拒）、人为破坏锚点后整份拒绝且无任何改动。本地夹具关闭了函数体校验（缺 `billing.usage_charges`），生产里引用表都存在。
+- 回滚：不收窄 CHECK、不删历史；出问题在 Admin 下架 apipaths 模型并移除 `APIPATHS_API_KEY`，数据库层面 forward-fix。
+
 # 2026-12-02 官方社群入群奖励改为免费畅聊（本地 PG17 验证）
 
 `20261202_community_join_free_chat.sql`：入群奖励不再发 500 星尘，改发免费畅聊（天数由后端从 `free_zone_config.access.community_days` 传入，默认 3）。

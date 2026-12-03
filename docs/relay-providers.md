@@ -115,3 +115,16 @@ pnpm -r --if-present build
 发布门禁：逐环境采集最终 shape/hash/RLS/grant/index 与容量，真实 PG17 → TEST 验证两文件，Backend/worker/Admin/CLI/Frontend 兼容版本后，受控发布每平台一个模型，验证发送/重生成/断流、唯一账单和一次用户结算。Packy 分组资源、上游 header/body ID 与消费日志 ID 的实际关联、退款口径和真实付费账单仍需受控验收。按用户要求不做本地 UI 测试；建议后续复用 @chat/@roleplay 纳入选模/下架/重生成/失败恢复。Android、iOS 与接口真实 P95 基线无样本，保持 null，发布前后各连续二十四小时观察，不宣称性能达标。
 
 回退优先禁用新平台目录、恢复正式配置、关闭新监控，停止新平台补查；保留扩展列、jobs 与调用/账单证据。有新 provider 历史后不收窄 enum/CHECK、不删除账单、不回退到不识别新 provider 的应用；数据库异常 forward-fix。没有迁移测试与真实账单证据时不可宣称已上线完成。
+
+## apipaths（第 3 个平台，2026-12-02）
+
+new-api 系中转站，只有调用 Key，**没有系统令牌**。因此：不实现 `*_API_SECRET_*`，余额探测返回 `not_configured`，不接余额监控；成本对账用调用 Key 自己的日志，不走管理接口（PR2）。
+
+- 变量：`APIPATHS_API_KEY`、`APIPATHS_API_BASE_URL`（默认 `https://apipaths.com/v1`）。Key 只放 Railway 环境变量。
+- 第二把 Key（2026-12-03）：目录模型可写 `key_slot: "secondary"`，该模型的首发改读 `APIPATHS_API_KEY_2`（其余模型和所有兜底仍读 `APIPATHS_API_KEY`）。目录只存槽位名，不存密钥；`secondary` 只允许 packy / onexmodel / apipaths，对外目录不下发。第二把 Key 没配时该模型直接报缺 Key，**不会回退到默认 Key**。两把 Key 共用同一个 `provider_account_ref`（取 base URL），所以日后做 PR2 成本对账时，必须同时拉两把 Key 各自的 `/api/log/token`，只查默认 Key 会漏掉 secondary 模型的账单；也没有给第二把 Key 加余额监控和目录同步。
+- 目录：`GET {base}/models` 只给 id 与 `supported_endpoint_types`，无价格、无上下文长度；公开 `/api/pricing` 仅作能力补充，价格保持 NULL。
+- 请求号：响应头 `x-oneapi-request-id`（流式与非流式都有）；体内 `id` 为 `chatcmpl-<同号>`。**不能读 `x-request-id`**（非流式下是另一个追踪号）。`request_id` 写入 `ops.llm_calls.request_id`，是日后与平台账单精确对账的唯一钥匙。
+- 计价：平台以人民币显示，**500000 额度 = ¥1**，没有美元和积分概念；`quota_per_unit=500000`、`cny_per_unit=1`，`usd_per_cny` 由运营发布（缺失则 `cost_usd` 为 NULL，额度仍可见）。
+- 账户身份 `provider_account_ref` 取 base URL 的哈希，不含 Key，轮换 Key 不改变。
+- `GET /api/log/token`（Bearer 调用 Key）返回该 Key 全部消费日志：无分页、无过滤、上限未确认；日志 `id` 按位置重新编号，不能当账单号，只能按 `request_id` 匹配。成本对账见任务 `12-02-apipaths-relay-provider` 的 design §3（PR2）。
+- 迁移：`20261202_apipaths_provider_expand.sql`，先 TEST 再生产，再部署后端。已发布的 `llm_relay_provider_config` 没有 `apipaths` 键，读取按默认值处理。
