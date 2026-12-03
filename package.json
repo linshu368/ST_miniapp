@@ -3,6 +3,7 @@
   "packageManager": "pnpm@9.15.9",
   "scripts": {
     "preview:ui": "pnpm --filter @miniapp/ui-tests preview",
+    "vercel:preview": "bash scripts/vercel-preview.sh",
     "test:ui:install": "pnpm --filter @miniapp/ui-tests exec playwright install chromium",
     "test:ui": "pnpm --filter @miniapp/ui-tests test:ui",
     "test:ui:report": "pnpm --filter @miniapp/ui-tests test:ui:report",

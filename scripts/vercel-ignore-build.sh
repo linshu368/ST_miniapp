@@ -1,21 +1,23 @@
 #!/usr/bin/env bash
 # Vercel「Ignored Build Step」脚本：frontend / admin 两个 Vercel 项目共用，
-# 用来跳过不会改变构建产物的构建，节省 Build CPU 费用。
+# 用来跳过不需要的构建，节省 Build CPU 费用。
 #
 # 用法（Vercel 项目 Settings → Git → Ignored Build Step，Root Directory 无关）：
 #   bash "$(git rev-parse --show-toplevel)/scripts/vercel-ignore-build.sh" frontend
 #   bash "$(git rev-parse --show-toplevel)/scripts/vercel-ignore-build.sh" admin
 #
 # 退出码按 Vercel 约定：0 = 跳过本次构建，1 = 继续构建。
-# 兜底原则：任何判断不了的情况一律构建（最坏只是多花钱，不会漏发布）。
 #
-# 跳过规则：
-#   1. sync/* 分支：只是把 main 同步回 dev，内容已构建过，不需要预览。
-#   2. 其他分支：本项目依赖的目录相对「上次成功构建」没有变化就跳过。
-#      main / dev 是长期部署线，缺少基准时直接构建，不猜。
+# 规则：
+#   main / dev：本项目依赖目录相对「上次成功构建」有变化才构建；没有基准就构建。
+#   sync/*：不构建（只是把 main 同步回 dev，内容已构建过）。
+#   其他分支（feat/fix/codex/release 等）：默认不构建。本次 push 的最后一个提交信息带
+#     [preview] 时两个项目都构建，带 [preview:frontend] / [preview:admin] 时只构建对应项目
+#     （不区分大小写）。带标记时不看目录变化，只改后端的 PR 也能拿到前端预览。
+#     已 push 后想补预览：pnpm vercel:preview [frontend|admin]。
 #
 # 依赖目录要和各包 package.json 的 workspace 依赖保持一致；
-# 新增 workspace 依赖时同步改下面的 WATCH_*。
+# 新增 workspace 依赖时同步改下面的 WATCH。
 set -u
 
 PROJECT="${1:-}"
@@ -39,42 +41,37 @@ cd "$(git rev-parse --show-toplevel)" || {
   exit 1
 }
 
+# main / dev：和该分支上次成功部署的提交比较。只有 diff 明确「无差异」(0) 才跳过；
+# 有差异(1)、git 出错(其他码)、没有基准都构建。
+build_if_watched_changed() {
+  local base="${VERCEL_GIT_PREVIOUS_SHA:-}"
+  if [[ -z "$base" ]] || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+    log "no base to compare -> build"
+    exit 1
+  fi
+  if git diff --quiet "$base" HEAD -- "${WATCH[@]}" 2>/dev/null; then
+    log "no changes in watched paths since ${base:0:7} -> skip"
+    exit 0
+  fi
+  log "changes in watched paths since ${base:0:7} (or diff failed) -> build"
+  exit 1
+}
+
 case "$REF" in
+  main | dev) build_if_watched_changed ;;
   sync/*)
     log "sync branch -> skip"
     exit 0
     ;;
 esac
 
-# 找比较基准：优先用 Vercel 提供的「该项目该分支上次成功部署的提交」，这样一个 PR
-# 分多次 push 时不会因为只看最后一个提交而漏掉前面的前端改动。
-resolve_base() {
-  if [[ -n "${VERCEL_GIT_PREVIOUS_SHA:-}" ]] &&
-    git cat-file -e "${VERCEL_GIT_PREVIOUS_SHA}^{commit}" 2>/dev/null; then
-    echo "$VERCEL_GIT_PREVIOUS_SHA"
-    return 0
-  fi
-  # 长期部署线没有基准就不猜，直接构建
-  [[ "$REF" == "main" || "$REF" == "dev" ]] && return 1
-  # 新分支首次 push：和 dev / main 的分叉点比较，覆盖整个分支的改动
-  local ref
-  for ref in origin/dev origin/main; do
-    if git rev-parse --verify -q "$ref" >/dev/null; then
-      git merge-base HEAD "$ref" 2>/dev/null && return 0
-    fi
-  done
-  return 1
-}
-
-BASE="$(resolve_base)" || {
-  log "no base to compare -> build"
+# 其他分支：默认不构建，看最后一个提交信息里的预览标记。
+# 读不到提交信息时按「没有标记」处理（跳过），需要预览可再推一次带标记的提交。
+MSG="$(git log -1 --format=%B HEAD 2>/dev/null || true)"
+shopt -s nocasematch
+if [[ "$MSG" == *"[preview]"* || "$MSG" == *"[preview:${PROJECT}]"* ]]; then
+  log "preview marker found -> build"
   exit 1
-}
-
-# 只有 diff 明确「无差异」(0) 才跳过；有差异(1)或 git 出错(其他码)都构建。
-if git diff --quiet "$BASE" HEAD -- "${WATCH[@]}" 2>/dev/null; then
-  log "no changes in watched paths since ${BASE:0:7} -> skip"
-  exit 0
 fi
-log "changes in watched paths since ${BASE:0:7} (or diff failed) -> build"
-exit 1
+log "no preview marker (add [preview] or run pnpm vercel:preview) -> skip"
+exit 0
