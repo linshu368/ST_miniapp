@@ -28,5 +28,5 @@ pnpm --filter @miniapp/admin build
 
 - 核对 Vercel 项目 Root Directory 后选择包内 `vercel.json` 或根 `vercel.admin.json`，不得假设两份配置会同时生效。
 - 部署前确认 SPA rewrite、build/output、Node 版本和环境变量作用域；Preview 不得默认指向生产写接口。
-- Vercel 项目配置了 Ignored Build Step（`scripts/vercel-ignore-build.sh admin`）：`sync/*` 不构建，其余分支只有 `packages/admin`、`admin-client`、`shared` 及依赖锁/工作区配置有变化才构建。admin 新增 workspace 依赖时同步改脚本里的 `WATCH`；某次改动没出预览先查构建日志的 `[ignore-build]` 行。
+- Vercel 项目配置了 Ignored Build Step（`scripts/vercel-ignore-build.sh admin`）：`main`/`dev` 只有 `packages/admin`、`admin-client`、`shared` 及依赖锁/工作区配置有变化才构建；`sync/*` 不构建；其他分支默认不出预览，提交信息带 `[preview]` 或 `[preview:admin]`（或运行 `pnpm vercel:preview admin`）才构建。admin 新增 workspace 依赖时同步改脚本里的 `WATCH`；某次改动没出预览先查构建日志的 `[ignore-build]` 行。
 - 发布后 smoke test：加载、登录/登出、环境标识、只读列表、一次受控测试写操作及错误页。回滚使用上一成功部署；数据库变更按 database spec 单独回滚。
