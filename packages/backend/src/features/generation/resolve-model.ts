@@ -28,10 +28,14 @@ import {
   getPricingConfig,
 } from '../../platform/model-tiers.js';
 import { createAccessFactsLoader } from '../free-zone/access-facts.js';
-import { settleFreeZoneSelection, type SelectionReplacement } from '../free-zone/selection.js';
+import {
+  isFreeZoneOpenForTurn,
+  settleFreeZoneSelection,
+  type SelectionReplacement,
+} from '../free-zone/selection.js';
 import { createFreeZoneUsageLoader } from '../free-zone/usage-limit.js';
 import { buildFreeZoneResolvedModel } from '../free-zone/resolved-model.js';
-import { resolveExperimentDefaultFreeModelId } from '../free-zone/default-experiment.js';
+import { resolveDefaultFreeModelId } from '../free-zone/default-experiment.js';
 import { MiniappUserSettingsRepository } from '../../infrastructure/repositories/MiniappUserSettingsRepository.js';
 import { createLogger } from '../../lib/logger.js';
 import { VipStatusService } from '../vip/vip-status.js';
@@ -197,20 +201,30 @@ async function resolveFreeZoneTurn(input: {
   persistedModelId: string | null;
   limitSwitch: FreeZoneLimitSwitch | null;
 }> {
-  const expDefaultFreeModelId = await resolveExperimentDefaultFreeModelId(
+  // 只有选着免费模型或首次默认畅聊、且福利期外按身份开放时才会真的去读（注册时间、最近开通），同请求内复用。
+  const loadFacts = createAccessFactsLoader({
+    userId: input.userId,
+    vipValidUntil: input.entitlement.validUntil,
+  });
+  const openForDefault =
+    input.persistedModelId === null
+      ? await isFreeZoneOpenForTurn({
+          userId: input.userId,
+          characterId: input.characterId,
+          loadFacts,
+        })
+      : false;
+  const defaultFreeModelId = await resolveDefaultFreeModelId(
     input.userId,
-    input.persistedModelId
+    input.persistedModelId,
+    openForDefault
   );
   const settled = await settleFreeZoneSelection({
-    persistedModelId: input.persistedModelId ?? expDefaultFreeModelId,
+    persistedModelId: input.persistedModelId ?? defaultFreeModelId,
     userId: input.userId,
     characterId: input.characterId,
     catalog: input.snapshot.catalog,
-    // 只有选着免费模型、且福利期外按身份开放时才会真的去读（注册时间、最近开通）。
-    loadFacts: createAccessFactsLoader({
-      userId: input.userId,
-      vipValidUntil: input.entitlement.validUntil,
-    }),
+    loadFacts,
     loadUsage: createFreeZoneUsageLoader(input.userId),
   });
   if (
