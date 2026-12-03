@@ -6,6 +6,7 @@
 
 import type {
   FreeZoneLimitSwitch,
+  LlmKeySlot,
   LlmModelProvider,
   OpenRouterProviderPreferences,
   SurplusRouteObjective,
@@ -40,6 +41,8 @@ export interface ResolvedModel {
   provider: LlmModelProvider;
   providerModelId: string;
   openRouterModelId: string;
+  /** 模型目录指定的 key 槽位；只作用于这个模型的首发，兜底各走自己的默认 key */
+  keySlot?: LlmKeySlot;
   tier: 'light' | 'standard' | 'premium' | null;
   entitlement: ResolvedTextEntitlement;
   /** Same catalog snapshot as authoritative selection; avoids re-reading during admission. */

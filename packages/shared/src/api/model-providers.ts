@@ -107,4 +107,19 @@ export const LLM_PROVIDER_CAPABILITIES: Record<LlmModelProvider, LlmProviderCapa
   },
 };
 
+/**
+ * 同一供应商的第二把推理 key。目录里只存槽位名（不存密钥、不存变量名）；
+ * 密钥放在环境变量 `<apiKeyEnv>_2`，例如 APIPATHS_API_KEY_2。仅中转类供应商（packy / onexmodel / apipaths）可用。
+ */
+export const LlmKeySlotSchema = z.enum(['default', 'secondary']);
+export type LlmKeySlot = z.infer<typeof LlmKeySlotSchema>;
+
+export function llmProviderKeyEnv(
+  provider: LlmModelProvider,
+  slot: LlmKeySlot = 'default'
+): string {
+  const base = LLM_PROVIDER_CAPABILITIES[provider].apiKeyEnv;
+  return slot === 'secondary' ? `${base}_2` : base;
+}
+
 export const LLM_MODEL_PROVIDERS = Object.keys(LLM_PROVIDER_CAPABILITIES) as LlmModelProvider[];
