@@ -18,7 +18,7 @@ import type {
 } from '@miniapp/shared';
 import { fetchModelCatalogSnapshot, getPricingConfig } from '../platform/model-tiers.js';
 import { readVipStrategy } from '../platform/vip-strategy.js';
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 import { openRouterModelsClient } from '../platform/openrouter-models.js';
 import { getProviderModelDirectory } from '../platform/model-provider-directory.js';
 import { getOrCreateDbUser } from '../lib/user.js';
@@ -107,6 +107,35 @@ export default async function modelsRoutes(app: FastifyInstance) {
   }
 
   // @frontend-ready: true
+  registerOpenRouterDirectory(app);
+
+  // @frontend-ready: true
+  registerProviderDirectory(app);
+
+  // @frontend-ready: true
+  registerModelCatalog(app, { settings, wallets, vip, paidSelectionWalletBlock });
+
+  // @frontend-ready: true
+  registerModelSelection(app, { settings, wallets, vip, paidSelectionWalletBlock });
+}
+
+type PaidWalletBlock = (input: {
+  userId: string;
+  characterId: string | undefined;
+  entitlement: Awaited<ReturnType<VipStatusService['getStatus']>>;
+  modelId: string;
+  tier: ModelCatalogTierKey | null;
+  log: ReturnType<typeof requestLogger>;
+}) => Promise<{ code: TextWalletDenial; message: string } | null>;
+type ModelDeps = {
+  settings: MiniappUserSettingsRepository;
+  wallets: MiniappWalletRepository;
+  vip: VipStatusService;
+  paidSelectionWalletBlock: PaidWalletBlock;
+};
+
+function registerOpenRouterDirectory(app: FastifyInstance) {
+  // @frontend-ready: true
   app.get('/api/platform/openrouter/models', async (request, reply) => {
     const query = request.query as { refresh?: string };
     const forceRefresh = query.refresh === '1';
@@ -117,7 +146,9 @@ export default async function modelsRoutes(app: FastifyInstance) {
     );
     return reply.send(ok<OpenRouterModelDirectory>(directory));
   });
+}
 
+function registerProviderDirectory(app: FastifyInstance) {
   // @frontend-ready: true
   app.get('/api/platform/model-providers/:provider/models', async (request, reply) => {
     const params = request.params as { provider?: string };
@@ -135,134 +166,137 @@ export default async function modelsRoutes(app: FastifyInstance) {
     );
     return reply.send(ok<ProviderModelDirectory>(directory));
   });
+}
 
+function registerModelCatalog(app: FastifyInstance, deps: ModelDeps) {
+  const { settings, wallets, vip, paidSelectionWalletBlock } = deps;
   // @frontend-ready: true
-  app.get(
-    '/api/v1/models/config',
-    { preHandler: [requireTelegramAuth] },
-    async (request, reply) => {
-      if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
+  app.get('/api/v1/models/config', { preHandler: [requireProductAuth] }, async (request, reply) => {
+    if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 
-      const query = GetModelCatalogQuerySchema.safeParse(request.query);
-      if (!query.success)
-        return reply.status(400).send(fail('INVALID_CHARACTER', '请选择有效角色'));
-      const log = requestLogger(request.log, 'models');
-      const dbUser = await getOrCreateDbUser(request.user);
-      const characterId = query.data.character_id;
-      if (characterId && !(await canUseCharacter(dbUser.id, characterId))) {
-        return reply.status(404).send(fail('CHARACTER_NOT_FOUND', '角色不可用'));
-      }
-      const [snapshot, userSettings, entitlement, pricing, strategy, creatorUserId] =
-        await Promise.all([
-          fetchModelCatalogSnapshot(),
-          settings.getOrCreate(dbUser.id, request.user),
-          vip.getStatus(dbUser.id, log),
-          getPricingConfig(),
-          readVipStrategy(),
-          getCharacterCreatorOwner(characterId ?? null),
-        ]);
-      const isOwnCard = creatorUserId === dbUser.id;
-      const freeZone = await resolveCatalogFreeZone({
+    const query = GetModelCatalogQuerySchema.safeParse(request.query);
+    if (!query.success) return reply.status(400).send(fail('INVALID_CHARACTER', '请选择有效角色'));
+    const log = requestLogger(request.log, 'models');
+    const dbUser = await getOrCreateDbUser(request.user);
+    const characterId = query.data.character_id;
+    if (characterId && !(await canUseCharacter(dbUser.id, characterId))) {
+      return reply.status(404).send(fail('CHARACTER_NOT_FOUND', '角色不可用'));
+    }
+    const [snapshot, userSettings, entitlement, pricing, strategy, creatorUserId] =
+      await Promise.all([
+        fetchModelCatalogSnapshot(),
+        settings.getOrCreate(dbUser.id, request.user),
+        vip.getStatus(dbUser.id, log),
+        getPricingConfig(),
+        readVipStrategy(),
+        getCharacterCreatorOwner(characterId ?? null),
+      ]);
+    const isOwnCard = creatorUserId === dbUser.id;
+    const freeZone = await resolveCatalogFreeZone({
+      userId: dbUser.id,
+      characterId: characterId ?? null,
+      settingsModelId: userSettings.selected_model_id,
+      catalog: snapshot.catalog,
+      isOwnCard,
+      pricing: pricing.fixedDeduction,
+      loadFacts: createAccessFactsLoader({
         userId: dbUser.id,
-        characterId: characterId ?? null,
-        settingsModelId: userSettings.selected_model_id,
-        catalog: snapshot.catalog,
-        isOwnCard,
-        pricing: pricing.fixedDeduction,
-        loadFacts: createAccessFactsLoader({
-          userId: dbUser.id,
-          createdAt: dbUser.created_at,
-          vipValidUntil: entitlement.valid_until,
-        }),
-        loadUsage: createFreeZoneUsageLoader(dbUser.id),
-      });
-      const selection = resolveTextModelSelection({
-        catalog: snapshot.catalog,
-        persistedModelId: freeZone.usable ? null : freeZone.modelId,
-        vipActive: entitlement.active,
-      });
-      const catalogModel = resolveEnabledCatalogModel(snapshot.catalog, selection.modelId);
-      // 畅聊免费模型不在付费目录的档位里，选中时按它自己的上游返回。
-      const freeUpstream = freeZone.usable ? freeModelUpstream(freeZone.usable) : null;
-      const selectedModel =
-        freeZone.usable && freeUpstream
-          ? {
-              id: freeZone.usable.candidate.id,
-              openrouter_model_id: freeUpstream.providerModelId,
-              provider: freeUpstream.provider,
-              provider_model_id: freeUpstream.providerModelId,
-            }
-          : catalogModel;
-      if (freeZone.replacement) {
-        log.biz.info(
-          {
-            event: 'models.config.free_zone_replaced',
-            userId: dbUser.id,
-            fromModelId: userSettings.selected_model_id,
-            toModelId: selectedModel.id,
-            reason: freeZone.replacement.reason,
-          },
-          '畅聊模型不可用，已自动替换'
-        );
-      }
-
-      if (userSettings.selected_model_id !== selectedModel.id) {
-        try {
-          await settings.setSelectedModelId(dbUser.id, request.user, selectedModel.id);
-          if (selection.vipFallback) {
-            log.biz.info(
-              {
-                event: 'models.config.vip_fallback',
-                userId: dbUser.id,
-                fromModelId: userSettings.selected_model_id,
-                toModelId: selectedModel.id,
-              },
-              'VIP 已失效，模型目录回落轻量'
-            );
+        createdAt: dbUser.created_at,
+        vipValidUntil: entitlement.valid_until,
+      }),
+      loadUsage: createFreeZoneUsageLoader(dbUser.id),
+    });
+    const selection = resolveTextModelSelection({
+      catalog: snapshot.catalog,
+      persistedModelId: freeZone.usable ? null : freeZone.modelId,
+      vipActive: entitlement.active,
+    });
+    const catalogModel = resolveEnabledCatalogModel(snapshot.catalog, selection.modelId);
+    // 畅聊免费模型不在付费目录的档位里，选中时按它自己的上游返回。
+    const freeUpstream = freeZone.usable ? freeModelUpstream(freeZone.usable) : null;
+    const selectedModel =
+      freeZone.usable && freeUpstream
+        ? {
+            id: freeZone.usable.candidate.id,
+            openrouter_model_id: freeUpstream.providerModelId,
+            provider: freeUpstream.provider,
+            provider_model_id: freeUpstream.providerModelId,
           }
-        } catch (err) {
-          log.sys.error(
-            {
-              err,
-              event: 'models.config.persist_failed',
-              userId: dbUser.id,
-              toModelId: selectedModel.id,
-            },
-            '回落轻量模型后写回选择失败'
-          );
-        }
-      }
-
-      reply.header('Cache-Control', 'private, no-cache');
-      return reply.send(
-        ok<GetModelCatalogData>({
-          catalog: presentTextModelCatalog({
-            catalog: snapshot.catalog,
-            pricing: pricing.fixedDeduction,
-            vip: entitlement,
-            discountRate: strategy.discountRate,
-            creatorSelf: isOwnCard,
-          }),
-          selected_model_id: selectedModel.id,
-          selected_openrouter_model_id: selectedModel.openrouter_model_id,
-          selected_provider: selectedModel.provider,
-          selected_provider_model_id: selectedModel.provider_model_id,
-          catalog_version: snapshot.version,
-          vip_status: {
-            active: entitlement.active,
-            remaining_days: entitlement.remaining_days,
-            valid_until: entitlement.valid_until,
-          },
-          free_zone: freeZone.view,
-        })
+        : catalogModel;
+    if (freeZone.replacement) {
+      log.biz.info(
+        {
+          event: 'models.config.free_zone_replaced',
+          userId: dbUser.id,
+          fromModelId: userSettings.selected_model_id,
+          toModelId: selectedModel.id,
+          reason: freeZone.replacement.reason,
+        },
+        '畅聊模型不可用，已自动替换'
       );
     }
-  );
 
+    if (userSettings.selected_model_id !== selectedModel.id) {
+      try {
+        await settings.setSelectedModelId(dbUser.id, request.user, selectedModel.id);
+        if (selection.vipFallback) {
+          log.biz.info(
+            {
+              event: 'models.config.vip_fallback',
+              userId: dbUser.id,
+              fromModelId: userSettings.selected_model_id,
+              toModelId: selectedModel.id,
+            },
+            'VIP 已失效，模型目录回落轻量'
+          );
+        }
+      } catch (err) {
+        log.sys.error(
+          {
+            err,
+            event: 'models.config.persist_failed',
+            userId: dbUser.id,
+            toModelId: selectedModel.id,
+          },
+          '回落轻量模型后写回选择失败'
+        );
+      }
+    }
+
+    reply.header('Cache-Control', 'private, no-cache');
+    return reply.send(
+      ok<GetModelCatalogData>({
+        catalog: presentTextModelCatalog({
+          catalog: snapshot.catalog,
+          pricing: pricing.fixedDeduction,
+          vip: entitlement,
+          discountRate: strategy.discountRate,
+          creatorSelf: isOwnCard,
+        }),
+        selected_model_id: selectedModel.id,
+        selected_openrouter_model_id: selectedModel.openrouter_model_id,
+        selected_provider: selectedModel.provider,
+        selected_provider_model_id: selectedModel.provider_model_id,
+        catalog_version: snapshot.version,
+        vip_status: {
+          active: entitlement.active,
+          remaining_days: entitlement.remaining_days,
+          valid_until: entitlement.valid_until,
+        },
+        free_zone: freeZone.view,
+      })
+    );
+  });
+}
+
+function registerModelSelection(
+  app: FastifyInstance,
+  { settings, wallets, vip, paidSelectionWalletBlock }: ModelDeps
+) {
   // @frontend-ready: true
   app.post(
     '/api/v1/models/select',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 

@@ -33,6 +33,7 @@ GitHub Actions 操作前再次核对 workflow 版本、目标 environment secret
 - 破坏性字段采用 expand → 双兼容/回填 → consumer 切换 → contract；不得同次先删后发。
 - 大表索引/约束评估 concurrent、NOT VALID/VALIDATE、statement/lock timeout 和 Railway/Supabase 连接影响。
 - migration 应可重复检测目标 shape；不能真正幂等时明确“一次性”及安全失败条件。
+- 迁移验证脚本（`scripts/test-*`、`packages/shared/migrations/tests/`、`fixtures/`）只服务执行前验证，不进 CI。迁移在生产执行满 7 天、且没有其他脚本或集成测试依赖时删除；迁移头注释与 README 里的旧路径按 Git 历史取回（`git log --all -- <path>`）。要长期保护的行为写成 CI 单元测试，不靠这些脚本。到期清单用 `pnpm migrations:stale-tests --applied <生产账本导出>`（只列不删）。
 - 回滚可能丢数据时优先 forward-fix；任何恢复步骤都写明数据损失边界和备份前提。
 
 ## 广场视频生产兼容引导（2026-11-18候选，未远端执行）
@@ -99,7 +100,7 @@ Good：TEST/Production 分别记录覆盖与容量/锁证据，再独立 DROP RE
 
 ### 6. Tests Required
 
-scripts/test-openrouter-retirement-local.sh（PG17 + 显式本地 PostgREST 路径）证明物理 DROP 后实际 repository 读写、视图字段/基数/权限、未知/JSON/历史结算/依赖/重复执行拒绝，和正常新 streaming 状态保留；原 expand/ledger 回归继续通过。真实上游/钱包/额度/外部分析 owner 与所有旧副本退出仍单独核验。
+scripts/test-openrouter-retirement-local.sh（迁移已在生产执行、相关表已删，脚本 2026-11-30 删除，需要时按 Git 历史取回）（PG17 + 显式本地 PostgREST 路径）证明物理 DROP 后实际 repository 读写、视图字段/基数/权限、未知/JSON/历史结算/依赖/重复执行拒绝，和正常新 streaming 状态保留；原 expand/ledger 回归继续通过。真实上游/钱包/额度/外部分析 owner 与所有旧副本退出仍单独核验。
 
 ### 7. Wrong vs Correct
 
@@ -111,7 +112,7 @@ Wrong：DROP 后回滚旧 Backend，或声称会立即回收磁盘。Correct：�
 
 单独事务与5s锁/60s语句预算，覆盖预检在获取DDL锁之前；锁超时停止、结果未知核对账本/shape，不自动重试。原名缺口补齐只取同一专表旧安全标量，0保留，非空新事实不覆盖，不搬历史raw JSON。可先执行专表contract，再在历史治理/四类门禁通过后执行主表contract；主表原拒绝未知JSON/历史结算守卫未改，不能通过伪造settled_at放行。
 
-扩展既有scripts/test-openrouter-retirement-local.sh与.mts，真实删除12+11列后验证实际repository读写/回捞/计费恢复/取消晚到/Venice及视图/权限；冲突/未知依赖/混合CHECK/2001候选/重复执行拒绝。原expand/ledger与所有消费者验证继续运行。Production需单独覆盖/锁/容量证据，不能沿用TEST零冲突。删列后禁止回退旧别名writer或用重建空列伪称数据恢复；无VACUUM FULL。
+扩展既有scripts/test-openrouter-retirement-local.sh与.mts（迁移已在生产执行、相关表已删，脚本 2026-11-30 删除，需要时按 Git 历史取回），真实删除12+11列后验证实际repository读写/回捞/计费恢复/取消晚到/Venice及视图/权限；冲突/未知依赖/混合CHECK/2001候选/重复执行拒绝。原expand/ledger与所有消费者验证继续运行。Production需单独覆盖/锁/容量证据，不能沿用TEST零冲突。删列后禁止回退旧别名writer或用重建空列伪称数据恢复；无VACUUM FULL。
 
 ## Scenario: 诊断白名单处置与旧账务契约
 

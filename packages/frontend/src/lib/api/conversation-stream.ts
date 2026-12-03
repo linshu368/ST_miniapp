@@ -204,6 +204,7 @@ async function fetchConversationResponse(options: StreamTurnOptions) {
   options.onDispatched?.(url);
   const response = await fetch(url, {
     method: 'POST',
+    credentials: initData ? 'omit' : 'include',
     headers,
     body: JSON.stringify({
       ...(content === undefined ? {} : { content }),
@@ -221,6 +222,8 @@ async function fetchConversationResponse(options: StreamTurnOptions) {
     throw new DOMException('Stream disconnected', 'AbortError');
   }
 
+  if (response.status === 401 && !initData && typeof window !== 'undefined')
+    window.dispatchEvent(new Event('st_auth_expired'));
   if (!response.ok) throw await toStreamError(response);
   if (!response.body) {
     throw new ConversationStreamError(

@@ -8,8 +8,7 @@ import {
   type LobbyRecommendationData,
   type LobbyRecommendationRequest,
 } from '@miniapp/shared';
-import { getRawInitData } from '@/lib/telegram/auth';
-import { parseTelegramUser } from '@/lib/telegram/user';
+import { accountScope } from '@/lib/auth/session';
 
 const CACHE_PREFIX = 'miniapp:lobby-recommendation:v1:';
 const MAX_CACHE_AGE_MS = 30 * 24 * 60 * 60_000;
@@ -20,7 +19,7 @@ const validatedAt = new Map<string, number>();
 const HEAD_RECHECK_MS = 30 * 60_000;
 
 export function lobbyViewerScope(): string {
-  return String(parseTelegramUser(getRawInitData()).id ?? 'local-browser');
+  return accountScope();
 }
 
 export function lobbyRecommendationCacheKey(scope: string): string {

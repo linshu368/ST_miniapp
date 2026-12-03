@@ -20,6 +20,7 @@
 version: 1
 
 schemas:
+  auth: { status: external, purpose: Supabase Auth 平台主体与受保护认证来源 }
   app_core: { status: active, purpose: 用户身份与资料、偏好、角色卡、全局运行配置 }
   experience: { status: active, purpose: 对话内容、交付状态、语音与附图产物、长期记忆 }
   media_plaza: { status: active, purpose: 图片广场 }
@@ -29,14 +30,14 @@ schemas:
       status: active,
       purpose: 随功能上下线的产品状态,
       renamed_from: miniapp_features,
-      note: 20261123_db_reorg_p7a_naming.sql 改名；旧名兼容层到收缩步删除,
+      note: 20261123_db_reorg_p7a_naming.sql 改名；旧名兼容层已于 11-23 删除（#1096）,
     }
   traffic:
     {
       status: active,
       purpose: 渠道、入口、邀请、用户归因,
       renamed_from: miniapp_traffic,
-      note: 20261123_db_reorg_p7a_naming.sql 改名；旧名兼容层到收缩步删除,
+      note: 20261123_db_reorg_p7a_naming.sql 改名；旧名兼容层已于 11-23 删除（#1096）,
     }
   admin: { status: active, purpose: 运营平台过程 }
   analytics:
@@ -44,7 +45,7 @@ schemas:
       status: active,
       purpose: 看数视图与离线汇总；Grafana/指标读者唯一入口,
       renamed_from: miniapp_analytics,
-      note: 20261123_db_reorg_p7a_naming.sql 改名；旧名兼容层到收缩步删除,
+      note: 20261123_db_reorg_p7a_naming.sql 改名；旧名兼容层已于 11-23 删除（#1096）,
     }
   ops:
     {
@@ -67,7 +68,54 @@ schemas:
     }
 
 tables:
+  auth.users:
+    nature: E
+    owner: Supabase Auth；Backend product-auth 仅在创建新主体时设置本项目来源
+    status: external
+    keys:
+      raw_app_meta_data: [product_realm]
+    note: 仅登记本项目新增受保护来源键 product_realm=web，其他平台键不受此清单限制。不改平台表列；原 Auth/Admin 主体不重新标记。此 provider claim 用于来源过滤，是外部平台 JSON 契约例外，真实业务身份/恢复/会话另有真列；需在 PR 说明。未在 TEST/生产启用写入。
+
   # ───────────────────────── app_core ─────────────────────────
+  app_core.email_identities:
+    nature: E
+    owner: backend/src/features/product-auth
+    status: active
+    keep: [subject, user_id, created_at]
+    note: MIGRATION 20261129；邮箱 Auth subject 映射独立业务 UUID，随账号保留。仅受限 Backend RPC 访问，未远端执行。
+
+  app_core.auth_sessions:
+    nature: S
+    owner: backend/src/features/product-auth
+    status: active
+    keep: [digest, user_id, subject, method, credential_version, created_at, expires_at, revoked_at]
+    note: 产品 Cookie 仅存 SHA256；邮箱 subject 与 Telegram 原 UUID 独立。七天有效、终态保留七天、每账号最多十个有效会话，启用后按小时限量清理；未远端执行。
+
+  app_core.email_credential_states:
+    nature: S
+    owner: backend/src/features/product-auth
+    status: active
+    keep: [subject, credential_version, recovery_active, updated_at]
+    note: subject 级密码恢复版本和互斥，随账号保留；外呼结果未知时保持阻断，须核实后恢复。未远端执行。
+
+  app_core.auth_login_states:
+    nature: S
+    owner: backend/src/features/product-auth
+    status: active
+    keep:
+      [
+        state_digest,
+        binding_digest,
+        nonce_digest,
+        verifier_ciphertext,
+        return_path,
+        web_origin,
+        created_at,
+        expires_at,
+        claimed_at,
+      ]
+    note: OIDC 浏览器绑定和 PKCE 密文，五分钟有效、终态保留一天；仅受限 Backend RPC 读写和清理，未远端执行。
+
   app_core.users:
     nature: E
     owner: backend/src/lib/user.ts（身份）+ backend/src/infrastructure/repositories/UserProfileRepository.ts（资料）
@@ -85,7 +133,7 @@ tables:
         created_at,
         updated_at,
       ]
-    note: 身份 + 资料。建号只走 app_core.ensure_user；TG 资料只经 app_core.refresh_user_profile（值没变不写）。归因在 traffic.user_attributions、轮数在 experience.user_chat_stats（3a），资料 3b-2 从 miniapp_user_settings 迁入
+    note: 身份与资料。TG 建号走 app_core.ensure_user；邮箱经 issue_email_session 事务建号，tg_id nullable 的 20261129 迁移待 TEST。TG 资料经 app_core.refresh_user_profile，Web 会话不覆盖 TG 资料或补写 Mini App 归因。归因在 traffic.user_attributions、轮数在 experience.user_chat_stats。
 
   app_core.miniapp_user_settings:
     nature: S
@@ -356,9 +404,9 @@ tables:
 
   experience.chat_message_images:
     nature: E
-    owner: 无（只读归档）
-    status: frozen
-    note: 聊天配图 9-29 关闭、11-19 下线（用户确认）。写入与读取代码、任务函数、扣费函数 billing.settle_image_generation、15 个配置 key 均已删除；274 行保留归档、收回 API 角色权限，扣费以 billing.wallet_ledger 为准，图片文件在存储桶 miniapp-chat-images。原计划拆出的 chat_image_jobs 与 6b-3 不再做
+    owner: 无（已删除）
+    status: drop
+    note: 聊天配图 9-29 关闭、11-19 下线；11-30 删表（20261130_db_reorg_cleanup.sql，用户确认）并清空、删除存储桶 miniapp-chat-images。扣费记录仍在 billing.wallet_ledger；条目只为历史迁移的契约检查保留
   experience.user_chat_stats:
     {
       nature: D,
@@ -500,7 +548,7 @@ tables:
     nature: M
     owner: backend/src/infrastructure/repositories/MiniappPaymentOrderRepository.ts（入账只走 PaymentSettlement.settlePaidOrder）
     status: active
-    note: 4a 起只留订单与履约事实：对账调度在 payment_reconcile_jobs；结账确认只记 ops.payment_events 的 checkout_confirmation 事件（原 3 列无读者，收缩步删）
+    note: 4a 起只留订单与履约事实：对账调度在 payment_reconcile_jobs；结账确认只记 ops.payment_events 的 checkout_confirmation 事件（原 3 列无读者，4a 收缩已删）
 
   billing.payment_reconcile_jobs:
     nature: J

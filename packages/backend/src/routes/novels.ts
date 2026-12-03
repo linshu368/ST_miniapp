@@ -10,7 +10,7 @@ import {
   fail,
   ok,
 } from '@miniapp/shared';
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { requestLogger } from '../lib/logger.js';
 import { NovelCatalogUnavailableError } from '../features/novels/catalog.js';
@@ -106,7 +106,7 @@ function novelId(request: FastifyRequest, reply: FastifyReply, fields: Fields): 
 }
 
 export default async function novelRoutes(app: FastifyInstance) {
-  const options = { preHandler: [requireTelegramAuth] };
+  const options = { preHandler: [requireProductAuth] };
 
   // @frontend-ready: true — per-user daily weighted order (zone free / popular), first page carries continue-reading
   app.get(

@@ -1,5 +1,7 @@
 # Frontend 架构、路由与文件职责
 
+2026-11-29 Web 候选：Next 入口继续服务 Mini App，独立 Vite 入口见 `web/index.html`、`src/web/main.tsx` 与 `vite.web.config.ts`。路由按同一 Page 组件动态装配，动态参数通过 props 和导航 hooks 提供，禁止复制第二套业务 UI。新增 `/auth/login`、`/auth/register`、`/auth/verify-email`、`/auth/forgot`、`/auth/reset`。Web 公开目录直连 Backend 的公开缓存接口，私有 HTTP/SSE 使用产品 Cookie；默认开关与真实验收边界见 [运行说明](../../../../docs/web-h5-release.md)。
+
 ## 根配置与入口
 
 - `package.json`：Next 14/React 18、React Query、Zustand、RHF/Zod、Telegram SDK、Sentry、Radix/shadcn、Tailwind、Markdown sanitize；命令为 dev/build/start/test/typecheck/lint。

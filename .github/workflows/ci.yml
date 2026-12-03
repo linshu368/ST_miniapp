@@ -17,6 +17,10 @@ concurrency:
 jobs:
   quality-gate:
     name: Quality Gate
+    # main 合回 dev 的同步 PR（sync/* 或直接以 main 为 head）不跑：这些提交在 release→main
+    # 的 PR 上已过同一套检查。用 job 级 if 跳过，dev 的必过检查「Quality Gate」会显示为通过，
+    # 不会卡住合并；同步时解冲突改坏的代码，在下一次 release→main 的 CI 仍会被拦。
+    if: ${{ !startsWith(github.head_ref, 'sync/') && github.head_ref != 'main' }}
     runs-on: ubuntu-latest
 
     env:
@@ -117,6 +121,9 @@ jobs:
       - name: Test shared package
         run: pnpm --filter @miniapp/shared test
 
+      - name: Verify product authentication migrations in isolated PostgreSQL
+        run: pnpm --filter @miniapp/shared test:auth-migration
+
       # 无凭证单元测试。backend 的 `pnpm test` 排除 *.integration.test.ts；
       # 真库集成要显式跑 `pnpm --filter @miniapp/backend test:integration`，
       # 本 job 的占位 SUPABASE_* 不能当成真库通过。
@@ -129,8 +136,29 @@ jobs:
       - name: Test admin package
         run: pnpm --filter @miniapp/admin test
 
+      # 以下几个包的单测此前不在 CI 里（2026-11-30 补上）：回复富文本渲染、运营台客户端，
+      # 以及 admin-cli 的命令登记覆盖检查（AGENTS.md 要求运营台新功能必须在 CLI 登记）。
+      - name: Test reply renderer package
+        run: pnpm --filter @miniapp/reply-renderer test
+
+      - name: Test admin client package
+        run: pnpm --filter @miniapp/admin-client test
+
+      - name: Test admin CLI package
+        run: pnpm --filter @miniapp/admin-cli test
+
+      - name: Test UI fixture server
+        run: pnpm --filter @miniapp/ui-tests test:fixtures
+
+      # 构建只在进 main 的 PR 上跑（上线前的闸门）。进 dev 的 PR 跳过：类型、lint、单测已覆盖
+      # 大部分问题，Vercel 部署 dev 时还会再构建一次；构建期才暴露的错误最晚在 release→main 被拦。
       - name: Build frontend
+        if: ${{ github.base_ref == 'main' }}
         run: pnpm --filter @miniapp/frontend build
 
+      - name: Build standalone Web frontend
+        run: pnpm --filter @miniapp/frontend build:web
+
       - name: Build admin platform
+        if: ${{ github.base_ref == 'main' }}
         run: pnpm --filter @miniapp/admin build

@@ -1,12 +1,25 @@
 import type { FastifyRequest } from 'fastify';
+import { CLIENT_SURFACE_HEADER, parseClientSurface, type ObservableSurface } from '@miniapp/shared';
 import { safeBusinessFields, type BusinessFields } from './business-context.js';
+
+/** 优先读白名单 X-Client-Surface 头，缺失或非法时按凭证类型兜底推断，保证低基数。 */
+export function resolveRequestClientSurface(request: FastifyRequest): ObservableSurface {
+  const header = request.headers[CLIENT_SURFACE_HEADER];
+  const explicit = parseClientSurface(Array.isArray(header) ? header[0] : header);
+  if (explicit) return explicit;
+  if (request.headers['x-init-data']) return 'telegram';
+  if (request.headers.cookie?.includes('__Host-st_session=')) return 'web';
+  return 'unknown';
+}
 
 /** Route templates, never raw URLs/query/body, determine what an :id represents. */
 export function httpBusinessFields(request: FastifyRequest): BusinessFields {
+  const client_surface = resolveRequestClientSurface(request);
   const route = request.routeOptions.url ?? '';
   const params = (request.params ?? {}) as Record<string, unknown>;
   if (/^\/api\/v1\/conversations(?:\/|$)/.test(route))
     return safeBusinessFields({
+      client_surface,
       business_module: /\/(voice)(?:\/|$)/.test(route)
         ? 'voice'
         : /\/(images|image|image-description)(?:\/|$)/.test(route)
@@ -17,22 +30,32 @@ export function httpBusinessFields(request: FastifyRequest): BusinessFields {
     });
   if (/^\/api\/creator(?:\/|$)/.test(route))
     return safeBusinessFields({
+      client_surface,
       business_module: 'creator',
       character_id: route.startsWith('/api/creator/characters/:id') ? params?.id : undefined,
       creation_id: route.startsWith('/api/creator/characters/:id') ? params?.id : undefined,
     });
   if (/^\/api\/characters(?:\/|$)/.test(route))
     return safeBusinessFields({
+      client_surface,
       business_module: 'character',
       character_id: route.startsWith('/api/characters/:id') ? params?.id : undefined,
     });
   if (/^\/api\/dramas(?:\/|$)/.test(route))
     return safeBusinessFields({
+      client_surface,
       business_module: 'drama',
       drama_id: route.startsWith('/api/dramas/:id') ? params?.id : undefined,
     });
+  if (/^\/api\/novels(?:\/|$)/.test(route))
+    return safeBusinessFields({
+      client_surface,
+      business_module: 'novel',
+      novel_id: route.startsWith('/api/novels/:id') ? params?.id : undefined,
+    });
   if (/^\/api\/image-plaza(?:\/|$)/.test(route))
     return safeBusinessFields({
+      client_surface,
       business_module: 'image',
       image_conversation_id: params.conversationId,
       work_id: params.workId,
@@ -51,8 +74,8 @@ export function httpBusinessFields(request: FastifyRequest): BusinessFields {
     [/^\/api\/admin\/free-zone(?:\/|$)/, 'free_zone'],
   ] as const;
   const matched = modules.find(([pattern]) => pattern.test(route));
-  if (matched) return { business_module: matched[1] };
-  return {};
+  if (matched) return { client_surface, business_module: matched[1] };
+  return { client_surface };
 }
 
 /** Select only named IDs for these existing DTOs; never copy a request/response body into logs. */

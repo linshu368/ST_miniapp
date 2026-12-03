@@ -8,13 +8,13 @@ import {
   fail,
   ok,
 } from '@miniapp/shared';
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { CharacterWishRepository } from '../features/character-wishes/repository.js';
 
 export default async function characterWishRoutes(app: FastifyInstance) {
   const repo = new CharacterWishRepository();
-  const options = { preHandler: [requireTelegramAuth], bodyLimit: 8 * 1024 };
+  const options = { preHandler: [requireProductAuth], bodyLimit: 8 * 1024 };
   const wishId = (request: FastifyRequest) =>
     CreatorCharacterIdSchema.parse((request.params as { id: string }).id);
   const handle =

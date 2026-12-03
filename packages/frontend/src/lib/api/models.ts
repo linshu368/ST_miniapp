@@ -10,23 +10,26 @@ import {
   type SelectModelRequest,
 } from '@miniapp/shared';
 import { MODEL_CATALOG_STALE_TIME_MS } from './model-cache-policy';
-import { getRawInitData } from '../telegram/auth';
-import { parseTelegramUser } from '../telegram/user';
+import { accountScope } from '@/lib/auth/session';
 
 const MODEL_CATALOG_CACHE_KEY = 'miniapp:model-catalog:last-good:v3';
 
 export const modelCatalogKeys = {
   detail: ['modelCatalog'] as const,
   select: ['modelCatalog', 'select'] as const,
-  context: (userId: number | undefined, characterId?: string) =>
-    ['modelCatalog', userId ?? 'unidentified', characterId ?? null] as const,
+  context: (userId: number | string | undefined, characterId?: string) =>
+    [
+      'modelCatalog',
+      userId === undefined ? 'unidentified' : String(userId),
+      characterId ?? null,
+    ] as const,
 };
 
 export function useModelCatalogQuery({
   enabled = true,
   characterId,
 }: { enabled?: boolean; characterId?: string } = {}) {
-  const userId = parseTelegramUser(getRawInitData()).id;
+  const userId = accountScope();
   return useQuery<GetModelCatalogData>({
     queryKey: modelCatalogKeys.context(userId, characterId),
     enabled,
@@ -59,7 +62,7 @@ export function useModelCatalogQuery({
  */
 export function useSelectModelMutation(characterId?: string) {
   const queryClient = useQueryClient();
-  const userId = parseTelegramUser(getRawInitData()).id;
+  const userId = accountScope();
   const queryKey = modelCatalogKeys.context(userId, characterId);
 
   return useMutation<
@@ -130,7 +133,7 @@ export function applySelectedModelToCatalog(
 }
 
 function readLastGoodCatalog(
-  userId: number | undefined,
+  userId: number | string | undefined,
   characterId?: string
 ): GetModelCatalogData | undefined {
   if (typeof window === 'undefined' || userId === undefined) return undefined;
@@ -147,7 +150,7 @@ function readLastGoodCatalog(
 
 function writeLastGoodCatalog(
   data: GetModelCatalogData,
-  userId: number | undefined,
+  userId: number | string | undefined,
   characterId?: string
 ): void {
   if (typeof window === 'undefined' || userId === undefined) return;

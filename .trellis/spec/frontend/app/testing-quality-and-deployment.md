@@ -1,5 +1,15 @@
 # Frontend 测试、质量、性能与部署
 
+Web修复发布须核对目标部署的实际commit SHA与线上auth chunk，不能把域名/API重部署成功等同新版功能上线。2026-11-29注册验证码缺失源于独立Web仍以5f7b2b03构建，88f841e3的三行表单只存在于新代码/Backend。部署后同时核对输入框、发送/倒计时文案、API地址、直链与缺失资源404；邮件模板及Site URL按Backend→模板→Web顺序对齐，真实收件另行验收，见docs/web-h5-release.md发布记录。
+
+2026-11-29 TEST 认证配置补充：`pr-1273` 已按用户要求开启邮箱能力，接口返回 email=true、telegram=false；Origin 和状态密钥等配置已同步，OIDC/Web 支付保持关闭。能力开关及服务在线不等于真实登录验收；默认 vercel.app/up.railway.app 跨站 Cookie、SMTP/OTP 和退出恢复仍需独立取证，不能由公开 capabilities 推定通过。
+
+Web 登录页验收同时核对匿名 session 为 401；若后端返回 Dev 用户，ProductAuthGate 会按已登录进入业务页，即使邮箱能力已开启。远端验收须先禁用开发绕过，并刷新文档以丢弃旧 React Query 会话缓存；不要通过增加第二套登录页或删除用户记录修复此配置问题。
+
+2026-11-29 Web 测试部署补充：独立项目 `st-miniapp-web` 使用仓库根、Other preset、Node 22、`build:web` 与 `packages/frontend/dist-web`。本次通过 Vercel API 指定提交发布；API 不自动选择 `vercel.web.json`，其有限页面回退及缓存规则已在该项目 Routing Rules 单独登记并验证。后续改该文件须同步此项目规则，或通过 CLI 显式选择该文件；不能假定 Git 推送自动发布。访问保护保留，登录/支付验收仍待完成，详见 `docs/web-h5-release.md` 部署记录。
+
+2026-11-29 Web 候选：`pnpm --filter @miniapp/frontend build` 经 `scripts/build-miniapp.mjs` 调用原 CLI。Windows 先用 Node rm 清理固定 `.next/standalone`（不跟随 junction），避免 Next 14 的 recursiveDelete 清理到 pnpm 原依赖；不要绕过包装器重复裸跑 next build。验证要包含连续两次 Mini App build 和随后的 Web build，而不只重装依赖后单次通过。Web 部署配置为根 `vercel.web.json`；真实域名/缓存/404/同站 Cookie 和 Node 22 Docker 健康仍按 TEST 门禁签收。
+
 2026-11-19 冷启动本地候选：UserSettingsHydrator整体位于已有deferred-entry-effects chunk，Providers保留SDK初始化、启动参数捕获、本地profile hydrate与核心页面。同步器继续使用原query key、backgroundReady、导航安静窗和profile/chat路由条件；不把可选模块加载变成核心页面的串行依赖。根入口无cookie/chats cookie与直接/chats的现网HEAD均为200/CDN HIT，本轮不修改公共缓存。完整六个慢样本、静态依赖和观测边界见 `.trellis/tasks/11-19-cold-start-round2/research/diagnosis.md`；本地@startup不代表真实Telegram P95达标。
 
 ## 根入口冷启动（2026-11-16，本地候选）

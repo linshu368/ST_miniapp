@@ -9,8 +9,7 @@ import {
 } from '@/lib/api/character-social';
 import { ApiClientError } from '@/lib/api/client';
 import { useMemoryDraft } from '@/hooks/use-memory-draft';
-import { getRawInitData } from '@/lib/telegram/auth';
-import { parseTelegramUser } from '@/lib/telegram/user';
+import { accountScope } from '@/lib/auth/session';
 import { createUuid } from '@/lib/uuid';
 import { MEMORY_DRAFT_TTL_MS } from '@/stores/memory-draft-store';
 
@@ -39,8 +38,7 @@ export function CharacterComments({
   const query = useCharacterCommentsQuery(characterId, active);
   const { create, remove, report } = useCharacterCommentMutations(characterId);
   const draft = useMemoryDraft(`character-comment:${characterId}`);
-  const viewer =
-    typeof window === 'undefined' ? 'local' : (parseTelegramUser(getRawInitData()).id ?? 'local');
+  const viewer = accountScope();
   const submissionKey = `${viewer}:${characterId}`;
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');

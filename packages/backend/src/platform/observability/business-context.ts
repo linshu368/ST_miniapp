@@ -1,6 +1,15 @@
+import {
+  AUTH_METHODS,
+  OBSERVABLE_SURFACES,
+  type AuthMethod,
+  type ObservableSurface,
+} from '@miniapp/shared';
+
 /** Internal log metadata, never an API DTO or an authorization decision. */
 export interface BusinessFields {
   business_module?: string;
+  client_surface?: ObservableSurface;
+  auth_method?: AuthMethod;
   user_id?: string;
   telegram_user_id?: string;
   session_id?: string;
@@ -52,6 +61,9 @@ const ID_ALIASES = {
   image_id: 'imageId',
 } as const;
 
+const SURFACES = new Set<string>(OBSERVABLE_SURFACES);
+const AUTH_METHOD_SET = new Set<string>(AUTH_METHODS);
+
 export function safeBusinessFields(record: object): BusinessFields {
   const source = record as Record<string, unknown>;
   const result: BusinessFields = {};
@@ -62,6 +74,10 @@ export function safeBusinessFields(record: object): BusinessFields {
   }
   if (typeof source.business_module === 'string' && MODULES.has(source.business_module))
     result.business_module = source.business_module;
+  if (typeof source.client_surface === 'string' && SURFACES.has(source.client_surface))
+    result.client_surface = source.client_surface as ObservableSurface;
+  if (typeof source.auth_method === 'string' && AUTH_METHOD_SET.has(source.auth_method))
+    result.auth_method = source.auth_method as AuthMethod;
   // Only the canonical field is accepted; legacy numeric userId is not an internal user UUID.
   if (
     typeof source.telegram_user_id === 'string' &&

@@ -17,7 +17,7 @@ import {
   resolveVoiceId,
 } from '../../features/voice/voice-catalog.js';
 import { resolveStoryName } from './effective-display-name.js';
-import type { TelegramUser } from '../../middleware/auth.js';
+import { isProductSessionUser, type ProductUser } from '../../features/product-auth/types.js';
 import {
   fetchPlatformInstructions,
   toPublicWordCountTiersFromEngine,
@@ -52,15 +52,18 @@ export class MiniappUserSettingsRepository {
    * 刷新 TG 资料并确保偏好行存在，返回资料 + 偏好。
    * 先刷新资料再建偏好行：建行时数据库会从 users 带上资料，两边保持一致。
    */
-  async getOrCreate(userId: string, tgUser: TelegramUser): Promise<MiniappUserSettingsRow> {
-    const profile = await this.profiles.refreshTelegram(userId, tgUser);
+  async getOrCreate(userId: string, tgUser: ProductUser): Promise<MiniappUserSettingsRow> {
+    const profile = isProductSessionUser(tgUser)
+      ? await this.profiles.read(userId)
+      : await this.profiles.refreshTelegram(userId, tgUser);
+    if (!profile) throw new Error('Product profile is unavailable');
     const preferences = await this.ensurePreferences(userId);
     return composeSettingsRow(preferences, profile);
   }
 
   async patch(
     userId: string,
-    tgUser: TelegramUser,
+    tgUser: ProductUser,
     patch: PatchUserSettingsRequest
   ): Promise<MiniappUserSettingsRow> {
     await this.getOrCreate(userId, tgUser);
@@ -109,7 +112,7 @@ export class MiniappUserSettingsRepository {
 
   async setCustomAvatar(
     userId: string,
-    tgUser: TelegramUser,
+    tgUser: ProductUser,
     avatarUrl: string
   ): Promise<MiniappUserSettingsRow> {
     await this.getOrCreate(userId, tgUser);
@@ -119,7 +122,7 @@ export class MiniappUserSettingsRepository {
 
   async setSelectedModelId(
     userId: string,
-    tgUser: TelegramUser,
+    tgUser: ProductUser,
     selectedModelId: string
   ): Promise<MiniappUserSettingsRow> {
     const current = await this.getOrCreate(userId, tgUser);
@@ -278,7 +281,7 @@ export class MiniappUserSettingsRepository {
 
   async setVoiceConfig(
     userId: string,
-    tgUser: TelegramUser,
+    tgUser: ProductUser,
     patch: { voiceId?: string; playbackRate?: number }
   ): Promise<VoiceConfig> {
     await this.getOrCreate(userId, tgUser);

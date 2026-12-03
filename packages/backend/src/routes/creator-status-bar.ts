@@ -18,7 +18,7 @@ import {
   ok,
   type StatusBarTemplate,
 } from '@miniapp/shared';
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { requestLogger } from '../lib/logger.js';
 import {
@@ -30,7 +30,7 @@ import {
 } from '../features/generation/creator-status-bar.js';
 import { acquireStatusBarAi } from '../features/generation/status-bar-ai-gate.js';
 
-const OPTIONS = { preHandler: [requireTelegramAuth], bodyLimit: 4 * 1024 * 1024 };
+const OPTIONS = { preHandler: [requireProductAuth], bodyLimit: 4 * 1024 * 1024 };
 
 const countItems = (template: StatusBarTemplate) =>
   template.sections.reduce((n, section) => n + section.items.length, 0);

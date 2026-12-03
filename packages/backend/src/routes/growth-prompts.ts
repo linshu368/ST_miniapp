@@ -1,3 +1,4 @@
+import { isEmailUser } from '../features/product-auth/types.js';
 import type { FastifyInstance } from 'fastify';
 import {
   fail,
@@ -11,7 +12,7 @@ import {
   type RecordReplyTourEventData,
 } from '@miniapp/shared';
 
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 import { getOrCreateDbUserRecord, type MiniappDbUser } from '../lib/user.js';
 import {
   readOfficialCommunityConfig,
@@ -54,7 +55,7 @@ function registerReplyTourRoute(app: FastifyInstance) {
   // @frontend-ready: true
   app.post(
     '/api/growth/reply-tour/events',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
       const body = RecordReplyTourEventRequestSchema.safeParse(request.body);
@@ -115,7 +116,7 @@ function isCommunityConfigured(community: OfficialCommunityConfig): boolean {
  */
 async function readPromptFacts(input: {
   user: MiniappDbUser;
-  telegramUserId: string;
+  telegramUserId: string | null;
   vipValidUntil: string | null;
   now: Date;
 }): Promise<PromptFacts> {
@@ -123,13 +124,13 @@ async function readPromptFacts(input: {
     fetchFreeZoneConfig(),
     readOfficialCommunityConfig(),
   ]);
-  const configured = isCommunityConfigured(community);
+  const configured = isCommunityConfigured(community) && Boolean(input.telegramUserId);
   const accessActive = config.enabled && config.access.enabled;
   const [[claim, inGroup], trialHoursOverride, manualFreeChat] = await Promise.all([
     configured
       ? Promise.all([
-          readCommunityClaimFacts(input.user.id, input.telegramUserId, community.chatId),
-          isInCommunityByReceipts(input.telegramUserId, community.chatId),
+          readCommunityClaimFacts(input.user.id, input.telegramUserId!, community.chatId),
+          isInCommunityByReceipts(input.telegramUserId!, community.chatId),
         ])
       : Promise.resolve<[CommunityClaimFacts | null, boolean]>([null, false]),
     accessActive
@@ -231,7 +232,7 @@ async function buildVipPrompt(input: {
 async function shownCap(
   kind: 'community' | 'vip',
   user: MiniappDbUser,
-  telegramUserId: string,
+  telegramUserId: string | null,
   nowMs: number
 ): Promise<PromptCap> {
   const states = await repository.readStates(user.id);
@@ -258,7 +259,7 @@ export default async function growthPromptRoutes(app: FastifyInstance) {
   registerReplyTourRoute(app);
 
   // @frontend-ready: true
-  app.get('/api/growth/prompts', { preHandler: [requireTelegramAuth] }, async (request, reply) => {
+  app.get('/api/growth/prompts', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
     const started = Date.now();
     try {
@@ -271,9 +272,10 @@ export default async function growthPromptRoutes(app: FastifyInstance) {
       const replyTour = replyTourMark?.count
         ? null
         : { at_rounds: REPLY_TOUR.atRounds, wait_ms: REPLY_TOUR.waitMs };
+      const telegramUserId = isEmailUser(request.user) ? null : String(request.user.id);
       const facts = await readPromptFacts({
         user,
-        telegramUserId: String(request.user.id),
+        telegramUserId,
         vipValidUntil: payment.vipValidUntil,
         now: new Date(started),
       });
@@ -324,7 +326,7 @@ export default async function growthPromptRoutes(app: FastifyInstance) {
   // @frontend-ready: true
   app.post(
     '/api/growth/prompts/events',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
       const body = RecordGrowthPromptEventRequestSchema.safeParse(request.body);
@@ -334,10 +336,9 @@ export default async function growthPromptRoutes(app: FastifyInstance) {
       try {
         const user = await getOrCreateDbUserRecord(request.user);
         // 展示时按此刻场景现算上限：VIP 按次数换冷却期，进群的「体验刚结束」只放行一次。
+        const telegramUserId = isEmailUser(request.user) ? null : String(request.user.id);
         const cap =
-          event === 'shown'
-            ? await shownCap(kind, user, String(request.user.id), started)
-            : promptCap(kind);
+          event === 'shown' ? await shownCap(kind, user, telegramUserId, started) : promptCap(kind);
         const recorded = await repository.recordEvent(user.id, kind, event, cap);
         request.log.info(
           {

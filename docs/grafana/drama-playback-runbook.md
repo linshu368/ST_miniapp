@@ -63,7 +63,7 @@ Grafana Explore选择 `grafanacloud-logs`，先筛终态，再展开JSON。达�
 
 > 历史记录：2026-10-29 起接收端已停止写分析表，2026-11-04 删除写库代码、导入脚本与 `DRAMA_TIMING_PERSIST_ENABLED`。以下仅保留当时的发布顺序供追溯。
 
-1. 本地 `bash scripts/test-drama-observability-local.sh`：需本机PG17，非默认安装可指定 `DRAMA_PG_BIN`。使用全新临时cluster，不读取远端连接。验证重复迁移、并发/乱序、权限、保留期及5万条合成样本下的全部面板/变量SQL，每SQL5秒预算；不代表生产性能。
+1. 本地 `bash scripts/test-drama-observability-local.sh`（迁移已在生产执行，脚本 2026-11-30 删除，需要时按 Git 历史取回）：需本机PG17，非默认安装可指定 `DRAMA_PG_BIN`。使用全新临时cluster，不读取远端连接。验证重复迁移、并发/乱序、权限、保留期及5万条合成样本下的全部面板/变量SQL，每SQL5秒预算；不代表生产性能。
 2. 核对TEST目标shape：miniapp_analytics存在、没有同名异构对象、service_role和Grafana reader属性/已有权限。通过Database Migration工作流逐文件执行 `20261027_drama_playback_observability_forward_fix.sql`，验证table/RPC/view/ACL和目标迁移账本。
 3. 先发布兼容Backend。显式开启TEST的 `DRAMA_TIMING_PERSIST_ENABLED=true` 并重新部署，确认遥测202仅表示accepted，并另查异步 `drama.timing_persisted`；未迁移时保持false沿用Pino日志。再发布Frontend并确认前端release正确。
 4. 在TEST数据源验收新看板每个面板的查询和实际渲染，不能只看SQL成功。默认24h/5m刷新，可手动刷新查刚产生的观察。无浏览器/插件访问时这一步保持未验证。

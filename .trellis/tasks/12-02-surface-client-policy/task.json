@@ -1,0 +1,149 @@
+{
+  "id": "surface-client-policy",
+  "name": "surface-client-policy",
+  "title": "可插拔多端策略机制与规划门禁",
+  "description": "基于仓库配置文件建立可插拔多端（telegram/web，可扩展新端）功能/路由/TabBar 策略机制，并在 Trellis 规划阶段落地多端归属门禁",
+  "status": "in_progress",
+  "dev_type": "feature",
+  "scope": "cross-layer",
+  "package": "shared",
+  "priority": "P1",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-12-02",
+  "completedAt": null,
+  "branch": "feat_web_android",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/src/api/client-policy.ts",
+    "packages/backend/src/routes/client-policy.ts",
+    "packages/frontend/src/lib/api/client-policy.ts",
+    "packages/frontend/src/components/nav/bottom-nav-shell.tsx",
+    "packages/frontend/src/app/(main)/layout.tsx",
+    "AGENTS.md",
+    ".trellis/scripts/task.py"
+  ],
+  "notes": "本期采用仓库配置文件驱动，暂不接 Admin 托管配置；仅覆盖 telegram 与 web 两端，预留单一端注册源与编译期兜底供后续新端接入。",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "frontend.infrastructure.client-ui-foundation",
+        "frontend.business.engagement-support",
+        "backend.infrastructure.runtime-data-security",
+        "shared.infrastructure.database-environment"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/auth/login", "/characters", "/chats", "/dramas", "/creation", "/profile"],
+      "apis": ["GET /api/client-policy"],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 3500
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 3500
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 300
+      },
+      "measurement": {
+        "source": "复用现有 Faro、Grafana、Sentry 与 Pino 真实口径，按 release、surface、os 分组观测",
+        "window": "发布后首 24 小时及连续 7 天观测，每关键分组达到 200 个有效样本后评估"
+      },
+      "notes": "无新策略消费路径的线上 Android/iOS 同口径样本，基线保留 null 不补零；GET /api/client-policy 为纯内存配置装配且带 30s ETag 缓存，前端使用本地保守默认值不阻塞首屏渲染。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "GET /api/client-policy 端策略解析与返回扩展字段（navigation/routes/features）",
+        "前端 useEffectivePolicy、FeatureGate、BottomNavShell 与 RoutePolicyGuard 消费策略"
+      ],
+      "integration_points": [
+        "复用 packages/backend/src/routes/client-policy.ts 既有 client_policy.resolve 事件与 platform/observability/http.ts HTTP 终态，不新增重复请求日志",
+        "前端仅在现有 React Query / api-timing 边界消费，不新增浏览器排障日志或高基数标签"
+      ],
+      "events": [
+        {
+          "event": "client_policy.resolve",
+          "operation": "client_policy.read",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed"],
+          "fields": ["outcome", "stage", "config_version", "request_id", "trace_id"]
+        },
+        {
+          "event": "operation.terminal",
+          "operation": "http.request",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "interrupted"],
+          "fields": [
+            "http_status",
+            "public_error_code",
+            "duration_ms",
+            "request_id",
+            "trace_id",
+            "span_id"
+          ]
+        }
+      ],
+      "failure_paths": [
+        "非法 surface 或 schema_version 返回既有 400 BAD_REQUEST 并记录一次 HTTP 终态",
+        "策略解析插件异常返回 500 并保留一次错误终态，前端自动降级到本地保守默认值不白屏",
+        "连接中断保留一次 interrupted 终态，不引入服务端重试"
+      ],
+      "correlation": "复用请求 ALS 上下文、request_id/trace_id/span_id 与响应 X-Request-Id/X-Trace-Id",
+      "redaction": "GET /api/client-policy 为公开接口，仅输出 surface、schema_version、状态、耗时与链路 ID，禁止记录任何用户身份、Cookie、initData 或敏感配置值；错误经 { err } 安全投影",
+      "alerting": "沿用既有 HTTP 告警等级与默认关闭策略，不新增日志存储或独立告警规则；投递失败不影响策略响应",
+      "verification": [
+        "运行 pnpm lint:backend-logging 与 client-policy 路由测试，核验 200/304/400/500 终态及敏感字段零输出",
+        "运行 python .trellis/scripts/logging_planning_gate.py --task .trellis/tasks/12-02-surface-client-policy"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "per_surface_diff",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": ["characters", "chats", "dramas", "creation", "profile"],
+      "affected_routes": [
+        "home",
+        "characters",
+        "chats",
+        "dramas",
+        "creation",
+        "profile",
+        "profile_invite",
+        "profile_support",
+        "recharge",
+        "watch"
+      ],
+      "affected_features": [
+        "auth.email_login",
+        "auth.telegram_login",
+        "payment.recharge",
+        "profile.account_switch",
+        "profile.community",
+        "profile.invite",
+        "profile.support"
+      ],
+      "identity_constraints": "入群（profile.community）与邀请（profile.invite）在无 Telegram 身份（邮箱登录）时前端叠层降级为 redirect_telegram；账号切换（profile.account_switch）在 Telegram 宿主内 hidden。",
+      "notes": "本期基于仓库配置文件实现 telegram 与 web 两端可插拔策略，并通过单一端注册源 CLIENT_SURFACES 与 Record<ClientSurface, ...> 预留后续新端编译期扩展。"
+    }
+  }
+}

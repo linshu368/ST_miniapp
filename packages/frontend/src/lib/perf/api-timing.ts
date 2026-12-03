@@ -8,6 +8,8 @@ import type { ApiAttemptTiming } from '@/lib/api/client';
 /** Finite groups only: short IDs and query strings must never reach the exporter. */
 export function apiRouteGroup(path: string): string {
   const pathname = path.split(/[?#]/, 1)[0] ?? '';
+  if (pathname.startsWith('/api/auth/')) return 'auth';
+  if (pathname === '/api/client-policy') return 'client_policy';
   if (pathname === '/api/characters') return 'characters';
   if (pathname === '/api/lobby-characters') return 'lobby_characters';
   if (pathname === '/api/characters/latest-badge' || pathname === '/api/characters/latest-seen')

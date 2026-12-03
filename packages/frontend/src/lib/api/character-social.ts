@@ -19,14 +19,11 @@ import type {
   GetCharacterSocialsData,
 } from '@miniapp/shared';
 
-import { getRawInitData } from '@/lib/telegram/auth';
-import { parseTelegramUser } from '@/lib/telegram/user';
+import { accountScope } from '@/lib/auth/session';
 import { apiClient } from './client';
 
 function viewerScope() {
-  return typeof window === 'undefined'
-    ? 'local'
-    : String(parseTelegramUser(getRawInitData()).id ?? 'local');
+  return typeof window === 'undefined' ? 'local' : accountScope();
 }
 
 export const characterSocialKeys = {

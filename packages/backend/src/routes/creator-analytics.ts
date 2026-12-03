@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { CreatorAnalyticsQuerySchema, fail, ok } from '@miniapp/shared';
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { getCreatorAnalytics } from '../features/creator/analytics-repository.js';
 
@@ -8,7 +8,7 @@ export default async function creatorAnalyticsRoutes(app: FastifyInstance) {
   // @frontend-ready: true — creator-only aggregates; no private conversation data or player identities
   app.get(
     '/api/creator/analytics',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       reply.header('Cache-Control', 'private, no-store');
       if (!request.user) return reply.code(401).send(fail('UNAUTHORIZED', '请重新打开小程序'));

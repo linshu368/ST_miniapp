@@ -4,7 +4,7 @@
 # backend: @miniapp/backend — single Fastify process (HTTP API + ST reverse proxy).
 #
 # Inherited from M1 (ops/docker/Dockerfile.st-bundle, hard constraints):
-#   - base: node:20-bookworm-slim (matches .nvmrc=20; glibc)
+#   - base: node:22-bookworm-slim (matches .nvmrc=22 and workspace engines; glibc)
 #   - corepack pnpm@9.15.9 (matches root packageManager field; version now via ARG PNPM_VERSION,
 #     provisioned explicitly in the stable layer rather than implicitly on pnpm's first call)
 #   - pnpm install --frozen-lockfile, dependencies installed INSIDE the image
@@ -33,7 +33,7 @@ ARG PNPM_VERSION=9.15.9
 ARG PRISMA_VERSION=6.19.3
 
 # ========== Stage 1: builder (prod deps + generated prisma client) ==========
-FROM node:20-bookworm-slim AS builder
+FROM node:22-bookworm-slim AS builder
 ARG TARGETARCH
 ARG PNPM_VERSION
 ARG PRISMA_VERSION
@@ -113,11 +113,11 @@ RUN rm -rf \
 RUN test -f /build/packages/backend/node_modules/@prisma/client/default.js
 
 # ========== Stage 2: runtime ==========
-FROM node:20-bookworm-slim
+FROM node:22-bookworm-slim
 
 # tini -> proper PID 1 (signal forwarding + zombie reaping for a single Node process);
 # wget -> HEALTHCHECK probe; openssl -> Prisma native engine needs libssl at runtime.
-# node:20-bookworm-slim ships none of these.
+# node:22-bookworm-slim ships none of these.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       tini wget openssl ffmpeg \
  && rm -rf /var/lib/apt/lists/*

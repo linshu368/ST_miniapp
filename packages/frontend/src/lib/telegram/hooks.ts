@@ -193,6 +193,18 @@ export function openExternalUrl(url: string): void {
 export async function requestTelegramFileDownload(url: string, fileName: string): Promise<boolean> {
   if (typeof window === 'undefined') return false;
 
+  if (!isTMA()) {
+    const parsed = new URL(url, window.location.origin);
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return false;
+    const anchor = document.createElement('a');
+    anchor.href = parsed.toString();
+    anchor.download = fileName;
+    anchor.target = '_blank';
+    anchor.rel = 'noopener noreferrer';
+    anchor.click();
+    return true;
+  }
+
   if (!downloadFile.isAvailable()) return false;
   await downloadFile(url, fileName);
   return true;
@@ -202,6 +214,19 @@ export async function requestTelegramFileDownload(url: string, fileName: string)
 export function openTelegramCommunity(url: string): boolean {
   if (typeof window === 'undefined') return false;
   try {
+    if (!isTMA()) {
+      const parsed = new URL(url);
+      if (
+        parsed.protocol !== 'https:' ||
+        parsed.hostname !== 't.me' ||
+        parsed.username ||
+        parsed.password
+      )
+        return false;
+      const opened = window.open(parsed.toString(), '_blank');
+      if (opened) opened.opener = null;
+      return Boolean(opened);
+    }
     if (!openTelegramLink.isAvailable()) return false;
     openTelegramLink(url);
     return true;

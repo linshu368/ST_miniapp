@@ -1,5 +1,25 @@
 # ST_miniAPP 架构说明
 
+2026-11-29 注册表单发布补充：独立Web已部署 `88f841e3`（`dpl_CndiFofaGzpsoKzizE3wc7XLpU2D`），覆盖下文仅部署旧源码的历史状态。注册/找回单页验证码与60秒重发已进入线上资源；Backend兼容端点已在线。TEST Auth保持官方Resend SMTP，由现有工具同步13模板、Site URL至新站根并保留旧/Admin白名单。真实收件、OTP及账号Cookie未签收，见 [发布记录](web-h5-release.md#注册验证码表单发布2026-11-29)。
+
+2026-11-29 同站域名完成状态：浏览器stmini.new.tg → API api.stmini.new.tg → 原Railway pr-1273；API由Railway托管TLS，域名所有权与证书实测均通过。Web部署dpl_8udFLWwfN9ywHYTQurkBqb9y1B5R复用原5f7b2b03源码，仅切公开API构建变量，不包含本地后续功能。匿名会话/CORS与预检已验证，真实账号Cookie及业务流程仍待验收，见 [运行说明](web-h5-release.md#stmininewtg-自定义域名候选)。
+
+2026-11-29 自定义域名状态补充：stmini.new.tg 已通过 Vercel 验证；Railway pr-1273 的 FRONTEND_URL/WEB_ORIGIN 已切至该精确 Origin，产品来源过渡保留旧 Vercel Origin。部署后新 Origin 的匿名会话401、capabilities200、预检204及未授权来源403均已验证。api.stmini.new.tg DNS由用户配置；前端仍用Railway公共域，Cookie同站链路未完成，不视作真实登录验收，详见 [运行说明](web-h5-release.md#stmininewtg-自定义域名候选)。
+
+2026-11-29 发件域更新：用户确认Resend域名已验证后，TEST Auth的smtp_admin_email已切为noreply@stmini.new.tg并回读一致；SMTP凭据、13类模板、Site URL和回跳白名单保持。Railway pr-1273的RESEND_FROM_EMAIL镜像已保存，skipDeploys=true，下次部署载入；实际发信由Supabase SMTP即时使用新配置。未发送真实验收邮件。stmini.new.tg的HTTP返回Vercel DEPLOYMENT_NOT_FOUND，主站绑定仍未完成，邮件回跳继续保留现有Vercel根地址。
+
+2026-11-29 邮箱三入口本地更新：Frontend 使用 RHF 与 shared Zod 校验，在注册/找回单页完成邮箱、密码和 OTP。新增兼容 code 与 register/confirm API，发码只暂存随机密码的未验证 Auth 主体；OTP通过后复用既有凭据版本与恢复栅栏设置最终密码，无新增数据库对象。服务端有界邮箱摘要冷却与 Supabase 60秒 SMTP 频控共同防重发，发送拒绝不再返回成功，无自动重试。Admin/TG和旧API保留。TEST SMTP 550已确认是resend.dev收件人限制；真实邮件与跨站Cookie仍需单独验收，本轮尚未部署。见 [运行说明](web-h5-release.md#邮箱三入口流程2026-11-29)。
+
+2026-11-29 Resend 邮件接入：Supabase Auth 仍负责 OTP、账号验证与恢复，由其自定义 SMTP 通过 Resend 投递；Backend 不新增 OTP 或 Resend SDK。ops/auth-email 的固定文案/邮件外壳与 TEST 同步工具管理 13 类主题/正文，私密环境提供 RESEND_FROM_EMAIL 和发信凭据，Supabase 账号管理 token 不进入业务进程。Railway 主 API 仅按用户要求保存三项 Resend 运维配置镜像，IaC preserve 同步登记；变更镜像后须同步 Auth 配置，不在应用启动时执行管理写入。TEST 远端 SMTP/模板已回读一致、SMTP AUTH 235 且 TLS 校验通过；resend.dev 仍是用户选择的自收件测试限制，真实邮件和正式域名验收未完成。见 [接入说明](../ops/auth-email/README.md)。
+
+2026-11-29 邮件认证更新：Backend product-auth 显式回跳修复已随 `b1d26558` 部署 TEST `pr-1273`，远端 Auth 回跳策略已实测返回 Web 根地址；Supabase 的 Site URL/allowlist 仍是独立部署配置。最新发信上游 429，在本地将发信频率/额度限制保留为现有 RATE_LIMITED，其他错误仍为 503，无自动重试或新增外呼；此后续错误提示补丁尚未发布。SMTP 类型及具体限额不可从 Railway 变量或本地 config.toml 推定，参见 [运行说明](web-h5-release.md)。
+
+2026-11-29 TEST 配置更新：Railway `pr-1273` 已同步独立 Web 的 Origin、认证/支付回跳及状态加密配置，并按用户要求开启邮箱认证；最新部署 SUCCESS、单副本在线，capabilities 返回 email=true、telegram=false。TEST 认证表和邮箱 RPC 已只读确认存在，本轮未执行迁移；SMTP、跨站 Cookie 和真实登录尚未验收。以下本地候选及首次部署关闭开关的描述保留为历史记录，当前证据见 [运行说明](web-h5-release.md)。
+
+2026-11-29 远端状态补充：独立 Vercel `st-miniapp-web` 已以 Node 22 构建提交 `5f7b2b03`，浏览器 API 指向 Railway `pr-1273`。Web 静态部署已 READY，页面路由和缓存由独立项目 Routing Rules 配置；原 Mini App 项目未修改。认证开关、同站 Cookie、迁移及真实业务验收仍不能由静态部署结果推定完成，详见 [部署记录](web-h5-release.md#2026-11-29-独立-web-测试部署)。
+
+2026-11-29 Web/H5 本地候选：Frontend 增加 Vite 浏览器装配并复用既有页面，Next Mini App 的公开启动壳及原 initData 验签保留。Backend 增加独立产品 Cookie、邮箱 Auth subject 映射、TG OIDC 原 UUID 映射和公开端策略；普通业务按 UUID，TG 证据接口单独限制。独立静态 Web 使用 `vercel.web.json`，Node 22 配方及 Railway Web 变量声明已同步但未远端应用。两份 app_core 兼容迁移、支付 preset、默认关闭的功能和未签收发布证据见 [运行说明](web-h5-release.md)。新增身份不代表 TEST/生产已迁移或已开放。
+
 2026-11-26 Relay schema guard 修正（本地候选）：两份 11-24 SQL 与原验证脚本统一要求当前 `analytics`，移除旧布局回退，运行时代码与数据库形状不变。Supabase MCP 分别确认生产/TEST 已有 relay 扩展且旧 schema 已删除；本轮未执行远端 SQL，已执行迁移不可因 CI 修复重跑或覆盖 checksum。见[运行说明](relay-providers.md#迁移验证与恢复)。
 
 2026-11-25 聊天详情与恢复拆分（本地候选）：聊天首屏取最近 3 轮，向上查看时才翻旧页。详情不再等待流式恢复，既有后台任务收口并通过原详情轮询更新。见[读取和恢复说明](chat-history-first-entry.md#2026-11-25-详情与同步恢复拆分)。
@@ -377,18 +397,9 @@ T9 专表 contract：`20261016_openrouter_chat_history_drop_legacy_aliases.sql` 
 
 **计费状态**：首版按次扣费（PR #293，迁移 101/102）2026-08-28 整体 revert（PR #298），test 库用 `104_rollback_voice_billing.sql` 清理（生产从未执行 101/102，**不要在生产跑 104**）。随后以 `105_voice_billing_atomic.sql` 重做：`billing.charge_voice_usage` RPC 在 Storage 已有可播 URL 之后、`markReady` 之前原子扣费，幂等键 `charge_key = audio_id`，结果写回 `chat_message_audio.credits_charged / debit_ledger_id / charged_at`。应用侧入口是 `features/voice/billing.ts`（`precheckVoiceCredits` / `settleVoiceGeneration`），与聊天 LLM 计费刻意平行、不共用 `applyLlmCharge`。**是否真扣**由 `runtime_config.voice_billing_enabled` 决定（`voice-billing-config.ts` 读七个 `voice_*` key，默认 `enabled: false`、15 星尘/次）；这些 key **不在 admin 的 managed key 清单里**，目前只能走迁移改。语音成功免费次数另由已发布 `feature_free_trial_limits.voice` 控制，和初级图片分开计数；失败释放预留，不计成功次数。超过上限后只扣充值钱包。
 
-### 4.7 角色回复图片（代码已落地，runtime 开关默认关）
+### 4.7 角色回复图片（已下线）
 
-| 方法 / 路径                                   | 职责                                     |
-| --------------------------------------------- | ---------------------------------------- |
-| `GET /api/v1/images/config`                   | 安全展示配置、价格、尺寸与提示           |
-| `GET /api/v1/conversations/:sessionId/images` | 会话内图片 current/latest 聚合与轮询恢复 |
-| `POST .../:messageId/image-description`       | DeepSeek 免费生成中文分镜描述            |
-| `POST .../:messageId/image`                   | 确认中文稿并创建 pending attempt（202）  |
-
-流水线：角色视觉锚点与回复资格校验 → 默认 DeepSeek 写稿或保留自定义中文稿 → `experience.chat_message_images` pending → `claim_chat_image_jobs` 租约领取 → DeepSeek 直译英文 → Grok/Liaobots（失败后以相同内容降级 Replicate Z）→ 下载 URL 的 HTTPS/私网/大小/MIME 防护 → Storage `miniapp-chat-images` → `billing.settle_image_generation` 原子扣款、ledger 与 current ready。provider 写请求不自动重投；Replicate 仅轮询同一个 prediction。余额竞争明确失败时删除对象，结算响应未知时保留对象和状态等待幂等对账。
-
-初级图片成功免费次数读取已发布 `feature_free_trial_limits.basic_image`，与语音隔离；高级图片没有免费额度，且非有效 VIP 时后端拒绝。已展示内容使用本次 attempt 快照，发起或重试按钮使用下一次可用额度。图片 runtime 开关仍默认关闭；真实 provider、Storage 与生产开放不因 VIP 验收通过而视为已打开。
+9-29 关闭，11-19 下线（代码、接口、任务函数、扣费函数与 15 个配置 key 删除，`20261119_db_reorg_retire_chat_images.sql`），11-30 删除只读归档表 `experience.chat_message_images` 与存储桶 `miniapp-chat-images`（`20261130_db_reorg_cleanup.sql`）。当时的扣费记录仍在 `billing.wallet_ledger`。图片生成走图片广场；原设计按 Git 历史取回。
 
 ### 4.8 VIP 会员、策略与到期提醒
 
@@ -484,7 +495,6 @@ experience.chat_sessions  1 ─── N  experience.chat_history
 | 回复后处理版本快照 | `app_core.text_postprocess_versions` + `runtime_config` 正式指针                       | source/artifact 不可变；旧消息按自身版本展示，不按最新版本重解释  |
 | 回复后处理运营过程 | `admin` 草稿 / 发布请求 / 审计对象                                                     | Admin 是唯一权威写入入口；发布事务原子切换 runtime 指针           |
 | 语音消息           | `experience.chat_message_audio` + Storage `miniapp-chat-voice`                         | 每条 assistant 回复的 TTS 产物元数据                              |
-| 图片消息           | `experience.chat_message_images`（11-19 下线，只读归档）                               | 不再写入                                                          |
 | 图片广场作品       | `media_plaza.image_plaza_works` / `image_plaza_artifacts` + Storage `image-plaza`      | generated 与 seed 共用公开投影；source 字段仅内部可见             |
 | 图片广场本地点赞   | `media_plaza.image_plaza_likes`                                                        | 唯一决定公开 `like_count`，与来源热度隔离                         |
 | 用户生成配置       | `app_core.user_preferences`                                                            | 生成与语音偏好，每用户一行，无行 = 默认值                         |
@@ -639,7 +649,7 @@ packages/backend/src/
 
 > 跨域直连要求变量成对配好，任一侧配错即浏览器侧请求全挂：Frontend Vercel 的 `NEXT_PUBLIC_API_URL` = backend 公网域名（build 期固化，改后需 redeploy）；backend 的 `FRONTEND_URL` allowlist 对应 Vercel origin。
 
-**Railway IaC**：`.railway/railway.ts` 声明 `development`（跟 `dev` 分支）与 `production`（跟 `main` 分支）。两个环境都包含上述三个常驻/支付服务与 VIP 提醒 Cron；提醒以 `--write` 运行，但各环境仍受自己的 `vip_reminders_enabled` 开关保护。改动需 `railway config plan/apply`，且渲染 production 必须显式 `RAILWAY_CONFIG_ENV=production`。**`main` 分支自动部署生产**（四个服务的 deployment trigger 均为 `branch=main`）——合并进 `main` 即上线，数据库迁移需在合并前按 §7.4 手动执行。对 `dev` 的 PR 会由 `railway-pr-env.yml` 拉起 `pr-{N}` 临时环境（变量继承 development，指向 test 库）；workflow 会把支付过期 Cron 校准为包内 `tsx` 启动命令，并删除 VIP 提醒 Cron，保证 TEST 只有 development 的单一提醒调度器。
+**Railway IaC**：`.railway/railway.ts` 声明 `development`（跟 `dev` 分支）与 `production`（跟 `main` 分支）。两个环境都包含上述三个常驻/支付服务与 VIP 提醒 Cron；提醒以 `--write` 运行，但各环境仍受自己的 `vip_reminders_enabled` 开关保护。改动需 `railway config plan/apply`，且渲染 production 必须显式 `RAILWAY_CONFIG_ENV=production`。**`main` 分支自动部署生产**（四个服务的 deployment trigger 均为 `branch=main`）——合并进 `main` 即上线，数据库迁移需在合并前按 §7.4 手动执行。对 `dev` 的 PR 打上 `preview` 标签后，由 `railway-pr-env.yml` 拉起 `pr-{N}` 临时环境（变量继承 development，指向 test 库；去标签或关闭 PR 时删除，未打标签不创建）；workflow 会把支付过期 Cron 校准为包内 `tsx` 启动命令，并删除 VIP 提醒 Cron，保证 TEST 只有 development 的单一提醒调度器。
 
 **支付入账路径**（TTZF 易支付，支付宝/微信 CNY）：`POST /api/epay/mapi.php` 建单；`GET /api/payment/notify/ttzf` 用应用密钥验证小写 MD5，校验 pid、本环境订单、渠道、交易号及精确金额；建单不发送可选 param，回调/查单不依赖其回传，旧通知扩展仍参与验签。轮询、回跳和 Worker 用 `GET /api/epay/api.php`（act=order）查单，只有 status=1 可结算。按用户指定协议，查询 key 仅进入服务端 HTTPS 请求，不输出到日志/异常/遥测，也不跟随重定向。所有可信结果仍进入 `PaymentSettlement.settlePaidOrder`，平台单号先 CAS 绑定，再复用订单行锁与 `fulfillment_applied` 原子履约。新订单 `EP` + 30 位随机十六进制，旧 Vexutopia 单只保留历史，不发送到 TTZF。建单超时或响应/写库不确定时保留 pending；无交易号也可按商户单号恢复。只有可信查单确认未付且超过本地期限才置 expired，晚付可重开；不批量关闭未知结果。回跳参数从不直接入账，退款只告警不自动扣回。支付告警 v4 使用建单/查单错误、已验签 TRADE_ERROR 与退款通知；关闭 PAYMENT_ENABLED 仅停止新建单，不停止配置完整时的回调/查单。无新增数据库迁移；上线联调和真机验收见 `ops/railway/README.md`。
 
@@ -653,7 +663,7 @@ packages/backend/src/
 
 **本地页面验收**：`packages/ui-tests` 以虚构公开DTO提供HTTP/SSE场景，浏览器运行真实Frontend。手动与自动验收使用独立端口、状态和Next缓存，不依赖数据库、模型或支付；见 [移动端验收说明](../packages/ui-tests/README.md)。
 
-**CI/CD**（`.github/workflows/`）：`ci.yml`（仅 PR 触发：typecheck / lint / import guard / **legacy guard** / 测试 / 前端与 admin build）、`docker-build.yml`（仅 PR 且改动 Dockerfile、依赖清单、lockfile 或 Prisma schema 时构建 backend 镜像）、`db-migrate.yml`（手动迁移）、`railway-pr-env.yml`（PR 临时环境）。Vercel 和 Railway 都直接从 GitHub commit 构建；仓库不再发布 GHCR 镜像。
+**CI/CD**（`.github/workflows/`）：`ci.yml`（仅 PR 触发：typecheck / lint / import guard / **legacy guard** / 测试；前端与 admin build 只在进 `main` 的 PR 上跑；main 合回 dev 的 `sync/*` PR 整体跳过）、`docker-build.yml`（仅 PR 且改动 Dockerfile、依赖清单、lockfile 或 Prisma schema 时构建 backend 镜像）、`db-migrate.yml`（手动迁移）、`railway-pr-env.yml`（PR 临时环境，需打 `preview` 标签）。Vercel 和 Railway 都直接从 GitHub commit 构建；仓库不再发布 GHCR 镜像。
 
 > 运维遗留（需人工处理）：Railway production 控制台的 `nginx-pro` / `st-bundle-pro` / 卷 `st-data-pro` 与两侧 `ST_*` 变量待手动删除（见 `ops/railway/README.md`）；废弃的 `pr-276` 环境仍挂着一条 `branch=main` 的 trigger；`Dockerfile.frontend` 仍是隐式 pnpm 取包写法（backend 已在 PR #295 修复构建卡死）。
 

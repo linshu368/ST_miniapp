@@ -5,8 +5,7 @@ import {
   type ReportFirstTokenRequest,
   type ReportFirstTokenData,
 } from '@miniapp/shared';
-import { getRawInitData } from '@/lib/telegram/auth';
-import { parseTelegramUser } from '@/lib/telegram/user';
+import { accountScope } from '@/lib/auth/session';
 import { apiClient } from './client';
 import { RequestTimeoutError } from '@/lib/perf/request-timing';
 
@@ -28,8 +27,8 @@ let recovering = false;
 let lastRecoveryAt = -Infinity;
 
 function owner(): string {
-  const id = parseTelegramUser(getRawInitData()).id;
-  return Number.isSafeInteger(id) && id! > 0 ? String(id) : '';
+  const scope = accountScope();
+  return scope === 'anonymous' ? '' : scope;
 }
 function key(item: Pending): string {
   return `${item.sessionId}:${item.body.request_id}`;
@@ -41,8 +40,9 @@ function prune(): void {
   while (pending.size > MAX_PENDING) pending.delete(pending.keys().next().value!);
 }
 function persist(scope: string): void {
-  if (scope !== loadedOwner || !scope || typeof localStorage === 'undefined') return;
+  if (scope !== loadedOwner || !scope) return;
   try {
+    if (typeof localStorage === 'undefined') return;
     prune();
     if (pending.size) localStorage.setItem(PREFIX + scope, JSON.stringify([...pending.values()]));
     else localStorage.removeItem(PREFIX + scope);
@@ -58,8 +58,9 @@ function load(scope: string): void {
   loadedOwner = scope;
   pending.clear();
   confirmed.clear();
-  if (!scope || typeof localStorage === 'undefined') return;
+  if (!scope) return;
   try {
+    if (typeof localStorage === 'undefined') return;
     const raw = localStorage.getItem(PREFIX + scope);
     if (!raw || raw.length > 32768) return;
     const values: unknown = JSON.parse(raw);

@@ -8,7 +8,9 @@
     "test:ui": "playwright test",
     "test:ui:report": "playwright show-report ../../output/playwright/report --host 127.0.0.1",
     "typecheck": "tsc --noEmit",
-    "test:fixtures": "tsx --test fixtures/server.test.ts"
+    "test:fixtures": "tsx --test fixtures/server.test.ts",
+    "preview:web": "node preview.mjs --web",
+    "test:ui:web": "playwright test --config playwright.web.config.ts"
   },
   "dependencies": {
     "@miniapp/shared": "workspace:*"

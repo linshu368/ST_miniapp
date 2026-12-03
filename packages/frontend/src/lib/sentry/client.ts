@@ -1,8 +1,10 @@
 'use client';
 
 import * as Sentry from '@sentry/nextjs';
+import type { AuthMethod } from '@miniapp/shared';
 
 import { createLogger } from '@/lib/logger';
+import { currentClientSurface } from '@/lib/policy/defaults';
 
 import { sanitizeTelemetry } from './sanitize';
 
@@ -64,6 +66,25 @@ export function loadSessionReplay(): Promise<void> {
     });
 
   return replayLoadPromise;
+}
+
+export function setProductSentryUser(
+  input: { userId: string; authMethod: AuthMethod; telegramUserId?: number } | null
+): void {
+  if (!Sentry.getClient()) return;
+  const surface = currentClientSurface();
+  Sentry.setTag('surface', surface);
+  Sentry.setTag('client_surface', surface);
+  if (!input) {
+    Sentry.setUser(null);
+    Sentry.setTag('auth_method', 'anonymous');
+    return;
+  }
+  Sentry.setUser({ id: input.userId });
+  Sentry.setTag('auth_method', input.authMethod);
+  if (input.telegramUserId !== undefined) {
+    Sentry.setTag('telegram_user_id', String(input.telegramUserId));
+  }
 }
 
 export function setTelegramUser(telegramUserId: number | undefined): void {

@@ -1,3 +1,4 @@
+import { accountScope } from '@/lib/auth/session';
 import { safePaymentReturnTo } from '@/lib/utils/payment';
 
 import { readSessionJson, removeSessionKey, writeSessionJson } from './session-storage';
@@ -28,7 +29,7 @@ export type PaymentOpenMeta = {
 };
 
 function storageKey(orderId: string): string {
-  return `${STORAGE_KEY_PREFIX}${orderId}`;
+  return `${STORAGE_KEY_PREFIX}${accountScope()}:${orderId}`;
 }
 
 /** 支付平台只返回 https 托管收银台；其他协议一律不打开。 */
@@ -36,7 +37,8 @@ export function isAllowedPaymentOpenUrl(url: string): boolean {
   const trimmed = url.trim();
   if (!trimmed || trimmed.length > 2048) return false;
   try {
-    return new URL(trimmed).protocol === 'https:';
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' && !parsed.username && !parsed.password;
   } catch {
     return false;
   }

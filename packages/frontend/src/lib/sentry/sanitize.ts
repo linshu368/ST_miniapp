@@ -5,6 +5,8 @@ export { isSensitiveTelemetryKey, sanitizeTelemetry } from '@miniapp/shared';
 export type { SanitizeTelemetryOptions } from '@miniapp/shared';
 
 const STARTUP_METRIC_ATTRIBUTES = new Set([
+  'surface',
+  'os',
   'route',
   'tg_platform',
   'net_type',
@@ -22,6 +24,8 @@ const STARTUP_METRIC_ATTRIBUTES = new Set([
 ]);
 const STARTUP_STAGES = new Set<string>(STARTUP_STAGE_NAMES);
 const PLAZA_METRIC_ATTRIBUTES = new Set([
+  'surface',
+  'os',
   'route',
   'media',
   'sort',

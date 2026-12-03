@@ -1,5 +1,23 @@
 # ST_miniapp
 
+2026-11-29 注册验证码表单已发布：独立 Web 从旧提交 `5f7b2b03` 更新至 `88f841e3`，注册/找回页提供邮箱、密码、验证码三行和60秒重发按钮。TEST Auth 已同步新站回跳和邮件模板，官方 Resend SMTP 发件人为 `noreply@stmini.new.tg`。线上资源与接口已核对，21项本地Web回归通过；真实收件/OTP登录及真机P95仍待验收，见 [发布记录](docs/web-h5-release.md#注册验证码表单发布2026-11-29)。
+
+2026-11-29 同站 API 已就绪：https://api.stmini.new.tg 已通过Railway所有权与TLS验证，Web已重新部署并使用该API。stmini.new.tg页面直链、邮箱能力及登录预检通过；真实账号登录尚待验收。DNSHe单独申请的证书不用于此托管链路，详见 [部署记录](docs/web-h5-release.md#stmininewtg-自定义域名候选)。
+
+2026-11-29 Web 自定义域名排障：stmini.new.tg 已验证；Railway pr-1273 已修复新 Origin 的403并部署成功，会话/邮箱能力/登录预检复测通过。用户手动配置 api.stmini.new.tg 的 DNS；证书与前端 API 切换尚待完成，实际登录 Cookie 未签收，见 [域名状态](docs/web-h5-release.md#stmininewtg-自定义域名候选)。
+
+2026-11-29 发件域更新：用户确认Resend域名已验证后，TEST Auth的smtp_admin_email已切为noreply@stmini.new.tg并回读一致；SMTP凭据、13类模板、Site URL和回跳白名单保持。Railway pr-1273的RESEND_FROM_EMAIL镜像已保存，skipDeploys=true，下次部署载入；实际发信由Supabase SMTP即时使用新配置。未发送真实验收邮件。stmini.new.tg的HTTP返回Vercel DEPLOYMENT_NOT_FOUND，主站绑定仍未完成，邮件回跳继续保留现有Vercel根地址。
+
+2026-11-29 邮箱三入口本地更新：注册填写邮箱、密码、验证码；找回密码填写邮箱、新密码、验证码，验证通过即完成操作。成功发码后60秒可重发，旧验证/重置地址兼容新表单，未发送却返回成功的分支改为明确错误。TEST Auth 日志确认当前 resend.dev 发件人因 SMTP 550 限制只能向 Resend 账号自身邮箱投递；用户选择继续保留该测试配置。新增端点和模板尚未发布，按 Backend→模板→Web 顺序上线，详见 [运行说明](docs/web-h5-release.md#邮箱三入口流程2026-11-29)。
+
+2026-11-29 Resend TEST 接入完成：Supabase 已配置 Resend SMTP、13 类中文认证/安全邮件模板，邮件额度由 2/h 调到 30/h；SMTP 认证与 TLS 检查通过，尚未发送真实验收邮件。用户指定先使用 resend.dev 测试发件人，仅支持 Resend 账户自己的收件地址。Railway pr-1273 已同步三项 Resend 配置并部署在线，管理 token 仅留本地。[配置与替换发件人](ops/auth-email/README.md)，[本地模板预览](output/auth-email/index.html)。
+
+2026-11-29 邮件认证 TEST 状态：回跳修复 `b1d26558` 已部署 Railway `pr-1273`，Auth 回跳策略实测已返回 Web 根地址。最新发信收到 Supabase 429；本地已补充发信频率/额度限制的明确提示，尚未发布此后续补丁。SMTP 与具体配额仍待控制台核验，详见 [邮件回跳说明](docs/web-h5-release.md#邮件回跳地址修复2026-11-29)。
+
+2026-11-29 Web 测试部署：独立 Vercel 项目 `st-miniapp-web` 已部署提交 `5f7b2b03`，入口为 https://st-miniapp-web.vercel.app ，后端为 Railway `pr-1273`。保留 Vercel 默认访问保护；已按用户要求开启 TEST 邮箱认证，OIDC/Web 支付仍关闭，未签收真实登录、支付或生产发布。部署及恢复证据见 [Web/H5 运行说明](docs/web-h5-release.md#2026-11-29-独立-web-测试部署)。
+
+2026-11-29 Web/H5 本地候选：同包 Vite Web 装配、邮箱注册/验证/登录/恢复、Telegram 自动入口和站外 OIDC、私有缓存隔离及 Web 支付回跳正在按任务验收；真实环境迁移、邮件/支付和发布尚未签收。构建使用 `pnpm --filter @miniapp/frontend build:web`，固定本地验收使用 `pnpm preview:ui:web` / `pnpm test:ui:web`。独立 Web 配置为 `vercel.web.json`，`.nvmrc`/Docker 配方已对齐 Node 22，尚未验证远端镜像。部署配置、开关和恢复见 [Web/H5 运行说明](docs/web-h5-release.md)。
+
 2026-11-26 Relay 迁移 CI 修正（本地候选）：移除两份 SQL 与验证脚本的 13 处旧 schema 引用，仅使用 `analytics`；legacy guard 与现有 PG17 回归通过。生产/TEST 结构已只读核对，未重跑迁移或改账本，见[执行边界](docs/relay-providers.md#迁移验证与恢复)。
 
 2026-11-25 聊天详情与恢复拆分（本地候选）：聊天首屏取最近 3 轮，向上查看时才翻旧页。详情不再等待流式恢复，既有后台任务收口并通过原详情轮询更新。见[读取和恢复说明](docs/chat-history-first-entry.md#2026-11-25-详情与同步恢复拆分)。
@@ -203,7 +221,7 @@ Surplus Intelligence 的官方默认 API 为 `https://api.surplusintelligence.ai
 
 anon key 是浏览器公开配置，但仍应按环境隔离；service-role 绝不能放入 Admin。
 
-Admin Vercel Preview 在构建期固定 API 映射：普通 branch Preview 与 `dev -> main` 发布 PR 必须配置 HTTPS 的 `VITE_ADMIN_TEST_API_URL`；目标分支为 `dev` 的功能 PR 固定使用 `https://stminiapp-pr-<PR号>.up.railway.app`。构建会拒绝缺失或非 HTTPS 的稳定 TEST 映射；PR Railway workflow 同时验证后端健康和 Admin 代理的 Vercel CORS 预检。
+Admin Vercel Preview 在构建期固定 API 映射：普通 branch Preview 与 `dev -> main` 发布 PR 必须配置 HTTPS 的 `VITE_ADMIN_TEST_API_URL`；目标分支为 `dev` 的功能 PR 固定使用 `https://stminiapp-pr-<PR号>.up.railway.app`，该后端只在 PR 打上 `preview` 标签后才会创建（见 `railway-pr-env.yml`）。构建会拒绝缺失或非 HTTPS 的稳定 TEST 映射；PR Railway workflow 同时验证后端健康和 Admin 代理的 Vercel CORS 预检。
 
 ## 6. Supabase 与数据库迁移
 

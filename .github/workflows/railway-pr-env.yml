@@ -1,12 +1,16 @@
-# Create / delete a Railway backend named pr-{number} for each feature PR.
+# Create / delete a Railway backend named pr-{number} for a feature PR labeled `preview`.
 # Domain convention (verified): https://stminiapp-pr-{number}.up.railway.app
 # Duplicates Railway `development` only — never production.
+#
+# 按需开启：给目标为 dev 的 PR 打上 `preview` 标签才创建/更新环境，去掉标签或关闭 PR 时删除。
+# 未打标签的 PR 两个 job 都被跳过（跳过的 job 不计 Actions 分钟）。此前每个 PR 每次推送都跑，
+# 单次只需数秒却按 1 分钟计费，且常被 Railway「每天新建 25 个服务」上限拒绝。
 name: Railway PR environment
 
 on:
   pull_request:
     branches: [dev]
-    types: [opened, reopened, synchronize, closed, ready_for_review]
+    types: [opened, reopened, synchronize, closed, ready_for_review, labeled, unlabeled]
 
 permissions:
   contents: read
@@ -28,7 +32,13 @@ env:
 jobs:
   upsert:
     name: Ensure pr-${{ github.event.pull_request.number }}
-    if: github.event.action != 'closed' && github.event.pull_request.draft == false
+    # 打其他标签触发的 labeled 不重复 upsert；unlabeled 交给 teardown。
+    if: >-
+      github.event.action != 'closed' &&
+      github.event.action != 'unlabeled' &&
+      github.event.pull_request.draft == false &&
+      contains(github.event.pull_request.labels.*.name, 'preview') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'preview')
     runs-on: ubuntu-latest
     steps:
       - name: Install Railway CLI
@@ -191,7 +201,9 @@ jobs:
 
   teardown:
     name: Delete pr-${{ github.event.pull_request.number }}
-    if: github.event.action == 'closed'
+    if: >-
+      (github.event.action == 'closed' && contains(github.event.pull_request.labels.*.name, 'preview')) ||
+      (github.event.action == 'unlabeled' && github.event.label.name == 'preview')
     runs-on: ubuntu-latest
     steps:
       - name: Install Railway CLI

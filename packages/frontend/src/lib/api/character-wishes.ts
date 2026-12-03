@@ -17,12 +17,11 @@ import {
   type CharacterWishQuery,
   type CreateCharacterWish,
 } from '@miniapp/shared';
-import { getRawInitData } from '@/lib/telegram/auth';
-import { parseTelegramUser } from '@/lib/telegram/user';
+import { accountScope } from '@/lib/auth/session';
 import { apiClient } from './client';
 
 function wishIdentity() {
-  return String(parseTelegramUser(getRawInitData()).id ?? 'local-browser');
+  return accountScope();
 }
 export const characterWishKeys = {
   all: (identity = wishIdentity()) => ['character-wishes', identity] as const,

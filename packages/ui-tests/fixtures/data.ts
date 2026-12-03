@@ -51,6 +51,16 @@ export const WISH_IDS = {
 } as const;
 
 export const scenarios = {
+  'web-auth': {
+    label: 'Web 邮箱登录',
+    description: '匿名分流、表单与独立邮箱账号的本地 fixture',
+    path: '/auth/login',
+  },
+  'web-policy-custom': {
+    label: 'Web 自定义端策略（裁剪底栏与路由拦截）',
+    description: '3 项底栏 + /dramas 重定向 + /creation 占位页的本地端策略验收场景',
+    path: '/characters',
+  },
   'spending-video': {
     label: '视频消费与退款明细',
     description: '同一虚构任务的预扣和原路退回，核对正负号、通用/专项与只读余额',

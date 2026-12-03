@@ -6,7 +6,7 @@
  * 这条链路完全不经过 ST：会话列表直读 DB（替代 ST 的 recent 反代，总方案决策 11），
  * 生成走 M2 组 prompt + M3a 的生成出口，计费与 chat_history 与 ST 链路同一个出口、同一套口径。
  *
- * 鉴权统一用 requireTelegramAuth（X-Init-Data）；ownership 校验落在仓库层
+ * 鉴权统一用 requireProductAuth（X-Init-Data）；ownership 校验落在仓库层
  * （每个读写都带 user_id 过滤），所以这里不需要先查一次再判归属。
  */
 
@@ -29,7 +29,7 @@ import {
 import { toChatSession } from '../infrastructure/repositories/ChatSessionRepository.js';
 import { requestLogger } from '../lib/logger.js';
 import { getOrCreateDbUser } from '../lib/user.js';
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 
 import {
   UUID_PATTERN,
@@ -49,7 +49,7 @@ export function registerConversationCreate(
   // @frontend-ready: true
   app.post(
     '/api/v1/conversations',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 
@@ -109,45 +109,39 @@ export function registerConversationList(
   }: Pick<ConversationRouteRepositories, 'sessions' | 'settings' | 'folders'>
 ) {
   // @frontend-ready: true
-  app.get(
-    '/api/v1/conversations',
-    { preHandler: [requireTelegramAuth] },
-    async (request, reply) => {
-      if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
+  app.get('/api/v1/conversations', { preHandler: [requireProductAuth] }, async (request, reply) => {
+    if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 
-      const query = request.query as Record<string, string | undefined>;
-      if (query.character_id !== undefined && !UUID_PATTERN.test(query.character_id)) {
-        return reply.status(400).send(fail('BAD_REQUEST', '角色卡 ID 无效'));
-      }
-      const filters = parseListFilters(query);
-      if (!filters) return reply.status(400).send(fail('BAD_REQUEST', '筛选条件无效'));
-
-      const dbUser = await getOrCreateDbUser(request.user);
-      const offset = parsePositiveInt(query.offset);
-      // 只有对话页首页显式要汇总；大厅「聊过」标记等其他列表调用不多查一次库。
-      const wantsSummary = query.summary === '1' && !query.character_id && !offset;
-      const [{ sessions: rows, total }, displayName, folderSummary] = await Promise.all([
-        sessions.listSessions(dbUser.id, {
-          characterId: query.character_id,
-          limit: parsePositiveInt(query.limit),
-          offset,
-          ...filters,
-        }),
-        settings.getStoryName(dbUser.id),
-        wantsSummary ? readFolderSummary(folders, dbUser.id, request.log) : null,
-      ]);
-
-      return reply.send(
-        ok<ListConversationsData>({
-          sessions: rows.map((row) =>
-            applyUserPlaceholderToSession(toChatSession(row), displayName)
-          ),
-          total,
-          ...(folderSummary ? { folder_summary: folderSummary } : {}),
-        })
-      );
+    const query = request.query as Record<string, string | undefined>;
+    if (query.character_id !== undefined && !UUID_PATTERN.test(query.character_id)) {
+      return reply.status(400).send(fail('BAD_REQUEST', '角色卡 ID 无效'));
     }
-  );
+    const filters = parseListFilters(query);
+    if (!filters) return reply.status(400).send(fail('BAD_REQUEST', '筛选条件无效'));
+
+    const dbUser = await getOrCreateDbUser(request.user);
+    const offset = parsePositiveInt(query.offset);
+    // 只有对话页首页显式要汇总；大厅「聊过」标记等其他列表调用不多查一次库。
+    const wantsSummary = query.summary === '1' && !query.character_id && !offset;
+    const [{ sessions: rows, total }, displayName, folderSummary] = await Promise.all([
+      sessions.listSessions(dbUser.id, {
+        characterId: query.character_id,
+        limit: parsePositiveInt(query.limit),
+        offset,
+        ...filters,
+      }),
+      settings.getStoryName(dbUser.id),
+      wantsSummary ? readFolderSummary(folders, dbUser.id, request.log) : null,
+    ]);
+
+    return reply.send(
+      ok<ListConversationsData>({
+        sessions: rows.map((row) => applyUserPlaceholderToSession(toChatSession(row), displayName)),
+        total,
+        ...(folderSummary ? { folder_summary: folderSummary } : {}),
+      })
+    );
+  });
 }
 
 export function registerConversationUpdate(
@@ -157,7 +151,7 @@ export function registerConversationUpdate(
   // @frontend-ready: true
   app.patch(
     '/api/v1/conversations/:id',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 
@@ -217,7 +211,7 @@ export function registerConversationDelete(
   // @frontend-ready: true
   app.delete(
     '/api/v1/conversations/:id',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 

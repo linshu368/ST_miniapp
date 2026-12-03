@@ -15,6 +15,8 @@ last_verified_at: 2026-11-19
 
 ## 当前状态
 
+2026-11-29 Web 本地候选新增 `middleware/product-auth.ts`、`features/product-auth/` 和产品认证/策略接口。通用业务按可信业务 UUID 处理；TG 证据接口使用 requireTelegramIdentity，原 initData 验签仍在 auth.ts。Web 邮箱、OIDC、支付默认关闭，配置只由 runtime-config.ts 读取。会话、恢复栅栏、受保护产品来源、Admin 隔离和逐文件迁移要求见 [运行说明](../../../../../../docs/web-h5-release.md)；不表示远端数据库已执行。
+
 2026-11-11 本地候选 CORS：`FRONTEND_ALLOWED_ORIGINS` 逗号分隔额外精确 origin，与 FRONTEND_URL/ADMIN_PLATFORM_URL 一起规范化配置；请求 Origin 必须精确匹配，生产不接受 Vercel 通配。未授权预检及实际请求均在业务前返回 shared 403 envelope；无 Origin 保留既有客户端鉴权。只有合法来源获得 Timing-Allow-Origin，拒绝日志仅有限分类，不记录原始 Origin。开发/显式 TEST bypass 的旧预览便利保留，生产不能由 bypass 打开。验证见 `lib/cors.test.ts`；部署配置需单独应用。
 
 Supabase 按域访问，服务日志使用 Pino；模型目录由 `platform/model-tiers.ts` 集中读取 `llm_model_catalog`，损坏时降级到 `DEFAULT_CATALOG`，不再读取旧 tiers key。

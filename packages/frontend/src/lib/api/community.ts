@@ -7,14 +7,17 @@ import { apiClient } from './client';
 import { modelCatalogKeys } from './models';
 import { notificationKeys } from './notifications';
 import { useRefetchOnForeground } from './use-refetch-on-foreground';
+import { useFeature } from '@/lib/policy/use-feature';
 
 export const communityKeys = { entry: ['community', 'entry'] as const };
 
 export function useCommunityEntryQuery({ enabled = true }: { enabled?: boolean } = {}) {
+  const communityFeature = useFeature('profile.community');
+  const queryEnabled = enabled && communityFeature.enabled;
   const query = useQuery({
     queryKey: communityKeys.entry,
     queryFn: () => apiClient<CommunityEntryData>('/api/community/entry'),
-    enabled,
+    enabled: queryEnabled,
     staleTime: 30_000,
     refetchInterval: (query) =>
       query.state.data?.enabled && query.state.data.claim_status === 'unclaimed' ? 15_000 : false,
@@ -25,7 +28,7 @@ export function useCommunityEntryQuery({ enabled = true }: { enabled?: boolean }
   const refreshEntry = useCallback(() => {
     if (refreshEnabled) void refetch({ cancelRefetch: false });
   }, [refetch, refreshEnabled]);
-  useRefetchOnForeground(refreshEntry, enabled);
+  useRefetchOnForeground(refreshEntry, queryEnabled);
   return query;
 }
 

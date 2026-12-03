@@ -1,3 +1,4 @@
+import { productAuthFixture } from './product-auth.js';
 import { createServer, type ServerResponse } from 'node:http';
 import { walletSpendingFixture } from './wallet-spending.js';
 import { plazaFeedFixture } from './plaza-feed.js';
@@ -737,6 +738,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
     }
     if (origin) res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Request-Id, X-Init-Data');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
     res.setHeader('Cache-Control', 'no-store');
@@ -757,6 +759,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         }
       }
       const body: unknown = raw ? JSON.parse(raw) : {};
+      if (productAuthFixture({ req, res, path, method, body, scenario })) return;
       if (path === '/__preview/health' && method === 'GET') {
         json(res, 200, { protocol: PREVIEW_PROTOCOL, root: process.cwd(), app, api });
         return;
