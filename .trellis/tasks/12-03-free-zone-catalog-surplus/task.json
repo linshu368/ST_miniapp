@@ -1,0 +1,86 @@
+{
+  "id": "free-zone-catalog-surplus",
+  "name": "free-zone-catalog-surplus",
+  "title": "目录畅聊板块支持 Surplus：glm-5、glm-5.3、gemini-3.1-flash-lite 挪入畅聊",
+  "description": "目录「免费畅聊」板块支持 Surplus，并让目录来源的畅聊模型兜底与付费一致；把 glm-5、glm-5.3、gemini-3.1-flash-lite 从付费挪到畅聊积累调用样本",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": "backend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-03",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/src/api/model-catalog.ts",
+    "packages/backend/src/features/free-zone/resolved-model.ts",
+    "packages/backend/src/features/free-zone/catalog-free-models.test.ts",
+    "packages/admin/src/components/ModelCatalogFreeZoneSection.tsx"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "shared.business.conversation-contracts",
+        "backend.business.conversation-generation"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "不改任何前端页面或路由，Android/iOS 页面加载不受影响。接口侧 GET /api/v1/models/config 只是把 3 个模型从档位挪到 free_zone_models，返回条目数不变、无新增读取；生成链路只改 resolved-model.ts 里的内存字段选择，不新增外部调用或 DB 读取，对首字与准备耗时无增量。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "目录畅聊板块模型的解析与兜底选择（features/free-zone/resolved-model.ts）",
+        "畅聊选中模型不可用时的替换（features/generation/resolve-model.ts）"
+      ],
+      "integration_points": [
+        "复用 free-zone/snapshot.ts 的 free_zone.snapshot_failed 错误日志",
+        "复用 resolve-model.ts 的 free_zone.selection_replaced 业务日志",
+        "复用 generation-dispatch.ts 的 onCallSettled → recordLlmCall（lane=free_zone、candidate_id）写 ops.llm_calls，兜底/首发每路调用都有行，不新增日志"
+      ],
+      "events": [
+        {
+          "event": "free_zone.selection_replaced",
+          "operation": "free_zone.selection",
+          "levels": ["info"],
+          "outcomes": ["degraded"],
+          "fields": ["userId", "fromModelId", "toModelId", "reason", "toPaid"]
+        },
+        {
+          "event": "free_zone.snapshot_failed",
+          "operation": "free_zone.snapshot",
+          "levels": ["error"],
+          "outcomes": ["failed"],
+          "fields": ["err"]
+        }
+      ],
+      "failure_paths": [
+        "配置先于后端发布导致目录解析失败：沿用旧缓存，models.config 降级 warn 可见，回滚配置恢复",
+        "目录来源 Surplus 模型被拒单（404/503）：首发 attempt 记录 http_status，兜底接手，不自动下架，需要人工停用",
+        "兜底首字超时或出字后中断：沿用付费路径的 attempt end_reason 与 ops.llm_calls 记录"
+      ],
+      "correlation": "沿用请求级 Pino 上下文与 chat_history_id；ops.llm_calls 按 chat_history_id 关联 chat_generation_attempts 与 chat_generation_requests",
+      "redaction": "只记录用户 id、模型 id、原因枚举与安全投影后的 err，不记录对话正文、token、密钥",
+      "alerting": "不新增告警规则；沿用现有 Grafana st-chat-success（按 lane=free_zone 与模型名过滤）",
+      "verification": [
+        "pnpm run lint:backend-logging、pnpm -r typecheck、vitest catalog-free-models.test.ts",
+        "上线后查 ops.llm_calls：lane=free_zone 且 candidate_id 为这 3 个 id，核对兜底模型、首发等待、总时限与付费同值"
+      ]
+    }
+  }
+}
