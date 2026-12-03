@@ -26,7 +26,7 @@ export function ProfileStardustBalance(props: {
             <Gem className="size-3.5" aria-hidden />
             通用星尘
           </p>
-          <p className="mt-2 flex min-w-0 items-baseline gap-1.5">
+          <p className="mt-2 flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-1">
             <span className="truncate text-[36px] font-medium leading-none tabular-nums tracking-[-0.04em] text-foreground dark:text-[#f4eeeb]">
               {typeof mainCredits === 'number' ? formatNumber(mainCredits) : '—'}
             </span>

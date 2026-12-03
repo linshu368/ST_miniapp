@@ -1,3 +1,4 @@
+import { isEmailUser } from '../features/product-auth/types.js';
 import { selectStreamDelivery, streamExperimentUser } from '../features/drama/stream.js';
 /**
  * backend / routes / telemetry.ts
@@ -12,7 +13,7 @@ import {
   DramaTimingReportSchema,
   type PostDramaTimingData,
 } from '@miniapp/shared';
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 import { requestLogger } from '../lib/logger.js';
 import { getDramaTimingLogContext } from '../platform/runtime-config.js';
 import { dramaExperimentLogUser } from '../features/drama/delivery.js';
@@ -22,7 +23,7 @@ import { validatedDramaLog } from '../platform/observability/safe-log.js';
 export default async function telemetryRoutes(app: FastifyInstance) {
   const timingConfig = getDramaTimingLogContext();
   // 仅保护本进程的诊断日志容量，不作为业务限流或跨副本一致性机制。
-  const uploadWindows = new Map<number, { startedAt: number; count: number }>();
+  const uploadWindows = new Map<number | string, { startedAt: number; count: number }>();
   let totalWindow = { startedAt: performance.now(), count: 0 };
   const windowMs = 60_000;
 
@@ -30,7 +31,7 @@ export default async function telemetryRoutes(app: FastifyInstance) {
   app.post(
     '/api/telemetry/drama-timing',
     {
-      preHandler: [requireTelegramAuth],
+      preHandler: [requireProductAuth],
       bodyLimit: DRAMA_TIMING_BODY_LIMIT,
     },
     async (request, reply) => {
@@ -43,7 +44,9 @@ export default async function telemetryRoutes(app: FastifyInstance) {
           if (now - value.startedAt >= windowMs) uploadWindows.delete(key);
         }
       }
-      const userId = request.user.id;
+      const userId = isEmailUser(request.user)
+        ? `email:${request.user.businessUserId}`
+        : request.user.id;
       let userWindow = uploadWindows.get(userId);
       if (!userWindow || now - userWindow.startedAt >= windowMs) {
         userWindow = { startedAt: now, count: 0 };

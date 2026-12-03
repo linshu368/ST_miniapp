@@ -1,5 +1,25 @@
 # ST_miniAPP 架构说明
 
+2026-11-29 注册表单发布补充：独立Web已部署 `88f841e3`（`dpl_CndiFofaGzpsoKzizE3wc7XLpU2D`），覆盖下文仅部署旧源码的历史状态。注册/找回单页验证码与60秒重发已进入线上资源；Backend兼容端点已在线。TEST Auth保持官方Resend SMTP，由现有工具同步13模板、Site URL至新站根并保留旧/Admin白名单。真实收件、OTP及账号Cookie未签收，见 [发布记录](web-h5-release.md#注册验证码表单发布2026-11-29)。
+
+2026-11-29 同站域名完成状态：浏览器stmini.new.tg → API api.stmini.new.tg → 原Railway pr-1273；API由Railway托管TLS，域名所有权与证书实测均通过。Web部署dpl_8udFLWwfN9ywHYTQurkBqb9y1B5R复用原5f7b2b03源码，仅切公开API构建变量，不包含本地后续功能。匿名会话/CORS与预检已验证，真实账号Cookie及业务流程仍待验收，见 [运行说明](web-h5-release.md#stmininewtg-自定义域名候选)。
+
+2026-11-29 自定义域名状态补充：stmini.new.tg 已通过 Vercel 验证；Railway pr-1273 的 FRONTEND_URL/WEB_ORIGIN 已切至该精确 Origin，产品来源过渡保留旧 Vercel Origin。部署后新 Origin 的匿名会话401、capabilities200、预检204及未授权来源403均已验证。api.stmini.new.tg DNS由用户配置；前端仍用Railway公共域，Cookie同站链路未完成，不视作真实登录验收，详见 [运行说明](web-h5-release.md#stmininewtg-自定义域名候选)。
+
+2026-11-29 发件域更新：用户确认Resend域名已验证后，TEST Auth的smtp_admin_email已切为noreply@stmini.new.tg并回读一致；SMTP凭据、13类模板、Site URL和回跳白名单保持。Railway pr-1273的RESEND_FROM_EMAIL镜像已保存，skipDeploys=true，下次部署载入；实际发信由Supabase SMTP即时使用新配置。未发送真实验收邮件。stmini.new.tg的HTTP返回Vercel DEPLOYMENT_NOT_FOUND，主站绑定仍未完成，邮件回跳继续保留现有Vercel根地址。
+
+2026-11-29 邮箱三入口本地更新：Frontend 使用 RHF 与 shared Zod 校验，在注册/找回单页完成邮箱、密码和 OTP。新增兼容 code 与 register/confirm API，发码只暂存随机密码的未验证 Auth 主体；OTP通过后复用既有凭据版本与恢复栅栏设置最终密码，无新增数据库对象。服务端有界邮箱摘要冷却与 Supabase 60秒 SMTP 频控共同防重发，发送拒绝不再返回成功，无自动重试。Admin/TG和旧API保留。TEST SMTP 550已确认是resend.dev收件人限制；真实邮件与跨站Cookie仍需单独验收，本轮尚未部署。见 [运行说明](web-h5-release.md#邮箱三入口流程2026-11-29)。
+
+2026-11-29 Resend 邮件接入：Supabase Auth 仍负责 OTP、账号验证与恢复，由其自定义 SMTP 通过 Resend 投递；Backend 不新增 OTP 或 Resend SDK。ops/auth-email 的固定文案/邮件外壳与 TEST 同步工具管理 13 类主题/正文，私密环境提供 RESEND_FROM_EMAIL 和发信凭据，Supabase 账号管理 token 不进入业务进程。Railway 主 API 仅按用户要求保存三项 Resend 运维配置镜像，IaC preserve 同步登记；变更镜像后须同步 Auth 配置，不在应用启动时执行管理写入。TEST 远端 SMTP/模板已回读一致、SMTP AUTH 235 且 TLS 校验通过；resend.dev 仍是用户选择的自收件测试限制，真实邮件和正式域名验收未完成。见 [接入说明](../ops/auth-email/README.md)。
+
+2026-11-29 邮件认证更新：Backend product-auth 显式回跳修复已随 `b1d26558` 部署 TEST `pr-1273`，远端 Auth 回跳策略已实测返回 Web 根地址；Supabase 的 Site URL/allowlist 仍是独立部署配置。最新发信上游 429，在本地将发信频率/额度限制保留为现有 RATE_LIMITED，其他错误仍为 503，无自动重试或新增外呼；此后续错误提示补丁尚未发布。SMTP 类型及具体限额不可从 Railway 变量或本地 config.toml 推定，参见 [运行说明](web-h5-release.md)。
+
+2026-11-29 TEST 配置更新：Railway `pr-1273` 已同步独立 Web 的 Origin、认证/支付回跳及状态加密配置，并按用户要求开启邮箱认证；最新部署 SUCCESS、单副本在线，capabilities 返回 email=true、telegram=false。TEST 认证表和邮箱 RPC 已只读确认存在，本轮未执行迁移；SMTP、跨站 Cookie 和真实登录尚未验收。以下本地候选及首次部署关闭开关的描述保留为历史记录，当前证据见 [运行说明](web-h5-release.md)。
+
+2026-11-29 远端状态补充：独立 Vercel `st-miniapp-web` 已以 Node 22 构建提交 `5f7b2b03`，浏览器 API 指向 Railway `pr-1273`。Web 静态部署已 READY，页面路由和缓存由独立项目 Routing Rules 配置；原 Mini App 项目未修改。认证开关、同站 Cookie、迁移及真实业务验收仍不能由静态部署结果推定完成，详见 [部署记录](web-h5-release.md#2026-11-29-独立-web-测试部署)。
+
+2026-11-29 Web/H5 本地候选：Frontend 增加 Vite 浏览器装配并复用既有页面，Next Mini App 的公开启动壳及原 initData 验签保留。Backend 增加独立产品 Cookie、邮箱 Auth subject 映射、TG OIDC 原 UUID 映射和公开端策略；普通业务按 UUID，TG 证据接口单独限制。独立静态 Web 使用 `vercel.web.json`，Node 22 配方及 Railway Web 变量声明已同步但未远端应用。两份 app_core 兼容迁移、支付 preset、默认关闭的功能和未签收发布证据见 [运行说明](web-h5-release.md)。新增身份不代表 TEST/生产已迁移或已开放。
+
 2026-11-26 Relay schema guard 修正（本地候选）：两份 11-24 SQL 与原验证脚本统一要求当前 `analytics`，移除旧布局回退，运行时代码与数据库形状不变。Supabase MCP 分别确认生产/TEST 已有 relay 扩展且旧 schema 已删除；本轮未执行远端 SQL，已执行迁移不可因 CI 修复重跑或覆盖 checksum。见[运行说明](relay-providers.md#迁移验证与恢复)。
 
 2026-11-25 聊天详情与恢复拆分（本地候选）：聊天首屏取最近 3 轮，向上查看时才翻旧页。详情不再等待流式恢复，既有后台任务收口并通过原详情轮询更新。见[读取和恢复说明](chat-history-first-entry.md#2026-11-25-详情与同步恢复拆分)。

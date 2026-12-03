@@ -93,6 +93,7 @@ export async function registerCors(app: FastifyInstance, config: CorsConfig): Pr
       'Content-Type',
       'Authorization',
       'X-Init-Data',
+      'X-Client-Surface',
       'X-Request-Id',
       'sentry-trace',
       'baggage',

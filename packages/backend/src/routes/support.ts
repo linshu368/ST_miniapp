@@ -1,9 +1,10 @@
+import type { ProductUser } from '../features/product-auth/types.js';
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply } from 'fastify';
 import { fail, MAX_SUPPORT_IMAGE_BYTES, type SendSupportMessageRequest } from '@miniapp/shared';
 import { callCsService, CS_SERVICE_IMAGE_TIMEOUT_MS } from '../lib/cs-service.js';
 import { requestLogger } from '../lib/logger.js';
 import { getOrCreateDbUser } from '../lib/user.js';
-import { requireTelegramAuth, type TelegramUser } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
@@ -19,7 +20,7 @@ export default async function supportRoutes(app: FastifyInstance) {
   // @frontend-ready: true
   app.get(
     '/api/support/conversation',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
       return proxyToCs(
@@ -35,7 +36,7 @@ export default async function supportRoutes(app: FastifyInstance) {
 
   // 「我的」页和底部导航的客服红点都读这里，判定完全在服务端，多端进出不会各自算出不同结果。
   // @frontend-ready: true
-  app.get('/api/support/unread', { preHandler: [requireTelegramAuth] }, async (request, reply) => {
+  app.get('/api/support/unread', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
     return proxyToCs(
       reply,
@@ -49,7 +50,7 @@ export default async function supportRoutes(app: FastifyInstance) {
 
   // 进入客服聊天页即视为读过；聊天页开着又来新回复时会再调一次，推进水位线。
   // @frontend-ready: true
-  app.post('/api/support/read', { preHandler: [requireTelegramAuth] }, async (request, reply) => {
+  app.post('/api/support/read', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
     return proxyToCs(
       reply,
@@ -62,28 +63,24 @@ export default async function supportRoutes(app: FastifyInstance) {
   });
 
   // @frontend-ready: true
-  app.get(
-    '/api/support/messages',
-    { preHandler: [requireTelegramAuth] },
-    async (request, reply) => {
-      if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
-      const { after } = request.query as { after?: string };
-      const query = after ? `?after=${encodeURIComponent(after)}` : '';
-      return proxyToCs(
-        reply,
-        request.log,
-        request.user,
-        'messages.read',
-        'GET',
-        (userId) => `/internal/app/users/${userId}/messages${query}`
-      );
-    }
-  );
+  app.get('/api/support/messages', { preHandler: [requireProductAuth] }, async (request, reply) => {
+    if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
+    const { after } = request.query as { after?: string };
+    const query = after ? `?after=${encodeURIComponent(after)}` : '';
+    return proxyToCs(
+      reply,
+      request.log,
+      request.user,
+      'messages.read',
+      'GET',
+      (userId) => `/internal/app/users/${userId}/messages${query}`
+    );
+  });
 
   // @frontend-ready: true
   app.post(
     '/api/support/messages',
-    { preHandler: [requireTelegramAuth], bodyLimit: IMAGE_BODY_LIMIT },
+    { preHandler: [requireProductAuth], bodyLimit: IMAGE_BODY_LIMIT },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
       const body = (request.body ?? {}) as Partial<SendSupportMessageRequest>;
@@ -127,7 +124,7 @@ export default async function supportRoutes(app: FastifyInstance) {
 async function proxyToCs(
   reply: FastifyReply,
   baseLog: FastifyBaseLogger,
-  telegramUser: TelegramUser,
+  telegramUser: ProductUser,
   operation: SupportOperation,
   method: 'GET' | 'POST',
   pathForUser: (userId: string) => string,

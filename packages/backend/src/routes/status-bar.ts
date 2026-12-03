@@ -20,7 +20,7 @@ import {
   PutCharacterStatusBarRequestSchema,
   PutMemoryRequestRequestSchema,
 } from '@miniapp/shared';
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { requestLogger } from '../lib/logger.js';
 import {
@@ -39,7 +39,7 @@ import { acquireStatusBarAi } from '../features/generation/status-bar-ai-gate.js
 import { StatusBarSessionNotFoundError } from '../infrastructure/repositories/StatusBarRepository.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const AUTH = { preHandler: [requireTelegramAuth] };
+const AUTH = { preHandler: [requireProductAuth] };
 
 const STATUS_HTTP: Record<StatusBarError['code'], number> = {
   STATUS_NOT_FOUND: 404,

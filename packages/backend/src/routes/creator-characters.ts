@@ -17,7 +17,7 @@ import {
   fail,
   ok,
 } from '@miniapp/shared';
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { AdminSessionError, requireAdminActor } from '../features/admin-access/session.js';
 import { CharacterWishRepository } from '../features/character-wishes/repository.js';
@@ -137,7 +137,7 @@ const publishCharacter = async (
 
 export default async function creatorCharacterRoutes(app: FastifyInstance) {
   const repo = new CreatorCharacterRepository();
-  const ownerOptions = { preHandler: [requireTelegramAuth], bodyLimit: 8 * 1024 * 1024 };
+  const ownerOptions = { preHandler: [requireProductAuth], bodyLimit: 8 * 1024 * 1024 };
   // @frontend-ready: true — caller identity also scopes an empty local draft list
   app.get(
     '/api/creator/characters',

@@ -7,7 +7,7 @@ import {
   type VerifyCommunityMembershipData,
 } from '@miniapp/shared';
 import { config } from '../platform/config.js';
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireTelegramIdentity } from '../middleware/product-auth.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { bindBusinessContext } from '../platform/observability/context.js';
 import { getDomainDb } from '../lib/supabase.js';
@@ -50,41 +50,45 @@ export default async function communityRoutes(app: FastifyInstance) {
 
 function registerCommunityEntry(app: FastifyInstance) {
   // @frontend-ready: true
-  app.get('/api/community/entry', { preHandler: [requireTelegramAuth] }, async (request, reply) => {
-    if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
-    const [community, user, rewardDays] = await Promise.all([
-      readOfficialCommunityConfig(),
-      getOrCreateDbUser(request.user),
-      readCommunityFreeChatDays(),
-    ]);
-    let facts = { grantedAt: null as string | null, excluded: false };
-    try {
-      if (community.chatId)
-        facts = await readCommunityClaimFacts(user.id, String(request.user.id), community.chatId);
-    } catch (err) {
-      request.log.error({ err }, '[community] entry query failed');
-      return reply.status(500).send(fail('INTERNAL', '查询奖励失败'));
+  app.get(
+    '/api/community/entry',
+    { preHandler: [requireTelegramIdentity] },
+    async (request, reply) => {
+      if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
+      const [community, user, rewardDays] = await Promise.all([
+        readOfficialCommunityConfig(),
+        getOrCreateDbUser(request.user),
+        readCommunityFreeChatDays(),
+      ]);
+      let facts = { grantedAt: null as string | null, excluded: false };
+      try {
+        if (community.chatId)
+          facts = await readCommunityClaimFacts(user.id, String(request.user.id), community.chatId);
+      } catch (err) {
+        request.log.error({ err }, '[community] entry query failed');
+        return reply.status(500).send(fail('INTERNAL', '查询奖励失败'));
+      }
+      return reply.send(
+        ok<CommunityEntryData>({
+          enabled: community.enabled && Boolean(community.chatId && community.startedAt),
+          title: community.title,
+          description: community.description,
+          reward_days: rewardDays,
+          telegram_url: community.url,
+          fallback_handle: community.handle,
+          claim_status: resolveCommunityClaimStatus(Boolean(facts.grantedAt), facts.excluded),
+          rewarded_at: facts.grantedAt,
+        })
+      );
     }
-    return reply.send(
-      ok<CommunityEntryData>({
-        enabled: community.enabled && Boolean(community.chatId && community.startedAt),
-        title: community.title,
-        description: community.description,
-        reward_days: rewardDays,
-        telegram_url: community.url,
-        fallback_handle: community.handle,
-        claim_status: resolveCommunityClaimStatus(Boolean(facts.grantedAt), facts.excluded),
-        rewarded_at: facts.grantedAt,
-      })
-    );
-  });
+  );
 }
 
 function registerCommunityVerify(app: FastifyInstance) {
   // @frontend-ready: true
   app.post(
     '/api/community/verify-membership',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireTelegramIdentity] },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
       const [community, rewardDays] = await Promise.all([

@@ -370,6 +370,8 @@ describe('bounded engineering Faro exporter', () => {
           source_measurement_version: 'page_mount_v1',
           net_type: 'other',
           tg_platform: 'android',
+          surface: 'telegram',
+          os: 'android',
           schema_version: '1',
           measurement_version: 'engineering_v1',
         },
@@ -699,7 +701,12 @@ describe('bounded engineering Faro exporter', () => {
     vi.resetModules();
     environment.launchParams.mockReturnValue({ tgWebAppPlatform: 'ios' });
     const dimensions = await import('./env-tags');
-    expect(dimensions.getMetricDimensions()).toEqual({ tg_platform: 'ios', net_type: '4g' });
+    expect(dimensions.getMetricDimensions()).toEqual({
+      tg_platform: 'ios',
+      net_type: '4g',
+      surface: 'telegram',
+      os: 'ios',
+    });
     expect(environment.setTag).not.toHaveBeenCalled();
     environment.launchParams.mockReturnValue({ tgWebAppPlatform: 'PRIVATE_PLATFORM' });
     vi.stubGlobal('navigator', { connection: { effectiveType: 'PRIVATE_NETWORK' } });
@@ -708,6 +715,8 @@ describe('bounded engineering Faro exporter', () => {
     expect(unknownDimensions.getMetricDimensions()).toEqual({
       tg_platform: 'unknown',
       net_type: 'unknown',
+      surface: 'telegram',
+      os: 'unknown',
     });
     expect(environment.setTag).not.toHaveBeenCalled();
     vi.stubGlobal('navigator', {

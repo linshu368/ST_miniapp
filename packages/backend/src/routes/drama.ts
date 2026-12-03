@@ -8,7 +8,7 @@ import { requestLogger } from '../lib/logger.js';
 import { pinStreamDramas, streamManifestWarmupTargets } from '../features/drama/stream.js';
 import { DramaPlaybackOptionsSchema, DramaPlayRequestSchema, ok, fail } from '@miniapp/shared';
 import type { GetDramaByIdData, GetDramasData } from '@miniapp/shared';
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 import { DramaRepository } from '../features/drama/repository.js';
 import { toDramaDetail, toDramaSummary } from '../features/drama/assemble.js';
 import { DramaSignedUrlCache } from '../features/drama/signed-url.js';
@@ -60,7 +60,7 @@ export default async function dramaRoutes(app: FastifyInstance) {
     }
   };
   const authenticate = (request: FastifyRequest, reply: FastifyReply) =>
-    measure(request, 'auth', () => requireTelegramAuth(request, reply));
+    measure(request, 'auth', () => requireProductAuth(request, reply));
   app.addHook('onResponse', async (request, reply) => {
     // onResponse 覆盖鉴权拒绝、无视频、查询错误与签名失败；不只记录成功路径。
     const timing = timings.get(request);

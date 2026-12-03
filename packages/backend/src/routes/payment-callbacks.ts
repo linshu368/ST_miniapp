@@ -7,6 +7,7 @@ import { reconcileWithGateway } from '../features/payment/usecases/PaymentSettle
 import { handleEpayNotification } from '../features/payment/usecases/EpayNotification.js';
 import { recordPaymentOperationEvent } from '../features/payment/usecases/PaymentOperationEvents.js';
 import { clientFetch } from '../platform/observability/fetch.js';
+import { getProductAuthConfig } from '../platform/runtime-config.js';
 
 const fetch = clientFetch('payment.callback_forward', 'http');
 
@@ -18,6 +19,21 @@ export function registerPaymentCallbacks(
   }
 ) {
   const { orders, gateway } = deps;
+  // @frontend-ready: true — return only restores the owned order page; it never settles an order.
+  app.get('/api/payment/return/web', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    reply.header('Referrer-Policy', 'no-referrer');
+    const config = getProductAuthConfig();
+    if (!config.origins.includes(config.webOrigin))
+      return reply.status(503).type('text/plain').send('Web return unavailable');
+    const query = request.query as { order_id?: unknown; out_trade_no?: unknown };
+    const candidate = query.order_id ?? query.out_trade_no;
+    const path =
+      typeof candidate === 'string' && isSafePaymentOrderId(candidate)
+        ? `/profile/recharge/${encodeURIComponent(candidate)}?payment=returned`
+        : '/profile/orders?payment=returned';
+    return reply.code(303).redirect(new URL(path, config.webOrigin).toString());
+  });
   // @frontend-ready: false -- provider GET callback; no user session, verified MD5 and order identity.
   app.get('/api/payment/notify/ttzf', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');

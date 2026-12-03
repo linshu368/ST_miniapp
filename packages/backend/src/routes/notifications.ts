@@ -22,7 +22,7 @@ import {
   selectUnreadIds,
 } from '../lib/notification-scope.js';
 import { getOrCreateDbUser } from '../lib/user.js';
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const READ_ID_LIMIT = 20;
@@ -46,7 +46,23 @@ interface NotificationRow {
 
 export default async function notificationRoutes(app: FastifyInstance) {
   // @frontend-ready: true
-  app.get('/api/notifications', { preHandler: [requireTelegramAuth] }, async (request, reply) => {
+  registerNotificationList(app);
+
+  // @frontend-ready: true
+  registerNotificationUnread(app);
+
+  // @frontend-ready: true
+  // 打开列表不能批量已读。写入目标只有两种：显式 ids，或玩家点「全部已读」时的 scope + all。
+  // 重复调用只保持已读。
+  registerNotificationRead(app);
+
+  // @frontend-ready: true
+  registerNotificationDetail(app);
+}
+
+function registerNotificationList(app: FastifyInstance) {
+  // @frontend-ready: true
+  app.get('/api/notifications', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
     const query = request.query as { scope?: string; cursor?: string };
     const scope = query.scope === undefined ? 'official' : parseNotificationScope(query.scope);
@@ -89,11 +105,13 @@ export default async function notificationRoutes(app: FastifyInstance) {
       })
     );
   });
+}
 
+function registerNotificationUnread(app: FastifyInstance) {
   // @frontend-ready: true
   app.get(
     '/api/notifications/unread-count',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
       const user = await getOrCreateDbUser(request.user);
@@ -106,13 +124,13 @@ export default async function notificationRoutes(app: FastifyInstance) {
       );
     }
   );
+}
 
+function registerNotificationRead(app: FastifyInstance) {
   // @frontend-ready: true
-  // 打开列表不能批量已读。写入目标只有两种：显式 ids，或玩家点「全部已读」时的 scope + all。
-  // 重复调用只保持已读。
   app.post(
     '/api/notifications/read',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
       const body = (request.body ?? {}) as MarkNotificationsReadRequest;
@@ -144,11 +162,13 @@ export default async function notificationRoutes(app: FastifyInstance) {
       return reply.send(ok<MarkNotificationsReadData>({ marked: visibleIds.length }));
     }
   );
+}
 
+function registerNotificationDetail(app: FastifyInstance) {
   // @frontend-ready: true
   app.get(
     '/api/notifications/:id',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
       const { id } = request.params as { id: string };

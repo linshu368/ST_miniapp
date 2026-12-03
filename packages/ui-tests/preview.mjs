@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 
 // Stable ports let MCP, manual preview and the saved tests share documented entry points.
 const testMode = process.argv.includes('--test');
+const webMode = process.argv.includes('--web');
 const appPort = testMode
   ? Number(process.env.ST_UI_TEST_APP_PORT ?? '3130')
   : Number(process.env.ST_UI_APP_PORT ?? '3120');
@@ -76,6 +77,7 @@ try {
     NEXT_PUBLIC_API_URL: `http://127.0.0.1:${apiPort}`,
     NEXT_PUBLIC_DEFAULT_USER_AVATAR_URL: `http://127.0.0.1:${apiPort}/assets/scene.svg`,
     NEXT_PUBLIC_SENTRY_DSN: '',
+    NEXT_PUBLIC_GRAFANA_ENABLED: 'false',
     SENTRY_AUTH_TOKEN: '',
     SENTRY_DSN: '',
     NEXT_TELEMETRY_DISABLED: '1',
@@ -103,7 +105,18 @@ try {
   }
   start(['exec', 'tsx', 'fixtures/server.ts'], resolve(root, 'packages/ui-tests'));
   start(
-    ['exec', 'next', 'dev', '--port', String(appPort), '--hostname', '127.0.0.1'],
+    webMode
+      ? [
+          'exec',
+          'vite',
+          '--config',
+          'vite.web.config.ts',
+          '--port',
+          String(appPort),
+          '--host',
+          '127.0.0.1',
+        ]
+      : ['exec', 'next', 'dev', '--port', String(appPort), '--hostname', '127.0.0.1'],
     resolve(root, 'packages/frontend')
   );
   console.log(

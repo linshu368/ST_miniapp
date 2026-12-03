@@ -109,9 +109,19 @@ describe('backend Sentry request correlation', () => {
     });
     expect(JSON.stringify(log)).not.toContain('private');
   });
-  it('extracts the request id as the only correlation key', () => {
+  it('extracts the request id and low-cardinality clientSurface as correlation keys', () => {
     expect(getRequestTelemetryContext(request())).toEqual({
       requestId: 'request-1',
+      clientSurface: 'unknown',
+    });
+    expect(
+      getRequestTelemetryContext({
+        ...request(),
+        headers: { 'x-client-surface': 'web' },
+      } as unknown as FastifyRequest)
+    ).toEqual({
+      requestId: 'request-1',
+      clientSurface: 'web',
     });
   });
 });

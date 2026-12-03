@@ -26,7 +26,7 @@ import type {
   PatchVoiceConfigData,
   PatchVoiceConfigRequest,
 } from '@miniapp/shared';
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { requestLogger } from '../lib/logger.js';
 import { config } from '../platform/config.js';
@@ -80,7 +80,7 @@ export default async function voiceRoutes(app: FastifyInstance) {
   // ── 用户级语音偏好 ────────────────────────────────────────────────────────
 
   // @frontend-ready: true
-  app.get('/api/v1/voice/config', { preHandler: [requireTelegramAuth] }, async (request, reply) => {
+  app.get('/api/v1/voice/config', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 
     const dbUser = await getOrCreateDbUser(request.user);
@@ -143,7 +143,7 @@ export default async function voiceRoutes(app: FastifyInstance) {
   // @frontend-ready: true
   app.patch(
     '/api/v1/voice/config',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 
@@ -237,7 +237,7 @@ export default async function voiceRoutes(app: FastifyInstance) {
   // @frontend-ready: true
   app.get(
     '/api/v1/conversations/:sessionId/voice',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 
@@ -274,7 +274,7 @@ export default async function voiceRoutes(app: FastifyInstance) {
   // @frontend-ready: true
   app.post(
     '/api/v1/conversations/:sessionId/messages/:messageId/voice',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 

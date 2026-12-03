@@ -18,6 +18,8 @@
 
 ## 0. 落位卡（最短版本，必须记住）
 
+2026-11-29 Web/H5 候选：Telegram 根用户仍由 `app_core.ensure_user` 写入；邮箱主体只由受限的 `app_core.issue_email_session` 在同一事务中建立根 UUID、身份和会话。邮箱根用户允许 `tg_id = null`，不伪造 Telegram ID、不领取 Telegram 注册赠送。对应的两份 `20261129_product_*_auth.sql` 尚未在 TEST/生产执行；远端现状以目标环境 shape 采集为准。表的落位与生命周期见 registry，发布门禁见 `docs/web-h5-release.md`。
+
 1. 每张表有且只有一组坐标：**业务域（schema）× 数据性质（M/O/J/D/C/S/E）**，登记在 `registry.yaml`。
 2. 新字段先判性质（§1.2），再找同域、同性质、同写入模块的表。性质、写入模块、写入时机、生命周期有一项不同，就**不进这张表**，改建旁表或子表。
 3. **钱只进 `billing`**：

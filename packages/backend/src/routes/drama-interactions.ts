@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { CreateDramaCommentSchema, SetDramaLikeSchema, fail, ok } from '@miniapp/shared';
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { requestLogger } from '../lib/logger.js';
 import { DramaInteractionRepository, decodeCommentCursor } from '../features/drama/interactions.js';
@@ -48,7 +48,7 @@ export default async function dramaInteractionRoutes(app: FastifyInstance) {
         );
       }
     };
-  const options = { preHandler: [requireTelegramAuth] };
+  const options = { preHandler: [requireProductAuth] };
 
   // @frontend-ready: true — current drama counts and viewer like state
   app.get(

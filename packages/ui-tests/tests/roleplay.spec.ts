@@ -14,7 +14,7 @@ import {
 async function selectColdRecommendation(page: Page) {
   await page.addInitScript(() =>
     sessionStorage.setItem(
-      'miniapp:roleplay-discovery:v1:local-browser',
+      'miniapp:roleplay-discovery:v1:telegram:70000000-0000-4000-8000-000000000001',
       JSON.stringify({ sort: 'recommended', query: '', favoritesOnly: false })
     )
   );
@@ -122,6 +122,7 @@ test('@roleplay @layout 浏览角色时栏目固定，进聊天后可返回', as
 test('@roleplay @character-cover @layout 角色封面全屏放大、还原并回到原详情继续对话', async ({
   page,
   preview,
+  hasTouch,
 }) => {
   await openRecommendedLobby(page);
   await page.getByRole('button', { name: '查看 林间旅人 的详情', exact: true }).click();
@@ -205,11 +206,15 @@ test('@roleplay @character-cover @layout 角色封面全屏放大、还原并回
       .catch(() => {});
     await cdp.detach();
   }
-  await page.touchscreen.tap(x, y);
-  await page.touchscreen.tap(x, y);
+  if (hasTouch) {
+    await page.touchscreen.tap(x, y);
+    await page.touchscreen.tap(x, y);
+  } else await page.mouse.dblclick(x, y);
   await expect.poll(async () => Math.abs((await width()) - originalWidth)).toBeLessThanOrEqual(1);
-  await page.touchscreen.tap(x, y);
-  await page.touchscreen.tap(x, y);
+  if (hasTouch) {
+    await page.touchscreen.tap(x, y);
+    await page.touchscreen.tap(x, y);
+  } else await page.mouse.dblclick(x, y);
   await expect.poll(width).toBeGreaterThan(originalWidth * 1.5);
   await viewer.getByRole('button', { name: '关闭大图', exact: true }).click();
   await expect(viewer).not.toBeVisible();
@@ -308,8 +313,9 @@ test('@navigation @layout 五入口跨模块保持统一，末项与操作条不
       };
     });
     const size = page.viewportSize()!;
-    expect(metrics.x).toBeCloseTo(0, 0);
-    expect(metrics.width).toBeCloseTo(size.width, 0);
+    const expectedWidth = Math.min(size.width, 512);
+    expect(metrics.x).toBeCloseTo((size.width - expectedWidth) / 2, 0);
+    expect(metrics.width).toBeCloseTo(expectedWidth, 0);
     expect(metrics.height).toBeCloseTo(66, 0);
     expect(metrics.y + metrics.height).toBeCloseTo(size.height, 0);
     const appearance = {
@@ -715,10 +721,8 @@ test.describe('初始 HTML 框架', () => {
       await page.goto(path);
       await expect(page.locator('[data-startup-shell]')).toBeVisible();
       if (path === '/watch') {
-        // 放映是剧场的全屏子页：不画底栏，只给返回剧场。
+        // The retired fullscreen URL keeps its original shell without the bottom bar.
         await expect(page.getByRole('navigation', { name: '主导航' })).toHaveCount(0);
-        await expect(page.getByRole('link', { name: '返回剧场', exact: true })).toBeVisible();
-        await expect(page.getByText('加载中', { exact: true })).toHaveCount(0);
       } else {
         await expect(page.getByRole('navigation', { name: '主导航' })).toBeVisible();
         await expect(page.getByRole('link', { name: '小说', exact: true })).toBeVisible();
@@ -731,10 +735,8 @@ test.describe('初始 HTML 框架', () => {
         await expect(page.getByRole('heading', { name: '对话', exact: true })).toBeVisible();
         await expect(page.getByLabel('加载中', { exact: true })).toBeVisible();
       }
-      if (path === '/dramas') {
-        await expect(page.getByRole('navigation', { name: '短剧栏目' })).toBeVisible();
-        await expect(page.getByRole('button', { name: '搜索短剧' })).toBeVisible();
-        await expect(page.getByLabel('短剧加载中', { exact: true })).toBeVisible();
+      if (path === '/dramas' || path === '/watch') {
+        await expect(page.getByRole('status')).toContainText('好戏筹备中，敬请期待');
       }
       expect((await preview.state()).requests).toEqual([]);
       await expectMobileLayout(page);
@@ -771,9 +773,11 @@ test('@startup 原生 ready 不等待 Next 启动 JS，恢复下载后仍能进�
     await route.continue();
   });
   try {
-    await page.goto('/watch#tgWebAppVersion=9.6&tgWebAppPlatform=android', { waitUntil: 'commit' });
-    await expect(page.getByRole('heading', { name: '推荐', exact: true })).toBeVisible();
-    await expect(page.getByRole('link', { name: '返回剧场', exact: true })).toBeVisible();
+    await page.goto('/characters#tgWebAppVersion=9.6&tgWebAppPlatform=android', {
+      waitUntil: 'commit',
+    });
+    await expect(page.getByLabel('加载中', { exact: true })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: '主导航' })).toBeVisible();
     await expect
       .poll(() =>
         page.evaluate(
@@ -789,27 +793,27 @@ test('@startup 原生 ready 不等待 Next 启动 JS，恢复下载后仍能进�
       )
     ).toBe(1);
     await preview.screenshot('启动JS阻塞时框架已展示');
-    await page.getByRole('link', { name: '返回剧场', exact: true }).click();
+    await page.getByRole('link', { name: '剧场', exact: true }).click();
     await expect(page).toHaveURL(
-      `${previewAppUrl}/watch#tgWebAppVersion=9.6&tgWebAppPlatform=android`
+      `${previewAppUrl}/characters#tgWebAppVersion=9.6&tgWebAppPlatform=android`
     );
   } finally {
     release();
   }
   // Normal browser API fixtures do not provide Telegram's full native SDK. Remove
   // launch metadata after the isolated bridge assertion, then exercise normal content.
-  await page.evaluate(() => history.replaceState(history.state, '', '/watch'));
+  await page.evaluate(() => history.replaceState(history.state, '', '/characters'));
   await expect
-    .poll(async () => (await preview.state()).requests.some((r) => r.path === '/api/dramas'))
+    .poll(async () => (await preview.state()).requests.some((r) => r.path === '/api/characters'))
     .toBe(true);
   expect(
     await page.evaluate(
       () => (window as Window & { __readyNotifications?: number }).__readyNotifications
     )
   ).toBe(1);
-  await page.getByRole('link', { name: '返回剧场', exact: true }).click();
+  await page.getByRole('link', { name: '剧场', exact: true }).click();
   await expect(page).toHaveURL(`${previewAppUrl}/dramas`);
-  await expect(page.getByRole('button', { name: '搜索短剧', exact: true })).toBeVisible();
+  await expect(page.getByRole('status')).toContainText('好戏筹备中，敬请期待');
 });
 
 test('@startup @navigation 冷启动 / 落到角色大厅，Telegram 启动参数随跳转保留', async ({
@@ -956,10 +960,13 @@ for (const landing of ['characters', 'chats'] as const) {
       `${previewAppUrl}/${landing}?startapp=inv_Abcd1234&campaign=fixture#section=story`
     );
     await expect(page.locator('[data-main-content]')).toBeVisible();
-    await expect.poll(() => inviteCodes).toEqual(['Abcd1234']);
+    // A plain browser query cannot prove a Telegram invitation. Preserve it for a
+    // future verified Mini App launch, without binding the browser account.
+    expect(inviteCodes).toEqual([]);
     await expect
-      .poll(() => page.evaluate(() => sessionStorage.getItem('invite_bind_done')))
-      .toBe('1');
+      .poll(() => page.evaluate(() => sessionStorage.getItem('invite_bind_pending')))
+      .toBe('Abcd1234');
+    expect(await page.evaluate(() => sessionStorage.getItem('invite_bind_done'))).toBeNull();
     expect(documents).toEqual(['/']);
     expect(rsc).not.toContain(`/${landing}`);
     expect(errors.filter((error) => /hydrat|did not match|server html/i.test(error))).toEqual([]);
@@ -1196,7 +1203,11 @@ test('@roleplay @lobby-rotation 深处角色试聊后还原原卡的屏幕位置
   await page.getByRole('button', { name: /继续对话|开始对话|开始聊天|接着聊/ }).click();
   await expect(page.getByRole('textbox', { name: '输入消息' })).toBeVisible();
   const saved = await page.evaluate(() => {
-    const s = JSON.parse(sessionStorage.getItem('miniapp:lobby-return:v2:local-browser') ?? 'null');
+    const s = JSON.parse(
+      sessionStorage.getItem(
+        'miniapp:lobby-return:v2:telegram:70000000-0000-4000-8000-000000000001'
+      ) ?? 'null'
+    );
     return s && { top: s.anchorViewportTop, y: s.scrollY };
   });
   phase = 'return';
@@ -1294,7 +1305,11 @@ test('@roleplay @lobby-rotation 冷推荐只取首12张，继续下滑再读取�
   let fullReads = 0;
   page.on('request', (request) => {
     const u = new URL(request.url());
-    if (u.pathname === '/api/lobby-characters' && !u.searchParams.has('limit')) fullReads++;
+    if (
+      ['/api/lobby-characters', '/api/characters'].includes(u.pathname) &&
+      !u.searchParams.has('limit')
+    )
+      fullReads++;
   });
   const firstBatch = page.waitForResponse(
     (r) =>
@@ -1334,15 +1349,20 @@ test('@roleplay @lobby-rotation 公共前12先展示后，个人批次迟到不�
   const other = (await (await post('refresh', first.batch_id)).json()).data;
   expect(other.head_ids[0]).not.toBe(IDS.character);
   let changedPublic = false;
-  await page.route('**/api/lobby-characters?sort=recommended&limit=12', async (route) => {
-    if (!changedPublic) {
-      await route.continue();
-      return;
+  await page.route(
+    /\/api\/(?:lobby-characters|characters)\?sort=recommended&limit=12$/,
+    async (route) => {
+      if (!changedPublic) {
+        await route.continue();
+        return;
+      }
+      const catalogue = (await (await request.get(previewApiUrl + '/api/characters')).json()).data
+        .characters;
+      await route.fulfill({
+        json: { success: true, data: { characters: catalogue.slice(12, 24) } },
+      });
     }
-    const catalogue = (await (await request.get(previewApiUrl + '/api/characters')).json()).data
-      .characters;
-    await route.fulfill({ json: { success: true, data: { characters: catalogue.slice(12, 24) } } });
-  });
+  );
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
@@ -1354,14 +1374,16 @@ test('@roleplay @lobby-rotation 公共前12先展示后，个人批次迟到不�
   const reads: string[] = [];
   page.on('request', (r) => {
     const u = new URL(r.url());
-    if (u.pathname === '/api/lobby-characters') reads.push(u.search);
+    if (['/api/lobby-characters', '/api/characters'].includes(u.pathname)) reads.push(u.search);
   });
   await page.goto('/characters');
   const anchor = page.locator('[data-lobby-character-id]').first();
   try {
     await expect(anchor).toHaveAttribute('data-lobby-character-id', IDS.character);
     expect(reads.length).toBeGreaterThan(0);
-    expect(reads.every((search) => new URLSearchParams(search).get('limit') === '12')).toBe(true);
+    // A desktop can fit the entire head above the fold and immediately request
+    // its tail. The first public read must still be the bounded twelve-card head.
+    expect(new URLSearchParams(reads[0]).get('limit')).toBe('12');
   } finally {
     release();
   }
@@ -1371,13 +1393,16 @@ test('@roleplay @lobby-rotation 公共前12先展示后，个人批次迟到不�
       page.evaluate(
         () =>
           JSON.parse(
-            localStorage.getItem('miniapp:lobby-recommendation:v1:local-browser') ?? 'null'
+            localStorage.getItem(
+              'miniapp:lobby-recommendation:v1:telegram:70000000-0000-4000-8000-000000000001'
+            ) ?? 'null'
           )?.data?.batch_id
       )
     )
     .toBe(other.batch_id);
   await expect(anchor).toHaveAttribute('data-lobby-character-id', IDS.character);
-  const sixth = page.getByRole('button', { name: '查看 故事旅人 6 的详情', exact: true });
+  const index = page.viewportSize()!.width >= 768 ? 12 : 6;
+  const sixth = page.getByRole('button', { name: `查看 故事旅人 ${index} 的详情`, exact: true });
   await sixth.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
   expect(await page.evaluate(() => scrollY)).toBeGreaterThan(100);
   const top = await clickAndReadScreenY(sixth);
@@ -1412,7 +1437,10 @@ for (const removeCount of [1, 12]) {
     const checks: string[] = [];
     page.on('request', (r) => {
       const u = new URL(r.url());
-      if (u.pathname === '/api/lobby-characters' && u.searchParams.has('ids'))
+      if (
+        ['/api/lobby-characters', '/api/characters'].includes(u.pathname) &&
+        u.searchParams.has('ids')
+      )
         checks.push(u.search);
     });
     await page.goto('/characters');
@@ -1558,7 +1586,8 @@ test('@lobby-perf 冷推荐与试聊返回的可点时刻及传输量', async ({
     const url = new URL(request.url);
     if (request.method === 'OPTIONS' || !url.pathname.startsWith('/api/')) return;
     const rank =
-      url.pathname === '/api/lobby-characters' || url.pathname === '/api/characters/recommendation';
+      ['/api/lobby-characters', '/api/characters'].includes(url.pathname) ||
+      url.pathname === '/api/characters/recommendation';
     reads.set(requestId, {
       phase,
       rank,

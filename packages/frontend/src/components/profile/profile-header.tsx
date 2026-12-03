@@ -6,6 +6,7 @@ import { Bell, Crown, Moon, Sun } from 'lucide-react';
 import { ProfileAvatar } from '@/components/profile/profile-avatar';
 import { useThemeStore } from '@/stores/theme-store';
 import { useUserProfileStore } from '@/stores/user-profile-store';
+import { useProductAuth } from '@/lib/auth/session';
 
 const ICON_BUTTON =
   'relative grid size-11 shrink-0 place-items-center rounded-full bg-secondary text-muted-foreground transition hover:bg-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:bg-white/[0.04] dark:text-[#bcb2bb] dark:hover:bg-white/[0.08]';
@@ -37,6 +38,7 @@ export function ProfileHeader({
   hasUnread: boolean;
 }) {
   const displayName = useUserProfileStore((s) => s.displayName);
+  const account = useProductAuth((s) => s.session);
   const photoUrl = useUserProfileStore((s) => s.photoUrl);
 
   return (
@@ -53,7 +55,7 @@ export function ProfileHeader({
             </span>
           ) : null}
           <p className="truncate text-[11px] tabular-nums text-muted-foreground">
-            ID · {userId ?? '未连接'}
+            ID · {userId ?? account?.userId ?? '未连接'}
           </p>
         </div>
       </div>

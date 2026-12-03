@@ -12,7 +12,7 @@ import {
   fail,
   ok,
 } from '@miniapp/shared';
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { requestLogger } from '../lib/logger.js';
 import { DramaSurveyRepository } from '../features/drama-survey/repository.js';
@@ -84,19 +84,19 @@ export default async function dramaSurveyRoutes(app: FastifyInstance) {
   }
 
   // @frontend-ready: true — 本机有过有效观看、聊满 4 轮、本地未答过时才查一次。
-  app.get('/api/v1/drama-survey', { preHandler: [requireTelegramAuth] }, (request, reply) =>
+  app.get('/api/v1/drama-survey', { preHandler: [requireProductAuth] }, (request, reply) =>
     handle('status', request, reply)
   );
   // @frontend-ready: true — 提交即发奖；重复提交返回 already_rewarded，不重复发。
   app.post(
     '/api/v1/drama-survey',
-    { preHandler: [requireTelegramAuth], bodyLimit: 4096 },
+    { preHandler: [requireProductAuth], bodyLimit: 4096 },
     (request, reply) => handle('submit', request, reply)
   );
   // @frontend-ready: true — 叉掉只记录用于算回答率，失败不影响前端关闭。
   app.post(
     '/api/v1/drama-survey/dismiss',
-    { preHandler: [requireTelegramAuth], bodyLimit: 1024 },
+    { preHandler: [requireProductAuth], bodyLimit: 1024 },
     (request, reply) => handle('dismiss', request, reply)
   );
 }

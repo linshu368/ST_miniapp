@@ -35,7 +35,9 @@
     "format:check": "prettier --check .",
     "prepare": "husky",
     "test:lobby-ranking": "pnpm --filter @miniapp/backend test:lobby-ranking",
-    "admin": "node packages/admin-cli/bin/mijing-admin.mjs"
+    "admin": "node packages/admin-cli/bin/mijing-admin.mjs",
+    "preview:ui:web": "pnpm --filter @miniapp/ui-tests preview:web",
+    "test:ui:web": "pnpm --filter @miniapp/ui-tests test:ui:web"
   },
   "engines": {
     "node": ">=22",

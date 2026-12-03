@@ -2,7 +2,7 @@ import { FastifyInstance } from 'fastify';
 import { fail, ok } from '@miniapp/shared';
 import type { GetVipStatusData, MarkVipEntryViewedData } from '@miniapp/shared';
 
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { requestLogger } from '../lib/logger.js';
 import { readVipBenefits, VipStatusService } from '../features/vip/vip-status.js';
@@ -11,7 +11,7 @@ export default async function vipRoutes(app: FastifyInstance) {
   const vip = new VipStatusService();
 
   // @frontend-ready: true
-  app.get('/api/vip/status', { preHandler: [requireTelegramAuth] }, async (request, reply) => {
+  app.get('/api/vip/status', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
     const dbUser = await getOrCreateDbUser(request.user);
     const log = requestLogger(request.log, 'vip');
@@ -25,7 +25,7 @@ export default async function vipRoutes(app: FastifyInstance) {
   // @frontend-ready: true
   app.post(
     '/api/vip/entry-viewed',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
       const dbUser = await getOrCreateDbUser(request.user);

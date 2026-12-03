@@ -1,0 +1,190 @@
+import Fastify from 'fastify';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({ read: vi.fn(), telegram: vi.fn(), revoke: vi.fn() }));
+vi.mock('./repository.js', () => ({ readProductSession: mocks.read, revokeSession: mocks.revoke }));
+vi.mock('../../middleware/auth.js', () => ({
+  requireTelegramAuth: mocks.telegram,
+  optionalTelegramAuth: vi.fn(async () => {}),
+}));
+vi.mock('../../platform/runtime-config.js', () => ({
+  getProductAuthConfig: () => ({
+    emailEnabled: true,
+    origins: ['https://web.example.invalid'],
+    reservedEmails: [],
+  }),
+}));
+import { ProductAuthError } from './types.js';
+import {
+  requireProductAuth,
+  optionalProductAuth,
+  requireTelegramIdentity,
+} from '../../middleware/product-auth.js';
+import { sessionCookie } from './settings.js';
+
+const cookie = `__Host-st_session=${'a'.repeat(43)}`;
+async function appFor(optional = false) {
+  const app = Fastify();
+  app.route({
+    method: ['GET', 'POST'],
+    url: '/private',
+    preHandler: [optional ? optionalProductAuth : requireProductAuth],
+    handler: async (request) => ({ user: request.user ?? null }),
+  });
+  return app;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.read.mockResolvedValue({
+    businessUserId: '10000000-0000-4000-8000-000000000001',
+    createdAt: '2026-11-29T00:00:00Z',
+    authSubject: 'subject',
+    method: 'email',
+  });
+  mocks.telegram.mockImplementation(async (_request, reply) =>
+    reply.status(401).send({ rejected: true })
+  );
+});
+
+describe('product identity guard', () => {
+  it('uses the signed Telegram guard unchanged when there is no cookie', async () => {
+    const app = await appFor();
+    try {
+      expect((await app.inject('/private')).statusCode).toBe(401);
+      expect(mocks.telegram).toHaveBeenCalledOnce();
+      expect(mocks.read).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+    }
+  });
+  it('resolves a cookie to an email UUID without inventing a Telegram ID', async () => {
+    const app = await appFor();
+    try {
+      const response = await app.inject({ url: '/private', headers: { cookie } });
+      expect(response.statusCode).toBe(200);
+      expect(response.json().user.businessUserId).toBe('10000000-0000-4000-8000-000000000001');
+      expect(response.json().user.id).toBeUndefined();
+      expect(response.headers['cache-control']).toBe('private, no-store');
+    } finally {
+      await app.close();
+    }
+  });
+  it('rejects mixed credentials before reading either identity', async () => {
+    const app = await appFor();
+    try {
+      expect(
+        (await app.inject({ url: '/private', headers: { cookie, 'x-init-data': 'synthetic' } }))
+          .statusCode
+      ).toBe(400);
+      expect(mocks.read).not.toHaveBeenCalled();
+      expect(mocks.telegram).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+    }
+  });
+  it.each([undefined, 'https://attacker.example.invalid', 'null'])(
+    'rejects cookie writes from %s',
+    async (origin) => {
+      const app = await appFor();
+      try {
+        expect(
+          (
+            await app.inject({
+              method: 'POST',
+              url: '/private',
+              headers: { cookie, ...(origin ? { origin } : {}) },
+            })
+          ).statusCode
+        ).toBe(403);
+        expect(mocks.read).not.toHaveBeenCalled();
+      } finally {
+        await app.close();
+      }
+    }
+  );
+  it('allows a cookie write only from the configured exact product origin', async () => {
+    const app = await appFor();
+    try {
+      expect(
+        (
+          await app.inject({
+            method: 'POST',
+            url: '/private',
+            headers: { cookie, origin: 'https://web.example.invalid' },
+          })
+        ).statusCode
+      ).toBe(200);
+    } finally {
+      await app.close();
+    }
+  });
+  it('distinguishes an expired session from a dependency outage', async () => {
+    const app = await appFor();
+    try {
+      mocks.read.mockResolvedValueOnce(null);
+      expect((await app.inject({ url: '/private', headers: { cookie } })).statusCode).toBe(401);
+      mocks.read.mockRejectedValueOnce(
+        new ProductAuthError(503, 'AUTH_DEPENDENCY_UNAVAILABLE', 'unavailable')
+      );
+      expect((await app.inject({ url: '/private', headers: { cookie } })).statusCode).toBe(503);
+    } finally {
+      await app.close();
+    }
+  });
+  it('allows optional anonymous reads, but does not downgrade invalid credentials to anonymous', async () => {
+    const app = await appFor(true);
+    try {
+      expect((await app.inject('/private')).json()).toEqual({ user: null });
+      mocks.read.mockResolvedValueOnce(null);
+      expect((await app.inject({ url: '/private', headers: { cookie } })).statusCode).toBe(401);
+    } finally {
+      await app.close();
+    }
+  });
+  it('uses a host-only secure HttpOnly cookie and clears it with identical scope', () => {
+    expect(sessionCookie('value')).toContain(
+      'Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=604800'
+    );
+    expect(sessionCookie('', true)).toContain('Max-Age=0');
+    expect(sessionCookie('value')).not.toContain('Domain=');
+  });
+  it.each(['__Host-st_session=invalid', `${cookie}; ${cookie}`, '__Host-st_session='])(
+    'rejects malformed or duplicate session cookies without fallback: %s',
+    async (value) => {
+      const app = await appFor(true);
+      try {
+        expect((await app.inject({ url: '/private', headers: { cookie: value } })).statusCode).toBe(
+          401
+        );
+        expect(mocks.telegram).not.toHaveBeenCalled();
+        expect(mocks.read).not.toHaveBeenCalled();
+      } finally {
+        await app.close();
+      }
+    }
+  );
+  it('restricts Telegram evidence to a trusted Telegram identity, including OIDC sessions', async () => {
+    const app = Fastify();
+    app.get('/telegram-only', { preHandler: [requireTelegramIdentity] }, async () => ({
+      ok: true,
+    }));
+    try {
+      const denied = await app.inject({ url: '/telegram-only', headers: { cookie } });
+      expect(denied.statusCode).toBe(403);
+      expect(denied.json().error.code).toBe('TELEGRAM_IDENTITY_REQUIRED');
+      mocks.read.mockResolvedValueOnce({
+        businessUserId: '10000000-0000-4000-8000-000000000001',
+        createdAt: '2026-11-29T00:00:00Z',
+        method: 'telegram',
+        id: 123,
+        first_name: 'Fixture',
+      });
+      expect((await app.inject({ url: '/telegram-only', headers: { cookie } })).statusCode).toBe(
+        200
+      );
+    } finally {
+      await app.close();
+    }
+  });
+});

@@ -24,7 +24,7 @@ import {
   safeTextPostprocessError,
   TextPostprocessRequestError,
 } from '../features/text-postprocess/errors.js';
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 
 const REQUEST_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -43,7 +43,7 @@ export default async function textPostprocessRoutes(app: FastifyInstance) {
   // @frontend-ready: true
   app.post(
     '/api/v1/text-postprocess/versions',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
       const parsed = ReadTextPostprocessVersionsRequestSchema.safeParse(request.body);

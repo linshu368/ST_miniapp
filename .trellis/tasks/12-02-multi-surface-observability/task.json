@@ -1,0 +1,104 @@
+{
+  "id": "multi-surface-observability",
+  "name": "multi-surface-observability",
+  "title": "多端与多身份观测字段改造（Grafana/Sentry/日志）",
+  "description": "为 Grafana/Faro、Sentry 与后端 Pino 日志系统统一接入 client_surface 与 auth_method 维度，兼容多身份并支持后续新端自动扩展",
+  "status": "in_progress",
+  "dev_type": "feature",
+  "scope": "cross-layer",
+  "package": "shared",
+  "priority": "P2",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-12-02",
+  "completedAt": null,
+  "branch": "feat_web_android",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/src/api/client-policy.ts",
+    "packages/backend/src/platform/observability/business-context.ts",
+    "packages/backend/src/platform/observability/http.ts",
+    "packages/backend/src/platform/observability/sentry.ts",
+    "packages/backend/src/middleware/auth.ts",
+    "packages/backend/src/middleware/product-auth.ts",
+    "packages/backend/src/lib/cors.ts",
+    "packages/frontend/src/lib/perf/env-tags.ts",
+    "packages/frontend/src/lib/perf/grafana-schema.ts",
+    "packages/frontend/src/lib/sentry/initialize.ts",
+    "packages/frontend/src/lib/sentry/client.ts",
+    "packages/frontend/src/components/auth/product-auth-gate.tsx",
+    "packages/frontend/src/lib/api/client.ts"
+  ],
+  "notes": "不修改现有 docs/grafana/*.json 看板与数据库表；复用 CLIENT_SURFACES 作为单一真源保证后续新端自动同步。",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "backend.infrastructure.runtime-data-security",
+        "frontend.infrastructure.client-ui-foundation",
+        "shared.infrastructure.database-environment"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "仅在现有内存日志/Sentry/Faro 埋点与请求头中附加低基数枚举维度（client_surface、auth_method、os），不新增网络请求、阻塞渲染或数据库查询，不影响移动端页面加载与接口 P95。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "Backend HTTP 终态日志与 ALS 业务上下文统一补充 client_surface 与 auth_method",
+        "Backend/Frontend Sentry 与 Frontend Faro 统一接入 surface/client_surface、os 与 auth_method 标签"
+      ],
+      "integration_points": [
+        "packages/backend/src/platform/observability/business-context.ts（safeBusinessFields、withoutBusinessIds）",
+        "packages/backend/src/platform/observability/http.ts（onRequest 解析 client_surface）",
+        "packages/backend/src/middleware/auth.ts 与 product-auth.ts（绑定 auth_method 与多身份上下文）",
+        "packages/backend/src/platform/observability/sentry.ts 与 packages/frontend/src/lib/sentry/{initialize,client}.ts"
+      ],
+      "events": [
+        {
+          "event": "operation.terminal",
+          "operation": "http.request",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "timed_out", "interrupted", "unknown"],
+          "fields": [
+            "client_surface",
+            "auth_method",
+            "user_id",
+            "telegram_user_id",
+            "http_status",
+            "duration_ms",
+            "request_id",
+            "trace_id"
+          ]
+        }
+      ],
+      "failure_paths": [
+        "非法或缺失 X-Client-Surface 请求头按推断规则回落或归一化为 unknown，不抛异常、不产生高基数标签",
+        "邮箱账号无 telegram_user_id 时不写伪值，Sentry/日志使用内部 user_id UUID 并跳过 telegram_user_id",
+        "Sentry/Faro 未启用或异常时静默吞错，不阻断业务请求"
+      ],
+      "correlation": "复用现有 ALS ObservationContext（request_id/trace_id/span_id）与前后端 X-Request-Id/sentry-trace 关联",
+      "redaction": "client_surface 与 auth_method 严格按白名单校验；邮箱明文、Cookie、initData、Token 严禁入日志与 Sentry；withoutBusinessIds 继续剥离 user_id 与 telegram_user_id",
+      "alerting": "不新增日志存储与告警规则，复用现有默认关闭与脱敏管线",
+      "verification": [
+        "运行 pnpm lint:backend-logging 与 backend observability/auth 单测",
+        "运行 frontend perf/grafana/sentry 单测与 pnpm -r typecheck"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "纯可观测性埋点与日志维度扩展（Grafana/Faro、Sentry、Pino），不改变任何页面、路由、TabBar 或用户可见功能入口。"
+    }
+  }
+}

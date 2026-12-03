@@ -1,0 +1,149 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import {
+  EmailCredentialsSchema,
+  EmailRegistrationSchema,
+  EmailCodeRequestSchema,
+  type ProductSession,
+} from '@miniapp/shared';
+
+/** Synthetic local-only identities. No provider, mail delivery or deployment credentials. */
+export function productAuthFixture(input: {
+  req: IncomingMessage;
+  res: ServerResponse;
+  path: string;
+  method: string;
+  body: unknown;
+  scenario: string;
+}): boolean {
+  const { req, res, path, method, body, scenario } = input;
+  if (!path.startsWith('/api/auth/') && path !== '/api/client-policy') return false;
+  const send = (status: number, data: unknown) => {
+    res.writeHead(status, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify(status < 400 ? { success: true, data } : { success: false, error: data })
+    );
+  };
+  if (path === '/api/client-policy') {
+    const surface = req.url?.includes('surface=telegram') ? 'telegram' : 'web';
+    const isCustomPolicy = scenario === 'web-policy-custom';
+    send(200, {
+      schema_version: 1,
+      revision: isCustomPolicy ? 'fixture-custom' : 'fixture',
+      surface,
+      authentication: { email: surface === 'web', telegram: surface === 'telegram' },
+      web_checkout: true,
+      telegram_identity_required: ['community', 'invite', 'bot'],
+      navigation: isCustomPolicy
+        ? {
+            tabs: ['chats', 'characters', 'profile'],
+            default_tab: 'characters',
+            center_tab: 'characters',
+          }
+        : {
+            tabs: ['novels', 'chats', 'characters', 'creation', 'profile'],
+            default_tab: 'characters',
+            center_tab: 'characters',
+          },
+      routes: isCustomPolicy
+        ? {
+            dramas: { access: 'redirect', redirect_to: '/characters' },
+            creation: {
+              access: 'placeholder',
+              reason: '创作空间暂未在当前端开放',
+              redirect_to: '/characters',
+            },
+          }
+        : {},
+      features: {
+        'auth.email': { state: surface === 'web' ? 'enabled' : 'hidden' },
+        'auth.telegram': { state: surface === 'telegram' ? 'enabled' : 'hidden' },
+        'payment.checkout': { state: 'enabled' },
+        'profile.account_switch': { state: surface === 'web' ? 'enabled' : 'hidden' },
+        'profile.community': { state: 'enabled' },
+        'profile.invite': { state: 'enabled' },
+        'novels.entry': { state: isCustomPolicy ? 'hidden' : 'enabled' },
+        'drama.entry': { state: isCustomPolicy ? 'hidden' : 'enabled' },
+      },
+    });
+    return true;
+  }
+  if (path === '/api/auth/capabilities') {
+    send(200, { email: true, telegram: false });
+    return true;
+  }
+  if (path === '/api/auth/session') {
+    const second = req.headers.cookie?.includes('preview_account=second');
+    const loggedIn = req.headers.cookie?.includes('preview_account=');
+    if (scenario.startsWith('web-auth') && !loggedIn)
+      send(401, { code: 'UNAUTHORIZED', message: '请登录' });
+    else
+      send(200, {
+        userId: second
+          ? '70000000-0000-4000-8000-000000000002'
+          : '70000000-0000-4000-8000-000000000001',
+        method: scenario.startsWith('web-auth') ? 'email' : 'telegram',
+        displayName: '预览用户',
+        expiresAt: null,
+      } satisfies ProductSession);
+    return true;
+  }
+  if (method === 'POST' && path === '/api/auth/logout') {
+    res.setHeader('Set-Cookie', 'preview_account=; Path=/; Max-Age=0; SameSite=Lax');
+    send(200, { confirmed: true });
+    return true;
+  }
+  if (method === 'POST' && path === '/api/auth/email/login') {
+    const parsed = EmailCredentialsSchema.safeParse(body);
+    if (!parsed.success || parsed.data.password.startsWith('incorrect')) {
+      send(401, {
+        code: 'INVALID_CREDENTIALS',
+        message: '邮箱、密码或验证码不正确，或邮箱尚未验证',
+      });
+      return true;
+    }
+    res.setHeader(
+      'Set-Cookie',
+      `preview_account=${parsed.data.email.startsWith('second@') ? 'second' : 'first'}; Path=/; HttpOnly; SameSite=Lax`
+    );
+    send(200, { confirmed: true });
+    return true;
+  }
+  if (method === 'POST' && path === '/api/auth/email/code') {
+    const parsed = EmailCodeRequestSchema.safeParse(body);
+    if (!parsed.success) send(400, { code: 'BAD_REQUEST', message: '请输入有效邮箱' });
+    else if (parsed.data.email.startsWith('unavailable@'))
+      send(503, { code: 'AUTH_EMAIL_UNAVAILABLE', message: '验证码邮件发送失败，请稍后重试' });
+    else if (parsed.data.email.startsWith('uncertain@'))
+      send(503, {
+        code: 'AUTH_EMAIL_UNCONFIRMED',
+        message: '验证码发送未成功确认，请等待 60 秒后重试',
+      });
+    else send(200, { accepted: true, retryAfterSeconds: 60 });
+    return true;
+  }
+  if (
+    method === 'POST' &&
+    ['/api/auth/email/register/confirm', '/api/auth/email/recovery/confirm'].includes(path)
+  ) {
+    const parsed = EmailRegistrationSchema.safeParse(body);
+    if (!parsed.success || parsed.data.token !== '123456')
+      send(401, { code: 'INVALID_CREDENTIALS', message: '验证码不正确或已过期，请重新获取' });
+    else send(200, { confirmed: true });
+    return true;
+  }
+  if (
+    method === 'POST' &&
+    [
+      '/api/auth/email/register',
+      '/api/auth/email/resend',
+      '/api/auth/email/verify',
+      '/api/auth/email/recovery/start',
+      '/api/auth/email/recovery/confirm',
+    ].includes(path)
+  ) {
+    send(200, { confirmed: true });
+    return true;
+  }
+  send(404, { code: 'NOT_FOUND', message: 'Unknown local authentication fixture' });
+  return true;
+}

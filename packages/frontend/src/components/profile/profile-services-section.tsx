@@ -13,6 +13,7 @@ import { paymentKeys } from '@/lib/api/payment';
 import { useSupportUnreadQuery } from '@/lib/api/support';
 
 import { useProfileServiceEntriesReady } from './profile-readiness';
+import { useFeature } from '@/lib/policy/use-feature';
 
 const CommunitySheet = dynamic(
   () => import('./community-sheet').then((module) => module.CommunitySheet),
@@ -23,12 +24,21 @@ export function ProfileServicesSection() {
   const queryClient = useQueryClient();
   const sectionRef = useRef<HTMLElement>(null);
   const entriesReady = useProfileServiceEntriesReady(sectionRef, true);
+  const inviteFeature = useFeature('profile.invite');
+  const communityFeature = useFeature('profile.community');
   const supportUnread = useSupportUnreadQuery({ poll: false, enabled: false });
   const inviteEntry = useInviteEntryStatusQuery({ enabled: entriesReady });
   const communityEntry = useCommunityEntryQuery({ enabled: entriesReady });
   const previousCommunityStatus = useRef(communityEntry.data?.claim_status);
   const [communityOpen, setCommunityOpen] = useState(false);
   const [communitySheetMounted, setCommunitySheetMounted] = useState(false);
+  const telegramRequiredNotice =
+    (inviteFeature.state === 'redirect_telegram' ? inviteFeature.reason : undefined) ??
+    (communityFeature.state === 'redirect_telegram' ? communityFeature.reason : undefined);
+  const showInvite = inviteFeature.enabled && Boolean(inviteEntry.data?.entry_enabled);
+  const showCommunity =
+    communityFeature.enabled &&
+    Boolean(communityEntry.data?.enabled && communityEntry.data.claim_status !== 'rewarded');
 
   useEffect(() => {
     const previous = previousCommunityStatus.current;
@@ -43,6 +53,9 @@ export function ProfileServicesSection() {
   return (
     <>
       <section ref={sectionRef} aria-label="服务与帮助" className="relative mt-6">
+        {telegramRequiredNotice ? (
+          <p className="mb-4 text-xs leading-5 text-muted-foreground">{telegramRequiredNotice}</p>
+        ) : null}
         <h2 className="mb-2.5 px-1 text-[11px] font-medium tracking-wider text-muted-foreground dark:text-[#a79da6]">
           服务与帮助
         </h2>
@@ -65,14 +78,13 @@ export function ProfileServicesSection() {
             <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           </Link>
 
-          {inviteEntry.data?.entry_enabled ||
-          (communityEntry.data?.enabled && communityEntry.data.claim_status !== 'rewarded') ? (
+          {showInvite || showCommunity ? (
             <section
               aria-label="更多服务"
               className="relative border-t border-border dark:border-white/[0.05]"
             >
               <div className="divide-y divide-border dark:divide-white/[0.05]">
-                {inviteEntry.data?.entry_enabled ? (
+                {showInvite && inviteEntry.data ? (
                   <ProfileRow
                     href="/profile/invite"
                     Icon={Gift}
@@ -87,7 +99,7 @@ export function ProfileServicesSection() {
                     }
                   />
                 ) : null}
-                {communityEntry.data?.enabled && communityEntry.data.claim_status !== 'rewarded' ? (
+                {showCommunity && communityEntry.data ? (
                   <ProfileRow
                     onClick={() => {
                       setCommunitySheetMounted(true);

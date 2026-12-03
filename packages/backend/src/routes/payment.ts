@@ -17,7 +17,7 @@ import type {
   PaymentOrderStatus,
   PaymentType,
 } from '@miniapp/shared';
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import {
   buildVipPlans,
@@ -33,6 +33,8 @@ import {
 } from '../infrastructure/repositories/MiniappPaymentOrderRepository.js';
 import { EpayPaymentGateway } from '../infrastructure/payment/EpayPaymentGateway.js';
 import { registerPaymentCallbacks } from './payment-callbacks.js';
+import { getWebPaymentConfig } from '../platform/runtime-config.js';
+import { isProductSessionUser } from '../features/product-auth/types.js';
 
 const PAYMENT_STATUSES: PaymentOrderStatus[] = ['pending', 'completed', 'expired', 'failed'];
 const PAYMENT_TYPES: PaymentType[] = ['alipay', 'wxpay'];
@@ -53,7 +55,7 @@ export default async function paymentRoutes(app: FastifyInstance) {
   const gateway = new EpayPaymentGateway();
   const recharge = new RechargeUseCase(orders, gateway, orders);
   registerPlans(app);
-  registerCreate(app, recharge);
+  registerCreate(app, recharge, orders);
   registerOrderDetail(app, orders, gateway, recharge);
   registerOrderList(app, orders);
   registerPaymentCallbacks(app, { orders, gateway });
@@ -87,9 +89,13 @@ function registerPlans(app: FastifyInstance) {
   });
 }
 
-function registerCreate(app: FastifyInstance, recharge: RechargeUseCase) {
+function registerCreate(
+  app: FastifyInstance,
+  recharge: RechargeUseCase,
+  orders: MiniappPaymentOrderRepository
+) {
   // @frontend-ready: true
-  app.post('/api/payment/orders', { preHandler: [requireTelegramAuth] }, async (request, reply) => {
+  app.post('/api/payment/orders', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 
     const body = request.body as Partial<CreatePaymentOrderRequest>;
@@ -101,7 +107,20 @@ function registerCreate(app: FastifyInstance, recharge: RechargeUseCase) {
     const startedAt = Date.now();
     try {
       const dbUser = await getOrCreateDbUser(request.user);
-      const data = await recharge.createOrder({
+      let checkout = recharge;
+      if (isProductSessionUser(request.user)) {
+        const web = getWebPaymentConfig();
+        if (!web)
+          return reply
+            .status(503)
+            .send(fail('PAYMENT_DISABLED', '网页支付暂未开放，已有订单可继续查询'));
+        checkout = new RechargeUseCase(
+          orders,
+          new EpayPaymentGateway({ returnUrl: web.returnUrl }),
+          orders
+        );
+      }
+      const data = await checkout.createOrder({
         userId: dbUser.id,
         planId: body.plan_id,
         paymentType: body.payment_type,
@@ -156,7 +175,7 @@ function registerOrderDetail(
   // @frontend-ready: true
   app.get(
     '/api/payment/orders/:id',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 
@@ -190,7 +209,7 @@ function registerOrderDetail(
 
 function registerOrderList(app: FastifyInstance, orders: MiniappPaymentOrderRepository) {
   // @frontend-ready: true
-  app.get('/api/payment/orders', { preHandler: [requireTelegramAuth] }, async (request, reply) => {
+  app.get('/api/payment/orders', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 
     const query = request.query as GetPaymentOrdersQuery;

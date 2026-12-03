@@ -1,5 +1,9 @@
 # Backend 数据、可靠性、安全与可观测性
 
+## 产品邮箱 OTP（2026-11-29 本地候选）
+
+code端点仅接收邮箱与register/recovery用途；邮箱先经shared规范化。注册发码创建随机密码的未验证产品Auth主体，已验证/保留/非产品身份不报伪成功；注册确认先核对受保护subject和signup OTP，再复用begin/finish_email_recovery栅栏更新最终密码。OTP失败无密码写入，更新未知保持栅栏，可确定密码拒绝释放栅栏但不恢复旧会话。signup/recovery共用有界hash邮箱60秒预占，跨副本由Auth smtp_max_frequency60保证；SMTP拒绝、限额和未知发送结果分开，未知不得立即重试。保留旧API及Admin/TG隔离，日志仅固定阶段/错误码/耗时/request与trace，不输出邮箱、密码、验证码或provider原文。无新增迁移。
+
 ## 场景：11-27报告局部修复（本地候选，未部署）
 
 1. **范围**：公开目录的可选封面、客服未读GET期限、Prisma SQL错误安全投影；不改变私有编辑器、写消息或账务事实。
@@ -506,3 +510,5 @@ Bunny动态Origin实测：`Path.1-`在保留文件名时也保留原query，不�
 字段、诊断粒度、分母和切换恢复统一见 `docs/drama-playback-timing.md`。
 
 短剧快进诊断复用observeDramaStartupDiagnostic入口：仅新定义drama_seek_resume_v1、elapsedMs>=3000、final/network写drama.seek_diagnostic受控JSON正文，原playback>=5000不变。出口再strict校验且限制32KiB，沿用有界OTLP队列/超时；媒体URL、签名和请求头不进入正文，ID/数组不成为labels。仍不写分析库、不新增接口或配置；network仅补证，不能当第二次快进。Backend兼容先发，Frontend后发；现有真实本机OTLP接收测试覆盖3000边界、受限字段和重复投影隔离。
+
+SMTP配置切换时，Supabase Auth实际SMTP是发信权威，Railway Resend变量只作运维镜像。已验证发件域与网站可达性分别验收；可先最小化切换Auth sender并回读，保留可用WEB_ORIGIN，不因发件域Verified提前切站点回跳或同步未发布表单对应模板。

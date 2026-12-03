@@ -14,7 +14,7 @@
 
 ## 必须遵守
 
-- 使用 Next.js 14 App Router 与 React 18 函数组件，不使用 Pages Router 与 class 组件。
+- Mini App 使用 Next.js 14 App Router；Web/H5 候选使用同包 Vite 装配和已有 Page 组件，导航/图片/dynamic 的宿主差异仅在 src/web。两端均使用 React 18 函数组件，不使用 Pages Router 与 class 组件。
 - 服务端数据统一通过 `src/lib/api/` 下的 React Query hooks 获取。
 - 组件层不得直接调用 `fetch` / `axios`。
 - 不使用 `useEffect` 做数据获取，统一使用 `useQuery` / `useMutation` 等既有数据层模式。

@@ -6,7 +6,7 @@ import {
   fail,
   ok,
 } from '@miniapp/shared';
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { requestLogger } from '../lib/logger.js';
 import {
@@ -18,7 +18,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 
 export default async function characterSocialRoutes(app: FastifyInstance) {
   const repo = new CharacterSocialRepository();
-  const options = { preHandler: [requireTelegramAuth] };
+  const options = { preHandler: [requireProductAuth] };
   const handle =
     (action: string, run: (request: FastifyRequest, reply: FastifyReply) => Promise<unknown>) =>
     async (request: FastifyRequest, reply: FastifyReply) => {

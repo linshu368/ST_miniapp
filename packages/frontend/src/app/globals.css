@@ -498,6 +498,25 @@
   }
 }
 
+/* Web keeps the mobile content order; desktop gets a bounded reading canvas. */
+html[data-surface='web'] body {
+  overflow-x: clip;
+}
+html[data-surface='web'] [data-main-content] {
+  width: 100%;
+  max-width: 72rem;
+  margin-inline: auto;
+}
+@media (min-width: 768px) {
+  html[data-surface='web'] [data-main-content] {
+    padding-inline: 1.5rem;
+  }
+  html[data-surface='web'] input,
+  html[data-surface='web'] textarea {
+    font-size: max(1rem, 1em);
+  }
+}
+
 /*
   后台回复胶囊（灵动岛风格，两种主题都是黑底）：
   生成中五根莫兰迪色竖条各自节奏、错开相位，像一道横着走的慢波，不催；

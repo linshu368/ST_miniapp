@@ -15,6 +15,7 @@ Check each boundary:
 - What happens for empty, null, invalid, unauthorized, and upstream-failure cases?
 - Which tests prove the round trip?
 - Which existing or new log events cover this change, its failure paths, and request/job correlation? Complete the [logging integration planning gate](../backend/app/logging-integration-planning.md) before starting implementation.
+- Is this feature shared across all active surfaces, per-surface differentiated, or single-surface only? Confirm with the user and complete the [surface policy planning gate](./surface-policy-planning.md) before starting implementation.
 
 ST_miniapp-specific reminders:
 

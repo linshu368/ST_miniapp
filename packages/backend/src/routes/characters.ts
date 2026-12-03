@@ -40,7 +40,7 @@ import {
   UserMarksRepository,
 } from '../infrastructure/repositories/UserMarksRepository.js';
 import { getOrCreateDbUser } from '../lib/user.js';
-import { optionalTelegramAuth, requireTelegramAuth } from '../middleware/auth.js';
+import { optionalProductAuth, requireProductAuth } from '../middleware/product-auth.js';
 import { Prisma } from '@prisma/client';
 import { publicAuthorName, publicCreatorIdSql } from '../features/creator/public-author.js';
 
@@ -258,7 +258,7 @@ function registerCharacterLatestBadge(app: FastifyInstance): void {
   // @frontend-ready: true
   app.get(
     '/api/characters/latest-badge',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
       const user = await getOrCreateDbUser(request.user);
@@ -280,7 +280,7 @@ function registerCharacterLatestBadge(app: FastifyInstance): void {
   // @frontend-ready: true
   app.post(
     '/api/characters/latest-seen',
-    { preHandler: [requireTelegramAuth] },
+    { preHandler: [requireProductAuth] },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
       const user = await getOrCreateDbUser(request.user);
@@ -297,7 +297,7 @@ function registerCharacterDetail(app: FastifyInstance): void {
   app.get(
     '/api/characters/:id',
     {
-      preHandler: [optionalTelegramAuth],
+      preHandler: [optionalProductAuth],
     },
     async (request, reply) => {
       const { id } = request.params as { id: string };

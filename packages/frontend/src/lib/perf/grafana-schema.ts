@@ -1,3 +1,5 @@
+import { CLIENT_SURFACES } from '@miniapp/shared';
+
 // Finite telemetry names and dimensions; no user-controlled labels.
 export const MEASUREMENTS = new Set([
   'page.ready',
@@ -259,11 +261,15 @@ export const ENUMS: Readonly<Record<string, readonly string[]>> = {
     'unigram',
     'unknown',
   ],
+  surface: CLIENT_SURFACES,
+  os: ['android', 'ios', 'desktop', 'unknown'],
   method: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'],
   status_class: ['2xx', '3xx', '4xx', '5xx', 'network', 'unknown'],
   attempt: ['1', '2'],
   attempts: ['1', '2'],
   api_route: [
+    'auth',
+    'client_policy',
     'creator',
     'creator_public',
     'character_wishes',
@@ -276,6 +282,7 @@ export const ENUMS: Readonly<Record<string, readonly string[]>> = {
     'conversation_detail',
     'conversation_turn',
     'dramas',
+    'novels',
     'drama_detail',
     'drama_playback',
     'drama_social',

@@ -26,6 +26,7 @@ import {
 import { readRoleplayDiscovery, rememberRoleplayScroll } from '@/lib/roleplay-navigation';
 
 import { BottomNavShell, isCreationRoute } from './bottom-nav-shell';
+import { useEffectivePolicy } from '@/lib/policy/use-effective-policy';
 
 export { isBottomNavHidden } from './bottom-nav-shell';
 
@@ -131,6 +132,7 @@ function useBackgroundRoutePrefetch(
 
 export function BottomNav() {
   const pathname = usePathname();
+  const { policy: clientPolicy } = useEffectivePolicy();
   const performancePolicy = useMobilePerformancePolicy();
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -168,6 +170,8 @@ export function BottomNav() {
       pathname={pathname}
       highlighted={pendingHref ?? pathname}
       hasUnread={hasUnread}
+      tabs={clientPolicy.navigation.tabs}
+      centerTab={clientPolicy.navigation.center_tab}
       onIntent={(href) => {
         router.prefetch(href);
         prefetchPrimaryRouteData(queryClient, href, performancePolicy.platform);

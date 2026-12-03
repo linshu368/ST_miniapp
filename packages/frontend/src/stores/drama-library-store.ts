@@ -3,8 +3,7 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
 
-import { getRawInitData } from '@/lib/telegram/auth';
-import { parseTelegramUser } from '@/lib/telegram/user';
+import { accountScope } from '@/lib/auth/session';
 
 export interface DramaProgress {
   videoId: string;
@@ -113,8 +112,7 @@ function readHistory(value: unknown): Record<string, DramaProgress> {
 }
 
 function libraryStorageKey() {
-  const userId = parseTelegramUser(getRawInitData()).id;
-  return `st-drama-library-v1:${Number.isSafeInteger(userId) ? userId : 'local'}`;
+  return `st-drama-library-v1:${accountScope()}`;
 }
 
 /** 有效观看：engagedAt > 0；缺省是旧版记录，按 DramaProgress 的约定视为看过；0 是短暂试看/误点。 */

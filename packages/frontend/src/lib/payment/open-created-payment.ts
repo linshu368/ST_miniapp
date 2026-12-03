@@ -3,6 +3,7 @@
 import type { CreatePaymentOrderData } from '@miniapp/shared';
 
 import { openPaymentUrl } from '@/lib/telegram';
+import { isTelegramHost } from '@/lib/auth/session';
 
 import { paymentOrderPagePath, persistPaymentOpen, readPaymentOpenUrl } from './open-storage';
 
@@ -24,6 +25,16 @@ export function openCreatedPayment(input: {
     payUrl: input.result.pay_url,
     returnTo: input.returnTo,
   });
+  if (!isTelegramHost() && openFailureKind !== 'invalid_url') {
+    const orderPath = paymentOrderPagePath(input.result.order.id, {
+      paymentStarted: true,
+      returnTo: input.returnTo,
+    });
+    // Browser Back returns to the owned order, even when the provider loses its return redirect.
+    window.history.pushState(null, '', orderPath);
+    window.location.assign(input.result.pay_url);
+    return;
+  }
   if (openFailureKind !== 'invalid_url') openPaymentUrl(input.result.pay_url);
   input.router.push(
     paymentOrderPagePath(input.result.order.id, {

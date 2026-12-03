@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { usePathname, useRouter, useSelectedLayoutSegments } from 'next/navigation';
 import { QueryClientProvider } from '@tanstack/react-query';
 
+import { ProductAuthGate } from '@/components/auth/product-auth-gate';
 import { FavoriteFeedbackNotice } from '@/components/characters/favorite-feedback-notice';
 
 import { AppearanceSync } from '@/components/nav/appearance-sync';
@@ -20,7 +21,7 @@ import { getQueryClient } from '@/lib/api/query-client';
 import { PagePerfTracker } from '@/lib/perf/PagePerfTracker';
 import { observeStartupShell } from '@/lib/perf/startup-timing';
 import { markStartupPhase } from '@/lib/perf/startup-phases';
-import { loadDeferredTracing, loadSessionReplay, setTelegramUser } from '@/lib/sentry/client';
+import { loadDeferredTracing, loadSessionReplay } from '@/lib/sentry/client';
 import { getRawInitData } from '@/lib/telegram/auth';
 import { initTelegramSdk } from '@/lib/telegram/init';
 import {
@@ -29,8 +30,6 @@ import {
   PAYMENT_RETURN_PREFIX,
   stripSensitiveTelegramLaunchParamsFromLocation,
 } from '@/lib/telegram/launch-url';
-import { parseTelegramUser } from '@/lib/telegram/user';
-import { useUserProfileStore } from '@/stores/user-profile-store';
 
 const DeferredEntryEffects = dynamic(
   () =>
@@ -92,7 +91,6 @@ export function Providers({ children }: { children: React.ReactNode }) {
   // Mount business readers only after Next synchronizes the temporary root alias.
   const businessReady = telegramReady && pathname !== '/';
   const [showQueryDevtools, setShowQueryDevtools] = useState(false);
-  const hydrateUserProfile = useUserProfileStore((s) => s.hydrate);
 
   useEffect(() => bindNavigationQuietWindow(), []);
 
@@ -106,10 +104,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
     initTelegramSdk();
     markStartupPhase('telegram_initialized');
     const rawInitData = getRawInitData();
+    document.documentElement.dataset.surface = rawInitData ? 'telegram' : 'web';
     entryStartParam.current = getTelegramStartParam(rawInitData);
     rememberInviteStartParam(entryStartParam.current);
-    const telegramUser = parseTelegramUser(rawInitData);
-    setTelegramUser(telegramUser.id);
     stripSensitiveTelegramLaunchParamsFromLocation();
     // 录屏 SDK 是动态 chunk + 持续 DOM 采集，冷启动时会和首屏图片、列表请求抢带宽与主线程；
     // 等首屏结束（有 4s 硬上限）再加载。采样率不变，只是首屏几秒不在录。
@@ -119,9 +116,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     });
     // 入场分波兜底：无大厅/聊天 mark 时最迟 8s 仍放行 enrich/background。
     ensureEntryPhaseWatching();
-    // initTelegramSdk 是同步副作用,initData 在它跑完后立即可读;
-    // hydrate 把 telegram first_name + localStorage 覆盖合成 displayName
-    hydrateUserProfile();
+    // SDK 初始化同步完成；私人资料仍由 ProductAuthGate 在后端验签后恢复。
     let cancelled = false;
     queueMicrotask(() => {
       if (cancelled) return;
@@ -135,7 +130,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [hydrateUserProfile, entryPathname, router]);
+  }, [entryPathname, router]);
 
   useEffect(() => {
     if (!telegramReady) return;
@@ -162,18 +157,22 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <AppearanceSync telegramReady={telegramReady} />
-      {businessReady ? <PaymentReturnRedirect startParam={entryStartParam.current} /> : null}
-      {businessReady && backgroundReady ? (
-        <DeferredEntryEffects startParam={entryStartParam.current} />
-      ) : null}
-      {/* Keep the real landing watchdog running even while a History fallback is pending. */}
-      {telegramReady ? <PagePerfTracker pathname={shellPathname} /> : null}
       <div data-startup-shell className="min-h-screen">
-        {businessReady ? children : <EntryShell pathname={shellPathname} />}
+        <Suspense fallback={<EntryShell pathname={shellPathname} />}>
+          <ProductAuthGate pending={<EntryShell pathname={shellPathname} />}>
+            {businessReady ? <PaymentReturnRedirect startParam={entryStartParam.current} /> : null}
+            {businessReady && backgroundReady ? (
+              <DeferredEntryEffects startParam={entryStartParam.current} />
+            ) : null}
+            {/* Keep the real landing watchdog running even while a History fallback is pending. */}
+            {telegramReady ? <PagePerfTracker pathname={shellPathname} /> : null}
+            {businessReady ? children : <EntryShell pathname={shellPathname} />}
+            {businessReady ? <FavoriteFeedbackNotice /> : null}
+            {businessReady && backgroundReady ? <GrowthPromptHost /> : null}
+            {businessReady && backgroundReady ? <BackgroundReplyHost /> : null}
+          </ProductAuthGate>
+        </Suspense>
       </div>
-      {businessReady ? <FavoriteFeedbackNotice /> : null}
-      {businessReady && backgroundReady ? <GrowthPromptHost /> : null}
-      {businessReady && backgroundReady ? <BackgroundReplyHost /> : null}
       {showQueryDevtools ? <ReactQueryDevtools initialIsOpen={false} /> : null}
     </QueryClientProvider>
   );
