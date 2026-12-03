@@ -11,6 +11,7 @@ import { findUserCreatedAt } from '../../lib/user.js';
 import { MiniappVipRepository } from '../../infrastructure/repositories/MiniappVipRepository.js';
 import { freeZoneCoveredUntil } from '../free-zone/access.js';
 import { fetchFreeZoneConfig } from '../free-zone/config.js';
+import { readManualFreeChat } from '../free-zone/manual-grants.js';
 import { resolveTrialHoursOverride } from '../free-zone/trial-hours-experiment.js';
 
 export interface CommunityFreeChatGrant {
@@ -49,11 +50,12 @@ export async function grantCommunityFreeChat(input: {
   now?: () => Date;
 }): Promise<CommunityFreeChatGrant> {
   const now = (input.now ?? (() => new Date()))();
-  const [config, createdAt, vipValidUntil, lastVipGrantAt] = await Promise.all([
+  const [config, createdAt, vipValidUntil, lastVipGrantAt, manualFreeChat] = await Promise.all([
     fetchFreeZoneConfig(),
     findUserCreatedAt(input.userId),
     vip().readValidUntil(input.userId),
     vip().readLatestGrantAt(input.userId),
+    readManualFreeChat(input.userId, now.getTime()),
   ]);
   const trialHoursOverride = await resolveTrialHoursOverride(input.userId, createdAt, {
     nowMs: now.getTime(),
@@ -68,6 +70,7 @@ export async function grantCommunityFreeChat(input: {
       vipValidUntil,
       lastVipGrantAt,
       communityFreeChat: null,
+      manualFreeChat,
       trialHoursOverride,
     },
   });
