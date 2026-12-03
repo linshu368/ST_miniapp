@@ -23,7 +23,7 @@ import {
   likeCount,
   novelAt,
 } from './catalog.js';
-import { trialParagraphs } from './chapters.js';
+import { reflowHardWraps, trialParagraphs } from './chapters.js';
 import { NovelLockedError, chargeUnlock, paywallConfigFor, resolvePaywall } from './paywall.js';
 import { beijingDayIndex, personalOrder } from './ranking.js';
 import { NovelRepository, type ProgressRow, type UserNovelState } from './repository.js';
@@ -179,7 +179,8 @@ export async function novelChapter(
   if (access === 'trial' && chapterNo > 1) throw new NovelLockedError(`${novelId}#${chapterNo}`);
   const body = await repo.chapterBody(novelId, chapterNo);
   if (body === null) throw new NovelNotFoundError(`${novelId}#${chapterNo}`);
-  const paragraphs = body
+  // 早先导入的书，库里存的还是硬折行原文，读取时接回
+  const paragraphs = reflowHardWraps(body)
     .split(/\n+/)
     .map((line) => line.trim())
     .filter(Boolean);
