@@ -1,0 +1,112 @@
+{
+  "id": "first-chat-20261203",
+  "name": "first-chat-20261203",
+  "title": "2026-12-03-first-chat：新用户首聊破冰实验（大厅一键开聊 + 对话前3轮一键剧情胶囊）",
+  "description": "1A+1B 温和组合实验：复用 growth_experiments 底座与 GET /api/users/onboarding，实验组新用户在大厅新手引导获得 3 张高转化首卡一键直达，在对话页前 3 轮（无内置选项时）获得 3 条贴合当前场景的一键剧情推进胶囊",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": "onboarding",
+  "package": "frontend",
+  "priority": "P2",
+  "creator": "antigravity",
+  "assignee": "antigravity",
+  "createdAt": "2026-12-03",
+  "completedAt": null,
+  "branch": "feat/first-chat-20261203",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/src/api/growth-experiments.ts",
+    "packages/shared/src/api/settings.ts",
+    "packages/backend/src/features/growth/first-chat-experiment.ts",
+    "packages/backend/src/features/growth/first-chat-experiment.test.ts",
+    "packages/backend/src/routes/user-onboarding.ts",
+    "packages/frontend/src/stores/onboarding-store.ts",
+    "packages/frontend/src/lib/api/onboarding.ts",
+    "packages/frontend/src/components/onboarding/discovery-guide.tsx",
+    "packages/frontend/src/components/onboarding/chat-guide.tsx",
+    "packages/frontend/src/components/chat/chat-message-list.tsx",
+    "packages/frontend/src/components/chat/chat-page-content.tsx"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "shared.business.conversation-contracts",
+        "shared.business.engagement-support-contracts",
+        "backend.business.engagement-support",
+        "frontend.business.character-lobby",
+        "frontend.business.conversation-ui"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/characters", "/chat/:characterId"],
+      "apis": ["GET /api/users/onboarding", "POST /api/users/onboarding/starter-chips"],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 4000
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 4000
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 1000
+      },
+      "measurement": {
+        "source": "Faro page.ready / Grafana Prometheus HTTP duration by route and platform",
+        "window": "2026-12-03 发布后 7 天对比发布前同口径样本"
+      },
+      "notes": "双端页面与 /api/users/onboarding 接口暂未采集独立基线（null 非 0）。GET /api/users/onboarding 仍严格在首屏 background 阶段（useEntryBackgroundReady）后触发且单账户仅拉一次后缓存至 localStorage，不阻塞 LCP；推荐首卡服务端 5 分钟内存 single-flight 缓存；starter-chips 仅对实验组新用户前 3 轮在 enrichReady 后异步加载、按 (characterId, opening) / messageId 内存缓存，超时 3.5s fail-open 返回内置轻选项，零首屏渲染阻塞。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "首聊破冰实验解析、推荐首卡缓存加载与一键剧情胶囊生成（packages/backend/src/features/growth/first-chat-experiment.ts）",
+        "新手引导接口与胶囊接口（packages/backend/src/routes/user-onboarding.ts）"
+      ],
+      "integration_points": [
+        "复用 packages/backend/src/platform/experiments.ts 的 growth.experiment.* 降级日志",
+        "在 first-chat-experiment.ts 仅对推荐首卡加载失败或胶囊上游生成降级打 warn 日志，不记录用户聊天正文"
+      ],
+      "events": [
+        {
+          "event": "growth.first_chat.starter_cards_failed",
+          "operation": "growth.first_chat.starter_cards",
+          "levels": ["warn"],
+          "outcomes": ["failed"],
+          "fields": ["err"]
+        },
+        {
+          "event": "growth.first_chat.starter_chips_fallback",
+          "operation": "growth.first_chat.starter_chips",
+          "levels": ["warn"],
+          "outcomes": ["degraded"],
+          "fields": ["characterId", "reason"]
+        }
+      ],
+      "failure_paths": [
+        "2026-12-03-first-chat 实验关闭或 RPC 异常：fail-open 返回 baseline，完全保持原有新手引导样式",
+        "推荐首卡查询失败：返回空数组，前端自动退回原有文字引导，不阻塞 /api/users/onboarding",
+        "剧情胶囊上游生成超时（3500ms）或格式异常：fail-open 返回 3 条预设通用角色扮演破冰胶囊，永不报错或留白"
+      ],
+      "correlation": "沿用请求级 Pino logger 与 analytics.experiment_assignments（experiment_key='2026-12-03-first-chat'）",
+      "redaction": "只记录 characterId、reason 与安全投影后的 err；绝不记录开场白原文、对话正文、token 或用户输入",
+      "alerting": "沿用既有 Pino 日志链路，不新增独立告警规则",
+      "verification": [
+        "运行 pnpm run lint:backend-logging、pnpm -r typecheck、vitest first-chat-experiment.test.ts 及全量 backend/shared/frontend 单测"
+      ]
+    }
+  }
+}

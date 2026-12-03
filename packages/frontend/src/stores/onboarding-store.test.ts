@@ -89,4 +89,33 @@ describe('newcomer guide persistence', () => {
     store.recordCompletedTurn('b', 'session-b:request-b');
     expect(useOnboardingStore.getState().accounts.b?.completedTurns).toBeUndefined();
   });
+
+  it('persists first_chat_mode, starter_cards and max_starter_turns safely', () => {
+    const values = new Map<string, string>();
+    vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (k: string) => values.get(k) ?? null,
+        setItem: (k: string, v: string) => values.set(k, v),
+      },
+    });
+    const store = useOnboardingStore.getState();
+    store.enroll('ice', {
+      eligible: true,
+      expires_at: new Date(Date.now() + 60_000).toISOString(),
+      first_chat_mode: 'icebreaker',
+      max_starter_turns: 3,
+      starter_cards: [
+        {
+          id: '11111111-1111-4111-8111-111111111111',
+          name: '清冷师尊',
+          avatar_url: 'https://example.com/a.png',
+          tagline: '师尊修为尽失的那一夜',
+        },
+      ],
+    });
+    const restored = parseGuideProgress(values.get(guideStorageKey('ice'))!);
+    expect(restored?.firstChatMode).toBe('icebreaker');
+    expect(restored?.maxStarterTurns).toBe(3);
+    expect(restored?.starterCards).toHaveLength(1);
+  });
 });

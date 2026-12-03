@@ -28,7 +28,9 @@ const ChatGuide = dynamic(
 interface ChatMessageListProps {
   /** 已按 turn_index 升序，包含正在流式写入的那条 */
   messages: ChatMessage[];
+  characterId?: string;
   characterName: string;
+  onQuickSend?: (text: string) => void;
   characterAvatarUrl: string | null;
   userAvatarUrl: string | null;
   hasMore: boolean;
@@ -58,6 +60,17 @@ interface ChatMessageListProps {
   freeZoneCatalog?: GetModelCatalogData;
   /** 对话页纯净模式：收起头像名字、思考和消息操作，轻点消息区叫出菜单 */
   pure?: boolean;
+}
+
+function isChatGuideBusy(
+  messages: readonly ChatMessage[],
+  editing: boolean,
+  editDisabled: boolean | undefined,
+  awaitingFirstToken: boolean
+): boolean {
+  return Boolean(
+    editing || editDisabled || awaitingFirstToken || messages.some((m) => m.status === 'streaming')
+  );
 }
 
 export function ChatMessageList(props: ChatMessageListProps) {
@@ -164,12 +177,10 @@ export function ChatMessageList(props: ChatMessageListProps) {
           {enrichReady && messages.length > 0 ? (
             <ChatGuide
               messages={messages}
-              busy={
-                editing ||
-                editDisabled ||
-                awaitingFirstToken ||
-                messages.some((message) => message.status === 'streaming')
-              }
+              characterId={props.characterId}
+              characterName={characterName}
+              onQuickSend={props.onQuickSend}
+              busy={isChatGuideBusy(messages, editing, editDisabled, awaitingFirstToken)}
             />
           ) : null}
         </div>
