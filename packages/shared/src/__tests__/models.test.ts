@@ -155,6 +155,27 @@ describe('ModelCatalogSchema', () => {
       expect(ModelCatalogSchema.safeParse(invalid).success, String(value)).toBe(false);
     }
   });
+  it('只允许中转类供应商指定第二把 key，且不对外下发', () => {
+    const withSlot = (provider: string, key_slot: string) => {
+      const catalog = structuredClone(validCatalog) as Record<string, unknown>;
+      const tiers = catalog.tiers as Array<{ models: Array<Record<string, unknown>> }>;
+      Object.assign(tiers[0]!.models[0]!, {
+        provider,
+        provider_model_id: 'gemini-3.7-flash',
+        key_slot,
+      });
+      return catalog;
+    };
+    const parsed = ModelCatalogSchema.parse(withSlot('apipaths', 'secondary'));
+    expect(parsed.tiers[0]?.models[0]?.key_slot).toBe('secondary');
+    expect(toPublicModelCatalog(parsed).tiers[0]?.models[0]).not.toHaveProperty('key_slot');
+    expect(ModelCatalogSchema.safeParse(withSlot('openrouter', 'secondary')).success).toBe(false);
+    expect(ModelCatalogSchema.safeParse(withSlot('apipaths', 'third')).success).toBe(false);
+    // 不写槽位的旧目录照常解析
+    expect(ModelCatalogSchema.parse(validCatalog).tiers[0]?.models[0]).not.toHaveProperty(
+      'key_slot'
+    );
+  });
   it('validates the fallback launch reserve against the shared deadline', () => {
     expect(
       ModelCatalogSchema.parse({ ...validCatalog, fallback_timeout_ms: 2500 }).fallback_timeout_ms
