@@ -8,6 +8,7 @@ import type { NovelDetail } from '@miniapp/shared';
 import { prefetchNovelChapter, useNovelDetailQuery, useNovelProgressSaver } from '@/lib/api/novels';
 import { useTelegramBackButton } from '@/lib/telegram';
 import { READER_THEMES, useNovelReaderStore } from '@/stores/novel-reader-store';
+import { useThemeStore } from '@/stores/theme-store';
 import { useNovelToastStore } from '@/stores/novel-toast-store';
 import { NovelToc } from '../novel-detail-sheet';
 import { NovelSheet } from '../novel-sheet';
@@ -171,6 +172,7 @@ export function NovelReader({
   const exit = useExit();
   const detail = useNovelDetailQuery(novelId);
   const settings = useNovelReaderStore();
+  const appearance = useThemeStore((s) => s.theme);
   const notice = useNovelToastStore((s) => s.show);
   const [chrome, setChrome] = useState(true);
   const [panel, setPanel] = useState<'toc' | 'settings' | null>(null);
@@ -192,7 +194,8 @@ export function NovelReader({
   const onTapCenter = useCallback(() => setChrome((v) => !v), []);
   const { jump, onUnlocked } = useGatedJump(gate, novel, jumpTo, () => setPanel(null), notice);
 
-  const theme = READER_THEMES[settings.theme];
+  // 昼夜跟 App 走，背景在当前昼夜的两种里选
+  const theme = READER_THEMES[appearance === 'night' ? settings.nightBg : settings.dayBg];
   const View = settings.mode === 'page' ? ReaderPageView : ReaderScrollView;
   return (
     <div
@@ -215,6 +218,7 @@ export function NovelReader({
             chapterCount={chapterCount}
             start={locationStart(start, location)}
             settings={settings}
+            chromeVisible={chrome}
             onLocation={onLocation}
             onReading={onReading}
             onTapCenter={onTapCenter}
@@ -235,13 +239,9 @@ export function NovelReader({
             chapterCount={novel.chapter_count}
             visible={chrome}
             background={theme.bg}
-            night={settings.theme === 'night' || settings.theme === 'green'}
             onJump={jump}
             onToc={() => setPanel('toc')}
             onSettings={() => setPanel('settings')}
-            onToggleNight={() =>
-              settings.update({ theme: settings.theme === 'night' ? 'paper' : 'night' })
-            }
           />
           <NovelSheet open={panel === 'toc'} onClose={() => setPanel(null)} label="目录">
             {panel === 'toc' ? (
@@ -256,6 +256,7 @@ export function NovelReader({
           <ReaderSettingsSheet
             open={panel === 'settings'}
             settings={settings}
+            appearance={appearance}
             onChange={settings.update}
             onClose={() => setPanel(null)}
           />
