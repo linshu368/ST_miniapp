@@ -6,7 +6,7 @@ import {
   type ClientSurface,
 } from '@miniapp/shared';
 import { SURFACE_DEFAULT_POLICIES } from '@/lib/policy/defaults';
-import { apiClient } from './client';
+import { apiClient, ApiClientError } from './client';
 
 export function parseClientPolicyResponse(raw: unknown, surface: ClientSurface): ClientPolicy {
   const full = ClientPolicySchema.safeParse(raw);
@@ -29,15 +29,26 @@ export function parseClientPolicyResponse(raw: unknown, surface: ClientSurface):
 
 export function useClientPolicy(surface: ClientSurface) {
   return useQuery({
-    queryKey: ['client-policy', 1, surface],
-    queryFn: async ({ signal }) =>
-      parseClientPolicyResponse(
-        await apiClient(`/api/client-policy?surface=${surface}&schema_version=1`, {
+    queryKey: ['client-policy', 2, surface],
+    queryFn: async ({ signal }) => {
+      try {
+        const raw = await apiClient(`/api/client-policy?surface=${surface}&schema_version=2`, {
           signal,
           auth: 'public',
-        }),
-        surface
-      ),
+        });
+        return parseClientPolicyResponse(raw, surface);
+      } catch (error) {
+        // 滚动发布期间若前端早于后端上线，回落到 schema_version=1 兼容旧后端。
+        if (error instanceof ApiClientError && error.status === 400) {
+          const raw = await apiClient(`/api/client-policy?surface=${surface}&schema_version=1`, {
+            signal,
+            auth: 'public',
+          });
+          return parseClientPolicyResponse(raw, surface);
+        }
+        throw error;
+      }
+    },
     staleTime: 30_000,
     retry: false,
   });

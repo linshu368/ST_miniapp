@@ -125,21 +125,19 @@ export const LegacyClientPolicySchema = z.object({
 });
 export type LegacyClientPolicy = z.infer<typeof LegacyClientPolicySchema>;
 
-export const ClientPolicySchema = z
-  .object({
-    schema_version: z.literal(1),
-    revision: z.string().max(64),
-    surface: ClientSurfaceSchema,
-    authentication: z.object({ email: z.boolean(), telegram: z.boolean() }).strict(),
-    web_checkout: z.boolean(),
-    telegram_identity_required: z.tuple([
-      z.literal('community'),
-      z.literal('invite'),
-      z.literal('bot'),
-    ]),
-    navigation: NavigationPolicySchema,
-    routes: ClientPolicyRoutesSchema,
-    features: ClientPolicyFeaturesSchema,
-  })
-  .strict();
+export const ClientPolicySchema = z.object({
+  schema_version: z.union([z.literal(1), z.literal(2)]),
+  revision: z.string().max(64),
+  surface: ClientSurfaceSchema,
+  authentication: z.object({ email: z.boolean(), telegram: z.boolean() }),
+  web_checkout: z.boolean(),
+  telegram_identity_required: z.tuple([
+    z.literal('community'),
+    z.literal('invite'),
+    z.literal('bot'),
+  ]),
+  navigation: NavigationPolicySchema,
+  routes: ClientPolicyRoutesSchema,
+  features: ClientPolicyFeaturesSchema,
+});
 export type ClientPolicy = z.infer<typeof ClientPolicySchema>;

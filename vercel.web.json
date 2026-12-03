@@ -17,7 +17,7 @@
   "rewrites": [
     { "source": "/", "destination": "/index.html" },
     {
-      "source": "/:page(auth|characters|creators|chats|chat|dramas|watch|create|creation|profile|vip|wishes)/:path*",
+      "source": "/:page(auth|characters|creators|chats|chat|novels|dramas|watch|create|creation|profile|vip|wishes)/:path*",
       "destination": "/index.html"
     }
   ]
