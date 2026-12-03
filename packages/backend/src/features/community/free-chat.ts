@@ -11,6 +11,7 @@ import { findUserCreatedAt } from '../../lib/user.js';
 import { MiniappVipRepository } from '../../infrastructure/repositories/MiniappVipRepository.js';
 import { freeZoneCoveredUntil } from '../free-zone/access.js';
 import { fetchFreeZoneConfig } from '../free-zone/config.js';
+import { resolveTrialHoursOverride } from '../free-zone/trial-hours-experiment.js';
 
 export interface CommunityFreeChatGrant {
   status: Extract<
@@ -47,18 +48,28 @@ export async function grantCommunityFreeChat(input: {
   updateId: number | null;
   now?: () => Date;
 }): Promise<CommunityFreeChatGrant> {
+  const now = (input.now ?? (() => new Date()))();
   const [config, createdAt, vipValidUntil, lastVipGrantAt] = await Promise.all([
     fetchFreeZoneConfig(),
     findUserCreatedAt(input.userId),
     vip().readValidUntil(input.userId),
     vip().readLatestGrantAt(input.userId),
   ]);
+  const trialHoursOverride = await resolveTrialHoursOverride(input.userId, createdAt, {
+    nowMs: now.getTime(),
+  });
   const days = config.access.community_days;
   const extendFrom = freeZoneCoveredUntil({
     config,
-    now: (input.now ?? (() => new Date()))(),
+    now,
     // 还没领过才会真的发；领过的数据库函数直接返回 already_rewarded，不用读进群畅聊。
-    facts: { createdAt, vipValidUntil, lastVipGrantAt, communityFreeChat: null },
+    facts: {
+      createdAt,
+      vipValidUntil,
+      lastVipGrantAt,
+      communityFreeChat: null,
+      trialHoursOverride,
+    },
   });
   const { data, error } = await getDomainDb('features').rpc('grant_community_join_free_chat', {
     p_user_id: input.userId,

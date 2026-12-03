@@ -304,4 +304,31 @@ describe('stacked personal windows (community reward, VIP welcome)', () => {
     const off = { ...config, access: { ...config.access, enabled: false } };
     expect(run('2026-11-25T10:00:00', joined, off).state.kind).toBe('hidden');
   });
+
+  it('respects per-user trialHoursOverride across access, publicAccess, recentlyEnded, and extension', () => {
+    const cfg36 = { ...config, access: { ...config.access, trial_hours: 36 } };
+    const user72: FreeZoneAccessFacts = {
+      ...oldUser,
+      createdAt: '2026-12-03T10:00:00+08:00',
+      trialHoursOverride: 72,
+    };
+    // 40h 后：36h 基准已到期，但 72h 实验组仍处于试用开放中，且对外文案为 72 小时
+    const at40h = run('2026-12-05T02:00:00', user72, cfg36);
+    expect(at40h.inTrial).toBe(true);
+    expect(at40h.state).toMatchObject({
+      kind: 'open',
+      via: 'trial',
+      endsAt: bj('2026-12-06T10:00:00').getTime(),
+    });
+    expect(at40h.publicAccess.trial_hours).toBe(72);
+    expect(covered('2026-12-04T10:00:00', user72, cfg36)).toBe(bj('2026-12-06T10:00:00').getTime());
+
+    // 75h 后：刚到期，触发 recentlyEnded(trial, +72h)
+    const at75h = run('2026-12-06T13:00:00', user72, cfg36);
+    expect(at75h.inTrial).toBe(false);
+    expect(at75h.recentlyEnded).toEqual({
+      reason: 'trial',
+      at: bj('2026-12-06T10:00:00').getTime(),
+    });
+  });
 });
