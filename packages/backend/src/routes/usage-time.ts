@@ -12,7 +12,8 @@ import {
   UsageTimeReportSchema,
   type PostUsageTimeData,
 } from '@miniapp/shared';
-import { requireTelegramAuth } from '../middleware/auth.js';
+import { isProductSessionUser } from '../features/product-auth/types.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
 import { requestLogger } from '../lib/logger.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { UsageTimeRepository } from '../infrastructure/repositories/UsageTimeRepository.js';
@@ -59,10 +60,13 @@ export default async function usageTimeRoutes(
   // @frontend-ready: true — 前端 DeferredEntryEffects 每分钟与切后台时上报；失败前端静默丢弃。
   app.post(
     '/api/telemetry/usage-time',
-    { preHandler: [requireTelegramAuth], bodyLimit: USAGE_TIME_BODY_LIMIT },
+    { preHandler: [requireProductAuth], bodyLimit: USAGE_TIME_BODY_LIMIT },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
-      if (!allowUpload(String(request.user.id))) {
+      const budgetKey = isProductSessionUser(request.user)
+        ? request.user.businessUserId
+        : String(request.user.id);
+      if (!allowUpload(budgetKey)) {
         reply.header('Retry-After', '60');
         return reply.status(429).send(fail('RATE_LIMITED', 'Usage time upload limit exceeded'));
       }
