@@ -4,8 +4,10 @@
  * 候选池（Surplus）模型：主调用带折扣底线 + 供应商白名单，可并发多路；首字参数用畅聊自己的
  * 「等多久启动兜底」和「总上限」。模型目录「免费畅聊」板块的模型：和轻量/标准/旗舰完全同一条
  * 通路（一次首发 + 兜底，首字参数取模型目录），只是本轮按畅聊计费（扣 0，记原价）。
- * 兜底：配了畅聊专用兜底（free_zone_config.fallback）就走它——Surplus、不设折扣底线、按速度排、
- * 屏蔽渠道照样生效；没配沿用付费目录配置的兜底模型（OpenRouter 1017）。两种来源都一样。
+ * 兜底：候选池模型配了畅聊专用兜底（free_zone_config.fallback）就走它——Surplus、不设折扣底线、
+ * 按速度排、屏蔽渠道照样生效；没配沿用付费目录配置的兜底模型（OpenRouter 1017）。
+ * 目录板块的模型一律用付费目录的兜底，不看畅聊专用兜底——它的用途是拿畅聊流量给付费模型攒样本，
+ * 超时和兜底必须和付费一致，否则样本不能代表付费表现。
  */
 import {
   DEFAULT_FALLBACK_TOKEN_TIMEOUT_MS,
@@ -61,7 +63,7 @@ function freeZoneBase(input: BuildInput) {
 export function buildFreeZoneResolvedModel(input: BuildInput): ResolvedModel {
   const base = freeZoneBase(input);
   const { catalog, version } = input.catalogSnapshot;
-  const own = input.zone.config.fallback;
+  const own = input.listed.source === 'catalog' ? undefined : input.zone.config.fallback;
   const firstTokenCommon = {
     ...(own
       ? {

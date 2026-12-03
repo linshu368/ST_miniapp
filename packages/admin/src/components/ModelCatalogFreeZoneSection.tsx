@@ -21,11 +21,7 @@ import {
 } from '@miniapp/shared';
 import type { ProviderDirectoryMap } from './ModelCatalogEditor';
 
-/** Surplus 模型走畅聊候选池（带折扣底线和评估），这里只放其他平台的模型 */
 type FreeProvider = CatalogFreeZoneModel['provider'];
-const PROVIDERS = LLM_MODEL_PROVIDERS.filter(
-  (provider): provider is FreeProvider => provider !== 'surplus'
-);
 const TIER_OPTIONS: Array<{ value: ModelCatalogTierKey; label: string }> = [
   { value: 'light', label: '轻量' },
   { value: 'standard', label: '标准' },
@@ -78,8 +74,9 @@ export function ModelCatalogFreeZoneSection(props: {
         <Typography.Text type="secondary">
           这里的模型会直接出现在对话页「畅聊」栏目里，遵守畅聊的开关、福利期和使用范围，本轮扣 0
           星尘、按对标档位显示划线原价。通路和轻量/标准/旗舰一样：一次首发 +
-          兜底，没有折扣底线和连续拒单自动下架，停用或删除就下架。Surplus
-          模型请放到「畅聊」配置的候选池。顺序排在候选池上架的模型后面。每人 24
+          兜底（兜底取模型目录的，不用「畅聊」配置里的专用兜底），没有折扣底线评估和连续拒单自动下架，
+          停用或删除就下架。Surplus 模型在这里按「模型供应商路由」的规则派单，和付费档一样；
+          要折扣底线和自动上下架的请放「畅聊」配置的候选池。顺序排在候选池上架的模型后面。每人 24
           小时上限留空时，用「畅聊」配置里「用量上限」的全局值。
         </Typography.Text>
         {models.map((model, index) => (
@@ -297,7 +294,7 @@ function UpstreamFields(props: {
           className="field-full"
           value={model.provider}
           disabled={disabled}
-          options={PROVIDERS.map((provider) => ({
+          options={LLM_MODEL_PROVIDERS.map((provider) => ({
             value: provider,
             label: LLM_MODEL_PROVIDER_LABELS[provider],
           }))}
