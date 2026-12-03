@@ -48,6 +48,8 @@ export function getLogAlertSettings() {
 }
 import {
   LLM_PROVIDER_CAPABILITIES,
+  llmProviderKeyEnv,
+  type LlmKeySlot,
   type LlmModelProvider,
   type RelayProvider,
 } from '@miniapp/shared';
@@ -133,8 +135,15 @@ export interface LlmProviderRuntimeConfig {
   apiKey: string;
 }
 
-/** Provider credentials stay in backend runtime config; catalogs only store public provider IDs. */
-export function getLlmProviderRuntimeConfig(provider: LlmModelProvider): LlmProviderRuntimeConfig {
+/**
+ * Provider credentials stay in backend runtime config; catalogs only store public provider IDs.
+ * keySlot 只对中转类供应商有意义：secondary 读 `<apiKeyEnv>_2`，读不到就是空（调用方报缺 key），
+ * 绝不回退到 default——否则漏配时会悄悄用错账号、账单对不上。
+ */
+export function getLlmProviderRuntimeConfig(
+  provider: LlmModelProvider,
+  keySlot: LlmKeySlot = 'default'
+): LlmProviderRuntimeConfig {
   switch (provider) {
     case 'packy':
     case 'onexmodel':
@@ -145,7 +154,7 @@ export function getLlmProviderRuntimeConfig(provider: LlmModelProvider): LlmProv
           process.env[capability.baseUrlEnv!] || capability.defaultBaseUrl,
           'inference'
         ),
-        apiKey: process.env[capability.apiKeyEnv]?.trim() || '',
+        apiKey: process.env[llmProviderKeyEnv(provider, keySlot)]?.trim() || '',
       };
     }
     case 'openrouter':

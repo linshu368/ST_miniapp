@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest';
+import { EditableModelCatalogSchema } from './configSchemas.js';
+
+describe('EditableModelCatalogSchema key_slot', () => {
+  it('后台或 CLI 读写目录时保留模型的 key_slot，不被 zod 剥掉', () => {
+    const parsed = EditableModelCatalogSchema.parse({
+      default_model_id: 'm1',
+      tiers: [
+        {
+          tier: 'light',
+          label: 'L',
+          color: '#ffffff',
+          cost_hint: 'c',
+          sort_order: 0,
+          models: [
+            {
+              id: 'm1',
+              provider: 'apipaths',
+              provider_model_id: 'gemini-3.7-flash',
+              openrouter_model_id: 'gemini-3.7-flash',
+              display_name: 'G',
+              tagline: 't',
+              key_slot: 'secondary',
+              enabled: true,
+              sort_order: 0,
+            },
+          ],
+        },
+      ],
+    });
+    expect(parsed.tiers[0]?.models[0]?.key_slot).toBe('secondary');
+  });
+});

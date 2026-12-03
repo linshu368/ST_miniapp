@@ -1,6 +1,11 @@
 import { z } from 'zod';
-import { ProviderSlugSchema } from './provider-routing.js';
-import { LlmModelProviderSchema, type LlmModelProvider } from './model-providers.js';
+import { FallbackProviderRoutesSchema } from './fallback-provider-routes.js';
+import {
+  LlmKeySlotSchema,
+  LlmModelProviderSchema,
+  type LlmModelProvider,
+} from './model-providers.js';
+import { isRelayProvider } from './relay-providers.js';
 import { VipEntitlementSummarySchema } from './vip.js';
 import { WalletDebitPolicySchema } from './wallet.js';
 import { ModelCatalogTierKeySchema } from './model-tier-key.js';
@@ -11,6 +16,7 @@ import {
 } from './free-zone.js';
 
 export { ModelCatalogTierKeySchema, type ModelCatalogTierKey } from './model-tier-key.js';
+export { FallbackProviderRoutesSchema };
 
 /** Delay after primary dispatch before starting the fallback; primary remains eligible. */
 export const DEFAULT_FIRST_TOKEN_TIMEOUT_MS = 4_000;
@@ -19,29 +25,6 @@ export const DEFAULT_FIRST_TOKEN_DEADLINE_MS = 6_000;
 export const DEFAULT_FALLBACK_TOKEN_TIMEOUT_MS = 2_000;
 export const DEFAULT_FIRST_TOKEN_TIMEOUT_RATE_TARGET = 0.01;
 export const FIRST_TOKEN_FALLBACK_MODEL_ID = 'deepseek/deepseek-v4.1-flash-1017';
-export const FallbackProviderRoutesSchema = z
-  .array(
-    z.object({
-      model_id: z
-        .string()
-        .trim()
-        .min(3)
-        .max(200)
-        .regex(/^[^\s/]+\/[^\s/]+$/),
-      preferred_providers: z
-        .tuple([ProviderSlugSchema, ProviderSlugSchema])
-        .refine(
-          ([first, second]) => first.toLowerCase() !== second.toLowerCase(),
-          '请选择两个不同的优先供应商'
-        ),
-    })
-  )
-  .max(100)
-  .refine(
-    (routes) => new Set(routes.map((route) => route.model_id.toLowerCase())).size === routes.length,
-    '同一兜底型号只能配置一组优先供应商'
-  );
-
 /** Legacy 1017 has an explicit compatibility policy; never reuse it for another model. */
 export function resolveFallbackProviders(
   catalog: Pick<ModelCatalog, 'fallback_model_id' | 'fallback_provider_routes'>
@@ -116,6 +99,8 @@ export const ModelCatalogModelSchema = z.object({
   tagline: z.string().trim().min(1).max(40),
   /** Starts fallback after this primary dispatch delay; does not cancel the primary attempt. */
   first_token_timeout_ms: FirstTokenDurationSchema.default(DEFAULT_FIRST_TOKEN_TIMEOUT_MS),
+  /** 用供应商的哪把 key 调用；不写 = default。secondary 只给中转类供应商，不对外下发。 */
+  key_slot: LlmKeySlotSchema.optional(),
   enabled: z.boolean(),
   sort_order: z.number().int().nonnegative(),
 });
@@ -236,6 +221,12 @@ export const ModelCatalogSchema = z
             path: ['tiers', tierIndex, 'models', modelIndex, 'first_token_timeout_ms'],
             message: '启动兜底阈值必须短于总等待上限',
           });
+        if (model.key_slot === 'secondary' && !isRelayProvider(model.provider))
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['tiers', tierIndex, 'models', modelIndex, 'key_slot'],
+            message: '只有中转类供应商（packy / onexmodel / apipaths）支持第二把 key',
+          });
       }
     }
     const modelIds = models.map((model) => model.id);
@@ -325,6 +316,7 @@ export type ModelCatalog = Omit<
 
 export const PublicModelCatalogModelSchema = ModelCatalogModelSchema.omit({
   first_token_timeout_ms: true,
+  key_slot: true,
   provider: true,
   provider_model_id: true,
   openrouter_model_id: true,
