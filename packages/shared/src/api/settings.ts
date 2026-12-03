@@ -4,14 +4,48 @@ import { ReplyStylePreferencesSchema, type ReplyStylePreferences } from './reply
 import { DriveModeIdSchema } from './drive-modes';
 import { NarrativePersonIdSchema } from './narrative-person';
 
+export const OnboardingStarterCardSchema = z
+  .object({
+    id: z.string().uuid(),
+    name: z.string().min(1).max(120),
+    avatar_url: z.string().nullable(),
+    tagline: z.string().max(80),
+  })
+  .strict();
+export type OnboardingStarterCard = z.infer<typeof OnboardingStarterCardSchema>;
+
+export const FirstChatModeSchema = z.enum(['baseline', 'icebreaker']);
+export type FirstChatMode = z.infer<typeof FirstChatModeSchema>;
+
 /** GET /api/users/onboarding: advisory UI only, never a permission or reward. */
 export const UserOnboardingSchema = z
   .object({
     eligible: z.boolean(),
     expires_at: z.string().datetime().nullable(),
+    first_chat_mode: FirstChatModeSchema.optional(),
+    starter_cards: z.array(OnboardingStarterCardSchema).max(6).optional(),
+    max_starter_turns: z.number().int().min(1).max(5).optional(),
   })
   .strict();
 export type UserOnboardingData = z.infer<typeof UserOnboardingSchema>;
+
+export const StarterChipsRequestSchema = z
+  .object({
+    character_id: z.string().uuid(),
+    message_id: z.string().trim().min(1).max(160),
+    turn_index: z.number().int().min(0).max(5),
+    character_name: z.string().trim().min(1).max(120),
+    assistant_text: z.string().trim().min(1).max(1600),
+  })
+  .strict();
+export type StarterChipsRequest = z.infer<typeof StarterChipsRequestSchema>;
+
+export const StarterChipsResponseSchema = z
+  .object({
+    chips: z.array(z.string().trim().min(1).max(80)).min(1).max(3),
+  })
+  .strict();
+export type StarterChipsResponse = z.infer<typeof StarterChipsResponseSchema>;
 
 /**
  * 回复长度档位 id。权威列表来自 runtime_config.pref_word_count_tiers，
