@@ -12,6 +12,8 @@ export interface ReaderViewProps {
   chapterCount: number;
   start: ReaderStart;
   settings: ReaderSettings;
+  /** 顶栏底栏展开着：上下滚动的位置滑块随之常驻 */
+  chromeVisible: boolean;
   /** 当前读到的章与章内位置（0–1） */
   onLocation: (chapter: number, position: number) => void;
   /** 用户开始往下读：收起菜单 */

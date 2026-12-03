@@ -1,0 +1,95 @@
+{
+  "id": "novel-reader-polish",
+  "name": "novel-reader-polish",
+  "title": "小说阅读器改版：右侧细线滑块、黑体稍粗提亮、跟随 App 昼夜、接回硬折行",
+  "description": "阅读器去日夜按钮、去章节进度条换右侧细线滑块、正文黑体 500 并提亮；服务端接回定宽硬折行",
+  "status": "in_progress",
+  "dev_type": "feature",
+  "scope": "fullstack",
+  "package": "frontend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-03",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": ["frontend.business.novel-reading", "backend.business.novel-reading"]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/novels/[id]/read"],
+      "apis": ["GET /api/novels/:id/chapters/:no"],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 1500
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 1500
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 500
+      },
+      "measurement": {
+        "source": "Railway pino novels.request operation=novels.chapter 终态 duration_ms；Faro 页面事件。DAU≈50、阅读页样本少，无可靠基线记 null",
+        "window": "发布后 24 小时复查 novels.chapter 耗时与错误数"
+      },
+      "notes": "接回硬折行是纯内存字符串处理：生产 2298 本第 1 章离线实测 p50 0.08ms、p99 0.26ms、最大 0.48ms，对接口 P95 无可见影响。滑块只监听已有滚动容器的 passive scroll，rAF 节流、直接写 transform，不触发 React 重渲染；动效只用 transform/opacity/width，不用 backdrop-blur。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "GET /api/novels/:id/chapters/:no 段落整形（接回硬折行）",
+        "离线导入 scripts/import-novels.ts 分章"
+      ],
+      "integration_points": [
+        "复用 routes/novels.ts handle()：novels.request 终态日志（已含 novel_id、chapter_no、body_chars、duration_ms）",
+        "导入脚本沿用 novels.import 事件与 split_failed 跳过统计"
+      ],
+      "events": [
+        {
+          "event": "novels.request",
+          "operation": "novels.chapter",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed"],
+          "fields": ["status", "duration_ms", "novel_id", "chapter_no", "body_chars", "access"]
+        },
+        {
+          "event": "novels.import",
+          "operation": "novels.import.novel",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "skipped", "failed"],
+          "fields": ["source_key", "attempt"]
+        }
+      ],
+      "failure_paths": [
+        "接回规则是纯函数、不抛错；字数不变（只去换行与行首空白），body_chars 口径不变",
+        "导入后 verifyChapters 仍按非空白字符逐字比对，不一致按 split_failed 跳过并计数"
+      ],
+      "correlation": "沿用请求 request_id / trace_id；业务关联 novel_id、chapter_no",
+      "redaction": "不记正文、书名；只记 ID、计数、耗时、状态码",
+      "alerting": "不新增告警；沿用 5xx / 错误日志看板",
+      "verification": [
+        "pnpm lint:backend-logging",
+        "chapters.test.ts 覆盖接回 / 不误接 / 标题不接 / 字数不变",
+        "发布后 Railway 按 operation=novels.chapter 抽查耗时与错误"
+      ]
+    }
+  }
+}
