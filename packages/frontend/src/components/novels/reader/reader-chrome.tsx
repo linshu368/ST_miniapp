@@ -1,16 +1,18 @@
 'use client';
 
-import { ChevronLeft, List, Moon, Sun, Type } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, List, Type } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import type { NovelDetail } from '@miniapp/shared';
 
 import { cn } from '@/lib/utils';
+import type { Appearance } from '@/lib/appearance/chat-background';
 import {
+  DAY_BACKGROUNDS,
+  NIGHT_BACKGROUNDS,
   READER_FONT_SIZES,
   READER_LINE_HEIGHTS,
   READER_THEMES,
   type ReaderSettings,
-  type ReaderTheme,
 } from '@/stores/novel-reader-store';
 import { NovelLikeButton } from '../novel-row';
 import { NovelSheet } from '../novel-sheet';
@@ -71,103 +73,52 @@ function useReplyPillLift(visible: boolean) {
   return bar;
 }
 
-/** 底栏：上一章 / 进度条（拖动时气泡显示「第 N 章」，松手跳章）/ 下一章；目录、设置、日夜 */
+/** 底栏：上一章 · 目录 · 设置 · 下一章。章名看顶栏，章内位置看右侧滑块，不再放章节进度条 */
 export function ReaderBottomBar({
   chapter,
   chapterCount,
   visible,
   background,
-  night,
   onJump,
   onToc,
   onSettings,
-  onToggleNight,
 }: {
   chapter: number;
   chapterCount: number;
   visible: boolean;
   background: string;
-  night: boolean;
   onJump: (chapter: number) => void;
   onToc: () => void;
   onSettings: () => void;
-  onToggleNight: () => void;
 }) {
-  const [scrub, setScrub] = useState<number | null>(null);
   const bar = useReplyPillLift(visible);
-  const value = scrub ?? chapter;
-  const fraction = chapterCount > 1 ? (value - 1) / (chapterCount - 1) : 0;
   return (
     <footer
       ref={bar}
       className={cn(
-        'absolute inset-x-0 bottom-0 z-10 border-t border-current/10 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 transition-[transform,opacity] duration-200 motion-reduce:transition-none',
+        'absolute inset-x-0 bottom-0 z-10 flex justify-around border-t border-current/10 px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2 text-[11px] transition-[transform,opacity] duration-200 motion-reduce:transition-none',
         visible ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-full opacity-0'
       )}
       style={{ background }}
     >
-      <div className="flex items-center gap-3 text-xs">
-        <button
-          type="button"
-          disabled={chapter <= 1}
-          onClick={() => onJump(chapter - 1)}
-          className="min-h-11 px-1 disabled:opacity-40"
-        >
-          上一章
-        </button>
-        <div className="relative flex flex-1 items-center">
-          {scrub !== null ? (
-            <span
-              className="pointer-events-none absolute bottom-7 -translate-x-1/2 whitespace-nowrap rounded-lg bg-black/85 px-2.5 py-1 text-xs text-white"
-              style={{ left: `calc(${fraction * 100}% + ${(0.5 - fraction) * 16}px)` }}
-            >
-              第 {value} 章
-            </span>
-          ) : null}
-          <input
-            type="range"
-            min={1}
-            max={Math.max(1, chapterCount)}
-            step={1}
-            value={value}
-            disabled={chapterCount <= 1}
-            aria-label="跳到章节"
-            onChange={(event) => setScrub(Number(event.target.value))}
-            onPointerUp={() => {
-              if (scrub !== null && scrub !== chapter) onJump(scrub);
-              setScrub(null);
-            }}
-            onKeyUp={() => {
-              if (scrub !== null && scrub !== chapter) onJump(scrub);
-              setScrub(null);
-            }}
-            className="w-full accent-[#d9b382]"
-          />
-        </div>
-        <button
-          type="button"
-          disabled={chapter >= chapterCount}
-          onClick={() => onJump(chapter + 1)}
-          className="min-h-11 px-1 disabled:opacity-40"
-        >
-          下一章
-        </button>
-      </div>
-      <div className="mt-2 flex justify-around text-[11px]">
-        <ToolButton label="目录" onClick={onToc} icon={<List className="size-5" aria-hidden />} />
-        <ToolButton
-          label="设置"
-          onClick={onSettings}
-          icon={<Type className="size-5" aria-hidden />}
-        />
-        <ToolButton
-          label={night ? '日间' : '夜间'}
-          onClick={onToggleNight}
-          icon={
-            night ? <Sun className="size-5" aria-hidden /> : <Moon className="size-5" aria-hidden />
-          }
-        />
-      </div>
+      <ToolButton
+        label="上一章"
+        disabled={chapter <= 1}
+        onClick={() => onJump(chapter - 1)}
+        icon={<ChevronLeft className="size-5" aria-hidden />}
+      />
+      <ToolButton label="目录" onClick={onToc} icon={<List className="size-5" aria-hidden />} />
+      <ToolButton
+        label="设置"
+        onClick={onSettings}
+        icon={<Type className="size-5" aria-hidden />}
+      />
+      <ToolButton
+        label="下一章"
+        disabled={chapter >= chapterCount}
+        onClick={() => onJump(chapter + 1)}
+        icon={<ChevronRight className="size-5" aria-hidden />}
+      />
     </footer>
   );
 }
@@ -175,17 +126,20 @@ export function ReaderBottomBar({
 function ToolButton({
   label,
   icon,
+  disabled,
   onClick,
 }: {
   label: string;
   icon: React.ReactNode;
+  disabled?: boolean;
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
+      disabled={disabled}
       onClick={onClick}
-      className="flex min-h-12 min-w-16 flex-col items-center justify-center gap-0.5 opacity-85"
+      className="flex min-h-12 min-w-16 flex-col items-center justify-center gap-0.5 opacity-85 disabled:opacity-35"
     >
       {icon}
       {label}
@@ -229,15 +183,52 @@ function Pill({
   );
 }
 
+/** 背景：只列当前昼夜能用的两种（昼夜在「我的」里切），夜间、白天各记一个 */
+function BackgroundPicker({
+  appearance,
+  settings,
+  onChange,
+}: {
+  appearance: Appearance;
+  settings: ReaderSettings;
+  onChange: (patch: Partial<ReaderSettings>) => void;
+}) {
+  const options =
+    appearance === 'night'
+      ? NIGHT_BACKGROUNDS.map((key) => ({
+          key,
+          active: settings.nightBg === key,
+          pick: () => onChange({ nightBg: key }),
+        }))
+      : DAY_BACKGROUNDS.map((key) => ({
+          key,
+          active: settings.dayBg === key,
+          pick: () => onChange({ dayBg: key }),
+        }));
+  return options.map(({ key, active, pick }) => (
+    <button
+      key={key}
+      type="button"
+      aria-label={READER_THEMES[key].name}
+      aria-pressed={active}
+      onClick={pick}
+      className={cn('size-9 rounded-full border-2', active ? 'border-primary' : 'border-border')}
+      style={{ background: READER_THEMES[key].bg }}
+    />
+  ));
+}
+
 /** 阅读设置：只占屏幕下方、遮罩很淡，改了立刻生效看得到；记在本机 */
 export function ReaderSettingsSheet({
   open,
   settings,
+  appearance,
   onChange,
   onClose,
 }: {
   open: boolean;
   settings: ReaderSettings;
+  appearance: Appearance;
   onChange: (patch: Partial<ReaderSettings>) => void;
   onClose: () => void;
 }) {
@@ -270,20 +261,7 @@ export function ReaderSettingsSheet({
         </Pill>
       </SettingRow>
       <SettingRow label="背景">
-        {(Object.keys(READER_THEMES) as ReaderTheme[]).map((key) => (
-          <button
-            key={key}
-            type="button"
-            aria-label={READER_THEMES[key].name}
-            aria-pressed={settings.theme === key}
-            onClick={() => onChange({ theme: key })}
-            className={cn(
-              'size-9 rounded-full border-2',
-              settings.theme === key ? 'border-primary' : 'border-border'
-            )}
-            style={{ background: READER_THEMES[key].bg }}
-          />
-        ))}
+        <BackgroundPicker appearance={appearance} settings={settings} onChange={onChange} />
       </SettingRow>
       <SettingRow label="行距">
         {READER_LINE_HEIGHTS.map((item) => (
