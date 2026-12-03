@@ -1,7 +1,13 @@
 'use client';
 
 import { create } from 'zustand';
-import type { UserOnboardingData } from '@miniapp/shared';
+import {
+  FirstChatModeSchema,
+  OnboardingStarterCardSchema,
+  type FirstChatMode,
+  type OnboardingStarterCard,
+  type UserOnboardingData,
+} from '@miniapp/shared';
 
 export interface GuideProgress {
   expiresAt: number;
@@ -14,6 +20,9 @@ export interface GuideProgress {
   creatorStarted?: boolean;
   creatorIntroSeen?: boolean;
   completedTurns?: string[];
+  firstChatMode?: FirstChatMode;
+  starterCards?: OnboardingStarterCard[];
+  maxStarterTurns?: number;
 }
 export const guideStorageKey = (scope: string) => `miniapp:guide:v1:${scope}`;
 export function parseGuideProgress(raw: string | null): GuideProgress | undefined {
@@ -45,6 +54,25 @@ export function parseGuideProgress(raw: string | null): GuideProgress | undefine
     )
       return;
     if (progress.completedTurns) progress.completedTurns = [...new Set(progress.completedTurns)];
+    if (progress.firstChatMode !== undefined) {
+      const parsedMode = FirstChatModeSchema.safeParse(progress.firstChatMode);
+      if (!parsedMode.success) delete progress.firstChatMode;
+    }
+    if (progress.starterCards !== undefined) {
+      const parsedCards = OnboardingStarterCardSchema.array()
+        .max(6)
+        .safeParse(progress.starterCards);
+      if (parsedCards.success) progress.starterCards = parsedCards.data;
+      else delete progress.starterCards;
+    }
+    if (
+      progress.maxStarterTurns !== undefined &&
+      (!Number.isInteger(progress.maxStarterTurns) ||
+        progress.maxStarterTurns < 1 ||
+        progress.maxStarterTurns > 5)
+    ) {
+      delete progress.maxStarterTurns;
+    }
     return progress;
   } catch {
     return;
@@ -157,6 +185,9 @@ export const useOnboardingStore = create<GuideStore>((set, get) => ({
       replied: false,
       toolsSeen: false,
       returned: false,
+      ...(data.first_chat_mode ? { firstChatMode: data.first_chat_mode } : {}),
+      ...(data.starter_cards?.length ? { starterCards: data.starter_cards } : {}),
+      ...(data.max_starter_turns ? { maxStarterTurns: data.max_starter_turns } : {}),
     };
     persist(scope, value);
     set((state) => ({ accounts: { ...state.accounts, [scope]: value } }));
