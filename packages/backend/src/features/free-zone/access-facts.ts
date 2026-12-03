@@ -9,7 +9,8 @@ import { createLogger } from '../../lib/logger.js';
 import { findUserCreatedAt } from '../../lib/user.js';
 import { MiniappVipRepository } from '../../infrastructure/repositories/MiniappVipRepository.js';
 import { readCommunityFreeChat } from '../community/facts.js';
-import type { CommunityFreeChatFact, FreeZoneAccessFacts } from './access.js';
+import type { CommunityFreeChatFact, FreeZoneAccessFacts, ManualFreeChatFact } from './access.js';
+import { readManualFreeChat } from './manual-grants.js';
 import { resolveTrialHoursOverride } from './trial-hours-experiment.js';
 
 const log = createLogger('free-zone');
@@ -29,6 +30,7 @@ export function createAccessFactsLoader(input: {
     findCreatedAt?: (userId: string) => Promise<string | null>;
     readLatestGrantAt?: (userId: string) => Promise<string | null>;
     readCommunityFreeChat?: (userId: string) => Promise<CommunityFreeChatFact | null>;
+    readManualFreeChat?: (userId: string) => Promise<ManualFreeChatFact[]>;
     resolveTrialHours?: (
       userId: string,
       createdAt: string | null | undefined
@@ -39,6 +41,7 @@ export function createAccessFactsLoader(input: {
   const readLatestGrantAt =
     input.deps?.readLatestGrantAt ?? ((userId: string) => vip().readLatestGrantAt(userId));
   const readCommunity = input.deps?.readCommunityFreeChat ?? readCommunityFreeChat;
+  const readManual = input.deps?.readManualFreeChat ?? readManualFreeChat;
   const resolveTrialHours =
     input.deps?.resolveTrialHours ??
     ((userId: string, createdAt: string | null | undefined) =>
@@ -54,12 +57,14 @@ export function createAccessFactsLoader(input: {
     // 开通礼只对有效会员有意义，非会员不必读开通记录。
     const vipActive = Number.isFinite(vipUntil) && vipUntil > now;
     try {
-      const [createdAt, lastVipGrantAt, communityFreeChat, preTrialHours] = await Promise.all([
-        input.createdAt !== undefined ? input.createdAt : findCreatedAt(input.userId),
-        vipActive ? readLatestGrantAt(input.userId) : null,
-        readCommunity(input.userId),
-        input.createdAt !== undefined ? resolveTrialHours(input.userId, input.createdAt) : null,
-      ]);
+      const [createdAt, lastVipGrantAt, communityFreeChat, manualFreeChat, preTrialHours] =
+        await Promise.all([
+          input.createdAt !== undefined ? input.createdAt : findCreatedAt(input.userId),
+          vipActive ? readLatestGrantAt(input.userId) : null,
+          readCommunity(input.userId),
+          readManual(input.userId),
+          input.createdAt !== undefined ? resolveTrialHours(input.userId, input.createdAt) : null,
+        ]);
       const trialHoursOverride =
         input.createdAt !== undefined
           ? preTrialHours
@@ -69,6 +74,7 @@ export function createAccessFactsLoader(input: {
         vipValidUntil: input.vipValidUntil,
         lastVipGrantAt,
         communityFreeChat,
+        manualFreeChat,
         trialHoursOverride,
       };
     } catch (err) {

@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   latestGrant: vi.fn(),
   config: vi.fn(),
   trialHoursOverride: vi.fn(),
+  manual: vi.fn(),
 }));
 
 vi.mock('../../lib/supabase.js', () => ({
@@ -21,6 +22,7 @@ vi.mock('../../infrastructure/repositories/MiniappVipRepository.js', () => ({
   },
 }));
 vi.mock('../free-zone/config.js', () => ({ fetchFreeZoneConfig: mocks.config }));
+vi.mock('../free-zone/manual-grants.js', () => ({ readManualFreeChat: mocks.manual }));
 vi.mock('../free-zone/trial-hours-experiment.js', () => ({
   resolveTrialHoursOverride: mocks.trialHoursOverride,
 }));
@@ -45,6 +47,7 @@ beforeEach(() => {
   mocks.config.mockResolvedValue(config);
   mocks.validUntil.mockResolvedValue(null);
   mocks.latestGrant.mockResolvedValue(null);
+  mocks.manual.mockResolvedValue([]);
   mocks.trialHoursOverride.mockResolvedValue(null);
   mocks.rpc.mockResolvedValue({
     data: [

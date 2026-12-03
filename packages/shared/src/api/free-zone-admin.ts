@@ -114,6 +114,28 @@ export const AdminFreeZonePinResponseSchema = z.object({
   note: z.string().nullable(),
 });
 
+/**
+ * 运营给某个用户延长免费畅聊：接在此刻已有畅聊（体验、进群、开通礼、畅聊日、福利期）之后；
+ * 此刻没有畅聊就从现在起。dry_run 只算不写。user_ref 是用户 UUID 或 Telegram ID。
+ */
+export const ADMIN_FREE_CHAT_EXTEND_MAX_HOURS = 720;
+export const AdminFreeChatExtendRequestSchema = z.object({
+  user_ref: z.string().trim().min(1).max(64),
+  hours: z.number().int().min(1).max(ADMIN_FREE_CHAT_EXTEND_MAX_HOURS),
+  reason: z.string().trim().max(200).optional(),
+  dry_run: z.boolean().optional(),
+});
+
+export const AdminFreeChatExtendResponseSchema = z.object({
+  user_id: z.string(),
+  dry_run: z.boolean(),
+  hours: z.number().int(),
+  /** 此刻畅聊首尾相接开放到哪；此刻没开放为 null */
+  current_ends_at: z.string().nullable(),
+  starts_at: z.string(),
+  ends_at: z.string(),
+});
+
 export type FreeZoneModelStatus = z.infer<typeof FreeZoneModelStatusSchema>;
 export type FreeZoneDirectPrice = z.infer<typeof FreeZoneDirectPriceSchema>;
 export type AdminFreeZoneStatusModel = z.infer<typeof AdminFreeZoneStatusModelSchema>;
@@ -126,3 +148,5 @@ export type AdminFreeZoneDelistNowRequest = z.input<typeof AdminFreeZoneDelistNo
 export type AdminFreeZoneDelistNowResponse = z.infer<typeof AdminFreeZoneDelistNowResponseSchema>;
 export type AdminFreeZonePinRequest = z.input<typeof AdminFreeZonePinRequestSchema>;
 export type AdminFreeZonePinResponse = z.infer<typeof AdminFreeZonePinResponseSchema>;
+export type AdminFreeChatExtendRequest = z.input<typeof AdminFreeChatExtendRequestSchema>;
+export type AdminFreeChatExtendResponse = z.infer<typeof AdminFreeChatExtendResponseSchema>;

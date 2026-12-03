@@ -1,0 +1,103 @@
+{
+  "id": "free-chat-manual-extend",
+  "name": "free-chat-manual-extend",
+  "title": "运营 CLI 给用户延长畅聊时间",
+  "description": "运营 CLI 新增 free-zone extend：给某个用户延长 N 小时畅聊，接在已有畅聊之后；新表 features.free_chat_grants 留痕",
+  "status": "in_progress",
+  "dev_type": "feature",
+  "scope": "fullstack",
+  "package": "backend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-03",
+  "completedAt": null,
+  "branch": "codex/free-chat-manual-extend",
+  "base_branch": "dev",
+  "worktree_path": "worktrees/free-chat-manual-extend",
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "backend.business.conversation-generation",
+        "shared.business.engagement-support-contracts",
+        "admin.business.operations",
+        "database.infrastructure.schema-security"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/chat/[characterId]", "/chats"],
+      "apis": [
+        "GET /api/models/catalog（畅聊判定多一个并行点查 free_chat_grants）",
+        "POST 生成（选着免费模型且福利期外时多一个并行点查）",
+        "POST /api/admin/free-zone/extend（只给运营 CLI）"
+      ],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 1500
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 1500
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 500
+      },
+      "measurement": {
+        "source": "Railway pino 目录与生成链路现有耗时日志、Faro；本次没有可按机型拆分的可见样本，基线记 null，不补零",
+        "window": "发布后 24 小时看目录接口耗时（样本少时只报样本数与区间）"
+      },
+      "notes": "页面不变；后端判定多一个与现有读取并行、走 user_id 索引的点查，不增加串行往返。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": ["运营 CLI 延长某用户畅聊（接口、落库）", "畅聊开放判定读运营延长的时段"],
+      "integration_points": [
+        "routes/admin-free-zone.ts 现有 request.log：新增写入日志",
+        "features/free-zone/access-facts.ts 读失败沿用 free_zone.access_facts_failed warn",
+        "safe-log.ts 白名单补 extend_hours"
+      ],
+      "events": [
+        {
+          "event": "admin.free_zone.free_chat_extended",
+          "operation": "admin.free_zone.extend",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": ["extend_hours", "extended", "starts_at", "ends_at"]
+        },
+        {
+          "event": "free_zone.access_facts_failed",
+          "operation": "free_zone.access",
+          "levels": ["warn"],
+          "outcomes": ["failed"],
+          "fields": ["userId", "durationMs"]
+        }
+      ],
+      "failure_paths": [
+        "用户不存在 → 404，不落库",
+        "读已有畅聊失败 → 500 + error 日志 { err }，不落库（不能退化成从现在算）",
+        "写入失败 → 500，CLI 按错误码处理，可安全重跑前先看状态"
+      ],
+      "correlation": "沿用请求 request_id / trace_id 与 bindBusinessContext(user_id / telegram_user_id)",
+      "redaction": "只记小时数、布尔与起止时间；不记 Telegram 名字、用户 UUID 以外的个人信息；操作人沿用 admin 会话审计",
+      "alerting": "不新增告警",
+      "verification": [
+        "pnpm lint:backend-logging",
+        "后端测试覆盖延长路径",
+        "上线后对 8995231257 执行并核对日志"
+      ]
+    }
+  }
+}
