@@ -151,7 +151,10 @@ export function FallbackConfigEditor(props: {
           }
         />
         <Typography.Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0 }}>
-          默认将总截止前2秒作为最迟启动点；如果前置处理已超过这个时刻，就立即启动。兜底仍可等待至共同截止，剩余时间以实际预算为准。
+          首 token
+          总等待上限减去这段时间，就是兜底最迟启动的时刻：首发到这时还没出字，就启动兜底。如果前置处理（读设置、组
+          prompt 等）已经超过这个时刻，就跳过首发，直接启动兜底，同时把本轮总上限延长到「已用时间 +
+          兜底预留时间」，保证兜底仍有完整的预留时间。调大会让兜底更早启动、费用增加；链路变慢时用户最长多等这么久。
         </Typography.Paragraph>
       </Card>
       <Card size="small" title="全局等待与监控目标">
