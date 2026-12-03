@@ -6,7 +6,10 @@ export {
   LLM_MODEL_PROVIDERS,
   LLM_MODEL_PROVIDER_LABELS,
   LLM_PROVIDER_CAPABILITIES,
+  LlmKeySlotSchema,
   LlmModelProviderSchema,
+  llmProviderKeyEnv,
+  type LlmKeySlot,
   type LlmModelProvider,
   type LlmProviderCapability,
 } from './model-providers.js';

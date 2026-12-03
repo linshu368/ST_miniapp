@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Readable } from 'node:stream';
 import { createServer } from 'node:http';
 import { pipeline } from 'node:stream/promises';
@@ -11,6 +11,31 @@ import {
 } from './upstream.js';
 import type { UpstreamTiming } from './upstream-timing.js';
 import { MAX_CONVERSATION_REASONING_LENGTH } from '@miniapp/shared';
+
+describe('resolveProviderUpstream 的 key 槽位', () => {
+  const keys = ['APIPATHS_API_KEY', 'APIPATHS_API_KEY_2'] as const;
+  const saved = keys.map((name) => process.env[name]);
+  afterEach(() => {
+    keys.forEach((name, i) => {
+      if (saved[i] === undefined) delete process.env[name];
+      else process.env[name] = saved[i];
+    });
+  });
+
+  it('default 与 secondary 各取各的 key', () => {
+    process.env.APIPATHS_API_KEY = 'key-default';
+    process.env.APIPATHS_API_KEY_2 = 'key-second';
+    expect(resolveProviderUpstream('apipaths', 'm').apiKey).toBe('key-default');
+    expect(resolveProviderUpstream('apipaths', 'm', 'default').apiKey).toBe('key-default');
+    expect(resolveProviderUpstream('apipaths', 'm', 'secondary').apiKey).toBe('key-second');
+  });
+
+  it('secondary 没配时返回空，不回退到 default（避免悄悄用错账号）', () => {
+    process.env.APIPATHS_API_KEY = 'key-default';
+    delete process.env.APIPATHS_API_KEY_2;
+    expect(resolveProviderUpstream('apipaths', 'm', 'secondary').apiKey).toBe('');
+  });
+});
 
 /** 把若干 chunk 灌进 tap，返回透传出去的字节与终态。 */
 async function runTap(

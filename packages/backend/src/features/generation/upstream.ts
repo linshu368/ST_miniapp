@@ -18,6 +18,7 @@ import {
   MAX_CONVERSATION_REASONING_LENGTH,
   isRelayProvider,
   SURPLUS_ALWAYS_BLOCKED_PROVIDERS,
+  type LlmKeySlot,
   type LlmModelProvider,
 } from '@miniapp/shared';
 import { getLlmProviderRuntimeConfig } from '../../platform/runtime-config.js';
@@ -42,7 +43,8 @@ export function resolveUpstreamUrl(subPath: string, baseUrl = LLM_UPSTREAM_URL):
 
 export function resolveProviderUpstream(
   provider: LlmModelProvider,
-  model?: string
+  model?: string,
+  keySlot?: LlmKeySlot
 ): {
   provider: LlmModelProvider;
   url: string;
@@ -50,7 +52,7 @@ export function resolveProviderUpstream(
   model?: string;
 } {
   const capability = LLM_PROVIDER_CAPABILITIES[provider];
-  const runtime = getLlmProviderRuntimeConfig(provider);
+  const runtime = getLlmProviderRuntimeConfig(provider, keySlot);
   const baseUrl = runtime.baseUrl.replace(/\/+$/, '');
   return {
     provider,

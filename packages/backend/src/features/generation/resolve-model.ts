@@ -147,19 +147,19 @@ export async function resolveModelForUser(
     { provider: selection.provider, providerModelId: selection.providerModelId },
     snapshot
   );
+  const catalogModel = resolveEnabledCatalogModel(snapshot.catalog, selection.modelId);
   return {
     modelId: billing.modelId ?? selection.modelId,
     provider: billing.provider,
     providerModelId: billing.providerModelId,
     openRouterModelId: selection.openRouterModelId,
+    ...(catalogModel.key_slot ? { keySlot: catalogModel.key_slot } : {}),
     tier: billing.modelTier,
     billingContext: billing,
     firstTokenPolicy: {
       fallbackModelId: snapshot.catalog.fallback_model_id ?? FIRST_TOKEN_FALLBACK_MODEL_ID,
       fallbackProviders: resolveFallbackProviders(snapshot.catalog),
-      timeoutMs:
-        resolveEnabledCatalogModel(snapshot.catalog, selection.modelId).first_token_timeout_ms ??
-        DEFAULT_FIRST_TOKEN_TIMEOUT_MS,
+      timeoutMs: catalogModel.first_token_timeout_ms ?? DEFAULT_FIRST_TOKEN_TIMEOUT_MS,
       fallbackTimeoutMs: snapshot.catalog.fallback_timeout_ms ?? DEFAULT_FALLBACK_TOKEN_TIMEOUT_MS,
       deadlineMs: snapshot.catalog.first_token_deadline_ms ?? DEFAULT_FIRST_TOKEN_DEADLINE_MS,
       timeoutRateTarget:

@@ -1,8 +1,8 @@
 import {
   FIRST_TOKEN_FALLBACK_MODEL_ID,
-  LLM_PROVIDER_CAPABILITIES,
   fallbackProviderPreferences,
   isRelayProvider,
+  llmProviderKeyEnv,
   resolveFallbackProviders,
 } from '@miniapp/shared';
 import type { ModelBillingContext } from '../../platform/model-tiers.js';
@@ -63,8 +63,9 @@ type DispatchInput = {
 
 export function missingProviderKey(input: DispatchInput): Error | null {
   const { request, log } = input;
-  if (resolveProviderUpstream(request.model.provider).apiKey) return null;
-  const apiKeyEnv = LLM_PROVIDER_CAPABILITIES[request.model.provider].apiKeyEnv;
+  const { keySlot } = request.model;
+  if (resolveProviderUpstream(request.model.provider, undefined, keySlot).apiKey) return null;
+  const apiKeyEnv = llmProviderKeyEnv(request.model.provider, keySlot);
   const err = new Error(`${apiKeyEnv} is required for ${request.model.provider} generation`);
   log.sys.error(
     {
@@ -88,7 +89,15 @@ function createForward(input: DispatchInput) {
     onDispatch?: () => void,
     attempt?: { role: 'primary' | 'fallback'; timing: UpstreamTiming; gate?: PersistGate }
   ): Promise<Response> => {
-    const route = resolveProviderUpstream(model.provider, model.providerModelId);
+    // 槽位只属于目录选中的那个模型：首发（同供应商同模型）用它，兜底各走自己的默认 key
+    const isCatalogModel =
+      model.provider === request.model.provider &&
+      model.providerModelId === request.model.providerModelId;
+    const route = resolveProviderUpstream(
+      model.provider,
+      model.providerModelId,
+      isCatalogModel ? request.model.keySlot : undefined
+    );
     if (!route.apiKey) throw new Error(`Missing key for ${model.provider}`);
     const preferences = dispatchPreferences(request, prepared, model, attempt?.role);
     const isFallback = attempt?.role === 'fallback';
