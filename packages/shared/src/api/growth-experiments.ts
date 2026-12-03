@@ -87,6 +87,17 @@ export const DefaultFreeZoneExperimentParamsSchema = z.object({
 
 export type DefaultFreeZoneExperimentParams = z.infer<typeof DefaultFreeZoneExperimentParamsSchema>;
 
+// ============================================================================
+// 2026-12-03-trial-72h：新用户畅聊试用时长对比实验（72 小时 vs 36 小时）
+// ============================================================================
+export const EXP_TRIAL_HOURS_20261203_KEY = '2026-12-03-trial-72h';
+
+export const TrialHoursExperimentParamsSchema = z.object({
+  trial_hours: z.number().int().min(1).max(720).optional(),
+});
+
+export type TrialHoursExperimentParams = z.infer<typeof TrialHoursExperimentParamsSchema>;
+
 /** 运营平台新建这项配置时的初始模板（默认关闭，发布开启前零影响）。 */
 export const INITIAL_GROWTH_EXPERIMENTS_CONFIG: GrowthExperimentsConfig = {
   [EXP_NEW_USER_BONUS_KEY]: {
@@ -118,6 +129,21 @@ export const INITIAL_GROWTH_EXPERIMENTS_CONFIG: GrowthExperimentsConfig = {
       },
       treatment: {
         default_free_model_id: 'free-deepseek-v4-1-flash-1017',
+      },
+    },
+  },
+  [EXP_TRIAL_HOURS_20261203_KEY]: {
+    enabled: false,
+    eligible_since: null,
+    split_bps: 5000,
+    salt: 'v1',
+    overrides: {},
+    params: {
+      control: {
+        trial_hours: 36,
+      },
+      treatment: {
+        trial_hours: 72,
       },
     },
   },
