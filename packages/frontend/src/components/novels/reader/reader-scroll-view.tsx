@@ -4,7 +4,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 
 import { isNovelLockedError, useNovelChapterQuery } from '@/lib/api/novels';
 import { TRIAL_FADE, TrialEnd } from './novel-paywall';
+import { READER_TEXT_CLASS } from './reader-text';
 import type { ReaderPaywall, ReaderViewProps } from './reader-types';
+import { ReaderScrollThumb } from './reader-scroll-thumb';
 
 const TOP_PAD = 64;
 const LOAD_AHEAD_PX = 1_200;
@@ -273,24 +275,27 @@ export function ReaderScrollView(props: ReaderViewProps) {
 
   const chapters = Array.from({ length: range.last - range.first + 1 }, (_, i) => range.first + i);
   return (
-    <div
-      ref={box}
-      onClick={(event) => {
-        if (!(event.target as Element).closest('button,a')) onTapCenter();
-      }}
-      className="absolute inset-0 overflow-y-auto overscroll-contain px-[22px] pb-32 pt-16 text-justify font-serif [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      style={{ fontSize: settings.fontSize, lineHeight: settings.lineHeight }}
-    >
-      {range.first > 1 ? <PrevChapter no={range.first - 1} onJump={onJump} /> : null}
-      {chapters.map((no) => (
-        <ScrollChapter key={no} novelId={novelId} no={no} onLoaded={onLoaded} paywall={paywall} />
-      ))}
-      <ScrollEnd
-        finished={range.last >= chapterCount}
-        loaded={lastLoaded >= chapterCount}
-        onExit={onExit}
-        paywall={paywall}
-      />
-    </div>
+    <>
+      <div
+        ref={box}
+        onClick={(event) => {
+          if (!(event.target as Element).closest('button,a')) onTapCenter();
+        }}
+        className={`absolute inset-0 overflow-y-auto overscroll-contain px-[22px] pb-32 pt-16 text-justify ${READER_TEXT_CLASS} [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}
+        style={{ fontSize: settings.fontSize, lineHeight: settings.lineHeight }}
+      >
+        {range.first > 1 ? <PrevChapter no={range.first - 1} onJump={onJump} /> : null}
+        {chapters.map((no) => (
+          <ScrollChapter key={no} novelId={novelId} no={no} onLoaded={onLoaded} paywall={paywall} />
+        ))}
+        <ScrollEnd
+          finished={range.last >= chapterCount}
+          loaded={lastLoaded >= chapterCount}
+          onExit={onExit}
+          paywall={paywall}
+        />
+      </div>
+      <ReaderScrollThumb box={box} pinned={props.chromeVisible} />
+    </>
   );
 }

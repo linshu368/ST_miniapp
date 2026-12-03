@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 
 import { isNovelLockedError, useNovelChapterQuery } from '@/lib/api/novels';
 import { TrialEnd } from './novel-paywall';
+import { READER_TEXT_CLASS } from './reader-text';
 import type { ReaderViewProps } from './reader-types';
 
 const GAP = 44;
@@ -171,7 +172,7 @@ export function ReaderPageView(props: ReaderViewProps) {
         {data ? (
           <div
             ref={columns}
-            className="h-full text-justify font-serif motion-safe:transition-transform motion-safe:duration-300"
+            className={`h-full text-justify ${READER_TEXT_CLASS} motion-safe:transition-transform motion-safe:duration-300`}
             style={{
               columnGap: GAP,
               fontSize: settings.fontSize,
