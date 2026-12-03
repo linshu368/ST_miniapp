@@ -71,6 +71,7 @@ import publicCreatorRoutes from './routes/public-creators.js';
 import settingsRoutes from './routes/settings.js';
 import supportRoutes from './routes/support.js';
 import telemetryRoutes from './routes/telemetry.js';
+import usageTimeRoutes from './routes/usage-time.js';
 import textPostprocessRoutes from './routes/text-postprocess.js';
 import vipRoutes from './routes/vip.js';
 import voiceRoutes from './routes/voice.js';
@@ -192,6 +193,7 @@ async function registerApplicationRoutes(app: Awaited<ReturnType<typeof Fastify>
   await app.register(imagePlazaRoutes);
   await app.register(creatorToolsRoutes);
   await app.register(novelRoutes);
+  await app.register(usageTimeRoutes);
   // 短剧整体下线（前端只剩「开发中」占位页）：路由不注册则旧客户端得到 404，不会碰 Stream/DB。
   // 默认关闭，恢复时在 Railway 设 DRAMA_ENABLED=true 并重启即可。telemetry 目前只有短剧计时一个端点，随开关一起注册。
   if (isDramaEnabled()) {

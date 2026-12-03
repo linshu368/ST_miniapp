@@ -1,0 +1,102 @@
+{
+  "id": "usage-time",
+  "name": "usage-time",
+  "title": "老用户各板块使用时长占比（2 小时粒度）",
+  "description": "前台有效使用时长按 用户×2小时格×板块 累计（ops.usage_time_observations），Grafana 经 analytics.usage_time_buckets 看老用户各板块时间分配（每人一票、主要用途、渗透、中位数）",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": "backend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-03",
+  "completedAt": null,
+  "branch": "codex/usage-time",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "shared.infrastructure.database-environment",
+        "backend.infrastructure.runtime-data-security",
+        "frontend.infrastructure.client-ui-foundation",
+        "database.infrastructure.schema-security"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": [],
+      "apis": ["POST /api/telemetry/usage-time"],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": null
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": null
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 300
+      },
+      "measurement": {
+        "source": "Grafana grafanacloud-prom: histogram_quantile(0.95, sum by (le) (increase(st_http_server_duration_seconds_bucket{route=\"/api/telemetry/usage-time\"}[24h])))",
+        "window": "上线后 24 小时生产实测；新接口无历史基线"
+      },
+      "notes": "页面：计时器挂在 DeferredEntryEffects（入口后台阶段之后才加载的可选 chunk），只加被动事件监听和一个 5 秒定时器，首次上报在 60 秒后且为 background 优先级请求，不进入任何页面的首屏/就绪路径，故不声明页面 P95 变化（Android/iOS 页面字段为 null）。接口：新增 POST /api/telemetry/usage-time，无历史基线（填 null 不补零），目标 P95 ≤ 300ms；单行 upsert RPC，3 秒超时。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "POST /api/telemetry/usage-time（packages/backend/src/routes/telemetry.ts）",
+        "UsageTimeRepository → app_core.record_usage_time RPC"
+      ],
+      "integration_points": [
+        "复用 HTTP 请求终态 operation.terminal（路由、状态码、耗时、reqId）",
+        "requestLogger(request.log, 'telemetry') 记录写入失败"
+      ],
+      "events": [
+        {
+          "event": "operation.terminal",
+          "operation": "http.request",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "rejected", "failed"],
+          "fields": ["route", "method", "statusCode", "durationMs", "reqId"]
+        },
+        {
+          "event": "usage_time.record_failed",
+          "operation": "usage_time.record",
+          "levels": ["warn"],
+          "outcomes": ["failed", "timed_out"],
+          "fields": ["areaCount", "totalSeconds", "err"]
+        }
+      ],
+      "failure_paths": [
+        "body 校验失败 → 400 不写库",
+        "未登录 → 401",
+        "进程内限流 → 429 + Retry-After",
+        "RPC 失败或 3 秒超时 → 503 + usage_time.record_failed warn；前端静默丢弃，不重试"
+      ],
+      "correlation": "沿用请求级 pino 上下文（reqId、用户），与 HTTP 终态同一请求关联",
+      "redaction": "只记录板块数量和总秒数等有界标量与安全投影后的 err；不记录 initData、页面路径参数或内容",
+      "alerting": "不新增告警；非关键观测，失败只影响看板数据完整性，上线 24 小时内人工复查错误率",
+      "verification": [
+        "pnpm lint:backend-logging",
+        "pnpm -r typecheck",
+        "上线后 Railway 日志核对该路由 202 与无 usage_time.record_failed 持续出现"
+      ]
+    }
+  }
+}

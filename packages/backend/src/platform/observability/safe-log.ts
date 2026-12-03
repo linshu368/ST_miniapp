@@ -173,6 +173,8 @@ const BOOLEAN_FIELDS = new Set([
   'floorBinding',
   // 小说：目录刷新失败时是否沿用旧快照
   'kept_previous',
+  // 使用时长上报：写入失败时这一报的总秒数
+  'totalSeconds',
 ]);
 
 export function safeLogAttributes(
