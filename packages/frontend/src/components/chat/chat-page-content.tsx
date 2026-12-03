@@ -125,6 +125,19 @@ function ChatPageMessages({ model: m, pure }: PureProps) {
     <ChatMessageList
       key={e.activeSessionId ?? 'pending'}
       messages={t.messages}
+      characterId={e.characterId}
+      onQuickSend={(text) => {
+        if (
+          t.generating ||
+          t.serverBusy ||
+          branch.creating ||
+          e.editingMessage ||
+          !e.session.ready ||
+          !m.guard.canDispatch()
+        )
+          return;
+        void m.guard.runTurn({ mode: 'send', content: text });
+      }}
       freeZoneCatalog={m.catalog.data}
       editDisabled={t.generating || t.serverBusy || branch.creating || !e.session.ready}
       onEditingChange={e.setEditingMessage}

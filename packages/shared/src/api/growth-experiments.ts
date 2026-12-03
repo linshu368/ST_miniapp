@@ -98,6 +98,19 @@ export const TrialHoursExperimentParamsSchema = z.object({
 
 export type TrialHoursExperimentParams = z.infer<typeof TrialHoursExperimentParamsSchema>;
 
+// ============================================================================
+// 2026-12-03-first-chat：新用户首聊破冰实验（大厅高转化首卡直达 + 对话前3轮剧情胶囊）
+// ============================================================================
+export const EXP_FIRST_CHAT_20261203_KEY = '2026-12-03-first-chat';
+
+export const FirstChatExperimentParamsSchema = z.object({
+  mode: z.enum(['baseline', 'icebreaker']).optional(),
+  max_starter_turns: z.number().int().min(1).max(5).optional(),
+  quick_card_count: z.number().int().min(1).max(6).optional(),
+});
+
+export type FirstChatExperimentParams = z.infer<typeof FirstChatExperimentParamsSchema>;
+
 /** 运营平台新建这项配置时的初始模板（默认关闭，发布开启前零影响）。 */
 export const INITIAL_GROWTH_EXPERIMENTS_CONFIG: GrowthExperimentsConfig = {
   [EXP_NEW_USER_BONUS_KEY]: {
@@ -144,6 +157,23 @@ export const INITIAL_GROWTH_EXPERIMENTS_CONFIG: GrowthExperimentsConfig = {
       },
       treatment: {
         trial_hours: 72,
+      },
+    },
+  },
+  [EXP_FIRST_CHAT_20261203_KEY]: {
+    enabled: false,
+    eligible_since: null,
+    split_bps: 5000,
+    salt: 'v1',
+    overrides: {},
+    params: {
+      control: {
+        mode: 'baseline',
+      },
+      treatment: {
+        mode: 'icebreaker',
+        max_starter_turns: 3,
+        quick_card_count: 3,
       },
     },
   },
