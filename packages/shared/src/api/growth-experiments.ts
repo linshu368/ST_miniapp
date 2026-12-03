@@ -70,9 +70,16 @@ export const NewUserBonusExperimentParamsSchema = z.object({
 export type NewUserBonusExperimentParams = z.infer<typeof NewUserBonusExperimentParamsSchema>;
 
 // ============================================================================
-// 实验二（一次性业务配置，跑完可移除）：新用户 36h 试用期默认畅聊模型
+// 畅聊默认模型基准与实验配置：新用户 36h 试用期全量默认进畅聊 + 2026-12-03 模型对比实验
 // ============================================================================
+/** 全量新用户畅聊试用期默认基准模型（exp_default_free_zone 2026-11-30 已验证显著胜出并推全） */
+export const DEFAULT_FREE_ZONE_MODEL_ID = 'free-gemini-3-flash-preview';
+
+/** @deprecated 2026-11-30 畅聊全量实验已得出结论并归档，保留常量供历史脚本引用 */
 export const EXP_DEFAULT_FREE_ZONE_KEY = 'exp_default_free_zone';
+
+/** 2026-12-03 畅聊默认模型对比实验（Gemini 3 Flash Preview vs DeepSeek V4.1 Flash 1017） */
+export const EXP_FREE_ZONE_MODEL_20261203_KEY = '2026-12-03';
 
 export const DefaultFreeZoneExperimentParamsSchema = z.object({
   default_free_model_id: z.string().trim().min(1).max(120).optional(),
@@ -99,16 +106,18 @@ export const INITIAL_GROWTH_EXPERIMENTS_CONFIG: GrowthExperimentsConfig = {
       },
     },
   },
-  [EXP_DEFAULT_FREE_ZONE_KEY]: {
+  [EXP_FREE_ZONE_MODEL_20261203_KEY]: {
     enabled: false,
     eligible_since: null,
     split_bps: 5000,
     salt: 'v1',
     overrides: {},
     params: {
-      control: {},
-      treatment: {
+      control: {
         default_free_model_id: 'free-gemini-3-flash-preview',
+      },
+      treatment: {
+        default_free_model_id: 'free-deepseek-v4-1-flash-1017',
       },
     },
   },
