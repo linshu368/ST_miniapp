@@ -1,0 +1,106 @@
+{
+  "id": "link-degradation-resilience",
+  "name": "link-degradation-resilience",
+  "title": "出站链路变慢时的首字韧性：连接保活 + 兜底保底时长",
+  "description": "12-02 Railway 新加坡→Cloudflare 链路劣化导致准备阶段变慢、挤占首字预算，付费兜底几乎全部超时；本任务延长出站连接保活，并保证兜底发出后至少有 fallback_timeout_ms",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": "backend",
+  "priority": "P1",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-03",
+  "completedAt": null,
+  "branch": "fix/link-degradation-resilience",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/backend/src/platform/config.ts",
+    "packages/backend/src/features/conversations/turn-control.ts",
+    "packages/backend/src/features/conversations/turn-execution.ts"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": ["backend.business.conversation-generation"]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": [],
+      "apis": [
+        "POST /api/v1/conversations/:id/messages",
+        "POST /api/v1/conversations/:id/regenerate"
+      ],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": null
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": null
+      },
+      "api": {
+        "p95_baseline_ms": 9156,
+        "p95_target_ms": 9156
+      },
+      "measurement": {
+        "source": "Grafana grafanacloud-prom: histogram_quantile(0.95, sum by (le) (increase(st_chat_server_first_token_seconds_bucket{deployment_environment_name=\"production\"}[7d])))（服务端首字耗时，付费+畅聊）",
+        "window": "2026-11-26 ~ 2026-12-03，7 天生产实测（含 12-02 链路劣化时段）"
+      },
+      "notes": "页面：不改前端代码与路由，Android/iOS 页面加载 P95 不受影响，故 pages 为空、双端页面字段为 null。接口：对话流式接口整体耗时由模型生成决定，用服务端首字 P95 作为指标；正常时段行为不变，目标为不劣化（≤9156ms）。链路劣化时段兜底保底会让少数轮次首字最多比配置时限晚 fallback_timeout_ms（3s），以换取不失败。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "聊天首字准备与派发（packages/backend/src/features/conversations/turn-execution.ts onBeforeDispatch）",
+        "后端全局出站 HTTP 连接池（packages/backend/src/platform/config.ts）"
+      ],
+      "integration_points": [
+        "复用请求级 RequestLogger（scope.log.sys）在 onBeforeDispatch 记录时限延长",
+        "复用既有 st_generation_network_stage_seconds（connection_wait/request_send）与 st_chat_fallbacks_total 指标观察保活与兜底效果",
+        "复用 turn-control 既有 conversation.first_token.observation_failed 与首字超时打点"
+      ],
+      "events": [
+        {
+          "event": "conversation.first_token.deadline_extended",
+          "operation": "conversation.first_token.budget",
+          "levels": ["warn"],
+          "outcomes": ["degraded"],
+          "fields": [
+            "historyId",
+            "requestedModel",
+            "configuredDeadlineMs",
+            "extendedDeadlineMs",
+            "elapsedMs",
+            "fallbackTimeoutMs"
+          ]
+        }
+      ],
+      "failure_paths": [
+        "准备阶段耗时使剩余首字时间小于兜底预留：延长时限并记 warn，兜底获得完整预留",
+        "准备阶段本身超过总时限：整轮计时器已中止，onBeforeDispatch 的 throwIfAborted 照常失败，不延长",
+        "复用的保活连接被对端关闭：非幂等 POST 不自动重试，表现为首发 upstream_error(network) 并立即触发兜底，沿用既有 attempt 终态记录",
+        "延长后兜底仍未出字：按既有 first_token_deadline 超时收口"
+      ],
+      "correlation": "沿用请求级 Pino logger 上下文（reqId）与 historyId，可与 experience.chat_generation_attempts / ops.llm_calls 按 chat_history_id 关联",
+      "redaction": "只记录 historyId、模型 ID 与毫秒数，不记录对话正文、prompt、token 或连接串",
+      "alerting": "不新增日志告警规则；链路劣化告警在 Grafana 基于 connection_wait 指标单独配置，与业务执行隔离",
+      "verification": [
+        "pnpm run lint:backend-logging、pnpm --filter @miniapp/backend typecheck、pnpm lint:complexity",
+        "vitest 跑 conversations 与 generation 相关既有测试",
+        "本地脚本验证新全局 Agent 下 fetch 正常且 undici 诊断事件仍触发",
+        "上线后 Railway 搜 conversation.first_token.deadline_extended，正常时段应接近 0 条"
+      ]
+    }
+  }
+}
