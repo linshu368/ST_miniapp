@@ -21,6 +21,8 @@ export interface TurnControl {
   /** 第一次出字：记下就绪耗时并停掉首字截止计时器。 */
   markReady(): number;
   stopFirstTokenTimer(): void;
+  /** 把首字截止推迟到 deadlineMs（相对路由入口）；只延长，计时器已停或已到点时不动并返回 false。 */
+  extendFirstTokenDeadline(deadlineMs: number): boolean;
   recordFirstTokenTimeout(): void;
   /** 观测行已写入；若截止已先到，补记超时。 */
   markObservationBegun(): void;
@@ -29,6 +31,35 @@ export interface TurnControl {
   checkpoint: Promise<void> | undefined;
   observationError(err: unknown): void;
   dispose(): void;
+}
+
+/** 首字截止计时器（相对路由入口）。派发前可以延长；停掉之后不再重启，避免出字或用户停止后又被超时中止。 */
+function createFirstTokenDeadline(
+  initialDeadlineMs: number,
+  requestStartedAt: number,
+  onElapsed: () => void
+) {
+  let deadlineMs = initialDeadlineMs;
+  let stopped = false;
+  const arm = () =>
+    setTimeout(onElapsed, Math.max(1, deadlineMs - (performance.now() - requestStartedAt)));
+  let timer = arm();
+  return {
+    get deadlineMs() {
+      return deadlineMs;
+    },
+    stop: () => {
+      stopped = true;
+      clearTimeout(timer);
+    },
+    extend: (nextDeadlineMs: number): boolean => {
+      if (stopped || nextDeadlineMs <= deadlineMs) return false;
+      deadlineMs = nextDeadlineMs;
+      clearTimeout(timer);
+      timer = arm();
+      return true;
+    },
+  };
 }
 
 export function createTurnControl(input: {
@@ -59,7 +90,7 @@ export function createTurnControl(input: {
       observeChatFirstToken({
         requestedModel: input.requestedModelId,
         stage: 'timeout',
-        deadlineMs: input.deadlineMs,
+        deadlineMs: firstTokenDeadline.deadlineMs,
       });
     firstTokenDeadlineElapsed = true;
     if (!observationBegun || firstTokenTimeoutRecorded) return;
@@ -69,13 +100,15 @@ export function createTurnControl(input: {
       .catch(observationError);
   };
   const controller = new AbortController();
-  const firstTokenTimer = setTimeout(
+  const firstTokenDeadline = createFirstTokenDeadline(
+    input.deadlineMs,
+    input.requestStartedAt,
     () => {
       recordFirstTokenTimeout();
       controller.abort(new FirstTokenDeadlineError());
-    },
-    Math.max(1, input.deadlineMs - (performance.now() - input.requestStartedAt))
+    }
   );
+  const stopFirstTokenTimer = firstTokenDeadline.stop;
   const timeout = setTimeout(
     () => controller.abort(new GenerationAbortReason('EXECUTION_DEADLINE')),
     Math.max(1, 110_000 - (Date.now() - input.turnStartedAt))
@@ -85,7 +118,7 @@ export function createTurnControl(input: {
   const pollCancellation = async (): Promise<void> => {
     try {
       const row = await input.history.requireTurnState(turn.historyId);
-      if (row.llm_finish_reason === 'user_cancelled') clearTimeout(firstTokenTimer);
+      if (row.llm_finish_reason === 'user_cancelled') stopFirstTokenTimer();
       if (row.status !== 'streaming' || row.llm_finish_reason !== null)
         controller.abort(
           new GenerationAbortReason(
@@ -117,10 +150,12 @@ export function createTurnControl(input: {
     },
     markReady: () => {
       readyMs ??= performance.now() - input.requestStartedAt;
-      clearTimeout(firstTokenTimer);
+      stopFirstTokenTimer();
       return readyMs;
     },
-    stopFirstTokenTimer: () => clearTimeout(firstTokenTimer),
+    stopFirstTokenTimer,
+    extendFirstTokenDeadline: (nextDeadlineMs: number) =>
+      !firstTokenDeadlineElapsed && firstTokenDeadline.extend(nextDeadlineMs),
     recordFirstTokenTimeout,
     markObservationBegun: () => {
       observationBegun = true;
@@ -133,7 +168,7 @@ export function createTurnControl(input: {
     observationError,
     dispose: () => {
       endActiveDelivery(turn.historyId);
-      clearTimeout(firstTokenTimer);
+      stopFirstTokenTimer();
       stopped = true;
       clearTimeout(timeout);
       if (pollTimer) clearTimeout(pollTimer);
