@@ -23,7 +23,7 @@ import {
 import { needsAccessFacts } from './access.js';
 import type { AccessFactsLoader } from './access-facts.js';
 import { chooseReplacement, type ListedFreeModel } from './zone-view.js';
-import { resolveExperimentDefaultFreeModelId } from './default-experiment.js';
+import { resolveDefaultFreeModelId } from './default-experiment.js';
 import { NO_EXHAUSTED, type ExhaustedFreeModels, type FreeZoneUsageLoader } from './usage-limit.js';
 
 const ZERO_PRICING: FixedDeductionConfig = {
@@ -150,6 +150,26 @@ export async function settleFreeZoneSelection(
   };
 }
 
+/** 生成链路首次默认畅聊前判定：畅聊此刻对该用户是否开放（复用 memoized loadFacts）。 */
+export async function isFreeZoneOpenForTurn(input: {
+  userId: string;
+  characterId: string | null;
+  loadFacts: AccessFactsLoader;
+  isOwnCard?: boolean;
+  now?: Date;
+}): Promise<boolean> {
+  const now = input.now ?? new Date();
+  const snapshot = await getFreeZoneSnapshot();
+  if (!snapshot) return false;
+  const needsOwnership = snapshot.config.scope === 'own_cards';
+  const [isOwnCard, facts] = await Promise.all([
+    input.isOwnCard ??
+      (needsOwnership ? isOwnCharacter(input.userId, input.characterId) : Promise.resolve(false)),
+    needsAccessFacts(snapshot.config, now) ? input.loadFacts() : Promise.resolve(null),
+  ]);
+  return isUsable(viewFreeZone(snapshot, { now, isOwnCard, pricing: ZERO_PRICING, facts }));
+}
+
 /** 目录接口用：栏目对外状态 + 选择是否可用/被替换。 */
 export async function resolveCatalogFreeZone(input: {
   userId: string;
@@ -168,13 +188,22 @@ export async function resolveCatalogFreeZone(input: {
   replacement: SelectionReplacement | null;
 }> {
   const now = input.now ?? new Date();
-  const [snapshot, expDefaultFreeModelId] = await Promise.all([
-    getFreeZoneSnapshot(),
-    resolveExperimentDefaultFreeModelId(input.userId, input.settingsModelId),
-  ]);
-  const effectiveModelId = input.settingsModelId ?? expDefaultFreeModelId;
-  const [facts, settled] = await Promise.all([
-    snapshot && needsAccessFacts(snapshot.config, now) ? input.loadFacts() : null,
+  const snapshot = await getFreeZoneSnapshot();
+  const facts = snapshot && needsAccessFacts(snapshot.config, now) ? await input.loadFacts() : null;
+  const view = viewFreeZone(snapshot, {
+    now,
+    isOwnCard: input.isOwnCard,
+    pricing: input.pricing,
+    facts,
+  });
+  const open = snapshot !== null && isUsable(view);
+  const defaultFreeModelId = await resolveDefaultFreeModelId(
+    input.userId,
+    input.settingsModelId,
+    open
+  );
+  const effectiveModelId = input.settingsModelId ?? defaultFreeModelId;
+  const [settled, exhausted] = await Promise.all([
     settleFreeZoneSelection({
       persistedModelId: effectiveModelId,
       userId: input.userId,
@@ -186,15 +215,8 @@ export async function resolveCatalogFreeZone(input: {
       enforceLimit: false,
       now,
     }),
+    open ? input.loadUsage(snapshot) : Promise.resolve(NO_EXHAUSTED),
   ]);
-  const view = viewFreeZone(snapshot, {
-    now,
-    isOwnCard: input.isOwnCard,
-    pricing: input.pricing,
-    facts,
-  });
-  // 选着付费模型的用户打开面板，也要看到哪些免费模型已用完
-  const exhausted = snapshot && isUsable(view) ? await input.loadUsage(snapshot) : NO_EXHAUSTED;
   return {
     view: markExhausted(view, exhausted),
     usable: settled.usable?.listed ?? null,
