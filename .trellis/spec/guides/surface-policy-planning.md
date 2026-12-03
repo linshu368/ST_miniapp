@@ -76,7 +76,7 @@ python .trellis/scripts/surface_policy_gate.py --base origin/dev
 
 ## 4. 新增客户端（如未来 `android` / `ios`）4 步接入清单
 
-1. **契约层**：在 `packages/shared/src/api/client-policy.ts` 的 `CLIENT_SURFACES` 追加新端名（如 `'android'`）。
+1. **契约层**：在 `packages/shared/src/api/client-policy.ts` 的 `CLIENT_SURFACES` 追加新端名（如 `'android'`）；前端 Faro（`ENUMS.surface`）、Sentry、后端日志（`OBSERVABLE_SURFACES`）与 `X-Client-Surface` 头白名单将自动同步，无需逐处维护。
 2. **后端配置层**：新增 `packages/backend/src/features/client-policy/config/<surface>.ts` 并在 `config/index.ts` 的 `SURFACE_POLICY_CONFIGS` 注册（`Record<ClientSurface, ...>` 会在编译期强约束，漏配直接报 TS 错误）。
 3. **前端默认兜底层**：在 `packages/frontend/src/lib/policy/defaults.ts` 补充 `currentClientSurface()` 宿主识别与 `SURFACE_DEFAULT_POLICIES` 默认条目（同样由 `Record<ClientSurface, ClientPolicy>` 编译期兜底）。
 4. **门禁层**：在 `.trellis/scripts/surface_policy_gate.py` 的 `ACTIVE_SURFACES` 追加新端名，并补充对应测试用例。

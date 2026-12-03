@@ -8,7 +8,7 @@ import { useUserProfileStore } from '@/stores/user-profile-store';
 import { Button } from '@/components/ui/button';
 import { getRawInitData } from '@/lib/telegram/auth';
 import { parseTelegramUser } from '@/lib/telegram/user';
-import { setTelegramUser } from '@/lib/sentry/client';
+import { setProductSentryUser, setTelegramUser } from '@/lib/sentry/client';
 
 export function ProductAuthGate({
   children,
@@ -55,8 +55,18 @@ export function ProductAuthGate({
       if (session.data) {
         try {
           if (telegram) {
-            setTelegramUser(parseTelegramUser(getRawInitData()).id);
+            const tgId = parseTelegramUser(getRawInitData()).id;
+            setTelegramUser(tgId);
+            setProductSentryUser({
+              userId: session.data.userId,
+              authMethod: 'telegram_init_data',
+              telegramUserId: tgId,
+            });
           } else {
+            setProductSentryUser({
+              userId: session.data.userId,
+              authMethod: session.data.method === 'email' ? 'email' : 'telegram_oidc',
+            });
             if (localStorage.getItem('st_auth_owner') !== session.data.userId)
               localStorage.setItem('st_auth_owner', session.data.userId);
           }
@@ -65,9 +75,12 @@ export function ProductAuthGate({
         }
         useUserProfileStore.getState().hydrate();
         if (authPage) router.replace(safeAuthReturn(params.get('returnTo')));
-      } else if (!telegram && !authPage) {
-        const target = safeAuthReturn(window.location.pathname + window.location.search);
-        router.replace(`/auth/login?returnTo=${encodeURIComponent(target)}`);
+      } else {
+        setProductSentryUser(null);
+        if (!telegram && !authPage) {
+          const target = safeAuthReturn(window.location.pathname + window.location.search);
+          router.replace(`/auth/login?returnTo=${encodeURIComponent(target)}`);
+        }
       }
     }
   }, [telegram, authPage, session.isSuccess, session.data, current, setSession, router, params]);

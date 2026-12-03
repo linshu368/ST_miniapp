@@ -1,9 +1,25 @@
 import { z } from 'zod';
 
-/** 单一端注册源：后续新增端只需扩充此数组，前后端 Record<ClientSurface, ...> 会在编译期强制补齐。 */
+/** 单一端注册源：后续新增端只需扩充此数组，前后端 Record<ClientSurface, ...> 与观测白名单自动同步。 */
 export const CLIENT_SURFACES = ['telegram', 'web'] as const;
 export const ClientSurfaceSchema = z.enum(CLIENT_SURFACES);
 export type ClientSurface = z.infer<typeof ClientSurfaceSchema>;
+
+/** 跨端观测维度常量：前端 Faro / Sentry 与后端 Pino 日志共用此单一白名单。 */
+export const CLIENT_SURFACE_HEADER = 'x-client-surface' as const;
+export const OBSERVABLE_SURFACES = [...CLIENT_SURFACES, 'unknown'] as const;
+export type ObservableSurface = ClientSurface | 'unknown';
+
+export const AUTH_METHODS = ['telegram_init_data', 'telegram_oidc', 'email', 'anonymous'] as const;
+export type AuthMethod = (typeof AUTH_METHODS)[number];
+
+export function parseClientSurface(value: unknown): ClientSurface | null {
+  if (typeof value !== 'string') return null;
+  const normalized = value.trim().toLowerCase();
+  return (CLIENT_SURFACES as readonly string[]).includes(normalized)
+    ? (normalized as ClientSurface)
+    : null;
+}
 
 export const TAB_IDS = ['novels', 'dramas', 'chats', 'characters', 'creation', 'profile'] as const;
 export const TabIdSchema = z.enum(TAB_IDS);

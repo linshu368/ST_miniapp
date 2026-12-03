@@ -1,6 +1,7 @@
 import * as Sentry from '@sentry/nextjs';
 import type { ApiResponse } from '@miniapp/shared';
 import { getRawInitData, INIT_DATA_HEADER } from '@/lib/telegram/auth';
+import { currentClientSurface } from '@/lib/policy/defaults';
 import { createLogger } from '@/lib/logger';
 import { sendSentryLog } from '@/lib/sentry/client';
 import { isCallerCancellation } from '@/lib/sentry/diagnostic-state';
@@ -258,6 +259,7 @@ async function apiClientOnce<T>(
   const headers = new Headers(options?.headers);
   const requestId = timing?.requestId ?? createRequestId();
   headers.set('X-Request-Id', requestId);
+  headers.set('X-Client-Surface', currentClientSurface());
   if (options?.body) {
     headers.set('Content-Type', 'application/json');
   }

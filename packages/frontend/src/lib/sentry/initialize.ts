@@ -2,6 +2,7 @@ import * as Sentry from '@sentry/nextjs';
 import { enrichErrorDiagnostic } from '@/lib/sentry/error-diagnostics';
 
 import { initEnvTags } from '@/lib/perf/env-tags';
+import { currentClientSurface } from '@/lib/policy/defaults';
 import { initializeEngineeringTelemetry } from '@/lib/perf/grafana';
 import { initializePageExperience } from '@/lib/perf/page-tracker';
 import {
@@ -64,7 +65,11 @@ if (isSentryEnabled) {
     replaysOnErrorSampleRate: 1.0,
     enableLogs: true,
     initialScope: {
-      tags: { service: 'frontend' },
+      tags: {
+        service: 'frontend',
+        surface: currentClientSurface(),
+        client_surface: currentClientSurface(),
+      },
     },
     beforeSend: (event, hint) =>
       sanitizeStartupDiagnostic(sanitizeTelemetry(enrichErrorDiagnostic(event, hint))),

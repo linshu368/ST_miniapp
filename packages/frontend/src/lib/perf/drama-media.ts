@@ -107,7 +107,7 @@ export function observeDramaMedia(
     try {
       return { ...getMetricDimensions() };
     } catch {
-      return { net_type: 'unknown', tg_platform: 'unknown' };
+      return { net_type: 'unknown', tg_platform: 'unknown', surface: 'telegram', os: 'unknown' };
     }
   };
   const settleQuality = (now: number) => {

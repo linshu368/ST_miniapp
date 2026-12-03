@@ -2,6 +2,17 @@
 
 import * as Sentry from '@sentry/nextjs';
 import { retrieveLaunchParams } from '@telegram-apps/sdk-react';
+import { parseClientSurface, type ClientSurface } from '@miniapp/shared';
+
+function detectClientSurface(): ClientSurface {
+  const fromEnv = parseClientSurface(process.env.NEXT_PUBLIC_APP_SURFACE);
+  if (fromEnv) return fromEnv;
+  if (typeof document !== 'undefined') {
+    const fromDom = parseClientSurface(document.documentElement?.dataset?.surface);
+    if (fromDom) return fromDom;
+  }
+  return 'telegram';
+}
 
 /**
  * 环境维度：卡顿往往集中在某类 WebView/弱网上，没有这些标签就切不出来。
@@ -71,27 +82,32 @@ export function getNetworkTags(): { net_type: string; net_rtt_bucket: string } {
   }
 }
 
-/** 指标 attributes：只含低基数维度。 */
+export function detectClientOs(
+  platform = getTelegramPlatform()
+): 'android' | 'ios' | 'desktop' | 'unknown' {
+  if (platform === 'android' || platform === 'android_x') return 'android';
+  if (platform === 'ios') return 'ios';
+  if (['macos', 'tdesktop', 'web', 'weba', 'webk', 'unigram'].includes(platform)) return 'desktop';
+  const agent = typeof navigator === 'undefined' ? '' : navigator.userAgent;
+  if (/android/i.test(agent)) return 'android';
+  if (/iPhone|iPad|iPod/i.test(agent)) return 'ios';
+  return agent ? 'desktop' : 'unknown';
+}
+
+/** 指标 attributes：只含低基数维度，所有端统一输出 surface 与 os。 */
 export function getMetricDimensions(): {
   net_type: string;
   tg_platform: string;
-  surface?: 'web';
-  os?: string;
+  surface: ClientSurface;
+  os: string;
 } {
-  const base = { net_type: getNetworkTags().net_type, tg_platform: getTelegramPlatform() };
-  const web =
-    process.env.NEXT_PUBLIC_APP_SURFACE === 'web' ||
-    (typeof document !== 'undefined' && document.documentElement?.dataset?.surface === 'web');
-  if (!web) return base;
-  const agent = typeof navigator === 'undefined' ? '' : navigator.userAgent;
-  const os = /android/i.test(agent)
-    ? 'android'
-    : /iPhone|iPad|iPod/i.test(agent)
-      ? 'ios'
-      : agent
-        ? 'desktop'
-        : 'unknown';
-  return { ...base, surface: 'web', os };
+  const tg_platform = getTelegramPlatform();
+  return {
+    net_type: getNetworkTags().net_type,
+    tg_platform,
+    surface: detectClientSurface(),
+    os: detectClientOs(tg_platform),
+  };
 }
 
 /** 只需在启动时调用一次；失败不影响业务（非 Telegram 环境本来就取不到）。 */
@@ -105,6 +121,11 @@ export function initEnvTags(): void {
   } catch {
     // 普通浏览器/旧客户端：保持 unknown。
   }
+
+  const surface = detectClientSurface();
+  Sentry.setTag('surface', surface);
+  Sentry.setTag('client_surface', surface);
+  Sentry.setTag('os', detectClientOs(tgPlatform));
 
   if (typeof navigator === 'undefined') return;
   const nav = navigator as Navigator & { deviceMemory?: number };

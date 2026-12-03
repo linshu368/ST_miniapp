@@ -1,8 +1,10 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import { fail } from '@miniapp/shared';
+import { fail, type AuthMethod } from '@miniapp/shared';
 import { optionalTelegramAuth, requireTelegramAuth } from './auth.js';
 import { ProductAuthError } from '../features/product-auth/types.js';
 import { bindBusinessContext } from '../platform/observability/context.js';
+import { resolveRequestClientSurface } from '../platform/observability/http-business.js';
+import { bindBackendUserContext } from '../platform/observability/sentry.js';
 
 const SESSION_COOKIE = '__Host-st_session';
 
@@ -43,7 +45,22 @@ export async function requireProductAuth(request: FastifyRequest, reply: Fastify
     const user = await readProductSession(cookie);
     if (!user) return reply.status(401).send(fail('UNAUTHORIZED', '请重新登录'));
     request.user = user;
-    bindBusinessContext({ user_id: user.businessUserId });
+    const authMethod: AuthMethod = user.method === 'email' ? 'email' : 'telegram_oidc';
+    const telegramUserId = user.method === 'telegram' && user.id > 0 ? String(user.id) : undefined;
+    const surface = resolveRequestClientSurface(request);
+    const clientSurface = surface === 'unknown' ? 'web' : surface;
+    bindBusinessContext({
+      user_id: user.businessUserId,
+      auth_method: authMethod,
+      client_surface: clientSurface,
+      ...(telegramUserId ? { telegram_user_id: telegramUserId } : {}),
+    });
+    bindBackendUserContext({
+      userId: user.businessUserId,
+      authMethod,
+      clientSurface,
+      ...(telegramUserId ? { telegramUserId } : {}),
+    });
   } catch (error) {
     if (!(error instanceof ProductAuthError)) throw error;
     return reply.status(error.status).send(fail(error.code, error.message));
