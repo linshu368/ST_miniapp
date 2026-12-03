@@ -111,6 +111,20 @@ export type ClientPolicyFeatures = z.infer<typeof ClientPolicyFeaturesSchema>;
 export const ClientPolicyRoutesSchema = z.record(RouteIdSchema, RoutePolicySchema);
 export type ClientPolicyRoutes = Partial<Record<RouteId, RoutePolicy>>;
 
+export const LegacyClientPolicySchema = z.object({
+  schema_version: z.literal(1),
+  revision: z.string().max(64),
+  surface: ClientSurfaceSchema,
+  authentication: z.object({ email: z.boolean(), telegram: z.boolean() }),
+  web_checkout: z.boolean(),
+  telegram_identity_required: z.tuple([
+    z.literal('community'),
+    z.literal('invite'),
+    z.literal('bot'),
+  ]),
+});
+export type LegacyClientPolicy = z.infer<typeof LegacyClientPolicySchema>;
+
 export const ClientPolicySchema = z
   .object({
     schema_version: z.literal(1),
