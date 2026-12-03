@@ -377,18 +377,9 @@ T9 专表 contract：`20261016_openrouter_chat_history_drop_legacy_aliases.sql` 
 
 **计费状态**：首版按次扣费（PR #293，迁移 101/102）2026-08-28 整体 revert（PR #298），test 库用 `104_rollback_voice_billing.sql` 清理（生产从未执行 101/102，**不要在生产跑 104**）。随后以 `105_voice_billing_atomic.sql` 重做：`billing.charge_voice_usage` RPC 在 Storage 已有可播 URL 之后、`markReady` 之前原子扣费，幂等键 `charge_key = audio_id`，结果写回 `chat_message_audio.credits_charged / debit_ledger_id / charged_at`。应用侧入口是 `features/voice/billing.ts`（`precheckVoiceCredits` / `settleVoiceGeneration`），与聊天 LLM 计费刻意平行、不共用 `applyLlmCharge`。**是否真扣**由 `runtime_config.voice_billing_enabled` 决定（`voice-billing-config.ts` 读七个 `voice_*` key，默认 `enabled: false`、15 星尘/次）；这些 key **不在 admin 的 managed key 清单里**，目前只能走迁移改。语音成功免费次数另由已发布 `feature_free_trial_limits.voice` 控制，和初级图片分开计数；失败释放预留，不计成功次数。超过上限后只扣充值钱包。
 
-### 4.7 角色回复图片（代码已落地，runtime 开关默认关）
+### 4.7 角色回复图片（已下线）
 
-| 方法 / 路径                                   | 职责                                     |
-| --------------------------------------------- | ---------------------------------------- |
-| `GET /api/v1/images/config`                   | 安全展示配置、价格、尺寸与提示           |
-| `GET /api/v1/conversations/:sessionId/images` | 会话内图片 current/latest 聚合与轮询恢复 |
-| `POST .../:messageId/image-description`       | DeepSeek 免费生成中文分镜描述            |
-| `POST .../:messageId/image`                   | 确认中文稿并创建 pending attempt（202）  |
-
-流水线：角色视觉锚点与回复资格校验 → 默认 DeepSeek 写稿或保留自定义中文稿 → `experience.chat_message_images` pending → `claim_chat_image_jobs` 租约领取 → DeepSeek 直译英文 → Grok/Liaobots（失败后以相同内容降级 Replicate Z）→ 下载 URL 的 HTTPS/私网/大小/MIME 防护 → Storage `miniapp-chat-images` → `billing.settle_image_generation` 原子扣款、ledger 与 current ready。provider 写请求不自动重投；Replicate 仅轮询同一个 prediction。余额竞争明确失败时删除对象，结算响应未知时保留对象和状态等待幂等对账。
-
-初级图片成功免费次数读取已发布 `feature_free_trial_limits.basic_image`，与语音隔离；高级图片没有免费额度，且非有效 VIP 时后端拒绝。已展示内容使用本次 attempt 快照，发起或重试按钮使用下一次可用额度。图片 runtime 开关仍默认关闭；真实 provider、Storage 与生产开放不因 VIP 验收通过而视为已打开。
+9-29 关闭，11-19 下线（代码、接口、任务函数、扣费函数与 15 个配置 key 删除，`20261119_db_reorg_retire_chat_images.sql`），11-30 删除只读归档表 `experience.chat_message_images` 与存储桶 `miniapp-chat-images`（`20261130_db_reorg_cleanup.sql`）。当时的扣费记录仍在 `billing.wallet_ledger`。图片生成走图片广场；原设计按 Git 历史取回。
 
 ### 4.8 VIP 会员、策略与到期提醒
 
@@ -482,7 +473,6 @@ experience.chat_sessions  1 ─── N  experience.chat_history
 | 回复后处理版本快照 | `app_core.text_postprocess_versions` + `runtime_config` 正式指针                       | source/artifact 不可变；旧消息按自身版本展示，不按最新版本重解释  |
 | 回复后处理运营过程 | `admin` 草稿 / 发布请求 / 审计对象                                                     | Admin 是唯一权威写入入口；发布事务原子切换 runtime 指针           |
 | 语音消息           | `experience.chat_message_audio` + Storage `miniapp-chat-voice`                         | 每条 assistant 回复的 TTS 产物元数据                              |
-| 图片消息           | `experience.chat_message_images`（11-19 下线，只读归档）                               | 不再写入                                                          |
 | 图片广场作品       | `media_plaza.image_plaza_works` / `image_plaza_artifacts` + Storage `image-plaza`      | generated 与 seed 共用公开投影；source 字段仅内部可见             |
 | 图片广场本地点赞   | `media_plaza.image_plaza_likes`                                                        | 唯一决定公开 `like_count`，与来源热度隔离                         |
 | 用户生成配置       | `app_core.user_preferences`                                                            | 生成与语音偏好，每用户一行，无行 = 默认值                         |

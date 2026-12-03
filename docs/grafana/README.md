@@ -88,7 +88,7 @@
 
 源：`20261026_grafana_light_core.sql`、本目录JSON。JSON数据源`${DS_POSTGRES}`发布时绑定现有生产只读数据源`fg1oltvmm56v4b`。
 
-真实本地PG测试：`bash scripts/test-grafana-light-core-local.sh`。验证聚合、北京日界、原型号、缺报/0、支付和星尘分离、失败原子性、权限和同批SQL超时。
+真实本地PG测试：`bash scripts/test-grafana-light-core-local.sh`（迁移已在生产执行，脚本 2026-11-30 删除，需要时按 Git 历史取回）。验证聚合、北京日界、原型号、缺报/0、支付和星尘分离、失败原子性、权限和同批SQL超时。
 
 TEST与生产依次通过Database Migration workflow执行单文件。迁移只建轻量对象并退出旧job，不做全历史回填，新job首次关闭。以调用方5秒上限逐天引导近14天，生产当天必须通过实测后才能启用`grafana_core_recent_30m`。缓存和看板读取验证后发布。旧看板/cron定义保存在本次执行环境`/private/tmp/*-before-light.json`与`st-grafana-legacy-cron-backup.json`，不包含密钥/业务行。
 

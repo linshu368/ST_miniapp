@@ -10,21 +10,20 @@ enabled = true
 port = 54321
 # Schemas to expose in your API. Tables, views and stored procedures in this schema will get API
 # endpoints. `public` and `graphql_public` schemas are included by default.
-# 与远程库的暴露列表保持同一份口径，见 ops/schema-split/postgrest-expose-{test,prod}.sql。
-# 已删除的 miniapp_simulation / st_platform / st_users / st_infra 不再列出。
-# miniapp 保留到批次 D：migration 099 只把它掏空，schema 本身还在。
+# 与远程库的暴露列表保持同一份口径。远程列表由迁移里的 ALTER ROLE authenticator SET pgrst.db_schemas 设置，
+# 最近一次见 packages/shared/migrations/20261123_db_reorg_p7a_naming_contract.sql（11-30 生产实况与下面一致）。
 schemas = [
   "public",
   "graphql_public",
-  "miniapp",
+  "analytics",
+  "traffic",
+  "admin",
   "app_core",
   "features",
   "experience",
   "billing",
-  "admin",
-  "cs_platform",
-  "traffic",
-  "analytics",
+  "drama_archive",
+  "media_plaza",
 ]
 # Extra schemas to add to the search_path of every request.
 extra_search_path = ["public", "extensions"]

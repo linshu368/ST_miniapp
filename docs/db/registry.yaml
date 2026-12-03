@@ -29,14 +29,14 @@ schemas:
       status: active,
       purpose: 随功能上下线的产品状态,
       renamed_from: miniapp_features,
-      note: 20261123_db_reorg_p7a_naming.sql 改名；旧名兼容层到收缩步删除,
+      note: 20261123_db_reorg_p7a_naming.sql 改名；旧名兼容层已于 11-23 删除（#1096）,
     }
   traffic:
     {
       status: active,
       purpose: 渠道、入口、邀请、用户归因,
       renamed_from: miniapp_traffic,
-      note: 20261123_db_reorg_p7a_naming.sql 改名；旧名兼容层到收缩步删除,
+      note: 20261123_db_reorg_p7a_naming.sql 改名；旧名兼容层已于 11-23 删除（#1096）,
     }
   admin: { status: active, purpose: 运营平台过程 }
   analytics:
@@ -44,7 +44,7 @@ schemas:
       status: active,
       purpose: 看数视图与离线汇总；Grafana/指标读者唯一入口,
       renamed_from: miniapp_analytics,
-      note: 20261123_db_reorg_p7a_naming.sql 改名；旧名兼容层到收缩步删除,
+      note: 20261123_db_reorg_p7a_naming.sql 改名；旧名兼容层已于 11-23 删除（#1096）,
     }
   ops:
     {
@@ -356,9 +356,9 @@ tables:
 
   experience.chat_message_images:
     nature: E
-    owner: 无（只读归档）
-    status: frozen
-    note: 聊天配图 9-29 关闭、11-19 下线（用户确认）。写入与读取代码、任务函数、扣费函数 billing.settle_image_generation、15 个配置 key 均已删除；274 行保留归档、收回 API 角色权限，扣费以 billing.wallet_ledger 为准，图片文件在存储桶 miniapp-chat-images。原计划拆出的 chat_image_jobs 与 6b-3 不再做
+    owner: 无（已删除）
+    status: drop
+    note: 聊天配图 9-29 关闭、11-19 下线；11-30 删表（20261130_db_reorg_cleanup.sql，用户确认）并清空、删除存储桶 miniapp-chat-images。扣费记录仍在 billing.wallet_ledger；条目只为历史迁移的契约检查保留
   experience.user_chat_stats:
     {
       nature: D,
@@ -500,7 +500,7 @@ tables:
     nature: M
     owner: backend/src/infrastructure/repositories/MiniappPaymentOrderRepository.ts（入账只走 PaymentSettlement.settlePaidOrder）
     status: active
-    note: 4a 起只留订单与履约事实：对账调度在 payment_reconcile_jobs；结账确认只记 ops.payment_events 的 checkout_confirmation 事件（原 3 列无读者，收缩步删）
+    note: 4a 起只留订单与履约事实：对账调度在 payment_reconcile_jobs；结账确认只记 ops.payment_events 的 checkout_confirmation 事件（原 3 列无读者，4a 收缩已删）
 
   billing.payment_reconcile_jobs:
     nature: J

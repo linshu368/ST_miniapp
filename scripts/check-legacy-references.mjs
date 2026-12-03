@@ -43,11 +43,11 @@ const NEW_MIGRATION_PATTERN = /^20\d{6}_[a-z0-9_]+\.sql$/;
  * 新增 allow 等于宣布又多了一个出口，改这里必须在 PR 里说明理由。
  */
 const RULES = [
-  // ── 旧 schema：099 拆域后 miniapp 只剩空壳，批次 D 待删 ──────────────────
+  // ── 旧 schema：099 拆域后掏空的 miniapp，生产已删除 ──────────────────
   {
     id: 'miniapp-schema-client',
     pattern: /(?:\.schema\(|getDomainDb\()\s*['"]miniapp['"]/g,
-    message: "miniapp schema 已是空壳。按域取客户端：getDomainDb('app_core' | 'experience' | ...)",
+    message: "miniapp schema 已删除。按域取客户端：getDomainDb('app_core' | 'experience' | ...)",
   },
   {
     id: 'miniapp-schema-sql',
@@ -67,7 +67,7 @@ const RULES = [
     pattern:
       /\b(?:from|join|into|update|table)\s+(?:app_core\.alert_incidents|app_core\.alert_delivery_attempts|miniapp_features\.free_zone_events)\b/gi,
     message:
-      '数据库重组 2b 已迁到 ops：ops.alert_incidents、ops.alert_delivery_jobs、ops.free_zone_events。旧名只剩发布窗口内的兼容视图',
+      '数据库重组 2b 已迁到 ops：ops.alert_incidents、ops.alert_delivery_jobs、ops.free_zone_events。旧名与兼容视图已删除（#881）',
     // 建表的历史迁移，以及迁移本身（SET SCHEMA 与兼容视图）。
     allow: [
       'packages/shared/migrations/20261010_payment_alerting_foundation.sql',
@@ -100,7 +100,6 @@ const RULES = [
       'packages/shared/migrations/20261117_db_reorg_p3b1_user_marks_contract.sql',
       'packages/shared/migrations/20261117_db_reorg_p3b1_clear_orphan_first_share.sql',
       'packages/shared/migrations/20261117_db_reorg_p3b1_video_share_first_share.sql',
-      'scripts/platform-instruction-slot-windows-assert.sql',
     ],
   },
   {
@@ -134,8 +133,6 @@ const RULES = [
       'packages/shared/migrations/20261117_db_reorg_p3b1_video_share_first_share.sql',
       'packages/shared/migrations/20261117_db_reorg_p3b2_user_profile.sql',
       'packages/shared/migrations/20261117_db_reorg_p3b2_user_profile_contract.sql',
-      'scripts/platform-instruction-slot-windows-assert.sql',
-      'scripts/platform-instruction-slot-windows-bootstrap.sql',
     ],
   },
 
@@ -150,7 +147,6 @@ const RULES = [
     allow: [
       'packages/shared/migrations/20261118_db_reorg_p3c_character_listings.sql',
       'packages/shared/migrations/20261118_db_reorg_p3c_character_listings_contract.sql',
-      'scripts/test-db-reorg-p3c-migration.sh',
     ],
   },
 
@@ -182,7 +178,6 @@ const RULES = [
       'packages/shared/migrations/20261111_chat_history_display_reads.sql',
       'packages/shared/migrations/tests/chat_history_display.sql',
       'packages/shared/migrations/20261119_db_reorg_p5_chat_history_contract.sql',
-      'scripts/test-db-reorg-p5-migration.sh',
     ],
   },
 
@@ -206,7 +201,6 @@ const RULES = [
       'packages/shared/migrations/20261029_first_token_receipt_recovery.sql',
       'packages/shared/migrations/20261102_first_token_server_delivery_billing.sql',
       'packages/shared/migrations/20261119_db_reorg_p6a1_request_timing_cleanup.sql',
-      'scripts/test-db-reorg-p6a1-migration.sh',
     ],
   },
 
@@ -256,6 +250,8 @@ const RULES = [
       'packages/shared/migrations/20260923_vip_strategy_media_limit_alignment.sql',
       'packages/shared/migrations/20260928_vip_media_discount_snapshots.sql',
       'packages/shared/migrations/20261119_db_reorg_retire_chat_images.sql',
+      // 11-30 删除只读归档表本身。
+      'packages/shared/migrations/20261130_db_reorg_cleanup.sql',
     ],
   },
 
@@ -286,6 +282,8 @@ const RULES = [
       /\bapiStreamClient\b|\bplatform_presets\b|\bchat_engine_mode\b|routes\/llm-proxy|\bdeduct_wallet_credits\b/g,
     message:
       'ST 时代残留：SSE 客户端用 lib/api/conversation-stream.ts；预设（088）与 chat_engine_mode（083）已删；扣费走 charge_llm_usage',
+    // 11-30 删除生产上仍残留的 billing.deduct_wallet_credits 函数本身。
+    allow: ['packages/shared/migrations/20261130_db_reorg_cleanup.sql'],
   },
 
   {
@@ -305,7 +303,6 @@ const RULES = [
     // No provisioning, identity mapping or writes to the retired column.
     allow: [
       'packages/shared/migrations/20261111_mujian_entry_funnel.sql',
-      'scripts/mujian-entry-assertions.sql',
       // 20261117 重组 1d：删除 st_handle 列本身（st_initialized_at 仍作幕间资格依据，阶段 3 迁走）。
       'packages/shared/migrations/20261117_db_reorg_cleanup.sql',
       // 20261117 重组 3a：st_initialized_at 作只读历史证据搬到 miniapp_traffic.user_attributions，并删 users 上的列。
@@ -421,7 +418,7 @@ const RULES = [
     message:
       '数据库重组 7 第一批：schema 已改名 analytics / features / traffic；表改名 core_daily、card_quality_sessions、' +
       'community_update_receipts、lobby_recommendations、lobby_ranking_scores、lobby_exposures，函数 refresh_core_daily。' +
-      '旧名字只剩兼容层，收缩步删除',
+      '旧名字与兼容层已于 11-23 删除（#1096）',
     // 改名之前写的迁移按定义用旧名字，执行过的迁移不能改；只拦改名之后的新迁移。
     migrationsFrom: '20261124',
     allow: [
@@ -429,8 +426,6 @@ const RULES = [
       'packages/shared/migrations/20261123_db_reorg_p7a_naming.sql',
       // 重放改名前历史迁移的本地夹具，重放完再按生产的做法改名。
       'packages/backend/src/features/lobby/ranking-stats.integration.test.ts',
-      'scripts/mujian-entry-assertions.sql',
-      'scripts/mujian-entry-fixture.sql',
       'scripts/openrouter-retirement-bootstrap.sql',
       // 契约检查的 renamed_from 用例：历史迁移里的旧名字要认作新条目。
       'scripts/db-contract-lint.test.mjs',

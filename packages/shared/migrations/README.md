@@ -1,3 +1,5 @@
+> **验证脚本的保留期（2026-11-30 起）**：每份迁移的验证脚本只用于执行前验证。迁移在生产执行满 7 天、且没有其他脚本依赖后删除，下文"验证："里的路径可能已不在仓库，按 Git 历史取回（`git log --all -- scripts/test-xxx.sh`）。11-30 首次清理删除了 72 个文件。哪些到期可删：先导出生产账本（`SELECT filename, applied_at::date FROM supabase_migrations.repo_migrations ORDER BY 1;`，每行"文件名 日期"），再跑 `pnpm migrations:stale-tests --applied <导出文件>`（只列不删，`--json` 看每个保留原因）。
+
 # 2026-12-03 各板块使用时长（本地 PG17 验证）
 
 `20261203_usage_time.sql`：看老用户把时间花在哪些板块（用户 12-03：决定往哪里发力；2 小时粒度；全部老用户 / 付费老用户两层）。
@@ -39,6 +41,16 @@
 - 在现行定义的选择列表末尾原地追加一列，其余原样；依赖视图 `llm_turn_costs`、`free_zone_call_costs` 按列名引用，不受影响；授权保留，末尾核对 reader 与 service_role 仍能读。
 - 守卫：已有该列跳过；现有输出列不是 12-02 生产的 17 列，或找不到唯一的 `l.completion_tokens FROM` 就拒绝。
 - 与后端发布互不依赖。验证：本地 PG17 用生产视图原文连跑两遍（第二遍跳过）、reader 读新列与依赖视图；TEST 执行后 inspect。回滚见文件头（一般不需要）。
+
+# 2026-11-30 数据库重组收尾清理（本地 PG17 验证）
+
+`20261130_db_reorg_cleanup.sql`（不需要发布后端，没有代码读写这些对象）：用户 11-30 确认，删掉重组后剩下的无用对象。11-30 生产只读核对：下列对象没有函数、视图、定时任务、权限策略或代码引用，pg_stat_statements 10-23 起没有调用。
+
+- 删 `experience.chat_message_images`：聊天配图 11-19 下线后的只读归档（274 行，最后写入 9-29）；扣费记录在 `billing.wallet_ledger`，不动。表有 4 个外键指向热表，先逐个删外键（每个一个事务），再删表，不同时持有多张热表的锁。存储桶 `miniapp-chat-images` 不能用 SQL 删，执行后经 Storage 接口清空并删除。
+- 删 3 个没有调用方的函数：`billing.deduct_wallet_credits(uuid,numeric)`（ST 时代直接改余额、不记流水的旧扣费入口）、`features.get_character_favorite_counts(uuid[])`、`admin.validate_platform_preset_payload(jsonb)`。
+- 删 `billing.usage_charges.quote_expires_at`：6b-1a 建表时的预留列，从未写入（49 万行全空）。
+- 守卫在第一个块：函数 / 视图 / 定时任务还提到这些名字、预留列有值、归档表 11-20 后有写入，就整体拒绝，什么都不删。全表检查只拿共享锁。每个 DDL 的 lock_timeout 1 秒，拿不到锁等 2 秒重试，最多 10 次；中途放弃时已删的外键不回退，整份重跑即可补完。对象不存在就跳过（TEST 可能不同构）。
+- 验证：`bash scripts/test-db-reorg-cleanup-1130.sh`（守卫拒绝 5 种、持锁时重试、拿不到锁报错后重跑补完、重跑不变、空库通过）。回滚见文件头，函数原文在测试夹具里。
 
 # 2026-11-30 长期记忆：重新排队卡住的压缩任务（一次性数据修正）
 
