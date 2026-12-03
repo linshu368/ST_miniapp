@@ -1,5 +1,15 @@
 > **验证脚本的保留期（2026-11-30 起）**：每份迁移的验证脚本只用于执行前验证。迁移在生产执行满 7 天、且没有其他脚本依赖后删除，下文"验证："里的路径可能已不在仓库，按 Git 历史取回（`git log --all -- scripts/test-xxx.sh`）。11-30 首次清理删除了 72 个文件。哪些到期可删：先导出生产账本（`SELECT filename, applied_at::date FROM supabase_migrations.repo_migrations ORDER BY 1;`，每行"文件名 日期"），再跑 `pnpm migrations:stale-tests --applied <导出文件>`（只列不删，`--json` 看每个保留原因）。
 
+# 2026-12-03 各板块使用时长（本地 PG17 验证）
+
+`20261203_usage_time.sql`：看老用户把时间花在哪些板块（用户 12-03：决定往哪里发力；2 小时粒度；全部老用户 / 付费老用户两层）。
+
+- `ops.usage_time_observations`：用户 × 2 小时格（北京偶数点）× 板块的有效使用秒数，单格封顶 7200；user_id 软引用、不建外键；RLS 开、不授任何角色直读。保留 400 天，生产 pg_cron `usage_time_observations_retention` 每天北京 04:37 清理（TEST 无 pg_cron 只建函数）。
+- `app_core.record_usage_time(uuid, jsonb)`：后端 `POST /api/telemetry/usage-time` 调用，按服务端时间归格、按板块排序原子累加；SECURITY DEFINER，只授 service_role；非法上报（空、超 16 项、板块格式错、秒数非 1–900 整数、板块重复）整体拒绝。
+- `analytics.usage_time_buckets`（每格每板块，带中文名）、`analytics.usage_time_user_days`（每人每北京日，`is_veteran` / `is_payer`），授 service_role 与 first_token_metrics_reader。
+- **执行顺序：TEST → 生产 → 发布后端与前端。** 先执行迁移无副作用（没有写入方）。
+- 验证：`bash scripts/test-usage-time-migration.sh`（连跑两遍、累加与封顶、10 种非法上报不写库、人群判定、授权、保留期守卫与分批清理、两会话交叉顺序并发 40 次不丢更新不死锁）。回滚见文件头。
+
 # 2026-12-02 apipaths 作为第 3 个中转平台（本地 PG17 验证，生产只读结构已核对）
 
 `20261202_apipaths_provider_expand.sql`：把 `apipaths` 加进所有写死 `packy` / `onexmodel` 的位置，只扩展、不动钱、不改历史成本。

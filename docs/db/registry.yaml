@@ -769,6 +769,18 @@ tables:
     status: active
     retention_days: 180
     note: 每次聊天调用（一条回复，chat_history_id 软引用 experience.chat_history）一行的业务成本 = 这一轮全部上游调用之和（首发含并发槽位、首字兜底、出字后重写，胜出与落败都算），拆成首发交付 / 首发落败与取消 / 兜底 / 重写，另记待补 / 补不到 / 估算。成本语义取自 analytics.llm_call_costs（美元），total 与 llm_turn_costs 逐轮一致。出字前被上游 4xx 拒绝的调用算成本已知 0（状态码取 ops.llm_calls.http_status）。cron chat_costs_recent_15m 刷 26 小时、chat_costs_week_daily 刷 8 天（20261127_chat_cost_rollups.sql），只授 service_role 与 first_token_metrics_reader；看板 st-chat-cost。platform（首发那一路的上游平台）由 20261127_chat_cost_platform.sql 加，付费同名模型（如 Surplus 与 OpenRouter 的 1017）按它分开。同日按上游模型的小时单价表 chat_model_prices_hourly 已删（20261127_chat_cost_drop_prices.sql，用户：只看业务调用维度）
+  analytics.usage_time_buckets:
+    nature: D
+    owner: migration:20261203_usage_time.sql（视图）
+    status: active
+    reads: [ops.usage_time_observations]
+    note: Grafana 读：每用户 × 2 小时格 × 板块一行，带中文板块名；只授 service_role 与 first_token_metrics_reader
+  analytics.usage_time_user_days:
+    nature: D
+    owner: migration:20261203_usage_time.sql（视图）
+    status: active
+    reads: [ops.usage_time_observations, app_core.users, billing.payment_orders]
+    note: Grafana 读：每用户每北京日一行，is_veteran（注册满 14 天且近 7 天至少 2 天有使用）、is_payer（当天结束前有完成的付费订单，星尘或 VIP）；只授 service_role 与 first_token_metrics_reader
   analytics.experiment_assignments:
     nature: E
     owner: rpc:analytics.resolve_experiment_config
@@ -840,6 +852,12 @@ tables:
     status: active
     note: 每轮发给模型的 messages，开发与产品排查用（非业务数据，产品请求路径与看板不读）。保留 7 天，pg_cron chat_prompt_snapshots_retention 每天 20:17 UTC 清理；稳定后约 5–6GB（用户 11-23 选 7 天）。CONTRACT 规则 4 的例外：单轮 prompt 约 4 万 token，不适合进日志
     keys: { messages_snapshot: [发给模型的 messages 数组原样（role / content）] }
+  ops.usage_time_observations:
+    nature: O
+    owner: rpc:app_core.record_usage_time（后端 POST /api/telemetry/usage-time 经 UsageTimeRepository 调用）
+    status: active
+    retention_days: 400
+    note: 前台有效使用时长，用户 × 2 小时格（北京偶数点）× 板块的秒数，单格封顶 7200（20261203_usage_time.sql）。页面可见且 2 分钟内有操作才计时。产品请求路径不读，Grafana 读 analytics.usage_time_buckets / usage_time_user_days。pg_cron usage_time_observations_retention 每天 20:37 UTC 清理
   ops.payment_events:
     nature: O
     owner: rpc:billing.record_payment_event（MiniappPaymentOrderRepository 经 PostgREST 调用）

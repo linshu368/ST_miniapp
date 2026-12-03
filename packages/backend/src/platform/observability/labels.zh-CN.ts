@@ -49,8 +49,10 @@ export const chineseLogCatalog: LogPresentationCatalog = {
     'image-plaza-upstream': '影像供应商',
     'image-plaza-seed-import': '影像作品导入',
     'image-plaza-seed-prompt-translate': '作品提示词翻译',
+    'usage-time': '使用时长',
   },
   scenes: {
+    'POST:/api/telemetry/usage-time': '上报使用时长',
     'GET:/api/vip/status': '读取会员状态',
     'GET:/api/payment/plans': '读取充值套餐',
     'GET:/health': '服务健康检查',
@@ -178,6 +180,7 @@ export const chineseLogCatalog: LogPresentationCatalog = {
     'logger.error': '执行异常',
     'logger.fatal': '进程严重异常',
     'logger.warn': '运行警告',
+    'usage_time.record_failed': '使用时长写入失败',
   },
   eventResults: {
     'chathistory_sync.balance_rejected': 'charge_failed',

@@ -11,6 +11,7 @@ import { recordMiniappEntry } from '@/lib/api/growth';
 import { bindInvite } from '@/lib/api/invite';
 import { getRawInitData } from '@/lib/telegram/auth';
 import { INVITE_BIND_PENDING_KEY } from '@/lib/telegram/launch-url';
+import { useUsageTimeReporter } from '@/lib/usage-time/use-usage-time-reporter';
 
 const INVITE_BIND_DONE_KEY = 'invite_bind_done';
 
@@ -21,8 +22,14 @@ export function DeferredEntryEffects({ startParam }: { startParam: string }) {
       <GrowthEntryReporter startParam={startParam} />
       <InviteBindReporter />
       <UserSettingsHydrator />
+      <UsageTimeReporter />
     </>
   );
+}
+
+function UsageTimeReporter() {
+  useUsageTimeReporter();
+  return null;
 }
 
 function GrowthEntryReporter({ startParam }: { startParam: string }) {
