@@ -332,3 +332,56 @@ describe('stacked personal windows (community reward, VIP welcome)', () => {
     });
   });
 });
+
+describe('manual extension windows (ops CLI)', () => {
+  const manual = (startsAt: string, endsAt: string, grantedAt = startsAt) => ({
+    grantedAt: `${grantedAt}+08:00`,
+    startsAt: `${startsAt}+08:00`,
+    endsAt: `${endsAt}+08:00`,
+  });
+
+  it('opens during the window, closes after, and counts as a free grant', () => {
+    const facts: FreeZoneAccessFacts = {
+      ...oldUser,
+      manualFreeChat: [manual('2026-11-24T10:00:00', '2026-11-26T10:00:00')],
+    };
+    const during = run('2026-11-25T10:00:00', facts);
+    expect(during.state).toMatchObject({
+      via: 'manual',
+      endsAt: bj('2026-11-26T10:00:00').getTime(),
+    });
+    expect(during).toMatchObject({ inFreeGrant: true, audience: 'non_vip' });
+    expect(run('2026-11-26T10:00:00', facts).state.kind).toBe('vip_only');
+    expect(
+      run('2026-11-25T10:00:00', facts, { ...config, access: { ...config.access, enabled: false } })
+        .state.kind
+    ).toBe('hidden');
+  });
+
+  it('chains after the trial and after earlier extensions', () => {
+    const newbie: FreeZoneAccessFacts = {
+      ...oldUser,
+      createdAt: '2026-11-23T09:00:00+08:00',
+      manualFreeChat: [
+        manual('2026-11-26T09:00:00', '2026-11-28T09:00:00', '2026-11-24T10:00:00'),
+        manual('2026-11-28T09:00:00', '2026-11-29T09:00:00', '2026-11-25T10:00:00'),
+      ],
+    };
+    expect(freeZoneCoveredUntil({ config, now: bj('2026-11-24T10:00:00'), facts: newbie })).toBe(
+      bj('2026-11-29T09:00:00').getTime()
+    );
+    expect(run('2026-11-27T00:00:00', newbie).state).toMatchObject({ via: 'manual' });
+  });
+
+  it('pushes the VIP welcome after a manual window granted before the purchase', () => {
+    const facts: FreeZoneAccessFacts = {
+      ...vipUser,
+      lastVipGrantAt: '2026-11-23T10:00:00+08:00',
+      manualFreeChat: [manual('2026-11-23T09:00:00', '2026-11-25T09:00:00', '2026-11-23T09:00:00')],
+    };
+    expect(run('2026-11-24T10:00:00', facts).state).toMatchObject({ via: 'manual' });
+    expect(run('2026-11-26T10:00:00', facts).state).toMatchObject({
+      via: 'vip_welcome',
+    });
+  });
+});

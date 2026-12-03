@@ -89,6 +89,7 @@ pnpm admin free-zone list-now glm-5 --provider zai   # 指定供应商上架
 pnpm admin free-zone delist-now glm-5            # 手动下架（不会自动回来，要用时 list-now；同时取消保上；写操作，要 --yes）
 pnpm admin free-zone pin deepseek-v4-1-flash-1017    # 保上：在架期间不再自动下架，没在架顺手上架（写操作，要 --yes）
 pnpm admin free-zone pin deepseek-v4-1-flash-1017 --off   # 取消保上（在架状态不变）
+pnpm admin free-zone extend 8995231257 --hours 48 --reason "补偿"   # 给某个用户（UUID 或 Telegram ID）延长 48 小时免费畅聊，接在已有畅聊之后；先显示现在到期时间与延长后的差异（写操作，要 --yes；不幂等，再执行一次再加一段）
 ```
 
 ### 给存量卡生成状态栏

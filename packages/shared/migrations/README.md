@@ -1,3 +1,12 @@
+# 2026-12-03 运营手动延长免费畅聊（本地 PG17 验证）
+
+`20261203_free_chat_grants.sql`：新表 `features.free_chat_grants`（一次延长一行：起止、小时数、操作人、原因）和函数 `features.grant_free_chat_manual(uuid,integer,timestamptz,text,text)`，给运营 CLI `free-zone extend` 用。
+
+- 开始 = `greatest(now(), 后端算好的当前畅聊结束时间)`，结束 = 开始 + 小时数；每次调用新增一行，不幂等（是有意的）；小时数 1..720，起点最远 62 天后，用户必须存在，操作人必填。
+- 表和函数只授 service_role；不碰钱包，不动其他表。旧后端不认识新表，**先执行无影响**。执行顺序：TEST → 生产 → 发布后端。
+
+验证：`bash scripts/test-free-chat-grants-migration.sh`（连跑两遍；无已有畅聊从现在起、接在已有畅聊后、过去起点按现在、非法小时数/过远起点/空操作人/用户不存在不落库、权限）。回滚见文件头。
+
 # 2026-12-03 各板块使用时长（本地 PG17 验证）
 
 `20261203_usage_time.sql`：看老用户把时间花在哪些板块（用户 12-03：决定往哪里发力；2 小时粒度；全部老用户 / 付费老用户两层）。

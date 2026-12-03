@@ -2,15 +2,32 @@ import {
   FREE_ZONE_STATUS_GROUPS,
   FREE_ZONE_STATUS_LABELS,
   delistFreeZoneModelNow,
+  extendFreeChat,
   fetchFreeZoneStatus,
   freeZoneDelistText,
   listFreeZoneModelNow,
   pinFreeZoneModel,
 } from '@miniapp/admin-client';
-import type { AdminFreeZoneStatusModel, AdminFreeZoneStatusResponse } from '@miniapp/shared';
+import {
+  ADMIN_FREE_CHAT_EXTEND_MAX_HOURS,
+  type AdminFreeZoneStatusModel,
+  type AdminFreeZoneStatusResponse,
+} from '@miniapp/shared';
 import { withReadRetry } from '../client';
 import { requiredPositional, stringOption, type CommandSpec } from '../command';
 import { CliError } from '../errors';
+
+/** 北京时间，精确到分钟 */
+function beijingTime(iso: string): string {
+  return new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai',
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(new Date(iso));
+}
 
 /** 畅聊：和运营平台畅聊页的「线上状态」「上架」「下架」「保上」同一组接口。 */
 
@@ -199,6 +216,63 @@ export const freeZoneCommands: CommandSpec[] = [
       return {
         data,
         human: `${data.display_name}：${data.pinned ? '已保上' : '已取消保上'}，${data.listed ? '在架' : '未在架'}${data.note ? `。${data.note}` : ''}`,
+      };
+    },
+  },
+  {
+    name: 'free-zone extend',
+    summary: '畅聊：给某个用户延长 N 小时免费畅聊（接在已有畅聊之后）',
+    write: true,
+    positionals: [{ name: 'user', description: '用户 UUID 或 Telegram ID', required: true }],
+    options: {
+      hours: {
+        type: 'string',
+        description: `延长多少小时（1–${ADMIN_FREE_CHAT_EXTEND_MAX_HOURS}）`,
+      },
+      reason: { type: 'string', description: '原因（留痕，可不填）' },
+    },
+    examples: [
+      'pnpm admin free-zone extend 8995231257 --hours 48 --reason "补偿"',
+      'pnpm admin free-zone extend 8995231257 --hours 48 --yes',
+    ],
+    async run(ctx, input) {
+      const userRef = requiredPositional(input, 'user');
+      const hoursText = stringOption(input, 'hours');
+      const hours = hoursText === undefined ? Number.NaN : Number(hoursText);
+      if (!Number.isInteger(hours) || hours < 1 || hours > ADMIN_FREE_CHAT_EXTEND_MAX_HOURS) {
+        throw new CliError('usage', `--hours 要填 1–${ADMIN_FREE_CHAT_EXTEND_MAX_HOURS} 的整数`);
+      }
+      const reason = stringOption(input, 'reason');
+      const { client, config } = await ctx.auth();
+      const plan = await withReadRetry(() =>
+        extendFreeChat(client, config.apiUrl, { user_ref: userRef, hours, reason, dry_run: true })
+      );
+      await ctx.confirm({
+        action: `给用户 ${userRef} 延长 ${hours} 小时免费畅聊`,
+        human: [
+          `用户：${plan.user_id}`,
+          plan.current_ends_at
+            ? `现在畅聊开放到：${beijingTime(plan.current_ends_at)}`
+            : '现在没有开放中的畅聊，从现在起算',
+          `延长后：${beijingTime(plan.starts_at)} → ${beijingTime(plan.ends_at)}（共 ${hours} 小时）`,
+          '写入不会幂等：再执行一次会再加一段。',
+        ].join('\n'),
+        preview: {
+          user_id: plan.user_id,
+          hours,
+          current_ends_at: plan.current_ends_at,
+          starts_at: plan.starts_at,
+          ends_at: plan.ends_at,
+        },
+      });
+      const data = await extendFreeChat(client, config.apiUrl, {
+        user_ref: userRef,
+        hours,
+        reason,
+      });
+      return {
+        data,
+        human: `已延长 ${data.hours} 小时：畅聊开放到 ${beijingTime(data.ends_at)}`,
       };
     },
   },

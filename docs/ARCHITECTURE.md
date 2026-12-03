@@ -406,6 +406,8 @@ T9 专表 contract：`20261016_openrouter_chat_history_drop_legacy_aliases.sql` 
 
 **进群送畅聊（2026-12-02）**：官方社群入群奖励从 500 星尘改为 `access.community_days`（默认 3）天免费畅聊，`access` 打开时才生效。发放走 `features.grant_community_join_free_chat`（不碰钱包），起止落在 `features.community_reward_claims.free_chat_starts_at/ends_at`；起点 = `max(now, 此刻已开放且首尾相接的畅聊到期时间)`（体验、开通礼、福利期、畅聊日都算），由后端 `freeZoneCoveredUntil` 算好传入，所以体验期内进群不会吞掉体验。开通礼也顺延：在体验或进群畅聊期间开通，5 天从它们结束后开始（按开通时间之前已领的进群畅聊算）。access 判定把进群畅聊当作一段 `via='community'`；畅聊期间不弹 VIP，结束后弹一次 `community_ended`。进群弹窗除了 13 轮，新人体验刚结束（非会员、栏目已关）再弹一次 `context='trial_ended'`，不占 13 轮的 2 次额度。
 
+**运营手动延长畅聊（2026-12-03）**：运营 CLI `pnpm -s admin free-zone extend <用户 UUID 或 Telegram ID> --hours N [--reason ...]` 给某个用户延长 N 小时（1–720），接在此刻已有畅聊（体验、进群、开通礼、畅聊日、福利期、之前的手动延长）首尾相接的到期时间之后，此刻没有就从现在起。落在 `features.free_chat_grants`（一次一行：起止、小时数、操作人、原因；函数 `grant_free_chat_manual` 只授 service_role），判定里是 `via='manual'` 段，需 `access.enabled` 才生效；接口 `POST /api/admin/free-zone/extend`（`dry_run` 只算不写，CLI 先用它给运营看差异）。写入不幂等，再执行一次再加一段。
+
 **畅聊候选派单方式（2026-11-26）**：候选的 `route_objective`（运营平台线上状态表「派单」列）留空时，首发走统一的 Surplus 头（reliability、价格带 100%，从最便宜的卖家起算）；设了 latency（首字优先）或 reliability，首发按它排序，并把价格带放到 `FREE_ZONE_WIDE_TOLERANCE_PCT`（10000%，Surplus 服务端会截到允许的上限），让折扣底线以上的卖家都参与排序；价格上限仍由这个候选的 `X-Min-Discount` 把关，钉住的供应商白名单不变。实现：`surplus-route.ts` 的 `freeZonePrimaryRoute`。
 
 **畅聊上下架与保上（2026-11-24 / 11-26）**：候选模型只由运营手动上架（固定一家 Surplus 供应商）或手动下架；真实请求连续被 Surplus 拒单（≥10 次且首尾 ≥10 分钟，`features/free-zone/unroutable-guard.ts`）自动下架。运营「保上」（`features.free_zone_models.pinned`，`POST /api/admin/free-zone/pin`，CLI `free-zone pin`）的模型在架期间不自动下架，连续拒单只记 `free_zone.unroutable_skipped`（`skip_reason=pinned`），这些轮次由兜底交付；手动下架同时取消保上。

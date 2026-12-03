@@ -35,6 +35,7 @@ import {
   type PromptState,
 } from '../features/growth/prompt-rules.js';
 import { evaluateFreeZoneAccess, type FreeZoneAccessResult } from '../features/free-zone/access.js';
+import { readManualFreeChat } from '../features/free-zone/manual-grants.js';
 import { fetchFreeZoneConfig } from '../features/free-zone/config.js';
 import { resolveTrialHoursOverride } from '../features/free-zone/trial-hours-experiment.js';
 import type { FreeZoneConfig } from '@miniapp/shared';
@@ -124,7 +125,7 @@ async function readPromptFacts(input: {
   ]);
   const configured = isCommunityConfigured(community);
   const accessActive = config.enabled && config.access.enabled;
-  const [[claim, inGroup], trialHoursOverride] = await Promise.all([
+  const [[claim, inGroup], trialHoursOverride, manualFreeChat] = await Promise.all([
     configured
       ? Promise.all([
           readCommunityClaimFacts(input.user.id, input.telegramUserId, community.chatId),
@@ -136,6 +137,10 @@ async function readPromptFacts(input: {
           nowMs: input.now.getTime(),
         })
       : Promise.resolve(null),
+    // 运营手动延长的畅聊只影响弹窗时机，读不到按没有处理，不拖垮弹窗接口。
+    accessActive
+      ? readManualFreeChat(input.user.id, input.now.getTime()).catch(() => [])
+      : Promise.resolve([]),
   ]);
   const access = accessActive
     ? evaluateFreeZoneAccess({
@@ -146,6 +151,7 @@ async function readPromptFacts(input: {
           vipValidUntil: input.vipValidUntil,
           lastVipGrantAt: null,
           communityFreeChat: claim?.freeChat ?? null,
+          manualFreeChat,
           trialHoursOverride,
         },
       })

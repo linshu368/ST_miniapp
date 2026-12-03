@@ -299,6 +299,7 @@ export const FREE_ZONE_ACCESS_VIA = [
   'vip_welcome',
   'vip_weekly',
   'community',
+  'manual',
 ] as const;
 export type FreeZoneAccessVia = (typeof FREE_ZONE_ACCESS_VIA)[number];
 
