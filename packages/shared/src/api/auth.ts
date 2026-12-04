@@ -17,22 +17,20 @@ export const EmailCredentialsSchema = z
   })
   .strict();
 export const EmailAddressSchema = z.object({ email: ProductEmailSchema }).strict();
-export const EmailVerificationSchema = z
+/**
+ * 发登录验证码。新老用户同一个入口：已有账号发登录码、新邮箱建号发注册码，前端看不出区别。
+ * 2026-12-04 起旧的「填密码注册 / 找回密码」流程已删除，只剩这一种用途。
+ */
+export const EmailCodeRequestSchema = EmailAddressSchema.extend({
+  purpose: z.literal('signin'),
+}).strict();
+/** 邮箱 + 验证码直接登录（新邮箱即注册）。 */
+export const EmailSigninSchema = z
   .object({
     email: ProductEmailSchema,
     token: z.string().regex(/^\d{6,10}$/),
   })
   .strict();
-export const EmailRecoverySchema = EmailVerificationSchema.extend({
-  password: ProductPasswordSchema,
-}).strict();
-export const EmailRegistrationSchema = EmailRecoverySchema;
-export const EmailCodeRequestSchema = EmailAddressSchema.extend({
-  /** signin：已有账号发登录码、新邮箱建号发注册码，两种情况对前端表现一致。 */
-  purpose: z.enum(['register', 'recovery', 'signin']),
-}).strict();
-/** 邮箱 + 验证码直接登录（新邮箱即注册）。 */
-export const EmailSigninSchema = EmailVerificationSchema;
 /** 已登录的邮箱账号在 App 内设置/修改密码。 */
 export const EmailPasswordSetSchema = z.object({ password: ProductPasswordSchema }).strict();
 export const EMAIL_CODE_COOLDOWN_SECONDS = 60;
@@ -54,9 +52,6 @@ export interface ProductAuthCapabilities {
 }
 
 export type EmailCredentials = z.infer<typeof EmailCredentialsSchema>;
-export type EmailVerification = z.infer<typeof EmailVerificationSchema>;
-export type EmailRecovery = z.infer<typeof EmailRecoverySchema>;
-export type EmailRegistration = z.infer<typeof EmailRegistrationSchema>;
 export type EmailCodeRequest = z.infer<typeof EmailCodeRequestSchema>;
 export type EmailSignin = z.infer<typeof EmailSigninSchema>;
 export type EmailPasswordSet = z.infer<typeof EmailPasswordSetSchema>;

@@ -52,7 +52,7 @@ export async function signInWithEmailCode(input: EmailSignin) {
  */
 export async function setEmailPassword(subject: string, password: string) {
   try {
-    const version = await changeVerifiedPassword(subject, password, 'set');
+    const version = await changeVerifiedPassword(subject, password);
     const session = await issueEmailSession(subject, version);
     observation.emit('auth.email.password_set', 'auth.email', { outcome: 'succeeded' });
     return session;

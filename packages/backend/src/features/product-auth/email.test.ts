@@ -40,13 +40,7 @@ vi.mock('./repository.js', () => ({
   issueEmailSession: mocks.issue,
   authRpc: mocks.rpc,
 }));
-import {
-  completeEmailRegistration,
-  loginEmail,
-  recoverEmail,
-  registerEmail,
-  sendEmailCode,
-} from './email.js';
+import { loginEmail } from './email.js';
 
 import { createEmailCodeCooldown, requestEmailCode } from './email-codes.js';
 import { setEmailPassword, signInWithEmailCode } from './email-signin.js';
@@ -102,94 +96,13 @@ beforeEach(() => {
 });
 
 describe('email provider and Admin boundary', () => {
-  it('creates an unconfirmed staging identity with an unknown password when requesting a signup code', async () => {
-    mocks.find.mockResolvedValue(null);
-    await expect(requestEmailCode(input.email, 'signup')).resolves.toEqual({
-      accepted: true,
-      retryAfterSeconds: 60,
-    });
-    const args = mocks.create.mock.calls[0]?.[0];
-    expect(args.password).not.toBe(input.password);
-    expect(args.password.length).toBeGreaterThanOrEqual(32);
-    expect(args.email_confirm).toBe(false);
-    expect(mocks.issue).not.toHaveBeenCalled();
-  });
-  it('resends for an existing unconfirmed product identity without changing its password', async () => {
-    await registerEmail(input);
-    expect(mocks.create).not.toHaveBeenCalled();
-    expect(mocks.update).not.toHaveBeenCalled();
-    expect(mocks.resend).toHaveBeenCalledOnce();
-  });
-  it('never claims signup mail was sent for an already confirmed identity', async () => {
-    mocks.confirmed = true;
-    await expect(registerEmail(input)).rejects.toMatchObject({ code: 'EMAIL_CODE_NOT_AVAILABLE' });
-    expect(mocks.resend).not.toHaveBeenCalled();
-    expect(mocks.update).not.toHaveBeenCalled();
-  });
-  it('does not use recovery to silently confirm an unregistered mailbox', async () => {
-    await expect(requestEmailCode(input.email, 'recovery')).rejects.toMatchObject({ status: 400 });
-    expect(mocks.reset).not.toHaveBeenCalled();
-  });
-  it('only sets the chosen registration password after OTP ownership and the credential fence', async () => {
-    await completeEmailRegistration({ ...input, token: '123456' });
-    expect(mocks.verify).toHaveBeenCalledWith({
-      email: input.email,
-      token: '123456',
-      type: 'signup',
-    });
-    expect(mocks.verify.mock.invocationCallOrder[0]).toBeLessThan(
-      mocks.rpc.mock.invocationCallOrder[0]!
-    );
-    expect(mocks.rpc.mock.invocationCallOrder[0]).toBeLessThan(
-      mocks.update.mock.invocationCallOrder[0]!
-    );
-    expect(mocks.update).toHaveBeenCalledWith(subject.subject, { password: input.password });
-    expect(mocks.issue).not.toHaveBeenCalled();
-  });
-  it.each(['invalid', 'expired', 'replayed'])(
-    'does not change a password after an %s OTP',
-    async () => {
-      mocks.verify.mockResolvedValue({ data: { user: null }, error: { code: 'otp_expired' } });
-      await expect(completeEmailRegistration({ ...input, token: '123456' })).rejects.toMatchObject({
-        status: 401,
-      });
-      await expect(recoverEmail({ ...input, token: '123456' })).rejects.toMatchObject({
-        status: 401,
-      });
-      expect(mocks.update).not.toHaveBeenCalled();
-      expect(mocks.rpc).not.toHaveBeenCalled();
-    }
-  );
-  it('retains the registration fence when password finalization has an unknown result', async () => {
-    mocks.update.mockRejectedValueOnce(new Error('synthetic timeout'));
-    await expect(completeEmailRegistration({ ...input, token: '123456' })).rejects.toMatchObject({
-      code: 'RECOVERY_UNCONFIRMED',
-    });
-    expect(mocks.rpc).toHaveBeenCalledTimes(1);
-  });
   it('does not report an uncertain provider send as accepted or immediately send it again', async () => {
     mocks.resend.mockResolvedValueOnce({ error: { name: 'AuthRetryableFetchError', status: 0 } });
-    await expect(requestEmailCode(input.email, 'signup')).rejects.toMatchObject({
+    await expect(requestEmailCode(input.email)).rejects.toMatchObject({
       code: 'AUTH_EMAIL_UNCONFIRMED',
     });
-    await expect(requestEmailCode(input.email, 'signup')).rejects.toMatchObject({ status: 429 });
+    await expect(requestEmailCode(input.email)).rejects.toMatchObject({ status: 429 });
     expect(mocks.resend).toHaveBeenCalledOnce();
-  });
-  it('rejects another subject or non-product provider identity before password writes', async () => {
-    mocks.verify.mockResolvedValueOnce({
-      data: { user: { id: 'wrong', app_metadata: { product_realm: 'web' } } },
-      error: null,
-    });
-    await expect(completeEmailRegistration({ ...input, token: '123456' })).rejects.toMatchObject({
-      status: 401,
-    });
-    expect(mocks.update).not.toHaveBeenCalled();
-    mocks.get.mockResolvedValueOnce({
-      data: { user: { id: subject.subject, app_metadata: {} } },
-      error: null,
-    });
-    await expect(requestEmailCode(input.email, 'recovery')).rejects.toMatchObject({ status: 400 });
-    expect(mocks.reset).not.toHaveBeenCalled();
   });
   it('serializes concurrent sends for the same address and permits a resend at 60s', async () => {
     const cooldown = createEmailCodeCooldown();
@@ -223,11 +136,12 @@ describe('email provider and Admin boundary', () => {
     ).rejects.toThrow();
     await expect(cooldown(input.email, async () => {})).rejects.toMatchObject({ status: 429 });
   });
-  it('creates only an unconfirmed server-marked product identity', async () => {
+  it('creates only an unconfirmed server-marked product identity and sends to the configured Web root', async () => {
     mocks.find.mockResolvedValueOnce(null);
-    await registerEmail(input);
+    await requestEmailCode(input.email);
     expect(mocks.create).toHaveBeenCalledWith({
-      ...input,
+      email: input.email,
+      password: expect.any(String),
       email_confirm: false,
       app_metadata: { product_realm: 'web' },
     });
@@ -236,20 +150,7 @@ describe('email provider and Admin boundary', () => {
       email: input.email,
       options: { emailRedirectTo: 'https://web.example.invalid/' },
     });
-  });
-  it('uses the configured Web root for both signup resends and password recovery', async () => {
-    await sendEmailCode(input.email, 'signup');
-    expect(mocks.resend).toHaveBeenCalledWith({
-      type: 'signup',
-      email: input.email,
-      options: { emailRedirectTo: 'https://web.example.invalid/' },
-    });
-    vi.advanceTimersByTime(60_001);
-    mocks.confirmed = true;
-    await sendEmailCode(input.email, 'recovery');
-    expect(mocks.reset).toHaveBeenCalledWith(input.email, {
-      redirectTo: 'https://web.example.invalid/',
-    });
+    expect(mocks.update).not.toHaveBeenCalled();
   });
   it.each([
     '',
@@ -260,31 +161,34 @@ describe('email provider and Admin boundary', () => {
     'rejects redirect configuration %s before creating an identity or sending mail',
     async (origin) => {
       mocks.webOrigin = origin;
-      await expect(registerEmail(input)).rejects.toMatchObject({
+      mocks.find.mockResolvedValue(null);
+      await expect(requestEmailCode(input.email)).rejects.toMatchObject({
         status: 503,
         code: 'AUTH_NOT_ENABLED',
       });
-      await expect(sendEmailCode(input.email, 'signup')).rejects.toMatchObject({ status: 503 });
-      await expect(sendEmailCode(input.email, 'recovery')).rejects.toMatchObject({ status: 503 });
       expect(mocks.create).not.toHaveBeenCalled();
       expect(mocks.resend).not.toHaveBeenCalled();
-      expect(mocks.reset).not.toHaveBeenCalled();
+      expect(mocks.otp).not.toHaveBeenCalled();
     }
   );
-  it('does not retry or fall back to the default address when the provider rejects a mail', async () => {
-    mocks.resend.mockResolvedValueOnce({ error: { code: 'unexpected_failure' } });
-    await expect(sendEmailCode(input.email, 'signup')).rejects.toMatchObject({
-      status: 503,
-      code: 'AUTH_EMAIL_UNAVAILABLE',
-    });
-    expect(mocks.resend).toHaveBeenCalledOnce();
-    expect(mocks.reset).not.toHaveBeenCalled();
-  });
-  it.each(['signup', 'recovery'] as const)(
-    'preserves upstream rate limiting for %s without exposing provider details or retrying',
-    async (type) => {
-      mocks.confirmed = type === 'recovery';
-      const send = type === 'signup' ? mocks.resend : mocks.reset;
+  it.each(['signup', 'login'] as const)(
+    'does not retry or fall back when the provider rejects a %s code mail',
+    async (kind) => {
+      mocks.confirmed = kind === 'login';
+      const send = kind === 'signup' ? mocks.resend : mocks.otp;
+      send.mockResolvedValueOnce({ error: { code: 'unexpected_failure' } });
+      await expect(requestEmailCode(input.email)).rejects.toMatchObject({
+        status: 503,
+        code: 'AUTH_EMAIL_UNAVAILABLE',
+      });
+      expect(send).toHaveBeenCalledOnce();
+    }
+  );
+  it.each(['signup', 'login'] as const)(
+    'preserves upstream rate limiting for %s codes without exposing provider details or retrying',
+    async (kind) => {
+      mocks.confirmed = kind === 'login';
+      const send = kind === 'signup' ? mocks.resend : mocks.otp;
       for (const error of [
         { status: 429 },
         { code: 'over_email_send_rate_limit' },
@@ -295,7 +199,7 @@ describe('email provider and Admin boundary', () => {
         send.mockResolvedValueOnce({
           error: { ...error, message: 'synthetic private provider details' },
         });
-        const result = sendEmailCode(input.email, type);
+        const result = requestEmailCode(input.email);
         await expect(result).rejects.toMatchObject({ status: 429, code: 'RATE_LIMITED' });
         await expect(result).rejects.not.toThrow('synthetic private provider details');
         await expect(result).rejects.toThrow(
@@ -307,24 +211,7 @@ describe('email provider and Admin boundary', () => {
       }
     }
   );
-  it('does not create or send mail to a reserved Admin address', async () => {
-    mocks.reserved = true;
-    await expect(
-      registerEmail({ ...input, email: 'reserved@example.invalid' })
-    ).rejects.toMatchObject({ status: 400 });
-    expect(mocks.create).not.toHaveBeenCalled();
-    expect(mocks.resend).not.toHaveBeenCalled();
-  });
-  it('does not relabel or send OTPs to an existing non-product identity', async () => {
-    mocks.find.mockResolvedValue(null);
-    mocks.create.mockResolvedValueOnce({ error: { code: 'email_exists' } });
-    await expect(registerEmail(input)).rejects.toMatchObject({ status: 400 });
-    expect(mocks.resend).not.toHaveBeenCalled();
-    mocks.find.mockResolvedValue(null);
-    await expect(sendEmailCode(input.email, 'recovery')).rejects.toMatchObject({ status: 400 });
-    expect(mocks.reset).not.toHaveBeenCalled();
-  });
-  it('signs in only the verified subject and carries its credential version into issuance', async () => {
+  it('password login signs in only the verified subject and carries its credential version', async () => {
     await loginEmail(input);
     expect(mocks.issue).toHaveBeenCalledWith(subject.subject, 2);
     mocks.login.mockResolvedValueOnce({
@@ -340,42 +227,33 @@ describe('email provider and Admin boundary', () => {
     await expect(loginEmail(input)).rejects.toMatchObject({ status: 401 });
     expect(mocks.issue).toHaveBeenCalledTimes(1);
   });
-  it('does not verify a password while recovery is fenced', async () => {
+  it('does not verify a password while a password change is fenced', async () => {
     mocks.find.mockResolvedValueOnce({ ...subject, recovery_active: true });
     await expect(loginEmail(input)).rejects.toMatchObject({ status: 401 });
     expect(mocks.login).not.toHaveBeenCalled();
   });
-  it('fences and revokes before changing a password, then confirms the exact recovery version', async () => {
-    await recoverEmail({ ...input, token: '123456' });
-    expect(mocks.rpc).toHaveBeenNthCalledWith(1, 'begin_email_recovery', {
-      p_subject: subject.subject,
-    });
-    expect(mocks.rpc.mock.invocationCallOrder[0]).toBeLessThan(
-      mocks.update.mock.invocationCallOrder[0]!
-    );
-    expect(mocks.rpc).toHaveBeenLastCalledWith('finish_email_recovery', {
-      p_subject: subject.subject,
-      p_version: 3,
-    });
-  });
   it('retains the fence after an unknown provider outcome', async () => {
     mocks.update.mockRejectedValueOnce(new Error('synthetic network timeout'));
-    await expect(recoverEmail({ ...input, token: '123456' })).rejects.toThrow();
+    await expect(setEmailPassword(subject.subject, input.password)).rejects.toMatchObject({
+      code: 'RECOVERY_UNCONFIRMED',
+    });
     expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.issue).not.toHaveBeenCalled();
   });
   it('reports an unconfirmed account state when the credential fence cannot be finalized', async () => {
     mocks.rpc
       .mockResolvedValueOnce(3)
       .mockRejectedValueOnce(new Error('synthetic database timeout'));
-    await expect(recoverEmail({ ...input, token: '123456' })).rejects.toMatchObject({
+    await expect(setEmailPassword(subject.subject, input.password)).rejects.toMatchObject({
       code: 'RECOVERY_UNCONFIRMED',
     });
     expect(mocks.update).toHaveBeenCalledOnce();
     expect(mocks.rpc).toHaveBeenCalledTimes(2);
+    expect(mocks.issue).not.toHaveBeenCalled();
   });
-  it('releases only a definitively rejected weak-password attempt while keeping old sessions revoked', async () => {
+  it('releases only a definitively rejected weak password while keeping old sessions revoked', async () => {
     mocks.update.mockResolvedValueOnce({ error: { code: 'weak_password' } });
-    await expect(recoverEmail({ ...input, token: '123456' })).rejects.toMatchObject({
+    await expect(setEmailPassword(subject.subject, input.password)).rejects.toMatchObject({
       status: 400,
       code: 'PASSWORD_REJECTED',
     });
@@ -392,7 +270,7 @@ describe('email code sign-in (one form for new and existing accounts)', () => {
 
   it('sends a login code to a confirmed account without creating anything', async () => {
     mocks.confirmed = true;
-    await expect(requestEmailCode(email, 'signin')).resolves.toMatchObject({ accepted: true });
+    await expect(requestEmailCode(email)).resolves.toMatchObject({ accepted: true });
     expect(mocks.otp).toHaveBeenCalledWith({
       email,
       options: { shouldCreateUser: false, emailRedirectTo: 'https://web.example.invalid/' },
@@ -402,7 +280,7 @@ describe('email code sign-in (one form for new and existing accounts)', () => {
   });
   it('creates an unconfirmed product identity with an unknown password and sends a signup code for a new email', async () => {
     mocks.find.mockResolvedValue(null);
-    await requestEmailCode(email, 'signin');
+    await requestEmailCode(email);
     const args = mocks.create.mock.calls[0]![0];
     expect(args).toMatchObject({
       email,
@@ -414,7 +292,7 @@ describe('email code sign-in (one form for new and existing accounts)', () => {
     expect(mocks.otp).not.toHaveBeenCalled();
   });
   it('resends the signup code to an unconfirmed identity', async () => {
-    await requestEmailCode(email, 'signin');
+    await requestEmailCode(email);
     expect(mocks.resend).toHaveBeenCalledWith(expect.objectContaining({ type: 'signup', email }));
     expect(mocks.create).not.toHaveBeenCalled();
   });
@@ -440,7 +318,7 @@ describe('email code sign-in (one form for new and existing accounts)', () => {
   ])('answers accepted without sending mail for %s', async (_label, arrange) => {
     arrange();
     const target = mocks.reserved ? 'reserved@example.invalid' : email;
-    await expect(requestEmailCode(target, 'signin')).resolves.toMatchObject({ accepted: true });
+    await expect(requestEmailCode(target)).resolves.toMatchObject({ accepted: true });
     expect(mocks.otp).not.toHaveBeenCalled();
     expect(mocks.resend).not.toHaveBeenCalled();
   });

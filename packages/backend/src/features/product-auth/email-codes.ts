@@ -15,7 +15,7 @@ export function rejectEmailCode(): never {
   throw new ProductAuthError(
     400,
     'EMAIL_CODE_NOT_AVAILABLE',
-    '当前邮箱无法获取此验证码，请检查邮箱或尝试登录、找回密码'
+    '当前邮箱无法获取验证码，请换一个邮箱'
   );
 }
 
@@ -62,18 +62,14 @@ export function createEmailCodeCooldown() {
 
 const withCooldown = createEmailCodeCooldown();
 
-async function prepareRegistration(email: string, legacyPassword?: string) {
-  const existing = await readEmailIdentity(email);
-  if (existing) {
-    if (existing.confirmed || existing.recovery_active) rejectEmailCode();
-    return;
-  }
+/** 新邮箱建一个未确认的产品账号（随机密码），之后发注册码；校验通过即确认并登录。 */
+async function prepareRegistration(email: string) {
   if (reservedEmail(email)) rejectEmailCode();
   const result = await providerCall('register', () =>
     emailProvider().auth.admin.createUser({
       email,
-      // New clients set their actual password only after proving mailbox ownership.
-      password: legacyPassword ?? `Aa1!${randomBytes(32).toString('base64url')}`,
+      // 不让用户在注册时设密码：想要密码的，登录后在「我的」里设。
+      password: `Aa1!${randomBytes(32).toString('base64url')}`,
       email_confirm: false,
       app_metadata: { product_realm: 'web' },
     })
@@ -85,26 +81,14 @@ async function prepareRegistration(email: string, legacyPassword?: string) {
   }
 }
 
-type CodeDelivery = 'signup' | 'recovery' | 'login';
+type CodeDelivery = 'signup' | 'login';
 
 /**
- * 决定这次发哪种码。signin 对前端一视同仁：已有账号发登录码、新邮箱建号发注册码；
- * 发不了的邮箱（保留、非产品账号、找回中）也照常回"已受理"但不发信，不暴露邮箱状态。
+ * 决定这次发哪种码：已确认的账号发登录码，新邮箱 / 还没确认的发注册码。
+ * 发不了的邮箱（保留、非产品账号、密码修改中）照常回"已受理"但不发信，不暴露邮箱状态。
  */
-async function codeDelivery(
-  email: string,
-  type: 'signup' | 'recovery' | 'signin',
-  legacyPassword?: string
-): Promise<CodeDelivery | null> {
-  if (type === 'signup') {
-    await prepareRegistration(email, legacyPassword);
-    return 'signup';
-  }
+async function codeDelivery(email: string): Promise<CodeDelivery | null> {
   const existing = await readEmailIdentity(email);
-  if (type === 'recovery') {
-    if (!existing || !existing.confirmed || existing.recovery_active) rejectEmailCode();
-    return 'recovery';
-  }
   if (existing) return existing.recovery_active ? null : existing.confirmed ? 'login' : 'signup';
   try {
     await prepareRegistration(email);
@@ -115,18 +99,14 @@ async function codeDelivery(
   }
 }
 
-export async function requestEmailCode(
-  email: string,
-  type: 'signup' | 'recovery' | 'signin',
-  legacyPassword?: string
-): Promise<EmailCodeAccepted> {
+export async function requestEmailCode(email: string): Promise<EmailCodeAccepted> {
   const redirectTo = emailRedirectUrl();
   const accepted: EmailCodeAccepted = {
     accepted: true,
     retryAfterSeconds: EMAIL_CODE_COOLDOWN_SECONDS,
   };
   return withCooldown(email, async () => {
-    const delivery = await codeDelivery(email, type, legacyPassword);
+    const delivery = await codeDelivery(email);
     if (!delivery) {
       observation.emit('auth.email.signin', 'auth.email', {
         outcome: 'rejected',
@@ -137,23 +117,19 @@ export async function requestEmailCode(
     const provider = emailProvider();
     const result =
       delivery === 'signup'
-        ? await providerCall(type === 'signin' ? 'signin_code_signup' : type, () =>
+        ? await providerCall('signin_code_signup', () =>
             provider.auth.resend({
               type: 'signup',
               email,
               options: { emailRedirectTo: redirectTo },
             })
           )
-        : delivery === 'login'
-          ? await providerCall('signin_code_login', () =>
-              provider.auth.signInWithOtp({
-                email,
-                options: { shouldCreateUser: false, emailRedirectTo: redirectTo },
-              })
-            )
-          : await providerCall(type, () =>
-              provider.auth.resetPasswordForEmail(email, { redirectTo })
-            );
+        : await providerCall('signin_code_login', () =>
+            provider.auth.signInWithOtp({
+              email,
+              options: { shouldCreateUser: false, emailRedirectTo: redirectTo },
+            })
+          );
     if (result.error) {
       if (
         result.error.name === 'AuthRetryableFetchError' ||
