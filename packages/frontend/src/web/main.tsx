@@ -8,6 +8,7 @@ import { FavoriteFeedbackNotice } from '@/components/characters/favorite-feedbac
 import MainLayout from '@/app/(main)/layout';
 import { usePathname, useRouter, useSearchParams } from './navigation';
 import { matchWebRoute } from './routes';
+import { webDocumentTitle } from './document-title';
 import { ErrorBoundary } from '@sentry/react';
 import { PagePerfTracker } from '@/lib/perf/PagePerfTracker';
 import { ensureEntryPhaseWatching, useEntryBackgroundReady } from '@/lib/entry-phase';
@@ -60,6 +61,9 @@ function Screen() {
   const route = useMemo(() => matchWebRoute(pathname), [pathname]);
   const Component = useMemo(() => (route ? lazy(route.load) : null), [route]);
   const retired = pathname === '/watch' || /^\/dramas\/[^/]+/.test(pathname);
+  useEffect(() => {
+    document.title = webDocumentTitle(route?.path);
+  }, [route]);
   useEffect(() => {
     if (pathname === '/') router.replace(readBrowserLandingPath());
     if (retired) router.replace('/dramas');
