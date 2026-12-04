@@ -86,6 +86,17 @@ describe('catalog free_zone_models schema', () => {
     expect(model).toMatchObject({ provider: 'surplus', first_token_timeout_ms: 4000 });
   });
 
+  it('只允许中转类供应商指定第二把 key', () => {
+    const apipaths = {
+      ...routerModel,
+      provider: 'apipaths',
+      provider_model_id: 'gemini-3.7-flash',
+      key_slot: 'secondary',
+    };
+    expect(catalogWith([apipaths]).free_zone_models?.[0]?.key_slot).toBe('secondary');
+    expect(() => catalogWith([{ ...routerModel, key_slot: 'secondary' }])).toThrow();
+  });
+
   it('rejects duplicate ids and duplicate upstream models', () => {
     expect(() => catalogWith([routerModel, { ...routerModel, provider_model_id: 'a/b' }])).toThrow(
       'id 重复'
@@ -187,6 +198,28 @@ describe('buildFreeZoneResolvedModel for a catalog model', () => {
     // 没配畅聊专用兜底：沿用模型目录兜底（OpenRouter 1017）
     expect(model.firstTokenPolicy?.fallback).toBeUndefined();
     expect(model.firstTokenPolicy?.fallbackModelId).toBe('deepseek/deepseek-v4.1-flash-1017');
+  });
+
+  it('带第二把 key 的目录模型把槽位交给生成链路，没配则不带', () => {
+    const build = (entry: Record<string, unknown>) => {
+      const catalog = catalogWith([entry]);
+      const candidate = catalog.free_zone_models![0]!;
+      const zone: FreeZoneSnapshot = {
+        config: zoneConfig,
+        listed: [{ source: 'catalog', candidate }],
+        catalogModels: [candidate],
+      };
+      return buildFreeZoneResolvedModel({
+        listed: zone.listed[0]!,
+        zone,
+        catalogSnapshot: { catalog, version: 7 },
+        pricing: { fixedDeduction: { light: 15, standard: 33, premium: 55 } } as LlmPricingConfig,
+        entitlement: { active: false, validUntil: null },
+      });
+    };
+    const relay = { ...routerModel, provider: 'apipaths', provider_model_id: 'gemini-3.7-flash' };
+    expect(build({ ...relay, key_slot: 'secondary' }).keySlot).toBe('secondary');
+    expect(build(relay)).not.toHaveProperty('keySlot');
   });
 
   it('keeps the paid fallback even when a free-zone fallback channel is configured', () => {

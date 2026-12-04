@@ -133,6 +133,8 @@ export const CatalogFreeZoneModelSchema = z.object({
   /** 对标档位：决定划线原价 */
   benchmark_tier: ModelCatalogTierKeySchema,
   first_token_timeout_ms: FirstTokenDurationSchema.default(DEFAULT_FIRST_TOKEN_TIMEOUT_MS),
+  /** 中转平台第二把 key，语义同付费档；只有 CLI / 草稿能写 */
+  key_slot: LlmKeySlotSchema.optional(),
   /** 每人每天最多几轮（北京时间 12 点清零）；留空用畅聊配置里的全局上限 */
   turns_per_24h: FreeZoneTurnLimitSchema.default(null),
   enabled: z.boolean().default(true),
@@ -165,6 +167,8 @@ function checkFreeZoneModels(
       issue('provider_model_id', 'OpenRouter 模型 ID 应为 vendor/model');
     if (model.first_token_timeout_ms >= catalog.first_token_deadline_ms)
       issue('first_token_timeout_ms', '启动兜底阈值必须短于总等待上限');
+    if (model.key_slot === 'secondary' && !isRelayProvider(model.provider))
+      issue('key_slot', '只有中转类供应商（packy / onexmodel / apipaths）支持第二把 key');
   }
 }
 
