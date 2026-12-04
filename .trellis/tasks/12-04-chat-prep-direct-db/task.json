@@ -1,0 +1,121 @@
+{
+  "id": "chat-prep-direct-db",
+  "name": "chat-prep-direct-db",
+  "title": "准备阶段直连数据库（第一批：settings + dispatch_gate）",
+  "description": "链路劣化时准备阶段经 Cloudflare 的 Supabase REST 变慢；第一批把 settings/dispatch_gate 的只读读取改为 Prisma 直连",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": "backend",
+  "priority": "P1",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-04",
+  "completedAt": null,
+  "branch": "fix/chat-prep-direct-db",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/backend/src/lib/db.ts",
+    "packages/backend/src/platform/runtime-config.ts",
+    "packages/backend/src/infrastructure/repositories/MiniappUserSettingsRepository.ts",
+    "packages/backend/src/infrastructure/repositories/UserProfileRepository.ts",
+    "packages/backend/src/infrastructure/repositories/UserPersonaRepository.ts",
+    "packages/backend/src/infrastructure/repositories/ConversationHistoryRepository.ts",
+    "packages/backend/src/infrastructure/repositories/MiniappVipRepository.ts",
+    "packages/backend/src/infrastructure/repositories/UserMarksRepository.ts",
+    "packages/backend/src/infrastructure/repositories/MiniappWalletRepository.ts",
+    "packages/backend/src/features/generation/creator-billing.ts",
+    "packages/backend/src/features/conversations/turn-preparation.ts"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "backend.infrastructure.runtime-data-security",
+        "backend.business.conversation-generation",
+        "backend.business.wallet-payment"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": [],
+      "apis": [
+        "POST /api/v1/conversations/:id/messages",
+        "POST /api/v1/conversations/:id/regenerate"
+      ],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": null
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": null
+      },
+      "api": {
+        "p95_baseline_ms": 9209,
+        "p95_target_ms": 9209
+      },
+      "measurement": {
+        "source": "Grafana grafanacloud-prom: histogram_quantile(0.95, sum by (le) (increase(st_chat_server_first_token_seconds_bucket{deployment_environment_name=\"production\"}[7d])))；辅助 st_generation_pre_dispatch_stage_seconds 各阶段 P50/P95",
+        "window": "2026-11-27 ~ 2026-12-04，7 天生产实测（含 12-02、12-03 两次链路劣化）"
+      },
+      "notes": "不改前端页面与路由，Android/iOS 页面加载 P95 不受影响，pages 为空、双端页面字段为 null。接口用服务端首字 P95 代表，正常时段目标不劣化；链路劣化时段预期准备阶段 settings/dispatch_gate 增量明显小于 12-03（约 1s），在下一次事件中事后验收。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "运行时配置读取（packages/backend/src/platform/runtime-config.ts）",
+        "对话准备阶段只读仓库读取（偏好、昵称、角色设定、残留回复、VIP、用户标记、钱包、角色卡作者）"
+      ],
+      "integration_points": [
+        "复用 applyPrismaObservation 自动记录的 st_prisma_operation_duration_seconds（含池等待与 pool_timeout）",
+        "复用 runtime-config 既有 config.read_failed / config.batch_read_failed 降级事件",
+        "复用 st_generation_pre_dispatch_stage_seconds 阶段耗时与 supabase.rest_wait 慢 REST 日志做前后对比"
+      ],
+      "events": [
+        {
+          "event": "config.read_failed",
+          "operation": "config.config",
+          "levels": ["warn"],
+          "outcomes": ["degraded"],
+          "fields": ["outcome", "outcome_known", "err"]
+        },
+        {
+          "event": "config.batch_read_failed",
+          "operation": "config.config",
+          "levels": ["warn"],
+          "outcomes": ["degraded"],
+          "fields": ["outcome", "outcome_known", "err"]
+        }
+      ],
+      "failure_paths": [
+        "Prisma 读取抛错：配置读取降级并发 warn 事件；strict 读取抛 RuntimeConfigReadError；仓库读取抛原中文错误并带 cause，准备阶段失败沿用既有 conversation 失败日志",
+        "读取超过 5s 或调用方 signal 先中止：以 signal.reason 拒绝，沿用既有准备期超时处理",
+        "连接池排队：measureDbOperation 标记 pool_timeout（DATABASE_POOL_TIMEOUT）"
+      ],
+      "correlation": "Prisma 操作观测沿用请求上下文（withContext），与请求 reqId、historyId 关联；指标按 model/operation 维度",
+      "redaction": "不新增日志字段；SQL 参数（userId、characterId、sessionId）不写日志，错误对象沿用 { err }",
+      "alerting": "不新增告警；pool_timeout 与 Prisma P95 在工程｜03 看板人工观察",
+      "verification": [
+        "pnpm --filter @miniapp/backend typecheck、pnpm --filter @miniapp/backend test、pnpm lint:complexity、pnpm run lint:backend-logging",
+        "同一行 REST 与直连 JSON 逐字段对比",
+        "上线后 24h 对比 Prisma P95、pool_timeout、各准备阶段 P50/P95，Railway 搜 supabase.rest_wait 不再出现本批对象"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "纯后端数据访问路径调整，不新增或修改页面、入口、认证、支付等用户可见功能，各端行为不变"
+    }
+  }
+}

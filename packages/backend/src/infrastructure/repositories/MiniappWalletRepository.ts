@@ -1,5 +1,7 @@
 import type { DailyCheckinStatus } from './wallet-model.js';
 import { toClaimedCheckin } from '../../features/vip/claimed-checkin.js';
+import { Prisma } from '@prisma/client';
+import { queryRestShapedRows } from '../../lib/db.js';
 import { getDomainDb } from '../../lib/supabase.js';
 import { type VipCheckinBonusConfig, type WalletSpendingRecord } from '@miniapp/shared';
 import type {
@@ -98,15 +100,14 @@ export class MiniappWalletRepository {
    */
   /** Read-only precheck: an absent wallet is zero balance, not a reason to insert a row. */
   async findByUserId(userId: string): Promise<MiniappWalletRow | null> {
-    const { data, error } = await this.db
-      .from('user_wallets')
-      .select('*')
-      .eq('user_id', userId)
-      .abortSignal(AbortSignal.timeout(5_000))
-      .maybeSingle();
-
-    if (error) throw new Error(`查询 MiniApp 钱包失败：${error.message}`, { cause: error });
-    return data ? normalizeWallet(data as RawMiniappWalletRow) : null;
+    // 每轮付费对话的余额预检都要读：走直连，不受 Cloudflare 链路劣化影响（见 lib/db.ts）。
+    const [row] = await queryRestShapedRows<RawMiniappWalletRow>(
+      Prisma.sql`select * from billing.user_wallets where user_id = ${userId}::uuid`,
+      AbortSignal.timeout(5_000)
+    ).catch((error: unknown) => {
+      throw new Error(`查询 MiniApp 钱包失败：${(error as Error).message}`, { cause: error });
+    });
+    return row ? normalizeWallet(row) : null;
   }
 
   /**

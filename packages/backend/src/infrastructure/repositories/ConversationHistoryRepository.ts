@@ -10,6 +10,8 @@ import {
   type SetMessageLikeData,
 } from '@miniapp/shared';
 import type { GenerationStatus } from '../../features/generation/types.js';
+import { Prisma } from '@prisma/client';
+import { queryRestShapedRows } from '../../lib/db.js';
 import { getDomainDb, type DomainDb } from '../../lib/supabase.js';
 import {
   ConversationRepositoryError,
@@ -319,15 +321,16 @@ export class ConversationHistoryRepository {
 
   async recoverStaleStreaming(sessionId: string): Promise<void> {
     const cutoff = new Date(Date.now() - STREAMING_STALE_SECONDS * 1000).toISOString();
-    const { data, error } = await this.db
-      .from('chat_history')
-      .select(TURN_COLUMNS)
-      .eq('session_id', sessionId)
-      .eq('status', 'streaming')
-      .lt('created_at', cutoff)
-      .abortSignal(AbortSignal.timeout(5_000));
-    if (error) throw new Error(`读取超时对话回复失败：${error.message}`, { cause: error });
-    for (const candidate of (data ?? []) as ConversationHistoryRow[]) {
+    // 每轮对话准备阶段都要查，几乎总是空：查询走直连（见 lib/db.ts），命中后的认领与收尾照旧。
+    const candidates = await queryRestShapedRows<{ id: string }>(
+      Prisma.sql`select id from experience.chat_history
+        where session_id = ${sessionId}::uuid and status = 'streaming'
+          and created_at < ${cutoff}::timestamptz`,
+      AbortSignal.timeout(5_000)
+    ).catch((error: unknown) => {
+      throw new Error(`读取超时对话回复失败：${(error as Error).message}`, { cause: error });
+    });
+    for (const candidate of candidates) {
       // Claim the stale row first; the live worker's deadline precedes this recovery.
       const claim = await this.db
         .from('chat_history')

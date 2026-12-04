@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { selectDramaDelivery, dramaExperimentUser } from '../features/drama/delivery.js';
 
 const mocks = vi.hoisted(() => ({
-  getDomainDb: vi.fn(),
+  findMany: vi.fn(),
   config: {
     database: { target: 'test' as 'test' | 'production' },
     supabase: { url: 'https://zoqelpfhurwehlvypryl.supabase.co' },
@@ -11,8 +11,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('./config.js', () => ({ config: mocks.config }));
 
-vi.mock('../lib/supabase.js', () => ({
-  getDomainDb: mocks.getDomainDb,
+vi.mock('../lib/db.js', () => ({
+  prisma: { miniappRuntimeConfig: { findMany: mocks.findMany } },
 }));
 
 import {
@@ -40,54 +40,41 @@ function row(key: string, version = 1) {
   return { key, value: { key }, text_value: null, version };
 }
 
+type DbResult = { data: Array<ReturnType<typeof row>> | null; error: unknown };
+
+/** 单 key、strict 与批量读取现在都走同一个 findMany；保留 { data, error } 形状只为测试写起来直观。 */
 function installRuntimeConfigDb(input: {
-  readEntry?: (key: string) => Promise<{ data: ReturnType<typeof row> | null; error: unknown }>;
-  readEntries?: (
-    keys: readonly string[]
-  ) => Promise<{ data: Array<ReturnType<typeof row>> | null; error: unknown }>;
+  readRows?: (keys: readonly string[]) => Promise<DbResult>;
 }) {
-  const readEntry = vi.fn(
-    input.readEntry ?? (async (key: string) => ({ data: row(key), error: null }))
+  const readRows = vi.fn(
+    input.readRows ??
+      (async (keys: readonly string[]): Promise<DbResult> => ({
+        data: keys.map((key) => row(key)),
+        error: null,
+      }))
   );
-  const readEntries = vi.fn(
-    input.readEntries ??
-      (async (keys: readonly string[]) => ({ data: keys.map((key) => row(key)), error: null }))
-  );
-
-  mocks.getDomainDb.mockReturnValue({
-    from: vi.fn(() => ({
-      select: vi.fn(() => ({
-        eq: vi.fn((_column: string, key: string) => {
-          const result = () => readEntry(key);
-          return {
-            maybeSingle: result,
-            abortSignal: vi.fn(() => ({ maybeSingle: result })),
-          };
-        }),
-        in: vi.fn((_column: string, keys: readonly string[]) => ({
-          abortSignal: vi.fn(() => readEntries(keys)),
-        })),
-      })),
-    })),
+  mocks.findMany.mockImplementation(async (args: { where: { key: { in: string[] } } }) => {
+    const { data, error } = await readRows(args.where.key.in);
+    if (error) throw error;
+    return data ?? [];
   });
-
-  return { readEntry, readEntries };
+  return { readRows };
 }
 
 describe('runtime config in-flight reads', () => {
   beforeEach(() => {
     clearRuntimeConfigInflightReads();
-    mocks.getDomainDb.mockReset();
+    mocks.findMany.mockReset();
   });
 
   it('collapses concurrent non-strict reads for the same key', async () => {
     const pending = deferred<{ data: Array<ReturnType<typeof row>>; error: null }>();
-    const { readEntries } = installRuntimeConfigDb({ readEntries: () => pending.promise });
+    const { readRows } = installRuntimeConfigDb({ readRows: () => pending.promise });
 
     const first = fetchRuntimeConfigEntry('same-key');
     const second = fetchRuntimeConfigEntry('same-key');
     await Promise.resolve();
-    expect(readEntries).toHaveBeenCalledOnce();
+    expect(readRows).toHaveBeenCalledOnce();
 
     pending.resolve({ data: [row('same-key')], error: null });
     await expect(Promise.all([first, second])).resolves.toEqual([
@@ -97,7 +84,7 @@ describe('runtime config in-flight reads', () => {
   });
 
   it('keeps strict and caller-cancellable reads independent', async () => {
-    const { readEntry } = installRuntimeConfigDb({});
+    const { readRows } = installRuntimeConfigDb({});
     const signalA = new AbortController().signal;
     const signalB = new AbortController().signal;
 
@@ -108,12 +95,12 @@ describe('runtime config in-flight reads', () => {
       fetchRuntimeConfigEntryStrict('key'),
     ]);
 
-    expect(readEntry).toHaveBeenCalledTimes(4);
+    expect(readRows).toHaveBeenCalledTimes(4);
   });
 
   it('clears a failed single-key read so the next request can recover', async () => {
-    const { readEntries } = installRuntimeConfigDb({
-      readEntries: vi
+    const { readRows } = installRuntimeConfigDb({
+      readRows: vi
         .fn()
         .mockResolvedValueOnce({ data: null, error: { message: 'temporary failure' } })
         .mockResolvedValueOnce({ data: [row('recover')], error: null }),
@@ -125,18 +112,18 @@ describe('runtime config in-flight reads', () => {
       textValue: null,
       version: 1,
     });
-    expect(readEntries).toHaveBeenCalledTimes(2);
+    expect(readRows).toHaveBeenCalledTimes(2);
   });
 
   it('normalizes an identical key set and returns independent maps', async () => {
     const pending = deferred<{ data: Array<ReturnType<typeof row>>; error: null }>();
-    const { readEntries } = installRuntimeConfigDb({ readEntries: () => pending.promise });
+    const { readRows } = installRuntimeConfigDb({ readRows: () => pending.promise });
 
     const first = fetchRuntimeConfigEntries(['beta', 'alpha', 'alpha']);
     const second = fetchRuntimeConfigEntries(['alpha', 'beta']);
     await Promise.resolve();
-    expect(readEntries).toHaveBeenCalledOnce();
-    expect(readEntries).toHaveBeenCalledWith(['alpha', 'beta']);
+    expect(readRows).toHaveBeenCalledOnce();
+    expect(readRows).toHaveBeenCalledWith(['alpha', 'beta']);
 
     pending.resolve({ data: [row('alpha'), row('beta')], error: null });
     const [firstMap, secondMap] = await Promise.all([first, second]);
@@ -147,8 +134,8 @@ describe('runtime config in-flight reads', () => {
   });
 
   it('clears a failed batch so the next request can recover', async () => {
-    const { readEntries } = installRuntimeConfigDb({
-      readEntries: vi
+    const { readRows } = installRuntimeConfigDb({
+      readRows: vi
         .fn()
         .mockResolvedValueOnce({ data: null, error: { message: 'temporary failure' } })
         .mockResolvedValueOnce({ data: [row('recover')], error: null }),
@@ -162,11 +149,11 @@ describe('runtime config in-flight reads', () => {
       textValue: null,
       version: 1,
     });
-    expect(readEntries).toHaveBeenCalledTimes(2);
+    expect(readRows).toHaveBeenCalledTimes(2);
   });
 
   it('merges different non-strict key sets while keeping caller cancellation isolated', async () => {
-    const { readEntries } = installRuntimeConfigDb({});
+    const { readRows } = installRuntimeConfigDb({});
 
     await Promise.all([
       fetchRuntimeConfigEntries(['alpha']),
@@ -175,23 +162,23 @@ describe('runtime config in-flight reads', () => {
       fetchRuntimeConfigEntries(['alpha'], new AbortController().signal),
     ]);
 
-    expect(readEntries).toHaveBeenCalledTimes(3);
-    expect(readEntries).toHaveBeenCalledWith(['alpha', 'beta']);
+    expect(readRows).toHaveBeenCalledTimes(3);
+    expect(readRows).toHaveBeenCalledWith(['alpha', 'beta']);
   });
 });
 
 it('merges single and batch configuration reads without exposing unrelated keys or caching later results', async () => {
   clearRuntimeConfigInflightReads();
-  const { readEntries } = installRuntimeConfigDb({});
+  const { readRows } = installRuntimeConfigDb({});
   const [single, multiple] = await Promise.all([
     fetchRuntimeConfigEntry('pricing'),
     fetchRuntimeConfigEntries(['instructions', 'window']),
   ]);
-  expect(readEntries).toHaveBeenCalledExactlyOnceWith(['instructions', 'pricing', 'window']);
+  expect(readRows).toHaveBeenCalledExactlyOnceWith(['instructions', 'pricing', 'window']);
   expect(single).toMatchObject({ value: { key: 'pricing' } });
   expect([...multiple.keys()].sort()).toEqual(['instructions', 'window']);
   await fetchRuntimeConfigEntry('pricing');
-  expect(readEntries).toHaveBeenCalledTimes(2);
+  expect(readRows).toHaveBeenCalledTimes(2);
 });
 
 describe('drama CDN deployment boundary', () => {
