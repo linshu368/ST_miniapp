@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS app_core.guest_identities (
   CHECK (claimed_by IS NULL OR claimed_at IS NOT NULL)
 );
 COMMENT ON TABLE app_core.guest_identities IS
-  'E: Web 游客临时身份（无邮箱的 users 行）。只经 product-auth RPC 写；认领/搬迁后保留，未认领的暂不清理（2026-12-04 用户确认）。';
+  'S: Web 游客临时身份（无邮箱的 users 行）。只经 product-auth RPC 写；认领/搬迁后保留，未认领的暂不清理（2026-12-04 用户确认）。';
 COMMENT ON COLUMN app_core.guest_identities.claimed_at IS '游客用邮箱注册（认领）或登录已有账号（对话已搬走）的时刻；非空后游客会话全部失效。';
 COMMENT ON COLUMN app_core.guest_identities.claimed_by IS '认领 = 自己；搬迁 = 接收对话的已有账号。';
 CREATE INDEX IF NOT EXISTS guest_identities_created ON app_core.guest_identities(created_at);
