@@ -1,17 +1,15 @@
 'use client';
 
-import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowUpRight,
   ChartNoAxesColumnIncreasing,
   ChevronRight,
-  ImagePlus,
   Star,
   UserRoundPen,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 
 import { CharacterCard } from '@/components/characters/character-card';
 import {
@@ -21,18 +19,15 @@ import {
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { useCharacterSocialsQuery } from '@/lib/api/character-social';
 import { useFavoritesQuery } from '@/lib/api/favorites';
-import { prefetchImagePlazaFeed } from '@/lib/api/image-plaza';
-import { canPrefetchInBackground } from '@/lib/background-prefetch';
 import { chatEntryPath } from '@/lib/chat-entry';
-import { afterEntryBackground } from '@/lib/entry-phase';
 import { useFreshAfterFetch, usePageReady } from '@/lib/perf/page-ready';
 import { cn } from '@/lib/utils';
 import { CreatedCharacters } from './created-characters';
+import { ImageStudioEntry } from './image-studio-entry';
 import { LikedNovels } from '@/components/novels/liked-novels';
 
 export function CreationHub() {
   const router = useRouter();
-  const queryClient = useQueryClient();
   const searchParams = useSearchParams();
   const tab = searchParams.get('tab') === 'created' ? 'created' : 'favorites';
   // 收藏里再分「角色 / 小说」；放在 URL 里，从阅读页返回仍停在原小栏
@@ -54,36 +49,6 @@ export function CreationHub() {
   );
   const openCharacter = useCallback((id: string) => setPreview({ id, tab: 'intro' }), []);
   const openComments = useCallback((id: string) => setPreview({ id, tab: 'comments' }), []);
-  const warmImagePlaza = useCallback(() => {
-    if (!canPrefetchInBackground()) return;
-    router.prefetch('/create');
-    void prefetchImagePlazaFeed(queryClient);
-  }, [queryClient, router]);
-
-  useEffect(() => {
-    let cancelled = false;
-    let timer: number | undefined;
-    let idleHandle: number | undefined;
-    void afterEntryBackground().then(() => {
-      if (cancelled || !canPrefetchInBackground()) return;
-      const run = () => {
-        idleHandle = undefined;
-        if (!cancelled && canPrefetchInBackground()) void prefetchImagePlazaFeed(queryClient);
-      };
-      if (typeof window.requestIdleCallback === 'function') {
-        idleHandle = window.requestIdleCallback(run, { timeout: 1500 });
-      } else {
-        timer = window.setTimeout(run, 300);
-      }
-    });
-    return () => {
-      cancelled = true;
-      if (timer !== undefined) window.clearTimeout(timer);
-      if (idleHandle !== undefined && typeof window.cancelIdleCallback === 'function') {
-        window.cancelIdleCallback(idleHandle);
-      }
-    };
-  }, [queryClient]);
 
   return (
     <main className="mx-auto min-h-[70svh] w-full max-w-lg px-4 pb-7 pt-[calc(1.25rem+env(safe-area-inset-top))] sm:px-5">
@@ -148,25 +113,7 @@ export function CreationHub() {
           </button>
         </article>
 
-        <Link
-          href="/create"
-          prefetch={false}
-          onPointerEnter={warmImagePlaza}
-          onFocus={warmImagePlaza}
-          onTouchStart={warmImagePlaza}
-          className="flex min-h-[66px] items-center gap-3 rounded-2xl border border-border/60 bg-card px-4 py-3 transition-colors active:bg-border/70 dark:active:bg-white/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-secondary">
-            <ImagePlus className="size-5 text-muted-foreground" strokeWidth={1.5} aria-hidden />
-          </span>
-          <span className="min-w-0 flex-1">
-            <strong className="block text-[13px] font-medium text-foreground">图片与视频</strong>
-            <span className="mt-0.5 block text-[11px] text-muted-foreground">
-              AI 生成与作品广场
-            </span>
-          </span>
-          <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-        </Link>
+        <ImageStudioEntry />
       </section>
 
       <section aria-labelledby="creation-space-title" className="mt-7">

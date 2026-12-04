@@ -1,6 +1,6 @@
 'use client';
-import Link from 'next/link';
-import { ChevronLeft, LoaderCircle, Search, Sparkles } from 'lucide-react';
+import { LoaderCircle, Search, Sparkles } from 'lucide-react';
+import { NovelsSectionTabs } from '@/components/novels/novels-section-tabs';
 import { ImagePlazaHistorySheet } from './image-plaza-history-sheet';
 import { StyleFilterSheet } from './style-filter-sheet';
 import type { GalleryController } from './use-plaza-gallery';
@@ -23,20 +23,12 @@ export function PlazaGalleryHeader({ view }: { view: GalleryController }) {
       className="sticky top-0 z-30 border-b border-border/60 bg-background/90 px-3 pb-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] backdrop-blur-xl"
     >
       <div className="flex items-center justify-between gap-1 min-[360px]:gap-3">
-        <div className="flex min-w-0 shrink-0 items-center gap-1 min-[360px]:gap-2">
-          <Link
-            href="/creation"
-            onClick={() => saveReturn()}
-            aria-label="返回创作"
-            title="返回创作"
-            className="grid size-11 shrink-0 place-items-center rounded-full border border-border dark:border-white/[0.07] bg-secondary dark:bg-white/[0.035] text-foreground/85 transition-colors active:bg-border/70 dark:active:bg-white/[0.09] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          >
-            <ChevronLeft className="size-[22px]" strokeWidth={1.8} aria-hidden />
-          </Link>
-          <h1 className="whitespace-nowrap text-base font-semibold leading-7 tracking-tight min-[360px]:text-xl">
-            影像广场
-          </h1>
-        </div>
+        {/* 与小说页顶栏同一组切换；左侧补齐到小说页的内边距，两页文字位置一致 */}
+        <NovelsSectionTabs
+          active="images"
+          onLeave={() => saveReturn()}
+          className="shrink-0 pl-1 sm:pl-3 lg:pl-5"
+        />
         <div className="flex items-center gap-2">
           <ImagePlazaHistorySheet beforeNavigate={() => saveReturn()} />
           <button

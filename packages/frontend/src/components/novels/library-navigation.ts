@@ -77,6 +77,36 @@ export function rememberNovelFilter(filter: NovelFilter) {
   write(FILTER_KEY, isDefault ? null : JSON.stringify(filter));
 }
 
+/**
+ * 小说栏分「小说 | 影像」两边：记住上次停在哪边，下次点底栏「小说」直接回去。
+ * 跨会话记住，所以用 localStorage；读不到一律回小说。
+ */
+export type NovelsSection = 'novels' | 'images';
+
+const SECTION_KEY = 'miniapp:novels:section:v1';
+
+export const NOVELS_SECTION_HREF: Record<NovelsSection, string> = {
+  novels: '/novels',
+  images: '/create',
+};
+
+export function readNovelsSection(): NovelsSection {
+  try {
+    return window.localStorage.getItem(SECTION_KEY) === 'images' ? 'images' : 'novels';
+  } catch {
+    return 'novels';
+  }
+}
+
+export function rememberNovelsSection(section: NovelsSection) {
+  try {
+    if (section === 'novels') window.localStorage.removeItem(SECTION_KEY);
+    else window.localStorage.setItem(SECTION_KEY, section);
+  } catch {
+    // 存储不可用：下次仍回小说
+  }
+}
+
 /** 从别的页面（收藏里的详情）点标签：小说页打开时直接是这个标签、从头看 */
 export function prepareNovelsAtTag(tag: string) {
   rememberNovelFilter({ zone: 'free', tag, text: '' });
