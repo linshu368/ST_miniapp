@@ -14,7 +14,13 @@ import { NovelRow } from './novel-row';
 import { NovelTagBar, NovelTagSheet } from './novel-tag-bar';
 import { NovelToast } from './novel-toast';
 import { NovelHeaderFrame } from './novel-shell-skeleton';
-import { readNovelFilter, rememberNovelFilter, useNovelScrollMemory } from './library-navigation';
+import { useWarmImagePlaza } from '@/components/image-plaza/use-warm-image-plaza';
+import {
+  readNovelFilter,
+  rememberNovelFilter,
+  rememberNovelsSection,
+  useNovelScrollMemory,
+} from './library-navigation';
 
 /** 专区、标签与搜索词：记在本次会话里，从阅读页回来还是同一份列表；搜索时搜全库、不叠加标签（标签条此时隐藏） */
 function useLibraryFilter() {
@@ -35,6 +41,8 @@ export function NovelLibrary() {
   const [opened, setOpened] = useState<NovelSummary | null>(null);
   const [tagSheet, setTagSheet] = useState(false);
   const { heading, headerHeight, toListStart } = useListAnchor();
+  useEffect(() => rememberNovelsSection('novels'), []);
+  useWarmImagePlaza();
 
   const base = useNovelFeedQuery(zone, null, null);
   const filtered = useNovelFeedQuery(zone, q ? null : tag, q);

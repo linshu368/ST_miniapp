@@ -6,12 +6,14 @@ import { previewApiUrl, test, expect, expectMobileLayout } from './fixtures.js';
 const mainNav = (page: Page) => page.getByRole('navigation', { name: '主导航', exact: true });
 const row = (page: Page, title: string) => page.getByRole('group', { name: title, exact: true });
 const libraryList = (page: Page) => page.getByLabel(/^(免费畅读|人气精选)列表$/);
+const sectionTab = (page: Page, name: '小说' | '影像') =>
+  page.getByRole('navigation', { name: '小说与影像' }).getByRole('link', { name, exact: true });
 const zone = (page: Page, name: '免费畅读' | '人气精选') =>
   page.getByRole('group', { name: '小说专区' }).getByRole('button', { name, exact: true });
 
 async function openNovels(page: Page) {
   await page.goto('/novels');
-  await expect(page.getByRole('heading', { name: '小说', exact: true })).toBeVisible();
+  await expect(sectionTab(page, '小说')).toHaveAttribute('aria-current', 'page');
   await expect(libraryList(page)).toBeVisible({ timeout: 60_000 });
 }
 
@@ -390,4 +392,44 @@ test('@novels 列表失败给重试入口', async ({ page, preview }) => {
   expect(reset.ok()).toBeTruthy();
   await page.getByRole('button', { name: '重新加载' }).click();
   await expect(libraryList(page)).toBeVisible({ timeout: 30_000 });
+});
+
+test('@novels @image 小说栏「小说 | 影像」：切到影像底栏仍亮小说，下次点底栏回到上次那边', async ({
+  page,
+  preview,
+}) => {
+  await preview.scenario('novels');
+  await openNovels(page);
+  const novelsTab = mainNav(page).getByRole('link', { name: '小说', exact: true });
+  await sectionTab(page, '影像').click();
+  await expect(page).toHaveURL(/\/create$/);
+  await expect(sectionTab(page, '影像')).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('[data-image-work-id]').first()).toBeVisible();
+  await expect(novelsTab).toHaveAttribute('aria-current', 'page');
+  await expect(mainNav(page).getByRole('link', { name: '创作', exact: true })).not.toHaveAttribute(
+    'aria-current',
+    'page'
+  );
+  await expectMobileLayout(page);
+  await preview.screenshot('小说栏-影像', { fullPage: false });
+
+  // 去别的栏再回来：回到上次停的影像；关掉重开也记得
+  await mainNav(page).getByRole('link', { name: '对话', exact: true }).click();
+  await expect(page).toHaveURL(/\/chats$/);
+  await novelsTab.click();
+  await expect(page).toHaveURL(/\/create$/);
+  await page.reload();
+  await mainNav(page).getByRole('link', { name: '对话', exact: true }).click();
+  await expect(page).toHaveURL(/\/chats$/);
+  await novelsTab.click();
+  await expect(page).toHaveURL(/\/create$/);
+
+  // 切回小说：之后底栏回小说
+  await sectionTab(page, '小说').click();
+  await expect(page).toHaveURL(/\/novels$/);
+  await expect(libraryList(page)).toBeVisible({ timeout: 60_000 });
+  await mainNav(page).getByRole('link', { name: '对话', exact: true }).click();
+  await expect(page).toHaveURL(/\/chats$/);
+  await novelsTab.click();
+  await expect(page).toHaveURL(/\/novels$/);
 });

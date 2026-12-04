@@ -1,13 +1,14 @@
 'use client';
 
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 
 import { useNotificationUnreadCountQuery } from '@/lib/api/notifications';
 import { useSupportUnreadQuery } from '@/lib/api/support';
 import { prefetchCharactersQuery } from '@/lib/api/characters';
 import { prefetchFavoritesQuery } from '@/lib/api/favorites';
+import { prefetchImagePlazaFeed } from '@/lib/api/image-plaza';
 import { prefetchWalletBalanceQuery } from '@/lib/api/payment';
 import { clearLobbyReturnSnapshot } from '@/lib/lobby-return';
 import { canPrefetchInBackground } from '@/lib/background-prefetch';
@@ -24,8 +25,13 @@ import {
   type PrimaryNavigationRoute,
 } from '@/lib/mobile-performance';
 import { readRoleplayDiscovery, rememberRoleplayScroll } from '@/lib/roleplay-navigation';
+import {
+  NOVELS_SECTION_HREF,
+  readNovelsSection,
+  type NovelsSection,
+} from '@/components/novels/library-navigation';
 
-import { BottomNavShell, isCreationRoute } from './bottom-nav-shell';
+import { BottomNavShell, isCreationRoute, isImagePlazaRoute } from './bottom-nav-shell';
 import { useEffectivePolicy } from '@/lib/policy/use-effective-policy';
 
 export { isBottomNavHidden } from './bottom-nav-shell';
@@ -43,7 +49,7 @@ const PRIMARY_ROUTES: readonly PrimaryNavigationRoute[] = [
 function primaryRouteOf(pathname: string | null): PrimaryNavigationRoute | null {
   if (pathname === '/characters' || pathname === '/chats') return pathname;
   if (isCreationRoute(pathname)) return '/creation';
-  if (pathname?.startsWith('/novels')) return '/novels';
+  if (pathname?.startsWith('/novels') || isImagePlazaRoute(pathname)) return '/novels';
   if (pathname?.startsWith('/profile')) return '/profile';
   return null;
 }
@@ -73,6 +79,8 @@ function prefetchPrimaryRouteData(
     void prefetchCharactersQuery(queryClient, readRoleplayDiscovery('latest').sort);
   } else if (href === '/creation') {
     void prefetchFavoritesQuery(queryClient);
+  } else if (href === '/create') {
+    void prefetchImagePlazaFeed(queryClient);
   } else if (href === '/profile') {
     void prefetchWalletBalanceQuery(queryClient);
   }
@@ -153,6 +161,20 @@ export function BottomNav() {
   // 「我的」页里公告和客服回复各有各的红点，导航上只汇总成一个。
   const hasUnread = (unread.data?.total ?? 0) > 0 || supportUnread.data?.has_unread === true;
 
+  // 底栏「小说」指向上次停的那边（小说 / 影像）。在这两边时按当前路径算，避免与页面写入时序打架；
+  // 其他页面换路由后读一次 storage（effect 里读，避免服务端渲染与首帧不一致）。
+  const [storedSection, setStoredSection] = useState<NovelsSection>('novels');
+  useEffect(() => setStoredSection(readNovelsSection()), [pathname]);
+  const novelsSection: NovelsSection = pathname?.startsWith('/novels')
+    ? 'novels'
+    : isImagePlazaRoute(pathname)
+      ? 'images'
+      : storedSection;
+  const hrefOverrides = useMemo(
+    () => ({ novels: NOVELS_SECTION_HREF[novelsSection] }),
+    [novelsSection]
+  );
+
   // 点击后立刻反馈目标模块，路由提交后再以真实位置为准。
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   useEffect(() => {
@@ -172,6 +194,7 @@ export function BottomNav() {
       hasUnread={hasUnread}
       tabs={clientPolicy.navigation.tabs}
       centerTab={clientPolicy.navigation.center_tab}
+      hrefOverrides={hrefOverrides}
       onIntent={(href) => {
         router.prefetch(href);
         prefetchPrimaryRouteData(queryClient, href, performancePolicy.platform);
@@ -180,8 +203,8 @@ export function BottomNav() {
         if (!current) beginNavigationQuietWindow(href);
         if (currentRoleplayPath) rememberRoleplayScroll(currentRoleplayPath);
         // 已在大厅或对话列表时再点本栏目：回到顶部，不重新进入页面。
-        // 已在小说页再点「小说」：回到顶部，不重新进入页面
-        if (current && href === '/novels' && pathname === '/novels') {
+        // 已在小说页 / 影像页再点「小说」：回到顶部，不重新进入页面
+        if (current && href === pathname && (href === '/novels' || href === '/create')) {
           event.preventDefault();
           window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
           return;

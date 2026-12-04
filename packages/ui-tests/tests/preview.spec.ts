@@ -15,7 +15,11 @@ test('@image @layout 影像列表分页与媒体筛选保持独立游标，不�
     if (url.pathname.endsWith('.m3u8')) manifests.push(url.pathname);
   });
   await page.goto('/create');
-  await expect(page.getByRole('heading', { name: '影像广场', exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByRole('navigation', { name: '小说与影像' })
+      .getByRole('link', { name: '影像', exact: true })
+  ).toHaveAttribute('aria-current', 'page');
   const cards = page.locator('[data-image-work-id]');
   await expect(cards.first()).toBeVisible();
   await expect
