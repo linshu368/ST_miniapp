@@ -8,6 +8,8 @@ import type { CharacterSummary, ChatSession } from '@miniapp/shared';
 import { useCharacterQuery } from '@/lib/api/characters';
 import { rememberPublicCreatorOpener } from '@/lib/roleplay-navigation';
 import { useConversationsQuery } from '@/lib/api/conversations';
+import { useIsGuest } from '@/lib/auth/session';
+import { requireAccount } from '@/lib/auth/login-sheet';
 import { useCharacterSocialQuery } from '@/lib/api/character-social';
 import { characterRoomGradient } from '@/lib/utils/character-hue';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
@@ -69,7 +71,9 @@ function CharacterDetailContent({
   const publicCreatorId = detailQuery.data?.character.public_creator_id;
   const authorHref = publicCreatorId ? `/creators/${encodeURIComponent(publicCreatorId)}` : null;
   const pathname = usePathname();
-  const history = useConversationsQuery(characterId, open && !inConversation);
+  // Web 游客没有对话记录可读：不发请求，按钮直接是「开始对话」，点了弹登录。
+  const guest = useIsGuest();
+  const history = useConversationsQuery(characterId, open && !inConversation && !guest);
   const social = useCharacterSocialQuery(characterId, open);
   const lastSession = history.data?.sessions
     .filter((session) => session.message_count > 0)
@@ -137,19 +141,22 @@ function CharacterDetailContent({
     ? '回到对话'
     : entering
       ? '正在进入…'
-      : history.isPending
-        ? '读取对话中…'
-        : history.isError
-          ? '重新加载'
-          : lastSession
-            ? '继续对话'
-            : '开始对话';
-  const chatDisabled = !character || entering || (!inConversation && history.isPending);
+      : guest
+        ? '开始对话'
+        : history.isPending
+          ? '读取对话中…'
+          : history.isError
+            ? '重新加载'
+            : lastSession
+              ? '继续对话'
+              : '开始对话';
+  const chatDisabled = !character || entering || (!inConversation && !guest && history.isPending);
   const enter = () => {
     if (inConversation) {
       onClose();
       return;
     }
+    if (!requireAccount('chat')) return;
     if (history.isError) {
       void history.refetch();
       return;

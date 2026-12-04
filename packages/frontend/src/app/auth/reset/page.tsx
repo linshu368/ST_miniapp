@@ -1,10 +1,10 @@
 import { Suspense } from 'react';
-import { EmailAuthScreen } from '@/components/auth/email-auth-screen';
+import { EmailSigninScreen } from '@/components/auth/email-signin-screen';
 
 export default function Page() {
   return (
     <Suspense fallback={<div role="status">正在加载…</div>}>
-      <EmailAuthScreen mode="forgot" />
+      <EmailSigninScreen route="/auth/reset" />
     </Suspense>
   );
 }
