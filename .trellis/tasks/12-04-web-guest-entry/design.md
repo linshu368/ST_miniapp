@@ -23,7 +23,7 @@
 
 ### 游客可读
 
-`optionalProductAuth` + 匿名分支：`GET /api/characters/social`、`/api/characters/:id/social`、`/api/characters/:id/comments`、`/api/novels/feed`、`/api/novels/:id`、`/api/novels/:id/chapters/:no`、`/api/image-plaza/feed`、`/api/image-plaza/config`、`/api/image-plaza/feed/tag-counts`、`/api/character-wishes`、`/api/character-wishes/:id`。写接口不变。
+`optionalProductAuth` + 匿名分支：`GET /api/characters/social`、`/api/characters/:id/social`、`/api/characters/:id/comments`、`/api/novels/feed`、`/api/novels/:id`、`/api/novels/:id/chapters/:no`、`/api/image-plaza/feed`、`/api/image-plaza/config`、`/api/image-plaza/feed/tag-counts`、`/api/character-wishes`、`/api/character-wishes/:id`、`/api/image-plaza/works/:workId`、`/api/image-plaza/video-artifacts/:artifactId/playback`（游客只能播已分享到广场的视频；下载仍要登录）。写接口不变。
 
 ## 前端
 
