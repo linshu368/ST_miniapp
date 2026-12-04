@@ -1,3 +1,5 @@
+import { Prisma } from '@prisma/client';
+import { queryRestShapedRows } from '../../lib/db.js';
 import { getDomainDb } from '../../lib/supabase.js';
 import {
   enabledDriveModes,
@@ -195,19 +197,19 @@ export class MiniappUserSettingsRepository {
     userId: string,
     instructionPromise?: Promise<PlatformInstructionsSnapshot>
   ): Promise<UserGenerationConfig> {
-    const [preferenceResult, instructions] = await Promise.all([
-      this.db
-        .from(PREFERENCES)
-        .select(GENERATION_PREFERENCE_COLUMNS)
-        .eq('user_id', userId)
-        .abortSignal(AbortSignal.timeout(5_000))
-        .maybeSingle(),
+    // 每轮对话准备阶段都要读：走直连，不受 Cloudflare 链路劣化影响（见 lib/db.ts）。
+    const [rows, instructions] = await Promise.all([
+      queryRestShapedRows<UserPreferencesRow>(
+        Prisma.sql`select ${Prisma.raw(GENERATION_PREFERENCE_COLUMNS)}
+          from app_core.user_preferences where user_id = ${userId}::uuid`,
+        AbortSignal.timeout(5_000)
+      ).catch((error: unknown) => {
+        throw new Error(`查询用户生成配置失败：${(error as Error).message}`, { cause: error });
+      }),
       instructionPromise ?? fetchPlatformInstructions(),
     ]);
-    const { data, error } = preferenceResult;
-    if (error) throw new Error(`查询用户生成配置失败：${error.message}`, { cause: error });
 
-    const row = data as Pick<
+    const row = (rows[0] ?? null) as Pick<
       UserPreferencesRow,
       | 'selected_model_id'
       | 'pref_word_count'
