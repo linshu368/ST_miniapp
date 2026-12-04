@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_FREE_ZONE_MODEL_ID } from '@miniapp/shared';
+import { DEFAULT_FREE_ZONE_MODEL_ID, FreeZoneConfigSchema } from '@miniapp/shared';
+import { evaluateFreeZoneAccess } from '../free-zone/access.js';
 import { DEFAULT_CATALOG } from '../../platform/model-tiers.js';
 
 const mocks = vi.hoisted(() => ({
@@ -77,6 +78,20 @@ describe('web guest model', () => {
       mocks.isOpen,
     ])
       expect(mock).not.toHaveBeenCalled();
+  });
+  it('is inside the new-user trial at the very moment it is judged (production 12-04 regression)', async () => {
+    mocks.settle.mockResolvedValue({ usable: null, modelId: null, replacement: null });
+    await guestTurn().catch(() => undefined);
+    const input = mocks.settle.mock.calls[0]![0];
+    // 判定在读事实之后才发生：读事实晚几毫秒，注册时间也不能晚于判定时刻
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const facts = await input.loadFacts();
+    const config = FreeZoneConfigSchema.parse({
+      enabled: true,
+      access: { enabled: true, trial_since: '2026-11-18T16:00:00Z', trial_hours: 36 },
+    });
+    const access = evaluateFreeZoneAccess({ config, now: input.now, facts });
+    expect(access.state).toMatchObject({ kind: 'open', via: 'trial' });
   });
   it('refuses the turn instead of falling back to a paid model', async () => {
     mocks.settle.mockResolvedValue({
