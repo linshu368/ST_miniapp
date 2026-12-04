@@ -1,6 +1,10 @@
+import { Prisma } from '@prisma/client';
+import { queryRestShapedRows } from '../../lib/db.js';
 import { getDomainDb } from '../../lib/supabase.js';
 import { isVipPlanId, type VipPlanId } from '@miniapp/shared';
 import { USER_MARK_KEYS, UserMarksRepository } from './UserMarksRepository.js';
+
+const VIP_READ_TIMEOUT_MS = 5_000;
 
 export interface VipStatusSnapshot {
   valid_from: string | null;
@@ -20,20 +24,19 @@ export class MiniappVipRepository {
   private readonly marks = new UserMarksRepository();
 
   async readSnapshot(userId: string): Promise<VipStatusSnapshot> {
-    const [membershipResult, entrySeen] = await Promise.all([
-      this.billing
-        .from('vip_memberships')
-        .select('valid_from, valid_until, last_plan_id')
-        .eq('user_id', userId)
-        .maybeSingle(),
+    // 每轮对话解析模型都要读：走直连，不受 Cloudflare 链路劣化影响（见 lib/db.ts）。
+    const [memberships, entrySeen] = await Promise.all([
+      queryRestShapedRows<MembershipRow>(
+        Prisma.sql`select valid_from, valid_until, last_plan_id
+          from billing.vip_memberships where user_id = ${userId}::uuid`,
+        AbortSignal.timeout(VIP_READ_TIMEOUT_MS)
+      ).catch((error: unknown) => {
+        throw new Error(`查询 VIP 会员失败：${(error as Error).message}`, { cause: error });
+      }),
       this.marks.readOne(userId, USER_MARK_KEYS.vipEntrySeen),
     ]);
 
-    if (membershipResult.error) {
-      throw new Error(`查询 VIP 会员失败：${membershipResult.error.message}`);
-    }
-
-    const membership = membershipResult.data as MembershipRow | null;
+    const membership = memberships[0] ?? null;
     const entrySeenAt = entrySeen?.first_at ?? null;
     if (!membership) {
       return {

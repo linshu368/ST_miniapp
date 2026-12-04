@@ -4,6 +4,7 @@ import type { ChatSessionRow } from '../../infrastructure/repositories/ChatSessi
 import type { ConversationHistoryRepository } from '../../infrastructure/repositories/ConversationHistoryRepository.js';
 import type { MiniappUserSettingsRepository } from '../../infrastructure/repositories/MiniappUserSettingsRepository.js';
 import type { UserPersonaRepository } from '../../infrastructure/repositories/UserPersonaRepository.js';
+import { untilAborted } from '../../lib/abort.js';
 import type { RequestLogger } from '../../lib/logger.js';
 import { fetchModelCatalogSnapshot } from '../../platform/model-tiers.js';
 import { fetchPlatformInstructions } from '../engine/index.js';
@@ -17,12 +18,7 @@ export function withConversationPreparationDeadline<T>(
   work: Promise<T>,
   signal: AbortSignal
 ): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const abort = () => reject(signal.reason);
-    signal.addEventListener('abort', abort, { once: true });
-    if (signal.aborted) abort();
-    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
-  });
+  return untilAborted(work, signal);
 }
 
 export async function prepareConversationAdmission(

@@ -21,7 +21,7 @@ last_verified_at: 2026-11-19
 
 Supabase 按域访问，服务日志使用 Pino；模型目录由 `platform/model-tiers.ts` 集中读取 `llm_model_catalog`，损坏时降级到 `DEFAULT_CATALOG`，不再读取旧 tiers key。
 
-`runtime-config.ts` 的单键读取支持调用方传入取消信号，供 Admin 状态读取等严格查询使用。无调用方 signal 的非严格单键和相同键集批量读取会在进程内合并同时在途的 Promise，但不跨请求缓存配置结果；严格读取和自定义 signal 始终保持独立取消边界。对话的文本后处理版本不再由进程缓存维护，而由数据库开轮事务读取权威指针并绑定。
+`runtime-config.ts` 的单键读取支持调用方传入取消信号，供 Admin 状态读取等严格查询使用。无调用方 signal 的非严格单键和相同键集批量读取会在进程内合并同时在途的 Promise，但不跨请求缓存配置结果；严格读取和自定义 signal 始终保持独立取消边界。对话的文本后处理版本不再由进程缓存维护，而由数据库开轮事务读取权威指针并绑定。读取本身走 Prisma（`prisma.miniappRuntimeConfig.findMany`），不再经 Supabase REST；调用方 signal 用 `lib/abort.ts untilAborted` 约束等待（Prisma 查询不可取消），失败仍按原语义降级或抛 `RuntimeConfigReadError`。
 
 MiniApp 已鉴权接口通过 `lib/user.ts` 把同一 Telegram 用户的并发 get-or-create 合并，并以 60 秒、最多 5000 项缓存不可变的内部 `id`/`created_at`。Telegram initData 仍逐请求验证，`source_id`、累计轮次、钱包、权益和额度不进入身份缓存；首次创建仍由 `tg_id` 唯一约束与回读保证幂等。
 
@@ -81,6 +81,7 @@ MiniApp 已鉴权接口通过 `lib/user.ts` 把同一 Telegram 用户的并发 g
 - 2026-10-27：任务 `10-16-creation-plaza-video-planning` 合并已完成的图片 M1：TEST、Production 统一直连 `media_plaza`，删除双读/旧 schema 回退口径；视频 M2/M3 仍需按环境单独执行和验收。
 - 2026-10-30：任务 `10-30-image-plaza-edit-400-compat` 为图片广场 worker 失败补充脱敏 Sentry Log，并保持遥测故障隔离。
 - 2026-10-27：任务 `10-27-media-plaza-schema-move` 将图片广场数据库访问统一切换到 `media_plaza`，不保留旧 schema 回退。
+- 2026-12-04：任务 `12-04-chat-prep-direct-db` 把运行时配置读取与对话准备阶段的只读仓库读取（偏好、昵称、角色设定、残留回复、VIP、用户标记、钱包、角色卡作者）改为 Prisma 直连，新增 `lib/db.ts queryRestShapedRows`（行形状与 PostgREST 一致）与 `lib/abort.ts untilAborted`。
 - 2026-10-27：任务 `10-27-sentry-performance-optimization` 增加不可变用户身份 bounded cache/single-flight，并为非严格 runtime-config 读取增加无 TTL 的在途合并。
 
 - 2026-10-15：任务 `10-15-image-plaza-tag-prompt-filter` 明确 `image_plaza_tags_feature_enabled` 只控制分享自动打标。
