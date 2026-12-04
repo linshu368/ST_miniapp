@@ -47,7 +47,7 @@ export function registerConversationCancel(
   // @frontend-ready: true
   app.post(
     '/api/v1/conversations/:id/cancel',
-    { preHandler: [requireProductAuth] },
+    { preHandler: [requireProductAuth], config: { guestChat: true } },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
       const sessionId = (request.params as { id?: string }).id;
@@ -109,7 +109,7 @@ export function registerConversationFirstToken(
   // @frontend-ready: true
   app.post(
     '/api/v1/conversations/:id/first-token',
-    { preHandler: [requireProductAuth] },
+    { preHandler: [requireProductAuth], config: { guestChat: true } },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
       const sessionId = (request.params as { id?: string }).id;

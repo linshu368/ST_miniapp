@@ -1,4 +1,4 @@
-import { isEmailUser } from '../features/product-auth/types.js';
+import { isEmailUser, isGuestUser } from '../features/product-auth/types.js';
 import { selectStreamDelivery, streamExperimentUser } from '../features/drama/stream.js';
 /**
  * backend / routes / telemetry.ts
@@ -46,7 +46,9 @@ export default async function telemetryRoutes(app: FastifyInstance) {
       }
       const userId = isEmailUser(request.user)
         ? `email:${request.user.businessUserId}`
-        : request.user.id;
+        : isGuestUser(request.user)
+          ? `guest:${request.user.businessUserId}`
+          : request.user.id;
       let userWindow = uploadWindows.get(userId);
       if (!userWindow || now - userWindow.startedAt >= windowMs) {
         userWindow = { startedAt: now, count: 0 };

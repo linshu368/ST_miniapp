@@ -5,6 +5,7 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { LOGIN_TITLES, useLoginSheet } from '@/lib/auth/login-sheet';
 import { safeAuthReturn } from '@/lib/auth/session';
 import { EmailSigninForm } from './email-signin-form';
+import { GuestChatOption } from './guest-chat-option';
 
 const SHEET_STATE = 'st-login-sheet';
 
@@ -77,6 +78,7 @@ function useDragDown(close: () => void) {
 export function LoginSheetHost() {
   const reason = useLoginSheet((state) => state.reason);
   const close = useLoginSheet((state) => state.close);
+  const afterGuest = useLoginSheet((state) => state.afterGuest);
   const open = reason !== null;
   useBackCloses(open, close);
   const drag = useDragDown(close);
@@ -100,6 +102,7 @@ export function LoginSheetHost() {
             returnTo={safeAuthReturn(window.location.pathname + window.location.search)}
           />
         ) : null}
+        {reason === 'chat' ? <GuestChatOption close={close} afterGuest={afterGuest} /> : null}
       </SheetContent>
     </Sheet>
   );

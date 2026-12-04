@@ -8,7 +8,7 @@ function rejectCredentials(): never {
   throw new ProductAuthError(401, 'INVALID_CREDENTIALS', '邮箱或密码不正确');
 }
 
-export async function loginEmail(input: EmailCredentials) {
+export async function loginEmail(input: EmailCredentials, guestCookie?: string) {
   const expected = reservedEmail(input.email) ? null : await findProductEmail(input.email);
   if (!expected || expected.recovery_active) rejectCredentials();
   const result = await providerCall('login', () => emailProvider().auth.signInWithPassword(input));
@@ -21,7 +21,7 @@ export async function loginEmail(input: EmailCredentials) {
     user.app_metadata.product_realm !== 'web'
   )
     rejectCredentials();
-  return issueEmailSession(user.id, expected.credential_version);
+  return issueEmailSession(user.id, expected.credential_version, guestCookie);
 }
 
 /** 先上围栏并撤销全部会话，再改密码，再收围栏；返回新的凭据版本（用于给本机重签会话）。 */

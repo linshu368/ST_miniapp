@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { test, expect, expectMobileLayout, chatPath } from './fixtures.js';
+import { test, expect, expectMobileLayout, chatPath, sendChat } from './fixtures.js';
 
 test('@web-auth 浏览器刷新根入口沿用已有对话落地页', async ({ page }) => {
   await page.goto('/chats');
@@ -80,6 +80,74 @@ test('@web-auth 游客点开始对话弹登录抽屉，返回键只关抽屉不�
   await expect(sheet).toHaveCount(0);
   await expect(page).toHaveURL(/\/characters/);
   await expect(start).toBeVisible();
+});
+
+test('@web-auth 游客先聊 5 轮：选游客直接进对话，第 6 句被拦，注册后在原对话自动发出', async ({
+  page,
+  preview,
+}) => {
+  await preview.scenario('web-auth');
+  await page.goto('/characters');
+  await page.getByRole('button', { name: '查看 林间旅人 的详情', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '开始对话', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: '注册后就能开始聊天' });
+  // 抽屉升起后，游客入口不用滚动就能看到。
+  await expect(sheet.getByRole('button', { name: '先以游客身份聊聊' })).toBeInViewport();
+  await page.waitForTimeout(400);
+  await expectMobileLayout(page);
+  await preview.screenshot('Web游客开始对话带游客选项', { fullPage: false });
+  await sheet.getByRole('button', { name: '先以游客身份聊聊' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page).toHaveURL(/\/chat\/.+session=/);
+  const input = page.getByRole('textbox', { name: '输入消息' });
+  await expect(input).toBeEnabled();
+  // 游客：思考开关不显示，引擎固定显示畅聊。
+  await expect(page.getByRole('button', { name: /深度思考/ })).toHaveCount(0);
+  await expect(page.getByText('畅聊引擎')).toBeVisible();
+
+  const sends = async () =>
+    (await preview.state()).requests.filter(
+      (item) => item.method === 'POST' && item.path.endsWith('/messages')
+    ).length;
+  for (let turn = 1; turn <= 5; turn += 1) {
+    await sendChat(page, `游客第 ${turn} 句`);
+    await expect.poll(sends).toBe(turn);
+    await expect(page.getByRole('button', { name: '发送', exact: true })).toBeVisible();
+  }
+  // 5 轮内一次都没弹注册。
+  await expect(page.getByRole('dialog', { name: /注册|已经聊了/ })).toHaveCount(0);
+  // 「对话」页能看到游客自己聊过的对话，再回到原对话。
+  const chatUrl = page.url();
+  await page.goto('/chats');
+  await expect(page.getByText('林间旅人', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('还没有对话')).toHaveCount(0);
+  await page.goto(chatUrl);
+  await expect(input).toBeEnabled();
+  await input.fill('游客第 6 句');
+  await page.getByRole('button', { name: '发送', exact: true }).click();
+  const limit = page.getByRole('dialog', { name: '已经聊了 5 轮' });
+  await expect(limit).toBeVisible();
+  // 每轮结束重读了会话，第 6 句在本地就拦下，没有发出去。
+  expect(await sends()).toBe(5);
+  await expect(limit.getByRole('button', { name: '先以游客身份聊聊' })).toHaveCount(0);
+  // 抽屉开着时背后的页面不在无障碍树里，直接看输入框本身。
+  await expect(page.locator('textarea[aria-label="输入消息"]')).toHaveValue('游客第 6 句');
+  await expectMobileLayout(page);
+  await preview.screenshot('Web游客聊满5轮', { fullPage: false });
+
+  // 游客阶段不读模型目录、钱包等账号接口。
+  const guestPaths = (await preview.state()).requests.map((item) => item.path);
+  for (const path of ['/api/v1/models/config', '/api/wallet/balance', '/api/vip/status'])
+    expect(
+      guestPaths.filter((item) => item.startsWith(path)),
+      path
+    ).toEqual([]);
+
+  // 注册（验证码登录）后整页回到原对话，第 6 句自动发出一次。
+  await codeLogin(page, 'first@example.invalid');
+  await expect(page).toHaveURL(chatUrl);
+  await expect(page.getByText('游客第 6 句').first()).toBeVisible();
+  await expect.poll(sends).toBe(6);
 });
 
 test('@web-auth 验证码登录：错码可重输，成功回原页；退出后留在我的变游客，其他标签页同步', async ({

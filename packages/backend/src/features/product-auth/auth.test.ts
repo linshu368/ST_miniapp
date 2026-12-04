@@ -199,6 +199,47 @@ describe('product identity guard', () => {
   });
 });
 
+describe('web guest chat identity', () => {
+  const guest = {
+    businessUserId: '10000000-0000-4000-8000-000000000009',
+    createdAt: '2026-12-04T00:00:00Z',
+    method: 'guest',
+  };
+  async function guestApp() {
+    const app = Fastify();
+    const handler = async (request: { user?: unknown }) => ({ user: request.user ?? null });
+    app.get('/chat', { preHandler: [requireProductAuth], config: { guestChat: true } }, handler);
+    app.get('/wallet', { preHandler: [requireProductAuth] }, handler);
+    app.get('/public', { preHandler: [optionalProductAuth] }, handler);
+    return app;
+  }
+  beforeEach(() => mocks.read.mockResolvedValue(guest));
+
+  it('lets a guest session reach only routes that declare guestChat', async () => {
+    const app = await guestApp();
+    try {
+      const chat = await app.inject({ url: '/chat', headers: { cookie } });
+      expect(chat.statusCode).toBe(200);
+      expect(chat.json().user).toMatchObject({ method: 'guest' });
+      const wallet = await app.inject({ url: '/wallet', headers: { cookie } });
+      expect(wallet.statusCode).toBe(403);
+      expect(wallet.json().error.code).toBe('ACCOUNT_REQUIRED');
+    } finally {
+      await app.close();
+    }
+  });
+  it('treats a guest as anonymous on optional public reads', async () => {
+    const app = await guestApp();
+    try {
+      const response = await app.inject({ url: '/public', headers: { cookie } });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({ user: null });
+    } finally {
+      await app.close();
+    }
+  });
+});
+
 describe('session renewal on use', () => {
   const value = 'a'.repeat(43);
   async function renewApp(withCookie = true) {

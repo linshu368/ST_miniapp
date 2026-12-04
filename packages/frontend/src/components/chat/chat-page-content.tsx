@@ -356,6 +356,7 @@ function ChatPageComposer({ model: m }: Props) {
       detailsDefaultOpen={e.preferences.detailsDefaultOpen}
       onDetailsDefaultOpenChange={e.preferences.handleDetailsDefaultOpenChange}
       thinkingEnabled={e.preferences.thinkingEnabled}
+      thinkingHidden={m.guestChat}
       onThinkingEnabledChange={(enabled) => {
         e.preferences.changeThinkingEnabled(enabled);
         m.thinkingNotice.onThinkingToggled(enabled);

@@ -7,6 +7,36 @@ import {
   type ProductSession,
 } from '@miniapp/shared';
 
+/**
+ * Web 游客先聊：Cookie preview_guest=1 表示本机选过「先以游客身份聊聊」。
+ * turns 由对话接口在游客发消息时加一，满 5 轮返回 guest_turn_limit；切场景时清零。
+ */
+export const previewGuest = {
+  turns: 0,
+  limit: 5,
+  reset() {
+    this.turns = 0;
+  },
+};
+const GUEST_USER_ID = '70000000-0000-4000-8000-000000000009';
+const CLEAR_GUEST = 'preview_guest=; Path=/; Max-Age=0; SameSite=Lax';
+
+export function isPreviewGuest(req: IncomingMessage): boolean {
+  const cookie = req.headers.cookie ?? '';
+  return cookie.includes('preview_guest=1') && !cookie.includes('preview_account=');
+}
+
+function guestSession(): ProductSession {
+  const used = Math.min(previewGuest.turns, previewGuest.limit);
+  return {
+    userId: GUEST_USER_ID,
+    method: 'guest',
+    displayName: '游客',
+    expiresAt: null,
+    guestChat: { used, limit: previewGuest.limit, exhausted: used >= previewGuest.limit },
+  };
+}
+
 /** Synthetic local-only identities. No provider, mail delivery or deployment credentials. */
 export function productAuthFixture(input: {
   req: IncomingMessage;
@@ -75,7 +105,9 @@ export function productAuthFixture(input: {
   if (path === '/api/auth/session') {
     const second = req.headers.cookie?.includes('preview_account=second');
     const loggedIn = req.headers.cookie?.includes('preview_account=');
-    if (scenario.startsWith('web-auth') && !loggedIn)
+    if (scenario.startsWith('web-auth') && !loggedIn && isPreviewGuest(req))
+      send(200, guestSession());
+    else if (scenario.startsWith('web-auth') && !loggedIn)
       send(401, { code: 'UNAUTHORIZED', message: '请登录' });
     else
       send(200, {
@@ -88,8 +120,14 @@ export function productAuthFixture(input: {
       } satisfies ProductSession);
     return true;
   }
+  if (method === 'POST' && path === '/api/auth/guest') {
+    if (!isPreviewGuest(req))
+      res.setHeader('Set-Cookie', 'preview_guest=1; Path=/; HttpOnly; SameSite=Lax');
+    send(200, guestSession());
+    return true;
+  }
   if (method === 'POST' && path === '/api/auth/logout') {
-    res.setHeader('Set-Cookie', 'preview_account=; Path=/; Max-Age=0; SameSite=Lax');
+    res.setHeader('Set-Cookie', ['preview_account=; Path=/; Max-Age=0; SameSite=Lax', CLEAR_GUEST]);
     send(200, { confirmed: true });
     return true;
   }
@@ -102,10 +140,10 @@ export function productAuthFixture(input: {
       });
       return true;
     }
-    res.setHeader(
-      'Set-Cookie',
-      `preview_account=${parsed.data.email.startsWith('second@') ? 'second' : 'first'}; Path=/; HttpOnly; SameSite=Lax`
-    );
+    res.setHeader('Set-Cookie', [
+      `preview_account=${parsed.data.email.startsWith('second@') ? 'second' : 'first'}; Path=/; HttpOnly; SameSite=Lax`,
+      CLEAR_GUEST,
+    ]);
     send(200, { confirmed: true });
     return true;
   }
@@ -130,10 +168,11 @@ export function productAuthFixture(input: {
       return true;
     }
     const second = parsed.data.email.startsWith('second@');
-    res.setHeader(
-      'Set-Cookie',
-      `preview_account=${second ? 'second' : 'first'}; Path=/; HttpOnly; SameSite=Lax`
-    );
+    // 真实后端只有一个会话 Cookie，登录即替换游客身份；这里同样清掉游客标记。
+    res.setHeader('Set-Cookie', [
+      `preview_account=${second ? 'second' : 'first'}; Path=/; HttpOnly; SameSite=Lax`,
+      CLEAR_GUEST,
+    ]);
     send(200, {
       userId: second
         ? '70000000-0000-4000-8000-000000000002'

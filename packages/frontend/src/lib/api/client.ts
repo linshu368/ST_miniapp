@@ -13,7 +13,7 @@ import {
 } from '@/lib/perf/request-timing';
 import type { RequestPriority } from '@/lib/api/request-concurrency';
 import { recordApiAttempt, recordApiTotal, shouldObserveApiTiming } from '@/lib/perf/api-timing';
-import { isGuest } from '@/lib/auth/session';
+import { hasGuestChat, isGuest } from '@/lib/auth/session';
 import { useLoginSheet } from '@/lib/auth/login-sheet';
 import { guestDecision } from './guest-guard';
 
@@ -342,7 +342,7 @@ export const LOGIN_REQUIRED = 'LOGIN_REQUIRED';
 /** Web 游客的请求不出网：公开读放行，其余静默失败或弹登录（规则见 guest-guard）。 */
 function guardGuestRequest(path: string, options?: ApiRequestInit): void {
   if (typeof window === 'undefined' || !isGuest()) return;
-  const decision = guestDecision(path, resolveMethod(options));
+  const decision = guestDecision(path, resolveMethod(options), hasGuestChat());
   if (decision.kind === 'allow') return;
   if (decision.kind === 'login') useLoginSheet.getState().open(decision.reason);
   throw new ApiClientError('注册后就能用', 401, LOGIN_REQUIRED);

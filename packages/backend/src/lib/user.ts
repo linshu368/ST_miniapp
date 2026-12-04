@@ -2,6 +2,7 @@ import { getDomainDb } from './supabase.js';
 import type { TelegramUser } from '../middleware/auth.js';
 import {
   isEmailUser,
+  isGuestUser,
   isProductSessionUser,
   type ProductUser,
 } from '../features/product-auth/types.js';
@@ -77,7 +78,8 @@ async function loadDbUserIdentity(tgUser: TelegramUser): Promise<MiniappDbUserId
 
 /** 需要 source_id / total_round 等可变字段的少数调用方必须显式走完整行读取。 */
 export async function getOrCreateDbUserRecord(tgUser: ProductUser): Promise<MiniappDbUser> {
-  if (isEmailUser(tgUser)) {
+  // 邮箱账号与 Web 游客都没有 tg_id，按业务用户 id 直读。
+  if (isEmailUser(tgUser) || isGuestUser(tgUser)) {
     const [{ data, error }, rounds] = await Promise.all([
       getDomainDb('app_core')
         .from('users')

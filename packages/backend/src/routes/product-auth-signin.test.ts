@@ -12,6 +12,8 @@ vi.mock('../features/product-auth/settings.js', async (original) => ({
 }));
 // 头里写身份类型：email / telegram / 没有（游客）。
 vi.mock('../middleware/product-auth.js', () => ({
+  readSessionCookie: (request: FastifyRequest) =>
+    /__Host-st_session=([A-Za-z0-9_-]{43})/.exec(request.headers.cookie ?? '')?.[1],
   requireProductAuth: async (request: FastifyRequest, reply: FastifyReply) => {
     const kind = request.headers['x-kind'];
     if (kind === 'email')
@@ -43,9 +45,26 @@ describe('email code sign-in route', () => {
       payload: { email: ' First@Example.invalid ', token: '123456' },
     });
     expect(r.statusCode).toBe(200);
-    expect(mocks.signin).toHaveBeenCalledWith({ email: 'first@example.invalid', token: '123456' });
+    expect(mocks.signin).toHaveBeenCalledWith(
+      { email: 'first@example.invalid', token: '123456' },
+      undefined
+    );
     expect(r.headers['set-cookie']).toContain(`__Host-st_session=${'v'.repeat(43)}`);
     expect(r.json().data).toMatchObject({ userId: 'u', method: 'email' });
+  });
+  it('hands the browser guest cookie to sign-in so the guest chats follow the account', async () => {
+    const guestCookie = 'g'.repeat(43);
+    const r = await app.inject({
+      method: 'POST',
+      url: '/api/auth/email/signin',
+      headers: { cookie: `__Host-st_session=${guestCookie}` },
+      payload: { email: 'first@example.invalid', token: '123456' },
+    });
+    expect(r.statusCode).toBe(200);
+    expect(mocks.signin).toHaveBeenCalledWith(
+      { email: 'first@example.invalid', token: '123456' },
+      guestCookie
+    );
   });
   it.each([{ email: 'x@example.invalid', token: '12' }, { email: 'bad', token: '123456' }, {}])(
     'rejects malformed input %j before calling the provider',
