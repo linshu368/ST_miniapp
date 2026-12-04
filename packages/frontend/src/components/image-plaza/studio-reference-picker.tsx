@@ -5,6 +5,19 @@ import { useRef } from 'react';
 
 export const UNSUPPORTED_REFERENCE_NOTICE = '当前模型不支持参考图，可切换为 Seedream V5 PRO 模型';
 
+/**
+ * 当前模型不支持参考图时自动换到的模型：用户 2026-12-04 指定 Seedream V5 Pro，
+ * 它下架时取第一个支持图生图的模型；都没有则返回 undefined（照旧提示不支持）。
+ */
+export function referenceCapableModel<T extends { id: string; supports_i2i: boolean }>(
+  models: readonly T[]
+): T | undefined {
+  return (
+    models.find((item) => item.id === 'seedream-v5-pro' && item.supports_i2i) ??
+    models.find((item) => item.supports_i2i)
+  );
+}
+
 export function StudioReferencePicker({
   supportsReference,
   onChoose,

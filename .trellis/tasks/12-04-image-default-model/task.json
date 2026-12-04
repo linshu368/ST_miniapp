@@ -1,0 +1,102 @@
+{
+  "id": "image-default-model",
+  "name": "image-default-model",
+  "title": "生图默认模型改为 Anime (WAI)，加参考图自动切 Seedream V5 Pro",
+  "description": "生成页默认模型读运营配置（生产 anime-wai）；默认模型不支持参考图时自动切 Seedream V5 Pro",
+  "status": "in_progress",
+  "dev_type": "feature",
+  "scope": "fullstack",
+  "package": "frontend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-04",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "只在既有 GET /api/image-plaza/config 契约加一个可空字段并在生成页使用；不新增模块、接口、表或配置 key（复用已有 image_plaza_model_catalog.default_model_id）"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/create/studio/:id"],
+      "apis": ["GET /api/image-plaza/config"],
+      "android": {
+        "page_p95_baseline_ms": 3738,
+        "page_p95_target_ms": 3738
+      },
+      "ios": {
+        "page_p95_baseline_ms": 2787,
+        "page_p95_target_ms": 2787
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 500
+      },
+      "measurement": {
+        "source": "Loki Faro st_page_critical_visual route=/create/studio/:id navigation_type=mount outcome=loaded，quantile_over_time 0.95 按 tg_platform（2026-12-04 取近 7 天）；config 接口只多一个字段，无单独 P95 基线；GET /api/image-plaza/config 在 Loki 无前端计时样本，Railway 只保留当前部署日志，基线记 null，目标 500ms（读运行时配置缓存，只多返回一个字段）",
+        "window": "发布后 24 小时同口径复查"
+      },
+      "notes": "不新增请求；config 响应多一个短字符串。默认模型从 Seedream V5 Pro 换成 Anime (WAI) 会改变生成耗时分布（不同上游模型），属预期，不计入页面 P95。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": ["GET /api/image-plaza/config 返回默认模型", "生成页默认模型与参考图自动换模型"],
+      "integration_points": [
+        "复用 image-plaza 路由既有 pino 请求日志",
+        "复用 image_plaza.provider.response（providerModelId、mode、status）与 media_plaza.image_plaza_attempts.model_id 观察默认切换后各模型拦截率"
+      ],
+      "events": [
+        {
+          "event": "image_plaza.provider.response",
+          "operation": "image_plaza.generate",
+          "levels": ["info"],
+          "outcomes": ["succeeded", "rejected", "failed"],
+          "fields": ["providerModelId", "mode", "status", "durationMs"]
+        }
+      ],
+      "failure_paths": [
+        "config 缺 default_model_id（旧后端）：前端退回列表第一个模型",
+        "没有支持图生图的模型：沿用不支持参考图提示",
+        "参考图文件校验失败：不换模型，沿用原错误提示"
+      ],
+      "correlation": "沿用 request_id / trace_id；业务关联 attempt id",
+      "redaction": "不记 prompt、图片；只记模型 id、模式、状态码",
+      "alerting": "不新增告警",
+      "verification": [
+        "pnpm --filter @miniapp/shared test",
+        "pnpm --filter @miniapp/backend test",
+        "pnpm --filter @miniapp/frontend typecheck",
+        "发布后按 model_id 统计 attempts 拦截率"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": ["creation"],
+      "affected_features": ["novels.entry"],
+      "identity_constraints": "无身份约束；生成计费沿用现有逻辑",
+      "notes": "用户 12-04 要求默认模型换成 Anime (WAI)、加参考图自动切 Seedream V5 Pro，未区分端；两端共用同一生成页"
+    }
+  }
+}
