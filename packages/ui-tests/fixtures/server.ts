@@ -2473,6 +2473,18 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         else fail(res, 404, 'work_not_found', '作品不存在');
         return;
       }
+      if (path === '/api/image-plaza/references' && method === 'POST') {
+        // 参考图上传：返回固定的虚构图片，不保存上传内容
+        ok(res, {
+          artifact: {
+            id: randomUUID(),
+            image_url: `${api}/assets/scene.svg`,
+            width: 768,
+            height: 1024,
+          },
+        });
+        return;
+      }
       if (path === '/api/image-plaza/conversations') {
         if (method === 'GET') {
           ok(res, { conversations: data.studios });

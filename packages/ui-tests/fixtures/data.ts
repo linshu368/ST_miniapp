@@ -739,7 +739,17 @@ export function makeData(api: string, characterCount = 18) {
           { id: '2K', label: '2K', credits: 40 },
         ],
       },
+      {
+        id: 'preview-anime',
+        name: 'Anime Sketch',
+        description: '不支持参考图，用于验证加参考图自动换模型',
+        supports_i2i: false,
+        supports_edit: false,
+        aspect_ratios: ['1:1', '3:4'],
+        resolutions: [{ id: 'fixed', label: '标准', credits: 10 }],
+      },
     ],
+    default_model_id: 'preview-image',
     tags: [
       {
         id: 'landscape',
