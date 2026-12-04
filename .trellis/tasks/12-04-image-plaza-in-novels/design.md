@@ -21,7 +21,7 @@
 - `NovelsSectionTabs({ active, onLeave })`：`nav[aria-label=小说与影像]` 两个 Link（/novels、/create），当前项 `aria-current=page` + 金色短线，另一项灰色；touch/hover 意图时 `router.prefetch` 对面路由。小说页放在 `NovelHeaderFrame` 原 h1 位置；影像页放在原返回箭头+标题位置，左侧多 4px 使两页文字位置对齐。
 - 记住哪边：`NovelLibrary` 挂载写 `novels`，影像页（`/create` page）挂载写 `images`。只在真实页面写，启动骨架不写。
 - 底栏：`BottomNav` 在 pathname 变化后读一次（effect + state，避免 SSR 水合不一致），把小说项 href 覆盖为 `/create` 或 `/novels`。
-- 生成页返回：`rememberStudioReturn('/creation')` 仅由创作页卡片设置；`usePlazaGallery` 挂载时清除；生成页挂载读一次，`creatorReturn ?? studioReturn ?? '/create'`；内存级，刷新后退回影像广场（可接受）。
+- 生成页返回：`rememberStudioReturn('/creation')` 仅由创作页卡片设置；影像页（`/create` page）挂载时清除；生成页挂载读一次，`creatorReturn ?? studioReturn ?? '/create'`；内存级，刷新后退回影像广场（可接受）。
 
 ## 拒绝的做法
 
