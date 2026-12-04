@@ -390,12 +390,13 @@ test('@navigation @layout 五入口跨模块保持统一，末项与操作条不
   await nav.getByRole('link', { name: '小说', exact: true }).click();
   await expect(page).toHaveURL(/\/novels$/);
   await checkNav('小说');
-  await nav.getByRole('link', { name: '创作', exact: true }).click();
-  await expect(page).toHaveURL(/\/creation$/);
-  await checkNav('创作');
-  await page.getByRole('link', { name: /图片与视频/ }).click();
+  // 影像广场归在小说栏：顶部「小说 | 影像」切过去，底栏仍亮小说
+  await page
+    .getByRole('navigation', { name: '小说与影像' })
+    .getByRole('link', { name: '影像', exact: true })
+    .click();
   await expect(page).toHaveURL(/\/create$/);
-  await checkNav('创作');
+  await checkNav('小说');
   await expect(
     page.getByRole('button', { name: '用同款：薄雾中的山谷', exact: true })
   ).toBeVisible();
@@ -404,11 +405,19 @@ test('@navigation @layout 五入口跨模块保持统一，末项与操作条不
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await aboveNav(lastWork);
   await page.goto(`/create/work/${IDS.work}`);
-  await checkNav('创作');
+  await checkNav('小说');
   const workActions = page.getByRole('group', { name: '作品操作', exact: true });
   await aboveNav(workActions);
   await aboveNav(workActions.getByRole('button', { name: '用同款', exact: true }));
   await preview.screenshot('统一导航与影像操作条', { fullPage: false });
+  await nav.getByRole('link', { name: '创作', exact: true }).click();
+  await expect(page).toHaveURL(/\/creation$/);
+  await checkNav('创作');
+  await expect(page.getByRole('button', { name: /图片与视频/ })).toBeVisible();
+  // 底栏「小说」回到上次停的影像
+  await nav.getByRole('link', { name: '小说', exact: true }).click();
+  await expect(page).toHaveURL(/\/create$/);
+  await checkNav('小说');
   await nav.getByRole('link', { name: '我的', exact: true }).click();
   await expect(page).toHaveURL(/\/profile$/);
   await checkNav('我的');
@@ -725,10 +734,18 @@ test.describe('初始 HTML 框架', () => {
         await expect(page.getByRole('navigation', { name: '主导航' })).toHaveCount(0);
       } else {
         await expect(page.getByRole('navigation', { name: '主导航' })).toBeVisible();
-        await expect(page.getByRole('link', { name: '小说', exact: true })).toBeVisible();
+        await expect(
+          page
+            .getByRole('navigation', { name: '主导航' })
+            .getByRole('link', { name: '小说', exact: true })
+        ).toBeVisible();
       }
       if (path === '/novels') {
-        await expect(page.getByRole('heading', { name: '小说', exact: true })).toBeVisible();
+        await expect(
+          page
+            .getByRole('navigation', { name: '小说与影像' })
+            .getByRole('link', { name: '小说', exact: true })
+        ).toHaveAttribute('aria-current', 'page');
         await expect(page.getByRole('status', { name: '正在加载小说' })).toBeVisible();
       }
       if (path === '/chats') {

@@ -92,3 +92,17 @@ export function restoreImagePlazaReturn(value: ImagePlazaReturnSnapshot): void {
   const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
   window.scrollTo({ top: Math.min(maxScroll, Math.max(0, target)), left: 0, behavior: 'auto' });
 }
+
+/**
+ * 生成页的返回去处：只有创作页「图片与视频」卡会设成 /creation，影像页挂载时清掉。
+ * 只存内存：刷新后退回影像广场即可。角色封面的 creator_return 优先于它。
+ */
+let studioReturnPath: '/creation' | null = null;
+
+export function rememberStudioReturn(path: '/creation' | null): void {
+  studioReturnPath = path;
+}
+
+export function readStudioReturn(): '/creation' | null {
+  return studioReturnPath;
+}
