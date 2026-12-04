@@ -6,7 +6,7 @@ import {
   ok,
   type ProductSession,
 } from '@miniapp/shared';
-import { requireProductAuth } from '../middleware/product-auth.js';
+import { readSessionCookie, requireProductAuth } from '../middleware/product-auth.js';
 import { isEmailUser } from '../features/product-auth/types.js';
 import { requireEmailEnabled, sessionCookie } from '../features/product-auth/settings.js';
 import { setEmailPassword, signInWithEmailCode } from '../features/product-auth/email-signin.js';
@@ -19,7 +19,8 @@ export function registerEmailSigninRoutes(app: FastifyInstance) {
     const parsed = EmailSigninSchema.safeParse(request.body);
     if (!parsed.success)
       return reply.status(400).send(fail('BAD_REQUEST', '请输入邮箱和邮件里的验证码'));
-    const session = await signInWithEmailCode(parsed.data);
+    // 带上本机游客 Cookie：新邮箱直接认领游客身份，已有账号把游客的对话搬过去。
+    const session = await signInWithEmailCode(parsed.data, readSessionCookie(request));
     reply.header('Set-Cookie', sessionCookie(session.value));
     return ok<ProductSession>({
       userId: session.userId,

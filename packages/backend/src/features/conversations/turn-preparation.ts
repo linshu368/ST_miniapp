@@ -71,6 +71,7 @@ export async function prepareTurnInputs(input: {
   personas: UserPersonaRepository;
   history: ConversationHistoryRepository;
   log: RequestLogger;
+  guest?: boolean;
 }) {
   const { userId, log } = input;
   // Server protection starts at route entry; only the browser can measure submit-to-display.
@@ -88,6 +89,7 @@ export async function prepareTurnInputs(input: {
     selectedModelId: generationContextPromise.then(({ config }) => config.selected_model_id),
     catalogSnapshot: input.catalogSnapshot,
     characterId: input.characterId,
+    guest: input.guest,
   });
   // Read-only generation settings must not sit behind opening the turn and
   // reading its context. The same promise is consumed once by execute.

@@ -1,7 +1,7 @@
 import type { ChatSession } from '@miniapp/shared';
 import { useConversationsQuery } from '@/lib/api/conversations';
-import { useIsGuest } from '@/lib/auth/session';
-import { requireAccount } from '@/lib/auth/login-sheet';
+import { useIsGuest, useProductAuth } from '@/lib/auth/session';
+import { requireChatAccess } from '@/lib/auth/login-sheet';
 
 interface ChatEntryOptions {
   characterId: string;
@@ -25,11 +25,13 @@ function latestSession(sessions: ChatSession[] | undefined): ChatSession | undef
 
 /**
  * 角色详情底部的聊天入口：读这个角色最近一次对话，算按钮文字和能不能点。
- * Web 游客没有对话记录可读：不发请求，按钮一律「开始对话」，点了弹登录。
+ * Web 游客还没临时身份时没有对话记录可读：不发请求，按钮一律「开始对话」，点了弹注册（带游客选项）。
+ * 选过游客后和账号一样读自己的对话。
  */
 export function useChatEntry(options: ChatEntryOptions) {
   const { characterId, open, readyId, inConversation, entering, onClose, onEnter } = options;
-  const guest = useIsGuest();
+  const hasChat = useProductAuth((state) => Boolean(state.session));
+  const guest = useIsGuest() && !hasChat;
   const history = useConversationsQuery(characterId, open && !inConversation && !guest);
   const lastSession = latestSession(history.data?.sessions);
   const label = inConversation
@@ -51,12 +53,16 @@ export function useChatEntry(options: ChatEntryOptions) {
       onClose();
       return;
     }
-    if (!requireAccount('chat')) return;
+    if (guest) {
+      // 刚选游客时还没读过对话记录，直接开新对话。
+      requireChatAccess(() => readyId && onEnter(readyId));
+      return;
+    }
     if (history.isError) {
       void history.refetch();
       return;
     }
-    if (readyId && history.isSuccess) onEnter(readyId, lastSession?.id);
+    if (readyId && history.isSuccess) requireChatAccess(() => onEnter(readyId, lastSession?.id));
   };
   return { failed: history.isError, lastSession, label, disabled, enter };
 }

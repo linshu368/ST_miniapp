@@ -213,7 +213,7 @@ describe('email provider and Admin boundary', () => {
   );
   it('password login signs in only the verified subject and carries its credential version', async () => {
     await loginEmail(input);
-    expect(mocks.issue).toHaveBeenCalledWith(subject.subject, 2);
+    expect(mocks.issue).toHaveBeenCalledWith(subject.subject, 2, undefined);
     mocks.login.mockResolvedValueOnce({
       data: {
         user: {
@@ -327,7 +327,11 @@ describe('email code sign-in (one form for new and existing accounts)', () => {
     mocks.issue.mockResolvedValue({ value: 'v', expiresAt: 'later', userId: 'u' });
     await expect(signInWithEmailCode({ email, token })).resolves.toMatchObject({ userId: 'u' });
     expect(mocks.verify).toHaveBeenCalledWith({ email, token, type: 'email' });
-    expect(mocks.issue).toHaveBeenCalledWith(subject.subject, subject.credential_version);
+    expect(mocks.issue).toHaveBeenCalledWith(
+      subject.subject,
+      subject.credential_version,
+      undefined
+    );
   });
   it('verifies a signup code for a new account and signs it in without a password step', async () => {
     mocks.issue.mockResolvedValue({ value: 'v', expiresAt: 'later', userId: 'u' });

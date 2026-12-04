@@ -49,7 +49,7 @@ export function registerConversationCreate(
   // @frontend-ready: true
   app.post(
     '/api/v1/conversations',
-    { preHandler: [requireProductAuth] },
+    { preHandler: [requireProductAuth], config: { guestChat: true } },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 
@@ -109,39 +109,45 @@ export function registerConversationList(
   }: Pick<ConversationRouteRepositories, 'sessions' | 'settings' | 'folders'>
 ) {
   // @frontend-ready: true
-  app.get('/api/v1/conversations', { preHandler: [requireProductAuth] }, async (request, reply) => {
-    if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
+  app.get(
+    '/api/v1/conversations',
+    { preHandler: [requireProductAuth], config: { guestChat: true } },
+    async (request, reply) => {
+      if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 
-    const query = request.query as Record<string, string | undefined>;
-    if (query.character_id !== undefined && !UUID_PATTERN.test(query.character_id)) {
-      return reply.status(400).send(fail('BAD_REQUEST', '角色卡 ID 无效'));
+      const query = request.query as Record<string, string | undefined>;
+      if (query.character_id !== undefined && !UUID_PATTERN.test(query.character_id)) {
+        return reply.status(400).send(fail('BAD_REQUEST', '角色卡 ID 无效'));
+      }
+      const filters = parseListFilters(query);
+      if (!filters) return reply.status(400).send(fail('BAD_REQUEST', '筛选条件无效'));
+
+      const dbUser = await getOrCreateDbUser(request.user);
+      const offset = parsePositiveInt(query.offset);
+      // 只有对话页首页显式要汇总；大厅「聊过」标记等其他列表调用不多查一次库。
+      const wantsSummary = query.summary === '1' && !query.character_id && !offset;
+      const [{ sessions: rows, total }, displayName, folderSummary] = await Promise.all([
+        sessions.listSessions(dbUser.id, {
+          characterId: query.character_id,
+          limit: parsePositiveInt(query.limit),
+          offset,
+          ...filters,
+        }),
+        settings.getStoryName(dbUser.id),
+        wantsSummary ? readFolderSummary(folders, dbUser.id, request.log) : null,
+      ]);
+
+      return reply.send(
+        ok<ListConversationsData>({
+          sessions: rows.map((row) =>
+            applyUserPlaceholderToSession(toChatSession(row), displayName)
+          ),
+          total,
+          ...(folderSummary ? { folder_summary: folderSummary } : {}),
+        })
+      );
     }
-    const filters = parseListFilters(query);
-    if (!filters) return reply.status(400).send(fail('BAD_REQUEST', '筛选条件无效'));
-
-    const dbUser = await getOrCreateDbUser(request.user);
-    const offset = parsePositiveInt(query.offset);
-    // 只有对话页首页显式要汇总；大厅「聊过」标记等其他列表调用不多查一次库。
-    const wantsSummary = query.summary === '1' && !query.character_id && !offset;
-    const [{ sessions: rows, total }, displayName, folderSummary] = await Promise.all([
-      sessions.listSessions(dbUser.id, {
-        characterId: query.character_id,
-        limit: parsePositiveInt(query.limit),
-        offset,
-        ...filters,
-      }),
-      settings.getStoryName(dbUser.id),
-      wantsSummary ? readFolderSummary(folders, dbUser.id, request.log) : null,
-    ]);
-
-    return reply.send(
-      ok<ListConversationsData>({
-        sessions: rows.map((row) => applyUserPlaceholderToSession(toChatSession(row), displayName)),
-        total,
-        ...(folderSummary ? { folder_summary: folderSummary } : {}),
-      })
-    );
-  });
+  );
 }
 
 export function registerConversationUpdate(

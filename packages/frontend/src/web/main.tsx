@@ -8,7 +8,7 @@ import { FavoriteFeedbackNotice } from '@/components/characters/favorite-feedbac
 import MainLayout from '@/app/(main)/layout';
 import { LoginSheetHost } from '@/components/auth/login-sheet';
 import { guestScreenFor } from '@/components/auth/guest-screens';
-import { useIsGuest } from '@/lib/auth/session';
+import { useHasGuestChat, useIsGuest } from '@/lib/auth/session';
 import { usePathname, useRouter, useSearchParams } from './navigation';
 import { matchWebRoute } from './routes';
 import { webDocumentTitle } from './document-title';
@@ -65,7 +65,8 @@ function Screen() {
   const router = useRouter();
   const route = useMemo(() => matchWebRoute(pathname), [pathname]);
   const guest = useIsGuest();
-  const guestScreen = guest ? guestScreenFor(pathname) : null;
+  const guestChat = useHasGuestChat();
+  const guestScreen = guest ? guestScreenFor(pathname, guestChat) : null;
   const Component = useMemo(() => (route ? lazy(route.load) : null), [route]);
   const retired = pathname === '/watch' || /^\/dramas\/[^/]+/.test(pathname);
   useEffect(() => {

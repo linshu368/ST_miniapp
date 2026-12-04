@@ -9,6 +9,8 @@ import { FavoriteButton } from '@/components/characters/favorite-button';
 import { growthPromptKeys } from '@/lib/api/growth-prompts';
 import { modelCatalogKeys, useModelCatalogQuery } from '@/lib/api/models';
 import { freeZoneBoundaryDelay, isFreeZoneOpen, selectedFreeZoneModel } from '@/lib/free-zone';
+import { requireAccount } from '@/lib/auth/login-sheet';
+import { useHasGuestChat } from '@/lib/auth/session';
 import { useChatEnrichReady } from './chat-entry-readiness';
 import { cn } from '@/lib/utils';
 import { useChatPureModeStore } from '@/stores/chat-pure-mode-store';
@@ -49,6 +51,12 @@ export function ChatTopBar({
   generating,
 }: ChatTopBarProps) {
   const [modelOpen, setModelOpen] = useState(false);
+  // Web 游客固定用免费模型：不读目录，点引擎弹注册。
+  const guestChat = useHasGuestChat();
+  const openModel = (next: boolean) => {
+    if (next && guestChat && !requireAccount('feature')) return;
+    setModelOpen(next);
+  };
   const pure = useChatPureModeStore((state) => state.enabled);
   const summoned = useChatPureModeStore((state) => state.summoned);
   const hidden = pure && !summoned;
@@ -58,7 +66,10 @@ export function ChatTopBar({
   }, [hidden]);
   // 与聊天页同波：P0 会话优先；有 last-good 占位时可先展示标签。
   const enrichReady = useChatEnrichReady();
-  const catalog = useModelCatalogQuery({ enabled: enrichReady || modelOpen, characterId });
+  const catalog = useModelCatalogQuery({
+    enabled: !guestChat && (enrichReady || modelOpen),
+    characterId,
+  });
   const selectedId = catalog.data?.selected_model_id ?? catalog.data?.catalog.default_model_id;
   const selectedTier = catalog.data?.catalog.tiers.find((tier) =>
     tier.models.some((model) => model.id === selectedId)
@@ -67,11 +78,12 @@ export function ChatTopBar({
   const freeZone = catalog.data?.free_zone ?? null;
   // 栏目开放、但用户还没在用免费模型时，胶囊挂一个小角标把人引进面板。
   const showFreeBadge = isFreeZoneOpen(freeZone) && !freeSelected;
-  const modelLabel = freeSelected
-    ? '畅聊引擎'
-    : selectedTier
-      ? (engineLabels[selectedTier.key] ?? '选择引擎')
-      : '选择引擎';
+  const modelLabel =
+    guestChat || freeSelected
+      ? '畅聊引擎'
+      : selectedTier
+        ? (engineLabels[selectedTier.key] ?? '选择引擎')
+        : '选择引擎';
 
   // 到了栏目开始/结束的时间点重新拉一次目录，面板关着时角标和选择也会跟着更新。
   const queryClient = useQueryClient();
@@ -87,7 +99,7 @@ export function ChatTopBar({
   }, [boundaryDelay, queryClient]);
 
   return (
-    <DialogPrimitive.Root open={modelOpen} onOpenChange={setModelOpen} modal={false}>
+    <DialogPrimitive.Root open={modelOpen} onOpenChange={openModel} modal={false}>
       <header className={headerClass(pure, hidden)}>
         <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1">
           <div className="flex items-center">
@@ -119,7 +131,7 @@ export function ChatTopBar({
             <ModelTrigger
               modelLabel={modelLabel}
               modelOpen={modelOpen}
-              freeSelected={Boolean(freeSelected)}
+              freeSelected={guestChat || Boolean(freeSelected)}
               showFreeBadge={showFreeBadge}
             />
           </div>
