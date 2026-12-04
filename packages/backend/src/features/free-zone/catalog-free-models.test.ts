@@ -74,12 +74,27 @@ describe('catalog free_zone_models schema', () => {
   });
 
   it.each([
-    ['a Surplus model', { ...routerModel, provider: 'surplus' }, 'Surplus'],
     ['an id without free-', { ...routerModel, id: 'qwen' }, 'free-'],
     ['a malformed OpenRouter id', { ...routerModel, provider_model_id: 'qwen' }, 'vendor/model'],
     ['a fallback wait over the deadline', { ...veniceModel, first_token_timeout_ms: 9000 }, '短于'],
   ])('rejects %s', (_, model, message) => {
     expect(() => catalogWith([model])).toThrow(message);
+  });
+
+  it('accepts a Surplus model and keeps its paid-tier timing fields', () => {
+    const [model] = catalogWith([surplusModel]).free_zone_models ?? [];
+    expect(model).toMatchObject({ provider: 'surplus', first_token_timeout_ms: 4000 });
+  });
+
+  it('只允许中转类供应商指定第二把 key', () => {
+    const apipaths = {
+      ...routerModel,
+      provider: 'apipaths',
+      provider_model_id: 'gemini-3.7-flash',
+      key_slot: 'secondary',
+    };
+    expect(catalogWith([apipaths]).free_zone_models?.[0]?.key_slot).toBe('secondary');
+    expect(() => catalogWith([{ ...routerModel, key_slot: 'secondary' }])).toThrow();
   });
 
   it('rejects duplicate ids and duplicate upstream models', () => {
@@ -91,6 +106,15 @@ describe('catalog free_zone_models schema', () => {
     );
   });
 });
+
+const surplusModel = {
+  id: 'free-surplus-glm-5',
+  provider: 'surplus',
+  provider_model_id: 'glm-5',
+  display_name: 'GLM 5',
+  family: 'glm',
+  benchmark_tier: 'standard',
+};
 
 const zoneConfig = FreeZoneConfigSchema.parse({
   enabled: true,
@@ -176,9 +200,58 @@ describe('buildFreeZoneResolvedModel for a catalog model', () => {
     expect(model.firstTokenPolicy?.fallbackModelId).toBe('deepseek/deepseek-v4.1-flash-1017');
   });
 
-  it('uses the free-zone fallback channel once it is configured', () => {
-    const catalog = catalogWith([veniceModel]);
+  it('带第二把 key 的目录模型把槽位交给生成链路，没配则不带', () => {
+    const build = (entry: Record<string, unknown>) => {
+      const catalog = catalogWith([entry]);
+      const candidate = catalog.free_zone_models![0]!;
+      const zone: FreeZoneSnapshot = {
+        config: zoneConfig,
+        listed: [{ source: 'catalog', candidate }],
+        catalogModels: [candidate],
+      };
+      return buildFreeZoneResolvedModel({
+        listed: zone.listed[0]!,
+        zone,
+        catalogSnapshot: { catalog, version: 7 },
+        pricing: { fixedDeduction: { light: 15, standard: 33, premium: 55 } } as LlmPricingConfig,
+        entitlement: { active: false, validUntil: null },
+      });
+    };
+    const relay = { ...routerModel, provider: 'apipaths', provider_model_id: 'gemini-3.7-flash' };
+    expect(build({ ...relay, key_slot: 'secondary' }).keySlot).toBe('secondary');
+    expect(build(relay)).not.toHaveProperty('keySlot');
+  });
+
+  it('keeps the paid fallback even when a free-zone fallback channel is configured', () => {
+    // 目录板块的模型用来给付费模型攒样本：兜底必须和付费一致，不能被畅聊专用兜底顶替
+    const catalog = catalogWith([surplusModel]);
     const candidate = catalog.free_zone_models![0]!;
+    const zone: FreeZoneSnapshot = {
+      config: FreeZoneConfigSchema.parse({ ...zoneConfig, fallback: {} }),
+      listed: [{ source: 'catalog', candidate }],
+      catalogModels: [candidate],
+    };
+    const model = buildFreeZoneResolvedModel({
+      listed: zone.listed[0]!,
+      zone,
+      catalogSnapshot: { catalog, version: 7 },
+      pricing: { fixedDeduction: { light: 15, standard: 33, premium: 55 } } as LlmPricingConfig,
+      entitlement: { active: false, validUntil: null },
+    });
+    expect(model).toMatchObject({ provider: 'surplus', providerModelId: 'glm-5' });
+    // 没有畅聊候选那套折扣底线和白名单：Surplus 派单按付费路径读「模型供应商路由」规则
+    expect(model.freeZone).toBeUndefined();
+    expect(model.firstTokenPolicy?.fallback).toBeUndefined();
+    expect(model.firstTokenPolicy).toMatchObject({
+      fallbackModelId: 'deepseek/deepseek-v4.1-flash-1017',
+      fallbackProviders: ['together', 'crusoe'],
+      timeoutMs: 4000,
+      deadlineMs: 9000,
+    });
+  });
+
+  it('a pool candidate still uses the free-zone fallback channel once it is configured', () => {
+    const catalog = catalogWith([]);
     const config = FreeZoneConfigSchema.parse({
       ...zoneConfig,
       screening: { ...zoneConfig.screening, blocked_providers: ['dashscope-cn', 'venice'] },
@@ -186,8 +259,8 @@ describe('buildFreeZoneResolvedModel for a catalog model', () => {
     });
     const zone: FreeZoneSnapshot = {
       config,
-      listed: [{ source: 'catalog', candidate }],
-      catalogModels: [candidate],
+      listed: [{ source: 'surplus', candidate: config.candidates[0]!, providers: ['google'] }],
+      catalogModels: [],
     };
     const model = buildFreeZoneResolvedModel({
       listed: zone.listed[0]!,

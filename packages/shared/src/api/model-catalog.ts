@@ -115,17 +115,15 @@ export const ModelCatalogTierSchema = z.object({
 });
 
 /**
- * 模型目录「免费畅聊」板块：运营直接指定的免费模型（OpenRouter、Venice 等）。
- * 和轻量/标准/旗舰同一条通路——一次首发 + 兜底，没有 Surplus 候选池那套折扣底线和
- * 连续拒单自动下架：启用就出现在畅聊栏目里，遵守栏目的开关、福利期和使用范围，
- * 本轮扣 0 星尘，原价按对标档位显示。Surplus 模型要放到畅聊候选池（带折扣底线）。
+ * 模型目录「免费畅聊」板块：运营直接指定的模型（OpenRouter、Venice、中转、Surplus 等）。
+ * 和轻量/标准/旗舰同一条通路——一次首发 + 兜底（兜底取目录的，不用畅聊专用兜底），
+ * 没有 Surplus 候选池那套折扣底线和连续拒单自动下架：启用就出现在畅聊栏目里，
+ * 遵守栏目的开关、福利期和使用范围，本轮扣 0 星尘，原价按对标档位显示。
+ * Surplus 模型在这里和付费档一样按「模型供应商路由」的规则派单；要折扣底线评估和自动上下架的放畅聊候选池。
  */
 export const CatalogFreeZoneModelSchema = z.object({
   id: FreeZoneModelIdSchema,
-  provider: LlmModelProviderSchema.refine(
-    (provider) => provider !== 'surplus',
-    'Surplus 模型请放到畅聊候选池'
-  ),
+  provider: LlmModelProviderSchema,
   provider_model_id: z.string().trim().min(1).max(200),
   display_name: z.string().trim().min(1).max(40),
   /** 一句话介绍，可以留空 */
@@ -135,6 +133,8 @@ export const CatalogFreeZoneModelSchema = z.object({
   /** 对标档位：决定划线原价 */
   benchmark_tier: ModelCatalogTierKeySchema,
   first_token_timeout_ms: FirstTokenDurationSchema.default(DEFAULT_FIRST_TOKEN_TIMEOUT_MS),
+  /** 中转平台第二把 key，语义同付费档；只有 CLI / 草稿能写 */
+  key_slot: LlmKeySlotSchema.optional(),
   /** 每人每天最多几轮（北京时间 12 点清零）；留空用畅聊配置里的全局上限 */
   turns_per_24h: FreeZoneTurnLimitSchema.default(null),
   enabled: z.boolean().default(true),
@@ -167,6 +167,8 @@ function checkFreeZoneModels(
       issue('provider_model_id', 'OpenRouter 模型 ID 应为 vendor/model');
     if (model.first_token_timeout_ms >= catalog.first_token_deadline_ms)
       issue('first_token_timeout_ms', '启动兜底阈值必须短于总等待上限');
+    if (model.key_slot === 'secondary' && !isRelayProvider(model.provider))
+      issue('key_slot', '只有中转类供应商（packy / onexmodel / apipaths）支持第二把 key');
   }
 }
 
