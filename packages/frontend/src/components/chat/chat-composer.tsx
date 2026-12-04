@@ -37,6 +37,8 @@ interface ChatComposerProps {
   detailsDefaultOpen: ReplyDetailsDefaultOpen;
   onDetailsDefaultOpenChange: (value: ReplyDetailsDefaultOpen) => void;
   thinkingEnabled: boolean;
+  /** Web 游客没有思考（付费功能），不显示开关 */
+  thinkingHidden?: boolean;
   onThinkingEnabledChange: (enabled: boolean) => void;
   /** 浮在输入区上方的一句轻提示（例如当前模型关不掉深度思考）；计时由调用方管 */
   notice?: string | null;
@@ -55,6 +57,7 @@ export function ChatComposer({
   detailsDefaultOpen,
   onDetailsDefaultOpenChange,
   thinkingEnabled,
+  thinkingHidden = false,
   onThinkingEnabledChange,
   notice,
 }: ChatComposerProps) {
@@ -123,11 +126,13 @@ export function ChatComposer({
           detailsDefaultOpen={detailsDefaultOpen}
           onDetailsDefaultOpenChange={onDetailsDefaultOpenChange}
           thinkingControl={
-            <ChatThinkingToggle
-              enabled={thinkingEnabled}
-              disabled={generating || disabled}
-              onChange={onThinkingEnabledChange}
-            />
+            thinkingHidden ? undefined : (
+              <ChatThinkingToggle
+                enabled={thinkingEnabled}
+                disabled={generating || disabled}
+                onChange={onThinkingEnabledChange}
+              />
+            )
           }
         />
       </PureToolsLayer>

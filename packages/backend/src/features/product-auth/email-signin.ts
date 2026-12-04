@@ -14,7 +14,7 @@ function rejectCode(): never {
  * 邮箱 + 验证码直接登录。已确认的账号校验登录码；还没确认的（刚建号）校验注册码，
  * 校验通过即视为邮箱已确认，直接签发登录，不再要求设密码。
  */
-export async function signInWithEmailCode(input: EmailSignin) {
+export async function signInWithEmailCode(input: EmailSignin, guestCookie?: string) {
   const expected = await readEmailIdentity(input.email);
   if (!expected || expected.recovery_active) rejectCode();
   const verified = await providerCall('signin_verify', () =>
@@ -38,7 +38,7 @@ export async function signInWithEmailCode(input: EmailSignin) {
     });
     rejectCode();
   }
-  const session = await issueEmailSession(user.id, expected.credential_version);
+  const session = await issueEmailSession(user.id, expected.credential_version, guestCookie);
   observation.emit('auth.email.signin', 'auth.email', {
     outcome: 'succeeded',
     stage: expected.confirmed ? 'verify_existing' : 'verify_new',

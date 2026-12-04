@@ -66,7 +66,12 @@ export function ProductAuthGate({
           } else {
             setProductSentryUser({
               userId: session.data.userId,
-              authMethod: session.data.method === 'email' ? 'email' : 'telegram_oidc',
+              authMethod:
+                session.data.method === 'email'
+                  ? 'email'
+                  : session.data.method === 'guest'
+                    ? 'guest'
+                    : 'telegram_oidc',
             });
             if (localStorage.getItem('st_auth_owner') !== session.data.userId)
               localStorage.setItem('st_auth_owner', session.data.userId);
@@ -75,7 +80,9 @@ export function ProductAuthGate({
           /* Storage is optional; foreground session validation still applies. */
         }
         useUserProfileStore.getState().hydrate();
-        if (authPage) router.replace(safeAuthReturn(params.get('returnTo')));
+        // 游客临时身份还没账号，登录页照常显示。
+        if (authPage && session.data.method !== 'guest')
+          router.replace(safeAuthReturn(params.get('returnTo')));
       } else {
         setProductSentryUser(null);
         // 用着用着登录失效（别处改了密码、30 天没来）：整页刷新成游客，丢掉页面里的私人数据。
@@ -100,7 +107,12 @@ export function ProductAuthGate({
     );
   // Web 没登录也照常渲染（游客模式）：能看的都能看，实际操作由请求守卫 / requireAccount 弹登录。
   if (!telegram && session.isSuccess && !session.data && guest) return children;
-  if (!authPage && session.data && current?.userId === session.data.userId) return children;
+  if (
+    (!authPage || session.data?.method === 'guest') &&
+    session.data &&
+    current?.userId === session.data.userId
+  )
+    return children;
   return pending ?? <AuthLoading />;
 }
 

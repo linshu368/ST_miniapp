@@ -94,8 +94,10 @@ function MemberOnly({ reason }: { reason: LoginReason }) {
  * Web 游客访问这些页面时换成游客版，其余页面照常渲染（能看的都能看）。
  * 公开内容页不在这里：角色、小说、影像、心愿墙、作者页、会员页游客都能看。
  */
-export function guestScreenFor(pathname: string): ReactNode | null {
+export function guestScreenFor(pathname: string, guestChat = false): ReactNode | null {
   if (pathname === '/profile') return <GuestProfile />;
+  // 选过「先以游客身份聊聊」：对话列表与对话页照常渲染，其余仍是游客版。
+  if (guestChat && (pathname === '/chats' || pathname.startsWith('/chat/'))) return null;
   if (pathname === '/chats') return <GuestChats />;
   if (pathname.startsWith('/profile/')) return <MemberOnly reason="account" />;
   if (pathname === '/creation' || pathname.startsWith('/creation/'))

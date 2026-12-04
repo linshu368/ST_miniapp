@@ -58,6 +58,7 @@ import {
 
 import { FirstTokenObservation } from '@/lib/perf/first-token-observation';
 import { RoleplayReplyTiming } from '@/lib/perf/roleplay-timing';
+import { rejectGuestTurn, UNACCEPTED_TURN_CODES } from './use-guest-chat-limit';
 
 const REPLY_STALLED_NOTICE_MS = 8_000;
 const NETWORK_REPORT_DELAY_MS = 1_000;
@@ -406,16 +407,7 @@ export function useConversationTurn({
 
       if (
         !pendingRef.current?.assistantMessageId &&
-        (isInsufficientCreditsError(error) ||
-          [
-            'VIP_REQUIRED',
-            'MAIN_CREDITS_INSUFFICIENT',
-            'TOTAL_CREDITS_INSUFFICIENT',
-            'session_not_found',
-            'character_not_found',
-            'session_busy',
-            'regenerate_not_allowed',
-          ].includes(error.code ?? ''))
+        (isInsufficientCreditsError(error) || UNACCEPTED_TURN_CODES.has(error.code ?? ''))
       ) {
         if (pendingRef.current) pendingRef.current.unaccepted = true;
       }
@@ -461,6 +453,11 @@ export function useConversationTurn({
         case 'regenerate_not_allowed':
           setStreamError('这条回复不能重新生成了');
           return;
+        case 'guest_turn_limit':
+        case 'guest_chat_unavailable':
+          rejectGuestTurn(error, input.content, { characterId, sessionId, setStreamError });
+          restoreDraft(input);
+          return;
         default:
           setStreamError(error.message || '生成失败，请重试');
           if (error.code === 'upstream_error' || error.status === 408 || error.status >= 500) {
@@ -497,7 +494,7 @@ export function useConversationTurn({
           restoreDraft(input);
       }
     },
-    [goBack, onSessionGone, queryClient, restoreDraft, returnTo, router, sessionId]
+    [characterId, goBack, onSessionGone, queryClient, restoreDraft, returnTo, router, sessionId]
   );
 
   const runTurn = useCallback(

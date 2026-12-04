@@ -1,0 +1,147 @@
+{
+  "id": "web-guest-chat",
+  "name": "web-guest-chat",
+  "title": "Web 进门第二步：游客先聊 5 轮、聊天接到新账号",
+  "description": "Web 游客先选注册或以游客身份聊 5 轮（全角色合计，免费 Gemini），聊满请注册；注册/登录后聊天接到账号",
+  "status": "in_progress",
+  "dev_type": "feature",
+  "scope": "fullstack",
+  "package": "frontend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-04",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "backend.business.product-auth",
+        "backend.business.conversation-generation",
+        "frontend.business.auth",
+        "frontend.business.conversation-ui",
+        "shared.business.auth-contracts",
+        "database.business.conversation-storage",
+        "database.infrastructure.schema-security"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/chat/[characterId]（Web 游客）", "/characters"],
+      "apis": [
+        "POST /api/auth/guest（新）",
+        "GET /api/auth/session",
+        "POST /api/v1/conversations",
+        "POST /api/v1/conversations/:id/messages",
+        "POST /api/v1/conversations/:id/regenerate",
+        "POST /api/auth/email/signin",
+        "POST /api/auth/email/login"
+      ],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 1500
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 1500
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 500
+      },
+      "measurement": {
+        "source": "Faro 页面加载与 Railway pino 请求耗时；Web 生产还没有真实用户，没有按机型可见样本，基线记 null，不补零",
+        "window": "发布后 24 小时看游客签发、发消息首字与登录接口耗时（样本少只报样本数与区间）；发消息首字沿用既有首字门禁"
+      },
+      "notes": "游客发送前多一次计数查询（按 user_id 索引，≤10 行）；已登录与 Telegram 路径不变。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "游客身份签发与名额",
+        "游客聊天额度拦截",
+        "游客模型不可用",
+        "登录时认领/搬迁游客对话"
+      ],
+      "integration_points": [
+        "features/product-auth/repository.ts observation（auth.product_session）",
+        "routes/product-auth.ts 既有 setErrorHandler",
+        "聊天路由既有 requestLogger（conversations）",
+        "resolve-model.ts 既有 generation logger"
+      ],
+      "events": [
+        {
+          "event": "auth.guest.session",
+          "operation": "auth.product_session",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "rejected", "failed"],
+          "fields": ["stage（issued / reused / capacity）", "error_code"]
+        },
+        {
+          "event": "auth.guest.claimed",
+          "operation": "auth.product_session",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": ["mode（claim_new / merge_existing）", "moved_sessions"]
+        },
+        {
+          "event": "conversation.guest.limit_reached",
+          "operation": "conversations",
+          "levels": ["info"],
+          "outcomes": ["rejected"],
+          "fields": ["userId", "turns", "generations", "mode（send / regenerate）"]
+        },
+        {
+          "event": "free_zone.guest_unavailable",
+          "operation": "generation",
+          "levels": ["warn"],
+          "outcomes": ["rejected"],
+          "fields": ["userId", "characterId", "reason"]
+        }
+      ],
+      "failure_paths": [
+        "名额满 → 429 GUEST_CAPACITY",
+        "游客打非白名单接口 → 403 ACCOUNT_REQUIRED",
+        "额度用完 → 403 GUEST_TURN_LIMIT",
+        "游客模型不可用 → 503 GUEST_CHAT_UNAVAILABLE（不落付费）",
+        "RPC 超时 → 503 AUTH_DEPENDENCY_UNAVAILABLE（沿用）"
+      ],
+      "correlation": "沿用请求 request_id / trace_id 与 bindBusinessContext(user_id / auth_method=guest / client_surface=web)",
+      "redaction": "不记 Cookie、摘要、邮箱；只记阶段、结果、错误码、计数",
+      "alerting": "不新增告警，沿用默认关闭",
+      "verification": [
+        "pnpm lint:backend-logging",
+        "后端单测覆盖签发/名额/额度/不可用",
+        "上线后按 auth.guest.session 与 conversation.guest.limit_reached 看游客开口与聊满人数"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "single_surface",
+      "surfaces": {
+        "telegram": "hidden",
+        "web": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": ["characters", "chats"],
+      "affected_routes": ["chat", "characters"],
+      "affected_features": ["auth.guest", "chat.guest_trial"],
+      "identity_constraints": "只在非 Telegram 宿主的 Web 产生游客会话；Telegram 小程序始终有 initData 身份，不进入游客分支。游客对话只能接到邮箱账号（Web 不开 Telegram 登录）。",
+      "notes": "2026-12-04 用户在对话中确认：一开始弹注册、可选游客继续；游客聊 5 轮（全部角色合计）后再弹且只能注册；免费 Gemini；不做 IP 限制"
+    }
+  }
+}

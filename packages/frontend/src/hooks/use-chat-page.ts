@@ -25,6 +25,8 @@ import { useThinkingNotice } from './use-thinking-notice';
 import { useApiConnectionWarmth } from './use-connection-warmth';
 import { useChatBack, useChatChoices } from './use-chat-page-actions';
 import { useBackgroundReplyHandoff } from './use-background-reply-handoff';
+import { useGuestChatLimit } from './use-guest-chat-limit';
+import { useHasGuestChat } from '@/lib/auth/session';
 
 function useChatReturnWarmup(href: string, ready: boolean): void {
   const router = useRouter();
@@ -81,7 +83,8 @@ export function useChatPage(characterId: string) {
     },
   });
   const goBack = useChatBack(entry, branch);
-  const catalog = useModelCatalogQuery({ enabled: entry.enrichReady, characterId });
+  const guestChat = useHasGuestChat(); // 游客固定免费模型、无账号设置：目录与设置都不读
+  const catalog = useModelCatalogQuery({ enabled: entry.enrichReady && !guestChat, characterId });
   const selectedModelId = catalog.data?.selected_model_id ?? null;
   const thinkingNotice = useThinkingNotice(selectedModelId);
   const characterQuery = useCharacterQuery(characterId, {
@@ -102,7 +105,7 @@ export function useChatPage(characterId: string) {
     sessionId: activeSessionId,
     selectedModelId,
     firstTokenDeadlineMs: catalog.data?.catalog.first_token_deadline_ms,
-    thinkingEnabled: preferences.thinkingEnabled,
+    thinkingEnabled: guestChat ? false : preferences.thinkingEnabled,
     persistedMessages: history.persisted,
     returnTo: session.returnTo,
     onSessionGone: handoff.abandonSession,
@@ -119,7 +122,14 @@ export function useChatPage(characterId: string) {
     draft: entry.draft,
   });
   const guard = useChatPreferenceGuard(turn.runTurn);
-  const settings = useUserSettingsQuery({ enabled: entry.backgroundReady });
+  const settings = useUserSettingsQuery({ enabled: entry.backgroundReady && !guestChat });
+  const guestLimit = useGuestChatLimit({
+    characterId,
+    sessionId: activeSessionId,
+    sessionReady: session.ready,
+    generating: turn.generating,
+    send: (content) => void guard.runTurn({ mode: 'send', content }),
+  });
   const voice = useChatVoice(
     activeSessionId,
     entry.backgroundReady,
@@ -148,7 +158,7 @@ export function useChatPage(characterId: string) {
   const handleSend = () => {
     if (branch.creating || !guard.canDispatch()) return;
     const content = entry.draft.trim();
-    if (!content) return;
+    if (!content || guestLimit.interceptSend(content)) return;
     entry.setDraft('');
     void guard.runTurn({ mode: 'send', content });
   };
@@ -170,6 +180,7 @@ export function useChatPage(characterId: string) {
     displayName,
     viewportHeight,
     handleSend,
+    guestChat,
     title: resolveSessionTitle(session.conversationQuery.data?.session.title, character?.name),
     characterAvatarUrl: character?.avatar_url ? lobbyImageUrl(character.avatar_url) : null,
     userAvatarUrl: settings.data?.settings.avatar_url ?? null,

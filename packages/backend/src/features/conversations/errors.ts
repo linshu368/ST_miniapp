@@ -31,6 +31,8 @@ const HTTP_STATUS: Record<ConversationErrorCode, number> = {
   first_token_timeout: 504,
   fallback_first_token_timeout: 504,
   primary_first_token_timeout: 504,
+  guest_turn_limit: 403,
+  guest_chat_unavailable: 503,
 };
 
 const DEFAULT_MESSAGE: Record<ConversationErrorCode, string> = {
@@ -50,6 +52,8 @@ const DEFAULT_MESSAGE: Record<ConversationErrorCode, string> = {
   first_token_timeout: '这次响应有点慢，请重试。',
   fallback_first_token_timeout: '这次响应有点慢，请重试。',
   primary_first_token_timeout: '这次响应有点慢，请重试。',
+  guest_turn_limit: '游客已经聊满了，注册后接着聊',
+  guest_chat_unavailable: '现在游客聊天暂不可用，注册后接着聊',
 };
 
 export function conversationErrorStatus(code: ConversationErrorCode): number {
