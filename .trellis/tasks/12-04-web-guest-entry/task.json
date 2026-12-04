@@ -1,0 +1,162 @@
+{
+  "id": "web-guest-entry",
+  "name": "web-guest-entry",
+  "title": "Web 进门第一步：游客先逛、邮箱验证码登录",
+  "description": "拆掉 Web 登录墙：游客可浏览全部内容，实际操作弹登录；注册/登录改为邮箱+验证码，密码进 App 再设",
+  "status": "in_progress",
+  "dev_type": "feature",
+  "scope": "fullstack",
+  "package": "frontend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-04",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "backend.business.product-auth",
+        "frontend.business.auth",
+        "frontend.business.navigation",
+        "shared.business.auth-contracts"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": [
+        "/characters",
+        "/novels",
+        "/novels/[id]/read",
+        "/create",
+        "/wishes",
+        "/creators/[id]",
+        "/profile",
+        "/chats",
+        "/creation",
+        "/vip",
+        "/auth/login"
+      ],
+      "apis": [
+        "POST /api/auth/email/code（signin 用途，含 Supabase 发信外呼）",
+        "POST /api/auth/email/signin（新，含 Supabase 校验外呼）",
+        "POST /api/auth/email/password（新）",
+        "GET 角色社交/评论、小说、影像作品流、心愿墙（改为可匿名，逻辑不变）"
+      ],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 1500
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 1500
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 500
+      },
+      "measurement": {
+        "source": "Faro 页面加载与 Railway pino 请求耗时；Web 生产只有个位数账号，没有按机型可见样本，基线记 null，不补零",
+        "window": "发布后 24 小时看 Web 游客页面加载与上述接口耗时（样本少只报样本数与区间）；发码/校验含邮件服务外呼，单列，目标 3000 ms"
+      },
+      "notes": "游客模式少发私人接口请求（不发即不等），已登录路径不变；Telegram 宿主不进入游客分支。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": ["邮箱验证码发码/校验/签发", "登录后设密码", "游客可读接口"],
+      "integration_points": [
+        "features/product-auth/provider.ts providerCall（auth.email.provider：stage/outcome/duration/error_code）",
+        "repository.ts observation auth.session.issued",
+        "routes/product-auth.ts setErrorHandler（auth.email.failed）",
+        "各游客可读路由现有 request.log / requestLogger"
+      ],
+      "events": [
+        {
+          "event": "auth.email.provider",
+          "operation": "auth.email",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "rejected", "failed"],
+          "fields": ["stage", "duration_ms", "error_code"]
+        },
+        {
+          "event": "auth.email.signin",
+          "operation": "auth.email",
+          "levels": ["info"],
+          "outcomes": ["succeeded", "rejected"],
+          "fields": [
+            "stage（code_unavailable / verify / verify_new / verify_existing）",
+            "error_code"
+          ]
+        },
+        {
+          "event": "auth.email.password_set",
+          "operation": "auth.email",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "failed"],
+          "fields": ["error_code"]
+        },
+        {
+          "event": "auth.session.issued",
+          "operation": "auth.product_session",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": ["method"]
+        }
+      ],
+      "failure_paths": [
+        "发码外呼超时/5xx → 503 AUTH_EMAIL_UNCONFIRMED，保留 60 秒冷却不重发",
+        "发信额度/频率 → 429",
+        "验证码错误/过期 → 401 INVALID_CREDENTIALS",
+        "设密码外呼结果未知 → 503 RECOVERY_UNCONFIRMED，保持围栏",
+        "游客读接口失败沿用各路由既有 503 与日志"
+      ],
+      "correlation": "沿用请求 request_id / trace_id 与 bindBusinessContext(user_id / auth_method / client_surface)；游客请求无 user_id，client_surface=web",
+      "redaction": "不记邮箱、验证码、密码、Cookie、provider 原始错误；只记阶段（含新/老账号）、结果、错误码、耗时",
+      "alerting": "不新增告警，沿用默认关闭",
+      "verification": [
+        "pnpm lint:backend-logging",
+        "后端单测覆盖发码/校验/设密码各分支与失败路径",
+        "上线后按 auth.email.provider stage 看发码/校验结果分布"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "single_surface",
+      "surfaces": {
+        "telegram": "hidden",
+        "web": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": ["characters", "novels", "chats", "creation", "profile"],
+      "affected_routes": [
+        "auth_login",
+        "auth_register",
+        "profile",
+        "chats",
+        "creation",
+        "chat",
+        "profile_orders",
+        "profile_recharge",
+        "profile_messages",
+        "profile_support"
+      ],
+      "affected_features": ["auth.email", "profile.account_switch"],
+      "identity_constraints": "只在非 Telegram 宿主（Web）进入游客模式；Telegram 小程序始终有 initData 身份，行为不变。邮箱账号与 Telegram 账号互不合并（沿用）。设密码仅邮箱账号。",
+      "notes": "2026-12-04 用户在对话中确认：游客能看所有想看的、实际使用要注册；只用邮箱+验证码，密码进 App 再设；只做手机端；Telegram 新人规则不动"
+    }
+  }
+}

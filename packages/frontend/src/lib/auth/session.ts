@@ -5,14 +5,25 @@ import { parseTelegramUser } from '@/lib/telegram/user';
 
 interface AuthState {
   session: ProductSession | null;
+  /** Web 已确认没登录：游客可以逛公开内容，实际操作弹登录。Telegram 宿主永远不是游客。 */
+  guest: boolean;
   setSession: (session: ProductSession | null) => void;
 }
 
 /** No credentials are stored here or in browser storage. Cookie ownership is server-side. */
 export const useProductAuth = create<AuthState>((set) => ({
   session: null,
-  setSession: (session) => set({ session }),
+  guest: false,
+  setSession: (session) => set({ session, guest: !session && !isTelegramHost() }),
 }));
+
+export function isGuest(): boolean {
+  return useProductAuth.getState().guest;
+}
+
+export function useIsGuest(): boolean {
+  return useProductAuth((state) => state.guest);
+}
 
 export function accountScope(): string {
   const session = useProductAuth.getState().session;
@@ -39,7 +50,7 @@ export function safeAuthReturn(value: string | null | undefined): string {
     if (
       url.origin !== 'https://app.invalid' ||
       url.hash ||
-      !/^\/(characters|creators|chats|chat|watch|dramas|create|creation|profile|vip|wishes)(\/|$)/.test(
+      !/^\/(characters|creators|chats|chat|watch|dramas|novels|create|creation|profile|vip|wishes)(\/|$)/.test(
         url.pathname
       )
     )

@@ -1,5 +1,16 @@
 > **验证脚本的保留期（2026-11-30 起）**：每份迁移的验证脚本只用于执行前验证。迁移在生产执行满 7 天、且没有其他脚本依赖后删除，下文"验证："里的路径可能已不在仓库，按 Git 历史取回（`git log --all -- scripts/test-xxx.sh`）。11-30 首次清理删除了 72 个文件。哪些到期可删：先导出生产账本（`SELECT filename, applied_at::date FROM supabase_migrations.repo_migrations ORDER BY 1;`，每行"文件名 日期"），再跑 `pnpm migrations:stale-tests --applied <导出文件>`（只列不删，`--json` 看每个保留原因）。
 
+# 2026-12-04 Web 登录常用自动续期（本地 PG17 验证）
+
+`20261204_product_session_renewal.sql`：Web 登录 7 天固定过期 → 30 天不用才过期（用户 12-04 确认）。
+
+- `app_core.auth_sessions`：去掉 `auth_sessions_check`（最长 7 天 1 分钟），换成 `auth_sessions_lifetime_check`（同一次登录最长 1 年 1 分钟）。表只有个位数行。旧上限若以别的名字存在则整份拒绝。
+- `issue_email_session` / `issue_telegram_session`：签发上限 `7 days 1 minute` → `30 days 1 minute`，按「锚点恰好一处」原地替换，函数其余部分与线上逐字一致（12-04 已核对生产定义与仓库一致）。
+- 新函数 `app_core.renew_product_session(text, timestamptz) RETURNS timestamptz`：先过 `read_product_session`（撤销、过期、找回中、凭据版本、管理员一律续不回来），再把到期时间顺延到 `min(传入值, 登录时间 + 1 年)`；顺延不足一天不写（每个会话一天最多写一次）。返回新到期时间或 NULL。空参数、非法摘要、过去或超过 30 天的到期时间 22023。只授 service_role。
+- 只放宽和新增，旧后端（签 7 天、不续期）照常。**执行顺序：TEST → 生产 → 发布后端。**
+
+验证：`bash scripts/test-product-session-renewal-migration.sh`（11-29 两份登录迁移搭底、迁移前先签一个旧会话、连跑两遍、原有登录迁移断言照样通过、30 天签发/31 天拒绝、旧 7 天会话可续、一天内不重复写、Telegram 会话可续、一年封顶、注销/过期/找回中/不存在续不回来、4 种非法参数不写库、SECURITY DEFINER 与授权）。回滚见文件头。
+
 # 2026-12-03 运营手动延长免费畅聊（本地 PG17 验证）
 
 `20261203_free_chat_grants.sql`：新表 `features.free_chat_grants`（一次延长一行：起止、小时数、操作人、原因）和函数 `features.grant_free_chat_manual(uuid,integer,timestamptz,text,text)`，给运营 CLI `free-zone extend` 用。

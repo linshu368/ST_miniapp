@@ -96,17 +96,21 @@ export interface FeedResult {
   rankMs: number;
 }
 
+/** userId 为 null 是 Web 游客：没有点赞和进度，按同一天的游客种子排序。 */
 export async function novelFeed(
-  userId: string,
+  userId: string | null,
   query: NovelFeedQuery,
   nowMs = Date.now()
 ): Promise<FeedResult> {
-  const [snapshot, state] = await Promise.all([getCatalog(), repo.userState(userId)]);
+  const [snapshot, state] = await Promise.all([
+    getCatalog(),
+    userId ? repo.userState(userId) : { liked: new Set<string>(), progress: new Map() },
+  ]);
   const started = performance.now();
   const order = personalOrder({
     weights: snapshot.weights,
     idHashes: snapshot.idHashes,
-    seedText: `${userId}|${beijingDayIndex(nowMs)}`,
+    seedText: `${userId ?? 'guest'}|${beijingDayIndex(nowMs)}`,
     demoted: (i) => {
       const id = novelAt(snapshot, i).id;
       return state.liked.has(id) || state.progress.has(id);
@@ -140,11 +144,11 @@ async function listedIndex(novelId: string): Promise<{ snapshot: CatalogSnapshot
   return { snapshot, index };
 }
 
-export async function novelDetail(userId: string, novelId: string): Promise<NovelDetail> {
+export async function novelDetail(userId: string | null, novelId: string): Promise<NovelDetail> {
   const { snapshot, index } = await listedIndex(novelId);
   const config = paywallConfigFor(snapshot, index);
   const [state, paywall] = await Promise.all([
-    repo.novelState(userId, novelId),
+    userId ? repo.novelState(userId, novelId) : { liked: false, progress: null },
     config ? resolvePaywall(userId, novelId, config) : null,
   ]);
   const chapterCount = novelAt(snapshot, index).chapterCount;
@@ -167,7 +171,7 @@ export interface ChapterResult {
  * 试读之外的正文不出服务端。
  */
 export async function novelChapter(
-  userId: string,
+  userId: string | null,
   novelId: string,
   chapterNo: number
 ): Promise<ChapterResult> {

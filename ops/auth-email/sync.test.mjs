@@ -49,22 +49,35 @@ test('all 13 messages explain their purpose, action and unexpected activity with
   assert.ok(Object.keys(patch).every((key) => !key.endsWith('_enabled')));
 });
 
-test('product confirmation/recovery keep OTP and safe page links; other consumers keep confirmation links', () => {
-  for (const [id, path] of [
-    ['confirmation', '/auth/register'],
-    ['recovery', '/auth/forgot'],
-  ]) {
+test('product recovery keeps OTP and a safe page link; other consumers keep confirmation links', () => {
+  const template = renderAuthEmail('recovery', settings.webOrigin);
+  assert.match(template, /{{ \.Token }}/);
+  assert.match(template, /{{ \.ConfirmationURL }}/);
+  assert.match(template, /{{ if eq \.RedirectTo/);
+  assert.ok(template.includes('https://web.example.invalid/auth/forgot'));
+  const product = previewAuthEmail('recovery', settings.webOrigin);
+  assert.match(product, /123456/);
+  assert.ok(!product.includes('href="https://web.example.invalid/auth/login"'));
+  const other = previewAuthEmail('recovery', settings.webOrigin, 'link');
+  assert.ok(other.includes('href="https://web.example.invalid/auth/login"'));
+});
+
+test('sign-in codes for new (signup) and existing (magic link) accounts read the same and carry no link', () => {
+  for (const id of ['confirmation', 'magic_link']) {
     const template = renderAuthEmail(id, settings.webOrigin);
     assert.match(template, /{{ \.Token }}/);
-    assert.match(template, /{{ \.ConfirmationURL }}/);
     assert.match(template, /{{ if eq \.RedirectTo/);
-    assert.ok(template.includes(`https://web.example.invalid${path}`));
     const product = previewAuthEmail(id, settings.webOrigin);
     assert.match(product, /123456/);
-    assert.ok(!product.includes('href="https://web.example.invalid/auth/login"'));
+    assert.match(product, /登录秘境/);
+    assert.ok(!product.includes('href="https://web.example.invalid/auth/'));
+    assert.ok(!/设置的密码|填写邮箱、密码/.test(product));
+    // 不是产品 Web 根地址发起的（如运营后台）仍保留原来的确认链接。
     const other = previewAuthEmail(id, settings.webOrigin, 'link');
     assert.ok(other.includes('href="https://web.example.invalid/auth/login"'));
   }
+  const subjects = templatePatch(settings.webOrigin);
+  assert.equal(subjects.mailer_subjects_confirmation, subjects.mailer_subjects_magic_link);
 });
 
 test('SMTP patch preserves Admin redirects, enabled flags and higher existing rate limits', () => {
@@ -285,7 +298,7 @@ test('offline mail layouts fit narrow, mobile and desktop widths without network
         )
           await page.screenshot({ path: `${directory}${item.id}-${width}.png`, fullPage: true });
       }
-      for (const id of ['confirmation', 'recovery']) {
+      for (const id of ['confirmation', 'magic_link', 'recovery']) {
         await page.setContent(previewAuthEmail(id, settings.webOrigin, 'link'));
         assert.ok(
           await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)

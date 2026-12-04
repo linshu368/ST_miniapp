@@ -22,7 +22,8 @@ import { Buffer } from 'node:buffer';
 import { ImagePlazaRepository } from '../features/image-plaza/repository.js';
 import { classifyImagePlazaTags, waitForImagePlazaTags } from '../features/image-plaza/tagging.js';
 import { VideoPlazaRepository } from '../features/image-plaza/video-repository.js';
-import { requireProductAuth } from '../middleware/product-auth.js';
+import { optionalProductAuth, requireProductAuth } from '../middleware/product-auth.js';
+import { readerId } from '../lib/viewer.js';
 import { routeError } from './image-plaza-errors.js';
 
 import { registerImagePlazaConfigRoute, registerImagePlazaFeedRoute } from './image-plaza-feed.js';
@@ -83,15 +84,14 @@ function registerImageWork(app: FastifyInstance, repository: ImagePlazaRepositor
   // @frontend-ready: true
   app.get(
     '/api/image-plaza/works/:workId',
-    { preHandler: [requireProductAuth] },
+    // 已分享的作品游客也能看（Web 游客模式）；点赞、做同款仍要登录。
+    { preHandler: [optionalProductAuth] },
     async (request, reply) => {
-      const context = await userContext(request, reply);
-      if (!context) return;
       const { workId } = request.params as { workId: string };
       if (!UUID_PATTERN.test(workId))
         return reply.status(400).send(fail('BAD_REQUEST', '作品 ID 无效'));
       try {
-        const work = await repository.getWork(workId, context.id);
+        const work = await repository.getWork(workId, await readerId(request));
         if (!work) return reply.status(404).send(fail('NOT_FOUND', '作品不存在'));
         return reply.send(ok<GetImagePlazaWorkData>({ work }));
       } catch (err) {

@@ -2,7 +2,8 @@ import { getProductAuthConfig } from '../../platform/runtime-config.js';
 import { ProductAuthError } from './types.js';
 
 export const SESSION_COOKIE = '__Host-st_session';
-export const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
+/** 30 天不用才过期；打开 App 时顺延（见 renewal.ts），同一次登录最长一年由数据库封顶。 */
+export const SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
 
 export function requireEmailEnabled(): void {
   if (!getProductAuthConfig().emailEnabled)
@@ -23,6 +24,10 @@ export function assertProductOrigin(origin: string | undefined): void {
     throw new ProductAuthError(403, 'FORBIDDEN', '请从本站登录后重试');
 }
 
-export function sessionCookie(value: string, clear = false): string {
-  return `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${clear ? 0 : SESSION_TTL_SECONDS}`;
+export function sessionCookie(
+  value: string,
+  clear = false,
+  maxAgeSeconds = SESSION_TTL_SECONDS
+): string {
+  return `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${clear ? 0 : maxAgeSeconds}`;
 }

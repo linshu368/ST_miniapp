@@ -60,6 +60,14 @@ describe('paywallConfigFor', () => {
 });
 
 describe('resolvePaywall', () => {
+  it('gives a guest (no account) the trial without touching membership or unlock state', async () => {
+    expect(await resolvePaywall(null, BOOK, config)).toMatchObject({
+      access: 'trial',
+      vip_expired: false,
+    });
+    expect(vipStatus).not.toHaveBeenCalled();
+    expect(isUnlocked).not.toHaveBeenCalled();
+  });
   it('member > unlocked > trial, and flags an expired membership for the renew copy', async () => {
     member(true);
     expect((await resolvePaywall(USER, BOOK, config)).access).toBe('vip');
