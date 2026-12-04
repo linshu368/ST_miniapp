@@ -12,7 +12,8 @@ export function AccountActions() {
   const accountSwitch = useFeature('profile.account_switch');
   const session = useProductAuth((state) => state.session);
   const [passwordOpen, setPasswordOpen] = useState(false);
-  if (!accountSwitch.enabled || !session) return null;
+  // 游客临时身份不是账号：不给退出/设密码。
+  if (!accountSwitch.enabled || !session || session.method === 'guest') return null;
   return (
     <section className="mt-6 space-y-3 border-t border-border pt-5">
       {session.method === 'email' ? (

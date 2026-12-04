@@ -39,11 +39,30 @@ export interface EmailCodeAccepted {
   retryAfterSeconds: number;
 }
 
+/**
+ * Web 游客先聊（2026-12-04 用户定）：所有角色合计 5 轮；重新生成不算轮，但总生成最多 10 次；
+ * 全站每天（北京时间）最多新建 600 个游客身份。只看不聊的游客不建身份。
+ */
+export const GUEST_CHAT_TURN_LIMIT = 5;
+export const GUEST_CHAT_GENERATION_LIMIT = 10;
+export const GUEST_DAILY_CAP = 600;
+
+export interface GuestChatUsage {
+  /** 已聊轮数（所有角色合计） */
+  used: number;
+  limit: number;
+  /** 总生成次数（含重新生成）是否已用完；用完时即使轮数没满也不能再发 */
+  exhausted: boolean;
+}
+
 export interface ProductSession {
   userId: string;
-  method: 'email' | 'telegram';
+  /** guest = Web 游客临时身份，只能用聊天接口；界面仍按游客展示。 */
+  method: 'email' | 'telegram' | 'guest';
   displayName: string;
   expiresAt: string | null;
+  /** 只有游客会话有 */
+  guestChat?: GuestChatUsage;
 }
 
 export interface ProductAuthCapabilities {

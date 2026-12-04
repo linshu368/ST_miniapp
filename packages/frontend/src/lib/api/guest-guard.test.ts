@@ -55,3 +55,35 @@ describe('guest request guard', () => {
     expect(guestDecision(path, 'POST')).toEqual({ kind: 'login', reason });
   });
 });
+
+describe('guest chat after choosing 先以游客身份聊聊', () => {
+  it.each([
+    ['/api/v1/conversations?character_id=x', 'GET'],
+    ['/api/v1/conversations/groups?summary=1', 'GET'],
+    [`/api/v1/conversations/${ID}`, 'GET'],
+    ['/api/v1/generation-config', 'GET'],
+    ['/api/v1/conversations', 'POST'],
+    [`/api/v1/conversations/${ID}/messages`, 'POST'],
+    [`/api/v1/conversations/${ID}/regenerate`, 'POST'],
+    [`/api/v1/conversations/${ID}/cancel`, 'POST'],
+    [`/api/v1/conversations/${ID}/first-token`, 'POST'],
+  ])('lets the chat request %s %s through', (path, method) => {
+    expect(guestDecision(path, method, true)).toEqual({ kind: 'allow' });
+  });
+
+  it.each([
+    [`/api/v1/conversations/${ID}/branch`, 'POST', 'feature'],
+    [`/api/v1/conversations/${ID}/messages/${ID}/like`, 'PUT', 'like'],
+    [`/api/v1/conversations/${ID}/messages/${ID}`, 'PATCH', 'feature'],
+    [`/api/v1/conversations/${ID}`, 'DELETE', 'feature'],
+    ['/api/v1/generation-config', 'PATCH', 'feature'],
+    ['/api/v1/models/select', 'POST', 'feature'],
+  ])('still asks for an account (no guest option) on %s %s', (path, method, reason) => {
+    expect(guestDecision(path, method, true)).toEqual({ kind: 'login', reason });
+  });
+
+  it('keeps account-only reads silent for guests', () => {
+    expect(guestDecision('/api/v1/models/config', 'GET', true)).toEqual({ kind: 'silent' });
+    expect(guestDecision('/api/wallet/balance', 'GET', true)).toEqual({ kind: 'silent' });
+  });
+});

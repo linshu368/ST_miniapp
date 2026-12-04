@@ -5,7 +5,10 @@ import { parseTelegramUser } from '@/lib/telegram/user';
 
 interface AuthState {
   session: ProductSession | null;
-  /** Web 已确认没登录：游客可以逛公开内容，实际操作弹登录。Telegram 宿主永远不是游客。 */
+  /**
+   * Web 没有账号：游客可以逛公开内容，实际操作弹登录。Telegram 宿主永远不是游客。
+   * 选了「先以游客身份聊聊」后 session 是 method='guest' 的临时身份，仍算游客，只是能聊天。
+   */
   guest: boolean;
   setSession: (session: ProductSession | null) => void;
 }
@@ -14,7 +17,8 @@ interface AuthState {
 export const useProductAuth = create<AuthState>((set) => ({
   session: null,
   guest: false,
-  setSession: (session) => set({ session, guest: !session && !isTelegramHost() }),
+  setSession: (session) =>
+    set({ session, guest: (!session || session.method === 'guest') && !isTelegramHost() }),
 }));
 
 export function isGuest(): boolean {
@@ -23,6 +27,21 @@ export function isGuest(): boolean {
 
 export function useIsGuest(): boolean {
   return useProductAuth((state) => state.guest);
+}
+
+/** 有游客临时身份（能聊天、但不是账号）。 */
+export function hasGuestChat(): boolean {
+  return useProductAuth.getState().session?.method === 'guest';
+}
+
+export function useHasGuestChat(): boolean {
+  return useProductAuth((state) => state.session?.method === 'guest');
+}
+
+/** 游客额度用完：第 6 轮起只能注册。 */
+export function guestChatExhausted(): boolean {
+  const usage = useProductAuth.getState().session?.guestChat;
+  return hasGuestChat() && Boolean(usage && (usage.exhausted || usage.used >= usage.limit));
 }
 
 export function accountScope(): string {

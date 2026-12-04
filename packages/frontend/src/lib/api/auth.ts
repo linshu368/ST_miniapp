@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AuthConfirmation,
   TelegramLoginStartData,
@@ -12,6 +12,7 @@ import type {
 } from '@miniapp/shared';
 import { apiClient, ApiClientError } from './client';
 import { useClientPolicy } from './client-policy';
+import { useProductAuth } from '@/lib/auth/session';
 
 export const productSessionKey = ['product-auth', 'session'] as const;
 
@@ -54,9 +55,9 @@ export function useEmailCode() {
 }
 
 /** 接口说登录成功还不够：浏览器可能拒收 Cookie（隐私模式、第三方限制），要再确认一次会话。 */
-async function confirmCookieSession(): Promise<void> {
+async function confirmCookieSession(): Promise<ProductSession> {
   try {
-    await apiClient<ProductSession>('/api/auth/session', { transportRetry: false });
+    return await apiClient<ProductSession>('/api/auth/session', { transportRetry: false });
   } catch (error) {
     if (error instanceof ApiClientError && error.status === 401)
       throw new ApiClientError(
@@ -128,6 +129,32 @@ export function useTelegramLogin() {
         body: JSON.stringify({ returnTo }),
         transportRetry: false,
       }),
+    retry: false,
+  });
+}
+
+/**
+ * 「先以游客身份聊聊」：建临时身份（本机已有就复用），再确认浏览器存下了 Cookie。
+ * 别的标签页刚好登录了账号时直接整页刷新，按账号进。
+ */
+export function useStartGuestChat() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      await apiClient<ProductSession>('/api/auth/guest', {
+        method: 'POST',
+        transportRetry: false,
+      });
+      return confirmCookieSession();
+    },
+    onSuccess: (session) => {
+      if (session.method !== 'guest') {
+        window.location.reload();
+        return;
+      }
+      queryClient.setQueryData(productSessionKey, session);
+      useProductAuth.getState().setSession(session);
+    },
     retry: false,
   });
 }

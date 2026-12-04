@@ -8,6 +8,16 @@ import { bindBackendUserContext } from '../platform/observability/sentry.js';
 
 const SESSION_COOKIE = '__Host-st_session';
 
+/**
+ * Web 游客临时身份只能用路由 config 里声明了 `guestChat: true` 的接口（只有聊天相关）。没声明的接口：
+ * 必须登录的回 403 ACCOUNT_REQUIRED，可选登录的公开读把游客当匿名。业务代码因此见不到游客身份。
+ * 不做 FastifyContextConfig 类型扩充：那会让所有路由的 config 开启多余属性检查。
+ */
+function routeAllowsGuest(request: FastifyRequest): boolean {
+  const config = request.routeOptions.config as { guestChat?: unknown } | undefined;
+  return config?.guestChat === true;
+}
+
 export function readSessionCookie(request: FastifyRequest): string | undefined {
   return readProductCookie(request, SESSION_COOKIE);
 }
@@ -23,6 +33,10 @@ export function readProductCookie(request: FastifyRequest, name: string): string
 }
 
 export async function requireProductAuth(request: FastifyRequest, reply: FastifyReply) {
+  return authenticate(request, reply, false);
+}
+
+async function authenticate(request: FastifyRequest, reply: FastifyReply, optional: boolean) {
   const cookie = readSessionCookie(request);
   if (request.headers['x-init-data']) {
     if (request.headers.cookie?.includes(`${SESSION_COOKIE}=`))
@@ -44,8 +58,13 @@ export async function requireProductAuth(request: FastifyRequest, reply: Fastify
       assertProductOrigin(request.headers.origin);
     const user = await readProductSession(cookie);
     if (!user) return reply.status(401).send(fail('UNAUTHORIZED', '请重新登录'));
+    if (user.method === 'guest' && !routeAllowsGuest(request)) {
+      if (optional) return;
+      return reply.status(403).send(fail('ACCOUNT_REQUIRED', '注册后就能用'));
+    }
     request.user = user;
-    const authMethod: AuthMethod = user.method === 'email' ? 'email' : 'telegram_oidc';
+    const authMethod: AuthMethod =
+      user.method === 'email' ? 'email' : user.method === 'guest' ? 'guest' : 'telegram_oidc';
     const telegramUserId = user.method === 'telegram' && user.id > 0 ? String(user.id) : undefined;
     const surface = resolveRequestClientSurface(request);
     const clientSurface = surface === 'unknown' ? 'web' : surface;
@@ -79,7 +98,7 @@ export async function requireTelegramIdentity(request: FastifyRequest, reply: Fa
 
 export async function optionalProductAuth(request: FastifyRequest, reply: FastifyReply) {
   if (request.headers['x-init-data'] || request.headers.cookie?.includes(`${SESSION_COOKIE}=`))
-    return requireProductAuth(request, reply);
+    return authenticate(request, reply, true);
   // Reuse the original development-only bypass, including its production fence.
   return optionalTelegramAuth(request, reply);
 }

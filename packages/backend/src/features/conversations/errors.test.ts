@@ -33,6 +33,8 @@ describe('conversationErrorStatus', () => {
     first_token_timeout: 504,
     fallback_first_token_timeout: 504,
     primary_first_token_timeout: 504,
+    guest_turn_limit: 403,
+    guest_chat_unavailable: 503,
   };
 
   for (const [code, status] of Object.entries(expected)) {

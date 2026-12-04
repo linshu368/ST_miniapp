@@ -319,6 +319,25 @@ export class ConversationHistoryRepository {
     }
   }
 
+  /**
+   * Web 游客额度：轮 = 收到回复（或正在生成）的不同 (会话, 轮次)，上游失败的不算，游客不因故障少一轮；
+   * 生成 = 全部行数（含重新生成与失败重试），给失败重试也封顶。开场白不落库，不占轮。
+   * 游客最多十几行，走 (user_id, created_at) 索引。
+   */
+  async countUserTurns(userId: string): Promise<{ turns: number; generations: number }> {
+    const rows = await queryRestShapedRows<{
+      turns: number | string;
+      generations: number | string;
+    }>(
+      Prisma.sql`select count(distinct (session_id, turn_index)) filter (
+            where status in ('success', 'stream_interrupted', 'streaming'))::int as turns,
+          count(*)::int as generations
+        from experience.chat_history where user_id = ${userId}::uuid`,
+      AbortSignal.timeout(5_000)
+    );
+    return { turns: Number(rows[0]?.turns ?? 0), generations: Number(rows[0]?.generations ?? 0) };
+  }
+
   async recoverStaleStreaming(sessionId: string): Promise<void> {
     const cutoff = new Date(Date.now() - STREAMING_STALE_SECONDS * 1000).toISOString();
     // 每轮对话准备阶段都要查，几乎总是空：查询走直连（见 lib/db.ts），命中后的认领与收尾照旧。

@@ -50,6 +50,8 @@ import { requestLogger, type RequestLogger } from '../lib/logger.js';
 import { startSseResponseMetric } from '../lib/perf-metrics.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { requireProductAuth } from '../middleware/product-auth.js';
+import { isGuestUser } from '../features/product-auth/types.js';
+import { assertGuestTurnAllowed } from '../features/conversations/guest-limit.js';
 
 import { UUID_PATTERN, type ConversationRouteRepositories } from './conversation-route-shared.js';
 
@@ -66,7 +68,7 @@ export function registerConversationSend(
   // @frontend-ready: true
   app.post(
     '/api/v1/conversations/:id/messages',
-    { preHandler: [requireProductAuth] },
+    { preHandler: [requireProductAuth], config: { guestChat: true } },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 
@@ -119,7 +121,7 @@ export function registerConversationRegenerate(
   // @frontend-ready: true
   app.post(
     '/api/v1/conversations/:id/regenerate',
-    { preHandler: [requireProductAuth] },
+    { preHandler: [requireProductAuth], config: { guestChat: true } },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 
@@ -162,7 +164,7 @@ export function registerConversationGetConfig(
   // @frontend-ready: true
   app.get(
     '/api/v1/generation-config',
-    { preHandler: [requireProductAuth] },
+    { preHandler: [requireProductAuth], config: { guestChat: true } },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 
@@ -289,6 +291,7 @@ async function streamTurn(
 ): Promise<undefined> {
   const { reply, sessionId, mode, tgUser, baseLog } = input;
   const log = requestLogger(baseLog, 'conversations');
+  const guest = isGuestUser(tgUser);
   const receivedAt = Date.now();
   const receivedMonotonicAt = performance.now();
   // 与 Fastify onResponse 的起点对齐，包含鉴权和参数校验，而不是从进入业务编排才起算。
@@ -306,11 +309,15 @@ async function streamTurn(
     onFirstVisibleToken: responseMetric.firstVisibleToken,
   });
   try {
-    const { catalog, session, deadlineMs } = await prepareConversationAdmission(
-      getOrCreateDbUser(tgUser),
-      (userId) => sessions.requireSession(sessionId, userId),
-      receivedMonotonicAt
-    );
+    // 游客额度与会话归属并行查，不额外占首字预算。
+    const [{ catalog, session, deadlineMs }] = await Promise.all([
+      prepareConversationAdmission(
+        getOrCreateDbUser(tgUser),
+        (userId) => sessions.requireSession(sessionId, userId),
+        receivedMonotonicAt
+      ),
+      guest ? assertGuestTurnAllowed(tgUser.businessUserId, mode.kind, log) : undefined,
+    ]);
     const outcome = await runConversationTurn({
       session,
       mode,
@@ -322,8 +329,10 @@ async function streamTurn(
       firstTokenDeadlineMs: deadlineMs,
       catalogSnapshot: catalog,
       requestId: input.requestId,
-      thinkingEnabled: input.thinkingEnabled,
+      // 思考是付费功能，游客一律关。
+      thinkingEnabled: guest ? false : input.thinkingEnabled,
       firstTokenMeasurement: input.firstTokenMeasurement,
+      guest,
     });
     finishTurn(reply, outcome);
     return undefined;

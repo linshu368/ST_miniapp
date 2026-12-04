@@ -10,7 +10,13 @@ export const CLIENT_SURFACE_HEADER = 'x-client-surface' as const;
 export const OBSERVABLE_SURFACES = [...CLIENT_SURFACES, 'unknown'] as const;
 export type ObservableSurface = ClientSurface | 'unknown';
 
-export const AUTH_METHODS = ['telegram_init_data', 'telegram_oidc', 'email', 'anonymous'] as const;
+export const AUTH_METHODS = [
+  'telegram_init_data',
+  'telegram_oidc',
+  'email',
+  'guest',
+  'anonymous',
+] as const;
 export type AuthMethod = (typeof AUTH_METHODS)[number];
 
 export function parseClientSurface(value: unknown): ClientSurface | null {

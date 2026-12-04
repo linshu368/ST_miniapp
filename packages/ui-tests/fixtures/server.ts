@@ -1,4 +1,4 @@
-import { productAuthFixture } from './product-auth.js';
+import { isPreviewGuest, previewGuest, productAuthFixture } from './product-auth.js';
 import { createServer, type ServerResponse } from 'node:http';
 import { walletSpendingFixture } from './wallet-spending.js';
 import { plazaFeedFixture } from './plaza-feed.js';
@@ -531,6 +531,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
     novels.reset(next);
     memoryPanel.reset(next);
     chatTools.reset();
+    previewGuest.reset();
     messageLikeFailureDelivered = false;
     messageEditFailureDelivered = false;
     scenario = next;
@@ -2327,6 +2328,13 @@ export function createPreviewServer(apiPort: number, appPort: number) {
           if (scenario === 'no-balance') {
             fail(res, 402, 'insufficient_balance', '星尘余额不足');
             return;
+          }
+          if (action === 'messages' && isPreviewGuest(req)) {
+            if (previewGuest.turns >= previewGuest.limit) {
+              fail(res, 403, 'guest_turn_limit', '游客已经聊满了，注册后接着聊');
+              return;
+            }
+            previewGuest.turns += 1;
           }
           const parsed =
             typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
