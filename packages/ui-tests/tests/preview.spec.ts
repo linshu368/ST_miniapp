@@ -131,3 +131,31 @@ test('@preview @layout 场景入口可切换会员并打开真实页面', async 
     .toBeGreaterThan(0);
   expect((await preview.state()).scenario).toBe('vip');
 });
+
+test('@image 不支持参考图的模型下添加参考图：自动换成支持图生图的模型', async ({
+  page,
+  preview,
+}) => {
+  await preview.scenario('image-masonry');
+  await page.goto('/create');
+  await page.getByRole('button', { name: '去创作', exact: true }).click();
+  await expect(page).toHaveURL(/\/create\/studio\//);
+  // 默认模型来自配置
+  await page.getByRole('button', { name: '选择模型，当前为 Dream Canvas', exact: true }).click();
+  await page.getByRole('button', { name: /Anime Sketch/ }).click();
+  await expect(
+    page.getByRole('button', { name: '选择模型，当前为 Anime Sketch', exact: true })
+  ).toBeVisible();
+  await page.locator('input[type=file][accept*="image"]').setInputFiles({
+    name: 'ref.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
+      'base64'
+    ),
+  });
+  await expect(
+    page.getByRole('button', { name: '选择模型，当前为 Dream Canvas', exact: true })
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: '参考生成', exact: true })).toBeVisible();
+});

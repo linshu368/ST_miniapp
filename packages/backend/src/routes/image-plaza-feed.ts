@@ -55,6 +55,8 @@ export function registerImagePlazaConfigRoute(
               getVideoStreamConfig() !== null && config.imagePlaza.videoWorkerEnabled
                 ? (runtime.videoCatalog?.default_model_id ?? null)
                 : null,
+            // catalog 校验已保证默认模型在架
+            default_model_id: runtime.catalog.default_model_id,
             models: runtime.catalog.models
               .filter((model) => model.enabled)
               .sort((a, b) => a.sort_order - b.sort_order)
