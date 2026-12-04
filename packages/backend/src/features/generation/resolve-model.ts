@@ -193,14 +193,17 @@ async function resolveGuestModel(
   catalogSnapshot: Awaited<ReturnType<typeof fetchModelCatalogSnapshot>> | undefined
 ): Promise<ResolvedModel> {
   const snapshot = catalogSnapshot ?? (await fetchModelCatalogSnapshot());
+  // 「刚注册」与判定时刻必须是同一个时间点：注册时间哪怕晚 1 毫秒，新人试用就算还没开始，栏目判成关闭。
+  const now = new Date();
   const settled = await settleFreeZoneSelection({
     persistedModelId: DEFAULT_FREE_ZONE_MODEL_ID,
     userId,
     characterId,
     catalog: snapshot.catalog,
+    now,
     loadFacts: () =>
       Promise.resolve({
-        createdAt: new Date().toISOString(),
+        createdAt: now.toISOString(),
         vipValidUntil: null,
         lastVipGrantAt: null,
       }),
