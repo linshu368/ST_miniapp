@@ -47,6 +47,7 @@ import {
   latestConversationCover,
 } from '@/lib/api/video-cover-reference';
 import { feedbackAfterPaint, startAction } from '@/lib/perf/action-tracker';
+import { readStudioReturn } from '@/lib/image-plaza-return';
 import { getMetricDimensions } from '@/lib/perf/env-tags';
 import { usePageReady } from '@/lib/perf/page-ready';
 import { markPageCriticalVisual } from '@/lib/perf/page-tracker';
@@ -108,6 +109,8 @@ function ImagePlazaStudio({ conversationId }: { conversationId: string }) {
   const router = useRouter();
   const search = useSearchParams();
   const creatorReturn = parseCreatorCoverReturn(search.get('creator_return'));
+  // 从创作页卡片进来的回创作页，其余回影像广场；封面流程的 creator_return 优先
+  const [studioReturn] = useState(readStudioReturn);
   const cover = useCreateCreatorCoverMutation();
   const coverRequests = useRef<Record<string, string>>({});
   const coverBusy = useRef(false);
@@ -253,8 +256,8 @@ function ImagePlazaStudio({ conversationId }: { conversationId: string }) {
   const [submittingSource, setSubmittingSource] = useState<string | null>(null);
   const [videoReferenceSourceId, setVideoReferenceSourceId] = useState<string | null>(null);
   const returnToGallery = useCallback(
-    () => router.push(creatorReturn ?? '/create', { scroll: false }),
-    [router, creatorReturn]
+    () => router.push(creatorReturn ?? studioReturn ?? '/create', { scroll: false }),
+    [router, creatorReturn, studioReturn]
   );
   const selectAsCover = async (artifact: ImagePlazaArtifact) => {
     if (!creatorReturn || coverBusy.current) return;
@@ -812,7 +815,7 @@ function ImagePlazaStudio({ conversationId }: { conversationId: string }) {
           <button
             type="button"
             onClick={returnToGallery}
-            aria-label={creatorReturn ? '返回角色编辑' : '返回影像广场'}
+            aria-label={creatorReturn ? '返回角色编辑' : studioReturn ? '返回创作' : '返回影像广场'}
             className="grid size-11 shrink-0 place-items-center rounded-full bg-card ring-1 ring-border"
           >
             <ArrowLeft className="size-5" aria-hidden />

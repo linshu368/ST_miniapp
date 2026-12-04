@@ -8,24 +8,29 @@ import { TAB_REGISTRY, type TabMeta } from './tab-registry';
 
 type NavItem = TabMeta & { center: boolean };
 
-const HEAVY_ROUTE_HREFS = new Set<string>(['/creation']);
+const HEAVY_ROUTE_HREFS = new Set<string>(['/creation', '/create']);
 const EASE_OUT = 'ease-[cubic-bezier(0.22,1,0.36,1)]';
 
-export function isCreationRoute(pathname: string | null | undefined): boolean {
-  return Boolean(
-    pathname &&
-    ['/creation', '/create'].some(
-      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
-    )
-  );
+function underPrefix(pathname: string | null | undefined, prefix: string): boolean {
+  return Boolean(pathname && (pathname === prefix || pathname.startsWith(`${prefix}/`)));
 }
 
-/** 底栏某一项是否覆盖该路径：创作含 /create 子页，剧场含放映与详情，其余按前缀。 */
-function matchesNavItem(href: string, pathname: string | null | undefined): boolean {
+export function isCreationRoute(pathname: string | null | undefined): boolean {
+  return underPrefix(pathname, '/creation');
+}
+
+/** 影像广场与作品详情（含生成页）：归在小说栏，和小说并列 */
+export function isImagePlazaRoute(pathname: string | null | undefined): boolean {
+  return underPrefix(pathname, '/create');
+}
+
+/** 底栏某一项是否覆盖该路径：小说含影像，剧场含放映与详情，其余按前缀。 */
+function matchesNavItem(id: TabId, pathname: string | null | undefined): boolean {
   if (!pathname) return false;
-  if (href === '/creation') return isCreationRoute(pathname);
-  if (href === '/dramas') return pathname.startsWith('/dramas') || pathname === '/watch';
-  return pathname.startsWith(href);
+  if (id === 'novels') return underPrefix(pathname, '/novels') || isImagePlazaRoute(pathname);
+  if (id === 'creation') return isCreationRoute(pathname);
+  if (id === 'dramas') return pathname.startsWith('/dramas') || pathname === '/watch';
+  return pathname.startsWith(TAB_REGISTRY[id].href);
 }
 
 // 深层页面（支付流程、沉浸式输入页、消息与客服会话、放映与短剧详情）隐藏底部导航，让主内容拿满可视高度
@@ -137,6 +142,7 @@ export function BottomNavShell({
   hasUnread = false,
   tabs = DEFAULT_NAVIGATION_TABS,
   centerTab = 'characters',
+  hrefOverrides,
   onIntent,
   onNavigate,
 }: {
@@ -145,15 +151,18 @@ export function BottomNavShell({
   hasUnread?: boolean;
   tabs?: readonly TabId[];
   centerTab?: TabId | null;
+  /** 某项改指向别处（小说项指向上次停的那边）；启动框架不传，Shell 本身不读 storage */
+  hrefOverrides?: Partial<Record<TabId, string>>;
   onIntent?: (href: string) => void;
   onNavigate?: (event: React.MouseEvent<HTMLAnchorElement>, href: string, current: boolean) => void;
 }) {
   if (isBottomNavHidden(pathname)) return null;
   const visibleItems: NavItem[] = (tabs.length > 0 ? tabs : DEFAULT_NAVIGATION_TABS).map((id) => ({
     ...TAB_REGISTRY[id],
+    href: hrefOverrides?.[id] ?? TAB_REGISTRY[id].href,
     center: centerTab === id,
   }));
-  const activeIndex = visibleItems.findIndex(({ href }) => matchesNavItem(href, highlighted));
+  const activeIndex = visibleItems.findIndex(({ id }) => matchesNavItem(id, highlighted));
   return (
     // 不用 backdrop-blur：导航悬浮在持续滚动、带流光动画的列表上方，模糊要每帧重采样背后内容，
     // 弱机 WebView 上会占满合成线程。岛外只铺一层静态渐隐，让内容自然沉到岛下。
@@ -172,8 +181,8 @@ export function BottomNavShell({
         >
           <ActivePill index={activeIndex} items={visibleItems} />
           {visibleItems.map((item, index) => {
-            const { href, label } = item;
-            const current = matchesNavItem(href, pathname);
+            const { id, href, label } = item;
+            const current = matchesNavItem(id, pathname);
             const prefetchOnIntent = () => {
               if (!current && (!HEAVY_ROUTE_HREFS.has(href) || canPrefetchInBackground())) {
                 onIntent?.(href);
@@ -181,7 +190,7 @@ export function BottomNavShell({
             };
             return (
               <Link
-                key={href}
+                key={id}
                 href={href}
                 prefetch={false}
                 // 角色大厅与对话列表各自恢复滚动位置，不让路由切换先滚回顶部。
@@ -194,7 +203,7 @@ export function BottomNavShell({
                 aria-current={current ? 'page' : undefined}
                 aria-label={label}
                 // 后台回复一次性引导替用户点「小说」时找它
-                data-reply-tour={href === '/novels' ? 'tab-novels' : undefined}
+                data-reply-tour={id === 'novels' ? 'tab-novels' : undefined}
                 className={cn(
                   'group relative flex h-14 min-w-0 flex-col items-center justify-end rounded-[16px] pb-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:focus-visible:ring-[#d9b88a]/70',
                   item.center

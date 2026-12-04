@@ -1,12 +1,20 @@
 'use client';
 
 import { RefreshCw } from 'lucide-react';
+import { useEffect } from 'react';
+import { rememberNovelsSection } from '@/components/novels/library-navigation';
+import { rememberStudioReturn } from '@/lib/image-plaza-return';
 import { PlazaGalleryHeader } from '@/components/image-plaza/plaza-gallery-header';
 import { PlazaGalleryContent } from '@/components/image-plaza/plaza-gallery-content';
 import { usePlazaGallery } from '@/components/image-plaza/use-plaza-gallery';
 
 export default function CreatePage() {
   const view = usePlazaGallery();
+  useEffect(() => {
+    // 影像归在小说栏：下次点底栏「小说」回到这里；从这里进的生成页返回影像
+    rememberNovelsSection('images');
+    rememberStudioReturn(null);
+  }, []);
   return (
     <main
       data-app-shell="image-plaza"

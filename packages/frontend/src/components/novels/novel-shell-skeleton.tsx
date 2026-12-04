@@ -1,3 +1,5 @@
+import { NovelsSectionTabs } from './novels-section-tabs';
+
 /** 小说页启动框架：纯静态，不读身份、不发请求；与正式页同样的顶栏与行高，避免跳动。 */
 export function NovelShellSkeleton() {
   return (
@@ -22,10 +24,7 @@ export function NovelHeaderFrame({ children }: { children?: React.ReactNode }) {
       className="sticky top-0 z-30 w-full shrink-0 border-b border-border/70 bg-background pb-1 pt-[calc(0.5rem+env(safe-area-inset-top))]"
     >
       <div className="mx-auto flex w-full max-w-screen-xl px-4 sm:px-6 lg:px-8">
-        <h1 className="relative flex min-h-11 min-w-16 items-center justify-center px-4 pb-2 text-sm font-semibold text-primary">
-          小说
-          <span className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-primary" aria-hidden />
-        </h1>
+        <NovelsSectionTabs active="novels" />
       </div>
       {children ?? (
         <div className="px-4 pb-2 pt-2">

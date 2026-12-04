@@ -1,0 +1,113 @@
+{
+  "id": "image-plaza-in-novels",
+  "name": "image-plaza-in-novels",
+  "title": "影像广场并入小说栏：小说 | 影像 切换",
+  "description": "小说栏顶部加「小说 | 影像」切换并记住上次；影像页与作品页归小说栏；创作页图片卡直接进生成页",
+  "status": "in_progress",
+  "dev_type": "feature",
+  "scope": "frontend",
+  "package": "frontend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-04",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "只改 frontend 导航与入口组件（底栏匹配、小说/影像顶部切换、创作页卡片、生成页返回路径、后台回复引导兜底）；不新增模块、接口、契约、配置或表，路由地址不变"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/novels", "/create", "/creation"],
+      "apis": [],
+      "android": {
+        "page_p95_baseline_ms": 4068,
+        "page_p95_target_ms": 4068
+      },
+      "ios": {
+        "page_p95_baseline_ms": 5505,
+        "page_p95_target_ms": 5505
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": null
+      },
+      "measurement": {
+        "source": "Loki Faro st_page_critical_visual route=/create navigation_type=spa outcome=loaded visibility=foreground，quantile_over_time 0.95 按 tg_platform（2026-12-04 取近 7 天；mount 仅 Android 455ms / iOS 1793ms，样本少不作目标）。/novels 线上没有 ready/critical_visual 埋点（只有 st_page_started / st_page_stall），无基线，记为不可比；/creation 只去掉一个后台预热、无可见耗时变化",
+        "window": "发布后 24 小时与 7 天按同口径复查 /create spa P95（入口从创作页变为小说页切换）"
+      },
+      "notes": "不新增请求与动态导入；小说页沿用创作页原有的影像 feed 后台预热条件（afterEntryBackground + requestIdleCallback + canPrefetchInBackground），切换意图时 prefetch 对面路由，目标为 /create spa P95 不劣于基线。apis 为空：本次不改任何接口。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "小说/影像顶部切换与底栏记忆（纯前端导航）",
+        "创作页卡片直接新建影像会话（复用已有 POST /api/image-plaza/conversations）"
+      ],
+      "integration_points": [
+        "复用 Faro 页面事件 st_page_started/st_page_critical_visual（route=/create、/novels）评估切换后的进入量与耗时",
+        "复用 usage-time 埋点（板块 image / novel_store 不变）看每天进入人数",
+        "创建会话沿用 startPendingAction('create_conversation') 与后端 image-plaza 路由既有 pino 日志"
+      ],
+      "events": [
+        {
+          "event": "st_page_critical_visual",
+          "operation": "page./create",
+          "levels": ["info"],
+          "outcomes": ["succeeded", "failed"],
+          "fields": ["route", "navigation_type", "tg_platform", "duration_ms"]
+        },
+        {
+          "event": "usage_time",
+          "operation": "telemetry.usage_time",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": ["area", "seconds"]
+        }
+      ],
+      "failure_paths": [
+        "localStorage 读写抛错：一律按小说处理，不影响导航",
+        "创建会话失败：卡片显示可重试提示，不跳转；沿用 discardPendingAction",
+        "生成页返回路径是内存值，刷新丢失时退回影像广场"
+      ],
+      "correlation": "前端无新请求；沿用 Faro 会话级维度（route、tg_platform、app_version）与后端 request_id",
+      "redaction": "不新增字段；不记搜索词、作品或用户 ID",
+      "alerting": "不新增告警",
+      "verification": [
+        "pnpm --filter @miniapp/frontend typecheck",
+        "pnpm --filter @miniapp/frontend test",
+        "pnpm test:ui --grep \"@novels|@image|@roleplay\"",
+        "发布后 Loki 看 /create spa 进入量与 P95、usage-time image 板块每日人数"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": ["novels", "creation"],
+      "affected_routes": ["novels", "creation"],
+      "affected_features": ["novels.entry"],
+      "identity_constraints": "无身份约束：Telegram 与 Web 邮箱登录用户都可见切换；影像生成计费沿用现有逻辑",
+      "notes": "2026-12-04 用户在对话中确认两端都做；创作页卡片改为直接进生成页"
+    }
+  }
+}

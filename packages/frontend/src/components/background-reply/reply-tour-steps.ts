@@ -8,6 +8,7 @@ import {
   waitForTarget,
 } from '@/lib/background-reply/tour-dom';
 import type { ReplyTourStep } from '@/stores/background-reply-store';
+import { readNovelsSection } from '@/components/novels/library-navigation';
 import { isReaderPath } from './placement';
 
 /** 气泡按钮的动作，由引导组件翻译成状态变化 */
@@ -117,7 +118,9 @@ async function novels(ctx: TourContext) {
     bubble: { place: 'top', title: '去看会儿小说', text: '挑一本，点开就能读', secondary: SKIP },
   });
   if (window.location.pathname !== '/novels') {
-    const tab = await waitForTarget(TAB_NOVELS, 3_000, ctx.signal);
+    // 底栏「小说」会回到上次停的那边；上次在影像时点它到不了书单，直接去小说页
+    const tab =
+      readNovelsSection() === 'novels' ? await waitForTarget(TAB_NOVELS, 3_000, ctx.signal) : null;
     // 有的返回页没有底栏：直接去小说页，路径照样教到
     if (tab) await press(ctx, tab);
     else ctx.navigate('/novels');
