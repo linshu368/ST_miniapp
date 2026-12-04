@@ -90,11 +90,12 @@ export async function recoverEmail(input: EmailRecovery): Promise<void> {
   await changeVerifiedPassword(expected.subject, input.password, 'recovery');
 }
 
-async function changeVerifiedPassword(
+/** 先上围栏并撤销全部会话，再改密码，再收围栏；返回新的凭据版本（用于给本机重签会话）。 */
+export async function changeVerifiedPassword(
   subject: string,
   password: string,
-  stage: 'register' | 'recovery'
-) {
+  stage: 'register' | 'recovery' | 'set'
+): Promise<number> {
   const version = await authRpc<number | null>('begin_email_recovery', {
     p_subject: subject,
   }).catch(unconfirmedPassword);
@@ -111,13 +112,16 @@ async function changeVerifiedPassword(
     throw new ProductAuthError(
       400,
       'PASSWORD_REJECTED',
-      '密码未通过安全要求，请在找回密码页重新获取验证码并设置不同的强密码'
+      stage === 'set'
+        ? '这个密码太简单或和原来一样，换一个试试'
+        : '密码未通过安全要求，请在找回密码页重新获取验证码并设置不同的强密码'
     );
   }
   if (changed.error) unconfirmedPassword();
   await authRpc('finish_email_recovery', { p_subject: subject, p_version: version }).catch(
     unconfirmedPassword
   );
+  return version;
 }
 
 function unconfirmedPassword(): never {

@@ -28,6 +28,9 @@ import { registerProductTelegramAuth } from './product-telegram-auth.js';
 import { oidcConfig } from '../features/product-auth/oidc.js';
 import { registerProductAuthLimits } from '../features/product-auth/limits.js';
 import { requestEmailCode } from '../features/product-auth/email-codes.js';
+import { registerEmailSigninRoutes } from './product-auth-signin.js';
+
+const CODE_TYPES = { register: 'signup', signin: 'signin', recovery: 'recovery' } as const;
 
 export default async function productAuthRoutes(app: FastifyInstance) {
   registerProductAuthLimits(app);
@@ -75,8 +78,7 @@ export default async function productAuthRoutes(app: FastifyInstance) {
   app.post('/api/auth/email/login', { bodyLimit: 2_048 }, async (request, reply) => {
     requireEmailEnabled();
     const parsed = EmailCredentialsSchema.safeParse(request.body);
-    if (!parsed.success)
-      return reply.status(400).send(fail('BAD_REQUEST', '请输入有效邮箱和 10–128 位密码'));
+    if (!parsed.success) return reply.status(400).send(fail('BAD_REQUEST', '请输入有效邮箱和密码'));
     const session = await loginEmail(parsed.data);
     reply.header('Set-Cookie', sessionCookie(session.value));
     return ok<ProductSession>({
@@ -91,7 +93,7 @@ export default async function productAuthRoutes(app: FastifyInstance) {
     requireEmailEnabled();
     const parsed = EmailCredentialsSchema.safeParse(request.body);
     if (!parsed.success)
-      return reply.status(400).send(fail('BAD_REQUEST', '请输入有效邮箱和 10–128 位密码'));
+      return reply.status(400).send(fail('BAD_REQUEST', '请输入有效邮箱和至少 6 位密码'));
     await registerEmail(parsed.data);
     return ok({ confirmed: true });
   });
@@ -101,13 +103,9 @@ export default async function productAuthRoutes(app: FastifyInstance) {
     const parsed = EmailCodeRequestSchema.safeParse(request.body);
     if (!parsed.success)
       return reply.status(400).send(fail('BAD_REQUEST', '请检查邮箱和验证码用途'));
-    return ok(
-      await requestEmailCode(
-        parsed.data.email,
-        parsed.data.purpose === 'register' ? 'signup' : 'recovery'
-      )
-    );
+    return ok(await requestEmailCode(parsed.data.email, CODE_TYPES[parsed.data.purpose]));
   });
+  registerEmailSigninRoutes(app);
   // @frontend-ready: true
   app.post('/api/auth/email/register/confirm', { bodyLimit: 2_048 }, async (request, reply) => {
     requireEmailEnabled();

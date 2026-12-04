@@ -1,6 +1,7 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import imagePlazaRoutes from './image-plaza.js';
+import { ANONYMOUS_VIEWER_ID } from '../lib/viewer.js';
 
 const mocks = vi.hoisted(() => ({
   runtime: vi.fn(),
@@ -34,7 +35,10 @@ vi.mock('../features/image-plaza/repository.js', () => ({
     createVideoReferenceFromImageArtifact = mocks.videoReference;
   },
 }));
-vi.mock('../middleware/auth.js', () => ({ requireTelegramAuth: vi.fn(async () => {}) }));
+vi.mock('../middleware/auth.js', () => ({
+  requireTelegramAuth: vi.fn(async () => {}),
+  optionalTelegramAuth: vi.fn(async () => {}),
+}));
 vi.mock('../lib/user.js', () => ({
   getOrCreateDbUser: mocks.user,
 }));
@@ -79,8 +83,9 @@ beforeEach(async () => {
   }));
   mocks.update.mockResolvedValue(true);
   app = Fastify();
+  // x-anonymous 模拟 Web 游客（没有登录凭据）。
   app.addHook('preHandler', async (request) => {
-    Object.assign(request, { user: { id: 1 } });
+    if (!request.headers['x-anonymous']) Object.assign(request, { user: { id: 1 } });
   });
   await app.register(imagePlazaRoutes);
   await app.ready();
@@ -136,6 +141,12 @@ describe('image plaza feed contract', () => {
     });
     expect((await app.inject('/api/image-plaza/feed')).statusCode).toBe(200);
     expect(mocks.list).toHaveBeenLastCalledWith({ userId: 'owner', limit: 20 });
+  });
+  it('serves guests the public feed and config as the anonymous viewer', async () => {
+    const headers = { 'x-anonymous': '1' };
+    expect((await app.inject({ url: '/api/image-plaza/feed', headers })).statusCode).toBe(200);
+    expect(mocks.list).toHaveBeenLastCalledWith({ userId: ANONYMOUS_VIEWER_ID, limit: 20 });
+    expect(mocks.user).not.toHaveBeenCalled();
   });
   it('rejects invalid sort and translates rejected cursor into a refreshable 400', async () => {
     expect((await app.inject('/api/image-plaza/feed?sort=heat')).statusCode).toBe(400);

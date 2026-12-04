@@ -18,7 +18,7 @@ import { getImagePlazaRuntimeConfig } from '../features/image-plaza/config.js';
 import { ImagePlazaRepository } from '../features/image-plaza/repository.js';
 import { wakeVideoPlazaGenerationJob } from '../features/image-plaza/video-job.js';
 import { VideoPlazaRepository } from '../features/image-plaza/video-repository.js';
-import { requireProductAuth } from '../middleware/product-auth.js';
+import { optionalProductAuth, requireProductAuth } from '../middleware/product-auth.js';
 import { routeError } from './image-plaza-errors.js';
 
 import {
@@ -85,10 +85,9 @@ export function registerVideoPlazaQuoteRoutes(
   // @frontend-ready: true
   app.get(
     '/api/image-plaza/feed/tag-counts',
-    { preHandler: [requireProductAuth] },
+    // 标签计数只看公开作品，和用户无关；Web 游客也能看。
+    { preHandler: [optionalProductAuth] },
     async (request, reply) => {
-      const context = await userContext(request, reply);
-      if (!context) return;
       const parsed = VideoPlazaTagCountsQuerySchema.safeParse(request.query);
       if (!parsed.success) return reply.status(400).send(fail('BAD_REQUEST', '标签计数参数无效'));
       try {

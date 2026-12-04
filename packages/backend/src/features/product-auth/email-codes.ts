@@ -5,6 +5,7 @@ import { emailProvider, providerCall } from './provider.js';
 import { findProductEmail } from './repository.js';
 import { emailRedirectUrl } from './settings.js';
 import { ProductAuthError } from './types.js';
+import { observation } from '../../platform/observability/runtime.js';
 
 export function reservedEmail(email: string): boolean {
   return getProductAuthConfig().reservedEmails.some((value) => value.toLowerCase() === email);
@@ -84,31 +85,75 @@ async function prepareRegistration(email: string, legacyPassword?: string) {
   }
 }
 
+type CodeDelivery = 'signup' | 'recovery' | 'login';
+
+/**
+ * 决定这次发哪种码。signin 对前端一视同仁：已有账号发登录码、新邮箱建号发注册码；
+ * 发不了的邮箱（保留、非产品账号、找回中）也照常回"已受理"但不发信，不暴露邮箱状态。
+ */
+async function codeDelivery(
+  email: string,
+  type: 'signup' | 'recovery' | 'signin',
+  legacyPassword?: string
+): Promise<CodeDelivery | null> {
+  if (type === 'signup') {
+    await prepareRegistration(email, legacyPassword);
+    return 'signup';
+  }
+  const existing = await readEmailIdentity(email);
+  if (type === 'recovery') {
+    if (!existing || !existing.confirmed || existing.recovery_active) rejectEmailCode();
+    return 'recovery';
+  }
+  if (existing) return existing.recovery_active ? null : existing.confirmed ? 'login' : 'signup';
+  try {
+    await prepareRegistration(email);
+    return 'signup';
+  } catch (error) {
+    if (error instanceof ProductAuthError && error.code === 'EMAIL_CODE_NOT_AVAILABLE') return null;
+    throw error;
+  }
+}
+
 export async function requestEmailCode(
   email: string,
-  type: 'signup' | 'recovery',
+  type: 'signup' | 'recovery' | 'signin',
   legacyPassword?: string
 ): Promise<EmailCodeAccepted> {
   const redirectTo = emailRedirectUrl();
+  const accepted: EmailCodeAccepted = {
+    accepted: true,
+    retryAfterSeconds: EMAIL_CODE_COOLDOWN_SECONDS,
+  };
   return withCooldown(email, async () => {
-    if (type === 'signup') await prepareRegistration(email, legacyPassword);
-    else {
-      const existing = await readEmailIdentity(email);
-      if (!existing || !existing.confirmed || existing.recovery_active) rejectEmailCode();
+    const delivery = await codeDelivery(email, type, legacyPassword);
+    if (!delivery) {
+      observation.emit('auth.email.signin', 'auth.email', {
+        outcome: 'rejected',
+        stage: 'code_unavailable',
+      });
+      return accepted;
     }
     const provider = emailProvider();
     const result =
-      type === 'signup'
-        ? await providerCall(type, () =>
+      delivery === 'signup'
+        ? await providerCall(type === 'signin' ? 'signin_code_signup' : type, () =>
             provider.auth.resend({
               type: 'signup',
               email,
               options: { emailRedirectTo: redirectTo },
             })
           )
-        : await providerCall(type, () =>
-            provider.auth.resetPasswordForEmail(email, { redirectTo })
-          );
+        : delivery === 'login'
+          ? await providerCall('signin_code_login', () =>
+              provider.auth.signInWithOtp({
+                email,
+                options: { shouldCreateUser: false, emailRedirectTo: redirectTo },
+              })
+            )
+          : await providerCall(type, () =>
+              provider.auth.resetPasswordForEmail(email, { redirectTo })
+            );
     if (result.error) {
       if (
         result.error.name === 'AuthRetryableFetchError' ||
@@ -137,6 +182,6 @@ export async function requestEmailCode(
         '验证码邮件发送失败，请稍后重试；如持续失败，请联系支持检查发件配置'
       );
     }
-    return { accepted: true, retryAfterSeconds: EMAIL_CODE_COOLDOWN_SECONDS };
+    return accepted;
   });
 }

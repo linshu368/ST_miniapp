@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   resend: vi.fn(),
   reset: vi.fn(),
   verify: vi.fn(),
+  otp: vi.fn(),
   login: vi.fn(),
   update: vi.fn(),
   find: vi.fn(),
@@ -28,6 +29,7 @@ vi.mock('./provider.js', () => ({
       resend: mocks.resend,
       resetPasswordForEmail: mocks.reset,
       verifyOtp: mocks.verify,
+      signInWithOtp: mocks.otp,
       signInWithPassword: mocks.login,
     },
   }),
@@ -47,6 +49,7 @@ import {
 } from './email.js';
 
 import { createEmailCodeCooldown, requestEmailCode } from './email-codes.js';
+import { setEmailPassword, signInWithEmailCode } from './email-signin.js';
 import { ProductAuthError } from './types.js';
 let clock = Date.now();
 afterEach(() => vi.useRealTimers());
@@ -73,6 +76,7 @@ beforeEach(() => {
   mocks.create.mockResolvedValue({ data: { user: { id: subject.subject } }, error: null });
   mocks.resend.mockResolvedValue({ error: null });
   mocks.reset.mockResolvedValue({ error: null });
+  mocks.otp.mockResolvedValue({ error: null });
   mocks.verify.mockResolvedValue({
     data: {
       user: {
@@ -379,5 +383,137 @@ describe('email provider and Admin boundary', () => {
       p_subject: subject.subject,
       p_version: 3,
     });
+  });
+});
+
+describe('email code sign-in (one form for new and existing accounts)', () => {
+  const email = 'first@example.invalid';
+  const token = '123456';
+
+  it('sends a login code to a confirmed account without creating anything', async () => {
+    mocks.confirmed = true;
+    await expect(requestEmailCode(email, 'signin')).resolves.toMatchObject({ accepted: true });
+    expect(mocks.otp).toHaveBeenCalledWith({
+      email,
+      options: { shouldCreateUser: false, emailRedirectTo: 'https://web.example.invalid/' },
+    });
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.resend).not.toHaveBeenCalled();
+  });
+  it('creates an unconfirmed product identity with an unknown password and sends a signup code for a new email', async () => {
+    mocks.find.mockResolvedValue(null);
+    await requestEmailCode(email, 'signin');
+    const args = mocks.create.mock.calls[0]![0];
+    expect(args).toMatchObject({
+      email,
+      email_confirm: false,
+      app_metadata: { product_realm: 'web' },
+    });
+    expect(args.password.length).toBeGreaterThanOrEqual(32);
+    expect(mocks.resend).toHaveBeenCalledWith(expect.objectContaining({ type: 'signup', email }));
+    expect(mocks.otp).not.toHaveBeenCalled();
+  });
+  it('resends the signup code to an unconfirmed identity', async () => {
+    await requestEmailCode(email, 'signin');
+    expect(mocks.resend).toHaveBeenCalledWith(expect.objectContaining({ type: 'signup', email }));
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+  it.each([
+    [
+      'an account in recovery',
+      () => mocks.find.mockResolvedValue({ ...subject, recovery_active: true }),
+    ],
+    [
+      'a reserved address',
+      () => {
+        mocks.reserved = true;
+        mocks.find.mockResolvedValue(null);
+      },
+    ],
+    [
+      'an existing non-product identity',
+      () => {
+        mocks.find.mockResolvedValue(null);
+        mocks.create.mockResolvedValue({ data: null, error: { code: 'email_exists' } });
+      },
+    ],
+  ])('answers accepted without sending mail for %s', async (_label, arrange) => {
+    arrange();
+    const target = mocks.reserved ? 'reserved@example.invalid' : email;
+    await expect(requestEmailCode(target, 'signin')).resolves.toMatchObject({ accepted: true });
+    expect(mocks.otp).not.toHaveBeenCalled();
+    expect(mocks.resend).not.toHaveBeenCalled();
+  });
+  it('verifies a login code for a confirmed account and issues a session at its credential version', async () => {
+    mocks.confirmed = true;
+    mocks.issue.mockResolvedValue({ value: 'v', expiresAt: 'later', userId: 'u' });
+    await expect(signInWithEmailCode({ email, token })).resolves.toMatchObject({ userId: 'u' });
+    expect(mocks.verify).toHaveBeenCalledWith({ email, token, type: 'email' });
+    expect(mocks.issue).toHaveBeenCalledWith(subject.subject, subject.credential_version);
+  });
+  it('verifies a signup code for a new account and signs it in without a password step', async () => {
+    mocks.issue.mockResolvedValue({ value: 'v', expiresAt: 'later', userId: 'u' });
+    await signInWithEmailCode({ email, token });
+    expect(mocks.verify).toHaveBeenCalledWith({ email, token, type: 'signup' });
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.issue).toHaveBeenCalledOnce();
+  });
+  it.each([
+    [
+      'a wrong or expired code',
+      () =>
+        mocks.verify.mockResolvedValue({ data: { user: null }, error: { code: 'otp_expired' } }),
+    ],
+    [
+      'another subject',
+      () =>
+        mocks.verify.mockResolvedValue({
+          data: {
+            user: {
+              id: 'other',
+              email_confirmed_at: 'now',
+              app_metadata: { product_realm: 'web' },
+            },
+          },
+          error: null,
+        }),
+    ],
+    ['an unknown email', () => mocks.find.mockResolvedValue(null)],
+    [
+      'an account in recovery',
+      () => mocks.find.mockResolvedValue({ ...subject, recovery_active: true }),
+    ],
+  ])('rejects %s without issuing a session', async (_label, arrange) => {
+    arrange();
+    await expect(signInWithEmailCode({ email, token })).rejects.toMatchObject({
+      status: 401,
+      code: 'INVALID_CREDENTIALS',
+    });
+    expect(mocks.issue).not.toHaveBeenCalled();
+  });
+});
+
+describe('setting a password from the app', () => {
+  it('fences, changes the password, then re-issues this browser at the new credential version', async () => {
+    mocks.rpc.mockResolvedValue(3);
+    mocks.issue.mockResolvedValue({ value: 'v', expiresAt: 'later', userId: 'u' });
+    await setEmailPassword(subject.subject, input.password);
+    expect(mocks.rpc).toHaveBeenNthCalledWith(1, 'begin_email_recovery', {
+      p_subject: subject.subject,
+    });
+    expect(mocks.update).toHaveBeenCalledWith(subject.subject, { password: input.password });
+    expect(mocks.rpc).toHaveBeenNthCalledWith(2, 'finish_email_recovery', {
+      p_subject: subject.subject,
+      p_version: 3,
+    });
+    expect(mocks.issue).toHaveBeenCalledWith(subject.subject, 3);
+  });
+  it('explains a rejected password in app wording and does not issue a session', async () => {
+    mocks.update.mockResolvedValueOnce({ error: { code: 'weak_password' } });
+    await expect(setEmailPassword(subject.subject, input.password)).rejects.toMatchObject({
+      code: 'PASSWORD_REJECTED',
+      message: expect.stringContaining('换一个'),
+    });
+    expect(mocks.issue).not.toHaveBeenCalled();
   });
 });
