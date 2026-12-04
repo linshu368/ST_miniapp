@@ -2,7 +2,7 @@
 
 ## 1. 方案
 
-在 `lib/db.ts` 加两个小工具，8 处读取逐个替换实现，方法签名不变：
+在 `lib/abort.ts`、`lib/db.ts` 各加一个小工具，8 处读取逐个替换实现，方法签名不变：
 
 ```ts
 /** 等待 work，signal 先到就以 signal.reason 拒绝（Prisma 不支持取消，只是不再等）。 */
@@ -31,7 +31,7 @@ export async function queryRestShapedRows<T>(query: Prisma.Sql, signal: AbortSig
 
 ## 2. 复用调研
 
-- **超时工具**：`novels/catalog.ts withDeadline`、`payment/PaymentAlertMonitor withTimeout`、`drama/* withTimeout` 等都是各模块私有的局部实现，按毫秒计时；`turn-preparation.ts withConversationPreparationDeadline` 按 signal。新工具放在 `lib/db.ts`，按 signal（调用方用 `AbortSignal.timeout(5_000)` 保持原来的 5s 语义）。除了 turn-preparation 那一份，其余局部实现不在本任务范围内收敛。
+- **超时工具**：`novels/catalog.ts withDeadline`、`payment/PaymentAlertMonitor withTimeout`、`drama/* withTimeout` 等都是各模块私有的局部实现，按毫秒计时；`turn-preparation.ts withConversationPreparationDeadline` 按 signal。`untilAborted` 放在独立的 `lib/abort.ts`（不带 Prisma 副作用，mock `lib/db.js` 的测试也不受影响），按 signal（调用方用 `AbortSignal.timeout(5_000)` 保持原来的 5s 语义）。除了 turn-preparation 那一份，其余局部实现不在本任务范围内收敛。
 - **Prisma 客户端与观测**：复用 `lib/db.ts` 的 `prisma`。所有操作已经由 `applyPrismaObservation` 记录 `st_prisma_operation_duration_seconds`（含池等待、`pool_timeout`），不新增指标。
 - **raw SQL 先例**：`features/free-zone/repository.ts`、`generation/call-ledger.ts` 等 20 多处 `$queryRaw` 全限定名。
 - **数据库函数**：`app_core.get_character_prompt_settings(uuid, uuid)` 原样调用，不新建对象。
