@@ -6,7 +6,8 @@ import {
   fail,
   ok,
 } from '@miniapp/shared';
-import { requireProductAuth } from '../middleware/product-auth.js';
+import { optionalProductAuth, requireProductAuth } from '../middleware/product-auth.js';
+import { ANONYMOUS_VIEWER_ID } from '../lib/viewer.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { requestLogger } from '../lib/logger.js';
 import {
@@ -19,6 +20,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 export default async function characterSocialRoutes(app: FastifyInstance) {
   const repo = new CharacterSocialRepository();
   const options = { preHandler: [requireProductAuth] };
+  // 计数、点赞状态、评论列表游客也能看（Web 游客模式）；点赞/评论/举报仍要登录。
+  const readOptions = { preHandler: [optionalProductAuth] };
   const handle =
     (action: string, run: (request: FastifyRequest, reply: FastifyReply) => Promise<unknown>) =>
     async (request: FastifyRequest, reply: FastifyReply) => {
@@ -50,20 +53,21 @@ export default async function characterSocialRoutes(app: FastifyInstance) {
         );
       }
     };
-  const viewer = async (request: FastifyRequest, reply: FastifyReply) => {
+  const viewer = async (request: FastifyRequest, reply: FastifyReply, anonymous = false) => {
     if (!request.user) {
+      if (anonymous) return ANONYMOUS_VIEWER_ID;
       reply.code(401).send(fail('UNAUTHORIZED', '请重新打开小程序'));
       return null;
     }
     return (await getOrCreateDbUser(request.user)).id;
   };
-  const context = async (request: FastifyRequest, reply: FastifyReply) => {
+  const context = async (request: FastifyRequest, reply: FastifyReply, anonymous = false) => {
     const params = request.params as { id: string; commentId?: string };
     if (!UUID.test(params.id) || (params.commentId !== undefined && !UUID.test(params.commentId))) {
       reply.code(400).send(fail('BAD_REQUEST', '角色或评论 ID 无效'));
       return null;
     }
-    const userId = await viewer(request, reply);
+    const userId = await viewer(request, reply, anonymous);
     if (!userId) return null;
     if (!(await repo.exists(params.id, userId))) {
       reply.code(404).send(fail('NOT_FOUND', '角色已不可用'));
@@ -75,7 +79,7 @@ export default async function characterSocialRoutes(app: FastifyInstance) {
   // @frontend-ready: true — one bounded batch for visible cards, no per-card HTTP fan-out
   app.get(
     '/api/characters/social',
-    options,
+    readOptions,
     handle('social-batch', async (request, reply) => {
       const { ids } = request.query as { ids?: unknown };
       if (typeof ids !== 'string' || ids.length > 1479)
@@ -83,7 +87,7 @@ export default async function characterSocialRoutes(app: FastifyInstance) {
       const values = ids.split(',').map((id) => id.toLowerCase());
       if (!values.length || values.length > 40 || values.some((id) => !UUID.test(id)))
         return reply.code(400).send(fail('BAD_REQUEST', '一次最多查询40个角色'));
-      const userId = await viewer(request, reply);
+      const userId = await viewer(request, reply, true);
       if (!userId) return;
       return reply.send(ok({ socials: await repo.socials([...new Set(values)], userId) }));
     })
@@ -91,9 +95,9 @@ export default async function characterSocialRoutes(app: FastifyInstance) {
   // @frontend-ready: true — detail/chat aggregates and viewer like state
   app.get(
     '/api/characters/:id/social',
-    options,
+    readOptions,
     handle('social', async (request, reply) => {
-      const ctx = await context(request, reply);
+      const ctx = await context(request, reply, true);
       if (!ctx) return;
       return reply.send(ok({ social: await repo.social(ctx.id, ctx.userId) }));
     })
@@ -113,13 +117,13 @@ export default async function characterSocialRoutes(app: FastifyInstance) {
   // @frontend-ready: true — 20-row keyset page with anonymous display names
   app.get(
     '/api/characters/:id/comments',
-    options,
+    readOptions,
     handle('comments', async (request, reply) => {
       const { cursor } = request.query as { cursor?: unknown };
       const decoded = typeof cursor === 'string' ? decodeCharacterCommentCursor(cursor) : null;
       if (cursor !== undefined && !decoded)
         return reply.code(400).send(fail('BAD_REQUEST', '评论分页参数无效'));
-      const ctx = await context(request, reply);
+      const ctx = await context(request, reply, true);
       if (!ctx) return;
       return reply.send(ok(await repo.comments(ctx.id, ctx.userId, decoded)));
     })

@@ -1,0 +1,57 @@
+{
+  "id": "web-mobile-polish",
+  "name": "web-mobile-polish",
+  "title": "Web 手机端小修：去掉走不通的 Telegram 说明、Web 文案、网站图标/分享预览、页面标题",
+  "description": "邮箱用户「我的」页不再显示让人用 Telegram 登录的说明；Web 上的『小程序』字样改为重新登录；加网站图标、顶栏颜色、分享预览、按页面的标签标题",
+  "status": "in_progress",
+  "dev_type": "fix",
+  "scope": "frontend",
+  "package": "frontend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-04",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "只改 frontend：Web 入口 HTML 的 meta 与静态图标、Web 路由标题、两处按宿主分支的文案、一处去掉说明段落、主题切换时同步浏览器顶栏颜色；不新增模块、接口、契约、配置或表"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "不新增接口请求与动态导入；Web 首屏只多出浏览器自行异步拉取的 favicon/apple-touch-icon（不阻塞渲染），og 图只在聊天软件抓取链接时请求；document.title 与 theme-color 为同步 DOM 赋值；Telegram 端除两处文案分支外无变化"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "静态 meta/图标、文案与标签标题，不改请求、状态流转或错误处理路径；去掉的说明段落是纯展示。现有 Faro 页面事件与 Sentry 覆盖不变"
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "per_surface_diff",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": ["profile"],
+      "affected_routes": ["profile", "profile_invite", "chat", "create_work"],
+      "affected_features": ["profile.invite", "profile.community"],
+      "identity_constraints": "邮箱账号（无 Telegram 身份）不再看到 Telegram 登录说明，邀请/社群入口沿用现有隐藏；Telegram 账号与小程序内表现不变",
+      "notes": "2026-12-04 用户在对话中确认：这几处只改 Web 表现，Telegram 小程序原样；网站图标、分享预览、标签标题只在 Web 入口生效"
+    }
+  }
+}

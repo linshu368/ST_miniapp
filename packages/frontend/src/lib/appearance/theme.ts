@@ -28,8 +28,15 @@ export function readStoredTheme(): Appearance | null {
   }
 }
 
+/** 与 globals.css 的 --background 一致（同 Telegram 顶栏配色）。 */
+const BROWSER_CHROME: Record<Appearance, string> = { night: '#1d181c', day: '#f8f5f7' };
+
 export function paintAppearance(appearance: Appearance): void {
   document.documentElement.classList.toggle('dark', appearance === 'night');
+  // 只有 Web 入口页带 theme-color；Telegram 页面没有这个标签，这里什么也不做。
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute('content', BROWSER_CHROME[appearance]);
 }
 
 /** 首帧前执行：选过白天的人打开时不会先闪一下黑。服务端始终输出夜间。 */

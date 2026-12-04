@@ -10,7 +10,7 @@ import {
   fail,
   ok,
 } from '@miniapp/shared';
-import { requireProductAuth } from '../middleware/product-auth.js';
+import { optionalProductAuth, requireProductAuth } from '../middleware/product-auth.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { requestLogger } from '../lib/logger.js';
 import { NovelCatalogUnavailableError } from '../features/novels/catalog.js';
@@ -41,16 +41,33 @@ type Handler = (
   userId: string,
   fields: Fields
 ) => Promise<unknown>;
+/** 游客可读的接口：userId 为 null 表示 Web 游客（没有点赞、进度，付费书按试读）。 */
+type ReadHandler = (
+  request: FastifyRequest,
+  reply: FastifyReply,
+  userId: string | null,
+  fields: Fields
+) => Promise<unknown>;
 
 /** 统一：鉴权取用户、错误码映射、终态业务日志（只记 ID / 计数 / 耗时，不记正文与搜索词） */
-function handle(action: string, run: Handler) {
+function handle(action: string, run: Handler): ReturnType<typeof handleAny>;
+function handle(action: string, run: ReadHandler, guest: true): ReturnType<typeof handleAny>;
+function handle(action: string, run: Handler | ReadHandler, guest = false) {
+  return handleAny(action, run as ReadHandler, guest);
+}
+
+function handleAny(action: string, run: ReadHandler, guest: boolean) {
   return async (request: FastifyRequest, reply: FastifyReply) => {
     const log = requestLogger(request.log, 'novels');
     const started = performance.now();
     const fields: Fields = {};
     reply.header('Cache-Control', 'private, no-store');
     try {
-      if (!request.user) return reply.code(401).send(fail('UNAUTHORIZED', '请重新打开小程序'));
+      if (!request.user) {
+        if (!guest) return reply.code(401).send(fail('UNAUTHORIZED', '请重新打开小程序'));
+        fields.guest = true;
+        return await run(request, reply, null, fields);
+      }
       const user = await getOrCreateDbUser(request.user);
       return await run(request, reply, user.id, fields);
     } catch (err) {
@@ -105,26 +122,77 @@ function novelId(request: FastifyRequest, reply: FastifyReply, fields: Fields): 
   return id;
 }
 
-export default async function novelRoutes(app: FastifyInstance) {
-  const options = { preHandler: [requireProductAuth] };
+/** 书单、详情、章节：游客也能看（Web 游客模式），点赞、进度、解锁仍要登录。 */
+function registerNovelReadRoutes(app: FastifyInstance) {
+  const readOptions = { preHandler: [optionalProductAuth] };
 
   // @frontend-ready: true — per-user daily weighted order (zone free / popular), first page carries continue-reading
   app.get(
     '/api/novels/feed',
-    options,
-    handle('feed', async (request, reply, userId, fields) => {
-      const query = NovelFeedQuerySchema.safeParse(request.query);
-      if (!query.success) return reply.code(400).send(fail('BAD_REQUEST', '列表参数无效'));
-      fields.hasTag = Boolean(query.data.tag);
-      fields.hasSearch = Boolean(query.data.q);
-      fields.zone = query.data.zone ?? null;
-      fields.page_offset = Number(query.data.cursor ?? 0);
-      const { data, rankMs } = await novelFeed(userId, query.data);
-      fields.rank_ms = Math.round(rankMs * 10) / 10;
-      fields.item_count = data.items.length;
-      return reply.send(ok(data));
-    })
+    readOptions,
+    handle(
+      'feed',
+      async (request, reply, userId, fields) => {
+        const query = NovelFeedQuerySchema.safeParse(request.query);
+        if (!query.success) return reply.code(400).send(fail('BAD_REQUEST', '列表参数无效'));
+        fields.hasTag = Boolean(query.data.tag);
+        fields.hasSearch = Boolean(query.data.q);
+        fields.zone = query.data.zone ?? null;
+        fields.page_offset = Number(query.data.cursor ?? 0);
+        const { data, rankMs } = await novelFeed(userId, query.data);
+        fields.rank_ms = Math.round(rankMs * 10) / 10;
+        fields.item_count = data.items.length;
+        return reply.send(ok(data));
+      },
+      true
+    )
   );
+
+  // @frontend-ready: true — detail sheet: tags, summary, like state, chapter count, progress
+  app.get(
+    '/api/novels/:id',
+    readOptions,
+    handle(
+      'detail',
+      async (request, reply, userId, fields) => {
+        const id = novelId(request, reply, fields);
+        if (!id) return;
+        const novel = await novelDetail(userId, id);
+        fields.access = novel.paywall?.access ?? 'free';
+        return reply.send(ok({ novel }));
+      },
+      true
+    )
+  );
+
+  // @frontend-ready: true — one chapter (≤10k chars) per request; free books client-cacheable, paywalled trimmed to the trial
+  app.get(
+    '/api/novels/:id/chapters/:no',
+    readOptions,
+    handle(
+      'chapter',
+      async (request, reply, userId, fields) => {
+        const id = novelId(request, reply, fields);
+        if (!id) return;
+        const raw = (request.params as { no: string }).no;
+        const chapterNo = /^\d{1,6}$/.test(raw) ? Number(raw) : 0;
+        if (chapterNo < 1) return reply.code(400).send(fail('BAD_REQUEST', '章节号无效'));
+        fields.chapter_no = chapterNo;
+        const { chapter, access } = await novelChapter(userId, id, chapterNo);
+        fields.access = access ?? 'free';
+        fields.body_chars = chapter.paragraphs.reduce((sum, p) => sum + p.length, 0);
+        if (chapter.trial) fields.trial_chars = chapter.trial.chars;
+        if (!access) reply.header('Cache-Control', CHAPTER_CACHE);
+        return reply.send(ok({ chapter }));
+      },
+      true
+    )
+  );
+}
+
+export default async function novelRoutes(app: FastifyInstance) {
+  const options = { preHandler: [requireProductAuth] };
+  registerNovelReadRoutes(app);
 
   // @frontend-ready: true — liked novels for creation › favorites › novels, newest first
   app.get(
@@ -136,39 +204,6 @@ export default async function novelRoutes(app: FastifyInstance) {
       const data = await likedNovels(userId, query.data.cursor);
       fields.item_count = data.items.length;
       return reply.send(ok(data));
-    })
-  );
-
-  // @frontend-ready: true — detail sheet: tags, summary, like state, chapter count, progress
-  app.get(
-    '/api/novels/:id',
-    options,
-    handle('detail', async (request, reply, userId, fields) => {
-      const id = novelId(request, reply, fields);
-      if (!id) return;
-      const novel = await novelDetail(userId, id);
-      fields.access = novel.paywall?.access ?? 'free';
-      return reply.send(ok({ novel }));
-    })
-  );
-
-  // @frontend-ready: true — one chapter (≤10k chars) per request; free books client-cacheable, paywalled trimmed to the trial
-  app.get(
-    '/api/novels/:id/chapters/:no',
-    options,
-    handle('chapter', async (request, reply, userId, fields) => {
-      const id = novelId(request, reply, fields);
-      if (!id) return;
-      const raw = (request.params as { no: string }).no;
-      const chapterNo = /^\d{1,6}$/.test(raw) ? Number(raw) : 0;
-      if (chapterNo < 1) return reply.code(400).send(fail('BAD_REQUEST', '章节号无效'));
-      fields.chapter_no = chapterNo;
-      const { chapter, access } = await novelChapter(userId, id, chapterNo);
-      fields.access = access ?? 'free';
-      fields.body_chars = chapter.paragraphs.reduce((sum, p) => sum + p.length, 0);
-      if (chapter.trial) fields.trial_chars = chapter.trial.chars;
-      if (!access) reply.header('Cache-Control', CHAPTER_CACHE);
-      return reply.send(ok({ chapter }));
     })
   );
 

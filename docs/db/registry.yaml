@@ -89,7 +89,7 @@ tables:
     owner: backend/src/features/product-auth
     status: active
     keep: [digest, user_id, subject, method, credential_version, created_at, expires_at, revoked_at]
-    note: 产品 Cookie 仅存 SHA256；邮箱 subject 与 Telegram 原 UUID 独立。七天有效、终态保留七天、每账号最多十个有效会话，启用后按小时限量清理；未远端执行。
+    note: 产品 Cookie 仅存 SHA256；邮箱 subject 与 Telegram 原 UUID 独立。30 天有效、打开 App 时每天最多顺延一次（renew_product_session，MIGRATION 20261204）、同一次登录最长一年；终态保留七天、每账号最多十个有效会话，按小时限量清理。
 
   app_core.email_credential_states:
     nature: S

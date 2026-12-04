@@ -56,7 +56,9 @@ export function renderAuthEmail(id, origin) {
   let content = instructions(item.steps);
   if (item.code) content += codeBlock();
   if (item.productPath && item.kind === 'authentication') {
-    const product = content + button(item.action, new URL(item.productPath, root).href);
+    // 登录验证码邮件不放按钮：在邮件里点开会是一个新页面，用户要回原来的登录框输码。
+    const product =
+      content + (item.action ? button(item.action, new URL(item.productPath, root).href) : '');
     // Link-based consumers (including Admin) keep the provider's trusted confirmation link.
     const fallback =
       instructions([

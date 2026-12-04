@@ -1,4 +1,4 @@
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -10,7 +10,13 @@ const mocks = vi.hoisted(() => ({
   linkResponse: vi.fn(),
   user: vi.fn(),
 }));
-vi.mock('../middleware/auth.js', () => ({ requireTelegramAuth: vi.fn(async () => {}) }));
+vi.mock('../middleware/auth.js', () => ({
+  requireTelegramAuth: vi.fn(async (request: FastifyRequest, reply: FastifyReply) => {
+    if (request.headers['x-anonymous']) return reply.code(401).send({ error: 'unauthorized' });
+    request.user = { id: 1, first_name: 'Fixture' };
+  }),
+  optionalTelegramAuth: vi.fn(async () => {}),
+}));
 vi.mock('../lib/user.js', () => ({ getOrCreateDbUser: mocks.user }));
 vi.mock('../features/character-wishes/repository.js', () => ({
   CharacterWishRepository: class {
@@ -23,6 +29,7 @@ vi.mock('../features/character-wishes/repository.js', () => ({
   },
 }));
 import routes from './character-wishes.js';
+import { ANONYMOUS_VIEWER_ID } from '../lib/viewer.js';
 
 const userId = '77000000-0000-4000-8000-000000000001';
 const wishId = '77000000-0000-4000-8000-000000000011';
@@ -41,17 +48,31 @@ beforeEach(async () => {
   ] as const)
     mocks[method].mockResolvedValue({ fixture: true });
   app = Fastify();
-  app.addHook('preHandler', async (request) => {
-    if (!request.headers['x-anonymous']) request.user = { id: 1, first_name: 'Fixture' };
+  // 默认带登录凭据；x-anonymous 模拟 Web 游客（没有任何凭据）。
+  app.addHook('onRequest', async (request) => {
+    if (!request.headers['x-anonymous']) request.headers['x-init-data'] = 'fixture';
   });
   await app.register(routes);
 });
 afterEach(() => app.close());
 
-it('requires authentication before any wish read', async () => {
-  const r = await app.inject({ url: '/api/character-wishes', headers: { 'x-anonymous': '1' } });
-  expect(r.statusCode).toBe(401);
-  expect(mocks.list).not.toHaveBeenCalled();
+it('lets guests read the wall and details as the anonymous viewer, but never write', async () => {
+  const headers = { 'x-anonymous': '1' };
+  expect((await app.inject({ url: '/api/character-wishes', headers })).statusCode).toBe(200);
+  expect(mocks.list).toHaveBeenCalledWith(ANONYMOUS_VIEWER_ID, expect.anything());
+  expect((await app.inject({ url: `/api/character-wishes/${wishId}`, headers })).statusCode).toBe(
+    200
+  );
+  expect(mocks.get).toHaveBeenCalledWith(ANONYMOUS_VIEWER_ID, wishId);
+  expect(mocks.user).not.toHaveBeenCalled();
+  const write = await app.inject({
+    method: 'PUT',
+    url: `/api/character-wishes/${wishId}/support`,
+    headers,
+    payload: { supported: true },
+  });
+  expect(write.statusCode).toBe(401);
+  expect(mocks.setSupported).not.toHaveBeenCalled();
 });
 it.each(['scope=private', 'owner_user_id=' + userId, 'page=0', 'page_size=500', 'sort=raw'])(
   'rejects invalid/forged query %s',

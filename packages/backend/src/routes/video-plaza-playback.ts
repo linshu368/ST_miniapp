@@ -12,7 +12,8 @@ import {
   getStreamDownload,
   signPlazaStreamPlayback,
 } from '../features/image-plaza/video-stream-playback.js';
-import { requireProductAuth } from '../middleware/product-auth.js';
+import { optionalProductAuth, requireProductAuth } from '../middleware/product-auth.js';
+import { readerId } from '../lib/viewer.js';
 import { observation } from '../platform/observability/runtime.js';
 import { routeError } from './image-plaza-errors.js';
 import { UUID_PATTERN, userContext } from './image-plaza-helpers.js';
@@ -21,16 +22,15 @@ export function registerVideoPlazaPlaybackRoutes(app: FastifyInstance) {
   // @frontend-ready: true
   app.get(
     '/api/image-plaza/video-artifacts/:artifactId/playback',
-    { preHandler: [requireProductAuth] },
+    // 游客只能播已分享到广场的视频（匿名观察者匹配不到任何人自己的视频）；下载仍要登录。
+    { preHandler: [optionalProductAuth] },
     async (request, reply) => {
       reply.header('Cache-Control', 'private, no-store');
-      const user = await userContext(request, reply);
-      if (!user) return;
       const { artifactId } = request.params as { artifactId: string };
       if (!UUID_PATTERN.test(artifactId))
         return reply.code(400).send(fail('BAD_REQUEST', '视频 ID 无效'));
       try {
-        const artifact = await getAccessibleVideoArtifact(artifactId, user.id);
+        const artifact = await getAccessibleVideoArtifact(artifactId, await readerId(request));
         if (!artifact) return reply.code(404).send(fail('NOT_FOUND', '视频不存在'));
         const result = await observation.observe(
           'video.delivery.playback',

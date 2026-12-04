@@ -35,11 +35,19 @@ export function paywallConfigFor(
   return config;
 }
 
+/** userId 为 null 是 Web 游客：没有会员和解锁，按试读给（不查库）。 */
 export async function resolvePaywall(
-  userId: string,
+  userId: string | null,
   novelId: string,
   config: NovelPaywallConfig
 ): Promise<NovelPaywall> {
+  if (!userId)
+    return {
+      access: 'trial',
+      trial_chars: config.trial_chars,
+      unlock_credits: config.unlock_credits,
+      vip_expired: false,
+    };
   const [status, unlocked] = await Promise.all([
     vip().getStatusStrict(userId),
     unlocks().isUnlocked(userId, novelId),

@@ -26,7 +26,8 @@ export default defineConfig(({ mode }) => {
   return {
     root: source('web'),
     envDir: source('.'),
-    publicDir: source('public'),
+    // Web-only static files (icons, share image); the Mini App build does not serve them.
+    publicDir: source('web/public'),
     plugins: [
       react(),
       webBoundary,
