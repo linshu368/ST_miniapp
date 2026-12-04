@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { getDomainDb } from '../../lib/supabase.js';
-import { ProductAuthError, type EmailUser, type WebTelegramUser } from './types.js';
+import { ProductAuthError, type EmailUser, type GuestUser, type WebTelegramUser } from './types.js';
 import { SESSION_TTL_SECONDS } from './settings.js';
 import { observation } from '../../platform/observability/runtime.js';
 
@@ -27,30 +27,52 @@ export async function findProductEmail(email: string): Promise<EmailSubject | nu
   return rows[0] ?? null;
 }
 
-export async function issueEmailSession(subject: string, version: number) {
+/**
+ * 签发邮箱会话。带上当前浏览器的游客 Cookie 时，库里在同一事务里认领（新邮箱）或搬迁（已有账号）
+ * 游客的对话并撤销游客会话；游客 Cookie 无效或已认领时按普通登录处理。
+ */
+export async function issueEmailSession(subject: string, version: number, guestCookie?: string) {
   const value = randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1_000).toISOString();
-  const rows = await authRpc<Array<{ user_id: string; created_at: string }>>(
-    'issue_email_session',
-    {
-      p_subject: subject,
-      p_version: version,
-      p_digest: digestSession(value),
-      p_expires_at: expiresAt,
-    }
-  );
+  const rows = await authRpc<
+    Array<{ user_id: string; created_at: string; guest_outcome?: 'claimed' | 'merged' | null }>
+  >('issue_email_session', {
+    p_subject: subject,
+    p_version: version,
+    p_digest: digestSession(value),
+    p_expires_at: expiresAt,
+    ...(guestCookie ? { p_guest_digest: digestSession(guestCookie) } : {}),
+  });
   const row = rows[0];
   if (!row) throw new ProductAuthError(401, 'AUTH_CHANGED', '账号状态已变化，请重新登录');
   observation.emit('auth.session.issued', 'auth.product_session', {
     outcome: 'succeeded',
     method: 'email',
   });
+  if (row.guest_outcome)
+    observation.emit('auth.guest.claimed', 'auth.product_session', {
+      outcome: 'succeeded',
+      stage: row.guest_outcome === 'claimed' ? 'claim_new' : 'merge_existing',
+    });
   return { value, expiresAt, userId: row.user_id };
+}
+
+/** 签发游客会话；当天游客名额满了返回 null。 */
+export async function issueGuestSession(dailyCap: number) {
+  const value = randomBytes(32).toString('base64url');
+  const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1_000).toISOString();
+  const rows = await authRpc<Array<{ user_id: string; created_at: string }>>(
+    'issue_guest_session',
+    { p_digest: digestSession(value), p_expires_at: expiresAt, p_daily_cap: dailyCap }
+  );
+  const row = rows[0];
+  if (!row) return null;
+  return { value, expiresAt, userId: row.user_id, createdAt: row.created_at };
 }
 
 export async function readProductSession(
   value: string
-): Promise<EmailUser | WebTelegramUser | null> {
+): Promise<EmailUser | WebTelegramUser | GuestUser | null> {
   const rows = await authRpc<
     Array<{
       user_id: string;
@@ -74,6 +96,8 @@ export async function readProductSession(
       first_name: '你',
     };
   }
+  if (row.method === 'guest')
+    return { businessUserId: row.user_id, createdAt: row.created_at, method: 'guest' };
   if (!row.subject) return null;
   return {
     businessUserId: row.user_id,
@@ -85,4 +109,21 @@ export async function readProductSession(
 
 export async function revokeSession(value: string): Promise<void> {
   await authRpc('revoke_product_session', { p_digest: digestSession(value) });
+}
+
+/** 库里顺延不足一天、会话已失效或已到一年上限时返回 null（这些情况不写库）。 */
+export async function renewProductSession(
+  value: string,
+  method: 'email' | 'telegram'
+): Promise<string | null> {
+  const expiresAt = await authRpc<string | null>('renew_product_session', {
+    p_digest: digestSession(value),
+    p_expires_at: new Date(Date.now() + SESSION_TTL_SECONDS * 1_000).toISOString(),
+  });
+  if (!expiresAt) return null;
+  observation.emit('auth.session.renewed', 'auth.product_session', {
+    outcome: 'succeeded',
+    method,
+  });
+  return expiresAt;
 }

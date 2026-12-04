@@ -5,6 +5,7 @@ import { StudioArtifactCard } from '@/components/image-plaza/studio-artifact-car
 import {
   StudioReferencePicker,
   UNSUPPORTED_REFERENCE_NOTICE,
+  referenceCapableModel,
 } from '@/components/image-plaza/studio-reference-picker';
 import { CreatorDescriptionShortcut } from '@/components/image-plaza/creator-description-shortcut';
 import { StudioGenerateButton } from '@/components/image-plaza/studio-generate-button';
@@ -47,6 +48,7 @@ import {
   latestConversationCover,
 } from '@/lib/api/video-cover-reference';
 import { feedbackAfterPaint, startAction } from '@/lib/perf/action-tracker';
+import { readStudioReturn } from '@/lib/image-plaza-return';
 import { getMetricDimensions } from '@/lib/perf/env-tags';
 import { usePageReady } from '@/lib/perf/page-ready';
 import { markPageCriticalVisual } from '@/lib/perf/page-tracker';
@@ -108,6 +110,8 @@ function ImagePlazaStudio({ conversationId }: { conversationId: string }) {
   const router = useRouter();
   const search = useSearchParams();
   const creatorReturn = parseCreatorCoverReturn(search.get('creator_return'));
+  // 从创作页卡片进来的回创作页，其余回影像广场；封面流程的 creator_return 优先
+  const [studioReturn] = useState(readStudioReturn);
   const cover = useCreateCreatorCoverMutation();
   const coverRequests = useRef<Record<string, string>>({});
   const coverBusy = useRef(false);
@@ -229,7 +233,7 @@ function ImagePlazaStudio({ conversationId }: { conversationId: string }) {
     data?.snapshot && 'input_mode' in data.snapshot ? data.snapshot.prompt : ''
   );
   const [mediaMode, setMediaMode] = useState<'image' | 'video'>('image');
-  const [modelId, setModelId] = useState('seedream-v5-pro');
+  const [modelId, setModelId] = useState('');
   const [aspectRatio, setAspectRatio] = useState<ImagePlazaAspectRatio>('2:3');
   const [resolution, setResolution] = useState<'1K' | '2K' | 'fixed'>('1K');
   const [mode, setMode] = useState<ImagePlazaMode>('t2i');
@@ -253,8 +257,8 @@ function ImagePlazaStudio({ conversationId }: { conversationId: string }) {
   const [submittingSource, setSubmittingSource] = useState<string | null>(null);
   const [videoReferenceSourceId, setVideoReferenceSourceId] = useState<string | null>(null);
   const returnToGallery = useCallback(
-    () => router.push(creatorReturn ?? '/create', { scroll: false }),
-    [router, creatorReturn]
+    () => router.push(creatorReturn ?? studioReturn ?? '/create', { scroll: false }),
+    [router, creatorReturn, studioReturn]
   );
   const selectAsCover = async (artifact: ImagePlazaArtifact) => {
     if (!creatorReturn || coverBusy.current) return;
@@ -305,7 +309,7 @@ function ImagePlazaStudio({ conversationId }: { conversationId: string }) {
     const imageSnapshot = snapshot && 'mode' in snapshot ? snapshot : null;
     const target =
       models.find((item) => item.id === imageSnapshot?.model_id) ??
-      models.find((item) => item.id === 'seedream-v5-pro') ??
+      models.find((item) => item.id === config.data?.default_model_id) ??
       models[0];
     if (!target) return;
     setModelId(target.id);
@@ -364,7 +368,14 @@ function ImagePlazaStudio({ conversationId }: { conversationId: string }) {
     setInitialized(true);
     // resetVideoSettings only writes local state and intentionally follows the fetched catalogs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, initialized, models, videoModels, config.data?.default_video_model_id]);
+  }, [
+    data,
+    initialized,
+    models,
+    videoModels,
+    config.data?.default_model_id,
+    config.data?.default_video_model_id,
+  ]);
 
   useEffect(() => {
     if (!initialized || !model) return;
@@ -647,10 +658,13 @@ function ImagePlazaStudio({ conversationId }: { conversationId: string }) {
 
   const chooseReference = async (file?: File) => {
     if (!file || !model) return;
+    // 默认模型（Anime）不支持参考图：选了图就换到支持图生图的模型继续
+    const referenceModel =
+      mediaMode === 'image' && !model.supports_i2i ? referenceCapableModel(models) : undefined;
     const referenceAllowed =
       mediaMode === 'video'
         ? Boolean(videoModel && videoModel.image_input !== 'none')
-        : model.supports_i2i;
+        : model.supports_i2i || Boolean(referenceModel);
     if (!referenceAllowed) {
       showNotice(mediaMode === 'video' ? '当前视频模型不支持参考图' : UNSUPPORTED_REFERENCE_NOTICE);
       return;
@@ -659,6 +673,10 @@ function ImagePlazaStudio({ conversationId }: { conversationId: string }) {
     try {
       validateImagePlazaReference(file);
       const preview = URL.createObjectURL(file);
+      if (referenceModel) {
+        selectModel(referenceModel);
+        showNotice(`已换成 ${referenceModel.name}`);
+      }
       clearReference();
       token = ++uploadToken.current;
       localUrl.current = preview;
@@ -812,7 +830,7 @@ function ImagePlazaStudio({ conversationId }: { conversationId: string }) {
           <button
             type="button"
             onClick={returnToGallery}
-            aria-label={creatorReturn ? '返回角色编辑' : '返回影像广场'}
+            aria-label={creatorReturn ? '返回角色编辑' : studioReturn ? '返回创作' : '返回影像广场'}
             className="grid size-11 shrink-0 place-items-center rounded-full bg-card ring-1 ring-border"
           >
             <ArrowLeft className="size-5" aria-hidden />
@@ -1119,7 +1137,7 @@ function ImagePlazaStudio({ conversationId }: { conversationId: string }) {
               supportsReference={
                 mediaMode === 'video'
                   ? Boolean(videoModel && videoModel.image_input !== 'none')
-                  : model.supports_i2i
+                  : model.supports_i2i || Boolean(referenceCapableModel(models))
               }
               onChoose={chooseReference}
               onNotice={showNotice}

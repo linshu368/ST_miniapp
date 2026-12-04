@@ -105,7 +105,11 @@ export type ConversationErrorCode =
   | 'message_change_not_allowed'
   | 'message_change_conflict'
   | 'upstream_error'
-  | 'upstream_timeout';
+  | 'upstream_timeout'
+  /** 403：Web 游客聊满 5 轮或生成满 10 次，要注册后再聊 */
+  | 'guest_turn_limit'
+  /** 503：游客只能用免费模型，免费模型此刻不可用（栏目关闭/下架），请他注册 */
+  | 'guest_chat_unavailable';
 
 // ==== POST /api/v1/conversations ====
 

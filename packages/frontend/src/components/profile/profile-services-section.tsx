@@ -32,6 +32,7 @@ export function ProfileServicesSection() {
   const previousCommunityStatus = useRef(communityEntry.data?.claim_status);
   const [communityOpen, setCommunityOpen] = useState(false);
   const [communitySheetMounted, setCommunitySheetMounted] = useState(false);
+  // Web 端邀请/社群若要求 Telegram，用策略 reason 提示；纯 TG 端不会落到 redirect_telegram。
   const telegramRequiredNotice =
     (inviteFeature.state === 'redirect_telegram' ? inviteFeature.reason : undefined) ??
     (communityFeature.state === 'redirect_telegram' ? communityFeature.reason : undefined);

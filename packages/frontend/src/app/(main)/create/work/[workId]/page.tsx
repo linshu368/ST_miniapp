@@ -10,6 +10,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTelegramBackButton } from '@/lib/telegram';
 import { ApiClientError } from '@/lib/api/client';
+import { isTelegramHost } from '@/lib/auth/session';
 import {
   useCreateImagePlazaConversationMutation,
   useImagePlazaWorkQuery,
@@ -50,7 +51,9 @@ function ImagePlazaWorkDetail({ workId }: { workId: string }) {
             {query.error instanceof ApiClientError && query.error.status === 404
               ? '作品不存在或已下架'
               : query.error instanceof ApiClientError && [401, 403].includes(query.error.status)
-                ? '这里暂时打不开，从小程序重新进来试试'
+                ? isTelegramHost()
+                  ? '这里暂时打不开，从小程序重新进来试试'
+                  : '登录已过期，请重新登录'
                 : '作品加载失败，请重试'}
           </p>
           <button type="button" onClick={() => void query.refetch()} className="text-primary">

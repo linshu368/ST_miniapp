@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/app/index.md", "reason": "后端分层与 Prisma/Supabase 访问边界"}
+{"file": ".trellis/spec/backend/app/modules/infrastructure/runtime-data-security.md", "reason": "运行时配置、数据访问与 REST 等待观测的现状"}
+{"file": ".trellis/spec/backend/app/modules/business/conversation-generation.md", "reason": "对话准备阶段的读取与失败语义"}
+{"file": ".trellis/tasks/12-04-chat-prep-direct-db/design.md", "reason": "本任务设计"}

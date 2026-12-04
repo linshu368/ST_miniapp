@@ -89,7 +89,14 @@ tables:
     owner: backend/src/features/product-auth
     status: active
     keep: [digest, user_id, subject, method, credential_version, created_at, expires_at, revoked_at]
-    note: 产品 Cookie 仅存 SHA256；邮箱 subject 与 Telegram 原 UUID 独立。七天有效、终态保留七天、每账号最多十个有效会话，启用后按小时限量清理；未远端执行。
+    note: 产品 Cookie 仅存 SHA256；邮箱 subject 与 Telegram 原 UUID 独立。30 天有效、打开 App 时每天最多顺延一次（renew_product_session，MIGRATION 20261204）、同一次登录最长一年；终态保留七天、每账号最多十个有效会话，按小时限量清理。method 另有 guest（Web 游客临时身份，subject 必须为空、不续期，MIGRATION 20261205）；邮箱登录带游客摘要时同一事务内撤销游客会话。
+
+  app_core.guest_identities:
+    nature: S
+    owner: backend/src/features/product-auth
+    status: active
+    keep: [user_id, created_at, claimed_at, claimed_by]
+    note: Web 游客先聊（MIGRATION 20261205）。选「先以游客身份聊聊」时由 app_core.issue_guest_session 建 users 行（tg_id 空、无注册星尘）+ 本行 + guest 会话，北京时间每天全站上限 600 个。邮箱登录带游客摘要时由 issue_email_session 认领：新邮箱直接用游客 UUID 并把 users.created_at 改为注册时刻；已有账号经 experience.move_guest_conversations 把对话、记忆与状态快照搬过去（不合并、不搬钱包）。未认领的暂不清理（2026-12-04 用户定）。仅 service_role 经函数访问，RLS 开、表权限全收。
 
   app_core.email_credential_states:
     nature: S
@@ -133,7 +140,7 @@ tables:
         created_at,
         updated_at,
       ]
-    note: 身份与资料。TG 建号走 app_core.ensure_user；邮箱经 issue_email_session 事务建号，tg_id nullable 的 20261129 迁移待 TEST。TG 资料经 app_core.refresh_user_profile，Web 会话不覆盖 TG 资料或补写 Mini App 归因。归因在 traffic.user_attributions、轮数在 experience.user_chat_stats。
+    note: 身份与资料。TG 建号走 app_core.ensure_user；邮箱经 issue_email_session 事务建号，tg_id nullable 的 20261129 迁移待 TEST。TG 资料经 app_core.refresh_user_profile，Web 会话不覆盖 TG 资料或补写 Mini App 归因。Web 游客经 issue_guest_session 建号（tg_id 空，见 app_core.guest_identities），认领时 created_at 改为注册时刻，新人试用从注册起算。归因在 traffic.user_attributions、轮数在 experience.user_chat_stats。
 
   app_core.miniapp_user_settings:
     nature: S

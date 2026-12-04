@@ -10,7 +10,8 @@ import { observation } from './observability/runtime.js';
  * 与兜底——version 字段就是给缓存判活用的（见 shouldReuseCatalogCache）。
  */
 
-import { getDomainDb } from '../lib/supabase.js';
+import { untilAborted } from '../lib/abort.js';
+import { prisma } from '../lib/db.js';
 import { z } from 'zod';
 import { config } from './config.js';
 import { productOrigins, webPaymentPreset } from './web-config-validation.js';
@@ -228,8 +229,20 @@ export interface RuntimeConfigEntry {
   version: number;
 }
 
-const SELECT_COLUMNS = 'key,value,text_value,version';
+const SELECT_COLUMNS = { key: true, value: true, text_value: true, version: true } as const;
 const HOT_READ_TIMEOUT_MS = 5_000;
+
+/**
+ * 配置几乎每个请求都要读，走 Prisma 直连而不是 Supabase REST：
+ * REST 经过 Cloudflare，链路劣化时每次往返多约 0.3s（详见 lib/db.ts queryRestShapedRows）。
+ */
+function readConfigRows(keys: readonly string[], signal?: AbortSignal) {
+  const work = prisma.miniappRuntimeConfig.findMany({
+    where: { key: { in: [...keys] } },
+    select: SELECT_COLUMNS,
+  });
+  return signal ? untilAborted(work, signal) : work;
+}
 const entryInflight = new Map<string, Promise<RuntimeConfigEntry | null>>();
 const entriesInflight = new Map<string, Promise<Map<string, RuntimeConfigEntry>>>();
 
@@ -264,14 +277,13 @@ export async function fetchRuntimeConfigEntryStrict(
   key: string,
   signal?: AbortSignal
 ): Promise<RuntimeConfigEntry | null> {
-  const db = getDomainDb('app_core');
-  const request = db.from('runtime_config').select(SELECT_COLUMNS).eq('key', key);
-  const bounded = signal ? request.abortSignal(signal) : request;
-  const { data, error } = await bounded.maybeSingle();
-
-  if (error) throw new RuntimeConfigReadError(key, error);
-  if (!data) return null;
-  return toEntry(data);
+  let rows: Awaited<ReturnType<typeof readConfigRows>>;
+  try {
+    rows = await readConfigRows([key], signal);
+  } catch (error) {
+    throw new RuntimeConfigReadError(key, error);
+  }
+  return rows[0] ? toEntry(rows[0]) : null;
 }
 
 export async function fetchRuntimeConfigEntry(
@@ -297,12 +309,10 @@ async function fetchRuntimeConfigEntryDirect(
   key: string,
   signal?: AbortSignal
 ): Promise<RuntimeConfigEntry | null> {
-  const db = getDomainDb('app_core');
-  const request = db.from('runtime_config').select(SELECT_COLUMNS).eq('key', key);
-  const bounded = signal ? request.abortSignal(signal) : request;
-  const { data, error } = await bounded.maybeSingle();
-
-  if (error) {
+  try {
+    const [row] = await readConfigRows([key], signal);
+    return row ? toEntry(row) : null;
+  } catch (error) {
     observation.emit(
       'config.read_failed',
       'config.config',
@@ -311,8 +321,6 @@ async function fetchRuntimeConfigEntryDirect(
     );
     return null;
   }
-  if (!data) return null;
-  return toEntry(data);
 }
 
 /**
@@ -378,14 +386,10 @@ async function fetchRuntimeConfigEntriesDirect(
   keys: readonly string[],
   signal: AbortSignal
 ): Promise<Map<string, RuntimeConfigEntry>> {
-  const db = getDomainDb('app_core');
-  const { data, error } = await db
-    .from('runtime_config')
-    .select(SELECT_COLUMNS)
-    .in('key', keys)
-    .abortSignal(signal);
-
-  if (error) {
+  let rows: Awaited<ReturnType<typeof readConfigRows>>;
+  try {
+    rows = await readConfigRows(keys, signal);
+  } catch (error) {
     observation.emit(
       'config.batch_read_failed',
       'config.config',
@@ -394,13 +398,7 @@ async function fetchRuntimeConfigEntriesDirect(
     );
     return new Map();
   }
-
-  const entries = new Map<string, RuntimeConfigEntry>();
-  for (const row of data ?? []) {
-    if (typeof row.key !== 'string') continue;
-    entries.set(row.key, toEntry(row));
-  }
-  return entries;
+  return new Map(rows.map((row) => [row.key, toEntry(row)]));
 }
 
 /** 测试与显式恢复入口；只清理在途引用，不缓存任何配置结果。 */

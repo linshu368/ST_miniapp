@@ -2,6 +2,8 @@
 // 见 migration 20261117_db_reorg_p3b2_user_profile.sql。偏好在 app_core.user_preferences。
 
 import { normalizeTelegramAvatarUrl } from '@miniapp/shared';
+import { Prisma } from '@prisma/client';
+import { queryRestShapedRows } from '../../lib/db.js';
 import { getDomainDb } from '../../lib/supabase.js';
 import type { TelegramUser } from '../../middleware/auth.js';
 
@@ -54,15 +56,16 @@ export class UserProfileRepository {
     return (data as UserProfile | null) ?? null;
   }
 
+  /** 每轮对话准备阶段都要读：走直连，不受 Cloudflare 链路劣化影响（见 lib/db.ts）。 */
   async readNames(userId: string): Promise<UserProfileNames | null> {
-    const { data, error } = await this.db
-      .from('users')
-      .select('display_name, tg_first_name, tg_username')
-      .eq('id', userId)
-      .abortSignal(AbortSignal.timeout(PROFILE_TIMEOUT_MS))
-      .maybeSingle();
-    if (error) throw new Error(`查询用户昵称失败：${error.message}`, { cause: error });
-    return (data as UserProfileNames | null) ?? null;
+    const rows = await queryRestShapedRows<UserProfileNames>(
+      Prisma.sql`select display_name, tg_first_name, tg_username
+        from app_core.users where id = ${userId}::uuid`,
+      AbortSignal.timeout(PROFILE_TIMEOUT_MS)
+    ).catch((error: unknown) => {
+      throw new Error(`查询用户昵称失败：${(error as Error).message}`, { cause: error });
+    });
+    return rows[0] ?? null;
   }
 
   async update(userId: string, fields: EditableUserProfile): Promise<void> {

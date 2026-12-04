@@ -15,6 +15,15 @@ const database = vi.hoisted(() => ({
   instructions: vi.fn(),
 }));
 vi.mock('../../lib/supabase.js', () => ({ getDomainDb: () => database }));
+// 偏好与昵称的热路径读取走直连：按 SQL 里的表名记一次 from，再复用同一个 read 桩。
+vi.mock('../../lib/db.js', () => ({
+  queryRestShapedRows: async (query: { sql: string }) => {
+    database.from(/from app_core\.(\w+)/.exec(query.sql)?.[1]);
+    const { data, error } = await database.read();
+    if (error) throw error;
+    return data ? [data] : [];
+  },
+}));
 vi.mock('../../features/engine/platform-instructions.js', () => ({
   fetchPlatformInstructions: database.instructions,
   toPublicWordCountTiersFromEngine: () => ({

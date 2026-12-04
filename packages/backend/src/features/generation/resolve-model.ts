@@ -12,6 +12,7 @@
 
 import {
   DEFAULT_FIRST_TOKEN_TIMEOUT_MS,
+  DEFAULT_FREE_ZONE_MODEL_ID,
   DEFAULT_FIRST_TOKEN_DEADLINE_MS,
   DEFAULT_FALLBACK_TOKEN_TIMEOUT_MS,
   DEFAULT_FIRST_TOKEN_TIMEOUT_RATE_TARGET,
@@ -41,6 +42,7 @@ import { createLogger } from '../../lib/logger.js';
 import { VipStatusService } from '../vip/vip-status.js';
 import { resolveTextModelSelection } from './text-billing.js';
 import type { ResolvedModel } from './types.js';
+import { ConversationRepositoryError } from '../../infrastructure/repositories/conversation-errors.js';
 
 let userSettingsRepository: MiniappUserSettingsRepository | null = null;
 let vipStatusService: VipStatusService | null = null;
@@ -92,9 +94,13 @@ export async function resolveModelForUser(
     catalogSnapshot?: Awaited<ReturnType<typeof fetchModelCatalogSnapshot>>;
     /** 畅聊范围限自创卡时要判断这张卡是不是用户自己的 */
     characterId?: string | null;
+    /** Web 游客：固定免费模型，不看设置、不进实验、不写回 */
+    guest?: boolean;
   }
 ): Promise<ResolvedModel> {
   const log = createLogger('generation');
+  if (preparation?.guest)
+    return resolveGuestModel(userId, preparation.characterId ?? null, preparation.catalogSnapshot);
   const [storedModelId, snapshot, entitlement] = await Promise.all([
     preparation ? preparation.selectedModelId : userSettings().getSelectedModelId(userId),
     preparation?.catalogSnapshot ?? fetchModelCatalogSnapshot(),
@@ -172,6 +178,55 @@ export async function resolveModelForUser(
     },
     ...freeZoneSwitch,
   };
+}
+
+const NO_ENTITLEMENT: ResolvedModel['entitlement'] = { active: false, validUntil: null };
+
+/**
+ * Web 游客只用畅聊基准免费模型（2026-12-04 用户定）。按「刚注册」判定开放，
+ * 不读注册时间与实验分组（游客不进 12-03 实验），也不写用户设置。
+ * 免费模型不可用（栏目关闭/下架/用满且无同系列可换）时拒绝本轮，绝不落到付费模型上扣费。
+ */
+async function resolveGuestModel(
+  userId: string,
+  characterId: string | null,
+  catalogSnapshot: Awaited<ReturnType<typeof fetchModelCatalogSnapshot>> | undefined
+): Promise<ResolvedModel> {
+  const snapshot = catalogSnapshot ?? (await fetchModelCatalogSnapshot());
+  // 「刚注册」与判定时刻必须是同一个时间点：注册时间哪怕晚 1 毫秒，新人试用就算还没开始，栏目判成关闭。
+  const now = new Date();
+  const settled = await settleFreeZoneSelection({
+    persistedModelId: DEFAULT_FREE_ZONE_MODEL_ID,
+    userId,
+    characterId,
+    catalog: snapshot.catalog,
+    now,
+    loadFacts: () =>
+      Promise.resolve({
+        createdAt: now.toISOString(),
+        vipValidUntil: null,
+        lastVipGrantAt: null,
+      }),
+    loadUsage: createFreeZoneUsageLoader(userId),
+  });
+  if (!settled.usable) {
+    createLogger('generation').biz.warn(
+      {
+        event: 'free_zone.guest_unavailable',
+        userId,
+        reason: settled.replacement?.reason ?? 'not_free',
+      },
+      '游客免费模型不可用，请他注册'
+    );
+    throw new ConversationRepositoryError('guest_chat_unavailable', '游客免费模型不可用');
+  }
+  return buildFreeZoneResolvedModel({
+    listed: settled.usable.listed,
+    zone: settled.usable.snapshot,
+    catalogSnapshot: snapshot,
+    pricing: await getPricingConfig(),
+    entitlement: NO_ENTITLEMENT,
+  });
 }
 
 /** 用满上限换掉的那一轮，回复下轻提示一句；下架、关闭换掉的不提示 */

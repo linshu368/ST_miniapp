@@ -1,5 +1,34 @@
 # Web/H5 接入与验收
 
+## 游客先聊 5 轮（第二步，2026-12-04 规划）
+
+游客点「开始对话」：注册抽屉下方多一行「先以游客身份聊聊」。选了就建一个**游客临时身份**直接进对话；所有角色合计 5 轮（重新生成不算轮，但总生成最多 10 次），5 轮内不再弹。第 6 句被拦，弹只能注册的抽屉（标题「已经聊了 5 轮」），打的字保留；注册/登录整页刷新后回到原对话自动发出。只看不聊的游客不建身份；Telegram 小程序不变。
+
+- **身份**：`POST /api/auth/guest` 调 `app_core.issue_guest_session` 建 `users` 行（tg_id 空、无注册星尘）+ `app_core.guest_identities` + method=`guest` 的会话（同一个 `__Host-st_session` Cookie）。已有有效会话就复用，不重复建。北京时间每天全站最多 600 个，满了回 429 `GUEST_CAPACITY`（抽屉换成一句"今天游客名额满了"）。**不做 IP 限制**（用户定）。
+- **接口边界**：游客会话只在路由 `config: { guestChat: true }` 的接口生效：会话检查、对话建/列/分组/详情、发消息、重新生成、取消、首字回执、读生成设置。其余必须登录的接口回 403 `ACCOUNT_REQUIRED`，可选登录的公开读把游客当匿名，业务代码见不到游客身份。前端守卫（`guest-guard.ts`）按同一清单放行；点赞、分支、改消息、模型/设置写入等仍弹注册。
+- **额度与模型**：发送前按 `chat_history` 数收到回复的 (会话, 轮次)（上游失败的不算轮）与全部行数（失败重试也算生成），满了回 403 `guest_turn_limit`；游客强制关思考，模型固定畅聊基准 `free-gemini-3-flash-preview`，按"刚注册"判定开放、不读注册时间与实验分组（不进 12-03 实验）、不写设置；免费模型不可用回 503 `guest_chat_unavailable`，**绝不落到付费模型**。
+- **认领**：邮箱验证码/密码登录时带上本机游客 Cookie，`issue_email_session` 在同一事务里处理：新邮箱直接用游客 UUID 当账号并把注册时间改为现在（畅聊试用从注册起算）；已登录过的老账号把游客的对话、记忆与状态快照搬过去（作为新对话，不合并、不搬钱包）。随后撤销游客会话。重复认领只生效一次；游客 Cookie 过期或已认领按普通登录处理。Telegram 登录不认领（Web 端 Telegram 登录当前未开放）。
+- **日志**：`auth.guest.session`（issued / reused / capacity）、`auth.guest.claimed`（claim_new / merge_existing）、`conversation.guest.limit_reached`、`free_zone.guest_unavailable`。
+- **验证**：`bash scripts/test-web-guest-chat-migration.sh`（一次性 PG17：签发与名额、读取、新邮箱认领、老账号搬迁、重复认领、旧四参数调用、两次执行、替换前函数与生产 md5 一致）；`pnpm test:ui:web --grep 游客先聊`（选游客→5 轮→第 6 句本地拦下→注册后原对话自动发出，390/320px）。模拟页面不能证明真实模型、真实邮件与 P95。
+- **发布顺序**：迁移（TEST → 生产，一次一个文件）→ 后端 → Web。迁移只加不删：旧四参数 `issue_email_session` 由新五参数版本替代，旧后端照常可用（第五参数有默认值）。回滚：回退 Web 即恢复"开始对话就弹注册"；后端新接口无人调用即无影响；数据库函数可前向修复，游客数据量小可保留。
+
+## 游客先逛 + 邮箱验证码登录（2026-12-04）
+
+替代下方 11-29 的「邮箱三入口」流程（旧的填密码注册、找回密码、单独验证邮箱接口和表单已删除）。
+
+- **游客**：Web 没登录不再跳登录页。公开内容照常看：角色列表/详情/点赞数/评论、作者页、小说书单/详情/章节（付费书按试读）、影像作品流/详情/已分享视频播放、心愿墙、会员价格。「我的」「对话」是游客版，私人页（订单、充值、创作空间、聊天等直链）显示"登录后查看"。后端这些读接口改为 `optionalProductAuth`；需要用户参数的读 RPC 用永远对不上真人的匿名观察者 ID（`lib/viewer.ts`），写接口全部仍要登录。
+- **前端请求守卫**（`lib/api/guest-guard.ts`）：游客时公开读照常发；其他读和后台写（推荐曝光、阅读进度、时长上报等）不发、静默失败；用户操作（点赞、收藏、评论、开始对话、开通等）不发并弹登录抽屉。
+- **登录**：新老用户同一个入口，邮箱 → 6 位验证码 → 登录（新邮箱自动建号）；下方小字「用密码登录」。`POST /api/auth/email/code {email, purpose:'signin'}`：已确认账号走 Supabase Magic Link 模板发登录码，新邮箱/未确认账号建未确认身份后走 Confirm signup 模板发注册码；保留邮箱、非产品账号、密码修改中的账号回"已受理"但不发信。`POST /api/auth/email/signin {email, token}` 校验后签发 30 天会话。
+- **设置密码**：「我的」邮箱账号的「设置密码」，`POST /api/auth/email/password`，规则至少 6 位、字母和数字都要有（用户定，不加别的要求）；沿用版本栅栏，改完撤销其他设备、本机重签。
+- **退出登录**留在「我的」（游客版）。会话检查遇到失效 Cookie 时顺手清掉，避免坏 Cookie 让游客读接口全部 401。
+
+**生产上线前必须先做**（Supabase 控制台，生产项目；本仓库同步工具只允许 TEST）：
+
+1. Authentication → Emails：把 Confirm signup、Magic Link 两个模板的主题和正文换成 `node ops/auth-email/sync.mjs --preview` 生成的版本（两个主题都是「【秘境】你的登录验证码」，正文只有验证码、没有按钮）。旧模板里写的是"填写邮箱、密码和验证码"，Magic Link 只有链接没有验证码，不换的话老用户收不到可输入的码。
+2. Authentication → Providers → Email：Email OTP Length 必须是 6（前端是 6 格）；Minimum password length 不高于 6、Password requirements 选无（否则「设置密码」会被 Supabase 拒绝）。
+
+发布顺序：后端 → 生产邮件模板/设置 → Web。回滚：回退 Web 即恢复登录墙；后端新接口无人调用即无影响。
+
 ## 注册验证码表单发布（2026-11-29）
 
 用户反馈线上仍无验证码输入框及60秒发送按钮。核对Vercel实况：此前 `dpl_8udFLWwfN9ywHYTQurkBqb9y1B5R` 使用旧提交 `5f7b2b03`，域名/API切换没有带上新版表单；不是输入框条件隐藏。当前分支与远端均为 `88f841e3b5eb2422bbb717bbadb3909dfdbdfd0a`，本轮直接部署该明确提交，无产品代码变更、Git提交/push或数据库迁移。

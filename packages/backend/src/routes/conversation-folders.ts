@@ -114,7 +114,8 @@ export function registerConversationGroups(
   // @frontend-ready: true
   app.get(
     '/api/v1/conversations/groups',
-    { preHandler: [requireProductAuth] },
+    // 游客的「对话」页也要列出自己聊过的（只读）。
+    { preHandler: [requireProductAuth], config: { guestChat: true } },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
       const query = request.query as Record<string, string | undefined>;

@@ -95,6 +95,8 @@ export interface RunConversationTurnInput {
   requestId?: string;
   thinkingEnabled?: boolean;
   firstTokenMeasurement?: 'client_committed_v4';
+  /** Web 游客：模型固定免费 Gemini，见 resolve-model 的 resolveGuestModel */
+  guest?: boolean;
 }
 
 export const CONVERSATION_PREPARATION_TIMEOUT_MS = DEFAULT_FIRST_TOKEN_DEADLINE_MS;
@@ -180,6 +182,7 @@ export async function runConversationTurn(
     personas: userPersonas(),
     history: historyRecords(),
     log,
+    guest: input.guest,
   });
 
   // ── 落库：一轮一个 chat_history revision ─────────────────────────────────

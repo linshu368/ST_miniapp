@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   denied: false,
+  guest: false,
   exists: vi.fn(),
   social: vi.fn(),
   socials: vi.fn(),
@@ -17,9 +18,11 @@ const userId = '22222222-2222-4222-8222-222222222222';
 const commentId = '33333333-3333-4333-8333-333333333333';
 vi.mock('../middleware/auth.js', () => ({
   requireTelegramAuth: async (request: FastifyRequest, reply: FastifyReply) => {
-    if (mocks.denied) return reply.code(401).send({ error: 'unauthorized' });
+    if (mocks.denied || !request.headers['x-init-data'])
+      return reply.code(401).send({ error: 'unauthorized' });
     request.user = { id: 123, first_name: 'fixture' };
   },
+  optionalTelegramAuth: async () => undefined,
 }));
 vi.mock('../lib/user.js', () => ({ getOrCreateDbUser: async () => ({ id: userId }) }));
 vi.mock('../lib/logger.js', () => ({
@@ -42,6 +45,7 @@ vi.mock('../features/character-social/repository.js', async (original) => {
   };
 });
 import routes from './character-social.js';
+import { ANONYMOUS_VIEWER_ID } from '../lib/viewer.js';
 import {
   decodeCharacterCommentCursor,
   toCharacterComment,
@@ -50,6 +54,7 @@ import {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.denied = false;
+  mocks.guest = false;
   mocks.exists.mockResolvedValue(true);
   mocks.social.mockResolvedValue({
     liked: false,
@@ -77,7 +82,9 @@ async function request(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, 
   const app = Fastify();
   await app.register(routes);
   try {
-    return await app.inject({ method, url: path, payload });
+    // 默认带登录凭据；guest 模拟 Web 游客（没有任何凭据）。
+    const headers = mocks.guest ? {} : { 'x-init-data': 'fixture' };
+    return await app.inject({ method, url: path, payload, headers });
   } finally {
     await app.close();
   }
@@ -160,12 +167,31 @@ describe('character batch and reporting boundaries', () => {
     }
     expect((await request('GET', '/api/characters/social')).statusCode).toBe(400);
   });
-  it('requires auth for public counts, and reports using the authenticated viewer only', async () => {
+  it('lets guests read counts and comments as the anonymous viewer, but never write', async () => {
+    mocks.guest = true;
+    expect((await request('GET', `/api/characters/social?ids=${characterId}`)).statusCode).toBe(
+      200
+    );
+    expect(mocks.socials).toHaveBeenCalledWith([characterId], ANONYMOUS_VIEWER_ID);
+    expect((await request('GET', `${base}/social`)).statusCode).toBe(200);
+    expect(mocks.exists).toHaveBeenCalledWith(characterId, ANONYMOUS_VIEWER_ID);
+    expect((await request('GET', `${base}/comments`)).statusCode).toBe(200);
+    expect(mocks.comments).toHaveBeenCalledWith(characterId, ANONYMOUS_VIEWER_ID, null);
+    expect((await request('PUT', `${base}/like`, { liked: true })).statusCode).toBe(401);
+    expect(
+      (await request('POST', `${base}/comments`, { id: commentId, body: '节奏不错' })).statusCode
+    ).toBe(401);
+    expect(mocks.setLike).not.toHaveBeenCalled();
+    expect(mocks.createComment).not.toHaveBeenCalled();
+  });
+  it('rejects invalid credentials on public reads instead of downgrading to guest', async () => {
     mocks.denied = true;
     expect((await request('GET', `/api/characters/social?ids=${characterId}`)).statusCode).toBe(
       401
     );
-    mocks.denied = false;
+    expect(mocks.socials).not.toHaveBeenCalled();
+  });
+  it('reports using the authenticated viewer only', async () => {
     expect(
       (
         await request('POST', `${base}/comments/${commentId}/report`, {

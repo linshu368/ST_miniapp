@@ -1,8 +1,17 @@
 import Fastify from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ read: vi.fn(), telegram: vi.fn(), revoke: vi.fn() }));
-vi.mock('./repository.js', () => ({ readProductSession: mocks.read, revokeSession: mocks.revoke }));
+const mocks = vi.hoisted(() => ({
+  read: vi.fn(),
+  telegram: vi.fn(),
+  revoke: vi.fn(),
+  renew: vi.fn(),
+}));
+vi.mock('./repository.js', () => ({
+  readProductSession: mocks.read,
+  revokeSession: mocks.revoke,
+  renewProductSession: mocks.renew,
+}));
 vi.mock('../../middleware/auth.js', () => ({
   requireTelegramAuth: mocks.telegram,
   optionalTelegramAuth: vi.fn(async () => {}),
@@ -21,6 +30,7 @@ import {
   requireTelegramIdentity,
 } from '../../middleware/product-auth.js';
 import { sessionCookie } from './settings.js';
+import { clearRejectedSession, renewSessionOnUse } from './renewal.js';
 
 const cookie = `__Host-st_session=${'a'.repeat(43)}`;
 async function appFor(optional = false) {
@@ -144,7 +154,7 @@ describe('product identity guard', () => {
   });
   it('uses a host-only secure HttpOnly cookie and clears it with identical scope', () => {
     expect(sessionCookie('value')).toContain(
-      'Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=604800'
+      'Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000'
     );
     expect(sessionCookie('', true)).toContain('Max-Age=0');
     expect(sessionCookie('value')).not.toContain('Domain=');
@@ -183,6 +193,150 @@ describe('product identity guard', () => {
       expect((await app.inject({ url: '/telegram-only', headers: { cookie } })).statusCode).toBe(
         200
       );
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe('web guest chat identity', () => {
+  const guest = {
+    businessUserId: '10000000-0000-4000-8000-000000000009',
+    createdAt: '2026-12-04T00:00:00Z',
+    method: 'guest',
+  };
+  async function guestApp() {
+    const app = Fastify();
+    const handler = async (request: { user?: unknown }) => ({ user: request.user ?? null });
+    app.get('/chat', { preHandler: [requireProductAuth], config: { guestChat: true } }, handler);
+    app.get('/wallet', { preHandler: [requireProductAuth] }, handler);
+    app.get('/public', { preHandler: [optionalProductAuth] }, handler);
+    return app;
+  }
+  beforeEach(() => mocks.read.mockResolvedValue(guest));
+
+  it('lets a guest session reach only routes that declare guestChat', async () => {
+    const app = await guestApp();
+    try {
+      const chat = await app.inject({ url: '/chat', headers: { cookie } });
+      expect(chat.statusCode).toBe(200);
+      expect(chat.json().user).toMatchObject({ method: 'guest' });
+      const wallet = await app.inject({ url: '/wallet', headers: { cookie } });
+      expect(wallet.statusCode).toBe(403);
+      expect(wallet.json().error.code).toBe('ACCOUNT_REQUIRED');
+    } finally {
+      await app.close();
+    }
+  });
+  it('treats a guest as anonymous on optional public reads', async () => {
+    const app = await guestApp();
+    try {
+      const response = await app.inject({ url: '/public', headers: { cookie } });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({ user: null });
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe('session renewal on use', () => {
+  const value = 'a'.repeat(43);
+  async function renewApp(withCookie = true) {
+    const app = Fastify();
+    app.get('/session', async (request, reply) => {
+      await renewSessionOnUse(request, reply, withCookie ? value : undefined, 'email');
+      return { ok: true };
+    });
+    return app;
+  }
+  function maxAge(header: string | string[] | number | undefined): number {
+    return Number(/Max-Age=(\d+)/.exec(String(header))?.[1]);
+  }
+
+  it('re-issues the same cookie with the database expiry when the session was extended', async () => {
+    mocks.renew.mockResolvedValueOnce(new Date(Date.now() + 30 * 86_400_000).toISOString());
+    const app = await renewApp();
+    try {
+      const response = await app.inject('/session');
+      expect(response.statusCode).toBe(200);
+      expect(mocks.renew).toHaveBeenCalledWith(value, 'email');
+      expect(String(response.headers['set-cookie'])).toContain(`__Host-st_session=${value};`);
+      expect(String(response.headers['set-cookie'])).toContain('HttpOnly; Secure; SameSite=Lax');
+      expect(Math.abs(maxAge(response.headers['set-cookie']) - 30 * 86_400)).toBeLessThanOrEqual(2);
+    } finally {
+      await app.close();
+    }
+  });
+  it('keeps the cookie no longer than the one year cap returned by the database', async () => {
+    mocks.renew.mockResolvedValueOnce(new Date(Date.now() + 5 * 86_400_000).toISOString());
+    const app = await renewApp();
+    try {
+      const response = await app.inject('/session');
+      expect(Math.abs(maxAge(response.headers['set-cookie']) - 5 * 86_400)).toBeLessThanOrEqual(2);
+    } finally {
+      await app.close();
+    }
+  });
+  it('sends no cookie when the database did not extend, and skips requests without one', async () => {
+    mocks.renew.mockResolvedValueOnce(null);
+    const app = await renewApp();
+    const initDataApp = await renewApp(false);
+    try {
+      expect((await app.inject('/session')).headers['set-cookie']).toBeUndefined();
+      expect((await initDataApp.inject('/session')).headers['set-cookie']).toBeUndefined();
+      expect(mocks.renew).toHaveBeenCalledOnce();
+    } finally {
+      await app.close();
+      await initDataApp.close();
+    }
+  });
+  it('does not fail the session check when renewal is unavailable', async () => {
+    mocks.renew.mockRejectedValueOnce(
+      new ProductAuthError(503, 'AUTH_DEPENDENCY_UNAVAILABLE', '认证服务暂时不可用')
+    );
+    const app = await renewApp();
+    try {
+      const response = await app.inject('/session');
+      expect(response.statusCode).toBe(200);
+      expect(response.headers['set-cookie']).toBeUndefined();
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe('rejected session cookie cleanup', () => {
+  async function sessionApp() {
+    const app = Fastify();
+    app.get(
+      '/session',
+      { preHandler: [requireProductAuth], onSend: clearRejectedSession },
+      async (request) => ({ user: request.user ?? null })
+    );
+    return app;
+  }
+  it('clears a revoked or expired cookie so the browser can browse as a guest', async () => {
+    mocks.read.mockResolvedValueOnce(null);
+    const app = await sessionApp();
+    try {
+      const response = await app.inject({ url: '/session', headers: { cookie } });
+      expect(response.statusCode).toBe(401);
+      expect(String(response.headers['set-cookie'])).toContain('__Host-st_session=;');
+      expect(String(response.headers['set-cookie'])).toContain('Max-Age=0');
+    } finally {
+      await app.close();
+    }
+  });
+  it('leaves valid sessions and requests without a session cookie alone', async () => {
+    const app = await sessionApp();
+    try {
+      const ok = await app.inject({ url: '/session', headers: { cookie } });
+      expect(ok.statusCode).toBe(200);
+      expect(ok.headers['set-cookie']).toBeUndefined();
+      const none = await app.inject('/session');
+      expect(none.statusCode).toBe(401);
+      expect(none.headers['set-cookie']).toBeUndefined();
     } finally {
       await app.close();
     }

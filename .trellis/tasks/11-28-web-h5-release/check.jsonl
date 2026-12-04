@@ -1,0 +1,8 @@
+{"file":".trellis/tasks/11-28-web-h5-release/research/feature-matrix.md","reason":"检查 27 个既有路由和现有受限动作"}
+{"file":".trellis/tasks/11-28-web-h5-release/research/payment.md","reason":"核对真实回跳、并发通知和单次履约"}
+{"file":".trellis/spec/frontend/app/frontend-rules.md","reason":"核对前端验收、导航及服务端请求边界"}
+{"file":".trellis/spec/database/supabase/security-rls-and-grants.md","reason":"验证双账户隔离、权限和迁移恢复"}
+{"file":".trellis/spec/backend/app/logging-integration-planning.md","reason":"核对链路和脱敏验证"}
+{"file":"packages/ui-tests/README.md","reason":"复用本地现有固定场景并区分真实支付与媒体验证"}
+{"file": ".trellis/tasks/11-28-web-h5-release/research/account-boundary.md", "reason": "核对 Telegram 跨端账户、邮箱个人数据隔离及共用内容的 I1–I5 验收"}
+{"file": ".trellis/tasks/11-28-web-h5-release/research/responsive-ui.md", "reason": "按现有 UI 做 H5 与 PC 自适应并验收同一内容和操作"}

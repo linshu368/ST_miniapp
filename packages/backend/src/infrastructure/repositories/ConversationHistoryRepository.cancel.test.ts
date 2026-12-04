@@ -101,6 +101,21 @@ vi.mock('../../lib/supabase.js', () => ({
   }),
 }));
 
+// 残留回复的候选查询走直连（参数：session_id、截止时间）；认领与收尾仍走上面的假表。
+vi.mock('../../lib/db.js', () => ({
+  queryRestShapedRows: async (query: { values: unknown[] }) => {
+    const [sessionId, cutoff] = query.values as [string, string];
+    return state.rows
+      .filter(
+        (candidate) =>
+          candidate.session_id === sessionId &&
+          candidate.status === 'streaming' &&
+          candidate.created_at < cutoff
+      )
+      .map(({ id }) => ({ id }));
+  },
+}));
+
 const { ConversationHistoryRepository, toChatMessages } =
   await import('./ConversationHistoryRepository.js');
 function row(overrides: Partial<FixtureRow> = {}): FixtureRow {
