@@ -18,11 +18,19 @@ import {
 type Step = 'email' | 'code' | 'password';
 
 const primaryClass =
-  'mt-4 h-[52px] w-full rounded-full bg-primary text-base font-extrabold tracking-[0.08em] text-primary-foreground transition-opacity disabled:opacity-35';
+  'mt-1.5 h-[52px] w-full rounded-full bg-primary text-base font-extrabold tracking-[0.08em] text-primary-foreground transition-opacity disabled:opacity-35';
 const linkClass = 'font-semibold text-primary';
 
 function messageOf(error: unknown, fallback: string): string {
   return error instanceof ApiClientError && error.message ? error.message : fallback;
+}
+
+function ErrorLine({ text }: { text: string }) {
+  return (
+    <p role="alert" className="mt-2.5 min-h-[18px] text-[13px] text-destructive">
+      {text}
+    </p>
+  );
 }
 
 /**
@@ -44,6 +52,72 @@ function useCountdown() {
   return [seconds, start] as const;
 }
 
+interface StepProps {
+  email: string;
+  setEmail: (value: string) => void;
+  done: () => void;
+  switchTo: (step: Step) => void;
+}
+
+/** 邮箱 + 密码（在「我的」里设过密码的人用）。 */
+function PasswordStep({ email, setEmail, done, switchTo }: StepProps) {
+  const [password, setPassword] = useState('');
+  const [show, setShow] = useState(false);
+  const [error, setError] = useState('');
+  const login = useEmailPasswordLogin();
+  const ready = isEmail(email) && password.length >= 6 && !login.isPending;
+  const submit = async () => {
+    if (!ready) return;
+    setError('');
+    try {
+      await login.mutateAsync({ email: email.trim(), password });
+      done();
+    } catch (err) {
+      setError(messageOf(err, '邮箱或密码不正确'));
+    }
+  };
+  return (
+    <form
+      data-sentry-mask
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+    >
+      <EmailField value={email} onChange={setEmail} autoFocus={!isEmail(email)} />
+      <AuthField>
+        <input
+          type={show ? 'text' : 'password'}
+          autoComplete="current-password"
+          maxLength={128}
+          placeholder="密码"
+          aria-label="密码"
+          value={password}
+          className={authInputClass}
+          onChange={(event) => setPassword(event.target.value)}
+        />
+        <button
+          type="button"
+          aria-label={show ? '隐藏密码' : '显示密码'}
+          className="grid size-10 place-items-center text-muted-foreground"
+          onClick={() => setShow((value) => !value)}
+        >
+          {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+        </button>
+      </AuthField>
+      <ErrorLine text={error} />
+      <button type="submit" className={primaryClass} disabled={!ready}>
+        {login.isPending ? '正在登录…' : '登录'}
+      </button>
+      <p className="mt-3.5 text-center text-[13px] text-muted-foreground">
+        <button type="button" className={linkClass} onClick={() => switchTo('email')}>
+          用验证码登录
+        </button>
+      </p>
+    </form>
+  );
+}
+
 /**
  * 邮箱 + 验证码登录（新邮箱即注册），下方小字可切换到邮箱 + 密码。
  * 成功后整页跳回 returnTo，丢掉游客时的页面状态。
@@ -51,25 +125,26 @@ function useCountdown() {
 export function EmailSigninForm({ returnTo }: { returnTo: string }) {
   const [step, setStep] = useState<Step>('email');
   const [email, setEmail] = useState(readLastEmail);
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
-  const [seconds, setSeconds] = useCountdown();
+  const [seconds, startCountdown] = useCountdown();
   const code = useEmailCode();
   const signin = useEmailSignin();
-  const passwordLogin = useEmailPasswordLogin();
 
   const done = () => {
     rememberEmail(email);
     finishAuthNavigation(returnTo);
+  };
+  const switchTo = (next: Step) => {
+    setError('');
+    setStep(next);
   };
   const sendCode = async () => {
     if (!isEmail(email) || code.isPending) return;
     setError('');
     try {
       const accepted = await code.mutateAsync({ email: email.trim(), purpose: 'signin' });
-      setSeconds(accepted.retryAfterSeconds);
+      startCountdown(accepted.retryAfterSeconds);
       setAttempt((value) => value + 1);
       setStep('code');
     } catch (err) {
@@ -86,20 +161,9 @@ export function EmailSigninForm({ returnTo }: { returnTo: string }) {
       setAttempt((value) => value + 1);
     }
   };
-  const loginWithPassword = async () => {
-    if (!isEmail(email) || password.length < 6 || passwordLogin.isPending) return;
-    setError('');
-    try {
-      await passwordLogin.mutateAsync({ email: email.trim(), password });
-      done();
-    } catch (err) {
-      setError(messageOf(err, '邮箱或密码不正确'));
-    }
-  };
-  const switchTo = (next: Step) => {
-    setError('');
-    setStep(next);
-  };
+
+  if (step === 'password')
+    return <PasswordStep email={email} setEmail={setEmail} done={done} switchTo={switchTo} />;
 
   if (step === 'code')
     return (
@@ -119,9 +183,7 @@ export function EmailSigninForm({ returnTo }: { returnTo: string }) {
           onComplete={(token) => void verify(token)}
           resetKey={attempt}
         />
-        <p role="alert" className="mt-2.5 min-h-[18px] text-[13px] text-destructive">
-          {error}
-        </p>
+        <ErrorLine text={error} />
         <div className="mt-3.5 flex justify-between text-[12.5px] text-muted-foreground">
           <span>没收到？看看垃圾邮件</span>
           <button
@@ -136,63 +198,13 @@ export function EmailSigninForm({ returnTo }: { returnTo: string }) {
       </div>
     );
 
-  if (step === 'password')
-    return (
-      <form
-        data-sentry-mask
-        onSubmit={(event) => {
-          event.preventDefault();
-          void loginWithPassword();
-        }}
-      >
-        <EmailField value={email} onChange={setEmail} autoFocus={!isEmail(email)} />
-        <AuthField>
-          <input
-            type={showPassword ? 'text' : 'password'}
-            autoComplete="current-password"
-            maxLength={128}
-            placeholder="密码"
-            aria-label="密码"
-            value={password}
-            className={authInputClass}
-            onChange={(event) => setPassword(event.target.value)}
-          />
-          <button
-            type="button"
-            aria-label={showPassword ? '隐藏密码' : '显示密码'}
-            className="grid size-10 place-items-center text-muted-foreground"
-            onClick={() => setShowPassword((value) => !value)}
-          >
-            {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-          </button>
-        </AuthField>
-        <p role="alert" className="mt-2.5 min-h-[18px] text-[13px] text-destructive">
-          {error}
-        </p>
-        <button
-          type="submit"
-          className={`${primaryClass} mt-1.5`}
-          disabled={!isEmail(email) || password.length < 6 || passwordLogin.isPending}
-        >
-          {passwordLogin.isPending ? '正在登录…' : '登录'}
-        </button>
-        <p className="mt-3.5 text-center text-[13px] text-muted-foreground">
-          <button type="button" className={linkClass} onClick={() => switchTo('email')}>
-            用验证码登录
-          </button>
-        </p>
-      </form>
-    );
-
   return (
     <div data-sentry-mask>
       <EmailField value={email} onChange={setEmail} onEnter={() => void sendCode()} autoFocus />
-      <p role="alert" className="mt-2.5 min-h-[18px] text-[13px] text-destructive">
-        {error}
-      </p>
+      <ErrorLine text={error} />
       <button
         type="button"
-        className={`${primaryClass} mt-1.5`}
+        className={primaryClass}
         disabled={!isEmail(email) || code.isPending}
         onClick={() => void sendCode()}
       >
@@ -202,11 +214,7 @@ export function EmailSigninForm({ returnTo }: { returnTo: string }) {
         已有账号也一样，输邮箱就能登录
       </p>
       <p className="mt-2 text-center text-[12.5px] text-muted-foreground">
-        <button
-          type="button"
-          className="underline-offset-2 hover:underline"
-          onClick={() => switchTo('password')}
-        >
+        <button type="button" onClick={() => switchTo('password')}>
           用密码登录
         </button>
       </p>
