@@ -1,0 +1,111 @@
+{
+  "id": "db-surface-attribution",
+  "name": "db-surface-attribution",
+  "title": "多端用户与模型调用成本来源端归属（users + llm_calls + chat_costs）",
+  "description": "为 app_core.users 增加 origin_surface，为 ops.llm_calls、analytics.llm_call_costs 及 analytics.chat_turn_costs / refresh_chat_costs 增加 client_surface 维度，支持多端统计与未来新端免改表扩展",
+  "status": "planning",
+  "dev_type": "feature",
+  "scope": "cross-layer",
+  "package": "backend",
+  "priority": "P2",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-12-05",
+  "completedAt": null,
+  "branch": "feat_web_android",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "docs/db/CONTRACT.md",
+    "docs/db/registry.yaml",
+    "packages/shared/migrations/README.md",
+    "packages/shared/migrations/20261117_db_reorg_p3a_user_attributions.sql",
+    "packages/shared/migrations/20261127_chat_cost_platform.sql",
+    "packages/shared/migrations/20261129_product_email_auth.sql",
+    "packages/shared/migrations/20261129_product_telegram_auth.sql",
+    "packages/shared/migrations/20261202_llm_call_costs_provider_name.sql",
+    "packages/shared/migrations/20261205_web_guest_chat.sql",
+    "packages/backend/src/platform/observability/business-context.ts",
+    "packages/backend/src/features/generation/call-ledger.ts",
+    "packages/backend/src/features/generation/panel-call-ledger.ts",
+    "packages/backend/src/features/generation/relay-call-ledger.ts",
+    "packages/backend/src/features/product-auth/repository.ts",
+    "packages/backend/src/lib/user.ts"
+  ],
+  "notes": "用户已确认：(1) analytics.llm_call_costs 历史行直接透出 NULL 不做 COALESCE；(2) analytics.chat_turn_costs 及 refresh_chat_costs 一并加 client_surface 维度。严格先库后码发布，当前仅完成规划未修改产品代码。",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "backend.infrastructure.runtime-data-security",
+        "backend.business.conversation-generation",
+        "shared.infrastructure.database-environment"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "仅在数据库增加可空/常量默认值的归属维度列，并在后端既有异步台账写入和建号 RPC 中附带已在内存 ALS 上下文里的 client_surface 字段；不新增客户端网络请求、不改变前端渲染路径、不增加请求主链路数据库往返，不影响 Android/iOS 页面加载与接口 P95。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "确认现有 LLM 台账写入失败日志（llm.call_record_failed、panel_llm_call.record_failed）及 HTTP 终态日志（operation.terminal）完整覆盖本次 client_surface / origin_surface 写入与降级路径"
+      ],
+      "integration_points": [
+        "packages/backend/src/features/generation/call-ledger.ts（recordLlmCall 复用现有 warn 日志 llm.call_record_failed）",
+        "packages/backend/src/features/generation/panel-call-ledger.ts（recordPanelLlmCall 复用现有 observation.emit panel_llm_call.record_failed）",
+        "packages/backend/src/features/generation/relay-call-ledger.ts（复用上游调用异常日志链路）",
+        "packages/backend/src/platform/observability/business-context.ts（复用 ALS 中已解析的 client_surface 与 auth_method）"
+      ],
+      "events": [
+        {
+          "event": "llm.call_record_failed",
+          "operation": "llm.call_record",
+          "levels": ["warn"],
+          "outcomes": ["failed"],
+          "fields": ["err", "historyId", "client_surface", "request_id", "trace_id"]
+        },
+        {
+          "event": "panel_llm_call.record_failed",
+          "operation": "panel_llm_call.record",
+          "levels": ["warn"],
+          "outcomes": ["failed"],
+          "fields": [
+            "provider",
+            "stage",
+            "error_code",
+            "duration_ms",
+            "client_surface",
+            "request_id",
+            "trace_id"
+          ]
+        }
+      ],
+      "failure_paths": [
+        "ALS 上下文缺失或 client_surface 格式非法时静默降级为 NULL 写入，不触发 DB CHECK 异常且不阻断对话",
+        "ops.llm_calls 台账写入失败或超时时继续走现有 warn 日志与观测事件降级路径，不影响主链路返回",
+        "建号 RPC 传入非法/缺失 origin_surface 时回退默认值（telegram/web），异常沿现有 HTTP 终态日志记录 { err }"
+      ],
+      "correlation": "复用现有 ALS ObservationContext（request_id、trace_id、span_id、client_surface、auth_method），无需新增关联字段",
+      "redaction": "client_surface 与 origin_surface 仅为低基数端标识（^[a-z][a-z0-9_]{1,31}$），不包含邮箱、Token、initData、IP 或任何 PII",
+      "alerting": "不新增告警规则与日志存储，复用现有 warn/error 日志与 Railway 排障检索",
+      "verification": [
+        "运行 pnpm lint:backend-logging 校验日志字段与结构合规",
+        "运行 backend generation/product-auth 相关测试验证降级路径不抛未捕获异常"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "纯后端与数据库归属维度扩展任务（users.origin_surface、ops.llm_calls/analytics 视图与汇总表的 client_surface），不新增或修改任何前端页面、路由、TabBar、认证交互或用户可见功能入口。"
+    }
+  }
+}
