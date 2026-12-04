@@ -27,7 +27,18 @@ describe('EditableModelCatalogSchema key_slot', () => {
           ],
         },
       ],
+      free_zone_models: [
+        {
+          id: 'free-apipaths-gemini-3-7-flash',
+          provider: 'apipaths',
+          provider_model_id: 'gemini-3.7-flash',
+          display_name: 'G',
+          family: 'gemini',
+          key_slot: 'secondary',
+        },
+      ],
     });
     expect(parsed.tiers[0]?.models[0]?.key_slot).toBe('secondary');
+    expect(parsed.free_zone_models[0]?.key_slot).toBe('secondary');
   });
 });
