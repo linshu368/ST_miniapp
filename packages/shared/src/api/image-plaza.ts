@@ -262,6 +262,8 @@ export type GetImagePlazaWorkData = z.infer<typeof GetImagePlazaWorkDataSchema>;
 export const GetImagePlazaConfigDataSchema = z.object({
   enabled: z.boolean(),
   models: z.array(ImagePlazaModelSchema),
+  /** 运营配置的默认图片模型；旧后端不返回时为 null，前端退回列表第一个 */
+  default_model_id: z.string().trim().min(1).max(80).nullable().default(null),
   video_models: z.array(VideoPlazaModelSchema).default([]),
   default_video_model_id: z.string().trim().min(1).max(80).nullable().default(null),
   tags: z.array(PublicImagePlazaTagSchema),
