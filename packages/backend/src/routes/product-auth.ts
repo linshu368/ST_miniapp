@@ -23,7 +23,7 @@ import {
   verifyEmail,
 } from '../features/product-auth/email.js';
 import { revokeSession } from '../features/product-auth/repository.js';
-import { renewSessionOnUse } from '../features/product-auth/renewal.js';
+import { clearRejectedSession, renewSessionOnUse } from '../features/product-auth/renewal.js';
 import { getProductAuthConfig } from '../platform/runtime-config.js';
 import { registerProductTelegramAuth } from './product-telegram-auth.js';
 import { oidcConfig } from '../features/product-auth/oidc.js';
@@ -58,7 +58,8 @@ export default async function productAuthRoutes(app: FastifyInstance) {
   );
   registerProductTelegramAuth(app);
   // @frontend-ready: true
-  app.get('/api/auth/session', { preHandler: [requireProductAuth] }, async (request, reply) => {
+  const sessionOptions = { preHandler: [requireProductAuth], onSend: clearRejectedSession };
+  app.get('/api/auth/session', sessionOptions, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', '请登录'));
     const user = await getOrCreateDbUser(request.user);
     const method = isEmailUser(request.user) ? 'email' : 'telegram';

@@ -30,7 +30,7 @@ import {
   requireTelegramIdentity,
 } from '../../middleware/product-auth.js';
 import { sessionCookie } from './settings.js';
-import { renewSessionOnUse } from './renewal.js';
+import { clearRejectedSession, renewSessionOnUse } from './renewal.js';
 
 const cookie = `__Host-st_session=${'a'.repeat(43)}`;
 async function appFor(optional = false) {
@@ -259,6 +259,43 @@ describe('session renewal on use', () => {
       const response = await app.inject('/session');
       expect(response.statusCode).toBe(200);
       expect(response.headers['set-cookie']).toBeUndefined();
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe('rejected session cookie cleanup', () => {
+  async function sessionApp() {
+    const app = Fastify();
+    app.get(
+      '/session',
+      { preHandler: [requireProductAuth], onSend: clearRejectedSession },
+      async (request) => ({ user: request.user ?? null })
+    );
+    return app;
+  }
+  it('clears a revoked or expired cookie so the browser can browse as a guest', async () => {
+    mocks.read.mockResolvedValueOnce(null);
+    const app = await sessionApp();
+    try {
+      const response = await app.inject({ url: '/session', headers: { cookie } });
+      expect(response.statusCode).toBe(401);
+      expect(String(response.headers['set-cookie'])).toContain('__Host-st_session=;');
+      expect(String(response.headers['set-cookie'])).toContain('Max-Age=0');
+    } finally {
+      await app.close();
+    }
+  });
+  it('leaves valid sessions and requests without a session cookie alone', async () => {
+    const app = await sessionApp();
+    try {
+      const ok = await app.inject({ url: '/session', headers: { cookie } });
+      expect(ok.statusCode).toBe(200);
+      expect(ok.headers['set-cookie']).toBeUndefined();
+      const none = await app.inject('/session');
+      expect(none.statusCode).toBe(401);
+      expect(none.headers['set-cookie']).toBeUndefined();
     } finally {
       await app.close();
     }
