@@ -394,7 +394,7 @@ test('@novels 列表失败给重试入口', async ({ page, preview }) => {
   await expect(libraryList(page)).toBeVisible({ timeout: 30_000 });
 });
 
-test('@novels @image 小说栏「小说 | 影像」：切到影像底栏仍亮小说，下次点底栏回到上次那边', async ({
+test('@novels @image @layout 小说栏「小说 | 影像」：切到影像底栏仍亮小说，下次点底栏回到上次那边', async ({
   page,
   preview,
 }) => {
