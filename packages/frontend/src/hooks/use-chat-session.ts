@@ -4,6 +4,7 @@ import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useConversationQuery, useCreateConversationMutation } from '@/lib/api/conversations';
+import { isTelegramHost } from '@/lib/auth/session';
 import { chatEntryPath } from '@/lib/chat-entry';
 import {
   resolveRoleplaySource,
@@ -34,7 +35,9 @@ function entryErrorMessage(
   if (
     [createCode, detailCode].some((code) => code === 'UNAUTHORIZED' || code === 'AUTH_REQUIRED')
   ) {
-    return '登录信息已失效，请从 Telegram 重新打开小程序';
+    return isTelegramHost()
+      ? '登录信息已失效，请从 Telegram 重新打开小程序'
+      : '登录已过期，请重新登录';
   }
   if (createFailed) return '对话创建失败，请重试';
   return detailFailed && detailCode !== 'session_not_found' && detailCode !== 'NOT_FOUND'

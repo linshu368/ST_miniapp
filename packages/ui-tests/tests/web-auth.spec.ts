@@ -166,7 +166,7 @@ test('@web-auth 邮件发送结果未知时显示错误并等待60秒，之后�
   await expect(page.getByRole('status')).toContainText('验证码请求已受理');
 });
 
-test('@web-auth @surface-policy 策略按身份收敛我的页入群与邀请入口（Telegram 展示，邮箱隐藏并提示）', async ({
+test('@web-auth @surface-policy 策略按身份收敛我的页入群与邀请入口（Telegram 展示，邮箱隐藏且不教人改用 Telegram 登录）', async ({
   page,
   preview,
 }) => {
@@ -181,7 +181,10 @@ test('@web-auth @surface-policy 策略按身份收敛我的页入群与邀请入
   await page.getByLabel('密码', { exact: true }).fill('synthetic fixture password');
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await expect(page).toHaveURL(/\/profile$/);
-  await expect(page.getByText(/需要 Telegram 账号/)).toBeVisible();
+  await expect(page.getByRole('link', { name: /联系客服/ })).toBeVisible();
+  // Web 的 Telegram 登录可能关着，「我的」页不再提示「退出后用 Telegram 登录」。
+  await expect(page.getByText(/Telegram/)).toHaveCount(0);
+  await expect(page).toHaveTitle('我的 · 秘境');
   await expect(page.getByRole('link', { name: /邀请有礼/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /官方社群/ })).toHaveCount(0);
   const paths = (await preview.state()).requests.map((r) => r.path);
