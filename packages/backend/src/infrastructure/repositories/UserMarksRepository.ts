@@ -1,6 +1,8 @@
 // 用户一次性/水位类 UI 标记（看过、做过、弹过几次）。存储见 migration 20261117_db_reorg_p3b1_user_marks.sql。
 // 表只读；写只经数据库函数，计数与水位在一条 upsert 里完成，多端同时触发不会丢次数。
 
+import { Prisma } from '@prisma/client';
+import { queryRestShapedRows } from '../../lib/db.js';
 import { getDomainDb } from '../../lib/supabase.js';
 
 /** mark_key = <功能>.<事件>；新标记不改表，在这里登记即可。 */
@@ -34,15 +36,16 @@ export class UserMarksRepository {
     return getDomainDb('features');
   }
 
+  /** VIP 状态每轮对话都会带出这次读取：走直连，不受 Cloudflare 链路劣化影响（见 lib/db.ts）。 */
   async read(userId: string, keys: readonly UserMarkKey[]): Promise<Map<string, UserMark>> {
-    const { data, error } = await this.features
-      .from('user_marks')
-      .select(MARK_COLUMNS)
-      .eq('user_id', userId)
-      .in('mark_key', [...keys])
-      .abortSignal(AbortSignal.timeout(MARK_TIMEOUT_MS));
-    if (error) throw new Error(`查询用户标记失败：${error.message}`, { cause: error });
-    const rows = (data ?? []) as UserMark[];
+    if (keys.length === 0) return new Map();
+    const rows = await queryRestShapedRows<UserMark>(
+      Prisma.sql`select ${Prisma.raw(MARK_COLUMNS)} from features.user_marks
+        where user_id = ${userId}::uuid and mark_key in (${Prisma.join(keys)})`,
+      AbortSignal.timeout(MARK_TIMEOUT_MS)
+    ).catch((error: unknown) => {
+      throw new Error(`查询用户标记失败：${(error as Error).message}`, { cause: error });
+    });
     return new Map(rows.map((row) => [row.mark_key, { ...row, count: Number(row.count) }]));
   }
 

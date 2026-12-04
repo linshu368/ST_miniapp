@@ -3,6 +3,8 @@
 // 复合外键保证只能选自己的人设，删除人设后自动回到"跟随默认"。
 
 import type { CharacterPersonaChoice, SavePersonaRequest, UserPersona } from '@miniapp/shared';
+import { Prisma } from '@prisma/client';
+import { queryRestShapedRows } from '../../lib/db.js';
 import { getDomainDb } from '../../lib/supabase.js';
 
 const TIMEOUT_MS = 5_000;
@@ -159,13 +161,17 @@ export class UserPersonaRepository {
     userId: string,
     characterId: string
   ): Promise<CharacterPromptSettingsRow> {
-    const { data, error } = await this.db
-      .rpc('get_character_prompt_settings', { p_user_id: userId, p_character_id: characterId })
-      .abortSignal(AbortSignal.timeout(TIMEOUT_MS));
-    if (error) throw new Error(`读取角色设定失败：${error.message}`, { cause: error });
-    const row = (Array.isArray(data) ? data[0] : data) as
-      | { character_notes: string | null; persona_description: string | null }
-      | undefined;
+    // 每轮对话准备阶段都要读：走直连，不受 Cloudflare 链路劣化影响（见 lib/db.ts）。
+    const [row] = await queryRestShapedRows<{
+      character_notes: string | null;
+      persona_description: string | null;
+    }>(
+      Prisma.sql`select * from app_core.get_character_prompt_settings(
+        ${userId}::uuid, ${characterId}::uuid)`,
+      AbortSignal.timeout(TIMEOUT_MS)
+    ).catch((error: unknown) => {
+      throw new Error(`读取角色设定失败：${(error as Error).message}`, { cause: error });
+    });
     return {
       notes: row?.character_notes ?? '',
       personaDescription: row?.persona_description ?? '',
