@@ -51,6 +51,16 @@ vi.mock('../../lib/supabase.js', () => ({
   }),
 }));
 
+// 标记与会员的读取走直连：按 SQL 认表，参数顺序为 user_id 在前、mark_key 列表在后。
+vi.mock('../../lib/db.js', () => ({
+  queryRestShapedRows: async (query: { sql: string; values: unknown[] }) => {
+    if (query.sql.includes('billing.vip_memberships'))
+      return state.membership ? [state.membership] : [];
+    const [user, ...keys] = query.values;
+    return state.rows.filter((row) => row.user_id === user && keys.includes(row.mark_key));
+  },
+}));
+
 function mark(userId: string, key: string, fields: Record<string, unknown>) {
   return { user_id: userId, mark_key: key, last_action: null, last_action_at: null, ...fields };
 }

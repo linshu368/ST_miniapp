@@ -1,19 +1,21 @@
-import { getDomainDb } from '../../lib/supabase.js';
+import { untilAborted } from '../../lib/abort.js';
+import { prisma } from '../../lib/db.js';
 import type { CreatorRewardSnapshot } from '../../infrastructure/repositories/ConversationHistoryRepository.js';
 
 /** Author identity is independent of publication/review state. Missing schema is an error. */
 export async function getCharacterCreatorOwner(characterId: string | null): Promise<string | null> {
   if (!characterId) return null;
-  const { data, error } = await getDomainDb('app_core')
-    .from('character_creations')
-    .select('owner_user_id')
-    .eq('character_id', characterId)
-    .abortSignal(AbortSignal.timeout(5_000))
-    .maybeSingle();
-  if (error) throw new Error('Unable to resolve character creator', { cause: error });
-  if (!data) return null;
-  if (typeof data.owner_user_id !== 'string') throw new Error('Invalid character creator identity');
-  return data.owner_user_id;
+  // 每轮付费对话的计费准备都要读：走直连，不受 Cloudflare 链路劣化影响（见 lib/db.ts）。
+  const data = await untilAborted(
+    prisma.characterCreation.findUnique({
+      where: { character_id: characterId },
+      select: { owner_user_id: true },
+    }),
+    AbortSignal.timeout(5_000)
+  ).catch((error: unknown) => {
+    throw new Error('Unable to resolve character creator', { cause: error });
+  });
+  return data?.owner_user_id ?? null;
 }
 
 export function creatorRewardSnapshot(

@@ -6,35 +6,30 @@ import {
 } from './creator-billing.js';
 import { frozenLlmChargeMetadata } from './text-billing.js';
 
-const { result, from, select, eq } = vi.hoisted(() => {
-  const result = vi.fn();
-  const eq = vi.fn(() => ({ abortSignal: () => ({ maybeSingle: result }) }));
-  const select = vi.fn(() => ({ eq }));
-  const from = vi.fn(() => ({ select }));
-  return { result, from, select, eq };
-});
-vi.mock('../../lib/supabase.js', () => ({ getDomainDb: () => ({ from }) }));
+const { findUnique } = vi.hoisted(() => ({ findUnique: vi.fn() }));
+vi.mock('../../lib/db.js', () => ({ prisma: { characterCreation: { findUnique } } }));
 const characterId = '90000000-0000-4000-8000-000000000010';
 const creatorId = '90000000-0000-4000-8000-000000000002';
 
 beforeEach(() => {
   vi.clearAllMocks();
-  result.mockResolvedValue({ data: null, error: null });
+  findUnique.mockResolvedValue(null);
 });
 
 describe('creator billing identity', () => {
   it('leaves official cards unchanged and uses only durable owner identity', async () => {
     expect(await getCharacterCreatorOwner(null)).toBeNull();
-    expect(from).not.toHaveBeenCalled();
+    expect(findUnique).not.toHaveBeenCalled();
     expect(await getCharacterCreatorOwner(characterId)).toBeNull();
-    result.mockResolvedValue({ data: { owner_user_id: creatorId }, error: null });
+    findUnique.mockResolvedValue({ owner_user_id: creatorId });
     expect(await getCharacterCreatorOwner(characterId)).toBe(creatorId);
-    expect(from).toHaveBeenLastCalledWith('character_creations');
-    expect(select).toHaveBeenLastCalledWith('owner_user_id');
-    expect(eq).toHaveBeenLastCalledWith('character_id', characterId);
+    expect(findUnique).toHaveBeenLastCalledWith({
+      where: { character_id: characterId },
+      select: { owner_user_id: true },
+    });
   });
   it('does not silently skip rewards or discounts when the schema/database lookup fails', async () => {
-    result.mockResolvedValue({ data: null, error: { code: '42P01' } });
+    findUnique.mockRejectedValue(Object.assign(new Error('missing relation'), { code: '42P01' }));
     await expect(getCharacterCreatorOwner(characterId)).rejects.toThrow('Unable to resolve');
   });
   it('carries the fixed accepted reward rule unchanged through charge metadata', () => {
