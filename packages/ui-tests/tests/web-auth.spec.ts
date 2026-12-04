@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { test, expect, expectMobileLayout, chatPath } from './fixtures.js';
 
 test('@web-auth 浏览器刷新根入口沿用已有对话落地页', async ({ page }) => {
@@ -12,39 +13,139 @@ test('@web-auth 浏览器刷新根入口沿用已有对话落地页', async ({ p
   ).toHaveAttribute('aria-current', 'page');
 });
 
-test('@web-auth 网页匿名直链进入登录，错误登录保留重试，成功后回原页并能退出', async ({
+/** 验证码登录：输邮箱 → 获取验证码 → 6 格填 123456（fixture 的正确码），成功后整页跳回。 */
+async function codeLogin(page: Page, email: string) {
+  await page.getByLabel('邮箱', { exact: true }).fill(email);
+  await page.getByRole('button', { name: '获取验证码' }).click();
+  await expect(page.getByText('验证码已发到')).toBeVisible();
+  await page.getByLabel('验证码', { exact: true }).fill('123456');
+  await expect(page.getByRole('button', { name: '获取验证码' })).toHaveCount(0);
+  await page.waitForLoadState('load');
+}
+
+const PRIVATE_READS = [
+  '/api/v1/conversations',
+  '/api/wallet/balance',
+  '/api/vip/status',
+  '/api/users/onboarding',
+  '/api/growth/prompts',
+  '/api/notifications/unread-count',
+];
+
+test('@web-auth 游客直接逛：公开内容能看，我的/对话是游客版，私人接口一个不发', async ({
+  page,
+  preview,
+}) => {
+  await preview.scenario('web-auth');
+  await page.goto('/characters');
+  await expect(page).toHaveURL(/\/characters$/);
+  await expect(page.getByRole('heading', { name: '登录 / 注册' })).toHaveCount(0);
+  const nav = page.getByRole('navigation', { name: '主导航' });
+  await expect(nav.getByRole('link', { name: '我的', exact: true })).toBeVisible();
+  await expectMobileLayout(page);
+  await preview.screenshot('Web游客大厅', { fullPage: false });
+
+  await nav.getByRole('link', { name: '我的', exact: true }).click();
+  await expect(page.getByText('游客', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '退出登录 / 切换账号' })).toHaveCount(0);
+  await preview.screenshot('Web游客我的', { fullPage: false });
+  await nav.getByRole('link', { name: '对话', exact: true }).click();
+  await expect(page.getByText('还没有对话')).toBeVisible();
+  await page.goto('/profile/orders');
+  await expect(page.getByText('登录后查看', { exact: true })).toBeVisible();
+
+  const paths = (await preview.state()).requests.map((request) => request.path);
+  for (const path of PRIVATE_READS)
+    expect(
+      paths.filter((item) => item.startsWith(path)),
+      path
+    ).toEqual([]);
+});
+
+test('@web-auth 游客点开始对话弹登录抽屉，返回键只关抽屉不离开页面', async ({ page, preview }) => {
+  await preview.scenario('web-auth');
+  await page.goto('/characters');
+  await page.getByRole('button', { name: '查看 林间旅人 的详情', exact: true }).click();
+  const start = page.getByRole('dialog').getByRole('button', { name: '开始对话', exact: true });
+  await expect(start).toBeEnabled();
+  await start.click();
+  const sheet = page.getByRole('dialog', { name: '注册后就能开始聊天' });
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole('button', { name: '获取验证码' })).toBeInViewport();
+  await page.waitForTimeout(400);
+  await expect(page).toHaveURL(/\/characters/);
+  await expectMobileLayout(page);
+  await preview.screenshot('Web游客开始对话弹登录', { fullPage: false });
+  await page.goBack();
+  await expect(sheet).toHaveCount(0);
+  await expect(page).toHaveURL(/\/characters/);
+  await expect(start).toBeVisible();
+});
+
+test('@web-auth 验证码登录：错码可重输，成功回原页；退出后留在我的变游客，其他标签页同步', async ({
   page,
   preview,
 }) => {
   await preview.scenario('web-auth');
   await page.goto('/profile');
-  await expect(page.getByRole('heading', { name: '欢迎回到秘境' })).toBeVisible();
-  await expect(page).toHaveURL(/\/auth\/login\?returnTo=/);
-  await preview.screenshot('Web邮箱登录', { fullPage: false });
+  await page.getByRole('button', { name: '登录 / 注册' }).click();
+  await expect(page.getByRole('dialog', { name: '登录 / 注册' })).toBeVisible();
+  await page.getByLabel('邮箱', { exact: true }).fill('first');
+  await page.getByRole('button', { name: '@qq.com' }).click();
+  await expect(page.getByLabel('邮箱', { exact: true })).toHaveValue('first@qq.com');
   await page.getByLabel('邮箱', { exact: true }).fill('first@example.invalid');
-  await page.getByLabel('密码', { exact: true }).fill('incorrect fixture password');
-  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await page.clock.install();
+  await page.getByRole('button', { name: '获取验证码' }).click();
+  await expect(page.getByText('验证码已发到')).toBeVisible();
+  await expect(page.getByRole('button', { name: '60 秒后可重发' })).toBeDisabled();
+  await page.getByLabel('验证码', { exact: true }).fill('000000');
   await expect(page.getByRole('alert')).toContainText('不正确');
-  await page.getByLabel('密码', { exact: true }).fill('synthetic fixture password');
-  await page.getByRole('button', { name: '登录', exact: true }).click();
-  await expect(page).toHaveURL(/\/profile$/);
+  await preview.screenshot('Web验证码登录错码', { fullPage: false });
+  await page.clock.fastForward(60_000);
+  await expect(page.getByRole('button', { name: '重新发送' })).toBeEnabled();
+  await page.getByLabel('验证码', { exact: true }).fill('123456');
   await expect(page.getByRole('button', { name: '退出登录 / 切换账号' })).toBeVisible();
-  await expectMobileLayout(page);
+  await expect(page).toHaveURL(/\/profile$/);
   const balance = page
     .getByRole('region', { name: '我的星尘' })
     .getByText('3,000', { exact: true });
   await expect(balance).toBeVisible();
-  expect(await balance.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
-  await preview.screenshot('Web邮箱账号个人中心', { fullPage: false });
+
   const otherTab = await page.context().newPage();
   await otherTab.goto(new URL('/profile', page.url()).href);
   await expect(otherTab.getByRole('button', { name: '退出登录 / 切换账号' })).toBeVisible();
   await page.getByRole('button', { name: '退出登录 / 切换账号' }).click();
-  await expect(page.getByRole('heading', { name: '欢迎回到秘境' })).toBeVisible();
-  await expect(otherTab.getByRole('heading', { name: '欢迎回到秘境' })).toBeVisible();
+  await expect(page).toHaveURL(/\/profile$/);
+  await expect(page.getByText('游客', { exact: true })).toBeVisible();
+  await expect(otherTab.getByText('游客', { exact: true })).toBeVisible();
   await otherTab.close();
-  await page.goto('/profile/orders');
-  await expect(page.getByRole('heading', { name: '欢迎回到秘境' })).toBeVisible();
+});
+
+test('@web-auth 用密码登录，并在我的里设置密码（至少6位、字母数字都要有）', async ({
+  page,
+  preview,
+}) => {
+  await preview.scenario('web-auth');
+  await page.goto('/auth/login?returnTo=%2Fprofile');
+  await page.getByRole('button', { name: '用密码登录' }).click();
+  await page.getByLabel('邮箱', { exact: true }).fill('first@example.invalid');
+  await page.getByLabel('密码', { exact: true }).fill('incorrect1');
+  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('不正确');
+  await page.getByLabel('密码', { exact: true }).fill('abc123');
+  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await expect(page).toHaveURL(/\/profile$/);
+  await page.getByRole('button', { name: '设置密码' }).click();
+  const save = page.getByRole('button', { name: '保存' });
+  await page.getByLabel('新密码').fill('abcdef');
+  await expect(save).toBeDisabled();
+  await page.getByLabel('新密码').fill('abc12');
+  await expect(save).toBeDisabled();
+  await page.getByLabel('新密码').fill('abc123');
+  await expectMobileLayout(page);
+  await preview.screenshot('Web设置密码', { fullPage: false });
+  await save.click();
+  await expect(page.getByRole('heading', { name: '密码已设置' })).toBeVisible();
 });
 
 test('@web-auth Telegram 启动需先验签，失效身份不展示私人内容或邮箱登录', async ({
@@ -54,7 +155,8 @@ test('@web-auth Telegram 启动需先验签，失效身份不展示私人内容�
   await preview.scenario('web-auth');
   await page.goto('/profile#tgWebAppData=synthetic-invalid-launch');
   await expect(page.getByRole('alert')).toContainText('Telegram 登录已失效');
-  await expect(page.getByRole('heading', { name: '欢迎回到秘境' })).toHaveCount(0);
+  await expect(page.getByText('游客', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '登录 / 注册' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '退出登录 / 切换账号' })).toHaveCount(0);
   expect(
     (await preview.state()).requests.filter((request) => request.path !== '/api/auth/session')
@@ -64,9 +166,8 @@ test('@web-auth Telegram 启动需先验签，失效身份不展示私人内容�
 test('@web-auth 邮箱切换账号不复用上一账号的聊天本机背景', async ({ page, preview }) => {
   await preview.scenario('web-auth');
   const login = async (email: string) => {
-    await page.getByLabel('邮箱', { exact: true }).fill(email);
-    await page.getByLabel('密码', { exact: true }).fill('synthetic fixture password');
-    await page.getByRole('button', { name: '登录', exact: true }).click();
+    await page.goto('/auth/login');
+    await codeLogin(page, email);
     await expect(page).not.toHaveURL(/\/auth\/login/);
     await page.goto(chatPath);
     await page.getByRole('button', { name: '工具箱', exact: true }).click();
@@ -75,9 +176,8 @@ test('@web-auth 邮箱切换账号不复用上一账号的聊天本机背景', a
   const logout = async () => {
     await page.goto('/profile');
     await page.getByRole('button', { name: '退出登录 / 切换账号' }).click();
-    await expect(page.getByRole('heading', { name: '欢迎回到秘境' })).toBeVisible();
+    await expect(page.getByText('游客', { exact: true })).toBeVisible();
   };
-  await page.goto('/auth/login');
   await login('first@example.invalid');
   await page.getByRole('button', { name: '用角色封面' }).click();
   await expect(page.getByTestId('chat-background')).toBeVisible();
@@ -89,81 +189,22 @@ test('@web-auth 邮箱切换账号不复用上一账号的聊天本机背景', a
   await expect(page.getByTestId('chat-background')).toBeVisible();
 });
 
-test('@web-auth 注册和找回密码在三行表单完成，验证码60秒后可重发', async ({ page, preview }) => {
-  await preview.scenario('web-auth');
-  await page.goto('/auth/login?returnTo=https%3A%2F%2Fexample.invalid');
-  await page.getByRole('link', { name: '注册账号' }).click();
-  await expect(page.getByRole('link', { name: '验证邮箱', exact: true })).toHaveCount(0);
-  await expect(page.locator('form input')).toHaveCount(3);
-  await page.getByLabel('邮箱', { exact: true }).fill('first@example.invalid');
-  await page.getByLabel('密码', { exact: true }).fill('synthetic fixture password');
-  await page.clock.install();
-  await page.getByRole('button', { name: '获取验证码' }).click();
-  await expect(page.getByRole('status')).toContainText('验证码请求已受理');
-  await expect(page.getByRole('button', { name: /60s 后重发/ })).toBeDisabled();
-  await page.clock.fastForward(59_000);
-  await expect(page.getByRole('button', { name: /1s 后重发/ })).toBeDisabled();
-  await page.clock.fastForward(1_000);
-  await expect(page.getByRole('button', { name: '获取验证码' })).toBeEnabled();
-  await page.getByLabel('邮箱验证码').fill('000000');
-  await page.getByRole('button', { name: '注册账号', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('验证码不正确');
-  await page.getByLabel('邮箱验证码').fill('123456');
-  await expectMobileLayout(page);
-  await preview.screenshot('Web邮箱注册三行表单', { fullPage: false });
-  await page.getByRole('button', { name: '注册账号', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('注册成功');
-  await page.getByRole('link', { name: '返回登录' }).click();
-  await page.getByRole('link', { name: '忘记密码' }).click();
-  await expect(page.locator('form input')).toHaveCount(3);
-  await page.getByLabel('邮箱', { exact: true }).fill('first@example.invalid');
-  await page.getByLabel('新密码').fill('new synthetic fixture password');
-  await page.getByRole('button', { name: '获取验证码' }).click();
-  await expect(page.getByRole('button', { name: /60s 后重发/ })).toBeDisabled();
-  await page.getByLabel('邮箱验证码').fill('123456');
-  await preview.screenshot('Web邮箱找回密码三行表单', { fullPage: false });
-  await page.getByRole('button', { name: '修改密码', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('密码已更新');
-  await expect(page).not.toHaveURL(/^https:\/\/example.invalid/);
-});
-
-test('@web-auth 邮件发送失败可重试且不显示发送成功，旧入口兼容新表单', async ({
+test('@web-auth 验证码发不出去时提示错误、停在邮箱步，旧入口都是同一个登录页', async ({
   page,
   preview,
 }) => {
   await preview.scenario('web-auth');
-  await page.goto('/auth/verify-email');
-  await expect(page.getByRole('heading', { name: '开启你的秘境' })).toBeVisible();
+  for (const route of ['/auth/register', '/auth/forgot', '/auth/reset', '/auth/verify-email']) {
+    await page.goto(route);
+    await expect(page.getByRole('heading', { name: '登录 / 注册' })).toBeVisible();
+  }
   await page.getByLabel('邮箱', { exact: true }).fill('unavailable@example.invalid');
   await page.getByRole('button', { name: '获取验证码' }).click();
   await expect(page.getByRole('alert')).toContainText('发送失败');
-  await expect(page.getByRole('status')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '获取验证码' })).toBeEnabled();
+  await expect(page.getByText('验证码已发到')).toHaveCount(0);
   await page.getByLabel('邮箱', { exact: true }).fill('first@example.invalid');
   await page.getByRole('button', { name: '获取验证码' }).click();
-  await expect(page.getByRole('status')).toContainText('验证码请求已受理');
-  await page.goto('/auth/reset');
-  await expect(page.getByRole('heading', { name: '找回密码' })).toBeVisible();
-  await expect(page.getByLabel('新密码')).toBeVisible();
-});
-
-test('@web-auth 邮件发送结果未知时显示错误并等待60秒，之后可以重新获取', async ({
-  page,
-  preview,
-}) => {
-  await preview.scenario('web-auth');
-  await page.goto('/auth/register');
-  await page.clock.install();
-  await page.getByLabel('邮箱', { exact: true }).fill('uncertain@example.invalid');
-  await page.getByRole('button', { name: '获取验证码' }).click();
-  await expect(page.getByRole('alert')).toContainText('未成功确认');
-  await expect(page.getByRole('status')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /60s 后重发/ })).toBeDisabled();
-  await page.clock.fastForward(60_000);
-  await expect(page.getByRole('button', { name: '获取验证码' })).toBeEnabled();
-  await page.getByLabel('邮箱', { exact: true }).fill('first@example.invalid');
-  await page.getByRole('button', { name: '获取验证码' }).click();
-  await expect(page.getByRole('status')).toContainText('验证码请求已受理');
+  await expect(page.getByText('验证码已发到')).toBeVisible();
 });
 
 test('@web-auth @surface-policy 策略按身份收敛我的页入群与邀请入口（Telegram 展示，邮箱隐藏且不教人改用 Telegram 登录）', async ({
@@ -177,9 +218,7 @@ test('@web-auth @surface-policy 策略按身份收敛我的页入群与邀请入
 
   await preview.scenario('web-auth');
   await page.goto('/auth/login?returnTo=%2Fprofile');
-  await page.getByLabel('邮箱', { exact: true }).fill('first@example.invalid');
-  await page.getByLabel('密码', { exact: true }).fill('synthetic fixture password');
-  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await codeLogin(page, 'first@example.invalid');
   await expect(page).toHaveURL(/\/profile$/);
   await expect(page.getByRole('link', { name: /联系客服/ })).toBeVisible();
   // Web 的 Telegram 登录可能关着，「我的」页不再提示「退出后用 Telegram 登录」。

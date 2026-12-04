@@ -27,6 +27,7 @@ export function ProductAuthGate({
   const refetchSession = session.refetch;
   const current = useProductAuth((state) => state.session);
   const setSession = useProductAuth((state) => state.setSession);
+  const guest = useProductAuth((state) => state.guest);
 
   useEffect(() => {
     const onChange = (event: StorageEvent) => {
@@ -77,10 +78,8 @@ export function ProductAuthGate({
         if (authPage) router.replace(safeAuthReturn(params.get('returnTo')));
       } else {
         setProductSentryUser(null);
-        if (!telegram && !authPage) {
-          const target = safeAuthReturn(window.location.pathname + window.location.search);
-          router.replace(`/auth/login?returnTo=${encodeURIComponent(target)}`);
-        }
+        // 用着用着登录失效（别处改了密码、30 天没来）：整页刷新成游客，丢掉页面里的私人数据。
+        if (!telegram && current) window.location.reload();
       }
     }
   }, [telegram, authPage, session.isSuccess, session.data, current, setSession, router, params]);
@@ -99,7 +98,8 @@ export function ProductAuthGate({
         <Button onClick={() => void session.refetch()}>重新验证</Button>
       </main>
     );
-  if (!telegram && authPage && session.isSuccess && !session.data) return children;
+  // Web 没登录也照常渲染（游客模式）：能看的都能看，实际操作由请求守卫 / requireAccount 弹登录。
+  if (!telegram && session.isSuccess && !session.data && guest) return children;
   if (!authPage && session.data && current?.userId === session.data.userId) return children;
   return pending ?? <AuthLoading />;
 }

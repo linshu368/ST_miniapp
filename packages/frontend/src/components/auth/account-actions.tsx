@@ -1,15 +1,28 @@
 'use client';
 
+import { useState } from 'react';
 import { useLogout } from '@/lib/api/auth';
 import { useFeature } from '@/lib/policy/use-feature';
+import { useProductAuth } from '@/lib/auth/session';
 import { Button } from '@/components/ui/button';
+import { SetPasswordSheet } from './set-password-sheet';
 
 export function AccountActions() {
   const logout = useLogout();
   const accountSwitch = useFeature('profile.account_switch');
-  if (!accountSwitch.enabled) return null;
+  const session = useProductAuth((state) => state.session);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  if (!accountSwitch.enabled || !session) return null;
   return (
-    <section className="mt-6 border-t border-border pt-5">
+    <section className="mt-6 space-y-3 border-t border-border pt-5">
+      {session.method === 'email' ? (
+        <>
+          <Button variant="outline" className="w-full" onClick={() => setPasswordOpen(true)}>
+            设置密码
+          </Button>
+          <SetPasswordSheet open={passwordOpen} onClose={() => setPasswordOpen(false)} />
+        </>
+      ) : null}
       <Button
         variant="outline"
         className="w-full"
@@ -23,7 +36,8 @@ export function AccountActions() {
               } catch {
                 /* optional */
               }
-              window.location.replace('/auth/login');
+              // 退出后留在「我的」，变成游客版，想再登录就在这里点。
+              window.location.replace('/profile');
             })
             .catch(() => {});
         }}

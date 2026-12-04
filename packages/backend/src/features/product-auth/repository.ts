@@ -86,3 +86,20 @@ export async function readProductSession(
 export async function revokeSession(value: string): Promise<void> {
   await authRpc('revoke_product_session', { p_digest: digestSession(value) });
 }
+
+/** 库里顺延不足一天、会话已失效或已到一年上限时返回 null（这些情况不写库）。 */
+export async function renewProductSession(
+  value: string,
+  method: 'email' | 'telegram'
+): Promise<string | null> {
+  const expiresAt = await authRpc<string | null>('renew_product_session', {
+    p_digest: digestSession(value),
+    p_expires_at: new Date(Date.now() + SESSION_TTL_SECONDS * 1_000).toISOString(),
+  });
+  if (!expiresAt) return null;
+  observation.emit('auth.session.renewed', 'auth.product_session', {
+    outcome: 'succeeded',
+    method,
+  });
+  return expiresAt;
+}

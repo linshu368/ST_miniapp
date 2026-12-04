@@ -8,23 +8,33 @@ import {
   fail,
   ok,
 } from '@miniapp/shared';
-import { requireProductAuth } from '../middleware/product-auth.js';
+import { optionalProductAuth, requireProductAuth } from '../middleware/product-auth.js';
 import { getOrCreateDbUser } from '../lib/user.js';
+import { ANONYMOUS_VIEWER_ID } from '../lib/viewer.js';
 import { CharacterWishRepository } from '../features/character-wishes/repository.js';
 
 export default async function characterWishRoutes(app: FastifyInstance) {
   const repo = new CharacterWishRepository();
   const options = { preHandler: [requireProductAuth], bodyLimit: 8 * 1024 };
+  // 心愿墙和详情游客也能看（Web 游客模式）；"我的"对匿名观察者恒为空，提交/支持仍要登录。
+  const readOptions = { preHandler: [optionalProductAuth] };
   const wishId = (request: FastifyRequest) =>
     CreatorCharacterIdSchema.parse((request.params as { id: string }).id);
   const handle =
-    (action: string, run: (request: FastifyRequest, userId: string) => Promise<unknown>) =>
+    (
+      action: string,
+      run: (request: FastifyRequest, userId: string) => Promise<unknown>,
+      guest = false
+    ) =>
     async (request: FastifyRequest, reply: FastifyReply) => {
       reply.header('Cache-Control', 'private, no-store');
-      if (!request.user) return reply.code(401).send(fail('UNAUTHORIZED', '请重新打开小程序'));
+      if (!request.user && !guest)
+        return reply.code(401).send(fail('UNAUTHORIZED', '请重新打开小程序'));
       const started = performance.now();
       try {
-        const userId = (await getOrCreateDbUser(request.user)).id;
+        const userId = request.user
+          ? (await getOrCreateDbUser(request.user)).id
+          : ANONYMOUS_VIEWER_ID;
         return reply.send(ok(await run(request, userId)));
       } catch (err) {
         const code = err && typeof err === 'object' && 'code' in err ? err.code : null;
@@ -52,16 +62,18 @@ export default async function characterWishRoutes(app: FastifyInstance) {
   // @frontend-ready: true — paginated anonymous public feed or authenticated owner's wishes.
   app.get(
     '/api/character-wishes',
-    options,
-    handle('list', (request, userId) =>
-      repo.list(userId, CharacterWishQuerySchema.parse(request.query))
+    readOptions,
+    handle(
+      'list',
+      (request, userId) => repo.list(userId, CharacterWishQuerySchema.parse(request.query)),
+      true
     )
   );
   // @frontend-ready: true — withdrawn and missing IDs return the same unavailable response.
   app.get(
     '/api/character-wishes/:id',
-    options,
-    handle('detail', (request, userId) => repo.get(userId, wishId(request)))
+    readOptions,
+    handle('detail', (request, userId) => repo.get(userId, wishId(request)), true)
   );
   // @frontend-ready: true — caller UUID makes submission retries idempotent.
   app.post(

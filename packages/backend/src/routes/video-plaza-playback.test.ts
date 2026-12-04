@@ -39,7 +39,15 @@ vi.mock('../lib/supabase.js', () => ({
     },
   }),
 }));
-vi.mock('../middleware/auth.js', () => ({ requireTelegramAuth: async () => undefined }));
+vi.mock('../middleware/auth.js', () => ({
+  requireTelegramAuth: async () => undefined,
+  optionalTelegramAuth: async () => undefined,
+}));
+// 播放走 readerId：有 x-test-user 是登录用户，没有就是 Web 游客（匿名观察者）。
+vi.mock('../lib/viewer.js', () => ({
+  readerId: async (request: { headers: Record<string, string> }) =>
+    request.headers['x-test-user'] ?? '00000000-0000-0000-0000-000000000000',
+}));
 vi.mock('./image-plaza-helpers.js', () => ({
   UUID_PATTERN: /^[a-f0-9-]{36}$/,
   userContext: async (
@@ -86,11 +94,13 @@ beforeEach(() => {
   state.download.mockResolvedValue({ status: 'processing', retry_after_ms: 5000 });
 });
 
-it('authenticates before reading assets and prevents another user from viewing or downloading a private video', async () => {
+it('keeps a private video from guests and other users, and requires login to download', async () => {
   expect(
     (await app.inject({ url: `/api/image-plaza/video-artifacts/${ARTIFACT}/playback` })).statusCode
+  ).toBe(404);
+  expect(
+    (await app.inject({ url: `/api/image-plaza/video-artifacts/${ARTIFACT}/download` })).statusCode
   ).toBe(401);
-  expect(state.reads).toHaveLength(0);
   for (const action of ['playback', 'download']) {
     const result = await app.inject({
       url: `/api/image-plaza/video-artifacts/${ARTIFACT}/${action}`,
@@ -125,6 +135,8 @@ it('permits a published seed without an attempt, then rejects the same artifact 
   };
   expect((await app.inject(options)).statusCode).toBe(200);
   expect(state.reads).not.toContain('video_attempts');
+  // 已分享到广场的视频游客也能播。
+  expect((await app.inject({ url: options.url })).statusCode).toBe(200);
   state.rows.image_plaza_works[0]!.deleted_at = '2026-11-17T00:00:00Z';
   expect((await app.inject(options)).statusCode).toBe(404);
 });

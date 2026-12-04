@@ -1,8 +1,9 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   EmailCredentialsSchema,
-  EmailRegistrationSchema,
   EmailCodeRequestSchema,
+  EmailPasswordSetSchema,
+  EmailSigninSchema,
   type ProductSession,
 } from '@miniapp/shared';
 
@@ -121,27 +122,34 @@ export function productAuthFixture(input: {
     else send(200, { accepted: true, retryAfterSeconds: 60 });
     return true;
   }
-  if (
-    method === 'POST' &&
-    ['/api/auth/email/register/confirm', '/api/auth/email/recovery/confirm'].includes(path)
-  ) {
-    const parsed = EmailRegistrationSchema.safeParse(body);
-    if (!parsed.success || parsed.data.token !== '123456')
-      send(401, { code: 'INVALID_CREDENTIALS', message: '验证码不正确或已过期，请重新获取' });
-    else send(200, { confirmed: true });
+  // 验证码登录：123456 是正确的码；second@ 开头的邮箱登录成第二个账号。
+  if (method === 'POST' && path === '/api/auth/email/signin') {
+    const parsed = EmailSigninSchema.safeParse(body);
+    if (!parsed.success || parsed.data.token !== '123456') {
+      send(401, { code: 'INVALID_CREDENTIALS', message: '验证码不正确或已过期，请重新输入' });
+      return true;
+    }
+    const second = parsed.data.email.startsWith('second@');
+    res.setHeader(
+      'Set-Cookie',
+      `preview_account=${second ? 'second' : 'first'}; Path=/; HttpOnly; SameSite=Lax`
+    );
+    send(200, {
+      userId: second
+        ? '70000000-0000-4000-8000-000000000002'
+        : '70000000-0000-4000-8000-000000000001',
+      method: 'email',
+      displayName: '你',
+      expiresAt: null,
+    } satisfies ProductSession);
     return true;
   }
-  if (
-    method === 'POST' &&
-    [
-      '/api/auth/email/register',
-      '/api/auth/email/resend',
-      '/api/auth/email/verify',
-      '/api/auth/email/recovery/start',
-      '/api/auth/email/recovery/confirm',
-    ].includes(path)
-  ) {
-    send(200, { confirmed: true });
+  if (method === 'POST' && path === '/api/auth/email/password') {
+    if (!req.headers.cookie?.includes('preview_account='))
+      send(401, { code: 'UNAUTHORIZED', message: '请重新登录' });
+    else if (!EmailPasswordSetSchema.safeParse(body).success)
+      send(400, { code: 'BAD_REQUEST', message: '密码至少 6 位，要同时有字母和数字' });
+    else send(200, { confirmed: true });
     return true;
   }
   send(404, { code: 'NOT_FOUND', message: 'Unknown local authentication fixture' });

@@ -4,10 +4,9 @@ import { useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ChevronDown, ChevronRight, Expand, Loader2, Quote, Sparkles, X } from 'lucide-react';
-import type { CharacterSummary, ChatSession } from '@miniapp/shared';
+import type { CharacterSummary } from '@miniapp/shared';
 import { useCharacterQuery } from '@/lib/api/characters';
 import { rememberPublicCreatorOpener } from '@/lib/roleplay-navigation';
-import { useConversationsQuery } from '@/lib/api/conversations';
 import { useCharacterSocialQuery } from '@/lib/api/character-social';
 import { characterRoomGradient } from '@/lib/utils/character-hue';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
@@ -17,6 +16,7 @@ import { useTelegramBackButton } from '@/lib/telegram/hooks';
 import { CharacterSocialBar, socialCount } from './character-social-bar';
 import { CharacterComments } from './character-comments';
 import { CharacterCoverViewer } from './character-cover-viewer';
+import { useChatEntry } from './character-chat-entry';
 
 export type CharacterDetailTab = 'intro' | 'comments';
 interface CharacterDetailSheetProps {
@@ -69,13 +69,17 @@ function CharacterDetailContent({
   const publicCreatorId = detailQuery.data?.character.public_creator_id;
   const authorHref = publicCreatorId ? `/creators/${encodeURIComponent(publicCreatorId)}` : null;
   const pathname = usePathname();
-  const history = useConversationsQuery(characterId, open && !inConversation);
   const social = useCharacterSocialQuery(characterId, open);
-  const lastSession = history.data?.sessions
-    .filter((session) => session.message_count > 0)
-    .reduce<
-      ChatSession | undefined
-    >((latest, item) => (!latest || Date.parse(item.last_message_at ?? item.created_at) > Date.parse(latest.last_message_at ?? latest.created_at) ? item : latest), undefined);
+  const chat = useChatEntry({
+    characterId,
+    open,
+    readyId: character?.id,
+    inConversation,
+    entering,
+    onClose,
+    onEnter,
+  });
+  const { lastSession, enter, label: chatLabel, disabled: chatDisabled } = chat;
   const [tab, setTab] = useState<CharacterDetailTab>(initialTab);
   const [greetingOpen, setGreetingOpen] = useState(false);
   const [viewingCover, setViewingCover] = useState(false);
@@ -133,29 +137,6 @@ function CharacterDetailContent({
       window.removeEventListener('resize', update);
     };
   }, [open]);
-  const chatLabel = inConversation
-    ? '回到对话'
-    : entering
-      ? '正在进入…'
-      : history.isPending
-        ? '读取对话中…'
-        : history.isError
-          ? '重新加载'
-          : lastSession
-            ? '继续对话'
-            : '开始对话';
-  const chatDisabled = !character || entering || (!inConversation && history.isPending);
-  const enter = () => {
-    if (inConversation) {
-      onClose();
-      return;
-    }
-    if (history.isError) {
-      void history.refetch();
-      return;
-    }
-    if (character && history.isSuccess) onEnter(character.id, lastSession?.id);
-  };
   const selectTab = (next: CharacterDetailTab) => {
     setTab(next);
     // 选项切换只改同一层的内容；不改变底下列表或聊天的位置。
@@ -443,7 +424,7 @@ function CharacterDetailContent({
           )}
         </div>
         <footer className="shrink-0 border-t border-border/60 bg-popover px-5 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-3">
-          {!inConversation && history.isError ? (
+          {!inConversation && chat.failed ? (
             <p role="alert" className="mb-2 text-xs text-rose dark:text-[#d9a3ad]">
               对话记录未加载，重试后再继续。
             </p>

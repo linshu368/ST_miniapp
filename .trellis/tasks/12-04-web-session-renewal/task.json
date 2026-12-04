@@ -1,0 +1,106 @@
+{
+  "id": "web-session-renewal",
+  "name": "web-session-renewal",
+  "title": "Web 登录常用自动续期：30 天不用才过期",
+  "description": "Web 登录有效期 7 天→30 天；打开 App 时距上次顺延超过一天就顺延到 30 天后；同一次登录最长一年",
+  "status": "in_progress",
+  "dev_type": "feature",
+  "scope": "backend",
+  "package": "backend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-04",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": ["backend.business.product-auth", "database.infrastructure.schema-security"]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["无页面改动（Web 打开 App 时的登录检查）"],
+      "apis": ["GET /api/auth/session（多一次 5 秒超时 RPC；每个会话一天最多写一次）"],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 1500
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 1500
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 500
+      },
+      "measurement": {
+        "source": "Railway pino 请求耗时；Web 用户极少，没有按机型可见的样本，基线记 null，不补零",
+        "window": "发布后 24 小时看 /api/auth/session 耗时（样本少只报样本数与区间）"
+      },
+      "notes": "页面不变；会话检查在鉴权后多一次按主键的 RPC，失败降级不续，不阻塞返回。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": ["Web 会话检查时顺延登录有效期"],
+      "integration_points": [
+        "features/product-auth/repository.ts 现有 observation.emit（auth.product_session）",
+        "routes/product-auth.ts request.log"
+      ],
+      "events": [
+        {
+          "event": "auth.session.renewed",
+          "operation": "auth.product_session",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": ["method"]
+        },
+        {
+          "event": "auth.session.renew_failed",
+          "operation": "auth.product_session",
+          "levels": ["warn"],
+          "outcomes": ["failed"],
+          "fields": ["err"]
+        }
+      ],
+      "failure_paths": [
+        "RPC 超时/报错 → warn { err }，接口照常 200，不下发 Cookie",
+        "会话已失效 → 鉴权阶段 401（不变），不续期",
+        "不足一天 → 不写库、不记日志"
+      ],
+      "correlation": "沿用请求 request_id / trace_id 与 bindBusinessContext(user_id / auth_method / client_surface)",
+      "redaction": "不记 Cookie 原值或摘要、不记邮箱；只记登录方式与结果",
+      "alerting": "不新增告警",
+      "verification": [
+        "pnpm lint:backend-logging",
+        "后端测试覆盖续期成功/不续/失败降级",
+        "上线后看 auth.session.renewed 日志"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "single_surface",
+      "surfaces": {
+        "telegram": "hidden",
+        "web": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_features": ["auth.session"],
+      "identity_constraints": "只影响 Web 产品 Cookie 会话（邮箱登录、Web 上的 Telegram 登录）；Telegram 小程序用 initData，没有产品会话，不受影响",
+      "notes": "2026-12-04 用户确认：Web 登录常用自动续期，30 天不用才过期（单独改库发布）"
+    }
+  }
+}

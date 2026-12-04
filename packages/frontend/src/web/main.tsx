@@ -6,6 +6,9 @@ import { ProductAuthGate } from '@/components/auth/product-auth-gate';
 import { AppearanceSync } from '@/components/nav/appearance-sync';
 import { FavoriteFeedbackNotice } from '@/components/characters/favorite-feedback-notice';
 import MainLayout from '@/app/(main)/layout';
+import { LoginSheetHost } from '@/components/auth/login-sheet';
+import { guestScreenFor } from '@/components/auth/guest-screens';
+import { useIsGuest } from '@/lib/auth/session';
 import { usePathname, useRouter, useSearchParams } from './navigation';
 import { matchWebRoute } from './routes';
 import { webDocumentTitle } from './document-title';
@@ -33,8 +36,10 @@ const BackgroundReplyHost = lazy(() =>
 function BusinessEffects() {
   const path = usePathname();
   const ready = useEntryBackgroundReady(false);
+  const guest = useIsGuest();
   useEffect(() => bindFirstTokenReportRecovery(), []);
-  if (path.startsWith('/auth/')) return null;
+  // 游客没有账号：进群/礼券弹窗、后台回复、入口统计都不跑，省掉一批注定被拦的请求。
+  if (path.startsWith('/auth/') || guest) return null;
   return ready ? (
     <>
       <DeferredEntryEffects startParam="" />
@@ -59,6 +64,8 @@ function Screen() {
   }, [search]);
   const router = useRouter();
   const route = useMemo(() => matchWebRoute(pathname), [pathname]);
+  const guest = useIsGuest();
+  const guestScreen = guest ? guestScreenFor(pathname) : null;
   const Component = useMemo(() => (route ? lazy(route.load) : null), [route]);
   const retired = pathname === '/watch' || /^\/dramas\/[^/]+/.test(pathname);
   useEffect(() => {
@@ -75,7 +82,7 @@ function Screen() {
         <a href="/characters">页面不存在 · 返回秘境</a>
       </main>
     );
-  const screen = (
+  const screen = guestScreen ?? (
     <Suspense
       fallback={
         <div role="status" className="p-8 text-center">
@@ -111,6 +118,7 @@ function App() {
           <Screen />
           <FavoriteFeedbackNotice />
           <BusinessEffects />
+          <LoginSheetHost />
         </ProductAuthGate>
       </ErrorBoundary>
     </QueryClientProvider>
