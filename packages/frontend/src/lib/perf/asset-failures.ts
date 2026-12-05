@@ -6,6 +6,37 @@ import { getMetricDimensions, getNetworkTags } from './env-tags';
 
 let installed = false;
 
+const CHUNK_RELOAD_KEY = 'st_chunk_reload_at';
+const CHUNK_RELOAD_COOLDOWN_MS = 60_000;
+
+function isSameOriginNextChunk(src: string): boolean {
+  if (!src || typeof window === 'undefined') return false;
+  try {
+    const url = new URL(src, window.location.href);
+    return url.origin === window.location.origin && url.pathname.includes('/_next/static/chunks/');
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 发版后旧 WebView 缓存的 HTML 可能引用已被清理的 chunk，导致页面半瘫痪点不动。
+ * 60 秒内最多自动刷新一次，弱网/隐私模式无法写 sessionStorage 时不循环刷新。
+ */
+function tryReloadOnceForChunkFailure(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const storage = window.sessionStorage;
+    if (!storage) return;
+    const last = Number(storage.getItem(CHUNK_RELOAD_KEY));
+    if (Number.isFinite(last) && last > 0 && Date.now() - last < CHUNK_RELOAD_COOLDOWN_MS) return;
+    storage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+    window.location.reload();
+  } catch {
+    /* 存储受限时放弃自动刷新，避免死循环。 */
+  }
+}
+
 function reportAssetFailure(kind: 'script' | 'style' | 'chunk', file: string): void {
   try {
     Sentry.metrics.count('asset.load_failed', 1, {
@@ -47,6 +78,7 @@ export function installAssetFailureReporter(): void {
       const target = event.target;
       if (target instanceof HTMLScriptElement) {
         reportAssetFailure('script', fileNameOf(target.src));
+        if (isSameOriginNextChunk(target.src)) tryReloadOnceForChunkFailure();
       } else if (target instanceof HTMLLinkElement && target.rel === 'stylesheet') {
         reportAssetFailure('style', fileNameOf(target.href));
       }
@@ -58,6 +90,7 @@ export function installAssetFailureReporter(): void {
     const reason: unknown = event.reason;
     if (reason instanceof Error && reason.name === 'ChunkLoadError') {
       reportAssetFailure('chunk', '');
+      tryReloadOnceForChunkFailure();
     }
   });
 }

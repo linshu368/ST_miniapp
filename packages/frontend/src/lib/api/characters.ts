@@ -110,6 +110,9 @@ export const characterKeys = {
 // v4 隔离「推荐 / 最新」两套顺序，并弃用只存单一顺序的 v3 快照。
 const CHARACTER_CACHE_KEY_PREFIX = 'miniapp:lobby-characters:v4';
 const CHARACTER_CACHE_MAX_AGE_MS = 24 * 60 * 60_000;
+/** character-covers 签名有效期 60 分钟；超 50 分钟的快照清空过期签名 URL，避免向 Storage 发必 400 请求。 */
+const SIGNED_AVATAR_MAX_AGE_MS = 50 * 60_000;
+const SIGNED_STORAGE_SEGMENT = '/object/sign/';
 const PUBLIC_HEAD_CACHE_KEY = 'miniapp:lobby-public-head:v1';
 
 function cacheKey(sort: LobbySort): string {
@@ -137,9 +140,13 @@ function readPersistedCatalogue(
       window.localStorage.removeItem(key);
       return undefined;
     }
-    return characters.success
-      ? { data: { characters: characters.data }, savedAt: cached.savedAt }
-      : undefined;
+    const stripExpiredSignedAvatars = Date.now() - cached.savedAt > SIGNED_AVATAR_MAX_AGE_MS;
+    const list = stripExpiredSignedAvatars
+      ? characters.data.map((item) =>
+          item.avatar_url?.includes(SIGNED_STORAGE_SEGMENT) ? { ...item, avatar_url: '' } : item
+        )
+      : characters.data;
+    return { data: { characters: list }, savedAt: cached.savedAt };
   } catch {
     try {
       window.localStorage.removeItem(key);

@@ -104,7 +104,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
     initTelegramSdk();
     markStartupPhase('telegram_initialized');
     const rawInitData = getRawInitData();
-    document.documentElement.dataset.surface = rawInitData ? 'telegram' : 'web';
+    // Next.js 入口承载 Telegram MiniApp，不因 initData 暂缺错标成 web 导致误入游客态。
+    document.documentElement.dataset.surface =
+      process.env.NEXT_PUBLIC_APP_SURFACE === 'web' ? 'web' : 'telegram';
     entryStartParam.current = getTelegramStartParam(rawInitData);
     rememberInviteStartParam(entryStartParam.current);
     stripSensitiveTelegramLaunchParamsFromLocation();

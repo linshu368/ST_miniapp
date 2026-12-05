@@ -3,7 +3,12 @@
 import { useEffect, type ReactNode } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useProductSession } from '@/lib/api/auth';
-import { isTelegramHost, safeAuthReturn, useProductAuth } from '@/lib/auth/session';
+import {
+  isTelegramHost,
+  isWebGuestSurface,
+  safeAuthReturn,
+  useProductAuth,
+} from '@/lib/auth/session';
 import { useUserProfileStore } from '@/stores/user-profile-store';
 import { Button } from '@/components/ui/button';
 import { getRawInitData } from '@/lib/telegram/auth';
@@ -21,6 +26,7 @@ export function ProductAuthGate({
   const params = useSearchParams();
   const router = useRouter();
   const telegram = isTelegramHost();
+  const allowWebGuest = !telegram && isWebGuestSurface();
   const authPage = pathname.startsWith('/auth/');
   // Launch payloads and storage scopes are client-readable. Verify before mounting private readers.
   const session = useProductSession(true);
@@ -98,7 +104,7 @@ export function ProductAuthGate({
         <Button onClick={() => void session.refetch()}>重试</Button>
       </main>
     );
-  if (telegram && session.isSuccess && !session.data)
+  if (!allowWebGuest && !authPage && session.isSuccess && !session.data)
     return (
       <main className="flex min-h-dvh flex-col items-center justify-center gap-4 px-6 text-center">
         <p role="alert">Telegram 登录已失效，请重新打开小程序。</p>
@@ -106,7 +112,7 @@ export function ProductAuthGate({
       </main>
     );
   // Web 没登录也照常渲染（游客模式）：能看的都能看，实际操作由请求守卫 / requireAccount 弹登录。
-  if (!telegram && session.isSuccess && !session.data && guest) return children;
+  if (allowWebGuest && session.isSuccess && !session.data && guest) return children;
   if (
     (!authPage || session.data?.method === 'guest') &&
     session.data &&
