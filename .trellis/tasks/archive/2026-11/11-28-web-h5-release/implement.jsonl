@@ -1,0 +1,11 @@
+{"file":".trellis/tasks/11-28-web-h5-release/research/baseline.md","reason":"核对当前源码证据、前期决定及源设计"}
+{"file":".trellis/tasks/11-28-web-h5-release/research/feature-matrix.md","reason":"逐域明确 Web 全功能及 Telegram 专属规则"}
+{"file":".trellis/tasks/11-28-web-h5-release/research/payment.md","reason":"按现有 TTZF、订单和账本实现 Web 充值及回跳"}
+{"file":".trellis/spec/frontend/app/architecture-routes-and-files.md","reason":"保留现有路由、共享页面归属和构建边界"}
+{"file":".trellis/spec/frontend/app/api-dataflow-and-state.md","reason":"复用 Query、SSE 和缓存隔离"}
+{"file":".trellis/spec/backend/app/modules/infrastructure/runtime-data-security.md","reason":"复用身份、Supabase 与运行时配置边界"}
+{"file":".trellis/spec/shared/contracts/api-contracts.md","reason":"抽取可兼容的 Zod 与业务 DTO"}
+{"file":".trellis/spec/database/supabase/index.md","reason":"按入口读取数据库契约、登记、RLS 与迁移"}
+{"file":".trellis/spec/backend/app/logging-integration-planning.md","reason":"验证 Pino、脱敏及各成功失败结果"}
+{"file": ".trellis/tasks/11-28-web-h5-release/research/account-boundary.md", "reason": "核对 Telegram 跨端账户、邮箱个人数据隔离及共用内容的 I1–I5 验收"}
+{"file": ".trellis/tasks/11-28-web-h5-release/research/responsive-ui.md", "reason": "按现有 UI 做 H5 与 PC 自适应并验收同一内容和操作"}

@@ -18,7 +18,7 @@ export const supportKeys = {
   unread: ['support', 'unread'] as const,
 };
 
-export function useSupportConversationQuery() {
+export function useSupportConversationQuery({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: supportKeys.conversation,
     queryFn: ({ signal }) =>
@@ -26,7 +26,8 @@ export function useSupportConversationQuery() {
         signal,
         queuePriority: 'critical',
       }),
-    refetchInterval: 5_000,
+    enabled,
+    refetchInterval: enabled ? 5_000 : false,
     refetchIntervalInBackground: false,
   });
 }

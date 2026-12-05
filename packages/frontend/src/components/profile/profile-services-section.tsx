@@ -32,6 +32,10 @@ export function ProfileServicesSection() {
   const previousCommunityStatus = useRef(communityEntry.data?.claim_status);
   const [communityOpen, setCommunityOpen] = useState(false);
   const [communitySheetMounted, setCommunitySheetMounted] = useState(false);
+  // Web 端邀请/社群若要求 Telegram，用策略 reason 提示；纯 TG 端不会落到 redirect_telegram。
+  const telegramRequiredNotice =
+    (inviteFeature.state === 'redirect_telegram' ? inviteFeature.reason : undefined) ??
+    (communityFeature.state === 'redirect_telegram' ? communityFeature.reason : undefined);
   const showInvite = inviteFeature.enabled && Boolean(inviteEntry.data?.entry_enabled);
   const showCommunity =
     communityFeature.enabled &&
@@ -50,6 +54,9 @@ export function ProfileServicesSection() {
   return (
     <>
       <section ref={sectionRef} aria-label="服务与帮助" className="relative mt-6">
+        {telegramRequiredNotice ? (
+          <p className="mb-4 text-xs leading-5 text-muted-foreground">{telegramRequiredNotice}</p>
+        ) : null}
         <h2 className="mb-2.5 px-1 text-[11px] font-medium tracking-wider text-muted-foreground dark:text-[#a79da6]">
           服务与帮助
         </h2>

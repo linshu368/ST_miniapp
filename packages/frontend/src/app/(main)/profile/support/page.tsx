@@ -14,6 +14,8 @@ import {
   useSendSupportMessageMutation,
   useSupportConversationQuery,
 } from '@/lib/api/support';
+import { requireAccount } from '@/lib/auth/login-sheet';
+import { useIsGuest } from '@/lib/auth/session';
 import { useTelegramBackButton } from '@/lib/telegram';
 import { pendingOutbox, type PendingSupportMessage } from '@/lib/utils/notifications';
 import { prepareSupportImage, type PreparedSupportImage } from '@/lib/utils/support-image';
@@ -25,8 +27,14 @@ export default function SupportPage() {
   const goBack = useCallback(() => router.push('/profile'), [router]);
   useTelegramBackButton(goBack);
 
-  const query = useSupportConversationQuery();
-  usePageReady('/profile/support', query.data !== undefined, false, query.isError);
+  const guest = useIsGuest();
+  const query = useSupportConversationQuery({ enabled: !guest });
+  usePageReady(
+    '/profile/support',
+    guest || query.data !== undefined,
+    false,
+    !guest && query.isError
+  );
   const send = useSendSupportMessageMutation();
   const markRead = useMarkSupportReadMutation();
   const [draft, setDraft] = useState('');
@@ -114,35 +122,16 @@ export default function SupportPage() {
     submit(item.body, item.clientMsgId, item.image);
   };
 
-  const connected = query.isSuccess && !query.isError;
+  const connected = !guest && query.isSuccess && !query.isError;
 
   return (
     <main className="mx-auto flex h-screen max-w-md flex-col bg-background text-foreground">
-      <header className="sticky top-0 z-20 flex items-center gap-2 border-b border-border bg-background/80 px-3 py-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] backdrop-blur-xl">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={goBack}
-          className="rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
-          aria-label="返回"
-        >
-          <ChevronLeft className="h-5 w-5" aria-hidden />
-        </Button>
-        <h1 className="text-base font-bold tracking-wide">联系客服</h1>
-        <div className="ml-auto flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
-          <span
-            aria-hidden
-            className={cn(
-              'h-1.5 w-1.5 rounded-full',
-              connected ? 'bg-[hsl(var(--glow))]' : 'bg-muted-foreground/60'
-            )}
-          />
-          {connected ? '在线' : '连接中'}
-        </div>
-      </header>
+      <SupportHeader goBack={goBack} guest={guest} connected={connected} />
 
       <section className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
-        {query.isLoading ? (
+        {guest ? (
+          <GuestSupportNotice />
+        ) : query.isLoading ? (
           <div className="flex items-center justify-center py-16 text-muted-foreground">
             <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
             加载中
@@ -181,80 +170,84 @@ export default function SupportPage() {
         <div ref={bottomRef} />
       </section>
 
-      <div className="sticky bottom-0 border-t border-border bg-background/90 px-3 py-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] backdrop-blur-xl">
-        {image || imageError ? (
-          <div className="mb-2 flex items-end gap-2 px-1">
-            {image ? (
-              <div className="relative">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={image.previewUrl}
-                  alt="待发送的图片"
-                  className="h-20 max-w-[8rem] rounded-xl border border-border object-cover"
-                />
-                <button
-                  type="button"
-                  onClick={() => setImage(null)}
-                  aria-label="移除图片"
-                  className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-foreground text-background"
-                >
-                  <X className="h-3.5 w-3.5" aria-hidden />
-                </button>
-              </div>
-            ) : null}
-            {imageError ? <span className="text-[12px] text-destructive">{imageError}</span> : null}
+      {!guest ? (
+        <div className="sticky bottom-0 border-t border-border bg-background/90 px-3 py-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] backdrop-blur-xl">
+          {image || imageError ? (
+            <div className="mb-2 flex items-end gap-2 px-1">
+              {image ? (
+                <div className="relative">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={image.previewUrl}
+                    alt="待发送的图片"
+                    className="h-20 max-w-[8rem] rounded-xl border border-border object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setImage(null)}
+                    aria-label="移除图片"
+                    className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-foreground text-background"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden />
+                  </button>
+                </div>
+              ) : null}
+              {imageError ? (
+                <span className="text-[12px] text-destructive">{imageError}</span>
+              ) : null}
+            </div>
+          ) : null}
+          <div className="flex items-end gap-2">
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif"
+              hidden
+              onChange={(event) => void pickImage(event.target.files?.[0])}
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => fileRef.current?.click()}
+              disabled={preparing}
+              aria-label="发送截图"
+              className="h-[42px] w-[42px] shrink-0 rounded-full text-muted-foreground"
+            >
+              {preparing ? (
+                <Loader2 className="h-[18px] w-[18px] animate-spin" aria-hidden />
+              ) : (
+                <ImagePlus className="h-[18px] w-[18px]" aria-hidden />
+              )}
+            </Button>
+            <textarea
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.shiftKey) {
+                  event.preventDefault();
+                  handleSend();
+                }
+              }}
+              rows={1}
+              maxLength={4000}
+              placeholder={image ? '补充说明（可不填）' : '说说你遇到的问题，也可以发截图'}
+              aria-label="输入要发送给客服的问题"
+              className="max-h-32 min-h-[42px] flex-1 resize-none rounded-[20px] border border-border bg-card px-4 py-2.5 text-[14px] text-foreground placeholder:text-muted-foreground/70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            />
+            <Button
+              type="button"
+              size="icon"
+              onClick={handleSend}
+              disabled={!canSend}
+              aria-label="发送"
+              className="h-[42px] w-[42px] shrink-0 rounded-full"
+            >
+              <SendHorizontal className="h-[18px] w-[18px]" aria-hidden />
+            </Button>
           </div>
-        ) : null}
-        <div className="flex items-end gap-2">
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp,image/gif"
-            hidden
-            onChange={(event) => void pickImage(event.target.files?.[0])}
-          />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={() => fileRef.current?.click()}
-            disabled={preparing}
-            aria-label="发送截图"
-            className="h-[42px] w-[42px] shrink-0 rounded-full text-muted-foreground"
-          >
-            {preparing ? (
-              <Loader2 className="h-[18px] w-[18px] animate-spin" aria-hidden />
-            ) : (
-              <ImagePlus className="h-[18px] w-[18px]" aria-hidden />
-            )}
-          </Button>
-          <textarea
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.shiftKey) {
-                event.preventDefault();
-                handleSend();
-              }
-            }}
-            rows={1}
-            maxLength={4000}
-            placeholder={image ? '补充说明（可不填）' : '说说你遇到的问题，也可以发截图'}
-            aria-label="输入要发送给客服的问题"
-            className="max-h-32 min-h-[42px] flex-1 resize-none rounded-[20px] border border-border bg-card px-4 py-2.5 text-[14px] text-foreground placeholder:text-muted-foreground/70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          />
-          <Button
-            type="button"
-            size="icon"
-            onClick={handleSend}
-            disabled={!canSend}
-            aria-label="发送"
-            className="h-[42px] w-[42px] shrink-0 rounded-full"
-          >
-            <SendHorizontal className="h-[18px] w-[18px]" aria-hidden />
-          </Button>
         </div>
-      </div>
+      ) : null}
 
       {viewing ? (
         <button
@@ -268,6 +261,52 @@ export default function SupportPage() {
         </button>
       ) : null}
     </main>
+  );
+}
+
+function SupportHeader({
+  goBack,
+  guest,
+  connected,
+}: {
+  goBack: () => void;
+  guest: boolean;
+  connected: boolean;
+}) {
+  return (
+    <header className="sticky top-0 z-20 flex items-center gap-2 border-b border-border bg-background/80 px-3 py-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] backdrop-blur-xl">
+      <Button
+        variant="ghost"
+        size="icon"
+        onClick={goBack}
+        className="rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
+        aria-label="返回"
+      >
+        <ChevronLeft className="h-5 w-5" aria-hidden />
+      </Button>
+      <h1 className="text-base font-bold tracking-wide">联系客服</h1>
+      <div className="ml-auto flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+        <span
+          aria-hidden
+          className={cn(
+            'h-1.5 w-1.5 rounded-full',
+            connected ? 'bg-[hsl(var(--glow))]' : 'bg-muted-foreground/60'
+          )}
+        />
+        {guest ? '未登录' : connected ? '在线' : '连接中'}
+      </div>
+    </header>
+  );
+}
+
+function GuestSupportNotice() {
+  return (
+    <div className="flex flex-col items-center justify-center gap-4 py-20 text-center">
+      <p className="text-sm text-muted-foreground">登录后即可联系客服并查看历史消息</p>
+      <Button type="button" onClick={() => requireAccount('feature')}>
+        登录 / 注册
+      </Button>
+    </div>
   );
 }
 

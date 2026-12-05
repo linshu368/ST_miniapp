@@ -1,0 +1,117 @@
+{
+  "id": "growth-experiments-bonus-ab",
+  "name": "growth-experiments-bonus-ab",
+  "title": "通用增长 A/B 实验底子与实验一（新用户赠币与签到）",
+  "description": "建设可长期复用的服务端 A/B 分流与 Grafana 通用看数底子，并落地实验一 exp_new_user_bonus（注册 200→60、新手签到 60→20）",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": "backend",
+  "priority": "P2",
+  "creator": "antigravity",
+  "assignee": "antigravity",
+  "createdAt": "2026-11-30",
+  "completedAt": "2026-12-04",
+  "branch": "feat/growth-experiments-bonus-ab",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/migrations/20261130_growth_experiments_ab.sql",
+    "packages/shared/src/api/growth-experiments.ts",
+    "packages/backend/src/platform/experiments.ts",
+    "packages/backend/src/infrastructure/repositories/wallet-checkin.ts",
+    "packages/admin-client/src/configSchemas.ts",
+    "packages/admin-client/src/configMetadata.ts",
+    "packages/admin-client/src/menu.ts",
+    "packages/admin/src/components/GrowthExperimentsConfigEditor.tsx",
+    "docs/ab-experiments-sop.md"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "shared.business.wallet-payment-contracts",
+        "backend.business.wallet-payment",
+        "database.business.billing-payment",
+        "database.infrastructure.schema-security",
+        "admin.business.operations"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": [],
+      "apis": ["GET /api/wallet/checkin", "POST /api/wallet/checkin"],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": null
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": null
+      },
+      "api": {
+        "p95_baseline_ms": 244,
+        "p95_target_ms": 300
+      },
+      "measurement": {
+        "source": "Grafana grafanacloud-prom: histogram_quantile(0.95, sum by (le, route, method) (increase(st_http_server_duration_seconds_bucket{route=~\".*checkin.*\"}[7d])))",
+        "window": "2026-11-23 ~ 2026-11-30，7 天生产实测"
+      },
+      "notes": "页面：不涉及前端页面或路由改动，Android/iOS 页面加载 P95 不受影响，故 pages 为空、双端页面字段为 null。接口：GET /api/wallet/checkin 基线 244ms、目标 ≤300ms（wallet-checkin.ts 已将 resolveExperiment 与 runtime_config 查询 Promise.all 并行，超时 1500ms 且 fail-open，几乎不增加净 RTT）；POST /api/wallet/checkin 基线 98ms，本次只在 PG 函数内多一次主键/配置读取，预期仍在 150ms 内。发布开启实验后 7 天按同口径复查。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "通用增长 A/B 分流解析（packages/backend/src/platform/experiments.ts）",
+        "签到预览与领取链路（packages/backend/src/infrastructure/repositories/wallet-checkin.ts、routes/wallet.ts）"
+      ],
+      "integration_points": [
+        "新增 growth 域 sys.warn 降级日志：growth.experiment.resolve_failed / growth.experiment.params_invalid / growth.experiment.resolve_exception",
+        "复用既有 wallet.checkin.claimed 业务日志与 HTTP 终态观测，不新增重复请求日志",
+        "数据库账本 billing.wallet_ledger.metadata 附加 experiment_key 与 experiment_variant 供财务与实验对账"
+      ],
+      "events": [
+        {
+          "event": "growth.experiment.resolve_failed",
+          "operation": "growth.experiment.resolve",
+          "levels": ["warn"],
+          "outcomes": ["failed"],
+          "fields": ["userId", "experimentKey", "err"]
+        },
+        {
+          "event": "growth.experiment.params_invalid",
+          "operation": "growth.experiment.resolve",
+          "levels": ["warn"],
+          "outcomes": ["rejected"],
+          "fields": ["userId", "experimentKey", "variant"]
+        },
+        {
+          "event": "growth.experiment.resolve_exception",
+          "operation": "growth.experiment.resolve",
+          "levels": ["warn"],
+          "outcomes": ["failed"],
+          "fields": ["userId", "experimentKey", "err"]
+        }
+      ],
+      "failure_paths": [
+        "RPC 报错、超时（1500ms）或参数 schema 校验失败：记一条 sys.warn 并返回 null（fail-open），签到预览自动回退默认配置，不阻断接口",
+        "DB 触发器或 claim_daily_checkin 中实验关闭/未配置：直接返回 NULL，走原有 runtime_config 默认值"
+      ],
+      "correlation": "沿用请求级 Pino logger 上下文与 userId / experimentKey 标识，与 analytics.experiment_assignments 和 billing.wallet_ledger.metadata 关联",
+      "redaction": "只记录 userId、experimentKey、variant 与安全投影后的 err；不记录用户对话内容、token、initData 或完整配置原文",
+      "alerting": "沿用既有 Pino 日志链路，不新增独立告警规则；实验异常降级回默认逻辑，不影响核心主链路可用性",
+      "verification": [
+        "运行 pnpm run lint:backend-logging（423 files 通过）、pnpm -r typecheck、vitest experiments.test.ts 及 PG17 迁移测试"
+      ]
+    }
+  }
+}

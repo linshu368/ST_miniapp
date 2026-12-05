@@ -13,12 +13,24 @@ interface AuthState {
   setSession: (session: ProductSession | null) => void;
 }
 
+/**
+ * 仅独立 Web 构建（Vite 注入 NEXT_PUBLIC_APP_SURFACE=web）允许游客态。
+ * Telegram MiniApp 宿主（app.themijing.com）未挂载 Web LoginSheetHost，
+ * 绝不能因 initData 丢失被误判为 Web 游客。
+ */
+export function isWebGuestSurface(): boolean {
+  return process.env.NEXT_PUBLIC_APP_SURFACE === 'web';
+}
+
 /** No credentials are stored here or in browser storage. Cookie ownership is server-side. */
 export const useProductAuth = create<AuthState>((set) => ({
   session: null,
   guest: false,
   setSession: (session) =>
-    set({ session, guest: (!session || session.method === 'guest') && !isTelegramHost() }),
+    set({
+      session,
+      guest: (!session || session.method === 'guest') && !isTelegramHost() && isWebGuestSurface(),
+    }),
 }));
 
 export function isGuest(): boolean {
