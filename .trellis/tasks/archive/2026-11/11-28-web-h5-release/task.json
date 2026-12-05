@@ -1,0 +1,305 @@
+{
+  "id": "web-h5-release",
+  "name": "web-h5-release",
+  "title": "Web/H5 版本首发规划",
+  "description": "独立 Web/H5 首发，复用 Telegram 业务能力和现有 Supabase，规划认证、聊天、验收及发布",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": "frontend",
+  "priority": "P1",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-11-28",
+  "completedAt": "2026-12-04",
+  "branch": "feat_web_android",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "2026-11-29 local candidate implemented; see verification.md for passed local checks and unverified TEST/production acceptance. Auth/OIDC/Web checkout remain disabled by default.",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "frontend.infrastructure.client-ui-foundation",
+        "frontend.business.character-lobby",
+        "frontend.business.conversation-ui",
+        "frontend.business.drama-experience",
+        "frontend.business.engagement-support",
+        "frontend.business.wallet-payment",
+        "backend.infrastructure.runtime-data-security",
+        "backend.business.character-lobby",
+        "backend.business.conversation-generation",
+        "backend.business.engagement-support",
+        "backend.business.voice-message",
+        "backend.business.wallet-payment",
+        "database.infrastructure.schema-security",
+        "database.business.billing-payment",
+        "shared.infrastructure.database-environment",
+        "shared.business.wallet-payment-contracts"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": [
+        "/auth/login",
+        "/auth/register",
+        "/characters",
+        "/chats",
+        "/chat/:characterId",
+        "/dramas/:id",
+        "/create",
+        "/creation",
+        "/profile",
+        "/profile/recharge",
+        "/profile/recharge/:orderId",
+        "/profile/orders",
+        "/vip",
+        "/create/studio/:conversationId",
+        "/create/work/:workId",
+        "/creation/characters/:id/edit",
+        "/creation/characters/new",
+        "/creation/data",
+        "/creators/:id",
+        "/dramas",
+        "/profile/invite",
+        "/profile/messages/:id",
+        "/profile/messages",
+        "/profile/spending",
+        "/profile/support",
+        "/watch",
+        "/wishes/:id",
+        "/wishes",
+        "/chat/:characterId/voice/:messageId",
+        "/auth/verify-email",
+        "/auth/forgot",
+        "/auth/reset",
+        "Web 支付返回页"
+      ],
+      "apis": [
+        "GET /api/auth/session",
+        "POST /api/auth/email/login",
+        "GET /api/auth/telegram/callback",
+        "GET /api/client-policy",
+        "GET /api/characters",
+        "GET /api/v1/conversations",
+        "POST /api/v1/conversations/:id/messages",
+        "GET /api/payment/plans",
+        "POST /api/payment/orders",
+        "GET /api/payment/orders/:id",
+        "GET /api/payment/return/web",
+        "GET /api/payment/notify/ttzf",
+        "/api/auth/email/* 邮箱注册、验证、重发与恢复",
+        "POST /api/auth/telegram/start",
+        "POST /api/auth/logout",
+        "角色、模型、收藏、评论、会话恢复及语音的既有公开和鉴权接口",
+        "创作、影像、短剧目录与授权、心愿和媒体生成的既有接口",
+        "GET /api/wallet/balance",
+        "GET /api/wallet/spending",
+        "GET /api/payment/orders",
+        "钱包签到、VIP、通知、邀请、社群和客服的既有鉴权接口",
+        "POST /api/auth/email/code",
+        "POST /api/auth/email/register/confirm"
+      ],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 3500
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 3500
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 500
+      },
+      "measurement": {
+        "source": "以现有 Faro、Grafana、Sentry 与 Pino 真实口径按 release、surface、OS 分组；TEST 浏览器、同站支付往返与生成 SSE 另计。",
+        "window": "改动前旧 Telegram 同口径最近七天，TEST 预发布，发布后首 24 小时及连续七天；每关键组达到 200 个有效样本再判断。"
+      },
+      "notes": "无当前 Web 同口径可见样本所以用 null；W0 取 Android Chrome/iOS Safari 与 Telegram 两端可比证据。登录可输入 2500ms，核心和充值 3500ms，普通 session/policy 500ms，外呼验证 2000ms，SSE 新增 transport/auth 150ms。站外付款/授权等待、全流和首字分别报告。低样本保留灰度。Android APK 二期，其他原生发行不在影响对象内。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "TEST Resend SMTP 配置同步、13 类中文认证/安全模板与私密发件人入口",
+        "Web 邮箱、Telegram OIDC、产品会话和策略",
+        "产品注册、重发及找回邮件的可信根地址与配置失败停止",
+        "产品发信上游 429/已知限流码的受控错误分类",
+        "共享页面、授权、恢复和 POST SSE",
+        "Web TTZF 充值、VIP、回跳、查单与履约",
+        "邮箱三入口code请求、60s防重发与OTP注册最终改密",
+        "stmini.new.tg网站/API/发件域候选切换，复用Auth及HTTP日志，DNS和证书用平台状态回读验收"
+      ],
+      "integration_points": [
+        "Auth 配置脚本只输出 target/phase/changed_field_names/template_count/http_status，离线 CLI 与运行时日志分离；应用发信复用现有 provider/HTTP 终态",
+        "复用 Backend platform/observability/http.ts 的 Pino/ALS HTTP 终态与现有请求关联",
+        "支付沿用 RechargeUseCase、PaymentOperationEvents、PaymentSettlement 和现有 Worker 与消息告警",
+        "前端复用 lib/perf、Faro/Sentry 和媒体事件的有界投影"
+      ],
+      "events": [
+        {
+          "event": "operation.terminal",
+          "operation": "http.request",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "timed_out", "interrupted"],
+          "fields": [
+            "duration_ms",
+            "outcome",
+            "request_id",
+            "trace_id",
+            "http_status",
+            "public_error_code",
+            "span_id"
+          ]
+        },
+        {
+          "event": "auth.email.provider",
+          "operation": "auth.email",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "timed_out", "unknown"],
+          "fields": [
+            "duration_ms",
+            "outcome",
+            "request_id",
+            "trace_id",
+            "stage",
+            "public_error_code"
+          ]
+        },
+        {
+          "event": "auth.oidc.callback",
+          "operation": "auth.telegram_oidc",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "timed_out", "cancelled"],
+          "fields": [
+            "duration_ms",
+            "outcome",
+            "request_id",
+            "trace_id",
+            "stage",
+            "surface",
+            "public_error_code"
+          ]
+        },
+        {
+          "event": "auth.session.issued",
+          "operation": "auth.product_session",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "timed_out"],
+          "fields": [
+            "duration_ms",
+            "outcome",
+            "request_id",
+            "trace_id",
+            "method",
+            "stage",
+            "public_error_code"
+          ]
+        },
+        {
+          "event": "client_policy.resolve",
+          "operation": "client_policy.read",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "timed_out"],
+          "fields": [
+            "duration_ms",
+            "outcome",
+            "request_id",
+            "trace_id",
+            "surface",
+            "schema_version",
+            "revision",
+            "http_status"
+          ]
+        },
+        {
+          "event": "recharge.order.create",
+          "operation": "payment.web_checkout",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "timed_out", "unknown"],
+          "fields": [
+            "duration_ms",
+            "outcome",
+            "request_id",
+            "trace_id",
+            "surface",
+            "payment_type",
+            "product_type",
+            "stage",
+            "public_error_code"
+          ]
+        },
+        {
+          "event": "operation.terminal",
+          "operation": "payment.reconcile",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "timed_out", "skipped"],
+          "fields": [
+            "duration_ms",
+            "outcome",
+            "request_id",
+            "trace_id",
+            "surface",
+            "payment_type",
+            "stage",
+            "public_error_code"
+          ]
+        },
+        {
+          "event": "operation.terminal",
+          "operation": "conversation.stream",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "timed_out", "interrupted", "cancelled"],
+          "fields": [
+            "duration_ms",
+            "outcome",
+            "request_id",
+            "trace_id",
+            "surface",
+            "stage",
+            "public_error_code"
+          ]
+        },
+        {
+          "event": "auth.session.cleaned",
+          "operation": "auth.session.cleanup",
+          "levels": ["info", "error"],
+          "outcomes": ["succeeded", "failed", "skipped"],
+          "fields": ["duration_ms", "outcome", "trace_id", "count", "error_code"]
+        }
+      ],
+      "failure_paths": [
+        "配置同步缺管理凭据、受限 Resend key、生产目标、配置漂移或写超时停止；不重试 PATCH，不执行用户密钥文件，不输出配置响应正文，不自动发送验收邮件",
+        "Supabase 发信 429/额度或发送频率限制返回现有 RATE_LIMITED，不透传上游原文，不重试、不删已创建账号，其他发信失败保留 503",
+        "邮件回跳配置缺失或不在精确白名单时不创建主体、不调用发信；provider 拒绝或未知结果不回退默认地址、不自动重试",
+        "保留邮箱与 Admin 隔离、模板/配额失败、认证超时或未知恢复、OAuth 拒绝或重复回调",
+        "越权、串缓存、跨账号查单、内容/播放链接过期、断流/重试",
+        "上游建单未知、付款取消或超时、丢失回跳、金额不符、通知重复和 Worker 查单冲突",
+        "Web Telegram 不能映射原 UUID、错用客户端 Telegram ID 或跨邮箱/TG 读取私有资源；共用内容切号时须隔离个性化状态",
+        "SMTP550测试发件域拒绝、existing静默成功消除、OTP消费后改密未知维持栅栏、60s重复发信429"
+      ],
+      "correlation": "复用现有 request_id/trace_id/span_id 和响应 X-Request-Id/X-Trace-Id。后台对账继续复用已有独立关联；客户端限 OS、surface、release、有限阶段，禁止用户或订单 ID 作为高基数标签。",
+      "redaction": "先按结构允许字段投影，{ err } 使用现有脱敏。禁止邮箱、密码、OTP、state/code、initData、token、完整 URL/query、支付签名和地址、媒体凭据、正文及真实支付字段进入网络观测或 Replay。",
+      "alerting": "复用既有 Pino 和支付告警，通过允许字段识别 Web 通道异常。发现错绑/重复扣款/权限越界立即停止；异常率和耗时走灰度看板，通知失败不影响现行支付或业务。",
+      "verification": [
+        "Node 配置工具回归验证 TEST 隔离、无写 plan/preview、秘密脱敏、13 类模板变量/用途、SMTP 写后回读和漂移拒绝；真实收件与 Admin 邮件另验",
+        "既有 email.test.ts 对 signup/recovery 验证 429 与已知限流码分类、无敏感原文、单次发信；在线日志仅核对 upstream_status，不为排障重复发邮件",
+        "扩展既有 email.test.ts 验证 signup/recovery 显式回跳、非法配置前置拒绝及发信失败；检查现有 auth.email.provider/HTTP 终态不输出邮件地址、token 或 URL",
+        "pnpm lint:backend-logging；分别验证认证、策略、取消与失败阶段只输出受控字段",
+        "TEST 验证支付回跳、错单、查单和重复通知的日志关联及一份账务结果",
+        "核验浏览器、边缘、Railway、Faro、Sentry 和供应商调用错误没有敏感参数",
+        "执行账号和内容设计 I1–I5，验证 TG 双端同账号、邮箱/TG 私有边界、同一公开内容目录与退出后的旧流隔离",
+        "扩展email.test与web-auth三宽度，核对验证码失败无密码写入、无敏感字段、发送失败不显示成功"
+      ]
+    }
+  }
+}

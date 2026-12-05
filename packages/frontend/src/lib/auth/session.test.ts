@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { accountScope, safeAuthReturn, useProductAuth } from './session';
+import { accountScope, isGuest, safeAuthReturn, useProductAuth } from './session';
 
 afterEach(() => useProductAuth.getState().setSession(null));
 describe('Web identity and return paths', () => {
@@ -29,5 +29,21 @@ describe('Web identity and return paths', () => {
     expect(accountScope()).toBe('email:second');
     useProductAuth.getState().setSession(null);
     expect(accountScope()).toBe('anonymous');
+  });
+
+  it('never degrades Telegram MiniApp surface into Web guest mode on empty session', () => {
+    const prev = process.env.NEXT_PUBLIC_APP_SURFACE;
+    delete process.env.NEXT_PUBLIC_APP_SURFACE;
+    try {
+      useProductAuth.getState().setSession(null);
+      expect(isGuest()).toBe(false);
+
+      process.env.NEXT_PUBLIC_APP_SURFACE = 'web';
+      useProductAuth.getState().setSession(null);
+      expect(isGuest()).toBe(true);
+    } finally {
+      if (prev === undefined) delete process.env.NEXT_PUBLIC_APP_SURFACE;
+      else process.env.NEXT_PUBLIC_APP_SURFACE = prev;
+    }
   });
 });

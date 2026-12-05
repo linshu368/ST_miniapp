@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { characterRoomGradient } from '@/lib/utils/character-hue';
 import { supabasePublicImageUrl } from '@/lib/supabase-image';
@@ -27,9 +27,20 @@ export function CharacterCoverImage({
   priority = false,
   onImageSettled,
 }: CharacterCoverImageProps) {
+  const [prevAvatarUrl, setPrevAvatarUrl] = useState(avatarUrl);
   const [imageLoaded, setImageLoaded] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
   const imageSettled = useRef(false);
+
+  // 缓存里的签名封面过期 400 后，新鲜目录返回新签名 URL 时必须重置失败态重新加载。
+  if (prevAvatarUrl !== avatarUrl) {
+    setPrevAvatarUrl(avatarUrl);
+    setImageLoaded(false);
+    setImageFailed(false);
+  }
+  useEffect(() => {
+    imageSettled.current = false;
+  }, [avatarUrl]);
   const settleImage = useCallback(
     (outcome: 'loaded' | 'error') => {
       if (imageSettled.current) return;

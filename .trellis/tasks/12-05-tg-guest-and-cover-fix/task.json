@@ -1,0 +1,98 @@
+{
+  "id": "tg-guest-and-cover-fix",
+  "name": "tg-guest-and-cover-fix",
+  "title": "修复 TG MiniApp 误降级游客导致客服连接中/不可用及封面签名过期与分片失效",
+  "description": "修复 Telegram MiniApp 丢失 initData 时误进入 Web 游客模式（导致客服永远连接中、点击静默拦截无弹窗）、大厅缓存过期签名图 400 后不恢复、以及发版后 JS Chunk 加载失败卡死问题",
+  "status": "in_progress",
+  "dev_type": "bugfix",
+  "scope": "frontend",
+  "package": "frontend",
+  "priority": "P0",
+  "creator": "codex",
+  "assignee": "codex",
+  "createdAt": "2026-12-05",
+  "completedAt": null,
+  "branch": "feat_web_android",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/frontend/src/lib/auth/session.ts",
+    "packages/frontend/src/lib/telegram/auth.ts",
+    "packages/frontend/src/app/providers.tsx",
+    "packages/frontend/src/components/auth/product-auth-gate.tsx",
+    "packages/frontend/src/lib/api/support.ts",
+    "packages/frontend/src/app/(main)/profile/support/page.tsx",
+    "packages/frontend/src/components/characters/character-cover-image.tsx",
+    "packages/frontend/src/lib/api/characters.ts",
+    "packages/frontend/src/lib/perf/asset-failures.ts"
+  ],
+  "notes": "基于 2026-12-05 Sentry (ST-MINIAPP-KN, ST-MINIAPP-5K)、Supabase storage_logs (GET 400 /object/sign/character-covers) 与 Railway 日志交叉排查定位的 P0/P1 修复。",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "frontend.infrastructure.client-ui-foundation",
+        "frontend.business.lobby-discovery",
+        "frontend.business.profile-support"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "线上故障修复任务：仅在内存与 sessionStorage 层面修正鉴权恢复逻辑、停止 Web 游客无效 5s 轮询、避免向 Supabase Storage 发送必 400 的过期签名请求并重置封面失败态，不引入新增网络请求或阻塞渲染路径；整体降低无效请求开销。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "确认现有 Sentry asset_load_failed、slow_request 与 api.request_failed 埋点完整覆盖本次修复路径，且不新增 PII 或高基数标签"
+      ],
+      "integration_points": [
+        "packages/frontend/src/lib/perf/asset-failures.ts（复用既有 reportAssetFailure 上报 script/style/chunk 失败后再执行防循环单次自愈刷新）",
+        "packages/frontend/src/components/auth/product-auth-gate.tsx（继续复用 setProductSentryUser 与现有 /api/auth/session 链路）"
+      ],
+      "events": [
+        {
+          "event": "asset_load_failed",
+          "operation": "frontend.asset_load",
+          "levels": ["warn"],
+          "outcomes": ["failed"],
+          "fields": ["perf_event", "asset_kind", "file", "surface", "os"]
+        }
+      ],
+      "failure_paths": [
+        "sessionStorage 在隐私模式或受限 WebView 抛异常时静默降级，不阻断页面启动与 Sentry 上报",
+        "ChunkLoadError / 脚本失败在 60 秒窗口内已触发过自动刷新时仅上报不再刷新，防止刷新死循环",
+        "Telegram 端 initData 真失效时走明确失效提示页，不再静默降级为 Web 游客"
+      ],
+      "correlation": "复用既有前端 Sentry scope（surface/os/release）与后端 X-Request-Id / X-Trace-Id 关联",
+      "redaction": "initData 仅存当前 tab 的 sessionStorage，绝不写入日志、Sentry 上下文或 URL；asset_load_failed 的 file 字段沿用 fileNameOf 剥离 query 与 token",
+      "alerting": "不新增告警规则，发布后观察 Sentry ST-MINIAPP-KN (/api/auth/session 401 on /profile/support) 与 Supabase storage_logs 400 显著下降",
+      "verification": [
+        "运行 pnpm --filter @miniapp/frontend test 与 typecheck/lint/build",
+        "发布后核对 Sentry ST-MINIAPP-KN 与 Supabase storage_logs 400 趋势"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "per_surface_diff",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": ["profile_support", "characters"],
+      "affected_features": ["auth.telegram", "profile.support"],
+      "identity_constraints": "Telegram MiniApp 端（app.themijing.com）必须使用 Telegram 身份、绝不进入 Web 游客态，initData 经同 tab sessionStorage 恢复并在失效时明确提示重开小程序；Web 端（stmini.new.tg）保留游客态，游客访问 /profile/support 显示未登录与登录引导按钮，不卡在连接中",
+      "notes": "用户已确认执行该多端区分修复方案（P0 身份隔离与客服游客提示 + P1 封面签名恢复与分片单次自愈）"
+    }
+  }
+}
