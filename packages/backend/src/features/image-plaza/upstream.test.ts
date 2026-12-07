@@ -288,4 +288,36 @@ describe('generateImagePlazaImage', () => {
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it('maps Venice HTTP 422 edit policy rejections to content_rejected without charging', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>().mockResolvedValue(
+        Response.json(
+          {
+            error: 'Request rejected by upstream content policy',
+            credits_refunded: true,
+            retryable: true,
+            recommended_model: 'chroma',
+          },
+          { status: 422 }
+        )
+      )
+    );
+
+    await expect(
+      generateImagePlazaImage({
+        providerModelId: 'seedream-v5-pro-edit',
+        prompt: 'portrait edit',
+        aspectRatio: '1:1',
+        resolution: '1K',
+        sizingMode: 'resolution',
+        mode: 'i2i',
+        reference: { bytes: validImageBytes, mimeType: 'image/webp' },
+      })
+    ).rejects.toMatchObject({
+      code: 'image_plaza_provider_content_rejected',
+      outcomeUnknown: false,
+    });
+  });
 });

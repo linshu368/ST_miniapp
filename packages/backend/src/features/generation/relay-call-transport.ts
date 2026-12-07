@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { RelayProviderSchema } from '@miniapp/shared';
 import { isRelayRecord } from '../../infrastructure/relay-provider-client.js';
+import { currentClientSurface } from '../../platform/observability/context.js';
 import { writeRelayCall, type RelayCallObservation } from './relay-call-ledger.js';
 import { relayIdentity, relayRequestId } from './relay-usage.js';
 import type { GenerationRequest, GenerationLogger } from './types.js';
@@ -32,6 +33,7 @@ export async function forwardRelayCall(input: {
     status: 'unknown',
     usage: null,
     durationMs: null,
+    clientSurface: currentClientSurface(),
   };
   let writes = Promise.resolve();
   let validPayload = false;

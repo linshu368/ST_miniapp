@@ -1,5 +1,21 @@
 > **验证脚本的保留期（2026-11-30 起）**：每份迁移的验证脚本只用于执行前验证。迁移在生产执行满 7 天、且没有其他脚本依赖后删除，下文"验证："里的路径可能已不在仓库，按 Git 历史取回（`git log --all -- scripts/test-xxx.sh`）。11-30 首次清理删除了 72 个文件。哪些到期可删：先导出生产账本（`SELECT filename, applied_at::date FROM supabase_migrations.repo_migrations ORDER BY 1;`，每行"文件名 日期"），再跑 `pnpm migrations:stale-tests --applied <导出文件>`（只列不删，`--json` 看每个保留原因）。
 
+# 2026-12-07 多端用户与模型调用成本来源端归属（本地 PG17 验证）
+
+按顺序逐文件执行，**严格先库后码（TEST → 生产 → 后端发布）**，均支持幂等重跑，完整回滚步骤见各文件头：
+
+1. `20261207_users_origin_surface.sql`（前置：`20261204_product_session_renewal.sql`、`20261205_web_guest_chat.sql`）：
+   - `app_core.users` 加列 `origin_surface text NOT NULL DEFAULT 'telegram'` + 格式约束 `^[a-z][a-z0-9_]{1,31}$`（`NOT VALID` → `VALIDATE`），未来新端免改表 DDL；
+   - 历史 `tg_id IS NULL` 账号幂等回填 `'web'`；
+   - 原地更新 4 个建号 RPC（`app_core.ensure_user`、`issue_telegram_session`、`issue_guest_session`、`issue_email_session`），末尾追加带默认值的 `p_origin_surface`，老后端兼容、老账号跨端登录不覆盖 `origin_surface`、仅授 `service_role`。
+2. `20261207_llm_calls_client_surface.sql`（前置：`20261202_llm_call_costs_provider_name.sql`）：
+   - `ops.llm_calls` 加可空列 `client_surface text` + 格式约束（`NOT VALID` → `VALIDATE`）；
+   - `analytics.llm_call_costs` 视图末尾追加 `l.client_surface`（历史行直接透出 `NULL`，不做 `COALESCE`），保留 `service_role` 与 `first_token_metrics_reader` 授权。
+3. `20261207_chat_turn_costs_client_surface.sql`（前置：`20261127_chat_cost_platform.sql`、`20261207_llm_calls_client_surface.sql`）：
+   - 双事务：事务 1 为 `analytics.chat_turn_costs` 加可空列 `client_surface text` + 格式约束并更新 `analytics.refresh_chat_costs(timestamptz)` 聚合写入（优先 `role = 'primary'`，兜底取该轮任意非空值，历史行保留 `NULL`）；事务 2 轻刷最近 24h 并执行 postflight 断言。
+
+验证：`bash scripts/test-surface-attribution-migrations.sh`（前置顺序守卫、幂等重跑、格式约束、历史回填、跨端老账号不可变性、历史行 `NULL` 透出、多路竞速聚合与权限边界）。
+
 # 2026-12-04 Web 登录常用自动续期（本地 PG17 验证）
 
 `20261204_product_session_renewal.sql`：Web 登录 7 天固定过期 → 30 天不用才过期（用户 12-04 确认）。
