@@ -103,7 +103,7 @@ describe('newcomer guide persistence', () => {
       eligible: true,
       expires_at: new Date(Date.now() + 60_000).toISOString(),
       first_chat_mode: 'icebreaker',
-      max_starter_turns: 3,
+      max_starter_turns: 10,
       starter_cards: [
         {
           id: '11111111-1111-4111-8111-111111111111',
@@ -115,7 +115,7 @@ describe('newcomer guide persistence', () => {
     });
     const restored = parseGuideProgress(values.get(guideStorageKey('ice'))!);
     expect(restored?.firstChatMode).toBe('icebreaker');
-    expect(restored?.maxStarterTurns).toBe(3);
+    expect(restored?.maxStarterTurns).toBe(10);
     expect(restored?.starterCards).toHaveLength(1);
   });
 });

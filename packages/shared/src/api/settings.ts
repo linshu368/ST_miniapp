@@ -24,7 +24,7 @@ export const UserOnboardingSchema = z
     expires_at: z.string().datetime().nullable(),
     first_chat_mode: FirstChatModeSchema.optional(),
     starter_cards: z.array(OnboardingStarterCardSchema).max(6).optional(),
-    max_starter_turns: z.number().int().min(1).max(5).optional(),
+    max_starter_turns: z.number().int().min(1).max(20).optional(),
   })
   .strict();
 export type UserOnboardingData = z.infer<typeof UserOnboardingSchema>;
@@ -33,7 +33,7 @@ export const StarterChipsRequestSchema = z
   .object({
     character_id: z.string().uuid(),
     message_id: z.string().trim().min(1).max(160),
-    turn_index: z.number().int().min(0).max(5),
+    turn_index: z.number().int().min(0).max(30),
     character_name: z.string().trim().min(1).max(120),
     assistant_text: z.string().trim().min(1).max(1600),
   })
