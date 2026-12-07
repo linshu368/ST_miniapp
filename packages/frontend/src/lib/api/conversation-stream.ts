@@ -17,6 +17,7 @@ import type {
 } from '@miniapp/shared';
 import { flushSync } from 'react-dom';
 import { getRawInitData, INIT_DATA_HEADER } from '@/lib/telegram/auth';
+import { currentClientSurface } from '@/lib/policy/defaults';
 import { createLogger } from '@/lib/logger';
 import { API_URL } from './client';
 import { lobbyViewerScope } from '@/lib/lobby-recommendation-state';
@@ -196,6 +197,7 @@ async function fetchConversationResponse(options: StreamTurnOptions) {
     'Content-Type': 'application/json',
     Accept: 'text/event-stream',
     'X-Request-Id': options.requestId ?? createConversationRequestId(),
+    'X-Client-Surface': currentClientSurface(),
   });
   const initData = getRawInitData();
   if (initData) headers.set(INIT_DATA_HEADER, initData);
