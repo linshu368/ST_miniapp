@@ -172,6 +172,8 @@ recoverable_delivery仅新Backend显式启用；旧请求/终结账单不回填�
 
 链路劣化（Railway 新加坡 ↔ Cloudflare）时 Supabase REST 每次往返多约 0.3s，准备阶段约 7–8 波 REST 读取叠加成 1.6–3s。第一批把 settings 阶段与 dispatch_gate 等待的只读读取改为 Prisma 直连：运行时配置、用户偏好、昵称、角色设定 RPC、残留回复检查（只改候选查询）、VIP 会员与用户标记、钱包余额、角色卡作者。行形状、5s 上限与失败文案不变。会话读取、开轮/观测 RPC、上下文与角色卡读取、畅聊资格与剧情记忆读取仍走 REST（第二批）。
 
+第二批（2026-12-07，任务 `12-07-chat-prep-direct-db-2`）：会话读取（`getSession`，补 5s 上限）、开轮/重新生成 RPC、上下文窗口读取（`session_chat_display`，排序移到应用层）、角色卡 RPC、`begin_chat_generation_observation` 改为直连。函数调用统一走 `lib/db.ts callDbFunction`，返回与 supabase-js `.rpc()` 同形的 `{ data, error }`：Prisma P2010 里的 SQLSTATE 原样带回、去掉 `ERROR: ` 前缀，`session_busy`、`character_not_found`、余额不足等判定不变；返回 void 的函数走 `$executeRaw`。仍走 REST：畅聊资格读取（只影响免费模型且失败放行）、Surplus `prepare_surplusintelligence_call`、取消/收尾等写入。
+
 ## 聊天准备阶段减负（2026-10-27）
 
 取消轮询只取 status,llm_finish_reason；新轮身份写入与历史上下文读取并行，prompt 快照保存与独立定价/权益准备并行，真正派发前仍 await 身份、快照、报价。首字观测/检查点/供应商补录不阻塞显示，结算继续等待必要的交付事实。4/2/10 秒与计费语义不变。
