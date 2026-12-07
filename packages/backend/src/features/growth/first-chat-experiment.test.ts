@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { EXP_FIRST_CHAT_20261203_KEY } from '@miniapp/shared';
+import { EXP_STARTER_CHIPS_20261207_KEY } from '@miniapp/shared';
 import {
   clearFirstChatCaches,
   extractStarterTagline,
@@ -13,7 +13,7 @@ beforeEach(() => {
   clearFirstChatCaches();
 });
 
-describe('first-chat-experiment (2026-12-03-first-chat)', () => {
+describe('first-chat-experiment (2026-12-07-starter-chips)', () => {
   it('skips experiment RPC when user is not onboarding-eligible', async () => {
     const resolver = vi.fn();
     expect(await resolveFirstChatExperiment('u-1', false, resolver)).toMatchObject({
@@ -24,7 +24,7 @@ describe('first-chat-experiment (2026-12-03-first-chat)', () => {
 
   it('resolves control as baseline and treatment as icebreaker with configured limits', async () => {
     const control = vi.fn().mockResolvedValue({
-      experimentKey: EXP_FIRST_CHAT_20261203_KEY,
+      experimentKey: EXP_STARTER_CHIPS_20261207_KEY,
       variant: 'control',
       params: { mode: 'baseline' },
       overridden: false,
@@ -32,20 +32,20 @@ describe('first-chat-experiment (2026-12-03-first-chat)', () => {
     expect(await resolveFirstChatExperiment('u-2', true, control)).toMatchObject({
       mode: 'baseline',
     });
-    expect(control).toHaveBeenCalledWith('u-2', EXP_FIRST_CHAT_20261203_KEY, expect.anything(), {
+    expect(control).toHaveBeenCalledWith('u-2', EXP_STARTER_CHIPS_20261207_KEY, expect.anything(), {
       persist: true,
     });
 
     const treatment = vi.fn().mockResolvedValue({
-      experimentKey: EXP_FIRST_CHAT_20261203_KEY,
+      experimentKey: EXP_STARTER_CHIPS_20261207_KEY,
       variant: 'treatment',
-      params: { mode: 'icebreaker', max_starter_turns: 3, quick_card_count: 3 },
+      params: { mode: 'icebreaker', max_starter_turns: 3, quick_card_count: 0 },
       overridden: false,
     });
     expect(await resolveFirstChatExperiment('u-3', true, treatment)).toEqual({
       mode: 'icebreaker',
       maxStarterTurns: 3,
-      quickCardCount: 3,
+      quickCardCount: 0,
     });
   });
 

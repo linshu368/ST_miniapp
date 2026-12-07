@@ -72,8 +72,8 @@ export type NewUserBonusExperimentParams = z.infer<typeof NewUserBonusExperiment
 // ============================================================================
 // 畅聊默认模型基准与实验配置：新用户 36h 试用期全量默认进畅聊 + 2026-12-03 模型对比实验
 // ============================================================================
-/** 全量新用户畅聊试用期默认基准模型（exp_default_free_zone 2026-11-30 已验证显著胜出并推全） */
-export const DEFAULT_FREE_ZONE_MODEL_ID = 'free-gemini-3-flash-preview';
+/** 全量新用户畅聊试用期默认基准模型（2026-12-03 模型对比实验 DeepSeek 方向全面胜出并推全） */
+export const DEFAULT_FREE_ZONE_MODEL_ID = 'free-deepseek-v4-1-flash-1017';
 
 /** @deprecated 2026-11-30 畅聊全量实验已得出结论并归档，保留常量供历史脚本引用 */
 export const EXP_DEFAULT_FREE_ZONE_KEY = 'exp_default_free_zone';
@@ -99,14 +99,17 @@ export const TrialHoursExperimentParamsSchema = z.object({
 export type TrialHoursExperimentParams = z.infer<typeof TrialHoursExperimentParamsSchema>;
 
 // ============================================================================
-// 2026-12-03-first-chat：新用户首聊破冰实验（大厅高转化首卡直达 + 对话前3轮剧情胶囊）
+// 2026-12-07-starter-chips：新用户对话内纯破冰词实验（仅保留 1A 前3轮剧情胶囊，取消 1B 大厅3卡横条）
 // ============================================================================
+/** @deprecated 2026-12-03 1A+1B 组合实验已拆解归档（1B 显著拉低进房率，1A 显著提升破冰率） */
 export const EXP_FIRST_CHAT_20261203_KEY = '2026-12-03-first-chat';
+
+export const EXP_STARTER_CHIPS_20261207_KEY = '2026-12-07-starter-chips';
 
 export const FirstChatExperimentParamsSchema = z.object({
   mode: z.enum(['baseline', 'icebreaker']).optional(),
   max_starter_turns: z.number().int().min(1).max(5).optional(),
-  quick_card_count: z.number().int().min(1).max(6).optional(),
+  quick_card_count: z.number().int().min(0).max(6).optional(),
 });
 
 export type FirstChatExperimentParams = z.infer<typeof FirstChatExperimentParamsSchema>;
@@ -174,6 +177,23 @@ export const INITIAL_GROWTH_EXPERIMENTS_CONFIG: GrowthExperimentsConfig = {
         mode: 'icebreaker',
         max_starter_turns: 3,
         quick_card_count: 3,
+      },
+    },
+  },
+  [EXP_STARTER_CHIPS_20261207_KEY]: {
+    enabled: false,
+    eligible_since: null,
+    split_bps: 5000,
+    salt: 'v1',
+    overrides: {},
+    params: {
+      control: {
+        mode: 'baseline',
+      },
+      treatment: {
+        mode: 'icebreaker',
+        max_starter_turns: 3,
+        quick_card_count: 0,
       },
     },
   },

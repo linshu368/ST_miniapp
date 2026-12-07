@@ -40,7 +40,8 @@ export function registerUserOnboardingRoute(app: FastifyInstance): void {
       if (base.eligible && user.id) {
         const assignment = await resolveFirstChatExperiment(user.id, true);
         if (assignment.mode === 'icebreaker') {
-          const starterCards = await loadStarterCards(assignment.quickCardCount);
+          const starterCards =
+            assignment.quickCardCount > 0 ? await loadStarterCards(assignment.quickCardCount) : [];
           data = {
             ...base,
             first_chat_mode: 'icebreaker',
