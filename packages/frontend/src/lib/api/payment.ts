@@ -42,7 +42,8 @@ export const paymentKeys = {
 // ==== 纯 fetch 函数（私有）====
 
 async function fetchPlans(): Promise<GetPaymentPlansData> {
-  return apiClient<GetPaymentPlansData>('/api/payment/plans', { auth: 'public' });
+  // 附带登录态以便服务端判定新人首充资格；后端 /api/payment/plans 支持可选登录，游客仍正常返回公开套餐。
+  return apiClient<GetPaymentPlansData>('/api/payment/plans');
 }
 
 async function fetchOrder(id: string): Promise<GetPaymentOrderData> {

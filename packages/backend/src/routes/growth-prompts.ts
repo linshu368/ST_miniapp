@@ -41,6 +41,8 @@ import { fetchFreeZoneConfig } from '../features/free-zone/config.js';
 import { resolveTrialHoursOverride } from '../features/free-zone/trial-hours-experiment.js';
 import type { FreeZoneConfig } from '@miniapp/shared';
 import { readVipStrategy } from '../platform/vip-strategy.js';
+import { resolveFirstRechargeOffer } from '../features/payment/domain/first-recharge-experiment.js';
+import { MiniappPaymentOrderRepository } from '../infrastructure/repositories/MiniappPaymentOrderRepository.js';
 import { GrowthPromptRepository } from '../infrastructure/repositories/GrowthPromptRepository.js';
 import {
   USER_MARK_KEYS,
@@ -49,6 +51,7 @@ import {
 
 const repository = new GrowthPromptRepository();
 const marks = new UserMarksRepository();
+const paymentOrders = new MiniappPaymentOrderRepository();
 
 /** 后台回复一次性引导：只记"出现过"一次；其他事件只进日志看漏斗 */
 function registerReplyTourRoute(app: FastifyInstance) {
@@ -210,6 +213,25 @@ async function buildVipPrompt(input: {
   }
   const plan = strategy.plans.month;
   const totalRounds = Number(input.user.total_round) || 0;
+  let firstRechargeCta: { price_cents: number; total_credits: number } | undefined;
+  if (picked.context === 'trial_ended' && input.user.id && input.user.created_at) {
+    try {
+      const offer = await resolveFirstRechargeOffer({
+        userId: input.user.id,
+        createdAt: input.user.created_at,
+        hasCompletedOrder: () => paymentOrders.hasCompletedOrderForUser(input.user.id),
+        nowMs: input.nowMs,
+      });
+      if (offer) {
+        firstRechargeCta = {
+          price_cents: offer.plan.price_cents,
+          total_credits: offer.plan.credits_amount + offer.plan.bonus_credits,
+        };
+      }
+    } catch {
+      firstRechargeCta = undefined;
+    }
+  }
   return {
     context: picked.context,
     prompt: {
@@ -224,6 +246,7 @@ async function buildVipPrompt(input: {
       context: picked.context,
       welcome_days: config.access.vip_welcome_days,
       vip_day: { ...config.access.vip_weekly },
+      ...(firstRechargeCta ? { first_recharge_cta: firstRechargeCta } : {}),
     },
   };
 }

@@ -18,7 +18,12 @@ import {
   toPaymentOrder,
   type MiniappPaymentOrderRow,
 } from '../../../infrastructure/repositories/MiniappPaymentOrderRepository.js';
-import type { CreatePaymentOrderData, PaymentOrder, PaymentType } from '@miniapp/shared';
+import type {
+  CreatePaymentOrderData,
+  PaymentOrder,
+  PaymentPlan,
+  PaymentType,
+} from '@miniapp/shared';
 import { createLogger } from '../../../lib/logger.js';
 import type { SettlementLogger } from './PaymentSettlement.js';
 import {
@@ -48,6 +53,7 @@ export class RechargeUseCase {
     paymentType: PaymentType;
     clientIp: string;
     log?: SettlementLogger;
+    resolveExtraPlan?: (planId: string) => Promise<PaymentPlan | undefined>;
   }): Promise<CreatePaymentOrderData> {
     if (!config.payment.enabled) {
       throw new CheckoutError('PAYMENT_DISABLED', '支付功能未开启');
@@ -57,7 +63,8 @@ export class RechargeUseCase {
     const product = await resolvePaymentProduct(input.planId, {
       vipPurchaseEnabled: strategy.purchaseEnabled,
       plans: strategy.plans,
-      findPlan: findPaymentPlan,
+      findPlan: async (planId) =>
+        (await findPaymentPlan(planId)) ?? (await input.resolveExtraPlan?.(planId)),
     });
     const now = Date.now();
     const orderId = createEpayOrderId();

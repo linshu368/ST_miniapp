@@ -17,13 +17,19 @@ import type {
   PaymentOrderStatus,
   PaymentType,
 } from '@miniapp/shared';
-import { requireProductAuth } from '../middleware/product-auth.js';
-import { getOrCreateDbUser } from '../lib/user.js';
+import { optionalProductAuth, requireProductAuth } from '../middleware/product-auth.js';
+import { getOrCreateDbUser, getOrCreateDbUserRecord } from '../lib/user.js';
 import {
   buildVipPlans,
   getPaymentPageRuntimeConfig,
+  getPaymentPlansConfig,
   PaymentPlansConfigError,
 } from '../features/payment/domain/rechargeRules.js';
+import {
+  FirstRechargeIneligibleError,
+  isFirstRechargePlanId,
+  resolveFirstRechargeOffer,
+} from '../features/payment/domain/first-recharge-experiment.js';
 import { readVipStrategy } from '../platform/vip-strategy.js';
 import { RechargeUseCase } from '../features/payment/usecases/RechargeUseCase.js';
 import { reconcileWithGateway } from '../features/payment/usecases/PaymentSettlement.js';
@@ -54,26 +60,43 @@ export default async function paymentRoutes(app: FastifyInstance) {
   const orders = new MiniappPaymentOrderRepository();
   const gateway = new EpayPaymentGateway();
   const recharge = new RechargeUseCase(orders, gateway, orders);
-  registerPlans(app);
+  registerPlans(app, orders);
   registerCreate(app, recharge, orders);
   registerOrderDetail(app, orders, gateway, recharge);
   registerOrderList(app, orders);
   registerPaymentCallbacks(app, { orders, gateway });
 }
 
-function registerPlans(app: FastifyInstance) {
+function registerPlans(app: FastifyInstance, orders: MiniappPaymentOrderRepository) {
   // @frontend-ready: true
-  app.get('/api/payment/plans', async (request, reply) => {
+  app.get('/api/payment/plans', { preHandler: [optionalProductAuth] }, async (request, reply) => {
     try {
       const [pageRuntime, strategy] = await Promise.all([
         getPaymentPageRuntimeConfig(),
         readVipStrategy(),
       ]);
+      let firstRechargeOffer = null;
+      if (request.user) {
+        reply.header('Cache-Control', 'private, no-store');
+        try {
+          const dbUser = await getOrCreateDbUserRecord(request.user);
+          if (dbUser.id && dbUser.created_at) {
+            firstRechargeOffer = await resolveFirstRechargeOffer({
+              userId: dbUser.id,
+              createdAt: dbUser.created_at,
+              hasCompletedOrder: () => orders.hasCompletedOrderForUser(dbUser.id),
+            });
+          }
+        } catch {
+          firstRechargeOffer = null;
+        }
+      }
       return reply.send(
         ok<GetPaymentPlansData>({
           plans: pageRuntime.plans,
           payment_channels: pageRuntime.paymentChannels,
           vip_plans: buildVipPlans(strategy.purchaseEnabled, strategy.plans),
+          first_recharge_offer: firstRechargeOffer,
           insufficient_credits_notice: pageRuntime.insufficientCreditsNotice,
         })
       );
@@ -106,7 +129,26 @@ function registerCreate(
     const log = requestLogger(request.log, 'payment');
     const startedAt = Date.now();
     try {
-      const dbUser = await getOrCreateDbUser(request.user);
+      const [dbUser, plansConfig] = await Promise.all([
+        getOrCreateDbUserRecord(request.user),
+        getPaymentPlansConfig(),
+      ]);
+      const channelEnabled =
+        body.payment_type === 'alipay'
+          ? plansConfig.paymentChannels.alipay_enabled
+          : plansConfig.paymentChannels.wxpay_enabled;
+      if (!channelEnabled) {
+        return reply
+          .status(400)
+          .send(
+            fail(
+              'PAYMENT_CHANNEL_DISABLED',
+              body.payment_type === 'wxpay'
+                ? '当前暂不支持微信支付，请使用支付宝'
+                : '当前支付方式暂不可用，请更换支付方式'
+            )
+          );
+      }
       let checkout = recharge;
       if (isProductSessionUser(request.user)) {
         const web = getWebPaymentConfig();
@@ -126,6 +168,18 @@ function registerCreate(
         paymentType: body.payment_type,
         log,
         clientIp: paymentClientIp(request),
+        resolveExtraPlan: async (planId) => {
+          if (!isFirstRechargePlanId(planId)) return undefined;
+          const offer = await resolveFirstRechargeOffer({
+            userId: dbUser.id,
+            createdAt: dbUser.created_at,
+            hasCompletedOrder: () => orders.hasCompletedOrderForUser(dbUser.id),
+          });
+          if (!offer || offer.plan.id !== planId) {
+            throw new FirstRechargeIneligibleError();
+          }
+          return offer.plan;
+        },
       });
       log.biz.info(
         {
@@ -159,6 +213,8 @@ function registerCreate(
       }
       if (error instanceof CheckoutError)
         return reply.status(error.statusCode).send(fail(error.code, error.message));
+      if (error instanceof FirstRechargeIneligibleError)
+        return reply.status(400).send(fail('FIRST_RECHARGE_INELIGIBLE', error.message));
       if (error instanceof UnknownPaymentPlanError || error instanceof VipPurchaseDisabledError)
         return reply.status(400).send(fail('PAYMENT_CREATE_FAILED', error.message));
       return reply.status(500).send(fail('INTERNAL_ERROR', '创建支付订单失败，请稍后重试'));

@@ -115,6 +115,23 @@ export const FirstChatExperimentParamsSchema = z.object({
 export type FirstChatExperimentParams = z.infer<typeof FirstChatExperimentParamsSchema>;
 
 // ============================================================================
+// 2026-12-07-first-recharge：新人首充破冰包实验（¥6.80 = 1,000 星尘，限购 1 次，7 天有效）
+// ============================================================================
+export const EXP_FIRST_RECHARGE_20261207_KEY = '2026-12-07-first-recharge';
+
+export const FirstRechargeExperimentParamsSchema = z.object({
+  enabled: z.boolean().optional(),
+  plan_id: z.string().trim().min(1).max(64).optional(),
+  price_cents: z.number().int().min(100).max(100_000).optional(),
+  original_price_cents: z.number().int().min(100).max(200_000).optional(),
+  credits_amount: z.number().int().min(1).max(1_000_000).optional(),
+  bonus_credits: z.number().int().min(0).max(1_000_000).optional(),
+  valid_days: z.number().int().min(1).max(30).optional(),
+});
+
+export type FirstRechargeExperimentParams = z.infer<typeof FirstRechargeExperimentParamsSchema>;
+
+// ============================================================================
 // 持久 A/B 赛道（零代码切轮次）：新用户首屏角色卡组合赛马（Champion vs Challenger）
 // ============================================================================
 export const NEW_USER_HEAD_CARDS_TRACK = 'new_user_head_cards' as const;
@@ -220,6 +237,27 @@ export const INITIAL_GROWTH_EXPERIMENTS_CONFIG: GrowthExperimentsConfig = {
         mode: 'icebreaker',
         max_starter_turns: 10,
         quick_card_count: 0,
+      },
+    },
+  },
+  [EXP_FIRST_RECHARGE_20261207_KEY]: {
+    enabled: false,
+    eligible_since: null,
+    split_bps: 5000,
+    salt: 'v1',
+    overrides: {},
+    params: {
+      control: {
+        enabled: false,
+      },
+      treatment: {
+        enabled: true,
+        plan_id: 'first-recharge-680',
+        price_cents: 680,
+        original_price_cents: 1000,
+        credits_amount: 680,
+        bonus_credits: 320,
+        valid_days: 7,
       },
     },
   },
