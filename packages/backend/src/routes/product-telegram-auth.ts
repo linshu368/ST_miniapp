@@ -8,6 +8,7 @@ import {
   OIDC_COOKIE,
   startTelegramLogin,
 } from '../features/product-auth/oidc.js';
+import { ProductAuthError } from '../features/product-auth/types.js';
 import { observation } from '../platform/observability/runtime.js';
 import { getProductAuthConfig } from '../platform/runtime-config.js';
 
@@ -36,13 +37,19 @@ export function registerProductTelegramAuth(app: FastifyInstance) {
         duration_ms: Math.round(performance.now() - started),
       });
       return reply.code(303).redirect(result.redirect);
-    } catch {
+    } catch (error) {
       reply.header('Set-Cookie', oidcCookie('', true));
-      observation.emit('auth.oidc.callback', 'auth.telegram_oidc', {
-        outcome: 'rejected',
-        error_code: 'INVALID_OIDC',
-        duration_ms: Math.round(performance.now() - started),
-      });
+      observation.emit(
+        'auth.oidc.callback',
+        'auth.telegram_oidc',
+        {
+          outcome: 'rejected',
+          error_code: error instanceof ProductAuthError ? error.code : 'INVALID_OIDC',
+          duration_ms: Math.round(performance.now() - started),
+          err: error,
+        },
+        'warn'
+      );
       const origin = getProductAuthConfig().origins[0];
       if (origin)
         return reply
