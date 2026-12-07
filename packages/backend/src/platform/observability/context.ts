@@ -15,9 +15,25 @@ export interface ObservationContext {
 }
 
 const storage = new AsyncLocalStorage<Readonly<ObservationContext>>();
+const SURFACE_FORMAT = /^[a-z][a-z0-9_]{1,31}$/;
 
 export function currentContext(): Readonly<ObservationContext> | undefined {
   return storage.getStore();
+}
+
+export function normalizeClientSurface(value: string | null | undefined): string | null {
+  return typeof value === 'string' && SURFACE_FORMAT.test(value) ? value : null;
+}
+
+/** 从当前 ALS 上下文安全读取客户端来源端，缺失或格式非法时降级为 null（写入 ops.llm_calls）。 */
+export function currentClientSurface(): string | null {
+  return normalizeClientSurface(currentContext()?.business?.client_surface);
+}
+
+/** 为建号 RPC 解析来源端：缺失、非法或 'unknown' 时回退入口默认值，避免 OIDC 回调等无 header 场景误记 unknown。 */
+export function currentOriginSurface(fallback: 'telegram' | 'web'): string {
+  const surface = currentClientSurface();
+  return surface && surface !== 'unknown' ? surface : fallback;
 }
 
 export function requestId(value: unknown): string {

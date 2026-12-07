@@ -157,7 +157,9 @@ export async function generateImagePlazaImage(
     );
   }
 
-  // 非 2xx 也要记录，便于区分“被审核拦截”和“上游故障”；只记录请求参数摘要，不含 prompt。
+  const providerError = response.ok ? null : await extractSafeProviderErrorSummary(response);
+
+  // 非 2xx 也要记录，便于区分“被审核拦截”“参数校验 422”和“上游故障”；只记录请求参数摘要与脱敏错误码，不含 prompt。
   log.info(
     {
       event: 'image_plaza.provider.response',
@@ -176,12 +178,20 @@ export async function generateImagePlazaImage(
         promptLength: prompt.length,
       },
       providerHeaders: collectProviderHeaders(response.headers),
+      ...(providerError ? providerError : {}),
     },
     'Image plaza provider responded'
   );
 
   if (!response.ok) {
-    // Provider error bodies may echo prompts or images, so they must not be copied into logs/errors.
+    // Venice /image/edit 内容策略拒绝直接返回 HTTP 422（与 video-upstream.ts 保持一致），
+    // 非 2xx 响应体可能回显 prompt 或图片，绝不拷贝原始文本进错误对象。
+    if (
+      response.status === 422 ||
+      providerHeaderIsTrue(response.headers, 'x-venice-is-content-violation')
+    ) {
+      throw new ImagePlazaUpstreamError('image_plaza_provider_content_rejected', false);
+    }
     throw new ImagePlazaUpstreamError(`image_plaza_provider_http_${response.status}`, false);
   }
 
@@ -268,6 +278,92 @@ export async function generateImagePlazaImage(
     ...parsed,
     providerRequestId: typeof record.id === 'string' ? record.id : null,
   };
+}
+
+const SAFE_ERROR_TOKEN_RE = /^[a-zA-Z0-9_.:-]{1,80}$/;
+const MAX_ERROR_BODY_CHARS = 4_096;
+
+/**
+ * 仅从非 2xx JSON 响应中提取低基数错误码与校验字段路径（如 Venice 422 的 issues），
+ * 绝不记录原始错误文案或用户输入回显。
+ */
+async function extractSafeProviderErrorSummary(response: Response): Promise<{
+  providerErrorCode?: string;
+  providerErrorIssues?: string[];
+  providerCreditsRefunded?: boolean;
+  providerRetryable?: boolean;
+  providerRecommendedModel?: string;
+} | null> {
+  const contentType = response.headers.get('content-type')?.toLowerCase() ?? '';
+  if (!contentType.includes('json')) return null;
+  try {
+    const raw = (await response.text()).slice(0, MAX_ERROR_BODY_CHARS);
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    const record = parsed as Record<string, unknown>;
+    const nestedError =
+      record.error && typeof record.error === 'object'
+        ? (record.error as Record<string, unknown>)
+        : null;
+    const rawCode = record.code ?? nestedError?.code ?? nestedError?.type;
+    const providerErrorCode =
+      typeof rawCode === 'string' && SAFE_ERROR_TOKEN_RE.test(rawCode) ? rawCode : undefined;
+    const providerCreditsRefunded =
+      typeof record.credits_refunded === 'boolean' ? record.credits_refunded : undefined;
+    const providerRetryable = typeof record.retryable === 'boolean' ? record.retryable : undefined;
+    const providerRecommendedModel =
+      typeof record.recommended_model === 'string' &&
+      SAFE_ERROR_TOKEN_RE.test(record.recommended_model)
+        ? record.recommended_model
+        : undefined;
+    const rawIssues = Array.isArray(record.issues)
+      ? record.issues
+      : Array.isArray(nestedError?.issues)
+        ? nestedError.issues
+        : [];
+    const providerErrorIssues: string[] = [];
+    for (const item of rawIssues.slice(0, 6)) {
+      if (!item || typeof item !== 'object') continue;
+      const issue = item as Record<string, unknown>;
+      const pathParts = Array.isArray(issue.path)
+        ? issue.path
+            .map((part) => String(part))
+            .filter((part) => /^[a-zA-Z0-9_-]{1,40}$/.test(part))
+        : [];
+      const code =
+        typeof issue.code === 'string' && SAFE_ERROR_TOKEN_RE.test(issue.code)
+          ? issue.code
+          : 'invalid';
+      const entry = pathParts.length > 0 ? `${pathParts.join('.')}:${code}` : code;
+      providerErrorIssues.push(entry.slice(0, 100));
+    }
+    // 兼容 Venice `details: { field: { _errors: [...] } }` 形状，只取字段名不取文案。
+    if (providerErrorIssues.length === 0 && record.details && typeof record.details === 'object') {
+      for (const field of Object.keys(record.details as Record<string, unknown>).slice(0, 6)) {
+        if (/^[a-zA-Z0-9_.-]{1,60}$/.test(field) && field !== '_errors') {
+          providerErrorIssues.push(field);
+        }
+      }
+    }
+    if (
+      !providerErrorCode &&
+      providerErrorIssues.length === 0 &&
+      providerCreditsRefunded === undefined &&
+      providerRetryable === undefined &&
+      !providerRecommendedModel
+    ) {
+      return null;
+    }
+    return {
+      ...(providerErrorCode ? { providerErrorCode } : {}),
+      ...(providerErrorIssues.length > 0 ? { providerErrorIssues } : {}),
+      ...(providerCreditsRefunded !== undefined ? { providerCreditsRefunded } : {}),
+      ...(providerRetryable !== undefined ? { providerRetryable } : {}),
+      ...(providerRecommendedModel ? { providerRecommendedModel } : {}),
+    };
+  } catch {
+    return null;
+  }
 }
 
 function providerHeaderIsTrue(headers: Headers, name: string): boolean {

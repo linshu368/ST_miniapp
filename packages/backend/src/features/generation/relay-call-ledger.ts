@@ -6,6 +6,10 @@ import {
   getLlmProviderRuntimeConfig,
   getRelayManagementConfig,
 } from '../../platform/runtime-config.js';
+import {
+  currentClientSurface,
+  normalizeClientSurface,
+} from '../../platform/observability/context.js';
 import { relayUsageSnapshot } from './relay-usage.js';
 
 /** Stable across Key rotation so one account invoice cannot be claimed twice under two Keys. */
@@ -39,9 +43,14 @@ export interface RelayCallObservation {
   status: 'unknown' | 'succeeded' | 'failed' | 'cancelled' | 'interrupted';
   usage: unknown;
   durationMs: number | null;
+  clientSurface?: string | null;
 }
 
 export async function writeRelayCall(call: RelayCallObservation): Promise<void> {
+  const clientSurface =
+    call.clientSurface !== undefined
+      ? normalizeClientSurface(call.clientSurface)
+      : currentClientSurface();
   const snapshot = relayUsageSnapshot(call.usage);
   const usage = snapshot.usage;
   const endReason =
@@ -57,11 +66,11 @@ export async function writeRelayCall(call: RelayCallObservation): Promise<void> 
   await prisma.$executeRaw`
     INSERT INTO ops.llm_calls AS l (id, attempt_id, chat_history_id, provider, model, provider_account_ref,
       lane, role, slot, candidate_id, dispatched_at, request_id, generation_id, http_status, call_status,
-      finish_reason, prompt_tokens, completion_tokens, cached_tokens, reasoning_tokens, generation_time_ms, raw_usage, end_reason)
+      finish_reason, prompt_tokens, completion_tokens, cached_tokens, reasoning_tokens, generation_time_ms, raw_usage, end_reason, client_surface)
     VALUES (${call.id}::uuid, ${call.attemptId}::uuid, ${call.historyId}::uuid, ${call.provider}, ${call.model}, ${relayAccountRef(call.provider)},
       ${call.lane}, 'primary', 0, ${call.candidateId}, ${call.dispatchedAt}, ${call.requestId}, ${call.generationId}, ${call.httpStatus}::int,
       ${call.status}, ${call.finishReason}, ${usage.prompt_tokens}::bigint, ${usage.completion_tokens}::bigint,
-      ${usage.cached_tokens}::bigint, ${usage.reasoning_tokens}::bigint, ${call.durationMs}::numeric, ${JSON.stringify(snapshot)}::jsonb, ${endReason})
+      ${usage.cached_tokens}::bigint, ${usage.reasoning_tokens}::bigint, ${call.durationMs}::numeric, ${JSON.stringify(snapshot)}::jsonb, ${endReason}, ${clientSurface})
     ON CONFLICT (id) DO UPDATE SET
       provider_account_ref = COALESCE(l.provider_account_ref, EXCLUDED.provider_account_ref),
       request_id = COALESCE(l.request_id, EXCLUDED.request_id), generation_id = COALESCE(l.generation_id, EXCLUDED.generation_id),
@@ -72,6 +81,7 @@ export async function writeRelayCall(call: RelayCallObservation): Promise<void> 
       prompt_tokens = COALESCE(l.prompt_tokens, EXCLUDED.prompt_tokens), completion_tokens = COALESCE(l.completion_tokens, EXCLUDED.completion_tokens),
       cached_tokens = COALESCE(l.cached_tokens, EXCLUDED.cached_tokens), reasoning_tokens = COALESCE(l.reasoning_tokens, EXCLUDED.reasoning_tokens),
       generation_time_ms = COALESCE(l.generation_time_ms, EXCLUDED.generation_time_ms),
+      client_surface = COALESCE(l.client_surface, EXCLUDED.client_surface),
       raw_usage = CASE WHEN l.cost_source IS NULL THEN EXCLUDED.raw_usage ELSE l.raw_usage END, updated_at = now()
     WHERE l.provider = EXCLUDED.provider AND l.chat_history_id = EXCLUDED.chat_history_id AND l.model IS NOT DISTINCT FROM EXCLUDED.model`;
   if (call.status !== 'unknown')

@@ -192,17 +192,46 @@ describe('Railway readable summaries', () => {
       prompt: 'private-prompt',
       nickname: 'private-name',
       apiKey: 'private-key',
-      unexpected_chars: 1,
-      inputTokens: 100,
-      arbitrary_object: { output_chars: 6000 },
+      longOutput: 'x'.repeat(240),
+      multilineOutput: 'line1\nline2',
+      providerModelId: 'qwen-image-3-edit',
+      request: { aspectRatio: '2:3', resolution: '1K', promptLength: 42 },
+      providerHeaders: {
+        'x-venice-is-content-violation': 'true',
+        'content-type': 'application/json',
+      },
+      providerErrorCode: 'INVALID_PARAMETER',
+      providerErrorIssues: ['aspect_ratio:invalid_enum_value'],
     });
     const row = JSON.parse(lines[0]!);
-    expect(row).toMatchObject(fields);
+    expect(row).toMatchObject({
+      ...fields,
+      providerModelId: 'qwen-image-3-edit',
+      request: { aspectRatio: '2:3', resolution: '1K', promptLength: 42 },
+      providerHeaders: {
+        'x-venice-is-content-violation': 'true',
+        'content-type': 'application/json',
+      },
+      providerErrorCode: 'INVALID_PARAMETER',
+      providerErrorIssues: ['aspect_ratio:invalid_enum_value'],
+    });
     expect(row.scenario).toContain('剧情记忆');
-    expect(row).not.toHaveProperty('unexpected_chars');
-    expect(row).not.toHaveProperty('inputTokens');
-    expect(row).not.toHaveProperty('arbitrary_object');
+    expect(row).not.toHaveProperty('longOutput');
+    expect(row).not.toHaveProperty('multilineOutput');
     expect(JSON.stringify(row)).not.toContain('private');
+    expect(
+      safeLogAttributes({
+        providerModelId: 'qwen-image-3-edit',
+        mode: 'i2i',
+        errorCode: 'image_plaza_provider_http_422',
+        prompt: 'private-prompt',
+        replyText: 'a'.repeat(250),
+      })
+    ).toEqual({
+      providerModelId: 'qwen-image-3-edit',
+      mode: 'i2i',
+      errorCode: 'image_plaza_provider_http_422',
+    });
   });
   it('retains rewrite recovery counts, reset flag and fallback model through actual Pino JSON', () => {
     const { log, lines } = captureLogs();

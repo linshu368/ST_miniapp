@@ -3,7 +3,7 @@
   "name": "db-surface-attribution",
   "title": "多端用户与模型调用成本来源端归属（users + llm_calls + chat_costs）",
   "description": "为 app_core.users 增加 origin_surface，为 ops.llm_calls、analytics.llm_call_costs 及 analytics.chat_turn_costs / refresh_chat_costs 增加 client_surface 维度，支持多端统计与未来新端免改表扩展",
-  "status": "planning",
+  "status": "in_progress",
   "dev_type": "feature",
   "scope": "cross-layer",
   "package": "backend",

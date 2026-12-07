@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { getDomainDb } from '../../lib/supabase.js';
 import { ProductAuthError, type EmailUser, type GuestUser, type WebTelegramUser } from './types.js';
 import { SESSION_TTL_SECONDS } from './settings.js';
+import { currentOriginSurface } from '../../platform/observability/context.js';
 import { observation } from '../../platform/observability/runtime.js';
 
 export function digestSession(value: string): string {
@@ -42,6 +43,7 @@ export async function issueEmailSession(subject: string, version: number, guestC
     p_digest: digestSession(value),
     p_expires_at: expiresAt,
     ...(guestCookie ? { p_guest_digest: digestSession(guestCookie) } : {}),
+    p_origin_surface: currentOriginSurface('web'),
   });
   const row = rows[0];
   if (!row) throw new ProductAuthError(401, 'AUTH_CHANGED', '账号状态已变化，请重新登录');
@@ -63,7 +65,12 @@ export async function issueGuestSession(dailyCap: number) {
   const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1_000).toISOString();
   const rows = await authRpc<Array<{ user_id: string; created_at: string }>>(
     'issue_guest_session',
-    { p_digest: digestSession(value), p_expires_at: expiresAt, p_daily_cap: dailyCap }
+    {
+      p_digest: digestSession(value),
+      p_expires_at: expiresAt,
+      p_daily_cap: dailyCap,
+      p_origin_surface: currentOriginSurface('web'),
+    }
   );
   const row = rows[0];
   if (!row) return null;
