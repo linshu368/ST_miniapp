@@ -14,6 +14,7 @@ import {
   DramaTimingReportSchema,
   LLM_MODEL_PROVIDERS,
   type DramaTimingReport,
+  type LlmKeySlot,
 } from '@miniapp/shared';
 // 取自 shared 的平台清单：新增平台只改一处，避免漏登记后看板「平台」被抹成 unknown。清单有界，不会撑大标签基数。
 const LLM_PROVIDERS: ReadonlySet<string> = new Set(LLM_MODEL_PROVIDERS);
@@ -295,11 +296,14 @@ export function observeChatTurn(input: {
   outcome: ChatTurnOutcome;
   primaryOutcome: ChatTurnOutcome;
   rescue: 'none' | 'fallback' | 'rewrite';
+  /** 首发用的是平台的哪把 key（多 key 分桶对照用）；没配槽位为 default */
+  keySlot: LlmKeySlot;
 }) {
   if (!active) return;
   active.count('st_chat_turns', {
     ...identity(input),
     lane: input.lane,
+    key_slot: input.keySlot,
     outcome: input.outcome,
     primary_outcome: input.primaryOutcome,
     rescue: input.rescue,

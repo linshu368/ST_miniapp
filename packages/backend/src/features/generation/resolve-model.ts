@@ -17,6 +17,7 @@ import {
   DEFAULT_FALLBACK_TOKEN_TIMEOUT_MS,
   DEFAULT_FIRST_TOKEN_TIMEOUT_RATE_TARGET,
   FIRST_TOKEN_FALLBACK_MODEL_ID,
+  pickKeySlot,
   resolveEffectiveSelectedModelId,
   resolveFallbackProviders,
   resolveEnabledCatalogModel,
@@ -154,12 +155,14 @@ export async function resolveModelForUser(
     snapshot
   );
   const catalogModel = resolveEnabledCatalogModel(snapshot.catalog, selection.modelId);
+  // 配了分桶时每轮随机抽一把 key：这一轮的首发调用和 st_chat_turns 的 key_slot 标签用同一把
+  const keySlot = pickKeySlot(catalogModel);
   return {
     modelId: billing.modelId ?? selection.modelId,
     provider: billing.provider,
     providerModelId: billing.providerModelId,
     openRouterModelId: selection.openRouterModelId,
-    ...(catalogModel.key_slot ? { keySlot: catalogModel.key_slot } : {}),
+    ...(keySlot ? { keySlot } : {}),
     tier: billing.modelTier,
     billingContext: billing,
     firstTokenPolicy: {
