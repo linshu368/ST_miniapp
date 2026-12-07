@@ -68,6 +68,8 @@ export interface ResolvedModel {
     minDiscountPct: number;
     /** 首发怎么挑卖家（free_zone_config 候选的 route_objective）；空 = 便宜的先上（首字优先、价格带 20%） */
     routeObjective?: SurplusRouteObjective | null;
+    /** 优先供应商（provider_order，只排序不限定）；空 = 不点名 */
+    preferredProvider?: string | null;
     /** 同时发几路主请求（1–3），先出字的胜出 */
     parallelRequests?: number;
   };

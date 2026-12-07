@@ -70,6 +70,16 @@ export const FreeZoneCandidateSchema = z.object({
    * reliability = 同一价格带里按近期成功率排。价格上限都是折扣底线。
    */
   route_objective: SurplusRouteObjectiveSchema.nullable().default(null),
+  /**
+   * 优先的供应商（Surplus provider_order：只排序、不限定）。留空不点名。
+   * 折扣底线仍先生效：这家的报价不够底线时，点名也派不到。
+   */
+  preferred_provider: z
+    .string()
+    .trim()
+    .regex(/^[a-z0-9][a-z0-9._-]{0,63}$/, '供应商名只能是小写字母、数字和 . _ -')
+    .nullable()
+    .default(null),
 });
 
 /**

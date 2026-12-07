@@ -129,6 +129,12 @@ describe('状态栏主通道（Surplus Gemini，流式）', () => {
       fallback_model: 'deepseek/x',
     };
     expect(await run(split, 'memory')).toBe('deepseek-v4.1-flash-1017');
+    const memoryBody = JSON.parse(String(forward.mock.calls[0]![0].body)) as {
+      provider?: unknown;
+      provider_order?: string[];
+    };
+    expect(memoryBody.provider_order).toEqual(['deepseek']);
+    expect(memoryBody.provider).toBeUndefined();
     expect(await run(split, 'status')).toBe('gemini-3-flash-preview');
     expect(await run(split)).toBe('gemini-3-flash-preview');
     const shared = { primary_model: 'gemini-3-flash-preview', fallback_model: 'deepseek/x' };

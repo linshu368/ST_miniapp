@@ -257,9 +257,10 @@ describe('buildFreeZoneResolvedModel for a catalog model', () => {
       screening: { ...zoneConfig.screening, blocked_providers: ['dashscope-cn', 'venice'] },
       fallback: {},
     });
+    const candidate = { ...config.candidates[0]!, preferred_provider: 'deepseek' as const };
     const zone: FreeZoneSnapshot = {
       config,
-      listed: [{ source: 'surplus', candidate: config.candidates[0]!, providers: ['google'] }],
+      listed: [{ source: 'surplus', candidate, providers: ['google'] }],
       catalogModels: [],
     };
     const model = buildFreeZoneResolvedModel({
@@ -285,5 +286,6 @@ describe('buildFreeZoneResolvedModel for a catalog model', () => {
     // 兜底没有折扣底线
     expect(model.firstTokenPolicy?.fallback?.surplusRoute).not.toHaveProperty('minDiscountPct');
     expect(model.firstTokenPolicy?.fallbackProviders).toBeUndefined();
+    expect(model.freeZone?.preferredProvider).toBe('deepseek');
   });
 });
