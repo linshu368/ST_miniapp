@@ -99,7 +99,7 @@ export const TrialHoursExperimentParamsSchema = z.object({
 export type TrialHoursExperimentParams = z.infer<typeof TrialHoursExperimentParamsSchema>;
 
 // ============================================================================
-// 2026-12-07-starter-chips：新用户对话内纯破冰词实验（仅保留 1A 前3轮剧情胶囊，取消 1B 大厅3卡横条）
+// 2026-12-07-starter-chips：全量对话破冰词，对比前 3 轮 vs 前 10 轮（取消 1B 大厅 3 卡横条）
 // ============================================================================
 /** @deprecated 2026-12-03 1A+1B 组合实验已拆解归档（1B 显著拉低进房率，1A 显著提升破冰率） */
 export const EXP_FIRST_CHAT_20261203_KEY = '2026-12-03-first-chat';
@@ -108,7 +108,7 @@ export const EXP_STARTER_CHIPS_20261207_KEY = '2026-12-07-starter-chips';
 
 export const FirstChatExperimentParamsSchema = z.object({
   mode: z.enum(['baseline', 'icebreaker']).optional(),
-  max_starter_turns: z.number().int().min(1).max(5).optional(),
+  max_starter_turns: z.number().int().min(1).max(20).optional(),
   quick_card_count: z.number().int().min(0).max(6).optional(),
 });
 
@@ -188,11 +188,13 @@ export const INITIAL_GROWTH_EXPERIMENTS_CONFIG: GrowthExperimentsConfig = {
     overrides: {},
     params: {
       control: {
-        mode: 'baseline',
+        mode: 'icebreaker',
+        max_starter_turns: 3,
+        quick_card_count: 0,
       },
       treatment: {
         mode: 'icebreaker',
-        max_starter_turns: 3,
+        max_starter_turns: 10,
         quick_card_count: 0,
       },
     },

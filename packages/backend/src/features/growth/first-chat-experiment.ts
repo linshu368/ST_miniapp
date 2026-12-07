@@ -73,7 +73,8 @@ export async function resolveFirstChatExperiment(
       FirstChatExperimentParamsSchema,
       { persist: true }
     );
-    const mode: FirstChatMode = resolved?.params.mode === 'icebreaker' ? 'icebreaker' : 'baseline';
+    // 1A 破冰词已验证显著正向，默认对所有符合条件的新用户开启（前 3 轮基准）；仅显式配 baseline 时关闭
+    const mode: FirstChatMode = resolved?.params.mode === 'baseline' ? 'baseline' : 'icebreaker';
     return {
       mode,
       maxStarterTurns: resolved?.params.max_starter_turns ?? DEFAULT_MAX_STARTER_TURNS,
@@ -81,7 +82,7 @@ export async function resolveFirstChatExperiment(
     };
   } catch {
     return {
-      mode: 'baseline',
+      mode: 'icebreaker',
       maxStarterTurns: DEFAULT_MAX_STARTER_TURNS,
       quickCardCount: DEFAULT_QUICK_CARD_COUNT,
     };
