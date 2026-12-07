@@ -75,6 +75,7 @@ export function VipFreeZoneCard({
   context,
   switchNote,
   onAccept,
+  onFirstRecharge,
   onDismiss,
 }: {
   prompt: VipGrowthPrompt;
@@ -82,6 +83,7 @@ export function VipFreeZoneCard({
   /** 「已切换到轻量模型继续聊 · 每轮 15 星尘」；畅聊日场景不传 */
   switchNote: string | null;
   onAccept: () => void;
+  onFirstRecharge?: () => void;
   onDismiss: () => void;
 }) {
   const perDay = (prompt.price_cents / 100 / prompt.duration_days).toFixed(2);
@@ -149,6 +151,16 @@ export function VipFreeZoneCard({
             ¥{formatYuanShort(prompt.price_cents)}
           </span>
         </button>
+        {prompt.first_recharge_cta && onFirstRecharge ? (
+          <button
+            type="button"
+            onClick={onFirstRecharge}
+            className="mt-2.5 flex min-h-11 w-full items-center justify-center rounded-xl border border-[#d9b48a]/35 bg-[#d9b48a]/10 px-3 text-[13px] font-medium text-[#f2d4a7] transition-colors hover:bg-[#d9b48a]/15 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f2d4a7]"
+          >
+            新人首充尝鲜：¥{formatYuanShort(prompt.first_recharge_cta.price_cents)} 领{' '}
+            {formatNumber(prompt.first_recharge_cta.total_credits)} 星尘 →
+          </button>
+        ) : null}
         <button
           type="button"
           onClick={onDismiss}

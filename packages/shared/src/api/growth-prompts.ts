@@ -63,6 +63,8 @@ export interface VipGrowthPrompt {
   welcome_days?: number;
   /** 会员每周畅聊日（北京时间） */
   vip_day?: { weekday: number; start_minute: number; duration_minutes: number };
+  /** 命中新人首充实验且畅聊试用刚结束时，附带低门槛首充跳转入口 */
+  first_recharge_cta?: { price_cents: number; total_credits: number };
 }
 
 export type GrowthPrompt = CommunityGrowthPrompt | VipGrowthPrompt;

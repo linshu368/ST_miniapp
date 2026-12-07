@@ -223,6 +223,13 @@ export interface PaymentOrder {
   vip_valid_until?: string | null;
 }
 
+/** 新人限时首充破冰包（限购 1 次，由服务端按实验资格与历史付费单判定下发） */
+export interface FirstRechargeOffer {
+  plan: PaymentPlan;
+  /** 有效期截止 ISO 8601 时间戳 */
+  expires_at: string;
+}
+
 // ==== GET /api/payment/plans ====
 export interface GetPaymentPlansData {
   plans: PaymentPlan[];
@@ -230,6 +237,8 @@ export interface GetPaymentPlansData {
   payment_channels?: PaymentChannelsConfig;
   /** 旧客户端忽略即可；未部署 VIP 商品的 producer 可以省略。 */
   vip_plans?: VipPlan[];
+  /** 命中首充实验且满足未付费/有效期内条件时返回；否则为 null 或省略。 */
+  first_recharge_offer?: FirstRechargeOffer | null;
   /** 因余额不足进入充值页时展示的运营提示语 */
   insufficient_credits_notice: string;
 }

@@ -1,0 +1,114 @@
+{
+  "id": "first-recharge-20261207",
+  "name": "first-recharge-20261207",
+  "title": "2026-12-07-first-recharge：新人首充破冰包（¥6.80=1000星尘）A/B 实验 + 支付渠道后端校验",
+  "description": "上线新人限时首充破冰包实验（¥6.80 = 680 + 320 赠星尘，全账号限购 1 次，注册 7 天内有效），并在充值页置顶默认高亮、在畅聊试用到期弹窗附带直达入口；同时在建单接口强制校验 miniapp_payment_plans.payment_channels，配合线上关闭微信支付。",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": "payment",
+  "package": "frontend",
+  "priority": "P1",
+  "creator": "antigravity",
+  "assignee": "antigravity",
+  "createdAt": "2026-12-07",
+  "completedAt": null,
+  "branch": "codex/2026-12-07-first-recharge",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/src/api/growth-experiments.ts",
+    "packages/shared/src/api/payment.ts",
+    "packages/shared/src/api/growth-prompts.ts",
+    "packages/backend/src/features/payment/domain/first-recharge-experiment.ts",
+    "packages/backend/src/features/payment/domain/first-recharge-experiment.test.ts",
+    "packages/backend/src/features/payment/usecases/RechargeUseCase.ts",
+    "packages/backend/src/infrastructure/repositories/MiniappPaymentOrderRepository.ts",
+    "packages/backend/src/routes/payment.ts",
+    "packages/backend/src/routes/growth-prompts.ts",
+    "packages/frontend/src/lib/api/payment.ts",
+    "packages/frontend/src/components/payment/first-recharge-card.tsx",
+    "packages/frontend/src/app/(main)/profile/recharge/page.tsx",
+    "packages/frontend/src/components/growth/vip-free-zone-card.tsx",
+    "packages/frontend/src/components/growth/growth-prompt-host.tsx"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "shared.business.billing-contracts",
+        "shared.business.engagement-support-contracts",
+        "backend.business.billing-and-vip",
+        "backend.business.engagement-support",
+        "frontend.business.billing-and-vip"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/profile/recharge"],
+      "apis": ["GET /api/payment/plans", "POST /api/payment/orders", "GET /api/growth/prompts"],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 4000
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 4000
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 1000
+      },
+      "measurement": {
+        "source": "Faro page.ready / Grafana Prometheus HTTP duration by route and platform",
+        "window": "2026-12-07 发布后 14 天对比发布前同口径样本"
+      },
+      "notes": "双端暂未采集独立基线（null 非 0）。30 天以上老用户在 resolveFirstRechargeOffer 走内存时间戳快路径（0 RPC、0 DB 查询）；仅对实验期新用户做一次按 user_id 索引的 completed 订单 LIMIT 1 检查，不增加充值页首屏阻塞。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "首充破冰包资格判定与建单风控（packages/backend/src/features/payment/domain/first-recharge-experiment.ts、packages/backend/src/routes/payment.ts）"
+      ],
+      "integration_points": [
+        "复用既有 recharge.order.create 与 recharge.order.create_failed 业务/系统结构化日志（已包含 planId='first-recharge-680' 与 paymentType）",
+        "复用 packages/backend/src/platform/experiments.ts 的 growth.experiment.* 降级日志"
+      ],
+      "events": [
+        {
+          "event": "recharge.order.create",
+          "operation": "payment.create_order",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": ["userId", "orderId", "planId", "productType", "paymentType", "durationMs"]
+        },
+        {
+          "event": "recharge.order.create_failed",
+          "operation": "payment.create_order",
+          "levels": ["warn"],
+          "outcomes": ["failed"],
+          "fields": ["planId", "durationMs", "err"]
+        }
+      ],
+      "failure_paths": [
+        "2026-12-07-first-recharge 实验关闭、RPC 异常或用户无资格：fail-open 返回 null，完全展示原有充值套餐",
+        "前端绕过重复下单首充包：服务端校验 hasCompletedOrderForUser / valid_days 拒绝并返回 400 FIRST_RECHARGE_INELIGIBLE",
+        "调用方传禁用支付渠道（如 wxpay）：服务端返回 400 PAYMENT_CHANNEL_DISABLED 引导使用支付宝"
+      ],
+      "correlation": "沿用请求级 Pino logger 与 analytics.experiment_assignments（experiment_key='2026-12-07-first-recharge'）",
+      "redaction": "不记录任何支付密钥、签名、回调敏感字段或用户隐私",
+      "alerting": "沿用既有支付下单与支付可用性监控告警",
+      "verification": [
+        "运行 first-recharge-experiment.test.ts、RechargeUseCase.test.ts、payment.test.ts 及 shared/backend/frontend 全量 typecheck"
+      ]
+    }
+  }
+}

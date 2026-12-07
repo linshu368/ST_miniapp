@@ -121,6 +121,14 @@ export function GrowthPromptHost() {
     setWatchReward(true);
   }, [active, close, router]);
 
+  const openFirstRecharge = useCallback(() => {
+    if (!active) return;
+    void recordGrowthPromptEvent(active.kind, 'accepted');
+    close();
+    const returnTo = `${window.location.pathname}${window.location.search}`;
+    router.push(`/profile/recharge?returnTo=${encodeURIComponent(returnTo)}`);
+  }, [active, close, router]);
+
   const onRewarded = useCallback(
     (days: number) => {
       setWatchReward(false);
@@ -147,6 +155,7 @@ export function GrowthPromptHost() {
           context={active.context}
           switchNote={active.context === 'vip_day' ? null : paidSwitchNote(queryClient)}
           onAccept={accept}
+          onFirstRecharge={active.first_recharge_cta ? openFirstRecharge : undefined}
           onDismiss={dismiss}
         />
       ) : active ? (
