@@ -112,6 +112,17 @@ export class MiniappPaymentOrderRepository {
     return (data as MiniappPaymentOrderRow | null) ?? null;
   }
 
+  async hasCompletedOrderForUser(userId: string): Promise<boolean> {
+    const { data, error } = await this.db
+      .from('payment_orders')
+      .select('id')
+      .eq('user_id', userId)
+      .eq('status', 'completed')
+      .limit(1);
+    if (error) throw new Error(`查询用户历史付费订单失败：${error.message}`, { cause: error });
+    return Array.isArray(data) && data.length > 0;
+  }
+
   /** event_key 是事实的去重键：同一事实重复上报（如对账每轮都看到同一异常）直接忽略，不算失败。
    *  事件表在 ops（不经 PostgREST 暴露），经 billing.record_payment_event 写入：与订单读写同一通道，
    *  不依赖各 Railway 服务的 Prisma 连接配置（对账 / payment-cron 的 DATABASE_URL 与主服务不同）。 */

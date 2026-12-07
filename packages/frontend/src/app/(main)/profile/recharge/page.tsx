@@ -30,8 +30,10 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 
 import { cn } from '@/lib/utils';
+import { FirstRechargeCard } from '@/components/payment/first-recharge-card';
 import { PlanCard } from '@/components/payment/plan-card';
 import { RecommendBadge } from '@/components/payment/recommend-badge';
+import { ApiClientError } from '@/lib/api/client';
 import { useCheckoutPaymentType } from '@/hooks/use-checkout-payment-type';
 import { useInviteEntryStatusQuery } from '@/lib/api/invite';
 import {
@@ -91,6 +93,14 @@ function RechargePageContent() {
   const submitLock = useRef(false);
 
   const plans = data?.plans ?? [];
+  const firstRechargeOffer = data?.first_recharge_offer ?? null;
+  const allCreditPlans = useMemo(
+    () => (firstRechargeOffer ? [firstRechargeOffer.plan, ...plans] : plans),
+    [firstRechargeOffer, plans]
+  );
+  const effectiveSelectedKey =
+    selectedKey ??
+    (firstRechargeOffer ? selectionKey('credits', firstRechargeOffer.plan.id) : null);
   const paymentChannels = data?.payment_channels;
   const {
     paymentType,
@@ -106,14 +116,14 @@ function RechargePageContent() {
   const selection = useMemo(
     () =>
       resolveCheckoutSelection({
-        selectedKey,
-        creditPlans: data?.plans ?? [],
+        selectedKey: effectiveSelectedKey,
+        creditPlans: allCreditPlans,
         vipPlans: [],
       }),
-    [data?.plans, selectedKey]
+    [allCreditPlans, effectiveSelectedKey]
   );
 
-  const selectedPlan = plans.find((plan) => plan.id === selection?.id);
+  const selectedPlan = allCreditPlans.find((plan) => plan.id === selection?.id);
   const paymentAvailable = paymentTypes.includes(paymentType);
 
   const handleSelectCredits = useCallback(
@@ -161,9 +171,20 @@ function RechargePageContent() {
       feedbackAfterPaint(submitAction);
       const result = await creating;
       launchPayment(result);
-    } catch {
+    } catch (error) {
       notification('error');
-      setCheckoutError('订单没创建成功，再试一次吧。');
+      if (
+        error instanceof ApiClientError &&
+        (error.code === 'FIRST_RECHARGE_INELIGIBLE' || error.code === 'PAYMENT_CHANNEL_DISABLED')
+      ) {
+        setCheckoutError(error.message);
+        if (error.code === 'FIRST_RECHARGE_INELIGIBLE') {
+          setSelectedKey(null);
+          void refetch();
+        }
+      } else {
+        setCheckoutError('订单没创建成功，再试一次吧。');
+      }
     } finally {
       submitLock.current = false;
     }
@@ -176,6 +197,7 @@ function RechargePageContent() {
     launchPayment,
     notification,
     isError,
+    refetch,
   ]);
 
   return (
@@ -279,14 +301,25 @@ function RechargePageContent() {
               aria-label="选择星尘充值套餐"
               className={cn(
                 'grid gap-x-3 gap-y-4',
-                plans.length === 1 ? 'grid-cols-1' : 'grid-cols-2'
+                plans.length === 1 && !firstRechargeOffer ? 'grid-cols-1' : 'grid-cols-2'
               )}
             >
+              {firstRechargeOffer ? (
+                <FirstRechargeCard
+                  offer={firstRechargeOffer}
+                  selected={
+                    selectionKey('credits', firstRechargeOffer.plan.id) === effectiveSelectedKey
+                  }
+                  selectedColor={RECHARGE_PAGE_DISPLAY.selectedPlanColor}
+                  disabled={createOrder.isPending}
+                  onSelect={handleSelectCredits}
+                />
+              ) : null}
               {plans.map((plan) => (
                 <PlanCard
                   key={plan.id}
                   plan={plan}
-                  selected={selectionKey('credits', plan.id) === selectedKey}
+                  selected={selectionKey('credits', plan.id) === effectiveSelectedKey}
                   selectedColor={RECHARGE_PAGE_DISPLAY.selectedPlanColor}
                   badgeColor={RECHARGE_PAGE_DISPLAY.badgeColor}
                   disabled={createOrder.isPending}
