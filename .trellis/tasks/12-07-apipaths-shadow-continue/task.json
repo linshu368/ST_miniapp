@@ -3,7 +3,7 @@
   "name": "apipaths-shadow-continue",
   "title": "apipaths 首发影子续跑",
   "description": "apipaths 首发输给兜底后后台续跑，攒真实首字/中断/拒答样本",
-  "status": "planning",
+  "status": "in_progress",
   "dev_type": null,
   "scope": null,
   "package": "backend",
@@ -49,7 +49,7 @@
           "event": "chat.shadow_primary.completed",
           "operation": "generation.shadow_primary",
           "levels": ["info"],
-          "outcomes": ["success", "degraded", "failed"],
+          "outcomes": ["succeeded", "interrupted", "rejected", "failed", "timed_out", "cancelled"],
           "fields": [
             "historyId",
             "provider",
