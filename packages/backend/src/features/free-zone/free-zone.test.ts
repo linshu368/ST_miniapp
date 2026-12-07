@@ -16,6 +16,7 @@ describe('resolveFreeZoneView', () => {
     min_discount_pct: null,
     turns_per_24h: null,
     route_objective: null,
+    preferred_provider: null,
   };
   const config = FreeZoneConfigSchema.parse({
     enabled: true,
@@ -78,6 +79,7 @@ describe('chooseReplacement', () => {
       min_discount_pct: null,
       turns_per_24h: null,
       route_objective: null,
+      preferred_provider: null,
     },
     providers: ['p'],
   });

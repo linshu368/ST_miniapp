@@ -111,6 +111,7 @@ export function buildFreeZoneResolvedModel(input: BuildInput): ResolvedModel {
       // 这个模型单独设了折扣底线就按它，否则用统一值
       minDiscountPct: freeZoneDiscountFloor(input.zone.config.screening, candidate),
       routeObjective: candidate.route_objective,
+      preferredProvider: candidate.preferred_provider,
       parallelRequests: candidate.parallel_requests,
     },
   };
