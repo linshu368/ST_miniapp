@@ -3,6 +3,7 @@ import { FIRST_TOKEN_FALLBACK_MODEL_ID } from '@miniapp/shared';
 import {
   forwardWithFirstTokenFallback,
   type FirstTokenAttemptStore,
+  type ShadowHooks,
   type TransportModel,
 } from './first-token-fallback.js';
 import type { AttemptObservation } from '../../infrastructure/repositories/GenerationObservationRepository.js';
@@ -39,6 +40,7 @@ function setup(options: {
   routeDelay?: number;
   fallbackPrepareDelay?: number;
   headersDelay?: number;
+  shadow?: ShadowHooks;
 }) {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
   const calls: Array<{ model: TransportModel; cancelled: boolean }> = [];
@@ -135,6 +137,7 @@ function setup(options: {
     store,
     forward,
     onObservationError: vi.fn(),
+    ...(options.shadow ? { shadow: options.shadow } : {}),
   });
   // Attach an immediate handler because fake-clock advance can reject before the assertion awaits.
   void result.catch(() => {});
@@ -1079,3 +1082,70 @@ it.each([100, 101])(
     }
   }
 );
+
+describe('apipaths 首发影子续跑', () => {
+  const hooks = (capMs: number) => ({
+    capMs,
+    stopsShadow: (reason: unknown) => reason === 'USER_STOP',
+    onFirstToken: vi.fn<ShadowHooks['onFirstToken']>(),
+    onNoOutput: vi.fn<ShadowHooks['onNoOutput']>(),
+  });
+
+  it('兜底胜出后首发不取消、照旧按 race_lost 记，本轮其他中止不停影子，出字后交给影子', async () => {
+    const shadow = hooks(1_000);
+    const test = setup({ primaryAt: 200, shadow });
+    await vi.advanceTimersByTimeAsync(60);
+    const delivered = await test.result;
+    expect(delivered.role).toBe('fallback');
+    expect(test.calls[0]?.cancelled).toBe(false);
+    expect(test.observations).toContainEqual(
+      expect.objectContaining({
+        role: 'primary',
+        end_reason: 'cancelled',
+        discarded_response: expect.objectContaining({ reason: 'race_lost' }),
+      })
+    );
+    // 本轮写完 / 首字总时限之类的中止不停影子
+    test.controller.abort('TURN_TERMINAL');
+    await vi.advanceTimersByTimeAsync(200);
+    expect(test.calls[0]?.cancelled).toBe(false);
+    expect(shadow.onNoOutput).not.toHaveBeenCalled();
+    expect(shadow.onFirstToken).toHaveBeenCalledOnce();
+    const [response, info] = shadow.onFirstToken.mock.calls[0]!;
+    expect(info.firstTokenMs).toBe(200);
+    const reader = response.body!.getReader();
+    expect(new TextDecoder().decode((await reader.read()).value)).toContain('首发');
+    await reader.cancel();
+    info.done();
+    await delivered.response.body?.cancel();
+  });
+
+  it('用户停止时影子也停，记 cancelled', async () => {
+    const shadow = hooks(1_000);
+    const test = setup({ primaryAt: 500, shadow });
+    await vi.advanceTimersByTimeAsync(60);
+    const delivered = await test.result;
+    expect(delivered.role).toBe('fallback');
+    test.controller.abort('USER_STOP');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(test.calls[0]?.cancelled).toBe(true);
+    expect(shadow.onNoOutput).toHaveBeenCalledWith(
+      expect.objectContaining({ reason: 'cancelled' })
+    );
+    expect(shadow.onFirstToken).not.toHaveBeenCalled();
+    await delivered.response.body?.cancel();
+  });
+
+  it('到上限还没出字就断开，记 timeout', async () => {
+    const shadow = hooks(150);
+    const test = setup({ primaryAt: 500, shadow });
+    await vi.advanceTimersByTimeAsync(60);
+    const delivered = await test.result;
+    expect(test.calls[0]?.cancelled).toBe(false);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(test.calls[0]?.cancelled).toBe(true);
+    expect(shadow.onNoOutput).toHaveBeenCalledWith(expect.objectContaining({ reason: 'timeout' }));
+    expect(shadow.onFirstToken).not.toHaveBeenCalled();
+    await delivered.response.body?.cancel();
+  });
+});

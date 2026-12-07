@@ -1,0 +1,94 @@
+{
+  "id": "apipaths-shadow-continue",
+  "name": "apipaths-shadow-continue",
+  "title": "apipaths 首发影子续跑",
+  "description": "apipaths 首发输给兜底后后台续跑，攒真实首字/中断/拒答样本",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": "backend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-07",
+  "completedAt": null,
+  "branch": "feat/apipaths-shadow-continue",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "在既有首字竞速里给 apipaths 首发加一个后台观测分支，交付、计费、attempt 记录的职责与边界不变；设计记在本任务 design.md"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "不改前端；用户收到的仍是兜底那一路，影子在兜底胜出后才开始、不阻塞交付，对首字与接口耗时无增量"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "首字竞速里 apipaths 首发落败后的影子续跑（first-token-fallback.ts、shadow-primary.ts、generation-dispatch.ts）"
+      ],
+      "integration_points": [
+        "新增 pino info chat.shadow_primary.completed（每个影子一条）",
+        "新增指标 st_chat_shadow_primaries（计数）与 st_chat_shadow_first_token / st_chat_shadow_duration（分布）",
+        "复用 forwardRelayCall 的 llm.call_record_completed 与 ops.llm_calls 行记录影子调用的 status/usage"
+      ],
+      "events": [
+        {
+          "event": "chat.shadow_primary.completed",
+          "operation": "generation.shadow_primary",
+          "levels": ["info"],
+          "outcomes": ["success", "degraded", "failed"],
+          "fields": [
+            "historyId",
+            "provider",
+            "model",
+            "keySlot",
+            "lane",
+            "outcome",
+            "end",
+            "firstTokenMs",
+            "durationMs",
+            "chars",
+            "refusalHit"
+          ]
+        },
+        {
+          "event": "chat.shadow_primary.failed",
+          "operation": "generation.shadow_primary",
+          "levels": ["warn"],
+          "outcomes": ["failed"],
+          "fields": ["err", "historyId", "model"]
+        }
+      ],
+      "failure_paths": [
+        "影子读流异常：只记 warn，不影响交付与结算",
+        "上游一直不出字：60s 上限 abort，记 outcome=timeout",
+        "用户停止：abort 影子，记 outcome=cancelled"
+      ],
+      "correlation": "historyId（chat_history_id）关联 ops.llm_calls 与 chat_generation_attempts；指标按 platform/model/lane/key_slot 聚合",
+      "redaction": "不记录正文、拒答原文、key；只记字数与枚举",
+      "alerting": "不新增告警；看指标",
+      "verification": [
+        "backend typecheck、first-token-fallback 测试（含 3 个新增回归用例）、generation 测试、pnpm lint:complexity、pnpm run lint:backend-logging",
+        "上线后查指标样本与 pino 事件、平台日志计费"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "纯后端观测，用户看到的内容不变"
+    }
+  }
+}

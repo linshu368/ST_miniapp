@@ -479,3 +479,8 @@ export function observeChatFirstToken(input: {
 export function countEngineering(name: string, attrs: Record<string, string>, value = 1): void {
   active?.count(name, attrs, value);
 }
+
+/** 同上，分布类指标（毫秒） */
+export function durationEngineering(name: string, ms: number, attrs: Record<string, string>): void {
+  active?.duration(name, ms, attrs);
+}
