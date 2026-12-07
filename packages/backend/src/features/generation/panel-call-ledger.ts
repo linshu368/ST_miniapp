@@ -10,6 +10,10 @@ import { randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import type { StatusMemoryPanel } from '@miniapp/shared';
 import { prisma } from '../../lib/db.js';
+import {
+  currentClientSurface,
+  normalizeClientSurface,
+} from '../../platform/observability/context.js';
 import { observation } from '../../platform/observability/runtime.js';
 
 const WRITE_TIMEOUT_MS = 5_000;
@@ -34,6 +38,8 @@ export interface PanelLlmCall extends PanelCallFacts {
   trigger: 'auto' | 'manual';
   /** completed，或 StatusModelError 的错误码（first_token_timeout、http_429、truncated…） */
   endReason: string;
+  /** 可选显式透传来源端；缺省时从当前 ALS 上下文读取，非法值降级为 null */
+  clientSurface?: string | null;
 }
 
 const bounded = (value: string | null, max: number) =>
@@ -43,26 +49,30 @@ const tokens = (value: number | null) =>
 const status = (value: number | null) =>
   value !== null && Number.isInteger(value) && value >= 100 && value <= 599 ? value : null;
 
-async function insertPanelLlmCall(call: PanelLlmCall): Promise<void> {
+async function insertPanelLlmCall(call: PanelLlmCall, clientSurface: string | null): Promise<void> {
   if (!call.dispatchedAt) return;
   await prisma.$executeRaw`
     INSERT INTO ops.llm_calls (
       id, chat_history_id, provider, model, generation_id, request_id, http_status,
-      prompt_tokens, completion_tokens, lane, role, panel_trigger, dispatched_at, end_reason)
+      prompt_tokens, completion_tokens, lane, role, panel_trigger, dispatched_at, end_reason, client_surface)
     VALUES (
       ${randomUUID()}::uuid, NULL, ${call.provider}, ${bounded(call.model, 256)},
       ${bounded(call.generationId, 512)}, ${bounded(call.requestId, 512)}, ${status(call.httpStatus)}::integer,
       ${tokens(call.promptTokens)}::bigint, ${tokens(call.completionTokens)}::bigint,
       ${call.panel === 'memory' ? 'memory_bar' : 'status_bar'}, ${call.role}, ${call.trigger},
-      ${call.dispatchedAt}::timestamptz, ${call.endReason.slice(0, 32) || 'unknown'})`;
+      ${call.dispatchedAt}::timestamptz, ${call.endReason.slice(0, 32) || 'unknown'}, ${clientSurface})`;
 }
 
 /** 调用结束时调：不等待、不抛错。 */
 export function recordPanelLlmCall(call: PanelLlmCall): void {
   if (!call.dispatchedAt) return;
+  const clientSurface =
+    call.clientSurface !== undefined
+      ? normalizeClientSurface(call.clientSurface)
+      : currentClientSurface();
   const started = Date.now();
   void Promise.race([
-    insertPanelLlmCall(call),
+    insertPanelLlmCall(call, clientSurface),
     new Promise<never>((_, reject) =>
       setTimeout(() => reject(new Error('panel_llm_call_write_timeout')), WRITE_TIMEOUT_MS).unref()
     ),

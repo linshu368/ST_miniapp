@@ -9,6 +9,10 @@
 import { randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/db.js';
+import {
+  currentClientSurface,
+  normalizeClientSurface,
+} from '../../platform/observability/context.js';
 import type { SettledCall } from './first-token-fallback.js';
 
 export interface LlmCallRecord extends Omit<SettledCall, 'role' | 'endReason'> {
@@ -22,6 +26,8 @@ export interface LlmCallRecord extends Omit<SettledCall, 'role' | 'endReason'> {
   candidateId: string | null;
   /** 不代表 attempt 的调用可以指定行 id，以便之后补写 stream_end；缺省随机 */
   callId?: string;
+  /** 可选显式透传来源端；缺省时从当前 ALS 上下文读取，非法值降级为 null */
+  clientSurface?: string | null;
 }
 
 function bounded(value: string | null, max: number): string | null {
@@ -29,17 +35,22 @@ function bounded(value: string | null, max: number): string | null {
 }
 
 export async function insertLlmCall(call: LlmCallRecord): Promise<void> {
+  const clientSurface =
+    call.clientSurface !== undefined
+      ? normalizeClientSurface(call.clientSurface)
+      : currentClientSurface();
   const owns = await call.ownsAttempt();
   const id = owns ? call.attemptId : (call.callId ?? randomUUID());
   await prisma.$executeRaw`
     INSERT INTO ops.llm_calls AS l (
       id, attempt_id, chat_history_id, provider, model, generation_id, request_id, http_status,
-      lane, role, slot, candidate_id, dispatched_at, end_reason)
+      lane, role, slot, candidate_id, dispatched_at, end_reason, client_surface)
     VALUES (
       ${id}::uuid, ${owns ? call.attemptId : null}::uuid, ${call.chatHistoryId}::uuid, ${call.provider},
       ${call.providerModelId}, ${bounded(call.generationId, 512)}, ${bounded(call.requestId, 512)},
       ${call.httpStatus}::integer, ${call.lane}, ${call.role}, ${call.slot}::smallint,
-      ${bounded(call.candidateId, 64)}, ${call.dispatchedAt}::timestamptz, ${call.endReason})
+      ${bounded(call.candidateId, 64)}, ${call.dispatchedAt}::timestamptz, ${call.endReason},
+      ${clientSurface})
     ON CONFLICT (id) DO UPDATE SET
       lane = EXCLUDED.lane,
       role = COALESCE(l.role, EXCLUDED.role),
@@ -51,6 +62,7 @@ export async function insertLlmCall(call: LlmCallRecord): Promise<void> {
       generation_id = COALESCE(l.generation_id, EXCLUDED.generation_id),
       request_id = COALESCE(l.request_id, EXCLUDED.request_id),
       http_status = COALESCE(l.http_status, EXCLUDED.http_status),
+      client_surface = COALESCE(l.client_surface, EXCLUDED.client_surface),
       updated_at = now()`;
 }
 
@@ -59,7 +71,11 @@ export function recordLlmCall(
   call: LlmCallRecord,
   log: { warn(obj: object, msg: string): void }
 ): void {
-  void insertLlmCall(call).catch((err: unknown) =>
+  const clientSurface =
+    call.clientSurface !== undefined
+      ? normalizeClientSurface(call.clientSurface)
+      : currentClientSurface();
+  void insertLlmCall({ ...call, clientSurface }).catch((err: unknown) =>
     log.warn(
       {
         err: err instanceof Prisma.PrismaClientKnownRequestError ? err.code : err,

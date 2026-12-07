@@ -182,6 +182,224 @@ const BOOLEAN_FIELDS = new Set([
   'totalSeconds',
 ]);
 
+/** 仅由专用模块严格校验的键，禁止绕过其校验落入通用放行分支。 */
+const RESERVED_KEYS = new Set([
+  'business_module',
+  'client_surface',
+  'auth_method',
+  'telegram_user_id',
+  'telegramUserId',
+  'user_id',
+  'userId',
+  'session_id',
+  'sessionId',
+  'character_id',
+  'characterId',
+  'creation_id',
+  'creationId',
+  'drama_id',
+  'dramaId',
+  'novel_id',
+  'novelId',
+  'video_id',
+  'videoId',
+  'image_conversation_id',
+  'conversationId',
+  'attempt_id',
+  'attemptId',
+  'work_id',
+  'workId',
+  'artifact_id',
+  'artifactId',
+  'message_id',
+  'messageId',
+  'audio_id',
+  'audioId',
+  'image_id',
+  'imageId',
+  'read_path',
+  'history_page_kind',
+  'failed_stage',
+  'failure_kind',
+  'cancel_source',
+  'delivery_conflict_reason',
+  'sample_rate',
+  'delivery',
+  'err',
+  'error',
+  'req',
+  'res',
+  'msg',
+  'level',
+  'time',
+  'hostname',
+  'module_name',
+  'scenario',
+  'result',
+  'error_message',
+]);
+
+/** 任意词元命中即拒绝：密钥、凭证、PII、钱包余额、URL 与原始请求体。 */
+const SENSITIVE_KEY_TOKENS = new Set([
+  'token',
+  'secret',
+  'password',
+  'passwd',
+  'pwd',
+  'apikey',
+  'authorization',
+  'cookie',
+  'initdata',
+  'signature',
+  'credential',
+  'credentials',
+  'jwt',
+  'bearer',
+  'cipher',
+  'ciphertext',
+  'verifier',
+  'email',
+  'phone',
+  'mobile',
+  'username',
+  'nickname',
+  'avatar',
+  'balance',
+  'wallet',
+  'url',
+  'href',
+  'uri',
+  'body',
+  'query',
+  'headers',
+  'base64',
+  'buffer',
+  'html',
+  'markdown',
+]);
+
+/** 去分隔符全小写匹配，防止 initData / apiKey 等驼峰键被拆词后漏拦截。 */
+const SENSITIVE_COMPACT_KEYS = new Set([
+  'initdata',
+  'apikey',
+  'privatekey',
+  'clientsecret',
+  'signingsecret',
+  'accesstoken',
+  'refreshtoken',
+]);
+
+/** 聊天信息、Prompt 与模型输出正文类后缀：仅拦截非数字/布尔值，避免误伤 promptLength / contentPolicyViolationCount 等计数。 */
+const CONTENT_SUFFIX_TOKENS = new Set([
+  'prompt',
+  'prompts',
+  'message',
+  'messages',
+  'content',
+  'contents',
+  'reply',
+  'replies',
+  'completion',
+  'completions',
+  'reasoning',
+  'thinking',
+  'dialogue',
+  'dialogues',
+  'story',
+  'transcript',
+  'script',
+  'text',
+  'texts',
+  'narrative',
+  'summary',
+  'memory',
+  'payload',
+  'image',
+  'images',
+  'audio',
+  'video',
+  'bytes',
+]);
+
+const MAX_DYNAMIC_STRING_LENGTH = 200;
+const MAX_DYNAMIC_OBJECT_KEYS = 20;
+const MAX_DYNAMIC_ARRAY_ITEMS = 10;
+const UNSAFE_STRING_VALUE_RE =
+  /[\r\n]|^https?:\/\/|^data:image\/|^(?:bearer\s+|sk-[a-z0-9]|eyJ[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+)|\S+@\S+\.\S+/i;
+
+function tokenizeKey(key: string): string[] {
+  return key
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value) as unknown;
+  return proto === Object.prototype || proto === null;
+}
+
+function isBlockedDynamicKey(key: string, value: unknown): boolean {
+  if (RESERVED_KEYS.has(key)) return true;
+  // providerHeaders 是上游脱敏响应头专用容器，内部子键仍逐个过敏感词拦截。
+  if (key === 'providerHeaders' && isPlainObject(value)) return false;
+  const compact = key.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!compact || SENSITIVE_COMPACT_KEYS.has(compact)) return true;
+  const tokens = tokenizeKey(key);
+  if (tokens.length === 0) return true;
+  if (tokens.some((token) => SENSITIVE_KEY_TOKENS.has(token))) return true;
+  if (typeof value === 'number' || typeof value === 'boolean') return false;
+  const first = tokens[0]!;
+  const last = tokens[tokens.length - 1]!;
+  if (first === 'raw' || CONTENT_SUFFIX_TOKENS.has(last)) return true;
+  return false;
+}
+
+function sanitizeDynamicValue(value: unknown, depth = 0): unknown {
+  if (value === null || typeof value === 'boolean') return value;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
+  if (typeof value === 'string') {
+    if (value.length > MAX_DYNAMIC_STRING_LENGTH || UNSAFE_STRING_VALUE_RE.test(value)) {
+      return undefined;
+    }
+    return value;
+  }
+  if (depth >= 2) return undefined;
+  if (Array.isArray(value)) {
+    const items: unknown[] = [];
+    for (const item of value) {
+      if (items.length >= MAX_DYNAMIC_ARRAY_ITEMS) break;
+      if (
+        typeof item === 'string' ||
+        typeof item === 'number' ||
+        typeof item === 'boolean' ||
+        item === null
+      ) {
+        const sanitized = sanitizeDynamicValue(item, depth + 1);
+        if (sanitized !== undefined) items.push(sanitized);
+      }
+    }
+    return items.length > 0 || value.length === 0 ? items : undefined;
+  }
+  if (isPlainObject(value)) {
+    const nested: Record<string, unknown> = {};
+    let count = 0;
+    for (const [childKey, childValue] of Object.entries(value)) {
+      if (count >= MAX_DYNAMIC_OBJECT_KEYS) break;
+      if (isBlockedDynamicKey(childKey, childValue)) continue;
+      const sanitized = sanitizeDynamicValue(childValue, depth + 1);
+      if (sanitized !== undefined) {
+        nested[childKey] = sanitized;
+        count += 1;
+      }
+    }
+    return count > 0 ? nested : undefined;
+  }
+  return undefined;
+}
+
 export function safeLogAttributes(
   record: Record<string, unknown>
 ): Record<string, string | number | boolean> {
@@ -231,6 +449,10 @@ export function safeLogRecord(record: Record<string, unknown>): Record<string, u
       result.res = { statusCode: typeof status === 'number' ? status : undefined };
     } else if ((key === 'http_status' || key === 'upstream_status') && value === null)
       result[key] = null;
+    else if (!isBlockedDynamicKey(key, value)) {
+      const sanitized = sanitizeDynamicValue(value, 0);
+      if (sanitized !== undefined) result[key] = sanitized;
+    }
   }
   return result;
 }

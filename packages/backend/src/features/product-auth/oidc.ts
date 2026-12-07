@@ -6,6 +6,7 @@ import { SESSION_TTL_SECONDS } from './settings.js';
 import { ProductAuthError } from './types.js';
 import { verifiedTelegramId } from './oidc-token.js';
 import { observation } from '../../platform/observability/runtime.js';
+import { currentOriginSurface } from '../../platform/observability/context.js';
 
 const fetch = clientFetch('auth.oidc.token', 'telegram');
 export const OIDC_COOKIE = '__Host-st_oidc';
@@ -182,6 +183,7 @@ export async function completeTelegramLogin(
     p_telegram_id: String(id),
     p_digest: digestSession(value),
     p_expires_at: new Date(Date.now() + SESSION_TTL_SECONDS * 1_000).toISOString(),
+    p_origin_surface: currentOriginSurface('web'),
   });
   if (!userId) throw new ProductAuthError(503, 'AUTH_DEPENDENCY_UNAVAILABLE', '账号暂时不可用');
   observation.emit('auth.session.issued', 'auth.product_session', {
