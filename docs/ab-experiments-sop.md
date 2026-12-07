@@ -129,3 +129,21 @@ ORDER BY 1, 2;
   2. 发布后端 + Admin（同步签到预览口径与后台「A/B 实验分流」入口）；
   3. 在 Admin 后台配 `overrides` 自测 → 确认注册送 60、签到预览与实领均为 20；
   4. 清空 `overrides`，设 `eligible_since` 为当下时间、`split_bps = 5000`、`enabled = true`，发布开跑！
+
+---
+
+## 四、持久赛道：`track = "new_user_head_cards"`（新用户首屏卡组合赛马）
+
+与一次性产品机制实验不同，新用户首屏前 N 张卡属于内容与口味组合调优，采用**零代码切轮次的持久 Champion vs Challenger 赛马机制**（5–7 天一轮）：
+
+1. **自动发现机制**：后端 `packages/backend/src/features/lobby/new-user-head-experiment.ts` 自动读取 `growth_experiments` 中当前 `enabled: true` 且 `params.control.track === "new_user_head_cards"`（或 `treatment.track`）的日期实验 key（如 `2026-12-07-head-cards`），仅作用于新用户 7 天固定头部保护期（`buildNewUserOrder`），零前端改动、零额外 UI 横条。
+2. **组合级热更新参数**（`control` 擂主与 `treatment` 挑战者均支持）：
+   - `track`: `"new_user_head_cards"`（必填）
+   - `slate_label`: 组合可读名（如 `"native_top6"` / `"diverse_r1"`）
+   - `pinned_character_ids`: 有序前置角色 ID（最多 12 张），未占满位置由原保护质量顺序去重补齐
+   - `slot_overrides`: 按 1-based 坑位（`"1"`..`"12"`）精确替换，被替换卡顺延不丢失
+   - `exclude_character_ids`: 从新用户前 12 位移出至头部之后（不隐藏目录）
+3. **切轮次与决策纪律**：
+   - **提出调参假设**：可参考单卡维度的历史点击/沉浸/ARPU 与题材标签互补性挑选挑战卡；
+   - **判定组别胜负**：严格按 **Control 桶 vs Treatment 桶全量入组用户的整桶 ITT 整体指标**（广场进房率、开聊率、≥10/≥30 轮、核心沉浸率、D1/D3 留存、D7/D14 ARPU）裁决，避免单卡自选择偏差；
+   - **切下一轮**：将旧日期 key 设 `enabled: false`，新增下一个日期 key（如 `2026-12-14-head-cards`）设 `enabled: true`，将上一轮胜出组合写入新轮 `control`、新挑战组合写入 `treatment`，历史每轮数据永久隔离可回溯。

@@ -114,6 +114,30 @@ export const FirstChatExperimentParamsSchema = z.object({
 
 export type FirstChatExperimentParams = z.infer<typeof FirstChatExperimentParamsSchema>;
 
+// ============================================================================
+// 持久 A/B 赛道（零代码切轮次）：新用户首屏角色卡组合赛马（Champion vs Challenger）
+// ============================================================================
+export const NEW_USER_HEAD_CARDS_TRACK = 'new_user_head_cards' as const;
+
+export const NewUserHeadCardsExperimentParamsSchema = z.object({
+  /** 持久赛道标识；后端自动发现当前 enabled=true 且带此标识的日期实验 key */
+  track: z.literal(NEW_USER_HEAD_CARDS_TRACK),
+  /** 组合可读标签（如 native_top6 / diverse_r1），用于日志与复盘追踪 */
+  slate_label: z.string().trim().min(1).max(64).optional(),
+  /** 有序前置角色卡 ID（最多 12 张），未占满位置由原保护质量排序去重补齐 */
+  pinned_character_ids: z.array(z.string().trim().min(1).max(128)).max(12).optional(),
+  /** 按 1-based 坑位（"1".."12"）精确替换，被替换卡顺延不丢失 */
+  slot_overrides: z
+    .record(z.string().regex(/^([1-9]|1[0-2])$/), z.string().trim().min(1).max(128))
+    .optional(),
+  /** 从新用户前 12 位中移出的角色 ID（顺延到头部之后，不隐藏目录） */
+  exclude_character_ids: z.array(z.string().trim().min(1).max(128)).max(30).optional(),
+});
+
+export type NewUserHeadCardsExperimentParams = z.infer<
+  typeof NewUserHeadCardsExperimentParamsSchema
+>;
+
 /** 运营平台新建这项配置时的初始模板（默认关闭，发布开启前零影响）。 */
 export const INITIAL_GROWTH_EXPERIMENTS_CONFIG: GrowthExperimentsConfig = {
   [EXP_NEW_USER_BONUS_KEY]: {

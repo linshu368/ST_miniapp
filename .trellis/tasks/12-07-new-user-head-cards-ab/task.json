@@ -1,0 +1,87 @@
+{
+  "id": "new-user-head-cards-ab",
+  "name": "new-user-head-cards-ab",
+  "title": "新用户首屏角色卡组合持久 A/B 实验轨",
+  "description": "在 growth_experiments 通用 A/B 底座上新增持久可复用轨 track=new_user_head_cards：仅作用于新用户 7 天保护期内的原生大厅推荐首屏（buildNewUserOrder），支持按日期 key 零代码切轮次、按组合卡单/精确坑位/排除卡热更新配置，并以整桶 ITT 口径评估进房率、开聊率、深度、沉浸率、留存与 D7/D14 ARPU。",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": "lobby",
+  "package": "backend",
+  "priority": "P2",
+  "creator": "antigravity",
+  "assignee": "antigravity",
+  "createdAt": "2026-12-07",
+  "completedAt": null,
+  "branch": "feat/new-user-head-cards-ab",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/src/api/growth-experiments.ts",
+    "packages/backend/src/features/lobby/new-user-head-experiment.ts",
+    "packages/backend/src/features/lobby/new-user-head-experiment.test.ts",
+    "packages/backend/src/features/lobby/recommendation-ranking.ts",
+    "packages/backend/src/features/lobby/recommendation.ts",
+    "docs/ab-experiments-sop.md"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": ["shared.business.character-lobby-contracts", "backend.business.character-lobby"]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "纯后端推荐首屏排序实验接入，零前端改动与零新接口；仅对注册 7 天内新用户首次生成推荐批次时触发，且 active track 发现与 lobby_ranking_params 经 fetchRuntimeConfigReadBatch 合并为单次主键查询、resolveExperiment 与 prepareRanking 在 Promise.all 并行执行（1500ms fail-open），无实验开启时 0 RPC，老用户与命中已保存批次请求直接跳过。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "新用户首屏卡组合实验发现与解析（packages/backend/src/features/lobby/new-user-head-experiment.ts）",
+        "大厅推荐批次生成（packages/backend/src/features/lobby/recommendation.ts）"
+      ],
+      "integration_points": [
+        "复用 packages/backend/src/platform/experiments.ts 的 growth.experiment.resolve_failed / growth.experiment.params_invalid 降级日志",
+        "在 lobby_rotation.generated 既有 biz 日志中补充可选 headExperimentKey / headExperimentVariant / headSlateLabel 便于排查，并在多条轨同时开启时打 lobby_head_experiment.multiple_active 告警日志"
+      ],
+      "events": [
+        {
+          "event": "lobby_head_experiment.multiple_active",
+          "operation": "lobby.head_experiment.discover",
+          "levels": ["warn"],
+          "outcomes": ["degraded"],
+          "fields": ["activeKeys", "selectedKey"]
+        },
+        {
+          "event": "growth.experiment.resolve_failed",
+          "operation": "growth.experiment.resolve",
+          "levels": ["warn"],
+          "outcomes": ["failed"],
+          "fields": ["userId", "experimentKey", "err"]
+        }
+      ],
+      "failure_paths": [
+        "growth_experiments 读取失败、无启用中的 new_user_head_cards 实验、RPC 超时（1500ms）或参数不合 schema：一律 fail-open 返回 null，平滑回退原生 buildNewUserOrder 保护质量排序",
+        "配置中的角色卡 ID 下架/转私密/不存在：按当前 candidates 可见集合自动过滤，剩余槽位由原 fallbackOrder 无缝去重补齐，不产生空位或重复卡"
+      ],
+      "correlation": "沿用请求级 Fastify logger、userId 与 experimentKey（YYYY-MM-DD-head-cards），与 analytics.experiment_assignments 和 Grafana 看板 st-growth-ab-experiments 关联",
+      "redaction": "仅记录 experimentKey、variant、slate_label 与非敏感角色 UUID，不记录用户聊天正文或敏感凭据",
+      "alerting": "沿用现有 Pino 日志采集链路，不新增独立告警规则",
+      "verification": [
+        "运行 pnpm run lint:backend-logging、pnpm run lint:complexity、pnpm -r typecheck 及 shared / backend 单元测试"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "纯后端推荐排序与托管配置实验能力，不新增或修改页面、入口、TabBar、认证或支付交互，各端共享同一推荐 API 契约。"
+    }
+  }
+}
