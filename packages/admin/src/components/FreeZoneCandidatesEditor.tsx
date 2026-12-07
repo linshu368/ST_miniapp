@@ -22,7 +22,12 @@ const TIER_OPTIONS = [
 
 type TextField = Exclude<
   keyof FreeZoneCandidate,
-  'benchmark_tier' | 'parallel_requests' | 'min_discount_pct' | 'turns_per_24h' | 'route_objective'
+  | 'benchmark_tier'
+  | 'parallel_requests'
+  | 'min_discount_pct'
+  | 'turns_per_24h'
+  | 'route_objective'
+  | 'preferred_provider'
 >;
 
 const TEXT_COLUMNS: ReadonlyArray<{
@@ -95,6 +100,24 @@ function settingColumns(
           value={row.candidate.min_discount_pct ?? null}
           disabled={disabled}
           onChange={(value) => patch(row.index, { min_discount_pct: value ?? null })}
+        />
+      ),
+    },
+    {
+      title: '优先供应商',
+      key: 'preferred_provider',
+      width: 120,
+      render: (_: unknown, row: Row) => (
+        <Input
+          className="field-full"
+          placeholder="不点名"
+          maxLength={64}
+          value={row.candidate.preferred_provider ?? ''}
+          disabled={disabled}
+          onChange={(event) => {
+            const text = event.target.value.trim();
+            patch(row.index, { preferred_provider: text ? text : null });
+          }}
         />
       ),
     },

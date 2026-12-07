@@ -46,6 +46,7 @@ describe('per-model discount floor', () => {
       ],
     });
     expect(config.candidates[0]?.min_discount_pct).toBeNull();
+    expect(config.candidates[0]?.preferred_provider).toBeNull();
   });
 });
 
