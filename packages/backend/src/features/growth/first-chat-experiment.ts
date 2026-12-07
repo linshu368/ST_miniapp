@@ -1,11 +1,11 @@
 /**
- * [EXP: 2026-12-03-first-chat] 新用户首聊破冰实验（1A + 1B 温和组合）：
+ * [EXP: 2026-12-07-starter-chips] 新用户首聊纯破冰词实验（仅保留 1A，取消 1B 大厅 3 卡横条）：
  *
- * - 1B：大厅新手引导提供 3 张高热高转化公开角色一键开聊（5 分钟内存 single-flight 缓存）；
- * - 1A：对话页前 3 轮（无内置选项时）给出 3 条贴合当前场景的一键剧情推进胶囊（有界内存缓存，3.5s 超时 fail-open）。
+ * - 1A：对话页前 3 轮（无内置选项时）给出 3 条贴合当前场景的一键剧情推进胶囊（有界内存缓存，3.5s 超时 fail-open）；
+ * - 1B 默认关闭（quick_card_count = 0），广场保持原生基线引导。
  */
 import {
-  EXP_FIRST_CHAT_20261203_KEY,
+  EXP_STARTER_CHIPS_20261207_KEY,
   FirstChatExperimentParamsSchema,
   type FirstChatExperimentParams,
   type FirstChatMode,
@@ -24,7 +24,7 @@ const STARTER_CHIPS_MAX_CACHE = 400;
 const STARTER_CHIPS_TIMEOUT_MS = 3_500;
 const STARTER_CHIPS_MODEL_ID = 'deepseek/deepseek-v4.1-flash-1017';
 const DEFAULT_MAX_STARTER_TURNS = 3;
-const DEFAULT_QUICK_CARD_COUNT = 3;
+const DEFAULT_QUICK_CARD_COUNT = 0;
 const CHARACTER_STORAGE_BUCKET = process.env.CHARACTER_STORAGE_BUCKET || 'character-assets';
 
 export const FALLBACK_STARTER_CHIPS: readonly string[] = [
@@ -69,7 +69,7 @@ export async function resolveFirstChatExperiment(
   try {
     const resolved = await resolver(
       userId,
-      EXP_FIRST_CHAT_20261203_KEY,
+      EXP_STARTER_CHIPS_20261207_KEY,
       FirstChatExperimentParamsSchema,
       { persist: true }
     );
