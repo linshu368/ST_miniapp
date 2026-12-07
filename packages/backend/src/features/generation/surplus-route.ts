@@ -2,7 +2,7 @@
  * 一次 Surplus 调用的路由参数：折扣底线、供应商白名单 / 排序、屏蔽、路由目标与价格带。
  *
  * - 畅聊候选首发：折扣底线 + 便宜的先上（SURPLUS_PRICE_FIRST_ROUTE），不再钉住上架时的供应商；
- *   候选设了 route_objective 就按它排，价格带不变；
+ *   候选设了 route_objective 就按它排，价格带不变；设了 preferred_provider 就只排序、不限定；
  * - 畅聊专用兜底（free_zone_config.fallback）：不设折扣底线（原价也兜底），优先的供应商只排序不限定，
  *   默认按速度排（latency）并放宽价格带。
  * - 付费档（模型目录）里的 Surplus 首发：便宜的先上，运营平台「模型供应商路由」按模型配的规则覆盖（catalogSurplusRoute）。
@@ -65,16 +65,19 @@ export const SURPLUS_PRICE_FIRST_ROUTE = {
 /**
  * 畅聊候选首发：折扣底线 + 便宜的先上。上架时记下的供应商只做记录、不再当白名单
  * （12-02 前钉住时，1017 钉 mistral 遇上它断供，6 小时里 87% 的首发被 404 拒单）。
- * 候选单独设了路由目标就按它排，价格带不变。
+ * 候选单独设了路由目标就按它排，价格带不变。设了优先供应商就只排序、不限定，底线仍先生效。
  */
 export function freeZonePrimaryRoute(freeZone: {
   minDiscountPct: number;
   routeObjective?: SurplusRouteObjective | null;
+  /** 优先供应商（provider_order，只排序不限定）；空 = 不点名 */
+  preferredProvider?: string | null;
 }): SurplusRoute {
   return {
     ...SURPLUS_PRICE_FIRST_ROUTE,
     minDiscountPct: freeZone.minDiscountPct,
     ...(freeZone.routeObjective ? { objective: freeZone.routeObjective } : {}),
+    ...(freeZone.preferredProvider ? { providerOrder: [freeZone.preferredProvider] } : {}),
   };
 }
 
