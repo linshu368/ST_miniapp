@@ -1,21 +1,14 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Eye, EyeOff } from 'lucide-react';
 import { ApiClientError } from '@/lib/api/client';
-import { useEmailCode, useEmailPasswordLogin, useEmailSignin } from '@/lib/api/auth';
+import { useEmailCode, useEmailSignin } from '@/lib/api/auth';
 import { finishAuthNavigation } from '@/lib/auth/session';
 import { CodeBoxes } from './code-boxes';
-import {
-  AuthField,
-  authInputClass,
-  EmailField,
-  isEmail,
-  readLastEmail,
-  rememberEmail,
-} from './email-field';
+import { TelegramLoginOption } from './telegram-login-option';
+import { EmailField, isEmail, readLastEmail, rememberEmail } from './email-field';
 
-type Step = 'email' | 'code' | 'password';
+type Step = 'email' | 'code';
 
 const primaryClass =
   'mt-1.5 h-[52px] w-full rounded-full bg-primary text-base font-extrabold tracking-[0.08em] text-primary-foreground transition-opacity disabled:opacity-35';
@@ -52,74 +45,8 @@ function useCountdown() {
   return [seconds, start] as const;
 }
 
-interface StepProps {
-  email: string;
-  setEmail: (value: string) => void;
-  done: () => void;
-  switchTo: (step: Step) => void;
-}
-
-/** 邮箱 + 密码（在「我的」里设过密码的人用）。 */
-function PasswordStep({ email, setEmail, done, switchTo }: StepProps) {
-  const [password, setPassword] = useState('');
-  const [show, setShow] = useState(false);
-  const [error, setError] = useState('');
-  const login = useEmailPasswordLogin();
-  const ready = isEmail(email) && password.length >= 6 && !login.isPending;
-  const submit = async () => {
-    if (!ready) return;
-    setError('');
-    try {
-      await login.mutateAsync({ email: email.trim(), password });
-      done();
-    } catch (err) {
-      setError(messageOf(err, '邮箱或密码不正确'));
-    }
-  };
-  return (
-    <form
-      data-sentry-mask
-      onSubmit={(event) => {
-        event.preventDefault();
-        void submit();
-      }}
-    >
-      <EmailField value={email} onChange={setEmail} autoFocus={!isEmail(email)} />
-      <AuthField>
-        <input
-          type={show ? 'text' : 'password'}
-          autoComplete="current-password"
-          maxLength={128}
-          placeholder="密码"
-          aria-label="密码"
-          value={password}
-          className={authInputClass}
-          onChange={(event) => setPassword(event.target.value)}
-        />
-        <button
-          type="button"
-          aria-label={show ? '隐藏密码' : '显示密码'}
-          className="grid size-10 place-items-center text-muted-foreground"
-          onClick={() => setShow((value) => !value)}
-        >
-          {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-        </button>
-      </AuthField>
-      <ErrorLine text={error} />
-      <button type="submit" className={primaryClass} disabled={!ready}>
-        {login.isPending ? '正在登录…' : '登录'}
-      </button>
-      <p className="mt-3.5 text-center text-[13px] text-muted-foreground">
-        <button type="button" className={linkClass} onClick={() => switchTo('email')}>
-          用验证码登录
-        </button>
-      </p>
-    </form>
-  );
-}
-
 /**
- * 邮箱 + 验证码登录（新邮箱即注册），下方小字可切换到邮箱 + 密码。
+ * 邮箱 + 验证码登录（新邮箱即注册），并支持 Telegram 第三方登录。
  * 成功后整页跳回 returnTo，丢掉游客时的页面状态。
  */
 export function EmailSigninForm({ returnTo }: { returnTo: string }) {
@@ -161,9 +88,6 @@ export function EmailSigninForm({ returnTo }: { returnTo: string }) {
       setAttempt((value) => value + 1);
     }
   };
-
-  if (step === 'password')
-    return <PasswordStep email={email} setEmail={setEmail} done={done} switchTo={switchTo} />;
 
   if (step === 'code')
     return (
@@ -213,11 +137,7 @@ export function EmailSigninForm({ returnTo }: { returnTo: string }) {
       <p className="mt-3 text-center text-[12.5px] text-muted-foreground">
         已有账号也一样，输邮箱就能登录
       </p>
-      <p className="mt-2 text-center text-[12.5px] text-muted-foreground">
-        <button type="button" onClick={() => switchTo('password')}>
-          用密码登录
-        </button>
-      </p>
+      <TelegramLoginOption returnTo={returnTo} />
     </div>
   );
 }
