@@ -9,6 +9,7 @@ export {
   LlmKeySlotSchema,
   LlmModelProviderSchema,
   llmProviderKeyEnv,
+  pickKeySlot,
   type LlmKeySlot,
   type LlmModelProvider,
   type LlmProviderCapability,

@@ -292,6 +292,7 @@ export async function recordChatTurn(input: {
       provider: model.provider,
       model: model.providerModelId,
       lane,
+      keySlot: model.keySlot ?? 'default',
       ...classified,
     });
     for (const record of classifyFallbacks({ ...input, finalRefused }))
