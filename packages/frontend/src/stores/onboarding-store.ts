@@ -69,7 +69,7 @@ export function parseGuideProgress(raw: string | null): GuideProgress | undefine
       progress.maxStarterTurns !== undefined &&
       (!Number.isInteger(progress.maxStarterTurns) ||
         progress.maxStarterTurns < 1 ||
-        progress.maxStarterTurns > 5)
+        progress.maxStarterTurns > 20)
     ) {
       delete progress.maxStarterTurns;
     }

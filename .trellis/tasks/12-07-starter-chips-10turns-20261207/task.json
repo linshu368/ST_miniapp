@@ -1,0 +1,53 @@
+{
+  "id": "starter-chips-10turns-20261207",
+  "name": "starter-chips-10turns-20261207",
+  "title": "2026-12-07-starter-chips：全量破冰词并对比前3轮 vs 前10轮",
+  "description": "1A 聊天破冰胶囊已验证显著正向（83.5%→91.3%，p=0.038），将全量新用户默认升级为前 3 轮破冰词，并放宽前后端 max_starter_turns（最高 20）与 turn_index（最高 30）校验上限，在 2026-12-07-starter-chips 中做前 3 轮 vs 前 10 轮 A/B 实验。",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": "onboarding",
+  "package": "frontend",
+  "priority": "P2",
+  "creator": "antigravity",
+  "assignee": "antigravity",
+  "createdAt": "2026-12-07",
+  "completedAt": null,
+  "branch": "codex/2026-12-07-starter-chips-10turns",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/src/api/growth-experiments.ts",
+    "packages/shared/src/api/settings.ts",
+    "packages/backend/src/features/growth/first-chat-experiment.ts",
+    "packages/backend/src/features/growth/first-chat-experiment.test.ts",
+    "packages/frontend/src/stores/onboarding-store.ts",
+    "packages/frontend/src/stores/onboarding-store.test.ts"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "shared.business.engagement-support-contracts",
+        "backend.business.engagement-support",
+        "frontend.business.conversation-ui"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "仅放宽 max_starter_turns 与 turn_index 校验上限，starter-chips 仍在消息生成完成后异步按需拉取且不阻塞首屏或聊天流式输出。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "沿用既有 growth.experiment.* 与 growth.first_chat.* 结构化日志与脱敏规则，不新增日志事件或外部依赖。"
+    }
+  }
+}
