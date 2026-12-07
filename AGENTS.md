@@ -124,6 +124,10 @@
 - 不自动 amend 或 push；不要把用户已有的无关修改混入提交。
 - 普通改动由 PR 作者负责发布。确认 PR 只包含本次改动，且最新提交的 `Quality Gate` 和适用检查均已通过后，作者自行合并，无需等待另一名工程师批准或代合。
 - 合入生产分支后，作者负责确认该版本已成功部署，并在线上核对本次改动的实际结果。发现异常时，由作者跟进修复或回滚。
+- **Vercel 预览按需构建**（frontend / admin / web 三个 Vercel 项目共用 `scripts/vercel-ignore-build.sh`）：`main` / `dev` 只在本项目依赖目录变化时自动构建，`sync/*` 不构建，**其他分支（feat/fix/codex/claude/chore/release/hotfix 等）默认不出预览**。
+  - 用户说"本次需要预览构建""出个预览"等，视为同意为此推送当前分支，按以下处理：还没提交的，在本次 push 的**最后一个**提交信息末尾加标记——只涉及前端或网页版用 `[preview:frontend]`，只涉及后台用 `[preview:admin]`，都涉及或拿不准用 `[preview]`；已经 push、没有新提交的，运行 `pnpm -s -w vercel:preview [frontend|admin]`（不带参数即三个项目都构建；有已暂存改动时它会拒绝，先正常提交）。预览要连 Railway `pr-{n}` 后端，所以 PR 需已打开，没开就先开 PR 再触发。推送后告诉用户 PR 里 Vercel 预览的构建状态或链接。
+  - 用户没提预览时不加标记。改了前端或后台页面、看起来需要人工验收时，可在收尾时问一句是否需要预览，不要自行加标记。标记只对每次 push 的最后一个提交生效，下一次 push 不带标记就又不构建；对 `main` / `dev` / `sync/*` 无效。
+  - Vercel 检查显示 Canceled / 跳过属正常，不影响合并（合并只看 `Quality Gate`）；想知道为什么没构建，看 Vercel 构建日志的 `[ignore-build]` 行。给 frontend / admin 新增 workspace 依赖时同步改脚本里的 `WATCH`；新建绑定本仓库的 Vercel 项目时，在 Ignored Build Step 填同样的命令（参数 `frontend` 或 `admin`）。
 - 拉取/合并 upstream 时把上游代码视为只读；冲突解决保留上游行为，仅适配当前分支改动，除非用户明确授权改变上游逻辑。
 
 在开始实现之前，先阅读 `.trellis/spec/` 中的相关规格，以及它们引用的源文档。
