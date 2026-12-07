@@ -32,6 +32,7 @@ import type { UpstreamTiming } from './upstream-timing.js';
 import { recordLlmCall } from './call-ledger.js';
 import { noteFreeZonePrimaryCall } from '../free-zone/unroutable-guard.js';
 import { fallbackCallFact, type TurnFacts } from './turn-outcome.js';
+import { createShadowHooks } from './shadow-primary.js';
 import type {
   GenerationRequest,
   GenerationPreparation,
@@ -283,6 +284,16 @@ export async function dispatchGeneration(input: DispatchInput): Promise<{
     deferPersistence: request.firstToken.deferPersistence,
     onReady: request.firstToken.onReady,
     forward,
+    // apipaths 首发输给兜底后后台续跑攒样本（只记指标与日志，见 shadow-primary.ts）
+    ...(request.model.provider === 'apipaths' && historyId
+      ? {
+          shadow: createShadowHooks({
+            request,
+            lane: freeZoneId ? 'free_zone' : 'chat',
+            log,
+          }),
+        }
+      : {}),
     // 每一路调用（收费轮与畅聊、含并发落败、被取消的、兜底）都记进 ops.llm_calls，事后补成本，
     // 每轮总成本 = 全部调用之和；畅聊候选池（Surplus）模型的主请求另外数连续拒单，够多就自动下架（unroutable-guard.ts）
     onCallSettled: (call) => {
