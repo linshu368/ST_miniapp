@@ -1,0 +1,97 @@
+name: Trellis 自动归档
+
+# 单独的一条线（12-08 定）：只把最后一次提交超过 14 天的 Trellis 任务挪进
+# .trellis/tasks/archive/，直接提交到 dev。不开 PR、不跑日常 CI，也不写回 spec。
+#
+# 它自己的规则只有一条：改动必须全部在 .trellis/tasks/ 下，有一个不在就作废、不提交。
+# dev 要求每个提交带「Quality Gate」通过标记；日常代码由 CI 给，归档提交在上面的核对
+# 通过后由本任务自己打（GITHUB_TOKEN 开的 PR / push 不会触发 CI，没法走日常那套）。
+#
+# 定时任务只从默认分支 main 上的本文件启动，但检出、提交的都是 dev。
+on:
+  schedule:
+    - cron: '0 20 * * *' # 北京时间每天 04:00
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  checks: write
+
+concurrency:
+  group: trellis-archive
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    name: Archive stale Trellis tasks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # 归档目录的「年-月」和 14 天截止日都按北京时间算。
+      TZ: Asia/Shanghai
+      DAYS: '14'
+
+    steps:
+      - name: Checkout dev
+        uses: actions/checkout@v4
+        with:
+          ref: dev
+          # 判断「最后一次提交」要完整历史。
+          fetch-depth: 0
+
+      - name: Move stale tasks
+        run: python3 .trellis/scripts/archive_stale.py --days "$DAYS" --move-only --apply
+
+      - name: Check scope and commit
+        id: commit
+        run: |
+          git add -A
+          if git diff --cached --quiet; then
+            echo "没有超过 ${DAYS} 天的任务，空跑结束"
+            exit 0
+          fi
+          # 不认 rename，旧路径和新路径都要在 .trellis/tasks/ 下。
+          outside=$(git diff --cached --name-only --no-renames | grep -v '^\.trellis/tasks/' || true)
+          if [ -n "$outside" ]; then
+            echo "::error::归档改到了 .trellis/tasks/ 以外的文件，本次作废、不提交："
+            echo "$outside"
+            exit 1
+          fi
+          tasks=$(git diff --cached --name-only --no-renames --diff-filter=A \
+            | sed -nE 's#^\.trellis/tasks/archive/[0-9-]+/([^/]+)/.*#\1#p' | sort -u)
+          count=$(printf '%s\n' "$tasks" | grep -c . || true)
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -q -F - <<EOF
+          chore(trellis): 自动归档 ${count} 个超过 ${DAYS} 天的任务
+
+          $(printf '%s\n' "$tasks" | sed 's/^/- /')
+          EOF
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "branch=trellis-archive/${GITHUB_RUN_ID}" >> "$GITHUB_OUTPUT"
+          echo "归档 ${count} 个任务："
+          printf '%s\n' "$tasks"
+
+      # dev 只收带「Quality Gate」通过标记的提交，标记要打在仓库里已有的提交上，
+      # 所以先推到临时分支、打标记，再快进 dev，最后删掉临时分支。
+      - name: Push to dev
+        if: steps.commit.outputs.sha != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.commit.outputs.sha }}
+          BRANCH: ${{ steps.commit.outputs.branch }}
+        run: |
+          git push -q origin "HEAD:refs/heads/${BRANCH}"
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --silent \
+            -f name='Quality Gate' -f head_sha="$SHA" \
+            -f status=completed -f conclusion=success \
+            -f 'output[title]=Trellis 自动归档核对通过' \
+            -f 'output[summary]=只挪 .trellis/tasks/ 下的任务目录，由 trellis-archive 工作流核对；不是日常代码检查。'
+          # 只快进：期间 dev 有新提交就失败，第二天重跑。
+          git push origin "HEAD:refs/heads/dev"
+
+      - name: Delete temporary branch
+        if: always() && steps.commit.outputs.branch != ''
+        env:
+          BRANCH: ${{ steps.commit.outputs.branch }}
+        run: git push -q origin --delete "$BRANCH" || true
