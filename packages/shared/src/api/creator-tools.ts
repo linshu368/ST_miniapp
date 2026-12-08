@@ -59,6 +59,8 @@ export const CreatorPolishRequestSchema = z
 export type CreatorPolishRequest = z.infer<typeof CreatorPolishRequestSchema>;
 export const CreatorPolishEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('delta'), text: z.string() }),
+  /** 首发写到一半出问题、改由兜底从头重写：清空已收到的文字 */
+  z.object({ type: z.literal('reset') }),
   z.object({ type: z.literal('done') }),
   z.object({ type: z.literal('error'), message: z.string() }),
 ]);
