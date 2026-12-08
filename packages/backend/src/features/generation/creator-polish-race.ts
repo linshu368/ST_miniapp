@@ -1,0 +1,299 @@
+/**
+ * 角色卡润色的首发 / 兜底竞速（用户 12-08 定）。规则参照畅聊，但单独实现：畅聊的
+ * forwardWithFirstTokenFallback 绑着轮次记录、台账和畅聊首字指标，润色不是聊天轮次，套用会混进畅聊看板。
+ *
+ * - 「出字」= 正文攒够拒答检查的字数且没命中词池（或流正常结束）。攒字期间不推给前端，拒答不会被用户看到。
+ * - 首发 8 秒内没出字就启动兜底，首发不取消、两路谁先出字用谁；首发出字前报错、被拒单、拒答，立刻兜底。
+ * - 首发出字后卡顿、报错、断开：通知前端清空，兜底从头重写。兜底自己出问题不再兜底，按未完成处理。
+ */
+import { createRefusalDetector, runStreamPass, type RefusalRule } from './stream-pass.js';
+import type { StreamEnd } from './call-ledger.js';
+
+export const POLISH_PRIMARY_FIRST_TOKEN_MS = 8_000;
+/** 兜底从启动起多久没出字就放弃；首发的出字总时限 = 8 + 20 秒 */
+export const POLISH_FALLBACK_FIRST_TOKEN_MS = 20_000;
+export const POLISH_STALL_MS = 5_000;
+/** 防止上游异常时无限写：远大于背景润色的正常篇幅 */
+const POLISH_OUTPUT_CAP_CHARS = 100_000;
+
+/** 出字后遇到这些结局，首发那一路由兜底擦掉重写（与畅聊 stream-recovery 同口径） */
+const REWRITE_ENDS: ReadonlySet<StreamEnd> = new Set([
+  'stalled',
+  'stream_error',
+  'content_filter',
+  'provider_error',
+  'disconnected',
+]);
+
+export type PolishRole = 'primary' | 'fallback';
+export type PolishFallbackTrigger = 'first_token_timeout' | 'primary_failed' | 'interrupted';
+export type PolishAttemptEnd = StreamEnd | 'http_error' | 'transport_error' | 'race_lost';
+
+export interface PolishLeg {
+  role: PolishRole;
+  model: string;
+  open(signal: AbortSignal): Promise<Response>;
+}
+
+export interface PolishAttemptReport {
+  role: PolishRole;
+  model: string;
+  httpStatus: number | null;
+  /** 从这一路派发到出字（过了拒答检查）的毫秒数；没出字为 null */
+  firstTokenMs: number | null;
+  end: PolishAttemptEnd | null;
+  refused: boolean;
+  maxGapMs: number | null;
+}
+
+export interface PolishRaceResult {
+  /** 最终交付那一路正常写完且有内容 */
+  completed: boolean;
+  /** 用户最终看到的字数（清空重写后只算重写的） */
+  characters: number;
+  winner: PolishRole | null;
+  trigger: PolishFallbackTrigger | null;
+  /** 没有任何一路出字时，最后一个 HTTP 错误码（给报错文案用） */
+  lastHttpStatus: number | null;
+  attempts: PolishAttemptReport[];
+}
+
+interface Attempt {
+  leg: PolishLeg;
+  report: PolishAttemptReport;
+  abort: AbortController;
+  /** 出字时限：出字后撤掉 */
+  deadline: AbortController;
+  deadlineTimer?: ReturnType<typeof setTimeout>;
+  startedAt: number;
+  detector: ReturnType<typeof createRefusalDetector> | null;
+  buffer: string;
+  claimed: boolean;
+  /** 读流结束（含 HTTP 失败）；结局写进 report.end */
+  done: Promise<StreamEnd | null>;
+}
+
+interface RaceContext {
+  refusal: RefusalRule | null;
+  signal: AbortSignal;
+  deliver(text: string): void;
+  /** 某一路过了拒答检查、可以交付 */
+  onClaim(attempt: Attempt): boolean;
+}
+
+function startAttempt(leg: PolishLeg, firstTokenMs: number, ctx: RaceContext): Attempt {
+  const abort = new AbortController();
+  const deadline = new AbortController();
+  const attempt: Attempt = {
+    leg,
+    report: {
+      role: leg.role,
+      model: leg.model,
+      httpStatus: null,
+      firstTokenMs: null,
+      end: null,
+      refused: false,
+      maxGapMs: null,
+    },
+    abort,
+    deadline,
+    deadlineTimer: setTimeout(() => deadline.abort(), firstTokenMs),
+    startedAt: performance.now(),
+    detector: ctx.refusal?.keywords.length ? createRefusalDetector(ctx.refusal) : null,
+    buffer: '',
+    claimed: false,
+    done: Promise.resolve(null),
+  };
+  attempt.done = readAttempt(attempt, ctx).finally(() => clearTimeout(attempt.deadlineTimer));
+  return attempt;
+}
+
+function claim(attempt: Attempt, ctx: RaceContext): void {
+  if (!ctx.onClaim(attempt)) return;
+  attempt.claimed = true;
+  attempt.report.firstTokenMs = Math.round(performance.now() - attempt.startedAt);
+  ctx.deliver(attempt.buffer);
+  attempt.buffer = '';
+}
+
+function onAttemptContent(attempt: Attempt, text: string, ctx: RaceContext) {
+  if (attempt.report.refused || attempt.abort.signal.aborted) return;
+  if (attempt.claimed) {
+    ctx.deliver(text);
+    return;
+  }
+  attempt.buffer += text;
+  const state = attempt.detector ? attempt.detector.push(text) : text.trim() ? 'clear' : 'checking';
+  if (state === 'refused') {
+    attempt.report.refused = true;
+    attempt.abort.abort();
+  } else if (state === 'clear') claim(attempt, ctx);
+}
+
+async function readAttempt(attempt: Attempt, ctx: RaceContext): Promise<StreamEnd | null> {
+  const signal = AbortSignal.any([ctx.signal, attempt.abort.signal]);
+  let response: Response;
+  try {
+    response = await attempt.leg.open(AbortSignal.any([signal, attempt.deadline.signal]));
+  } catch {
+    // 落败被取消时 report.end 已是 race_lost，不覆盖
+    attempt.report.end ??= ctx.signal.aborted
+      ? 'cancelled'
+      : attempt.deadline.signal.aborted
+        ? 'stalled'
+        : 'transport_error';
+    return null;
+  }
+  attempt.report.httpStatus = response.status;
+  if (!response.ok || !response.body) {
+    await response.body?.cancel().catch(() => undefined);
+    attempt.report.end ??= 'http_error';
+    return null;
+  }
+  const cap = new AbortController();
+  let received = 0;
+  const pass = await runStreamPass({
+    body: response.body,
+    signal,
+    outputCap: cap.signal,
+    generationId: null,
+    onContent: (text) => {
+      received += text.length;
+      if (received > POLISH_OUTPUT_CAP_CHARS) cap.abort();
+      onAttemptContent(attempt, text, ctx);
+    },
+    stallMs: POLISH_STALL_MS,
+    // 拒答由本文件自己判（要在交付前判），这里不再判
+    refusal: null,
+    firstToken: {
+      signal: attempt.deadline.signal,
+      onFirstOutput: () => clearTimeout(attempt.deadlineTimer),
+    },
+    truncated: response.headers.get('x-si-truncated') === '1',
+  });
+  attempt.report.maxGapMs = pass.maxGapMs;
+  if (!attempt.claimed && !attempt.report.refused && attempt.detector?.settle() === 'refused')
+    attempt.report.refused = true;
+  // 流正常结束时还没攒够检查字数：短内容也算出字
+  if (
+    !attempt.claimed &&
+    !attempt.report.refused &&
+    attempt.buffer.trim() &&
+    (pass.end === 'completed' || pass.end === 'length')
+  )
+    claim(attempt, ctx);
+  attempt.report.end ??= attempt.report.refused ? 'refused' : pass.end;
+  return pass.end;
+}
+
+/** 首发与兜底竞速到有一路出字（或全部失败）。返回出字那一路。 */
+async function raceFirstToken(
+  input: { primary: PolishLeg; fallback: PolishLeg },
+  ctx: Omit<RaceContext, 'onClaim'>,
+  state: { trigger: PolishFallbackTrigger | null; attempts: Attempt[] }
+): Promise<Attempt | null> {
+  let winner: Attempt | null = null;
+  let fallback: Attempt | null = null;
+  let resolveWinner!: (value: Attempt | null) => void;
+  const decided = new Promise<Attempt | null>((resolve) => (resolveWinner = resolve));
+  const race: RaceContext = {
+    ...ctx,
+    onClaim: (attempt) => {
+      if (winner) return false;
+      winner = attempt;
+      for (const other of state.attempts)
+        if (other !== attempt && !other.report.end) {
+          other.report.end = 'race_lost';
+          other.abort.abort();
+        }
+      resolveWinner(attempt);
+      return true;
+    },
+  };
+  const startFallback = (trigger: PolishFallbackTrigger) => {
+    if (fallback || winner || ctx.signal.aborted) return;
+    state.trigger = trigger;
+    fallback = startAttempt(input.fallback, POLISH_FALLBACK_FIRST_TOKEN_MS, race);
+    state.attempts.push(fallback);
+    void fallback.done.then(settleIfAllFailed);
+  };
+  const settleIfAllFailed = () => {
+    if (winner) return;
+    if (!fallback) startFallback('primary_failed');
+    // 用户已停止时不会再起兜底，这里直接收尾
+    if (state.attempts.every((item) => item.report.end)) resolveWinner(null);
+  };
+  const primary = startAttempt(
+    input.primary,
+    POLISH_PRIMARY_FIRST_TOKEN_MS + POLISH_FALLBACK_FIRST_TOKEN_MS,
+    race
+  );
+  state.attempts.push(primary);
+  const threshold = setTimeout(
+    () => startFallback('first_token_timeout'),
+    POLISH_PRIMARY_FIRST_TOKEN_MS
+  );
+  void primary.done.then(settleIfAllFailed);
+  try {
+    return await decided;
+  } finally {
+    clearTimeout(threshold);
+  }
+}
+
+export async function runPolishRace(input: {
+  primary: PolishLeg;
+  fallback: PolishLeg;
+  refusal: RefusalRule | null;
+  signal: AbortSignal;
+  onDelta(text: string): void;
+  onReset(): void;
+}): Promise<PolishRaceResult> {
+  let characters = 0;
+  const ctx = {
+    refusal: input.refusal,
+    signal: input.signal,
+    deliver: (text: string) => {
+      if (!text) return;
+      characters += text.length;
+      input.onDelta(text);
+    },
+  };
+  const state: { trigger: PolishFallbackTrigger | null; attempts: Attempt[] } = {
+    trigger: null,
+    attempts: [],
+  };
+  const result = (winner: Attempt | null, end: StreamEnd | null): PolishRaceResult => ({
+    completed: end === 'completed' && characters > 0,
+    characters,
+    winner: winner?.leg.role ?? null,
+    trigger: state.trigger,
+    lastHttpStatus:
+      [...state.attempts].reverse().find((item) => item.report.end === 'http_error')?.report
+        .httpStatus ?? null,
+    attempts: state.attempts.map((item) => item.report),
+  });
+
+  let winner = await raceFirstToken(input, ctx, state);
+  if (!winner) {
+    await Promise.all(state.attempts.map((item) => item.done));
+    return result(null, null);
+  }
+  let end = await winner.done;
+  if (winner.leg.role === 'primary' && end && REWRITE_ENDS.has(end) && !input.signal.aborted) {
+    // 首发写到一半出问题：前端清空，兜底从头重写（这一路自己不再兜底）
+    state.trigger = 'interrupted';
+    characters = 0;
+    input.onReset();
+    const rewrite = startAttempt(input.fallback, POLISH_FALLBACK_FIRST_TOKEN_MS, {
+      ...ctx,
+      onClaim: () => true,
+    });
+    state.attempts.push(rewrite);
+    end = await rewrite.done;
+    winner = rewrite.claimed ? rewrite : null;
+    if (!winner) return result(null, null);
+  }
+  await Promise.all(state.attempts.map((item) => item.done));
+  return result(winner, end);
+}

@@ -1,0 +1,119 @@
+{
+  "id": "creator-polish-surplus-fallback",
+  "name": "creator-polish-surplus-fallback",
+  "title": "润色首发换 Surplus gemini-4-hydrogen 并加兜底与出字后重写",
+  "description": "润色首发保持 grok-4.5，加 OpenRouter deepseek-v4-flash 兜底（首字 8s/报错/拒答）与首发出字后断流擦掉重写（5s 卡顿/报错/断开），新增 reset 事件",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": "creation",
+  "package": "backend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-08",
+  "completedAt": null,
+  "branch": "feat/creator-polish-surplus-fallback",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/src/api/creator-tools.ts",
+    "packages/backend/src/features/generation/creator-polish.ts",
+    "packages/backend/src/features/generation/creator-polish-race.ts",
+    "packages/backend/src/features/generation/creator-polish-prompts.ts",
+    "packages/backend/src/features/generation/creator-polish.test.ts",
+    "packages/backend/src/routes/creator-tools.ts",
+    "packages/frontend/src/lib/api/creator-characters.ts"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "shared.business.character-lobby-contracts",
+        "backend.business.character-lobby",
+        "frontend.business.character-lobby"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "不改页面加载与首屏；润色接口仍是流式，正常路径请求与首字不变，只在首发失败时多一次兜底上游调用，首字耗时由后端日志 firstTokenMs 观测"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": ["POST /api/creator/polish 润色流式接口的首发/兜底竞速与出字后重写"],
+      "integration_points": [
+        "扩展路由 creator-tools.ts 现有 pino info creator.polish.finished 与 warn creator.polish.failed，追加竞速诊断摘要",
+        "复用 forwardToUpstream 的 observeLlmProviderResponse 上游状态码观测"
+      ],
+      "events": [
+        {
+          "event": "creator.polish.finished",
+          "operation": "creator.polish",
+          "levels": ["info"],
+          "outcomes": ["succeeded", "failed", "interrupted", "cancelled"],
+          "fields": [
+            "target",
+            "completed",
+            "characters",
+            "durationMs",
+            "winner",
+            "fallbackTrigger",
+            "attempts[].role",
+            "attempts[].model",
+            "attempts[].httpStatus",
+            "attempts[].firstTokenMs",
+            "attempts[].end",
+            "attempts[].refused",
+            "attempts[].maxGapMs"
+          ]
+        },
+        {
+          "event": "creator.polish.failed",
+          "operation": "creator.polish",
+          "levels": ["warn"],
+          "outcomes": ["failed"],
+          "fields": ["err", "target", "durationMs"]
+        }
+      ],
+      "failure_paths": [
+        "首发 8s 未出字：起兜底，fallbackTrigger=first_token_timeout",
+        "首发出字前 HTTP 报错/流内报错/拒答：起兜底，fallbackTrigger=primary_failed",
+        "首发出字后卡顿 5s/报错/断开：发 reset、兜底重写，fallbackTrigger=interrupted",
+        "兜底也失败：发 error 事件，completed=false，attempts 记各路 end",
+        "用户中途关闭：end=cancelled，不发 error",
+        "拒答配置读取失败：按不判拒答继续，由 chat_recovery_config 读取处记 warn"
+      ],
+      "correlation": "Fastify reqId 贯穿 finished/failed；攻击面只在单请求内，无后台任务",
+      "redaction": "不记草稿、润色正文、拒答原文、key；只记模型名、状态码、毫秒数、字数与枚举结局",
+      "alerting": "不新增告警；上线后按 fallbackTrigger 分布人工复查",
+      "verification": [
+        "pnpm --filter backend exec vitest run src/features/generation/creator-polish.test.ts（覆盖超时兜底、报错兜底、拒答兜底、出字后重写、兜底失败）",
+        "pnpm lint:complexity 与 pnpm run lint:backend-logging",
+        "上线后 Railway 查 creator.polish.finished 的 winner/fallbackTrigger 分布"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": ["creation"],
+      "affected_routes": ["creation"],
+      "affected_features": ["creation.polish"],
+      "identity_constraints": "无身份约束；沿用润色接口现有鉴权与限流",
+      "notes": "用户 12-08 确认两端一致生效；两端共用同一创作编辑页"
+    }
+  }
+}
