@@ -1,0 +1,9 @@
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "跨层数据流与边界一致性检查"}
+{"file": ".trellis/spec/guides/surface-policy-planning.md", "reason": "校验三端策略与门禁一致性"}
+{"file": ".trellis/spec/shared/contracts/index.md", "reason": "校验 shared 契约严格模式与导出"}
+{"file": ".trellis/spec/backend/app/index.md", "reason": "校验 @frontend-ready、runtime-config 与支付边界"}
+{"file": ".trellis/spec/backend/app/logging-integration-planning.md", "reason": "校验日志接入、脱敏与失败路径覆盖"}
+{"file": ".trellis/spec/frontend/app/index.md", "reason": "校验前端硬编码清理、构建边界与复杂度"}
+{"file": ".trellis/spec/admin/app/index.md", "reason": "校验 admin-client 注册与 CLI coverage"}
+{"file": ".trellis/spec/database/supabase/index.md", "reason": "校验单文件迁移规范与回滚说明"}
+{"file": "docs/db/CONTRACT.md", "reason": "校验数据库契约与 registry.yaml 同步"}
