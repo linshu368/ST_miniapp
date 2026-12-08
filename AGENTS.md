@@ -44,7 +44,7 @@
 3. 对于复杂任务，创建 `design.md` 写技术设计，`implement.md` 写执行计划，`task.md` 写可执行的任务分解，然后再执行 `task.py start`。
 4. 在规划文档被审核完成并且任务移到 `in_progress` 之前，不要写产品代码。
 5. 在派发子代理时，用 `implement.jsonl` 和 `check.jsonl` 列出相关的规范/研究文件。
-6. 任务最后一次提交超过 14 天后用 `python3 ./.trellis/scripts/archive_stale.py --apply` 归档（不带 `--apply` 只列出）。`.trellis/tasks/archive/` 已写入 `.ignore`，默认搜索不会命中；查历史设计用 `rg -u <pattern> .trellis/tasks/archive`。
+6. 任务最后一次提交超过 14 天后自动归档：GitHub 定时任务 `.github/workflows/trellis-archive.yml` 每天北京时间 04:00 在 dev 上跑 `archive_stale.py --move-only --apply`，只挪目录、不写回 spec，直接提交到 dev（不开 PR）。需要提前归档时仍可手动跑 `python3 ./.trellis/scripts/archive_stale.py --apply`（不带 `--apply` 只列出）。`.trellis/tasks/archive/` 已写入 `.ignore`，默认搜索不会命中；查历史设计用 `rg -u <pattern> .trellis/tasks/archive`。
 
 复杂任务在 `task.py start` 前必须通过以下规划门禁：
 
