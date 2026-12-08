@@ -5,6 +5,7 @@ import { getQueryClient } from '@/lib/api/query-client';
 import { ProductAuthGate } from '@/components/auth/product-auth-gate';
 import { AppearanceSync } from '@/components/nav/appearance-sync';
 import { FavoriteFeedbackNotice } from '@/components/characters/favorite-feedback-notice';
+import { AgeGateHost } from '@/components/legal/age-gate';
 import MainLayout from '@/app/(main)/layout';
 import { LoginSheetHost } from '@/components/auth/login-sheet';
 import { guestScreenFor } from '@/components/auth/guest-screens';
@@ -96,7 +97,9 @@ function Screen() {
       <Component params={route?.params ?? {}} searchParams={searchParams} />
     </Suspense>
   );
-  return pathname.startsWith('/auth/') || pathname.startsWith('/chat/') ? (
+  return pathname.startsWith('/auth/') ||
+    pathname.startsWith('/chat/') ||
+    pathname.startsWith('/legal/') ? (
     screen
   ) : (
     <MainLayout>{screen}</MainLayout>
@@ -120,6 +123,7 @@ function App() {
         <ProductAuthGate>
           <Screen />
           <FavoriteFeedbackNotice />
+          <AgeGateHost />
           <BusinessEffects />
           <LoginSheetHost />
         </ProductAuthGate>

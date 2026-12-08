@@ -1047,6 +1047,12 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         servePlay(drama, url.searchParams.get('video_id'));
         return;
       }
+      // 年龄确认：只有 age-gate 场景当新用户弹，其余场景当老用户（不挡别的用例）。
+      if (path === '/api/users/age-gate') {
+        if (method === 'GET') ok(res, { required: scenario === 'age-gate' });
+        else ok(res, { recorded: true });
+        return;
+      }
       if (path === '/api/users/onboarding' && method === 'GET') {
         if (scenario === 'onboarding-error') {
           fail(res, 503, 'ONBOARDING_UNAVAILABLE', '预览：引导读取失败');
