@@ -15,6 +15,12 @@
     }
   ],
   "rewrites": [
+    { "source": "/c/:sourceId", "destination": "https://st-web-growth.vercel.app/c/:sourceId" },
+    { "source": "/r/:sourceId", "destination": "https://st-web-growth.vercel.app/r/:sourceId" },
+    {
+      "source": "/growth-api/:path*",
+      "destination": "https://st-web-growth.vercel.app/api/:path*"
+    },
     { "source": "/", "destination": "/index.html" },
     {
       "source": "/:page(auth|characters|creators|chats|chat|novels|dramas|watch|create|creation|profile|vip|wishes)/:path*",
