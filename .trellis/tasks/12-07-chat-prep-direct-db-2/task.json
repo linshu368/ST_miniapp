@@ -1,0 +1,109 @@
+{
+  "id": "chat-prep-direct-db-2",
+  "name": "chat-prep-direct-db-2",
+  "title": "准备阶段直连数据库（第二批：会话/开轮/上下文/观测）",
+  "description": "把付费对话准备阶段剩余关键路径调用（会话读取、开轮 RPC、上下文窗口、角色卡 RPC、生成观测开始）从经 Cloudflare 的 Supabase REST 改为 Prisma 直连",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": "backend",
+  "priority": "P1",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-07",
+  "completedAt": null,
+  "branch": "fix/chat-prep-direct-db-2",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/backend/src/lib/db.ts",
+    "packages/backend/src/infrastructure/repositories/ChatSessionRepository.ts",
+    "packages/backend/src/infrastructure/repositories/ConversationHistoryRepository.ts",
+    "packages/backend/src/infrastructure/repositories/conversation-history-reads.ts",
+    "packages/backend/src/infrastructure/repositories/CharacterCardRepository.ts",
+    "packages/backend/src/infrastructure/repositories/GenerationObservationRepository.ts"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "backend.infrastructure.runtime-data-security",
+        "backend.business.conversation-generation"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": [],
+      "apis": [
+        "POST /api/v1/conversations/:id/messages",
+        "POST /api/v1/conversations/:id/regenerate"
+      ],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": null
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": null
+      },
+      "api": {
+        "p95_baseline_ms": 9209,
+        "p95_target_ms": 9209
+      },
+      "measurement": {
+        "source": "Grafana grafanacloud-prom: histogram_quantile(0.95, sum by (le) (increase(st_chat_server_first_token_seconds_bucket{deployment_environment_name=\"production\"}[7d])))；辅助 st_generation_pre_dispatch_stage_seconds 各阶段 P50/P95",
+        "window": "2026-11-27 ~ 2026-12-04，7 天生产实测（第一批上线前基线，沿用）；本批上线前后各 24h 对比准备阶段各阶段 P50/P95"
+      },
+      "notes": "不改前端页面与路由，Android/iOS 页面加载 P95 不受影响，pages 为空、双端页面字段为 null。接口用服务端首字 P95 代表，目标不劣化；准备阶段 route_setup / turn_open / context / dispatch_gate 在 REST 单独变慢或链路劣化时段预期不再出现秒级尾部，事后在下一次事件中验收。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "对话准备阶段的会话读取、开轮/重新生成 RPC、上下文窗口读取、角色卡 RPC、生成观测开始（packages/backend/src/infrastructure/repositories/*）",
+        "新增直连函数调用工具 packages/backend/src/lib/db.ts callDbFunction"
+      ],
+      "integration_points": [
+        "复用 applyPrismaObservation 自动记录的 st_prisma_operation_duration_seconds（含池等待与 pool_timeout）",
+        "复用既有 conversation 失败日志与 safeError：toDbFunctionError 保留原始 Prisma 错误为 cause，safeDatabaseCode 从 P2010 取 SQLSTATE",
+        "复用 st_generation_pre_dispatch_stage_seconds 阶段耗时与 supabase.rest_wait 慢 REST 日志做前后对比"
+      ],
+      "events": [
+        {
+          "event": "operation.terminal",
+          "operation": "conversation.turn",
+          "levels": ["warn", "error"],
+          "outcomes": ["failed"],
+          "fields": ["outcome", "err.code", "err.database_code"]
+        }
+      ],
+      "failure_paths": [
+        "开轮 SQLSTATE 55006/P0002 → session_busy/session_not_found，其余错误/超时/连接池失败 → 原中文失败文案，沿用既有对话失败日志",
+        "角色卡 P0404 或空 → character_not_found；观测开始 P0001 余额不足 → WalletInsufficientBalanceError",
+        "超过 5s：调用方不再等待，以 TimeoutError 进入原失败分支；连接池排队由 measureDbOperation 标记 pool_timeout"
+      ],
+      "correlation": "Prisma 操作观测沿用请求上下文（withContext），与 reqId、historyId 关联；会话读取成功后照旧 bindBusinessContext(session_id, character_id)",
+      "redaction": "不新增日志字段；SQL 参数（userId、sessionId、用户输入、prompt 历史）不写日志；错误沿用 { err }，safeError 只保留 SQLSTATE 不保留 SQL/参数",
+      "alerting": "不新增告警；pool_timeout、Prisma P95、准备阶段 P95 在工程｜03 看板人工观察",
+      "verification": [
+        "pnpm --filter @miniapp/backend typecheck、后端 vitest、pnpm lint:complexity、pnpm run lint:backend-logging",
+        "db-error-cause.test 覆盖实测 Prisma 报错形状",
+        "生产只读对比 REST vs 直连逐字段一致；写 RPC 只读事务内 EXPLAIN",
+        "上线后 24h 对比 Prisma P95、pool_timeout、各准备阶段 P50/P95，Railway 搜 supabase.rest_wait 不再出现本批对象"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "纯后端数据访问路径调整，不新增或修改页面、入口、认证、支付等用户可见功能，各端行为不变"
+    }
+  }
+}

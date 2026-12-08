@@ -1,0 +1,80 @@
+{
+  "id": "chat-primary-declined",
+  "name": "chat-primary-declined",
+  "title": "Surplus 首发拒单单独计数",
+  "description": "Surplus 首发 404/503 拒单在 st_chat_turns / st_chat_fallbacks 里单独计为 declined / primary_declined",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": "backend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-08",
+  "completedAt": null,
+  "branch": "feat/chat-primary-declined",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/backend/src/features/generation/turn-outcome.ts",
+    "packages/backend/src/features/generation/generation-dispatch.ts",
+    "packages/backend/src/lib/engineering-observability.ts",
+    "packages/backend/src/features/free-zone/unroutable-guard.ts"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "只给已有的每轮结果指标加一个取值、兜底指标加一个触发原因，判定复用自动下架的拒单规则，模块职责与边界不变"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "不改前端页面与路由；生成链路只在调用结束时多一次内存判断，不新增外部调用或 DB 读取，对首字与接口耗时无增量"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "每轮聊天结果指标（features/generation/turn-outcome.ts → st_chat_turns、st_chat_fallbacks）"
+      ],
+      "integration_points": [
+        "复用 st_chat_turns 指标，primary_outcome 新增取值 declined（值域固定，基数有界）",
+        "复用 st_chat_fallbacks 指标，trigger 新增取值 primary_declined",
+        "复用 ops.llm_calls 的 http_status/error_code 做事后核对，不新增日志",
+        "复用自动下架的拒单判定规则与日志 free_zone.unroutable_skipped / free_zone.delisted（连续拒单时记录），本次不改"
+      ],
+      "events": [
+        {
+          "event": "free_zone.unroutable_skipped",
+          "operation": "free_zone.unroutable_guard",
+          "levels": ["info"],
+          "outcomes": ["skipped"],
+          "fields": ["candidateId", "providers", "reasons", "skip_reason"]
+        }
+      ],
+      "failure_paths": [
+        "判定出错只会让这一轮落到 error/declined 中的另一类，不影响对话；recordChatTurn 外层已 try/catch，指标异常只丢一条",
+        "非 Surplus 平台的 404/503 不算拒单，仍记 error"
+      ],
+      "correlation": "指标按 platform/model/lane/key_slot 聚合；单轮下钻沿用 ops.llm_calls 的 chat_history_id",
+      "redaction": "只记取值，不记正文、key 或错误响应体",
+      "alerting": "不新增告警；在 Grafana st-chat-success / st-chat-fallback 拆看",
+      "verification": [
+        "pnpm --filter @miniapp/backend typecheck、turn-outcome 测试、pnpm lint:complexity、pnpm run lint:backend-logging",
+        "上线后查 st_chat_turns_total{primary_outcome=\"declined\"} 与 ops.llm_calls 404/503 计数对得上"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "纯后端指标与 Grafana 看板，无用户可见入口、页面或端差异"
+    }
+  }
+}

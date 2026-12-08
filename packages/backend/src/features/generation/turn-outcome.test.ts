@@ -6,11 +6,13 @@ import {
   classifyFallbacks,
   classifyTurn,
   createTurnFacts,
+  primaryCallEnd,
   refusalHit,
   type FallbackCallFact,
   type RewriteFact,
   type TurnFacts,
 } from './turn-outcome.js';
+import type { SettledCall } from './first-token-fallback.js';
 import type { GenerationResult } from './types.js';
 
 const ok: GenerationResult = {
@@ -68,6 +70,53 @@ describe('聊天成功率口径（用户最终结果 / 首发自己的结果）'
         primaryCallEnds: ['upstream_error'],
       })?.primaryOutcome
     ).toBe('error');
+  });
+
+  it('首发被 Surplus 拒单、兜底交付：首发记拒单；拒单夹着真报错仍记报错', () => {
+    expect(
+      classify({
+        deliveredRole: 'fallback',
+        deliveredEnd: 'completed',
+        primaryCallEnds: ['declined'],
+      })
+    ).toEqual({ outcome: 'success', primaryOutcome: 'declined', rescue: 'fallback' });
+    expect(
+      classify({
+        deliveredRole: 'fallback',
+        deliveredEnd: 'completed',
+        primaryCallEnds: ['declined', 'upstream_error'],
+      })?.primaryOutcome
+    ).toBe('error');
+  });
+
+  it('首发被拒单、兜底也没交付：首发仍记拒单，用户记报错', () => {
+    expect(
+      classify({ primaryCallEnds: ['declined'] }, { result: { ...ok, status: 'upstream_error' } })
+    ).toEqual({ outcome: 'error', primaryOutcome: 'declined', rescue: 'none' });
+  });
+
+  it('拒单只认 Surplus 的 404/503', () => {
+    const call = (patch: Partial<SettledCall>) =>
+      primaryCallEnd({
+        role: 'primary',
+        slot: 0,
+        provider: 'surplus',
+        providerModelId: 'gemini-3-flash-preview',
+        dispatchedAt: '2026-12-08T00:00:00.000Z',
+        endReason: 'upstream_error',
+        requestId: null,
+        generationId: null,
+        httpStatus: 404,
+        attemptId: 'a',
+        ownsAttempt: async () => true,
+        ...patch,
+      });
+    expect(call({})).toBe('declined');
+    expect(call({ httpStatus: 503 })).toBe('declined');
+    expect(call({ httpStatus: 429 })).toBe('upstream_error');
+    expect(call({ httpStatus: null })).toBe('upstream_error');
+    expect(call({ provider: 'openrouter', httpStatus: 503 })).toBe('upstream_error');
+    expect(call({ endReason: 'cancelled', httpStatus: null })).toBe('cancelled');
   });
 
   it('首发出字后卡住、重写成功：用户成功，首发记中断', () => {
@@ -195,6 +244,14 @@ describe('兜底模型口径（只记真正决定用户结果的兜底调用）'
         fallbackCall: fb(),
       })[0]?.trigger
     ).toBe('primary_error');
+    expect(
+      run({
+        deliveredRole: 'fallback',
+        deliveredEnd: 'completed',
+        primaryCallEnds: ['declined'],
+        fallbackCall: fb(),
+      })[0]?.trigger
+    ).toBe('primary_declined');
   });
 
   it('谁都没交付：兜底超时 / 报错带状态码 / 网络错误 / 出字前内容过滤', () => {

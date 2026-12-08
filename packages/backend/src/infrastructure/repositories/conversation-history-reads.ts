@@ -1,4 +1,6 @@
 import type { ChatMessage } from '@miniapp/shared';
+import { Prisma } from '@prisma/client';
+import { queryRestShapedRows, toDbFunctionError } from '../../lib/db.js';
 import type { DomainDb } from '../../lib/supabase.js';
 import {
   assembleConversationContext,
@@ -33,27 +35,27 @@ export class ConversationHistoryReads {
         ? await this.readWindowStartTurn(sessionId)
         : readWindowStart(knownWindowStartTurn);
 
-    const base = this.db
-      .from('session_chat_display')
-      .select('turn_index,user_input,assistant_reply,display_opening_message,status')
-      .eq('session_id', sessionId);
-
-    // 已泄洪时窗口不含 turn 1，但开场白仍要保留 turn 1 的值。
-    // 用一条 OR 查询同时取回两者，而不是并发两次 GET：同一 session 连续打两次
-    // current_chat_history 正是 ST-MINIAPP-2G（Consecutive HTTP）报的问题。
-    const filtered =
+    // 已泄洪时窗口不含 turn 1，但开场白仍要保留 turn 1 的值，所以一条查询同时取回两者。
+    // 直连而不走 REST：每轮组上下文都要读，REST 经 Cloudflare，链路劣化时会拖慢整轮准备。
+    const range =
       windowStartTurn <= 1
-        ? base.gte('turn_index', windowStartTurn).lt('turn_index', turnIndex)
-        : base.or(
-            `turn_index.eq.1,and(turn_index.gte.${windowStartTurn},turn_index.lt.${turnIndex})`
-          );
+        ? Prisma.sql`turn_index >= ${windowStartTurn}::int and turn_index < ${turnIndex}::int`
+        : Prisma.sql`(turn_index = 1
+            or (turn_index >= ${windowStartTurn}::int and turn_index < ${turnIndex}::int))`;
+    let data: ConversationHistoryRow[];
+    try {
+      data = await queryRestShapedRows<ConversationHistoryRow>(
+        Prisma.sql`select turn_index, user_input, assistant_reply, display_opening_message, status
+          from experience.session_chat_display
+          where session_id = ${sessionId}::uuid and ${range}`,
+        AbortSignal.timeout(5_000)
+      );
+    } catch (error) {
+      throw new Error(`读取会话上下文失败：${toDbFunctionError(error).message}`, { cause: error });
+    }
 
-    const { data, error } = await filtered
-      .order('turn_index', { ascending: true })
-      .abortSignal(AbortSignal.timeout(5_000));
-    if (error) throw new Error(`读取会话上下文失败：${error.message}`, { cause: error });
-
-    const rows = (data ?? []) as unknown as ConversationHistoryRow[];
+    // to_jsonb 外层查询不保证沿用子查询的顺序，排序放在这里。
+    const rows = data.sort((a, b) => a.turn_index - b.turn_index);
     if (windowStartTurn <= 1) {
       return assembleConversationContext({ windowStartTurn, windowRows: rows });
     }
