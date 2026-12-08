@@ -3,15 +3,19 @@
  * forwardWithFirstTokenFallback 绑着轮次记录、台账和畅聊首字指标，润色不是聊天轮次，套用会混进畅聊看板。
  *
  * - 「出字」= 正文攒够拒答检查的字数且没命中词池（或流正常结束）。攒字期间不推给前端，拒答不会被用户看到。
- * - 首发 8 秒内没出字就启动兜底，首发不取消、两路谁先出字用谁；首发出字前报错、被拒单、拒答，立刻兜底。
+ * - 首发 20 秒内没出字就启动兜底，首发不取消、两路谁先出字用谁；首发出字前报错、被拒单、拒答，立刻兜底。
  * - 首发出字后卡顿、报错、断开：通知前端清空，兜底从头重写。兜底自己出问题不再兜底，按未完成处理。
  */
 import { createRefusalDetector, runStreamPass, type RefusalRule } from './stream-pass.js';
 import type { StreamEnd } from './call-ledger.js';
 
-export const POLISH_PRIMARY_FIRST_TOKEN_MS = 8_000;
-/** 兜底从启动起多久没出字就放弃；首发的出字总时限 = 8 + 20 秒 */
-export const POLISH_FALLBACK_FIRST_TOKEN_MS = 20_000;
+/**
+ * 首发多久没出正文就启动兜底（用户 12-08 定）：Hydrogen 思考关不掉，实测正文首字 11–21 秒，
+ * 思考不算出字（润色不展示思考）。
+ */
+export const POLISH_PRIMARY_FIRST_TOKEN_MS = 20_000;
+/** 兜底从启动起多久没出字就放弃；首发的出字总时限 = 20 + 15 秒 */
+export const POLISH_FALLBACK_FIRST_TOKEN_MS = 15_000;
 export const POLISH_STALL_MS = 5_000;
 /** 防止上游异常时无限写：远大于背景润色的正常篇幅 */
 const POLISH_OUTPUT_CAP_CHARS = 100_000;

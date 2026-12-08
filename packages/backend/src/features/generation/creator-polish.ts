@@ -1,5 +1,6 @@
 import type { CreatorPolishEvent, CreatorPolishRequest } from '@miniapp/shared';
 import { forwardToUpstream, resolveProviderUpstream } from './upstream.js';
+import { surplusRouteBody, surplusRouteHeaders, type SurplusRoute } from './surplus-route.js';
 import {
   buildPolishMessages,
   MODEL_ID,
@@ -29,12 +30,22 @@ export function polishErrorMessage(error: unknown): string {
   return '本次润色未完整完成，已有内容仍可采用。原稿已保留。';
 }
 
-function openRouterLeg(
+/**
+ * 首发派单（用户 12-08 定，可用性优先、价格不是问题）：优先 venice、其次 openrouter，只排序不限定，
+ * Google AI Studio 仍可作为 Surplus 内部后备。不点名时价格带以最便宜的 Google 档为基准，大部分会落到它，
+ * 而它 24h 成功率约 75%、实测常在 Surplus 内部报错重试；venice / openrouter 实测无重试、思考 3–5 秒就开始出。
+ * 不设折扣底线。路由目标沿用 upstream 统一的可靠优先。
+ */
+const PRIMARY_ROUTE: SurplusRoute = { providerOrder: ['venice', 'openrouter'] };
+
+function polishLeg(
   role: PolishRole,
+  provider: 'openrouter' | 'surplus',
   model: string,
-  body: Record<string, unknown>
+  body: Record<string, unknown>,
+  route?: SurplusRoute
 ): PolishLeg | null {
-  const upstream = resolveProviderUpstream('openrouter', model);
+  const upstream = resolveProviderUpstream(provider, model);
   if (!upstream.apiKey) return null;
   return {
     role,
@@ -44,13 +55,14 @@ function openRouterLeg(
         ...upstream,
         method: 'POST',
         signal,
-        body: JSON.stringify({ ...body, model }),
+        headers: surplusRouteHeaders(route),
+        body: JSON.stringify({ ...body, ...surplusRouteBody(route), model }),
       }),
   };
 }
 
 /**
- * 润色走 generation 既有上游出口，不是收费聊天轮次。首发出字前失败（8 秒没出字、报错、拒答）
+ * 润色走 generation 既有上游出口，不是收费聊天轮次。首发出字前失败（20 秒没出正文、报错、拒答）
  * 或出字后断流，由兜底模型补上，规则见 creator-polish-race.ts。
  */
 export async function streamCreatorPolish(
@@ -68,9 +80,16 @@ export async function streamCreatorPolish(
     ],
     ...(input.target === 'opening' ? { max_tokens: 8192 } : {}),
   };
-  const primary = openRouterLeg('primary', MODEL_ID, body);
+  // Hydrogen 的思考关不掉（none 会 400 或只隐藏、首字更慢），low 时思考 3–5 秒就开始出；不展示给用户
+  const primary = polishLeg(
+    'primary',
+    'surplus',
+    MODEL_ID,
+    { ...body, reasoning: { effort: 'low' } },
+    PRIMARY_ROUTE
+  );
   // 润色不展示思考：兜底关掉思考，少等首字
-  const fallback = openRouterLeg('fallback', POLISH_FALLBACK_MODEL_ID, {
+  const fallback = polishLeg('fallback', 'openrouter', POLISH_FALLBACK_MODEL_ID, {
     ...body,
     reasoning: { enabled: false, exclude: true },
   });
