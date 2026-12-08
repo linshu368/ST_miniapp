@@ -343,6 +343,10 @@ export async function streamCreatorPolish({ body, signal, onText }: PolishInput)
       const event = CreatorPolishEventSchema.parse(JSON.parse(line));
       if (event.type === 'error') throw new Error(event.message);
       if (event.type === 'done') done = true;
+      if (event.type === 'reset') {
+        text = '';
+        onText(text);
+      }
       if (event.type === 'delta') {
         text += event.text;
         onText(text);

@@ -158,6 +158,10 @@ export default async function creatorToolsRoutes(app: FastifyInstance) {
             completed: result.completed,
             characters: result.characters,
             durationMs: Date.now() - started,
+            // 首发/兜底竞速摘要：按 fallbackTrigger 统计首字超时、首发失败、出字后重写的比例
+            winner: result.winner,
+            fallbackTrigger: result.trigger,
+            attempts: result.attempts,
           },
           'Creator polish finished'
         );
