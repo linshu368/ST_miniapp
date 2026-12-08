@@ -1,6 +1,5 @@
-import type { CreatorPolishEvent, CreatorPolishRequest } from '@miniapp/shared';
+import type { CreatorPolishEvent, CreatorPolishRequest, LlmKeySlot } from '@miniapp/shared';
 import { forwardToUpstream, resolveProviderUpstream } from './upstream.js';
-import { surplusRouteBody, surplusRouteHeaders, type SurplusRoute } from './surplus-route.js';
 import {
   buildPolishMessages,
   MODEL_ID,
@@ -31,21 +30,20 @@ export function polishErrorMessage(error: unknown): string {
 }
 
 /**
- * 首发派单（用户 12-08 定，可用性优先、价格不是问题）：优先 venice、其次 openrouter，只排序不限定，
- * Google AI Studio 仍可作为 Surplus 内部后备。不点名时价格带以最便宜的 Google 档为基准，大部分会落到它，
- * 而它 24h 成功率约 75%、实测常在 Surplus 内部报错重试；venice / openrouter 实测无重试、思考 3–5 秒就开始出。
- * 不设折扣底线。路由目标沿用 upstream 统一的可靠优先。
+ * 首发用 apipaths 稳定快速分组的 key（secondary 槽位，APIPATHS_API_KEY_2；用户 12-08 定）：
+ * 该分组派到渠道 140，hydrogen-low 可用；官转分组（default）的 gemini-4 只有 plain hydrogen 能调、更慢。
+ * secondary 漏配时不回退 default，整次润色按缺 key 报 503。
  */
-const PRIMARY_ROUTE: SurplusRoute = { providerOrder: ['venice', 'openrouter'] };
+const PRIMARY_KEY_SLOT: LlmKeySlot = 'secondary';
 
 function polishLeg(
   role: PolishRole,
-  provider: 'openrouter' | 'surplus',
+  provider: 'openrouter' | 'apipaths',
   model: string,
   body: Record<string, unknown>,
-  route?: SurplusRoute
+  keySlot?: LlmKeySlot
 ): PolishLeg | null {
-  const upstream = resolveProviderUpstream(provider, model);
+  const upstream = resolveProviderUpstream(provider, model, keySlot);
   if (!upstream.apiKey) return null;
   return {
     role,
@@ -55,8 +53,7 @@ function polishLeg(
         ...upstream,
         method: 'POST',
         signal,
-        headers: surplusRouteHeaders(route),
-        body: JSON.stringify({ ...body, ...surplusRouteBody(route), model }),
+        body: JSON.stringify({ ...body, model }),
       }),
   };
 }
@@ -80,14 +77,9 @@ export async function streamCreatorPolish(
     ],
     ...(input.target === 'opening' ? { max_tokens: 8192 } : {}),
   };
-  // Hydrogen 的思考关不掉（none 会 400 或只隐藏、首字更慢），low 时思考 3–5 秒就开始出；不展示给用户
-  const primary = polishLeg(
-    'primary',
-    'surplus',
-    MODEL_ID,
-    { ...body, reasoning: { effort: 'low' } },
-    PRIMARY_ROUTE
-  );
+  // Hydrogen 的思考关不掉：apipaths 静默忽略各种关思考参数，档位只能靠模型名的 -low 后缀（最低档），
+  // 所以请求体不带思考参数。思考内容不算出字、也不展示给用户
+  const primary = polishLeg('primary', 'apipaths', MODEL_ID, body, PRIMARY_KEY_SLOT);
   // 润色不展示思考：兜底关掉思考，少等首字
   const fallback = polishLeg('fallback', 'openrouter', POLISH_FALLBACK_MODEL_ID, {
     ...body,

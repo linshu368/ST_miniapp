@@ -13,10 +13,10 @@ vi.mock('./upstream.js', async (importOriginal) => {
   return {
     ...original,
     forwardToUpstream: transport.forward,
-    resolveProviderUpstream: (provider: string) => ({
+    resolveProviderUpstream: (provider: string, _model?: string, keySlot?: string) => ({
       provider,
       url: 'https://example.invalid/stream',
-      apiKey: 'test-only',
+      apiKey: `test-only-${keySlot ?? 'default'}`,
     }),
   };
 });
@@ -26,7 +26,7 @@ vi.mock('./chat-recovery-config.js', () => ({
 import { streamCreatorPolish } from './creator-polish.js';
 import { buildPolishMessages } from './creator-polish-prompts.js';
 
-const PRIMARY = 'gemini-4-hydrogen';
+const PRIMARY = 'gemini-4-hydrogen-low';
 const FALLBACK = 'deepseek/deepseek-v4-flash';
 
 const input = {
@@ -137,12 +137,25 @@ describe('creator polish transport and contracts', () => {
     const call = transport.forward.mock.calls[0]![0];
     const request = JSON.parse(call.body);
     expect(request.messages[1].content).toContain('完整参考资料：经营书店');
-    // 首发走 Surplus：思考压到 low，优先 venice / openrouter（只排序不限定），不设折扣底线
-    expect(call.provider).toBe('surplus');
-    expect(request.reasoning).toEqual({ effort: 'low' });
-    expect(request.provider_order).toEqual(['venice', 'openrouter']);
-    expect(request.provider).toBeUndefined();
-    expect(call.headers).not.toHaveProperty('X-Min-Discount');
+    // 首发走 apipaths 稳定快速分组（secondary key）；思考档位由模型名决定，请求体不带思考和派单参数
+    expect(call.provider).toBe('apipaths');
+    expect(call.apiKey).toBe('test-only-secondary');
+    expect(request.model).toBe(PRIMARY);
+    expect(request.reasoning).toBeUndefined();
+    expect(request.provider_order).toBeUndefined();
+    expect(request.providers_blocked).toBeUndefined();
+  });
+
+  it('does not count or show streamed reasoning as polish output', async () => {
+    const thinking = `data: ${JSON.stringify({ choices: [{ delta: { reasoning_content: '先想想' } }] })}\n\n`;
+    route({
+      [PRIMARY]: new Response(
+        `${thinking}${contentChunk('正文开始。')}${finishChunk('stop')}data: [DONE]\n\n`
+      ),
+    });
+    const { result, text } = await run();
+    expect(result).toMatchObject({ completed: true, winner: 'primary' });
+    expect(text).toBe('正文开始。');
   });
 
   it('preserves partial output when the model stops at the length limit', async () => {
