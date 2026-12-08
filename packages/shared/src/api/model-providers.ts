@@ -122,4 +122,17 @@ export function llmProviderKeyEnv(
   return slot === 'secondary' ? `${base}_2` : base;
 }
 
+/**
+ * 多 key 随机分桶：同一个模型每轮从几把 key 里等概率抽一把，用来同时段对照同一中转平台不同分组（渠道）的表现。
+ * 分桶优先于固定槽位；都没配就是 undefined（= default）。按轮抽、不按用户粘住：对照的是渠道可用性。
+ */
+export function pickKeySlot(
+  model: { key_slot?: LlmKeySlot; key_slot_buckets?: readonly LlmKeySlot[] },
+  random: () => number = Math.random
+): LlmKeySlot | undefined {
+  const buckets = model.key_slot_buckets;
+  if (!buckets?.length) return model.key_slot;
+  return buckets[Math.min(buckets.length - 1, Math.floor(random() * buckets.length))];
+}
+
 export const LLM_MODEL_PROVIDERS = Object.keys(LLM_PROVIDER_CAPABILITIES) as LlmModelProvider[];

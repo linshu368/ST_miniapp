@@ -5,7 +5,7 @@ import {
   LlmModelProviderSchema,
   type LlmModelProvider,
 } from './model-providers.js';
-import { isRelayProvider } from './relay-providers.js';
+import { KeySlotBucketsSchema, keySlotIssues } from './catalog-key-slots.js';
 import { VipEntitlementSummarySchema } from './vip.js';
 import { WalletDebitPolicySchema } from './wallet.js';
 import { ModelCatalogTierKeySchema } from './model-tier-key.js';
@@ -101,6 +101,8 @@ export const ModelCatalogModelSchema = z.object({
   first_token_timeout_ms: FirstTokenDurationSchema.default(DEFAULT_FIRST_TOKEN_TIMEOUT_MS),
   /** 用供应商的哪把 key 调用；不写 = default。secondary 只给中转类供应商，不对外下发。 */
   key_slot: LlmKeySlotSchema.optional(),
+  /** 多 key 随机分桶（见 pickKeySlot）；只给中转类供应商，不对外下发 */
+  key_slot_buckets: KeySlotBucketsSchema,
   enabled: z.boolean(),
   sort_order: z.number().int().nonnegative(),
 });
@@ -135,6 +137,8 @@ export const CatalogFreeZoneModelSchema = z.object({
   first_token_timeout_ms: FirstTokenDurationSchema.default(DEFAULT_FIRST_TOKEN_TIMEOUT_MS),
   /** 中转平台第二把 key，语义同付费档；只有 CLI / 草稿能写 */
   key_slot: LlmKeySlotSchema.optional(),
+  /** 多 key 随机分桶，语义同付费档；只有 CLI / 草稿能写 */
+  key_slot_buckets: KeySlotBucketsSchema,
   /** 每人每天最多几轮（北京时间 12 点清零）；留空用畅聊配置里的全局上限 */
   turns_per_24h: FreeZoneTurnLimitSchema.default(null),
   enabled: z.boolean().default(true),
@@ -167,8 +171,7 @@ function checkFreeZoneModels(
       issue('provider_model_id', 'OpenRouter 模型 ID 应为 vendor/model');
     if (model.first_token_timeout_ms >= catalog.first_token_deadline_ms)
       issue('first_token_timeout_ms', '启动兜底阈值必须短于总等待上限');
-    if (model.key_slot === 'secondary' && !isRelayProvider(model.provider))
-      issue('key_slot', '只有中转类供应商（packy / onexmodel / apipaths）支持第二把 key');
+    for (const { field, message } of keySlotIssues(model)) issue(field, message);
   }
 }
 
@@ -223,11 +226,11 @@ export const ModelCatalogSchema = z
             path: ['tiers', tierIndex, 'models', modelIndex, 'first_token_timeout_ms'],
             message: '启动兜底阈值必须短于总等待上限',
           });
-        if (model.key_slot === 'secondary' && !isRelayProvider(model.provider))
+        for (const { field, message } of keySlotIssues(model))
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
-            path: ['tiers', tierIndex, 'models', modelIndex, 'key_slot'],
-            message: '只有中转类供应商（packy / onexmodel / apipaths）支持第二把 key',
+            path: ['tiers', tierIndex, 'models', modelIndex, field],
+            message,
           });
       }
     }
@@ -319,6 +322,7 @@ export type ModelCatalog = Omit<
 export const PublicModelCatalogModelSchema = ModelCatalogModelSchema.omit({
   first_token_timeout_ms: true,
   key_slot: true,
+  key_slot_buckets: true,
   provider: true,
   provider_model_id: true,
   openrouter_model_id: true,

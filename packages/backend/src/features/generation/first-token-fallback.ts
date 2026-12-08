@@ -73,6 +73,39 @@ export class FirstTokenDeadlineError extends Error {
 
 class LostFirstTokenRace extends Error {}
 
+/** 影子续跑到了上限（从首发派发起算） */
+export class ShadowCapReached extends Error {}
+
+/** 影子没出字就结束的原因 */
+export type ShadowNoOutputReason =
+  | 'timeout'
+  | 'cancelled'
+  | 'upstream_error'
+  | 'stream_interrupted';
+
+/**
+ * 首发输给首字兜底后不取消、在后台续跑（只给 apipaths，见 shadow-primary.ts）：用户只看兜底那一路，
+ * 影子只用来攒首发自己的真实首字、中断、拒答样本。输掉的那一刻照旧按 race_lost 记首发（attempt、台账、
+ * primary_outcome 都与真正取消时一致），之后的结果只交给这些回调。
+ */
+export interface ShadowHooks {
+  /** 从首发派发起算最多续跑多久 */
+  capMs: number;
+  /** 进入影子后，本轮信号里只有这些中止原因（用户停止）会停掉影子；本轮写完、首字总时限都不停 */
+  stopsShadow(reason: unknown): boolean;
+  /** 首发出字：接手剩下的流（含已读到的部分）；读完后调 done 撤掉上限计时 */
+  onFirstToken(
+    response: Response,
+    info: { firstTokenMs: number; signal: AbortSignal; done(): void }
+  ): void;
+  /** 没出字就结束 */
+  onNoOutput(info: {
+    reason: ShadowNoOutputReason;
+    observedMs: number;
+    httpStatus: number | null;
+  }): void;
+}
+
 /** 畅聊专用兜底（Surplus）：不占台账里代表 attempt 的那一行（每轮唯一 llm_calls_surplus_attempt_turn_idx，属于首发） */
 const isSurplusFallback = (attempt: Attempt): boolean =>
   attempt.observation.role === 'fallback' && attempt.model.provider === 'surplus';
@@ -99,6 +132,12 @@ interface Attempt {
   truncated: boolean;
   /** 多路主请求时才有：决定这一路的写入要不要真正落库 */
   gate?: PersistGate;
+  /** 输给兜底后进入影子续跑（见 ShadowHooks）；shadowEnded = 已经交给回调 */
+  shadowing: boolean;
+  shadowEnded: boolean;
+  shadowTimer?: ReturnType<typeof setTimeout>;
+  /** 影子没出字就结束时的原因（peek 正常返回、没抛错的那几种） */
+  noOutputReason?: ShadowNoOutputReason;
   slot: number;
   requestId: string | null;
   stop(): void;
@@ -142,6 +181,8 @@ export async function forwardWithFirstTokenFallback(input: {
   onObservationError(error: unknown): void;
   /** 每次真正发出的调用结束时各报一次（含并发落败、被取消的）：核算花费与兜底结果计数 */
   onCallSettled?(call: SettledCall): void;
+  /** 只给 apipaths 首发：输给兜底后后台续跑 */
+  shadow?: ShadowHooks;
 }): Promise<{
   response: Response;
   model: TransportModel;
@@ -227,10 +268,7 @@ export async function forwardWithFirstTokenFallback(input: {
     }
     // 落败片段存在台账里「代表 attempt」的那一行；Surplus 兜底没有那一行（见上），带上它观测函数会以兜底身份
     // 再插一行 Surplus 台账、撞每轮唯一索引，整条观测（耗时、结束原因）一起回滚。所以 Surplus 兜底落败只记观测、不留片段。
-    if (
-      attempt.controller.signal.reason instanceof LostFirstTokenRace &&
-      !isSurplusFallback(attempt)
-    ) {
+    if (lostRace(attempt) && !isSurplusFallback(attempt)) {
       attempt.observation.discarded_response = {
         reason: 'race_lost',
         content: attempt.content,
@@ -243,10 +281,7 @@ export async function forwardWithFirstTokenFallback(input: {
       provider: attempt.model.provider,
       model: attempt.model.providerModelId,
       role: attempt.observation.role,
-      outcome:
-        attempt.controller.signal.reason instanceof LostFirstTokenRace
-          ? 'race_lost'
-          : (telemetryOutcome ?? reason),
+      outcome: lostRace(attempt) ? 'race_lost' : (telemetryOutcome ?? reason),
       dispatched: Boolean(attempt.observation.dispatched_at),
       durationMs: attempt.observation.observed_until_ms,
       headersMs: attempt.observation.headers_ms,
@@ -267,6 +302,64 @@ export async function forwardWithFirstTokenFallback(input: {
         reason instanceof FirstTokenDeadlineError ? 'first_token_deadline' : 'cancelled'
       )
     );
+  };
+  const lostRace = (attempt: Attempt) =>
+    attempt.shadowing || attempt.controller.signal.reason instanceof LostFirstTokenRace;
+  /** 兜底胜出时，apipaths 首发（单路、已发出、还在跑）转影子；其余照旧取消 */
+  const loseRace = (attempt: Attempt, winner: Attempt) => {
+    const shadow = input.shadow;
+    if (
+      !shadow ||
+      attempt.observation.role !== 'primary' ||
+      winner.observation.role !== 'fallback' ||
+      primaries.length !== 1 ||
+      attempt.finished ||
+      attempt.controller.signal.aborted ||
+      !attempt.observation.dispatched_at
+    )
+      return abortAttempt(attempt, new LostFirstTokenRace());
+    attempt.shadowing = true;
+    // 与真正取消时记得一模一样：attempt 行、台账、primary_outcome、attempt 指标都是 race_lost
+    recordTerminal(attempt, 'cancelled');
+    const remaining = shadow.capMs - (performance.now() - attempt.startedAt);
+    attempt.shadowTimer = setTimeout(
+      () => abortAttempt(attempt, new ShadowCapReached()),
+      Math.max(0, remaining)
+    );
+  };
+  /** 可转影子的首发不挂本轮信号，这里转发：没进影子时照常停；进了影子只认 stopsShadow（用户停止） */
+  const followTurnSignal = (attempt: Attempt) => {
+    if (!input.shadow || attempt.signal !== attempt.controller.signal) return;
+    const relay = () => {
+      if (!attempt.shadowing || input.shadow?.stopsShadow(input.signal.reason))
+        abortAttempt(attempt, input.signal.reason);
+    };
+    input.signal.addEventListener('abort', relay, { once: true });
+  };
+  const handOffShadow = (attempt: Attempt, result: Peeked) => {
+    if (attempt.shadowEnded) return;
+    attempt.shadowEnded = true;
+    input.shadow?.onFirstToken(result.replay(), {
+      firstTokenMs: attempt.observation.first_token_ms ?? 0,
+      signal: attempt.signal,
+      done: () => clearTimeout(attempt.shadowTimer),
+    });
+  };
+  const endShadowWithoutOutput = (attempt: Attempt) => {
+    if (attempt.shadowEnded) return;
+    attempt.shadowEnded = true;
+    clearTimeout(attempt.shadowTimer);
+    const reason = attempt.controller.signal.reason;
+    input.shadow?.onNoOutput({
+      reason:
+        reason instanceof ShadowCapReached
+          ? 'timeout'
+          : attempt.controller.signal.aborted
+            ? 'cancelled'
+            : (attempt.noOutputReason ?? 'upstream_error'),
+      observedMs: performance.now() - attempt.startedAt,
+      httpStatus: attempt.observation.http_status ?? null,
+    });
   };
   const fail = (error: unknown) => {
     if (settled) return;
@@ -290,11 +383,15 @@ export async function forwardWithFirstTokenFallback(input: {
     slot = 0
   ): Attempt => {
     const controller = new AbortController();
+    // 可能转影子的首发不挂本轮信号：本轮写完、首字总时限之后它还要能跑。本轮中止由 followTurnSignal 转发。
+    const shadowable = role === 'primary' && Boolean(input.shadow);
     return {
       model,
       observation: { id, role, provider: model.provider, model: model.providerModelId },
       controller,
-      signal: AbortSignal.any([input.signal, controller.signal]),
+      signal: shadowable ? controller.signal : AbortSignal.any([input.signal, controller.signal]),
+      shadowing: false,
+      shadowEnded: false,
       prepared: Promise.resolve(),
       startedAt: performance.now(),
       timing: { startedAt: performance.now() },
@@ -322,6 +419,7 @@ export async function forwardWithFirstTokenFallback(input: {
   };
 
   const claim = (attempt: Attempt, result: Peeked): void => {
+    if (attempt.shadowing) return handOffShadow(attempt, result);
     assertBudget();
     if (settled) return;
     // There is no await between the deadline check, winner lock and cancelling the other request.
@@ -330,7 +428,7 @@ export async function forwardWithFirstTokenFallback(input: {
     if (attempt.gate) decideSlot(attempt);
     recordTerminal(attempt, 'first_token_observed');
     for (const other of [...primaries, fallback])
-      if (other !== attempt) abortAttempt(other, new LostFirstTokenRace());
+      if (other && other !== attempt) loseRace(other, attempt);
     observeChatFirstToken({
       requestedModel: input.requestedModelId ?? 'unknown',
       stage: 'selected',
@@ -409,6 +507,7 @@ export async function forwardWithFirstTokenFallback(input: {
       attempt.requestId =
         response.headers.get('x-si-request-id') ?? response.headers.get('x-request-id');
     if (!response.ok || !response.body) {
+      attempt.noOutputReason = 'upstream_error';
       recordTerminal(attempt, 'upstream_error');
       stop();
       return { response, observation, replay: () => response };
@@ -522,7 +621,8 @@ export async function forwardWithFirstTokenFallback(input: {
         if (item.done || terminal) break;
         continue;
       }
-      assertBudget();
+      // 影子早已过了首字总时限，出字照样要交出去
+      if (!attempt.shadowing) assertBudget();
       const replay = () => {
         const headers = new Headers(response.headers);
         if (observation.generation_id) headers.set('x-generation-id', observation.generation_id);
@@ -558,6 +658,7 @@ export async function forwardWithFirstTokenFallback(input: {
       claim(attempt, result);
       return result;
     }
+    attempt.noOutputReason = terminalReason;
     recordTerminal(attempt, terminalReason, telemetryOutcome);
     stop();
     const headers = new Headers(response.headers);
@@ -590,6 +691,7 @@ export async function forwardWithFirstTokenFallback(input: {
       attempt.stop();
     }
     attempt.finished = true;
+    if (attempt.shadowing) endShadowWithoutOutput(attempt);
     if (settled) return;
     if (input.signal.aborted || error instanceof FirstTokenDeadlineError) {
       fail(input.signal.aborted ? input.signal.reason : error);
@@ -643,7 +745,10 @@ export async function forwardWithFirstTokenFallback(input: {
     if (count > 1)
       for (const attempt of primaries)
         attempt.gate = { owns: () => slotOwner.then((owner) => owner === attempt) };
-    for (const attempt of primaries) void runAttempt(attempt);
+    for (const attempt of primaries) {
+      followTurnSignal(attempt);
+      void runAttempt(attempt);
+    }
   }
   try {
     const selected = await selection;

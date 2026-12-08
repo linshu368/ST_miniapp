@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { Prisma } from '@prisma/client';
 import type { DomainDb } from '../../lib/supabase.js';
 import { ConversationRepositoryError } from './conversation-errors.js';
 import {
@@ -9,6 +10,29 @@ import {
   type ConversationHistoryRow,
 } from './ConversationHistoryRepository.js';
 
+// 直连调用（开轮 RPC、上下文读取）不经 db.rpc；从 SQL 里还原函数名与具名参数，断言方式与 REST 时一致。
+const direct = vi.hoisted(() => ({
+  handler: (_name: string, _args: Record<string, unknown>): unknown => {
+    throw new Error('no direct handler installed');
+  },
+  calls: [] as Array<{ name: string; args: Record<string, unknown> }>,
+  queries: [] as Prisma.Sql[],
+}));
+vi.mock('../../lib/db.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/db.js')>()),
+  callDbFunction: async (call: Prisma.Sql) => {
+    const name = /\.(\w+)\(/.exec(call.sql)?.[1] ?? '';
+    const keys = [...call.sql.matchAll(/(p_\w+) =>/g)].map((match) => match[1] ?? '');
+    const args = Object.fromEntries(keys.map((key, index) => [key, call.values[index]]));
+    direct.calls.push({ name, args });
+    return direct.handler(name, args);
+  },
+  queryRestShapedRows: async (query: Prisma.Sql) => {
+    direct.queries.push(query);
+    return [];
+  },
+}));
+
 interface RpcResult {
   data: unknown;
   error: { code?: string; message: string } | null;
@@ -16,6 +40,8 @@ interface RpcResult {
 
 function repository(handler: (name: string, args: Record<string, unknown>) => RpcResult) {
   const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
+  direct.calls = calls;
+  direct.handler = handler;
   let tableReads = 0;
   const db = {
     rpc(name: string, args: Record<string, unknown>) {
@@ -394,13 +420,16 @@ describe('branch-aware history reads', () => {
 
   it('continues to apply the stored A/B window to the branch overlay', async () => {
     const { calls, history } = reader();
+    direct.queries = [];
     await history.getContextBeforeTurn('branch', 77, 27);
-    expect(calls).toContainEqual({ method: 'from', args: ['session_chat_display'] });
-    expect(calls.find((call) => call.method === 'select')?.args[0]).not.toContain('liked');
-    expect(calls).toContainEqual({
-      method: 'or',
-      args: ['turn_index.eq.1,and(turn_index.gte.27,turn_index.lt.77)'],
-    });
+    expect(calls).toEqual([]);
+    const [query] = direct.queries;
+    expect(query?.sql).toContain('from experience.session_chat_display');
+    expect(query?.sql).not.toContain('liked');
+    expect(query?.sql).toMatch(
+      /turn_index = 1\s+or \(turn_index >= \?::int and turn_index < \?::int\)/
+    );
+    expect(query?.values).toEqual(['branch', 27, 77]);
   });
 
   it('does not make inherited ids writable through the existing media lookup', async () => {

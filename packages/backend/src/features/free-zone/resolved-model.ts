@@ -16,6 +16,7 @@ import {
   DEFAULT_FIRST_TOKEN_TIMEOUT_RATE_TARGET,
   FIRST_TOKEN_FALLBACK_MODEL_ID,
   freeZoneDiscountFloor,
+  pickKeySlot,
   resolveFallbackProviders,
 } from '@miniapp/shared';
 import type { fetchModelCatalogSnapshot, LlmPricingConfig } from '../../platform/model-tiers.js';
@@ -85,10 +86,10 @@ export function buildFreeZoneResolvedModel(input: BuildInput): ResolvedModel {
     catalogVersion: version,
   };
   if (input.listed.source === 'catalog') {
-    const { key_slot: keySlot } = input.listed.candidate;
+    const keySlot = pickKeySlot(input.listed.candidate);
     return {
       ...base,
-      // 与付费档同一语义：只作用于本模型的首发调用，兜底仍用默认 key
+      // 与付费档同一语义：只作用于本模型的首发调用，兜底仍用默认 key；配了分桶时每轮随机抽一把
       ...(keySlot ? { keySlot } : {}),
       firstTokenPolicy: {
         ...firstTokenCommon,
