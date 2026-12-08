@@ -36,6 +36,8 @@ const PAGE_NAMES: Record<string, string> = {
   '/auth/forgot': '找回密码',
   '/auth/reset': '重设密码',
   '/auth/verify-email': '验证邮箱',
+  '/legal/terms': '用户协议',
+  '/legal/privacy': '隐私政策',
 };
 
 export function webDocumentTitle(routePath: string | undefined): string {

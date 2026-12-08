@@ -29,6 +29,7 @@ import { useNotificationUnreadCountQuery } from '@/lib/api/notifications';
 import { markCriticalSettled } from '@/lib/entry-phase';
 import { getRawInitData } from '@/lib/telegram/auth';
 import { checkinRewardLines } from '@/lib/vip/presentation';
+import { LegalLinks } from '@/components/legal/legal-links';
 
 const VipEntryCard = dynamic(
   () => import('@/components/vip/vip-entry-card').then((module) => module.VipEntryCard),
@@ -253,6 +254,7 @@ export default function ProfilePage() {
       </section>
 
       {secondaryReadsReady ? <ProfileServicesSection /> : <ProfileServicesFallback />}
+      <LegalLinks />
 
       {checkinToast ? (
         <div className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+4.5rem)] z-[9999] flex justify-center px-5">

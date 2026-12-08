@@ -1,0 +1,132 @@
+{
+  "id": "age-gate",
+  "name": "age-gate",
+  "title": "年龄确认弹窗（新用户首次）与用户协议、隐私政策页",
+  "description": "新用户第一次打开时弹 18+ 确认（A 版居中卡），新增《用户协议》《隐私政策》页面与「我的」入口；老用户不弹",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": "frontend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-08",
+  "completedAt": null,
+  "branch": "codex/age-gate",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "frontend.business.engagement-support",
+        "backend.business.engagement-support",
+        "shared.business.engagement-support-contracts"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": [
+        "全部页面（确认卡只在新用户/新设备第一次打开时盖在当前页上）",
+        "新增 /legal/terms、/legal/privacy（纯文字页）",
+        "我的（底部多一行文字链接）"
+      ],
+      "apis": [
+        "GET /api/users/age-gate（本机没有确认记录时每台设备问一次；老用户只比注册时间，不读库；新用户按主键读一行 user_marks）",
+        "POST /api/users/age-gate（确认时记一次，后台优先级）"
+      ],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 1500
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 1500
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 500
+      },
+      "measurement": {
+        "source": "Railway pino 的 age_gate.status / age_gate.confirmed 日志 duration_ms；新接口没有历史样本，基线记 null 不补零",
+        "window": "发布后 24 小时看两个接口耗时与次数；页面加载 P95 沿用 Sentry 各页面现有口径对比发布前后"
+      },
+      "notes": "首屏不等这个接口：本机有记录直接进；没有记录时页面照常渲染，接口回来后才决定弹不弹。不改首屏资源，协议原文随页面 chunk 按需加载。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": ["年龄确认状态查询与确认记录"],
+      "integration_points": [
+        "routes/age-gate.ts request.log（沿用请求上下文与 bindBusinessContext 的 user_id / client_surface）"
+      ],
+      "events": [
+        {
+          "event": "age_gate.status",
+          "operation": "age_gate.status",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": ["reason", "required", "duration_ms"]
+        },
+        {
+          "event": "age_gate.status_failed",
+          "operation": "age_gate.status",
+          "levels": ["warn"],
+          "outcomes": ["failed"],
+          "fields": ["err", "duration_ms"]
+        },
+        {
+          "event": "age_gate.confirmed",
+          "operation": "age_gate.confirm",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": ["version", "duration_ms"]
+        },
+        {
+          "event": "age_gate.confirm_failed",
+          "operation": "age_gate.confirm",
+          "levels": ["warn"],
+          "outcomes": ["failed"],
+          "fields": ["err", "version", "duration_ms"]
+        }
+      ],
+      "failure_paths": [
+        "读标记超时/报错 → warn { err }，503；前端这次不弹、下次打开再问",
+        "记录失败 → warn { err }，503；前端本机已放行，下次打开后台补记",
+        "版本不对 → 400，不记日志（客户端过期）",
+        "游客调用 → 中间件 403 ACCOUNT_REQUIRED（前端不会对游客发）"
+      ],
+      "correlation": "沿用请求 request_id / trace_id 与 bindBusinessContext(user_id / auth_method / client_surface)",
+      "redaction": "只记原因、是否要弹、协议版本和耗时；不记 initData、Cookie、邮箱或任何资料",
+      "alerting": "不新增告警",
+      "verification": [
+        "pnpm lint:backend-logging",
+        "上线后在 Railway 用 --filter '@event:age_gate.status' 看日志"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": ["legal_terms", "legal_privacy", "profile"],
+      "affected_features": ["age_gate", "legal.documents"],
+      "identity_constraints": "Telegram 用户与 Web 邮箱用户按账号注册时间判断（2026-12-08 00:00 北京时间以后注册的才弹），确认记到账号上；Web 游客没有账号，只记本机，注册/登录后补记到账号；协议页游客也能看",
+      "notes": "2026-12-08 用户确认：选 A 版居中卡；两端都加；老用户不弹，新用户第一次弹；未满 18 岁小程序直接关闭、网页版只显示一行字；协议版本号变了重弹"
+    }
+  }
+}

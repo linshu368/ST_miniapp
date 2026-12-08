@@ -10,6 +10,7 @@ import {
   downloadFile,
   hapticFeedback,
   isTMA,
+  miniApp,
   openLink,
   openTelegramLink,
   swipeBehavior,
@@ -55,6 +56,17 @@ export function suspendTelegramVerticalSwipes(): () => void {
     // 普通浏览器或旧客户端不能控制原生手势，页面内按钮和触摸识别继续可用。
     unmountOwned();
     return noop;
+  }
+}
+
+/** 关闭小程序（未满 18 岁时用）；不在 Telegram 里或客户端不支持时返回 false。 */
+export function closeTelegramMiniApp(): boolean {
+  try {
+    if (typeof window === 'undefined' || !isTMA() || !miniApp.close.isAvailable()) return false;
+    miniApp.close();
+    return true;
+  } catch {
+    return false;
   }
 }
 
