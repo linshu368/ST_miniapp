@@ -13,7 +13,6 @@ import type {
 import { apiClient, ApiClientError } from './client';
 import { useClientPolicy } from './client-policy';
 import { useProductAuth } from '@/lib/auth/session';
-import { bindWebUserAttribution, trackWebFunnel } from '@/lib/growth/web-growth';
 
 export const productSessionKey = ['product-auth', 'session'] as const;
 
@@ -51,9 +50,6 @@ export function useEmailCode() {
         body: JSON.stringify(body),
         transportRetry: false,
       }),
-    onSuccess: () => {
-      trackWebFunnel('email_code_sent');
-    },
     retry: false,
   });
 }
@@ -83,7 +79,6 @@ export function useEmailSignin() {
         transportRetry: false,
       });
       await confirmCookieSession();
-      await bindWebUserAttribution(session.userId, 'registered');
       return session;
     },
     retry: false,
@@ -100,7 +95,6 @@ export function useEmailPasswordLogin() {
         transportRetry: false,
       });
       await confirmCookieSession();
-      await bindWebUserAttribution(session.userId, 'registered');
       return session;
     },
     retry: false,
@@ -160,7 +154,6 @@ export function useStartGuestChat() {
       }
       queryClient.setQueryData(productSessionKey, session);
       useProductAuth.getState().setSession(session);
-      void bindWebUserAttribution(session.userId, 'guest');
     },
     retry: false,
   });

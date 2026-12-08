@@ -4,7 +4,6 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { ChevronRight, Headphones, MessageCircle, UserRound } from 'lucide-react';
 import { LOGIN_TITLES, requireAccount, type LoginReason } from '@/lib/auth/login-sheet';
-import type { WebGuestPolicy } from '@/lib/growth/web-growth';
 import { LegalLinks } from '@/components/legal/legal-links';
 
 const loginButtonClass =
@@ -97,19 +96,8 @@ function MemberOnly({ reason }: { reason: LoginReason }) {
  * Web 游客访问这些页面时换成游客版，其余页面照常渲染（能看的都能看）。
  * 公开内容页不在这里：角色、小说、影像、心愿墙、作者页、会员页游客都能看。
  */
-export function guestScreenFor(
-  pathname: string,
-  guestChat = false,
-  policy?: WebGuestPolicy
-): ReactNode | null {
+export function guestScreenFor(pathname: string, guestChat = false): ReactNode | null {
   if (pathname === '/profile') return <GuestProfile />;
-  // 游客实验可按分组限制部分公开栏目（如剧场/小说/心愿墙）以验证注册转化提升。
-  if (policy?.gated_actions.includes('browse_dramas') && pathname.startsWith('/dramas'))
-    return <MemberOnly reason="feature" />;
-  if (policy?.gated_actions.includes('browse_novels') && pathname.startsWith('/novels'))
-    return <MemberOnly reason="feature" />;
-  if (policy?.gated_actions.includes('browse_wishes') && pathname.startsWith('/wishes'))
-    return <MemberOnly reason="feature" />;
   // 选过「先以游客身份聊聊」：对话列表与对话页照常渲染，其余仍是游客版。
   if (guestChat && (pathname === '/chats' || pathname.startsWith('/chat/'))) return null;
   if (pathname === '/chats') return <GuestChats />;
