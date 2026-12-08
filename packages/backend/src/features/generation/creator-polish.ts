@@ -1,9 +1,19 @@
-import { Readable, Writable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 import type { CreatorPolishEvent, CreatorPolishRequest } from '@miniapp/shared';
-import { createSseTap, forwardToUpstream, resolveProviderUpstream } from './upstream.js';
-import { buildPolishMessages, MODEL_ID } from './creator-polish-prompts.js';
+import { forwardToUpstream, resolveProviderUpstream } from './upstream.js';
+import { surplusRouteBody, surplusRouteHeaders, type SurplusRoute } from './surplus-route.js';
+import {
+  buildPolishMessages,
+  MODEL_ID,
+  POLISH_FALLBACK_MODEL_ID,
+} from './creator-polish-prompts.js';
 import { resolveCreatorPresets } from '../creator/preset-catalog.js';
+import { readChatRecoveryConfig } from './chat-recovery-config.js';
+import {
+  runPolishRace,
+  type PolishLeg,
+  type PolishRaceResult,
+  type PolishRole,
+} from './creator-polish-race.js';
 
 export class CreatorPolishError extends Error {
   constructor(readonly status: number) {
@@ -20,79 +30,94 @@ export function polishErrorMessage(error: unknown): string {
   return '本次润色未完整完成，已有内容仍可采用。原稿已保留。';
 }
 
-/** Creator editing uses the existing generation provider transport; it is not a paid chat turn. */
+/**
+ * 首发派单（用户 12-08 定，可用性优先、价格不是问题）：优先 venice、其次 openrouter，只排序不限定，
+ * Google AI Studio 仍可作为 Surplus 内部后备。不点名时价格带以最便宜的 Google 档为基准，大部分会落到它，
+ * 而它 24h 成功率约 75%、实测常在 Surplus 内部报错重试；venice / openrouter 实测无重试、思考 3–5 秒就开始出。
+ * 不设折扣底线。路由目标沿用 upstream 统一的可靠优先。
+ */
+const PRIMARY_ROUTE: SurplusRoute = { providerOrder: ['venice', 'openrouter'] };
+
+function polishLeg(
+  role: PolishRole,
+  provider: 'openrouter' | 'surplus',
+  model: string,
+  body: Record<string, unknown>,
+  route?: SurplusRoute
+): PolishLeg | null {
+  const upstream = resolveProviderUpstream(provider, model);
+  if (!upstream.apiKey) return null;
+  return {
+    role,
+    model,
+    open: (signal) =>
+      forwardToUpstream({
+        ...upstream,
+        method: 'POST',
+        signal,
+        headers: surplusRouteHeaders(route),
+        body: JSON.stringify({ ...body, ...surplusRouteBody(route), model }),
+      }),
+  };
+}
+
+/**
+ * 润色走 generation 既有上游出口，不是收费聊天轮次。首发出字前失败（20 秒没出正文、报错、拒答）
+ * 或出字后断流，由兜底模型补上，规则见 creator-polish-race.ts。
+ */
 export async function streamCreatorPolish(
   input: CreatorPolishRequest,
   signal: AbortSignal,
   send: (event: CreatorPolishEvent) => void
-): Promise<{ completed: boolean; characters: number }> {
-  const upstream = resolveProviderUpstream('openrouter', MODEL_ID);
-  if (!upstream.apiKey) throw new CreatorPolishError(503);
+): Promise<PolishRaceResult> {
   const presets = await resolveCreatorPresets(input.draft.selectedPresetIds);
   const messages = buildPolishMessages(input.target, input.draft, presets);
-  const response = await forwardToUpstream({
-    ...upstream,
-    method: 'POST',
+  const body = {
+    stream: true,
+    messages: [
+      { role: 'system', content: messages.system },
+      { role: 'user', content: messages.prompt },
+    ],
+    ...(input.target === 'opening' ? { max_tokens: 8192 } : {}),
+  };
+  // Hydrogen 的思考关不掉（none 会 400 或只隐藏、首字更慢），low 时思考 3–5 秒就开始出；不展示给用户
+  const primary = polishLeg(
+    'primary',
+    'surplus',
+    MODEL_ID,
+    { ...body, reasoning: { effort: 'low' } },
+    PRIMARY_ROUTE
+  );
+  // 润色不展示思考：兜底关掉思考，少等首字
+  const fallback = polishLeg('fallback', 'openrouter', POLISH_FALLBACK_MODEL_ID, {
+    ...body,
+    reasoning: { enabled: false, exclude: true },
+  });
+  if (!primary || !fallback) throw new CreatorPolishError(503);
+  const recovery = await readChatRecoveryConfig();
+  const result = await runPolishRace({
+    primary,
+    fallback,
+    // 拒答词池与畅聊同一份；畅聊开关关着也照判（用户 12-08 定）
+    refusal: recovery
+      ? { checkChars: recovery.refusal.check_chars, keywords: recovery.refusal.keywords }
+      : null,
     signal,
-    body: JSON.stringify({
-      model: MODEL_ID,
-      stream: true,
-      messages: [
-        { role: 'system', content: messages.system },
-        { role: 'user', content: messages.prompt },
-      ],
-      ...(input.target === 'opening' ? { max_tokens: 8192 } : {}),
-    }),
-  });
-  if (!response.ok) {
-    await response.body?.cancel();
-    throw new CreatorPolishError(response.status);
-  }
-  if (!response.body) throw new CreatorPolishError(502);
-  const tap = createSseTap({
     onDelta: (text) => send({ type: 'delta', text }),
-    onEnd: () => undefined,
+    onReset: () => send({ type: 'reset' }),
   });
-  // Reuse the chat SSE parser (UTF-8 splits/reasoning) while bounding provider resource use.
-  const body = response.body;
-  async function* boundedBody() {
-    const reader = body!.getReader();
-    let bytes = 0;
-    try {
-      for (;;) {
-        const chunk = await reader.read();
-        if (chunk.done) break;
-        bytes += chunk.value.byteLength;
-        if (bytes > 2_000_000) throw new Error('creator_polish_response_too_large');
-        yield chunk.value;
-      }
-    } finally {
-      await reader.cancel().catch(() => undefined);
-      reader.releaseLock();
-    }
-  }
-  await pipeline(
-    Readable.from(boundedBody()),
-    tap,
-    new Writable({
-      write(_chunk, _encoding, next) {
-        next();
-      },
-    }),
-    { signal }
-  );
-  const result = tap.snapshot();
-  const completed =
-    result.completed && result.finishReason === 'stop' && Boolean(result.content.trim());
-  send(
-    completed
-      ? { type: 'done' }
-      : {
-          type: 'error',
-          message: result.content.trim()
-            ? '这次润色未完整完成，可以采用已有内容后继续编辑。'
-            : '模型没有返回润色内容，请重试。原稿已保留。',
-        }
-  );
-  return { completed, characters: result.content.length };
+  if (!signal.aborted) send(terminalEvent(result));
+  return result;
+}
+
+function terminalEvent(result: PolishRaceResult): CreatorPolishEvent {
+  if (result.completed) return { type: 'done' };
+  if (result.characters > 0)
+    return { type: 'error', message: '这次润色未完整完成，可以采用已有内容后继续编辑。' };
+  if (result.lastHttpStatus !== null)
+    return {
+      type: 'error',
+      message: polishErrorMessage(new CreatorPolishError(result.lastHttpStatus)),
+    };
+  return { type: 'error', message: '模型没有返回润色内容，请重试。原稿已保留。' };
 }

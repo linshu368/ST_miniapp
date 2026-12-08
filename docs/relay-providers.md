@@ -122,6 +122,7 @@ new-api 系中转站，只有调用 Key，**没有系统令牌**。因此：不�
 
 - 变量：`APIPATHS_API_KEY`、`APIPATHS_API_BASE_URL`（默认 `https://apipaths.com/v1`）。Key 只放 Railway 环境变量。
 - 第二把 Key（2026-12-03）：目录模型可写 `key_slot: "secondary"`，该模型的首发改读 `APIPATHS_API_KEY_2`（其余模型和所有兜底仍读 `APIPATHS_API_KEY`）。目录只存槽位名，不存密钥；`secondary` 只允许 packy / onexmodel / apipaths，对外目录不下发。第二把 Key 没配时该模型直接报缺 Key，**不会回退到默认 Key**。两把 Key 共用同一个 `provider_account_ref`（取 base URL），所以日后做 PR2 成本对账时，必须同时拉两把 Key 各自的 `/api/log/token`，只查默认 Key 会漏掉 secondary 模型的账单；也没有给第二把 Key 加余额监控和目录同步。
+- 多 Key 随机分桶（2026-12-07）：目录模型可写 `key_slot_buckets: ["default", "secondary"]`（与 `key_slot` 二选一，至少 2 个、不重复，同样只允许中转类供应商、不对外下发），每轮首发随机抽一把 Key。用途是同一时段对照同一平台不同分组（渠道）的表现：apipaths 的渠道由平台按「Key 所在分组 × 模型」分配，普通用户既不能列出渠道也不能指定渠道（实测「普通用户不支持指定渠道」），能动的只有 Key 绑哪个分组；实际走了哪个渠道看各 Key 日志的 `other.channel_info`。抽中的槽位记在 `st_chat_turns_total` 的 `key_slot` 标签上（没配槽位为 `default`），看板按它拆首发超时。分桶里每把 Key 都要能调该模型，否则抽中的那一半会直接报错转兜底。
 - 目录：`GET {base}/models` 只给 id 与 `supported_endpoint_types`，无价格、无上下文长度；公开 `/api/pricing` 仅作能力补充，价格保持 NULL。
 - 请求号：响应头 `x-oneapi-request-id`（流式与非流式都有）；体内 `id` 为 `chatcmpl-<同号>`。**不能读 `x-request-id`**（非流式下是另一个追踪号）。`request_id` 写入 `ops.llm_calls.request_id`，是日后与平台账单精确对账的唯一钥匙。
 - 计价：平台以人民币显示，**500000 额度 = ¥1**，没有美元和积分概念；`quota_per_unit=500000`、`cny_per_unit=1`，`usd_per_cny` 由运营发布（缺失则 `cost_usd` 为 NULL，额度仍可见）。

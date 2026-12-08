@@ -17,6 +17,8 @@ last_verified_at: 2026-10-29
 
 ## 当前状态
 
+年龄确认与协议页（2026-12-08，任务 `12-08-age-gate`）：`components/legal/age-gate.tsx` 的 `AgeGateHost` 挂在 `app/providers.tsx`（Telegram）与 `web/main.tsx`（Web）的 `ProductAuthGate` 里，`/legal/*` 不弹。本机 `localStorage.st_age_gate = {v, user}` 有当前版本就不弹也不发请求；有账号时没有本机记录才问 `GET /api/users/age-gate`（读失败这次不弹，下次再问）；Web 游客直接弹。确认后本机先放行，有账号再后台 `POST` 记到账号（游客注册/登录后补记）。「未满 18 岁」：Telegram 调 `closeTelegramMiniApp()`，不可用时整页一行字。协议原文在 `components/legal/legal-text.ts`，页面 `app/legal/{terms,privacy}`，入口 `LegalLinks` 在「我的」与游客版「我的」底部。UI 回归场景 `age-gate`（fixtures），Web 用例的 storageState 预置了本机确认。
+
 增长弹窗（2026-11-13，任务 `11-13-growth-prompts`）：`components/growth/growth-prompt-host.tsx` 在 providers 的入口后台阶段之后动态挂载，每次打开取一次 `GET /api/growth/prompts`；`lib/growth/prompt-visit.ts` 记录本次打开新完成的轮数（`conversation-stream` onDone 只算新一轮）与唯一弹窗位。服务端轮数 + 本次轮数 ≥ `at_rounds` 时，在大厅/对话/剧场/我的/聊天页的平静时刻（前台、无聚焦输入框、无其它 dialog）停 1.5s 后弹出居中礼券 `growth-prompt-card.tsx`。进群主按钮直接 `openTelegramCommunity`，之后启用社群入口查询，变成 rewarded 时轻提示到账并失效钱包/未读；VIP 主按钮进 `/vip?returnTo=`。新人创作邀请在本次已弹过增长弹窗时让路。本地预览场景：`growth-community`、`growth-vip`。
 后台回复提醒（2026-12-01，任务 `12-01-chat-background-reply`）：`components/background-reply/` 由 providers 在入口后台阶段之后动态挂载。对话页 `use-background-reply-handoff` 在离开时（按返回那一刻或卸载时还在写）把这一轮记进 `stores/background-reply-store`；有底栏页面在底栏上方、小说阅读页贴底（底栏展开时读 `--reply-pill-lift`）显示灵动岛胶囊，`ReplyWatcher` 以 `read_purpose=background` 每 2 秒查共享详情缓存，`lib/background-reply/settle.ts` 判定出结果（完成/中断/失败一样）或 150 秒兜底后变绿点，点它回原会话。一次性引导：`GET /api/growth/prompts` 的 `reply_tour` + 本次打开轮数 ≥10、等回复超过 `wait_ms`、与增长弹窗共用弹窗位时，圆圈停在返回键问「出去逛逛」，再替用户点返回 → 底栏「小说」→ 第一本书 → 阅读按钮（锚点 `data-reply-tour`），变绿时压暗教点胶囊；事件经 `POST /api/growth/reply-tour/events`。本地预览场景：`reply-tour`（回复写到 `/__preview/reply` 放行为止）。
 

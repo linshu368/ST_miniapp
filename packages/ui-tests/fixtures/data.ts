@@ -91,6 +91,11 @@ export const scenarios = {
     description: '累计10轮，仅已入组且结束基础引导的用户主动返回推荐才会受邀',
     path: `/chat/${IDS.character}?session=${IDS.session}&from=discover`,
   },
+  'age-gate': {
+    label: '年龄确认 · 新用户',
+    description: '新用户第一次打开：当前页上弹 18+ 确认卡（老用户场景都不弹）',
+    path: '/characters',
+  },
   'onboarding-error': {
     label: '引导不可用',
     description: '资格读取失败，不影响角色浏览与发送',
