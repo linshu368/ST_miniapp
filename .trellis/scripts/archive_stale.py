@@ -11,11 +11,16 @@
 - 优先走正常的 `task.py archive`；仅当 module knowledge 门禁失败时，按同样方式
   标记 completed 并移入 archive/YYYY-MM/，失败原因写进 task.json 的 notes，
   不改 spec。
+- `--move-only`：不走 `task.py archive`，只标记 completed 并移入 archive/YYYY-MM/，
+  改动只落在 .trellis/tasks/ 下。每天的自动归档（.github/workflows/trellis-archive.yml）
+  用这个模式：它是单独的一条线，只做归档，不写回 spec；未写回的 module-updates
+  原样留在归档后的任务目录里。
 
 用法：
   python3 .trellis/scripts/archive_stale.py            # 只列出将被归档的任务
   python3 .trellis/scripts/archive_stale.py --apply    # 执行归档（不会自动提交）
   python3 .trellis/scripts/archive_stale.py --days 30 --apply
+  python3 .trellis/scripts/archive_stale.py --move-only --apply   # 只挪目录，不写回 spec
 """
 
 from __future__ import annotations
@@ -47,11 +52,11 @@ def read_task(task_dir: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
 
 
-def archive_without_module_gate(task_dir: Path, reason: str) -> None:
+def move_to_archive(task_dir: Path, note: str) -> None:
     data = read_task(task_dir)
     if data:
         today = date.today().isoformat()
-        note = f"{today} archive_stale：module knowledge 门禁未通过，未写回 spec（{reason}）"
+        note = f"{today} {note}"
         data["status"] = "completed"
         data["completedAt"] = today
         data["notes"] = f"{data['notes']}\n{note}".strip() if data.get("notes") else note
@@ -67,6 +72,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--days", type=int, default=14, help="最后一次提交距今超过多少天才归档（默认 14）")
     parser.add_argument("--apply", action="store_true", help="执行归档；不带时只列出")
+    parser.add_argument("--move-only", action="store_true", help="只挪目录并标记 completed，不走 task.py archive、不写回 spec")
     args = parser.parse_args()
     cutoff = date.today() - timedelta(days=args.days)
 
@@ -92,6 +98,10 @@ def main() -> int:
         if not args.apply:
             print(f"would archive {task_dir.name}（最后改动 {last}）")
             continue
+        if args.move_only:
+            move_to_archive(task_dir, f"archive_stale：最后一次提交 {last}，超过 {args.days} 天自动归档，未写回 spec")
+            print(f"archived {task_dir.name}（最后改动 {last}）")
+            continue
         result = subprocess.run(
             [sys.executable, str(TASK_PY), "archive", task_dir.name],
             cwd=ROOT, capture_output=True, text=True,
@@ -100,7 +110,7 @@ def main() -> int:
             print(f"archived {task_dir.name}")
         elif GATE_FAILURE in result.stderr:
             reason = result.stderr.split(GATE_FAILURE, 1)[1].strip(": \n\x1b[0m")
-            archive_without_module_gate(task_dir, reason)
+            move_to_archive(task_dir, f"archive_stale：module knowledge 门禁未通过，未写回 spec（{reason}）")
             print(f"archived {task_dir.name}（跳过过期的 module knowledge：{reason}）")
         else:
             print(f"failed {task_dir.name}: {result.stderr.strip()}", file=sys.stderr)
