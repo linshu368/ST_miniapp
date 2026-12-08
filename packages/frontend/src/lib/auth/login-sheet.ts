@@ -1,6 +1,5 @@
 import { create } from 'zustand';
 import { guestChatExhausted, hasGuestChat, isGuest } from './session';
-import { trackWebFunnel } from '@/lib/growth/web-growth';
 
 /** 为什么弹登录：决定抽屉标题。新老用户同一个入口，所以标题都说"注册后"。 */
 export type LoginReason =
@@ -42,12 +41,7 @@ export const useLoginSheet = create<LoginSheetState>((set) => ({
   afterGuest: null,
   // 已经开着就不换标题：一次点击可能连带好几个请求被拦。
   open: (reason, afterGuest) =>
-    set((state) => {
-      if (state.reason) return state;
-      trackWebFunnel('login_sheet_shown', { properties: { reason } });
-      if (reason === 'chat-limit') trackWebFunnel('guest_turn_limit_hit');
-      return { reason, afterGuest: afterGuest ?? null };
-    }),
+    set((state) => (state.reason ? state : { reason, afterGuest: afterGuest ?? null })),
   close: () => set({ reason: null, afterGuest: null }),
 }));
 
