@@ -82,16 +82,20 @@ export function useChatMessageScroll({
     last?.role === 'assistant'
       ? `${last.id}:${last.revision}:${last.content.length}:${thinkingLength}:${last.status}`
       : null;
-  const previousAssistantUpdate = useRef(assistantUpdate);
+  // 「有新回复」只认有结果：回复从进行中（等首字、正在出字）变成结束（出完、失败、中断）。
+  // 出字过程中不提醒，免得用户刚往上翻就被叫回去。
+  const replyPending =
+    awaitingFirstToken || (last?.role === 'assistant' && last.status === 'streaming');
+  const wasPending = useRef(replyPending);
 
   useEffect(() => {
-    const replyChanged =
-      assistantUpdate !== null && assistantUpdate !== previousAssistantUpdate.current;
-    previousAssistantUpdate.current = assistantUpdate;
-    if (!stickToBottomRef.current) {
-      if (replyChanged) setHasUnseenReply(true);
-      return;
-    }
+    const finished = wasPending.current && !replyPending;
+    wasPending.current = replyPending;
+    if (finished && !stickToBottomRef.current) setHasUnseenReply(true);
+  }, [replyPending]);
+
+  useEffect(() => {
+    if (!stickToBottomRef.current) return;
     const node = scrollRef.current;
     if (!node) return;
     node.scrollTop = node.scrollHeight;

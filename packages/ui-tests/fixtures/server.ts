@@ -740,7 +740,10 @@ export function createPreviewServer(apiPort: number, appPort: number) {
     if (origin) res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Credentials', 'true');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Request-Id, X-Init-Data');
+    res.setHeader(
+      'Access-Control-Allow-Headers',
+      'Content-Type, X-Request-Id, X-Init-Data, X-Client-Surface'
+    );
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
     res.setHeader('Cache-Control', 'no-store');
     if (req.method === 'OPTIONS') {
