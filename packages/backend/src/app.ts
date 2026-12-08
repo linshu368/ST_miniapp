@@ -73,6 +73,7 @@ import notificationRoutes from './routes/notifications.js';
 import paymentRoutes from './routes/payment.js';
 import publicCreatorRoutes from './routes/public-creators.js';
 import settingsRoutes from './routes/settings.js';
+import ageGateRoutes from './routes/age-gate.js';
 import supportRoutes from './routes/support.js';
 import telemetryRoutes from './routes/telemetry.js';
 import usageTimeRoutes from './routes/usage-time.js';
@@ -187,6 +188,7 @@ async function registerApplicationRoutes(app: Awaited<ReturnType<typeof Fastify>
   await app.register(walletRoutes);
   await app.register(vipRoutes);
   await app.register(settingsRoutes);
+  await app.register(ageGateRoutes);
   await app.register(modelsRoutes);
   await app.register(adminModelProviderRoutes);
   await app.register(conversationRoutes);
