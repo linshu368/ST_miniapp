@@ -9,14 +9,25 @@ const Header = z.object({
   alg: z.enum(['RS256', 'ES256', 'EdDSA']),
   kid: z.string().min(1).max(128),
 });
+const TelegramIdClaim = z.union([
+  z.number().int().positive().safe(),
+  z
+    .string()
+    .regex(/^[1-9]\d{0,15}$/)
+    .transform((value) => Number(value))
+    .refine((value) => Number.isSafeInteger(value) && value > 0),
+]);
+const AudienceClaim = z.union([z.string().min(1), z.array(z.string().min(1)).length(1)]);
 const Claims = z.object({
   iss: z.literal('https://oauth.telegram.org'),
-  aud: z.string(),
+  aud: AudienceClaim,
   sub: z.string().min(1),
   iat: z.number().int(),
   exp: z.number().int(),
-  nonce: z.string().min(1).max(256),
-  id: z.number().int().positive().safe(),
+  // Telegram OIDC 授权码模式（oauth.telegram.org/auth -> /token）不会在 id_token 中回显 nonce，
+  // 事务防重放由 PKCE S256 + 单次 state + __Host-st_oidc Cookie 承担；若上游回显 nonce 则严格比对。
+  nonce: z.string().min(1).max(256).optional(),
+  id: TelegramIdClaim,
 });
 const RsaKey = z.object({
   kid: z.string().min(1).max(128),
@@ -120,23 +131,38 @@ function verifySignature(
   );
 }
 
+function decodeJwtJson(segment: string, code: string): unknown {
+  try {
+    return JSON.parse(Buffer.from(segment, 'base64url').toString('utf8')) as unknown;
+  } catch {
+    throw new ProductAuthError(401, code, 'Telegram 登录验证失败');
+  }
+}
+
+function audienceMatches(aud: z.infer<typeof AudienceClaim>, clientId: string): boolean {
+  return Array.isArray(aud) ? aud[0] === clientId : aud === clientId;
+}
+
 export async function verifiedTelegramId(
   token: string,
   clientId: string,
   nonceDigest: string
 ): Promise<number> {
   if (token.length > 16_384)
-    throw new ProductAuthError(401, 'INVALID_OIDC', 'Telegram 登录验证失败');
+    throw new ProductAuthError(401, 'INVALID_OIDC_TOKEN_FORMAT', 'Telegram 登录验证失败');
   const pieces = token.split('.');
   if (pieces.length !== 3 || pieces.some((piece) => !/^[A-Za-z0-9_-]+$/.test(piece)))
-    throw new ProductAuthError(401, 'INVALID_OIDC', 'Telegram 登录验证失败');
-  const header = Header.parse(JSON.parse(Buffer.from(pieces[0]!, 'base64url').toString('utf8')));
+    throw new ProductAuthError(401, 'INVALID_OIDC_TOKEN_FORMAT', 'Telegram 登录验证失败');
+  const headerParsed = Header.safeParse(decodeJwtJson(pieces[0]!, 'INVALID_OIDC_HEADER'));
+  if (!headerParsed.success)
+    throw new ProductAuthError(401, 'INVALID_OIDC_HEADER', 'Telegram 登录验证失败');
+  const header = headerParsed.data;
   const key = (await loadKeys()).find(
     (candidate) =>
       candidate.kid === header.kid && (candidate.alg === undefined || candidate.alg === header.alg)
   );
+  if (!key) throw new ProductAuthError(401, 'INVALID_OIDC_KEY', 'Telegram 登录验证失败');
   if (
-    !key ||
     !verifySignature(
       header.alg,
       key,
@@ -144,18 +170,23 @@ export async function verifiedTelegramId(
       Buffer.from(pieces[2]!, 'base64url')
     )
   )
-    throw new ProductAuthError(401, 'INVALID_OIDC', 'Telegram 登录验证失败');
-  const claims = Claims.parse(JSON.parse(Buffer.from(pieces[1]!, 'base64url').toString('utf8')));
+    throw new ProductAuthError(401, 'INVALID_OIDC_SIGNATURE', 'Telegram 登录验证失败');
+  const claimsParsed = Claims.safeParse(decodeJwtJson(pieces[1]!, 'INVALID_OIDC_CLAIMS'));
+  if (!claimsParsed.success)
+    throw new ProductAuthError(401, 'INVALID_OIDC_CLAIMS', 'Telegram 登录验证失败');
+  const claims = claimsParsed.data;
+  if (!audienceMatches(claims.aud, clientId))
+    throw new ProductAuthError(401, 'INVALID_OIDC_AUD', 'Telegram 登录验证失败');
   const now = Math.floor(Date.now() / 1_000);
   if (
-    claims.aud !== clientId ||
     claims.exp <= now ||
     claims.iat > now + 30 ||
     claims.iat < now - 10 * 60 ||
-    claims.exp <= claims.iat ||
-    digestSession(claims.nonce) !== nonceDigest
+    claims.exp <= claims.iat
   )
-    throw new ProductAuthError(401, 'INVALID_OIDC', 'Telegram 登录已过期，请重试');
+    throw new ProductAuthError(401, 'INVALID_OIDC_TIME', 'Telegram 登录已过期，请重试');
+  if (claims.nonce !== undefined && digestSession(claims.nonce) !== nonceDigest)
+    throw new ProductAuthError(401, 'INVALID_OIDC_NONCE', 'Telegram 登录已过期，请重试');
   // sub is an OIDC subject. Only signed profile.id is the Bot/Mini App Telegram ID.
   return claims.id;
 }

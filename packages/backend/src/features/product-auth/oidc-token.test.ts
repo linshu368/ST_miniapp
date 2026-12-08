@@ -77,17 +77,31 @@ describe('Telegram OIDC signature and identity boundary', () => {
       await verifiedTelegramId(token({}, 'EdDSA', 'fixture-eddsa'), '123', digestSession(nonce))
     ).toBe(1001);
   });
+  it('accepts Telegram authorization-code id_token without nonce, numeric string id, and single-entry aud array', async () => {
+    expect(await verifiedTelegramId(token({ nonce: undefined }), '123', digestSession(nonce))).toBe(
+      1001
+    );
+    expect(await verifiedTelegramId(token({ id: '1001' }), '123', digestSession(nonce))).toBe(1001);
+    expect(await verifiedTelegramId(token({ aud: ['123'] }), '123', digestSession(nonce))).toBe(
+      1001
+    );
+  });
   it.each([
-    { iss: 'https://attacker.example.invalid' },
-    { aud: '456' },
-    { exp: 1 },
-    { iat: 1 },
-    { nonce: 'another-browser' },
-    { id: -1 },
-    { id: '1001' },
-    { id: undefined },
-  ])('rejects wrong signed claims %j', async (claims) => {
-    await expect(verifiedTelegramId(token(claims), '123', digestSession(nonce))).rejects.toThrow();
+    [{ iss: 'https://attacker.example.invalid' }, 'INVALID_OIDC_CLAIMS'],
+    [{ aud: '456' }, 'INVALID_OIDC_AUD'],
+    [{ aud: ['123', '456'] }, 'INVALID_OIDC_CLAIMS'],
+    [{ exp: 1 }, 'INVALID_OIDC_TIME'],
+    [{ iat: 1 }, 'INVALID_OIDC_TIME'],
+    [{ nonce: 'another-browser' }, 'INVALID_OIDC_NONCE'],
+    [{ id: -1 }, 'INVALID_OIDC_CLAIMS'],
+    [{ id: '01001' }, 'INVALID_OIDC_CLAIMS'],
+    [{ id: '9007199254740993' }, 'INVALID_OIDC_CLAIMS'],
+    [{ id: 'not-a-number' }, 'INVALID_OIDC_CLAIMS'],
+    [{ id: undefined }, 'INVALID_OIDC_CLAIMS'],
+  ])('rejects wrong signed claims %j with %s', async (claims, expectedCode) => {
+    await expect(
+      verifiedTelegramId(token(claims), '123', digestSession(nonce))
+    ).rejects.toMatchObject({ code: expectedCode });
   });
   it('rejects algorithm substitution and a tampered signature', async () => {
     await expect(
