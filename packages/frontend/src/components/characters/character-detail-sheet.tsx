@@ -17,6 +17,7 @@ import { CharacterSocialBar, socialCount } from './character-social-bar';
 import { CharacterComments } from './character-comments';
 import { CharacterCoverViewer } from './character-cover-viewer';
 import { useChatEntry } from './character-chat-entry';
+import { trackWebFunnel } from '@/lib/growth/web-growth';
 
 export type CharacterDetailTab = 'intro' | 'comments';
 interface CharacterDetailSheetProps {
@@ -33,6 +34,10 @@ export function CharacterDetailSheet(props: CharacterDetailSheetProps) {
   const lastTarget = useRef<{ id: string; summary?: CharacterSummary } | null>(null);
   if (props.characterId) lastTarget.current = { id: props.characterId, summary: props.summary };
   const target = lastTarget.current;
+  useEffect(() => {
+    if (!props.characterId) return;
+    trackWebFunnel('character_view', { properties: { character_id: props.characterId } });
+  }, [props.characterId]);
   return (
     <Sheet
       open={Boolean(props.characterId)}
