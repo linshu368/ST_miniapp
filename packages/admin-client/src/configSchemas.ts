@@ -184,6 +184,7 @@ const EditableCatalogFreeZoneModelSchema = z.object({
   family: z.string().default(''),
   benchmark_tier: z.enum(['light', 'standard', 'premium']).default('standard'),
   first_token_timeout_ms: z.number().default(4000),
+  first_token_deadline_ms: z.number().optional(),
   key_slot: LlmKeySlotSchema.optional(),
   key_slot_buckets: z.array(LlmKeySlotSchema).optional(),
   turns_per_24h: z.number().nullable().default(null),

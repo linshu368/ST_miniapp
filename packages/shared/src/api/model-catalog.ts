@@ -135,6 +135,8 @@ export const CatalogFreeZoneModelSchema = z.object({
   /** 对标档位：决定划线原价 */
   benchmark_tier: ModelCatalogTierKeySchema,
   first_token_timeout_ms: FirstTokenDurationSchema.default(DEFAULT_FIRST_TOKEN_TIMEOUT_MS),
+  /** 只放宽本模型的首字总时限（兜底预留仍用目录的）；留空用目录的；只有 CLI / 草稿能写 */
+  first_token_deadline_ms: FirstTokenDurationSchema.optional(),
   /** 中转平台第二把 key，语义同付费档；只有 CLI / 草稿能写 */
   key_slot: LlmKeySlotSchema.optional(),
   /** 多 key 随机分桶，语义同付费档；只有 CLI / 草稿能写 */
@@ -149,6 +151,7 @@ function checkFreeZoneModels(
     tiers: Array<{ models: Array<{ id: string }> }>;
     free_zone_models: Array<z.infer<typeof CatalogFreeZoneModelSchema>>;
     first_token_deadline_ms: number;
+    fallback_timeout_ms: number;
   },
   ctx: z.RefinementCtx
 ): void {
@@ -169,8 +172,11 @@ function checkFreeZoneModels(
     seenUpstreams.add(upstream);
     if (model.provider === 'openrouter' && !/^[^\s/]+\/[^\s/]+$/.test(model.provider_model_id))
       issue('provider_model_id', 'OpenRouter 模型 ID 应为 vendor/model');
-    if (model.first_token_timeout_ms >= catalog.first_token_deadline_ms)
+    const deadline = model.first_token_deadline_ms ?? catalog.first_token_deadline_ms;
+    if (model.first_token_timeout_ms >= deadline)
       issue('first_token_timeout_ms', '启动兜底阈值必须短于总等待上限');
+    if (deadline <= catalog.fallback_timeout_ms)
+      issue('first_token_deadline_ms', '总等待上限必须长于兜底预留时间');
     for (const { field, message } of keySlotIssues(model)) issue(field, message);
   }
 }
