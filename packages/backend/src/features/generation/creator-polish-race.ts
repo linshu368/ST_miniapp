@@ -10,8 +10,8 @@ import { createRefusalDetector, runStreamPass, type RefusalRule } from './stream
 import type { StreamEnd } from './call-ledger.js';
 
 /**
- * 首发多久没出正文就启动兜底（用户 12-08 定）：Hydrogen 思考关不掉，实测正文首字 11–21 秒，
- * 思考不算出字（润色不展示思考）。
+ * 首发多久没出正文就启动兜底（用户 12-08 定）：Hydrogen 思考关不掉，apipaths hydrogen-low 用真实提示词
+ * 本机实测正文首字 P50 13.5 秒、最慢 22 秒，思考不算出字（润色不展示思考）。
  */
 export const POLISH_PRIMARY_FIRST_TOKEN_MS = 20_000;
 /** 兜底从启动起多久没出字就放弃；首发的出字总时限 = 20 + 15 秒 */
