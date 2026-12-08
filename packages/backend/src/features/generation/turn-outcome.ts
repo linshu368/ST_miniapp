@@ -15,8 +15,10 @@ import {
   observeChatFallback,
   observeChatTurn,
   type ChatFallbackRecord,
+  type ChatPrimaryOutcome,
   type ChatTurnOutcome,
 } from '../../lib/engineering-observability.js';
+import { isUnroutableStatus } from '../free-zone/unroutable-guard.js';
 import type { StreamEnd } from './call-ledger.js';
 import type { SettledCall } from './first-token-fallback.js';
 import type { RecoveryCallEnd } from './stream-recovery.js';
@@ -28,7 +30,7 @@ import type { GenerationRequest, GenerationResult } from './types.js';
 export interface TurnFacts {
   /** 首字竞速胜出的一路；没有竞速时出了流就是首发 */
   deliveredRole: 'primary' | 'fallback' | null;
-  /** 首发各路（含畅聊并发）的结束原因 */
+  /** 首发各路（含畅聊并发）的结束原因；Surplus 拒单记 declined（见 primaryCallEnd） */
   primaryCallEnds: string[];
   /** 胜出那一路出字后的结束方式 */
   deliveredEnd: StreamEnd | null;
@@ -99,10 +101,38 @@ function passOutcome(end: StreamEnd, refusedText: boolean): ChatTurnOutcome | nu
   return refusedText ? 'refused' : 'success';
 }
 
-/** 首发没交付：各路都是报错 → 报错；否则是没抢到首字 → 超时 */
-function primaryLost(facts: TurnFacts): ChatTurnOutcome {
+/**
+ * 首发一路的结束原因。Surplus 返回 404/503（折扣底线达不到 / 没有可用卖家）是按我们的配置拒单，
+ * 和上游故障分开记，否则底线策略造成的拒单会淹没真报错。判定只看状态码：
+ * 此刻拿不到 Surplus 错误码（事后才补进 ops.llm_calls），与自动下架用同一条规则。
+ */
+export function primaryCallEnd(call: SettledCall): string {
+  const declined =
+    call.provider === 'surplus' &&
+    call.endReason === 'upstream_error' &&
+    call.httpStatus !== null &&
+    isUnroutableStatus(call.httpStatus);
+  return declined ? 'declined' : call.endReason;
+}
+
+function allDeclined(facts: TurnFacts): boolean {
   const ends = facts.primaryCallEnds;
-  return ends.length > 0 && ends.every((end) => end === 'upstream_error') ? 'error' : 'timeout';
+  return ends.length > 0 && ends.every((end) => end === 'declined');
+}
+
+/** 首发没交付：各路都是拒单 → 拒单；都是报错（可夹拒单）→ 报错；否则是没抢到首字 → 超时 */
+function primaryLost(facts: TurnFacts): ChatPrimaryOutcome {
+  if (allDeclined(facts)) return 'declined';
+  const ends = facts.primaryCallEnds;
+  return ends.length > 0 && ends.every((end) => end === 'upstream_error' || end === 'declined')
+    ? 'error'
+    : 'timeout';
+}
+
+/** 首字兜底的触发原因：跟首发没交付的原因走 */
+function lostTrigger(lost: ChatPrimaryOutcome): ChatFallbackRecord['trigger'] {
+  if (lost === 'declined') return 'primary_declined';
+  return lost === 'error' ? 'primary_error' : 'primary_timeout';
 }
 
 export function refusalHit(text: string, rule: RefusalRule | null): boolean {
@@ -114,7 +144,7 @@ export function refusalHit(text: string, rule: RefusalRule | null): boolean {
 
 export interface TurnClassification {
   outcome: ChatTurnOutcome;
-  primaryOutcome: ChatTurnOutcome;
+  primaryOutcome: ChatPrimaryOutcome;
   rescue: 'none' | 'fallback' | 'rewrite';
 }
 
@@ -135,7 +165,8 @@ export function classifyTurn(input: {
     const outcome = input.timedOut ? 'timeout' : 'error';
     return {
       outcome,
-      primaryOutcome: role === 'fallback' ? primaryLost(facts) : outcome,
+      // 兜底也没交付时，首发若是被拒单仍记拒单，不跟着用户结果记成报错 / 超时
+      primaryOutcome: role === 'fallback' || allDeclined(facts) ? primaryLost(facts) : outcome,
       rescue: 'none',
     };
   }
@@ -182,8 +213,7 @@ function firstTokenFallback(
   if (!call || role === 'primary') return null;
   const head = {
     kind: 'first_token' as const,
-    trigger:
-      primaryLost(facts) === 'error' ? ('primary_error' as const) : ('primary_timeout' as const),
+    trigger: lostTrigger(primaryLost(facts)),
     provider: call.provider,
     model: call.model,
   };
