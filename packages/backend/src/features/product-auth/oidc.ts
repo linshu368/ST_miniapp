@@ -164,7 +164,7 @@ export async function completeTelegramLogin(
   });
   const text = await response.text();
   if (!response.ok || text.length > 32_768)
-    throw new ProductAuthError(401, 'INVALID_OIDC', 'Telegram 登录未完成，请重试');
+    throw new ProductAuthError(401, 'INVALID_OIDC_TOKEN_RESPONSE', 'Telegram 登录未完成，请重试');
   const result: unknown = JSON.parse(text);
   if (
     !result ||
@@ -172,7 +172,7 @@ export async function completeTelegramLogin(
     !('id_token' in result) ||
     typeof result.id_token !== 'string'
   )
-    throw new ProductAuthError(401, 'INVALID_OIDC', 'Telegram 登录验证失败');
+    throw new ProductAuthError(401, 'INVALID_OIDC_TOKEN_MISSING', 'Telegram 登录验证失败');
   const id = await verifiedTelegramId(
     result.id_token,
     config.telegramClientId,
