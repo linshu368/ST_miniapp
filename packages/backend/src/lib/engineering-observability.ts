@@ -288,13 +288,15 @@ export function observeGenerationTerminal(input: {
 }
 
 export type ChatTurnOutcome = 'success' | 'error' | 'timeout' | 'interrupted' | 'refused';
+/** 首发自己的结果另有 declined：Surplus 按折扣底线 / 无可用卖家拒单（404/503），和上游报错分开 */
+export type ChatPrimaryOutcome = ChatTurnOutcome | 'declined';
 /** 每轮聊天一条：用户最终结果 + 首发自己的结果，按首发平台 + 模型分组（口径见 turn-outcome.ts）。 */
 export function observeChatTurn(input: {
   provider: string;
   model: string;
   lane: 'chat' | 'free_zone';
   outcome: ChatTurnOutcome;
-  primaryOutcome: ChatTurnOutcome;
+  primaryOutcome: ChatPrimaryOutcome;
   rescue: 'none' | 'fallback' | 'rewrite';
   /** 首发用的是平台的哪把 key（多 key 分桶对照用）；没配槽位为 default */
   keySlot: LlmKeySlot;
@@ -313,8 +315,8 @@ export function observeChatTurn(input: {
 export interface ChatFallbackRecord {
   /** first_token：首字兜底；rewrite：出字后重写 */
   kind: 'first_token' | 'rewrite';
-  /** 为什么要兜底：首字兜底看首发超时 / 报错，重写看中断 / 拒答 */
-  trigger: 'primary_timeout' | 'primary_error' | 'interrupted' | 'refused';
+  /** 为什么要兜底：首字兜底看首发超时 / 报错 / 被 Surplus 拒单，重写看中断 / 拒答 */
+  trigger: 'primary_timeout' | 'primary_error' | 'primary_declined' | 'interrupted' | 'refused';
   /** 兜底那一路的平台 + 模型 */
   provider: string;
   model: string;
