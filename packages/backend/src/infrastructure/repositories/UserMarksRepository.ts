@@ -13,6 +13,8 @@ export const USER_MARK_KEYS = {
   growthPromptVip: 'growth_prompt.vip',
   /** 后台回复一次性引导出现过（count>0 即教过） */
   replyTourShown: 'reply_tour.shown',
+  /** 确认过年满 18 岁并同意协议；版本号见 shared AGE_GATE_VERSION，换版本换 key。 */
+  ageGateConfirmedV1: 'age_gate.confirmed_v1',
 } as const;
 
 export type UserMarkKey = (typeof USER_MARK_KEYS)[keyof typeof USER_MARK_KEYS];

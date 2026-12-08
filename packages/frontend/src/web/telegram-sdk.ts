@@ -9,6 +9,7 @@ export const miniApp = {
   setHeaderColor: unavailable,
   setBackgroundColor: unavailable,
   setBottomBarColor: unavailable,
+  close: unavailable,
 };
 export const backButton = {
   mount: unavailable,
