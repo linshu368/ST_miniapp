@@ -17,6 +17,8 @@ last_verified_at: 2026-10-29
 
 ## 当前状态
 
+年龄确认（2026-12-08，任务 `12-08-age-gate`）：`routes/age-gate.ts`（在 `app.ts` 注册）。`GET /api/users/age-gate` 按账号注册时间判断，2026-12-08 00:00（北京）以前注册的老用户直接 `required:false`、不读库；新用户读 `features.user_marks` 的 `age_gate.confirmed_v1`。`POST /api/users/age-gate`（body `{version}` 必须等于 shared `AGE_GATE_VERSION`）只 `touch_user_mark`。日志 `age_gate.status` / `age_gate.confirmed`（失败 `*_failed` warn）。游客由中间件 403，前端不对游客发。无 migration；协议换版时 `AGE_GATE_VERSION` +1 并换新 mark key。
+
 后台回复一次性引导（2026-12-01，任务 `12-01-chat-background-reply`）：`GET /api/growth/prompts` 并行读 `features.user_marks` 的 `reply_tour.shown`，没教过时返回 `reply_tour: { at_rounds: 10, wait_ms: 4000 }`（`features/growth/prompt-rules.ts` 的 `REPLY_TOUR`），教过返回 null；`POST /api/growth/reply-tour/events` 只在 `shown` 时 `touch_user_mark`，其余事件（accepted/declined/skipped/aborted/completed + step）只记 `growth.reply_tour.event` 日志看漏斗。无 migration。
 
 本地候选（尚未发布，2026-11-06）：新增 GET /api/users/onboarding，使用 requireTelegramAuth 与已有 getOrCreateDbUserRecord。按服务端账号 created_at 距今不足24小时且 total_round<10 判断首次入组，返回 eligible/expires_at（注册后7天）。只做有界身份读取，不查聊天正文或历史列表；资格是UI提示，不授予业务权限/奖励。故障返回503，日志只有是否符合和耗时/标准错误。无数据库迁移；发布时后端兼容接口先于前端。
