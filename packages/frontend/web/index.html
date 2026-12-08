@@ -21,6 +21,8 @@
   </head>
   <body class="min-h-screen bg-background text-foreground antialiased">
     <div id="root"></div>
+    <script>if(/^\/c\/([\w-]{3,64})\/?$/.test(location.pathname)){try{localStorage.setItem('st_web_growth_pending_c',RegExp.$1)}catch{}history.replaceState(null,'','/characters'+location.search+location.hash)}</script>
+    <script async src="/growth-api/sdk.js"></script>
     <script type="module" src="/main.tsx"></script>
   </body>
 </html>
