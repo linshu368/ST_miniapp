@@ -9,6 +9,8 @@ import { bindBusinessContext } from '../../platform/observability/context.js';
 
 import type { ChatMessage, ChatSession, ConversationQuickFilter } from '@miniapp/shared';
 import { grantCreatorCharacterAccess } from '../../features/creator/access.js';
+import { Prisma } from '@prisma/client';
+import { queryRestShapedRows, toDbFunctionError } from '../../lib/db.js';
 import { getDomainDb } from '../../lib/supabase.js';
 import { clampLimit, toOpeningMessage } from './ConversationHistoryRepository.js';
 import { ConversationRepositoryError, throwConversationRpcError } from './conversation-errors.js';
@@ -239,18 +241,23 @@ export class ChatSessionRepository {
     return { sessions: (result.data ?? []) as ChatSessionRow[], total: result.count ?? 0 };
   }
 
-  /** 带 ownership 校验：他人会话与已软删会话一律当作不存在 */
+  /**
+   * 带 ownership 校验：他人会话与已软删会话一律当作不存在。
+   * 直连读取：每轮对话开头都要读，REST 经 Cloudflare，链路劣化时会拖慢整轮准备。
+   * 原来没有超时，补上与其他准备期读取一致的 5s。
+   */
   async getSession(sessionId: string, userId: string): Promise<ChatSessionRow | null> {
-    const { data, error } = await this.db
-      .from('chat_sessions')
-      .select('*')
-      .eq('id', sessionId)
-      .eq('user_id', userId)
-      .is('deleted_at', null)
-      .maybeSingle();
-
-    if (error) throw new Error(`查询会话失败：${error.message}`, { cause: error });
-    const session = (data as ChatSessionRow | null) ?? null;
+    let session: ChatSessionRow | null;
+    try {
+      const rows = await queryRestShapedRows<ChatSessionRow>(
+        Prisma.sql`select * from experience.chat_sessions
+          where id = ${sessionId}::uuid and user_id = ${userId}::uuid and deleted_at is null`,
+        AbortSignal.timeout(5_000)
+      );
+      session = rows[0] ?? null;
+    } catch (error) {
+      throw new Error(`查询会话失败：${toDbFunctionError(error).message}`, { cause: error });
+    }
     if (session)
       bindBusinessContext({ session_id: session.id, character_id: session.character_id });
     return session;

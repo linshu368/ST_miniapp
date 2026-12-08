@@ -26,6 +26,7 @@ import {
   type CreatorPresetDetailData,
 } from '@miniapp/shared';
 import { getRawInitData, INIT_DATA_HEADER } from '@/lib/telegram/auth';
+import { currentClientSurface } from '@/lib/policy/defaults';
 import { accountScope } from '@/lib/auth/session';
 import { API_URL, apiClient, toApiClientError } from './client';
 import { favoriteKeys } from './favorites';
@@ -312,7 +313,10 @@ export async function streamCreatorPolish({ body, signal, onText }: PolishInput)
     () => controller.abort(new Error('润色等待较久，已有内容已保留。')),
     190_000
   );
-  const headers = new Headers({ 'Content-Type': 'application/json' });
+  const headers = new Headers({
+    'Content-Type': 'application/json',
+    'X-Client-Surface': currentClientSurface(),
+  });
   const initData = getRawInitData();
   if (initData) headers.set(INIT_DATA_HEADER, initData);
   try {

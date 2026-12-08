@@ -509,7 +509,7 @@ experience.chat_sessions  1 ─── N  experience.chat_history
 
 **Prisma vs supabase-js 边界**：`schema.prisma` 只声明 `app_core` / `features` / `billing` 三个 schema 共 10 个 model（用户、角色卡、runtime_config、签到、订单、钱包、流水、计费）；`wish_roles` 历史表保留，但不再由 Prisma 映射；`experience`、`media_plaza`、`admin`、`traffic`、`ops`、`analytics` 以及所有 RPC 走 supabase-js **按域客户端**（`lib/supabase.ts` 的 `getDomainDb(域)`）或 raw SQL 全限定名。统一 `.schema('miniapp')` 的旧写法已废弃。
 
-**对话准备阶段热路径直连**（2026-12-04，任务 `12-04-chat-prep-direct-db`）：`*.supabase.co` 的 REST 经过 Cloudflare，Railway 新加坡到 Cloudflare 链路劣化时每次往返多约 0.3s；Prisma 连的 Supavisor 不经过 Cloudflare。因此运行时配置读取（`runtime-config.ts`）和准备阶段的只读读取（偏好、昵称、角色设定 RPC、残留回复检查、VIP 会员、用户标记、钱包、角色卡作者）改走 Prisma：有完整 model 的用 model，其余用 `lib/db.ts` 的 `queryRestShapedRows`（`to_jsonb` 包装，行形状与 PostgREST 一致）。写入与带锁 RPC 仍走 supabase-js。
+**对话准备阶段热路径直连**（2026-12-04，任务 `12-04-chat-prep-direct-db`）：`*.supabase.co` 的 REST 经过 Cloudflare，Railway 新加坡到 Cloudflare 链路劣化时每次往返多约 0.3s；Prisma 连的 Supavisor 不经过 Cloudflare。因此运行时配置读取（`runtime-config.ts`）和准备阶段的只读读取（偏好、昵称、角色设定 RPC、残留回复检查、VIP 会员、用户标记、钱包、角色卡作者）改走 Prisma：有完整 model 的用 model，其余用 `lib/db.ts` 的 `queryRestShapedRows`（`to_jsonb` 包装，行形状与 PostgREST 一致）。第二批（2026-12-07，任务 `12-07-chat-prep-direct-db-2`）把会话读取、开轮/重新生成 RPC（带会话行锁）、上下文窗口读取、角色卡 RPC、`begin_chat_generation_observation` 也改为直连，函数调用走 `lib/db.ts` 的 `callDbFunction`（返回与 `.rpc()` 同形的 `{ data, error }`，SQLSTATE 原样带回，业务错误码映射不变）。其余写入（取消、收尾、Surplus 预登记等）仍走 supabase-js。
 
 ---
 
