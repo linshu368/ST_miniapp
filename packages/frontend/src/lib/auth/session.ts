@@ -2,7 +2,6 @@ import { create } from 'zustand';
 import type { ProductSession } from '@miniapp/shared';
 import { getRawInitData } from '@/lib/telegram/auth';
 import { parseTelegramUser } from '@/lib/telegram/user';
-import { getEffectiveGuestTurnLimit } from '@/lib/growth/web-growth';
 
 interface AuthState {
   session: ProductSession | null;
@@ -51,12 +50,10 @@ export function useHasGuestChat(): boolean {
   return useProductAuth((state) => state.session?.method === 'guest');
 }
 
-/** 游客额度用完：到达服务端上限或当前游客实验轮数上限后只能注册。 */
+/** 游客额度用完：第 6 轮起只能注册。 */
 export function guestChatExhausted(): boolean {
   const usage = useProductAuth.getState().session?.guestChat;
-  if (!hasGuestChat() || !usage) return false;
-  const effectiveLimit = getEffectiveGuestTurnLimit(usage.limit);
-  return Boolean(usage.exhausted || usage.used >= effectiveLimit);
+  return hasGuestChat() && Boolean(usage && (usage.exhausted || usage.used >= usage.limit));
 }
 
 export function accountScope(): string {

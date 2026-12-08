@@ -22,7 +22,6 @@ import { bindFirstTokenReportRecovery } from '@/lib/api/first-token-reports';
 import '@/lib/sentry/initialize';
 import '@/app/globals.css';
 import { readBrowserLandingPath } from '@/lib/landing-route';
-import { initWebGrowth, useWebGrowthPolicy } from '@/lib/growth/web-growth';
 
 const GrowthPrompts = lazy(() =>
   import('@/components/growth/growth-prompt-host').then((module) => ({
@@ -68,8 +67,7 @@ function Screen() {
   const route = useMemo(() => matchWebRoute(pathname), [pathname]);
   const guest = useIsGuest();
   const guestChat = useHasGuestChat();
-  const growthPolicy = useWebGrowthPolicy((state) => state.policy);
-  const guestScreen = guest ? guestScreenFor(pathname, guestChat, growthPolicy) : null;
+  const guestScreen = guest ? guestScreenFor(pathname, guestChat) : null;
   const Component = useMemo(() => (route ? lazy(route.load) : null), [route]);
   const retired = pathname === '/watch' || /^\/dramas\/[^/]+/.test(pathname);
   useEffect(() => {
@@ -133,6 +131,5 @@ function App() {
 }
 
 document.documentElement.dataset.surface = 'web';
-initWebGrowth();
 ensureEntryPhaseWatching();
 createRoot(document.getElementById('root')!).render(<App />);

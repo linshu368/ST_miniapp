@@ -4,7 +4,6 @@ import { useEffect, useRef, type PointerEvent } from 'react';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { LOGIN_TITLES, useLoginSheet } from '@/lib/auth/login-sheet';
 import { safeAuthReturn } from '@/lib/auth/session';
-import { useWebGrowthPolicy } from '@/lib/growth/web-growth';
 import { EmailSigninForm } from './email-signin-form';
 import { GuestChatOption } from './guest-chat-option';
 
@@ -80,19 +79,9 @@ export function LoginSheetHost() {
   const reason = useLoginSheet((state) => state.reason);
   const close = useLoginSheet((state) => state.close);
   const afterGuest = useLoginSheet((state) => state.afterGuest);
-  const growthLoaded = useWebGrowthPolicy((state) => state.loaded);
-  const growthPolicy = useWebGrowthPolicy((state) => state.policy);
   const open = reason !== null;
   useBackCloses(open, close);
   const drag = useDragDown(close);
-  const customCopy =
-    growthLoaded && (reason === 'chat' || reason === 'chat-limit')
-      ? growthPolicy.login_wall_copy
-      : null;
-  const titleText =
-    (reason === 'chat-limit' && customCopy?.title) ||
-    (reason === 'chat' && !growthPolicy.guest_chat_enabled && customCopy?.title) ||
-    (reason ? LOGIN_TITLES[reason] : '');
   return (
     <Sheet open={open} onOpenChange={(next) => (next ? undefined : close())}>
       <SheetContent
@@ -105,22 +94,15 @@ export function LoginSheetHost() {
         <div className="grid h-[26px] cursor-grab touch-none place-items-center" {...drag.handle}>
           <i className="h-1 w-[38px] rounded-full bg-muted-foreground/45" />
         </div>
-        <SheetTitle className="mt-1 text-xl font-bold tracking-[0.02em]">{titleText}</SheetTitle>
-        {customCopy?.subtitle ? (
-          <p className="mt-1 text-sm text-muted-foreground">{customCopy.subtitle}</p>
-        ) : null}
+        <SheetTitle className="mt-1 text-xl font-bold tracking-[0.02em]">
+          {reason ? LOGIN_TITLES[reason] : ''}
+        </SheetTitle>
         {open ? (
           <EmailSigninForm
             returnTo={safeAuthReturn(window.location.pathname + window.location.search)}
           />
         ) : null}
-        {reason === 'chat' && growthPolicy.guest_chat_enabled ? (
-          <GuestChatOption
-            close={close}
-            afterGuest={afterGuest}
-            label={customCopy?.guest_cta_text}
-          />
-        ) : null}
+        {reason === 'chat' ? <GuestChatOption close={close} afterGuest={afterGuest} /> : null}
       </SheetContent>
     </Sheet>
   );

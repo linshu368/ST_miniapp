@@ -24,11 +24,9 @@ function afterSheetClosed(close: () => void, next: () => void): void {
 export function GuestChatOption({
   close,
   afterGuest,
-  label,
 }: {
   close: () => void;
   afterGuest: (() => void) | null;
-  label?: string;
 }) {
   const start = useStartGuestChat();
   const full = start.error instanceof ApiClientError && start.error.code === 'GUEST_CAPACITY';
@@ -54,7 +52,7 @@ export function GuestChatOption({
           })
         }
       >
-        {start.isPending ? '正在进入…' : label || '先以游客身份聊聊'}
+        {start.isPending ? '正在进入…' : '先以游客身份聊聊'}
       </button>
       {start.isError ? (
         <p role="alert" className="text-[13px] text-destructive">
