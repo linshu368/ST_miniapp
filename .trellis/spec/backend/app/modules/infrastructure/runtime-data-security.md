@@ -82,6 +82,7 @@ MiniApp 已鉴权接口通过 `lib/user.ts` 把同一 Telegram 用户的并发 g
 - 2026-10-30：任务 `10-30-image-plaza-edit-400-compat` 为图片广场 worker 失败补充脱敏 Sentry Log，并保持遥测故障隔离。
 - 2026-10-27：任务 `10-27-media-plaza-schema-move` 将图片广场数据库访问统一切换到 `media_plaza`，不保留旧 schema 回退。
 - 2026-12-04：任务 `12-04-chat-prep-direct-db` 把运行时配置读取与对话准备阶段的只读仓库读取（偏好、昵称、角色设定、残留回复、VIP、用户标记、钱包、角色卡作者）改为 Prisma 直连，新增 `lib/db.ts queryRestShapedRows`（行形状与 PostgREST 一致）与 `lib/abort.ts untilAborted`。
+- 2026-12-07：任务 `12-07-chat-prep-direct-db-2` 新增 `lib/db.ts callDbFunction` / `toDbFunctionError`：直连调用数据库函数并返回与 supabase-js `.rpc()` 同形的 `{ data, error }`（SQLSTATE 来自 Prisma P2010 `meta.code`，`meta.message` 去掉 `ERROR: ` 前缀）；会话读取、开轮 RPC、上下文、角色卡、生成观测开始改为直连。
 - 2026-10-27：任务 `10-27-sentry-performance-optimization` 增加不可变用户身份 bounded cache/single-flight，并为非严格 runtime-config 读取增加无 TTL 的在途合并。
 
 - 2026-10-15：任务 `10-15-image-plaza-tag-prompt-filter` 明确 `image_plaza_tags_feature_enabled` 只控制分享自动打标。

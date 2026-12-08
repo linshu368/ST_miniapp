@@ -1,4 +1,6 @@
 import type { LlmModelProvider, ReportFirstTokenRequest } from '@miniapp/shared';
+import { Prisma } from '@prisma/client';
+import { callDbFunction } from '../../lib/db.js';
 import { getDomainDb, type DomainDb } from '../../lib/supabase.js';
 import { withStoredRequestId, type LlmBillingSnapshot } from './ConversationHistoryRepository.js';
 import type { GenerationMessage } from '../../features/generation/types.js';
@@ -66,34 +68,39 @@ export class GenerationObservationRepository {
     recoverableDelivery?: boolean;
     measurementMethod?: 'client_committed_v4';
   }): Promise<void> {
-    const { error } = await this.db
-      .rpc('begin_chat_generation_observation', {
-        p_history_id: input.historyId,
-        p_input: {
-          request_id: input.requestId,
-          primary_attempt_id: input.primaryAttemptId,
-          requested_model_id: input.requestedModelId,
-          provider: input.provider,
-          model: input.model,
-          received_at: input.receivedAt,
-          fallback_model_id: input.fallbackModelId,
-          timeout_ms: input.timeoutMs,
-          fallback_timeout_ms: input.fallbackTimeoutMs,
-          deadline_ms: input.deadlineMs,
-          timeout_rate_target: input.timeoutRateTarget,
-          catalog_version: input.catalogVersion,
-          mode: input.mode,
-          snapshot: input.snapshot,
-          charge_id: input.chargeId,
-          history:
-            input.history === undefined
-              ? undefined
-              : withStoredRequestId(input.history, input.requestId),
-          recoverable_delivery: input.recoverableDelivery ?? false,
-          measurement_method: input.measurementMethod,
-        },
-      })
-      .abortSignal(AbortSignal.timeout(5_000));
+    // 直连：每轮发给模型前都要写这一条，REST 经 Cloudflare 时它是 12-05 夜里最常见的慢调用。
+    const payload = {
+      request_id: input.requestId,
+      primary_attempt_id: input.primaryAttemptId,
+      requested_model_id: input.requestedModelId,
+      provider: input.provider,
+      model: input.model,
+      received_at: input.receivedAt,
+      fallback_model_id: input.fallbackModelId,
+      timeout_ms: input.timeoutMs,
+      fallback_timeout_ms: input.fallbackTimeoutMs,
+      deadline_ms: input.deadlineMs,
+      timeout_rate_target: input.timeoutRateTarget,
+      catalog_version: input.catalogVersion,
+      mode: input.mode,
+      snapshot: input.snapshot,
+      charge_id: input.chargeId,
+      history:
+        input.history === undefined
+          ? undefined
+          : withStoredRequestId(input.history, input.requestId),
+      recoverable_delivery: input.recoverableDelivery ?? false,
+      measurement_method: input.measurementMethod,
+    };
+    // JSON.stringify 丢掉 undefined 键，和 supabase-js 序列化 p_input 时的结果一致。
+    const { error } = await callDbFunction(
+      Prisma.sql`experience.begin_chat_generation_observation(
+        p_history_id => ${input.historyId}::uuid,
+        p_input => ${JSON.stringify(payload)}::jsonb
+      )`,
+      AbortSignal.timeout(5_000),
+      { returnsVoid: true }
+    );
     if (error) {
       const reason = walletBalanceReason(error);
       if (reason) throw new WalletInsufficientBalanceError(reason, error);
