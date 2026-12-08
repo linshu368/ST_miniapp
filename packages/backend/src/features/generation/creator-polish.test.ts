@@ -13,8 +13,8 @@ vi.mock('./upstream.js', async (importOriginal) => {
   return {
     ...original,
     forwardToUpstream: transport.forward,
-    resolveProviderUpstream: () => ({
-      provider: 'openrouter',
+    resolveProviderUpstream: (provider: string) => ({
+      provider,
       url: 'https://example.invalid/stream',
       apiKey: 'test-only',
     }),
@@ -26,7 +26,7 @@ vi.mock('./chat-recovery-config.js', () => ({
 import { streamCreatorPolish } from './creator-polish.js';
 import { buildPolishMessages } from './creator-polish-prompts.js';
 
-const PRIMARY = 'x-ai/grok-4.5';
+const PRIMARY = 'gemini-4-hydrogen';
 const FALLBACK = 'deepseek/deepseek-v4-flash';
 
 const input = {
@@ -134,8 +134,15 @@ describe('creator polish transport and contracts', () => {
     expect(events.at(-1)).toEqual({ type: 'done' });
     expect(text).toBe('一盏灯，照着归来的人。');
     expect(models()).toEqual([PRIMARY]);
-    const request = JSON.parse(transport.forward.mock.calls[0]![0].body);
+    const call = transport.forward.mock.calls[0]![0];
+    const request = JSON.parse(call.body);
     expect(request.messages[1].content).toContain('完整参考资料：经营书店');
+    // 首发走 Surplus：思考压到 low，优先 venice / openrouter（只排序不限定），不设折扣底线
+    expect(call.provider).toBe('surplus');
+    expect(request.reasoning).toEqual({ effort: 'low' });
+    expect(request.provider_order).toEqual(['venice', 'openrouter']);
+    expect(request.provider).toBeUndefined();
+    expect(call.headers).not.toHaveProperty('X-Min-Discount');
   });
 
   it('preserves partial output when the model stops at the length limit', async () => {
@@ -181,18 +188,19 @@ describe('creator polish fallback', () => {
     ]);
     expect(text).toBe('兜底写好的开场');
     expect(events.at(-1)).toEqual({ type: 'done' });
-    // 兜底关思考
+    // 兜底走 OpenRouter、关思考
+    expect(transport.forward.mock.calls[1]![0].provider).toBe('openrouter');
     expect(JSON.parse(transport.forward.mock.calls[1]![0].body).reasoning).toEqual({
       enabled: false,
       exclude: true,
     });
   });
 
-  it('starts the fallback after 8s without output and cancels the slower primary', async () => {
+  it('starts the fallback after 20s without output and cancels the slower primary', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     route({ [PRIMARY]: silent, [FALLBACK]: sse('兜底准时出字', 'stop') });
     const pending = run();
-    await vi.advanceTimersByTimeAsync(7_900);
+    await vi.advanceTimersByTimeAsync(19_900);
     expect(models()).toEqual([PRIMARY]);
     await vi.advanceTimersByTimeAsync(200);
     const { result, text } = await pending;
