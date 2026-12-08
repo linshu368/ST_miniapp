@@ -270,6 +270,198 @@
   width: 0;
 }
 
+/*
+  对话进度条（左边缘刻度）：滑动时出现，按住拖看每轮、松手跳过去。
+  状态全靠切 class，动效只用 transform / opacity，不用毛玻璃；DOM 固定 13 个标记。
+*/
+.chat-rail {
+  position: absolute;
+  left: 5px;
+  top: 50%;
+  width: 26px;
+  z-index: 11;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-6px, -50%);
+  transition:
+    opacity 0.22s,
+    transform 0.22s;
+}
+.chat-rail.on {
+  opacity: 1;
+  transform: translate(0, -50%);
+}
+.chat-rail-mk {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.chat-rail-mk i,
+.chat-rail-cap i {
+  display: block;
+  height: 2px;
+  border-radius: 1px;
+  background: hsl(var(--foreground) / 0.3);
+}
+.chat-rail-mk i {
+  width: 9px;
+  transition:
+    width 0.14s,
+    background-color 0.12s,
+    opacity 0.14s;
+}
+.chat-rail.scrub .chat-rail-mk i {
+  background: hsl(var(--foreground) / 0.5);
+}
+.chat-rail .chat-rail-mk.act i {
+  width: 18px;
+  background: hsl(var(--primary));
+}
+.chat-rail-mk.f1 i {
+  width: 6px;
+  opacity: 0.5;
+}
+.chat-rail-mk.f2 i {
+  width: 4px;
+  opacity: 0.2;
+}
+.chat-rail-cap {
+  position: absolute;
+  left: 0;
+  top: -18px;
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+}
+.chat-rail-cap.show {
+  display: flex;
+}
+.chat-rail-cap i {
+  width: 5px;
+}
+.chat-rail-cap.act i {
+  background: hsl(var(--primary));
+}
+.chat-rail-hit {
+  position: absolute;
+  left: 0;
+  width: 40px;
+  z-index: 12;
+  touch-action: none;
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.chat-rail-hit.on {
+  pointer-events: auto;
+}
+.chat-rail-peek {
+  position: absolute;
+  left: 44px;
+  top: 0;
+  width: min(250px, calc(100% - 60px));
+  z-index: 13;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(-6px);
+  transition:
+    opacity 0.12s,
+    transform 0.12s;
+  border: 1px solid hsl(var(--border));
+  border-radius: 14px;
+  background: hsl(var(--card));
+  padding: 10px 12px;
+  box-shadow: 0 10px 28px rgba(60, 30, 50, 0.18);
+}
+.dark .chat-rail-peek {
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+.chat-rail-peek.on {
+  opacity: 1;
+  transform: none;
+}
+.chat-rail-peek.on.cancel {
+  opacity: 0.3;
+}
+/* 跳到某一轮后，那句用户气泡描一下金边再淡掉，看得出落在哪。 */
+.chat-turn-flash {
+  animation: chat-turn-flash 0.9s ease-out;
+}
+@keyframes chat-turn-flash {
+  0%,
+  55% {
+    box-shadow: 0 0 0 2px hsl(var(--primary));
+  }
+  100% {
+    box-shadow: 0 0 0 2px hsl(var(--primary) / 0);
+  }
+}
+
+/*
+  回到最新：平时是无字圆钮；回复有结果了（出完了或确定不会再出）伸成胶囊、露出角色头像。
+  不用毛玻璃；底色叠一层很淡的渐变，免得和金色发送键像。
+*/
+.chat-latest-jump {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background-color: hsl(var(--card));
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0));
+  color: hsl(var(--foreground) / 0.72);
+  box-shadow:
+    0 0 0 1px hsl(var(--border)),
+    0 6px 18px -8px rgba(60, 30, 50, 0.28);
+  transition:
+    width 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.2s,
+    box-shadow 0.2s;
+}
+.dark .chat-latest-jump {
+  box-shadow:
+    0 0 0 1px hsl(var(--border)),
+    0 6px 18px -6px rgba(0, 0, 0, 0.55);
+}
+.chat-latest-jump::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
+}
+.chat-latest-jump.unseen {
+  width: 64px;
+  color: hsl(var(--primary));
+  box-shadow:
+    0 0 0 1px hsl(var(--primary) / 0.3),
+    0 6px 18px -8px rgba(60, 30, 50, 0.28);
+  animation: chat-latest-pop 0.42s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.dark .chat-latest-jump.unseen {
+  box-shadow:
+    0 0 0 1px hsl(var(--primary) / 0.45),
+    0 6px 18px -6px rgba(0, 0, 0, 0.55);
+}
+@keyframes chat-latest-pop {
+  0% {
+    transform: scale(0.86);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-rail,
+  .chat-rail-peek,
+  .chat-rail-mk i,
+  .chat-latest-jump {
+    transition: none;
+  }
+  .chat-turn-flash,
+  .chat-latest-jump.unseen {
+    animation: none;
+  }
+}
+
 /* 有聊天背景时，直接压在图上的次要文字加强一档：夜间提亮、白天加深。 */
 [data-chat-surface][data-bg='on'] {
   --muted-foreground: 322 9% 29%;
