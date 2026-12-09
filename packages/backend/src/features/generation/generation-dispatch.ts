@@ -36,7 +36,7 @@ import type { UpstreamTiming } from './upstream-timing.js';
 import { recordLlmCall } from './call-ledger.js';
 import { noteFreeZonePrimaryCall } from '../free-zone/unroutable-guard.js';
 import { fallbackCallFact, primaryCallEnd, type TurnFacts } from './turn-outcome.js';
-import { createShadowHooks } from './shadow-primary.js';
+import { createShadowHooks, SHADOW_PRIMARY_ENABLED } from './shadow-primary.js';
 import type {
   GenerationRequest,
   GenerationPreparation,
@@ -291,8 +291,8 @@ export async function dispatchGeneration(input: DispatchInput): Promise<{
     deferPersistence: request.firstToken.deferPersistence,
     onReady: request.firstToken.onReady,
     forward,
-    // apipaths 首发输给兜底后后台续跑攒样本（只记指标与日志，见 shadow-primary.ts）
-    ...(request.model.provider === 'apipaths' && historyId
+    // apipaths 首发输给兜底后后台续跑攒样本（只记指标与日志，见 shadow-primary.ts；目前已关）
+    ...(SHADOW_PRIMARY_ENABLED && request.model.provider === 'apipaths' && historyId
       ? {
           shadow: createShadowHooks({
             request,
