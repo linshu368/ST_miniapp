@@ -118,7 +118,9 @@ export function CharacterEditorOptions({ model }: { model: EditorModel }) {
                   />
                 </span>
                 <span className="mt-2 block px-1 text-[11px] leading-6 text-muted-foreground">
-                  {value === 'public' ? '公开后进入大厅' : '进入自己的空间，只有自己能看到'}
+                  {value === 'public'
+                    ? '公开后进入大厅，自己用 6 折'
+                    : '进入自己的空间，只有自己能看到'}
                 </span>
               </label>
             ))}

@@ -121,7 +121,8 @@ export interface TextModelUsageQuote {
   discount_source?: 'vip' | 'creator' | null;
 }
 
-export const CHARACTER_CREATOR_SELF_DISCOUNT_RATE = 0.8;
+/** 作者用自己在大厅公开的角色卡聊天的折扣；私密卡没有（判定在后端 isCreatorSelfDiscount）。 */
+export const CHARACTER_CREATOR_SELF_DISCOUNT_RATE = 0.6;
 
 export type QuoteTextModelUsageResult = WalletContractResult<
   TextModelUsageQuote,
@@ -143,7 +144,7 @@ export function roundHalfUpToInteger(value: number): number {
 }
 
 /**
- * 免费轮优先；自用与 VIP 取更优折扣，不叠加，也不改变 VIP 模型资格。
+ * 免费轮优先；自用（creator_self：作者本人 + 卡在大厅公开）与 VIP 取更优折扣，不叠加，也不改变 VIP 模型资格。
  * 省略折扣率时使用 0.95。不读取 runtime config，也不把 test 目录价写死。
  */
 export function quoteTextModelUsage(input: {
