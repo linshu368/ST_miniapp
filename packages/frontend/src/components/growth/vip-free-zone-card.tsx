@@ -131,7 +131,7 @@ export function VipFreeZoneCard({
             label="赠送星尘"
             big={formatNumber(prompt.bonus_credits)}
             caption={
-              main > 0
+              main > 0 && special > 0
                 ? [`${formatNumber(special)} 专项`, `+ ${formatNumber(main)} 通用`]
                 : ['开通立得']
             }
