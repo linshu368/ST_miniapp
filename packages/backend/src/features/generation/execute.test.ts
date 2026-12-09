@@ -128,7 +128,7 @@ vi.mock('../../platform/vip-strategy.js', () => ({
         duration_days: 31,
         bonus_credits: 3000,
         title: '月卡',
-        description: '31 天 VIP，赠送 3000 专项星尘',
+        description: '31 天 VIP，赠送 3000 星尘',
         badge_text: null,
       },
     },

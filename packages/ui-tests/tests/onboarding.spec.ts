@@ -174,7 +174,7 @@ test('@onboarding @creator-onboarding @layout 9轮试卡不邀请，跨角色满
   const invite = page.getByRole('complementary', { name: '角色创作邀请' });
   await expect(invite).toBeVisible();
   await expect(invite).toContainText('40%');
-  await expect(invite).toContainText('专项星尘奖励');
+  await expect(invite).toContainText('星尘奖励');
   await expect(invite).toContainText('6 折');
   await invite.getByRole('button', { name: '收起创作邀请' }).click({ trial: true });
   await expectMobileLayout(page);

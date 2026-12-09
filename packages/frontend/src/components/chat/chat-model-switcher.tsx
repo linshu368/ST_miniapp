@@ -25,7 +25,6 @@ import { formatYuanShort } from '@/lib/utils/payment';
 import {
   billingFailureAction,
   formatTierVipNote,
-  MAIN_WALLET_NOTICE,
   modelSwitchFeedback,
   publishedDiscountRate,
   formatDiscountLabel,
@@ -61,7 +60,6 @@ export function ChatModelSwitcher({
   const vipStatus = useVipStatusQuery();
   const selectModel = useSelectModelMutation(characterId);
   const [error, setError] = useState<string | null>(null);
-  const [walletAction, setWalletAction] = useState<'recharge' | null>(null);
   const [lockedTierKey, setLockedTierKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -103,7 +101,6 @@ export function ChatModelSwitcher({
     }
     latestSelectRef.current = modelId;
     setError(null);
-    setWalletAction(null);
     setFeedback(null);
     try {
       await selectModel.mutateAsync({ model_id: modelId });
@@ -120,11 +117,6 @@ export function ChatModelSwitcher({
       }
       if (action.type === 'recharge') {
         redirectToRecharge(router, { returnTo });
-        return;
-      }
-      if (action.type === 'main_wallet') {
-        setWalletAction('recharge');
-        setError(MAIN_WALLET_NOTICE);
         return;
       }
       setError('这个模型暂时用不了');
@@ -207,17 +199,6 @@ export function ChatModelSwitcher({
       {error ? (
         <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12px] text-destructive">
           <p>{error}</p>
-          {walletAction === 'recharge' ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="mt-2"
-              onClick={() => redirectToRecharge(router, { returnTo })}
-            >
-              去充值
-            </Button>
-          ) : null}
         </div>
       ) : null}
 

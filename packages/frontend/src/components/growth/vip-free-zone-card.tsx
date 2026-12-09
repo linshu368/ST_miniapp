@@ -89,8 +89,6 @@ export function VipFreeZoneCard({
   const perDay = (prompt.price_cents / 100 / prompt.duration_days).toFixed(2);
   const welcomeDays = prompt.welcome_days ?? 0;
   const weekday = prompt.vip_day ? freeZoneWeekdayLabel(prompt.vip_day.weekday) : null;
-  const main = prompt.bonus_main_credits ?? 0;
-  const special = prompt.bonus_credits - main;
   const vipDay = context === 'vip_day';
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onDismiss())}>
@@ -130,11 +128,7 @@ export function VipFreeZoneCard({
             tone="gold"
             label="赠送星尘"
             big={formatNumber(prompt.bonus_credits)}
-            caption={
-              main > 0 && special > 0
-                ? [`${formatNumber(special)} 专项`, `+ ${formatNumber(main)} 通用`]
-                : ['开通立得']
-            }
+            caption={['开通立得']}
           />
         </div>
         <button

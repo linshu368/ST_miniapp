@@ -61,12 +61,12 @@ export const configMetadata: Record<
   },
   miniapp_checkin_new_user_credits: {
     label: '新用户签到奖励',
-    description: '非 VIP 且注册≤14 天的每日签到星尘绝对额（发放进通用）。',
+    description: '非 VIP 且注册≤14 天的每日签到星尘绝对额。',
     defaultValue: DEFAULT_CHECKIN_NEW_USER_CREDITS,
   },
   miniapp_checkin_veteran_credits: {
     label: '老用户签到奖励',
-    description: '非 VIP 且注册>14 天的每日签到星尘绝对额（发放进通用）。',
+    description: '非 VIP 且注册>14 天的每日签到星尘绝对额。',
     defaultValue: DEFAULT_CHECKIN_VETERAN_CREDITS,
   },
   miniapp_payment_plans: {
@@ -222,7 +222,7 @@ export const configMetadata: Record<
   [NOVEL_PAYWALL_CONFIG_KEY]: {
     label: '小说付费',
     description:
-      '收藏量（来源星标 + 本站喜欢）≥ min_likes 的小说，非会员只能试读开头 trial_chars 字，之后开 VIP 或花 unlock_credits 星尘永久解锁这一本（先扣专项再扣通用）。enabled 关掉即全部免费。各后端进程每 10 分钟刷新一次后生效。没配时用默认值（开、999、1500 字、180 星尘）。',
+      '收藏量（来源星标 + 本站喜欢）≥ min_likes 的小说，非会员只能试读开头 trial_chars 字，之后开 VIP 或花 unlock_credits 星尘永久解锁这一本。enabled 关掉即全部免费。各后端进程每 10 分钟刷新一次后生效。没配时用默认值（开、999、1500 字、180 星尘）。',
     defaultValue: DEFAULT_NOVEL_PAYWALL_CONFIG,
   },
   lobby_ranking_params: {
@@ -402,7 +402,7 @@ export const configMetadata: Record<
   vip_checkin_bonus_config: {
     label: 'VIP 每日签到星尘',
     description:
-      '有效 VIP 每日签到星尘绝对额（非加成）。仍分专项/通用两项填写，2026-12-09 起两项都发放进通用。',
+      '有效 VIP 每日签到星尘绝对额（非加成）。配置里的 bonus_credits 与 main_credits 两项相加发放，新配置只填 main_credits。',
     defaultValue: DEFAULT_VIP_CHECKIN_BONUS_CONFIG,
   },
   feature_free_trial_limits: {

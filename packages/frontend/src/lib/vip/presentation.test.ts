@@ -317,14 +317,14 @@ describe('check-in, model switch, and billing codes', () => {
     expect(checkinRewardLines({ reward_credits: 40 })).toEqual(['星尘 +40 已到账。']);
     expect(
       checkinRewardLines({ reward_credits: 150, main_reward_credits: 150, bonus_reward_credits: 0 })
-    ).toEqual(['通用星尘 +150']);
+    ).toEqual(['星尘 +150']);
     expect(
       checkinRewardLines({
         reward_credits: 150,
         main_reward_credits: 50,
         bonus_reward_credits: 100,
       })
-    ).toEqual(['专项星尘 +100', '通用星尘 +50']);
+    ).toEqual(['星尘 +150']);
   });
 
   it('tells the user the next reply uses the new model while one is generating', () => {
@@ -334,7 +334,7 @@ describe('check-in, model switch, and billing codes', () => {
 
   it('maps stable error codes without reading the message', () => {
     expect(billingFailureAction('VIP_REQUIRED')).toEqual({ type: 'vip' });
-    expect(billingFailureAction('MAIN_CREDITS_INSUFFICIENT')).toEqual({ type: 'main_wallet' });
+    expect(billingFailureAction('MAIN_CREDITS_INSUFFICIENT')).toEqual({ type: 'recharge' });
     expect(billingFailureAction('insufficient_balance')).toEqual({ type: 'recharge' });
     expect(billingFailureAction('TOTAL_CREDITS_INSUFFICIENT')).toEqual({ type: 'recharge' });
     expect(billingFailureAction('标准模型需要会员')).toEqual({ type: 'unknown' });
@@ -358,7 +358,7 @@ describe('notifications, orders, and advanced image entry', () => {
         vip_duration_days: 31,
         vip_bonus_credits: 3000,
       })
-    ).toBe('31 天会员 · 赠送 3,000 专项星尘');
+    ).toBe('31 天会员 · 赠送 3,000 星尘');
     expect(
       orderBenefitLabel({
         product_type: 'vip',
@@ -368,7 +368,7 @@ describe('notifications, orders, and advanced image entry', () => {
         vip_bonus_credits: 0,
         vip_bonus_main_credits: 3000,
       })
-    ).toBe('31 天会员 · 赠送 3,000 通用星尘');
+    ).toBe('31 天会员 · 赠送 3,000 星尘');
     expect(
       orderBenefitLabel({
         product_type: 'credits',

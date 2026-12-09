@@ -146,7 +146,7 @@ const NUMBER_FIELDS = new Set([
   'totalChars',
   'removedTurns',
   'removedChars',
-  // 小说：章号、正文字数、列表偏移；付费墙试读字数与解锁扣费（星尘，专项 / 通用拆分）
+  // 小说：章号、正文字数、列表偏移；付费墙试读字数与解锁扣费（星尘）
   'chapter_no',
   'body_chars',
   'page_offset',

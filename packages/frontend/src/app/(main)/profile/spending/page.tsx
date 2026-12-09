@@ -112,11 +112,6 @@ function SpendingRow({ item }: { item: WalletSpendingRecord }) {
         >
           {item.status_label}
         </p>
-        {item.main_delta !== undefined || item.bonus_delta !== undefined ? (
-          <p className="mt-1 text-[10px] tabular-nums text-muted-foreground">
-            通用 {formatDelta(item.main_delta)} · 专项 {formatDelta(item.bonus_delta)}
-          </p>
-        ) : null}
         <time
           dateTime={item.created_at}
           className="mt-1 block text-[10px] font-medium tabular-nums tracking-wide text-muted-foreground/70"
@@ -139,11 +134,6 @@ function SpendingRow({ item }: { item: WalletSpendingRecord }) {
       </div>
     </article>
   );
-}
-
-function formatDelta(value: number | undefined): string {
-  if (value === undefined || !Number.isFinite(value)) return '—';
-  return `${value > 0 ? '+' : ''}${value.toFixed(1)}`;
 }
 
 function formatExactDateTime(iso: string): string {
