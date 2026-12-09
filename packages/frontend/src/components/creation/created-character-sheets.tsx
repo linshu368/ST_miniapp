@@ -114,7 +114,7 @@ export function VisibilityCreatedCharacterSheet({
         <SheetDescription className="mt-3 text-sm leading-7">
           {card?.visibility === 'public'
             ? '将不再展示在大厅，已收藏或使用过的玩家仍可继续使用。'
-            : '公开后进入大厅，所有人都能与你的角色聊天。'}
+            : '公开后进入大厅，所有人都能与你的角色聊天，自己用 6 折。'}
         </SheetDescription>
         {error ? (
           <p role="alert" className="mt-3 text-sm text-destructive">
