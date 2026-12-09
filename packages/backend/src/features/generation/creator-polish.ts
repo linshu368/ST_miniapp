@@ -61,11 +61,13 @@ function polishLeg(
 /**
  * 润色走 generation 既有上游出口，不是收费聊天轮次。首发出字前失败（20 秒没出正文、报错、拒答）
  * 或出字后断流，由兜底模型补上，规则见 creator-polish-race.ts。
+ * showThinking：前端请求带了 ?thinking=1，正文开始前把首发的思考摘要以 thinking 事件发过去。
  */
 export async function streamCreatorPolish(
   input: CreatorPolishRequest,
   signal: AbortSignal,
-  send: (event: CreatorPolishEvent) => void
+  send: (event: CreatorPolishEvent) => void,
+  showThinking = false
 ): Promise<PolishRaceResult> {
   const presets = await resolveCreatorPresets(input.draft.selectedPresetIds);
   const messages = buildPolishMessages(input.target, input.draft, presets);
@@ -78,7 +80,7 @@ export async function streamCreatorPolish(
     ...(input.target === 'opening' ? { max_tokens: 8192 } : {}),
   };
   // Hydrogen 的思考关不掉：apipaths 静默忽略各种关思考参数，档位只能靠模型名的 -low 后缀（最低档），
-  // 所以请求体不带思考参数。思考内容不算出字、也不展示给用户
+  // 所以请求体不带思考参数。思考不算出字，只在 showThinking 时单独展示，不进正文
   const primary = polishLeg('primary', 'apipaths', MODEL_ID, body, PRIMARY_KEY_SLOT);
   // 润色不展示思考：兜底关掉思考，少等首字
   const fallback = polishLeg('fallback', 'openrouter', POLISH_FALLBACK_MODEL_ID, {
@@ -97,6 +99,7 @@ export async function streamCreatorPolish(
     signal,
     onDelta: (text) => send({ type: 'delta', text }),
     onReset: () => send({ type: 'reset' }),
+    ...(showThinking ? { onThinking: (text: string) => send({ type: 'thinking', text }) } : {}),
   });
   if (!signal.aborted) send(terminalEvent(result));
   return result;
