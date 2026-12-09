@@ -63,7 +63,7 @@ export const scenarios = {
   },
   'spending-video': {
     label: '视频消费与退款明细',
-    description: '同一虚构任务的预扣和原路退回，核对正负号、通用/专项与只读余额',
+    description: '同一虚构任务的预扣和原路退回，核对正负号与只读余额',
     path: '/profile/spending',
   },
   'image-masonry': {
@@ -184,7 +184,7 @@ export const scenarios = {
   },
   'vip-mixed': {
     label: 'VIP混合奖励',
-    description: '120专项＋30通用签到，月卡2000专项＋1000通用',
+    description: '签到与月卡赠送各按两项配置（120＋30、2000＋1000），页面合并显示',
     path: '/profile',
   },
   vip: { label: '已开通 VIP', description: '会员身份、每日 150 星尘、续费入口', path: '/profile' },

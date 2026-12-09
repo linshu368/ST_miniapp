@@ -51,13 +51,13 @@ export interface VipGrowthPrompt {
   at_rounds: number;
   price_cents: number;
   duration_days: number;
-  /** 开通立得的星尘（专项 + 通用合计） */
+  /** 开通立得的星尘（配置两项合计） */
   bonus_credits: number;
   /** 会员每日签到可领的星尘 */
   checkin_daily_credits: number;
   /** 以下字段旧后端（累计 50 轮弹窗）不返回 */
   context?: VipPromptContext;
-  /** bonus_credits 里的通用星尘部分，其余是专项 */
+  /** bonus_credits 里配置在 main 一项的部分（2026-12-09 起两项进同一个钱包） */
   bonus_main_credits?: number;
   /** 开通/续费立享几天畅聊 */
   welcome_days?: number;

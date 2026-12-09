@@ -87,7 +87,7 @@ export const VipCheckinBonusConfigSchema = z.union([
     ),
 ]);
 
-/** 配置里仍分专项/通用两项（旧数字配置算专项）；2026-12-09 起两项发放时都进通用钱包（见 20261209_gifts_to_main_wallet.sql）。 */
+/** 配置里仍分 bonus/main 两项（旧数字配置算 bonus）；2026-12-09 起两项相加、都进同一个钱包（见 20261209_gifts_to_main_wallet.sql、20261209_merge_bonus_into_main.sql）。 */
 export function splitVipCheckinReward(config: VipCheckinBonusConfig): {
   bonus_credits: number;
   main_credits: number;

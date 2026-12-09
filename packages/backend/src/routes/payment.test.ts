@@ -624,7 +624,7 @@ describe('VIP payment settlement', () => {
     expect(insertUserNotification).toHaveBeenCalledWith(
       expect.objectContaining({
         title: 'VIP 月卡已生效',
-        body: `订单 ${order.id} 已完成，会员已顺延 31 天，3000 专项星尘已到账。`,
+        body: `订单 ${order.id} 已完成，会员已顺延 31 天，3000 星尘已到账。`,
       })
     );
   });

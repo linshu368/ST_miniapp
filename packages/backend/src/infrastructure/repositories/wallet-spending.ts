@@ -14,7 +14,7 @@ type LedgerRow = {
 };
 
 /** Keep existing per-media history limits; video traffic must not hide voice or image rows. */
-/** 状态面板「立即更新」按次扣费也走这里（专项优先，带通用/专项拆分）。 */
+/** 状态面板「立即更新」按次扣费也走这里。 */
 export async function listMediaSpending(
   db: ReturnType<typeof getDomainDb>,
   userId: string
