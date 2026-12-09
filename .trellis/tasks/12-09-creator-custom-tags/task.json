@@ -1,0 +1,86 @@
+{
+  "id": "creator-custom-tags",
+  "name": "creator-custom-tags",
+  "title": "角色卡创作自定义标签",
+  "description": "创作页标签区：预设一组不变，下面单独一行放自定义标签与「＋ 自定义」行内输入框，输入时联想全站常用标签（前端静态表）；自定义≤8字、总数仍≤10",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": "frontend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-09",
+  "completedAt": null,
+  "branch": "codex/creator-custom-tags",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/frontend/src/components/creation/character-editor-options.tsx",
+    "packages/frontend/src/components/creation/character-editor-fields.tsx"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": ["frontend.business.character-lobby"]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "只在创作编辑页标签区增加本地输入框与静态联想表（约 50 个短词），不在首屏关键路径、不发新请求、不改接口；页面加载与接口 P95 不受影响"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": ["作者自定义标签随草稿保存与发布"],
+      "integration_points": [
+        "复用 creator characters 保存 / 发布路由的 HTTP 终态日志（platform/observability/http.ts）与前端 creator API 现有指标；标签输入是纯本地交互，不新增日志或埋点"
+      ],
+      "events": [
+        {
+          "event": "operation.terminal",
+          "operation": "http.request",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "interrupted"],
+          "fields": ["http_status", "public_error_code", "duration_ms", "request_id", "trace_id"]
+        }
+      ],
+      "failure_paths": [
+        "标签超长 / 重复 / 超过 10 个：前端输入时截断、去重、拦截，不发请求；万一绕过，沿用 shared 校验 400 与现有错误提示",
+        "保存或发布失败：沿用编辑页现有错误提示与重试，本地草稿保留自定义标签",
+        "AI 审核不通过：沿用现有审核结果展示，作者改标签后重新提交"
+      ],
+      "correlation": "沿用前端请求客户端的 X-Request-Id / X-Trace-Id 与后端请求上下文",
+      "redaction": "不新增日志字段；标签内容不写入日志",
+      "alerting": "不新增告警，沿用既有 HTTP 规则（默认关闭）",
+      "verification": [
+        "pnpm --filter @miniapp/frontend typecheck",
+        "pnpm --filter @miniapp/frontend test",
+        "pnpm lint:complexity",
+        "上线后用生产只读查询确认新卡出现非预设标签且长度≤8"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": ["creation/characters/new", "creation/characters/[id]/edit"],
+      "affected_features": ["creator.character_tags"],
+      "identity_constraints": "只影响能进入创作编辑页的登录作者；游客进不了创作页，行为不变",
+      "notes": "2026-12-09 用户选定甲（行内添加）+ 联想、自定义单独一行；创作编辑页 TG 与 Web 是同一组件，按页面现状两端一致"
+    }
+  }
+}
