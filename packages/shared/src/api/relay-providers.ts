@@ -98,7 +98,8 @@ export const RelayUsageSnapshotSchema = z
       .strict(),
     billing_detail: z
       .object({
-        match: z.enum(['pending', 'matched', 'unavailable', 'ambiguous', 'conflict']),
+        // no_charge: the provider log covers the call and shows no debit (or no request id was ever issued).
+        match: z.enum(['pending', 'matched', 'no_charge', 'unavailable', 'ambiguous', 'conflict']),
         quota: z.number().finite().nonnegative().nullable(),
         conversion_version: z.string().max(64).nullable(),
       })

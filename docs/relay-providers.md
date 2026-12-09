@@ -125,7 +125,8 @@ new-api 系中转站，只有调用 Key，**没有系统令牌**。因此：不�
 - 多 Key 随机分桶（2026-12-07）：目录模型可写 `key_slot_buckets: ["default", "secondary"]`（与 `key_slot` 二选一，至少 2 个、不重复，同样只允许中转类供应商、不对外下发），每轮首发随机抽一把 Key。用途是同一时段对照同一平台不同分组（渠道）的表现：apipaths 的渠道由平台按「Key 所在分组 × 模型」分配，普通用户既不能列出渠道也不能指定渠道（实测「普通用户不支持指定渠道」），能动的只有 Key 绑哪个分组；实际走了哪个渠道看各 Key 日志的 `other.channel_info`。抽中的槽位记在 `st_chat_turns_total` 的 `key_slot` 标签上（没配槽位为 `default`），看板按它拆首发超时。分桶里每把 Key 都要能调该模型，否则抽中的那一半会直接报错转兜底。
 - 目录：`GET {base}/models` 只给 id 与 `supported_endpoint_types`，无价格、无上下文长度；公开 `/api/pricing` 仅作能力补充，价格保持 NULL。
 - 请求号：响应头 `x-oneapi-request-id`（流式与非流式都有）；体内 `id` 为 `chatcmpl-<同号>`。**不能读 `x-request-id`**（非流式下是另一个追踪号）。`request_id` 写入 `ops.llm_calls.request_id`，是日后与平台账单精确对账的唯一钥匙。
-- 计价：平台以人民币显示，**500000 额度 = ¥1**，没有美元和积分概念；`quota_per_unit=500000`、`cny_per_unit=1`，`usd_per_cny` 由运营发布（缺失则 `cost_usd` 为 NULL，额度仍可见）。
+- 计价：平台以人民币显示，**500000 额度 = ¥1**，没有美元和积分概念；`quota_per_unit=500000`、`cny_per_unit=1`，`usd_per_cny` 由运营发布。换算没发布时成本对账整轮跳过、调用保持待补（不写出 USD 为空的「已知」成本）。
 - 账户身份 `provider_account_ref` 取 base URL 的哈希，不含 Key，轮换 Key 不改变。
-- `GET /api/log/token`（Bearer 调用 Key）返回该 Key 全部消费日志：无分页、无过滤、上限未确认；日志 `id` 按位置重新编号，不能当账单号，只能按 `request_id` 匹配。成本对账见任务 `12-02-apipaths-relay-provider` 的 design §3（PR2）。
+- `GET /api/log/token`（Bearer 调用 Key）只返回该 Key **最近 1000 条**日志（2026-12-09 实测，约 0.93 MiB、10–14s；`p`、`request_id`、时间参数都不认）；日志 `id` 是位置序号，不能当账单号，只能按 `request_id` 匹配。
+- 成本对账（2026-12-09，`apipaths-call-costs.ts`，挂在 10 分钟一轮的 `llm_call_costs` 任务里）：每轮拉每把已配置 Key 的日志，按 `request_id` 精确匹配 24h 内待补的调用，写 `cost_source='relay_invoice'`、`cost_native_amount=quota`、`upstream_log_id=request_id`。派发 15 分钟后仍没有扣费记录、且所有 Key 的日志都拉到并覆盖派发时间的，记 0（`billing_detail.match='no_charge'`）；没有请求号的（没收到响应头，出字前取消平台不扣费）15 分钟后也记 0。拉不到或在日志窗口外的不判，24h 后标 `unavailable`；历史（2026-12-08 晚之前）未补。按当前量每把 Key 1000 条覆盖 14h 以上，若每把 Key 10 分钟超过 1000 条会漏，看 `llm.apipaths_call_costs_done` 的 `uncovered`。
 - 迁移：`20261202_apipaths_provider_expand.sql`，先 TEST 再生产，再部署后端。已发布的 `llm_relay_provider_config` 没有 `apipaths` 键，读取按默认值处理。
