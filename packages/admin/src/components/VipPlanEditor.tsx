@@ -80,7 +80,7 @@ export function PlanEditor(props: {
             }
           }}
         />
-        <Typography.Text>赠送专项星尘</Typography.Text>
+        <Typography.Text>赠送星尘（旧专项字段，现发放进通用）</Typography.Text>
         <InputNumber
           min={0}
           max={VIP_PLAN_BONUS_CREDITS_MAX}
@@ -125,7 +125,9 @@ export function CheckinRewardEditor({
       {(['bonus_credits', 'main_credits'] as const).map((key) => (
         <div key={key}>
           <Typography.Text>
-            {key === 'bonus_credits' ? 'VIP 每日签到专项星尘' : 'VIP 每日签到通用星尘'}
+            {key === 'bonus_credits'
+              ? 'VIP 每日签到星尘（旧专项字段，现发放进通用）'
+              : 'VIP 每日签到通用星尘'}
           </Typography.Text>
           <div>
             <InputNumber
