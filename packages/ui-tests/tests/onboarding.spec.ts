@@ -174,7 +174,7 @@ test('@onboarding @creator-onboarding @layout 9轮试卡不邀请，跨角色满
   await expect(invite).toBeVisible();
   await expect(invite).toContainText('40%');
   await expect(invite).toContainText('专项星尘奖励');
-  await expect(invite).toContainText('8 折');
+  await expect(invite).toContainText('6 折');
   await invite.getByRole('button', { name: '收起创作邀请' }).click({ trial: true });
   await expectMobileLayout(page);
   await preview.screenshot('满10轮的创作福利邀请');
