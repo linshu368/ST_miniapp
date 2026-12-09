@@ -46,7 +46,10 @@
     "logging_integration": {
       "schema_version": 1,
       "mode": "required",
-      "scope": ["赠送星尘发放（充值、VIP、签到、注册、作者分成、邀请、运营、分享、问卷）"],
+      "scope": [
+        "赠送星尘发放（充值、VIP、签到、注册、作者分成、邀请、运营、分享、问卷）",
+        "老专项余额并入通用（一次性迁移）与退款/多扣返还退回通用"
+      ],
       "integration_points": [
         "复用 billing.wallet_ledger 作为每笔发放的权威记录（main_delta/bonus_delta）；复用支付履约、签到与生成链路现有 pino 终态日志；不新增日志字段"
       ],
@@ -62,7 +65,9 @@
       "failure_paths": [
         "迁移锚点与生产函数不符：整份回滚，生产保持原状",
         "重复回调/重复签到：沿用订单唯一键与北京日边界，不重复发放",
-        "撤回作者分成余额不足或被对话预留：只扣可用部分，差额记欠款，不拦付款方退款"
+        "撤回作者分成余额不足或被对话预留：只扣可用部分，差额记欠款，不拦付款方退款",
+        "并入迁移拿不到表锁（5s）：整份回滚，余额不变，重跑即可",
+        "对话进行中：专项预留随余额一起转为通用预留，结算时扣通用"
       ],
       "correlation": "沿用订单号、签到 user_id、charge_key 作为流水 reference_id",
       "redaction": "不新增日志字段",
@@ -71,7 +76,9 @@
         "bash scripts/test-gifts-to-main-wallet-migration.sh",
         "pnpm --filter @miniapp/frontend typecheck && vitest src/lib/vip",
         "pnpm --filter @miniapp/admin typecheck",
-        "上线后生产只读：迁移后 wallet_ledger 不再出现 bonus_delta>0 的发放流水；首笔充值/签到核对 main_delta"
+        "上线后生产只读：迁移后 wallet_ledger 不再出现 bonus_delta>0 的发放流水；首笔充值/签到核对 main_delta",
+        "bash scripts/test-merge-bonus-into-main-migration.sh",
+        "上线后生产只读：bonus_credits 与 reserved_bonus_credits 全为 0，bonus_merge 合计 = 迁移前专项合计"
       ]
     },
     "surface_policy": {

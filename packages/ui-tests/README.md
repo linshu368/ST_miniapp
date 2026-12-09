@@ -2,13 +2,13 @@
 
 Web/H5 复用本目录的场景与真实业务页面：`pnpm preview:ui:web` 启动 Vite 3120/3121，`pnpm test:ui:web` 在 3130/3131 验证登录、游客先聊 5 轮（`--grep 游客先聊`：选游客进对话、第 6 句本地拦下、注册后原对话自动发出；游客身份用 Cookie `preview_guest`）、失效 Telegram 启动、跨标签退出与多端策略（`@surface-policy` / `web-policy-custom`：按身份收敛入群/邀请入口、动态 TabBar 裁剪、`redirect`/`placeholder` 路由守卫），覆盖 390px、320px 与 1440px。PowerShell 扩大既有业务回归：`$env:ST_WEB_REGRESSION='true'; pnpm test:ui:web --project web-android`，也可选择 `web-narrow` / `web-desktop`。Next 无 JS 文档和原生 TG 返回仍用原 `@startup` / `Telegram原生返回` 分组。认证数据均为虚构，不能证明真实邮件、支付、供应商、系统键盘或 P95；完整发布门禁见 [Web/H5 接入](../../docs/web-h5-release.md)。
 
-视频消费明细复用 `spending-video` 场景和 `@profile @wallet-spending`：虚构的同任务预扣/退款分别显示 `-40.5`/`+40.5` 与通用/专项变化，读取前后模拟余额不变。可用 `pnpm test:ui --grep '@wallet-spending'` 后续复验；2026-11-18本轮用户免本地UI，已停止已启动的验收，未记录通过，不替代真实扣费核账。
+视频消费明细复用 `spending-video` 场景和 `@profile @wallet-spending`：虚构的同任务预扣/退款分别显示 `-40.5`/`+40.5`，读取前后模拟余额不变。可用 `pnpm test:ui --grep '@wallet-spending'` 后续复验；2026-11-18本轮用户免本地UI，已停止已启动的验收，未记录通过，不替代真实扣费核账。
 
 影像广场复用 `pnpm test:ui --grep '@image'`：`image-masonry`为60条虚构图片/视频的三页横竖比例目录，覆盖320/390px稳定追加、媒体/最新筛选、宽屏固定两列、列表零清单/分片与旧游标仅一次恢复。它不替代真实Stream、Telegram或生产P95；口径见[广场运行说明](../../docs/media-plaza-feed-ranking.md)。
 
 冷启动专项复用 `pnpm test:ui --grep @startup`：root 返回 200、cookie 分流、启动脚本阻塞/恢复、参数先捕获、邀请绑定、单文档/无额外落地页 RSC、无 hydration 错误及浏览器返回/刷新。邀请 fixture 只返回普通存量账户的 `not_new_user`/无效码终态，不建立真实关系；不会替代生产新用户奖励幂等与 Telegram Android/iOS 真机性能验收。首次 dev 编译超时保留 trace，等待常驻预览预热后复跑。
 
-状态面板「立即更新」收费复用 `pnpm test:ui --grep '@status-refresh'`：`memory-panel` 验证按钮不带价、小问号价格气泡、第一次弹说明卡且不发请求、Esc 先关卡片再关面板、看过后直接更新（390/320px）；`memory-panel-low` 模拟 402 余额不足，底部「星尘不够了 · 去充值」跳充值页并带 `returnTo` 与 `required=6`。真实扣费、专项优先与幂等由 `bash scripts/test-status-refresh-charge-migration.sh` 和 TEST 接口验证。
+状态面板「立即更新」收费复用 `pnpm test:ui --grep '@status-refresh'`：`memory-panel` 验证按钮不带价、小问号价格气泡、第一次弹说明卡且不发请求、Esc 先关卡片再关面板、看过后直接更新（390/320px）；`memory-panel-low` 模拟 402 余额不足，底部「星尘不够了 · 去充值」跳充值页并带 `returnTo` 与 `required=6`。真实扣费与幂等由 `bash scripts/test-status-refresh-charge-migration.sh` 和 TEST 接口验证。
 
 工具箱「对话设置」复用 `pnpm test:ui --grep '@chat-tools'`：我的人设、补充设定、状态栏用虚构数据（`fixtures/chat-tools.ts`），覆盖卡头展开、小问号说明与离开即存；AI 生成状态栏不在模拟范围。
 
@@ -236,7 +236,7 @@ UI fixture轮换用确定顺序方便验证，不代表生产随机算法；`pnp
 
 作者空间使用 `pnpm test:ui --grep @public-author-space` 检查分页、开聊返回及计数。只浏览两页应有两次作品请求，打开详情前没有逐卡或批量 social 请求。计数正确性与数据库迁移由 `bash scripts/test-creator-characters-local.sh` 在隔离 PostgreSQL 中验证。发布后分别观察作者空间 API 时延与 Android、iOS 页面可见耗时；本地 SQL 计时不代表线上 P95。
 
-VIP 混合奖励复用 `@profile`：`vip-mixed` 场景每日签到 120 专项＋30 通用，月卡 2000 专项＋1000 通用；检查两钱包余额、到账提示和窄屏布局。数据库原子发放由 `scripts/test-vip-billing-migrations.sh` 覆盖，页面模拟不代表真实支付验收。
+VIP 两项配置奖励复用 `@profile`：`vip-mixed` 场景每日签到按 120＋30、月卡按 2000＋1000 两项配置，页面只显示合计（150、3,000 星尘）；检查到账提示和窄屏布局（2026-12-09 起专项并入通用）。数据库原子发放由 `scripts/test-vip-billing-migrations.sh` 覆盖，页面模拟不代表真实支付验收。
 
 ## 新人主线引导（2026-11-06，本地候选）
 

@@ -77,9 +77,6 @@ export function VipBenefitArt({
           ) : (
             <h2 className="mt-2 text-[28px] font-bold text-primary">会员专享权益</h2>
           )}
-          {(monthlyPlan?.bonus_main_credits ?? 0) > 0 ? (
-            <p className="mt-3 text-xs leading-5 text-primary/90">通用星尘可用于中高级模型</p>
-          ) : null}
           <p className="mt-3 flex items-center gap-1.5 text-[11px] leading-5 text-muted-foreground">
             <Sparkles className="size-3.5 shrink-0 text-primary/80" aria-hidden />
             {monthlyPlan && bonus > 0
@@ -120,13 +117,7 @@ export function VipDailyBenefits({
             {benefits ? formatNumber(benefits.checkin_vip_credits) : '—'}
             <span className="ml-0.5 whitespace-nowrap text-[9px] font-medium">星尘/天</span>
           </p>
-          <p className="mt-1 text-[10px] text-muted-foreground">
-            {benefits &&
-            (benefits.checkin_main_credits ?? 0) > 0 &&
-            (benefits.checkin_bonus_credits ?? 0) > 0
-              ? `${formatNumber(benefits.checkin_bonus_credits ?? 0)} 专项＋${formatNumber(benefits.checkin_main_credits ?? 0)} 通用`
-              : '每日签到奖励'}
-          </p>
+          <p className="mt-1 text-[10px] text-muted-foreground">每日签到奖励</p>
         </div>
         <div className="min-w-0 rounded-[20px] border border-border bg-card px-2 py-3 text-center">
           <Zap className="mx-auto size-4 text-primary" aria-hidden />

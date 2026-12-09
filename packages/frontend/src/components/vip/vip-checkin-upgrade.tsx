@@ -4,7 +4,7 @@ import type { DailyCheckinStatus } from '@miniapp/shared';
 
 import { ChevronRight, Crown, Loader2 } from 'lucide-react';
 
-import { rewardSplitLabel } from '@/lib/vip/rewards';
+import { rewardCreditsLabel } from '@/lib/vip/rewards';
 import { formatNumber } from '@/lib/utils/payment';
 
 export function VipCheckinUpgrade({
@@ -33,9 +33,7 @@ export function VipCheckinUpgrade({
         <span className="min-w-0 flex-1 text-[11px] leading-[18px]">
           开通 VIP，签到立即恢复
           <span className="ml-1 inline-block font-semibold text-primary dark:text-[#efd8c2]">
-            {mainCredits > 0
-              ? rewardSplitLabel(dailyCredits - mainCredits, mainCredits)
-              : `${formatNumber(dailyCredits)} 星尘 / 天`}
+            {`${formatNumber(dailyCredits)} 星尘 / 天`}
           </span>
         </span>
         {pending ? (
@@ -74,7 +72,7 @@ export function VipCheckinUpgrade({
       </span>
       <span className="mt-1 block text-[10px] leading-4 text-muted-foreground">
         {mainCredits > 0
-          ? rewardSplitLabel(dailyCredits - mainCredits, mainCredits)
+          ? rewardCreditsLabel(dailyCredits - mainCredits, mainCredits)
           : '会员有效期内，每天签到领取'}
       </span>
     </button>
@@ -109,7 +107,7 @@ export function CheckinRewardStatus({
           星尘待领取
           {(checkin.main_reward_credits ?? 0) > 0 ? (
             <span className="mt-1 block text-[10px] leading-4 text-muted-foreground">
-              {rewardSplitLabel(
+              {rewardCreditsLabel(
                 checkin.bonus_reward_credits ?? 0,
                 checkin.main_reward_credits ?? 0
               )}

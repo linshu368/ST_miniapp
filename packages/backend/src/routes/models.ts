@@ -102,10 +102,7 @@ export default async function modelsRoutes(app: FastifyInstance) {
     );
     return {
       code: coverage.code,
-      message:
-        coverage.code === 'MAIN_CREDITS_INSUFFICIENT'
-          ? '充值星尘不足，标准/旗舰模型不能使用专项星尘'
-          : '星尘余额不足，请先充值后再切换付费模型',
+      message: '星尘余额不足，请先充值后再切换付费模型',
     };
   }
 

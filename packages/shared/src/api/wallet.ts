@@ -11,7 +11,7 @@ export interface GetWalletBalanceData {
   credits: number;
   /** 充值钱包；兼容历史 NUMERIC(14,1) 余额 */
   main_credits: number;
-  /** 专项星尘钱包；兼容历史 NUMERIC(14,1) 余额 */
+  /** 旧专项钱包：2026-12-09 起已全部并入 main_credits，恒为 0；兼容历史 NUMERIC(14,1) 余额 */
   bonus_credits: number;
   /** 展示用合计，必须等于 main_credits + bonus_credits */
   total_credits: number;
@@ -308,7 +308,7 @@ export function allocateWalletDebit(input: {
   }
 
   // 轻量文本（以及状态面板立即更新，在 billing.charge_status_refresh 里）才允许的原子组合扣：
-  // 专项（bonus）优先，不足部分再扣通用（main），余额不足时整笔失败。
+  // bonus 优先（2026-12-09 起恒为 0），不足部分再扣 main，余额不足时整笔失败。
   // 与 billing.apply_wallet_debit（20261111_light_text_bonus_first_debit.sql）保持一致；
   // 策略标识符仍是 'main_then_bonus'（在途快照与取值校验沿用），含义以此处为准。
   if (input.main_credits + input.bonus_credits < input.amount) {
