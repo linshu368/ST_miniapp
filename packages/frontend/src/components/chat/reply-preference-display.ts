@@ -34,6 +34,48 @@ export function claimReplyPreferenceGuide(
   }
 }
 
+const STYLE_EXPLAIN_AUTO_STORAGE_KEY = 'st.chat.reply-style-explain-auto.v1';
+/** 新设备前几次打开「自定义」时自动展开回复风格的说明 */
+const STYLE_EXPLAIN_AUTO_TIMES = 2;
+
+/**
+ * 页面挂载时、领取上面的引导之后调用一次，只在没记过时写入。
+ * 新旧设备靠引导判断：这次才领到引导的是新设备，从 0 开始数；引导早领过的是老设备，直接记满，
+ * 老用户不会因为这次上线突然被展开说明。
+ */
+export function initReplyStyleExplainAuto(
+  isNewDevice: boolean,
+  storage: ReplyPreferenceStorage | null = getLocalStorage()
+): void {
+  if (!storage) return;
+  try {
+    if (storage.getItem(STYLE_EXPLAIN_AUTO_STORAGE_KEY) !== null) return;
+    storage.setItem(
+      STYLE_EXPLAIN_AUTO_STORAGE_KEY,
+      String(isNewDevice ? 0 : STYLE_EXPLAIN_AUTO_TIMES)
+    );
+  } catch {
+    // 存储不可用时不自动展开，下面的领取也会返回 false。
+  }
+}
+
+/** 每次打开「自定义」调用：还没满两次就记一次并返回 true（这次自动展开说明）。 */
+export function claimReplyStyleExplainAuto(
+  storage: ReplyPreferenceStorage | null = getLocalStorage()
+): boolean {
+  if (!storage) return false;
+  try {
+    const raw = storage.getItem(STYLE_EXPLAIN_AUTO_STORAGE_KEY);
+    if (raw === null) return false;
+    const used = Number(raw);
+    if (!Number.isInteger(used) || used < 0 || used >= STYLE_EXPLAIN_AUTO_TIMES) return false;
+    storage.setItem(STYLE_EXPLAIN_AUTO_STORAGE_KEY, String(used + 1));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** 纯展示偏好，不参与模型规则或服务端配置。 */
 export function readReplyDetailsDefaultOpen(): ReplyDetailsDefaultOpen {
   if (typeof window === 'undefined') return DEFAULT_REPLY_DETAILS_OPEN;

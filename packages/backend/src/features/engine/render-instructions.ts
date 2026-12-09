@@ -11,6 +11,7 @@
  */
 
 import {
+  MAX_CUSTOM_REPLY_STYLES,
   RICH_REPLY_PROTOCOL_INSTRUCTIONS,
   type ReplyStylePreferences,
   type UserGenerationConfig,
@@ -27,6 +28,34 @@ import { applyNarrativePerson, selectNarrativePerson } from './narrative-person.
 
 /** pref_custom_instructions 为空时注入模板的占位文案，与 bot 一致 */
 export const EMPTY_CUSTOM_INSTRUCTIONS = '暂无';
+
+/**
+ * 「用户手写要求」一段的内容：文风偏好在前，开着的自己加的回复风格依次在后，换行分隔。
+ * 只喂自己加的标签的具体要求原文，标签名只是界面上显示的字，不喂（可能只是截出来的前几个字）。
+ * 预设风格不在这里：它们的规则由运营配置的 marker 注入第五层，界面上的说明从不喂给模型。
+ */
+export function composeUserHandwrittenInstructions(
+  config: Pick<UserGenerationConfig, 'pref_custom_instructions' | 'custom_reply_styles'>
+): string {
+  const parts = [
+    config.pref_custom_instructions?.trim() ?? '',
+    ...(config.custom_reply_styles ?? [])
+      .filter((style) => style.enabled)
+      .slice(0, MAX_CUSTOM_REPLY_STYLES)
+      .map((style) => style.instructions.trim()),
+  ].filter((part) => part !== '');
+  return parts.length > 0 ? parts.join('\n') : EMPTY_CUSTOM_INSTRUCTIONS;
+}
+
+/** 本轮开着几个自己加的回复风格（只给日志用，不含内容）。 */
+export function countEnabledCustomReplyStyles(
+  config: Pick<UserGenerationConfig, 'custom_reply_styles'>
+): number {
+  return Math.min(
+    (config.custom_reply_styles ?? []).filter((style) => style.enabled).length,
+    MAX_CUSTOM_REPLY_STYLES
+  );
+}
 
 /**
  * 把用户选择的字数档位 id 翻成注入 {{WORD_COUNT}} 的文案。
@@ -129,8 +158,7 @@ export function renderPlatformInstructions(
     instructions.wordCountTiers
   );
 
-  const customInstructions =
-    userConfig.pref_custom_instructions?.trim() || EMPTY_CUSTOM_INSTRUCTIONS;
+  const customInstructions = composeUserHandwrittenInstructions(userConfig);
 
   // 先处理运营写的风格 marker、剧情模式、人称，最后才填用户自由文本，用户文本里的同名字符串不会被展开。
   let rendered = applyReplyStyles(

@@ -9,6 +9,7 @@ import { createGrowthPromptFixture } from './growth-prompts.js';
 import { createMessageCenterFixture } from './message-center.js';
 import { createNovelFixture, NOVEL_LOCKED, NOVEL_NOT_FOUND } from './novels.js';
 import { createChatToolsFixture } from './chat-tools.js';
+import { handleCustomReplyStyles } from './custom-reply-styles.js';
 import { createMemoryPanelFixture, MemoryPanelFailure } from './memory-panel.js';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -1946,6 +1947,20 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         if (method === 'PUT') favoriteIds.add(id);
         else favoriteIds.delete(id);
         ok(res, { favorite: { character_id: id, favorited: favoriteIds.has(id) } });
+        return;
+      }
+      const customStyleResult = handleCustomReplyStyles(method, path, body, data.generation.config);
+      if (customStyleResult) {
+        if (customStyleResult.status < 300) {
+          json(res, customStyleResult.status, { success: true, data: customStyleResult.data });
+        } else {
+          fail(
+            res,
+            customStyleResult.status,
+            customStyleResult.code ?? 'BAD_REQUEST',
+            customStyleResult.message ?? '请求无效'
+          );
+        }
         return;
       }
       if (path === '/api/v1/generation-config') {
