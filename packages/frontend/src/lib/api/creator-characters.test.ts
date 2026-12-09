@@ -47,6 +47,37 @@ describe('creator polish streaming', () => {
     expect(texts).toEqual(['海风', '海风吹过灯塔。']);
   });
 
+  it('asks for thinking only when shown, keeps it out of the text, and clears it on reset', async () => {
+    const line = (event: object) => `${JSON.stringify(event)}\n`;
+    const raw = [
+      line({ type: 'thinking', text: 'Planning ' }),
+      line({ type: 'thinking', text: 'the scene.' }),
+      line({ type: 'delta', text: '首发半段' }),
+      line({ type: 'reset' }),
+      line({ type: 'delta', text: '兜底重写。' }),
+      line({ type: 'done' }),
+    ].join('');
+    const fetchMock = vi.fn().mockResolvedValue(response([new TextEncoder().encode(raw)]));
+    vi.stubGlobal('fetch', fetchMock);
+    const { input, texts } = options();
+    const thoughts: string[] = [];
+    await expect(
+      streamCreatorPolish({ ...input, onThinking: (thinking) => thoughts.push(thinking) })
+    ).resolves.toBe('兜底重写。');
+    expect(String(fetchMock.mock.calls[0]![0])).toMatch(/\/api\/creator\/polish\?thinking=1$/);
+    expect(thoughts).toEqual(['Planning ', 'Planning the scene.', '']);
+    expect(texts).toEqual(['首发半段', '', '兜底重写。']);
+  });
+
+  it('does not ask for thinking when the caller cannot show it', async () => {
+    const raw = `${JSON.stringify({ type: 'delta', text: '正文' })}\n${JSON.stringify({ type: 'done' })}\n`;
+    const fetchMock = vi.fn().mockResolvedValue(response([new TextEncoder().encode(raw)]));
+    vi.stubGlobal('fetch', fetchMock);
+    const { input } = options();
+    await expect(streamCreatorPolish(input)).resolves.toBe('正文');
+    expect(String(fetchMock.mock.calls[0]![0])).toMatch(/\/api\/creator\/polish$/);
+  });
+
   it('keeps received text when the model reports truncation', async () => {
     const raw = `${JSON.stringify({ type: 'delta', text: '留下来的半段内容' })}\n${JSON.stringify({ type: 'error', message: '未完整完成，可采用已有内容' })}\n`;
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([new TextEncoder().encode(raw)])));

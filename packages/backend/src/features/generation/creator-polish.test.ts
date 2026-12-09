@@ -41,6 +41,8 @@ const input = {
 const encoder = new TextEncoder();
 const contentChunk = (content: string) =>
   `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`;
+const thinkingChunk = (reasoning_content: string) =>
+  `data: ${JSON.stringify({ choices: [{ delta: { reasoning_content } }] })}\n\n`;
 const finishChunk = (finish: string) =>
   `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: finish }] })}\n\n`;
 
@@ -76,6 +78,18 @@ function brokenAfter(content: string) {
   );
 }
 
+/** 先推一段思考，然后一直不出正文，直到请求被取消 */
+function thinksThenSilent(signal: AbortSignal) {
+  return new Response(
+    new ReadableStream({
+      start(controller) {
+        controller.enqueue(encoder.encode(thinkingChunk('Planning the scene')));
+        signal.addEventListener('abort', () => controller.error(signal.reason), { once: true });
+      },
+    })
+  );
+}
+
 /** 一直不出字，直到请求被取消 */
 function silent(signal: AbortSignal) {
   return new Response(
@@ -96,9 +110,14 @@ function route(replies: Record<string, Reply>) {
   });
 }
 
-async function run(signal = new AbortController().signal) {
+async function run(signal = new AbortController().signal, showThinking = false) {
   const events: CreatorPolishEvent[] = [];
-  const result = await streamCreatorPolish(input, signal, (event) => events.push(event));
+  const result = await streamCreatorPolish(
+    input,
+    signal,
+    (event) => events.push(event),
+    showThinking
+  );
   return { result, events, text: visibleText(events) };
 }
 
@@ -146,16 +165,35 @@ describe('creator polish transport and contracts', () => {
     expect(request.providers_blocked).toBeUndefined();
   });
 
-  it('does not count or show streamed reasoning as polish output', async () => {
-    const thinking = `data: ${JSON.stringify({ choices: [{ delta: { reasoning_content: '先想想' } }] })}\n\n`;
+  it('sends primary thinking separately before the text when the client asks for it', async () => {
     route({
       [PRIMARY]: new Response(
-        `${thinking}${contentChunk('正文开始。')}${finishChunk('stop')}data: [DONE]\n\n`
+        `${thinkingChunk('Planning the scene. ')}${thinkingChunk('Adding a hook.')}${contentChunk('正文开始。')}${thinkingChunk('late')}${finishChunk('stop')}data: [DONE]\n\n`
       ),
     });
-    const { result, text } = await run();
+    const { result, events, text } = await run(undefined, true);
     expect(result).toMatchObject({ completed: true, winner: 'primary' });
     expect(text).toBe('正文开始。');
+    // 正文开始后的思考不再转发，但计入字数
+    expect(events.filter((event) => event.type !== 'done')).toEqual([
+      { type: 'thinking', text: 'Planning the scene. ' },
+      { type: 'thinking', text: 'Adding a hook.' },
+      { type: 'delta', text: '正文开始。' },
+    ]);
+    expect(result.attempts[0]!.firstThinkingMs).not.toBeNull();
+    expect(result.attempts[0]!.thinkingChars).toBe('Planning the scene. Adding a hook.late'.length);
+  });
+
+  it('records thinking but sends no thinking events to clients that did not ask', async () => {
+    route({
+      [PRIMARY]: new Response(
+        `${thinkingChunk('Planning')}${contentChunk('正文开始。')}${finishChunk('stop')}data: [DONE]\n\n`
+      ),
+    });
+    const { result, events, text } = await run();
+    expect(text).toBe('正文开始。');
+    expect(events.some((event) => event.type === 'thinking')).toBe(false);
+    expect(result.attempts[0]).toMatchObject({ thinkingChars: 'Planning'.length });
   });
 
   it('preserves partial output when the model stops at the length limit', async () => {
@@ -223,6 +261,19 @@ describe('creator polish fallback', () => {
       trigger: 'first_token_timeout',
     });
     expect(result.attempts[0]).toMatchObject({ role: 'primary', end: 'race_lost' });
+    expect(text).toBe('兜底准时出字');
+  });
+
+  it('does not let primary thinking hold off the 20s fallback', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    route({ [PRIMARY]: thinksThenSilent, [FALLBACK]: sse('兜底准时出字', 'stop') });
+    const pending = run(undefined, true);
+    await vi.advanceTimersByTimeAsync(19_900);
+    expect(models()).toEqual([PRIMARY]);
+    await vi.advanceTimersByTimeAsync(200);
+    const { result, events, text } = await pending;
+    expect(result).toMatchObject({ winner: 'fallback', trigger: 'first_token_timeout' });
+    expect(events[0]).toEqual({ type: 'thinking', text: 'Planning the scene' });
     expect(text).toBe('兜底准时出字');
   });
 
