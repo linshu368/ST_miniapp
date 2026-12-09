@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { ChatThinking } from '@/components/chat/chat-thinking';
 import type { CharacterPolishSession } from './character-editor-polish';
 export type { CharacterPolishSession, CharacterPolishTarget } from './character-editor-polish';
 
@@ -183,6 +184,14 @@ export function CharacterPolishDialog({
             </button>
           )}
         </div>
+        {/* 一开始润色就显示（思考第一包要 5～15 秒才到），正文开始后自动收起；思考不进润色结果 */}
+        {loading || session.thinking ? (
+          <ChatThinking
+            text={session.thinking ?? ''}
+            streaming={loading}
+            content={session.result}
+          />
+        ) : null}
         {session.result || session.state === 'stopped' ? (
           <textarea
             aria-label="润色结果"

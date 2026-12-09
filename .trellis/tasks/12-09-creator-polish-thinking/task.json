@@ -1,0 +1,111 @@
+{
+  "id": "creator-polish-thinking",
+  "name": "creator-polish-thinking",
+  "title": "润色展示首发思考过程",
+  "description": "润色弹窗立刻显示仿对话的 thinking 条，首发思考摘要单独展示、不进正文；思考不算出字；日志加 firstThinkingMs/thinkingChars",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": "creation",
+  "package": "frontend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-09",
+  "completedAt": null,
+  "branch": "feat/creator-polish-thinking",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/src/api/creator-tools.ts",
+    "packages/backend/src/features/generation/stream-pass.ts",
+    "packages/backend/src/features/generation/creator-polish-race.ts",
+    "packages/backend/src/features/generation/creator-polish.ts",
+    "packages/backend/src/routes/creator-tools.ts",
+    "packages/frontend/src/lib/api/creator-characters.ts",
+    "packages/frontend/src/components/creation/use-character-editor-polish.ts",
+    "packages/frontend/src/components/creation/character-editor-polish.ts",
+    "packages/frontend/src/components/creation/character-editor-dialogs.tsx",
+    "packages/frontend/src/components/chat/chat-thinking.tsx"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "在既有润色流（NDJSON 事件）上加一种 thinking 事件和查询参数开关，复用对话的 ChatThinking 组件与 stream-pass 的思考回调，不新增模块"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "不改页面加载与接口首包；润色弹窗内多一个折叠条，思考文本只有约 1000 字、1～3 包，渲染开销可忽略。润色接口时长由后端 creator.polish.finished 与前端既有 creator.polish.* 指标观测"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": ["POST /api/creator/polish 增加首发思考转发与思考到达时间"],
+      "integration_points": [
+        "复用路由 creator-tools.ts 的 pino info creator.polish.finished：attempts[] 增加 firstThinkingMs、thinkingChars，顶层增加 showThinking",
+        "复用 warn creator.polish.failed"
+      ],
+      "events": [
+        {
+          "event": "creator.polish.finished",
+          "operation": "creator.polish",
+          "levels": ["info"],
+          "outcomes": ["succeeded", "failed", "interrupted", "cancelled"],
+          "fields": [
+            "target",
+            "completed",
+            "characters",
+            "durationMs",
+            "winner",
+            "fallbackTrigger",
+            "showThinking",
+            "attempts[].role",
+            "attempts[].model",
+            "attempts[].httpStatus",
+            "attempts[].firstTokenMs",
+            "attempts[].firstThinkingMs",
+            "attempts[].thinkingChars",
+            "attempts[].end"
+          ]
+        }
+      ],
+      "failure_paths": [
+        "思考一直不来（平台卡住）：前端只显示转圈，20s 后照旧起兜底，firstThinkingMs=null",
+        "正文开始后又来思考：不转发，只计入 thinkingChars",
+        "出字后断流重写：reset 事件同时清空前端思考",
+        "客户端没带 ?thinking=1：不发 thinking 事件，日志照记"
+      ],
+      "correlation": "Fastify reqId 贯穿 creator.polish.finished / failed",
+      "redaction": "不记思考原文、草稿、正文、key；只记毫秒数、字数与枚举",
+      "alerting": "不新增告警；上线后按首发 firstThinkingMs 分布人工复查",
+      "verification": [
+        "DATABASE_URL=… pnpm --filter backend exec vitest run src/features/generation/",
+        "pnpm --filter frontend exec vitest run src/lib/api/creator-characters.test.ts",
+        "pnpm lint:complexity 与 pnpm lint:backend-logging",
+        "上线后 Railway 查 creator.polish.finished 的 attempts[].firstThinkingMs"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": ["creation"],
+      "affected_routes": ["creation"],
+      "affected_features": ["creation.polish"],
+      "identity_constraints": "无身份约束；沿用润色接口现有鉴权与限流",
+      "notes": "用户 12-09 确认两端一致"
+    }
+  }
+}
