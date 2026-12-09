@@ -11,6 +11,7 @@ import {
 } from './character-editor-draft';
 import { documentLength, parseCreatorDocument } from './character-editor-import';
 import { parseCharacterPolishCandidates } from './character-editor-polish';
+import { addTags, normalizeTag, tagSuggestions } from './character-editor-tags';
 
 describe('creator IDs on older WebViews', () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -201,5 +202,34 @@ describe('wish source through local draft recovery and cover return', () => {
     expect(
       parseStoredCharacterDraft({ ...stored, sourceWishId: '../private' }, scope)?.sourceWishId
     ).toBeNull();
+  });
+});
+
+describe('creator custom tags', () => {
+  it('cleans input, keeps at most 8 characters and does not split emoji', () => {
+    expect(normalizeTag('  ##  霸道 总裁 ')).toBe('霸道 总裁');
+    expect(normalizeTag('超长的标签名字测试一下')).toBe('超长的标签名字测');
+    expect(normalizeTag('猫猫😺😺😺😺😺😺😺')).toBe('猫猫😺😺😺😺😺😺');
+  });
+
+  it('splits pasted lists, reuses presets case-insensitively and skips duplicates', () => {
+    expect(addTags(['纯爱'], '校园，人妻、黑丝;ntr,纯爱, 校园 ')).toEqual([
+      '纯爱',
+      '校园',
+      '人妻',
+      '黑丝',
+      'NTR',
+    ]);
+  });
+
+  it('stops at the 10-tag limit', () => {
+    const nine = ['一', '二', '三', '四', '五', '六', '七', '八', '九'];
+    expect(addTags(nine, '十，十一')).toEqual([...nine, '十']);
+  });
+
+  it('suggests common tags when empty and filters presets plus common tags by query', () => {
+    expect(tagSuggestions('', [])).toHaveLength(10);
+    expect(tagSuggestions('御', [])).toContain('御姐');
+    expect(tagSuggestions('古风', ['古风'])).toEqual(['古风历史', '仙侠古风']);
   });
 });
