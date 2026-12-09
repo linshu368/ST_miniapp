@@ -18,6 +18,12 @@ import { runStreamPass } from './stream-pass.js';
 import { involvesMinor, recentDialogue } from './stream-recovery.js';
 import type { GenerationLogger, GenerationRequest } from './types.js';
 
+/**
+ * 12-09 用户定停掉：分组对比的样本已够，续跑的首发照常扣费（占 apipaths 首发扣费 41%–77%）。
+ * 关掉后输掉的首发在出字前就取消，apipaths 不收费。要再攒样本时改回 true。
+ */
+export const SHADOW_PRIMARY_ENABLED: boolean = false;
+
 /** 从首发派发起算，影子最多跑 60 秒 */
 export const SHADOW_CAP_MS = 60_000;
 
