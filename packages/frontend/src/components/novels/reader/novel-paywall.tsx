@@ -177,9 +177,7 @@ export function NovelPaywallDialog({
           <HelpButton label="星尘解锁" open={help} onToggle={() => setHelp((v) => !v)} />
         </div>
         {help ? (
-          <p className="text-[11px] leading-relaxed text-muted-foreground">
-            买下这一本，永久可读；先扣专项星尘
-          </p>
+          <p className="text-[11px] leading-relaxed text-muted-foreground">买下这一本，永久可读</p>
         ) : null}
         <button
           type="button"

@@ -47,7 +47,6 @@ import {
 } from '@/lib/recharge-redirect';
 import { feedbackAfterPaint, startAction } from '@/lib/perf/action-tracker';
 import { getMetricDimensions } from '@/lib/perf/env-tags';
-import { MAIN_WALLET_NOTICE } from '@/lib/vip/presentation';
 import {
   appendMessageThinking,
   clearMessageThinking,
@@ -427,9 +426,6 @@ export function useConversationTurn({
           restoreDraft(input);
           return;
         case 'MAIN_CREDITS_INSUFFICIENT':
-          setStreamError(MAIN_WALLET_NOTICE);
-          restoreDraft(input);
-          return;
         case 'TOTAL_CREDITS_INSUFFICIENT':
           void redirectToRecharge(router, {
             returnTo,

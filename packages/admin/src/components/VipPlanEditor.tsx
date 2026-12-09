@@ -80,20 +80,24 @@ export function PlanEditor(props: {
             }
           }}
         />
-        <Typography.Text>赠送星尘（旧专项字段，现发放进通用）</Typography.Text>
-        <InputNumber
-          min={0}
-          max={VIP_PLAN_BONUS_CREDITS_MAX}
-          precision={0}
-          disabled={props.disabled}
-          value={props.value.bonus_credits}
-          onChange={(next) => {
-            if (typeof next === 'number') {
-              props.onChange(withPlanPatch(props.value, { bonus_credits: next }));
-            }
-          }}
-        />
-        <Typography.Text>赠送通用星尘</Typography.Text>
+        {props.value.bonus_credits > 0 ? (
+          <>
+            <Typography.Text>赠送星尘（旧字段，与下一项相加发放；清零后隐藏）</Typography.Text>
+            <InputNumber
+              min={0}
+              max={VIP_PLAN_BONUS_CREDITS_MAX}
+              precision={0}
+              disabled={props.disabled}
+              value={props.value.bonus_credits}
+              onChange={(next) => {
+                if (typeof next === 'number') {
+                  props.onChange(withPlanPatch(props.value, { bonus_credits: next }));
+                }
+              }}
+            />
+          </>
+        ) : null}
+        <Typography.Text>赠送星尘</Typography.Text>
         <InputNumber
           min={0}
           max={VIP_PLAN_BONUS_CREDITS_MAX}
@@ -122,28 +126,30 @@ export function CheckinRewardEditor({
   const checkin = splitVipCheckinReward(value);
   return (
     <Space direction="vertical">
-      {(['bonus_credits', 'main_credits'] as const).map((key) => (
-        <div key={key}>
-          <Typography.Text>
-            {key === 'bonus_credits'
-              ? 'VIP 每日签到星尘（旧专项字段，现发放进通用）'
-              : 'VIP 每日签到通用星尘'}
-          </Typography.Text>
-          <div>
-            <InputNumber
-              min={0}
-              max={VIP_CHECKIN_FIXED_CREDITS_MAX}
-              precision={0}
-              disabled={disabled}
-              value={checkin[key]}
-              addonAfter="星尘"
-              onChange={(next) => {
-                if (typeof next === 'number') onChange({ ...checkin, [key]: next });
-              }}
-            />
+      {(['bonus_credits', 'main_credits'] as const)
+        .filter((key) => key === 'main_credits' || checkin.bonus_credits > 0)
+        .map((key) => (
+          <div key={key}>
+            <Typography.Text>
+              {key === 'bonus_credits'
+                ? 'VIP 每日签到星尘（旧字段，与下一项相加发放；清零后隐藏）'
+                : 'VIP 每日签到星尘'}
+            </Typography.Text>
+            <div>
+              <InputNumber
+                min={0}
+                max={VIP_CHECKIN_FIXED_CREDITS_MAX}
+                precision={0}
+                disabled={disabled}
+                value={checkin[key]}
+                addonAfter="星尘"
+                onChange={(next) => {
+                  if (typeof next === 'number') onChange({ ...checkin, [key]: next });
+                }}
+              />
+            </div>
           </div>
-        </div>
-      ))}
+        ))}
     </Space>
   );
 }

@@ -1,5 +1,19 @@
 > **验证脚本的保留期（2026-11-30 起）**：每份迁移的验证脚本只用于执行前验证。迁移在生产执行满 7 天、且没有其他脚本依赖后删除，下文"验证："里的路径可能已不在仓库，按 Git 历史取回（`git log --all -- scripts/test-xxx.sh`）。11-30 首次清理删除了 72 个文件。哪些到期可删：先导出生产账本（`SELECT filename, applied_at::date FROM supabase_migrations.repo_migrations ORDER BY 1;`，每行"文件名 日期"），再跑 `pnpm migrations:stale-tests --applied <导出文件>`（只列不删，`--json` 看每个保留原因）。
 
+# 2026-12-09 老专项余额全部并入通用（本地 PG17 验证，生产函数原文已核对）
+
+`20261209_merge_bonus_into_main.sql`：接上一条，用户追加"老用户的星尘也全部转通用，去掉所有专项的说法"。不加表、不加列：
+
+- `wallet_ledger_entry_type_check` 追加 `bonus_merge`（保持 NOT VALID）。
+- `billing.refund_wallet_debit`：退款一律退回通用（流水、`wallet_refunds` 都记 main）；对话与视频退款都经它。锚点替换。
+- `billing.reconcile_llm_usage`：多扣返还一律退回通用。锚点替换。
+- 进行中对话的专项预留（`usage_charges.reserved_bonus_credits`）转为通用预留，数额不变。
+- 专项 > 0 的钱包：专项全部转入通用，每人一条 `bonus_merge` 流水（amount = 转入数，main +、bonus −，`reference_type = bonus_merge`）；不改 `updated_at`，总额不变。
+- 之后专项恒为 0；扣费函数里「专项优先」的分支自然不再生效，不改。
+- 事务开头以 EXCLUSIVE 锁住 `user_wallets` 与 `usage_charges`（普通读不受影响），`lock_timeout` 5s，拿不到锁整份回滚、重跑即可。可重复执行。**执行顺序：TEST → 生产**，接口不变，前后端发布前后都可执行。
+
+验证：`bash scripts/test-merge-bonus-into-main-migration.sh`（底座 = 生产表结构 + 迁移前 7 个函数原文，md5 与生产一致；先确认迁移前退款回专项；表被占用时迁移超时且不留半截；连跑两遍不多记；逐人总额不变、专项清零、只给原专项持有人记一条流水；进行中对话的预留仍护住且结算扣通用；迁移前扣了专项的单子退款全回通用且幂等；多扣返还回通用；原专项现在标准/旗舰也能用；函数与生产不符时整份回滚）。回滚：两个函数用 `fixtures/merge_bonus_into_main_baseline.sql` 里的原文重建；已并入的余额不转回（确需时按 `bonus_merge` 流水逐人反向）。
+
 # 2026-12-09 赠送星尘全部进通用钱包（本地 PG17 验证，生产函数原文已核对）
 
 `20261209_gifts_to_main_wallet.sql`：用户 12-09 决定不再要专项星尘，之后所有赠送都进通用钱包，数额不变。只改 5 个函数，签名、权限、调用方不变，不加表、不加列：
