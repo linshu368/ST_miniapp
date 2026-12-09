@@ -15,12 +15,12 @@ export function paymentSuccessNotice(order: {
     const days = order.vip_duration_days ?? 0;
     const bonus = order.vip_bonus_credits ?? 0;
     const main = order.vip_bonus_main_credits ?? 0;
-    const bonusText =
-      main > 0
-        ? `，${bonus} 专项星尘和 ${main} 通用星尘已到账`
-        : bonus > 0
-          ? `，${bonus} 专项星尘已到账`
-          : '';
+    // 为 0 的那一项不写，免得出现「0 专项星尘」
+    const parts = [
+      ...(bonus > 0 ? [`${bonus} 专项星尘`] : []),
+      ...(main > 0 ? [`${main} 通用星尘`] : []),
+    ];
+    const bonusText = parts.length > 0 ? `，${parts.join('和 ')}已到账` : '';
     return {
       title: `VIP ${label}已生效`,
       body: `订单 ${order.id} 已完成，会员已顺延 ${days} 天${bonusText}。`,

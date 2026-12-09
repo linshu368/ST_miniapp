@@ -121,7 +121,9 @@ export function VipDailyBenefits({
             <span className="ml-0.5 whitespace-nowrap text-[9px] font-medium">星尘/天</span>
           </p>
           <p className="mt-1 text-[10px] text-muted-foreground">
-            {benefits && (benefits.checkin_main_credits ?? 0) > 0
+            {benefits &&
+            (benefits.checkin_main_credits ?? 0) > 0 &&
+            (benefits.checkin_bonus_credits ?? 0) > 0
               ? `${formatNumber(benefits.checkin_bonus_credits ?? 0)} 专项＋${formatNumber(benefits.checkin_main_credits ?? 0)} 通用`
               : '每日签到奖励'}
           </p>

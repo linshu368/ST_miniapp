@@ -315,6 +315,16 @@ describe('check-in, model switch, and billing codes', () => {
       checkinRewardLines({ reward_credits: 60, base_reward_credits: 60, vip_reward_credits: 0 })
     ).toEqual(['签到 +60 星尘']);
     expect(checkinRewardLines({ reward_credits: 40 })).toEqual(['星尘 +40 已到账。']);
+    expect(
+      checkinRewardLines({ reward_credits: 150, main_reward_credits: 150, bonus_reward_credits: 0 })
+    ).toEqual(['通用星尘 +150']);
+    expect(
+      checkinRewardLines({
+        reward_credits: 150,
+        main_reward_credits: 50,
+        bonus_reward_credits: 100,
+      })
+    ).toEqual(['专项星尘 +100', '通用星尘 +50']);
   });
 
   it('tells the user the next reply uses the new model while one is generating', () => {
@@ -349,6 +359,16 @@ describe('notifications, orders, and advanced image entry', () => {
         vip_bonus_credits: 3000,
       })
     ).toBe('31 天会员 · 赠送 3,000 专项星尘');
+    expect(
+      orderBenefitLabel({
+        product_type: 'vip',
+        credits_amount: 0,
+        bonus_credits: 0,
+        vip_duration_days: 31,
+        vip_bonus_credits: 0,
+        vip_bonus_main_credits: 3000,
+      })
+    ).toBe('31 天会员 · 赠送 3,000 通用星尘');
     expect(
       orderBenefitLabel({
         product_type: 'credits',
