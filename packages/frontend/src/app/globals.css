@@ -49,6 +49,8 @@
     --overlay: rgb(46 28 40 / 0.4);
     /* 剧情模式两端颜色只有色相不同，昼夜只换明度。 */
     --drive-lightness: 36%;
+    /* 回复风格标签：取剧情模式「角色来带」那一端的玫瑰色，和「自定义」的金色分开。 */
+    --reply-style: 330 52% 36%;
 
     /* 礼券打孔露出的遮罩色，跟着整页走；礼券自己包了 .dark，所以不放进 .dark。 */
     --scrim-notch: #0f0d0e;
@@ -108,6 +110,7 @@
     --surface-2: #222024;
     --overlay: hsl(var(--background) / 0.7);
     --drive-lightness: 70%;
+    --reply-style: 330 52% 70%;
   }
 }
 

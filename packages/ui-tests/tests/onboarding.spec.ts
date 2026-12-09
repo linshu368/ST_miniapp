@@ -26,7 +26,8 @@ test('@onboarding @layout 新人先开聊，再看编辑与分支；返回能找
   await page.waitForURL(/\/chat\//);
   await expect(page.getByText('说一句话，或写下你想做的事')).toBeVisible();
   const preferences = page.getByRole('region', { name: '回复偏好', exact: true });
-  const togglePreferences = preferences.locator('button[aria-expanded]');
+  // 抽屉里还有 ? 和「＋」也带 aria-expanded；第一个是标题行（与新手引导的定位一致）
+  const togglePreferences = preferences.locator('button[aria-expanded]').first();
   await page.getByRole('button', { name: '展开回复偏好', exact: true }).click();
   await expect(togglePreferences).toHaveAttribute('aria-expanded', 'true');
   await expectMobileLayout(page);
