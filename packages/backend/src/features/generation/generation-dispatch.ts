@@ -17,7 +17,11 @@ import {
   type TransportModel,
 } from './first-token-fallback.js';
 import { buildUpstreamBody } from './generation-body.js';
-import { learnSurplusReasoningRejection, surplusReasoningBody } from './surplus-reasoning.js';
+import {
+  learnSurplusReasoningRejection,
+  surplusReasoningBody,
+  surplusThinkingEnabled,
+} from './surplus-reasoning.js';
 import { revealsReasoning } from './reasoning-display.js';
 import { forwardSurplusCall } from './surplus-call-transport.js';
 import { forwardRelayCall } from './relay-call-transport.js';
@@ -123,7 +127,10 @@ function createForward(input: DispatchInput) {
       ...(actualRequest.model.provider === 'surplus'
         ? surplusReasoningBody(
             isFallback ? prepared.fallbackSurplusReasoning : prepared.surplusReasoning,
-            actualRequest.thinkingEnabled ?? true,
+            surplusThinkingEnabled(
+              actualRequest.model.providerModelId,
+              actualRequest.thinkingEnabled ?? true
+            ),
             surplusRouteProvider(surplusRoute)
           )
         : {}),
