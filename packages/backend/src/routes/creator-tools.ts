@@ -15,6 +15,7 @@ import { requireProductAuth } from '../middleware/product-auth.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { createCreatorCoverAsset, getCreatorCoverAsset } from '../features/creator/covers.js';
 import { streamCreatorPolish, polishErrorMessage } from '../features/generation/creator-polish.js';
+import { polishAttemptLogFields } from '../features/generation/creator-polish-race.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -167,8 +168,8 @@ export default async function creatorToolsRoutes(app: FastifyInstance) {
             winner: result.winner,
             fallbackTrigger: result.trigger,
             showThinking,
-            // 含每一路的 firstThinkingMs / thinkingChars：看首发思考几秒到达
-            attempts: result.attempts,
+            // 每一路（primary/fallback/rewrite）的首字、思考到达、结局拍平成顶层字段：safe-log 会丢掉对象数组
+            ...polishAttemptLogFields(result),
           },
           'Creator polish finished'
         );

@@ -9,7 +9,7 @@ import {
  * 润色首发（apipaths 模型名）。创作审核 creator-review.ts 也引用它、但走 OpenRouter：
  * 审核目前没启用，用户 12-08 定先不拆；重新启用审核前必须先拆开，否则审核会拿 apipaths 模型名调 OpenRouter。
  */
-export const MODEL_ID = 'gemini-4-hydrogen-low';
+export const MODEL_ID = 'gemini-4-hydrogen';
 /** 润色兜底（OpenRouter）：首发出字前失败或出字后断流时用 */
 export const POLISH_FALLBACK_MODEL_ID = 'deepseek/deepseek-v4-flash';
 export const MODULE_PROMPTS: Record<PolishTarget, string> = {
