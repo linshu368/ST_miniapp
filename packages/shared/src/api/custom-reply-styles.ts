@@ -40,12 +40,15 @@ export const CustomReplyStyleSchema = z
 export type CustomReplyStyle = z.infer<typeof CustomReplyStyleSchema>;
 
 /**
- * 标签名不填时取具体要求的开头：折叠空白，取前 5 个字，去掉末尾的标点和空白。
- * 服务端以它为准落库；前端用同一个函数预览。
+ * 标签名不填时取具体要求的开头：折叠空白，到第一个断句标点为止，最多 5 个字，去掉末尾的标点和空白
+ * （「慢一点，第 4 条」→「慢一点」，不截成「慢一点，第」）。服务端以它为准落库。
  */
 export function deriveCustomReplyStyleName(instructions: string): string {
   const compact = instructions.replace(/\s+/g, ' ').trim();
-  const head = Array.from(compact).slice(0, CUSTOM_REPLY_STYLE_NAME_MAX).join('');
+  const clause = compact.split(/[，。！？；：、,.!?;:\n]/u).find((part) => part.trim() !== '');
+  const head = Array.from((clause ?? compact).trim())
+    .slice(0, CUSTOM_REPLY_STYLE_NAME_MAX)
+    .join('');
   return head.replace(/[\s\p{P}\p{S}]+$/u, '') || head.trim();
 }
 
