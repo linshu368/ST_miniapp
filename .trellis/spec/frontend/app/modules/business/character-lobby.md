@@ -147,3 +147,7 @@ Implementation and verification: `docs/mobile-performance-round2.md`, `.trellis/
 `created-characters.tsx` 的卡片拆成 `CreatedCharacterCard`；封面右上角「⋯」（44px 触区、28px 半透明圆，不用 backdrop-blur）直接打开 `DeleteCreatedCharacterSheet` 确认框，红色「确认删除」，失败在框内提示且卡片保留。`useDeleteCreatorCharacterMutation` 成功后立即从列表缓存移除、删详情缓存，并让列表/大厅/收藏缓存失效。本地草稿不加删除。`@creator` 用例「我的创作封面⋯删除」覆盖入口、确认、移除和删后 404。
 
 2026-11-24 第二轮：封面 ⋯ 去掉；卡片底部「可见性」换成横三点 ⋯，打开 `ManageCreatedCharacterSheet`（设为私密/公开、删除角色、取消），可见性与删除仍走原确认框；三个面板集中在 `created-character-sheets.tsx`。`@creator` 用例「⋯管理」覆盖公开→删除连续切换与草稿卡只有删除。
+
+## 创作自定义标签（2026-12-09）
+
+创作页「标签」：19 个预设照旧一组（`TAGS`）；预设下面单独一行放作者自己写的标签（选中态带 ×）和虚线「＋ 自定义」，点了原地变成输入框，下方横滑联想（`TAG_SUGGESTIONS`，官方卡高频标签静态表）。规则在 `character-editor-tags.ts`：去开头 #、≤8 字（按字符截）、与预设同名不分大小写时用预设原写法、去重、总数仍 ≤10；回车/逗号/顿号/分号/粘贴一串都能加，输入法拼字中的回车不算，失焦把写了一半的字加上，Esc 放弃。shared 契约与后端不变（每个标签 ≤40 字），AI 审核本就包含标签。标签 fieldset 需 `min-w-0`，否则横滑联想会把整页撑宽。验收：`pnpm test:ui --grep @creator-tags`。
