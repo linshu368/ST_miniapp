@@ -32,6 +32,7 @@ import type { RequestLogger } from '../../lib/logger.js';
 import type { fetchModelCatalogSnapshot } from '../../platform/model-tiers.js';
 import {
   buildPrompt,
+  countEnabledCustomReplyStyles,
   selectDriveRules,
   selectNarrativePerson,
   type EngineCharacter,
@@ -202,6 +203,7 @@ export async function runConversationTurn(
       slotModes: turn.slotModes,
       driveMode,
       narrativePerson,
+      customReplyStyles: countEnabledCustomReplyStyles(userConfig),
     },
     '已使用持久化的平台规则槽位模式'
   );

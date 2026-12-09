@@ -73,6 +73,7 @@ export * from './status-bar';
 export * from './memory-bar';
 export * from './telemetry/sanitize';
 export * from './api/reply-style-options';
+export * from './api/custom-reply-styles';
 export * from './api/drive-modes';
 export * from './api/narrative-person';
 export * from './api/usage-time';
