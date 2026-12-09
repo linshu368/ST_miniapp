@@ -87,7 +87,7 @@ const preparation = vi.hoisted(() => ({
 }));
 vi.mock('./creator-billing.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./creator-billing.js')>()),
-  getCharacterCreatorOwner: vi.fn(async () => null),
+  getCharacterCreator: vi.fn(async () => null),
 }));
 const telemetry = vi.hoisted(() => ({
   chat: vi.fn(),

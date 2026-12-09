@@ -5,7 +5,7 @@ import {
   getProviderRoutingConfig,
 } from '../../platform/provider-routing.js';
 import { readVipStrategy } from '../../platform/vip-strategy.js';
-import { getCharacterCreatorOwner } from './creator-billing.js';
+import { getCharacterCreator, isCreatorSelfDiscount } from './creator-billing.js';
 import { resolveBillingPlan, checkWalletBalance } from './precheck.js';
 import type { ResolvedModel, GenerationLogger, GenerationPreparation } from './types.js';
 import { getSurplusReasoningParameters } from './surplus-reasoning.js';
@@ -29,14 +29,14 @@ export function prepareGeneration(input: {
   const independent = Promise.all([
     getPricingConfig(),
     readVipStrategy(),
-    getCharacterCreatorOwner(input.characterId),
+    getCharacterCreator(input.characterId),
   ]);
   const transport = Promise.resolve(input.model).then((model) =>
     resolveTransport(model, input.useFallback, routingConfig)
   );
   const work = Promise.all([independent, transport]).then(
     ([
-      [pricing, vipStrategy, creatorUserId],
+      [pricing, vipStrategy, creator],
       {
         model,
         selectedBilling,
@@ -60,11 +60,12 @@ export function prepareGeneration(input: {
           entitlement: model.entitlement,
           discountRate: vipStrategy.discountRate,
           discountConfigVersion: vipStrategy.discountVersion,
-          ...(creatorUserId && input.characterId
+          ...(creator && input.characterId
             ? {
                 creator: {
                   characterId: input.characterId,
-                  creatorUserId,
+                  creatorUserId: creator.ownerUserId,
+                  selfDiscount: isCreatorSelfDiscount(creator, userId),
                   payerUserId: userId,
                 },
               }
@@ -94,7 +95,7 @@ export function prepareGeneration(input: {
         vipStrategy,
         routingModelIds,
         routingPreferences,
-        creatorUserId,
+        creator,
         surplusReasoning,
         fallbackSurplusReasoning,
         ...(surplusRoute ? { surplusRoute } : {}),

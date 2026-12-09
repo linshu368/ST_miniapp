@@ -2,20 +2,60 @@ import { untilAborted } from '../../lib/abort.js';
 import { prisma } from '../../lib/db.js';
 import type { CreatorRewardSnapshot } from '../../infrastructure/repositories/ConversationHistoryRepository.js';
 
-/** Author identity is independent of publication/review state. Missing schema is an error. */
-export async function getCharacterCreatorOwner(characterId: string | null): Promise<string | null> {
+export interface CharacterCreator {
+  ownerUserId: string;
+  /**
+   * 在大厅能看到：与 discoverableCharacterWhere / SQL can_discover_character 同口径。
+   * 作者自用折扣只给这种卡；公开卡更新待审时大厅仍挂旧版，照样算。
+   */
+  discoverable: boolean;
+}
+
+/** 作者身份本身与公开、审核状态无关（创作奖励照常按作者算）；只有自用折扣看 discoverable。 */
+export async function getCharacterCreator(
+  characterId: string | null
+): Promise<CharacterCreator | null> {
   if (!characterId) return null;
   // 每轮付费对话的计费准备都要读：走直连，不受 Cloudflare 链路劣化影响（见 lib/db.ts）。
   const data = await untilAborted(
     prisma.characterCreation.findUnique({
       where: { character_id: characterId },
-      select: { owner_user_id: true },
+      select: {
+        owner_user_id: true,
+        state: true,
+        visibility: true,
+        approved_revision: true,
+        character: { select: { listing: { select: { enabled: true, archived_at: true } } } },
+      },
     }),
     AbortSignal.timeout(5_000)
   ).catch((error: unknown) => {
     throw new Error('Unable to resolve character creator', { cause: error });
   });
-  return data?.owner_user_id ?? null;
+  if (!data) return null;
+  const listing = data.character.listing;
+  return {
+    ownerUserId: data.owner_user_id,
+    discoverable:
+      data.state === 'ready' &&
+      data.visibility === 'public' &&
+      data.approved_revision !== null &&
+      listing?.enabled === true &&
+      listing.archived_at === null,
+  };
+}
+
+/** Author identity is independent of publication/review state. Missing schema is an error. */
+export async function getCharacterCreatorOwner(characterId: string | null): Promise<string | null> {
+  return (await getCharacterCreator(characterId))?.ownerUserId ?? null;
+}
+
+/** 作者自用折扣：本人用自己的卡，且这张卡在大厅公开。私密卡不给（VIP 折扣照常）。 */
+export function isCreatorSelfDiscount(
+  creator: CharacterCreator | null,
+  payerUserId: string
+): boolean {
+  return creator !== null && creator.ownerUserId === payerUserId && creator.discoverable;
 }
 
 export function creatorRewardSnapshot(
