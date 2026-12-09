@@ -11,7 +11,7 @@ import type { StreamEnd } from './call-ledger.js';
 
 /**
  * 首发多久没出正文就启动兜底（用户 12-08 定）：Hydrogen 思考关不掉，apipaths hydrogen-low 用真实提示词
- * 本机实测正文首字 P50 13.5 秒、最慢 22 秒，思考不算出字（润色不展示思考）。
+ * 本机实测正文首字 P50 13.5 秒、最慢 22 秒。思考不算出字：它只单独展示给用户看（见 onThinking），不撤时限。
  */
 export const POLISH_PRIMARY_FIRST_TOKEN_MS = 20_000;
 /** 兜底从启动起多久没出字就放弃；首发的出字总时限 = 20 + 15 秒 */
@@ -45,6 +45,10 @@ export interface PolishAttemptReport {
   httpStatus: number | null;
   /** 从这一路派发到出字（过了拒答检查）的毫秒数；没出字为 null */
   firstTokenMs: number | null;
+  /** 从这一路派发到第一包思考的毫秒数；没有思考为 null */
+  firstThinkingMs: number | null;
+  /** 这一路收到的思考字数（包括正文开始后没有转发的） */
+  thinkingChars: number;
   end: PolishAttemptEnd | null;
   refused: boolean;
   maxGapMs: number | null;
@@ -81,6 +85,8 @@ interface RaceContext {
   refusal: RefusalRule | null;
   signal: AbortSignal;
   deliver(text: string): void;
+  /** 某一路收到思考：记到这一路的报告里，正文开始前转发给前端 */
+  onThinking(attempt: Attempt, text: string): void;
   /** 某一路过了拒答检查、可以交付 */
   onClaim(attempt: Attempt): boolean;
 }
@@ -95,6 +101,8 @@ function startAttempt(leg: PolishLeg, firstTokenMs: number, ctx: RaceContext): A
       model: leg.model,
       httpStatus: null,
       firstTokenMs: null,
+      firstThinkingMs: null,
+      thinkingChars: 0,
       end: null,
       refused: false,
       maxGapMs: null,
@@ -166,6 +174,8 @@ async function readAttempt(attempt: Attempt, ctx: RaceContext): Promise<StreamEn
       if (received > POLISH_OUTPUT_CAP_CHARS) cap.abort();
       onAttemptContent(attempt, text, ctx);
     },
+    onReasoning: (text) => ctx.onThinking(attempt, text),
+    reasoningCountsAsOutput: false,
     stallMs: POLISH_STALL_MS,
     // 拒答由本文件自己判（要在交付前判），这里不再判
     refusal: null,
@@ -252,15 +262,27 @@ export async function runPolishRace(input: {
   signal: AbortSignal;
   onDelta(text: string): void;
   onReset(): void;
+  /** 传了才把思考转发给前端；不传也照样在报告里记思考到达时间和字数 */
+  onThinking?: (text: string) => void;
 }): Promise<PolishRaceResult> {
   let characters = 0;
+  /** 正文开始后不再转发思考（前端此时已收起思考条），重写时也不再转发 */
+  let contentStarted = false;
   const ctx = {
     refusal: input.refusal,
     signal: input.signal,
     deliver: (text: string) => {
       if (!text) return;
+      contentStarted = true;
       characters += text.length;
       input.onDelta(text);
+    },
+    onThinking: (attempt: Attempt, text: string) => {
+      if (!text) return;
+      attempt.report.firstThinkingMs ??= Math.round(performance.now() - attempt.startedAt);
+      attempt.report.thinkingChars += text.length;
+      if (!contentStarted && !attempt.abort.signal.aborted && !input.signal.aborted)
+        input.onThinking?.(text);
     },
   };
   const state: { trigger: PolishFallbackTrigger | null; attempts: Attempt[] } = {
