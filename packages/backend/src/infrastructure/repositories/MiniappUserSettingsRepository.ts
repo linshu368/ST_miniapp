@@ -38,6 +38,7 @@ import {
   type UserPreferencesRow,
 } from './user-settings-model.js';
 import { UserProfileRepository } from './UserProfileRepository.js';
+import { UserReplyStylesRepository } from './UserReplyStylesRepository.js';
 
 export { type MiniappUserSettingsRow, toUserSettings } from './user-settings-model.js';
 
@@ -49,6 +50,7 @@ const GENERATION_PREFERENCE_COLUMNS =
 export class MiniappUserSettingsRepository {
   private readonly db = getDomainDb('app_core');
   private readonly profiles = new UserProfileRepository();
+  private readonly replyStyles = new UserReplyStylesRepository();
 
   /**
    * 刷新 TG 资料并确保偏好行存在，返回资料 + 偏好。
@@ -198,12 +200,16 @@ export class MiniappUserSettingsRepository {
     instructionPromise?: Promise<PlatformInstructionsSnapshot>
   ): Promise<UserGenerationConfig> {
     // 每轮对话准备阶段都要读：走直连，不受 Cloudflare 链路劣化影响（见 lib/db.ts）。
-    const [rows, instructions] = await Promise.all([
+    // 自己加的回复风格与偏好并行读，不加串行等待；任一失败整体失败，不静默丢掉用户写的要求。
+    const [rows, customReplyStyles, instructions] = await Promise.all([
       queryRestShapedRows<UserPreferencesRow>(
         Prisma.sql`select ${Prisma.raw(GENERATION_PREFERENCE_COLUMNS)}
           from app_core.user_preferences where user_id = ${userId}::uuid`,
         AbortSignal.timeout(5_000)
       ).catch((error: unknown) => {
+        throw new Error(`查询用户生成配置失败：${(error as Error).message}`, { cause: error });
+      }),
+      this.replyStyles.listActive(userId).catch((error: unknown) => {
         throw new Error(`查询用户生成配置失败：${(error as Error).message}`, { cause: error });
       }),
       instructionPromise ?? fetchPlatformInstructions(),
@@ -248,6 +254,7 @@ export class MiniappUserSettingsRepository {
         )?.id ?? null,
       pref_story_name: row?.pref_story_name ?? null,
       pref_custom_instructions: row?.pref_custom_instructions ?? null,
+      custom_reply_styles: customReplyStyles,
     };
     return config;
   }

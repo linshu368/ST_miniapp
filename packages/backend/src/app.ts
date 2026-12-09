@@ -52,6 +52,7 @@ import characterRoutes from './routes/characters.js';
 import chatFeedbackRoutes from './routes/chat-feedback.js';
 import communityRoutes from './routes/community.js';
 import conversationRoutes from './routes/conversations.js';
+import customReplyStyleRoutes from './routes/custom-reply-styles.js';
 import creatorAnalyticsRoutes from './routes/creator-analytics.js';
 import creatorCharacterRoutes from './routes/creator-characters.js';
 import creatorToolsRoutes from './routes/creator-tools.js';
@@ -192,6 +193,7 @@ async function registerApplicationRoutes(app: Awaited<ReturnType<typeof Fastify>
   await app.register(modelsRoutes);
   await app.register(adminModelProviderRoutes);
   await app.register(conversationRoutes);
+  await app.register(customReplyStyleRoutes);
   await app.register(chatFeedbackRoutes);
   await app.register(voiceRoutes);
   await app.register(botRoutes);

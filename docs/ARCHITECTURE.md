@@ -332,6 +332,8 @@ v1 是旧 bot `SimplePromptEngine` 的忠实移植，最终形状：
 
 叙述人称目录存储在 `runtime_config.narrative_person_config`（shared `NarrativePersonConfigSchema`：1–4 项，每项 id/按钮名/规则/末尾提醒/启停/排序，**没有默认项**）。用户在回复偏好里可选第一或第三人称，也可都不选；选择存 `app_core.user_preferences.pref_narrative_person`。主体模板用 `{{PERSON_RULES}}`、`{{PERSON_REMINDER}}` 标出位置；没选、所选已停用或目录缺失/损坏时两处都替换为空（与上线前一致）。选了而模板缺 `{{PERSON_RULES}}` 时规则追加到平台规则末尾并记 `engine.person_slot_missing`；目录损坏记 `engine.narrative_person_degraded`。替换顺序：回复风格 marker → `{{DRIVE_RULES}}` → 人称两处 → 固定占位符 → 用户手写偏好。每轮人称只记在 `conversation.instruction_slots.resolved.narrativePerson` 日志里。
 
+用户自己加的回复风格存 `app_core.user_reply_styles`（每人最多 5 个在用，`app_core.create_user_reply_style` 按人加锁判上限，超限 SQLSTATE `P0409` → 409；删除只打 `deleted_at`，不再显示、不喂模型、不占名额）。接口 `POST/PATCH/DELETE /api/v1/custom-reply-styles` 需登录；列表随 generation-config 的 `config.custom_reply_styles` 下发。每轮准备阶段与偏好并行读取；开着的标签只把**具体要求原文**拼进 `{{USER_CUSTOM_INSTRUCTIONS}}`（文风偏好在前，按创建先后换行追加），标签名不喂；全部为空时仍是「暂无」。与预设风格的区别：预设风格的说明只给用户看，喂给模型的是运营配置的 marker/rules。每轮开着几个记在 `conversation.instruction_slots.resolved.customReplyStyles`。迁移 `20261209_user_reply_styles.sql` 先 TEST 后 Production 再部署消费者；回滚先回退后端再删函数和表。
+
 故事里的 `{{user}}`（生成、长期记忆压缩、会话详情/列表/新建/分支的占位替换、前端 markdown 兜底）统一按 **`user_preferences.pref_story_name`（回复偏好里的「名字」，全局） > TG first_name > TG username > 「你」** 解析（`resolveStoryName` / `getStoryName`）。「我的」页公开昵称 `users.display_name` 同时是作者署名，不再进入故事。迁移 `20261202_narrative_person.sql` 把昵称与 TG 名不同的用户的昵称回填为故事名字，保持其称呼不变。
 
 ### 4.4.1 AI 回复后处理与展示

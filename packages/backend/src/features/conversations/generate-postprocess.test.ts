@@ -89,6 +89,7 @@ vi.mock('../engine/index.js', () => ({
   fetchPlatformInstructions: mocks.fetchInstructions,
   selectDriveRules: () => ({ modeId: null, rules: '' }),
   selectNarrativePerson: () => ({ personId: null, rules: '', reminder: '' }),
+  countEnabledCustomReplyStyles: () => 0,
 }));
 
 vi.mock('../story-memory/config.js', () => ({
