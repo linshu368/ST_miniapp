@@ -1,6 +1,5 @@
 'use client';
 
-import { useRef } from 'react';
 import Link from 'next/link';
 import {
   Check,
@@ -27,6 +26,7 @@ import { chatEntryPath } from '@/lib/chat-entry';
 import { useChatRouteIntent } from '@/lib/chat-route-warmup';
 import { rememberRoleplayScroll } from '@/lib/roleplay-navigation';
 import { cn } from '@/lib/utils';
+import { useDismissableMenu } from './use-dismissable-menu';
 import { useSessionCharacter, type LobbySummaryLookup } from './use-session-character';
 export { useLobbySummaryLookup, useSessionCharacter } from './use-session-character';
 export type { LobbySummaryLookup } from './use-session-character';
@@ -237,18 +237,15 @@ function RowMenu({
   actions: SessionRowActions;
   onMove: (session: ChatSession) => void;
 }) {
-  const menuRef = useRef<HTMLDetailsElement>(null);
+  const menu = useDismissableMenu();
   const act = (action: () => void) => {
-    if (menuRef.current) menuRef.current.open = false;
+    menu.close();
     action();
   };
   return (
     <details
-      ref={menuRef}
+      {...menu.menuProps}
       className="relative shrink-0"
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
-      }}
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || !event.currentTarget.open) return;
         event.preventDefault();
