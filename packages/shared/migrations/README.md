@@ -1,5 +1,15 @@
 > **验证脚本的保留期（2026-11-30 起）**：每份迁移的验证脚本只用于执行前验证。迁移在生产执行满 7 天、且没有其他脚本依赖后删除，下文"验证："里的路径可能已不在仓库，按 Git 历史取回（`git log --all -- scripts/test-xxx.sh`）。11-30 首次清理删除了 72 个文件。哪些到期可删：先导出生产账本（`SELECT filename, applied_at::date FROM supabase_migrations.repo_migrations ORDER BY 1;`，每行"文件名 日期"），再跑 `pnpm migrations:stale-tests --applied <导出文件>`（只列不删，`--json` 看每个保留原因）。
 
+# 2026-12-09 用户自己加的回复风格（本地 PG17 验证）
+
+`20261209_user_reply_styles.sql`：回复风格开放用户自己加标签（用户 12-09 定：每人最多 5 个，像预设标签一样开关，可改可删）。
+
+- 新表 `app_core.user_reply_styles`（E）：`name`（1–5 字，只显示）、`instructions`（1–300 字，开着时原样拼进主体模板「用户手写要求」）、`is_enabled`、`deleted_at`（删除只打时间，记录保留供统计）；部分索引 `(user_id, created_at, id) WHERE deleted_at IS NULL`；RLS 开，只授 service_role（无 DELETE 权限）。
+- 新函数 `app_core.create_user_reply_style(uuid,text,text)`：按人取事务级建议锁后数在用数量，满 5 个抛 `P0409 user_reply_style_limit`（后端映射 409）。修改、软删除是单行 UPDATE。
+- 旧后端不认识新表，先执行无影响。**执行顺序：TEST → 生产 → 发布后端 → 发布前端。**
+
+验证：`bash scripts/test-user-reply-styles-migration.sh`（连跑两遍、5 种非法内容被 CHECK 拒绝、300 字边界、第 6 个被拒、他人名额独立、软删除腾名额且记录保留、两会话交叉并发只到 5 个（去掉锁时该断言失败，已核对）、权限与 RLS、随用户级联）。回滚见文件头。
+
 # 2026-12-07 多端用户与模型调用成本来源端归属（本地 PG17 验证）
 
 按顺序逐文件执行，**严格先库后码（TEST → 生产 → 后端发布）**，均支持幂等重跑，完整回滚步骤见各文件头：
