@@ -61,12 +61,12 @@ export const configMetadata: Record<
   },
   miniapp_checkin_new_user_credits: {
     label: '新用户签到奖励',
-    description: '非 VIP 且注册≤14 天的每日签到专项星尘绝对额。',
+    description: '非 VIP 且注册≤14 天的每日签到星尘绝对额（发放进通用）。',
     defaultValue: DEFAULT_CHECKIN_NEW_USER_CREDITS,
   },
   miniapp_checkin_veteran_credits: {
     label: '老用户签到奖励',
-    description: '非 VIP 且注册>14 天的每日签到专项星尘绝对额。',
+    description: '非 VIP 且注册>14 天的每日签到星尘绝对额（发放进通用）。',
     defaultValue: DEFAULT_CHECKIN_VETERAN_CREDITS,
   },
   miniapp_payment_plans: {
@@ -401,7 +401,8 @@ export const configMetadata: Record<
   },
   vip_checkin_bonus_config: {
     label: 'VIP 每日签到星尘',
-    description: '有效 VIP 每日签到的专项与通用星尘绝对额（非加成）。兼容旧数字配置（全部专项）。',
+    description:
+      '有效 VIP 每日签到星尘绝对额（非加成）。仍分专项/通用两项填写，2026-12-09 起两项都发放进通用。',
     defaultValue: DEFAULT_VIP_CHECKIN_BONUS_CONFIG,
   },
   feature_free_trial_limits: {

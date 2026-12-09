@@ -87,7 +87,7 @@ export const VipCheckinBonusConfigSchema = z.union([
     ),
 ]);
 
-/** 旧数字配置全部进入专项钱包；混合配置明确每种余额。 */
+/** 配置里仍分专项/通用两项（旧数字配置算专项）；2026-12-09 起两项发放时都进通用钱包（见 20261209_gifts_to_main_wallet.sql）。 */
 export function splitVipCheckinReward(config: VipCheckinBonusConfig): {
   bonus_credits: number;
   main_credits: number;
@@ -133,7 +133,7 @@ function defaultPlanTerms(
 export const DEFAULT_VIP_PLANS_CONFIG: VipPlansConfig = {
   month: defaultPlanTerms('month', {
     title: '月卡',
-    description: '31 天 VIP，赠送 3000 专项星尘',
+    description: '31 天 VIP，赠送 3000 星尘',
   }),
 };
 

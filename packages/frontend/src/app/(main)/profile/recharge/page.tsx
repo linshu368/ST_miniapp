@@ -330,7 +330,7 @@ function RechargePageContent() {
           )}
           {!isLoading && !isError && plans.some((plan) => plan.bonus_credits > 0) ? (
             <p className="mt-3 text-[10px] leading-5 text-muted-foreground dark:text-[#a99b9b]">
-              赠送已含在到账数内，可用于轻量模型对话。
+              赠送已含在到账数内。
             </p>
           ) : null}
         </section>
