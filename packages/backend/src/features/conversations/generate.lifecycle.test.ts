@@ -68,6 +68,7 @@ vi.mock('../engine/index.js', () => ({
   buildPrompt: mocks.buildPrompt,
   selectDriveRules: () => ({ modeId: null, rules: '' }),
   selectNarrativePerson: () => ({ personId: null, rules: '', reminder: '' }),
+  countEnabledCustomReplyStyles: () => 0,
 }));
 vi.mock('../generation/index.js', () => ({
   execute: mocks.execute,

@@ -9,6 +9,11 @@ import {
   type PublicReplyStyleOption,
 } from './reply-style-options';
 import type { PublicWordCountTiers } from './word-count-tiers';
+import {
+  CustomReplyStyleSchema,
+  MAX_CUSTOM_REPLY_STYLES,
+  type CustomReplyStyle,
+} from './custom-reply-styles';
 import { DriveModeIdSchema, type PublicDriveModes } from './drive-modes';
 import {
   NarrativePersonIdSchema,
@@ -43,6 +48,11 @@ export interface UserGenerationConfig {
   /** 故事里称呼玩家的名字（全局）；null = 没填，用 TG 名。 */
   pref_story_name?: string | null;
   pref_custom_instructions: string | null;
+  /**
+   * 用户自己加的回复风格（没删的，按创建先后，最多 5 个）。开着的 instructions 原文拼进
+   * 「用户手写要求」，name 不喂。缺省 = 没有（兼容还没上线新接口的后端）。
+   */
+  custom_reply_styles?: CustomReplyStyle[];
 }
 
 /** 生成链路可见的用户偏好；规则窗口计数和单轮模式永不下发。 */
@@ -58,6 +68,7 @@ export const UserGenerationConfigSchema: z.ZodType<UserGenerationConfig> = z
     pref_narrative_person: NarrativePersonIdSchema.nullable().optional(),
     pref_story_name: z.string().max(STORY_NAME_MAX_LENGTH).nullable().optional(),
     pref_custom_instructions: z.string().nullable(),
+    custom_reply_styles: z.array(CustomReplyStyleSchema).max(MAX_CUSTOM_REPLY_STYLES).optional(),
   })
   .strict();
 

@@ -9,6 +9,7 @@ import {
 } from '@miniapp/shared';
 import {
   applyReplyStyles,
+  countEnabledCustomReplyStyles,
   EMPTY_CUSTOM_INSTRUCTIONS,
   renderPlatformInstructions,
   resolveWordCountPromptValue,
@@ -169,6 +170,75 @@ describe('renderPlatformInstructions', () => {
     expect(renderPlatformInstructions(INSTRUCTIONS, config(), MODES)).toContain(
       '用 [choices]…[/choices] 包裹'
     );
+  });
+});
+
+describe('自己加的回复风格（拼进用户手写要求）', () => {
+  const style = (id: string, instructions: string, enabled = true, name = '名字') => ({
+    id: `00000000-0000-4000-8000-00000000000${id}`,
+    name,
+    instructions,
+    enabled,
+  });
+
+  it('文风偏好在前，开着的自己加的标签按顺序在后；标签名不喂，关掉的不喂', () => {
+    const rendered = renderPlatformInstructions(
+      INSTRUCTIONS,
+      config({
+        pref_custom_instructions: '保持克制',
+        custom_reply_styles: [
+          style('1', '嘴上推开你，身体却越贴越近', true, '欲拒还迎'),
+          style('2', '关掉的要求', false, '关掉的'),
+          style('3', '吻我的时候先很轻', true, '吻我的时候'),
+        ],
+      }),
+      MODES
+    );
+    expect(rendered).toContain('偏好：保持克制\n嘴上推开你，身体却越贴越近\n吻我的时候先很轻');
+    expect(rendered).not.toContain('欲拒还迎');
+    expect(rendered).not.toContain('关掉的');
+  });
+
+  it('只有自己加的标签时不再出现「暂无」；全都为空或都关掉时仍是「暂无」', () => {
+    expect(
+      renderPlatformInstructions(
+        INSTRUCTIONS,
+        config({ custom_reply_styles: [style('1', '多写喘息声')] }),
+        MODES
+      )
+    ).toContain('偏好：多写喘息声');
+    expect(
+      renderPlatformInstructions(
+        INSTRUCTIONS,
+        config({
+          pref_custom_instructions: '  ',
+          custom_reply_styles: [style('1', '关着', false)],
+        }),
+        MODES
+      )
+    ).toContain(`偏好：${EMPTY_CUSTOM_INSTRUCTIONS}`);
+  });
+
+  it('最多喂 5 条；原文里的 marker 和替换模式按字面量注入', () => {
+    const many = ['1', '2', '3', '4', '5', '6'].map((id) => style(id, `要求${id}`));
+    const rendered = renderPlatformInstructions(
+      { ...INSTRUCTIONS, template: '偏好：{{USER_CUSTOM_INSTRUCTIONS}}|{{WORD_COUNT}}' },
+      config({
+        custom_reply_styles: [style('0', '{{WORD_COUNT}} $& $1'), ...many],
+      }),
+      MODES
+    );
+    expect(rendered).toContain('偏好：{{WORD_COUNT}} $& $1\n要求1\n要求2\n要求3\n要求4|300-500');
+    expect(rendered).not.toContain('要求5');
+  });
+
+  it('countEnabledCustomReplyStyles 只数开着的，最多 5', () => {
+    expect(countEnabledCustomReplyStyles(config())).toBe(0);
+    expect(
+      countEnabledCustomReplyStyles(
+        config({ custom_reply_styles: [style('1', 'a'), style('2', 'b', false)] })
+      )
+    ).toBe(1);
   });
 });
 
