@@ -206,10 +206,11 @@ export async function runConversationTurn(
     '已使用持久化的平台规则槽位模式'
   );
 
-  // 路由入口按付费目录的总上限设截止；畅聊免费模型有自己更长的总上限，不被它覆盖。
+  // 路由入口按付费目录的总上限设截止；畅聊免费模型（候选池，以及目录板块里单独配了
+  // first_token_deadline_ms 的）有自己的总上限，不被它覆盖。目录板块没单独配时两者同值。
   const policy = resolveFirstTokenPolicy(
     model.firstTokenPolicy,
-    model.freeZone ? undefined : input.firstTokenDeadlineMs
+    model.billingContext?.freeZone ? undefined : input.firstTokenDeadlineMs
   );
   model.firstTokenPolicy = policy;
   observeChatFirstToken({
