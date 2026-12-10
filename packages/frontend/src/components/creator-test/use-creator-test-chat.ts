@@ -27,12 +27,7 @@ import { useMemoryDraft } from '@/hooks/use-memory-draft';
 import { useThinkingNotice } from '@/hooks/use-thinking-notice';
 import { useCreatorTestSession } from './use-creator-test-session';
 import { useCreatorTestUndo } from './use-creator-test-undo';
-
-export const CREATOR_LIST_PATH = '/creation?tab=created';
-export const creatorEditorPath = (characterId: string) =>
-  `/creation/characters/${encodeURIComponent(characterId)}/edit`;
-export const creatorTestPath = (characterId: string) =>
-  `/chat/${encodeURIComponent(characterId)}/test`;
+import { CREATOR_LIST_PATH, creatorEditorPath, creatorTestPath } from './creator-test-paths';
 
 const ENGINE_KEY = (scope: string) => `st_miniapp_creator_test_engine:${scope}`;
 
