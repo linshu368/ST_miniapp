@@ -211,9 +211,6 @@ function VipPageContent() {
                       {vipPlanRewardLabel(monthlyPlan)}
                     </p>
                     <p className="mt-1 text-[10px] text-muted-foreground">
-                      {(monthlyPlan.bonus_main_credits ?? 0) > 0
-                        ? '通用星尘可用于中高级模型，'
-                        : '用于轻量模型对话，'}
                       {vipQuery.data?.active ? '续费' : '开通'}后到账
                     </p>
                   </div>

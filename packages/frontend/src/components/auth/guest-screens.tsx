@@ -4,6 +4,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { ChevronRight, Headphones, MessageCircle, UserRound } from 'lucide-react';
 import { LOGIN_TITLES, requireAccount, type LoginReason } from '@/lib/auth/login-sheet';
+import { LegalLinks } from '@/components/legal/legal-links';
 
 const loginButtonClass =
   'h-10 shrink-0 rounded-full bg-primary px-5 text-sm font-bold text-primary-foreground';
@@ -46,6 +47,7 @@ function GuestProfile() {
         </span>
         <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
       </button>
+      <LegalLinks />
     </main>
   );
 }

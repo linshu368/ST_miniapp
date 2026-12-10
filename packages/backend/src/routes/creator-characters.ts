@@ -14,6 +14,9 @@ import {
   type CreatorVisibility,
   type DeleteCreatorCharacterData,
   type GetCreatorCharacterData,
+  OpenCreatorTestSessionSchema,
+  type OpenCreatorTestSessionData,
+  creatorTestMissingFields,
   fail,
   ok,
 } from '@miniapp/shared';
@@ -24,6 +27,8 @@ import { CharacterWishRepository } from '../features/character-wishes/repository
 import { CreatorCharacterRepository } from '../features/creator/repository.js';
 import { clearLobbyFeaturedSnapshot } from '../features/lobby/featured-snapshot.js';
 import { testCreatorCharacterReview } from '../features/generation/creator-review.js';
+import { openCreatorTestSession } from '../features/creator-test/repository.js';
+import { toChatSession } from '../infrastructure/repositories/ChatSessionRepository.js';
 
 const idSchema = CreatorCharacterIdSchema;
 
@@ -87,6 +92,8 @@ const handle =
       if (code === '22023')
         return reply.code(400).send(fail('BAD_REQUEST', '请先补齐角色必填内容'));
       if (code === '42501') return reply.code(403).send(fail('FORBIDDEN', '没有操作权限'));
+      if (code === '55006')
+        return reply.code(409).send(fail('session_busy', '还有一条回复正在生成，等它结束再试'));
       // RPC validation errors may contain draft fragments in detail: log only a sanitized error.
       request.log.error(
         { err: Object.assign(new Error('Creator operation failed'), { code }), action },
@@ -241,6 +248,50 @@ export default async function creatorCharacterRoutes(app: FastifyInstance) {
     })
   );
   registerReviewTest(app);
+  registerTestSession(app);
+}
+
+/**
+ * 角色卡试聊：编辑页当前内容（可以没保存）做成试聊快照，新建（从头再聊）或续用这一段。
+ * 卡必须已保存过且是自己的；不改草稿、不动线上版本与审核。
+ */
+function registerTestSession(app: FastifyInstance): void {
+  // @frontend-ready: true
+  app.post(
+    '/api/creator/characters/:id/test-session',
+    { preHandler: [requireProductAuth], bodyLimit: 8 * 1024 * 1024 },
+    handle('test_session', async (request, reply) => {
+      const started = performance.now();
+      const id = characterId(request);
+      bindBusinessContext({ character_id: id, creation_id: id });
+      const body = OpenCreatorTestSessionSchema.parse(request.body);
+      const missing = creatorTestMissingFields(body.draft);
+      if (missing.length)
+        throw Object.assign(new Error('先写好' + missing.join('和') + '再试聊'), {
+          code: 'MISSING_FIELDS',
+        });
+      const userId = await viewer(request);
+      const { session, created } = await openCreatorTestSession({
+        ownerId: userId,
+        characterId: id,
+        draft: body.draft,
+        restart: body.restart,
+      });
+      request.log.info(
+        {
+          event: 'creator_test.session.opened',
+          userId,
+          characterId: id,
+          sessionId: session.id,
+          restart: body.restart,
+          created,
+          elapsedMs: Math.round(performance.now() - started),
+        },
+        'creator test session opened'
+      );
+      return reply.send(ok<OpenCreatorTestSessionData>({ session: toChatSession(session) }));
+    })
+  );
 }
 
 /** Publication is already durable; a withdrawn wish must not turn it into a failed publish. */

@@ -106,6 +106,10 @@ send/regenerate 携带可选 `first_token_measurement`；后端通过既有 begi
 
 20261105_vip_mixed_rewards.sql 增订单/开卡审计通用赠送快照，旧值为 0；grant_vip_reward 复用 canonical 专项发放并原子更新通用余额及同一条 ledger。保留订单唯一约束、北京零点签到边界、原锁与幂等；赠送不计实付收入。先 test 后 production，应用部署完成后再发布拆分配置。回退先还原配置，保留混合结算能力直至在途订单结束，不回收已发奖励。
 
+20261209_gifts_to_main_wallet.sql（用户 12-09 定：不再要专项星尘）：`grant_bonus_credits` 成为「赠送进通用」的统一入口，`grant_vip_reward` 两部分合并进通用，充值单赠送与问卷奖励随之进通用；已有专项余额不迁移、扣费仍专项优先；撤回作者分成先专项后通用且不扣作者对话预留。新增任何赠送一律走 `grant_bonus_credits`，不要再直接加 `bonus_credits`。
+
+20261209_merge_bonus_into_main.sql（同日追加）：老专项余额全部并入通用（每人一条 `bonus_merge` 流水），进行中对话的专项预留转为通用预留，`refund_wallet_debit` 与 `reconcile_llm_usage` 一律退回通用。此后 `bonus_credits` 恒为 0，产品里不再有「专项」；扣费的 `main_then_bonus`/`main_only` 策略照旧保留但结果相同。任何新代码都不要再写 `bonus_credits`/`reserved_bonus_credits`。
+
 隔离 PG 覆盖并发、幂等、旧订单及故障回滚；远端执行与部署状态见任务 `11-05-vip-mixed-rewards` 的发布记录。
 
 ## TTZF epay repository behavior (2026-11-09)

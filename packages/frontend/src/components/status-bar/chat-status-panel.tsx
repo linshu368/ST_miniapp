@@ -5,7 +5,7 @@
  * - 入口：右边缘中间偏下（拇指区）的窄标签，只写"状态"（卡没有状态栏时写"记忆"），不显示数值；
  *   自动更新中转小圈，状态或记忆有新内容亮"新"点。状态栏、记忆栏有一个开着就显示。
  * - 面板：从右侧滑出；右滑跟手收起、从入口左滑打开、点外面/"收起"/返回键/Esc 都能关。
- * - 每 3 轮自动更新（所有人，不花星尘）；"立即更新"所有人可用，状态和记忆一起，任一处有更新才扣 6 星尘（专项优先）；
+ * - 每 3 轮自动更新（所有人，不花星尘）；"立即更新"所有人可用，状态和记忆一起，任一处有更新才扣 6 星尘；
  *   更新后可撤销（只撤状态，不退星尘）。收费只在第一次点时用说明卡讲一次，平时收在标题旁的小问号里
  *   （status-refresh-intro）；按钮不带价签、不显示余额。余额不够时底部给「去充值」。
  * - 键盘弹起（在打字）时隐藏入口；第一次进有状态栏的卡弹一次提示。
@@ -192,11 +192,13 @@ function DrawerHeader({
   closeRef,
   onClose,
   price,
+  free,
 }: {
   characterName: string;
   closeRef: RefObject<HTMLButtonElement>;
   onClose: () => void;
   price: { open: boolean; onToggle: (open: boolean) => void };
+  free: boolean;
 }) {
   return (
     <header className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-4 pb-2 pt-[calc(env(safe-area-inset-top)+1rem)]">
@@ -207,11 +209,17 @@ function DrawerHeader({
         <span className="block truncate text-[18px] font-bold">{characterName}</span>
         <span className="relative flex items-center gap-1 text-[11.5px] text-muted-foreground">
           每 {STATUS_AUTO_UPDATE_EVERY_TURNS} 轮自动更新
-          <RefreshPriceHint
-            open={price.open}
-            autoEveryTurns={STATUS_AUTO_UPDATE_EVERY_TURNS}
-            onToggle={price.onToggle}
-          />
+          {free ? (
+            <span className="rounded-full bg-primary/10 px-1.5 py-px text-[10px] font-medium text-primary">
+              试聊免费
+            </span>
+          ) : (
+            <RefreshPriceHint
+              open={price.open}
+              autoEveryTurns={STATUS_AUTO_UPDATE_EVERY_TURNS}
+              onToggle={price.onToggle}
+            />
+          )}
         </span>
       </span>
       <button
@@ -227,7 +235,12 @@ function DrawerHeader({
 }
 
 /** 立即更新的整条交互：第一次先出说明卡、余额不够给充值入口、更新完可撤销（只撤状态）。 */
-function useRefreshFlow(sessionId: string, data: ConversationStatusData, returnTo: string) {
+function useRefreshFlow(
+  sessionId: string,
+  data: ConversationStatusData,
+  returnTo: string,
+  free: boolean
+) {
   const router = useRouter();
   const refresh = useRefreshConversationStatusMutation(sessionId);
   const undo = useUndoConversationStatusMutation(sessionId);
@@ -256,7 +269,8 @@ function useRefreshFlow(sessionId: string, data: ConversationStatusData, returnT
     // 第一次点先讲一次怎么收费（说明卡里点「更新」才开始），之后直接更新
     onUpdate: () => {
       setPriceOpen(false);
-      if (refreshIntroSeen()) runUpdate();
+      // 试聊不收费，也就不用讲收费
+      if (free || refreshIntroSeen()) runUpdate();
       else setIntroOpen(true);
     },
     undo:
@@ -288,15 +302,17 @@ function StatusDrawer({
   data,
   characterName,
   returnTo,
+  free,
   onClose,
 }: {
   sessionId: string;
   data: ConversationStatusData;
   characterName: string;
   returnTo: string;
+  free: boolean;
   onClose: () => void;
 }) {
-  const flow = useRefreshFlow(sessionId, data, returnTo);
+  const flow = useRefreshFlow(sessionId, data, returnTo, free);
   const [requestOpen, setRequestOpen] = useState(false);
   // Esc 先关最上层：说明卡 → 价格气泡 → 记忆要求弹层 → 面板
   const topLayerRef = useRef<(() => void) | null>(null);
@@ -342,6 +358,7 @@ function StatusDrawer({
           closeRef={closeRef}
           onClose={close}
           price={flow.price}
+          free={free}
         />
         <div
           className={cn(
@@ -381,12 +398,15 @@ export function ChatStatusPanel({
   characterName,
   generating,
   returnTo,
+  free = false,
 }: {
   sessionId: string | null;
   characterName: string;
   generating: boolean;
   /** 余额不够去充值后回到这段对话 */
   returnTo: string;
+  /** 角色卡试聊：立即更新不收费，标题旁标「试聊免费」 */
+  free?: boolean;
 }) {
   const query = useConversationStatusQuery(sessionId);
   const typing = useTyping();
@@ -459,6 +479,7 @@ export function ChatStatusPanel({
           data={data}
           characterName={characterName}
           returnTo={returnTo}
+          free={free}
           onClose={() => {
             // 面板里手动更新过，关掉时也算看过
             markSeen();

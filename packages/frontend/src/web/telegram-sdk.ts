@@ -9,6 +9,7 @@ export const miniApp = {
   setHeaderColor: unavailable,
   setBackgroundColor: unavailable,
   setBottomBarColor: unavailable,
+  close: unavailable,
 };
 export const backButton = {
   mount: unavailable,
@@ -33,6 +34,10 @@ export const hapticFeedback = {
 export const openLink = unavailable;
 export const openTelegramLink = unavailable;
 export const downloadFile = unavailable;
+export const initDataUser = () => undefined;
+export const requestWriteAccess = Object.assign(async () => 'cancelled' as const, {
+  isAvailable: () => false,
+});
 export const useSignal = () => undefined;
 export const useLaunchParams = () => ({});
 export const useRawInitData = () => undefined;

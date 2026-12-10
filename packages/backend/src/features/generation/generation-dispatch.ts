@@ -17,7 +17,11 @@ import {
   type TransportModel,
 } from './first-token-fallback.js';
 import { buildUpstreamBody } from './generation-body.js';
-import { learnSurplusReasoningRejection, surplusReasoningBody } from './surplus-reasoning.js';
+import {
+  learnSurplusReasoningRejection,
+  surplusReasoningBody,
+  surplusThinkingEnabled,
+} from './surplus-reasoning.js';
 import { revealsReasoning } from './reasoning-display.js';
 import { forwardSurplusCall } from './surplus-call-transport.js';
 import { forwardRelayCall } from './relay-call-transport.js';
@@ -31,7 +35,8 @@ import {
 import type { UpstreamTiming } from './upstream-timing.js';
 import { recordLlmCall } from './call-ledger.js';
 import { noteFreeZonePrimaryCall } from '../free-zone/unroutable-guard.js';
-import { fallbackCallFact, type TurnFacts } from './turn-outcome.js';
+import { fallbackCallFact, primaryCallEnd, type TurnFacts } from './turn-outcome.js';
+import { createShadowHooks, SHADOW_PRIMARY_ENABLED } from './shadow-primary.js';
 import type {
   GenerationRequest,
   GenerationPreparation,
@@ -122,7 +127,10 @@ function createForward(input: DispatchInput) {
       ...(actualRequest.model.provider === 'surplus'
         ? surplusReasoningBody(
             isFallback ? prepared.fallbackSurplusReasoning : prepared.surplusReasoning,
-            actualRequest.thinkingEnabled ?? true,
+            surplusThinkingEnabled(
+              actualRequest.model.providerModelId,
+              actualRequest.thinkingEnabled ?? true
+            ),
             surplusRouteProvider(surplusRoute)
           )
         : {}),
@@ -283,10 +291,20 @@ export async function dispatchGeneration(input: DispatchInput): Promise<{
     deferPersistence: request.firstToken.deferPersistence,
     onReady: request.firstToken.onReady,
     forward,
+    // apipaths 首发输给兜底后后台续跑攒样本（只记指标与日志，见 shadow-primary.ts；目前已关）
+    ...(SHADOW_PRIMARY_ENABLED && request.model.provider === 'apipaths' && historyId
+      ? {
+          shadow: createShadowHooks({
+            request,
+            lane: freeZoneId ? 'free_zone' : 'chat',
+            log,
+          }),
+        }
+      : {}),
     // 每一路调用（收费轮与畅聊、含并发落败、被取消的、兜底）都记进 ops.llm_calls，事后补成本，
     // 每轮总成本 = 全部调用之和；畅聊候选池（Surplus）模型的主请求另外数连续拒单，够多就自动下架（unroutable-guard.ts）
     onCallSettled: (call) => {
-      if (call.role === 'primary') observation.turn?.primaryCallEnds.push(call.endReason);
+      if (call.role === 'primary') observation.turn?.primaryCallEnds.push(primaryCallEnd(call));
       else if (observation.turn) observation.turn.fallbackCall = fallbackCallFact(call);
       if (historyId) {
         recordLlmCall(

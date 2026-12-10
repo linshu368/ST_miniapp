@@ -16,6 +16,7 @@ import {
   DEFAULT_FIRST_TOKEN_TIMEOUT_RATE_TARGET,
   FIRST_TOKEN_FALLBACK_MODEL_ID,
   freeZoneDiscountFloor,
+  pickKeySlot,
   resolveFallbackProviders,
 } from '@miniapp/shared';
 import type { fetchModelCatalogSnapshot, LlmPricingConfig } from '../../platform/model-tiers.js';
@@ -85,15 +86,19 @@ export function buildFreeZoneResolvedModel(input: BuildInput): ResolvedModel {
     catalogVersion: version,
   };
   if (input.listed.source === 'catalog') {
-    const { key_slot: keySlot } = input.listed.candidate;
+    const keySlot = pickKeySlot(input.listed.candidate);
     return {
       ...base,
-      // 与付费档同一语义：只作用于本模型的首发调用，兜底仍用默认 key
+      // 与付费档同一语义：只作用于本模型的首发调用，兜底仍用默认 key；配了分桶时每轮随机抽一把
       ...(keySlot ? { keySlot } : {}),
       firstTokenPolicy: {
         ...firstTokenCommon,
         timeoutMs: input.listed.candidate.first_token_timeout_ms ?? DEFAULT_FIRST_TOKEN_TIMEOUT_MS,
-        deadlineMs: catalog.first_token_deadline_ms ?? DEFAULT_FIRST_TOKEN_DEADLINE_MS,
+        // 单个模型可放宽总时限，首发等待随之变长（兜底预留不变），不影响目录里其他模型
+        deadlineMs:
+          input.listed.candidate.first_token_deadline_ms ??
+          catalog.first_token_deadline_ms ??
+          DEFAULT_FIRST_TOKEN_DEADLINE_MS,
       },
     };
   }

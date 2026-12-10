@@ -185,6 +185,12 @@ tables:
     status: active
     note: 用户 × 角色卡：补充设定（≤1000 字）+ 人设选择（persona_id / persona_disabled 互斥，无行或都空 = 跟随默认）+ 玩家改过的状态栏 status_bar_detail（NULL = 用卡自带，20261119_status_bar_v2.sql）+ 玩家对记忆栏的要求 memory_request（≤300 字，NULL = 没写；只经 MemoryBarRepository 写这一列，20261123_memory_panel.sql）。生成链路经 rpc:app_core.get_character_prompt_settings 读取
 
+  app_core.user_reply_styles:
+    nature: E
+    owner: backend/src/infrastructure/repositories/UserReplyStylesRepository.ts
+    status: active
+    note: 用户自己加的回复风格标签（每人最多 5 个在用，上限由 rpc:app_core.create_user_reply_style 按人建议锁保证）；开着的 instructions 原文拼进主体模板「用户手写要求」，name 只显示不喂模型；删除只写 deleted_at、记录保留供统计；生成链路经 MiniappUserSettingsRepository.readGenerationConfig 与偏好并行读取（20261209_user_reply_styles.sql）
+
   app_core.characters:
     nature: E
     owner: backend/src/infrastructure/repositories/CharacterCardRepository.ts
@@ -287,7 +293,29 @@ tables:
     nature: E
     owner: backend/src/infrastructure/repositories/ChatSessionRepository.ts
     status: active
-    note: message_count / last_message_at / last_message_preview 为 D 列，由触发器维护；branch_* 为分叉时一次写入
+    note: message_count / last_message_at / last_message_preview 为 D 列，由触发器维护；branch_* 为分叉时一次写入；creator_test 为角色卡试聊会话标记，建会话时经 rpc:experience.open_creator_test_session 写一次，汇总读者（列表/热度/累计轮数/畅聊次数）按它排除（20261210_creator_test_chat.sql）
+
+  experience.creator_test_sessions:
+    nature: S
+    owner: rpc:experience.open_creator_test_session
+    status: active
+    keys:
+      runtime_snapshot:
+        [
+          name,
+          description,
+          personality,
+          scenario,
+          first_mes,
+          mes_example,
+          system_prompt,
+          post_history_instructions,
+          character_persona_and_style,
+          status_bar,
+        ]
+      presentation_snapshot:
+        [name, description, tags, creator, first_mes, creator_notes, avatar_url]
+    note: 试聊会话的卡内容快照（编辑页当时内容，非发布版本），「接着聊」原地覆盖，随会话级联删除；读经 rpc:app_core.read_session_character_version（20261210_creator_test_chat.sql）
 
   experience.chat_history:
     nature: E
@@ -634,6 +662,11 @@ tables:
       status: active,
       note: 每次首发分享同一事务写一条（返利为 0 也写），"已完成首发分享"即该用户有记录（3b-1）,
     }
+  billing.bio_link_rewards:
+    nature: M
+    owner: rpc:billing.grant_bio_link_reward（backend/src/features/bio-link 调用）
+    status: active
+    note: TG 简介挂链接每日奖励（2026-12-10），一人一个北京日期一行、同事务记流水 entry_type=bio_link_reward；检测接口与增长弹窗读「最近一次挂着」
   billing.character_creator_rewards:
     { nature: M, owner: backend/src/features/creator, status: active }
   billing.character_creator_reward_balances:
@@ -644,7 +677,7 @@ tables:
     nature: S
     owner: backend/src/infrastructure/repositories/UserMarksRepository.ts
     status: active
-    note: (user_id, mark_key) 主键，mark_key = <功能>.<事件>，新标记不改表、在 USER_MARK_KEYS 登记。写只经 touch_user_mark / record_growth_prompt_event。现有 growth_prompt.<community|vip>、vip_entry.seen、characters_latest.seen（3b-1）
+    note: (user_id, mark_key) 主键，mark_key = <功能>.<事件>，新标记不改表、在 USER_MARK_KEYS 登记。写只经 touch_user_mark / record_growth_prompt_event。现有 growth_prompt.<community|vip|bio_link>、vip_entry.seen、characters_latest.seen（3b-1）
 
   features.free_zone_models:
     nature: S
@@ -686,13 +719,27 @@ tables:
   features.character_wish_responses:
     { nature: S, owner: backend/src/features/character-wishes, status: active }
   features.lobby_ranking_scores:
-    {
-      nature: D,
-      renamed_from: character_ranking_scores,
-      owner: backend/src/lib/lobby-ranking-refresh-job.ts,
-      status: active,
-      reads: [experience.chat_history（离线聚合，存量豁免）],
-    }
+    nature: D
+    renamed_from: character_ranking_scores
+    owner: backend/src/lib/lobby-ranking-refresh-job.ts
+    status: active
+    reads:
+      [
+        experience.chat_history（离线聚合，存量豁免）,
+        experience.chat_sessions,
+        features.lobby_exposures,
+        features.character_favorites,
+        billing.usage_charges,
+        app_core.character_creations,
+        app_core.character_versions,
+      ]
+    note: 2026-12-10 升级 qualified-v2（20261210_lobby_quality_score_v2.sql）：纯老用户证据（首触前首轮满 24h 且完成 10 轮有效对话、剔除作者自玩与测试卡）、45d 半衰期 + 跨公开版本 ×0.5、冻结物理锚点 20% 吸睛 / 55% 深度回访 / 25% 收藏星尘；写 n_eff / exposure_n_eff / score_sd / 三段分 / below_median_prob / is_unattended / anchor_version，清空旧 trusted_* 列，新分直接驱动推荐与轮换
+  features.lobby_quality_weekly_snapshots:
+    nature: D
+    owner: backend/src/lib/lobby-ranking-refresh-job.ts
+    status: active
+    retention_days: 180
+    note: 按上海自然周（周一 week_start_date × character_id）记录角色质量分 v2 快照与全历史累计老用户证据数 cumulative_vet_evidence（20261210_lobby_quality_score_v2.sql），供周度连续两周低分淘汰候选核对；刷新任务自动清理 >180 天快照；RLS 开，只授 service_role
   features.character_deep_experience_stats:
     {
       nature: D,
@@ -750,7 +797,22 @@ tables:
       nature: E,
       owner: backend/src/features/free-zone/manual-extend.ts,
       status: active,
-      note: 运营手动延长免费畅聊，一次一行（起止、操作人、原因）；2026-12-03 起；畅聊开放判定按起止读取,
+      note: 免费畅聊延长，一次一行（起止、操作人、原因）；2026-12-03 起运营手动延长，2026-12-10 起拉新奖励也写（operator=invite，reason=invite_reward:<invite_reward_logs.id>，经 traffic.grant_invite_reward）；畅聊开放判定按起止读取,
+    }
+  features.bot_pm_permissions:
+    {
+      nature: S,
+      owner: backend/src/features/growth/pm-permission.ts,
+      status: active,
+      note: Telegram 私信可触达状态（initData 同步、第 5 轮原生 requestWriteAccess 回调、sendMessage 403 回写）；不往 app_core.users 加列（20261210_bot_silence_recall.sql）,
+    }
+  features.bot_silence_recall_deliveries:
+    {
+      nature: S,
+      owner: backend/src/features/growth/bot-silence-recall.ts,
+      status: active,
+      note: 阶段 3 Bot 沉默召回实验发送与对照保留记录，(experiment_key,
+      user_id) 主键强幂等（20261210_bot_silence_recall.sql）,
     }
   features.community_reward_exclusions:
     { nature: S, owner: backend/src/features/community, status: active }
@@ -786,7 +848,7 @@ tables:
       nature: E,
       owner: rpc:traffic.grant_invite_reward,
       status: active,
-      note: 星尘只在 wallet_ledger,
+      note: 2026-12-10 前发星尘（credits>0，流水只在 wallet_ledger）；之后送邀请人免费畅聊（credits=0、free_chat_hours，畅聊在 features.free_chat_grants）,
     }
 
   # ───────────────────────── admin ─────────────────────────
@@ -832,6 +894,12 @@ tables:
     status: active
     retention_days: 180
     note: 每次聊天调用（一条回复，chat_history_id 软引用 experience.chat_history）一行的业务成本 = 这一轮全部上游调用之和（首发含并发槽位、首字兜底、出字后重写，胜出与落败都算），拆成首发交付 / 首发落败与取消 / 兜底 / 重写，另记待补 / 补不到 / 估算。成本语义取自 analytics.llm_call_costs（美元），total 与 llm_turn_costs 逐轮一致。出字前被上游 4xx 拒绝的调用算成本已知 0（状态码取 ops.llm_calls.http_status）。cron chat_costs_recent_15m 刷 26 小时、chat_costs_week_daily 刷 8 天（20261127_chat_cost_rollups.sql），只授 service_role 与 first_token_metrics_reader；看板 st-chat-cost。platform（首发那一路的上游平台）由 20261127_chat_cost_platform.sql 加，付费同名模型（如 Surplus 与 OpenRouter 的 1017）按它分开。client_surface（每轮来源端，优先取首发调用，历史未采集行保留 NULL）由 20261207_chat_turn_costs_client_surface.sql 加。同日按上游模型的小时单价表 chat_model_prices_hourly 已删（20261127_chat_cost_drop_prices.sql，用户：只看业务调用维度）
+  analytics.bio_link_daily:
+    nature: D
+    owner: migration:20261210_bio_link_reward.sql（视图）
+    status: active
+    reads: [billing.bio_link_rewards, traffic.invite_relations, traffic.invite_reward_logs]
+    note: Grafana 读：北京日 × 挂着领奖人数、发出星尘、新绑定人数、3 轮/首付奖励次数、送出畅聊天数；只授 service_role 与 first_token_metrics_reader
   analytics.usage_time_buckets:
     nature: D
     owner: migration:20261203_usage_time.sql（视图）
@@ -849,6 +917,18 @@ tables:
     owner: rpc:analytics.resolve_experiment_config
     status: active
     note: 通用增长 A/B 实验的用户分组冻结表（20261130_growth_experiments_ab.sql）。主键 (user_id, experiment_key)，首次命中实验点时写入（ON CONFLICT DO NOTHING），中途调比例不串组；overrides 测试白名单不落本表。开启 RLS，只授 service_role 读写与 first_token_metrics_reader 只读；配套视图 analytics.experiment_user_outcomes 供 Grafana 通用看板直接查询。
+  analytics.lobby_elimination_candidates:
+    nature: D
+    owner: migration:20261210_lobby_quality_score_v2.sql（视图）
+    status: active
+    reads:
+      [
+        app_core.characters,
+        app_core.character_listings,
+        features.lobby_ranking_scores,
+        features.lobby_quality_weekly_snapshots,
+      ]
+    note: 角色卡周度半自动淘汰候选只读视图（20261210_lobby_quality_score_v2.sql）：对当前公开可见且已算 qualified-v2 的卡，标记连续两个上海自然周满足 n_eff>=8、P(score<45)>=85%、depth_score<60 且两周间有新增老用户证据的 is_elimination_candidate，以及高曝光无人问津 is_unattended；实际下架仍走人工确认与 admin layout CLI；只授 service_role 与 first_token_metrics_reader
   analytics.chat_model_prices_hourly:
     nature: D
     owner: rpc:analytics.refresh_chat_costs
@@ -875,7 +955,7 @@ tables:
       cost_usd_per_native_unit: frozen conversion basis; null without published provenance
       panel_trigger: 状态栏/记忆栏调用的触发方式 auto / manual；聊天 lane 为空（llm_calls_panel_shape_check）
       client_surface: 当次请求的客户端来源端（如 telegram / web / android / ios / unknown）；可空，历史未采集行为 NULL，^[a-z][a-z0-9_]{1,31}$ 格式约束，透出至 analytics.llm_call_costs 与 analytics.chat_turn_costs（20261207_llm_calls_client_surface.sql）
-    note: 每次上游调用一行（收费轮每个 attempt + 畅聊每个槽位，lane 区分）。代表 attempt 的那一路 id = attempt_id = experience.chat_generation_attempts.id（软引用），畅聊其余并发槽位 attempt_id 为空；10-23 前旧明细行沿用原行 id。成本统一美元（Venice 原值为微美元），cost_source 为空 = 待补（只看 7 天），unavailable 汇总按 0。每轮总成本见 analytics.llm_turn_costs。6a-2c-1 收 OpenRouter / Venice 明细，2c-2 收 Surplus，2c-3 收畅聊调用与落败片段并归一化记账（free_zone_calls 与 attempts.discarded_response 已删；畅聊视图 free_zone_call_costs / free_zone_turn_costs 是 llm_call_costs / llm_turn_costs 的 lane=free_zone 子集）；11-24 加 stream_end（交付那一路出字后的结束方式，写在胜出行与 rewrite 行：completed/stalled/stream_error/content_filter/provider_error/disconnected/refused/cancelled/output_cap/length，按平台+模型聚合中断率，含被兜底救回的轮次）与 role rewrite（出字后中断或拒答，擦掉重写），见 20261124_llm_calls_stream_end.sql Relay follow-up uses canonical analytics cost view; unknown relay USD stays NULL/cost_pending; TEST source hashes verified, no remote migration.；11-26 加 lane status_bar / memory_bar（20261126_panel_llm_calls.sql）：状态栏/记忆栏每次模型调用一行（首发、兜底、失败都记），chat_history_id 为空（不属于聊天轮次，不进经营核心与每轮成本视图），panel_trigger 区分自动/手动；看板读 analytics.panel_call_costs（调用成本）与 analytics.panel_refresh_revenue（立即更新星尘收入），只授 service_role 与 first_token_metrics_reader；11-27 加聊天 lane 的 dispatched_at 部分索引 llm_calls_chat_dispatched_idx，供 analytics.refresh_chat_costs 按时间窗取调用（20261127_chat_cost_rollups.sql）；12-02 provider_name（实际上游供应商）除交付那一路外，补成本任务查到 OpenRouter 生成记录 / Surplus 请求记录时顺带填进其余调用（只填空值），analytics.llm_call_costs 末尾加同名列供看板「聊天｜02」按供应商拆兜底结果（20261202_llm_call_costs_provider_name.sql）
+    note: 每次上游调用一行（收费轮每个 attempt + 畅聊每个槽位，lane 区分）。代表 attempt 的那一路 id = attempt_id = experience.chat_generation_attempts.id（软引用），畅聊其余并发槽位 attempt_id 为空；10-23 前旧明细行沿用原行 id。成本统一美元（Venice 原值为微美元），cost_source 为空 = 待补（只看 7 天），unavailable 汇总按 0。每轮总成本见 analytics.llm_turn_costs。6a-2c-1 收 OpenRouter / Venice 明细，2c-2 收 Surplus，2c-3 收畅聊调用与落败片段并归一化记账（free_zone_calls 与 attempts.discarded_response 已删；畅聊视图 free_zone_call_costs / free_zone_turn_costs 是 llm_call_costs / llm_turn_costs 的 lane=free_zone 子集）；11-24 加 stream_end（交付那一路出字后的结束方式，写在胜出行与 rewrite 行：completed/stalled/stream_error/content_filter/provider_error/disconnected/refused/cancelled/output_cap/length，按平台+模型聚合中断率，含被兜底救回的轮次）与 role rewrite（出字后中断或拒答，擦掉重写），见 20261124_llm_calls_stream_end.sql Relay follow-up uses canonical analytics cost view; unknown relay USD stays NULL/cost_pending; TEST source hashes verified, no remote migration.；11-26 加 lane status_bar / memory_bar（20261126_panel_llm_calls.sql）：状态栏/记忆栏每次模型调用一行（首发、兜底、失败都记），chat_history_id 为空（不属于聊天轮次，不进经营核心与每轮成本视图），panel_trigger 区分自动/手动；看板读 analytics.panel_call_costs（调用成本）与 analytics.panel_refresh_revenue（立即更新星尘收入），只授 service_role 与 first_token_metrics_reader；11-27 加聊天 lane 的 dispatched_at 部分索引 llm_calls_chat_dispatched_idx，供 analytics.refresh_chat_costs 按时间窗取调用（20261127_chat_cost_rollups.sql）；12-02 provider_name（实际上游供应商）除交付那一路外，补成本任务查到 OpenRouter 生成记录 / Surplus 请求记录时顺带填进其余调用（只填空值），analytics.llm_call_costs 末尾加同名列供看板「聊天｜02」按供应商拆兜底结果（20261202_llm_call_costs_provider_name.sql）；12-10 cost_source 加 surplus_matched：响应头前被掐断、没拿到请求号的 Surplus 调用，按账单列表的模型 + 开始时间配对补的成本（推断，单条约 97% 准），认领的账单号在 raw_usage.billing_detail.request_id
     keys:
       {
         raw_request: [供应商请求参数原样],
@@ -892,6 +972,7 @@ tables:
             billing_detail.match,
             billing_detail.quota,
             billing_detail.conversion_version,
+            billing_detail.request_id,
           ],
         discarded_detail: [落败调用的响应摘要（reason / content / reasoning / truncated）],
       }

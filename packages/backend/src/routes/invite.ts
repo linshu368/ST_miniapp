@@ -5,7 +5,7 @@
  * 设计依据：docs/裂变工程落地实施方案.md + docs/裂变阶段一实施计划.md。
  *
  * 数据侧全部收敛在 traffic 表与 SECURITY DEFINER RPC；
- * 本文件不做任何手动余额加减，发奖只发生在数据库 RPC 内。
+ * 本文件不做任何手动余额加减。2026-12-10 起拉新送邀请人免费畅聊，发放经 features/growth/invite-rewards.ts。
  */
 
 import { FastifyInstance } from 'fastify';
@@ -27,6 +27,8 @@ import { getOrCreateDbUser, getOrCreateDbUserRecord } from '../lib/user.js';
 import { getDomainDb } from '../lib/supabase.js';
 import { fetchRuntimeConfigEntry } from '../platform/runtime-config.js';
 import { buildMiniappDeepLink } from '../lib/telegram-links.js';
+import { checkInviteChatRoundsReward } from '../features/growth/invite-rewards.js';
+import { requestLogger } from '../lib/logger.js';
 
 const ENTRY_ENABLED_CONFIG_KEY = 'miniapp_invite_entry_enabled';
 const CENTER_CONFIG_KEY = 'miniapp_invite_center_config';
@@ -190,6 +192,11 @@ function registerInviteBind(app: FastifyInstance) {
         }
       }
 
+      if (status === 'bound') {
+        // 绑定前已聊满门槛的（先聊后打开邀请链接），在这里补判一次；助手不抛异常。
+        await checkInviteChatRoundsReward(dbUser.id, requestLogger(request.log, 'invite'));
+      }
+
       return reply.send(ok<InviteBindData>({ status }));
     }
   );
@@ -215,7 +222,7 @@ function registerInviteStats(app: FastifyInstance) {
           .eq('inviter_user_id', dbUser.id),
         trafficDb
           .from('invite_reward_logs')
-          .select('credits, rule_key, granted_at')
+          .select('credits, free_chat_hours, rule_key, granted_at')
           .eq('inviter_user_id', dbUser.id)
           .order('granted_at', { ascending: false }),
       ]);
@@ -229,10 +236,12 @@ function registerInviteStats(app: FastifyInstance) {
       }
 
       const rewards = (rewardRows.data ?? []) as InviteRewardRecord[];
+      const freeChatHours = rewards.reduce((sum, r) => sum + (r.free_chat_hours ?? 0), 0);
       return reply.send(
         ok<InviteStatsData>({
           invited_count: relationCount.count ?? 0,
-          total_reward_credits: rewards.reduce((sum, r) => sum + r.credits, 0),
+          total_reward_credits: rewards.reduce((sum, r) => sum + Number(r.credits), 0),
+          total_free_chat_days: Math.round((freeChatHours / 24) * 10) / 10,
           recent_rewards: rewards.slice(0, RECENT_REWARDS_LIMIT),
           updated_at: new Date().toISOString(),
           update_mode: 'realtime',

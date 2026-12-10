@@ -1,0 +1,47 @@
+{
+  "id": "trellis-auto-archive",
+  "name": "trellis-auto-archive",
+  "title": "Trellis 任务每天自动归档（超过 14 天）",
+  "description": "单独的 GitHub 定时任务每天北京时间 04:00 把最后一次提交超过 14 天的任务挪进 archive，只改 .trellis/tasks，直接提交到 dev，不开 PR、不走日常 CI",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-08",
+  "completedAt": null,
+  "branch": "codex/trellis-auto-archive",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "只新增仓库维护用的 GitHub 定时任务并给 Trellis 归档脚本加只挪目录开关，不改任何业务模块、契约或数据库结构"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "只改 .github 工作流、.trellis 脚本与说明文档，不进入前后端运行代码，不影响任何页面加载或接口 P95"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "只在 GitHub Actions 里挪动 .trellis/tasks 目录，不改变前后端运行行为；运行结果看 Actions 运行记录，不进 Railway 日志"
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "仓库维护任务，只挪 .trellis/tasks 下的任务目录，不涉及任何客户端页面、路由、TabBar、功能入口、认证或支付"
+    }
+  }
+}

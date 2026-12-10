@@ -328,7 +328,7 @@ export type NovelFeedConfig = z.infer<typeof NovelFeedConfigSchema>;
 
 /**
  * 运营托管配置 novel_paywall_config：收藏量（来源星标 + 本站喜欢）≥ min_likes 的书，非会员只能试读开头
- * trial_chars 字，之后开 VIP 或用 unlock_credits 星尘单本永久解锁（先扣专项再扣通用）。enabled=false 即全部免费。
+ * trial_chars 字，之后开 VIP 或用 unlock_credits 星尘单本永久解锁。enabled=false 即全部免费。
  * 随目录快照读取（最多 10 分钟生效）；没配或配坏用 DEFAULT_NOVEL_PAYWALL_CONFIG 并记 warn。
  */
 export const NOVEL_PAYWALL_CONFIG_KEY = 'novel_paywall_config';

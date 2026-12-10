@@ -296,6 +296,7 @@ test('@web-auth @surface-policy 策略按身份收敛我的页入群与邀请入
   await expect(page.getByRole('button', { name: /官方社群/ })).toHaveCount(0);
   const paths = (await preview.state()).requests.map((r) => r.path);
   expect(paths).not.toContain('/api/invite/entry-status');
+  expect(paths).not.toContain('/api/bio-link/check');
   expect(paths).not.toContain('/api/community/entry');
 });
 

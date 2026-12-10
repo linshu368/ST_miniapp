@@ -19,6 +19,7 @@ vi.mock('./upstream.js', () => ({
   resolveProviderUpstream: mocks.upstream,
 }));
 import { reviewCreatorCharacter, testCreatorCharacterReview } from './creator-review.js';
+import { MODEL_ID } from './creator-polish-prompts.js';
 
 const material = {
   name: '书店的林舟',
@@ -56,7 +57,8 @@ describe('creator public review transport', () => {
     const request = mocks.forward.mock.calls[0]![0];
     const body = JSON.parse(request.body);
     expect(body).toMatchObject({
-      model: 'x-ai/grok-4.5',
+      // 与润色共用常量（用户 12-08 定先不拆；审核重新启用前须拆开）
+      model: MODEL_ID,
       stream: false,
       provider: { require_parameters: true },
       response_format: {

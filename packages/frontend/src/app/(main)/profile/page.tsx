@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, Loader2, Check, Gift, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { BioLinkRow } from '@/components/bio-link/bio-link-row';
 import { VipCheckinUpgrade, CheckinRewardStatus } from '@/components/vip/vip-checkin-upgrade';
 import { ProfileHeader } from '@/components/profile/profile-header';
 import { ProfileStardustBalance } from '@/components/profile/profile-stardust-balance';
@@ -29,6 +30,7 @@ import { useNotificationUnreadCountQuery } from '@/lib/api/notifications';
 import { markCriticalSettled } from '@/lib/entry-phase';
 import { getRawInitData } from '@/lib/telegram/auth';
 import { checkinRewardLines } from '@/lib/vip/presentation';
+import { LegalLinks } from '@/components/legal/legal-links';
 
 const VipEntryCard = dynamic(
   () => import('@/components/vip/vip-entry-card').then((module) => module.VipEntryCard),
@@ -227,6 +229,7 @@ export default function ProfilePage() {
             </div>
           ) : null}
         </section>
+        <BioLinkRow enabled={secondaryReadsReady} />
       </div>
 
       <section aria-label="VIP 会员权益" className="relative mt-4">
@@ -253,6 +256,7 @@ export default function ProfilePage() {
       </section>
 
       {secondaryReadsReady ? <ProfileServicesSection /> : <ProfileServicesFallback />}
+      <LegalLinks />
 
       {checkinToast ? (
         <div className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+4.5rem)] z-[9999] flex justify-center px-5">

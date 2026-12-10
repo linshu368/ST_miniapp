@@ -272,7 +272,7 @@ Vercel 两个项目（Frontend/Admin）都配置了 Ignored Build Step，命令�
 
 非琐碎任务：创建 task → 编写/审核 PRD → 复杂任务补 design/implement/task → 配置 context → `task.py start` → 实施/检查 → spec 更新 → 提交/归档。
 
-任务最后一次提交超过 14 天后用 `python3 .trellis/scripts/archive_stale.py --apply` 归档。归档目录写在 `.ignore` 里，AI/ripgrep 默认搜不到；查历史用 `rg -u`。功能上线状态、发布顺序等过程记录写在任务目录，不写进本 README。
+任务最后一次提交超过 14 天后由 GitHub 定时任务 `.github/workflows/trellis-archive.yml` 每天北京时间 04:00 自动归档（只挪 `.trellis/tasks/` 下的目录，直接提交到 dev，不开 PR、不走日常 CI）；需要提前归档时手动跑 `python3 .trellis/scripts/archive_stale.py --apply`。归档目录写在 `.ignore` 里，AI/ripgrep 默认搜不到；查历史用 `rg -u`。功能上线状态、发布顺序等过程记录写在任务目录，不写进本 README。
 
 规划必须回答复用调研、故障模型、高可用措施适用性、最小方案、兼容/迁移/回滚和失败路径验证。不要把“高可用”当作堆叠基础设施的理由，也不要用“简洁”省略必要安全与恢复。
 

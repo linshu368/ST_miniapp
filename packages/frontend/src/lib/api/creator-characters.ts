@@ -24,6 +24,8 @@ import {
   type CreatorPolishRequest,
   type CreatorPresetId,
   type CreatorPresetDetailData,
+  CREATOR_POLISH_THINKING_QUERY,
+  MAX_CONVERSATION_REASONING_LENGTH,
 } from '@miniapp/shared';
 import { getRawInitData, INIT_DATA_HEADER } from '@/lib/telegram/auth';
 import { currentClientSurface } from '@/lib/policy/defaults';
@@ -233,6 +235,8 @@ export interface PolishInput {
   body: CreatorPolishRequest;
   signal: AbortSignal;
   onText: (text: string) => void;
+  /** 传了才向后端要思考（?thinking=1）；收到的是累计的思考全文，reset 时变回空串 */
+  onThinking?: (thinking: string) => void;
 }
 
 type CreatorPolishOutcome = 'complete' | 'error' | 'aborted' | 'timeout';
@@ -302,7 +306,12 @@ class CreatorPolishTiming {
 }
 
 /** Streaming stays in the API layer. A lost terminal event preserves all received text for adoption. */
-export async function streamCreatorPolish({ body, signal, onText }: PolishInput): Promise<string> {
+export async function streamCreatorPolish({
+  body,
+  signal,
+  onText,
+  onThinking,
+}: PolishInput): Promise<string> {
   const validated = CreatorPolishRequestSchema.parse(body);
   const timing = new CreatorPolishTiming(validated.target);
   const controller = new AbortController();
@@ -320,7 +329,8 @@ export async function streamCreatorPolish({ body, signal, onText }: PolishInput)
   const initData = getRawInitData();
   if (initData) headers.set(INIT_DATA_HEADER, initData);
   try {
-    const response = await fetch(`${API_URL}/api/creator/polish`, {
+    const query = onThinking ? `?${CREATOR_POLISH_THINKING_QUERY}=1` : '';
+    const response = await fetch(`${API_URL}/api/creator/polish${query}`, {
       method: 'POST',
       credentials: initData ? 'omit' : 'include',
       headers,
@@ -337,12 +347,26 @@ export async function streamCreatorPolish({ body, signal, onText }: PolishInput)
     const decoder = new TextDecoder();
     let buffer = '';
     let text = '';
+    let thinking = '';
     let done = false;
     const consume = (line: string) => {
       if (!line.trim()) return;
       const event = CreatorPolishEventSchema.parse(JSON.parse(line));
       if (event.type === 'error') throw new Error(event.message);
       if (event.type === 'done') done = true;
+      if (event.type === 'reset') {
+        text = '';
+        onText(text);
+        // 兜底从头重写：首发的思考也一起清掉（与对话的出字后重写一致）
+        if (thinking) {
+          thinking = '';
+          onThinking?.(thinking);
+        }
+      }
+      if (event.type === 'thinking' && event.text) {
+        thinking = (thinking + event.text).slice(0, MAX_CONVERSATION_REASONING_LENGTH);
+        onThinking?.(thinking);
+      }
       if (event.type === 'delta') {
         text += event.text;
         onText(text);

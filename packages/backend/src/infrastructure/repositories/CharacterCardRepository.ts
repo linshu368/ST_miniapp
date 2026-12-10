@@ -7,6 +7,8 @@
 // 与仓库层的既有纪律一致：这里只返回行形态，转成 EngineCharacter 的动作归 features/conversations，
 // 仓库不依赖引擎类型。
 
+import { Prisma } from '@prisma/client';
+import { callDbFunction } from '../../lib/db.js';
 import { getDomainDb } from '../../lib/supabase.js';
 import { ConversationRepositoryError } from './conversation-errors.js';
 
@@ -77,20 +79,22 @@ export class CharacterCardRepository {
     userId: string,
     sessionId: string
   ): Promise<CharacterCardRow> {
-    const { data, error } = await this.db
-      .rpc('read_session_character_runtime', {
-        p_character_id: characterId,
-        p_user_id: userId,
-        p_session_id: sessionId,
-        p_opening_only: false,
-      })
-      .abortSignal(AbortSignal.timeout(5_000));
+    // 直连：每轮组 prompt 都要读，避开 REST 经 Cloudflare 的链路劣化。
+    const { data, error } = await callDbFunction<CharacterCardRow>(
+      Prisma.sql`app_core.read_session_character_runtime(
+        p_character_id => ${characterId}::uuid,
+        p_user_id => ${userId}::uuid,
+        p_session_id => ${sessionId}::uuid,
+        p_opening_only => false
+      )`,
+      AbortSignal.timeout(5_000)
+    );
     if (error || !data) {
       if (error?.code === 'P0404' || (!error && !data)) {
         throw new ConversationRepositoryError('character_not_found', '角色已不可用');
       }
-      throw new Error('查询角色卡失败');
+      throw new Error('查询角色卡失败', { cause: error });
     }
-    return data as CharacterCardRow;
+    return data;
   }
 }

@@ -1,21 +1,35 @@
-import { describe, expect, it, vi } from 'vitest';
-import { CreatorPolishRequestSchema, emptyCharacterDraft } from '@miniapp/shared';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  CreatorPolishRequestSchema,
+  emptyCharacterDraft,
+  type ChatRecoveryConfig,
+  type CreatorPolishEvent,
+} from '@miniapp/shared';
 
 const transport = vi.hoisted(() => ({ forward: vi.fn() }));
+const recovery = vi.hoisted(() => ({ config: null as ChatRecoveryConfig | null }));
 vi.mock('./upstream.js', async (importOriginal) => {
   const original = await importOriginal<typeof import('./upstream.js')>();
   return {
     ...original,
     forwardToUpstream: transport.forward,
-    resolveProviderUpstream: () => ({
-      provider: 'openrouter',
+    resolveProviderUpstream: (provider: string, _model?: string, keySlot?: string) => ({
+      provider,
       url: 'https://example.invalid/stream',
-      apiKey: 'test-only',
+      apiKey: `test-only-${keySlot ?? 'default'}`,
     }),
   };
 });
+vi.mock('./chat-recovery-config.js', () => ({
+  readChatRecoveryConfig: async () => recovery.config,
+}));
 import { streamCreatorPolish } from './creator-polish.js';
 import { buildPolishMessages } from './creator-polish-prompts.js';
+import { polishAttemptLogFields } from './creator-polish-race.js';
+import { safeLogRecord } from '../../platform/observability/safe-log.js';
+
+const PRIMARY = 'gemini-4-hydrogen';
+const FALLBACK = 'deepseek/deepseek-v4-flash';
 
 const input = {
   target: 'opening' as const,
@@ -25,9 +39,18 @@ const input = {
     backgroundFiles: [{ id: 'file1', name: '背景.txt', content: '完整参考资料：经营书店' }],
   },
 };
+
+const encoder = new TextEncoder();
+const contentChunk = (content: string) =>
+  `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`;
+const thinkingChunk = (reasoning_content: string) =>
+  `data: ${JSON.stringify({ choices: [{ delta: { reasoning_content } }] })}\n\n`;
+const finishChunk = (finish: string) =>
+  `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: finish }] })}\n\n`;
+
 function sse(content: string, finish: string, done = true) {
-  const bytes = new TextEncoder().encode(
-    `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\ndata: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: finish }] })}\n\n${done ? 'data: [DONE]\n\n' : ''}`
+  const bytes = encoder.encode(
+    `${contentChunk(content)}${finishChunk(finish)}${done ? 'data: [DONE]\n\n' : ''}`
   );
   // Deliberately split inside UTF-8 characters, not only complete JSON chunks.
   return new Response(
@@ -40,43 +63,150 @@ function sse(content: string, finish: string, done = true) {
   );
 }
 
+/** 先出一段字，然后上游报错断开 */
+function brokenAfter(content: string) {
+  let sent = false;
+  return new Response(
+    new ReadableStream({
+      // error() 会丢掉还在排队的块，Node 又会预读：先交出正文，过一会儿再报错
+      async pull(controller) {
+        if (sent) {
+          await new Promise((resolve) => setTimeout(resolve, 10));
+          controller.error(new Error('socket hang up'));
+        } else controller.enqueue(encoder.encode(contentChunk(content)));
+        sent = true;
+      },
+    })
+  );
+}
+
+/** 先推一段思考，然后一直不出正文，直到请求被取消 */
+function thinksThenSilent(signal: AbortSignal) {
+  return new Response(
+    new ReadableStream({
+      start(controller) {
+        controller.enqueue(encoder.encode(thinkingChunk('Planning the scene')));
+        signal.addEventListener('abort', () => controller.error(signal.reason), { once: true });
+      },
+    })
+  );
+}
+
+/** 一直不出字，直到请求被取消 */
+function silent(signal: AbortSignal) {
+  return new Response(
+    new ReadableStream({
+      start(controller) {
+        signal.addEventListener('abort', () => controller.error(signal.reason), { once: true });
+      },
+    })
+  );
+}
+
+type Reply = Response | ((signal: AbortSignal) => Response);
+function route(replies: Record<string, Reply>) {
+  transport.forward.mockImplementation(async (request: { body: string; signal: AbortSignal }) => {
+    const reply = replies[JSON.parse(request.body).model as string];
+    if (!reply) throw new Error('unexpected model');
+    return typeof reply === 'function' ? reply(request.signal) : reply;
+  });
+}
+
+async function run(signal = new AbortController().signal, showThinking = false) {
+  const events: CreatorPolishEvent[] = [];
+  const result = await streamCreatorPolish(
+    input,
+    signal,
+    (event) => events.push(event),
+    showThinking
+  );
+  return { result, events, text: visibleText(events) };
+}
+
+/** 按前端的处理方式拼出用户最终看到的文字（reset 清空） */
+function visibleText(events: CreatorPolishEvent[]) {
+  let text = '';
+  for (const event of events) {
+    if (event.type === 'reset') text = '';
+    if (event.type === 'delta') text += event.text;
+  }
+  return text;
+}
+
+const models = () =>
+  transport.forward.mock.calls.map((call) => JSON.parse(call[0].body).model as string);
+
+beforeEach(() => {
+  transport.forward.mockReset();
+  recovery.config = null;
+});
+afterEach(() => vi.useRealTimers());
+
 describe('creator polish transport and contracts', () => {
   it('keeps the selected model, all attachments, and returns decoded visible text', async () => {
-    transport.forward.mockResolvedValueOnce(sse('一盏灯，照着归来的人。', 'stop'));
-    const events: unknown[] = [];
-    const result = await streamCreatorPolish(input, new AbortController().signal, (event) =>
-      events.push(event)
-    );
-    expect(result).toEqual({ completed: true, characters: '一盏灯，照着归来的人。'.length });
+    route({ [PRIMARY]: sse('一盏灯，照着归来的人。', 'stop') });
+    const { result, events, text } = await run();
+    expect(result).toMatchObject({
+      completed: true,
+      characters: '一盏灯，照着归来的人。'.length,
+      winner: 'primary',
+      trigger: null,
+    });
     expect(events.at(-1)).toEqual({ type: 'done' });
-    expect(
-      events
-        .filter(
-          (event): event is { type: 'delta'; text: string } =>
-            (event as { type: string }).type === 'delta'
-        )
-        .map((event) => event.text)
-        .join('')
-    ).toBe('一盏灯，照着归来的人。');
-    const request = JSON.parse(transport.forward.mock.calls.at(-1)![0].body);
-    expect(request.model).toBe('x-ai/grok-4.5');
+    expect(text).toBe('一盏灯，照着归来的人。');
+    expect(models()).toEqual([PRIMARY]);
+    const call = transport.forward.mock.calls[0]![0];
+    const request = JSON.parse(call.body);
     expect(request.messages[1].content).toContain('完整参考资料：经营书店');
+    // 首发走 apipaths 稳定快速分组（secondary key）；思考档位由模型名决定，请求体不带思考和派单参数
+    expect(call.provider).toBe('apipaths');
+    expect(call.apiKey).toBe('test-only-secondary');
+    expect(request.model).toBe(PRIMARY);
+    expect(request.reasoning).toBeUndefined();
+    expect(request.provider_order).toBeUndefined();
+    expect(request.providers_blocked).toBeUndefined();
   });
-  it.each([
-    ['length', true],
-    ['stop', false],
-  ])('preserves partial output with %s / done=%s', async (finish, done) => {
-    transport.forward.mockResolvedValueOnce(
-      sse('已经生成的部分', finish as string, done as boolean)
-    );
-    const events: unknown[] = [];
-    const result = await streamCreatorPolish(input, new AbortController().signal, (event) =>
-      events.push(event)
-    );
+
+  it('sends primary thinking separately before the text when the client asks for it', async () => {
+    route({
+      [PRIMARY]: new Response(
+        `${thinkingChunk('Planning the scene. ')}${thinkingChunk('Adding a hook.')}${contentChunk('正文开始。')}${thinkingChunk('late')}${finishChunk('stop')}data: [DONE]\n\n`
+      ),
+    });
+    const { result, events, text } = await run(undefined, true);
+    expect(result).toMatchObject({ completed: true, winner: 'primary' });
+    expect(text).toBe('正文开始。');
+    // 正文开始后的思考不再转发，但计入字数
+    expect(events.filter((event) => event.type !== 'done')).toEqual([
+      { type: 'thinking', text: 'Planning the scene. ' },
+      { type: 'thinking', text: 'Adding a hook.' },
+      { type: 'delta', text: '正文开始。' },
+    ]);
+    expect(result.attempts[0]!.firstThinkingMs).not.toBeNull();
+    expect(result.attempts[0]!.thinkingChars).toBe('Planning the scene. Adding a hook.late'.length);
+  });
+
+  it('records thinking but sends no thinking events to clients that did not ask', async () => {
+    route({
+      [PRIMARY]: new Response(
+        `${thinkingChunk('Planning')}${contentChunk('正文开始。')}${finishChunk('stop')}data: [DONE]\n\n`
+      ),
+    });
+    const { result, events, text } = await run();
+    expect(text).toBe('正文开始。');
+    expect(events.some((event) => event.type === 'thinking')).toBe(false);
+    expect(result.attempts[0]).toMatchObject({ thinkingChars: 'Planning'.length });
+  });
+
+  it('preserves partial output when the model stops at the length limit', async () => {
+    route({ [PRIMARY]: sse('已经生成的部分', 'length') });
+    const { result, events } = await run();
     expect(result.completed).toBe(false);
     expect(events).toContainEqual({ type: 'delta', text: '已经生成的部分' });
     expect(events.at(-1)).toMatchObject({ type: 'error' });
+    expect(models()).toEqual([PRIMARY]);
   });
+
   it('uses separate module instructions and rejects empty input or preset polishing', () => {
     expect(
       CreatorPolishRequestSchema.safeParse({ target: 'preset', draft: input.draft }).success
@@ -93,8 +223,128 @@ describe('creator polish transport and contracts', () => {
   });
 });
 
+describe('creator polish fallback', () => {
+  it('falls back right away when the primary answers with an HTTP error', async () => {
+    route({
+      [PRIMARY]: new Response('busy', { status: 500 }),
+      [FALLBACK]: sse('兜底写好的开场', 'stop'),
+    });
+    const { result, events, text } = await run();
+    expect(result).toMatchObject({
+      completed: true,
+      winner: 'fallback',
+      trigger: 'primary_failed',
+    });
+    expect(result.attempts.map((item) => [item.role, item.end])).toEqual([
+      ['primary', 'http_error'],
+      ['fallback', 'completed'],
+    ]);
+    expect(text).toBe('兜底写好的开场');
+    expect(events.at(-1)).toEqual({ type: 'done' });
+    // 兜底走 OpenRouter、关思考
+    expect(transport.forward.mock.calls[1]![0].provider).toBe('openrouter');
+    expect(JSON.parse(transport.forward.mock.calls[1]![0].body).reasoning).toEqual({
+      enabled: false,
+      exclude: true,
+    });
+  });
+
+  it('starts the fallback after 23s without output and cancels the slower primary', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    route({ [PRIMARY]: silent, [FALLBACK]: sse('兜底准时出字', 'stop') });
+    const pending = run();
+    await vi.advanceTimersByTimeAsync(22_900);
+    expect(models()).toEqual([PRIMARY]);
+    await vi.advanceTimersByTimeAsync(200);
+    const { result, text } = await pending;
+    expect(result).toMatchObject({
+      completed: true,
+      winner: 'fallback',
+      trigger: 'first_token_timeout',
+    });
+    expect(result.attempts[0]).toMatchObject({ role: 'primary', end: 'race_lost' });
+    expect(text).toBe('兜底准时出字');
+  });
+
+  it('does not let primary thinking hold off the 23s fallback', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    route({ [PRIMARY]: thinksThenSilent, [FALLBACK]: sse('兜底准时出字', 'stop') });
+    const pending = run(undefined, true);
+    await vi.advanceTimersByTimeAsync(22_900);
+    expect(models()).toEqual([PRIMARY]);
+    await vi.advanceTimersByTimeAsync(200);
+    const { result, events, text } = await pending;
+    expect(result).toMatchObject({ winner: 'fallback', trigger: 'first_token_timeout' });
+    expect(events[0]).toEqual({ type: 'thinking', text: 'Planning the scene' });
+    expect(text).toBe('兜底准时出字');
+  });
+
+  it('hides a refusal and lets the fallback write instead', async () => {
+    recovery.config = {
+      fallback_first_token_ms: 3_000,
+      interruption: { enabled: false, stall_ms: 3_000 },
+      refusal: { enabled: false, check_chars: 20, keywords: ['无法协助'] },
+    };
+    route({
+      [PRIMARY]: sse('抱歉，我无法协助完成这个请求。', 'stop'),
+      [FALLBACK]: sse('兜底的开场白内容足够长，超过二十个字的检查范围', 'stop'),
+    });
+    const { result, events } = await run();
+    expect(result).toMatchObject({
+      completed: true,
+      winner: 'fallback',
+      trigger: 'primary_failed',
+    });
+    expect(result.attempts[0]).toMatchObject({ end: 'refused', refused: true });
+    expect(events.some((event) => event.type === 'delta' && event.text.includes('无法协助'))).toBe(
+      false
+    );
+  });
+
+  it('clears the interrupted primary text and rewrites with the fallback', async () => {
+    route({
+      [PRIMARY]: brokenAfter('首发写到一半'),
+      [FALLBACK]: sse('兜底重写的完整开场', 'stop'),
+    });
+    const { result, events, text } = await run();
+    expect(result).toMatchObject({
+      completed: true,
+      winner: 'fallback',
+      trigger: 'interrupted',
+      characters: '兜底重写的完整开场'.length,
+    });
+    expect(events.map((event) => event.type)).toEqual(['delta', 'reset', 'delta', 'done']);
+    expect(text).toBe('兜底重写的完整开场');
+  });
+
+  it('does not rewrite again when the fallback breaks after output', async () => {
+    route({
+      [PRIMARY]: new Response('busy', { status: 503 }),
+      [FALLBACK]: brokenAfter('兜底写了一部分'),
+    });
+    const { result, events } = await run();
+    expect(result.completed).toBe(false);
+    expect(events.filter((event) => event.type === 'reset')).toHaveLength(0);
+    expect(events.at(-1)).toEqual({
+      type: 'error',
+      message: '这次润色未完整完成，可以采用已有内容后继续编辑。',
+    });
+    expect(models()).toEqual([PRIMARY, FALLBACK]);
+  });
+
+  it('reports the provider error when both models fail before any output', async () => {
+    route({
+      [PRIMARY]: new Response('', { status: 500 }),
+      [FALLBACK]: new Response('', { status: 429 }),
+    });
+    const { result, events } = await run();
+    expect(result).toMatchObject({ completed: false, winner: null, characters: 0 });
+    expect(events).toEqual([{ type: 'error', message: '模型暂时繁忙，请稍后再试。原稿已保留。' }]);
+  });
+});
+
 it('includes selected server-side preset context without requiring client rule text', async () => {
-  transport.forward.mockResolvedValue(sse('新的开场内容', 'stop'));
+  route({ [PRIMARY]: sse('新的开场内容', 'stop') });
   await streamCreatorPolish(
     { ...input, draft: { ...input.draft, selectedPresetIds: ['world-causality'] } },
     new AbortController().signal,
@@ -103,4 +353,71 @@ it('includes selected server-side preset context without requiring client rule t
   const body = JSON.parse(transport.forward.mock.calls.at(-1)![0].body);
   expect(body.messages[1].content).toContain('鲜活世界的原则');
   expect(body.messages[1].content).toContain('完整参考资料：经营书店');
+});
+
+describe('creator polish log fields', () => {
+  it('flattens primary, race fallback and rewrite so safe-log keeps them', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    // 首发先推思考、23.5 秒才出字（兜底已在 23 秒起、随后被取消），出字后断流，由兜底重写
+    const primary = () =>
+      new Response(
+        new ReadableStream({
+          async start(controller) {
+            controller.enqueue(encoder.encode(thinkingChunk('Plan')));
+            await new Promise((resolve) => setTimeout(resolve, 23_500));
+            controller.enqueue(encoder.encode(contentChunk('首发写到一半的内容')));
+            await new Promise((resolve) => setTimeout(resolve, 10));
+            controller.error(new Error('socket hang up'));
+          },
+        })
+      );
+    let fallbackCalls = 0;
+    route({
+      [PRIMARY]: primary,
+      [FALLBACK]: (signal) =>
+        fallbackCalls++ === 0 ? silent(signal) : sse('兜底重写的完整开场', 'stop'),
+    });
+    const pending = run();
+    await vi.advanceTimersByTimeAsync(24_000);
+    const { result } = await pending;
+    expect(result).toMatchObject({ winner: 'fallback', trigger: 'interrupted', completed: true });
+    const fields = polishAttemptLogFields(result);
+    expect(fields).toMatchObject({
+      primaryModel: PRIMARY,
+      primaryThinkingChars: 4,
+      fallbackModel: FALLBACK,
+      fallbackEnd: 'race_lost',
+      rewriteModel: FALLBACK,
+      rewriteEnd: 'completed',
+    });
+    expect(fields.primaryEnd).toBe(result.attempts[0]!.end);
+    expect(fields.primaryFirstTokenMs).not.toBeNull();
+    expect(fields.primaryFirstThinkingMs).not.toBeNull();
+    // safe-log 会丢掉对象数组；拍平后的字段要原样留下（值为 null 的会被略去，缺失即 null）
+    const logged = safeLogRecord({ event: 'creator.polish.finished', ...fields });
+    for (const [key, value] of Object.entries(fields)) expect(logged[key] ?? null).toEqual(value);
+    expect(logged).toMatchObject({ primaryModel: PRIMARY, rewriteEnd: 'completed' });
+    expect(safeLogRecord({ attempts: result.attempts }).attempts).toBeUndefined();
+  });
+
+  it('leaves out the slots that never ran', () => {
+    const fields = polishAttemptLogFields({
+      trigger: null,
+      attempts: [
+        {
+          role: 'primary',
+          model: PRIMARY,
+          httpStatus: 200,
+          firstTokenMs: 9_000,
+          firstThinkingMs: 4_000,
+          thinkingChars: 900,
+          end: 'completed',
+          refused: false,
+          maxGapMs: 300,
+        },
+      ],
+    });
+    expect(Object.keys(fields).every((key) => key.startsWith('primary'))).toBe(true);
+    expect(fields).toMatchObject({ primaryFirstTokenMs: 9_000, primaryEnd: 'completed' });
+  });
 });

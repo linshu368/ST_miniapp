@@ -1,0 +1,98 @@
+{
+  "id": "creator-public-discount",
+  "name": "creator-public-discount",
+  "title": "作者自用折扣改为公开卡6折、私密卡原价",
+  "description": "作者自用折扣从不分公开私密 8 折，改为在大厅可见的公开卡 6 折、私密卡无作者折扣（VIP 权益不变）；同步创作页、新人邀请、可见性文案",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": "backend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-09",
+  "completedAt": null,
+  "branch": "codex/creator-public-discount",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/src/api/models.ts",
+    "packages/backend/src/features/generation/creator-billing.ts",
+    "packages/backend/src/features/generation/generation-prepare.ts",
+    "packages/backend/src/features/generation/precheck.ts",
+    "packages/backend/src/routes/models.ts"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "shared.business.character-lobby-contracts",
+        "backend.business.character-lobby",
+        "frontend.business.character-lobby"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "不改页面结构与接口；计费准备与模型目录原本就按主键读 character_creations，这里多带出可见性字段和一行 character_listings，与其他配置读取并行，不在首屏关键路径"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": ["付费对话计费准备与模型目录的作者自用折扣判定"],
+      "integration_points": [
+        "复用不可变计费快照（billing.usage_charges.quote.snapshot 的 discount_rate / original_credits / payable_credits / creator_reward）作为每轮判定结果的权威记录；复用生成链路与 /api/models 现有 pino 终态日志；不新增日志字段"
+      ],
+      "events": [
+        {
+          "event": "operation.terminal",
+          "operation": "http.request",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "interrupted"],
+          "fields": ["http_status", "public_error_code", "duration_ms", "request_id", "trace_id"]
+        }
+      ],
+      "failure_paths": [
+        "读作者/可见性超时或出错：沿用现有 5 秒超时并抛错，本轮计费准备失败按现有错误处理，不静默按原价或折扣放行",
+        "卡不存在或不是作者卡：无作者折扣，与现状一致",
+        "卡在本轮计费准备后才改可见性：按准备时快照计费，不追溯"
+      ],
+      "correlation": "沿用生成请求的 request_id / trace_id 与 charge_id",
+      "redaction": "不新增日志字段，不记录角色内容",
+      "alerting": "不新增告警，沿用既有规则（默认关闭）",
+      "verification": [
+        "pnpm --filter @miniapp/shared test",
+        "pnpm --filter @miniapp/backend typecheck && test",
+        "pnpm --filter @miniapp/frontend typecheck && test",
+        "上线后生产只读：发布后作者自用扣费 公开卡 discount_rate=0.6，私密卡非 VIP 原价、VIP 0.95"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": [
+        "creation",
+        "creation/characters/new",
+        "creation/characters/[id]/edit",
+        "chat"
+      ],
+      "affected_features": ["billing.creator_self_discount", "creator.visibility"],
+      "identity_constraints": "只影响作者用自己创作的卡做付费对话；计费在后端统一判定，TG 与 Web 一致",
+      "notes": "2026-12-09 用户确认：公开卡 6 折、私密原价、VIP 权益不变、公开选项轻提醒；计费是后端统一逻辑，两端相同"
+    }
+  }
+}

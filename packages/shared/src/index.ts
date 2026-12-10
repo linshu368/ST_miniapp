@@ -33,8 +33,10 @@ export * from './api/image-plaza';
 export * from './api/video-plaza';
 export * from './api/growth';
 export * from './api/invite';
+export * from './api/bio-link';
 export * from './api/community';
 export * from './api/growth-prompts';
+export * from './api/age-gate';
 export * from './api/models';
 export * from './api/free-zone.js';
 export * from './api/free-zone-admin.js';
@@ -72,11 +74,14 @@ export * from './status-bar';
 export * from './memory-bar';
 export * from './telemetry/sanitize';
 export * from './api/reply-style-options';
+export * from './api/custom-reply-styles';
 export * from './api/drive-modes';
 export * from './api/narrative-person';
 export * from './api/usage-time';
 
 export * from './api/creator-characters';
+export * from './api/creator-test-chat';
+export * from './api/creator-assistant.js';
 
 export * from './api/creator-tools.js';
 

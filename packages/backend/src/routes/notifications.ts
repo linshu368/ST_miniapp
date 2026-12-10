@@ -7,6 +7,7 @@ import {
   VipExpiryNotificationMetadataSchema,
   CharacterWishNotificationMetadataSchema,
   NotificationKindSchema,
+  type EntryNotificationDigestData,
   type GetNotificationDetailData,
   type GetNotificationsData,
   type MarkNotificationsReadData,
@@ -16,6 +17,7 @@ import {
   type NotificationUnreadCountData,
 } from '@miniapp/shared';
 import { getDomainDb } from '../lib/supabase.js';
+import { buildEntryNotificationDigest } from '../lib/notification-entry-digest.js';
 import {
   isNotificationVisibleToUser,
   parseNotificationScope,
@@ -27,6 +29,7 @@ import { requireProductAuth } from '../middleware/product-auth.js';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const READ_ID_LIMIT = 20;
 const LIST_LIMIT = 50;
+const ENTRY_DIGEST_SCOPE_LIMIT = 20;
 const NOTIFICATION_COLUMNS =
   'id,scope,category,title,body,published_at,created_at,user_id,kind,action_path,metadata';
 
@@ -50,6 +53,9 @@ export default async function notificationRoutes(app: FastifyInstance) {
 
   // @frontend-ready: true
   registerNotificationUnread(app);
+
+  // @frontend-ready: true
+  registerNotificationEntryDigest(app);
 
   // @frontend-ready: true
   // 打开列表不能批量已读。写入目标只有两种：显式 ids，或玩家点「全部已读」时的 scope + all。
@@ -122,6 +128,61 @@ function registerNotificationUnread(app: FastifyInstance) {
       return reply.send(
         ok<NotificationUnreadCountData>({ official, personal, total: official + personal })
       );
+    }
+  );
+}
+
+async function fetchRecentScopeRows(
+  userId: string,
+  scope: NotificationScope
+): Promise<NotificationRow[]> {
+  const db = getDomainDb('features');
+  let builder = db
+    .from('notifications')
+    .select(NOTIFICATION_COLUMNS)
+    .eq('scope', scope)
+    .eq('is_published', true)
+    .is('deleted_at', null)
+    .order(scope === 'official' ? 'published_at' : 'created_at', { ascending: false })
+    .limit(ENTRY_DIGEST_SCOPE_LIMIT);
+  builder =
+    scope === 'official'
+      ? builder.or(`user_id.is.null,user_id.eq.${userId}`)
+      : builder.eq('user_id', userId);
+  const { data, error } = await builder;
+  if (error) throw new Error('读取消息摘要失败');
+  return (data ?? []) as NotificationRow[];
+}
+
+function registerNotificationEntryDigest(app: FastifyInstance) {
+  // @frontend-ready: true
+  app.get(
+    '/api/notifications/entry-digest',
+    { preHandler: [requireProductAuth] },
+    async (request, reply) => {
+      if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
+      const user = await getOrCreateDbUser(request.user);
+      const [officialRows, personalRows] = await Promise.all([
+        fetchRecentScopeRows(user.id, 'official'),
+        fetchRecentScopeRows(user.id, 'personal'),
+      ]).catch((err) => {
+        request.log.error(
+          { err, event: 'notification.entry_digest_failed' },
+          '读取回访公告摘要失败'
+        );
+        throw err;
+      });
+      const combined = [...officialRows, ...personalRows];
+      const readIds = await listReadIds(
+        user.id,
+        combined.map((item) => item.id)
+      );
+      const now = Date.now();
+      const mapped = combined.map((item) => mapNotification(item, isRead(item, readIds, now)));
+      const digest = buildEntryNotificationDigest(mapped, user.created_at);
+      return reply
+        .header('Cache-Control', 'private, no-store')
+        .send(ok<EntryNotificationDigestData>(digest));
     }
   );
 }

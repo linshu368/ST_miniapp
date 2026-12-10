@@ -35,3 +35,51 @@ export async function queryRestShapedRows<T>(query: Prisma.Sql, signal: AbortSig
   );
   return rows.map(({ row }) => row);
 }
+
+/** 与 PostgREST 报错同形：code 为 SQLSTATE（拿不到时为 null），message 为数据库原文。 */
+export interface DbFunctionError {
+  code: string | null;
+  message: string;
+  cause: unknown;
+}
+
+export type DbFunctionResult<T> =
+  | { data: T | null; error: null }
+  | { data: null; error: DbFunctionError };
+
+/**
+ * 直连调用数据库函数，结果与 supabase-js `.rpc()` 同形（{ data, error }），调用方原有的
+ * SQLSTATE 判定（session_busy、P0404、余额不足等）不用改。call 是带全限定名和参数类型的函数调用。
+ * 返回 void 的函数传 returnsVoid：Prisma 的 $queryRaw 不能反序列化 void 列，要走 $executeRaw。
+ * 写入型函数超时后库里可能已提交，和 REST 中止请求时一样，由调用方按原来的语义处理。
+ */
+export async function callDbFunction<T>(
+  call: Prisma.Sql,
+  signal: AbortSignal,
+  options?: { returnsVoid?: boolean }
+): Promise<DbFunctionResult<T>> {
+  try {
+    if (options?.returnsVoid) {
+      await untilAborted(prisma.$executeRaw`select ${call}`, signal);
+      return { data: null, error: null };
+    }
+    const rows = await untilAborted(
+      prisma.$queryRaw<Array<{ result: T | null }>>`select ${call} as result`,
+      signal
+    );
+    return { data: rows[0]?.result ?? null, error: null };
+  } catch (cause) {
+    return { data: null, error: toDbFunctionError(cause) };
+  }
+}
+
+/** Prisma 把 raw 查询的数据库报错包在 P2010 里，meta.message 带 "ERROR: " 前缀，去掉后才与 PostgREST 一致。 */
+export function toDbFunctionError(cause: unknown): DbFunctionError {
+  const source = cause as { code?: unknown; meta?: { code?: unknown; message?: unknown } } | null;
+  if (source?.code === 'P2010' && typeof source.meta?.code === 'string') {
+    const message = typeof source.meta.message === 'string' ? source.meta.message : '';
+    return { code: source.meta.code, message: message.replace(/^ERROR:\s*/, ''), cause };
+  }
+  const message = cause instanceof Error ? cause.message : String(cause);
+  return { code: null, message, cause };
+}

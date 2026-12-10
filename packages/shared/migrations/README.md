@@ -1,4 +1,81 @@
+# 2026-12-10 TG 简介挂链接领奖 + 拉新改送畅聊（本地 PG17 验证，生产函数原文已核对）
+
+`20261210_bio_link_reward.sql`（任务 `12-10-bio-link-reward`）：
+
+- 新表 `billing.bio_link_rewards`（M）：简介挂链接每日奖励，`UNIQUE (user_id, reward_date)`（北京日期）即幂等键；`billing.grant_bio_link_reward(uuid,date,integer)` 同事务经 `grant_bonus_credits` 入账并回填 `reward_ledger_id`，日期只许北京今天 ±1。流水类型 CHECK 追加 `bio_link_reward`（保持 NOT VALID）。
+- 拉新奖励改送邀请人免费畅聊：`invite_reward_logs` 加 `free_chat_hours`、`credits` 允许 0（新 CHECK 星尘/畅聊二选一）；两个 check 函数改为只读判定返回 `eligible`；`grant_invite_reward(text,uuid,text,timestamptz)` 锁关系 → 复判 → 记台账 → `grant_free_chat_manual(…,'invite','invite_reward:<log id>')` → 消息；`bind_invite` 去掉库内补判；规则由 `traffic.read_invite_reward_rule` 读 `free_chat_days`，缺失即不发；`admin.validate_invite_reward_rules` 换新形状；`admin.list_invite_records` 记录带 `free_chat_hours`。按旧规则领过 200/2000 的关系视为已领。
+- `features.grant_free_chat_manual`：按用户事务锁，起点再取该用户未结束 grant 的最大结束时间（两笔同时到账不重叠）。
+- `traffic.ensure_invite_code(uuid, boolean DEFAULT true)`：false 时不记首次进入邀请中心。
+- `record_growth_prompt_event` 白名单加 `bio_link`；托管 key `bio_link_config` 登记 + `admin.validate_bio_link_config`（迁移不写值，缺配置功能关闭）；看板视图 `analytics.bio_link_daily`。
+- **执行顺序：TEST → 生产 → 后端 → admin CLI 发布 `miniapp_invite_reward_rules`（新形状）与 `bio_link_config` → 前端/运营台。** 迁移后到配置发布前拉新奖励不发（旧星尘奖励已停）。
+
+验证：`bash scripts/test-bio-link-reward-migration.sh`（底座 = 生产表结构 + 迁移前 13 个函数原文，md5 与生产一致；旧形状配置 skipped；门槛前后、复判、旧 200 关系 duplicated、发放顺延与消息、二次 duplicated；首付订单校验/首笔认定/接在上一笔后；同一邀请人两笔并发不重叠；简介奖励首发/重复/越界日期/两会话同时领只发一次；邀请码不记首次进入；弹窗白名单与间隔；两个托管配置的合法/非法形状；权限与看板视图合计；再跑一遍数据不变）。回滚见文件头。
+
+# 2026-12-10 角色卡周度淘汰分流 RPC（UGC 转私密并通知创作者 / 官方卡直接归档删除）
+
+`20261210_lobby_character_elimination_rpc.sql`：配套 `qualified-v2` 周度半自动淘汰机制，新增两个 `admin` RPC 供 `pnpm admin character elimination-candidates` 与 `pnpm admin character eliminate` 调用，不加表、不加列：
+
+- `admin.list_character_elimination_candidates(integer)`：只读返回 `analytics.lobby_elimination_candidates` 候选列表，并附带 `is_ugc` 与预计处置动作（`ugc_to_private_and_notify` / `official_archive_delete`）。
+- `admin.eliminate_characters(uuid[])`：在同一把布局锁内按卡来源原子分流——玩家自建 UGC 卡（`app_core.character_creations` 存在）保持 `character_listings.enabled = true`（确保后续改版重提仍可正常走审核上架），将 `character_creations.visibility` 从 `public` 转为 `private`，并向 `owner_user_id` 写入一条 `features.notifications` 站内系统消息（`action_path = '/create'`）；官方卡（无 `character_creations`）直接写入 `character_listings.enabled = false` + `archived_at` 归档删除，不发通知；若 `character_listings` 状态有变化则同步推进 `character_layout_state` / `character_layout_releases` 版本并记 `admin.audit_logs`。
+- 可重复执行。**执行顺序：TEST → 生产 → CLI/后端发布。** 回滚见文件头。
+
+# 2026-12-10 角色卡质量评分 v2 与周度置信淘汰视图（本地 PG17 验证，生产函数原文已核对）
+
+`20261210_lobby_quality_score_v2.sql`：彻底替换角色卡质量评分机制为 `qualified-v2`（纯老用户证据、冻结物理标尺、三阶段 `20% / 55% / 25%` 漏斗与经验后验标准差），老分数与 `trusted_*` 吃老本字段彻底作废、新分数直接驱动排序与个性化轮换，并提供周度半自动淘汰评估视图：
+
+- `features.lobby_ranking_scores` 追加衍生列：`n_eff`、`exposure_n_eff`、`score_sd`、`attraction_score`、`depth_score`、`value_score`、`below_median_prob`、`is_unattended`、`anchor_version` 及值域约束 `lobby_ranking_scores_v2_bounds_check`（保留原列以兼容 `analytics.card_quality_sessions` 与滚动发布）。
+- 新表 `features.lobby_quality_weekly_snapshots`（D）：主键 `(week_start_date, character_id)`，按上海自然周落快照与全历史累计老用户证据数 `cumulative_vet_evidence`；RLS 开，只授 `service_role`；后台刷新任务自动清理超过 180 天的历史周快照。
+- 新视图 `analytics.lobby_elimination_candidates`（D）：只读展示当前可发现卡的 v2 分数、三阶段分、`below_median_prob`、连续两周满足 `n_eff >= 8 & P(score < 45) >= 85% & depth_score < 60` 且两周间有新增老用户证据的 `is_elimination_candidate`，以及 `is_unattended`；只授 `service_role` 与 `first_token_metrics_reader`。
+- `admin.validate_lobby_ranking_params(jsonb)`：前置核对生产函数去 `\r` 后 md5（`eba33bd85be65527073a0e4a7131bd6d`），扩展可选 `quality_v2` 配置对象校验，既有线上配置零改动兼容。
+- 纯增量兼容，可重复幂等执行。**执行顺序：TEST → 生产 → 发布后端。** 回滚见文件头。
+
+# 2026-12-10 写卡助手 System Prompt 接入运营平台
+
+`20261210_creator_assistant_prompt.sql`：在 `admin.managed_config_keys` 登记 `creator_assistant_prompt`（纯文本，存 `runtime_config.text_value`），并在 `admin.validate_managed_config_value` 的 `story_memory_prompt` 分支前原地插入校验分支（只收纯文本、去空白后 1–24000 字，与 `CreatorAssistantPromptSchema` 一致）。不加表、不加列、无锁表；未发布配置前后端自动回退到手册内置默认模板，发布后下一次提问立即生效。**执行顺序：TEST → 生产**（前后端发布前后均可安全执行）。回滚见文件头。
+
+# 2026-12-09 清理两笔卡住的对话预留（一次性）
+
+`20261209_release_stale_chat_holds.sql`：两笔 12-02 的对话扣费回复已送达，但结算一直没落地，停在 pending 并各占 15 星尘预留，用户一周用不了这 30。用户决定清掉：两行标为 `waived` 并写 `settled_at`（不扣费），`guard_chat_reservation` 随之把预留清零。只认这两个 id，且只在仍是 pending、未结算、未扣费时才改；TEST 上为空操作，可重复执行。生产只读核对：全库只有这两行占着预留，12-02 09:43 之后没有新的卡住预留。本地 PG17（`fixtures/merge_bonus_into_main_baseline.sql` 底座）验证：清理前别的扣费只能用未预留部分，清理后两行 waived、预留为 0、余额可全额使用，第二次执行改 0 行。不需要回滚。
+
 > **验证脚本的保留期（2026-11-30 起）**：每份迁移的验证脚本只用于执行前验证。迁移在生产执行满 7 天、且没有其他脚本依赖后删除，下文"验证："里的路径可能已不在仓库，按 Git 历史取回（`git log --all -- scripts/test-xxx.sh`）。11-30 首次清理删除了 72 个文件。哪些到期可删：先导出生产账本（`SELECT filename, applied_at::date FROM supabase_migrations.repo_migrations ORDER BY 1;`，每行"文件名 日期"），再跑 `pnpm migrations:stale-tests --applied <导出文件>`（只列不删，`--json` 看每个保留原因）。
+
+# 2026-12-09 老专项余额全部并入通用（本地 PG17 验证，生产函数原文已核对）
+
+`20261209_merge_bonus_into_main.sql`：接上一条，用户追加"老用户的星尘也全部转通用，去掉所有专项的说法"。不加表、不加列：
+
+- `wallet_ledger_entry_type_check` 追加 `bonus_merge`（保持 NOT VALID）。
+- `billing.refund_wallet_debit`：退款一律退回通用（流水、`wallet_refunds` 都记 main）；对话与视频退款都经它。锚点替换。
+- `billing.reconcile_llm_usage`：多扣返还一律退回通用。锚点替换。
+- 进行中对话的专项预留（`usage_charges.reserved_bonus_credits`）转为通用预留，数额不变。
+- 专项 > 0 的钱包：专项全部转入通用，每人一条 `bonus_merge` 流水（amount = 转入数，main +、bonus −，`reference_type = bonus_merge`）；不改 `updated_at`，总额不变。
+- 之后专项恒为 0；扣费函数里「专项优先」的分支自然不再生效，不改。
+- 事务开头以 EXCLUSIVE 锁住 `user_wallets` 与 `usage_charges`（普通读不受影响），`lock_timeout` 5s，拿不到锁整份回滚、重跑即可。可重复执行。**执行顺序：TEST → 生产**，接口不变，前后端发布前后都可执行。
+
+验证：`bash scripts/test-merge-bonus-into-main-migration.sh`（底座 = 生产表结构 + 迁移前 7 个函数原文，md5 与生产一致；先确认迁移前退款回专项；表被占用时迁移超时且不留半截；连跑两遍不多记；逐人总额不变、专项清零、只给原专项持有人记一条流水；进行中对话的预留仍护住且结算扣通用；迁移前扣了专项的单子退款全回通用且幂等；多扣返还回通用；原专项现在标准/旗舰也能用；函数与生产不符时整份回滚）。回滚：两个函数用 `fixtures/merge_bonus_into_main_baseline.sql` 里的原文重建；已并入的余额不转回（确需时按 `bonus_merge` 流水逐人反向）。
+
+# 2026-12-09 赠送星尘全部进通用钱包（本地 PG17 验证，生产函数原文已核对）
+
+`20261209_gifts_to_main_wallet.sql`：用户 12-09 决定不再要专项星尘，之后所有赠送都进通用钱包，数额不变。只改 5 个函数，签名、权限、调用方不变，不加表、不加列：
+
+- `billing.grant_bonus_credits`（赠送统一入口：注册赠送、作者分成、邀请、运营赠送、图片/视频分享）：余额与流水改记 main。
+- `billing.grant_vip_reward`（VIP 开通赠送、全部签到）：专项/通用两部分合并，经上面入口一次记入通用、一条流水。
+- `billing.complete_payment_order`：充值单（含新人首充）的 `bonus_credits` 随本金一起记入通用；订单列仍记赠送数，页面「含赠送」照旧。锚点替换。
+- `billing.submit_drama_survey`：问卷奖励记入通用。锚点替换。
+- `billing.reverse_character_creator_reward`：撤回作者分成先扣专项（旧分成）再扣通用，只扣作者进行中对话没预留的部分，差额照旧记欠款。
+- 不改：已有专项余额（扣费仍专项优先，自然花完）；扣费、预留、退款与多扣返还（原路退回）；接口字段。
+- 可重复执行；锚点对不上整份回滚。**执行顺序：TEST → 生产**，接口不变，前后端发布前后都可执行。
+
+验证：`bash scripts/test-gifts-to-main-wallet-migration.sh`（底座 = 生产表结构 + 迁移前函数原文，6 个函数 md5 与生产一致；先确认迁移前赠送进专项；连跑两遍；充值 11800+2000 全进通用且重复回调不重发、旧专项余额不动；月卡 0+3000 与在途旧快照 4000+1000 都进通用且一单一条流水；VIP 签到 150、新人签到 60 进通用且同日第二次被拒；通用赠送入口；问卷进通用且不重复；撤回先专项后通用、预留不动差额记欠款；迁移后无任何正向专项流水；函数与生产不符时整份回滚）。回滚：用 git 历史中迁移前的函数定义重建（即 `fixtures/gifts_to_main_wallet_baseline.sql` 里的 5 个函数），已进通用的赠送不回退。
+
+# 2026-12-09 用户自己加的回复风格（本地 PG17 验证）
+
+`20261209_user_reply_styles.sql`：回复风格开放用户自己加标签（用户 12-09 定：每人最多 5 个，像预设标签一样开关，可改可删）。
+
+- 新表 `app_core.user_reply_styles`（E）：`name`（1–5 字，只显示）、`instructions`（1–300 字，开着时原样拼进主体模板「用户手写要求」）、`is_enabled`、`deleted_at`（删除只打时间，记录保留供统计）；部分索引 `(user_id, created_at, id) WHERE deleted_at IS NULL`；RLS 开，只授 service_role（无 DELETE 权限）。
+- 新函数 `app_core.create_user_reply_style(uuid,text,text)`：按人取事务级建议锁后数在用数量，满 5 个抛 `P0409 user_reply_style_limit`（后端映射 409）。修改、软删除是单行 UPDATE。
+- 旧后端不认识新表，先执行无影响。**执行顺序：TEST → 生产 → 发布后端 → 发布前端。**
+
+验证：`bash scripts/test-user-reply-styles-migration.sh`（连跑两遍、5 种非法内容被 CHECK 拒绝、300 字边界、第 6 个被拒、他人名额独立、软删除腾名额且记录保留、两会话交叉并发只到 5 个（去掉锁时该断言失败，已核对）、权限与 RLS、随用户级联）。回滚见文件头。
 
 # 2026-12-07 多端用户与模型调用成本来源端归属（本地 PG17 验证）
 

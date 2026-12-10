@@ -11,7 +11,7 @@ import {
 } from '@miniapp/shared';
 import type { GenerationStatus } from '../../features/generation/types.js';
 import { Prisma } from '@prisma/client';
-import { queryRestShapedRows } from '../../lib/db.js';
+import { callDbFunction, queryRestShapedRows } from '../../lib/db.js';
 import { getDomainDb, type DomainDb } from '../../lib/supabase.js';
 import {
   ConversationRepositoryError,
@@ -128,17 +128,16 @@ export class ConversationHistoryRepository {
     model: string;
     staleAfterSeconds?: number;
   }): Promise<StartedHistoryTurn> {
-    const args = {
-      p_session_id: input.sessionId,
-      p_user_content: input.userContent,
-      p_model: input.model,
-      p_stale_after_seconds: input.staleAfterSeconds ?? STREAMING_STALE_SECONDS,
-    };
-    const data = await this.callStartRpc({
-      rpc: 'start_chat_history_turn_with_current_postprocess',
-      args,
-      fallbackMessage: '创建对话轮次失败',
-    });
+    // 窗口参数（p_max_context_turns 等）不传，沿用函数默认值；具名参数让调用不依赖参数顺序。
+    const data = await this.callStartRpc(
+      Prisma.sql`experience.start_chat_history_turn_with_current_postprocess(
+        p_session_id => ${input.sessionId}::uuid,
+        p_user_content => ${input.userContent}::text,
+        p_model => ${input.model}::text,
+        p_stale_after_seconds => ${input.staleAfterSeconds ?? STREAMING_STALE_SECONDS}::int
+      )`,
+      '创建对话轮次失败'
+    );
     return mapStartedTurn(data, input.userContent);
   }
 
@@ -148,17 +147,15 @@ export class ConversationHistoryRepository {
     model: string;
     staleAfterSeconds?: number;
   }): Promise<StartedHistoryTurn> {
-    const args = {
-      p_session_id: input.sessionId,
-      p_turn_index: input.turnIndex ?? null,
-      p_model: input.model,
-      p_stale_after_seconds: input.staleAfterSeconds ?? STREAMING_STALE_SECONDS,
-    };
-    const data = await this.callStartRpc({
-      rpc: 'start_chat_history_regeneration_with_current_postprocess',
-      args,
-      fallbackMessage: '发起重生成失败',
-    });
+    const data = await this.callStartRpc(
+      Prisma.sql`experience.start_chat_history_regeneration_with_current_postprocess(
+        p_session_id => ${input.sessionId}::uuid,
+        p_turn_index => ${input.turnIndex ?? null}::int,
+        p_model => ${input.model}::text,
+        p_stale_after_seconds => ${input.staleAfterSeconds ?? STREAMING_STALE_SECONDS}::int
+      )`,
+      '发起重生成失败'
+    );
     const result = data as (StartedHistoryTurnRpc & { user_content?: string }) | null;
     if (typeof result?.user_content !== 'string') {
       throw new Error('发起重生成结果字段不完整');
@@ -166,14 +163,17 @@ export class ConversationHistoryRepository {
     return mapStartedTurn(result, result.user_content);
   }
 
-  /** 新 Backend 只调用事务内解析正式版本的 RPC；缺 migration 或配置异常必须拒绝开轮。 */
-  private async callStartRpc(input: {
-    rpc: string;
-    args: Record<string, unknown>;
-    fallbackMessage: string;
-  }): Promise<StartedHistoryTurnRpc> {
-    const result = await this.db.rpc(input.rpc, input.args).abortSignal(AbortSignal.timeout(5_000));
-    if (result.error) throwConversationRpcError(result.error, input.fallbackMessage);
+  /**
+   * 新 Backend 只调用事务内解析正式版本的 RPC；缺 migration 或配置异常必须拒绝开轮。
+   * 直连而不走 REST：开轮在每轮的关键路径上，REST 经 Cloudflare，链路劣化时整轮变慢。
+   * 函数内的 SQLSTATE（如会话占用 55006）由 callDbFunction 原样带回，映射规则不变。
+   */
+  private async callStartRpc(
+    call: Prisma.Sql,
+    fallbackMessage: string
+  ): Promise<StartedHistoryTurnRpc> {
+    const result = await callDbFunction<StartedHistoryTurnRpc>(call, AbortSignal.timeout(5_000));
+    if (result.error) throwConversationRpcError(result.error, fallbackMessage);
     return result.data as StartedHistoryTurnRpc;
   }
 
@@ -419,6 +419,10 @@ export class ConversationHistoryRepository {
 
   findCurrentTurnById(...args: Parameters<ConversationHistoryReads['findCurrentTurnById']>) {
     return this.reads.findCurrentTurnById(...args);
+  }
+
+  countVisibleRounds(...args: Parameters<ConversationHistoryReads['countVisibleRounds']>) {
+    return this.reads.countVisibleRounds(...args);
   }
 
   listMessages(...args: Parameters<ConversationHistoryReads['listMessages']>) {

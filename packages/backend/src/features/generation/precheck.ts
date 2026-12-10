@@ -69,7 +69,13 @@ export function resolveBillingPlan(input: {
   entitlement: TextEntitlement;
   discountRate?: number;
   discountConfigVersion?: number | null;
-  creator?: { characterId: string; creatorUserId: string; payerUserId: string };
+  /** selfDiscount：作者本人用自己在大厅公开的卡（isCreatorSelfDiscount），私密卡为 false。 */
+  creator?: {
+    characterId: string;
+    creatorUserId: string;
+    payerUserId: string;
+    selfDiscount: boolean;
+  };
   log: GenerationLogger;
 }): BillingPlan {
   const { chargeId, billing, pricing, entitlement, log } = input;
@@ -101,8 +107,7 @@ export function resolveBillingPlan(input: {
     isVip: entitlement.active,
     isFreeRound: fixedDeduction.category === 'free_zone',
     vipValidUntil: entitlement.validUntil,
-    creatorSelf:
-      input.creator !== undefined && input.creator.creatorUserId === input.creator.payerUserId,
+    creatorSelf: input.creator?.selfDiscount === true,
     ...(input.discountRate === undefined ? {} : { discountRate: input.discountRate }),
     discountConfigVersion: input.discountConfigVersion ?? null,
   });

@@ -93,9 +93,7 @@ export function ProfileServicesSection() {
                     subtitle="和朋友一起探索秘境"
                     trailing={
                       !inviteEntry.data.center_entered ? (
-                        <span className="text-[11px] font-medium tabular-nums text-primary">
-                          2200 星尘
-                        </span>
+                        <span className="text-[11px] font-medium text-primary">送畅聊</span>
                       ) : undefined
                     }
                   />

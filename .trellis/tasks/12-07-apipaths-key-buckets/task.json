@@ -1,0 +1,85 @@
+{
+  "id": "apipaths-key-buckets",
+  "name": "apipaths-key-buckets",
+  "title": "apipaths 多 key 随机分桶对照",
+  "description": "同时段随机分桶对照 apipaths 两个分组（官转 vs 稳定快速）的首发超时",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": "backend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-07",
+  "completedAt": null,
+  "branch": "feat/apipaths-key-buckets",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/src/api/model-providers.ts",
+    "packages/shared/src/api/catalog-key-slots.ts",
+    "packages/shared/src/api/model-catalog.ts",
+    "packages/admin-client/src/configSchemas.ts",
+    "packages/backend/src/features/generation/resolve-model.ts",
+    "packages/backend/src/features/free-zone/resolved-model.ts",
+    "packages/backend/src/features/generation/turn-outcome.ts",
+    "packages/backend/src/lib/engineering-observability.ts",
+    "docs/relay-providers.md"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "只给已有的目录 key 槽位加一个实验用的随机分桶字段和一个指标标签，模块职责与边界不变；用法记在 docs/relay-providers.md"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "不改前端页面与路由；生成链路只在模型解析时多一次内存随机数，不新增外部调用或 DB 读取，对首字与接口耗时无增量；对外目录不下发新字段"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "目录模型解析时的 key 槽位选择（features/generation/resolve-model.ts、features/free-zone/resolved-model.ts）",
+        "每轮聊天结果指标（features/generation/turn-outcome.ts → st_chat_turns）"
+      ],
+      "integration_points": [
+        "复用 generation-dispatch.ts 的 llm.upstream.missing_key 错误日志：抽中的槽位没配 key 时照常报错",
+        "复用 st_chat_turns 指标，新增 key_slot 标签（值域固定 default/secondary，基数有界）",
+        "复用 ops.llm_calls 与各 key 自己的平台日志 /api/log/token 做对照，不新增日志"
+      ],
+      "events": [
+        {
+          "event": "llm.upstream.missing_key",
+          "operation": "generation.dispatch",
+          "levels": ["error"],
+          "outcomes": ["failed"],
+          "fields": ["err", "userId", "sessionId", "provider", "model"]
+        }
+      ],
+      "failure_paths": [
+        "分桶里某把 key 没配或不能调该模型：抽中的轮次首发报错，立即转兜底，用户不受影响；看板该 key_slot 报错率升高可见，回滚目录配置即可",
+        "目录配置先于后端发布：旧后端解析时 zod 会剥掉未知字段，等于没分桶（全走 default），不报错"
+      ],
+      "correlation": "沿用请求级 Pino 上下文与 chat_history_id；指标按 platform/model/lane/key_slot 聚合",
+      "redaction": "只记录槽位名，不记录 key、变量值或正文",
+      "alerting": "不新增告警；在 Grafana st-chat-success 按 key_slot 拆看",
+      "verification": [
+        "pnpm -r typecheck、shared/admin-client/backend 现有测试、pnpm lint:complexity、pnpm run lint:backend-logging",
+        "上线后查 st_chat_turns_total 的 key_slot 分布与两把 key 的平台日志"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "纯后端与运营配置字段，无用户可见入口、页面或端差异"
+    }
+  }
+}

@@ -5,6 +5,7 @@ import { getQueryClient } from '@/lib/api/query-client';
 import { ProductAuthGate } from '@/components/auth/product-auth-gate';
 import { AppearanceSync } from '@/components/nav/appearance-sync';
 import { FavoriteFeedbackNotice } from '@/components/characters/favorite-feedback-notice';
+import { AgeGateHost } from '@/components/legal/age-gate';
 import MainLayout from '@/app/(main)/layout';
 import { LoginSheetHost } from '@/components/auth/login-sheet';
 import { guestScreenFor } from '@/components/auth/guest-screens';
@@ -22,6 +23,11 @@ import '@/lib/sentry/initialize';
 import '@/app/globals.css';
 import { readBrowserLandingPath } from '@/lib/landing-route';
 
+const EntryNotificationHost = lazy(() =>
+  import('@/components/notifications/entry-notification-host').then((module) => ({
+    default: module.EntryNotificationHost,
+  }))
+);
 const GrowthPrompts = lazy(() =>
   import('@/components/growth/growth-prompt-host').then((module) => ({
     default: module.GrowthPromptHost,
@@ -30,6 +36,11 @@ const GrowthPrompts = lazy(() =>
 const BackgroundReplyHost = lazy(() =>
   import('@/components/background-reply/background-reply-host').then((module) => ({
     default: module.BackgroundReplyHost,
+  }))
+);
+const CreatorAssistantHost = lazy(() =>
+  import('@/components/creator-assistant/creator-assistant-host').then((module) => ({
+    default: module.CreatorAssistantHost,
   }))
 );
 
@@ -44,8 +55,10 @@ function BusinessEffects() {
     <>
       <DeferredEntryEffects startParam="" />
       <Suspense fallback={null}>
+        <EntryNotificationHost />
         <GrowthPrompts />
         <BackgroundReplyHost />
+        <CreatorAssistantHost />
       </Suspense>
     </>
   ) : null;
@@ -94,7 +107,9 @@ function Screen() {
       <Component params={route?.params ?? {}} searchParams={searchParams} />
     </Suspense>
   );
-  return pathname.startsWith('/auth/') || pathname.startsWith('/chat/') ? (
+  return pathname.startsWith('/auth/') ||
+    pathname.startsWith('/chat/') ||
+    pathname.startsWith('/legal/') ? (
     screen
   ) : (
     <MainLayout>{screen}</MainLayout>
@@ -118,6 +133,7 @@ function App() {
         <ProductAuthGate>
           <Screen />
           <FavoriteFeedbackNotice />
+          <AgeGateHost />
           <BusinessEffects />
           <LoginSheetHost />
         </ProductAuthGate>

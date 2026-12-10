@@ -50,10 +50,10 @@ describe('daily check-in calendar boundary', () => {
 
 describe('creator self text pricing', () => {
   it.each([
-    [false, 0.95, 80, 'creator'],
-    [true, 0.95, 80, 'creator'],
-    [true, 0.8, 80, 'creator'],
-    [true, 0.65, 65, 'vip'],
+    [false, 0.95, 60, 'creator'],
+    [true, 0.95, 60, 'creator'],
+    [true, 0.6, 60, 'creator'],
+    [true, 0.5, 50, 'vip'],
   ] as const)(
     'takes the better rate without stacking (VIP=%s, rate=%s)',
     (isVip, rate, expected, source) => {
@@ -85,7 +85,7 @@ describe('creator self text pricing', () => {
         tier: 'light',
         creator_self: true,
       })
-    ).toMatchObject({ ok: true, value: { payable_credits: 12 } });
+    ).toMatchObject({ ok: true, value: { payable_credits: 9 } });
     expect(
       quoteTextModelUsage({
         original_credits: 1,
@@ -104,6 +104,27 @@ describe('creator self text pricing', () => {
         creator_self: true,
       })
     ).toMatchObject({ ok: true, value: { payable_credits: 0 } });
+  });
+  it('private cards (creator_self false) keep the VIP rate only, or the full price', () => {
+    const vip = quoteTextModelUsage({
+      original_credits: 100,
+      is_vip: true,
+      is_free_round: false,
+      tier: 'premium',
+      discount_rate: 0.95,
+      creator_self: false,
+    });
+    expect(vip).toMatchObject({ ok: true, value: { payable_credits: 95, discount_rate: 0.95 } });
+    expect(vip.ok && vip.value.discount_source).toBeUndefined();
+    expect(
+      quoteTextModelUsage({
+        original_credits: 100,
+        is_vip: false,
+        is_free_round: false,
+        tier: 'premium',
+        creator_self: false,
+      })
+    ).toMatchObject({ ok: true, value: { payable_credits: 100, discount_applied: false } });
   });
 });
 import type {

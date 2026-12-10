@@ -1,12 +1,21 @@
+import type { BioLinkConfig } from '@miniapp/shared';
 import type { InviteRewardRulesConfig, InviteCenterConfig } from './configSchemas';
-/** 与 105 迁移的 runtime_config seed 完全一致。 */
+/** 2026-12-10 起的拉新送畅聊规则（新人聊满 3 轮送 1 天、首次付费送 3 天）。 */
 export const DEFAULT_INVITE_REWARD_RULES: InviteRewardRulesConfig = {
-  total_cap_credits: 2200,
   rules: [
-    { rule_key: 'invitee_registered', credits: 200, enabled: false },
-    { rule_key: 'invitee_chat_rounds', credits: 200, enabled: true, threshold_rounds: 3 },
-    { rule_key: 'invitee_first_paid', credits: 2000, enabled: false },
+    { rule_key: 'invitee_chat_rounds', enabled: true, threshold_rounds: 3, free_chat_days: 1 },
+    { rule_key: 'invitee_first_paid', enabled: true, free_chat_days: 3 },
   ],
+};
+
+/** 简介挂链接的推荐初值；生产迁移不写值，运营发布后才开放。 */
+export const DEFAULT_BIO_LINK_CONFIG: BioLinkConfig = {
+  enabled: false,
+  daily_credits: 16,
+  monthly_credits: 500,
+  intro_text: '秘境AI  ——免费高质量的无限制成人AI聊天平台',
+  prompt: { enabled: true, min_account_age_days: 7, max_shows: 2, min_interval_hours: 24 },
+  tutorial: { ios: [], android: [] },
 };
 
 export const DEFAULT_INVITE_CENTER_CONFIG: InviteCenterConfig = {

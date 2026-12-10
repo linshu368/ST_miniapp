@@ -57,8 +57,17 @@ export const CreatorPolishRequestSchema = z
       });
   });
 export type CreatorPolishRequest = z.infer<typeof CreatorPolishRequestSchema>;
+/**
+ * 前端能显示思考时在请求地址上带 `?thinking=1`，后端才发 thinking 事件。用查询参数而不是 body 字段或请求头：
+ * body 是 strict 的、请求头要过 CORS 白名单，旧后端都会拒；查询参数旧后端直接忽略，前后端谁先部署都兼容。
+ */
+export const CREATOR_POLISH_THINKING_QUERY = 'thinking';
 export const CreatorPolishEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('delta'), text: z.string() }),
+  /** 首发模型的思考摘要（增量）：只让用户知道润色已在工作，不属于润色结果，正文开始后不再发 */
+  z.object({ type: z.literal('thinking'), text: z.string() }),
+  /** 首发写到一半出问题、改由兜底从头重写：清空已收到的文字（连同思考） */
+  z.object({ type: z.literal('reset') }),
   z.object({ type: z.literal('done') }),
   z.object({ type: z.literal('error'), message: z.string() }),
 ]);

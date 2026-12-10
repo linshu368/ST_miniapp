@@ -7,6 +7,8 @@ import { QueryClientProvider } from '@tanstack/react-query';
 
 import { ProductAuthGate } from '@/components/auth/product-auth-gate';
 import { FavoriteFeedbackNotice } from '@/components/characters/favorite-feedback-notice';
+import { CreatorAssistantHost } from '@/components/creator-assistant/creator-assistant-host';
+import { AgeGateHost } from '@/components/legal/age-gate';
 
 import { AppearanceSync } from '@/components/nav/appearance-sync';
 import { EntryShell } from '@/components/nav/entry-shell';
@@ -38,6 +40,19 @@ const DeferredEntryEffects = dynamic(
       .catch(() => {
         console.warn('[Startup] Deferred attribution module unavailable');
         return function DeferredEntryEffectsUnavailable() {
+          return null;
+        };
+      }),
+  { ssr: false }
+);
+// 老用户回访公告与通知弹窗：入口后台阶段之后才加载，不占首屏。
+const EntryNotificationHost = dynamic(
+  () =>
+    import('@/components/notifications/entry-notification-host')
+      .then((module) => module.EntryNotificationHost)
+      .catch(() => {
+        console.warn('[Startup] Entry notification module unavailable');
+        return function EntryNotificationHostUnavailable() {
           return null;
         };
       }),
@@ -170,6 +185,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
             {telegramReady ? <PagePerfTracker pathname={shellPathname} /> : null}
             {businessReady ? children : <EntryShell pathname={shellPathname} />}
             {businessReady ? <FavoriteFeedbackNotice /> : null}
+            {businessReady ? <CreatorAssistantHost /> : null}
+            {businessReady ? <AgeGateHost /> : null}
+            {businessReady && backgroundReady ? <EntryNotificationHost /> : null}
             {businessReady && backgroundReady ? <GrowthPromptHost /> : null}
             {businessReady && backgroundReady ? <BackgroundReplyHost /> : null}
           </ProductAuthGate>

@@ -20,6 +20,7 @@ import {
   type GetWalletBalanceData,
   type ImagePlazaConversation,
 } from '@miniapp/shared';
+import { CREATOR_TEST_IDS, CREATOR_TEST_SCENARIOS } from './creator-test-chat.js';
 import { FREE_ZONE_SCENARIOS } from './free-zone.js';
 import { MEMORY_PANEL_SCENARIOS } from './memory-panel.js';
 import { MESSAGE_CENTER_SCENARIOS } from './message-center.js';
@@ -63,7 +64,7 @@ export const scenarios = {
   },
   'spending-video': {
     label: '视频消费与退款明细',
-    description: '同一虚构任务的预扣和原路退回，核对正负号、通用/专项与只读余额',
+    description: '同一虚构任务的预扣和原路退回，核对正负号与只读余额',
     path: '/profile/spending',
   },
   'image-masonry': {
@@ -90,6 +91,11 @@ export const scenarios = {
     label: '新人创作邀请 · 满10轮',
     description: '累计10轮，仅已入组且结束基础引导的用户主动返回推荐才会受邀',
     path: `/chat/${IDS.character}?session=${IDS.session}&from=discover`,
+  },
+  'age-gate': {
+    label: '年龄确认 · 新用户',
+    description: '新用户第一次打开：当前页上弹 18+ 确认卡（老用户场景都不弹）',
+    path: '/characters',
   },
   'onboarding-error': {
     label: '引导不可用',
@@ -179,7 +185,7 @@ export const scenarios = {
   },
   'vip-mixed': {
     label: 'VIP混合奖励',
-    description: '120专项＋30通用签到，月卡2000专项＋1000通用',
+    description: '签到与月卡赠送各按两项配置（120＋30、2000＋1000），页面合并显示',
     path: '/profile',
   },
   vip: { label: '已开通 VIP', description: '会员身份、每日 150 星尘、续费入口', path: '/profile' },
@@ -293,6 +299,14 @@ export const scenarios = {
   'free-zone-vip-offer': { ...FREE_ZONE_SCENARIOS['free-zone-vip-offer'], path: '/profile' },
   'free-zone-vip-member': { ...FREE_ZONE_SCENARIOS['free-zone-vip-member'], path: '/profile' },
   messages: { ...MESSAGE_CENTER_SCENARIOS.messages, path: '/profile/messages' },
+  'creator-test': {
+    ...CREATOR_TEST_SCENARIOS['creator-test'],
+    path: `/creation/characters/${CREATOR_TEST_IDS.card}/edit`,
+  },
+  'creator-test-full': {
+    ...CREATOR_TEST_SCENARIOS['creator-test-full'],
+    path: `/chat/${CREATOR_TEST_IDS.card}/test`,
+  },
   novels: { ...NOVEL_SCENARIOS.novels, path: '/novels' },
   'novels-paywall': { ...NOVEL_SCENARIOS['novels-paywall'], path: '/novels' },
   'novels-error': { ...NOVEL_SCENARIOS['novels-error'], path: '/novels' },

@@ -28,7 +28,6 @@ last_verified_at: 2026-11-19
 | 路径                                                   | 职责     |
 | ------------------------------------------------------ | -------- |
 | `packages/admin/src/components/ModelCatalogEditor.tsx` | 模型配置 |
-| `packages/admin/src/components/CharacterCardsView.tsx` | 角色卡   |
 | `packages/admin/src/components/AnnouncementsView.tsx`  | 公告     |
 | `packages/admin/src/components/InviteProgramView.tsx`  | 邀请计划 |
 

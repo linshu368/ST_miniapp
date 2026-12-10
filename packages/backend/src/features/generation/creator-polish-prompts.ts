@@ -5,7 +5,13 @@ import {
   type CreatorPolishTarget as PolishTarget,
 } from '@miniapp/shared';
 
-export const MODEL_ID = 'x-ai/grok-4.5';
+/**
+ * 润色首发（apipaths 模型名）。创作审核 creator-review.ts 也引用它、但走 OpenRouter：
+ * 审核目前没启用，用户 12-08 定先不拆；重新启用审核前必须先拆开，否则审核会拿 apipaths 模型名调 OpenRouter。
+ */
+export const MODEL_ID = 'gemini-4-hydrogen';
+/** 润色兜底（OpenRouter）：首发出字前失败或出字后断流时用 */
+export const POLISH_FALLBACK_MODEL_ID = 'deepseek/deepseek-v4-flash';
 export const MODULE_PROMPTS: Record<PolishTarget, string> = {
   opening: `你负责润色角色卡的「开场白」，这是用户进入聊天后真正看到的第一幕，不是人物档案或故事梗概。
 把用户简短的开场设想当成创作种子，主动设计一个有画面感、有吸引力的第一幕。可以大胆补充场景调度、独特物件、角色的小动作、富有潜台词的对白，以及让人想接下去的意外或悬念。让这些创意服务于用户想要的关系和氛围。

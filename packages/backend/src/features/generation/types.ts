@@ -4,6 +4,7 @@
 // → 上游转发与 SSE tap → 终态结算（实扣与落库）。顺序不能换：预留结果决定本轮是否免费，
 // 而定档扣费额又由该结果决定，余额预检再吃这个额度。
 
+import type { CharacterCreator } from './creator-billing.js';
 import type {
   FreeZoneLimitSwitch,
   LlmKeySlot,
@@ -92,7 +93,8 @@ export interface GenerationPreparation {
   vipStrategy: Pick<VipStrategy, 'discountRate' | 'discountVersion'>;
   routingModelIds: string[];
   routingPreferences: Array<OpenRouterProviderPreferences | null>;
-  creatorUserId: string | null;
+  /** 作者卡的作者与是否在大厅公开；官方卡为 null。创作奖励看作者，自用折扣还要看公开。 */
+  creator: CharacterCreator | null;
   /** Capability evidence only; unsupported supplier effort values are never invented. */
   surplusReasoning?: SurplusReasoningResolution;
   /** 兜底是 Surplus 时，兜底模型声明的思考参数写法 */
@@ -122,6 +124,8 @@ export interface GenerationRequest {
   userInput: string;
   /** 自研引擎传入；ST 链路传 null，落库为 NULL */
   sessionId?: string | null;
+  /** false = 不计入用户累计轮数、不查邀请轮数奖励（角色卡试聊）；缺省计入 */
+  countsTowardUserRounds?: boolean;
   /**
    * 自研链路在调用上游前已创建的 chat_history 行。
    * 传入时生成出口更新该行的计费与 LLM 元数据；ST 链路不传，仍按原行为新增日志。

@@ -1,0 +1,101 @@
+{
+  "id": "creator-polish-hydrogen-primary",
+  "name": "creator-polish-hydrogen-primary",
+  "title": "润色首发切换为 Surplus gemini-4-hydrogen",
+  "description": "润色首发由 OpenRouter grok-4.5 切换为 Surplus gemini-4-hydrogen（effort low、优先 venice/openrouter、不设底线），首发等待 20s、兜底 15s",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": "creation",
+  "package": "backend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-08",
+  "completedAt": null,
+  "branch": "feat/creator-polish-hydrogen-primary",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/backend/src/features/generation/creator-polish-prompts.ts",
+    "packages/backend/src/features/generation/creator-polish.ts",
+    "packages/backend/src/features/generation/creator-polish-race.ts",
+    "packages/backend/src/features/generation/creator-polish.test.ts"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "只换润色首发模型、派单参数与两个时限常量，竞速/重写结构与契约沿用 #1439（12-08-creator-polish-surplus-fallback）"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "不改页面加载；润色接口正文首字会变长（实测 11–21s，原 grok 无基线采样），由后端 creator.polish.finished 的 attempts[].firstTokenMs 与前端既有 creator.polish.first_text 指标观测"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": ["POST /api/creator/polish 首发切换为 Surplus gemini-4-hydrogen"],
+      "integration_points": [
+        "复用路由 creator-tools.ts 的 pino info creator.polish.finished（winner、fallbackTrigger、attempts 摘要）与 warn creator.polish.failed",
+        "复用 forwardToUpstream 的 observeLlmProviderResponse 上游状态码观测（provider=surplus）"
+      ],
+      "events": [
+        {
+          "event": "creator.polish.finished",
+          "operation": "creator.polish",
+          "levels": ["info"],
+          "outcomes": ["succeeded", "failed", "interrupted", "cancelled"],
+          "fields": [
+            "target",
+            "completed",
+            "characters",
+            "durationMs",
+            "winner",
+            "fallbackTrigger",
+            "attempts[].role",
+            "attempts[].model",
+            "attempts[].httpStatus",
+            "attempts[].firstTokenMs",
+            "attempts[].end"
+          ]
+        }
+      ],
+      "failure_paths": [
+        "Hydrogen 20s 未出正文：起兜底，fallbackTrigger=first_token_timeout",
+        "Surplus 404/429/5xx 或 400 拒参：起兜底，fallbackTrigger=primary_failed",
+        "出字后断流：reset 后兜底重写，fallbackTrigger=interrupted",
+        "兜底 15s 未出字或失败：error 事件"
+      ],
+      "correlation": "Fastify reqId 贯穿 creator.polish.finished / failed",
+      "redaction": "不记草稿、正文、拒答原文、key；只记模型名、状态码、毫秒数、字数与枚举结局",
+      "alerting": "不新增告警；上线后按 fallbackTrigger 与 winner 分布人工复查",
+      "verification": [
+        "DATABASE_URL=… pnpm --filter backend exec vitest run src/features/generation/creator-polish.test.ts",
+        "pnpm lint:complexity 与 pnpm lint:backend-logging",
+        "上线后 Railway 查 creator.polish.finished 的 winner/fallbackTrigger 分布"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": ["creation"],
+      "affected_routes": ["creation"],
+      "affected_features": ["creation.polish"],
+      "identity_constraints": "无身份约束；沿用润色接口现有鉴权与限流",
+      "notes": "沿用 #1439 用户 12-08 确认的两端一致策略"
+    }
+  }
+}

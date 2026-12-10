@@ -87,7 +87,7 @@ Railway 展示补充（本地未部署）：统一 Pino 出口由可注入纯展
 
 **2026-10-30 用户角色创作与11-02 AI审核**：`app_core.character_creations` 保存作者草稿、可见性和审核revision，`character_access_grants` 固定历史收藏/使用资格，`character_cover_assets` 保存私有持久封面身份。作者更新只改变卡片；`app_core.character_versions` 持有不可变内容，`experience.chat_sessions.character_version_id` 在第一条真实用户轮次写入事务内绑定，空会话不固定，分支继承。生成、换回复、角色附图和已聊详情读取相同版本，官方卡原行为保持。保存草稿不会覆盖已发布runtime。11-02 AI审核通过服务端已存draft_runtime后，以固定approved/reason结果及expected_revision提交CAS发布；拒绝/格式异常均不替换卡级已发布内容。历史待审已由项目所有者另行授权直接通过，新提交继续AI审核。审核正文由managed text key creator_character_review_prompt维护，JSON schema、严格解析、权限和结果字段由代码固定；固定验收使用模拟结果；Admin一级「角色卡审核」维护规则，独立试审API复用相同模型和硬编码协议，可使用未发布正文且不改配置或卡；旧人工待审页面、列表/详情/人工决定HTTP入口已退场，不再由运营逐卡审批。当前仅审核文字资料。本人创作、封面和润色通过独立鉴权API；展示DTO不包含私有system prompt。润色复用generation既有provider transport，独立于用户收费聊天，不写聊天历史；预设与背景由shared固定Markdown组合。
 
-创作者收益复用真实文本扣费RPC：不可变计费快照携带作者和卡ID，`billing.character_creator_rewards` 以永久charge key去重，40%实扣经现有专项奖励入口到账，退款在同一事务回收；已花奖励记内部待抵扣，下次收益冲抵，不能阻止用户退款。作者自用8折与现有VIP折扣取更优惠者，不叠加。`/creation` 前端及运营审核页使用shared契约；角色创作已于10-30上线；本次AI审核的两份迁移与应用发布顺序见migrations/README；本地隔离验证不替代真实供应商验证，实际执行证据见对应任务。
+创作者收益复用真实文本扣费RPC：不可变计费快照携带作者和卡ID，`billing.character_creator_rewards` 以永久charge key去重，40%实扣经现有专项奖励入口到账，退款在同一事务回收；已花奖励记内部待抵扣，下次收益冲抵，不能阻止用户退款。作者自用折扣只给在大厅公开的卡（与 `can_discover_character` 同口径：ready+public+有已通过版本+上架未归档），6折，与现有VIP折扣取更优惠者，不叠加；私密卡无作者折扣，VIP照常（2026-12-09 起，原为不分公开私密8折）。判定在 `features/generation/creator-billing.ts` 的 `isCreatorSelfDiscount`，生成计费、模型目录显示价与付费钱包拦截共用；畅聊「仅限自创」只看作者身份。`/creation` 前端及运营审核页使用shared契约；角色创作已于10-30上线；本次AI审核的两份迁移与应用发布顺序见migrations/README；本地隔离验证不替代真实供应商验证，实际执行证据见对应任务。
 
 ## 1. 架构铁律（违反即拦截）
 
@@ -104,7 +104,7 @@ Railway 展示补充（本地未部署）：统一 Pino 出口由可注入纯展
 5. **前端不在组件里 fetch**：服务端数据统一走 `frontend/src/lib/api/` 的 React Query hooks；跨组件状态用 Zustand，局部状态用 `useState`。
 6. **生成与计费只有一个出口**：任何要调聊天 LLM 的路径都必须走 `backend/src/features/generation/`（**含实扣**：`settle.ts` 与 `sync-job.ts` 两条结算路径也都在这个模块里）。禁止在别处另起一套"转发 + 扣费 + 落库"，否则计费口径必然漂移。刻意例外包括语音写稿（`features/voice/`）：不同供应商、非流式、抽取任务、按次计费，理由写在 `voice-draft.ts` 与 `voice/billing.ts` 头注释里。 图片广场作品提示词翻译和标签分类也是独立的非流式辅助任务：统一位于 `generation/image-plaza-prompt-translate.ts` 与 `generation/image-plaza-tagging.ts`，不生成聊天回复、不读写聊天历史，也不进入用户聊天计费。legacy guard 仅按文件豁免这两个适配器及既有打标端点测试，不放开目录。
    同类纪律还有三条，一并由 CI 的 legacy guard 拦（见 §7.5）：`experience.chat_history` 只由 `ConversationHistoryRepository` 读写；支付到账只由 `PaymentSettlement.settlePaidOrder` 入账；OpenRouter 用量统计只由 `generation/openrouter-metadata.ts` 读取。
-   **现行应用的星尘发放（注册 / 签到 / 运营赠送 / 邀请 / 社群）只发生在数据库 `SECURITY DEFINER` RPC 内**，且对应发奖 RPC 的「钱包 upsert + `bonus_credits` 加值 + `wallet_ledger` 记账」都收口在唯一入口 **`billing.grant_bonus_credits`**（`20260911_billing_grant_bonus_credits.sql`）；业务判定（配置、去重、上限、通知、审计）留在各 RPC。应用层只调 RPC、不做手动余额加减。CI 由 legacy guard `wallet-bonus-grant` 拦新迁移里再出现 `bonus_credits = bonus_credits + …`（见 §7.5）。充值入账（动 `main_credits` 与支付字段）是另一条已收口的路径，不走这个入口。发奖 RPC 的挂点：邀请「聊天轮数」在 `generation/settle.ts` 结算成功后触发，「首次付费」在 `PaymentSettlement.settlePaidOrder` 入账后触发（`lib/invite-rewards.ts`），社群入群在 `routes/community.ts`（webhook 自动 + 既有成员手动校验）。
+   **现行应用的星尘发放（注册 / 签到 / 运营赠送 / 邀请 / 社群）只发生在数据库 `SECURITY DEFINER` RPC 内**，且对应发奖 RPC 的「钱包 upsert + `bonus_credits` 加值 + `wallet_ledger` 记账」都收口在唯一入口 **`billing.grant_bonus_credits`**（`20260911_billing_grant_bonus_credits.sql`）；业务判定（配置、去重、上限、通知、审计）留在各 RPC。应用层只调 RPC、不做手动余额加减。CI 由 legacy guard `wallet-bonus-grant` 拦新迁移里再出现 `bonus_credits = bonus_credits + …`（见 §7.5）。充值入账（动 `main_credits` 与支付字段）是另一条已收口的路径，不走这个入口。发奖 RPC 的挂点：简介挂链接每日星尘在 `features/bio-link/`（`billing.grant_bio_link_reward`，2026-12-10）；社群入群在 `routes/community.ts`（webhook 自动 + 既有成员手动校验）。2026-12-10 起拉新奖励不再发星尘、改送邀请人免费畅聊（`features/growth/invite-rewards.ts` 两段式：`traffic.check_*` 只读判定 → 后端算邀请人畅聊顺延起点 → `traffic.grant_invite_reward` 锁关系复判、记台账、发畅聊），挂点为 `generation/settle.ts` 每轮结算后、`PaymentSettlement.settlePaidOrder` 入账后、`/api/invite/bind` 绑定成功后。
    签到自然日更新（本地实现，远端未执行）：`20261030_checkin_calendar_day.sql` 仅调整既有签到 RPC 的时间条件和 `next_claim_at`，按 Asia/Shanghai 每天 00:00 恢复，取得账户/会员锁后采集当前时间；奖励分档、发放事务和权限保持。Backend GET 使用 shared `getNextDailyCheckinAt`，Frontend 到期回读一次并复用前台恢复刷新。无新增表、cron、余额重置或旧事实回填。
 7. **`runtime_config` 只有一个读取入口**：`backend/src/platform/runtime-config.ts`（表在 `app_core.runtime_config`）。模型目录、定价、平台规则模板都从这里取，不允许并行实现第二套读法。
 8. **数据库按业务域 × 数据性质落位，规则见 `docs/db/CONTRACT.md`，每张表登记在 `docs/db/registry.yaml`**；**新表必须声明归属域**（迁移文件头部注释 `-- domain: xxx`）；**跨域访问只准走 RPC / repository / API**，不得直接 SELECT/JOIN 另一个域的表。允许的惯例：指向根实体（`users` / `characters`）的 FK；`analytics` 只读其他域，任何域不得反向读它。存量豁免（收口前不再新增同类）：
@@ -332,6 +332,8 @@ v1 是旧 bot `SimplePromptEngine` 的忠实移植，最终形状：
 
 叙述人称目录存储在 `runtime_config.narrative_person_config`（shared `NarrativePersonConfigSchema`：1–4 项，每项 id/按钮名/规则/末尾提醒/启停/排序，**没有默认项**）。用户在回复偏好里可选第一或第三人称，也可都不选；选择存 `app_core.user_preferences.pref_narrative_person`。主体模板用 `{{PERSON_RULES}}`、`{{PERSON_REMINDER}}` 标出位置；没选、所选已停用或目录缺失/损坏时两处都替换为空（与上线前一致）。选了而模板缺 `{{PERSON_RULES}}` 时规则追加到平台规则末尾并记 `engine.person_slot_missing`；目录损坏记 `engine.narrative_person_degraded`。替换顺序：回复风格 marker → `{{DRIVE_RULES}}` → 人称两处 → 固定占位符 → 用户手写偏好。每轮人称只记在 `conversation.instruction_slots.resolved.narrativePerson` 日志里。
 
+用户自己加的回复风格存 `app_core.user_reply_styles`（每人最多 5 个在用，`app_core.create_user_reply_style` 按人加锁判上限，超限 SQLSTATE `P0409` → 409；删除只打 `deleted_at`，不再显示、不喂模型、不占名额）。接口 `POST/PATCH/DELETE /api/v1/custom-reply-styles` 需登录；列表随 generation-config 的 `config.custom_reply_styles` 下发。每轮准备阶段与偏好并行读取；开着的标签只把**具体要求原文**拼进 `{{USER_CUSTOM_INSTRUCTIONS}}`（文风偏好在前，按创建先后换行追加），标签名不喂；全部为空时仍是「暂无」。与预设风格的区别：预设风格的说明只给用户看，喂给模型的是运营配置的 marker/rules。每轮开着几个记在 `conversation.instruction_slots.resolved.customReplyStyles`。迁移 `20261209_user_reply_styles.sql` 先 TEST 后 Production 再部署消费者；回滚先回退后端再删函数和表。
+
 故事里的 `{{user}}`（生成、长期记忆压缩、会话详情/列表/新建/分支的占位替换、前端 markdown 兜底）统一按 **`user_preferences.pref_story_name`（回复偏好里的「名字」，全局） > TG first_name > TG username > 「你」** 解析（`resolveStoryName` / `getStoryName`）。「我的」页公开昵称 `users.display_name` 同时是作者署名，不再进入故事。迁移 `20261202_narrative_person.sql` 把昵称与 TG 名不同的用户的昵称回填为故事名字，保持其称呼不变。
 
 ### 4.4.1 AI 回复后处理与展示
@@ -350,18 +352,18 @@ Admin `/api/admin/text-postprocess*` 提供状态/历史、草稿保存/丢弃�
 
 ### 4.5 生成与计费出口（`features/generation`）
 
-| 文件                     | 职责                                                                                                                                                                                                    |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `resolve-model.ts`       | 权威模型解析：用户 `selected_model_id` → 模型目录 → `ResolvedModel`                                                                                                                                     |
-| `precheck.ts`            | 定档扣费额与计费快照、余额预检（402 判定，不构造响应）                                                                                                                                                  |
-| `upstream.ts`            | 上游转发原语 + SSE tap（逐字节透传、抓 `generation_id` / `finish_reason`、判 `[DONE]`）                                                                                                                 |
-| `prompt-caching.ts`      | Anthropic `cache_control` 断点注入（system + 窗口内历史最后一条，不打本轮输入）                                                                                                                         |
-| `execute.ts`             | `GenerationService`：把上面串成一条出口，供对话链路直调                                                                                                                                                 |
-| `apply-charge.ts`        | settle / sync-job 共用的定档扣费拼装：闸门标签 → `charge_llm_usage`（不回写 `chat_history`）。已 charged / free 的行可重入：RPC 幂等                                                                    |
-| `settle.ts`              | 先落请求时定价快照 → 补用量元数据 → `applyLlmCharge` → 回写计费列与 `llm_billing_settled_at`；fire-and-forget。成功结算后顺带调 `check_invite_chat_rounds_reward`（邀请聊天轮数发奖判定，失败只打日志） |
-| `sync-job.ts`            | 计费的第二条到达路径：30 秒轮询回捞 24h 内用量元数据不全**或结算未完成**的行。无 charge 行按快照补建；定档 pending / charged / free 都走 `applyLlmCharge`（历史 usage 对账仍走 `reconcileLlmUsage`）    |
-| `openrouter-metadata.ts` | OpenRouter 用量统计（`/generation?id=`）的唯一读取与字段映射入口，settle / sync-job 共用                                                                                                                |
-| `venice-metadata.ts`     | Venice chat completion 终态 usage/token/时延映射与目录价格成本估算；结果由 `VeniceChatHistoryRepository` 幂等写独立明细表                                                                               |
+| 文件                     | 职责                                                                                                                                                                                                            |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `resolve-model.ts`       | 权威模型解析：用户 `selected_model_id` → 模型目录 → `ResolvedModel`                                                                                                                                             |
+| `precheck.ts`            | 定档扣费额与计费快照、余额预检（402 判定，不构造响应）                                                                                                                                                          |
+| `upstream.ts`            | 上游转发原语 + SSE tap（逐字节透传、抓 `generation_id` / `finish_reason`、判 `[DONE]`）                                                                                                                         |
+| `prompt-caching.ts`      | Anthropic `cache_control` 断点注入（system + 窗口内历史最后一条，不打本轮输入）                                                                                                                                 |
+| `execute.ts`             | `GenerationService`：把上面串成一条出口，供对话链路直调                                                                                                                                                         |
+| `apply-charge.ts`        | settle / sync-job 共用的定档扣费拼装：闸门标签 → `charge_llm_usage`（不回写 `chat_history`）。已 charged / free 的行可重入：RPC 幂等                                                                            |
+| `settle.ts`              | 先落请求时定价快照 → 补用量元数据 → `applyLlmCharge` → 回写计费列与 `llm_billing_settled_at`；fire-and-forget。成功结算后顺带调拉新 3 轮奖励（`features/growth/invite-rewards.ts`，送邀请人畅聊，失败只打日志） |
+| `sync-job.ts`            | 计费的第二条到达路径：30 秒轮询回捞 24h 内用量元数据不全**或结算未完成**的行。无 charge 行按快照补建；定档 pending / charged / free 都走 `applyLlmCharge`（历史 usage 对账仍走 `reconcileLlmUsage`）            |
+| `openrouter-metadata.ts` | OpenRouter 用量统计（`/generation?id=`）的唯一读取与字段映射入口，settle / sync-job 共用                                                                                                                        |
+| `venice-metadata.ts`     | Venice chat completion 终态 usage/token/时延映射与目录价格成本估算；结果由 `VeniceChatHistoryRepository` 幂等写独立明细表                                                                                       |
 
 `settle.ts` 是 fire-and-forget 的：它第一步要等 OpenRouter 的异步用量统计（约 1.5 秒起），挂在请求里会让用户在回复已经流完之后继续等。它与请求内同步的 `finalizeTurn` 写同一行 `chat_history` 的**不同列**，列归属见 `ConversationHistoryRepository` 头注释，因此谁先落地都不会互相覆盖。
 
@@ -509,7 +511,7 @@ experience.chat_sessions  1 ─── N  experience.chat_history
 
 **Prisma vs supabase-js 边界**：`schema.prisma` 只声明 `app_core` / `features` / `billing` 三个 schema 共 10 个 model（用户、角色卡、runtime_config、签到、订单、钱包、流水、计费）；`wish_roles` 历史表保留，但不再由 Prisma 映射；`experience`、`media_plaza`、`admin`、`traffic`、`ops`、`analytics` 以及所有 RPC 走 supabase-js **按域客户端**（`lib/supabase.ts` 的 `getDomainDb(域)`）或 raw SQL 全限定名。统一 `.schema('miniapp')` 的旧写法已废弃。
 
-**对话准备阶段热路径直连**（2026-12-04，任务 `12-04-chat-prep-direct-db`）：`*.supabase.co` 的 REST 经过 Cloudflare，Railway 新加坡到 Cloudflare 链路劣化时每次往返多约 0.3s；Prisma 连的 Supavisor 不经过 Cloudflare。因此运行时配置读取（`runtime-config.ts`）和准备阶段的只读读取（偏好、昵称、角色设定 RPC、残留回复检查、VIP 会员、用户标记、钱包、角色卡作者）改走 Prisma：有完整 model 的用 model，其余用 `lib/db.ts` 的 `queryRestShapedRows`（`to_jsonb` 包装，行形状与 PostgREST 一致）。写入与带锁 RPC 仍走 supabase-js。
+**对话准备阶段热路径直连**（2026-12-04，任务 `12-04-chat-prep-direct-db`）：`*.supabase.co` 的 REST 经过 Cloudflare，Railway 新加坡到 Cloudflare 链路劣化时每次往返多约 0.3s；Prisma 连的 Supavisor 不经过 Cloudflare。因此运行时配置读取（`runtime-config.ts`）和准备阶段的只读读取（偏好、昵称、角色设定 RPC、残留回复检查、VIP 会员、用户标记、钱包、角色卡作者）改走 Prisma：有完整 model 的用 model，其余用 `lib/db.ts` 的 `queryRestShapedRows`（`to_jsonb` 包装，行形状与 PostgREST 一致）。第二批（2026-12-07，任务 `12-07-chat-prep-direct-db-2`）把会话读取、开轮/重新生成 RPC（带会话行锁）、上下文窗口读取、角色卡 RPC、`begin_chat_generation_observation` 也改为直连，函数调用走 `lib/db.ts` 的 `callDbFunction`（返回与 `.rpc()` 同形的 `{ data, error }`，SQLSTATE 原样带回，业务错误码映射不变）。其余写入（取消、收尾、Surplus 预登记等）仍走 supabase-js。
 
 ---
 
@@ -535,6 +537,7 @@ experience.chat_sessions  1 ─── N  experience.chat_history
 | `growth.ts`                           | `POST /api/growth/miniapp-entry`（089 之后仅剩入口归因；渠道链接管理与 click 重定向已下线）                                                                | `X-Init-Data`                    |
 | `growth-prompts.ts`                   | `GET /api/growth/prompts`（增长弹窗资格）· `POST /api/growth/prompts/events`（展示/处理记录）                                                              | `X-Init-Data`                    |
 | `invite.ts`                           | `GET /api/invite/entry-status` · `POST /api/invite/center-view` · `POST /api/invite/bind` · `GET /api/invite/stats`（裂变邀请；发奖全在 `traffic` RPC 内） | `X-Init-Data`                    |
+| `bio-link.ts`                         | `POST /api/bio-link/check`（TG 简介挂链接：读简介、只认本人链接、每天首次发星尘；拉新战绩与新到账）                                                        | `X-Init-Data`                    |
 | `community.ts`                        | `GET /api/community/entry` · `POST /api/community/verify-membership`（既有成员手动领奖）· `POST /api/telegram/community-webhook`（新成员入群自动发奖）     | `X-Init-Data` / TG secret        |
 | `bot.ts`                              | `POST /api/internal/bot/start`、`POST /api/telegram/webhook`                                                                                               | 内部密钥 / TG secret             |
 | `admin-supabase-proxy.ts`             | `POST /api/admin/character-assets/:characterId`、`POST /api/admin/invite-poster`（107 桶）、`ALL /api/admin/supabase/*`                                    | Supabase session                 |
@@ -696,7 +699,7 @@ packages/backend/src/
 | 角色回复图片（代码/test migration 已落地，开关默认关，真实验收待完成）                    | `routes/images.ts` + `features/image/` + `features/generation/image-upstream.ts` + 20260914                                                  |
 | 图片创作广场（独立 Venice 生成、分享返利、feed/详情/点赞/用同款、seed 导入能力）          | `routes/image-plaza.ts` + `features/image-plaza/` + Frontend `/create*` + 20261012/20261013 migrations                                       |
 | 语音消息生成（DeepSeek 写稿 + MiniMax TTS）+ 按次计费链路（开关默认关）                   | `routes/voice.ts` + `features/voice/` + 080 / 105                                                                                            |
-| 裂变邀请（邀请码 / 绑定 / 三条发奖规则 / 运营台明细与海报）                               | `routes/invite.ts` + `lib/invite-rewards.ts` + 105~109 + admin                                                                               |
+| 裂变邀请（邀请码 / 绑定 / 拉新送畅聊 / 运营台明细与海报）、简介挂链接                     | `routes/invite.ts` + `routes/bio-link.ts` + `features/growth/invite-rewards.ts` + `features/bio-link/` + 105~109、20261210 + admin           |
 | 官方社群入群奖励（webhook 自动 + 既有成员手动校验）                                       | `routes/community.ts` + `features/community/` + 108 / 109                                                                                    |
 | 大厅推荐排序 v3 + 运营置顶 + 排序参数运营化                                               | 074 / 088 / 093、`features/lobby/`                                                                                                           |
 | 支付入账（Webhook/查单/批量对账）+ `settled_by` 溯源 + 平台信号告警                       | `features/payment/` + 103 + Railway 对账/过期/告警服务                                                                                       |

@@ -23,6 +23,7 @@
 import type { FastifyBaseLogger } from 'fastify';
 import { GenerationObservationRepository } from '../../infrastructure/repositories/GenerationObservationRepository.js';
 import { getDomainDb } from '../../lib/supabase.js';
+import { checkInviteChatRoundsReward, inviteRewardLogger } from '../growth/invite-rewards.js';
 import {
   ConversationHistoryRepository,
   type LlmBillingSnapshot,
@@ -79,6 +80,8 @@ export interface GenerationSettlementEntry {
   session_id?: string | null;
   /** 开轮 RPC 预建的轮次行 id；结算结果回写到这一行 */
   history_id?: string | null;
+  /** false = 角色卡试聊：不加累计轮数、不查邀请轮数奖励。缺省按 true */
+  counts_user_round?: boolean;
   status: 'success' | 'upstream_error' | 'stream_interrupted';
   upstream_status?: number | null;
   generation_id?: string | null;
@@ -100,42 +103,6 @@ function history(): ConversationHistoryRepository {
 
 function llmCalls(): LlmCallRepository {
   return (llmCallRepository ??= new LlmCallRepository());
-}
-
-async function checkInviteChatRoundsReward(userId: string, log: FastifyBaseLogger): Promise<void> {
-  const { data, error } = await getDomainDb('traffic').rpc('check_invite_chat_rounds_reward', {
-    p_invitee_user_id: userId,
-  });
-
-  if (error) {
-    log.error(
-      { kind: 'sys', event: 'chathistory.invite_reward.check_failed', err: error, userId },
-      'invite chat-round reward check failed'
-    );
-    return;
-  }
-
-  const row = (
-    data as Array<{
-      status: string;
-      credits: number;
-      total_round: number;
-      threshold_rounds: number;
-    }>
-  )?.[0];
-  if (row?.status === 'granted') {
-    log.info(
-      {
-        kind: 'biz',
-        event: 'chathistory.invite_reward.granted',
-        userId,
-        credits: Number(row.credits),
-        totalRound: Number(row.total_round),
-        thresholdRounds: Number(row.threshold_rounds),
-      },
-      'invite chat-round reward granted'
-    );
-  }
 }
 
 /**
@@ -324,7 +291,7 @@ export async function runSettlement(
     'saved'
   );
 
-  if (entry.status !== 'success') return;
+  if (entry.status !== 'success' || entry.counts_user_round === false) return;
 
   // 累计轮数只记在 experience.user_chat_stats（数据库重组 3a）。
   const { error: roundErr } = await getDomainDb('experience').rpc('increment_user_total_round', {
@@ -344,7 +311,7 @@ export async function runSettlement(
     return;
   }
 
-  await checkInviteChatRoundsReward(entry.user_id, clog);
+  await checkInviteChatRoundsReward(entry.user_id, inviteRewardLogger(clog));
 }
 
 /** 拉用量统计。拿不到不是错误——sync-job 会在 24h 窗口内继续补。 */

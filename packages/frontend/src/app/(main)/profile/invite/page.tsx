@@ -37,8 +37,8 @@ const TABS: Array<{ id: InviteTab; label: string }> = [
 
 /** 奖励规则的用户可读文案；未识别的 rule_key 走兜底。 */
 const RULE_LABELS: Record<string, string> = {
-  invitee_registered: '新好友加入奖励',
-  invitee_chat_rounds: '新好友聊够3轮奖励',
+  invitee_registered: '新好友注册奖励',
+  invitee_chat_rounds: '新好友加入奖励',
   invitee_first_paid: '好友首次充值奖励',
 };
 
@@ -321,10 +321,11 @@ function StatsTabPanel({ stats }: { stats: ReturnType<typeof useInviteStatsQuery
         </div>
         <div className="rounded-[20px] border border-primary/20 bg-card px-4 py-4">
           <p className="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground">
-            累计获得星尘
+            累计获得畅聊
           </p>
           <p className="mt-2 text-[28px] font-black leading-none tabular-nums text-primary">
-            {formatNumber(data.total_reward_credits)}
+            {formatNumber(data.total_free_chat_days ?? 0)}
+            <span className="ml-1 text-[13px] font-bold">天</span>
           </p>
         </div>
       </div>
@@ -352,7 +353,7 @@ function StatsTabPanel({ stats }: { stats: ReturnType<typeof useInviteStatsQuery
           <div className="flex flex-col items-center gap-2 py-10 text-center">
             <UserPlus className="h-6 w-6 text-muted-foreground/50" aria-hidden />
             <p className="text-[12px] text-muted-foreground">
-              还没有到账记录，快去邀请好友赚星尘吧
+              还没有到账记录，邀请好友进来就送你畅聊
             </p>
           </div>
         ) : (
@@ -393,7 +394,9 @@ function RewardRow({ record }: { record: InviteRewardRecord }) {
         </span>
       </span>
       <span className="shrink-0 text-[14px] font-black tabular-nums text-primary">
-        +{formatNumber(record.credits)}
+        {record.free_chat_hours
+          ? `+${formatNumber(Math.round((record.free_chat_hours / 24) * 10) / 10)} 天畅聊`
+          : `+${formatNumber(record.credits)} 星尘`}
       </span>
     </li>
   );

@@ -1,6 +1,8 @@
 import {
   LLM_RELAY_PROVIDER_CONFIG_KEY,
   DEFAULT_LLM_RELAY_PROVIDER_CONFIG,
+  CREATOR_ASSISTANT_PROMPT_KEY,
+  DEFAULT_CREATOR_ASSISTANT_PROMPT,
   CREATOR_REVIEW_PROMPT_KEY,
   DEFAULT_CHECKIN_NEW_USER_CREDITS,
   DEFAULT_CHECKIN_VETERAN_CREDITS,
@@ -21,6 +23,7 @@ import {
   NOVEL_FEED_CONFIG_KEY,
   DEFAULT_NOVEL_FEED_CONFIG,
   NOVEL_PAYWALL_CONFIG_KEY,
+  BIO_LINK_CONFIG_KEY,
   DEFAULT_NOVEL_PAYWALL_CONFIG,
   GROWTH_EXPERIMENTS_CONFIG_KEY,
   INITIAL_GROWTH_EXPERIMENTS_CONFIG,
@@ -46,6 +49,7 @@ export { LlmPricingConfigSchema };
 
 import type { ManagedConfigKey } from './configSchemas';
 import {
+  DEFAULT_BIO_LINK_CONFIG,
   DEFAULT_INVITE_REWARD_RULES,
   DEFAULT_INVITE_CENTER_CONFIG,
   DEFAULT_SYSTEM_INSTRUCTIONS,
@@ -61,12 +65,12 @@ export const configMetadata: Record<
   },
   miniapp_checkin_new_user_credits: {
     label: '新用户签到奖励',
-    description: '非 VIP 且注册≤14 天的每日签到专项星尘绝对额。',
+    description: '非 VIP 且注册≤14 天的每日签到星尘绝对额。',
     defaultValue: DEFAULT_CHECKIN_NEW_USER_CREDITS,
   },
   miniapp_checkin_veteran_credits: {
     label: '老用户签到奖励',
-    description: '非 VIP 且注册>14 天的每日签到专项星尘绝对额。',
+    description: '非 VIP 且注册>14 天的每日签到星尘绝对额。',
     defaultValue: DEFAULT_CHECKIN_VETERAN_CREDITS,
   },
   miniapp_payment_plans: {
@@ -134,6 +138,12 @@ export const configMetadata: Record<
     description:
       '维护公开角色卡的审核标准正文。公开和公开更新使用已发布版本，未发布草稿不影响当前审核。输出结构由系统固定。',
     defaultValue: DEFAULT_CREATOR_REVIEW_PROMPT,
+  },
+  [CREATOR_ASSISTANT_PROMPT_KEY]: {
+    label: '写卡助手 prompt',
+    description:
+      '维护创作者端「写卡助手」（AI 小秘）的 System Prompt。发布后立即对下一次提问生效；未发布时回退到手册内置默认模板。可用 {{KNOWLEDGE_BASE}} 与 {{PAGE_CONTEXT}} 槽位指定手册知识库和当前编辑页草稿的注入位置，省略时系统会自动追加到末尾。',
+    defaultValue: DEFAULT_CREATOR_ASSISTANT_PROMPT,
   },
   choice_rules: {
     label: '选项规则',
@@ -222,7 +232,7 @@ export const configMetadata: Record<
   [NOVEL_PAYWALL_CONFIG_KEY]: {
     label: '小说付费',
     description:
-      '收藏量（来源星标 + 本站喜欢）≥ min_likes 的小说，非会员只能试读开头 trial_chars 字，之后开 VIP 或花 unlock_credits 星尘永久解锁这一本（先扣专项再扣通用）。enabled 关掉即全部免费。各后端进程每 10 分钟刷新一次后生效。没配时用默认值（开、999、1500 字、180 星尘）。',
+      '收藏量（来源星标 + 本站喜欢）≥ min_likes 的小说，非会员只能试读开头 trial_chars 字，之后开 VIP 或花 unlock_credits 星尘永久解锁这一本。enabled 关掉即全部免费。各后端进程每 10 分钟刷新一次后生效。没配时用默认值（开、999、1500 字、180 星尘）。',
     defaultValue: DEFAULT_NOVEL_PAYWALL_CONFIG,
   },
   lobby_ranking_params: {
@@ -234,7 +244,7 @@ export const configMetadata: Record<
   miniapp_invite_reward_rules: {
     label: '裂变邀请奖励规则',
     description:
-      '裂变邀请的奖励规则：total_cap_credits 为单个下级用户累计奖励上限；rule_key 发布后不可改名（发放流水引用它做幂等键），金额与开关可随时发布调整。',
+      '拉新送邀请人免费畅聊（简介链接与邀请链接同一套）：新人聊满达标轮数送 free_chat_days 天，新人首次付费送 free_chat_days 天；每个新人每条规则只发一次，接在邀请人现有畅聊之后顺延。关掉某条即停发。',
     defaultValue: DEFAULT_INVITE_REWARD_RULES,
   },
   miniapp_invite_center_config: {
@@ -242,6 +252,12 @@ export const configMetadata: Record<
     description:
       '邀请中心素材：poster_url 为已发布海报图（2160×3840，支持直接上传 PNG/JPG/WEBP，也可贴 URL）；copy_templates 为已发布文案库（C 端刷新按钮轮换来源），{link} 会被替换为用户专属链接。',
     defaultValue: DEFAULT_INVITE_CENTER_CONFIG,
+  },
+  [BIO_LINK_CONFIG_KEY]: {
+    label: '简介挂链接',
+    description:
+      'TG 简介挂上本人邀请链接（只认链接不认文字），每天第一次检测到挂着发 daily_credits 星尘；monthly_credits 只用于话术「每月白给 N 星尘」。intro_text 是一键复制时链接前那句话，整段（话术 + 空格 + 链接）不要超过 70 字。prompt 控制聊天里的弹窗：只弹注册满 min_account_age_days 天的老用户、最多 max_shows 次、间隔 min_interval_hours 小时。tutorial 是截图教程图片 URL（按系统，空则只显示文字步骤）。enabled 关掉全部入口隐藏。',
+    defaultValue: DEFAULT_BIO_LINK_CONFIG,
   },
   miniapp_invite_entry_enabled: {
     label: '裂变邀请入口开关',
@@ -401,7 +417,8 @@ export const configMetadata: Record<
   },
   vip_checkin_bonus_config: {
     label: 'VIP 每日签到星尘',
-    description: '有效 VIP 每日签到的专项与通用星尘绝对额（非加成）。兼容旧数字配置（全部专项）。',
+    description:
+      '有效 VIP 每日签到星尘绝对额（非加成）。配置里的 bonus_credits 与 main_credits 两项相加发放，新配置只填 main_credits。',
     defaultValue: DEFAULT_VIP_CHECKIN_BONUS_CONFIG,
   },
   feature_free_trial_limits: {

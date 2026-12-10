@@ -152,7 +152,8 @@ export function ChatComposer({
           <div
             className={cn(
               'flex shrink-0 items-center justify-center',
-              expanded ? 'col-start-1 row-start-2 w-12 self-center' : 'w-[46px]'
+              // 没有工具位（角色卡试聊）时只留一点内边距，不空出按钮宽度
+              expanded ? 'col-start-1 row-start-2 w-12 self-center' : leftSlot ? 'w-[46px]' : 'w-4'
             )}
           >
             {leftSlot}

@@ -27,6 +27,10 @@ import {
   startLobbyRankingRefreshJob,
   stopLobbyRankingRefreshJob,
 } from './lib/lobby-ranking-refresh-job.js';
+import {
+  startBotSilenceRecallJob,
+  stopBotSilenceRecallJob,
+} from './features/growth/bot-silence-recall-job.js';
 import { fastifyLoggerOptions } from './lib/logger.js';
 import { registerRequestPerf, startRuntimeMetrics } from './lib/perf-metrics.js';
 import { bindRequestSentryContext } from './lib/sentry.js';
@@ -52,7 +56,9 @@ import characterRoutes from './routes/characters.js';
 import chatFeedbackRoutes from './routes/chat-feedback.js';
 import communityRoutes from './routes/community.js';
 import conversationRoutes from './routes/conversations.js';
+import customReplyStyleRoutes from './routes/custom-reply-styles.js';
 import creatorAnalyticsRoutes from './routes/creator-analytics.js';
+import creatorAssistantRoutes from './routes/creator-assistant.js';
 import creatorCharacterRoutes from './routes/creator-characters.js';
 import creatorToolsRoutes from './routes/creator-tools.js';
 import dramaInteractionRoutes from './routes/drama-interactions.js';
@@ -65,6 +71,7 @@ import statusBarRoutes from './routes/status-bar.js';
 import creatorStatusBarRoutes from './routes/creator-status-bar.js';
 import growthRoutes from './routes/growth.js';
 import growthPromptRoutes from './routes/growth-prompts.js';
+import bioLinkRoutes from './routes/bio-link.js';
 import imagePlazaRoutes from './routes/image-plaza.js';
 import inviteRoutes from './routes/invite.js';
 import lobbyRecommendationRoutes from './routes/lobby-recommendation.js';
@@ -73,6 +80,7 @@ import notificationRoutes from './routes/notifications.js';
 import paymentRoutes from './routes/payment.js';
 import publicCreatorRoutes from './routes/public-creators.js';
 import settingsRoutes from './routes/settings.js';
+import ageGateRoutes from './routes/age-gate.js';
 import supportRoutes from './routes/support.js';
 import telemetryRoutes from './routes/telemetry.js';
 import usageTimeRoutes from './routes/usage-time.js';
@@ -148,6 +156,7 @@ export async function buildApp() {
   startVideoPlazaGenerationJob(app.log);
   startStoryMemoryJob(app.log);
   startGenerationBackgroundJobs(app.log);
+  startBotSilenceRecallJob(app.log);
 
   const stopRuntimeMetrics = startRuntimeMetrics();
   const stopProductAuthCleanup = startProductAuthCleanup();
@@ -161,6 +170,7 @@ export async function buildApp() {
     await stopVideoPlazaGenerationJob();
     stopStoryMemoryJob();
     stopGenerationBackgroundJobs();
+    stopBotSilenceRecallJob();
     shutdownTextPostprocessValidation();
     await stopEngineeringTelemetry();
     await stopLogAlerts();
@@ -187,15 +197,18 @@ async function registerApplicationRoutes(app: Awaited<ReturnType<typeof Fastify>
   await app.register(walletRoutes);
   await app.register(vipRoutes);
   await app.register(settingsRoutes);
+  await app.register(ageGateRoutes);
   await app.register(modelsRoutes);
   await app.register(adminModelProviderRoutes);
   await app.register(conversationRoutes);
+  await app.register(customReplyStyleRoutes);
   await app.register(chatFeedbackRoutes);
   await app.register(voiceRoutes);
   await app.register(botRoutes);
   await app.register(growthRoutes);
   await app.register(growthPromptRoutes);
   await app.register(inviteRoutes);
+  await app.register(bioLinkRoutes);
   await app.register(communityRoutes);
   await app.register(adminSupabaseProxyRoutes);
   await app.register(adminFreeZoneRoutes);
@@ -207,6 +220,7 @@ async function registerApplicationRoutes(app: Awaited<ReturnType<typeof Fastify>
   await app.register(textPostprocessRoutes);
   await app.register(imagePlazaRoutes);
   await app.register(creatorToolsRoutes);
+  await app.register(creatorAssistantRoutes);
   await app.register(novelRoutes);
   await app.register(usageTimeRoutes);
   // 短剧整体下线（前端只剩「开发中」占位页）：路由不注册则旧客户端得到 404，不会碰 Stream/DB。

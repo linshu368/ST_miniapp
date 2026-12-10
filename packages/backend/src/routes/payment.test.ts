@@ -6,7 +6,7 @@ import type { RequestLogger } from '../lib/logger.js';
 import type { MiniappPaymentOrderRow } from '../infrastructure/repositories/MiniappPaymentOrderRepository.js';
 import type { PaymentQueryResult } from '../infrastructure/payment/PaymentGateway.js';
 import { insertUserNotification } from '../lib/notifications.js';
-import { checkInviteFirstPaidReward } from '../lib/invite-rewards.js';
+import { checkInviteFirstPaidReward } from '../features/growth/invite-rewards.js';
 import { handleEpayNotification } from '../features/payment/usecases/EpayNotification.js';
 import { EpayPaymentGateway } from '../infrastructure/payment/EpayPaymentGateway.js';
 import { paymentClientIp } from './payment.js';
@@ -46,7 +46,7 @@ vi.mock('../lib/notifications.js', () => ({
   insertUserNotification: vi.fn(async () => undefined),
 }));
 
-vi.mock('../lib/invite-rewards.js', () => ({
+vi.mock('../features/growth/invite-rewards.js', () => ({
   checkInviteFirstPaidReward: vi.fn(async () => undefined),
 }));
 
@@ -624,7 +624,7 @@ describe('VIP payment settlement', () => {
     expect(insertUserNotification).toHaveBeenCalledWith(
       expect.objectContaining({
         title: 'VIP 月卡已生效',
-        body: `订单 ${order.id} 已完成，会员已顺延 31 天，3000 专项星尘已到账。`,
+        body: `订单 ${order.id} 已完成，会员已顺延 31 天，3000 星尘已到账。`,
       })
     );
   });

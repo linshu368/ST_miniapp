@@ -26,7 +26,10 @@ import { requestLogger } from '../lib/logger.js';
 import { MiniappUserSettingsRepository } from '../infrastructure/repositories/MiniappUserSettingsRepository.js';
 import { MiniappWalletRepository } from '../infrastructure/repositories/MiniappWalletRepository.js';
 import { VipStatusService } from '../features/vip/vip-status.js';
-import { getCharacterCreatorOwner } from '../features/generation/creator-billing.js';
+import {
+  getCharacterCreator,
+  isCreatorSelfDiscount,
+} from '../features/generation/creator-billing.js';
 import { canUseCharacter } from '../features/creator/access.js';
 import {
   createAccessFactsLoader,
@@ -61,11 +64,11 @@ export default async function modelsRoutes(app: FastifyInstance) {
     log: ReturnType<typeof requestLogger>;
   }): Promise<{ code: TextWalletDenial; message: string } | null> {
     const quotedTier = input.tier ?? 'standard';
-    const [wallet, pricing, strategy, creatorUserId] = await Promise.all([
+    const [wallet, pricing, strategy, creator] = await Promise.all([
       wallets.getOrCreate(input.userId),
       getPricingConfig(),
       readVipStrategy(),
-      getCharacterCreatorOwner(input.characterId ?? null),
+      getCharacterCreator(input.characterId ?? null),
     ]);
     const quote = quoteAcceptedTextUsage({
       originalCredits: pricing.fixedDeduction[quotedTier],
@@ -75,7 +78,7 @@ export default async function modelsRoutes(app: FastifyInstance) {
       vipValidUntil: input.entitlement.valid_until,
       discountRate: strategy.discountRate,
       discountConfigVersion: strategy.discountVersion,
-      creatorSelf: creatorUserId === input.userId,
+      creatorSelf: isCreatorSelfDiscount(creator, input.userId),
     });
     const coverage = coverageForTextWallet({
       policy: quote.wallet_policy,
@@ -99,10 +102,7 @@ export default async function modelsRoutes(app: FastifyInstance) {
     );
     return {
       code: coverage.code,
-      message:
-        coverage.code === 'MAIN_CREDITS_INSUFFICIENT'
-          ? '充值星尘不足，标准/旗舰模型不能使用专项星尘'
-          : '星尘余额不足，请先充值后再切换付费模型',
+      message: '星尘余额不足，请先充值后再切换付费模型',
     };
   }
 
@@ -182,16 +182,16 @@ function registerModelCatalog(app: FastifyInstance, deps: ModelDeps) {
     if (characterId && !(await canUseCharacter(dbUser.id, characterId))) {
       return reply.status(404).send(fail('CHARACTER_NOT_FOUND', '角色不可用'));
     }
-    const [snapshot, userSettings, entitlement, pricing, strategy, creatorUserId] =
-      await Promise.all([
-        fetchModelCatalogSnapshot(),
-        settings.getOrCreate(dbUser.id, request.user),
-        vip.getStatus(dbUser.id, log),
-        getPricingConfig(),
-        readVipStrategy(),
-        getCharacterCreatorOwner(characterId ?? null),
-      ]);
-    const isOwnCard = creatorUserId === dbUser.id;
+    const [snapshot, userSettings, entitlement, pricing, strategy, creator] = await Promise.all([
+      fetchModelCatalogSnapshot(),
+      settings.getOrCreate(dbUser.id, request.user),
+      vip.getStatus(dbUser.id, log),
+      getPricingConfig(),
+      readVipStrategy(),
+      getCharacterCreator(characterId ?? null),
+    ]);
+    // 畅聊「仅限自创」只看是不是作者；自用折扣还要卡在大厅公开。
+    const isOwnCard = creator?.ownerUserId === dbUser.id;
     const freeZone = await resolveCatalogFreeZone({
       userId: dbUser.id,
       characterId: characterId ?? null,
@@ -271,7 +271,7 @@ function registerModelCatalog(app: FastifyInstance, deps: ModelDeps) {
           pricing: pricing.fixedDeduction,
           vip: entitlement,
           discountRate: strategy.discountRate,
-          creatorSelf: isOwnCard,
+          creatorSelf: isCreatorSelfDiscount(creator, dbUser.id),
         }),
         selected_model_id: selectedModel.id,
         selected_openrouter_model_id: selectedModel.openrouter_model_id,

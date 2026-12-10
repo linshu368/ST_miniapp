@@ -9,9 +9,12 @@ import {
   backButton,
   downloadFile,
   hapticFeedback,
+  initDataUser,
   isTMA,
+  miniApp,
   openLink,
   openTelegramLink,
+  requestWriteAccess,
   swipeBehavior,
 } from '@telegram-apps/sdk-react';
 
@@ -55,6 +58,17 @@ export function suspendTelegramVerticalSwipes(): () => void {
     // 普通浏览器或旧客户端不能控制原生手势，页面内按钮和触摸识别继续可用。
     unmountOwned();
     return noop;
+  }
+}
+
+/** 关闭小程序（未满 18 岁时用）；不在 Telegram 里或客户端不支持时返回 false。 */
+export function closeTelegramMiniApp(): boolean {
+  try {
+    if (typeof window === 'undefined' || !isTMA() || !miniApp.close.isAvailable()) return false;
+    miniApp.close();
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -240,4 +254,29 @@ export function openPaymentUrl(url: string): void {
 
   // 支付平台只返回 https 托管收银台，交给 Telegram openLink 在外部浏览器打开。
   openExternalUrl(url);
+}
+
+/** 读取当前 Telegram 会话 initData 中是否已具备主 Bot 私信权限。非 TG 环境返回 false。 */
+export function hasTelegramWriteAccess(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    if (!isTMA()) return false;
+    return initDataUser()?.allows_write_to_pm === true;
+  } catch {
+    return false;
+  }
+}
+
+export type TelegramWriteAccessOutcome = 'allowed' | 'cancelled' | 'unavailable' | 'failed';
+
+/** 调起 Telegram 原生一键「允许发送消息」确认框；不在 TG 或客户端不支持时静默返回 unavailable。 */
+export async function requestTelegramWriteAccess(): Promise<TelegramWriteAccessOutcome> {
+  if (typeof window === 'undefined') return 'unavailable';
+  try {
+    if (!isTMA() || !requestWriteAccess.isAvailable()) return 'unavailable';
+    const result = await requestWriteAccess();
+    return result === 'allowed' ? 'allowed' : 'cancelled';
+  } catch {
+    return 'failed';
+  }
 }

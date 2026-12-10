@@ -69,6 +69,8 @@ export async function relayGet(input: {
   operation: string;
   timeoutMs?: number;
   attempts?: number;
+  /** Response size cap; defaults to readRelayJson's 1 MiB. */
+  maxBytes?: number;
   fetchImpl?: typeof globalThis.fetch;
 }): Promise<unknown> {
   const fetchImpl = input.fetchImpl ?? relayProviderFetch(input.provider, input.operation);
@@ -93,7 +95,7 @@ export async function relayGet(input: {
           response.status === 429 ? retryAfterMs(response.headers.get('retry-after')) : undefined
         );
       }
-      return await readRelayJson(response);
+      return await readRelayJson(response, input.maxBytes);
     } catch (err) {
       const error =
         err instanceof RelayProviderError

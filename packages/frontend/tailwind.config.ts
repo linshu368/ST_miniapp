@@ -55,6 +55,7 @@ const config: Config = {
         bubble: {
           user: 'hsl(var(--bubble-user) / <alpha-value>)',
         },
+        'reply-style': 'hsl(var(--reply-style) / <alpha-value>)',
         rose: {
           DEFAULT: 'hsl(var(--rose) / <alpha-value>)',
           fill: 'hsl(var(--rose-fill) / <alpha-value>)',

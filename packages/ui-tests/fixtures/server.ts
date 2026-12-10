@@ -2,14 +2,20 @@ import { isPreviewGuest, previewGuest, productAuthFixture } from './product-auth
 import { createServer, type ServerResponse } from 'node:http';
 import { walletSpendingFixture } from './wallet-spending.js';
 import { plazaFeedFixture } from './plaza-feed.js';
-import type { InviteBindData } from '@miniapp/shared';
+import type { BioLinkStatusData, InviteBindData } from '@miniapp/shared';
 import { createChatFeedbackFixture } from './chat-feedback.js';
 import { createChatFolderFixture, makeFolderSessionSamples } from './chat-folders.js';
 import { createGrowthPromptFixture } from './growth-prompts.js';
 import { createMessageCenterFixture } from './message-center.js';
 import { createNovelFixture, NOVEL_LOCKED, NOVEL_NOT_FOUND } from './novels.js';
 import { createChatToolsFixture } from './chat-tools.js';
+import { handleCustomReplyStyles } from './custom-reply-styles.js';
 import { createMemoryPanelFixture, MemoryPanelFailure } from './memory-panel.js';
+import {
+  createCreatorTestFixture,
+  CreatorTestFailure,
+  isCreatorTestScenario,
+} from './creator-test-chat.js';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -330,6 +336,19 @@ export function createPreviewServer(apiPort: number, appPort: number) {
   const novels = createNovelFixture();
   const memoryPanel = createMemoryPanelFixture();
   const chatTools = createChatToolsFixture();
+  const creatorTest = createCreatorTestFixture();
+  // 试聊会话照常放在 data.sessions / data.messages 里，发消息、删消息走已有会话接口
+  const creatorTestContext = () => ({
+    sessions: data.sessions,
+    messages: data.messages,
+    templates: () => {
+      const sample = makeData(api).messages;
+      return { greeting: sample[0]!, user: sample[1]!, assistant: sample[2]! };
+    },
+    baseSession: () => makeData(api).sessions[0]!,
+    stamp,
+    randomId: randomUUID,
+  });
   let messageLikeFailureDelivered = false;
   let messageEditFailureDelivered = false;
 
@@ -418,7 +437,8 @@ export function createPreviewServer(apiPort: number, appPort: number) {
     streams.clear();
     data = makeData(api, next.startsWith('lobby-rotation') ? lobbyCardCount : 18);
     if (next === 'chat-surplus' || next === 'chat-surplus-fallback') useSurplusPreviewCatalog(data);
-    applyFreeZoneScenario(data, next);
+    // 试聊只用畅聊模型：试聊场景按畅聊开放准备模型目录
+    applyFreeZoneScenario(data, isCreatorTestScenario(next) ? 'free-zone' : next);
     lobbyCurrent = null;
     lobbyPrevious = null;
     lobbyBatchCount = 0;
@@ -429,6 +449,8 @@ export function createPreviewServer(apiPort: number, appPort: number) {
     creatorCards.clear();
     deletedCreatorCards.clear();
     creatorCovers.clear();
+    creatorTest.reset(next);
+    creatorTest.seedCard(creatorCards, data.characters, creatorOwner, stamp);
     wishes.clear();
     wishCards.clear();
     withdrawnWishes.clear();
@@ -740,7 +762,10 @@ export function createPreviewServer(apiPort: number, appPort: number) {
     if (origin) res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Credentials', 'true');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Request-Id, X-Init-Data');
+    res.setHeader(
+      'Access-Control-Allow-Headers',
+      'Content-Type, X-Request-Id, X-Init-Data, X-Client-Surface'
+    );
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
     res.setHeader('Cache-Control', 'no-store');
     if (req.method === 'OPTIONS') {
@@ -778,6 +803,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
           wallet: data.wallet,
           requests,
           unhandled,
+          creator_test: creatorTest.state(),
           lobby: {
             current: lobbyCurrent,
             previous: lobbyPrevious,
@@ -1047,6 +1073,12 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         servePlay(drama, url.searchParams.get('video_id'));
         return;
       }
+      // 年龄确认：只有 age-gate 场景当新用户弹，其余场景当老用户（不挡别的用例）。
+      if (path === '/api/users/age-gate') {
+        if (method === 'GET') ok(res, { required: scenario === 'age-gate' });
+        else ok(res, { recorded: true });
+        return;
+      }
       if (path === '/api/users/onboarding' && method === 'GET') {
         if (scenario === 'onboarding-error') {
           fail(res, 503, 'ONBOARDING_UNAVAILABLE', '预览：引导读取失败');
@@ -1233,6 +1265,24 @@ export function createPreviewServer(apiPort: number, appPort: number) {
       }
       if (path === '/api/invite/entry-status' && method === 'GET') {
         ok(res, { entry_enabled: false, center_entered: true });
+        return;
+      }
+      if (path === '/api/bio-link/check' && method === 'POST') {
+        // 默认关闭：现有场景的「我的」页、充值页保持原样；简介挂链接的三态另加场景时再改这里。
+        ok(res, {
+          enabled: false,
+          state: 'unknown',
+          bio_text: '',
+          link: '',
+          bot_username: '',
+          daily_credits: 0,
+          monthly_credits: 0,
+          invite_free_chat_days: 0,
+          granted_credits: 0,
+          invite: { invited_count: 0, free_chat_days: 0 },
+          new_invite_rewards: { count: 0, free_chat_days: 0 },
+          tutorial: { ios: [], android: [] },
+        } satisfies BioLinkStatusData);
         return;
       }
       if (path === '/api/invite/bind' && method === 'POST') {
@@ -1493,6 +1543,21 @@ export function createPreviewServer(apiPort: number, appPort: number) {
           }
         }
         fail(res, 405, 'METHOD_NOT_ALLOWED', '方法不支持');
+        return;
+      }
+      const creatorTestOpen = creatorTest.handleOpen(
+        method,
+        path,
+        body,
+        creatorCards,
+        creatorTestContext()
+      );
+      if (creatorTestOpen instanceof CreatorTestFailure) {
+        fail(res, creatorTestOpen.status, creatorTestOpen.code, creatorTestOpen.message);
+        return;
+      }
+      if (creatorTestOpen) {
+        ok(res, creatorTestOpen);
         return;
       }
       if (path === '/api/creator/analytics' && method === 'GET') {
@@ -1939,6 +2004,20 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         ok(res, { favorite: { character_id: id, favorited: favoriteIds.has(id) } });
         return;
       }
+      const customStyleResult = handleCustomReplyStyles(method, path, body, data.generation.config);
+      if (customStyleResult) {
+        if (customStyleResult.status < 300) {
+          json(res, customStyleResult.status, { success: true, data: customStyleResult.data });
+        } else {
+          fail(
+            res,
+            customStyleResult.status,
+            customStyleResult.code ?? 'BAD_REQUEST',
+            customStyleResult.message ?? '请求无效'
+          );
+        }
+        return;
+      }
       if (path === '/api/v1/generation-config') {
         if (method === 'PATCH') {
           const patch = PatchGenerationConfigRequestSchema.parse(body);
@@ -2327,6 +2406,16 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         if (method === 'POST' && (action === 'messages' || action === 'regenerate')) {
           if (scenario === 'no-balance') {
             fail(res, 402, 'insufficient_balance', '星尘余额不足');
+            return;
+          }
+          const creatorTestBlock = creatorTest.checkTurn(
+            session,
+            action,
+            body,
+            currentConversationMessages(session.id)
+          );
+          if (creatorTestBlock) {
+            fail(res, creatorTestBlock.status, creatorTestBlock.code, creatorTestBlock.message);
             return;
           }
           if (action === 'messages' && isPreviewGuest(req)) {

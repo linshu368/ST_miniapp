@@ -635,6 +635,15 @@ test('@chat @chat-look @layout 界面设置：背景、采光、范围与字号�
   await expect(background).toHaveCount(0);
 });
 
+/** 「自定义」抽屉的开关：区域名仍叫「回复偏好」（新手引导靠它定位），标题字是「自定义」。 */
+async function openReplyPreferences(page: Page) {
+  await page
+    .getByRole('region', { name: '回复偏好', exact: true })
+    .locator('button[aria-expanded]')
+    .first()
+    .click();
+}
+
 test('@chat @layout 多行输入与回复偏好可操作，多个风格独立开关', async ({ page, preview }) => {
   await page.goto(chatPath);
   await page.getByRole('button', { name: '工具箱', exact: true }).click();
@@ -645,8 +654,14 @@ test('@chat @layout 多行输入与回复偏好可操作，多个风格独立开
     .getByRole('textbox', { name: '输入消息' })
     .fill(Array(8).fill('这是一行较长的移动端输入内容。').join('\n'));
   await expect(page.getByRole('button', { name: '发送', exact: true })).toBeInViewport();
-  await page.getByRole('button', { name: /回复偏好/ }).click();
+  await openReplyPreferences(page);
   await expect(page.getByText('回复长度', { exact: true })).toBeVisible();
+  await expect(page.getByText('自定义', { exact: true })).toBeVisible();
+  // 新设备前两次打开自动展开回复风格说明
+  await expect(page.getByRole('button', { name: '回复风格说明' })).toHaveAttribute(
+    'aria-expanded',
+    'true'
+  );
   // 剧情模式：四档单选，默认档选中，切换后说明随之变化并写入偏好。
   const driveModes = page.getByRole('radiogroup', { name: '剧情模式' });
   await expect(driveModes.getByRole('radio')).toHaveCount(4);
@@ -657,7 +672,7 @@ test('@chat @layout 多行输入与回复偏好可操作，多个风格独立开
     page.getByText('你只管定方向，连你的戏份也一起写好。', { exact: false })
   ).toBeVisible();
   await page.reload();
-  await page.getByRole('button', { name: /回复偏好/ }).click();
+  await openReplyPreferences(page);
   await expect(
     page.getByRole('radiogroup', { name: '剧情模式' }).getByRole('radio', { name: '替我演' })
   ).toBeChecked();
@@ -681,7 +696,7 @@ test('@chat @layout 多行输入与回复偏好可操作，多个风格独立开
   await expectMobileLayout(page);
   await preview.screenshot('回复偏好-人称与名字');
   await page.reload();
-  await page.getByRole('button', { name: /回复偏好/ }).click();
+  await openReplyPreferences(page);
   const reloaded = page.getByRole('region', { name: '人称', exact: true });
   await expect(reloaded.getByRole('textbox', { name: '名字' })).toHaveValue('阿 轩');
   await expect(reloaded.getByRole('button', { name: '第三人称', exact: true })).toHaveAttribute(
