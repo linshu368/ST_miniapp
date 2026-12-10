@@ -1,8 +1,11 @@
-import type {
-  CreatorAssistantChatEvent,
-  CreatorAssistantChatRequest,
-  LlmKeySlot,
+import {
+  CREATOR_ASSISTANT_PROMPT_KEY,
+  CreatorAssistantPromptSchema,
+  type CreatorAssistantChatEvent,
+  type CreatorAssistantChatRequest,
+  type LlmKeySlot,
 } from '@miniapp/shared';
+import { fetchRuntimeConfigEntryStrict } from '../../platform/runtime-config.js';
 import { readChatRecoveryConfig } from '../generation/chat-recovery-config.js';
 import { MODEL_ID, POLISH_FALLBACK_MODEL_ID } from '../generation/creator-polish-prompts.js';
 import {
@@ -31,6 +34,32 @@ export function assistantErrorMessage(error: unknown): string {
 }
 
 const PRIMARY_KEY_SLOT: LlmKeySlot = 'secondary';
+const PROMPT_CONFIG_TIMEOUT_MS = 5_000;
+
+export interface CreatorAssistantChatResult extends PolishRaceResult {
+  promptSource: 'runtime_config' | 'manual_fallback';
+  promptVersion: number | null;
+}
+
+async function resolveAssistantPromptTemplate(fallbackTemplate: string): Promise<{
+  template: string;
+  source: 'runtime_config' | 'manual_fallback';
+  version: number | null;
+}> {
+  try {
+    const entry = await fetchRuntimeConfigEntryStrict(
+      CREATOR_ASSISTANT_PROMPT_KEY,
+      AbortSignal.timeout(PROMPT_CONFIG_TIMEOUT_MS)
+    );
+    const parsed = CreatorAssistantPromptSchema.safeParse(entry?.textValue);
+    if (entry && parsed.success) {
+      return { template: parsed.data, source: 'runtime_config', version: entry.version };
+    }
+  } catch {
+    // 运营平台未初始化或读库超时时自动回退到手册内置默认模板，保证助手可用
+  }
+  return { template: fallbackTemplate, source: 'manual_fallback', version: null };
+}
 
 function assistantLeg(
   role: PolishRole,
@@ -59,11 +88,12 @@ export async function streamCreatorAssistantChat(
   input: CreatorAssistantChatRequest,
   signal: AbortSignal,
   send: (event: CreatorAssistantChatEvent) => void
-): Promise<PolishRaceResult> {
+): Promise<CreatorAssistantChatResult> {
   const manual = await getCreatorManual();
+  const promptConfig = await resolveAssistantPromptTemplate(manual.systemPromptTemplate);
   const pageContextText = formatAssistantPageContext(input.pageContext);
   const system = buildAssistantSystemPrompt(
-    manual.systemPromptTemplate,
+    promptConfig.template,
     manual.ragKnowledgeBase,
     pageContextText
   );
@@ -108,5 +138,9 @@ export async function streamCreatorAssistantChat(
       });
     else send({ type: 'error', message: '写卡助手暂时没能回复，请重试。' });
   }
-  return result;
+  return {
+    ...result,
+    promptSource: promptConfig.source,
+    promptVersion: promptConfig.version,
+  };
 }

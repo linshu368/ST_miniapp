@@ -1,3 +1,7 @@
+# 2026-12-10 写卡助手 System Prompt 接入运营平台
+
+`20261210_creator_assistant_prompt.sql`：在 `admin.managed_config_keys` 登记 `creator_assistant_prompt`（纯文本，存 `runtime_config.text_value`），并在 `admin.validate_managed_config_value` 的 `story_memory_prompt` 分支前原地插入校验分支（只收纯文本、去空白后 1–24000 字，与 `CreatorAssistantPromptSchema` 一致）。不加表、不加列、无锁表；未发布配置前后端自动回退到手册内置默认模板，发布后下一次提问立即生效。**执行顺序：TEST → 生产**（前后端发布前后均可安全执行）。回滚见文件头。
+
 # 2026-12-09 清理两笔卡住的对话预留（一次性）
 
 `20261209_release_stale_chat_holds.sql`：两笔 12-02 的对话扣费回复已送达，但结算一直没落地，停在 pending 并各占 15 星尘预留，用户一周用不了这 30。用户决定清掉：两行标为 `waived` 并写 `settled_at`（不扣费），`guard_chat_reservation` 随之把预留清零。只认这两个 id，且只在仍是 pending、未结算、未扣费时才改；TEST 上为空操作，可重复执行。生产只读核对：全库只有这两行占着预留，12-02 09:43 之后没有新的卡住预留。本地 PG17（`fixtures/merge_bonus_into_main_baseline.sql` 底座）验证：清理前别的扣费只能用未预留部分，清理后两行 waived、预留为 0、余额可全额使用，第二次执行改 0 行。不需要回滚。

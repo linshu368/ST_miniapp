@@ -166,6 +166,8 @@ async function handleChatStream(
         characters: result.characters,
         winner: result.winner,
         fallbackTrigger: result.trigger,
+        promptSource: result.promptSource,
+        promptVersion: result.promptVersion,
         durationMs: Date.now() - started,
       },
       'Creator assistant chat finished'

@@ -111,6 +111,8 @@ describe('creatorAssistantRoutes', () => {
           characters: 11,
           winner: 'primary',
           trigger: null,
+          promptSource: 'manual_fallback',
+          promptVersion: null,
         };
       }
     );
