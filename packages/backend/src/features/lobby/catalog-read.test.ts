@@ -11,12 +11,19 @@ function reader(...responses: unknown[][]) {
 
 describe('conditional lobby projection contract', () => {
   it('retains every tag and candidate, then reuses only a matching unchanged snapshot', async () => {
+    const creatorId = '20000000-0000-4000-8000-000000000009';
     const { db, query } = reader(
       [
         {
           fingerprint: 'a'.repeat(64),
           payload: [
-            { id, tags: ['one', 'two', 'three'], can_explore: true, listed_at_ms: 1765300000000 },
+            {
+              id,
+              tags: ['one', 'two', 'three'],
+              can_explore: true,
+              listed_at_ms: 1765300000000,
+              creator_id: creatorId,
+            },
           ],
         },
       ],
@@ -24,7 +31,13 @@ describe('conditional lobby projection contract', () => {
     );
     const first = await readRecommendationCatalog(db, null);
     expect(first.value).toEqual([
-      { id, tags: ['one', 'two', 'three'], canExplore: true, listedAtMs: 1765300000000 },
+      {
+        id,
+        tags: ['one', 'two', 'three'],
+        canExplore: true,
+        listedAtMs: 1765300000000,
+        creatorId,
+      },
     ]);
     expect(await readRecommendationCatalog(db, first)).toBe(first);
     expect(query.mock.calls[1]?.[1]).toBe(first.fingerprint);
