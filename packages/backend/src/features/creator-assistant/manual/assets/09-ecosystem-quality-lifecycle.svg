@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 940" width="600" height="940">
+  <defs>
+    <filter id="sh" x="-8%" y="-8%" width="116%" height="120%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#4F46E5"/>
+    </marker>
+    <marker id="arrGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#059669"/>
+    </marker>
+    <marker id="arrAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#D97706"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+    .h1 { font-size: 24px; font-weight: 800; fill: #0F172A; }
+    .sub { font-size: 15.5px; fill: #64748B; }
+    .st { font-size: 18.5px; font-weight: 700; fill: #0F172A; }
+    .body { font-size: 15px; fill: #475569; }
+    .bold { font-weight: 700; fill: #0F172A; }
+    .badge { font-size: 13.5px; font-weight: 700; }
+    .edge { font-size: 14px; font-weight: 700; }
+  </style>
+
+  <!-- Background -->
+  <rect width="600" height="940" rx="22" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="2"/>
+  <text x="28" y="48" class="h1">角色卡大厅生态 · 定期质量评估与优胜劣汰</text>
+  <text x="28" y="76" class="sub">让好卡获得更多曝光，淘汰的卡仅转为私密、绝不删卡</text>
+
+  <!-- Step 1: Public Card in Lobby -->
+  <rect x="24" y="100" width="552" height="104" rx="16" fill="#FFFFFF" stroke="#A5B4FC" stroke-width="1.8" filter="url(#sh)"/>
+  <rect x="44" y="118" width="96" height="28" rx="14" fill="#EEF2FF"/>
+  <text x="92" y="137" text-anchor="middle" class="badge" fill="#4338CA">1 · 大厅公开</text>
+  <text x="152" y="139" class="st">公开角色卡接受真实玩家游玩检验</text>
+  <text x="44" y="170" class="body">平台定期跟踪每张公开卡的真实玩家使用表现与反馈</text>
+  <text x="44" y="193" font-size="14" fill="#64748B">新卡与样本不足的卡不会草率淘汰，先给足自然曝光与观察期</text>
+
+  <line x1="300" y1="206" x2="300" y2="238" stroke="#4F46E5" stroke-width="2.5" marker-end="url(#arr)"/>
+  <text x="314" y="228" class="edge" fill="#4338CA">定期综合评估（三大维度）</text>
+
+  <!-- Step 2: Three Evaluation Dimensions -->
+  <rect x="24" y="244" width="552" height="168" rx="16" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.8" filter="url(#sh)"/>
+  <rect x="44" y="262" width="96" height="28" rx="14" fill="#F1F5F9"/>
+  <text x="92" y="281" text-anchor="middle" class="badge" fill="#334155">2 · 质量评估</text>
+  <text x="152" y="283" class="st">看真实玩家“点不点、聊不聊、留不留”</text>
+
+  <!-- 3 mini pills inside Step 2 -->
+  <rect x="44" y="302" width="164" height="92" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.4"/>
+  <text x="126" y="328" text-anchor="middle" font-size="15.5" font-weight="700" fill="#4338CA">① 第一印象</text>
+  <text x="126" y="354" text-anchor="middle" font-size="13.5" fill="#475569">刷到愿不愿点</text>
+  <text x="126" y="376" text-anchor="middle" font-size="13.5" fill="#475569">进房愿不愿开口</text>
+
+  <rect x="218" y="302" width="164" height="92" rx="12" fill="#EEF2FF" stroke="#C7D2FE" stroke-width="1.4"/>
+  <text x="300" y="328" text-anchor="middle" font-size="15.5" font-weight="700" fill="#4338CA">② 深度与回访</text>
+  <text x="300" y="354" text-anchor="middle" font-size="13.5" fill="#475569">能不能聊得深</text>
+  <text x="300" y="376" text-anchor="middle" font-size="13.5" fill="#475569">过几天还回不回来</text>
+
+  <rect x="392" y="302" width="164" height="92" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.4"/>
+  <text x="474" y="328" text-anchor="middle" font-size="15.5" font-weight="700" fill="#4338CA">③ 认可与反馈</text>
+  <text x="474" y="354" text-anchor="middle" font-size="13.5" fill="#475569">收藏与持续游玩</text>
+  <text x="474" y="376" text-anchor="middle" font-size="13.5" fill="#475569">玩家真实反馈</text>
+
+  <!-- Split Arrows -->
+  <line x1="162" y1="414" x2="162" y2="454" stroke="#059669" stroke-width="2.5" marker-end="url(#arrGreen)"/>
+  <text x="150" y="440" text-anchor="end" class="edge" fill="#059669">达标 / 优质卡</text>
+
+  <line x1="438" y1="414" x2="438" y2="454" stroke="#D97706" stroke-width="2.5" marker-end="url(#arrAmber)"/>
+  <text x="450" y="440" class="edge" fill="#D97706">长期垫底卡</text>
+
+  <!-- Left Branch: Good Cards -->
+  <rect x="24" y="460" width="264" height="196" rx="16" fill="#ECFDF5" stroke="#34D399" stroke-width="2" filter="url(#sh)"/>
+  <rect x="42" y="478" width="108" height="28" rx="14" fill="#D1FAE5"/>
+  <text x="96" y="497" text-anchor="middle" class="badge" fill="#047857">继续在大厅公开</text>
+  <text x="42" y="532" class="st" fill="#065F46">好卡获得更好生态</text>
+  <text x="42" y="562" class="body">• 留在全站大厅获得曝光</text>
+  <text x="42" y="588" class="body">• 小众精品卡受深度保护</text>
+  <text x="42" y="614" class="body">• 持续享 <tspan font-weight="700" fill="#047857">6 折 + 40% 收益</tspan></text>
+  <text x="42" y="640" font-size="13.5" fill="#047857">改版优化后更看重新版表现</text>
+
+  <!-- Right Branch: Eliminated Cards -->
+  <rect x="312" y="460" width="264" height="196" rx="16" fill="#FFFBEB" stroke="#FBBF24" stroke-width="2" filter="url(#sh)"/>
+  <rect x="330" y="478" width="124" height="28" rx="14" fill="#FEF3C7"/>
+  <text x="392" y="497" text-anchor="middle" class="badge" fill="#B45309">公开 ➔ 转为私密</text>
+  <text x="330" y="532" class="st" fill="#92400E">仅退出大厅 · 绝不删卡</text>
+  <text x="330" y="562" class="body">• 不再在大厅公开展示</text>
+  <text x="330" y="588" class="body">• <tspan font-weight="700" fill="#B45309">作者照常自用、试聊、编辑</tspan></text>
+  <text x="330" y="614" class="body">• 作品数据一个字都不丢</text>
+  <text x="330" y="640" font-size="13.5" fill="#92400E">老玩家仍可续聊，40% 照结</text>
+
+  <!-- Bottom Reassurance Box -->
+  <rect x="24" y="680" width="552" height="236" rx="18" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.6" filter="url(#sh)"/>
+  <text x="44" y="714" class="st" fill="#4338CA">创作者最关心的 4 句大实话：</text>
+
+  <text x="44" y="748" class="body">1. <tspan class="bold">淘汰 ≠ 删卡</tspan>：只是把角色卡从「公开」改为「私密」，退出</text>
+  <text x="64" y="772" class="body">大厅公开池，你的卡还在「我的空间」，你自己照样随便用。</text>
+
+  <text x="44" y="804" class="body">2. <tspan class="bold">小众好卡不会误伤</tspan>：哪怕点进来的人不算多，只要玩家聊</text>
+  <text x="64" y="828" class="body">得深、爱回访，依然妥妥留在大厅。</text>
+
+  <text x="44" y="860" class="body">3. <tspan class="bold">只看持续真实表现</tspan>：新卡有观察期，不会因为刚发出来没</text>
+  <text x="64" y="884" class="body">流量就被淘汰；改版优化后评估也会更看重你的新版表现！</text>
+</svg>
