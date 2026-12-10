@@ -1,4 +1,6 @@
 import {
+  ANDROID_CLIENT_UPDATE_CONFIG_KEY,
+  DEFAULT_ANDROID_CLIENT_UPDATE_CONFIG,
   LLM_RELAY_PROVIDER_CONFIG_KEY,
   DEFAULT_LLM_RELAY_PROVIDER_CONFIG,
   CREATOR_REVIEW_PROMPT_KEY,
@@ -408,5 +410,11 @@ export const configMetadata: Record<
     label: '媒体免费次数',
     description: '语音和初级图片分别配置，整数 0 到 20。0 表示关闭该功能的免费体验。',
     defaultValue: DEFAULT_FEATURE_FREE_TRIAL_LIMITS,
+  },
+  [ANDROID_CLIENT_UPDATE_CONFIG_KEY]: {
+    label: 'Android 客户端更新',
+    description:
+      '控制 Android 侧载应用（com.mijing.app）OTA 前端热更新与 APK 壳升级清单，支持多源 HTTPS 下载地址热切与一键回滚。',
+    defaultValue: DEFAULT_ANDROID_CLIENT_UPDATE_CONFIG,
   },
 };

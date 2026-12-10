@@ -1,4 +1,5 @@
 import {
+  ANDROID_CLIENT_UPDATE_CONFIG_KEY,
   CREATOR_REVIEW_PROMPT_KEY,
   DRIVE_MODE_OPTIONS_KEY,
   NARRATIVE_PERSON_CONFIG_KEY,
@@ -165,6 +166,11 @@ export const ADMIN_MENU_GROUPS: readonly AdminMenuGroup[] = [
         configKeys: IMAGE_PLAZA_CONFIG_KEYS,
       },
     ],
+  },
+  {
+    id: 'client_release',
+    label: '客户端发布',
+    items: [{ kind: 'config', key: ANDROID_CLIENT_UPDATE_CONFIG_KEY, label: 'Android 客户端更新' }],
   },
 ];
 

@@ -11,6 +11,8 @@ export {
 } from './configDefaults';
 export { configMetadata } from './configMetadata';
 import {
+  ANDROID_CLIENT_UPDATE_CONFIG_KEY,
+  AndroidClientUpdateConfigSchema,
   LLM_RELAY_PROVIDER_CONFIG_KEY,
   LlmRelayProviderConfigSchema,
   CheckinTierCreditsSchema,
@@ -104,6 +106,7 @@ export const managedConfigKeys = [
   'image_plaza_video_model_catalog',
   'image_plaza_share_tip',
   'image_plaza_tags',
+  ANDROID_CLIENT_UPDATE_CONFIG_KEY,
   ...VIP_STRATEGY_CONFIG_KEYS,
 ] as const;
 
@@ -320,6 +323,7 @@ export const configSchemas: Record<ManagedConfigKey, z.ZodTypeAny> = {
   vip_text_discount_rate: VipTextDiscountRateSchema,
   vip_checkin_bonus_config: VipCheckinBonusConfigSchema,
   feature_free_trial_limits: FeatureFreeTrialLimitsSchema,
+  [ANDROID_CLIENT_UPDATE_CONFIG_KEY]: AndroidClientUpdateConfigSchema,
 };
 
 export function parseManagedConfig(key: ManagedConfigKey, value: unknown): unknown {
