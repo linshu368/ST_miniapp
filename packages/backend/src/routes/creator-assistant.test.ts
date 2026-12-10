@@ -111,6 +111,8 @@ describe('creatorAssistantRoutes', () => {
           characters: 11,
           winner: 'primary',
           trigger: null,
+          primaryModel: 'deepseek-v4.1-flash-1017',
+          fallbackModel: 'deepseek-v4.1-flash-1017',
           promptSource: 'manual_fallback',
           promptVersion: null,
         };
