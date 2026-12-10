@@ -10,7 +10,12 @@ import { observation } from '../../platform/observability/runtime.js';
  * 所以读写彻底分开——这也是 v2 的「每次请求查聚合视图」换掉的原因。
  */
 
-import { DEFAULT_LOBBY_RANKING_PARAMS, type LobbyRankingParams } from '@miniapp/shared';
+import {
+  DEFAULT_LOBBY_QUALITY_V2_CONFIG,
+  DEFAULT_LOBBY_RANKING_PARAMS,
+  QUALIFIED_V2_QUALITY_VERSION,
+  type LobbyRankingParams,
+} from '@miniapp/shared';
 import { prisma } from '../../lib/db.js';
 import type { RankingScore, RawCardStats } from './ranking-score.js';
 
@@ -57,6 +62,7 @@ interface RawStatsRow {
 interface ScoreRow {
   character_id: string;
   n_c: number;
+  n_eff: string | number | null;
   score: string | number;
   min_users: number | null;
   quality_version: string | null;
@@ -94,7 +100,7 @@ export async function loadCharacterRankingScores(): Promise<RankingSnapshot | nu
 async function loadCharacterRankingScoresFresh(): Promise<RankingSnapshot | null> {
   try {
     const rows = await prisma.$queryRaw<ScoreRow[]>`
-      SELECT character_id, n_c, score, min_users, quality_version,
+      SELECT character_id, n_c, n_eff, score, min_users, quality_version,
              trusted_score, trusted_sample_size, trusted_at
       FROM features.lobby_ranking_scores
     `;
@@ -102,26 +108,31 @@ async function loadCharacterRankingScoresFresh(): Promise<RankingSnapshot | null
     if (rows.length === 0) return cache?.value ?? null;
 
     const scores = new Map<string, CardScore>();
+    let hasV2Row = false;
     for (const row of rows) {
+      const isV2 = row.quality_version === QUALIFIED_V2_QUALITY_VERSION;
+      if (isV2) hasV2Row = true;
       scores.set(row.character_id, {
         score: Number(row.score),
-        sampleSize: Number(row.n_c),
+        sampleSize: isV2 ? Number(row.n_eff ?? 0) : Number(row.n_c),
         qualityVersion: row.quality_version ?? undefined,
-        trustedScore: row.trusted_score == null ? undefined : Number(row.trusted_score),
-        trustedSampleSize: row.trusted_sample_size ?? undefined,
-        trustedAt: row.trusted_at == null ? undefined : new Date(row.trusted_at).getTime(),
+        trustedScore: isV2 || row.trusted_score == null ? undefined : Number(row.trusted_score),
+        trustedSampleSize: isV2 ? undefined : (row.trusted_sample_size ?? undefined),
+        trustedAt: isV2 || row.trusted_at == null ? undefined : new Date(row.trusted_at).getTime(),
       });
     }
 
-    // 整表同值，取第一行即可。列是 088 加的，旧行理论上都有 DEFAULT，
-    // 真读到 null 说明这批分数早于该迁移，用内置默认门槛比让整站进冷启动池安全。
+    // 整表同值，取第一行即可。v2 默认门槛为 min_effective_users（8）。
     const storedMinSample = Number(rows[0]?.min_users);
+    const defaultMinSample = hasV2Row
+      ? DEFAULT_LOBBY_QUALITY_V2_CONFIG.min_effective_users
+      : DEFAULT_LOBBY_RANKING_PARAMS.min_users;
     const value: RankingSnapshot = {
       scores,
       minSample:
         Number.isFinite(storedMinSample) && storedMinSample > 0
           ? storedMinSample
-          : DEFAULT_LOBBY_RANKING_PARAMS.min_users,
+          : defaultMinSample,
     };
     cache = { at: Date.now(), value };
     return value;
