@@ -45,6 +45,19 @@ const DeferredEntryEffects = dynamic(
       }),
   { ssr: false }
 );
+// 老用户回访公告与通知弹窗：入口后台阶段之后才加载，不占首屏。
+const EntryNotificationHost = dynamic(
+  () =>
+    import('@/components/notifications/entry-notification-host')
+      .then((module) => module.EntryNotificationHost)
+      .catch(() => {
+        console.warn('[Startup] Entry notification module unavailable');
+        return function EntryNotificationHostUnavailable() {
+          return null;
+        };
+      }),
+  { ssr: false }
+);
 // 进群 / VIP 增长弹窗：入口后台阶段之后才加载，不占首屏。
 const GrowthPromptHost = dynamic(
   () =>
@@ -174,6 +187,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
             {businessReady ? <FavoriteFeedbackNotice /> : null}
             {businessReady ? <CreatorAssistantHost /> : null}
             {businessReady ? <AgeGateHost /> : null}
+            {businessReady && backgroundReady ? <EntryNotificationHost /> : null}
             {businessReady && backgroundReady ? <GrowthPromptHost /> : null}
             {businessReady && backgroundReady ? <BackgroundReplyHost /> : null}
           </ProductAuthGate>

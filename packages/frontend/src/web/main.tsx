@@ -23,6 +23,11 @@ import '@/lib/sentry/initialize';
 import '@/app/globals.css';
 import { readBrowserLandingPath } from '@/lib/landing-route';
 
+const EntryNotificationHost = lazy(() =>
+  import('@/components/notifications/entry-notification-host').then((module) => ({
+    default: module.EntryNotificationHost,
+  }))
+);
 const GrowthPrompts = lazy(() =>
   import('@/components/growth/growth-prompt-host').then((module) => ({
     default: module.GrowthPromptHost,
@@ -50,6 +55,7 @@ function BusinessEffects() {
     <>
       <DeferredEntryEffects startParam="" />
       <Suspense fallback={null}>
+        <EntryNotificationHost />
         <GrowthPrompts />
         <BackgroundReplyHost />
         <CreatorAssistantHost />

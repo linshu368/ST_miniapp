@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { QueryClient } from '@tanstack/react-query';
 import type {
+  EntryNotificationDigestData,
   GetNotificationDetailData,
   GetNotificationsData,
   MarkNotificationsReadData,
@@ -20,6 +21,7 @@ export const notificationKeys = {
   list: (scope: NotificationScope) => ['notifications', 'list', scope] as const,
   detail: (id: string) => ['notifications', 'detail', id] as const,
   unread: ['notifications', 'unread'] as const,
+  entryDigest: ['notifications', 'entry-digest'] as const,
 };
 
 // 公告随时可能被运营下架，缓存久了会留在页面上，所以这两个查询都保持短鲜活期。
@@ -93,6 +95,23 @@ export function useNotificationDetailQuery(id: string | undefined) {
   });
 }
 
+export function useEntryNotificationDigestQuery(enabled: boolean) {
+  return useQuery({
+    queryKey: notificationKeys.entryDigest,
+    enabled,
+    queryFn: ({ signal }) =>
+      apiClient<EntryNotificationDigestData>('/api/notifications/entry-digest', {
+        signal,
+        queuePriority: 'background',
+      }),
+    staleTime: 60_000,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    refetchOnMount: false,
+  });
+}
+
 const NOTIFICATION_SCOPES: NotificationScope[] = ['official', 'personal'];
 
 interface AllReadSnapshot {
@@ -150,6 +169,7 @@ export function useMarkNotificationsReadMutation() {
       if (snapshot.unread) client.setQueryData(notificationKeys.unread, snapshot.unread);
     },
     onSuccess: (_data, input) => {
+      void client.invalidateQueries({ queryKey: notificationKeys.entryDigest });
       if (input.all) {
         void client.invalidateQueries({ queryKey: notificationKeys.unread });
         return;
