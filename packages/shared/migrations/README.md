@@ -1,3 +1,13 @@
+# 2026-12-10 角色卡质量评分 v2 与周度置信淘汰视图（本地 PG17 验证，生产函数原文已核对）
+
+`20261210_lobby_quality_score_v2.sql`：彻底替换角色卡质量评分机制为 `qualified-v2`（纯老用户证据、冻结物理标尺、三阶段 `20% / 55% / 25%` 漏斗与经验后验标准差），老分数与 `trusted_*` 吃老本字段彻底作废、新分数直接驱动排序与个性化轮换，并提供周度半自动淘汰评估视图：
+
+- `features.lobby_ranking_scores` 追加衍生列：`n_eff`、`exposure_n_eff`、`score_sd`、`attraction_score`、`depth_score`、`value_score`、`below_median_prob`、`is_unattended`、`anchor_version` 及值域约束 `lobby_ranking_scores_v2_bounds_check`（保留原列以兼容 `analytics.card_quality_sessions` 与滚动发布）。
+- 新表 `features.lobby_quality_weekly_snapshots`（D）：主键 `(week_start_date, character_id)`，按上海自然周落快照与全历史累计老用户证据数 `cumulative_vet_evidence`；RLS 开，只授 `service_role`；后台刷新任务自动清理超过 180 天的历史周快照。
+- 新视图 `analytics.lobby_elimination_candidates`（D）：只读展示当前可发现卡的 v2 分数、三阶段分、`below_median_prob`、连续两周满足 `n_eff >= 8 & P(score < 45) >= 85% & depth_score < 60` 且两周间有新增老用户证据的 `is_elimination_candidate`，以及 `is_unattended`；只授 `service_role` 与 `first_token_metrics_reader`。
+- `admin.validate_lobby_ranking_params(jsonb)`：前置核对生产函数去 `\r` 后 md5（`eba33bd85be65527073a0e4a7131bd6d`），扩展可选 `quality_v2` 配置对象校验，既有线上配置零改动兼容。
+- 纯增量兼容，可重复幂等执行。**执行顺序：TEST → 生产 → 发布后端。** 回滚见文件头。
+
 # 2026-12-10 写卡助手 System Prompt 接入运营平台
 
 `20261210_creator_assistant_prompt.sql`：在 `admin.managed_config_keys` 登记 `creator_assistant_prompt`（纯文本，存 `runtime_config.text_value`），并在 `admin.validate_managed_config_value` 的 `story_memory_prompt` 分支前原地插入校验分支（只收纯文本、去空白后 1–24000 字，与 `CreatorAssistantPromptSchema` 一致）。不加表、不加列、无锁表；未发布配置前后端自动回退到手册内置默认模板，发布后下一次提问立即生效。**执行顺序：TEST → 生产**（前后端发布前后均可安全执行）。回滚见文件头。

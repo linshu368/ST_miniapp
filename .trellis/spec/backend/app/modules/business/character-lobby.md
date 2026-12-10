@@ -5,8 +5,8 @@ scope: backend
 category: business
 status: active
 owners: [backend]
-last_verified_task: .trellis/tasks/11-04-lobby-fast-entry/
-last_verified_at: 2026-11-04
+last_verified_task: .trellis/tasks/12-10-lobby-quality-score-v2/
+last_verified_at: 2026-12-10
 ---
 
 # 角色卡、大厅与收藏
@@ -100,3 +100,11 @@ recommendation/featured 原缓存 owner 与2秒周期不变，catalog-read 在�
 ## 创作者删除自己的卡（2026-11-24）
 
 `DELETE /api/creator/characters/:id`（Telegram 鉴权、`handle('delete')`）经 `mutate_creator_character(...,'delete',...)` 软删除：同一把锁下转私密并写 `character_creations.deleted_at`，重复删除原样返回，删后 create/save/publish/visibility 一律 P0404。`CreatorCharacterRepository.list/get` 过滤已删除。公开入口（can_discover_character 及同口径 SQL/Prisma）因私密自动排除；`can_use_character` 不变，已有 access grant 的玩家和作者本人继续用删除前发布的版本。创作数据统计不过滤已删除卡（收益要对得上）。迁移 `20261124_creator_character_delete.sql` 带生产函数 md5 前置校验。
+
+## 角色质量评分 v2 与周度置信淘汰（2026-12-10）
+
+`quality-stats-v2.ts` + `quality-score-v2.ts` 彻底替换旧 `qualified-v1` 及 `trusted_*` 吃老本逻辑为 `qualified-v2`：仅统计首触前平台首次有效对话满 24h 且完成第 10 个有效逻辑轮次的老用户，剔除作者自玩（`character_creations.owner_user_id`）、测试会话（`creator_test`）、分支继承轮次（`branch_inherited_turns`）与测试卡（`is_test`）；90 天窗口、45 天半衰期指数衰减，多公开版本卡在最新 `public` 版本前的旧证据权重 `×0.5`。
+
+三阶段 8 指标经全站均值 Beta 后验平滑后按冻结物理标尺（`anchor_version = '2026-12-10-v2'`）映射为 0–100 分：① 吸睛与防秒退 20%（曝光开聊率 + 进房开口率）、② 对话深度与回访 55%（5 轮留存、20 轮深聊、120 轮对数深度、满 7 天观察期的跨上海自然日回访）、③ 收藏与星尘价值 25%（收藏率、`>=3` 轮实扣星尘率）。后验标准差 `score_sd` 按用户级线性化合成分实测加权方差融合平台池化方差计算。
+
+`persistQualityV2Scores` 覆盖写入 `features.lobby_ranking_scores`（`quality_version = 'qualified-v2'`，`min_users = 8`，`trusted_*` 全部清空为 `NULL`），读路径按 `n_eff >= minSample` 直接取当期 `score` 驱动公开目录、金框 Top 8、老用户 24h 轮换（40 可靠 / 70 头档 / 2 探索位）与新用户 7 天默认头部。同时按上海自然周更新 `features.lobby_quality_weekly_snapshots`（保留 180 天），由只读视图 `analytics.lobby_elimination_candidates` 输出连续两周满足 `n_eff >= 8`、`P(score < 45) >= 85%`、`depth_score < 60` 且两周间有新增老用户证据的淘汰候选与高曝光 `is_unattended` 标记，供每周人工复核后通过 `admin layout delist` 下架。

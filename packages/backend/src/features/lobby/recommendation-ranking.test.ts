@@ -15,6 +15,7 @@ import {
   exposureWeight,
   isNewUserFixedHeadWindow,
   QUALIFIED_QUALITY_VERSION,
+  QUALIFIED_V2_QUALITY_VERSION,
   type BuildRecommendationInput,
 } from './recommendation-ranking.js';
 
@@ -261,6 +262,107 @@ describe('personal quality rotation', () => {
     expect(buildRecommendationOrder({ ...base, seed: 198 }).headIds).not.toEqual(
       buildRecommendationOrder(base).headIds
     );
+  });
+
+  it('uses qualified-v2 n_eff directly and completely ignores legacy trustedScore/trustedAt', () => {
+    // Mature v2 card (n_eff = 10.5 >= 8) returns score directly even without trustedAt/trustedScore
+    expect(
+      effectiveCardQuality(
+        {
+          score: 78.4,
+          sampleSize: 10.5,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+        },
+        8,
+        now
+      )
+    ).toBe(78.4);
+
+    // Mature low-score v2 card (n_eff = 9 >= 8, score = 22) is NOT rescued by stale trustedScore = 95
+    expect(
+      effectiveCardQuality(
+        {
+          score: 22,
+          sampleSize: 9,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+          trustedScore: 95,
+          trustedAt: now,
+        },
+        8,
+        now
+      )
+    ).toBe(22);
+
+    // Under-sampled v2 card (n_eff = 4.2 < 8) returns null (eligible for explore) and NEVER falls back to trustedScore = 95
+    expect(
+      effectiveCardQuality(
+        {
+          score: 51,
+          sampleSize: 4.2,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+          trustedScore: 95,
+          trustedAt: now,
+        },
+        8,
+        now
+      )
+    ).toBeNull();
+
+    const base = input(24);
+    base.snapshot!.minSample = 8;
+    base.candidates.forEach((c, idx) => {
+      if (idx < 6) {
+        base.snapshot!.scores.set(c.id, {
+          score: 82,
+          sampleSize: 14,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+        });
+      } else if (idx < 16) {
+        base.snapshot!.scores.set(c.id, {
+          score: 58,
+          sampleSize: 9.5,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+        });
+      } else if (idx < 20) {
+        // Mature bad v2 card with old trustedScore=99: must not enter head reliable OR explore slots
+        base.snapshot!.scores.set(c.id, {
+          score: 24,
+          sampleSize: 11,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+          trustedScore: 99,
+          trustedAt: now,
+        });
+      } else {
+        // Under-sampled v2 card (n_eff < 8): allowed ONLY in the 2 exploration slots
+        base.snapshot!.scores.set(c.id, {
+          score: 48,
+          sampleSize: 3.1,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+          trustedScore: 99,
+          trustedAt: now,
+        });
+      }
+    });
+
+    const order = buildRecommendationOrder(base);
+    expect(order.degraded).toBe(false);
+    expect(order.headIds).toHaveLength(12);
+    // First 4 slots must all be >= 70 top-tier v2 cards
+    expect(
+      order.headIds.slice(0, 4).every((id) => base.snapshot!.scores.get(id)!.score >= 70)
+    ).toBe(true);
+    // First 10 slots must all be mature v2 cards (n_eff >= 8, score >= 40)
+    expect(
+      order.headIds.slice(0, 10).every((id) => base.snapshot!.scores.get(id)!.sampleSize >= 8)
+    ).toBe(true);
+    // Last 2 slots are exploration slots filled by under-sampled v2 cards (n_eff < 8)
+    expect(
+      order.headIds.slice(10).every((id) => base.snapshot!.scores.get(id)!.sampleSize < 8)
+    ).toBe(true);
+    // Mature poor v2 cards (idx 16..19) never appear anywhere in the 12-card head
+    for (const poor of base.candidates.slice(16, 20)) {
+      expect(order.headIds).not.toContain(poor.id);
+    }
   });
 });
 

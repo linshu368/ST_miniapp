@@ -1,6 +1,11 @@
-import { LOBBY_ROTATION_HEAD_SIZE, type LobbyRotationConfig } from '@miniapp/shared';
+import {
+  LOBBY_ROTATION_HEAD_SIZE,
+  QUALIFIED_V2_QUALITY_VERSION,
+  type LobbyRotationConfig,
+} from '@miniapp/shared';
 import type { CardScore, RankingSnapshot } from './ranking-stats.js';
 
+export { QUALIFIED_V2_QUALITY_VERSION };
 export const QUALIFIED_QUALITY_VERSION = 'qualified-v1';
 const DAY = 86_400_000;
 const RELIABLE_SCORE = 40;
@@ -96,17 +101,19 @@ function roundToCents(value: number): number {
 
 /**
  * Resolves effective quality score for personalized rotation:
- * - Mature current sample (n_c >= minSample): current score wins unconditionally.
- * - Zero current sample (n_c === 0): keeps historical trustedScore during quiet periods (<= 90d).
- * - Partial current sample (0 < n_c < minSample): blends down stale trustedScore proportionally
- *   so degraded "zombie" high-score cards lose top/reliable priority immediately, while capping at
- *   trustedScore so prior shrinkage toward 50 never inflates proven low-score cards.
+ * - qualified-v2 (active): pure current decayed evidence only (sampleSize = n_eff >= minSample).
+ *   Old scores and trustedScore/trustedAt are never read, blended, or retained.
+ * - qualified-v1 (transient rollout compatibility): legacy trustedScore fallback during cutover.
  */
 export function effectiveCardQuality(
   stat: CardScore | undefined,
   minSample: number,
   now: number
 ): number | null {
+  if (stat?.qualityVersion === QUALIFIED_V2_QUALITY_VERSION) {
+    if (!Number.isFinite(stat.score) || stat.sampleSize < minSample) return null;
+    return stat.score;
+  }
   if (stat?.qualityVersion !== QUALIFIED_QUALITY_VERSION) return null;
   if (stat.trustedAt === undefined || now - stat.trustedAt > TRUSTED_MAX_AGE) return null;
   // Current mature evidence wins even if it is worse than the previous trusted observation.
@@ -121,6 +128,27 @@ export function effectiveCardQuality(
 }
 
 const quality = effectiveCardQuality;
+
+function canEnterExplorationSlot(
+  candidate: RecommendationCandidate,
+  effectiveScore: number | null | undefined,
+  stat: CardScore | undefined,
+  minSample: number,
+  now: number
+): boolean {
+  if (!candidate.canExplore || effectiveScore !== null) return false;
+  if (!stat) return true;
+  if (stat.qualityVersion === QUALIFIED_V2_QUALITY_VERSION) {
+    return stat.sampleSize < minSample;
+  }
+  return (
+    (!stat.qualityVersion || stat.qualityVersion === QUALIFIED_QUALITY_VERSION) &&
+    (stat.sampleSize < minSample ||
+      (stat.trustedAt !== undefined &&
+        now - stat.trustedAt > TRUSTED_MAX_AGE &&
+        (stat.trustedScore ?? -1) >= RELIABLE_SCORE))
+  );
+}
 
 /** Full-tail order is captured once; only the first twelve are sampled. */
 export function buildRecommendationOrder(input: BuildRecommendationInput): RecommendationOrder {
@@ -145,19 +173,9 @@ export function buildRecommendationOrder(input: BuildRecommendationInput): Recom
   const reliable = candidates.filter((c) => (scores.get(c.id) ?? -1) >= RELIABLE_SCORE);
   const top = reliable.filter((c) => (scores.get(c.id) ?? 0) >= TOP_SCORE);
   // New/under-sampled cards may explore. A mature poor score is not an exploration opportunity.
-  const explore = candidates.filter((c) => {
-    const stat = snapshot.scores.get(c.id);
-    return (
-      c.canExplore &&
-      scores.get(c.id) === null &&
-      (!stat ||
-        stat.sampleSize < snapshot.minSample ||
-        (stat.trustedAt !== undefined &&
-          now - stat.trustedAt > TRUSTED_MAX_AGE &&
-          (stat.trustedScore ?? -1) >= RELIABLE_SCORE)) &&
-      (!stat?.qualityVersion || stat.qualityVersion === QUALIFIED_QUALITY_VERSION)
-    );
-  });
+  const explore = candidates.filter((c) =>
+    canEnterExplorationSlot(c, scores.get(c.id), snapshot.scores.get(c.id), snapshot.minSample, now)
+  );
   if (
     reliable.length < Math.min(4, candidates.length) ||
     reliable.length === 0 ||
