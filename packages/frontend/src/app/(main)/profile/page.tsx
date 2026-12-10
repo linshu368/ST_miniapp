@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, Loader2, Check, Gift, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { BioLinkRow } from '@/components/bio-link/bio-link-row';
 import { VipCheckinUpgrade, CheckinRewardStatus } from '@/components/vip/vip-checkin-upgrade';
 import { ProfileHeader } from '@/components/profile/profile-header';
 import { ProfileStardustBalance } from '@/components/profile/profile-stardust-balance';
@@ -228,6 +229,7 @@ export default function ProfilePage() {
             </div>
           ) : null}
         </section>
+        <BioLinkRow enabled={secondaryReadsReady} />
       </div>
 
       <section aria-label="VIP 会员权益" className="relative mt-4">
