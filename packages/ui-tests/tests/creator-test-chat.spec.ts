@@ -29,15 +29,39 @@ async function previewState(page: Page) {
   };
 }
 
-test('@creator @creator-test @layout 编辑页进试聊：新卡先保存，缺开场白先补再进', async ({
+test('@creator @creator-test @layout 编辑页进试聊：新卡不用先保存，缺开场白先补再进', async ({
   page,
   preview,
 }) => {
   await preview.scenario('creator-test');
   await page.goto('/creation/characters/new');
+  await expect(page).toHaveURL(/draft=/);
+  const draftId = new URL(page.url()).searchParams.get('draft')!;
+  await page.getByPlaceholder(OPENING_PLACEHOLDER).fill('（门铃响了）「新卡也能直接试。」');
+  await page.getByPlaceholder(BACKGROUND_PLACEHOLDER).fill('新来的夜班邮差，说话很短。');
   await page.getByRole('tab', { name: '试聊', exact: true }).click();
-  await expect(page.getByText('先保存到我的空间，再来试聊', { exact: true })).toBeVisible();
-  await expect(page).toHaveURL(/\/creation\/characters\/new/);
+  // 新卡：后台只存一份不发布的草稿，不离开「编辑｜试聊」
+  await expect(page).toHaveURL(new RegExp(`/chat/${draftId}/test$`));
+  await expect(page.getByText('（门铃响了）「新卡也能直接试。」')).toBeVisible();
+  await rounds(page, 0);
+  const created = (await previewState(page)).requests.filter(
+    (request) => request.path.startsWith('/api/creator/characters') && request.method !== 'GET'
+  );
+  expect(created.map((request) => `${request.method} ${request.path}`)).toEqual([
+    'POST /api/creator/characters',
+    `POST /api/creator/characters/${draftId}/test-session`,
+  ]);
+  // 切回编辑：还是刚才那份内容，接着改
+  await page.getByRole('tab', { name: '编辑', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/creation/characters/${draftId}/edit$`));
+  await expect(page.getByPlaceholder(OPENING_PLACEHOLDER)).toHaveValue(
+    '（门铃响了）「新卡也能直接试。」'
+  );
+  // 「我的创作」：点封面是正式聊天，右上角「试聊」进试聊
+  await page.goto('/creation?tab=created');
+  await page.getByRole('link', { name: '试聊雾港来信', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`${testPath}$`));
+  await rounds(page, 0);
 
   await page.goto(editorPath);
   const opening = page.getByPlaceholder(OPENING_PLACEHOLDER);
