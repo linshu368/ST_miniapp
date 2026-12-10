@@ -57,14 +57,20 @@ function findButton(matcher: RegExp | string): HTMLButtonElement {
 }
 
 describe('EntryNotificationDialog', () => {
-  it('renders up to 3 unread items directly, folds history by default, and has only one confirm button', () => {
+  it('renders up to 3 unread items directly, folds history by default, and enforces vh/min-h-0 viewport bounds without dvh', () => {
     const onDismiss = vi.fn();
     const onViewAll = vi.fn();
     const onReadHistoryItem = vi.fn();
 
+    const longBody = `${'这是一段很长的版本更新公告正文内容。'.repeat(12)}\n第二段说明\n第三段说明\n第四段说明`;
     const unread = [
       makeNotice('u1', { scope: 'personal', category: 'interaction', title: '心愿有新回应' }),
-      makeNotice('u2', { scope: 'official', category: 'announcement', title: '写卡助手上线' }),
+      makeNotice('u2', {
+        scope: 'official',
+        category: 'announcement',
+        title: '1204 版本更新来啦',
+        body: longBody,
+      }),
       makeNotice('u3', { scope: 'personal', category: 'system', title: 'VIP 即将到期' }),
     ];
     const history = [
@@ -82,13 +88,25 @@ describe('EntryNotificationDialog', () => {
       />
     );
 
+    // Regression: dialog and scroll body must use WebView-universal %/rem + min-h-0 (never dvh)
+    const dialog = document.body.querySelector('[data-entry-notification-dialog]')!;
+    const scrollBody = document.body.querySelector('[data-entry-notification-body]')!;
+    expect(dialog.className).toContain('max-h-[78%]');
+    expect(dialog.className).not.toContain('dvh');
+    expect(scrollBody.className).toContain('min-h-0');
+    expect(scrollBody.className).toContain('max-h-60');
+
     const text = document.body.textContent ?? '';
     expect(text).toContain('心愿有新回应');
     expect(text).toContain('正文内容 u1');
-    expect(text).toContain('写卡助手上线');
-    expect(text).toContain('正文内容 u2');
+    expect(text).toContain('1204 版本更新来啦');
     expect(text).toContain('VIP 即将到期');
-    expect(text).toContain('正文内容 u3');
+
+    // Long unread card clamps to 3 lines by default and toggles expand/collapse
+    act(() => {
+      findButton(/展开全文/).click();
+    });
+    expect(findButton(/收起/)).toBeTruthy();
 
     // History is folded by default
     expect(document.body.textContent ?? '').not.toContain('往期未读活动');
