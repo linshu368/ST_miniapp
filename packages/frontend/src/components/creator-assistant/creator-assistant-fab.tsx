@@ -1,5 +1,6 @@
 'use client';
 
+import { useCreatorAssistantContextStore } from '@/stores/creator-assistant-context-store';
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { cn } from '@/lib/utils';
 
@@ -182,7 +183,8 @@ function useFabDragAndDock(onOpen: () => void) {
 
 export function CreatorAssistantFab({ open, onOpen }: { open: boolean; onOpen: () => void }) {
   const fab = useFabDragAndDock(onOpen);
-  if (!fab.mounted || open || fab.keyboardHidden) return null;
+  const pageHidden = useCreatorAssistantContextStore((state) => state.fabHidden);
+  if (!fab.mounted || open || fab.keyboardHidden || pageHidden) return null;
 
   return (
     <div
