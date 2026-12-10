@@ -41,6 +41,7 @@ export async function readConversationStatus(
       userId,
       characterId: session.characterId,
       sessionId,
+      creatorTest: session.creatorTest,
     }),
     statusRepo().readCurrent(sessionId),
     readConversationMemory(userId, { sessionId, characterId: session.characterId }, log),
@@ -83,7 +84,7 @@ async function manualMemoryCheck(
 }
 
 /**
- * 手动「立即更新」：所有人可用、限频，每次 STATUS_REFRESH_CREDITS 星尘；撞上进行中的自动更新就等它的结果。
+ * 手动「立即更新」：所有人可用、限频，每次 STATUS_REFRESH_CREDITS 星尘（角色卡试聊免费）；撞上进行中的自动更新就等它的结果。
  * 状态和记忆并行；状态栏关着时只看记忆。状态栏记下了新状态（有几项没对上格式也算）或记忆栏记下了新内容，
  * 任一处有更新就算成功、扣费；都没有更新且有一处失败才报错，不扣。
  */
@@ -101,10 +102,11 @@ export async function refreshConversationStatus(
     userId,
     characterId: session.characterId,
     sessionId,
+    creatorTest: session.creatorTest,
   });
   const statusEnabled = effective.source !== 'none';
   // 余额不够不调模型，也不占限频
-  if (!(await hasRefreshCredits(userId, sessionId, log)))
+  if (!session.creatorTest && !(await hasRefreshCredits(userId, sessionId, log)))
     throw new StatusBarError(
       'INSUFFICIENT_CREDITS',
       `星尘不够了，立即更新每次 ${STATUS_REFRESH_CREDITS} 星尘`
@@ -124,13 +126,19 @@ export async function refreshConversationStatus(
   const data = await readConversationStatus(userId, sessionId, log);
   if (!status && !data.memory.enabled)
     throw new StatusBarError('STATUS_DISABLED', '这张卡没有状态栏，记忆栏也关着');
-  // 接口已确定返回成功才扣：扣费从不抛错，扣不到只记日志
-  await settleStatusRefresh({
-    userId,
-    sessionId,
-    parts: { status: status?.outcome ?? null, statusJoined, memory: memoryOutcome, memoryJoined },
-    log,
-  });
+  // 接口已确定返回成功才扣：扣费从不抛错，扣不到只记日志。试聊不扣。
+  if (session.creatorTest)
+    log.biz.info(
+      { event: 'creator_test.status_refresh.free', sessionId, status: status?.outcome ?? null },
+      '试聊立即更新，不扣星尘'
+    );
+  else
+    await settleStatusRefresh({
+      userId,
+      sessionId,
+      parts: { status: status?.outcome ?? null, statusJoined, memory: memoryOutcome, memoryJoined },
+      log,
+    });
   return { ...data, memoryOutcome };
 }
 

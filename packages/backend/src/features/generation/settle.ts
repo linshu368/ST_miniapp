@@ -79,6 +79,8 @@ export interface GenerationSettlementEntry {
   session_id?: string | null;
   /** 开轮 RPC 预建的轮次行 id；结算结果回写到这一行 */
   history_id?: string | null;
+  /** false = 角色卡试聊：不加累计轮数、不查邀请轮数奖励。缺省按 true */
+  counts_user_round?: boolean;
   status: 'success' | 'upstream_error' | 'stream_interrupted';
   upstream_status?: number | null;
   generation_id?: string | null;
@@ -324,7 +326,7 @@ export async function runSettlement(
     'saved'
   );
 
-  if (entry.status !== 'success') return;
+  if (entry.status !== 'success' || entry.counts_user_round === false) return;
 
   // 累计轮数只记在 experience.user_chat_stats（数据库重组 3a）。
   const { error: roundErr } = await getDomainDb('experience').rpc('increment_user_total_round', {

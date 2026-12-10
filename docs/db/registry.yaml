@@ -293,7 +293,29 @@ tables:
     nature: E
     owner: backend/src/infrastructure/repositories/ChatSessionRepository.ts
     status: active
-    note: message_count / last_message_at / last_message_preview 为 D 列，由触发器维护；branch_* 为分叉时一次写入
+    note: message_count / last_message_at / last_message_preview 为 D 列，由触发器维护；branch_* 为分叉时一次写入；creator_test 为角色卡试聊会话标记，建会话时经 rpc:experience.open_creator_test_session 写一次，汇总读者（列表/热度/累计轮数/畅聊次数）按它排除（20261210_creator_test_chat.sql）
+
+  experience.creator_test_sessions:
+    nature: S
+    owner: rpc:experience.open_creator_test_session
+    status: active
+    keys:
+      runtime_snapshot:
+        [
+          name,
+          description,
+          personality,
+          scenario,
+          first_mes,
+          mes_example,
+          system_prompt,
+          post_history_instructions,
+          character_persona_and_style,
+          status_bar,
+        ]
+      presentation_snapshot:
+        [name, description, tags, creator, first_mes, creator_notes, avatar_url]
+    note: 试聊会话的卡内容快照（编辑页当时内容，非发布版本），「接着聊」原地覆盖，随会话级联删除；读经 rpc:app_core.read_session_character_version（20261210_creator_test_chat.sql）
 
   experience.chat_history:
     nature: E

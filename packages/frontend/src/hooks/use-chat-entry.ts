@@ -24,7 +24,7 @@ import {
   type ReplyDetailsDefaultOpen,
 } from '@/components/chat/reply-preference-display';
 
-function useChatPreferences(userScope: string) {
+export function useChatPreferences(userScope: string) {
   const [thinking, setThinking] = useState<{ scope: string | null; enabled: boolean }>({
     scope: null,
     enabled: true,

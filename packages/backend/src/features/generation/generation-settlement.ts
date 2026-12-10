@@ -44,6 +44,7 @@ export function createHistoryWriter(input: {
         character_id: request.characterId,
         session_id: request.sessionId ?? null,
         history_id: request.historyId ?? null,
+        counts_user_round: request.countsTowardUserRounds ?? true,
         ...outcome,
       },
       log

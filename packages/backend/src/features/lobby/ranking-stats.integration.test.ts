@@ -181,6 +181,7 @@ beforeAll(async () => {
       user_input text NOT NULL, assistant_reply text, llm_charge_id uuid
     );
     CREATE TABLE billing.usage_charges(id uuid PRIMARY KEY, settled_at timestamptz);
+    CREATE TABLE experience.chat_sessions(id uuid PRIMARY KEY, creator_test boolean NOT NULL DEFAULT false);
     CREATE INDEX ON experience.chat_history(user_id,created_at);
     CREATE INDEX ON experience.chat_history(character_id,created_at);
     CREATE INDEX ON experience.chat_history(session_id,turn_index,revision);
