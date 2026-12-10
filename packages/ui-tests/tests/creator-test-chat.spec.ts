@@ -22,7 +22,7 @@ async function previewState(page: Page) {
   return (await response.json()) as {
     requests: { method: string; path: string }[];
     creator_test: {
-      opens: { restart: boolean; opening: string }[];
+      opens: { restart: boolean; opening: string; background: string; preset_ids: string[] }[];
       turns: { session_id: string; options: { model_id?: string | null; preferences?: object } }[];
       live_session_ids: string[];
     };
@@ -230,4 +230,86 @@ test('@chat @creator-test @layout 满 8 轮换成清空卡片，删一轮与清�
     false,
     true,
   ]);
+});
+
+test('@chat @creator-test @layout 试聊页改设定：重写上一条用新设定，旧回复可对比，改开场白从头再聊', async ({
+  page,
+  preview,
+}) => {
+  await preview.scenario('creator-test');
+  await page.goto(testPath);
+  await rounds(page, 0);
+  await sendChat(page, '信是谁寄的？');
+  await expect(page.getByText('把下一步的选择留给你。')).toBeVisible();
+  await rounds(page, 1);
+
+  // 抽屉：改背景、勾一个预设模板；上半屏还看得到回复
+  await page.getByRole('button', { name: '改设定', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: '改设定' });
+  await expect(sheet.getByRole('tab', { name: '背景', selected: true })).toBeVisible();
+  const background = sheet.getByLabel('背景', { exact: true });
+  await expect(background).toHaveValue(/沈遥/);
+  await background.fill(`${await background.inputValue()}\n说话很短，每次不超过两句。`);
+  await sheet.getByRole('tab', { name: /预设/ }).click();
+  await sheet.getByRole('button', { name: '不抢话、不阴谋论的丝滑互动' }).click();
+  // 抽屉顶替输入框占下半屏，对话区变矮贴底：刚才那条回复露在抽屉上方，不被盖住
+  const reply = page.getByText('把下一步的选择留给你。');
+  await expect(reply).toBeInViewport();
+  const replyBox = (await reply.boundingBox())!;
+  const sheetBox = (await sheet.boundingBox())!;
+  expect(replyBox.y + replyBox.height).toBeLessThanOrEqual(sheetBox.y + 1);
+  await expect(page.getByRole('button', { name: '打开写卡助手' })).toBeHidden();
+  await expectMobileLayout(page);
+  await preview.screenshot('试聊-改设定抽屉');
+
+  // 重写上一条：先把新设定同步进这一段，再重写；不算轮数，旧回复收进「上一版」
+  await sheet.getByRole('button', { name: '重写上一条' }).click();
+  await expect(sheet).toBeHidden();
+  const previous = page.getByText('上一版（改设定前）');
+  await expect(previous).toBeVisible();
+  await rounds(page, 1);
+  const state = await previewState(page);
+  const lastOpen = state.creator_test.opens.at(-1)!;
+  expect(lastOpen.restart).toBe(false);
+  expect(lastOpen.background).toContain('说话很短，每次不超过两句。');
+  expect(lastOpen.preset_ids).toContain('player-boundaries');
+  const order = state.requests.map((request) => `${request.method} ${request.path}`);
+  const synced = order.lastIndexOf(
+    `POST /api/creator/characters/${CREATOR_TEST_IDS.card}/test-session`
+  );
+  const regenerated = order.map((entry) => entry.endsWith('/regenerate')).lastIndexOf(true);
+  expect(synced).toBeGreaterThan(-1);
+  expect(regenerated).toBeGreaterThan(synced);
+  await previous.click();
+  await expect(
+    page.getByText('「那就出发吧。」旅人轻轻合上地图，把下一步的选择留给你。').first()
+  ).toBeVisible();
+
+  // 只改不重写：输入框上方提示，下一条生效
+  await page.getByRole('button', { name: '改设定', exact: true }).click();
+  await sheet.getByRole('tab', { name: /背景/ }).click();
+  await background.fill(`${await background.inputValue()}\n对陌生人很冷淡。`);
+  await sheet.getByRole('button', { name: '收起' }).click();
+  await expect(page.getByText('改了，下一条回复生效')).toBeVisible();
+
+  // 开场白只在开头：改了从头再聊（可撤销，等撤销期过去才真的换段）
+  await page.getByRole('button', { name: '改设定', exact: true }).click();
+  await sheet.getByRole('tab', { name: /开场白/ }).click();
+  await sheet.getByLabel('开场白', { exact: true }).fill('（雨还在下）「你终于来了。」');
+  await sheet.getByRole('button', { name: '从头再聊' }).click();
+  await expect(page.getByText('已按新开场白重来')).toBeVisible();
+  await expect(page.getByText('已按新开场白重来')).toBeHidden({ timeout: 8_000 });
+  await rounds(page, 0);
+  await expect(
+    page.getByRole('paragraph').filter({ hasText: '（雨还在下）「你终于来了。」' })
+  ).toBeVisible();
+  expect((await previewState(page)).creator_test.opens.at(-1)!.restart).toBe(true);
+
+  // 改的就是编辑页那份：切回编辑，刚改的都在
+  await page.getByRole('tab', { name: '编辑', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`${editorPath}$`));
+  await expect(page.getByPlaceholder(OPENING_PLACEHOLDER)).toHaveValue(
+    '（雨还在下）「你终于来了。」'
+  );
+  await expect(page.getByPlaceholder(BACKGROUND_PLACEHOLDER)).toHaveValue(/对陌生人很冷淡。/);
 });
