@@ -322,7 +322,7 @@ test('@creator @creator-review 审核拒绝显示原因并保留原稿，修改�
     '描述中包含站外转账引导'
   );
   await expect(page.getByRole('textbox', { name: '名称' })).toHaveValue('未通过的新版本林舟');
-  await page.getByRole('button', { name: '编辑角色', exact: true }).click();
+  await page.getByRole('button', { name: '返回我的创作', exact: true }).click();
   await page
     .getByRole('navigation', { name: '主导航', exact: true })
     .getByRole('link', { name: '秘境', exact: true })
@@ -592,7 +592,7 @@ test('@creator @creator-continuity 已有卡未提交修改可找回，发布失
   await page.getByRole('link', { name: '编辑', exact: true }).click();
   await expect(page.getByRole('button', { name: '没有新修改', exact: true })).toBeDisabled();
   await page.getByRole('textbox', { name: '名称' }).fill('林舟的未提交修改');
-  await page.getByRole('button', { name: '编辑角色', exact: true }).click();
+  await page.getByRole('button', { name: '返回我的创作', exact: true }).click();
   await expect(page.getByText('有未提交修改', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '草稿', exact: true }).click();
   await expect(page.getByRole('link', { name: '继续编辑', exact: true })).toHaveCount(1);
@@ -749,7 +749,7 @@ test('@creator @creator-continuity 载入最新版本前保留修改备份', asy
   await expect(page.getByRole('textbox', { name: '名称' })).toHaveValue('已更新的最新角色');
   await page.getByRole('link', { name: '查看修改备份', exact: true }).click();
   await expect(page.getByRole('textbox', { name: '名称' })).toHaveValue('我的重要未提交修改');
-  await page.getByRole('button', { name: '创建角色', exact: true }).click();
+  await page.getByRole('button', { name: '返回', exact: true }).click();
   await expect(page.getByText('修改备份', { exact: true })).toBeVisible();
 });
 
