@@ -1,4 +1,4 @@
-import { DEFAULT_LOBBY_RANKING_PARAMS } from '@miniapp/shared';
+import { DEFAULT_LOBBY_RANKING_PARAMS, QUALIFIED_V2_QUALITY_VERSION } from '@miniapp/shared';
 import { describe, expect, it } from 'vitest';
 import {
   LOBBY_COLD_START_BAND_END,
@@ -296,5 +296,76 @@ describe('主池门槛跟着排序分快照走', () => {
   it('门槛低于样本量时整批按分数降序，顺序确定', () => {
     const ordered = buildOrder({ operatorOrdered, scores, minSample: 5 });
     expect(ordered.map((c) => c.id)).toEqual(['c0', 'c1', 'c2', 'c3', 'c4', 'c5']);
+  });
+});
+
+describe('新上架与高潜苗子前置发现窗口（now 启用）', () => {
+  const now = Date.parse('2026-12-10T10:00:00.000Z');
+  const day = 86_400_000;
+
+  it('近14天新卡与高潜苗子前置至第2屏发现区，严守前8金框，无人问津卡退至末尾', () => {
+    const matureCards = Array.from({ length: 80 }, (_, i) => ({
+      id: `m${i}`,
+      listedAtMs: now - 45 * day,
+    }));
+    const freshCard = { id: 'fresh-new', listedAtMs: now - 3 * day };
+    const sproutCard = { id: 'potential-sprout', listedAtMs: now - 25 * day };
+    const oldColdCard = { id: 'stagnant-old', listedAtMs: now - 90 * day };
+    const unattendedCard = { id: 'unattended-dead', listedAtMs: now - 50 * day };
+
+    const operatorOrdered = [...matureCards, freshCard, sproutCard, oldColdCard, unattendedCard];
+    const scores = new Map<string, CardScore>(
+      matureCards.map((c, i) => [
+        c.id,
+        { score: 90 - i * 0.5, sampleSize: 30, qualityVersion: QUALIFIED_V2_QUALITY_VERSION },
+      ])
+    );
+    scores.set(freshCard.id, {
+      score: 50,
+      sampleSize: 0,
+      exposureNEff: 12,
+      qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+    });
+    scores.set(sproutCard.id, {
+      score: 64,
+      sampleSize: 3.5,
+      exposureNEff: 25,
+      qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+    });
+    scores.set(oldColdCard.id, {
+      score: 48,
+      sampleSize: 0.5,
+      exposureNEff: 55,
+      qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+    });
+    scores.set(unattendedCard.id, {
+      score: 45,
+      sampleSize: 0,
+      exposureNEff: 190,
+      isUnattended: true,
+      qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+    });
+
+    const ordered = buildOrder({
+      operatorOrdered,
+      scores,
+      minSample: 8,
+      protectedPrefix: FEATURED_COUNT,
+      seed: 19,
+      now,
+    });
+
+    const featured = resolveFeatured(operatorOrdered, scores, FEATURED_COUNT, 8);
+    expect(new Set(ordered.slice(0, FEATURED_COUNT).map((c) => c.id))).toEqual(featured);
+
+    const freshIdx = ordered.findIndex((c) => c.id === freshCard.id);
+    const sproutIdx = ordered.findIndex((c) => c.id === sproutCard.id);
+    const unattendedIdx = ordered.findIndex((c) => c.id === unattendedCard.id);
+
+    expect(freshIdx).toBeGreaterThanOrEqual(FEATURED_COUNT);
+    expect(freshIdx).toBeLessThanOrEqual(32);
+    expect(sproutIdx).toBeGreaterThanOrEqual(FEATURED_COUNT);
+    expect(sproutIdx).toBeLessThanOrEqual(32);
+    expect(unattendedIdx).toBe(ordered.length - 1);
   });
 });

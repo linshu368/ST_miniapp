@@ -107,4 +107,12 @@ recommendation/featured 原缓存 owner 与2秒周期不变，catalog-read 在�
 
 三阶段 8 指标经全站均值 Beta 后验平滑后按冻结物理标尺（`anchor_version = '2026-12-10-v2'`）映射为 0–100 分：① 吸睛与防秒退 20%（曝光开聊率 + 进房开口率）、② 对话深度与回访 55%（5 轮留存、20 轮深聊、120 轮对数深度、满 7 天观察期的跨上海自然日回访）、③ 收藏与星尘价值 25%（收藏率、`>=3` 轮实扣星尘率）。后验标准差 `score_sd` 按用户级线性化合成分实测加权方差融合平台池化方差计算。
 
-`persistQualityV2Scores` 覆盖写入 `features.lobby_ranking_scores`（`quality_version = 'qualified-v2'`，`min_users = 8`，`trusted_*` 全部清空为 `NULL`），读路径按 `n_eff >= minSample` 直接取当期 `score` 驱动公开目录、金框 Top 8、老用户 24h 轮换（40 可靠 / 70 头档 / 2 探索位）与新用户 7 天默认头部。同时按上海自然周更新 `features.lobby_quality_weekly_snapshots`（保留 180 天），由只读视图 `analytics.lobby_elimination_candidates` 输出连续两周满足 `n_eff >= 8`、`P(score < 45) >= 85%`、`depth_score < 60` 且两周间有新增老用户证据的淘汰候选与高曝光 `is_unattended` 标记，供每周人工复核后通过 `admin layout delist` 下架。
+`persistQualityV2Scores` 覆盖写入 `features.lobby_ranking_scores`（`quality_version = 'qualified-v2'`，`min_users = 8`，`trusted_*` 全部清空为 `NULL`），读路径按 `n_eff >= minSample` 直接取当期 `score` 驱动公开目录、金框 Top 8、老用户 24h 轮换（40 可靠 / 70 头档 / 2 探索位）与新用户 7 天默认头部。同时按上海自然周更新 `features.lobby_quality_weekly_snapshots`（保留 180 天），由只读视图 `analytics.lobby_elimination_candidates` 输出连续两周满足 `n_eff >= 8`、`P(score < 45) >= 85%`、`depth_score < 60` 且两周间有新增老用户证据的淘汰候选与高曝光 `is_unattended` 标记，供每周人工复核后通过 `admin character eliminate` 分流处置（玩家 UGC 转私密并通知作者、官方卡直接归档删除）。
+
+### 新卡与高潜苗子发现加速（防马太效应，2026-12-10）
+
+在不改变金框前 8 保护与 `exploration_count` 配置上限的前提下，消除陈年冷卡稀释与小样本先验收缩对新好卡的压制：
+
+1. **首屏探索位新鲜度 + 早期 UCB 潜力倾斜（`explorationPriorityWeight`）**：老用户 24h 轮换的探索位直接剔除 `is_unattended = true` 及早期已证实表现极差（`n_eff >= 4 & score < 32`）的卡；对上架 `<= 7d / <= 14d` 的新卡赋予 `2.6× / 1.8×` 新鲜度权重，对已有 `1 <= n_eff < 8` 且早期老用户反馈优秀的高潜苗子按 `1 + (score - 50) / 25` 叠加潜力权重，而对上架 `> 30d` 仍无起色的陈年冷卡降权至 `0.12×`，使真新卡与好苗子获得 8–30 倍于陈年冷卡的验证曝光。
+2. **新晋毕业好卡小样本 UCB 反收缩补偿（`ucbMatureQualityScore`）**：对刚跨越 `8 <= n_eff < 28` 且 `score > 52` 的 `qualified-v2` 新晋优质卡，按不确定度 `score_sd` 补偿最多 `+8` 分的平滑乐观分（随 `n_eff` 增长至 `28` 线性归零，且 `<= 52` 的平庸/差卡 0 补偿），使同转化率的新晋好卡能与 40+ 样本老爆款公平竞争头档位。
+3. **公开默认目录前置发现带（`LOBBY_RISING_COLD_BAND_START = 0.10..0.35`）**：近 14 天新上架或早期高潜苗子卡前置至第 2 屏（主池 `10%–35%`，严守前 8 金框保护区），常规冷卡保留 `30%–60%`，`is_unattended` 退至末尾。

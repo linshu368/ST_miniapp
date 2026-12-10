@@ -17,6 +17,8 @@ export interface RecommendationCandidate {
   tags: readonly string[];
   /** A discoverable card must also have usable presentation content to use an exploration slot. */
   canExplore: boolean;
+  /** Public listing timestamp (ms) used to prioritize genuinely fresh cards in exploration slots. */
+  listedAtMs?: number;
 }
 export interface RecentRecommendationHead {
   id: string;
@@ -100,9 +102,36 @@ function roundToCents(value: number): number {
 }
 
 /**
+ * Bounded UCB anti-shrinkage lift for newly graduated qualified-v2 cards (minSample <= n_eff < minSample+20).
+ * Prior shrinkage (m=10) pulls small-sample good cards ~6-10 points toward 50 compared with 40-user hits
+ * of identical true quality. Only cards already beating the platform mean (>52) receive lift (<=8 pts),
+ * tapering smoothly to 0 once n_eff >= minSample + 20, so mediocre/bad cards are never inflated.
+ */
+export function ucbMatureQualityScore(stat: CardScore, minSample: number): number {
+  if (
+    stat.qualityVersion !== QUALIFIED_V2_QUALITY_VERSION ||
+    stat.sampleSize < minSample ||
+    stat.score <= 52 ||
+    stat.scoreSd === undefined ||
+    stat.scoreSd <= 0
+  ) {
+    return stat.score;
+  }
+  const maturitySpan = 20;
+  const smallSampleFactor = Math.max(0, 1 - (stat.sampleSize - minSample) / maturitySpan);
+  if (smallSampleFactor <= 0) return stat.score;
+  const aboveAverageConfidence = Math.min(1, (stat.score - 52) / 15);
+  const lift = Math.min(
+    8,
+    0.25 * Math.min(stat.scoreSd, 32) * smallSampleFactor * aboveAverageConfidence
+  );
+  return Math.min(100, roundToCents(stat.score + lift));
+}
+
+/**
  * Resolves effective quality score for personalized rotation:
- * - qualified-v2 (active): pure current decayed evidence only (sampleSize = n_eff >= minSample).
- *   Old scores and trustedScore/trustedAt are never read, blended, or retained.
+ * - qualified-v2 (active): pure current decayed evidence (sampleSize = n_eff >= minSample) with bounded
+ *   UCB anti-shrinkage lift for newly graduated rising stars. Legacy trusted_* fields are never used.
  * - qualified-v1 (transient rollout compatibility): legacy trustedScore fallback during cutover.
  */
 export function effectiveCardQuality(
@@ -112,7 +141,7 @@ export function effectiveCardQuality(
 ): number | null {
   if (stat?.qualityVersion === QUALIFIED_V2_QUALITY_VERSION) {
     if (!Number.isFinite(stat.score) || stat.sampleSize < minSample) return null;
-    return stat.score;
+    return ucbMatureQualityScore(stat, minSample);
   }
   if (stat?.qualityVersion !== QUALIFIED_QUALITY_VERSION) return null;
   if (stat.trustedAt === undefined || now - stat.trustedAt > TRUSTED_MAX_AGE) return null;
@@ -139,7 +168,10 @@ function canEnterExplorationSlot(
   if (!candidate.canExplore || effectiveScore !== null) return false;
   if (!stat) return true;
   if (stat.qualityVersion === QUALIFIED_V2_QUALITY_VERSION) {
-    return stat.sampleSize < minSample;
+    if (stat.sampleSize >= minSample || stat.isUnattended) return false;
+    // Halfway to graduation with clearly poor early veteran retention: stop wasting head explore slots.
+    if (stat.sampleSize >= 4 && stat.score < 32) return false;
+    return true;
   }
   return (
     (!stat.qualityVersion || stat.qualityVersion === QUALIFIED_QUALITY_VERSION) &&
@@ -148,6 +180,48 @@ function canEnterExplorationSlot(
         now - stat.trustedAt > TRUSTED_MAX_AGE &&
         (stat.trustedScore ?? -1) >= RELIABLE_SCORE))
   );
+}
+
+/**
+ * Concentrates scarce head exploration slots on genuinely fresh releases (<=14d) and promising early
+ * UCB sprouts (1 <= n_eff < 8 with strong early veteran feedback), preventing hundreds of >30d
+ * stagnant cold cards from diluting newcomer discovery.
+ */
+export function explorationPriorityWeight(
+  candidate: RecommendationCandidate,
+  stat: CardScore | undefined,
+  now: number
+): number {
+  let freshness = 1;
+  if (candidate.listedAtMs !== undefined && Number.isFinite(candidate.listedAtMs)) {
+    const ageDays = Math.max(0, now - candidate.listedAtMs) / DAY;
+    if (ageDays <= 7) {
+      freshness = 2.6;
+    } else if (ageDays <= 14) {
+      freshness = 1.8;
+    } else if (ageDays > 30) {
+      const sample = stat?.sampleSize ?? 0;
+      const exp = stat?.exposureNEff ?? 0;
+      freshness = sample < 2 || exp >= 60 ? 0.12 : 0.6;
+    }
+  }
+
+  let exposureTaper = 1;
+  if (stat?.exposureNEff !== undefined && Number.isFinite(stat.exposureNEff)) {
+    if (stat.exposureNEff < 40) exposureTaper = 1.25;
+    else if (stat.exposureNEff > 100) exposureTaper = 0.3;
+  }
+
+  let potential = 1;
+  if (
+    stat?.qualityVersion === QUALIFIED_V2_QUALITY_VERSION &&
+    stat.sampleSize >= 1 &&
+    Number.isFinite(stat.score)
+  ) {
+    potential = Math.max(0.35, Math.min(2.2, 1 + (stat.score - 50) / 25));
+  }
+
+  return freshness * exposureTaper * potential;
 }
 
 /** Full-tail order is captured once; only the first twelve are sampled. */
@@ -194,11 +268,14 @@ export function buildRecommendationOrder(input: BuildRecommendationInput): Recom
   const weight = (candidate: RecommendationCandidate) => {
     const score = scores.get(candidate.id);
     const trusted = score !== null && score !== undefined;
+    const baseQuality = trusted
+      ? 0.5 + score / 100
+      : explorationPriorityWeight(candidate, snapshot.scores.get(candidate.id), now);
     const tagMatches = selected.filter((other) =>
       candidate.tags.some((tag) => other.tags.includes(tag))
     ).length;
     return (
-      ((trusted ? 0.5 + score / 100 : 1) *
+      (baseQuality *
         exposureWeight(input.exposures.get(candidate.id), now, trusted) *
         (older.has(candidate.id) ? 0.55 : 1)) /
       (1 + tagMatches * 0.45)
