@@ -52,6 +52,24 @@ function maybeRequestTelegramWriteAccessOnTurn5(messages: ReadonlyArray<{ role: 
   });
 }
 
+function dispatchChatSend(
+  creating: boolean,
+  guard: {
+    canDispatch: () => boolean;
+    runTurn: (input: { mode: 'send'; content: string }) => Promise<unknown>;
+  },
+  entry: { draft: string; setDraft: (value: string) => void },
+  interceptSend: (content: string) => boolean,
+  messages: ReadonlyArray<{ role: string }>
+): void {
+  if (creating || !guard.canDispatch()) return;
+  const content = entry.draft.trim();
+  if (!content || interceptSend(content)) return;
+  maybeRequestTelegramWriteAccessOnTurn5(messages);
+  entry.setDraft('');
+  void guard.runTurn({ mode: 'send', content });
+}
+
 function useChatReturnWarmup(href: string, ready: boolean): void {
   const router = useRouter();
   useEffect(() => {
@@ -179,14 +197,8 @@ export function useChatPage(characterId: string) {
   const viewportHeight = useVisualViewportHeight();
   useApiConnectionWarmth(entry.backgroundReady);
   useChatReturnWarmup(session.backHref, entry.backgroundReady);
-  const handleSend = () => {
-    const content = entry.draft.trim();
-    if (branch.creating || !guard.canDispatch() || !content || guestLimit.interceptSend(content))
-      return;
-    maybeRequestTelegramWriteAccessOnTurn5(turn.messages);
-    entry.setDraft('');
-    void guard.runTurn({ mode: 'send', content });
-  };
+  const handleSend = () =>
+    dispatchChatSend(branch.creating, guard, entry, guestLimit.interceptSend, turn.messages);
   return {
     entry,
     history,
