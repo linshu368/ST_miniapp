@@ -59,6 +59,7 @@ export function EntryNotificationHost() {
 
   const [active, setActive] = useState<EntryPopupSelection | null>(null);
   const resolvedLaunchRef = useRef(false);
+  const dismissingRef = useRef(false);
   const readHistoryIdsRef = useRef<Set<string>>(new Set());
 
   const queryEnabled = !guest && !resolvedLaunchRef.current && isEntryNotificationRoute(pathname);
@@ -94,6 +95,7 @@ export function EntryNotificationHost() {
       }
       if (!claimPromptSlot()) return;
       resolvedLaunchRef.current = true;
+      dismissingRef.current = false;
       readHistoryIdsRef.current = new Set();
       setActive(selection);
       impact('light');
@@ -108,7 +110,8 @@ export function EntryNotificationHost() {
 
   const flushDismiss = useCallback(
     (navigateToCenter: boolean) => {
-      if (!active) return;
+      if (!active || dismissingRef.current) return;
+      dismissingRef.current = true;
       const scope = accountScope();
       const extraIds = [...readHistoryIdsRef.current];
       const shownIds = active.unread.map((item) => item.id);
