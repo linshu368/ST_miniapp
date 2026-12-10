@@ -1,30 +1,29 @@
-// 首页「推荐」页排序 v3：运营固定位 + 剩余全量按排序分降序 + 样本不足的冷启动卡随机插入中段。
-//
-// 与 v2 的两处根本差别：
-//   1. 冷启动卡的位置每次请求都重排，不再按自然日固定。大厅取数两跳都是 no-store，
-//      前端 Next 路由代理带 cache: 'no-store'，所以后端不设缓存就真的每次生效。
-//   2. 固定位从「sort_order 的前八」改成运营在平台上点选的一批 id（093 起）。
-//      v3 初版把固定位整个删了，实践下来运营需要主推位，于是加回来——但只占前面几个位置，
-//      第九张起仍然完全按分数跑，两套机制不再互相覆盖。
-//      固定位为空时行为与 v3 初版逐字一致。
+// 首页「推荐」页全局底表排序 v3.2：
+// - 金框保护区（前 protectedPrefix 位，默认前 8 位）严格锁定主池最高分；
+// - 传入当前时间 now 的正式路径下，彻底消除「冷启动卡远多于成熟卡时的 600 张纯冷卡断层墙」：
+//   1. 主力浏览段（第 9 位起）：按每屏 4 张「3 张 40+ 合格成熟卡 + 1 张新锐/高潜苗子卡」定比均匀穿插，
+//      既保证所有合格成熟卡都不会被挤到百名开外，又让新锐卡从第 3 屏起持续均匀获客；
+//   2. 新锐扩展段：剩余近 14 天新卡与早期高潜苗子卡（按新鲜度与早期 UCB 潜力加权随机）；
+//   3. 活跃常规冷卡段：上架 ≤ 30 天或已有初步有效反馈的普通冷启动卡随机轮换；
+//   4. 末尾沉淀段：上架 > 30 天仍 n_eff < 2 的停滞老冷卡 / 早期扑街卡 → 成熟低分待淘汰卡（score < 40） → 无人问津卡（isUnattended）。
 
 import type { CardScore } from './ranking-stats.js';
+import {
+  createSeededRng,
+  explorationPriorityWeight,
+  interleavePaced,
+  isRisingDiscoveryCard,
+  isStagnantColdCard,
+  LOBBY_MATURE_TO_RISING_PACE,
+  RELIABLE_SCORE,
+  ucbMatureQualityScore,
+  weightedPermutation,
+} from './recommendation-ranking.js';
 
-/** 冷启动卡的插入区间，按主池长度的比例取，闭区间 */
+/** 兼容未传 now 的纯比例冷启动插入区间（历史单测契约） */
 export const LOBBY_COLD_START_BAND_START = 0.3;
 export const LOBBY_COLD_START_BAND_END = 0.6;
-
-/** mulberry32：种子相同则序列相同，保证单测可复现 */
-function createRng(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
-  };
-}
+export { LOBBY_MATURE_TO_RISING_PACE };
 
 function shuffle<T>(items: readonly T[], rng: () => number): T[] {
   return items
@@ -34,9 +33,9 @@ function shuffle<T>(items: readonly T[], rng: () => number): T[] {
 }
 
 interface Partitioned<T> {
-  /** 样本达标，按分数降序排好 */
+  /** 样本达标，按有效质量分（含小样本 UCB 补偿）降序排好 */
   main: T[];
-  /** 样本不足，等待随机插入 */
+  /** 样本不足，等待分层穿插或随机插入 */
   cold: T[];
 }
 
@@ -44,7 +43,7 @@ interface Partitioned<T> {
  * 分池并给主池排序。
  * 同分回落到运营顺序：没有表现差异时列表不该来回跳动。
  */
-function partition<T extends { id: string }>(
+function partition<T extends { id: string; listedAtMs?: number }>(
   operatorOrdered: readonly T[],
   scores: ReadonlyMap<string, CardScore>,
   minSample: number
@@ -55,7 +54,7 @@ function partition<T extends { id: string }>(
   operatorOrdered.forEach((item, operatorIndex) => {
     const stat = scores.get(item.id);
     if (stat && stat.sampleSize >= minSample) {
-      mature.push({ item, score: stat.score, operatorIndex });
+      mature.push({ item, score: ucbMatureQualityScore(stat, minSample), operatorIndex });
     } else {
       cold.push(item);
     }
@@ -89,46 +88,32 @@ export interface BuildRecommendedOrderInput<T> {
   /** 运营配置顺序（sort_order 升序），同分时的次级顺序以它为准 */
   operatorOrdered: readonly T[];
   scores: ReadonlyMap<string, CardScore>;
-  /**
-   * 主池硬门槛（X_D）。由调用方从排序分快照里带过来，不在这里读配置——
-   * 分池门槛必须和这批分数是同一版参数算出来的。
-   */
+  /** 主池硬门槛（n_eff >= minSample），由调用方从排序分快照带入 */
   minSample: number;
-  /**
-   * 冷启动卡不得插入的头部长度，即金框区。
-   * 主池很短时 30% 会落进前八，让随机卡拿到金框——挡住这种情况，
-   * 也让 resolveFeaturedIds 的「主池前 N」与列表的「位置前 N」始终指同一批卡。
-   */
+  /** 冷启动卡不得插入的头部长度（即金框区，默认 8） */
   protectedPrefix?: number;
   /** 省略则每次调用重新随机；单测传固定值以复现 */
   seed?: number;
+  /** 传入当前时间戳时，启用 3:1 定比穿插 + 四层沉淀排布（防止海量冷卡把合格成熟卡挤到百名开外） */
+  now?: number;
 }
 
-/**
- * 排序规则：
- * 1. 样本达标（n_c ≥ minSample）的进主池，按 score 降序，同分回落运营顺序；
- * 2. 样本不足的（含全新卡）随机插入主池长度的 30%–60% 区间，彼此之间完全随机；
- * 3. 冷启动卡数量超过区间宽度时把窗口向后撑开，不挤占头部。
- */
-export function buildRecommendedOrder<T extends { id: string }>(
-  input: BuildRecommendedOrderInput<T>
+function insertLegacyColdBand<T>(
+  base: readonly T[],
+  coldQueue: readonly T[],
+  bandStartRatio: number,
+  bandEndRatio: number,
+  protectedPrefix: number,
+  rng: () => number
 ): T[] {
-  const { operatorOrdered, scores, minSample, protectedPrefix = 0, seed } = input;
-
-  const { main, cold } = partition(operatorOrdered, scores, minSample);
-  const rng = createRng(seed ?? Math.floor(Math.random() * 0x1_0000_0000));
-  const coldQueue = shuffle(cold, rng);
-
-  if (main.length === 0) return coldQueue;
-  if (coldQueue.length === 0) return main;
+  if (base.length === 0) return [...coldQueue];
+  if (coldQueue.length === 0) return [...base];
 
   const firstSlot = Math.min(
-    Math.max(protectedPrefix, Math.round(LOBBY_COLD_START_BAND_START * main.length)),
-    main.length
+    Math.max(protectedPrefix, Math.round(bandStartRatio * base.length)),
+    base.length
   );
-  const lastSlot = Math.round(LOBBY_COLD_START_BAND_END * main.length);
-
-  // 槽位必须一次性选定：逐张插入会让先插入的冷卡被后插入的顶出区间。
+  const lastSlot = Math.round(bandEndRatio * base.length);
   const windowSize = Math.max(lastSlot - firstSlot + 1, coldQueue.length);
   const candidates: number[] = [];
   for (let offset = 0; offset < windowSize; offset += 1) candidates.push(firstSlot + offset);
@@ -136,12 +121,12 @@ export function buildRecommendedOrder<T extends { id: string }>(
 
   const ordered: T[] = [];
   let coldIndex = 0;
-  let mainIndex = 0;
-  const total = main.length + coldQueue.length;
+  let baseIndex = 0;
+  const total = base.length + coldQueue.length;
 
   for (let position = 0; position < total; position += 1) {
     const coldTurn = slots.has(position) && coldIndex < coldQueue.length;
-    if (coldTurn || mainIndex >= main.length) {
+    if (coldTurn || baseIndex >= base.length) {
       const item = coldQueue[coldIndex];
       if (item !== undefined) {
         coldIndex += 1;
@@ -149,12 +134,80 @@ export function buildRecommendedOrder<T extends { id: string }>(
         continue;
       }
     }
-    const mainItem = main[mainIndex];
-    if (mainItem !== undefined) {
-      mainIndex += 1;
-      ordered.push(mainItem);
+    const baseItem = base[baseIndex];
+    if (baseItem !== undefined) {
+      baseIndex += 1;
+      ordered.push(baseItem);
+    }
+  }
+  return ordered;
+}
+
+export function buildRecommendedOrder<T extends { id: string; listedAtMs?: number }>(
+  input: BuildRecommendedOrderInput<T>
+): T[] {
+  const { operatorOrdered, scores, minSample, protectedPrefix = 0, seed, now } = input;
+
+  const { main, cold } = partition(operatorOrdered, scores, minSample);
+  const rng = createSeededRng(seed ?? Math.floor(Math.random() * 0x1_0000_0000));
+  if (now === undefined) {
+    return insertLegacyColdBand(
+      main,
+      shuffle(cold, rng),
+      LOBBY_COLD_START_BAND_START,
+      LOBBY_COLD_START_BAND_END,
+      protectedPrefix,
+      rng
+    );
+  }
+
+  const safePrefix = Math.max(0, Math.min(protectedPrefix, main.length));
+  const protectedHead = main.slice(0, safePrefix);
+  const reliableRest: T[] = [];
+  const lowMature: T[] = [];
+  for (const item of main.slice(safePrefix)) {
+    const stat = scores.get(item.id);
+    if (!stat || ucbMatureQualityScore(stat, minSample) >= RELIABLE_SCORE) {
+      reliableRest.push(item);
+    } else {
+      lowMature.push(item);
     }
   }
 
-  return ordered;
+  const rising: T[] = [];
+  const regularCold: T[] = [];
+  const stagnantCold: T[] = [];
+  const unattendedTail: T[] = [];
+  for (const item of cold) {
+    const stat = scores.get(item.id);
+    if (stat?.isUnattended) {
+      unattendedTail.push(item);
+    } else if (isRisingDiscoveryCard(item, stat, now)) {
+      rising.push(item);
+    } else if (isStagnantColdCard(item, stat, now)) {
+      stagnantCold.push(item);
+    } else {
+      regularCold.push(item);
+    }
+  }
+
+  const weightedRising = weightedPermutation(
+    rising,
+    (item) => explorationPriorityWeight(item, scores.get(item.id), now),
+    rng
+  );
+  const interleavedDiscovery = interleavePaced(
+    reliableRest,
+    weightedRising,
+    LOBBY_MATURE_TO_RISING_PACE
+  );
+
+  return [
+    ...protectedHead,
+    ...interleavedDiscovery,
+    ...shuffle(regularCold, rng),
+    ...shuffle(stagnantCold, rng),
+    ...lowMature,
+    ...shuffle(unattendedTail, rng),
+  ];
 }

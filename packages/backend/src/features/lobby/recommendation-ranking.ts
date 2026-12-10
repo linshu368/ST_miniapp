@@ -4,11 +4,39 @@ import {
   type LobbyRotationConfig,
 } from '@miniapp/shared';
 import type { CardScore, RankingSnapshot } from './ranking-stats.js';
+import {
+  createSeededRng,
+  EXPERIENCED_CARD_WEIGHT,
+  explorationPriorityWeight,
+  exposureWeight,
+  interleavePaced,
+  isEarlyColdFlop,
+  isRisingDiscoveryCard,
+  isStagnantColdCard,
+  LOBBY_MATURE_TO_RISING_PACE,
+  matureQualityWeight,
+  ucbMatureQualityScore,
+  weightedPermutation,
+} from './discovery-weights.js';
 
-export { QUALIFIED_V2_QUALITY_VERSION };
+export {
+  createSeededRng,
+  EXPERIENCED_CARD_WEIGHT,
+  explorationPriorityWeight,
+  exposureWeight,
+  interleavePaced,
+  isEarlyColdFlop,
+  isRisingDiscoveryCard,
+  isStagnantColdCard,
+  LOBBY_MATURE_TO_RISING_PACE,
+  matureQualityWeight,
+  QUALIFIED_V2_QUALITY_VERSION,
+  ucbMatureQualityScore,
+  weightedPermutation,
+};
 export const QUALIFIED_QUALITY_VERSION = 'qualified-v1';
 const DAY = 86_400_000;
-const RELIABLE_SCORE = 40;
+export const RELIABLE_SCORE = 40;
 const TOP_SCORE = 70;
 const TRUSTED_MAX_AGE = 90 * DAY;
 
@@ -17,6 +45,10 @@ export interface RecommendationCandidate {
   tags: readonly string[];
   /** A discoverable card must also have usable presentation content to use an exploration slot. */
   canExplore: boolean;
+  /** Public listing timestamp (ms) used to prioritize genuinely fresh cards in exploration slots. */
+  listedAtMs?: number;
+  /** UGC author user_id (undefined for official catalog cards) used to prevent single-creator flooding. */
+  creatorId?: string;
 }
 export interface RecentRecommendationHead {
   id: string;
@@ -28,6 +60,10 @@ export interface BuildRecommendationInput {
   fallbackOrder?: readonly string[];
   snapshot: RankingSnapshot | null;
   exposures: ReadonlyMap<string, number>;
+  /** Number of recent batches (1..3) in which the user was exposed to each card. */
+  exposureCounts?: ReadonlyMap<string, number>;
+  /** Character IDs the user has already chatted with, down-weighted so discovery favors unplayed cards. */
+  experienced?: ReadonlySet<string>;
   recent: readonly RecentRecommendationHead[];
   config: LobbyRotationConfig;
   now: number;
@@ -67,16 +103,6 @@ export function buildNewUserOrder(
   };
 }
 
-/** Bounded recovery is independent of quality; unseen cards have no exposure penalty. */
-export function exposureWeight(lastSeenAt: number | undefined, now: number, trusted: boolean) {
-  if (lastSeenAt === undefined) return 1;
-  const days = Math.max(0, now - lastSeenAt) / DAY;
-  if (days <= 2) return 0.15;
-  if (days < 7) return 0.15 + ((days - 2) / 5) * 0.85;
-  if (days < 14 || !trusted) return 1;
-  return 1 + Math.min(0.2, ((days - 14) / 7) * 0.2);
-}
-
 /** Stable bucket assignment also makes fixed-seed tests reproducible. */
 export function recommendationHash(value: string): number {
   let hash = 2166136261;
@@ -84,27 +110,10 @@ export function recommendationHash(value: string): number {
   return hash >>> 0;
 }
 
-function rngFrom(seed: number) {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
-  };
-}
-
 function roundToCents(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-/**
- * Resolves effective quality score for personalized rotation:
- * - qualified-v2 (active): pure current decayed evidence only (sampleSize = n_eff >= minSample).
- *   Old scores and trustedScore/trustedAt are never read, blended, or retained.
- * - qualified-v1 (transient rollout compatibility): legacy trustedScore fallback during cutover.
- */
 export function effectiveCardQuality(
   stat: CardScore | undefined,
   minSample: number,
@@ -112,11 +121,10 @@ export function effectiveCardQuality(
 ): number | null {
   if (stat?.qualityVersion === QUALIFIED_V2_QUALITY_VERSION) {
     if (!Number.isFinite(stat.score) || stat.sampleSize < minSample) return null;
-    return stat.score;
+    return ucbMatureQualityScore(stat, minSample);
   }
   if (stat?.qualityVersion !== QUALIFIED_QUALITY_VERSION) return null;
   if (stat.trustedAt === undefined || now - stat.trustedAt > TRUSTED_MAX_AGE) return null;
-  // Current mature evidence wins even if it is worse than the previous trusted observation.
   if (stat.sampleSize >= minSample) return stat.score;
   if (stat.trustedScore === undefined) return null;
   if (stat.sampleSize > 0 && minSample > 0 && Number.isFinite(stat.score)) {
@@ -126,8 +134,6 @@ export function effectiveCardQuality(
   }
   return stat.trustedScore;
 }
-
-const quality = effectiveCardQuality;
 
 function canEnterExplorationSlot(
   candidate: RecommendationCandidate,
@@ -139,7 +145,8 @@ function canEnterExplorationSlot(
   if (!candidate.canExplore || effectiveScore !== null) return false;
   if (!stat) return true;
   if (stat.qualityVersion === QUALIFIED_V2_QUALITY_VERSION) {
-    return stat.sampleSize < minSample;
+    if (stat.sampleSize >= minSample || stat.isUnattended || isEarlyColdFlop(stat)) return false;
+    return true;
   }
   return (
     (!stat.qualityVersion || stat.qualityVersion === QUALIFIED_QUALITY_VERSION) &&
@@ -150,7 +157,177 @@ function canEnterExplorationSlot(
   );
 }
 
-/** Full-tail order is captured once; only the first twelve are sampled. */
+function muxHeadScreens(
+  screen1: readonly RecommendationCandidate[],
+  reliableMid: readonly RecommendationCandidate[],
+  exploreSlots: readonly RecommendationCandidate[]
+): RecommendationCandidate[] {
+  if (exploreSlots.length >= 2 && screen1.length === 4 && reliableMid.length >= 6) {
+    return [
+      ...screen1,
+      ...reliableMid.slice(0, 3),
+      exploreSlots[0]!,
+      ...reliableMid.slice(3, 6),
+      exploreSlots[1]!,
+      ...reliableMid.slice(6),
+    ];
+  }
+  if (exploreSlots.length === 1 && screen1.length === 4 && reliableMid.length >= 3) {
+    return [...screen1, ...reliableMid.slice(0, 3), exploreSlots[0]!, ...reliableMid.slice(3)];
+  }
+  return [...screen1, ...reliableMid, ...exploreSlots];
+}
+
+function buildPersonalizedTail(
+  remaining: readonly RecommendationCandidate[],
+  scores: ReadonlyMap<string, number | null>,
+  snapshot: RankingSnapshot,
+  personalDiscount: (id: string, trusted: boolean) => number,
+  now: number,
+  rng: () => number
+): RecommendationCandidate[] {
+  const remainingReliable: RecommendationCandidate[] = [];
+  const remainingRising: RecommendationCandidate[] = [];
+  const remainingOther: RecommendationCandidate[] = [];
+  for (const candidate of remaining) {
+    const score = scores.get(candidate.id);
+    const stat = snapshot.scores.get(candidate.id);
+    if (score !== null && score !== undefined && score >= RELIABLE_SCORE) {
+      remainingReliable.push(candidate);
+    } else if (
+      isRisingDiscoveryCard(candidate, stat, now) &&
+      canEnterExplorationSlot(candidate, score, stat, snapshot.minSample, now)
+    ) {
+      remainingRising.push(candidate);
+    } else {
+      remainingOther.push(candidate);
+    }
+  }
+  const permutedReliable = weightedPermutation(
+    remainingReliable,
+    (c) => matureQualityWeight(scores.get(c.id)!) * personalDiscount(c.id, true),
+    rng
+  );
+  const permutedRising = weightedPermutation(
+    remainingRising,
+    (c) =>
+      explorationPriorityWeight(c, snapshot.scores.get(c.id), now) * personalDiscount(c.id, false),
+    rng
+  );
+  return [...interleavePaced(permutedReliable, permutedRising), ...remainingOther];
+}
+
+interface HeadSamplerParams {
+  top: readonly RecommendationCandidate[];
+  reliable: readonly RecommendationCandidate[];
+  explore: readonly RecommendationCandidate[];
+  scores: ReadonlyMap<string, number | null>;
+  snapshot: RankingSnapshot;
+  config: LobbyRotationConfig;
+  last: ReadonlySet<string>;
+  personalDiscount: (id: string, trusted: boolean) => number;
+  now: number;
+  rng: () => number;
+}
+
+function sampleScreenHead(params: HeadSamplerParams) {
+  const { top, reliable, explore, scores, snapshot, config, last, personalDiscount, now, rng } =
+    params;
+  const selected: RecommendationCandidate[] = [];
+  const taken = new Set<string>();
+  let repeated = 0;
+  let relaxed = false;
+
+  const weight = (c: RecommendationCandidate) => {
+    const score = scores.get(c.id);
+    const trusted = score !== null && score !== undefined;
+    const base = trusted
+      ? matureQualityWeight(score)
+      : explorationPriorityWeight(c, snapshot.scores.get(c.id), now);
+    const tagMatches = selected.filter((o) => c.tags.some((t) => o.tags.includes(t))).length;
+    const creatorMatches =
+      c.creatorId !== undefined ? selected.filter((o) => o.creatorId === c.creatorId).length : 0;
+    return (
+      (base * personalDiscount(c.id, trusted)) /
+      ((1 + tagMatches * 0.45) * (1 + creatorMatches * 0.5))
+    );
+  };
+  const draw = (pool: readonly RecommendationCandidate[]) => {
+    if (pool.length === 0) return false;
+    const weights = pool.map(weight);
+    let pick = rng() * weights.reduce((sum, w) => sum + w, 0);
+    for (let i = 0; i < pool.length; i += 1) {
+      pick -= weights[i]!;
+      if (pick <= 0 || i === pool.length - 1) {
+        taken.add(pool[i]!.id);
+        selected.push(pool[i]!);
+        if (last.has(pool[i]!.id)) repeated += 1;
+        return true;
+      }
+    }
+    return false;
+  };
+  const choose = (preferred: readonly RecommendationCandidate[], backup = preferred) => {
+    for (const pool of [preferred, backup]) {
+      if (draw(pool.filter((c) => !taken.has(c.id) && !last.has(c.id)))) return true;
+    }
+    const remaining = backup.filter((c) => !taken.has(c.id));
+    if (remaining.length === 0) return false;
+    if (repeated >= config.max_repeat) relaxed = true;
+    return draw(remaining);
+  };
+
+  const screen1: RecommendationCandidate[] = [];
+  while (screen1.length < Math.min(4, reliable.length)) {
+    const before = selected.length;
+    if (!choose(top, reliable)) break;
+    if (selected.length > before) screen1.push(selected[selected.length - 1]!);
+  }
+  const explorationCount = Math.min(config.exploration_count, explore.length);
+  const reliableTarget = LOBBY_ROTATION_HEAD_SIZE - explorationCount;
+  const reliableMidRaw: RecommendationCandidate[] = [];
+  while (selected.length < reliableTarget) {
+    const before = selected.length;
+    if (!choose(reliable)) break;
+    if (selected.length > before) reliableMidRaw.push(selected[selected.length - 1]!);
+  }
+  const exploreSlots: RecommendationCandidate[] = [];
+  for (let s = 0; s < explorationCount && selected.length < LOBBY_ROTATION_HEAD_SIZE; s++) {
+    const before = selected.length;
+    if (!draw(explore.filter((c) => !taken.has(c.id) && !last.has(c.id)))) {
+      if (!draw(reliable.filter((c) => !taken.has(c.id) && !last.has(c.id)))) {
+        if (!choose(explore, [...explore, ...reliable])) break;
+      }
+    }
+    if (selected.length > before) exploreSlots.push(selected[selected.length - 1]!);
+  }
+  while (selected.length < LOBBY_ROTATION_HEAD_SIZE) {
+    const before = selected.length;
+    if (!choose(reliable)) break;
+    if (selected.length > before) reliableMidRaw.push(selected[selected.length - 1]!);
+  }
+
+  const reliableMid = reliableMidRaw
+    .map((c) => ({
+      c,
+      p:
+        matureQualityWeight(scores.get(c.id) ?? RELIABLE_SCORE) *
+        personalDiscount(c.id, true) *
+        (0.88 + 0.24 * rng()),
+    }))
+    .sort((a, b) => b.p - a.p)
+    .map((entry) => entry.c);
+
+  return {
+    head: muxHeadScreens(screen1, reliableMid, exploreSlots),
+    taken,
+    selectedCount: selected.length,
+    repeated,
+    relaxed,
+  };
+}
+
+/** Personalized 12-card screen-muxed head + exposure-aware 3:1 interleaved discovery tail. */
 export function buildRecommendationOrder(input: BuildRecommendationInput): RecommendationOrder {
   const { snapshot, config, recent, now } = input;
   const candidates = [...new Map(input.candidates.map((c) => [c.id, c])).values()];
@@ -168,11 +345,13 @@ export function buildRecommendationOrder(input: BuildRecommendationInput): Recom
   if (!snapshot) return fallback();
 
   const scores = new Map(
-    candidates.map((c) => [c.id, quality(snapshot.scores.get(c.id), snapshot.minSample, now)])
+    candidates.map((c) => [
+      c.id,
+      effectiveCardQuality(snapshot.scores.get(c.id), snapshot.minSample, now),
+    ])
   );
   const reliable = candidates.filter((c) => (scores.get(c.id) ?? -1) >= RELIABLE_SCORE);
   const top = reliable.filter((c) => (scores.get(c.id) ?? 0) >= TOP_SCORE);
-  // New/under-sampled cards may explore. A mature poor score is not an exploration opportunity.
   const explore = candidates.filter((c) =>
     canEnterExplorationSlot(c, scores.get(c.id), snapshot.scores.get(c.id), snapshot.minSample, now)
   );
@@ -184,89 +363,41 @@ export function buildRecommendationOrder(input: BuildRecommendationInput): Recom
   )
     return fallback();
 
-  const rng = rngFrom(input.seed);
-  const selected: RecommendationCandidate[] = [];
-  const taken = new Set<string>();
+  const rng = createSeededRng(input.seed);
   const last = new Set(recent[0]?.characterIds ?? []);
   const older = new Set(recent.slice(1, 3).flatMap((batch) => batch.characterIds));
-  let repeated = 0;
-  let relaxed = false;
-  const weight = (candidate: RecommendationCandidate) => {
-    const score = scores.get(candidate.id);
-    const trusted = score !== null && score !== undefined;
-    const tagMatches = selected.filter((other) =>
-      candidate.tags.some((tag) => other.tags.includes(tag))
-    ).length;
-    return (
-      ((trusted ? 0.5 + score / 100 : 1) *
-        exposureWeight(input.exposures.get(candidate.id), now, trusted) *
-        (older.has(candidate.id) ? 0.55 : 1)) /
-      (1 + tagMatches * 0.45)
-    );
-  };
-  const add = (candidate: RecommendationCandidate) => {
-    taken.add(candidate.id);
-    selected.push(candidate);
-    if (last.has(candidate.id)) repeated += 1;
-  };
-  const draw = (pool: readonly RecommendationCandidate[]) => {
-    if (pool.length === 0) return false;
-    const weights = pool.map(weight);
-    let pick = rng() * weights.reduce((sum, w) => sum + w, 0);
-    for (let index = 0; index < pool.length; index += 1) {
-      pick -= weights[index]!;
-      if (pick <= 0 || index === pool.length - 1) {
-        add(pool[index]!);
-        return true;
-      }
-    }
-    return false;
-  };
-  const choose = (preferred: readonly RecommendationCandidate[], backup = preferred) => {
-    // Exhaust genuinely fresh reliable candidates before spending a repeat slot. This avoids
-    // random early repeats making the 2-of-12 guarantee fail despite sufficient inventory.
-    for (const pool of [preferred, backup]) {
-      if (draw(pool.filter((c) => !taken.has(c.id) && !last.has(c.id)))) return true;
-    }
-    const remaining = backup.filter((c) => !taken.has(c.id));
-    if (remaining.length === 0) return false;
-    if (repeated >= config.max_repeat) relaxed = true;
-    return draw(remaining);
-  };
-  while (selected.length < Math.min(4, reliable.length)) {
-    if (!choose(top, reliable)) break;
-  }
-  const explorationCount = Math.min(config.exploration_count, explore.length);
-  const reliableTarget = LOBBY_ROTATION_HEAD_SIZE - explorationCount;
-  while (selected.length < reliableTarget) {
-    if (!choose(reliable)) break;
-  }
-  for (
-    let slot = 0;
-    slot < explorationCount && selected.length < LOBBY_ROTATION_HEAD_SIZE;
-    slot++
-  ) {
-    const freshExplore = explore.filter((c) => !taken.has(c.id) && !last.has(c.id));
-    if (draw(freshExplore)) continue;
-    // Do not spend a repeat on an exploration card if a fresh proven card can fill the slot.
-    if (draw(reliable.filter((c) => !taken.has(c.id) && !last.has(c.id)))) continue;
-    if (!choose(explore, [...explore, ...reliable])) break;
-  }
-  while (selected.length < LOBBY_ROTATION_HEAD_SIZE) {
-    if (!choose(reliable)) break;
-  }
+  const personalDiscount = (id: string, trusted: boolean) =>
+    exposureWeight(input.exposures.get(id), now, trusted, input.exposureCounts?.get(id) ?? 1) *
+    (input.experienced?.has(id) ? EXPERIENCED_CARD_WEIGHT : 1) *
+    (older.has(id) ? 0.5 : 1);
 
-  // The existing catalog order supplies the tail (including lower-quality/cold cards). Insufficient
-  // quality inventory is reported, rather than labelling those tail cards as quality selections.
-  const characterIds = [...selected, ...candidates.filter((c) => !taken.has(c.id))].map(
-    (c) => c.id
+  const sampled = sampleScreenHead({
+    top,
+    reliable,
+    explore,
+    scores,
+    snapshot,
+    config,
+    last,
+    personalDiscount,
+    now,
+    rng,
+  });
+  const tail = buildPersonalizedTail(
+    candidates.filter((c) => !sampled.taken.has(c.id)),
+    scores,
+    snapshot,
+    personalDiscount,
+    now,
+    rng
   );
+  const characterIds = [...sampled.head, ...tail].map((c) => c.id);
   return {
     characterIds,
     headIds: characterIds.slice(0, LOBBY_ROTATION_HEAD_SIZE),
     degraded:
-      relaxed ||
-      repeated > config.max_repeat ||
-      selected.length < Math.min(LOBBY_ROTATION_HEAD_SIZE, candidates.length),
+      sampled.relaxed ||
+      sampled.repeated > config.max_repeat ||
+      sampled.selectedCount < Math.min(LOBBY_ROTATION_HEAD_SIZE, candidates.length),
   };
 }
