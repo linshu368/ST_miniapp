@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, ChevronDown, Eraser } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, Eraser, PencilLine } from 'lucide-react';
 import { CREATOR_TEST_MAX_ROUNDS } from '@miniapp/shared';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
@@ -76,8 +76,8 @@ export function CreatorTestTitleBar({
   const [helpOpen, setHelpOpen] = useState(false);
   const name = m.session.draft?.name.trim() || m.session.character?.name || '未命名角色';
   return (
-    <div className="relative flex shrink-0 flex-col items-center gap-[5px] border-b border-border px-14 pb-2.5 pt-1.5">
-      <div className="flex min-w-0 max-w-full items-center gap-1.5 text-[15px] font-semibold">
+    <div className="relative flex shrink-0 flex-col items-center gap-[5px] border-b border-border px-3 pb-2.5 pt-1.5">
+      <div className="flex min-w-0 max-w-[calc(100%-6.5rem)] items-center gap-1.5 text-[15px] font-semibold">
         <span className="truncate">{name}</span>
         <span className={BADGE}>试聊</span>
         <button
@@ -91,19 +91,24 @@ export function CreatorTestTitleBar({
           ?
         </button>
       </div>
-      <button
-        type="button"
-        onClick={onOpenEngine}
-        disabled={!m.engine.model}
-        className="flex min-h-7 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 text-[12px] text-foreground/85 disabled:opacity-50"
-      >
-        <i className="size-1.5 rounded-full bg-emerald-400" aria-hidden />
-        {m.engine.model ? `畅聊 · ${m.engine.model.display_name}` : '畅聊'}
-        <ChevronDown className="size-[13px] text-muted-foreground" aria-hidden />
-      </button>
+      <div className="flex max-w-full items-center gap-2">
+        <button
+          type="button"
+          onClick={onOpenEngine}
+          disabled={!m.engine.model}
+          className="flex min-h-7 min-w-0 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 text-[12px] text-foreground/85 disabled:opacity-50"
+        >
+          <i className="size-1.5 shrink-0 rounded-full bg-emerald-400" aria-hidden />
+          <span className="truncate">
+            {m.engine.model ? `畅聊 · ${m.engine.model.display_name}` : '畅聊'}
+          </span>
+          <ChevronDown className="size-[13px] shrink-0 text-muted-foreground" aria-hidden />
+        </button>
+        <CreatorTestSettingsButton model={m} />
+      </div>
       <span
         className={cn(
-          'absolute bottom-[13px] right-3.5 text-[11.5px] tabular-nums text-muted-foreground',
+          'absolute right-3.5 top-[9px] text-[11.5px] tabular-nums text-muted-foreground',
           m.full && 'font-semibold text-primary'
         )}
         aria-label={`本段已聊 ${m.rounds} 轮，最多 ${CREATOR_TEST_MAX_ROUNDS} 轮`}
@@ -112,6 +117,30 @@ export function CreatorTestTitleBar({
       </span>
       <CreatorTestHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
     </div>
+  );
+}
+
+/** 「改设定」：拉出抽屉，在试聊页上直接改背景、预设、开场白；改了还没用上时带个小点。 */
+function CreatorTestSettingsButton({ model: m }: Props) {
+  const dirty = m.session.pending.length > 0 || m.session.openingChanged;
+  return (
+    <button
+      type="button"
+      onClick={() => m.setSettingsOpen(!m.settingsOpen)}
+      disabled={!m.ready || !m.session.draft}
+      aria-expanded={m.settingsOpen}
+      title={dirty ? '有改动还没用上' : undefined}
+      className="relative flex min-h-7 shrink-0 items-center gap-1 rounded-full border border-border bg-card px-2.5 text-[12px] text-foreground/85 disabled:opacity-50"
+    >
+      <PencilLine className="size-[13px]" aria-hidden />
+      改设定
+      {dirty ? (
+        <i
+          className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-primary ring-2 ring-background"
+          aria-hidden
+        />
+      ) : null}
+    </button>
   );
 }
 

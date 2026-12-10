@@ -30,6 +30,11 @@ import {
   CreatorTestTitleBar,
   CreatorTestTopBar,
 } from './creator-test-header';
+import {
+  CreatorTestPendingBar,
+  CreatorTestPreviousReply,
+  CreatorTestSettingsSheet,
+} from './creator-test-settings';
 import { useCreatorTestChat, type CreatorTestChatModel } from './use-creator-test-chat';
 import { useSyncTestChatAssistantContext } from '@/components/creator-assistant/use-creator-assistant-page-context';
 
@@ -116,7 +121,8 @@ function CreatorTestChat({ characterId }: { characterId: string }) {
 
 function CreatorTestBody({ model: m }: Props) {
   const { session } = m;
-  if (session.missing.length > 0)
+  // 进页时就缺：回编辑页补；已经在聊、在抽屉里删空了，发送时再提示，不把对话换掉
+  if (session.missing.length > 0 && !session.sessionId)
     return (
       <CreatorTestState
         text={`先写好${session.missing.join('和')}再试聊`}
@@ -133,10 +139,17 @@ function CreatorTestBody({ model: m }: Props) {
         <CreatorTestMessages model={m} />
       </ChatRoundDeleteContext.Provider>
       <CreatorTestNotice model={m} />
-      {m.full && !m.turn.generating ? (
-        <CreatorTestFull model={m} />
+      {m.settingsOpen ? (
+        <CreatorTestSettingsSheet model={m} />
       ) : (
-        <CreatorTestComposer model={m} />
+        <>
+          <CreatorTestPendingBar model={m} />
+          {m.full && !m.turn.generating ? (
+            <CreatorTestFull model={m} />
+          ) : (
+            <CreatorTestComposer model={m} />
+          )}
+        </>
       )}
     </>
   );
@@ -237,35 +250,40 @@ function CreatorTestFooter({
   const showRegenerate = t.canRegenerate && message.id === t.lastMessage?.id;
   const deletable = message.turn_index > 0 && message.status !== 'streaming';
   return (
-    <ChatMessageVoiceFooter
-      charCount={message.content.length}
-      voice={null}
-      editAction={editAction}
-      regenerate={
-        showRegenerate ? (
-          <ChatRegenerateButton
-            onRegenerate={() => void m.guard.runTurn({ mode: 'regenerate' })}
-            pending={false}
-            disabled={busy || m.guard.saving}
-            label={getChatReplyPresentation(message) === 'complete' ? '换一个回复' : '重新生成'}
-          />
-        ) : null
-      }
-      likeAction={
-        deletable ? (
-          <button
-            type="button"
-            aria-label={`删除第${message.turn_index}轮`}
-            title="删除这一轮"
-            disabled={busy}
-            onClick={() => m.deleteRound(message)}
-            className="inline-flex size-11 items-center justify-center text-muted-foreground/70 disabled:opacity-30"
-          >
-            <Trash2 className="size-4" aria-hidden />
-          </button>
-        ) : null
-      }
-    />
+    <>
+      {message.id === t.lastMessage?.id && message.status !== 'streaming' ? (
+        <CreatorTestPreviousReply model={m} turnIndex={message.turn_index} />
+      ) : null}
+      <ChatMessageVoiceFooter
+        charCount={message.content.length}
+        voice={null}
+        editAction={editAction}
+        regenerate={
+          showRegenerate ? (
+            <ChatRegenerateButton
+              onRegenerate={() => void m.guard.runTurn({ mode: 'regenerate' })}
+              pending={false}
+              disabled={busy || m.guard.saving}
+              label={getChatReplyPresentation(message) === 'complete' ? '换一个回复' : '重新生成'}
+            />
+          ) : null
+        }
+        likeAction={
+          deletable ? (
+            <button
+              type="button"
+              aria-label={`删除第${message.turn_index}轮`}
+              title="删除这一轮"
+              disabled={busy}
+              onClick={() => m.deleteRound(message)}
+              className="inline-flex size-11 items-center justify-center text-muted-foreground/70 disabled:opacity-30"
+            >
+              <Trash2 className="size-4" aria-hidden />
+            </button>
+          ) : null
+        }
+      />
+    </>
   );
 }
 
