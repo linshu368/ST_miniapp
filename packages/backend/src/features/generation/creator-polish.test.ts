@@ -13,22 +13,39 @@ vi.mock('./upstream.js', async (importOriginal) => {
   return {
     ...original,
     forwardToUpstream: transport.forward,
-    resolveProviderUpstream: (provider: string, _model?: string, keySlot?: string) => ({
+    resolveProviderUpstream: (provider: string) => ({
       provider,
       url: 'https://example.invalid/stream',
-      apiKey: `test-only-${keySlot ?? 'default'}`,
+      apiKey: 'test-only',
     }),
   };
 });
 vi.mock('./chat-recovery-config.js', () => ({
   readChatRecoveryConfig: async () => recovery.config,
 }));
+vi.mock('../../platform/provider-routing.js', () => ({
+  getProviderRoutingConfig: async () => ({
+    rules: [],
+    surplus_rules: [
+      {
+        surplus_model_id: 'glm-5.3',
+        allowed_providers: [],
+        preferred_providers: [],
+        blocked_providers: ['neuralwatt'],
+        min_discount_pct: 30,
+        route_objective: null,
+        price_tolerance_pct: null,
+        note: '',
+      },
+    ],
+  }),
+}));
 import { streamCreatorPolish } from './creator-polish.js';
 import { buildPolishMessages } from './creator-polish-prompts.js';
 import { polishAttemptLogFields } from './creator-polish-race.js';
 import { safeLogRecord } from '../../platform/observability/safe-log.js';
 
-const PRIMARY = 'gemini-4-hydrogen';
+const PRIMARY = 'glm-5.3';
 const FALLBACK = 'deepseek/deepseek-v4-flash';
 
 const input = {
@@ -158,13 +175,16 @@ describe('creator polish transport and contracts', () => {
     const call = transport.forward.mock.calls[0]![0];
     const request = JSON.parse(call.body);
     expect(request.messages[1].content).toContain('完整参考资料：经营书店');
-    // 首发走 apipaths 稳定快速分组（secondary key）；思考档位由模型名决定，请求体不带思考和派单参数
-    expect(call.provider).toBe('apipaths');
-    expect(call.apiKey).toBe('test-only-secondary');
+    // 首发走 Surplus、关思考，派单用付费档同一份「模型供应商路由」规则
+    expect(call.provider).toBe('surplus');
     expect(request.model).toBe(PRIMARY);
-    expect(request.reasoning).toBeUndefined();
-    expect(request.provider_order).toBeUndefined();
-    expect(request.providers_blocked).toBeUndefined();
+    expect(request.reasoning).toEqual({ effort: 'none' });
+    expect(request.providers_blocked).toEqual(['neuralwatt']);
+    expect(call.headers).toEqual({
+      'X-Min-Discount': '30',
+      'X-SI-Route-Objective': 'latency',
+      'X-SI-Route-Tolerance-Pct': '20',
+    });
   });
 
   it('sends primary thinking separately before the text when the client asks for it', async () => {
@@ -249,11 +269,11 @@ describe('creator polish fallback', () => {
     });
   });
 
-  it('starts the fallback after 23s without output and cancels the slower primary', async () => {
+  it('starts the fallback after 8s without output and cancels the slower primary', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     route({ [PRIMARY]: silent, [FALLBACK]: sse('兜底准时出字', 'stop') });
     const pending = run();
-    await vi.advanceTimersByTimeAsync(22_900);
+    await vi.advanceTimersByTimeAsync(7_900);
     expect(models()).toEqual([PRIMARY]);
     await vi.advanceTimersByTimeAsync(200);
     const { result, text } = await pending;
@@ -266,11 +286,11 @@ describe('creator polish fallback', () => {
     expect(text).toBe('兜底准时出字');
   });
 
-  it('does not let primary thinking hold off the 23s fallback', async () => {
+  it('does not let primary thinking hold off the 8s fallback', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     route({ [PRIMARY]: thinksThenSilent, [FALLBACK]: sse('兜底准时出字', 'stop') });
     const pending = run(undefined, true);
-    await vi.advanceTimersByTimeAsync(22_900);
+    await vi.advanceTimersByTimeAsync(7_900);
     expect(models()).toEqual([PRIMARY]);
     await vi.advanceTimersByTimeAsync(200);
     const { result, events, text } = await pending;
@@ -358,13 +378,13 @@ it('includes selected server-side preset context without requiring client rule t
 describe('creator polish log fields', () => {
   it('flattens primary, race fallback and rewrite so safe-log keeps them', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    // 首发先推思考、23.5 秒才出字（兜底已在 23 秒起、随后被取消），出字后断流，由兜底重写
+    // 首发先推思考、8.5 秒才出字（兜底已在 8 秒起、随后被取消），出字后断流，由兜底重写
     const primary = () =>
       new Response(
         new ReadableStream({
           async start(controller) {
             controller.enqueue(encoder.encode(thinkingChunk('Plan')));
-            await new Promise((resolve) => setTimeout(resolve, 23_500));
+            await new Promise((resolve) => setTimeout(resolve, 8_500));
             controller.enqueue(encoder.encode(contentChunk('首发写到一半的内容')));
             await new Promise((resolve) => setTimeout(resolve, 10));
             controller.error(new Error('socket hang up'));
@@ -378,7 +398,7 @@ describe('creator polish log fields', () => {
         fallbackCalls++ === 0 ? silent(signal) : sse('兜底重写的完整开场', 'stop'),
     });
     const pending = run();
-    await vi.advanceTimersByTimeAsync(24_000);
+    await vi.advanceTimersByTimeAsync(9_000);
     const { result } = await pending;
     expect(result).toMatchObject({ winner: 'fallback', trigger: 'interrupted', completed: true });
     const fields = polishAttemptLogFields(result);
