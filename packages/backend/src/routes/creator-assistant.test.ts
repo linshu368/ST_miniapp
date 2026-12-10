@@ -40,12 +40,12 @@ describe('creatorAssistantRoutes', () => {
     await app.close();
   });
 
-  it('serves the 9-module manual tree for authenticated creators', async () => {
+  it('serves the 10-module manual tree for authenticated creators', async () => {
     const res = await app.inject({ method: 'GET', url: '/api/creator/assistant/manual' });
     expect(res.statusCode).toBe(200);
     const body = res.json();
     expect(body.success).toBe(true);
-    expect(body.data.modules).toHaveLength(9);
+    expect(body.data.modules).toHaveLength(10);
     expect(body.data.assistant_name).toBe('写卡助手');
     expect(body.data.updated_at).toBeTruthy();
   });
