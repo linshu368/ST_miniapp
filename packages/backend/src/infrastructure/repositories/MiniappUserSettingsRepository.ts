@@ -184,14 +184,17 @@ export class MiniappUserSettingsRepository {
    */
   async getGenerationContext(
     userId: string,
-    instructionPromise?: Promise<PlatformInstructionsSnapshot>
+    instructionPromise?: Promise<PlatformInstructionsSnapshot>,
+    /** 角色卡试聊：把试聊那一份「自定义」叠上去；故事名字按叠完的算 */
+    adjust?: (config: UserGenerationConfig) => Promise<UserGenerationConfig>
   ): Promise<{ config: UserGenerationConfig; displayName: string }> {
-    const [config, names] = await Promise.all([
+    const [stored, names] = await Promise.all([
       this.readGenerationConfig(userId, instructionPromise),
       this.profiles.readNames(userId).catch((err: unknown) => {
         throw new Error(`查询用户生成配置失败：${(err as Error).message}`, { cause: err });
       }),
     ]);
+    const config = adjust ? await adjust(stored) : stored;
     return { config, displayName: resolveStoryName(config.pref_story_name, names) };
   }
 

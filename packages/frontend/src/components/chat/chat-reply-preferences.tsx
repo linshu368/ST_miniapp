@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react';
 import { ChevronDown, Quote } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useGenerationConfigOverride } from '@/lib/api/generation-config';
 import { ChatDriveModePicker } from './chat-drive-mode-picker';
 import { ChatNarrativePersonPicker } from './chat-narrative-person-picker';
 import { ChatReplyLengthPicker } from './chat-reply-length-picker';
@@ -58,6 +59,7 @@ function PreferenceHeader({
   thinkingControl,
 }: ModelProps & Pick<ChatReplyPreferencesProps, 'thinkingControl'>) {
   const { open, guideVisible, changeOpen, pointerStartY, suppressClick } = model;
+  const testOnly = useGenerationConfigOverride() !== null;
   return (
     <div className="flex min-w-0 shrink-0 items-center gap-1">
       <button
@@ -94,15 +96,21 @@ function PreferenceHeader({
       >
         <span className="absolute left-1/2 top-0.5 h-0.5 w-8 -translate-x-1/2 rounded-full bg-muted-foreground/35" />
         <span className="text-[11px] font-semibold text-primary">自定义</span>
-        <span
-          className={cn(
-            'pointer-events-none min-w-0 truncate text-[10px] font-medium text-primary',
-            !guideVisible && 'invisible'
-          )}
-          aria-hidden={!guideVisible}
-        >
-          调整回复长度与内容
-        </span>
+        {testOnly ? (
+          <span className="justify-self-start rounded-full bg-primary/10 px-1.5 py-px text-[10px] font-medium text-primary">
+            仅试聊
+          </span>
+        ) : (
+          <span
+            className={cn(
+              'pointer-events-none min-w-0 truncate text-[10px] font-medium text-primary',
+              !guideVisible && 'invisible'
+            )}
+            aria-hidden={!guideVisible}
+          >
+            调整回复长度与内容
+          </span>
+        )}
         <ChevronDown
           className={cn(
             'size-3.5 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none',
@@ -130,6 +138,7 @@ function PreferenceContent({
       className="chat-scroll-area min-h-0 divide-y divide-foreground/[0.07] overflow-y-auto overscroll-contain px-3.5 pb-3.5 pt-1.5"
       style={{ maxHeight: Math.min(maxContentHeight, 384) }}
     >
+      <CreatorTestNote />
       <PreferenceStyles model={model} />
       <ChatReplyLengthPicker model={model} />
       {driveModes && config ? (
@@ -150,6 +159,26 @@ function PreferenceContent({
         detailsDefaultOpen={detailsDefaultOpen}
         onDetailsDefaultOpenChange={onDetailsDefaultOpenChange}
       />
+    </div>
+  );
+}
+
+/** 试聊里：说明这份只在试聊生效；和平时不一样时可一键恢复。 */
+function CreatorTestNote() {
+  const override = useGenerationConfigOverride();
+  if (!override) return null;
+  return (
+    <div className="flex min-h-11 items-center gap-2 pb-1 text-[11px] text-muted-foreground">
+      <span className="min-w-0 flex-1">这里改的只在试聊里生效，不影响你平时聊天</span>
+      {override.customized ? (
+        <button
+          type="button"
+          onClick={override.reset}
+          className="min-h-11 shrink-0 text-[11px] font-medium text-primary"
+        >
+          恢复成平时的
+        </button>
+      ) : null}
     </div>
   );
 }

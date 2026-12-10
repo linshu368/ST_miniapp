@@ -79,6 +79,7 @@ export * from './api/narrative-person';
 export * from './api/usage-time';
 
 export * from './api/creator-characters';
+export * from './api/creator-test-chat';
 
 export * from './api/creator-tools.js';
 

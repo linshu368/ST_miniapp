@@ -30,10 +30,14 @@ export async function computeDeepExperienceStats(
         turn_index,
         MIN(created_at) AS first_at,
         session_id::text || ':' || turn_index::text AS event_key
-      FROM experience.chat_history
+      FROM experience.chat_history h
       WHERE character_id IS NOT NULL
         AND session_id IS NOT NULL
         AND turn_index IS NOT NULL
+        -- 作者试聊不算深度体验
+        AND NOT EXISTS (
+          SELECT 1 FROM experience.chat_sessions ts WHERE ts.id = h.session_id AND ts.creator_test
+        )
       GROUP BY character_id, user_id, session_id, turn_index
     ),
     legacy_turns AS (

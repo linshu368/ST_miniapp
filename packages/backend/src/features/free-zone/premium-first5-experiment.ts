@@ -51,9 +51,13 @@ async function countUserSuccessfulTurns(userId: string, limit: number): Promise<
         SELECT count(*)::int AS turns
         FROM (
           SELECT 1
-          FROM experience.chat_history
-          WHERE user_id = ${userId}::uuid
-            AND status = 'success'
+          FROM experience.chat_history h
+          WHERE h.user_id = ${userId}::uuid
+            AND h.status = 'success'
+            AND NOT EXISTS (
+              SELECT 1 FROM experience.chat_sessions ts
+              WHERE ts.id = h.session_id AND ts.creator_test
+            )
           LIMIT ${limit}
         ) t`,
       new Promise<never>((_, reject) => {

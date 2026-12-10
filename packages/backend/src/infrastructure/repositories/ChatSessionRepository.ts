@@ -51,6 +51,8 @@ export interface ChatSessionRow {
   branch_source_message_id?: string | null;
   branch_inherited_turns?: number;
   branch_request_id?: string | null;
+  /** 角色卡试聊会话（20261210 迁移）；普通对话入口、列表一律排除 */
+  creator_test?: boolean;
 }
 
 export interface ListSessionsOptions {
@@ -145,6 +147,7 @@ export class ChatSessionRepository {
       .select('*')
       .eq('user_id', userId)
       .eq('character_id', characterId)
+      .eq('creator_test', false)
       .is('deleted_at', null)
       .eq('message_count', 0)
       .order('created_at', { ascending: false })
@@ -193,6 +196,7 @@ export class ChatSessionRepository {
         .from('chat_sessions')
         .select('*', { count: 'exact' })
         .eq('user_id', userId)
+        .eq('creator_test', false)
         .is('deleted_at', null)
         .gt('message_count', 0);
 
@@ -378,6 +382,7 @@ export function toChatSession(row: ChatSessionRow): ChatSession {
     folder_id: row.folder_id ?? null,
     created_at: row.created_at,
     updated_at: row.updated_at,
+    ...(row.creator_test ? { creator_test: true } : {}),
     ...(row.branch_source_turn_index != null && (row.branch_inherited_turns ?? 0) > 0
       ? {
           branch: {

@@ -17,6 +17,7 @@ import { CharacterEditorStatus, CharacterEditorSubmit } from './character-editor
 import { CharacterEditorStatusBar } from './character-editor-status-bar';
 import { CharacterEditorTextFields } from './character-editor-text-fields';
 import { useCharacterEditor } from './use-character-editor';
+import { useEditorTestEntry } from '@/components/creator-test/use-editor-test-entry';
 import type { EditorProps } from './use-character-editor-state';
 export function CharacterEditorPage({ characterId }: { characterId?: string }) {
   const router = useRouter();
@@ -86,6 +87,13 @@ export function CharacterEditorPage({ characterId }: { characterId?: string }) {
 
 function CharacterEditor(props: EditorProps) {
   const model = useCharacterEditor(props);
+  const test = useEditorTestEntry({
+    characterId: props.character?.id,
+    draft: model.local.value.draft,
+    busy: model.busy,
+    flushLocal: model.local.flush,
+    focusMissing: model.focusMissing,
+  });
   if (!model.local.ready)
     return (
       <main className="mx-auto max-w-lg px-6 py-10 text-sm text-muted-foreground" role="status">
@@ -104,6 +112,7 @@ function CharacterEditor(props: EditorProps) {
         busy={model.busy}
         status={model.local.status}
         onBack={() => void model.goBack()}
+        test={{ onOpen: () => void test.openTest(), dimmed: test.dimmed, hint: test.hint }}
       />
       <CharacterEditorStatus model={model} />
       <CharacterEditorCover model={model} />

@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { MAX_CUSTOM_REPLY_STYLES, type CustomReplyStyle } from '@miniapp/shared';
+import { useGenerationConfigOverride } from '@/lib/api/generation-config';
 import {
   isCustomReplyStyleLimitError,
   useCreateCustomReplyStyleMutation,
@@ -26,6 +27,7 @@ export function useCustomReplyStyles(styles: CustomReplyStyle[]) {
   const edit = useUpdateCustomReplyStyleMutation();
   const toggleMutation = useUpdateCustomReplyStyleMutation();
   const remove = useDeleteCustomReplyStyleMutation();
+  const override = useGenerationConfigOverride();
   const [editing, setEditing] = useState<CustomStyleEditing>(null);
   const [editorError, setEditorError] = useState<string | null>(null);
   const [pendingToggles, setPendingToggles] = useState<Record<string, boolean>>({});
@@ -85,6 +87,10 @@ export function useCustomReplyStyles(styles: CustomReplyStyle[]) {
   const toggle = (style: CustomReplyStyle) => {
     if (hasOwn(pendingToggles, style.id)) return;
     const next = !style.enabled;
+    if (override) {
+      override.setCustomStyleEnabled(style.id, next);
+      return;
+    }
     setPendingToggles((current) => ({ ...current, [style.id]: next }));
     setFailedToggles((current) => ({ ...current, [style.id]: false }));
     // 用 mutateAsync 各自等结果：mutate 的单次回调在连点不同标签时只有最后一次会触发
@@ -113,6 +119,8 @@ export function useCustomReplyStyles(styles: CustomReplyStyle[]) {
     save,
     deleteEditing,
     toggle,
+    /** 试聊里只能开关已有标签，不能加、改、删 */
+    readOnly: override !== null,
   };
 }
 
