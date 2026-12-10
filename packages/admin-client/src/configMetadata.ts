@@ -1,6 +1,8 @@
 import {
   LLM_RELAY_PROVIDER_CONFIG_KEY,
   DEFAULT_LLM_RELAY_PROVIDER_CONFIG,
+  CREATOR_ASSISTANT_PROMPT_KEY,
+  DEFAULT_CREATOR_ASSISTANT_PROMPT,
   CREATOR_REVIEW_PROMPT_KEY,
   DEFAULT_CHECKIN_NEW_USER_CREDITS,
   DEFAULT_CHECKIN_VETERAN_CREDITS,
@@ -134,6 +136,12 @@ export const configMetadata: Record<
     description:
       '维护公开角色卡的审核标准正文。公开和公开更新使用已发布版本，未发布草稿不影响当前审核。输出结构由系统固定。',
     defaultValue: DEFAULT_CREATOR_REVIEW_PROMPT,
+  },
+  [CREATOR_ASSISTANT_PROMPT_KEY]: {
+    label: '写卡助手 prompt',
+    description:
+      '维护创作者端「写卡助手」（AI 小秘）的 System Prompt。发布后立即对下一次提问生效；未发布时回退到手册内置默认模板。可用 {{KNOWLEDGE_BASE}} 与 {{PAGE_CONTEXT}} 槽位指定手册知识库和当前编辑页草稿的注入位置，省略时系统会自动追加到末尾。',
+    defaultValue: DEFAULT_CREATOR_ASSISTANT_PROMPT,
   },
   choice_rules: {
     label: '选项规则',

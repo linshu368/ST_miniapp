@@ -1,0 +1,242 @@
+{
+  "schema_version": 1,
+  "doc_id": "creator-manual",
+  "title": "角色卡创作手册",
+  "updated_at": "2026-12-10",
+  "source_ref": "origin/dev",
+  "assistant_policy": {
+    "name": "写卡助手",
+    "avatar_path": "design/avatar-cute-girl-2.jpg",
+    "welcome_message": "嗨～我是写卡助手！关于怎么写角色卡（背景、破甲预设、开场白、状态栏、文件导入）、免费试聊与发布管理，以及创作者权益（40% 星尘奖励、公开卡 6 折、数据看板），都可以直接问我哦～想自己看完整图文指南，点上面展开《角色卡创作手册》就行！",
+    "role": "写卡助手（AI 小秘）仅负责解答业务规则、功能用法、创作者权益与角色卡创作疑惑。",
+    "system_prompt_path": "assistant-system-prompt.md",
+    "design_spec_path": "design/xiaomi-fab-spec.md",
+    "creative_freedom_principle": "平台基础设施与硬性规则（如必填项、字数上限、校验格式、计费折扣）须精准传达；涉及写作方法、范例与试聊调试时，须明确告知只是参考例子，尊重并鼓励创作者按自己的灵感自由探索，不替用户框死套路。",
+    "escalation_notice": "如遇到程序 Bug、扣费或奖励异常、或希望提交产品功能建议，请前往旧客服系统联系处理。"
+  },
+  "ui_rendering": {
+    "primary_viewport": "mobile_portrait",
+    "svg_base_width_px": 600,
+    "image_viewer": "click_to_fullscreen_pinch_zoom",
+    "note": "全部 SVG 示意图已采用 600px 宽手机竖屏大字号卡片排版；开发小秘文档阅读页时，务必为所有图片与 SVG 启用「点击全屏 + 双指手势缩放（pinch-zoom）」交互。"
+  },
+  "rag_strategy": {
+    "mode": "full_context_bundle",
+    "exclude_rule": "跳过所有 rag_include 为 false 的文档（含文档顶部 Frontmatter 与本清单标注）",
+    "note": "支持按 modules -> index -> children 顺序拼接所有 rag_include !== false 的 Markdown 文档作为完整上下文直接喂给 AI 小秘；模板原文类文档标记为 rag_include: false，仅面向前端展示给创作者查阅，严禁喂给客服大模型以免污染客服人设。更新任一子文档后只需刷新知识库，无需重新发版。"
+  },
+  "entry": {
+    "id": "creator-manual-overview",
+    "title": "角色卡创作手册 · 总览与导览",
+    "path": "README.md"
+  },
+  "assets": [
+    {
+      "id": "01-creation-journey",
+      "title": "角色卡从 0 到爆款 · 完整创作闭环",
+      "path": "assets/01-creation-journey.svg"
+    },
+    {
+      "id": "02-benefits-and-pricing",
+      "title": "创作者两大核心权益 · 算账一览图",
+      "path": "assets/02-benefits-and-pricing.svg"
+    },
+    {
+      "id": "03-editor-anatomy",
+      "title": "角色卡编辑页 · 结构与必填项分布图",
+      "path": "assets/03-editor-anatomy.svg"
+    },
+    {
+      "id": "04-presets-matrix",
+      "title": "4 套官方内置预设 · 能力速查与黄金搭配",
+      "path": "assets/04-presets-matrix.svg"
+    },
+    {
+      "id": "05-status-bar-10-styles",
+      "title": "状态栏 4 大类型 × 10 种样式 · 渲染效果与开局值写法图鉴",
+      "path": "assets/05-status-bar-10-styles.svg"
+    },
+    {
+      "id": "06-test-chat-loop",
+      "title": "角色卡试聊（作品调试）· 机制与隔离边界示意图",
+      "path": "assets/06-test-chat-loop.svg"
+    },
+    {
+      "id": "07-lifecycle-states",
+      "title": "角色卡状态流转、可见性切换与删除影响图",
+      "path": "assets/07-lifecycle-states.svg"
+    },
+    {
+      "id": "08-background-preset-engine",
+      "title": "为什么「背景 + 预设」决定一张角色卡 80% 的好玩程度？",
+      "path": "assets/08-background-preset-engine.svg"
+    }
+  ],
+  "modules": [
+    {
+      "id": "01-getting-started",
+      "title": "01 · 新手快速上手",
+      "path": "01-getting-started/index.md",
+      "children": [
+        {
+          "id": "getting-started-wishes",
+          "title": "心愿墙指南：找高需求灵感 & 用作品回应心愿",
+          "path": "01-getting-started/wishes-guide.md"
+        }
+      ]
+    },
+    {
+      "id": "02-creator-benefits",
+      "title": "02 · 创作者权益与激励",
+      "path": "02-creator-benefits/index.md",
+      "children": [
+        {
+          "id": "creator-benefits-rewards",
+          "title": "40% 星尘奖励与冲正细则",
+          "path": "02-creator-benefits/rewards-40-percent.md"
+        },
+        {
+          "id": "creator-benefits-self-discount",
+          "title": "公开卡自用 6 折 vs VIP 算账全攻略",
+          "path": "02-creator-benefits/self-discount-60-percent.md"
+        },
+        {
+          "id": "creator-benefits-analytics",
+          "title": "创作数据看板全指标与运营读数指南",
+          "path": "02-creator-benefits/analytics-guide.md"
+        }
+      ]
+    },
+    {
+      "id": "03-background-and-preset",
+      "title": "03 · 核心灵魂：背景与预设（决定 80% 好玩程度）",
+      "path": "03-background-and-preset/index.md",
+      "children": [
+        {
+          "id": "background-deep-dive",
+          "title": "「背景」完全指南：怎么给 AI 写出无敌的“总导演剧本”",
+          "path": "03-background-and-preset/background-deep-dive.md"
+        },
+        {
+          "id": "preset-and-jailbreak",
+          "title": "「预设」与「破甲」完全指南：破甲原理、4 套官方预设 & 自定义破甲写法",
+          "path": "03-background-and-preset/preset-and-jailbreak.md"
+        },
+        {
+          "id": "official-preset-templates",
+          "title": "4 套官方内置预设模板原文（供查阅参考）",
+          "path": "03-background-and-preset/official-preset-templates.md",
+          "rag_include": false,
+          "rag_exclude_reason": "面向角色扮演大模型的完整预设指令原文，仅给创作者页面查阅，AI 小秘回答客服问题时不参考此文件具体内容。"
+        }
+      ]
+    },
+    {
+      "id": "04-card-basics",
+      "title": "04 · 门面包装、开场白、标签与大文件导入",
+      "path": "04-card-basics/index.md",
+      "children": [
+        {
+          "id": "card-fields-cover",
+          "title": "封面形象（3:4 上传 / AI 生图）与高点击包装指南",
+          "path": "04-card-basics/cover-and-packaging.md"
+        },
+        {
+          "id": "card-fields-ai-polish",
+          "title": "免费 AI 润色实战攻略（开场白 / 背景）",
+          "path": "04-card-basics/ai-polish-guide.md"
+        }
+      ]
+    },
+    {
+      "id": "05-status-bar",
+      "title": "05 · 状态栏完全指南",
+      "path": "05-status-bar/index.md",
+      "children": [
+        {
+          "id": "status-bar-styles",
+          "title": "10 种状态栏样式可视化图鉴与开局值写法对照",
+          "path": "05-status-bar/styles-visual-guide.md"
+        },
+        {
+          "id": "status-bar-ai-workflow",
+          "title": "4 大免费状态栏 AI 工具实操流（30 秒搞定专业面板）",
+          "path": "05-status-bar/ai-status-bar-workflow.md"
+        },
+        {
+          "id": "status-bar-cookbook",
+          "title": "7 大热门题材状态栏范例深度拆解（直接抄作业）",
+          "path": "05-status-bar/templates-cookbook.md"
+        }
+      ]
+    },
+    {
+      "id": "06-test-chat",
+      "title": "06 · 角色卡试聊与调试",
+      "path": "06-test-chat/index.md",
+      "children": [
+        {
+          "id": "test-chat-debugging-sop",
+          "title": "试聊调试参考思路（非固定流程，自由探索）",
+          "path": "06-test-chat/debugging-checklist.md"
+        }
+      ]
+    },
+    {
+      "id": "07-publish-and-manage",
+      "title": "07 · 发布、可见性、审核与作品管理",
+      "path": "07-publish-and-manage/index.md",
+      "children": []
+    },
+    {
+      "id": "08-masterclass",
+      "title": "08 · 进阶创作实战方法论",
+      "path": "08-masterclass/index.md",
+      "children": [
+        {
+          "id": "masterclass-character-design",
+          "title": "立体人设与背景写作心法：告别“简历式死设定”",
+          "path": "08-masterclass/character-design.md"
+        },
+        {
+          "id": "masterclass-opening-hooks",
+          "title": "高留存开场白公式与 5 类经典开局模板",
+          "path": "08-masterclass/opening-hooks.md"
+        },
+        {
+          "id": "masterclass-pacing-tension",
+          "title": "情绪拉扯、关系递进与长线耐玩度设计",
+          "path": "08-masterclass/pacing-and-tension.md"
+        },
+        {
+          "id": "masterclass-multi-world",
+          "title": "大世界 / 多角色 / 同人卡的多文件架构实战",
+          "path": "08-masterclass/multi-character-and-world.md"
+        },
+        {
+          "id": "masterclass-common-pitfalls",
+          "title": "新手最常踩的 12 个坑与急救方案（创作者急诊室）",
+          "path": "08-masterclass/common-pitfalls.md"
+        },
+        {
+          "id": "masterclass-complete-example",
+          "title": "完整成品角色卡拆解范例：《白塔司冷血裁决官·沈知微》",
+          "path": "08-masterclass/complete-example-card.md"
+        },
+        {
+          "id": "masterclass-complete-example-bg",
+          "title": "《白塔司冷血裁决官·沈知微》完整旗舰级背景剧本（15,000+ 字示范）",
+          "path": "08-masterclass/complete-example-background.md",
+          "rag_include": false,
+          "rag_exclude_reason": "15,000+字纯虚构角色扮演背景剧本示范全文，仅面向创作者阅读参考或套用，AI 小秘回答客服问题时参考主范例导览页即可，无需加载此虚构长篇正文。"
+        }
+      ]
+    },
+    {
+      "id": "09-faq",
+      "title": "09 · 高频问题、报错速查与客服分流指引",
+      "path": "09-faq/index.md",
+      "children": []
+    }
+  ]
+}

@@ -31,6 +31,7 @@ import {
   CreatorTestTopBar,
 } from './creator-test-header';
 import { useCreatorTestChat, type CreatorTestChatModel } from './use-creator-test-chat';
+import { useSyncTestChatAssistantContext } from '@/components/creator-assistant/use-creator-assistant-page-context';
 
 const ChatStatusPanel = dynamic(
   () => import('@/components/status-bar/chat-status-panel').then((m) => m.ChatStatusPanel),
@@ -78,6 +79,12 @@ export function CreatorTestChatPage({ characterId }: { characterId: string }) {
 function CreatorTestChat({ characterId }: { characterId: string }) {
   const m = useCreatorTestChat(characterId);
   const [engineOpen, setEngineOpen] = useState(false);
+  useSyncTestChatAssistantContext({
+    pathname: `/chat/${encodeURIComponent(characterId)}/test`,
+    roundsUsed: m.rounds,
+    hasUnsavedChanges: m.session.changed.length > 0,
+    draft: m.session.draft ?? undefined,
+  });
   const cover = m.session.character?.cover_url ?? null;
   return (
     <ChatSecondaryReadyProvider value={m.ready}>
