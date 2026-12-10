@@ -22,10 +22,12 @@ import {
   DEFAULT_FIRST_TOKEN_TIMEOUT_RATE_TARGET,
   FIRST_TOKEN_FALLBACK_MODEL_ID,
   type ChatMessageStatus,
+  type CreatorTestTurnOptions,
   type StoryMemoryConfig,
   type UserGenerationConfig,
 } from '@miniapp/shared';
 import type { ChatSessionRow } from '../../infrastructure/repositories/ChatSessionRepository.js';
+import { ConversationRepositoryError } from '../../infrastructure/repositories/conversation-errors.js';
 import type { CharacterCardRow } from '../../infrastructure/repositories/CharacterCardRepository.js';
 import { observeChatFirstToken } from '../../lib/engineering-observability.js';
 import type { RequestLogger } from '../../lib/logger.js';
@@ -98,6 +100,8 @@ export interface RunConversationTurnInput {
   firstTokenMeasurement?: 'client_committed_v4';
   /** Web 游客：模型固定免费 Gemini，见 resolve-model 的 resolveGuestModel */
   guest?: boolean;
+  /** 请求里带的试聊参数；只有试聊会话收，普通会话带了拒绝 */
+  creatorTest?: CreatorTestTurnOptions;
 }
 
 export const CONVERSATION_PREPARATION_TIMEOUT_MS = DEFAULT_FIRST_TOKEN_DEADLINE_MS;
@@ -184,6 +188,7 @@ export async function runConversationTurn(
     history: historyRecords(),
     log,
     guest: input.guest,
+    creatorTest: creatorTestTurn(session, input.creatorTest, mode),
   });
 
   // ── 落库：一轮一个 chat_history revision ─────────────────────────────────
@@ -204,6 +209,7 @@ export async function runConversationTurn(
       driveMode,
       narrativePerson,
       customReplyStyles: countEnabledCustomReplyStyles(userConfig),
+      creatorTest: session.creator_test === true,
     },
     '已使用持久化的平台规则槽位模式'
   );
@@ -426,4 +432,19 @@ function resolveTurnOptions(
       userConfig.pref_narrative_person
     ).personId,
   };
+}
+
+/**
+ * 试聊会话用请求带来的试聊参数（老客户端没带就按平时偏好 + 默认畅聊），发消息时查 8 轮上限；
+ * 普通会话带了拒绝。
+ */
+function creatorTestTurn(
+  session: ChatSessionRow,
+  requested: CreatorTestTurnOptions | undefined,
+  mode: ConversationTurnMode
+): { options: CreatorTestTurnOptions; checkRoundLimit: boolean } | undefined {
+  if (session.creator_test === true)
+    return { options: requested ?? {}, checkRoundLimit: mode.kind === 'send' };
+  if (requested) throw new ConversationRepositoryError('creator_test_not_allowed', '不是试聊会话');
+  return undefined;
 }

@@ -49,7 +49,7 @@
 - `bind_creator_character_version`：试聊会话直接返回，不绑版本。
 - `list_chat_session_groups`、`chat_folder_summary`：排除试聊会话。
 - `fork_chat_session`：试聊会话拒绝分叉（防止分叉出一段读不到快照的普通会话）。
-- `analytics.experiment_user_outcomes` / `experiment_free_zone_quality`：排除试聊会话。
+- `analytics.experiment_user_outcomes` / `experiment_free_zone_quality` **不改**：前者留存口径是「回来用了 App」，作者试聊也算；后者是畅聊技术质量，试聊是真实调用。
 - RLS：新表开 RLS、无策略，只给 service_role。回滚：先发不读新列的后端，再 `DROP` 函数/表/列（迁移附回滚 SQL）。
 
 > 实施时以目标环境 `pg_get_functiondef` 原文为底改函数（不按迁移文件记忆改），并按 `feedback_db_chain_verification` 扫生产全部引用 `chat_sessions`/`chat_history` 的函数、约束、唯一索引。

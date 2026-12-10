@@ -174,6 +174,10 @@ export async function computeRawCardStats(
         END AS effective_at
       FROM experience.chat_history h
       LEFT JOIN billing.usage_charges uc ON uc.id = h.llm_charge_id
+      -- 作者试聊自己的卡不算热度，也不算平台资历。
+      WHERE NOT EXISTS (
+        SELECT 1 FROM experience.chat_sessions ts WHERE ts.id = h.session_id AND ts.creator_test
+      )
     ),
     effective_turns AS (
       -- 重生成不增加资历；缺 session/turn 的 ST 历史按物理行保留。

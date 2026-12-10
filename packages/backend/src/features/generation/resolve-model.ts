@@ -17,6 +17,7 @@ import {
   DEFAULT_FALLBACK_TOKEN_TIMEOUT_MS,
   DEFAULT_FIRST_TOKEN_TIMEOUT_RATE_TARGET,
   FIRST_TOKEN_FALLBACK_MODEL_ID,
+  isFreeZoneModelId,
   pickKeySlot,
   resolveEffectiveSelectedModelId,
   resolveFallbackProviders,
@@ -98,11 +99,20 @@ export async function resolveModelForUser(
     characterId?: string | null;
     /** Web 游客：固定免费模型，不看设置、不进实验、不写回 */
     guest?: boolean;
+    /** 角色卡试聊：只用畅聊模型（试聊里选的），不看设置、不进实验、不写回 */
+    creatorTest?: { modelId: string | null };
   }
 ): Promise<ResolvedModel> {
   const log = createLogger('generation');
   if (preparation?.guest)
     return resolveGuestModel(userId, preparation.characterId ?? null, preparation.catalogSnapshot);
+  if (preparation?.creatorTest)
+    return resolveCreatorTestModel(
+      userId,
+      preparation.characterId ?? null,
+      preparation.creatorTest.modelId,
+      preparation.catalogSnapshot
+    );
   const [storedModelId, snapshot, entitlement] = await Promise.all([
     preparation ? preparation.selectedModelId : userSettings().getSelectedModelId(userId),
     preparation?.catalogSnapshot ?? fetchModelCatalogSnapshot(),
@@ -230,6 +240,66 @@ async function resolveGuestModel(
     catalogSnapshot: snapshot,
     pricing: await getPricingConfig(),
     entitlement: NO_ENTITLEMENT,
+  });
+}
+
+/**
+ * 角色卡试聊（2026-12-10 用户定）：只用畅聊模型、不扣星尘。作者试聊等同运营临时给了一段畅聊——
+ * 不看新人/会员/进群时段，不传用量 = 不受、也不占每日次数。选的模型下架时按同系列换；
+ * 栏目整体关闭或没有在架模型时拒绝本轮，绝不落到付费模型上扣费。
+ */
+async function resolveCreatorTestModel(
+  userId: string,
+  characterId: string | null,
+  requestedModelId: string | null,
+  catalogSnapshot: Awaited<ReturnType<typeof fetchModelCatalogSnapshot>> | undefined
+): Promise<ResolvedModel> {
+  const log = createLogger('generation');
+  const now = new Date();
+  const [snapshot, entitlement] = await Promise.all([
+    catalogSnapshot ?? fetchModelCatalogSnapshot(),
+    vipStatus().getStatus(userId, log),
+  ]);
+  const settled = await settleFreeZoneSelection({
+    persistedModelId: isFreeZoneModelId(requestedModelId)
+      ? requestedModelId
+      : DEFAULT_FREE_ZONE_MODEL_ID,
+    userId,
+    characterId,
+    catalog: snapshot.catalog,
+    now,
+    isOwnCard: true,
+    loadFacts: () =>
+      Promise.resolve({
+        createdAt: null,
+        vipValidUntil: null,
+        lastVipGrantAt: null,
+        manualFreeChat: [
+          {
+            grantedAt: now.toISOString(),
+            startsAt: new Date(now.getTime() - 60_000).toISOString(),
+            endsAt: new Date(now.getTime() + 60 * 60_000).toISOString(),
+          },
+        ],
+      }),
+  });
+  if (!settled.usable) {
+    log.biz.warn(
+      {
+        event: 'creator_test.model_unavailable',
+        userId,
+        reason: settled.replacement?.reason ?? 'not_free',
+      },
+      '试聊没有可用的畅聊模型'
+    );
+    throw new ConversationRepositoryError('creator_test_unavailable', '试聊畅聊模型不可用');
+  }
+  return buildFreeZoneResolvedModel({
+    listed: settled.usable.listed,
+    zone: settled.usable.snapshot,
+    catalogSnapshot: snapshot,
+    pricing: await getPricingConfig(),
+    entitlement: { active: entitlement.active, validUntil: entitlement.valid_until },
   });
 }
 
