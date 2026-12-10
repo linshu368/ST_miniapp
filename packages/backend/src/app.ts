@@ -27,6 +27,10 @@ import {
   startLobbyRankingRefreshJob,
   stopLobbyRankingRefreshJob,
 } from './lib/lobby-ranking-refresh-job.js';
+import {
+  startBotSilenceRecallJob,
+  stopBotSilenceRecallJob,
+} from './features/growth/bot-silence-recall-job.js';
 import { fastifyLoggerOptions } from './lib/logger.js';
 import { registerRequestPerf, startRuntimeMetrics } from './lib/perf-metrics.js';
 import { bindRequestSentryContext } from './lib/sentry.js';
@@ -150,6 +154,7 @@ export async function buildApp() {
   startVideoPlazaGenerationJob(app.log);
   startStoryMemoryJob(app.log);
   startGenerationBackgroundJobs(app.log);
+  startBotSilenceRecallJob(app.log);
 
   const stopRuntimeMetrics = startRuntimeMetrics();
   const stopProductAuthCleanup = startProductAuthCleanup();
@@ -163,6 +168,7 @@ export async function buildApp() {
     await stopVideoPlazaGenerationJob();
     stopStoryMemoryJob();
     stopGenerationBackgroundJobs();
+    stopBotSilenceRecallJob();
     shutdownTextPostprocessValidation();
     await stopEngineeringTelemetry();
     await stopLogAlerts();
