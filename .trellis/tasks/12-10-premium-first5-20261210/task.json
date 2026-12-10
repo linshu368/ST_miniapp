@@ -1,0 +1,50 @@
+{
+  "id": "premium-first5-20261210",
+  "name": "premium-first5-20261210",
+  "title": "2026-12-10-premium-first5：新用户前 5 轮静默升级强模型实验",
+  "description": "节点 2 正式实验：新用户前 5 轮真实 AI 回复静默升级为付费版 Gemini 3 Flash（0 扣费、前端无提示、出错兜底回免费模型），第 6 轮静默回到免费畅聊，成本通过 ops.llm_calls.candidate_id='exp-premium-first5' 独立记账；同步归档 2026-12-07-starter-chips 收口结论。",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": "growth",
+  "package": "backend",
+  "priority": "P2",
+  "creator": "antigravity",
+  "assignee": "antigravity",
+  "createdAt": "2026-12-10",
+  "completedAt": null,
+  "branch": "codex/premium-first5-20261210",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/src/api/growth-experiments.ts",
+    "packages/backend/src/features/free-zone/premium-first5-experiment.ts",
+    "packages/backend/src/features/free-zone/premium-first5-experiment.test.ts",
+    "packages/backend/src/features/generation/resolve-model.ts"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "shared.business.engagement-support-contracts",
+        "backend.business.conversation-generation"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "纯后端模型解析分支，仅对命中实验组的新用户执行带 LIMIT 5 的主键索引计数，不改动前端包体或渲染链路。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "沿用既有 growth.experiment.*、free_zone.* 日志与 ops.llm_calls 记账字段，不新增外部依赖或日志通道。"
+    }
+  }
+}
