@@ -1,12 +1,26 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Check, GitBranch, Loader2, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
 import { splitEditableReply, type ChatMessage } from '@miniapp/shared';
 import { useChangeChatMessageMutation } from '@/lib/api/conversations';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+
+/**
+ * 角色卡试聊提供：菜单里的删除改成「删除这一轮」（我的话和 TA 的回复一起），
+ * 不再二次确认，删完由试聊页给撤销。
+ */
+export const ChatRoundDeleteContext = createContext<((message: ChatMessage) => void) | null>(null);
 
 export function ChatMessageEditing({
   message,
@@ -35,6 +49,7 @@ export function ChatMessageEditing({
   const [error, setError] = useState('');
   const input = useRef<HTMLTextAreaElement>(null);
   const mutation = useChangeChatMessageMutation();
+  const deleteRound = useContext(ChatRoundDeleteContext);
   const editing = mode === 'edit';
   const who = message.role === 'user' ? '我的消息' : '角色回复';
   const maximum = message.role === 'user' ? 8000 : 65_536;
@@ -290,10 +305,14 @@ export function ChatMessageEditing({
                   <Button
                     variant="ghost"
                     className="min-h-12 w-full justify-start gap-3 rounded-xl text-destructive"
-                    onClick={() => setMode('delete')}
+                    onClick={() => {
+                      if (!deleteRound) return setMode('delete');
+                      setMode(null);
+                      deleteRound(message);
+                    }}
                   >
                     <Trash2 className="size-4" aria-hidden />
-                    删除这条
+                    {deleteRound ? '删除这一轮' : '删除这条'}
                   </Button>
                 )}
                 {mode === 'delete' ? (

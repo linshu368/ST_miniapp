@@ -181,6 +181,10 @@ export async function loadFreeZoneTurnUsage(
       AND h.created_at >= ${since.toISOString()}::timestamptz
       AND h.status = 'success'
       AND g.requested_model_id = ANY(${[...modelIds]}::text[])
+      -- 作者试聊不占每日畅聊次数
+      AND NOT EXISTS (
+        SELECT 1 FROM experience.chat_sessions ts WHERE ts.id = h.session_id AND ts.creator_test
+      )
     GROUP BY g.requested_model_id`;
   return new Map(rows.map((row) => [row.model_id, row.turns]));
 }

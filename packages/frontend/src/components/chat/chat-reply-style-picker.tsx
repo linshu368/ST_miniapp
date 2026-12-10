@@ -144,23 +144,25 @@ function StyleChips({
           pending={Object.prototype.hasOwnProperty.call(custom.pendingToggles, style.id)}
           disabled={disabled}
           onToggle={() => custom.toggle(style)}
-          onEdit={() => onOpenEditor(style.id)}
+          onEdit={custom.readOnly ? null : () => onOpenEditor(style.id)}
         />
       ))}
-      <button
-        type="button"
-        aria-label="加回复风格"
-        aria-expanded={custom.editing === 'new'}
-        disabled={disabled || custom.full}
-        onClick={() => onOpenEditor('new')}
-        className={cn(
-          CHIP,
-          'w-10 justify-center border-[1.5px] border-dashed border-reply-style/70 text-reply-style disabled:border-muted-foreground/60 disabled:text-muted-foreground disabled:opacity-35',
-          custom.editing === 'new' && 'border-solid bg-reply-style/15'
-        )}
-      >
-        <Plus className="size-4" strokeWidth={2.6} aria-hidden />
-      </button>
+      {custom.readOnly ? null : (
+        <button
+          type="button"
+          aria-label="加回复风格"
+          aria-expanded={custom.editing === 'new'}
+          disabled={disabled || custom.full}
+          onClick={() => onOpenEditor('new')}
+          className={cn(
+            CHIP,
+            'w-10 justify-center border-[1.5px] border-dashed border-reply-style/70 text-reply-style disabled:border-muted-foreground/60 disabled:text-muted-foreground disabled:opacity-35',
+            custom.editing === 'new' && 'border-solid bg-reply-style/15'
+          )}
+        >
+          <Plus className="size-4" strokeWidth={2.6} aria-hidden />
+        </button>
+      )}
     </div>
   );
 }
@@ -179,7 +181,8 @@ function CustomChip({
   pending: boolean;
   disabled: boolean;
   onToggle: () => void;
-  onEdit: () => void;
+  /** null = 只能开关（试聊里） */
+  onEdit: (() => void) | null;
 }) {
   return (
     <span
@@ -203,20 +206,22 @@ function CustomChip({
         ) : null}
         {style.name}
       </button>
-      <button
-        type="button"
-        aria-label={`改「${style.name}」`}
-        aria-expanded={editing}
-        disabled={disabled}
-        onClick={onEdit}
-        className={cn(
-          'grid w-[26px] place-items-center border-l focus-visible:outline-none',
-          style.enabled ? 'border-reply-style/30' : 'border-dashed border-foreground/20',
-          editing && 'bg-reply-style/15'
-        )}
-      >
-        <PenLine className="size-3" strokeWidth={2} aria-hidden />
-      </button>
+      {onEdit ? (
+        <button
+          type="button"
+          aria-label={`改「${style.name}」`}
+          aria-expanded={editing}
+          disabled={disabled}
+          onClick={onEdit}
+          className={cn(
+            'grid w-[26px] place-items-center border-l focus-visible:outline-none',
+            style.enabled ? 'border-reply-style/30' : 'border-dashed border-foreground/20',
+            editing && 'bg-reply-style/15'
+          )}
+        >
+          <PenLine className="size-3" strokeWidth={2} aria-hidden />
+        </button>
+      ) : null}
     </span>
   );
 }
