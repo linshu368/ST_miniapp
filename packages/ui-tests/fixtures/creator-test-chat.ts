@@ -72,7 +72,13 @@ export function createCreatorTestFixture() {
   let fullSeeded = false;
   /** 每张卡最多一段活着的试聊（与后端唯一索引一致）。 */
   const live = new Map<string, string>();
-  const opens: { character_id: string; restart: boolean; opening: string }[] = [];
+  const opens: {
+    character_id: string;
+    restart: boolean;
+    opening: string;
+    background: string;
+    preset_ids: string[];
+  }[] = [];
   const turns: { session_id: string; options: CreatorTestTurnOptions }[] = [];
 
   function seedCard(
@@ -183,7 +189,13 @@ export function createCreatorTestFixture() {
     const missing = creatorTestMissingFields(input.draft);
     if (missing.length)
       return new CreatorTestFailure(400, 'MISSING_FIELDS', `先写好${missing.join('和')}再试聊`);
-    opens.push({ character_id: characterId, restart: input.restart, opening: input.draft.opening });
+    opens.push({
+      character_id: characterId,
+      restart: input.restart,
+      opening: input.draft.opening,
+      background: input.draft.background,
+      preset_ids: input.draft.selectedPresetIds,
+    });
     const currentId = live.get(characterId);
     const current = ctx.sessions.find((item) => item.id === currentId);
     if (current && !input.restart) {
