@@ -2,6 +2,7 @@ import { Alert, Card, Col, InputNumber, Row, Select, Space, Typography } from 'a
 import {
   DEFAULT_LOBBY_RANKING_PARAMS,
   DEFAULT_LOBBY_ROTATION_CONFIG,
+  LobbyQualityV2ConfigSchema,
   LobbyRotationConfigSchema,
   type LobbyRankingParams,
   type LobbyRotationConfig,
@@ -18,7 +19,10 @@ interface NumberField {
   precision?: number;
 }
 
-type NumberFieldKey = Exclude<keyof LobbyRankingParams, 'first_touch_lookback_days' | 'rotation'>;
+type NumberFieldKey = Exclude<
+  keyof LobbyRankingParams,
+  'first_touch_lookback_days' | 'rotation' | 'quality_v2'
+>;
 
 const ROTATION_FIELDS: Array<{
   key: 'interval_hours' | 'max_repeat' | 'exploration_count';
@@ -147,20 +151,36 @@ export function resolveLobbyRankingEditorValue(value: unknown): LobbyRankingPara
     return merged;
   }
   const record = value as Partial<LobbyRankingParams>;
-  for (const key of Object.keys(merged) as Array<keyof LobbyRankingParams>) {
+  if (record.rotation !== undefined) {
+    const parsed = LobbyRotationConfigSchema.safeParse(record.rotation);
+    if (parsed.success) merged.rotation = parsed.data;
+  }
+  if (record.quality_v2 !== undefined) {
+    const parsed = LobbyQualityV2ConfigSchema.safeParse(record.quality_v2);
+    if (parsed.success) merged.quality_v2 = parsed.data;
+  }
+  if (
+    record.first_touch_lookback_days === null ||
+    typeof record.first_touch_lookback_days === 'number'
+  ) {
+    merged.first_touch_lookback_days = record.first_touch_lookback_days;
+  }
+  const numberKeys: NumberFieldKey[] = [
+    'window_days',
+    'turn_cap',
+    'session_gap_minutes',
+    'return_window_hours',
+    'd30_weight',
+    'r48_weight',
+    'd30_prior_weight',
+    'min_users',
+    'r48_full_trust_sample',
+    'neutral_norm',
+    'norm_percentile_low',
+    'norm_percentile_high',
+  ];
+  for (const key of numberKeys) {
     const incoming = record[key];
-    if (key === 'rotation') {
-      const parsed = LobbyRotationConfigSchema.safeParse(incoming);
-      if (parsed.success) merged.rotation = parsed.data;
-      continue;
-    }
-    if (key === 'first_touch_lookback_days') {
-      // null 是这一项的有效取值（不限回溯），不能被 ?? 吞掉
-      if (incoming === null || typeof incoming === 'number') {
-        merged.first_touch_lookback_days = incoming;
-      }
-      continue;
-    }
     if (typeof incoming === 'number') merged[key] = incoming;
   }
   return merged;

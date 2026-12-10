@@ -714,13 +714,27 @@ tables:
   features.character_wish_responses:
     { nature: S, owner: backend/src/features/character-wishes, status: active }
   features.lobby_ranking_scores:
-    {
-      nature: D,
-      renamed_from: character_ranking_scores,
-      owner: backend/src/lib/lobby-ranking-refresh-job.ts,
-      status: active,
-      reads: [experience.chat_history（离线聚合，存量豁免）],
-    }
+    nature: D
+    renamed_from: character_ranking_scores
+    owner: backend/src/lib/lobby-ranking-refresh-job.ts
+    status: active
+    reads:
+      [
+        experience.chat_history（离线聚合，存量豁免）,
+        experience.chat_sessions,
+        features.lobby_exposures,
+        features.character_favorites,
+        billing.usage_charges,
+        app_core.character_creations,
+        app_core.character_versions,
+      ]
+    note: 2026-12-10 升级 qualified-v2（20261210_lobby_quality_score_v2.sql）：纯老用户证据（首触前首轮满 24h 且完成 10 轮有效对话、剔除作者自玩与测试卡）、45d 半衰期 + 跨公开版本 ×0.5、冻结物理锚点 20% 吸睛 / 55% 深度回访 / 25% 收藏星尘；写 n_eff / exposure_n_eff / score_sd / 三段分 / below_median_prob / is_unattended / anchor_version，清空旧 trusted_* 列，新分直接驱动推荐与轮换
+  features.lobby_quality_weekly_snapshots:
+    nature: D
+    owner: backend/src/lib/lobby-ranking-refresh-job.ts
+    status: active
+    retention_days: 180
+    note: 按上海自然周（周一 week_start_date × character_id）记录角色质量分 v2 快照与全历史累计老用户证据数 cumulative_vet_evidence（20261210_lobby_quality_score_v2.sql），供周度连续两周低分淘汰候选核对；刷新任务自动清理 >180 天快照；RLS 开，只授 service_role
   features.character_deep_experience_stats:
     {
       nature: D,
@@ -892,6 +906,18 @@ tables:
     owner: rpc:analytics.resolve_experiment_config
     status: active
     note: 通用增长 A/B 实验的用户分组冻结表（20261130_growth_experiments_ab.sql）。主键 (user_id, experiment_key)，首次命中实验点时写入（ON CONFLICT DO NOTHING），中途调比例不串组；overrides 测试白名单不落本表。开启 RLS，只授 service_role 读写与 first_token_metrics_reader 只读；配套视图 analytics.experiment_user_outcomes 供 Grafana 通用看板直接查询。
+  analytics.lobby_elimination_candidates:
+    nature: D
+    owner: migration:20261210_lobby_quality_score_v2.sql（视图）
+    status: active
+    reads:
+      [
+        app_core.characters,
+        app_core.character_listings,
+        features.lobby_ranking_scores,
+        features.lobby_quality_weekly_snapshots,
+      ]
+    note: 角色卡周度半自动淘汰候选只读视图（20261210_lobby_quality_score_v2.sql）：对当前公开可见且已算 qualified-v2 的卡，标记连续两个上海自然周满足 n_eff>=8、P(score<45)>=85%、depth_score<60 且两周间有新增老用户证据的 is_elimination_candidate，以及高曝光无人问津 is_unattended；实际下架仍走人工确认与 admin layout CLI；只授 service_role 与 first_token_metrics_reader
   analytics.chat_model_prices_hourly:
     nature: D
     owner: rpc:analytics.refresh_chat_costs
