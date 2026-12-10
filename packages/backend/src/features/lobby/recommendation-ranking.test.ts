@@ -11,6 +11,7 @@ import {
 import {
   buildNewUserOrder,
   buildRecommendationOrder,
+  effectiveCardQuality,
   exposureWeight,
   isNewUserFixedHeadWindow,
   QUALIFIED_QUALITY_VERSION,
@@ -169,6 +170,78 @@ describe('personal quality rotation', () => {
       trustedAt: now,
     });
     expect(buildRecommendationOrder(base).headIds).not.toContain(bad);
+  });
+
+  it('decays zombie high scores under partial poor evidence without inflating proven bad cards', () => {
+    // n_c=19/20 degraded from trusted 76.77 to current 13.54 -> 16.70 (<40, out of reliable & explore)
+    expect(
+      effectiveCardQuality(
+        {
+          score: 13.54,
+          sampleSize: 19,
+          qualityVersion: QUALIFIED_QUALITY_VERSION,
+          trustedScore: 76.77,
+          trustedAt: now - 30 * day,
+        },
+        20,
+        now
+      )
+    ).toBe(16.7);
+
+    // n_c=11/20 degraded from trusted 81.88 to current 35.11 -> 56.16 (demoted out of >=70 top tier)
+    expect(
+      effectiveCardQuality(
+        {
+          score: 35.11,
+          sampleSize: 11,
+          qualityVersion: QUALIFIED_QUALITY_VERSION,
+          trustedScore: 81.88,
+          trustedAt: now - 25 * day,
+        },
+        20,
+        now
+      )
+    ).toBe(56.16);
+
+    // Proven bad card (trusted 6.25) with n_c=1 prior-shrunk score 47.72 stays capped at 6.25
+    expect(
+      effectiveCardQuality(
+        {
+          score: 47.72,
+          sampleSize: 1,
+          qualityVersion: QUALIFIED_QUALITY_VERSION,
+          trustedScore: 6.25,
+          trustedAt: now - 15 * day,
+        },
+        20,
+        now
+      )
+    ).toBe(6.25);
+
+    const base = input(20);
+    const zombieDropOut = base.candidates[0]!.id;
+    const zombieDemoteFromTop = base.candidates[1]!.id;
+    base.snapshot!.scores.set(zombieDropOut, {
+      score: 13.54,
+      sampleSize: 19,
+      qualityVersion: QUALIFIED_QUALITY_VERSION,
+      trustedScore: 76.77,
+      trustedAt: now - 30 * day,
+    });
+    base.snapshot!.scores.set(zombieDemoteFromTop, {
+      score: 35.11,
+      sampleSize: 11,
+      qualityVersion: QUALIFIED_QUALITY_VERSION,
+      trustedScore: 81.88,
+      trustedAt: now - 25 * day,
+    });
+    for (let seed = 1; seed <= 30; seed++) {
+      const order = buildRecommendationOrder({ ...base, seed });
+      // Degraded below 40: neither selected as reliable nor rewarded with an exploration slot
+      expect(order.headIds).not.toContain(zombieDropOut);
+      // Demoted below 70: never occupies the first 4 top-tier slots when genuine >=70 inventory exists
+      expect(order.headIds.slice(0, 4)).not.toContain(zombieDemoteFromTop);
+    }
   });
 
   it('does not bootstrap trusted quality from old unqualified scores', () => {
