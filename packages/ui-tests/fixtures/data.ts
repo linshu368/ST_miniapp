@@ -20,6 +20,7 @@ import {
   type GetWalletBalanceData,
   type ImagePlazaConversation,
 } from '@miniapp/shared';
+import { CREATOR_TEST_IDS, CREATOR_TEST_SCENARIOS } from './creator-test-chat.js';
 import { FREE_ZONE_SCENARIOS } from './free-zone.js';
 import { MEMORY_PANEL_SCENARIOS } from './memory-panel.js';
 import { MESSAGE_CENTER_SCENARIOS } from './message-center.js';
@@ -298,6 +299,14 @@ export const scenarios = {
   'free-zone-vip-offer': { ...FREE_ZONE_SCENARIOS['free-zone-vip-offer'], path: '/profile' },
   'free-zone-vip-member': { ...FREE_ZONE_SCENARIOS['free-zone-vip-member'], path: '/profile' },
   messages: { ...MESSAGE_CENTER_SCENARIOS.messages, path: '/profile/messages' },
+  'creator-test': {
+    ...CREATOR_TEST_SCENARIOS['creator-test'],
+    path: `/creation/characters/${CREATOR_TEST_IDS.card}/edit`,
+  },
+  'creator-test-full': {
+    ...CREATOR_TEST_SCENARIOS['creator-test-full'],
+    path: `/chat/${CREATOR_TEST_IDS.card}/test`,
+  },
   novels: { ...NOVEL_SCENARIOS.novels, path: '/novels' },
   'novels-paywall': { ...NOVEL_SCENARIOS['novels-paywall'], path: '/novels' },
   'novels-error': { ...NOVEL_SCENARIOS['novels-error'], path: '/novels' },
