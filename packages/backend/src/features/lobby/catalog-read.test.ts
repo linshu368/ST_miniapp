@@ -15,13 +15,17 @@ describe('conditional lobby projection contract', () => {
       [
         {
           fingerprint: 'a'.repeat(64),
-          payload: [{ id, tags: ['one', 'two', 'three'], can_explore: true }],
+          payload: [
+            { id, tags: ['one', 'two', 'three'], can_explore: true, listed_at_ms: 1765300000000 },
+          ],
         },
       ],
       [{ fingerprint: 'a'.repeat(64), payload: null }]
     );
     const first = await readRecommendationCatalog(db, null);
-    expect(first.value).toEqual([{ id, tags: ['one', 'two', 'three'], canExplore: true }]);
+    expect(first.value).toEqual([
+      { id, tags: ['one', 'two', 'three'], canExplore: true, listedAtMs: 1765300000000 },
+    ]);
     expect(await readRecommendationCatalog(db, first)).toBe(first);
     expect(query.mock.calls[1]?.[1]).toBe(first.fingerprint);
   });
