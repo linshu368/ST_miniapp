@@ -17,6 +17,7 @@ const candidateRows = z.array(
     tags: z.unknown(),
     can_explore: z.boolean().nullable(),
     listed_at_ms: z.number().nullable().optional(),
+    creator_id: z.string().uuid().nullable().optional(),
   })
 );
 const featuredRows = z.array(z.object({ id: z.string().uuid() }));
@@ -64,13 +65,16 @@ export async function readRecommendationCatalog(
     WITH cards AS MATERIALIZED (
       SELECT c.id,c.tags,(c.name ~ '[^[:space:]]' AND c.description ~ '[^[:space:]]') AS can_explore,
         l.sort_order,c.created_at,
-        floor(extract(epoch FROM coalesce(l.last_listed_at, c.created_at)) * 1000)::bigint AS listed_at_ms
-      FROM app_core.characters c JOIN app_core.character_listings l ON l.character_id=c.id
+        floor(extract(epoch FROM coalesce(l.last_listed_at, c.created_at)) * 1000)::bigint AS listed_at_ms,
+        cr.owner_user_id AS creator_id
+      FROM app_core.characters c
+      JOIN app_core.character_listings l ON l.character_id=c.id
+      LEFT JOIN app_core.character_creations cr ON cr.character_id=c.id
       WHERE NOT c.is_test AND app_core.can_discover_character(c.id)
       ORDER BY l.sort_order ASC,c.created_at DESC LIMIT 10000
     ), document AS MATERIALIZED (
       SELECT coalesce(jsonb_agg(jsonb_build_object(
-          'id',id,'tags',tags,'can_explore',can_explore,'listed_at_ms',listed_at_ms
+          'id',id,'tags',tags,'can_explore',can_explore,'listed_at_ms',listed_at_ms,'creator_id',creator_id
         ) ORDER BY sort_order ASC,created_at DESC),'[]'::jsonb) AS payload FROM cards
     ), snapshot AS MATERIALIZED (
       SELECT payload,encode(sha256(convert_to(payload::text,'UTF8')),'hex') AS fingerprint FROM document
@@ -85,6 +89,7 @@ export async function readRecommendationCatalog(
         : [],
       canExplore: row.can_explore === true,
       ...(typeof row.listed_at_ms === 'number' ? { listedAtMs: row.listed_at_ms } : {}),
+      ...(typeof row.creator_id === 'string' ? { creatorId: row.creator_id } : {}),
     }))
   );
 }

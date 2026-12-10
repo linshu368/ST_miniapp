@@ -727,7 +727,12 @@ describe('角色评分的平台资历门槛（本地 PG17）', () => {
   );
 });
 
-const rotationConfig = { ...DEFAULT_LOBBY_ROTATION_CONFIG, enabled: true, rollout_percent: 100 };
+const rotationConfig = {
+  ...DEFAULT_LOBBY_ROTATION_CONFIG,
+  interval_hours: 24,
+  enabled: true,
+  rollout_percent: 100,
+};
 const recommendationDb: RecommendationDatabase = {
   $transaction: async (run) => run(db as RecommendationDbClient),
 };
