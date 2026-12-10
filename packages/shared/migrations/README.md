@@ -1,3 +1,11 @@
+# 2026-12-10 角色卡周度淘汰分流 RPC（UGC 转私密并通知创作者 / 官方卡直接归档删除）
+
+`20261210_lobby_character_elimination_rpc.sql`：配套 `qualified-v2` 周度半自动淘汰机制，新增两个 `admin` RPC 供 `pnpm admin character elimination-candidates` 与 `pnpm admin character eliminate` 调用，不加表、不加列：
+
+- `admin.list_character_elimination_candidates(integer)`：只读返回 `analytics.lobby_elimination_candidates` 候选列表，并附带 `is_ugc` 与预计处置动作（`ugc_to_private_and_notify` / `official_archive_delete`）。
+- `admin.eliminate_characters(uuid[])`：在同一把布局锁内按卡来源原子分流——玩家自建 UGC 卡（`app_core.character_creations` 存在）保持 `character_listings.enabled = true`（确保后续改版重提仍可正常走审核上架），将 `character_creations.visibility` 从 `public` 转为 `private`，并向 `owner_user_id` 写入一条 `features.notifications` 站内系统消息（`action_path = '/create'`）；官方卡（无 `character_creations`）直接写入 `character_listings.enabled = false` + `archived_at` 归档删除，不发通知；若 `character_listings` 状态有变化则同步推进 `character_layout_state` / `character_layout_releases` 版本并记 `admin.audit_logs`。
+- 可重复执行。**执行顺序：TEST → 生产 → CLI/后端发布。** 回滚见文件头。
+
 # 2026-12-10 角色卡质量评分 v2 与周度置信淘汰视图（本地 PG17 验证，生产函数原文已核对）
 
 `20261210_lobby_quality_score_v2.sql`：彻底替换角色卡质量评分机制为 `qualified-v2`（纯老用户证据、冻结物理标尺、三阶段 `20% / 55% / 25%` 漏斗与经验后验标准差），老分数与 `trusted_*` 吃老本字段彻底作废、新分数直接驱动排序与个性化轮换，并提供周度半自动淘汰评估视图：
