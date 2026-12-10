@@ -1,9 +1,20 @@
 import { createHmac } from 'node:crypto';
 import Fastify from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ record: vi.fn(), token: 'local-unit-test-only' }));
+const mocks = vi.hoisted(() => ({
+  record: vi.fn(),
+  syncPm: vi.fn(),
+  recordPmPrompt: vi.fn(),
+  getOrCreateDbUser: vi.fn(),
+  token: 'local-unit-test-only',
+}));
 vi.mock('../platform/config.js', () => ({ config: { telegramBotToken: mocks.token } }));
 vi.mock('../features/growth/entry.js', () => ({ recordEntry: mocks.record }));
+vi.mock('../features/growth/pm-permission.js', () => ({
+  syncTelegramPmPermissionFromInitData: mocks.syncPm,
+  recordTelegramPmPromptResult: mocks.recordPmPrompt,
+}));
+vi.mock('../lib/user.js', () => ({ getOrCreateDbUser: mocks.getOrCreateDbUser }));
 import growthRoutes from './growth.js';
 function signed(source?: string, age = 0, id = 12345) {
   const params = new URLSearchParams({
@@ -37,6 +48,12 @@ describe('signed entry endpoints', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.record.mockResolvedValue({ recorded: true, source_id: 'mujian_dzmm' });
+    mocks.syncPm.mockResolvedValue(undefined);
+    mocks.getOrCreateDbUser.mockResolvedValue({
+      id: '00000000-0000-4000-8000-000000000001',
+      created_at: '2026-12-10T00:00:00Z',
+    });
+    mocks.recordPmPrompt.mockResolvedValue({ allowsWriteToPm: true });
   });
   it('ignores body identity/source and shares Telegram identity across endpoints', async () => {
     const raw = signed('mujian_dzmm');
@@ -83,5 +100,34 @@ describe('signed entry endpoints', () => {
     const result = await call(signed());
     expect(result.statusCode).toBe(503);
     expect(result.json().success).toBe(false);
+  });
+
+  it('persists telegram pm permission prompt result and validates body', async () => {
+    const app = Fastify();
+    await app.register(growthRoutes);
+    try {
+      const bad = await app.inject({
+        method: 'POST',
+        url: '/api/growth/telegram-pm-permission',
+        headers: { 'x-init-data': signed() },
+        payload: { status: 'invalid' },
+      });
+      expect(bad.statusCode).toBe(400);
+
+      const okRes = await app.inject({
+        method: 'POST',
+        url: '/api/growth/telegram-pm-permission',
+        headers: { 'x-init-data': signed() },
+        payload: { status: 'allowed' },
+      });
+      expect(okRes.statusCode).toBe(200);
+      expect(okRes.json().data).toEqual({ recorded: true, allows_write_to_pm: true });
+      expect(mocks.recordPmPrompt).toHaveBeenCalledWith(
+        '00000000-0000-4000-8000-000000000001',
+        'allowed'
+      );
+    } finally {
+      await app.close();
+    }
   });
 });
