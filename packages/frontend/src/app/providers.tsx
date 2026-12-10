@@ -7,6 +7,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 
 import { ProductAuthGate } from '@/components/auth/product-auth-gate';
 import { FavoriteFeedbackNotice } from '@/components/characters/favorite-feedback-notice';
+import { CreatorAssistantHost } from '@/components/creator-assistant/creator-assistant-host';
 import { AgeGateHost } from '@/components/legal/age-gate';
 
 import { AppearanceSync } from '@/components/nav/appearance-sync';
@@ -171,6 +172,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
             {telegramReady ? <PagePerfTracker pathname={shellPathname} /> : null}
             {businessReady ? children : <EntryShell pathname={shellPathname} />}
             {businessReady ? <FavoriteFeedbackNotice /> : null}
+            {businessReady ? <CreatorAssistantHost /> : null}
             {businessReady ? <AgeGateHost /> : null}
             {businessReady && backgroundReady ? <GrowthPromptHost /> : null}
             {businessReady && backgroundReady ? <BackgroundReplyHost /> : null}

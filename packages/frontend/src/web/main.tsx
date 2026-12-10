@@ -33,6 +33,11 @@ const BackgroundReplyHost = lazy(() =>
     default: module.BackgroundReplyHost,
   }))
 );
+const CreatorAssistantHost = lazy(() =>
+  import('@/components/creator-assistant/creator-assistant-host').then((module) => ({
+    default: module.CreatorAssistantHost,
+  }))
+);
 
 function BusinessEffects() {
   const path = usePathname();
@@ -47,6 +52,7 @@ function BusinessEffects() {
       <Suspense fallback={null}>
         <GrowthPrompts />
         <BackgroundReplyHost />
+        <CreatorAssistantHost />
       </Suspense>
     </>
   ) : null;
