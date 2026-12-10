@@ -1,5 +1,16 @@
-import type { CreatorPolishEvent, CreatorPolishRequest, LlmKeySlot } from '@miniapp/shared';
+import {
+  resolveSurplusRoutingRule,
+  type CreatorPolishEvent,
+  type CreatorPolishRequest,
+} from '@miniapp/shared';
+import { getProviderRoutingConfig } from '../../platform/provider-routing.js';
 import { forwardToUpstream, resolveProviderUpstream } from './upstream.js';
+import {
+  catalogSurplusRoute,
+  surplusRouteBody,
+  surplusRouteHeaders,
+  type SurplusRoute,
+} from './surplus-route.js';
 import {
   buildPolishMessages,
   MODEL_ID,
@@ -29,22 +40,14 @@ export function polishErrorMessage(error: unknown): string {
   return '本次润色未完整完成，已有内容仍可采用。原稿已保留。';
 }
 
-/**
- * 首发用 apipaths 稳定快速分组的 key（secondary 槽位，APIPATHS_API_KEY_2；用户 12-08 定）：
- * 该分组派到渠道 140。12-09 平台下架了 -low 等带档位后缀的变体，改用 plain hydrogen（用户 12-09 定）：
- * 同一模型；该分组只注入约 650 token（官转分组和后缀变体的注入约 9k token）。
- * secondary 漏配时不回退 default，整次润色按缺 key 报 503。
- */
-const PRIMARY_KEY_SLOT: LlmKeySlot = 'secondary';
-
 function polishLeg(
   role: PolishRole,
-  provider: 'openrouter' | 'apipaths',
+  provider: 'openrouter' | 'surplus',
   model: string,
   body: Record<string, unknown>,
-  keySlot?: LlmKeySlot
+  surplusRoute?: SurplusRoute
 ): PolishLeg | null {
-  const upstream = resolveProviderUpstream(provider, model, keySlot);
+  const upstream = resolveProviderUpstream(provider, model);
   if (!upstream.apiKey) return null;
   return {
     role,
@@ -54,13 +57,14 @@ function polishLeg(
         ...upstream,
         method: 'POST',
         signal,
-        body: JSON.stringify({ ...body, model }),
+        headers: surplusRouteHeaders(surplusRoute),
+        body: JSON.stringify({ ...body, ...surplusRouteBody(surplusRoute), model }),
       }),
   };
 }
 
 /**
- * 润色走 generation 既有上游出口，不是收费聊天轮次。首发出字前失败（23 秒没出正文、报错、拒答）
+ * 润色走 generation 既有上游出口，不是收费聊天轮次。首发出字前失败（8 秒没出正文、报错、拒答）
  * 或出字后断流，由兜底模型补上，规则见 creator-polish-race.ts。
  * showThinking：前端请求带了 ?thinking=1，正文开始前把首发的思考摘要以 thinking 事件发过去。
  */
@@ -80,9 +84,17 @@ export async function streamCreatorPolish(
     ],
     ...(input.target === 'opening' ? { max_tokens: 8192 } : {}),
   };
-  // Hydrogen 的思考关不掉：apipaths 静默忽略各种关思考参数（plain 版用平台默认档位），
-  // 所以请求体不带思考参数。思考不算出字，只在 showThinking 时单独展示，不进正文
-  const primary = polishLeg('primary', 'apipaths', MODEL_ID, body, PRIMARY_KEY_SLOT);
+  // 首发与文本对话付费轻量档的 GLM 5.3 同一套打法（用户 12-10 定）：派单读同一份「模型供应商路由」规则，
+  // 思考按关发（原因见 surplus-reasoning.ts 的 SURPLUS_REASONING_FORCED_OFF）。zai 关着也会想几十个 token，
+  // 思考不算出字，只在 showThinking 时单独展示，不进正文
+  const routing = await getProviderRoutingConfig();
+  const primary = polishLeg(
+    'primary',
+    'surplus',
+    MODEL_ID,
+    { ...body, reasoning: { effort: 'none' } },
+    catalogSurplusRoute(resolveSurplusRoutingRule(routing, MODEL_ID))
+  );
   // 润色不展示思考：兜底关掉思考，少等首字
   const fallback = polishLeg('fallback', 'openrouter', POLISH_FALLBACK_MODEL_ID, {
     ...body,
