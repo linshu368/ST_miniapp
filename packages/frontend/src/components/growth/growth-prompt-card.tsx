@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Send } from 'lucide-react';
+import { Copy, Send } from 'lucide-react';
 import type { GrowthPrompt } from '@miniapp/shared';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
@@ -36,6 +36,30 @@ const COMMUNITY_COPY = {
 } as const;
 
 function contentFor(prompt: GrowthPrompt): CardContent {
+  if (prompt.kind === 'bio_link') {
+    return {
+      eyebrow: 'TG 简介福利',
+      amount: formatNumber(prompt.monthly_credits),
+      unit: '星尘 / 月',
+      tone: 'gold',
+      title: '简介挂上秘境，每月白给',
+      sub: '挂上自己到账，什么都不用做',
+      chips:
+        prompt.invite_free_chat_days > 0
+          ? [
+              <>
+                每个通过你的链接进入的新人，额外送你 <b>{prompt.invite_free_chat_days} 天</b>畅聊
+              </>,
+            ]
+          : [],
+      cta: (
+        <>
+          <Copy className="mr-2 size-[18px]" aria-hidden />
+          一键复制
+        </>
+      ),
+    };
+  }
   if (prompt.kind === 'community') {
     // 前后端部署间隙旧后端还没有 reward_days / context
     const copy = COMMUNITY_COPY[prompt.context ?? 'rounds'];

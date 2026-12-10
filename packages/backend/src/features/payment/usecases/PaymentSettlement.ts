@@ -14,7 +14,7 @@ import { observation } from '../../../platform/observability/runtime.js';
 
 import type { PaymentOrderStatus, PaymentSettlementSource } from '@miniapp/shared';
 import type { RequestLogger } from '../../../lib/logger.js';
-import { checkInviteFirstPaidReward } from '../../../lib/invite-rewards.js';
+import { checkInviteFirstPaidReward } from '../../growth/invite-rewards.js';
 import { insertUserNotification } from '../../../lib/notifications.js';
 import type {
   MiniappPaymentOrderRepository,

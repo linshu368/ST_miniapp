@@ -1,10 +1,15 @@
 import { Input, Space, Switch, Typography } from 'antd';
-import { CREATOR_ASSISTANT_PROMPT_KEY, CREATOR_ASSISTANT_PROMPT_MAX_CHARS } from '@miniapp/shared';
+import {
+  BIO_LINK_CONFIG_KEY,
+  CREATOR_ASSISTANT_PROMPT_KEY,
+  CREATOR_ASSISTANT_PROMPT_MAX_CHARS,
+} from '@miniapp/shared';
 
+import { BioLinkConfigEditor } from './BioLinkConfigEditor';
 import { InviteCenterConfigEditor } from './InviteCenterConfigEditor';
 
 import type { ConfigValueEditorProps } from './config-value-types';
-import { asInviteCenterConfig } from './config-value-helpers';
+import { asBioLinkConfig, asInviteCenterConfig } from './config-value-helpers';
 
 export function renderConfigGroup3(props: ConfigValueEditorProps) {
   const result20 = renderBranch20(props);
@@ -13,6 +18,16 @@ export function renderConfigGroup3(props: ConfigValueEditorProps) {
   if (result21 !== null) return result21;
   const result22 = renderBranch22(props);
   if (result22 !== null) return result22;
+  if (props.configKey === BIO_LINK_CONFIG_KEY) {
+    return (
+      <BioLinkConfigEditor
+        value={asBioLinkConfig(props.value)}
+        disabled={props.disabled}
+        onChange={props.onChange}
+        onUploadImage={props.onUploadInvitePoster}
+      />
+    );
+  }
   return null;
 }
 
