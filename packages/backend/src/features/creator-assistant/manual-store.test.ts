@@ -16,14 +16,15 @@ describe('creator-assistant manual-store & pageContext', () => {
     resetCreatorManualCacheForTests();
   });
 
-  it('loads all 9 modules and excludes rag_include=false docs from RAG knowledge base', async () => {
+  it('loads all 10 modules and excludes rag_include=false docs from RAG knowledge base', async () => {
     const manual = await getCreatorManual();
     expect(manual.sourceKind).toBe('builtin');
     expect(manual.tree.assistant_name).toBe('写卡助手');
-    expect(manual.tree.modules).toHaveLength(9);
-    expect(manual.docTitles.size).toBe(30);
-    expect(manual.assetPaths.size).toBe(8);
+    expect(manual.tree.modules).toHaveLength(10);
+    expect(manual.docTitles.size).toBe(31);
+    expect(manual.assetPaths.size).toBe(9);
     expect(manual.ragKnowledgeBase).toContain('40%');
+    expect(manual.ragKnowledgeBase).toContain('角色卡生态构建与定期质量评估');
     expect(manual.ragKnowledgeBase).not.toContain('=== 文档：4 套官方内置预设模板原文');
     expect(manual.ragKnowledgeBase).not.toContain(
       '=== 文档：《白塔司冷血裁决官·沈知微》完整旗舰级背景剧本'
@@ -48,6 +49,8 @@ describe('creator-assistant manual-store & pageContext', () => {
   it('serves whitelisted SVGs only', async () => {
     const svg = await getCreatorManualAssetSvg('assets/05-status-bar-10-styles.svg');
     expect(svg).toContain('<svg');
+    const ecoSvg = await getCreatorManualAssetSvg('assets/09-ecosystem-quality-lifecycle.svg');
+    expect(ecoSvg).toContain('<svg');
     expect(await getCreatorManualAssetSvg('assets/not-exist.svg')).toBeNull();
     expect(await getCreatorManualAssetSvg('../README.md')).toBeNull();
   });

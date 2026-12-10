@@ -70,6 +70,11 @@
       "id": "08-background-preset-engine",
       "title": "为什么「背景 + 预设」决定一张角色卡 80% 的好玩程度？",
       "path": "assets/08-background-preset-engine.svg"
+    },
+    {
+      "id": "09-ecosystem-quality-lifecycle",
+      "title": "角色卡大厅生态 · 定期质量评估与优胜劣汰机制示意图",
+      "path": "assets/09-ecosystem-quality-lifecycle.svg"
     }
   ],
   "modules": [
@@ -236,6 +241,12 @@
       "id": "09-faq",
       "title": "09 · 高频问题、报错速查与客服分流指引",
       "path": "09-faq/index.md",
+      "children": []
+    },
+    {
+      "id": "10-ecosystem",
+      "title": "10 · 角色卡生态构建与定期质量评估",
+      "path": "10-ecosystem/index.md",
       "children": []
     }
   ]
