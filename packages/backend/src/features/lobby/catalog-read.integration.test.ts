@@ -37,7 +37,8 @@ describe.skipIf(process.env.ST_LOBBY_PG_PORT !== '55439')(
         avatar_url text NOT NULL DEFAULT '',tags text[] NOT NULL DEFAULT '{}',creator text NOT NULL DEFAULT '',
         created_at timestamptz NOT NULL DEFAULT now(),is_test boolean NOT NULL DEFAULT false);
       CREATE TABLE app_core.character_listings(character_id uuid PRIMARY KEY REFERENCES app_core.characters,
-        enabled boolean NOT NULL DEFAULT true,sort_order integer NOT NULL,archived_at timestamp);
+        enabled boolean NOT NULL DEFAULT true,sort_order integer NOT NULL,archived_at timestamp,
+        last_listed_at timestamptz);
       CREATE TABLE app_core.character_creations(character_id uuid PRIMARY KEY,state text,visibility text,approved_revision integer);
       INSERT INTO app_core.characters(id,name,description,tags)
       SELECT ('10000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'Synthetic',repeat('complete ',1000),
@@ -91,7 +92,12 @@ describe.skipIf(process.env.ST_LOBBY_PG_PORT !== '55439')(
       );
       const changed = await readRecommendationCatalog(db, first);
       expect(changed.fingerprint).not.toBe(first.fingerprint);
-      expect(changed.value[0]).toEqual({ id: cardId(3), tags: ['changed'], canExplore: false });
+      expect(changed.value[0]).toMatchObject({
+        id: cardId(3),
+        tags: ['changed'],
+        canExplore: false,
+      });
+      expect(typeof changed.value[0]?.listedAtMs).toBe('number');
       expect((await readFeaturedCatalog(db, featured)).value[0]?.id).toBe(cardId(3));
       expect((await readLobbyHeadRows(db, ids)).find((c) => c.id === cardId(3))?.description).toBe(
         '  '
