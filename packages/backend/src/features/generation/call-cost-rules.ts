@@ -7,6 +7,7 @@
  *   （首发超时、兜底交付之类没交付的那一路）就和不代表 attempt 的行一样按请求号查；
  *   不代表 attempt 的行（畅聊专用兜底、出字后重写、并发落败）没人写金额，20 分钟后就按请求号查 Surplus 请求记录
  *   （surplus-call-costs.ts，最多 8 次、24 小时内），没请求号或查不到记 unavailable。
+ *   没请求号的（响应头前被掐断）再由 surplus-orphan-costs.ts 按账单列表配对，配上改记 surplus_matched。
  *   查请求记录时顺带补实际供应商（provider_name，排查兜底失败用）。
  * - Venice：交付调用的用量由元数据补齐写入；其余记 unavailable（量小）。
  * - OpenRouter（兜底几乎都是它，且贵）：有生成编号就查（最多 8 次、24 小时内）；查不到或没有编号的，
