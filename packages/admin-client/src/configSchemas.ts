@@ -161,7 +161,8 @@ const EditableModelCatalogModelSchema = z.preprocess(
     display_name: z.string(),
     tagline: z.string(),
     first_token_timeout_ms: z.number().default(4000),
-    // 不写进去会被 zod 剥掉：后台或 CLI 下次改目录就会悄悄丢掉槽位
+    // 以下三项不写进去会被 zod 剥掉：后台或 CLI 下次改目录就会悄悄丢掉
+    first_token_deadline_ms: z.number().optional(),
     key_slot: LlmKeySlotSchema.optional(),
     key_slot_buckets: z.array(LlmKeySlotSchema).optional(),
     enabled: z.boolean(),

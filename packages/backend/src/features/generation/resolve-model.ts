@@ -181,7 +181,11 @@ export async function resolveModelForUser(
       fallbackProviders: resolveFallbackProviders(snapshot.catalog),
       timeoutMs: catalogModel.first_token_timeout_ms ?? DEFAULT_FIRST_TOKEN_TIMEOUT_MS,
       fallbackTimeoutMs: snapshot.catalog.fallback_timeout_ms ?? DEFAULT_FALLBACK_TOKEN_TIMEOUT_MS,
-      deadlineMs: snapshot.catalog.first_token_deadline_ms ?? DEFAULT_FIRST_TOKEN_DEADLINE_MS,
+      // 单个模型可放宽总时限，首发等待随之变长（兜底预留不变），不影响目录里其他模型
+      deadlineMs:
+        catalogModel.first_token_deadline_ms ??
+        snapshot.catalog.first_token_deadline_ms ??
+        DEFAULT_FIRST_TOKEN_DEADLINE_MS,
       timeoutRateTarget:
         snapshot.catalog.first_token_timeout_rate_target ?? DEFAULT_FIRST_TOKEN_TIMEOUT_RATE_TARGET,
       catalogVersion: snapshot.version,

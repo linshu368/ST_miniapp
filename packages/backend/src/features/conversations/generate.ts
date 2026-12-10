@@ -137,10 +137,13 @@ export type FirstTokenPolicy = CatalogFirstTokenPolicy & {
   fallbackTimeoutMs: number;
 };
 
-/** 目录给出的首字策略缺省时补默认值；路由传入的截止时间覆盖目录值。 */
+/**
+ * 首字策略缺省时补默认值。总时限以解析出的模型为准（目录总上限，或模型自己单独配的
+ * first_token_deadline_ms）；路由入口的目录总上限只在模型没带策略时兜底。
+ */
 export function resolveFirstTokenPolicy(
   catalogPolicy: CatalogFirstTokenPolicy | undefined,
-  deadlineOverrideMs: number | undefined
+  routeDeadlineMs: number | undefined
 ): FirstTokenPolicy {
   return {
     fallbackModelId: FIRST_TOKEN_FALLBACK_MODEL_ID,
@@ -149,8 +152,8 @@ export function resolveFirstTokenPolicy(
     deadlineMs: DEFAULT_FIRST_TOKEN_DEADLINE_MS,
     timeoutRateTarget: DEFAULT_FIRST_TOKEN_TIMEOUT_RATE_TARGET,
     catalogVersion: 0,
+    ...(routeDeadlineMs ? { deadlineMs: routeDeadlineMs } : {}),
     ...catalogPolicy,
-    ...(deadlineOverrideMs ? { deadlineMs: deadlineOverrideMs } : {}),
   };
 }
 
@@ -214,12 +217,7 @@ export async function runConversationTurn(
     '已使用持久化的平台规则槽位模式'
   );
 
-  // 路由入口按付费目录的总上限设截止；畅聊免费模型（候选池，以及目录板块里单独配了
-  // first_token_deadline_ms 的）有自己的总上限，不被它覆盖。目录板块没单独配时两者同值。
-  const policy = resolveFirstTokenPolicy(
-    model.firstTokenPolicy,
-    model.billingContext?.freeZone ? undefined : input.firstTokenDeadlineMs
-  );
+  const policy = resolveFirstTokenPolicy(model.firstTokenPolicy, input.firstTokenDeadlineMs);
   model.firstTokenPolicy = policy;
   observeChatFirstToken({
     requestedModel: model.modelId,
