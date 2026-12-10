@@ -42,6 +42,10 @@ export function getModelCatalogChangeSummary(before: unknown, after: unknown): s
       changes.push(
         `“${model.display_name}”启动兜底阈值改为 ${(model.first_token_timeout_ms ?? 4000) / 1000} 秒`
       );
+    if (oldModel.first_token_deadline_ms !== model.first_token_deadline_ms)
+      changes.push(
+        `“${model.display_name}”首 token 上限改为 ${model.first_token_deadline_ms ? `${model.first_token_deadline_ms / 1000} 秒` : '跟随全局'}`
+      );
     if (oldModel.enabled !== model.enabled) {
       changes.push(`${model.enabled ? '上架' : '下架'}“${model.display_name}”`);
     }

@@ -170,7 +170,10 @@ export async function applyPremiumFirst5Experiment(input: {
         catalogVersion: version,
       }),
       timeoutMs: paidModel.first_token_timeout_ms ?? DEFAULT_FIRST_TOKEN_TIMEOUT_MS,
-      deadlineMs: catalog.first_token_deadline_ms ?? DEFAULT_FIRST_TOKEN_DEADLINE_MS,
+      deadlineMs:
+        paidModel.first_token_deadline_ms ??
+        catalog.first_token_deadline_ms ??
+        DEFAULT_FIRST_TOKEN_DEADLINE_MS,
     },
     ...(input.baseModel.freeZoneSwitch ? { freeZoneSwitch: input.baseModel.freeZoneSwitch } : {}),
   };
