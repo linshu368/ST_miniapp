@@ -23,6 +23,7 @@ import {
   NOVEL_FEED_CONFIG_KEY,
   DEFAULT_NOVEL_FEED_CONFIG,
   NOVEL_PAYWALL_CONFIG_KEY,
+  BIO_LINK_CONFIG_KEY,
   DEFAULT_NOVEL_PAYWALL_CONFIG,
   GROWTH_EXPERIMENTS_CONFIG_KEY,
   INITIAL_GROWTH_EXPERIMENTS_CONFIG,
@@ -48,6 +49,7 @@ export { LlmPricingConfigSchema };
 
 import type { ManagedConfigKey } from './configSchemas';
 import {
+  DEFAULT_BIO_LINK_CONFIG,
   DEFAULT_INVITE_REWARD_RULES,
   DEFAULT_INVITE_CENTER_CONFIG,
   DEFAULT_SYSTEM_INSTRUCTIONS,
@@ -242,7 +244,7 @@ export const configMetadata: Record<
   miniapp_invite_reward_rules: {
     label: '裂变邀请奖励规则',
     description:
-      '裂变邀请的奖励规则：total_cap_credits 为单个下级用户累计奖励上限；rule_key 发布后不可改名（发放流水引用它做幂等键），金额与开关可随时发布调整。',
+      '拉新送邀请人免费畅聊（简介链接与邀请链接同一套）：新人聊满达标轮数送 free_chat_days 天，新人首次付费送 free_chat_days 天；每个新人每条规则只发一次，接在邀请人现有畅聊之后顺延。关掉某条即停发。',
     defaultValue: DEFAULT_INVITE_REWARD_RULES,
   },
   miniapp_invite_center_config: {
@@ -250,6 +252,12 @@ export const configMetadata: Record<
     description:
       '邀请中心素材：poster_url 为已发布海报图（2160×3840，支持直接上传 PNG/JPG/WEBP，也可贴 URL）；copy_templates 为已发布文案库（C 端刷新按钮轮换来源），{link} 会被替换为用户专属链接。',
     defaultValue: DEFAULT_INVITE_CENTER_CONFIG,
+  },
+  [BIO_LINK_CONFIG_KEY]: {
+    label: '简介挂链接',
+    description:
+      'TG 简介挂上本人邀请链接（只认链接不认文字），每天第一次检测到挂着发 daily_credits 星尘；monthly_credits 只用于话术「每月白给 N 星尘」。intro_text 是一键复制时链接前那句话，整段（话术 + 空格 + 链接）不要超过 70 字。prompt 控制聊天里的弹窗：只弹注册满 min_account_age_days 天的老用户、最多 max_shows 次、间隔 min_interval_hours 小时。tutorial 是截图教程图片 URL（按系统，空则只显示文字步骤）。enabled 关掉全部入口隐藏。',
+    defaultValue: DEFAULT_BIO_LINK_CONFIG,
   },
   miniapp_invite_entry_enabled: {
     label: '裂变邀请入口开关',

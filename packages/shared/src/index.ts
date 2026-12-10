@@ -33,6 +33,7 @@ export * from './api/image-plaza';
 export * from './api/video-plaza';
 export * from './api/growth';
 export * from './api/invite';
+export * from './api/bio-link';
 export * from './api/community';
 export * from './api/growth-prompts';
 export * from './api/age-gate';
