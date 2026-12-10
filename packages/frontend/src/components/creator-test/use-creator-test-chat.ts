@@ -18,6 +18,7 @@ import { useTelegramBackButton } from '@/lib/telegram';
 import { useVisualViewportHeight } from '@/lib/use-visual-viewport-height';
 import { useUserProfileStore } from '@/stores/user-profile-store';
 import { useCreatorTestPreferencesStore } from '@/stores/creator-test-preferences-store';
+import { useCreatorAssistantContextStore } from '@/stores/creator-assistant-context-store';
 import { useChatPreferences } from '@/hooks/use-chat-entry';
 import { useChatHistory } from '@/hooks/use-chat-history';
 import { useChatChoices } from '@/hooks/use-chat-page-actions';
@@ -25,7 +26,7 @@ import { useChatPreferenceGuard } from '@/hooks/use-chat-preference-guard';
 import { useConversationTurn } from '@/hooks/use-conversation-turn';
 import { useMemoryDraft } from '@/hooks/use-memory-draft';
 import { useThinkingNotice } from '@/hooks/use-thinking-notice';
-import { useCreatorTestSession } from './use-creator-test-session';
+import { useCreatorTestSession, type CreatorTestField } from './use-creator-test-session';
 import { useCreatorTestUndo } from './use-creator-test-undo';
 import { CREATOR_LIST_PATH, creatorEditorPath, creatorTestPath } from './creator-test-paths';
 
@@ -87,6 +88,8 @@ function useCreatorTestSend({
   full,
   draft,
   setDraft,
+  sync,
+  onBeforeRun,
 }: {
   turn: Turn;
   undo: Undo;
@@ -95,15 +98,31 @@ function useCreatorTestSend({
   full: boolean;
   draft: string;
   setDraft: ReturnType<typeof useMemoryDraft>['setValue'];
+  sync: () => Promise<CreatorTestField[]>;
+  onBeforeRun: (input: TurnInput, changed: CreatorTestField[]) => void;
 }) {
   const baseGuard = useChatPreferenceGuard(turn.runTurn);
   const { flush, clearing } = undo;
+  const { setStreamError } = turn;
+  // 每一轮（发送、重写、点选项）开始前先把抽屉里改过的设定同步进这一段，回复才按新的来
   const runTurn = useCallback(
     async (input: TurnInput) => {
       await flush();
+      let changed: CreatorTestField[];
+      try {
+        changed = await sync();
+      } catch (error) {
+        setStreamError(
+          error instanceof Error && error.message ? error.message : '改过的设定没同步上，再试一次'
+        );
+        const content = input.mode === 'send' ? input.content : undefined;
+        if (content) setDraft((current) => (current.trim() ? current : content));
+        return;
+      }
+      onBeforeRun(input, changed);
       await baseGuard.runTurn(input);
     },
-    [baseGuard, flush]
+    [baseGuard, flush, onBeforeRun, setDraft, setStreamError, sync]
   );
   const guard = useMemo(
     () => ({
@@ -138,22 +157,125 @@ function useCreatorTestSend({
 }
 
 /** 返回去我的创作、切回编辑：离开前把没撤销的动作提交掉。 */
-function useCreatorTestNavigation(
-  characterId: string,
-  flush: () => Promise<boolean>,
-  leave: () => void
-) {
+function useCreatorTestNavigation({
+  characterId,
+  flush,
+  flushDraft,
+  leave,
+  closePanel,
+}: {
+  characterId: string;
+  flush: () => Promise<boolean>;
+  flushDraft: () => Promise<boolean>;
+  leave: () => void;
+  /** 抽屉开着时返回键先关抽屉；关了返回 true */
+  closePanel: () => boolean;
+}) {
   const router = useRouter();
   const goBack = useCallback(() => {
+    if (closePanel()) return;
     void flush();
     leave();
-  }, [flush, leave]);
+  }, [closePanel, flush, leave]);
   useTelegramBackButton(goBack);
-  const toEditor = useCallback(() => {
+  const toEditor = useCallback(async () => {
     void flush();
+    // 抽屉里刚改的要先落进本机草稿，编辑页打开读到的才是最新的
+    await flushDraft();
     router.replace(creatorEditorPath(characterId), { scroll: false });
-  }, [characterId, flush, router]);
+  }, [characterId, flush, flushDraft, router]);
   return { goBack, toEditor };
+}
+
+/** 改设定后重写：旧回复留一份「上一版」对比；发新的一轮就不再需要了。 */
+function usePreviousReply(turn: Turn, sessionId: string | null) {
+  const [previous, setPrevious] = useState<{
+    sessionId: string;
+    turnIndex: number;
+    text: string;
+  } | null>(null);
+  const lastMessage = useRef(turn.lastMessage);
+  lastMessage.current = turn.lastMessage;
+  const onBeforeRun = useCallback(
+    (input: TurnInput, changed: CreatorTestField[]) => {
+      if (input.mode === 'send') return setPrevious(null);
+      const last = lastMessage.current;
+      if (changed.length === 0 || !sessionId || last?.role !== 'assistant' || last.turn_index < 1)
+        return;
+      setPrevious({ sessionId, turnIndex: last.turn_index, text: last.content });
+    },
+    [sessionId]
+  );
+  return { previous: previous?.sessionId === sessionId ? previous : null, onBeforeRun };
+}
+
+/** 一段最多 8 轮，首屏只给最近几轮：把更早的一次读全，轮数才数得准。
+ * 每个分页边界只自动读一次：读失败不原地重试（「更早的消息没能加载出来」会提示）。 */
+function useLoadWholeSegment(
+  history: ReturnType<typeof useChatHistory>,
+  ready: boolean,
+  sessionId: string | null
+) {
+  const { hasMoreEarlier, loadingEarlier, handleLoadEarlier } = history;
+  const oldestTurn = history.persisted[0]?.turn_index;
+  const autoLoaded = useRef<string | null>(null);
+  useEffect(() => {
+    const boundary = `${sessionId}:${oldestTurn}`;
+    if (!ready || !hasMoreEarlier || loadingEarlier || autoLoaded.current === boundary) return;
+    autoLoaded.current = boundary;
+    void handleLoadEarlier();
+  }, [ready, sessionId, oldestTurn, hasMoreEarlier, loadingEarlier, handleLoadEarlier]);
+}
+
+/** 每一轮带上的试聊参数：当前选的畅聊模型 + 试聊那份「自定义」（发出时再读，不吃旧值）。 */
+function useCreatorTestTurnOptions(modelId: string | null) {
+  const engineId = useRef<string | null>(modelId);
+  engineId.current = modelId;
+  return useCallback((): CreatorTestTurnOptions => {
+    const prefs = useCreatorTestPreferencesStore.getState().prefs;
+    return {
+      model_id: engineId.current,
+      ...(Object.keys(prefs).length > 0 ? { preferences: prefs } : {}),
+    };
+  }, []);
+}
+
+/** 「改设定」抽屉的开关，以及抽屉里两个动作（都先收起抽屉，让作者看着新回复出字）。 */
+function useSettingsPanel({
+  guard,
+  undo,
+}: {
+  guard: { runTurn: (input: TurnInput) => Promise<void> };
+  undo: Undo;
+}) {
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const openRef = useRef(settingsOpen);
+  openRef.current = settingsOpen;
+  // 抽屉占着下半屏时，写卡助手的浮标先收起，免得压住输入框
+  const setFabHidden = useCreatorAssistantContextStore((state) => state.setFabHidden);
+  useEffect(() => {
+    setFabHidden(settingsOpen);
+    return () => setFabHidden(false);
+  }, [settingsOpen, setFabHidden]);
+  const closePanel = useCallback(() => {
+    if (!openRef.current) return false;
+    setSettingsOpen(false);
+    return true;
+  }, []);
+  return {
+    settingsOpen,
+    setSettingsOpen,
+    closePanel,
+    /** 用抽屉里改过的设定把最后一条回复重写一遍（不算轮数） */
+    regenerateWithSettings: () => {
+      setSettingsOpen(false);
+      void guard.runTurn({ mode: 'regenerate' });
+    },
+    restartWithOpening: () => {
+      setSettingsOpen(false);
+      undo.clear('已按新开场白重来');
+    },
+  };
 }
 
 export function useCreatorTestChat(characterId: string) {
@@ -171,17 +293,9 @@ export function useCreatorTestChat(characterId: string) {
   );
   const catalog = useModelCatalogQuery({ characterId });
   const engine = useCreatorTestEngine(userScope, catalog.data?.free_zone?.models ?? []);
-  const engineId = useRef<string | null>(null);
-  engineId.current = engine.model?.id ?? null;
+  const creatorTest = useCreatorTestTurnOptions(engine.model?.id ?? null);
   const thinkingNotice = useThinkingNotice(engine.model?.id ?? null);
   const leave = useCallback(() => router.push(CREATOR_LIST_PATH), [router]);
-  const creatorTest = useCallback((): CreatorTestTurnOptions => {
-    const prefs = useCreatorTestPreferencesStore.getState().prefs;
-    return {
-      model_id: engineId.current,
-      ...(Object.keys(prefs).length > 0 ? { preferences: prefs } : {}),
-    };
-  }, []);
   const turn = useConversationTurn({
     characterId,
     sessionId,
@@ -204,18 +318,9 @@ export function useCreatorTestChat(characterId: string) {
   const rounds = countCreatorTestRounds(messages);
   const full = rounds >= CREATOR_TEST_MAX_ROUNDS;
 
-  // 一段最多 8 轮，首屏只给最近几轮：把更早的一次读全，轮数才数得准
-  // 每个分页边界只自动读一次：读失败不原地重试（「更早的消息没能加载出来」会提示）
-  const { hasMoreEarlier, loadingEarlier, handleLoadEarlier } = history;
-  const oldestTurn = history.persisted[0]?.turn_index;
-  const autoLoaded = useRef<string | null>(null);
-  useEffect(() => {
-    const boundary = `${sessionId}:${oldestTurn}`;
-    if (!ready || !hasMoreEarlier || loadingEarlier || autoLoaded.current === boundary) return;
-    autoLoaded.current = boundary;
-    void handleLoadEarlier();
-  }, [ready, sessionId, oldestTurn, hasMoreEarlier, loadingEarlier, handleLoadEarlier]);
+  useLoadWholeSegment(history, ready, sessionId);
 
+  const previousReply = usePreviousReply(turn, sessionId);
   const { guard, handleSend } = useCreatorTestSend({
     turn,
     undo,
@@ -224,7 +329,10 @@ export function useCreatorTestChat(characterId: string) {
     full,
     draft,
     setDraft,
+    sync: session.sync,
+    onBeforeRun: previousReply.onBeforeRun,
   });
+  const panel = useSettingsPanel({ guard, undo });
 
   const choices = useChatChoices({
     sessionId,
@@ -239,7 +347,13 @@ export function useCreatorTestChat(characterId: string) {
     dataUpdatedAt: conversationQuery.dataUpdatedAt,
     guard,
   });
-  const { goBack, toEditor } = useCreatorTestNavigation(characterId, undo.flush, leave);
+  const { goBack, toEditor } = useCreatorTestNavigation({
+    characterId,
+    flush: undo.flush,
+    flushDraft: session.flushDraft,
+    leave,
+    closePanel: panel.closePanel,
+  });
 
   return {
     characterId,
@@ -267,7 +381,12 @@ export function useCreatorTestChat(characterId: string) {
     viewportHeight: useVisualViewportHeight(),
     handleSend,
     goBack,
-    toEditor,
+    toEditor: () => void toEditor(),
+    settingsOpen: panel.settingsOpen,
+    setSettingsOpen: panel.setSettingsOpen,
+    regenerateWithSettings: panel.regenerateWithSettings,
+    restartWithOpening: panel.restartWithOpening,
+    previousReply: previousReply.previous,
     clear: () => undo.clear(),
     restartForChanges: () => undo.clear('已按新设定重来'),
     deleteRound: (message: ChatMessage) => undo.deleteRound(message, turn.messages),
