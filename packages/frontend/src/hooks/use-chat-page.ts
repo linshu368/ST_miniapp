@@ -27,6 +27,30 @@ import { useChatBack, useChatChoices } from './use-chat-page-actions';
 import { useBackgroundReplyHandoff } from './use-background-reply-handoff';
 import { useGuestChatLimit } from './use-guest-chat-limit';
 import { useHasGuestChat } from '@/lib/auth/session';
+import { recordTelegramPmPermission } from '@/lib/api/growth';
+import { hasTelegramWriteAccess, requestTelegramWriteAccess } from '@/lib/telegram/hooks';
+
+const TG_PM_PROMPTED_STORAGE_KEY = 'mijing:tg_pm_prompted_v1';
+const TG_PM_PROMPT_TURN_INDEX = 4; // 即将发送第 5 轮用户消息时触发，每人终身最多 1 次
+
+function maybeRequestTelegramWriteAccessOnTurn5(messages: ReadonlyArray<{ role: string }>): void {
+  if (typeof window === 'undefined' || hasTelegramWriteAccess()) return;
+  let userTurns = 0;
+  for (const msg of messages) {
+    if (msg.role === 'user') userTurns += 1;
+  }
+  if (userTurns < TG_PM_PROMPT_TURN_INDEX) return;
+  try {
+    if (window.localStorage.getItem(TG_PM_PROMPTED_STORAGE_KEY)) return;
+    window.localStorage.setItem(TG_PM_PROMPTED_STORAGE_KEY, '1');
+  } catch {
+    return;
+  }
+  void requestTelegramWriteAccess().then((outcome) => {
+    if (outcome === 'unavailable') return;
+    void recordTelegramPmPermission(outcome).catch(() => {});
+  });
+}
 
 function useChatReturnWarmup(href: string, ready: boolean): void {
   const router = useRouter();
@@ -156,9 +180,10 @@ export function useChatPage(characterId: string) {
   useApiConnectionWarmth(entry.backgroundReady);
   useChatReturnWarmup(session.backHref, entry.backgroundReady);
   const handleSend = () => {
-    if (branch.creating || !guard.canDispatch()) return;
     const content = entry.draft.trim();
-    if (!content || guestLimit.interceptSend(content)) return;
+    if (branch.creating || !guard.canDispatch() || !content || guestLimit.interceptSend(content))
+      return;
+    maybeRequestTelegramWriteAccessOnTurn5(turn.messages);
     entry.setDraft('');
     void guard.runTurn({ mode: 'send', content });
   };

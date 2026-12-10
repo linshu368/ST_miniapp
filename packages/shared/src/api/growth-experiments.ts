@@ -146,6 +146,28 @@ export const PremiumFirst5ExperimentParamsSchema = z.object({
 export type PremiumFirst5ExperimentParams = z.infer<typeof PremiumFirst5ExperimentParamsSchema>;
 
 // ============================================================================
+// 2026-12-10-bot-silence-recall：阶段 3 Bot 沉默召回实验（5–29 轮沉默 ≥4h）
+// ============================================================================
+export const EXP_BOT_SILENCE_RECALL_20261210_KEY = '2026-12-10-bot-silence-recall';
+
+export const BotSilenceRecallExperimentParamsSchema = z.object({
+  enabled: z.boolean().optional(),
+  min_rounds: z.number().int().min(1).max(29).optional(),
+  max_rounds: z.number().int().min(5).max(50).optional(),
+  min_silence_hours: z.number().min(1).max(48).optional(),
+  max_account_age_hours: z.number().int().min(12).max(72).optional(),
+  /** 免打扰起始分钟（Asia/Shanghai，0–1439；默认 30 即 00:30） */
+  quiet_start_minute_cn: z.number().int().min(0).max(1439).optional(),
+  /** 免打扰结束分钟（Asia/Shanghai，0–1439；默认 510 即 08:30） */
+  quiet_end_minute_cn: z.number().int().min(0).max(1439).optional(),
+  max_sends_per_run: z.number().int().min(1).max(200).optional(),
+});
+
+export type BotSilenceRecallExperimentParams = z.infer<
+  typeof BotSilenceRecallExperimentParamsSchema
+>;
+
+// ============================================================================
 // 持久 A/B 赛道（零代码切轮次）：新用户首屏角色卡组合赛马（Champion vs Challenger）
 // ============================================================================
 export const NEW_USER_HEAD_CARDS_TRACK = 'new_user_head_cards' as const;
