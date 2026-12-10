@@ -5,6 +5,7 @@ import {
   LlmModelProviderSchema,
   type LlmModelProvider,
 } from './model-providers.js';
+import { firstTokenWindowIssues } from './catalog-first-token.js';
 import { KeySlotBucketsSchema, keySlotIssues } from './catalog-key-slots.js';
 import { VipEntitlementSummarySchema } from './vip.js';
 import { WalletDebitPolicySchema } from './wallet.js';
@@ -99,6 +100,8 @@ export const ModelCatalogModelSchema = z.object({
   tagline: z.string().trim().min(1).max(40),
   /** Starts fallback after this primary dispatch delay; does not cancel the primary attempt. */
   first_token_timeout_ms: FirstTokenDurationSchema.default(DEFAULT_FIRST_TOKEN_TIMEOUT_MS),
+  /** 只放宽本模型的首字总时限（兜底预留仍用目录的）；留空用目录的；只有 CLI / 草稿能写 */
+  first_token_deadline_ms: FirstTokenDurationSchema.optional(),
   /** 用供应商的哪把 key 调用；不写 = default。secondary 只给中转类供应商，不对外下发。 */
   key_slot: LlmKeySlotSchema.optional(),
   /** 多 key 随机分桶（见 pickKeySlot）；只给中转类供应商，不对外下发 */
@@ -135,7 +138,7 @@ export const CatalogFreeZoneModelSchema = z.object({
   /** 对标档位：决定划线原价 */
   benchmark_tier: ModelCatalogTierKeySchema,
   first_token_timeout_ms: FirstTokenDurationSchema.default(DEFAULT_FIRST_TOKEN_TIMEOUT_MS),
-  /** 只放宽本模型的首字总时限（兜底预留仍用目录的）；留空用目录的；只有 CLI / 草稿能写 */
+  /** 语义同付费档；只有 CLI / 草稿能写 */
   first_token_deadline_ms: FirstTokenDurationSchema.optional(),
   /** 中转平台第二把 key，语义同付费档；只有 CLI / 草稿能写 */
   key_slot: LlmKeySlotSchema.optional(),
@@ -172,12 +175,8 @@ function checkFreeZoneModels(
     seenUpstreams.add(upstream);
     if (model.provider === 'openrouter' && !/^[^\s/]+\/[^\s/]+$/.test(model.provider_model_id))
       issue('provider_model_id', 'OpenRouter 模型 ID 应为 vendor/model');
-    const deadline = model.first_token_deadline_ms ?? catalog.first_token_deadline_ms;
-    if (model.first_token_timeout_ms >= deadline)
-      issue('first_token_timeout_ms', '启动兜底阈值必须短于总等待上限');
-    if (deadline <= catalog.fallback_timeout_ms)
-      issue('first_token_deadline_ms', '总等待上限必须长于兜底预留时间');
-    for (const { field, message } of keySlotIssues(model)) issue(field, message);
+    const issues = [...firstTokenWindowIssues(model, catalog), ...keySlotIssues(model)];
+    for (const { field, message } of issues) issue(field, message);
   }
 }
 
@@ -226,13 +225,8 @@ export const ModelCatalogSchema = z
     const models = catalog.tiers.flatMap((tier) => tier.models);
     for (const [tierIndex, tier] of catalog.tiers.entries()) {
       for (const [modelIndex, model] of tier.models.entries()) {
-        if (model.first_token_timeout_ms >= catalog.first_token_deadline_ms)
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            path: ['tiers', tierIndex, 'models', modelIndex, 'first_token_timeout_ms'],
-            message: '启动兜底阈值必须短于总等待上限',
-          });
-        for (const { field, message } of keySlotIssues(model))
+        const issues = [...firstTokenWindowIssues(model, catalog), ...keySlotIssues(model)];
+        for (const { field, message } of issues)
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
             path: ['tiers', tierIndex, 'models', modelIndex, field],
@@ -327,6 +321,7 @@ export type ModelCatalog = Omit<
 
 export const PublicModelCatalogModelSchema = ModelCatalogModelSchema.omit({
   first_token_timeout_ms: true,
+  first_token_deadline_ms: true,
   key_slot: true,
   key_slot_buckets: true,
   provider: true,
