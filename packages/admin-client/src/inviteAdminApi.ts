@@ -14,7 +14,10 @@ export type InviteRewardStatusFilter = 'granted' | 'none';
 
 export interface InviteRewardEntry {
   rule_key: string;
+  /** 2026-12-10 前的星尘奖励；之后的畅聊奖励为 0 */
   credits: number;
+  /** 2026-12-10 起的畅聊奖励小时数；旧星尘奖励为 null（迁移前的库不返回） */
+  free_chat_hours?: number | null;
   granted_at: string;
 }
 

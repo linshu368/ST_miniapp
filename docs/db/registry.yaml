@@ -662,6 +662,11 @@ tables:
       status: active,
       note: 每次首发分享同一事务写一条（返利为 0 也写），"已完成首发分享"即该用户有记录（3b-1）,
     }
+  billing.bio_link_rewards:
+    nature: M
+    owner: rpc:billing.grant_bio_link_reward（backend/src/features/bio-link 调用）
+    status: active
+    note: TG 简介挂链接每日奖励（2026-12-10），一人一个北京日期一行、同事务记流水 entry_type=bio_link_reward；检测接口与增长弹窗读「最近一次挂着」
   billing.character_creator_rewards:
     { nature: M, owner: backend/src/features/creator, status: active }
   billing.character_creator_reward_balances:
@@ -672,7 +677,7 @@ tables:
     nature: S
     owner: backend/src/infrastructure/repositories/UserMarksRepository.ts
     status: active
-    note: (user_id, mark_key) 主键，mark_key = <功能>.<事件>，新标记不改表、在 USER_MARK_KEYS 登记。写只经 touch_user_mark / record_growth_prompt_event。现有 growth_prompt.<community|vip>、vip_entry.seen、characters_latest.seen（3b-1）
+    note: (user_id, mark_key) 主键，mark_key = <功能>.<事件>，新标记不改表、在 USER_MARK_KEYS 登记。写只经 touch_user_mark / record_growth_prompt_event。现有 growth_prompt.<community|vip|bio_link>、vip_entry.seen、characters_latest.seen（3b-1）
 
   features.free_zone_models:
     nature: S
@@ -778,7 +783,7 @@ tables:
       nature: E,
       owner: backend/src/features/free-zone/manual-extend.ts,
       status: active,
-      note: 运营手动延长免费畅聊，一次一行（起止、操作人、原因）；2026-12-03 起；畅聊开放判定按起止读取,
+      note: 免费畅聊延长，一次一行（起止、操作人、原因）；2026-12-03 起运营手动延长，2026-12-10 起拉新奖励也写（operator=invite，reason=invite_reward:<invite_reward_logs.id>，经 traffic.grant_invite_reward）；畅聊开放判定按起止读取,
     }
   features.bot_pm_permissions:
     {
@@ -829,7 +834,7 @@ tables:
       nature: E,
       owner: rpc:traffic.grant_invite_reward,
       status: active,
-      note: 星尘只在 wallet_ledger,
+      note: 2026-12-10 前发星尘（credits>0，流水只在 wallet_ledger）；之后送邀请人免费畅聊（credits=0、free_chat_hours，畅聊在 features.free_chat_grants）,
     }
 
   # ───────────────────────── admin ─────────────────────────
@@ -875,6 +880,12 @@ tables:
     status: active
     retention_days: 180
     note: 每次聊天调用（一条回复，chat_history_id 软引用 experience.chat_history）一行的业务成本 = 这一轮全部上游调用之和（首发含并发槽位、首字兜底、出字后重写，胜出与落败都算），拆成首发交付 / 首发落败与取消 / 兜底 / 重写，另记待补 / 补不到 / 估算。成本语义取自 analytics.llm_call_costs（美元），total 与 llm_turn_costs 逐轮一致。出字前被上游 4xx 拒绝的调用算成本已知 0（状态码取 ops.llm_calls.http_status）。cron chat_costs_recent_15m 刷 26 小时、chat_costs_week_daily 刷 8 天（20261127_chat_cost_rollups.sql），只授 service_role 与 first_token_metrics_reader；看板 st-chat-cost。platform（首发那一路的上游平台）由 20261127_chat_cost_platform.sql 加，付费同名模型（如 Surplus 与 OpenRouter 的 1017）按它分开。client_surface（每轮来源端，优先取首发调用，历史未采集行保留 NULL）由 20261207_chat_turn_costs_client_surface.sql 加。同日按上游模型的小时单价表 chat_model_prices_hourly 已删（20261127_chat_cost_drop_prices.sql，用户：只看业务调用维度）
+  analytics.bio_link_daily:
+    nature: D
+    owner: migration:20261210_bio_link_reward.sql（视图）
+    status: active
+    reads: [billing.bio_link_rewards, traffic.invite_relations, traffic.invite_reward_logs]
+    note: Grafana 读：北京日 × 挂着领奖人数、发出星尘、新绑定人数、3 轮/首付奖励次数、送出畅聊天数；只授 service_role 与 first_token_metrics_reader
   analytics.usage_time_buckets:
     nature: D
     owner: migration:20261203_usage_time.sql（视图）

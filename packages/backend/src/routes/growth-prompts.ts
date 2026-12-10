@@ -48,6 +48,7 @@ import {
   USER_MARK_KEYS,
   UserMarksRepository,
 } from '../infrastructure/repositories/UserMarksRepository.js';
+import { buildBioLinkPrompt, readBioLinkPromptCap } from '../features/bio-link/prompt.js';
 
 const repository = new GrowthPromptRepository();
 const marks = new UserMarksRepository();
@@ -253,11 +254,12 @@ async function buildVipPrompt(input: {
 
 /** 展示事件的上限：VIP 按当前次数与频次参数；进群按此刻场景（体验刚结束只放行一次）。 */
 async function shownCap(
-  kind: 'community' | 'vip',
+  kind: GrowthPrompt['kind'],
   user: MiniappDbUser,
   telegramUserId: string | null,
   nowMs: number
 ): Promise<PromptCap> {
+  if (kind === 'bio_link') return readBioLinkPromptCap();
   const states = await repository.readStates(user.id);
   if (kind === 'vip') {
     const config = await fetchFreeZoneConfig();
@@ -296,6 +298,19 @@ export default async function growthPromptRoutes(app: FastifyInstance) {
         ? null
         : { at_rounds: REPLY_TOUR.atRounds, wait_ms: REPLY_TOUR.waitMs };
       const telegramUserId = isEmailUser(request.user) ? null : String(request.user.id);
+      // 简介弹窗与进群/VIP 并行读；它是附加项，读失败按不弹处理，不拖垮整个接口。
+      const bioLinkPending = buildBioLinkPrompt({
+        user,
+        telegramUserId,
+        state: states.get('bio_link'),
+        nowMs: started,
+      }).catch((err: unknown) => {
+        request.log.warn(
+          { err, event: 'growth.prompts.bio_link_failed' },
+          'bio link prompt skipped'
+        );
+        return null;
+      });
       const facts = await readPromptFacts({
         user,
         telegramUserId,
@@ -314,7 +329,8 @@ export default async function growthPromptRoutes(app: FastifyInstance) {
         state: states.get('vip'),
         nowMs: started,
       });
-      const prompts = [community, vip.prompt].filter(
+      const bioLink = await bioLinkPending;
+      const prompts = [community, vip.prompt, bioLink].filter(
         (prompt): prompt is GrowthPrompt => prompt !== null
       );
       request.log.info(
@@ -325,6 +341,7 @@ export default async function growthPromptRoutes(app: FastifyInstance) {
           vip_prompt: prompts.some((prompt) => prompt.kind === 'vip'),
           // 有场景但被频次挡住时也记下来，方便看弹窗为什么没出
           vip_context: vip.context,
+          bio_link_prompt: bioLink !== null,
           reply_tour_prompt: replyTour !== null,
           duration_ms: Date.now() - started,
         },

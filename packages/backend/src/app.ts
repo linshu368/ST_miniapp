@@ -70,6 +70,7 @@ import statusBarRoutes from './routes/status-bar.js';
 import creatorStatusBarRoutes from './routes/creator-status-bar.js';
 import growthRoutes from './routes/growth.js';
 import growthPromptRoutes from './routes/growth-prompts.js';
+import bioLinkRoutes from './routes/bio-link.js';
 import imagePlazaRoutes from './routes/image-plaza.js';
 import inviteRoutes from './routes/invite.js';
 import lobbyRecommendationRoutes from './routes/lobby-recommendation.js';
@@ -206,6 +207,7 @@ async function registerApplicationRoutes(app: Awaited<ReturnType<typeof Fastify>
   await app.register(growthRoutes);
   await app.register(growthPromptRoutes);
   await app.register(inviteRoutes);
+  await app.register(bioLinkRoutes);
   await app.register(communityRoutes);
   await app.register(adminSupabaseProxyRoutes);
   await app.register(adminFreeZoneRoutes);

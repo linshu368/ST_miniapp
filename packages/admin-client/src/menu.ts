@@ -1,4 +1,5 @@
 import {
+  BIO_LINK_CONFIG_KEY,
   CREATOR_REVIEW_PROMPT_KEY,
   DRIVE_MODE_OPTIONS_KEY,
   NARRATIVE_PERSON_CONFIG_KEY,
@@ -151,6 +152,7 @@ export const ADMIN_MENU_GROUPS: readonly AdminMenuGroup[] = [
         label: '裂变邀请管理',
         configKeys: INVITE_PROGRAM_CONFIG_KEYS,
       },
+      { kind: 'config', key: BIO_LINK_CONFIG_KEY, label: '简介挂链接' },
       { kind: 'view', view: 'announcements', label: '公告管理', configKeys: [] },
     ],
   },

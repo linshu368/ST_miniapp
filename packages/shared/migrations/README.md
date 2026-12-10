@@ -1,3 +1,16 @@
+# 2026-12-10 TG 简介挂链接领奖 + 拉新改送畅聊（本地 PG17 验证，生产函数原文已核对）
+
+`20261210_bio_link_reward.sql`（任务 `12-10-bio-link-reward`）：
+
+- 新表 `billing.bio_link_rewards`（M）：简介挂链接每日奖励，`UNIQUE (user_id, reward_date)`（北京日期）即幂等键；`billing.grant_bio_link_reward(uuid,date,integer)` 同事务经 `grant_bonus_credits` 入账并回填 `reward_ledger_id`，日期只许北京今天 ±1。流水类型 CHECK 追加 `bio_link_reward`（保持 NOT VALID）。
+- 拉新奖励改送邀请人免费畅聊：`invite_reward_logs` 加 `free_chat_hours`、`credits` 允许 0（新 CHECK 星尘/畅聊二选一）；两个 check 函数改为只读判定返回 `eligible`；`grant_invite_reward(text,uuid,text,timestamptz)` 锁关系 → 复判 → 记台账 → `grant_free_chat_manual(…,'invite','invite_reward:<log id>')` → 消息；`bind_invite` 去掉库内补判；规则由 `traffic.read_invite_reward_rule` 读 `free_chat_days`，缺失即不发；`admin.validate_invite_reward_rules` 换新形状；`admin.list_invite_records` 记录带 `free_chat_hours`。按旧规则领过 200/2000 的关系视为已领。
+- `features.grant_free_chat_manual`：按用户事务锁，起点再取该用户未结束 grant 的最大结束时间（两笔同时到账不重叠）。
+- `traffic.ensure_invite_code(uuid, boolean DEFAULT true)`：false 时不记首次进入邀请中心。
+- `record_growth_prompt_event` 白名单加 `bio_link`；托管 key `bio_link_config` 登记 + `admin.validate_bio_link_config`（迁移不写值，缺配置功能关闭）；看板视图 `analytics.bio_link_daily`。
+- **执行顺序：TEST → 生产 → 后端 → admin CLI 发布 `miniapp_invite_reward_rules`（新形状）与 `bio_link_config` → 前端/运营台。** 迁移后到配置发布前拉新奖励不发（旧星尘奖励已停）。
+
+验证：`bash scripts/test-bio-link-reward-migration.sh`（底座 = 生产表结构 + 迁移前 13 个函数原文，md5 与生产一致；旧形状配置 skipped；门槛前后、复判、旧 200 关系 duplicated、发放顺延与消息、二次 duplicated；首付订单校验/首笔认定/接在上一笔后；同一邀请人两笔并发不重叠；简介奖励首发/重复/越界日期/两会话同时领只发一次；邀请码不记首次进入；弹窗白名单与间隔；两个托管配置的合法/非法形状；权限与看板视图合计；再跑一遍数据不变）。回滚见文件头。
+
 # 2026-12-09 清理两笔卡住的对话预留（一次性）
 
 `20261209_release_stale_chat_holds.sql`：两笔 12-02 的对话扣费回复已送达，但结算一直没落地，停在 pending 并各占 15 星尘预留，用户一周用不了这 30。用户决定清掉：两行标为 `waived` 并写 `settled_at`（不扣费），`guard_chat_reservation` 随之把预留清零。只认这两个 id，且只在仍是 pending、未结算、未扣费时才改；TEST 上为空操作，可重复执行。生产只读核对：全库只有这两行占着预留，12-02 09:43 之后没有新的卡住预留。本地 PG17（`fixtures/merge_bonus_into_main_baseline.sql` 底座）验证：清理前别的扣费只能用未预留部分，清理后两行 waived、预留为 0、余额可全额使用，第二次执行改 0 行。不需要回滚。

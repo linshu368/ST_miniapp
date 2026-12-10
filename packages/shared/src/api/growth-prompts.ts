@@ -6,7 +6,7 @@ import { z } from 'zod';
  * total_rounds + 本次打开新完成的轮数判断，避免每完成一轮都请求一次。
  * VIP 弹窗的时机跟着畅聊走（见 VipPromptContext），at_rounds 由服务端按场景给出。
  */
-export const GROWTH_PROMPT_KINDS = ['community', 'vip'] as const;
+export const GROWTH_PROMPT_KINDS = ['community', 'vip', 'bio_link'] as const;
 export type GrowthPromptKind = (typeof GROWTH_PROMPT_KINDS)[number];
 
 export const GROWTH_PROMPT_EVENTS = ['shown', 'accepted', 'dismissed'] as const;
@@ -67,7 +67,19 @@ export interface VipGrowthPrompt {
   first_recharge_cta?: { price_cents: number; total_credits: number };
 }
 
-export type GrowthPrompt = CommunityGrowthPrompt | VipGrowthPrompt;
+/**
+ * TG 简介挂链接（2026-12-10）：只给注册满 N 天、近两天没挂着的 TG 用户，本次打开聊完一轮后弹。
+ * bio_text 随弹窗下发：一键复制必须在点击同步栈里写剪贴板，不能等网络。
+ */
+export interface BioLinkGrowthPrompt {
+  kind: 'bio_link';
+  at_rounds: number;
+  monthly_credits: number;
+  invite_free_chat_days: number;
+  bio_text: string;
+}
+
+export type GrowthPrompt = CommunityGrowthPrompt | VipGrowthPrompt | BioLinkGrowthPrompt;
 
 /**
  * 后台回复一次性引导（2026-12-01）：累计 at_rounds 轮之后，第一次等回复超过 wait_ms 还没出结果时，
@@ -82,7 +94,7 @@ export interface ReplyTourPrompt {
 export interface GetGrowthPromptsData {
   /** 服务端累计成功轮数（不分角色） */
   total_rounds: number;
-  /** 按优先级排序：进群在前，VIP 在后 */
+  /** 按优先级排序：进群、VIP、简介挂链接 */
   prompts: GrowthPrompt[];
   /** 还没教过时给出时机；null = 教过了。旧后端不返回 */
   reply_tour?: ReplyTourPrompt | null;
