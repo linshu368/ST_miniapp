@@ -1,0 +1,91 @@
+{
+  "id": "surplus-orphan-call-cost",
+  "name": "surplus-orphan-call-cost",
+  "title": "Surplus 无请求号调用按账单列表补成本",
+  "description": "响应头前被掐断、没有请求号的 Surplus 调用，按账单列表的模型 + 开始时间配对补成本",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": "backend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-10",
+  "completedAt": null,
+  "branch": "feat/surplus-orphan-call-cost",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "在既有 generation 成本补查任务里加一个 Surplus 账单列表配对步骤，视图与看板口径不变；设计记在本任务 design.md"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "纯后台定时任务，不在任何页面或接口请求路径上，对 Android/iOS 页面与接口 P95 无影响"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "llm_call_costs 定时任务里的 Surplus 无请求号调用对账（surplus-orphan-costs.ts、call-costs.ts）"
+      ],
+      "integration_points": [
+        "新增 pino info llm.surplus_orphan_costs_done（每轮一条汇总）",
+        "新增 pino warn llm.surplus_orphan_costs_failed（整轮失败）",
+        "复用 clientFetch(provider.surplus.call_cost) 的 HTTP 观测与 observeBackgroundRun"
+      ],
+      "events": [
+        {
+          "event": "llm.surplus_orphan_costs_done",
+          "operation": "provider.surplus.call_cost",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": [
+            "orphan_calls",
+            "unowned_bills",
+            "matched",
+            "written",
+            "pages",
+            "truncated",
+            "duration_ms"
+          ]
+        },
+        {
+          "event": "llm.surplus_orphan_costs_failed",
+          "operation": "provider.surplus.call_cost",
+          "levels": ["warn"],
+          "outcomes": ["failed"],
+          "fields": ["err"]
+        }
+      ],
+      "failure_paths": [
+        "账单列表超时/非 2xx/格式不对：整轮放弃并 warn，下一轮重来",
+        "配不上的调用保持 unavailable，不写 0",
+        "翻页到上限：truncated=true，只配已拉到的"
+      ],
+      "correlation": "汇总日志按轮次；单条调用认领的账单号在 ops.llm_calls.raw_usage.billing_detail.request_id",
+      "redaction": "不记录 key、账单原文；只记计数与错误码",
+      "alerting": "不新增告警；看板「成本已知占比」与 Railway 日志",
+      "verification": [
+        "backend typecheck、成本相关测试、pnpm lint:complexity、pnpm run lint:backend-logging",
+        "用 12-10 实拉账单与库行离线跑配对",
+        "上线后查 llm.surplus_orphan_costs_done 与生产库 cost_source 分布"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "纯后端成本对账，用户可见功能不变"
+    }
+  }
+}

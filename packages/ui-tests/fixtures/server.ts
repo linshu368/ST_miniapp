@@ -11,6 +11,11 @@ import { createNovelFixture, NOVEL_LOCKED, NOVEL_NOT_FOUND } from './novels.js';
 import { createChatToolsFixture } from './chat-tools.js';
 import { handleCustomReplyStyles } from './custom-reply-styles.js';
 import { createMemoryPanelFixture, MemoryPanelFailure } from './memory-panel.js';
+import {
+  createCreatorTestFixture,
+  CreatorTestFailure,
+  isCreatorTestScenario,
+} from './creator-test-chat.js';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -331,6 +336,19 @@ export function createPreviewServer(apiPort: number, appPort: number) {
   const novels = createNovelFixture();
   const memoryPanel = createMemoryPanelFixture();
   const chatTools = createChatToolsFixture();
+  const creatorTest = createCreatorTestFixture();
+  // 试聊会话照常放在 data.sessions / data.messages 里，发消息、删消息走已有会话接口
+  const creatorTestContext = () => ({
+    sessions: data.sessions,
+    messages: data.messages,
+    templates: () => {
+      const sample = makeData(api).messages;
+      return { greeting: sample[0]!, user: sample[1]!, assistant: sample[2]! };
+    },
+    baseSession: () => makeData(api).sessions[0]!,
+    stamp,
+    randomId: randomUUID,
+  });
   let messageLikeFailureDelivered = false;
   let messageEditFailureDelivered = false;
 
@@ -419,7 +437,8 @@ export function createPreviewServer(apiPort: number, appPort: number) {
     streams.clear();
     data = makeData(api, next.startsWith('lobby-rotation') ? lobbyCardCount : 18);
     if (next === 'chat-surplus' || next === 'chat-surplus-fallback') useSurplusPreviewCatalog(data);
-    applyFreeZoneScenario(data, next);
+    // 试聊只用畅聊模型：试聊场景按畅聊开放准备模型目录
+    applyFreeZoneScenario(data, isCreatorTestScenario(next) ? 'free-zone' : next);
     lobbyCurrent = null;
     lobbyPrevious = null;
     lobbyBatchCount = 0;
@@ -430,6 +449,8 @@ export function createPreviewServer(apiPort: number, appPort: number) {
     creatorCards.clear();
     deletedCreatorCards.clear();
     creatorCovers.clear();
+    creatorTest.reset(next);
+    creatorTest.seedCard(creatorCards, data.characters, creatorOwner, stamp);
     wishes.clear();
     wishCards.clear();
     withdrawnWishes.clear();
@@ -782,6 +803,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
           wallet: data.wallet,
           requests,
           unhandled,
+          creator_test: creatorTest.state(),
           lobby: {
             current: lobbyCurrent,
             previous: lobbyPrevious,
@@ -1521,6 +1543,21 @@ export function createPreviewServer(apiPort: number, appPort: number) {
           }
         }
         fail(res, 405, 'METHOD_NOT_ALLOWED', '方法不支持');
+        return;
+      }
+      const creatorTestOpen = creatorTest.handleOpen(
+        method,
+        path,
+        body,
+        creatorCards,
+        creatorTestContext()
+      );
+      if (creatorTestOpen instanceof CreatorTestFailure) {
+        fail(res, creatorTestOpen.status, creatorTestOpen.code, creatorTestOpen.message);
+        return;
+      }
+      if (creatorTestOpen) {
+        ok(res, creatorTestOpen);
         return;
       }
       if (path === '/api/creator/analytics' && method === 'GET') {
@@ -2369,6 +2406,16 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         if (method === 'POST' && (action === 'messages' || action === 'regenerate')) {
           if (scenario === 'no-balance') {
             fail(res, 402, 'insufficient_balance', '星尘余额不足');
+            return;
+          }
+          const creatorTestBlock = creatorTest.checkTurn(
+            session,
+            action,
+            body,
+            currentConversationMessages(session.id)
+          );
+          if (creatorTestBlock) {
+            fail(res, creatorTestBlock.status, creatorTestBlock.code, creatorTestBlock.message);
             return;
           }
           if (action === 'messages' && isPreviewGuest(req)) {

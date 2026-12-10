@@ -31,7 +31,8 @@ export function polishErrorMessage(error: unknown): string {
 
 /**
  * 首发用 apipaths 稳定快速分组的 key（secondary 槽位，APIPATHS_API_KEY_2；用户 12-08 定）：
- * 该分组派到渠道 140，hydrogen-low 可用；官转分组（default）的 gemini-4 只有 plain hydrogen 能调、更慢。
+ * 该分组派到渠道 140。12-09 平台下架了 -low 等带档位后缀的变体，改用 plain hydrogen（用户 12-09 定）：
+ * 同一模型；该分组只注入约 650 token（官转分组和后缀变体的注入约 9k token）。
  * secondary 漏配时不回退 default，整次润色按缺 key 报 503。
  */
 const PRIMARY_KEY_SLOT: LlmKeySlot = 'secondary';
@@ -59,7 +60,7 @@ function polishLeg(
 }
 
 /**
- * 润色走 generation 既有上游出口，不是收费聊天轮次。首发出字前失败（20 秒没出正文、报错、拒答）
+ * 润色走 generation 既有上游出口，不是收费聊天轮次。首发出字前失败（23 秒没出正文、报错、拒答）
  * 或出字后断流，由兜底模型补上，规则见 creator-polish-race.ts。
  * showThinking：前端请求带了 ?thinking=1，正文开始前把首发的思考摘要以 thinking 事件发过去。
  */
@@ -79,7 +80,7 @@ export async function streamCreatorPolish(
     ],
     ...(input.target === 'opening' ? { max_tokens: 8192 } : {}),
   };
-  // Hydrogen 的思考关不掉：apipaths 静默忽略各种关思考参数，档位只能靠模型名的 -low 后缀（最低档），
+  // Hydrogen 的思考关不掉：apipaths 静默忽略各种关思考参数（plain 版用平台默认档位），
   // 所以请求体不带思考参数。思考不算出字，只在 showThinking 时单独展示，不进正文
   const primary = polishLeg('primary', 'apipaths', MODEL_ID, body, PRIMARY_KEY_SLOT);
   // 润色不展示思考：兜底关掉思考，少等首字

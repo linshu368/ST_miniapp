@@ -11,6 +11,28 @@
 
 验证：`bash scripts/test-bio-link-reward-migration.sh`（底座 = 生产表结构 + 迁移前 13 个函数原文，md5 与生产一致；旧形状配置 skipped；门槛前后、复判、旧 200 关系 duplicated、发放顺延与消息、二次 duplicated；首付订单校验/首笔认定/接在上一笔后；同一邀请人两笔并发不重叠；简介奖励首发/重复/越界日期/两会话同时领只发一次；邀请码不记首次进入；弹窗白名单与间隔；两个托管配置的合法/非法形状；权限与看板视图合计；再跑一遍数据不变）。回滚见文件头。
 
+# 2026-12-10 角色卡周度淘汰分流 RPC（UGC 转私密并通知创作者 / 官方卡直接归档删除）
+
+`20261210_lobby_character_elimination_rpc.sql`：配套 `qualified-v2` 周度半自动淘汰机制，新增两个 `admin` RPC 供 `pnpm admin character elimination-candidates` 与 `pnpm admin character eliminate` 调用，不加表、不加列：
+
+- `admin.list_character_elimination_candidates(integer)`：只读返回 `analytics.lobby_elimination_candidates` 候选列表，并附带 `is_ugc` 与预计处置动作（`ugc_to_private_and_notify` / `official_archive_delete`）。
+- `admin.eliminate_characters(uuid[])`：在同一把布局锁内按卡来源原子分流——玩家自建 UGC 卡（`app_core.character_creations` 存在）保持 `character_listings.enabled = true`（确保后续改版重提仍可正常走审核上架），将 `character_creations.visibility` 从 `public` 转为 `private`，并向 `owner_user_id` 写入一条 `features.notifications` 站内系统消息（`action_path = '/create'`）；官方卡（无 `character_creations`）直接写入 `character_listings.enabled = false` + `archived_at` 归档删除，不发通知；若 `character_listings` 状态有变化则同步推进 `character_layout_state` / `character_layout_releases` 版本并记 `admin.audit_logs`。
+- 可重复执行。**执行顺序：TEST → 生产 → CLI/后端发布。** 回滚见文件头。
+
+# 2026-12-10 角色卡质量评分 v2 与周度置信淘汰视图（本地 PG17 验证，生产函数原文已核对）
+
+`20261210_lobby_quality_score_v2.sql`：彻底替换角色卡质量评分机制为 `qualified-v2`（纯老用户证据、冻结物理标尺、三阶段 `20% / 55% / 25%` 漏斗与经验后验标准差），老分数与 `trusted_*` 吃老本字段彻底作废、新分数直接驱动排序与个性化轮换，并提供周度半自动淘汰评估视图：
+
+- `features.lobby_ranking_scores` 追加衍生列：`n_eff`、`exposure_n_eff`、`score_sd`、`attraction_score`、`depth_score`、`value_score`、`below_median_prob`、`is_unattended`、`anchor_version` 及值域约束 `lobby_ranking_scores_v2_bounds_check`（保留原列以兼容 `analytics.card_quality_sessions` 与滚动发布）。
+- 新表 `features.lobby_quality_weekly_snapshots`（D）：主键 `(week_start_date, character_id)`，按上海自然周落快照与全历史累计老用户证据数 `cumulative_vet_evidence`；RLS 开，只授 `service_role`；后台刷新任务自动清理超过 180 天的历史周快照。
+- 新视图 `analytics.lobby_elimination_candidates`（D）：只读展示当前可发现卡的 v2 分数、三阶段分、`below_median_prob`、连续两周满足 `n_eff >= 8 & P(score < 45) >= 85% & depth_score < 60` 且两周间有新增老用户证据的 `is_elimination_candidate`，以及 `is_unattended`；只授 `service_role` 与 `first_token_metrics_reader`。
+- `admin.validate_lobby_ranking_params(jsonb)`：前置核对生产函数去 `\r` 后 md5（`eba33bd85be65527073a0e4a7131bd6d`），扩展可选 `quality_v2` 配置对象校验，既有线上配置零改动兼容。
+- 纯增量兼容，可重复幂等执行。**执行顺序：TEST → 生产 → 发布后端。** 回滚见文件头。
+
+# 2026-12-10 写卡助手 System Prompt 接入运营平台
+
+`20261210_creator_assistant_prompt.sql`：在 `admin.managed_config_keys` 登记 `creator_assistant_prompt`（纯文本，存 `runtime_config.text_value`），并在 `admin.validate_managed_config_value` 的 `story_memory_prompt` 分支前原地插入校验分支（只收纯文本、去空白后 1–24000 字，与 `CreatorAssistantPromptSchema` 一致）。不加表、不加列、无锁表；未发布配置前后端自动回退到手册内置默认模板，发布后下一次提问立即生效。**执行顺序：TEST → 生产**（前后端发布前后均可安全执行）。回滚见文件头。
+
 # 2026-12-09 清理两笔卡住的对话预留（一次性）
 
 `20261209_release_stale_chat_holds.sql`：两笔 12-02 的对话扣费回复已送达，但结算一直没落地，停在 pending 并各占 15 星尘预留，用户一周用不了这 30。用户决定清掉：两行标为 `waived` 并写 `settled_at`（不扣费），`guard_chat_reservation` 随之把预留清零。只认这两个 id，且只在仍是 pending、未结算、未扣费时才改；TEST 上为空操作，可重复执行。生产只读核对：全库只有这两行占着预留，12-02 09:43 之后没有新的卡住预留。本地 PG17（`fixtures/merge_bonus_into_main_baseline.sql` 底座）验证：清理前别的扣费只能用未预留部分，清理后两行 waived、预留为 0、余额可全额使用，第二次执行改 0 行。不需要回滚。

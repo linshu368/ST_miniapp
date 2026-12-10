@@ -58,6 +58,7 @@ import communityRoutes from './routes/community.js';
 import conversationRoutes from './routes/conversations.js';
 import customReplyStyleRoutes from './routes/custom-reply-styles.js';
 import creatorAnalyticsRoutes from './routes/creator-analytics.js';
+import creatorAssistantRoutes from './routes/creator-assistant.js';
 import creatorCharacterRoutes from './routes/creator-characters.js';
 import creatorToolsRoutes from './routes/creator-tools.js';
 import dramaInteractionRoutes from './routes/drama-interactions.js';
@@ -219,6 +220,7 @@ async function registerApplicationRoutes(app: Awaited<ReturnType<typeof Fastify>
   await app.register(textPostprocessRoutes);
   await app.register(imagePlazaRoutes);
   await app.register(creatorToolsRoutes);
+  await app.register(creatorAssistantRoutes);
   await app.register(novelRoutes);
   await app.register(usageTimeRoutes);
   // 短剧整体下线（前端只剩「开发中」占位页）：路由不注册则旧客户端得到 404，不会碰 Stream/DB。

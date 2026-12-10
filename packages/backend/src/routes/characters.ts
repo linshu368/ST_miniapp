@@ -202,10 +202,17 @@ function registerCharacterList(app: FastifyInstance): void {
         avatar_url: true,
         tags: true,
         creator: true,
+        created_at: true,
+        listing: { select: { last_listed_at: true } },
       },
     });
 
-    let ordered = characters;
+    const charactersWithListingTime = characters.map((c) => {
+      const listedAt = c.listing?.last_listed_at ?? c.created_at;
+      return listedAt instanceof Date ? { ...c, listedAtMs: listedAt.getTime() } : c;
+    });
+
+    let ordered = charactersWithListingTime;
     let featuredIds = new Set<string>();
 
     if (sort === 'recommended') {
@@ -214,15 +221,16 @@ function registerCharacterList(app: FastifyInstance): void {
       // 不能把空结果当成「所有卡样本都是 0」——那会让整个大厅落进冷启动池被随机打乱。
       ordered = snapshot
         ? buildRecommendedOrder({
-            operatorOrdered: characters,
+            operatorOrdered: charactersWithListingTime,
             scores: snapshot.scores,
             minSample: snapshot.minSample,
             protectedPrefix: LOBBY_FEATURED_POSITION_COUNT,
+            now: Date.now(),
           })
-        : characters;
+        : charactersWithListingTime;
 
       featuredIds = resolveLobbyFeaturedIds({
-        operatorOrdered: characters,
+        operatorOrdered: charactersWithListingTime,
         snapshot,
       });
     }

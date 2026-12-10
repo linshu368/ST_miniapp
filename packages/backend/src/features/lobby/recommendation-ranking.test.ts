@@ -12,9 +12,12 @@ import {
   buildNewUserOrder,
   buildRecommendationOrder,
   effectiveCardQuality,
+  explorationPriorityWeight,
   exposureWeight,
   isNewUserFixedHeadWindow,
   QUALIFIED_QUALITY_VERSION,
+  QUALIFIED_V2_QUALITY_VERSION,
+  ucbMatureQualityScore,
   type BuildRecommendationInput,
 } from './recommendation-ranking.js';
 
@@ -69,7 +72,7 @@ describe('personal quality rotation', () => {
     }
   });
 
-  it('puts strongest cards first and limits unknown cards to the last two head slots', () => {
+  it('puts strongest cards first and places the two exploration slots at Screen 2 (Pos 8) and Screen 3 (Pos 12)', () => {
     const base = input(30);
     base.candidates.forEach((c, i) => {
       const stat = base.snapshot!.scores.get(c.id)!;
@@ -86,11 +89,13 @@ describe('personal quality rotation', () => {
     expect(
       result.headIds.slice(0, 4).every((id) => base.snapshot!.scores.get(id)!.score >= 70)
     ).toBe(true);
+    const matureSlots = [0, 1, 2, 3, 4, 5, 6, 8, 9, 10];
+    const exploreSlots = [7, 11];
     expect(
-      result.headIds.slice(0, 10).every((id) => base.snapshot!.scores.get(id)!.sampleSize >= 20)
+      matureSlots.every((idx) => base.snapshot!.scores.get(result.headIds[idx]!)!.sampleSize >= 20)
     ).toBe(true);
     expect(
-      result.headIds.slice(10).every((id) => base.snapshot!.scores.get(id)!.sampleSize === 0)
+      exploreSlots.every((idx) => base.snapshot!.scores.get(result.headIds[idx]!)!.sampleSize === 0)
     ).toBe(true);
   });
 
@@ -122,14 +127,16 @@ describe('personal quality rotation', () => {
     expect(buildRecommendationOrder(base).characterIds).toEqual(base.fallbackOrder);
   });
 
-  it('recovers continuously, allows a bounded comeback, and does not treat unsighted cards as exposed', () => {
+  it('cools exposed cards sharply, compounds multi-batch fatigue, and never lets seen cards outrank unseen ones', () => {
     expect(exposureWeight(undefined, now, true)).toBe(1);
-    expect(exposureWeight(now, now, true)).toBe(0.15);
-    expect(exposureWeight(now - 2 * day, now, true)).toBe(0.15);
-    expect(exposureWeight(now - 5 * day, now, true)).toBeGreaterThan(0.15);
-    expect(exposureWeight(now - 7 * day, now, true)).toBe(1);
-    expect(exposureWeight(now - 60 * day, now, true)).toBe(1.2);
-    expect(exposureWeight(now - 60 * day, now, false)).toBe(1);
+    expect(exposureWeight(now, now, true)).toBe(0.08);
+    expect(exposureWeight(now - 2 * day, now, true)).toBe(0.08);
+    expect(exposureWeight(now - 6 * day, now, true)).toBeGreaterThan(0.08);
+    expect(exposureWeight(now - 6 * day, now, true)).toBeLessThan(0.55);
+    expect(exposureWeight(now - 10 * day, now, true)).toBeCloseTo(0.55, 5);
+    expect(exposureWeight(now - 60 * day, now, true)).toBeCloseTo(0.85, 5);
+    expect(exposureWeight(now - 60 * day, now, false)).toBeCloseTo(0.85, 5);
+    expect(exposureWeight(now - 60 * day, now, true, 3)).toBeLessThan(0.5);
   });
 
   it('keeps qualified historical quality during a quiet period, but only explores expired evidence', () => {
@@ -152,11 +159,11 @@ describe('personal quality rotation', () => {
       trustedAt: now - 91 * day,
     });
     const result = buildRecommendationOrder(base);
-    // 历史质量仍可信：进的是前 10 个质量位，而不是末尾两个探索位
+    // 历史质量仍可信：进的是成熟质量位，而不是第 8/12 位两个探索位
     const position = result.headIds.indexOf(recentHistory);
     expect(position).toBeGreaterThanOrEqual(0);
-    expect(position).toBeLessThan(10);
-    expect(result.headIds.indexOf(expired)).toBeGreaterThanOrEqual(10);
+    expect([7, 11]).not.toContain(position);
+    expect([7, 11]).toContain(result.headIds.indexOf(expired));
   });
 
   it('never replaces current poor evidence with an old high score', () => {
@@ -262,12 +269,340 @@ describe('personal quality rotation', () => {
       buildRecommendationOrder(base).headIds
     );
   });
+
+  it('uses qualified-v2 n_eff directly and completely ignores legacy trustedScore/trustedAt', () => {
+    // Mature v2 card (n_eff = 10.5 >= 8) returns score directly even without trustedAt/trustedScore
+    expect(
+      effectiveCardQuality(
+        {
+          score: 78.4,
+          sampleSize: 10.5,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+        },
+        8,
+        now
+      )
+    ).toBe(78.4);
+
+    // Mature low-score v2 card (n_eff = 9 >= 8, score = 22) is NOT rescued by stale trustedScore = 95
+    expect(
+      effectiveCardQuality(
+        {
+          score: 22,
+          sampleSize: 9,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+          trustedScore: 95,
+          trustedAt: now,
+        },
+        8,
+        now
+      )
+    ).toBe(22);
+
+    // Under-sampled v2 card (n_eff = 4.2 < 8) returns null (eligible for explore) and NEVER falls back to trustedScore = 95
+    expect(
+      effectiveCardQuality(
+        {
+          score: 51,
+          sampleSize: 4.2,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+          trustedScore: 95,
+          trustedAt: now,
+        },
+        8,
+        now
+      )
+    ).toBeNull();
+
+    const base = input(24);
+    base.snapshot!.minSample = 8;
+    base.candidates.forEach((c, idx) => {
+      if (idx < 6) {
+        base.snapshot!.scores.set(c.id, {
+          score: 82,
+          sampleSize: 14,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+        });
+      } else if (idx < 16) {
+        base.snapshot!.scores.set(c.id, {
+          score: 58,
+          sampleSize: 9.5,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+        });
+      } else if (idx < 20) {
+        // Mature bad v2 card with old trustedScore=99: must not enter head reliable OR explore slots
+        base.snapshot!.scores.set(c.id, {
+          score: 24,
+          sampleSize: 11,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+          trustedScore: 99,
+          trustedAt: now,
+        });
+      } else {
+        // Under-sampled v2 card (n_eff < 8): allowed ONLY in the 2 exploration slots
+        base.snapshot!.scores.set(c.id, {
+          score: 48,
+          sampleSize: 3.1,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+          trustedScore: 99,
+          trustedAt: now,
+        });
+      }
+    });
+
+    const order = buildRecommendationOrder(base);
+    expect(order.degraded).toBe(false);
+    expect(order.headIds).toHaveLength(12);
+    // First 4 slots must all be >= 70 top-tier v2 cards
+    expect(
+      order.headIds.slice(0, 4).every((id) => base.snapshot!.scores.get(id)!.score >= 70)
+    ).toBe(true);
+    // 10 mature slots ([0..6, 8..10]) must all be mature v2 cards (n_eff >= 8, score >= 40)
+    expect(
+      [0, 1, 2, 3, 4, 5, 6, 8, 9, 10].every(
+        (idx) => base.snapshot!.scores.get(order.headIds[idx]!)!.sampleSize >= 8
+      )
+    ).toBe(true);
+    // Pos 8 (idx 7) and Pos 12 (idx 11) are exploration slots filled by under-sampled v2 cards (n_eff < 8)
+    expect(
+      [7, 11].every((idx) => base.snapshot!.scores.get(order.headIds[idx]!)!.sampleSize < 8)
+    ).toBe(true);
+    // Mature poor v2 cards (idx 16..19) never appear anywhere in the 12-card head
+    for (const poor of base.candidates.slice(16, 20)) {
+      expect(order.headIds).not.toContain(poor.id);
+    }
+  });
+
+  it('prioritizes fresh & high-potential UCB sprouts in exploration slots and lifts newly graduated rising stars without inflating poor cards', () => {
+    // 1. Small-sample UCB anti-shrinkage lift: helps newly graduated good cards (>52), 0 lift for <=52 or high-n cards
+    const risingGraduated = ucbMatureQualityScore(
+      {
+        score: 66.8,
+        sampleSize: 8.4,
+        scoreSd: 26,
+        qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+      },
+      8
+    );
+    expect(risingGraduated).toBeGreaterThanOrEqual(70); // Can compete in >=70 top-tier slots!
+    expect(
+      ucbMatureQualityScore(
+        {
+          score: 74,
+          sampleSize: 32,
+          scoreSd: 21,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+        },
+        8
+      )
+    ).toBe(74); // Established >28 n_eff card gets 0 extra boost
+    expect(
+      ucbMatureQualityScore(
+        {
+          score: 46,
+          sampleSize: 8.5,
+          scoreSd: 26,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+        },
+        8
+      )
+    ).toBe(46); // Mediocre/bad card gets strictly 0 inflation
+
+    // 2. Exploration slot weighting: fresh sprout >> stagnant >30d cold card, and unattended/early-flop excluded
+    const freshSproutCandidate = {
+      id: '20000000-0000-4000-8000-000000000001',
+      tags: ['fresh'],
+      canExplore: true,
+      listedAtMs: now - 3 * day,
+    };
+    const stagnantColdCandidate = {
+      id: '20000000-0000-4000-8000-000000000002',
+      tags: ['old'],
+      canExplore: true,
+      listedAtMs: now - 65 * day,
+    };
+    const sproutWeight = explorationPriorityWeight(
+      freshSproutCandidate,
+      {
+        score: 68,
+        sampleSize: 3.5,
+        exposureNEff: 18,
+        qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+      },
+      now
+    );
+    const stagnantWeight = explorationPriorityWeight(
+      stagnantColdCandidate,
+      {
+        score: 48,
+        sampleSize: 0.6,
+        exposureNEff: 70,
+        qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+      },
+      now
+    );
+    expect(sproutWeight / stagnantWeight).toBeGreaterThan(30);
+
+    // 3. Full rotation simulation: 12 mature cards + 1 fresh sprout + 20 stagnant old cold cards + 1 unattended + 1 early flop
+    const base = input(35);
+    base.snapshot!.minSample = 8;
+    const sproutId = base.candidates[12]!.id;
+    const unattendedId = base.candidates[13]!.id;
+    const earlyFlopId = base.candidates[14]!.id;
+
+    base.candidates.forEach((c, idx) => {
+      if (idx < 12) {
+        base.snapshot!.scores.set(c.id, {
+          score: 76,
+          sampleSize: 20,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+        });
+      } else if (idx === 12) {
+        (c as { listedAtMs?: number }).listedAtMs = now - 2 * day;
+        base.snapshot!.scores.set(c.id, {
+          score: 69,
+          sampleSize: 4.2,
+          exposureNEff: 22,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+        });
+      } else if (idx === 13) {
+        (c as { listedAtMs?: number }).listedAtMs = now - 40 * day;
+        base.snapshot!.scores.set(c.id, {
+          score: 45,
+          sampleSize: 0,
+          exposureNEff: 210,
+          isUnattended: true,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+        });
+      } else if (idx === 14) {
+        (c as { listedAtMs?: number }).listedAtMs = now - 5 * day;
+        base.snapshot!.scores.set(c.id, {
+          score: 26,
+          sampleSize: 5.1,
+          exposureNEff: 30,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+        });
+      } else {
+        (c as { listedAtMs?: number }).listedAtMs = now - 75 * day;
+        base.snapshot!.scores.set(c.id, {
+          score: 49,
+          sampleSize: 0.4,
+          exposureNEff: 65,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+        });
+      }
+    });
+
+    let sproutHits = 0;
+    for (let seed = 1; seed <= 80; seed++) {
+      const order = buildRecommendationOrder({ ...base, seed });
+      expect(order.headIds).not.toContain(unattendedId);
+      expect(order.headIds).not.toContain(earlyFlopId);
+      if (order.headIds.includes(sproutId)) sproutHits += 1;
+    }
+    // Despite 20 competing stagnant old cards, the single fresh high-potential sprout captures the majority of batches!
+    expect(sproutHits).toBeGreaterThan(50);
+  });
+
+  it('rotates veteran front screens dynamically across head AND upper tail, down-weighting exposed, already-chatted, and single-creator cards', () => {
+    const dominantCreator = '90000000-0000-4000-8000-000000000001';
+    const base = input(48);
+    base.snapshot!.minSample = 8;
+
+    const exposedTopIds = new Set(base.candidates.slice(0, 6).map((c) => c.id));
+    const chattedTopIds = new Set(base.candidates.slice(6, 10).map((c) => c.id));
+    const freshTopIds = new Set(base.candidates.slice(10, 26).map((c) => c.id));
+
+    base.candidates.forEach((c, idx) => {
+      if (idx < 6) {
+        // 6 ultra-high-score (92) cards that the veteran ALREADY saw 12 hours ago across 2 batches
+        base.snapshot!.scores.set(c.id, {
+          score: 92,
+          sampleSize: 40,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+        });
+      } else if (idx < 10) {
+        // 4 ultra-high-score (90) cards that the veteran ALREADY chatted with
+        base.snapshot!.scores.set(c.id, {
+          score: 90,
+          sampleSize: 35,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+        });
+      } else if (idx < 26) {
+        // 16 unseen strong cards (73-84), first 8 owned by the same prolific UGC creator
+        if (idx < 18) (c as { creatorId?: string }).creatorId = dominantCreator;
+        base.snapshot!.scores.set(c.id, {
+          score: 84 - (idx - 10) * 0.6,
+          sampleSize: 18,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+        });
+      } else if (idx < 38) {
+        // 12 unseen borderline 42-pt cards (should not drown out 73-84 cards)
+        base.snapshot!.scores.set(c.id, {
+          score: 42,
+          sampleSize: 15,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+        });
+      } else {
+        // 10 fresh rising cold cards
+        (c as { listedAtMs?: number }).listedAtMs = now - 3 * day;
+        base.snapshot!.scores.set(c.id, {
+          score: 62,
+          sampleSize: 2.5,
+          exposureNEff: 15,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+        });
+      }
+    });
+
+    const exposures = new Map([...exposedTopIds].map((id) => [id, now - 0.5 * day]));
+    const exposureCounts = new Map([...exposedTopIds].map((id) => [id, 2]));
+
+    const firstPositions = new Set<string>();
+    let freshPos1Hits = 0;
+    let totalExposedOrChattedInFirstFiveScreens = 0;
+    let totalDominantCreatorInHead = 0;
+
+    for (let seed = 1; seed <= 30; seed++) {
+      const order = buildRecommendationOrder({
+        ...base,
+        exposures,
+        exposureCounts,
+        experienced: chattedTopIds,
+        seed,
+      });
+      firstPositions.add(order.headIds[0]!);
+      if (freshTopIds.has(order.headIds[0]!)) freshPos1Hits += 1;
+
+      // Check first 5 screens (Pos 1..20 — covering BOTH Head 1..12 AND Upper Tail 13..20!):
+      // Exposed 92-pt and already-chatted 90-pt cards must yield to unseen 73-84 good cards!
+      const firstFiveScreens = order.characterIds.slice(0, 20);
+      totalExposedOrChattedInFirstFiveScreens += firstFiveScreens.filter(
+        (id) => exposedTopIds.has(id) || chattedTopIds.has(id)
+      ).length;
+
+      totalDominantCreatorInHead += order.headIds.filter((id) => {
+        const idx = base.candidates.findIndex((c) => c.id === id);
+        return idx >= 10 && idx < 18;
+      }).length;
+    }
+
+    // 1. Pos 1 dynamically rotates across many distinct unseen 70+ cards instead of freezing 1 card
+    expect(firstPositions.size).toBeGreaterThanOrEqual(6);
+    expect(freshPos1Hits).toBeGreaterThanOrEqual(24);
+
+    // 2. Across 20 front slots (5 screens), exposed + chatted cards occupy < 2.5 slots on average (vs 10/10 under static order!)
+    expect(totalExposedOrChattedInFirstFiveScreens / 30).toBeLessThan(2.5);
+
+    // 3. Prolific single creator (owning half of the unseen top cards) is damped well below monopolizing the 10 mature head slots
+    expect(totalDominantCreatorInHead / 30).toBeLessThan(5.2);
+  });
 });
 
 describe('rotation consumer contracts', () => {
-  it('keeps old managed ranking configurations valid and defaults automatic rotation to 24h', () => {
+  it('keeps old managed ranking configurations valid and defaults automatic rotation to 12h', () => {
     expect(LobbyRankingParamsSchema.safeParse(DEFAULT_LOBBY_RANKING_PARAMS).success).toBe(true);
-    expect(DEFAULT_LOBBY_ROTATION_CONFIG.interval_hours).toBe(24);
+    expect(DEFAULT_LOBBY_ROTATION_CONFIG.interval_hours).toBe(12);
     expect(DEFAULT_LOBBY_ROTATION_CONFIG.enabled).toBe(true);
     expect(DEFAULT_LOBBY_ROTATION_CONFIG.rollout_percent).toBe(100);
     expect(

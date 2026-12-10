@@ -18,6 +18,7 @@ import { CharacterEditorStatusBar } from './character-editor-status-bar';
 import { CharacterEditorTextFields } from './character-editor-text-fields';
 import { useCharacterEditor } from './use-character-editor';
 import { useEditorTestEntry } from '@/components/creator-test/use-editor-test-entry';
+import { useSyncEditorAssistantContext } from '@/components/creator-assistant/use-creator-assistant-page-context';
 import type { EditorProps } from './use-character-editor-state';
 export function CharacterEditorPage({ characterId }: { characterId?: string }) {
   const router = useRouter();
@@ -87,13 +88,19 @@ export function CharacterEditorPage({ characterId }: { characterId?: string }) {
 
 function CharacterEditor(props: EditorProps) {
   const model = useCharacterEditor(props);
-  const test = useEditorTestEntry({
-    characterId: props.character?.id,
-    draft: model.local.value.draft,
-    busy: model.busy,
-    flushLocal: model.local.flush,
-    focusMissing: model.focusMissing,
+  useSyncEditorAssistantContext({
+    isEdit: Boolean(props.character),
+    pathname: props.character
+      ? `/creation/characters/${props.character.id}/edit`
+      : '/creation/characters/new',
+    cardState: props.character ? props.character.state : 'unsaved_draft',
+    visibility: model.visibility,
+    reviewStatus: props.character?.review_status,
+    coverAssetId: model.coverAssetId,
+    draft: model.draft,
+    hasUnsavedChanges: !model.unchanged,
   });
+  const test = useEditorTestEntry(model);
   if (!model.local.ready)
     return (
       <main className="mx-auto max-w-lg px-6 py-10 text-sm text-muted-foreground" role="status">

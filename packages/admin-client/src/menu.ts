@@ -1,5 +1,6 @@
 import {
   BIO_LINK_CONFIG_KEY,
+  CREATOR_ASSISTANT_PROMPT_KEY,
   CREATOR_REVIEW_PROMPT_KEY,
   DRIVE_MODE_OPTIONS_KEY,
   NARRATIVE_PERSON_CONFIG_KEY,
@@ -120,6 +121,7 @@ export const ADMIN_MENU_GROUPS: readonly AdminMenuGroup[] = [
     label: '角色与大厅',
     items: [
       { kind: 'config', key: CREATOR_REVIEW_PROMPT_KEY, label: '角色卡审核' },
+      { kind: 'config', key: CREATOR_ASSISTANT_PROMPT_KEY, label: '写卡助手 prompt' },
       { kind: 'config', key: 'lobby_ranking_params' },
       { kind: 'config', key: NOVEL_FEED_CONFIG_KEY, label: '小说推荐' },
       { kind: 'config', key: NOVEL_PAYWALL_CONFIG_KEY, label: '小说付费' },

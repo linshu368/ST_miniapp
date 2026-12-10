@@ -15,6 +15,8 @@ import {
   LLM_RELAY_PROVIDER_CONFIG_KEY,
   LlmRelayProviderConfigSchema,
   CheckinTierCreditsSchema,
+  CREATOR_ASSISTANT_PROMPT_KEY,
+  CreatorAssistantPromptSchema,
   CREATOR_REVIEW_PROMPT_KEY,
   CreatorReviewPromptSchema,
   DEFAULT_FALLBACK_TOKEN_TIMEOUT_MS,
@@ -86,6 +88,7 @@ export const managedConfigKeys = [
   FREE_ZONE_CONFIG_KEY,
   'system_instructions',
   CREATOR_REVIEW_PROMPT_KEY,
+  CREATOR_ASSISTANT_PROMPT_KEY,
   'choice_rules',
   'reply_style_options',
   DRIVE_MODE_OPTIONS_KEY,
@@ -116,6 +119,7 @@ export type ManagedConfigKey = (typeof managedConfigKeys)[number];
 /** 存 runtime_config.text_value 的 managed key；草稿 value 为 null */
 export const TEXT_MANAGED_CONFIG_KEYS = [
   CREATOR_REVIEW_PROMPT_KEY,
+  CREATOR_ASSISTANT_PROMPT_KEY,
   STORY_MEMORY_PROMPT_KEY,
   MEMORY_BAR_PROMPT_KEY,
   'system_instructions',
@@ -310,6 +314,7 @@ export const configSchemas: Record<ManagedConfigKey, z.ZodTypeAny> = {
   [FREE_ZONE_CONFIG_KEY]: FreeZoneConfigSchema,
   system_instructions: SystemInstructionsSchema,
   [CREATOR_REVIEW_PROMPT_KEY]: CreatorReviewPromptSchema,
+  [CREATOR_ASSISTANT_PROMPT_KEY]: CreatorAssistantPromptSchema,
   choice_rules: InstructionSlotRulesSchema,
   reply_style_options: ReplyStyleOptionsConfigSchema,
   [DRIVE_MODE_OPTIONS_KEY]: DriveModesConfigSchema,
