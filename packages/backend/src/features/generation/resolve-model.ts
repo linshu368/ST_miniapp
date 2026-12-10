@@ -38,6 +38,7 @@ import {
 import { createFreeZoneUsageLoader } from '../free-zone/usage-limit.js';
 import { buildFreeZoneResolvedModel } from '../free-zone/resolved-model.js';
 import { resolveDefaultFreeModelId } from '../free-zone/default-experiment.js';
+import { applyPremiumFirst5Experiment } from '../free-zone/premium-first5-experiment.js';
 import { MiniappUserSettingsRepository } from '../../infrastructure/repositories/MiniappUserSettingsRepository.js';
 import { createLogger } from '../../lib/logger.js';
 import { VipStatusService } from '../vip/vip-status.js';
@@ -328,8 +329,13 @@ async function resolveFreeZoneTurn(input: {
     pricing: await getPricingConfig(),
     entitlement: input.entitlement,
   });
+  const effectiveModel = await applyPremiumFirst5Experiment({
+    userId: input.userId,
+    baseModel: model,
+    catalogSnapshot: input.snapshot,
+  });
   return {
-    model: limitSwitch ? { ...model, freeZoneSwitch: limitSwitch } : model,
+    model: limitSwitch ? { ...effectiveModel, freeZoneSwitch: limitSwitch } : effectiveModel,
     persistedModelId: settled.modelId,
     limitSwitch,
   };
