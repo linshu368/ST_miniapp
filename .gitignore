@@ -17,6 +17,8 @@ dist/
 .playwright-cli/
 .cursor/mcp.json
 
+packages/frontend/dist-android/*
+packages/android/android/*
 *.tsbuildinfo
 __pycache__/
 
