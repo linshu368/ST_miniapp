@@ -85,7 +85,7 @@ async function loadCandidates(): Promise<RecommendationCandidate[]> {
   return catalogInflight;
 }
 
-async function prepareRanking(seed?: number) {
+async function prepareRanking(seed?: number, now = Date.now()) {
   const [candidates, snapshot] = await Promise.all([
     loadCandidates(),
     loadCharacterRankingScores(),
@@ -97,6 +97,7 @@ async function prepareRanking(seed?: number) {
         minSample: snapshot.minSample,
         protectedPrefix: LOBBY_FEATURED_POSITION_COUNT,
         seed,
+        now,
       })
     : [...candidates];
   const matureCount = snapshot

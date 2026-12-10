@@ -12,10 +12,12 @@ import {
   buildNewUserOrder,
   buildRecommendationOrder,
   effectiveCardQuality,
+  explorationPriorityWeight,
   exposureWeight,
   isNewUserFixedHeadWindow,
   QUALIFIED_QUALITY_VERSION,
   QUALIFIED_V2_QUALITY_VERSION,
+  ucbMatureQualityScore,
   type BuildRecommendationInput,
 } from './recommendation-ranking.js';
 
@@ -363,6 +365,137 @@ describe('personal quality rotation', () => {
     for (const poor of base.candidates.slice(16, 20)) {
       expect(order.headIds).not.toContain(poor.id);
     }
+  });
+
+  it('prioritizes fresh & high-potential UCB sprouts in exploration slots and lifts newly graduated rising stars without inflating poor cards', () => {
+    // 1. Small-sample UCB anti-shrinkage lift: helps newly graduated good cards (>52), 0 lift for <=52 or high-n cards
+    const risingGraduated = ucbMatureQualityScore(
+      {
+        score: 66.8,
+        sampleSize: 8.4,
+        scoreSd: 26,
+        qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+      },
+      8
+    );
+    expect(risingGraduated).toBeGreaterThanOrEqual(70); // Can compete in >=70 top-tier slots!
+    expect(
+      ucbMatureQualityScore(
+        {
+          score: 74,
+          sampleSize: 32,
+          scoreSd: 21,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+        },
+        8
+      )
+    ).toBe(74); // Established >28 n_eff card gets 0 extra boost
+    expect(
+      ucbMatureQualityScore(
+        {
+          score: 46,
+          sampleSize: 8.5,
+          scoreSd: 26,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+        },
+        8
+      )
+    ).toBe(46); // Mediocre/bad card gets strictly 0 inflation
+
+    // 2. Exploration slot weighting: fresh sprout >> stagnant >30d cold card, and unattended/early-flop excluded
+    const freshSproutCandidate = {
+      id: '20000000-0000-4000-8000-000000000001',
+      tags: ['fresh'],
+      canExplore: true,
+      listedAtMs: now - 3 * day,
+    };
+    const stagnantColdCandidate = {
+      id: '20000000-0000-4000-8000-000000000002',
+      tags: ['old'],
+      canExplore: true,
+      listedAtMs: now - 65 * day,
+    };
+    const sproutWeight = explorationPriorityWeight(
+      freshSproutCandidate,
+      {
+        score: 68,
+        sampleSize: 3.5,
+        exposureNEff: 18,
+        qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+      },
+      now
+    );
+    const stagnantWeight = explorationPriorityWeight(
+      stagnantColdCandidate,
+      {
+        score: 48,
+        sampleSize: 0.6,
+        exposureNEff: 70,
+        qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+      },
+      now
+    );
+    expect(sproutWeight / stagnantWeight).toBeGreaterThan(30);
+
+    // 3. Full rotation simulation: 12 mature cards + 1 fresh sprout + 20 stagnant old cold cards + 1 unattended + 1 early flop
+    const base = input(35);
+    base.snapshot!.minSample = 8;
+    const sproutId = base.candidates[12]!.id;
+    const unattendedId = base.candidates[13]!.id;
+    const earlyFlopId = base.candidates[14]!.id;
+
+    base.candidates.forEach((c, idx) => {
+      if (idx < 12) {
+        base.snapshot!.scores.set(c.id, {
+          score: 76,
+          sampleSize: 20,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+        });
+      } else if (idx === 12) {
+        (c as { listedAtMs?: number }).listedAtMs = now - 2 * day;
+        base.snapshot!.scores.set(c.id, {
+          score: 69,
+          sampleSize: 4.2,
+          exposureNEff: 22,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+        });
+      } else if (idx === 13) {
+        (c as { listedAtMs?: number }).listedAtMs = now - 40 * day;
+        base.snapshot!.scores.set(c.id, {
+          score: 45,
+          sampleSize: 0,
+          exposureNEff: 210,
+          isUnattended: true,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+        });
+      } else if (idx === 14) {
+        (c as { listedAtMs?: number }).listedAtMs = now - 5 * day;
+        base.snapshot!.scores.set(c.id, {
+          score: 26,
+          sampleSize: 5.1,
+          exposureNEff: 30,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+        });
+      } else {
+        (c as { listedAtMs?: number }).listedAtMs = now - 75 * day;
+        base.snapshot!.scores.set(c.id, {
+          score: 49,
+          sampleSize: 0.4,
+          exposureNEff: 65,
+          qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+        });
+      }
+    });
+
+    let sproutHits = 0;
+    for (let seed = 1; seed <= 80; seed++) {
+      const order = buildRecommendationOrder({ ...base, seed });
+      expect(order.headIds).not.toContain(unattendedId);
+      expect(order.headIds).not.toContain(earlyFlopId);
+      if (order.headIds.includes(sproutId)) sproutHits += 1;
+    }
+    // Despite 20 competing stagnant old cards, the single fresh high-potential sprout captures the majority of batches!
+    expect(sproutHits).toBeGreaterThan(50);
   });
 });
 

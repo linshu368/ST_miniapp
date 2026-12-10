@@ -27,6 +27,9 @@ export interface CardScore {
   score: number;
   sampleSize: number;
   qualityVersion?: string;
+  exposureNEff?: number;
+  scoreSd?: number;
+  isUnattended?: boolean;
   trustedScore?: number;
   trustedSampleSize?: number;
   trustedAt?: number;
@@ -63,6 +66,9 @@ interface ScoreRow {
   character_id: string;
   n_c: number;
   n_eff: string | number | null;
+  exposure_n_eff: string | number | null;
+  score_sd: string | number | null;
+  is_unattended: boolean | null;
   score: string | number;
   min_users: number | null;
   quality_version: string | null;
@@ -100,7 +106,8 @@ export async function loadCharacterRankingScores(): Promise<RankingSnapshot | nu
 async function loadCharacterRankingScoresFresh(): Promise<RankingSnapshot | null> {
   try {
     const rows = await prisma.$queryRaw<ScoreRow[]>`
-      SELECT character_id, n_c, n_eff, score, min_users, quality_version,
+      SELECT character_id, n_c, n_eff, exposure_n_eff, score_sd, is_unattended,
+             score, min_users, quality_version,
              trusted_score, trusted_sample_size, trusted_at
       FROM features.lobby_ranking_scores
     `;
@@ -116,6 +123,9 @@ async function loadCharacterRankingScoresFresh(): Promise<RankingSnapshot | null
         score: Number(row.score),
         sampleSize: isV2 ? Number(row.n_eff ?? 0) : Number(row.n_c),
         qualityVersion: row.quality_version ?? undefined,
+        exposureNEff: isV2 && row.exposure_n_eff != null ? Number(row.exposure_n_eff) : undefined,
+        scoreSd: isV2 && row.score_sd != null ? Number(row.score_sd) : undefined,
+        isUnattended: isV2 ? row.is_unattended === true : undefined,
         trustedScore: isV2 || row.trusted_score == null ? undefined : Number(row.trusted_score),
         trustedSampleSize: isV2 ? undefined : (row.trusted_sample_size ?? undefined),
         trustedAt: isV2 || row.trusted_at == null ? undefined : new Date(row.trusted_at).getTime(),
