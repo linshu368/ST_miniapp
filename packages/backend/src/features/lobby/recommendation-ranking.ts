@@ -90,23 +90,37 @@ function rngFrom(seed: number) {
   };
 }
 
-function quality(stat: CardScore | undefined, minSample: number, now: number) {
-  if (stat?.qualityVersion !== QUALIFIED_QUALITY_VERSION) return null;
-  // Current mature evidence wins even if it is worse than the previous trusted observation.
-  if (stat.sampleSize >= minSample) {
-    return stat.trustedAt !== undefined && now - stat.trustedAt <= TRUSTED_MAX_AGE
-      ? stat.score
-      : null;
-  }
-  if (
-    stat.trustedScore !== undefined &&
-    stat.trustedAt !== undefined &&
-    now - stat.trustedAt <= TRUSTED_MAX_AGE
-  ) {
-    return stat.trustedScore;
-  }
-  return null;
+function roundToCents(value: number): number {
+  return Math.round(value * 100) / 100;
 }
+
+/**
+ * Resolves effective quality score for personalized rotation:
+ * - Mature current sample (n_c >= minSample): current score wins unconditionally.
+ * - Zero current sample (n_c === 0): keeps historical trustedScore during quiet periods (<= 90d).
+ * - Partial current sample (0 < n_c < minSample): blends down stale trustedScore proportionally
+ *   so degraded "zombie" high-score cards lose top/reliable priority immediately, while capping at
+ *   trustedScore so prior shrinkage toward 50 never inflates proven low-score cards.
+ */
+export function effectiveCardQuality(
+  stat: CardScore | undefined,
+  minSample: number,
+  now: number
+): number | null {
+  if (stat?.qualityVersion !== QUALIFIED_QUALITY_VERSION) return null;
+  if (stat.trustedAt === undefined || now - stat.trustedAt > TRUSTED_MAX_AGE) return null;
+  // Current mature evidence wins even if it is worse than the previous trusted observation.
+  if (stat.sampleSize >= minSample) return stat.score;
+  if (stat.trustedScore === undefined) return null;
+  if (stat.sampleSize > 0 && minSample > 0 && Number.isFinite(stat.score)) {
+    const weight = stat.sampleSize / minSample;
+    const blended = roundToCents(weight * stat.score + (1 - weight) * stat.trustedScore);
+    return Math.min(stat.trustedScore, blended);
+  }
+  return stat.trustedScore;
+}
+
+const quality = effectiveCardQuality;
 
 /** Full-tail order is captured once; only the first twelve are sampled. */
 export function buildRecommendationOrder(input: BuildRecommendationInput): RecommendationOrder {
