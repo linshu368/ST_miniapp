@@ -8,6 +8,7 @@ import {
   FIRST_TOKEN_RETRY_MESSAGE,
   type ChatMessage,
   type ChatMessageStatus,
+  type CreatorTestTurnOptions,
   type GetConversationData,
 } from '@miniapp/shared';
 import { useQueryClient } from '@tanstack/react-query';
@@ -97,6 +98,8 @@ interface UseConversationTurnOptions {
   onRestoreSendContent: (content: string) => void;
   /** 深度思考关着、这一轮却照样收到了思考过程（模型关不掉思考），每轮最多报一次 */
   onThinkingIgnored?: (modelId: string) => void;
+  /** 角色卡试聊：发送那一刻读一次（模型、自定义），随请求带上 */
+  creatorTest?: () => CreatorTestTurnOptions;
 }
 
 type PendingTurn = {
@@ -141,10 +144,13 @@ export function useConversationTurn({
   goBack,
   onRestoreSendContent,
   onThinkingIgnored,
+  creatorTest,
 }: UseConversationTurnOptions) {
   const router = useRouter();
   const thinkingIgnoredRef = useRef(onThinkingIgnored);
   thinkingIgnoredRef.current = onThinkingIgnored;
+  const creatorTestRef = useRef(creatorTest);
+  creatorTestRef.current = creatorTest;
   const queryClient = useQueryClient();
   const cancelMutation = useCancelConversationTurnMutation();
   const cancelTurn = cancelMutation.mutateAsync;
@@ -592,6 +598,7 @@ export function useConversationTurn({
           requestId,
           thinkingEnabled,
           content: input.content,
+          creatorTest: creatorTestRef.current?.(),
           signal: controller.signal,
           onDispatched: (url) => observation.dispatched(url, connectionVerifiedAgeMs()),
           onFirstDeltaReceived: () => {
