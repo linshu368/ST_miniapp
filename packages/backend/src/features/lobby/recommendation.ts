@@ -160,7 +160,7 @@ export async function getLobbyRecommendation(
     now,
     config,
     visibleIds: candidates.map((candidate) => candidate.id),
-    build: (exposures, recent) => {
+    build: (exposures, recent, history) => {
       const order = fixedForNewUser
         ? buildNewUserOrder(candidates, newUserOrderInput)
         : buildRecommendationOrder({
@@ -168,6 +168,9 @@ export async function getLobbyRecommendation(
             fallbackOrder,
             snapshot,
             exposures,
+            ...(history
+              ? { exposureCounts: history.exposureCounts, experienced: history.experienced }
+              : {}),
             recent,
             config,
             seed,
