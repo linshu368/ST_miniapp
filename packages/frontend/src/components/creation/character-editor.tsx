@@ -100,13 +100,7 @@ function CharacterEditor(props: EditorProps) {
     draft: model.draft,
     hasUnsavedChanges: !model.unchanged,
   });
-  const test = useEditorTestEntry({
-    characterId: props.character?.id,
-    draft: model.local.value.draft,
-    busy: model.busy,
-    flushLocal: model.local.flush,
-    focusMissing: model.focusMissing,
-  });
+  const test = useEditorTestEntry(model);
   if (!model.local.ready)
     return (
       <main className="mx-auto max-w-lg px-6 py-10 text-sm text-muted-foreground" role="status">

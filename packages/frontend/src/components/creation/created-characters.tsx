@@ -2,10 +2,11 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { BookOpen, LoaderCircle, MoreHorizontal, Pencil, Plus } from 'lucide-react';
+import { BookOpen, LoaderCircle, MessageCircle, MoreHorizontal, Pencil, Plus } from 'lucide-react';
 import type { CreatorCharacterSummary } from '@miniapp/shared';
 import { useCreatorCharactersQuery } from '@/lib/api/creator-characters';
 import { chatEntryPath } from '@/lib/chat-entry';
+import { creatorTestPath } from '@/components/creator-test/creator-test-paths';
 import {
   getCharacterDraftChangeState,
   listCharacterDrafts,
@@ -258,6 +259,17 @@ function CreatedCharacterCard({
         <h3 className="truncate px-3 pt-3 text-sm font-medium text-foreground">
           {card.name || '未命名角色'}
         </h3>
+      </Link>
+      {/* 点封面是正式聊天；试聊（不计数据、只开畅聊）从右上角进，用编辑页还没提交的内容 */}
+      <Link
+        href={creatorTestPath(card.id)}
+        aria-label={`试聊${card.name || '角色'}`}
+        className="absolute right-0 top-0 flex min-h-11 min-w-11 items-start justify-end p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      >
+        <span className="inline-flex items-center gap-1 rounded-md bg-black/60 px-2 py-1 text-[10px] text-white/90 backdrop-blur-sm">
+          <MessageCircle className="size-3" aria-hidden />
+          试聊
+        </span>
       </Link>
       {localDraft ? (
         <p className="mt-1 px-3 text-[11px] leading-5 text-primary">
