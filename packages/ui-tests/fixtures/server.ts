@@ -2,7 +2,7 @@ import { isPreviewGuest, previewGuest, productAuthFixture } from './product-auth
 import { createServer, type ServerResponse } from 'node:http';
 import { walletSpendingFixture } from './wallet-spending.js';
 import { plazaFeedFixture } from './plaza-feed.js';
-import type { InviteBindData } from '@miniapp/shared';
+import type { BioLinkStatusData, InviteBindData } from '@miniapp/shared';
 import { createChatFeedbackFixture } from './chat-feedback.js';
 import { createChatFolderFixture, makeFolderSessionSamples } from './chat-folders.js';
 import { createGrowthPromptFixture } from './growth-prompts.js';
@@ -1243,6 +1243,24 @@ export function createPreviewServer(apiPort: number, appPort: number) {
       }
       if (path === '/api/invite/entry-status' && method === 'GET') {
         ok(res, { entry_enabled: false, center_entered: true });
+        return;
+      }
+      if (path === '/api/bio-link/check' && method === 'POST') {
+        // 默认关闭：现有场景的「我的」页、充值页保持原样；简介挂链接的三态另加场景时再改这里。
+        ok(res, {
+          enabled: false,
+          state: 'unknown',
+          bio_text: '',
+          link: '',
+          bot_username: '',
+          daily_credits: 0,
+          monthly_credits: 0,
+          invite_free_chat_days: 0,
+          granted_credits: 0,
+          invite: { invited_count: 0, free_chat_days: 0 },
+          new_invite_rewards: { count: 0, free_chat_days: 0 },
+          tutorial: { ios: [], android: [] },
+        } satisfies BioLinkStatusData);
         return;
       }
       if (path === '/api/invite/bind' && method === 'POST') {

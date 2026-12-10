@@ -39,7 +39,7 @@
   - `billing.grant_bio_link_reward(uuid, date, integer)` 新：日期只许北京今天 ±1；`INSERT … ON CONFLICT DO NOTHING` → 首次才 `grant_bonus_credits(…,'bio_link_reward','bio_link_reward', row_id)` 并回填 `ledger_id`；返回 `(status granted|duplicated, credits, ledger_id)`。
   - `traffic.check_invite_chat_rounds_reward(uuid)`：只读，返回 `(status, relation_id, inviter_user_id, free_chat_days, total_round, threshold_rounds)`；status = `no_relation | duplicated | skipped | below_threshold | eligible`。规则读 `miniapp_invite_reward_rules` 的 `free_chat_days`，缺失视为 skipped（旧配置形状不会误发）。
   - `traffic.check_invite_first_paid_reward(uuid, text)`：只读，首付认定原样，返回 `(status, relation_id, inviter_user_id, free_chat_days)`。
-  - `traffic.grant_invite_reward(uuid, text, text, timestamptz)`：锁关系行 → 再读规则 → 写台账（去重键冲突即 duplicated）→ `features.grant_free_chat_manual(inviter, days*24, p_extend_from, 'invite', 'invite_reward:<log_id>')` → 插消息；返回 `(status, free_chat_hours, starts_at, ends_at)`。
+  - `traffic.grant_invite_reward(text, uuid, text, timestamptz)`：锁关系行 → 再读规则 → 写台账（去重键冲突即 duplicated）→ `features.grant_free_chat_manual(inviter, days*24, p_extend_from, 'invite', 'invite_reward:<log_id>')` → 插消息；返回 `(status, free_chat_hours, starts_at, ends_at)`。
   - `traffic.bind_invite`：去掉末尾的轮数检查。
   - `traffic.ensure_invite_code(uuid, boolean DEFAULT true)`：false 时不记首次进入。
   - `features.grant_free_chat_manual`：签名不变；加 `pg_advisory_xact_lock(hashtextextended('free_chat_grant:'||user_id,0))`，起点 = `max(now, p_extend_from, 该用户未结束 grant 的最大 ends_at)`。
@@ -120,7 +120,7 @@
 
 ### 3.2 拉新送畅聊
 
-- 3 轮：`settle.ts` 每轮结算后照旧调 `checkInviteChatRoundsReward(userId)`（移到 `lib/invite-rewards.ts`）→ check 返回 eligible → `readFreeChatCoveredUntil(inviter)` → `grant_invite_reward(relation, 'invitee_chat_rounds', invitee_id, coveredUntil)`。读顺延事实失败时 `p_extend_from = null`（数据库仍取已有 grant 的最大结束时间），奖励不丢。
+- 3 轮：`settle.ts` 每轮结算后照旧调 `checkInviteChatRoundsReward(userId)`（移到 `features/growth/invite-rewards.ts`）→ check 返回 eligible → `readFreeChatCoveredUntil(inviter)` → `grant_invite_reward(relation, 'invitee_chat_rounds', invitee_id, coveredUntil)`。读顺延事实失败时 `p_extend_from = null`（数据库仍取已有 grant 的最大结束时间），奖励不丢。
 - 绑定：`/api/invite/bind` 返回 `bound` 后补调一次同一助手（覆盖绑定前已满 3 轮的情况）。
 - 首付：支付入账后照旧调 `checkInviteFirstPaidReward` → 同上，事件键 = 订单号，规则 `invitee_first_paid`。
 - 并发：check 只读；去重键 + 关系行锁 + 用户级 grant 锁保证不重发、不重叠。

@@ -30,10 +30,8 @@
         "database.business.billing-payment",
         "shared.business.engagement-support-contracts",
         "backend.business.engagement-support",
-        "backend.business.growth",
         "frontend.business.engagement-support",
-        "frontend.business.profile-support",
-        "admin.business.managed-config"
+        "admin.business.operations"
       ]
     },
     "mobile_performance": {
@@ -81,7 +79,7 @@
         "复用 platform/observability/http.ts 的 HTTP 终态记录新路由",
         "新路由 request.log 记录 bio_link.check（结果摘要）",
         "Telegram getChat 走 clientFetch('bio_link.telegram','telegram') 外呼观测",
-        "lib/invite-rewards.ts 记录 invite.free_chat.granted / invite.free_chat.check_failed，替换原 payment.invite_reward.* 与 chathistory.invite_reward.*",
+        "features/growth/invite-rewards.ts 记录 invite.free_chat.granted / invite.free_chat.check_failed，替换原 payment.invite_reward.* 与 chathistory.invite_reward.*",
         "growth.prompts.read 加 bio_link_prompt 布尔；growth.prompt.event 沿用（prompt_kind=bio_link）"
       ],
       "events": [

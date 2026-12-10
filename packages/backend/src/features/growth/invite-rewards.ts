@@ -1,5 +1,5 @@
 /**
- * backend / lib / invite-rewards.ts
+ * backend / features / growth / invite-rewards.ts
  *
  * 拉新奖励挂点（2026-12-10 起送邀请人免费畅聊）：新人聊满 3 轮、新人首次付费。
  *
@@ -12,8 +12,8 @@
  */
 
 import type { FastifyBaseLogger } from 'fastify';
-import { readFreeChatCoveredUntil } from '../features/free-zone/covered-until.js';
-import { getDomainDb } from './supabase.js';
+import { getDomainDb } from '../../lib/supabase.js';
+import { readFreeChatCoveredUntil } from '../free-zone/covered-until.js';
 
 export interface InviteRewardLogger {
   biz: Pick<FastifyBaseLogger, 'info'>;

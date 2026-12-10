@@ -5,7 +5,7 @@
  * 设计依据：docs/裂变工程落地实施方案.md + docs/裂变阶段一实施计划.md。
  *
  * 数据侧全部收敛在 traffic 表与 SECURITY DEFINER RPC；
- * 本文件不做任何手动余额加减。2026-12-10 起拉新送邀请人免费畅聊，发放经 lib/invite-rewards.ts。
+ * 本文件不做任何手动余额加减。2026-12-10 起拉新送邀请人免费畅聊，发放经 features/growth/invite-rewards.ts。
  */
 
 import { FastifyInstance } from 'fastify';
@@ -27,7 +27,7 @@ import { getOrCreateDbUser, getOrCreateDbUserRecord } from '../lib/user.js';
 import { getDomainDb } from '../lib/supabase.js';
 import { fetchRuntimeConfigEntry } from '../platform/runtime-config.js';
 import { buildMiniappDeepLink } from '../lib/telegram-links.js';
-import { checkInviteChatRoundsReward } from '../lib/invite-rewards.js';
+import { checkInviteChatRoundsReward } from '../features/growth/invite-rewards.js';
 import { requestLogger } from '../lib/logger.js';
 
 const ENTRY_ENABLED_CONFIG_KEY = 'miniapp_invite_entry_enabled';

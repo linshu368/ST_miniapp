@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ rpc: vi.fn(), covered: vi.fn() }));
-vi.mock('./supabase.js', () => ({ getDomainDb: () => ({ rpc: mocks.rpc }) }));
-vi.mock('../features/free-zone/covered-until.js', () => ({
+vi.mock('../../lib/supabase.js', () => ({ getDomainDb: () => ({ rpc: mocks.rpc }) }));
+vi.mock('../free-zone/covered-until.js', () => ({
   readFreeChatCoveredUntil: mocks.covered,
 }));
 

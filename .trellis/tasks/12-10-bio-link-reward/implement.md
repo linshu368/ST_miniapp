@@ -4,7 +4,7 @@
 
 1. shared 契约：`api/bio-link.ts`（状态、请求、配置 zod）、`growth-prompts.ts` 加 `bio_link`、`invite.ts` 加畅聊字段与新规则类型；`pnpm --filter @miniapp/shared test && typecheck`。
 2. 迁移 `20261210_bio_link_reward.sql` + 基线 `fixtures/bio_link_reward_baseline.sql`（迁移前 9 个函数生产原文）+ `scripts/test-bio-link-reward-migration.sh`（postgres:17 容器）；更新 `migrations/README.md`、`docs/db/registry.yaml`。
-3. 后端：`features/bio-link/*`、`routes/bio-link.ts`（app.ts 注册）、`lib/invite-rewards.ts` 两段式、`settle.ts` 改调、`routes/invite.ts`（绑定后补判、统计加畅聊）、`free-zone/manual-extend.ts` 抽 `readFreeChatCoveredUntil`、`growth-prompts` + `prompt-rules` 加 `bio_link`、`telegram-links.ts` 短链；改动到的既有测试跟着改。
+3. 后端：`features/bio-link/*`、`routes/bio-link.ts`（app.ts 注册）、`features/growth/invite-rewards.ts` 两段式、`settle.ts` 改调、`routes/invite.ts`（绑定后补判、统计加畅聊）、`free-zone/manual-extend.ts` 抽 `readFreeChatCoveredUntil`、`growth-prompts` + `prompt-rules` 加 `bio_link`、`telegram-links.ts` 短链；改动到的既有测试跟着改。
 4. admin-client / admin / admin-cli：注册 `bio_link_config`、编辑器、邀请规则编辑器改天数、邀请记录显示畅聊。
 5. 前端：API hooks、sheet store、host、sheet、row、卡片、充值页弹窗拆分与按钮、邀请中心与角标改字。
 6. 文档：`docs/ARCHITECTURE.md` 邀请/简介段、模块 spec。

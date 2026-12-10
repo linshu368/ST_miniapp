@@ -23,7 +23,7 @@
 import type { FastifyBaseLogger } from 'fastify';
 import { GenerationObservationRepository } from '../../infrastructure/repositories/GenerationObservationRepository.js';
 import { getDomainDb } from '../../lib/supabase.js';
-import { checkInviteChatRoundsReward, inviteRewardLogger } from '../../lib/invite-rewards.js';
+import { checkInviteChatRoundsReward, inviteRewardLogger } from '../growth/invite-rewards.js';
 import {
   ConversationHistoryRepository,
   type LlmBillingSnapshot,
