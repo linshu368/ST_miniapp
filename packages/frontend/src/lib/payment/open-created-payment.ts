@@ -4,6 +4,8 @@ import type { CreatePaymentOrderData } from '@miniapp/shared';
 
 import { openPaymentUrl } from '@/lib/telegram';
 import { isTelegramHost } from '@/lib/auth/session';
+import { isAndroidNativeHost } from '@/lib/policy/runtime-surface';
+import { openAndroidExternalUrl } from '@/lib/native/capacitor-bridge';
 
 import { paymentOrderPagePath, persistPaymentOpen, readPaymentOpenUrl } from './open-storage';
 
@@ -25,29 +27,34 @@ export function openCreatedPayment(input: {
     payUrl: input.result.pay_url,
     returnTo: input.returnTo,
   });
+  const orderPath = paymentOrderPagePath(input.result.order.id, {
+    paymentStarted: true,
+    returnTo: input.returnTo,
+  });
+  if (isAndroidNativeHost()) {
+    // Android 壳保留主 WebView 在订单页，用 Chrome Custom Tabs / 系统浏览器拉起支付以支持 alipays:// 与 weixin://。
+    input.router.push(orderPath);
+    if (openFailureKind !== 'invalid_url') void openAndroidExternalUrl(input.result.pay_url);
+    return;
+  }
   if (!isTelegramHost() && openFailureKind !== 'invalid_url') {
-    const orderPath = paymentOrderPagePath(input.result.order.id, {
-      paymentStarted: true,
-      returnTo: input.returnTo,
-    });
     // Browser Back returns to the owned order, even when the provider loses its return redirect.
     window.history.pushState(null, '', orderPath);
     window.location.assign(input.result.pay_url);
     return;
   }
   if (openFailureKind !== 'invalid_url') openPaymentUrl(input.result.pay_url);
-  input.router.push(
-    paymentOrderPagePath(input.result.order.id, {
-      paymentStarted: true,
-      returnTo: input.returnTo,
-    })
-  );
+  input.router.push(orderPath);
 }
 
 /** 订单页"继续支付"复用已保存的外链。 */
 export function reopenStoredPayment(input: { orderId: string }): boolean {
   const payUrl = readPaymentOpenUrl(input.orderId);
   if (!payUrl) return false;
+  if (isAndroidNativeHost()) {
+    void openAndroidExternalUrl(payUrl);
+    return true;
+  }
   openPaymentUrl(payUrl);
   return true;
 }

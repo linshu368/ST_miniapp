@@ -10,6 +10,7 @@ import {
 
 const openLink = vi.fn();
 const isAvailable = vi.fn(() => true);
+const isTma = vi.fn(() => true);
 const openTelegramLink = vi.fn();
 const telegramLinkAvailable = vi.fn(() => true);
 const downloadFile = vi.fn<(url: string, fileName: string) => Promise<void>>();
@@ -42,7 +43,7 @@ vi.mock('@telegram-apps/sdk-react', () => ({
     enableVertical: () => enableSwipe(),
     unmount: () => swipeUnmount(),
   },
-  isTMA: () => true,
+  isTMA: () => isTma(),
   openLink: Object.assign((url: string) => openLink(url), { isAvailable: () => isAvailable() }),
   openTelegramLink: Object.assign((url: string) => openTelegramLink(url), {
     isAvailable: () => telegramLinkAvailable(),
@@ -59,6 +60,7 @@ function stubWindow() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  isTma.mockReturnValue(true);
   isAvailable.mockReturnValue(true);
   telegramLinkAvailable.mockReturnValue(true);
   downloadAvailable.mockReturnValue(true);
@@ -225,5 +227,23 @@ describe('requestTelegramFileDownload', () => {
     expect(downloadFile).toHaveBeenCalledExactlyOnceWith(url, fileName);
     expect(assign).not.toHaveBeenCalled();
     expect(openLink).not.toHaveBeenCalled();
+  });
+
+  it('opens file downloads via @capacitor/browser on Android native host', async () => {
+    isTma.mockReturnValue(false);
+    const open = vi.fn().mockResolvedValue(undefined);
+    const assign = vi.fn();
+    vi.stubGlobal('window', {
+      location: { origin: 'https://android.themijing.com', assign },
+      Capacitor: {
+        isNativePlatform: () => true,
+        getPlatform: () => 'android',
+        Plugins: { Browser: { open } },
+      },
+    });
+    await expect(requestTelegramFileDownload(url, fileName)).resolves.toBe(true);
+    expect(open).toHaveBeenCalledExactlyOnceWith({ url, presentationStyle: 'fullscreen' });
+    expect(downloadFile).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
   });
 });

@@ -4,6 +4,8 @@ import {
   EmailCodeRequestSchema,
   EmailPasswordSetSchema,
   EmailSigninSchema,
+  parseClientSurface,
+  type AndroidClientUpdateResponse,
   type ProductSession,
 } from '@miniapp/shared';
 
@@ -47,22 +49,78 @@ export function productAuthFixture(input: {
   scenario: string;
 }): boolean {
   const { req, res, path, method, body, scenario } = input;
-  if (!path.startsWith('/api/auth/') && path !== '/api/client-policy') return false;
+  if (
+    !path.startsWith('/api/auth/') &&
+    path !== '/api/client-policy' &&
+    path !== '/api/client-update/android'
+  )
+    return false;
   const send = (status: number, data: unknown) => {
     res.writeHead(status, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify(status < 400 ? { success: true, data } : { success: false, error: data })
     );
   };
+  if (path === '/api/client-update/android') {
+    if (scenario === 'android-update-error') {
+      send(500, { code: 'INTERNAL_ERROR', message: '预览模拟更新清单读取失败' });
+      return true;
+    }
+    const sha256 = 'c'.repeat(64);
+    if (scenario === 'android-shell-required') {
+      const payload: AndroidClientUpdateResponse = {
+        schema_version: 1,
+        enabled: true,
+        ota: null,
+        shell: {
+          latest_version: '2.1.0',
+          min_supported_version: '2.0.0',
+          sha256,
+          size_bytes: 7_200_000,
+          urls: ['https://dl.themijing.com/android/apk/prod/mijing-2.1.0.apk'],
+          release_notes: '请升级至最新版客户端以继续使用。',
+        },
+      };
+      send(200, payload);
+      return true;
+    }
+    if (scenario === 'android-shell-optional') {
+      const payload: AndroidClientUpdateResponse = {
+        schema_version: 1,
+        enabled: true,
+        ota: null,
+        shell: {
+          latest_version: '1.2.0',
+          min_supported_version: '1.0.0',
+          sha256,
+          size_bytes: 7_100_000,
+          urls: ['https://dl.themijing.com/android/apk/prod/mijing-1.2.0.apk'],
+          release_notes: '优化启动速度与离线提示体验。',
+        },
+      };
+      send(200, payload);
+      return true;
+    }
+    const disabled: AndroidClientUpdateResponse = {
+      schema_version: 1,
+      enabled: false,
+      ota: null,
+      shell: null,
+    };
+    send(200, disabled);
+    return true;
+  }
   if (path === '/api/client-policy') {
-    const surface = req.url?.includes('surface=telegram') ? 'telegram' : 'web';
+    const querySurface = new URL(req.url ?? path, 'http://127.0.0.1').searchParams.get('surface');
+    const surface = parseClientSurface(querySurface) ?? 'web';
+    const isStandalone = surface === 'web' || surface === 'android';
     const isCustomPolicy = scenario === 'web-policy-custom';
     send(200, {
-      schema_version: 1,
-      revision: isCustomPolicy ? 'fixture-custom' : 'fixture',
+      schema_version: 2,
+      revision: isCustomPolicy ? 'fixture-custom' : `fixture-${surface}`,
       surface,
-      authentication: { email: surface === 'web', telegram: surface === 'telegram' },
-      web_checkout: true,
+      authentication: { email: isStandalone, telegram: surface === 'telegram' },
+      web_checkout: isStandalone,
       telegram_identity_required: ['community', 'invite', 'bot'],
       navigation: isCustomPolicy
         ? {
@@ -86,10 +144,10 @@ export function productAuthFixture(input: {
           }
         : {},
       features: {
-        'auth.email': { state: surface === 'web' ? 'enabled' : 'hidden' },
+        'auth.email': { state: isStandalone ? 'enabled' : 'hidden' },
         'auth.telegram': { state: surface === 'telegram' ? 'enabled' : 'hidden' },
         'payment.checkout': { state: 'enabled' },
-        'profile.account_switch': { state: surface === 'web' ? 'enabled' : 'hidden' },
+        'profile.account_switch': { state: isStandalone ? 'enabled' : 'hidden' },
         'profile.community': { state: 'enabled' },
         'profile.invite': { state: 'enabled' },
         'novels.entry': { state: isCustomPolicy ? 'hidden' : 'enabled' },
@@ -105,16 +163,17 @@ export function productAuthFixture(input: {
   if (path === '/api/auth/session') {
     const second = req.headers.cookie?.includes('preview_account=second');
     const loggedIn = req.headers.cookie?.includes('preview_account=');
-    if (scenario.startsWith('web-auth') && !loggedIn && isPreviewGuest(req))
-      send(200, guestSession());
-    else if (scenario.startsWith('web-auth') && !loggedIn)
+    const standaloneAuthScenario =
+      scenario.startsWith('web-auth') || scenario.startsWith('android-');
+    if (standaloneAuthScenario && !loggedIn && isPreviewGuest(req)) send(200, guestSession());
+    else if (standaloneAuthScenario && !loggedIn)
       send(401, { code: 'UNAUTHORIZED', message: '请登录' });
     else
       send(200, {
         userId: second
           ? '70000000-0000-4000-8000-000000000002'
           : '70000000-0000-4000-8000-000000000001',
-        method: scenario.startsWith('web-auth') ? 'email' : 'telegram',
+        method: standaloneAuthScenario ? 'email' : 'telegram',
         displayName: '预览用户',
         expiresAt: null,
       } satisfies ProductSession);

@@ -3,7 +3,7 @@
   "name": "android-capacitor-app",
   "title": "Android 应用壳与自托管 OTA / 云打包发布",
   "description": "基于 Capacitor 轻量原生壳、Cloudflare R2 自托管 OTA 热更新与 GitHub Actions 云打包/云证书，交付 com.mijing.app（秘境）侧载 Android 应用，并全链路兼容多端策略、同站 Cookie、支付回跳与可观测归因",
-  "status": "planning",
+  "status": "in_progress",
   "dev_type": "feature",
   "scope": "cross-layer",
   "package": "frontend",
@@ -89,13 +89,13 @@
       "mode": "required",
       "scope": [
         "Android 客户端全链路请求标识（X-Client-Surface: android）与 ALS/Pino/ops.llm_calls 按端归因",
-        "新增 GET /api/client-update/android 版本清单下发与降级路径",
+        "新增 GET /api/client-update/android 版本清单下发与降级路径，及 POST /api/internal/client-update/android/ota CI 自动发布路径",
         "新增 POST /api/payment/orders（android 分流）与 GET /api/payment/return/android 安全回跳页",
         "前端 Faro/Sentry 写入 surface=android 与 OTA 异常受控上报"
       ],
       "integration_points": [
         "复用 packages/backend/src/platform/observability/http.ts 的 HTTP 终态与 http-business.ts / product-auth.ts 的 client_surface ALS 绑定",
-        "扩展 packages/backend/src/routes/client-update.ts 通过 observation.emit 输出 client_update.read 摘要与配置降级 warn",
+        "扩展 packages/backend/src/routes/client-update.ts 通过 observation.emit 输出 client_update.read / client_update.ota_publish 摘要与配置降级/发布失败日志",
         "扩展 packages/backend/src/routes/payment-callbacks.ts 在 /api/payment/return/android 输出 payment.return.android 摘要",
         "前端复用 client.ts / env-tags.ts / grafana-schema.ts / sentry/initialize.ts，OTA 异常仅上报受控错误事件"
       ],
@@ -130,6 +130,20 @@
           "fields": ["outcome", "stage", "has_ota", "has_shell", "request_id", "trace_id"]
         },
         {
+          "event": "client_update.ota_publish",
+          "operation": "client_update.android.ota_publish",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed"],
+          "fields": [
+            "outcome",
+            "stage",
+            "public_error_code",
+            "config_version",
+            "request_id",
+            "trace_id"
+          ]
+        },
+        {
           "event": "payment.return.android",
           "operation": "payment.return_redirect",
           "levels": ["info", "warn"],
@@ -139,16 +153,17 @@
       ],
       "failure_paths": [
         "android_client_update_config 缺失、数据库读取超时或 Zod 校验失败时记录 { err } warn，降级返回 enabled=false 不阻断 App 启动",
+        "POST /api/internal/client-update/android/ota 未配置 ANDROID_OTA_PUBLISH_SECRET 时 fail-closed 返回 503，密钥不匹配返回 401，入参非法返回 400，数据库写入失败记录 { err } 返回 500",
         "POST /api/payment/orders 在 surface=android 且 ANDROID_PAYMENT_ENABLED 未就绪时返回 503 PAYMENT_DISABLED 并保留一次 HTTP 终态",
         "GET /api/payment/return/android 收到非法 order_id 时拒绝拼接原值、记 rejected 摘要并降级跳转 mijing://payment-return",
         "客户端 OTA 下载超时（15s）、SHA-256 校验失败或 10s 未就绪回滚时上报受控 Sentry 事件，后端不引入无限重试",
         "HTTP 连接中断保留一次 interrupted 终态"
       ],
       "correlation": "全链路沿用请求 X-Client-Surface: android、ALS 上下文与 request_id/trace_id/span_id（响应头 X-Request-Id/X-Trace-Id），并与 ops.llm_calls.client_surface 保持同口径",
-      "redaction": "仅允许低基数状态、版本号、布尔标记、耗时、合法 order_id 与链路 ID；严禁输出 IMEI、Android ID、手机号、Cookie、token、initData、证书口令、完整配置正文、原始查询串或完整支付 URL；原始异常统一经 { err } 安全投影",
+      "redaction": "仅允许低基数状态、版本号、布尔标记、耗时、合法 order_id 与链路 ID；严禁输出 IMEI、Android ID、手机号、Cookie、token、initData、证书口令、ANDROID_OTA_PUBLISH_SECRET、完整配置正文、原始查询串或完整支付 URL；原始异常统一经 { err } 安全投影",
       "alerting": "沿用既有 HTTP 告警等级与默认关闭策略，不新增日志存储或独立告警规则；告警投递失败不影响业务响应",
       "verification": [
-        "运行 pnpm lint:backend-logging 与 Backend 路由测试，核验 /api/client-update/android 的 200/304/降级 warn、/api/payment/return/android 的合法/非法 order_id 及敏感字段零输出",
+        "运行 pnpm lint:backend-logging 与 Backend 路由测试，核验 /api/client-update/android 的 200/304/降级 warn、/api/internal/client-update/android/ota 的 503/401/400/200、/api/payment/return/android 的合法/非法 order_id 及敏感字段零输出",
         "运行 python .trellis/scripts/logging_planning_gate.py --task .trellis/tasks/12-08-android-capacitor-app",
         "正式包内部真机验收阶段在 Railway 核验 client_surface=android 日志、Supabase 核验 ops.llm_calls.client_surface='android'、Sentry/Faro 核验 surface=android 维度"
       ]

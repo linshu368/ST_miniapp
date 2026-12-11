@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 # Keep aligned with CLIENT_SURFACES in packages/shared/src/api/client-policy.ts.
-ACTIVE_SURFACES = ("telegram", "web")
+ACTIVE_SURFACES = ("telegram", "web", "android")
 PLAN_FILES = {"task.json", "prd.md", "design.md", "implement.md", "task.md"}
 ALLOWED_SCOPES = {"shared_all", "per_surface_diff", "single_surface"}
 ALLOWED_SURFACE_DECISIONS = {"enabled", "hidden", "disabled", "redirect", "placeholder"}

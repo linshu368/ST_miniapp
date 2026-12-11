@@ -1,0 +1,217 @@
+import Fastify from 'fastify';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ANDROID_CLIENT_UPDATE_CONFIG_KEY } from '@miniapp/shared';
+
+const mocks = vi.hoisted(() => ({
+  fetchRuntimeConfigEntry: vi.fn(),
+  getAndroidPaymentConfig: vi.fn(),
+  getAndroidOtaPublishSecret: vi.fn(),
+  getWebPaymentConfig: vi.fn(),
+  getProductAuthConfig: vi.fn(),
+  publishAndroidOtaRelease: vi.fn(),
+}));
+
+vi.mock('../platform/runtime-config.js', () => ({
+  fetchRuntimeConfigEntry: mocks.fetchRuntimeConfigEntry,
+  getAndroidPaymentConfig: mocks.getAndroidPaymentConfig,
+  getAndroidOtaPublishSecret: mocks.getAndroidOtaPublishSecret,
+  getWebPaymentConfig: mocks.getWebPaymentConfig,
+  getProductAuthConfig: mocks.getProductAuthConfig,
+}));
+vi.mock('../features/client-update/publish-android-ota.js', () => ({
+  publishAndroidOtaRelease: mocks.publishAndroidOtaRelease,
+}));
+vi.mock('../features/product-auth/oidc.js', () => ({
+  oidcConfig: () => null,
+}));
+
+import clientPolicyRoutes from './client-policy.js';
+import clientUpdateRoutes from './client-update.js';
+import { registerPaymentCallbacks } from './payment-callbacks.js';
+
+const VALID_SHA256 = 'b'.repeat(64);
+
+describe('Android client policy, update manifest, and payment return routes', () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('resolves android client-policy with email enabled, telegram hidden, and payment gated by android config', async () => {
+    mocks.getProductAuthConfig.mockReturnValue({
+      emailEnabled: true,
+      origins: ['https://android.themijing.com'],
+      webOrigin: 'https://web.themijing.com',
+    });
+    mocks.getWebPaymentConfig.mockReturnValue(null);
+    mocks.getAndroidPaymentConfig.mockReturnValue(null);
+
+    const app = Fastify();
+    await app.register(clientPolicyRoutes);
+
+    const resDisabled = await app.inject({
+      method: 'GET',
+      url: '/api/client-policy?surface=android&schema_version=2',
+    });
+    expect(resDisabled.statusCode).toBe(200);
+    const body = resDisabled.json().data;
+    expect(body.surface).toBe('android');
+    expect(body.features['auth.email'].state).toBe('enabled');
+    expect(body.features['auth.telegram'].state).toBe('hidden');
+    expect(body.features['payment.checkout'].state).toBe('disabled');
+  });
+
+  it('serves android update manifest with ETag/304 and degrades safely on invalid config or DB failure', async () => {
+    const app = Fastify();
+    await app.register(clientUpdateRoutes);
+
+    mocks.fetchRuntimeConfigEntry.mockResolvedValueOnce({
+      version: 3,
+      textValue: null,
+      value: {
+        enabled: true,
+        ota: {
+          bundle_version: '2026.12.09.1',
+          min_shell_version: '1.0.0',
+          sha256: VALID_SHA256,
+          size_bytes: 1_234_567,
+          urls: ['https://dl.themijing.com/android/ota/prod/2026.12.09.1.zip'],
+          mandatory: false,
+          release_notes: '体验优化',
+        },
+        shell: null,
+      },
+    });
+
+    const first = await app.inject({ method: 'GET', url: '/api/client-update/android' });
+    expect(first.statusCode).toBe(200);
+    expect(mocks.fetchRuntimeConfigEntry).toHaveBeenCalledWith(ANDROID_CLIENT_UPDATE_CONFIG_KEY);
+    expect(first.headers['cache-control']).toBe('public, max-age=60, must-revalidate');
+    const etag = first.headers.etag as string;
+    expect(etag).toBeTruthy();
+    expect(first.json().data.enabled).toBe(true);
+
+    mocks.fetchRuntimeConfigEntry.mockResolvedValueOnce({
+      version: 3,
+      textValue: null,
+      value: {
+        enabled: true,
+        ota: {
+          bundle_version: '2026.12.09.1',
+          min_shell_version: '1.0.0',
+          sha256: VALID_SHA256,
+          size_bytes: 1_234_567,
+          urls: ['https://dl.themijing.com/android/ota/prod/2026.12.09.1.zip'],
+          mandatory: false,
+          release_notes: '体验优化',
+        },
+        shell: null,
+      },
+    });
+    const notModified = await app.inject({
+      method: 'GET',
+      url: '/api/client-update/android',
+      headers: { 'if-none-match': etag },
+    });
+    expect(notModified.statusCode).toBe(304);
+
+    mocks.fetchRuntimeConfigEntry.mockRejectedValueOnce(new Error('db_timeout'));
+    const degraded = await app.inject({ method: 'GET', url: '/api/client-update/android' });
+    expect(degraded.statusCode).toBe(200);
+    expect(degraded.json().data).toEqual({
+      schema_version: 1,
+      enabled: false,
+      ota: null,
+      shell: null,
+    });
+  });
+
+  it('renders safe deep-link HTML for /api/payment/return/android and strips unsafe order_id', async () => {
+    const app = Fastify();
+    registerPaymentCallbacks(app, {
+      orders: {} as never,
+      gateway: { configured: false } as never,
+    });
+
+    const okRes = await app.inject({
+      method: 'GET',
+      url: '/api/payment/return/android?order_id=ord_20261209_abc',
+    });
+    expect(okRes.statusCode).toBe(200);
+    expect(okRes.headers['cache-control']).toBe('no-store');
+    expect(okRes.headers['content-security-policy']).toContain("default-src 'none'");
+    expect(okRes.body).toContain('mijing://payment-return?order_id=ord_20261209_abc');
+
+    const badRes = await app.inject({
+      method: 'GET',
+      url: '/api/payment/return/android?order_id=%22%3E%3Cscript%3Ealert(1)%3C/script%3E',
+    });
+    expect(badRes.statusCode).toBe(200);
+    expect(badRes.body).toContain('href="mijing://payment-return"');
+    expect(badRes.body).not.toContain('alert(1)');
+  });
+
+  it('guards /api/internal/client-update/android/ota with shared secret and publishes valid OTA payloads', async () => {
+    const app = Fastify();
+    await app.register(clientUpdateRoutes);
+    const validPayload = {
+      ota: {
+        bundle_version: '2026.12.10.1-abcdef1',
+        min_shell_version: '1.0.0',
+        sha256: VALID_SHA256,
+        size_bytes: 1_500_000,
+        urls: ['https://dl.themijing.com/android/ota/prod/2026.12.10.1-abcdef1.zip'],
+        mandatory: false,
+        release_notes: '自动同步',
+      },
+      preserve_disabled: true,
+    };
+
+    mocks.getAndroidOtaPublishSecret.mockReturnValueOnce(null);
+    const unconfigured = await app.inject({
+      method: 'POST',
+      url: '/api/internal/client-update/android/ota',
+      payload: validPayload,
+    });
+    expect(unconfigured.statusCode).toBe(503);
+
+    const secret = 's'.repeat(40);
+    mocks.getAndroidOtaPublishSecret.mockReturnValue(secret);
+
+    const unauthorized = await app.inject({
+      method: 'POST',
+      url: '/api/internal/client-update/android/ota',
+      headers: { authorization: 'Bearer wrong-secret' },
+      payload: validPayload,
+    });
+    expect(unauthorized.statusCode).toBe(401);
+
+    const invalid = await app.inject({
+      method: 'POST',
+      url: '/api/internal/client-update/android/ota',
+      headers: { authorization: `Bearer ${secret}` },
+      payload: { ota: { bundle_version: '' } },
+    });
+    expect(invalid.statusCode).toBe(400);
+
+    mocks.publishAndroidOtaRelease.mockResolvedValueOnce({
+      version: 4,
+      enabled: true,
+      bundle_version: validPayload.ota.bundle_version,
+      skipped: false,
+    });
+    const okRes = await app.inject({
+      method: 'POST',
+      url: '/api/internal/client-update/android/ota',
+      headers: { authorization: `Bearer ${secret}` },
+      payload: validPayload,
+    });
+    expect(okRes.statusCode).toBe(200);
+    expect(okRes.json().data).toEqual({
+      version: 4,
+      enabled: true,
+      bundle_version: validPayload.ota.bundle_version,
+      skipped: false,
+    });
+    expect(mocks.publishAndroidOtaRelease).toHaveBeenCalledTimes(1);
+  });
+});

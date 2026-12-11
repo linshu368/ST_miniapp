@@ -3,6 +3,7 @@ import type { DramaPlaybackTiming } from './drama-timing';
 import type { DramaMediaEvent, DramaMediaState } from '@miniapp/shared';
 import { observeDramaLongTasks, observeDramaResources } from './drama-resources';
 import { getMetricDimensions } from './env-tags';
+import { detectRuntimeClientSurface } from '@/lib/policy/runtime-surface';
 import {
   dramaCdnAttributes,
   isEngineeringTelemetryEnabled,
@@ -107,7 +108,12 @@ export function observeDramaMedia(
     try {
       return { ...getMetricDimensions() };
     } catch {
-      return { net_type: 'unknown', tg_platform: 'unknown', surface: 'telegram', os: 'unknown' };
+      return {
+        net_type: 'unknown',
+        tg_platform: 'unknown',
+        surface: detectRuntimeClientSurface(),
+        os: 'unknown',
+      };
     }
   };
   const settleQuality = (now: number) => {

@@ -14,7 +14,7 @@ import { untilAborted } from '../lib/abort.js';
 import { prisma } from '../lib/db.js';
 import { z } from 'zod';
 import { config } from './config.js';
-import { productOrigins, webPaymentPreset } from './web-config-validation.js';
+import { androidPaymentPreset, productOrigins, webPaymentPreset } from './web-config-validation.js';
 
 /** Product credentials have a separate, exact origin allowlist from the Admin UI. */
 export function getProductAuthConfig() {
@@ -31,12 +31,18 @@ export function getProductAuthConfig() {
     webPaymentEnabled: process.env.WEB_PAYMENT_ENABLED === 'true',
     webPaymentReturn: process.env.WEB_PAYMENT_RETURN_URL || '',
     webOrigin: process.env.WEB_ORIGIN || '',
+    androidPaymentEnabled: process.env.ANDROID_PAYMENT_ENABLED === 'true',
+    androidPaymentReturn: process.env.ANDROID_PAYMENT_RETURN_URL || '',
   };
 }
 
-export function getWebPaymentConfig() {
-  return webPaymentPreset(getProductAuthConfig());
-}
+export const getWebPaymentConfig = () => webPaymentPreset(getProductAuthConfig());
+export const getAndroidPaymentConfig = () => androidPaymentPreset(getProductAuthConfig());
+/** CI 自动发布 Android OTA 内部共享密钥；至少 32 字符，未配置或过短按 fail-closed 视为禁用。 */
+export const getAndroidOtaPublishSecret = (): string | null => {
+  const secret = process.env.ANDROID_OTA_PUBLISH_SECRET?.trim() || '';
+  return secret.length >= 32 ? secret : null;
+};
 
 /** Plaza reuses the existing drama account/signing material; OAuth is never a runtime credential. */
 export function getVideoStreamConfig() {

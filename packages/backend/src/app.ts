@@ -83,6 +83,7 @@ import voiceRoutes from './routes/voice.js';
 import walletRoutes from './routes/wallet.js';
 import productAuthRoutes from './routes/product-auth.js';
 import clientPolicyRoutes from './routes/client-policy.js';
+import clientUpdateRoutes from './routes/client-update.js';
 import { startProductAuthCleanup } from './features/product-auth/cleanup.js';
 
 export async function buildApp() {
@@ -173,6 +174,7 @@ export async function buildApp() {
 async function registerApplicationRoutes(app: Awaited<ReturnType<typeof Fastify>>) {
   await app.register(productAuthRoutes);
   await app.register(clientPolicyRoutes);
+  await app.register(clientUpdateRoutes);
   await app.register(characterRoutes);
   await app.register(publicCreatorRoutes);
   await app.register(lobbyRecommendationRoutes);

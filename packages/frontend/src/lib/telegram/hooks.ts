@@ -15,6 +15,8 @@ import {
   openTelegramLink,
   swipeBehavior,
 } from '@telegram-apps/sdk-react';
+import { openAndroidExternalUrl } from '@/lib/native/capacitor-bridge';
+import { isAndroidNativeHost } from '@/lib/policy/runtime-surface';
 
 export {
   useSignal,
@@ -189,6 +191,11 @@ export function useHaptic(): {
 export function openExternalUrl(url: string): void {
   if (typeof window === 'undefined') return;
 
+  if (isAndroidNativeHost()) {
+    void openAndroidExternalUrl(url);
+    return;
+  }
+
   try {
     if (openLink.isAvailable()) {
       openLink(url);
@@ -201,13 +208,16 @@ export function openExternalUrl(url: string): void {
   window.location.assign(url);
 }
 
-/** 请求 Telegram 客户端展示原生文件下载确认框；旧版客户端由调用方展示不支持提示。 */
+/** 请求客户端文件下载：Telegram 走原生下载框；Android 走 @capacitor/browser 唤起系统浏览器下载；Web 走隐藏锚点下载。 */
 export async function requestTelegramFileDownload(url: string, fileName: string): Promise<boolean> {
   if (typeof window === 'undefined') return false;
 
   if (!isTMA()) {
     const parsed = new URL(url, window.location.origin);
     if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return false;
+    if (isAndroidNativeHost()) {
+      return openAndroidExternalUrl(parsed.toString());
+    }
     const anchor = document.createElement('a');
     anchor.href = parsed.toString();
     anchor.download = fileName;
@@ -222,7 +232,7 @@ export async function requestTelegramFileDownload(url: string, fileName: string)
   return true;
 }
 
-/** 在 Telegram 内打开 t.me 链接；失败时不离开 MiniApp，由调用方展示复制兜底。 */
+/** 在 Telegram 内打开 t.me 链接；Android 经 @capacitor/browser 唤起系统处理；失败时不离开 MiniApp。 */
 export function openTelegramCommunity(url: string): boolean {
   if (typeof window === 'undefined') return false;
   try {
@@ -235,6 +245,10 @@ export function openTelegramCommunity(url: string): boolean {
         parsed.password
       )
         return false;
+      if (isAndroidNativeHost()) {
+        void openAndroidExternalUrl(parsed.toString());
+        return true;
+      }
       const opened = window.open(parsed.toString(), '_blank');
       if (opened) opened.opener = null;
       return Boolean(opened);

@@ -9,6 +9,7 @@
 export * from './api/envelope';
 export * from './api/auth';
 export * from './api/client-policy';
+export * from './api/client-update';
 export * from './api/characters';
 export * from './api/favorites';
 export * from './api/character-social';

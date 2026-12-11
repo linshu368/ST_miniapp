@@ -55,8 +55,12 @@ yunyinghoutai_wenjian/
 .env*
 !packages/admin/.env.example
 
-# Standalone Web build
+# Standalone Web / Android SPA builds & signing keystores (never commit)
 packages/frontend/dist-web/
+packages/frontend/dist-android/
+*.jks
+*.keystore
+*.p12
 
 # Offline Auth email previews contain only synthetic samples.
 /output/auth-email/

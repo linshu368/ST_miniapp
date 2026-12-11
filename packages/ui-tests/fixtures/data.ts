@@ -61,6 +61,21 @@ export const scenarios = {
     description: '3 项底栏 + /dramas 重定向 + /creation 占位页的本地端策略验收场景',
     path: '/characters',
   },
+  'android-shell-required': {
+    label: 'Android 壳强制升级',
+    description: '模拟 min_supported_version 高于当前壳版本，弹出不可关闭的强制升级弹窗',
+    path: '/characters',
+  },
+  'android-shell-optional': {
+    label: 'Android 壳可选更新',
+    description: '模拟 latest_version 高于当前壳版本，弹出可关闭并在 24h 内不再重复的提示',
+    path: '/characters',
+  },
+  'android-update-error': {
+    label: 'Android 更新接口异常静默降级',
+    description: '模拟 /api/client-update/android 返回 500，验证不阻塞首屏与游客体验',
+    path: '/characters',
+  },
   'spending-video': {
     label: '视频消费与退款明细',
     description: '同一虚构任务的预扣和原路退回，核对正负号、通用/专项与只读余额',

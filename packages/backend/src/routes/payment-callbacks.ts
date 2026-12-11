@@ -34,6 +34,29 @@ export function registerPaymentCallbacks(
         : '/profile/orders?payment=returned';
     return reply.code(303).redirect(new URL(path, config.webOrigin).toString());
   });
+  // @frontend-ready: true — Android 侧载 APK 支付回跳页，仅唤回应用到订单页，不在此处结算订单。
+  app.get('/api/payment/return/android', async (request, reply) => {
+    const log = requestLogger(request.log, 'payment');
+    reply.header('Cache-Control', 'no-store');
+    reply.header('Referrer-Policy', 'no-referrer');
+    reply.header(
+      'Content-Security-Policy',
+      "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
+    );
+    const query = request.query as { order_id?: unknown; out_trade_no?: unknown };
+    const candidate = query.order_id ?? query.out_trade_no;
+    const safeOrderId =
+      typeof candidate === 'string' && isSafePaymentOrderId(candidate) ? candidate : null;
+    const deepLink = safeOrderId
+      ? `mijing://payment-return?order_id=${encodeURIComponent(safeOrderId)}`
+      : 'mijing://payment-return';
+    const outcome = safeOrderId ? 'succeeded' : 'rejected';
+    log.biz[safeOrderId ? 'info' : 'warn'](
+      { event: 'payment.return.android', outcome, orderId: safeOrderId },
+      'Android 支付回跳页访问'
+    );
+    return reply.type('text/html; charset=utf-8').send(renderAndroidReturnHtml(deepLink));
+  });
   // @frontend-ready: false -- provider GET callback; no user session, verified MD5 and order identity.
   app.get('/api/payment/notify/ttzf', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
@@ -103,6 +126,35 @@ export function registerPaymentCallbacks(
 
 function isSafePaymentOrderId(value: string | undefined): value is string {
   return Boolean(value && value.length <= 200 && /^[A-Za-z0-9_-]+$/.test(value));
+}
+
+/** 仅接受已经严格编码的 mijing:// Deep Link，绝不拼接原始用户输入。 */
+function renderAndroidReturnHtml(deepLink: string): string {
+  const escapedAttr = deepLink.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+  const safeJson = JSON.stringify(deepLink);
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>正在返回秘境</title>
+  <style>
+    body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#1d181c;color:#f5eff3;font-family:system-ui,-apple-system,sans-serif;text-align:center;padding:24px}
+    .card{max-width:340px;width:100%}
+    h1{font-size:18px;margin:0 0 10px;font-weight:600}
+    p{font-size:14px;color:#b8aeb5;margin:0 0 24px;line-height:1.5}
+    a{display:inline-block;padding:12px 28px;border-radius:999px;background:#e55a8f;color:#fff;text-decoration:none;font-size:15px;font-weight:600}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>支付已完成，正在返回秘境</h1>
+    <p>若未自动跳转，请点击下方按钮手动返回应用查看订单状态。</p>
+    <a href="${escapedAttr}">返回秘境</a>
+  </div>
+  <script>window.location.replace(${safeJson});</script>
+</body>
+</html>`;
 }
 
 let telegramBotUsernamePromise: Promise<string | null> | null = null;

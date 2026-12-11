@@ -1,5 +1,7 @@
 # ST_miniapp
 
+2026-12-09 Android 应用壳与自托管 OTA（本地候选）：新增 `packages/android`（Capacitor 7，`com.mijing.app` / `秘境`），`CLIENT_SURFACES` 纳入 `'android'` 并强化 Trellis 三端门禁；前端统一 `runtime-surface.ts`、扩展 `build:android`（`dist-android`）与运行时原生桥接/OTA 更新器；Backend 新增 `GET /api/client-update/android`、`POST /api/internal/client-update/android/ota`（由 `ANDROID_OTA_PUBLISH_SECRET` 保护的 CI 原子发布入口）、`POST /api/payment/orders` android 分流与 `GET /api/payment/return/android`，新增单文件迁移 `20261209_android_client_update_config.sql` 并同步 `admin-client` / `pnpm admin`；新增 3 条 GitHub Actions 云证书/OTA/APK 流水线，其中 `android-ota-publish.yml` 在前端/shared 合并 `main` 后自动构建上传 R2 并同步更新 `android_client_update_config.ota`（保留 `shell` 与人工止血开关），实现 Telegram/Web/Android 三端自动更新。线上生产域 `https://api.themijing.com` 与 R2 `https://dl.themijing.com` 已就绪，代码迁移/部署与真机验收尚未执行，见 [packages/android/README.md](packages/android/README.md)。
+
 2026-12-04 Web 游客先聊 5 轮（第二步，本地候选）：开始对话的注册抽屉多「先以游客身份聊聊」，游客全角色合计 5 轮、固定免费模型，第 6 句弹注册，注册后聊天接到账号并自动发出被拦的那句；需先跑迁移 `20261205_web_guest_chat.sql`，见 [说明](docs/web-h5-release.md#游客先聊-5-轮第二步2026-12-04-规划)。
 
 2026-12-04 Web 游客先逛 + 邮箱验证码登录（本地候选）：没登录也能看公开内容，实际操作弹登录抽屉；新老用户统一邮箱 + 6 位验证码，密码改到「我的」里设置（至少 6 位、字母数字都要有）；旧的填密码注册/找回接口已删除。上线前须先改生产 Supabase 邮件模板与 OTP/密码设置，见 [说明](docs/web-h5-release.md#游客先逛--邮箱验证码登录2026-12-04)。

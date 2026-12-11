@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { ProductSession } from '@miniapp/shared';
 import { getRawInitData } from '@/lib/telegram/auth';
 import { parseTelegramUser } from '@/lib/telegram/user';
+import { isAndroidNativeHost } from '@/lib/policy/runtime-surface';
 
 interface AuthState {
   session: ProductSession | null;
@@ -14,12 +15,13 @@ interface AuthState {
 }
 
 /**
- * 仅独立 Web 构建（Vite 注入 NEXT_PUBLIC_APP_SURFACE=web）允许游客态。
+ * 仅独立 SPA 构建（Web / Android 壳）允许游客态。
  * Telegram MiniApp 宿主（app.themijing.com）未挂载 Web LoginSheetHost，
- * 绝不能因 initData 丢失被误判为 Web 游客。
+ * 绝不能因 initData 丢失被误判为游客。
  */
 export function isWebGuestSurface(): boolean {
-  return process.env.NEXT_PUBLIC_APP_SURFACE === 'web';
+  const surface = process.env.NEXT_PUBLIC_APP_SURFACE;
+  return surface === 'web' || surface === 'android' || isAndroidNativeHost();
 }
 
 /** No credentials are stored here or in browser storage. Cookie ownership is server-side. */

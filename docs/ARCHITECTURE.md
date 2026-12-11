@@ -1,5 +1,7 @@
 # ST_miniAPP 架构说明
 
+2026-12-09 Android 应用壳与自托管 OTA（本地候选）：新增独立壳包 `packages/android`（`@miniapp/android`，仅构建期消费 `packages/frontend/dist-android`，不触发 Vercel 构建），统一以生产正式包发布（虚拟 Origin `https://android.themijing.com` 与生产 API `https://api.themijing.com` 同站复用 `__Host-st_session`）。`CLIENT_SURFACES` 扩展 `'android'` 并同步 Trellis 三端门禁（纳入 CI 校验）；Backend 新增 `/api/client-update/android`、`POST /api/internal/client-update/android/ota`（共享密钥 `ANDROID_OTA_PUBLISH_SECRET` 鉴权、事务原子更新 `ota` 且保留 `shell` 与人工禁用开关）与 `/api/payment/return/android`，复用 `app_core.runtime_config` 单托管 key `android_client_update_config`（新增迁移 `20261209_android_client_update_config.sql`，未远端执行）及 `admin-client` / `pnpm admin`；云端签名与发包经 `.github/workflows/android-{cert-init,ota-publish,apk-build}.yml` 上传至 R2 `https://dl.themijing.com/android/{ota|apk}/prod/...`，且前端/shared 合并 `main` 时由 `android-ota-publish.yml` 自动同步生产 OTA 实现三端联动更新。详情见 [packages/android/README.md](../packages/android/README.md)。
+
 2026-11-29 注册表单发布补充：独立Web已部署 `88f841e3`（`dpl_CndiFofaGzpsoKzizE3wc7XLpU2D`），覆盖下文仅部署旧源码的历史状态。注册/找回单页验证码与60秒重发已进入线上资源；Backend兼容端点已在线。TEST Auth保持官方Resend SMTP，由现有工具同步13模板、Site URL至新站根并保留旧/Admin白名单。真实收件、OTP及账号Cookie未签收，见 [发布记录](web-h5-release.md#注册验证码表单发布2026-11-29)。
 
 2026-11-29 同站域名完成状态：浏览器stmini.new.tg → API api.stmini.new.tg → 原Railway pr-1273；API由Railway托管TLS，域名所有权与证书实测均通过。Web部署dpl_8udFLWwfN9ywHYTQurkBqb9y1B5R复用原5f7b2b03源码，仅切公开API构建变量，不包含本地后续功能。匿名会话/CORS与预检已验证，真实账号Cookie及业务流程仍待验收，见 [运行说明](web-h5-release.md#stmininewtg-自定义域名候选)。

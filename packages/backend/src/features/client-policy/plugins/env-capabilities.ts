@@ -1,4 +1,8 @@
-import { getProductAuthConfig, getWebPaymentConfig } from '../../../platform/runtime-config.js';
+import {
+  getAndroidPaymentConfig,
+  getProductAuthConfig,
+  getWebPaymentConfig,
+} from '../../../platform/runtime-config.js';
 import { config } from '../../../platform/config.js';
 import { oidcConfig } from '../../product-auth/oidc.js';
 import type { PolicyPlugin } from './types.js';
@@ -7,10 +11,21 @@ import type { PolicyPlugin } from './types.js';
 export const envCapabilitiesPlugin: PolicyPlugin = (policy, ctx) => {
   const auth = getProductAuthConfig();
   const webCheckoutReady = Boolean(getWebPaymentConfig());
-  const emailReady = ctx.surface === 'web' && auth.emailEnabled;
-  const telegramReady = ctx.surface === 'telegram' || Boolean(oidcConfig());
+  const androidCheckoutReady = Boolean(getAndroidPaymentConfig());
+  const isStandalone = ctx.surface === 'web' || ctx.surface === 'android';
+  const emailReady = isStandalone && auth.emailEnabled;
+  const telegramReady =
+    ctx.surface === 'telegram' ||
+    (ctx.surface === 'web' && Boolean(oidcConfig())) ||
+    (ctx.surface === 'android' &&
+      policy.features['auth.telegram'].state === 'enabled' &&
+      Boolean(oidcConfig()));
   const checkoutReady =
-    ctx.surface === 'web' ? config.payment.enabled && webCheckoutReady : config.payment.enabled;
+    ctx.surface === 'web'
+      ? config.payment.enabled && webCheckoutReady
+      : ctx.surface === 'android'
+        ? config.payment.enabled && androidCheckoutReady
+        : config.payment.enabled;
 
   return {
     ...policy,
@@ -18,7 +33,7 @@ export const envCapabilitiesPlugin: PolicyPlugin = (policy, ctx) => {
       email: emailReady,
       telegram: telegramReady,
     },
-    web_checkout: webCheckoutReady,
+    web_checkout: ctx.surface === 'android' ? androidCheckoutReady : webCheckoutReady,
     features: {
       ...policy.features,
       'auth.email': emailReady ? { state: 'enabled' } : { state: 'hidden' },

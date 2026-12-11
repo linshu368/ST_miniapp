@@ -22,6 +22,8 @@ import { bindFirstTokenReportRecovery } from '@/lib/api/first-token-reports';
 import '@/lib/sentry/initialize';
 import '@/app/globals.css';
 import { readBrowserLandingPath } from '@/lib/landing-route';
+import { detectRuntimeClientSurface } from '@/lib/policy/runtime-surface';
+import { AndroidShellHost } from '@/components/native/android-shell-host';
 
 const GrowthPrompts = lazy(() =>
   import('@/components/growth/growth-prompt-host').then((module) => ({
@@ -124,12 +126,14 @@ function App() {
           <AgeGateHost />
           <BusinessEffects />
           <LoginSheetHost />
+          <AndroidShellHost />
         </ProductAuthGate>
       </ErrorBoundary>
     </QueryClientProvider>
   );
 }
 
-document.documentElement.dataset.surface = 'web';
+document.documentElement.dataset.surface =
+  detectRuntimeClientSurface() === 'android' ? 'android' : 'web';
 ensureEntryPhaseWatching();
 createRoot(document.getElementById('root')!).render(<App />);

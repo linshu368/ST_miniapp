@@ -39,8 +39,9 @@ import {
 } from '../infrastructure/repositories/MiniappPaymentOrderRepository.js';
 import { EpayPaymentGateway } from '../infrastructure/payment/EpayPaymentGateway.js';
 import { registerPaymentCallbacks } from './payment-callbacks.js';
-import { getWebPaymentConfig } from '../platform/runtime-config.js';
+import { getAndroidPaymentConfig, getWebPaymentConfig } from '../platform/runtime-config.js';
 import { isProductSessionUser } from '../features/product-auth/types.js';
+import { resolveRequestClientSurface } from '../platform/observability/http-business.js';
 
 const PAYMENT_STATUSES: PaymentOrderStatus[] = ['pending', 'completed', 'expired', 'failed'];
 const PAYMENT_TYPES: PaymentType[] = ['alipay', 'wxpay'];
@@ -149,20 +150,11 @@ function registerCreate(
             )
           );
       }
-      let checkout = recharge;
-      if (isProductSessionUser(request.user)) {
-        const web = getWebPaymentConfig();
-        if (!web)
-          return reply
-            .status(503)
-            .send(fail('PAYMENT_DISABLED', '网页支付暂未开放，已有订单可继续查询'));
-        checkout = new RechargeUseCase(
-          orders,
-          new EpayPaymentGateway({ returnUrl: web.returnUrl }),
-          orders
-        );
+      const checkoutResult = resolveSurfaceCheckout(request, orders, recharge);
+      if ('disabledMessage' in checkoutResult) {
+        return reply.status(503).send(fail('PAYMENT_DISABLED', checkoutResult.disabledMessage));
       }
-      const data = await checkout.createOrder({
+      const data = await checkoutResult.checkout.createOrder({
         userId: dbUser.id,
         planId: body.plan_id,
         paymentType: body.payment_type,
@@ -308,4 +300,36 @@ function describeUrlHost(value: string): string {
   } catch {
     return 'invalid';
   }
+}
+
+/** 独立 Web / Android 端按各自回跳配置隔离建单网关，未就绪时统一 fail-closed 返回 503。 */
+function resolveSurfaceCheckout(
+  request: FastifyRequest,
+  orders: MiniappPaymentOrderRepository,
+  defaultRecharge: RechargeUseCase
+): { checkout: RechargeUseCase } | { disabledMessage: string } {
+  if (!request.user || !isProductSessionUser(request.user)) {
+    return { checkout: defaultRecharge };
+  }
+  const surface = resolveRequestClientSurface(request);
+  if (surface === 'android') {
+    const android = getAndroidPaymentConfig();
+    if (!android) return { disabledMessage: '客户端支付暂未开放，已有订单可继续查询' };
+    return {
+      checkout: new RechargeUseCase(
+        orders,
+        new EpayPaymentGateway({ returnUrl: android.returnUrl }),
+        orders
+      ),
+    };
+  }
+  const web = getWebPaymentConfig();
+  if (!web) return { disabledMessage: '网页支付暂未开放，已有订单可继续查询' };
+  return {
+    checkout: new RechargeUseCase(
+      orders,
+      new EpayPaymentGateway({ returnUrl: web.returnUrl }),
+      orders
+    ),
+  };
 }
