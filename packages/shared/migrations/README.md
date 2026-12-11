@@ -1,3 +1,13 @@
+# 2026-12-11 删除已关实验 exp_new_user_bonus 的数据库钩子（本地 PG17 验证，生产函数原文已核对）
+
+`20261211_remove_new_user_bonus_hooks.sql`：
+
+- `billing.grant_new_user_signup_bonus(uuid)`、`features.claim_daily_checkin(uuid)` 去掉 `analytics.resolve_experiment_config(..., 'exp_new_user_bonus', true)` 钩子。实验已关（`enabled=false`），钩子恒返回 NULL；删除后注册送币按 `miniapp_new_user_signup_bonus_credits`（默认 600）、新手签到按 `miniapp_checkin_new_user_credits`（默认 60），流水 metadata 与签到返回不变。
+- 属主、权限、search_path、SECURITY DEFINER 不变。执行前核对两个函数现行原文 md5（旧生产原文或本迁移新文本），否则拒绝执行；TEST 与生产原文一致（2026-12-11 只读核对）。
+- **执行：TEST → 生产，与应用发布顺序无关。**
+
+验证：`bash scripts/test-remove-new-user-bonus-hooks-migration.sh`（底座 = 生产表结构 + 7 个函数原文，md5 与生产一致；同一组场景迁移前后各跑一遍：注册送币与重复调用只发一次、新手/老用户/VIP 签到、同日重复签到拒绝、实验关闭但有历史分组的用户，金额、钱包、流水与返回完全一致；属主/权限不变；缺配置走默认 600/60；重跑无变化；原文不符拒绝执行）。回滚见文件头。
+
 # 2026-12-11 剥离幕间进入归因（本地 PG17 验证，生产函数原文已核对）
 
 `20261211_strip_mujian_entry.sql`：
