@@ -38,9 +38,9 @@ export function getWebPaymentConfig() {
   return webPaymentPreset(getProductAuthConfig());
 }
 
-/** Plaza reuses the existing drama account/signing material; OAuth is never a runtime credential. */
+/** Plaza Stream account + signing material; OAuth is never a runtime credential. */
 export function getVideoStreamConfig() {
-  const signing = getDramaStreamSigningConfig();
+  const signing = getStreamSigningConfig();
   const { accountId, apiToken } = getCloudflareManagementConfig();
   if (
     !signing ||
@@ -78,82 +78,6 @@ import {
   type RelayProvider,
 } from '@miniapp/shared';
 import { normalizeRelayBaseUrl } from './relay-provider-urls.js';
-export interface DramaPlaybackCdnConfig {
-  tokenKey: string;
-  sourceOrigin: string;
-  cdnOrigin: string;
-  pathPrefix: '/preview-test' | '/production';
-}
-
-export function getDramaExperimentConfig() {
-  const id = process.env.DRAMA_CDN_EXPERIMENT_ID;
-  const key = process.env.DRAMA_CDN_EXPERIMENT_KEY;
-  if (!id && !key) return null;
-  if (!id || !/^[a-zA-Z0-9_-]{1,64}$/.test(id) || !key || key.length < 32) {
-    // Emergency shutdown must still restore Supabase even if the experiment configuration broke.
-    if (process.env.DRAMA_CDN_ENABLED !== 'true') return null;
-    throw new Error('drama_experiment_config_invalid');
-  }
-  return {
-    id,
-    key,
-    environment: config.database.target,
-    enabled: process.env.DRAMA_CDN_ENABLED === 'true',
-  };
-}
-
-/** Production requires its own explicit origin configuration; TEST remains isolated. */
-export function getDramaPlaybackCdnConfig(): DramaPlaybackCdnConfig | null {
-  if (process.env.DRAMA_CDN_ENABLED !== 'true') return null;
-  const production = config.database.target === 'production';
-  const name = process.env.RAILWAY_ENVIRONMENT_NAME;
-  if (production ? name !== 'production' : name !== 'pr-525') return null;
-  const expected = production
-    ? 'https://wbtsfzozlmurljvglhpn.supabase.co'
-    : 'https://zoqelpfhurwehlvypryl.supabase.co';
-  const tokenKey = process.env.DRAMA_CDN_TOKEN_KEY;
-  const candidate =
-    process.env.DRAMA_CDN_BASE_URL || (production ? '' : 'https://stminiappvid20261028.b-cdn.net');
-  let origin: URL;
-  try {
-    origin = new URL(candidate);
-  } catch {
-    throw new Error('drama_cdn_config_invalid');
-  }
-  if (
-    !tokenKey ||
-    (production && (tokenKey.length < 32 || !getDramaExperimentConfig())) ||
-    process.env.DEV_AUTH_BYPASS === '1' ||
-    process.env.MOCK_AUTH === '1' ||
-    config.supabase.url !== expected ||
-    origin.protocol !== 'https:' ||
-    origin.username ||
-    origin.password ||
-    origin.pathname !== '/' ||
-    origin.search ||
-    origin.hash ||
-    !origin.hostname.endsWith('.b-cdn.net') ||
-    origin.port ||
-    (production && origin.hostname === 'stminiappvid20261028.b-cdn.net')
-  )
-    throw new Error('drama_cdn_config_invalid');
-  return {
-    tokenKey,
-    sourceOrigin: expected,
-    cdnOrigin: origin.origin,
-    pathPrefix: production ? '/production' : '/preview-test',
-  };
-}
-
-/** 短剧计时日志里标注的环境与服务端版本，供 Railway 日志导出后按 release 分窗对比。 */
-export function getDramaTimingLogContext() {
-  const candidate = process.env.RAILWAY_GIT_COMMIT_SHA || process.env.SENTRY_RELEASE || 'unknown';
-  return {
-    environment: config.database.target,
-    release: /^[a-zA-Z0-9_.-]{1,128}$/.test(candidate) ? candidate : 'unknown',
-  };
-}
-
 export interface LlmProviderRuntimeConfig {
   baseUrl: string;
   apiKey: string;
@@ -408,57 +332,11 @@ export function clearRuntimeConfigInflightReads(): void {
   pendingReadBatch = null;
 }
 
-const streamManifestSchema = z
-  .object({
-    environment: z.enum(['test', 'production']),
-    videos: z
-      .array(
-        z
-          .object({
-            dramaId: z.string().uuid(),
-            videoId: z.string().uuid(),
-            uid: z.string().regex(/^[a-f0-9]{32}$/),
-          })
-          .strict()
-      )
-      .length(30),
-  })
-  .strict();
-
-export function getDramaStreamConfig(retainIdentity = false) {
-  if (
-    !retainIdentity &&
-    (process.env.DRAMA_STREAM_ENABLED !== 'true' || process.env.DRAMA_CDN_ENABLED === 'true')
-  )
-    return null;
-  try {
-    const manifest = streamManifestSchema.parse(
-      JSON.parse(process.env.DRAMA_STREAM_MANIFEST || '')
-    );
-    const id = process.env.DRAMA_STREAM_EXPERIMENT_ID || '';
-    const key = process.env.DRAMA_STREAM_EXPERIMENT_KEY || '';
-    if (
-      manifest.environment !== config.database.target ||
-      !/^[a-zA-Z0-9_-]{1,64}$/.test(id) ||
-      key.length < 32 ||
-      new Set(manifest.videos.map((v) => v.dramaId)).size !== 30 ||
-      new Set(manifest.videos.map((v) => v.videoId)).size !== 30 ||
-      new Set(manifest.videos.map((v) => v.uid)).size !== 30
-    )
-      return null;
-    // A valid catalog still owns these videos when the signing credentials are unavailable.
-    const signing = getDramaStreamSigningConfig();
-    return { ...manifest, id, key, signing };
-  } catch {
-    return null;
-  }
-}
-
 /**
- * Signing material for videos whose Stream UID comes from the database (migrated library).
- * Independent of the A/B experiment: no manifest, no enrollment. Invalid or absent => null.
+ * Cloudflare Stream 签名播放凭据（影像广场视频用）。环境变量沿用短剧时期的 DRAMA_STREAM_* 名字，
+ * Railway 上已配置，改名要同步改部署变量，暂不动。无效或缺失返回 null。
  */
-export function getDramaStreamSigningConfig() {
+export function getStreamSigningConfig() {
   const host = process.env.DRAMA_STREAM_HOST || '';
   const keyId = process.env.DRAMA_STREAM_KEY_ID || '';
   const privateKey = process.env.DRAMA_STREAM_PRIVATE_KEY || '';
@@ -469,19 +347,6 @@ export function getDramaStreamSigningConfig() {
   )
     return null;
   return { host, keyId, privateKey };
-}
-
-/** 短剧总开关：只有显式 'true' 才注册短剧相关路由；默认关闭，避免漏配环境变量时短剧意外上线。 */
-export function isDramaEnabled() {
-  return process.env.DRAMA_ENABLED === 'true';
-}
-
-/**
- * Migration phase switch. Default (unset or anything but 'false') keeps legacy Supabase videos playable.
- * 'false' ends the legacy library: only dramas whose every video is a ready Stream video are listed.
- */
-export function isDramaLegacySupabaseEnabled() {
-  return process.env.DRAMA_LEGACY_SUPABASE_ENABLED !== 'false';
 }
 
 /** Registered Mujian origin only; no Vercel wildcard or user-controlled hostname. */

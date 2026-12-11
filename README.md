@@ -152,7 +152,7 @@ pnpm dev:admin
 
 移动端页面预览使用 `pnpm preview:ui`，场景入口 `http://127.0.0.1:3121`。固定浏览器验收用 `pnpm test:ui --grep @profile`（或 `@roleplay` / `@chat` / `@image`）按组运行。首次安装、手机尺寸、报告及新增场景方法见 [移动端验收说明](packages/ui-tests/README.md)。该环境使用虚构数据，正式发布仍遵循既有质量检查。
 
-按功能的固定验收分组（`@chat`、`@creator`、`@drama` 等）见 [移动端验收说明](packages/ui-tests/README.md)；数据库隔离验证脚本统一放在 `scripts/test-*.sh`，用法见各脚本头部注释。
+按功能的固定验收分组（`@chat`、`@creator` 等）见 [移动端验收说明](packages/ui-tests/README.md)；数据库隔离验证脚本统一放在 `scripts/test-*.sh`，用法见各脚本头部注释。
 
 ```bash
 pnpm typecheck
@@ -212,11 +212,11 @@ Surplus Intelligence 的官方默认 API 为 `https://api.surplusintelligence.ai
 
 开发 bypass（如 `MOCK_AUTH`、`DEV_AUTH_BYPASS`）禁止在 production 启用。
 
-视频创作使用 `VIDEO_PLAZA_WORKER_ENABLED`、`VIDEO_PLAZA_*`，复用短剧 `DRAMA_STREAM_HOST/KEY_ID/PRIVATE_KEY` 与同账户管理凭证。新交付不依赖FFmpeg，FFmpeg仅供离线素材工具。Stream迁移、配置及恢复见[操作说明](docs/video-plaza-stream.md)，本地实现不代表TEST数据库或生产已切换。
+视频创作使用 `VIDEO_PLAZA_WORKER_ENABLED`、`VIDEO_PLAZA_*`，使用 `DRAMA_STREAM_HOST/KEY_ID/PRIVATE_KEY`（短剧时期的变量名，沿用未改）与同账户管理凭证。新交付不依赖FFmpeg，FFmpeg仅供离线素材工具。Stream迁移、配置及恢复见[操作说明](docs/video-plaza-stream.md)，本地实现不代表TEST数据库或生产已切换。
 
 ### Frontend
 
-主要包括 `NEXT_PUBLIC_API_URL`、`NEXT_PUBLIC_DEFAULT_USER_AVATAR_URL`、`NEXT_PUBLIC_SENTRY_DSN`、`NEXT_PUBLIC_SENTRY_ENVIRONMENT`；可选 `NEXT_PUBLIC_DRAMA_STREAM_ORIGIN`（短剧 Stream 播放域名，仅用于 preconnect，本地不配不影响功能）；可选 `NEXT_PUBLIC_DRAMA_IOS_HLSJS`（设为 `true` 时，iOS 短剧播放在设备支持 `ManagedMediaSource` 时改用 hls.js 低档起播；未设置或非 `true` 默认关闭，走现有原生 HLS）。仓库当前有本地 `.env.local`，不得把其中值复制到文档或日志；新增变量应补安全的 example 模板。
+主要包括 `NEXT_PUBLIC_API_URL`、`NEXT_PUBLIC_DEFAULT_USER_AVATAR_URL`、`NEXT_PUBLIC_SENTRY_DSN`、`NEXT_PUBLIC_SENTRY_ENVIRONMENT`。仓库当前有本地 `.env.local`，不得把其中值复制到文档或日志；新增变量应补安全的 example 模板。
 
 ### Admin
 
@@ -289,8 +289,8 @@ Vercel 两个项目（Frontend/Admin）都配置了 Ignored Build Step，命令�
 
 - [系统架构](docs/ARCHITECTURE.md)
 - [首 token 兜底、数据口径与人工观察](docs/first-token-fallback.md)
-- [Grafana 看板说明](docs/grafana/README.md)：经营核心 `st-model-overview`，工程看板 `st-engineering-pages/roleplay/drama/backend`（首字与兜底在 roleplay）
-- [短剧播放耗时排查](docs/drama-playback-timing.md) · [短剧 CDN 对照发布](ops/drama-cdn-rollout.md)
+- [Grafana 看板说明](docs/grafana/README.md)：经营核心 `st-model-overview`，工程看板 `st-engineering-pages/roleplay/backend`（首字与兜底在 roleplay）
+- [短剧下线归档与恢复](docs/archive/drama.md)
 - [MiniApp 开屏性能](docs/miniapp-startup-performance.md)
 - [数据库迁移目录与发布顺序](packages/shared/migrations/README.md)
 - [Railway 运维](ops/railway/README.md)
@@ -301,8 +301,6 @@ Vercel 两个项目（Frontend/Admin）都配置了 Ignored Build Step，命令�
 - [Admin spec](.trellis/spec/admin/app/index.md)
 - [Shared spec](.trellis/spec/shared/contracts/index.md)
 - [Supabase spec](.trellis/spec/database/supabase/index.md)
-
-短剧推荐列表置顶环境清单中的 30 部剧。所有账号播放清单指定单集时使用 Cloudflare Stream，播放其他单集时使用 Supabase。配置、重试与验收见[短剧播放来源](docs/drama-stream-ab.md)。iPhone 真机操作见[点播采样工具](scripts/ios-drama-sampler/README.md)。
 
 ### VIP 混合奖励（2026-11-05）
 
@@ -318,8 +316,8 @@ Vercel 两个项目（Frontend/Admin）都配置了 Ignored Build Step，命令�
 
 回复点踩通过独立鉴权接口保存到 `experience.chat_reply_feedback`，空原因可提交，固定回复/编辑版本去重并保留当轮快照。只在面板打开时读取，不进入生成、计费或角色评分链路，无运营页面。迁移顺序、权限和批量分析口径见 [聊天回复反馈](docs/chat-reply-feedback.md)。
 
-### 幕间入口与归因（本地接入）
+### 幕间入口与归因
 
-幕间复用短剧 API；两端进入事实、精准 CORS 来源、迁移与本地验收见 [幕间接入说明](docs/mujian-integration.md)。新增迁移与应用发布分开，未执行线上迁移或部署。
+幕间独立站的进入归因（`/api/growth/mujian-entry`）、两端进入事实与精准 CORS 来源见 [幕间接入说明](docs/mujian-integration.md)。幕间目录与播放依赖的短剧接口已于 2026-12-11 随短剧代码删除，恢复方式见 [短剧归档](docs/archive/drama.md)。
 
 支付自动对账（2026-11-19 本地候选）：创建超过 8 小时的订单不再自动查单；窗口内到期后累计 3 次明确待支付也停查，失败不计次数。两个任务共用 `billing.payment_reconcile_jobs`，逐单可重试上游失败为 warn，每轮输出数值汇总；资金/配置/数据库故障仍为 error。验签回调与用户主动查单继续恢复晚付订单。先单独验证并执行 `20261119_payment_reconcile_stop_policy.sql`，再部署两个任务；源码完成不代表生产生效。发布与恢复见 [迁移说明](packages/shared/migrations/README.md)。

@@ -16,9 +16,9 @@
 | 路由                                                                | 文件与职责                                                                                                                                                 |
 | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/`                                                                 | Cookie-conditioned internal rewrite to static `/chats` or `/characters`; launch capture then native History canonicalization, no document redirect         |
-| `/watch`                                                            | `(main)/watch/page.tsx`，短剧沉浸视频流，底栏第一位「放映」                                                                                                |
+| `/watch`                                                            | `(main)/watch/page.tsx`，短剧已下线，重定向到 `/dramas` 占位页                                                                                             |
 | `/characters`                                                       | `(main)/characters/page.tsx`，角色模块「发现」；角色 gallery 与搜索排序（接着聊入口在对话页）                                                              |
-| `/dramas` / `/dramas/[id]`                                          | 双列剧场/追剧库与本剧专注播放、选集                                                                                                                        |
+| `/dramas` / `/dramas/[id]`                                          | 短剧已下线（2026-12-11 删码）：`/dramas` 显示「好戏筹备中」占位，`/dramas/[id]` 重定向到占位页                                                             |
 | `/chats`                                                            | `(main)/chats/page.tsx` 壳 + `components/conversations/`；对话页：有对话记录用户的冷启动落地页，跨角色历史、分组标签、按角色归拢、搜索、管理（多选）与翻页 |
 | `/create`                                                           | 影像广场入口；图片/视频混排、筛选与创作，视频目录未发布时隐藏                                                                                              |
 | `/profile`                                                          | 我的页、余额/签到、VIP 入口、设置、社区入口                                                                                                                |

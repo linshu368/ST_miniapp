@@ -13,7 +13,6 @@
 - [迁移、发布与回滚](./migrations-and-rollbacks.md)
 - [安全、RLS 与授权](./security-rls-and-grants.md)
 - [MCP 采集与文档维护](./introspection-and-documentation.md)
-- [短剧目录与时间契约](./drama-catalog.md)：剧级 AI 回退、首次上架排序和 TEST 补录／上传交接
 - [测试库结构参考](./test-database-reference.md)（当前等待 Supabase MCP 连接）
 
 ## 证据标签
@@ -45,4 +44,4 @@
 
 验证 SQL 语法、幂等性、事务与锁、权限/RLS、跨 schema 依赖、测试库执行前后 shape、回滚与观察。将环境、命令、结果和差异记录到任务，禁止只写“执行成功”。
 
-幕间新增归因事实的对象归属、跨域依赖、资格依据、RLS、迁移与恢复见 [本地接入说明](../../../../docs/mujian-integration.md)（MIGRATION，未线上执行）。
+幕间归因事实的对象归属、跨域依赖、资格依据、RLS、迁移与恢复见 [幕间接入说明](../../../../docs/mujian-integration.md)。

@@ -135,29 +135,6 @@ try {
       attributes: attrs,
     });
   }
-  const quality = [
-    { playing_ms: '18000', rebuffer_ms: '2000', tg_platform: 'ios', net_type: '4g' },
-    { playing_ms: '10000', rebuffer_ms: '0', tg_platform: 'ios', net_type: '4g' },
-    { playing_ms: '5000', rebuffer_ms: '5000', tg_platform: 'android', net_type: '3g' },
-    { playing_ms: '1000', rebuffer_ms: '0' }, // Old/missing dimensions must survive All.
-    { playing_ms: '999' }, // Incomplete pair must not enter either side of the ratio.
-    { playing_ms: '999', rebuffer_ms: 'invalid' },
-  ];
-  for (const sample of quality) {
-    events.push({
-      name: 'st_drama_playback_window',
-      timestamp,
-      domain: 'st.engineering',
-      attributes: {
-        schema_version: '1',
-        measurement_version: 'engineering_v1',
-        source_measurement_version: 'drama_playback_v1',
-        stage: 'playback',
-        route: '/',
-        ...sample,
-      },
-    });
-  }
   const response = await fetch(`http://127.0.0.1:${faroPort}/collect`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -168,217 +145,6 @@ try {
     }),
   });
   assert.equal(response.status, 202, `Faro receiver: ${response.status} ${await response.text()}`);
-  const cdnEvents = [];
-  const cdnMeasurements = [];
-  const cdnAttributes = (group, extra = {}) => ({
-    schema_version: '1',
-    measurement_version: 'engineering_v1',
-    source_measurement_version: 'drama_v3',
-    route: '/dramas/:id',
-    stage: 'startup',
-    report_kind: 'playback',
-    playback_mode: 'cover',
-    cache: 'fetch',
-    first_frame_method: 'video_frame_callback',
-    tg_platform: 'ios',
-    net_type: '4g',
-    cdn_experiment: 'synthetic-ab',
-    cdn_group: group,
-    cdn_provider: group,
-    cdn_reason: 'assigned',
-    ...extra,
-  });
-  const startupSamples = [
-    ['bunny', 'playing', 1000, 'within_5s'],
-    ['bunny', 'playing', 5000, 'within_5s'],
-    ['bunny', 'playing', 5000.1, 'over_5s'],
-    ['bunny', 'error', 100, 'not_started'],
-    ['bunny', 'left', 200, 'not_started'],
-    ['bunny', 'background', 100, 'background'],
-    ['bunny', 'playing', undefined, 'unmeasured'],
-    ['bunny', 'playing', 2000, 'within_5s', { cdn_provider: 'supabase', cdn_reason: 'disabled' }],
-    ['bunny', 'playing', 10, 'within_5s', { playback_mode: 'retry' }],
-    ['supabase', 'playing', 1000, 'within_5s'],
-    ['supabase', 'playing', 10000, 'over_5s'],
-    ['supabase', 'unplayable', 100, 'not_started'],
-    [
-      'unknown',
-      'error',
-      100,
-      'not_started',
-      { cdn_experiment: 'unknown', cdn_provider: 'unknown' },
-    ],
-    ['bunny', 'error', 100, 'not_started', { cdn_experiment: 'synthetic-failed' }],
-  ];
-  for (const [group, outcome, ms, budget, extra] of startupSamples) {
-    const attributes = cdnAttributes(group, { ...extra, outcome, cdn_budget: budget });
-    cdnEvents.push({ name: 'st_drama_terminal', timestamp, domain: 'st.engineering', attributes });
-    if (outcome === 'playing' && ms !== undefined) {
-      cdnMeasurements.push({
-        type: 'st_drama_startup',
-        timestamp,
-        values: { duration_ms: ms },
-        context: attributes,
-      });
-    }
-  }
-  // A legacy terminal in the same release has no projection marker, not a guessed control/unknown.
-  cdnEvents.push({
-    name: 'st_drama_terminal',
-    timestamp,
-    domain: 'st.engineering',
-    attributes: {
-      ...cdnAttributes('unknown'),
-      cdn_experiment: '',
-      cdn_group: '',
-      outcome: 'error',
-    },
-  });
-  // A network tail is evidence for an existing startup, never a second terminal.
-  cdnEvents.push({
-    name: 'st_drama_diagnostic',
-    timestamp,
-    domain: 'st.engineering',
-    attributes: {
-      ...cdnAttributes('bunny'),
-      report_kind: 'network',
-      outcome: 'playing',
-    },
-  });
-  for (const [group, playing, stalled, extra] of [
-    ['bunny', 18000, 2000],
-    ['bunny', 10000, 0],
-    ['bunny', 1000, 0, { cdn_provider: 'supabase', cdn_reason: 'disabled' }],
-    ['supabase', 5000, 5000],
-    ['unknown', 1000, 0, { cdn_experiment: 'unknown' }],
-    ['bunny', 60000, 60000], // Invalid combined window cannot inflate either side.
-    ['bunny', 0, 0],
-    ['bunny', 999, 'invalid'],
-    ['bunny', 999, undefined],
-  ]) {
-    cdnEvents.push({
-      name: 'st_drama_playback_window',
-      timestamp,
-      domain: 'st.engineering',
-      attributes: {
-        ...cdnAttributes(group, extra),
-        source_measurement_version: 'drama_playback_v1',
-        stage: 'playback',
-        playing_ms: String(playing),
-        ...(stalled === undefined ? {} : { rebuffer_ms: String(stalled) }),
-      },
-    });
-  }
-  const cdnResponse = await fetch(`http://127.0.0.1:${faroPort}/collect`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      meta: { app: { name: 'st-miniapp', version: 'cdn-contract', environment: 'test' } },
-      measurements: cdnMeasurements,
-      events: cdnEvents,
-    }),
-  });
-  assert.equal(cdnResponse.status, 202);
-  const seekEvents = [],
-    seekMeasurements = [];
-  const seekAttrs = (platform, extra = {}) => ({
-    schema_version: '1',
-    measurement_version: 'engineering_v1',
-    source_measurement_version: 'drama_seek_resume_v1',
-    route: '/dramas/:id',
-    tg_platform: platform,
-    net_type: '4g',
-    report_kind: 'final',
-    seek_buffered: 'no',
-    seek_direction: 'forward',
-    resume_expected: 'true',
-    stage: 'total',
-    ...extra,
-  });
-  for (const [platform, ms, outcome, extra] of [
-    ['ios', 1000, 'playing', {}],
-    ['ios', 3000, 'playing', {}],
-    ['ios', 5000, 'playing', {}],
-    ['ios', 500, 'error', {}],
-    ['ios', 700, 'left', {}],
-    ['ios', 500, 'background', {}],
-    ['ios', 500, 'unverified', {}],
-    ['android', 2000, 'playing', {}],
-    ['android', 1000, 'error', {}],
-    ['ios', 25000, 'playing', { seek_buffered: 'yes' }],
-    ['ios', 30000, 'playing', { seek_direction: 'backward' }],
-  ]) {
-    const budget =
-      outcome === 'background'
-        ? 'excluded'
-        : outcome === 'unverified'
-          ? 'unverified'
-          : outcome !== 'playing'
-            ? 'not_resumed'
-            : ms <= 3000
-              ? 'within_3s'
-              : 'over_3s';
-    const attributes = seekAttrs(platform, { outcome, seek_budget: budget, ...extra });
-    seekEvents.push({
-      name: 'st_drama_seek_terminal',
-      timestamp,
-      domain: 'st.engineering',
-      attributes,
-    });
-    seekMeasurements.push({
-      type: 'st_drama_seek',
-      timestamp,
-      values: { duration_ms: ms },
-      context: attributes,
-    });
-  }
-  for (const [stage, values] of [
-    ['seek_before_seeked', [500, 2000, 4500]],
-    ['seek_after_seeked', [500, 1000, 500]],
-    ['network_ttfb_first', [100, 200, 300]],
-  ]) {
-    for (const ms of values)
-      seekMeasurements.push({
-        type: 'st_drama_seek_stage',
-        timestamp,
-        values: { duration_ms: ms },
-        context: seekAttrs('ios', { stage, outcome: 'playing' }),
-      });
-  }
-  seekMeasurements.push({
-    type: 'st_drama_seek_stage',
-    timestamp,
-    values: { duration_ms: 9000 },
-    context: seekAttrs('ios', {
-      stage: 'network_ttfb_first',
-      outcome: 'playing',
-      report_kind: 'network',
-    }),
-  });
-  seekEvents.push({
-    name: 'st_drama_seek_diagnostic',
-    timestamp,
-    domain: 'st.engineering',
-    attributes: seekAttrs('ios', {
-      seeked_status: 'available',
-      buffer_observed_status: 'missing',
-      network_status: 'limited',
-      network_match: 'same_source_overlap',
-      frame_processing_status: 'missing',
-      seek_sampling: 'capped',
-      detail_truncated: 'false',
-    }),
-  });
-  const seekResponse = await fetch(`http://127.0.0.1:${faroPort}/collect`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      meta: { app: { name: 'st-miniapp', version: 'seek-contract', environment: 'test' } },
-      measurements: seekMeasurements,
-      events: seekEvents,
-    }),
-  });
-  assert.equal(seekResponse.status, 202);
   await sleep(1500);
   const inspectUrl = new URL('/loki/api/v1/query_range', lokiUrl);
   inspectUrl.searchParams.set('query', '{app="st-miniapp"}');
@@ -415,7 +181,7 @@ try {
     { error: 2, ready: 8 }
   );
   let queriesChecked = 0;
-  for (const uid of ['st-engineering-pages', 'st-engineering-roleplay', 'st-engineering-drama']) {
+  for (const uid of ['st-engineering-pages', 'st-engineering-roleplay']) {
     const dashboard = JSON.parse(
       await readFile(new URL(`../../../docs/grafana/${uid}.json`, import.meta.url), 'utf8')
     );
@@ -430,28 +196,12 @@ try {
           .replaceAll('$requested_model', '.*')
           .replaceAll('$deadline_ms', '6000')
           .replaceAll('$environment', 'test')
-          .replaceAll(
-            '$release',
-            uid === 'st-engineering-drama' && panel.id >= 299
-              ? 'seek-contract'
-              : uid === 'st-engineering-drama' && panel.id >= 200
-                ? 'cdn-contract'
-                : 'local-contract'
-          )
-          .replaceAll('$cdn_experiment', 'synthetic-ab')
-          .replaceAll('$cdn_entry', 'cover|switch|episode|direct')
+          .replaceAll('$release', 'local-contract')
           .replaceAll('$measurement_version', 'engineering_v1')
           .replaceAll('${tg_platform:raw}', '.*')
           .replaceAll('${net_type:raw}', '.*')
-          .replaceAll('${seek_diagnostic_phase:regex}', 'final')
           .replaceAll('$tg_platform', '.*')
           .replaceAll('$net_type', '.*')
-          .replaceAll('$startup_definition', 'drama_v3')
-          .replaceAll('$drama_route', '.*')
-          .replaceAll('$startup_entry', '.*')
-          .replaceAll('$startup_cache', '.*')
-          .replaceAll('$startup_frame', '.*')
-          .replaceAll('$catalog_start', '.*')
           .replaceAll('$__range', '10m')
           .replaceAll('$__auto', '10m');
         if (target.datasource?.type === 'prometheus') continue;
@@ -461,121 +211,6 @@ try {
           'All saved query variables must be resolved'
         );
         const result = await query(expression, panel.type === 'logs');
-        if (uid === 'st-engineering-drama' && panel.id >= 200 && panel.id < 299) {
-          const byGroup = Object.fromEntries(
-            result.map((r) => [r.metric.cdn_group, Number(r.value[1])])
-          );
-          if (panel.id === 202 && target.refId === 'A') {
-            assert.equal(
-              result.reduce((sum, r) => sum + Number(r.value[1]), 0),
-              11
-            );
-          }
-          if (panel.id === 202 && target.refId === 'B') {
-            assert.equal(
-              result.length,
-              1,
-              'Only explicit new unknown projection; no legacy inference'
-            );
-            assert.equal(Number(result[0].value[1]), 1);
-          }
-          if (panel.id === 203 && target.refId === 'A') {
-            assert.equal(byGroup.bunny, 0.5);
-            assert.equal(byGroup.supabase, 1 / 3);
-            const failedOnly = await query(
-              expression.replaceAll('synthetic-ab', 'synthetic-failed')
-            );
-            assert.equal(
-              Number(failedOnly[0]?.value[1]),
-              0,
-              'An observed all-failure arm has a real zero rate'
-            );
-          }
-          if (panel.id === 203 && target.refId === 'B')
-            assert.deepEqual(byGroup, { bunny: 6, supabase: 3 });
-          if (panel.id === 204) {
-            assert.ok(Math.abs(byGroup.bunny - (target.refId === 'A' ? 3500 : 5000.085)) < 0.0001);
-            assert.equal(byGroup.supabase, target.refId === 'A' ? 5500 : 9550);
-          }
-          if (panel.id === 205) assert.deepEqual(byGroup, { bunny: 4, supabase: 2 });
-          if (panel.id === 206) {
-            for (const group of ['bunny', 'supabase']) {
-              assert.equal(
-                result
-                  .filter((r) => r.metric.cdn_group === group)
-                  .reduce((sum, r) => sum + Number(r.value[1]), 0),
-                1
-              );
-            }
-          }
-          if (panel.id === 207) {
-            assert.deepEqual(
-              byGroup,
-              target.refId === 'A' ? { bunny: 2 / 31, supabase: 0.5 } : { bunny: 3, supabase: 1 }
-            );
-          }
-          if (panel.id === 208) {
-            assert.equal(
-              Number(
-                result.find((r) => r.metric.cdn_group === 'bunny' && r.metric.reason === 'disabled')
-                  ?.value[1]
-              ),
-              1
-            );
-          }
-          const noSamples = expression
-            .replaceAll('synthetic-ab', 'absent-experiment')
-            .replaceAll(
-              'event_data_cdn_experiment="unknown"',
-              'event_data_cdn_experiment="absent-experiment"'
-            );
-          assert.equal(
-            (await query(noSamples)).length,
-            0,
-            'Empty cohorts must not become a zero or success'
-          );
-        }
-        if (uid === 'st-engineering-drama' && panel.id >= 300 && panel.type !== 'logs') {
-          const values = Object.fromEntries(
-            result.map((r) => [
-              r.metric.context_tg_platform ?? r.metric.event_data_tg_platform,
-              Number(r.value[1]),
-            ])
-          );
-          if (panel.id === 300)
-            assert.deepEqual(
-              values,
-              target.refId === 'A' ? { ios: 4800, android: 2000 } : { ios: 3, android: 1 }
-            );
-          if (panel.id === 301)
-            assert.deepEqual(
-              values,
-              target.refId === 'A' ? { ios: 0.4, android: 0.5 } : { ios: 5, android: 2 }
-            );
-          if (panel.id === 303 && target.refId === 'B') {
-            assert.equal(
-              Number(result.find((r) => r.metric.context_stage === 'seek_before_seeked')?.value[1]),
-              4250
-            );
-          }
-          if (panel.id === 306 && target.refId !== 'A')
-            assert.equal(Number(result[0]?.value[1]), target.refId === 'D' ? 100 : 0);
-          if (panel.id === 305) {
-            assert.equal(
-              Number(result[0]?.value[1]),
-              target.refId === 'A' ? 200 : target.refId === 'B' ? 290 : 3
-            );
-            const tail = await query(
-              expression.replaceAll(
-                'context_report_kind=~"final"',
-                'context_report_kind=~"network"'
-              )
-            );
-            assert.equal(Number(tail[0]?.value[1]), target.refId === 'C' ? 1 : 9000);
-          }
-          const empty = await query(expression.replaceAll('seek-contract', 'absent-seek'));
-          assert.equal(empty.length, 0, 'No seek samples must remain absent, not zero or success');
-        }
         if (panel.id === 101) {
           const byModel = Object.fromEntries(
             result.map((r) => [r.metric.event_data_requested_model, Number(r.value[1])])
@@ -602,24 +237,6 @@ try {
               .replaceAll('event_data_net_type=~".*"', `event_data_net_type=~"${net}"`);
             assert.equal(Number((await query(filtered))[0]?.value[1]), expected);
           }
-        }
-        if (uid === 'st-engineering-drama' && [20, 21, 22].includes(panel.id)) {
-          const expected = { 20: 34, 21: 7 / 41, 22: 4 }[panel.id];
-          assert.equal(Number(result[0]?.value[1]), expected, 'Use the same complete pairs');
-          const ios = expression
-            .replaceAll('event_data_tg_platform=~".*"', 'event_data_tg_platform=~"ios"')
-            .replaceAll('event_data_net_type=~".*"', 'event_data_net_type=~"4g"');
-          const iosExpected = { 20: 28, 21: 1 / 15, 22: 2 }[panel.id];
-          assert.equal(
-            Number((await query(ios))[0]?.value[1]),
-            iosExpected,
-            'Time weighted, not mean of ratios'
-          );
-          const noSamples = expression.replaceAll(
-            'event_data_tg_platform=~".*"',
-            'event_data_tg_platform=~"no-samples"'
-          );
-          assert.equal((await query(noSamples)).length, 0, 'Missing data must not become zero');
         }
         queriesChecked++;
       }

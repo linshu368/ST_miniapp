@@ -1,4 +1,4 @@
-# 页面、角色扮演与短剧：工程性能验收
+# 页面与角色扮演：工程性能验收
 
 2026-11-18 广场本地候选新增plaza_v1：封面/准备/真实首帧/seek/卡顿及完整终态，同源镜像Sentry与Faro，初次与恢复/换源分组，名单及窗口模板见[广场运行说明](../media-plaza-feed-ranking.md)。未部署、无本任务线上基线；不能与drama或旧onPlaying口径拼接。
 
@@ -14,21 +14,12 @@
 | ------------------------------------- | ----------------------------------------------------------- | ------------- |
 | `st-engineering-pages.json`           | 页面可用、打开/导航、缓存/刷新、API 全程与分段              | Cloud Loki    |
 | `st-engineering-roleplay.json`        | 首字、完整回复、恢复、交互反馈                              | Cloud Loki    |
-| `st-engineering-drama.json`           | 目录、启动、首帧、阶段、播放中断与恢复                      | Cloud Loki    |
-| `st-engineering-backend.json`         | HTTP/生成/上游尝试/短剧服务端/Prisma/runtime/出口健康下钻   | Cloud Metrics |
+| `st-engineering-backend.json`         | HTTP/生成/上游尝试/Prisma/runtime/出口健康下钻              | Cloud Metrics |
 | `st-five-route-navigation-ready.json` | 五个一级入口点击到真实内容可见 P95、2秒达标率、样本量和终态 | Cloud Loki    |
 
 页面、角色扮演、短剧和五入口专项是工程体验产出，Backend 看板是定位原因的证据。保留既有经营、首字 v4 和短剧看板，不覆盖其他 TextBot 项目。源 JSON 默认绑定当前 `grafanacloud-logs` / `grafanacloud-prom`，保留待接入模板；线上接入状态按实际 Cloud 样本独立更新，不因导入模板而视为验收。
 
 五入口专项固定覆盖 `/`、`/dramas`、`/characters`、`/creation`、`/profile`。P95 和 2 秒达标率都读取同一条 `page.navigation` 的 `duration_ms`；页面测量另带低基数 `readiness_budget=within_2s|over_2s` 供发布后核对。看板必须同时查看成功样本量、`page.terminal` 和 `page.stall`，单个 route/platform 少于 100 个成功终态只标低样本，无数据不能解释成达标。
-
-## 短剧统一定义v3（本地代码，尚未发布）
-
-新短剧指标使用独立source_measurement_version=drama_v3；全局engineering_v1与兼容报告version=2不变。复用原tracker，shared的dramaTimingStages作为唯一新阶段计算入口；保留原粗阶段，增加entry_to_source/metadata_to_data/data_to_frame/frame_to_startup，缺失/逆序省略而非填0。首页/详情和目录起点在原观察绑定，后台outcome也在owner内生成，避免出口各自猜测。
-
-工程看板是日常唯一统计入口，旧SQL看板保留历史及切换对照。v3筛选默认隔离旧定义；入口/地址来源/首帧/目录起点只过滤具有相应属性的面板，播放质量窗口保持其原版本与分母。诊断final快照和network尾报告按phase分开，不相加当播放数。能力/有效N与条件分位一起看，完整有界单次诊断留Pino，不发送身份/媒体URL到Faro。
-
-NEXT_PUBLIC_DRAMA_TIMING_MODE默认legacy。只有替代验证通过后显式启用unified，才移除专用start和快速成功全量诊断上传；保留100%≥5秒/非成功和5%不足5秒成功Pino细节，符合条件的final/network经Backend OTLP写Loki，purpose=diagnostic在路由/repository/导入器均禁止分析写入。全量工程统计不采样。Backend先兼容，再Frontend默认双轨，再TEST/Cloud/真实流程，最后独立批准生产切换；不开生产、不删旧对象。统一release由构建SHA决定。详见[统一定义与门禁](../drama-playback-timing.md)。
 
 ## 派发前卡顿诊断（本地候选，尚未发布）
 
@@ -44,25 +35,20 @@ NEXT_PUBLIC_DRAMA_TIMING_MODE默认legacy。只有替代验证通过后显式启
 
 ## 三类核心测量
 
-| 类别     | 指标                      | 起点 → 终点                                                | 成功筛选 / 不可混用的情况                                       |
-| -------- | ------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------- |
-| 页面     | `page.ready`              | 当前 pathname 挂载 → 当前可见核心内容可用                  | `ready`；错误页不算成功，仍显示可用旧缓存的页面可以成功         |
-| 页面     | `page.critical_visual`    | document/导航起点 → 首个关键头像、封面或首页视频帧收敛     | 成功 p95 只筛 `loaded`；`error/absent/timeout` 必须用终态表核对 |
-| 页面     | `page.launch`             | document 单调时钟起点 → 可用                               | 与 mount 不混算；JS 完全未启动无法被采集                        |
-| 页面     | `page.navigation`         | 捕获到的 Link/返回/可用导航 hook → 可用                    | 未捕获程序式跳转标 mount，不冒充点击耗时                        |
-| 页面     | `page.fresh`              | 页面挂载 → 已观察请求在途后成功结束                        | 与旧缓存秒开分开；刷新错误不算 fresh                            |
-| 页面     | `api.total`               | 调用统一客户端 → 返回解析结果或最终失败                    | 含排队、重试退避、headers、body；成功为 `ok`                    |
-| 页面     | `api.queue/headers/body`  | 同一 attempt 的实际阶段                                    | 与 logical total 区分；排队取消不伪造服务端时间                 |
-| 角色扮演 | `roleplay.first_token`    | 接受 send/regenerate → 匹配正文或已开启思考的 React commit | `observed`；不是像素显示或实际阅读                              |
-| 角色扮演 | `roleplay.full_reply`     | 接受动作 → 匹配完整终态消息的 React commit                 | `complete`；失败/中断/拒绝/超时/停止/后台/离页单列              |
-| 角色扮演 | `roleplay.render`         | 已知真实首 delta receipt → 该 commit                       | 恢复快照没有 receipt 不补 0；不是后处理 renderer 全完成         |
-| 角色扮演 | `roleplay.recovery`       | 可恢复断流 → 同 request 的终态 commit/已知中断             | 完整恢复筛 `complete`；streaming 快照不算恢复完成               |
-| 角色扮演 | `roleplay.action`         | 原关键动作开始 → 既有反馈点                                | `feedback`，后台时间排除；不能冒充完整生成或页面 ready          |
-| 短剧     | `drama.catalog`           | 原目录入口 → 目录 ready/失败/离开                          | 成功 `ready`；目录失败与视频失败不同                            |
-| 短剧     | `drama.startup`           | cover/switch/episode/retry/direct 入口 → 首帧且 playing    | 成功 `playing`；地址返回、canplay 都不够                        |
-| 短剧     | `drama.first_frame/stage` | 原首帧/实际阶段计时                                        | 成功启动筛 `playing`；并行或重叠阶段禁止相加                    |
-| 短剧     | `drama.rebuffer`          | 已成功启动后前台非暂停/seek 的 waiting → playing/中断      | 恢复筛 `playing`；网络 stalled 本身不算画面卡顿                 |
-| 短剧     | `drama.playback_window`   | 已确认真实播放后的前台增量窗口                             | 同条 `playing_ms/rebuffer_ms`；不含初始等待、暂停、seek、后台   |
+| 类别     | 指标                     | 起点 → 终点                                                | 成功筛选 / 不可混用的情况                                       |
+| -------- | ------------------------ | ---------------------------------------------------------- | --------------------------------------------------------------- |
+| 页面     | `page.ready`             | 当前 pathname 挂载 → 当前可见核心内容可用                  | `ready`；错误页不算成功，仍显示可用旧缓存的页面可以成功         |
+| 页面     | `page.critical_visual`   | document/导航起点 → 首个关键头像、封面或首页视频帧收敛     | 成功 p95 只筛 `loaded`；`error/absent/timeout` 必须用终态表核对 |
+| 页面     | `page.launch`            | document 单调时钟起点 → 可用                               | 与 mount 不混算；JS 完全未启动无法被采集                        |
+| 页面     | `page.navigation`        | 捕获到的 Link/返回/可用导航 hook → 可用                    | 未捕获程序式跳转标 mount，不冒充点击耗时                        |
+| 页面     | `page.fresh`             | 页面挂载 → 已观察请求在途后成功结束                        | 与旧缓存秒开分开；刷新错误不算 fresh                            |
+| 页面     | `api.total`              | 调用统一客户端 → 返回解析结果或最终失败                    | 含排队、重试退避、headers、body；成功为 `ok`                    |
+| 页面     | `api.queue/headers/body` | 同一 attempt 的实际阶段                                    | 与 logical total 区分；排队取消不伪造服务端时间                 |
+| 角色扮演 | `roleplay.first_token`   | 接受 send/regenerate → 匹配正文或已开启思考的 React commit | `observed`；不是像素显示或实际阅读                              |
+| 角色扮演 | `roleplay.full_reply`    | 接受动作 → 匹配完整终态消息的 React commit                 | `complete`；失败/中断/拒绝/超时/停止/后台/离页单列              |
+| 角色扮演 | `roleplay.render`        | 已知真实首 delta receipt → 该 commit                       | 恢复快照没有 receipt 不补 0；不是后处理 renderer 全完成         |
+| 角色扮演 | `roleplay.recovery`      | 可恢复断流 → 同 request 的终态 commit/已知中断             | 完整恢复筛 `complete`；streaming 快照不算恢复完成               |
+| 角色扮演 | `roleplay.action`        | 原关键动作开始 → 既有反馈点                                | `feedback`，后台时间排除；不能冒充完整生成或页面 ready          |
 
 `/chat/:id` 的入场体验使用页面指标；select_character 反馈不是角色正文 ready。首页 `/` 的通用 ready 是推荐目录或实际仍可用的播放器状态，视频体验另看 startup。短剧详情 `/dramas/:id` 的 ready 复用首帧且 playing 的同一证据，不另造播放器状态机。
 
@@ -96,14 +82,6 @@ NEXT_PUBLIC_DRAMA_TIMING_MODE默认legacy。只有替代验证通过后显式启
 
 已接收 started/terminal 的窗口计数**不是严格 cohort 闭环率**：窗口前开始、窗口内终态，或反过来，都可改变比值；两条一起丢失时更看不到。这里故意不把终态/起点比包装成“全访问覆盖率”。成功率以已知终态为分母，离页、后台、主动停止单列，没数据不填0。
 
-### 播放质量的最小口径
-
-短剧新增三张数字卡：已观测前台实际播放总时长、卡顿时长占比、有效窗口数。复用每src的媒体观察器，仅遥测已启用且实际播放/等待时每30秒提交增量；暂停、seek、后台、结束、错误、换源和卸载清尾并停止计时。每窗成对携带非负整数 `playing_ms/rebuffer_ms`，合计不超过60秒且大于0；重复flush不重复计时。超过60秒的事件循环空洞/超长窗口不补成播放。低频窗口是启动诊断「不逐帧/不轮询」之外明确批准的质量心跳，不调用业务API。
-
-实际播放用单调walltime，不用媒体进度差，快进/倍速不制造观看时长。需要真实playing及首帧或自然推进确认；不依赖不可改写的startup终态，因此自动播放首次被拦、后来手动成功可以计入播放，但不篡改早先启动失败。首次加载不算播放中卡顿，stalled也不算；实际播放后的前台waiting计卡顿，退出前尚未恢复的等待同样保留。暂停/seek/后台后必须重新出现播放证据；迟到timeupdate不能结束waiting。
-
-**卡顿时长占比 = Σrebuffer_ms / Σ(playing_ms + rebuffer_ms)**，按同一批完整合法窗口加权，不平均单窗百分比；分母为0保持无数据。Loki分子、分母与窗口数使用相同合法性/版本/分层筛选，校验后keep有限标签，避免将另一项数值或时间戳留成高基数中间series。窗口维度取起点；起止网络不同标mixed，这不保证发现了中途所有切网。窗口数不是人数/会话数，成对投递也不证明全量送达。历史版本不回填，只有新版本样本可用于新基线。
-
 ## 数据格式与本地验算
 
 Faro 2.13.0 只发自定义 measurement/event：固定 `st_` 名称、`duration_ms` 毫秒、`measurement_version=engineering_v1`、独立 source_measurement_version。无默认 fetch/error/console/tracing/replay、session/user/URL meta，Sentry 保持原追踪 owner。
@@ -124,35 +102,6 @@ Faro 2.13 默认 `FetchTransport.send` 强制添加 `Idempotency-Key`，当前�
 浏览器健康 source\_\* 是JS生命周期累计快照，没有身份，不可相加当全站量或送达率。看板只显示近期单生命周期累计快照最大值；transport_failures 是失败批次数，不等于丢失调用数。应用/Collector 各自队列和丢弃也不可跨单位相加。Cloud故障时自监控也可能送不出去，仍须看Collector本地指标和平台日志。
 
 ## 配置、启用与回滚
-
-### CDN A/B 对照候选（2026-10-29，本地实现，未发布）
-
-`st-engineering-drama` 的新增 CDN 区使用原 Faro/Loki，全量投影只补 `cdn_experiment/group/provider/reason`；原始桶与实际节点分开，不恢复旧 SQL 写入。`cdn_experiment` 严格字符集、最长64、每模块最多8个值，溢出为other；不发送实验用户去重码或任何个体ID。
-
-启动final同一 `st_drama_terminal` 增加 `cdn_budget=within_5s|over_5s|not_started|unmeasured|background`。主指标=within_5s/(within_5s+over_5s+not_started)，只包含已归桶、已收到终态；默认排除retry，失败/离页/切换未开播算未达标，后台与证据缺失单列。5000ms达标，5000ms以上超标；使用原始单次 `elapsedMs`，不是首页文档入口 `entryElapsedMs`，也不包括重试累计间隔。成功必须有first_frame+playing，不能以API返回代替。
-
-新增筛选 `cdn_experiment` 只作用CDN区，`cdn_entry` 只作用该区启动指标；原有 `startup_entry` 不作用CDN区。目录、首张画面与既有整体面板保持原义；质量窗口只用自身已有的环境、release、平台、网络、页面和实验维度，不能假装应用启动缓存/帧方式筛选。新增未知归属表只能说明同时间/版本的新投影未知总体，不知道它属于哪个实验，不能据此计算本实验缺报率。历史没有新字段不回填。
-
-成功耗时分布按各桶成功样本归一化，不拿20/80的绝对量比较。质量占比继续同批合法成对窗口加权，单窗总时长必须在(0,60000]，切源尾窗保留原delivery快照；原Bunny桶关闭后实际Supabase不能改写分组。样本数/窗口数不是人数，不作为20/80用户分流或显著性证据；用户级分析继续既有服务端完整日志比较器。
-
-本地固定虚构样本通过后，仍需TEST真实Faro字段回查、iOS/Android流程与生产发布独立留证。当前仓库JSON可能落后于云端首张画面区域；发布时重读最新UID，只增量追加200–208号面板及两个CDN变量，将新区域y坐标移到最新现有区域之后，禁止整张覆盖、删除其他面板或伪造旧数据。代码上线前图表没有新分组数据属于预期，不能当0错误/100%达标。
-
-前端构建时公开配置：
-
-| 名称                                | 约束                                         |
-| ----------------------------------- | -------------------------------------------- |
-| `NEXT_PUBLIC_GRAFANA_ENABLED`       | 仅明确 `true` 启用；默认关闭                 |
-| `NEXT_PUBLIC_GRAFANA_COLLECTOR_URL` | 真实托管浏览器 HTTPS 入口；无凭证/query/hash |
-| `NEXT_PUBLIC_GRAFANA_ENVIRONMENT`   | test 或 production                           |
-| `NEXT_PUBLIC_GRAFANA_RELEASE`       | 构建SHA或有限安全版本；不包含秘密            |
-
-托管浏览器入口需独立 TEST/production app、来源域限制、摄取配额和异常流量止损。公开入口不是强身份认证，不放 Cloud token。私网 Collector 的真实 OTLP 地址/用户名/token 只通过部署 secret 配置；不要粘贴聊天、提交Git或给浏览器。
-
-启用门禁：本地验证 → 明确服务资源/费用 → 配置 TEST 托管浏览器入口与私网 Collector → 真实SDK合成样本回查 → 核验每个面板、单位、标签和基数 → 真实Telegram/WebView → 同负载有/无遥测CPU/RSS/延迟/包体对照 → 单独批准生产 → 24–48h基线与建议一周双轨。没有完成的项目均保持待验证。
-
-回滚：后端关闭 ENGINEERING_TELEMETRY_ENABLED 并重启；前端关闭 NEXT_PUBLIC_GRAFANA_ENABLED 后重新构建发布。Collector关闭只影响新遥测；原Sentry/业务事实/经营SQL均保留，不需要数据库回滚，不启用旧重cron。
-
-日常维护只维护现有 owner、统一出口白名单和这组版本化看板。新页面/交互按实际价值**非常建议**补 ready/测量，不为每个普通按钮建一套监控。没有当前决策价值的细碎指标本期不加。
 
 ## 兜底与业务首字专项接入（2026-10-29，TEST候选）
 
@@ -175,7 +124,3 @@ Faro 2.13 默认 `FetchTransport.send` 强制添加 `Idempotency-Key`，当前�
 ## 聊天网络归因（2026-11-02，候选）
 
 `roleplay.network` 按 `stage` 上报 `network_overhead`（点击到收到 start 减服务端已用时间）、`network_setup`（DNS、连接、TLS、排队、预检）、`network_path`（已建立连接上的传输），附 `protocol`、`conn_reused`、`delay_attribution`。聊天请求的 Resource Timing 由本轮自己的 PerformanceObserver 读取，不依赖可能已写满的整页缓冲区；`network_status` 说明证据是否齐全（`available` 有计时、`limited` 跨域计时被清零、`no_entry` 没有条目、`unsupported` 浏览器不支持），`rt_buffer` 记录整页缓冲区是否也有这条（`miss` 而 `available` 即缓冲区已满）。`roleplay.delay` 每轮一条，是“我方责任超时率”的分子分母来源；`roleplay.first_token_late` 记录超时后的真实首字时长。只有 start 与 Resource Timing 同时存在才能把传输判给用户，否则计入我方。规则见 [首字兜底说明](../first-token-fallback.md)。
-
-## 无缓冲快进恢复（2026-11-03，本地实现，待发布）
-
-短剧工程看板新增299–307号区域，位于启动阶段后、前台播放中断恢复前；独立drama_seek_resume_v1，仅无缓冲向前且需要继续播放进入主图。新增全窗口P95/N、3秒恢复率/分母、趋势、定位前后与缓冲首次观测/帧处理、网络候选与每阶段N、诊断能力/截断、≥3秒受控明细。每次final单计，network仅补诊断；新快进网络阶段变量只作用网络区。起播/目录/CDN专属筛选不作用，默认环境以当前Cloud设置为准，不改旧区查询。完整口径、采样上限、平台限制和Backend→Frontend顺序见[快进说明](../drama-playback-timing.md#无缓冲快进恢复与关联诊断2026-11-03本地实现待发布)。源码JSON和Cloud增量面板独立验收，空图不算生产实收。

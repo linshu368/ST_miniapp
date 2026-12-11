@@ -1,0 +1,47 @@
+{
+  "id": "complexity-round2",
+  "name": "complexity-round2",
+  "title": "降复杂度第二轮：删死代码、AI 文档减负、配置登记简化、结构整理",
+  "description": "删短剧（先归档）、删已关实验与死配置、AI 开工文档减噪、迁移 README 拆分、运营配置 key 登记简化、generation 分目录与改名、拆已超标大文件；行为不变",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": "backend",
+  "priority": "P1",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-11",
+  "completedAt": null,
+  "branch": "codex/complexity-review-1211",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "legacy_exempt",
+      "reason": "本任务直接整理 .trellis/spec 与模块文档本身（删除短剧模块文档、去掉过时记录、更新路径），在各 PR 中直接修改并运行 rebuild-index，不走 module-updates 回写"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "删除已无入口的短剧与已关闭实验的代码、行为不变的重构与文档整理；不新增请求、不改页面加载路径。拆分聊天/影像页大文件后，发布后抽查 Faro 聊天页与影像生成页 P95 不回退"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "不新增功能、不改日志事件名与字段；只随被删的短剧与实验一起删除其专属日志/埋点，其余代码移动不改变日志输出"
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "不新增或改变任何页面、路由、入口、认证或支付；/dramas 占位页与重定向保持原样，删除的是无入口的实现代码"
+    }
+  }
+}
