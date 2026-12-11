@@ -1,19 +1,6 @@
 import { safeError, safeName } from './events.js';
 import { chatDiagnosticFields } from './chat-fields.js';
 import { safeBusinessFields, withoutBusinessIds } from './business-context.js';
-import {
-  DramaTimingReportSchema,
-  dramaTimingLogFields,
-} from '@miniapp/shared/src/api/drama-timing';
-import { DramaDeliverySchema } from '@miniapp/shared/src/api/drama';
-
-const VALIDATED_DRAMA = Symbol('validatedDramaTiming');
-
-/** Preserve the existing, schema-checked performance report instead of discarding its diagnostics. */
-export function validatedDramaLog(report: unknown) {
-  const fields = dramaTimingLogFields(DramaTimingReportSchema.parse(report));
-  return { ...fields, [VALIDATED_DRAMA]: fields };
-}
 
 const TEXT_FIELDS = new Set([
   'event',
@@ -197,8 +184,6 @@ const RESERVED_KEYS = new Set([
   'characterId',
   'creation_id',
   'creationId',
-  'drama_id',
-  'dramaId',
   'novel_id',
   'novelId',
   'video_id',
@@ -415,10 +400,7 @@ export function safeLogAttributes(
 
 /** Legacy records are projected too: arbitrary DTO fields and interpolation are not safe logs. */
 export function safeLogRecord(record: Record<string, unknown>): Record<string, unknown> {
-  const validated = (record as { [VALIDATED_DRAMA]?: ReturnType<typeof dramaTimingLogFields> })[
-    VALIDATED_DRAMA
-  ];
-  const result: Record<string, unknown> = { ...validated, ...safeBusinessFields(record) };
+  const result: Record<string, unknown> = { ...safeBusinessFields(record) };
   Object.assign(result, chatDiagnosticFields(record));
   for (const [key, value] of Object.entries(record)) {
     if (TEXT_FIELDS.has(key) && typeof value === 'string') result[key] = safeName(value);
@@ -429,10 +411,7 @@ export function safeLogRecord(record: Record<string, unknown>): Record<string, u
     )
       result[key] = value;
     else if (BOOLEAN_FIELDS.has(key) && typeof value === 'boolean') result[key] = value;
-    else if (key === 'delivery' && record.event === 'drama.request_timing') {
-      const parsed = DramaDeliverySchema.safeParse(value);
-      if (parsed.success) result.delivery = parsed.data;
-    } else if (key === 'err')
+    else if (key === 'err')
       result.err = value; // Pino's err serializer owns this boundary.
     else if (key === 'error' && value && typeof value === 'object') {
       // Re-project foundation errors without discarding their bounded cause/code chain.

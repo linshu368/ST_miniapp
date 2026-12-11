@@ -23,7 +23,6 @@ import { UUID_PATTERN } from './conversation-route-shared.js';
 export default async function customReplyStyleRoutes(app: FastifyInstance) {
   const styles = new UserReplyStylesRepository();
 
-  // @frontend-ready: true
   app.post(
     '/api/v1/custom-reply-styles',
     { preHandler: [requireProductAuth] },
@@ -55,7 +54,6 @@ export default async function customReplyStyleRoutes(app: FastifyInstance) {
     }
   );
 
-  // @frontend-ready: true
   app.patch<{ Params: { id: string } }>(
     '/api/v1/custom-reply-styles/:id',
     { preHandler: [requireProductAuth] },
@@ -103,7 +101,6 @@ export default async function customReplyStyleRoutes(app: FastifyInstance) {
     }
   );
 
-  // @frontend-ready: true
   app.delete<{ Params: { id: string } }>(
     '/api/v1/custom-reply-styles/:id',
     { preHandler: [requireProductAuth] },

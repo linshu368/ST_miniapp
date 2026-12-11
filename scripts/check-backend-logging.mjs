@@ -148,7 +148,6 @@ const root = 'packages/backend/src';
 const offlineScripts = new Set([
   'translate-image-plaza-seed-prompts.ts',
   'story-memory-replay.ts',
-  'railway-drama-report.ts',
   'payment-callback-report.ts',
   'import-image-plaza-seed.ts',
   // Video seed tools are offline human/JSON CLIs, matching the existing image importer.
@@ -158,10 +157,6 @@ const offlineScripts = new Set([
   'process-video-plaza-seed-assets.ts',
   'upload-video-plaza-seed-assets.ts',
   'validate-video-plaza-seed-playback.ts',
-  'drama-survey-report.ts',
-  'compare-drama-stream.ts',
-  'compare-drama-startup-optimizations.ts',
-  'compare-drama-cdn.ts',
 ]);
 export function isRuntimeLogFile(path) {
   // New scripts are checked by default; human/JSON CLI exceptions require an explicit review.

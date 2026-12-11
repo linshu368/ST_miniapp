@@ -48,26 +48,20 @@ interface NotificationRow {
 }
 
 export default async function notificationRoutes(app: FastifyInstance) {
-  // @frontend-ready: true
   registerNotificationList(app);
 
-  // @frontend-ready: true
   registerNotificationUnread(app);
 
-  // @frontend-ready: true
   registerNotificationEntryDigest(app);
 
-  // @frontend-ready: true
   // 打开列表不能批量已读。写入目标只有两种：显式 ids，或玩家点「全部已读」时的 scope + all。
   // 重复调用只保持已读。
   registerNotificationRead(app);
 
-  // @frontend-ready: true
   registerNotificationDetail(app);
 }
 
 function registerNotificationList(app: FastifyInstance) {
-  // @frontend-ready: true
   app.get('/api/notifications', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
     const query = request.query as { scope?: string; cursor?: string };
@@ -114,7 +108,6 @@ function registerNotificationList(app: FastifyInstance) {
 }
 
 function registerNotificationUnread(app: FastifyInstance) {
-  // @frontend-ready: true
   app.get(
     '/api/notifications/unread-count',
     { preHandler: [requireProductAuth] },
@@ -155,7 +148,6 @@ async function fetchRecentScopeRows(
 }
 
 function registerNotificationEntryDigest(app: FastifyInstance) {
-  // @frontend-ready: true
   app.get(
     '/api/notifications/entry-digest',
     { preHandler: [requireProductAuth] },
@@ -188,7 +180,6 @@ function registerNotificationEntryDigest(app: FastifyInstance) {
 }
 
 function registerNotificationRead(app: FastifyInstance) {
-  // @frontend-ready: true
   app.post(
     '/api/notifications/read',
     { preHandler: [requireProductAuth] },
@@ -226,7 +217,6 @@ function registerNotificationRead(app: FastifyInstance) {
 }
 
 function registerNotificationDetail(app: FastifyInstance) {
-  // @frontend-ready: true
   app.get(
     '/api/notifications/:id',
     { preHandler: [requireProductAuth] },

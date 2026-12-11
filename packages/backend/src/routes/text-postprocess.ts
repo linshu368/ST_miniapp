@@ -40,7 +40,6 @@ function positiveInt(value: unknown): number | undefined {
 }
 
 export default async function textPostprocessRoutes(app: FastifyInstance) {
-  // @frontend-ready: true
   app.post(
     '/api/v1/text-postprocess/versions',
     { preHandler: [requireProductAuth] },
@@ -81,7 +80,6 @@ export default async function textPostprocessRoutes(app: FastifyInstance) {
     }
   );
 
-  // @frontend-ready: true
   app.get('/api/admin/text-postprocess', async (request, reply) => {
     const actor = await readActor(request.headers.authorization, 'read', reply);
     if (!actor) return reply;
@@ -109,7 +107,6 @@ export default async function textPostprocessRoutes(app: FastifyInstance) {
     }
   });
 
-  // @frontend-ready: true
   app.get('/api/admin/text-postprocess/requests/:requestId', async (request, reply) => {
     const actor = await readActor(request.headers.authorization, 'read', reply);
     if (!actor) return reply;
@@ -136,7 +133,6 @@ export default async function textPostprocessRoutes(app: FastifyInstance) {
     }
   });
 
-  // @frontend-ready: true
   app.post('/api/admin/text-postprocess/draft', async (request, reply) => {
     const actor = await readActor(request.headers.authorization, 'write', reply);
     if (!actor) return reply;
@@ -159,7 +155,6 @@ export default async function textPostprocessRoutes(app: FastifyInstance) {
     );
   });
 
-  // @frontend-ready: true
   app.post('/api/admin/text-postprocess/publish', async (request, reply) => {
     const actor = await readActor(request.headers.authorization, 'write', reply);
     if (!actor) return reply;
@@ -176,7 +171,6 @@ export default async function textPostprocessRoutes(app: FastifyInstance) {
     );
   });
 
-  // @frontend-ready: true
   app.post('/api/admin/text-postprocess/rollback', async (request, reply) => {
     const actor = await readActor(request.headers.authorization, 'write', reply);
     if (!actor) return reply;
@@ -193,7 +187,6 @@ export default async function textPostprocessRoutes(app: FastifyInstance) {
     );
   });
 
-  // @frontend-ready: true
   app.post('/api/admin/text-postprocess/discard', async (request, reply) => {
     const actor = await readActor(request.headers.authorization, 'write', reply);
     if (!actor) return reply;

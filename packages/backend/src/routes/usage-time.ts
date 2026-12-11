@@ -2,7 +2,6 @@
  * backend / routes / usage-time.ts
  *
  * POST /api/telemetry/usage-time — 前台各板块有效使用时长，累加进 ops.usage_time_observations（Grafana 看老用户时间分配）。
- * 与短剧计时不同，它不随 DRAMA_ENABLED 开关注册。
  */
 import type { FastifyInstance } from 'fastify';
 import {
@@ -57,7 +56,7 @@ export default async function usageTimeRoutes(
   const repository = options.repository ?? new UsageTimeRepository();
   const allowUpload = createUploadBudget();
 
-  // @frontend-ready: true — 前端 DeferredEntryEffects 每分钟与切后台时上报；失败前端静默丢弃。
+  // 前端 DeferredEntryEffects 每分钟与切后台时上报；失败前端静默丢弃。
   app.post(
     '/api/telemetry/usage-time',
     { preHandler: [requireProductAuth], bodyLimit: USAGE_TIME_BODY_LIMIT },

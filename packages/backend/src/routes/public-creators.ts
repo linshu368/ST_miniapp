@@ -17,7 +17,7 @@ import { resolvePublicCharacterAvatarUrls } from './characters.js';
 const PUBLIC_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default async function publicCreatorRoutes(app: FastifyInstance) {
-  // @frontend-ready: true — the author link in card detail opens this public-only collection.
+  // the author link in card detail opens this public-only collection.
   app.get<{ Params: { id: string } }>('/api/creators/:id/characters', async (request, reply) => {
     const { id } = request.params;
     const query = PublicCreatorSpaceQuerySchema.safeParse(request.query);

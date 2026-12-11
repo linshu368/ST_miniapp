@@ -48,5 +48,3 @@ Shared tests 与 database spec 的手工门禁。
 ## 关联模块
 
 `database.infrastructure.schema-security`。
-
-## 变更记录

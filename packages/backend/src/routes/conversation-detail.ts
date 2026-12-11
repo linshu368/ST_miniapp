@@ -23,7 +23,6 @@ type Repositories = Pick<ConversationRouteRepositories, 'sessions' | 'settings'>
 type DetailQuery = { limit?: string; before_turn_index?: string; read_purpose?: string };
 
 export function registerConversationDetail(app: FastifyInstance, repositories: Repositories) {
-  // @frontend-ready: true
   app.get(
     '/api/v1/conversations/:id',
     { preHandler: [requireProductAuth], config: { guestChat: true } },

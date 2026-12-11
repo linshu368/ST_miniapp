@@ -95,9 +95,6 @@
 - [routes/creator-analytics.ts](../packages/backend/src/routes/creator-analytics.ts) · `BAD_REQUEST` (17)、`NOT_FOUND` (24)、`SERVICE_UNAVAILABLE` (28)、`UNAUTHORIZED` (14)
 - [routes/creator-characters.ts](../packages/backend/src/routes/creator-characters.ts) · `BAD_REQUEST` (48, +1)、`CONFLICT` (76)、`FORBIDDEN` (81)、`MISSING_FIELDS` (73)、`NOT_FOUND` (74)、`RATE_LIMITED` (78)、`SERVICE_UNAVAILABLE` (89) · 动态或跨行表达式 52、55、69
 - [routes/creator-tools.ts](../packages/backend/src/routes/creator-tools.ts) · `BAD_REQUEST` (63, +4)、`CREATOR_TOOL_UNAVAILABLE` (198)、`NOT_FOUND` (27, +1)、`RATE_LIMITED` (123)、`SERVICE_UNAVAILABLE` (48)、`UNAUTHORIZED` (65, +2)
-- [routes/drama-interactions.ts](../packages/backend/src/routes/drama-interactions.ts) · `BAD_REQUEST` (15, +3)、`CONFLICT` (41)、`NOT_FOUND` (23)、`RATE_LIMITED` (39)、`SERVICE_UNAVAILABLE` (43)、`UNAUTHORIZED` (19)
-- [routes/drama-play.ts](../packages/backend/src/routes/drama-play.ts) · `BAD_REQUEST` (113, +1)、`NOT_FOUND` (120, +1)
-- [routes/drama.ts](../packages/backend/src/routes/drama.ts) · `BAD_REQUEST` (124, +2)、`NOT_FOUND` (128)
 - [routes/favorites.ts](../packages/backend/src/routes/favorites.ts) · `FAVORITE_UPDATE_FAILED` (144)、`INTERNAL_ERROR` (47, +1)、`INVALID_CHARACTER_ID` (125)、`UNAUTHORIZED` (34, +2)
 - [routes/growth.ts](../packages/backend/src/routes/growth.ts) · `UNAUTHORIZED` (24)
 - [routes/image-plaza.ts](../packages/backend/src/routes/image-plaza.ts) · `BAD_REQUEST` (90, +11)、`IMAGE_PLAZA_UNAVAILABLE` (520)、`INSUFFICIENT_BALANCE` (513)、`INTERNAL_ERROR` (523)、`MODEL_UNAVAILABLE` (204, +2)、`NOT_FOUND` (150, +3)、`REQUEST_REJECTED` (522)、`UNAUTHORIZED` (479) · 动态或跨行表达式 502

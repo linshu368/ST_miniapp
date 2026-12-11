@@ -1,10 +1,8 @@
 import { createServer, type Server } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DramaTimingReportSchema, type DramaTimingReport } from '@miniapp/shared';
 import { createConversationPreparationTiming } from '../features/conversations/preparation-timing.js';
 import {
   engineeringRoute,
-  observeDramaStartupDiagnostic,
   observeChatFirstToken,
   observeBackgroundJob,
   observeGenerationAttempt,
@@ -76,22 +74,6 @@ async function receiver(logStatus = 200) {
 const options = { enabled: true, environment: 'test', version: 'safe-test-release' };
 
 describe('engineering telemetry boundary', () => {
-  it('accepts reports both with and without the engine field (deploy-order compatibility)', () => {
-    const base = {
-      type: 'playback' as const,
-      phase: 'final' as const,
-      id: 'compat-observation',
-      outcome: 'playing' as const,
-      elapsedMs: 1_000,
-      marks: {},
-      stages: {},
-      queries: [],
-    };
-    expect(DramaTimingReportSchema.safeParse(base).success).toBe(true);
-    expect(DramaTimingReportSchema.safeParse({ ...base, engine: 'hlsjs_mms' }).success).toBe(true);
-    expect(DramaTimingReportSchema.safeParse({ ...base, engine: 'bogus' }).success).toBe(false);
-  });
-
   it('exports one bounded background-job terminal with duration and count', async () => {
     const sink = await receiver();
     stop = startEngineeringTelemetry({ ...options, endpoint: sink.endpoint });
@@ -103,232 +85,6 @@ describe('engineering telemetry boundary', () => {
     expect(wire).toContain('background_job.terminal');
     expect(wire).toContain('chat_history_sync');
     expect(wire).toContain('partial');
-  });
-
-  it('retains five-second terminal details and late network evidence as JSON log bodies', async () => {
-    const sink = await receiver();
-    stop = startEngineeringTelemetry({ ...options, endpoint: sink.endpoint });
-    const report = DramaTimingReportSchema.parse({
-      type: 'playback',
-      phase: 'final',
-      version: 2,
-      context: {
-        release: 'client-release',
-        sessionId: 'safe-session',
-        platform: 'ios',
-        browser: 'webkit',
-      },
-      id: 'slow-observation',
-      entry: 'episode',
-      videoId: 'safe-video',
-      engine: 'native_hls',
-      outcome: 'playing',
-      elapsedMs: 6_000,
-      marks: {
-        source_set: 100,
-        metadata: 5_800,
-        loadeddata: 5_900,
-        first_frame: 6_000,
-        playing: 6_000,
-      },
-      stages: { source_to_metadata: 5_700 },
-      queries: [
-        {
-          kind: 'playback',
-          startMs: 0,
-          durationMs: 400,
-          outcome: 'ok',
-          attempts: [
-            {
-              requestId: 'api-request-id',
-              startMs: 0,
-              queueMs: 1,
-              headersMs: 398,
-              bodyMs: 1,
-              totalMs: 400,
-              status: 200,
-              outcome: 'ok',
-            },
-          ],
-        },
-      ],
-      media: {
-        events: [{ name: 'loadedmetadata', atMs: 5_800 }],
-        eventsTruncated: false,
-        snapshot: {
-          readyState: 3,
-          networkState: 2,
-          paused: false,
-          muted: true,
-          seeking: false,
-          currentTimeMs: 0,
-          bufferedAheadMs: 1_000,
-          visibility: 'visible',
-        },
-      },
-      diagnostics: {
-        network: {
-          status: 'limited',
-          entries: [
-            { startMs: 100, fetchStartMs: 100, responseEndMs: 5_800, visibility: 'limited' },
-          ],
-          truncated: false,
-        },
-      },
-    });
-    observeDramaStartupDiagnostic({ ...report, elapsedMs: 4_999 });
-    observeDramaStartupDiagnostic({ ...report, phase: 'slow', outcome: 'waiting' });
-    observeDramaStartupDiagnostic({ ...report, type: 'list' });
-    observeDramaStartupDiagnostic({ ...report, elapsedMs: 5_000 });
-    observeDramaStartupDiagnostic(report);
-    observeDramaStartupDiagnostic({ ...report, phase: 'network' });
-    for (const outcome of ['error', 'left', 'background'] as const)
-      observeDramaStartupDiagnostic({ ...report, outcome, elapsedMs: 16_007 });
-    const seekReport: DramaTimingReport = {
-      ...report,
-      type: 'seek',
-      elapsedMs: 3000,
-      frameMethod: 'video_frame_callback',
-      seek: {
-        definition: 'drama_seek_resume_v1',
-        targetMs: 40000,
-        direction: 'forward',
-        buffered: 'no',
-        wasPlaying: true,
-        seekedMs: 2800,
-        frameMs: 2900,
-        playingMs: 3000,
-      },
-    };
-    observeDramaStartupDiagnostic({ ...seekReport, elapsedMs: 2999 });
-    observeDramaStartupDiagnostic(seekReport);
-    observeDramaStartupDiagnostic({ ...seekReport, phase: 'network' });
-    observeDramaStartupDiagnostic({ ...report, token: 'PRIVATE_TOKEN' } as DramaTimingReport);
-    observeDramaStartupDiagnostic({
-      ...report,
-      diagnostics: { network: { ...report.diagnostics!.network!, url: 'PRIVATE_URL' } },
-    } as DramaTimingReport);
-    await stop();
-    const records = sink.received
-      .filter((r) => r.path === '/v1/logs')
-      .flatMap((r) =>
-        (r.body as unknown as LogsPayload).resourceLogs.flatMap((resource) =>
-          resource.scopeLogs.flatMap((scope) => scope.logRecords)
-        )
-      );
-    expect(records).toHaveLength(8);
-    const bodies = records.map((r) => JSON.parse(r.body.stringValue) as Record<string, unknown>);
-    expect(bodies.map((b) => b.elapsedMs)).toEqual([
-      5_000, 6_000, 6_000, 16_007, 16_007, 16_007, 3000, 3000,
-    ]);
-    expect(bodies[1]).toMatchObject({
-      event: 'drama.startup_diagnostic',
-      ...report,
-    });
-    expect(records[1]?.attributes.some((a) => a.key === 'engine')).toBe(true);
-    expect(bodies[2]).toMatchObject({ phase: 'network', id: 'slow-observation' });
-    expect(bodies[6]).toMatchObject({
-      event: 'drama.seek_diagnostic',
-      seek: { buffered: 'no', definition: 'drama_seek_resume_v1' },
-    });
-    expect(JSON.stringify(records)).not.toContain('PRIVATE_');
-    expect(
-      records.every((r) =>
-        r.attributes.every(
-          (a) => !['id', 'videoId', 'sessionId', 'queries', 'diagnostics'].includes(a.key)
-        )
-      )
-    ).toBe(true);
-  });
-
-  it('retains every CDN experiment sample with sub-request and hls.js load evidence', async () => {
-    const sink = await receiver();
-    stop = startEngineeringTelemetry({ ...options, endpoint: sink.endpoint });
-    const report = DramaTimingReportSchema.parse({
-      type: 'playback',
-      phase: 'final',
-      delivery: {
-        experimentId: 'drama-stream-prod-20261104-v1',
-        group: 'stream',
-        provider: 'stream',
-        reason: 'assigned',
-      },
-      id: 'fast-stream',
-      entry: 'cover',
-      outcome: 'playing',
-      elapsedMs: 1_200,
-      marks: { source_set: 100, metadata: 600, first_frame: 1_200, playing: 1_200 },
-      stages: {},
-      queries: [],
-      diagnostics: {
-        network: {
-          status: 'limited',
-          entries: [
-            {
-              startMs: 100,
-              fetchStartMs: 100,
-              responseEndMs: 300,
-              visibility: 'limited',
-              kind: 'segment',
-            },
-          ],
-          truncated: false,
-        },
-        hls: {
-          entries: [
-            {
-              kind: 'fragment',
-              track: 'main',
-              level: 0,
-              bitrate: 400_000,
-              sn: 1,
-              positionMs: 0,
-              mediaMs: 4_000,
-              startMs: 120,
-              firstByteMs: 380,
-              endMs: 520,
-              appendedMs: 540,
-              bytes: 83_000,
-            },
-          ],
-          truncated: false,
-        },
-      },
-    });
-    observeDramaStartupDiagnostic(report);
-    observeDramaStartupDiagnostic({
-      ...report,
-      type: 'seek',
-      id: 'fast-stream-seek',
-      elapsedMs: 800,
-      frameMethod: 'video_frame_callback',
-      seek: {
-        definition: 'drama_seek_resume_v1',
-        targetMs: 40_000,
-        direction: 'forward',
-        buffered: 'no',
-        wasPlaying: true,
-        seekedMs: 600,
-        frameMs: 700,
-        playingMs: 800,
-      },
-    });
-    observeDramaStartupDiagnostic({ ...report, delivery: undefined, id: 'fast-default' });
-    await stop();
-    const bodies = sink.received
-      .filter((r) => r.path === '/v1/logs')
-      .flatMap((r) =>
-        (r.body as unknown as LogsPayload).resourceLogs.flatMap((resource) =>
-          resource.scopeLogs.flatMap((scope) => scope.logRecords)
-        )
-      )
-      .map((r) => JSON.parse(r.body.stringValue) as DramaTimingReport);
-    // 非实验流量仍只留起播 ≥5s / 快进 ≥3s。
-    expect(bodies.map((b) => b.id)).toEqual(['fast-stream', 'fast-stream-seek']);
-    expect(bodies[0]?.diagnostics).toMatchObject({
-      network: { entries: [{ kind: 'segment' }] },
-      hls: { entries: [{ kind: 'fragment', firstByteMs: 380, bytes: 83_000 }] },
-    });
   });
 
   it('exports panel quality counters with per-item values and no identifiers', async () => {
@@ -393,18 +149,6 @@ describe('engineering telemetry boundary', () => {
   it('does not connect when disabled and rejects raw URL/identifier route labels', async () => {
     const sink = await receiver();
     stop = startEngineeringTelemetry({ ...options, enabled: false, endpoint: sink.endpoint });
-    observeDramaStartupDiagnostic(
-      DramaTimingReportSchema.parse({
-        type: 'playback',
-        phase: 'final',
-        id: 'disabled-slow',
-        outcome: 'error',
-        elapsedMs: 16_007,
-        marks: {},
-        stages: {},
-        queries: [],
-      })
-    );
     observeGenerationTerminal({
       provider: 'openrouter',
       model: 'safe-model',
@@ -422,10 +166,12 @@ describe('engineering telemetry boundary', () => {
     observeStatusItems({ trigger: 'auto', items: [{ style: 'bar', result: 'fresh' }] });
     await stop();
     expect(sink.received).toEqual([]);
-    expect(engineeringRoute('/api/dramas/:id/play')).toBe('/api/dramas/:id/play');
-    expect(engineeringRoute('/api/dramas/11111111-1111-4111-8111-111111111111')).toBe('unknown');
-    expect(engineeringRoute('/api/dramas?token=secret')).toBe('unknown');
-    expect(engineeringRoute('https://private.example/api/dramas')).toBe('unmatched');
+    expect(engineeringRoute('/api/characters/:id/social')).toBe('/api/characters/:id/social');
+    expect(engineeringRoute('/api/characters/11111111-1111-4111-8111-111111111111')).toBe(
+      'unknown'
+    );
+    expect(engineeringRoute('/api/characters?token=secret')).toBe('unknown');
+    expect(engineeringRoute('https://private.example/api/characters')).toBe('unmatched');
   });
 
   it('exports the listed chat model gauge with the same identity labels as chat turns', async () => {
@@ -464,7 +210,7 @@ describe('engineering telemetry boundary', () => {
     stop = startEngineeringTelemetry({ ...options, endpoint: sink.endpoint });
     const secondStop = startEngineeringTelemetry({ ...options, endpoint: sink.endpoint });
     observeHttp({
-      route: '/api/dramas/:id/play',
+      route: '/api/characters/:id/social',
       method: 'GET',
       statusClass: '2xx',
       kind: 'standard',

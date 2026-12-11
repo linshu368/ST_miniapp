@@ -221,7 +221,7 @@ describe('apiClient GET transport retry', () => {
   it('records a deadline during backoff without inventing a second attempt', async () => {
     const fetchMock = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
     vi.stubGlobal('fetch', fetchMock);
-    const pending = apiClient('/api/dramas', { timeoutMs: 1000, totalTimeoutMs: 100 });
+    const pending = apiClient('/api/characters', { timeoutMs: 1000, totalTimeoutMs: 100 });
     const rejected = expect(pending).rejects.toMatchObject({ code: 'client_timeout' });
     await vi.advanceTimersByTimeAsync(100);
     await rejected;
@@ -247,7 +247,7 @@ describe('apiClient GET transport retry', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
     const attempts: ApiAttemptTiming[] = [];
-    const pending = apiClient('/api/dramas', {
+    const pending = apiClient('/api/characters', {
       timeoutMs: 700,
       totalTimeoutMs: 1000,
       onAttempt: (timing) => attempts.push(timing),
@@ -343,7 +343,7 @@ describe('apiClient GET transport retry', () => {
       );
     vi.stubGlobal('fetch', fetchMock);
 
-    const pending = apiClient<{ ok: boolean }>('/api/dramas/play', {
+    const pending = apiClient<{ ok: boolean }>('/api/example/replayable-post', {
       method: 'POST',
       body: '{}',
       idempotent: true,
@@ -384,7 +384,9 @@ describe('apiClient GET transport retry', () => {
       })
     );
     const attempts: ApiAttemptTiming[] = [];
-    const pending = apiClient('/api/dramas', { onAttempt: (attempt) => attempts.push(attempt) });
+    const pending = apiClient('/api/characters', {
+      onAttempt: (attempt) => attempts.push(attempt),
+    });
     await vi.advanceTimersByTimeAsync(1000);
     expect(fetch).not.toHaveBeenCalled();
     release();
@@ -435,7 +437,7 @@ describe('apiClient GET transport retry', () => {
       );
     vi.stubGlobal('fetch', fetchMock);
     const attempts: ApiAttemptTiming[] = [];
-    const pending = apiClient('/api/dramas', {
+    const pending = apiClient('/api/characters', {
       timeoutMs: 20_000,
       onAttempt: (attempt) => attempts.push(attempt),
     });
@@ -467,7 +469,7 @@ describe('apiClient GET transport retry', () => {
         )
     );
     await expect(
-      apiClient('/api/dramas', {
+      apiClient('/api/characters', {
         onAttempt: () => {
           throw new Error('observer failed');
         },
@@ -491,7 +493,7 @@ describe('apiClient GET transport retry', () => {
     vi.stubGlobal('fetch', vi.fn());
     const controller = new AbortController();
     const attempts: ApiAttemptTiming[] = [];
-    const pending = apiClient('/api/dramas', {
+    const pending = apiClient('/api/characters', {
       signal: controller.signal,
       onAttempt: (attempt) => attempts.push(attempt),
     });
@@ -524,7 +526,7 @@ describe('apiClient GET transport retry', () => {
       .mockResolvedValue(new Response(JSON.stringify({ success: true, data: { ok: true } })));
     vi.stubGlobal('fetch', fetchMock);
     const attempts: ApiAttemptTiming[] = [];
-    const pending = apiClient('/api/dramas', {
+    const pending = apiClient('/api/characters', {
       timeoutMs: 1000,
       onAttempt: (timing) => attempts.push(timing),
     });
@@ -541,7 +543,7 @@ describe('apiClient GET transport retry', () => {
     );
     release();
     await blocker;
-    await expect(apiClient('/api/dramas')).resolves.toEqual({ ok: true });
+    await expect(apiClient('/api/characters')).resolves.toEqual({ ok: true });
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -563,7 +565,7 @@ describe('apiClient GET transport retry', () => {
       vi.fn(() => new Promise<Response>(() => {}))
     );
     const attempts: ApiAttemptTiming[] = [];
-    const pending = apiClient('/api/dramas', {
+    const pending = apiClient('/api/characters', {
       timeoutMs: 1000,
       transportRetry: false,
       onAttempt: (timing) => attempts.push(timing),
@@ -585,7 +587,7 @@ describe('apiClient GET transport retry', () => {
     vi.stubGlobal('fetch', fetchMock);
     const controller = new AbortController();
 
-    const pending = apiClient('/api/dramas', { signal: controller.signal });
+    const pending = apiClient('/api/characters', { signal: controller.signal });
     // Drain the failed attempt into backoff before cancelling; two microtasks race fetch failure.
     await vi.advanceTimersByTimeAsync(0);
     controller.abort();

@@ -15,7 +15,7 @@ last_verified_at: 2026-11-19
 
 ## 当前状态
 
-### 聊天展示投影契约（2026-11-11 本地候选）
+### 聊天展示投影契约
 
 1. **范围/触发**：长历史分页和 prompt TOAST 解压；新对象归 experience，原 history 是权威，projection 随父行删除，不碰 billing。
 2. **签名**：`list_chat_message_page(uuid,uuid,integer default null,integer default 25)` 返回 session_chat_display；`backfill_chat_history_display(uuid[])` 最多 100 ID，仅运维执行。
@@ -25,13 +25,13 @@ last_verified_at: 2026-11-19
 6. **测试**：复用 PG17 branch harness，逐字段/全分页/分支/编辑/删除/点赞等价、初始重放、旧 writer、跳锁重访、有限回填、写恢复和 ACL；性能与覆盖必须单独验证，真实 TEST/生产门槛见 `docs/chat-history-read-performance.md`。
 7. **错误与正确**：错误是 `history->0` 就认为无需 detoast，或仅回退 Backend 就认为已撤回 DB 维护；正确是有效小投影消除 JSON 提取，并分别演练读回退和 admission/trigger 写恢复。
 
-本地候选（尚未执行远端迁移）：20261102_chat_message_overrides.sql 新增experience.chat_message_overrides，按会话/历史ID/role覆盖显示和上下文；原生成/扣费行不可变。RPC与生成共用会话锁，限制最近十个逻辑轮次且删除不移动窗口。旧分支保持原值，新分支创建事务冻结覆盖。user删除后不能以该输入重生成。仅隔离PG17验证通过，远端迁移与真实联调尚未执行。
+20261102_chat_message_overrides.sql 新增experience.chat_message_overrides，按会话/历史ID/role覆盖显示和上下文；原生成/扣费行不可变。RPC与生成共用会话锁，限制最近十个逻辑轮次且删除不移动窗口。旧分支保持原值，新分支创建事务冻结覆盖。user删除后不能以该输入重生成。
 
 新发送与重生成使用 `experience.start_chat_history_*_with_current_postprocess`：在开轮事务内读取 `app_core.runtime_config` 当前正式指针、校验不可变 artifact 快照，再复用既有显式版本 wrapper 写入非空 `chat_history.postprocess_version`。旧 wrapper 的 `NULL=不绑定` 保留兼容，旧行不回填。
 
-本地候选（2026-11-10，未执行远端迁移）：`20261110_story_memory.sql` 新增 `experience.story_memories`（会话记忆版本，覆盖终点随版本严格递增，全部保留供分支按锚点选择）与 `experience.story_memory_jobs`（每会话一行压缩任务状态，租约/退避）。窗口起点改由 Backend 按正文字数水位经 `advance_story_memory_window` CAS 前移并同事务建任务；按轮数的 `apply_context_window_flood` 已删除。`fork_chat_session` 改为 4 参数，按记忆覆盖范围继承原文并复制记忆。
+`20261110_story_memory.sql` 新增 `experience.story_memories`（会话记忆版本，覆盖终点随版本严格递增，全部保留供分支按锚点选择）与 `experience.story_memory_jobs`（每会话一行压缩任务状态，租约/退避）。窗口起点改由 Backend 按正文字数水位经 `advance_story_memory_window` CAS 前移并同事务建任务；按轮数的 `apply_context_window_flood` 已删除。`fork_chat_session` 改为 4 参数，按记忆覆盖范围继承原文并复制记忆。
 
-### 对话分组（2026-11-13 本地实现，TEST/生产未执行）
+### 对话分组
 
 `20261113_chat_folders.sql`（domain experience）：`experience.chat_folders(id, user_id → app_core.users ON DELETE CASCADE, name trim 后 1–12 字, created_at, updated_at, UNIQUE(user_id,id), UNIQUE(user_id,name))`；`experience.chat_sessions.folder_id uuid NULL` 复合 FK `(user_id, folder_id) → chat_folders(user_id,id) ON DELETE SET NULL (folder_id)`；部分索引 `idx_chat_sessions_user_folder_recent ... WHERE deleted_at IS NULL AND folder_id IS NOT NULL`；函数 `chat_folder_summary(uuid)`、`list_chat_session_groups(uuid,uuid,boolean,int,int)`（SECURITY DEFINER、search_path=pg_catalog、3s）。RLS 开启，表与函数只授 service_role。归属：分组组织的是用户核心互动内容，与会话同生命周期、同消费者，属 experience。发布顺序 TEST → 生产迁移（独立确认）→ Backend → Frontend；回滚只回退应用、保留表列，缺陷 forward-fix。生产规模（2026-11-13）：chat_sessions 约 2 万行/19MB，加列为元数据变更、建索引无匹配行。
 
@@ -72,60 +72,27 @@ last_verified_at: 2026-11-19
 
 `backend.business.conversation-generation`、`backend.infrastructure.runtime-data-security`。
 
-## 图片创作广场 V2（2026-10-12）
+## 图片创作广场 V2
 
 图片广场持久化位于 `experience` 域，覆盖会话/消息、短期报价、参考资产、生成 attempt、artifact 和公开作品；生命周期由 Backend service-role 和受限 RPC 权威写入，客户端不直接读表。生成任务通过 `FOR UPDATE SKIP LOCKED` 租约领取，过期不确定任务可收口为 `failed_unknown`。
 
 `20261013_image_plaza_seed_catalog.sql` 将提示词约束前向扩至 2000 字，并为 artifact/work 增加互斥的 `generated`/`civitai_seed` 来源不变量。种子作品可无用户和 attempt，只能由 service-role 导入 RPC 原子创建；Civitai ID 唯一，源 URL/源热度仅内部保存，站内点赞从 0 独立累计。`20261013_image_plaza_seed_large_assets.sql` 仅将经审核 seed 所需的 artifact/bucket/RPC 容量扩至 50 MiB，普通用户图片仍由 Backend 限制为 20 MiB；三份 migration 已在 test 验证。
 
-## 影像广场视频与目标域（2026-10-27，本地实现，远程未执行）
+## 影像广场视频与目标域
 
 `20261027_media_plaza_schema_move.sql` 计划把八张广场表和相关函数迁到独立 `media_plaza` 域；Backend 的 `plazaDb()` 在启动时探测新域，迁移前继续使用旧域。`20261027_media_plaza_video.sql` 增加视频 quote/attempt/artifact、租约 worker RPC、预扣/退款及共用首次分享奖励；视频资源上限 200 MiB，账务继续归 `billing`。M1 有仅限尚无视频对象时使用的配对回滚；M2/M3 产生视频写入后只允许停入口并 forward-fix。
 
 视频 seed 以两份 xlsx 哈希、翻译逐行一致性和 5,097→5,082 基线为门禁；先对所有源 URL 做并发 10 的 HEAD 体积报告，人工确认报告 SHA 与 bucket 配额后才允许 test 小批 apply。迁移和脚本存在不代表数据库或 Storage 已被修改。
 
-## 变更记录
-
-- 2026-10-19：增加离线 TEST seed 导出与目标初始化模板，复用既有 RPC，不增加永久对象；仅导出 active seed 内容与图片元数据，目标重新分配 UUID，排除用户行为。真实数据不入 Git，Storage 实体复制和生产执行独立审批。见 `ops/image-plaza-seed-migration.md`；未进行生产导入。
-
-- 2026-10-13：任务 `10-10-image-plaza-v2` 增加初始作品来源模型和 2000 字约束前向迁移。
-
-last_verified_task: .trellis/tasks/11-19-mobile-performance-round2/
-last_verified_at: 2026-11-19
-
-- 2026-10-20：任务 `Remove confirmed repository noise`（`.trellis/tasks/archive/2026-10/10-20-remove-confirmed-repository-noise/`）删除重复的历史变更记录；commit：`63eee1e847f678f4b2c434f872425a40fc7f891a`。
-
-## T9 专表旧别名清理（本地实现，远端未执行）
-
-新增独立 `20261016_openrouter_chat_history_drop_legacy_aliases.sql`：删除11个重复别名，保留canonical原名列、llm_generation_id/data及UNIQUE/FK/ACL；仅填NULL原名安全字段、非空冲突/未知依赖/超过2000候选拒绝。显式删除8个旧别名CHECK，canonical CHECK保留。不把待回捞metadata空值判为失败，不改父行业务事实或Venice。可先清专表，主表DROP仍有独立历史JSON/结算和运行门禁；不搬raw JSON、不伪造结算。PG17/PostgREST双处真实删列回归见任务T9报告；真实环境覆盖与所有旧writer退出仍需独立验收。
-
-## T10 历史处置（本地实现，未远端执行）
-
-新history_disposition只保全类型化原名调用字段/受控诊断，清父表raw并规范化已有OR诊断；不存未知JSON、自由文本错误或原始归档，Venice/业务/账务不写。LIMIT2001先预算、最多2000、指纹CAS/事务/ID/provider/类型守卫。主表DROP仅在两库未执行证明后修正：以真实snapshot schema账本边界分类旧终态账单/dedup/失败/真实pending，旧pending原样保留不伪造结算；现代未知/漏快照/身份或状态冲突/关联reserved继续阻断。先处置文件成功记账再主表DROP，TEST证据不替代Production；超窗旧账务停止自动回捞、独立核验。
-
-## 主动停止原因与政策（2026-10-26）
+## 主动停止原因与政策
 
 chat_generation_requests.user_stop_billing_enabled在创建请求时确定：存量false、新轮true。service-only experience.cancel_chat_generation锁定具体session/history并裁决终态原因；新请求省略reason也按手动停止处理，不允许参数直接写入免费timeout。真实primary/fallback/global阶段截断优先免扣，未验证自动截止由现有watchdog确认。报价前不伪造账单；业务原因user_cancelled由billing资格读取，原报价和charge_id不改，历史无回填。
 
-## 历史：可恢复交付协议 v3（2026-10-27）
-
-本节取代旧版“当前未可见→自动取消/免单”的运行规则。后端4秒首发、2秒兜底、10秒总首字预算仍由正式配置决定；模型在预算内选中有效首字后立即放行，意图/身份持久化与传输并行，结算前必须确认。断连写入返回false，不冒充客户端已收到；断连不终止生成。
-
-客户端v3记录真实接收/显示时间，收到后视口未显示不触发取消；hidden/page_left是观测中断，返回实际显示可更新记录且保留后台标记。前台超过预算未收到的事实锁存，不因后续可恢复而抹除。新策略拒绝旧页面的first_token_timeout取消指令；真实截止由生成服务控制，明确user_stop仍走原价一次结算。
-
-回复恢复复用有权限的会话详情与原活动轮询。活动快照最多128轮、125秒，每轮正文256Ki字符/公开思考64Ki字符，按user/session/revision隔离；一次first_token_preview检查点最多2048字符，最终正文仍由chat_history持久化。跨实例/进程重启读取检查点和最终结果，不宣称进程内快照持久。公开思考不写入正文或后续prompt。
-
-recoverable_delivery仅新Backend显式启用；旧请求/终结账单不回填、不追扣。离页/后台已完整保存且可取回的正常回复不免单；真实系统截止/前台无接收超时免费，主动停止原报价原权益一次。缺回报继续pending，预算+15秒仍缺报按保守免单处理，避免服务端完成先扣费而客户端随后报告失败。只有思考无完整正文不自动收费。内部billing gate复用visible返回值表示已满足该轮交付策略，并非声称用户当时正在看。
-
-唯一新增迁移20261027_recoverable_chat_delivery.sql：experience拥有策略/首字检查点，billing资格函数读取事实；analytics只追加无正文的策略/时刻/失败锁存字段。无新cron、逐token数据库写、业务回填或公开权限。先TEST、后生产迁移、后Backend/Frontend。回退保留新增对象和终账，必要时forward-fix。
-
-验证：本任务release-review记录自动化、真实PG、TEST流/浏览器和生产版本证据；测试通过不等于线上1%目标已达成。看板v3区分前台等待超时与系统无首字截断，显示分布只用浏览器业务侧实际时长，后台/缺报不填0。
-
-## 聊天准备阶段减负（2026-10-27）
+## 聊天准备阶段减负
 
 新增 migration 20261027_chat_charge_lookup_index.sql，为高频 llm_charge_id 等值查找建立非空部分 B-tree。生产原查询计划为全表扫描；索引 CONCURRENTLY、无外层事务、有限资源/超时，失败无效索引先核验再恢复。不改收费函数、历史数据或权限。执行证据见任务 release-review。
 
-## 客户端首字交付 v4（2026-10-28）
+## 客户端首字交付 v4
 
 新客户端用 `client_committed_v4` 替换屏幕可见检测：提交动作 → 本轮正文或已开启的公开思考首次提交到 React 消息界面状态。它是业务侧交付口径，不是像素/阅读证明。滚动位置、气泡是否在视口、思考是否折叠均不参与；received 仅供分段排查，不能取消截止。提交时间达到当轮 deadline 即归超时，计时器延迟不能变成超时后的成功。
 
@@ -137,7 +104,7 @@ send/regenerate 携带可选 `first_token_measurement`；后端通过既有 begi
 
 迁移为 `20261028_client_committed_first_token.sql`、`20261028_llm_archived_charge_result.sql`，均仅替换既有函数，保留 ACL 和历史数据。先 TEST 验证、合 dev，再生产迁移 → Backend → Frontend/看板。发布证据见任务 release-review；1%是否达成须由上线后的 v4 样本判断。
 
-## 首发与兜底竞争交付（2026-10-28）
+## 首发与兜底竞争交付
 
 首发实际派发后达到型号阈值（默认4秒）启动兜底，首发继续；两路共用原10秒首字截止，任一路先出现有效正文或已开启公开思考即锁定唯一赢家，立即中止败方。`fallback_timeout_ms`字段保留兼容，默认2000仅作为前置过慢时提前启动兜底的预留时间，不再是兜底自身硬截止。同型号不并发重复请求，可等到总截止；首发明确失败只允许一次顺序兜底。历史阶段预算不回填，新旧策略按实际发布时刻分窗；客户端仍用v4，总耗时不相加两路并行等待。
 
@@ -145,7 +112,7 @@ send/regenerate 携带可选 `first_token_measurement`；后端通过既有 begi
 
 新迁移`20261028_first_token_race.sql`扩展现有attempt诊断列并解除禁止首发回赢的守卫，保留数据库单赢家CAS/PT409；Grafana仅获原指标列权限，不能读诊断正文。先本地与TEST验证、合dev，再生产迁移和应用/Admin/看板。回退应用保留诊断列与原账务，不扩权限，不改历史数据。
 
-## 历史轮次分支（2026-10-29，本地实现）
+## 历史轮次分支
 
 `experience.chat_branch_turns` 保存新会话的局部轮次到原始 `chat_history.id` 的固定引用，冻结分支时实际看到的 revision。`chat_sessions` 增加 `branch_source_session_id`、`branch_source_turn_index`、`branch_source_message_id`、`branch_inherited_turns`、`branch_request_id`。新分支属于独立会话，来源信息仅供身份与溯源，不要求返回来源入口。
 
@@ -155,9 +122,9 @@ service-only `experience.fork_chat_session(uuid,uuid,uuid,uuid,integer)` 验证�
 
 基础开轮从 `max(本地轮次,N)+1` 开始，基础重生成可在继承最后轮创建真实新 revision，继续复用原 A/B 高低水位。会话展示计数包含继承轮次，真实生成统计不包含继承映射。两个 current-postprocess wrapper 仅将缺诊断表达式改为 `NOT COALESCE(v_previous_exact,false)`；缺行 NULL 回 full，保留原版本绑定与其他逻辑。迁移检查唯一替换锚点及函数 OID/owner/ACL/config 不变。
 
-验收入口覆盖 200→20、200→60/A50、嵌套、窗口推进、普通开轮/重生成、来源独立、权限、四连接并发幂等、异常整笔回滚及账户级联。详细边界见任务 `database-verification.md`。本地隔离验证不代表 TEST/生产已执行。上线顺序为 TEST 验证、生产迁移、Backend、Frontend；分支存在后可隐藏新增入口，但须保留可读取继承前缀的 Backend/RPC 与数据，不能用完全旧 Backend 或删表当作完整恢复方案。
+验收入口覆盖 200→20、200→60/A50、嵌套、窗口推进、普通开轮/重生成、来源独立、权限、四连接并发幂等、异常整笔回滚及账户级联。详细边界见任务 `database-verification.md`。上线顺序为 TEST 验证、生产迁移、Backend、Frontend；分支存在后可隐藏新增入口，但须保留可读取继承前缀的 Backend/RPC 与数据，不能用完全旧 Backend 或删表当作完整恢复方案。
 
-## 单条回复点赞（2026-10-29，本地实现）
+## 单条回复点赞
 
 `experience.chat_message_likes(session_id,message_id,created_at)` 保存会话主人对固定回复版本的个人反馈；按核心互动状态归属 experience，与角色卡直接点赞分开保存；大厅角色总数通过只读聚合累计两种事实。复合主键保证每会话每版本只有一条；message_id 指真实 history ID，两个同域 FK 删除级联，并有 message_id 索引。RLS 开启，显式撤销默认权限，service_role 仅可 SELECT；唯一权威写入口为 `set_chat_message_like(uuid,uuid,uuid,boolean)`。
 
@@ -169,19 +136,19 @@ RPC 锁定本人未删除会话，验证当前可见、success 且非空回复�
 
 回复点赞计数补充：experience.get_character_reply_like_counts(uuid[])批量返回最多40个角色的所有手动回复赞，features.get_character_socials通过该accessor与直接卡片赞相加，保留liked为直接卡片开关。旧版本/独立分支手动赞均计入，取消减回；不复制计数或新增跨域写入。PG用例覆盖多回复累计、幂等、双取消、分支不自动加数、显式分支赞、旧/新revision及批量角色隔离。
 
-## 2026-11-18 影像广场本地候选
+## 影像广场
 
-20261118_media_plaza_feed_ranking.sql定义D类media_plaza.image_plaza_feed_scores与原子重建/有界读取函数；旧works.initial_feed_order保留。相对热度按模型名次轮转，统一图片视频排名再筛选。迁移仅本地引擎验证，未远端执行。
+20261118_media_plaza_feed_ranking.sql定义D类media_plaza.image_plaza_feed_scores与原子重建/有界读取函数；旧works.initial_feed_order保留。相对热度按模型名次轮转，统一图片视频排名再筛选。
 
 实现和验证边界见 `docs/media-plaza-feed-ranking.md` 与 `.trellis/tasks/11-18-media-plaza-feed-ranking-masonry/verification.md`。
 
-## 2026-11-18 video prompt5000 (local candidate)
+## video prompt5000 (local candidate)
 
 Candidate migration 20261118_media_plaza_message_prompt_5000.sql widens existing E message content CHECK from1-2000 to1-5000 without new data objects or rewriting content. Image product requests remain2000. Not remotely executed.
 
 See `docs/video-plaza-stream.md` and `.trellis/tasks/11-18-video-prompt-5000/verification.md` for release and evidence boundaries.
 
-## 2026-11-19 local candidate
+## local candidate
 
 影像创作 / 可见feed首页critical、分页normal、预取background，保持同key去重；视频同轮取源一次、最多4块、逐块fence；应用关闭等待收尾，保留未知创建/发布保护 / 源hash、HEAD恢复、丢PATCH响应、租约丢失、停止时的已知/未知状态
 

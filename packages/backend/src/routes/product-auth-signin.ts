@@ -13,7 +13,7 @@ import { setEmailPassword, signInWithEmailCode } from '../features/product-auth/
 
 /** 邮箱验证码登录与 App 内设密码；在 productAuthRoutes 作用域内注册，共用其限频与错误处理。 */
 export function registerEmailSigninRoutes(app: FastifyInstance) {
-  // @frontend-ready: true — 邮箱 + 验证码直接登录，新邮箱即注册
+  // 邮箱 + 验证码直接登录，新邮箱即注册
   app.post('/api/auth/email/signin', { bodyLimit: 2_048 }, async (request, reply) => {
     requireEmailEnabled();
     const parsed = EmailSigninSchema.safeParse(request.body);
@@ -29,7 +29,7 @@ export function registerEmailSigninRoutes(app: FastifyInstance) {
       expiresAt: session.expiresAt,
     });
   });
-  // @frontend-ready: true — 已登录邮箱账号设置/修改密码，本机重签会话
+  // 已登录邮箱账号设置/修改密码，本机重签会话
   app.post(
     '/api/auth/email/password',
     { bodyLimit: 2_048, preHandler: [requireProductAuth] },

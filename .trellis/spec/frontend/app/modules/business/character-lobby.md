@@ -17,9 +17,9 @@ last_verified_at: 2026-11-19
 
 ## 当前状态
 
-2026-11-11 本地候选：目录的 critical 请求槽等待纳入 timedFetch 总截止；Android 预算从 1800ms 调为 4000ms，iOS/other 保持原值。响应体和解析完成前持续计时，超时/取消释放槽位，只有完整成功结果才能写目录/public-head 缓存；原排序、公共 head、推荐访问身份和下架校准不变。相关单元与 @roleplay 场景复验，真实页面 P95 不由本地 fixture 代替。
+目录的 critical 请求槽等待纳入 timedFetch 总截止；Android 预算从 1800ms 调为 4000ms，iOS/other 保持原值。响应体和解析完成前持续计时，超时/取消释放槽位，只有完整成功结果才能写目录/public-head 缓存；原排序、公共 head、推荐访问身份和下架校准不变。相关单元与 @roleplay 场景复验，真实页面 P95 不由本地 fixture 代替。
 
-本地候选（尚未发布，2026-11-06）：首次无浏览记录默认推荐，保留已有筛选选择及试聊返回顺序。发现页在搜索下方展示一条可跳过的新手提示，完成首次对话后在返回时说明“对话”栏目可找回故事。资格只在 entry background 阶段读取，首屏不依赖它；按 Telegram 账号保存本机进度，完成、跳过、过期不重放。换角色不重置。资格失败不出教程，也不阻碍浏览/开聊；不以本地缓存为空或会话列表分页为空判断新人。
+首次无浏览记录默认推荐，保留已有筛选选择及试聊返回顺序。发现页在搜索下方展示一条可跳过的新手提示，完成首次对话后在返回时说明“对话”栏目可找回故事。资格只在 entry background 阶段读取，首屏不依赖它；按 Telegram 账号保存本机进度，完成、跳过、过期不重放。换角色不重置。资格失败不出教程，也不阻碍浏览/开聊；不以本地缓存为空或会话列表分页为空判断新人。
 
 全局底栏为「剧场 / 对话 / 秘境（居中）/ 创作 / 我的」（2026-11-12）；`/characters` 发现与 `/chats` 对话各是底栏一级入口，顶部只显示当前栏目名，不再互相切换。发现页只将栏目名和搜索放在固定顶部区域，推荐/最新/已收藏筛选随内容滚动，不显示占用空间的 ROLEPLAY/角色标题。「接着聊」卡已移除（2026-11-13）：接着聊属于对话页，有对话记录的用户冷启动直接进 `/chats`。收藏角色已从原聊天页迁入发现筛选，收藏状态仍只读取 React Query/favorite cache。
 
@@ -65,7 +65,7 @@ BottomNav 对角色入口只在明确 hover/focus/touch intent 时按当前发�
 
 ## 已知缺口与待核验项
 
-本轮为本地界面预览；示例服务只在 `/tmp`，不能代替真实 Backend、Telegram WebView 或生产数据验收。真实数据排序观感需上线环境观察。大厅当前仍非分页接口；返回快照保存已加载 ID 摘要以便后续 infinite query 分支复用，但本模块未新增后端分页。
+大厅当前仍非分页接口；返回快照保存已加载 ID 摘要以便后续 infinite query 分支复用，但本模块未新增后端分页。
 
 Android/iOS 角色列表首批均限制为4张卡；Android 首图高优先级且平台识别后仅首图 eager，iOS 保留前2图 eager。水合兜底同样只挂4张，避免移动端缓存命中时先挂6张。已有缓存时优先等待首图结算，异常兜底刷新分别延后至 Android 3秒、iOS 2.5秒，避免后台校准请求竞争前2秒关键窗口；图片正常结算后仍立即允许刷新。生产关键视觉 P95 的2秒目标必须按发布 release、Android/iOS、cache/fetch 和 mount/spa 分组复验，低于100个有效终态只标低样本，不得以本地 fixture 宣称达标。
 
@@ -75,39 +75,29 @@ Android/iOS 角色列表首批均限制为4张卡；Android 首图高优先级�
 
 `backend.business.character-lobby`、`shared.business.character-lobby-contracts`。
 
-## 变更记录
-
-- 2026-10-23：任务 `10-23-roleplay-module-navigation` 将发现、对话和收藏归入角色模块，补齐显式续聊/新建及有限来源返回；本地预览与真实环境验收边界分别记录。
-- 2026-11-03：任务 `大厅默认最新与移动端 P95 优化`（`.trellis/tasks/archive/2026-11/11-03-latest-lobby-mobile-p95/`）角色大厅新会话默认最新，并收紧 Android/iOS 首屏卡片与缓存重校准预算；commit：未记录。
-- 2026-11-04：任务 `Optimize five-route mobile navigation readiness`（`.trellis/tasks/11-03-five-route-navigation-p95/`）增加角色入口显式 intent query 预取和五路由统一 ready 观测；2 秒目标仍以发布后生产样本为准。
-- 2026-11-04：同任务二阶段将会话史、社交计数和角标后置到当前路由关键视觉结算，并为自动推荐读取增加快速降级；手动换批语义不变。
-- 2026-11-06：任务 `治理 Android 五入口公共导航长尾`（`.trellis/tasks/11-05-optimize-android-navigation-tail/`）将 Android 目录 deadline 收紧为 1.8 秒，补齐 latest 代理公共缓存、公共首屏持久降级，并保留 450ms hedge 后迟到个人批次的有界完成与下次复用。
-
-## 连续试卡体验（2026-10-23）
+## 连续试卡体验
 
 发现卡片对已加载的有效历史显示轻量「聊过」；message_count 不计虚拟开场白，仅用户发起的轮次触发标记，未命中不得解释为从未聊过。退出不等于负反馈，不自动隐藏/重排/删除卡片或会话。发现主内容只用于找角色（接着聊在对话页）。可见返回发现/对话沿有限来源；原筛选与卡片锚点恢复继续保留。快速ready直接进入，等待结束后开屏计时器停止。
 
 收藏所有入口共享按角色pending与防重复；不同角色允许并发，失败仅回滚对应角色，最后一笔完成再刷新；独立临时提示宿主避免取消收藏移除卡片时吞掉失败。
 
-- 2026-10-27：短剧首页改为根路由后，发现页机械迁移至 `/characters`；顶部、Splash、取消进入、聊天返回及滚动记忆同步新地址，内部布局与接口不变。
-
-## 角色互动（2026-10-29，本地待发布）
+## 角色互动
 
 角色卡底部显示点赞/收藏/评论三个独立入口与公开数量，封面进入介绍，评论按钮直接进入详情弹层评论tab。聊天顶部的角色标题与评论入口打开同一弹层，不卸载聊天、不切换会话。收藏仍由原 favorites cache 作为用户状态源；新增 social cache 按用户隔离、批量最多40项，卡片不逐个请求。乐观更新与失败回滚只改对应字段，等待在途互动结束再刷新计数。
 
-评论草稿按用户和角色仅保存在短期内存；提交UUID允许丢响应后重试，不复制私人聊天。评论纯文本、分页、作者删除、举报确认。面板可视视口适配，固定底部输入。复用 `@character-social` 手机验收，覆盖独立互动、同步、分页发删举报、失败与草稿、生成中的对话不中断。后端迁移在隔离数据库通过后仍需发布时执行，当前未修改线上。
+评论草稿按用户和角色仅保存在短期内存；提交UUID允许丢响应后重试，不复制私人聊天。评论纯文本、分页、作者删除、举报确认。面板可视视口适配，固定底部输入。复用 `@character-social` 手机验收，覆盖独立互动、同步、分页发删举报、失败与草稿、生成中的对话不中断。
 
 卡片辅助信息减重：列表标签最多前两项、一行展示，完整标签留在详情；compact互动栏计数为0时只显示图标，有数量时配低对比数字，保留原ARIA名称与44px触区。
 
-## 前几屏优质轮换（2026-11-02，本地未发布）
+## 前几屏优质轮换
 
 全体用户推荐行44px换一批、8秒撤回，无需启用开关或灰度；失败保旧且UUID重试；私有批次query/storage及发现筛选/返回snapshot按用户隔离。新文档或离开页面30分钟后open，24h由后端判定，聊天显式resume；同文档一直停在页面不定时洗牌。只按server ID投影，缺头部资料先校准公共目录再应用新批，失败保旧。曝光50%连续1秒，排除遮挡/后台/搜索/最新/恢复，600ms合并。撤回只有返回目标批才显示成功。packages/ui-tests @lobby-rotation为固定验收入口。
 
-## 创作数据（2026-11-02，本地待发布）
+## 创作数据
 
 从我的创作中暖金色「创作数据」入口进入 /creation/data，隐藏底栏。五块保持收益/使用、互动深度、作品表现、奖励记录、公开反馈的顺序；首页每类3条，全部面板4条分页，选卡8条，进入单卡再回总览保留来源页。通过lib/api/creator-analytics.ts读取本人真实契约数据，empty/error/loading明确，错误不替换为0。当前获赞/收藏不冒充周期增量；周期无评论文案区别从未有评论。Backend未就绪不回退虚构示例；固定样本仅在ui-tests fixture服务。
 
-### 心愿墙（本地候选）
+### 心愿墙
 
 大厅搜索框右侧提供独立的「许个愿」入口，首屏可见并随搜索栏固定，与下一行的换一批分开；搜索空态保留直接输入入口。创作数据作品表现后与我的创作空态链接同一 /wishes 页面；不要给主导航新增独立槽位。只支持匿名公开，提交前明确所有人可见、不展示昵称头像。心愿来源独立保存在本地草稿元信息 sourceWishId，不得塞进 CharacterDraft 或system prompt。发布成功关联失败仍保留已发布结果，独立重试回应；原心愿不可用时允许返回我的创作。复用 @wishes 固定场景验收，入口不提前请求新API。
 
@@ -119,7 +109,7 @@ Android/Android X 的角色目录请求使用 1.8 秒全阶段 deadline，iOS/ot
 
 角色详情封面可点开全屏看完整原图，支持缩放、平移和退回原详情。
 
-## 创作邀请（2026-11-06，本地候选）
+## 创作邀请
 
 已入组新用户本机成功完成10个新问答，且完成/跳过基础引导后，主动从聊天返回推荐页才显示一次福利邀请；未满10轮、冷进入、最新/搜索、基本引导进行中均不展示。SSE done只记录成功新发送，session/request去重，最多10条；重生成、失败、继承历史不增加计数。已有total_round含重生成，最终未用于门槛，也未新增接口/数据库/轮询。跨设备/首次入组前/断线漏确认不补算，保守晚提醒。邀请强调40%专项奖励与公开后自己用全模型6折（2026-12-09起，私密卡无作者折扣），接受/关闭/已进入创作后不重现。
 创作首屏只介绍AI润色（先写大概，满意再采用）和可多选预设模板（补充扮演/回复规则，先看说明），按钮仅滚动定位，不生成/提交/预选；原头部拆为character-editor-header，保留保存状态与返回行为。
@@ -136,18 +126,18 @@ Automatic recommendation entry uses a 1500ms shared deadline; manual refresh/und
 
 User explicitly excludes launching local UI verification. Unit/contract/type/build/static checks and remaining production gates are recorded in `.trellis/tasks/11-16-miniapp-content-path-optimization/verification.md`; real Telegram interactions/P95 and conditional prewarming/CDN changes remain post-release work.
 
-## 2026-11-19 local candidate
+## local candidate
 
 角色创作 / 创建/封面/附件/备份/心愿复用兼容UUID；编辑从已授权详情取得内部owner，取消额外列表依赖；草稿恢复后才记就绪；creator API分类进入有限白名单 / 旧WebView、重复提交、owner隔离、冲突备份、封面回流、审核失败恢复
 
 Implementation and verification: `docs/mobile-performance-round2.md`, `.trellis/tasks/11-19-mobile-performance-round2/verification.md`. Production P95 acceptance remains pending deployment and a new 48h window; no schema migration or public DTO change.
 
-## 我的创作删除卡（2026-11-24）
+## 我的创作删除卡
 
 `created-characters.tsx` 的卡片拆成 `CreatedCharacterCard`；封面右上角「⋯」（44px 触区、28px 半透明圆，不用 backdrop-blur）直接打开 `DeleteCreatedCharacterSheet` 确认框，红色「确认删除」，失败在框内提示且卡片保留。`useDeleteCreatorCharacterMutation` 成功后立即从列表缓存移除、删详情缓存，并让列表/大厅/收藏缓存失效。本地草稿不加删除。`@creator` 用例「我的创作封面⋯删除」覆盖入口、确认、移除和删后 404。
 
 2026-11-24 第二轮：封面 ⋯ 去掉；卡片底部「可见性」换成横三点 ⋯，打开 `ManageCreatedCharacterSheet`（设为私密/公开、删除角色、取消），可见性与删除仍走原确认框；三个面板集中在 `created-character-sheets.tsx`。`@creator` 用例「⋯管理」覆盖公开→删除连续切换与草稿卡只有删除。
 
-## 创作自定义标签（2026-12-09）
+## 创作自定义标签
 
 创作页「标签」：19 个预设照旧一组（`TAGS`）；预设下面单独一行放作者自己写的标签（选中态带 ×）和虚线「＋ 自定义」，点了原地变成输入框，下方横滑联想（`TAG_SUGGESTIONS`，官方卡高频标签静态表）。规则在 `character-editor-tags.ts`：去开头 #、≤8 字（按字符截）、与预设同名不分大小写时用预设原写法、去重、总数仍 ≤10；回车/逗号/顿号/分号/粘贴一串都能加，输入法拼字中的回车不算，失焦把写了一半的字加上，Esc 放弃。shared 契约与后端不变（每个标签 ≤40 字），AI 审核本就包含标签。标签 fieldset 需 `min-w-0`，否则横滑联想会把整页撑宽。验收：`pnpm test:ui --grep @creator-tags`。
