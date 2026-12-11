@@ -59,7 +59,7 @@ export default async function characterWishRoutes(app: FastifyInstance) {
       }
     };
 
-  // @frontend-ready: true — paginated anonymous public feed or authenticated owner's wishes.
+  // paginated anonymous public feed or authenticated owner's wishes.
   app.get(
     '/api/character-wishes',
     readOptions,
@@ -69,13 +69,13 @@ export default async function characterWishRoutes(app: FastifyInstance) {
       true
     )
   );
-  // @frontend-ready: true — withdrawn and missing IDs return the same unavailable response.
+  // withdrawn and missing IDs return the same unavailable response.
   app.get(
     '/api/character-wishes/:id',
     readOptions,
     handle('detail', (request, userId) => repo.get(userId, wishId(request)), true)
   );
-  // @frontend-ready: true — caller UUID makes submission retries idempotent.
+  // caller UUID makes submission retries idempotent.
   app.post(
     '/api/character-wishes',
     options,
@@ -83,7 +83,7 @@ export default async function characterWishRoutes(app: FastifyInstance) {
       repo.create(userId, CreateCharacterWishSchema.parse(request.body))
     )
   );
-  // @frontend-ready: true — explicit desired state, never an ambiguous toggle.
+  // explicit desired state, never an ambiguous toggle.
   app.put(
     '/api/character-wishes/:id/support',
     options,
@@ -95,13 +95,13 @@ export default async function characterWishRoutes(app: FastifyInstance) {
       )
     )
   );
-  // @frontend-ready: true — only the authenticated author can withdraw; repeated requests are safe.
+  // only the authenticated author can withdraw; repeated requests are safe.
   app.delete(
     '/api/character-wishes/:id',
     options,
     handle('withdraw', (request, userId) => repo.withdraw(userId, wishId(request)))
   );
-  // @frontend-ready: true — only an owned, currently public published card may respond.
+  // only an owned, currently public published card may respond.
   app.post(
     '/api/character-wishes/:id/responses',
     options,

@@ -56,7 +56,7 @@ export default async function usageTimeRoutes(
   const repository = options.repository ?? new UsageTimeRepository();
   const allowUpload = createUploadBudget();
 
-  // @frontend-ready: true — 前端 DeferredEntryEffects 每分钟与切后台时上报；失败前端静默丢弃。
+  // 前端 DeferredEntryEffects 每分钟与切后台时上报；失败前端静默丢弃。
   app.post(
     '/api/telemetry/usage-time',
     { preHandler: [requireProductAuth], bodyLimit: USAGE_TIME_BODY_LIMIT },

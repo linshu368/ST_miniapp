@@ -3,7 +3,7 @@
 > 排查日期：2026-10-26  
 > 证据来源：用户截图（Railway/结构化 warn）、Sentry MCP（org `wangqiao` / project `st-miniapp` / region `de`）、本地代码对照  
 > 状态：根因已定性；处理措施待落地与复验  
-> 关联规划：[production-request-performance-plan.md](./production-request-performance-plan.md)、`.trellis/tasks/10-21-sentry-ux-monitoring/dashboard-and-runbook.md`
+> 关联规划：[production-request-performance-plan.md](production-request-performance-plan.md)、`.trellis/tasks/10-21-sentry-ux-monitoring/dashboard-and-runbook.md`
 
 ---
 
@@ -89,12 +89,12 @@
 
 ### 3.3 与同周历史问题的关系（勿混为一谈）
 
-| 时间     | 问题                                          | Issue / 会话                                                                       | 与 10/25 关系                                        |
-| -------- | --------------------------------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| 10/15    | Prisma 连接池超时 → `GET /api/characters` 500 | 历史排查会话；池 `pool_timeout=10s`                                                | **同类用户感知**，机制不同（池耗尽 vs 客户端连不上） |
-| 10/22    | 数据库连接池耗尽告警                          | [ST-MINIAPP-3Z](https://wangqiao.sentry.io/issues/ST-MINIAPP-3Z)                   | 容量风险仍在，10/25 主证据不指向池满                 |
-| 10/22–23 | 核心接口 5xx 激增                             | [ST-MINIAPP-3X](https://wangqiao.sentry.io/issues/ST-MINIAPP-3X)                   | 已 resolved；说明同周稳定性承压                      |
-| 既有规划 | 大厅长尾、排序 job 占池、N+1                  | [production-request-performance-plan.md](./production-request-performance-plan.md) | **治理项仍应推进**；可降低「一有抖动就雪崩」的概率   |
+| 时间     | 问题                                          | Issue / 会话                                                                     | 与 10/25 关系                                        |
+| -------- | --------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| 10/15    | Prisma 连接池超时 → `GET /api/characters` 500 | 历史排查会话；池 `pool_timeout=10s`                                              | **同类用户感知**，机制不同（池耗尽 vs 客户端连不上） |
+| 10/22    | 数据库连接池耗尽告警                          | [ST-MINIAPP-3Z](https://wangqiao.sentry.io/issues/ST-MINIAPP-3Z)                 | 容量风险仍在，10/25 主证据不指向池满                 |
+| 10/22–23 | 核心接口 5xx 激增                             | [ST-MINIAPP-3X](https://wangqiao.sentry.io/issues/ST-MINIAPP-3X)                 | 已 resolved；说明同周稳定性承压                      |
+| 既有规划 | 大厅长尾、排序 job 占池、N+1                  | [production-request-performance-plan.md](production-request-performance-plan.md) | **治理项仍应推进**；可降低「一有抖动就雪崩」的概率   |
 
 **定性**：10/25 用户可见故障 = **到 Railway 的间歇性超时尖峰**；同周连接池 / 5xx / 排序长事务是**放大因子与相关风险**，不是本事件唯一充分条件。
 
@@ -115,13 +115,13 @@
 
 ### 4.1 立即（止血与取证）— 目标 1 个工作日
 
-| #   | 动作                                                                                                                                                               | 负责人 | 验收                                                                              |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ | --------------------------------------------------------------------------------- |
-| I1  | 对照 Railway：**2026-10-25 UTC 05:00（北京 13:00）±2h** 的 deploy、restart、CPU、内存、网络、副本数、连接数                                                        | OPS    | 留下截图/导出；标出是否与超时尖峰重合                                             |
-| I2  | 同一窗口查 Supabase / Supavisor：连接数、池超时、是否有长事务（排序 job / 聚合）                                                                                   | OPS    | 与 [performance plan](./production-request-performance-plan.md) §5 两层预算表对照 |
-| I3  | Sentry 复盘：`http.client` + `server.address:stminiapp-production.up.railway.app` + `span.duration:>10s` 按小时；对比前端 `api.request.duration` `outcome:timeout` | ENG    | 形成「超时是否复现」当日曲线                                                      |
-| I4  | 人工审计 history `023f2241-d915-4d0c-bb60-58d3c7ff1752` 计费状态（扣费是否悬挂）                                                                                   | ENG    | 关账或记入待审计清单；**勿对用户宣称「已解决」除非工程确认**                      |
-| I5  | 客服口径：说明「昨天中午左右访问后端不稳定，重试或稍后再开通常可恢复」；不提 AI/表名/日志细节                                                                      | CS     | 统一话术                                                                          |
+| #   | 动作                                                                                                                                                               | 负责人 | 验收                                                                            |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ | ------------------------------------------------------------------------------- |
+| I1  | 对照 Railway：**2026-10-25 UTC 05:00（北京 13:00）±2h** 的 deploy、restart、CPU、内存、网络、副本数、连接数                                                        | OPS    | 留下截图/导出；标出是否与超时尖峰重合                                           |
+| I2  | 同一窗口查 Supabase / Supavisor：连接数、池超时、是否有长事务（排序 job / 聚合）                                                                                   | OPS    | 与 [performance plan](production-request-performance-plan.md) §5 两层预算表对照 |
+| I3  | Sentry 复盘：`http.client` + `server.address:stminiapp-production.up.railway.app` + `span.duration:>10s` 按小时；对比前端 `api.request.duration` `outcome:timeout` | ENG    | 形成「超时是否复现」当日曲线                                                    |
+| I4  | 人工审计 history `023f2241-d915-4d0c-bb60-58d3c7ff1752` 计费状态（扣费是否悬挂）                                                                                   | ENG    | 关账或记入待审计清单；**勿对用户宣称「已解决」除非工程确认**                    |
+| I5  | 客服口径：说明「昨天中午左右访问后端不稳定，重试或稍后再开通常可恢复」；不提 AI/表名/日志细节                                                                      | CS     | 统一话术                                                                        |
 
 ### 4.2 短期（降低再发与误判）— 目标 1–2 周
 

@@ -1,6 +1,6 @@
 # Backend 路由、功能域与调用链
 
-## 会话分组只读降级（2026-11-16，本地候选）
+## 会话分组只读降级
 
 ChatFolderRepository.listGroups仅对自己的3秒读期限、SQL57014/PostgREST PGRST003或原有功能不可用码映射folders_unavailable/503；已知编程/权限错误即使与期限同时到达也保留错误语义，外部AbortError未触发自身期限时不降级。映射只限只读groups，不扩散到写入未知结果。
 
@@ -21,7 +21,7 @@ groups及flat的可选folder_summary共用250ms独立预算，向SDK透传取消
 | `admin-supabase-proxy.ts`                  | Admin 受控代理；会话验证、白名单、审计，禁止演变为通用 SQL 代理                                  |
 | `text-postprocess.ts`                      | Admin 草稿/发布/回滚/request lookup 与 MiniApp 版本批次读取；text-postprocess service/repository |
 
-每条注册必须有 `@frontend-ready`。路径、method、request/response/error/SSE 以 `shared/src/api/*` 为唯一对外定义。route 只做鉴权、校验、调用编排、HTTP 映射和摘要日志。
+路径、method、request/response/error/SSE 以 `shared/src/api/*` 为唯一对外定义。route 只做鉴权、校验、调用编排、HTTP 映射和摘要日志。
 
 ## 核心数据流
 
@@ -60,7 +60,7 @@ MiniApp 读路径按最多 20 个去重版本批量读取不可变快照。每�
 - 404/409/402/422 在写响应前确定；外部 429/5xx 仅在幂等且总时限允许时重试。
 - route 日志包含允许的请求摘要、结果摘要、耗时和链路标识；禁止消息正文、token、支付密钥、完整 initData、大响应。
 
-## Scenario: 首 token 预算内的读取依赖（2026-11-02 候选）
+## 首 token 预算内的读取依赖
 
 ### 1. Scope / Trigger
 

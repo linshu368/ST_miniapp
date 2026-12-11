@@ -76,7 +76,7 @@ export default async function characterSocialRoutes(app: FastifyInstance) {
     return { ...params, userId };
   };
 
-  // @frontend-ready: true — one bounded batch for visible cards, no per-card HTTP fan-out
+  // one bounded batch for visible cards, no per-card HTTP fan-out
   app.get(
     '/api/characters/social',
     readOptions,
@@ -92,7 +92,7 @@ export default async function characterSocialRoutes(app: FastifyInstance) {
       return reply.send(ok({ socials: await repo.socials([...new Set(values)], userId) }));
     })
   );
-  // @frontend-ready: true — detail/chat aggregates and viewer like state
+  // detail/chat aggregates and viewer like state
   app.get(
     '/api/characters/:id/social',
     readOptions,
@@ -102,7 +102,7 @@ export default async function characterSocialRoutes(app: FastifyInstance) {
       return reply.send(ok({ social: await repo.social(ctx.id, ctx.userId) }));
     })
   );
-  // @frontend-ready: true — desired state with transactional uniqueness
+  // desired state with transactional uniqueness
   app.put(
     '/api/characters/:id/like',
     options,
@@ -114,7 +114,7 @@ export default async function characterSocialRoutes(app: FastifyInstance) {
       return reply.send(ok({ social: await repo.setLike(ctx.id, ctx.userId, body.data.liked) }));
     })
   );
-  // @frontend-ready: true — 20-row keyset page with anonymous display names
+  // 20-row keyset page with anonymous display names
   app.get(
     '/api/characters/:id/comments',
     readOptions,
@@ -128,7 +128,7 @@ export default async function characterSocialRoutes(app: FastifyInstance) {
       return reply.send(ok(await repo.comments(ctx.id, ctx.userId, decoded)));
     })
   );
-  // @frontend-ready: true — stable UUID prevents a retry from creating another comment
+  // stable UUID prevents a retry from creating another comment
   app.post(
     '/api/characters/:id/comments',
     { ...options, bodyLimit: 4096 },
@@ -142,7 +142,7 @@ export default async function characterSocialRoutes(app: FastifyInstance) {
       );
     })
   );
-  // @frontend-ready: true — only the authenticated author can soft-delete
+  // only the authenticated author can soft-delete
   app.delete(
     '/api/characters/:id/comments/:commentId',
     options,
@@ -153,7 +153,7 @@ export default async function characterSocialRoutes(app: FastifyInstance) {
       return reply.send(ok({ deleted: true }));
     })
   );
-  // @frontend-ready: true — one report per viewer/comment, no public reporter identity
+  // one report per viewer/comment, no public reporter identity
   app.post(
     '/api/characters/:id/comments/:commentId/report',
     { ...options, bodyLimit: 1024 },

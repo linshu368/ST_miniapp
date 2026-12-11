@@ -7,7 +7,7 @@
 ## 开发前检查
 
 - 阅读根 `AGENTS.md`、本目录入口与相关专题，尤其核对路由标注、shared 契约、seed UUID 与跨包边界。
-- 阅读 `docs/ARCHITECTURE.md` 的第 1、4、6、7、11 节。
+- 阅读 `docs/ARCHITECTURE.md` 的第 1、4、5、6、7 节，改到哪块业务再读 `docs/architecture/` 下对应文档。
 - 涉及日志、错误、请求流或外部集成时，阅读 [数据、可靠性、安全与可观测性](./data-reliability-and-security.md)。
 - 先搜索现有 routes、features、repositories、tests，再决定是否新增实现。
 - 如果会改动对外请求/响应数据形状，必须先检查 `packages/shared/src/api/*` 是否已有契约；没有就先补 shared。
@@ -27,13 +27,7 @@
 
 ## 路由与前端联调规则
 
-- `packages/backend/src/routes/*.ts` 与 `src/app.ts` 中，每一条
-  `app.get/post/put/delete/patch(...)` 注册语句附近必须有 `@frontend-ready: true|false`
-  注释。
-- `@frontend-ready: false` 必须带清晰、带业务含义的原因，不能只写 `wip`、`todo` 这类无信息词。
-- 当 handler 从半成品变为可联调完成态时，默认应在同一个 PR 中把 `false` 改为 `true`；
-  如果故意拆到后续 PR，需要在任务或 PR 说明中交代原因。
-- 新增 API 端点时，先定义 shared 契约，再实现路由，最后补 `@frontend-ready` 注释。
+- 新增 API 端点时，先定义 shared 契约，再实现路由。
 - 路由字面量路径必须与 `packages/shared/` 中的契约约定一致，路径参数沿用 `:id` 等既有命名惯例。
 
 ## 数据契约与 seed 保护规则
@@ -61,7 +55,6 @@
 - 涉及后端逻辑时，运行 `pnpm --filter @miniapp/backend test`。
 - 涉及对话/生成链路时，运行相关 backend 测试，并记录真实上游、SSE 时序等无法本地自动覆盖的人工场景。
 - 检查改动过的 routes 是否仍与 shared 契约一致。
-- 检查所有新增或变更的路由是否存在正确的 `@frontend-ready` 注释。
 - 检查是否误删或误改了 seed UUID 相关常量、记录或引用。
 - 检查实现是否充分复用现有能力，且没有明显无用代码或过度设计。
 - 检查复杂逻辑的必要注释和相关文档；记录测试必要性判断，并确认适用验证已执行。

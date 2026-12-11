@@ -106,7 +106,6 @@ function registerConversationStatusRoutes(app: FastifyInstance) {
         return sendFailure(request, reply, err, failure);
       }
     };
-  // @frontend-ready: true
   app.get(
     base,
     AUTH,
@@ -115,7 +114,7 @@ function registerConversationStatusRoutes(app: FastifyInstance) {
       message: '状态读取失败',
     })
   );
-  // @frontend-ready: true — 所有人；有更新才扣星尘；状态模型调用最长约 60 秒
+  // 所有人；有更新才扣星尘；状态模型调用最长约 60 秒
   app.post(
     `${base}/refresh`,
     AUTH,
@@ -124,7 +123,6 @@ function registerConversationStatusRoutes(app: FastifyInstance) {
       message: '状态更新失败',
     })
   );
-  // @frontend-ready: true
   app.post(
     `${base}/undo`,
     AUTH,
@@ -136,7 +134,6 @@ function registerConversationStatusRoutes(app: FastifyInstance) {
 }
 
 function registerMemoryRequestRoute(app: FastifyInstance) {
-  // @frontend-ready: true
   app.put('/api/conversations/:sessionId/memory-request', AUTH, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
     const sessionId = sessionParam(request);
@@ -186,7 +183,6 @@ async function guard(request: FastifyRequest, reply: FastifyReply) {
 function registerCharacterStatusBarRoutes(app: FastifyInstance) {
   const url = CHARACTER_STATUS_BAR_URL;
 
-  // @frontend-ready: true
   app.get(url, AUTH, async (request, reply) => {
     try {
       const who = await guard(request, reply);
@@ -200,7 +196,6 @@ function registerCharacterStatusBarRoutes(app: FastifyInstance) {
     }
   });
 
-  // @frontend-ready: true
   app.put(url, AUTH, async (request, reply) => {
     const parsed = PutCharacterStatusBarRequestSchema.safeParse(request.body ?? {});
     if (!parsed.success)
@@ -231,7 +226,6 @@ function registerCharacterStatusBarRoutes(app: FastifyInstance) {
     }
   });
 
-  // @frontend-ready: true
   app.delete(url, AUTH, async (request, reply) => {
     try {
       const who = await guard(request, reply);
@@ -258,7 +252,7 @@ function registerCharacterStatusBarRoutes(app: FastifyInstance) {
 
 /** 玩家让状态栏 AI 帮忙：只回结果不保存，玩家确认后照常走 PUT。 */
 function registerPlayerStatusBarAiRoute(app: FastifyInstance) {
-  // @frontend-ready: true — 每次最多调 3 次模型，最长约 6 分钟
+  // 每次最多调 3 次模型，最长约 6 分钟
   app.post(`${CHARACTER_STATUS_BAR_URL}/ai`, AUTH, async (request, reply) => {
     const parsed = PlayerStatusBarAiRequestSchema.safeParse(request.body ?? {});
     if (!parsed.success)
