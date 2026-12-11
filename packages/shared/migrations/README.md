@@ -1,3 +1,15 @@
+# 2026-12-11 TG 简介挂链接 v2：星尘池容量上限 + 手动领取 + 每日后台巡检（本地 PG17 验证）
+
+`20261211_bio_link_vault.sql`（任务 `12-11-bio-link-vault`，前置 `20261210_bio_link_reward.sql`）：
+
+- `billing.bio_link_rewards`（M）加 `claimed_at timestamptz` 与未领部分索引：`reward_ledger_id IS NULL` 表示池中待领，非空表示已领入流水；历史自动发放行回填 `claimed_at = granted_at`。保留 `billing.grant_bio_link_reward(uuid,date,integer)`（同步写 `claimed_at`）兼容发布过渡期。
+- 新增 `billing.accrue_bio_link_reward(uuid,date,integer,integer)`（同北京日只产一次、当日已领空不再重产、满 `cap_credits` 停涨）、`billing.claim_bio_link_rewards(uuid)`（同用户事务锁，合并全部未领行经 `grant_bonus_credits` 一次入通用星尘并回填 `reward_ledger_id`/`claimed_at`）、`billing.get_bio_link_vault_summary(uuid,date)`（只读汇总）。
+- 新表 `features.bio_link_states`（S）：记录已挂过链接用户的最新状态（`linked/removed/unreadable`）与最近检测北京日期，历史领过奖用户幂等回填；配套只读 RPC `features.list_bio_link_scan_candidates(date,integer,integer)` 供每日巡检只扫 `linked`、今日未查、未领空且池未满的用户。
+- `admin.validate_bio_link_config` 兼容新增可选 `cap_days`（1～30，老配置无此字段照常通过）；`analytics.bio_link_daily` 保留原 7 列，末尾追加 `claimed_users`、`claimed_credits`。
+- **执行顺序：TEST → 生产 → 后端 → 前端/运营台 → 用户确认 diff 后 admin CLI 发布 `bio_link_config` v3（30 / 3 / 900）。**
+
+验证：`bash scripts/test-bio-link-vault-migration.sh`（在 20261210 迁移之后连跑两遍、历史回填、30→60→90 封顶停涨、满仓领空归 0 当天不重涨、次日再涨、断链保留待领挂回后合并领取、双会话并发领取只入账一次、巡检候选过滤、新旧 `bio_link_config` 校验、权限与看板视图、重跑无变化）。回滚见文件头。
+
 # 2026-12-10 TG 简介挂链接领奖 + 拉新改送畅聊（本地 PG17 验证，生产函数原文已核对）
 
 `20261210_bio_link_reward.sql`（任务 `12-10-bio-link-reward`）：

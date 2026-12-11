@@ -20,6 +20,7 @@ import {
   type GetWalletBalanceData,
   type ImagePlazaConversation,
 } from '@miniapp/shared';
+import { BIO_LINK_SCENARIOS } from './bio-link.js';
 import { CREATOR_TEST_IDS, CREATOR_TEST_SCENARIOS } from './creator-test-chat.js';
 import { FREE_ZONE_SCENARIOS } from './free-zone.js';
 import { MEMORY_PANEL_SCENARIOS } from './memory-panel.js';
@@ -259,6 +260,7 @@ export const scenarios = {
     description: '累计 50 轮，对话页弹出 VIP 月卡礼券；主按钮进入 VIP 支付页',
     path: '/chats',
   },
+  ...BIO_LINK_SCENARIOS,
   'community-joined': {
     label: '社群奖励已领取',
     description: '官方社群入口隐藏',
