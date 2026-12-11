@@ -31,6 +31,10 @@ import {
   startBotSilenceRecallJob,
   stopBotSilenceRecallJob,
 } from './features/growth/bot-silence-recall-job.js';
+import {
+  startBioLinkDailyScanJob,
+  stopBioLinkDailyScanJob,
+} from './features/bio-link/daily-scan-job.js';
 import { fastifyLoggerOptions } from './lib/logger.js';
 import { registerRequestPerf, startRuntimeMetrics } from './lib/perf-metrics.js';
 import { bindRequestSentryContext } from './lib/sentry.js';
@@ -157,6 +161,7 @@ export async function buildApp() {
   startStoryMemoryJob(app.log);
   startGenerationBackgroundJobs(app.log);
   startBotSilenceRecallJob(app.log);
+  startBioLinkDailyScanJob(app.log);
 
   const stopRuntimeMetrics = startRuntimeMetrics();
   const stopProductAuthCleanup = startProductAuthCleanup();
@@ -171,6 +176,7 @@ export async function buildApp() {
     stopStoryMemoryJob();
     stopGenerationBackgroundJobs();
     stopBotSilenceRecallJob();
+    stopBioLinkDailyScanJob();
     shutdownTextPostprocessValidation();
     await stopEngineeringTelemetry();
     await stopLogAlerts();

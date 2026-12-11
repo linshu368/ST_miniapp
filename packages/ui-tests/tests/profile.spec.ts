@@ -432,3 +432,63 @@ test('@profile @vip-mixed @layout 两项配置的签到与月卡合并显示星�
   await expectMobileLayout(page);
   await preview.screenshot('混合会员权益');
 });
+
+test('@profile @bio-link @layout 简介挂链接：第一页极简、抽屉承接规则、检测入池与 90 满仓领取清空', async ({
+  page,
+  preview,
+}) => {
+  await preview.scenario('bio-link-missing');
+  await page.goto('/profile');
+  const row = page.locator('[data-bio-link-row]');
+  await expect(row).toBeVisible();
+  await expect(row.getByText('挂简介领星尘', { exact: true })).toBeVisible();
+  await expect(row.getByText('每月最高 900 星尘', { exact: true })).toBeVisible();
+  await expect(row.getByRole('button', { name: '去挂上', exact: true })).toBeVisible();
+  await expectMobileLayout(page);
+
+  await row.getByRole('button', { name: '去挂上', exact: true }).click();
+  const sheet = page.locator('[data-bio-link-sheet]');
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByText('已复制，去 TG 粘贴')).toBeVisible();
+  await expect(sheet.getByText(/最多攒\s*90/)).toBeVisible();
+  await sheet.getByRole('button', { name: '检测一下', exact: true }).click();
+  await expect(sheet.locator('[data-bio-link-vault]')).toBeVisible();
+  await expect(sheet.getByRole('button', { name: '领取 30 星尘', exact: true })).toBeVisible();
+  await sheet.getByRole('button', { name: '领取 30 星尘', exact: true }).click();
+  await expect(sheet.getByRole('button', { name: '已领取，明日再来', exact: true })).toBeVisible();
+  expect((await preview.state()).wallet.credits).toBe(3630);
+  await preview.screenshot('简介挂链接-抽屉领取完成');
+
+  await preview.scenario('bio-link-full');
+  await page.goto('/profile');
+  await expect(row.getByText('已满', { exact: true })).toBeVisible();
+  await expect(row.getByText('已满 90 星尘', { exact: true })).toBeVisible();
+  await row.getByRole('button', { name: '领取 90', exact: true }).click();
+  await expect(row.getByText('简介已挂上', { exact: true })).toBeVisible();
+  await expect(row.getByText('明日 00:00 +30 · 已邀 2 人', { exact: true })).toBeVisible();
+  expect((await preview.state()).wallet.credits).toBe(3690);
+  await preview.screenshot('简介挂链接-满仓领空');
+
+  await preview.scenario('bio-link-removed');
+  await page.goto('/profile');
+  await expect(row.getByText('简介已断开', { exact: true })).toBeVisible();
+  await expect(row.getByText('暂停', { exact: true })).toBeVisible();
+  await expect(row.getByText('链接不见了 · 待领 60', { exact: true })).toBeVisible();
+  await row.getByRole('button', { name: '挂回去', exact: true }).click();
+  await expect(sheet.getByText(/已攒\s*60 星尘/)).toBeVisible();
+});
+
+test('@profile @bio-link 聊天增长弹窗极简文案：点击一键复制打开详情抽屉', async ({
+  page,
+  preview,
+}) => {
+  await preview.scenario('growth-bio-link');
+  await page.goto('/chats');
+  const card = page.locator('[data-growth-prompt="bio_link"]');
+  await expect(card).toBeVisible({ timeout: 5_000 });
+  await expect(card.getByText('900', { exact: true })).toBeVisible();
+  await expect(card.getByText('简介挂上秘境', { exact: true })).toBeVisible();
+  await expect(card.getByText('每日 +30 星尘 · 邀人送畅聊', { exact: true })).toBeVisible();
+  await card.getByRole('button', { name: '一键复制' }).click();
+  await expect(page.locator('[data-bio-link-sheet]')).toBeVisible();
+});

@@ -94,6 +94,7 @@ export function asBioLinkConfig(value: unknown): BioLinkConfig {
   return {
     enabled: record.enabled === true,
     daily_credits: num(record.daily_credits, fallback.daily_credits),
+    cap_days: num(record.cap_days, fallback.cap_days ?? 3),
     monthly_credits: num(record.monthly_credits, fallback.monthly_credits),
     intro_text: typeof record.intro_text === 'string' ? record.intro_text : fallback.intro_text,
     prompt: {

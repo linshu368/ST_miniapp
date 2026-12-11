@@ -71,7 +71,7 @@ export function InsufficientCreditsDialog({
               }}
             >
               <Link2 className="mr-1.5 size-4" aria-hidden />
-              简介挂链接，每月白给 {bio.monthly_credits} 星尘
+              挂简介领星尘，最高 {bio.monthly_credits}/月
             </Button>
           ) : null}
         </DialogFooter>

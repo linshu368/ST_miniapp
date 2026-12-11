@@ -1,0 +1,179 @@
+{
+  "id": "bio-link-vault",
+  "name": "bio-link-vault",
+  "title": "TG 简介挂链接 v2：容量上限与手动领取",
+  "description": "将简介挂链接每日奖励从打开即自动入账改为池子攒星尘 + 容量上限（30/天、3天90封顶）+ 手动点击领取清空，配套每日后台巡检与极简首页 UI。",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": "backend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-11",
+  "completedAt": null,
+  "branch": "codex/bio-link-vault",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "database.business.billing-payment",
+        "shared.business.engagement-support-contracts",
+        "backend.business.engagement-support",
+        "frontend.business.engagement-support",
+        "admin.business.operations"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/profile", "/profile/recharge", "/chat/:characterId（增长弹窗）"],
+      "apis": [
+        "POST /api/bio-link/check",
+        "POST /api/bio-link/claim（新接口）",
+        "GET /api/growth/prompts"
+      ],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 3000
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 3000
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 1500
+      },
+      "measurement": {
+        "source": "Faro 页面加载（按 surface、OS 分组）与 Railway Pino HTTP 终态 duration_ms，以及 bio_link.check / bio_link.claim 的 telegram_ms",
+        "window": "发布前 7 天同口径基线；发布后首 24 小时与 7 天，新接口样本达 200 再判断"
+      },
+      "notes": "本会话 Grafana MCP 未授权，无法读取现有线上 P95，基线填 null（不补零、不推测）。/profile 简介行仍在 secondaryReadsReady 之后异步加载且由 3 行精简为 2 行，不阻塞首屏；claim 接口优先复用 10 分钟内同用户状态缓存，仅在无缓存时调一次 Telegram getChat（5s 超时），目标 1500ms；每日后台巡检在独立进程内按 100ms 间隔串行调用且满仓自动跳过，不挤占用户请求。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "POST /api/bio-link/check 状态检测与当日进池",
+        "POST /api/bio-link/claim 校验挂链并领取清空池子",
+        "进程内每日后台巡检任务 bio_link_daily_scan",
+        "增长弹窗 bio_link 已挂链屏蔽"
+      ],
+      "integration_points": [
+        "复用 platform/observability/http.ts 的 HTTP 终态日志记录 /api/bio-link/check 与 /api/bio-link/claim",
+        "routes/bio-link.ts 记录业务事件 bio_link.check 与 bio_link.claim（结果摘要与失败 sys 错误）",
+        "Telegram getChat 复用 clientFetch('bio_link.telegram', 'telegram')",
+        "features/bio-link/daily-scan-job.ts 复用 runObservedJob('bio_link_daily_scan') 记录批处理摘要与降级 warn"
+      ],
+      "events": [
+        {
+          "event": "operation.terminal",
+          "operation": "http.request",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "interrupted"],
+          "fields": [
+            "http_status",
+            "public_error_code",
+            "duration_ms",
+            "request_id",
+            "trace_id",
+            "span_id"
+          ]
+        },
+        {
+          "event": "bio_link.check",
+          "operation": "bio_link.check",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "failed"],
+          "fields": [
+            "userId",
+            "enabled",
+            "state",
+            "pending_credits",
+            "accrued_credits",
+            "new_invite_rewards",
+            "forced",
+            "cached",
+            "telegram_ms",
+            "telegram_reason",
+            "duration_ms",
+            "error_code"
+          ]
+        },
+        {
+          "event": "bio_link.claim",
+          "operation": "bio_link.claim",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "failed"],
+          "fields": [
+            "userId",
+            "state",
+            "claimed_credits",
+            "pending_credits",
+            "cached",
+            "telegram_ms",
+            "telegram_reason",
+            "duration_ms",
+            "error_code"
+          ]
+        },
+        {
+          "event": "bio_link.daily_scan.summary",
+          "operation": "bio_link.daily_scan",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "degraded", "skipped"],
+          "fields": [
+            "scanned",
+            "accrued",
+            "capped",
+            "removed",
+            "unreadable",
+            "unknown",
+            "failed",
+            "stopped_on_rate_limit",
+            "duration_ms"
+          ]
+        }
+      ],
+      "failure_paths": [
+        "check/claim：未登录 401、非 TG 身份 403、功能关闭返回 enabled:false、bot 用户名不可用 503、DB 写入失败 500（不吞成成功）",
+        "claim 时检测到已删链（removed/missing/unreadable/unknown）：不发星尘，返回最新状态与保留的 pending_credits",
+        "daily_scan：拿不到 advisory lock 记 skipped；单用户失败隔离不中断整批；遇到 Telegram 429 立即中止本轮并记 warn，下轮再续"
+      ],
+      "correlation": "HTTP 路由沿用请求 ALS request_id/trace_id，业务关联用 userId；后台巡检经 runObservedJob 独立建立 job 关联上下文",
+      "redaction": "严禁记录简介原文、推广文案、邀请码、bot token、Telegram 原始响应体；仅记录状态枚举、数量、耗时与安全 error_code；异常使用 { err }",
+      "alerting": "不新增告警规则；沿用既有 HTTP 5xx 观测与 bio_link.daily_scan.summary 日志监控",
+      "verification": [
+        "pnpm --filter @miniapp/backend typecheck && pnpm --filter @miniapp/backend test",
+        "pnpm lint:backend-logging",
+        "PG17 迁移测试脚本 scripts/test-bio-link-vault-migration.sh"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "per_surface_diff",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "hidden"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": ["profile", "profile_recharge"],
+      "affected_features": ["profile.invite"],
+      "identity_constraints": "沿用 2026-12-10 已确认策略（跟邀请有礼一致）：仅 Telegram 身份（TG Mini App 与网页版 TG 登录）可见并允许调用 /api/bio-link/check 与 /api/bio-link/claim；网页版邮箱账号与游客隐藏入口且后端 requireTelegramIdentity 拒绝",
+      "notes": "2026-12-11 本次只调整简介挂链接的奖励蓄水池机制与文案/抽屉交互，不改变多端开放范围。"
+    }
+  }
+}

@@ -297,6 +297,7 @@ test('@web-auth @surface-policy 策略按身份收敛我的页入群与邀请入
   const paths = (await preview.state()).requests.map((r) => r.path);
   expect(paths).not.toContain('/api/invite/entry-status');
   expect(paths).not.toContain('/api/bio-link/check');
+  expect(paths).not.toContain('/api/bio-link/claim');
   expect(paths).not.toContain('/api/community/entry');
 });
 
