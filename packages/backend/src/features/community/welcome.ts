@@ -50,7 +50,7 @@ export function buildCommunityWelcome(input: CommunityWelcomeInput): CommunityWe
   const mention = `<a href="tg://user?id=${input.telegramUserId}">${name}</a>`;
   if (input.rewardDays !== null) {
     return {
-      text: `🎉 欢迎 ${mention} 加入秘境社群！\n入群奖励 <b>${input.rewardDays} 天免费畅聊</b>已到账。`,
+      text: `🎉 欢迎 ${mention} 加入秘境社群！\n入群<b>免费畅聊奖励</b>已到账。`,
       buttonText: '回到秘境继续聊 ›',
     };
   }

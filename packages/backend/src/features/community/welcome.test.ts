@@ -63,7 +63,8 @@ describe('community welcome', () => {
       rewardDays: 3,
     });
     expect(message.text).toContain('<a href="tg://user?id=42">&lt;b&gt;小雨&lt;/b&gt; &amp;</a>');
-    expect(message.text).toContain('3 天免费畅聊');
+    expect(message.text).toContain('免费畅聊奖励');
+    expect(message.text).not.toMatch(/\d+\s*天/);
     expect(message.buttonText).toBe('回到秘境继续聊 ›');
   });
 
