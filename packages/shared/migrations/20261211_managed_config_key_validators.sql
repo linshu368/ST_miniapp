@@ -58,6 +58,64 @@ BEGIN
 END
 $guard$;
 
+-- 0. 记录迁移前现网已发布配置与未发布草稿的校验通过基线（TEST 库存在历史改版前遗留的旧格式行，迁移前后通过/拒绝结果必须逐行一致）
+DO $pre_snapshot$
+DECLARE
+  r record;
+  v_ok boolean;
+  v_rc_snap jsonb := '{}'::jsonb;
+  v_draft_snap jsonb := '{}'::jsonb;
+BEGIN
+  FOR r IN
+    SELECT rc.key, rc.value, rc.text_value
+    FROM app_core.runtime_config AS rc
+    JOIN admin.managed_config_keys AS m ON m.config_key = rc.key
+    WHERE m.retired_at IS NULL AND m.managed_via = 'operations_config'
+    ORDER BY rc.key
+  LOOP
+    BEGIN
+      PERFORM admin.validate_managed_config_value(r.key, r.value, r.text_value);
+      IF r.key = 'miniapp_payment_plans' THEN
+        PERFORM admin.validate_payment_plan_ids(
+          CASE WHEN jsonb_typeof(r.value) = 'object' THEN r.value -> 'plans' ELSE r.value END
+        );
+      END IF;
+      v_ok := true;
+    EXCEPTION WHEN OTHERS THEN
+      v_ok := false;
+    END;
+    v_rc_snap := v_rc_snap || jsonb_build_object(r.key, v_ok);
+  END LOOP;
+
+  FOR r IN
+    SELECT d.id, d.config_key, d.value, d.text_value
+    FROM admin.config_drafts AS d
+    JOIN admin.managed_config_keys AS m ON m.config_key = d.config_key
+    WHERE d.status = 'draft' AND m.retired_at IS NULL AND m.managed_via = 'operations_config'
+    ORDER BY d.id
+  LOOP
+    BEGIN
+      PERFORM admin.validate_managed_config_value(r.config_key, r.value, r.text_value);
+      IF r.config_key = 'miniapp_payment_plans' THEN
+        PERFORM admin.validate_payment_plan_ids(
+          CASE WHEN jsonb_typeof(r.value) = 'object' THEN r.value -> 'plans' ELSE r.value END
+        );
+      END IF;
+      IF r.config_key = 'llm_model_catalog' THEN
+        PERFORM admin.validate_model_catalog_prd(r.value);
+      END IF;
+      v_ok := true;
+    EXCEPTION WHEN OTHERS THEN
+      v_ok := false;
+    END;
+    v_draft_snap := v_draft_snap || jsonb_build_object(r.id::text, v_ok);
+  END LOOP;
+
+  PERFORM set_config('admin.migration_rc_snapshot', v_rc_snap::text, true);
+  PERFORM set_config('admin.migration_draft_snapshot', v_draft_snap::text, true);
+END
+$pre_snapshot$;
+
 -- 1. 登记表扩展三列
 ALTER TABLE admin.managed_config_keys
   ADD COLUMN IF NOT EXISTS value_kind text,
@@ -964,11 +1022,16 @@ DROP FUNCTION IF EXISTS admin.validate_operations_config_draft_trigger();
 DROP FUNCTION IF EXISTS admin.validate_payment_plans_draft_trigger();
 DROP FUNCTION IF EXISTS admin.validate_recharge_page_config(jsonb);
 
--- 7. 事务内自检：全部在用登记行函数可达，现网所有已发布配置与现存草稿逐条通过新校验
+-- 7. 事务内自检：全部在用登记行函数可达，现网所有已发布配置与现存草稿在迁移前后的校验结果逐行一致（不得放过原非法值，也不得误伤原合法值）
 DO $verify$
 DECLARE
   r record;
   v_proc regprocedure;
+  v_rc_snap jsonb := COALESCE(NULLIF(current_setting('admin.migration_rc_snapshot', true), ''), '{}')::jsonb;
+  v_draft_snap jsonb := COALESCE(NULLIF(current_setting('admin.migration_draft_snapshot', true), ''), '{}')::jsonb;
+  v_old_ok boolean;
+  v_new_ok boolean;
+  v_err text;
 BEGIN
   FOR r IN
     SELECT config_key, value_kind, validator
@@ -1005,7 +1068,19 @@ BEGIN
     WHERE m.retired_at IS NULL AND m.managed_via = 'operations_config'
     ORDER BY rc.key
   LOOP
-    PERFORM admin.validate_managed_config_value(r.key, r.value, r.text_value);
+    v_old_ok := (v_rc_snap ->> r.key)::boolean;
+    BEGIN
+      PERFORM admin.validate_managed_config_value(r.key, r.value, r.text_value);
+      v_new_ok := true;
+      v_err := NULL;
+    EXCEPTION WHEN OTHERS THEN
+      v_new_ok := false;
+      v_err := SQLERRM;
+    END;
+    IF v_new_ok IS DISTINCT FROM v_old_ok THEN
+      RAISE EXCEPTION 'post-migration runtime_config parity mismatch on key % (before=%, after=%, err=%)',
+        r.key, v_old_ok, v_new_ok, COALESCE(v_err, 'none');
+    END IF;
   END LOOP;
 
   FOR r IN
@@ -1015,7 +1090,19 @@ BEGIN
     WHERE d.status = 'draft' AND m.retired_at IS NULL AND m.managed_via = 'operations_config'
     ORDER BY d.config_key, d.id
   LOOP
-    PERFORM admin.validate_managed_config_value(r.config_key, r.value, r.text_value);
+    v_old_ok := (v_draft_snap ->> (r.id::text))::boolean;
+    BEGIN
+      PERFORM admin.validate_managed_config_value(r.config_key, r.value, r.text_value);
+      v_new_ok := true;
+      v_err := NULL;
+    EXCEPTION WHEN OTHERS THEN
+      v_new_ok := false;
+      v_err := SQLERRM;
+    END;
+    IF v_new_ok IS DISTINCT FROM v_old_ok THEN
+      RAISE EXCEPTION 'post-migration config_drafts parity mismatch on draft % key % (before=%, after=%, err=%)',
+        r.id, r.config_key, v_old_ok, v_new_ok, COALESCE(v_err, 'none');
+    END IF;
   END LOOP;
 END
 $verify$;
