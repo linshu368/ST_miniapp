@@ -55,6 +55,7 @@ import adminSupabaseProxyRoutes from './routes/admin-supabase-proxy.js';
 import alertRoutes from './routes/alerts.js';
 import botRoutes from './routes/bot.js';
 import characterSocialRoutes from './routes/character-social.js';
+import characterReportRoutes from './routes/character-report.js';
 import characterWishRoutes from './routes/character-wishes.js';
 import characterRoutes from './routes/characters.js';
 import chatFeedbackRoutes from './routes/chat-feedback.js';
@@ -199,6 +200,7 @@ async function registerApplicationRoutes(app: Awaited<ReturnType<typeof Fastify>
   await app.register(statusBarRoutes);
   await app.register(creatorStatusBarRoutes);
   await app.register(characterSocialRoutes);
+  await app.register(characterReportRoutes);
   await app.register(paymentRoutes);
   await app.register(walletRoutes);
   await app.register(vipRoutes);

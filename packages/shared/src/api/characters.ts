@@ -16,6 +16,8 @@ export type CharacterSummary = z.infer<typeof CharacterSummarySchema>;
 export interface CharacterDetail extends CharacterSummary {
   /** Public author space, available only when there are visible creator works. */
   public_creator_id?: string;
+  /** 仅当前登录用户就是该卡创作者本人时为 true */
+  is_owner?: boolean;
   /** 角色开场第一句话 */
   greeting: string;
   /** 创作者写给读者的补充说明（可为空） */
