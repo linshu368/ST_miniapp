@@ -1,8 +1,8 @@
 /**
  * 支付回跳页。浏览器回跳只负责把人送回去，不作为入账依据。
  *
- * 外部浏览器直接打开 https://t.me/... 时，t.me 网页经常把地址换成首页并停住。
- * Telegram 侧改为 tg://resolve，由系统打开已安装的 Telegram。
+ * 支付宝和微信的内置浏览器都会拦截 tg://。Telegram 回跳只用 https://t.me 深链：
+ * 支付宝、微信里交给系统浏览器打开，其它浏览器直接跳到这条链接，由系统唤起 Telegram。
  * 网页版回到配置好的 WEB_ORIGIN 订单页。
  */
 
@@ -17,26 +17,20 @@ export function telegramReturnTargets(input: {
   botUsername: string;
   shortName: string;
   orderId: string | null;
-}): { appUrl: string; webUrl: string } {
+}): { webUrl: string } {
   const start = paymentReturnStartParam(input.orderId);
-  const appUrl = new URL('tg://resolve');
-  appUrl.searchParams.set('domain', input.botUsername);
-  appUrl.searchParams.set('appname', input.shortName);
-  appUrl.searchParams.set('startapp', start);
   const webUrl = new URL(`https://t.me/${input.botUsername}/${input.shortName}`);
   webUrl.searchParams.set('startapp', start);
-  return { appUrl: appUrl.toString(), webUrl: webUrl.toString() };
+  return { webUrl: webUrl.toString() };
 }
 
-export function renderTelegramReturnPage(targets: { appUrl: string; webUrl: string }): string {
+export function renderTelegramReturnPage(targets: { webUrl: string }): string {
   return renderReturnPage({
     title: '返回 Telegram',
-    body: '支付已经提交。点下面的按钮回到 Telegram，在订单页查看结果。',
+    body: '支付已经提交。正在返回 Telegram，在订单页查看结果。',
     primaryLabel: '返回 Telegram',
-    primaryHref: targets.appUrl,
-    secondaryLabel: '没有打开时，用浏览器再试一次',
-    secondaryHref: targets.webUrl,
-    autoOpen: 'assign',
+    primaryHref: targets.webUrl,
+    autoOpen: 'telegram',
   });
 }
 
@@ -55,16 +49,8 @@ function renderReturnPage(input: {
   body: string;
   primaryLabel: string;
   primaryHref: string;
-  secondaryLabel?: string;
-  secondaryHref?: string;
-  autoOpen: 'assign' | 'replace';
+  autoOpen: 'replace' | 'telegram';
 }): string {
-  const secondary =
-    input.secondaryHref && input.secondaryLabel
-      ? `<a class="secondary" href="${escapeHtml(input.secondaryHref)}">${escapeHtml(input.secondaryLabel)}</a>`
-      : '';
-  const navigate =
-    input.autoOpen === 'replace' ? 'location.replace(open.href)' : 'location.href = open.href';
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -75,24 +61,56 @@ function renderReturnPage(input: {
 <style>
   body{margin:0;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#0f1115;color:#f5f5f5}
   main{max-width:28rem;margin:0 auto;padding:3rem 1.25rem}
-  a{display:block;margin-top:1rem;padding:.9rem 1rem;border-radius:.75rem;text-align:center;text-decoration:none}
-  .primary{background:#2ea6ff;color:#fff;font-weight:600}
-  .secondary{color:#9ad7ff}
+  a{display:block;margin-top:1rem;padding:.9rem 1rem;border-radius:.75rem;background:#2ea6ff;color:#fff;font-weight:600;text-align:center;text-decoration:none}
 </style>
 </head>
 <body>
 <main>
   <h1>${escapeHtml(input.title)}</h1>
   <p>${escapeHtml(input.body)}</p>
-  <a id="open" class="primary" href="${escapeHtml(input.primaryHref)}">${escapeHtml(input.primaryLabel)}</a>
-  ${secondary}
+  <a id="open" href="${escapeHtml(input.primaryHref)}">${escapeHtml(input.primaryLabel)}</a>
 </main>
 <script>
-  var open = document.getElementById('open');
-  if (open) ${navigate};
+${input.autoOpen === 'telegram' ? telegramOpenScript() : webOpenScript()}
 </script>
 </body>
 </html>`;
+}
+
+function webOpenScript(): string {
+  return `var open = document.getElementById('open');
+  if (open) location.replace(open.href);`;
+}
+
+function telegramOpenScript(): string {
+  // 链接只从页面上的 https 地址读取，不把订单号拼进脚本。
+  return `(function () {
+  var open = document.getElementById('open');
+  if (!open) return;
+  var url = open.href;
+  var ua = navigator.userAgent;
+  var alipay = /AlipayClient|AliApp\\(AP/i.test(ua);
+  var wechat = /MicroMessenger/i.test(ua);
+  function openAlipay() {
+    if (!(window.AlipayJSBridge && AlipayJSBridge.call)) return false;
+    AlipayJSBridge.call('openInBrowser', { url: url });
+    return true;
+  }
+  function openWechat() {
+    if (!(window.WeixinJSBridge && WeixinJSBridge.invoke)) return false;
+    WeixinJSBridge.invoke('openUrlByExtBrowser', { url: url }, function () {});
+    return true;
+  }
+  if (alipay) {
+    if (!openAlipay()) document.addEventListener('AlipayJSBridgeReady', openAlipay, false);
+    return;
+  }
+  if (wechat) {
+    if (!openWechat()) document.addEventListener('WeixinJSBridgeReady', openWechat, false);
+    return;
+  }
+  top.location.replace(url);
+})();`;
 }
 
 function escapeHtml(value: string): string {
