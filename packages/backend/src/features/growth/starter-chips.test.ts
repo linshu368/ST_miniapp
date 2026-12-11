@@ -7,7 +7,7 @@ import {
   generateStarterChips,
   parseStarterChipsPayload,
   resolveFirstChatExperiment,
-} from './first-chat-experiment.js';
+} from './starter-chips.js';
 
 beforeEach(() => {
   clearFirstChatCaches();

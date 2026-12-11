@@ -9,7 +9,7 @@ const firstChatMocks = vi.hoisted(() => ({
   generateStarterChips: vi.fn(),
 }));
 vi.mock('../lib/user.js', () => ({ getOrCreateDbUserRecord: user }));
-vi.mock('../features/growth/first-chat-experiment.js', () => firstChatMocks);
+vi.mock('../features/growth/starter-chips.js', () => firstChatMocks);
 vi.mock('../middleware/auth.js', () => ({
   requireTelegramAuth: async (request: FastifyRequest) => {
     if (request.headers['x-test-auth']) request.user = { id: 123, first_name: 'Preview' };

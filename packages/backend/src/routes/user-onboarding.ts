@@ -12,7 +12,7 @@ import {
   generateStarterChips,
   loadStarterCards,
   resolveFirstChatExperiment,
-} from '../features/growth/first-chat-experiment.js';
+} from '../features/growth/starter-chips.js';
 
 const DAY_MS = 24 * 60 * 60_000;
 
