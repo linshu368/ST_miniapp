@@ -41,12 +41,6 @@ export function httpBusinessFields(request: FastifyRequest): BusinessFields {
       business_module: 'character',
       character_id: route.startsWith('/api/characters/:id') ? params?.id : undefined,
     });
-  if (/^\/api\/dramas(?:\/|$)/.test(route))
-    return safeBusinessFields({
-      client_surface,
-      business_module: 'drama',
-      drama_id: route.startsWith('/api/dramas/:id') ? params?.id : undefined,
-    });
   if (/^\/api\/novels(?:\/|$)/.test(route))
     return safeBusinessFields({
       client_surface,
@@ -64,7 +58,7 @@ export function httpBusinessFields(request: FastifyRequest): BusinessFields {
   const modules = [
     [/^\/api\/(?:v1\/)?voice(?:\/|$)/, 'voice'],
     [/^\/api\/(?:v1\/)?(?:image|images)(?:\/|$)/, 'image'],
-    [/^\/api\/(?:growth|v1\/drama-survey)(?:\/|$)/, 'growth'],
+    [/^\/api\/growth(?:\/|$)/, 'growth'],
     [/^\/api\/community(?:\/|$)/, 'community'],
     [/^\/api\/telegram\/community-webhook$/, 'community'],
     [/^\/api\/support(?:\/|$)/, 'support'],

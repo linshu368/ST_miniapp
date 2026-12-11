@@ -3,17 +3,13 @@
 import { useEffect, useRef } from 'react';
 import { useQueryClient, type QueryKey } from '@tanstack/react-query';
 
-type RouteQueryDomain = 'drama' | 'image-plaza';
+type RouteQueryDomain = 'image-plaza';
 
 const DOMAIN_QUERY_KEYS: Record<RouteQueryDomain, readonly QueryKey[]> = {
-  drama: [['dramas'], ['drama']],
   'image-plaza': [['image-plaza']],
 };
 
 function getRouteQueryDomain(pathname: string | null): RouteQueryDomain | null {
-  if (pathname === '/watch' || pathname === '/dramas' || pathname?.startsWith('/dramas/')) {
-    return 'drama';
-  }
   if (pathname === '/create' || pathname?.startsWith('/create/')) return 'image-plaza';
   return null;
 }

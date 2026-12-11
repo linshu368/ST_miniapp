@@ -14,7 +14,7 @@ vi.mock('../../platform/runtime-config.js', () => ({
     apiToken: 'fixture-token',
     environment: 'test',
   }),
-  getDramaStreamSigningConfig: () => ({
+  getStreamSigningConfig: () => ({
     host: 'customer-fixture.cloudflarestream.com',
     keyId: 'fixture',
     privateKey: '',

@@ -15,7 +15,6 @@ groups及flat的可选folder_summary共用250ms独立预算，向SDK透传取消
 | `voice.ts` / `models.ts`                   | 语音配置、会话音频、语音生成；模型档位/目录/选择                                                 |
 | `settings.ts` / `wallet.ts`                | 用户昵称头像偏好；余额、流水、签到                                                               |
 | `payment.ts` / `vip.ts`                    | 套餐、下单、订单查询/回调；VIP 状态与入口角标                                                    |
-| `telemetry.ts`                             | 短剧播放耗时/诊断报告接收；负责鉴权、校验和日志摘要，不承载 replay context                       |
 | `notifications.ts` / `support.ts`          | 消息列表、单条详情和按 id 已读；MiniApp 客服会话、消息、已读/未读                                |
 | `invite.ts` / `growth.ts` / `community.ts` | 邀请绑定/统计；渠道归因；官方群验证与奖励                                                        |
 | `bot.ts`                                   | Telegram webhook、start 与回复回流                                                               |

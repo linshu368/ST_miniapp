@@ -119,7 +119,7 @@ export type ApiRequestInit = Omit<RequestInit, 'priority'> & {
   totalTimeoutMs?: number;
   /** A declared single-attempt experiment must retain the first transport failure. */
   transportRetry?: false;
-  /** 只读且可安全重放的非 GET 请求（如 POST /api/dramas/play）沿用 GET 的传输层重试。 */
+  /** 只读且可安全重放的非 GET 请求沿用 GET 的传输层重试。 */
   idempotent?: true;
   /** 只在明确需要分段计时时传入；回调异常不会影响请求。对象随本次尝试推进。 */
   onAttempt?: (timing: ApiAttemptTiming) => void;

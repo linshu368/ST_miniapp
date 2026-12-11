@@ -44,10 +44,7 @@ export * from './api/free-zone-admin.js';
 export * from './api/provider-routing';
 export * from './api/notifications';
 export * from './api/support';
-export * from './api/drama';
 export * from './api/novels';
-export * from './api/drama-timing';
-export * from './api/drama-timing-hls';
 export * from './api/text-postprocess';
 export {
   applyTextPostprocess,
@@ -92,7 +89,6 @@ export * from './api/character-wishes.js';
 export * from './api/admin-cli-session';
 export * from './api/chat-feedback';
 export * from './api/backend-errors';
-export * from './api/drama-survey';
 export * from './api/character-persona';
 export * from './api/status-bar';
 export * from './api/chat-recovery';
