@@ -25,6 +25,7 @@
 
 这是由 pnpm workspace 包组成的多应用项目（客服平台已拆到独立仓库 `linshu368/ST_cs_platform`，本仓库只保留 Bot 转发和 `/api/support/*` 代理）。开始工作前先读根 `README.md` 和 `docs/ARCHITECTURE.md`，再按改动范围读取：
 
+- 业务细节：`docs/architecture/<业务>.md`（索引在 ARCHITECTURE §4.6）
 - Frontend：`.trellis/spec/frontend/app/index.md`
 - Backend：`.trellis/spec/backend/app/index.md`
 - Admin：`.trellis/spec/admin/app/index.md`
@@ -44,7 +45,7 @@
 3. 对于复杂任务，创建 `design.md` 写技术设计，`implement.md` 写执行计划，`task.md` 写可执行的任务分解，然后再执行 `task.py start`。
 4. 在规划文档被审核完成并且任务移到 `in_progress` 之前，不要写产品代码。
 5. 在派发子代理时，用 `implement.jsonl` 和 `check.jsonl` 列出相关的规范/研究文件。
-6. 任务最后一次提交超过 14 天后自动归档：GitHub 定时任务 `.github/workflows/trellis-archive.yml` 每天北京时间 04:00 在 dev 上跑 `archive_stale.py --move-only --apply`，只挪目录、不写回 spec，直接提交到 dev（不开 PR）。需要提前归档时仍可手动跑 `python3 ./.trellis/scripts/archive_stale.py --apply`（不带 `--apply` 只列出）。`.trellis/tasks/archive/` 已写入 `.ignore`，默认搜索不会命中；查历史设计用 `rg -u <pattern> .trellis/tasks/archive`。
+6. 任务最后一次提交超过 14 天后由 `.github/workflows/trellis-archive.yml` 每天北京时间 04:00 自动归档（只挪目录，直接提交到 dev）；提前归档手动跑 `python3 ./.trellis/scripts/archive_stale.py --apply`（不带 `--apply` 只列出）。归档目录在 `.ignore` 里，查历史用 `rg -u <pattern> .trellis/tasks/archive`。
 
 复杂任务在 `task.py start` 前必须通过以下规划门禁：
 
@@ -53,13 +54,11 @@
 3. **最小充分方案**：控制新文件、层级、状态源、公开 API 和依赖；说明拒绝的过度设计。禁止为假设中的未来需求建立通用框架。
 4. **演进与恢复**：说明兼容、迁移/发布顺序、旧数据、灰度、停止条件、回滚或 forward-fix。
 5. **可验证性**：`implement.md`/`task.md` 必须覆盖失败路径、consumer 校验、人工场景和可执行命令，而不只验证 happy path。
-6. **Android/iOS 性能与 P95**：功能开发、问题修改和方案设计必须在 `task.json.meta.mobile_performance` 中声明受影响页面与接口，分别记录 Android、iOS 页面加载 P95 及接口 P95 的基线、目标、数据来源、观测窗口和发布后验证；无可见样本不得补零或推测，确实不适用时必须写明具体理由。声明为 `pending` 或内容不完整时，`task.py start` 必须阻断。
-7. **日志系统接入**：所有新增功能、功能修改及问题修复的规划必须完成 `task.json.meta.logging_integration`，说明接入或复用位置、事件/operation、等级/结果、允许字段、链路关联、脱敏、失败路径、告警策略及验证。已有日志不构成豁免，必须确认其覆盖本次变化；只有纯文档、静态样式等不影响运行行为的任务可填写有具体理由的 `not_applicable`。缺失、`pending` 或内容不完整时 `task.py start` 必须阻断，旧任务重新启动同样适用。CI 校验本次变更触及的活动任务规划；详细字段与命令见 [日志接入规划规范](.trellis/spec/backend/app/logging-integration-planning.md)。
-8. **多端策略归属**：凡涉及页面、路由、TabBar、功能入口、认证或支付等用户可见功能，AI 在规划阶段必须先向用户确认是各端共有（`shared_all`）、各端差异化（`per_surface_diff`）还是单端独立（`single_surface`），以及非启用端表现与身份约束，并在 `task.json.meta.surface_policy` 中完成声明（`confirmed_with_user: true`）；仅纯后端/文档/工具任务可填写带具体理由的 `not_applicable`。声明为 `pending` 或不完整时 `task.py start` 必须阻断；详细字段与新端接入清单见 [多端策略规划规范](.trellis/spec/guides/surface-policy-planning.md)。
+6. **Android/iOS 性能与 P95**：在 `task.json.meta.mobile_performance` 声明受影响页面与接口，分别记录 Android、iOS 页面加载 P95 与接口 P95 的基线、目标、数据来源、观测窗口和发布后验证；无样本不得补零或推测，不适用要写具体理由。不强制运行固定样本的本地性能测试，具体任务写明的验收要求照做。
+7. **日志系统接入**：新增功能、功能修改及问题修复都要完成 `task.json.meta.logging_integration`：接入或复用位置、事件/operation、等级/结果、允许字段、链路关联、脱敏、失败路径、告警策略及验证。已有日志也要确认覆盖本次变化；只有纯文档、静态样式等不影响运行行为的任务可填带理由的 `not_applicable`。CI 校验本次变更触及的活动任务；字段与命令见 [日志接入规划规范](.trellis/spec/backend/app/logging-integration-planning.md)。
+8. **多端策略归属**：涉及页面、路由、TabBar、功能入口、认证或支付的用户可见功能，规划时先向用户确认是各端共有（`shared_all`）、各端差异化（`per_surface_diff`）还是单端独立（`single_surface`），以及非启用端表现与身份约束，写进 `task.json.meta.surface_policy`（`confirmed_with_user: true`）；纯后端/文档/工具任务可填带理由的 `not_applicable`。字段与新端接入清单见 [多端策略规划规范](.trellis/spec/guides/surface-policy-planning.md)。
 
-2026-11-11补充：此前规划门禁继续适用，包括 `meta.mobile_performance` 声明完整性与 `pending` 阻断。后续开发不强制运行固定样本的本地性能测试，也不要求接入暂停中的 `11-11-local-mobile-performance-gate`；具体任务已明确的验收要求继续保留。
-
-2026-11-11补充：此前规划门禁继续适用，包括 `meta.mobile_performance` 声明完整性与 `pending` 阻断。后续开发不强制运行固定样本的本地性能测试，也不要求接入暂停中的 `11-11-local-mobile-performance-gate`；具体任务已明确的验收要求继续保留。
+门禁 6–8 的声明缺失、为 `pending` 或不完整时，`task.py start` 必须阻断，旧任务重新启动同样适用。
 
 高可用、复用与简洁必须平衡：高可用不是堆组件，复用不是提前泛化，简洁不是省略安全、错误处理、日志、测试或恢复。冲突时先保证业务正确性与安全，再采用满足需求的最低复杂度。
 
@@ -72,14 +71,13 @@
 - `frontend`、`backend` 和 `admin` 之间不能互相导入；跨应用调用使用 HTTP。
 - 前端/管理端代码不能直接使用数据库行类型。
 - Frontend 服务器数据必须通过 `src/lib/api/` 的 React Query hooks 获取；Admin 按其 spec 使用统一 helper/client。组件层不得散落直接 `fetch`。
-- 每个 Fastify 路由注册都必须保留附近的 `@frontend-ready: true|false` 注释。
 - LLM 生成和计费必须通过 `packages/backend/src/features/generation/` 进行。
 - 运行时配置必须通过 `packages/backend/src/platform/runtime-config.ts` 读取。
 - 数据库迁移位于 `packages/shared/migrations/`，并且是手动执行的；生产环境的迁移需要先测试验证并附带回滚说明。
 - 服务器日志使用现有的 pino 规范。原始错误要记录为 `{ err }`，而不是 `String(err)`。
 - 服务端 route 使用 pino 记录允许的请求字段、结果摘要、耗时和链路上下文，以便 Railway 排障；禁止记录 token、密钥、完整 initData、支付私钥、个人敏感信息或大响应正文。
 - 所有外部调用必须有明确超时；重试必须有限、仅用于可安全重试操作，并考虑退避/限流。关键写入需评估幂等和并发一致性。
-- 对复杂方法、业务编排、非显然约束、关键状态转换和边界处理，尽量补充解释“为什么这样做”的必要且简洁注释；简单、直观、代码已能自解释的方法无需注释，不添加复述代码行为的注释。`@frontend-ready`、migration domain 等项目要求的结构化注释仍必须保留。
+- 对复杂方法、业务编排、非显然约束、关键状态转换和边界处理，尽量补充解释“为什么这样做”的必要且简洁注释；简单、直观、代码已能自解释的方法无需注释，不添加复述代码行为的注释。migration 文件头的 domain 等项目要求的结构化注释仍必须保留。
 - 默认不因新增或修改代码自动创建测试文件。只有用户明确要求、审核后的规划或验收标准确认需要，或明确风险评估认定必须用回归测试锁定时才创建；安全、计费、并发、契约、迁移等专项测试要求仍需按相关 spec 评估和执行。
 - 环境变量和 secret 不得写入源码、日志、URL、测试 fixture 或 Markdown；浏览器端 `NEXT_PUBLIC_*`/`VITE_*` 一律视为公开。
 - 修改跨包契约后运行 shared 测试及所有消费者 typecheck；修改部署/环境/数据库行为时同步 README、架构和相关 spec。
@@ -100,6 +98,7 @@
 - 新建表、视图、物化视图或数据库函数前，在任务 PRD/design 中按 CONTRACT §3.2 记录坐标、权威写入模块、生命周期与保留期、跨域引用；归属未完成不得创建 migration，也不得把对象暂放 `public`。
 - `packages/shared/migrations/` 是唯一 migration 源，不得创建 `supabase/migrations/` 平行来源或改写历史 migration。
 - migration 一次执行一个文件，记录前后 shape、权限/RLS、关键读写、锁/容量和回滚。
+- **数据库访问**：新代码直连——走 `packages/backend/src/lib/db.ts`（有 Prisma model 用 `prisma`，其余用 `queryRestShapedRows` / `callDbFunction`，表名写全限定名）；supabase-js 只用于 Storage。存量 `getDomainDb` 调用改到哪迁到哪，不单独做大迁移。原因：supabase-js 走的 REST 经过 Cloudflare，链路劣化时每次往返多约 0.3 秒。
 - Supabase MCP 只允许在确认连接目标后执行只读结构采集；禁止读取业务行或将敏感导出提交 Git。
 
 ### 5. 运营平台操作（mijing-admin CLI）
@@ -114,20 +113,17 @@
 
 ### 6. 验证与提交
 
-- 移动端页面验收优先复用 `packages/ui-tests/README.md`：`pnpm preview:ui` 使用固定虚构场景和热更新；`pnpm test:ui --grep @profile`（或 `@roleplay` / `@chat` / `@image`）按改动范围复跑。不要逐次重建临时 mock 后端或一次性浏览器脚本；新状态扩展已有 fixture。手动3120/3121与自动3130/3131隔离，不覆盖普通构建缓存。模拟页面验收不能替代真实计费/供应商/支付和系统键盘验证。
-
-- **较大功能主动提醒纳入本地验收**：新增完整用户流程、跨页面/接口联动，或涉及复杂状态与失败恢复时，AI 必须在规划或开发收尾时主动提醒工程师，建议将该功能加入本地验收系统，方便后续重复验收。提醒时简要列出建议补充的场景、可复用的现有流程及尚未覆盖的部分；已有明确验收要求时直接按授权执行，无需重复确认。纳入时优先扩展 `packages/ui-tests` 的现有场景和分组，具体方法见 `packages/ui-tests/README.md`；普通文案或样式调整优先复用已有流程，不为每次小改新增脚本。
-
+- 页面验收复用 `packages/ui-tests`（见其 README）：`pnpm preview:ui` 看固定虚构场景，`pnpm test:ui --grep @chat`（或 `@profile` / `@roleplay` / `@image` 等）按改动范围复跑；新状态扩展已有 fixture，不另建临时 mock 后端或一次性浏览器脚本。模拟页面验收不能替代真实计费、供应商、支付和系统键盘验证。
+- **较大功能主动提醒纳入本地验收**：新增完整用户流程、跨页面/接口联动或复杂状态与失败恢复时，在规划或收尾时主动提醒工程师把它加进 `packages/ui-tests`，简要列出建议场景、可复用流程和未覆盖部分；普通文案或样式调整复用已有流程。
 - 无论是否创建测试文件，都必须运行适用的既有验证：至少包括受影响包的 typecheck、现有相关测试及适用的 lint、build、静态检查或人工回归；跨包/部署改动运行 build 与 `pnpm -r typecheck`。不能运行的检查必须说明原因和风险。
 - bug 修复以及安全、计费、并发、契约、迁移等高风险改动，应在规划和风险评估中确认是否需要创建回归测试文件；未获确认时不得自动创建，但必须运行既有验证并记录可重复人工验证与剩余风险。
 - commit 遵循仓库近期 Conventional Commit 风格（如 `feat:`、`fix:`、`docs:`、`chore:`），一个提交对应一个完整变更单元。
 - 不自动 amend 或 push；不要把用户已有的无关修改混入提交。
 - 普通改动由 PR 作者负责发布。确认 PR 只包含本次改动，且最新提交的 `Quality Gate` 和适用检查均已通过后，作者自行合并，无需等待另一名工程师批准或代合。
 - 合入生产分支后，作者负责确认该版本已成功部署，并在线上核对本次改动的实际结果。发现异常时，由作者跟进修复或回滚。
-- **Vercel 预览按需构建**（frontend / admin / web 三个 Vercel 项目共用 `scripts/vercel-ignore-build.sh`）：`main` / `dev` 只在本项目依赖目录变化时自动构建，`sync/*` 不构建，**其他分支（feat/fix/codex/claude/chore/release/hotfix 等）默认不出预览**。
-  - 用户说"本次需要预览构建""出个预览"等，视为同意为此推送当前分支，按以下处理：还没提交的，在本次 push 的**最后一个**提交信息末尾加标记——只涉及前端或网页版用 `[preview:frontend]`，只涉及后台用 `[preview:admin]`，都涉及或拿不准用 `[preview]`；已经 push、没有新提交的，运行 `pnpm -s -w vercel:preview [frontend|admin]`（不带参数即三个项目都构建；有已暂存改动时它会拒绝，先正常提交）。预览要连 Railway `pr-{n}` 后端，所以 PR 需已打开，没开就先开 PR 再触发。推送后告诉用户 PR 里 Vercel 预览的构建状态或链接。
-  - 用户没提预览时不加标记。改了前端或后台页面、看起来需要人工验收时，可在收尾时问一句是否需要预览，不要自行加标记。标记只对每次 push 的最后一个提交生效，下一次 push 不带标记就又不构建；对 `main` / `dev` / `sync/*` 无效。
-  - Vercel 检查显示 Canceled / 跳过属正常，不影响合并（合并只看 `Quality Gate`）；想知道为什么没构建，看 Vercel 构建日志的 `[ignore-build]` 行。给 frontend / admin 新增 workspace 依赖时同步改脚本里的 `WATCH`；新建绑定本仓库的 Vercel 项目时，在 Ignored Build Step 填同样的命令（参数 `frontend` 或 `admin`）。
+- **Vercel 预览按需构建**（frontend / admin / web 三个项目共用 `scripts/vercel-ignore-build.sh`）：`main` / `dev` 只在本项目依赖目录变化时构建，`sync/*` 不构建，其他分支默认不出预览。
+  - 用户要预览（"出个预览""本次需要预览构建"）时：未提交的改动，在本次 push 的**最后一个**提交信息末尾加 `[preview:frontend]`（前端或网页版）、`[preview:admin]`（后台）或 `[preview]`（都有或拿不准）；已经 push 且没有新提交的，运行 `pnpm -s -w vercel:preview [frontend|admin]`。预览要连 Railway `pr-{n}` 后端，PR 需已打开。推送后告诉用户预览的构建状态或链接。
+  - 用户没提就不加标记；改了页面、看起来需要人工验收时，收尾问一句是否要预览。Vercel 检查显示 Canceled/跳过属正常，合并只看 `Quality Gate`；原因看构建日志的 `[ignore-build]` 行。给 frontend / admin 新增 workspace 依赖时同步改脚本里的 `WATCH`。
 - 拉取/合并 upstream 时把上游代码视为只读；冲突解决保留上游行为，仅适配当前分支改动，除非用户明确授权改变上游逻辑。
 
 在开始实现之前，先阅读 `.trellis/spec/` 中的相关规格，以及它们引用的源文档。

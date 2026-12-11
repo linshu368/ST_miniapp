@@ -145,7 +145,7 @@ const publishCharacter = async (
 export default async function creatorCharacterRoutes(app: FastifyInstance) {
   const repo = new CreatorCharacterRepository();
   const ownerOptions = { preHandler: [requireProductAuth], bodyLimit: 8 * 1024 * 1024 };
-  // @frontend-ready: true — caller identity also scopes an empty local draft list
+  // caller identity also scopes an empty local draft list
   app.get(
     '/api/creator/characters',
     ownerOptions,
@@ -154,7 +154,7 @@ export default async function creatorCharacterRoutes(app: FastifyInstance) {
       return reply.send(ok({ owner_user_id: ownerId, characters: await repo.list(ownerId) }));
     })
   );
-  // @frontend-ready: true — same client UUID retry returns the saved draft without overwriting
+  // same client UUID retry returns the saved draft without overwriting
   app.post(
     '/api/creator/characters',
     ownerOptions,
@@ -171,7 +171,6 @@ export default async function creatorCharacterRoutes(app: FastifyInstance) {
       return reply.send(ok({ character }));
     })
   );
-  // @frontend-ready: true
   app.get(
     '/api/creator/characters/:id',
     ownerOptions,
@@ -179,7 +178,7 @@ export default async function creatorCharacterRoutes(app: FastifyInstance) {
       reply.send(ok({ character: await repo.get(characterId(request), await viewer(request)) }))
     )
   );
-  // @frontend-ready: true — all writes use revision CAS, including clearing the cover
+  // all writes use revision CAS, including clearing the cover
   app.patch(
     '/api/creator/characters/:id',
     ownerOptions,
@@ -196,7 +195,6 @@ export default async function creatorCharacterRoutes(app: FastifyInstance) {
       return reply.send(ok({ character }));
     })
   );
-  // @frontend-ready: true
   app.post(
     '/api/creator/characters/:id/publish',
     ownerOptions,
@@ -217,7 +215,7 @@ export default async function creatorCharacterRoutes(app: FastifyInstance) {
       return reply.send(ok(data));
     })
   );
-  // @frontend-ready: true — unlisting preserves card identity, existing favorites and use grants
+  // unlisting preserves card identity, existing favorites and use grants
   app.put(
     '/api/creator/characters/:id/visibility',
     ownerOptions,
@@ -234,7 +232,7 @@ export default async function creatorCharacterRoutes(app: FastifyInstance) {
       return reply.send(ok({ character }));
     })
   );
-  // @frontend-ready: true — soft delete: hidden from the owner and public entries; players who
+  // soft delete: hidden from the owner and public entries; players who
   // already favorited or chatted keep their access grant. Idempotent for the owner.
   app.delete(
     '/api/creator/characters/:id',
@@ -256,7 +254,6 @@ export default async function creatorCharacterRoutes(app: FastifyInstance) {
  * 卡必须已保存过且是自己的；不改草稿、不动线上版本与审核。
  */
 function registerTestSession(app: FastifyInstance): void {
-  // @frontend-ready: true
   app.post(
     '/api/creator/characters/:id/test-session',
     { preHandler: [requireProductAuth], bodyLimit: 8 * 1024 * 1024 },
@@ -319,7 +316,7 @@ async function linkPublishedWish(
 }
 
 function registerReviewTest(app: FastifyInstance): void {
-  // @frontend-ready: true — Admin dry run; never saves policy or alters a real character.
+  // Admin dry run; never saves policy or alters a real character.
   app.post(
     '/api/admin/creator-characters/review-test',
     { bodyLimit: 2 * 1024 * 1024 },

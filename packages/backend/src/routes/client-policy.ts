@@ -6,7 +6,6 @@ import { observation } from '../platform/observability/runtime.js';
 
 /** Public presentation policy never authorizes an operation or contains account data. */
 export default async function clientPolicyRoutes(app: FastifyInstance) {
-  // @frontend-ready: true
   app.get('/api/client-policy', async (request, reply) => {
     const query = request.query as { surface?: unknown; schema_version?: unknown };
     const surface = ClientSurfaceSchema.safeParse(query.surface ?? 'telegram');

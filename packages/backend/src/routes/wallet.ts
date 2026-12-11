@@ -18,7 +18,6 @@ import { readVipStrategy } from '../platform/vip-strategy.js';
 export default async function walletRoutes(app: FastifyInstance) {
   const wallets = new MiniappWalletRepository();
 
-  // @frontend-ready: true
   app.get('/api/wallet/balance', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 
@@ -28,14 +27,12 @@ export default async function walletRoutes(app: FastifyInstance) {
     return reply.send(ok<GetWalletBalanceData>(toWalletBalance(wallet)));
   });
 
-  // @frontend-ready: true
   app.get('/api/wallet/spending', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
     const dbUser = await getOrCreateDbUser(request.user);
     return reply.send(ok<GetWalletSpendingData>({ items: await wallets.listSpending(dbUser.id) }));
   });
 
-  // @frontend-ready: true
   app.get('/api/wallet/checkin', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 
@@ -49,7 +46,6 @@ export default async function walletRoutes(app: FastifyInstance) {
     return reply.send(ok<GetDailyCheckinData>({ checkin }));
   });
 
-  // @frontend-ready: true
   app.post('/api/wallet/checkin', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 

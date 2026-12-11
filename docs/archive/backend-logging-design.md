@@ -2,9 +2,9 @@
 
 历史评审稿 · 2026-11-12；实施范围于 2026-11-13 收敛
 
-> 2026-11-13 用户明确：运行时日志交 Railway 捕获和查询，不需要额外日志存储或操作。日志告警开关关闭不处理，开启按配置匹配对应事件并通知。以下旧稿中持久化出口、缓冲重放、跨实例窗口、日志 outbox 暂停/恢复及其容量门禁均取消，不作为实施要求。当前批准的设计与验证以 [任务设计](../.trellis/tasks/11-12-backend-observability/design.md)、[PRD](../.trellis/tasks/11-12-backend-observability/prd.md) 为准；全量表示应用正常运行时不采样基础记录，不承诺平台故障零丢失。
+> 2026-11-13 用户明确：运行时日志交 Railway 捕获和查询，不需要额外日志存储或操作。日志告警开关关闭不处理，开启按配置匹配对应事件并通知。以下旧稿中持久化出口、缓冲重放、跨实例窗口、日志 outbox 暂停/恢复及其容量门禁均取消，不作为实施要求。当前批准的设计与验证以 [任务设计](../../.trellis/tasks/11-12-backend-observability/design.md)、[PRD](../../.trellis/tasks/11-12-backend-observability/prd.md) 为准；全量表示应用正常运行时不采样基础记录，不承诺平台故障零丢失。
 
-2026-11-12 用户确认生产优先保证请求终态和可排查性，所有链路均须记录。下文据此采用全量链路基础记录，额外诊断详情单独配置采样。正式规划任务为 [11-12-backend-observability](../.trellis/tasks/11-12-backend-observability/prd.md)，整体方案待审批。
+2026-11-12 用户确认生产优先保证请求终态和可排查性，所有链路均须记录。下文据此采用全量链路基础记录，额外诊断详情单独配置采样。正式规划任务为 [11-12-backend-observability](../../.trellis/tasks/11-12-backend-observability/prd.md)，整体方案待审批。
 
 用户进一步确认扩展应低侵入。新增出口、观测策略和通用处理优先集中在日志系统及应用装配入口，业务代码只声明业务含义与必要事件。
 
@@ -14,10 +14,10 @@
 
 ## 仓库现状与复用
 
-- [app.ts](../packages/backend/src/app.ts) 集中注册路由与 hook，入站 X-Request-Id 直接复用，未发现全局错误处理器。普通 API 和会话流客户端都传入该头。复用 Fastify 注册点、现有 CORS 和客户端追踪，补长度、格式和信任边界。架构规范预留全局错误处理职责，源码当前未落地。
-- [logger.ts](../packages/backend/src/lib/logger.ts) 已提供 requestLogger、biz/sys 和 Pino 根实例，[shared logging conventions](../packages/shared/src/logging/conventions.ts) 提供格式与脱敏路径。继续使用字段和开发 pretty 输出，补公共事件白名单及安全 err 序列化。app.ts 和 conventions.ts 引用的旧《日志系统.md》在当前 checkout 缺失。
-- [instrumentation.ts](../packages/backend/src/instrumentation.ts) 已预初始化 Sentry，[sentry.ts](../packages/backend/src/lib/sentry.ts) 绑定请求上下文并提供日志和异常方法，启动失败在 [server.ts](../packages/backend/src/server.ts) 也单独双写。统一归属与路由策略，验证 SDK 自动抓取和手动入口的去重。复用 shared sanitizeTelemetry 作为纵深防护，字段授权仍在事件入口。
-- [supabase.ts](../packages/backend/src/lib/supabase.ts) 已注入 observedSupabaseFetch，其现有口径到响应头。[db.ts](../packages/backend/src/lib/db.ts) 已有 Prisma query 扩展。复用入口和 [perf-metrics.ts](../packages/backend/src/lib/perf-metrics.ts) 的计时。沿用 getDomainDb、repository、原查询 builder/事务类型、RPC/SQLSTATE 约定和 Storage client。其余直连 pg、事务/raw、Admin proxy、脚本与另建 client 在实施盘点中逐一核对，覆盖缺口从原边界补齐。
+- [app.ts](../../packages/backend/src/app.ts) 集中注册路由与 hook，入站 X-Request-Id 直接复用，未发现全局错误处理器。普通 API 和会话流客户端都传入该头。复用 Fastify 注册点、现有 CORS 和客户端追踪，补长度、格式和信任边界。架构规范预留全局错误处理职责，源码当前未落地。
+- [logger.ts](../../packages/backend/src/lib/logger.ts) 已提供 requestLogger、biz/sys 和 Pino 根实例，[shared logging conventions](../../packages/shared/src/logging/conventions.ts) 提供格式与脱敏路径。继续使用字段和开发 pretty 输出，补公共事件白名单及安全 err 序列化。app.ts 和 conventions.ts 引用的旧《日志系统.md》在当前 checkout 缺失。
+- [instrumentation.ts](../../packages/backend/src/instrumentation.ts) 已预初始化 Sentry，[sentry.ts](../../packages/backend/src/lib/sentry.ts) 绑定请求上下文并提供日志和异常方法，启动失败在 [server.ts](../../packages/backend/src/server.ts) 也单独双写。统一归属与路由策略，验证 SDK 自动抓取和手动入口的去重。复用 shared sanitizeTelemetry 作为纵深防护，字段授权仍在事件入口。
+- [supabase.ts](../../packages/backend/src/lib/supabase.ts) 已注入 observedSupabaseFetch，其现有口径到响应头。[db.ts](../../packages/backend/src/lib/db.ts) 已有 Prisma query 扩展。复用入口和 [perf-metrics.ts](../../packages/backend/src/lib/perf-metrics.ts) 的计时。沿用 getDomainDb、repository、原查询 builder/事务类型、RPC/SQLSTATE 约定和 Storage client。其余直连 pg、事务/raw、Admin proxy、脚本与另建 client 在实施盘点中逐一核对，覆盖缺口从原边界补齐。
 - 复用 generation、支付 gateway/recharge/settlement/reconciliation、SSE sink 和 background-observability。保留聊天准备阶段、首字/赢家竞争、支付告警及作业指标。与 11-05-fix-frontend-backend-observability、11-04-complexity-p2-telemetry-cleanup 任务的重叠入口在首个实施批次重新对齐。前端 React Query hooks 通过现有 API client 和 SSE client 接收原协议。
 
 ## 结构与公共接口
@@ -52,7 +52,7 @@
 
 ## 事件字段与安全
 
-全局错误码、默认日志等级和操作结果以 [全局错误码评审清单](backend-error-code-review.md) 为设计依据，契约与迁移见 [错误码技术设计](backend-error-code-design.md)。采用清单的 outcome 枚举并独立记录 outcome_known；状态/等级的场景例外按清单处理，不能由 HTTP 状态推断结果。ERROR/FATAL 的异常捕获与告警动作独立，清单中的通知建议仍受 LOG_ALERTING_ENABLED 默认 false 约束。
+全局错误码、默认日志等级和操作结果以 [全局错误码评审清单](../backend-error-code-review.md) 为设计依据，契约与迁移见 [错误码技术设计](../backend-error-code-design.md)。采用清单的 outcome 枚举并独立记录 outcome_known；状态/等级的场景例外按清单处理，不能由 HTTP 状态推断结果。ERROR/FATAL 的异常捕获与告警动作独立，清单中的通知建议仍受 LOG_ALERTING_ENABLED 默认 false 约束。
 
 固定字段包括版本、事件名、级别、模块、kind、时间、部署版本/环境、关联 ID、操作名、终态、耗时。HTTP 包含路由模板、方法、来源类别、认证类别、安全 Origin/客户端平台枚举、实际状态和响应类别。请求与响应扩展字段按事件定义类型和提取函数，例如分页大小、是否流式、结果数量、响应大小、错误码、provider 和 attempt；默认不取整包。敏感字段包括完整 initData、token、Cookie、签名、支付密钥、用户 IP/私密资料、对话和 prompt、完整 URL/query、签名链接、SQL/绑定值、二进制。业务标识需单独白名单或使用带密钥的稳定摘要，动态值不得成为指标标签。
 
@@ -78,7 +78,7 @@
 
 ### 告警状态、投递与故障模型
 
-- 告警适配优先复用现有 [AlertPublisher](../packages/backend/src/features/alerting/publisher.ts) 和 shared AlertEvaluation/outbox，复用事故去重、升级与恢复，禁止业务代码直接发送通知。现有支付探测有专用规则及投递过滤，新规则需逐项核对 schema、domain、指纹和投递允许范围，不能假定注册动作即能送达，也不能放宽原支付过滤。若现有契约不足，另行评审 shared 扩展及消费者兼容。
+- 告警适配优先复用现有 [AlertPublisher](../../packages/backend/src/features/alerting/publisher.ts) 和 shared AlertEvaluation/outbox，复用事故去重、升级与恢复，禁止业务代码直接发送通知。现有支付探测有专用规则及投递过滤，新规则需逐项核对 schema、domain、指纹和投递允许范围，不能假定注册动作即能送达，也不能放宽原支付过滤。若现有契约不足，另行评审 shared 扩展及消费者兼容。
 - 区分策略评估命中、Publisher accepted（状态/outbox 已持久化）和渠道 delivered。指纹由环境、稳定规则身份及有界业务维度组成，不使用 request_id、用户/订单 ID 或错误消息生成独立事故。版本留在决策与幂等身份中；规则升级须明确沿用、关闭或迁移旧事故，不能制造无法恢复的孤立事故。通知有冷却、静默到期、升级和恢复规则，静默期仍更新事故状态。
 - 同一事件经多个日志出口或持久化重放时按 event_id 去重。窗口评估必须确定唯一权威执行方，跨实例窗口与事故状态不能只存在进程 Map；优先复用现有聚合/告警设施，选择应用消费者或 Grafana 等平台执行时，一条规则只有一个通知所有者。权威设施、检查点、迟到/乱序、水位、去重保留期及重启恢复未确认前，窗口策略保持 observe，不能承诺准确计数或生产通知。
 - 策略消费者与动作各有有界队列、并发、超时/取消和容量预算；持久化失败不得记为 accepted。仅对安全、幂等的评估/通知做有限退避重试，沿用 outbox 投递恢复，不重执行业务。重放默认 observe；主动补通知须明确重放范围、过期限制与幂等键。动作范围限于通知、受控诊断选路及观测指标，不执行交易、自动重试请求或修改业务配置。

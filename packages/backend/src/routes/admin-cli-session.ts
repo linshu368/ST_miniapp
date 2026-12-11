@@ -43,7 +43,7 @@ const timeoutFetch: typeof fetch = (input, init) =>
   });
 
 export default async function adminCliSessionRoutes(app: FastifyInstance) {
-  // @frontend-ready: false —— 仅供 packages/admin-cli 登录，不给浏览器使用
+  // 仅供 packages/admin-cli 登录，不给浏览器使用
   app.post('/api/admin/cli/session', async (request, reply) => {
     const allowed = config.adminCli.allowedEmails;
     if (allowed.length === 0) return reply.status(404).send(fail('NOT_FOUND', 'Not found'));
