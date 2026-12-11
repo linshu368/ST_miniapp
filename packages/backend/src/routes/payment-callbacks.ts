@@ -8,6 +8,11 @@ import { handleEpayNotification } from '../features/payment/usecases/EpayNotific
 import { recordPaymentOperationEvent } from '../features/payment/usecases/PaymentOperationEvents.js';
 import { clientFetch } from '../platform/observability/fetch.js';
 import { getProductAuthConfig } from '../platform/runtime-config.js';
+import {
+  renderTelegramReturnPage,
+  renderWebReturnPage,
+  telegramReturnTargets,
+} from './payment-return-page.js';
 
 const fetch = clientFetch('payment.callback_forward', 'http');
 
@@ -32,7 +37,9 @@ export function registerPaymentCallbacks(
       typeof candidate === 'string' && isSafePaymentOrderId(candidate)
         ? `/profile/recharge/${encodeURIComponent(candidate)}?payment=returned`
         : '/profile/orders?payment=returned';
-    return reply.code(303).redirect(new URL(path, config.webOrigin).toString());
+    return reply
+      .type('text/html; charset=utf-8')
+      .send(renderWebReturnPage(new URL(path, config.webOrigin).toString()));
   });
   // provider GET callback; no user session, verified MD5 and order identity.
   app.get('/api/payment/notify/ttzf', async (request, reply) => {
@@ -83,12 +90,17 @@ export function registerPaymentCallbacks(
     const botUsername = await resolveTelegramBotUsername();
 
     reply.header('Cache-Control', 'no-store');
+    reply.header('Referrer-Policy', 'no-referrer');
     if (botUsername) {
-      const startParam = orderId ? `payment_return_${orderId}` : 'payment_return';
-      const miniappShortName = resolveMiniappShortName();
-      const telegramUrl = new URL(`https://t.me/${botUsername}/${miniappShortName}`);
-      telegramUrl.searchParams.set('startapp', startParam);
-      return reply.redirect(telegramUrl.toString());
+      return reply.type('text/html; charset=utf-8').send(
+        renderTelegramReturnPage(
+          telegramReturnTargets({
+            botUsername,
+            shortName: resolveMiniappShortName(),
+            orderId,
+          })
+        )
+      );
     }
 
     const fallbackUrl = new URL(
@@ -106,6 +118,10 @@ function isSafePaymentOrderId(value: string | undefined): value is string {
 
 let telegramBotUsernamePromise: Promise<string | null> | null = null;
 
+export function resetTelegramReturnBotCache(): void {
+  telegramBotUsernamePromise = null;
+}
+
 function resolveTelegramBotUsername(): Promise<string | null> {
   if (!config.telegramBotToken) return Promise.resolve(null);
   telegramBotUsernamePromise ??= fetch(
@@ -121,9 +137,14 @@ function resolveTelegramBotUsername(): Promise<string | null> {
     )
     .then((data) => {
       const username = data.ok ? data.result?.username?.replace(/^@/, '') : null;
-      return username && /^[A-Za-z0-9_]{5,32}$/.test(username) ? username : null;
+      const valid = username && /^[A-Za-z0-9_]{5,32}$/.test(username) ? username : null;
+      if (!valid) telegramBotUsernamePromise = null;
+      return valid;
     })
-    .catch(() => null);
+    .catch(() => {
+      telegramBotUsernamePromise = null;
+      return null;
+    });
   return telegramBotUsernamePromise;
 }
 

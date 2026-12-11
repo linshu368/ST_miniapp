@@ -10,6 +10,7 @@ import { checkInviteFirstPaidReward } from '../features/growth/invite-rewards.js
 import { handleEpayNotification } from '../features/payment/usecases/EpayNotification.js';
 import { EpayPaymentGateway } from '../infrastructure/payment/EpayPaymentGateway.js';
 import { paymentClientIp } from './payment.js';
+import { resetTelegramReturnBotCache } from './payment-callbacks.js';
 import { fastifyLoggerOptions } from '../lib/logger.js';
 import pino from 'pino';
 import {
@@ -27,6 +28,7 @@ vi.mock('../platform/config.js', async (importOriginal) => {
   return {
     config: {
       ...actual.config,
+      telegramBotToken: '123456:fixture',
       payment: {
         ...actual.config.payment,
         enabled: true,
@@ -429,6 +431,7 @@ describe('GET /api/payment/return', () => {
 
   beforeEach(() => {
     // 回跳会解析 Bot username 并查一次平台单据，别让测试打真实网络。
+    resetTelegramReturnBotCache();
     fetchMock.mockClear();
     vi.stubGlobal('fetch', fetchMock);
   });
@@ -471,6 +474,66 @@ describe('GET /api/payment/return', () => {
       expect(response.statusCode).toBe(302);
       expect(routeOrders.findById).not.toHaveBeenCalled();
       expect(routeOrders.complete).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('opens Telegram with tg:// instead of leaving the browser on t.me', async () => {
+    routeOrders.findById.mockResolvedValueOnce(createOrder({ id: ORDER_ID }));
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('api.telegram.org')) {
+        return new Response(JSON.stringify({ ok: true, result: { username: 'MIJINGAI_bot' } }), {
+          status: 200,
+        });
+      }
+      return new Response(JSON.stringify({ code: 0 }), { status: 200 });
+    });
+    const app = await buildPaymentApp();
+
+    try {
+      const response = await app.inject({
+        method: 'GET',
+        url: `/api/payment/return?order_id=${ORDER_ID}`,
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.headers['content-type']).toContain('text/html');
+      expect(response.headers.location).toBeUndefined();
+      expect(response.body).toContain(
+        `id="open" class="primary" href="tg://resolve?domain=MIJINGAI_bot&amp;appname=app&amp;startapp=payment_return_${ORDER_ID}"`
+      );
+      expect(routeOrders.complete).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe('GET /api/payment/return/web', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('returns the web order page instead of Telegram', async () => {
+    vi.stubEnv('WEB_AUTH_ORIGINS', 'https://web.example');
+    vi.stubEnv('WEB_ORIGIN', 'https://web.example');
+    const app = await buildPaymentApp();
+
+    try {
+      const response = await app.inject({
+        method: 'GET',
+        url: `/api/payment/return/web?order_id=${ORDER_ID}`,
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.headers['content-type']).toContain('text/html');
+      expect(response.body).toContain(
+        `https://web.example/profile/recharge/${ORDER_ID}?payment=returned`
+      );
+      expect(response.body).not.toContain('tg://');
+      expect(response.body).not.toContain('https://t.me/');
     } finally {
       await app.close();
     }
