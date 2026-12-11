@@ -8,10 +8,7 @@ export interface RecordMiniappEntryRequest {
 export interface RecordMiniappEntryData {
   recorded: boolean;
   source_id: string | null;
-  eligibility?: 'new' | 'existing' | 'unknown';
-  converted?: boolean;
 }
-export type RecordMujianEntryData = RecordMiniappEntryData;
 
 export const TelegramPmPromptStatusSchema = z.enum(['allowed', 'cancelled', 'failed']);
 export type TelegramPmPromptStatus = z.infer<typeof TelegramPmPromptStatusSchema>;
