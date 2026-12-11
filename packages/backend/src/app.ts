@@ -43,7 +43,7 @@ import { startLogAlerts } from './platform/observability/alert-runtime.js';
 import { requestId } from './platform/observability/context.js';
 import { registerHttpObservation } from './platform/observability/http.js';
 import { observation } from './platform/observability/runtime.js';
-import { getMujianOrigin, getProductAuthConfig } from './platform/runtime-config.js';
+import { getProductAuthConfig } from './platform/runtime-config.js';
 import adminCliSessionRoutes from './routes/admin-cli-session.js';
 import adminFreeZoneRoutes from './routes/admin-free-zone.js';
 import adminStatusBarRoutes from './routes/admin-status-bar.js';
@@ -111,11 +111,7 @@ export async function buildApp() {
   await registerCors(app, {
     frontendUrl: config.frontendUrl,
     adminPlatformUrl: config.adminPlatformUrl,
-    frontendAllowedOrigins: [
-      ...config.frontendAllowedOrigins,
-      getMujianOrigin(),
-      ...getProductAuthConfig().origins,
-    ],
+    frontendAllowedOrigins: [...config.frontendAllowedOrigins, ...getProductAuthConfig().origins],
     development:
       config.nodeEnv !== 'production' ||
       (config.database.target === 'test' && config.devAuthBypass),
