@@ -7,7 +7,6 @@ import { SurplusMarketError } from '../features/free-zone/surplus-market.js';
 import { loadSurplusProviderMarket } from '../features/generation/surplus-provider-market.js';
 
 export default async function adminModelProviderRoutes(app: FastifyInstance) {
-  // @frontend-ready: true
   app.get('/api/admin/model-providers/:provider/balance', async (request, reply) => {
     if (!(await authorizeAdminOperator(request, reply, 'read'))) return reply;
     reply.header('Cache-Control', 'private, no-store');
@@ -33,7 +32,7 @@ export default async function adminModelProviderRoutes(app: FastifyInstance) {
     return reply.send(ok(result));
   });
 
-  // @frontend-ready: true（运营平台「模型供应商路由」的 Surplus 规则：查某模型各供应商报价与 24h 表现）
+  // 运营平台「模型供应商路由」的 Surplus 规则：查某模型各供应商报价与 24h 表现
   app.get('/api/admin/model-providers/:provider/market', async (request, reply) => {
     if (!(await authorizeAdminOperator(request, reply, 'read'))) return reply;
     reply.header('Cache-Control', 'private, no-store');

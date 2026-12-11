@@ -49,7 +49,6 @@ export default async function communityRoutes(app: FastifyInstance) {
 }
 
 function registerCommunityEntry(app: FastifyInstance) {
-  // @frontend-ready: true
   app.get(
     '/api/community/entry',
     { preHandler: [requireTelegramIdentity] },
@@ -85,7 +84,6 @@ function registerCommunityEntry(app: FastifyInstance) {
 }
 
 function registerCommunityVerify(app: FastifyInstance) {
-  // @frontend-ready: true
   app.post(
     '/api/community/verify-membership',
     { preHandler: [requireTelegramIdentity] },
@@ -146,7 +144,7 @@ function registerCommunityVerify(app: FastifyInstance) {
 }
 
 function registerCommunityWebhook(app: FastifyInstance) {
-  // @frontend-ready: false - Telegram Community Bot webhook
+  // Telegram Community Bot webhook
   app.post('/api/telegram/community-webhook', async (request, reply) => {
     if (
       !secretMatches(

@@ -125,7 +125,6 @@ export async function buildApp() {
     (_req, body, done) => done(null, body)
   );
 
-  // @frontend-ready: true
   app.get('/health', async () => {
     return ok<HealthData>({
       status: 'ok',

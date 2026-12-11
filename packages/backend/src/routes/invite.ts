@@ -57,21 +57,16 @@ interface InviteCenterConfigValue {
 }
 
 export default async function inviteRoutes(app: FastifyInstance) {
-  // @frontend-ready: true
   registerInviteEntryStatus(app);
 
-  // @frontend-ready: true
   registerInviteCenterView(app);
 
-  // @frontend-ready: true
   registerInviteBind(app);
 
-  // @frontend-ready: true
   registerInviteStats(app);
 }
 
 function registerInviteEntryStatus(app: FastifyInstance) {
-  // @frontend-ready: true
   app.get(
     '/api/invite/entry-status',
     { preHandler: [requireTelegramIdentity] },
@@ -106,7 +101,6 @@ function registerInviteEntryStatus(app: FastifyInstance) {
 }
 
 function registerInviteCenterView(app: FastifyInstance) {
-  // @frontend-ready: true
   app.post(
     '/api/invite/center-view',
     { preHandler: [requireTelegramIdentity] },
@@ -152,7 +146,6 @@ function registerInviteCenterView(app: FastifyInstance) {
 }
 
 function registerInviteBind(app: FastifyInstance) {
-  // @frontend-ready: true
   app.post(
     '/api/invite/bind',
     { preHandler: [requireTelegramIdentity] },
@@ -203,7 +196,6 @@ function registerInviteBind(app: FastifyInstance) {
 }
 
 function registerInviteStats(app: FastifyInstance) {
-  // @frontend-ready: true
   app.get(
     '/api/invite/stats',
     { preHandler: [requireTelegramIdentity] },

@@ -35,7 +35,6 @@ export function registerVideoPlazaQuoteRoutes(
   repository: ImagePlazaRepository,
   videos: () => VideoPlazaRepository
 ) {
-  // @frontend-ready: true
   app.post(
     '/api/image-plaza/video-quotes',
     { preHandler: [requireProductAuth] },
@@ -82,7 +81,6 @@ export function registerVideoPlazaQuoteRoutes(
     }
   );
 
-  // @frontend-ready: true
   app.get(
     '/api/image-plaza/feed/tag-counts',
     // 标签计数只看公开作品，和用户无关；Web 游客也能看。
@@ -124,7 +122,6 @@ export function registerVideoPlazaAttemptRoutes(
   videos: () => VideoPlazaRepository
 ) {
   registerVideoPlazaPlaybackRoutes(app);
-  // @frontend-ready: true
   app.post(
     '/api/image-plaza/conversations/:conversationId/video-attempts',
     { preHandler: [requireProductAuth] },
@@ -153,7 +150,6 @@ export function registerVideoPlazaAttemptRoutes(
     }
   );
 
-  // @frontend-ready: true
   app.get(
     '/api/image-plaza/video-attempts/:attemptId',
     { preHandler: [requireProductAuth] },
@@ -179,7 +175,6 @@ export function registerVideoPlazaShareRoutes(
   repository: ImagePlazaRepository,
   videos: () => VideoPlazaRepository
 ) {
-  // @frontend-ready: true
   app.post(
     '/api/image-plaza/video-share',
     { preHandler: [requireProductAuth] },
@@ -222,7 +217,6 @@ export function registerVideoPlazaShareRoutes(
     }
   );
 
-  // @frontend-ready: true
   app.post(
     '/api/image-plaza/image-artifacts/:artifactId/video-reference',
     { preHandler: [requireProductAuth] },

@@ -111,7 +111,6 @@ export function registerConversationGroups(
   app: FastifyInstance,
   { settings, folders }: Pick<ConversationRouteRepositories, 'settings' | 'folders'>
 ) {
-  // @frontend-ready: true
   app.get(
     '/api/v1/conversations/groups',
     // 游客的「对话」页也要列出自己聊过的（只读）。
@@ -170,7 +169,6 @@ export function registerConversationBatch(
   app: FastifyInstance,
   { folders }: ConversationRouteRepositories
 ) {
-  // @frontend-ready: true
   app.post(
     '/api/v1/conversations/batch',
     { preHandler: [requireProductAuth] },
@@ -218,7 +216,6 @@ export function registerChatFolders(
   app: FastifyInstance,
   { folders }: ConversationRouteRepositories
 ) {
-  // @frontend-ready: true
   app.post(
     '/api/v1/conversation-folders',
     { preHandler: [requireProductAuth] },
@@ -242,7 +239,6 @@ export function registerChatFolders(
     }
   );
 
-  // @frontend-ready: true
   app.patch(
     '/api/v1/conversation-folders/:id',
     { preHandler: [requireProductAuth] },
@@ -264,7 +260,6 @@ export function registerChatFolders(
     }
   );
 
-  // @frontend-ready: true
   app.delete(
     '/api/v1/conversation-folders/:id',
     { preHandler: [requireProductAuth] },

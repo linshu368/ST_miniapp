@@ -14,7 +14,7 @@ import {
 } from '../features/growth/pm-permission.js';
 
 export default async function growthRoutes(app: FastifyInstance) {
-  // @frontend-ready: true — MiniApp reports each signed launch; no private-message permission is requested.
+  // MiniApp reports each signed launch; no private-message permission is requested.
   app.post('/api/growth/miniapp-entry', async (request, reply) => {
     const raw = request.headers['x-init-data'];
     let user;
@@ -47,7 +47,7 @@ export default async function growthRoutes(app: FastifyInstance) {
     }
   });
 
-  // @frontend-ready: true — Telegram Mini App reports the native requestWriteAccess() outcome.
+  // Telegram Mini App reports the native requestWriteAccess() outcome.
   app.post('/api/growth/telegram-pm-permission', async (request, reply) => {
     const started = Date.now();
     const raw = request.headers['x-init-data'];

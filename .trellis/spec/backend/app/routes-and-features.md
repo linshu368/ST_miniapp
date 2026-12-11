@@ -21,7 +21,7 @@ groups及flat的可选folder_summary共用250ms独立预算，向SDK透传取消
 | `admin-supabase-proxy.ts`                  | Admin 受控代理；会话验证、白名单、审计，禁止演变为通用 SQL 代理                                  |
 | `text-postprocess.ts`                      | Admin 草稿/发布/回滚/request lookup 与 MiniApp 版本批次读取；text-postprocess service/repository |
 
-每条注册必须有 `@frontend-ready`。路径、method、request/response/error/SSE 以 `shared/src/api/*` 为唯一对外定义。route 只做鉴权、校验、调用编排、HTTP 映射和摘要日志。
+路径、method、request/response/error/SSE 以 `shared/src/api/*` 为唯一对外定义。route 只做鉴权、校验、调用编排、HTTP 映射和摘要日志。
 
 ## 核心数据流
 
