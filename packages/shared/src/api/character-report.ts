@@ -52,3 +52,30 @@ export type SubmitCharacterReportRequest = z.infer<typeof SubmitCharacterReportS
 export interface SubmitCharacterReportData {
   reported: true;
 }
+
+export const CsCharacterReportTakedownSchema = z
+  .object({
+    character_id: z.string().uuid(),
+    reporter_user_id: z.string().uuid().optional(),
+    operator_name: z.string().trim().min(1).max(80),
+    note: z
+      .string()
+      .trim()
+      .max(300)
+      .refine(
+        (value) => !/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(value),
+        '备注包含不支持的字符'
+      )
+      .optional(),
+  })
+  .strict();
+
+export type CsCharacterReportTakedownRequest = z.infer<typeof CsCharacterReportTakedownSchema>;
+
+export interface CsCharacterReportTakedownData {
+  character_id: string;
+  character_name: string;
+  already_delisted: boolean;
+  creator_notified: boolean;
+  reporter_notified: boolean;
+}
