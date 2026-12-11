@@ -103,6 +103,23 @@ Faro 2.13 默认 `FetchTransport.send` 强制添加 `Idempotency-Key`，当前�
 
 ## 配置、启用与回滚
 
+前端构建时公开配置：
+
+| 名称                                | 约束                                         |
+| ----------------------------------- | -------------------------------------------- |
+| `NEXT_PUBLIC_GRAFANA_ENABLED`       | 仅明确 `true` 启用；默认关闭                 |
+| `NEXT_PUBLIC_GRAFANA_COLLECTOR_URL` | 真实托管浏览器 HTTPS 入口；无凭证/query/hash |
+| `NEXT_PUBLIC_GRAFANA_ENVIRONMENT`   | test 或 production                           |
+| `NEXT_PUBLIC_GRAFANA_RELEASE`       | 构建SHA或有限安全版本；不包含秘密            |
+
+托管浏览器入口需独立 TEST/production app、来源域限制、摄取配额和异常流量止损。公开入口不是强身份认证，不放 Cloud token。私网 Collector 的真实 OTLP 地址/用户名/token 只通过部署 secret 配置；不要粘贴聊天、提交Git或给浏览器。
+
+启用门禁：本地验证 → 明确服务资源/费用 → 配置 TEST 托管浏览器入口与私网 Collector → 真实SDK合成样本回查 → 核验每个面板、单位、标签和基数 → 真实Telegram/WebView → 同负载有/无遥测CPU/RSS/延迟/包体对照 → 单独批准生产 → 24–48h基线与建议一周双轨。没有完成的项目均保持待验证。
+
+回滚：后端关闭 ENGINEERING_TELEMETRY_ENABLED 并重启；前端关闭 NEXT_PUBLIC_GRAFANA_ENABLED 后重新构建发布。Collector关闭只影响新遥测；原Sentry/业务事实/经营SQL均保留，不需要数据库回滚，不启用旧重cron。
+
+日常维护只维护现有 owner、统一出口白名单和这组版本化看板。新页面/交互按实际价值**非常建议**补 ready/测量，不为每个普通按钮建一套监控。没有当前决策价值的细碎指标本期不加。
+
 ## 兜底与业务首字专项接入（2026-10-29，TEST候选）
 
 本节为专项候选源码；新架子已另行部署，本批埋点尚未发布，未切换或停用旧SQL看板。复用同一Faro与OTel/Alloy出口，不增加数据库I/O、配置查询、遥测路由、表、cron或采集服务。现有交付、恢复、赢家和一次计费事实继续保留；纯监控展示迁往Loki/Metrics，不能直接删掉计费资格所依赖的首份结果。

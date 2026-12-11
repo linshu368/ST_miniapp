@@ -316,8 +316,4 @@ Vercel 两个项目（Frontend/Admin）都配置了 Ignored Build Step，命令�
 
 回复点踩通过独立鉴权接口保存到 `experience.chat_reply_feedback`，空原因可提交，固定回复/编辑版本去重并保留当轮快照。只在面板打开时读取，不进入生成、计费或角色评分链路，无运营页面。迁移顺序、权限和批量分析口径见 [聊天回复反馈](docs/chat-reply-feedback.md)。
 
-### 幕间入口与归因
-
-幕间独立站的进入归因（`/api/growth/mujian-entry`）、两端进入事实与精准 CORS 来源见 [幕间接入说明](docs/mujian-integration.md)。幕间目录与播放依赖的短剧接口已于 2026-12-11 随短剧代码删除，恢复方式见 [短剧归档](docs/archive/drama.md)。
-
 支付自动对账（2026-11-19 本地候选）：创建超过 8 小时的订单不再自动查单；窗口内到期后累计 3 次明确待支付也停查，失败不计次数。两个任务共用 `billing.payment_reconcile_jobs`，逐单可重试上游失败为 warn，每轮输出数值汇总；资金/配置/数据库故障仍为 error。验签回调与用户主动查单继续恢复晚付订单。先单独验证并执行 `20261119_payment_reconcile_stop_policy.sql`，再部署两个任务；源码完成不代表生产生效。发布与恢复见 [迁移说明](packages/shared/migrations/README.md)。

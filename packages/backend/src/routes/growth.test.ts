@@ -30,7 +30,7 @@ function signed(source?: string, age = 0, id = 12345) {
   params.set('hash', createHmac('sha256', secret).update(data).digest('hex'));
   return params.toString();
 }
-async function call(header?: string, path = 'mujian-entry') {
+async function call(header?: string, path = 'miniapp-entry') {
   const app = Fastify();
   await app.register(growthRoutes);
   try {
@@ -47,7 +47,7 @@ async function call(header?: string, path = 'mujian-entry') {
 describe('signed entry endpoints', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.record.mockResolvedValue({ recorded: true, source_id: 'mujian_dzmm' });
+    mocks.record.mockResolvedValue({ recorded: true, source_id: 'channel_a' });
     mocks.syncPm.mockResolvedValue(undefined);
     mocks.getOrCreateDbUser.mockResolvedValue({
       id: '00000000-0000-4000-8000-000000000001',
@@ -55,30 +55,16 @@ describe('signed entry endpoints', () => {
     });
     mocks.recordPmPrompt.mockResolvedValue({ allowsWriteToPm: true });
   });
-  it('ignores body identity/source and shares Telegram identity across endpoints', async () => {
-    const raw = signed('mujian_dzmm');
-    expect((await call(raw)).statusCode).toBe(200);
-    expect((await call(raw, 'miniapp-entry')).statusCode).toBe(200);
-    expect(mocks.record).toHaveBeenNthCalledWith(
-      1,
-      '12345',
-      'mujian',
-      'mujian_dzmm',
-      expect.any(Number)
-    );
-    expect(mocks.record).toHaveBeenNthCalledWith(
-      2,
-      '12345',
-      'mijing',
-      'mujian_dzmm',
-      expect.any(Number)
-    );
+  it('ignores body identity/source and uses the signed Telegram launch', async () => {
+    expect((await call(signed('channel_a'))).statusCode).toBe(200);
+    expect(mocks.record).toHaveBeenCalledWith('12345', 'channel_a', expect.any(Number));
   });
-  it('records organic and existing channel launches without fallback to dzmm', async () => {
+  it('records organic launches without a source', async () => {
     await call(signed());
-    expect(mocks.record.mock.calls[0]?.[2]).toBeNull();
-    await call(signed('legacy_channel'), 'miniapp-entry');
-    expect(mocks.record.mock.calls[1]?.[2]).toBe('legacy_channel');
+    expect(mocks.record.mock.calls[0]?.[1]).toBeNull();
+  });
+  it('no longer serves the split-out Mujian entry', async () => {
+    expect((await call(signed('channel_a'), 'mujian-entry')).statusCode).toBe(404);
   });
   it('rejects absent, forged, expired, future and duplicated identity even with development bypass', async () => {
     vi.stubEnv('DEV_AUTH_BYPASS', '1');

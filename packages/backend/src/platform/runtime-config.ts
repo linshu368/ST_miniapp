@@ -348,8 +348,3 @@ export function getStreamSigningConfig() {
     return null;
   return { host, keyId, privateKey };
 }
-
-/** Registered Mujian origin only; no Vercel wildcard or user-controlled hostname. */
-export function getMujianOrigin(): string {
-  return 'https://short-drama-demo-sigma.vercel.app';
-}
