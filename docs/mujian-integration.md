@@ -1,8 +1,7 @@
-# 幕间短剧与两段归因（本地实现，未发布）
+# 幕间两段归因
 
-幕间复用 `/api/dramas`、`/api/dramas/:id`、`POST /api/dramas/play`，本期直接免费观看。
-短剧路由只验 Telegram 签名，不调用会写 `miniapp_entered_at` 的通用用户读取，因而不会把观看幕间算作进入秘境。
-播放器及弹窗在独立静态仓库；本仓库负责身份、进入事实、CORS 和本地验收。
+幕间独立静态站（`https://short-drama-demo-sigma.vercel.app`）的目录与播放原先调用本仓库 `/api/dramas*`。短剧接口 2026-11-24 起在生产关闭（返回 404），2026-12-11 随短剧代码一并删除，恢复见 [短剧归档](archive/drama.md)。
+本仓库仍负责幕间的进入归因：`POST /api/growth/mujian-entry`、进入事实表与精准 CORS 来源。
 
 ## 数据所有权与口径
 
@@ -67,14 +66,11 @@ pnpm -r typecheck
 pnpm --filter @miniapp/shared test
 # 不可连接的本机占位地址用于现有单元测试初始化；不加载线上配置。
 DATABASE_URL=postgresql://127.0.0.1:1/mujian_unit NODE_ENV=test pnpm --filter @miniapp/backend test
-pnpm --filter @miniapp/ui-tests exec playwright test -c playwright.mujian.config.ts
 pnpm --filter @miniapp/frontend build
 ```
 
 本地 PostgreSQL 脚本仅启动临时目录/Unix socket，结束后清除自己的临时实例；不读取环境凭据、不开公网端口。
-UI 验收复用 `packages/ui-tests/fixtures/data.ts` 和 `drama-preview.mp4`；`mujian-hls` 是该虚构素材的 HLS 转封装。
-`playwright.mujian.config.ts` 默认从同级 `mujian-drama-site` 提供静态页面，可用 `MUJIAN_SITE_DIR` 指向其他本地位置。
-加 `--ui` 可逐项体验回归；测试身份、视频和 API 均为本地模拟，不连接生产。
+幕间静态站的浏览器验收（`mujian.spec.ts`）依赖短剧 fixture，已随短剧代码删除，可从归档 tag 恢复。
 直接运行幕间 README 的 HTTP 服务可查看正常无身份状态；真实目录/播放需要合法 Telegram 环境。
 正式计时始终 120 秒与 30–90 / 180–270 秒，测试只加速浏览器时钟。
 

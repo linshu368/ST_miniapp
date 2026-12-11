@@ -4,7 +4,7 @@
 
 ## 1. Scope / Trigger
 
-生成视频交付、工作室/作品播放、下载和TEST13条迁移。短剧复用签名与底层装载，保留其原实验、手势和续看语义。运行手册见`docs/video-plaza-stream.md`。
+生成视频交付、工作室/作品播放、下载和TEST13条迁移。运行手册见`docs/video-plaza-stream.md`。
 
 TEST 发布核对同时覆盖每个 Railway 预览环境的签名/管理配置及现行钱包预扣 helper；只核验资产上传或列表封面不足以验收生成与详情。
 
@@ -14,7 +14,7 @@ shared `VideoPlazaPlaybackSchema`；按artifact的GET playback/download与POST p
 
 ## 3. Contracts
 
-Supabase只保存稳定UID/链接、封面和业务事实，短期JWT仅在响应中。播放复用DRAMA_STREAM三项，管理读取CLOUDFLARE_ACCOUNT_ID/API_TOKEN（现有VIDEO_STREAM_API_TOKEN别名），统一runtime-config。播放不依赖管理Token。
+Supabase只保存稳定UID/链接、封面和业务事实，短期JWT仅在响应中。播放读DRAMA_STREAM三项（短剧时期的变量名，沿用），管理读取CLOUDFLARE_ACCOUNT_ID/API_TOKEN（现有VIDEO_STREAM_API_TOKEN别名），统一runtime-config。播放不依赖管理Token。
 
 部署不会复制本地 `.env`；Railway 预览必须单独具备三项签名与两项管理配置。钱包调用 `reserve_media_plaza_video(uuid,uuid) → apply_wallet_debit(uuid,text,text,numeric,text,text,text,jsonb)`，类型 `media_plaza_video_reserve` 必须同时被 helper 和 ledger CHECK 接受。更新全局钱包函数必须保留所有调用方类型，视频修复不能覆盖新版分账主体。
 

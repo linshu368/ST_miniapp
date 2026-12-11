@@ -60,7 +60,11 @@ schemas:
       note: 20261117_db_reorg_ops_cs_feed.sql 建立；授权 cs_runtime_v1 / cs_persona_reader,
     }
   cs: { status: external, note: 客服仓库 linshu368/ST_cs_platform 拥有 }
-  drama_archive: { status: external, note: 上传端拥有；本仓库只拥有 drama_likes / drama_comments }
+  drama_archive:
+    {
+      status: external,
+      note: 上传端拥有；本仓库只拥有 drama_likes / drama_comments（短剧 2026-12-11 下线，表冻结）,
+    }
   public:
     {
       status: active,
@@ -942,9 +946,9 @@ tables:
     note: 2026-11-27 随 20261127_chat_cost_rollups.sql 建（每小时 × lane × role × 供应商 × 上游模型的单价），同日由 20261127_chat_cost_drop_prices.sql 删除（用户：模型标价参考性不大，只看业务调用维度）
   analytics.drama_survey_responses:
     nature: E
-    owner: backend/src/features/drama-survey
+    owner: 无（短剧代码 2026-12-11 已删，见 docs/archive/drama.md）
     status: drop
-    note: 一次性问卷，会发奖（属产品功能，放错了域）。问卷仍在线（开关开），为避免改线上发奖函数 billing.submit_drama_survey 不迁移；问卷结束（关开关、导出 CSV）后整表与函数删除。
+    note: 一次性问卷，会发奖（属产品功能，放错了域）。问卷已随短剧下线，后端代码 2026-12-11 删除；整表与发奖函数 billing.submit_drama_survey 待清理迁移删除。
 
   # ───────────────────────── ops（新建，全部 planned） ─────────────────────────
   ops.llm_calls:
@@ -1038,14 +1042,9 @@ tables:
     }
 
   # ───────────────────────── 本仓库在外部 schema 里拥有的表 ─────────────────────────
-  drama_archive.drama_likes:
-    {
-      nature: S,
-      owner: backend/src/features/drama,
-      status: active,
-      note: 外部 schema 中本仓库拥有的表,
-    }
-  drama_archive.drama_comments: { nature: E, owner: backend/src/features/drama, status: active }
+  # 短剧代码 2026-12-11 已删（tag archive/drama-2026-12-11，见 docs/archive/drama.md）；两表保留数据供恢复，无写入方。
+  drama_archive.drama_likes: { nature: S, owner: 无（短剧已下线）, status: frozen }
+  drama_archive.drama_comments: { nature: E, owner: 无（短剧已下线）, status: frozen }
 
 # runtime_config key 清理（阶段 1 逐个复核后执行）
 runtime_config_keys:

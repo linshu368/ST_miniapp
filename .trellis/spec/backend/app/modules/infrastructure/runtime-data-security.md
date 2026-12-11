@@ -93,10 +93,6 @@ MiniApp 已鉴权接口通过 `lib/user.ts` 把同一 Telegram 用户的并发 g
 - 2026-09-18：任务 `图片生成 PostHog 接入规划`（`.trellis/tasks/archive/2026-09/09-17-image-generation-posthog-plan/`）记录 PostHog capture 泛化为服务端非关键终态事件；commit：`7ab4a18ac4924d9a23d35dfc6f4f75be0401c9fe`。
 - 2026-10-20：任务 `Remove confirmed repository noise`（`.trellis/tasks/archive/2026-10/10-20-remove-confirmed-repository-noise/`）移除已删除的 Upstash 配置缓存事实并同步当前运行时配置边界；commit：`63eee1e847f678f4b2c434f872425a40fc7f891a`。
 
-## 短剧播放来源
-
-Stream 开关开启时，列表和取址共用本环境的 30 条有序清单。后端验证鉴权、可播状态及单集归属，再按剧 ID 和视频 ID 匹配清单。匹配时签发 Stream HLS，重试仍使用 Stream。旧入组比例和定向采样账号配置均已退休。签名失败返回不可播，日志记录实际结果。发布步骤见 `docs/drama-stream-ab.md`。
-
 ## 2026-11-18 影像广场本地候选
 
 安全Pino投影允许广场media/ranking_version，feed完成结果与HTTP request/trace关联。排名重建复用operation观测和明确目标的维护CLI；真实日志JSON回归覆盖字段保留及正文排除。
