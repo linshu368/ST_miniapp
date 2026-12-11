@@ -880,7 +880,7 @@ tables:
       nature: C,
       owner: rpc:admin,
       status: active,
-      note: 运营托管 key 登记（20261117_db_reorg_managed_config_keys.sql）；config_drafts/config_releases 外键引用；retired_at 非空为退役,
+      note: 运营托管 key 登记（20261117_db_reorg_managed_config_keys.sql；20261211_managed_config_key_validators.sql 扩展 value_kind / max_text_chars / validator 三列，每个 key 自带校验规格）；config_drafts/config_releases 外键引用；retired_at 非空为退役,
     }
   admin.validate_llm_relay_provider_config:
     nature: C
@@ -891,7 +891,7 @@ tables:
     nature: C
     owner: rpc:admin（存草稿、发布、回滚）
     status: active
-    note: 函数而非表。3d 起单层 CASE 按 key 分发（先查 is_managed_config_key，退役/未登记拒绝）；长校验拆成 admin.validate_reply_style_options / validate_pref_word_count_tiers / validate_payment_plans_config / validate_payment_plan_list。加 key = 登记表一行 + 一个 WHEN。20261211 起 payment_channels 允许支付宝与微信同时关闭；仍有通道开启时默认通道必须指向已开启的那个
+    note: 函数而非表。20261211 起改为不含任何 key 名的通用分发（20261211_managed_config_key_validators.sql）：读 admin.managed_config_keys 的 value_kind / max_text_chars / validator 校验值形态、文本 UTF-16 长度并调用各 key 独立校验函数；原 config_drafts 上的三个校验触发器已并入对应校验函数并删除。加 key = 登记表一行（必要时加 admin.validate_<key>(jsonb,text)），不改本函数
 
   # ───────────────────────── analytics ─────────────────────────
   analytics.core_daily:
