@@ -27,4 +27,4 @@
 
 ## 后续报告安排
 
-用户已确认每周二、周五北京时间15:00，先交付流程和模板、暂不启用自动定时任务。本次已形成[流程](README.md)、[错误报告模板](templates/error-report.md)、[修复情况模板](templates/repair-report.md)和[执行指令](prompts.md)。
+用户已确认每周二、周五北京时间15:00，先交付流程和模板、暂不启用自动定时任务。本次已形成[流程](../observability/sentry/README.md)、[错误报告模板](../observability/sentry/templates/error-report.md)、[修复情况模板](../observability/sentry/templates/repair-report.md)和[执行指令](../observability/sentry/prompts.md)。
