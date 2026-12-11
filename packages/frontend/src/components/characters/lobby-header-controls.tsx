@@ -1,7 +1,8 @@
 'use client';
 
 import type { LobbySort } from '@miniapp/shared';
-import { RefreshCw, Search, X } from 'lucide-react';
+import { RefreshCw, Search, Sparkles, Undo2, X } from 'lucide-react';
+import Link from 'next/link';
 
 import { cn } from '@/lib/utils';
 
@@ -134,6 +135,100 @@ export function LobbySortTabs({
         aria-hidden
         className="h-px bg-[linear-gradient(90deg,transparent,hsl(var(--primary)/0.3)_18%,hsl(var(--primary)/0.06)_85%,transparent)]"
       />
+    </div>
+  );
+}
+
+export interface LobbyBatchNoticeState {
+  message: string;
+  undoId?: string;
+  retry?: 'refresh' | 'undo';
+}
+
+export function LobbyBatchNotice({
+  notice,
+  pending,
+  onAction,
+}: {
+  notice: LobbyBatchNoticeState;
+  pending: boolean;
+  onAction: (action: 'refresh' | 'undo', undoId?: string) => void;
+}) {
+  return (
+    <div
+      role="status"
+      className="fixed inset-x-4 bottom-[calc(var(--app-nav-space)+0.75rem)] z-40 mx-auto flex max-w-sm items-center justify-between gap-3 rounded-2xl border border-border bg-popover/95 px-4 py-1.5 text-[12px] text-foreground shadow-lg backdrop-blur-xl dark:border-white/10 dark:bg-[#242125]/95"
+    >
+      <span>{notice.message}</span>
+      {notice.retry ? (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => onAction(notice.retry!, notice.undoId)}
+          className="min-h-11 shrink-0 rounded-lg px-2 font-medium text-primary disabled:opacity-50"
+        >
+          重试
+        </button>
+      ) : notice.undoId ? (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => onAction('undo', notice.undoId)}
+          className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 font-medium text-primary disabled:opacity-50"
+        >
+          <Undo2 className="size-3.5" aria-hidden />
+          撤回
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+export function LobbyFilteredEmpty({
+  query,
+  categoryLabel,
+  onClearCategory,
+  className,
+}: {
+  query: string;
+  categoryLabel: string | null;
+  onClearCategory: () => void;
+  className?: string;
+}) {
+  const trimmed = query.trim();
+  return (
+    <div
+      className={cn(
+        'mx-auto flex max-w-screen-xl flex-col items-center gap-2 px-4 py-10 sm:px-6 lg:px-8',
+        className
+      )}
+    >
+      <p className="text-center text-[13px] text-muted-foreground">
+        {trimmed
+          ? `没有匹配「${trimmed}」的角色`
+          : categoryLabel
+            ? `「${categoryLabel}」下暂时没有角色`
+            : '暂时没有匹配的角色'}
+      </p>
+      <p className="text-center text-[11px] text-muted-foreground/80">换个名字或标签，或者许个愿</p>
+      <div className="mt-2 flex flex-wrap items-center justify-center gap-2.5">
+        {!trimmed && categoryLabel ? (
+          <button
+            type="button"
+            onClick={onClearCategory}
+            className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm text-foreground transition-colors hover:bg-secondary"
+          >
+            查看全部角色
+          </button>
+        ) : null}
+        <Link
+          href="/wishes?from=characters&compose=1"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-primary/20 bg-primary/10 px-5 text-sm text-primary"
+        >
+          <Sparkles className="size-4" aria-hidden />
+          许个愿，让创作者看见
+        </Link>
+      </div>
     </div>
   );
 }

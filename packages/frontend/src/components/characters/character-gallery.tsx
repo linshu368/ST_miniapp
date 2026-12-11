@@ -2,12 +2,11 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Sparkles, Undo2 } from 'lucide-react';
 
 import type { LobbySort } from '@miniapp/shared';
 
+import { getLobbyCategory, matchesLobbyCategory } from '@/lib/lobby-categories';
 import { cn } from '@/lib/utils';
 
 import { useLobbyLatestBadgeQuery, useMarkLobbyLatestSeenMutation } from '@/lib/api/characters';
@@ -35,8 +34,16 @@ import {
 } from '@/lib/lobby-return';
 import { readLobbyWishSeed } from '@/lib/lobby-wish-slots';
 
+import { LobbyBackToTop } from './lobby-back-to-top';
+import { LobbyCategoryBar } from './lobby-category-bar';
 import { LobbyGrid } from './lobby-grid';
-import { LobbySearchBar, LobbySortTabs } from './lobby-header-controls';
+import {
+  LobbyBatchNotice,
+  LobbyFilteredEmpty,
+  LobbySearchBar,
+  LobbySortTabs,
+  type LobbyBatchNoticeState,
+} from './lobby-header-controls';
 import { useLobbyExposures } from './use-lobby-exposures';
 import { RoleplayHeader } from '@/components/roleplay/roleplay-header';
 
@@ -146,6 +153,12 @@ function CharacterGalleryView() {
   const [isRestoring, setIsRestoring] = useState(() => restoreSnapshot !== null);
   const [sort, setSort] = useState<LobbySort>(restoreSnapshot?.sort ?? savedDiscovery.sort);
   const [query, setQuery] = useState(restoreSnapshot?.query ?? savedDiscovery.query);
+  const [category, setCategory] = useState<string | null>(
+    restoreSnapshot?.category ?? savedDiscovery.category ?? null
+  );
+  const hasQuery = Boolean(query.trim());
+  const hasCategory = !hasQuery && category !== null;
+  const isUnfilteredRecommended = sort === 'recommended' && !hasQuery && !hasCategory;
   const [manualBatchChanged, setManualBatchChanged] = useState(false);
   const [tailRequested, setTailRequested] = useState(false);
   const {
@@ -164,7 +177,7 @@ function CharacterGalleryView() {
     tailFailed,
   } = useLobbyDiscoveryFeed({
     sort,
-    search: !!query.trim(),
+    search: hasQuery || hasCategory,
     restore: restoreSnapshot,
     manualChange: manualBatchChanged,
     tailRequested,
@@ -220,8 +233,8 @@ function CharacterGalleryView() {
   );
   const generalScrollRestored = useRef(false);
   useEffect(() => {
-    rememberRoleplayDiscovery({ sort, query, favoritesOnly: false });
-  }, [sort, query]);
+    rememberRoleplayDiscovery({ sort, query, category, favoritesOnly: false });
+  }, [sort, query, category]);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [wishSeed] = useState(readLobbyWishSeed);
   const [detailLoaded, setDetailLoaded] = useState(false);
@@ -230,11 +243,7 @@ function CharacterGalleryView() {
   const restoredAnchorIdRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
   const changingBatchRef = useRef(false);
-  const [batchNotice, setBatchNotice] = useState<{
-    message: string;
-    undoId?: string;
-    retry?: 'refresh' | 'undo';
-  } | null>(null);
+  const [batchNotice, setBatchNotice] = useState<LobbyBatchNoticeState | null>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout>>();
   const previousView = useRef<{
     public: boolean;
@@ -297,13 +306,18 @@ function CharacterGalleryView() {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return characters;
-    return characters
-      .map((c) => ({ c, s: scoreMatch(c, q) }))
-      .filter(({ s }) => s > 0)
-      .sort((a, b) => b.s - a.s)
-      .map(({ c }) => c);
-  }, [characters, query]);
+    if (q) {
+      return characters
+        .map((c) => ({ c, s: scoreMatch(c, q) }))
+        .filter(({ s }) => s > 0)
+        .sort((a, b) => b.s - a.s)
+        .map(({ c }) => c);
+    }
+    if (category) {
+      return characters.filter((c) => matchesLobbyCategory(c.personality_tags, category));
+    }
+    return characters;
+  }, [characters, query, category]);
 
   useLayoutEffect(() => {
     if (generalScrollRestored.current || restoreSnapshot || !data || isLoading) return;
@@ -339,8 +353,7 @@ function CharacterGalleryView() {
 
   useLobbyExposures({
     enabled:
-      sort === 'recommended' &&
-      !query.trim() &&
+      isUnfilteredRecommended &&
       !publicView &&
       recommendation.ready &&
       recommendation.settled &&
@@ -593,6 +606,7 @@ function CharacterGalleryView() {
       saveLobbyReturnSnapshot({
         sort,
         query,
+        category,
         favoritesOnly: false,
         anchorCharacterId: characterId,
         neighborCharacterIds: neighborIds(loadedCharacterIds, characterId),
@@ -601,7 +615,7 @@ function CharacterGalleryView() {
         scrollY: window.scrollY,
         viewportWidth: window.innerWidth,
         publicHead:
-          sort === 'recommended' && !query.trim() && publicView
+          isUnfilteredRecommended && publicView
             ? {
                 cards: characters.slice(0, 12),
                 checkedAt: publicCheckedAt,
@@ -609,14 +623,14 @@ function CharacterGalleryView() {
               }
             : undefined,
         recommendationBatchId:
-          sort === 'recommended' && !query.trim() && !publicView
-            ? recommendation.data?.batch_id
-            : null,
+          isUnfilteredRecommended && !publicView ? recommendation.data?.batch_id : null,
       });
     },
     [
       filtered,
       query,
+      category,
+      isUnfilteredRecommended,
       recommendation.data?.batch_id,
       sort,
       publicView,
@@ -685,7 +699,7 @@ function CharacterGalleryView() {
         setSort(value);
       }}
       batch={
-        sort === 'recommended' && !query.trim() && (recommendation.data?.enabled || publicView)
+        isUnfilteredRecommended && (recommendation.data?.enabled || publicView)
           ? {
               pending: recommendation.pending,
               disabled: recommendation.pending || (!publicView && !recommendation.ready),
@@ -696,39 +710,36 @@ function CharacterGalleryView() {
     />
   );
 
+  const handleCategoryChange = useCallback(
+    (nextCategory: string | null) => {
+      cancelRestore();
+      setRestoreSnapshot(null);
+      setRenderLimit(listBudget.initialRenderCount);
+      setBatchNotice(null);
+      setCategory(nextCategory);
+    },
+    [cancelRestore, listBudget.initialRenderCount]
+  );
+
   const listHeader = (
     <>
-      <RoleplayHeader active="discover" recommended={sort === 'recommended' && !query.trim()}>
+      <RoleplayHeader active="discover" recommended={isUnfilteredRecommended}>
         {searchBar}
       </RoleplayHeader>
       {sortTabs}
-      {batchNotice && sort === 'recommended' ? (
-        <div
-          role="status"
-          className="fixed inset-x-4 bottom-[calc(var(--app-nav-space)+0.75rem)] z-40 mx-auto flex max-w-sm items-center justify-between gap-3 rounded-2xl border border-border bg-popover/95 dark:border-white/10 dark:bg-[#242125]/95 px-4 py-1.5 text-[12px] text-foreground shadow-lg backdrop-blur-xl"
-        >
-          <span>{batchNotice.message}</span>
-          {batchNotice.retry ? (
-            <button
-              type="button"
-              disabled={recommendation.pending}
-              onClick={() => void changeBatch(batchNotice.retry, batchNotice.undoId)}
-              className="min-h-11 shrink-0 rounded-lg px-2 font-medium text-primary disabled:opacity-50"
-            >
-              重试
-            </button>
-          ) : batchNotice.undoId ? (
-            <button
-              type="button"
-              disabled={recommendation.pending}
-              onClick={() => void changeBatch('undo', batchNotice.undoId)}
-              className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 font-medium text-primary disabled:opacity-50"
-            >
-              <Undo2 className="size-3.5" aria-hidden />
-              撤回
-            </button>
-          ) : null}
-        </div>
+      {!hasQuery ? (
+        <LobbyCategoryBar
+          className={hiddenWhileRestoring}
+          category={category}
+          onChange={handleCategoryChange}
+        />
+      ) : null}
+      {batchNotice && isUnfilteredRecommended ? (
+        <LobbyBatchNotice
+          notice={batchNotice}
+          pending={recommendation.pending}
+          onAction={(action, undoId) => void changeBatch(action, undoId)}
+        />
       ) : null}
     </>
   );
@@ -788,26 +799,12 @@ function CharacterGalleryView() {
     <>
       {listHeader}
       {filtered.length === 0 ? (
-        <div
-          className={cn(
-            'mx-auto flex max-w-screen-xl flex-col items-center gap-2 px-4 py-10 sm:px-6 lg:px-8',
-            hiddenWhileRestoring
-          )}
-        >
-          <p className="text-center text-[13px] text-muted-foreground">
-            {`没有匹配「${query}」的角色`}
-          </p>
-          <p className="text-center text-[11px] text-muted-foreground/80">
-            换个名字或标签，或者许个愿
-          </p>
-          <Link
-            href="/wishes?from=characters&compose=1"
-            className="mt-2 inline-flex min-h-11 items-center gap-1.5 rounded-full border border-primary/20 bg-primary/10 px-5 text-sm text-primary"
-          >
-            <Sparkles className="size-4" aria-hidden />
-            许个愿，让创作者看见
-          </Link>
-        </div>
+        <LobbyFilteredEmpty
+          className={hiddenWhileRestoring}
+          query={query}
+          categoryLabel={getLobbyCategory(category)?.label ?? null}
+          onClearCategory={() => handleCategoryChange(null)}
+        />
       ) : (
         <LobbyGrid
           className={hiddenWhileRestoring}
@@ -834,6 +831,7 @@ function CharacterGalleryView() {
           更多角色暂时没加载出来，点此重试
         </button>
       ) : null}
+      <LobbyBackToTop hidden={isRestoring || previewId !== null} />
       {detailLoaded ? (
         <CharacterDetailSheet
           characterId={previewId}
