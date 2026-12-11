@@ -6,6 +6,7 @@ import {
   type CharacterSummary,
   type LobbySort,
 } from '@miniapp/shared';
+import { normalizeLobbyCategoryId } from './lobby-categories';
 import { lobbyViewerScope } from './lobby-recommendation-state';
 
 const SNAPSHOT_VERSION = 2;
@@ -24,6 +25,7 @@ export interface LobbyReturnSnapshot {
   favoritesOnly?: boolean;
   sort: LobbySort;
   query: string;
+  category?: string | null;
   anchorCharacterId: string;
   neighborCharacterIds: string[];
   loadedCharacterIds: string[];
@@ -38,6 +40,7 @@ export interface LobbyReturnSnapshotInput {
   favoritesOnly?: boolean;
   sort: LobbySort;
   query: string;
+  category?: string | null;
   anchorCharacterId: string;
   neighborCharacterIds: string[];
   loadedCharacterIds: string[];
@@ -116,6 +119,7 @@ function validateSnapshot(value: unknown): LobbyReturnSnapshot | null {
     favoritesOnly: candidate.favoritesOnly === true,
     sort: candidate.sort,
     query: candidate.query,
+    category: normalizeLobbyCategoryId(candidate.category),
     anchorCharacterId: candidate.anchorCharacterId,
     neighborCharacterIds: candidate.neighborCharacterIds,
     loadedCharacterIds: candidate.loadedCharacterIds,
