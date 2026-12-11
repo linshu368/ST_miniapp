@@ -60,8 +60,3 @@ Telegram 社区跳转与真实成员校验需真机验证；真实客服上游 P
 ## 关联模块
 
 `backend.business.engagement-support`、`shared.business.engagement-support-contracts`。
-
-## 变更记录
-
-- 2026-10-20：任务 `Remove confirmed repository noise`（`.trellis/tasks/archive/2026-10/10-20-remove-confirmed-repository-noise/`）移除已退场许愿池的模块事实并保留其余互动能力边界；commit：`63eee1e847f678f4b2c434f872425a40fc7f891a`。
-- 2026-10-29：任务 `Optimize Sentry slow pages and APIs`（`.trellis/tasks/archive/2026-10/10-29-optimize-sentry-slow-pages-apis/`）收敛客服未读重复挂载刷新并保留前台轮询语义；commit：`f73e38a11dcf8556aba669c88dbd401569618cdf`。

@@ -55,13 +55,13 @@ Backend lobby/route tests 与 Frontend 大厅人工回归。
 
 `frontend.business.character-lobby`、`shared.business.character-lobby-contracts`。
 
-## 角色互动（2026-10-29，本地待发布）
+## 角色互动
 
 `routes/character-social.ts` + `features/character-social/repository.ts` 提供 Telegram鉴权的 social批量/单项查询、PUT like、评论分页/发表/删除/举报。批量40项，评论每页20条。匿名公开DTO不返回用户ID；日志不记录评论正文。写入采用features中的服务端函数、受限search_path与RLS，原character_favorites为收藏数量唯一来源。
 
-迁移 `packages/shared/migrations/20261029_character_social.sql` 新建 character_likes、character_comments、character_comment_reports。UUID幂等、删除墓碑、作者权限、举报唯一性、并发限流已纳入 `scripts/test-character-social-migration.sh`（迁移已在生产执行，脚本 2026-11-30 删除，需要时按 Git 历史取回） 隔离Postgres验收。举报存储不等于自动审核，运营处理UI不在本轮范围。未执行线上迁移。
+迁移 `packages/shared/migrations/20261029_character_social.sql` 新建 character_likes、character_comments、character_comment_reports。UUID幂等、删除墓碑、作者权限、举报唯一性、并发限流已纳入 `scripts/test-character-social-migration.sh`（迁移已在生产执行，脚本 2026-11-30 删除，需要时按 Git 历史取回） 隔离Postgres验收。
 
-## 角色质量评分的平台资历（2026-11-02，本地候选）
+## 角色质量评分的平台资历
 
 `ranking-stats.ts` 在每日离线评分聚合中先筛选用户与角色配对资格：用户第一次向某卡发起聊天（包括失败尝试）时，首次有效聊天已满24小时且第10个有效逻辑轮次完成时间严格在先。资格只由全历史事前行为决定，不能用当前资历或本卡后续长聊追溯纳入新人首体验；注册时间不参与判断。
 
@@ -71,19 +71,19 @@ Backend lobby/route tests 与 Frontend 大厅人工回归。
 
 复用专用连接、查询超时、advisory lock、原子落表及失败保留旧快照；job记录合格配对、零样本卡和回访观察数，无用户正文/身份日志。无schema迁移或公开API变更，未来发布后下一次成功刷新才生效。固定验收`pnpm test:lobby-ranking`执行现有单测和一次性本机PG17真实SQL；`ST_LOBBY_SCORE_BENCHMARK=1`增加40万虚构记录EXPLAIN。未运行生产重算，线上发布仍需授权与刷新结果核验。
 
-## 前几屏优质轮换（2026-11-02，本地未发布）
+## 前几屏优质轮换
 
 鉴权recommendation批次与exposures独立于公开目录；发布后对全体用户生效，不读取旧enabled/rollout作为启用条件。24h open、显式resume、refresh CAS及30秒undo窗口。features两表保存当前/上一批/最近3批头及曝光摘要。纯算法可靠40/头档70、实际曝光2–7天恢复/14天回流、90天可信证据；qualified-v1只由新资历job写，零样本（`n_c = 0`）静默期保留旧可信，部分样本（`0 < n_c < min_users`）按样本占比单向下调融合当期低分（防止僵尸高分卡吃老本且不因先验收缩虚抬差卡），成熟样本当期分完全覆盖。可靠候选不足明确降级旧排序。固定命令pnpm test:lobby-ranking覆盖真实PG17权限、幂等、并发、时间与迁移重放。
 
-## 作者自用折扣（2026-12-09）
+## 作者自用折扣
 
 作者用自己的卡付费聊天：卡在大厅可见（ready+public+有已通过版本+上架未归档，同 `discoverableCharacterWhere`）才给 6 折（shared `CHARACTER_CREATOR_SELF_DISCOUNT_RATE`），与 VIP 折扣取低不叠加；私密、首次审核未过、被下架的卡无作者折扣，VIP 照常。`creator-billing.ts` 的 `getCharacterCreator` 一次查出作者与可见性，`isCreatorSelfDiscount` 供生成计费（generation-prepare / generation-runtime → precheck）、`/api/models` 显示价与付费钱包拦截共用；每轮按计费准备时状态写入不可变快照，不追溯。40% 创作奖励与畅聊「仅限自创」只看作者身份，不看可见性。
 
-## 本人创作统计（2026-11-02，本地待发布）
+## 本人创作统计
 
 GET /api/creator/analytics 复用Telegram鉴权，owner只来自服务器，section选择总览/作品/奖励/反馈/选卡分页。features/creator/analytics-query.ts 参数化只读SQL，analytics-repository.ts负责只读事务、6s语句超时、签名封面与匿名评论映射。按本人拥有卡读取成功原history，排除自用/继承轮并合并revision，先取首次成功再筛日期；跨卡玩家去重，同卡深聊/回访。奖励按真实到账和实际追回各自事件时间统计，不重算40%、不改账本。私密/下架不擦掉历史统计，单卡越权404，故障503。无migration。真实SQL回归纳入原creator PG17脚本，接口权限/参数另有route回归。
 
-### 心愿回应（本地候选）
+### 心愿回应
 
 character-wishes routes 使用服务端认证身份，repository 调 features 的限定RPC。所有心愿只允许public，契约和DB同时拒绝private；公开结果不含作者身份。关联资格为本人公开且有有效审核版本，展示app_core.characters已发布快照。回应与notifications事务提交并business_key去重。creator publish仅在成功后附加可选关联；关联失败不改写发布成功事实，不重做审核或计费。
 
@@ -97,11 +97,11 @@ recommendation/featured 原缓存 owner 与2秒周期不变，catalog-read 在�
 
 复用既有HTTP/DTO/角色权限，无新migration或依赖。失败沿用原owner错误/金框降级语义，应用回退即可恢复旧读法。`catalog-read.integration.test.ts` 用显式 ST_LOBBY_PG_PORT=55439 的一次性本机PG17库验证真实参数化SQL、字段/顺序/隐私失效、完整描述、10000/全量范围；不加载应用env或远端URL。现有catalog/head/route/ranking回归继续运行。
 
-## 创作者删除自己的卡（2026-11-24）
+## 创作者删除自己的卡
 
 `DELETE /api/creator/characters/:id`（Telegram 鉴权、`handle('delete')`）经 `mutate_creator_character(...,'delete',...)` 软删除：同一把锁下转私密并写 `character_creations.deleted_at`，重复删除原样返回，删后 create/save/publish/visibility 一律 P0404。`CreatorCharacterRepository.list/get` 过滤已删除。公开入口（can_discover_character 及同口径 SQL/Prisma）因私密自动排除；`can_use_character` 不变，已有 access grant 的玩家和作者本人继续用删除前发布的版本。创作数据统计不过滤已删除卡（收益要对得上）。迁移 `20261124_creator_character_delete.sql` 带生产函数 md5 前置校验。
 
-## 角色质量评分 v2 与周度置信淘汰（2026-12-10）
+## 角色质量评分 v2 与周度置信淘汰
 
 `quality-stats-v2.ts` + `quality-score-v2.ts` 彻底替换旧 `qualified-v1` 及 `trusted_*` 吃老本逻辑为 `qualified-v2`：仅统计首触前平台首次有效对话满 24h 且完成第 10 个有效逻辑轮次的老用户，剔除作者自玩（`character_creations.owner_user_id`）、测试会话（`creator_test`）、分支继承轮次（`branch_inherited_turns`）与测试卡（`is_test`）；90 天窗口、45 天半衰期指数衰减，多公开版本卡在最新 `public` 版本前的旧证据权重 `×0.5`。
 
@@ -109,7 +109,7 @@ recommendation/featured 原缓存 owner 与2秒周期不变，catalog-read 在�
 
 `persistQualityV2Scores` 覆盖写入 `features.lobby_ranking_scores`（`quality_version = 'qualified-v2'`，`min_users = 8`，`trusted_*` 全部清空为 `NULL`），读路径按 `n_eff >= minSample` 直接取当期 `score` 驱动公开目录、金框 Top 8、老用户 24h 轮换（40 可靠 / 70 头档 / 2 探索位）与新用户 7 天默认头部。同时按上海自然周更新 `features.lobby_quality_weekly_snapshots`（保留 180 天），由只读视图 `analytics.lobby_elimination_candidates` 输出连续两周满足 `n_eff >= 8`、`P(score < 45) >= 85%`、`depth_score < 60` 且两周间有新增老用户证据的淘汰候选与高曝光 `is_unattended` 标记，供每周人工复核后通过 `admin character eliminate` 分流处置（玩家 UGC 转私密并通知作者、官方卡直接归档删除）。
 
-### 新卡发现与老用户多屏动态去疲劳排位（2026-12-10）
+### 新卡发现与老用户多屏动态去疲劳排位
 
 在不改变金框前 8 保护与 `exploration_count` 配置上限的前提下，系统性解决陈年冷卡断层墙、老用户前几屏老面孔固化及小样本先验收缩：
 

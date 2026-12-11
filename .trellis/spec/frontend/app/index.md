@@ -2,11 +2,11 @@
 
 > 当前业务、基础设施和公共能力的实现位置与调用链见 [功能模块现状索引](./modules/index.md)；模块文件描述当前事实，本目录其他文件继续承载编码规范。
 
-适用于 `packages/frontend`。Mini App 保留 Next.js 14 App Router；2026-11-29 Web 本地候选新增同包 Vite 装配，复用现有 Page/业务组件，以 `src/web/` 注入浏览器导航和能力，不携带 Next 服务端运行时或 Telegram SDK。边界、默认关闭的认证和发布门禁见 [Web/H5 说明](../../../../docs/web-h5-release.md)。`docs/ARCHITECTURE.md` 明确 SillyTavern、iframe、postMessage bridge 已退场；不得恢复 `lib/bridge`、ST mirror 或平行规则来源。
+适用于 `packages/frontend`。Mini App 保留 Next.js 14 App Router；Web 版用同包 Vite 装配，复用现有 Page/业务组件，以 `src/web/` 注入浏览器导航和能力，不携带 Next 服务端运行时或 Telegram SDK。边界、默认关闭的认证和发布门禁见 [Web/H5 说明](../../../../docs/web-h5-release.md)。`docs/ARCHITECTURE.md` 明确 SillyTavern、iframe、postMessage bridge 已退场；不得恢复 `lib/bridge`、ST mirror 或平行规则来源。
 
 ## 专题导航
 
-影像广场推荐/固定两列/视频P95的本地候选契约见[运行说明](../../../../docs/media-plaza-feed-ranking.md)；发布状态以执行证据为准。
+影像广场推荐/固定两列/视频P95的契约见[运行说明](../../../../docs/media-plaza-feed-ranking.md)。
 
 | 文档                                                          | 必读场景                                                           |
 | ------------------------------------------------------------- | ------------------------------------------------------------------ |

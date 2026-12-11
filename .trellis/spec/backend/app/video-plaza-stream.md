@@ -1,6 +1,6 @@
-# 广场Stream交付契约（本地候选，待TEST迁移/部署）
+# 广场Stream交付契约
 
-2026-11-17 TEST 回读：预览缺配置已补齐、12个已发布作品链路通过；钱包类型修复已生效但仓库账本缺记录，新任务在 Venice queue 因402失败。生产未在本任务操作。
+2026-11-17 TEST 回读：预览缺配置已补齐、12个已发布作品链路通过；钱包类型修复已生效但仓库账本缺记录，新任务在 Venice queue 因402失败。
 
 ## 1. Scope / Trigger
 
@@ -42,7 +42,7 @@ Wrong：只看调用点日志字段就宣称接入成功，或把business_module
 
 Wrong：为恢复视频类型重跑旧视频 migration 或用旧函数覆盖当前钱包。Correct：在当前函数定义上仅修复已核验的唯一守卫，保留分账与属性，单文件 TEST workflow/账本/真实消费分别核验。
 
-## Scenario: 有界多块交付与停止（2026-11-19，本地候选）
+## 有界多块交付与停止
 
 1. **Scope / Trigger**：同一源重复下载及容器停止后的租约等待；复用原jobs表、2并发与创建/发布RPC，不缩短强杀保护。
 2. **Signatures**：`uploadVideoDelivery(repository, job, attempt, signal)`；createStreamUpload/uploadStreamChunk、retrieveVideo/downloadVideo和验证helper接受可选signal。`stopVideoDeliveryJob()`与`stopVideoPlazaGenerationJob()`为Promise，app.onClose等待。

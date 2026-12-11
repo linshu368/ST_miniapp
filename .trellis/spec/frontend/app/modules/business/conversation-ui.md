@@ -17,17 +17,17 @@ last_verified_at: 2026-11-25
 
 ## 当前状态
 
-2026-12-08 本地候选：聊天页左边缘「对话进度条」。一轮一个刻度，最多 13 个，当前轮居中。滑动时出现，按住拖可预览单轮，松手跳转，往中间划开取消；拖出两头加速翻，翻到已加载最前面时可从「更早」加载上一页。每轮开头有一个 0 高度锚点 `data-chat-turn`，只在内容尺寸变化后的下一次使用时测量，滚动时只读 scrollTop。「回到最新」改成无字圆钮：回复从进行中变为结束（完成、失败、中断）且用户不在底部时，伸成角色头像胶囊；出字过程中不算新回复。实现见 `components/chat/chat-scroll-rail*.ts(x)`。
+聊天页左边缘「对话进度条」。一轮一个刻度，最多 13 个，当前轮居中。滑动时出现，按住拖可预览单轮，松手跳转，往中间划开取消；拖出两头加速翻，翻到已加载最前面时可从「更早」加载上一页。每轮开头有一个 0 高度锚点 `data-chat-turn`，只在内容尺寸变化后的下一次使用时测量，滚动时只读 scrollTop。「回到最新」改成无字圆钮：回复从进行中变为结束（完成、失败、中断）且用户不在底部时，伸成角色头像胶囊；出字过程中不算新回复。实现见 `components/chat/chat-scroll-rail*.ts(x)`。
 
-2026-11-25 本地候选（详情与恢复拆分）：聊天首屏限制为最新 3 轮，向旧消息滚到顶部或在顶部滑动触发旧页，也可点击。分页使用原游标、合并和前插锚点。后台恢复期间，已持久化的历史照常显示，流式状态由原轮询刷新。 未发布，详情见 `docs/chat-history-first-entry.md`。
+聊天首屏限制为最新 3 轮，向旧消息滚到顶部或在顶部滑动触发旧页，也可点击。分页使用原游标、合并和前插锚点。后台恢复期间，已持久化的历史照常显示，流式状态由原轮询刷新。详情见 `docs/chat-history-first-entry.md`。
 
-2026-11-25 本地候选：入口page只接线use-chat-page与chat-page-content，loading独立显示状态；列表路由预热、角色账号/会话60秒缓存和当前会话就绪后两帧的次要请求门禁已实现。私有历史/创建/权限/同步恢复/发送语义保持。 未发布，未进行本地UI测试，真实Android/iOS P95须上线后验证。契约见前端API、数据流与状态管理规范的当前聊天入口章节。
+入口page只接线use-chat-page与chat-page-content，loading独立显示状态；列表路由预热、角色账号/会话60秒缓存和当前会话就绪后两帧的次要请求门禁已实现。私有历史/创建/权限/同步恢复/发送语义保持。契约见前端API、数据流与状态管理规范的当前聊天入口章节。
 
-2026-11-11 本地候选：ChatGuide 在 entry enrich 阶段动态加载，兼容缺少 Array.findLast 的旧 WebView；根错误边界以原地址 reload 恢复。原始签名 initData 在清理启动参数前从 SDK/内存/Telegram host/URL 捕获，不持久化、不重建身份，后端仍逐请求验证；身份失效提示从 Telegram 重开，不自动重发消息或清除已有会话。历史完整性、滚动与草稿沿用既有 consumer，`@chat-history` 验证连续 200 轮与旧 WebView。详见 `docs/chat-history-read-performance.md`，真实 Android/iOS 性能仍待正式验收。
+ChatGuide 在 entry enrich 阶段动态加载，兼容缺少 Array.findLast 的旧 WebView；根错误边界以原地址 reload 恢复。原始签名 initData 在清理启动参数前从 SDK/内存/Telegram host/URL 捕获，不持久化、不重建身份，后端仍逐请求验证；身份失效提示从 Telegram 重开，不自动重发消息或清除已有会话。历史完整性、滚动与草稿沿用既有 consumer，`@chat-history` 验证连续 200 轮与旧 WebView。详见 `docs/chat-history-read-performance.md`，真实 Android/iOS 性能仍待正式验收。
 
-本地候选（尚未发布，2026-11-06）：新注册用户在第一次角色对话前看到轻量输入提示，可一键展开真实回复偏好抽屉，已展开时不关闭，不更改任何偏好；成功回复后才展示可主动展开的编辑/分支介绍。编辑只打开既有铅笔入口，分支只打开既有更多菜单，教程不直接提交修改或创建会话；说明采用短句，仅点明改话控制后续、最近10轮、已有后续不重写、分支保留原对话。输入、编辑、生成时收起自动提示。所有用户可在工具箱的“玩法小贴士”重看说明。引导不进入消息历史，原滚动行为抽到 use-chat-message-scroll，按原语义保留。
+新注册用户在第一次角色对话前看到轻量输入提示，可一键展开真实回复偏好抽屉，已展开时不关闭，不更改任何偏好；成功回复后才展示可主动展开的编辑/分支介绍。编辑只打开既有铅笔入口，分支只打开既有更多菜单，教程不直接提交修改或创建会话；说明采用短句，仅点明改话控制后续、最近10轮、已有后续不重写、分支保留原对话。输入、编辑、生成时收起自动提示。所有用户可在工具箱的“玩法小贴士”重看说明。引导不进入消息历史，原滚动行为抽到 use-chat-message-scroll，按原语义保留。
 
-本地候选（尚未发布）：最近十轮（一问一答为一轮）的用户消息和角色正文可就地编辑、单条删除。消息底部的44px更多按钮收纳分支及删除；角色回复的编辑以独立铅笔按钮与重生成/点赞置于右侧；用户消息的编辑仍在更多菜单。删除原位出现“确认吗？/取消/确认”，不增加第二层弹窗。编辑时收起普通输入框但保留草稿，取消/失败不丢内容，视口缩小后保存仍可点。角色附加富文本不进入编辑框。旧轮次仅保留分支，开场白无修改。
+最近十轮（一问一答为一轮）的用户消息和角色正文可就地编辑、单条删除。消息底部的44px更多按钮收纳分支及删除；角色回复的编辑以独立铅笔按钮与重生成/点赞置于右侧；用户消息的编辑仍在更多菜单。删除原位出现“确认吗？/取消/确认”，不增加第二层弹窗。编辑时收起普通输入框但保留草稿，取消/失败不丢内容，视口缩小后保存仍可点。角色附加富文本不进入编辑框。旧轮次仅保留分支，开场白无修改。
 
 完整角色回复的操作行分成两组：左侧为字数、图片、语音和更多工具，右侧为重新生成与点赞，点赞位于最右。两组保留留白；左组在窄屏可换行，右组固定靠右，保持重新生成 44px、点赞 48px 触区。未选低对比、选中主题色填充，没有常驻文字、公共人数、确认弹层或成功通知。立即点亮/取消并复用轻触觉反馈；只锁当前按钮，保存失败恢复原状态并在回复下轻提示。详情读取一并返回 liked，不增加逐消息 GET；确认后按 session_id + message_id 更新详情与历史分页，停止旧的详情请求后再更新缓存，避免迟到读取覆盖反馈。点赞属于当前会话内的固定回复版本，分支默认未赞、新重生成版本不继承旧赞。
 
@@ -54,7 +54,7 @@ last_verified_at: 2026-11-25
 
 自研聊天 UI、SSE、工具箱、语音和图片交互代码已落地。图片只保留普通“看看TA”入口，支持免费描述、普通图片免费次数/付费预览、确认/自定义、生成中、失败、余额不足、ready 卡和 Dialog 预览；高级图按钮与 VIP 锁定交互已删除。历史 PostHog 图片事件上报已在2026-11-04移除，不能用于当前使用量分析。
 
-## 语音播放失败诊断（2026-11-20，本地候选，未发布）
+## 语音播放失败诊断
 
 聊天语音条复用原按钮与布局，仅失败时显示一行 `role=status` 提醒。`chat-voice-bar.tsx` 负责展示，`voice-playback.ts` 负责每个音频源的播放生命周期；源 URL 改变时以 key 重挂载，卸载先失效旧 Promise/事件，再暂停媒体，防止旧音频污染新状态。
 
@@ -112,7 +112,7 @@ Sentry 复用 `sendSentryLog` 记录 `voice.playback.started/progress/cancelled/
 
 ## 已知缺口与待核验项
 
-角色模块本轮仅做本地界面与交互预览，`/tmp` 示例服务不进入产品提交，也不能作为真实 Backend、计费、Telegram WebView 或生产数据验收证据。新增导航的真实环境联调与原有移动端验收仍需单独执行。
+新增导航的真实环境联调与原有移动端验收仍需单独执行。
 
 图片 runtime 开关默认关闭；图 1~9、Telegram 长按保存、safe area/软键盘、真实后端联调仍待 test 环境人工验收。
 
@@ -122,22 +122,11 @@ Sentry 复用 `sendSentryLog` 记录 `voice.playback.started/progress/cancelled/
 
 ## 影像广场（图片创作广场 V2，2026-10-12）
 
-影像广场使用 `/create`、`/create/studio/[conversationId]` 与 `/create/work/[workId]` 独立路由；服务端数据统一由 `src/lib/api/image-plaza.ts` 的 React Query hooks 获取，不与聊天图片生成状态混用。当前代码支持图片/视频混排、媒体与多标签筛选、同一会话内切换创作；标签横滑区与右侧固定「全部风格」分离，底部 Sheet 按运营分组和 chip/grid 布局展示，默认全部展示并可逐项取消。图片/视频共用标签目录，切换媒体只改变作品与计数。列表视频只加载 poster，Stream/HLS playback 在详情和工作室按活动状态加载。远程迁移与视频目录未发布时，配置返回空视频模型并隐藏入口。
+影像广场使用 `/create`、`/create/studio/[conversationId]` 与 `/create/work/[workId]` 独立路由；服务端数据统一由 `src/lib/api/image-plaza.ts` 的 React Query hooks 获取，不与聊天图片生成状态混用。当前代码支持图片/视频混排、媒体与多标签筛选、同一会话内切换创作；标签横滑区与右侧固定「全部风格」分离，底部 Sheet 按运营分组和 chip/grid 布局展示，默认全部展示并可逐项取消。图片/视频共用标签目录，切换媒体只改变作品与计数。列表视频只加载 poster，Stream/HLS playback 在详情和工作室按活动状态加载。视频目录未发布时，配置返回空视频模型并隐藏入口。
 
 提示词手工输入与快照复用统一受 Shared 的 2000 字上限约束；“用同款”恢复初始作品快照，并保留种子作品 `auto_optimize=false`，避免再次改写原始提示词。真实移动端与 test 数据链路仍需人工验收。
 
-## 变更记录
-
-- 2026-10-28：任务 `10-16-creation-plaza-video-planning` 将标签筛选改为固定入口、分组底部面板和图片/视频统一目录。
-
-- 2026-10-23：任务 `10-23-roleplay-module-navigation` 将历史会话移入角色模块「对话」，收藏归入发现，统一有限来源及顶部/Telegram/Splash 返回；影像广场保持独立生成链路。
-
-- 2026-10-13：任务 `10-10-image-plaza-v2` 补充 2000 字提示词上限和种子作品“用同款”快照恢复规则。
-
-- 2026-09-18：任务 `图片生成 PostHog 接入规划`（`.trellis/tasks/archive/2026-09/09-17-image-generation-posthog-plan/`）写入图片生成 UI PostHog 安全事件 helper 与 chat_image 付费墙来源；commit：`7ab4a18ac4924d9a23d35dfc6f4f75be0401c9fe`。
-- 2026-10-20：任务 `Remove confirmed repository noise`（`.trellis/tasks/archive/2026-10/10-20-remove-confirmed-repository-noise/`）移除许愿池残余说明并清理无法恢复的乱码变更记录；commit：`63eee1e847f678f4b2c434f872425a40fc7f891a`。
-
-## 轻量连续性改进（2026-10-23）
+## 轻量连续性改进
 
 聊天与影像使用用户/模块/会话隔离的纯内存草稿，最多64条、2小时过期；不持久化或上报正文，不自动发送。空草稿优先于服务端快照；旧提交按身份、文本与编辑版本条件清空，A→B→A也不被误清。普通失败恢复仍绑定原会话；明确失效重建时只沿该恢复路径交接文本。
 
@@ -145,7 +134,7 @@ Sentry 复用 `sendSentryLog` 记录 `voice.playback.started/progress/cancelled/
 
 影像广场「我的生成」与工作室共用历史Sheet，只在打开时读取既有查询；浏览往返仅保存筛选、锚点及滚动标量，不存作品DTO/游标。历史再生成明确使用当前设置且保留composer草稿；失败刷新只查状态，不重新提交付费任务。画幅采用中文和形状示意，删除无实际选项的风格占位；保存沿既有Telegram下载能力，普通浏览器准确提示打开原图保存。真实报价、余额、幂等及后端契约不变。
 
-## Scenario: 移动端思考进度与折叠（2026-10-23）
+## 移动端思考进度与折叠
 
 ### 1. Scope / Trigger
 
@@ -177,29 +166,15 @@ Wrong：思考与正文合并后传给ReplyRenderer/语音/图片。Correct：`t
 
 首字统一口径：开启深度思考时，真实思考文本首字与正文首字等效；静默思考跨过快速SLA只结束首字观测，不自动取消生成。关闭只算正文，6秒同样只结束观测、不自动取消。等待提示、thinking标题、密文占位不计；只有思考无有效正文仍不得扣费。
 
-## 2026-10-23 可运营回复风格
+## 可运营回复风格
 
 回复偏好按generation-config公开目录动态呈现“回复风格”：纯文本名称/说明、独立多开、默认off、逐项pending与失败提示；无目录隐藏整段。React Query偏好map逐id更新/确认/回滚，无私有marker/rules、静态预设或生成接线。
 
-## 主动停止原价与权益结算（2026-10-26）
+## 主动停止原价与权益结算
 
-取消请求显式区分user_stop与first_token_timeout。新业务标记user_cancelled在已冻结报价的生成中按原型号原价格/VIP/免费权益一次结算；免费轮消费免费次数，前端不增加扣费通知。系统超时、上游失败、历史cancelled和未报价取消保持免扣；新请求服务端策略位默认生效，取消CAS RPC按截止与已见观测裁决，不以调用方省略原因选价。免费权益先收口再解锁，钱包按原charge_id后台结算，缺generationId也不重发上游；回捞保留新业务原因及同账单幂等。契约/后端/数据库/前端联动，具体执行证据见本任务release-review。
+取消请求显式区分user_stop与first_token_timeout。新业务标记user_cancelled在已冻结报价的生成中按原型号原价格/VIP/免费权益一次结算；免费轮消费免费次数，前端不增加扣费通知。系统超时、上游失败、历史cancelled和未报价取消保持免扣；新请求服务端策略位默认生效，取消CAS RPC按截止与已见观测裁决，不以调用方省略原因选价。免费权益先收口再解锁，钱包按原charge_id后台结算，缺generationId也不重发上游；回捞保留新业务原因及同账单幂等。
 
-## 历史：可恢复交付协议 v3（2026-10-27）
-
-本节取代旧版“当前未可见→自动取消/免单”的运行规则。后端4秒首发、2秒兜底、10秒总首字预算仍由正式配置决定；模型在预算内选中有效首字后立即放行，意图/身份持久化与传输并行，结算前必须确认。断连写入返回false，不冒充客户端已收到；断连不终止生成。
-
-客户端v3记录真实接收/显示时间，收到后视口未显示不触发取消；hidden/page_left是观测中断，返回实际显示可更新记录且保留后台标记。前台超过预算未收到的事实锁存，不因后续可恢复而抹除。新策略拒绝旧页面的first_token_timeout取消指令；真实截止由生成服务控制，明确user_stop仍走原价一次结算。
-
-回复恢复复用有权限的会话详情与原活动轮询。活动快照最多128轮、125秒，每轮正文256Ki字符/公开思考64Ki字符，按user/session/revision隔离；一次first_token_preview检查点最多2048字符，最终正文仍由chat_history持久化。跨实例/进程重启读取检查点和最终结果，不宣称进程内快照持久。公开思考不写入正文或后续prompt。
-
-recoverable_delivery仅新Backend显式启用；旧请求/终结账单不回填、不追扣。离页/后台已完整保存且可取回的正常回复不免单；真实系统截止/前台无接收超时免费，主动停止原报价原权益一次。缺回报继续pending，预算+15秒仍缺报按保守免单处理，避免服务端完成先扣费而客户端随后报告失败。只有思考无完整正文不自动收费。内部billing gate复用visible返回值表示已满足该轮交付策略，并非声称用户当时正在看。
-
-唯一新增迁移20261027_recoverable_chat_delivery.sql：experience拥有策略/首字检查点，billing资格函数读取事实；analytics只追加无正文的策略/时刻/失败锁存字段。无新cron、逐token数据库写、业务回填或公开权限。先TEST、后生产迁移、后Backend/Frontend。回退保留新增对象和终账，必要时forward-fix。
-
-验证：本任务release-review记录自动化、真实PG、TEST流/浏览器和生产版本证据；测试通过不等于线上1%目标已达成。看板v3区分前台等待超时与系统无首字截断，显示分布只用浏览器业务侧实际时长，后台/缺报不填0。
-
-## 客户端首字交付 v4（2026-10-28）
+## 客户端首字交付 v4
 
 新客户端用 `client_committed_v4` 替换屏幕可见检测：提交动作 → 本轮正文或已开启的公开思考首次提交到 React 消息界面状态。它是业务侧交付口径，不是像素/阅读证明。滚动位置、气泡是否在视口、思考是否折叠均不参与；received 仅供分段排查，不能取消截止。提交时间达到当轮 deadline 即归超时，计时器延迟不能变成超时后的成功。
 
@@ -211,11 +186,11 @@ send/regenerate 携带可选 `first_token_measurement`；后端通过既有 begi
 
 迁移为 `20261028_client_committed_first_token.sql`、`20261028_llm_archived_charge_result.sql`，均仅替换既有函数，保留 ACL 和历史数据。先 TEST 验证、合 dev，再生产迁移 → Backend → Frontend/看板。发布证据见任务 release-review；1%是否达成须由上线后的 v4 样本判断。
 
-## 同角色多会话抽屉（2026-11-02，本地候选）
+## 同角色多会话抽屉
 
 ChatSessionDrawer将空/角色同名/明确默认分支名以created_at显示区分，保留自定义名称，用CSS限制展示行数，不回写title或修改共享七字helper。当前标记、已有preview/最近时间和branch.source_turn_index帮助辨认；每行44px更多入口展开重命名、置顶、删除，复用既有query/mutation及删除确认。SessionRenameField可传展示placeholder且输入法组合Enter不提前保存。无新增接口/数据库/生成调用。chat-sessions场景复用chat.spec验证390/320宽度及原分支流程。
 
-## 首字等待提示与连接保温（2026-11-02）
+## 首字等待提示与连接保温
 
 客户端首字计时到点只显示软提示“网络有点慢，正在接收回复”，不提供重试；服务端错误或持久化失败终态才提示重试，成功后提示消失。计时结果只进遥测，不影响计费。
 
@@ -223,7 +198,7 @@ ChatSessionDrawer将空/角色同名/明确默认分支名以created_at显示区
 
 Wrong：用客户端时钟宣布失败，或把保温做成无上限轮询。Correct：服务端拥有失败判定，保温随用户活动有界运行。
 
-新手创作计数（2026-11-06，本地候选）：conversation-stream在成功新发送done后为请求开始时账号写入本地引导记录，最多10个session/request标记，同请求重复done不重复；重生成、停止、失败均不计。计数仅控制产品提示，不涉及账务/服务端total_round，未入组与过期账号不写；聊天中不展示创作邀请。
+新手创作计数：conversation-stream在成功新发送done后为请求开始时账号写入本地引导记录，最多10个session/request标记，同请求重复done不重复；重生成、停止、失败均不计。计数仅控制产品提示，不涉及账务/服务端total_round，未入组与过期账号不写；聊天中不展示创作邀请。
 
 ## Cold-start optimization (2026-11-16, local candidate)
 
@@ -243,13 +218,13 @@ Automatic recommendation entry uses a 1500ms shared deadline; manual refresh/und
 
 User explicitly excludes launching local UI verification. Unit/contract/type/build/static checks and remaining production gates are recorded in `.trellis/tasks/11-16-miniapp-content-path-optimization/verification.md`; real Telegram interactions/P95 and conditional prewarming/CDN changes remain post-release work.
 
-## 2026-11-18 影像广场本地候选
+## 影像广场
 
 广场页面拆为筛选、状态与列表职责；所有屏宽固定两列，依据宽高比向短列稳定追加，双列底部共用加载闸门。详情使用实际封面解码与帧呈现计时，播放器保留Stream/HLS、一次换签、后台释放及旧源回调隔离。
 
 实现和验证边界见 `docs/media-plaza-feed-ranking.md` 与 `.trellis/tasks/11-18-media-plaza-feed-ranking-masonry/verification.md`。
 
-## 2026-11-18 video prompt5000 (local candidate)
+## video prompt5000 (local candidate)
 
 StudioPromptInput shares video5000/image2000 limits; video submission rejects over-limit drafts or retries before quoting without truncating historical prompts. Keyboard/IME handling stays in the extracted input.
 
@@ -289,7 +264,7 @@ Existing unit suites assert all mode/reference combinations, source/retry/curren
 
 Wrong: absent reference means t2v for every model or price guessed from a thumbnail. Correct: capability determines quote mode, configured matrix determines price, authorized prepared cover satisfies non-t2v input before submit.
 
-## 2026-11-19 local candidate
+## local candidate
 
 聊天与会话 / 只将本请求关闭连接触发的确切取消识别为interrupted；并发发生的真实数据库错误保留。共用身份singleflight及后台生成/计费行为继续沿用 / 真实关闭、SDK期限、权限/身份故障、并发共享、恢复与一次HTTP终态
 

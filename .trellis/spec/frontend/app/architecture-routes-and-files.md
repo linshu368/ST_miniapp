@@ -1,6 +1,6 @@
 # Frontend 架构、路由与文件职责
 
-2026-11-29 Web 候选：Next 入口继续服务 Mini App，独立 Vite 入口见 `web/index.html`、`src/web/main.tsx` 与 `vite.web.config.ts`。路由按同一 Page 组件动态装配，动态参数通过 props 和导航 hooks 提供，禁止复制第二套业务 UI。新增 `/auth/login`、`/auth/register`、`/auth/verify-email`、`/auth/forgot`、`/auth/reset`。Web 公开目录直连 Backend 的公开缓存接口，私有 HTTP/SSE 使用产品 Cookie；默认开关与真实验收边界见 [运行说明](../../../../docs/web-h5-release.md)。
+Next 入口继续服务 Mini App，独立 Vite 入口见 `web/index.html`、`src/web/main.tsx` 与 `vite.web.config.ts`。路由按同一 Page 组件动态装配，动态参数通过 props 和导航 hooks 提供，禁止复制第二套业务 UI。新增 `/auth/login`、`/auth/register`、`/auth/verify-email`、`/auth/forgot`、`/auth/reset`。Web 公开目录直连 Backend 的公开缓存接口，私有 HTTP/SSE 使用产品 Cookie；默认开关与真实验收边界见 [运行说明](../../../../docs/web-h5-release.md)。
 
 ## 根配置与入口
 
@@ -31,7 +31,7 @@
 | `/chat/[characterId]/voice/[messageId]`                             | 指定消息的自定义语音二级页                                                                                                                                 |
 | `/api/lobby-characters`                                             | Next route handler；大厅角色代理/缓存边界，带就近测试                                                                                                      |
 
-`(main)/layout.tsx` 负责主区底部导航可见性。全局导航为「剧场 / 对话 / 秘境（中央圆钮，角色大厅）/ 创作 / 我的」（2026-11-12 起；放映并进剧场成为无底栏全屏子页）；冷启动 `/` 由 next.config 按 cookie `st_landing=chats` 选择落地页：有对话记录进 `/chats`，否则进 `/characters`（cookie 由 `lib/landing-route.ts` 在读到全量会话列表或会话详情后写入/清除）；悬浮圆角岛样式，选中项香槟光底滑动，中央星芒圆钮凸出岛面；统一贴底暖黑样式，`/characters` 和 `/chats` 各是底栏一级入口，顶部只显示当前栏目名，发现页搜索固定，推荐/最新随内容滚动；收藏入口统一在创作空间。秘境、对话入口不再记忆最后栏目，各自记住滚动位置。聊天页在主布局外，避免底栏干扰沉浸交互。导航和布局共同使用 BottomNav 的隐藏规则，工作室、VIP/充值、消息、客服、短剧详情及视频流纯净模式不占导航空间；高度和安全区由 globals.css 的 --app-nav-height / --app-nav-space 统一供内容、短剧固定区及影像作品操作条使用。页面组件负责组装和路由状态，不复制 API client、数据转换或通用 UI。2026-12-04 起影像广场（`/create`、`/create/work/:id`）归小说栏：两页顶部同一组「小说 | 影像」切换（`components/novels/novels-section-tabs.tsx`），底栏亮「小说」；底栏「小说」指向上次停的那边（`library-navigation.ts` localStorage，读不到回小说）；创作页「图片与视频」直接新建生成会话，从那里进的生成页返回创作页（`image-plaza-return.ts` 内存值）。路由地址不变。
+`(main)/layout.tsx` 负责主区底部导航可见性。全局导航为「小说 / 对话 / 秘境（中央圆钮，角色大厅）/ 创作 / 我的」；冷启动 `/` 由 next.config 按 cookie `st_landing=chats` 选择落地页：有对话记录进 `/chats`，否则进 `/characters`（cookie 由 `lib/landing-route.ts` 在读到全量会话列表或会话详情后写入/清除）；悬浮圆角岛样式，选中项香槟光底滑动，中央星芒圆钮凸出岛面；统一贴底暖黑样式，`/characters` 和 `/chats` 各是底栏一级入口，顶部只显示当前栏目名，发现页搜索固定，推荐/最新随内容滚动；收藏入口统一在创作空间。秘境、对话入口不再记忆最后栏目，各自记住滚动位置。聊天页在主布局外，避免底栏干扰沉浸交互。导航和布局共同使用 BottomNav 的隐藏规则，工作室、VIP/充值、消息、客服、短剧详情及视频流纯净模式不占导航空间；高度和安全区由 globals.css 的 --app-nav-height / --app-nav-space 统一供内容、短剧固定区及影像作品操作条使用。页面组件负责组装和路由状态，不复制 API client、数据转换或通用 UI。影像广场（`/create`、`/create/work/:id`）归小说栏：两页顶部同一组「小说 | 影像」切换（`components/novels/novels-section-tabs.tsx`），底栏亮「小说」；底栏「小说」指向上次停的那边（`library-navigation.ts` localStorage，读不到回小说）；创作页「图片与视频」直接新建生成会话，从那里进的生成页返回创作页（`image-plaza-return.ts` 内存值）。路由地址不变。
 
 ## 目录职责
 
@@ -51,4 +51,4 @@
 
 route 页面只组合；业务组件按域目录；通用 primitive 才进 `ui/`；服务器请求和 query key 进 `lib/api/<domain>.ts`；跨页面 UI 状态进 store；无 IO 计算进 lib/组件旁纯函数。只有真实复用才抽象，禁止 generic hooks/utils 堆积。
 
-本地集成（2026-10-30，未发布）：五入口顺序为“角色 / 创作 / 中央播放符号（首页）/ AI短剧 / 我的”。`/creation` 主推角色创作，图片视频为次入口，下方收藏/我的创作；顶部“＋创作”直达`/creation/characters/new`，本人作品独立编辑入口为`/creation/characters/:id/edit`。旧`/create`及工作室URL不迁移，生成封面通过受限`creator_return`返回原稿；进入编辑器隐藏公共底栏。收藏与本人作品分别以`space`/`created`聊天来源回到对应空间页。创建/保存/发布/切换可见性走`lib/api/creator-characters.ts`，本地IndexedDB按用户和稿件隔离；视频流`/watch`与`/dramas`保持独立。已聊详情查询携带session_id，缓存按用户和会话隔离，避免作者新稿覆盖旧聊天显示。页面仍不直接读数据库。
+底栏默认五项为“小说 / 对话 / 秘境（居中）/ 创作 / 我的”（`DEFAULT_NAVIGATION_TABS`，可由 client policy 按端调整）。`/creation` 主推角色创作，图片视频为次入口，下方收藏/我的创作；顶部“＋创作”直达`/creation/characters/new`，本人作品独立编辑入口为`/creation/characters/:id/edit`。旧`/create`及工作室URL不迁移，生成封面通过受限`creator_return`返回原稿；进入编辑器隐藏公共底栏。收藏与本人作品分别以`space`/`created`聊天来源回到对应空间页。创建/保存/发布/切换可见性走`lib/api/creator-characters.ts`，本地IndexedDB按用户和稿件隔离；剧场已下线，`/dramas` 为占位页，`/watch` 重定向到它。已聊详情查询携带session_id，缓存按用户和会话隔离，避免作者新稿覆盖旧聊天显示。页面仍不直接读数据库。
