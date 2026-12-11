@@ -88,9 +88,13 @@ export const DefaultFreeZoneExperimentParamsSchema = z.object({
 export type DefaultFreeZoneExperimentParams = z.infer<typeof DefaultFreeZoneExperimentParamsSchema>;
 
 // ============================================================================
-// 2026-12-03-trial-72h：新用户畅聊试用时长对比实验（72 小时 vs 36 小时）
+// 2026-12-03-trial-72h（已收口）& 2026-12-11-trial-24h：新用户畅聊试用时长对比实验
 // ============================================================================
+/** @deprecated 2026-12-11 已收口下线（72h 对 72h 沉浸率无显著提升且建单偏负，恢复 36h） */
 export const EXP_TRIAL_HOURS_20261203_KEY = '2026-12-03-trial-72h';
+
+/** 2026-12-11 阶段 3 非劣效实验：新用户畅聊试用 36h vs 24h */
+export const EXP_TRIAL_HOURS_20261211_KEY = '2026-12-11-trial-24h';
 
 export const TrialHoursExperimentParamsSchema = z.object({
   trial_hours: z.number().int().min(1).max(720).optional(),
@@ -237,6 +241,21 @@ export const INITIAL_GROWTH_EXPERIMENTS_CONFIG: GrowthExperimentsConfig = {
       },
       treatment: {
         trial_hours: 72,
+      },
+    },
+  },
+  [EXP_TRIAL_HOURS_20261211_KEY]: {
+    enabled: false,
+    eligible_since: null,
+    split_bps: 5000,
+    salt: 'v1',
+    overrides: {},
+    params: {
+      control: {
+        trial_hours: 36,
+      },
+      treatment: {
+        trial_hours: 24,
       },
     },
   },
