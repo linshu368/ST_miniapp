@@ -9,10 +9,12 @@ import { isVipPlanId, type VipPlan } from './vip.js';
 export type PaymentType = 'alipay' | 'wxpay';
 export const PaymentTypeSchema = z.enum(['alipay', 'wxpay']);
 
-/** TTZF 易支付 GET 通知的外部契约；签名覆盖扩展字段，由后端使用原始 query 验证。 */
+export const EPAY_PID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** 易支付 GET 通知的外部契约；签名覆盖扩展字段，由后端使用原始 query 验证。 */
 export const EpayNotificationSchema = z
   .object({
-    pid: z.string().regex(/^\d{1,20}$/),
+    pid: z.string().regex(EPAY_PID_PATTERN),
     trade_no: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
     out_trade_no: z.string().regex(/^EP[0-9a-f]{30}$/),
     type: PaymentTypeSchema,
@@ -34,7 +36,9 @@ export const EpayCreateResponseSchema = z.object({
 
 export const EpayQueryResponseSchema = z.object({
   code: z.literal(1),
-  pid: z.union([z.string().regex(/^\d{1,20}$/), z.number().int().nonnegative().safe()]).nullish(),
+  pid: z
+    .union([z.string().regex(EPAY_PID_PATTERN), z.number().int().nonnegative().safe()])
+    .nullish(),
   trade_no: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
   out_trade_no: z.string().regex(/^EP[0-9a-f]{30}$/),
   type: PaymentTypeSchema,
