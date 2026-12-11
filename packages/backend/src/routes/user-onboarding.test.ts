@@ -4,8 +4,7 @@ import { UserOnboardingSchema } from '@miniapp/shared';
 
 const user = vi.hoisted(() => vi.fn());
 const firstChatMocks = vi.hoisted(() => ({
-  resolveFirstChatExperiment: vi.fn(),
-  loadStarterCards: vi.fn(),
+  STARTER_CHIP_TURNS: 3,
   generateStarterChips: vi.fn(),
 }));
 vi.mock('../lib/user.js', () => ({ getOrCreateDbUserRecord: user }));
@@ -52,19 +51,6 @@ describe('onboarding is optional and only for server-confirmed newcomers', () =>
     expect(UserOnboardingSchema.parse(ok.json().data).eligible).toBe(true);
     expect(ok.headers['cache-control']).toBe('private, no-store');
 
-    firstChatMocks.resolveFirstChatExperiment.mockResolvedValueOnce({
-      mode: 'icebreaker',
-      maxStarterTurns: 3,
-      quickCardCount: 3,
-    });
-    firstChatMocks.loadStarterCards.mockResolvedValueOnce([
-      {
-        id: '11111111-1111-4111-8111-111111111111',
-        name: '清冷师尊',
-        avatar_url: 'https://example.com/a.png',
-        tagline: '师尊修为尽失的那一夜',
-      },
-    ]);
     user.mockResolvedValueOnce({
       id: 'user-uuid-1',
       created_at: new Date().toISOString(),
@@ -75,30 +61,10 @@ describe('onboarding is optional and only for server-confirmed newcomers', () =>
       headers: { 'x-test-auth': 'yes' },
     });
     expect(icebreaker.statusCode).toBe(200);
-    const parsedIcebreaker = UserOnboardingSchema.parse(icebreaker.json().data);
-    expect(parsedIcebreaker.first_chat_mode).toBe('icebreaker');
-    expect(parsedIcebreaker.starter_cards).toHaveLength(1);
-
-    firstChatMocks.loadStarterCards.mockClear();
-    firstChatMocks.resolveFirstChatExperiment.mockResolvedValueOnce({
-      mode: 'icebreaker',
-      maxStarterTurns: 3,
-      quickCardCount: 0,
+    expect(UserOnboardingSchema.parse(icebreaker.json().data)).toMatchObject({
+      first_chat_mode: 'icebreaker',
+      max_starter_turns: 3,
     });
-    user.mockResolvedValueOnce({
-      id: 'user-uuid-2',
-      created_at: new Date().toISOString(),
-      total_round: 0,
-    });
-    const chipsOnly = await app.inject({
-      url: '/api/users/onboarding',
-      headers: { 'x-test-auth': 'yes' },
-    });
-    expect(chipsOnly.statusCode).toBe(200);
-    const parsedChipsOnly = UserOnboardingSchema.parse(chipsOnly.json().data);
-    expect(parsedChipsOnly.first_chat_mode).toBe('icebreaker');
-    expect(parsedChipsOnly.starter_cards).toEqual([]);
-    expect(firstChatMocks.loadStarterCards).not.toHaveBeenCalled();
 
     firstChatMocks.generateStarterChips.mockResolvedValueOnce(['凑近轻声追问', '笑着顺水推舟']);
     const chipsRes = await app.inject({

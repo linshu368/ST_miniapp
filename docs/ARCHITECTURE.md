@@ -548,7 +548,7 @@ frontend 自有 Route Handler：`GET /api/lobby-characters`（白名单 sort 参
 
 大厅评分资格校准（本地候选）：仍由 `lobby-ranking-refresh-job` 的独立连接离线聚合、短事务覆盖 `features.lobby_ranking_scores`，不进入大厅请求路径。以每个用户首次向某卡发起聊天的历史时间为准，要求全平台首次有效聊天满24小时、至少10个有效逻辑轮次完成在先；成功且输入/回复非空才算资历，同轮重生成只算一次。完成时间优先使用不早于记录创建的结算时刻，旧记录缺失时退回创建时间，不能证明旧记录秒级真实完成先后。D30/R48原参数、合格用户的发起轮次统计和观察期保持；活动卡无合格用户仍输出零样本，不能沿用旧成熟资格。无schema/公开契约改动，发布后下次成功重算才生效，本地改动不等于线上已更新。
 
-**进程内定时任务**（`app.ts` 启动，不走 HTTP）：`features/generation/sync-job.ts`（OpenRouter 计费回捞）、`features/image/job.ts`（角色回复图片 DB 租约 worker，可由 `IMAGE_WORKER_ENABLED` 关闭）、`features/image-plaza/job.ts`（图片广场 Venice worker，可由 `IMAGE_PLAZA_WORKER_ENABLED` 关闭）、`features/image-plaza/video-job.ts`（视频queue/retrieve/转存worker，默认关闭且媒体工具探测失败时不启动）、`lib/lobby-ranking-refresh-job.ts`（大厅排序重算）。支付对账与过期是独立 Railway 服务（见 §8）。
+**进程内定时任务**（`app.ts` 启动，不走 HTTP）：`features/generation/sync-job.ts`（OpenRouter 计费回捞）、`features/image-plaza/job.ts`（图片广场 Venice worker，可由 `IMAGE_PLAZA_WORKER_ENABLED` 关闭）、`features/image-plaza/video-job.ts`（视频queue/retrieve/转存worker，默认关闭且媒体工具探测失败时不启动）、`lib/lobby-ranking-refresh-job.ts`（大厅排序重算）。支付对账与过期是独立 Railway 服务（见 §8）。
 
 ---
 
@@ -688,7 +688,6 @@ packages/backend/src/
 | 对话 REST + SSE（含置顶 / 标题 / 分页）                                                   | `routes/conversations.ts` + `features/conversations/`                                                                                        |
 | AI 回复后处理（版本快照、Admin 工作台、Frontend/Admin 共用 renderer，TEST/PR 真机已验收） | `shared/src/text-postprocess`、`routes/text-postprocess.ts`、`packages/reply-renderer`、Frontend/Admin 接线、20260928–20260930 migrations    |
 | 自研聊天 UI（M5：气泡 / markdown / 流式 / 重生成 / 工具箱）                               | `frontend/src/app/chat/` + `components/chat/`                                                                                                |
-| 角色回复图片（代码/test migration 已落地，开关默认关，真实验收待完成）                    | `routes/images.ts` + `features/image/` + `features/generation/image-upstream.ts` + 20260914                                                  |
 | 图片创作广场（独立 Venice 生成、分享返利、feed/详情/点赞/用同款、seed 导入能力）          | `routes/image-plaza.ts` + `features/image-plaza/` + Frontend `/create*` + 20261012/20261013 migrations                                       |
 | 语音消息生成（DeepSeek 写稿 + MiniMax TTS）+ 按次计费链路（开关默认关）                   | `routes/voice.ts` + `features/voice/` + 080 / 105                                                                                            |
 | 裂变邀请（邀请码 / 绑定 / 拉新送畅聊 / 运营台明细与海报）、简介挂链接                     | `routes/invite.ts` + `routes/bio-link.ts` + `features/growth/invite-rewards.ts` + `features/bio-link/` + 105~109、20261210 + admin           |
@@ -723,32 +722,28 @@ packages/backend/src/
 
 ## 11. 环境变量（backend 主要项）
 
-| 变量                                                                               | 用途                                                                          |
-| ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `DATABASE_ENV` + `PROD_*` / `TEST_*` 变量组                                        | 选择环境并注入下面的标准名；非 prod 连生产库需 `ALLOW_PROD_DATABASE`          |
-| `DATABASE_URL` / `DIRECT_URL`                                                      | Prisma 连接                                                                   |
-| `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` / `SUPABASE_PROJECT_REF`              | supabase-js 与环境隔离校验                                                    |
-| `LLM_UPSTREAM_URL` / `LLM_API_KEY`                                                 | LLM 上游（默认 OpenRouter）与平台真实 key，仅 backend 持有                    |
-| `VENICE_API_BASE_URL` / `VENICE_API_KEY`                                           | Venice OpenAI-compatible 上游与后端凭据                                       |
-| `SURPLUS_API_BASE_URL` / `SURPLUS_API_KEY`                                         | Surplus Intelligence OpenAI-compatible 上游与后端凭据；Admin 浏览器不接触密钥 |
-| `MINIMAX_API_KEY` / `MINIMAX_TTS_URL` / `MINIMAX_TIMEOUT_MS`                       | 语音合成上游                                                                  |
-| `DEEPSEEK_API_KEY` / `DEEPSEEK_URL` / `DEEPSEEK_MODEL`                             | 语音台词写稿上游                                                              |
-| `LIAOBOTS_AUTH` / `LIAOBOTS_BASE` / `GROK_MODEL`                                   | 图片 Grok/Liaobots 主上游；鉴权仅 backend secret                              |
-| `REPLICATE_TOKEN` / `REPLICATE_BASE` / `Z_MODEL`                                   | Grok 失败后的 Replicate Z 图片降级通道                                        |
-| `IMAGE_GENERATION_TIMEOUT_MS` / `IMAGE_DOWNLOAD_TIMEOUT_MS`                        | 图片 provider 与下载超时                                                      |
-| `IMAGE_WORKER_ENABLED` / `IMAGE_WORKER_INTERVAL_MS` / `IMAGE_WORKER_LEASE_SECONDS` | 图片数据库任务 worker 与租约控制                                              |
-| `TELEGRAM_BOT_TOKEN` / `TELEGRAM_WEBHOOK_SECRET` / `BOT_INTERNAL_SECRET`           | InitData 验签、webhook 与 Bot 内部端点鉴权                                    |
-| `TELEGRAM_COMMUNITY_BOT_TOKEN`                                                     | 官方社群 Bot：成员校验 `getChatMember` 与 community-webhook 密钥派生          |
-| `CS_SERVICE_URL` / `CS_SERVICE_SECRET`                                             | 独立客服服务地址和共享密钥（Bot 转发与 `/api/support/*` 代理）                |
-| `ADMIN_PLATFORM_URL`                                                               | 运营后台 CORS                                                                 |
-| `FRONTEND_URL`                                                                     | CORS 与支付回跳                                                               |
-| `PAYMENT_ENABLED` / `PAYMENT_RETURN_URL` / `PAYMENT_NOTIFY_URL` / `TTZF_*`         | 新建单开关、HTTPS 回跳/通知地址、易支付应用 ID/密钥及网关根地址               |
-| `CHARACTER_STORAGE_BUCKET`                                                         | 角色卡资源 bucket（默认 `character-assets`）                                  |
-| `DEFAULT_USER_AVATAR_URL`                                                          | 平台默认头像                                                                  |
-| `CHAT_HISTORY_SYNC_ENABLED`                                                        | OpenRouter 用量回捞定时任务开关                                               |
-| `LOBBY_RANKING_REFRESH_ENABLED`                                                    | 大厅推荐排序分每日重算开关                                                    |
-| `SENTRY_DSN` / `SENTRY_ENVIRONMENT` / `SENTRY_RELEASE`                             | 异常上报（release 缺省回退 `RAILWAY_GIT_COMMIT_SHA`）                         |
-| `MOCK_AUTH` / `DEV_AUTH_BYPASS` / `LOG_LEVEL` / `LOG_PRETTY`                       | 本地开发与回归脚本旁路                                                        |
+| 变量                                                                       | 用途                                                                          |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `DATABASE_ENV` + `PROD_*` / `TEST_*` 变量组                                | 选择环境并注入下面的标准名；非 prod 连生产库需 `ALLOW_PROD_DATABASE`          |
+| `DATABASE_URL` / `DIRECT_URL`                                              | Prisma 连接                                                                   |
+| `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` / `SUPABASE_PROJECT_REF`      | supabase-js 与环境隔离校验                                                    |
+| `LLM_UPSTREAM_URL` / `LLM_API_KEY`                                         | LLM 上游（默认 OpenRouter）与平台真实 key，仅 backend 持有                    |
+| `VENICE_API_BASE_URL` / `VENICE_API_KEY`                                   | Venice OpenAI-compatible 上游与后端凭据                                       |
+| `SURPLUS_API_BASE_URL` / `SURPLUS_API_KEY`                                 | Surplus Intelligence OpenAI-compatible 上游与后端凭据；Admin 浏览器不接触密钥 |
+| `MINIMAX_API_KEY` / `MINIMAX_TTS_URL` / `MINIMAX_TIMEOUT_MS`               | 语音合成上游                                                                  |
+| `DEEPSEEK_API_KEY` / `DEEPSEEK_URL` / `DEEPSEEK_MODEL`                     | 语音台词写稿上游                                                              |
+| `TELEGRAM_BOT_TOKEN` / `TELEGRAM_WEBHOOK_SECRET` / `BOT_INTERNAL_SECRET`   | InitData 验签、webhook 与 Bot 内部端点鉴权                                    |
+| `TELEGRAM_COMMUNITY_BOT_TOKEN`                                             | 官方社群 Bot：成员校验 `getChatMember` 与 community-webhook 密钥派生          |
+| `CS_SERVICE_URL` / `CS_SERVICE_SECRET`                                     | 独立客服服务地址和共享密钥（Bot 转发与 `/api/support/*` 代理）                |
+| `ADMIN_PLATFORM_URL`                                                       | 运营后台 CORS                                                                 |
+| `FRONTEND_URL`                                                             | CORS 与支付回跳                                                               |
+| `PAYMENT_ENABLED` / `PAYMENT_RETURN_URL` / `PAYMENT_NOTIFY_URL` / `TTZF_*` | 新建单开关、HTTPS 回跳/通知地址、易支付应用 ID/密钥及网关根地址               |
+| `CHARACTER_STORAGE_BUCKET`                                                 | 角色卡资源 bucket（默认 `character-assets`）                                  |
+| `DEFAULT_USER_AVATAR_URL`                                                  | 平台默认头像                                                                  |
+| `CHAT_HISTORY_SYNC_ENABLED`                                                | OpenRouter 用量回捞定时任务开关                                               |
+| `LOBBY_RANKING_REFRESH_ENABLED`                                            | 大厅推荐排序分每日重算开关                                                    |
+| `SENTRY_DSN` / `SENTRY_ENVIRONMENT` / `SENTRY_RELEASE`                     | 异常上报（release 缺省回退 `RAILWAY_GIT_COMMIT_SHA`）                         |
+| `MOCK_AUTH` / `DEV_AUTH_BYPASS` / `LOG_LEVEL` / `LOG_PRETTY`               | 本地开发与回归脚本旁路                                                        |
 
 Vercel 侧关键变量：`NEXT_PUBLIC_API_URL`（用户端 backend 公网域名）。Backend CORS 对应变量由 `packages/backend/src/platform/config.ts` 解析；`ops/env/*.example` 示例文件比实际清单窄，以代码为准。
 

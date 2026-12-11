@@ -1,80 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { EXP_STARTER_CHIPS_20261207_KEY } from '@miniapp/shared';
 import {
-  clearFirstChatCaches,
-  extractStarterTagline,
+  clearStarterChipsCache,
   FALLBACK_STARTER_CHIPS,
   generateStarterChips,
   parseStarterChipsPayload,
-  resolveFirstChatExperiment,
 } from './starter-chips.js';
 
 beforeEach(() => {
-  clearFirstChatCaches();
+  clearStarterChipsCache();
 });
 
-describe('first-chat-experiment (2026-12-07-starter-chips)', () => {
-  it('skips experiment RPC when user is not onboarding-eligible', async () => {
-    const resolver = vi.fn();
-    expect(await resolveFirstChatExperiment('u-1', false, resolver)).toMatchObject({
-      mode: 'baseline',
-    });
-    expect(resolver).not.toHaveBeenCalled();
-  });
-
-  it('resolves control (3 turns), treatment (10 turns), default fallback (3 turns) and explicit baseline kill-switch', async () => {
-    const control = vi.fn().mockResolvedValue({
-      experimentKey: EXP_STARTER_CHIPS_20261207_KEY,
-      variant: 'control',
-      params: { mode: 'icebreaker', max_starter_turns: 3, quick_card_count: 0 },
-      overridden: false,
-    });
-    expect(await resolveFirstChatExperiment('u-2', true, control)).toEqual({
-      mode: 'icebreaker',
-      maxStarterTurns: 3,
-      quickCardCount: 0,
-    });
-    expect(control).toHaveBeenCalledWith('u-2', EXP_STARTER_CHIPS_20261207_KEY, expect.anything(), {
-      persist: true,
-    });
-
-    const treatment = vi.fn().mockResolvedValue({
-      experimentKey: EXP_STARTER_CHIPS_20261207_KEY,
-      variant: 'treatment',
-      params: { mode: 'icebreaker', max_starter_turns: 10, quick_card_count: 0 },
-      overridden: false,
-    });
-    expect(await resolveFirstChatExperiment('u-3', true, treatment)).toEqual({
-      mode: 'icebreaker',
-      maxStarterTurns: 10,
-      quickCardCount: 0,
-    });
-
-    const disabled = vi.fn().mockResolvedValue(null);
-    expect(await resolveFirstChatExperiment('u-4', true, disabled)).toEqual({
-      mode: 'icebreaker',
-      maxStarterTurns: 3,
-      quickCardCount: 0,
-    });
-
-    const killSwitch = vi.fn().mockResolvedValue({
-      experimentKey: EXP_STARTER_CHIPS_20261207_KEY,
-      variant: 'control',
-      params: { mode: 'baseline' },
-      overridden: false,
-    });
-    expect(await resolveFirstChatExperiment('u-5', true, killSwitch)).toMatchObject({
-      mode: 'baseline',
-    });
-  });
-
-  it('extracts a clean one-line tagline while skipping generic description headers', () => {
-    expect(
-      extractStarterTagline('**角色卡简介**\n\n师尊裴清跌落神坛的那一夜，你撞见了她的秘密。')
-    ).toBe('师尊裴清跌落神坛的那一夜，你撞见了她的秘密。');
-    expect(extractStarterTagline(null)).toBe('');
-  });
-
+describe('starter chips', () => {
   it('parses fenced JSON chips and caches opening chips per character', async () => {
     expect(
       parseStarterChipsPayload(

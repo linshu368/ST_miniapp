@@ -90,7 +90,7 @@ describe('newcomer guide persistence', () => {
     expect(useOnboardingStore.getState().accounts.b?.completedTurns).toBeUndefined();
   });
 
-  it('persists first_chat_mode, starter_cards and max_starter_turns safely', () => {
+  it('persists first_chat_mode and max_starter_turns safely', () => {
     const values = new Map<string, string>();
     vi.stubGlobal('window', {
       localStorage: {
@@ -104,18 +104,9 @@ describe('newcomer guide persistence', () => {
       expires_at: new Date(Date.now() + 60_000).toISOString(),
       first_chat_mode: 'icebreaker',
       max_starter_turns: 10,
-      starter_cards: [
-        {
-          id: '11111111-1111-4111-8111-111111111111',
-          name: '清冷师尊',
-          avatar_url: 'https://example.com/a.png',
-          tagline: '师尊修为尽失的那一夜',
-        },
-      ],
     });
     const restored = parseGuideProgress(values.get(guideStorageKey('ice'))!);
     expect(restored?.firstChatMode).toBe('icebreaker');
     expect(restored?.maxStarterTurns).toBe(10);
-    expect(restored?.starterCards).toHaveLength(1);
   });
 });

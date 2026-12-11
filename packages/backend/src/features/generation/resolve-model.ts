@@ -38,7 +38,6 @@ import {
 } from '../free-zone/selection.js';
 import { createFreeZoneUsageLoader } from '../free-zone/usage-limit.js';
 import { buildFreeZoneResolvedModel } from '../free-zone/resolved-model.js';
-import { resolveDefaultFreeModelId } from '../free-zone/default-experiment.js';
 import { applyPremiumFirst5Experiment } from '../free-zone/premium-first5-experiment.js';
 import { MiniappUserSettingsRepository } from '../../infrastructure/repositories/MiniappUserSettingsRepository.js';
 import { createLogger } from '../../lib/logger.js';
@@ -202,7 +201,7 @@ const NO_ENTITLEMENT: ResolvedModel['entitlement'] = { active: false, validUntil
 
 /**
  * Web 游客只用畅聊基准免费模型（2026-12-04 用户定）。按「刚注册」判定开放，
- * 不读注册时间与实验分组（游客不进 12-03 实验），也不写用户设置。
+ * 不读注册时间与实验分组，也不写用户设置。
  * 免费模型不可用（栏目关闭/下架/用满且无同系列可换）时拒绝本轮，绝不落到付费模型上扣费。
  */
 async function resolveGuestModel(
@@ -347,13 +346,9 @@ async function resolveFreeZoneTurn(input: {
           loadFacts,
         })
       : false;
-  const defaultFreeModelId = await resolveDefaultFreeModelId(
-    input.userId,
-    input.persistedModelId,
-    openForDefault
-  );
   const settled = await settleFreeZoneSelection({
-    persistedModelId: input.persistedModelId ?? defaultFreeModelId,
+    persistedModelId:
+      input.persistedModelId ?? (openForDefault ? DEFAULT_FREE_ZONE_MODEL_ID : null),
     userId: input.userId,
     characterId: input.characterId,
     catalog: input.snapshot.catalog,
