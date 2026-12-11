@@ -26,7 +26,7 @@ interface TelegramWebhookUpdate {
 }
 
 export default async function botRoutes(app: FastifyInstance) {
-  // @frontend-ready: false - internal bot endpoint
+  // internal bot endpoint
   app.post('/api/internal/bot/start', async (request, reply) => {
     const secret = request.headers['x-bot-internal-secret'];
     if (!config.botInternalSecret || secret !== config.botInternalSecret) {
@@ -59,7 +59,7 @@ export default async function botRoutes(app: FastifyInstance) {
     }
   });
 
-  // @frontend-ready: false - Telegram Bot webhook
+  // Telegram Bot webhook
   app.post('/api/telegram/webhook', async (request, reply) => {
     const secret = request.headers['x-telegram-bot-api-secret-token'];
     if (!config.telegramWebhookSecret || secret !== config.telegramWebhookSecret) {

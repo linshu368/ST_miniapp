@@ -20,7 +20,7 @@ import { polishAttemptLogFields } from '../features/generation/creator-polish-ra
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default async function creatorToolsRoutes(app: FastifyInstance) {
-  // @frontend-ready: true — deliberate detail view; never bundled into the public catalog.
+  // deliberate detail view; never bundled into the public catalog.
   app.get(
     '/api/creator/presets/:id',
     { preHandler: [requireProductAuth] },
@@ -55,7 +55,6 @@ export default async function creatorToolsRoutes(app: FastifyInstance) {
   // These are resource caps per process, not financial idempotency or a cross-device draft lock.
   const active = new Set<string>();
   const recent = new Map<string, number>();
-  // @frontend-ready: true
   app.post(
     '/api/creator/covers',
     { preHandler: [requireProductAuth], bodyLimit: 29_000_000 },
@@ -83,7 +82,6 @@ export default async function creatorToolsRoutes(app: FastifyInstance) {
     }
   );
 
-  // @frontend-ready: true
   app.get(
     '/api/creator/covers/:id',
     { preHandler: [requireProductAuth] },
@@ -100,7 +98,6 @@ export default async function creatorToolsRoutes(app: FastifyInstance) {
     }
   );
 
-  // @frontend-ready: true
   app.post(
     '/api/creator/polish',
     { preHandler: [requireProductAuth], bodyLimit: 1_000_000 },

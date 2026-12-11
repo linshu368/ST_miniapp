@@ -41,7 +41,6 @@ function register<S extends ZodTypeAny>(
   schema: S,
   run: (body: z.infer<S>, signal: AbortSignal) => Promise<{ data: unknown; itemCount: number }>
 ) {
-  // @frontend-ready: true
   app.post(
     `/api/creator/status-bar/${mode}`,
     OPTIONS,

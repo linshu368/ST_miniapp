@@ -19,7 +19,7 @@ export function registerPaymentCallbacks(
   }
 ) {
   const { orders, gateway } = deps;
-  // @frontend-ready: true — return only restores the owned order page; it never settles an order.
+  // return only restores the owned order page; it never settles an order.
   app.get('/api/payment/return/web', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
     reply.header('Referrer-Policy', 'no-referrer');
@@ -34,7 +34,7 @@ export function registerPaymentCallbacks(
         : '/profile/orders?payment=returned';
     return reply.code(303).redirect(new URL(path, config.webOrigin).toString());
   });
-  // @frontend-ready: false -- provider GET callback; no user session, verified MD5 and order identity.
+  // provider GET callback; no user session, verified MD5 and order identity.
   app.get('/api/payment/notify/ttzf', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
     const query = request.raw.url?.split('?').slice(1).join('?') ?? '';
@@ -47,7 +47,6 @@ export function registerPaymentCallbacks(
     return reply.status(result.status).type('text/plain').send(result.body);
   });
 
-  // @frontend-ready: true
   app.get('/api/payment/return', async (request, reply) => {
     const log = requestLogger(request.log, 'payment');
     const query = request.query as { order_id?: unknown; out_trade_no?: unknown };

@@ -198,16 +198,16 @@ async function handleChatStream(
 export default async function creatorAssistantRoutes(app: FastifyInstance) {
   const limiter: RateLimiterState = { active: new Set(), recent: new Map() };
 
-  // @frontend-ready: true — 角色卡创作手册目录树（支持外部热更新）
+  // 角色卡创作手册目录树（支持外部热更新）
   app.get('/api/creator/assistant/manual', { preHandler: [requireProductAuth] }, handleGetManual);
 
-  // @frontend-ready: true — 白名单读取单篇手册 Markdown
+  // 白名单读取单篇手册 Markdown
   app.get('/api/creator/assistant/manual/doc', { preHandler: [requireProductAuth] }, handleGetDoc);
 
-  // @frontend-ready: true — 公开白名单只读 SVG 图解（兼容 Telegram MiniApp 与 Web <img> 直接加载）
+  // 公开白名单只读 SVG 图解（兼容 Telegram MiniApp 与 Web <img> 直接加载）
   app.get('/api/creator/assistant/manual/asset', handleGetAsset);
 
-  // @frontend-ready: true — 写卡助手流式问答（NDJSON，不扣星尘，支持同步当前页面草稿）
+  // 写卡助手流式问答（NDJSON，不扣星尘，支持同步当前页面草稿）
   app.post(
     '/api/creator/assistant/chat',
     { preHandler: [requireProductAuth], bodyLimit: 1_000_000 },

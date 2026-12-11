@@ -10,7 +10,6 @@ import { readVipBenefits, VipStatusService } from '../features/vip/vip-status.js
 export default async function vipRoutes(app: FastifyInstance) {
   const vip = new VipStatusService();
 
-  // @frontend-ready: true
   app.get('/api/vip/status', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
     const dbUser = await getOrCreateDbUser(request.user);
@@ -22,7 +21,6 @@ export default async function vipRoutes(app: FastifyInstance) {
     return reply.send(ok<GetVipStatusData>({ ...status, benefits }));
   });
 
-  // @frontend-ready: true
   app.post(
     '/api/vip/entry-viewed',
     { preHandler: [requireProductAuth] },
