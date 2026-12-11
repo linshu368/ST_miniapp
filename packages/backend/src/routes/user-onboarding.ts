@@ -8,11 +8,7 @@ import {
 } from '@miniapp/shared';
 import { requireProductAuth } from '../middleware/product-auth.js';
 import { getOrCreateDbUserRecord } from '../lib/user.js';
-import {
-  generateStarterChips,
-  loadStarterCards,
-  resolveFirstChatExperiment,
-} from '../features/growth/first-chat-experiment.js';
+import { generateStarterChips, STARTER_CHIP_TURNS } from '../features/growth/starter-chips.js';
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -36,22 +32,10 @@ export function registerUserOnboardingRoute(app: FastifyInstance): void {
     try {
       const user = await getOrCreateDbUserRecord(request.user);
       const base = onboardingEligibility(user.created_at, Number(user.total_round));
-      let data: UserOnboardingData = base;
-      if (base.eligible && user.id) {
-        const assignment = await resolveFirstChatExperiment(user.id, true);
-        if (assignment.mode === 'icebreaker') {
-          const starterCards =
-            assignment.quickCardCount > 0 ? await loadStarterCards(assignment.quickCardCount) : [];
-          data = {
-            ...base,
-            first_chat_mode: 'icebreaker',
-            starter_cards: starterCards,
-            max_starter_turns: assignment.maxStarterTurns,
-          };
-        } else {
-          data = { ...base, first_chat_mode: 'baseline' };
-        }
-      }
+      const data: UserOnboardingData =
+        base.eligible && user.id
+          ? { ...base, first_chat_mode: 'icebreaker', max_starter_turns: STARTER_CHIP_TURNS }
+          : base;
       request.log.debug(
         {
           eligible: data.eligible,

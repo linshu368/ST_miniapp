@@ -1,13 +1,7 @@
 'use client';
 
 import { create } from 'zustand';
-import {
-  FirstChatModeSchema,
-  OnboardingStarterCardSchema,
-  type FirstChatMode,
-  type OnboardingStarterCard,
-  type UserOnboardingData,
-} from '@miniapp/shared';
+import { FirstChatModeSchema, type FirstChatMode, type UserOnboardingData } from '@miniapp/shared';
 
 export interface GuideProgress {
   expiresAt: number;
@@ -21,7 +15,6 @@ export interface GuideProgress {
   creatorIntroSeen?: boolean;
   completedTurns?: string[];
   firstChatMode?: FirstChatMode;
-  starterCards?: OnboardingStarterCard[];
   maxStarterTurns?: number;
 }
 export const guideStorageKey = (scope: string) => `miniapp:guide:v1:${scope}`;
@@ -57,13 +50,6 @@ export function parseGuideProgress(raw: string | null): GuideProgress | undefine
     if (progress.firstChatMode !== undefined) {
       const parsedMode = FirstChatModeSchema.safeParse(progress.firstChatMode);
       if (!parsedMode.success) delete progress.firstChatMode;
-    }
-    if (progress.starterCards !== undefined) {
-      const parsedCards = OnboardingStarterCardSchema.array()
-        .max(6)
-        .safeParse(progress.starterCards);
-      if (parsedCards.success) progress.starterCards = parsedCards.data;
-      else delete progress.starterCards;
     }
     if (
       progress.maxStarterTurns !== undefined &&
@@ -186,7 +172,6 @@ export const useOnboardingStore = create<GuideStore>((set, get) => ({
       toolsSeen: false,
       returned: false,
       ...(data.first_chat_mode ? { firstChatMode: data.first_chat_mode } : {}),
-      ...(data.starter_cards?.length ? { starterCards: data.starter_cards } : {}),
       ...(data.max_starter_turns ? { maxStarterTurns: data.max_starter_turns } : {}),
     };
     persist(scope, value);
