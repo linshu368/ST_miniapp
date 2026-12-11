@@ -25,7 +25,7 @@ last_verified_at: 2026-10-29
 
 增长弹窗（2026-11-13，任务 `11-13-growth-prompts`）：`GET /api/growth/prompts` 返回当下满足前置条件与展示上限的弹窗（进群：社群开启、未领奖、不在活动前名单、最近成员状态不在群，最多 2 次/间隔 24h；VIP：购买开启、非有效 VIP，最多 3 次/间隔 3 天，`first_paid_at` 非空只 1 次）和 `total_rounds`；轮数门槛（13/50）由前端判断时机。`POST /api/growth/prompts/events` 记录 shown/accepted/dismissed，shown 由 `features.record_growth_prompt_event` 原子判定上限。发奖 webhook 在首次 `rewarded` 后、或没账号的人首次有效入群后，用发奖 bot 在群里发欢迎语（点名、到账星尘、MiniApp 深链按钮），只保留最新一条；`already_rewarded`/重复入群不发。欢迎语失败只记 warn，不影响 webhook 2xx。
 
-主要互动 API 已实现。邀请等发奖 RPC 保留各自业务判定，但钱包加值与流水最终统一调用 `billing.grant_bonus_credits`。官方社群入群奖励 2026-12-02 起改为免费畅聊（`features.grant_community_join_free_chat`，不碰钱包，起止顺延在已有畅聊之后，见 `docs/ARCHITECTURE.md` 进群送畅聊）。客服业务由独立 `ST_cs_platform` 服务负责，本仓库保留 Telegram 鉴权、用户身份映射和 `/api/support/*` 代理。
+主要互动 API 已实现。邀请等发奖 RPC 保留各自业务判定，但钱包加值与流水最终统一调用 `billing.grant_bonus_credits`。官方社群入群奖励 2026-12-02 起改为免费畅聊（`features.grant_community_join_free_chat`，不碰钱包，起止顺延在已有畅聊之后，见 `docs/architecture/vip-free-zone.md`「畅聊」）。客服业务由独立 `ST_cs_platform` 服务负责，本仓库保留 Telegram 鉴权、用户身份映射和 `/api/support/*` 代理。
 
 ## 入口与调用者
 
