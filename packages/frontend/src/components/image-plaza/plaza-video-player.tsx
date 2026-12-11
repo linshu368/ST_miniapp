@@ -66,7 +66,6 @@ function usePlazaVideoSource(artifactId: string, playback: VideoPlazaPlayback, a
       () => {
         if (!disposed) void recover();
       },
-      undefined,
       {
         startPosition: position.current.seconds || undefined,
         // Modern Apple MMS retains the full ABR ladder; old Apple engines keep native HLS.

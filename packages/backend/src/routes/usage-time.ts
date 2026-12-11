@@ -2,7 +2,6 @@
  * backend / routes / usage-time.ts
  *
  * POST /api/telemetry/usage-time — 前台各板块有效使用时长，累加进 ops.usage_time_observations（Grafana 看老用户时间分配）。
- * 与短剧计时不同，它不随 DRAMA_ENABLED 开关注册。
  */
 import type { FastifyInstance } from 'fastify';
 import {

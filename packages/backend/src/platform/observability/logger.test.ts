@@ -3,7 +3,7 @@ import { Writable } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
 import { fastifyLoggerOptions, foundationLoggerOptions } from './logger.js';
 import { bindBusinessContext, newContext, withContext } from './context.js';
-import { safeLogAttributes, safeLogRecord, validatedDramaLog } from './safe-log.js';
+import { safeLogAttributes, safeLogRecord } from './safe-log.js';
 import { safeError } from './events.js';
 import { chineseLogCatalog } from './labels.zh-CN.js';
 import { createJobObservation } from './job-core.js';
@@ -519,8 +519,8 @@ describe('Pino compatibility safety', () => {
       });
     });
     log.info({
-      event: 'drama.play',
-      dramaId: objectId,
+      event: 'novel.read',
+      novelId: objectId,
       videoId: objectId,
       sessionId: 'private-session',
       userId: 123456,
@@ -535,7 +535,7 @@ describe('Pino compatibility safety', () => {
       trace_id: context.trace_id,
       request_id: 'business-request',
     });
-    expect(JSON.parse(lines[1]!)).toMatchObject({ drama_id: objectId, video_id: objectId });
+    expect(JSON.parse(lines[1]!)).toMatchObject({ novel_id: objectId, video_id: objectId });
     expect(JSON.parse(lines[1]!)).not.toHaveProperty('user_id');
     expect(JSON.parse(lines[1]!)).not.toHaveProperty('session_id');
     expect(lines.join('')).not.toContain('private');
@@ -616,24 +616,6 @@ describe('Pino compatibility safety', () => {
     expect(JSON.parse(lines[2] ?? '{}')).not.toHaveProperty('reqId');
   });
 
-  it('retains validated performance diagnostics and rejects extra sensitive report fields', () => {
-    const report = {
-      type: 'playback',
-      phase: 'final',
-      id: 'observation-id',
-      outcome: 'playing',
-      elapsedMs: 1234,
-      marks: { first_frame: 1234 },
-      stages: {},
-      queries: [],
-    };
-    expect(safeLogRecord({ ...validatedDramaLog(report), body: 'private' })).toMatchObject({
-      marks: { first_frame: 1234 },
-      queries: [],
-      elapsed_ms: 1234,
-    });
-    expect(() => validatedDramaLog({ ...report, token: 'private' })).toThrow();
-  });
   it('keeps the per-turn drive mode and narrative person ids', () => {
     expect(
       safeLogRecord({

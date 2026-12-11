@@ -64,13 +64,6 @@ import {
   type GetCharacterSocialsData,
   type GetCharacterCommentsData,
   type CreateCharacterCommentData,
-  CreateDramaCommentSchema,
-  SetDramaLikeSchema,
-  type DramaComment,
-  type GetDramaSocialData,
-  type GetDramaCommentsData,
-  type CreateDramaCommentData,
-  DramaPlayRequestSchema,
   ImagePlazaConversationSchema,
   ImagePlazaQuoteRequestSchema,
   PatchGenerationConfigRequestSchema,
@@ -89,9 +82,6 @@ import {
   type ImagePlazaAttempt,
   type VideoPlazaAttempt,
   type VideoPlazaQuoteRequest,
-  type GetDramasData,
-  type GetDramaByIdData,
-  type GetDramaPlaybackData,
   type GetSupportConversationData,
 } from '@miniapp/shared';
 import {
@@ -282,34 +272,6 @@ export function createPreviewServer(apiPort: number, appPort: number) {
       comment_count: characterCommentsFor(id).length,
     };
   };
-  const dramaLikes = new Set<string>();
-  const dramaComments = new Map<string, DramaComment[]>();
-  let commentFailureDelivered = false;
-  function commentsFor(id: string) {
-    if (!dramaComments.has(id)) {
-      const samples = [
-        '这个开头留了悬念，想看后面怎么解释。',
-        '喜欢这种不拖沓的节奏。',
-        '刚看到第二集，细节终于连起来了。',
-      ];
-      dramaComments.set(
-        id,
-        Array.from({ length: 23 }, (_, i) => ({
-          id: `80000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
-          author: `剧友 ${String(i + 1).padStart(6, '0')}`,
-          is_mine: false,
-          body: i < 3 ? samples[i]! : `这是第 ${i + 1} 位演示观众的追剧感受。`,
-          created_at: new Date(Date.now() - (i + 1) * 3600_000).toISOString(),
-        }))
-      );
-    }
-    return dramaComments.get(id)!;
-  }
-  const socialFor = (id: string) => ({
-    liked: dramaLikes.has(id),
-    like_count: 127 + Number(dramaLikes.has(id)),
-    comment_count: commentsFor(id).length,
-  });
   let pendingImages = new Map<
     string,
     { readyAt: number; failed: boolean; attempt: ImagePlazaAttempt }
@@ -576,9 +538,6 @@ export function createPreviewServer(apiPort: number, appPort: number) {
     characterFavoriteFailureDelivered = false;
     characterCommentFailureDelivered = false;
     pendingImages = new Map();
-    dramaLikes.clear();
-    dramaComments.clear();
-    commentFailureDelivered = false;
     imageKeys.clear();
     quotes.clear();
     videoQuotes.clear();
@@ -644,7 +603,6 @@ export function createPreviewServer(apiPort: number, appPort: number) {
       Object.assign(data.plans.vip_plans![0]!, { bonus_credits: 2000, bonus_main_credits: 1000 });
     }
     if (next === 'empty') {
-      data.dramas = [];
       data.characters = [];
       data.sessions = [];
       data.works = [];
@@ -894,8 +852,8 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         return;
       }
 
-      if (path === '/assets/drama-preview.mp4' && (method === 'GET' || method === 'HEAD')) {
-        const video = await readFile(new URL('./assets/drama-preview.mp4', import.meta.url));
+      if (path === '/assets/video-preview.mp4' && (method === 'GET' || method === 'HEAD')) {
+        const video = await readFile(new URL('./assets/video-preview.mp4', import.meta.url));
         const range = req.headers.range;
         const match = range?.match(/^bytes=(\d*)-(\d*)$/);
         const suffix = match && !match[1] ? Number(match[2]) : null;
@@ -942,138 +900,12 @@ export function createPreviewServer(apiPort: number, appPort: number) {
       requests.push(request);
       if (requests.length > 500) requests.shift();
       reconcileImages();
-      if (path === '/api/telemetry/drama-timing' && method === 'POST') {
-        ok(res, { accepted: true });
-        return;
-      }
       if (path === '/api/telemetry/usage-time' && method === 'POST') {
         ok(res, { accepted: true });
         return;
       }
-      if (method === 'POST' && /^\/api\/telemetry\/(page|action|drama|request)/.test(path)) {
+      if (method === 'POST' && /^\/api\/telemetry\/(page|action|request)/.test(path)) {
         ok(res, { recorded: true });
-        return;
-      }
-      if (path === '/api/dramas' && method === 'GET') {
-        if (scenario === 'drama-list-error') {
-          fail(res, 503, 'preview_unavailable', '目录暂不可用');
-          return;
-        }
-        const dramas = data.dramas.map(({ videos, ...drama }) => ({
-          ...drama,
-          episode_count: videos.length,
-        }));
-        ok(res, { dramas } satisfies GetDramasData);
-        return;
-      }
-      const interaction = path.match(
-        /^\/api\/dramas\/([^/]+)\/(social|like|comments)(?:\/([^/]+))?$/
-      );
-      if (interaction) {
-        const [, id, action, commentId] = interaction;
-        if (!id || !data.dramas.some((item) => item.id === id)) {
-          fail(res, 404, 'NOT_FOUND', '短剧不存在');
-          return;
-        }
-        if (action === 'social' && method === 'GET') {
-          ok(res, { social: socialFor(id) } satisfies GetDramaSocialData);
-          return;
-        }
-        if (action === 'like' && method === 'PUT') {
-          if (scenario === 'drama-interaction-error') {
-            fail(res, 503, 'SERVICE_UNAVAILABLE', '点赞暂时不可用');
-            return;
-          }
-          const input = SetDramaLikeSchema.parse(body);
-          if (input.liked) dramaLikes.add(id);
-          else dramaLikes.delete(id);
-          ok(res, { social: socialFor(id) } satisfies GetDramaSocialData);
-          return;
-        }
-        if (action === 'comments') {
-          const comments = commentsFor(id);
-          if (method === 'GET') {
-            const offset = Number(url.searchParams.get('cursor') || 0);
-            ok(res, {
-              comments: comments.slice(offset, offset + 20),
-              next_cursor: comments.length > offset + 20 ? String(offset + 20) : null,
-            } satisfies GetDramaCommentsData);
-            return;
-          }
-          if (method === 'POST') {
-            const input = CreateDramaCommentSchema.parse(body);
-            let comment = comments.find((item) => item.id === input.id);
-            if (!comment) {
-              comment = { ...input, author: '剧友 演示', is_mine: true, created_at: stamp() };
-              comments.unshift(comment);
-            }
-            // Simulate a committed request with a lost response; retry must keep its UUID.
-            if (scenario === 'drama-interaction-error' && !commentFailureDelivered) {
-              commentFailureDelivered = true;
-              fail(res, 503, 'SERVICE_UNAVAILABLE', '响应暂不可达');
-              return;
-            }
-            ok(res, { comment } satisfies CreateDramaCommentData);
-            return;
-          }
-          if (method === 'DELETE' && commentId) {
-            const index = comments.findIndex((item) => item.id === commentId && item.is_mine);
-            if (index >= 0) comments.splice(index, 1);
-            ok(res, { deleted: true });
-            return;
-          }
-        }
-        fail(res, 405, 'METHOD_NOT_ALLOWED', '方法不支持');
-        return;
-      }
-      // 播放地址：新客户端 POST 固定地址，旧客户端 GET /:id/play，两者返回同一份响应。
-      const servePlay = (
-        drama: (typeof data.dramas)[number],
-        videoId: string | null | undefined
-      ) => {
-        if (scenario === 'drama-play-error') {
-          fail(res, 503, 'preview_unavailable', '播放暂不可用');
-          return;
-        }
-        const video = videoId ? drama.videos.find((item) => item.id === videoId) : drama.videos[0];
-        if (!video) {
-          fail(res, 404, 'NOT_FOUND', '视频不存在');
-          return;
-        }
-        ok(res, {
-          playback: {
-            video_id: video.id,
-            playable: true,
-            play_url: `${api}/assets/drama-preview.mp4?episode=${video.id}`,
-            expires_at: new Date(Date.now() + 3_600_000).toISOString(),
-            delivery: {
-              experimentId: 'fixture-cdn',
-              group: 'bunny',
-              provider: 'supabase',
-              reason: 'disabled',
-            },
-          },
-        } satisfies GetDramaPlaybackData);
-      };
-      if (path === '/api/dramas/play' && method === 'POST') {
-        const request = DramaPlayRequestSchema.parse(body);
-        const drama = data.dramas.find((item) => item.id === request.drama_id);
-        if (!drama) fail(res, 404, 'NOT_FOUND', '短剧不存在');
-        else servePlay(drama, request.video_id);
-        return;
-      }
-      const dramaRoute = path.match(/^\/api\/dramas\/([^/]+)(\/play)?$/);
-      if (dramaRoute && method === 'GET') {
-        const drama = data.dramas.find((item) => item.id === dramaRoute[1]);
-        if (!drama) {
-          fail(res, 404, 'NOT_FOUND', '短剧不存在');
-          return;
-        }
-        if (!dramaRoute[2]) {
-          ok(res, { drama } satisfies GetDramaByIdData);
-          return;
-        }
-        servePlay(drama, url.searchParams.get('video_id'));
         return;
       }
       // 年龄确认：只有 age-gate 场景当新用户弹，其余场景当老用户（不挡别的用例）。
@@ -2658,7 +2490,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         if (videoArtifactMatch[2] === 'download') {
           ok(res, {
             status: 'ready',
-            download_url: `${api}/assets/drama-preview.mp4`,
+            download_url: `${api}/assets/video-preview.mp4`,
             expires_at: new Date(Date.now() + 900_000).toISOString(),
           });
           return;

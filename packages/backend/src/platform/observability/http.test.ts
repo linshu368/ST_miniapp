@@ -30,7 +30,6 @@ describe('HTTP observation', () => {
     ['/api/image-plaza/attempts/:attemptId', 'image', 'attempt_id'],
     ['/api/image-plaza/works/:workId', 'image', 'work_id'],
     ['/api/growth/prompts', 'growth', undefined],
-    ['/api/v1/drama-survey', 'growth', undefined],
     ['/api/telegram/community-webhook', 'community', undefined],
     ['/api/payment/orders/:id', 'payment', undefined],
   ] as const)('correlates the explicit target of %s', async (route, business_module, field) => {
@@ -97,7 +96,7 @@ describe('HTTP observation', () => {
       return reply.code(404).send({ success: false, error: { code: 'NOT_FOUND' } });
     });
     app.get('/api/creator/characters/:id', async (_request, reply) => reply.code(401).send({}));
-    app.get('/api/dramas/:id', async () => {
+    app.get('/api/novels/:id', async () => {
       throw new Error('private');
     });
     try {
@@ -128,9 +127,9 @@ describe('HTTP observation', () => {
         http_status: 401,
       });
       expect(records.at(-1)).not.toHaveProperty('user_id');
-      await app.inject('/api/dramas/private-invalid-id');
-      expect(records.at(-1)).toMatchObject({ business_module: 'drama', http_status: 500 });
-      expect(records.at(-1)).not.toHaveProperty('drama_id');
+      await app.inject('/api/novels/private-invalid-id');
+      expect(records.at(-1)).toMatchObject({ business_module: 'novel', http_status: 500 });
+      expect(records.at(-1)).not.toHaveProperty('novel_id');
       expect(JSON.stringify(records)).not.toContain('private');
     } finally {
       await app.close();
