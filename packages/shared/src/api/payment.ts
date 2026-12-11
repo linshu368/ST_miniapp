@@ -66,15 +66,12 @@ export const PaymentChannelsConfigSchema: z.ZodType<PaymentChannelsConfig> = z
   })
   .strict()
   .superRefine((value, ctx) => {
-    if (!value.alipay_enabled && !value.wxpay_enabled) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'at least one payment channel must be enabled',
-      });
-    }
+    // 两个通道都可以关闭，用来临时停掉新订单。默认通道只在仍有通道开启时必须指向其中一个。
+    const anyEnabled = value.alipay_enabled || value.wxpay_enabled;
     if (
-      (value.default_payment_type === 'alipay' && !value.alipay_enabled) ||
-      (value.default_payment_type === 'wxpay' && !value.wxpay_enabled)
+      anyEnabled &&
+      ((value.default_payment_type === 'alipay' && !value.alipay_enabled) ||
+        (value.default_payment_type === 'wxpay' && !value.wxpay_enabled))
     ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
