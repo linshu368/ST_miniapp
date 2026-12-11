@@ -6,6 +6,8 @@ import { usePathname } from 'next/navigation';
 import { ChevronDown, ChevronRight, Expand, Loader2, Quote, Sparkles, X } from 'lucide-react';
 import type { CharacterSummary } from '@miniapp/shared';
 import { useCharacterQuery } from '@/lib/api/characters';
+import { useSubmitCharacterReportMutation } from '@/lib/api/character-report';
+import { requireAccount } from '@/lib/auth/login-sheet';
 import { rememberPublicCreatorOpener } from '@/lib/roleplay-navigation';
 import { useCharacterSocialQuery } from '@/lib/api/character-social';
 import { characterRoomGradient } from '@/lib/utils/character-hue';
@@ -13,9 +15,11 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { cn } from '@/lib/utils';
 import { lobbyImageUrl } from './character-card';
 import { useTelegramBackButton } from '@/lib/telegram/hooks';
-import { CharacterSocialBar, socialCount } from './character-social-bar';
+import { CharacterSocialBar } from './character-social-bar';
 import { CharacterComments } from './character-comments';
 import { CharacterCoverViewer } from './character-cover-viewer';
+import { CharacterDetailTabRow } from './character-detail-tab-row';
+import { CharacterReportDialog } from './character-report-dialog';
 import { useChatEntry } from './character-chat-entry';
 
 export type CharacterDetailTab = 'intro' | 'comments';
@@ -83,7 +87,10 @@ function CharacterDetailContent({
   const [tab, setTab] = useState<CharacterDetailTab>(initialTab);
   const [greetingOpen, setGreetingOpen] = useState(false);
   const [viewingCover, setViewingCover] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const [failedCover, setFailedCover] = useState<string>();
+  const isOwner = detailQuery.data?.character.is_owner === true;
+  const reportMutation = useSubmitCharacterReportMutation(characterId);
   const coverUrl =
     character?.avatar_url && character.avatar_url !== failedCover
       ? character.avatar_url
@@ -91,13 +98,15 @@ function CharacterDetailContent({
   useTelegramBackButton(
     open
       ? () => {
-          if (viewingCover && coverUrl) setViewingCover(false);
+          if (reporting) setReporting(false);
+          else if (viewingCover && coverUrl) setViewingCover(false);
           else onClose();
         }
       : null,
     'dialog'
   );
   const coverOpener = useRef<HTMLButtonElement | null>(null);
+  const reportOpener = useRef<HTMLButtonElement>(null);
   const showCover = (button: HTMLButtonElement) => {
     coverOpener.current = button;
     setViewingCover(true);
@@ -114,6 +123,7 @@ function CharacterDetailContent({
       setDragY(0);
     } else {
       setViewingCover(false);
+      setReporting(false);
     }
   }, [open, initialTab]);
   useEffect(() => {
@@ -288,41 +298,18 @@ function CharacterDetailContent({
           </button>
         ) : null}
       </div>
-      <div
-        role="tablist"
-        aria-label="角色详情栏目"
-        className="flex shrink-0 gap-6 border-b border-border/60 px-5"
-      >
-        {(['intro', 'comments'] as const).map((value) => (
-          <button
-            key={value}
-            type="button"
-            role="tab"
-            aria-label={value === 'intro' ? '介绍' : '评论'}
-            id={`${tabsId}-${value}`}
-            aria-controls={`${tabsId}-${value}-panel`}
-            aria-selected={tab === value}
-            onClick={() => setTab(value)}
-            className={cn(
-              'relative min-h-11 px-1 text-[13px] transition-colors',
-              tab === value
-                ? 'font-semibold text-foreground after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary'
-                : 'text-muted-foreground'
-            )}
-          >
-            {value === 'intro' ? (
-              '介绍'
-            ) : (
-              <>
-                评论
-                <span className="ml-1.5 text-[10px] font-normal text-muted-foreground">
-                  {socialCount(social.data?.comment_count, '')}
-                </span>
-              </>
-            )}
-          </button>
-        ))}
-      </div>
+      <CharacterDetailTabRow
+        tabsId={tabsId}
+        tab={tab}
+        commentCount={social.data?.comment_count}
+        showReport={!isOwner}
+        reportButtonRef={reportOpener}
+        onSelectTab={setTab}
+        onOpenReport={() => {
+          if (!requireAccount('report')) return;
+          setReporting(true);
+        }}
+      />
       <div
         role="tabpanel"
         id={`${tabsId}-intro-panel`}
@@ -473,6 +460,15 @@ function CharacterDetailContent({
           name={character?.name ?? '角色'}
           onClose={() => setViewingCover(false)}
           returnFocus={() => coverOpener.current?.focus({ preventScroll: true })}
+        />
+      )}
+      {open && reporting && !isOwner && (
+        <CharacterReportDialog
+          characterName={character?.name ?? '该角色'}
+          authorName={authorName}
+          onSubmitReport={(input) => reportMutation.mutateAsync(input)}
+          onClose={() => setReporting(false)}
+          returnFocus={() => reportOpener.current?.focus({ preventScroll: true })}
         />
       )}
     </SheetContent>

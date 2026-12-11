@@ -13,6 +13,7 @@ export type LoginReason =
   | 'create'
   | 'unlock'
   | 'pay'
+  | 'report'
   | 'feature';
 
 export const LOGIN_TITLES: Record<LoginReason, string> = {
@@ -25,6 +26,7 @@ export const LOGIN_TITLES: Record<LoginReason, string> = {
   create: '注册后就能创作',
   unlock: '注册后就能解锁',
   pay: '注册后就能开通',
+  report: '注册后就能举报',
   feature: '注册后就能用',
 };
 
