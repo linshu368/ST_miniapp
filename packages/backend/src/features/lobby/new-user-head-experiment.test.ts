@@ -54,9 +54,9 @@ describe('new-user head cards persistent experiment track', () => {
   it('auto-discovers the active head-cards experiment key and ignores other tracks', () => {
     const log = makeLogger();
     const cfg = {
-      '2026-12-03-trial-72h': {
+      '2026-12-11-trial-24h': {
         enabled: true,
-        params: { control: { trial_hours: 36 }, treatment: { trial_hours: 72 } },
+        params: { control: { trial_hours: 36 }, treatment: { trial_hours: 24 } },
       },
       '2026-12-01-head-cards': {
         enabled: false,
