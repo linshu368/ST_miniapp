@@ -1,0 +1,72 @@
+{
+  "id": "surplus-fallback-discount-floor",
+  "name": "surplus-fallback-discount-floor",
+  "title": "Surplus 兜底折扣底线",
+  "description": "deepseek 涨价时兜底不再按原价或加价成交：先带底线发，拒单后不设底线重发",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": "backend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-11",
+  "completedAt": null,
+  "branch": "feat/surplus-fallback-discount-floor",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "在既有 Surplus 派单路由里加折扣底线和一次重发，模块边界与看板口径不变；说明已更新 docs/ARCHITECTURE.md"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "不涉及任何页面加载；新字段默认空时请求行为不变，打开后只有兜底被 Surplus 拒单的轮次首字多一次约 0.7 秒的往返，看 st-chat-fallback 看板的兜底超时率"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": ["畅聊兜底与重写、状态栏兜底、写卡助手兜底、记忆栏首发的 Surplus 派单"],
+      "integration_points": [
+        "surplus-route.ts 的 sendWithSurplusFloor 新增 pino info",
+        "复用 clientFetch 的 HTTP 观测与 ops.llm_calls 台账（记重发后的最终结果）"
+      ],
+      "events": [
+        {
+          "event": "llm.surplus_floor.relaxed",
+          "operation": "generation.transport",
+          "levels": ["info"],
+          "outcomes": ["degraded"],
+          "fields": ["http_status", "min_discount_pct"]
+        }
+      ],
+      "failure_paths": [
+        "带底线被拒单 404/503：记一条后去掉底线重发一次",
+        "重发仍失败：沿用原有兜底失败处理，不再重发",
+        "超时、取消、其他状态码：不重发，沿用原有处理"
+      ],
+      "correlation": "沿用请求 ALS 上下文的 request/trace；面板后台任务沿用其根上下文",
+      "redaction": "只记状态码和底线数值，不记提示词、正文、密钥或供应商响应体",
+      "alerting": "不新增告警；404/503 不在 provider-alerts 的告警分类里",
+      "verification": [
+        "backend typecheck、status-bar-model 与 execute 测试、pnpm lint:backend-logging",
+        "打开配置后在 Railway 按 @event:llm.surplus_floor.relaxed 查次数"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "纯后端派单与运营配置，各端用户可见功能不变"
+    }
+  }
+}

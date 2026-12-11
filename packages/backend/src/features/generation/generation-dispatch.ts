@@ -27,6 +27,7 @@ import { forwardSurplusCall } from './surplus-call-transport.js';
 import { forwardRelayCall } from './relay-call-transport.js';
 import {
   freeZonePrimaryRoute,
+  sendWithSurplusFloor,
   surplusRouteBody,
   surplusRouteHeaders,
   surplusRouteProvider,
@@ -120,9 +121,9 @@ function createForward(input: DispatchInput) {
       actualRequest.model.provider === 'surplus'
         ? resolveSurplusRoute(actualRequest.model, isFallback ? undefined : prepared.surplusRoute)
         : undefined;
-    const body = {
+    const buildBody = (activeRoute: SurplusRoute | undefined) => ({
       ...buildUpstreamBody(actualRequest, preferences),
-      ...surplusRouteBody(surplusRoute),
+      ...surplusRouteBody(activeRoute),
       // 深度思考开关：Surplus 按模型声明的写法、按供应商的规矩发思考强度（其他供应商不受影响）
       ...(actualRequest.model.provider === 'surplus'
         ? surplusReasoningBody(
@@ -131,10 +132,11 @@ function createForward(input: DispatchInput) {
               actualRequest.model.providerModelId,
               actualRequest.thinkingEnabled ?? true
             ),
-            surplusRouteProvider(surplusRoute)
+            surplusRouteProvider(activeRoute)
           )
         : {}),
-    };
+    });
+    const body = buildBody(surplusRoute);
     const dispatch = async () => {
       signal.throwIfAborted();
       attemptSignal.throwIfAborted();
@@ -153,16 +155,21 @@ function createForward(input: DispatchInput) {
       }
       // 白名单钉住的那家（畅聊候选、付费规则的「只走」第一家）；兜底不学
       const pinnedProvider = isFallback ? undefined : surplusRoute?.providers?.[0];
-      const headers = surplusRouteHeaders(surplusRoute);
-      const response = await forwardToUpstream({
-        ...route,
-        method: 'POST',
-        body: JSON.stringify(body),
-        signal: attemptSignal,
-        timing: attempt?.timing,
-        // 首发凑不到折扣底线时 Surplus 直接 404，交给兜底，不会派给更贵的卖家；兜底不设底线。
-        ...(Object.keys(headers).length > 0 ? { headers } : {}),
-      });
+      const send = (activeRoute: SurplusRoute | undefined) => {
+        const headers = surplusRouteHeaders(activeRoute);
+        return forwardToUpstream({
+          ...route,
+          method: 'POST',
+          body: JSON.stringify(activeRoute === surplusRoute ? body : buildBody(activeRoute)),
+          signal: attemptSignal,
+          timing: attempt?.timing,
+          ...(Object.keys(headers).length > 0 ? { headers } : {}),
+        });
+      };
+      // 首发凑不到折扣底线时 Surplus 直接 404，交给兜底，不会派给更贵的卖家；兜底没有下家，去掉底线再发一次。
+      const response = isFallback
+        ? await sendWithSurplusFloor(surplusRoute, send)
+        : await send(surplusRoute);
       if (!onDispatch) observation.headersMs = performance.now() - observation.directDispatchedAt;
       // 供应商不认 reasoning 字段：记下来，之后发给它的请求不再带（这一轮交给兜底）
       if (pinnedProvider) void learnSurplusReasoningRejection(response, pinnedProvider);

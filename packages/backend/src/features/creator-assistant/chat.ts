@@ -26,8 +26,10 @@ import {
 } from '../generation/creator-polish-race.js';
 import {
   freeZoneFallbackRoute,
+  sendWithSurplusFloor,
   surplusRouteBody,
   surplusRouteHeaders,
+  type SurplusRoute,
 } from '../generation/surplus-route.js';
 import { forwardToUpstream, resolveProviderUpstream } from '../generation/upstream.js';
 import { getCreatorManual } from './manual-store.js';
@@ -132,15 +134,14 @@ async function buildFallbackLeg(
   if (!upstream.apiKey) return null;
 
   let extraBody: Record<string, unknown>;
-  let headers: Record<string, string> | undefined;
+  let route: SurplusRoute | undefined;
   if (provider === 'surplus') {
     const zone = await fetchFreeZoneConfig();
-    const route = freeZoneFallbackRoute(
+    route = freeZoneFallbackRoute(
       zone.fallback ?? FreeZoneFallbackSchema.parse({}),
       zone.screening.blocked_providers
     );
-    extraBody = { reasoning: { effort: 'none' }, ...surplusRouteBody(route) };
-    headers = surplusRouteHeaders(route);
+    extraBody = { reasoning: { effort: 'none' } };
   } else {
     const { catalog } = await fetchModelCatalogSnapshot();
     const providers = resolveFallbackProviders({
@@ -153,25 +154,27 @@ async function buildFallbackLeg(
     };
   }
 
-  const payload = JSON.stringify({
-    model,
-    stream: true,
-    temperature: TEMPERATURE,
-    max_tokens: MAX_OUTPUT_TOKENS,
-    ...extraBody,
-    messages,
-  });
   return {
     role: 'fallback',
     model,
     open: (signal) =>
-      forwardToUpstream({
-        ...upstream,
-        method: 'POST',
-        signal,
-        ...(headers ? { headers } : {}),
-        body: payload,
-      }),
+      sendWithSurplusFloor(route, (active) =>
+        forwardToUpstream({
+          ...upstream,
+          method: 'POST',
+          signal,
+          ...(active ? { headers: surplusRouteHeaders(active) } : {}),
+          body: JSON.stringify({
+            model,
+            stream: true,
+            temperature: TEMPERATURE,
+            max_tokens: MAX_OUTPUT_TOKENS,
+            ...extraBody,
+            ...surplusRouteBody(active),
+            messages,
+          }),
+        })
+      ),
   };
 }
 
