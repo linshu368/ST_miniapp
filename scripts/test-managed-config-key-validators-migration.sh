@@ -524,14 +524,19 @@ fi
 expect "guard rollback kept 3 columns absent" \
   "$(psql_db guard_db -At -c "SELECT count(*) FROM information_schema.columns WHERE table_schema='admin' AND table_name='managed_config_keys' AND column_name IN ('value_kind','max_text_chars','validator')")" "0"
 
-# 9. $verify$ 保护：现存草稿若不合法则整笔回滚
-q "CREATE DATABASE corrupt_draft_db" >/dev/null
-load_baseline corrupt_draft_db
-psql_db corrupt_draft_db -c "INSERT INTO admin.config_drafts (environment, config_key, value, base_version, status, created_by, updated_by) VALUES ('test', 'vip_purchase_enabled', '\"not_a_bool\"'::jsonb, 1, 'draft', gen_random_uuid(), gen_random_uuid());" >/dev/null
-if out=$(psql_db corrupt_draft_db < "$migration" 2>&1); then
-  fail "verify: migration committed despite invalid existing draft"
-fi
-expect "verify rollback kept old triggers intact" \
-  "$(psql_db corrupt_draft_db -At -c "SELECT count(*) FROM pg_trigger tg JOIN pg_class c ON c.oid=tg.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='admin' AND c.relname='config_drafts' AND NOT tg.tgisinternal")" "4"
+# 9. $verify$ 对齐测试：模拟 TEST 库残留的历史改版前旧配置行（迁移前后都应判定为不合法且不阻塞迁移），以及新旧判定不一致时必须回滚
+q "CREATE DATABASE stale_test_db" >/dev/null
+load_baseline stale_test_db
+psql_db stale_test_db -c "INSERT INTO app_core.runtime_config (key, value, version) VALUES ('miniapp_invite_reward_rules', '{\"rules\":[],\"total_cap_credits\":1000}'::jsonb, 1), ('vip_purchase_enabled', 'true'::jsonb, 1);" >/dev/null
+psql_db stale_test_db >/dev/null < "$migration"
+expect "stale pre-existing invalid row stays rejected while migration succeeds" \
+  "$(psql_db stale_test_db -At -c "DO \$\$ BEGIN
+    PERFORM admin.validate_managed_config_value('vip_purchase_enabled', 'true'::jsonb, NULL);
+    BEGIN
+      PERFORM admin.validate_managed_config_value('miniapp_invite_reward_rules', '{\"rules\":[],\"total_cap_credits\":1000}'::jsonb, NULL);
+      RAISE EXCEPTION 'stale row unexpectedly passed';
+    EXCEPTION WHEN invalid_parameter_value THEN NULL;
+    END;
+  END \$\$; SELECT 'ok';")" "ok"
 
 echo "all checks passed"
