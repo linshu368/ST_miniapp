@@ -13,7 +13,7 @@ describe('CORS boundary', () => {
         adminPlatformUrl: 'https://admin.example',
         frontendAllowedOrigins: [
           'https://st-miniapp-frontend.vercel.app',
-          'https://short-drama-demo-sigma.vercel.app',
+          'https://partner.example',
         ],
         development,
       });
@@ -27,7 +27,7 @@ describe('CORS boundary', () => {
           'https://app.example',
           'https://admin.example',
           'https://st-miniapp-frontend.vercel.app',
-          'https://short-drama-demo-sigma.vercel.app',
+          'https://partner.example',
         ]) {
           const preflight = await app.inject({
             method: 'OPTIONS',

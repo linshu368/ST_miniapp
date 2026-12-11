@@ -1,3 +1,14 @@
+# 2026-12-11 剥离幕间进入归因（本地 PG17 验证，生产函数原文已核对）
+
+`20261211_strip_mujian_entry.sql`：
+
+- 幕间站点已移出主项目，后端已删 `/api/growth/mujian-entry` 与幕间跨域来源。`traffic.record_app_entry` 只保留秘境通用归因：建用户、首次进入时间（`miniapp_entered_at`）、首个已登记来源（`source_id`）、渠道点击 +1；`p_surface` 只接受 `'mijing'`，返回只剩 `recorded` / `source_id`。签名、属主、执行权限不变。
+- 删除只有该函数读写的 `traffic.app_entry_facts`（生产 5875 行，幕间 3 行；2026-12-11 只读核对无其他函数、视图、定时任务、外键、触发器、RLS 引用）。数据不保留。
+- 执行前核对现行函数 md5，表还在而原文不符就拒绝执行；表已删视为已执行，重跑无变化。DROP 短暂锁该表与 `app_core.users`，`lock_timeout` 5s。
+- **执行顺序：后端先发布（新后端只传 `'mijing'`、不读 `eligibility`/`converted`）→ TEST → 生产。**
+
+验证：`bash scripts/test-strip-mujian-entry-migration.sh`（底座 = 生产表结构 + 迁移前 4 个函数原文，md5 与生产一致；迁移前旧函数写入两端事实；迁移后表已删、属主/权限/search_path 不变；新用户首个来源与点击、重复进入与换来源不重复计、未登记来源与自然流量、老幕间用户补首次进入时间、仅 Bot 进入的老用户；幕间与各类非法输入拒绝且不落库；同一新用户两次启动并发只建一个用户只记一次点击；重跑无变化；函数原文不符时拒绝执行且表保留）。回滚见文件头。
+
 # 2026-12-11 TG 简介挂链接 v2：星尘池容量上限 + 手动领取 + 每日后台巡检（本地 PG17 验证）
 
 `20261211_bio_link_vault.sql`（任务 `12-11-bio-link-vault`，前置 `20261210_bio_link_reward.sql`）：

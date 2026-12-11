@@ -21,7 +21,7 @@
 
 - 占位路由：`/dramas`（占位页）、`/dramas/[id]` 与 `/watch`（重定向到占位页）；客户端策略里的 `dramas` 路由和 `drama.entry` 功能 ID。
 - 影像广场视频沿用的两块：前端 `lib/hls-media-source.ts` + `lib/hls-inline-manifest-loader.ts`（内联主清单的 hls.js 装载），后端 `features/image-plaza/stream-manifest-cache.ts`（原 `DramaStreamManifestCache`）与 `getStreamSigningConfig()`（原 `getDramaStreamSigningConfig`）。签名仍读 `DRAMA_STREAM_HOST/KEY_ID/PRIVATE_KEY`，变量名没改。
-- 幕间进入归因：`/api/growth/mujian-entry` 与幕间域名 CORS。幕间静态站的目录/播放调用的是已删的 `/api/dramas*`，生产上 11-24 起就是 404。
+- 幕间（独立仓库 `linshu368/mujian-drama-site`）：目录/播放调用的是已删的 `/api/dramas*`，生产上 11-24 起就是 404。幕间专用的进入归因接口与跨域来源随后也从主项目剥离；幕间跳秘境带 `startapp=mujian_dzmm`，按普通渠道统计。
 - 数据库：`drama_archive` schema（外部上传端拥有）、`drama_archive.drama_likes` / `drama_comments`（registry 标为 frozen）、`analytics.drama_survey_responses` 与 `billing.submit_drama_survey`（registry 标为 drop，待清理迁移）、运营配置 `miniapp_drama_survey_enabled`。所有历史 migration 原样保留。
 - Grafana Cloud 上的线上看板没有动，只删了仓库里的源 JSON。
 

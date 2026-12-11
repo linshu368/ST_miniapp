@@ -850,7 +850,11 @@ tables:
       note: 投放成本列 purchase_amount / procurement_days（20261117 由大写改名）,
     }
   traffic.traffic_clicks: { nature: D, owner: rpc:traffic.increment_click, status: active }
-  traffic.app_entry_facts: { nature: E, owner: rpc:traffic.record_app_entry, status: active }
+  traffic.app_entry_facts:
+    nature: E
+    owner: rpc:traffic.record_app_entry
+    status: drop
+    note: 幕间（mujian）进入与转化对账事实表。幕间站点已移出主项目，20261211_strip_mujian_entry.sql 删除本表，record_app_entry 只保留秘境通用归因（写 user_attributions 与 traffic_clicks）
   traffic.invite_codes: { nature: E, owner: backend/src/routes/invite.ts, status: active }
   traffic.invite_relations: { nature: E, owner: backend/src/routes/invite.ts, status: active }
   traffic.invite_reward_logs:
