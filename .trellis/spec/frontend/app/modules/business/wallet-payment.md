@@ -59,19 +59,11 @@ WebView 回跳和第三方页面兼容需真机验证。
 
 `backend.business.wallet-payment`、`shared.business.wallet-payment-contracts`。
 
-## 变更记录
-
-- 2026-10-20：任务 `Remove confirmed repository noise`（`.trellis/tasks/archive/2026-10/10-20-remove-confirmed-repository-noise/`）删除无法恢复的乱码变更记录；commit：`63eee1e847f678f4b2c434f872425a40fc7f891a`。
-- 2026-11-04：任务 `Optimize five-route mobile navigation readiness`（`.trellis/tasks/11-03-five-route-navigation-p95/`）将 profile 页面 ready 与钱包异步结果解耦，并增加显式导航 intent 的余额预取；钱包 API P95 继续单独观测。
-- 2026-11-04：同任务二阶段将 Profile 查询按钱包、首帧后和近视口三级启动，减少移动端首帧请求扇出；未改变服务端结算与各区错误/重试语义。
-- 2026-11-05：任务 `治理 Android 五入口公共导航长尾`（`.trellis/tasks/11-05-optimize-android-navigation-tail/`）在 Android 底栏切入 Profile 时延后未读、settings、签到、VIP、套餐、邀请与社群次级读取；钱包仍立即读取，iOS 行为不变。
-- 2026-11-06：同任务第二阶段将头像菜单、VIP 展示卡和服务区拆为次级动态 chunk，Profile 原始 route chunk 从 42481 bytes 降到 34073 bytes；关键入口保持首帧可交互。
-
-## 支付供应商替换为 Vexutopia（2026-11-03）
+## 支付供应商替换为 Vexutopia
 
 前端只打开 https 收银台（`isAllowedPaymentOpenUrl` 不再接受 http 与 `weixin://`，`openPaymentUrl` 删除 scheme 分支）。充值页、VIP 页、订单结果页删除收银台确认上报与回填；“继续付款”所需的收银台地址缓存不变。
 
-## VIP 混合星尘奖励（2026-11-05）
+## VIP 混合星尘奖励
 
 月卡卡片、我的页、签到引导与到账提示显示专项/通用两部分；总数仍为 3000/150。复用原查询及按钮，不新增页面请求。固定验收 vip-mixed 覆盖 390/320 宽度与钱包到账。
 
