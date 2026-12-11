@@ -450,7 +450,9 @@ describe('GET /api/payment/return', () => {
         url: `/api/payment/return?out_trade_no=${ORDER_ID}&trade_status=TRADE_SUCCESS`,
       });
 
-      expect(response.statusCode).toBe(302);
+      expect(response.statusCode).toBe(200);
+      expect(response.headers.location).toBeUndefined();
+      expect(response.body).not.toContain('miniapp-frontend');
       expect(routeOrders.findById).toHaveBeenCalledWith(ORDER_ID);
       expect(
         fetchMock.mock.calls.map((call) => String((call as unknown[])[0]).split('?')[0])
@@ -471,7 +473,8 @@ describe('GET /api/payment/return', () => {
         url: '/api/payment/return?order_id=../../etc',
       });
 
-      expect(response.statusCode).toBe(302);
+      expect(response.statusCode).toBe(200);
+      expect(response.headers.location).toBeUndefined();
       expect(routeOrders.findById).not.toHaveBeenCalled();
       expect(routeOrders.complete).not.toHaveBeenCalled();
     } finally {
@@ -479,7 +482,7 @@ describe('GET /api/payment/return', () => {
     }
   });
 
-  it('returns to Telegram with an https deep link and does not use tg://', async () => {
+  it('opens Telegram from the system browser and does not send the website', async () => {
     routeOrders.findById.mockResolvedValueOnce(createOrder({ id: ORDER_ID }));
     fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -502,12 +505,46 @@ describe('GET /api/payment/return', () => {
       expect(response.headers['content-type']).toContain('text/html');
       expect(response.headers.location).toBeUndefined();
       expect(response.body).toContain(
-        `href="https://t.me/MIJINGAI_bot/app?startapp=payment_return_${ORDER_ID}"`
+        `href="tg://resolve?domain=MIJINGAI_bot&amp;appname=app&amp;startapp=payment_return_${ORDER_ID}"`
       );
-      expect(response.body).toContain('openInBrowser');
-      expect(response.body).toContain('openUrlByExtBrowser');
-      expect(response.body).not.toContain('tg://');
+      expect(response.body).not.toContain('https://t.me/');
+      expect(response.body).not.toContain('miniapp-frontend');
       expect(routeOrders.complete).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it.each([
+    ['alipay', 'AlipayClient', 'openInBrowser'],
+    ['wechat', 'MicroMessenger', 'openUrlByExtBrowser'],
+  ])('asks %s to open the system browser instead of the website', async (_name, ua, bridge) => {
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('api.telegram.org')) {
+        return new Response(JSON.stringify({ ok: true, result: { username: 'MIJINGAI_bot' } }), {
+          status: 200,
+        });
+      }
+      return new Response(JSON.stringify({ code: 0 }), { status: 200 });
+    });
+    const app = await buildPaymentApp();
+
+    try {
+      const response = await app.inject({
+        method: 'GET',
+        url: `/api/payment/return?order_id=${ORDER_ID}`,
+        headers: { 'user-agent': ua },
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.body).toContain(bridge);
+      expect(response.body).toContain(
+        `https://backend.example/api/payment/return?order_id=${ORDER_ID}&amp;external=1`
+      );
+      expect(response.body).not.toContain('https://t.me/');
+      expect(response.body).not.toContain('tg://');
+      expect(response.body).not.toContain('miniapp-frontend');
     } finally {
       await app.close();
     }

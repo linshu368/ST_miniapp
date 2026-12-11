@@ -1,9 +1,8 @@
 /**
  * 支付回跳页。浏览器回跳只负责把人送回去，不作为入账依据。
  *
- * 支付宝和微信的内置浏览器都会拦截 tg://。Telegram 回跳只用 https://t.me 深链：
- * 支付宝、微信里交给系统浏览器打开，其它浏览器直接跳到这条链接，由系统唤起 Telegram。
- * 网页版回到配置好的 WEB_ORIGIN 订单页。
+ * 支付宝、微信里直接打开 https://t.me 会落到网页版，网页版没有 Telegram 登录态。
+ * 这两个内置浏览器先把系统浏览器打开到本页的 external=1；系统浏览器再打开 tg://，进入 Telegram。
  */
 
 const START_PARAM_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
@@ -17,20 +16,49 @@ export function telegramReturnTargets(input: {
   botUsername: string;
   shortName: string;
   orderId: string | null;
-}): { webUrl: string } {
+}): { appUrl: string } {
   const start = paymentReturnStartParam(input.orderId);
-  const webUrl = new URL(`https://t.me/${input.botUsername}/${input.shortName}`);
-  webUrl.searchParams.set('startapp', start);
-  return { webUrl: webUrl.toString() };
+  const query = new URLSearchParams({
+    domain: input.botUsername,
+    appname: input.shortName,
+    startapp: start,
+  });
+  return { appUrl: `tg://resolve?${query.toString()}` };
 }
 
-export function renderTelegramReturnPage(targets: { webUrl: string }): string {
+/** 系统浏览器打开的回跳地址。不要把 t.me 交给支付宝或微信。 */
+export function externalPaymentReturnUrl(returnUrl: string, orderId: string | null): string | null {
+  try {
+    const url = new URL(returnUrl);
+    if (url.protocol !== 'https:' || url.username || url.password) return null;
+    if (orderId) url.searchParams.set('order_id', orderId);
+    url.searchParams.set('external', '1');
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+export function renderWalletHandoffPage(input: {
+  externalUrl: string;
+  wallet: 'alipay' | 'wechat';
+}): string {
   return renderReturnPage({
     title: '返回 Telegram',
-    body: '支付已经提交。正在返回 Telegram，在订单页查看结果。',
+    body: '支付已经提交。正在打开 Telegram。',
     primaryLabel: '返回 Telegram',
-    primaryHref: targets.webUrl,
-    autoOpen: 'telegram',
+    primaryHref: input.externalUrl,
+    script: walletHandoffScript(input.wallet),
+  });
+}
+
+export function renderTelegramLaunchPage(targets: { appUrl: string }): string {
+  return renderReturnPage({
+    title: '返回 Telegram',
+    body: '支付已经提交。正在打开 Telegram。',
+    primaryLabel: '返回 Telegram',
+    primaryHref: targets.appUrl,
+    script: telegramLaunchScript(),
   });
 }
 
@@ -40,7 +68,20 @@ export function renderWebReturnPage(target: string): string {
     body: '支付已经提交。正在回到网页版订单页。',
     primaryLabel: '返回订单',
     primaryHref: target,
-    autoOpen: 'replace',
+    script: `(function () {
+  var open = document.getElementById('open');
+  if (open) location.replace(open.href);
+})();`,
+  });
+}
+
+export function renderTelegramUnavailablePage(): string {
+  return renderReturnPage({
+    title: '返回 Telegram',
+    body: '支付已经提交。请切回 Telegram，在订单页查看结果。',
+    primaryLabel: '返回 Telegram',
+    primaryHref: '',
+    script: '',
   });
 }
 
@@ -49,8 +90,11 @@ function renderReturnPage(input: {
   body: string;
   primaryLabel: string;
   primaryHref: string;
-  autoOpen: 'replace' | 'telegram';
+  script: string;
 }): string {
+  const link = input.primaryHref
+    ? `<a id="open" href="${escapeHtml(input.primaryHref)}">${escapeHtml(input.primaryLabel)}</a>`
+    : '';
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -68,48 +112,40 @@ function renderReturnPage(input: {
 <main>
   <h1>${escapeHtml(input.title)}</h1>
   <p>${escapeHtml(input.body)}</p>
-  <a id="open" href="${escapeHtml(input.primaryHref)}">${escapeHtml(input.primaryLabel)}</a>
+  ${link}
 </main>
 <script>
-${input.autoOpen === 'telegram' ? telegramOpenScript() : webOpenScript()}
+${input.script}
 </script>
 </body>
 </html>`;
 }
 
-function webOpenScript(): string {
-  return `var open = document.getElementById('open');
-  if (open) location.replace(open.href);`;
-}
-
-function telegramOpenScript(): string {
-  // 链接只从页面上的 https 地址读取，不把订单号拼进脚本。
+function walletHandoffScript(wallet: 'alipay' | 'wechat'): string {
+  const open =
+    wallet === 'alipay'
+      ? `if (!(window.AlipayJSBridge && AlipayJSBridge.call)) return false;
+    AlipayJSBridge.call('openInBrowser', { url: url });
+    return true;`
+      : `if (!(window.WeixinJSBridge && WeixinJSBridge.invoke)) return false;
+    WeixinJSBridge.invoke('openUrlByExtBrowser', { url: url }, function () {});
+    return true;`;
+  const ready = wallet === 'alipay' ? 'AlipayJSBridgeReady' : 'WeixinJSBridgeReady';
   return `(function () {
   var open = document.getElementById('open');
   if (!open) return;
   var url = open.href;
-  var ua = navigator.userAgent;
-  var alipay = /AlipayClient|AliApp\\(AP/i.test(ua);
-  var wechat = /MicroMessenger/i.test(ua);
-  function openAlipay() {
-    if (!(window.AlipayJSBridge && AlipayJSBridge.call)) return false;
-    AlipayJSBridge.call('openInBrowser', { url: url });
-    return true;
+  function openOutside() {
+    ${open}
   }
-  function openWechat() {
-    if (!(window.WeixinJSBridge && WeixinJSBridge.invoke)) return false;
-    WeixinJSBridge.invoke('openUrlByExtBrowser', { url: url }, function () {});
-    return true;
-  }
-  if (alipay) {
-    if (!openAlipay()) document.addEventListener('AlipayJSBridgeReady', openAlipay, false);
-    return;
-  }
-  if (wechat) {
-    if (!openWechat()) document.addEventListener('WeixinJSBridgeReady', openWechat, false);
-    return;
-  }
-  top.location.replace(url);
+  if (!openOutside()) document.addEventListener('${ready}', openOutside, false);
+})();`;
+}
+
+function telegramLaunchScript(): string {
+  return `(function () {
+  var open = document.getElementById('open');
+  if (open) location.replace(open.href);
 })();`;
 }
 

@@ -9,7 +9,10 @@ import { recordPaymentOperationEvent } from '../features/payment/usecases/Paymen
 import { clientFetch } from '../platform/observability/fetch.js';
 import { getProductAuthConfig } from '../platform/runtime-config.js';
 import {
-  renderTelegramReturnPage,
+  externalPaymentReturnUrl,
+  renderTelegramLaunchPage,
+  renderTelegramUnavailablePage,
+  renderWalletHandoffPage,
   renderWebReturnPage,
   telegramReturnTargets,
 } from './payment-return-page.js';
@@ -56,7 +59,11 @@ export function registerPaymentCallbacks(
 
   app.get('/api/payment/return', async (request, reply) => {
     const log = requestLogger(request.log, 'payment');
-    const query = request.query as { order_id?: unknown; out_trade_no?: unknown };
+    const query = request.query as {
+      order_id?: unknown;
+      out_trade_no?: unknown;
+      external?: unknown;
+    };
     const rawOrderId = query.order_id ?? query.out_trade_no;
     const orderId =
       typeof rawOrderId === 'string' && isSafePaymentOrderId(rawOrderId) ? rawOrderId : null;
@@ -88,12 +95,24 @@ export function registerPaymentCallbacks(
     }
 
     const botUsername = await resolveTelegramBotUsername();
+    const userAgent =
+      typeof request.headers['user-agent'] === 'string' ? request.headers['user-agent'] : '';
+    const wallet = walletBrowser(userAgent);
+    const external = query.external === '1';
 
     reply.header('Cache-Control', 'no-store');
     reply.header('Referrer-Policy', 'no-referrer');
-    if (botUsername) {
+    if (botUsername && wallet && !external) {
+      const externalUrl = externalPaymentReturnUrl(config.payment.returnUrl, orderId);
+      if (externalUrl) {
+        return reply
+          .type('text/html; charset=utf-8')
+          .send(renderWalletHandoffPage({ externalUrl, wallet }));
+      }
+    }
+    if (botUsername && !wallet) {
       return reply.type('text/html; charset=utf-8').send(
-        renderTelegramReturnPage(
+        renderTelegramLaunchPage(
           telegramReturnTargets({
             botUsername,
             shortName: resolveMiniappShortName(),
@@ -102,14 +121,15 @@ export function registerPaymentCallbacks(
         )
       );
     }
-
-    const fallbackUrl = new URL(
-      orderId ? `/profile/recharge/${encodeURIComponent(orderId)}` : '/profile/orders',
-      config.frontendUrl
-    );
-    fallbackUrl.searchParams.set('payment', 'returned');
-    return reply.redirect(fallbackUrl.toString());
+    // 网页版没有 Telegram 登录态，回跳不能把它打开。
+    return reply.type('text/html; charset=utf-8').send(renderTelegramUnavailablePage());
   });
+}
+
+function walletBrowser(userAgent: string): 'alipay' | 'wechat' | null {
+  if (/AlipayClient|AliApp\(AP/i.test(userAgent)) return 'alipay';
+  if (/MicroMessenger/i.test(userAgent)) return 'wechat';
+  return null;
 }
 
 function isSafePaymentOrderId(value: string | undefined): value is string {
