@@ -8,11 +8,11 @@ Web 登录页验收同时核对匿名 session 为 401；若后端返回 Dev 用�
 
 2026-11-29 Web 测试部署补充：独立项目 `st-miniapp-web` 使用仓库根、Other preset、Node 22、`build:web` 与 `packages/frontend/dist-web`。本次通过 Vercel API 指定提交发布；API 不自动选择 `vercel.web.json`，其有限页面回退及缓存规则已在该项目 Routing Rules 单独登记并验证。后续改该文件须同步此项目规则，或通过 CLI 显式选择该文件；不能假定 Git 推送自动发布。访问保护保留，登录/支付验收仍待完成，详见 `docs/web-h5-release.md` 部署记录。
 
-2026-11-29 Web 候选：`pnpm --filter @miniapp/frontend build` 经 `scripts/build-miniapp.mjs` 调用原 CLI。Windows 先用 Node rm 清理固定 `.next/standalone`（不跟随 junction），避免 Next 14 的 recursiveDelete 清理到 pnpm 原依赖；不要绕过包装器重复裸跑 next build。验证要包含连续两次 Mini App build 和随后的 Web build，而不只重装依赖后单次通过。Web 部署配置为根 `vercel.web.json`；真实域名/缓存/404/同站 Cookie 和 Node 22 Docker 健康仍按 TEST 门禁签收。
+`pnpm --filter @miniapp/frontend build` 经 `scripts/build-miniapp.mjs` 调用原 CLI。Windows 先用 Node rm 清理固定 `.next/standalone`（不跟随 junction），避免 Next 14 的 recursiveDelete 清理到 pnpm 原依赖；不要绕过包装器重复裸跑 next build。验证要包含连续两次 Mini App build 和随后的 Web build，而不只重装依赖后单次通过。Web 部署配置为根 `vercel.web.json`；真实域名/缓存/404/同站 Cookie 和 Node 22 Docker 健康仍按 TEST 门禁签收。
 
-2026-11-19 冷启动本地候选：UserSettingsHydrator整体位于已有deferred-entry-effects chunk，Providers保留SDK初始化、启动参数捕获、本地profile hydrate与核心页面。同步器继续使用原query key、backgroundReady、导航安静窗和profile/chat路由条件；不把可选模块加载变成核心页面的串行依赖。根入口无cookie/chats cookie与直接/chats的现网HEAD均为200/CDN HIT，本轮不修改公共缓存。完整六个慢样本、静态依赖和观测边界见 `.trellis/tasks/11-19-cold-start-round2/research/diagnosis.md`；本地@startup不代表真实Telegram P95达标。
+冷启动：UserSettingsHydrator整体位于已有deferred-entry-effects chunk，Providers保留SDK初始化、启动参数捕获、本地profile hydrate与核心页面。同步器继续使用原query key、backgroundReady、导航安静窗和profile/chat路由条件；不把可选模块加载变成核心页面的串行依赖。完整六个慢样本、静态依赖和观测边界见 `.trellis/tasks/11-19-cold-start-round2/research/diagnosis.md`；本地@startup不代表真实Telegram P95达标。
 
-## 根入口冷启动（2026-11-16，本地候选）
+## 根入口冷启动
 
 PagePerfTracker 接收解析后的语义 pathname，在 SDK 就绪后立即启动，不等待 History fallback 结束；等待框架不能逃过 document watchdog。路径规范化前后同属一个真实落地页，不重新计时。standalone 快照和本机 cold-start 日志位于 gitignore 覆盖的 output 目录，不提交生成服务器产物。
 
@@ -20,7 +20,7 @@ PagePerfTracker 接收解析后的语义 pathname，在 SDK 就绪后立即启�
 
 复用 @startup 覆盖新旧用户、无效 cookie、阻塞/恢复 JS、邀请绑定、History、无额外 document/RSC、无 hydration 错误；保留既有 bridge 去重/失败测试与 Telegram 真机验收。会话可见第一页 critical、分页 normal，signal/总期限不变。groups 指标使用有限 conversation_groups，Faro 白名单在 grafana-schema.ts；历史 detail 含 groups，按发布边界分开比较。
 
-## 慢页面公共等待回归（2026-11-12，本地候选）
+## 慢页面公共等待回归
 
 - 请求期限验证必须占满真实 request-concurrency 槽再发请求，断言排队过期没有 fetch、取消不重试、槽可再次使用；再验证排队加响应体消费共用原单次预算。仅测 fetch 自身超时不能证明完整等待有界。复用 `client.retry.test.ts`、`request-timing.test.ts` 与 `request-concurrency.test.ts`。
 - 创建结果缓存必须用实际 QueryObserver 验证 disabled→新 query key；仅断言 `refetchOnMount:false` 配置不能证明不重复 GET。首次订阅后恢复 staleTime=0 不应再 GET，之后 focus/invalidation 必须能读到新服务端状态。复用 `conversations-entry.test.ts`，不扩大历史会话 TTL。
@@ -85,9 +85,9 @@ shared contract 改动追加 `pnpm --filter @miniapp/shared test` 和所有消�
 - 两指标每份文档最多一次，SPA 切页和 BFCache 恢复不重记；StrictMode 清理不会伪造离开。`startup.outcome`（count）记录 `shell_ready|background|left|missing_shell`；观察期间切后台/提前离开的样本不进入耗时分布，恢复前台后仍通知 Telegram 展示。未执行到埋点的 JS 下载失败/初始化失败及用户点击入口到 WebView 导航前的等待不可观测，不能声称覆盖全部打开次数。
 - 指标只带入口路由模板、`tg_platform`、`net_type`、`measurement` 和 ready 状态，不含用户 ID、完整路径、query、initData。未知路由归 `/other`。`beforeSendMetric` 只对 `startup.*` 使用属性白名单，移除 SDK 自动附加的用户身份/Replay ID，保留 `sentry.release`、`sentry.environment` 和 SDK 版本；其他指标沿用既有处理。无需新服务或新环境变量。
 - P95：在 Sentry Metrics 选择 `startup.shell_ready.duration`，聚合 `p95`，过滤 `sentry.environment=production`、`telegram_ready=sent`；按 `route` 分组并显示 `count`。通过 `sentry.release` 比较版本，按 `tg_platform` 分开 Android/iOS；`startup.telegram_ready.duration` 同口径另画。`startup.outcome` 同时显示各结果计数，不能将失败填成 0ms，也不能平均各分组 P95。历史 `page.ready.duration` 起点不同，不能用于此指标的旧版对照或回补。
-- 本地回归：`pnpm test:ui --grep @startup` 在关闭 JS 的移动浏览器中验证视频流/角色/短剧 HTML 的框架、主导航、无业务请求和无横向溢出；`page-tracker.test.ts` 覆盖导航零点、单次上报、StrictMode、后台/离开、桥接/遥测失败。Telegram 原生遮罩与线上指标接收仍需发布后的真机验证。
+- 本地回归：`pnpm test:ui --grep @startup` 在关闭 JS 的移动浏览器中验证视频流/角色/短剧 HTML 的框架、主导航、无业务请求和无横向溢出；`page-tracker.test.ts` 覆盖导航零点、单次上报、StrictMode、后台/离开、桥接/遥测失败。
 
-### ready 前分段诊断（本地增量，待发布）
+### ready 前分段诊断
 
 - 复用 `startup-timing.ts`、Sentry Metrics 和现有 `beforeSend`；新增轻量 `startup-phases.ts` 只记录首次单调时钟时间戳。Providers 模块执行后、首次 render、SDK 初始化前后、用户资料/启动副作用结束打点；StrictMode 和 rerender 不覆盖首次时间。无新网络出口、环境变量、数据库或依赖。
 - `startup.stage.duration`（distribution，ms）带有限 `stage`、`startup_bucket=normal|slow`、`definition=startup_phases_v1`，保留入口模板、平台、网络与 ready 状态。连续阶段为 `before_providers → module_to_render → render_to_init → telegram_init → bootstrap → react_commit → paint_wait → ready_call`。`before_providers` 包含 HTML/JS 加载、依赖模块执行与 Next 启动；`render_to_init` 包含 React 调度到初始化前的等待；`bootstrap` 包含身份解析、遥测延后注册与 profile hydrate；`react_commit` 是启动副作用结束到就绪 effect 的等待，**不是纯 hydration CPU 时间**。只有同一次完整、顺序合法的八段可相加；缺失、非有限、逆序数据不补 0。
@@ -97,7 +97,7 @@ shared contract 改动追加 `pnpm --filter @miniapp/shared test` 和所有消�
 - 查询：在 Sentry Metrics 选 `startup.stage.duration`，过滤 `environment:production`、目标 `release`、`telegram_ready:sent`、`definition:startup_phases_v1`，按 `stage` 分组显示 count/p50/p95，可加 `startup_bucket:slow`。UI 搜索字段是 `environment`/`release`（SDK 内部属性仍为 `sentry.environment`/`sentry.release`）。在事件中搜索 `miniapp_startup_slow` 查看同次 `contexts.startup`；**不能把各阶段 P95 相加，也不能用跨版本总体与旧版少量样本声称优化幅度**。总耗时不变而 before_providers 高时，结合 TTFB、资源并集和末资源间隔继续区分网络与客户端启动；只据摘要不宣称精确 JS 执行或原生遮罩消失时间。
 - 复用 `page-tracker.test.ts` / `sanitize.test.ts` 覆盖并行资源、合法零值、缺失/逆序、StrictMode、单次/慢阈值、异步上报、后台排除和 SDK 附加字段过滤。上线后仍需用 Telegram 真机验证 ready、阶段指标与慢事件实际接收；本地通过不代表生产已启用。回退本次前端提交即可停止新增指标/事件，保留原启动总耗时。
 
-## 轻量HTML开屏与4秒预算（2026-10-30，本地待发布）
+## 轻量HTML开屏与4秒预算
 
 RootLayout的自包含inline启动脚本直接运行于HTML解析阶段，不走Next script队列；要求CSS token、内容框架和主导航实际可见并获得绘制机会。仅`/watch`、`/characters`、`/dramas`启用早期路径（`/` 在服务端 307 到 `/characters`），其他入口保持原完成条件；视频流框架复用DramaHomeFrame；不读取身份/storage，不发业务请求、不改变React DOM；业务接管前阻止静态框架链接整页跳转，保护尚未缓存的启动上下文。Android/iOS原生ready沿用SDK对应的native transport；普通浏览器/iframe/桥接失败或无框架的深链交给SDK兜底，已发送回执去重。CSS/框架未就绪的探测前台最多15秒，后台/离页样本不进耗时分布。
 
@@ -114,7 +114,7 @@ Sentry错误捕获、Metrics、脱敏与日志保持，BrowserTracing在首屏lo
 - 数据库 migration 和 Backend 部署与 Frontend 解耦；契约演进遵循兼容 producer-first 顺序。
 - 发布前 `build` 必须通过；发布后 smoke test 冷启动落地页（/ → /characters）、视频流 /watch、health/API、聊天、支付回跳并监控错误率。回滚 Vercel deployment 时确认 Backend/契约仍向后兼容。
 
-## 首 token 同步提交与超时阶段（2026-11-02 候选）
+## 首 token 同步提交与超时阶段
 
 SSE第一个有效正文或已启用思考token在`flushSync`中执行既有增量回调，使React18不把它继续合并进后续缓存帧；只执行一次，后续仍按帧攒批。不把`onFirstDeltaReceived`当交付成功，成功仍由匹配request/revision的layout commit决定；6秒后commit仍为超时，后台/离页/停止保持独立结果。
 
@@ -129,4 +129,4 @@ SSE第一个有效正文或已启用思考token在`flushSync`中执行既有增�
 - 缺失、非有限、负数、晚于观测时间或逆序段不填0；合法0保留。TLS仅在secureConnectionStart>0且位于connect区间内时计算。重定向零值与连接零时长不能证明无重定向/无失败重试；大空档只定位区间，Android WebView NetLog进一步判因。
 - 复用ready后既有回调，不加timer/listener/await/存储/网络/flush；固定20个新增数值字段、增量预算2KB，目标安卓机新增计算P95≤1ms，并核对关键JS/API发起及业务展示无退化。不能仅凭ready后异步推断无业务影响。
 - 既有 `page-tracker.test.ts` 补完整分解、长空档、复用/零值、缺失/乱序/异常、旧stages一致与上报次数/时序；`sanitize.test.ts`覆盖新字段保留及身份/URL剥离。自然生产P95仍看原指标；TEST必须以实际收到事件字段为准。
-- 2026-11-03本轮用户明确要求跳过本地验证、直接提交推送；上述用例仅编写，性能、测试/构建、真机和Sentry实收均未验证。字段清单、查看入口及抓日志步骤见 [`miniapp-startup-performance.md`](../../../../docs/miniapp-startup-performance.md#html-首字节等待诊断2026-11-03)。
+- 字段清单、查看入口及抓日志步骤见 [`miniapp-startup-performance.md`](../../../../docs/miniapp-startup-performance.md#html-首字节等待诊断2026-11-03)。
