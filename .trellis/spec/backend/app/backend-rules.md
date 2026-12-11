@@ -7,7 +7,7 @@
 ## 开发前检查
 
 - 阅读根 `AGENTS.md`、本目录入口与相关专题，尤其核对路由标注、shared 契约、seed UUID 与跨包边界。
-- 阅读 `docs/ARCHITECTURE.md` 的第 1、4、6、7、11 节。
+- 阅读 `docs/ARCHITECTURE.md` 的第 1、4、5、6、7 节，改到哪块业务再读 `docs/architecture/` 下对应文档。
 - 涉及日志、错误、请求流或外部集成时，阅读 [数据、可靠性、安全与可观测性](./data-reliability-and-security.md)。
 - 先搜索现有 routes、features、repositories、tests，再决定是否新增实现。
 - 如果会改动对外请求/响应数据形状，必须先检查 `packages/shared/src/api/*` 是否已有契约；没有就先补 shared。
