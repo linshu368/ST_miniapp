@@ -1,5 +1,7 @@
 # ST_miniAPP 架构说明
 
+2026-12-11 支付通道允许同时关闭（本地候选）：运营配置 `miniapp_payment_plans.payment_channels` 不再要求至少开启一个通道。数据库校验在 `admin.validate_payment_plans_config`（迁移 `20261211_payment_channels_allow_all_closed.sql`，未远端执行），应用校验在 shared `PaymentChannelsConfigSchema`。全关后充值页和 VIP 页不提供支付方式，创建订单会被拒绝；已有订单查询不变。先发后端再发布全关配置，否则旧后端会把套餐接口判为无效。
+
 2026-11-29 注册表单发布补充：独立Web已部署 `88f841e3`（`dpl_CndiFofaGzpsoKzizE3wc7XLpU2D`），覆盖下文仅部署旧源码的历史状态。注册/找回单页验证码与60秒重发已进入线上资源；Backend兼容端点已在线。TEST Auth保持官方Resend SMTP，由现有工具同步13模板、Site URL至新站根并保留旧/Admin白名单。真实收件、OTP及账号Cookie未签收，见 [发布记录](web-h5-release.md#注册验证码表单发布2026-11-29)。
 
 2026-11-29 同站域名完成状态：浏览器stmini.new.tg → API api.stmini.new.tg → 原Railway pr-1273；API由Railway托管TLS，域名所有权与证书实测均通过。Web部署dpl_8udFLWwfN9ywHYTQurkBqb9y1B5R复用原5f7b2b03源码，仅切公开API构建变量，不包含本地后续功能。匿名会话/CORS与预检已验证，真实账号Cookie及业务流程仍待验收，见 [运行说明](web-h5-release.md#stmininewtg-自定义域名候选)。

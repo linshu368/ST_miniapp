@@ -16,7 +16,8 @@ dist/
 .vercel
 .playwright-cli/
 .cursor/mcp.json
-
+packages/frontend/dist-android/*
+packages/android/android/*
 *.tsbuildinfo
 __pycache__/
 
@@ -24,6 +25,7 @@ __pycache__/
 
 # Prisma schema 本地备份,不入库
 *.prisma.bak
+
 
 # 含敏感值的本地文档和脚本配置，不入库
 docs/github-secrets-setup.md

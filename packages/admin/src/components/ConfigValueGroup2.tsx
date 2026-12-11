@@ -12,6 +12,7 @@ import {
 } from 'antd';
 import {
   type OpenRouterModelDirectory,
+  type PaymentChannelsConfig,
   type PaymentPlan,
   type PaymentPlansConfig,
 } from '@miniapp/shared';
@@ -182,6 +183,16 @@ function renderBranch19(props: ConfigValueEditorProps) {
   return null;
 }
 
+function withSingleOpenDefault(
+  channels: PaymentChannelsConfig,
+  patch: Partial<Pick<PaymentChannelsConfig, 'alipay_enabled' | 'wxpay_enabled'>>
+): PaymentChannelsConfig {
+  const next = { ...channels, ...patch };
+  if (next.alipay_enabled && !next.wxpay_enabled) next.default_payment_type = 'alipay';
+  else if (next.wxpay_enabled && !next.alipay_enabled) next.default_payment_type = 'wxpay';
+  return next;
+}
+
 function PaymentChannelsEditor(
   props: ConfigValueEditorProps & { paymentConfig: PaymentPlansConfig }
 ) {
@@ -190,7 +201,7 @@ function PaymentChannelsEditor(
     <Card size="small" title="支付通道">
       <Space direction="vertical" size="middle" className="editor-stack">
         <Typography.Text type="secondary">
-          仅控制用户端新订单入口；已创建订单与微信支付的服务端处理保持不变。
+          支付宝和微信都可以关闭。关闭后不能新建订单；已创建订单仍可查询。
         </Typography.Text>
         <Space wrap>
           <Switch
@@ -198,34 +209,28 @@ function PaymentChannelsEditor(
             disabled={props.disabled}
             checkedChildren="支付宝已开启"
             unCheckedChildren="支付宝已关闭"
-            onChange={(alipay_enabled) => {
-              const channels = { ...paymentConfig.payment_channels, alipay_enabled };
-              if (
-                !alipay_enabled &&
-                channels.default_payment_type === 'alipay' &&
-                channels.wxpay_enabled
-              ) {
-                channels.default_payment_type = 'wxpay';
-              }
-              props.onChange({ ...paymentConfig, payment_channels: channels });
-            }}
+            onChange={(alipay_enabled) =>
+              props.onChange({
+                ...paymentConfig,
+                payment_channels: withSingleOpenDefault(paymentConfig.payment_channels, {
+                  alipay_enabled,
+                }),
+              })
+            }
           />
           <Switch
             checked={paymentConfig.payment_channels.wxpay_enabled}
             disabled={props.disabled}
             checkedChildren="微信已开启"
             unCheckedChildren="微信已关闭"
-            onChange={(wxpay_enabled) => {
-              const channels = { ...paymentConfig.payment_channels, wxpay_enabled };
-              if (
-                !wxpay_enabled &&
-                channels.default_payment_type === 'wxpay' &&
-                channels.alipay_enabled
-              ) {
-                channels.default_payment_type = 'alipay';
-              }
-              props.onChange({ ...paymentConfig, payment_channels: channels });
-            }}
+            onChange={(wxpay_enabled) =>
+              props.onChange({
+                ...paymentConfig,
+                payment_channels: withSingleOpenDefault(paymentConfig.payment_channels, {
+                  wxpay_enabled,
+                }),
+              })
+            }
           />
         </Space>
         <div>
@@ -233,7 +238,11 @@ function PaymentChannelsEditor(
           <Select
             className="field-full"
             value={paymentConfig.payment_channels.default_payment_type}
-            disabled={props.disabled}
+            disabled={
+              props.disabled ||
+              (!paymentConfig.payment_channels.alipay_enabled &&
+                !paymentConfig.payment_channels.wxpay_enabled)
+            }
             options={[
               {
                 value: 'alipay',
