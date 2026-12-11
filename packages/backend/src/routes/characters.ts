@@ -114,17 +114,19 @@ export async function loadLobbyHeadCards(
 async function resolveCharacterDetailCredit(
   characterId: string,
   originalCreator: string,
+  viewerId: string | null,
   log: FastifyBaseLogger
-): Promise<Pick<CharacterDetail, 'author_name' | 'public_creator_id'>> {
+): Promise<Pick<CharacterDetail, 'author_name' | 'public_creator_id' | 'is_owner'>> {
   try {
     const [profile] = await prisma.$queryRaw<
       Array<{
+        owner_user_id?: string | null;
         display_name: string | null;
         tg_first_name: string | null;
         public_creator_id: string | null;
       }>
     >`
-      SELECT settings.display_name, settings.tg_first_name,
+      SELECT creation.owner_user_id::text AS owner_user_id, settings.display_name, settings.tg_first_name,
         CASE WHEN EXISTS (
           SELECT 1 FROM app_core.character_creations work
           JOIN app_core.characters card ON card.id = work.character_id
@@ -139,6 +141,7 @@ async function resolveCharacterDetailCredit(
       return {
         author_name: publicAuthorName(profile),
         ...(profile.public_creator_id ? { public_creator_id: profile.public_creator_id } : {}),
+        ...(viewerId && profile.owner_user_id === viewerId ? { is_owner: true } : {}),
       };
   } catch (err) {
     log.warn(
@@ -341,7 +344,7 @@ function registerCharacterDetail(app: FastifyInstance): void {
           // The story stays frozen; the author credit follows the creator's current public name.
           const [avatarUrl, credit] = await Promise.all([
             resolveCharacterDisplayAvatarUrl(id, frozen.avatar_url),
-            resolveCharacterDetailCredit(id, frozen.creator, request.log),
+            resolveCharacterDetailCredit(id, frozen.creator, viewerId, request.log),
           ]);
           return reply.send(
             ok<GetCharacterByIdData>({
@@ -399,7 +402,7 @@ function registerCharacterDetail(app: FastifyInstance): void {
             ? resolveCreatorCoverUrl(owned.cover_asset_id)
             : Promise.resolve('')
           : resolveCharacterDisplayAvatarUrl(character.id, character.avatar_url),
-        resolveCharacterDetailCredit(character.id, character.creator, request.log),
+        resolveCharacterDetailCredit(character.id, character.creator, viewerId, request.log),
       ]);
       const characterDetail: CharacterDetail = {
         id: character.id,
@@ -409,6 +412,7 @@ function registerCharacterDetail(app: FastifyInstance): void {
         personality_tags:
           draft?.tags ?? (Array.isArray(character.tags) ? (character.tags as string[]) : []),
         ...credit,
+        ...(owned ? { is_owner: true } : {}),
         is_featured: featuredIds.has(character.id),
         greeting: draft?.opening ?? character.first_mes,
         creator_notes: character.creator_notes,
