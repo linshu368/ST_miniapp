@@ -2222,6 +2222,34 @@ describe('畅聊专用兜底（Surplus，不设折扣底线、按速度排、屏
     );
   });
 
+  it('兜底设了折扣底线：够不到就去掉底线再发一次，首发被拒单不重发', async () => {
+    const declined = () => new Response(null, { status: 404 });
+    const calls = capture([declined, declined, () => reply('兜底')]);
+    const req = freeZoneRequest();
+    req.model.firstTokenPolicy!.fallback!.surplusRoute = freeZoneFallbackRoute(
+      FreeZoneFallbackSchema.parse({
+        preferred_provider: 'deepseek',
+        backup_provider: 'mistral',
+        min_discount_pct: 30,
+      }),
+      ['bad-seller']
+    );
+    const result = await execute(req, undefined, fakeLogger());
+    expect(result.status).toBe('success');
+    expect(calls).toHaveLength(3);
+    const [primary, floored, relaxed] = calls as [Call, Call, Call];
+    expect(primary.body.model).toBe('gemini-3-flash-preview');
+    expect(floored.headers['X-Min-Discount']).toBe('30');
+    expect(floored.body.provider_order).toEqual(['deepseek', 'mistral']);
+    expect(relaxed.body.model).toBe(FALLBACK);
+    expect(relaxed.headers).not.toHaveProperty('X-Min-Discount');
+    expect(relaxed.headers['X-SI-Route-Tolerance-Pct']).toBe('20');
+    expect(relaxed.body).not.toHaveProperty('provider_order');
+    expect(relaxed.body.providers_blocked).toContain('bad-seller');
+    expect(relaxed.body.messages).toEqual(floored.body.messages);
+    expect(relaxed.body.reasoning).toEqual({ effort: 'medium' });
+  });
+
   it('the rewrite after a mid-stream error uses the same Surplus fallback', async () => {
     recoveryConfig.value = {
       fallback_first_token_ms: 3000,

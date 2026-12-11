@@ -359,6 +359,8 @@ describe('兜底来源（OpenRouter / Surplus）', () => {
       fallback: {
         surplus_model: 'deepseek-v4.1-flash-1017',
         preferred_provider: 'deepinfra',
+        backup_provider: null,
+        min_discount_pct: null,
         route_objective: 'reliability',
         price_tolerance_pct: 300,
       },
@@ -388,6 +390,86 @@ describe('兜底来源（OpenRouter / Surplus）', () => {
     expect(headers).toBeUndefined();
     expect(lastRecord()).toMatchObject({ provider: 'openrouter', generationId: 'gen-1' });
     expect(readZone).not.toHaveBeenCalled();
+  });
+
+  const flooredZone = {
+    ...DEFAULT_FREE_ZONE_CONFIG,
+    fallback: {
+      surplus_model: 'deepseek-v4.1-flash-1017',
+      preferred_provider: 'deepseek',
+      backup_provider: 'mistral',
+      min_discount_pct: 30,
+      route_objective: 'latency' as const,
+      price_tolerance_pct: 20,
+    },
+  };
+  const call = (index: number) => {
+    const sentCall = forward.mock.calls[index]![0];
+    return {
+      body: JSON.parse(String(sentCall.body)) as Record<string, unknown>,
+      headers: sentCall.headers,
+    };
+  };
+
+  it.each([404, 503])('兜底够不到折扣底线被拒单（%i）：去掉底线和点名再发一次', async (status) => {
+    readZone.mockResolvedValue(flooredZone);
+    config({ fallback_provider: 'surplus', fallback_model: 'deepseek-v4.1-flash-1017' });
+    forward
+      .mockResolvedValueOnce(new Response('declined', { status }))
+      .mockResolvedValueOnce(okBody('x'));
+    await callStatusModel('fallback', messages, auto);
+    expect(forward).toHaveBeenCalledTimes(2);
+    expect(call(0).headers).toMatchObject({ 'X-Min-Discount': '30' });
+    expect(call(0).body.provider_order).toEqual(['deepseek', 'mistral']);
+    expect(call(1).headers).toEqual({
+      'X-SI-Route-Objective': 'latency',
+      'X-SI-Route-Tolerance-Pct': '20',
+    });
+    expect(call(1).body).not.toHaveProperty('provider_order');
+    expect(call(1).body).toMatchObject({ reasoning: { effort: 'none' }, stream: false });
+    expect(lastRecord()).toMatchObject({ httpStatus: 200, endReason: 'completed' });
+  });
+
+  it('重发一次还是被拒就报错，不再继续发；其他错误不重发', async () => {
+    readZone.mockResolvedValue(flooredZone);
+    config({ fallback_provider: 'surplus', fallback_model: 'deepseek-v4.1-flash-1017' });
+    forward.mockImplementation(async () => new Response('no', { status: 503 }));
+    await expect(callStatusModel('fallback', messages, auto)).rejects.toMatchObject({
+      code: 'http_503',
+    });
+    expect(forward).toHaveBeenCalledTimes(2);
+
+    forward.mockReset();
+    forward.mockResolvedValueOnce(new Response('oops', { status: 500 }));
+    config({ fallback_provider: 'surplus', fallback_model: 'deepseek-v4.1-flash-1017' });
+    await expect(callStatusModel('fallback', messages, auto)).rejects.toMatchObject({
+      code: 'http_500',
+    });
+    expect(forward).toHaveBeenCalledTimes(1);
+  });
+
+  it('记忆栏首发和兜底同模型时用同一条底线，被拒单也重发', async () => {
+    readZone.mockResolvedValue(flooredZone);
+    config({ memory_primary_model: 'deepseek-v4.1-flash-1017' });
+    forward
+      .mockResolvedValueOnce(new Response('declined', { status: 404 }))
+      .mockResolvedValueOnce(sse(delta('记忆', 'stop'), '[DONE]'));
+    await callStatusModel('primary', messages, { panel: 'memory', trigger: 'auto' });
+    expect(call(0).headers).toEqual({ 'X-Min-Discount': '30' });
+    expect(call(0).body.provider_order).toEqual(['deepseek', 'mistral']);
+    expect(call(1).headers).not.toHaveProperty('X-Min-Discount');
+    expect(call(1).body).not.toHaveProperty('provider_order');
+  });
+
+  it('状态栏首发（没点名供应商）不受底线影响，被拒单不重发', async () => {
+    readZone.mockResolvedValue(flooredZone);
+    config({});
+    forward.mockResolvedValueOnce(new Response('declined', { status: 404 }));
+    await expect(callStatusModel('primary', messages, auto)).rejects.toMatchObject({
+      code: 'http_404',
+    });
+    expect(forward).toHaveBeenCalledTimes(1);
+    expect(sent().headers).toBeUndefined();
   });
 
   it('Surplus 兜底被拒（HTTP 错误）照常报错并记台账', async () => {

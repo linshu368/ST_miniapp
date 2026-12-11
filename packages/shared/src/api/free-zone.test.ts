@@ -88,6 +88,8 @@ describe('free-zone fallback channel', () => {
     expect(FreeZoneConfigSchema.parse({ fallback: {} }).fallback).toEqual({
       surplus_model: 'deepseek-v4.1-flash-1017',
       preferred_provider: 'mistral',
+      backup_provider: null,
+      min_discount_pct: null,
       route_objective: 'latency',
       price_tolerance_pct: 1000,
     });
