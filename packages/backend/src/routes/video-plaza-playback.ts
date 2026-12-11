@@ -19,7 +19,6 @@ import { routeError } from './image-plaza-errors.js';
 import { UUID_PATTERN, userContext } from './image-plaza-helpers.js';
 
 export function registerVideoPlazaPlaybackRoutes(app: FastifyInstance) {
-  // @frontend-ready: true
   app.get(
     '/api/image-plaza/video-artifacts/:artifactId/playback',
     // 游客只能播已分享到广场的视频（匿名观察者匹配不到任何人自己的视频）；下载仍要登录。
@@ -50,7 +49,6 @@ export function registerVideoPlazaPlaybackRoutes(app: FastifyInstance) {
     }
   );
 
-  // @frontend-ready: true
   app.get(
     '/api/image-plaza/video-artifacts/:artifactId/download',
     { preHandler: [requireProductAuth] },
@@ -84,7 +82,6 @@ export function registerVideoPlazaPlaybackRoutes(app: FastifyInstance) {
     }
   );
 
-  // @frontend-ready: true
   app.post(
     '/api/image-plaza/playback-observations',
     {

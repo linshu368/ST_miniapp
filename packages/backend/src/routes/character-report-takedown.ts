@@ -225,6 +225,6 @@ async function handleTakedown(request: FastifyRequest, reply: FastifyReply) {
 }
 
 export default async function characterReportTakedownRoutes(app: FastifyInstance) {
-  // @frontend-ready: false — 仅供 ST_cs_platform 工作台通过共享密钥调用
+  // 仅供 ST_cs_platform 工作台通过共享密钥调用
   app.post('/api/internal/cs/character-report-takedown', handleTakedown);
 }

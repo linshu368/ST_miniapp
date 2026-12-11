@@ -126,7 +126,7 @@ function novelId(request: FastifyRequest, reply: FastifyReply, fields: Fields): 
 function registerNovelReadRoutes(app: FastifyInstance) {
   const readOptions = { preHandler: [optionalProductAuth] };
 
-  // @frontend-ready: true — per-user daily weighted order (zone free / popular), first page carries continue-reading
+  // per-user daily weighted order (zone free / popular), first page carries continue-reading
   app.get(
     '/api/novels/feed',
     readOptions,
@@ -148,7 +148,7 @@ function registerNovelReadRoutes(app: FastifyInstance) {
     )
   );
 
-  // @frontend-ready: true — detail sheet: tags, summary, like state, chapter count, progress
+  // detail sheet: tags, summary, like state, chapter count, progress
   app.get(
     '/api/novels/:id',
     readOptions,
@@ -165,7 +165,7 @@ function registerNovelReadRoutes(app: FastifyInstance) {
     )
   );
 
-  // @frontend-ready: true — one chapter (≤10k chars) per request; free books client-cacheable, paywalled trimmed to the trial
+  // one chapter (≤10k chars) per request; free books client-cacheable, paywalled trimmed to the trial
   app.get(
     '/api/novels/:id/chapters/:no',
     readOptions,
@@ -194,7 +194,7 @@ export default async function novelRoutes(app: FastifyInstance) {
   const options = { preHandler: [requireProductAuth] };
   registerNovelReadRoutes(app);
 
-  // @frontend-ready: true — liked novels for creation › favorites › novels, newest first
+  // liked novels for creation › favorites › novels, newest first
   app.get(
     '/api/novels/liked',
     options,
@@ -207,7 +207,7 @@ export default async function novelRoutes(app: FastifyInstance) {
     })
   );
 
-  // @frontend-ready: true — permanent single-book unlock with stardust (bonus first); idempotent per user + book
+  // permanent single-book unlock with stardust (bonus first); idempotent per user + book
   app.post(
     '/api/novels/:id/unlock',
     options,
@@ -225,7 +225,7 @@ export default async function novelRoutes(app: FastifyInstance) {
     })
   );
 
-  // @frontend-ready: true — desired-state like (= favorite), safe to retry
+  // desired-state like (= favorite), safe to retry
   app.put(
     '/api/novels/:id/like',
     options,
@@ -239,7 +239,7 @@ export default async function novelRoutes(app: FastifyInstance) {
     })
   );
 
-  // @frontend-ready: true — last-write-wins reading position, throttled by the client
+  // last-write-wins reading position, throttled by the client
   app.put(
     '/api/novels/:id/progress',
     options,

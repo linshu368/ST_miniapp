@@ -127,9 +127,7 @@ async function handleClaim(request: FastifyRequest, reply: FastifyReply) {
 }
 
 export default async function bioLinkRoutes(app: FastifyInstance) {
-  // @frontend-ready: true
   app.post('/api/bio-link/check', { preHandler: [requireTelegramIdentity] }, handleCheck);
 
-  // @frontend-ready: true
   app.post('/api/bio-link/claim', { preHandler: [requireTelegramIdentity] }, handleClaim);
 }

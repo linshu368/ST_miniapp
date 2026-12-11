@@ -106,16 +106,12 @@ export default async function modelsRoutes(app: FastifyInstance) {
     };
   }
 
-  // @frontend-ready: true
   registerOpenRouterDirectory(app);
 
-  // @frontend-ready: true
   registerProviderDirectory(app);
 
-  // @frontend-ready: true
   registerModelCatalog(app, { settings, wallets, vip, paidSelectionWalletBlock });
 
-  // @frontend-ready: true
   registerModelSelection(app, { settings, wallets, vip, paidSelectionWalletBlock });
 }
 
@@ -135,7 +131,6 @@ type ModelDeps = {
 };
 
 function registerOpenRouterDirectory(app: FastifyInstance) {
-  // @frontend-ready: true
   app.get('/api/platform/openrouter/models', async (request, reply) => {
     const query = request.query as { refresh?: string };
     const forceRefresh = query.refresh === '1';
@@ -149,7 +144,6 @@ function registerOpenRouterDirectory(app: FastifyInstance) {
 }
 
 function registerProviderDirectory(app: FastifyInstance) {
-  // @frontend-ready: true
   app.get('/api/platform/model-providers/:provider/models', async (request, reply) => {
     const params = request.params as { provider?: string };
     const parsedProvider = LlmModelProviderSchema.safeParse(params.provider);
@@ -170,7 +164,6 @@ function registerProviderDirectory(app: FastifyInstance) {
 
 function registerModelCatalog(app: FastifyInstance, deps: ModelDeps) {
   const { settings, wallets, vip, paidSelectionWalletBlock } = deps;
-  // @frontend-ready: true
   app.get('/api/v1/models/config', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 
@@ -293,7 +286,6 @@ function registerModelSelection(
   app: FastifyInstance,
   { settings, wallets, vip, paidSelectionWalletBlock }: ModelDeps
 ) {
-  // @frontend-ready: true
   app.post(
     '/api/v1/models/select',
     { preHandler: [requireProductAuth] },

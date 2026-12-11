@@ -56,7 +56,6 @@ const paymentOrders = new MiniappPaymentOrderRepository();
 
 /** 后台回复一次性引导：只记"出现过"一次；其他事件只进日志看漏斗 */
 function registerReplyTourRoute(app: FastifyInstance) {
-  // @frontend-ready: true
   app.post(
     '/api/growth/reply-tour/events',
     { preHandler: [requireProductAuth] },
@@ -282,7 +281,6 @@ async function shownCap(
 
 /** 增长弹窗资格：进群 / VIP / 简介挂链接，按此刻事实现算。 */
 function registerPromptsReadRoute(app: FastifyInstance) {
-  // @frontend-ready: true
   app.get('/api/growth/prompts', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
     const started = Date.now();
@@ -367,7 +365,6 @@ export default async function growthPromptRoutes(app: FastifyInstance) {
   registerReplyTourRoute(app);
   registerPromptsReadRoute(app);
 
-  // @frontend-ready: true
   app.post(
     '/api/growth/prompts/events',
     { preHandler: [requireProductAuth] },

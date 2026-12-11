@@ -25,7 +25,6 @@ export function onboardingEligibility(
 }
 
 export function registerUserOnboardingRoute(app: FastifyInstance): void {
-  // @frontend-ready: true
   app.get('/api/users/onboarding', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
     const started = Date.now();
@@ -54,7 +53,6 @@ export function registerUserOnboardingRoute(app: FastifyInstance): void {
     }
   });
 
-  // @frontend-ready: true
   app.post(
     '/api/v1/users/onboarding/starter-chips',
     { preHandler: [requireProductAuth] },

@@ -49,39 +49,28 @@ export default async function imagePlazaRoutes(app: FastifyInstance) {
   registerVideoPlazaAttemptRoutes(app, repository, videos);
   registerVideoPlazaShareRoutes(app, repository, videos);
 
-  // @frontend-ready: true
   registerImageWork(app, repository);
 
-  // @frontend-ready: true
   registerImageLike(app, repository);
 
-  // @frontend-ready: true
   registerImageQuote(app, repository);
 
-  // @frontend-ready: true
   registerImageReference(app, repository);
 
-  // @frontend-ready: true
   registerImageConversations(app, repository);
 
-  // @frontend-ready: true
   registerImageCreateConversation(app, repository);
 
-  // @frontend-ready: true
   registerImageConversation(app, repository);
 
-  // @frontend-ready: true
   registerImageAttempt(app, repository);
 
-  // @frontend-ready: true
   registerImageAttemptStatus(app, repository);
 
-  // @frontend-ready: true
   registerImageShare(app, repository);
 }
 
 function registerImageWork(app: FastifyInstance, repository: ImagePlazaRepository) {
-  // @frontend-ready: true
   app.get(
     '/api/image-plaza/works/:workId',
     // 已分享的作品游客也能看（Web 游客模式）；点赞、做同款仍要登录。
@@ -102,7 +91,6 @@ function registerImageWork(app: FastifyInstance, repository: ImagePlazaRepositor
 }
 
 function registerImageLike(app: FastifyInstance, repository: ImagePlazaRepository) {
-  // @frontend-ready: true
   app.put(
     '/api/image-plaza/works/:workId/like',
     { preHandler: [requireProductAuth] },
@@ -135,7 +123,6 @@ function registerImageLike(app: FastifyInstance, repository: ImagePlazaRepositor
 }
 
 function registerImageQuote(app: FastifyInstance, repository: ImagePlazaRepository) {
-  // @frontend-ready: true
   app.post(
     '/api/image-plaza/quotes',
     { preHandler: [requireProductAuth] },
@@ -177,7 +164,6 @@ function registerImageQuote(app: FastifyInstance, repository: ImagePlazaReposito
 }
 
 function registerImageReference(app: FastifyInstance, repository: ImagePlazaRepository) {
-  // @frontend-ready: true
   app.post(
     '/api/image-plaza/references',
     {
@@ -208,7 +194,6 @@ function registerImageReference(app: FastifyInstance, repository: ImagePlazaRepo
 }
 
 function registerImageConversations(app: FastifyInstance, repository: ImagePlazaRepository) {
-  // @frontend-ready: true
   app.get(
     '/api/image-plaza/conversations',
     { preHandler: [requireProductAuth] },
@@ -229,7 +214,6 @@ function registerImageConversations(app: FastifyInstance, repository: ImagePlaza
 }
 
 function registerImageCreateConversation(app: FastifyInstance, repository: ImagePlazaRepository) {
-  // @frontend-ready: true
   app.post(
     '/api/image-plaza/conversations',
     { preHandler: [requireProductAuth] },
@@ -253,7 +237,6 @@ function registerImageCreateConversation(app: FastifyInstance, repository: Image
 }
 
 function registerImageConversation(app: FastifyInstance, repository: ImagePlazaRepository) {
-  // @frontend-ready: true
   app.get(
     '/api/image-plaza/conversations/:conversationId',
     { preHandler: [requireProductAuth] },
@@ -286,7 +269,6 @@ function registerImageConversation(app: FastifyInstance, repository: ImagePlazaR
 }
 
 function registerImageAttempt(app: FastifyInstance, repository: ImagePlazaRepository) {
-  // @frontend-ready: true
   app.post(
     '/api/image-plaza/conversations/:conversationId/attempts',
     { preHandler: [requireProductAuth] },
@@ -321,7 +303,6 @@ function registerImageAttempt(app: FastifyInstance, repository: ImagePlazaReposi
 }
 
 function registerImageAttemptStatus(app: FastifyInstance, repository: ImagePlazaRepository) {
-  // @frontend-ready: true
   app.get(
     '/api/image-plaza/attempts/:attemptId',
     { preHandler: [requireProductAuth] },
@@ -343,7 +324,6 @@ function registerImageAttemptStatus(app: FastifyInstance, repository: ImagePlaza
 }
 
 function registerImageShare(app: FastifyInstance, repository: ImagePlazaRepository) {
-  // @frontend-ready: true
   app.post(
     '/api/image-plaza/share',
     { preHandler: [requireProductAuth] },

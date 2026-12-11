@@ -171,7 +171,6 @@ async function findLatestListedAt(log: FastifyBaseLogger): Promise<Date | null> 
 }
 
 function registerCharacterList(app: FastifyInstance): void {
-  // @frontend-ready: true
   app.get('/api/characters', async (request, reply) => {
     const query = request.query as { sort?: unknown; limit?: unknown; ids?: unknown };
     const sort = parseLobbySort(query.sort);
@@ -266,7 +265,6 @@ function registerCharacterLatestBadge(app: FastifyInstance): void {
   const userMarks = new UserMarksRepository();
 
   // 首页「最新」入口的 New 提醒。判定全在服务端，用户换端进出算出的结果一致。
-  // @frontend-ready: true
   app.get(
     '/api/characters/latest-badge',
     { preHandler: [requireProductAuth] },
@@ -288,7 +286,6 @@ function registerCharacterLatestBadge(app: FastifyInstance): void {
   );
 
   // 点进「最新」即算看过本轮上新，列表为空也算；下一批角色卡上架后 New 自然恢复。
-  // @frontend-ready: true
   app.post(
     '/api/characters/latest-seen',
     { preHandler: [requireProductAuth] },
@@ -304,7 +301,6 @@ function registerCharacterLatestBadge(app: FastifyInstance): void {
 }
 
 function registerCharacterDetail(app: FastifyInstance): void {
-  // @frontend-ready: true
   app.get(
     '/api/characters/:id',
     {

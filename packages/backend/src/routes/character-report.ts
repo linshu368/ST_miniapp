@@ -301,7 +301,6 @@ async function handleCharacterReport(request: FastifyRequest, reply: FastifyRepl
 }
 
 export default async function characterReportRoutes(app: FastifyInstance) {
-  // @frontend-ready: true
   app.post(
     '/api/characters/:id/report',
     { preHandler: [requireProductAuth], bodyLimit: REPORT_BODY_LIMIT },

@@ -81,7 +81,7 @@ async function runGenerate(
  * 生成只返回结果不落库；写入单独走 PUT，CLI 先把差异给人看再 --yes。
  */
 export default async function adminStatusBarRoutes(app: FastifyInstance) {
-  // @frontend-ready: false — 运营 CLI 专用
+  // 运营 CLI 专用
   app.get('/api/admin/status-bar/top-favorited', async (request, reply) => {
     if (!(await authorizeAdminOperator(request, reply, 'read'))) return reply;
     const raw = Number((request.query as { limit?: string }).limit ?? 300);
@@ -96,7 +96,7 @@ export default async function adminStatusBarRoutes(app: FastifyInstance) {
     return reply.send(ok({ cards }));
   });
 
-  // @frontend-ready: false — 运营 CLI 专用
+  // 运营 CLI 专用
   app.get<{ Params: { characterId: string } }>(
     '/api/admin/characters/:characterId/status-bar',
     async (request, reply) => {
@@ -114,7 +114,7 @@ export default async function adminStatusBarRoutes(app: FastifyInstance) {
     }
   );
 
-  // @frontend-ready: false — 运营 CLI 专用；要调模型、花钱，按写权限算
+  // 运营 CLI 专用；要调模型、花钱，按写权限算
   app.post<{ Params: { characterId: string } }>(
     '/api/admin/characters/:characterId/status-bar/generate',
     async (request, reply) => {
@@ -130,7 +130,7 @@ export default async function adminStatusBarRoutes(app: FastifyInstance) {
     }
   );
 
-  // @frontend-ready: false — 运营 CLI 专用
+  // 运营 CLI 专用
   app.put<{ Params: { characterId: string } }>(
     '/api/admin/characters/:characterId/status-bar',
     async (request, reply) => {
