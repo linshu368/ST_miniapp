@@ -111,12 +111,63 @@ function TutorialImages(props: {
   );
 }
 
+function PromptSettingsCard(props: {
+  prompt: BioLinkConfig['prompt'];
+  disabled?: boolean;
+  onPatch: (next: Partial<BioLinkConfig['prompt']>) => void;
+}) {
+  return (
+    <Card size="small" title="聊天里的弹窗">
+      <Space size="large" wrap align="center">
+        <div>
+          <Typography.Text>弹窗开关</Typography.Text>
+          <br />
+          <Switch
+            checked={props.prompt.enabled}
+            disabled={props.disabled}
+            onChange={(enabled) => props.onPatch({ enabled })}
+          />
+        </div>
+        <NumberField
+          label="注册满"
+          value={props.prompt.min_account_age_days}
+          min={0}
+          max={365}
+          unit="天"
+          disabled={props.disabled}
+          onChange={(min_account_age_days) => props.onPatch({ min_account_age_days })}
+        />
+        <NumberField
+          label="最多弹"
+          value={props.prompt.max_shows}
+          min={1}
+          max={10}
+          unit="次"
+          disabled={props.disabled}
+          onChange={(max_shows) => props.onPatch({ max_shows })}
+        />
+        <NumberField
+          label="两次至少隔"
+          value={props.prompt.min_interval_hours}
+          min={1}
+          max={720}
+          unit="小时"
+          disabled={props.disabled}
+          onChange={(min_interval_hours) => props.onPatch({ min_interval_hours })}
+        />
+      </Space>
+    </Card>
+  );
+}
+
 export function BioLinkConfigEditor(props: BioLinkConfigEditorProps) {
   const { value } = props;
   const patch = (next: Partial<BioLinkConfig>) => props.onChange({ ...value, ...next });
   const patchPrompt = (next: Partial<BioLinkConfig['prompt']>) =>
     patch({ prompt: { ...value.prompt, ...next } });
   const bioLength = value.intro_text.length + 1 + SAMPLE_LINK_LENGTH;
+  const capDays = value.cap_days ?? 3;
+  const capCredits = value.daily_credits * capDays;
 
   return (
     <Space direction="vertical" size="middle" className="editor-stack">
@@ -132,7 +183,7 @@ export function BioLinkConfigEditor(props: BioLinkConfigEditorProps) {
             />
           </div>
           <NumberField
-            label="每天到账"
+            label="每天产出"
             value={value.daily_credits}
             min={1}
             max={1000}
@@ -141,7 +192,16 @@ export function BioLinkConfigEditor(props: BioLinkConfigEditorProps) {
             onChange={(daily_credits) => patch({ daily_credits })}
           />
           <NumberField
-            label="话术「每月白给」"
+            label="容量上限"
+            value={capDays}
+            min={1}
+            max={30}
+            unit="天"
+            disabled={props.disabled}
+            onChange={(cap_days) => patch({ cap_days })}
+          />
+          <NumberField
+            label="话术「每月最高」"
             value={value.monthly_credits}
             min={1}
             max={100000}
@@ -150,6 +210,10 @@ export function BioLinkConfigEditor(props: BioLinkConfigEditorProps) {
             onChange={(monthly_credits) => patch({ monthly_credits })}
           />
         </Space>
+        <Typography.Paragraph type="secondary" style={{ marginTop: 10, marginBottom: 0 }}>
+          当前池子封顶 <b>{capCredits}</b> 星尘（每天 +{value.daily_credits}，满 {capDays}{' '}
+          天停涨，需用户手动领取清空后次日继续涨）。
+        </Typography.Paragraph>
       </Card>
 
       <Card size="small" title="复制内容">
@@ -167,46 +231,7 @@ export function BioLinkConfigEditor(props: BioLinkConfigEditorProps) {
         </Space>
       </Card>
 
-      <Card size="small" title="聊天里的弹窗">
-        <Space size="large" wrap align="center">
-          <div>
-            <Typography.Text>弹窗开关</Typography.Text>
-            <br />
-            <Switch
-              checked={value.prompt.enabled}
-              disabled={props.disabled}
-              onChange={(enabled) => patchPrompt({ enabled })}
-            />
-          </div>
-          <NumberField
-            label="注册满"
-            value={value.prompt.min_account_age_days}
-            min={0}
-            max={365}
-            unit="天"
-            disabled={props.disabled}
-            onChange={(min_account_age_days) => patchPrompt({ min_account_age_days })}
-          />
-          <NumberField
-            label="最多弹"
-            value={value.prompt.max_shows}
-            min={1}
-            max={10}
-            unit="次"
-            disabled={props.disabled}
-            onChange={(max_shows) => patchPrompt({ max_shows })}
-          />
-          <NumberField
-            label="两次至少隔"
-            value={value.prompt.min_interval_hours}
-            min={1}
-            max={720}
-            unit="小时"
-            disabled={props.disabled}
-            onChange={(min_interval_hours) => patchPrompt({ min_interval_hours })}
-          />
-        </Space>
-      </Card>
+      <PromptSettingsCard prompt={value.prompt} disabled={props.disabled} onPatch={patchPrompt} />
 
       <Card size="small" title="截图教程（没有图时只显示文字步骤）">
         <Space direction="vertical" size="middle" className="field-full">

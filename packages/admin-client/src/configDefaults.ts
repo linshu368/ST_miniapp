@@ -11,8 +11,9 @@ export const DEFAULT_INVITE_REWARD_RULES: InviteRewardRulesConfig = {
 /** 简介挂链接的推荐初值；生产迁移不写值，运营发布后才开放。 */
 export const DEFAULT_BIO_LINK_CONFIG: BioLinkConfig = {
   enabled: false,
-  daily_credits: 16,
-  monthly_credits: 500,
+  daily_credits: 30,
+  cap_days: 3,
+  monthly_credits: 900,
   intro_text: '秘境AI  ——免费高质量的无限制成人AI聊天平台',
   prompt: { enabled: true, min_account_age_days: 7, max_shows: 2, min_interval_hours: 24 },
   tutorial: { ios: [], android: [] },
