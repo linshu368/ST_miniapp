@@ -75,6 +75,8 @@ export interface BioLinkGrowthPrompt {
   kind: 'bio_link';
   at_rounds: number;
   monthly_credits: number;
+  /** 每天产出星尘（v2 新增，旧后端不返回时前端按默认展示） */
+  daily_credits?: number;
   invite_free_chat_days: number;
   bio_text: string;
 }

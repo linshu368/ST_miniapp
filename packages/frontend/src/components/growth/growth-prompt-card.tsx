@@ -37,21 +37,18 @@ const COMMUNITY_COPY = {
 
 function contentFor(prompt: GrowthPrompt): CardContent {
   if (prompt.kind === 'bio_link') {
+    const daily = prompt.daily_credits ?? 30;
     return {
       eyebrow: 'TG 简介福利',
       amount: formatNumber(prompt.monthly_credits),
       unit: '星尘 / 月',
       tone: 'gold',
-      title: '简介挂上秘境，每月白给',
-      sub: '挂上自己到账，什么都不用做',
-      chips:
+      title: '简介挂上秘境',
+      sub:
         prompt.invite_free_chat_days > 0
-          ? [
-              <>
-                每个通过你的链接进入的新人，额外送你 <b>{prompt.invite_free_chat_days} 天</b>畅聊
-              </>,
-            ]
-          : [],
+          ? `每日 +${daily} 星尘 · 邀人送畅聊`
+          : `每日 +${daily} 星尘`,
+      chips: [],
       cta: (
         <>
           <Copy className="mr-2 size-[18px]" aria-hidden />

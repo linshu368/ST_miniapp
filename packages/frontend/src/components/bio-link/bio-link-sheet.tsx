@@ -9,6 +9,9 @@ import { getTelegramPlatform } from '@/lib/perf/env-tags';
 import { openTelegramCommunity, useTelegramBackButton } from '@/lib/telegram/hooks';
 import { cn } from '@/lib/utils';
 
+import { BioTextPreview } from './bio-link-preview';
+import { BioLinkVaultPanel } from './bio-link-vault-panel';
+
 /** 下滑超过这个距离松手就收起 */
 const SWIPE_CLOSE_PX = 80;
 
@@ -17,24 +20,6 @@ function tutorialFor(status: BioLinkStatusData): string[] {
   if (platform === 'ios') return status.tutorial.ios;
   if (platform === 'android' || platform === 'android_x') return status.tutorial.android;
   return [];
-}
-
-/** 预览里把链接标蓝：提醒「文字可以改，链接别动」 */
-function Preview({ text, link }: { text: string; link: string }) {
-  const at = link ? text.indexOf(link) : -1;
-  return (
-    <p className="select-text break-all rounded-[14px] border border-border bg-background px-3.5 py-3 text-[13.5px] leading-[1.65] text-foreground/90">
-      {at < 0 ? (
-        text
-      ) : (
-        <>
-          {text.slice(0, at)}
-          <span className="text-[#5b8def] dark:text-[#8ab4ff]">{link}</span>
-          {text.slice(at + link.length)}
-        </>
-      )}
-    </p>
-  );
 }
 
 function TutorialZoom({
@@ -105,13 +90,13 @@ function CheckOutcome({
 }) {
   if (outcome === 'unreadable') {
     return (
-      <div className="mt-3.5 rounded-[14px] border border-[#e2b08a]/25 bg-[#e2b08a]/[0.08] px-3.5 py-3 text-[13px] leading-relaxed text-[#b0703f] dark:text-[#ecc7a8]">
+      <div className="mt-3 rounded-[14px] border border-[#e2b08a]/25 bg-[#e2b08a]/[0.08] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-[#b0703f] dark:text-[#ecc7a8]">
         看不到你的简介：点一下秘境机器人再回来就行
-        <div className="mt-2.5">
+        <div className="mt-2">
           <button
             type="button"
             onClick={() => openTelegramCommunity(`https://t.me/${botUsername}`)}
-            className="min-h-9 rounded-full bg-[#e2b08a]/[0.16] px-3.5 text-[12.5px] text-[#8a5530] dark:text-[#f3d6bf]"
+            className="min-h-9 rounded-full bg-[#e2b08a]/[0.16] px-3.5 text-xs text-[#8a5530] dark:text-[#f3d6bf]"
           >
             打开 @{botUsername}
           </button>
@@ -129,31 +114,172 @@ function CheckOutcome({
   return (
     <div
       role="status"
-      className="mt-3.5 rounded-[14px] border border-[#e2b08a]/25 bg-[#e2b08a]/[0.08] px-3.5 py-3 text-[13px] leading-relaxed text-[#b0703f] dark:text-[#ecc7a8]"
+      className="mt-3 rounded-[14px] border border-[#e2b08a]/25 bg-[#e2b08a]/[0.08] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-[#b0703f] dark:text-[#ecc7a8]"
     >
       {text}
     </div>
   );
 }
 
+function RulesBox({ status }: { status: BioLinkStatusData }) {
+  return (
+    <div className="mb-3 grid gap-1.5 rounded-[14px] border border-border bg-secondary/40 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground dark:border-white/[0.07] dark:bg-white/[0.035] dark:text-[#c9bfc7]">
+      <div className="flex items-start gap-2">
+        <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-[#d9b48a]" aria-hidden />
+        <span>
+          挂着每天{' '}
+          <b className="font-semibold text-amber-700 dark:text-[#f0d7ac]">
+            +{status.daily_credits} 星尘
+          </b>
+          ，最多攒{' '}
+          <b className="font-semibold text-amber-700 dark:text-[#f0d7ac]">{status.cap_credits}</b>（
+          {status.cap_days} 天）；满 {status.cap_credits} 不再涨，点领取清空后继续涨
+        </span>
+      </div>
+      {status.invite_free_chat_days > 0 ? (
+        <div className="flex items-start gap-2">
+          <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-[#d9b48a]" aria-hidden />
+          <span>
+            每个通过你链接加入的新人{' '}
+            <b className="font-semibold text-amber-700 dark:text-[#f0d7ac]">
+              +{status.invite_free_chat_days} 天畅聊
+            </b>
+            ，首次充值再 <b className="font-semibold text-amber-700 dark:text-[#f0d7ac]">+3 天</b>
+          </span>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function UnlinkedSheetBody({
+  status,
+  copiedJustNow,
+  checking,
+  outcome,
+  images,
+  onCopy,
+  onCheck,
+  onZoom,
+}: {
+  status: BioLinkStatusData;
+  copiedJustNow: boolean;
+  checking: boolean;
+  outcome: BioLinkState | null;
+  images: string[];
+  onCopy: () => void;
+  onCheck: () => void;
+  onZoom: (index: number) => void;
+}) {
+  return (
+    <>
+      <SheetTitle className="mb-3 flex items-center gap-2 text-[17px] font-bold">
+        {copiedJustNow ? (
+          <>
+            <span className="grid size-[22px] place-items-center rounded-full bg-mauve/15 text-mauve dark:bg-[#d7b4bf]/[0.18] dark:text-[#ecd2dc]">
+              <Check className="size-[13px]" strokeWidth={3} aria-hidden />
+            </span>
+            已复制，去 TG 粘贴
+          </>
+        ) : (
+          '挂简介领星尘'
+        )}
+      </SheetTitle>
+      <SheetDescription className="sr-only">
+        复制专属简介链接到 Telegram 简介并检测领取星尘
+      </SheetDescription>
+
+      {status.state === 'removed' ? (
+        <div className="mb-3 rounded-[14px] border border-[#e2b08a]/25 bg-[#e2b08a]/[0.08] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-[#b0703f] dark:text-[#ecc7a8]">
+          {status.pending_credits > 0 ? (
+            <>
+              已攒 <b className="font-semibold">{status.pending_credits} 星尘</b>
+              暂停中，挂回链接即可一次领走并继续涨。
+            </>
+          ) : (
+            '简介里的链接不见了，重新粘贴保存即可继续领。'
+          )}
+        </div>
+      ) : null}
+
+      <RulesBox status={status} />
+
+      <BioTextPreview text={status.bio_text} link={status.link} />
+      <div className="mt-1.5 flex items-center justify-between px-0.5">
+        <span className="text-[11.5px] text-muted-foreground">文字可以改，链接别动</span>
+        <button
+          type="button"
+          onClick={onCopy}
+          className="min-h-8 rounded-full bg-mauve/15 px-3 text-xs font-semibold text-mauve dark:bg-[#d7b4bf]/15 dark:text-[#ecd2dc]"
+        >
+          {copiedJustNow ? '已复制' : '一键复制'}
+        </button>
+      </div>
+
+      <BioLinkSteps images={images} onZoom={onZoom} />
+
+      <CheckOutcome outcome={checking ? null : outcome} botUsername={status.bot_username} />
+
+      <div className="mt-3.5 flex items-center justify-between">
+        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          {checking ? (
+            <>
+              <Loader2 className="size-3 animate-spin" aria-hidden />
+              检测中
+            </>
+          ) : (
+            <>
+              <span
+                className="size-1.5 animate-pulse rounded-full bg-mauve dark:bg-[#d7b4bf]"
+                aria-hidden
+              />
+              等你挂上
+            </>
+          )}
+        </span>
+        <button
+          type="button"
+          disabled={checking}
+          onClick={onCheck}
+          className="min-h-11 px-1 text-[13px] text-mauve disabled:opacity-60 dark:text-[#ecd2dc]"
+        >
+          检测一下
+        </button>
+      </div>
+    </>
+  );
+}
+
 /**
- * 复制后的抽屉（交互稿 12-10）：已复制 → 预览 → 两步（附截图教程）→ 检测一下。
- * 下滑或返回键收起；回到前台的自动检测由宿主负责，这里只展示结果。
+ * 详情 / 复制 / 领取 统一抽屉（v2）：
+ * - 已挂上：星尘池进度 + 一键领取清空 + 拉新战绩 + 轻量复制文案；
+ * - 未挂 / 断链：规则说明 + 断链待领提醒 + 文案复制 + 分系统截图教程 + 检测一下。
+ * 下滑或返回键收起；回到前台的自动检测由宿主负责。
  */
 export function BioLinkSheet({
   open,
   status,
+  copiedJustNow,
   checking,
+  claiming,
+  claimFailed,
   outcome,
+  onCopy,
   onCheck,
+  onClaim,
   onClose,
 }: {
   open: boolean;
   status: BioLinkStatusData;
+  copiedJustNow: boolean;
   checking: boolean;
+  claiming: boolean;
+  claimFailed: boolean;
   /** 本次打开抽屉后最近一次检测的结果；没检测过为 null */
   outcome: BioLinkState | null;
+  onCopy: () => void;
   onCheck: () => void;
+  onClaim: () => void;
   onClose: () => void;
 }) {
   const [zoomAt, setZoomAt] = useState<number | null>(null);
@@ -173,50 +299,30 @@ export function BioLinkSheet({
         data-bio-link-sheet
         onOpenAutoFocus={(event) => event.preventDefault()}
         {...swipe.handlers}
-        className="mx-auto max-w-screen-sm touch-pan-x rounded-t-[26px] border-border bg-card px-5 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-2.5"
+        className="mx-auto max-h-[90dvh] max-w-screen-sm overflow-y-auto touch-pan-y rounded-t-[26px] border-border bg-card px-5 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-2.5"
       >
-        <div className="mx-auto mb-4 h-1 w-9 rounded-full bg-border" aria-hidden />
-        <SheetTitle className="mb-3.5 flex items-center gap-2 text-[17px] font-bold">
-          <span className="grid size-[22px] place-items-center rounded-full bg-mauve/15 text-mauve dark:bg-[#d7b4bf]/[0.18] dark:text-[#ecd2dc]">
-            <Check className="size-[13px]" strokeWidth={3} aria-hidden />
-          </span>
-          已复制
-        </SheetTitle>
-        <Preview text={status.bio_text} link={status.link} />
-        <SheetDescription className="mx-0.5 mt-1.5 text-[11.5px] text-muted-foreground">
-          文字可以改，链接别动
-        </SheetDescription>
+        <div className="mx-auto mb-3.5 h-1 w-9 rounded-full bg-border" aria-hidden />
 
-        <BioLinkSteps images={images} onZoom={setZoomAt} />
-
-        <CheckOutcome outcome={checking ? null : outcome} botUsername={status.bot_username} />
-
-        <div className="mt-4 flex items-center justify-between">
-          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            {checking ? (
-              <>
-                <Loader2 className="size-3 animate-spin" aria-hidden />
-                检测中
-              </>
-            ) : (
-              <>
-                <span
-                  className="size-1.5 animate-pulse rounded-full bg-mauve dark:bg-[#d7b4bf]"
-                  aria-hidden
-                />
-                等你挂上
-              </>
-            )}
-          </span>
-          <button
-            type="button"
-            disabled={checking}
-            onClick={onCheck}
-            className="min-h-11 px-1 text-[13px] text-mauve disabled:opacity-60 dark:text-[#ecd2dc]"
-          >
-            检测一下
-          </button>
-        </div>
+        {status.state === 'linked' ? (
+          <BioLinkVaultPanel
+            status={status}
+            claiming={claiming}
+            claimFailed={claimFailed}
+            onClaim={onClaim}
+            onCopy={onCopy}
+          />
+        ) : (
+          <UnlinkedSheetBody
+            status={status}
+            copiedJustNow={copiedJustNow}
+            checking={checking}
+            outcome={outcome}
+            images={images}
+            onCopy={onCopy}
+            onCheck={onCheck}
+            onZoom={setZoomAt}
+          />
+        )}
 
         {zoomAt !== null && images.length > 0 ? (
           <TutorialZoom
@@ -239,10 +345,10 @@ function StepNumber({ n }: { n: number }) {
   );
 }
 
-/** 两步：去 TG 粘贴（附截图教程缩略图，点开放大）→ 回来到账 */
+/** 两步：去 TG 粘贴（附截图教程缩略图，点开放大）→ 回来检测挂上、记得回来领 */
 function BioLinkSteps({ images, onZoom }: { images: string[]; onZoom: (index: number) => void }) {
   return (
-    <ol className="mb-1 mt-3.5 grid gap-2.5 text-sm">
+    <ol className="mb-1 mt-3 grid gap-2.5 text-[13.5px]">
       <li className="flex items-center gap-2.5">
         <StepNumber n={1} />
         <span>
@@ -273,7 +379,7 @@ function BioLinkSteps({ images, onZoom }: { images: string[]; onZoom: (index: nu
       <li className="flex items-center gap-2.5">
         <StepNumber n={2} />
         <span>
-          回到这里马上到账，<b className="font-semibold text-foreground">以后每天自动补</b>
+          回到这里检测挂上，<b className="font-semibold text-foreground">记得回来点领取</b>
         </span>
       </li>
     </ol>
@@ -282,7 +388,7 @@ function BioLinkSteps({ images, onZoom }: { images: string[]; onZoom: (index: nu
 
 /**
  * 抽屉下滑收起：手指移动直接改 transform（不走重渲染），松手超过阈值顺势滑出再关闭，否则回弹。
- * 按钮、图片、预览文字上按下不算拖动（要能点、能长按复制）。
+ * 按钮、图片、预览文字上按下或内容已下滚时不算拖动（要能滚动、能点、能长按复制）。
  */
 function useSwipeDownToClose(onClose: () => void) {
   const drag = useRef<{ id: number; y: number; dy: number } | null>(null);
@@ -309,6 +415,7 @@ function useSwipeDownToClose(onClose: () => void) {
   const handlers = {
     onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => {
       if ((event.target as HTMLElement).closest('button, img, p.select-text')) return;
+      if (ref.current && ref.current.scrollTop > 0) return;
       drag.current = { id: event.pointerId, y: event.clientY, dy: 0 };
     },
     onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => {

@@ -1,21 +1,25 @@
 import { z } from 'zod';
 
 /**
- * TG 简介挂链接领奖（2026-12-10）。
+ * TG 简介挂链接领奖（2026-12-10；2026-12-11 v2 改为星尘池容量上限 + 手动领取清空）。
  * 用户把「一句话 + 本人邀请链接」挂进 Telegram 简介；服务端用 bot getChat 读简介，
- * 只认带本人邀请码的我方链接（不认文字），每天第一次检测到挂着发一次星尘。
+ * 只认带本人邀请码的我方链接（不认文字），每天挂着往星尘池 +daily_credits，最多攒 cap_days 天
+ * （cap_credits 满后停涨），用户点击领取后一次清空入钱包，次日北京 00:00 再继续涨。
  * 新人经链接进入后的拉新奖励走邀请规则（见 invite.ts），简介链接与邀请链接同一套。
  */
 
 export const BIO_LINK_CONFIG_KEY = 'bio_link_config';
+export const DEFAULT_BIO_LINK_CAP_DAYS = 3;
 
-/** 运营托管配置 bio_link_config；缺失或不合法时功能关闭。 */
+/** 运营托管配置 bio_link_config；缺失或不合法时功能关闭。cap_days 可选以兼容旧版线上配置。 */
 export const BioLinkConfigSchema = z
   .object({
     enabled: z.boolean(),
-    /** 每天检测到挂着发的星尘 */
+    /** 每天检测到挂着产出的星尘 */
     daily_credits: z.number().int().min(1).max(1000),
-    /** 话术里的「每月白给 N 星尘」 */
+    /** 星尘池容量上限（天）；缺省按 DEFAULT_BIO_LINK_CAP_DAYS 处理 */
+    cap_days: z.number().int().min(1).max(30).optional(),
+    /** 话术里的「每月最高 N 星尘」 */
     monthly_credits: z.number().int().min(1).max(100000),
     /** 链接前面那句话（用户可以改，检测不看它） */
     intro_text: z.string().trim().min(1).max(60),
@@ -43,10 +47,14 @@ export const BioLinkConfigSchema = z
   .strict();
 export type BioLinkConfig = z.infer<typeof BioLinkConfigSchema>;
 
+export function resolveBioLinkCapDays(config: Pick<BioLinkConfig, 'cap_days'>): number {
+  return config.cap_days ?? DEFAULT_BIO_LINK_CAP_DAYS;
+}
+
 /**
- * linked：今天已检测到挂着（已发过今天的奖励）；
+ * linked：当前已检测到挂着；
  * missing：简介里没有本人链接，以前也没挂过；
- * removed：以前挂过（领过奖），现在简介里没有了；
+ * removed：以前挂过（领过/产过），现在简介里没有了（已攒余额暂停增长、挂回可领）；
  * unreadable：bot 读不到这个人的简介（没跟 bot 说过话且隐私限制等），需要先点一下 bot；
  * unknown：这次没检测成（Telegram 超时/故障），稍后再试。
  */
@@ -82,10 +90,20 @@ export interface BioLinkStatusData {
   /** 读不到简介时引导打开的 bot */
   bot_username: string;
   daily_credits: number;
+  /** 星尘池容量天数（默认 3） */
+  cap_days: number;
+  /** 星尘池容量上限（daily_credits * cap_days） */
+  cap_credits: number;
   monthly_credits: number;
-  /** 每个新人（聊够门槛）送邀请人的畅聊天数，弹窗与小字用 */
+  /** 池中待手动领取的星尘（0..cap_credits） */
+  pending_credits: number;
+  /** 今天（北京日）是否已手动领空 */
+  claimed_today: boolean;
+  /** 每个新人（聊够门槛）送邀请人的畅聊天数，弹窗与抽屉用 */
   invite_free_chat_days: number;
-  /** 本次调用发出的星尘；0 = 没发 */
+  /** 本次手动领取入钱包的星尘（POST /api/bio-link/claim 返回；check 恒为 0） */
+  claimed_credits: number;
+  /** 兼容旧客户端字段：与 claimed_credits 一致（v2 check 不再自动入钱包） */
   granted_credits: number;
   invite: BioLinkInviteSummary;
   /** since 之后到账的拉新奖励；没传 since 时为 0 */
