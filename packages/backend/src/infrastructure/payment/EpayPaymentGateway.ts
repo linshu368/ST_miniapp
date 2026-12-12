@@ -1,5 +1,6 @@
 import { isIP } from 'node:net';
 import {
+  EPAY_PID_PATTERN,
   EpayCreateResponseSchema,
   EpayQueryResponseSchema,
   EpayNotificationSchema,
@@ -54,7 +55,7 @@ export class EpayPaymentGateway implements PaymentGateway {
   get configured(): boolean {
     const { baseUrl, appId, appKey } = this.options;
     const url = httpsPaymentUrl(baseUrl);
-    return Boolean(url && !url.search && !url.hash && /^\d{1,20}$/.test(appId) && appKey);
+    return Boolean(url && !url.search && !url.hash && EPAY_PID_PATTERN.test(appId) && appKey);
   }
 
   async createPayment(params: CreatePaymentParams, signal?: AbortSignal): Promise<PaymentResult> {
