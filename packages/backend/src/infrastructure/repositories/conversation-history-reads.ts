@@ -103,6 +103,20 @@ export class ConversationHistoryReads {
     return data as unknown as ConversationHistoryRow | null;
   }
 
+  /** 试聊轮数上限用：本段作者发出、没删掉的轮数（与前端 countCreatorTestRounds 同口径）。 */
+  async countVisibleRounds(sessionId: string, signal: AbortSignal): Promise<number> {
+    try {
+      const rows = await queryRestShapedRows<{ rounds: number }>(
+        Prisma.sql`select count(*)::int as rounds from experience.session_chat_history
+          where session_id = ${sessionId}::uuid and not user_deleted`,
+        signal
+      );
+      return rows[0]?.rounds ?? 0;
+    } catch (error) {
+      throw new Error(`查询试聊轮数失败：${toDbFunctionError(error).message}`, { cause: error });
+    }
+  }
+
   async listMessages(
     sessionId: string,
     openingMessage: string | Promise<string>,

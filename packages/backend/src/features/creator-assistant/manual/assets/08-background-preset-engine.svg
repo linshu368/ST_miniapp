@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 940" width="600" height="940">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="100%" stop-color="#F5F3FF"/>
+    </linearGradient>
+    <filter id="sh" x="-8%" y="-8%" width="116%" height="120%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#6366F1"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+    .h1 { font-size: 24px; font-weight: 800; fill: #0F172A; }
+    .sub { font-size: 16px; fill: #64748B; }
+    .h2 { font-size: 19px; font-weight: 700; fill: #0F172A; }
+    .body { font-size: 15.5px; fill: #475569; }
+    .bold { font-weight: 700; fill: #0F172A; }
+    .badge { font-size: 14px; font-weight: 700; }
+  </style>
+
+  <rect width="600" height="940" rx="22" fill="url(#bg)" stroke="#E2E8F0" stroke-width="2"/>
+  <text x="28" y="48" class="h1">为什么「背景 + 预设」决定 80% 好玩度？</text>
+  <text x="28" y="76" class="sub">揭秘大模型每一轮回复前，大脑到底先读什么、再读什么</text>
+
+  <!-- Layer 1: Preset -->
+  <rect x="24" y="100" width="552" height="196" rx="18" fill="#FFFFFF" stroke="#F472B6" stroke-width="2" filter="url(#sh)"/>
+  <rect x="44" y="118" width="154" height="28" rx="14" fill="#FDF2F8"/>
+  <text x="121" y="137" text-anchor="middle" class="badge" fill="#BE185D">第 1 层 · 最先读取</text>
+  <text x="210" y="139" class="h2" fill="#9D174D">预设 ＝ 破甲 + 演戏规矩</text>
+  <text x="44" y="172" class="body">• <tspan class="bold">核心任务一（破甲）</tspan>：帮模型卸下僵硬保守的“客服外壳”，</text>
+  <text x="60" y="196" class="body">放开情感张力与虚构尺度，不在关键时刻拒绝、说教或跳过。</text>
+  <text x="44" y="224" class="body">• <tspan class="bold">核心任务二（定规矩）</tspan>：管住 AI 不抢话、不 OOC、慢镜头推进。</text>
+  <rect x="44" y="242" width="512" height="36" rx="10" fill="#FDF2F8"/>
+  <text x="58" y="265" font-size="14" font-weight="700" fill="#BE185D">读取顺序：官方内置模板 → 手写破甲正文 → 导入的预设文件</text>
+
+  <line x1="300" y1="298" x2="300" y2="324" stroke="#6366F1" stroke-width="2.5" marker-end="url(#arr)"/>
+
+  <!-- Layer 2: Background -->
+  <rect x="24" y="330" width="552" height="196" rx="18" fill="#FFFFFF" stroke="#818CF8" stroke-width="2" filter="url(#sh)"/>
+  <rect x="44" y="348" width="154" height="28" rx="14" fill="#EEF2FF"/>
+  <text x="121" y="367" text-anchor="middle" class="badge" fill="#4338CA">第 2 层 · 紧随其后</text>
+  <text x="210" y="369" class="h2" fill="#3730A3">背景 ＝ AI 的总导演剧本</text>
+  <text x="44" y="402" class="body">• 不是给玩家看的简介，而是<tspan class="bold">每轮都会喂给 AI 的最高行动剧本</tspan>！</text>
+  <text x="44" y="428" class="body">• 决定角色<tspan class="bold">是谁、性格反差、台词腔调、隐藏秘密、遇事反应</tspan></text>
+  <text x="60" y="452" class="body">以及整个世界观的运行规则；写得扎实，聊 100 轮也不崩。</text>
+  <rect x="44" y="472" width="512" height="36" rx="10" fill="#EEF2FF"/>
+  <text x="58" y="495" font-size="14" font-weight="700" fill="#4338CA">读取顺序：背景框手写正文 → 导入的背景文件（自动带文件名）</text>
+
+  <line x1="300" y1="528" x2="300" y2="554" stroke="#6366F1" stroke-width="2.5" marker-end="url(#arr)"/>
+
+  <!-- AI Brain & Contrast -->
+  <rect x="24" y="560" width="552" height="356" rx="18" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.8" filter="url(#sh)"/>
+  <rect x="44" y="578" width="512" height="46" rx="12" fill="#1E1B4B"/>
+  <text x="300" y="608" text-anchor="middle" font-size="18" font-weight="700" fill="#FFFFFF">大模型大脑 · 同样模型，体验天差地别</text>
+
+  <!-- Bad -->
+  <rect x="44" y="640" width="512" height="122" rx="14" fill="#FFF1F2" stroke="#FECDD3"/>
+  <text x="60" y="668" class="badge" fill="#BE123C">❌ 没写好背景 / 没做破甲的后果</text>
+  <text x="60" y="696" class="body">• 没破甲：一到强冲突或亲密拉扯就说教、拒答或一句拉灯跳过</text>
+  <text x="60" y="722" class="body">• 背景空：只堆形容词 → 聊 3 轮就秒变礼貌客服机器人</text>
+  <text x="60" y="748" class="body">• 没规矩：狂抢玩家台词、结尾爱写作文升华、人设瞬间 OOC</text>
+
+  <!-- Good -->
+  <rect x="44" y="776" width="512" height="122" rx="14" fill="#ECFDF5" stroke="#A7F3D0"/>
+  <text x="60" y="804" class="badge" fill="#047857">✅ 做好「破甲预设 + 立体背景」的效果</text>
+  <text x="60" y="832" class="body">• 破甲到位：张力放得开、慢镜头细腻推进、绝不生硬打断</text>
+  <text x="60" y="858" class="body">• 背景扎实：嘴硬心软有反差、台词带声纹、暗线层层反转</text>
+  <text x="60" y="884" class="body">• 结果：玩家通宵追更 → 深度玩家与 40% 星尘收益自然暴涨！</text>
+</svg>

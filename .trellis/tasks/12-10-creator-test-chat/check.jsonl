@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/backend/app/index.md", "reason": "后端分层、路由与生成链路规范"}
+{"file": ".trellis/spec/frontend/app/index.md", "reason": "前端 React Query hooks 与组件规范"}
+{"file": ".trellis/spec/shared/contracts/index.md", "reason": "跨包契约先定义在 shared"}
+{"file": ".trellis/spec/database/supabase/index.md", "reason": "迁移执行、RLS、回滚"}
+{"file": "docs/db/CONTRACT.md", "reason": "新表新列落位"}
+{"file": ".trellis/spec/backend/app/logging-integration-planning.md", "reason": "日志接入要求"}

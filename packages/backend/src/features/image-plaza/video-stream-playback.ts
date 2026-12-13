@@ -1,9 +1,9 @@
-import { getDramaStreamSigningConfig } from '../../platform/runtime-config.js';
+import { getStreamSigningConfig } from '../../platform/runtime-config.js';
 import type { GetVideoPlazaDownloadData, VideoPlazaPlayback } from '@miniapp/shared';
 import { z } from 'zod';
 import { signStreamToken } from '../../lib/stream-signing.js';
 import { clientFetch } from '../../platform/observability/fetch.js';
-import { DramaStreamManifestCache } from '../drama/stream-manifest-cache.js';
+import { StreamManifestCache } from './stream-manifest-cache.js';
 import {
   getStreamVideo,
   readStreamBody,
@@ -11,9 +11,9 @@ import {
   VideoStreamError,
 } from './video-stream-client.js';
 
-const manifests = new DramaStreamManifestCache(readPlaylist);
+const manifests = new StreamManifestCache(readPlaylist);
 function requirePlazaSigning() {
-  const signing = getDramaStreamSigningConfig();
+  const signing = getStreamSigningConfig();
   if (!signing) throw new VideoStreamError('video_stream_provider_unavailable');
   return signing;
 }

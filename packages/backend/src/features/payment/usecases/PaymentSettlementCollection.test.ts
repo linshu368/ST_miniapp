@@ -7,7 +7,7 @@ import type { SettlementLogger } from './PaymentSettlement.js';
 vi.mock('../../../lib/notifications.js', () => ({
   insertUserNotification: vi.fn(async () => undefined),
 }));
-vi.mock('../../../lib/invite-rewards.js', () => ({
+vi.mock('../../growth/invite-rewards.js', () => ({
   checkInviteFirstPaidReward: vi.fn(async () => undefined),
 }));
 

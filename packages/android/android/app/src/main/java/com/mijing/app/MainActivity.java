@@ -11,6 +11,7 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(AndroidPaymentPlugin.class);
         super.onCreate(savedInstanceState);
         // 统一深色系统栏背景下的浅色图标，避免手机浅色模式时状态栏/导航栏图标与深底色撞色。
         WindowInsetsControllerCompat insetsController =

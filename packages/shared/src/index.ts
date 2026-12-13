@@ -13,6 +13,7 @@ export * from './api/client-update';
 export * from './api/characters';
 export * from './api/favorites';
 export * from './api/character-social';
+export * from './api/character-report';
 export * from './api/health';
 export * from './api/payment';
 export * from './api/alerting';
@@ -34,6 +35,7 @@ export * from './api/image-plaza';
 export * from './api/video-plaza';
 export * from './api/growth';
 export * from './api/invite';
+export * from './api/bio-link';
 export * from './api/community';
 export * from './api/growth-prompts';
 export * from './api/age-gate';
@@ -43,10 +45,7 @@ export * from './api/free-zone-admin.js';
 export * from './api/provider-routing';
 export * from './api/notifications';
 export * from './api/support';
-export * from './api/drama';
 export * from './api/novels';
-export * from './api/drama-timing';
-export * from './api/drama-timing-hls';
 export * from './api/text-postprocess';
 export {
   applyTextPostprocess,
@@ -74,11 +73,14 @@ export * from './status-bar';
 export * from './memory-bar';
 export * from './telemetry/sanitize';
 export * from './api/reply-style-options';
+export * from './api/custom-reply-styles';
 export * from './api/drive-modes';
 export * from './api/narrative-person';
 export * from './api/usage-time';
 
 export * from './api/creator-characters';
+export * from './api/creator-test-chat';
+export * from './api/creator-assistant.js';
 
 export * from './api/creator-tools.js';
 
@@ -88,7 +90,6 @@ export * from './api/character-wishes.js';
 export * from './api/admin-cli-session';
 export * from './api/chat-feedback';
 export * from './api/backend-errors';
-export * from './api/drama-survey';
 export * from './api/character-persona';
 export * from './api/status-bar';
 export * from './api/chat-recovery';

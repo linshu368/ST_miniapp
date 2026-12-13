@@ -1,14 +1,14 @@
 # Frontend API、数据流与状态管理
 
-## 邮箱单页 OTP（2026-11-29 本地候选）
+## 邮箱单页 OTP
 
 产品入口仅login/register/forgot。注册/找回使用RHF与shared Auth schema，依次为邮箱、密码或新密码、验证码。发码用useEmailCode，确认用useEmailAuth，组件不直接发请求，写请求不重试。受理后按绝对截止逐秒显示60秒，429保守冷却，明确失败可重试；受理不代表送达。输入不进入URL/持久化/Replay。旧verify-email/reset分别复用register/forgot表单。OTP通过才完成注册/改密，成功返回密码登录，保持Cookie验证与身份隔离。固定web-auth场景覆盖三宽度，真实投递限制见运行说明。
 
-## Web/H5 产品会话（2026-11-29 本地候选）
+## Web/H5 产品会话
 
 Mini App 在挂载私人 readers 前通过原 initData 请求会话接口，由 Backend 验签并解析原业务 UUID；不能仅凭客户端 user 字段展示私人缓存。公开启动骨架保留在认证门外，HTML native ready 不等待会话网络。浏览器使用 HttpOnly 产品 Cookie，缺失/过期进入登录页，503 保留可重试状态。REST、聊天及润色 SSE 的凭据策略一致，公共请求省略凭据。账号切换/退出使用新文档隔离 Query、在途流与闭包；浏览器 Cookie 标签同步变化，原生 TG 不参与该广播。私人持久化使用账号 scope，不导入未知旧浏览器缓存。访问 localStorage 属性本身也可能抛错，必须放在 try 内；不能在 try 外用 typeof 读取该属性。发布状态见 [运行说明](../../../../docs/web-h5-release.md)。
 
-## 场景：草稿同值写与流取消竞态（2026-11-27，本地候选）
+## 场景：草稿同值写与流取消竞态
 
 1. **范围**：`useMemoryDraftStore.write`及`streamConversationTurn`；不改变服务端交付、计费、异常采集或草稿所有权。
 2. **签名**：write/stream签名不变；`fetchConversationResponse`仅为同文件内部提取，无新公开API或状态源。
@@ -18,19 +18,11 @@ Mini App 在挂载私人 readers 前通过原 initData 请求会话接口，由 
 6. **验证**：既有store/stream测试覆盖重复通知、TTL、revision、预取消、迟到headers/body和微任务竞态；既有完整流/错误/超时继续通过。按用户要求不执行本地UI；真实键盘/宿主未验证。
 7. **错误/正确**：只在fetch前检查signal不足，响应后及listener挂接后均检查。局部用例通过不能宣称线上React递归或取消Issue全部根因已确认。
 
-## 聊天历史首屏（2026-11-25，本地候选）
+## 聊天历史首屏
 
 详情头部统一传 `CONVERSATION_ENTRY_MESSAGE_LIMIT=6`，按轮返回最近 3 轮。`has_more` 与已读范围共同决定是否能用 `before_turn_index`翻页。脚本定位最新处不形成用户意图，向旧消息滚动接近顶部才加载，短页滑动与点击共享同一旧页入口、请求取消与阅读锚点。终态由后台收口并由既有轮询读入，客户端保留服务端 busy 语义。
 
-## 聊天历史首屏（2026-11-23 历史记录）
-
-交互补齐：历史接口不聚合模型、偏好、余额及语音。未提交的草稿与延后读取不阻塞发送；仅modelCatalogKeys.select/generationConfigKeys.patch的在途写入短暂保护发送、重生成、choice，并在事件内用isMutating再次检查后才清空草稿/占用choice。UI订阅useIsMutating，不复制提交状态；模型成功确认后才切换当前展示，同一QueryClient内选择串行。模型/偏好GET传递signal，已取消模型读取不得回写last-good或使用缓存吞掉取消。
-
-显式打开模型/偏好面板绕过自动延后阶段，沿用原query key。语音按deferred/loading/error/ready显示，GET失败不能解释为无音频；只重试读取，记录/配置确认前不发生成POST。已有音频继续播放；新会话与迟到回调隔离。付费POST不自动重试，网络错误不证明服务端回滚；真实余额和已保存设置仍由Backend决定。所有改动未部署，UI按用户要求未启动，见任务interaction-followup.md。
-
-详情沿用单一React Query key，读取`limit=20`与诊断用途`read_purpose`；新建会话缓存豁免保持。`use-chat-history.ts`仅在当前挂载期间保留已读消息，按session隔离、按turn/revision替换并去重；head缩小或推进不能丢失已读范围，发现中间缺口先补页。切换会话取消旧分页，晚响应不得混入新会话；head更新中的删除/编辑版本不能被归档旧head覆盖。GET的`totalTimeoutMs=10000`覆盖排队、重试及退避，不重置预算；真实用户取消与超时日志分开。细节及发布门禁见`docs/chat-history-first-entry.md`。
-
-## Scenario: 创作编辑器与feed调度（2026-11-19，本地候选）
+## 创作编辑器与feed调度
 
 1. **Scope / Trigger**：旧WebView UUID兼容、编辑器首屏与影像共享预取。
 2. **Signatures**：`createUuid()`只生成请求/草稿ID；`useCreatorCharactersQuery(enabled=true)`保留默认调用；imagePlazaFeedQueryOptions的purpose不进入query key。
@@ -40,7 +32,7 @@ Mini App 在挂载私人 readers 前通过原 initData 请求会话接口，由 
 6. **Tests Required**：creator既有流程在禁用randomUUID下发布/上传/导入/心愿重试；feed共享预取及分页优先级；page-tracker验证版本。新旧口径分别按release观察，不以本地用例宣布P95达标。
 7. **Wrong vs Correct**：错误是给预取增加另一query key或提前ready；正确是复用原数据owner并在真实编辑器可用后登记。
 
-## 会话摘要缓存与入口预算（2026-11-16，本地候选）
+## 会话摘要缓存与入口预算
 
 `use-session-character.ts` 分离会话行的数据策略与视图；lookup仅以disabled observers复用公开目录/public-head的既有Query key和快照，不发全表请求。持久快照按CharacterSummarySchema、既有24小时TTL及合法savedAt校验，损坏/过期/未来时间删除，storage拒绝只用内存；按数据实际时间合并，不能把读盘时刻伪装成新数据。
 
@@ -106,7 +98,7 @@ SSE：`page → streamConversationTurn(AbortSignal, callbacks) → fetch Readabl
 | 应用日志、Sentry 事件、URL query | 禁止                           | 禁止                 | 禁止           |
 | Sentry Session Replay 画面       | 禁止                           | 禁止                 | 允许（已批准） |
 
-## Scenario: 显式取消文字回复与重新生成
+## 显式取消文字回复与重新生成
 
 取消经 `lib/api/conversations.ts` 的 React Query mutation 调用服务端；浏览器 AbortController 只负责停止本地读流。生成入口同时检查本地请求身份、取消待确认与服务端 streaming，后者不能只禁用发送却隐藏取消按钮。
 
@@ -114,7 +106,7 @@ start 尚未到达时，按本次 request_id UUID 及预期 turn_index/revision 
 
 所有 SSE 回调与异步刷新必须检查请求/会话身份。详情轮询可能先看到当前 revision，临时消息合并须去重并以已持久化终态为准。SSE、取消请求、详情刷新与额度刷新都有有限等待，不能因后台请求卡住永久保留 generating。实现断网/超时错误时先回查服务端，不把已经持久化的原输入再次恢复并重复发送。
 
-## Scenario: 首 token 体验预算（2026-10-26）
+## 首 token 体验预算
 
 ### 1. Scope / Trigger
 
@@ -138,7 +130,7 @@ Good：长段文字首字符滚出但尾部可见仍确认首字。Base：可见
 
 ### 6. Tests Required
 
-既有hook/observation回归覆盖10秒安全取消、早期失败真实时长、迟到身份与已显示不被覆盖；真实浏览器检查长文本/思考滚动、空白、隐藏、透明正负对照。真机WebView与真实供应商留待TEST/生产验收。
+既有hook/observation回归覆盖10秒安全取消、早期失败真实时长、迟到身份与已显示不被覆盖；真实浏览器检查长文本/思考滚动、空白、隐藏、透明正负对照。
 
 ### 7. Wrong vs Correct
 
@@ -146,7 +138,7 @@ Wrong：6秒只记SLA但继续无界等字，或者以供应商latency画体验�
 
 主动停止与自动截止（2026-10-26）：取消mutation显式携带reason=user_stop或first_token_timeout，不能共用没有原因的取消。只刷新原钱包与权益缓存，不额外提示扣费；服务端确认终态后清本地占位。旧调用方省略字段保持兼容；当前前端手动和自动测试分别验证原因。
 
-## 可恢复交付协议 v3（2026-10-27）
+## 可恢复交付协议 v3
 
 本节取代旧版“当前未可见→自动取消/免单”的运行规则。后端4秒首发、2秒兜底、10秒总首字预算仍由正式配置决定；模型在预算内选中有效首字后立即放行，意图/身份持久化与传输并行，结算前必须确认。断连写入返回false，不冒充客户端已收到；断连不终止生成。
 
@@ -158,9 +150,9 @@ recoverable_delivery仅新Backend显式启用；旧请求/终结账单不回填�
 
 唯一新增迁移20261027_recoverable_chat_delivery.sql：experience拥有策略/首字检查点，billing资格函数读取事实；analytics只追加无正文的策略/时刻/失败锁存字段。无新cron、逐token数据库写、业务回填或公开权限。先TEST、后生产迁移、后Backend/Frontend。回退保留新增对象和终账，必要时forward-fix。
 
-验证：本任务release-review记录自动化、真实PG、TEST流/浏览器和生产版本证据；测试通过不等于线上1%目标已达成。看板v3区分前台等待超时与系统无首字截断，显示分布只用浏览器业务侧实际时长，后台/缺报不填0。
+测试通过不等于线上1%目标已达成。看板v3区分前台等待超时与系统无首字截断，显示分布只用浏览器业务侧实际时长，后台/缺报不填0。
 
-## Scenario: 大厅服务端代理日志与链路（2026-11-16 本地候选）
+## 大厅服务端代理日志与链路
 
 1. **Scope / Trigger**：`GET /api/lobby-characters` 是独立 Next.js 服务端边界；自身连接/取消/读取失败不能仅依靠 Backend Railway 日志发现。只记录固定 JSON 服务端摘要，复用 Sentry 时长指标，不引入依赖/采集服务。
 2. **Signatures**：`createLobbyProxyObservation(request)` 提供 `requestId`、`upstream(headers)`、`responseHeaders(initial?)`、`finish(status, outcome, publicCode?)`。只允许 route 模块调用，不能导入客户端组件。
@@ -170,7 +162,7 @@ recoverable_delivery仅新Backend显式启用；旧请求/终结账单不回填�
 6. **Tests Required**：扩展 route.test.ts，断言头透传/非法输入替换、成功/502/504/499 一条终态、正文与凭证不输出、日志输出故障隔离、缓存值不变；Frontend typecheck/lint/build 和现有消费者检查。
 7. **Wrong vs Correct**：错误是原样转发全量请求头、用浏览器 logger 或仅 Sentry 指标代替服务端摘要；正确是在 server route 使用受控单行 JSON，并仅将校验后的链路头回传。该摘要在 Next.js 部署 stdout，Backend 日志告警开关不控制此独立运行时，不新增旁路告警请求。
 
-## Scenario: 当前聊天入口、缓存和同visit诊断（2026-11-25，本地候选）
+## 当前聊天入口、缓存和同visit诊断
 
 1. **Scope / Trigger**：文档级entry-phase在SPA后续访问已放行，不能充当当前会话历史已就绪的证据；列表角色detail缓存已有60秒freshness，聊天复用同策略。
 2. **Signatures**：useChatContentPainted(sessionId,ready)在两次绘制机会后放行，切换/失效立即关门；useCachedLobbyCharacters(includePersisted=true)保留默认兼容，聊天传false；warmChatRoute(href,prefetch)只准备路由。

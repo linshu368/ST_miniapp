@@ -14,6 +14,7 @@ import type {
   ConversationStreamDoneEvent,
   ConversationStreamEvent,
   ConversationStreamStartEvent,
+  CreatorTestTurnOptions,
 } from '@miniapp/shared';
 import { flushSync } from 'react-dom';
 import { getRawInitData, INIT_DATA_HEADER } from '@/lib/telegram/auth';
@@ -59,6 +60,8 @@ export interface StreamTurnOptions {
   thinkingEnabled?: boolean;
   /** 有值 = 发消息；省略 = 重生成（后端自行判定轮次，无入参） */
   content?: string;
+  /** 角色卡试聊：模型和「自定义」随这一轮带上；试聊不算新人引导和增长弹窗的轮数 */
+  creatorTest?: CreatorTestTurnOptions;
   signal?: AbortSignal;
   /** 上游已接受本次生成，落库后的 id 到手，可以挂占位气泡了 */
   onStart: (event: ConversationStreamStartEvent) => void;
@@ -213,6 +216,7 @@ async function fetchConversationResponse(options: StreamTurnOptions) {
       ...(options.requestId ? { request_id: options.requestId } : {}),
       thinking_enabled: options.thinkingEnabled ?? true,
       first_token_measurement: 'client_committed_v4',
+      ...(options.creatorTest ? { creator_test: options.creatorTest } : {}),
     }),
     signal,
     cache: 'no-store',
@@ -416,7 +420,7 @@ export async function streamConversationTurn(options: StreamTurnOptions): Promis
         onDone: (event) => {
           if (controller.signal.aborted) return;
           options.onDone(event);
-          if (options.content !== undefined && event.status === 'complete')
+          if (options.content !== undefined && event.status === 'complete' && !options.creatorTest)
             recordNewTurn(
               guideScope,
               `${options.sessionId}:${options.requestId ?? event.assistant_message_id}`

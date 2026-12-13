@@ -1,6 +1,5 @@
 'use client';
 
-import type { CSSProperties } from 'react';
 import type { PublicDriveModes } from '@miniapp/shared';
 
 import { cn } from '@/lib/utils';
@@ -22,6 +21,10 @@ function modeColor(index: number, count: number): string {
   return `hsl(${hueAt(index, count).toFixed(1)} 55% var(--drive-lightness))`;
 }
 
+function modeColorAlpha(index: number, count: number, alpha: number): string {
+  return `hsl(${hueAt(index, count).toFixed(1)} 55% var(--drive-lightness) / ${alpha})`;
+}
+
 interface ChatDriveModePickerProps {
   driveModes: PublicDriveModes;
   activeId: string | undefined;
@@ -30,7 +33,7 @@ interface ChatDriveModePickerProps {
   onChange: (id: string) => void;
 }
 
-/** 回复偏好里的「剧情模式」：一排四档 + 两色渐变线标位置 + 一句白话说明。 */
+/** 「自定义」里的剧情模式：标题右边是两端图例，下面的线就是按钮，说明框只写说明。 */
 export function ChatDriveModePicker({
   driveModes,
   activeId,
@@ -49,83 +52,55 @@ export function ChatDriveModePicker({
   const count = modes.length;
   const youColor = modeColor(0, Math.max(count, 2));
   const roleColor = modeColor(Math.max(count, 2) - 1, Math.max(count, 2));
-  const columns = { gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` };
+  const gradient = `linear-gradient(90deg, ${youColor}, ${roleColor})`;
 
   return (
-    <section aria-label="剧情模式" className="pb-3">
-      <h3 className="mb-2 text-[11px] font-semibold text-foreground">剧情模式</h3>
-      <div className="mb-1 flex justify-between text-[10px]" aria-hidden>
-        <span style={{ color: youColor }}>你来带</span>
-        <span style={{ color: roleColor }}>角色来带</span>
+    <section aria-label="剧情模式" className="py-3 first:pt-1">
+      <div className="mb-2 flex min-h-[22px] items-center gap-2">
+        <h3 className="text-[13px] font-semibold text-foreground">剧情模式</h3>
+        <span className="flex-1" />
+        <span className="flex items-center gap-1.5 text-[10.5px] font-medium" aria-hidden>
+          <span style={{ color: youColor }}>你来带</span>
+          <i
+            className="block h-0.5 w-[22px] rounded-sm opacity-80"
+            style={{ background: gradient }}
+          />
+          <span style={{ color: roleColor }}>角色来带</span>
+        </span>
       </div>
-      <div className="relative mb-1.5 h-3.5" aria-hidden>
+      <div
+        className="relative grid"
+        style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}
+        role="radiogroup"
+        aria-label="剧情模式"
+      >
         <div
-          className="absolute top-1.5 h-0.5 rounded-full opacity-75"
-          style={{
-            left: `${50 / count}%`,
-            right: `${50 / count}%`,
-            background: `linear-gradient(90deg, ${youColor}, ${roleColor})`,
-          }}
+          aria-hidden
+          className="absolute top-[11px] h-[3px] rounded-[3px] opacity-80"
+          style={{ left: `${50 / count}%`, right: `${50 / count}%`, background: gradient }}
         />
-        <div className="absolute inset-0 grid" style={columns}>
-          {modes.map((mode, index) => (
-            <span
-              key={mode.id}
-              className={cn(
-                'mt-[3px] size-2 justify-self-center rounded-full border-[1.5px] bg-background transition-[background-color,box-shadow] duration-150 motion-reduce:transition-none',
-                index === selectedIndex && 'shadow-[0_0_0_3px_var(--dot-ring)]'
-              )}
-              style={
-                {
-                  borderColor: modeColor(index, count),
-                  backgroundColor: index === selectedIndex ? modeColor(index, count) : undefined,
-                  '--dot-ring': `hsl(${hueAt(index, count).toFixed(1)} 55% var(--drive-lightness) / 0.22)`,
-                } as CSSProperties
-              }
-            />
-          ))}
-        </div>
+        {modes.map((mode, index) => (
+          <DriveStop
+            key={mode.id}
+            label={mode.ui_label}
+            index={index}
+            count={count}
+            active={index === selectedIndex}
+            pending={mode.id === pendingId}
+            disabled={pendingId !== null}
+            onClick={() => onChange(mode.id)}
+          />
+        ))}
       </div>
-      <div className="grid gap-1.5" style={columns} role="radiogroup" aria-label="剧情模式">
-        {modes.map((mode, index) => {
-          const active = index === selectedIndex;
-          const color = modeColor(index, count);
-          return (
-            <button
-              key={mode.id}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              aria-busy={mode.id === pendingId}
-              disabled={pendingId !== null}
-              onClick={() => onChange(mode.id)}
-              className={cn(
-                'min-h-9 min-w-0 break-words rounded-lg border px-1 py-2 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 disabled:cursor-wait',
-                active
-                  ? 'border-current'
-                  : 'border-border bg-secondary/35 text-muted-foreground hover:bg-secondary'
-              )}
-              style={
-                active
-                  ? {
-                      color,
-                      borderColor: `hsl(${hueAt(index, count).toFixed(1)} 55% var(--drive-lightness) / 0.45)`,
-                      backgroundColor: `hsl(${hueAt(index, count).toFixed(1)} 55% var(--drive-lightness) / 0.12)`,
-                    }
-                  : undefined
-              }
-            >
-              {mode.ui_label}
-            </button>
-          );
-        })}
-      </div>
-      {selected ? (
-        <p className="mt-2 rounded-[10px] bg-secondary/50 px-3 py-2.5 text-[13px] leading-5 text-foreground">
-          <b className="font-semibold" style={{ color: modeColor(selectedIndex, count) }}>
-            {selected.ui_label}
-          </b>
-          {selected.description ? `：${selected.description}` : null}
+      {selected?.description ? (
+        <p
+          className="mt-1 rounded-[10px] border-l-[3px] px-[11px] py-[7px] text-[12.5px] leading-[18px] text-foreground"
+          style={{
+            borderColor: modeColor(selectedIndex, count),
+            backgroundColor: modeColorAlpha(selectedIndex, count, 0.09),
+          }}
+        >
+          {selected.description}
         </p>
       ) : null}
       {failed ? (
@@ -134,5 +109,58 @@ export function ChatDriveModePicker({
         </p>
       ) : null}
     </section>
+  );
+}
+
+function DriveStop({
+  label,
+  index,
+  count,
+  active,
+  pending,
+  disabled,
+  onClick,
+}: {
+  label: string;
+  index: number;
+  count: number;
+  active: boolean;
+  pending: boolean;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  const color = modeColor(index, count);
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={active}
+      aria-busy={pending}
+      disabled={disabled}
+      onClick={onClick}
+      className="relative flex h-12 min-w-0 flex-col items-center gap-1.5 pt-[5px] focus-visible:outline-none disabled:cursor-wait [&:focus-visible>span]:ring-2 [&:focus-visible>span]:ring-primary/50"
+    >
+      <i
+        aria-hidden
+        className={cn(
+          'block size-[15px] rounded-full border-2 bg-card transition-transform duration-200 motion-reduce:transition-none',
+          active && 'scale-125'
+        )}
+        style={{
+          borderColor: color,
+          backgroundColor: active ? color : undefined,
+          boxShadow: active ? `0 0 0 4px ${modeColorAlpha(index, count, 0.2)}` : undefined,
+        }}
+      />
+      <span
+        className={cn(
+          'max-w-full truncate rounded-full px-[9px] py-0.5 text-xs',
+          active ? 'font-semibold' : 'font-medium text-muted-foreground'
+        )}
+        style={active ? { color, backgroundColor: modeColorAlpha(index, count, 0.13) } : undefined}
+      >
+        {label}
+      </span>
+    </button>
   );
 }

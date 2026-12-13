@@ -54,7 +54,3 @@ Voice feature、route、repository tests。
 ## 关联模块
 
 `frontend.business.conversation-ui`、`shared.business.conversation-contracts`。
-
-## 变更记录
-
-- 2026-10-20：任务 `Remove confirmed repository noise`（`.trellis/tasks/archive/2026-10/10-20-remove-confirmed-repository-noise/`）删除无法恢复的乱码变更记录；commit：`63eee1e847f678f4b2c434f872425a40fc7f891a`。

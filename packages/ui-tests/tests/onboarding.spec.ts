@@ -26,7 +26,8 @@ test('@onboarding @layout 新人先开聊，再看编辑与分支；返回能找
   await page.waitForURL(/\/chat\//);
   await expect(page.getByText('说一句话，或写下你想做的事')).toBeVisible();
   const preferences = page.getByRole('region', { name: '回复偏好', exact: true });
-  const togglePreferences = preferences.locator('button[aria-expanded]');
+  // 抽屉里还有 ? 和「＋」也带 aria-expanded；第一个是标题行（与新手引导的定位一致）
+  const togglePreferences = preferences.locator('button[aria-expanded]').first();
   await page.getByRole('button', { name: '展开回复偏好', exact: true }).click();
   await expect(togglePreferences).toHaveAttribute('aria-expanded', 'true');
   await expectMobileLayout(page);
@@ -173,8 +174,8 @@ test('@onboarding @creator-onboarding @layout 9轮试卡不邀请，跨角色满
   const invite = page.getByRole('complementary', { name: '角色创作邀请' });
   await expect(invite).toBeVisible();
   await expect(invite).toContainText('40%');
-  await expect(invite).toContainText('专项星尘奖励');
-  await expect(invite).toContainText('8 折');
+  await expect(invite).toContainText('星尘奖励');
+  await expect(invite).toContainText('6 折');
   await invite.getByRole('button', { name: '收起创作邀请' }).click({ trial: true });
   await expectMobileLayout(page);
   await preview.screenshot('满10轮的创作福利邀请');

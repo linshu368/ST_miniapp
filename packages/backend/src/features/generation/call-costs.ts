@@ -14,6 +14,7 @@ import { observeBackgroundRun } from '../../lib/background-observability.js';
 import { runObservedJob } from '../../platform/observability/jobs.js';
 import { openRouterModelsClient } from '../../platform/openrouter-models.js';
 import { fetchGenerationData, type GenerationData } from './openrouter-metadata.js';
+import { settleApipathsCallCosts } from './apipaths-call-costs.js';
 import { settleRelayCallCosts } from './relay-call-costs.js';
 import {
   fillProviderNames,
@@ -22,6 +23,7 @@ import {
   type SurplusCostRow,
   type SurplusLookupResult,
 } from './surplus-call-costs.js';
+import { settleSurplusOrphanCosts } from './surplus-orphan-costs.js';
 import {
   KNOWN_SOURCE_BY_PROVIDER,
   OPENROUTER_MAX_ATTEMPTS,
@@ -296,6 +298,24 @@ export async function runCallCosts(
         log.warn(
           { kind: 'sys', event: 'llm.relay_call_costs_failed', err },
           '中转平台成本任务失败；既有成本任务结果保留'
+        );
+      }
+      // apipaths 没有管理账号，按推理 key 的日志整批对账，与上面逐条查的中转平台互不影响
+      try {
+        await settleApipathsCallCosts();
+      } catch (err) {
+        log.warn(
+          { kind: 'sys', event: 'llm.apipaths_call_costs_failed', err },
+          'apipaths 成本对账失败；其他成本任务结果保留'
+        );
+      }
+      // 放在 settleCallCosts 之后：能按请求号查到的先查，剩下没请求号的再按账单列表配对
+      try {
+        await settleSurplusOrphanCosts();
+      } catch (err) {
+        log.warn(
+          { kind: 'sys', event: 'llm.surplus_orphan_costs_failed', err },
+          'Surplus 无请求号调用对账失败；其他成本任务结果保留'
         );
       }
       log.info({ kind: 'sys', event: 'llm.call_costs_done', ...result }, '模型调用成本补查完成');

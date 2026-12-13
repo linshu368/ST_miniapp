@@ -26,7 +26,7 @@ import type { ObservationEvent } from '../../../platform/observability/events.js
 vi.mock('../../../lib/notifications.js', () => ({
   insertUserNotification: vi.fn(async () => undefined),
 }));
-vi.mock('../../../lib/invite-rewards.js', () => ({
+vi.mock('../../growth/invite-rewards.js', () => ({
   checkInviteFirstPaidReward: vi.fn(async () => undefined),
 }));
 const emptyResult = (): PaymentReconciliationResult => ({

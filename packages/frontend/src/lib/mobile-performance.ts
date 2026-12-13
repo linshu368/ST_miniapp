@@ -25,7 +25,6 @@ export interface MobilePerformancePolicy {
   backgroundRoutePrefetchLimit: 1 | 2;
   lobbyRequestTimeoutMs: number;
   characters: ListBudget;
-  dramas: ListBudget;
   imagePlaza: {
     list: ListBudget;
     feedImageWidths: readonly number[];
@@ -34,13 +33,6 @@ export interface MobilePerformancePolicy {
     studioImageQuality: number;
     videoActivationRootMargin: string;
   };
-  homePoster: {
-    width: number;
-    height: number;
-    quality: number;
-    videoPreload: 'auto' | 'metadata';
-  };
-  routePriority: ReadonlyArray<'characters' | 'home' | 'dramas' | 'other'>;
   routeWarmupOrder: ReadonlyArray<PrimaryNavigationRoute>;
 }
 
@@ -59,13 +51,6 @@ const POLICIES: Record<MobilePlatformGroup, MobilePerformancePolicy> = {
       eagerImageCount: 1,
       highPriorityImageCount: 1,
     },
-    dramas: {
-      initialRenderCount: 6,
-      renderBatchSize: 8,
-      renderMoreRootMargin: '250px',
-      eagerImageCount: 2,
-      highPriorityImageCount: 1,
-    },
     imagePlaza: {
       list: {
         initialRenderCount: 6,
@@ -80,8 +65,6 @@ const POLICIES: Record<MobilePlatformGroup, MobilePerformancePolicy> = {
       studioImageQuality: 70,
       videoActivationRootMargin: '160px',
     },
-    homePoster: { width: 480, height: 640, quality: 64, videoPreload: 'metadata' },
-    routePriority: ['characters', 'home', 'dramas', 'other'],
     routeWarmupOrder: ['/characters', '/profile', '/chats', '/novels', '/creation'],
   },
   ios: {
@@ -92,13 +75,6 @@ const POLICIES: Record<MobilePlatformGroup, MobilePerformancePolicy> = {
       initialRenderCount: 4,
       renderBatchSize: 6,
       renderMoreRootMargin: '250px',
-      eagerImageCount: 2,
-      highPriorityImageCount: 1,
-    },
-    dramas: {
-      initialRenderCount: 6,
-      renderBatchSize: 6,
-      renderMoreRootMargin: '150px',
       eagerImageCount: 2,
       highPriorityImageCount: 1,
     },
@@ -116,8 +92,6 @@ const POLICIES: Record<MobilePlatformGroup, MobilePerformancePolicy> = {
       studioImageQuality: 72,
       videoActivationRootMargin: '240px',
     },
-    homePoster: { width: 480, height: 640, quality: 64, videoPreload: 'metadata' },
-    routePriority: ['home', 'dramas', 'characters', 'other'],
     routeWarmupOrder: ['/profile', '/characters', '/chats', '/novels', '/creation'],
   },
   other: {
@@ -128,13 +102,6 @@ const POLICIES: Record<MobilePlatformGroup, MobilePerformancePolicy> = {
       // Hydration starts on this shared policy before Telegram exposes the platform.
       // Keep it aligned with mobile so cached lists never mount six cards first.
       initialRenderCount: 4,
-      renderBatchSize: 8,
-      renderMoreRootMargin: '300px',
-      eagerImageCount: 2,
-      highPriorityImageCount: 1,
-    },
-    dramas: {
-      initialRenderCount: 6,
       renderBatchSize: 8,
       renderMoreRootMargin: '300px',
       eagerImageCount: 2,
@@ -154,8 +121,6 @@ const POLICIES: Record<MobilePlatformGroup, MobilePerformancePolicy> = {
       studioImageQuality: 72,
       videoActivationRootMargin: '320px',
     },
-    homePoster: { width: 480, height: 640, quality: 64, videoPreload: 'auto' },
-    routePriority: ['home', 'characters', 'dramas', 'other'],
     routeWarmupOrder: ['/novels', '/characters', '/chats', '/profile', '/creation'],
   },
 };

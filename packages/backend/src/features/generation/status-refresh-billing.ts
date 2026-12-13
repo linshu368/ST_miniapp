@@ -1,5 +1,5 @@
 /**
- * 状态面板「立即更新」的计费：所有人每次 STATUS_REFRESH_CREDITS 星尘，专项优先（每 3 轮的自动更新不收费）。
+ * 状态面板「立即更新」的计费：所有人每次 STATUS_REFRESH_CREDITS 星尘（每 3 轮的自动更新不收费）。
  *
  * 先跑后扣：调模型前只查余额够不够；这次请求自己发起的更新真记下了新内容、接口要返回成功时才扣。
  * 不先扣后退：退款失败会让用户白丢星尘，钱包明细还会一扣一退；先跑后扣最坏只是平台少收一次。
@@ -17,7 +17,7 @@ let chargeRepo: StatusRefreshChargeRepository | null = null;
 const wallets = () => (walletRepo ??= new MiniappWalletRepository());
 const charges = () => (chargeRepo ??= new StatusRefreshChargeRepository());
 
-/** 调模型前的余额预检（通用 + 专项）。不看聊天预留：被预留占住时由扣费函数拦下，本次不收费。 */
+/** 调模型前的余额预检（钱包全部余额）。不看聊天预留：被预留占住时由扣费函数拦下，本次不收费。 */
 export async function hasRefreshCredits(
   userId: string,
   sessionId: string,

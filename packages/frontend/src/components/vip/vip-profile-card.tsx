@@ -55,7 +55,7 @@ export function VipProfileCard(props: VipProfileCardProps) {
         <span className="text-[10px] text-[#bda99c]">{active ? '权益生效中' : '会员开通礼'}</span>
       </span>
       {tickets ? (
-        <OfferTickets freeChat={freeChat} monthlyPlan={monthlyPlan} bonus={bonus} />
+        <OfferTickets freeChat={freeChat} bonus={bonus} />
       ) : (
         <span className="relative mt-4 flex items-center justify-between gap-3">
           <Headline active={active} status={status} bonus={bonus} />
@@ -132,17 +132,7 @@ function Headline({
 }
 
 /** 未开通：免费畅聊（冰蓝）与赠送星尘（香槟金）两张等大的券 */
-function OfferTickets({
-  freeChat,
-  monthlyPlan,
-  bonus,
-}: {
-  freeChat: VipFreeChatTerms;
-  monthlyPlan: VipPlan | undefined;
-  bonus: number;
-}) {
-  const main = monthlyPlan?.bonus_main_credits ?? 0;
-  const special = monthlyPlan?.bonus_credits ?? 0;
+function OfferTickets({ freeChat, bonus }: { freeChat: VipFreeChatTerms; bonus: number }) {
   const chatCaption =
     freeChat.welcomeDays > 0 ? ['开通立享', `之后每${freeChat.weekday}畅聊`] : ['会员每周畅聊日'];
   return (
@@ -155,16 +145,7 @@ function OfferTickets({
         caption={chatCaption}
       />
       {bonus > 0 ? (
-        <Ticket
-          tone="gold"
-          label="开通即赠星尘"
-          big={formatNumber(bonus)}
-          caption={
-            main > 0 && special > 0
-              ? [`${formatNumber(special)} 专项`, `+ ${formatNumber(main)} 通用`]
-              : ['开通立得']
-          }
-        />
+        <Ticket tone="gold" label="开通即赠星尘" big={formatNumber(bonus)} caption={['开通立得']} />
       ) : null}
     </span>
   );

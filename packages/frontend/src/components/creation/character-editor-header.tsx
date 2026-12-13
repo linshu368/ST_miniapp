@@ -5,6 +5,7 @@ import { ArrowLeft, ChevronRight, SlidersHorizontal, Sparkles, X } from 'lucide-
 import { useOnboarding } from '@/hooks/use-onboarding';
 import { isNewcomerProgress } from '@/stores/onboarding-store';
 import { cn } from '@/lib/utils';
+import { CreatorModeTabs } from '@/components/creator-test/creator-mode-tabs';
 
 const SAVE_LABELS = {
   idle: '草稿自动保存在本地',
@@ -18,34 +19,48 @@ export function CharacterEditorHeader({
   busy,
   status,
   onBack,
+  test,
 }: {
   editing: boolean;
   busy: boolean;
   status: keyof typeof SAVE_LABELS;
   onBack: () => void;
+  /** 「编辑｜试聊」切换；hint 是点了试聊但还不能试时的一句提示 */
+  test: { onOpen: () => void; dimmed: boolean; hint: string | null };
 }) {
   return (
     <>
-      <header className="flex min-h-11 items-center justify-between gap-3">
+      <header className="relative flex min-h-11 items-center justify-between gap-3">
         <button
           type="button"
           onClick={onBack}
           disabled={busy}
-          className="flex min-h-11 shrink-0 items-center gap-2 text-sm text-foreground disabled:opacity-50"
+          aria-label={editing ? '返回我的创作' : '返回'}
+          className="-ml-2 grid size-11 shrink-0 place-items-center text-foreground disabled:opacity-50"
         >
-          <ArrowLeft className="size-4" />
-          {editing ? '编辑角色' : '创建角色'}
+          <ArrowLeft className="size-5" />
         </button>
+        <CreatorModeTabs
+          active="edit"
+          onTest={busy ? undefined : test.onOpen}
+          testDimmed={test.dimmed}
+          className="absolute left-1/2 -translate-x-1/2"
+        />
         <span
           role="status"
           className={cn(
-            'text-right text-[10px] leading-5 text-muted-foreground',
+            'max-w-[6.5rem] text-right text-[10px] leading-4 text-muted-foreground',
             status === 'error' && 'text-destructive'
           )}
         >
           {SAVE_LABELS[status]}
         </span>
       </header>
+      {test.hint ? (
+        <p role="alert" className="mt-2 text-center text-xs text-primary">
+          {test.hint}
+        </p>
+      ) : null}
       {!editing ? <CreatorFeatureGuide /> : null}
     </>
   );

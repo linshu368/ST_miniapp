@@ -72,6 +72,7 @@ describe('resolveBillingPlan', () => {
       characterId: '60000000-0000-4000-8000-000000000001',
       creatorUserId: '60000000-0000-4000-8000-000000000002',
       payerUserId: '60000000-0000-4000-8000-000000000002',
+      selfDiscount: true,
     };
     const plan = resolveBillingPlan({
       chargeId: 'creator-charge',
@@ -82,7 +83,8 @@ describe('resolveBillingPlan', () => {
       log: fakeLogger(),
     });
     expect(plan.snapshot).toMatchObject({
-      payable_credits: 40,
+      payable_credits: 30,
+      discount_rate: 0.6,
       vip_active: false,
       requires_vip: true,
       creator_reward: {
@@ -98,11 +100,37 @@ describe('resolveBillingPlan', () => {
       billing: PAID_MODEL,
       pricing: PRICING,
       entitlement: INACTIVE,
-      creator: { ...creator, payerUserId: '60000000-0000-4000-8000-000000000003' },
+      creator: {
+        ...creator,
+        payerUserId: '60000000-0000-4000-8000-000000000003',
+        selfDiscount: false,
+      },
       log: fakeLogger(),
     });
     expect(other.snapshot.payable_credits).toBe(50);
     expect(other.snapshot.creator_reward).toEqual(plan.snapshot.creator_reward);
+    // 私密卡：仍是作者、仍记创作身份，但没有自用折扣；VIP 照样 9.5 折。
+    const privateCard = { ...creator, selfDiscount: false };
+    const privateFree = resolveBillingPlan({
+      chargeId: 'private-charge',
+      billing: PAID_MODEL,
+      pricing: PRICING,
+      entitlement: INACTIVE,
+      creator: privateCard,
+      log: fakeLogger(),
+    });
+    expect(privateFree.snapshot).toMatchObject({ payable_credits: 50, discount_rate: null });
+    expect(privateFree.snapshot.creator_reward).toEqual(plan.snapshot.creator_reward);
+    const privateVip = resolveBillingPlan({
+      chargeId: 'private-vip-charge',
+      billing: PAID_MODEL,
+      pricing: PRICING,
+      entitlement: { active: true, validUntil: '2099-01-01T00:00:00.000Z' },
+      discountRate: 0.95,
+      creator: privateCard,
+      log: fakeLogger(),
+    });
+    expect(privateVip.snapshot).toMatchObject({ payable_credits: 48, discount_rate: 0.95 });
   });
   it('计费快照的字段与 chat_history 落库口径逐项对齐', () => {
     const plan = resolveBillingPlan({

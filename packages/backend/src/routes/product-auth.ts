@@ -41,13 +41,11 @@ export default async function productAuthRoutes(app: FastifyInstance) {
     );
     return reply.status(503).send(fail('AUTH_DEPENDENCY_UNAVAILABLE', '认证服务暂时不可用'));
   });
-  // @frontend-ready: true
   app.get('/api/auth/capabilities', async () =>
     ok({ email: getProductAuthConfig().emailEnabled, telegram: Boolean(oidcConfig()) })
   );
   registerProductTelegramAuth(app);
   registerGuestSessionRoute(app);
-  // @frontend-ready: true
   const sessionOptions = {
     preHandler: [requireProductAuth],
     onSend: clearRejectedSession,
@@ -74,14 +72,12 @@ export default async function productAuthRoutes(app: FastifyInstance) {
       expiresAt: null,
     });
   });
-  // @frontend-ready: true
   app.post('/api/auth/logout', async (request, reply) => {
     const cookie = readSessionCookie(request);
     if (cookie) await revokeSession(cookie);
     reply.header('Set-Cookie', sessionCookie('', true));
     return ok({ confirmed: true });
   });
-  // @frontend-ready: true
   app.post('/api/auth/email/login', { bodyLimit: 2_048 }, async (request, reply) => {
     requireEmailEnabled();
     const parsed = EmailCredentialsSchema.safeParse(request.body);
@@ -95,7 +91,6 @@ export default async function productAuthRoutes(app: FastifyInstance) {
       expiresAt: session.expiresAt,
     });
   });
-  // @frontend-ready: true
   app.post('/api/auth/email/code', { bodyLimit: 2_048 }, async (request, reply) => {
     requireEmailEnabled();
     const parsed = EmailCodeRequestSchema.safeParse(request.body);

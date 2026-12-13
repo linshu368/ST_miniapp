@@ -1,0 +1,101 @@
+{
+  "id": "apipaths-call-cost",
+  "name": "apipaths-call-cost",
+  "title": "apipaths 首发成本按平台账单补齐",
+  "description": "apipaths 调用按 /api/log/token 实际扣费（request_id 精确匹配）写入成本；日志覆盖内无扣费的写 0；历史暂缓",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": "backend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-09",
+  "completedAt": null,
+  "branch": "feat/apipaths-call-cost",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "在既有 generation 成本补查任务里为 apipaths 加一个按平台日志整批对账的分支，成本写入列、视图、看板口径不变；设计记在本任务 design.md"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "纯后台定时任务，不在任何页面或接口请求路径上，对 Android/iOS 页面与接口 P95 无影响"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "llm_call_costs 定时任务里的 apipaths 成本对账（apipaths-call-costs.ts、call-costs.ts）"
+      ],
+      "integration_points": [
+        "新增 pino info llm.apipaths_call_costs_done（每轮一条汇总）",
+        "新增 pino warn llm.apipaths_call_costs_failed（单把 key 拉日志失败 / 整轮失败）与 llm.apipaths_call_costs_skipped（换算未发布）",
+        "复用 relayGet → observedFetch 的 HTTP 观测（operation generation.call_cost_lookup）与 llm_call_costs 任务的 observeBackgroundRun"
+      ],
+      "events": [
+        {
+          "event": "llm.apipaths_call_costs_done",
+          "operation": "generation.call_cost_lookup",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": [
+            "unsettled",
+            "matched",
+            "no_charge",
+            "waiting",
+            "uncovered",
+            "ambiguous",
+            "expired",
+            "slots_ok",
+            "slots_failed",
+            "duration_ms"
+          ]
+        },
+        {
+          "event": "llm.apipaths_call_costs_failed",
+          "operation": "generation.call_cost_lookup",
+          "levels": ["warn"],
+          "outcomes": ["failed"],
+          "fields": ["err", "key_slot", "error_code", "http_status"]
+        },
+        {
+          "event": "llm.apipaths_call_costs_skipped",
+          "operation": "generation.call_cost_lookup",
+          "levels": ["warn"],
+          "outcomes": ["skipped"],
+          "fields": ["reason"]
+        }
+      ],
+      "failure_paths": [
+        "单把 key 拉日志失败/超时：已命中的照写，不判 0，下一轮再看",
+        "换算未发布：整轮跳过并 warn，行保持待补",
+        "整轮异常：call-costs 外层 try/catch 记 warn，不影响其他供应商成本任务"
+      ],
+      "correlation": "汇总日志按轮次；单条调用可用 ops.llm_calls.request_id 对平台日志",
+      "redaction": "不记录 key、token_name、日志 content、用户名/IP；只记计数、key_slot、错误码",
+      "alerting": "不新增告警；看板「成本已知占比」与 Railway 日志",
+      "verification": [
+        "backend typecheck、relay/cost 相关测试、pnpm lint:complexity、pnpm run lint:backend-logging",
+        "用 12-09 实拉的平台日志与库行离线跑判定",
+        "上线后查 llm.apipaths_call_costs_done 与生产库 cost_source 分布"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "纯后端成本对账，用户可见功能不变"
+    }
+  }
+}

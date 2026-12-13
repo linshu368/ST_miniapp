@@ -1,5 +1,6 @@
 import type { CommandSpec } from '../command';
 import { accountCommands } from './account';
+import { characterEliminationCommands } from './character-elimination';
 import { characterCommands } from './characters';
 import { configCommands } from './config';
 import { contentCommands } from './content';
@@ -12,6 +13,7 @@ export const COMMANDS: CommandSpec[] = [
   ...accountCommands,
   ...configCommands,
   ...characterCommands,
+  ...characterEliminationCommands,
   ...contentCommands,
   ...toolCommands,
   ...freeZoneCommands,

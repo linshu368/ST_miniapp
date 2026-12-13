@@ -62,6 +62,19 @@ export function clearSurplusReasoningRejections(): void {
 }
 
 /**
+ * 不管用户开关、一律按「关」发思考强度的模型（Surplus 模型 id）。
+ * 2026-12-09 实测 zai 上的 glm-5.3：思考只有开 / 关两档。medium 被 Surplus 改写成 high，先想
+ * 3400～4000+ token，正文 52～84 秒才出来，长篇回复会撞上单轮 110 秒上限被切断、救不回来
+ * （过去 24h 超过 100 秒的调用全是 high）；none / low / 限思考预算都只想约 25 token，没有中间档。
+ */
+const SURPLUS_REASONING_FORCED_OFF = new Set(['glm-5.3']);
+
+/** 这次发给 Surplus 的思考开关：用户开关，被 SURPLUS_REASONING_FORCED_OFF 覆盖 */
+export function surplusThinkingEnabled(modelId: string, userEnabled: boolean): boolean {
+  return userEnabled && !SURPLUS_REASONING_FORCED_OFF.has(modelId);
+}
+
+/**
  * 深度思考开关 → Surplus 的思考强度（官方 Reasoning Controls：按 supported_parameters 选写法，
  * `reasoning` 是 `{ effort }` 对象，`reasoning_effort` 是顶层字符串；没声明的由 Surplus 自动去掉）。
  *

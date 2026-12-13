@@ -82,13 +82,13 @@ function CreatorInvitationView({ recommended }: { recommended: boolean }) {
           <p className="text-xs text-muted-foreground">他人使用消耗星尘</p>
           <p className="mt-1 text-primary">
             <strong className="text-2xl font-semibold tabular-nums">40%</strong>
-            <span className="ml-1 text-[11px]">专项星尘奖励</span>
+            <span className="ml-1 text-[11px]">星尘奖励</span>
           </p>
         </div>
         <div className="pl-4">
-          <p className="text-xs text-muted-foreground">使用自己的角色</p>
+          <p className="text-xs text-muted-foreground">公开后自己用</p>
           <p className="mt-1 text-primary">
-            <strong className="text-2xl font-semibold tabular-nums">8 折</strong>
+            <strong className="text-2xl font-semibold tabular-nums">6 折</strong>
             <span className="ml-1 text-[11px]">全部模型</span>
           </p>
         </div>

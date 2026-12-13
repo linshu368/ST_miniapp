@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 920" width="600" height="920">
+  <defs>
+    <filter id="sh" x="-8%" y="-8%" width="116%" height="120%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#7C3AED"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+    .h1 { font-size: 25px; font-weight: 800; fill: #0F172A; }
+    .sub { font-size: 16px; fill: #64748B; }
+    .h2 { font-size: 19px; font-weight: 700; fill: #0F172A; }
+    .body { font-size: 15.5px; fill: #475569; }
+    .bold { font-weight: 700; fill: #0F172A; }
+    .badge { font-size: 14px; font-weight: 700; }
+  </style>
+
+  <rect width="600" height="920" rx="22" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="2"/>
+  <text x="28" y="48" class="h1">角色卡试聊（作品调试）· 机制与边界</text>
+  <text x="28" y="76" class="sub">先私密保存即可免费试聊，边改边测，完全不影响大厅线上版本</text>
+
+  <!-- TOP CARD: 4-step Loop (2x2) -->
+  <rect x="24" y="98" width="552" height="394" rx="18" fill="#FFFFFF" stroke="#C4B5FD" stroke-width="1.8" filter="url(#sh)"/>
+  <rect x="44" y="116" width="142" height="28" rx="14" fill="#F5F3FF"/>
+  <text x="115" y="135" text-anchor="middle" class="badge" fill="#6D28D9">边改边测循环</text>
+  <text x="198" y="137" class="h2">4 步把角色卡调到极致</text>
+
+  <!-- 1 -->
+  <rect x="44" y="158" width="242" height="142" rx="14" fill="#EEF2FF" stroke="#C7D2FE"/>
+  <text x="58" y="186" font-size="17" font-weight="800" fill="#4338CA">1. 编辑页写设定</text>
+  <text x="58" y="216" class="body">• 新卡先私密保存一次</text>
+  <text x="58" y="242" class="body">• 填了「开场白+背景」</text>
+  <text x="58" y="266" class="body">  就能点顶部「试聊」</text>
+
+  <line x1="290" y1="229" x2="310" y2="229" stroke="#7C3AED" stroke-width="2.5" marker-end="url(#arr)"/>
+
+  <!-- 2 -->
+  <rect x="314" y="158" width="242" height="142" rx="14" fill="#ECFDF5" stroke="#A7F3D0"/>
+  <text x="328" y="186" font-size="17" font-weight="800" fill="#047857">2. 0 星尘免费试</text>
+  <text x="328" y="216" class="body">• 只开在架畅聊模型</text>
+  <text x="328" y="242" class="body">• 不看VIP，不占每日次数</text>
+  <text x="328" y="266" class="body">• 状态栏更新全免费</text>
+
+  <line x1="435" y1="304" x2="435" y2="326" stroke="#7C3AED" stroke-width="2.5" marker-end="url(#arr)"/>
+
+  <!-- 3 -->
+  <rect x="314" y="330" width="242" height="144" rx="14" fill="#FFFBEB" stroke="#FDE68A"/>
+  <text x="328" y="358" font-size="17" font-weight="800" fill="#B45309">3. 每段最多 8 轮</text>
+  <text x="328" y="388" class="body">• 作者发 8 次 = 满 8 轮</text>
+  <text x="328" y="414" class="body">• <tspan class="bold">重写不算</tspan>新轮数</text>
+  <text x="328" y="440" class="body">• 满 8 轮可清空或删轮</text>
+  <text x="328" y="462" font-size="14" fill="#B45309">  （清空/删轮 4 秒可撤销）</text>
+
+  <line x1="310" y1="402" x2="290" y2="402" stroke="#7C3AED" stroke-width="2.5" marker-end="url(#arr)"/>
+
+  <!-- 4 -->
+  <rect x="44" y="330" width="242" height="144" rx="14" fill="#F5F3FF" stroke="#DDD6FE"/>
+  <text x="58" y="358" font-size="17" font-weight="800" fill="#6D28D9">4. 热改立刻再测</text>
+  <text x="58" y="388" class="body">• 改了不保存也能直接试</text>
+  <text x="58" y="414" class="body">• 回试聊自动提示选：</text>
+  <text x="58" y="440" class="body">  「从头再聊」或「接着聊」</text>
+  <text x="58" y="462" font-size="14" fill="#6D28D9">  （大厅线上版丝毫不受影响）</text>
+
+  <line x1="165" y1="326" x2="165" y2="304" stroke="#7C3AED" stroke-width="2.5" marker-end="url(#arr)"/>
+
+  <!-- BOTTOM CARD: IN vs OUT -->
+  <rect x="24" y="510" width="552" height="388" rx="18" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5" filter="url(#sh)"/>
+  <text x="44" y="544" class="h2">试聊带什么 / 刻意去掉什么？</text>
+  <text x="44" y="568" font-size="14.5" fill="#64748B">目的：100% 模拟「新玩家第一次点进你的卡」的纯净体验</text>
+
+  <rect x="44" y="584" width="512" height="136" rx="14" fill="#ECFDF5" stroke="#A7F3D0"/>
+  <text x="60" y="612" class="badge" fill="#047857">✅ 试聊里保留的功能</text>
+  <text x="60" y="640" class="body">• 切换在架畅聊模型、深度思考、可选项与记忆栏</text>
+  <text x="60" y="666" class="body">• 状态栏面板（用卡上最新定义，更新标「试聊免费」）</text>
+  <text x="60" y="692" class="body">• 独立「自定义」偏好（标「仅试聊」，可一键恢复成平时的）</text>
+  <text x="60" y="712" font-size="14" fill="#047857">• 编辑消息 / 重写 / 删除单轮 / 清空重来</text>
+
+  <rect x="44" y="734" width="512" height="148" rx="14" fill="#FFF1F2" stroke="#FECDD3"/>
+  <text x="60" y="762" class="badge" fill="#BE123C">❌ 刻意去掉与完全隔离的内容</text>
+  <text x="60" y="790" class="body">• <tspan class="bold">不带工具箱人设与补充设定</tspan>（防只靠作者私设才好玩）</text>
+  <text x="60" y="816" class="body">• 无付费模型、无语音、无分叉、无多段对话、无收藏点赞</text>
+  <text x="60" y="842" class="body">• <tspan class="bold">完全隔离</tspan>：不进对话列表、不计热度/创作数据/40%奖励、</text>
+  <text x="60" y="866" class="body">  不写长期记忆、不占每日畅聊额度（每张卡只留最近 1 段）</text>
+</svg>

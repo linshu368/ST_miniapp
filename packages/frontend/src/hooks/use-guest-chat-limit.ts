@@ -62,6 +62,9 @@ export const UNACCEPTED_TURN_CODES = new Set([
   'regenerate_not_allowed',
   'guest_turn_limit',
   'guest_chat_unavailable',
+  'creator_test_round_limit',
+  'creator_test_unavailable',
+  'creator_test_not_allowed',
 ]);
 
 /**

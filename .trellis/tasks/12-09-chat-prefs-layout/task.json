@@ -1,0 +1,164 @@
+{
+  "id": "chat-prefs-layout",
+  "name": "chat-prefs-layout",
+  "title": "对话页「自定义」抽屉重排与自己加的回复风格",
+  "description": "回复偏好抽屉改名「自定义」并按老用户使用率重排（丙方案），回复风格开放用户自己加标签（最多 5 个，具体要求喂给模型），新设备前两次自动展开风格说明",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": "frontend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-09",
+  "completedAt": null,
+  "branch": "codex/chat-prefs-layout",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": ["frontend.business.conversation-ui", "backend.business.conversation-generation"]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": [
+        "聊天页 /chat/[characterId]（TG 与 Web）：输入框上方「自定义」抽屉重排；抽屉打开后才渲染，不在首屏关键路径"
+      ],
+      "apis": [
+        "GET /api/v1/generation-config：并行多查一张表（按 user_id 部分索引）",
+        "POST/PATCH/DELETE /api/v1/custom-reply-styles（新）",
+        "每轮生成准备阶段 readGenerationConfig：与偏好查询并行多一条索引查询，不增加串行等待"
+      ],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 2500
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 2500
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 1000
+      },
+      "measurement": {
+        "source": "Sentry 聊天页现有页面加载口径；generation-config 与新路由看 Railway HTTP 终态 duration_ms；当前无可直接取的分端基线，记 null，不补零",
+        "window": "发布后 24 小时对比发布前后聊天页 P95、generation-config 与新路由 P95、每轮首字 P95（st 首字看板）；人工在 TG 安卓与 iOS 真机打开抽屉检查"
+      },
+      "notes": "抽屉内容只在打开时渲染；新增查询与既有偏好查询 Promise.all 并行，走同一直连；不加 backdrop-blur，动效只动 transform/opacity；接口目标 1 秒内且首字 P95 不劣化"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "POST/PATCH/DELETE /api/v1/custom-reply-styles",
+        "GET /api/v1/generation-config 返回自己加的标签",
+        "每轮生成把开着的自己加的标签拼进用户手写要求"
+      ],
+      "integration_points": [
+        "复用 platform/observability/http.ts 的 HTTP 终态",
+        "路由内用 request.log 记业务事件与写入失败（沿用 conversation.config.update_failed 的写法）",
+        "features/conversations/generate.ts 的 conversation.instruction_slots.resolved 增加计数字段"
+      ],
+      "events": [
+        {
+          "event": "operation.terminal",
+          "operation": "http.request",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "interrupted"],
+          "fields": [
+            "http_status",
+            "public_error_code",
+            "duration_ms",
+            "request_id",
+            "trace_id",
+            "span_id"
+          ]
+        },
+        {
+          "event": "reply_style.custom.created",
+          "operation": "reply_style.custom.write",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": ["styleId", "instructionsLength", "enabled", "activeCount"]
+        },
+        {
+          "event": "reply_style.custom.updated",
+          "operation": "reply_style.custom.write",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": ["styleId", "instructionsLength", "enabled"]
+        },
+        {
+          "event": "reply_style.custom.deleted",
+          "operation": "reply_style.custom.write",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": ["styleId", "activeCount"]
+        },
+        {
+          "event": "reply_style.custom.write_failed",
+          "operation": "reply_style.custom.write",
+          "levels": ["warn", "error"],
+          "outcomes": ["rejected", "failed", "timed_out"],
+          "fields": ["error_code", "styleId", "err"]
+        },
+        {
+          "event": "conversation.instruction_slots.resolved",
+          "operation": "conversation.turn.prepare",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": [
+            "sessionId",
+            "turnIndex",
+            "revision",
+            "slotModes",
+            "driveMode",
+            "narrativePerson",
+            "customReplyStyles"
+          ]
+        }
+      ],
+      "failure_paths": [
+        "超过 5 个：数据库函数抛 user_reply_style_limit → 409 CONFLICT，记 write_failed(warn, rejected)",
+        "改/删不存在、非本人或已删的标签 → 404，不记 error",
+        "字段非法 → 400 既有契约",
+        "数据库超时 5 秒 → 500，记 write_failed(error, timed_out) 带 { err }；不重试，前端回滚并提示重试",
+        "每轮读取自己加的标签失败 → 与偏好读取同一 Promise.all，整轮按既有准备失败处理，不静默丢掉用户要求"
+      ],
+      "correlation": "复用请求 ALS 上下文（request_id/trace_id/span_id）；业务事件带 styleId 与既有 user 上下文；每轮日志沿用 sessionId/turnIndex/revision",
+      "redaction": "不记录标签名与具体要求原文（用户自由文本），只记长度、开关、数量与 id；原始错误只以 { err } 安全投影；不记录 token、initData",
+      "alerting": "不新增告警规则；HTTP 与既有日志告警默认关闭，投递失败不影响响应",
+      "verification": [
+        "pnpm --filter @miniapp/backend typecheck && pnpm --filter @miniapp/backend test",
+        "pnpm lint:backend-logging",
+        "上线后在 Railway 按 event=reply_style.custom.created 与 conversation.instruction_slots.resolved 的 customReplyStyles 核对一次，确认日志里没有标签内容"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": ["chat"],
+      "affected_features": ["chat.reply_preferences", "chat.custom_reply_styles"],
+      "identity_constraints": "登录用户（TG 与 Web）一致；Web 游客沿用现状：可看抽屉，写入偏好与自己加标签需要登录（新路由不声明 guestChat）",
+      "notes": "2026-12-09 用户确认两端一起改；交互稿选丙，改名「自定义」金色，按使用率排序，自己加标签用末尾虚线「＋」，具体要求必填且写得越详细越好"
+    }
+  }
+}

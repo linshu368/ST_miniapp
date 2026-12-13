@@ -48,10 +48,13 @@ export class StatusBarRepository {
   private readonly experience = getDomainDb('experience');
   private readonly core = getDomainDb('app_core');
 
-  async readSession(sessionId: string, userId: string): Promise<{ characterId: string } | null> {
+  async readSession(
+    sessionId: string,
+    userId: string
+  ): Promise<{ characterId: string; creatorTest: boolean } | null> {
     const { data, error } = await this.experience
       .from('chat_sessions')
-      .select('character_id')
+      .select('character_id,creator_test')
       .eq('id', sessionId)
       .eq('user_id', userId)
       .is('deleted_at', null)
@@ -59,7 +62,7 @@ export class StatusBarRepository {
       .maybeSingle();
     if (error) throw new Error(`读取会话失败：${error.message}`, { cause: error });
     return isRecord(data) && typeof data.character_id === 'string'
-      ? { characterId: data.character_id }
+      ? { characterId: data.character_id, creatorTest: data.creator_test === true }
       : null;
   }
 

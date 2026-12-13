@@ -102,7 +102,7 @@ export default async function adminSupabaseProxyRoutes(app: FastifyInstance) {
 }
 
 function registerInvitePoster(app: FastifyInstance): void {
-  // @frontend-ready: true —— admin 素材编辑器上传邀请海报，返回 public URL 由运营写进 poster_url
+  // admin 素材编辑器上传邀请海报，返回 public URL 由运营写进 poster_url
   app.post(
     '/api/admin/invite-poster',
     // base64 使体积膨胀约 1/3，为 10 MB 原图留足请求体余量
@@ -146,7 +146,7 @@ function registerInvitePoster(app: FastifyInstance): void {
 }
 
 function registerCharacterAsset(app: FastifyInstance): void {
-  // @frontend-ready: true —— admin 角色卡头像上传
+  // admin 角色卡头像上传
   app.post(
     '/api/admin/character-assets/:characterId',
     { bodyLimit: 8 * 1024 * 1024 },
@@ -204,7 +204,7 @@ function registerCharacterAsset(app: FastifyInstance): void {
 }
 
 function registerSupabaseProxy(app: FastifyInstance): void {
-  // @frontend-ready: true —— admin 前端的 Supabase 请求统一代理
+  // admin 前端的 Supabase 请求统一代理
   app.all('/api/admin/supabase/*', async (request, reply) => {
     if (!config.supabase.url) {
       return reply

@@ -18,6 +18,8 @@ import {
   readPaymentOpenMeta,
 } from '@/lib/payment/open-storage';
 import { reopenStoredPayment } from '@/lib/payment/open-created-payment';
+import { closeAndroidInAppPayment } from '@/lib/native/capacitor-bridge';
+import { isAndroidNativeHost } from '@/lib/policy/runtime-surface';
 import {
   formatCountdown,
   formatNumber,
@@ -36,6 +38,7 @@ export default function PaymentPendingPage() {
   const orderId = params?.orderId ? decodeURIComponent(params.orderId) : undefined;
   const search = useSearchParams();
   const paymentStarted = search?.get('payment_started') === '1';
+  const paymentReturned = search?.get('payment') === 'returned';
   const returnToFromQuery = safePaymentReturnTo(search?.get('returnTo') ?? null);
   const [storedReturnTo, setStoredReturnTo] = useState<string | null>(null);
   const [canReopenPayment, setCanReopenPayment] = useState(false);
@@ -91,6 +94,14 @@ export default function PaymentPendingPage() {
       setCongratsFired(true);
     }
   }, [order?.status, congratsFired, notification]);
+
+  useAndroidCompletedReturn({
+    completed: order?.status === 'completed',
+    paymentStarted,
+    paymentReturned,
+    returnTo,
+    router,
+  });
 
   useEffect(() => {
     if (order?.status !== 'completed') return;
@@ -176,6 +187,32 @@ export default function PaymentPendingPage() {
       </div>
     </Screen>
   );
+}
+
+function useAndroidCompletedReturn(input: {
+  completed: boolean;
+  paymentStarted: boolean;
+  paymentReturned: boolean;
+  returnTo: string | null;
+  router: ReturnType<typeof useRouter>;
+}) {
+  const { completed, paymentStarted, paymentReturned, returnTo, router } = input;
+  useEffect(() => {
+    if (!completed || !isAndroidNativeHost()) return;
+    void closeAndroidInAppPayment();
+    // 仅在本次支付流程中刚完成支付时自动回到原页面，避免从历史订单列表点进旧单时误跳走。
+    if (!paymentStarted && !paymentReturned) return;
+    const timer = window.setTimeout(() => {
+      if (returnTo) {
+        router.replace(returnTo);
+      } else if (paymentStarted) {
+        router.back();
+      } else {
+        router.replace('/characters');
+      }
+    }, 1_200);
+    return () => window.clearTimeout(timer);
+  }, [completed, paymentReturned, paymentStarted, returnTo, router]);
 }
 
 function Screen({ children }: { children: React.ReactNode }) {

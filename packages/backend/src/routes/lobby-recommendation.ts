@@ -16,7 +16,7 @@ import {
 
 export default async function lobbyRecommendationRoutes(app: FastifyInstance) {
   const options = { preHandler: [requireProductAuth] };
-  // @frontend-ready: true — authenticated order IDs are projected onto the existing public catalog.
+  // authenticated order IDs are projected onto the existing public catalog.
   app.post('/api/characters/recommendation', options, async (request, reply) => {
     reply.header('Cache-Control', 'private, no-store');
     if (!request.user) return reply.code(401).send(fail('UNAUTHORIZED', '请重新打开小程序'));
@@ -66,7 +66,7 @@ export default async function lobbyRecommendationRoutes(app: FastifyInstance) {
       return reply.code(503).send(fail('SERVICE_UNAVAILABLE', '暂时没换成功，原来的推荐还在'));
     }
   });
-  // @frontend-ready: true — one bounded batch, never one HTTP request per character card.
+  // one bounded batch, never one HTTP request per character card.
   app.post('/api/characters/recommendation/exposures', options, async (request, reply) => {
     reply.header('Cache-Control', 'private, no-store');
     if (!request.user) return reply.code(401).send(fail('UNAUTHORIZED', '请重新打开小程序'));

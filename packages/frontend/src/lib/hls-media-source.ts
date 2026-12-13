@@ -1,69 +1,36 @@
-import type { DramaPlaybackEngine } from '@miniapp/shared';
-import type HlsPlayer from 'hls.js';
-import type { MediaAttachedData, PlaylistLoaderConstructor } from 'hls.js';
-import type { HlsEvents } from '@/lib/perf/drama-hls';
-import { createInlinePlaylistLoader } from '@/lib/drama-inline-manifest-loader';
-import { createHlsSeekPlanner, restartStalledAudioOnSeek } from '@/lib/drama-hls-seek';
-const owners = new WeakMap<HTMLVideoElement, string>();
-/** 只有开启 planSeeks 的 hls.js 播放器登记快进规划；原生路径没有分片信息，原值返回。 */
-const seekPlanners = new WeakMap<HTMLVideoElement, (target: number) => number>();
+import { createInlinePlaylistLoader } from '@/lib/hls-inline-manifest-loader';
+
 export interface MediaPlayback {
   format?: 'hls' | 'mp4';
   play_url: string | null;
   inline_manifest?: string;
 }
 export interface HlsMediaSourceOptions {
+  /** 续播秒数：写入 hls.js 的 startPosition，第一片直接请求目标分片。 */
   startPosition?: number;
-  onEngine?: (engine: DramaPlaybackEngine) => void;
+  /** 苹果设备默认走原生 HLS；支持 ManagedMediaSource 的新系统可强制用 hls.js 保留完整码率阶梯。 */
   forceHlsOnApple?: boolean;
-  restartSeekAudio?: boolean;
-  /** 用户快进提交前经 `prepareHlsSeek` 吸附落点并临时降档（见 `createHlsSeekPlanner`）。 */
-  planSeeks?: boolean;
-  /** 仅在真正创建 hls.js 时调用。短剧用来挂预取 loader，并在实例创建后绑定用量。 */
-  prepareHls?: (source: string) => {
-    pLoader?: PlaylistLoaderConstructor;
-    onCreated?: (hls: HlsPlayer) => void;
-  };
 }
 function isAppleWebKit() {
   return typeof navigator !== 'undefined' && /iPad|iPhone|iPod|Macintosh/.test(navigator.userAgent);
 }
-function hlsEngineFromMediaSource(
-  mediaSource: MediaAttachedData['mediaSource']
-): DramaPlaybackEngine {
-  const MMS = (window as unknown as { ManagedMediaSource?: unknown }).ManagedMediaSource;
-  return typeof MMS === 'function' && mediaSource instanceof (MMS as new () => unknown)
-    ? 'hlsjs_mms'
-    : 'hlsjs_mse';
-}
 
-export function ownsHlsMediaSource(video: HTMLVideoElement, source: string): boolean {
-  return (video.currentSrc || video.src) === source || owners.get(video) === source;
-}
-
-/** 用户提交快进前调用，返回实际定位时间；观察、定位、进度保存都用返回值。 */
-export function prepareHlsSeek(video: HTMLVideoElement, seconds: number): number {
-  return seekPlanners.get(video)?.(seconds) ?? seconds;
-}
-
+/** 把 HLS（或 mp4）挂到 video 上：苹果原生能播就走原生，否则按需加载 hls.js。返回释放函数。 */
 export function loadHlsMediaSource(
   video: HTMLVideoElement,
   playback: MediaPlayback,
   ready: () => void,
   failed: () => void,
-  onHls?: (hls: HlsPlayer, events: HlsEvents) => void,
   options?: HlsMediaSourceOptions
 ) {
   const source = playback.play_url!;
   let disposed = false;
   let destroy: (() => void) | undefined;
-  owners.set(video, source);
   const native = Boolean(video.canPlayType('application/vnd.apple.mpegurl'));
   const useNative =
     playback.format !== 'hls' || (native && isAppleWebKit() && !options?.forceHlsOnApple);
   if (useNative) {
     video.src = source;
-    options?.onEngine?.(playback.format !== 'hls' ? 'native_file' : 'native_hls');
     ready();
   } else {
     void import('hls.js')
@@ -73,18 +40,14 @@ export function loadHlsMediaSource(
           // 没有 MSE 时才退回原生播放器（如部分旧 WebView）。
           if (native) {
             video.src = source;
-            options?.onEngine?.('native_hls');
             ready();
           } else failed();
           return;
         }
-        // prepareHls 优先（短剧预取子清单）；否则内联主清单跳过这一次请求，子清单和分片仍走网络。
-        const prepared = options?.prepareHls?.(source);
-        const pLoader =
-          prepared?.pLoader ??
-          (playback.inline_manifest
-            ? createInlinePlaylistLoader(source, playback.inline_manifest)
-            : undefined);
+        // 内联主清单跳过这一次请求，子清单和分片仍走网络。
+        const pLoader = playback.inline_manifest
+          ? createInlinePlaylistLoader(source, playback.inline_manifest)
+          : undefined;
         const hls = new Hls({
           manifestLoadingTimeOut: 10000,
           fragLoadingTimeOut: 15000,
@@ -94,37 +57,12 @@ export function loadHlsMediaSource(
           startPosition: options?.startPosition ?? -1,
           ...(pLoader ? { pLoader } : {}),
         });
-        prepared?.onCreated?.(hls);
-        const stopSeekRestart = options?.restartSeekAudio
-          ? restartStalledAudioOnSeek(hls, Hls.Events, video)
-          : () => undefined;
-        const seekPlanner = options?.planSeeks
-          ? createHlsSeekPlanner(hls, Hls.Events, video)
-          : undefined;
-        if (seekPlanner) seekPlanners.set(video, seekPlanner.plan);
-        destroy = () => {
-          stopSeekRestart();
-          seekPlanner?.stop();
-          if (seekPlanner && seekPlanners.get(video) === seekPlanner.plan)
-            seekPlanners.delete(video);
-          hls.destroy();
-        };
-        try {
-          // 必须在 loadSource 之前订阅，否则会漏掉主清单的加载统计。
-          onHls?.(hls, Hls.Events);
-        } catch {
-          /* 诊断不能影响播放 */
-        }
+        destroy = () => hls.destroy();
         hls.on(Hls.Events.ERROR, (_event, data) => {
           if (data.fatal && !disposed) failed();
         });
-        hls.on(Hls.Events.MEDIA_ATTACHED, (_event, data) => {
+        hls.on(Hls.Events.MEDIA_ATTACHED, () => {
           if (disposed) return;
-          try {
-            options?.onEngine?.(hlsEngineFromMediaSource(data.mediaSource));
-          } catch {
-            /* 诊断不能影响播放 */
-          }
           hls.loadSource(source);
           ready();
         });
@@ -136,7 +74,6 @@ export function loadHlsMediaSource(
   }
   return () => {
     disposed = true;
-    if (owners.get(video) === source) owners.delete(video);
     destroy?.();
   };
 }

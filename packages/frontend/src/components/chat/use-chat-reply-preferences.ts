@@ -7,7 +7,7 @@ import {
 } from '@/lib/api/generation-config';
 import { useChatEnrichReady } from './chat-entry-readiness';
 import { isInstructionSlotEnabled } from './chat-generation-settings-state';
-import { claimReplyPreferenceGuide } from './reply-preference-display';
+import { claimReplyPreferenceGuide, initReplyStyleExplainAuto } from './reply-preference-display';
 import { useUserProfileStore } from '@/stores/user-profile-store';
 import { usePullDownToClose } from './use-pull-down-close';
 export const MAX_CUSTOM_INSTRUCTIONS = 500;
@@ -69,7 +69,10 @@ function useReplyPreferenceState() {
   useEffect(() => {
     if (guideClaimed.current) return;
     guideClaimed.current = true;
-    setGuideVisible(claimReplyPreferenceGuide());
+    const firstVisit = claimReplyPreferenceGuide();
+    setGuideVisible(firstVisit);
+    // 领引导的结果顺带区分新旧设备：只有新设备前两次打开「自定义」时自动展开回复风格说明
+    initReplyStyleExplainAuto(firstVisit);
   }, []);
 
   useEffect(() => {

@@ -14,12 +14,13 @@ import {
   type CharacterDetail,
   type ChatMessage,
   type ChatSession,
-  type DramaDetail,
   type GetPaymentPlansData,
   type GetVoiceConfigData,
   type GetWalletBalanceData,
   type ImagePlazaConversation,
 } from '@miniapp/shared';
+import { BIO_LINK_SCENARIOS } from './bio-link.js';
+import { CREATOR_TEST_IDS, CREATOR_TEST_SCENARIOS } from './creator-test-chat.js';
 import { FREE_ZONE_SCENARIOS } from './free-zone.js';
 import { MEMORY_PANEL_SCENARIOS } from './memory-panel.js';
 import { MESSAGE_CENTER_SCENARIOS } from './message-center.js';
@@ -78,7 +79,7 @@ export const scenarios = {
   },
   'spending-video': {
     label: '视频消费与退款明细',
-    description: '同一虚构任务的预扣和原路退回，核对正负号、通用/专项与只读余额',
+    description: '同一虚构任务的预扣和原路退回，核对正负号与只读余额',
     path: '/profile/spending',
   },
   'image-masonry': {
@@ -199,7 +200,7 @@ export const scenarios = {
   },
   'vip-mixed': {
     label: 'VIP混合奖励',
-    description: '120专项＋30通用签到，月卡2000专项＋1000通用',
+    description: '签到与月卡赠送各按两项配置（120＋30、2000＋1000），页面合并显示',
     path: '/profile',
   },
   vip: { label: '已开通 VIP', description: '会员身份、每日 150 星尘、续费入口', path: '/profile' },
@@ -234,26 +235,6 @@ export const scenarios = {
     description: '点赞和收藏失败恢复、评论丢响应后的草稿与幂等重试',
     path: '/characters',
   },
-  dramas: {
-    label: '短剧体验',
-    description: '沉浸刷剧、收藏、点赞、评论、选集和本设备续看',
-    path: '/watch',
-  },
-  'drama-interaction-error': {
-    label: '短剧互动失败',
-    description: '点赞失败恢复、评论草稿保留、重试不重复',
-    path: '/watch',
-  },
-  'drama-list-error': {
-    label: '短剧列表失败',
-    description: '目录读取失败与重试入口',
-    path: '/dramas',
-  },
-  'drama-play-error': {
-    label: '短剧播放失败',
-    description: '视频地址失败，保留重试和换剧',
-    path: '/dramas',
-  },
   checked: { label: '今日已签到', description: '已领取状态及会员引导', path: '/profile' },
   'checkin-error': { label: '签到失败', description: '失败反馈与再次操作', path: '/profile' },
   'vip-error': { label: '权益暂不可读', description: '不展示未经确认的会员收益', path: '/profile' },
@@ -273,6 +254,7 @@ export const scenarios = {
     description: '累计 50 轮，对话页弹出 VIP 月卡礼券；主按钮进入 VIP 支付页',
     path: '/chats',
   },
+  ...BIO_LINK_SCENARIOS,
   'community-joined': {
     label: '社群奖励已领取',
     description: '官方社群入口隐藏',
@@ -313,6 +295,14 @@ export const scenarios = {
   'free-zone-vip-offer': { ...FREE_ZONE_SCENARIOS['free-zone-vip-offer'], path: '/profile' },
   'free-zone-vip-member': { ...FREE_ZONE_SCENARIOS['free-zone-vip-member'], path: '/profile' },
   messages: { ...MESSAGE_CENTER_SCENARIOS.messages, path: '/profile/messages' },
+  'creator-test': {
+    ...CREATOR_TEST_SCENARIOS['creator-test'],
+    path: `/creation/characters/${CREATOR_TEST_IDS.card}/edit`,
+  },
+  'creator-test-full': {
+    ...CREATOR_TEST_SCENARIOS['creator-test-full'],
+    path: `/chat/${CREATOR_TEST_IDS.card}/test`,
+  },
   novels: { ...NOVEL_SCENARIOS.novels, path: '/novels' },
   'novels-paywall': { ...NOVEL_SCENARIOS['novels-paywall'], path: '/novels' },
   'novels-error': { ...NOVEL_SCENARIOS['novels-error'], path: '/novels' },
@@ -459,63 +449,6 @@ export function makeChatSessionSamples(base: ChatSession): ChatSession[] {
 
 export function makeData(api: string, characterCount = 18) {
   const now = stamp();
-  const dramas: DramaDetail[] = (
-    [
-      ['雾城来信', '悬疑'],
-      ['长安月未央', '古风'],
-      ['星期五的告白', '恋爱'],
-      ['星海之外', '科幻'],
-      ['今天也要笑', '喜剧'],
-      ['山间有晴', '治愈'],
-      ['回到昨天的便利店', '脑洞'],
-      ['借你一场夏天', '恋爱'],
-      ['无人到站', '悬疑'],
-      ['晚风不迟', '治愈'],
-      ['她的第七封信', '古风'],
-      ['时光旅人', '科幻'],
-    ] as const
-  ).map(([title, category], index) => ({
-    id: `60000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
-    title,
-    tags:
-      index === 0
-        ? ['悬疑', '剧情反转', '双向试探', '久别重逢', '身份谜团', '层层揭开真相']
-        : index === 1
-          ? ['古风', '宫廷故事', '克制心动', '棋逢对手', '暗藏心事']
-          : index === 2
-            ? ['恋爱', '双向暗恋', '青春校园', '甜蜜日常']
-            : index === 3
-              ? [
-                  '科幻',
-                  '跨越星海寻找失落的记忆',
-                  '时空交错',
-                  '未知文明',
-                  '命运重逢',
-                  '星际冒险',
-                  '温柔守护',
-                  '寻找答案',
-                ]
-              : index === 9
-                ? []
-                : [category, index % 2 ? '温暖故事' : '剧情反转'],
-    description: `${title}：一次意外的相遇，让平静的生活有了新的方向。本地预览示例，用于体验列表、播放、选集和返回。`,
-    cover_url: `${api}/assets/scene.svg?tone=${index % 3}`,
-    first_published_at: new Date(Date.UTC(2026, 9, 27 - index)).toISOString(),
-    // 保留前几部短素材，最后一部覆盖窄屏长选集与跨分组定位。
-    episode_count: index === 4 ? 1 : index === 11 ? 66 : 8 + index,
-    duration_seconds: index === 4 ? 5 : null,
-    videos: Array.from(
-      { length: index === 4 ? 1 : index === 11 ? 66 : 8 + index },
-      (_, episode) => ({
-        id: `70000000-0000-4000-8000-${String(index * 100 + episode + 1).padStart(12, '0')}`,
-        title: `第 ${episode + 1} 集`,
-        tags: [],
-        description: '',
-        episode: String(episode + 1),
-        playable: true,
-      })
-    ),
-  }));
   const characters: CharacterDetail[] = Array.from({ length: characterCount }, (_, index) => ({
     id:
       index === 0
@@ -920,7 +853,6 @@ export function makeData(api: string, characterCount = 18) {
     updated_at: now,
   };
   return {
-    dramas,
     characters,
     sessions: [session],
     messages,

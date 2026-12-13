@@ -45,6 +45,13 @@ describe('PaymentChannelsConfigSchema', () => {
         default_payment_type: 'wxpay',
       }).success
     ).toBe(false);
+    expect(
+      PaymentChannelsConfigSchema.safeParse({
+        alipay_enabled: false,
+        wxpay_enabled: false,
+        default_payment_type: 'alipay',
+      }).success
+    ).toBe(true);
   });
 
   it('normalizes a legacy plan array to the alipay-only entry policy', () => {

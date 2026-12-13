@@ -18,15 +18,7 @@ import { RECHARGE_PAGE_DISPLAY, type CreatePaymentOrderData } from '@miniapp/sha
 import { AlipayIcon, WeChatPayIcon } from '@/components/icons';
 import { VipEntryCard } from '@/components/vip/vip-entry-card';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { InsufficientCreditsDialog } from '@/components/payment/insufficient-credits-dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 
 import { cn } from '@/lib/utils';
@@ -330,7 +322,7 @@ function RechargePageContent() {
           )}
           {!isLoading && !isError && plans.some((plan) => plan.bonus_credits > 0) ? (
             <p className="mt-3 text-[10px] leading-5 text-muted-foreground dark:text-[#a99b9b]">
-              赠送已含在到账数内，可用于轻量模型对话。
+              赠送已含在到账数内。
             </p>
           ) : null}
         </section>
@@ -390,7 +382,7 @@ function RechargePageContent() {
               onClick={goInviteCenter}
               className="inline-flex min-h-11 items-center gap-1 hover:text-primary dark:hover:text-[#e6d3b8]"
             >
-              邀请得星尘
+              邀请送畅聊
               <ChevronRight className="size-3" aria-hidden />
             </button>
           ) : null}
@@ -527,54 +519,11 @@ function RechargePageContent() {
           </Button>
         </div>
       </footer>
-      <Dialog
+      <InsufficientCreditsDialog
         open={showInsufficientCreditsNotice}
-        onOpenChange={(open) => {
-          if (open) return;
-          setNoticeDismissed(true);
-        }}
-      >
-        <DialogContent className="w-[calc(100%-2rem)] max-w-sm rounded-2xl border-border bg-popover text-popover-foreground">
-          <DialogHeader className="items-center text-center">
-            <div
-              className="mb-2 flex h-12 w-12 items-center justify-center rounded-full"
-              style={{
-                color: RECHARGE_PAGE_DISPLAY.balanceColor,
-                backgroundColor: `${RECHARGE_PAGE_DISPLAY.balanceColor}26`,
-              }}
-            >
-              <Sparkles className="h-6 w-6" aria-hidden />
-            </div>
-            <DialogTitle>星尘不足</DialogTitle>
-            <DialogDescription className="pt-1 leading-6 text-muted-foreground">
-              {data?.insufficient_credits_notice}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="flex-col gap-2 sm:flex-col sm:space-x-0">
-            <DialogClose asChild>
-              <Button
-                className="w-full rounded-xl font-bold text-primary-foreground"
-                style={{ backgroundColor: RECHARGE_PAGE_DISPLAY.buttonColor }}
-              >
-                选择套餐
-              </Button>
-            </DialogClose>
-            {inviteEntryEnabled ? (
-              <Button
-                variant="outline"
-                className="w-full rounded-xl border-rose/40 bg-transparent font-bold text-rose hover:bg-rose/10 hover:text-rose"
-                onClick={() => {
-                  // PRD：关闭当前提示并直接进入邀请中心
-                  setNoticeDismissed(true);
-                  goInviteCenter();
-                }}
-              >
-                邀请好友得星尘
-              </Button>
-            ) : null}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        notice={data?.insufficient_credits_notice}
+        onDismiss={() => setNoticeDismissed(true)}
+      />
     </main>
   );
 }

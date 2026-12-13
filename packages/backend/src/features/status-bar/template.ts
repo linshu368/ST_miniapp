@@ -47,16 +47,20 @@ export type EffectiveStatusBar = EffectiveBase &
 let repoInstance: StatusBarRepository | null = null;
 export const statusRepo = () => (repoInstance ??= new StatusBarRepository());
 
-/** 卡上有状态栏就显示（玩家改过的优先）；回复偏好里不再有状态栏开关。 */
+/**
+ * 卡上有状态栏就显示（玩家改过的优先）；回复偏好里不再有状态栏开关。
+ * 角色卡试聊只看卡上的（试聊快照里的）：作者自己当玩家时改过的那份不算数。
+ */
 export async function resolveEffectiveStatusBar(input: {
   userId: string;
   characterId: string;
   sessionId?: string;
+  creatorTest?: boolean;
 }): Promise<EffectiveStatusBar> {
   const repo = statusRepo();
   const [runtime, override] = await Promise.all([
     repo.readCharacterRuntime(input.characterId, input.userId, input.sessionId),
-    repo.readOverride(input.userId, input.characterId),
+    input.creatorTest ? null : repo.readOverride(input.userId, input.characterId),
   ]);
   const cardTemplate = parseUsableTemplate(runtime.statusBar);
   const player = parseUsableTemplate(override);

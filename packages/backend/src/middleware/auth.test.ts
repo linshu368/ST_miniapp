@@ -64,7 +64,7 @@ describe('Telegram authentication failure contracts', () => {
     vi.stubEnv('NODE_ENV', nodeEnv);
     vi.stubEnv('DEV_AUTH_BYPASS', '1');
     const app = Fastify();
-    // @frontend-ready: false — merge regression fixture only.
+    // merge regression fixture only.
     app.get('/protected', { preHandler: requireTelegramAuth }, async () => ({ success: true }));
     try {
       const response = await app.inject('/protected');
@@ -79,7 +79,7 @@ describe('Telegram authentication failure contracts', () => {
     vi.stubEnv('DEV_AUTH_BYPASS', '0');
     vi.stubEnv('MOCK_AUTH', '0');
     const app = Fastify();
-    // @frontend-ready: false — regression fixture only.
+    // regression fixture only.
     app.get('/protected', { preHandler: requireTelegramAuth }, async () => ({ success: true }));
     try {
       const missing = await app.inject('/protected');

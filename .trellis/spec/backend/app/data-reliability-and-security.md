@@ -1,10 +1,10 @@
 # Backend 数据、可靠性、安全与可观测性
 
-## 产品邮箱 OTP（2026-11-29 本地候选）
+## 产品邮箱 OTP
 
 code端点仅接收邮箱与register/recovery用途；邮箱先经shared规范化。注册发码创建随机密码的未验证产品Auth主体，已验证/保留/非产品身份不报伪成功；注册确认先核对受保护subject和signup OTP，再复用begin/finish_email_recovery栅栏更新最终密码。OTP失败无密码写入，更新未知保持栅栏，可确定密码拒绝释放栅栏但不恢复旧会话。signup/recovery共用有界hash邮箱60秒预占，跨副本由Auth smtp_max_frequency60保证；SMTP拒绝、限额和未知发送结果分开，未知不得立即重试。保留旧API及Admin/TG隔离，日志仅固定阶段/错误码/耗时/request与trace，不输出邮箱、密码、验证码或provider原文。无新增迁移。
 
-## 场景：11-27报告局部修复（本地候选，未部署）
+## 场景：11-27报告局部修复
 
 1. **范围**：公开目录的可选封面、客服未读GET期限、Prisma SQL错误安全投影；不改变私有编辑器、写消息或账务事实。
 2. **签名**：`GET /api/characters`复用`resolvePublicCharacterAvatarUrls(cards, log)`；`GET /api/support/unread`复用`proxyToCs`；`safeError(error)`增加可选`database_code`。
@@ -14,7 +14,7 @@ code端点仅接收邮箱与register/recovery用途；邮箱先经shared规范�
 6. **验证**：characters/covers、support-cs-proxy和真实Pino logger测试覆盖可选依赖失败、单次代理、写消息不重试、二次投影和敏感字段不输出；运行typecheck/日志门禁。生产延迟、SQL最终态另验。
 7. **错误/正确**：单封面不得拒绝整份已授权目录，应复用公开批量helper；未读失败不得伪造unread:false，应明确暂不可用。
 
-### G11生成配置与persona依赖（2026-11-27本地候选）
+### G11生成配置与persona依赖
 
 1. **范围**：`GET/PATCH /api/v1/generation-config`返回的配置读取；真实生成仍使用完整persona上下文。
 2. **签名**：`getGenerationConfig(userId)`只读配置；`getGenerationContext(userId, instructionPromise?)`保留config+displayName返回；同类私有`readGenerationConfig`复用偏好查询/归一化，不增加公开API。
@@ -24,19 +24,13 @@ code端点仅接收邮箱与register/recovery用途；邮箱先经shared规范�
 6. **验证**：扩已有MiniappUserSettingsRepository测试，断言资料读不发生/挂起不影响、只读无RPC/UPDATE、偏好和规则错误保留、完整context仍失败、传入规则快照不重复取；跑配置路由和生成consumer测试、backend typecheck/日志门禁。
 7. **错误/正确**：只需UserGenerationConfig时不委托完整getGenerationContext；完整生成不能为缩短等待绕过persona失败。实际生产延迟和失败仍按原Issue观察。
 
-2026-11-23 本地候选：付费聊天的普通余额读取不是并发保证；供应商dispatch前必须由既有admission事务原子预留。余额不足须识别精确SQL/固定RPC拒绝结果，永久失败零实扣并终结，不登记普通退避或在充值后追扣；未知P0001仍报错。结构/验证/发布边界见`docs/chat-sync-wallet-safety.md`。
+付费聊天的普通余额读取不是并发保证；供应商dispatch前必须由既有admission事务原子预留。余额不足须识别精确SQL/固定RPC拒绝结果，永久失败零实扣并终结，不登记普通退避或在充值后追扣；未知P0001仍报错。结构/验证/发布边界见`docs/chat-sync-wallet-safety.md`。
 
-## 聊天详情与后台恢复（2026-11-25，本地候选）
+## 聊天详情与后台恢复
 
 详情路由的 history 依赖只暴露 `listMessages`。受权历史保持实际 streaming 状态，以既有后台任务收口和客户端轮询推进终态。四种读取用途都不得在请求内等待、排队或异步发起恢复写入。原发送/重生成的同步准备仍由生成链路负责。恢复日志走 `chathistory_sync`，详情保留 page/opening 等实际阶段，不补 `recover_ms=0`。现有测试覆盖恢复不可用时授权用户仍可取历史、真分页错误和离页取消。发布前确认 worker 与过期索引可用，观测旧孤儿与积压；端到端说明见 `docs/chat-history-first-entry.md`。
 
-## 聊天详情与恢复（2026-11-23 历史记录）
-
-`conversation-detail`并行owner/显示名，再并行角色访问与原恢复；恢复完成即可取分页，但所有必需读取成功后才返回。8秒总等待预算覆盖identity至映射，已发出的共享读取/恢复写入不能假定已取消或回滚；禁止移除数据库幂等保护。stale streaming仅该来源取消24小时下限，最多50行且created_at/id稳定游标循环；覆盖、查询计划及容量未通过前保留GET同步恢复。
-
-真实Pino出口仅接收固定`history_page_kind/read_path/failed_stage/failure_kind/cancel_source/delivery_conflict_reason`与实际扁平阶段计时。普通entry 10%摘要，慢读/重试及失败全量；正常poll/refresh无额外摘要。仅明确归属的USER_STOP降低生成失败等级；数据库写失败即便同时取消仍为错误。PT409拒绝条件无证据记unknown，禁止盲目重试或猜测计费成功。日志副作用不得改变HTTP结果，说明见`docs/chat-history-first-entry.md`。
-
-## 剧情记忆压缩诊断与恢复契约（2026-11-20，本地候选）
+## 剧情记忆压缩诊断与恢复契约
 
 1. **Scope / Trigger**：剧情记忆后台调用及校验；变更前读取[运行说明](../../../../docs/story-memory-compression.md)。不把供应商HTTP200当作可提交记忆。
 2. **Signatures**：`compressStoryMemory` 的返回与 `StoryMemoryCompressError.diagnostics` 只增加可测标量；`compressionAttempt`统一产生阶段终态；`runStoryMemoryJob`的`onProgress`仅在commit确认后更新。日志/进度回调异常不得重发模型或改变结果。
@@ -46,7 +40,7 @@ code端点仅接收邮箱与register/recovery用途；邮箱先经shared规范�
 6. **Tests Required**：现有压缩/logger测试及专用transport/worker回归验证实际stdout、三条限制、字数口径、坏候选、取消、部分提交、按需领取、真实收尾和第三次失败告警。单元测试不得受本机`.env`影响而访问真实供应商；需隔离未mock的可选供应商密钥。
 7. **Wrong vs Correct**：Wrong仅断言调用点传了outputChars；Correct验证安全投影后的真实Pino JSON保留output_chars/validation_max_chars/over_limit_chars且无正文。回滚应用保留既有档案与CAS，不改历史迁移；TEST与生产retry_guard执行状态分别核验。
 
-## Scenario: 会话详情离页取消（2026-11-19，本地候选）
+## 会话详情离页取消
 
 1. **Scope / Trigger**：GET会话详情的传输关闭；不影响生成断连后的后台交付。
 2. **Signatures**：route的controller以唯一DOMException reason取消；readConversationPage保留caller signal和独立SDK期限。
@@ -120,11 +114,11 @@ HTTP 根级 `registerHttpObservation` 在 CORS/鉴权之前运行，使用回调
 - 关键流程记录阶段、耗时、状态/计数、安全幂等摘要、provider/request id；job 记录扫描/推进/失败数，禁止逐行高频 info。
 - 发布顺序：兼容 migration → backend producer → consumers → 清理旧字段。说明旧数据、灰度/停止条件、rollback 或 forward-fix。生产 migration 手动逐文件，先 test 验证 shape、RLS/权限、读写、锁/容量和回滚。
 
-### 运行时日志补充（2026-11-13，本地未部署）
+### 运行时日志补充
 
 定时任务用 runObservedJob 建独立上下文，由已有 observeBackgroundRun 提供真实终态；resolved void 不能推定成功。支付语义事件使用脱敏业务键，禁止原订单/用户/metadata 进入通知。
 
-Pino 标量白名单与 Sentry 各出口过滤原始内容；短剧诊断必须走 validatedDramaLog 的 shared schema 保留完整安全结构。生产代码禁止 console，离线 CLI stdout 是明确例外，CI 执行 lint:backend-logging。LOG_ALERTING_ENABLED 默认关闭；开启时第一条规则匹配即直接发送安全通知，4并发/2.5秒/无持久化无重试。内部通知故障事件不递归。完整配置与错误契约保留边界见 docs/backend-observability-runtime.md。
+Pino 标量白名单与 Sentry 各出口过滤原始内容；生产代码禁止 console，离线 CLI stdout 是明确例外，CI 执行 lint:backend-logging。LOG_ALERTING_ENABLED 默认关闭；开启时第一条规则匹配即直接发送安全通知，4并发/2.5秒/无持久化无重试。内部通知故障事件不递归。完整配置与错误契约保留边界见 docs/backend-observability-runtime.md。
 
 审计补充：Pino 子 logger 会重置绑定 formatter，必须在 onChild 重建安全绑定缓存，同时过滤后续 setBindings；升级 Pino 验证实际 JSON 输出。SDK 普通错误对象仅保留受控 code，foundation 再投影不能丢失有限 cause 链。数据库异常转换使用 `new Error(compatibleMessage, { cause: originalError })`，已映射业务错误也保留 cause，禁止只复制 message；捕获后返回响应的业务边界仍须记录 `{ err }`，不能依赖不会触发的 onError。无 event 的 warn/error/fatal 以固定 logger.warn/logger.error/logger.fatal 兜底，业务优先登记稳定 event；默认告警仍只匹配 error/fatal。告警保留 error_code/public_error_code 两个事实，error_codes 兼容匹配任一，public_error_codes 精确匹配公开码；关闭时仍不进行匹配或通知。HTTP 各完成回调共用等级判断，禁止首个回调遗漏 severity 后锁死错误等级。
 
@@ -132,11 +126,11 @@ Pino 标量白名单与 Sentry 各出口过滤原始内容；短剧诊断必须�
 
 每轮任务的结果/异常回调必须处于同一根上下文中，不能只包装 runPass 后在作用域外记录汇总。AST 按实际 setInterval 回调、sleep 轮询循环检查，不依赖 job/worker 文件名或同文件出现过任意 wrapper。新 scripts 默认检查，新增离线例外必须核对其人工 stdout 协议及运行时消费者；当前例外和具体语法边界见 `scripts/check-backend-logging.mjs`、`scripts/logging-boundary-checks.mjs` 与运行说明。
 
-## 场景：Railway 业务关联字段（2026-11-14）
+## 场景：Railway 业务关联字段
 
 ### 1. 范围与触发条件
 
-用户/会话/角色创作/短剧日志接入，以及修改 Pino 白名单、ALS、身份缓存或 Sentry 出口时适用；本地实现不代表线上已部署。
+用户/会话/角色创作日志接入，以及修改 Pino 白名单、ALS、身份缓存或 Sentry 出口时适用。
 
 ### 2. 签名
 
@@ -144,7 +138,7 @@ Pino 标量白名单与 Sentry 各出口过滤原始内容；短剧诊断必须�
 
 ### 3. 字段契约
 
-`user_id/session_id/character_id/creation_id/drama_id/video_id` 只接受 UUID 并规范为小写，legacy camelCase 输入统一为 snake_case。`telegram_user_id` 只由鉴权成功路径绑定为安全正整数字符串，不把 Telegram 数字混入 user_id。当前创作以角色卡为实体，creation_id=character_id；不要虚构 project_id。business_module 采用固定词表，与技术 module/operation 分开。HTTP 参数目标不等于 ownership 证明。
+`user_id/session_id/character_id/creation_id/novel_id/video_id` 只接受 UUID 并规范为小写，legacy camelCase 输入统一为 snake_case。`telegram_user_id` 只由鉴权成功路径绑定为安全正整数字符串，不把 Telegram 数字混入 user_id。当前创作以角色卡为实体，creation_id=character_id；不要虚构 project_id。business_module 采用固定词表，与技术 module/operation 分开。HTTP 参数目标不等于 ownership 证明。
 
 补充审计：影像创作的 `image_conversation_id`（兼容 legacy conversationId）与聊天 session_id 分开，`attempt_id/work_id/artifact_id/message_id/audio_id/image_id` 使用同样 UUID 投影和出口排除。路由映射同时识别 :id 与 :sessionId；getSession ownership 读取成功后补角色，而不是仅在空会话复用分支绑定。图片/影像/记忆 worker 逐实体克隆上下文，支付语义事件从已有可信事件取内部用户，群 webhook 验 secret 和身份后绑定，不增加查库。业务模块还覆盖 growth/community/support/wallet/vip/free_zone。
 
@@ -156,7 +150,7 @@ Pino 标量白名单与 Sentry 各出口过滤原始内容；短剧诊断必须�
 
 ### 5. 正常、基础与错误场景
 
-正常：按用户/会话找到 trace，再查 DB/provider 子 span。基础：短剧只需 Telegram 鉴权，不增加用户查库。错误：把用户 DTO 整体传 logger，或并行卡片处理共享一个可变对象。
+正常：按用户/会话找到 trace，再查 DB/provider 子 span。错误：把用户 DTO 整体传 logger，或并行卡片处理共享一个可变对象。
 
 ### 6. 必须验证
 
@@ -166,7 +160,7 @@ Pino 标量白名单与 Sentry 各出口过滤原始内容；短剧诊断必须�
 
 错误：只在 `resolveDbUserIdentity` 内绑定用户，等待同一 Promise 的其他请求丢身份。正确：`const user = await loadDbUserIdentity(tgUser); bindBusinessContext({ user_id: user.id });`。并行业务用 `withBusinessContext({ session_id }, () => run())`；日志白名单允许 ID 后仍应单独验证 Sentry beforeSendSpan，不仅验证 beforeSend。
 
-## Scenario: 文字回复取消与残留恢复
+## 文字回复取消与残留恢复
 
 ### 1. Scope / Trigger
 
@@ -204,7 +198,7 @@ Wrong：`controller.abort(); setGenerating(false)`，仍留下服务端 streamin
 
 Correct：绑定具体回复调用服务端取消，只有响应真实终态才清除本地占位；生成在计费前争抢没有取消标记的 streaming，取消先释放预留再收口。
 
-## Scenario: AI 回复后处理版本发布与消费
+## AI 回复后处理版本发布与消费
 
 ### 1. Scope / Trigger
 
@@ -251,7 +245,7 @@ Wrong：Backend 超时后传 `NULL` 开轮，或客户端拿 source 即时编译
 
 Correct：数据库开轮事务读取权威指针并绑定不可变 artifact 版本；消费者只读消息自身版本，任何不可用都退化为完整原文。
 
-## Scenario: OpenRouter 明细、计费恢复与原名字段
+## OpenRouter 明细、计费恢复与原名字段
 
 ### 1. Scope / Trigger
 
@@ -293,7 +287,7 @@ Wrong：`rows = detailRowsWithMissingMetadata` 后假设全部计费都会被修
 
 Correct：独立扫描 `pendingBilling + missingDetail + incompleteMetadata` 并按 parent 去重；诊断字段用有界 allowlist，业务金额/终态显式写主表。
 
-## Scenario: Provider 调用身份清退主表
+## Provider 调用身份清退主表
 
 ### 1. Scope / Trigger
 
@@ -331,37 +325,7 @@ Wrong：finalizeTurn 写 parent.llm_generation_id，detail 写失败靠主表补
 
 存图后结算 RPC 可能已提交但响应丢失；返回 error、Promise reject 或无法确认状态时不得直接删除成果，应保图并传递结果未知，不重发 Provider/扣费。仅明确余额不足等已确认未扣款分支允许清理。后续失败标记必须保留处理中状态条件，不能覆盖原子结算已落下的 ready。消费查询需同时覆盖 image_generation 与 image_plaza_generation，余额缓存应在新 ready 后失效，不能把202受理视作已扣款。虚拟回归只证明应用边界行为，不代替数据库事务或真实扣款验收。
 
-## 历史：首 token 阶段与总预算（2026-10-26，竞争策略见文末）
-
-### 1. Scope / Trigger
-
-自研会话发送/重生成，普通和思考模式都执行默认首发4秒、兜底2秒、用户总10秒。用户时长由客户端测量，后端独立从路由入口保护。
-
-### 2. Signatures
-
-`forwardWithFirstTokenFallback({timeoutMs,fallbackTimeoutMs,remainingFirstTokenMs,forward(...,onDispatch)})`；`FirstTokenDeadlineError(stage)`；现有 begin/report RPC 签名不变。
-
-### 3. Contracts
-
-型号等待由实际POST派发回调起计，路由/请求体准备另计；绝对阶段截止复核防止事件循环延迟让迟到token抢交付。总限优先，剩余不足缩短/跳过首发，`budget_skipped` 不填虚构派发/首字。新增nullable `fallback_timeout_ms/client_wait_finished_ms/server_timeout_stage`；旧行保持NULL，v1/v2和配置分组。原型号价格/权益一次结算。
-
-### 4. Validation & Error Matrix
-
-同型号不重复POST，仍执行首发上限；无公开思考同样切兜底。阶段失败返回 `primary_first_token_timeout/fallback_first_token_timeout`，总限为 `first_token_timeout`。安全释放/终态后发start身份再发error，支持真实客户端回报；未确认额度释放保持占用。阶段或总截止停止所有在途尝试。
-
-### 5. Good/Base/Bad Cases
-
-Good：前置1.5秒、首发4秒、切换0.1秒、兜底1秒，用户分布取实际显示约6.6秒而非4+1。Base：已开思考3秒可见，正文10秒仍可继续。Bad：为给兜底留2秒而暗中把用户总限延长。
-
-### 6. Tests Required
-
-既有fallback/execute/lifecycle测试覆盖实际POST起计、迟到计时器、总限优先、同型号、思考、一次计费/额度释放；PG17+PostgREST验证nullable兼容、身份与首次回报、ACL、配置、Grafana查询及2截断/1其他失败/1显示/1缺报对照。
-
-### 7. Wrong vs Correct
-
-Wrong：provider latency或后台写出视为用户看到，提前阶段失败漏出超时率。Correct：客户端可见结果是业务依据；时间截断率分子仅时间原因，分母为前台已知结果（显示+时间失败+其他上游失败）；缺报不算成功，另示覆盖率。
-
-## Scenario: 可见首 token 后才允许结算（2026-10-26）
+## 可见首 token 后才允许结算
 
 ### 1. Scope / Trigger
 
@@ -393,7 +357,7 @@ Wrong：先扣款再以用户投诉判断退款。Correct：未确认可见不�
 
 主动停止扩展（2026-10-26）：客户端明确reason，服务端策略位与取消CAS RPC裁决新手动停止user_cancelled和自动timeout；没有原价快照/未受理/预检拒绝不收费。手动停止先收口免费权益再终态解锁，钱包按日常后台结算/回捞，可选供应商统计由既有sync补，不阻塞停止。消费权益/扣费按原charge_id幂等；系统截止资格waived优先，历史取消不重价。仅客户端自称超时或省略字段不能选择免扣政策；stage=primary/fallback即使全局flag=false仍免扣。
 
-## 可恢复交付协议 v3（2026-10-27）
+## 可恢复交付协议 v3
 
 本节取代旧版“当前未可见→自动取消/免单”的运行规则。后端4秒首发、2秒兜底、10秒总首字预算仍由正式配置决定；模型在预算内选中有效首字后立即放行，意图/身份持久化与传输并行，结算前必须确认。断连写入返回false，不冒充客户端已收到；断连不终止生成。
 
@@ -405,47 +369,9 @@ recoverable_delivery仅新Backend显式启用；旧请求/终结账单不回填�
 
 唯一新增迁移20261027_recoverable_chat_delivery.sql：experience拥有策略/首字检查点，billing资格函数读取事实；analytics只追加无正文的策略/时刻/失败锁存字段。无新cron、逐token数据库写、业务回填或公开权限。先TEST、后生产迁移、后Backend/Frontend。回退保留新增对象和终账，必要时forward-fix。
 
-验证：本任务release-review记录自动化、真实PG、TEST流/浏览器和生产版本证据；测试通过不等于线上1%目标已达成。看板v3区分前台等待超时与系统无首字截断，显示分布只用浏览器业务侧实际时长，后台/缺报不填0。
+测试通过不等于线上1%目标已达成。看板v3区分前台等待超时与系统无首字截断，显示分布只用浏览器业务侧实际时长，后台/缺报不填0。
 
-## 短剧慢启动详情（2026-10-29，本地实现）
-
-### 1. 范围与触发
-
-短剧达到五秒的实际终态详情需事后查询；复用OTLP→Alloy→Cloud Loki，不新增快照、服务或Supabase分析写入。
-
-### 2. 签名
-
-`POST /api/telemetry/drama-timing` → `observeDramaStartupDiagnostic(report: DramaTimingReport): void` → `drama.startup_diagnostic` JSON日志正文。
-
-### 3. 契约
-
-仅 `type=playback`、`phase=final|network`、`elapsedMs>=5000`；出口再次strict shared校验，报告32KiB上限。ID/数组仅放正文，既有日志属性120字符限制不能承载完整诊断。沿用ENGINEERING_TELEMETRY_ENABLED/ENGINEERING_OTLP_ENDPOINT、256条队列与2秒出口预算；202仅接收，不保证Cloud落盘。接口不再调用旧Supabase分析队列/RPC，即使旧持久化flag开启；历史对象/导入器保留。
-
-### 4. 验证与错误
-
-缺鉴权401、未知字段400、超body413、接收限流429沿用。SDK关闭/队列满/出口失败不改变202或播放结果，失败由原工程健康指标呈现；缺报不补0。iOS媒体计时受限仍为limited，无首字节/Range头保证。
-
-### 5. 正常与边界案例
-
-6000ms终态完整保存，迟到network同ID补证不算第二次启动；4999ms不进入新详情流，16007ms保持实际值。没有final的network不能算成功；强退未送达仍未知。
-
-### 6. 回归要求
-
-扩展既有OTLP真实HTTP接收测试验证完整media/queries/marks、五秒边界、终态/网络、禁密字段、出口关闭/失败隔离；路由验证旧DB flag为true仍零RPC。保持既有鉴权/限流/容量测试。
-
-### 7. 正误对照
-
-错误：把JSON塞入120字符属性，或接收后仍enqueue分析DB。正确：受控完整JSON写日志body；使用正文观察ID关联，路由不构造DB队列。回退旧应用前先独立审批关闭旧DB flag，避免恢复新写入。
-
-## 短剧请求计时
-
-短剧路由在自身 Fastify 封装作用域记录 `drama.request_timing`（现有 requestLogger/Pino，source=backend）。短剧专用 Sentry 指标已移除，按现有 X-Request-Id 关联前端。新增鉴权 `POST /api/telemetry/drama-timing`：shared schema 校验有界客户端报告，写 `drama.frontend_timing`（source=frontend），保留 observation/list/request ID，接收请求 ID 独立为 upload_request_id；接收端无论legacy/unified或旧持久化flag都不再写分析表；达到5秒的播放final/network另经Backend OTLP写Loki。32 KiB body、12 queries/4 attempts、每用户每进程 120 次/分钟及全进程 1000 次/分钟限额，限流表最多 2000 项；202仅接收、不保证日志落盘，429 不重试。客户端自报数据不能用作计费/权限事实。onResponse 覆盖成功、鉴权拒绝、参数/不存在、查询错误、无视频和签名失败，保留 auth/db_read/assemble/sign/total 毫秒与签名缓存 hit/miss/inflight。鉴权直接发送响应时 onResponse 可能早于 preHandler finally，需要采集当前阶段已用时间。
-
-`db_read` 是 repository 整体等待（含 PostgREST 往返），不是 SQL 独占时间。日志不得包含 object_path、签名 URL 或 Token；前端输入拒绝未知字段和任意正文。观测失败不能改变业务响应。无数据库或部署配置变更；具体口径与验证见 [短剧耗时排查](../../../../docs/drama-playback-timing.md)。
-
-媒体启动详情通过同一 shared schema 的可选 `media` 接收并映射日志，不建新路由或数据库写入。最多 32 条有限事件、一个即时 snapshot，嵌套字段严格校验，不接收原始异常/媒体 URL/请求头。旧报告仍接受；扩展 Backend validator 必须先部署，新 Frontend 才能发送 media，否则旧 Backend 返回 400。32 KiB、限流和观测故障隔离保持原值；客户端媒体状态不能推断成服务端传输或安全事实。
-
-## 首发明确失败立即兜底（2026-10-27）
+## 首发明确失败立即兜底
 
 首个可见 token 前，HTTP 非 2xx、连接/读取异常、空 EOF/DONE、流内 error、refusal 或无输出 finish_reason 立即进入同一条单次兜底流程，不等首发阈值，也不等结束帧后的连接关闭。先看到公开思考或正文则保留该模型，不混入另一模型；显式取消、全局截止和观察期限终止不触发重试。首发型号等于兜底时，明确失败允许一次顺序重试，静默等待仍不并发重发相同型号。切换清掉旧首发计时器，兜底仍受自身2秒和原总10秒预算约束。失败观测复用原 attempt；报价/权益/charge_id 沿用用户选择，成功一次结算、两次失败免扣，不新增表、统计任务或 API。验证由 first-token-fallback.test.ts 和 execute.test.ts 覆盖双平台、付费/免费及取消/期限竞态。
 
@@ -455,60 +381,12 @@ recoverable_delivery仅新Backend显式启用；旧请求/终结账单不回填�
 
 出字前每项数据库读写须说明业务必要性和依赖：权限、权益、幂等身份、可恢复报价必须保留；观测、供应商补录走异步且有限并发，独立准备可并行。新增定时任务说明窗口、频率、并发与查询计划；不允许逐 token 落表或全历史反复刷新。发布验收包含真实派发偏移和用户点击到首 token 的分布，不能用供应商 latency 代替，不以延长截止掩盖自身等待。
 
-## 首发与兜底竞争交付（2026-10-28）
+## 首发与兜底竞争交付
 
 首发实际派发后达到型号阈值（默认4秒）启动兜底，首发继续；两路共用原10秒首字截止，任一路先出现有效正文或已开启公开思考即锁定唯一赢家，立即中止败方。`fallback_timeout_ms`字段保留兼容，默认2000仅作为前置过慢时提前启动兜底的预留时间，不再是兜底自身硬截止。同型号不并发重复请求，可等到总截止；首发明确失败只允许一次顺序兜底。历史阶段预算不回填，新旧策略按实际发布时刻分窗；客户端仍用v4，总耗时不相加两路并行等待。
 
 只消费赢家的replay与原charge_id结算，原报价/权益、超时免扣、主动停止和离页恢复规则不变。败方立即取消，不为排查drain；只把已接收的正文/公开思考有界片段和race_lost原因并入原attempt一次异步终态写，不发给用户、不进上下文、不另计费。正常attempt最多派发/终态两次observe；删除旧首发额外元数据补读，无新cron/轮询。diagnostic保存不阻塞首字，赢家身份仍须持久化才能结算。
 
 新迁移`20261028_first_token_race.sql`扩展现有attempt诊断列并解除禁止首发回赢的守卫，保留数据库单赢家CAS/PT409；Grafana仅获原指标列权限，不能读诊断正文。先本地与TEST验证、合dev，再生产迁移和应用/Admin/看板。回退应用保留诊断列与原账务，不扩权限，不改历史数据。
-
-## Scenario: 短剧生产 CDN 对照
-
-### 1. Scope / Trigger
-
-普通 `/api/dramas/:id/play` 在已鉴权、剧／集归属通过后选择路径。默认关闭；生产专用源／CDN／签名配置，TEST 仍隔离。部署与实况见 [操作说明](../../../../ops/drama-cdn-rollout.md)。
-
-### 2. Signatures
-
-runtime-config 统一读取 DRAMA_CDN_ENABLED、DRAMA_CDN_BASE_URL、DRAMA_CDN_TOKEN_KEY、DRAMA_CDN_EXPERIMENT_ID、DRAMA_CDN_EXPERIMENT_KEY。delivery helper 纯 HMAC 稳定分桶，20% Bunny／80% Supabase；不同 HMAC 域推导实验用户去重码，仅在鉴权遥测接收端附到日志。
-
-### 3. Contracts
-
-shared DramaPlayback.delivery 包含实验版本、原 group、实际 provider 和 reason。timing 可选 recovery／入口总等待／seek，旧字段缺失保持 unknown；客户端不能发送身份去重键。接收接口沿用上游不写分析库；seek 只走原 Pino，不进入 startup 工程分母，不新增 DB 对象。实验核验 legacy 完整 start／结果，不能拿采样 Pino 或仅慢日志 Loki 作为总体。签名缓存按实际 provider、源、目录、签名配置与对象隔离，同 key single-flight；失败不伪造成功或自动换组。
-
-### 4. Validation & Error Matrix
-
-鉴权／归属失败不签名；生产源错配、凭据非法、路径／签名篡改失败闭合。关闭保留实验 ID／key，全部实例生效后新播放重新取 Supabase 地址，不能用旧缓存绕过。遥测故障不阻塞播放。
-
-### 5. Good/Base/Bad Cases
-
-Good：原 Bunny 分组关闭后实际 provider=Supabase，原失败仍在。Base：旧客户端无实验字段保持 unknown。Bad：把重试后短成功覆盖原失败，按会话数算独立用户，或用超时截断代替真实等待。
-
-### 6. Tests Required
-
-稳定分桶／多实例／关闭、环境错配、源／CDN token绑定、缓存隔离、接收端身份与白名单、seek不入startup RPC、重复／冲突／缺报比较；生产 Range／小段字节／热缓存负例和 iOS／Android 真机单独验收。
-
-### 7. Wrong vs Correct
-
-Wrong：全局开关直接把全部请求送 Bunny，客户端复用关闭前的预取 URL。Correct：鉴权后决定本请求路径、缓存隔离；两组每个新播放意图都确认当前路径。5秒只生成观测，保留真实结果。
-
-Wrong：把旧单样本规则解除白名单后称为全量Bunny。Correct：固定TEST桶动态回源，不同真实对象均通过206/Range与字节核验，旧实验路径继续关闭。
-
-Bunny动态Origin实测：`Path.1-`在保留文件名时也保留原query，不可在其后再拼`?token=`。标准归档键`videos/<video_id>/original`应使用`%{Path.1-2}/%{Url.Filename}?token=%{Query.origin_token}`，避免CDN查询混入源JWT；新路径层级需重新核验。
-
-## 短剧统一测量v3（本地实现，待发布）
-
-1. **Scope / Trigger**：短剧目录、首页/详情启动、阶段和诊断统一；播放控制、签名和后端计时不改。
-2. **Signatures**：shared `dramaTimingStages(marks)` 返回有限stages；报告兼容增加 `definition?: drama_v3`、`route?: /|/dramas|/dramas/:id`、`purpose?: diagnostic` 和四个有限阶段字段。兼容报告version仍2。
-3. **Contracts**：新tracker/日志/Faro共用阶段helper；缺失/逆序不补0，合法0保留。原elapsedMs和first_frame+playing终态不变。目录route/起点随观察绑定，background在owner内生成，不能在出口按当前路径/可见性猜测。构建SHA统一Grafana/DRAMA release。NEXT_PUBLIC_DRAMA_TIMING_MODE默认legacy；显式unified且Faro配置有效时，全量统计走Faro，100%≥5秒/非成功和5%不足5秒成功有界明细走Pino，符合条件的final/network另经Backend OTLP写Loki，专用start停发，diagnostic永不入分析库。
-4. **Validation & Error Matrix**：旧报告兼容；未知definition/route/purpose和敏感嵌套字段400，超body413，限流429，Pino失败仍尝试独立Cloud出口。202仅accepted；接口、repository和历史导入器均防止diagnostic落表。Faro关闭/非法配置保留legacy，遥测故障不得改变播放。
-5. **Good/Base/Bad Cases**：Good：首页启动仍归/，元数据→画面数据→首帧新段有有效N；Base：旧客户端和默认legacy继续原上报；Bad：迟到报告借当前页面归属、逆序填0、把5%日志用作总体成功率、把final与network当两次启动。
-6. **Tests Required**：扩展既有shared telemetry-contract、frontend drama-timing/observer/media/grafana及backend telemetry回归；所有消费者typecheck，相关lint/build。Cloud查询可执行不等于新信号往返或真实Telegram验收；本地@drama现有场景可复用作后续重复验收，不新增临时mock体系。
-7. **Wrong vs Correct**：Wrong为在SQL/前端另写新阶段计算并默认关闭旧链路；Correct为复用唯一helper，v3筛选隔离历史，Backend兼容→Frontend默认双轨→TEST/Cloud/真实流程验证→独立批准unified；接收端已按五秒长尾方案停止分析写入。旧表/视图/历史看板/保留期job本轮不删除。
-
-字段、诊断粒度、分母和切换恢复统一见 `docs/drama-playback-timing.md`。
-
-短剧快进诊断复用observeDramaStartupDiagnostic入口：仅新定义drama_seek_resume_v1、elapsedMs>=3000、final/network写drama.seek_diagnostic受控JSON正文，原playback>=5000不变。出口再strict校验且限制32KiB，沿用有界OTLP队列/超时；媒体URL、签名和请求头不进入正文，ID/数组不成为labels。仍不写分析库、不新增接口或配置；network仅补证，不能当第二次快进。Backend兼容先发，Frontend后发；现有真实本机OTLP接收测试覆盖3000边界、受限字段和重复投影隔离。
 
 SMTP配置切换时，Supabase Auth实际SMTP是发信权威，Railway Resend变量只作运维镜像。已验证发件域与网站可达性分别验收；可先最小化切换Auth sender并回读，保留可用WEB_ORIGIN，不因发件域Verified提前切站点回跳或同步未发布表单对应模板。

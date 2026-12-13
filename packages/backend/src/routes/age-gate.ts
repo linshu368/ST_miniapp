@@ -34,7 +34,6 @@ export default async function ageGateRoutes(app: FastifyInstance) {
   const marks = new UserMarksRepository();
 
   // 前端只在本机没有确认记录时问一次（每台设备最多一次），结果写回本机。
-  // @frontend-ready: true
   app.get('/api/users/age-gate', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
     const started = Date.now();
@@ -72,7 +71,6 @@ export default async function ageGateRoutes(app: FastifyInstance) {
   });
 
   // 点「我已满 18 岁，进入」后记到账号上；网页游客注册/登录后由前端补记。重复记只累加次数。
-  // @frontend-ready: true
   app.post('/api/users/age-gate', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
     const body = ConfirmAgeGateRequestSchema.safeParse(request.body);

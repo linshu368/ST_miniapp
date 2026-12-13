@@ -25,7 +25,6 @@ export default async function settingsRoutes(app: FastifyInstance) {
   registerUserOnboardingRoute(app);
   const settings = new MiniappUserSettingsRepository();
 
-  // @frontend-ready: true
   app.get('/api/users/settings', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 
@@ -35,7 +34,6 @@ export default async function settingsRoutes(app: FastifyInstance) {
     return reply.send(ok<GetUserSettingsData>({ settings: toUserSettings(row) }));
   });
 
-  // @frontend-ready: true
   app.patch('/api/users/settings', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 
@@ -66,7 +64,6 @@ export default async function settingsRoutes(app: FastifyInstance) {
     }
   });
 
-  // @frontend-ready: true
   app.post(
     '/api/users/avatar',
     { preHandler: [requireProductAuth], bodyLimit: 3 * 1024 * 1024 },

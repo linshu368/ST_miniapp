@@ -2,18 +2,13 @@
 
 import type { QueryClient } from '@tanstack/react-query';
 import { warmApiConnection } from '@/lib/api/connection-warmth';
+import { paymentKeys } from '@/lib/api/payment';
+import { vipKeys } from '@/lib/api/vip';
+import { paymentOrderPagePath, readPaymentOpenMeta } from '@/lib/payment/open-storage';
 import { isAndroidNativeHost } from '@/lib/policy/runtime-surface';
 import { getCapacitorPlugins, type CapacitorListenerHandle } from './capacitor-bridge';
 
-const ROOT_TAB_PATHS = new Set([
-  '/',
-  '/characters',
-  '/chats',
-  '/novels',
-  '/dramas',
-  '/creation',
-  '/profile',
-]);
+const ROOT_TAB_PATHS = new Set(['/', '/characters', '/chats', '/novels', '/creation', '/profile']);
 const SPLASH_FALLBACK_HIDE_MS = 2_500;
 const DOUBLE_BACK_EXIT_WINDOW_MS = 2_000;
 const SAFE_PAYMENT_ORDER_ID_RE = /^[A-Za-z0-9_-]{1,200}$/;
@@ -25,19 +20,27 @@ export interface AndroidShellBindOptions {
   onExitHint: (message: string) => void;
 }
 
-/** 解析 mijing://payment-return?order_id=...，仅放行白名单格式的订单号。 */
+/** 解析 mijing://payment-return?order_id=...，仅放行白名单格式的订单号并保留原页面 returnTo。 */
 export function parseAndroidPaymentReturnUrl(rawUrl: string): string | null {
   try {
     const parsed = new URL(rawUrl);
     if (parsed.protocol !== 'mijing:' || parsed.hostname !== 'payment-return') return null;
     const orderId = parsed.searchParams.get('order_id');
     if (orderId && SAFE_PAYMENT_ORDER_ID_RE.test(orderId)) {
-      return `/profile/recharge/${encodeURIComponent(orderId)}?payment=returned`;
+      const storedReturnTo = readPaymentOpenMeta(orderId)?.returnTo ?? null;
+      return paymentOrderPagePath(orderId, { paymentReturned: true, returnTo: storedReturnTo });
     }
     return '/profile/orders?payment=returned';
   } catch {
     return null;
   }
+}
+
+function refreshPaymentQueries(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: paymentKeys.orders() });
+  void queryClient.invalidateQueries({ queryKey: paymentKeys.wallet() });
+  void queryClient.invalidateQueries({ queryKey: paymentKeys.checkin() });
+  void queryClient.invalidateQueries({ queryKey: vipKeys.status });
 }
 
 /**
@@ -102,7 +105,13 @@ export function bindAndroidShellLifecycle(options: AndroidShellBindOptions): () 
     plugins.App?.addListener?.('appUrlOpen', (event) => {
       if (typeof event.url !== 'string') return;
       const targetPath = parseAndroidPaymentReturnUrl(event.url);
-      if (targetPath) options.navigate(targetPath);
+      if (!targetPath) return;
+      refreshPaymentQueries(options.queryClient);
+      // 若主界面已在同一订单页，保留原 query（含 payment_started 与 returnTo），不覆写历史栈。
+      const targetPathname = targetPath.split('?')[0];
+      if (options.getPathname() !== targetPathname) {
+        options.navigate(targetPath);
+      }
     })
   );
 
@@ -110,17 +119,21 @@ export function bindAndroidShellLifecycle(options: AndroidShellBindOptions): () 
     plugins.App?.addListener?.('appStateChange', (event) => {
       if (event.isActive !== true) return;
       warmApiConnection();
-      // 切回前台时主动刷新订单与签到缓存，作为浏览器未自动回跳的双通道兜底。
-      void options.queryClient.invalidateQueries({ queryKey: ['payment-order'] });
-      void options.queryClient.invalidateQueries({ queryKey: ['payment-orders'] });
-      void options.queryClient.invalidateQueries({ queryKey: ['checkin-status'] });
+      // 从支付宝切回前台时立即刷新订单、钱包、VIP 与签到缓存。
+      refreshPaymentQueries(options.queryClient);
     })
   );
+
+  const onInAppPaymentReturned = () => {
+    refreshPaymentQueries(options.queryClient);
+  };
+  window.addEventListener('st_android_payment_returned', onInAppPaymentReturned);
 
   return () => {
     disposed = true;
     window.cancelAnimationFrame(rafId);
     window.clearTimeout(fallbackTimer);
+    window.removeEventListener('st_android_payment_returned', onInAppPaymentReturned);
     for (const handle of handles) {
       void Promise.resolve(handle.remove()).catch(() => undefined);
     }

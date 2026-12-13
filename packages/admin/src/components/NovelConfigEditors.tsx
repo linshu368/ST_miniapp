@@ -77,7 +77,7 @@ const PAYWALL_FIELDS: Array<NumberField<PaywallNumberKey>> = [
   {
     key: 'unlock_credits',
     label: '单本解锁星尘',
-    hint: '永久解锁这一本；先扣专项星尘，再扣通用。',
+    hint: '永久解锁这一本。',
     min: 1,
     max: 100000,
   },

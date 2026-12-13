@@ -1,12 +1,12 @@
 'use client';
 
-import { useRef } from 'react';
 import { Ellipsis, Folder, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { ChatFolder, ChatFolderSummary } from '@miniapp/shared';
 import { CHAT_FOLDER_LIMIT } from '@miniapp/shared';
 
 import type { FolderFilter } from '@/lib/api/conversation-folders';
 import { cn } from '@/lib/utils';
+import { useDismissableMenu } from './use-dismissable-menu';
 
 const CHIP =
   'inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full px-3.5 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
@@ -76,9 +76,9 @@ export function ActiveFolderBar({
   onRename: () => void;
   onDelete: () => void;
 }) {
-  const menuRef = useRef<HTMLDetailsElement>(null);
+  const menu = useDismissableMenu();
   const act = (action: () => void) => {
-    if (menuRef.current) menuRef.current.open = false;
+    menu.close();
     action();
   };
   return (
@@ -87,13 +87,7 @@ export function ActiveFolderBar({
       <span className="min-w-0 flex-1 truncate">
         {folder.name} · {folder.session_count} 个对话
       </span>
-      <details
-        ref={menuRef}
-        className="relative shrink-0"
-        onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
-        }}
-      >
+      <details {...menu.menuProps} className="relative shrink-0">
         <summary
           aria-label={`管理分组：${folder.name}`}
           className="flex size-11 cursor-pointer list-none items-center justify-center rounded-full hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden"

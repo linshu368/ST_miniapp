@@ -1,6 +1,16 @@
-import type { CreatorPolishEvent, CreatorPolishRequest } from '@miniapp/shared';
+import {
+  resolveSurplusRoutingRule,
+  type CreatorPolishEvent,
+  type CreatorPolishRequest,
+} from '@miniapp/shared';
+import { getProviderRoutingConfig } from '../../platform/provider-routing.js';
 import { forwardToUpstream, resolveProviderUpstream } from './upstream.js';
-import { surplusRouteBody, surplusRouteHeaders, type SurplusRoute } from './surplus-route.js';
+import {
+  catalogSurplusRoute,
+  surplusRouteBody,
+  surplusRouteHeaders,
+  type SurplusRoute,
+} from './surplus-route.js';
 import {
   buildPolishMessages,
   MODEL_ID,
@@ -30,20 +40,12 @@ export function polishErrorMessage(error: unknown): string {
   return '本次润色未完整完成，已有内容仍可采用。原稿已保留。';
 }
 
-/**
- * 首发派单（用户 12-08 定，可用性优先、价格不是问题）：优先 venice、其次 openrouter，只排序不限定，
- * Google AI Studio 仍可作为 Surplus 内部后备。不点名时价格带以最便宜的 Google 档为基准，大部分会落到它，
- * 而它 24h 成功率约 75%、实测常在 Surplus 内部报错重试；venice / openrouter 实测无重试、思考 3–5 秒就开始出。
- * 不设折扣底线。路由目标沿用 upstream 统一的可靠优先。
- */
-const PRIMARY_ROUTE: SurplusRoute = { providerOrder: ['venice', 'openrouter'] };
-
 function polishLeg(
   role: PolishRole,
   provider: 'openrouter' | 'surplus',
   model: string,
   body: Record<string, unknown>,
-  route?: SurplusRoute
+  surplusRoute?: SurplusRoute
 ): PolishLeg | null {
   const upstream = resolveProviderUpstream(provider, model);
   if (!upstream.apiKey) return null;
@@ -55,20 +57,22 @@ function polishLeg(
         ...upstream,
         method: 'POST',
         signal,
-        headers: surplusRouteHeaders(route),
-        body: JSON.stringify({ ...body, ...surplusRouteBody(route), model }),
+        headers: surplusRouteHeaders(surplusRoute),
+        body: JSON.stringify({ ...body, ...surplusRouteBody(surplusRoute), model }),
       }),
   };
 }
 
 /**
- * 润色走 generation 既有上游出口，不是收费聊天轮次。首发出字前失败（20 秒没出正文、报错、拒答）
+ * 润色走 generation 既有上游出口，不是收费聊天轮次。首发出字前失败（8 秒没出正文、报错、拒答）
  * 或出字后断流，由兜底模型补上，规则见 creator-polish-race.ts。
+ * showThinking：前端请求带了 ?thinking=1，正文开始前把首发的思考摘要以 thinking 事件发过去。
  */
 export async function streamCreatorPolish(
   input: CreatorPolishRequest,
   signal: AbortSignal,
-  send: (event: CreatorPolishEvent) => void
+  send: (event: CreatorPolishEvent) => void,
+  showThinking = false
 ): Promise<PolishRaceResult> {
   const presets = await resolveCreatorPresets(input.draft.selectedPresetIds);
   const messages = buildPolishMessages(input.target, input.draft, presets);
@@ -80,13 +84,16 @@ export async function streamCreatorPolish(
     ],
     ...(input.target === 'opening' ? { max_tokens: 8192 } : {}),
   };
-  // Hydrogen 的思考关不掉（none 会 400 或只隐藏、首字更慢），low 时思考 3–5 秒就开始出；不展示给用户
+  // 首发与文本对话付费轻量档的 GLM 5.3 同一套打法（用户 12-10 定）：派单读同一份「模型供应商路由」规则，
+  // 思考按关发（原因见 surplus-reasoning.ts 的 SURPLUS_REASONING_FORCED_OFF）。zai 关着也会想几十个 token，
+  // 思考不算出字，只在 showThinking 时单独展示，不进正文
+  const routing = await getProviderRoutingConfig();
   const primary = polishLeg(
     'primary',
     'surplus',
     MODEL_ID,
-    { ...body, reasoning: { effort: 'low' } },
-    PRIMARY_ROUTE
+    { ...body, reasoning: { effort: 'none' } },
+    catalogSurplusRoute(resolveSurplusRoutingRule(routing, MODEL_ID))
   );
   // 润色不展示思考：兜底关掉思考，少等首字
   const fallback = polishLeg('fallback', 'openrouter', POLISH_FALLBACK_MODEL_ID, {
@@ -105,6 +112,7 @@ export async function streamCreatorPolish(
     signal,
     onDelta: (text) => send({ type: 'delta', text }),
     onReset: () => send({ type: 'reset' }),
+    ...(showThinking ? { onThinking: (text: string) => send({ type: 'thinking', text }) } : {}),
   });
   if (!signal.aborted) send(terminalEvent(result));
   return result;

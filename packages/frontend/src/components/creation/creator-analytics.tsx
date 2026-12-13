@@ -378,7 +378,7 @@ export function CreatorAnalytics({ preview = false }: { preview?: boolean }) {
               {number(data.earned)}
             </p>
             <p className="relative mt-3 flex items-center gap-2 text-[11px] text-muted-foreground">
-              <span>专项星尘</span>
+              <span>星尘</span>
               <span className="text-border">·</span>
               <span>
                 今日{' '}
@@ -717,7 +717,7 @@ export function CreatorAnalytics({ preview = false }: { preview?: boolean }) {
             ) : panel === 'rewards' ? (
               <>
                 <div className="mb-2 flex items-baseline justify-between rounded-xl bg-secondary/50 px-4 py-3">
-                  <span className="text-xs text-muted-foreground">获得专项星尘</span>
+                  <span className="text-xs text-muted-foreground">获得星尘</span>
                   <strong className="text-xl font-semibold text-primary tabular-nums">
                     {number(data?.earned ?? 0)}
                   </strong>

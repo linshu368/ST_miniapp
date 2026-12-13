@@ -1,5 +1,5 @@
 // 状态面板「立即更新」的扣费。存储见 migration 20261126_status_refresh_charge.sql：
-// billing.charge_status_refresh 在同一事务里记 usage_charges 一行并经 apply_wallet_debit 扣钱（专项优先），
+// billing.charge_status_refresh 在同一事务里记 usage_charges 一行并经 apply_wallet_debit 扣钱，
 // charge id 幂等；余额不足（含被聊天预留占住）不抛错，返回 insufficient。5 秒超时。
 
 import { getDomainDb } from '../../lib/supabase.js';

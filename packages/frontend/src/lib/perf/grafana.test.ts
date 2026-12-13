@@ -185,42 +185,6 @@ describe('bounded engineering Faro exporter', () => {
     expect(fake.transport).not.toHaveBeenCalled();
   });
 
-  it('exports only finite seek dimensions and never media identity or URLs', async () => {
-    const fake = fakeSdk();
-    const exporter = createEngineeringExporter(async () => fake.sdk);
-    await exporter.initialize();
-    exporter.measurement('drama.seek_stage', 1200, {
-      source_measurement_version: 'drama_seek_resume_v1',
-      stage: 'seek_before_seeked',
-      seek_buffered: 'no',
-      seek_direction: 'forward',
-      resume_expected: true,
-      frame_processing_status: 'missing',
-      network_match: 'same_source_overlap',
-      source: 'https://PRIVATE_MEDIA.invalid/?token=PRIVATE_TOKEN',
-      observation_id: 'PRIVATE_ID',
-    });
-    expect(fake.measurement).toHaveBeenCalledWith(
-      { type: 'st_drama_seek_stage', values: { duration_ms: 1200 } },
-      expect.objectContaining({
-        context: expect.objectContaining({
-          source_measurement_version: 'drama_seek_resume_v1',
-          seek_buffered: 'no',
-          resume_expected: 'true',
-        }),
-      })
-    );
-    exporter.event('drama.seek_terminal', { seek_budget: 'within_3s', outcome: 'playing' });
-    expect(fake.event).toHaveBeenCalledWith(
-      'st_drama_seek_terminal',
-      expect.objectContaining({ seek_budget: 'within_3s' }),
-      'st.engineering',
-      expect.anything()
-    );
-    expect(
-      JSON.stringify([...fake.event.mock.calls, ...fake.measurement.mock.calls])
-    ).not.toContain('PRIVATE_');
-  });
   it('exports only bounded public catalog model and numeric policy fields for first-token analysis', async () => {
     const fake = fakeSdk();
     const exporter = createEngineeringExporter(async () => fake.sdk);
@@ -252,80 +216,6 @@ describe('bounded engineering Faro exporter', () => {
     expect(attrs.requested_model).toBe('unknown');
     expect(attrs.deadline_ms).toBeUndefined();
     expect(JSON.stringify(fake.measurement.mock.calls)).not.toMatch(/PRIVATE_|request_id|user_id/);
-  });
-
-  it('allows bounded CDN fields while removing identities and unsafe experiment values twice', async () => {
-    const fake = fakeSdk();
-    const exporter = createEngineeringExporter(async () => fake.sdk);
-    await exporter.initialize();
-    exporter.event('drama.terminal', {
-      cdn_experiment: 'unit-ab',
-      cdn_group: 'bunny',
-      cdn_provider: 'supabase',
-      cdn_reason: 'disabled',
-      cdn_budget: 'within_5s',
-      experiment_user: 'PRIVATE_USER',
-      observation_id: 'PRIVATE_OBSERVATION',
-    });
-    expect(fake.event.mock.calls.at(-1)?.[1]).toMatchObject({
-      cdn_experiment: 'unit-ab',
-      cdn_group: 'bunny',
-      cdn_provider: 'supabase',
-      cdn_reason: 'disabled',
-      cdn_budget: 'within_5s',
-    });
-    const beforeSend = fake.initialize.mock.calls[0]![0].beforeSend!;
-    for (const experiment of [
-      'https://private/?token=secret',
-      'a'.repeat(64),
-      '11111111-1111-4111-8111-111111111111',
-    ]) {
-      const result = beforeSend({
-        type: 'event',
-        meta: {},
-        payload: {
-          name: 'st_drama_terminal',
-          timestamp: new Date().toISOString(),
-          attributes: {
-            cdn_experiment: experiment,
-            cdn_group: 'forged',
-            experiment_user: 'PRIVATE_USER',
-          },
-        },
-      } as TransportItem);
-      expect(result).toMatchObject({
-        payload: { attributes: { cdn_experiment: 'unknown', cdn_group: 'other' } },
-      });
-      expect(JSON.stringify(result)).not.toMatch(/PRIVATE|token|https:/);
-    }
-    expect(JSON.stringify(fake.event.mock.calls)).not.toMatch(
-      /PRIVATE|experiment_user|observation_id/
-    );
-  });
-
-  it('bounds the number of CDN experiment IDs and keeps overflow stable at the second boundary', async () => {
-    vi.resetModules();
-    const { createEngineeringExporter: isolatedExporter } = await import('./grafana');
-    const fake = fakeSdk();
-    const exporter = isolatedExporter(async () => fake.sdk);
-    await exporter.initialize();
-    for (let i = 0; i < 10; i++)
-      exporter.event('drama.terminal', { cdn_experiment: `test-experiment-${i}` });
-    expect(fake.event.mock.calls.slice(-10).map(([, attrs]) => attrs.cdn_experiment)).toEqual([
-      ...Array.from({ length: 8 }, (_, i) => `test-experiment-${i}`),
-      'other',
-      'other',
-    ]);
-    const result = fake.initialize.mock.calls[0]![0].beforeSend!({
-      type: 'event',
-      meta: {},
-      payload: {
-        name: 'st_drama_terminal',
-        timestamp: '',
-        attributes: { cdn_experiment: 'other' },
-      },
-    } as TransportItem);
-    expect(result).toMatchObject({ payload: { attributes: { cdn_experiment: 'other' } } });
   });
 
   it('initializes once, transports only approved custom signals and strips unsafe fields twice', async () => {
@@ -463,61 +353,6 @@ describe('bounded engineering Faro exporter', () => {
     );
   });
 
-  it('keeps unified drama diagnostics finite and strips observation identity at both boundaries', async () => {
-    const fake = fakeSdk();
-    const exporter = createEngineeringExporter(async () => fake.sdk);
-    exporter.measurement('drama.diagnostic', 120, {
-      route: '/',
-      stage: 'network_ttfb_first',
-      source_measurement_version: 'drama_v3',
-      network_status: 'available',
-      report_kind: 'final',
-      observation_id: 'PRIVATE_ID',
-    });
-    exporter.event('drama.diagnostic', {
-      route: '/',
-      network_status: 'unsupported',
-      event_order: 'anomaly',
-      list_start_kind: 'document_navigation',
-      video_url: 'PRIVATE_URL',
-    });
-    await exporter.initialize();
-    expect(fake.measurement).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'st_drama_diagnostic' }),
-      expect.objectContaining({
-        context: expect.objectContaining({
-          source_measurement_version: 'drama_v3',
-          stage: 'network_ttfb_first',
-        }),
-      })
-    );
-    const config = fake.initialize.mock.calls[0]![0];
-    const sanitized = config.beforeSend!({
-      type: 'event',
-      meta: { user: { id: 'PRIVATE_ID' } },
-      payload: {
-        name: 'st_drama_diagnostic',
-        timestamp: '2026-10-29T00:00:00Z',
-        attributes: {
-          route: '/',
-          source_measurement_version: 'drama_v3',
-          network_status: 'available',
-          list_start_kind: 'document_navigation',
-          observation_id: 'PRIVATE_ID',
-          video_url: 'PRIVATE_URL',
-        },
-      },
-    } as TransportItem);
-    expect(sanitized).toMatchObject({
-      payload: {
-        attributes: { network_status: 'available', list_start_kind: 'document_navigation' },
-      },
-    });
-    expect(
-      JSON.stringify([sanitized, fake.measurement.mock.calls, fake.event.mock.calls])
-    ).not.toContain('PRIVATE_');
-  });
-
   it('adds finite platform/network dimensions to every signal kind without copying browser identity', async () => {
     const fake = fakeSdk();
     const exporter = createEngineeringExporter(async () => fake.sdk);
@@ -526,10 +361,15 @@ describe('bounded engineering Faro exporter', () => {
       userAgent: 'PRIVATE_BROWSER_IDENTITY',
       hardwareConcurrency: 12,
     });
-    for (const name of ['page.ready', 'roleplay.first_token', 'drama.startup', 'api.total']) {
+    for (const name of ['page.ready', 'roleplay.first_token', 'plaza.first_frame', 'api.total']) {
       exporter.measurement(name, 100);
     }
-    for (const name of ['page.terminal', 'roleplay.terminal', 'drama.terminal', 'api.terminal']) {
+    for (const name of [
+      'page.terminal',
+      'roleplay.terminal',
+      'plaza.video_terminal',
+      'api.terminal',
+    ]) {
       exporter.event(name, { outcome: 'error' });
     }
     await exporter.initialize();
@@ -543,7 +383,7 @@ describe('bounded engineering Faro exporter', () => {
     );
   });
 
-  it('freezes dimensions before SDK queueing and preserves an explicit owner window snapshot', async () => {
+  it('freezes dimensions before SDK queueing and preserves explicit owner dimensions', async () => {
     const fake = fakeSdk();
     let resolveSdk!: (sdk: typeof fake.sdk) => void;
     const exporter = createEngineeringExporter(
@@ -555,14 +395,11 @@ describe('bounded engineering Faro exporter', () => {
     exporter.measurement('roleplay.first_token', 100);
     vi.stubGlobal('navigator', { connection: { effectiveType: '3g' } });
     exporter.event('roleplay.terminal');
-    exporter.event('drama.playback_window', {
-      playing_ms: 18_000,
-      rebuffer_ms: 2_000,
+    exporter.event('plaza.video_terminal', {
       net_type: 'mixed',
       tg_platform: 'ios',
-      stage: 'playback',
       report_kind: 'playback',
-      source_measurement_version: 'drama_playback_v1',
+      source_measurement_version: 'plaza_v1',
     });
     await Promise.resolve();
     resolveSdk(fake.sdk);
@@ -571,17 +408,14 @@ describe('bounded engineering Faro exporter', () => {
     expect(
       fake.event.mock.calls.find(([name]) => name === 'st_roleplay_terminal')![1].net_type
     ).toBe('3g');
-    const windowAttributes = fake.event.mock.calls.find(
-      ([name]) => name === 'st_drama_playback_window'
+    const ownerAttributes = fake.event.mock.calls.find(
+      ([name]) => name === 'st_plaza_video_terminal'
     )![1];
-    expect(windowAttributes).toMatchObject({
-      playing_ms: '18000',
-      rebuffer_ms: '2000',
+    expect(ownerAttributes).toMatchObject({
       net_type: 'mixed',
       tg_platform: 'ios',
-      stage: 'playback',
       report_kind: 'playback',
-      source_measurement_version: 'drama_playback_v1',
+      source_measurement_version: 'plaza_v1',
     });
     const config = fake.initialize.mock.calls[0]![0];
     const item = {
@@ -614,87 +448,6 @@ describe('bounded engineering Faro exporter', () => {
     expect(attributes).not.toHaveProperty('rebuffer_ms');
     expect(attributes).not.toHaveProperty('arbitrary_ms');
     expect(JSON.stringify(attributes)).not.toContain('PRIVATE_');
-  });
-
-  it.each([
-    { playing_ms: 1 },
-    { rebuffer_ms: 1 },
-    { playing_ms: 0, rebuffer_ms: 0 },
-    { playing_ms: -1, rebuffer_ms: 1 },
-    { playing_ms: 60_001, rebuffer_ms: 0 },
-    { playing_ms: 30_001, rebuffer_ms: 30_000 },
-    { playing_ms: 1.5, rebuffer_ms: 0 },
-    { playing_ms: true, rebuffer_ms: 1 },
-    { playing_ms: NaN, rebuffer_ms: 1 },
-    { playing_ms: 1, rebuffer_ms: Infinity },
-    { playing_ms: '1.5', rebuffer_ms: '0' },
-    { playing_ms: 'PRIVATE_VALUE', rebuffer_ms: '1' },
-  ])(
-    'rejects the entire invalid playback pair at enqueue and beforeSend: %o',
-    async (attributes) => {
-      const fake = fakeSdk();
-      const exporter = createEngineeringExporter(async () => fake.sdk);
-      exporter.event('drama.playback_window', attributes);
-      await exporter.initialize();
-      expect(exporter.health().source_invalid).toBe(1);
-      expect(fake.event.mock.calls.some(([name]) => name === 'st_drama_playback_window')).toBe(
-        false
-      );
-      const config = fake.initialize.mock.calls[0]![0];
-      expect(
-        config.beforeSend!({
-          type: 'event',
-          meta: {},
-          payload: {
-            name: 'st_drama_playback_window',
-            timestamp: '',
-            attributes,
-          },
-        } as TransportItem)
-      ).toBeNull();
-    }
-  );
-
-  it('retains both bounded playback durations while stripping private fields again before transport', async () => {
-    const fake = fakeSdk();
-    const exporter = createEngineeringExporter(async () => fake.sdk);
-    await exporter.initialize();
-    const config = fake.initialize.mock.calls[0]![0];
-    for (const [playing, rebuffer] of [
-      [60_000, 0],
-      [0, 60_000],
-      [18_000, 2_000],
-    ]) {
-      const item = {
-        type: 'event',
-        meta: { user: { id: 'PRIVATE_USER' } },
-        payload: {
-          name: 'st_drama_playback_window',
-          timestamp: '',
-          attributes: {
-            playing_ms: String(playing),
-            rebuffer_ms: String(rebuffer),
-            user_id: 'PRIVATE_USER',
-            video_url: 'PRIVATE_URL',
-            net_type: 'mixed',
-            tg_platform: 'ios',
-            arbitrary_ms: 33,
-          },
-        },
-      } as TransportItem;
-      const sanitized = config.beforeSend!(item);
-      expect(sanitized).toMatchObject({
-        payload: {
-          attributes: {
-            playing_ms: String(playing),
-            rebuffer_ms: String(rebuffer),
-            net_type: 'mixed',
-            tg_platform: 'ios',
-          },
-        },
-      });
-      expect(JSON.stringify(sanitized)).not.toMatch(/PRIVATE_|user_id|video_url|arbitrary_ms/);
-    }
   });
 
   it('reads Telegram dimensions without Sentry initialization and normalizes unsupported network/platform values', async () => {

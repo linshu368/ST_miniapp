@@ -1,12 +1,7 @@
-import type { ReactElement } from 'react';
 import {
-  MEMORY_BAR_PROMPT_KEY,
   MEMORY_BAR_PROMPT_MAX_CHARS,
   DEFAULT_STATUS_MEMORY_MODEL_CONFIG,
   DEFAULT_STORY_MEMORY_CONFIG,
-  STATUS_MEMORY_MODEL_CONFIG_KEY,
-  STORY_MEMORY_CONFIG_KEY,
-  STORY_MEMORY_PROMPT_KEY,
   StatusMemoryModelConfigSchema,
   type StatusMemoryModelConfig,
   STORY_MEMORY_PROMPT_MAX_CHARS,
@@ -309,27 +304,4 @@ export function StatusMemoryModelConfigEditor(props: {
       </Typography.Text>
     </Space>
   );
-}
-
-/** 长期记忆、记忆栏、状态栏/记忆栏模型这几项配置的编辑器；不是这几个 key 时返回 null。 */
-export function memoryConfigEditor(props: {
-  configKey: string;
-  value: unknown;
-  disabled?: boolean;
-  onChange: (value: unknown) => void;
-}): ReactElement | null {
-  const text = typeof props.value === 'string' ? props.value : '';
-  const common = { disabled: props.disabled, onChange: props.onChange };
-  switch (props.configKey) {
-    case STORY_MEMORY_CONFIG_KEY:
-      return <StoryMemoryConfigEditor value={props.value} {...common} />;
-    case STORY_MEMORY_PROMPT_KEY:
-      return <StoryMemoryPromptEditor value={text} {...common} />;
-    case MEMORY_BAR_PROMPT_KEY:
-      return <MemoryBarPromptEditor value={text} {...common} />;
-    case STATUS_MEMORY_MODEL_CONFIG_KEY:
-      return <StatusMemoryModelConfigEditor value={props.value} {...common} />;
-    default:
-      return null;
-  }
 }

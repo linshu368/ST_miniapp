@@ -44,7 +44,7 @@ describe('backend Sentry request correlation', () => {
       characterId: id,
       session_id: id,
       creation_id: id,
-      drama_id: id,
+      novel_id: id,
       video_id: id,
       telegram_user_id: '123456',
     };

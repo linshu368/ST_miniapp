@@ -19,7 +19,7 @@ export const INVITE_SOURCE_ID = 'invite';
 export interface InviteEntryStatusData {
   /** 运营总开关（miniapp_invite_entry_enabled）；false 时隐藏全部邀请入口。 */
   entry_enabled: boolean;
-  /** 用户是否已首次进入过邀请中心；false 时入口展示"2200星尘"提醒标签。 */
+  /** 用户是否已首次进入过邀请中心；false 时入口展示"送畅聊"提醒标签。 */
   center_entered: boolean;
 }
 
@@ -61,10 +61,25 @@ export interface InviteBindData {
   status: InviteBindStatus;
 }
 
-/** 数据中心的一条到账记录。 */
+/**
+ * 拉新奖励规则（2026-12-10 起送邀请人免费畅聊，之前发星尘）：
+ * - invitee_chat_rounds：新人累计聊满门槛轮数（门槛不对用户展示）；
+ * - invitee_first_paid：新人第一次付费；
+ * - invitee_registered：历史规则，只出现在旧记录里。
+ */
+export const INVITE_REWARD_RULE_KEYS = [
+  'invitee_chat_rounds',
+  'invitee_first_paid',
+  'invitee_registered',
+] as const;
+
+/** 数据中心的一条到账记录：星尘（旧）与畅聊（新）二选一。 */
 export interface InviteRewardRecord {
+  /** 旧星尘奖励的数额；畅聊奖励为 0 */
   credits: number;
-  /** 触发规则，如 invitee_registered。 */
+  /** 畅聊奖励的小时数；旧星尘奖励为 null。旧后端不返回 */
+  free_chat_hours?: number | null;
+  /** 触发规则，如 invitee_chat_rounds。 */
   rule_key: string;
   /** ISO 时间串。 */
   granted_at: string;
@@ -74,8 +89,10 @@ export interface InviteRewardRecord {
 export interface InviteStatsData {
   /** 累计邀请人数（有效绑定的下级用户数）。 */
   invited_count: number;
-  /** 累计获得星尘。 */
+  /** 累计获得星尘（2026-12-10 前的旧奖励）。 */
   total_reward_credits: number;
+  /** 累计获得的免费畅聊天数（2026-12-10 起）。旧后端不返回 */
+  total_free_chat_days?: number;
   /** 最近到账记录（按时间倒序）。 */
   recent_rewards: InviteRewardRecord[];
   /** 数据更新时间（实时模式下即查询时刻），ISO 时间串。 */

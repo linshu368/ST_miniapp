@@ -322,7 +322,7 @@ test('@creator @creator-review 审核拒绝显示原因并保留原稿，修改�
     '描述中包含站外转账引导'
   );
   await expect(page.getByRole('textbox', { name: '名称' })).toHaveValue('未通过的新版本林舟');
-  await page.getByRole('button', { name: '编辑角色', exact: true }).click();
+  await page.getByRole('button', { name: '返回我的创作', exact: true }).click();
   await page
     .getByRole('navigation', { name: '主导航', exact: true })
     .getByRole('link', { name: '秘境', exact: true })
@@ -592,7 +592,7 @@ test('@creator @creator-continuity 已有卡未提交修改可找回，发布失
   await page.getByRole('link', { name: '编辑', exact: true }).click();
   await expect(page.getByRole('button', { name: '没有新修改', exact: true })).toBeDisabled();
   await page.getByRole('textbox', { name: '名称' }).fill('林舟的未提交修改');
-  await page.getByRole('button', { name: '编辑角色', exact: true }).click();
+  await page.getByRole('button', { name: '返回我的创作', exact: true }).click();
   await expect(page.getByText('有未提交修改', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '草稿', exact: true }).click();
   await expect(page.getByRole('link', { name: '继续编辑', exact: true })).toHaveCount(1);
@@ -749,7 +749,7 @@ test('@creator @creator-continuity 载入最新版本前保留修改备份', asy
   await expect(page.getByRole('textbox', { name: '名称' })).toHaveValue('已更新的最新角色');
   await page.getByRole('link', { name: '查看修改备份', exact: true }).click();
   await expect(page.getByRole('textbox', { name: '名称' })).toHaveValue('我的重要未提交修改');
-  await page.getByRole('button', { name: '创建角色', exact: true }).click();
+  await page.getByRole('button', { name: '返回', exact: true }).click();
   await expect(page.getByText('修改备份', { exact: true })).toBeVisible();
 });
 
@@ -1055,4 +1055,39 @@ test('@creator @wish-sort @wishes @layout 心愿排序轻触选择、保留列�
     releaseMine();
     await page.unroute(pattern);
   }
+});
+
+test('@creator @creator-tags 自定义标签：联想、同名预设、逗号拆分、失焦补加，保存后带回编辑页', async ({
+  page,
+  preview,
+}) => {
+  await preview.scenario('creation');
+  await page.goto('/creation/characters/new');
+  await fillCharacter(page);
+  await page.getByRole('button', { name: '自定义', exact: true }).click();
+  const input = page.getByRole('textbox', { name: '自定义标签', exact: true });
+  await expect(input).toBeFocused();
+  await input.fill('御');
+  await page.getByRole('button', { name: '御姐', exact: true }).click();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('');
+  await input.fill('ntr');
+  await input.press('Enter');
+  await expect(page.getByRole('checkbox', { name: 'NTR', exact: true })).toBeChecked();
+  await input.fill('霸总，末世，霸总，');
+  await input.fill('#退场了还没写完的标签');
+  await page.getByRole('textbox', { name: '名称' }).click();
+  await expect(input).toHaveCount(0);
+  await page.getByRole('button', { name: '删除标签 末世', exact: true }).click();
+  const custom = ['御姐', '霸总', '退场了还没写完'];
+  for (const tag of custom)
+    await expect(page.getByRole('button', { name: `删除标签 ${tag}`, exact: true })).toBeVisible();
+  await expect(page.getByText('5 / 10', { exact: true })).toBeVisible();
+  await expectMobileLayout(page);
+  await page.getByRole('button', { name: '保存到我的空间', exact: true }).click();
+  await expect(page).toHaveURL(/\/creation\?tab=created$/);
+  await page.getByRole('link', { name: '编辑', exact: true }).click();
+  for (const tag of custom)
+    await expect(page.getByRole('button', { name: `删除标签 ${tag}`, exact: true })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: 'NTR', exact: true })).toBeChecked();
 });

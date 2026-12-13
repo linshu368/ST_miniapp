@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 960" width="600" height="960">
+  <defs>
+    <filter id="sh" x="-8%" y="-8%" width="116%" height="120%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+    .h1 { font-size: 25px; font-weight: 800; fill: #0F172A; }
+    .sub { font-size: 16px; fill: #64748B; }
+    .ct { font-size: 19px; font-weight: 700; fill: #0F172A; }
+    .tag { font-size: 14px; font-weight: 700; }
+    .body { font-size: 15.5px; fill: #475569; }
+    .fit { font-size: 14.5px; font-weight: 600; fill: #334155; }
+  </style>
+
+  <rect width="600" height="960" rx="22" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="2"/>
+  <text x="28" y="48" class="h1">4 套官方预设模板 · 能力与黄金搭配</text>
+  <text x="28" y="76" class="sub">平台提供的现成模板（支持多选），也可完全手写/导入自己的模板</text>
+
+  <!-- Preset 1 -->
+  <g filter="url(#sh)">
+    <rect x="24" y="98" width="552" height="142" rx="16" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.8"/>
+  </g>
+  <rect x="44" y="116" width="96" height="28" rx="14" fill="#EFF6FF"/>
+  <text x="92" y="135" text-anchor="middle" class="tag" fill="#1D4ED8">世界模拟</text>
+  <text x="152" y="137" class="ct">① 活的世界与真实因果</text>
+  <text x="44" y="170" class="body">世界有时间流逝与蝴蝶效应；玩家不在场各方势力也在博弈；</text>
+  <text x="44" y="194" class="body">自带实力与因果校验，防无脑开挂，沉浸感极强。</text>
+  <rect x="44" y="206" width="512" height="24" rx="8" fill="#F8FAFC"/>
+  <text x="56" y="223" class="fit">适合：大世界 / 模拟经营 / 多势力沙盒 / 穿书与同人卡</text>
+
+  <!-- Preset 2 -->
+  <g filter="url(#sh)">
+    <rect x="24" y="254" width="552" height="142" rx="16" fill="#FFFFFF" stroke="#C4B5FD" stroke-width="1.8"/>
+  </g>
+  <rect x="44" y="272" width="96" height="28" rx="14" fill="#F5F3FF"/>
+  <text x="92" y="291" text-anchor="middle" class="tag" fill="#6D28D9">灵魂人设</text>
+  <text x="152" y="293" class="ct">② 有灵魂的活人 NPC</text>
+  <text x="44" y="326" class="body">NPC 有脾气、底线与小算盘，杜绝无脑倒贴和油腻谄媚；</text>
+  <text x="44" y="350" class="body">受挫时会咬牙隐忍或找机会反击，拒绝变成提线木偶。</text>
+  <rect x="44" y="362" width="512" height="24" rx="8" fill="#F8FAFC"/>
+  <text x="56" y="379" class="fit">适合：高冷 / 傲娇 / 强者调教 / 宿敌 / 情感博弈卡</text>
+
+  <!-- Preset 3 -->
+  <g filter="url(#sh)">
+    <rect x="24" y="410" width="552" height="142" rx="16" fill="#FFFFFF" stroke="#6EE7B7" stroke-width="1.8"/>
+  </g>
+  <rect x="44" y="428" width="96" height="28" rx="14" fill="#ECFDF5"/>
+  <text x="92" y="447" text-anchor="middle" class="tag" fill="#047857">全能必勾</text>
+  <text x="152" y="449" class="ct">③ 不抢话、不阴谋论的丝滑互动</text>
+  <text x="44" y="482" class="body">严守边界（绝不替玩家说话、行动或写内心）；去阴谋论；</text>
+  <text x="44" y="506" class="body">每轮停在强张力互动节点，根治结尾爱写说教总结！</text>
+  <rect x="44" y="518" width="512" height="24" rx="8" fill="#F8FAFC"/>
+  <text x="56" y="535" class="fit">适合：95% 以上高自由度角色扮演、纯爱日常、剧情推进卡</text>
+
+  <!-- Preset 4 -->
+  <g filter="url(#sh)">
+    <rect x="24" y="566" width="552" height="142" rx="16" fill="#FFFFFF" stroke="#FDA4AF" stroke-width="1.8"/>
+  </g>
+  <rect x="44" y="584" width="96" height="28" rx="14" fill="#FFF1F2"/>
+  <text x="92" y="603" text-anchor="middle" class="tag" fill="#BE123C">慢镜头拉扯</text>
+  <text x="152" y="605" class="ct">④ 循序渐进的感情与慢镜头涩涩</text>
+  <text x="44" y="638" class="body">人设永远优先，感情分阶段递进不秒沦陷；亲密戏强制慢镜头</text>
+  <text x="44" y="662" class="body">分层细致延展，严禁“一番云雨过后”一笔带过或强行打断。</text>
+  <rect x="44" y="674" width="512" height="24" rx="8" fill="#F8FAFC"/>
+  <text x="56" y="691" class="fit">适合：恋爱养成 / 调教开发 / 后宫攻略 / 成人亲密互动卡</text>
+
+  <!-- Bottom Combos -->
+  <g filter="url(#sh)">
+    <rect x="24" y="726" width="552" height="210" rx="18" fill="#FFFFFF" stroke="#C7D2FE" stroke-width="1.8"/>
+  </g>
+  <text x="44" y="760" class="ct" fill="#4338CA">新手照抄不踩雷 · 3 套黄金组合</text>
+
+  <rect x="44" y="776" width="512" height="44" rx="10" fill="#EEF2FF"/>
+  <text x="58" y="804" font-size="16" font-weight="700" fill="#1E293B">恋爱 / 强张力博弈卡：<tspan fill="#4338CA">② + ③ + ④</tspan>（有脾气 + 不抢话 + 慢镜头）</text>
+
+  <rect x="44" y="828" width="512" height="44" rx="10" fill="#ECFDF5"/>
+  <text x="58" y="856" font-size="16" font-weight="700" fill="#1E293B">大世界 / 穿书 / 沙盒：<tspan fill="#047857">① + ② + ③</tspan>（含攻略线可全选 ①②③④）</text>
+
+  <rect x="44" y="880" width="512" height="44" rx="10" fill="#FFFBEB"/>
+  <text x="58" y="908" font-size="16" font-weight="700" fill="#1E293B">纯爱日常 / 轻快甜宠：<tspan fill="#B45309">③ + ④</tspan>（避免过度算计，专注温柔拉扯）</text>
+</svg>

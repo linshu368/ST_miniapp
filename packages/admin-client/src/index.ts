@@ -8,3 +8,4 @@ export * from './menu';
 export * from './freeZoneApi';
 export * from './statusBarApi';
 export * from './modelProvidersApi';
+export * from './characterEliminationApi';

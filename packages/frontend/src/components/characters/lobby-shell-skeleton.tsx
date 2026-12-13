@@ -18,6 +18,11 @@ export function LobbyShellSkeleton() {
         <div className="h-4 w-9 rounded-full bg-card" />
         <div className="h-4 w-9 rounded-full bg-card/60" />
       </div>
+      <div className="mx-auto flex h-12 w-full max-w-screen-xl items-center gap-1.5 overflow-hidden px-4 sm:px-6 lg:px-8">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <div key={i} className="h-8 w-14 shrink-0 rounded-full bg-card/70" />
+        ))}
+      </div>
       <div className="mx-auto grid w-full max-w-screen-xl grid-cols-2 gap-2.5 px-3 pt-3 sm:grid-cols-[repeat(auto-fit,minmax(10.5rem,1fr))] sm:gap-4 sm:px-6 lg:px-8">
         {Array.from({ length: 4 }).map((_, i) => (
           <div key={i} className="aspect-[3/4] w-full animate-breath rounded-[14px] bg-card" />

@@ -35,6 +35,9 @@ describe('conversationErrorStatus', () => {
     primary_first_token_timeout: 504,
     guest_turn_limit: 403,
     guest_chat_unavailable: 503,
+    creator_test_round_limit: 409,
+    creator_test_unavailable: 503,
+    creator_test_not_allowed: 400,
   };
 
   for (const [code, status] of Object.entries(expected)) {

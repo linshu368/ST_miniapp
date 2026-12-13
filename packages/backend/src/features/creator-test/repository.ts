@@ -1,0 +1,40 @@
+/**
+ * 角色卡试聊的唯一写入口：把编辑页当前内容做成试聊快照，新建或续用这张卡的那一段试聊。
+ * 快照与发布用同一套构建（creatorRuntime），但只进 experience.creator_test_sessions，
+ * 不改服务端草稿、不动 revision / 审核 / 线上版本。
+ */
+
+import type { CharacterDraft } from '@miniapp/shared';
+import { getDomainDb } from '../../lib/supabase.js';
+import type { ChatSessionRow } from '../../infrastructure/repositories/ChatSessionRepository.js';
+import { creatorRuntime } from '../creator/repository.js';
+
+const RPC_TIMEOUT_MS = 8_000;
+
+export async function openCreatorTestSession(input: {
+  ownerId: string;
+  characterId: string;
+  draft: CharacterDraft;
+  restart: boolean;
+}): Promise<{ session: ChatSessionRow; created: boolean }> {
+  const runtime = await creatorRuntime(input.draft);
+  const { data, error } = await getDomainDb('experience')
+    .rpc('open_creator_test_session', {
+      p_user_id: input.ownerId,
+      p_character_id: input.characterId,
+      p_runtime: runtime,
+      p_presentation: {
+        name: input.draft.name,
+        description: input.draft.description,
+        tags: input.draft.tags,
+        first_mes: input.draft.opening,
+      },
+      p_restart: input.restart,
+    })
+    .abortSignal(AbortSignal.timeout(RPC_TIMEOUT_MS));
+  // SQLSTATE 原样带出（P0404 卡不可用 / 55006 正在生成），由路由翻成 HTTP 状态
+  if (error) throw error;
+  const session = data as ChatSessionRow;
+  // 新建的一段 created_at 与 updated_at 同刻；续用时 updated_at 被刷新
+  return { session, created: session.created_at === session.updated_at };
+}

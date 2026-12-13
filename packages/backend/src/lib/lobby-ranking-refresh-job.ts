@@ -22,19 +22,26 @@ import { applyPrismaObservation } from '../platform/observability/prisma.js';
 
 import type { FastifyBaseLogger } from 'fastify';
 import { PrismaClient } from '@prisma/client';
-import { QUALIFIED_QUALITY_VERSION } from '../features/lobby/recommendation-ranking.js';
-import { computeRankingScores } from '../features/lobby/ranking-score.js';
+import {
+  QUALIFIED_V2_QUALITY_VERSION,
+  resolveQualityV2Config,
+  type LobbyQualityV2Config,
+} from '@miniapp/shared';
+import {
+  computeQualityV2Scores,
+  type CardQualityV2Score,
+} from '../features/lobby/quality-score-v2.js';
+import {
+  computeRawCardQualityV2Stats,
+  persistQualityV2Scores,
+} from '../features/lobby/quality-stats-v2.js';
 import { resolveLobbyRankingParams } from '../features/lobby/ranking-params.js';
 import {
   computeDeepExperienceStats,
   persistDeepExperienceStats,
   type DeepExperienceStat,
 } from '../features/lobby/deep-experience-stats.js';
-import {
-  clearCharacterRankingScoreCache,
-  computeRawCardStats,
-  persistRankingScores,
-} from '../features/lobby/ranking-stats.js';
+import { clearCharacterRankingScoreCache } from '../features/lobby/ranking-stats.js';
 import { observeBackgroundRun } from './background-observability.js';
 
 // Recheck the shared due time hourly. A restart shortly before expiry must not
@@ -177,15 +184,17 @@ export async function runLobbyRankingRefresh(log: FastifyBaseLogger): Promise<vo
     }
     lockHeld = true;
 
-    // Rotation only changes presentation. A change to its interval or pinning must
-    // not trigger another full history scan. jsonb equality is independent of key order.
-    const { rotation: _rotation, ...scoreParams } = params;
-    const rules = JSON.stringify({ algorithm: QUALIFIED_QUALITY_VERSION, params: scoreParams });
+    // Rotation and legacy v1 keys do not affect qualified-v2 scoring. jsonb equality is order-independent.
+    const v2Config = resolveQualityV2Config(params);
+    const rules = JSON.stringify({
+      algorithm: QUALIFIED_V2_QUALITY_VERSION,
+      quality_v2: v2Config,
+    });
     const [state] = await dedicated.$queryRaw<Array<{ fresh: boolean }>>`
       SELECT EXISTS (
         SELECT 1 FROM features.lobby_ranking_refresh_state
         WHERE singleton AND completed_at > clock_timestamp() - interval '24 hours'
-          AND scoring_rules->>'algorithm' = ${QUALIFIED_QUALITY_VERSION}::text
+          AND scoring_rules->>'algorithm' = ${QUALIFIED_V2_QUALITY_VERSION}::text
           AND (${degraded}::boolean OR scoring_rules = ${rules}::jsonb)
           AND EXISTS (
             SELECT 1 FROM features.character_deep_experience_stats
@@ -205,12 +214,11 @@ export async function runLobbyRankingRefresh(log: FastifyBaseLogger): Promise<vo
     `;
 
     timeoutChanged = true;
-    const raw = await computeRawCardStats(dedicated, params);
-    const scores = computeRankingScores(raw, params);
+    const raw = await computeRawCardQualityV2Stats(dedicated, v2Config);
+    const scores = computeQualityV2Scores(raw, v2Config);
     const deepExperienceStats = await computeDeepExperienceStats(dedicated);
 
-    // 只有整窗口完全没有卡片活动才是空结果；有活动但无合格用户的卡会产出 n=0，
-    // 必须照常落表覆盖旧样本。真正空结果继续保留原快照，避免异常清表。
+    // 只有完全无在线卡也无任何窗口活动时才是空结果；真正空结果保留原快照，避免异常清表。
     if (scores.length === 0 && deepExperienceStats.length === 0) {
       log.warn(
         { kind: 'sys', event: 'lobby_ranking.skipped_empty', durationMs: Date.now() - startedAt },
@@ -220,34 +228,12 @@ export async function runLobbyRankingRefresh(log: FastifyBaseLogger): Promise<vo
     }
 
     // 落表单独短事务：避免 INSERT 成功、DELETE 失败留下半截覆盖态。
-    await persistSnapshot(dedicated, scores, deepExperienceStats, params, rules);
+    await persistSnapshot(dedicated, scores, deepExperienceStats, v2Config, rules);
 
     // 提交后再让读路径失效，否则缓存可能填进还没提交的旧值
     clearCharacterRankingScoreCache();
     outcome = 'success';
-
-    log.info(
-      {
-        kind: 'sys',
-        event: 'lobby_ranking.completed',
-        cardCount: scores.length,
-        matureCount: scores.filter((row) => row.sampleSize >= params.min_users).length,
-        zeroSampleCardCount: scores.filter((row) => row.sampleSize === 0).length,
-        // 同一用户可为不同卡贡献样本，这里记录 user-card 对数而非全平台去重人数。
-        qualifiedUserCardCount: scores.reduce((sum, row) => sum + row.sampleSize, 0),
-        returnObservationCount: scores.reduce((sum, row) => sum + row.returnSampleSize, 0),
-        deepExperienceCardCount: deepExperienceStats.length,
-        deepExperienceSessionCount: deepExperienceStats.reduce(
-          (sum, row) => sum + row.deepSessionCount,
-          0
-        ),
-        durationMs: Date.now() - startedAt,
-        windowDays: params.window_days,
-        paramsVersion: version,
-        paramsDegraded: degraded,
-      },
-      '大厅排序分刷新完成'
-    );
+    logRefreshCompleted(log, scores, deepExperienceStats, v2Config, startedAt, version, degraded);
   } catch (err) {
     outcome = 'error';
     terminalError = err;
@@ -266,16 +252,54 @@ export async function runLobbyRankingRefresh(log: FastifyBaseLogger): Promise<vo
   }
 }
 
+function logRefreshCompleted(
+  log: FastifyBaseLogger,
+  scores: readonly CardQualityV2Score[],
+  deepExperienceStats: readonly DeepExperienceStat[],
+  v2Config: LobbyQualityV2Config,
+  startedAt: number,
+  version: number | null,
+  degraded: boolean
+): void {
+  log.info(
+    {
+      kind: 'sys',
+      event: 'lobby_ranking.completed',
+      algorithm: QUALIFIED_V2_QUALITY_VERSION,
+      anchorVersion: v2Config.anchor_version,
+      cardCount: scores.length,
+      matureCount: scores.filter((row) => row.nEff >= v2Config.min_effective_users).length,
+      zeroSampleCardCount: scores.filter((row) => row.rawTalkUsers === 0).length,
+      lowCandidateCount: scores.filter((row) => row.isLowCandidate).length,
+      unattendedCount: scores.filter((row) => row.isUnattended).length,
+      // 同一用户可为不同卡贡献样本，这里记录 user-card 对数而非全平台去重人数。
+      qualifiedUserCardCount: scores.reduce((sum, row) => sum + row.rawTalkUsers, 0),
+      effectiveUserCardSum: Math.round(scores.reduce((sum, row) => sum + row.nEff, 0) * 100) / 100,
+      returnObservationCount: scores.reduce((sum, row) => sum + row.rawReturnUsers, 0),
+      deepExperienceCardCount: deepExperienceStats.length,
+      deepExperienceSessionCount: deepExperienceStats.reduce(
+        (sum, row) => sum + row.deepSessionCount,
+        0
+      ),
+      durationMs: Date.now() - startedAt,
+      windowDays: v2Config.window_days,
+      paramsVersion: version,
+      paramsDegraded: degraded,
+    },
+    '大厅排序分刷新完成'
+  );
+}
+
 async function persistSnapshot(
   dedicated: PrismaClient,
-  scores: Parameters<typeof persistRankingScores>[1],
+  scores: readonly CardQualityV2Score[],
   deepExperienceStats: readonly DeepExperienceStat[],
-  params: Parameters<typeof persistRankingScores>[2],
+  v2Config: LobbyQualityV2Config,
   rules: string
 ): Promise<void> {
   await dedicated.$transaction(
     async (tx) => {
-      await persistRankingScores(tx, scores, params);
+      await persistQualityV2Scores(tx, scores, v2Config);
       await persistDeepExperienceStats(tx, deepExperienceStats);
       await tx.$executeRaw`
         INSERT INTO features.lobby_ranking_refresh_state (singleton, scoring_rules, completed_at)

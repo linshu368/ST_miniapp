@@ -44,6 +44,8 @@ export function buildGenerationRequest(
     userInput: turn.userInput,
     sessionId: session.id,
     historyId: turn.historyId,
+    // 作者试聊自己的卡不算用户累计轮数（增长提示、邀请奖励都看它）
+    countsTowardUserRounds: session.creator_test !== true,
     stream: true,
     firstToken: {
       primaryAttemptId,

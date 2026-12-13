@@ -6,6 +6,7 @@ import type { ChatFolderSummary } from './conversation-folders';
 import { z } from 'zod';
 import { splitEditableReply } from '../rich-reply-protocol';
 import type { FreeZoneLimitSwitch } from './free-zone';
+import type { CreatorTestTurnOptions } from './creator-test-chat';
 
 // 用户级生成偏好（GET/PATCH /api/v1/generation-config）拆在 generation-config.ts，从这里一并导出。
 export * from './generation-config';
@@ -77,6 +78,8 @@ export interface ChatSession {
   pinned_at: string | null;
   /** 用户放入的分组；null/缺省 = 未分组（旧后端不返回该字段） */
   folder_id?: string | null;
+  /** 角色卡试聊（作者调试）会话；缺省 = 普通会话。见 creator-test-chat.ts */
+  creator_test?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -109,7 +112,13 @@ export type ConversationErrorCode =
   /** 403：Web 游客聊满 5 轮或生成满 10 次，要注册后再聊 */
   | 'guest_turn_limit'
   /** 503：游客只能用免费模型，免费模型此刻不可用（栏目关闭/下架），请他注册 */
-  | 'guest_chat_unavailable';
+  | 'guest_chat_unavailable'
+  /** 409：这段试聊已满 8 轮（CREATOR_TEST_MAX_ROUNDS），清空或删几轮再聊 */
+  | 'creator_test_round_limit'
+  /** 503：试聊只用畅聊模型，畅聊此刻不可用（栏目关闭/没有在架模型），不会改用付费模型 */
+  | 'creator_test_unavailable'
+  /** 400：试聊参数只能用在试聊会话上 */
+  | 'creator_test_not_allowed';
 
 // ==== POST /api/v1/conversations ====
 
@@ -245,6 +254,8 @@ export interface SendMessageRequest {
   content: string;
   /** New UI defaults to true; omission keeps older clients on the content-only path. */
   thinking_enabled?: boolean;
+  /** 只用于试聊会话：试聊里选的畅聊模型和改过的「自定义」 */
+  creator_test?: CreatorTestTurnOptions;
 }
 
 /** 重生成只作用于最后一轮，轮次由后端判定，无需入参 */
@@ -252,6 +263,7 @@ export interface RegenerateRequest {
   first_token_measurement?: 'client_committed_v4';
   request_id?: string;
   thinking_enabled?: boolean;
+  creator_test?: CreatorTestTurnOptions;
 }
 
 // ==== SSE 事件契约 ====

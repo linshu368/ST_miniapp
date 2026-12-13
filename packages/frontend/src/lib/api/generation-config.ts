@@ -1,5 +1,6 @@
 'use client';
 
+import { createContext, useContext } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   GetGenerationConfigData,
@@ -13,6 +14,23 @@ export const generationConfigKeys = {
   detail: ['generation-config'] as const,
   patch: ['generation-config', 'patch'] as const,
 };
+
+/**
+ * 角色卡试聊页提供：「自定义」显示的是平时的配置叠上试聊那份，改动只写本机那份、不碰账号设置。
+ * 普通聊天页没有它，照常读写账号设置。
+ */
+export interface GenerationConfigOverride {
+  apply: (data: GetGenerationConfigData) => GetGenerationConfigData;
+  save: (request: PatchGenerationConfigRequest) => void;
+  setCustomStyleEnabled: (id: string, enabled: boolean) => void;
+  /** 和平时有不一样的项：显示「恢复成平时的」 */
+  customized: boolean;
+  reset: () => void;
+}
+export const GenerationConfigOverrideContext = createContext<GenerationConfigOverride | null>(null);
+export function useGenerationConfigOverride(): GenerationConfigOverride | null {
+  return useContext(GenerationConfigOverrideContext);
+}
 
 interface PatchGenerationConfigMutationOptions {
   shouldOptimisticallyUpdate?: (request: PatchGenerationConfigRequest) => boolean;
@@ -118,9 +136,11 @@ export function mergeGenerationConfigResponse(
  * 所以 key 不带 sessionId，切会话不必重取。
  */
 export function useGenerationConfigQuery(enabled = true) {
+  const override = useGenerationConfigOverride();
   return useQuery<GetGenerationConfigData>({
     queryKey: generationConfigKeys.detail,
     enabled,
+    select: override?.apply,
     queryFn: async ({ signal }) =>
       apiClient<GetGenerationConfigData>('/api/v1/generation-config', {
         signal,
@@ -139,20 +159,27 @@ export function usePatchGenerationConfigMutation({
   shouldOptimisticallyUpdate,
 }: PatchGenerationConfigMutationOptions = {}) {
   const queryClient = useQueryClient();
+  const override = useGenerationConfigOverride();
 
   return useMutation({
     mutationKey: generationConfigKeys.patch,
     retry: false,
-    mutationFn: async (request: PatchGenerationConfigRequest) =>
-      apiClient<PatchGenerationConfigData>('/api/v1/generation-config', {
+    mutationFn: async (request: PatchGenerationConfigRequest) => {
+      // 试聊：只记本机那份，账号缓存与服务端都不动
+      if (override) {
+        override.save(request);
+        return null;
+      }
+      return apiClient<PatchGenerationConfigData>('/api/v1/generation-config', {
         method: 'PATCH',
         body: JSON.stringify(request),
         timeoutMs: 10_000,
         totalTimeoutMs: 10_000,
         transportRetry: false,
-      }),
+      });
+    },
     onMutate: async (request): Promise<OptimisticGenerationConfigContext> => {
-      const optimistic = shouldOptimisticallyUpdate?.(request) ?? false;
+      const optimistic = !override && (shouldOptimisticallyUpdate?.(request) ?? false);
       if (!optimistic) return { optimistic };
 
       await queryClient.cancelQueries({ queryKey: generationConfigKeys.detail });
@@ -179,6 +206,7 @@ export function usePatchGenerationConfigMutation({
       }
     },
     onSuccess: (data, request, context) => {
+      if (!data) return;
       queryClient.setQueryData<GetGenerationConfigData>(generationConfigKeys.detail, (current) =>
         current
           ? mergeGenerationConfigResponse(current, data, request, context?.optimistic ?? false)

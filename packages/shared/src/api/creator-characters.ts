@@ -55,12 +55,12 @@ export const CREATOR_PRESET_CATALOG: ReadonlyArray<{
 ];
 
 /** Resource limits reject oversized imports explicitly; they never truncate authored content. */
-export const CREATOR_MAX_SOURCE_CHARS = 2_000_000;
+export const CREATOR_MAX_SOURCE_CHARS = 150_000;
 export const CharacterSourceFileSchema = z
   .object({
     id: z.string().min(1).max(100),
     name: z.string().min(1).max(255),
-    content: z.string().max(500_000),
+    content: z.string().max(CREATOR_MAX_SOURCE_CHARS),
   })
   .strict();
 export type CharacterSourceFile = z.infer<typeof CharacterSourceFileSchema>;
@@ -69,8 +69,8 @@ export const CharacterDraftSchema = z
     name: z.string().max(120),
     description: z.string().max(100_000),
     opening: z.string().max(20_000),
-    background: z.string().max(1_000_000),
-    preset: z.string().max(1_000_000),
+    background: z.string().max(CREATOR_MAX_SOURCE_CHARS),
+    preset: z.string().max(CREATOR_MAX_SOURCE_CHARS),
     selectedPresetIds: z.array(CreatorPresetIdSchema).max(4).default([]),
     tags: z.array(z.string().trim().min(1).max(40)).max(10),
     backgroundFiles: z.array(CharacterSourceFileSchema).max(10),
@@ -92,7 +92,7 @@ export const CharacterDraftSchema = z
     if (text.reduce((size, value) => size + value.length, 0) > CREATOR_MAX_SOURCE_CHARS) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: '角色资料总字数不能超过200万字，请精简导入文件',
+        message: '角色资料总字数不能超过15万字，请精简内容或导入文件',
       });
     }
     if (new Set(draft.selectedPresetIds).size !== draft.selectedPresetIds.length) {

@@ -21,12 +21,12 @@ import { describe, expect, it } from 'vitest';
 import { resolveLobbyRankingEditorValue } from '../components/LobbyRankingParamsEditor';
 
 describe('lobby rotation config editing', () => {
-  it('opens legacy ranking settings with full rotation and a 24 hour interval', () => {
+  it('opens legacy ranking settings with full rotation and a 12 hour interval', () => {
     const value = resolveLobbyRankingEditorValue(DEFAULT_LOBBY_RANKING_PARAMS);
     expect(value.rotation).toEqual(DEFAULT_LOBBY_ROTATION_CONFIG);
     expect(value.rotation).toMatchObject({
       enabled: true,
-      interval_hours: 24,
+      interval_hours: 12,
       rollout_percent: 100,
     });
     expect(configSchemas.lobby_ranking_params.safeParse(value).success).toBe(true);

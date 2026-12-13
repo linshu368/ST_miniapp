@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { claimReplyPreferenceGuide } from './reply-preference-display';
+import {
+  claimReplyPreferenceGuide,
+  claimReplyStyleExplainAuto,
+  initReplyStyleExplainAuto,
+} from './reply-preference-display';
 
 function memoryStorage(): Pick<Storage, 'getItem' | 'setItem'> {
   const values = new Map<string, string>();
@@ -30,5 +34,29 @@ describe('claimReplyPreferenceGuide', () => {
         },
       })
     ).toBe(false);
+  });
+});
+
+describe('reply style explanation auto-expand', () => {
+  it('expands on the first two opens of a new device only', () => {
+    const storage = memoryStorage();
+    initReplyStyleExplainAuto(claimReplyPreferenceGuide(storage), storage);
+    expect(claimReplyStyleExplainAuto(storage)).toBe(true);
+    // 再次进入聊天页不会重置计数
+    initReplyStyleExplainAuto(claimReplyPreferenceGuide(storage), storage);
+    expect(claimReplyStyleExplainAuto(storage)).toBe(true);
+    expect(claimReplyStyleExplainAuto(storage)).toBe(false);
+  });
+
+  it('never expands on a device that already saw the preference guide', () => {
+    const storage = memoryStorage();
+    claimReplyPreferenceGuide(storage);
+    initReplyStyleExplainAuto(claimReplyPreferenceGuide(storage), storage);
+    expect(claimReplyStyleExplainAuto(storage)).toBe(false);
+  });
+
+  it('does not expand when nothing was recorded or storage is unavailable', () => {
+    expect(claimReplyStyleExplainAuto(memoryStorage())).toBe(false);
+    expect(claimReplyStyleExplainAuto(null)).toBe(false);
   });
 });

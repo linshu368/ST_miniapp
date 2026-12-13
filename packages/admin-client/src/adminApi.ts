@@ -215,8 +215,18 @@ export async function rollbackRelease(
 }
 
 export async function getCharacters(client: SupabaseClient): Promise<CharacterCard[]> {
-  const { data, error } = await client.schema('admin').rpc('get_characters');
-  return unwrap((data ?? []) as CharacterCard[], error);
+  const pageSize = 1000;
+  const all: CharacterCard[] = [];
+  for (let offset = 0; offset < 50_000; offset += pageSize) {
+    const { data, error } = await client
+      .schema('admin')
+      .rpc('get_characters')
+      .range(offset, offset + pageSize - 1);
+    const page = unwrap((data ?? []) as CharacterCard[], error);
+    all.push(...page);
+    if (page.length < pageSize) break;
+  }
+  return all;
 }
 
 export async function createCharacter(

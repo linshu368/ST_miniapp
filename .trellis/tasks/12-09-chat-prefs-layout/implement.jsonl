@@ -1,0 +1,8 @@
+{"file": ".trellis/spec/frontend/app/index.md", "reason": "前端规范入口：组件、数据流、样式与主题写法"}
+{"file": ".trellis/spec/frontend/app/modules/business/conversation-ui.md", "reason": "聊天界面模块边界与现有偏好抽屉约定"}
+{"file": ".trellis/spec/backend/app/index.md", "reason": "后端路由、仓库、日志与超时规范"}
+{"file": ".trellis/spec/backend/app/modules/business/conversation-generation.md", "reason": "生成链路与平台规则模板渲染约定"}
+{"file": ".trellis/spec/backend/app/logging-integration-planning.md", "reason": "新增业务事件的字段与脱敏要求"}
+{"file": "docs/db/CONTRACT.md", "reason": "新表落位、命名、RLS、registry 登记"}
+{"file": ".trellis/spec/database/supabase/index.md", "reason": "迁移文件写法、执行与验证脚本"}
+{"file": ".trellis/spec/shared/contracts/index.md", "reason": "共享契约先定义再被前后端使用"}

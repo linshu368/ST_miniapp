@@ -25,6 +25,11 @@ import { readBrowserLandingPath } from '@/lib/landing-route';
 import { detectRuntimeClientSurface } from '@/lib/policy/runtime-surface';
 import { AndroidShellHost } from '@/components/native/android-shell-host';
 
+const EntryNotificationHost = lazy(() =>
+  import('@/components/notifications/entry-notification-host').then((module) => ({
+    default: module.EntryNotificationHost,
+  }))
+);
 const GrowthPrompts = lazy(() =>
   import('@/components/growth/growth-prompt-host').then((module) => ({
     default: module.GrowthPromptHost,
@@ -33,6 +38,11 @@ const GrowthPrompts = lazy(() =>
 const BackgroundReplyHost = lazy(() =>
   import('@/components/background-reply/background-reply-host').then((module) => ({
     default: module.BackgroundReplyHost,
+  }))
+);
+const CreatorAssistantHost = lazy(() =>
+  import('@/components/creator-assistant/creator-assistant-host').then((module) => ({
+    default: module.CreatorAssistantHost,
   }))
 );
 
@@ -47,8 +57,10 @@ function BusinessEffects() {
     <>
       <DeferredEntryEffects startParam="" />
       <Suspense fallback={null}>
+        <EntryNotificationHost />
         <GrowthPrompts />
         <BackgroundReplyHost />
+        <CreatorAssistantHost />
       </Suspense>
     </>
   ) : null;

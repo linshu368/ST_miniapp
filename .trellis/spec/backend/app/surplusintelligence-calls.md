@@ -2,7 +2,7 @@
 
 ## 1. Scope / Trigger
 
-适用于模型目录、聊天生成、首字竞争及供应商响应记录。目标平台为 Surplus Intelligence，默认 `https://api.surplusintelligence.ai/v1`；`surplus` 是兼容保留的内部provider值，不是其他同名平台。本规范描述本地实现，不代表TEST/Production已迁移或真实调用已验收。
+适用于模型目录、聊天生成、首字竞争及供应商响应记录。目标平台为 Surplus Intelligence，默认 `https://api.surplusintelligence.ai/v1`；`surplus` 是兼容保留的内部provider值，不是其他同名平台。
 
 ## 2. Signatures
 

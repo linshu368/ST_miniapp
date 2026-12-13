@@ -4,7 +4,7 @@
 
 ## 专题导航
 
-影像广场推荐v2、排名维护/权限/游标与日志的本地候选契约见[运行说明](../../../../docs/media-plaza-feed-ranking.md)，新迁移须先TEST验证。
+影像广场推荐v2、排名维护/权限/游标与日志的契约见[运行说明](../../../../docs/media-plaza-feed-ranking.md)，新迁移须先TEST验证。
 
 | 文档                                                                                         | 必读场景                                   |
 | -------------------------------------------------------------------------------------------- | ------------------------------------------ |
@@ -39,10 +39,9 @@ Surplus Intelligence 调用记录、受控字段与恢复契约见 [Surplus 调�
 3. 搜索现有 route、feature、repository、helper、shared contract 和测试，说明复用/扩展决策。
 4. 对外数据形状必须先定义于 `packages/shared/src/api/*`，再写 handler；不得暴露 Prisma/Supabase 行类型。
 5. 外部调用必须明确超时；只对安全可重试操作做有限退避重试。关键写入必须评估幂等、并发、事务、补偿和重复回调。
-6. 所有 `app.get/post/put/patch/delete` 注册附近必须保留 `@frontend-ready: true|false`；`false` 要有业务原因。
-7. 不新增 `any`；不读取散落的 `process.env` 替代 `platform/config.ts`；不另建生成、计费、runtime config 或日志体系。
-8. 不改动受保护的 `DEV_SEED_*` UUID 或对应 `prisma/seed.ts` upsert，除非同步核验所有消费者。
-9. 日志接入不仅运行 AST 门禁：按 [日志接入规划](./logging-integration-planning.md) 核对可信用户/对象来源、路由参数名、实际 Pino JSON 白名单、批量作用域和 HTTP/业务结果；新入口及合并上游同样适用。
+6. 不新增 `any`；不读取散落的 `process.env` 替代 `platform/config.ts`；不另建生成、计费、runtime config 或日志体系。
+7. 不改动受保护的 `DEV_SEED_*` UUID 或对应 `prisma/seed.ts` upsert，除非同步核验所有消费者。
+8. 日志接入不仅运行 AST 门禁：按 [日志接入规划](./logging-integration-planning.md) 核对可信用户/对象来源、路由参数名、实际 Pino JSON 白名单、批量作用域和 HTTP/业务结果；新入口及合并上游同样适用。
 
 ## 最低质量检查
 
@@ -54,4 +53,4 @@ pnpm --filter @miniapp/backend test
 
 契约变更必须追加所有消费者 typecheck；对话/生成链路运行现有 backend 测试并记录真实上游/SSE 人工回归，已删除的阶段 `mvp:regression` 不再是验证入口。数据库迁移不随部署自动执行，只能按 Supabase spec 的单文件流程操作。
 
-广场视频Stream交付的配置、RPC/鉴权、故障恢复、迁移与日志遵循[具体契约](./video-plaza-stream.md)；本地候选状态与发布证据分别核对。
+广场视频Stream交付的配置、RPC/鉴权、故障恢复、迁移与日志遵循[具体契约](./video-plaza-stream.md)。

@@ -6,6 +6,8 @@ export type CharacterPolishSession = {
   result: string;
   state: 'loading' | 'ready' | 'stopped' | 'error';
   error: string;
+  /** 首发模型的思考摘要：只在本页显示，不进润色结果，也不存进本地草稿 */
+  thinking?: string;
 };
 
 export type CharacterPolishCandidates = Partial<

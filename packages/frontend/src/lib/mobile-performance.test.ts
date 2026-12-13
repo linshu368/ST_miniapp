@@ -23,8 +23,6 @@ describe('mobile performance policy', () => {
     const android = getMobilePerformancePolicy('android');
     const ios = getMobilePerformancePolicy('ios');
 
-    expect(android.routePriority.slice(0, 2)).toEqual(['characters', 'home']);
-    expect(ios.routePriority.slice(0, 2)).toEqual(['home', 'dramas']);
     expect(android.routeWarmupOrder.slice(0, 2)).toEqual(['/characters', '/profile']);
     expect(ios.routeWarmupOrder.slice(0, 2)).toEqual(['/profile', '/characters']);
     expect(android.backgroundRoutePrefetchLimit).toBe(1);
@@ -47,7 +45,6 @@ describe('mobile performance policy', () => {
       highPriorityImageCount: 1,
     });
     expect(getMobilePerformancePolicy('unknown').characters.initialRenderCount).toBe(4);
-    expect(ios.dramas.initialRenderCount).toBeLessThanOrEqual(6);
     expect(android.imagePlaza.list.initialRenderCount).toBeLessThanOrEqual(6);
     expect(ios.imagePlaza.list.initialRenderCount).toBeLessThanOrEqual(6);
     expect(android.imagePlaza.videoActivationRootMargin).not.toBe(
@@ -57,7 +54,7 @@ describe('mobile performance policy', () => {
 
   it.each(['android', 'android_x', 'ios', 'unknown'])('keeps %s work bounded', (platform) => {
     const policy = getMobilePerformancePolicy(platform);
-    for (const budget of [policy.characters, policy.dramas, policy.imagePlaza.list]) {
+    for (const budget of [policy.characters, policy.imagePlaza.list]) {
       expect(budget.initialRenderCount).toBeGreaterThan(0);
       expect(budget.renderBatchSize).toBeGreaterThan(0);
       expect(budget.eagerImageCount).toBeGreaterThanOrEqual(budget.highPriorityImageCount);

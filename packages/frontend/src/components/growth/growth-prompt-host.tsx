@@ -15,10 +15,14 @@ import { recordGrowthPromptEvent, useGrowthPromptsQuery } from '@/lib/api/growth
 import { modelCatalogKeys } from '@/lib/api/models';
 import { notificationKeys } from '@/lib/api/notifications';
 import { claimPromptSlot, isPromptSlotTaken, useRoundsThisVisit } from '@/lib/growth/prompt-visit';
+import { copyAndOpenBioSheet } from '@/lib/bio-link/sheet-store';
 import { useHaptic } from '@/lib/telegram';
 import { openTelegramCommunity } from '@/lib/telegram/hooks';
 
+import { BioLinkHost } from '@/components/bio-link/bio-link-host';
+
 import { GrowthPromptCard } from './growth-prompt-card';
+import { RewardToast } from './reward-toast';
 import { VipFreeZoneCard } from './vip-free-zone-card';
 
 /** 回复写完、换页或数据刚到之后，留一点空让用户看完再弹。 */
@@ -66,7 +70,7 @@ export function pickGrowthPrompt(
 }
 
 /**
- * 增长弹窗宿主：入口后台阶段之后才挂载，每次打开只取一次资格，之后按「服务端轮数 + 本次新完成的轮数」
+ * 增长弹窗宿主（进群 / VIP / 简介挂链接）：入口后台阶段之后才挂载，每次打开只取一次资格，之后按「服务端轮数 + 本次新完成的轮数」
  * 判断时机。同一次打开最多弹一个（与新人创作邀请共用一个位）。
  */
 export function GrowthPromptHost() {
@@ -106,6 +110,13 @@ export function GrowthPromptHost() {
 
   const accept = useCallback(() => {
     if (!active) return;
+    if (active.kind === 'bio_link') {
+      // 复制要在点击的同步栈里，先于任何异步
+      copyAndOpenBioSheet(active.bio_text);
+      void recordGrowthPromptEvent(active.kind, 'accepted');
+      close();
+      return;
+    }
     void recordGrowthPromptEvent(active.kind, 'accepted');
     if (active.kind === 'vip') {
       close();
@@ -168,6 +179,7 @@ export function GrowthPromptHost() {
       ) : null}
       {watchReward ? <CommunityRewardWatcher onRewarded={onRewarded} /> : null}
       <RewardToast message={toast} />
+      <BioLinkHost />
     </>
   );
 }
@@ -185,18 +197,4 @@ function CommunityRewardWatcher({ onRewarded }: { onRewarded: (days: number) => 
     if (status === 'rewarded') onRewarded(days);
   }, [status, days, onRewarded]);
   return null;
-}
-
-function RewardToast({ message }: { message: string | null }) {
-  return (
-    <div
-      role="status"
-      aria-live="polite"
-      className={`pointer-events-none fixed left-1/2 top-[calc(env(safe-area-inset-top)+4.5rem)] z-[60] -translate-x-1/2 whitespace-nowrap rounded-full border border-[#d9b48a]/45 bg-[#2b241f] px-[18px] py-2.5 text-sm font-semibold text-[#f0d3a8] shadow-[0_10px_30px_rgba(0,0,0,0.5)] transition-[opacity,transform] duration-300 ${
-        message ? 'translate-y-0 opacity-100' : '-translate-y-3 opacity-0'
-      }`}
-    >
-      {message ? `✦ ${message}` : null}
-    </div>
-  );
 }

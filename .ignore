@@ -1,3 +1,6 @@
 # ripgrep（Claude Code / Codex 的默认搜索）遵守本文件：这些路径仍在 Git 中，只是不进入 AI 默认搜索结果。
 # 需要查历史时显式搜索：rg -u <pattern> .trellis/tasks/archive
 .trellis/tasks/archive/
+
+# 已过时的一次性文档（规划、复盘、分析、上线清单）；取回或查阅用 rg -u。
+docs/archive/

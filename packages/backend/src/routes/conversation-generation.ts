@@ -13,6 +13,7 @@ import { FirstTokenDeadlineError } from '../features/generation/first-token-fall
  */
 
 import type {
+  CreatorTestTurnOptions,
   GetGenerationConfigData,
   InsufficientBalanceErrorResponse,
   PatchGenerationConfigData,
@@ -22,6 +23,7 @@ import type {
   SendMessageRequest,
 } from '@miniapp/shared';
 import {
+  CreatorTestTurnOptionsSchema,
   fail,
   ok,
   PatchGenerationConfigRequestSchema,
@@ -65,7 +67,6 @@ export function registerConversationSend(
   app: FastifyInstance,
   { sessions, history, settings }: ConversationRouteRepositories
 ) {
-  // @frontend-ready: true
   app.post(
     '/api/v1/conversations/:id/messages',
     { preHandler: [requireProductAuth], config: { guestChat: true } },
@@ -90,6 +91,8 @@ export function registerConversationSend(
       if (!isValidConversationRequestId(body.request_id)) {
         return reply.status(400).send(fail('BAD_REQUEST', '请求 ID 无效'));
       }
+      const creatorTest = parseCreatorTest(body.creator_test);
+      if (!creatorTest.ok) return reply.status(400).send(fail('BAD_REQUEST', '试聊参数无效'));
       const content = typeof body.content === 'string' ? body.content.trim() : '';
       if (!content) {
         return reply.status(400).send(fail('BAD_REQUEST', '消息内容不能为空'));
@@ -107,6 +110,7 @@ export function registerConversationSend(
         requestId: body.request_id,
         firstTokenMeasurement: body.first_token_measurement,
         thinkingEnabled: body.thinking_enabled ?? false,
+        creatorTest: creatorTest.value,
         tgUser: request.user,
         baseLog: request.log,
       });
@@ -118,7 +122,6 @@ export function registerConversationRegenerate(
   app: FastifyInstance,
   { sessions, history, settings }: ConversationRouteRepositories
 ) {
-  // @frontend-ready: true
   app.post(
     '/api/v1/conversations/:id/regenerate',
     { preHandler: [requireProductAuth], config: { guestChat: true } },
@@ -143,6 +146,8 @@ export function registerConversationRegenerate(
       if (!isValidConversationRequestId(body.request_id)) {
         return reply.status(400).send(fail('BAD_REQUEST', '请求 ID 无效'));
       }
+      const creatorTest = parseCreatorTest(body.creator_test);
+      if (!creatorTest.ok) return reply.status(400).send(fail('BAD_REQUEST', '试聊参数无效'));
       return await streamTurn(sessions, {
         reply,
         sessionId,
@@ -150,6 +155,7 @@ export function registerConversationRegenerate(
         requestId: body.request_id,
         firstTokenMeasurement: body.first_token_measurement,
         thinkingEnabled: body.thinking_enabled ?? false,
+        creatorTest: creatorTest.value,
         tgUser: request.user,
         baseLog: request.log,
       });
@@ -161,7 +167,6 @@ export function registerConversationGetConfig(
   app: FastifyInstance,
   { sessions, history, settings }: ConversationRouteRepositories
 ) {
-  // @frontend-ready: true
   app.get(
     '/api/v1/generation-config',
     { preHandler: [requireProductAuth], config: { guestChat: true } },
@@ -193,7 +198,6 @@ export function registerConversationPatchConfig(
   app: FastifyInstance,
   { sessions, history, settings }: ConversationRouteRepositories
 ) {
-  // @frontend-ready: true
   app.patch(
     '/api/v1/generation-config',
     { preHandler: [requireProductAuth] },
@@ -287,6 +291,7 @@ async function streamTurn(
     requestId?: string;
     thinkingEnabled: boolean;
     firstTokenMeasurement?: 'client_committed_v4';
+    creatorTest?: CreatorTestTurnOptions;
   }
 ): Promise<undefined> {
   const { reply, sessionId, mode, tgUser, baseLog } = input;
@@ -333,6 +338,7 @@ async function streamTurn(
       thinkingEnabled: guest ? false : input.thinkingEnabled,
       firstTokenMeasurement: input.firstTokenMeasurement,
       guest,
+      creatorTest: input.creatorTest,
     });
     finishTurn(reply, outcome);
     return undefined;
@@ -421,4 +427,13 @@ function failTurn(
 
 export function isValidConversationRequestId(value: unknown): value is string | undefined {
   return value === undefined || (typeof value === 'string' && UUID_PATTERN.test(value));
+}
+
+/** 试聊参数只做形状校验；是不是试聊会话、选的模型能不能用，由生成编排判。 */
+function parseCreatorTest(
+  raw: unknown
+): { ok: true; value: CreatorTestTurnOptions | undefined } | { ok: false } {
+  if (raw === undefined) return { ok: true, value: undefined };
+  const parsed = CreatorTestTurnOptionsSchema.safeParse(raw);
+  return parsed.success ? { ok: true, value: parsed.data } : { ok: false };
 }

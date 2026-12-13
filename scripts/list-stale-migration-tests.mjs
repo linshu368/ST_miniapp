@@ -2,7 +2,7 @@
 /**
  * 列出可以删掉的迁移验证脚本（只列不删）。
  *
- * 约定（packages/shared/migrations/README.md 顶部、migrations-and-rollbacks 规范）：迁移验证脚本只服务
+ * 约定（packages/shared/migrations/README.md「写法」、migrations-and-rollbacks 规范）：迁移验证脚本只服务
  * 执行前验证、不进 CI。迁移在生产执行满 N 天（默认 7）、脚本 N 天内没改过、且没有其他保留文件依赖时删除。
  *
  * 生产执行时间以账本 supabase_migrations.repo_migrations 为准。脚本不连库：先导出账本，再把文件交给它

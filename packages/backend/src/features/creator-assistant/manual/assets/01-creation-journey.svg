@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 840" width="600" height="840">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="100%" stop-color="#EEF2FF"/>
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#8B5CF6"/>
+    </linearGradient>
+    <linearGradient id="greenGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <filter id="sh" x="-8%" y="-8%" width="116%" height="120%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#6366F1"/>
+    </marker>
+    <marker id="arrGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#10B981"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+    .h1 { font-size: 25px; font-weight: 800; fill: #0F172A; }
+    .sub { font-size: 16px; fill: #64748B; }
+    .step { font-size: 14px; font-weight: 800; fill: #FFFFFF; }
+    .ct { font-size: 20px; font-weight: 700; fill: #0F172A; }
+    .body { font-size: 16.5px; fill: #475569; }
+    .pill { font-size: 14.5px; font-weight: 700; }
+  </style>
+
+  <rect width="600" height="840" rx="22" fill="url(#bgGrad)" stroke="#E2E8F0" stroke-width="2"/>
+  <text x="28" y="48" class="h1">角色卡从 0 到爆款 · 5 步创作闭环</text>
+  <text x="28" y="76" class="sub">手机竖屏一览：从找灵感、建卡试聊，到赚取 40% 收益</text>
+
+  <!-- Step 1 -->
+  <g filter="url(#sh)">
+    <rect x="28" y="100" width="544" height="106" rx="16" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+  </g>
+  <rect x="46" y="118" width="76" height="28" rx="14" fill="url(#accentGrad)"/>
+  <text x="84" y="137" text-anchor="middle" class="step">STEP 1</text>
+  <text x="136" y="139" class="ct">找灵感 / 逛「心愿墙」</text>
+  <text x="46" y="170" class="body">构思原创人设，或去心愿墙接高人气题材</text>
+  <rect x="46" y="180" width="236" height="20" rx="6" fill="#EEF2FF"/>
+  <text x="54" y="195" font-size="13.5" font-weight="700" fill="#4338CA">公开发布可直接关联回应心愿</text>
+
+  <line x1="300" y1="208" x2="300" y2="232" stroke="#6366F1" stroke-width="2.5" marker-end="url(#arr)"/>
+
+  <!-- Step 2 -->
+  <g filter="url(#sh)">
+    <rect x="28" y="238" width="544" height="114" rx="16" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+  </g>
+  <rect x="46" y="256" width="76" height="28" rx="14" fill="url(#accentGrad)"/>
+  <text x="84" y="275" text-anchor="middle" class="step">STEP 2</text>
+  <text x="136" y="277" class="ct">打磨「背景 + 预设」&amp; 用免费 AI</text>
+  <text x="46" y="308" class="body">背景定灵魂、预设做破甲；封面可上传或 AI 生图</text>
+  <rect x="46" y="320" width="356" height="22" rx="6" fill="#ECFDF5"/>
+  <text x="56" y="336" font-size="13.5" font-weight="700" fill="#047857">开场白/背景 AI 润色 + 状态栏 AI 全部 0 星尘免费</text>
+
+  <line x1="300" y1="354" x2="300" y2="378" stroke="#6366F1" stroke-width="2.5" marker-end="url(#arr)"/>
+
+  <!-- Step 3 -->
+  <g filter="url(#sh)">
+    <rect x="28" y="384" width="544" height="114" rx="16" fill="#FFFFFF" stroke="#C4B5FD" stroke-width="2"/>
+  </g>
+  <rect x="46" y="402" width="76" height="28" rx="14" fill="#7C3AED"/>
+  <text x="84" y="421" text-anchor="middle" class="step">STEP 3</text>
+  <text x="136" y="423" class="ct">私密保存 → 免费 8 轮试聊调试</text>
+  <text x="46" y="454" class="body">点「编辑｜试聊」，畅聊模型 0 星尘、状态栏免费更新</text>
+  <rect x="46" y="466" width="370" height="22" rx="6" fill="#F5F3FF"/>
+  <text x="56" y="482" font-size="13.5" font-weight="700" fill="#6D28D9">边改边测，可无限清空重来，完全不影响大厅线上版</text>
+
+  <line x1="300" y1="500" x2="300" y2="524" stroke="#6366F1" stroke-width="2.5" marker-end="url(#arr)"/>
+
+  <!-- Step 4 -->
+  <g filter="url(#sh)">
+    <rect x="28" y="530" width="544" height="106" rx="16" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+  </g>
+  <rect x="46" y="548" width="76" height="28" rx="14" fill="url(#accentGrad)"/>
+  <text x="84" y="567" text-anchor="middle" class="step">STEP 4</text>
+  <text x="136" y="569" class="ct">选择「公开角色」上架全站大厅</text>
+  <text x="46" y="600" class="body">进大厅搜索曝光、入个人主页；私密卡仅自己空间可见</text>
+  <rect x="46" y="610" width="236" height="20" rx="6" fill="#FFFBEB"/>
+  <text x="54" y="625" font-size="13.5" font-weight="700" fill="#B45309">公开即享本人聊天全模型 6 折</text>
+
+  <line x1="300" y1="638" x2="300" y2="662" stroke="#10B981" stroke-width="2.5" marker-end="url(#arrGreen)"/>
+
+  <!-- Step 5 -->
+  <g filter="url(#sh)">
+    <rect x="28" y="668" width="544" height="114" rx="16" fill="#FFFFFF" stroke="#6EE7B7" stroke-width="2"/>
+  </g>
+  <rect x="46" y="686" width="76" height="28" rx="14" fill="url(#greenGrad)"/>
+  <text x="84" y="705" text-anchor="middle" class="step">STEP 5</text>
+  <text x="136" y="707" class="ct">赚取 40% 星尘奖励 &amp; 看数据迭代</text>
+  <text x="46" y="738" class="body">他人付费消耗你拿 40% 直接进余额；看留存与评论优化</text>
+  <rect x="46" y="750" width="388" height="22" rx="6" fill="#ECFDF5"/>
+  <text x="56" y="766" font-size="13.5" font-weight="700" fill="#047857">持续看数据 → 回 STEP 3 试聊优化 → 滚雪球式收益</text>
+
+  <text x="300" y="816" text-anchor="middle" font-size="14" fill="#64748B">提示：点击图片可全屏手势缩放查看细节</text>
+</svg>

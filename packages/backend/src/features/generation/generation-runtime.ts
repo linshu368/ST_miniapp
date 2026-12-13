@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { WalletInsufficientBalanceError } from '../../infrastructure/repositories/wallet-errors.js';
 import { generationFailureFields } from './failure-diagnostics.js';
 import type { ModelBillingContext } from '../../platform/model-tiers.js';
+import { isCreatorSelfDiscount } from './creator-billing.js';
 import { checkWalletBalance, resolveBillingPlan, type BillingPlan } from './precheck.js';
 import type {
   GenerationHooks,
@@ -130,12 +131,13 @@ async function checkAdmission(state: Execution): Promise<GenerationResult | null
       entitlement: request.model.entitlement,
       discountRate: prepared.vipStrategy.discountRate,
       discountConfigVersion: prepared.vipStrategy.discountVersion,
-      ...(prepared.creatorUserId && request.characterId
+      ...(prepared.creator && request.characterId
         ? {
             creator: {
               characterId: request.characterId,
-              creatorUserId: prepared.creatorUserId,
+              creatorUserId: prepared.creator.ownerUserId,
               payerUserId: request.userId,
+              selfDiscount: isCreatorSelfDiscount(prepared.creator, request.userId),
             },
           }
         : {}),

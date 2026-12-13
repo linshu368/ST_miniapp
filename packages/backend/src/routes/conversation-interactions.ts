@@ -44,7 +44,6 @@ export function registerConversationCancel(
   app: FastifyInstance,
   { sessions, history, settings }: ConversationRouteRepositories
 ) {
-  // @frontend-ready: true
   app.post(
     '/api/v1/conversations/:id/cancel',
     { preHandler: [requireProductAuth], config: { guestChat: true } },
@@ -106,7 +105,6 @@ export function registerConversationFirstToken(
   app: FastifyInstance,
   { sessions, history, settings }: ConversationRouteRepositories
 ) {
-  // @frontend-ready: true
   app.post(
     '/api/v1/conversations/:id/first-token',
     { preHandler: [requireProductAuth], config: { guestChat: true } },
@@ -136,7 +134,6 @@ export function registerConversationLike(
   app: FastifyInstance,
   { sessions, history, settings }: ConversationRouteRepositories
 ) {
-  // @frontend-ready: true
   app.put(
     '/api/v1/conversations/:id/messages/:messageId/like',
     { preHandler: [requireProductAuth] },
@@ -200,7 +197,6 @@ export function registerConversationBranch(
   app: FastifyInstance,
   { sessions, history, settings }: ConversationRouteRepositories
 ) {
-  // @frontend-ready: true
   app.post(
     '/api/v1/conversations/:id/branch',
     { preHandler: [requireProductAuth] },
@@ -274,7 +270,6 @@ export function registerConversationEditMessage(
   app: FastifyInstance,
   { sessions, history, settings }: ConversationRouteRepositories
 ) {
-  // @frontend-ready: true
   app.patch(
     '/api/v1/conversations/:id/messages/:messageId',
     { preHandler: [requireProductAuth] },

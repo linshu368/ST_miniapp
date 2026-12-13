@@ -1,4 +1,4 @@
-import { DEFAULT_LOBBY_RANKING_PARAMS } from '@miniapp/shared';
+import { DEFAULT_LOBBY_RANKING_PARAMS, QUALIFIED_V2_QUALITY_VERSION } from '@miniapp/shared';
 import { describe, expect, it } from 'vitest';
 import {
   LOBBY_COLD_START_BAND_END,
@@ -296,5 +296,139 @@ describe('主池门槛跟着排序分快照走', () => {
   it('门槛低于样本量时整批按分数降序，顺序确定', () => {
     const ordered = buildOrder({ operatorOrdered, scores, minSample: 5 });
     expect(ordered.map((c) => c.id)).toEqual(['c0', 'c1', 'c2', 'c3', 'c4', 'c5']);
+  });
+});
+
+describe('3:1 定比穿插与四层归档排布（now 启用，消除冷卡洪峰断层墙）', () => {
+  const now = Date.parse('2026-12-10T10:00:00.000Z');
+  const day = 86_400_000;
+
+  it('实盘千卡规模（127成熟 + 875冷卡）不发生冷卡洪峰倒灌：合格成熟卡全部留在前148位，每屏3:1穿插新锐卡，停滞老冷卡与<40差卡沉底', () => {
+    const reliableMature = Array.from({ length: 110 }, (_, i) => ({
+      id: `mat-good-${i}`,
+      listedAtMs: now - 45 * day,
+    }));
+    const lowMature = Array.from({ length: 17 }, (_, i) => ({
+      id: `mat-poor-${i}`,
+      listedAtMs: now - 60 * day,
+    }));
+    const risingCold = Array.from({ length: 211 }, (_, i) => ({
+      id: `rising-${i}`,
+      listedAtMs: i < 100 ? now - 4 * day : now - 25 * day,
+    }));
+    const regularCold = Array.from({ length: 179 }, (_, i) => ({
+      id: `regular-${i}`,
+      listedAtMs: now - 20 * day,
+    }));
+    const stagnantCold = Array.from({ length: 480 }, (_, i) => ({
+      id: `stagnant-${i}`,
+      listedAtMs: now - 75 * day,
+    }));
+    const unattendedCold = Array.from({ length: 5 }, (_, i) => ({
+      id: `unattended-${i}`,
+      listedAtMs: now - 50 * day,
+    }));
+
+    const operatorOrdered = [
+      ...reliableMature,
+      ...lowMature,
+      ...risingCold,
+      ...regularCold,
+      ...stagnantCold,
+      ...unattendedCold,
+    ];
+    const scores = new Map<string, CardScore>();
+    reliableMature.forEach((c, i) => {
+      scores.set(c.id, {
+        score: 88 - i * (47 / 110),
+        sampleSize: 20,
+        qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+      });
+    });
+    lowMature.forEach((c, i) => {
+      scores.set(c.id, {
+        score: 36 - i,
+        sampleSize: 15,
+        qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+      });
+    });
+    risingCold.forEach((c, i) => {
+      scores.set(c.id, {
+        score: i < 100 ? 50 : 63,
+        sampleSize: i < 100 ? 0.5 : 3.2,
+        exposureNEff: 18,
+        qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+      });
+    });
+    regularCold.forEach((c) => {
+      scores.set(c.id, {
+        score: 49,
+        sampleSize: 1.2,
+        exposureNEff: 22,
+        qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+      });
+    });
+    stagnantCold.forEach((c) => {
+      scores.set(c.id, {
+        score: 48,
+        sampleSize: 0.4,
+        exposureNEff: 70,
+        qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+      });
+    });
+    unattendedCold.forEach((c) => {
+      scores.set(c.id, {
+        score: 45,
+        sampleSize: 0,
+        exposureNEff: 180,
+        isUnattended: true,
+        qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+      });
+    });
+
+    const ordered = buildOrder({
+      operatorOrdered,
+      scores,
+      minSample: 8,
+      protectedPrefix: FEATURED_COUNT,
+      seed: 19,
+      now,
+    });
+
+    expect(ordered).toHaveLength(1002);
+    expect(new Set(ordered.map((c) => c.id)).size).toBe(1002);
+
+    // 1. 金框前 8 严格等于全局最高分前 8
+    const featured = resolveFeatured(operatorOrdered, scores, FEATURED_COUNT, 8);
+    expect(new Set(ordered.slice(0, FEATURED_COUNT).map((c) => c.id))).toEqual(featured);
+
+    // 2. 第 9 位起按每屏「3 张 40+ 成熟卡 + 1 张新锐/苗子卡」均匀穿插：
+    //    第 12 位（index 11）、第 16 位（index 15）、第 20 位（index 19）均为新锐卡
+    expect(ordered[11]!.id.startsWith('rising-')).toBe(true);
+    expect(ordered[15]!.id.startsWith('rising-')).toBe(true);
+    expect(ordered[19]!.id.startsWith('rising-')).toBe(true);
+
+    // 3. 全部 110 张 40+ 合格成熟卡均在前 144 位内排完（绝不被 875 张冷卡挤到第 900 位以后）
+    const lastReliableIdx = Math.max(
+      ...reliableMature.map((c) => ordered.findIndex((item) => item.id === c.id))
+    );
+    expect(lastReliableIdx).toBeLessThan(145);
+
+    // 4. 停滞老冷卡（>30d）、成熟差卡（<40）和无人问津卡全部沉淀在活跃普通冷卡之后
+    const lastRegularIdx = Math.max(
+      ...regularCold.map((c) => ordered.findIndex((item) => item.id === c.id))
+    );
+    const firstStagnantIdx = Math.min(
+      ...stagnantCold.map((c) => ordered.findIndex((item) => item.id === c.id))
+    );
+    const firstLowMatureIdx = Math.min(
+      ...lowMature.map((c) => ordered.findIndex((item) => item.id === c.id))
+    );
+    const firstUnattendedIdx = Math.min(
+      ...unattendedCold.map((c) => ordered.findIndex((item) => item.id === c.id))
+    );
+    expect(firstStagnantIdx).toBeGreaterThan(lastRegularIdx);
+    expect(firstLowMatureIdx).toBeGreaterThan(firstStagnantIdx);
+    expect(firstUnattendedIdx).toBe(ordered.length - unattendedCold.length);
   });
 });

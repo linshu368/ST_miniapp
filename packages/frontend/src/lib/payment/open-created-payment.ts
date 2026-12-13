@@ -5,7 +5,7 @@ import type { CreatePaymentOrderData } from '@miniapp/shared';
 import { openPaymentUrl } from '@/lib/telegram';
 import { isTelegramHost } from '@/lib/auth/session';
 import { isAndroidNativeHost } from '@/lib/policy/runtime-surface';
-import { openAndroidExternalUrl } from '@/lib/native/capacitor-bridge';
+import { openAndroidInAppPayment } from '@/lib/native/capacitor-bridge';
 
 import { paymentOrderPagePath, persistPaymentOpen, readPaymentOpenUrl } from './open-storage';
 
@@ -32,9 +32,11 @@ export function openCreatedPayment(input: {
     returnTo: input.returnTo,
   });
   if (isAndroidNativeHost()) {
-    // Android 壳保留主 WebView 在订单页，用 Chrome Custom Tabs / 系统浏览器拉起支付以支持 alipays:// 与 weixin://。
+    // Android 壳保留主 WebView 在订单页，经原生 AndroidPaymentPlugin 在应用内直接唤起支付宝（不跳系统浏览器）。
     input.router.push(orderPath);
-    if (openFailureKind !== 'invalid_url') void openAndroidExternalUrl(input.result.pay_url);
+    if (openFailureKind !== 'invalid_url') {
+      void openAndroidInAppPayment(input.result.pay_url, input.result.order.id);
+    }
     return;
   }
   if (!isTelegramHost() && openFailureKind !== 'invalid_url') {
@@ -52,7 +54,7 @@ export function reopenStoredPayment(input: { orderId: string }): boolean {
   const payUrl = readPaymentOpenUrl(input.orderId);
   if (!payUrl) return false;
   if (isAndroidNativeHost()) {
-    void openAndroidExternalUrl(payUrl);
+    void openAndroidInAppPayment(payUrl, input.orderId);
     return true;
   }
   openPaymentUrl(payUrl);

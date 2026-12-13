@@ -1,0 +1,118 @@
+{
+  "id": "creator-polish-plain-hydrogen",
+  "name": "creator-polish-plain-hydrogen",
+  "title": "润色首发换 apipaths plain hydrogen，时限 23 秒，日志拍平",
+  "description": "apipaths 12-09 下架 gemini-4-hydrogen-low 后首发全 503；首发改用稳定快速分组（secondary key）的 plain gemini-4-hydrogen，首发出字时限 20s→23s（用户 12-09 定）；creator.polish.finished 的 attempts 对象数组被 safe-log 丢弃，拍平成 primary*/fallback*/rewrite* 标量字段",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": "creation",
+  "package": "backend",
+  "priority": "P1",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-09",
+  "completedAt": null,
+  "branch": "feat/creator-polish-plain-hydrogen",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/backend/src/features/generation/creator-polish-prompts.ts",
+    "packages/backend/src/features/generation/creator-polish.ts",
+    "packages/backend/src/features/generation/creator-polish-race.ts",
+    "packages/backend/src/features/generation/creator-polish.test.ts",
+    "packages/backend/src/routes/creator-tools.ts"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "只换首发模型名、调首发时限常量，并把已有日志字段拍平；竞速/重写结构与前端契约不变"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "不改页面加载；润色首字由 creator.polish.finished 的 primaryFirstTokenMs/primaryFirstThinkingMs 与前端既有 creator.polish.first_text 观测"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "POST /api/creator/polish 首发换 plain hydrogen、时限 23s；finished 日志 attempts 拍平"
+      ],
+      "integration_points": [
+        "路由 creator-tools.ts 的 pino info creator.polish.finished 改用 polishAttemptLogFields(result) 输出标量字段",
+        "复用 forwardToUpstream 的上游状态码观测（provider=apipaths）"
+      ],
+      "events": [
+        {
+          "event": "creator.polish.finished",
+          "operation": "creator.polish",
+          "levels": ["info"],
+          "outcomes": ["succeeded", "failed", "interrupted", "cancelled"],
+          "fields": [
+            "target",
+            "completed",
+            "characters",
+            "durationMs",
+            "winner",
+            "fallbackTrigger",
+            "showThinking",
+            "primaryModel",
+            "primaryHttpStatus",
+            "primaryFirstTokenMs",
+            "primaryFirstThinkingMs",
+            "primaryThinkingChars",
+            "primaryMaxGapMs",
+            "primaryEnd",
+            "primaryRefused",
+            "fallbackModel",
+            "fallbackHttpStatus",
+            "fallbackFirstTokenMs",
+            "fallbackEnd",
+            "fallbackRefused",
+            "rewriteModel",
+            "rewriteHttpStatus",
+            "rewriteFirstTokenMs",
+            "rewriteEnd",
+            "rewriteRefused"
+          ]
+        }
+      ],
+      "failure_paths": [
+        "plain hydrogen 23s 未出正文：起兜底 fallbackTrigger=first_token_timeout",
+        "Google 内容拦截（content_filter / Gemini upstream stream interrupted）或 4xx/5xx：起兜底 fallbackTrigger=primary_failed",
+        "出字后断流：reset 后兜底重写 fallbackTrigger=interrupted",
+        "兜底 15s 未出字或失败：error 事件"
+      ],
+      "correlation": "Fastify reqId 贯穿 creator.polish.finished / failed",
+      "redaction": "不记草稿、正文、思考原文、key；只记模型名、状态码、毫秒数、字数与枚举结局",
+      "alerting": "不新增告警；上线 24h 后按 winner 与 fallbackTrigger 分布人工复查",
+      "verification": [
+        "DATABASE_URL=… pnpm --filter backend exec vitest run src/features/generation src/platform/observability",
+        "pnpm lint:complexity 与 pnpm lint:backend-logging",
+        "上线 24h 后 Railway 查 creator.polish.finished 的 winner/fallbackTrigger/primaryEnd 分布"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": ["creation"],
+      "affected_routes": ["creation"],
+      "affected_features": ["creation.polish"],
+      "identity_constraints": "无身份约束；沿用润色接口现有鉴权与限流",
+      "notes": "沿用 #1439 用户 12-08 确认的两端一致策略"
+    }
+  }
+}

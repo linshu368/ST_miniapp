@@ -22,7 +22,6 @@ export function registerImagePlazaConfigRoute(
   app: FastifyInstance,
   repository: ImagePlazaRepository
 ) {
-  // @frontend-ready: true
   app.get(
     '/api/image-plaza/config',
     // Web 游客也能看作品流；生成、分享等写接口仍要登录。
@@ -89,7 +88,6 @@ export function registerImagePlazaFeedRoute(
   app: FastifyInstance,
   repository: ImagePlazaRepository
 ) {
-  // @frontend-ready: true
   app.get(
     '/api/image-plaza/feed',
     { preHandler: [optionalProductAuth] },

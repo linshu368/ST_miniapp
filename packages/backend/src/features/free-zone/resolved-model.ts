@@ -94,7 +94,11 @@ export function buildFreeZoneResolvedModel(input: BuildInput): ResolvedModel {
       firstTokenPolicy: {
         ...firstTokenCommon,
         timeoutMs: input.listed.candidate.first_token_timeout_ms ?? DEFAULT_FIRST_TOKEN_TIMEOUT_MS,
-        deadlineMs: catalog.first_token_deadline_ms ?? DEFAULT_FIRST_TOKEN_DEADLINE_MS,
+        // 单个模型可放宽总时限，首发等待随之变长（兜底预留不变），不影响目录里其他模型
+        deadlineMs:
+          input.listed.candidate.first_token_deadline_ms ??
+          catalog.first_token_deadline_ms ??
+          DEFAULT_FIRST_TOKEN_DEADLINE_MS,
       },
     };
   }

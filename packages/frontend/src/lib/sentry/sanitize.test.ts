@@ -288,7 +288,7 @@ describe('deferred tracing', () => {
     expect(sentryTracing.addIntegration).toHaveBeenCalledExactlyOnceWith(integration);
     const filter =
       sentryTracing.browserTracingIntegration.mock.calls[0]![0].shouldCreateSpanForRequest;
-    expect(filter('https://api.example.test/api/dramas')).toBe(true);
+    expect(filter('https://api.example.test/api/characters')).toBe(true);
   });
 });
 

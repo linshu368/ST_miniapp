@@ -1,4 +1,4 @@
-// 增长弹窗（进群 / VIP）的展示记录与判定所需的付费事实。展示记录存在 features.user_marks
+// 增长弹窗（进群 / VIP / 简介挂链接）的展示记录与判定所需的付费事实。展示记录存在 features.user_marks
 // （mark_key = growth_prompt.<kind>，见 migration 20261117_db_reorg_p3b1_user_marks.sql）。
 // 写只经数据库函数：次数与间隔上限在一条语句里原子判定，多设备同时触发也不会超额。
 
@@ -15,6 +15,7 @@ export interface PaymentFacts {
 const PROMPT_MARK_KEYS: Record<GrowthPromptKind, UserMarkKey> = {
   community: USER_MARK_KEYS.growthPromptCommunity,
   vip: USER_MARK_KEYS.growthPromptVip,
+  bio_link: USER_MARK_KEYS.growthPromptBioLink,
 };
 
 export class GrowthPromptRepository {

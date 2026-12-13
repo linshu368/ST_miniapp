@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 940" width="600" height="940">
+  <defs>
+    <filter id="sh" x="-8%" y="-8%" width="116%" height="120%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+    .h1 { font-size: 25px; font-weight: 800; fill: #0F172A; }
+    .sub { font-size: 16px; fill: #64748B; }
+    .sec { font-size: 18px; font-weight: 700; fill: #0F172A; }
+    .req { font-size: 14.5px; font-weight: 700; fill: #E11D48; }
+    .opt { font-size: 14.5px; font-weight: 600; fill: #64748B; }
+    .ai { font-size: 14px; font-weight: 700; fill: #6D28D9; }
+    .body { font-size: 15.5px; fill: #475569; }
+    .pill { font-size: 13.5px; font-weight: 700; }
+  </style>
+
+  <rect width="600" height="940" rx="22" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="2"/>
+  <text x="28" y="48" class="h1">角色卡编辑页 · 结构与必填分布图</text>
+  <text x="28" y="76" class="sub">从上到下照着填：标红 * 为发布必填 7 项，紫色为免费 AI 工具</text>
+
+  <!-- Phone Frame -->
+  <g filter="url(#sh)">
+    <rect x="24" y="96" width="552" height="632" rx="24" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2"/>
+  </g>
+
+  <!-- Top Tabs -->
+  <rect x="44" y="114" width="512" height="46" rx="14" fill="#F1F5F9"/>
+  <rect x="50" y="120" width="248" height="34" rx="10" fill="#FFFFFF"/>
+  <text x="174" y="143" text-anchor="middle" font-size="16.5" font-weight="700" fill="#4F46E5">编辑（当前页）</text>
+  <text x="426" y="143" text-anchor="middle" font-size="16.5" font-weight="600" fill="#64748B">试聊（保存后可用）</text>
+
+  <!-- Cover -->
+  <rect x="44" y="174" width="112" height="134" rx="14" fill="#EEF2FF" stroke="#818CF8" stroke-width="1.8" stroke-dasharray="5,4"/>
+  <text x="100" y="232" text-anchor="middle" class="sec" fill="#4F46E5">3:4 封面</text>
+  <text x="100" y="256" text-anchor="middle" class="req">* 必填</text>
+
+  <text x="176" y="198" class="sec">① 角色形象 <tspan class="req">* 必填</tspan></text>
+  <text x="176" y="224" class="body">PNG / JPEG / WebP，≤ 20MB</text>
+  <rect x="176" y="242" width="174" height="44" rx="12" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="263" y="270" text-anchor="middle" font-size="15.5" font-weight="600" fill="#334155">上传本地图片</text>
+  <rect x="364" y="242" width="192" height="44" rx="12" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="1.5"/>
+  <text x="460" y="270" text-anchor="middle" font-size="15.5" font-weight="700" fill="#6D28D9">✨ AI 生图工坊生成</text>
+
+  <!-- Name + Desc -->
+  <rect x="44" y="322" width="512" height="48" rx="12" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <text x="60" y="352" class="sec">② 名称</text>
+  <text x="132" y="352" class="req">* 必填</text>
+  <text x="196" y="352" class="body">最多 120 字 · 简短好记带卖点</text>
+
+  <rect x="44" y="380" width="512" height="48" rx="12" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <text x="60" y="410" class="sec">③ 描述</text>
+  <text x="132" y="410" class="req">* 必填</text>
+  <text x="196" y="410" class="body">大厅卡片与聊天页顶部简介</text>
+
+  <!-- Opening -->
+  <rect x="44" y="438" width="512" height="52" rx="12" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <text x="60" y="470" class="sec">④ 开场白</text>
+  <text x="150" y="470" class="req">* 必填</text>
+  <text x="212" y="470" class="body">≤ 2万字</text>
+  <rect x="384" y="448" width="158" height="32" rx="16" fill="#F5F3FF" stroke="#DDD6FE"/>
+  <text x="463" y="469" text-anchor="middle" class="ai">✨ AI 润色免费</text>
+
+  <!-- Background -->
+  <rect x="44" y="500" width="512" height="54" rx="12" fill="#EEF2FF" stroke="#818CF8" stroke-width="1.6"/>
+  <text x="60" y="533" class="sec" fill="#3730A3">⑤ 背景 🔥</text>
+  <text x="158" y="533" class="req">* 必填</text>
+  <rect x="220" y="511" width="154" height="32" rx="16" fill="#ECFEFF" stroke="#A5F3FC"/>
+  <text x="297" y="532" text-anchor="middle" class="pill" fill="#0E7490">导入TXT/JSON≤10</text>
+  <rect x="384" y="511" width="158" height="32" rx="16" fill="#F5F3FF" stroke="#DDD6FE"/>
+  <text x="463" y="532" text-anchor="middle" class="ai">✨ AI 润色免费</text>
+
+  <!-- Preset -->
+  <rect x="44" y="564" width="512" height="52" rx="12" fill="#FDF2F8" stroke="#F472B6" stroke-width="1.6"/>
+  <text x="60" y="596" class="sec" fill="#9D174D">预设（破甲）🔥</text>
+  <text x="200" y="596" class="opt">选填 · 4套官方模板 + 自写/导入</text>
+
+  <!-- Status Bar + Tags -->
+  <rect x="44" y="626" width="250" height="48" rx="12" fill="#FFF1F2" stroke="#FDA4AF" stroke-width="1.5"/>
+  <text x="58" y="656" class="sec">⑥ 状态栏</text>
+  <text x="148" y="656" class="req">* 必填+AI生成</text>
+
+  <rect x="306" y="626" width="250" height="48" rx="12" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="320" y="656" class="sec">⑦ 标签</text>
+  <text x="392" y="656" class="req">* 1~10个/自定义</text>
+
+  <!-- Bottom Submit -->
+  <rect x="44" y="684" width="218" height="34" rx="10" fill="#EEF2FF" stroke="#C7D2FE"/>
+  <text x="153" y="707" text-anchor="middle" font-size="15" font-weight="700" fill="#4338CA">可见性：公开 / 私密</text>
+  <rect x="274" y="684" width="282" height="34" rx="10" fill="#4F46E5"/>
+  <text x="415" y="707" text-anchor="middle" font-size="15.5" font-weight="700" fill="#FFFFFF">保存到我的空间 / 公开角色</text>
+
+  <!-- Bottom Callouts -->
+  <g filter="url(#sh)">
+    <rect x="24" y="746" width="552" height="170" rx="18" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+  </g>
+  <text x="44" y="780" class="sec" fill="#4338CA">3 条必须知道的容量与防丢保护：</text>
+  <text x="44" y="812" class="body">• <tspan font-weight="700" fill="#0F172A">背景/预设及整卡总字数上限 15 万字</tspan>（绝不偷偷截断，超限会提醒）。</text>
+  <text x="44" y="844" class="body">• <tspan font-weight="700" fill="#0F172A">≤ 200 字的短文件</tspan>导入时自动并入正文；单文件 ≤ 2MB，合计 ≤ 15万字。</text>
+  <text x="44" y="876" class="body">• <tspan font-weight="700" fill="#0F172A">自动本地草稿 + 冲突备份</tspan>：切去生图不丢字，多端冲突自动另存</text>
+  <text x="60" y="900" class="body">  备份，绝不暴力覆盖心血！</text>
+</svg>

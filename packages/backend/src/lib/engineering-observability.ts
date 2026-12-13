@@ -9,13 +9,7 @@ import { hasBackgroundOperation } from '../platform/observability/jobs.js';
 export type { EngineeringTelemetryConfig } from './engineering-telemetry-exporter.js';
 
 import type { UpstreamTiming } from '../features/generation/upstream-timing.js';
-import {
-  DRAMA_TIMING_BODY_LIMIT,
-  DramaTimingReportSchema,
-  LLM_MODEL_PROVIDERS,
-  type DramaTimingReport,
-  type LlmKeySlot,
-} from '@miniapp/shared';
+import { LLM_MODEL_PROVIDERS, type LlmKeySlot } from '@miniapp/shared';
 // 取自 shared 的平台清单：新增平台只改一处，避免漏登记后看板「平台」被抹成 unknown。清单有界，不会撑大标签基数。
 const LLM_PROVIDERS: ReadonlySet<string> = new Set(LLM_MODEL_PROVIDERS);
 type MetricAttributes = Record<string, string | number | boolean>;
@@ -371,67 +365,6 @@ export function observeListedChatModels(load: () => Promise<ListedChatModel[]>):
     refresh();
     return listed.map((entry) => ({ value: 1, attrs: { ...identity(entry), lane: entry.lane } }));
   });
-}
-
-/** 复用短剧现有阶段计时，不输出签名 URL/object_path/request_id。 */
-export function observeDramaRequest(input: {
-  route: string;
-  outcome: 'ok' | 'http_error' | 'unplayable';
-  signCache: string;
-  manifestCache?: string;
-  stages: Partial<Record<'auth' | 'db_read' | 'assemble' | 'sign' | 'manifest', number>>;
-  durationMs: number;
-}) {
-  if (!active) return;
-  const attrs = {
-    route: engineeringRoute(input.route),
-    outcome: input.outcome,
-    sign_cache: ['hit', 'miss', 'inflight', 'unused'].includes(input.signCache)
-      ? input.signCache
-      : 'unknown',
-    manifest_cache:
-      input.manifestCache && ['hit', 'miss', 'inflight', 'unused'].includes(input.manifestCache)
-        ? input.manifestCache
-        : 'unused',
-  };
-  const detail: MetricAttributes = { ...attrs, total_ms: Math.round(input.durationMs) };
-  for (const stage of ['auth', 'db_read', 'assemble', 'sign', 'manifest'] as const) {
-    const ms = input.stages[stage];
-    if (ms !== undefined && Number.isFinite(ms) && ms >= 0) {
-      active.duration('st_drama_server_stage', ms, { ...attrs, stage });
-      detail[`${stage}_ms`] = Math.round(ms);
-    }
-  }
-  active.event('drama.request_timing', detail);
-}
-
-/** Log bodies retain bounded diagnostics; IDs/arrays must never become metric or stream labels. */
-export function observeDramaStartupDiagnostic(report: DramaTimingReport): void {
-  if (
-    !active ||
-    (report.type !== 'playback' && !(report.type === 'seek' && report.seek?.definition)) ||
-    // CDN 实验组要解释中位数，快样本也全量保留；其余流量只留慢样本。
-    (!report.delivery && report.elapsedMs < (report.type === 'seek' ? 3_000 : 5_000)) ||
-    (report.phase !== 'final' && report.phase !== 'network')
-  )
-    return;
-  // Revalidate at the external sink boundary, even when the caller already parsed the request.
-  const parsed = DramaTimingReportSchema.safeParse(report);
-  if (!parsed.success) return;
-  const payload = JSON.stringify(parsed.data);
-  if (Buffer.byteLength(payload, 'utf8') > DRAMA_TIMING_BODY_LIMIT) return;
-  const event = report.type === 'seek' ? 'drama.seek_diagnostic' : 'drama.startup_diagnostic';
-  active.event(
-    event,
-    {
-      kind: report.type === 'seek' ? 'drama_seek_diagnostic' : 'drama_startup_diagnostic',
-      phase: parsed.data.phase,
-      outcome: parsed.data.outcome,
-      total_ms: parsed.data.elapsedMs,
-      engine: parsed.data.engine ?? 'unknown',
-    },
-    JSON.stringify({ event, ...parsed.data })
-  );
 }
 
 /** Once-per-business-milestone projection; never reads the DB or waits for export. */

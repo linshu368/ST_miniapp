@@ -79,7 +79,6 @@ export default async function voiceRoutes(app: FastifyInstance) {
 
   // ── 用户级语音偏好 ────────────────────────────────────────────────────────
 
-  // @frontend-ready: true
   app.get('/api/v1/voice/config', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 
@@ -140,7 +139,6 @@ export default async function voiceRoutes(app: FastifyInstance) {
     );
   });
 
-  // @frontend-ready: true
   app.patch(
     '/api/v1/voice/config',
     { preHandler: [requireProductAuth] },
@@ -234,7 +232,6 @@ export default async function voiceRoutes(app: FastifyInstance) {
    * 一次取回整段对话的语音。进入会话时拉一次，生成期间前端会轮询它，
    * 所以按会话整取而不是按消息单取——轮询期间每条消息一个请求扛不住。
    */
-  // @frontend-ready: true
   app.get(
     '/api/v1/conversations/:sessionId/voice',
     { preHandler: [requireProductAuth] },
@@ -271,7 +268,6 @@ export default async function voiceRoutes(app: FastifyInstance) {
    * 清洗与非空判定都放在这里而不是后台任务里——清完变成空串（用户只输了标点）
    * 要当场回 400，让用户改，而不是等三十秒换来一个失败的播放条。
    */
-  // @frontend-ready: true
   app.post(
     '/api/v1/conversations/:sessionId/messages/:messageId/voice',
     { preHandler: [requireProductAuth] },

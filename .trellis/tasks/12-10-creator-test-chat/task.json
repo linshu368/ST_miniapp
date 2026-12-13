@@ -1,0 +1,164 @@
+{
+  "id": "creator-test-chat",
+  "name": "creator-test-chat",
+  "title": "角色卡试聊（作者调试）",
+  "description": "作者在编辑页直接试聊自己的卡：只开畅聊、一段最多 8 轮、无人设/补充设定、自定义单独一份、不进任何数据",
+  "status": "in_progress",
+  "dev_type": "feature",
+  "scope": null,
+  "package": "backend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-10",
+  "completedAt": null,
+  "branch": "codex/creator-test-chat",
+  "base_branch": "dev",
+  "worktree_path": "/Users/qianpeijia/PycharmProjects/pythonProject/ST_miniapp/worktrees/creator-test-chat",
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "database.business.conversation-storage",
+        "shared.business.conversation-contracts",
+        "backend.business.conversation-generation",
+        "backend.business.character-lobby",
+        "frontend.business.conversation-ui",
+        "frontend.business.character-lobby"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": [
+        "/chat/:characterId/test（新页面）",
+        "/creation/characters/:id/edit",
+        "/chat/:characterId"
+      ],
+      "apis": [
+        "POST /api/v1/creator/characters/:id/test-session（新接口）",
+        "POST /api/v1/conversations/:id/messages",
+        "POST /api/v1/conversations/:id/regenerate",
+        "GET /api/v1/conversations",
+        "POST /api/conversations/:sessionId/status/refresh"
+      ],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 3500
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 3500
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 800
+      },
+      "measurement": {
+        "source": "Faro 页面加载（按 surface、OS 分组）与 Railway Pino HTTP 终态 duration_ms；生成接口只看首字与开轮准备耗时，不看全流",
+        "window": "发布前 /chat/:characterId 与编辑页最近 7 天同口径；发布后首 24 小时与 7 天；新页面与新接口样本达 200 再判断"
+      },
+      "notes": "本会话 Grafana MCP 未授权，拿不到现有 P95，故基线写 null（不补零、不推测）。试聊页复用聊天页同一套组件与首屏请求，目标与 /chat/:characterId 同档 3500ms；test-session 接口一次 RPC + 预设读取，目标 800ms。生成接口试聊分支只把偏好读取改为内存合并、模型解析少读访问事实，不增加首字路径上的请求；正常聊天路径只多一个布尔列读取。发布后按上述口径补基线并核对。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "POST /api/v1/creator/characters/:id/test-session 新建/续用试聊",
+        "试聊会话的发消息/重写（轮数上限、偏好覆盖、模型解析）",
+        "试聊会话状态栏立即更新免费",
+        "汇总读者排除试聊会话"
+      ],
+      "integration_points": [
+        "复用 platform/observability/http.ts 的 HTTP 终态记录新路由",
+        "新路由 request.log.biz 记录 creator_test.session.opened（结果摘要）",
+        "生成链路沿用 runConversationTurn 现有日志，conversation.instruction_slots.resolved 加 creatorTest 布尔",
+        "resolveCreatorTestModel 不可用时 log.biz.warn creator_test.model_unavailable（仿 free_zone.guest_unavailable）",
+        "状态栏 refresh 沿用 service 现有日志，加 creatorTest 布尔"
+      ],
+      "events": [
+        {
+          "event": "operation.terminal",
+          "operation": "http.request",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "interrupted"],
+          "fields": [
+            "http_status",
+            "public_error_code",
+            "duration_ms",
+            "request_id",
+            "trace_id",
+            "span_id"
+          ]
+        },
+        {
+          "event": "creator_test.session.opened",
+          "operation": "creator_test.open",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed"],
+          "fields": [
+            "userId",
+            "characterId",
+            "sessionId",
+            "restart",
+            "created",
+            "elapsedMs",
+            "error_code"
+          ]
+        },
+        {
+          "event": "creator_test.round_limited",
+          "operation": "conversation.send",
+          "levels": ["info"],
+          "outcomes": ["rejected"],
+          "fields": ["userId", "sessionId", "rounds", "limit"]
+        },
+        {
+          "event": "creator_test.model_unavailable",
+          "operation": "conversation.model_resolve",
+          "levels": ["warn"],
+          "outcomes": ["rejected"],
+          "fields": ["userId", "sessionId", "reason"]
+        }
+      ],
+      "failure_paths": [
+        "test-session：未登录 401、参数/草稿非法 400、卡不存在或非作者 404、开场白背景为空 400、RPC 超时或数据库错误 500，均一次 HTTP 终态并记 error_code",
+        "发消息：第 9 轮 409 creator_test_round_limit；非试聊会话带试聊参数 400；畅聊不可用 503 creator_test_unavailable，不回落付费、不扣费",
+        "试聊偏好非法值：丢弃回落平时偏好，不报错，记 debug 计数不记原文",
+        "状态栏立即更新：限频与失败沿用现有错误；试聊不查余额不结算",
+        "断流、首字超时、兜底：沿用现有生成链路终态，不新增"
+      ],
+      "correlation": "沿用请求 ALS 上下文的 request_id/trace_id；业务关联用 sessionId（chat session）与 characterId（= creation_id），不为日志额外查询",
+      "redaction": "只记 ID、布尔、轮数、耗时、错误码；不记卡内容、草稿、开场白、试聊偏好原文（文风/要求是用户文本）、用户输入；原始错误用 { err } 安全投影",
+      "alerting": "不新增告警规则，沿用既有 HTTP 与生成链路等级（默认关闭）；告警投递失败不影响响应",
+      "verification": [
+        "pnpm --filter @miniapp/backend typecheck && pnpm --filter @miniapp/backend test",
+        "pnpm lint:backend-logging",
+        "TEST 环境 Railway 日志检索 creator_test.session.opened 与第 9 轮 creator_test.round_limited，确认无卡内容/偏好原文输出"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": ["creation/characters/[id]/edit", "chat/[characterId]/test"],
+      "affected_features": ["creator.test_chat"],
+      "identity_constraints": "登录用户（Telegram 或邮箱）都可用；只能试自己创作且已保存的卡；Web 游客本来进不了创作，不受影响",
+      "notes": "2026-12-10 用户在规划阶段确认两端都开，TG 小程序与网页版行为一致"
+    }
+  }
+}

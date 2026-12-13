@@ -8,13 +8,7 @@
  */
 import type { AdminFreeChatExtendResponse } from '@miniapp/shared';
 import { getDomainDb } from '../../lib/supabase.js';
-import { findUserCreatedAt } from '../../lib/user.js';
-import { MiniappVipRepository } from '../../infrastructure/repositories/MiniappVipRepository.js';
-import { readCommunityFreeChat } from '../community/facts.js';
-import { freeZoneCoveredUntil } from './access.js';
-import { fetchFreeZoneConfig } from './config.js';
-import { readManualFreeChat } from './manual-grants.js';
-import { resolveTrialHoursOverride } from './trial-hours-experiment.js';
+import { readFreeChatCoveredUntil } from './covered-until.js';
 
 export class FreeChatExtendError extends Error {
   constructor(
@@ -28,9 +22,6 @@ export class FreeChatExtendError extends Error {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TELEGRAM_ID = /^\d{1,20}$/;
 const DB_TIMEOUT_MS = 5_000;
-
-let vipRepository: MiniappVipRepository | null = null;
-const vip = () => (vipRepository ??= new MiniappVipRepository());
 
 /** user_ref 是用户 UUID 或 Telegram ID */
 async function resolveUser(userRef: string): Promise<{ id: string; createdAt: string | null }> {
@@ -58,29 +49,7 @@ export async function extendFreeChat(input: {
 }): Promise<AdminFreeChatExtendResponse> {
   const now = (input.now ?? (() => new Date()))();
   const user = await resolveUser(input.userRef);
-  const [config, vipValidUntil, lastVipGrantAt, communityFreeChat, manualFreeChat] =
-    await Promise.all([
-      fetchFreeZoneConfig(),
-      vip().readValidUntil(user.id),
-      vip().readLatestGrantAt(user.id),
-      readCommunityFreeChat(user.id),
-      readManualFreeChat(user.id, now.getTime()),
-    ]);
-  const trialHoursOverride = await resolveTrialHoursOverride(user.id, user.createdAt, {
-    nowMs: now.getTime(),
-  });
-  const coveredUntil = freeZoneCoveredUntil({
-    config,
-    now,
-    facts: {
-      createdAt: user.createdAt ?? (await findUserCreatedAt(user.id)),
-      vipValidUntil,
-      lastVipGrantAt,
-      communityFreeChat,
-      manualFreeChat,
-      trialHoursOverride,
-    },
-  });
+  const coveredUntil = await readFreeChatCoveredUntil(user, now);
   const startMs = Math.max(now.getTime(), coveredUntil ?? now.getTime());
   const base = {
     user_id: user.id,

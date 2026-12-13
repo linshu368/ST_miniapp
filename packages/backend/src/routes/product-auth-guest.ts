@@ -19,7 +19,6 @@ import { observation } from '../platform/observability/runtime.js';
  * 在 productAuthRoutes 作用域内注册，共用本站来源校验、限频与错误处理。
  */
 export function registerGuestSessionRoute(app: FastifyInstance) {
-  // @frontend-ready: true
   app.post('/api/auth/guest', { bodyLimit: 256 }, async (request, reply) => {
     requireEmailEnabled();
     if (request.headers['x-init-data'])

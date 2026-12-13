@@ -7,7 +7,7 @@
 ## 开发前检查
 
 - 阅读根 `AGENTS.md`、本目录入口及相关专题；不得恢复已退场的 ST iframe/bridge。
-- 阅读 `docs/ARCHITECTURE.md` 的第 1、3、4、7 节。
+- 阅读 `docs/ARCHITECTURE.md` 的第 1、3、4、7 节，改到哪块业务再读 `docs/architecture/` 下对应文档。
 - 搜索现有 `packages/frontend/src/lib/api`、`components`、`stores`、`app` 实现。
 - 若改动跨越 backend / API / database，同步阅读 `.trellis/spec/guides/cross-layer-thinking-guide.md`。
 - 规划实现时先审视现有组件、hook、store、页面与功能流，优先扩展现有能力。

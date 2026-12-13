@@ -22,7 +22,6 @@ schemas = [
   "features",
   "experience",
   "billing",
-  "drama_archive",
   "media_plaza",
 ]
 # Extra schemas to add to the search_path of every request.

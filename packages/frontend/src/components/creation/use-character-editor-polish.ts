@@ -9,12 +9,17 @@ import {
 import type { EditorState } from './use-character-editor-state';
 export function usePolishRetention(model: EditorState) {
   const { local, setSession, sessionRef, setPolishOpen, active } = model;
-  function keepPolish(next: CharacterPolishSession) {
+  /** 只更新弹窗：思考不存本地草稿，单独走这里 */
+  function showPolish(next: CharacterPolishSession) {
     sessionRef.current = next;
     setSession(next);
+  }
+  function keepPolish(next: CharacterPolishSession) {
+    showPolish(next);
+    const { thinking: _thinking, ...stored } = next;
     local.update((current) => ({
       ...current,
-      polishCandidates: { ...current.polishCandidates, [next.target]: next },
+      polishCandidates: { ...current.polishCandidates, [next.target]: stored },
     }));
   }
   const closePolish = () => {
@@ -48,7 +53,7 @@ export function usePolishRetention(model: EditorState) {
     keepPolish({ ...current, state: 'stopped' });
     void local.flush();
   }
-  return { keepPolish, closePolish, discardPolish, stopPolish };
+  return { showPolish, keepPolish, closePolish, discardPolish, stopPolish };
 }
 
 export function useEditorPolish(model: EditorState) {
@@ -65,7 +70,7 @@ export function useEditorPolish(model: EditorState) {
     mounted,
   } = model;
   const retention = usePolishRetention(model);
-  const { keepPolish } = retention;
+  const { keepPolish, showPolish } = retention;
   async function polish(target: CharacterPolishTarget, retry = false) {
     if (!retry) {
       const candidate =
@@ -94,7 +99,14 @@ export function useEditorPolish(model: EditorState) {
     const controller = new AbortController();
     active.current = controller;
     polishSnapshot.current = context;
-    keepPolish({ target, original: context[target], result: '', state: 'loading', error: '' });
+    keepPolish({
+      target,
+      original: context[target],
+      result: '',
+      state: 'loading',
+      error: '',
+      thinking: '',
+    });
     setPolishOpen(true);
     try {
       await polishMutation.mutateAsync({
@@ -103,6 +115,10 @@ export function useEditorPolish(model: EditorState) {
         onText: (text) => {
           if (mounted.current && active.current === controller && sessionRef.current)
             keepPolish({ ...sessionRef.current, result: text });
+        },
+        onThinking: (thinking) => {
+          if (mounted.current && active.current === controller && sessionRef.current)
+            showPolish({ ...sessionRef.current, thinking });
         },
       });
       if (mounted.current && active.current === controller && sessionRef.current)

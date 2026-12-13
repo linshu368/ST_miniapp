@@ -26,9 +26,9 @@ describe('API engineering timing projection', () => {
   });
 
   it('exports finite groups, never IDs, query strings or arbitrary URLs', () => {
-    expect(apiRouteGroup('/api/dramas/short-id/playback?token=secret')).toBe('drama_playback');
-    expect(apiRouteGroup('/api/dramas/short-id/play?episode=2')).toBe('drama_playback');
-    expect(apiRouteGroup('/api/dramas/play')).toBe('drama_playback');
+    expect(apiRouteGroup('/api/image-plaza/works/short-id?token=secret')).toBe(
+      'image_plaza_detail'
+    );
     expect(apiRouteGroup('/api/v1/conversations/id/messages?secret=yes')).toBe('conversation_turn');
     expect(apiRouteGroup('/api/lobby-characters?sort=latest')).toBe('lobby_characters');
     expect(apiRouteGroup('/api/v1/conversations/groups?offset=0&summary=1')).toBe(
@@ -45,19 +45,19 @@ describe('API engineering timing projection', () => {
     expect(apiRouteGroup('/api/character-wishes/wish/responses')).toBe('character_wishes');
     expect(apiRouteGroup('/api/favorites/ids')).toBe('favorites');
     expect(apiRouteGroup('/api/unknown/private-user')).toBe('other');
-    expect(apiRouteGroup('https://private.example/api/dramas')).toBe('other');
+    expect(apiRouteGroup('https://private.example/api/characters')).toBe('other');
   });
 
   it('does not observe diagnostic uploads or allocate when disabled', () => {
-    expect(shouldObserveApiTiming('/api/telemetry/drama-timing')).toBe(false);
-    expect(shouldObserveApiTiming('/api/dramas')).toBe(true);
+    expect(shouldObserveApiTiming('/api/telemetry/usage-time')).toBe(false);
+    expect(shouldObserveApiTiming('/api/characters')).toBe(true);
     telemetry.enabled = false;
-    expect(shouldObserveApiTiming('/api/dramas')).toBe(false);
+    expect(shouldObserveApiTiming('/api/characters')).toBe(false);
   });
 
   it('measures queue, headers and body from the same attempt, without request identity', () => {
     recordApiAttempt(
-      '/api/dramas/short-id?token=secret',
+      '/api/image-plaza/works/short-id?token=secret',
       'GET',
       {
         requestId: 'never-export-this',
@@ -78,7 +78,7 @@ describe('API engineering timing projection', () => {
       ['api.upstream', 420],
     ]);
     expect(telemetry.measurement.mock.calls[0]?.[2]).toEqual({
-      api_route: 'drama_detail',
+      api_route: 'image_plaza_detail',
       method: 'GET',
       status_class: '2xx',
       outcome: 'ok',
@@ -92,10 +92,10 @@ describe('API engineering timing projection', () => {
 
   it('queued cancellation is terminal but never fabricated as server/header/body time', () => {
     const timing = { requestId: 'x', queuedAt: 100, endedAt: 500, outcome: 'aborted' as const };
-    recordApiAttempt('/api/dramas', 'GET', timing, 1);
+    recordApiAttempt('/api/characters', 'GET', timing, 1);
     expect(telemetry.measurement).not.toHaveBeenCalled();
     vi.spyOn(performance, 'now').mockReturnValue(500);
-    recordApiTotal('/api/dramas', 'GET', 100, timing, 1);
+    recordApiTotal('/api/characters', 'GET', 100, timing, 1);
     expect(telemetry.measurement).toHaveBeenCalledWith(
       'api.total',
       400,

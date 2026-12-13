@@ -1,0 +1,102 @@
+{
+  "id": "lobby-quality-score-v2",
+  "name": "lobby-quality-score-v2",
+  "title": "角色卡质量评分 v2 与每周置信淘汰评估",
+  "description": "废弃旧 qualified-v1 相对分与 trusted_score 延续机制，直接切换为基于老用户原始证据、90d/45d 半衰期、冻结固定锚点与用户级方差的 qualified-v2 三关八指标质量分，并落库每周快照与 analytics.lobby_elimination_candidates 视图支撑每周连续两周 P(<45)>=85% 半自动淘汰。",
+  "status": "in_progress",
+  "dev_type": "feature",
+  "scope": "lobby",
+  "package": "backend",
+  "priority": "P1",
+  "creator": "antigravity",
+  "assignee": "antigravity",
+  "createdAt": "2026-12-10",
+  "completedAt": null,
+  "branch": "codex/lobby-quality-score-v2",
+  "base_branch": "dev",
+  "worktree_path": "/Users/qianpeijia/PycharmProjects/pythonProject/ST_miniapp/worktrees/lobby-quality-score-v2",
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/src/api/lobby-ranking-params.ts",
+    "packages/shared/migrations/20261210_lobby_quality_score_v2.sql",
+    "docs/db/registry.yaml",
+    "packages/admin/src/components/LobbyRankingParamsEditor.tsx",
+    "packages/backend/src/features/lobby/quality-score-v2.ts",
+    "packages/backend/src/features/lobby/quality-stats-v2.ts",
+    "packages/backend/src/features/lobby/ranking-stats.ts",
+    "packages/backend/src/features/lobby/recommendation-ranking.ts",
+    "packages/backend/src/lib/lobby-ranking-refresh-job.ts"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "shared.business.character-lobby-contracts",
+        "backend.business.character-lobby",
+        "admin.business.operations-config"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "评分 v2 聚合与周快照全部在离线后台定时任务 lobby-ranking-refresh-job 的专用 DIRECT_URL 连接上异步执行，不进入任何移动端 API 请求路径；读路径仍只从内存 60s 缓存 / 单表主键行读取分数快照，前端 DTO 与渲染逻辑零改动。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "大厅质量评分 v2 每日离线重算与周淘汰快照任务（packages/backend/src/lib/lobby-ranking-refresh-job.ts）",
+        "大厅排序分快照读取与配置解析（packages/backend/src/features/lobby/ranking-stats.ts, ranking-params.ts）"
+      ],
+      "integration_points": [
+        "扩展 lobby_ranking.completed 结构化系统日志，补充 algorithm='qualified-v2'、anchorVersion、lowCandidateCount、unattendedCount 字段",
+        "复用既有 lobby_ranking.failed、lobby_ranking.params_invalid、lobby.ranking_read_degraded 异常与降级日志"
+      ],
+      "events": [
+        {
+          "event": "lobby_ranking.completed",
+          "operation": "lobby.ranking.refresh",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": [
+            "algorithm",
+            "anchorVersion",
+            "cardCount",
+            "matureCount",
+            "lowCandidateCount",
+            "unattendedCount",
+            "durationMs"
+          ]
+        },
+        {
+          "event": "lobby_ranking.failed",
+          "operation": "lobby.ranking.refresh",
+          "levels": ["error"],
+          "outcomes": ["failed"],
+          "fields": ["err", "durationMs"]
+        }
+      ],
+      "failure_paths": [
+        "离线聚合超时（8min）或数据库连接异常：释放 advisory lock、不覆盖既有 lobby_ranking_scores 快照，记录 lobby_ranking.failed 并在下一小时巡检重试",
+        "runtime_config.lobby_ranking_params 非法或缺失 quality_v2：分别打 lobby_ranking.params_invalid 回退内置默认，或由 schema 自动补齐 DEFAULT_LOBBY_QUALITY_V2_CONFIG"
+      ],
+      "correlation": "后台定时任务统一带 module='lobby-ranking-refresh' 与 observeBackgroundRun('lobby_ranking_refresh') 关联",
+      "redaction": "仅记录聚合卡片计数、耗时与配置版本，绝不记录用户 ID、角色聊天正文或直连凭据",
+      "alerting": "复用现有后台任务错误观测（observeBackgroundRun + Pino error 日志），不新增独立告警规则",
+      "verification": [
+        "运行 pnpm run lint:backend-logging、pnpm --filter @miniapp/backend logging:validate、python3 .trellis/scripts/logging_planning_gate.py --base origin/dev 及单元测试"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "纯后端推荐质量分算法升级与离线淘汰评估数据建设，不新增或修改用户可见页面、入口、TabBar、认证或支付流程，各端共享同一推荐顺序输出。"
+    }
+  }
+}

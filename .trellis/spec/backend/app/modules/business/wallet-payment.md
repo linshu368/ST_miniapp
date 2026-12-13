@@ -55,7 +55,7 @@ Backend payment/wallet tests、runtime-config 批量读取与 fallback 测试、
 
 `frontend.business.wallet-payment`、`shared.business.wallet-payment-contracts`、`database.business.billing-payment`。
 
-## 图片创作广场 V2（2026-10-12）
+## 图片创作广场 V2
 
 图片广场按有效报价快照结算，只有图片转存成功后才由数据库 RPC 原子扣减钱包；同一 attempt 重放不得重复扣费。首次分享按实扣星尘乘运行时比例返还，artifact 唯一约束和 reward ledger 保证并发幂等。
 
@@ -63,15 +63,7 @@ Backend payment/wallet tests、runtime-config 批量读取与 fallback 测试、
 
 视频使用 `billing.reserve_media_plaza_video` 预扣、终态失败用 `refund_media_plaza_video` 幂等退款；按用户 advisory lock 限制同时进行中的任务数。图片与视频分享共用首次分享完成字段，视频 seed 不产生扣费或返利。上述 RPC 仅存在于待执行的 `20261027_media_plaza_video.sql`，本地代码完成不代表 test/production 已生效。
 
-## 变更记录
-
-- 2026-10-27：任务 `10-27-sentry-performance-optimization` 将 `/api/payment/plans` 的四条同表配置读取合并为一次批量读取，订单权威读取保持独立。
-- 2026-10-13：任务 `10-10-image-plaza-v2` 收敛分享奖励写入口并隔离种子作品。
-- 2026-10-20：任务 `Remove confirmed repository noise`（`.trellis/tasks/archive/2026-10/10-20-remove-confirmed-repository-noise/`）删除无法恢复的乱码变更记录；commit：`63eee1e847f678f4b2c434f872425a40fc7f891a`。
-- 2026-11-10：任务 `Payment availability probe and extensible response strategies`（`.trellis/tasks/archive/2026-11/11-10-payment-availability-probe/`）Added isolated upstream-only payment probe, environment switch, bounded response strategies and extension documentation. Local code remains uncommitted; any archive HEAD reference is the starting baseline only；commit：`042bdc9c08264e4120f7870b049164d118657d58`。
-- 2026-11-10：任务 `支付探测自动获取本机IP`（`.trellis/tasks/archive/2026-11/11-10-payment-probe-auto-ip/`）Removed manual probe IP configuration in favor of local IPv4 selection and loopback fallback. Local changes remain uncommitted; archive HEAD is baseline only；commit：`042bdc9c08264e4120f7870b049164d118657d58`。
-
-## 客户端首字交付 v4（2026-10-28）
+## 客户端首字交付 v4
 
 新客户端用 `client_committed_v4` 替换屏幕可见检测：提交动作 → 本轮正文或已开启的公开思考首次提交到 React 消息界面状态。它是业务侧交付口径，不是像素/阅读证明。滚动位置、气泡是否在视口、思考是否折叠均不参与；received 仅供分段排查，不能取消截止。提交时间达到当轮 deadline 即归超时，计时器延迟不能变成超时后的成功。
 
@@ -83,11 +75,11 @@ send/regenerate 携带可选 `first_token_measurement`；后端通过既有 begi
 
 迁移为 `20261028_client_committed_first_token.sql`、`20261028_llm_archived_charge_result.sql`，均仅替换既有函数，保留 ACL 和历史数据。先 TEST 验证、合 dev，再生产迁移 → Backend → Frontend/看板。发布证据见任务 release-review；1%是否达成须由上线后的 v4 样本判断。
 
-## 支付供应商替换为 Vexutopia（2026-11-03）
+## 支付供应商替换为 Vexutopia
 
 子千易整体删除（网关、表单回调、诊断脚本、配置）。`infrastructure/payment/VexutopiaPaymentGateway.ts` 负责建单（`Idempotency-Key = order-<本地订单号>`，仅超时/网络/限流/上游 503 重试一次）、单笔查单、批量 lookup 与 Webhook HMAC 验签。建单成功后先写 `provider_transaction_id`，写不进去就标 failed、不交出收银台。入账来源：`webhook`（验签 + `mijing_env` 本环境过滤）、`query`（轮询/回跳单笔查单）、`cron`（`PaymentReconciliation` 每 30 秒 / 5 分钟批量查最近 2 小时未履约订单，平台终态未付则本地提前置 expired）。回跳只导航。`payment.refunded` 只记事件和告警，不自动扣回。收银台确认上报整体删除；告警规则 v3 只读操作事件中的平台直接信号。任务：`.trellis/tasks/11-03-vexutopia-payment/`。
 
-## VIP 混合星尘奖励（2026-11-05）
+## VIP 混合星尘奖励
 
 VIP 签到配置兼容旧数字及专项/通用拆分；报价、结果和 VIP benefits 都提供两钱包额度。创建月卡订单冻结 vip_bonus_main_credits，结算与到账通知读取订单快照；不修改旧订单或历史余额。
 
@@ -141,7 +133,7 @@ Spending includes existing video reserve/refund ledgers. Media reads are bounded
 
 See `docs/video-plaza-stream.md` and `.trellis/tasks/11-18-video-spending-records/verification.md` for evidence and release boundaries.
 
-## 自动支付查单停查（2026-11-19，本地候选）
+## 自动支付查单停查
 
 ### Scope / Trigger
 

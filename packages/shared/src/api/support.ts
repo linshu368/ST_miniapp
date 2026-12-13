@@ -22,12 +22,19 @@ export interface GetSupportConversationData {
 /** 客服消息附带的图片上限；前端超过就先压缩 */
 export const MAX_SUPPORT_IMAGE_BYTES = 3 * 1024 * 1024;
 
+export interface SupportDirectAssignInput {
+  role: 'ops' | 'product';
+  reason: string;
+}
+
 /** 文字和图片至少有一个 */
 export interface SendSupportMessageRequest {
   body: string;
   client_msg_id: string;
   /** base64 编码的图片原始内容（不带 data: 前缀）；类型由客服服务按文件头识别 */
   image?: { data_base64: string };
+  /** 结构化直达工单（如角色卡举报）：跳过大模型分诊，直接进指定队列 */
+  direct_assign?: SupportDirectAssignInput;
 }
 
 export interface SendSupportMessageData {

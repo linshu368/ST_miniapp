@@ -29,7 +29,7 @@ export const LobbyRotationConfigSchema = z.object({
 export type LobbyRotationConfig = z.infer<typeof LobbyRotationConfigSchema>;
 export const DEFAULT_LOBBY_ROTATION_CONFIG: LobbyRotationConfig = {
   enabled: true,
-  interval_hours: 24,
+  interval_hours: 12,
   max_repeat: 2,
   exploration_count: 2,
   rollout_percent: 100,

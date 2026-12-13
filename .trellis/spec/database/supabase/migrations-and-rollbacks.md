@@ -1,6 +1,6 @@
 # 迁移、发布与回滚
 
-2026-11-23 本地候选：stale索引CONCURRENTLY文件不包BEGIN；财务预留存既有billing.usage_charges，异常子事务外持账单锁，余额拒绝与failed/0终账在同一RPC提交。不得把返回P0001再另一次写失败当作无竞争窗口；兼容旧错误仅作过渡。TEST多连接验证及生产独立确认见`docs/chat-sync-wallet-safety.md`。
+stale索引CONCURRENTLY文件不包BEGIN；财务预留存既有billing.usage_charges，异常子事务外持账单锁，余额拒绝与failed/0终账在同一RPC提交。不得把返回P0001再另一次写失败当作无竞争窗口；兼容旧错误仅作过渡。TEST多连接验证及生产独立确认见`docs/chat-sync-wallet-safety.md`。
 
 ## 文件与不可变性
 
@@ -10,6 +10,8 @@
 - workflow 使用 `psql --no-psqlrc --set ON_ERROR_STOP=1 --file` 执行完整多语句文件。执行前按 filename 查询 `supabase_migrations.repo_migrations`，成功后记录 filename、checksum 与执行者；它是仓库迁移账本，不得与 Supabase CLI 自有 migration history 混淆。`force_rerun` 只能用于已审查的显式恢复场景。
 
 ## 设计必填
+
+每条迁移的说明（做什么、前置、执行顺序、回滚、验证）只写在该迁移的文件头，不在 `packages/shared/migrations/README.md` 追加条目；文件头格式见该 README。
 
 每个 migration 在 design/implement 中写：目标对象和 schema、前置 shape、数据量/锁、事务和幂等、backfill 批次、应用兼容顺序、RLS/grant、测试 SQL、失败停止条件、回滚或 forward-fix。
 
@@ -28,19 +30,19 @@ GitHub Actions 操作前再次核对 workflow 版本、目标 environment secret
 
 - 重建通用钱包函数前检查所有现行调用方的 entry_type 与 ledger CHECK；不能用早期白名单覆盖后续视频扩展。`20261117_media_plaza_video_wallet_entry_guard.sql` 只修复当前函数唯一已知守卫，保留主体、OID、owner/ACL/config与分账策略；未知形状拒绝，不重跑旧完整视频/钱包迁移。隔离验收加载真实 reserve/refund 及当前 bonus-first helper，TEST postflight 只读核对类型/权限，TEST 目录已确认守卫生效但账本缺记录，后续模型402仍是独立阻塞；不能把守卫生效写成视频生成成功。
 
-- managed-key 白名单不得用另一分支的静态名单覆盖当前支持集合；改名包装函数会保留 OID，既有 CHECK 可能仍绑定前置函数，因此必须同时验证 drafts/releases 的实际表达式与 RPC 入口。参考 `20261016_reconcile_image_plaza_managed_config_keys.sql`（MIGRATION，未部署）；保持 validator、专用配置例外和 convalidated，不用删 CHECK 绕过保存错误。
+- managed-key 白名单不得用另一分支的静态名单覆盖当前支持集合；改名包装函数会保留 OID，既有 CHECK 可能仍绑定前置函数，因此必须同时验证 drafts/releases 的实际表达式与 RPC 入口。参考 `20261016_reconcile_image_plaza_managed_config_keys.sql`；保持 validator、专用配置例外和 convalidated，不用删 CHECK 绕过保存错误。
 
 - 破坏性字段采用 expand → 双兼容/回填 → consumer 切换 → contract；不得同次先删后发。
 - 大表索引/约束评估 concurrent、NOT VALID/VALIDATE、statement/lock timeout 和 Railway/Supabase 连接影响。
 - migration 应可重复检测目标 shape；不能真正幂等时明确“一次性”及安全失败条件。
-- 迁移验证脚本（`scripts/test-*`、`packages/shared/migrations/tests/`、`fixtures/`）只服务执行前验证，不进 CI。迁移在生产执行满 7 天、且没有其他脚本或集成测试依赖时删除；迁移头注释与 README 里的旧路径按 Git 历史取回（`git log --all -- <path>`）。要长期保护的行为写成 CI 单元测试，不靠这些脚本。到期清单用 `pnpm migrations:stale-tests --applied <生产账本导出>`（只列不删）。
+- 迁移验证脚本（`scripts/test-*`、`packages/shared/migrations/tests/`、`fixtures/`）只服务执行前验证，不进 CI。迁移在生产执行满 7 天、且没有其他脚本或集成测试依赖时删除；迁移头注释与归档记录里的旧路径按 Git 历史取回（`git log --all -- <path>`）。要长期保护的行为写成 CI 单元测试，不靠这些脚本。到期清单用 `pnpm migrations:stale-tests --applied <生产账本导出>`（只列不删）。
 - 回滚可能丢数据时优先 forward-fix；任何恢复步骤都写明数据损失边界和备份前提。
 
-## 广场视频生产兼容引导（2026-11-18候选，未远端执行）
+## 广场视频生产兼容引导
 
 ### Scope / Trigger
 
-生产图片结构已存在、视频未部署，现行钱包增加creator/survey且CHECK为NOT VALID，配置已转登记表/FK。不可直接重跑早期视频两份静态迁移。
+生产图片结构已存在，现行钱包增加creator/survey且CHECK为NOT VALID，配置已转登记表/FK。不可直接重跑早期视频两份静态迁移。
 
 ### Signatures
 
@@ -72,11 +74,11 @@ Wrong：账本缺记录就force_rerun，或导入后回退image-only应用。Cor
 
 `20261015_openrouter_chat_history.sql` → `20261015_openrouter_chat_history_backfill.sql` → `20261015_openrouter_chat_history_venice_exclusion_backfill.sql` → `20261016_openrouter_original_metadata_fields.sql` → 新 Backend。每个文件核验账本/checksum、shape/FK/unique/index、ACL、回填聚合与锁/容量后才能继续；初始表的 provider 常量约束会被第三份修正，中间态不可部署新 writer。
 
-旧主表列/视图保留仅是兼容阶段，不能作为清退任务完成。2026-10-16 新增阶段须交付主表 12 列（不含业务 `llm_finish_reason`）的消费者切换及独立 DROP migration；专表旧别名在用户T9明确扩展后纳入独立contract，保留ID/data现名。视图必须按对应 provider 专表取值并保留类型/基数/ACL/security_invoker，不能用 CASCADE 解决依赖。四类删列门禁为应用无引用、DB 无依赖、实际运行无旧读写及历史/窗口覆盖；删列后旧 Backend 不能直接回退，需已验证兼容 SHA 或受审阅 forward-fix。三份 SQL 已本地实现并通过真实 PG17/PostgREST 删列回归；未在远端执行，见本任务 T8 报告。新 writer 不持续反写别名；回退旧 Backend 不能使这些新数据自动同步回旧列。切换窗口须按最后旧 writer/首个新 writer 的实际时间审计，24h 回捞外的数据另审 catch-up。
+旧主表列/视图保留仅是兼容阶段，不能作为清退任务完成。2026-10-16 新增阶段须交付主表 12 列（不含业务 `llm_finish_reason`）的消费者切换及独立 DROP migration；专表旧别名在用户T9明确扩展后纳入独立contract，保留ID/data现名。视图必须按对应 provider 专表取值并保留类型/基数/ACL/security_invoker，不能用 CASCADE 解决依赖。四类删列门禁为应用无引用、DB 无依赖、实际运行无旧读写及历史/窗口覆盖；删列后旧 Backend 不能直接回退，需已验证兼容 SHA 或受审阅 forward-fix。新 writer 不持续反写别名；回退旧 Backend 不能使这些新数据自动同步回旧列。切换窗口须按最后旧 writer/首个新 writer 的实际时间审计，24h 回捞外的数据另审 catch-up。
 
-测试库小样本成功不代表大生产表可用相同单事务回填。先取得本环境候选规模/查询计划、锁与 WAL/磁盘预算；文件 1/2 无内置 timeout，未验证生产规模前停止执行。结果未知须互证 SQL 提交与 ledger/claim/event，禁止盲重跑或 force_rerun 修漂移。完整可审阅方案见 `.trellis/tasks/10-15-openrouter-history-extract/production-release-checklist.md`；该路径是本任务方案，不是已执行证明。
+测试库小样本成功不代表大生产表可用相同单事务回填。先取得本环境候选规模/查询计划、锁与 WAL/磁盘预算；文件 1/2 无内置 timeout，未验证生产规模前停止执行。结果未知须互证 SQL 提交与 ledger/claim/event，禁止盲重跑或 force_rerun 修漂移。完整可审阅方案见 `.trellis/tasks/10-15-openrouter-history-extract/production-release-checklist.md`。
 
-## Scenario: chat_history 12 列 contract
+## chat_history 12 列 contract
 
 ### 1. Scope / Trigger
 
@@ -106,7 +108,7 @@ scripts/test-openrouter-retirement-local.sh（迁移已在生产执行、相关�
 
 Wrong：DROP 后回滚旧 Backend，或声称会立即回收磁盘。Correct：仅回退到已验证无 12 列也能运行的 SHA，或受审阅 forward-fix；恢复旧应用须另审列/安全事实重建，空列不等于数据恢复；无 VACUUM FULL/表重写。
 
-## Scenario: OpenRouter 专表 11 别名 contract
+## OpenRouter 专表 11 别名 contract
 
 `20261016_openrouter_chat_history_drop_legacy_aliases.sql` 要求所有共享库旧 writer 退出、11组shape匹配、零非空冲突、NULL原名补齐候选不超过2000；仅移除8个已知单别名CHECK及11旧列，RESTRICT拒绝未知view/index/策略/混合约束依赖。canonical校验、ID/data、唯一/FK、ACL与业务父行不改。空占位/待回捞不是失败，不要求metadata齐全才能清理重复别名。无新对象，无并行迁移来源。
 
@@ -114,11 +116,11 @@ Wrong：DROP 后回滚旧 Backend，或声称会立即回收磁盘。Correct：�
 
 扩展既有scripts/test-openrouter-retirement-local.sh与.mts（迁移已在生产执行、相关表已删，脚本 2026-11-30 删除，需要时按 Git 历史取回），真实删除12+11列后验证实际repository读写/回捞/计费恢复/取消晚到/Venice及视图/权限；冲突/未知依赖/混合CHECK/2001候选/重复执行拒绝。原expand/ledger与所有消费者验证继续运行。Production需单独覆盖/锁/容量证据，不能沿用TEST零冲突。删列后禁止回退旧别名writer或用重建空列伪称数据恢复；无VACUUM FULL。
 
-## Scenario: 诊断白名单处置与旧账务契约
+## 诊断白名单处置与旧账务契约
 
 `20261016_openrouter_history_disposition.sql` 先保全受控字段，再清父表raw诊断；同批规范化已有OR诊断，不整份归档JSON、不复制未知动态key/错误文本。候选LIMIT2001先核对最多2000预算再读取TOAST；JSON对象/ID/provider/字符串512/非负数/整数边界与指纹CAS检查，失败全事务回滚。Venice只验证既有明细保全、不写其明细；业务正文/终态、钱包/账单/额度不改。明确未知诊断丢弃的不可恢复性，远端执行前审阅。
 
-仅两库尚未执行的主表DROP可修改；已执行SQL不变。要求处置成功账本、snapshot schema文件checksum和applied_at作为旧契约边界，再按实际billing.llm_usage_charges/llm_usage_charge_dedup及character_free_chat_quota_decisions只读分类。不把无快照历史的settled_at NULL全部当失败，不对旧pending伪造结算；它们的定价事实/幂等键/专表ID保留，超窗停止自动回捞、独立账务核验。未知成功、现代漏快照、身份/状态冲突及旧字段关联reserved仍拒绝，正常专表流式不阻断。
+已执行SQL不变。要求处置成功账本、snapshot schema文件checksum和applied_at作为旧契约边界，再按实际billing.llm_usage_charges/llm_usage_charge_dedup及character_free_chat_quota_decisions只读分类。不把无快照历史的settled_at NULL全部当失败，不对旧pending伪造结算；它们的定价事实/幂等键/专表ID保留，超窗停止自动回捞、独立账务核验。未知成功、现代漏快照、身份/状态冲突及旧字段关联reserved仍拒绝，正常专表流式不阻断。
 
 同一既有PG/PostgREST harness验证两次删列和处置前后业务/账务不变，覆盖非白名单清除、NULL/0、新事实优先、Venice/身份/shape/预算/账本/现代pending/缺快照/NULL逻辑的拒绝及旧pending保留。Production数量/计划/容量另核，超过预算另审forward批次，不改文件或force_rerun扩容。
 
@@ -126,11 +128,11 @@ Wrong：DROP 后回滚旧 Backend，或声称会立即回收磁盘。Correct：�
 
 即使迁移角色可SELECT cron.job，也不能据此推断能直接UPDATE/DELETE。管理任务使用官方cron.schedule/cron.alter_job/cron.unschedule；关闭新job应在同一事务调用cron.alter_job(job_id := v_id, active := false)。本地缺少pg_cron时必须模拟托管表拒绝直接写、入口函数可执行的权限边界，不能把跳过cron分支的验证当成已覆盖。
 
-## 签到自然日契约（2026-10-30）
+## 签到自然日契约
 
 ### Scope / Trigger
 
-每日签到从滚动24小时改为Asia/Shanghai自然日；本地实现不表示远端已执行。
+每日签到从滚动24小时改为Asia/Shanghai自然日。
 
 ### Signatures
 

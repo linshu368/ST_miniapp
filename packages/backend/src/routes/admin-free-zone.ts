@@ -36,13 +36,12 @@ const LIST_NOW_ERROR_CODES = {
  * 运营平台畅聊：线上状态（只读，viewer 也能用）；手动上架、手动下架、保上（写操作，只有 owner/operator）。
  */
 export default async function adminFreeZoneRoutes(app: FastifyInstance) {
-  // @frontend-ready: false（只给运营平台 / CLI）
+  // 只给运营平台 / CLI
   app.get('/api/admin/free-zone/status', async (request, reply) => {
     if (!(await authorizeAdminOperator(request, reply, 'read'))) return reply;
     return reply.send(ok(await loadFreeZoneStatus(await fetchFreeZoneConfig())));
   });
 
-  // @frontend-ready: false
   app.post('/api/admin/free-zone/list-now', async (request, reply) => {
     if (!(await authorizeAdminOperator(request, reply, 'write'))) return reply;
     const parsed = AdminFreeZoneListNowRequestSchema.safeParse(request.body);
@@ -67,7 +66,6 @@ export default async function adminFreeZoneRoutes(app: FastifyInstance) {
     }
   });
 
-  // @frontend-ready: false
   app.post('/api/admin/free-zone/delist-now', async (request, reply) => {
     if (!(await authorizeAdminOperator(request, reply, 'write'))) return reply;
     const parsed = AdminFreeZoneDelistNowRequestSchema.safeParse(request.body);
@@ -89,7 +87,6 @@ export default async function adminFreeZoneRoutes(app: FastifyInstance) {
     }
   });
 
-  // @frontend-ready: false
   app.post('/api/admin/free-zone/pin', async (request, reply) => {
     if (!(await authorizeAdminOperator(request, reply, 'write'))) return reply;
     const parsed = AdminFreeZonePinRequestSchema.safeParse(request.body);
@@ -114,7 +111,6 @@ export default async function adminFreeZoneRoutes(app: FastifyInstance) {
     }
   });
 
-  // @frontend-ready: false
   app.post('/api/admin/free-zone/extend', async (request, reply) => {
     const actor = await authorizeAdminActor(request, reply, 'write');
     if (!actor) return reply;

@@ -20,6 +20,20 @@ export interface CapacitorBrowserPlugin {
   open?: (options: { url: string; presentationStyle?: string }) => Promise<void>;
 }
 
+export interface CapacitorAndroidPaymentResult {
+  status: 'launched_app' | 'returned' | 'closed' | 'replaced';
+  scheme?: string;
+  orderId?: string;
+}
+
+export interface CapacitorAndroidPaymentPlugin {
+  openPayment?: (options: {
+    url: string;
+    orderId?: string;
+  }) => Promise<CapacitorAndroidPaymentResult>;
+  closePayment?: () => Promise<void>;
+}
+
 export interface CapacitorSplashScreenPlugin {
   hide?: (options?: { fadeOutDuration?: number }) => Promise<void>;
 }
@@ -56,6 +70,7 @@ export interface CapacitorUpdaterPlugin {
 
 interface CapacitorPluginsMap {
   App?: CapacitorAppPlugin;
+  AndroidPayment?: CapacitorAndroidPaymentPlugin;
   Browser?: CapacitorBrowserPlugin;
   SplashScreen?: CapacitorSplashScreenPlugin;
   Filesystem?: CapacitorFilesystemPlugin;
@@ -73,6 +88,47 @@ interface CapacitorWindow {
 export function getCapacitorPlugins(): CapacitorPluginsMap {
   if (typeof window === 'undefined') return {};
   return (window as unknown as CapacitorWindow).Capacitor?.Plugins ?? {};
+}
+
+/**
+ * Android 应用内直拉支付：优先经原生 AndroidPaymentPlugin 在 App 内加载收银台并直接唤起支付宝，
+ * 不跳出系统浏览器；旧版壳未注册该插件时安全降级到外部浏览器。
+ */
+export async function openAndroidInAppPayment(
+  url: string,
+  orderId?: string
+): Promise<'launched_app' | 'returned' | 'closed' | 'fallback_browser' | 'invalid'> {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return 'invalid';
+  } catch {
+    return 'invalid';
+  }
+  const paymentPlugin = getCapacitorPlugins().AndroidPayment;
+  if (paymentPlugin?.openPayment) {
+    try {
+      const result = await paymentPlugin.openPayment({ url, orderId });
+      if (result?.status === 'returned' && typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('st_android_payment_returned'));
+      }
+      if (result?.status === 'launched_app' || result?.status === 'returned') {
+        return result.status;
+      }
+      return 'closed';
+    } catch {
+      // 原生桥异常时降级到外部浏览器，避免卡死支付。
+    }
+  }
+  const opened = await openAndroidExternalUrl(url);
+  return opened ? 'fallback_browser' : 'invalid';
+}
+
+export async function closeAndroidInAppPayment(): Promise<void> {
+  try {
+    await getCapacitorPlugins().AndroidPayment?.closePayment?.();
+  } catch {
+    /* ignore */
+  }
 }
 
 /** 仅允许打开 https: 外链；优先经 @capacitor/browser（Chrome Custom Tabs / 系统浏览器）打开。 */

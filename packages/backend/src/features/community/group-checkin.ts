@@ -36,7 +36,7 @@ export function registerCommunityGroupCheckin(
 ) {
   const wallets = new MiniappWalletRepository();
 
-  // @frontend-ready: false - internal community bot group check-in
+  // internal community bot group check-in
   app.post('/api/internal/community/checkin', async (request, reply) => {
     if (
       !secretMatches(request.headers['x-community-bot-secret'], config.communityBotCheckinSecret)

@@ -3,11 +3,9 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const warm = vi.hoisted(() => vi.fn());
 const apiWarm = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/drama-stream-origin', () => ({ warmDramaStreamOrigin: warm }));
 vi.mock('@/lib/api/connection-warmth', () => ({ warmApiConnection: apiWarm }));
-import { useDramaStreamWarmth, useApiConnectionWarmth } from './use-connection-warmth';
+import { useApiConnectionWarmth } from './use-connection-warmth';
 import { useChatContentPainted } from './use-chat-content-ready';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -16,13 +14,13 @@ let root: Root;
 let visibility: DocumentVisibilityState;
 
 function Probe() {
-  useDramaStreamWarmth();
+  useApiConnectionWarmth();
   return null;
 }
+const warm = apiWarm;
 
 beforeEach(() => {
   vi.useFakeTimers();
-  warm.mockClear();
   apiWarm.mockClear();
   visibility = 'visible';
   vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
@@ -36,15 +34,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it('warms on mount and every 5s while the drama page is visible', () => {
+it('warms on mount and every 45s while the page is visible', () => {
   expect(warm).toHaveBeenCalledTimes(1);
-  vi.advanceTimersByTime(15_000);
+  vi.advanceTimersByTime(135_000);
   expect(warm).toHaveBeenCalledTimes(4);
 });
 
 it('does not warm a hidden page, and re-warms as soon as it becomes visible', () => {
   visibility = 'hidden';
-  vi.advanceTimersByTime(10_000);
+  vi.advanceTimersByTime(90_000);
   expect(warm).toHaveBeenCalledTimes(1);
   visibility = 'visible';
   document.dispatchEvent(new Event('visibilitychange'));
@@ -54,16 +52,16 @@ it('does not warm a hidden page, and re-warms as soon as it becomes visible', ()
 it('stops the heartbeat after 5 minutes without activity, and resumes on a touch', () => {
   vi.advanceTimersByTime(5 * 60_000);
   const calls = warm.mock.calls.length;
-  vi.advanceTimersByTime(30_000);
+  vi.advanceTimersByTime(90_000);
   expect(warm).toHaveBeenCalledTimes(calls);
   window.dispatchEvent(new Event('pointerdown'));
   expect(warm).toHaveBeenCalledTimes(calls + 1);
 });
 
-it('stops warming once the drama page unmounts', () => {
+it('stops warming once the page unmounts', () => {
   act(() => root.unmount());
   root = createRoot(document.createElement('div'));
-  vi.advanceTimersByTime(30_000);
+  vi.advanceTimersByTime(90_000);
   expect(warm).toHaveBeenCalledTimes(1);
 });
 
@@ -89,6 +87,7 @@ it('waits for the current chat content to paint and closes the gate on rapid ses
     act(() => root.render(createElement(ChatProbe, { session, ready })));
   try {
     render('a', false);
+    apiWarm.mockClear(); // the generic Probe from beforeEach warmed once on mount
     vi.advanceTimersByTime(45000);
     expect(apiWarm).not.toHaveBeenCalled();
     render('a');

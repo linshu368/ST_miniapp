@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
+  CREATOR_POLISH_THINKING_QUERY,
   CreatorCoverRequestSchema,
   CreatorPolishRequestSchema,
   CreatorPresetIdSchema,
@@ -14,11 +15,12 @@ import { requireProductAuth } from '../middleware/product-auth.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { createCreatorCoverAsset, getCreatorCoverAsset } from '../features/creator/covers.js';
 import { streamCreatorPolish, polishErrorMessage } from '../features/generation/creator-polish.js';
+import { polishAttemptLogFields } from '../features/generation/creator-polish-race.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default async function creatorToolsRoutes(app: FastifyInstance) {
-  // @frontend-ready: true — deliberate detail view; never bundled into the public catalog.
+  // deliberate detail view; never bundled into the public catalog.
   app.get(
     '/api/creator/presets/:id',
     { preHandler: [requireProductAuth] },
@@ -53,7 +55,6 @@ export default async function creatorToolsRoutes(app: FastifyInstance) {
   // These are resource caps per process, not financial idempotency or a cross-device draft lock.
   const active = new Set<string>();
   const recent = new Map<string, number>();
-  // @frontend-ready: true
   app.post(
     '/api/creator/covers',
     { preHandler: [requireProductAuth], bodyLimit: 29_000_000 },
@@ -81,7 +82,6 @@ export default async function creatorToolsRoutes(app: FastifyInstance) {
     }
   );
 
-  // @frontend-ready: true
   app.get(
     '/api/creator/covers/:id',
     { preHandler: [requireProductAuth] },
@@ -98,7 +98,6 @@ export default async function creatorToolsRoutes(app: FastifyInstance) {
     }
   );
 
-  // @frontend-ready: true
   app.post(
     '/api/creator/polish',
     { preHandler: [requireProductAuth], bodyLimit: 1_000_000 },
@@ -109,6 +108,10 @@ export default async function creatorToolsRoutes(app: FastifyInstance) {
           .status(400)
           .send(fail('BAD_REQUEST', parsed.error.issues[0]?.message ?? '请检查角色资料'));
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', '请先登录'));
+      // 新前端才带 ?thinking=1；旧前端认不得 thinking 事件，不带就不发
+      const showThinking =
+        (request.query as Record<string, unknown> | undefined)?.[CREATOR_POLISH_THINKING_QUERY] ===
+        '1';
       let userId: string;
       try {
         userId = (await getOrCreateDbUser(request.user)).id;
@@ -150,7 +153,7 @@ export default async function creatorToolsRoutes(app: FastifyInstance) {
       });
       reply.raw.flushHeaders();
       try {
-        const result = await streamCreatorPolish(parsed.data, signal, send);
+        const result = await streamCreatorPolish(parsed.data, signal, send, showThinking);
         request.log.info(
           {
             event: 'creator.polish.finished',
@@ -161,7 +164,9 @@ export default async function creatorToolsRoutes(app: FastifyInstance) {
             // 首发/兜底竞速摘要：按 fallbackTrigger 统计首字超时、首发失败、出字后重写的比例
             winner: result.winner,
             fallbackTrigger: result.trigger,
-            attempts: result.attempts,
+            showThinking,
+            // 每一路（primary/fallback/rewrite）的首字、思考到达、结局拍平成顶层字段：safe-log 会丢掉对象数组
+            ...polishAttemptLogFields(result),
           },
           'Creator polish finished'
         );

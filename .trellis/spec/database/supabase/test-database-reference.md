@@ -81,8 +81,6 @@ Supabase migration history 仅有三条：`create_st_telegrambot_schemas`、`cre
 3. `postgres_fdw` 安装在 `public` schema。[Database linter 0014](https://supabase.com/docs/guides/database/database-linter?lint=0014_extension_in_public)
 4. 当前 PostgreSQL 构建有可用安全补丁。[升级说明](https://supabase.com/docs/guides/platform/upgrading)
 
-以上仅记录 advisor/目录实况，本任务不自动执行修复 SQL。
-
 ## 5. 与仓库声明的差异（GAP）
 
 | 证据对比                                                                                                           | 差异                                 | 影响/结论                                                                    |

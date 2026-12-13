@@ -152,7 +152,7 @@ async function pump(
   }
 }
 
-export async function runStreamPass(input: {
+export interface StreamPassInput {
   body: ReadableStream<Uint8Array>;
   /** 本轮的中止信号（用户停止、执行截止） */
   signal: AbortSignal;
@@ -163,6 +163,11 @@ export async function runStreamPass(input: {
   onContent(text: string): void;
   /** 只有思考过程要显示给用户时才传 */
   onReasoning?: (text: string) => void;
+  /**
+   * 思考算不算「出字」（撤首字时限、开始卡顿计时）。缺省 true（畅聊口径）；
+   * 润色传 false：思考只用来让用户知道在工作，首字时限仍按正文算。
+   */
+  reasoningCountsAsOutput?: boolean;
   /** null：不做卡顿判定（只记最大间隔），上游报错也不提前掐断 */
   stallMs: number | null;
   refusal: RefusalRule | null;
@@ -170,12 +175,14 @@ export async function runStreamPass(input: {
   keepOnRefusal?: (seen: string) => boolean;
   /**
    * 兜底那一路：signal 触发时还没出字就放弃；第一次出字时调用 onFirstOutput 撤掉时限。首发已出过字，不传。
-   * 「出字」与首发同口径：正文，或要显示给用户的思考（传了 onReasoning 才算）。
+   * 「出字」与首发同口径：正文，或要显示给用户的思考（传了 onReasoning、且 reasoningCountsAsOutput 不为 false 才算）。
    */
   firstToken?: { signal: AbortSignal; onFirstOutput(): void };
   /** Surplus 响应头声明了截断 */
   truncated?: boolean;
-}): Promise<StreamPass> {
+}
+
+export async function runStreamPass(input: StreamPassInput): Promise<StreamPass> {
   const stall = new AbortController();
   const refusal = new AbortController();
   const upstreamFailed = new AbortController();
@@ -206,7 +213,7 @@ export async function runStreamPass(input: {
     onGenerationId: input.onGenerationId,
     onReasoningDelta: input.onReasoning
       ? (delta) => {
-          noteOutput(delta);
+          if (input.reasoningCountsAsOutput !== false) noteOutput(delta);
           progress();
           input.onReasoning?.(delta);
         }

@@ -316,7 +316,7 @@ Admin Supabase 透传保留其原响应和状态，日志另记规范原因。�
 
 本清单依据当前 checkout 的路由、shared 契约、会话/文本后处理错误映射、鉴权、支付网关/回调/结算和免费额度实现。它用于评审目标方案，线上实际配置与运行状态需在目标环境核验。数据库 RPC 动态返回、供应商专有原始码和独立客服服务内部错误仍需在实施矩阵中逐项补齐；第三方原始码作为字段保留，映射到本目录的稳定分类。
 
-- [完整技术设计](backend-logging-design.md)
+- [完整技术设计](archive/backend-logging-design.md)
 - [源码错误码索引](backend-error-code-design.md)
 - [会话错误映射](../packages/backend/src/features/conversations/errors.ts)
 - [文本后处理错误映射](../packages/backend/src/features/text-postprocess/errors.ts)

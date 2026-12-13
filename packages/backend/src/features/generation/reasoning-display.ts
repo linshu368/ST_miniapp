@@ -6,7 +6,7 @@
  * 也不算出字，正文要 6～9 秒才出来，用户以为卡住了，5 秒一到还会被兜底抢先（2026-11-12 生产
  * 6 小时：GLM 5 / 5.2 被抢先的轮次里，关着开关的占大多数）。能关掉思考的模型（Gemini 3 系列）
  * 开关关着时本来就不吐思考过程，显示规则对它们没有影响。
- * 发给上游的思考强度仍按用户开关（surplusReasoningBody）。
+ * 发给上游的思考强度仍按用户开关（surplusReasoningBody），少数模型一律按关发（surplusThinkingEnabled）。
  */
 import type { GenerationRequest, ResolvedModel } from './types.js';
 

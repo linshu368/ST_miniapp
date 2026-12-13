@@ -52,9 +52,31 @@ function describeUser(displayName: string | null, tgId: string | null): string {
   return '—';
 }
 
-function RewardStatusTag(props: { total: number }) {
-  // 本期实时发放，只有两个状态：有到账=已到账，零到账=未发放（无"待批量更新"态）。
-  return props.total > 0 ? <Tag color="green">已到账</Tag> : <Tag>未发放</Tag>;
+function RewardStatusTag(props: { record: InviteRecord }) {
+  // 实时发放，只有两个状态：有发放记录=已到账，没有=未发放。畅聊奖励星尘为 0，不能按星尘合计判断。
+  return props.record.reward_entries.length > 0 ? (
+    <Tag color="green">已到账</Tag>
+  ) : (
+    <Tag>未发放</Tag>
+  );
+}
+
+/** 累计奖励：旧星尘 + 新畅聊天数，都没有时为 —。 */
+function describeRewardTotal(record: InviteRecord): string {
+  const hours = record.reward_entries.reduce((sum, entry) => sum + (entry.free_chat_hours ?? 0), 0);
+  const parts = [
+    record.reward_credits_total > 0
+      ? `${record.reward_credits_total.toLocaleString('zh-CN')} 星尘`
+      : '',
+    hours > 0 ? `畅聊 ${Math.round((hours / 24) * 10) / 10} 天` : '',
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(' + ') : '—';
+}
+
+function describeRewardEntry(entry: InviteRecord['reward_entries'][number]): string {
+  if (entry.free_chat_hours)
+    return `畅聊 +${Math.round((entry.free_chat_hours / 24) * 10) / 10} 天`;
+  return `+${entry.credits} 星尘`;
 }
 
 export function InviteProgramView(props: InviteProgramViewProps) {
@@ -246,13 +268,13 @@ export function InviteProgramView(props: InviteProgramViewProps) {
           },
           {
             title: '当前奖励状态',
-            dataIndex: 'reward_credits_total',
-            render: (value: number) => <RewardStatusTag total={value} />,
+            key: 'reward_status',
+            render: (_: unknown, record: InviteRecord) => <RewardStatusTag record={record} />,
           },
           {
             title: '累计奖励',
-            dataIndex: 'reward_credits_total',
-            render: (value: number) => (value > 0 ? `${value.toLocaleString('zh-CN')} 星尘` : '—'),
+            key: 'reward_total',
+            render: (_: unknown, record: InviteRecord) => describeRewardTotal(record),
           },
         ]}
         expandable={{
@@ -263,7 +285,7 @@ export function InviteProgramView(props: InviteProgramViewProps) {
                   <Typography.Text code>{record.invite_code}</Typography.Text>
                 </Descriptions.Item>
                 <Descriptions.Item label="累计奖励">
-                  {record.reward_credits_total.toLocaleString('zh-CN')} 星尘
+                  {describeRewardTotal(record)}
                 </Descriptions.Item>
                 <Descriptions.Item label="邀请人 UUID">
                   <Typography.Text copyable>{record.inviter_user_id}</Typography.Text>
@@ -287,9 +309,11 @@ export function InviteProgramView(props: InviteProgramViewProps) {
                       render: (ruleKey: string) => INVITE_RULE_KEY_LABELS[ruleKey] ?? ruleKey,
                     },
                     {
-                      title: '星尘',
-                      dataIndex: 'credits',
-                      render: (credits: number) => <Tag color="green">+{credits}</Tag>,
+                      title: '奖励',
+                      key: 'reward',
+                      render: (_: unknown, entry: InviteRecord['reward_entries'][number]) => (
+                        <Tag color="green">{describeRewardEntry(entry)}</Tag>
+                      ),
                     },
                     {
                       title: '到账时间',

@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 920" width="600" height="920">
+  <defs>
+    <filter id="sh" x="-8%" y="-8%" width="116%" height="120%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#4F46E5"/>
+    </marker>
+    <marker id="arrRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#E11D48"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+    .h1 { font-size: 25px; font-weight: 800; fill: #0F172A; }
+    .sub { font-size: 16px; fill: #64748B; }
+    .st { font-size: 19px; font-weight: 700; fill: #0F172A; }
+    .body { font-size: 15.5px; fill: #475569; }
+    .bold { font-weight: 700; fill: #0F172A; }
+    .badge { font-size: 14px; font-weight: 700; }
+    .edge { font-size: 14px; font-weight: 700; fill: #4338CA; }
+  </style>
+
+  <rect width="600" height="920" rx="22" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="2"/>
+  <text x="28" y="48" class="h1">角色卡状态流转、可见性与删除影响</text>
+  <text x="28" y="76" class="sub">看清每一步操作后，你自己、新玩家、老玩家分别看到什么</text>
+
+  <!-- State 1 -->
+  <rect x="24" y="100" width="552" height="106" rx="16" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.8" filter="url(#sh)"/>
+  <rect x="44" y="118" width="76" height="28" rx="14" fill="#F1F5F9"/>
+  <text x="82" y="137" text-anchor="middle" class="badge" fill="#475569">状态 1</text>
+  <text x="134" y="139" class="st">本地草稿（尚未保存的新卡）</text>
+  <text x="44" y="170" class="body">仅自己可见 · 切去生图不丢内容 · 暂不能进入试聊</text>
+  <text x="44" y="194" font-size="14" fill="#64748B">点「保存到我的空间」即可转入私密状态解锁试聊</text>
+
+  <line x1="300" y1="208" x2="300" y2="238" stroke="#4F46E5" stroke-width="2.5" marker-end="url(#arr)"/>
+  <text x="314" y="229" class="edge">保存到我的空间</text>
+
+  <!-- State 2 -->
+  <rect x="24" y="244" width="552" height="122" rx="16" fill="#FFFFFF" stroke="#A5B4FC" stroke-width="1.8" filter="url(#sh)"/>
+  <rect x="44" y="262" width="76" height="28" rx="14" fill="#EEF2FF"/>
+  <text x="82" y="281" text-anchor="middle" class="badge" fill="#4338CA">状态 2</text>
+  <text x="134" y="283" class="st">私密（我的空间）</text>
+  <text x="44" y="314" class="body">• 不进大厅，新玩家搜不到；<tspan font-weight="700" fill="#4F46E5">已解锁免费 8 轮试聊</tspan></text>
+  <text x="44" y="340" class="body">• 自用无 6 折（VIP 照享 VIP 折）；若曾公开过，老玩家仍可续聊</text>
+
+  <!-- Bidirectional -->
+  <line x1="210" y1="368" x2="210" y2="404" stroke="#4F46E5" stroke-width="2.5" marker-end="url(#arr)"/>
+  <text x="196" y="392" text-anchor="end" class="edge">公开角色</text>
+  <line x1="390" y1="404" x2="390" y2="368" stroke="#4F46E5" stroke-width="2.5" marker-end="url(#arr)"/>
+  <text x="404" y="392" class="edge">设为私密</text>
+
+  <!-- State 3 -->
+  <rect x="24" y="410" width="552" height="134" rx="16" fill="#FFFFFF" stroke="#34D399" stroke-width="2.2" filter="url(#sh)"/>
+  <rect x="44" y="428" width="76" height="28" rx="14" fill="#ECFDF5"/>
+  <text x="82" y="447" text-anchor="middle" class="badge" fill="#047857">状态 3</text>
+  <text x="134" y="449" class="st">已公开（大厅上架）</text>
+  <text x="44" y="480" class="body">• 全站大厅可搜索展示 + 展示在个人作者主页</text>
+  <text x="44" y="506" class="body">• <tspan font-weight="700" fill="#059669">作者自用全模型 6 折 ＋ 他人付费赚 40% 奖励</tspan></text>
+  <text x="44" y="530" font-size="14.5" fill="#475569">• 再次编辑或更新待审时，大厅继续挂旧版，6 折与收益不断档</text>
+
+  <line x1="300" y1="546" x2="300" y2="578" stroke="#E11D48" stroke-width="2.5" marker-end="url(#arrRed)"/>
+  <text x="314" y="568" font-size="14" font-weight="700" fill="#E11D48">删除角色（谨慎，作者侧不可找回）</text>
+
+  <!-- State 4 -->
+  <rect x="24" y="584" width="552" height="106" rx="16" fill="#FFF1F2" stroke="#FDA4AF" stroke-width="1.8" filter="url(#sh)"/>
+  <rect x="44" y="602" width="76" height="28" rx="14" fill="#FFE4E6"/>
+  <text x="82" y="621" text-anchor="middle" class="badge" fill="#BE123C">已删除</text>
+  <text x="134" y="623" class="st" fill="#9F1239">退出创作列表与大厅</text>
+  <text x="44" y="654" class="body">• 作者看不见、新玩家搜不到（建议不确定时优先选「设为私密」）</text>
+  <text x="44" y="678" class="body">• <tspan class="bold">已收藏或聊过的老玩家仍可继续聊，40% 收益照常入账！</tspan></text>
+
+  <!-- Bottom Notice -->
+  <rect x="24" y="708" width="552" height="190" rx="18" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5" filter="url(#sh)"/>
+  <text x="44" y="742" class="st" fill="#4338CA">作者必看 3 条保护规则：</text>
+  <text x="44" y="774" class="body">1. <tspan class="bold">老玩家权益保护</tspan>：曾公开的卡设为私密或删除后，老玩家</text>
+  <text x="64" y="798" class="body">不会突然断聊，付费收益照常进你账户。</text>
+  <text x="44" y="828" class="body">2. <tspan class="bold">编辑更新零中断</tspan>：改公开卡时大厅照常展示旧版。</text>
+  <text x="44" y="858" class="body">3. <tspan class="bold">安全红线</tspan>：目前公开提交直发大厅，但严禁诈骗导流、</text>
+  <text x="64" y="882" class="body">泄露隐私、未成年人性内容及乱码空卡。</text>
+</svg>

@@ -7,6 +7,7 @@
  * 只做判断不写库，写回由调用方做（目录接口和生成链路的写法不同）。
  */
 import {
+  DEFAULT_FREE_ZONE_MODEL_ID,
   isFreeZoneModelId,
   type FixedDeductionConfig,
   type ModelCatalog,
@@ -23,7 +24,6 @@ import {
 import { needsAccessFacts } from './access.js';
 import type { AccessFactsLoader } from './access-facts.js';
 import { chooseReplacement, type ListedFreeModel } from './zone-view.js';
-import { resolveDefaultFreeModelId } from './default-experiment.js';
 import { NO_EXHAUSTED, type ExhaustedFreeModels, type FreeZoneUsageLoader } from './usage-limit.js';
 
 const ZERO_PRICING: FixedDeductionConfig = {
@@ -197,12 +197,8 @@ export async function resolveCatalogFreeZone(input: {
     facts,
   });
   const open = snapshot !== null && isUsable(view);
-  const defaultFreeModelId = await resolveDefaultFreeModelId(
-    input.userId,
-    input.settingsModelId,
-    open
-  );
-  const effectiveModelId = input.settingsModelId ?? defaultFreeModelId;
+  // 没选过模型、畅聊此刻对他开放时，默认进畅聊基准模型
+  const effectiveModelId = input.settingsModelId ?? (open ? DEFAULT_FREE_ZONE_MODEL_ID : null);
   const [settled, exhausted] = await Promise.all([
     settleFreeZoneSelection({
       persistedModelId: effectiveModelId,

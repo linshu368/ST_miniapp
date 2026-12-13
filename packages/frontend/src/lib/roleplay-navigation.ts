@@ -1,4 +1,5 @@
 import type { LobbySort } from '@miniapp/shared';
+import { normalizeLobbyCategoryId } from './lobby-categories';
 import { lobbyViewerScope } from './lobby-recommendation-state';
 
 export type RoleplayView = '/characters' | '/chats';
@@ -100,13 +101,19 @@ export function restoreRoleplayScroll(path: RoleplayView): void {
 export interface RoleplayDiscoveryState {
   sort: LobbySort;
   query: string;
+  category?: string | null;
   favoritesOnly: boolean;
 }
 
 export function readRoleplayDiscovery(
   defaultSort: LobbySort = 'recommended'
 ): RoleplayDiscoveryState {
-  const fallback: RoleplayDiscoveryState = { sort: defaultSort, query: '', favoritesOnly: false };
+  const fallback: RoleplayDiscoveryState = {
+    sort: defaultSort,
+    query: '',
+    category: null,
+    favoritesOnly: false,
+  };
   try {
     const raw = read(DISCOVERY_KEY);
     if (!raw) return fallback;
@@ -116,6 +123,7 @@ export function readRoleplayDiscovery(
     return {
       sort: value.sort === 'latest' || value.sort === 'recommended' ? value.sort : defaultSort,
       query: typeof value.query === 'string' ? value.query.slice(0, 500) : '',
+      category: normalizeLobbyCategoryId(value.category),
       favoritesOnly: value.favoritesOnly === true,
     };
   } catch {

@@ -23,10 +23,29 @@ vi.mock('./upstream.js', async (importOriginal) => {
 vi.mock('./chat-recovery-config.js', () => ({
   readChatRecoveryConfig: async () => recovery.config,
 }));
+vi.mock('../../platform/provider-routing.js', () => ({
+  getProviderRoutingConfig: async () => ({
+    rules: [],
+    surplus_rules: [
+      {
+        surplus_model_id: 'glm-5.3',
+        allowed_providers: [],
+        preferred_providers: [],
+        blocked_providers: ['neuralwatt'],
+        min_discount_pct: 30,
+        route_objective: null,
+        price_tolerance_pct: null,
+        note: '',
+      },
+    ],
+  }),
+}));
 import { streamCreatorPolish } from './creator-polish.js';
 import { buildPolishMessages } from './creator-polish-prompts.js';
+import { polishAttemptLogFields } from './creator-polish-race.js';
+import { safeLogRecord } from '../../platform/observability/safe-log.js';
 
-const PRIMARY = 'gemini-4-hydrogen';
+const PRIMARY = 'glm-5.3';
 const FALLBACK = 'deepseek/deepseek-v4-flash';
 
 const input = {
@@ -41,6 +60,8 @@ const input = {
 const encoder = new TextEncoder();
 const contentChunk = (content: string) =>
   `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`;
+const thinkingChunk = (reasoning_content: string) =>
+  `data: ${JSON.stringify({ choices: [{ delta: { reasoning_content } }] })}\n\n`;
 const finishChunk = (finish: string) =>
   `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: finish }] })}\n\n`;
 
@@ -76,6 +97,18 @@ function brokenAfter(content: string) {
   );
 }
 
+/** 先推一段思考，然后一直不出正文，直到请求被取消 */
+function thinksThenSilent(signal: AbortSignal) {
+  return new Response(
+    new ReadableStream({
+      start(controller) {
+        controller.enqueue(encoder.encode(thinkingChunk('Planning the scene')));
+        signal.addEventListener('abort', () => controller.error(signal.reason), { once: true });
+      },
+    })
+  );
+}
+
 /** 一直不出字，直到请求被取消 */
 function silent(signal: AbortSignal) {
   return new Response(
@@ -96,9 +129,14 @@ function route(replies: Record<string, Reply>) {
   });
 }
 
-async function run(signal = new AbortController().signal) {
+async function run(signal = new AbortController().signal, showThinking = false) {
   const events: CreatorPolishEvent[] = [];
-  const result = await streamCreatorPolish(input, signal, (event) => events.push(event));
+  const result = await streamCreatorPolish(
+    input,
+    signal,
+    (event) => events.push(event),
+    showThinking
+  );
   return { result, events, text: visibleText(events) };
 }
 
@@ -137,12 +175,47 @@ describe('creator polish transport and contracts', () => {
     const call = transport.forward.mock.calls[0]![0];
     const request = JSON.parse(call.body);
     expect(request.messages[1].content).toContain('完整参考资料：经营书店');
-    // 首发走 Surplus：思考压到 low，优先 venice / openrouter（只排序不限定），不设折扣底线
+    // 首发走 Surplus、关思考，派单用付费档同一份「模型供应商路由」规则
     expect(call.provider).toBe('surplus');
-    expect(request.reasoning).toEqual({ effort: 'low' });
-    expect(request.provider_order).toEqual(['venice', 'openrouter']);
-    expect(request.provider).toBeUndefined();
-    expect(call.headers).not.toHaveProperty('X-Min-Discount');
+    expect(request.model).toBe(PRIMARY);
+    expect(request.reasoning).toEqual({ effort: 'none' });
+    expect(request.providers_blocked).toEqual(['neuralwatt']);
+    expect(call.headers).toEqual({
+      'X-Min-Discount': '30',
+      'X-SI-Route-Objective': 'latency',
+      'X-SI-Route-Tolerance-Pct': '20',
+    });
+  });
+
+  it('sends primary thinking separately before the text when the client asks for it', async () => {
+    route({
+      [PRIMARY]: new Response(
+        `${thinkingChunk('Planning the scene. ')}${thinkingChunk('Adding a hook.')}${contentChunk('正文开始。')}${thinkingChunk('late')}${finishChunk('stop')}data: [DONE]\n\n`
+      ),
+    });
+    const { result, events, text } = await run(undefined, true);
+    expect(result).toMatchObject({ completed: true, winner: 'primary' });
+    expect(text).toBe('正文开始。');
+    // 正文开始后的思考不再转发，但计入字数
+    expect(events.filter((event) => event.type !== 'done')).toEqual([
+      { type: 'thinking', text: 'Planning the scene. ' },
+      { type: 'thinking', text: 'Adding a hook.' },
+      { type: 'delta', text: '正文开始。' },
+    ]);
+    expect(result.attempts[0]!.firstThinkingMs).not.toBeNull();
+    expect(result.attempts[0]!.thinkingChars).toBe('Planning the scene. Adding a hook.late'.length);
+  });
+
+  it('records thinking but sends no thinking events to clients that did not ask', async () => {
+    route({
+      [PRIMARY]: new Response(
+        `${thinkingChunk('Planning')}${contentChunk('正文开始。')}${finishChunk('stop')}data: [DONE]\n\n`
+      ),
+    });
+    const { result, events, text } = await run();
+    expect(text).toBe('正文开始。');
+    expect(events.some((event) => event.type === 'thinking')).toBe(false);
+    expect(result.attempts[0]).toMatchObject({ thinkingChars: 'Planning'.length });
   });
 
   it('preserves partial output when the model stops at the length limit', async () => {
@@ -196,11 +269,11 @@ describe('creator polish fallback', () => {
     });
   });
 
-  it('starts the fallback after 20s without output and cancels the slower primary', async () => {
+  it('starts the fallback after 8s without output and cancels the slower primary', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     route({ [PRIMARY]: silent, [FALLBACK]: sse('兜底准时出字', 'stop') });
     const pending = run();
-    await vi.advanceTimersByTimeAsync(19_900);
+    await vi.advanceTimersByTimeAsync(7_900);
     expect(models()).toEqual([PRIMARY]);
     await vi.advanceTimersByTimeAsync(200);
     const { result, text } = await pending;
@@ -210,6 +283,19 @@ describe('creator polish fallback', () => {
       trigger: 'first_token_timeout',
     });
     expect(result.attempts[0]).toMatchObject({ role: 'primary', end: 'race_lost' });
+    expect(text).toBe('兜底准时出字');
+  });
+
+  it('does not let primary thinking hold off the 8s fallback', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    route({ [PRIMARY]: thinksThenSilent, [FALLBACK]: sse('兜底准时出字', 'stop') });
+    const pending = run(undefined, true);
+    await vi.advanceTimersByTimeAsync(7_900);
+    expect(models()).toEqual([PRIMARY]);
+    await vi.advanceTimersByTimeAsync(200);
+    const { result, events, text } = await pending;
+    expect(result).toMatchObject({ winner: 'fallback', trigger: 'first_token_timeout' });
+    expect(events[0]).toEqual({ type: 'thinking', text: 'Planning the scene' });
     expect(text).toBe('兜底准时出字');
   });
 
@@ -287,4 +373,71 @@ it('includes selected server-side preset context without requiring client rule t
   const body = JSON.parse(transport.forward.mock.calls.at(-1)![0].body);
   expect(body.messages[1].content).toContain('鲜活世界的原则');
   expect(body.messages[1].content).toContain('完整参考资料：经营书店');
+});
+
+describe('creator polish log fields', () => {
+  it('flattens primary, race fallback and rewrite so safe-log keeps them', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    // 首发先推思考、8.5 秒才出字（兜底已在 8 秒起、随后被取消），出字后断流，由兜底重写
+    const primary = () =>
+      new Response(
+        new ReadableStream({
+          async start(controller) {
+            controller.enqueue(encoder.encode(thinkingChunk('Plan')));
+            await new Promise((resolve) => setTimeout(resolve, 8_500));
+            controller.enqueue(encoder.encode(contentChunk('首发写到一半的内容')));
+            await new Promise((resolve) => setTimeout(resolve, 10));
+            controller.error(new Error('socket hang up'));
+          },
+        })
+      );
+    let fallbackCalls = 0;
+    route({
+      [PRIMARY]: primary,
+      [FALLBACK]: (signal) =>
+        fallbackCalls++ === 0 ? silent(signal) : sse('兜底重写的完整开场', 'stop'),
+    });
+    const pending = run();
+    await vi.advanceTimersByTimeAsync(9_000);
+    const { result } = await pending;
+    expect(result).toMatchObject({ winner: 'fallback', trigger: 'interrupted', completed: true });
+    const fields = polishAttemptLogFields(result);
+    expect(fields).toMatchObject({
+      primaryModel: PRIMARY,
+      primaryThinkingChars: 4,
+      fallbackModel: FALLBACK,
+      fallbackEnd: 'race_lost',
+      rewriteModel: FALLBACK,
+      rewriteEnd: 'completed',
+    });
+    expect(fields.primaryEnd).toBe(result.attempts[0]!.end);
+    expect(fields.primaryFirstTokenMs).not.toBeNull();
+    expect(fields.primaryFirstThinkingMs).not.toBeNull();
+    // safe-log 会丢掉对象数组；拍平后的字段要原样留下（值为 null 的会被略去，缺失即 null）
+    const logged = safeLogRecord({ event: 'creator.polish.finished', ...fields });
+    for (const [key, value] of Object.entries(fields)) expect(logged[key] ?? null).toEqual(value);
+    expect(logged).toMatchObject({ primaryModel: PRIMARY, rewriteEnd: 'completed' });
+    expect(safeLogRecord({ attempts: result.attempts }).attempts).toBeUndefined();
+  });
+
+  it('leaves out the slots that never ran', () => {
+    const fields = polishAttemptLogFields({
+      trigger: null,
+      attempts: [
+        {
+          role: 'primary',
+          model: PRIMARY,
+          httpStatus: 200,
+          firstTokenMs: 9_000,
+          firstThinkingMs: 4_000,
+          thinkingChars: 900,
+          end: 'completed',
+          refused: false,
+          maxGapMs: 300,
+        },
+      ],
+    });
+    expect(Object.keys(fields).every((key) => key.startsWith('primary'))).toBe(true);
+    expect(fields).toMatchObject({ primaryFirstTokenMs: 9_000, primaryEnd: 'completed' });
+  });
 });

@@ -17,7 +17,7 @@ export const inviteKeys = {
   stats: ['invite', 'stats'] as const,
 };
 
-/** 邀请入口显隐 + "2200星尘"提醒标签状态（我的页 / 充值页 / 星尘不足弹窗共享缓存）。 */
+/** 邀请入口显隐 + 「送畅聊」提醒标签状态（我的页 / 充值页 / 星尘不足弹窗共享缓存）。 */
 export function useInviteEntryStatusQuery({ enabled = true }: { enabled?: boolean } = {}) {
   const inviteFeature = useFeature('profile.invite');
   return useQuery({

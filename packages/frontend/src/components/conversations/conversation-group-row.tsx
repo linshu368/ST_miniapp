@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, Ellipsis, FolderInput, Pin, PinOff, RefreshCw } from 'lucide-react';
@@ -25,6 +25,7 @@ import {
   useSessionCharacter,
   type LobbySummaryLookup,
 } from './conversation-row';
+import { useDismissableMenu } from './use-dismissable-menu';
 
 /** 整组操作只有置顶和移到分组：改名、删除针对的是具体某段，留在展开后的单段上。 */
 export interface GroupActions {
@@ -176,10 +177,10 @@ function GroupMenu({
   actions: GroupActions;
 }) {
   const queryClient = useQueryClient();
-  const menuRef = useRef<HTMLDetailsElement>(null);
+  const menu = useDismissableMenu();
   const [busy, setBusy] = useState(false);
   const withIds = async (run: (ids: string[]) => void) => {
-    if (menuRef.current) menuRef.current.open = false;
+    menu.close();
     setBusy(true);
     try {
       const data = await queryClient.fetchQuery(characterSessionsOptions(characterId, folder));
@@ -191,13 +192,7 @@ function GroupMenu({
     }
   };
   return (
-    <details
-      ref={menuRef}
-      className="relative shrink-0"
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
-      }}
-    >
+    <details {...menu.menuProps} className="relative shrink-0">
       <summary
         aria-label={`管理角色：${characterName}`}
         aria-busy={busy}

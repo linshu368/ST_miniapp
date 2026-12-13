@@ -142,13 +142,19 @@ export async function readReusableRecommendation(
   return null;
 }
 
+export interface RecommendationUserHistoryContext {
+  exposureCounts: ReadonlyMap<string, number>;
+  experienced: ReadonlySet<string>;
+}
+
 export interface UpdateRecommendationOptions {
   now: Date;
   config: LobbyRotationConfig;
   visibleIds: readonly string[];
   build: (
     exposures: ReadonlyMap<string, number>,
-    recent: readonly RecentRecommendationHead[]
+    recent: readonly RecentRecommendationHead[],
+    history?: RecommendationUserHistoryContext
   ) => RecommendationOrder;
 }
 
@@ -206,9 +212,22 @@ export async function updateRecommendation(
         return currentResponse();
     }
 
-    const exposureRows = await tx.$queryRaw<Array<{ character_id: string; last_seen_at: Date }>>`
-      SELECT character_id, last_seen_at FROM features.lobby_exposures
+    const exposureRows = await tx.$queryRaw<
+      Array<{ character_id: string; last_seen_at: Date; seen_count: number }>
+    >`
+      SELECT character_id, last_seen_at, COALESCE(cardinality(seen_batch_ids), 1)::int AS seen_count
+      FROM features.lobby_exposures
       WHERE user_id = ${userId}::uuid
+    `;
+    const experiencedRows = await tx.$queryRaw<Array<{ character_id: string }>>`
+      SELECT DISTINCT character_id
+      FROM (
+        SELECT character_id
+        FROM experience.chat_history
+        WHERE user_id = ${userId}::uuid AND character_id IS NOT NULL
+        ORDER BY created_at DESC
+        LIMIT 500
+      ) recent_chats
     `;
     const recent = state
       ? [
@@ -218,7 +237,13 @@ export async function updateRecommendation(
       : [];
     const order = options.build(
       new Map(exposureRows.map((row) => [row.character_id, new Date(row.last_seen_at).getTime()])),
-      recent
+      recent,
+      {
+        exposureCounts: new Map(
+          exposureRows.map((row) => [row.character_id, Math.max(1, Number(row.seen_count) || 1)])
+        ),
+        experienced: new Set(experiencedRows.map((row) => row.character_id)),
+      }
     );
     const next: StoredBatch = {
       id: request.request_id,

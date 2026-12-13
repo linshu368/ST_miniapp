@@ -1,7 +1,6 @@
 'use client';
 
 import type { BrowserConfig, Faro, TransportItem } from '@grafana/faro-web-sdk';
-import type { DramaDelivery } from '@miniapp/shared';
 
 import { getMetricDimensions } from './env-tags';
 import { engineeringRoute } from './route-template';
@@ -20,32 +19,6 @@ type Configuration = { url: string; environment: 'test' | 'production'; release:
 
 export const ENGINEERING_MEASUREMENT_VERSION = 'engineering_v1';
 const MODEL_VALUES = new Set<string>();
-const CDN_EXPERIMENTS = new Set<string>();
-
-/** Snapshot the response-owned assignment; a missing delivery is never the control arm. */
-export function dramaCdnAttributes(delivery?: DramaDelivery): Record<string, string> {
-  return {
-    cdn_experiment: delivery?.experimentId ?? 'unknown',
-    cdn_group: delivery?.group ?? 'unknown',
-    cdn_provider: delivery?.provider ?? 'unknown',
-    cdn_reason: delivery?.reason ?? 'unknown',
-  };
-}
-
-function cdnExperiment(value: unknown): string {
-  if (value === 'unknown' || value === 'other') return value;
-  if (
-    typeof value !== 'string' ||
-    !/^[a-zA-Z0-9_-]{1,64}$/.test(value) ||
-    /[a-f0-9]{8}-[a-f0-9-]{27,}/i.test(value) ||
-    /^[a-f0-9]{16,}$/i.test(value)
-  )
-    return 'unknown';
-  if (CDN_EXPERIMENTS.has(value)) return value;
-  if (CDN_EXPERIMENTS.size >= 8) return 'other';
-  CDN_EXPERIMENTS.add(value);
-  return value;
-}
 
 function requestedModel(value: unknown): string {
   if (
@@ -107,38 +80,14 @@ export function isEngineeringTelemetryEnabled(): boolean {
   return configuration() !== null && typeof window !== 'undefined';
 }
 
-/** Both durations must survive together so transport loss cannot split the ratio's denominator. */
-function playbackWindowDurations(attributes: Attributes = {}): Record<string, string> | null {
-  if (!attributes || typeof attributes !== 'object') return null;
-  const values = [attributes.playing_ms, attributes.rebuffer_ms].map((value) =>
-    typeof value === 'number'
-      ? value
-      : typeof value === 'string' && /^\d{1,5}$/.test(value)
-        ? Number(value)
-        : NaN
-  );
-  const [playing, rebuffer] = values as [number, number];
-  if (
-    !values.every((value) => Number.isSafeInteger(value) && value >= 0 && value <= 60_000) ||
-    playing + rebuffer <= 0 ||
-    playing + rebuffer > 60_000
-  )
-    return null;
-  return { playing_ms: String(playing), rebuffer_ms: String(rebuffer) };
-}
-
-function safeAttributes(
-  attributes: Attributes = {},
-  playbackWindow = false
-): Record<string, string> {
+function safeAttributes(attributes: Attributes = {}): Record<string, string> {
   const result: Record<string, string> = {
     schema_version: '1',
     measurement_version: ENGINEERING_MEASUREMENT_VERSION,
   };
   for (const [key, value] of Object.entries(attributes).slice(0, 32)) {
     if (value === null || value === undefined) continue;
-    if (key === 'cdn_experiment') result.cdn_experiment = cdnExperiment(value);
-    else if ((NAVIGATION_FIELDS as readonly string[]).includes(key)) {
+    if ((NAVIGATION_FIELDS as readonly string[]).includes(key)) {
       if (validNavigationBreakdown(attributes)) result[key] = String(value);
     } else if (key === 'requested_model') result.requested_model = requestedModel(value);
     else if (key === 'deadline_ms' || key === 'trigger_ms') {
@@ -171,7 +120,6 @@ function safeAttributes(
     } else if (ENUMS[key])
       result[key] = ENUMS[key].includes(String(value)) ? String(value) : 'other';
   }
-  if (playbackWindow) Object.assign(result, playbackWindowDurations(attributes));
   return result;
 }
 
@@ -223,8 +171,6 @@ function beforeSend(
       !validNavigationBreakdown(payload.attributes)
     )
       return null;
-    const playbackWindow = payload.name === 'st_drama_playback_window';
-    if (playbackWindow && !playbackWindowDurations(payload.attributes)) return null;
     return {
       type: item.type,
       meta,
@@ -232,7 +178,7 @@ function beforeSend(
         name: payload.name,
         timestamp: payload.timestamp,
         domain: 'st.engineering',
-        attributes: safeAttributes(payload.attributes, playbackWindow),
+        attributes: safeAttributes(payload.attributes),
       },
     };
   }
@@ -418,7 +364,6 @@ export function createEngineeringExporter(
             !Number.isFinite(durationMs) ||
             durationMs < 0 ||
             durationMs > MAX_DURATION_MS)) ||
-        (name === 'drama.playback_window' && !playbackWindowDurations(attributes)) ||
         (name === 'page.navigation_breakdown' && !validNavigationBreakdown(attributes))
       ) {
         health.source_invalid += 1;
@@ -432,12 +377,9 @@ export function createEngineeringExporter(
         kind,
         name,
         durationMs,
-        // Snapshot before SDK loading/queueing. Explicit owner snapshots (e.g. playback windows)
-        // take precedence; beforeSend only sanitizes and never rereads a later network state.
-        attributes: safeAttributes(
-          { ...getMetricDimensions(), ...attributes },
-          name === 'drama.playback_window'
-        ),
+        // Snapshot before SDK loading/queueing: explicit attributes take precedence, and
+        // beforeSend only sanitizes and never rereads a later network state.
+        attributes: safeAttributes({ ...getMetricDimensions(), ...attributes }),
         timestamp: Date.now(),
       };
       if (JSON.stringify(signal).length > MAX_PAYLOAD_BYTES) {

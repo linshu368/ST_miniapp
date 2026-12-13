@@ -13,8 +13,15 @@ const database = vi.hoisted(() => ({
   read: vi.fn(),
   update: vi.fn(),
   instructions: vi.fn(),
+  customReplyStyles: vi.fn(),
 }));
 vi.mock('../../lib/supabase.js', () => ({ getDomainDb: () => database }));
+// 自己加的回复风格单独一个仓库，与偏好并行读；这里只关心它的结果怎样并进本轮配置。
+vi.mock('./UserReplyStylesRepository.js', () => ({
+  UserReplyStylesRepository: class {
+    listActive = database.customReplyStyles;
+  },
+}));
 // 偏好与昵称的热路径读取走直连：按 SQL 里的表名记一次 from，再复用同一个 read 桩。
 vi.mock('../../lib/db.js', () => ({
   queryRestShapedRows: async (query: { sql: string }) => {
@@ -68,6 +75,7 @@ beforeEach(() => {
   Object.values(database).forEach((mock) => mock.mockReset());
   stored = initialRow();
   database.instructions.mockResolvedValue({ instructions: { wordCountTiers: {} } });
+  database.customReplyStyles.mockResolvedValue([]);
   database.read.mockImplementation(async () => ({ data: { ...stored }, error: null }));
   database.update.mockImplementation((fields: Record<string, unknown>) => ({
     eq: async () => {
@@ -125,6 +133,27 @@ describe('reply-style user preference persistence boundary', () => {
     expect(database.from.mock.calls.map((call) => call[0])).toEqual(['user_preferences']);
     expect(database.read).toHaveBeenCalledOnce();
     expect(database.update).not.toHaveBeenCalled();
+  });
+
+  it('carries active custom reply styles into the turn config', async () => {
+    const style = {
+      id: '10000000-0000-4000-8000-000000000001',
+      name: '欲拒还迎',
+      instructions: '嘴上推开你，身体却越贴越近',
+      enabled: true,
+    };
+    database.customReplyStyles.mockResolvedValueOnce([style]);
+    const result = await repository.getGenerationContext('test-user');
+    expect(database.customReplyStyles).toHaveBeenCalledOnce();
+    expect(database.customReplyStyles.mock.calls[0]?.[0]).toBe('test-user');
+    expect(result.config.custom_reply_styles).toEqual([style]);
+  });
+
+  it('fails the turn config instead of silently dropping custom reply styles', async () => {
+    database.customReplyStyles.mockRejectedValueOnce(new Error('styles unavailable'));
+    await expect(repository.getGenerationConfig('test-user')).rejects.toThrow(
+      '查询用户生成配置失败'
+    );
   });
 
   it('retains platform instruction failure instead of inventing configuration', async () => {

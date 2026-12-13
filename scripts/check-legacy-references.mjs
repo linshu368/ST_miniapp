@@ -376,6 +376,10 @@ const RULES = [
       'packages/shared/migrations/20260923_vip_strategy_config.sql',
       // 同一履约出口支持两钱包订单快照，保留原结算幂等和收入语义。
       'packages/shared/migrations/20261105_vip_mixed_rewards.sql',
+      // 同一履约出口只把充值赠送改记通用钱包（12-09 取消专项），不新增入账路径；验证底座收录迁移前原文。
+      'packages/shared/migrations/20261209_gifts_to_main_wallet.sql',
+      'packages/shared/migrations/fixtures/gifts_to_main_wallet_baseline.sql',
+      'packages/shared/migrations/tests/gifts_to_main_wallet_scenarios.sql',
       // 告警 foundation 仅在迁移 preflight 中确认既有履约出口仍存在，
       // 不调用、替换或新增任何应用侧结算路径。
       'packages/shared/migrations/20261010_payment_alerting_foundation.sql',

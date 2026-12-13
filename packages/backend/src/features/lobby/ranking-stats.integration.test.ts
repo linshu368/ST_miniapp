@@ -2,7 +2,12 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { Prisma } from '@prisma/client';
-import { DEFAULT_LOBBY_RANKING_PARAMS, DEFAULT_LOBBY_ROTATION_CONFIG } from '@miniapp/shared';
+import {
+  DEFAULT_LOBBY_QUALITY_V2_CONFIG,
+  DEFAULT_LOBBY_RANKING_PARAMS,
+  DEFAULT_LOBBY_ROTATION_CONFIG,
+  QUALIFIED_V2_QUALITY_VERSION,
+} from '@miniapp/shared';
 import { Client } from 'pg';
 import pino from 'pino';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -18,6 +23,8 @@ import {
   type RankingDbClient,
 } from './ranking-stats.js';
 import { computeDeepExperienceStats } from './deep-experience-stats.js';
+import { computeQualityV2Scores } from './quality-score-v2.js';
+import { computeRawCardQualityV2Stats, persistQualityV2Scores } from './quality-stats-v2.js';
 import { computeRankingScores } from './ranking-score.js';
 import {
   updateRecommendation,
@@ -77,16 +84,22 @@ interface Turn {
   input?: string;
   reply?: string | null;
   settledAt?: number | null;
+  chargedCredits?: number | null;
 }
 
 async function turn(input: Turn): Promise<void> {
-  // 结算时刻在 billing.usage_charges，轮次只存计费编号。
-  const chargeId = input.settledAt == null ? null : randomUUID();
+  // 结算时刻与实扣星尘都在 billing.usage_charges，轮次只存计费编号。
+  const hasCharge = input.settledAt != null || input.chargedCredits != null;
+  const chargeId = hasCharge ? randomUUID() : null;
   if (chargeId)
-    await client.query('INSERT INTO billing.usage_charges (id, settled_at) VALUES ($1, $2)', [
-      chargeId,
-      new Date(input.settledAt as number),
-    ]);
+    await client.query(
+      'INSERT INTO billing.usage_charges (id, settled_at, charged_credits) VALUES ($1, $2, $3)',
+      [
+        chargeId,
+        input.settledAt == null ? null : new Date(input.settledAt),
+        input.chargedCredits ?? null,
+      ]
+    );
   await client.query(
     `INSERT INTO experience.chat_history
       (id,user_id,character_id,session_id,turn_index,revision,created_at,status,user_input,assistant_reply,llm_charge_id)
@@ -162,12 +175,41 @@ beforeAll(async () => {
     CREATE SCHEMA miniapp_features;
     CREATE SCHEMA admin;
     CREATE SCHEMA billing;
+    CREATE SCHEMA analytics;
     CREATE ROLE anon NOLOGIN;
     CREATE ROLE authenticated NOLOGIN;
     CREATE ROLE service_role NOLOGIN BYPASSRLS;
     CREATE ROLE config_reader NOLOGIN;
+    CREATE ROLE first_token_metrics_reader NOLOGIN;
     CREATE TABLE app_core.users(id uuid PRIMARY KEY);
-    CREATE TABLE app_core.characters(id uuid PRIMARY KEY);
+    CREATE TABLE app_core.characters(
+      id uuid PRIMARY KEY,
+      is_test boolean NOT NULL DEFAULT false,
+      enabled boolean NOT NULL DEFAULT true,
+      archived_at timestamptz,
+      name text NOT NULL DEFAULT '',
+      description text NOT NULL DEFAULT '',
+      avatar_url text NOT NULL DEFAULT '',
+      tags jsonb NOT NULL DEFAULT '[]',
+      creator text NOT NULL DEFAULT ''
+    );
+    CREATE TABLE app_core.character_listings(
+      character_id uuid PRIMARY KEY REFERENCES app_core.characters(id) ON DELETE CASCADE,
+      sort_order integer NOT NULL DEFAULT 0
+    );
+    CREATE TABLE app_core.character_creations(
+      character_id uuid PRIMARY KEY,
+      owner_user_id uuid,
+      state text,
+      visibility text,
+      approved_revision int
+    );
+    CREATE TABLE app_core.character_versions(
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      character_id uuid NOT NULL REFERENCES app_core.characters(id) ON DELETE CASCADE,
+      audience text NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now()
+    );
     CREATE FUNCTION admin.validate_managed_config_value(p_config_key text, p_value jsonb, p_text_value text DEFAULT NULL)
       RETURNS void LANGUAGE plpgsql AS $$ BEGIN
         IF p_config_key = 'prior_guard' THEN RAISE EXCEPTION 'prior validator retained'; END IF;
@@ -180,7 +222,19 @@ beforeAll(async () => {
       created_at timestamptz NOT NULL, status text NOT NULL,
       user_input text NOT NULL, assistant_reply text, llm_charge_id uuid
     );
-    CREATE TABLE billing.usage_charges(id uuid PRIMARY KEY, settled_at timestamptz);
+    CREATE TABLE billing.usage_charges(
+      id uuid PRIMARY KEY,
+      settled_at timestamptz,
+      charged_credits numeric
+    );
+    CREATE TABLE experience.chat_sessions(
+      id uuid PRIMARY KEY,
+      user_id uuid,
+      character_id uuid,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      branch_inherited_turns integer,
+      creator_test boolean NOT NULL DEFAULT false
+    );
     CREATE INDEX ON experience.chat_history(user_id,created_at);
     CREATE INDEX ON experience.chat_history(character_id,created_at);
     CREATE INDEX ON experience.chat_history(session_id,turn_index,revision);
@@ -195,7 +249,25 @@ beforeAll(async () => {
       deep_session_count bigint NOT NULL DEFAULT 0,
       computed_at timestamptz NOT NULL DEFAULT now()
     );
+    CREATE TABLE miniapp_features.character_favorites(
+      user_id uuid NOT NULL,
+      character_id uuid NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (user_id, character_id)
+    );
   `);
+  const upstreamParamsValidator = readFileSync(
+    new URL('../../../../shared/migrations/088_lobby_ranking_params_config.sql', import.meta.url),
+    'utf8'
+  ).match(/CREATE OR REPLACE FUNCTION admin\.validate_lobby_ranking_params[\s\S]+?\$\$;/)?.[0];
+  if (!upstreamParamsValidator) throw new Error('Missing upstream validate_lobby_ranking_params');
+  await client.query(upstreamParamsValidator);
+  const discovery = readFileSync(
+    new URL('../../../../shared/migrations/20261030_creator_characters.sql', import.meta.url),
+    'utf8'
+  ).match(/CREATE FUNCTION app_core\.can_discover_character[\s\S]+?\$\$;/)?.[0];
+  if (!discovery) throw new Error('Missing discovery predicate');
+  await client.query(discovery);
   const checkpointSql = readFileSync(
     new URL(
       '../../../../shared/migrations/20261104_lobby_ranking_refresh_state.sql',
@@ -227,6 +299,12 @@ beforeAll(async () => {
     ALTER TABLE features.user_lobby_recommendations RENAME TO lobby_recommendations;
     ALTER TABLE features.user_character_exposures RENAME TO lobby_exposures;
   `);
+  const v2Migration = readFileSync(
+    new URL('../../../../shared/migrations/20261210_lobby_quality_score_v2.sql', import.meta.url),
+    'utf8'
+  );
+  await client.query(v2Migration);
+  await client.query(v2Migration); // Idempotent replay after md5-guarded function upgrade.
 }, 60_000);
 
 beforeEach(async () => {
@@ -303,7 +381,10 @@ describe('评分刷新去重（本地 PG17）', () => {
       vi.mocked(resolveLobbyRankingParams).mockResolvedValue({
         ...config,
         version: 3,
-        params: { ...params, turn_cap: params.turn_cap + 1 },
+        params: {
+          ...params,
+          quality_v2: { ...DEFAULT_LOBBY_QUALITY_V2_CONFIG, half_life_days: 30 },
+        },
       });
       // Fail *after* scores are written to make a partial commit detectable.
       await seed.query(`CREATE FUNCTION features.fail_test_checkpoint() RETURNS trigger
@@ -646,7 +727,12 @@ describe('角色评分的平台资历门槛（本地 PG17）', () => {
   );
 });
 
-const rotationConfig = { ...DEFAULT_LOBBY_ROTATION_CONFIG, enabled: true, rollout_percent: 100 };
+const rotationConfig = {
+  ...DEFAULT_LOBBY_ROTATION_CONFIG,
+  interval_hours: 24,
+  enabled: true,
+  rollout_percent: 100,
+};
 const recommendationDb: RecommendationDatabase = {
   $transaction: async (run) => run(db as RecommendationDbClient),
 };
@@ -784,25 +870,11 @@ describe('推荐批次真实PG迁移、权限和并发', () => {
 
   it('首屏按批次顺序补满12张；私密、下架、未审核和测试卡连摘要也不传', async () => {
     const ids = Array.from({ length: 18 }, () => randomUUID());
-    await client.query(`
-      ALTER TABLE app_core.characters ADD COLUMN is_test boolean NOT NULL DEFAULT false,
-        ADD COLUMN enabled boolean NOT NULL DEFAULT true, ADD COLUMN archived_at timestamptz,
-        ADD COLUMN name text NOT NULL DEFAULT '', ADD COLUMN description text NOT NULL DEFAULT '',
-        ADD COLUMN avatar_url text NOT NULL DEFAULT '', ADD COLUMN tags jsonb NOT NULL DEFAULT '[]',
-        ADD COLUMN creator text NOT NULL DEFAULT '';
-      CREATE TABLE app_core.character_creations(character_id uuid PRIMARY KEY, state text, visibility text, approved_revision int);
-    `);
-    const discovery = readFileSync(
-      new URL('../../../../shared/migrations/20261030_creator_characters.sql', import.meta.url),
-      'utf8'
-    ).match(/CREATE FUNCTION app_core\.can_discover_character[\s\S]+?\$\$;/)?.[0];
-    if (!discovery) throw new Error('Missing discovery predicate');
-    await client.query(discovery);
     await client.query('INSERT INTO app_core.characters(id) SELECT unnest($1::uuid[])', [ids]);
     await client.query('UPDATE app_core.characters SET is_test=true WHERE id=$1', [ids[0]]);
     await client.query('UPDATE app_core.characters SET archived_at=now() WHERE id=$1', [ids[1]]);
     await client.query(
-      `INSERT INTO app_core.character_creations VALUES
+      `INSERT INTO app_core.character_creations(character_id,state,visibility,approved_revision) VALUES
       ($1,'ready','private',1),($2,'ready','public',NULL),($3,'ready','public',1)`,
       [ids[2], ids[3], ids[4]]
     );
@@ -1057,5 +1129,243 @@ describe('推荐批次真实PG迁移、权限和并发', () => {
         await tx.$executeRaw`DELETE FROM app_core.characters WHERE id=${card}::uuid`;
       });
     }
+  });
+
+  it('qualified-v2 真实PG聚合：剔除新人/作者/继承轮、版本折扣、清空旧trusted列及连续两周淘汰视图', async () => {
+    const author = randomUUID();
+    const newbie = randomUUID();
+    const veterans = Array.from({ length: 16 }, () => randomUUID());
+    const bouncers = Array.from({ length: 12 }, () => randomUUID());
+    const poorCard = randomUUID();
+    const goodCard = randomUUID();
+    await client.query(
+      `INSERT INTO app_core.characters(id, name) VALUES ($1, '劣质候选卡'), ($2, '王牌好卡')`,
+      [poorCard, goodCard]
+    );
+    await client.query(
+      `INSERT INTO app_core.character_listings(character_id, sort_order) VALUES ($1, 10), ($2, 20)`,
+      [poorCard, goodCard]
+    );
+    await client.query(
+      `INSERT INTO app_core.character_creations(character_id, owner_user_id, state, visibility, approved_revision)
+       VALUES ($1, $2, 'ready', 'public', 1), ($3, $4, 'ready', 'public', 1)`,
+      [poorCard, author, goodCard, randomUUID()]
+    );
+    // Multiple public versions on goodCard -> turns prior to latest version get 0.5x weight
+    await client.query(
+      `INSERT INTO app_core.character_versions(character_id, audience, created_at)
+       VALUES ($1, 'public', to_timestamp($2 / 1000.0)), ($1, 'public', to_timestamp($3 / 1000.0))`,
+      [goodCard, now - 40 * 24 * hour, now - 5 * 24 * hour]
+    );
+    // Legacy trusted_score on poorCard must be completely wiped to NULL on v2 persist
+    await client.query(
+      `INSERT INTO features.lobby_ranking_scores(
+         character_id, n_c, score, window_days, min_users, quality_version,
+         trusted_score, trusted_sample_size, trusted_at
+       ) VALUES ($1, 30, 88, 80, 20, 'qualified-v1', 88, 30, now())`,
+      [poorCard]
+    );
+
+    // Author, talker veterans, and room-bouncer veterans earn platform seniority (>=24h + 10 turns on cardA)
+    await experienced(author, now - 30 * 24 * hour, 12);
+    for (const vet of [...veterans, ...bouncers]) {
+      await experienced(vet, now - 30 * 24 * hour, 12);
+    }
+    await client.query('INSERT INTO app_core.users(id) SELECT unnest($1::uuid[])', [
+      [author, newbie, ...veterans, ...bouncers],
+    ]);
+    // 12 veteran bouncers see poorCard in lobby and enter its chat room, then bounce with 0 turns!
+    for (const bouncer of bouncers) {
+      await client.query(
+        `INSERT INTO features.lobby_exposures(user_id, character_id, last_seen_at, seen_batch_ids)
+         VALUES ($1, $2, to_timestamp($3 / 1000.0), ARRAY[$4::uuid])`,
+        [bouncer, poorCard, now - 8 * 24 * hour, randomUUID()]
+      );
+      await client.query(
+        `INSERT INTO experience.chat_sessions(id, user_id, character_id, created_at)
+         VALUES ($1, $2, $3, to_timestamp($4 / 1000.0))`,
+        [randomUUID(), bouncer, poorCard, now - 8 * 24 * hour + 5_000]
+      );
+    }
+
+    // Author self-plays 25 turns + favorites poorCard -> MUST be excluded
+    const authorSess = randomUUID();
+    await client.query(
+      `INSERT INTO experience.chat_sessions(id, user_id, character_id, created_at, branch_inherited_turns)
+       VALUES ($1, $2, $3, to_timestamp($4 / 1000.0), 20)`,
+      [authorSess, author, poorCard, now - 10 * 24 * hour]
+    );
+    for (let t = 21; t <= 45; t++) {
+      await turn({
+        user: author,
+        card: poorCard,
+        session: authorSess,
+        turn: t,
+        at: now - 10 * 24 * hour + t * 60_000,
+        chargedCredits: 10,
+      });
+    }
+    await client.query(
+      `INSERT INTO features.character_favorites(user_id, character_id) VALUES ($1, $2)`,
+      [author, poorCard]
+    );
+
+    // Newbie chats 25 turns on poorCard -> MUST be excluded
+    const newbieSess = randomUUID();
+    for (let t = 1; t <= 25; t++) {
+      await turn({
+        user: newbie,
+        card: poorCard,
+        session: newbieSess,
+        turn: t,
+        at: now - 9 * 24 * hour + t * 60_000,
+      });
+    }
+
+    // 12 genuine veterans try poorCard 10 days ago: only 1 valid turn (+ 20 inherited turns that must not count!), no return, no favorite, no stardust
+    for (const vet of veterans) {
+      const sess = randomUUID();
+      await client.query(
+        `INSERT INTO experience.chat_sessions(id, user_id, character_id, created_at, branch_inherited_turns)
+         VALUES ($1, $2, $3, to_timestamp($4 / 1000.0), 20)`,
+        [sess, vet, poorCard, now - 10 * 24 * hour]
+      );
+      // Inherited turn (turn <= branch_inherited_turns) must be ignored
+      await turn({
+        user: vet,
+        card: poorCard,
+        session: sess,
+        turn: 5,
+        at: now - 10 * 24 * hour + 1_000,
+      });
+      // Single actual turn (turn 21 > 20)
+      await turn({
+        user: vet,
+        card: poorCard,
+        session: sess,
+        turn: 21,
+        at: now - 10 * 24 * hour + 60_000,
+      });
+      // Meanwhile on goodCard (recent, post-v2 release 2 days ago): 22 charged turns + favorite
+      const goodSess = randomUUID();
+      for (let t = 1; t <= 22; t++) {
+        await turn({
+          user: vet,
+          card: goodCard,
+          session: goodSess,
+          turn: t,
+          at: now - 2 * 24 * hour + t * 60_000,
+          chargedCredits: 5,
+        });
+      }
+      await client.query(
+        `INSERT INTO features.character_favorites(user_id, character_id) VALUES ($1, $2)`,
+        [vet, goodCard]
+      );
+    }
+
+    const rawV2 = await computeRawCardQualityV2Stats(db, DEFAULT_LOBBY_QUALITY_V2_CONFIG);
+    const poorRaw = rawV2.find((r) => r.characterId === poorCard)!;
+    const goodRaw = rawV2.find((r) => r.characterId === goodCard)!;
+    expect(poorRaw.rawTalkUsers).toBe(16); // Author & newbie & 0-turn bouncers excluded from talkers!
+    expect(poorRaw.roomN).toBeGreaterThan(poorRaw.roomK); // 0-turn room bouncers counted in roomN!
+    expect(poorRaw.survive5K).toBe(0); // Inherited turns excluded!
+    expect(poorRaw.favK).toBe(0);
+    expect(goodRaw.rawTalkUsers).toBe(16);
+    expect(goodRaw.deep20K).toBeGreaterThan(14);
+    expect(goodRaw.stardustK).toBeGreaterThan(14);
+
+    const v2Scores = computeQualityV2Scores(rawV2, DEFAULT_LOBBY_QUALITY_V2_CONFIG);
+    await persistQualityV2Scores(db, v2Scores, DEFAULT_LOBBY_QUALITY_V2_CONFIG);
+
+    const storedPoor = (
+      await client.query(
+        `SELECT quality_version, score::float8 AS score, n_eff::float8 AS n_eff,
+                below_median_prob::float8 AS below_prob,
+                trusted_score, trusted_sample_size, trusted_at
+         FROM features.lobby_ranking_scores WHERE character_id = $1`,
+        [poorCard]
+      )
+    ).rows[0];
+    expect(storedPoor.quality_version).toBe(QUALIFIED_V2_QUALITY_VERSION);
+    expect(storedPoor.trusted_score).toBeNull();
+    expect(storedPoor.trusted_sample_size).toBeNull();
+    expect(storedPoor.trusted_at).toBeNull();
+    expect(storedPoor.n_eff).toBeGreaterThanOrEqual(8);
+    expect(storedPoor.score).toBeLessThan(30);
+    expect(storedPoor.below_prob).toBeGreaterThanOrEqual(0.85);
+
+    // Week 1 only -> current_week_low=true, prev_week_low=false -> NOT elimination candidate yet
+    let candidateRow = (
+      await client.query(
+        `SELECT current_week_low, prev_week_low, has_new_evidence, is_elimination_candidate
+         FROM analytics.lobby_elimination_candidates WHERE character_id = $1`,
+        [poorCard]
+      )
+    ).rows[0];
+    expect(candidateRow).toEqual({
+      current_week_low: true,
+      prev_week_low: false,
+      has_new_evidence: false,
+      is_elimination_candidate: false,
+    });
+
+    // Insert previous week snapshot with SAME cumulative_vet_evidence -> still false (no new evidence!)
+    await client.query(
+      `INSERT INTO features.lobby_quality_weekly_snapshots (
+         week_start_date, character_id, n_c, n_eff, exposure_n_eff, cumulative_vet_evidence,
+         score, score_sd, attraction_score, depth_score, value_score,
+         below_median_prob, is_low_candidate, is_unattended, anchor_version
+       )
+       SELECT week_start_date - 7, character_id, n_c, n_eff, exposure_n_eff, cumulative_vet_evidence,
+              score, score_sd, attraction_score, depth_score, value_score,
+              below_median_prob, true, is_unattended, anchor_version
+       FROM features.lobby_quality_weekly_snapshots WHERE character_id = $1`,
+      [poorCard]
+    );
+    candidateRow = (
+      await client.query(
+        `SELECT has_new_evidence, is_elimination_candidate
+         FROM analytics.lobby_elimination_candidates WHERE character_id = $1`,
+        [poorCard]
+      )
+    ).rows[0];
+    expect(candidateRow).toEqual({ has_new_evidence: false, is_elimination_candidate: false });
+
+    // Lower previous week's cumulative_vet_evidence (meaning fresh veteran evidence arrived this week) -> TRUE!
+    await client.query(
+      `UPDATE features.lobby_quality_weekly_snapshots
+       SET cumulative_vet_evidence = cumulative_vet_evidence - 2
+       WHERE character_id = $1 AND week_start_date < date_trunc('week', (now() AT TIME ZONE 'Asia/Shanghai'))::date`,
+      [poorCard]
+    );
+    candidateRow = (
+      await client.query(
+        `SELECT current_week_low, prev_week_low, has_new_evidence, is_elimination_candidate
+         FROM analytics.lobby_elimination_candidates WHERE character_id = $1`,
+        [poorCard]
+      )
+    ).rows[0];
+    expect(candidateRow).toEqual({
+      current_week_low: true,
+      prev_week_low: true,
+      has_new_evidence: true,
+      is_elimination_candidate: true,
+    });
+
+    // Also verify admin.validate_lobby_ranking_params accepts quality_v2 and rejects bad stage weights
+    await client.query(`SELECT admin.validate_lobby_ranking_params($1::jsonb)`, [
+      JSON.stringify({ ...params, quality_v2: DEFAULT_LOBBY_QUALITY_V2_CONFIG }),
+    ]);
+    await client.query('SAVEPOINT bad_qv2');
+    await expect(
+      client.query(`SELECT admin.validate_lobby_ranking_params($1::jsonb)`, [
+        JSON.stringify({
+          ...params,
+          quality_v2: { ...DEFAULT_LOBBY_QUALITY_V2_CONFIG, attraction_weight: 0.9 },
+        }),
+      ])
+    ).rejects.toThrow('stage weights must sum to 1');
+    await client.query('ROLLBACK TO SAVEPOINT bad_qv2');
   });
 });

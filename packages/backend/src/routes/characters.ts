@@ -114,17 +114,19 @@ export async function loadLobbyHeadCards(
 async function resolveCharacterDetailCredit(
   characterId: string,
   originalCreator: string,
+  viewerId: string | null,
   log: FastifyBaseLogger
-): Promise<Pick<CharacterDetail, 'author_name' | 'public_creator_id'>> {
+): Promise<Pick<CharacterDetail, 'author_name' | 'public_creator_id' | 'is_owner'>> {
   try {
     const [profile] = await prisma.$queryRaw<
       Array<{
+        owner_user_id?: string | null;
         display_name: string | null;
         tg_first_name: string | null;
         public_creator_id: string | null;
       }>
     >`
-      SELECT settings.display_name, settings.tg_first_name,
+      SELECT creation.owner_user_id::text AS owner_user_id, settings.display_name, settings.tg_first_name,
         CASE WHEN EXISTS (
           SELECT 1 FROM app_core.character_creations work
           JOIN app_core.characters card ON card.id = work.character_id
@@ -139,6 +141,7 @@ async function resolveCharacterDetailCredit(
       return {
         author_name: publicAuthorName(profile),
         ...(profile.public_creator_id ? { public_creator_id: profile.public_creator_id } : {}),
+        ...(viewerId && profile.owner_user_id === viewerId ? { is_owner: true } : {}),
       };
   } catch (err) {
     log.warn(
@@ -168,7 +171,6 @@ async function findLatestListedAt(log: FastifyBaseLogger): Promise<Date | null> 
 }
 
 function registerCharacterList(app: FastifyInstance): void {
-  // @frontend-ready: true
   app.get('/api/characters', async (request, reply) => {
     const query = request.query as { sort?: unknown; limit?: unknown; ids?: unknown };
     const sort = parseLobbySort(query.sort);
@@ -202,10 +204,17 @@ function registerCharacterList(app: FastifyInstance): void {
         avatar_url: true,
         tags: true,
         creator: true,
+        created_at: true,
+        listing: { select: { last_listed_at: true } },
       },
     });
 
-    let ordered = characters;
+    const charactersWithListingTime = characters.map((c) => {
+      const listedAt = c.listing?.last_listed_at ?? c.created_at;
+      return listedAt instanceof Date ? { ...c, listedAtMs: listedAt.getTime() } : c;
+    });
+
+    let ordered = charactersWithListingTime;
     let featuredIds = new Set<string>();
 
     if (sort === 'recommended') {
@@ -214,15 +223,16 @@ function registerCharacterList(app: FastifyInstance): void {
       // 不能把空结果当成「所有卡样本都是 0」——那会让整个大厅落进冷启动池被随机打乱。
       ordered = snapshot
         ? buildRecommendedOrder({
-            operatorOrdered: characters,
+            operatorOrdered: charactersWithListingTime,
             scores: snapshot.scores,
             minSample: snapshot.minSample,
             protectedPrefix: LOBBY_FEATURED_POSITION_COUNT,
+            now: Date.now(),
           })
-        : characters;
+        : charactersWithListingTime;
 
       featuredIds = resolveLobbyFeaturedIds({
-        operatorOrdered: characters,
+        operatorOrdered: charactersWithListingTime,
         snapshot,
       });
     }
@@ -255,7 +265,6 @@ function registerCharacterLatestBadge(app: FastifyInstance): void {
   const userMarks = new UserMarksRepository();
 
   // 首页「最新」入口的 New 提醒。判定全在服务端，用户换端进出算出的结果一致。
-  // @frontend-ready: true
   app.get(
     '/api/characters/latest-badge',
     { preHandler: [requireProductAuth] },
@@ -277,7 +286,6 @@ function registerCharacterLatestBadge(app: FastifyInstance): void {
   );
 
   // 点进「最新」即算看过本轮上新，列表为空也算；下一批角色卡上架后 New 自然恢复。
-  // @frontend-ready: true
   app.post(
     '/api/characters/latest-seen',
     { preHandler: [requireProductAuth] },
@@ -293,7 +301,6 @@ function registerCharacterLatestBadge(app: FastifyInstance): void {
 }
 
 function registerCharacterDetail(app: FastifyInstance): void {
-  // @frontend-ready: true
   app.get(
     '/api/characters/:id',
     {
@@ -333,7 +340,7 @@ function registerCharacterDetail(app: FastifyInstance): void {
           // The story stays frozen; the author credit follows the creator's current public name.
           const [avatarUrl, credit] = await Promise.all([
             resolveCharacterDisplayAvatarUrl(id, frozen.avatar_url),
-            resolveCharacterDetailCredit(id, frozen.creator, request.log),
+            resolveCharacterDetailCredit(id, frozen.creator, viewerId, request.log),
           ]);
           return reply.send(
             ok<GetCharacterByIdData>({
@@ -391,7 +398,7 @@ function registerCharacterDetail(app: FastifyInstance): void {
             ? resolveCreatorCoverUrl(owned.cover_asset_id)
             : Promise.resolve('')
           : resolveCharacterDisplayAvatarUrl(character.id, character.avatar_url),
-        resolveCharacterDetailCredit(character.id, character.creator, request.log),
+        resolveCharacterDetailCredit(character.id, character.creator, viewerId, request.log),
       ]);
       const characterDetail: CharacterDetail = {
         id: character.id,
@@ -401,6 +408,7 @@ function registerCharacterDetail(app: FastifyInstance): void {
         personality_tags:
           draft?.tags ?? (Array.isArray(character.tags) ? (character.tags as string[]) : []),
         ...credit,
+        ...(owned ? { is_owner: true } : {}),
         is_featured: featuredIds.has(character.id),
         greeting: draft?.opening ?? character.first_mes,
         creator_notes: character.creator_notes,

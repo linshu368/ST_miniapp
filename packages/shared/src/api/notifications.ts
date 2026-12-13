@@ -104,3 +104,25 @@ export interface MarkNotificationsReadData {
 export interface GetNotificationDetailData {
   notification: NotificationItem;
 }
+
+/** 回访弹窗直接展示的未读消息上限（前 3 条直接呈现，其余收进折叠往期区）。 */
+export const ENTRY_NOTIFICATION_UNREAD_LIMIT = 3;
+
+/** 回访弹窗折叠「往期公告与通知」区最多展示的条数。 */
+export const ENTRY_NOTIFICATION_HISTORY_LIMIT = 8;
+
+/**
+ * 兜底老用户判定：若本地无访问记录（换设备 / 清缓存 / 首次升级到本版本），
+ * 账号创建时间早于该时长即视为已注册老用户；新用户首访期间不会被误弹。
+ */
+export const RETURNING_USER_MIN_ACCOUNT_AGE_MS = 10 * 60_000;
+
+export interface EntryNotificationDigestData {
+  account_created_at: string;
+  /** 合并官方与个人两类后的最新未读（最多前 3 条，按发布时间倒序）。 */
+  unread: NotificationItem[];
+  /** 折叠展示的其余往期公告与通知（包含第 4 条及之后的未读与近期已读，按发布时间倒序）。 */
+  history: NotificationItem[];
+  /** 14 天窗口内的总未读条数（官方 + 个人）。 */
+  total_unread: number;
+}

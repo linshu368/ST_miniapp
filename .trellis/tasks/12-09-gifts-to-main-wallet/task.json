@@ -1,0 +1,100 @@
+{
+  "id": "gifts-to-main-wallet",
+  "name": "gifts-to-main-wallet",
+  "title": "赠送星尘全部改进通用钱包",
+  "description": "用户 12-09 决定不再要专项星尘：充值赠送、首充加赠、VIP 开通与签到、非会员签到、注册赠送、作者分成、邀请、运营赠送、分享、问卷，全部改进通用钱包，数额不变；文案去掉专项说法",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": "backend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-09",
+  "completedAt": null,
+  "branch": "codex/recharge-bonus-main",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/migrations/20261209_gifts_to_main_wallet.sql",
+    "scripts/test-gifts-to-main-wallet-migration.sh",
+    "packages/frontend/src/app/(main)/profile/recharge/page.tsx",
+    "packages/frontend/src/components/creation/creator-analytics.tsx",
+    "packages/admin/src/components/VipPlanEditor.tsx"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "database.business.billing-payment",
+        "frontend.business.payment",
+        "admin.business.operations"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "只改 5 个数据库发放函数里记入哪个钱包（同样的行数与锁）和几处静态文案；不改页面结构、接口与查询，不影响页面加载与接口 P95"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "赠送星尘发放（充值、VIP、签到、注册、作者分成、邀请、运营、分享、问卷）",
+        "老专项余额并入通用（一次性迁移）与退款/多扣返还退回通用"
+      ],
+      "integration_points": [
+        "复用 billing.wallet_ledger 作为每笔发放的权威记录（main_delta/bonus_delta）；复用支付履约、签到与生成链路现有 pino 终态日志；不新增日志字段"
+      ],
+      "events": [
+        {
+          "event": "operation.terminal",
+          "operation": "http.request",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed"],
+          "fields": ["http_status", "public_error_code", "duration_ms", "request_id", "trace_id"]
+        }
+      ],
+      "failure_paths": [
+        "迁移锚点与生产函数不符：整份回滚，生产保持原状",
+        "重复回调/重复签到：沿用订单唯一键与北京日边界，不重复发放",
+        "撤回作者分成余额不足或被对话预留：只扣可用部分，差额记欠款，不拦付款方退款",
+        "并入迁移拿不到表锁（5s）：整份回滚，余额不变，重跑即可",
+        "对话进行中：专项预留随余额一起转为通用预留，结算时扣通用"
+      ],
+      "correlation": "沿用订单号、签到 user_id、charge_key 作为流水 reference_id",
+      "redaction": "不新增日志字段",
+      "alerting": "不新增告警，沿用既有支付告警",
+      "verification": [
+        "bash scripts/test-gifts-to-main-wallet-migration.sh",
+        "pnpm --filter @miniapp/frontend typecheck && vitest src/lib/vip",
+        "pnpm --filter @miniapp/admin typecheck",
+        "上线后生产只读：迁移后 wallet_ledger 不再出现 bonus_delta>0 的发放流水；首笔充值/签到核对 main_delta",
+        "bash scripts/test-merge-bonus-into-main-migration.sh",
+        "上线后生产只读：bonus_credits 与 reserved_bonus_credits 全为 0，bonus_merge 合计 = 迁移前专项合计"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": ["profile/recharge", "creation", "vip"],
+      "affected_features": ["billing.gift_wallet"],
+      "identity_constraints": "发放在数据库统一完成，TG 与 Web 一致",
+      "notes": "2026-12-09 用户确认：不再要专项星尘，所有赠送改通用、数额不变；已有专项余额不动"
+    }
+  }
+}

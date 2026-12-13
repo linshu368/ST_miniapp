@@ -91,7 +91,7 @@ export function ChatThinking({
           aria-hidden
         />
       </button>
-      {open ? (
+      {open && text ? (
         <div
           id={id}
           ref={scrollRef}

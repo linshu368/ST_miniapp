@@ -1,6 +1,6 @@
 // 小说星尘单本解锁。存储见 migration 20261201_novel_paywall.sql：
 // 解锁事实 = billing.usage_charges 一行（kind = novel_unlock，subject_id = 小说，status = charged），不另建表。
-// billing.charge_novel_unlock 在同一事务里记这一行并经 apply_wallet_debit 扣钱（专项优先）；
+// billing.charge_novel_unlock 在同一事务里记这一行并经 apply_wallet_debit 扣钱；
 // 一人一本只扣一次（数据库咨询锁 + 已解锁检查），余额不足不写行。每个调用 5 秒超时、不自动重试。
 
 import { getDomainDb } from '../../lib/supabase.js';

@@ -10,7 +10,6 @@ const mocks = vi.hoisted(() => ({
   selected: vi.fn(),
   correctSelected: vi.fn(),
   entitlement: vi.fn(),
-  defaultFree: vi.fn(),
   facts: vi.fn(),
 }));
 vi.mock('../../platform/model-tiers.js', async (importOriginal) => ({
@@ -23,9 +22,6 @@ vi.mock('../free-zone/selection.js', () => ({
 }));
 vi.mock('../free-zone/resolved-model.js', () => ({ buildFreeZoneResolvedModel: mocks.build }));
 vi.mock('../free-zone/usage-limit.js', () => ({ createFreeZoneUsageLoader: () => vi.fn() }));
-vi.mock('../free-zone/default-experiment.js', () => ({
-  resolveDefaultFreeModelId: mocks.defaultFree,
-}));
 vi.mock('../free-zone/access-facts.js', () => ({ createAccessFactsLoader: mocks.facts }));
 vi.mock('../../infrastructure/repositories/MiniappUserSettingsRepository.js', () => ({
   MiniappUserSettingsRepository: class {
@@ -73,7 +69,6 @@ describe('web guest model', () => {
       mocks.selected,
       mocks.correctSelected,
       mocks.entitlement,
-      mocks.defaultFree,
       mocks.facts,
       mocks.isOpen,
     ])

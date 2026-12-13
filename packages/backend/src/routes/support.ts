@@ -17,7 +17,6 @@ type SupportOperation = 'conversation' | 'unread' | 'read' | 'messages.read' | '
  * 这里只负责 Telegram 鉴权，鉴权通过后按用户把请求代理过去，响应形状和状态码原样透传。
  */
 export default async function supportRoutes(app: FastifyInstance) {
-  // @frontend-ready: true
   app.get(
     '/api/support/conversation',
     { preHandler: [requireProductAuth] },
@@ -35,7 +34,6 @@ export default async function supportRoutes(app: FastifyInstance) {
   );
 
   // 「我的」页和底部导航的客服红点都读这里，判定完全在服务端，多端进出不会各自算出不同结果。
-  // @frontend-ready: true
   app.get('/api/support/unread', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
     return proxyToCs(
@@ -49,7 +47,6 @@ export default async function supportRoutes(app: FastifyInstance) {
   });
 
   // 进入客服聊天页即视为读过；聊天页开着又来新回复时会再调一次，推进水位线。
-  // @frontend-ready: true
   app.post('/api/support/read', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
     return proxyToCs(
@@ -62,7 +59,6 @@ export default async function supportRoutes(app: FastifyInstance) {
     );
   });
 
-  // @frontend-ready: true
   app.get('/api/support/messages', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
     const { after } = request.query as { after?: string };
@@ -77,7 +73,6 @@ export default async function supportRoutes(app: FastifyInstance) {
     );
   });
 
-  // @frontend-ready: true
   app.post(
     '/api/support/messages',
     { preHandler: [requireProductAuth], bodyLimit: IMAGE_BODY_LIMIT },

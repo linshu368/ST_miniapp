@@ -109,7 +109,6 @@ export default async function alertRoutes(app: FastifyInstance) {
     }
   });
 
-  // @frontend-ready: false
   app.post('/api/alerts/sentry', async (request, reply) => {
     // 三种凭据任一成立即可：Sentry 签名（主）、webhook URL 里的 ?token=（Sentry
     // Internal Integration 不支持自定义 header，只能靠 URL 带密钥）、共享密钥头

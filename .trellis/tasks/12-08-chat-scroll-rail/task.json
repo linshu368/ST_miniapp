@@ -1,0 +1,102 @@
+{
+  "id": "chat-scroll-rail",
+  "name": "chat-scroll-rail",
+  "title": "聊天页对话进度条与回到最新头像按钮",
+  "description": "聊天页左边缘对话进度条（A 刻度、最多 13 个标记、松手再跳、更早分页），回到最新改为无字圆钮，回复有结果时变成角色头像胶囊",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": "frontend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-08",
+  "completedAt": null,
+  "branch": "codex/chat-scroll-rail",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": ["frontend.business.conversation-ui"]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": [
+        "聊天页 /chat/[characterId]（TG 与 Web）：新增隐藏的左边缘进度条，回到最新按钮改样式"
+      ],
+      "apis": ["无新增；「更早」复用现有历史分页（read_purpose=older）"],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 2500
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 2500
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 1000
+      },
+      "measurement": {
+        "source": "Sentry 聊天页现有页面加载口径；本改动不在首屏关键路径上，基线不另取，记 null，不补零",
+        "window": "发布后 24 小时对比发布前后聊天页 P95；人工在 TG 安卓与 iOS 上对长对话做滑动和拖动检查"
+      },
+      "notes": "不发请求、不做全量测量：只在内容尺寸变化后的下一次滚动或按下时，测量每轮锚点一次；滚动时只读 scrollTop 并二分查找；标记固定 13 个；拖动时不重渲染消息列表；接口目标为历史分页 read_purpose=older 现状不劣化（1 秒内），本改动不改接口"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": ["聊天页进度条「更早」触发的历史分页读取"],
+      "integration_points": [
+        "复用后端历史分页路由的 HTTP 终态日志（platform/observability/http.ts）与 read_purpose=older 字段；前端不新增日志或埋点"
+      ],
+      "events": [
+        {
+          "event": "operation.terminal",
+          "operation": "http.request",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "interrupted"],
+          "fields": ["http_status", "public_error_code", "duration_ms", "request_id", "trace_id"]
+        }
+      ],
+      "failure_paths": [
+        "加载更早失败：沿用现有按钮可重试，进度条清掉待跳、不跳转、不卡住",
+        "锚点失效或会话切换：清空缓存，下次重新测量",
+        "不支持 PointerEvent 捕获或 vibrate：降级为无触觉，手势照常"
+      ],
+      "correlation": "沿用前端请求客户端的 X-Request-Id / X-Trace-Id 与后端请求上下文",
+      "redaction": "不新增任何日志字段；预览文本只在本机 DOM 里显示，不上报",
+      "alerting": "不新增告警，沿用既有 HTTP 规则（默认关闭）",
+      "verification": [
+        "pnpm --filter @miniapp/frontend typecheck",
+        "pnpm --filter @miniapp/frontend test",
+        "上线后在 Railway 按 read_purpose=older 看分页请求正常"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": ["chat"],
+      "affected_features": ["chat.scroll_rail", "chat.latest_jump"],
+      "identity_constraints": "无身份约束；游客与登录用户、TG 与 Web 行为一致",
+      "notes": "2026-12-08 用户确认两端都上；交互稿选 A 刻度、左边（右边留给状态栏）、松手再跳；回到最新选丙头像胶囊，只分「还没出完」和「有结果了」两种状态"
+    }
+  }
+}

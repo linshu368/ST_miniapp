@@ -2,15 +2,17 @@
 
 Web/H5 复用本目录的场景与真实业务页面：`pnpm preview:ui:web` 启动 Vite 3120/3121，`pnpm test:ui:web` 在 3130/3131 验证登录、游客先聊 5 轮（`--grep 游客先聊`：选游客进对话、第 6 句本地拦下、注册后原对话自动发出；游客身份用 Cookie `preview_guest`）、失效 Telegram 启动、跨标签退出与多端策略（`@surface-policy` / `web-policy-custom`：按身份收敛入群/邀请入口、动态 TabBar 裁剪、`redirect`/`placeholder` 路由守卫）以及 Android 原生壳与更新弹窗（`@android-surface` / `android-shell-required` / `android-shell-optional` / `android-update-error`：模拟 Capacitor 桥验证 `surface=android` 宿主识别、游客入口、强更不可关闭弹窗与 R2 链接打开、弱更 24h 冷却、更新接口 500 静默降级、根路径返回键双击提示与 `mijing://payment-return` 回跳），覆盖 390px、320px 与 1440px。真机网络下载、APK 签名覆盖安装、支付宝/微信拉起、10s 坏包自动回滚与真实 P95 仍以真机验收为准。PowerShell 扩大既有业务回归：`$env:ST_WEB_REGRESSION='true'; pnpm test:ui:web --project web-android`，也可选择 `web-narrow` / `web-desktop`。Next 无 JS 文档和原生 TG 返回仍用原 `@startup` / `Telegram原生返回` 分组。认证数据均为虚构，不能证明真实邮件、支付、供应商、系统键盘或 P95；完整发布门禁见 [Web/H5 接入](../../docs/web-h5-release.md)。
 
-视频消费明细复用 `spending-video` 场景和 `@profile @wallet-spending`：虚构的同任务预扣/退款分别显示 `-40.5`/`+40.5` 与通用/专项变化，读取前后模拟余额不变。可用 `pnpm test:ui --grep '@wallet-spending'` 后续复验；2026-11-18本轮用户免本地UI，已停止已启动的验收，未记录通过，不替代真实扣费核账。
+视频消费明细复用 `spending-video` 场景和 `@profile @wallet-spending`：虚构的同任务预扣/退款分别显示 `-40.5`/`+40.5`，读取前后模拟余额不变。可用 `pnpm test:ui --grep '@wallet-spending'` 后续复验；2026-11-18本轮用户免本地UI，已停止已启动的验收，未记录通过，不替代真实扣费核账。
 
 影像广场复用 `pnpm test:ui --grep '@image'`：`image-masonry`为60条虚构图片/视频的三页横竖比例目录，覆盖320/390px稳定追加、媒体/最新筛选、宽屏固定两列、列表零清单/分片与旧游标仅一次恢复。它不替代真实Stream、Telegram或生产P95；口径见[广场运行说明](../../docs/media-plaza-feed-ranking.md)。
 
 冷启动专项复用 `pnpm test:ui --grep @startup`：root 返回 200、cookie 分流、启动脚本阻塞/恢复、参数先捕获、邀请绑定、单文档/无额外落地页 RSC、无 hydration 错误及浏览器返回/刷新。邀请 fixture 只返回普通存量账户的 `not_new_user`/无效码终态，不建立真实关系；不会替代生产新用户奖励幂等与 Telegram Android/iOS 真机性能验收。首次 dev 编译超时保留 trace，等待常驻预览预热后复跑。
 
-状态面板「立即更新」收费复用 `pnpm test:ui --grep '@status-refresh'`：`memory-panel` 验证按钮不带价、小问号价格气泡、第一次弹说明卡且不发请求、Esc 先关卡片再关面板、看过后直接更新（390/320px）；`memory-panel-low` 模拟 402 余额不足，底部「星尘不够了 · 去充值」跳充值页并带 `returnTo` 与 `required=6`。真实扣费、专项优先与幂等由 `bash scripts/test-status-refresh-charge-migration.sh` 和 TEST 接口验证。
+状态面板「立即更新」收费复用 `pnpm test:ui --grep '@status-refresh'`：`memory-panel` 验证按钮不带价、小问号价格气泡、第一次弹说明卡且不发请求、Esc 先关卡片再关面板、看过后直接更新（390/320px）；`memory-panel-low` 模拟 402 余额不足，底部「星尘不够了 · 去充值」跳充值页并带 `returnTo` 与 `required=6`。真实扣费与幂等由 `bash scripts/test-status-refresh-charge-migration.sh` 和 TEST 接口验证。
 
 工具箱「对话设置」复用 `pnpm test:ui --grep '@chat-tools'`：我的人设、补充设定、状态栏用虚构数据（`fixtures/chat-tools.ts`），覆盖卡头展开、小问号说明与离开即存；AI 生成状态栏不在模拟范围。
+
+角色卡试聊复用 `pnpm test:ui --grep '@creator-test'`（`fixtures/creator-test-chat.ts`）：`creator-test` 是自己的私密卡「雾港来信」，覆盖编辑页「试聊」入口（新卡先保存、缺开场白先补并定位）、引擎只列畅聊、「自定义 · 仅试聊」改了只随试聊请求带上且不改平时配置、可「恢复成平时的」、回编辑页改背景后「改了「背景」」从头再聊；`creator-test-full` 打开就是聊满 8 轮的一段，覆盖满轮卡片、删一轮与清空的 4 秒撤销及真正提交。试聊会话照常走已有会话接口，满 8 轮再发返回 409 `creator_test_round_limit`；真实免费、上限口径与列表排除由后端测试和 TEST 接口核对。
 
 昼夜复用 `pnpm test:ui --grep '@theme'`：「我的」页头图标一点即切、重开仍在、冷启动最早几帧不闪黑、进出剧场始终深色、存储不可用仍能切；覆盖 390/320px。Telegram 顶栏与底栏颜色需真机核对。
 
@@ -50,7 +52,6 @@ pnpm test:ui --grep @roleplay      # 角色发现、进入对话与返回
 pnpm test:ui --grep @chat          # 深度思考、回复偏好、多行输入、余额不足
 pnpm test:ui --grep @growth        # 进群礼券送免费畅聊：13 轮与新人体验刚结束两种文案
 pnpm test:ui --grep @onboarding    # 新人主线、编辑分支引导、跳过、旧用户与失败降级
-pnpm test:ui --grep @drama         # 双列剧场、点封面进放映与返回定位、选集、追剧、续看与错误恢复
 pnpm test:ui --grep @messages      # 消息中心：分类红点、全部已读、14 天前整组收起、返回保留分类与展开
 pnpm test:ui --grep @chats         # 对话页：分组标签、挑选放入、移到分组、按角色归拢与整组操作、搜索翻页、管理批量删除
 pnpm test:ui --grep @image         # 同款、设置、生成、失败、保存原图入口
@@ -67,24 +68,23 @@ pnpm test:ui:fixtures            # 模拟服务本身的协议与隔离检查
 
 ## 固定场景
 
-| 场景               | 用途                                                       |
-| ------------------ | ---------------------------------------------------------- |
-| `standard`         | 普通用户、可签到、VIP引导、基本聊天与影像路径              |
-| `dramas`           | 视频首页、双列剧场、追剧与续看；12部虚构作品和本地演示视频 |
-| `drama-list-error` | 短剧目录失败与重试入口                                     |
-| `drama-play-error` | 播放地址失败、重试与换剧入口                               |
-| `vip`              | 会员身份、签到150、充值与续费展示                          |
-| `checked`          | 今日已签到、不可再次领取                                   |
-| `checkin-error`    | 点击签到失败、保留重试、模拟余额不变                       |
-| `vip-error`        | 权益读取失败，收益未确认时不显示引导                       |
-| `community-joined` | 已确认加入及领奖，入口隐藏                                 |
-| `empty`            | 角色、会话、短剧及作品为空                                 |
-| `chat-slow`        | 发送后先展示思考，正文出现时折叠                           |
-| `chat-error`       | 发送后流内失败与重试入口                                   |
-| `no-balance`       | 聊天/图片余额不足反馈                                      |
-| `image-error`      | 触发生成后失败，保留重试且不扣模拟余额                     |
-| `image-pending`    | 触发生成后保持进行中，可返回看记录                         |
-| `messages`         | 消息中心：两个分类各有近期未读与 14 天前的旧消息           |
+| 场景                | 用途                                             |
+| ------------------- | ------------------------------------------------ |
+| `standard`          | 普通用户、可签到、VIP引导、基本聊天与影像路径    |
+| `vip`               | 会员身份、签到150、充值与续费展示                |
+| `checked`           | 今日已签到、不可再次领取                         |
+| `checkin-error`     | 点击签到失败、保留重试、模拟余额不变             |
+| `vip-error`         | 权益读取失败，收益未确认时不显示引导             |
+| `community-joined`  | 已确认加入及领奖，入口隐藏                       |
+| `empty`             | 角色、会话及作品为空                             |
+| `chat-slow`         | 发送后先展示思考，正文出现时折叠                 |
+| `chat-error`        | 发送后流内失败与重试入口                         |
+| `no-balance`        | 聊天/图片余额不足反馈                            |
+| `image-error`       | 触发生成后失败，保留重试且不扣模拟余额           |
+| `image-pending`     | 触发生成后保持进行中，可返回看记录               |
+| `messages`          | 消息中心：两个分类各有近期未读与 14 天前的旧消息 |
+| `creator-test`      | 角色卡试聊：自己的私密卡，从编辑页进试聊         |
+| `creator-test-full` | 角色卡试聊：这一段已聊满 8 轮                    |
 
 `fixtures/data.ts` 是场景与初始数据入口。金额仅为验收示例，不同步线上配置或用户资料。不要将 token、initData、生产响应、聊天或数据库导出放进 fixture / trace。聊天中的语音与附图仅提供静态配置和空记录，本轮不模拟它们的生成。
 
@@ -112,24 +112,7 @@ fixture 不连接 `api.surplusintelligence.ai` 或其他供应商，模型ID与�
 
 依据：[Playwright webServer](https://playwright.dev/docs/test-webserver)、[fixtures](https://playwright.dev/docs/test-fixtures)、[网络控制](https://playwright.dev/docs/network)。
 
-## 短剧移动体验
-
-- `/`：视频首页。底栏五入口按「角色 / 创作 / 中央播放符号（首页）/ AI短剧 / 我的」排列；默认打开立即播放，支持上下滑换剧。
-- `/dramas`：双列剧场；下滑仅固定搜索，栏目与分类随内容滚动，封面下仅显示剧名；追剧包含在追和最近看过。
-- `/dramas/:id`：完整播放与选集；复用原3个只读API、签名链接和遥测。
-- `/characters`：原角色发现页的新地址，UI不变；`/chats`和聊天链接不变。
-- 追剧/位置只在当前设备保存；测试覆盖刷新后集数与秒数恢复、无效历史回退、换页旧媒体释放。截图在每条用例的输出目录和HTML报告中同时保留。
-- 数据目录/集数/素材均为示例，真实长视频字幕构图、Telegram真机和生产签名服务仍需独立验收。
-
-短剧第二轮场景已纳入 `@drama`：收藏/点赞独立、简介与选集、评论分页/发表/删除、开关评论不暂停/不擅自恢复播放、窄屏和收缩视口提交。`drama-interaction-error` 模拟点赞失败及“评论已提交但响应丢失”，验证草稿保留和同 UUID 重试不重复。仅使用虚构剧友与计数，不连接真实用户内容；真实 Telegram 键盘需产品另行真机验收。
-
-连续观看与手势回归复用 `tests/drama.spec.ts`：评论期间续集/跨剧、草稿与评论提交归属、静音/倍速沿用、旧媒体释放、片尾预取但不抢播、选集等待、无下一条的安静结束；模拟 Telegram 8.0 桥，验证播放路由持续 disable、跨剧不释放、离开恢复。模拟桥与手机视口不等于 Telegram 原生宿主/系统键盘实测。
-
-手感验收继续复用 @drama：真实触屏单击只切纯净、双击只切播放（不能闪控件）、纯净时单击可唤回导航；文字/中央图标上滑无死区、滑后不误点击、按住进度等续播、倍速直达/外点不暂停；两张面板下拉关闭/短拖回弹/正文滚动不误关，390与320宽均覆盖。不要用“单击暂停”替代用户明确的双击心智。
-
-第六轮手感已纳入同一 @drama：画面拖动中真实位移、短拖/取消/多指回弹、快划；全宽进度的预览/提交/原播放状态/后台取消/暂停拖尾；首页完整短剧路由与返回位置、详情只在本剧换集；全局搜索退出恢复分类、试看不抢继续看、追剧整行点击。只扩展既有 drama.spec.ts，不另搭脚本或模拟后端。
-
-发布前收尾仍复用同一文件：重试失败后成功且保留秒数/近片尾位置、新地址只装载一次、迟到重试不抢新集或退出页；首页指定选集参数消费后刷新续看；目录后台失败与同集换签名保留画面/秒数/暂停；已收藏与最近看过独立返回位置；长选集当前集定位及自主翻组。现有「时光旅人」演示扩为66集用于长列表验收，其余短剧不变。
+## 导航与个人中心
 
 公共导航适配沿用 roleplay.spec.ts 的 `@navigation @layout`：五入口在角色发现/对话、剧场、首页、影像、我的保持统一几何、选中状态和底部空间；首页纯净模式隐藏后退出恢复；末项/作品操作条不受遮挡；工作室、VIP/充值、消息和客服隐藏底栏且无空占位。可运行 `pnpm test:ui --grep @navigation` 复用390/320尺寸，客服空会话使用既有fixture协议，无外部服务依赖。
 
@@ -147,10 +130,6 @@ fixture 不连接 `api.surplusintelligence.ai` 或其他供应商，模型ID与�
 充值收益展示复验同样运行 `@recharge`：到账字体明显大于卡片价格，赠送独立展示，配置原价后显示原价差额，缺少原价不编造省额；390/320布局不会横向裁切。`recharge`中¥36/¥88/¥168为本地演示原价，与线上配置无关。
 
 首字 v4 回归复用 `@chat`：滚动到旧消息时首字仍交付、滚回不二报；`chat-partial-error` 模拟文字与错误同批返回，验证已到文字保留与首字成功、刷新恢复。该场景仍完全使用虚构数据，真实超时免扣由SQL/TEST接口专项验证。
-
-## 短剧 CDN 对照
-
-复用 `@drama`：本地 fixture 返回有限 delivery 上下文，覆盖关闭后重新进入必须等待新地址、旧 Bunny 地址不抢播，以及首播结束后进度提交的独立目标帧报告。片尾只预取详情，实际取址由本轮播放意图确认。这里使用本地媒体和受控缓冲 fixture，不能证明真实 Bunny／Supabase 性能或生产已开流。
 
 ## 角色互动
 
@@ -183,6 +162,8 @@ fixture 不连接 `api.surplusintelligence.ai` 或其他供应商，模型ID与�
 角色创作预设复用 `pnpm test:ui --grep @creator-presets`：四套名称和折叠说明、多选不互斥、展开说明不自动勾选、自写内容并存、刷新恢复、提交只含预设ID与自写稿，以及390/320宽布局。预设全文存储在Backend静态文件中，不进入默认目录或浏览器静态bundle；展开说明后的「查看详情」按需读取同一份原文，以全屏纯文本展示。查看与关闭不会自动勾选。图片与视频广场顶部「返回创作」明确回到 `/creation`；角色发现页不再提供重复收藏筛选，收藏统一在 `/creation?tab=favorites`。
 
 生成封面回流用例同时固定自写预设和模板选择的往返与刷新保留。创作首页/编辑器/详情弹层颜色已统一提亮，继续复用390/320布局验收。
+
+`pnpm test:ui --grep @creator-tags` 复用 `creation` 场景：自定义标签的联想点选、ntr 点亮预设 NTR、逗号拆分去重、失焦补加、截断与 # 去除、× 删除、5/10 计数，私密保存后从「编辑」回来标签仍在。
 
 `pnpm test:ui --grep @creator-continuity` 固定本轮连续性验收：候选收起/刷新/明确放弃、既有角色未提交修改找回、已保存草稿但发布失败后的刷新重试、载入最新版本前的恢复副本。`@creator` 原封面流程同时验证再次进入同一工作室；必填流程验证首缺项与点击定位。临时弹层/展开状态留在页面，正文草稿、候选与备份保存在本设备；正式角色和可见性仍走现有服务端，不为临时交互新增数据库表。
 
@@ -234,7 +215,7 @@ UI fixture轮换用确定顺序方便验证，不代表生产随机算法；`pnp
 
 作者空间使用 `pnpm test:ui --grep @public-author-space` 检查分页、开聊返回及计数。只浏览两页应有两次作品请求，打开详情前没有逐卡或批量 social 请求。计数正确性与数据库迁移由 `bash scripts/test-creator-characters-local.sh` 在隔离 PostgreSQL 中验证。发布后分别观察作者空间 API 时延与 Android、iOS 页面可见耗时；本地 SQL 计时不代表线上 P95。
 
-VIP 混合奖励复用 `@profile`：`vip-mixed` 场景每日签到 120 专项＋30 通用，月卡 2000 专项＋1000 通用；检查两钱包余额、到账提示和窄屏布局。数据库原子发放由 `scripts/test-vip-billing-migrations.sh` 覆盖，页面模拟不代表真实支付验收。
+VIP 两项配置奖励复用 `@profile`：`vip-mixed` 场景每日签到按 120＋30、月卡按 2000＋1000 两项配置，页面只显示合计（150、3,000 星尘）；检查到账提示和窄屏布局（2026-12-09 起专项并入通用）。数据库原子发放由 `scripts/test-vip-billing-migrations.sh` 覆盖，页面模拟不代表真实支付验收。
 
 ## 新人主线引导（2026-11-06，本地候选）
 
@@ -247,10 +228,6 @@ VIP 混合奖励复用 `@profile`：`vip-mixed` 场景每日签到 120 专项＋
 ### 聊天回复反馈
 
 `pnpm test:ui --grep @chat-dislike` 复用标准聊天与`chat-like-error`虚构场景，覆盖空反馈提交、首屏提交栏、320px/340px压缩视口、关闭保留草稿、失败重试、写入成功丢响应不重复、刷新读取已存原因说明。首屏不逐条读反馈，打开面板才查询。右侧按钮36px宽44px高，无点击圆形底色。真实权限、编辑/分支快照和用户级清理由`bash scripts/test-conversation-branches-migration.sh`在隔离PG17覆盖。本地fixture不连接生产。
-
-## 幕间独立站本地验收
-
-`pnpm --filter @miniapp/ui-tests exec playwright test -c playwright.mujian.config.ts` 验证同级幕间静态仓库，可加 `--ui` 交互查看。使用已有短剧 fixture/视频、模拟 Telegram 与拦截 API；固定 3188 端口，和原有 3120/3121、3130/3131 分离。覆盖目录/换集/销毁、收藏与历史、失败重试、HLS.js、两种弹窗、自然来源和无身份入口。详情与真实联调缺口见 `docs/mujian-integration.md`。
 
 ## 对话页分组与整理（@chats）
 

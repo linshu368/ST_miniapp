@@ -13,7 +13,6 @@ import { observation } from '../platform/observability/runtime.js';
 import { getProductAuthConfig } from '../platform/runtime-config.js';
 
 export function registerProductTelegramAuth(app: FastifyInstance) {
-  // @frontend-ready: true
   app.post('/api/auth/telegram/start', { bodyLimit: 4_096 }, async (request, reply) => {
     const parsed = TelegramLoginStartSchema.safeParse(request.body);
     if (!parsed.success) return reply.status(400).send(fail('BAD_REQUEST', '登录返回地址无效'));
@@ -21,7 +20,6 @@ export function registerProductTelegramAuth(app: FastifyInstance) {
     reply.header('Set-Cookie', oidcCookie(result.binding));
     return ok<TelegramLoginStartData>({ authorizationUrl: result.authorizationUrl });
   });
-  // @frontend-ready: true
   app.get('/api/auth/telegram/callback', async (request, reply) => {
     const started = performance.now();
     try {

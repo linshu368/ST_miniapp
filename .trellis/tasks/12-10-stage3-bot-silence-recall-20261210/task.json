@@ -1,0 +1,112 @@
+{
+  "id": "stage3-bot-silence-recall-20261210",
+  "name": "stage3-bot-silence-recall-20261210",
+  "title": "2026-12-10-bot-silence-recall：阶段 3 Bot 沉默召回实验",
+  "description": "阶段 3 正式实验：对已聊 5–29 轮且沉默 >=4h 的可触达 TG 新用户按 50/50 触发池分流，实验组由主 Bot 发 1 条角色口吻召回私信直达对话页；前端在 TG 端第 5 轮发送时无多余 UI 触发一次原生 requestWriteAccess()。",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": "growth",
+  "package": "backend",
+  "priority": "P2",
+  "creator": "antigravity",
+  "assignee": "antigravity",
+  "createdAt": "2026-12-10",
+  "completedAt": null,
+  "branch": "codex/stage3-bot-silence-recall",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/migrations/20261210_bot_silence_recall.sql",
+    "docs/db/registry.yaml",
+    "packages/shared/src/api/growth-experiments.ts",
+    "packages/shared/src/api/growth.ts",
+    "packages/backend/src/features/growth/pm-permission.ts",
+    "packages/backend/src/features/growth/bot-silence-recall.ts",
+    "packages/backend/src/features/growth/bot-silence-recall-job.ts",
+    "packages/backend/src/features/growth/bot-silence-recall.test.ts",
+    "packages/backend/src/routes/growth.ts",
+    "packages/backend/src/app.ts",
+    "packages/frontend/src/lib/telegram/hooks.ts",
+    "packages/frontend/src/lib/api/growth.ts",
+    "packages/frontend/src/hooks/use-chat-page.ts"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "shared.business.engagement-support-contracts",
+        "backend.business.growth",
+        "frontend.business.chat"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "前端仅在 TG 端第 5 轮发送时异步调用一次原生 requestWriteAccess() 与单次 POST 上报，不新增组件、不阻塞发送链路、不改变页面加载路径。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "POST /api/growth/miniapp-entry 顺带持久化 allows_write_to_pm",
+        "POST /api/growth/telegram-pm-permission 记录第 5 轮原生授权结果",
+        "后台每 15 分钟运行的 Bot 沉默召回扫描与发送任务"
+      ],
+      "integration_points": [
+        "routes/growth.ts 复用 request.log 记录 growth.pm_permission.recorded / growth.pm_permission.failed",
+        "features/growth/bot-silence-recall.ts 使用 app.log 记录 growth.bot_silence_recall.batch_done 与单条发送失败",
+        "Telegram sendMessage 使用 clientFetch('growth.bot_silence_recall.telegram', 'telegram')"
+      ],
+      "events": [
+        {
+          "event": "growth.pm_permission.recorded",
+          "operation": "growth.pm_permission.record",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "failed"],
+          "fields": ["status", "allows_write_to_pm", "duration_ms"]
+        },
+        {
+          "event": "growth.bot_silence_recall.batch_done",
+          "operation": "growth.bot_silence_recall.batch",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "skipped", "failed"],
+          "fields": ["candidates", "control", "sent", "forbidden_403", "failed", "duration_ms"]
+        }
+      ],
+      "failure_paths": [
+        "initData 同步 PM 权限失败只记 warn 不影响 /api/growth/miniapp-entry 主流程",
+        "POST /api/growth/telegram-pm-permission 参数非法返回 400、DB 失败返回 503",
+        "Telegram sendMessage 超时或 403 不重试；403 自动回写 features.bot_pm_permissions.allows_write_to_pm=false"
+      ],
+      "correlation": "请求接口沿用 request_id/user_id；后台任务按 experiment_key 与 batch 聚合计数关联",
+      "redaction": "只记录枚举状态、计数、耗时与 HTTP 错误码；禁止记录 bot token、initData 或聊天正文",
+      "alerting": "不新增告警；上线 24h 人工查 features.bot_pm_permissions 与 features.bot_silence_recall_deliveries 的授权率与 403 占比",
+      "verification": [
+        "pnpm lint:backend-logging",
+        "packages/backend/src/features/growth/bot-silence-recall.test.ts"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "single_surface",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "hidden"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": ["chats"],
+      "affected_routes": ["chat"],
+      "affected_features": ["growth.bot_silence_recall"],
+      "identity_constraints": "仅 Telegram Mini App 账号（origin_surface='telegram' 且有数字 tg_id）启用；Web 端不弹 requestWriteAccess() 且不参与召回扫描",
+      "notes": "用户确认当前阶段 3 实验聚焦 TG 端，第 5 轮发送时无多余 UI 调一次 TG 原生 requestWriteAccess()。"
+    }
+  }
+}

@@ -7,6 +7,7 @@ import type {
 } from '@miniapp/shared';
 
 import { formatNumber, formatYuanShort } from '@/lib/utils/payment';
+import { rewardCreditsLabel } from './rewards';
 
 /**
  * 折扣文案只格式化服务端已经给出的比率。
@@ -346,11 +347,9 @@ export function checkinRewardLines(checkin: {
   base_reward_credits?: number;
   vip_reward_credits?: number;
 }): string[] {
-  if ((checkin.main_reward_credits ?? 0) > 0) {
-    return [
-      `专项星尘 +${formatNumber(checkin.bonus_reward_credits ?? 0)}`,
-      `通用星尘 +${formatNumber(checkin.main_reward_credits ?? 0)}`,
-    ];
+  const main = checkin.main_reward_credits ?? 0;
+  if (main > 0) {
+    return [`星尘 +${formatNumber(main + (checkin.bonus_reward_credits ?? 0))}`];
   }
   const base = checkin.base_reward_credits;
   const vip = checkin.vip_reward_credits;
@@ -370,7 +369,6 @@ export function modelSwitchFeedback(duringGeneration: boolean): string {
 export type BillingFailureAction =
   | { type: 'vip' }
   | { type: 'recharge' }
-  | { type: 'main_wallet' }
   | { type: 'unavailable' }
   | { type: 'unknown' };
 
@@ -380,17 +378,16 @@ const RECHARGE_CODES = new Set([
   'INSUFFICIENT_CREDITS',
   'TOTAL_CREDITS_INSUFFICIENT',
   'image_insufficient_balance',
+  // 专项已并入通用，「通用不足」就是星尘不足。
+  'MAIN_CREDITS_INSUFFICIENT',
+  'image_main_credits_insufficient',
 ]);
-const MAIN_WALLET_CODES = new Set(['MAIN_CREDITS_INSUFFICIENT', 'image_main_credits_insufficient']);
 export function billingFailureAction(code: string | undefined): BillingFailureAction {
   if (!code) return { type: 'unknown' };
   if (VIP_CODES.has(code)) return { type: 'vip' };
-  if (MAIN_WALLET_CODES.has(code)) return { type: 'main_wallet' };
   if (RECHARGE_CODES.has(code)) return { type: 'recharge' };
   return { type: 'unknown' };
 }
-
-export const MAIN_WALLET_NOTICE = '这个功能使用通用星尘，专项星尘不能抵扣。';
 
 export function supportsVipRenewal(item: Pick<NotificationItem, 'kind' | 'action_path'>): boolean {
   return item.kind === 'vip_expiry' || item.action_path === '/vip';
@@ -418,9 +415,7 @@ export function orderBenefitLabel(
         : 'VIP 会员';
     const bonus = order.vip_bonus_credits ?? 0;
     const main = order.vip_bonus_main_credits ?? 0;
-    if (main > 0)
-      return `${duration} · 赠送 ${formatNumber(bonus)} 专项＋${formatNumber(main)} 通用星尘`;
-    return bonus > 0 ? `${duration} · 赠送 ${formatNumber(bonus)} 专项星尘` : duration;
+    return bonus + main > 0 ? `${duration} · 赠送 ${rewardCreditsLabel(bonus, main)}` : duration;
   }
   return `${formatNumber(order.credits_amount + order.bonus_credits)} 星尘`;
 }

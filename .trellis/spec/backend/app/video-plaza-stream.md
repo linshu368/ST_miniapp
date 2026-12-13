@@ -1,10 +1,10 @@
-# 广场Stream交付契约（本地候选，待TEST迁移/部署）
+# 广场Stream交付契约
 
-2026-11-17 TEST 回读：预览缺配置已补齐、12个已发布作品链路通过；钱包类型修复已生效但仓库账本缺记录，新任务在 Venice queue 因402失败。生产未在本任务操作。
+2026-11-17 TEST 回读：预览缺配置已补齐、12个已发布作品链路通过；钱包类型修复已生效但仓库账本缺记录，新任务在 Venice queue 因402失败。
 
 ## 1. Scope / Trigger
 
-生成视频交付、工作室/作品播放、下载和TEST13条迁移。短剧复用签名与底层装载，保留其原实验、手势和续看语义。运行手册见`docs/video-plaza-stream.md`。
+生成视频交付、工作室/作品播放、下载和TEST13条迁移。运行手册见`docs/video-plaza-stream.md`。
 
 TEST 发布核对同时覆盖每个 Railway 预览环境的签名/管理配置及现行钱包预扣 helper；只核验资产上传或列表封面不足以验收生成与详情。
 
@@ -14,7 +14,7 @@ shared `VideoPlazaPlaybackSchema`；按artifact的GET playback/download与POST p
 
 ## 3. Contracts
 
-Supabase只保存稳定UID/链接、封面和业务事实，短期JWT仅在响应中。播放复用DRAMA_STREAM三项，管理读取CLOUDFLARE_ACCOUNT_ID/API_TOKEN（现有VIDEO_STREAM_API_TOKEN别名），统一runtime-config。播放不依赖管理Token。
+Supabase只保存稳定UID/链接、封面和业务事实，短期JWT仅在响应中。播放读DRAMA_STREAM三项（短剧时期的变量名，沿用），管理读取CLOUDFLARE_ACCOUNT_ID/API_TOKEN（现有VIDEO_STREAM_API_TOKEN别名），统一runtime-config。播放不依赖管理Token。
 
 部署不会复制本地 `.env`；Railway 预览必须单独具备三项签名与两项管理配置。钱包调用 `reserve_media_plaza_video(uuid,uuid) → apply_wallet_debit(uuid,text,text,numeric,text,text,text,jsonb)`，类型 `media_plaza_video_reserve` 必须同时被 helper 和 ledger CHECK 接受。更新全局钱包函数必须保留所有调用方类型，视频修复不能覆盖新版分账主体。
 
@@ -42,7 +42,7 @@ Wrong：只看调用点日志字段就宣称接入成功，或把business_module
 
 Wrong：为恢复视频类型重跑旧视频 migration 或用旧函数覆盖当前钱包。Correct：在当前函数定义上仅修复已核验的唯一守卫，保留分账与属性，单文件 TEST workflow/账本/真实消费分别核验。
 
-## Scenario: 有界多块交付与停止（2026-11-19，本地候选）
+## 有界多块交付与停止
 
 1. **Scope / Trigger**：同一源重复下载及容器停止后的租约等待；复用原jobs表、2并发与创建/发布RPC，不缩短强杀保护。
 2. **Signatures**：`uploadVideoDelivery(repository, job, attempt, signal)`；createStreamUpload/uploadStreamChunk、retrieveVideo/downloadVideo和验证helper接受可选signal。`stopVideoDeliveryJob()`与`stopVideoPlazaGenerationJob()`为Promise，app.onClose等待。

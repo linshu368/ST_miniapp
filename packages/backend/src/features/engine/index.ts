@@ -21,6 +21,8 @@ export { buildPrompt, promptEngine } from './prompt-engine.js';
 
 export {
   applyReplyStyles,
+  composeUserHandwrittenInstructions,
+  countEnabledCustomReplyStyles,
   EMPTY_CUSTOM_INSTRUCTIONS,
   renderPlatformInstructions,
   resolveWordCountPromptValue,

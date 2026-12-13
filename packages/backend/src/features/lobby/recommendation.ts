@@ -85,7 +85,7 @@ async function loadCandidates(): Promise<RecommendationCandidate[]> {
   return catalogInflight;
 }
 
-async function prepareRanking(seed?: number) {
+async function prepareRanking(seed?: number, now = Date.now()) {
   const [candidates, snapshot] = await Promise.all([
     loadCandidates(),
     loadCharacterRankingScores(),
@@ -97,6 +97,7 @@ async function prepareRanking(seed?: number) {
         minSample: snapshot.minSample,
         protectedPrefix: LOBBY_FEATURED_POSITION_COUNT,
         seed,
+        now,
       })
     : [...candidates];
   const matureCount = snapshot
@@ -159,7 +160,7 @@ export async function getLobbyRecommendation(
     now,
     config,
     visibleIds: candidates.map((candidate) => candidate.id),
-    build: (exposures, recent) => {
+    build: (exposures, recent, history) => {
       const order = fixedForNewUser
         ? buildNewUserOrder(candidates, newUserOrderInput)
         : buildRecommendationOrder({
@@ -167,6 +168,9 @@ export async function getLobbyRecommendation(
             fallbackOrder,
             snapshot,
             exposures,
+            ...(history
+              ? { exposureCounts: history.exposureCounts, experienced: history.experienced }
+              : {}),
             recent,
             config,
             seed,

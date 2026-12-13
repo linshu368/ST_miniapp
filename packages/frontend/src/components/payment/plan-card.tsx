@@ -23,7 +23,7 @@ export function PlanCard({
   disabled,
   onSelect,
 }: PlanCardProps) {
-  // 省额只认已配置的同一套餐原价，不把专项赠送折算成通用星尘或现金。
+  // 省额只认已配置的同一套餐原价，不把赠送星尘折算成现金。
   const savings = savingsCents(plan);
 
   return (

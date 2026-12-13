@@ -69,7 +69,6 @@ export default async function paymentRoutes(app: FastifyInstance) {
 }
 
 function registerPlans(app: FastifyInstance, orders: MiniappPaymentOrderRepository) {
-  // @frontend-ready: true
   app.get('/api/payment/plans', { preHandler: [optionalProductAuth] }, async (request, reply) => {
     try {
       const [pageRuntime, strategy] = await Promise.all([
@@ -118,7 +117,6 @@ function registerCreate(
   recharge: RechargeUseCase,
   orders: MiniappPaymentOrderRepository
 ) {
-  // @frontend-ready: true
   app.post('/api/payment/orders', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 
@@ -220,7 +218,6 @@ function registerOrderDetail(
   gateway: EpayPaymentGateway,
   recharge: RechargeUseCase
 ) {
-  // @frontend-ready: true
   app.get(
     '/api/payment/orders/:id',
     { preHandler: [requireProductAuth] },
@@ -256,7 +253,6 @@ function registerOrderDetail(
 }
 
 function registerOrderList(app: FastifyInstance, orders: MiniappPaymentOrderRepository) {
-  // @frontend-ready: true
   app.get('/api/payment/orders', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 

@@ -77,6 +77,7 @@ function VipPageContent() {
     showAllPaymentTypes,
     recommendAlipay,
   } = useCheckoutPaymentType(paymentChannels);
+  const paymentAvailable = paymentTypes.includes(paymentType);
   const selection = resolveCheckoutSelection({
     selectedKey: monthlyPlan ? selectionKey('vip', monthlyPlan.id) : null,
     creditPlans: [],
@@ -105,6 +106,7 @@ function VipPageContent() {
     if (
       !selection ||
       selection.kind !== 'vip' ||
+      !paymentAvailable ||
       plansQuery.isError ||
       createOrder.isPending ||
       submitLock.current
@@ -211,9 +213,6 @@ function VipPageContent() {
                       {vipPlanRewardLabel(monthlyPlan)}
                     </p>
                     <p className="mt-1 text-[10px] text-muted-foreground">
-                      {(monthlyPlan.bonus_main_credits ?? 0) > 0
-                        ? '通用星尘可用于中高级模型，'
-                        : '用于轻量模型对话，'}
                       {vipQuery.data?.active ? '续费' : '开通'}后到账
                     </p>
                   </div>
@@ -313,15 +312,22 @@ function VipPageContent() {
                 <ChevronRight className="size-3" aria-hidden />
               </button>
             ) : null}
+            {paymentTypes.length === 0 ? (
+              <span className="text-xs text-muted-foreground">暂时用不了，稍后再试</span>
+            ) : null}
           </div>
           <Button
             disabled={
-              !selection || !selection.available || createOrder.isPending || plansQuery.isError
+              !selection ||
+              !selection.available ||
+              !paymentAvailable ||
+              createOrder.isPending ||
+              plansQuery.isError
             }
             onClick={() => void handleSubmit()}
             className={cn(
               'h-12 w-full rounded-full text-sm font-bold',
-              selection?.available && !createOrder.isPending
+              selection?.available && paymentAvailable && !createOrder.isPending
                 ? 'bg-primary text-primary-foreground'
                 : 'bg-secondary text-muted-foreground'
             )}

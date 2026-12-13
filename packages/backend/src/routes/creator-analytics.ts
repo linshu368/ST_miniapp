@@ -5,7 +5,7 @@ import { getOrCreateDbUser } from '../lib/user.js';
 import { getCreatorAnalytics } from '../features/creator/analytics-repository.js';
 
 export default async function creatorAnalyticsRoutes(app: FastifyInstance) {
-  // @frontend-ready: true — creator-only aggregates; no private conversation data or player identities
+  // creator-only aggregates; no private conversation data or player identities
   app.get(
     '/api/creator/analytics',
     { preHandler: [requireProductAuth] },

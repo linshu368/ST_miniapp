@@ -1,0 +1,76 @@
+{
+  "id": "lobby-zombie-score-decay",
+  "name": "lobby-zombie-score-decay",
+  "title": "大厅推荐评分修复僵尸高分卡吃老本",
+  "description": "修复 recommendation-ranking.ts 在 0 < n_c < minSample 时无视当期差评继续 100% 沿用旧 trusted_score 的漏洞：按当期样本占比线性融合单向下调虚高历史分，保留 n_c=0 静默期历史分并防止低分差卡因小样本先验收缩虚抬。",
+  "status": "in_progress",
+  "dev_type": "bugfix",
+  "scope": "lobby",
+  "package": "backend",
+  "priority": "P1",
+  "creator": "antigravity",
+  "assignee": "antigravity",
+  "createdAt": "2026-12-10",
+  "completedAt": null,
+  "branch": "codex/lobby-zombie-score-decay",
+  "base_branch": "dev",
+  "worktree_path": "/Users/qianpeijia/PycharmProjects/pythonProject/ST_miniapp/worktrees/lobby-zombie-score-decay",
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/backend/src/features/lobby/recommendation-ranking.ts",
+    "packages/backend/src/features/lobby/recommendation-ranking.test.ts",
+    ".trellis/spec/backend/app/modules/business/character-lobby.md"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": ["backend.business.character-lobby"]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "纯后端内存推荐质量分计算公式修正（约 1000 张卡各一次 O(1) 浮点乘加，耗时 <0.05ms），不新增任何 SQL 查询、RPC、前端渲染逻辑或响应体积。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "大厅个人推荐批次质量分计算与轮换生成（packages/backend/src/features/lobby/recommendation-ranking.ts, recommendation.ts）"
+      ],
+      "integration_points": [
+        "复用 packages/backend/src/features/lobby/recommendation.ts 既有 biz 日志 lobby_rotation.generated（记录 headCount、repeatCount、degraded、action）监控可靠候选池健康度与降级率",
+        "复用 packages/backend/src/features/lobby/ranking-stats.ts 既有 lobby.ranking_read_degraded 异常告警日志"
+      ],
+      "events": [
+        {
+          "event": "lobby_rotation.generated",
+          "operation": "lobby.recommendation.generate",
+          "levels": ["info"],
+          "outcomes": ["succeeded", "degraded"],
+          "fields": ["headCount", "repeatCount", "degraded", "action", "newUserFixed"]
+        }
+      ],
+      "failure_paths": [
+        "历史 trusted_score 缺失、过期（>90d）或 qualityVersion 不匹配：返回 null，交由既有冷启动探索或 fallbackOrder 兜底",
+        "有效可靠卡不足以支撑 12 卡头部：沿用既有 degraded=true 回退受保护质量顺序并由 lobby_rotation.generated 记录 degraded:true"
+      ],
+      "correlation": "沿用请求级 Fastify logger 上下文与批次生成事件关联",
+      "redaction": "纯数值质量分计算，不记录任何用户身份明文、聊天正文或敏感凭据",
+      "alerting": "沿用现有 Pino 日志链路观测 lobby_rotation.generated 的 degraded 字段，不新增独立告警规则",
+      "verification": [
+        "运行 pnpm run lint:backend-logging、pnpm run logging:validate、pnpm run lint:complexity、pnpm -r typecheck 及 recommendation-ranking.test.ts 单测"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "纯后端推荐排序质量分衰退修复，不新增或更改任何前端页面、路由、入口、认证或支付逻辑，各端共享同一推荐接口输出。"
+    }
+  }
+}

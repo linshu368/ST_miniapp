@@ -421,6 +421,10 @@ export class ConversationHistoryRepository {
     return this.reads.findCurrentTurnById(...args);
   }
 
+  countVisibleRounds(...args: Parameters<ConversationHistoryReads['countVisibleRounds']>) {
+    return this.reads.countVisibleRounds(...args);
+  }
+
   listMessages(...args: Parameters<ConversationHistoryReads['listMessages']>) {
     return this.reads.listMessages(...args);
   }

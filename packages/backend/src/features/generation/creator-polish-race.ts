@@ -3,18 +3,19 @@
  * forwardWithFirstTokenFallback 绑着轮次记录、台账和畅聊首字指标，润色不是聊天轮次，套用会混进畅聊看板。
  *
  * - 「出字」= 正文攒够拒答检查的字数且没命中词池（或流正常结束）。攒字期间不推给前端，拒答不会被用户看到。
- * - 首发 20 秒内没出字就启动兜底，首发不取消、两路谁先出字用谁；首发出字前报错、被拒单、拒答，立刻兜底。
+ * - 首发 8 秒内没出字就启动兜底，首发不取消、两路谁先出字用谁；首发出字前报错、被拒单、拒答，立刻兜底。
  * - 首发出字后卡顿、报错、断开：通知前端清空，兜底从头重写。兜底自己出问题不再兜底，按未完成处理。
  */
 import { createRefusalDetector, runStreamPass, type RefusalRule } from './stream-pass.js';
 import type { StreamEnd } from './call-ledger.js';
 
 /**
- * 首发多久没出正文就启动兜底（用户 12-08 定）：Hydrogen 思考关不掉，实测正文首字 11–21 秒，
- * 思考不算出字（润色不展示思考）。
+ * 首发多久没出正文就启动兜底。12-10 首发换 Surplus glm-5.3 后从 23 秒收到 8 秒：真实提示词本机实测出字
+ * P50 3.7 秒、P90 6.2 秒，按 Surplus 侧一整天的首字节推算全天 P90 约 6.7 秒、P95 约 9 秒。
+ * 思考不算出字：它只单独展示给用户看（见 onThinking），不撤时限。
  */
-export const POLISH_PRIMARY_FIRST_TOKEN_MS = 20_000;
-/** 兜底从启动起多久没出字就放弃；首发的出字总时限 = 20 + 15 秒 */
+export const POLISH_PRIMARY_FIRST_TOKEN_MS = 8_000;
+/** 兜底从启动起多久没出字就放弃；首发的出字总时限 = 8 + 15 秒 */
 export const POLISH_FALLBACK_FIRST_TOKEN_MS = 15_000;
 export const POLISH_STALL_MS = 5_000;
 /** 防止上游异常时无限写：远大于背景润色的正常篇幅 */
@@ -45,6 +46,10 @@ export interface PolishAttemptReport {
   httpStatus: number | null;
   /** 从这一路派发到出字（过了拒答检查）的毫秒数；没出字为 null */
   firstTokenMs: number | null;
+  /** 从这一路派发到第一包思考的毫秒数；没有思考为 null */
+  firstThinkingMs: number | null;
+  /** 这一路收到的思考字数（包括正文开始后没有转发的） */
+  thinkingChars: number;
   end: PolishAttemptEnd | null;
   refused: boolean;
   maxGapMs: number | null;
@@ -81,6 +86,8 @@ interface RaceContext {
   refusal: RefusalRule | null;
   signal: AbortSignal;
   deliver(text: string): void;
+  /** 某一路收到思考：记到这一路的报告里，正文开始前转发给前端 */
+  onThinking(attempt: Attempt, text: string): void;
   /** 某一路过了拒答检查、可以交付 */
   onClaim(attempt: Attempt): boolean;
 }
@@ -95,6 +102,8 @@ function startAttempt(leg: PolishLeg, firstTokenMs: number, ctx: RaceContext): A
       model: leg.model,
       httpStatus: null,
       firstTokenMs: null,
+      firstThinkingMs: null,
+      thinkingChars: 0,
       end: null,
       refused: false,
       maxGapMs: null,
@@ -166,6 +175,8 @@ async function readAttempt(attempt: Attempt, ctx: RaceContext): Promise<StreamEn
       if (received > POLISH_OUTPUT_CAP_CHARS) cap.abort();
       onAttemptContent(attempt, text, ctx);
     },
+    onReasoning: (text) => ctx.onThinking(attempt, text),
+    reasoningCountsAsOutput: false,
     stallMs: POLISH_STALL_MS,
     // 拒答由本文件自己判（要在交付前判），这里不再判
     refusal: null,
@@ -252,15 +263,27 @@ export async function runPolishRace(input: {
   signal: AbortSignal;
   onDelta(text: string): void;
   onReset(): void;
+  /** 传了才把思考转发给前端；不传也照样在报告里记思考到达时间和字数 */
+  onThinking?: (text: string) => void;
 }): Promise<PolishRaceResult> {
   let characters = 0;
+  /** 正文开始后不再转发思考（前端此时已收起思考条），重写时也不再转发 */
+  let contentStarted = false;
   const ctx = {
     refusal: input.refusal,
     signal: input.signal,
     deliver: (text: string) => {
       if (!text) return;
+      contentStarted = true;
       characters += text.length;
       input.onDelta(text);
+    },
+    onThinking: (attempt: Attempt, text: string) => {
+      if (!text) return;
+      attempt.report.firstThinkingMs ??= Math.round(performance.now() - attempt.startedAt);
+      attempt.report.thinkingChars += text.length;
+      if (!contentStarted && !attempt.abort.signal.aborted && !input.signal.aborted)
+        input.onThinking?.(text);
     },
   };
   const state: { trigger: PolishFallbackTrigger | null; attempts: Attempt[] } = {
@@ -300,4 +323,36 @@ export async function runPolishRace(input: {
   }
   await Promise.all(state.attempts.map((item) => item.done));
   return result(winner, end);
+}
+
+type PolishLogSlot = 'primary' | 'fallback' | 'rewrite';
+type PolishLogValue = string | number | boolean | null;
+
+/**
+ * 日志用：把每一路的报告拍平成顶层基本类型字段（primaryFirstTokenMs、fallbackEnd、rewriteHttpStatus…）。
+ * safe-log 会整个丢掉对象数组，直接记 attempts 时每一路的首字和结局都进不了 Railway。
+ * 出字后重写的那一路总是最后加进来的，且只在 trigger=interrupted 时存在；另一条兜底是竞速时起的。
+ */
+export function polishAttemptLogFields(
+  result: Pick<PolishRaceResult, 'attempts' | 'trigger'>
+): Record<string, PolishLogValue> {
+  const rewrite = result.trigger === 'interrupted' ? result.attempts.at(-1) : undefined;
+  const slots: Array<[PolishLogSlot, PolishAttemptReport | undefined]> = [
+    ['primary', result.attempts.find((item) => item.role === 'primary')],
+    ['fallback', result.attempts.find((item) => item.role === 'fallback' && item !== rewrite)],
+    ['rewrite', rewrite],
+  ];
+  const fields: Record<string, PolishLogValue> = {};
+  for (const [slot, report] of slots) {
+    if (!report) continue;
+    fields[`${slot}Model`] = report.model;
+    fields[`${slot}HttpStatus`] = report.httpStatus;
+    fields[`${slot}FirstTokenMs`] = report.firstTokenMs;
+    fields[`${slot}FirstThinkingMs`] = report.firstThinkingMs;
+    fields[`${slot}ThinkingChars`] = report.thinkingChars;
+    fields[`${slot}MaxGapMs`] = report.maxGapMs;
+    fields[`${slot}End`] = report.end;
+    fields[`${slot}Refused`] = report.refused;
+  }
+  return fields;
 }

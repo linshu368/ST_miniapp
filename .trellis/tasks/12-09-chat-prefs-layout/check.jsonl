@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/frontend/app/testing-quality-and-deployment.md", "reason": "前端验证命令与 ui-tests 用法"}
+{"file": ".trellis/spec/backend/app/logging-integration-planning.md", "reason": "核对日志未输出用户自由文本"}
+{"file": "docs/db/CONTRACT.md", "reason": "核对新表性质、权限与 registry"}
+{"file": "packages/ui-tests/README.md", "reason": "@chat 场景扩展方式"}

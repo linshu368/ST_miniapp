@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_FIRST_TOKEN_DEADLINE_MS } from '@miniapp/shared';
+import {
+  CREATOR_TEST_MAX_ROUNDS,
+  DEFAULT_FIRST_TOKEN_DEADLINE_MS,
+  type CreatorTestTurnOptions,
+  type UserGenerationConfig,
+} from '@miniapp/shared';
+import { ConversationRepositoryError } from '../../infrastructure/repositories/conversation-errors.js';
 import type { ChatSessionRow } from '../../infrastructure/repositories/ChatSessionRepository.js';
 import type { ConversationHistoryRepository } from '../../infrastructure/repositories/ConversationHistoryRepository.js';
 import type { MiniappUserSettingsRepository } from '../../infrastructure/repositories/MiniappUserSettingsRepository.js';
@@ -12,6 +18,12 @@ import { FirstTokenDeadlineError } from '../generation/first-token-fallback.js';
 import { prepareGeneration, resolveModelForUser } from '../generation/index.js';
 import { fetchStoryMemoryConfig } from '../story-memory/config.js';
 import { readStoryMemoryForTurn } from '../story-memory/turn.js';
+import {
+  applyCreatorTestPreferences,
+  creatorTestStoryMemoryConfig,
+} from '../creator-test/preferences.js';
+
+const NO_CHARACTER_SETTINGS = { notes: '', personaDescription: '' };
 
 /** Bound read-only preparation even if a dependency fails to honor its own timeout. */
 export function withConversationPreparationDeadline<T>(
@@ -72,8 +84,10 @@ export async function prepareTurnInputs(input: {
   history: ConversationHistoryRepository;
   log: RequestLogger;
   guest?: boolean;
+  /** 角色卡试聊会话（含发消息时要不要查 8 轮上限）；普通会话不传 */
+  creatorTest?: { options: CreatorTestTurnOptions; checkRoundLimit: boolean };
 }) {
-  const { userId, log } = input;
+  const { userId, log, creatorTest } = input;
   // Server protection starts at route entry; only the browser can measure submit-to-display.
   const preparationRemainingMs =
     (input.firstTokenDeadlineMs ?? DEFAULT_FIRST_TOKEN_DEADLINE_MS) -
@@ -84,12 +98,17 @@ export async function prepareTurnInputs(input: {
   // 独立读取立即并行启动；用户偏好与模型选择复用同一份设置和规则快照。
   const instructionsPromise = fetchPlatformInstructions();
   const chargeId = randomUUID();
-  const generationContextPromise = input.settings.getGenerationContext(userId, instructionsPromise);
+  const generationContextPromise = input.settings.getGenerationContext(
+    userId,
+    instructionsPromise,
+    creatorTest ? creatorTestAdjust(creatorTest.options, instructionsPromise, log) : undefined
+  );
   const modelPromise = resolveModelForUser(userId, {
     selectedModelId: generationContextPromise.then(({ config }) => config.selected_model_id),
     catalogSnapshot: input.catalogSnapshot,
     characterId: input.characterId,
     guest: input.guest,
+    ...(creatorTest ? { creatorTest: { modelId: creatorTest.options.model_id ?? null } } : {}),
   });
   // Read-only generation settings must not sit behind opening the turn and
   // reading its context. The same promise is consumed once by execute.
@@ -101,21 +120,42 @@ export async function prepareTurnInputs(input: {
   });
   void executionPreparation.catch(() => undefined);
   const storyMemory = readStoryMemoryForTurn(input.sessionId);
-  const [model, generationContext, instructions, storyMemoryConfig, characterSettings] =
+  const [model, generationContext, instructions, storyMemoryConfig, characterSettings, , rounds] =
     await withConversationPreparationDeadline(
       Promise.all([
         modelPromise,
         generationContextPromise,
         instructionsPromise,
-        fetchStoryMemoryConfig(),
+        creatorTest
+          ? fetchStoryMemoryConfig().then(creatorTestStoryMemoryConfig)
+          : fetchStoryMemoryConfig(),
+        // 试聊不带人设和补充设定：作者要的效果应写在卡里，不靠自己的玩家设定。
         // 不吞错：静默丢掉用户设定违背"一直生效"，失败与同批读取一样使本轮失败（开轮前，无孤儿行）。
-        input.personas.readPromptSettings(userId, input.characterId),
+        creatorTest
+          ? Promise.resolve(NO_CHARACTER_SETTINGS)
+          : input.personas.readPromptSettings(userId, input.characterId),
         // Ownership is already established. Recover stale writes concurrently
         // with independent reads, but always finish recovery before startTurn.
         input.history.recoverStaleStreaming(input.sessionId),
+        creatorTest?.checkRoundLimit
+          ? input.history.countVisibleRounds(input.sessionId, preparationSignal)
+          : Promise.resolve(0),
       ]),
       preparationSignal
     );
+  if (rounds >= CREATOR_TEST_MAX_ROUNDS) {
+    log.biz.info(
+      {
+        event: 'creator_test.round_limited',
+        userId,
+        sessionId: input.sessionId,
+        rounds,
+        limit: CREATOR_TEST_MAX_ROUNDS,
+      },
+      '试聊满 8 轮，拒绝本轮'
+    );
+    throw new ConversationRepositoryError('creator_test_round_limit', '试聊已满 8 轮');
+  }
 
   if (instructions.degraded) {
     log.sys.error(
@@ -135,5 +175,26 @@ export async function prepareTurnInputs(input: {
     characterSettings,
     executionPreparation,
     preparationSignal,
+  };
+}
+
+/** 试聊那一份「自定义」叠在平时偏好上；不合法的项丢掉按平时，只记个数。 */
+function creatorTestAdjust(
+  options: CreatorTestTurnOptions,
+  instructionsPromise: ReturnType<typeof fetchPlatformInstructions>,
+  log: RequestLogger
+) {
+  return async (config: UserGenerationConfig) => {
+    const applied = applyCreatorTestPreferences(
+      config,
+      options.preferences,
+      await instructionsPromise
+    );
+    if (applied.dropped > 0)
+      log.biz.debug(
+        { event: 'creator_test.preferences.dropped', dropped: applied.dropped },
+        '试聊自定义里有失效的项，已按平时'
+      );
+    return applied.config;
   };
 }

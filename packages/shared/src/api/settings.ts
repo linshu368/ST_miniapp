@@ -4,16 +4,6 @@ import { ReplyStylePreferencesSchema, type ReplyStylePreferences } from './reply
 import { DriveModeIdSchema } from './drive-modes';
 import { NarrativePersonIdSchema } from './narrative-person';
 
-export const OnboardingStarterCardSchema = z
-  .object({
-    id: z.string().uuid(),
-    name: z.string().min(1).max(120),
-    avatar_url: z.string().nullable(),
-    tagline: z.string().max(80),
-  })
-  .strict();
-export type OnboardingStarterCard = z.infer<typeof OnboardingStarterCardSchema>;
-
 export const FirstChatModeSchema = z.enum(['baseline', 'icebreaker']);
 export type FirstChatMode = z.infer<typeof FirstChatModeSchema>;
 
@@ -23,7 +13,6 @@ export const UserOnboardingSchema = z
     eligible: z.boolean(),
     expires_at: z.string().datetime().nullable(),
     first_chat_mode: FirstChatModeSchema.optional(),
-    starter_cards: z.array(OnboardingStarterCardSchema).max(6).optional(),
     max_starter_turns: z.number().int().min(1).max(20).optional(),
   })
   .strict();
