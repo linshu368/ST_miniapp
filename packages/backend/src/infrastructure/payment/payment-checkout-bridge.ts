@@ -55,6 +55,7 @@ export type BridgeOutcomeSummary =
       kind: PaymentBridgePayload['kind'];
       targetHost: string;
       durationMs: number;
+      wechatRedirectApplied?: boolean;
     }
   | {
       bridged: false;
@@ -87,6 +88,7 @@ export interface PaymentBridgeOptions {
   secret: string;
   notifyUrl: string;
   returnUrl: string;
+  webReturnUrl: string;
   epayBaseUrl: string;
   upstreamHosts: string[];
   fetchUpstream?: typeof fetch;
@@ -107,6 +109,7 @@ export class PaymentCheckoutBridge {
       secret: config.payment.bridge.secret || config.payment.epay.appKey,
       notifyUrl: config.payment.notifyUrl,
       returnUrl: config.payment.returnUrl,
+      webReturnUrl: process.env.WEB_PAYMENT_RETURN_URL?.trim() || '',
       epayBaseUrl: config.payment.epay.baseUrl,
       upstreamHosts: config.payment.bridge.upstreamHosts,
       ...options,
@@ -209,6 +212,9 @@ export class PaymentCheckoutBridge {
             kind: outcome.payload.kind,
             targetHost: outcome.targetHost,
             durationMs: Date.now() - startedAt,
+            ...(outcome.wechatRedirectApplied !== undefined
+              ? { wechatRedirectApplied: outcome.wechatRedirectApplied }
+              : {}),
           });
           return { status: 'ready', payload: outcome.payload };
         }
@@ -303,7 +309,13 @@ export class PaymentCheckoutBridge {
     },
     now: () => number
   ): Promise<
-    { ok: true; payload: PaymentBridgePayload; targetHost: string } | { ok: false; reason: string }
+    | {
+        ok: true;
+        payload: PaymentBridgePayload;
+        targetHost: string;
+        wechatRedirectApplied?: boolean;
+      }
+    | { ok: false; reason: string }
   > {
     if (input.paymentType === 'alipay') {
       return this.unwrapAlipay(upstream, input, now);
@@ -375,7 +387,13 @@ export class PaymentCheckoutBridge {
     },
     now: () => number
   ): Promise<
-    { ok: true; payload: PaymentBridgePayload; targetHost: string } | { ok: false; reason: string }
+    | {
+        ok: true;
+        payload: PaymentBridgePayload;
+        targetHost: string;
+        wechatRedirectApplied?: boolean;
+      }
+    | { ok: false; reason: string }
   > {
     const first = await fetchBoundedHtml(
       this.options.fetchUpstream ?? fetchKyren,
@@ -389,21 +407,43 @@ export class PaymentCheckoutBridge {
     const checkmwebUrl = parseWechatCheckmwebUrl(first.body);
     if (!checkmwebUrl) return { ok: false, reason: 'wechat_checkmweb_missing' };
 
-    const second = await fetchBoundedHtml(
-      this.options.fetchWechat ?? fetchWechat,
-      checkmwebUrl,
-      { Referer: `${upstream.origin}/` },
-      WECHAT_STEP_TIMEOUT_MS,
-      input.signal
-    );
-    if (!second.ok) return { ok: false, reason: `checkmweb_${second.reason}` };
+    const wechatFetcher = this.options.fetchWechat ?? fetchWechat;
+    const headers = { Referer: `${upstream.origin}/` };
+    const redirectUrl = this.buildWechatRedirectUrl(input.orderId, input.returnSurface);
+    let deeplink: string | null = null;
+    let wechatRedirectApplied = false;
 
-    const deeplink = parseWechatDeeplink(second.body);
-    if (!deeplink) return { ok: false, reason: 'wechat_deeplink_missing' };
+    // 微信 H5 支付未带 redirect_url 时，iOS 付完默认跳回 Referer（payment.kyren.io）导致国内黑屏；
+    // 优先附带自有域名回跳地址，若商户白名单拒绝则立刻回退原始 checkmwebUrl 保证不影响拉起支付。
+    if (redirectUrl) {
+      const attempt = await fetchBoundedHtml(
+        wechatFetcher,
+        appendWechatRedirectUrl(checkmwebUrl, redirectUrl),
+        headers,
+        WECHAT_STEP_TIMEOUT_MS,
+        input.signal
+      );
+      deeplink = attempt.ok ? parseWechatDeeplink(attempt.body) : null;
+      if (deeplink) wechatRedirectApplied = true;
+    }
+
+    if (!deeplink) {
+      const second = await fetchBoundedHtml(
+        wechatFetcher,
+        checkmwebUrl,
+        headers,
+        WECHAT_STEP_TIMEOUT_MS,
+        input.signal
+      );
+      if (!second.ok) return { ok: false, reason: `checkmweb_${second.reason}` };
+      deeplink = parseWechatDeeplink(second.body);
+      if (!deeplink) return { ok: false, reason: 'wechat_deeplink_missing' };
+    }
 
     return {
       ok: true,
       targetHost: WECHAT_CHECKMWEB_HOST,
+      wechatRedirectApplied,
       payload: {
         kind: 'wechat_deeplink',
         orderId: input.orderId,
@@ -413,6 +453,21 @@ export class PaymentCheckoutBridge {
         expiresAt: now() + WECHAT_TTL_MS,
       },
     };
+  }
+
+  private buildWechatRedirectUrl(
+    orderId: string,
+    returnSurface?: BridgeReturnSurface
+  ): string | null {
+    const rawBase =
+      returnSurface === 'web'
+        ? this.options.webReturnUrl
+        : this.options.returnUrl || deriveReturnUrlFromNotify(this.options.notifyUrl);
+    const parsed = httpsPaymentUrl(rawBase);
+    if (!parsed) return null;
+    parsed.searchParams.set('order_id', orderId);
+    if (returnSurface !== 'web') parsed.searchParams.set('external', '1');
+    return parsed.toString();
   }
 
   private isAllowedUpstreamHost(hostname: string): boolean {
@@ -425,4 +480,15 @@ export class PaymentCheckoutBridge {
 // Fastify 默认 maxParamLength=100 会拒绝长无状态票据路径参数，统一走 ?t= 查询参数。
 function buildBridgeUrl(baseUrl: string, token: string): string {
   return `${baseUrl}?t=${encodeURIComponent(token)}`;
+}
+
+function appendWechatRedirectUrl(checkmwebUrl: string, redirectUrl: string): string {
+  const url = new URL(checkmwebUrl);
+  url.searchParams.set('redirect_url', redirectUrl);
+  return url.toString();
+}
+
+function deriveReturnUrlFromNotify(notifyUrl: string): string {
+  const parsed = httpsPaymentUrl(notifyUrl);
+  return parsed ? `${parsed.origin}/api/payment/return` : '';
 }
