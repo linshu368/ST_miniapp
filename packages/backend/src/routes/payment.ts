@@ -184,7 +184,7 @@ function registerCreate(
           return offer.plan;
         },
       });
-      const payUrl = await maybeBridgePaymentUrl({
+      const payUrl = maybeBridgePaymentUrl({
         bridge,
         orderId: data.order.id,
         paymentType: body.payment_type,
@@ -318,55 +318,70 @@ function registerBridgePage(app: FastifyInstance, bridge: PaymentCheckoutBridge)
     reply.header('Referrer-Policy', 'no-referrer');
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('X-Frame-Options', 'DENY');
-    const payload = bridge.getPayload(token);
-    if (!payload) {
+    const resolved = await bridge.resolveToken(token);
+    if (!resolved) {
       return reply.status(410).type('text/html; charset=utf-8').send(renderBridgeExpiredPage());
     }
-    return reply.type('text/html; charset=utf-8').send(renderPaymentBridgePage(payload));
+    if (resolved.status === 'fallback') {
+      return reply.redirect(resolved.fallbackUrl, 302);
+    }
+    return reply.type('text/html; charset=utf-8').send(renderPaymentBridgePage(resolved.payload));
   });
 }
 
-async function maybeBridgePaymentUrl(input: {
+function maybeBridgePaymentUrl(input: {
   bridge: PaymentCheckoutBridge;
   orderId: string;
   paymentType: PaymentType;
   payUrl: string;
   amountCents: number;
   log: ReturnType<typeof requestLogger>;
-}): Promise<string> {
-  const result = await input.bridge.wrapPaymentUrl({
+}): string {
+  const prepared = input.bridge.preparePaymentUrl({
     orderId: input.orderId,
     paymentType: input.paymentType,
     payUrl: input.payUrl,
     amountCents: input.amountCents,
+    onSettled: (summary) => {
+      if (summary.bridged) {
+        input.log.biz.info(
+          {
+            event: 'payment.bridge.wrapped',
+            orderId: input.orderId,
+            paymentType: input.paymentType,
+            bridgeKind: summary.kind,
+            targetHost: summary.targetHost,
+            durationMs: summary.durationMs,
+          },
+          '支付中转页已解包为自有域名桥接'
+        );
+        return;
+      }
+      input.log.sys.warn(
+        {
+          event: 'payment.bridge.fallback',
+          orderId: input.orderId,
+          paymentType: input.paymentType,
+          reason: summary.reason,
+          durationMs: summary.durationMs,
+        },
+        '支付中转页解包降级回原始链接'
+      );
+    },
   });
-  if (result.bridged) {
-    input.log.biz.info(
-      {
-        event: 'payment.bridge.wrapped',
-        orderId: input.orderId,
-        paymentType: input.paymentType,
-        bridgeKind: result.kind,
-        targetHost: result.targetHost,
-        durationMs: result.durationMs,
-      },
-      '支付中转页已解包为自有域名桥接'
-    );
-    return result.url;
-  }
-  if (result.reason !== 'disabled') {
+  if (!prepared.prepared && prepared.reason !== 'disabled') {
     input.log.sys.warn(
       {
         event: 'payment.bridge.fallback',
         orderId: input.orderId,
         paymentType: input.paymentType,
-        reason: result.reason,
-        durationMs: result.durationMs,
+        reason: prepared.reason,
+        durationMs: 0,
       },
-      '支付中转页解包降级回原始链接'
+      '支付中转页未启用桥接，使用原始链接'
     );
   }
-  return result.url;
+  return prepared.url;
 }
 
 function describeUrlHost(value: string): string {
