@@ -47,7 +47,10 @@ async function fetchPlans(): Promise<GetPaymentPlansData> {
 }
 
 async function fetchOrder(id: string): Promise<GetPaymentOrderData> {
-  return apiClient<GetPaymentOrderData>(`/api/payment/orders/${encodeURIComponent(id)}`);
+  // 支付回跳进订单页时立即插队查单，避免被侧边/个人页次级请求阻塞。
+  return apiClient<GetPaymentOrderData>(`/api/payment/orders/${encodeURIComponent(id)}`, {
+    queuePriority: 'critical',
+  });
 }
 
 async function fetchOrders(query: GetPaymentOrdersQuery): Promise<GetPaymentOrdersData> {
@@ -60,9 +63,12 @@ async function fetchOrders(query: GetPaymentOrdersQuery): Promise<GetPaymentOrde
 }
 
 async function postCreateOrder(body: CreatePaymentOrderRequest): Promise<CreatePaymentOrderData> {
+  // 与后端支付上游 15s 超时匹配，并走 critical 队列避免被后台轮询阻塞。
   return apiClient<CreatePaymentOrderData>('/api/payment/orders', {
     method: 'POST',
     body: JSON.stringify(body),
+    queuePriority: 'critical',
+    timeoutMs: 22_000,
   });
 }
 
