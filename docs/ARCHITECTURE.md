@@ -13,8 +13,8 @@
 3. **应用包互不 import**：`frontend` / `backend` / `admin` 之间跨进程一律 HTTP。根目录 `.eslintrc.json` 拦包名与相对路径；已退场包由 `pnpm lint:legacy` 拦截。
 4. **DB 类型不进前端**：前端、运营台只消费 `shared/api/*` 契约，不接触数据库行类型。
 5. **前端不在组件里 fetch**：服务端数据统一走 `frontend/src/lib/api/` 的 React Query hooks；跨组件状态用 Zustand，局部状态用 `useState`。
-6. **生成与计费只有一个出口**：调聊天 LLM 的路径都走 `backend/src/features/generation/`（含 `settle.ts`、`sync-job.ts` 两条结算路径）。刻意例外：语音写稿（`features/voice/`，理由在 `voice-draft.ts` 与 `voice/billing.ts` 头注释）、图片广场提示词翻译与打标（`generation/image-plaza-prompt-translate.ts`、`generation/image-plaza-tagging.ts`，不碰聊天历史与聊天计费）。
-   同类单一路径由 legacy guard 拦（§7.5）：`experience.chat_history` 只由 `ConversationHistoryRepository` 读写；支付到账只由 `PaymentSettlement.settlePaidOrder` 入账；OpenRouter 用量统计只由 `generation/openrouter-metadata.ts` 读取。
+6. **生成与计费只有一个出口**：调聊天 LLM 的路径都走 `backend/src/features/generation/`（含 `billing/settle.ts`、`billing/sync-job.ts` 两条结算路径）。刻意例外：语音写稿（`features/voice/`，理由在 `voice-draft.ts` 与 `voice/billing.ts` 头注释）、图片广场提示词翻译与打标（`generation/tasks/image-plaza-prompt-translate.ts`、`generation/tasks/image-plaza-tagging.ts`，不碰聊天历史与聊天计费）。
+   同类单一路径由 legacy guard 拦（§7.5）：`experience.chat_history` 只由 `ConversationHistoryRepository` 读写；支付到账只由 `PaymentSettlement.settlePaidOrder` 入账；OpenRouter 用量统计只由 `generation/providers/openrouter-metadata.ts` 读取。
    **星尘发放只发生在数据库 `SECURITY DEFINER` RPC 内**，钱包加值与记账统一收口在 **`billing.grant_bonus_credits`**；业务判定（配置、去重、上限、通知）留在各发奖 RPC，应用层只调 RPC、不手动加减余额。CI 规则 `wallet-bonus-grant` 拦新迁移里再出现 `bonus_credits = bonus_credits + …`。充值入账是另一条已收口的路径。
 7. **`runtime_config` 只有一个读取入口**：`backend/src/platform/runtime-config.ts`（表 `app_core.runtime_config`）。模型目录、定价、平台规则模板都从这里取。
 8. **数据库按业务域 × 数据性质落位**，规则见 `docs/db/CONTRACT.md`，每张表登记在 `docs/db/registry.yaml`；新表在迁移文件头声明 `-- domain: xxx`；**跨域访问只走 RPC / repository / API**，不直接 SELECT/JOIN 另一个域的表。允许的惯例：指向根实体（`users` / `characters`）的 FK；`analytics` 只读其他域，任何域不反向读它。存量豁免（收口前不再新增同类）：
@@ -146,7 +146,7 @@ SSE 事件契约在 `shared/src/api/conversations.ts`：`start`（message id / t
 
 ### 4.5 生成与计费出口（`features/generation`）
 
-- 模型解析 `resolve-model.ts` → 定档报价与余额预检 `precheck.ts` → 上游转发 `upstream.ts`（唯一打 `/chat/completions` 的地方）→ 编排 `execute.ts`；结算 `settle.ts`（fire-and-forget）与回捞 `sync-job.ts` 共用 `apply-charge.ts`。
+- 模型解析 `resolve-model.ts` → 定档报价与余额预检 `billing/precheck.ts` → 上游转发 `upstream.ts`（唯一打 `/chat/completions` 的地方）→ 编排 `execute.ts`；结算 `billing/settle.ts`（fire-and-forget）与回捞 `billing/sync-job.ts` 共用 `billing/apply-charge.ts`。子目录按职责分为 `billing/`（预检/扣费/回捞）、`providers/`（上游传输与元数据）、`costs/`（`ops.llm_calls` 台账与成本补查）、`alerts/`（供应商余额告警）、`tasks/`（写卡润色/审核/状态栏/记忆压缩/广场翻译打标等辅助调用）。
 - **定档扣费**（`runtime_config.llm_pricing_config`），实扣走 `billing.charge_llm_usage`，幂等键 `charge_id`；报价快照与结算结果在 `billing.usage_charges`，轮次表只存 `llm_charge_id`。
 - **只为自然收尾付费**：`finish_reason='stop'` 且有可见正文才扣；空回复、截断、系统中断、上游错误、首字超时都免扣；用户主动停止按原报价结算一次。
 - VIP 折扣在受理时写进计费快照；作者在自己公开卡上聊天打 6 折（与 VIP 取更优惠者）。

@@ -13,7 +13,7 @@ import {
   type ModelCatalog,
   type PublicFreeZone,
 } from '@miniapp/shared';
-import { getCharacterCreatorOwner } from '../generation/creator-billing.js';
+import { getCharacterCreatorOwner } from '../generation/billing/creator-billing.js';
 import {
   findCandidate,
   findListedFreeModel,

@@ -24,7 +24,7 @@ import {
 import { getLlmProviderRuntimeConfig } from '../../platform/runtime-config.js';
 import { veniceFetch } from '../../platform/venice-http.js';
 import { withUpstreamTiming, type UpstreamTiming } from './upstream-timing.js';
-import { observeLlmProviderResponse } from './provider-alerts.js';
+import { observeLlmProviderResponse } from './alerts/provider-alerts.js';
 import { clientFetch } from '../../platform/observability/fetch.js';
 import { relayProviderFetch } from '../../platform/relay-provider-http.js';
 

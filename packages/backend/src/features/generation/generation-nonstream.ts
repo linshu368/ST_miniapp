@@ -2,7 +2,7 @@ import { MAX_CONVERSATION_REASONING_LENGTH } from '@miniapp/shared';
 import { revealsReasoning } from './reasoning-display.js';
 import type { ModelBillingContext } from '../../platform/model-tiers.js';
 import { SurplusLlmCallRepository } from '../../infrastructure/repositories/SurplusLlmCallRepository.js';
-import { safeSurplusIdentity } from './surplus-response-schema.js';
+import { safeSurplusIdentity } from './providers/surplus-response-schema.js';
 import {
   readExposedReasoning,
   createLeadingThinkingSplitter,

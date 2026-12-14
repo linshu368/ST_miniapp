@@ -42,7 +42,7 @@ import { applyPremiumFirst5Experiment } from '../free-zone/premium-first5-experi
 import { MiniappUserSettingsRepository } from '../../infrastructure/repositories/MiniappUserSettingsRepository.js';
 import { createLogger } from '../../lib/logger.js';
 import { VipStatusService } from '../vip/vip-status.js';
-import { resolveTextModelSelection } from './text-billing.js';
+import { resolveTextModelSelection } from './billing/text-billing.js';
 import type { ResolvedModel } from './types.js';
 import { ConversationRepositoryError } from '../../infrastructure/repositories/conversation-errors.js';
 

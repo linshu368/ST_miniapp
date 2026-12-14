@@ -9,7 +9,7 @@
 import type { LlmKeySlot } from '@miniapp/shared';
 import { boundedLabel } from '../../lib/engineering-telemetry-exporter.js';
 import { countEngineering, durationEngineering } from '../../lib/engineering-observability.js';
-import type { StreamEnd } from './call-ledger.js';
+import type { StreamEnd } from './costs/call-ledger.js';
 import { readChatRecoveryConfig } from './chat-recovery-config.js';
 import { GenerationAbortReason } from './failure-diagnostics.js';
 import { ShadowCapReached, type ShadowHooks } from './first-token-fallback.js';

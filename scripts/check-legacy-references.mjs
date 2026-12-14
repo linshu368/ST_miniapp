@@ -259,8 +259,8 @@ const RULES = [
     id: 'free-zone-calls-to-llm-calls',
     pattern: /\bfree_zone_calls\b|\brecordFreeZoneCall\b|\bsurplus-usage-export\b/g,
     message:
-      '数据库重组 6a-2c-3：文本对话每次模型调用统一记在 ops.llm_calls（generation/call-ledger.ts，lane 区分收费轮与畅聊），' +
-      '成本由 generation/call-costs.ts 补；不再写 miniapp_features.free_zone_calls、不再拉 Surplus 账单对账',
+      '数据库重组 6a-2c-3：文本对话每次模型调用统一记在 ops.llm_calls（generation/costs/call-ledger.ts，lane 区分收费轮与畅聊），' +
+      '成本由 generation/costs/call-costs.ts 补；不再写 miniapp_features.free_zone_calls、不再拉 Surplus 账单对账',
     allow: [
       'packages/shared/migrations/20261116_free_zone_calls.sql',
       'packages/shared/migrations/20261119_db_reorg_p6a2c3_call_ledger_expand.sql',
@@ -345,8 +345,8 @@ const RULES = [
       'packages/shared/src/api/model-providers.ts',
       // 图片广场非流式辅助任务：作品提示词翻译/标签分类，不生成聊天回复、不读写聊天历史，
       // 不进入用户聊天计费；调用仍归 generation/ 管理，不能豁免整个目录。
-      'packages/backend/src/features/generation/image-plaza-prompt-translate.ts',
-      'packages/backend/src/features/generation/image-plaza-tagging.ts',
+      'packages/backend/src/features/generation/tasks/image-plaza-prompt-translate.ts',
+      'packages/backend/src/features/generation/tasks/image-plaza-tagging.ts',
       // 验证同一辅助分类端点及失败降级，不是另一条运行时出口。
       'packages/backend/src/features/image-plaza/tagging.test.ts',
       // 语音写稿的 DeepSeek 端点：与聊天不同供应商、非流式、抽取任务、按次计费，
@@ -359,8 +359,8 @@ const RULES = [
     id: 'openrouter-generation-api',
     pattern: /openrouter\.ai\/api\/v1\/generation/g,
     message:
-      'OpenRouter 用量统计只由 features/generation/openrouter-metadata.ts 读取，两个消费方共用同一套字段映射',
-    allow: ['packages/backend/src/features/generation/openrouter-metadata.ts'],
+      'OpenRouter 用量统计只由 features/generation/providers/openrouter-metadata.ts 读取，两个消费方共用同一套字段映射',
+    allow: ['packages/backend/src/features/generation/providers/openrouter-metadata.ts'],
   },
   {
     id: 'payment-settlement',
@@ -389,14 +389,14 @@ const RULES = [
     id: 'llm-usage-charge',
     pattern: /\bchargeLlmUsage\b/g,
     message:
-      'LLM 定档扣费只有一个出口：features/generation/apply-charge.ts。settle / sync-job 组 command 后调 applyLlmCharge，禁止再直接 chargeLlmUsage',
+      'LLM 定档扣费只有一个出口：features/generation/billing/apply-charge.ts。settle / sync-job 组 command 后调 applyLlmCharge，禁止再直接 chargeLlmUsage',
     allow: [
-      'packages/backend/src/features/generation/apply-charge.ts',
+      'packages/backend/src/features/generation/billing/apply-charge.ts',
       'packages/backend/src/infrastructure/repositories/MiniappWalletRepository.ts',
       // Repository contract tests validate terminal archived RPC results; no runtime billing path.
       'packages/backend/src/infrastructure/repositories/MiniappWalletRepository.test.ts',
-      'packages/backend/src/features/generation/apply-charge.test.ts',
-      'packages/backend/src/features/generation/sync-job.test.ts',
+      'packages/backend/src/features/generation/billing/apply-charge.test.ts',
+      'packages/backend/src/features/generation/billing/sync-job.test.ts',
     ],
   },
   {

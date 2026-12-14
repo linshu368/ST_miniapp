@@ -1,10 +1,10 @@
 import type { StoryMemoryConfig } from '@miniapp/shared';
-import { storyMemoryRoute } from '../generation/surplus-route.js';
+import { storyMemoryRoute } from '../generation/providers/surplus-route.js';
 import {
   compressStoryMemory,
   StoryMemoryCompressError,
   type StoryMemoryCompressDiagnostics,
-} from '../generation/story-memory-compress.js';
+} from '../generation/tasks/story-memory-compress.js';
 import type { StoryMemoryPromptTemplate } from './config.js';
 import { countChars } from './text.js';
 import {

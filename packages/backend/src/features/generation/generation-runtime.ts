@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { WalletInsufficientBalanceError } from '../../infrastructure/repositories/wallet-errors.js';
 import { generationFailureFields } from './failure-diagnostics.js';
 import type { ModelBillingContext } from '../../platform/model-tiers.js';
-import { isCreatorSelfDiscount } from './creator-billing.js';
-import { checkWalletBalance, resolveBillingPlan, type BillingPlan } from './precheck.js';
+import { isCreatorSelfDiscount } from './billing/creator-billing.js';
+import { checkWalletBalance, resolveBillingPlan, type BillingPlan } from './billing/precheck.js';
 import type {
   GenerationHooks,
   GenerationLogger,
