@@ -5,13 +5,13 @@
  * 为什么需要：项目大量由 AI 读写代码，超长文件/函数会迫使每次修改都通读几百行，
  * 而 AI 又倾向于往已有大文件里追加。这里用"棘轮"方式控制：
  * - 新出现的超标文件/函数直接失败（CI 阻断）；
- * - 基线里的存量超标只提示增长，不阻断；变小后用 --update 收紧基线。
+ * - 基线里的存量超标若继续变长也直接失败（CI 阻断）；变小后用 update 收紧基线。
  *
  * 用法：
  *   node scripts/complexity-budget.mjs check     CI 门禁
  *   node scripts/complexity-budget.mjs report    定期复盘：最大文件/函数与近 60 天改动热点
  *   node scripts/complexity-budget.mjs update    只收紧基线（删除已达标项、调低已缩小项），不放宽
- *   node scripts/complexity-budget.mjs update --allow-new   例外放行当前全部超标项（需在 PR 中说明理由）
+ *   node scripts/complexity-budget.mjs update --allow-new   例外放行当前全部超标项或放宽上限（需在 PR 中说明理由）
  */
 
 import { execFileSync } from 'node:child_process';
@@ -142,22 +142,30 @@ function check() {
   const files = compare(fileSizes, baseline.files, LIMITS.fileLines);
   const fns = compare(functionSizes, baseline.functions, LIMITS.functionLines);
 
-  for (const [key, lines, allowed] of [...files.grown, ...fns.grown]) {
-    console.warn(
-      `warning: ${key} 已在基线中，但从 ${allowed} 行增长到 ${lines} 行，修改时请顺手拆分`
-    );
-  }
   const added = [
-    ...files.added.map(([key, lines]) => `  文件 ${key}: ${lines} 行（上限 ${LIMITS.fileLines}）`),
+    ...files.added.map(
+      ([key, lines]) => `  新增超标文件 ${key}: ${lines} 行（上限 ${LIMITS.fileLines}）`
+    ),
     ...fns.added.map(
-      ([key, lines]) => `  函数 ${key}: ${lines} 行（上限 ${LIMITS.functionLines}）`
+      ([key, lines]) => `  新增超标函数 ${key}: ${lines} 行（上限 ${LIMITS.functionLines}）`
     ),
   ];
-  if (added.length) {
+  const grown = [
+    ...files.grown.map(
+      ([key, lines, allowed]) =>
+        `  存量文件变长 ${key}: ${allowed} → ${lines} 行（基线上限 ${allowed}）`
+    ),
+    ...fns.grown.map(
+      ([key, lines, allowed]) =>
+        `  存量函数变长 ${key}: ${allowed} → ${lines} 行（基线上限 ${allowed}）`
+    ),
+  ];
+  if (added.length || grown.length) {
     console.error(
-      '复杂度预算未通过：出现新的超长文件/函数。请拆分；确需例外时运行 update --allow-new 并在 PR 说明理由。'
+      '复杂度预算未通过：新增超长文件/函数或存量超标文件/函数继续变长。请拆分子模块/子函数；确需例外时运行 update --allow-new 并在 PR 说明理由。'
     );
-    console.error(added.join('\n'));
+    if (added.length) console.error(added.join('\n'));
+    if (grown.length) console.error(grown.join('\n'));
     process.exit(1);
   }
   console.log(
@@ -171,7 +179,8 @@ function update(allowNew) {
   const tighten = (current, previous, limit) => {
     const next = {};
     for (const [key, lines] of Object.entries(overLimit(current, limit))) {
-      if (previous[key] !== undefined) next[key] = Math.min(previous[key], lines);
+      if (previous[key] !== undefined)
+        next[key] = allowNew ? lines : Math.min(previous[key], lines);
       else if (allowNew) next[key] = lines;
     }
     return Object.fromEntries(Object.entries(next).sort(([a], [b]) => a.localeCompare(b)));
