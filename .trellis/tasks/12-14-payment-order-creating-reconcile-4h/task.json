@@ -1,0 +1,182 @@
+{
+  "id": "payment-order-creating-reconcile-4h",
+  "name": "payment-order-creating-reconcile-4h",
+  "title": "支付链路防干扰改造与 1 分钟查单 4 小时对账",
+  "description": "新增 billing.payment_orders 的 creating 状态与 merchant_pid 列，彻底隔离建单未受理/超时尝试与商户已受理 pending 订单；改造自动对账入队触发器避免失败建单入队；调整后台自动查单为 1 分钟轮次/退避基准、总对账窗口为 4 小时，窗口到期自动收口孤儿 creating 为 failed，前端等待页查单间隔保持不变。",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": "payment",
+  "package": "backend",
+  "priority": "P1",
+  "creator": "whc",
+  "assignee": "whc",
+  "createdAt": "2026-12-14",
+  "completedAt": null,
+  "branch": "feat_web_android",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/migrations/20261214_payment_order_creating_and_4h_reconcile.sql",
+    "packages/shared/src/api/payment.ts",
+    "packages/backend/src/features/payment/usecases/RechargeUseCase.ts",
+    "packages/backend/src/features/payment/usecases/PaymentReconciliation.ts",
+    "packages/backend/src/features/payment/usecases/PaymentSettlement.ts",
+    "packages/backend/src/features/payment/usecases/PaymentCallbackReport.ts",
+    "packages/backend/src/infrastructure/repositories/MiniappPaymentOrderRepository.ts",
+    "packages/backend/src/infrastructure/payment/EpayPaymentGateway.ts",
+    "packages/backend/src/routes/payment.ts",
+    "packages/frontend/src/lib/utils/payment.ts",
+    "packages/frontend/src/app/(main)/profile/orders/page.tsx",
+    "docs/db/registry.yaml",
+    "docs/architecture/payment.md"
+  ],
+  "notes": "已完成 Railway 生产支付服务变量引用同步；历史 2026-12-12 12:45 CST 切网关前旧单由运维在 Supabase SQL Editor 执行手工关单 SQL。",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": ["backend.business.wallet-payment"]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/profile/orders", "/profile/recharge"],
+      "apis": [
+        "POST /api/payment/orders",
+        "GET /api/payment/orders",
+        "GET /api/payment/orders/:id"
+      ],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 2500
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 2500
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 3000
+      },
+      "measurement": {
+        "source": "Railway Pino HTTP 终态 duration_ms（POST/GET /api/payment/orders*）与 payment.reconciliation 汇总日志耗时，配合前端页面观测",
+        "window": "发布前 7 天同口径基线；发布后 24 小时及 7 天（满 100 笔支付单后复核）"
+      },
+      "notes": "本会话未采集生产 Grafana P95 基线，按规范填 null（不补零、不推测）。本次不增加建单额外网络往返（acceptGatewayOrder 复用原 attachProviderTransaction 单次 UPDATE，仅在罕见超时分支增加 1 次 RPC 入队），GET /api/payment/orders 过滤 creating 不改变查询复杂度，后台查单轮次由 30s 放宽至 60s、窗口由 8h 收紧至 4h，反而降低数据库与上游负载。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "POST /api/payment/orders 建单状态从 creating 推进至 pending 或 failed，以及超时未知结果入队对账",
+        "stminiapp-payment-reconcile-cron 与 stminiapp-payment-cron 1 分钟查单轮次、4 小时对账窗口、merchant_pid 隔离及 creating 自动收敛",
+        "PaymentSettlement 对 creating/pending/expired 订单的幂等入账与状态推进",
+        "GET /api/payment/orders 过滤未受理 creating 订单"
+      ],
+      "integration_points": [
+        "复用 platform/observability/http.ts 的 HTTP 终态日志记录 POST/GET /api/payment/orders*",
+        "复用 features/payment/usecases/PaymentOperationEvents.ts（observation.emit + ops.payment_events）记录建单、查单、结算与对账操作事件",
+        "复用 features/payment/usecases/PaymentReconciliation.ts 的 observation.observe('payment.reconciliation') 与 payment.reconciliation.summary 汇总日志",
+        "复用 scripts/reconcile-payment-orders.ts 与 scripts/expire-payment-orders.ts 的 runObservedJob 与 observeBackgroundRun"
+      ],
+      "events": [
+        {
+          "event": "operation.terminal",
+          "operation": "http.request",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "interrupted"],
+          "fields": [
+            "http_status",
+            "public_error_code",
+            "duration_ms",
+            "request_id",
+            "trace_id",
+            "span_id"
+          ]
+        },
+        {
+          "event": "recharge.order.create",
+          "operation": "payment.order_creation",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "failed"],
+          "fields": [
+            "userId",
+            "orderId",
+            "planId",
+            "productType",
+            "paymentType",
+            "providerTransactionId",
+            "durationMs"
+          ]
+        },
+        {
+          "event": "payment.reconciliation.summary",
+          "operation": "payment.reconciliation",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "degraded", "failed", "skipped"],
+          "fields": [
+            "trigger",
+            "checkedCount",
+            "settledCount",
+            "closedCount",
+            "unpaidCount",
+            "failedCount",
+            "stoppedCount",
+            "skippedCount"
+          ]
+        },
+        {
+          "event": "payment.settle.completed",
+          "operation": "payment.settlement",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed"],
+          "fields": [
+            "orderId",
+            "userId",
+            "source",
+            "productType",
+            "amountCents",
+            "fulfillmentApplied",
+            "durationMs"
+          ]
+        }
+      ],
+      "failure_paths": [
+        "网关明确拒单：记录 payment.gateway.create_failed 与 gateway_create failed 事件，订单 creating -> failed 且不进入对账队列",
+        "网关超时/500/网络异常（outcomeUnknown=true）：保持 creating 并调用 enqueueReconciliation 入队，若入队失败记录 payment.reconcile.enqueue_failed 告警日志但不掩盖原网关错误",
+        "建单成功但持久化平台单号与 pending 状态失败：记录 payment.provider_ref.persist_failed 并保留 creating + 入队对账，允许后续回调或查单恢复",
+        "对账查单上游失败/超时：记录 degraded/warn 并退避重试，绝不误关有效订单；超过 4 小时窗口的无平台单号 creating 订单在领取清理时自动收口为 failed"
+      ],
+      "correlation": "HTTP 路由复用请求 ALS request_id/trace_id 并携带 orderId；后台对账循环每轮复用 runObservedJob('payment_reconciliation') 独立根上下文，通过脱敏后的 business_key=paymentOrderLogKey(orderId) 关联单笔事件",
+      "redaction": "严禁记录 TTZF_APP_KEY、完整查单 URL、原始上游 msg 或用户敏感信息；merchant_pid 仅落库与 DB 过滤使用，不在公开错误或高基数标签中泄露密钥；原始错误一律以 { err } 安全投影",
+      "alerting": "沿用既有 PaymentAlertRules v4 规则，不新增飞书告警规则；失败建单不再进入对账队列可减少无意义查单失败告警噪声",
+      "verification": [
+        "pnpm --filter @miniapp/shared test",
+        "pnpm --filter @miniapp/backend test",
+        "pnpm lint:backend-logging",
+        "pnpm lint:complexity",
+        "pnpm -r typecheck"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": ["profile_orders"],
+      "affected_features": ["payment.checkout"],
+      "identity_constraints": "沿用既有支付身份约束（TG 与 Web 登录用户均可下单并查看我的订单）；creating 为内部建单中间态，各端订单列表均不暴露 creating 尝试行，前端等待页轮询间隔保持原处理不变",
+      "notes": "已与用户确认新增 creating 状态、保持原有前端查单间隔处理，各活跃端行为完全一致无端差异。"
+    }
+  }
+}

@@ -85,6 +85,7 @@ export function buildPaymentCallbackReport(
   range: ReportDayRange
 ): PaymentCallbackReport {
   const statusCounts: Record<PaymentOrderStatus, number> = {
+    creating: 0,
     pending: 0,
     completed: 0,
     expired: 0,
@@ -93,8 +94,10 @@ export function buildPaymentCallbackReport(
   for (const row of rows) {
     statusCounts[row.status] += 1;
   }
+  // creating 属于未确认建单的内部尝试态，不计入当天商户受理建单基数。
+  const acceptedRows = rows.filter((row) => row.status !== 'creating');
 
-  const completed = rows.filter((row) => row.status === 'completed');
+  const completed = acceptedRows.filter((row) => row.status === 'completed');
   const buckets = new Map<string, ReportOrderRow[]>();
   for (const row of completed) {
     const key = row.settled_by ?? UNKNOWN_SETTLEMENT_SOURCE;
@@ -114,9 +117,9 @@ export function buildPaymentCallbackReport(
 
   return {
     range,
-    createdOrders: rows.length,
+    createdOrders: acceptedRows.length,
     completedOrders: completed.length,
-    completionRate: ratio(completed.length, rows.length),
+    completionRate: ratio(completed.length, acceptedRows.length),
     completedAmountCents: completed.reduce((total, row) => total + row.amount_cents, 0),
     statusCounts,
     sources,

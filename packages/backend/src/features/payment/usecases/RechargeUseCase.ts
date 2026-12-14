@@ -34,7 +34,8 @@ import {
 type RechargeOrders = Pick<
   MiniappPaymentOrderRepository,
   'create' | 'markFailed' | 'attachProviderTransaction' | 'findByIdForUser'
->;
+> &
+  Partial<Pick<MiniappPaymentOrderRepository, 'acceptGatewayOrder' | 'enqueueReconciliation'>>;
 
 export class RechargeUseCase {
   private readonly events: PaymentEventRecorder | undefined;
@@ -71,6 +72,9 @@ export class RechargeUseCase {
     const row = await this.orders.create({
       id: orderId,
       user_id: input.userId,
+      // 先以 creating 预占单号，仅在网关受理成功并回填平台单号后才进入 pending，避免失败建单污染待付口径。
+      status: 'creating',
+      ...(this.gateway.merchantPid ? { merchant_pid: this.gateway.merchantPid } : {}),
       payment_type: input.paymentType,
       amount_cents: product.amount_cents,
       credits_amount: product.credits_amount,
@@ -128,20 +132,7 @@ export class RechargeUseCase {
     }
 
     // Persist before exposing checkout; unknown persistence outcomes remain recoverable by merchant ID.
-    let attached = false;
-    try {
-      attached = await this.orders.attachProviderTransaction(orderId, result.providerTransactionId);
-    } catch (error) {
-      log.sys.error(
-        { event: 'payment.provider_ref.persist_failed', orderId, err: error },
-        '记录支付平台单号失败'
-      );
-    }
-    if (!attached) {
-      await this.failOrder(row, log, gatewayStartedAt, 'provider_ref_persist_failed', true);
-      throw new CheckoutError('PAYMENT_CREATE_UNKNOWN', '支付结果暂未确认，请先查看订单记录');
-    }
-
+    await this.acceptOrThrow(row, result.providerTransactionId, log, gatewayStartedAt);
     recordPaymentOperationEvent(this.events, log, {
       event_key: `gateway_create:${row.id}`,
       order_id: row.id,
@@ -156,9 +147,36 @@ export class RechargeUseCase {
     });
 
     return {
-      order: toPaymentOrder({ ...row, provider_transaction_id: result.providerTransactionId }),
+      order: toPaymentOrder({
+        ...row,
+        status: 'pending',
+        provider_transaction_id: result.providerTransactionId,
+      }),
       pay_url: result.paymentUrl,
     };
+  }
+
+  private async acceptOrThrow(
+    row: MiniappPaymentOrderRow,
+    providerTransactionId: string,
+    log: SettlementLogger,
+    gatewayStartedAt: number
+  ): Promise<void> {
+    let attached = false;
+    try {
+      attached = this.orders.acceptGatewayOrder
+        ? await this.orders.acceptGatewayOrder(row.id, providerTransactionId)
+        : await this.orders.attachProviderTransaction(row.id, providerTransactionId);
+    } catch (error) {
+      log.sys.error(
+        { event: 'payment.provider_ref.persist_failed', orderId: row.id, err: error },
+        '记录支付平台单号失败'
+      );
+    }
+    if (!attached) {
+      await this.failOrder(row, log, gatewayStartedAt, 'provider_ref_persist_failed', true);
+      throw new CheckoutError('PAYMENT_CREATE_UNKNOWN', '支付结果暂未确认，请先查看订单记录');
+    }
   }
 
   async getOrderForUser(orderId: string, userId: string): Promise<PaymentOrder | null> {
@@ -173,7 +191,19 @@ export class RechargeUseCase {
     errorClass: PaymentGatewayErrorClass | 'provider_ref_persist_failed',
     outcomeUnknown = false
   ): Promise<void> {
-    if (!outcomeUnknown) await this.orders.markFailed(row.id);
+    if (!outcomeUnknown) {
+      await this.orders.markFailed(row.id);
+    } else if (this.orders.enqueueReconciliation) {
+      // 超时/500/写库异常时订单停在 creating，不会触发 pending 自动入队，须显式入队以便 4 小时窗口内查回或自动收口。
+      try {
+        await this.orders.enqueueReconciliation(row.id);
+      } catch (err) {
+        log.sys.error(
+          { event: 'payment.reconcile.enqueue_failed', orderId: row.id, err },
+          '未知建单结果加入对账队列失败'
+        );
+      }
+    }
     recordPaymentOperationEvent(this.events, log, {
       event_key: `gateway_create:${row.id}`,
       order_id: row.id,

@@ -125,6 +125,7 @@ export function mapLlmSpendingRow(row: {
     reply_outcome: readReplyOutcome(metadata),
     status_label: formatSpendingStatus(row.status, metadata),
     created_at: row.created_at,
+    direction: 'debit',
   };
   const mainDelta = readOptionalNumber(metadata.main_delta);
   const bonusDelta = readOptionalNumber(metadata.bonus_delta);
@@ -161,6 +162,7 @@ export function mapLlmRefundSpendingRow(row: {
     bonus_delta: toNumber(row.bonus_delta),
     ...(refundOf ? { refund_of: refundOf } : {}),
     source_label: '原路退款',
+    direction: 'credit',
   };
 }
 
