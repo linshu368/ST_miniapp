@@ -10,6 +10,8 @@
 
 **支付通道**：运营配置 `miniapp_payment_plans.payment_channels` 的支付宝、微信可以同时关闭（用于停新单）。全关后充值页和 VIP 页不提供支付方式，创建订单被拒绝，已有订单查询不变。数据库校验在 `admin.validate_payment_plans_config`，应用校验在 shared `PaymentChannelsConfigSchema`。
 
+**支付中转页服务端解包桥接**：`POST /api/payment/orders` 建单后，后端在 `PaymentCheckoutBridge` 中对白名单上游（默认 `payment.kyren.io` 与 `TTZF_BASE_URL` host，可通过 `PAYMENT_BRIDGE_UPSTREAM_HOSTS` 扩展）执行有界超时解包：支付宝提取已签名 `payInfoStr` 表单（仅放行 `.alipay.com`/`.alipayplus.com`/`.antom.com`/`onlinepay.jkopay.com`）并由服务端尝试二次 POST 获取 `302` 后的官方 WAP 链接以生成 `alipays://` 直唤深链（失败则回退自动 POST 表单），微信经 `wechat-h5` 与带 `Referer` 的 `wx.tenpay.com/cgi-bin/mmpayweb-bin/checkmweb` 提取 `weixin://wap/pay?...` 深链，并缓存为 192-bit 短效 token，由 `GET /api/payment/bridge/:token`（前端 `next.config.mjs` 同时提供 `/pay-bridge/:token` 转发）渲染零外部依赖桥接页。`PAYMENT_BRIDGE_ENABLED` 默认开启（设为 `false` 可一键回退直连），`PAYMENT_BRIDGE_BASE_URL` 未配置时自动复用 `PAYMENT_RETURN_URL` 同源。任何解包失败或超时自动无损降级回原始 `pay_url`，不影响建单或入账。
+
 ## 对账、过期与探测
 
 **后台对账调度**：`claim_payment_reconcile_jobs` 保持原签名、SKIP LOCKED 和指数退避，在 DB 层夹紧创建后 8 小时窗口，并过滤 `unpaid_confirmations >= 3`。`record_payment_reconcile_unpaid(order_id,claimed_at)` 用订单/任务行锁、当前领取 CAS 和 `last_unpaid_claim_at` 防重；仅到期后的明确 unpaid 增加计数，资金事实不在任务表中。`ops.payment_events` 仅供一次有界历史回填和既有告警，产品请求不读取。自动停查不封锁验签回调或用户主动查单；已确认付款的在途结算继续完成。后台可恢复外呼失败仍记录 failed，仅日志显式 warn；严重故障保持 error。
