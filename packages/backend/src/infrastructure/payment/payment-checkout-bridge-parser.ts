@@ -8,12 +8,17 @@ export const WECHAT_CHECKMWEB_HOST = 'wx.tenpay.com';
 const WECHAT_CHECKMWEB_PATH = '/cgi-bin/mmpayweb-bin/checkmweb';
 const WECHAT_DEEPLINK_PREFIX = 'weixin://wap/pay?';
 
-export function resolveBridgeBaseUrl(configuredBaseUrl: string, returnUrl: string): string | null {
+export function resolveBridgeBaseUrl(
+  configuredBaseUrl: string,
+  notifyUrl: string,
+  returnUrl = ''
+): string | null {
   const explicit = httpsPaymentUrl(configuredBaseUrl);
   if (explicit && !explicit.search && !explicit.hash) {
     return explicit.toString().replace(/\/+$/, '');
   }
-  const fallback = httpsPaymentUrl(returnUrl);
+  // 优先从 notifyUrl 推导：notifyUrl 必然是后端自身域名，避免 returnUrl 指向前端时推导成 404。
+  const fallback = httpsPaymentUrl(notifyUrl) ?? httpsPaymentUrl(returnUrl);
   if (!fallback) return null;
   return `${fallback.origin}/api/payment/bridge`;
 }
