@@ -249,7 +249,7 @@ describe('PaymentCheckoutBridge', () => {
     expect(prepared.prepared).toBe(true);
     if (!prepared.prepared) return;
     expect(prepared.url).toMatch(
-      /^https:\/\/api\.stmini\.new\.tg\/api\/payment\/bridge\/[A-Za-z0-9_-]{32}$/
+      /^https:\/\/api\.stmini\.new\.tg\/api\/payment\/bridge\/[A-Za-z0-9_-]{32,1024}$/
     );
 
     const resolved = await bridge.resolveToken(prepared.token);
@@ -260,6 +260,69 @@ describe('PaymentCheckoutBridge', () => {
     expect(onSettled).toHaveBeenCalledWith(
       expect.objectContaining({ bridged: true, kind: 'wechat_deeplink' })
     );
+  });
+
+  it('resolves stateless encrypted token across separate backend instances without 410', async () => {
+    let now = 1_700_000_000_000;
+    const sharedSecret = 'shared-test-app-key';
+    const bridgeA = new PaymentCheckoutBridge({
+      enabled: true,
+      baseUrl: 'https://api.stmini.new.tg/api/payment/bridge',
+      secret: sharedSecret,
+      notifyUrl: 'https://api.stmini.new.tg/api/payment/notify/ttzf',
+      returnUrl: '',
+      epayBaseUrl: 'https://ttzf8.com/api',
+      upstreamHosts: ['payment.kyren.io'],
+      fetchUpstream: vi.fn<typeof fetch>().mockResolvedValue(htmlResponse(WECHAT_SAMPLE_HTML)),
+      fetchWechat: vi.fn<typeof fetch>().mockResolvedValue(htmlResponse(CHECKMWEB_SUCCESS_HTML)),
+      now: () => now,
+    });
+
+    const prepared = bridgeA.preparePaymentUrl({
+      orderId: 'EP' + '2'.repeat(30),
+      paymentType: 'wxpay',
+      payUrl: 'https://payment.kyren.io/epay/redirect/order_cross_instance/wechat-h5',
+      amountCents: 1580,
+    });
+    expect(prepared.prepared).toBe(true);
+    if (!prepared.prepared) return;
+    expect(prepared.token.startsWith('t1_')).toBe(true);
+    expect(prepared.url.length).toBeLessThan(400);
+
+    // 模拟请求落到另一台空内存的实例（如 api.stmini.new.tg 或多副本实例 B）
+    const bridgeB = new PaymentCheckoutBridge({
+      enabled: true,
+      baseUrl: 'https://api.stmini.new.tg/api/payment/bridge',
+      secret: sharedSecret,
+      notifyUrl: 'https://api.stmini.new.tg/api/payment/notify/ttzf',
+      returnUrl: '',
+      epayBaseUrl: 'https://ttzf8.com/api',
+      upstreamHosts: ['payment.kyren.io'],
+      fetchUpstream: vi.fn<typeof fetch>().mockResolvedValue(htmlResponse(WECHAT_SAMPLE_HTML)),
+      fetchWechat: vi.fn<typeof fetch>().mockResolvedValue(htmlResponse(CHECKMWEB_SUCCESS_HTML)),
+      now: () => now,
+    });
+
+    const resolved = await bridgeB.resolveToken(prepared.token);
+    expect(resolved?.status).toBe('ready');
+    if (resolved?.status === 'ready') {
+      expect(resolved.payload.kind).toBe('wechat_deeplink');
+    }
+
+    // 篡改密文或过期均拒绝返回 null (410)
+    expect(await bridgeB.resolveToken(`${prepared.token.slice(0, -2)}AA`)).toBeNull();
+    now += 20 * 60 * 1_000;
+    const bridgeC = new PaymentCheckoutBridge({
+      enabled: true,
+      baseUrl: 'https://api.stmini.new.tg/api/payment/bridge',
+      secret: sharedSecret,
+      notifyUrl: 'https://api.stmini.new.tg/api/payment/notify/ttzf',
+      returnUrl: '',
+      epayBaseUrl: 'https://ttzf8.com/api',
+      upstreamHosts: ['payment.kyren.io'],
+      now: () => now,
+    });
+    expect(await bridgeC.resolveToken(prepared.token)).toBeNull();
   });
 
   it('expires stored tokens after TTL and renders expired page', () => {
