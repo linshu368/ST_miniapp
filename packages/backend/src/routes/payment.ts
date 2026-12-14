@@ -136,25 +136,21 @@ function registerCreate(
     const log = requestLogger(request.log, 'payment');
     const startedAt = Date.now();
     try {
-      const [dbUser, plansConfig] = await Promise.all([
+      const [dbUser, plansConfig, vipStrategy] = await Promise.all([
         getOrCreateDbUserRecord(request.user),
         getPaymentPlansConfig(),
+        readVipStrategy(),
       ]);
       const channelEnabled =
         body.payment_type === 'alipay'
           ? plansConfig.paymentChannels.alipay_enabled
           : plansConfig.paymentChannels.wxpay_enabled;
       if (!channelEnabled) {
-        return reply
-          .status(400)
-          .send(
-            fail(
-              'PAYMENT_CHANNEL_DISABLED',
-              body.payment_type === 'wxpay'
-                ? '当前暂不支持微信支付，请使用支付宝'
-                : '当前支付方式暂不可用，请更换支付方式'
-            )
-          );
+        const msg =
+          body.payment_type === 'wxpay'
+            ? '当前暂不支持微信支付，请使用支付宝'
+            : '当前支付方式暂不可用，请更换支付方式';
+        return reply.status(400).send(fail('PAYMENT_CHANNEL_DISABLED', msg));
       }
       let checkout = recharge;
       if (isProductSessionUser(request.user)) {
@@ -175,6 +171,8 @@ function registerCreate(
         paymentType: body.payment_type,
         log,
         clientIp: paymentClientIp(request),
+        preloadedPlans: plansConfig.plans,
+        preloadedVipStrategy: vipStrategy,
         resolveExtraPlan: async (planId) => {
           if (!isFirstRechargePlanId(planId)) return undefined;
           const offer = await resolveFirstRechargeOffer({
@@ -334,9 +332,13 @@ function registerBridgePage(
     if (resolved.status === 'fallback') {
       return reply.redirect(resolved.fallbackUrl, 302);
     }
+    const ttlMs = resolved.payload.kind === 'wechat_deeplink' ? 10 * 60 * 1_000 : 15 * 60 * 1_000;
+    const isRevisit = Date.now() - (resolved.payload.expiresAt - ttlMs) > 5_000;
     const [returnCtx, existingOrder] = await Promise.all([
       buildBridgeReturnContext(resolved.payload, token),
-      orders.findById(resolved.payload.orderId).catch(() => null),
+      isRevisit
+        ? orders.findById(resolved.payload.orderId).catch(() => null)
+        : Promise.resolve(null),
     ]);
     const alreadyPaid = existingOrder?.status === 'completed';
     if (alreadyPaid && returnCtx.returnSurface === 'web' && returnCtx.returnUrl) {

@@ -17,11 +17,19 @@ export function telegramReturnTargets(input: {
   botUsername: string;
   shortName: string;
   orderId: string | null;
-}): { webUrl: string } {
+}): { webUrl: string; appUrl: string } {
   const start = paymentReturnStartParam(input.orderId);
   const webUrl = new URL(`https://t.me/${input.botUsername}/${input.shortName}`);
   webUrl.searchParams.set('startapp', start);
-  return { webUrl: webUrl.toString() };
+  const appQuery = new URLSearchParams({
+    domain: input.botUsername,
+    appname: input.shortName,
+    startapp: start,
+  });
+  return {
+    webUrl: webUrl.toString(),
+    appUrl: `tg://resolve?${appQuery.toString()}`,
+  };
 }
 
 /** 系统浏览器打开的回跳地址。不要把 t.me 交给支付宝或微信内置浏览器。 */
@@ -59,17 +67,27 @@ export function renderWalletHandoffPage(input: {
   });
 }
 
-export function renderTelegramLaunchPage(targets: { webUrl: string; paid?: boolean }): string {
+/**
+ * 外部系统浏览器回跳页：优先使用 tg:// 直唤官方 Telegram，避免把用户带去 t.me 网页卡死；
+ * 同时提供复制 https://t.me 链接与清晰提示，兼容第三方 Telegram 客户端直接切回查看。
+ */
+export function renderTelegramLaunchPage(targets: {
+  webUrl: string;
+  appUrl?: string;
+  paid?: boolean;
+}): string {
+  const launchHref = targets.appUrl || targets.webUrl;
   return renderReturnPage({
     badge: targets.paid ? '✓ 支付成功' : undefined,
     title: targets.paid ? '支付成功，已到账' : '返回 Telegram',
     body: targets.paid
-      ? '星尘/会员已确认到账！请点击下方按钮返回 Telegram 查看。'
-      : '支付已经提交。请点击下方按钮返回 Telegram，在订单页查看结果。',
-    primaryLabel: '点击返回 Telegram',
-    primaryHref: targets.webUrl,
-    extraButtons: `<p class="sub" id="feedback">如点击后未自动跳转（或使用第三方 Telegram 客户端），请直接手动切换回 Telegram 查看。</p>`,
-    script: telegramOpenScript(),
+      ? '星尘/会员已确认到账！请点击下方按钮返回 Telegram，或直接从后台切回 Telegram 查看。'
+      : '支付已经提交。请点击下方按钮返回 Telegram，或直接从后台切回 Telegram 查看结果。',
+    primaryLabel: '打开 Telegram App',
+    primaryHref: launchHref,
+    extraButtons: `<button id="copy-btn" type="button" class="btn secondary" data-copy="${escapeHtml(targets.webUrl)}">复制返回链接</button>
+  <p class="sub" id="feedback">如提示无法打开（常见于第三方 Telegram 客户端或未安装官方版），直接手动切回 Telegram 即可，星尘已到账无需重复支付。</p>`,
+    script: telegramOpenScript(targets.webUrl),
   });
 }
 
@@ -240,38 +258,66 @@ function webOpenScript(): string {
 })();`;
 }
 
-function telegramOpenScript(): string {
-  // 链接只从页面上的 https 地址读取，不把订单号拼进脚本。
-  // iOS Safari 下 JS location.replace('https://t.me/...') 不会触发 Universal Link，反而打开 t.me 网页并弹出「网址无效」；
-  // 因此 iOS 保留给用户直接点击 <a href="https://t.me/...">，由系统原生 Universal Link 唤起 Telegram。
+function telegramOpenScript(webFallbackUrl: string): string {
+  const safeWebUrl = JSON.stringify(webFallbackUrl).replaceAll('<', '\\u003c');
+  // iOS Safari 下不自动 JS 跳转 tg:// 或 https://t.me（前者未注册时直接弹报错、后者绕过 Universal Link 落入 t.me 网页）；
+  // 由用户手势点击打开，并在点击后未离开当前页时给出第三方客户端切回提示与一键复制。
   return `(function () {
   var open = document.getElementById('open');
+  var copyBtn = document.getElementById('copy-btn');
+  var feedback = document.getElementById('feedback');
+  var webUrl = ${safeWebUrl};
+  function setFeedback(msg) { if (feedback) feedback.textContent = msg; }
+  function fallbackCopy(text) {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      setFeedback(ok ? '链接已复制，请直接切回 Telegram 查看。' : '请直接从手机后台切回 Telegram 查看最新余额。');
+    } catch (e) {
+      setFeedback('请直接从手机后台切回 Telegram 查看最新余额。');
+    }
+  }
+  if (copyBtn) {
+    copyBtn.addEventListener('click', function () {
+      var target = copyBtn.getAttribute('data-copy') || webUrl;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(target).then(function () {
+          setFeedback('链接已复制，请直接切回 Telegram 查看。');
+        }, function () { fallbackCopy(target); });
+        return;
+      }
+      fallbackCopy(target);
+    });
+  }
   if (!open) return;
-  var url = open.href;
+  open.addEventListener('click', function () {
+    setTimeout(function () {
+      if (document.visibilityState === 'visible') {
+        setFeedback('未能自动唤起官方 Telegram，请直接从手机后台切回您正在使用的 Telegram 客户端查看，星尘已到账。');
+      }
+    }, 1200);
+  });
   var ua = navigator.userAgent || '';
   var alipay = /AlipayClient|AliApp\\(AP/i.test(ua);
   var wechat = /MicroMessenger/i.test(ua);
   var isIOS = /iPhone|iPad|iPod/i.test(ua);
-  function openAlipay() {
-    if (!(window.AlipayJSBridge && AlipayJSBridge.call)) return false;
-    AlipayJSBridge.call('openInBrowser', { url: url }, function () {});
-    return true;
-  }
-  function openWechat() {
-    if (!(window.WeixinJSBridge && WeixinJSBridge.invoke)) return false;
-    WeixinJSBridge.invoke('openUrlByExtBrowser', { url: url }, function () {});
-    return true;
-  }
   if (alipay) {
-    if (!openAlipay()) document.addEventListener('AlipayJSBridgeReady', openAlipay, false);
+    if (window.AlipayJSBridge && AlipayJSBridge.call) AlipayJSBridge.call('openInBrowser', { url: webUrl }, function () {});
     return;
   }
   if (wechat) {
-    if (!openWechat()) document.addEventListener('WeixinJSBridgeReady', openWechat, false);
+    if (window.WeixinJSBridge && WeixinJSBridge.invoke) WeixinJSBridge.invoke('openUrlByExtBrowser', { url: webUrl }, function () {});
     return;
   }
   if (isIOS) return;
-  top.location.replace(url);
+  window.location.href = open.href;
 })();`;
 }
 
