@@ -2,7 +2,7 @@
 
 import { lazy, Suspense, useEffect } from 'react';
 import { usePathname } from 'next/navigation';
-import { useIsGuest } from '@/lib/auth/session';
+import { useIsGuest, useProductAuth } from '@/lib/auth/session';
 import { useChatPureModeStore } from '@/stores/chat-pure-mode-store';
 import { usePlayerAssistantStore } from '@/stores/player-assistant-store';
 import { resolvePlayerAssistantPage } from './route-scope';
@@ -23,10 +23,16 @@ const PlayerAssistantDrawer = lazy(() =>
 export function PlayerAssistantHost() {
   const pathname = usePathname();
   const guest = useIsGuest();
+  const session = useProductAuth((s) => s.session);
   const open = usePlayerAssistantStore((s) => s.open);
   const setOpen = usePlayerAssistantStore((s) => s.setOpen);
   const fabHidden = usePlayerAssistantStore((s) => s.fabHidden);
+  const hydrateForCurrentAccount = usePlayerAssistantStore((s) => s.hydrateForCurrentAccount);
   const pureEnabled = useChatPureModeStore((s) => s.enabled);
+
+  useEffect(() => {
+    if (!guest) hydrateForCurrentAccount();
+  }, [guest, session, hydrateForCurrentAccount]);
 
   const route = guest ? null : resolvePlayerAssistantPage(pathname);
 

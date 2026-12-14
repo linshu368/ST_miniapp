@@ -21,6 +21,7 @@ import {
   handoffPlayerAssistantToSupport,
   resetPlayerAssistantHandoffStateForTest,
 } from './handoff.js';
+import { formatPlayerAssistantSessionTimeline } from './prompt.js';
 
 function makeRounds(rounds: number): PlayerAssistantChatMessage[] {
   const result: PlayerAssistantChatMessage[] = [];
@@ -177,5 +178,24 @@ describe('player-assistant human support handoff', () => {
         },
       })
     ).rejects.toBeInstanceOf(PlayerAssistantHandoffError);
+  });
+
+  it('formats session timeline to highlight prolonged unsolved issues and demote multi-day history', () => {
+    const timeline = formatPlayerAssistantSessionTimeline({
+      messages: [
+        ...makeRounds(4),
+        { role: 'user', content: '按你说的改了还是复读，已经试了十多分钟了' },
+      ],
+      stageDurationMinutes: 14,
+      earlierHistory: [
+        { role: 'user', content: '签到星尘在哪里看？', ageMinutes: 3 * 24 * 60 },
+        { role: 'assistant', content: '在底部我的页面查看。', ageMinutes: 3 * 24 * 60 },
+      ],
+    });
+
+    expect(timeline).toContain('连续追问约 14 分钟');
+    expect(timeline).toContain('不要重复前文已建议过但未见效的步骤');
+    expect(timeline).toContain('[3天前] 玩家：签到星尘在哪里看？');
+    expect(timeline).toContain('仅供轻量背景参考');
   });
 });
