@@ -177,6 +177,15 @@ export const config = {
       appId: process.env.TTZF_APP_ID?.trim() || '',
       appKey: process.env.TTZF_APP_KEY?.trim() || '',
     },
+    // 服务端解包第三方香港中转页并通过自有域名桥接，避免跨区网络打不开原站。
+    bridge: {
+      enabled: process.env.PAYMENT_BRIDGE_ENABLED !== 'false',
+      baseUrl: process.env.PAYMENT_BRIDGE_BASE_URL?.trim() || '',
+      upstreamHosts: (process.env.PAYMENT_BRIDGE_UPSTREAM_HOSTS || 'payment.kyren.io')
+        .split(',')
+        .map((host) => host.trim().toLowerCase())
+        .filter(Boolean),
+    },
   },
 
   // 独立 Cron 才消费这些参数；不改变用户建单或支付恢复开关。

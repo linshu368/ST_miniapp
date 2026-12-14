@@ -46,8 +46,17 @@ const nextConfig = {
   // Return the existing static document; Providers captures query/hash before URL canonicalization.
   async rewrites() {
     // beforeFiles keeps matching: use mutually exclusive cookie conditions.
+    const apiOrigin = publicApiUrl ? publicApiUrl.replace(/\/+$/, '') : '';
     return {
       beforeFiles: [
+        ...(apiOrigin
+          ? [
+              {
+                source: '/pay-bridge/:token',
+                destination: `${apiOrigin}/api/payment/bridge/:token`,
+              },
+            ]
+          : []),
         {
           source: '/',
           has: [{ type: 'cookie', key: 'st_landing', value: 'chats' }],

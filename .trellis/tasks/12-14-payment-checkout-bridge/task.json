@@ -1,0 +1,127 @@
+{
+  "id": "payment-checkout-bridge",
+  "name": "payment-checkout-bridge",
+  "title": "支付中转页服务端解包与自有域名桥接",
+  "description": "在后端建单后对第三方香港支付中转页（payment.kyren.io）执行服务端解包，提取支付宝官方表单与微信 weixin://wap/pay 深链，通过自有域名极简桥接页拉起支付，解决不同区域网络打不开香港中转页的问题；客户端业务代码与第三方平台零改动，异常时无损降级回原始 pay_url。",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": "payment",
+  "package": "backend",
+  "priority": "P1",
+  "creator": "cline",
+  "assignee": "cline",
+  "createdAt": "2026-12-14",
+  "completedAt": null,
+  "branch": "feat_web_android",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": ["backend.business.wallet-payment"]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/profile/recharge", "/vip"],
+      "apis": ["POST /api/payment/orders", "GET /api/payment/bridge/:token"],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 3000
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 3000
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 4000
+      },
+      "measurement": {
+        "source": "Railway Pino HTTP 终态 duration_ms（POST /api/payment/orders 与 GET /api/payment/bridge/:token）及 payment.bridge.wrapped/fallback 的 durationMs，配合 Faro 页面指标",
+        "window": "发布前 7 天同口径基线；发布后首 24 小时与 7 天，样本达 200 笔建单再评估"
+      },
+      "notes": "本会话未连接生产 Grafana，基线填 null（不补零、不推测）。POST /api/payment/orders 新增 1-2 次服务端有界超时解包请求（支付宝单跳 <=4s、微信双跳 <=7s），超时立即降级回原始 pay_url；GET /api/payment/bridge/:token 纯内存查表并输出零外部依赖静态 HTML（<5KB），响应目标 <100ms，显著缩短受限网络用户从点击支付到唤起支付宝/微信的端到端耗时。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "POST /api/payment/orders 建单后支付链接服务端解包与桥接包装",
+        "GET /api/payment/bridge/:token 自有域名支付桥接托管页渲染"
+      ],
+      "integration_points": [
+        "复用 platform/observability/http.ts 的 HTTP 终态日志记录 POST /api/payment/orders 与 GET /api/payment/bridge/:token",
+        "infrastructure/payment/payment-checkout-bridge.ts 通过 clientFetch('payment.bridge', 'kyren') 与 clientFetch('payment.bridge', 'wechat') 接入统一出口观测",
+        "routes/payment.ts 复用 requestLogger(request.log, 'payment') 记录 payment.bridge.wrapped 与 payment.bridge.fallback 摘要事件"
+      ],
+      "events": [
+        {
+          "event": "operation.terminal",
+          "operation": "http.request",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "interrupted"],
+          "fields": [
+            "http_status",
+            "public_error_code",
+            "duration_ms",
+            "request_id",
+            "trace_id",
+            "span_id"
+          ]
+        },
+        {
+          "event": "payment.bridge.wrapped",
+          "operation": "payment.bridge.unwrap",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": ["orderId", "paymentType", "bridgeKind", "targetHost", "durationMs"]
+        },
+        {
+          "event": "payment.bridge.fallback",
+          "operation": "payment.bridge.unwrap",
+          "levels": ["warn"],
+          "outcomes": ["degraded", "timed_out", "failed"],
+          "fields": ["orderId", "paymentType", "reason", "durationMs"]
+        }
+      ],
+      "failure_paths": [
+        "上游中转页超时/网络错误/非 200/响应超大/HTML 解析失败/目标域不在白名单：记录 payment.bridge.fallback 并无缝返回原始 pay_url，不阻断建单",
+        "微信 checkmweb 异地风控或未返回 weixin://wap/pay 深链：记录 payment.bridge.fallback(reason=wechat_deeplink_missing) 并回退原始 pay_url",
+        "GET /api/payment/bridge/:token 遇到无效/过期 token：返回 410 友好 HTML 提示页并由 HTTP 终态日志记录 410"
+      ],
+      "correlation": "复用请求 ALS request_id/trace_id，建单阶段通过 orderId 关联原 recharge.order.create 日志；桥接页 GET 路由通过 HTTP 终态日志关联",
+      "redaction": "严禁记录完整 pay_url、bridge token、微信 prepay_id/sign、支付宝 MD5 sign 或原始上游 HTML；仅记录 orderId、paymentType、bridgeKind、targetHost、reason、durationMs；异常通过 { err } 安全投影",
+      "alerting": "不新增日志告警规则；解包失败自动降级不影响业务可用性，沿用既有 payment 建单/HTTP 5xx 观测",
+      "verification": [
+        "pnpm --filter @miniapp/backend typecheck",
+        "pnpm --filter @miniapp/backend test",
+        "pnpm lint:backend-logging",
+        "pnpm lint:complexity"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": ["profile_recharge", "vip"],
+      "affected_features": ["payment.checkout"],
+      "identity_constraints": "沿用既有支付身份约束（TG Mini App 与网页版登录用户均可下单）；桥接页通过 192-bit 密码学随机短效 token 访问，不依赖客户端会话或 initData，同时兼容 TG 外部浏览器、Web 手机/PC 浏览器及后续 Android WebView/Custom Tabs",
+      "notes": "已与用户在对话中明确确认需统一适配 TG、Web 及后续 Android 端，各活跃端共用同一服务端桥接能力，前端业务代码零修改。"
+    }
+  }
+}
