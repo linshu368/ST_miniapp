@@ -209,17 +209,25 @@ export const CreatorAssistantPageContextSchema = z
   .strict();
 export type CreatorAssistantPageContext = z.infer<typeof CreatorAssistantPageContextSchema>;
 
+/** 写卡助手滑动窗口：最多携带最近 20 轮问答（40 条消息：user + assistant 各 20 条）。 */
+export const CREATOR_ASSISTANT_MAX_HISTORY_ROUNDS = 20;
+export const CREATOR_ASSISTANT_MAX_HISTORY_MESSAGES = CREATOR_ASSISTANT_MAX_HISTORY_ROUNDS * 2;
+export const CREATOR_ASSISTANT_MAX_MESSAGE_CHARS = 8000;
+
 export const CreatorAssistantChatMessageSchema = z
   .object({
     role: z.enum(['user', 'assistant']),
-    content: z.string().trim().min(1).max(8000),
+    content: z.string().trim().min(1).max(CREATOR_ASSISTANT_MAX_MESSAGE_CHARS),
   })
   .strict();
 export type CreatorAssistantChatMessage = z.infer<typeof CreatorAssistantChatMessageSchema>;
 
 export const CreatorAssistantChatRequestSchema = z
   .object({
-    messages: z.array(CreatorAssistantChatMessageSchema).min(1).max(20),
+    messages: z
+      .array(CreatorAssistantChatMessageSchema)
+      .min(1)
+      .max(CREATOR_ASSISTANT_MAX_HISTORY_MESSAGES),
     pageContext: CreatorAssistantPageContextSchema.optional(),
   })
   .strict()
