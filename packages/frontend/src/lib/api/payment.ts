@@ -210,6 +210,7 @@ export function useDailyCheckinMutation() {
         },
       });
       void qc.invalidateQueries({ queryKey: paymentKeys.checkin() });
+      void qc.invalidateQueries({ queryKey: paymentKeys.spending() });
     },
   });
 }

@@ -24,7 +24,7 @@ import {
 } from './wallet-mapping.js';
 import { getDailyCheckinStatus } from './wallet-checkin.js';
 import { observation } from '../../platform/observability/runtime.js';
-import { listMediaSpending } from './wallet-spending.js';
+import { listMediaSpending, listRewardGrants } from './wallet-spending.js';
 import { failChatChargeForBalance } from './chat-balance-rejection.js';
 import {
   walletBalanceReason,
@@ -341,17 +341,38 @@ export class MiniappWalletRepository {
    * @returns 消费明细
    */
   async listSpending(userId: string): Promise<WalletSpendingRecord[]> {
-    // 文本扣费只列真正扣过费的行（有 quote.charge），按这一轮开始的时间取最近 100 条，显示扣费时刻。
-    const { data, error } = await this.db
-      .from('usage_charges')
-      .select(CHAT_CHARGE_COLUMNS)
-      .eq('user_id', userId)
-      .eq('kind', 'chat_text')
-      .not('quote->charge', 'is', null)
-      .order('created_at', { ascending: false })
-      .limit(100);
-    if (error) throw new Error(`查询消费明细失败：${error.message}`, { cause: error });
-    const llmRows = ((data ?? []) as unknown as ChatUsageChargeRow[]).flatMap((row) => {
+    // 文本扣费、媒体/状态刷新、文本退款与奖励赠送并行查询，避免串行放大延迟。
+    const [chatResult, mediaRecords, refundResult, rewardRecords] = await Promise.all([
+      this.db
+        .from('usage_charges')
+        .select(CHAT_CHARGE_COLUMNS)
+        .eq('user_id', userId)
+        .eq('kind', 'chat_text')
+        .not('quote->charge', 'is', null)
+        .order('created_at', { ascending: false })
+        .limit(100),
+      listMediaSpending(this.db, userId),
+      this.db
+        .from('wallet_ledger')
+        .select('reference_id,amount,main_delta,bonus_delta,metadata,created_at')
+        .eq('user_id', userId)
+        .eq('entry_type', 'refund')
+        .eq('reference_type', 'wallet_refund')
+        .contains('metadata', { reason: 'llm_usage' })
+        .order('created_at', { ascending: false })
+        .limit(100),
+      listRewardGrants(this.db, userId),
+    ]);
+    if (chatResult.error) {
+      throw new Error(`查询消费明细失败：${chatResult.error.message}`, { cause: chatResult.error });
+    }
+    if (refundResult.error) {
+      throw new Error(`查询文本退款明细失败：${refundResult.error.message}`, {
+        cause: refundResult.error,
+      });
+    }
+
+    const llmRows = ((chatResult.data ?? []) as unknown as ChatUsageChargeRow[]).flatMap((row) => {
       const charge = toLlmUsageChargeRow(row);
       return charge
         ? [
@@ -363,22 +384,8 @@ export class MiniappWalletRepository {
         : [];
     });
 
-    const mediaRecords = await listMediaSpending(this.db, userId);
-
-    const { data: refundRows, error: refundError } = await this.db
-      .from('wallet_ledger')
-      .select('reference_id,amount,main_delta,bonus_delta,metadata,created_at')
-      .eq('user_id', userId)
-      .eq('entry_type', 'refund')
-      .eq('reference_type', 'wallet_refund')
-      .contains('metadata', { reason: 'llm_usage' })
-      .order('created_at', { ascending: false })
-      .limit(100);
-    if (refundError)
-      throw new Error(`查询文本退款明细失败：${refundError.message}`, { cause: refundError });
-
     const refundRecords = (
-      (refundRows ?? []) as Array<{
+      (refundResult.data ?? []) as Array<{
         reference_id: string | null;
         amount: NumericValue;
         main_delta: NumericValue;
@@ -388,7 +395,7 @@ export class MiniappWalletRepository {
       }>
     ).map((row) => mapLlmRefundSpendingRow(row));
 
-    return [...llmRows, ...mediaRecords, ...refundRecords].sort(
+    return [...llmRows, ...mediaRecords, ...refundRecords, ...rewardRecords].sort(
       (left, right) => Date.parse(right.created_at) - Date.parse(left.created_at)
     );
   }

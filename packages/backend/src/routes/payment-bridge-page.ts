@@ -1,6 +1,6 @@
 /**
  * 自有域名支付桥接托管页。
- * 零外部脚本/样式依赖，避免受限网络在第三方中转页超时；仅负责把用户送达官方支付网关或唤起支付 App。
+ * 零外部脚本/样式依赖，避免受限网络在第三方中转页超时；负责拉起支付宝/微信并在用户切回或 PC 扫码付完后自动跳回 TG/Web 对应订单页。
  */
 
 import type { PaymentBridgePayload } from '../infrastructure/payment/payment-checkout-bridge.js';
@@ -8,11 +8,20 @@ import type { PaymentBridgePayload } from '../infrastructure/payment/payment-che
 type AlipayFormPayload = Extract<PaymentBridgePayload, { kind: 'alipay_form' }>;
 type WechatDeeplinkPayload = Extract<PaymentBridgePayload, { kind: 'wechat_deeplink' }>;
 
-export function renderPaymentBridgePage(payload: PaymentBridgePayload): string {
+export interface BridgeReturnContext {
+  statusUrl?: string;
+  returnUrl?: string | null;
+  returnLabel?: string;
+}
+
+export function renderPaymentBridgePage(
+  payload: PaymentBridgePayload,
+  returnCtx: BridgeReturnContext = {}
+): string {
   if (payload.kind === 'alipay_form') {
-    return renderAlipayBridgePage(payload);
+    return renderAlipayBridgePage(payload, returnCtx);
   }
-  return renderWechatBridgePage(payload);
+  return renderWechatBridgePage(payload, returnCtx);
 }
 
 export function renderBridgeExpiredPage(): string {
@@ -23,7 +32,10 @@ export function renderBridgeExpiredPage(): string {
   });
 }
 
-function renderAlipayBridgePage(payload: AlipayFormPayload): string {
+function renderAlipayBridgePage(
+  payload: AlipayFormPayload,
+  returnCtx: BridgeReturnContext
+): string {
   const amount = formatYuan(payload.amountCents);
   const embedded = safeJsonForScript({
     action: payload.action,
@@ -32,12 +44,16 @@ function renderAlipayBridgePage(payload: AlipayFormPayload): string {
     fields: payload.fields,
     wapPayUrl: payload.wapPayUrl ?? null,
     appDeeplink: payload.appDeeplink ?? null,
+    statusUrl: returnCtx.statusUrl ?? null,
+    returnUrl: returnCtx.returnUrl ?? null,
+    watchOnDesktop: true,
   });
 
   const primaryButton = payload.appDeeplink
     ? `<a id="open-btn" class="btn alipay" href="${escapeHtml(payload.appDeeplink)}">立即打开支付宝</a>
   <button id="browser-btn" type="button" class="btn secondary">在浏览器中继续支付</button>`
     : `<button id="open-btn" type="button" class="btn alipay">立即打开支付宝</button>`;
+  const returnButton = renderReturnButton(returnCtx);
 
   const body = `<h1>正在前往支付宝</h1>
   <p class="amount">¥${escapeHtml(amount)}</p>
@@ -46,10 +62,50 @@ function renderAlipayBridgePage(payload: AlipayFormPayload): string {
     <iframe id="alipay-iframe" name="alipay-iframe" referrerpolicy="no-referrer"></iframe>
   </div>
   ${primaryButton}
-  <p class="sub">支付完成后请返回原页面查看星尘到账状态。</p>
+  ${returnButton}
+  <p class="sub" id="status">支付完成后切回本页将自动跳转，也可直接点击上方按钮返回。</p>
   <script id="pay-data" type="application/json">${embedded}</script>
-  <script>
-  (function () {
+  <script>${renderAlipayLaunchScript()}</script>
+  <script>${renderReturnWatcherScript()}</script>`;
+
+  return renderShell({ title: '正在前往支付宝', body });
+}
+
+function renderWechatBridgePage(
+  payload: WechatDeeplinkPayload,
+  returnCtx: BridgeReturnContext
+): string {
+  const amount = formatYuan(payload.amountCents);
+  const embedded = safeJsonForScript({
+    deeplink: payload.deeplink,
+    statusUrl: returnCtx.statusUrl ?? null,
+    returnUrl: returnCtx.returnUrl ?? null,
+    watchOnDesktop: false,
+  });
+  const returnButton = renderReturnButton(returnCtx);
+
+  const body = `<h1 id="title">正在打开微信支付</h1>
+  <p class="amount">¥${escapeHtml(amount)}</p>
+  <p class="desc" id="hint">如未自动弹出微信，请点击下方按钮继续支付。</p>
+  <a id="open-btn" class="btn wechat" href="${escapeHtml(payload.deeplink)}">立即打开微信支付</a>
+  <button id="copy-btn" type="button" class="btn secondary" hidden>复制支付链接</button>
+  ${returnButton}
+  <p class="sub" id="status">支付完成后切回本页将自动跳转，也可直接点击上方按钮返回。</p>
+  <script id="pay-data" type="application/json">${embedded}</script>
+  <script>${renderWechatLaunchScript()}</script>
+  <script>${renderReturnWatcherScript()}</script>`;
+
+  return renderShell({ title: '正在打开微信支付', body });
+}
+
+function renderReturnButton(returnCtx: BridgeReturnContext): string {
+  if (!returnCtx.returnUrl) return '';
+  const label = returnCtx.returnLabel || '返回原页面';
+  return `<a id="return-btn" class="btn secondary" href="${escapeHtml(returnCtx.returnUrl)}">我已完成支付，${escapeHtml(label)}</a>`;
+}
+
+function renderAlipayLaunchScript(): string {
+  return `(function () {
     var raw = document.getElementById('pay-data');
     if (!raw) return;
     var data = JSON.parse(raw.textContent || '{}');
@@ -95,10 +151,7 @@ function renderAlipayBridgePage(payload: AlipayFormPayload): string {
     }
 
     function openInBrowser() {
-      if (data.wapPayUrl) {
-        window.location.href = data.wapPayUrl;
-        return;
-      }
+      if (data.wapPayUrl) { window.location.href = data.wapPayUrl; return; }
       submitForm('_self');
     }
 
@@ -114,33 +167,16 @@ function renderAlipayBridgePage(payload: AlipayFormPayload): string {
       }
     } else {
       if (qrWrap) qrWrap.hidden = false;
-      if (hint) hint.textContent = '请使用手机支付宝扫描下方二维码，或点击按钮在新页面完成支付。';
+      if (hint) hint.textContent = '请使用手机支付宝扫描下方二维码，支付完成后本页会自动跳转。';
       if (data.appDeeplink && btn) btn.style.display = 'none';
-      if (data.wapPayUrl && iframe) {
-        iframe.src = data.wapPayUrl;
-      } else {
-        submitForm('alipay-iframe');
-      }
+      if (data.wapPayUrl && iframe) iframe.src = data.wapPayUrl;
+      else submitForm('alipay-iframe');
     }
-  })();
-  </script>`;
-
-  return renderShell({ title: '正在前往支付宝', body });
+  })();`;
 }
 
-function renderWechatBridgePage(payload: WechatDeeplinkPayload): string {
-  const amount = formatYuan(payload.amountCents);
-  const embedded = safeJsonForScript({ deeplink: payload.deeplink });
-
-  const body = `<h1 id="title">正在打开微信支付</h1>
-  <p class="amount">¥${escapeHtml(amount)}</p>
-  <p class="desc" id="hint">如未自动弹出微信，请点击下方按钮继续支付。</p>
-  <a id="open-btn" class="btn wechat" href="${escapeHtml(payload.deeplink)}">立即打开微信支付</a>
-  <button id="copy-btn" type="button" class="btn secondary" hidden>复制支付链接</button>
-  <p class="sub" id="status">支付完成后请返回原页面查看星尘到账状态。</p>
-  <script id="pay-data" type="application/json">${embedded}</script>
-  <script>
-  (function () {
+function renderWechatLaunchScript(): string {
+  return `(function () {
     var raw = document.getElementById('pay-data');
     if (!raw) return;
     var data = JSON.parse(raw.textContent || '{}');
@@ -182,13 +218,77 @@ function renderWechatBridgePage(payload: WechatDeeplinkPayload): string {
       enableCopyMode('请在手机浏览器中打开', '微信支付需要在手机端拉起微信 App，请复制此链接到手机浏览器打开。');
       return;
     }
-    if (data.deeplink) {
-      window.location.href = data.deeplink;
-    }
-  })();
-  </script>`;
+    if (data.deeplink) window.location.href = data.deeplink;
+  })();`;
+}
 
-  return renderShell({ title: '正在打开微信支付', body });
+function renderReturnWatcherScript(): string {
+  return `(function () {
+    var raw = document.getElementById('pay-data');
+    if (!raw) return;
+    var data = JSON.parse(raw.textContent || '{}');
+    if (!data.statusUrl || !data.returnUrl) return;
+    var ua = navigator.userAgent || '';
+    var isMobile = /Mobile|iPhone|iPod|Android|Windows Phone|BlackBerry/i.test(ua);
+    var statusEl = document.getElementById('status');
+    var returnBtn = document.getElementById('return-btn');
+    var launchedAt = Date.now();
+    var polling = false;
+    var redirected = false;
+    var timer = null;
+
+    function setStatus(text) { if (statusEl) statusEl.textContent = text; }
+    function highlightReturn() { if (returnBtn) returnBtn.classList.add('ready'); }
+    function stopPoll() { polling = false; if (timer) { clearTimeout(timer); timer = null; } }
+
+    function poll(remaining, intervalMs) {
+      if (redirected || remaining <= 0) { stopPoll(); return; }
+      if (document.visibilityState === 'hidden') {
+        timer = setTimeout(function () { poll(remaining, intervalMs); }, intervalMs);
+        return;
+      }
+      fetch(data.statusUrl, { cache: 'no-store' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (body) {
+          var st = body && body.success && body.data ? body.data : null;
+          if (st && st.paid) {
+            redirected = true;
+            stopPoll();
+            setStatus('支付成功，正在返回…');
+            window.location.replace(data.returnUrl);
+            return;
+          }
+          if (st && (st.status === 'expired' || st.status === 'failed')) {
+            stopPoll();
+            setStatus('订单已关闭，可点击上方按钮返回查看。');
+            return;
+          }
+          timer = setTimeout(function () { poll(remaining - 1, intervalMs); }, intervalMs);
+        })
+        .catch(function () {
+          timer = setTimeout(function () { poll(remaining - 1, intervalMs); }, intervalMs);
+        });
+    }
+
+    function onReturnVisible() {
+      if (redirected || polling) return;
+      if (document.visibilityState === 'hidden') return;
+      if (Date.now() - launchedAt < 1500) return;
+      polling = true;
+      highlightReturn();
+      setStatus('正在确认支付结果，确认到账后将自动跳转…');
+      poll(12, 2500);
+    }
+
+    if (isMobile) {
+      document.addEventListener('visibilitychange', onReturnVisible);
+      window.addEventListener('pageshow', onReturnVisible);
+      window.addEventListener('focus', onReturnVisible);
+    } else if (data.watchOnDesktop) {
+      polling = true;
+      timer = setTimeout(function () { poll(100, 3000); }, 3000);
+    }
+  })();`;
 }
 
 function renderShell(input: { title: string; body: string }): string {
@@ -212,6 +312,7 @@ function renderShell(input: { title: string; body: string }): string {
   .btn.alipay{background:#1677ff}
   .btn.wechat{background:#07c160}
   .btn.secondary{background:#2d2830;color:#f3ede6;margin-top:.75rem}
+  .btn.secondary.ready{background:#2ea6ff;color:#fff}
 </style>
 </head>
 <body>

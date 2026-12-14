@@ -3,7 +3,7 @@
 import { usePageReady } from '@/lib/perf/page-ready';
 import { useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronLeft, Loader2, ReceiptText, RefreshCw, Sparkles } from 'lucide-react';
+import { ChevronLeft, Gift, Loader2, ReceiptText, RefreshCw, Sparkles } from 'lucide-react';
 import type { WalletSpendingRecord } from '@miniapp/shared';
 
 import { Button } from '@/components/ui/button';
@@ -43,8 +43,8 @@ export default function SpendingPage() {
           <ChevronLeft className="h-5 w-5" aria-hidden />
         </Button>
         <div>
-          <h1 className="text-base font-bold tracking-wide">消费明细</h1>
-          <p className="text-[10px] text-muted-foreground">最近 100 条模型调用</p>
+          <h1 className="text-base font-bold tracking-wide">星尘明细</h1>
+          <p className="text-[10px] text-muted-foreground">最近消费、退款与奖励赠送</p>
         </div>
       </header>
 
@@ -58,7 +58,7 @@ export default function SpendingPage() {
           <div className="flex flex-1 flex-col items-center justify-center gap-3 py-20 text-center">
             <RefreshCw className="h-8 w-8 text-muted-foreground/60" aria-hidden />
             <p className="text-[13px] font-medium text-muted-foreground">
-              消费明细没加载出来，再试一次吧
+              星尘明细没加载出来，再试一次吧
             </p>
             <Button
               variant="outline"
@@ -85,17 +85,29 @@ function EmptyState() {
       <div className="mb-2 rounded-full bg-card p-4">
         <ReceiptText className="h-8 w-8 opacity-50" aria-hidden />
       </div>
-      <p className="text-[13px] font-medium tracking-wide">还没有星尘消耗，放心聊</p>
+      <p className="text-[13px] font-medium tracking-wide">还没有星尘收支记录</p>
     </div>
   );
 }
 
 function SpendingRow({ item }: { item: WalletSpendingRecord }) {
-  const refund = Boolean(item.refund_of) || item.source_label === '原路退款';
+  const credit =
+    item.direction === 'credit' || Boolean(item.refund_of) || item.source_label === '原路退款';
+  const reward = item.source_label === '奖励赠送';
   return (
     <article className="flex items-center gap-4 rounded-[20px] border border-border bg-card p-4">
-      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-        <Sparkles className="h-5 w-5" aria-hidden />
+      <div
+        className={
+          reward
+            ? 'flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400'
+            : 'flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary'
+        }
+      >
+        {reward ? (
+          <Gift className="h-5 w-5" aria-hidden />
+        ) : (
+          <Sparkles className="h-5 w-5" aria-hidden />
+        )}
       </div>
       <div className="min-w-0 flex-1">
         <h2 className="truncate text-[15px] font-bold tracking-tight text-foreground">
@@ -107,7 +119,9 @@ function SpendingRow({ item }: { item: WalletSpendingRecord }) {
               ? 'mt-1 text-[10px] font-semibold text-destructive'
               : item.status === 'pending'
                 ? 'mt-1 text-[10px] font-semibold text-warn'
-                : 'mt-1 text-[10px] font-semibold text-muted-foreground'
+                : credit
+                  ? 'mt-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400'
+                  : 'mt-1 text-[10px] font-semibold text-muted-foreground'
           }
         >
           {item.status_label}
@@ -124,8 +138,14 @@ function SpendingRow({ item }: { item: WalletSpendingRecord }) {
           <p className="text-[13px] font-bold text-warn">待结算</p>
         ) : (
           <>
-            <p className="text-[15px] font-black tabular-nums text-primary">
-              {item.charged_amount !== 0 ? (refund ? '+' : '-') : ''}
+            <p
+              className={
+                credit && item.charged_amount !== 0
+                  ? 'text-[15px] font-black tabular-nums text-emerald-600 dark:text-emerald-400'
+                  : 'text-[15px] font-black tabular-nums text-primary'
+              }
+            >
+              {item.charged_amount !== 0 ? (credit ? '+' : '-') : ''}
               {Math.abs(item.charged_amount).toFixed(1)}
             </p>
             <p className="mt-0.5 text-[10px] text-muted-foreground">星尘</p>

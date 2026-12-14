@@ -197,7 +197,8 @@ export async function reconcileWithGateway(
   source: SettlementSource = 'query',
   events?: PaymentEventRecorder
 ): Promise<boolean> {
-  const settleable = order.status === 'pending' || order.status === 'expired';
+  const settleable =
+    order.status === 'creating' || order.status === 'pending' || order.status === 'expired';
   if (!settleable) {
     recordPaymentOperationEvent(events, log, queryEvent(order, source, 'skipped', null));
     return false;

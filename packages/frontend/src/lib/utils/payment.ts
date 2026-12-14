@@ -34,6 +34,8 @@ export function collapsedPaymentTypes(
 
 export function orderStatusLabel(status: PaymentOrderStatus): string {
   switch (status) {
+    case 'creating':
+      return '创建中';
     case 'pending':
       return '待支付';
     case 'completed':

@@ -8,6 +8,7 @@ import type {
 import {
   type PaymentReconciliationResult,
   RECONCILE_BASE_DELAY_SECONDS,
+  RECONCILE_LOOP_DELAY_MS,
   RECONCILE_MAX_DELAY_SECONDS,
   RECONCILE_WINDOW_MS,
   runPaymentReconciliation,
@@ -215,7 +216,11 @@ describe('epay bounded reconciliation', () => {
       maxDelaySeconds: RECONCILE_MAX_DELAY_SECONDS,
       signal: expect.any(AbortSignal),
     });
-    expect([RECONCILE_BASE_DELAY_SECONDS, RECONCILE_MAX_DELAY_SECONDS]).toEqual([30, 7200]);
+    expect([
+      RECONCILE_LOOP_DELAY_MS,
+      RECONCILE_BASE_DELAY_SECONDS,
+      RECONCILE_MAX_DELAY_SECONDS,
+    ]).toEqual([60_000, 60, 7200]);
     expect(h.orders.claimDueReconciliations.mock.invocationCallOrder[0]).toBeLessThan(
       h.gateway.queryOrder.mock.invocationCallOrder[0]!
     );
@@ -228,6 +233,23 @@ describe('epay bounded reconciliation', () => {
     expect(h.gateway.queryOrder).toHaveBeenCalledOnce();
     expect(h.orders.attachProviderTransaction).toHaveBeenCalledWith(late.id, 'recovered');
     expect(h.orders.reopenExpired).toHaveBeenCalledWith(late.id);
+  });
+  it('promotes an unpaid creating order with tradeNo to pending and expires it when past deadline', async () => {
+    const creating = order('creating_old', {
+      status: 'creating',
+      provider_transaction_id: null,
+      expires_at: new Date(NOW - 1).toISOString(),
+    });
+    const h = harness([creating], async () => ({
+      success: true,
+      paid: false,
+      status: 'pending',
+      tradeNo: 'gw_tx_1',
+    }));
+    expect((await h.run()).closed).toBe(1);
+    expect(h.orders.attachProviderTransaction).toHaveBeenCalledWith(creating.id, 'gw_tx_1');
+    expect(h.orders.expirePendingById).toHaveBeenCalledExactlyOnceWith(creating.id);
+    expect(h.orders.recordReconcileUnpaid).toHaveBeenCalledOnce();
   });
   it('expires only confirmed unpaid orders beyond the local deadline', async () => {
     const expired = order('old', { expires_at: new Date(NOW - 1).toISOString() });
@@ -319,7 +341,7 @@ describe('epay bounded reconciliation', () => {
 });
 
 describe('automatic reconciliation stop boundaries', () => {
-  it('excludes older than eight hours at dispatch but includes the exact boundary', async () => {
+  it('excludes older than four hours at dispatch but includes the exact boundary', async () => {
     vi.spyOn(Date, 'now').mockReturnValue(NOW);
     try {
       const h = harness(
@@ -331,7 +353,7 @@ describe('automatic reconciliation stop boundaries', () => {
       );
       expect(await h.run()).toMatchObject({ checked: 1, skippedCount: 1 });
       expect(h.gateway.queryOrder).toHaveBeenCalledOnce();
-      expect(RECONCILE_WINDOW_MS).toBe(8 * 60 * 60 * 1000);
+      expect(RECONCILE_WINDOW_MS).toBe(4 * 60 * 60 * 1000);
     } finally {
       vi.restoreAllMocks();
     }
