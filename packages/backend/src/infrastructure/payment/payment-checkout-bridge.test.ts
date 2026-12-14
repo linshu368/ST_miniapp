@@ -352,8 +352,9 @@ describe('PaymentCheckoutBridge', () => {
     }
 
     // 篡改密文或过期均拒绝返回 null (410)
-    expect(bridgeB.inspectToken(`${prepared.token.slice(0, -2)}AA`)).toBeNull();
-    expect(await bridgeB.resolveToken(`${prepared.token.slice(0, -2)}AA`)).toBeNull();
+    const tampered = `${prepared.token.slice(0, -1)}${prepared.token.endsWith('A') ? 'B' : 'A'}`;
+    expect(bridgeB.inspectToken(tampered)).toBeNull();
+    expect(await bridgeB.resolveToken(tampered)).toBeNull();
     now += 20 * 60 * 1_000;
     const bridgeC = new PaymentCheckoutBridge({
       enabled: true,

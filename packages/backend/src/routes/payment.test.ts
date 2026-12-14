@@ -485,7 +485,7 @@ describe('GET /api/payment/return', () => {
     }
   });
 
-  it('returns to Telegram with an https deep link and does not use tg://', async () => {
+  it('returns to Telegram with a direct tg:// app link and copyable https link in system browser', async () => {
     routeOrders.findById.mockResolvedValueOnce(createOrder({ id: ORDER_ID }));
     fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -508,11 +508,13 @@ describe('GET /api/payment/return', () => {
       expect(response.headers['content-type']).toContain('text/html');
       expect(response.headers.location).toBeUndefined();
       expect(response.body).toContain(
-        `href="https://t.me/MIJINGAI_bot/app?startapp=payment_return_${ORDER_ID}"`
+        `href="tg://resolve?domain=MIJINGAI_bot&amp;appname=app&amp;startapp=payment_return_${ORDER_ID}"`
+      );
+      expect(response.body).toContain(
+        `data-copy="https://t.me/MIJINGAI_bot/app?startapp=payment_return_${ORDER_ID}"`
       );
       expect(response.body).toContain('openInBrowser');
       expect(response.body).toContain('openUrlByExtBrowser');
-      expect(response.body).not.toContain('tg://');
       expect(routeOrders.complete).not.toHaveBeenCalled();
     } finally {
       await app.close();
@@ -566,7 +568,7 @@ describe('GET /api/payment/return/web', () => {
     vi.unstubAllEnvs();
   });
 
-  it('returns the web order page instead of Telegram', async () => {
+  it('redirects immediately via 302 to the web order page in normal browsers', async () => {
     vi.stubEnv('WEB_AUTH_ORIGINS', 'https://web.example');
     vi.stubEnv('WEB_ORIGIN', 'https://web.example');
     const app = await buildPaymentApp();
@@ -577,13 +579,10 @@ describe('GET /api/payment/return/web', () => {
         url: `/api/payment/return/web?order_id=${ORDER_ID}`,
       });
 
-      expect(response.statusCode).toBe(200);
-      expect(response.headers['content-type']).toContain('text/html');
-      expect(response.body).toContain(
+      expect(response.statusCode).toBe(302);
+      expect(response.headers.location).toBe(
         `https://web.example/profile/recharge/${ORDER_ID}?payment=returned`
       );
-      expect(response.body).not.toContain('tg://');
-      expect(response.body).not.toContain('https://t.me/');
     } finally {
       await app.close();
     }

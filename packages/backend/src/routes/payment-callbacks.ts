@@ -15,7 +15,6 @@ import {
   renderTelegramLaunchPage,
   renderTelegramUnavailablePage,
   renderWalletHandoffPage,
-  renderWebReturnPage,
   renderWebWalletReturnPage,
   telegramReturnTargets,
 } from './payment-return-page.js';
@@ -144,6 +143,34 @@ function registerWebReturnRoute(
     const candidate = query.order_id ?? query.out_trade_no;
     const orderId =
       typeof candidate === 'string' && isSafePaymentOrderId(candidate) ? candidate : null;
+    const userAgent =
+      typeof request.headers['user-agent'] === 'string' ? request.headers['user-agent'] : '';
+    const wallet = walletBrowser(userAgent);
+    const path = orderId
+      ? `/profile/recharge/${encodeURIComponent(orderId)}?payment=returned`
+      : '/profile/orders?payment=returned';
+    const targetUrl = new URL(path, authConfig.webOrigin).toString();
+
+    // 外部普通浏览器（Safari/Chrome）直接 302 跳回订单页，避免同步查单与中间 HTML 解析拖慢回跳；
+    // 后台顺手触发一次非阻塞查单，目标订单页挂载后也会立即 GET /api/payment/orders/:id 查单。
+    if (!wallet) {
+      if (orderId && gateway.configured) {
+        const log = requestLogger(request.log, 'payment');
+        void orders
+          .findById(orderId)
+          .then((order) =>
+            order ? reconcileWithGateway(order, gateway, orders, log, 'query', orders) : false
+          )
+          .catch((error) => {
+            log.sys.error(
+              { event: 'payment.return.query_failed', orderId, err: error },
+              '网页回跳后台查单失败'
+            );
+          });
+      }
+      return reply.redirect(targetUrl, 302);
+    }
+
     let paid = false;
     if (orderId && gateway.configured) {
       const log = requestLogger(request.log, 'payment');
@@ -162,19 +189,9 @@ function registerWebReturnRoute(
         );
       }
     }
-    const path = orderId
-      ? `/profile/recharge/${encodeURIComponent(orderId)}?payment=returned`
-      : '/profile/orders?payment=returned';
-    const targetUrl = new URL(path, authConfig.webOrigin).toString();
-    const userAgent =
-      typeof request.headers['user-agent'] === 'string' ? request.headers['user-agent'] : '';
-    const wallet = walletBrowser(userAgent);
-    if (wallet) {
-      return reply
-        .type('text/html; charset=utf-8')
-        .send(renderWebWalletReturnPage({ targetUrl, wallet, paid }));
-    }
-    return reply.type('text/html; charset=utf-8').send(renderWebReturnPage(targetUrl));
+    return reply
+      .type('text/html; charset=utf-8')
+      .send(renderWebWalletReturnPage({ targetUrl, wallet, paid }));
   });
 }
 
@@ -228,7 +245,7 @@ export function resolveMiniappShortName(): string {
 /**
  * 为桥接页派生安全回跳上下文：
  * - Web 端回到白名单 webOrigin 对应订单页；
- * - TG 端优先直出 https://t.me/<bot>/<shortName>?startapp=...（让 iOS Safari 点击直链触发原生 Universal Link），
+ * - TG 端在外部系统浏览器中优先直出 tg://resolve?domain=...（避免把用户带去 t.me 网页卡死），
  *   仅在 Bot username 解析失败时退回 /api/payment/return?external=1。
  */
 export async function buildBridgeReturnContext(
@@ -249,14 +266,14 @@ export async function buildBridgeReturnContext(
   }
   const botUsername = await resolveTelegramBotUsername();
   if (botUsername) {
-    const { webUrl } = telegramReturnTargets({
+    const { appUrl } = telegramReturnTargets({
       botUsername,
       shortName: resolveMiniappShortName(),
       orderId: payload.orderId,
     });
     return {
       statusUrl,
-      returnUrl: webUrl,
+      returnUrl: appUrl,
       returnLabel: '返回 Telegram',
       returnSurface: 'telegram',
     };

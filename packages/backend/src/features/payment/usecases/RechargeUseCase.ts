@@ -8,7 +8,7 @@ import {
   ORDER_EXPIRE_MS,
   resolvePaymentProduct,
 } from '../domain/rechargeRules.js';
-import { readVipStrategy } from '../../../platform/vip-strategy.js';
+import { readVipStrategy, type VipStrategy } from '../../../platform/vip-strategy.js';
 import {
   type PaymentGateway,
   type PaymentGatewayErrorClass,
@@ -54,18 +54,24 @@ export class RechargeUseCase {
     paymentType: PaymentType;
     clientIp: string;
     log?: SettlementLogger;
+    preloadedPlans?: PaymentPlan[];
+    preloadedVipStrategy?: VipStrategy;
     resolveExtraPlan?: (planId: string) => Promise<PaymentPlan | undefined>;
   }): Promise<CreatePaymentOrderData> {
     if (!config.payment.enabled) {
       throw new CheckoutError('PAYMENT_DISABLED', '支付功能未开启');
     }
 
-    const strategy = await readVipStrategy();
+    const strategy = input.preloadedVipStrategy ?? (await readVipStrategy());
     const product = await resolvePaymentProduct(input.planId, {
       vipPurchaseEnabled: strategy.purchaseEnabled,
       plans: strategy.plans,
-      findPlan: async (planId) =>
-        (await findPaymentPlan(planId)) ?? (await input.resolveExtraPlan?.(planId)),
+      findPlan: async (planId) => {
+        const matched = input.preloadedPlans
+          ? input.preloadedPlans.find((p) => p.id === planId)
+          : await findPaymentPlan(planId);
+        return matched ?? (await input.resolveExtraPlan?.(planId));
+      },
     });
     const now = Date.now();
     const orderId = createEpayOrderId();

@@ -89,13 +89,14 @@ export class EpayPaymentGateway implements PaymentGateway {
       sign_type: 'MD5',
     };
     // 供应商未承诺建单幂等：只发一次，未知结果留给商户单号查单和通知恢复。
+    // 线上实测 kyrenpay 建单尾延迟常在 3~9s，放宽到 15s 避免 7s 误杀造成 504 建单失败。
     const response = await postEpayForm(
       this.endpoint('mapi.php'),
       {
         ...fields,
         sign: signEpay(fields, this.options.appKey),
       },
-      7_000,
+      15_000,
       signal
     );
     if (!response.success) return { ...response, outcomeUnknown: true };
