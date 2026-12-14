@@ -38,6 +38,8 @@ import {
   toPaymentOrder,
 } from '../infrastructure/repositories/MiniappPaymentOrderRepository.js';
 import { EpayPaymentGateway } from '../infrastructure/payment/EpayPaymentGateway.js';
+import { PaymentCheckoutBridge } from '../infrastructure/payment/payment-checkout-bridge.js';
+import { renderBridgeExpiredPage, renderPaymentBridgePage } from './payment-bridge-page.js';
 import { registerPaymentCallbacks } from './payment-callbacks.js';
 import { getWebPaymentConfig } from '../platform/runtime-config.js';
 import { isProductSessionUser } from '../features/product-auth/types.js';
@@ -59,9 +61,11 @@ export function paymentClientIp(
 export default async function paymentRoutes(app: FastifyInstance) {
   const orders = new MiniappPaymentOrderRepository();
   const gateway = new EpayPaymentGateway();
+  const bridge = new PaymentCheckoutBridge();
   const recharge = new RechargeUseCase(orders, gateway, orders);
   registerPlans(app, orders);
-  registerCreate(app, recharge, orders);
+  registerCreate(app, recharge, orders, bridge);
+  registerBridgePage(app, bridge);
   registerOrderDetail(app, orders, gateway, recharge);
   registerOrderList(app, orders);
   registerPaymentCallbacks(app, { orders, gateway });
@@ -114,7 +118,8 @@ function registerPlans(app: FastifyInstance, orders: MiniappPaymentOrderReposito
 function registerCreate(
   app: FastifyInstance,
   recharge: RechargeUseCase,
-  orders: MiniappPaymentOrderRepository
+  orders: MiniappPaymentOrderRepository,
+  bridge: PaymentCheckoutBridge
 ) {
   app.post('/api/payment/orders', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
@@ -179,6 +184,14 @@ function registerCreate(
           return offer.plan;
         },
       });
+      const payUrl = await maybeBridgePaymentUrl({
+        bridge,
+        orderId: data.order.id,
+        paymentType: body.payment_type,
+        payUrl: data.pay_url,
+        amountCents: data.order.amount_cents,
+        log,
+      });
       log.biz.info(
         {
           event: 'recharge.order.create',
@@ -188,12 +201,12 @@ function registerCreate(
           productType: data.order.product_type,
           paymentType: body.payment_type,
           providerTransactionId: data.order.provider_transaction_id,
-          payUrlHost: describeUrlHost(data.pay_url),
+          payUrlHost: describeUrlHost(payUrl),
           durationMs: Date.now() - startedAt,
         },
         '用户创建充值订单'
       );
-      return reply.send(ok(data));
+      return reply.send(ok({ ...data, pay_url: payUrl }));
     } catch (error) {
       log.sys.warn(
         {
@@ -296,6 +309,64 @@ function clampLimit(limit: unknown): number {
   const parsed = typeof limit === 'string' ? Number.parseInt(limit, 10) : Number(limit);
   if (!Number.isFinite(parsed)) return 20;
   return Math.min(Math.max(parsed, 1), 50);
+}
+
+function registerBridgePage(app: FastifyInstance, bridge: PaymentCheckoutBridge) {
+  app.get('/api/payment/bridge/:token', async (request, reply) => {
+    const { token } = request.params as { token: string };
+    reply.header('Cache-Control', 'no-store');
+    reply.header('Referrer-Policy', 'no-referrer');
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('X-Frame-Options', 'DENY');
+    const payload = bridge.getPayload(token);
+    if (!payload) {
+      return reply.status(410).type('text/html; charset=utf-8').send(renderBridgeExpiredPage());
+    }
+    return reply.type('text/html; charset=utf-8').send(renderPaymentBridgePage(payload));
+  });
+}
+
+async function maybeBridgePaymentUrl(input: {
+  bridge: PaymentCheckoutBridge;
+  orderId: string;
+  paymentType: PaymentType;
+  payUrl: string;
+  amountCents: number;
+  log: ReturnType<typeof requestLogger>;
+}): Promise<string> {
+  const result = await input.bridge.wrapPaymentUrl({
+    orderId: input.orderId,
+    paymentType: input.paymentType,
+    payUrl: input.payUrl,
+    amountCents: input.amountCents,
+  });
+  if (result.bridged) {
+    input.log.biz.info(
+      {
+        event: 'payment.bridge.wrapped',
+        orderId: input.orderId,
+        paymentType: input.paymentType,
+        bridgeKind: result.kind,
+        targetHost: result.targetHost,
+        durationMs: result.durationMs,
+      },
+      '支付中转页已解包为自有域名桥接'
+    );
+    return result.url;
+  }
+  if (result.reason !== 'disabled') {
+    input.log.sys.warn(
+      {
+        event: 'payment.bridge.fallback',
+        orderId: input.orderId,
+        paymentType: input.paymentType,
+        reason: result.reason,
+        durationMs: result.durationMs,
+      },
+      '支付中转页解包降级回原始链接'
+    );
+  }
+  return result.url;
 }
 
 function describeUrlHost(value: string): string {
