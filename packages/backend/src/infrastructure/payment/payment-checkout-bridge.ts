@@ -308,7 +308,7 @@ export class PaymentCheckoutBridge {
       });
 
     const token = this.store.savePending(promise, expiresAt, statelessToken);
-    return { prepared: true, url: `${check.baseUrl}/${token}`, token };
+    return { prepared: true, url: buildBridgeUrl(check.baseUrl, token), token };
   }
 
   async wrapPaymentUrl(input: {
@@ -342,7 +342,7 @@ export class PaymentCheckoutBridge {
     const token = this.store.save(outcome.payload);
     return {
       bridged: true,
-      url: `${check.baseUrl}/${token}`,
+      url: buildBridgeUrl(check.baseUrl, token),
       kind: outcome.payload.kind,
       targetHost: outcome.targetHost,
       durationMs: Date.now() - startedAt,
@@ -485,4 +485,9 @@ export class PaymentCheckoutBridge {
     if (!normalized || isIP(normalized) !== 0) return false;
     return this.allowedUpstreamHosts.has(normalized);
   }
+}
+
+// Fastify 默认 maxParamLength=100 会拒绝长无状态票据路径参数，统一走 ?t= 查询参数。
+function buildBridgeUrl(baseUrl: string, token: string): string {
+  return `${baseUrl}?t=${encodeURIComponent(token)}`;
 }
