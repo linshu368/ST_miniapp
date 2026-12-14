@@ -115,10 +115,17 @@ describe('PaymentCheckoutBridge', () => {
         'https://openapi.alipay.com/gateway.do?app_id=2021&method=alipay.trade.wap.pay'
       )}`
     );
-    const html = renderPaymentBridgePage(payload);
+    const html = renderPaymentBridgePage(payload, {
+      scanUrl: payload.wapPayUrl ?? 'https://api.example/api/payment/bridge?t=demo',
+    });
     expect(html).toContain('alipays://platformapi/startapp?appId=20000067');
     expect(html).not.toContain('googletagmanager.com');
     expect(html).toContain('¥15.80');
+    // PC 扫码必须是真实二维码 SVG，不能再嵌手机 WAP iframe。
+    expect(html).toContain('<svg');
+    expect(html).toContain('"hasQr":true');
+    expect(html).not.toContain('alipay-iframe');
+    expect(html).toContain('不再把手机 WAP 页塞进 iframe');
   });
 
   it('keeps Alipay form bridge when secondary POST does not return 302', async () => {
