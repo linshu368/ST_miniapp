@@ -5,7 +5,7 @@
 // - 必须在浏览器端调用（SSR 不执行）
 // - 非 Telegram 环境会抛错，这里吞掉错误保证开发期可在普通浏览器跑
 // - 真机测试必须在 Telegram 客户端内完成
-import { init, isTMA, miniApp } from '@telegram-apps/sdk-react';
+import { init, isTMA, miniApp, viewport } from '@telegram-apps/sdk-react';
 import type {} from '@/lib/perf/early-startup';
 import { recordTelegramInitState, telegramInitState } from '@/lib/sentry/diagnostic-state';
 
@@ -27,12 +27,33 @@ export function initTelegramSdk(): void {
     stage = 'sdk_init';
     init();
     recordTelegramInitState('initialized');
+    bindTelegramSafeArea();
   } catch {
     recordTelegramInitState('failed');
     void import('@/lib/sentry/client')
       .then(({ sendSentryLog }) => sendSentryLog('warn', 'telegram.sdk_init_failed', { stage }))
       .catch(() => {});
     // SDK 初始化失败不阻塞业务（如旧版 TG 客户端）
+  }
+}
+
+/**
+ * 贴底的输入区要避开 iOS 小白条，但 Telegram WebView 里 env(safe-area-inset-bottom) 常读成 0。
+ * 挂载 viewport 后 SDK 会写入 --tg-viewport-safe-area-inset-* 变量；旧客户端拿不到时
+ * 输入区退回 env() 和最小留白，所以这里任何失败都只吞掉，不影响 SDK 初始化结果。
+ */
+function bindTelegramSafeArea(): void {
+  try {
+    if (!viewport?.mount?.isAvailable?.()) return;
+    viewport
+      .mount()
+      .then(() => {
+        if (viewport.bindCssVars.isAvailable() && !viewport.isCssVarsBound())
+          viewport.bindCssVars();
+      })
+      .catch(() => {});
+  } catch {
+    // 同上：安全区变量只是增强。
   }
 }
 

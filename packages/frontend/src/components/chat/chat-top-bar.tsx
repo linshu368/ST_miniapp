@@ -5,7 +5,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ChevronLeft, CircleHelp, PanelLeft, Scan } from 'lucide-react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 
-import { FavoriteButton } from '@/components/characters/favorite-button';
 import { growthPromptKeys } from '@/lib/api/growth-prompts';
 import { modelCatalogKeys, useModelCatalogQuery } from '@/lib/api/models';
 import { freeZoneBoundaryDelay, isFreeZoneOpen, selectedFreeZoneModel } from '@/lib/free-zone';
@@ -137,10 +136,10 @@ export function ChatTopBar({
             />
           </div>
 
-          <div className="flex shrink-0 items-center pr-1">
+          {/* 收藏在大厅、详情等处都能做，对话页顶栏不再放；剩下两个按钮贴近右缘，点击区仍是整颗按钮 */}
+          <div className="-mr-1.5 flex shrink-0 items-center">
             <PlayerAssistantHeaderButton guestChat={guestChat} />
             <PureModeToggle />
-            <FavoriteButton characterId={characterId} variant="header" />
           </div>
         </div>
 
@@ -185,7 +184,7 @@ function PlayerAssistantHeaderButton({ guestChat }: { guestChat: boolean }) {
   );
 }
 
-/** 纯净模式开关：进和出都是这一个按钮，放在收藏左边。 */
+/** 纯净模式开关：进和出都是这一个按钮，放在顶栏最右。 */
 function PureModeToggle() {
   const pure = useChatPureModeStore((state) => state.enabled);
   const setPure = useChatPureModeStore((state) => state.setEnabled);
