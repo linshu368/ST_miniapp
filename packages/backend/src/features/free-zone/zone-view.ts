@@ -68,7 +68,8 @@ export function resolveFreeZoneView(input: {
       tagline: candidate.tagline,
       benchmark_tier: candidate.benchmark_tier,
       original_credits: originalCredits(candidate.benchmark_tier, input.pricing),
-      limited: freeZoneTurnLimit(config, candidate) !== null,
+      // 非会员的上限留空时沿用会员规则，所以按非会员算不为空 = 任一身份有上限
+      limited: freeZoneTurnLimit(config, candidate, { vipActive: false }) !== null,
       limit_resets_at: null,
     })),
     access: access.publicAccess,
