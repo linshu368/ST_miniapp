@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import { isIP } from 'node:net';
 import type { PaymentType } from '@miniapp/shared';
 import { config } from '../../platform/config.js';
@@ -14,7 +13,23 @@ import {
   resolveBridgeBaseUrl,
 } from './payment-checkout-bridge-parser.js';
 import { fetchBoundedHtml, resolveAlipayWapRedirect } from './payment-checkout-bridge-http.js';
-import { decodeBridgeTicket, encodeBridgeTicket } from './payment-checkout-bridge-token.js';
+import {
+  decodeBridgeTicket,
+  encodeBridgeTicket,
+  type BridgeReturnSurface,
+} from './payment-checkout-bridge-token.js';
+import {
+  PaymentBridgeStore,
+  type BridgeResolvedEntry,
+  type PaymentBridgePayload,
+} from './payment-checkout-bridge-store.js';
+
+export type { BridgeReturnSurface } from './payment-checkout-bridge-token.js';
+export {
+  PaymentBridgeStore,
+  type BridgeResolvedEntry,
+  type PaymentBridgePayload,
+} from './payment-checkout-bridge-store.js';
 
 export {
   buildAlipayAppDeeplink,
@@ -33,38 +48,6 @@ const ALIPAY_REDIRECT_TIMEOUT_MS = 2_200;
 const WECHAT_STEP_TIMEOUT_MS = 2_800;
 const ALIPAY_TTL_MS = 15 * 60 * 1_000;
 const WECHAT_TTL_MS = 10 * 60 * 1_000;
-const MAX_STORE_ENTRIES = 10_000;
-const TOKEN_PATTERN = /^[A-Za-z0-9_-]{24,1024}$/;
-
-export type PaymentBridgePayload =
-  | {
-      kind: 'alipay_form';
-      orderId: string;
-      amountCents: number;
-      action: string;
-      method: 'POST' | 'GET';
-      charset: string;
-      fields: Record<string, string>;
-      wapPayUrl?: string;
-      appDeeplink?: string;
-      expiresAt: number;
-    }
-  | {
-      kind: 'wechat_deeplink';
-      orderId: string;
-      amountCents: number;
-      deeplink: string;
-      expiresAt: number;
-    };
-
-export type BridgeResolvedEntry =
-  | { status: 'ready'; payload: PaymentBridgePayload }
-  | { status: 'fallback'; fallbackUrl: string; reason: string };
-
-type BridgeStoreEntry =
-  | { status: 'ready'; payload: PaymentBridgePayload; expiresAt: number }
-  | { status: 'fallback'; fallbackUrl: string; reason: string; expiresAt: number }
-  | { status: 'pending'; promise: Promise<BridgeResolvedEntry>; expiresAt: number };
 
 export type BridgeOutcomeSummary =
   | {
@@ -112,89 +95,6 @@ export interface PaymentBridgeOptions {
   now?: () => number;
 }
 
-export class PaymentBridgeStore {
-  private readonly entries = new Map<string, BridgeStoreEntry>();
-
-  constructor(private readonly now: () => number = Date.now) {}
-
-  save(payload: PaymentBridgePayload): string {
-    return this.insertEntry({ status: 'ready', payload, expiresAt: payload.expiresAt });
-  }
-
-  savePending(
-    promise: Promise<BridgeResolvedEntry>,
-    expiresAt: number,
-    explicitToken?: string
-  ): string {
-    const token = this.insertEntry({ status: 'pending', promise, expiresAt }, explicitToken);
-    void promise.then((resolved) => {
-      if (!this.entries.has(token)) return;
-      if (resolved.status === 'ready') {
-        this.entries.set(token, {
-          status: 'ready',
-          payload: resolved.payload,
-          expiresAt: resolved.payload.expiresAt,
-        });
-      } else {
-        this.entries.set(token, {
-          status: 'fallback',
-          fallbackUrl: resolved.fallbackUrl,
-          reason: resolved.reason,
-          expiresAt,
-        });
-      }
-    });
-    return token;
-  }
-
-  get(token: string): PaymentBridgePayload | null {
-    const entry = this.readValidEntry(token);
-    return entry?.status === 'ready' ? entry.payload : null;
-  }
-
-  async resolve(token: string): Promise<BridgeResolvedEntry | null> {
-    const entry = this.readValidEntry(token);
-    if (!entry) return null;
-    if (entry.status === 'ready') return { status: 'ready', payload: entry.payload };
-    if (entry.status === 'fallback') {
-      return { status: 'fallback', fallbackUrl: entry.fallbackUrl, reason: entry.reason };
-    }
-    return entry.promise;
-  }
-
-  private insertEntry(entry: BridgeStoreEntry, explicitToken?: string): string {
-    this.pruneExpired();
-    if (this.entries.size >= MAX_STORE_ENTRIES) {
-      const oldestKey = this.entries.keys().next().value;
-      if (oldestKey) this.entries.delete(oldestKey);
-    }
-    const token =
-      explicitToken && TOKEN_PATTERN.test(explicitToken)
-        ? explicitToken
-        : randomBytes(24).toString('base64url');
-    this.entries.set(token, entry);
-    return token;
-  }
-
-  private readValidEntry(token: string): BridgeStoreEntry | null {
-    if (!TOKEN_PATTERN.test(token)) return null;
-    const entry = this.entries.get(token);
-    if (!entry) return null;
-    if (entry.expiresAt <= this.now()) {
-      this.entries.delete(token);
-      return null;
-    }
-    return entry;
-  }
-
-  private pruneExpired(): void {
-    const current = this.now();
-    for (const [key, value] of this.entries) {
-      if (value.expiresAt <= current) this.entries.delete(key);
-    }
-  }
-}
-
 export class PaymentCheckoutBridge {
   private readonly options: PaymentBridgeOptions;
   private readonly store: PaymentBridgeStore;
@@ -220,6 +120,25 @@ export class PaymentCheckoutBridge {
 
   getPayload(token: string): PaymentBridgePayload | null {
     return this.store.get(token);
+  }
+
+  /** 校验桥接票据并提取 orderId 与来源端（不触发上游解包，供状态轮询接口使用）。 */
+  inspectToken(token: string): { orderId: string; returnSurface?: BridgeReturnSurface } | null {
+    const now = this.options.now ?? Date.now;
+    const ticket = decodeBridgeTicket(token, this.options.secret, now());
+    if (ticket) {
+      return {
+        orderId: ticket.orderId,
+        ...(ticket.returnSurface ? { returnSurface: ticket.returnSurface } : {}),
+      };
+    }
+    const cached = this.store.get(token);
+    return cached
+      ? {
+          orderId: cached.orderId,
+          ...(cached.returnSurface ? { returnSurface: cached.returnSurface } : {}),
+        }
+      : null;
   }
 
   async resolveToken(token: string): Promise<BridgeResolvedEntry | null> {
@@ -258,6 +177,7 @@ export class PaymentCheckoutBridge {
     paymentType: PaymentType;
     payUrl: string;
     amountCents: number;
+    returnSurface?: BridgeReturnSurface;
     onSettled?: (summary: BridgeOutcomeSummary) => void;
   }): BridgePrepareResult {
     const check = this.validateTarget(input.paymentType, input.payUrl);
@@ -276,6 +196,7 @@ export class PaymentCheckoutBridge {
           payUrl: input.payUrl,
           amountCents: input.amountCents,
           expiresAt,
+          ...(input.returnSurface ? { returnSurface: input.returnSurface } : {}),
         },
         this.options.secret
       ) ?? undefined;
@@ -316,6 +237,7 @@ export class PaymentCheckoutBridge {
     paymentType: PaymentType;
     payUrl: string;
     amountCents: number;
+    returnSurface?: BridgeReturnSurface;
     signal?: AbortSignal;
   }): Promise<BridgeWrapResult> {
     const startedAt = Date.now();
@@ -376,6 +298,7 @@ export class PaymentCheckoutBridge {
       orderId: string;
       paymentType: PaymentType;
       amountCents: number;
+      returnSurface?: BridgeReturnSurface;
       signal?: AbortSignal;
     },
     now: () => number
@@ -390,7 +313,12 @@ export class PaymentCheckoutBridge {
 
   private async unwrapAlipay(
     upstream: URL,
-    input: { orderId: string; amountCents: number; signal?: AbortSignal },
+    input: {
+      orderId: string;
+      amountCents: number;
+      returnSurface?: BridgeReturnSurface;
+      signal?: AbortSignal;
+    },
     now: () => number
   ): Promise<
     { ok: true; payload: PaymentBridgePayload; targetHost: string } | { ok: false; reason: string }
@@ -431,6 +359,7 @@ export class PaymentCheckoutBridge {
         charset: parsed.charset,
         fields: parsed.fields,
         ...(wapPayUrl ? { wapPayUrl, appDeeplink } : {}),
+        ...(input.returnSurface ? { returnSurface: input.returnSurface } : {}),
         expiresAt: now() + ALIPAY_TTL_MS,
       },
     };
@@ -438,7 +367,12 @@ export class PaymentCheckoutBridge {
 
   private async unwrapWechat(
     upstream: URL,
-    input: { orderId: string; amountCents: number; signal?: AbortSignal },
+    input: {
+      orderId: string;
+      amountCents: number;
+      returnSurface?: BridgeReturnSurface;
+      signal?: AbortSignal;
+    },
     now: () => number
   ): Promise<
     { ok: true; payload: PaymentBridgePayload; targetHost: string } | { ok: false; reason: string }
@@ -475,6 +409,7 @@ export class PaymentCheckoutBridge {
         orderId: input.orderId,
         amountCents: input.amountCents,
         deeplink,
+        ...(input.returnSurface ? { returnSurface: input.returnSurface } : {}),
         expiresAt: now() + WECHAT_TTL_MS,
       },
     };

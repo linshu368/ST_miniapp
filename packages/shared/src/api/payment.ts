@@ -261,6 +261,13 @@ export interface CreatePaymentOrderData {
   pay_url: string;
 }
 
+// ==== GET /api/payment/bridge/status?t=<token> ====
+/** 支付桥接页切回/扫码轮询用的最小状态契约，不含任何用户或金额敏感信息。 */
+export interface GetPaymentBridgeStatusData {
+  status: PaymentOrderStatus;
+  paid: boolean;
+}
+
 // ==== GET /api/payment/orders/:id ====
 export interface GetPaymentOrderData {
   order: PaymentOrder;

@@ -10,6 +10,7 @@ import { ok, fail } from '@miniapp/shared';
 import { requestLogger } from '../lib/logger.js';
 import type {
   CreatePaymentOrderRequest,
+  GetPaymentBridgeStatusData,
   GetPaymentOrderData,
   GetPaymentOrdersData,
   GetPaymentOrdersQuery,
@@ -38,10 +39,19 @@ import {
   toPaymentOrder,
 } from '../infrastructure/repositories/MiniappPaymentOrderRepository.js';
 import { EpayPaymentGateway } from '../infrastructure/payment/EpayPaymentGateway.js';
-import { PaymentCheckoutBridge } from '../infrastructure/payment/payment-checkout-bridge.js';
-import { renderBridgeExpiredPage, renderPaymentBridgePage } from './payment-bridge-page.js';
+import {
+  PaymentCheckoutBridge,
+  type BridgeReturnSurface,
+  type PaymentBridgePayload,
+} from '../infrastructure/payment/payment-checkout-bridge.js';
+import {
+  renderBridgeExpiredPage,
+  renderPaymentBridgePage,
+  type BridgeReturnContext,
+} from './payment-bridge-page.js';
+import { externalPaymentReturnUrl } from './payment-return-page.js';
 import { registerPaymentCallbacks } from './payment-callbacks.js';
-import { getWebPaymentConfig } from '../platform/runtime-config.js';
+import { getProductAuthConfig, getWebPaymentConfig } from '../platform/runtime-config.js';
 import { isProductSessionUser } from '../features/product-auth/types.js';
 
 const PAYMENT_STATUSES: PaymentOrderStatus[] = ['pending', 'completed', 'expired', 'failed'];
@@ -65,7 +75,7 @@ export default async function paymentRoutes(app: FastifyInstance) {
   const recharge = new RechargeUseCase(orders, gateway, orders);
   registerPlans(app, orders);
   registerCreate(app, recharge, orders, bridge);
-  registerBridgePage(app, bridge);
+  registerBridgePage(app, bridge, orders, gateway);
   registerOrderDetail(app, orders, gateway, recharge);
   registerOrderList(app, orders);
   registerPaymentCallbacks(app, { orders, gateway });
@@ -190,6 +200,7 @@ function registerCreate(
         paymentType: body.payment_type,
         payUrl: data.pay_url,
         amountCents: data.order.amount_cents,
+        returnSurface: isProductSessionUser(request.user) ? 'web' : 'telegram',
         log,
       });
       log.biz.info(
@@ -311,7 +322,12 @@ function clampLimit(limit: unknown): number {
   return Math.min(Math.max(parsed, 1), 50);
 }
 
-function registerBridgePage(app: FastifyInstance, bridge: PaymentCheckoutBridge) {
+function registerBridgePage(
+  app: FastifyInstance,
+  bridge: PaymentCheckoutBridge,
+  orders: MiniappPaymentOrderRepository,
+  gateway: EpayPaymentGateway
+) {
   const handleBridge = async (token: string, reply: FastifyReply) => {
     reply.header('Cache-Control', 'no-store');
     reply.header('Referrer-Policy', 'no-referrer');
@@ -324,8 +340,48 @@ function registerBridgePage(app: FastifyInstance, bridge: PaymentCheckoutBridge)
     if (resolved.status === 'fallback') {
       return reply.redirect(resolved.fallbackUrl, 302);
     }
-    return reply.type('text/html; charset=utf-8').send(renderPaymentBridgePage(resolved.payload));
+    return reply
+      .type('text/html; charset=utf-8')
+      .send(
+        renderPaymentBridgePage(resolved.payload, buildBridgeReturnContext(resolved.payload, token))
+      );
   };
+
+  // 桥接页切回/扫码轮询接口：仅凭加密票据查单，只返回非敏感状态，不泄露用户或金额。
+  app.get('/api/payment/bridge/status', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    reply.header('Referrer-Policy', 'no-referrer');
+    reply.header('X-Content-Type-Options', 'nosniff');
+    const query = request.query as { t?: unknown };
+    const token = typeof query.t === 'string' ? query.t : '';
+    const target = token ? bridge.inspectToken(token) : null;
+    if (!target) {
+      return reply.status(410).send(fail('BRIDGE_TOKEN_EXPIRED', '支付链接已失效'));
+    }
+    let order = await orders.findById(target.orderId);
+    if (!order) {
+      return reply.status(404).send(fail('NOT_FOUND', 'Payment order not found'));
+    }
+    if (gateway.configured) {
+      try {
+        const log = requestLogger(request.log, 'payment');
+        if (await reconcileWithGateway(order, gateway, orders, log, 'query', orders)) {
+          order = (await orders.findById(target.orderId)) ?? order;
+        }
+      } catch (err) {
+        requestLogger(request.log, 'payment').sys.warn(
+          { event: 'payment.bridge.status_reconcile_failed', orderId: target.orderId, err },
+          '桥接页状态查单触发对账失败'
+        );
+      }
+    }
+    return reply.send(
+      ok<GetPaymentBridgeStatusData>({
+        status: order.status,
+        paid: order.status === 'completed',
+      })
+    );
+  });
 
   // 主入口用 query ?t=，规避 Fastify 默认 maxParamLength=100 对长无状态票据的 404 限制。
   app.get('/api/payment/bridge', async (request, reply) => {
@@ -340,12 +396,43 @@ function registerBridgePage(app: FastifyInstance, bridge: PaymentCheckoutBridge)
   });
 }
 
+function buildBridgeReturnContext(
+  payload: PaymentBridgePayload,
+  token: string
+): BridgeReturnContext {
+  const statusUrl = `/api/payment/bridge/status?t=${encodeURIComponent(token)}`;
+  if (payload.returnSurface === 'web') {
+    const webAuth = getProductAuthConfig();
+    if (webAuth.origins.includes(webAuth.webOrigin)) {
+      const returnUrl = new URL(
+        `/profile/recharge/${encodeURIComponent(payload.orderId)}?payment=returned`,
+        webAuth.webOrigin
+      ).toString();
+      return { statusUrl, returnUrl, returnLabel: '返回订单页' };
+    }
+    return { statusUrl };
+  }
+  const tgBase = config.payment.returnUrl || deriveReturnUrlFromNotify(config.payment.notifyUrl);
+  const returnUrl = tgBase ? externalPaymentReturnUrl(tgBase, payload.orderId) : null;
+  return { statusUrl, returnUrl, returnLabel: '返回 Telegram' };
+}
+
+function deriveReturnUrlFromNotify(notifyUrl: string): string {
+  try {
+    const url = new URL(notifyUrl);
+    return url.protocol === 'https:' ? `${url.origin}/api/payment/return` : '';
+  } catch {
+    return '';
+  }
+}
+
 function maybeBridgePaymentUrl(input: {
   bridge: PaymentCheckoutBridge;
   orderId: string;
   paymentType: PaymentType;
   payUrl: string;
   amountCents: number;
+  returnSurface: BridgeReturnSurface;
   log: ReturnType<typeof requestLogger>;
 }): string {
   const prepared = input.bridge.preparePaymentUrl({
@@ -353,6 +440,7 @@ function maybeBridgePaymentUrl(input: {
     paymentType: input.paymentType,
     payUrl: input.payUrl,
     amountCents: input.amountCents,
+    returnSurface: input.returnSurface,
     onSettled: (summary) => {
       if (summary.bridged) {
         input.log.biz.info(

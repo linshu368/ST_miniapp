@@ -14,6 +14,7 @@ import {
   renderTelegramUnavailablePage,
   renderWalletHandoffPage,
   renderWebReturnPage,
+  renderWebWalletReturnPage,
   telegramReturnTargets,
 } from './payment-return-page.js';
 
@@ -27,23 +28,7 @@ export function registerPaymentCallbacks(
   }
 ) {
   const { orders, gateway } = deps;
-  // return only restores the owned order page; it never settles an order.
-  app.get('/api/payment/return/web', async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    reply.header('Referrer-Policy', 'no-referrer');
-    const config = getProductAuthConfig();
-    if (!config.origins.includes(config.webOrigin))
-      return reply.status(503).type('text/plain').send('Web return unavailable');
-    const query = request.query as { order_id?: unknown; out_trade_no?: unknown };
-    const candidate = query.order_id ?? query.out_trade_no;
-    const path =
-      typeof candidate === 'string' && isSafePaymentOrderId(candidate)
-        ? `/profile/recharge/${encodeURIComponent(candidate)}?payment=returned`
-        : '/profile/orders?payment=returned';
-    return reply
-      .type('text/html; charset=utf-8')
-      .send(renderWebReturnPage(new URL(path, config.webOrigin).toString()));
-  });
+  registerWebReturnRoute(app, orders, gateway);
   // provider GET callback; no user session, verified MD5 and order identity.
   app.get('/api/payment/notify/ttzf', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
@@ -123,6 +108,56 @@ export function registerPaymentCallbacks(
     }
     // 网页版没有 Telegram 登录态，回跳不能把它打开。
     return reply.type('text/html; charset=utf-8').send(renderTelegramUnavailablePage());
+  });
+}
+
+function registerWebReturnRoute(
+  app: FastifyInstance,
+  orders: MiniappPaymentOrderRepository,
+  gateway: EpayPaymentGateway
+) {
+  // return only restores the owned order page; it never settles an order directly from query params.
+  app.get('/api/payment/return/web', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    reply.header('Referrer-Policy', 'no-referrer');
+    const authConfig = getProductAuthConfig();
+    if (!authConfig.origins.includes(authConfig.webOrigin))
+      return reply.status(503).type('text/plain').send('Web return unavailable');
+    const query = request.query as { order_id?: unknown; out_trade_no?: unknown };
+    const candidate = query.order_id ?? query.out_trade_no;
+    const orderId =
+      typeof candidate === 'string' && isSafePaymentOrderId(candidate) ? candidate : null;
+    let paid = false;
+    if (orderId && gateway.configured) {
+      const log = requestLogger(request.log, 'payment');
+      try {
+        let order = await orders.findById(orderId);
+        if (order) {
+          if (await reconcileWithGateway(order, gateway, orders, log, 'query', orders)) {
+            order = (await orders.findById(orderId)) ?? order;
+          }
+          paid = order.status === 'completed';
+        }
+      } catch (error) {
+        log.sys.error(
+          { event: 'payment.return.query_failed', orderId, err: error },
+          '网页回跳查单失败'
+        );
+      }
+    }
+    const path = orderId
+      ? `/profile/recharge/${encodeURIComponent(orderId)}?payment=returned`
+      : '/profile/orders?payment=returned';
+    const targetUrl = new URL(path, authConfig.webOrigin).toString();
+    const userAgent =
+      typeof request.headers['user-agent'] === 'string' ? request.headers['user-agent'] : '';
+    const wallet = walletBrowser(userAgent);
+    if (wallet) {
+      return reply
+        .type('text/html; charset=utf-8')
+        .send(renderWebWalletReturnPage({ targetUrl, wallet, paid }));
+    }
+    return reply.type('text/html; charset=utf-8').send(renderWebReturnPage(targetUrl));
   });
 }
 

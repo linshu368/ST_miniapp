@@ -70,6 +70,23 @@ export function renderWebReturnPage(target: string): string {
   });
 }
 
+/** 支付宝/微信内置浏览器没有用户在外部浏览器的登录 Cookie，展示结果态并引导切回或用系统浏览器打开。 */
+export function renderWebWalletReturnPage(input: {
+  targetUrl: string;
+  wallet: 'alipay' | 'wechat';
+  paid: boolean;
+}): string {
+  return renderReturnPage({
+    title: input.paid ? '支付成功' : '支付已提交',
+    body: input.paid
+      ? '星尘/会员已确认到账，请切回原浏览器查看，或点击下方按钮在系统浏览器打开订单页。'
+      : '支付结果正在确认中，请切回原浏览器查看，或点击下方按钮在系统浏览器打开订单页。',
+    primaryLabel: '在系统浏览器打开订单页',
+    primaryHref: input.targetUrl,
+    script: walletHandoffScript(input.wallet),
+  });
+}
+
 export function renderTelegramUnavailablePage(): string {
   return renderReturnPage({
     title: '返回 Telegram',
@@ -133,6 +150,10 @@ function walletHandoffScript(wallet: 'alipay' | 'wechat'): string {
   function openOutside() {
     ${open}
   }
+  // iOS/新版钱包可能拦截非手势调用，点击按钮时须在用户手势内再次触发 JSBridge。
+  open.addEventListener('click', function (event) {
+    if (openOutside()) event.preventDefault();
+  });
   if (!openOutside()) document.addEventListener('${ready}', openOutside, false);
 })();`;
 }
@@ -164,10 +185,12 @@ function telegramOpenScript(): string {
     return true;
   }
   if (alipay) {
+    open.addEventListener('click', function (event) { if (openAlipay()) event.preventDefault(); });
     if (!openAlipay()) document.addEventListener('AlipayJSBridgeReady', openAlipay, false);
     return;
   }
   if (wechat) {
+    open.addEventListener('click', function (event) { if (openWechat()) event.preventDefault(); });
     if (!openWechat()) document.addEventListener('WeixinJSBridgeReady', openWechat, false);
     return;
   }

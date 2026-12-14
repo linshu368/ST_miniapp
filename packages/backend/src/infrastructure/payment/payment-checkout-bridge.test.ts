@@ -283,6 +283,7 @@ describe('PaymentCheckoutBridge', () => {
       paymentType: 'wxpay',
       payUrl: 'https://payment.kyren.io/epay/redirect/order_cross_instance/wechat-h5',
       amountCents: 1580,
+      returnSurface: 'web',
     });
     expect(prepared.prepared).toBe(true);
     if (!prepared.prepared) return;
@@ -303,13 +304,28 @@ describe('PaymentCheckoutBridge', () => {
       now: () => now,
     });
 
+    expect(bridgeB.inspectToken(prepared.token)).toEqual({
+      orderId: 'EP' + '2'.repeat(30),
+      returnSurface: 'web',
+    });
     const resolved = await bridgeB.resolveToken(prepared.token);
     expect(resolved?.status).toBe('ready');
     if (resolved?.status === 'ready') {
       expect(resolved.payload.kind).toBe('wechat_deeplink');
+      expect(resolved.payload.returnSurface).toBe('web');
+      const html = renderPaymentBridgePage(resolved.payload, {
+        statusUrl: `/api/payment/bridge/status?t=${prepared.token}`,
+        returnUrl: 'https://web.example/profile/recharge/order?payment=returned',
+        returnLabel: '返回订单页',
+      });
+      expect(html).toContain('/api/payment/bridge/status?t=');
+      expect(html).toContain('https://web.example/profile/recharge/order?payment=returned');
+      expect(html).toContain('visibilitychange');
+      expect(html).toContain('我已完成支付，返回订单页');
     }
 
     // 篡改密文或过期均拒绝返回 null (410)
+    expect(bridgeB.inspectToken(`${prepared.token.slice(0, -2)}AA`)).toBeNull();
     expect(await bridgeB.resolveToken(`${prepared.token.slice(0, -2)}AA`)).toBeNull();
     now += 20 * 60 * 1_000;
     const bridgeC = new PaymentCheckoutBridge({

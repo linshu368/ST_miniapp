@@ -1,0 +1,136 @@
+{
+  "id": "payment-bridge-smart-return",
+  "name": "payment-bridge-smart-return",
+  "title": "支付桥接页智能回跳与回跳页兜底优化（TG/Web）",
+  "description": "升级自有域名支付桥接页支持 TG 与 Web 双端智能回跳：在无状态加密票据内标记 returnSurface（telegram/web），新增轻量无敏感信息状态查询接口 GET /api/payment/bridge/status，在桥接页加入切回检测、短轮询与 PC 扫码自动回跳及显式返回按钮；同时修复 /api/payment/return 钱包内置浏览器点击手势触发 JSBridge 与 /api/payment/return/web 钱包无 Cookie 兜底页。",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": "payment",
+  "package": "backend",
+  "priority": "P1",
+  "creator": "whc",
+  "assignee": "whc",
+  "createdAt": "2026-12-14",
+  "completedAt": null,
+  "branch": "feat_web_android",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/src/api/payment.ts",
+    "packages/backend/src/infrastructure/payment/payment-checkout-bridge-token.ts",
+    "packages/backend/src/infrastructure/payment/payment-checkout-bridge.ts",
+    "packages/backend/src/routes/payment-bridge-page.ts",
+    "packages/backend/src/routes/payment-return-page.ts",
+    "packages/backend/src/routes/payment-callbacks.ts",
+    "packages/backend/src/routes/payment.ts",
+    "docs/architecture/payment.md"
+  ],
+  "notes": "方案 A（桥接页智能回跳）+ 方案 B（回跳页钱包手势与 Web 无 Cookie 兜底），同时覆盖 TG 与 Web 端，无数据库表结构变更，前端业务代码零修改。",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": ["backend.business.wallet-payment"]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/profile/recharge", "/vip"],
+      "apis": [
+        "GET /api/payment/bridge",
+        "GET /api/payment/bridge/status",
+        "GET /api/payment/return",
+        "GET /api/payment/return/web"
+      ],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 2000
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 2000
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 1500
+      },
+      "measurement": {
+        "source": "Railway Pino HTTP 终态 duration_ms（GET /api/payment/bridge* 与 /api/payment/return*）与前端订单到账耗时",
+        "window": "发布前 7 天同口径基线；发布后首 24 小时及 7 天（满 100 笔支付单复核）"
+      },
+      "notes": "本会话未采集生产 Grafana P95 基线，填 null（不补零、不推测）。GET /api/payment/bridge/status 复用 reconcileWithGateway 的 5s 单订单节流，仅在用户切回浏览器或 PC 扫码时按有界次数轮询（移动端最多 12 次），不增加建单耗时且显著缩短支付完成到返回对应页面的端到端耗时。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "GET /api/payment/bridge/status 票据状态查单与主动对账触发",
+        "GET /api/payment/bridge 渲染带安全回跳目标的 TG/Web 桥接页",
+        "GET /api/payment/return/web 补齐主动查单与钱包内置浏览器无 Cookie 兜底"
+      ],
+      "integration_points": [
+        "复用 platform/observability/http.ts 的 HTTP 终态日志记录 GET /api/payment/bridge/status 与 GET /api/payment/return/web",
+        "复用 features/payment/usecases/PaymentSettlement.ts 的 reconcileWithGateway（含 payment.query.paid / payment.query.failed 与 ops.payment_events 记账）",
+        "复用 routes/payment-callbacks.ts 的 requestLogger(request.log, 'payment') 记录 web 回跳查单异常"
+      ],
+      "events": [
+        {
+          "event": "operation.terminal",
+          "operation": "http.request",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "interrupted"],
+          "fields": [
+            "http_status",
+            "public_error_code",
+            "duration_ms",
+            "request_id",
+            "trace_id",
+            "span_id"
+          ]
+        },
+        {
+          "event": "payment.query.paid",
+          "operation": "payment.payment_query",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "failed", "skipped"],
+          "fields": ["orderId", "source", "errorClass", "providerCode"]
+        }
+      ],
+      "failure_paths": [
+        "GET /api/payment/bridge/status 遇到无效或过期票据：返回 410 BRIDGE_TOKEN_EXPIRED，不访问数据库或支付网关",
+        "GET /api/payment/bridge/status 主动查单上游失败/超时：记录 payment.query.failed 并继续返回当前本地订单状态，不阻塞前端",
+        "GET /api/payment/return/web 查单失败：记录 payment.return.query_failed 错误日志但照常渲染回跳页，不卡住用户返回"
+      ],
+      "correlation": "复用请求 ALS request_id/trace_id；reconcileWithGateway 通过 orderId 关联单笔订单查询与结算日志",
+      "redaction": "GET /api/payment/bridge/status 仅返回 status 与 paid 两个非敏感字段，严禁返回 userId、邮箱、金额、provider_transaction_id 或原始 pay_url；日志严禁输出完整 bridge token 或网关密钥；原始异常以 { err } 安全投影",
+      "alerting": "沿用既有支付查询与 HTTP 5xx 观测规则，不新增告警规则",
+      "verification": [
+        "pnpm --filter @miniapp/shared test",
+        "pnpm --filter @miniapp/backend test -- payment",
+        "pnpm -r typecheck",
+        "pnpm lint:backend-logging",
+        "pnpm lint:complexity"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": ["profile_recharge", "vip"],
+      "affected_features": ["payment.checkout"],
+      "identity_constraints": "TG 与 Web 登录用户均支持：桥接票据仅编码端标识（telegram/web），目标回跳 URL 由服务端按受信任配置白名单派生，Web 端回跳到 webOrigin 订单页，TG 端经 /api/payment/return?external=1 唤起 https://t.me 深链",
+      "notes": "已与用户确认方案 A+B 需同时支持 TG 与 Web 端。"
+    }
+  }
+}

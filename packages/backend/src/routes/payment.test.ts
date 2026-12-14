@@ -543,6 +543,7 @@ describe('GET /api/payment/return', () => {
 
       expect(response.statusCode).toBe(200);
       expect(response.body).toContain(bridge);
+      expect(response.body).toContain("addEventListener('click'");
       expect(response.body).toContain(
         `https://backend.example/api/payment/return?order_id=${ORDER_ID}&amp;external=1`
       );
@@ -578,6 +579,90 @@ describe('GET /api/payment/return/web', () => {
       );
       expect(response.body).not.toContain('tg://');
       expect(response.body).not.toContain('https://t.me/');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('shows confirmed status and system browser handoff inside Alipay webview instead of cookie-gated redirect', async () => {
+    vi.stubEnv('WEB_AUTH_ORIGINS', 'https://web.example');
+    vi.stubEnv('WEB_ORIGIN', 'https://web.example');
+    routeOrders.findById.mockResolvedValueOnce(
+      createOrder({ id: ORDER_ID, status: 'completed', paid_at: '2026-12-14T10:00:00.000Z' })
+    );
+    const app = await buildPaymentApp();
+
+    try {
+      const response = await app.inject({
+        method: 'GET',
+        url: `/api/payment/return/web?order_id=${ORDER_ID}`,
+        headers: { 'user-agent': 'AlipayClient' },
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.body).toContain('支付成功');
+      expect(response.body).toContain('openInBrowser');
+      expect(response.body).toContain("addEventListener('click'");
+      expect(response.body).toContain(
+        `https://web.example/profile/recharge/${ORDER_ID}?payment=returned`
+      );
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe('GET /api/payment/bridge/status', () => {
+  it('returns 410 for invalid or missing bridge token without leaking order state', async () => {
+    const app = await buildPaymentApp();
+
+    try {
+      const response = await app.inject({
+        method: 'GET',
+        url: '/api/payment/bridge/status?t=invalid-token',
+      });
+
+      expect(response.statusCode).toBe(410);
+      expect(response.json()).toMatchObject({
+        success: false,
+        error: { code: 'BRIDGE_TOKEN_EXPIRED' },
+      });
+      expect(routeOrders.findById).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('returns minimal non-PII status for a valid bridge ticket', async () => {
+    const { encodeBridgeTicket } =
+      await import('../infrastructure/payment/payment-checkout-bridge-token.js');
+    const token = encodeBridgeTicket(
+      {
+        orderId: ORDER_ID,
+        paymentType: 'wxpay',
+        payUrl: 'https://payment.kyren.io/epay/redirect/sample',
+        amountCents: 600,
+        expiresAt: Date.now() + 60_000,
+        returnSurface: 'web',
+      },
+      APP_KEY
+    );
+    routeOrders.findById.mockResolvedValueOnce(
+      createOrder({ id: ORDER_ID, status: 'completed', paid_at: '2026-12-14T10:00:00.000Z' })
+    );
+    const app = await buildPaymentApp();
+
+    try {
+      const response = await app.inject({
+        method: 'GET',
+        url: `/api/payment/bridge/status?t=${encodeURIComponent(token!)}`,
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({
+        success: true,
+        data: { status: 'completed', paid: true },
+      });
     } finally {
       await app.close();
     }
