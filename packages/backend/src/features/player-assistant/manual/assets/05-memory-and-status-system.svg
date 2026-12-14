@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 840" width="600" height="840">
+  <defs>
+    <linearGradient id="bg5" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F5F3FF"/>
+      <stop offset="100%" stop-color="#ECFDF5"/>
+    </linearGradient>
+    <filter id="sh5" x="-6%" y="-6%" width="112%" height="116%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+    .h1 { font-size: 24px; font-weight: 800; fill: #0F172A; }
+    .sub { font-size: 15px; fill: #64748B; }
+    .ct { font-size: 18.5px; font-weight: 800; fill: #0F172A; }
+    .b { font-size: 14.5px; fill: #475569; }
+    .pill { font-size: 13px; font-weight: 800; fill: #FFFFFF; }
+  </style>
+
+  <rect width="600" height="840" rx="22" fill="url(#bg5)" stroke="#E2E8F0" stroke-width="2"/>
+  <text x="28" y="46" class="h1">三大「记忆与状态」工具 · 彻底分清</text>
+  <text x="28" y="72" class="sub">聊到几十上百轮，全靠这三兄弟配合不失忆、不出戏</text>
+
+  <!-- Card 1: Status Bar -->
+  <g filter="url(#sh5)">
+    <rect x="28" y="96" width="544" height="190" rx="16" fill="#FFFFFF" stroke="#10B981" stroke-width="2"/>
+  </g>
+  <rect x="44" y="114" width="118" height="26" rx="13" fill="#10B981"/>
+  <text x="103" y="132" text-anchor="middle" class="pill">① 右侧状态栏</text>
+  <text x="174" y="133" class="ct">记「此刻是什么样」</text>
+  <text x="44" y="166" class="b">• 怎么看：轻点或左滑屏幕右侧标签，看实时好感、穿搭、心声、进度等</text>
+  <text x="44" y="192" class="b">• 固定字段：按分区和条目更新当前数值或短状态，像 RPG 属性面板</text>
+  <text x="44" y="218" class="b">• 玩家专属超能力：进「工具箱 → 状态栏」，点点选选或直接打字</text>
+  <text x="44" y="242" class="b">  让 AI 按你的想法加减条目、换样式（只对自己、只对当前这张卡生效！）</text>
+  <rect x="44" y="254" width="320" height="22" rx="6" fill="#ECFDF5"/>
+  <text x="54" y="270" font-size="13.5" font-weight="700" fill="#047857">AI 改完立刻生效，不满意还能一键撤销还原</text>
+
+  <!-- Card 2: Memory Bar -->
+  <g filter="url(#sh5)">
+    <rect x="28" y="304" width="544" height="190" rx="16" fill="#FFFFFF" stroke="#6366F1" stroke-width="2"/>
+  </g>
+  <rect x="44" y="322" width="118" height="26" rx="13" fill="#6366F1"/>
+  <text x="103" y="340" text-anchor="middle" class="pill">② 右侧记忆栏</text>
+  <text x="174" y="341" class="ct">记「发生过什么事」（给玩家看）</text>
+  <text x="44" y="374" class="b">• 在哪看：就在右侧面板状态栏下面，或回复模块里开启显示</text>
+  <text x="44" y="400" class="b">• 怎么写：像连载小说前情提要，近事详实、远事定期压缩并提炼里程碑</text>
+  <text x="44" y="426" class="b">• 始终清爽：系统后台自动维护，篇幅克制好读、绝不越滚越乱</text>
+  <text x="44" y="452" class="b">• 怎么控开关：去「自定义 → 回复模块」开/关记忆栏及默认展开/收起</text>
+  <rect x="44" y="464" width="330" height="22" rx="6" fill="#EEF2FF"/>
+  <text x="54" y="480" font-size="13.5" font-weight="700" fill="#4338CA">隔几天再回来接着聊，扫一眼秒捡回剧情！</text>
+
+  <!-- Card 3: Long-term Story Memory -->
+  <g filter="url(#sh5)">
+    <rect x="28" y="512" width="544" height="196" rx="16" fill="#FFFFFF" stroke="#8B5CF6" stroke-width="2"/>
+  </g>
+  <rect x="44" y="530" width="144" height="26" rx="13" fill="#7C3AED"/>
+  <text x="116" y="548" text-anchor="middle" class="pill">③ 后台长期剧情记忆</text>
+  <text x="198" y="549" class="ct">后台定期压缩防失忆（喂给模型看）</text>
+  <text x="44" y="582" class="b">• 定期自动压缩：随着对话变长，系统后台会定期自动整理早期记忆</text>
+  <text x="44" y="608" class="b">• 保障连贯性：近期对话保持原文鲜活，早期故事提炼成高密度前情档案，</text>
+  <text x="44" y="632" class="b">  每轮同步喂给模型，让超长对话照样接得住主线与人物关系</text>
+  <text x="44" y="658" class="b">• 零操作省星尘：不需手动总结、不额外扣你的星尘</text>
+  <rect x="44" y="672" width="388" height="22" rx="6" fill="#F5F3FF"/>
+  <text x="54" y="688" font-size="13.5" font-weight="700" fill="#6D28D9">重要设定（如定情信物/关系约定）写进「补充设定」永不遗忘！</text>
+
+  <!-- Summary Footer -->
+  <rect x="28" y="726" width="544" height="84" rx="14" fill="#0F172A"/>
+  <text x="48" y="756" font-size="16" font-weight="800" fill="#A7F3D0">一句话口诀</text>
+  <text x="48" y="782" font-size="14.5" fill="#E2E8F0">状态栏看「眼下状态」，记忆栏翻「故事回放」，长期记忆帮 AI「自动记前情」，</text>
+  <text x="48" y="802" font-size="14.5" fill="#FDE68A">最怕忘的铁设定，随时补两句写进工具箱「补充设定」就稳如泰山！</text>
+</svg>

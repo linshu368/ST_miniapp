@@ -333,9 +333,9 @@ function ProfileServicesFallback() {
       >
         <span className="size-11 shrink-0 animate-pulse rounded-2xl bg-secondary dark:bg-white/[0.04] motion-reduce:animate-none" />
         <span className="min-w-0 flex-1">
-          <span className="block text-[13px] font-medium">客服小助手</span>
+          <span className="block text-[13px] font-medium">人工支持</span>
           <span className="mt-1 block text-[11px] leading-5 text-muted-foreground dark:text-[#a89fa7]">
-            遇到问题，来找我聊聊
+            承接建议、优化方向与 Bug 解决；日常玩法疑惑请联系「AI玩法助手」
           </span>
         </span>
         <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />

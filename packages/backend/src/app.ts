@@ -65,6 +65,7 @@ import conversationRoutes from './routes/conversations.js';
 import customReplyStyleRoutes from './routes/custom-reply-styles.js';
 import creatorAnalyticsRoutes from './routes/creator-analytics.js';
 import creatorAssistantRoutes from './routes/creator-assistant.js';
+import playerAssistantRoutes from './routes/player-assistant.js';
 import creatorCharacterRoutes from './routes/creator-characters.js';
 import creatorToolsRoutes from './routes/creator-tools.js';
 import novelRoutes from './routes/novels.js';
@@ -278,6 +279,7 @@ const APPLICATION_ROUTES: readonly ((app: FastifyInstance) => Promise<void>)[] =
   imagePlazaRoutes,
   creatorToolsRoutes,
   creatorAssistantRoutes,
+  playerAssistantRoutes,
   novelRoutes,
   usageTimeRoutes,
 ];

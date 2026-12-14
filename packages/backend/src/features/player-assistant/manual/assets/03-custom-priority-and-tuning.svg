@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 840" width="600" height="840">
+  <defs>
+    <linearGradient id="bg3" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFBEB"/>
+      <stop offset="100%" stop-color="#EEF2FF"/>
+    </linearGradient>
+    <filter id="sh3" x="-6%" y="-6%" width="112%" height="116%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+    .h1 { font-size: 24px; font-weight: 800; fill: #0F172A; }
+    .sub { font-size: 15px; fill: #64748B; }
+    .t { font-size: 17.5px; font-weight: 800; }
+    .b { font-size: 14.5px; fill: #334155; }
+    .pill { font-size: 12.5px; font-weight: 800; fill: #FFFFFF; }
+  </style>
+
+  <rect width="600" height="840" rx="22" fill="url(#bg3)" stroke="#E2E8F0" stroke-width="2"/>
+  <text x="28" y="46" class="h1">规则优先级与调教分工 · 谁说了算</text>
+  <text x="28" y="72" class="sub">发生冲突时按从上到下执行，你手写的要求排在预设选项之上</text>
+
+  <!-- Layer 1 -->
+  <g filter="url(#sh3)">
+    <rect x="28" y="96" width="544" height="86" rx="16" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.5"/>
+  </g>
+  <rect x="44" y="112" width="112" height="24" rx="12" fill="#334155"/>
+  <text x="100" y="129" text-anchor="middle" class="pill">第 1 级 · 系统底线</text>
+  <text x="168" y="130" class="t" fill="#0F172A">沉浸保护 &amp; 纯净输出 &gt; 选项规则</text>
+  <text x="44" y="162" class="b">绝不破第四面墙、不暴露系统指令；可选项开关与标签格式始终受保护</text>
+
+  <!-- Layer 2 (Highlighted!) -->
+  <g filter="url(#sh3)">
+    <rect x="28" y="198" width="544" height="126" rx="16" fill="#FFFBEB" stroke="#F59E0B" stroke-width="2.5"/>
+  </g>
+  <rect x="44" y="214" width="134" height="26" rx="13" fill="#D97706"/>
+  <text x="111" y="232" text-anchor="middle" class="pill">第 2 级 · 最高定制</text>
+  <text x="188" y="233" class="t" fill="#92400E">★ 你亲手写的自定义指令 &amp; 设定 ★</text>
+  <text x="44" y="266" class="b">• 自定义手写（文风偏好 + 开启自建风格）：双重高优先级，压过预设与默认规范</text>
+  <text x="44" y="290" class="b">• 工具箱「补充设定 / 我的人设」：高优先级系统区，冲突时覆盖角色卡默认设定</text>
+  <text x="44" y="312" font-size="13.5" font-weight="700" fill="#B45309">鼓励大胆写下你的特殊要求与设定！简短具体、分条写效果最好</text>
+
+  <!-- Layer 3 -->
+  <g filter="url(#sh3)">
+    <rect x="28" y="340" width="544" height="104" rx="16" fill="#FFFFFF" stroke="#818CF8" stroke-width="1.5"/>
+  </g>
+  <rect x="44" y="356" width="112" height="24" rx="12" fill="#6366F1"/>
+  <text x="100" y="373" text-anchor="middle" class="pill">第 3 级 · 核心预设</text>
+  <text x="168" y="374" class="t" fill="#312E81">共同底线 → 剧情模式 → 官方回复风格</text>
+  <text x="44" y="404" class="b">• 共同底线（你的言行一律成立、留接话点）+ 叙述人称（首尾双提醒）</text>
+  <text x="44" y="428" class="b">• 剧情模式定「谁来推剧情」，高于只管「怎么写」的官方 5 套回复风格</text>
+
+  <!-- Layer 4 -->
+  <g filter="url(#sh3)">
+    <rect x="28" y="460" width="544" height="82" rx="16" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  </g>
+  <rect x="44" y="476" width="112" height="24" rx="12" fill="#64748B"/>
+  <text x="100" y="493" text-anchor="middle" class="pill">第 4 级 · 默认规范</text>
+  <text x="168" y="494" class="t" fill="#334155">感官特写质量 &gt; 默认写作规范（含字数基准）</text>
+  <text x="44" y="524" class="b">简短 / 适中 / 详细 / 长篇作为节奏基准，服从剧情节奏与你的手写要求</text>
+
+  <!-- Bottom comparison: Global vs Per-Card -->
+  <text x="28" y="582" class="t" fill="#0F172A">一眼分清：全局生效 vs 只对当前角色生效</text>
+
+  <g filter="url(#sh3)">
+    <rect x="28" y="600" width="262" height="206" rx="16" fill="#FFFFFF" stroke="#6366F1" stroke-width="1.8"/>
+  </g>
+  <rect x="44" y="616" width="144" height="24" rx="12" fill="#6366F1"/>
+  <text x="116" y="633" text-anchor="middle" class="pill">所有角色都会生效</text>
+  <text x="44" y="668" class="b">• 「自定义」整套偏好</text>
+  <text x="44" y="694" class="b">  (模式/风格/长度/人称/手写)</text>
+  <text x="44" y="722" class="b">• 故事名字（最多 16 字）</text>
+  <text x="44" y="748" class="b">• 默认人设（可按卡单独改）</text>
+  <text x="44" y="774" class="b">• 语音音色与播放速度</text>
+  <text x="44" y="796" font-size="13" fill="#4F46E5">改一次，换别的卡也会带着</text>
+
+  <g filter="url(#sh3)">
+    <rect x="310" y="600" width="262" height="206" rx="16" fill="#FFFFFF" stroke="#10B981" stroke-width="1.8"/>
+  </g>
+  <rect x="326" y="616" width="144" height="24" rx="12" fill="#10B981"/>
+  <text x="398" y="633" text-anchor="middle" class="pill">只对当前这张卡生效</text>
+  <text x="326" y="668" class="b">• 「补充设定」（最多 1000 字）</text>
+  <text x="326" y="694" class="b">  给这张卡加新规矩 / 新人物</text>
+  <text x="326" y="722" class="b">• 「我的人设」单卡指定</text>
+  <text x="326" y="748" class="b">• 玩家定制版「状态栏」</text>
+  <text x="326" y="774" class="b">• 聊天背景选「仅此角色」</text>
+  <text x="326" y="796" font-size="13" fill="#047857">互不串台，放心给单卡加私货</text>
+</svg>

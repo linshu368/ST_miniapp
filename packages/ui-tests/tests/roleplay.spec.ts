@@ -421,7 +421,7 @@ test('@navigation @layout 五入口跨模块保持统一，末项与操作条不
   await nav.getByRole('link', { name: '我的', exact: true }).click();
   await expect(page).toHaveURL(/\/profile$/);
   await checkNav('我的');
-  await expect(page.getByRole('link', { name: '联系客服', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: '人工支持', exact: true })).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   const communityEntry = page.getByRole('button', { name: /官方社群/ });
   await aboveNav(communityEntry);
