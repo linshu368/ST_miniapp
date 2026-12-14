@@ -3,8 +3,8 @@
  *
  * - 畅聊候选首发：折扣底线 + 便宜的先上（SURPLUS_PRICE_FIRST_ROUTE），不再钉住上架时的供应商；
  *   候选设了 route_objective 就按它排，价格带不变；设了 preferred_provider 就只排序、不限定；
- * - 畅聊专用兜底（free_zone_config.fallback）：不设折扣底线（原价也兜底），优先的供应商只排序不限定，
- *   默认按速度排（latency）并放宽价格带。
+ * - 畅聊专用兜底（free_zone_config.fallback）：优先 / 备选供应商只排序不限定，默认按速度排（latency）并放宽价格带；
+ *   可设折扣底线挡住涨价的卖家，凑不到达标的就去掉底线再发一次（sendWithSurplusFloor），照样兜底。
  * - 付费档（模型目录）里的 Surplus 首发：便宜的先上，运营平台「模型供应商路由」按模型配的规则覆盖（catalogSurplusRoute）。
  * 所有 Surplus 请求永远屏蔽 SURPLUS_ALWAYS_BLOCKED_PROVIDERS（在 upstream.forwardToUpstream 统一合并）。
  */
@@ -14,6 +14,9 @@ import type {
   SurplusRouteObjective,
   SurplusRoutingRule,
 } from '@miniapp/shared';
+import { createLogger } from '../../lib/logger.js';
+
+const log = createLogger('generation');
 
 export interface SurplusRoute {
   /** 白名单（body provider） */
@@ -81,17 +84,48 @@ export function freeZonePrimaryRoute(freeZone: {
   };
 }
 
-/** 畅聊专用兜底的路由：没有折扣底线 */
+/** 畅聊专用兜底的路由：设了折扣底线的，要用 sendWithSurplusFloor 发 */
 export function freeZoneFallbackRoute(
   fallback: FreeZoneFallback,
   blockedProviders: readonly string[]
 ): SurplusRoute {
+  const order = [fallback.preferred_provider, fallback.backup_provider].filter(
+    (provider): provider is string => Boolean(provider)
+  );
   return {
-    ...(fallback.preferred_provider ? { providerOrder: [fallback.preferred_provider] } : {}),
+    ...(order.length ? { providerOrder: [...new Set(order)] } : {}),
     ...(blockedProviders.length ? { blocked: [...blockedProviders] } : {}),
+    ...(fallback.min_discount_pct !== null ? { minDiscountPct: fallback.min_discount_pct } : {}),
     objective: fallback.route_objective,
     tolerancePct: fallback.price_tolerance_pct,
   };
+}
+
+/**
+ * 带折扣底线、但不能因为底线而失败的调用（各处兜底、记忆栏首发）用这个发。
+ * 被 Surplus 拒单（404 凑不到底线 / 503 没有卖家，都不收费）就去掉底线和点名、便宜的先上，再发一次。
+ * 只重发一次；没设底线的路由原样发，不重发。首发要靠拒单把轮次让给兜底，不走这里。
+ */
+export async function sendWithSurplusFloor(
+  route: SurplusRoute | undefined,
+  send: (route: SurplusRoute | undefined) => Promise<Response>
+): Promise<Response> {
+  const response = await send(route);
+  if (route?.minDiscountPct === undefined) return response;
+  if (response.status !== 404 && response.status !== 503) return response;
+  await response.body?.cancel().catch(() => undefined);
+  log.sys.info(
+    {
+      event: 'llm.surplus_floor.relaxed',
+      http_status: response.status,
+      min_discount_pct: route.minDiscountPct,
+    },
+    'Surplus declined the discount floor; resending without it'
+  );
+  return send({
+    ...SURPLUS_PRICE_FIRST_ROUTE,
+    ...(route.blocked ? { blocked: route.blocked } : {}),
+  });
 }
 
 /**

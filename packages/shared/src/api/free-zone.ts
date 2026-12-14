@@ -112,7 +112,8 @@ export const SURPLUS_ALWAYS_BLOCKED_PROVIDERS: readonly string[] = ['dashscope-c
 
 /**
  * 畅聊专用兜底（只用于畅聊轮次的首字兜底和出字后擦掉重写；付费档位的兜底在模型目录）。
- * 和畅聊候选不同：不设折扣底线，原价也照样兜底；不计连续拒单、没有上下架状态。
+ * 和畅聊候选不同：默认不设折扣底线，原价也照样兜底；不计连续拒单、没有上下架状态。
+ * 设了底线也不会因此兜不住：凑不到达标的卖家就去掉底线、便宜的先上，再发一次。
  */
 export const FreeZoneFallbackSchema = z.object({
   /** Surplus 的标准模型名 */
@@ -130,6 +131,15 @@ export const FreeZoneFallbackSchema = z.object({
     .regex(/^[a-z0-9][a-z0-9._-]{0,63}$/, '供应商名只能是小写字母、数字和 . _ -')
     .nullable()
     .default('mistral'),
+  /** 备选的供应商：排在优先的后面，优先那家涨价够不到底线时由它接；同样只排序、不限定 */
+  backup_provider: z
+    .string()
+    .trim()
+    .regex(/^[a-z0-9][a-z0-9._-]{0,63}$/, '供应商名只能是小写字母、数字和 . _ -')
+    .nullable()
+    .default(null),
+  /** 折扣底线（%，X-Min-Discount）；留空不限。够不到时去掉底线再发一次，不会让用户失败 */
+  min_discount_pct: z.number().int().min(1).max(100).nullable().default(null),
   route_objective: SurplusRouteObjectiveSchema.default('latency'),
   /** 价格带：比最便宜的报价贵多少百分比以内都按路由目标排（服务端会截断）；超出的排在后面、失败时仍可轮到 */
   price_tolerance_pct: z.number().int().min(0).max(10_000).default(1000),

@@ -11,7 +11,7 @@
  *   状态栏、记忆栏兜底比例高，用更便宜的模型（用户 11-23 定）。
  *   · surplus（默认 deepseek-v4.1-flash-1017）：非流式；供应商设置和畅聊兜底一致（用户 11-27 定，
  *     为复现畅聊 4.4% 的总失败率）：优先供应商只排序、派单方式、价格带、屏蔽渠道都取
- *     free_zone_config.fallback（畅聊没开专用兜底时取它的默认值），不设折扣底线。
+ *     free_zone_config.fallback（畅聊没开专用兜底时取它的默认值）；设了折扣底线也一样，够不到就去掉底线再发。
  *   · openrouter（老配置没写 fallback_provider 时）：模型目录 fallback_provider_routes 里给这个模型
  *     配了供应商就按它排，没配由 OpenRouter 自己选。
  *
@@ -38,7 +38,13 @@ import { fetchFreeZoneConfig } from '../free-zone/config.js';
 import { observation } from '../../platform/observability/runtime.js';
 import { fetchRuntimeConfigEntry } from '../../platform/runtime-config.js';
 import { recordPanelLlmCall, type PanelCallFacts } from './panel-call-ledger.js';
-import { freeZoneFallbackRoute, surplusRouteBody, surplusRouteHeaders } from './surplus-route.js';
+import {
+  freeZoneFallbackRoute,
+  sendWithSurplusFloor,
+  surplusRouteBody,
+  surplusRouteHeaders,
+  type SurplusRoute,
+} from './surplus-route.js';
 import { createSseTap, forwardToUpstream, resolveProviderUpstream } from './upstream.js';
 
 /** 运营没配模型时的主通道模型（Surplus 上的名字）。 */
@@ -242,6 +248,23 @@ async function readModels(signal: AbortSignal): Promise<StatusMemoryModelConfig>
   return DEFAULT_STATUS_MEMORY_MODEL_CONFIG;
 }
 
+/**
+ * 首发路由：只有点名了供应商的模型（记忆栏的 1017）才有。和畅聊兜底是同一个模型时，
+ * 跟它用同一条折扣底线和备选供应商：点名那家涨价时换备选，不按原价或加价成交。
+ */
+async function surplusPrimaryRoute(model: string): Promise<SurplusRoute | undefined> {
+  const order = SURPLUS_PROVIDER_ORDER[model];
+  if (!order) return undefined;
+  const { fallback } = await fetchFreeZoneConfig();
+  if (fallback?.surplus_model !== model || fallback.min_discount_pct === null)
+    return { providerOrder: [...order] };
+  const backup = fallback.backup_provider;
+  return {
+    providerOrder: [...new Set([...order, ...(backup ? [backup] : [])])],
+    minDiscountPct: fallback.min_discount_pct,
+  };
+}
+
 async function callPrimary(
   model: string,
   messages: StatusModelMessages,
@@ -251,6 +274,7 @@ async function callPrimary(
   facts.model = model;
   const upstream = resolveProviderUpstream('surplus', model);
   if (!upstream.apiKey) throw new StatusModelError('unconfigured', 'primary');
+  const route = await surplusPrimaryRoute(model);
   // 首字计时：第一个正文字到了就停表；到点还没字就中止这次请求。
   const firstToken = new AbortController();
   const timer = setTimeout(() => firstToken.abort(), STATUS_PRIMARY_FIRST_TOKEN_MS);
@@ -266,22 +290,23 @@ async function callPrimary(
     let response: Response;
     try {
       facts.dispatchedAt = new Date();
-      response = await forwardToUpstream({
-        ...upstream,
-        method: 'POST',
-        signal: attempt,
-        body: JSON.stringify({
-          model,
-          stream: true,
-          temperature: TEMPERATURE,
-          max_tokens: MAX_OUTPUT_TOKENS,
-          reasoning: { effort: 'none' },
-          ...(SURPLUS_PROVIDER_ORDER[model]
-            ? { provider_order: [...SURPLUS_PROVIDER_ORDER[model]] }
-            : {}),
-          messages: chatMessages(messages),
-        }),
-      });
+      response = await sendWithSurplusFloor(route, (active) =>
+        forwardToUpstream({
+          ...upstream,
+          method: 'POST',
+          signal: attempt,
+          ...(active ? { headers: surplusRouteHeaders(active) } : {}),
+          body: JSON.stringify({
+            model,
+            stream: true,
+            temperature: TEMPERATURE,
+            max_tokens: MAX_OUTPUT_TOKENS,
+            reasoning: { effort: 'none' },
+            ...surplusRouteBody(active),
+            messages: chatMessages(messages),
+          }),
+        })
+      );
     } catch {
       throw new StatusModelError(abortCode('transport'), 'primary');
     }
@@ -356,12 +381,11 @@ async function callFallback(
   const upstream = resolveProviderUpstream(provider, model);
   if (!upstream.apiKey) throw new StatusModelError('unconfigured', 'fallback');
   let extraBody: Record<string, unknown>;
-  let headers: Record<string, string> | undefined;
+  let route: SurplusRoute | undefined;
   if (provider === 'surplus') {
-    const route = await surplusFallbackRoute();
+    route = await surplusFallbackRoute();
     // 思考调到 none，同首发
-    extraBody = { reasoning: { effort: 'none' }, ...surplusRouteBody(route) };
-    headers = surplusRouteHeaders(route);
+    extraBody = { reasoning: { effort: 'none' } };
   } else {
     const { catalog } = await fetchModelCatalogSnapshot();
     const providers = resolveFallbackProviders({
@@ -376,20 +400,23 @@ async function callFallback(
   let response: Response;
   try {
     facts.dispatchedAt = new Date();
-    response = await forwardToUpstream({
-      ...upstream,
-      method: 'POST',
-      signal,
-      ...(headers ? { headers } : {}),
-      body: JSON.stringify({
-        model,
-        stream: false,
-        temperature: TEMPERATURE,
-        max_tokens: MAX_OUTPUT_TOKENS,
-        ...extraBody,
-        messages: chatMessages(messages),
-      }),
-    });
+    response = await sendWithSurplusFloor(route, (active) =>
+      forwardToUpstream({
+        ...upstream,
+        method: 'POST',
+        signal,
+        ...(active ? { headers: surplusRouteHeaders(active) } : {}),
+        body: JSON.stringify({
+          model,
+          stream: false,
+          temperature: TEMPERATURE,
+          max_tokens: MAX_OUTPUT_TOKENS,
+          ...extraBody,
+          ...surplusRouteBody(active),
+          messages: chatMessages(messages),
+        }),
+      })
+    );
   } catch {
     throw new StatusModelError(signal.aborted ? 'timeout' : 'transport', 'fallback');
   }
