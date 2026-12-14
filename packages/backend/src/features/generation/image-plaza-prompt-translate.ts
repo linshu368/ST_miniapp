@@ -17,7 +17,7 @@ const TRANSLATE_SYSTEM =
 
 /**
  * 将英文图片提示词译为中文。
- * 优先 Venice（广场 tagging 同通道）；本机 Venice 不可达时回退 DeepSeek 直连（同 draft 配置）。
+ * 优先 Venice（广场 tagging 同通道）；本机 Venice 不可达时回退 DeepSeek 直连（复用 config.deepseek）。
  */
 export async function translateImagePlazaPromptToZh(input: {
   prompt: string;
@@ -52,7 +52,7 @@ export async function translateImagePlazaPromptToZh(input: {
     }
   }
 
-  const deepseek = config.voice.draft;
+  const deepseek = config.deepseek;
   if (!deepseek.apiKey || !deepseek.url || !deepseek.model) {
     throw new Error('image_plaza_translate_unconfigured');
   }

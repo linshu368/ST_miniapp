@@ -116,8 +116,15 @@ export const config = {
   /** 大厅推荐排序分的每日刷新。关掉后读路径退回运营顺序，不影响其它功能 */
   lobbyRankingRefreshEnabled: process.env.LOBBY_RANKING_REFRESH_ENABLED !== 'false',
 
+  // ── DeepSeek 官方直连（辅助任务共用：语音写稿、状态栏格式 AI、广场提示词翻译回退） ──
+  deepseek: {
+    apiKey: process.env.DEEPSEEK_API_KEY || '',
+    url: process.env.DEEPSEEK_URL || 'https://api.deepseek.com/chat/completions',
+    model: process.env.DEEPSEEK_MODEL || 'deepseek-v4-flash',
+  },
+
   // ── 角色语音 ───────────────────────────────────────────────────────────────
-  // 两段式：先用 DeepSeek 把回复写成台词，再用 MiniMax 合成 mp3。
+  // 两段式：先用 DeepSeek（config.deepseek）把回复写成台词，再用 MiniMax 合成 mp3。
   // 两段是不同供应商、不同 key，缺任何一把语音功能都不可用。
   voice: {
     /** MiniMax，只用于 TTS 合成 */
@@ -125,13 +132,6 @@ export const config = {
     ttsUrl: process.env.MINIMAX_TTS_URL || 'https://api.minimaxi.com/v1/t2a_v2',
     /** 单次上游调用的超时。HD 模型合成长文本可以到几十秒 */
     timeoutMs: parseInt(process.env.MINIMAX_TIMEOUT_MS || '120000', 10),
-
-    /** DeepSeek，只用于写稿 */
-    draft: {
-      apiKey: process.env.DEEPSEEK_API_KEY || '',
-      url: process.env.DEEPSEEK_URL || 'https://api.deepseek.com/chat/completions',
-      model: process.env.DEEPSEEK_MODEL || 'deepseek-v4-flash',
-    },
   },
 
   // 会话长期记忆后台压缩 worker；本地调试可用 STORY_MEMORY_WORKER_ENABLED=false 关闭。

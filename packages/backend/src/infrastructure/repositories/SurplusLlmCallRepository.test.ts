@@ -25,7 +25,7 @@ vi.mock('../../lib/supabase.js', () => ({
   getDomainDb: () => ({ rpc: state.rpc, from: state.from }),
 }));
 
-import { SurplusIntelligenceChatHistoryRepository } from './SurplusIntelligenceChatHistoryRepository.js';
+import { SurplusLlmCallRepository } from './SurplusLlmCallRepository.js';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -36,10 +36,10 @@ beforeEach(() => {
   state.query.maybeSingle.mockResolvedValue({ data: null, error: null });
 });
 
-describe('SurplusIntelligenceChatHistoryRepository', () => {
+describe('SurplusLlmCallRepository', () => {
   it('freezes only the actual request parameters through an atomic parent-scoped RPC', async () => {
     const parameters = { model: 'model-1', stream: true, stream_options: { include_usage: true } };
-    await new SurplusIntelligenceChatHistoryRepository().prepare({
+    await new SurplusLlmCallRepository().prepare({
       historyId: 'turn-1',
       attemptId: 'attempt-1',
       requestParameters: parameters,
@@ -58,7 +58,7 @@ describe('SurplusIntelligenceChatHistoryRepository', () => {
       data: [{ attempt_id: null, request_parameters: { stream: true, model: 'm' } }],
       error: null,
     });
-    await new SurplusIntelligenceChatHistoryRepository().prepare({
+    await new SurplusLlmCallRepository().prepare({
       historyId: 'turn-1',
       requestParameters: { model: 'm', stream: true },
     });
@@ -76,7 +76,7 @@ describe('SurplusIntelligenceChatHistoryRepository', () => {
       error: null,
     });
     await expect(
-      new SurplusIntelligenceChatHistoryRepository().prepare({
+      new SurplusLlmCallRepository().prepare({
         historyId: 'turn-1',
         attemptId: 'attempt-1',
         requestParameters: { model: 'm' },
@@ -91,7 +91,7 @@ describe('SurplusIntelligenceChatHistoryRepository', () => {
   it('does not retry a confirmed database conflict', async () => {
     state.rpcAbort.mockResolvedValueOnce({ error: { code: 'PT409' } });
     await expect(
-      new SurplusIntelligenceChatHistoryRepository().prepare({
+      new SurplusLlmCallRepository().prepare({
         historyId: 'turn-1',
         requestParameters: { model: 'm' },
       })
@@ -100,7 +100,7 @@ describe('SurplusIntelligenceChatHistoryRepository', () => {
   });
 
   it('fails closed if the inference body contains messages or exceeds the UTF-8 budget', async () => {
-    const repository = new SurplusIntelligenceChatHistoryRepository();
+    const repository = new SurplusLlmCallRepository();
     await expect(
       repository.prepare({
         historyId: 'turn-1',
@@ -119,7 +119,7 @@ describe('SurplusIntelligenceChatHistoryRepository', () => {
   it('confirms an uncertain committed generation ID without repeating its write', async () => {
     state.rpcAbort.mockResolvedValueOnce({ error: { code: '57014' } });
     state.rpcAbort.mockResolvedValueOnce({ data: [{ generation_id: 'gen-1' }], error: null });
-    await new SurplusIntelligenceChatHistoryRepository().ensureGenerationId('turn-1', 'gen-1');
+    await new SurplusLlmCallRepository().ensureGenerationId('turn-1', 'gen-1');
     expect(state.rpc.mock.calls.map(([name]) => name)).toEqual([
       'record_surplusintelligence_call',
       'read_surplus_call',
@@ -130,7 +130,7 @@ describe('SurplusIntelligenceChatHistoryRepository', () => {
     state.rpcAbort.mockResolvedValueOnce({ error: { code: '57014' } });
     state.rpcAbort.mockResolvedValueOnce({ data: [{ generation_id: 'gen-other' }], error: null });
     await expect(
-      new SurplusIntelligenceChatHistoryRepository().ensureGenerationId('turn-1', 'gen-1')
+      new SurplusLlmCallRepository().ensureGenerationId('turn-1', 'gen-1')
     ).rejects.toThrow('冲突');
     expect(
       state.rpc.mock.calls.filter(([name]) => name === 'record_surplusintelligence_call')
@@ -140,7 +140,7 @@ describe('SurplusIntelligenceChatHistoryRepository', () => {
   it('bounds uncertain writes to two attempts rather than retrying indefinitely', async () => {
     state.rpcAbort.mockResolvedValue({ error: { code: '57014' } });
     await expect(
-      new SurplusIntelligenceChatHistoryRepository().ensureGenerationId('turn-1', 'gen-1')
+      new SurplusLlmCallRepository().ensureGenerationId('turn-1', 'gen-1')
     ).rejects.toThrow('未确认');
     const names = state.rpc.mock.calls.map(([name]) => name);
     expect(names.filter((name) => name === 'record_surplusintelligence_call')).toHaveLength(2);
@@ -156,7 +156,7 @@ describe('SurplusIntelligenceChatHistoryRepository', () => {
       prompt_tokens: 0,
       response_metadata: { stream: { usage: { prompt_tokens: 0 } } },
     };
-    await new SurplusIntelligenceChatHistoryRepository().saveObservation('turn-1', patch);
+    await new SurplusLlmCallRepository().saveObservation('turn-1', patch);
     expect(state.rpc).toHaveBeenCalledExactlyOnceWith('record_surplusintelligence_call', {
       p_history_id: 'turn-1',
       p_patch: patch,
@@ -165,7 +165,7 @@ describe('SurplusIntelligenceChatHistoryRepository', () => {
   });
 
   it('validates call IDs and response byte size before reaching the database', async () => {
-    const repository = new SurplusIntelligenceChatHistoryRepository();
+    const repository = new SurplusLlmCallRepository();
     await expect(
       repository.saveObservation('turn-1', { request_id: '../not-a-request' })
     ).rejects.toThrow('身份');
@@ -179,7 +179,7 @@ describe('SurplusIntelligenceChatHistoryRepository', () => {
 
   it('scans only due recovery facts through one RPC, capped at fifty, without loading capture JSON', async () => {
     state.rpcAbort.mockResolvedValueOnce({ data: [], error: null });
-    await new SurplusIntelligenceChatHistoryRepository().listRecoveryCandidates({
+    await new SurplusLlmCallRepository().listRecoveryCandidates({
       since: '2026-11-09T00:00:00Z',
       now: '2026-11-10T00:00:00Z',
       limit: 999,
@@ -198,7 +198,7 @@ describe('SurplusIntelligenceChatHistoryRepository', () => {
       data: [{ attempt_id: 'a', response_metadata: { body: { x: 1 } } }],
       error: null,
     });
-    expect(await new SurplusIntelligenceChatHistoryRepository().readMetadata('turn-1')).toEqual({
+    expect(await new SurplusLlmCallRepository().readMetadata('turn-1')).toEqual({
       body: { x: 1 },
     });
     expect(state.rpc).toHaveBeenCalledExactlyOnceWith('read_surplus_call', {
@@ -206,16 +206,13 @@ describe('SurplusIntelligenceChatHistoryRepository', () => {
       p_with_metadata: true,
     });
     state.rpcAbort.mockResolvedValueOnce({ data: [], error: null });
-    expect(await new SurplusIntelligenceChatHistoryRepository().readMetadata('turn-2')).toBeNull();
+    expect(await new SurplusLlmCallRepository().readMetadata('turn-2')).toBeNull();
   });
 
   it('uses the database claim result so replicas do not fetch the same record concurrently', async () => {
     state.rpcAbort.mockResolvedValueOnce({ data: false, error: null });
     expect(
-      await new SurplusIntelligenceChatHistoryRepository().claimRequestRecord(
-        'turn-1',
-        '2026-11-10T00:00:00Z'
-      )
+      await new SurplusLlmCallRepository().claimRequestRecord('turn-1', '2026-11-10T00:00:00Z')
     ).toBe(false);
     expect(state.rpc).toHaveBeenCalledExactlyOnceWith('claim_surplusintelligence_request_record', {
       p_history_id: 'turn-1',
