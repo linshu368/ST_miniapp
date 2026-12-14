@@ -15,6 +15,8 @@ import {
 } from '@/lib/free-zone';
 import { cn } from '@/lib/utils';
 
+import { ModelVendorIcon } from './model-vendor-icon';
+
 const TIER_FALLBACK: Record<string, { label: string; color: string }> = {
   light: { label: '轻量', color: '#4ade80' },
   standard: { label: '标准', color: '#818cf8' },
@@ -245,8 +247,11 @@ function FreeZoneModelRow({
       )}
       <span className={cn('min-w-0 flex-1', (!open || resetsAt) && 'opacity-55')}>
         <span className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-[15px] font-medium text-foreground">
-            {model.display_name}
+          <span className="flex min-w-0 items-center gap-1.5">
+            <ModelVendorIcon modelId={model.id} displayName={model.display_name} />
+            <span className="truncate text-[15px] font-medium text-foreground">
+              {model.display_name}
+            </span>
           </span>
           {tier ? (
             <span
