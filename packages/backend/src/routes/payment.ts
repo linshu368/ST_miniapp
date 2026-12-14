@@ -41,6 +41,7 @@ import {
 import { EpayPaymentGateway } from '../infrastructure/payment/EpayPaymentGateway.js';
 import {
   PaymentCheckoutBridge,
+  resolveBridgeBaseUrl,
   type BridgeReturnSurface,
 } from '../infrastructure/payment/payment-checkout-bridge.js';
 import { renderBridgeExpiredPage, renderPaymentBridgePage } from './payment-bridge-page.js';
@@ -344,9 +345,13 @@ function registerBridgePage(
     if (alreadyPaid && returnCtx.returnSurface === 'web' && returnCtx.returnUrl) {
       return reply.redirect(returnCtx.returnUrl, 302);
     }
+    // PC 扫码：支付宝优先官方 WAP 链接；否则用本桥接页绝对地址，手机打开后走移动端拉起逻辑。
+    const scanUrl =
+      (resolved.payload.kind === 'alipay_form' ? (resolved.payload.wapPayUrl ?? null) : null) ??
+      absoluteBridgeScanUrl(token);
     return reply
       .type('text/html; charset=utf-8')
-      .send(renderPaymentBridgePage(resolved.payload, { ...returnCtx, alreadyPaid }));
+      .send(renderPaymentBridgePage(resolved.payload, { ...returnCtx, alreadyPaid, scanUrl }));
   };
 
   // 桥接页切回/扫码轮询接口：仅凭加密票据查单，只返回非敏感状态，不泄露用户或金额。
@@ -463,5 +468,25 @@ function describeUrlHost(value: string): string {
     return new URL(value).host;
   } catch {
     return 'invalid';
+  }
+}
+
+/** 桥接页绝对地址，供 PC 端生成可扫二维码（手机打开后走移动端拉起）。 */
+function absoluteBridgeScanUrl(token: string): string | null {
+  if (!token) return null;
+  const base = resolveBridgeBaseUrl(
+    config.payment.bridge.baseUrl,
+    config.payment.notifyUrl,
+    config.payment.returnUrl
+  );
+  if (!base) return null;
+  try {
+    const url = new URL(base);
+    url.search = '';
+    url.hash = '';
+    url.searchParams.set('t', token);
+    return url.toString();
+  } catch {
+    return null;
   }
 }

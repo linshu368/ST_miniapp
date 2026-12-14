@@ -4,6 +4,7 @@
  */
 
 import type { PaymentBridgePayload } from '../infrastructure/payment/payment-checkout-bridge.js';
+import { renderPaymentQrSvg } from './payment-bridge-qr.js';
 
 type AlipayFormPayload = Extract<PaymentBridgePayload, { kind: 'alipay_form' }>;
 type WechatDeeplinkPayload = Extract<PaymentBridgePayload, { kind: 'wechat_deeplink' }>;
@@ -14,6 +15,8 @@ export interface BridgeReturnContext {
   returnLabel?: string;
   returnSurface?: 'telegram' | 'web';
   alreadyPaid?: boolean;
+  /** PC 扫码目标：支付宝优先官方 WAP 链接，否则为本桥接页绝对地址。 */
+  scanUrl?: string | null;
 }
 
 export function renderPaymentBridgePage(
@@ -74,6 +77,8 @@ function renderAlipayBridgePage(
   returnCtx: BridgeReturnContext
 ): string {
   const amount = formatYuan(payload.amountCents);
+  const scanUrl = returnCtx.scanUrl ?? payload.wapPayUrl ?? null;
+  const qrSvg = scanUrl ? renderPaymentQrSvg(scanUrl) : null;
   const embedded = safeJsonForScript({
     action: payload.action,
     method: payload.method,
@@ -81,10 +86,12 @@ function renderAlipayBridgePage(
     fields: payload.fields,
     wapPayUrl: payload.wapPayUrl ?? null,
     appDeeplink: payload.appDeeplink ?? null,
+    scanUrl,
     statusUrl: returnCtx.statusUrl ?? null,
     returnUrl: returnCtx.returnUrl ?? null,
     returnSurface: returnCtx.returnSurface ?? 'telegram',
     watchOnDesktop: true,
+    hasQr: Boolean(qrSvg),
   });
 
   // 优先走官方 WAP 收银台（唤起支付宝原生 SafePay 且 Safari 可自动回跳 return_url），
@@ -94,13 +101,16 @@ function renderAlipayBridgePage(
   ${payload.appDeeplink ? `<a id="app-btn" class="btn secondary" href="${escapeHtml(payload.appDeeplink)}">如未弹出，直接唤起支付宝 App</a>` : ''}`
     : `<button id="open-btn" type="button" class="btn alipay">立即打开支付宝</button>`;
   const returnButton = renderReturnButton(returnCtx);
+  const qrBlock = qrSvg
+    ? `<div id="qr-wrap" class="qr-wrap" hidden>${qrSvg}</div>
+  <button id="copy-btn" type="button" class="btn secondary" hidden>复制支付链接</button>`
+    : `<div id="qr-wrap" class="qr-wrap" hidden></div>
+  <button id="copy-btn" type="button" class="btn secondary" hidden>复制支付链接</button>`;
 
   const body = `<h1 id="title">正在前往支付宝</h1>
   <p class="amount">¥${escapeHtml(amount)}</p>
   <p class="desc" id="hint">正在安全连接支付宝，请稍候…</p>
-  <div id="qr-wrap" class="qr-wrap" hidden>
-    <iframe id="alipay-iframe" name="alipay-iframe" referrerpolicy="no-referrer"></iframe>
-  </div>
+  ${qrBlock}
   ${primaryButton}
   ${returnButton}
   <p class="sub" id="status">支付完成后切回本页将自动确认，也可直接点击上方按钮返回。</p>
@@ -116,18 +126,26 @@ function renderWechatBridgePage(
   returnCtx: BridgeReturnContext
 ): string {
   const amount = formatYuan(payload.amountCents);
+  const scanUrl = returnCtx.scanUrl ?? null;
+  const qrSvg = scanUrl ? renderPaymentQrSvg(scanUrl) : null;
   const embedded = safeJsonForScript({
     deeplink: payload.deeplink,
+    scanUrl,
     statusUrl: returnCtx.statusUrl ?? null,
     returnUrl: returnCtx.returnUrl ?? null,
     returnSurface: returnCtx.returnSurface ?? 'telegram',
-    watchOnDesktop: false,
+    watchOnDesktop: Boolean(qrSvg),
+    hasQr: Boolean(qrSvg),
   });
   const returnButton = renderReturnButton(returnCtx);
+  const qrBlock = qrSvg
+    ? `<div id="qr-wrap" class="qr-wrap" hidden>${qrSvg}</div>`
+    : `<div id="qr-wrap" class="qr-wrap" hidden></div>`;
 
   const body = `<h1 id="title">正在打开微信支付</h1>
   <p class="amount">¥${escapeHtml(amount)}</p>
   <p class="desc" id="hint">如未自动弹出微信，请点击下方按钮继续支付。</p>
+  ${qrBlock}
   <a id="open-btn" class="btn wechat" href="${escapeHtml(payload.deeplink)}">立即打开微信支付</a>
   <button id="copy-btn" type="button" class="btn secondary" hidden>复制支付链接</button>
   ${returnButton}
@@ -151,11 +169,12 @@ function renderAlipayLaunchScript(): string {
     if (!raw) return;
     var data = JSON.parse(raw.textContent || '{}');
     var isMobile = /Mobile|iPhone|iPod|Android|Windows Phone|BlackBerry/i.test(navigator.userAgent || '');
+    var title = document.getElementById('title');
     var btn = document.getElementById('open-btn');
     var appBtn = document.getElementById('app-btn');
     var hint = document.getElementById('hint');
     var qrWrap = document.getElementById('qr-wrap');
-    var iframe = document.getElementById('alipay-iframe');
+    var copyBtn = document.getElementById('copy-btn');
 
     function submitForm(target) {
       var skip = { sign: true, sign_type: true };
@@ -196,17 +215,41 @@ function renderAlipayLaunchScript(): string {
       submitForm('_self');
     }
 
-    if (btn) btn.addEventListener('click', openOfficialWap);
+    function copyScanLink() {
+      var text = data.scanUrl || data.wapPayUrl || window.location.href;
+      var status = document.getElementById('status');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () {
+          if (status) status.textContent = '支付链接已复制，请用手机支付宝扫码或打开链接付款。';
+        }, function () {
+          if (status) status.textContent = '复制失败，请长按地址栏手动复制本页链接到手机打开。';
+        });
+        return;
+      }
+      if (status) status.textContent = '请长按地址栏手动复制本页链接到手机打开。';
+    }
 
     if (isMobile) {
+      if (btn) btn.addEventListener('click', openOfficialWap);
       if (hint) hint.textContent = '正在前往支付宝官方收银台，如未自动跳转请点击下方按钮。';
       openOfficialWap();
-    } else {
-      if (qrWrap) qrWrap.hidden = false;
-      if (hint) hint.textContent = '请使用手机支付宝扫描下方二维码，支付完成后本页会自动跳转。';
-      if (appBtn) appBtn.hidden = true;
-      if (data.wapPayUrl && iframe) iframe.src = data.wapPayUrl;
-      else submitForm('alipay-iframe');
+      return;
+    }
+
+    // PC：展示真实二维码（服务端 SVG），不再把手机 WAP 页塞进 iframe 假装扫码。
+    if (title) title.textContent = '请扫码支付';
+    if (hint) hint.textContent = data.hasQr
+      ? '请使用手机支付宝扫描下方二维码，支付完成后本页会自动跳转。'
+      : '电脑端请复制支付链接到手机支付宝打开，支付完成后本页会自动跳转。';
+    if (qrWrap) qrWrap.hidden = !data.hasQr;
+    if (appBtn) appBtn.hidden = true;
+    if (btn) {
+      btn.textContent = '复制支付链接';
+      btn.addEventListener('click', copyScanLink);
+    }
+    if (copyBtn) {
+      copyBtn.hidden = false;
+      copyBtn.addEventListener('click', copyScanLink);
     }
   })();`;
 }
@@ -225,24 +268,26 @@ function renderWechatLaunchScript(): string {
     var copyBtn = document.getElementById('copy-btn');
     var status = document.getElementById('status');
 
+    var qrWrap = document.getElementById('qr-wrap');
+    function copyPageLink() {
+      var text = data.scanUrl || window.location.href;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () {
+          if (status) status.textContent = '链接已复制，请用手机浏览器打开后继续微信支付。';
+        }, function () {
+          if (status) status.textContent = '请手动复制浏览器地址栏链接并在手机浏览器中打开。';
+        });
+        return;
+      }
+      if (status) status.textContent = '请手动复制浏览器地址栏链接并在手机浏览器中打开。';
+    }
     function enableCopyMode(heading, desc) {
       if (title) title.textContent = heading;
       if (hint) hint.textContent = desc;
       if (openBtn) openBtn.style.display = 'none';
       if (copyBtn) {
         copyBtn.hidden = false;
-        copyBtn.addEventListener('click', function () {
-          var url = window.location.href;
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(url).then(function () {
-              if (status) status.textContent = '链接已复制，请粘贴到 Safari 或手机浏览器中打开。';
-            }, function () {
-              if (status) status.textContent = '请手动复制浏览器地址栏链接并在手机浏览器中打开。';
-            });
-          } else if (status) {
-            status.textContent = '请手动复制浏览器地址栏链接并在手机浏览器中打开。';
-          }
-        });
+        copyBtn.addEventListener('click', copyPageLink);
       }
     }
 
@@ -251,6 +296,19 @@ function renderWechatLaunchScript(): string {
       return;
     }
     if (!isMobile) {
+      if (data.hasQr) {
+        if (title) title.textContent = '请扫码支付';
+        if (hint) hint.textContent = '请使用手机微信扫描下方二维码，在手机浏览器打开后继续支付。';
+        if (qrWrap) qrWrap.hidden = false;
+        if (openBtn) {
+          openBtn.style.display = 'none';
+        }
+        if (copyBtn) {
+          copyBtn.hidden = false;
+          copyBtn.addEventListener('click', copyPageLink);
+        }
+        return;
+      }
       enableCopyMode('请在手机浏览器中打开', '微信支付需要在手机端拉起微信 App，请复制此链接到手机浏览器打开。');
       return;
     }
@@ -375,8 +433,8 @@ function renderShell(input: { title: string; body: string }): string {
   .amount{margin:.75rem 0 .25rem;font-size:1.75rem;font-weight:600;letter-spacing:-.02em}
   .desc{margin:.5rem 0 1.25rem;color:#b8afa9;font-size:.9rem}
   .sub{margin-top:1.25rem;color:#8e8480;font-size:.8rem}
-  .qr-wrap{width:220px;height:220px;margin:0 auto 1.25rem;border-radius:.75rem;overflow:hidden;background:#fff}
-  .qr-wrap iframe{width:220px;height:220px;border:0;display:block}
+  .qr-wrap{width:220px;height:220px;margin:0 auto 1.25rem;border-radius:.75rem;overflow:hidden;background:#fff;display:flex;align-items:center;justify-content:center}
+  .qr-wrap svg{width:220px;height:220px;display:block}
   [hidden]{display:none !important}
   .badge{display:inline-block;margin:0 0 .75rem;padding:.25rem .75rem;border-radius:999px;background:rgba(7,193,96,.18);color:#4ade80;font-size:.85rem;font-weight:600}
   .btn{display:block;width:100%;box-sizing:border-box;padding:.9rem 1rem;border:0;border-radius:.85rem;font:600 .95rem/1.2 inherit;color:#fff;text-decoration:none;cursor:pointer}
