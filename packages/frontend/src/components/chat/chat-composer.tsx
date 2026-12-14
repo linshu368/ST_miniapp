@@ -64,7 +64,14 @@ export function ChatComposer({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const compositionActiveRef = useRef(false);
   const [expanded, setExpanded] = useState(false);
+  // 键盘弹起时手势区被键盘盖住，底部安全区留白只会在输入框和键盘之间空出一截；
+  // 安卓上键盘会把布局视口一起压短，没法靠视口差判断，所以直接用输入框焦点当信号。
+  const [focused, setFocused] = useState(false);
   const pure = useChatPureModeStore((state) => state.enabled);
+  // 非纯净模式固定上下两层：上层打字，下层工具箱 / 深度思考 / 发送。下层把打字区垫离手势区，
+  // 长文本也不再在单行和两栏之间跳。纯净模式工具都浮在上方，仍用单行胶囊。
+  const layered = !pure;
+  const twoRows = layered || expanded;
   const toolsHidden = usePureChromeHidden();
   const hideTools = () => {
     if (pure) useChatPureModeStore.getState().setSummoned(false);
@@ -87,13 +94,13 @@ export function ChatComposer({
     node.style.height = `${Math.min(contentHeight, limits.textarea)}px`;
   }, [value, limits.textarea, replySizeLevel]);
 
-  // 单行与两栏两套版式的内边距不同，切换的那一帧要按新版式重新量一次高度
+  // 单行与两栏两套版式的内边距不同，切换（含进出纯净模式）的那一帧要按新版式重新量一次高度
   useEffect(() => {
     const node = textareaRef.current;
     if (!node) return;
     node.style.height = 'auto';
     node.style.height = `${Math.min(node.scrollHeight, limits.textarea)}px`;
-  }, [expanded, limits.textarea]);
+  }, [twoRows, limits.textarea]);
 
   const overLimit = value.length > MAX_USER_INPUT_LENGTH;
   const canSend = value.trim().length > 0 && !overLimit && !generating && !disabled;
@@ -109,62 +116,61 @@ export function ChatComposer({
     onSend();
   };
 
+  const thinkingToggle = thinkingHidden ? undefined : (
+    <ChatThinkingToggle
+      enabled={thinkingEnabled}
+      disabled={generating || disabled}
+      onChange={onThinkingEnabledChange}
+    />
+  );
+
   return (
-    <div className="relative flex min-h-0 max-h-full shrink flex-col bg-background px-2.5 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] pt-2 group-data-[bg=on]/chat:bg-transparent group-data-[bg=on]/chat:bg-gradient-to-b group-data-[bg=on]/chat:from-transparent group-data-[bg=on]/chat:to-background/70 group-data-[bg=on]/chat:to-40%">
-      {notice ? (
-        // 回复偏好条会裁掉溢出的内容，所以提示浮在整个输入区上方、靠右对着深度思考按钮
-        <p
-          role="status"
-          className="pointer-events-none absolute bottom-full right-3 z-20 mb-1 max-w-[min(18rem,calc(100%-1.5rem))] rounded-xl border border-border bg-card px-3 py-2 text-[12px] leading-snug text-foreground shadow-[0_8px_24px_rgb(0_0_0/45%)]"
-        >
-          {notice}
-        </p>
-      ) : null}
+    <div
+      className={cn(
+        'relative flex min-h-0 max-h-full shrink flex-col bg-background px-2.5 pt-2 group-data-[bg=on]/chat:bg-transparent group-data-[bg=on]/chat:bg-gradient-to-b group-data-[bg=on]/chat:from-transparent group-data-[bg=on]/chat:to-background/70 group-data-[bg=on]/chat:to-40%',
+        focused ? 'pb-2' : 'pb-[var(--composer-bottom-space)]'
+      )}
+    >
+      {notice ? <ComposerNotice notice={notice} alignLeft={layered} /> : null}
       <PureToolsLayer pure={pure} hidden={toolsHidden} leftSlot={leftSlot}>
         <ChatReplyPreferences
           maxContentHeight={limits.preferences}
           detailsDefaultOpen={detailsDefaultOpen}
           onDetailsDefaultOpenChange={onDetailsDefaultOpenChange}
-          thinkingControl={
-            thinkingHidden ? undefined : (
-              <ChatThinkingToggle
-                enabled={thinkingEnabled}
-                disabled={generating || disabled}
-                onChange={onThinkingEnabledChange}
-              />
-            )
-          }
+          thinkingControl={layered ? undefined : thinkingToggle}
         />
       </PureToolsLayer>
       <div
         className={cn(
           'relative shrink rounded-[22px] border bg-card shadow-[0_6px_22px_rgb(60_40_55/10%)] dark:shadow-[0_8px_28px_rgb(16_13_15/40%)] transition-colors',
           'focus-within:outline focus-within:outline-2 focus-within:outline-primary/[0.12]',
-          expanded
-            ? 'grid min-h-[92px] grid-cols-[48px_minmax(0,1fr)_48px] grid-rows-[minmax(42px,1fr)_48px] items-center'
-            : 'flex min-h-[50px] items-center',
+          layered
+            ? 'grid min-h-[92px] grid-cols-[minmax(0,1fr)_48px] grid-rows-[minmax(42px,1fr)_48px] items-center'
+            : expanded
+              ? 'grid min-h-[92px] grid-cols-[48px_minmax(0,1fr)_48px] grid-rows-[minmax(42px,1fr)_48px] items-center'
+              : 'flex min-h-[50px] items-center',
           overLimit
             ? 'border-destructive'
             : 'border-border focus-within:border-[color-mix(in_srgb,hsl(var(--primary))_55%,hsl(var(--border)))]'
         )}
       >
-        {pure ? null : (
-          <div
-            className={cn(
-              'flex shrink-0 items-center justify-center',
-              // 没有工具位（角色卡试聊）时只留一点内边距，不空出按钮宽度
-              expanded ? 'col-start-1 row-start-2 w-12 self-center' : leftSlot ? 'w-[46px]' : 'w-4'
-            )}
-          >
+        {layered ? (
+          // 没有工具位（角色卡试聊）或没有深度思考（Web 游客）时，剩下的按钮顺着靠左
+          <div className="col-start-1 row-start-2 flex min-w-0 items-center gap-1.5 self-center pl-1.5">
             {leftSlot}
+            {thinkingToggle}
           </div>
-        )}
+        ) : null}
 
         <textarea
           ref={textareaRef}
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          onFocus={hideTools}
+          onFocus={() => {
+            hideTools();
+            setFocused(true);
+          }}
+          onBlur={() => setFocused(false)}
           onCompositionStart={() => {
             compositionActiveRef.current = true;
           }}
@@ -195,50 +201,27 @@ export function ChatComposer({
             'max-h-full min-w-0 resize-none overflow-y-auto bg-transparent text-[length:calc(15px*min(var(--reply-scale,1),1.25))] leading-[calc(22px*min(var(--reply-scale,1),1.25))] text-foreground caret-primary',
             'placeholder:text-muted-foreground focus-visible:outline-none disabled:opacity-60',
             'chat-scroll-area',
-            expanded
-              ? 'col-span-3 row-start-1 min-h-[42px] w-full px-3.5 pb-1 pt-3'
-              : cn('min-h-[48px] flex-1 pb-2.5 pr-1.5 pt-[13px]', pure ? 'pl-4' : 'pl-1')
+            twoRows
+              ? cn(
+                  'row-start-1 min-h-[42px] w-full px-3.5 pb-1 pt-3',
+                  layered ? 'col-span-2' : 'col-span-3'
+                )
+              : 'min-h-[48px] flex-1 pb-2.5 pl-4 pr-1.5 pt-[13px]'
           )}
         />
 
-        <div
+        <ComposerActionButton
           className={cn(
             'flex size-12 shrink-0 items-center justify-center',
-            expanded && 'col-start-3 row-start-2 self-center'
+            twoRows && cn('row-start-2 self-center', layered ? 'col-start-2' : 'col-start-3')
           )}
-        >
-          {/* 生成中把发送换成停止：这时候唯一有意义的操作就是叫停 */}
-          {generating ? (
-            <button
-              type="button"
-              onClick={onStop}
-              aria-label={cancelling ? '正在取消' : '取消本次回复'}
-              title={cancelling ? '正在取消' : '取消本次回复'}
-              disabled={cancelling}
-              className="flex size-10 items-center justify-center rounded-full bg-secondary text-primary shadow-[inset_0_0_0_1px_hsl(var(--border))]"
-            >
-              {cancelling ? (
-                <Loader2 className="size-5 animate-spin" aria-hidden />
-              ) : (
-                <span className="size-[15px] rounded-[4px] bg-current" aria-hidden />
-              )}
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={send}
-              disabled={!canSend}
-              aria-label="发送"
-              className="flex size-10 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[0_5px_14px_hsl(var(--primary)/0.28)] transition-opacity disabled:opacity-45 disabled:shadow-none"
-            >
-              {disabled ? (
-                <Loader2 className="size-5 animate-spin" aria-hidden />
-              ) : (
-                <SendArrowIcon />
-              )}
-            </button>
-          )}
-        </div>
+          generating={generating}
+          cancelling={cancelling}
+          disabled={disabled}
+          canSend={canSend}
+          onSend={send}
+          onStop={onStop}
+        />
       </div>
 
       {value.length >= COUNTER_REVEAL_AT ? (
@@ -255,9 +238,75 @@ export function ChatComposer({
   );
 }
 
+/** 回复偏好条会裁掉溢出的内容，所以提示浮在整个输入区上方，和深度思考按钮同侧。 */
+function ComposerNotice({ notice, alignLeft }: { notice: string; alignLeft: boolean }) {
+  return (
+    <p
+      role="status"
+      className={cn(
+        'pointer-events-none absolute bottom-full z-20 mb-1 max-w-[min(18rem,calc(100%-1.5rem))] rounded-xl border border-border bg-card px-3 py-2 text-[12px] leading-snug text-foreground shadow-[0_8px_24px_rgb(0_0_0/45%)]',
+        alignLeft ? 'left-3' : 'right-3'
+      )}
+    >
+      {notice}
+    </p>
+  );
+}
+
+function ComposerActionButton({
+  className,
+  generating,
+  cancelling,
+  disabled,
+  canSend,
+  onSend,
+  onStop,
+}: {
+  className?: string;
+  generating: boolean;
+  cancelling: boolean;
+  disabled: boolean;
+  canSend: boolean;
+  onSend: () => void;
+  onStop: () => void;
+}) {
+  return (
+    <div className={className}>
+      {/* 生成中把发送换成停止：这时候唯一有意义的操作就是叫停 */}
+      {generating ? (
+        <button
+          type="button"
+          onClick={onStop}
+          aria-label={cancelling ? '正在取消' : '取消本次回复'}
+          title={cancelling ? '正在取消' : '取消本次回复'}
+          disabled={cancelling}
+          className="flex size-10 items-center justify-center rounded-full bg-secondary text-primary shadow-[inset_0_0_0_1px_hsl(var(--border))]"
+        >
+          {cancelling ? (
+            <Loader2 className="size-5 animate-spin" aria-hidden />
+          ) : (
+            <span className="size-[15px] rounded-[4px] bg-current" aria-hidden />
+          )}
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={onSend}
+          disabled={!canSend}
+          aria-label="发送"
+          className="flex size-10 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[0_5px_14px_hsl(var(--primary)/0.28)] transition-opacity disabled:opacity-45 disabled:shadow-none"
+        >
+          {disabled ? <Loader2 className="size-5 animate-spin" aria-hidden /> : <SendArrowIcon />}
+        </button>
+      )}
+    </div>
+  );
+}
+
 /**
- * 回复偏好（含深度思考）和工具箱按钮。平常在输入框上方原位；纯净模式改成浮在输入框上方的一排，
- * 叫出菜单时才显示。始终挂载、只切可见性，偏好抽屉里没保存的输入不会因收起而丢掉。
+ * 回复偏好和纯净模式浮层。平常回复偏好在输入框上方，工具箱与深度思考在输入卡片下层；
+ * 纯净模式把工具箱和带深度思考的回复偏好一起改成浮在输入框上方的一排，叫出菜单时才显示。
+ * 始终挂载、只切可见性，偏好抽屉里没保存的输入不会因收起而丢掉。
  */
 function PureToolsLayer({
   pure,

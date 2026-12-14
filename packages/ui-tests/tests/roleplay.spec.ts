@@ -510,10 +510,14 @@ test('@roleplay @character-social @layout 点赞收藏独立，列表详情和�
   await expect(favorite()).toContainText('87');
   await detail.getByRole('button', { name: '继续对话', exact: true }).click();
   await expect(page.getByRole('textbox', { name: '输入消息', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: '取消收藏', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true'
-  );
+  // 聊天顶栏不再展示收藏按钮；点角色标题打开的详情弹层仍与大厅共享收藏状态。
+  await expect(page.getByRole('button', { name: /^(收藏角色卡|取消收藏)$/ })).toHaveCount(0);
+  await page.getByRole('button', { name: '查看 林间旅人 的详情', exact: true }).click();
+  await expect(
+    page.getByRole('dialog').getByRole('button', { name: '取消收藏', exact: true })
+  ).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByRole('button', { name: '返回发现', exact: true }).click();
   await expect(like()).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('tab', { name: '已收藏', exact: true })).toHaveCount(0);
