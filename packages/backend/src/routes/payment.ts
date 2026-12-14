@@ -1,4 +1,4 @@
-import { type FastifyInstance, type FastifyRequest } from 'fastify';
+import { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { CheckoutError } from '../features/payment/usecases/checkout-errors.js';
 import {
   UnknownPaymentPlanError,
@@ -312,13 +312,12 @@ function clampLimit(limit: unknown): number {
 }
 
 function registerBridgePage(app: FastifyInstance, bridge: PaymentCheckoutBridge) {
-  app.get('/api/payment/bridge/:token', async (request, reply) => {
-    const { token } = request.params as { token: string };
+  const handleBridge = async (token: string, reply: FastifyReply) => {
     reply.header('Cache-Control', 'no-store');
     reply.header('Referrer-Policy', 'no-referrer');
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('X-Frame-Options', 'DENY');
-    const resolved = await bridge.resolveToken(token);
+    const resolved = token ? await bridge.resolveToken(token) : null;
     if (!resolved) {
       return reply.status(410).type('text/html; charset=utf-8').send(renderBridgeExpiredPage());
     }
@@ -326,6 +325,18 @@ function registerBridgePage(app: FastifyInstance, bridge: PaymentCheckoutBridge)
       return reply.redirect(resolved.fallbackUrl, 302);
     }
     return reply.type('text/html; charset=utf-8').send(renderPaymentBridgePage(resolved.payload));
+  };
+
+  // 主入口用 query ?t=，规避 Fastify 默认 maxParamLength=100 对长无状态票据的 404 限制。
+  app.get('/api/payment/bridge', async (request, reply) => {
+    const query = request.query as { t?: unknown };
+    const token = typeof query.t === 'string' ? query.t : '';
+    return handleBridge(token, reply);
+  });
+
+  app.get('/api/payment/bridge/:token', async (request, reply) => {
+    const { token } = request.params as { token: string };
+    return handleBridge(token, reply);
   });
 }
 

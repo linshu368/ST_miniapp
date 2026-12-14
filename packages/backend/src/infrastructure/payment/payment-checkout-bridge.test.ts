@@ -105,8 +105,8 @@ describe('PaymentCheckoutBridge', () => {
     expect(result.bridged).toBe(true);
     if (!result.bridged) return;
     expect(result.targetHost).toBe('openapi.alipay.com');
-    expect(result.url).toMatch(/^https:\/\/stmini\.new\.tg\/pay-bridge\/[A-Za-z0-9_-]{32}$/);
-    const token = result.url.split('/').pop()!;
+    expect(result.url).toMatch(/^https:\/\/stmini\.new\.tg\/pay-bridge\?t=[A-Za-z0-9_-]{32,1024}$/);
+    const token = new URL(result.url).searchParams.get('t')!;
     const payload = bridge.getPayload(token);
     expect(payload?.kind).toBe('alipay_form');
     if (payload?.kind !== 'alipay_form') return;
@@ -146,7 +146,7 @@ describe('PaymentCheckoutBridge', () => {
     expect(result.bridged).toBe(true);
     if (!result.bridged) return;
     expect(result.targetHost).toBe('api-sea-global.alipayplus.com');
-    const token = result.url.split('/').pop()!;
+    const token = new URL(result.url).searchParams.get('t')!;
     const payload = bridge.getPayload(token);
     expect(payload?.kind).toBe('alipay_form');
     if (payload?.kind !== 'alipay_form') return;
@@ -181,7 +181,7 @@ describe('PaymentCheckoutBridge', () => {
     expect((init?.headers as Record<string, string>).Referer).toBe('https://payment.kyren.io/');
 
     if (!result.bridged) return;
-    const token = result.url.split('/').pop()!;
+    const token = new URL(result.url).searchParams.get('t')!;
     const payload = bridge.getPayload(token);
     expect(payload?.kind).toBe('wechat_deeplink');
     const html = renderPaymentBridgePage(payload!);
@@ -249,7 +249,7 @@ describe('PaymentCheckoutBridge', () => {
     expect(prepared.prepared).toBe(true);
     if (!prepared.prepared) return;
     expect(prepared.url).toMatch(
-      /^https:\/\/api\.stmini\.new\.tg\/api\/payment\/bridge\/[A-Za-z0-9_-]{32,1024}$/
+      /^https:\/\/api\.stmini\.new\.tg\/api\/payment\/bridge\?t=[A-Za-z0-9_-]{32,1024}$/
     );
 
     const resolved = await bridge.resolveToken(prepared.token);
