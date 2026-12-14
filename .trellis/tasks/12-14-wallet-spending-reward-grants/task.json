@@ -1,0 +1,132 @@
+{
+  "id": "wallet-spending-reward-grants",
+  "name": "wallet-spending-reward-grants",
+  "title": "钱包明细补充奖励赠送入账记录",
+  "description": "在 GET /api/wallet/spending 与 /profile/spending 星尘明细页中补充简介挂链接领取、每日签到、VIP 赠送等全部常见奖励赠送入账记录，并更新入口与页面文案为星尘明细。",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": "wallet",
+  "package": "backend",
+  "priority": "P2",
+  "creator": "whc",
+  "assignee": "whc",
+  "createdAt": "2026-12-14",
+  "completedAt": null,
+  "branch": "feat_web_android",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/src/api/wallet.ts",
+    "packages/backend/src/infrastructure/repositories/wallet-spending.ts",
+    "packages/backend/src/infrastructure/repositories/wallet-mapping.ts",
+    "packages/backend/src/infrastructure/repositories/MiniappWalletRepository.ts",
+    "packages/backend/src/infrastructure/repositories/MiniappWalletRepository.test.ts",
+    "packages/frontend/src/app/(main)/profile/spending/page.tsx",
+    "packages/frontend/src/components/profile/profile-stardust-balance.tsx",
+    "packages/frontend/src/web/document-title.ts",
+    "packages/frontend/src/lib/api/payment.ts"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "shared.business.wallet-payment-contracts",
+        "backend.business.wallet-payment",
+        "frontend.business.wallet-payment"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/profile/spending", "/profile"],
+      "apis": ["GET /api/wallet/spending"],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 2000
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 2000
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 1000
+      },
+      "measurement": {
+        "source": "Railway Pino HTTP 终态 duration_ms（GET /api/wallet/spending）与前端 /profile/spending usePageReady 观测",
+        "window": "发布前 7 天同口径基线；发布后 24 小时及 7 天复核"
+      },
+      "notes": "本会话未采集生产 Grafana P95 基线，按规范填 null（不补零、不推测）。本次将 listSpending 内的 usage_charges、媒体账本、退款账本与新增奖励赠送账本合并为 Promise.all 并行查询，均命中 user_id + created_at 索引且单段限 100 条、5s 超时，预计不增加串行往返耗时。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "GET /api/wallet/spending 并行读取并合并 billing.wallet_ledger 中的奖励赠送流水",
+        "/profile/spending 前端展示奖励赠送入账与消费/退款明细"
+      ],
+      "integration_points": [
+        "复用 platform/observability/http.ts 的 HTTP 终态日志记录 GET /api/wallet/spending，不新增重复请求日志",
+        "复用 Supabase client 既有观测 fetch 边界记录每段 billing.wallet_ledger 读取（operation=db.supabase）"
+      ],
+      "events": [
+        {
+          "event": "operation.terminal",
+          "operation": "http.request",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "interrupted"],
+          "fields": [
+            "http_status",
+            "public_error_code",
+            "duration_ms",
+            "request_id",
+            "trace_id",
+            "span_id"
+          ]
+        },
+        {
+          "event": "operation.terminal",
+          "operation": "db.supabase",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "failed", "timed_out"],
+          "fields": ["upstream_status", "duration_ms", "request_id", "trace_id", "span_id"]
+        }
+      ],
+      "failure_paths": [
+        "未登录请求由 requireProductAuth 拒绝并返回 401，HTTP 终态记录 rejected",
+        "奖励赠送账本查询超时（5s AbortSignal）或数据库异常：向上抛出错误，保留 cause，HTTP 终态记录 failed/500，不返回残缺明细",
+        "客户端中断连接：HTTP 终态记录 interrupted 且仅记录一次终态"
+      ],
+      "correlation": "复用请求 ALS 上下文（request_id/trace_id/span_id、user_id、client_surface），新增 wallet_ledger 查询作为同一请求子 span 继承 trace_id，前端问题通过响应 X-Request-Id/X-Trace-Id 关联",
+      "redaction": "仅记录状态码、耗时与链路关联字段；不记录账本明细正文、余额数值、token、initData 或敏感个人信息；原始错误经 { err } 安全投影",
+      "alerting": "沿用既有 HTTP 5xx 与数据库失败日志等级与告警配置（默认关闭，投递失败不影响响应），不新增告警规则",
+      "verification": [
+        "pnpm --filter @miniapp/backend test -- src/infrastructure/repositories/MiniappWalletRepository.test.ts",
+        "pnpm lint:backend-logging",
+        "pnpm -r typecheck"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": ["profile_spending"],
+      "affected_features": [],
+      "identity_constraints": "沿用既有 requireProductAuth 约束，所有已登录身份（Telegram 与 Web 邮箱/登录账号）均可查看本人的星尘明细；不新增端差异或身份限制",
+      "notes": "已与用户确认本功能为各端共有（shared_all），TG 小程序、Web 与 Android 统一展示星尘明细页与奖励赠送入账记录。"
+    }
+  }
+}

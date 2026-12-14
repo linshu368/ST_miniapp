@@ -85,9 +85,15 @@ export const PaymentChannelsConfigSchema: z.ZodType<PaymentChannelsConfig> = z
     }
   });
 
-/** 与老 Bot 后端 payment_orders.payment_status 保持一致：pending → completed / expired / failed */
-export type PaymentOrderStatus = 'pending' | 'completed' | 'expired' | 'failed';
-export const PaymentOrderStatusSchema = z.enum(['pending', 'completed', 'expired', 'failed']);
+/** 支付订单状态机：creating（预占单号/建单结果未知）→ pending（商户已受理）→ completed / expired / failed */
+export type PaymentOrderStatus = 'creating' | 'pending' | 'completed' | 'expired' | 'failed';
+export const PaymentOrderStatusSchema = z.enum([
+  'creating',
+  'pending',
+  'completed',
+  'expired',
+  'failed',
+]);
 
 /**
  * 入账路径。四条路径共用同一条结算逻辑，谁先确认支付由谁入账。

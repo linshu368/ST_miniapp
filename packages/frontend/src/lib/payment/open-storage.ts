@@ -1,3 +1,4 @@
+import type { PaymentOrderStatus } from '@miniapp/shared';
 import { accountScope } from '@/lib/auth/session';
 import { safePaymentReturnTo } from '@/lib/utils/payment';
 
@@ -100,11 +101,8 @@ export function clearPaymentOpen(orderId: string): void {
   removeSessionKey(storageKey(orderId));
 }
 
-export function clearPaymentOpenIfTerminal(
-  orderId: string,
-  status: 'pending' | 'completed' | 'expired' | 'failed'
-): void {
-  if (status === 'pending') return;
+export function clearPaymentOpenIfTerminal(orderId: string, status: PaymentOrderStatus): void {
+  if (status === 'creating' || status === 'pending') return;
   clearPaymentOpen(orderId);
 }
 

@@ -58,6 +58,10 @@ export class EpayPaymentGateway implements PaymentGateway {
     return Boolean(url && !url.search && !url.hash && EPAY_PID_PATTERN.test(appId) && appKey);
   }
 
+  get merchantPid(): string | null {
+    return EPAY_PID_PATTERN.test(this.options.appId) ? this.options.appId : null;
+  }
+
   async createPayment(params: CreatePaymentParams, signal?: AbortSignal): Promise<PaymentResult> {
     const returnUrl = httpsPaymentUrl(this.options.returnUrl);
     const notifyUrl = httpsPaymentUrl(this.options.notifyUrl);
