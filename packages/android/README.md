@@ -53,4 +53,5 @@ pnpm --filter @miniapp/android typecheck
 - `WEB_AUTH_ORIGINS` 追加 `https://android.themijing.com`
 - `ANDROID_PAYMENT_ENABLED`（默认 `false`，真机验证支付闭环后切 `true`）
 - `ANDROID_PAYMENT_RETURN_URL=https://api.themijing.com/api/payment/return/android`
+- `PAYMENT_BRIDGE_ENABLED`（默认开启；异常可设 `false` 一键降级）。Android 端默认自动复用 `ANDROID_PAYMENT_RETURN_URL` 同源的无状态票据桥接入口 `https://api.themijing.com/api/payment/bridge?t=<ticket>`（与 Web/TG 的 `PAYMENT_BRIDGE_BASE_URL=https://api.stmini.new.tg/api/payment/bridge` 互相隔离，无需额外配置；如需单独指定可填 `ANDROID_PAYMENT_BRIDGE_BASE_URL`）
 - `ANDROID_OTA_PUBLISH_SECRET`（≥ 32 位强随机密钥，与 GitHub `android-release` Secrets 一致）

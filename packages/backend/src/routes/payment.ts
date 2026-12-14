@@ -182,6 +182,7 @@ function registerCreate(
         paymentType: body.payment_type,
         payUrl: data.pay_url,
         amountCents: data.order.amount_cents,
+        baseUrlOverride: checkoutResult.bridgeBaseUrl,
         log,
       });
       log.biz.info(
@@ -338,6 +339,7 @@ function maybeBridgePaymentUrl(input: {
   paymentType: PaymentType;
   payUrl: string;
   amountCents: number;
+  baseUrlOverride?: string;
   log: ReturnType<typeof requestLogger>;
 }): string {
   const prepared = input.bridge.preparePaymentUrl({
@@ -345,6 +347,7 @@ function maybeBridgePaymentUrl(input: {
     paymentType: input.paymentType,
     payUrl: input.payUrl,
     amountCents: input.amountCents,
+    baseUrlOverride: input.baseUrlOverride,
     onSettled: (summary) => {
       if (summary.bridged) {
         input.log.biz.info(
@@ -400,7 +403,7 @@ function resolveSurfaceCheckout(
   request: FastifyRequest,
   orders: MiniappPaymentOrderRepository,
   defaultRecharge: RechargeUseCase
-): { checkout: RechargeUseCase } | { disabledMessage: string } {
+): { checkout: RechargeUseCase; bridgeBaseUrl?: string } | { disabledMessage: string } {
   if (!request.user || !isProductSessionUser(request.user)) {
     return { checkout: defaultRecharge };
   }
@@ -408,12 +411,18 @@ function resolveSurfaceCheckout(
   if (surface === 'android') {
     const android = getAndroidPaymentConfig();
     if (!android) return { disabledMessage: '客户端支付暂未开放，已有订单可继续查询' };
+    // Android 端优先使用显式 ANDROID_PAYMENT_BRIDGE_BASE_URL，否则直接复用 ANDROID_PAYMENT_RETURN_URL 同源
+    // （如 https://api.themijing.com/api/payment/bridge?t=<无状态票据>），不借道 Web 域名也不回退 Railway 默认域。
+    const bridgeBaseUrl =
+      config.payment.bridge.androidBaseUrl ||
+      `${new URL(android.returnUrl).origin}/api/payment/bridge`;
     return {
       checkout: new RechargeUseCase(
         orders,
         new EpayPaymentGateway({ returnUrl: android.returnUrl }),
         orders
       ),
+      bridgeBaseUrl,
     };
   }
   const web = getWebPaymentConfig();

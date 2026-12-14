@@ -86,38 +86,14 @@ export default function PaymentPendingPage() {
     if (order.status !== 'pending') setCanReopenPayment(false);
   }, [order, orderId]);
 
-  const { notification } = useHaptic();
-  const [congratsFired, setCongratsFired] = useState(false);
-  useEffect(() => {
-    if (order?.status === 'completed' && !congratsFired) {
-      notification('success');
-      setCongratsFired(true);
-    }
-  }, [order?.status, congratsFired, notification]);
-
-  useAndroidCompletedReturn({
-    completed: order?.status === 'completed',
+  usePaymentCompletedEffects({
+    order,
     paymentStarted,
     paymentReturned,
     returnTo,
     router,
+    queryClient,
   });
-
-  useEffect(() => {
-    if (order?.status !== 'completed') return;
-    void queryClient.invalidateQueries({ queryKey: paymentKeys.wallet() });
-    if (order.product_type === 'vip') {
-      // 开通会改变签到加成，回到“我的”时不能继续显示开通前的缓存额度。
-      void queryClient.invalidateQueries({ queryKey: paymentKeys.checkin() });
-      void queryClient.invalidateQueries({ queryKey: vipKeys.status });
-      // 刚付完（10 分钟内）才自动选回畅聊：以后从订单列表再点进来，不能把用户自己换的模型改掉。
-      const paidAt = order.paid_at ? Date.parse(order.paid_at) : Number.NaN;
-      const justPaid = Number.isFinite(paidAt) && Date.now() - paidAt < 10 * 60 * 1000;
-      void (justPaid ? reselectFreeZoneAfterVip() : Promise.resolve(null))
-        .catch(() => null)
-        .finally(() => void queryClient.invalidateQueries({ queryKey: modelCatalogKeys.detail }));
-    }
-  }, [order?.product_type, order?.status, order?.paid_at, queryClient]);
 
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -189,16 +165,43 @@ export default function PaymentPendingPage() {
   );
 }
 
-function useAndroidCompletedReturn(input: {
-  completed: boolean;
+function usePaymentCompletedEffects(input: {
+  order: PaymentOrder | undefined;
   paymentStarted: boolean;
   paymentReturned: boolean;
   returnTo: string | null;
   router: ReturnType<typeof useRouter>;
+  queryClient: ReturnType<typeof useQueryClient>;
 }) {
-  const { completed, paymentStarted, paymentReturned, returnTo, router } = input;
+  const { order, paymentStarted, paymentReturned, returnTo, router, queryClient } = input;
+  const { notification } = useHaptic();
+  const [congratsFired, setCongratsFired] = useState(false);
+
   useEffect(() => {
-    if (!completed || !isAndroidNativeHost()) return;
+    if (order?.status === 'completed' && !congratsFired) {
+      notification('success');
+      setCongratsFired(true);
+    }
+  }, [order?.status, congratsFired, notification]);
+
+  useEffect(() => {
+    if (order?.status !== 'completed') return;
+    void queryClient.invalidateQueries({ queryKey: paymentKeys.wallet() });
+    if (order.product_type === 'vip') {
+      // 开通会改变签到加成，回到“我的”时不能继续显示开通前的缓存额度。
+      void queryClient.invalidateQueries({ queryKey: paymentKeys.checkin() });
+      void queryClient.invalidateQueries({ queryKey: vipKeys.status });
+      // 刚付完（10 分钟内）才自动选回畅聊：以后从订单列表再点进来，不能把用户自己换的模型改掉。
+      const paidAt = order.paid_at ? Date.parse(order.paid_at) : Number.NaN;
+      const justPaid = Number.isFinite(paidAt) && Date.now() - paidAt < 10 * 60 * 1000;
+      void (justPaid ? reselectFreeZoneAfterVip() : Promise.resolve(null))
+        .catch(() => null)
+        .finally(() => void queryClient.invalidateQueries({ queryKey: modelCatalogKeys.detail }));
+    }
+  }, [order?.product_type, order?.status, order?.paid_at, queryClient]);
+
+  useEffect(() => {
+    if (order?.status !== 'completed' || !isAndroidNativeHost()) return;
     void closeAndroidInAppPayment();
     // 仅在本次支付流程中刚完成支付时自动回到原页面，避免从历史订单列表点进旧单时误跳走。
     if (!paymentStarted && !paymentReturned) return;
@@ -212,7 +215,7 @@ function useAndroidCompletedReturn(input: {
       }
     }, 1_200);
     return () => window.clearTimeout(timer);
-  }, [completed, paymentReturned, paymentStarted, returnTo, router]);
+  }, [order?.status, paymentReturned, paymentStarted, returnTo, router]);
 }
 
 function Screen({ children }: { children: React.ReactNode }) {

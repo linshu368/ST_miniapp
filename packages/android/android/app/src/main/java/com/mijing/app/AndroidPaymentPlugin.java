@@ -3,10 +3,11 @@ package com.mijing.app;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.Dialog;
-import android.content.ActivityNotFoundException;
-import android.content.Intent;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -15,14 +16,15 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.webkit.CookieManager;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
-import android.widget.Toast;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -33,41 +35,36 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
-import java.net.URISyntaxException;
-import java.util.Arrays;
-import java.util.HashSet;
 import java.util.Locale;
-import java.util.Set;
 
 /**
- * Android 应用内收银台桥接：在 App 内部弹窗 WebView 加载易支付 HTTPS 收银台，
- * 拦截 alipays:// / alipayqr:// / weixin:// / 支付 intent:// 直接唤起支付宝客户端，
- * 避免跳出系统浏览器；支付完成或关闭后直接回到原先的 App 页面。
+ * Android 应用内收银台桥接：在 App 内部弹窗 WebView 加载自有域名支付桥接页（或降级收银台），
+ * 拦截 alipays:// / alipay:// / alipayqr:// / weixin:// / 支付 intent:// 直接唤起支付宝或微信客户端，
+ * 避免跳出系统浏览器；并在跨区弱网加载失败或超时时提供深色重试兜底页。
  */
 @CapacitorPlugin(name = "AndroidPayment")
 public class AndroidPaymentPlugin extends Plugin {
 
-    private static final int MAX_URL_LENGTH = 4096;
+    private static final long PAGE_LOAD_TIMEOUT_MS = 15_000L;
+    private static final long DISMISS_AFTER_LAUNCH_MS = 200L;
     private static final int BG_COLOR = Color.parseColor("#1d181c");
     private static final int BAR_COLOR = Color.parseColor("#251f24");
+    private static final int ACCENT_COLOR = Color.parseColor("#e55a8f");
     private static final int TEXT_PRIMARY = Color.parseColor("#f5eff3");
     private static final int TEXT_SECONDARY = Color.parseColor("#c9bfc6");
 
-    private static final Set<String> ALLOWED_PAYMENT_SCHEMES = new HashSet<>(
-        Arrays.asList("alipays", "alipayqr", "weixin")
-    );
-    private static final Set<String> ALLOWED_PAYMENT_PACKAGES = new HashSet<>(
-        Arrays.asList("com.eg.android.AlipayGphone", "com.tencent.mm")
-    );
-
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private Dialog activeDialog;
     private WebView activeWebView;
     private PluginCall pendingCall;
+    private Runnable timeoutTask;
+    private boolean launchedPaymentApp;
+    private String lastUpstreamRefererOrigin = PaymentNavigationHelper.DEFAULT_WECHAT_REFERER;
 
     @PluginMethod
     public void openPayment(PluginCall call) {
         String rawUrl = call.getString("url");
-        if (!isAllowedHttpsUrl(rawUrl)) {
+        if (!PaymentNavigationHelper.isAllowedHttpsUrl(rawUrl)) {
             call.reject("INVALID_URL");
             return;
         }
@@ -101,10 +98,12 @@ public class AndroidPaymentPlugin extends Plugin {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private void showPaymentDialog(Activity activity, String url, PluginCall call) {
+    private void showPaymentDialog(Activity activity, String initialUrl, PluginCall call) {
         settlePendingCall("replaced", null, null);
         dismissActiveDialog();
         pendingCall = call;
+        launchedPaymentApp = false;
+        lastUpstreamRefererOrigin = PaymentNavigationHelper.DEFAULT_WECHAT_REFERER;
 
         Dialog dialog = new Dialog(activity, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -125,26 +124,36 @@ public class AndroidPaymentPlugin extends Plugin {
             new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 2))
         );
 
+        FrameLayout contentFrame = new FrameLayout(activity);
+        contentFrame.setLayoutParams(
+            new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        );
+
         WebView webView = new WebView(activity);
         webView.setLayoutParams(
-            new LinearLayout.LayoutParams(
+            new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                0,
-                1f
+                ViewGroup.LayoutParams.MATCH_PARENT
             )
         );
-        configurePaymentWebView(activity, dialog, webView, progressBar);
 
+        LinearLayout errorOverlay = buildErrorOverlay(activity, dialog, webView, initialUrl);
+        errorOverlay.setVisibility(View.GONE);
+
+        configurePaymentWebView(activity, dialog, webView, progressBar, errorOverlay);
+
+        contentFrame.addView(webView);
+        contentFrame.addView(errorOverlay);
         root.addView(header);
         root.addView(progressBar);
-        root.addView(webView);
+        root.addView(contentFrame);
         dialog.setContentView(root);
 
         applySystemBarInsets(dialog, header);
 
         dialog.setOnKeyListener((d, keyCode, event) -> {
             if (keyCode == KeyEvent.KEYCODE_BACK && event.getAction() == KeyEvent.ACTION_UP) {
-                if (webView.canGoBack()) {
+                if (errorOverlay.getVisibility() != View.VISIBLE && webView.canGoBack()) {
                     webView.goBack();
                 } else {
                     settlePendingCall("closed", null, null);
@@ -156,6 +165,7 @@ public class AndroidPaymentPlugin extends Plugin {
         });
 
         dialog.setOnDismissListener(d -> {
+            cancelLoadTimeout();
             settlePendingCall("closed", null, null);
             cleanupWebView();
             activeDialog = null;
@@ -164,7 +174,8 @@ public class AndroidPaymentPlugin extends Plugin {
         activeDialog = dialog;
         activeWebView = webView;
         dialog.show();
-        webView.loadUrl(url);
+        scheduleLoadTimeout(webView, errorOverlay);
+        webView.loadUrl(initialUrl);
     }
 
     private LinearLayout buildHeader(Activity activity, Dialog dialog) {
@@ -206,6 +217,68 @@ public class AndroidPaymentPlugin extends Plugin {
         return header;
     }
 
+    private LinearLayout buildErrorOverlay(
+        Activity activity,
+        Dialog dialog,
+        WebView webView,
+        String initialUrl
+    ) {
+        LinearLayout overlay = new LinearLayout(activity);
+        overlay.setOrientation(LinearLayout.VERTICAL);
+        overlay.setGravity(Gravity.CENTER);
+        overlay.setBackgroundColor(BG_COLOR);
+        int pad = dp(activity, 28);
+        overlay.setPadding(pad, pad, pad, pad);
+
+        TextView heading = new TextView(activity);
+        heading.setText("支付页加载较慢或网络波动");
+        heading.setTextColor(TEXT_PRIMARY);
+        heading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        heading.setGravity(Gravity.CENTER);
+
+        TextView desc = new TextView(activity);
+        desc.setText("请检查当前网络连接后点击重试，或返回订单页重新拉起支付。");
+        desc.setTextColor(TEXT_SECONDARY);
+        desc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        desc.setGravity(Gravity.CENTER);
+        desc.setPadding(0, dp(activity, 10), 0, dp(activity, 24));
+
+        TextView retryBtn = new TextView(activity);
+        retryBtn.setText("重新加载");
+        retryBtn.setTextColor(Color.WHITE);
+        retryBtn.setBackgroundColor(ACCENT_COLOR);
+        retryBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        retryBtn.setGravity(Gravity.CENTER);
+        retryBtn.setPadding(dp(activity, 28), dp(activity, 12), dp(activity, 28), dp(activity, 12));
+        retryBtn.setOnClickListener(v -> {
+            overlay.setVisibility(View.GONE);
+            scheduleLoadTimeout(webView, overlay);
+            String current = webView.getUrl();
+            if (PaymentNavigationHelper.isAllowedHttpsUrl(current)) {
+                webView.reload();
+            } else {
+                webView.loadUrl(initialUrl);
+            }
+        });
+
+        TextView backBtn = new TextView(activity);
+        backBtn.setText("返回订单页");
+        backBtn.setTextColor(TEXT_SECONDARY);
+        backBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        backBtn.setGravity(Gravity.CENTER);
+        backBtn.setPadding(dp(activity, 20), dp(activity, 16), dp(activity, 20), dp(activity, 8));
+        backBtn.setOnClickListener(v -> {
+            settlePendingCall("closed", null, null);
+            dialog.dismiss();
+        });
+
+        overlay.addView(heading);
+        overlay.addView(desc);
+        overlay.addView(retryBtn);
+        overlay.addView(backBtn);
+        return overlay;
+    }
+
     private void applySystemBarInsets(Dialog dialog, View header) {
         Window window = dialog.getWindow();
         if (window == null) return;
@@ -236,7 +309,8 @@ public class AndroidPaymentPlugin extends Plugin {
         Activity activity,
         Dialog dialog,
         WebView webView,
-        ProgressBar progressBar
+        ProgressBar progressBar,
+        View errorOverlay
     ) {
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -246,7 +320,7 @@ public class AndroidPaymentPlugin extends Plugin {
         settings.setSupportMultipleWindows(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
 
-        // 去掉 WebView 特征 "; wv"，让易支付与支付宝 H5 按移动浏览器逻辑直接输出 alipays:// / intent://。
+        // 去掉 WebView 特征 "; wv" 且保留 Android / Mobile 标识，让桥接页与支付宝 H5 识别为移动端直接拉起 App。
         String ua = settings.getUserAgentString();
         if (ua != null) {
             settings.setUserAgentString(ua.replace("; wv", ""));
@@ -269,18 +343,67 @@ public class AndroidPaymentPlugin extends Plugin {
         webView.setWebViewClient(
             new WebViewClient() {
                 @Override
+                public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                    super.onPageStarted(view, url, favicon);
+                    if (
+                        url != null &&
+                        !PaymentNavigationHelper.isPaymentBridgeUrl(url) &&
+                        !url.toLowerCase(Locale.US).startsWith(
+                            PaymentNavigationHelper.WECHAT_CHECKMWEB_PREFIX
+                        )
+                    ) {
+                        String origin = PaymentNavigationHelper.extractOriginWithSlash(url);
+                        if (origin != null) lastUpstreamRefererOrigin = origin;
+                    }
+                    scheduleLoadTimeout(view, errorOverlay);
+                }
+
+                @Override
+                public void onPageFinished(WebView view, String url) {
+                    super.onPageFinished(view, url);
+                    cancelLoadTimeout();
+                }
+
+                @Override
+                public void onReceivedError(
+                    WebView view,
+                    WebResourceRequest request,
+                    WebResourceError error
+                ) {
+                    super.onReceivedError(view, request, error);
+                    if (!request.isForMainFrame() || launchedPaymentApp) return;
+                    Uri failingUri = request.getUrl();
+                    if (
+                        failingUri != null &&
+                        (PaymentNavigationHelper.isPaymentScheme(failingUri.getScheme()) ||
+                            PaymentNavigationHelper.isIntentScheme(failingUri.getScheme()))
+                    ) {
+                        return;
+                    }
+                    cancelLoadTimeout();
+                    errorOverlay.setVisibility(View.VISIBLE);
+                }
+
+                @Override
                 public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                    return handleNavigation(activity, dialog, view, request.getUrl());
+                    return handleNavigation(activity, dialog, view, request);
                 }
             }
         );
     }
 
-    private boolean handleNavigation(Activity activity, Dialog dialog, WebView view, Uri uri) {
+    private boolean handleNavigation(
+        Activity activity,
+        Dialog dialog,
+        WebView view,
+        WebResourceRequest request
+    ) {
+        Uri uri = request.getUrl();
         if (uri == null) return true;
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.US);
 
-        if (isAppPaymentReturnUri(uri, scheme)) {
+        if (PaymentNavigationHelper.isAppPaymentReturnUri(uri)) {
+            cancelLoadTimeout();
             String orderId = uri.getQueryParameter("order_id");
             if (orderId == null || orderId.isEmpty()) {
                 orderId = uri.getQueryParameter("out_trade_no");
@@ -290,99 +413,58 @@ public class AndroidPaymentPlugin extends Plugin {
             return true;
         }
 
-        if (ALLOWED_PAYMENT_SCHEMES.contains(scheme)) {
-            launchPaymentApp(activity, dialog, new Intent(Intent.ACTION_VIEW, uri), scheme);
-            // 无论本机是否装有支付宝/微信，都必须拦截自定义协议，避免 WebView 报 ERR_UNKNOWN_URL_SCHEME。
+        if (
+            PaymentNavigationHelper.isPaymentScheme(scheme) ||
+            PaymentNavigationHelper.isIntentScheme(scheme)
+        ) {
+            PaymentNavigationHelper.LaunchOutcome outcome =
+                PaymentNavigationHelper.launchExternalPayment(activity, view, uri);
+            if (outcome == PaymentNavigationHelper.LaunchOutcome.LAUNCHED) {
+                launchedPaymentApp = true;
+                cancelLoadTimeout();
+                settlePendingCall("launched_app", scheme, null);
+                mainHandler.postDelayed(
+                    () -> {
+                        if (dialog.isShowing()) dialog.dismiss();
+                    },
+                    DISMISS_AFTER_LAUNCH_MS
+                );
+            }
+            // 无论本机是否装有支付宝/微信，都拦截自定义协议，杜绝 WebView 报 ERR_UNKNOWN_URL_SCHEME。
             return true;
         }
 
-        if ("intent".equals(scheme)) {
-            return handleIntentUri(activity, dialog, view, uri.toString());
+        if (
+            PaymentNavigationHelper.maybeInjectWechatCheckmwebReferer(
+                view,
+                request,
+                lastUpstreamRefererOrigin
+            )
+        ) {
+            return true;
         }
 
         // 收银台中间跳转仅放行 HTTPS；禁止明文 HTTP、file://、javascript: 或未知自定义协议。
         return !"https".equals(scheme);
     }
 
-    private boolean handleIntentUri(Activity activity, Dialog dialog, WebView view, String rawUrl) {
-        Intent intent;
-        try {
-            intent = Intent.parseUri(rawUrl, Intent.URI_INTENT_SCHEME);
-        } catch (URISyntaxException ignored) {
-            return true;
-        }
-        // 清除显式组件与 selector，防止第三方页面利用 intent:// 越权唤起任意组件。
-        intent.setComponent(null);
-        intent.setSelector(null);
-
-        if (!isAllowedPaymentIntent(intent)) {
-            return true;
-        }
-
-        String fallbackUrl = intent.getStringExtra("browser_fallback_url");
-        if (launchPaymentApp(activity, dialog, intent, "intent")) {
-            return true;
-        }
-        if (isAllowedHttpsUrl(fallbackUrl)) {
-            view.loadUrl(fallbackUrl);
-        }
-        return true;
+    private void scheduleLoadTimeout(WebView webView, View errorOverlay) {
+        cancelLoadTimeout();
+        timeoutTask = () -> {
+            if (activeDialog == null || !activeDialog.isShowing() || launchedPaymentApp) return;
+            if (webView.getProgress() < 100) {
+                webView.stopLoading();
+                errorOverlay.setVisibility(View.VISIBLE);
+            }
+        };
+        mainHandler.postDelayed(timeoutTask, PAGE_LOAD_TIMEOUT_MS);
     }
 
-    private boolean launchPaymentApp(
-        Activity activity,
-        Dialog dialog,
-        Intent intent,
-        String scheme
-    ) {
-        try {
-            // 不加 FLAG_ACTIVITY_NEW_TASK：让支付宝压在当前任务栈顶，支付结束返回时直接回到原 MainActivity 页面。
-            activity.startActivity(intent);
-            settlePendingCall("launched_app", scheme, null);
-            dialog.dismiss();
-            return true;
-        } catch (ActivityNotFoundException ignored) {
-            Toast.makeText(
-                activity,
-                "weixin".equals(scheme)
-                    ? "未检测到微信，请在当前页面继续支付"
-                    : "未检测到支付宝，请在当前页面继续支付",
-                Toast.LENGTH_SHORT
-            ).show();
-            return false;
+    private void cancelLoadTimeout() {
+        if (timeoutTask != null) {
+            mainHandler.removeCallbacks(timeoutTask);
+            timeoutTask = null;
         }
-    }
-
-    private boolean isAllowedPaymentIntent(Intent intent) {
-        String pkg = intent.getPackage();
-        if (pkg != null && ALLOWED_PAYMENT_PACKAGES.contains(pkg)) {
-            return true;
-        }
-        Uri data = intent.getData();
-        if (data != null && data.getScheme() != null) {
-            return ALLOWED_PAYMENT_SCHEMES.contains(data.getScheme().toLowerCase(Locale.US));
-        }
-        return false;
-    }
-
-    private boolean isAppPaymentReturnUri(Uri uri, String scheme) {
-        if ("mijing".equals(scheme) && "payment-return".equalsIgnoreCase(uri.getHost())) {
-            return true;
-        }
-        return "https".equals(scheme) && "/api/payment/return/android".equals(uri.getPath());
-    }
-
-    private boolean isAllowedHttpsUrl(String value) {
-        if (value == null) return false;
-        String trimmed = value.trim();
-        if (trimmed.isEmpty() || trimmed.length() > MAX_URL_LENGTH) return false;
-        Uri uri = Uri.parse(trimmed);
-        return (
-            "https".equalsIgnoreCase(uri.getScheme()) &&
-            uri.getHost() != null &&
-            !uri.getHost().isEmpty() &&
-            uri.getUserInfo() == null
-        );
     }
 
     private void settlePendingCall(String status, String scheme, String orderId) {
@@ -397,6 +479,7 @@ public class AndroidPaymentPlugin extends Plugin {
     }
 
     private void dismissActiveDialog() {
+        cancelLoadTimeout();
         Dialog dialog = activeDialog;
         activeDialog = null;
         if (dialog != null && dialog.isShowing()) {

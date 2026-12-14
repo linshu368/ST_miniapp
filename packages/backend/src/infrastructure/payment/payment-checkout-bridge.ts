@@ -258,9 +258,10 @@ export class PaymentCheckoutBridge {
     paymentType: PaymentType;
     payUrl: string;
     amountCents: number;
+    baseUrlOverride?: string;
     onSettled?: (summary: BridgeOutcomeSummary) => void;
   }): BridgePrepareResult {
-    const check = this.validateTarget(input.paymentType, input.payUrl);
+    const check = this.validateTarget(input.paymentType, input.payUrl, input.baseUrlOverride);
     if (!check.ok) {
       return { prepared: false, url: input.payUrl, reason: check.reason };
     }
@@ -351,11 +352,12 @@ export class PaymentCheckoutBridge {
 
   private validateTarget(
     paymentType: PaymentType,
-    payUrl: string
+    payUrl: string,
+    baseUrlOverride?: string
   ): { ok: true; baseUrl: string; upstream: URL } | { ok: false; reason: string } {
     if (!this.options.enabled) return { ok: false, reason: 'disabled' };
     const baseUrl = resolveBridgeBaseUrl(
-      this.options.baseUrl,
+      baseUrlOverride || this.options.baseUrl,
       this.options.notifyUrl,
       this.options.returnUrl
     );

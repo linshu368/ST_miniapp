@@ -13,6 +13,19 @@ const config: CapacitorConfig = {
     hostname,
     // 禁止明文 HTTP，防止国内运营商链路劫持。
     cleartext: false,
+    // 放行自有域名支付桥接页、官方支付宝/微信网关及服务端降级兜底域名在 WebView 内导航，不踢出系统浏览器。
+    allowNavigation: [
+      hostname,
+      'api.themijing.com',
+      'stmini.new.tg',
+      'api.stmini.new.tg',
+      '*.alipay.com',
+      '*.alipayplus.com',
+      '*.antom.com',
+      'onlinepay.jkopay.com',
+      'wx.tenpay.com',
+      'payment.kyren.io',
+    ],
   },
   android: {
     backgroundColor: '#1d181c',
