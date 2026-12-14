@@ -1,33 +1,33 @@
 'use client';
 
 import { useEffect, useState, type ComponentType } from 'react';
-import { ChevronLeft, MessagesSquare, Mic, BookOpen, Image as ImageIcon } from 'lucide-react';
+import { ChevronLeft, ChevronRight, MessagesSquare, Mic, Image as ImageIcon } from 'lucide-react';
 import type { UserPersona } from '@miniapp/shared';
-import { StoryGuideTips } from '@/components/onboarding/story-guide-tips';
 
+import { PlayerAssistantAvatar } from '@/components/player-assistant/player-assistant-avatar';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { useCharacterMySettingsQuery } from '@/lib/api/character-persona';
+import { requireAccount } from '@/lib/auth/login-sheet';
+import { useHasGuestChat } from '@/lib/auth/session';
 import { useTelegramBackButton } from '@/lib/telegram';
 import { cn } from '@/lib/utils';
+import { usePlayerAssistantStore } from '@/stores/player-assistant-store';
 import { ChatCharacterModules, ChatPersonaEditor } from './chat-character-settings';
 import { ChatLookSettings, HIDE_WHILE_ADJUSTING, type AdjustingRow } from './chat-look-settings';
 import { ChatStatusModule } from './chat-status-module';
-import { ToolRow } from './chat-tool-row';
 import { ChatVoicePicker, ChatVoiceSettings } from './chat-voice-settings';
 import { usePullDownToClose } from './use-pull-down-close';
 
 type ToolsTab = 'chat' | 'voice' | 'look';
-type ToolsPanel = 'voice' | 'guide' | 'persona' | null;
+type ToolsPanel = 'voice' | 'persona' | null;
 
 const PANEL_TITLES: Record<Exclude<ToolsPanel, null>, string> = {
   voice: '默认声音',
-  guide: '玩法小贴士',
   persona: '人设',
 };
 
 const PANEL_DESCRIPTIONS: Record<Exclude<ToolsPanel, null>, string> = {
   voice: '选择角色说话的声音',
-  guide: '常见功能怎么用',
   persona: '新建或编辑主角人设',
 };
 
@@ -50,6 +50,7 @@ export function ChatToolsPanel({
   open,
   onOpenChange,
 }: ChatToolsPanelProps) {
+  const guestChat = useHasGuestChat();
   const [tab, setTab] = useState<ToolsTab>('chat');
   const [panel, setPanel] = useState<ToolsPanel>(null);
   // 编辑中的人设；null 表示新建。
@@ -87,7 +88,15 @@ export function ChatToolsPanel({
       >
         {panel === null ? (
           <>
-            <ToolsHeader tab={tab} onTabChange={setTab} />
+            <ToolsHeader
+              tab={tab}
+              onTabChange={setTab}
+              onOpenAssistant={() => {
+                if (guestChat && !requireAccount('feature')) return;
+                close();
+                usePlayerAssistantStore.getState().openDrawer();
+              }}
+            />
 
             {tab === 'chat' ? (
               <div className="space-y-2.5">
@@ -100,7 +109,6 @@ export function ChatToolsPanel({
                   }}
                 />
                 <ChatStatusModule characterId={characterId} />
-                <ToolRow icon={BookOpen} title="玩法小贴士" onClick={() => setPanel('guide')} />
               </div>
             ) : tab === 'voice' ? (
               <ChatVoiceSettings onOpenVoicePicker={() => setPanel('voice')} />
@@ -136,7 +144,7 @@ export function ChatToolsPanel({
 
             {panel === 'voice' ? (
               <ChatVoicePicker onPicked={() => setPanel(null)} />
-            ) : panel === 'persona' ? (
+            ) : (
               <ChatPersonaEditor
                 key={editingPersona?.id ?? 'new'}
                 characterId={characterId}
@@ -144,8 +152,6 @@ export function ChatToolsPanel({
                 firstPersona={(characterSettings.data?.personas.length ?? 0) === 0}
                 onDone={() => setPanel(null)}
               />
-            ) : (
-              <StoryGuideTips />
             )}
           </>
         )}
@@ -154,18 +160,33 @@ export function ChatToolsPanel({
   );
 }
 
-/** 工具箱首页的标题和标签；调界面拖滑杆时整块隐去。 */
+/** 工具箱首页的标题、右上角全局 AI玩法助手入口与标签；调界面拖滑杆时整块隐去。 */
 function ToolsHeader({
   tab,
   onTabChange,
+  onOpenAssistant,
 }: {
   tab: ToolsTab;
   onTabChange: (tab: ToolsTab) => void;
+  onOpenAssistant: () => void;
 }) {
   return (
     <div className={HIDE_WHILE_ADJUSTING}>
       <div aria-hidden className="mx-auto -mt-2 mb-3 h-1 w-9 rounded-full bg-muted-foreground/35" />
-      <SheetTitle className="text-[16px] font-bold text-foreground">工具箱</SheetTitle>
+      <div className="flex items-center justify-between gap-3">
+        <SheetTitle className="text-[16px] font-bold text-foreground">工具箱</SheetTitle>
+        <button
+          type="button"
+          onClick={onOpenAssistant}
+          className="inline-flex items-center gap-1.5 rounded-full border border-primary/35 bg-primary/10 py-1 pl-1 pr-2.5 text-[12px] font-semibold text-primary transition-colors hover:bg-primary/15 active:scale-95"
+        >
+          <span className="size-5 shrink-0 overflow-hidden rounded-full border border-primary/45 bg-[#211920]">
+            <PlayerAssistantAvatar />
+          </span>
+          <span>AI玩法助手</span>
+          <ChevronRight className="size-3.5 opacity-75" aria-hidden />
+        </button>
+      </div>
       <SheetDescription className="sr-only">角色设定、玩法和语音</SheetDescription>
       <ToolsTabs tab={tab} onChange={onTabChange} />
     </div>

@@ -9,18 +9,18 @@ const state = vi.hoisted(() => ({
   ensureGenerationId: vi.fn(),
   settle: vi.fn(),
 }));
-vi.mock('../../infrastructure/repositories/SurplusIntelligenceChatHistoryRepository.js', () => ({
-  SurplusIntelligenceChatHistoryRepository: class {
+vi.mock('../../infrastructure/repositories/SurplusLlmCallRepository.js', () => ({
+  SurplusLlmCallRepository: class {
     prepare = state.prepare;
     saveObservation = state.saveObservation;
     ensureGenerationId = state.ensureGenerationId;
   },
 }));
-vi.mock('./settle.js', () => ({ settleGeneration: state.settle }));
+vi.mock('./billing/settle.js', () => ({ settleGeneration: state.settle }));
 
 import { consumeNonStream } from './generation-nonstream.js';
 import { consumeStream } from './generation-stream.js';
-import { forwardSurplusCall } from './surplus-call-transport.js';
+import { forwardSurplusCall } from './providers/surplus-call-transport.js';
 
 const billing: ModelBillingContext = {
   modelId: 'surplus-model',

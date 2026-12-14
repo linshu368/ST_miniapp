@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 800" width="600" height="800">
+  <defs>
+    <linearGradient id="bg8" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="100%" stop-color="#EEF2FF"/>
+    </linearGradient>
+    <filter id="sh8" x="-6%" y="-6%" width="112%" height="116%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+    .h1 { font-size: 24px; font-weight: 800; fill: #0F172A; }
+    .sub { font-size: 15px; fill: #64748B; }
+    .ct { font-size: 18px; font-weight: 800; fill: #0F172A; }
+    .b { font-size: 14.5px; fill: #475569; }
+    .tab { font-size: 13px; font-weight: 800; fill: #FFFFFF; }
+  </style>
+
+  <rect width="600" height="800" rx="22" fill="url(#bg8)" stroke="#E2E8F0" stroke-width="2"/>
+  <text x="28" y="46" class="h1">秘境全站五大底栏 · 日常玩法地图</text>
+  <text x="28" y="72" class="sub">一图看清每个底部 Tab 干什么，以及「AI玩法助手」在哪找到</text>
+
+  <!-- Tab 1: 秘境 (Center) -->
+  <g filter="url(#sh8)">
+    <rect x="28" y="96" width="544" height="118" rx="16" fill="#FFFFFF" stroke="#6366F1" stroke-width="2.2"/>
+  </g>
+  <rect x="44" y="112" width="110" height="26" rx="13" fill="#6366F1"/>
+  <text x="99" y="130" text-anchor="middle" class="tab">秘境（居中）</text>
+  <text x="166" y="131" class="ct">角色卡大厅 · 找卡 &amp; 心愿墙</text>
+  <text x="44" y="164" class="b">• 14 大热门分类 + 展开细分标签，支持同义词精准召回、搜索与收藏</text>
+  <text x="44" y="190" class="b">• 逛「心愿墙」许愿/投票；页面内可直接点「AI玩法助手」悬浮球提问</text>
+
+  <!-- Tab 2: 对话 -->
+  <g filter="url(#sh8)">
+    <rect x="28" y="228" width="544" height="118" rx="16" fill="#FFFFFF" stroke="#8B5CF6" stroke-width="1.8"/>
+  </g>
+  <rect x="44" y="244" width="110" height="26" rx="13" fill="#7C3AED"/>
+  <text x="99" y="262" text-anchor="middle" class="tab">对话</text>
+  <text x="166" y="263" class="ct">历史会话管理 · 分组置顶 &amp; 续聊</text>
+  <text x="44" y="296" class="b">• 按角色归拢多条剧情线，支持建最多 20 个文件夹、置顶与批量管理</text>
+  <text x="44" y="322" class="b">• 聊天页内不放悬浮球保护沉浸感，助手入口收在「工具箱」与「顶栏侧边」</text>
+
+  <!-- Tab 3: 小说 / 影像 -->
+  <g filter="url(#sh8)">
+    <rect x="28" y="360" width="544" height="118" rx="16" fill="#FFFFFF" stroke="#0EA5E9" stroke-width="1.8"/>
+  </g>
+  <rect x="44" y="376" width="110" height="26" rx="13" fill="#0284C7"/>
+  <text x="99" y="394" text-anchor="middle" class="tab">小说｜影像</text>
+  <text x="166" y="395" class="ct">小说阅读 &amp; AI 生图/生视频广场</text>
+  <text x="44" y="428" class="b">• 顶部一键切换「小说」与「影像」：按性格/身份/关系标签刷小说、收藏追读</text>
+  <text x="44" y="454" class="b">• 「影像」广场浏览精选作品、做同款 AI 生图与生视频（消耗星尘）</text>
+
+  <!-- Tab 4: 创作 -->
+  <g filter="url(#sh8)">
+    <rect x="28" y="492" width="544" height="118" rx="16" fill="#FFFFFF" stroke="#F59E0B" stroke-width="1.8"/>
+  </g>
+  <rect x="44" y="508" width="110" height="26" rx="13" fill="#D97706"/>
+  <text x="99" y="526" text-anchor="middle" class="tab">创作</text>
+  <text x="166" y="527" class="ct">角色卡创作中心 &amp; 我的收藏夹</text>
+  <text x="44" y="560" class="b">• 查看收藏的角色与小说；想自己动手写角色卡也从这里进入</text>
+  <text x="44" y="586" class="b">• 创作中心配有专属「写卡助手」与《角色卡创作手册》，手把手教你写卡赚收益</text>
+
+  <!-- Tab 5: 我的 -->
+  <g filter="url(#sh8)">
+    <rect x="28" y="624" width="544" height="142" rx="16" fill="#FFFFFF" stroke="#10B981" stroke-width="2"/>
+  </g>
+  <rect x="44" y="640" width="110" height="26" rx="13" fill="#10B981"/>
+  <text x="99" y="658" text-anchor="middle" class="tab">我的</text>
+  <text x="166" y="659" class="ct">星尘钱包、VIP、福利中心与人工客服</text>
+  <text x="44" y="692" class="b">• 星尘余额与充值、每日签到、VIP 月卡、消费记录与订单查询</text>
+  <text x="44" y="716" class="b">• 简介挂链星尘池、邀请好友得畅聊、加入官方社群、站内消息通知</text>
+  <text x="44" y="742" font-size="14" font-weight="700" fill="#047857">• 玩法问「AI玩法助手」悬浮球；Bug/账务/建议直点「联系客服」</text>
+</svg>

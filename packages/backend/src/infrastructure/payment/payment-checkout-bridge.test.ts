@@ -1,0 +1,343 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  PaymentBridgeStore,
+  PaymentCheckoutBridge,
+  parseAlipayBridgeHtml,
+  parseWechatCheckmwebUrl,
+  parseWechatDeeplink,
+  resolveBridgeBaseUrl,
+} from './payment-checkout-bridge.js';
+import {
+  renderBridgeExpiredPage,
+  renderPaymentBridgePage,
+} from '../../routes/payment-bridge-page.js';
+
+const ALIPAY_SAMPLE_HTML = `<!DOCTYPE html><html><body><script>
+var payInfoStr='{\\"action\\":\\"https://api-sea-global.alipayplus.com/gateway.do?_input_charset=UTF-8\\",\\"method\\":\\"post\\",\\"_input_charset\\":\\"UTF-8\\",\\"partner\\":\\"2088531875065060\\",\\"out_trade_no\\":\\"202612140001\\",\\"total_fee\\":\\"18.41\\",\\"sign\\":\\"abc123\\",\\"sign_type\\":\\"MD5\\"}';
+</script></body></html>`;
+
+const WECHAT_SAMPLE_HTML = `<!DOCTYPE html><html><body><script>
+var paymentUrl='https://wx.tenpay.com/cgi-bin/mmpayweb-bin/checkmweb?prepay_id=wx123456\\u0026ct=1797229445\\u0026sign=sig123\\u0026package=12345';
+</script></body></html>`;
+
+const CHECKMWEB_SUCCESS_HTML = `<!DOCTYPE html><html><body><script>
+var url="weixin://wap/pay?prepayid%3Dwx123456&package=12345&noncestr=1797229445&sign=BgAA123";
+top.location.href=url;
+</script></body></html>`;
+
+function htmlResponse(body: string, status = 200): Response {
+  return new Response(body, { status, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+}
+
+describe('payment-checkout-bridge parsers', () => {
+  it('parses Alipay payInfoStr and allows trusted official action hosts', () => {
+    const parsed = parseAlipayBridgeHtml(ALIPAY_SAMPLE_HTML);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.action).toBe(
+      'https://api-sea-global.alipayplus.com/gateway.do?_input_charset=UTF-8'
+    );
+    expect(parsed.method).toBe('POST');
+    expect(parsed.fields.partner).toBe('2088531875065060');
+    expect(parsed.fields.sign).toBe('abc123');
+  });
+
+  it('rejects untrusted Alipay action domains', () => {
+    const evilHtml = `var payInfoStr='{\\"action\\":\\"https://evil.example/pay\\",\\"method\\":\\"post\\",\\"sign\\":\\"x\\"}';`;
+    const parsed = parseAlipayBridgeHtml(evilHtml);
+    expect(parsed).toEqual({ ok: false, reason: 'alipay_action_not_allowed' });
+  });
+
+  it('parses WeChat checkmweb URL and deeplink', () => {
+    expect(parseWechatCheckmwebUrl(WECHAT_SAMPLE_HTML)).toBe(
+      'https://wx.tenpay.com/cgi-bin/mmpayweb-bin/checkmweb?prepay_id=wx123456&ct=1797229445&sign=sig123&package=12345'
+    );
+    expect(parseWechatDeeplink(CHECKMWEB_SUCCESS_HTML)).toBe(
+      'weixin://wap/pay?prepayid%3Dwx123456&package=12345&noncestr=1797229445&sign=BgAA123'
+    );
+  });
+
+  it('derives bridge base URL from notifyUrl first, then returnUrl when explicit baseUrl is empty', () => {
+    expect(
+      resolveBridgeBaseUrl(
+        '',
+        'https://api.stmini.new.tg/api/payment/notify/ttzf',
+        'https://stmini.new.tg/profile/orders'
+      )
+    ).toBe('https://api.stmini.new.tg/api/payment/bridge');
+    expect(resolveBridgeBaseUrl('', '', 'https://api.example.com/api/payment/return')).toBe(
+      'https://api.example.com/api/payment/bridge'
+    );
+    expect(
+      resolveBridgeBaseUrl('https://stmini.new.tg/pay-bridge/', 'https://api.example.com/n')
+    ).toBe('https://stmini.new.tg/pay-bridge');
+  });
+});
+
+describe('PaymentCheckoutBridge', () => {
+  it('wraps Alipay redirect page into bridge URL with alipays:// deeplink on 302', async () => {
+    const fetchUpstream = vi.fn<typeof fetch>().mockResolvedValue(htmlResponse(ALIPAY_SAMPLE_HTML));
+    const fetchAlipay = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(null, {
+        status: 302,
+        headers: {
+          location: 'https://openapi.alipay.com/gateway.do?app_id=2021&method=alipay.trade.wap.pay',
+        },
+      })
+    );
+    const bridge = new PaymentCheckoutBridge({
+      enabled: true,
+      baseUrl: 'https://stmini.new.tg/pay-bridge',
+      returnUrl: 'https://api.example.com/api/payment/return',
+      epayBaseUrl: 'https://ttzf8.com/api',
+      upstreamHosts: ['payment.kyren.io'],
+      fetchUpstream,
+      fetchAlipay,
+    });
+
+    const result = await bridge.wrapPaymentUrl({
+      orderId: 'EP' + 'a'.repeat(30),
+      paymentType: 'alipay',
+      payUrl: 'https://payment.kyren.io/epay/redirect/order_123',
+      amountCents: 1580,
+    });
+
+    expect(result.bridged).toBe(true);
+    if (!result.bridged) return;
+    expect(result.targetHost).toBe('openapi.alipay.com');
+    expect(result.url).toMatch(/^https:\/\/stmini\.new\.tg\/pay-bridge\?t=[A-Za-z0-9_-]{32,1024}$/);
+    const token = new URL(result.url).searchParams.get('t')!;
+    const payload = bridge.getPayload(token);
+    expect(payload?.kind).toBe('alipay_form');
+    if (payload?.kind !== 'alipay_form') return;
+    expect(payload.appDeeplink).toBe(
+      `alipays://platformapi/startapp?appId=20000067&url=${encodeURIComponent(
+        'https://openapi.alipay.com/gateway.do?app_id=2021&method=alipay.trade.wap.pay'
+      )}`
+    );
+    const html = renderPaymentBridgePage(payload);
+    expect(html).toContain('alipays://platformapi/startapp?appId=20000067');
+    expect(html).not.toContain('googletagmanager.com');
+    expect(html).toContain('¥15.80');
+  });
+
+  it('keeps Alipay form bridge when secondary POST does not return 302', async () => {
+    const fetchUpstream = vi.fn<typeof fetch>().mockResolvedValue(htmlResponse(ALIPAY_SAMPLE_HTML));
+    const fetchAlipay = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(htmlResponse('<html>ok</html>', 200));
+    const bridge = new PaymentCheckoutBridge({
+      enabled: true,
+      baseUrl: 'https://stmini.new.tg/pay-bridge',
+      returnUrl: 'https://api.example.com/api/payment/return',
+      epayBaseUrl: 'https://ttzf8.com/api',
+      upstreamHosts: ['payment.kyren.io'],
+      fetchUpstream,
+      fetchAlipay,
+    });
+
+    const result = await bridge.wrapPaymentUrl({
+      orderId: 'EP' + 'f'.repeat(30),
+      paymentType: 'alipay',
+      payUrl: 'https://payment.kyren.io/epay/redirect/order_124',
+      amountCents: 1580,
+    });
+
+    expect(result.bridged).toBe(true);
+    if (!result.bridged) return;
+    expect(result.targetHost).toBe('api-sea-global.alipayplus.com');
+    const token = new URL(result.url).searchParams.get('t')!;
+    const payload = bridge.getPayload(token);
+    expect(payload?.kind).toBe('alipay_form');
+    if (payload?.kind !== 'alipay_form') return;
+    expect(payload.appDeeplink).toBeUndefined();
+  });
+
+  it('wraps WeChat H5 page via checkmweb with upstream Referer header', async () => {
+    const fetchUpstream = vi.fn<typeof fetch>().mockResolvedValue(htmlResponse(WECHAT_SAMPLE_HTML));
+    const fetchWechat = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(htmlResponse(CHECKMWEB_SUCCESS_HTML));
+    const bridge = new PaymentCheckoutBridge({
+      enabled: true,
+      baseUrl: 'https://stmini.new.tg/pay-bridge',
+      returnUrl: 'https://api.example.com/api/payment/return',
+      epayBaseUrl: 'https://ttzf8.com/api',
+      upstreamHosts: ['payment.kyren.io'],
+      fetchUpstream,
+      fetchWechat,
+    });
+
+    const result = await bridge.wrapPaymentUrl({
+      orderId: 'EP' + 'b'.repeat(30),
+      paymentType: 'wxpay',
+      payUrl: 'https://payment.kyren.io/epay/redirect/order_456/wechat-h5',
+      amountCents: 1580,
+    });
+
+    expect(result.bridged).toBe(true);
+    expect(fetchWechat).toHaveBeenCalledTimes(1);
+    const [, init] = fetchWechat.mock.calls[0]!;
+    expect((init?.headers as Record<string, string>).Referer).toBe('https://payment.kyren.io/');
+
+    if (!result.bridged) return;
+    const token = new URL(result.url).searchParams.get('t')!;
+    const payload = bridge.getPayload(token);
+    expect(payload?.kind).toBe('wechat_deeplink');
+    const html = renderPaymentBridgePage(payload!);
+    expect(html).toContain('weixin://wap/pay?prepayid%3Dwx123456');
+  });
+
+  it('falls back safely when WeChat checkmweb returns no deeplink or host is not allowed', async () => {
+    const fetchUpstream = vi.fn<typeof fetch>().mockResolvedValue(htmlResponse(WECHAT_SAMPLE_HTML));
+    const fetchWechat = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(htmlResponse('<html>风控拦截</html>'));
+    const bridge = new PaymentCheckoutBridge({
+      enabled: true,
+      baseUrl: 'https://stmini.new.tg/pay-bridge',
+      returnUrl: 'https://api.example.com/api/payment/return',
+      epayBaseUrl: 'https://ttzf8.com/api',
+      upstreamHosts: ['payment.kyren.io'],
+      fetchUpstream,
+      fetchWechat,
+    });
+
+    const fallback = await bridge.wrapPaymentUrl({
+      orderId: 'EP' + 'c'.repeat(30),
+      paymentType: 'wxpay',
+      payUrl: 'https://payment.kyren.io/epay/redirect/order_789/wechat-h5',
+      amountCents: 1580,
+    });
+    expect(fallback.bridged).toBe(false);
+    expect(fallback.url).toBe('https://payment.kyren.io/epay/redirect/order_789/wechat-h5');
+
+    const untrusted = await bridge.wrapPaymentUrl({
+      orderId: 'EP' + 'd'.repeat(30),
+      paymentType: 'alipay',
+      payUrl: 'https://127.0.0.1/internal',
+      amountCents: 1580,
+    });
+    expect(untrusted.bridged).toBe(false);
+    if (!untrusted.bridged) expect(untrusted.reason).toBe('upstream_host_not_allowed');
+  });
+
+  it('returns bridge URL immediately via preparePaymentUrl and resolves asynchronously', async () => {
+    const fetchUpstream = vi.fn<typeof fetch>().mockResolvedValue(htmlResponse(WECHAT_SAMPLE_HTML));
+    const fetchWechat = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(htmlResponse(CHECKMWEB_SUCCESS_HTML));
+    const onSettled = vi.fn();
+    const bridge = new PaymentCheckoutBridge({
+      enabled: true,
+      baseUrl: '',
+      notifyUrl: 'https://api.stmini.new.tg/api/payment/notify/ttzf',
+      returnUrl: 'https://stmini.new.tg/return',
+      epayBaseUrl: 'https://ttzf8.com/api',
+      upstreamHosts: ['payment.kyren.io'],
+      fetchUpstream,
+      fetchWechat,
+    });
+
+    const prepared = bridge.preparePaymentUrl({
+      orderId: 'EP' + '1'.repeat(30),
+      paymentType: 'wxpay',
+      payUrl: 'https://payment.kyren.io/epay/redirect/order_async/wechat-h5',
+      amountCents: 1580,
+      onSettled,
+    });
+    expect(prepared.prepared).toBe(true);
+    if (!prepared.prepared) return;
+    expect(prepared.url).toMatch(
+      /^https:\/\/api\.stmini\.new\.tg\/api\/payment\/bridge\?t=[A-Za-z0-9_-]{32,1024}$/
+    );
+
+    const resolved = await bridge.resolveToken(prepared.token);
+    expect(resolved?.status).toBe('ready');
+    if (resolved?.status === 'ready') {
+      expect(resolved.payload.kind).toBe('wechat_deeplink');
+    }
+    expect(onSettled).toHaveBeenCalledWith(
+      expect.objectContaining({ bridged: true, kind: 'wechat_deeplink' })
+    );
+  });
+
+  it('resolves stateless encrypted token across separate backend instances without 410', async () => {
+    let now = 1_700_000_000_000;
+    const sharedSecret = 'shared-test-app-key';
+    const bridgeA = new PaymentCheckoutBridge({
+      enabled: true,
+      baseUrl: 'https://api.stmini.new.tg/api/payment/bridge',
+      secret: sharedSecret,
+      notifyUrl: 'https://api.stmini.new.tg/api/payment/notify/ttzf',
+      returnUrl: '',
+      epayBaseUrl: 'https://ttzf8.com/api',
+      upstreamHosts: ['payment.kyren.io'],
+      fetchUpstream: vi.fn<typeof fetch>().mockResolvedValue(htmlResponse(WECHAT_SAMPLE_HTML)),
+      fetchWechat: vi.fn<typeof fetch>().mockResolvedValue(htmlResponse(CHECKMWEB_SUCCESS_HTML)),
+      now: () => now,
+    });
+
+    const prepared = bridgeA.preparePaymentUrl({
+      orderId: 'EP' + '2'.repeat(30),
+      paymentType: 'wxpay',
+      payUrl: 'https://payment.kyren.io/epay/redirect/order_cross_instance/wechat-h5',
+      amountCents: 1580,
+    });
+    expect(prepared.prepared).toBe(true);
+    if (!prepared.prepared) return;
+    expect(prepared.token.startsWith('t1_')).toBe(true);
+    expect(prepared.url.length).toBeLessThan(400);
+
+    // 模拟请求落到另一台空内存的实例（如 api.stmini.new.tg 或多副本实例 B）
+    const bridgeB = new PaymentCheckoutBridge({
+      enabled: true,
+      baseUrl: 'https://api.stmini.new.tg/api/payment/bridge',
+      secret: sharedSecret,
+      notifyUrl: 'https://api.stmini.new.tg/api/payment/notify/ttzf',
+      returnUrl: '',
+      epayBaseUrl: 'https://ttzf8.com/api',
+      upstreamHosts: ['payment.kyren.io'],
+      fetchUpstream: vi.fn<typeof fetch>().mockResolvedValue(htmlResponse(WECHAT_SAMPLE_HTML)),
+      fetchWechat: vi.fn<typeof fetch>().mockResolvedValue(htmlResponse(CHECKMWEB_SUCCESS_HTML)),
+      now: () => now,
+    });
+
+    const resolved = await bridgeB.resolveToken(prepared.token);
+    expect(resolved?.status).toBe('ready');
+    if (resolved?.status === 'ready') {
+      expect(resolved.payload.kind).toBe('wechat_deeplink');
+    }
+
+    // 篡改密文或过期均拒绝返回 null (410)
+    expect(await bridgeB.resolveToken(`${prepared.token.slice(0, -2)}AA`)).toBeNull();
+    now += 20 * 60 * 1_000;
+    const bridgeC = new PaymentCheckoutBridge({
+      enabled: true,
+      baseUrl: 'https://api.stmini.new.tg/api/payment/bridge',
+      secret: sharedSecret,
+      notifyUrl: 'https://api.stmini.new.tg/api/payment/notify/ttzf',
+      returnUrl: '',
+      epayBaseUrl: 'https://ttzf8.com/api',
+      upstreamHosts: ['payment.kyren.io'],
+      now: () => now,
+    });
+    expect(await bridgeC.resolveToken(prepared.token)).toBeNull();
+  });
+
+  it('expires stored tokens after TTL and renders expired page', () => {
+    let now = 1_000_000;
+    const store = new PaymentBridgeStore(() => now);
+    const token = store.save({
+      kind: 'wechat_deeplink',
+      orderId: 'EP' + 'e'.repeat(30),
+      amountCents: 100,
+      deeplink: 'weixin://wap/pay?prepayid=1&package=2&noncestr=3&sign=4',
+      expiresAt: now + 5_000,
+    });
+    expect(store.get(token)).not.toBeNull();
+    now += 6_000;
+    expect(store.get(token)).toBeNull();
+    expect(renderBridgeExpiredPage()).toContain('支付链接已失效');
+  });
+});

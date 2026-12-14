@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 860" width="600" height="860">
+  <defs>
+    <linearGradient id="bg1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="100%" stop-color="#EEF2FF"/>
+    </linearGradient>
+    <linearGradient id="brand1" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#8B5CF6"/>
+    </linearGradient>
+    <linearGradient id="gold1" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </linearGradient>
+    <filter id="sh1" x="-8%" y="-8%" width="116%" height="120%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arr1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#6366F1"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+    .h1 { font-size: 24px; font-weight: 800; fill: #0F172A; }
+    .sub { font-size: 15.5px; fill: #64748B; }
+    .step { font-size: 13.5px; font-weight: 800; fill: #FFFFFF; }
+    .ct { font-size: 19px; font-weight: 700; fill: #0F172A; }
+    .body { font-size: 15.5px; fill: #475569; }
+    .tag { font-size: 13.5px; font-weight: 700; }
+  </style>
+
+  <rect width="600" height="860" rx="22" fill="url(#bg1)" stroke="#E2E8F0" stroke-width="2"/>
+  <text x="28" y="48" class="h1">秘境新手 3 分钟上手 · 5 步玩转</text>
+  <text x="28" y="75" class="sub">从进大厅挑角色到越聊越上头，照着走绝不迷路</text>
+
+  <!-- Step 1 -->
+  <g filter="url(#sh1)">
+    <rect x="28" y="98" width="544" height="110" rx="16" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+  </g>
+  <rect x="46" y="116" width="76" height="28" rx="14" fill="url(#brand1)"/>
+  <text x="84" y="135" text-anchor="middle" class="step">STEP 1</text>
+  <text x="136" y="137" class="ct">逛「秘境」大厅，挑合眼缘的角色</text>
+  <text x="46" y="168" class="body">顶部 14 大热门分类 + 展开细分标签，点封面看开场白</text>
+  <rect x="46" y="179" width="270" height="20" rx="6" fill="#EEF2FF"/>
+  <text x="54" y="194" class="tag" fill="#4338CA">找不到想玩的题材？去「心愿墙」许愿</text>
+
+  <line x1="300" y1="210" x2="300" y2="234" stroke="#6366F1" stroke-width="2.5" marker-end="url(#arr1)"/>
+
+  <!-- Step 2 -->
+  <g filter="url(#sh1)">
+    <rect x="28" y="240" width="544" height="110" rx="16" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+  </g>
+  <rect x="46" y="258" width="76" height="28" rx="14" fill="url(#brand1)"/>
+  <text x="84" y="277" text-anchor="middle" class="step">STEP 2</text>
+  <text x="136" y="279" class="ct">顺着开场白接一句话，直接开演</text>
+  <text x="46" y="310" class="body">自然写出动作 + 对白就行；懒得打字直接点底部「可选项」</text>
+  <rect x="46" y="321" width="320" height="20" rx="6" fill="#ECFDF5"/>
+  <text x="54" y="336" class="tag" fill="#047857">没有固定格式限制，怎么自然舒服怎么发</text>
+
+  <line x1="300" y1="352" x2="300" y2="376" stroke="#6366F1" stroke-width="2.5" marker-end="url(#arr1)"/>
+
+  <!-- Step 3 -->
+  <g filter="url(#sh1)">
+    <rect x="28" y="382" width="544" height="114" rx="16" fill="#FFFFFF" stroke="#C4B5FD" stroke-width="2"/>
+  </g>
+  <rect x="46" y="400" width="76" height="28" rx="14" fill="#7C3AED"/>
+  <text x="84" y="419" text-anchor="middle" class="step">STEP 3</text>
+  <text x="136" y="421" class="ct">聊偏了别慌，3 个后悔药随时用</text>
+  <text x="46" y="452" class="body">「换一个」重写最新条；点 `···` 改最近 10 轮话或开「分支」</text>
+  <rect x="46" y="464" width="350" height="22" rx="6" fill="#F5F3FF"/>
+  <text x="56" y="480" class="tag" fill="#6D28D9">开分支等于存档读档，原剧情原封不动留着</text>
+
+  <line x1="300" y1="498" x2="300" y2="522" stroke="#6366F1" stroke-width="2.5" marker-end="url(#arr1)"/>
+
+  <!-- Step 4 -->
+  <g filter="url(#sh1)">
+    <rect x="28" y="528" width="544" height="122" rx="16" fill="#FFFFFF" stroke="#FCD34D" stroke-width="2"/>
+  </g>
+  <rect x="46" y="546" width="76" height="28" rx="14" fill="url(#gold1)"/>
+  <text x="84" y="565" text-anchor="middle" class="step">STEP 4</text>
+  <text x="136" y="567" class="ct">用「自定义」&amp;「工具箱」调成你的菜</text>
+  <text x="46" y="598" class="body">自定义：调剧情模式、人称、字数、风格与高优先级手写要求</text>
+  <text x="46" y="622" class="body">工具箱：配我的人设、补充设定、AI 定制状态栏与语音背景</text>
+
+  <line x1="300" y1="652" x2="300" y2="676" stroke="#6366F1" stroke-width="2.5" marker-end="url(#arr1)"/>
+
+  <!-- Step 5 -->
+  <g filter="url(#sh1)">
+    <rect x="28" y="682" width="544" height="114" rx="16" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="2"/>
+  </g>
+  <rect x="46" y="700" width="76" height="28" rx="14" fill="#10B981"/>
+  <text x="84" y="719" text-anchor="middle" class="step">STEP 5</text>
+  <text x="136" y="721" class="ct">领免费畅聊 &amp; 每日福利，聊得又爽又省</text>
+  <text x="46" y="752" class="body">新手体验 + 每日签到 + 挂链/邀请/进群领畅聊，按场景切引擎</text>
+  <rect x="46" y="764" width="380" height="22" rx="6" fill="#ECFDF5"/>
+  <text x="56" y="780" class="tag" fill="#047857">随时遇到疑问：点聊天顶栏 / 工具箱呼出「AI玩法助手」</text>
+
+  <text x="300" y="832" text-anchor="middle" font-size="13.5" fill="#64748B">提示：点击任意示意图可全屏双指放大查看</text>
+</svg>

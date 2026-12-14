@@ -66,7 +66,7 @@
 
 - 包管理器：`pnpm`；运行时：Node.js `>=22`。
 - TypeScript 严格模式；不要添加 `any`。
-- 运行时代码单文件不超过 500 行、单函数不超过 120 行（`pnpm lint:complexity`，CI 阻断新增超标）。改到基线里的超长文件/函数时顺手拆小，不要继续往里追加；拆小后运行 `node scripts/complexity-budget.mjs update` 收紧基线。定期复盘用 `pnpm complexity:report`。
+- 运行时代码单文件不超过 500 行、单函数不超过 120 行（`pnpm lint:complexity`，CI 阻断新增超标以及存量超标继续变长）。改到基线里的超长文件/函数时顺手拆小，不要继续往里追加；拆小后运行 `node scripts/complexity-budget.mjs update` 收紧基线。定期复盘用 `pnpm complexity:report`。
 - 外部数据契约必须在 `packages/shared/src/api/*` 中定义，然后才能被后端处理器或前端使用者使用。
 - `frontend`、`backend` 和 `admin` 之间不能互相导入；跨应用调用使用 HTTP。
 - 前端/管理端代码不能直接使用数据库行类型。

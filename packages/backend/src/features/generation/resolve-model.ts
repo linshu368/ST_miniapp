@@ -42,7 +42,7 @@ import { applyPremiumFirst5Experiment } from '../free-zone/premium-first5-experi
 import { MiniappUserSettingsRepository } from '../../infrastructure/repositories/MiniappUserSettingsRepository.js';
 import { createLogger } from '../../lib/logger.js';
 import { VipStatusService } from '../vip/vip-status.js';
-import { resolveTextModelSelection } from './text-billing.js';
+import { resolveTextModelSelection } from './billing/text-billing.js';
 import type { ResolvedModel } from './types.js';
 import { ConversationRepositoryError } from '../../infrastructure/repositories/conversation-errors.js';
 
@@ -224,7 +224,7 @@ async function resolveGuestModel(
         vipValidUntil: null,
         lastVipGrantAt: null,
       }),
-    loadUsage: createFreeZoneUsageLoader(userId),
+    loadUsage: createFreeZoneUsageLoader(userId, { vipActive: false }),
   });
   if (!settled.usable) {
     createLogger('generation').biz.warn(
@@ -353,7 +353,7 @@ async function resolveFreeZoneTurn(input: {
     characterId: input.characterId,
     catalog: input.snapshot.catalog,
     loadFacts,
-    loadUsage: createFreeZoneUsageLoader(input.userId),
+    loadUsage: createFreeZoneUsageLoader(input.userId, { vipActive: input.entitlement.active }),
   });
   if (
     input.persistedModelId === null &&
@@ -385,6 +385,7 @@ async function resolveFreeZoneTurn(input: {
         toModelId: settled.modelId,
         reason: settled.replacement.reason,
         toPaid: settled.replacement.toPaid,
+        vipActive: input.entitlement.active,
       },
       '畅聊模型不可用，本轮已替换'
     );

@@ -10,6 +10,8 @@
 
 **支付通道**：运营配置 `miniapp_payment_plans.payment_channels` 的支付宝、微信可以同时关闭（用于停新单）。全关后充值页和 VIP 页不提供支付方式，创建订单被拒绝，已有订单查询不变。数据库校验在 `admin.validate_payment_plans_config`，应用校验在 shared `PaymentChannelsConfigSchema`。
 
+**支付中转页服务端解包桥接**：`POST /api/payment/orders` 建单后，后端在 `PaymentCheckoutBridge` 中立即生成无状态加密票据（`AES-256-GCM + deflate`，密钥优先取 `PAYMENT_BRIDGE_SECRET`，未配时自动复用 `TTZF_APP_KEY`）并返回自有域名桥接 URL（`PAYMENT_BRIDGE_BASE_URL`，如 `https://api.stmini.new.tg/api/payment/bridge`，未配置时优先复用 `PAYMENT_NOTIFY_URL` 同源），同时在后台异步并行解包并缓存于本机内存（与客户端切换浏览器/TLS 握手重叠）。`GET /api/payment/bridge/:token` 优先命中本机预热缓存；若跨实例/跨服务/重启未命中内存，则直接解密无状态票据按需解包，避免多副本或跨服务返回 410。解包仅放行白名单上游（默认 `payment.kyren.io` 与 `TTZF_BASE_URL` host，可通过 `PAYMENT_BRIDGE_UPSTREAM_HOSTS` 扩展）：支付宝提取已签名 `payInfoStr` 表单（仅放行 `.alipay.com`/`.alipayplus.com`/`.antom.com`/`onlinepay.jkopay.com`）并尝试二次 POST 获取 `302` 后的官方 WAP 链接以生成 `alipays://` 直唤深链（失败则回退自动 POST 表单），微信经 `wechat-h5` 与带 `Referer` 的 `wx.tenpay.com/cgi-bin/mmpayweb-bin/checkmweb` 提取 `weixin://wap/pay?...` 深链，由桥接路由渲染零外部依赖 HTML。`PAYMENT_BRIDGE_ENABLED` 默认开启（设为 `false` 可一键回退直连）；任何解包失败或超时在桥接路由 `302` 无损降级回原始 `pay_url`，不影响建单或入账。
+
 ## 对账、过期与探测
 
 **后台对账调度**：`claim_payment_reconcile_jobs` 保持原签名、SKIP LOCKED 和指数退避，在 DB 层夹紧创建后 8 小时窗口，并过滤 `unpaid_confirmations >= 3`。`record_payment_reconcile_unpaid(order_id,claimed_at)` 用订单/任务行锁、当前领取 CAS 和 `last_unpaid_claim_at` 防重；仅到期后的明确 unpaid 增加计数，资金事实不在任务表中。`ops.payment_events` 仅供一次有界历史回填和既有告警，产品请求不读取。自动停查不封锁验签回调或用户主动查单；已确认付款的在途结算继续完成。后台可恢复外呼失败仍记录 failed，仅日志显式 warn；严重故障保持 error。

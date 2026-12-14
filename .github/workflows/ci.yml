@@ -119,7 +119,7 @@ jobs:
       - name: Test database contract lint
         run: node --test scripts/db-contract-lint.test.mjs
 
-      # 运行时代码的文件/函数长度预算（棘轮）：新增超标阻断，存量只提示增长。
+      # 运行时代码的文件/函数长度预算（棘轮）：新增超标与存量继续变长均阻断。
       # 上限与基线在 scripts/complexity-budget.mjs / scripts/complexity-baseline.json。
       - name: Check complexity budget
         run: pnpm lint:complexity

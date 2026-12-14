@@ -27,8 +27,8 @@ import {
   describeCreatorStatusBarItem,
   editCreatorStatusBar,
   generateCreatorStatusBar,
-} from '../features/generation/creator-status-bar.js';
-import { acquireStatusBarAi } from '../features/generation/status-bar-ai-gate.js';
+} from '../features/generation/tasks/creator-status-bar.js';
+import { acquireStatusBarAi } from '../features/generation/tasks/status-bar-ai-gate.js';
 
 const OPTIONS = { preHandler: [requireProductAuth], bodyLimit: 4 * 1024 * 1024 };
 

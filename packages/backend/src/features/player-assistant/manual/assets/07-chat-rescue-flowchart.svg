@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 880" width="600" height="880">
+  <defs>
+    <linearGradient id="bg7" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFF1F2"/>
+      <stop offset="100%" stop-color="#EEF2FF"/>
+    </linearGradient>
+    <filter id="sh7" x="-6%" y="-6%" width="112%" height="116%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+    .h1 { font-size: 24px; font-weight: 800; fill: #0F172A; }
+    .sub { font-size: 15px; fill: #64748B; }
+    .sym { font-size: 16.5px; font-weight: 800; fill: #9F1239; }
+    .fix { font-size: 14.5px; fill: #1E293B; }
+    .tag { font-size: 12.5px; font-weight: 800; fill: #FFFFFF; }
+  </style>
+
+  <rect width="600" height="880" rx="22" fill="url(#bg7)" stroke="#E2E8F0" stroke-width="2"/>
+  <text x="28" y="46" class="h1">聊崩 10 秒急救决策树 · 对症立刻救回</text>
+  <text x="28" y="72" class="sub">别急着弃档重开！90% 的聊偏、复读、不听话 10 秒就能拉回正轨</text>
+
+  <!-- Row 1 -->
+  <g filter="url(#sh7)">
+    <rect x="28" y="96" width="544" height="106" rx="15" fill="#FFFFFF" stroke="#FDA4AF" stroke-width="1.8"/>
+  </g>
+  <rect x="44" y="110" width="82" height="24" rx="12" fill="#E11D48"/>
+  <text x="85" y="127" text-anchor="middle" class="tag">症状 1</text>
+  <text x="138" y="128" class="sym">角色总替我说话 / 帮我做决定（抢话）</text>
+  <text x="44" y="158" class="fix">① 检查「自定义 → 剧情模式」是不是开成了「替我演」，切回「我来带 / TA 会撩」</text>
+  <text x="44" y="184" class="fix">② 编辑删掉上条抢话段落，或在文风偏好写「只写角色自己，严禁描写我的言行」</text>
+
+  <!-- Row 2 -->
+  <g filter="url(#sh7)">
+    <rect x="28" y="216" width="544" height="106" rx="15" fill="#FFFFFF" stroke="#FDBA74" stroke-width="1.8"/>
+  </g>
+  <rect x="44" y="230" width="82" height="24" rx="12" fill="#EA580C"/>
+  <text x="85" y="247" text-anchor="middle" class="tag">症状 2</text>
+  <text x="138" y="248" class="sym">我的自定义要求模型好像没看 / 不遵守</text>
+  <text x="44" y="278" class="fix">① 检查自建风格开关是否点亮、字数是否太长含糊，改成 1~3 条短指令</text>
+  <text x="44" y="304" class="fix">② 看看是否和勾选风格/剧情模式打架；服从度要求极高时临时切指令强模型</text>
+
+  <!-- Row 3 -->
+  <g filter="url(#sh7)">
+    <rect x="28" y="336" width="544" height="106" rx="15" fill="#FFFFFF" stroke="#C4B5FD" stroke-width="1.8"/>
+  </g>
+  <rect x="44" y="350" width="82" height="24" rx="12" fill="#7C3AED"/>
+  <text x="85" y="367" text-anchor="middle" class="tag">症状 3</text>
+  <text x="138" y="368" class="sym">复读机 / 车轱辘话 / 每轮都在重复同一句式</text>
+  <text x="44" y="398" class="fix">① 立刻点 `···` 编辑删掉最近 1~2 轮里的重复句（模型最容易模仿上文！）</text>
+  <text x="44" y="424" class="fix">② 下一句主动换个场景或时间跳转，或在自定义开启「快速推进」/「来点意外」</text>
+
+  <!-- Row 4 -->
+  <g filter="url(#sh7)">
+    <rect x="28" y="456" width="544" height="106" rx="15" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.8"/>
+  </g>
+  <rect x="44" y="470" width="82" height="24" rx="12" fill="#2563EB"/>
+  <text x="85" y="487" text-anchor="middle" class="tag">症状 4</text>
+  <text x="138" y="488" class="sym">角色 OOC（性格崩了）/ 突然忘了关键设定</text>
+  <text x="44" y="518" class="fix">① 往前翻到崩坏前那一轮，点 `···`「分支」从那里重新起跑</text>
+  <text x="44" y="544" class="fix">② 把最核心的性格约束或已发生的关键事实，用两三句话写进工具箱「补充设定」</text>
+
+  <!-- Row 5 -->
+  <g filter="url(#sh7)">
+    <rect x="28" y="576" width="544" height="106" rx="15" fill="#FFFFFF" stroke="#6EE7B7" stroke-width="1.8"/>
+  </g>
+  <rect x="44" y="590" width="82" height="24" rx="12" fill="#059669"/>
+  <text x="85" y="607" text-anchor="middle" class="tag">症状 5</text>
+  <text x="138" y="608" class="sym">回复太短太水 / 突然太长太啰嗦</text>
+  <text x="44" y="638" class="fix">① 检查「自定义 → 回复长度」档位（简短/适中/详细/长篇）是否调对</text>
+  <text x="44" y="664" class="fix">② 嫌啰嗦可关掉「角色多说话」；嫌敷衍则自己多给一点动作/场景细节抛砖引玉</text>
+
+  <!-- Row 6 -->
+  <g filter="url(#sh7)">
+    <rect x="28" y="696" width="544" height="106" rx="15" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.8"/>
+  </g>
+  <rect x="44" y="710" width="82" height="24" rx="12" fill="#475569"/>
+  <text x="85" y="727" text-anchor="middle" class="tag">症状 6</text>
+  <text x="138" y="728" class="sym">回复写到一半截断 / 长时间不出字 / 报错</text>
+  <text x="44" y="758" class="fix">① 轻点最新回复下「换一个」重生成，或临时切一个其他模型重试</text>
+  <text x="44" y="784" class="fix">② 深度思考模型会先思考几秒；若持续报错或异常扣星尘，直接找「联系客服」</text>
+
+  <text x="300" y="846" text-anchor="middle" font-size="14" font-weight="700" fill="#475569">黄金原则：一旦出现不满意的走向，尽早「换一个 / 编辑 / 开分支」，别带着坏上文继续聊！</text>
+</svg>

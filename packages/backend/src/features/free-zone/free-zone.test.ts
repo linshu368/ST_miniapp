@@ -15,6 +15,7 @@ describe('resolveFreeZoneView', () => {
     parallel_requests: 1,
     min_discount_pct: null,
     turns_per_24h: null,
+    non_vip_turns_per_24h: null,
     route_objective: null,
     preferred_provider: null,
   };
@@ -78,6 +79,7 @@ describe('chooseReplacement', () => {
       parallel_requests: 1,
       min_discount_pct: null,
       turns_per_24h: null,
+      non_vip_turns_per_24h: null,
       route_objective: null,
       preferred_provider: null,
     },

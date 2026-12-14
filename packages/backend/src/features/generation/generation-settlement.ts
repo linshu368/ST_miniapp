@@ -1,6 +1,6 @@
 import type { ModelBillingContext } from '../../platform/model-tiers.js';
-import { settleGeneration, type GenerationSettlementEntry } from './settle.js';
-import type { BillingPlan } from './precheck.js';
+import { settleGeneration, type GenerationSettlementEntry } from './billing/settle.js';
+import type { BillingPlan } from './billing/precheck.js';
 import type { SseTapResult } from './upstream.js';
 import type { GenerationRequest, GenerationLogger } from './types.js';
 export type HistoryOutcome = Pick<

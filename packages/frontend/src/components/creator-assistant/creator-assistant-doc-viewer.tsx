@@ -48,11 +48,15 @@ const MANUAL_SANITIZE: SanitizeConfig = {
 const DOC_PROSE_CLASS =
   'manual-doc-prose text-[13.5px] leading-7 text-foreground [&_a]:font-medium [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-2 [&_blockquote]:my-3 [&_blockquote]:rounded-r-xl [&_blockquote]:border-l-2 [&_blockquote]:border-primary/50 [&_blockquote]:bg-secondary/40 [&_blockquote]:px-3 [&_blockquote]:py-2 [&_blockquote]:text-xs [&_blockquote]:leading-6 [&_blockquote]:text-muted-foreground [&_code]:rounded [&_code]:bg-secondary [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:text-[12px] [&_h1]:mb-3 [&_h1]:text-lg [&_h1]:font-bold [&_h2]:mb-2 [&_h2]:mt-5 [&_h2]:border-b [&_h2]:border-border/60 [&_h2]:pb-1.5 [&_h2]:text-[15px] [&_h2]:font-bold [&_h3]:mb-1.5 [&_h3]:mt-4 [&_h3]:text-[14px] [&_h3]:font-semibold [&_hr]:my-4 [&_hr]:border-border/60 [&_img]:my-3 [&_img]:w-full [&_img]:cursor-zoom-in [&_img]:rounded-xl [&_img]:border [&_img]:border-border/70 [&_li]:my-1 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-2 [&_pre]:my-3 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:bg-secondary/70 [&_pre]:p-3 [&_pre]:text-[12px] [&_pre]:leading-6 [&_table]:my-3 [&_table]:block [&_table]:w-full [&_table]:overflow-x-auto [&_table]:border-collapse [&_table]:text-xs [&_td]:border [&_td]:border-border/70 [&_td]:px-2.5 [&_td]:py-1.5 [&_th]:border [&_th]:border-border/70 [&_th]:bg-secondary/60 [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-semibold [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5';
 
-function rewriteManualImageUrls(markdown: string, currentDocPath: string): string {
+function rewriteManualImageUrls(
+  markdown: string,
+  currentDocPath: string,
+  assetUrlBuilder: (assetPath: string) => string
+): string {
   return markdown.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (full, alt: string, rawSrc: string) => {
     const resolved = resolveManualRelativePath(currentDocPath, rawSrc);
     if (!resolved || !resolved.endsWith('.svg')) return full;
-    return `![${alt}](${creatorAssistantAssetUrl(resolved)})`;
+    return `![${alt}](${assetUrlBuilder(resolved)})`;
   });
 }
 
@@ -163,20 +167,24 @@ export function CreatorAssistantDocViewer({
   fallbackTitle,
   onBack,
   onNavigateDoc,
+  useDocQuery = useCreatorAssistantDocQuery,
+  assetUrlBuilder = creatorAssistantAssetUrl,
 }: {
   docPath: string;
   fallbackTitle?: string;
   onBack: () => void;
   onNavigateDoc: (nextPath: string) => void;
+  useDocQuery?: typeof useCreatorAssistantDocQuery;
+  assetUrlBuilder?: (assetPath: string) => string;
 }) {
-  const query = useCreatorAssistantDocQuery(docPath);
+  const query = useDocQuery(docPath);
   const [zoomImage, setZoomImage] = useState<{ src: string; alt: string } | null>(null);
 
   const html = useMemo(() => {
     if (typeof window === 'undefined' || !query.data?.markdown) return '';
-    const withImages = rewriteManualImageUrls(query.data.markdown, docPath);
+    const withImages = rewriteManualImageUrls(query.data.markdown, docPath, assetUrlBuilder);
     return DOMPurify.sanitize(manualConverter.makeHtml(withImages), MANUAL_SANITIZE);
-  }, [query.data?.markdown, docPath]);
+  }, [query.data?.markdown, docPath, assetUrlBuilder]);
 
   const onProseClick = (e: MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement | null;

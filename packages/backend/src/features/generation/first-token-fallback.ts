@@ -6,7 +6,7 @@ import {
 } from '@miniapp/shared';
 import type { AttemptObservation } from '../../infrastructure/repositories/GenerationObservationRepository.js';
 import type { UpstreamTiming } from './upstream-timing.js';
-import type { SurplusRoute } from './surplus-route.js';
+import type { SurplusRoute } from './providers/surplus-route.js';
 import { createLeadingThinkingSplitter, readExposedReasoning } from './upstream.js';
 import {
   observeChatFirstToken,

@@ -17,7 +17,10 @@ import {
 import type { RequestLogger } from '../../platform/observability/logger.js';
 import { readConversationMemory } from '../memory-bar/service.js';
 import { isMemoryChecking, runMemoryCheck } from '../memory-bar/update.js';
-import { hasRefreshCredits, settleStatusRefresh } from '../generation/status-refresh-billing.js';
+import {
+  hasRefreshCredits,
+  settleStatusRefresh,
+} from '../generation/billing/status-refresh-billing.js';
 import { resolveEffectiveStatusBar, statusRepo, StatusBarError } from './template.js';
 import { isStatusUpdating, runStatusUpdate } from './update.js';
 

@@ -2,15 +2,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../platform/config.js', () => ({
   config: {
+    deepseek: {
+      apiKey: 'draft-key',
+      url: 'https://draft.example/chat/completions',
+      model: 'deepseek-v4-flash',
+    },
     voice: {
       apiKey: 'tts-key',
       ttsUrl: 'https://tts.example/t2a',
       timeoutMs: 5000,
-      draft: {
-        apiKey: 'draft-key',
-        url: 'https://draft.example/chat/completions',
-        model: 'deepseek-v4-flash',
-      },
     },
   },
 }));

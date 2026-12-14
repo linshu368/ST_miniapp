@@ -1,4 +1,4 @@
-import { type FastifyInstance, type FastifyRequest } from 'fastify';
+import { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { CheckoutError } from '../features/payment/usecases/checkout-errors.js';
 import {
   UnknownPaymentPlanError,
@@ -38,6 +38,8 @@ import {
   toPaymentOrder,
 } from '../infrastructure/repositories/MiniappPaymentOrderRepository.js';
 import { EpayPaymentGateway } from '../infrastructure/payment/EpayPaymentGateway.js';
+import { PaymentCheckoutBridge } from '../infrastructure/payment/payment-checkout-bridge.js';
+import { renderBridgeExpiredPage, renderPaymentBridgePage } from './payment-bridge-page.js';
 import { registerPaymentCallbacks } from './payment-callbacks.js';
 import { getAndroidPaymentConfig, getWebPaymentConfig } from '../platform/runtime-config.js';
 import { isProductSessionUser } from '../features/product-auth/types.js';
@@ -60,9 +62,11 @@ export function paymentClientIp(
 export default async function paymentRoutes(app: FastifyInstance) {
   const orders = new MiniappPaymentOrderRepository();
   const gateway = new EpayPaymentGateway();
+  const bridge = new PaymentCheckoutBridge();
   const recharge = new RechargeUseCase(orders, gateway, orders);
   registerPlans(app, orders);
-  registerCreate(app, recharge, orders);
+  registerCreate(app, recharge, orders, bridge);
+  registerBridgePage(app, bridge);
   registerOrderDetail(app, orders, gateway, recharge);
   registerOrderList(app, orders);
   registerPaymentCallbacks(app, { orders, gateway });
@@ -115,7 +119,8 @@ function registerPlans(app: FastifyInstance, orders: MiniappPaymentOrderReposito
 function registerCreate(
   app: FastifyInstance,
   recharge: RechargeUseCase,
-  orders: MiniappPaymentOrderRepository
+  orders: MiniappPaymentOrderRepository,
+  bridge: PaymentCheckoutBridge
 ) {
   app.post('/api/payment/orders', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
@@ -171,6 +176,14 @@ function registerCreate(
           return offer.plan;
         },
       });
+      const payUrl = maybeBridgePaymentUrl({
+        bridge,
+        orderId: data.order.id,
+        paymentType: body.payment_type,
+        payUrl: data.pay_url,
+        amountCents: data.order.amount_cents,
+        log,
+      });
       log.biz.info(
         {
           event: 'recharge.order.create',
@@ -180,12 +193,12 @@ function registerCreate(
           productType: data.order.product_type,
           paymentType: body.payment_type,
           providerTransactionId: data.order.provider_transaction_id,
-          payUrlHost: describeUrlHost(data.pay_url),
+          payUrlHost: describeUrlHost(payUrl),
           durationMs: Date.now() - startedAt,
         },
         '用户创建充值订单'
       );
-      return reply.send(ok(data));
+      return reply.send(ok({ ...data, pay_url: payUrl }));
     } catch (error) {
       log.sys.warn(
         {
@@ -288,6 +301,90 @@ function clampLimit(limit: unknown): number {
   const parsed = typeof limit === 'string' ? Number.parseInt(limit, 10) : Number(limit);
   if (!Number.isFinite(parsed)) return 20;
   return Math.min(Math.max(parsed, 1), 50);
+}
+
+function registerBridgePage(app: FastifyInstance, bridge: PaymentCheckoutBridge) {
+  const handleBridge = async (token: string, reply: FastifyReply) => {
+    reply.header('Cache-Control', 'no-store');
+    reply.header('Referrer-Policy', 'no-referrer');
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('X-Frame-Options', 'DENY');
+    const resolved = token ? await bridge.resolveToken(token) : null;
+    if (!resolved) {
+      return reply.status(410).type('text/html; charset=utf-8').send(renderBridgeExpiredPage());
+    }
+    if (resolved.status === 'fallback') {
+      return reply.redirect(resolved.fallbackUrl, 302);
+    }
+    return reply.type('text/html; charset=utf-8').send(renderPaymentBridgePage(resolved.payload));
+  };
+
+  // 主入口用 query ?t=，规避 Fastify 默认 maxParamLength=100 对长无状态票据的 404 限制。
+  app.get('/api/payment/bridge', async (request, reply) => {
+    const query = request.query as { t?: unknown };
+    const token = typeof query.t === 'string' ? query.t : '';
+    return handleBridge(token, reply);
+  });
+
+  app.get('/api/payment/bridge/:token', async (request, reply) => {
+    const { token } = request.params as { token: string };
+    return handleBridge(token, reply);
+  });
+}
+
+function maybeBridgePaymentUrl(input: {
+  bridge: PaymentCheckoutBridge;
+  orderId: string;
+  paymentType: PaymentType;
+  payUrl: string;
+  amountCents: number;
+  log: ReturnType<typeof requestLogger>;
+}): string {
+  const prepared = input.bridge.preparePaymentUrl({
+    orderId: input.orderId,
+    paymentType: input.paymentType,
+    payUrl: input.payUrl,
+    amountCents: input.amountCents,
+    onSettled: (summary) => {
+      if (summary.bridged) {
+        input.log.biz.info(
+          {
+            event: 'payment.bridge.wrapped',
+            orderId: input.orderId,
+            paymentType: input.paymentType,
+            bridgeKind: summary.kind,
+            targetHost: summary.targetHost,
+            durationMs: summary.durationMs,
+          },
+          '支付中转页已解包为自有域名桥接'
+        );
+        return;
+      }
+      input.log.sys.warn(
+        {
+          event: 'payment.bridge.fallback',
+          orderId: input.orderId,
+          paymentType: input.paymentType,
+          reason: summary.reason,
+          durationMs: summary.durationMs,
+        },
+        '支付中转页解包降级回原始链接'
+      );
+    },
+  });
+  if (!prepared.prepared && prepared.reason !== 'disabled') {
+    input.log.sys.warn(
+      {
+        event: 'payment.bridge.fallback',
+        orderId: input.orderId,
+        paymentType: input.paymentType,
+        reason: prepared.reason,
+        durationMs: 0,
+      },
+      '支付中转页未启用桥接，使用原始链接'
+    );
+  }
+  return prepared.url;
 }
 
 function describeUrlHost(value: string): string {

@@ -16,7 +16,7 @@ import {
   type PanelAttemptStage,
   type PanelTrigger,
 } from '../../lib/panel-quality-telemetry.js';
-import type { StatusModelChannel, StatusModelError } from '../generation/status-bar-model.js';
+import type { StatusModelChannel, StatusModelError } from '../generation/tasks/status-bar-model.js';
 
 /** 模型调用失败时进 pino 的字段：错误码 + 没写完时的原始结束原因（都在 safe-log 白名单里，不含正文）。 */
 export function modelErrorFields(error: StatusModelError) {

@@ -1,6 +1,10 @@
 import type { HealthData } from '@miniapp/shared';
 import { ok } from '@miniapp/shared';
-import Fastify, { type FastifyServerOptions } from 'fastify';
+import Fastify, {
+  type FastifyBaseLogger,
+  type FastifyInstance,
+  type FastifyServerOptions,
+} from 'fastify';
 import {
   startGenerationBackgroundJobs,
   stopGenerationBackgroundJobs,
@@ -61,6 +65,7 @@ import conversationRoutes from './routes/conversations.js';
 import customReplyStyleRoutes from './routes/custom-reply-styles.js';
 import creatorAnalyticsRoutes from './routes/creator-analytics.js';
 import creatorAssistantRoutes from './routes/creator-assistant.js';
+import playerAssistantRoutes from './routes/player-assistant.js';
 import creatorCharacterRoutes from './routes/creator-characters.js';
 import creatorToolsRoutes from './routes/creator-tools.js';
 import novelRoutes from './routes/novels.js';
@@ -133,40 +138,10 @@ export async function buildApp() {
     });
   });
 
-  if (config.chatHistorySyncEnabled) {
-    app.log.info('[sync-job] Chat history sync job enabled');
-    startChatHistorySyncJob(app.log);
-  } else {
-    app.log.info('[sync-job] Chat history sync job disabled by CHAT_HISTORY_SYNC_ENABLED=false');
-  }
-
-  if (config.lobbyRankingRefreshEnabled) {
-    startLobbyRankingRefreshJob(app.log);
-  } else {
-    app.log.info('[lobby-ranking] refresh job disabled by LOBBY_RANKING_REFRESH_ENABLED=false');
-  }
-
-  startImagePlazaGenerationJob(app.log);
-  startVideoPlazaGenerationJob(app.log);
-  startStoryMemoryJob(app.log);
-  startGenerationBackgroundJobs(app.log);
-  startBotSilenceRecallJob(app.log);
-  startBioLinkDailyScanJob(app.log);
-
-  const stopRuntimeMetrics = startRuntimeMetrics();
-  const stopProductAuthCleanup = startProductAuthCleanup();
+  const stopBackgroundJobs = startBackgroundJobs(app.log);
 
   app.addHook('onClose', async () => {
-    await stopProductAuthCleanup();
-    stopRuntimeMetrics();
-    stopChatHistorySyncJob();
-    stopLobbyRankingRefreshJob();
-    stopImagePlazaGenerationJob();
-    await stopVideoPlazaGenerationJob();
-    stopStoryMemoryJob();
-    stopGenerationBackgroundJobs();
-    stopBotSilenceRecallJob();
-    stopBioLinkDailyScanJob();
+    await stopBackgroundJobs();
     shutdownTextPostprocessValidation();
     await stopEngineeringTelemetry();
     await stopLogAlerts();
@@ -175,51 +150,144 @@ export async function buildApp() {
   return app;
 }
 
-async function registerApplicationRoutes(app: Awaited<ReturnType<typeof Fastify>>) {
-  await app.register(productAuthRoutes);
-  await app.register(clientPolicyRoutes);
-  await app.register(clientUpdateRoutes);
-  await app.register(characterRoutes);
-  await app.register(publicCreatorRoutes);
-  await app.register(lobbyRecommendationRoutes);
-  await app.register(creatorCharacterRoutes);
-  await app.register(characterWishRoutes);
-  await app.register(creatorAnalyticsRoutes);
-  await app.register(favoriteRoutes);
-  await app.register(characterPersonaRoutes);
-  await app.register(statusBarRoutes);
-  await app.register(creatorStatusBarRoutes);
-  await app.register(characterSocialRoutes);
-  await app.register(characterReportRoutes);
-  await app.register(characterReportTakedownRoutes);
-  await app.register(paymentRoutes);
-  await app.register(walletRoutes);
-  await app.register(vipRoutes);
-  await app.register(settingsRoutes);
-  await app.register(ageGateRoutes);
-  await app.register(modelsRoutes);
-  await app.register(adminModelProviderRoutes);
-  await app.register(conversationRoutes);
-  await app.register(customReplyStyleRoutes);
-  await app.register(chatFeedbackRoutes);
-  await app.register(voiceRoutes);
-  await app.register(botRoutes);
-  await app.register(growthRoutes);
-  await app.register(growthPromptRoutes);
-  await app.register(inviteRoutes);
-  await app.register(bioLinkRoutes);
-  await app.register(communityRoutes);
-  await app.register(adminSupabaseProxyRoutes);
-  await app.register(adminFreeZoneRoutes);
-  await app.register(adminStatusBarRoutes);
-  await app.register(adminCliSessionRoutes);
-  await app.register(notificationRoutes);
-  await app.register(supportRoutes);
-  await app.register(alertRoutes);
-  await app.register(textPostprocessRoutes);
-  await app.register(imagePlazaRoutes);
-  await app.register(creatorToolsRoutes);
-  await app.register(creatorAssistantRoutes);
-  await app.register(novelRoutes);
-  await app.register(usageTimeRoutes);
+type StopCallback = () => void | Promise<void>;
+
+interface BackgroundJobDescriptor {
+  name: string;
+  enabled?: () => boolean;
+  enabledLog?: string;
+  disabledLog?: string;
+  start: (log: FastifyBaseLogger) => void | StopCallback;
+  stop?: StopCallback;
+}
+
+const BACKGROUND_JOBS: readonly BackgroundJobDescriptor[] = [
+  {
+    name: 'chat-history-sync',
+    enabled: () => config.chatHistorySyncEnabled,
+    enabledLog: '[sync-job] Chat history sync job enabled',
+    disabledLog: '[sync-job] Chat history sync job disabled by CHAT_HISTORY_SYNC_ENABLED=false',
+    start: startChatHistorySyncJob,
+    stop: stopChatHistorySyncJob,
+  },
+  {
+    name: 'lobby-ranking-refresh',
+    enabled: () => config.lobbyRankingRefreshEnabled,
+    disabledLog: '[lobby-ranking] refresh job disabled by LOBBY_RANKING_REFRESH_ENABLED=false',
+    start: startLobbyRankingRefreshJob,
+    stop: stopLobbyRankingRefreshJob,
+  },
+  {
+    name: 'image-plaza-generation',
+    start: startImagePlazaGenerationJob,
+    stop: stopImagePlazaGenerationJob,
+  },
+  {
+    name: 'video-plaza-generation',
+    start: startVideoPlazaGenerationJob,
+    stop: stopVideoPlazaGenerationJob,
+  },
+  {
+    name: 'story-memory',
+    start: startStoryMemoryJob,
+    stop: stopStoryMemoryJob,
+  },
+  {
+    name: 'generation-background',
+    start: startGenerationBackgroundJobs,
+    stop: stopGenerationBackgroundJobs,
+  },
+  {
+    name: 'bot-silence-recall',
+    start: startBotSilenceRecallJob,
+    stop: stopBotSilenceRecallJob,
+  },
+  {
+    name: 'bio-link-daily-scan',
+    start: startBioLinkDailyScanJob,
+    stop: stopBioLinkDailyScanJob,
+  },
+  {
+    name: 'runtime-metrics',
+    start: () => startRuntimeMetrics(),
+  },
+  {
+    name: 'product-auth-cleanup',
+    start: () => startProductAuthCleanup(),
+  },
+];
+
+function startBackgroundJobs(log: FastifyBaseLogger): () => Promise<void> {
+  const stoppers: StopCallback[] = [];
+  for (const job of BACKGROUND_JOBS) {
+    if (job.enabled && !job.enabled()) {
+      if (job.disabledLog) log.info(job.disabledLog);
+      continue;
+    }
+    if (job.enabledLog) log.info(job.enabledLog);
+    const returnedStop = job.start(log);
+    const stop = typeof returnedStop === 'function' ? returnedStop : job.stop;
+    if (stop) stoppers.push(stop);
+  }
+  return async () => {
+    for (const stop of [...stoppers].reverse()) {
+      await stop();
+    }
+  };
+}
+
+const APPLICATION_ROUTES: readonly ((app: FastifyInstance) => Promise<void>)[] = [
+  productAuthRoutes,
+  clientPolicyRoutes,
+  clientUpdateRoutes,
+  characterRoutes,
+  publicCreatorRoutes,
+  lobbyRecommendationRoutes,
+  creatorCharacterRoutes,
+  characterWishRoutes,
+  creatorAnalyticsRoutes,
+  favoriteRoutes,
+  characterPersonaRoutes,
+  statusBarRoutes,
+  creatorStatusBarRoutes,
+  characterSocialRoutes,
+  characterReportRoutes,
+  characterReportTakedownRoutes,
+  paymentRoutes,
+  walletRoutes,
+  vipRoutes,
+  settingsRoutes,
+  ageGateRoutes,
+  modelsRoutes,
+  adminModelProviderRoutes,
+  conversationRoutes,
+  customReplyStyleRoutes,
+  chatFeedbackRoutes,
+  voiceRoutes,
+  botRoutes,
+  growthRoutes,
+  growthPromptRoutes,
+  inviteRoutes,
+  bioLinkRoutes,
+  communityRoutes,
+  adminSupabaseProxyRoutes,
+  adminFreeZoneRoutes,
+  adminStatusBarRoutes,
+  adminCliSessionRoutes,
+  notificationRoutes,
+  supportRoutes,
+  alertRoutes,
+  textPostprocessRoutes,
+  imagePlazaRoutes,
+  creatorToolsRoutes,
+  creatorAssistantRoutes,
+  playerAssistantRoutes,
+  novelRoutes,
+  usageTimeRoutes,
+];
+
+async function registerApplicationRoutes(app: FastifyInstance) {
+  for (const routePlugin of APPLICATION_ROUTES) {
+    await app.register(routePlugin);
+  }
 }

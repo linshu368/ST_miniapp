@@ -74,8 +74,8 @@ test('@onboarding @layout 分支说明只打开更多菜单，跳过后仍可重
   ).toHaveLength(0);
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: '工具箱', exact: true }).click();
-  await page.getByRole('button', { name: /玩法小贴士/ }).click();
-  await expect(page.getByRole('dialog')).toContainText('你的和 TA 的都能改');
+  await page.getByRole('button', { name: /AI玩法助手/ }).click();
+  await expect(page.getByRole('dialog')).toContainText('秘境玩家游玩手册');
   await expectMobileLayout(page);
 });
 

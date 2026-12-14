@@ -4,7 +4,7 @@ import { authorizeAdminOperator } from '../features/admin-access/session.js';
 import { getRelayBalance } from '../platform/relay-provider-balance.js';
 import { requestLogger } from '../lib/logger.js';
 import { SurplusMarketError } from '../features/free-zone/surplus-market.js';
-import { loadSurplusProviderMarket } from '../features/generation/surplus-provider-market.js';
+import { loadSurplusProviderMarket } from '../features/generation/providers/surplus-provider-market.js';
 
 export default async function adminModelProviderRoutes(app: FastifyInstance) {
   app.get('/api/admin/model-providers/:provider/balance', async (request, reply) => {
