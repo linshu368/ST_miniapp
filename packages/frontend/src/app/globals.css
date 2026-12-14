@@ -31,6 +31,12 @@
     --radius: 0.875rem;
     --app-nav-height: 4.125rem;
     --app-nav-space: calc(var(--app-nav-height) + env(safe-area-inset-bottom));
+    /* 聊天输入区离屏幕底的留白：Telegram WebView 里 env() 常为 0，取它和 Telegram 报告的安全区中较大的；
+       安卓手势导航两者都可能是 0，再保底 1rem，免得输入框压在手势条上。 */
+    --composer-bottom-space: calc(
+      max(env(safe-area-inset-bottom), var(--tg-viewport-safe-area-inset-bottom, 0px), 1rem) +
+        0.5rem
+    );
 
     --bubble-user: 34 44% 91%;
     --rose: 353 45% 47%;
