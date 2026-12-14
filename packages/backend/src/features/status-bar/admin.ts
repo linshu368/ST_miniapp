@@ -19,7 +19,7 @@ import {
   type CharacterStatusBarSourceRow,
 } from '../../infrastructure/repositories/CharacterCardRepository.js';
 import { prisma } from '../../lib/db.js';
-import { generateCreatorStatusBar } from '../generation/creator-status-bar.js';
+import { generateCreatorStatusBar } from '../generation/tasks/creator-status-bar.js';
 
 /** 每次调模型的时限（最多 3 次）：长卡资料，比建卡页放宽。 */
 const ADMIN_GENERATE_TIMEOUT_MS = 120_000;

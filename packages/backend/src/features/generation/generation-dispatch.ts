@@ -21,10 +21,10 @@ import {
   learnSurplusReasoningRejection,
   surplusReasoningBody,
   surplusThinkingEnabled,
-} from './surplus-reasoning.js';
+} from './providers/surplus-reasoning.js';
 import { revealsReasoning } from './reasoning-display.js';
-import { forwardSurplusCall } from './surplus-call-transport.js';
-import { forwardRelayCall } from './relay-call-transport.js';
+import { forwardSurplusCall } from './providers/surplus-call-transport.js';
+import { forwardRelayCall } from './providers/relay-call-transport.js';
 import {
   freeZonePrimaryRoute,
   sendWithSurplusFloor,
@@ -32,9 +32,9 @@ import {
   surplusRouteHeaders,
   surplusRouteProvider,
   type SurplusRoute,
-} from './surplus-route.js';
+} from './providers/surplus-route.js';
 import type { UpstreamTiming } from './upstream-timing.js';
-import { recordLlmCall } from './call-ledger.js';
+import { recordLlmCall } from './costs/call-ledger.js';
 import { noteFreeZonePrimaryCall } from '../free-zone/unroutable-guard.js';
 import { fallbackCallFact, primaryCallEnd, type TurnFacts } from './turn-outcome.js';
 import { createShadowHooks, SHADOW_PRIMARY_ENABLED } from './shadow-primary.js';

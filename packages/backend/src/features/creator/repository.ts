@@ -12,7 +12,7 @@ import {
   type CreatorVisibility,
 } from '@miniapp/shared';
 import { getDomainDb } from '../../lib/supabase.js';
-import type { CreatorReviewMaterial } from '../generation/creator-review.js';
+import type { CreatorReviewMaterial } from '../generation/tasks/creator-review.js';
 import { resolveCreatorCoverUrl } from './covers.js';
 import { resolveCreatorPresets } from './preset-catalog.js';
 

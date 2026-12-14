@@ -21,7 +21,7 @@ import {
 } from '@miniapp/shared';
 import type { fetchModelCatalogSnapshot, LlmPricingConfig } from '../../platform/model-tiers.js';
 import type { ResolvedModel } from '../generation/types.js';
-import { freeZoneFallbackRoute } from '../generation/surplus-route.js';
+import { freeZoneFallbackRoute } from '../generation/providers/surplus-route.js';
 import type { FreeZoneSnapshot } from './snapshot.js';
 import { freeModelUpstream, type ListedFreeModel } from './zone-view.js';
 

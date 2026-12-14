@@ -14,7 +14,7 @@ import type { StoryMemoryRejection } from './validate.js';
 import {
   StoryMemoryCompressError,
   type StoryMemoryCompressResult,
-} from '../generation/story-memory-compress.js';
+} from '../generation/tasks/story-memory-compress.js';
 
 export class StoryMemoryJobError extends Error {
   constructor(readonly code: string) {

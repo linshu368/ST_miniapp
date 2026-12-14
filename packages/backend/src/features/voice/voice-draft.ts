@@ -52,20 +52,20 @@ async function callDeepSeek(
   extra: Record<string, unknown>,
   mode: 'reply' | 'custom'
 ): Promise<string> {
-  if (!config.voice.draft.apiKey) {
+  if (!config.deepseek.apiKey) {
     throw new VoiceUpstreamError('draft', 'voice_not_configured', '语音服务未配置');
   }
 
   let response: Response;
   try {
-    response = await fetch(config.voice.draft.url, {
+    response = await fetch(config.deepseek.url, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${config.voice.draft.apiKey}`,
+        Authorization: `Bearer ${config.deepseek.apiKey}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: config.voice.draft.model,
+        model: config.deepseek.model,
         messages: [
           { role: 'system', content: VOICE_SYSTEM_PROMPT },
           { role: 'user', content: buildVoiceUserPrompt(sourceText, mode) },

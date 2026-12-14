@@ -14,7 +14,7 @@
 import { Readable, Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createSseTap, type SseTapResult } from './upstream.js';
-import type { StreamEnd } from './call-ledger.js';
+import type { StreamEnd } from './costs/call-ledger.js';
 
 export interface RefusalRule {
   checkChars: number;

@@ -8,7 +8,7 @@ import type {
   ClaimedStoryMemoryJob,
   StoryMemoryRepository,
 } from '../../infrastructure/repositories/StoryMemoryRepository.js';
-import { StoryMemoryCompressError } from '../generation/story-memory-compress.js';
+import { StoryMemoryCompressError } from '../generation/tasks/story-memory-compress.js';
 import { characters, userSettings } from '../conversations/turn-repositories.js';
 import { countChars, renderTurnsForCompression, type StoryTurn, turnBodyChars } from './text.js';
 import { compressChunk, StoryMemoryJobError } from './compress-chunk.js';
