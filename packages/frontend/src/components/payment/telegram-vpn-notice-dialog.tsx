@@ -35,7 +35,10 @@ export function TelegramVpnNoticeDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? undefined : onDismiss())}>
-      <DialogContent className="w-[calc(100%-2rem)] max-w-[360px] gap-0 rounded-[24px] border border-border bg-card p-5 text-left text-foreground shadow-2xl dark:border-white/[0.08] dark:bg-[#221c20] dark:text-[#f2ece5] [&>button]:hidden">
+      <DialogContent
+        showCloseButton={false}
+        className="w-[calc(100%-2rem)] max-w-[360px] gap-0 rounded-[24px] border border-border bg-card p-5 text-left text-foreground shadow-2xl dark:border-white/[0.08] dark:bg-[#221c20] dark:text-[#f2ece5]"
+      >
         <div className="flex items-center justify-between gap-3">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-destructive/12 px-3 py-1 text-[12px] font-medium text-destructive dark:bg-[#3a2629] dark:text-[#d88985]">
             <WifiOff className="size-3.5 shrink-0" aria-hidden />
