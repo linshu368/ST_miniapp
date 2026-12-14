@@ -57,12 +57,19 @@ describe('payment-checkout-bridge parsers', () => {
     );
   });
 
-  it('derives bridge base URL from returnUrl when explicit baseUrl is empty', () => {
-    expect(resolveBridgeBaseUrl('', 'https://api.example.com/api/payment/return')).toBe(
+  it('derives bridge base URL from notifyUrl first, then returnUrl when explicit baseUrl is empty', () => {
+    expect(
+      resolveBridgeBaseUrl(
+        '',
+        'https://api.stmini.new.tg/api/payment/notify/ttzf',
+        'https://stmini.new.tg/profile/orders'
+      )
+    ).toBe('https://api.stmini.new.tg/api/payment/bridge');
+    expect(resolveBridgeBaseUrl('', '', 'https://api.example.com/api/payment/return')).toBe(
       'https://api.example.com/api/payment/bridge'
     );
     expect(
-      resolveBridgeBaseUrl('https://stmini.new.tg/pay-bridge/', 'https://api.example.com/r')
+      resolveBridgeBaseUrl('https://stmini.new.tg/pay-bridge/', 'https://api.example.com/n')
     ).toBe('https://stmini.new.tg/pay-bridge');
   });
 });
@@ -213,6 +220,46 @@ describe('PaymentCheckoutBridge', () => {
     });
     expect(untrusted.bridged).toBe(false);
     if (!untrusted.bridged) expect(untrusted.reason).toBe('upstream_host_not_allowed');
+  });
+
+  it('returns bridge URL immediately via preparePaymentUrl and resolves asynchronously', async () => {
+    const fetchUpstream = vi.fn<typeof fetch>().mockResolvedValue(htmlResponse(WECHAT_SAMPLE_HTML));
+    const fetchWechat = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(htmlResponse(CHECKMWEB_SUCCESS_HTML));
+    const onSettled = vi.fn();
+    const bridge = new PaymentCheckoutBridge({
+      enabled: true,
+      baseUrl: '',
+      notifyUrl: 'https://api.stmini.new.tg/api/payment/notify/ttzf',
+      returnUrl: 'https://stmini.new.tg/return',
+      epayBaseUrl: 'https://ttzf8.com/api',
+      upstreamHosts: ['payment.kyren.io'],
+      fetchUpstream,
+      fetchWechat,
+    });
+
+    const prepared = bridge.preparePaymentUrl({
+      orderId: 'EP' + '1'.repeat(30),
+      paymentType: 'wxpay',
+      payUrl: 'https://payment.kyren.io/epay/redirect/order_async/wechat-h5',
+      amountCents: 1580,
+      onSettled,
+    });
+    expect(prepared.prepared).toBe(true);
+    if (!prepared.prepared) return;
+    expect(prepared.url).toMatch(
+      /^https:\/\/api\.stmini\.new\.tg\/api\/payment\/bridge\/[A-Za-z0-9_-]{32}$/
+    );
+
+    const resolved = await bridge.resolveToken(prepared.token);
+    expect(resolved?.status).toBe('ready');
+    if (resolved?.status === 'ready') {
+      expect(resolved.payload.kind).toBe('wechat_deeplink');
+    }
+    expect(onSettled).toHaveBeenCalledWith(
+      expect.objectContaining({ bridged: true, kind: 'wechat_deeplink' })
+    );
   });
 
   it('expires stored tokens after TTL and renders expired page', () => {
