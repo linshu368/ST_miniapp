@@ -30,10 +30,12 @@ import {
   DISCOUNT_HINT,
   FreeZoneDirectPrice,
   FreeZoneDiscountInput,
+  FreeZoneNonVipTurnLimitInput,
   FreeZoneParallelInput,
   FreeZoneRouteInput,
   FreeZoneTurnLimitInput,
   PARALLEL_HINT,
+  NON_VIP_TURN_LIMIT_HINT,
   ROUTE_HINT,
   TURN_LIMIT_HINT,
   type FreeZoneCandidateEditing,
@@ -175,6 +177,18 @@ function GroupTable(props: {
       <FreeZoneTurnLimitInput model={model} editing={props.editing} />
     ),
   };
+  const nonVipLimit = {
+    title: (
+      <Tooltip title={NON_VIP_TURN_LIMIT_HINT}>
+        <span>非VIP每天上限</span>
+      </Tooltip>
+    ),
+    key: 'non_vip_turn_limit',
+    width: 110,
+    render: (_: unknown, model: AdminFreeZoneStatusModel) => (
+      <FreeZoneNonVipTurnLimitInput model={model} editing={props.editing} />
+    ),
+  };
   return (
     <Table<AdminFreeZoneStatusModel>
       size="small"
@@ -183,8 +197,8 @@ function GroupTable(props: {
       scroll={{ x: 1000 }}
       columns={
         props.group === 'listed'
-          ? [...BASE_COLUMNS, price, discount, route, parallel, limit, action]
-          : [...BASE_COLUMNS, price, discount, limit, action]
+          ? [...BASE_COLUMNS, price, discount, route, parallel, limit, nonVipLimit, action]
+          : [...BASE_COLUMNS, price, discount, limit, nonVipLimit, action]
       }
       dataSource={props.models}
     />

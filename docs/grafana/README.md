@@ -26,6 +26,7 @@
 - **模型**按用户选的：付费是目录模型，畅聊是候选。
 - **平台**是这一轮首发那一路的上游平台（`analytics.chat_turn_costs.platform`，20261127_chat_cost_platform.sql 起），按模型的表和两张走势图都按「平台 · 模型」分开，付费同名模型（如 Surplus 与 OpenRouter 的 1017）不再混在一起；顶部原「平台」筛选实为付费 / 畅聊，已改名「栏目」。
 - 金额一律美元；人民币来源按固定汇率 1 美元 = 7.2 元，目前聊天没有人民币来源。
+- **畅聊·VIP / 非VIP**（2026-12-14 起，「调用次数」「总成本」两格）：按这一轮发生时用户是不是有效会员拆（`analytics.chat_turn_costs.vip_active`，20261214_chat_turn_costs_vip_active.sql），会员状态由 `billing.vip_purchase_grants` 履约区间并上 `billing.vip_memberships` 还原，回填了最近 30 天；找不到用户的极少数轮次算非VIP，两者相加等于畅聊。用来看非会员每日上限（畅聊候选的「非VIP每天上限」）的成本效果。
 
 **数据来源**
 

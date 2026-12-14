@@ -19,14 +19,23 @@ import { resolveCatalogFreeZone, settleFreeZoneSelection } from './selection.js'
 import { getFreeZoneSnapshot, invalidateFreeZoneSnapshot } from './snapshot.js';
 import { createFreeZoneUsageLoader, freeZoneUsageDay, listedTurnLimits } from './usage-limit.js';
 
-const candidate = (id: string, family: string, turns_per_24h: number | null = null) => ({
+const candidate = (
+  id: string,
+  family: string,
+  turns_per_24h: number | null = null,
+  non_vip_turns_per_24h: number | null = null
+) => ({
   id,
   surplus_model: id.replace('free-', ''),
   display_name: id,
   family,
   benchmark_tier: 'standard',
   turns_per_24h,
+  non_vip_turns_per_24h,
 });
+
+const VIP = { vipActive: true };
+const NON_VIP = { vipActive: false };
 
 const catalog = ModelCatalogSchema.parse({
   default_model_id: 'ds-1017',
@@ -70,7 +79,7 @@ const zoneConfig = FreeZoneConfigSchema.parse({
   period: { starts_at: '2026-11-11T00:00:00+08:00', ends_at: '2026-11-30T00:00:00+08:00' },
   usage_limit: { turns_per_24h: 100 },
   candidates: [
-    candidate('free-gemini-3-8-flash', 'gemini', 200),
+    candidate('free-gemini-3-8-flash', 'gemini', 200, 50),
     candidate('free-gemini-3-1-flash-lite', 'gemini'),
     candidate('free-deepseek-v4-pro', 'deepseek'),
   ],
@@ -111,7 +120,7 @@ beforeEach(() => {
 describe('listedTurnLimits', () => {
   it('uses the model limit, falls back to the global one, and skips unlimited models', async () => {
     const snapshot = (await getFreeZoneSnapshot())!;
-    expect(listedTurnLimits(snapshot)).toEqual([
+    expect(listedTurnLimits(snapshot, VIP)).toEqual([
       { modelId: 'free-gemini-3-8-flash', limit: 200 },
       { modelId: 'free-gemini-3-1-flash-lite', limit: 100 },
       { modelId: 'free-deepseek-v4-pro', limit: 100 },
@@ -121,9 +130,19 @@ describe('listedTurnLimits', () => {
       ...snapshot,
       config: { ...snapshot.config, usage_limit: { turns_per_24h: null } },
     };
-    expect(listedTurnLimits(unlimited).map((item) => item.modelId)).toEqual([
+    expect(listedTurnLimits(unlimited, VIP).map((item) => item.modelId)).toEqual([
       'free-gemini-3-8-flash',
       'free-or-qwen',
+    ]);
+  });
+
+  it('gives non-VIP users the non-VIP limit, and the usual limit where it is left empty', async () => {
+    const snapshot = (await getFreeZoneSnapshot())!;
+    expect(listedTurnLimits(snapshot, NON_VIP)).toEqual([
+      { modelId: 'free-gemini-3-8-flash', limit: 50 },
+      { modelId: 'free-gemini-3-1-flash-lite', limit: 100 },
+      { modelId: 'free-deepseek-v4-pro', limit: 100 },
+      { modelId: 'free-or-qwen', limit: 50 },
     ]);
   });
 });
@@ -155,7 +174,7 @@ describe('createFreeZoneUsageLoader', () => {
         ['free-or-qwen', 50],
       ])
     );
-    const load = createFreeZoneUsageLoader('u1', NOW);
+    const load = createFreeZoneUsageLoader('u1', VIP, NOW);
     expect([...(await load(snapshot))]).toEqual([['free-or-qwen', RESET]]);
     await load(snapshot);
     expect(mocks.usage).toHaveBeenCalledTimes(1);
@@ -165,7 +184,16 @@ describe('createFreeZoneUsageLoader', () => {
   it('treats a failed query as nothing used up', async () => {
     const snapshot = (await getFreeZoneSnapshot())!;
     mocks.usage.mockRejectedValue(new Error('db down'));
-    expect((await createFreeZoneUsageLoader('u1', NOW)(snapshot)).size).toBe(0);
+    expect((await createFreeZoneUsageLoader('u1', VIP, NOW)(snapshot)).size).toBe(0);
+  });
+
+  it('uses up a model for non-VIP users at the non-VIP limit while VIP users keep going', async () => {
+    const snapshot = (await getFreeZoneSnapshot())!;
+    mocks.usage.mockResolvedValue(new Map([['free-gemini-3-8-flash', 50]]));
+    expect([...(await createFreeZoneUsageLoader('u1', NON_VIP, NOW)(snapshot))]).toEqual([
+      ['free-gemini-3-8-flash', RESET],
+    ]);
+    expect((await createFreeZoneUsageLoader('u1', VIP, NOW)(snapshot)).size).toBe(0);
   });
 });
 
@@ -174,7 +202,7 @@ describe('selection with the daily limit', () => {
     settleFreeZoneSelection({
       ...base(),
       persistedModelId,
-      loadUsage: createFreeZoneUsageLoader('u1', NOW),
+      loadUsage: createFreeZoneUsageLoader('u1', VIP, NOW),
       enforceLimit,
     });
 
@@ -226,7 +254,7 @@ describe('selection with the daily limit', () => {
       ...base(),
       settingsModelId: 'free-gemini-3-8-flash',
       pricing: { light: 15, standard: 33, premium: 55 },
-      loadUsage: createFreeZoneUsageLoader('u1', NOW),
+      loadUsage: createFreeZoneUsageLoader('u1', VIP, NOW),
     });
     expect(result.replacement).toBeNull();
     expect(result.usable?.candidate.id).toBe('free-gemini-3-8-flash');

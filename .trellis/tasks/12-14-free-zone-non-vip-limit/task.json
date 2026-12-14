@@ -1,0 +1,76 @@
+{
+  "id": "free-zone-non-vip-limit",
+  "name": "free-zone-non-vip-limit",
+  "title": "畅聊非会员每日上限",
+  "description": "畅聊每日上限按会员/非会员分开，候选新增非VIP每天上限",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": "backend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-14",
+  "completedAt": null,
+  "branch": "feat/free-zone-non-vip-limit",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "在既有畅聊用量上限里按会员身份取上限，模块边界不变"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "不新增查询或接口：会员身份在选模型时已取到，用量查库不变，只换比较的上限"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": ["畅聊选模型（目录接口、手动选择、发消息）的用满换模型"],
+      "integration_points": [
+        "resolve-model.ts 的 free_zone.selection_replaced 加 vipActive",
+        "models.ts 的 models.select.free_zone_limit_reached 加 vipActive",
+        "复用 usage-limit.ts 的 free_zone.usage_failed"
+      ],
+      "events": [
+        {
+          "event": "free_zone.selection_replaced",
+          "operation": "free_zone.selection",
+          "levels": ["info"],
+          "outcomes": ["degraded"],
+          "fields": ["userId", "fromModelId", "toModelId", "reason", "toPaid", "vipActive"]
+        },
+        {
+          "event": "models.select.free_zone_limit_reached",
+          "operation": "models.select",
+          "levels": ["info"],
+          "outcomes": ["rejected"],
+          "fields": ["userId", "modelId", "vipActive"]
+        }
+      ],
+      "failure_paths": ["用量查库失败或超时 2s：沿用按都没用满处理并记 free_zone.usage_failed"],
+      "correlation": "沿用请求 ALS 上下文的 request/trace",
+      "redaction": "只加会员布尔值，不记会员到期时间或其他个人信息",
+      "alerting": "不新增告警",
+      "verification": [
+        "pnpm lint:backend-logging",
+        "上线后 Railway 按 @event:free_zone.selection_replaced 看 vipActive=false 且 reason=limit_reached 的条数"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "不新增页面、入口或路由；各端共用同一后端上限，只改运营配置与后端判定"
+    }
+  }
+}

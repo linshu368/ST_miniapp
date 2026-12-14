@@ -2,6 +2,7 @@
  * 畅聊每人每天上限：在架的免费模型里，这个用户哪些已经用满、什么时候恢复。
  *
  * 上限按模型：模型自己设了用它，没设用畅聊配置的全局上限，都没设不限（不查库）。
+ * 非会员先看模型的非会员上限，留空再按上面的规则；用量同一份，只是比的上限不同。
  * 只数成功的轮次（含重新生成），北京时间每天 12 点清零。查库失败或太慢按「都没用满」处理：
  * 宁可多送几轮，也不因为统计挡住用户。
  */
@@ -33,18 +34,29 @@ export function freeZoneUsageDay(now: Date): { startsAt: Date; resetsAt: Date } 
   return { startsAt: new Date(startsAt), resetsAt: new Date(startsAt + DAY_MS) };
 }
 
-/** 在架模型各自的上限；不限的不列 */
+/** 用量上限要看的身份：会员和非会员上限可以不同 */
+export interface FreeZoneUsageViewer {
+  vipActive: boolean;
+}
+
+/** 在架模型对这个身份各自的上限；不限的不列 */
 export function listedTurnLimits(
-  snapshot: FreeZoneSnapshot
+  snapshot: FreeZoneSnapshot,
+  viewer: FreeZoneUsageViewer
 ): Array<{ modelId: string; limit: number }> {
   return snapshot.listed.flatMap(({ candidate }) => {
-    const limit = freeZoneTurnLimit(snapshot.config, candidate);
+    const limit = freeZoneTurnLimit(snapshot.config, candidate, viewer);
     return limit === null ? [] : [{ modelId: candidate.id, limit }];
   });
 }
 
-async function loadExhausted(userId: string, snapshot: FreeZoneSnapshot, now: Date) {
-  const limits = listedTurnLimits(snapshot);
+async function loadExhausted(
+  userId: string,
+  viewer: FreeZoneUsageViewer,
+  snapshot: FreeZoneSnapshot,
+  now: Date
+) {
+  const limits = listedTurnLimits(snapshot, viewer);
   if (limits.length === 0) return NO_EXHAUSTED;
   const day = freeZoneUsageDay(now);
   let timer: NodeJS.Timeout | undefined;
@@ -79,7 +91,11 @@ async function loadExhausted(userId: string, snapshot: FreeZoneSnapshot, now: Da
   }
 }
 
-export function createFreeZoneUsageLoader(userId: string, now?: Date): FreeZoneUsageLoader {
+export function createFreeZoneUsageLoader(
+  userId: string,
+  viewer: FreeZoneUsageViewer,
+  now?: Date
+): FreeZoneUsageLoader {
   let pending: Promise<ExhaustedFreeModels> | null = null;
-  return (snapshot) => (pending ??= loadExhausted(userId, snapshot, now ?? new Date()));
+  return (snapshot) => (pending ??= loadExhausted(userId, viewer, snapshot, now ?? new Date()));
 }

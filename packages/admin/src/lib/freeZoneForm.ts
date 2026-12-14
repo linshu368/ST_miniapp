@@ -74,6 +74,7 @@ export const EMPTY_FREE_ZONE_CANDIDATE: FreeZoneCandidate = {
   parallel_requests: 1,
   min_discount_pct: null,
   turns_per_24h: null,
+  non_vip_turns_per_24h: null,
   route_objective: null,
   preferred_provider: null,
 };
@@ -121,6 +122,7 @@ const FIELD_LABELS: Record<string, string> = {
   parallel_requests: '并发',
   min_discount_pct: '折扣底线',
   turns_per_24h: '每人每天上限',
+  non_vip_turns_per_24h: '非VIP每人每天上限',
   route_objective: '派单',
   preferred_provider: '优先供应商',
   blocked_providers: '屏蔽渠道',
