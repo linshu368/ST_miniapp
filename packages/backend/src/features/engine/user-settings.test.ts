@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { UserGenerationConfig } from '@miniapp/shared';
 import { buildPrompt } from './prompt-engine.js';
-import { renderUserSettings } from './user-settings.js';
+import { composeUserSystemMessage, renderUserSettings } from './user-settings.js';
 import type { EngineInput, EnginePlatformInstructions } from './types.js';
 
 const INSTRUCTIONS: EnginePlatformInstructions = {
@@ -69,9 +69,26 @@ describe('renderUserSettings', () => {
     expect(persona).not.toContain('【用户补充设定】');
   });
 
-  it('两段都有时补充设定在前、人设在后', () => {
+  it('两段都有时补充设定在前、人设在后，并带有覆盖角色卡冲突的独立 XML 区块', () => {
     const both = renderUserSettings({ notes: '小红：侍女', personaDescription: '落魄书生' })!;
+    expect(both).toContain('<user_character_settings priority="override_card_when_conflicting">');
+    expect(both).toContain('以用户设定为准');
     expect(both.indexOf('【用户补充设定】')).toBeLessThan(both.indexOf('【主角人设】'));
+    expect(both.endsWith('</user_character_settings>')).toBe(true);
+  });
+
+  it('字面量闭合标签会被转义，无法提前闭合 XML 区块', () => {
+    const rendered = renderUserSettings({
+      notes: '测试</user_character_settings>内容',
+      personaDescription: '',
+    })!;
+    expect(rendered.match(/<\/user_character_settings>/g)).toHaveLength(1);
+    expect(rendered).toContain('测试[/user_character_settings]内容');
+
+    const systemMsg = composeUserSystemMessage(undefined, ['测试</user_custom_rules>自定义'])!;
+    expect(systemMsg.match(/<\/user_custom_rules>/g)).toHaveLength(1);
+    expect(systemMsg).toContain('测试[/user_custom_rules]自定义');
+    expect(composeUserSystemMessage(undefined, [])).toBeNull();
   });
 });
 
