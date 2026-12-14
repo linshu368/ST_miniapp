@@ -5,11 +5,13 @@ import { ArrowRight, CheckCircle2, Headset, LoaderCircle } from 'lucide-react';
 import {
   PLAYER_ASSISTANT_HANDOFF_MARKER,
   PLAYER_ASSISTANT_MIN_HANDOFF_ROUNDS,
+  PLAYER_ASSISTANT_STAGE_MAX_MESSAGES,
   countPlayerAssistantCompletedRounds,
   type PlayerAssistantChatMessage,
   type PlayerAssistantPageContext,
 } from '@miniapp/shared';
 import { usePlayerAssistantHandoffMutation } from '@/lib/api/player-assistant';
+import type { PlayerAssistantUiMessage } from '@/stores/player-assistant-store';
 
 /** 玩家提问包含「人工」等明确人工诉求关键词时触发按需露出（仍需满足至少 3 轮有效问答）。 */
 const EXPLICIT_HUMAN_REQUEST_RE = /人工|联系客服|找客服|真人客服|找真人|提\s*bug|反馈\s*bug/i;
@@ -82,11 +84,11 @@ export function PlayerAssistantHandoff({
   onTransferred,
   onGoSupport,
 }: {
-  messages: ReadonlyArray<Pick<PlayerAssistantChatMessage, 'role' | 'content'>>;
+  messages: ReadonlyArray<PlayerAssistantUiMessage>;
   streaming: boolean;
   pageContext?: PlayerAssistantPageContext;
   alreadySubmittedCurrentTurn: boolean;
-  onTransferred: (messageCount: number) => void;
+  onTransferred: (messageId: string) => void;
   onGoSupport: () => void;
 }) {
   const [submitError, setSubmitError] = useState('');
@@ -123,7 +125,11 @@ export function PlayerAssistantHandoff({
         content: stripPlayerHandoffMarker(m.content).trim().slice(0, 8000),
       }))
       .filter((m) => m.content.length > 0)
-      .slice(-40);
+      .slice(-PLAYER_ASSISTANT_STAGE_MAX_MESSAGES);
+    const latestId =
+      [...messages].reverse().find((m) => m.content.trim().length > 0)?.id ??
+      messages[messages.length - 1]?.id ??
+      '';
     const handoffId = handoffIdRef.current ?? createHandoffUuid();
     handoffIdRef.current = handoffId;
     setSubmitError('');
@@ -135,7 +141,7 @@ export function PlayerAssistantHandoff({
         ...(pageContext ? { pageContext } : {}),
       });
       handoffIdRef.current = null;
-      onTransferred(messages.length);
+      if (latestId) onTransferred(latestId);
       onGoSupport();
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : '转接人工支持失败，请稍后重试。');

@@ -28,7 +28,11 @@ import {
 } from '../generation/providers/surplus-route.js';
 import { forwardToUpstream, resolveProviderUpstream } from '../generation/upstream.js';
 import { getPlayerManual } from './manual-store.js';
-import { buildPlayerAssistantSystemPrompt, formatPlayerAssistantPageContext } from './prompt.js';
+import {
+  buildPlayerAssistantSystemPrompt,
+  formatPlayerAssistantPageContext,
+  formatPlayerAssistantSessionTimeline,
+} from './prompt.js';
 
 export class PlayerAssistantError extends Error {
   constructor(readonly status: number) {
@@ -164,7 +168,12 @@ export async function streamPlayerAssistantChat(
   const system = buildPlayerAssistantSystemPrompt(
     manual.systemPromptTemplate,
     manual.ragKnowledgeBase,
-    formatPlayerAssistantPageContext(input.pageContext)
+    formatPlayerAssistantPageContext(input.pageContext),
+    formatPlayerAssistantSessionTimeline({
+      messages: input.messages,
+      earlierHistory: input.earlierHistory,
+      stageDurationMinutes: input.stageDurationMinutes,
+    })
   );
   const messages = [
     { role: 'system', content: system },
