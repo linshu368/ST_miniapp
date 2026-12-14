@@ -914,6 +914,25 @@ tables:
     status: active
     reads: [billing.bio_link_rewards, traffic.invite_relations, traffic.invite_reward_logs]
     note: Grafana 读：北京日 × 当日产出人数与星尘、新绑定人数、3 轮/首付奖励次数、送出畅聊天数、当日实际领取人数与星尘；只授 service_role 与 first_token_metrics_reader
+  analytics.payment_order_ops:
+    nature: D
+    owner: migration:20261214_analytics_payment_ops.sql（视图）
+    status: active
+    reads:
+      [
+        billing.payment_orders,
+        ops.payment_events,
+        app_core.users,
+        app_core.email_identities,
+        auth.users,
+      ]
+    note: Grafana 支付运维看板 st-payment-ops：每笔订单一行，含 origin_surface / tg_id / email、gateway_create_ms、pay_latency_ms；day_cn 为建单北京日。只授 service_role 与 first_token_metrics_reader；含联系方式字段，仅运维反馈用
+  analytics.payment_event_latency:
+    nature: D
+    owner: migration:20261214_analytics_payment_ops.sql（视图）
+    status: active
+    reads: [ops.payment_events, billing.payment_orders, app_core.users]
+    note: Grafana 支付运维：仅 duration_ms 非空的支付事件（建单网关/查单/对账），供耗时走势；只授 service_role 与 first_token_metrics_reader
   analytics.usage_time_buckets:
     nature: D
     owner: migration:20261203_usage_time.sql（视图）

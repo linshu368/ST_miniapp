@@ -74,6 +74,7 @@ export class RechargeUseCase {
       },
     });
     const now = Date.now();
+    const orderStartedAt = now;
     const orderId = createEpayOrderId();
     const row = await this.orders.create({
       id: orderId,
@@ -103,6 +104,8 @@ export class RechargeUseCase {
       outcome: 'succeeded',
       source: 'backend',
       trigger: 'create_order',
+      // 本地预占单耗时（不含上游网关）；网关耗时见 gateway_create。
+      duration_ms: Date.now() - orderStartedAt,
       occurred_at: new Date().toISOString(),
     });
 
