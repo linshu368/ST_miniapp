@@ -40,7 +40,7 @@ vi.mock('../../infrastructure/repositories/MemoryBarRepository.js', () => ({
   },
 }));
 vi.mock('./config.js', () => ({ fetchMemoryBarPrompt: mocks.fetchMemoryBarPrompt }));
-vi.mock('../generation/status-bar-model.js', () => {
+vi.mock('../generation/tasks/status-bar-model.js', () => {
   class StatusModelError extends Error {
     constructor(
       readonly code: string,
@@ -53,7 +53,7 @@ vi.mock('../generation/status-bar-model.js', () => {
 });
 
 const { isMemoryCheckDue, legacyMemoryText, runMemoryCheck } = await import('./update.js');
-const { StatusModelError } = await import('../generation/status-bar-model.js');
+const { StatusModelError } = await import('../generation/tasks/status-bar-model.js');
 
 const SECRET_RECORD = '林晚在楼道里第一次说喜欢你，两人接了吻。';
 const SECRET_REQUEST = '着重记录好墨尘和我的关系';

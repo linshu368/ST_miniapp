@@ -13,7 +13,7 @@ vi.mock('./repository.js', () => ({
   loadFreeZoneStates: mocks.states,
   loadFreeZoneTurnUsage: mocks.usage,
 }));
-vi.mock('../generation/creator-billing.js', () => ({ getCharacterCreatorOwner: vi.fn() }));
+vi.mock('../generation/billing/creator-billing.js', () => ({ getCharacterCreatorOwner: vi.fn() }));
 
 import { resolveCatalogFreeZone, settleFreeZoneSelection } from './selection.js';
 import { getFreeZoneSnapshot, invalidateFreeZoneSnapshot } from './snapshot.js';

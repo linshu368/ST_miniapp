@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('./call-ledger.js', () => ({ insertLlmCall: vi.fn(), recordStreamEnd: vi.fn() }));
+vi.mock('./costs/call-ledger.js', () => ({ insertLlmCall: vi.fn(), recordStreamEnd: vi.fn() }));
 
 const { involvesMinor, planRecovery, recentDialogue, runRecovery, toRecoveryRules } =
   await import('./stream-recovery.js');
-const { insertLlmCall } = await import('./call-ledger.js');
+const { insertLlmCall } = await import('./costs/call-ledger.js');
 const { createRefusalDetector } = await import('./stream-pass.js');
 type Pass = Parameters<typeof planRecovery>[0]['pass'];
 

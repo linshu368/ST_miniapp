@@ -4,7 +4,7 @@
 // → 上游转发与 SSE tap → 终态结算（实扣与落库）。顺序不能换：预留结果决定本轮是否免费，
 // 而定档扣费额又由该结果决定，余额预检再吃这个额度。
 
-import type { CharacterCreator } from './creator-billing.js';
+import type { CharacterCreator } from './billing/creator-billing.js';
 import type {
   FreeZoneLimitSwitch,
   LlmKeySlot,
@@ -18,9 +18,9 @@ import type { FirstTokenAttemptStore, TransportModel } from './first-token-fallb
 import type { LlmBillingSnapshot } from '../../infrastructure/repositories/ConversationHistoryRepository.js';
 import type { SseTapResult } from './upstream.js';
 import type { RequestLogger } from '../../lib/logger.js';
-import type { BalancePrecheck, BillingPlan } from './precheck.js';
-import type { SurplusReasoningResolution } from './surplus-reasoning.js';
-import type { SurplusRoute } from './surplus-route.js';
+import type { BalancePrecheck, BillingPlan } from './billing/precheck.js';
+import type { SurplusReasoningResolution } from './providers/surplus-reasoning.js';
+import type { SurplusRoute } from './providers/surplus-route.js';
 
 /**
  * 生成出口的日志入口。对话链路传请求内的 requestLogger（带 reqId），

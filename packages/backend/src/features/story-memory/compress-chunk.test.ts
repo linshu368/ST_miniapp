@@ -3,7 +3,7 @@ import { extractStoryMemorySections } from '@miniapp/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const compress = vi.hoisted(() => vi.fn());
-vi.mock('../generation/story-memory-compress.js', () => ({
+vi.mock('../generation/tasks/story-memory-compress.js', () => ({
   compressStoryMemory: compress,
   StoryMemoryCompressError: class extends Error {
     constructor(readonly code: string) {
@@ -17,7 +17,7 @@ vi.mock('../conversations/turn-repositories.js', () => ({
 }));
 
 import { compressChunk, runStoryMemoryJob, StoryMemoryJobError } from './compress-job.js';
-import { StoryMemoryCompressError } from '../generation/story-memory-compress.js';
+import { StoryMemoryCompressError } from '../generation/tasks/story-memory-compress.js';
 import type { StoryMemoryRepository } from '../../infrastructure/repositories/StoryMemoryRepository.js';
 import { countChars, memoryTargetChars } from './text.js';
 

@@ -9,7 +9,7 @@
 import type { ImagePlazaTagConfig } from '@miniapp/shared';
 import type { FastifyBaseLogger } from 'fastify';
 import { config } from '../../platform/config.js';
-import { requestImagePlazaTags } from '../generation/image-plaza-tagging.js';
+import { requestImagePlazaTags } from '../generation/tasks/image-plaza-tagging.js';
 
 /** 分享路径同步等待打标的上限；超时先分享，后台续接同一 Promise。 */
 export const IMAGE_PLAZA_TAGGING_WAIT_MS = 1000;

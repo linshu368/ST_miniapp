@@ -30,7 +30,7 @@ export {
   type BalancePrecheck,
   type BillingPlan,
   type BillingSnapshot,
-} from './precheck.js';
+} from './billing/precheck.js';
 
 export {
   CHAT_COMPLETIONS_PATH,
@@ -50,5 +50,5 @@ export {
 } from './prompt-caching.js';
 
 export { execute, prepareGeneration, generationService } from './execute.js';
-export { settleGeneration, type GenerationSettlementEntry } from './settle.js';
-export { startChatHistorySyncJob, stopChatHistorySyncJob } from './sync-job.js';
+export { settleGeneration, type GenerationSettlementEntry } from './billing/settle.js';
+export { startChatHistorySyncJob, stopChatHistorySyncJob } from './billing/sync-job.js';

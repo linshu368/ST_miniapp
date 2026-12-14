@@ -14,8 +14,11 @@ import { resolveCreatorPresets } from '../features/creator/preset-catalog.js';
 import { requireProductAuth } from '../middleware/product-auth.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { createCreatorCoverAsset, getCreatorCoverAsset } from '../features/creator/covers.js';
-import { streamCreatorPolish, polishErrorMessage } from '../features/generation/creator-polish.js';
-import { polishAttemptLogFields } from '../features/generation/creator-polish-race.js';
+import {
+  streamCreatorPolish,
+  polishErrorMessage,
+} from '../features/generation/tasks/creator-polish.js';
+import { polishAttemptLogFields } from '../features/generation/tasks/creator-polish-race.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
