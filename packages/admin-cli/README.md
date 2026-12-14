@@ -136,7 +136,7 @@ pnpm admin status-bar apply --file status-bar-top300.json            # 写进卡
 
 ## 维护：运营平台加功能时同步 CLI
 
-- **新配置项**：在 `packages/admin-client/src/configSchemas.ts` 注册（key、schema、中文名/说明/默认值），并放进 `src/menu.ts` 的 `ADMIN_MENU_GROUPS`。CLI 的 `config` 命令自动支持，不用改 CLI。
+- **新配置项**：在 `packages/admin-client`（`managedConfigs.*.ts`）用 `defineManagedConfig` 登记一处（key、kind、schema、中文名/说明/默认值与 `menu` 分组）。侧栏菜单、后台通用文本/JSON 编辑器与 CLI 的 `config` 命令全部自动支持，不用改 `menu.ts` 或 CLI。
 - **新专用页面 / 新 Admin 接口**：调用代码写在 `admin-client`（网页与 CLI 共用）；在 `src/commands/` 加命令，改生产的命令设 `write: true` 并走 `ctx.confirm`；在 `src/coverage.ts` 登记页面对应的命令；本 README 补一段用法。
 - `coverage.ts` 用类型强制：菜单新增页面却没登记，`pnpm --filter @miniapp/admin-cli typecheck` 会失败。
 

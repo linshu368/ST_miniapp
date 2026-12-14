@@ -427,12 +427,15 @@ describe('GET /api/payment/orders', () => {
 });
 
 describe('GET /api/payment/return', () => {
-  const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: false }), { status: 200 }));
+  const defaultFetchImpl = async (_input: RequestInfo | URL, _init?: RequestInit) =>
+    new Response(JSON.stringify({ ok: false }), { status: 200 });
+  const fetchMock = vi.fn(defaultFetchImpl);
 
   beforeEach(() => {
     // 回跳会解析 Bot username 并查一次平台单据，别让测试打真实网络。
     resetTelegramReturnBotCache();
-    fetchMock.mockClear();
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(defaultFetchImpl);
     vi.stubGlobal('fetch', fetchMock);
   });
 
@@ -482,7 +485,7 @@ describe('GET /api/payment/return', () => {
     }
   });
 
-  it('opens Telegram from the system browser and does not send the website', async () => {
+  it('returns to Telegram with an https deep link and does not use tg://', async () => {
     routeOrders.findById.mockResolvedValueOnce(createOrder({ id: ORDER_ID }));
     fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -505,10 +508,11 @@ describe('GET /api/payment/return', () => {
       expect(response.headers['content-type']).toContain('text/html');
       expect(response.headers.location).toBeUndefined();
       expect(response.body).toContain(
-        `href="tg://resolve?domain=MIJINGAI_bot&amp;appname=app&amp;startapp=payment_return_${ORDER_ID}"`
+        `href="https://t.me/MIJINGAI_bot/app?startapp=payment_return_${ORDER_ID}"`
       );
-      expect(response.body).not.toContain('https://t.me/');
-      expect(response.body).not.toContain('miniapp-frontend');
+      expect(response.body).toContain('openInBrowser');
+      expect(response.body).toContain('openUrlByExtBrowser');
+      expect(response.body).not.toContain('tg://');
       expect(routeOrders.complete).not.toHaveBeenCalled();
     } finally {
       await app.close();

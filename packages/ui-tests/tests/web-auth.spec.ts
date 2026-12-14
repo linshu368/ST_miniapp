@@ -288,7 +288,7 @@ test('@web-auth @surface-policy 策略按身份收敛我的页入群与邀请入
   await page.goto('/auth/login?returnTo=%2Fprofile');
   await codeLogin(page, 'first@example.invalid');
   await expect(page).toHaveURL(/\/profile$/);
-  await expect(page.getByRole('link', { name: /联系客服/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /人工支持/ })).toBeVisible();
   // Web 的 Telegram 登录可能关着，「我的」页不再提示「退出后用 Telegram 登录」。
   await expect(page.getByText(/Telegram/)).toHaveCount(0);
   await expect(page).toHaveTitle('我的 · 秘境');

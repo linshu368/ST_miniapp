@@ -3,22 +3,15 @@
 import { Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import {
-  AlertCircle,
-  ChevronLeft,
-  ChevronRight,
-  Gem,
-  Receipt,
-  Check,
-  MessageCircle,
-  Sparkles,
-} from 'lucide-react';
+import { AlertCircle, ChevronLeft, ChevronRight, Gem, Receipt, Check } from 'lucide-react';
 import { RECHARGE_PAGE_DISPLAY, type CreatePaymentOrderData } from '@miniapp/shared';
 
 import { AlipayIcon, WeChatPayIcon } from '@/components/icons';
 import { VipEntryCard } from '@/components/vip/vip-entry-card';
 import { Button } from '@/components/ui/button';
 import { InsufficientCreditsDialog } from '@/components/payment/insufficient-credits-dialog';
+import { RechargeFaqSection } from '@/components/payment/recharge-faq-section';
+import { TelegramVpnNoticeDialog } from '@/components/payment/telegram-vpn-notice-dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 
 import { cn } from '@/lib/utils';
@@ -44,6 +37,7 @@ import {
 import { feedbackAfterPaint, startAction } from '@/lib/perf/action-tracker';
 import { usePageReady } from '@/lib/perf/page-ready';
 import { useHaptic, useTelegramBackButton } from '@/lib/telegram';
+import { currentClientSurface } from '@/lib/policy/defaults';
 import {
   checkoutButtonLabel,
   resolveCheckoutSelection,
@@ -81,6 +75,7 @@ function RechargePageContent() {
 
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [noticeDismissed, setNoticeDismissed] = useState(false);
+  const [vpnNoticeOpen, setVpnNoticeOpen] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const submitLock = useRef(false);
 
@@ -191,6 +186,16 @@ function RechargePageContent() {
     isError,
     refetch,
   ]);
+
+  const handlePayClick = useCallback(() => {
+    if (!selection?.available || !paymentAvailable || isError || createOrder.isPending) return;
+    if (currentClientSurface() === 'telegram') {
+      impact('light');
+      setVpnNoticeOpen(true);
+      return;
+    }
+    void handleSubmit();
+  }, [selection, paymentAvailable, isError, createOrder.isPending, impact, handleSubmit]);
 
   return (
     <main
@@ -337,56 +342,7 @@ function RechargePageContent() {
           />
         </div>
 
-        <section
-          aria-label="充值说明"
-          className="mt-5 divide-y divide-border dark:divide-white/[0.06] text-[11px] text-muted-foreground dark:text-[#ad9fa0]"
-        >
-          <details className="group">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:focus-visible:ring-[#d7bfa1] [&::-webkit-details-marker]:hidden">
-              星尘和 VIP 有什么区别？
-              <ChevronRight
-                className="size-3.5 shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"
-                aria-hidden
-              />
-            </summary>
-            <p className="pb-4 leading-6">
-              星尘用于对话与生成等功能；VIP
-              提供会员专属权益。充值和开通会员可以搭配使用，本次只购买你选择的星尘套餐。
-            </p>
-          </details>
-          <details className="group">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:focus-visible:ring-[#d7bfa1] [&::-webkit-details-marker]:hidden">
-              付款后，星尘什么时候到账？
-              <ChevronRight
-                className="size-3.5 shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"
-                aria-hidden
-              />
-            </summary>
-            <p className="pb-4 leading-6">
-              {RECHARGE_PAGE_DISPLAY.pendingArrivalHint}
-              。可在右上角「订单」查看进度；如遇到问题，可以联系在线客服。
-            </p>
-          </details>
-        </section>
-        <div className="mt-2 flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px] text-muted-foreground dark:text-[#ad9fa0]">
-          <Link
-            href="/profile/support"
-            className="inline-flex min-h-11 items-center gap-1.5 hover:text-primary dark:hover:text-[#e6d3b8]"
-          >
-            <MessageCircle className="size-3.5" aria-hidden />
-            充值遇到问题？联系客服
-          </Link>
-          {inviteEntryEnabled ? (
-            <button
-              type="button"
-              onClick={goInviteCenter}
-              className="inline-flex min-h-11 items-center gap-1 hover:text-primary dark:hover:text-[#e6d3b8]"
-            >
-              邀请送畅聊
-              <ChevronRight className="size-3" aria-hidden />
-            </button>
-          ) : null}
-        </div>
+        <RechargeFaqSection inviteEntryEnabled={inviteEntryEnabled} onOpenInvite={goInviteCenter} />
       </div>
 
       <footer
@@ -501,7 +457,7 @@ function RechargePageContent() {
             disabled={
               !selection?.available || !paymentAvailable || isError || createOrder.isPending
             }
-            onClick={() => void handleSubmit()}
+            onClick={handlePayClick}
             className="min-h-[52px] w-auto min-w-[145px] max-w-[62%] shrink-0 whitespace-normal rounded-2xl px-5 text-[13px] font-semibold leading-5 text-[#292119] shadow-none transition-colors hover:brightness-105 disabled:bg-secondary disabled:text-muted-foreground dark:disabled:bg-[#393237] dark:disabled:text-[#968a8f] disabled:opacity-100 motion-reduce:transition-none"
             style={{
               backgroundColor:
@@ -523,6 +479,17 @@ function RechargePageContent() {
         open={showInsufficientCreditsNotice}
         notice={data?.insufficient_credits_notice}
         onDismiss={() => setNoticeDismissed(true)}
+      />
+      <TelegramVpnNoticeDialog
+        open={vpnNoticeOpen}
+        paymentType={paymentType}
+        priceCents={selectedPlan?.price_cents}
+        pending={createOrder.isPending}
+        onDismiss={() => setVpnNoticeOpen(false)}
+        onConfirm={() => {
+          setVpnNoticeOpen(false);
+          void handleSubmit();
+        }}
       />
     </main>
   );

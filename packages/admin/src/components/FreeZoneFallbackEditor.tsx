@@ -40,7 +40,7 @@ export function FreeZoneFallbackEditor(props: {
               onChange={(event) => patch({ surplus_model: event.target.value.trim() })}
             />
             <Typography.Text type="secondary">
-              不设折扣底线，原价也照样兜底；不计连续拒单，也没有上下架。
+              原价也照样兜底；不计连续拒单，也没有上下架。
             </Typography.Text>
           </div>
           <div>
@@ -56,6 +56,37 @@ export function FreeZoneFallbackEditor(props: {
             />
             <Typography.Text type="secondary">
               有它的卖家先用它，没有就让 Surplus 自己挑。屏蔽渠道和阿里（dashscope-cn）一律不派。
+            </Typography.Text>
+          </div>
+          <div>
+            <Typography.Text strong>备选供应商</Typography.Text>
+            <Input
+              className="field-full"
+              value={value.backup_provider ?? ''}
+              disabled={props.disabled}
+              placeholder="留空不设"
+              onChange={(event) =>
+                patch({ backup_provider: event.target.value.trim().toLowerCase() || null })
+              }
+            />
+            <Typography.Text type="secondary">
+              排在优先供应商后面；优先那家涨价、够不到折扣底线时由它接。
+            </Typography.Text>
+          </div>
+          <div>
+            <Typography.Text strong>折扣底线（%）</Typography.Text>
+            <InputNumber
+              className="field-full"
+              min={1}
+              max={100}
+              precision={0}
+              value={value.min_discount_pct}
+              disabled={props.disabled}
+              placeholder="留空不限"
+              onChange={(next) => patch({ min_discount_pct: (next as number | null) ?? null })}
+            />
+            <Typography.Text type="secondary">
+              低于这个折扣的卖家先不用；没有达标的卖家时去掉底线再发一次，仍会兜底。记忆栏首发和状态栏、写卡助手的兜底也按它。
             </Typography.Text>
           </div>
           <div>

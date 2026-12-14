@@ -19,7 +19,7 @@ import {
   type ChatTurnOutcome,
 } from '../../lib/engineering-observability.js';
 import { isUnroutableStatus } from '../free-zone/unroutable-guard.js';
-import type { StreamEnd } from './call-ledger.js';
+import type { StreamEnd } from './costs/call-ledger.js';
 import type { SettledCall } from './first-token-fallback.js';
 import type { RecoveryCallEnd } from './stream-recovery.js';
 import { readChatRecoveryConfig } from './chat-recovery-config.js';

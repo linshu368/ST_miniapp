@@ -66,7 +66,7 @@
 
 - 包管理器：`pnpm`；运行时：Node.js `>=22`。
 - TypeScript 严格模式；不要添加 `any`。
-- 运行时代码单文件不超过 500 行、单函数不超过 120 行（`pnpm lint:complexity`，CI 阻断新增超标）。改到基线里的超长文件/函数时顺手拆小，不要继续往里追加；拆小后运行 `node scripts/complexity-budget.mjs update` 收紧基线。定期复盘用 `pnpm complexity:report`。
+- 运行时代码单文件不超过 500 行、单函数不超过 120 行（`pnpm lint:complexity`，CI 阻断新增超标以及存量超标继续变长）。改到基线里的超长文件/函数时顺手拆小，不要继续往里追加；拆小后运行 `node scripts/complexity-budget.mjs update` 收紧基线。定期复盘用 `pnpm complexity:report`。
 - 外部数据契约必须在 `packages/shared/src/api/*` 中定义，然后才能被后端处理器或前端使用者使用。
 - `frontend`、`backend` 和 `admin` 之间不能互相导入；跨应用调用使用 HTTP。
 - 前端/管理端代码不能直接使用数据库行类型。
@@ -109,7 +109,7 @@
 - 写命令不带 `--yes` 只返回 `confirmation_required` 和差异。**生产写操作必须先把差异给用户看，得到用户在对话里的明确同意后才带 `--yes`**；一次同意只对应这一次改动。
 - 登录免密：`pnpm -s admin login --email <白名单邮箱> --name <操作人> --json`（白名单在后端 `ADMIN_CLI_ALLOWED_EMAILS`）。遇到 `auth_required` 可直接重新登录；`setup_required` 需用户提供后端地址与 anon key。
 - 遇到 `draft_exists`（别人有未发布草稿）、`conflict`（线上已变化）先告诉用户，不要自行加 `--replace-draft` 或重试。
-- **运营平台加功能时同步 CLI**：新增/修改 managed config 只需按现有方式在 `packages/admin-client`（`configSchemas.ts` 注册表 + `menu.ts` 的 `ADMIN_MENU_GROUPS`）登记，CLI 自动支持；新增专用页面或新的 Admin RPC / `/api/admin/*` 接口时，调用代码放 `admin-client`，在 `packages/admin-cli/src/commands/` 补对应命令（写操作必须走 `ctx.confirm`），在 `packages/admin-cli/src/coverage.ts` 登记，并更新 `packages/admin-cli/README.md`。漏登记会让 admin-cli 的 typecheck/测试失败。
+- **运营平台加功能时同步 CLI**：新增/修改 managed config 只需在 `packages/admin-client` 用 `defineManagedConfig` 登记一处（schema、元数据、侧栏菜单自动派生，Admin 通用文本/JSON 编辑器与 CLI 自动支持；仅需专门可视化界面时才在 `admin` 的 `CUSTOM_CONFIG_EDITORS` 登记）；新增专用页面或新的 Admin RPC / `/api/admin/*` 接口时，调用代码放 `admin-client`，在 `packages/admin-cli/src/commands/` 补对应命令（写操作必须走 `ctx.confirm`），在 `packages/admin-cli/src/coverage.ts` 登记，并更新 `packages/admin-cli/README.md`。漏登记会让 admin-cli 的 typecheck/测试失败。
 
 ### 6. 验证与提交
 

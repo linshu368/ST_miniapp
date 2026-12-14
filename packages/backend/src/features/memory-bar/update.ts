@@ -33,7 +33,7 @@ import {
   callStatusModel,
   StatusModelError,
   type StatusModelChannel,
-} from '../generation/status-bar-model.js';
+} from '../generation/tasks/status-bar-model.js';
 import { statusRepo } from '../status-bar/template.js';
 import {
   modelErrorFields,

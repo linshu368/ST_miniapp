@@ -13,7 +13,7 @@ import {
   describeCreatorStatusBarItem,
   editCreatorStatusBar,
   generateCreatorStatusBar,
-} from '../generation/creator-status-bar.js';
+} from '../generation/tasks/creator-status-bar.js';
 import { draftFromCard } from './admin.js';
 import { resolveEffectiveStatusBar, StatusBarError } from './template.js';
 

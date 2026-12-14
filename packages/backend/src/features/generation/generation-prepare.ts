@@ -5,11 +5,11 @@ import {
   getProviderRoutingConfig,
 } from '../../platform/provider-routing.js';
 import { readVipStrategy } from '../../platform/vip-strategy.js';
-import { getCharacterCreator, isCreatorSelfDiscount } from './creator-billing.js';
-import { resolveBillingPlan, checkWalletBalance } from './precheck.js';
+import { getCharacterCreator, isCreatorSelfDiscount } from './billing/creator-billing.js';
+import { resolveBillingPlan, checkWalletBalance } from './billing/precheck.js';
 import type { ResolvedModel, GenerationLogger, GenerationPreparation } from './types.js';
-import { getSurplusReasoningParameters } from './surplus-reasoning.js';
-import { catalogSurplusRoute } from './surplus-route.js';
+import { getSurplusReasoningParameters } from './providers/surplus-reasoning.js';
+import { catalogSurplusRoute } from './providers/surplus-route.js';
 import { resolveSurplusRoutingRule } from '@miniapp/shared';
 import { readChatRecoveryConfig } from './chat-recovery-config.js';
 

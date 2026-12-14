@@ -32,7 +32,7 @@ vi.mock('../features/character-wishes/repository.js', () => ({
     linkResponse = mocks.linkWish;
   },
 }));
-vi.mock('../features/generation/creator-review.js', () => ({
+vi.mock('../features/generation/tasks/creator-review.js', () => ({
   reviewCreatorCharacter: mocks.review,
   testCreatorCharacterReview: mocks.testReview,
 }));

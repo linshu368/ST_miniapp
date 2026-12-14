@@ -12,10 +12,10 @@ import {
   PaymentAlertMonitor,
   PaymentAlertMonitorRepository,
 } from '../features/payment/usecases/PaymentAlertMonitor.js';
-import { VeniceBalanceMonitor } from '../features/generation/venice-balance-alerts.js';
-import { SurplusBalanceMonitor } from '../features/generation/surplus-balance-alerts.js';
-import { RelayBalanceMonitor } from '../features/generation/relay-balance-alerts.js';
-import { runProviderBalanceMonitorRound } from '../features/generation/provider-balance-monitor-round.js';
+import { VeniceBalanceMonitor } from '../features/generation/alerts/venice-balance-alerts.js';
+import { SurplusBalanceMonitor } from '../features/generation/alerts/surplus-balance-alerts.js';
+import { RelayBalanceMonitor } from '../features/generation/alerts/relay-balance-alerts.js';
+import { runProviderBalanceMonitorRound } from '../features/generation/alerts/provider-balance-monitor-round.js';
 import {
   observeBackgroundRun,
   startStandaloneObservability,

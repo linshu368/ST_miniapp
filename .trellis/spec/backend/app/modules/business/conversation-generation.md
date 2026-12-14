@@ -93,7 +93,7 @@ Feed/config 始终返回图片与视频共用的启用标签目录及分组元�
 
 1. **范围**：视频分支整合上游 repository 拆分、集中日志和 `admin-client` 迁移；不改变数据库、计费协议或远程发布状态。
 2. **入口**：`ImagePlazaRepository` 保留原公开方法，feed、作品签名、会话 hydration 分别位于 `repository-feed.ts`、`repository-work.ts`、`repository-conversation.ts`；视频 worker 写操作由 `video-worker-repository.ts` 承接。路由按 `image-plaza-feed.ts`、`video-plaza.ts` 分组，仍在原 plugin 上注册。
-3. **契约**：图片与视频共用会话和作品投影；读取会话必须同时保留 `video_attempt` 和视频快照。视频目录在 `admin-client/configSchemas.ts` 与 `menu.ts` 同时登记，网页和 CLI 共用。保留上游首次分享记录读取与自动打标恒开启行为，不恢复已退役开关或 PostHog。
+3. **契约**：图片与视频共用会话和作品投影；读取会话必须同时保留 `video_attempt` 和视频快照。视频目录在 `admin-client` 用 `defineManagedConfig` 单点登记，网页和 CLI 共用。保留上游首次分享记录读取与自动打标恒开启行为，不恢复已退役开关或 PostHog。
 4. **失败矩阵**：并发超限保持 429；报价失效、越权参考图、幂等冲突和 queue 未知结果沿用原协议；原始数据库错误保留 cause。视频纯文本模型禁用参考图按钮，图片模式仍允许点击查看不支持提示，不能因复用选择组件互相覆盖。
 5. **正反场景**：正常为图片产物映射首帧后进入视频创作、切模型后保留参考图并按能力禁用；旧视频表不存在时图片会话仍可读取。错误为仅选择上游图片 mapper，导致视频快照或任务丢失。
 6. **验证**：复用 shared 契约、Backend 影像与观测、Frontend、Admin、CLI 与 UI fixture 测试；全仓 typecheck、日志/复杂度门禁及构建。`@image` 和封面回流覆盖模拟链路；真实供应商、账务、Telegram 下载和双端 P95 另验，不由本地成功推定。

@@ -10,7 +10,7 @@ import {
 } from 'antd';
 import type { FreeZoneCandidate } from '@miniapp/shared';
 import { deriveCandidateId, EMPTY_FREE_ZONE_CANDIDATE } from '../lib/freeZoneForm';
-import { turnLimitPlaceholder } from './FreeZoneCandidateInputs';
+import { NON_VIP_TURN_LIMIT_PLACEHOLDER, turnLimitPlaceholder } from './FreeZoneCandidateInputs';
 
 const MAX_CANDIDATES = 50;
 
@@ -26,6 +26,7 @@ type TextField = Exclude<
   | 'parallel_requests'
   | 'min_discount_pct'
   | 'turns_per_24h'
+  | 'non_vip_turns_per_24h'
   | 'route_objective'
   | 'preferred_provider'
 >;
@@ -63,7 +64,7 @@ interface Row {
 
 type Patch = (index: number, change: Partial<FreeZoneCandidate>) => void;
 
-/** 对标档位、折扣底线、并发、每天上限：不是文本的几列。 */
+/** 对标档位、折扣底线、并发、每天上限、非VIP每天上限：不是文本的几列。 */
 function settingColumns(
   patch: Patch,
   defaultTurnLimit: number | null,
@@ -153,6 +154,24 @@ function settingColumns(
           value={row.candidate.turns_per_24h ?? null}
           disabled={disabled}
           onChange={(value) => patch(row.index, { turns_per_24h: value ?? null })}
+        />
+      ),
+    },
+    {
+      title: '非VIP每天上限',
+      key: 'non_vip_turns_per_24h',
+      width: 110,
+      render: (_: unknown, row: Row) => (
+        <InputNumber
+          className="field-full"
+          min={1}
+          max={5000}
+          precision={0}
+          placeholder={NON_VIP_TURN_LIMIT_PLACEHOLDER}
+          // 旧配置里没有这一项：空着 = 同每天上限
+          value={row.candidate.non_vip_turns_per_24h ?? null}
+          disabled={disabled}
+          onChange={(value) => patch(row.index, { non_vip_turns_per_24h: value ?? null })}
         />
       ),
     },
@@ -249,7 +268,7 @@ export function FreeZoneCandidatesEditor(props: {
         折扣底线：空着用统一底线，填了就按这个模型自己的（原价本来就低的模型可以放宽）。
         并发：在架时每轮同时发几路请求（1–3），先出字的胜出、其余取消，都没在「启动兜底等待」内出字就和兜底一起竞争；兜底率高的模型可以调到
         2–3，每多一路多花一份 Surplus 费用。每天上限：每人每天最多几轮（北京时间 12
-        点清零），空着用「用量上限」里的全局值。
+        点清零），空着用「用量上限」里的全局值。非VIP每天上限：会员没生效的用户每人每天最多几轮，空着同每天上限。
       </Typography.Text>
       <Table<Row>
         size="small"

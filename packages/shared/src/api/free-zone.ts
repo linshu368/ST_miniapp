@@ -66,6 +66,11 @@ export const FreeZoneCandidateSchema = z.object({
   /** 这个模型每人每天最多几轮；留空用全局上限（usage_limit.turns_per_24h） */
   turns_per_24h: FreeZoneTurnLimitSchema.default(null),
   /**
+   * 非会员（会员没生效：新人试用、进群福利、福利期进来的都算）每人每天最多几轮；
+   * 留空同 turns_per_24h 的规则。会员按 turns_per_24h。
+   */
+  non_vip_turns_per_24h: FreeZoneTurnLimitSchema.default(null),
+  /**
    * 首发怎么挑卖家：留空 = 便宜的先上（比最便宜的合格报价贵 20% 以内按首字快慢排）；
    * reliability = 同一价格带里按近期成功率排。价格上限都是折扣底线。
    */
@@ -112,7 +117,8 @@ export const SURPLUS_ALWAYS_BLOCKED_PROVIDERS: readonly string[] = ['dashscope-c
 
 /**
  * 畅聊专用兜底（只用于畅聊轮次的首字兜底和出字后擦掉重写；付费档位的兜底在模型目录）。
- * 和畅聊候选不同：不设折扣底线，原价也照样兜底；不计连续拒单、没有上下架状态。
+ * 和畅聊候选不同：默认不设折扣底线，原价也照样兜底；不计连续拒单、没有上下架状态。
+ * 设了底线也不会因此兜不住：凑不到达标的卖家就去掉底线、便宜的先上，再发一次。
  */
 export const FreeZoneFallbackSchema = z.object({
   /** Surplus 的标准模型名 */
@@ -130,6 +136,15 @@ export const FreeZoneFallbackSchema = z.object({
     .regex(/^[a-z0-9][a-z0-9._-]{0,63}$/, '供应商名只能是小写字母、数字和 . _ -')
     .nullable()
     .default('mistral'),
+  /** 备选的供应商：排在优先的后面，优先那家涨价够不到底线时由它接；同样只排序、不限定 */
+  backup_provider: z
+    .string()
+    .trim()
+    .regex(/^[a-z0-9][a-z0-9._-]{0,63}$/, '供应商名只能是小写字母、数字和 . _ -')
+    .nullable()
+    .default(null),
+  /** 折扣底线（%，X-Min-Discount）；留空不限。够不到时去掉底线再发一次，不会让用户失败 */
+  min_discount_pct: z.number().int().min(1).max(100).nullable().default(null),
   route_objective: SurplusRouteObjectiveSchema.default('latency'),
   /** 价格带：比最便宜的报价贵多少百分比以内都按路由目标排（服务端会截断）；超出的排在后面、失败时仍可轮到 */
   price_tolerance_pct: z.number().int().min(0).max(10_000).default(1000),
@@ -247,12 +262,20 @@ export function freeZoneDiscountFloor(
   return candidate?.min_discount_pct ?? screening.min_discount_pct;
 }
 
-/** 这个免费模型每人每天的上限：模型自己设了用它，否则用全局；null 表示不限。 */
+/**
+ * 这个免费模型对这个用户每人每天的上限；null 表示不限。
+ * 非会员先看模型的非会员上限；其余（以及非会员上限留空时）模型自己设了用它，否则用全局。
+ */
 export function freeZoneTurnLimit(
   config: { usage_limit?: { turns_per_24h?: number | null } },
-  model: { turns_per_24h?: number | null } | null | undefined
+  model:
+    | { turns_per_24h?: number | null; non_vip_turns_per_24h?: number | null }
+    | null
+    | undefined,
+  viewer: { vipActive: boolean }
 ): number | null {
-  return model?.turns_per_24h ?? config.usage_limit?.turns_per_24h ?? null;
+  const nonVip = viewer.vipActive ? null : model?.non_vip_turns_per_24h;
+  return nonVip ?? model?.turns_per_24h ?? config.usage_limit?.turns_per_24h ?? null;
 }
 
 const WEEKDAY_LABELS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];

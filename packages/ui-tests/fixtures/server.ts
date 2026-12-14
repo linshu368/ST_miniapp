@@ -10,6 +10,7 @@ import { createGrowthPromptFixture } from './growth-prompts.js';
 import { createMessageCenterFixture } from './message-center.js';
 import { createNovelFixture, NOVEL_LOCKED, NOVEL_NOT_FOUND } from './novels.js';
 import { createChatToolsFixture } from './chat-tools.js';
+import { createPlayerAssistantFixture } from './player-assistant.js';
 import { handleCustomReplyStyles } from './custom-reply-styles.js';
 import { createMemoryPanelFixture, MemoryPanelFailure } from './memory-panel.js';
 import {
@@ -82,7 +83,6 @@ import {
   type ImagePlazaAttempt,
   type VideoPlazaAttempt,
   type VideoPlazaQuoteRequest,
-  type GetSupportConversationData,
 } from '@miniapp/shared';
 import {
   IDS,
@@ -300,6 +300,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
   const novels = createNovelFixture();
   const memoryPanel = createMemoryPanelFixture();
   const chatTools = createChatToolsFixture();
+  const playerAssistant = createPlayerAssistantFixture();
   const creatorTest = createCreatorTestFixture();
   // 试聊会话照常放在 data.sessions / data.messages 里，发消息、删消息走已有会话接口
   const creatorTestContext = () => ({
@@ -518,6 +519,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
     novels.reset(next);
     memoryPanel.reset(next);
     chatTools.reset();
+    playerAssistant.reset();
     previewGuest.reset();
     messageLikeFailureDelivered = false;
     messageEditFailureDelivered = false;
@@ -1040,6 +1042,9 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         ok(res, toolsResult);
         return;
       }
+      if (await playerAssistant.handleHttp(method, path, url, body, res)) {
+        return;
+      }
       const growthResult = growthPrompts.handle(method, path, body, scenario);
       if (growthResult !== undefined) {
         ok(res, growthResult);
@@ -1092,10 +1097,6 @@ export function createPreviewServer(apiPort: number, appPort: number) {
       }
       if (path === '/api/support/unread' && method === 'GET') {
         ok(res, { has_unread: false });
-        return;
-      }
-      if (path === '/api/support/conversation' && method === 'GET') {
-        ok(res, { conversation: null } satisfies GetSupportConversationData);
         return;
       }
       if (path === '/api/invite/entry-status' && method === 'GET') {

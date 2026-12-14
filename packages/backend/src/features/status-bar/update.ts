@@ -26,7 +26,7 @@ import {
   callStatusModel,
   StatusModelError,
   type StatusModelChannel,
-} from '../generation/status-bar-model.js';
+} from '../generation/tasks/status-bar-model.js';
 import { resolveEffectiveStatusBar, statusRepo, StatusBarError } from './template.js';
 import {
   modelErrorFields,

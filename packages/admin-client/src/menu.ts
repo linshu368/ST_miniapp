@@ -1,24 +1,15 @@
 import {
-  BIO_LINK_CONFIG_KEY,
-  CREATOR_ASSISTANT_PROMPT_KEY,
-  CREATOR_REVIEW_PROMPT_KEY,
-  DRIVE_MODE_OPTIONS_KEY,
-  NARRATIVE_PERSON_CONFIG_KEY,
-  FREE_ZONE_CONFIG_KEY,
-  MEMORY_BAR_PROMPT_KEY,
-  STATUS_MEMORY_MODEL_CONFIG_KEY,
-  CHAT_RECOVERY_CONFIG_KEY,
-  NOVEL_FEED_CONFIG_KEY,
-  NOVEL_PAYWALL_CONFIG_KEY,
-  STORY_MEMORY_CONFIG_KEY,
-  STORY_MEMORY_PROMPT_KEY,
-  VIP_STRATEGY_CONFIG_KEYS,
-} from '@miniapp/shared';
-import type { ManagedConfigKey } from './configSchemas';
+  MANAGED_CONFIG_DEFINITIONS,
+  type AdminMenuGroupId,
+  type AdminMenuViewId,
+  type ManagedConfigKey,
+} from './configSchemas';
+
+export type { AdminMenuGroupId, AdminMenuViewId };
 
 /**
  * 运营平台菜单分组。网页侧栏和 CLI 的 `config list` 共用这一份，保证两边说的“在哪一组”一致。
- * 页面内容不在这里定义；这里只描述菜单结构和每个入口管理哪些 managed config。
+ * 单配置入口与多配置视图的 `configKeys` 均由 `MANAGED_CONFIG_DEFINITIONS` 单点派生。
  */
 
 export const INVITE_PROGRAM_CONFIG_KEYS = [
@@ -43,17 +34,6 @@ export const PLATFORM_INSTRUCTION_CONFIG_KEYS = [
 ] as const satisfies readonly ManagedConfigKey[];
 export type PlatformInstructionConfigKey = (typeof PLATFORM_INSTRUCTION_CONFIG_KEYS)[number];
 
-/** 不是“单个配置一页”的专用页面。 */
-export type AdminMenuViewId =
-  | 'fallback_config'
-  | 'platform_instructions'
-  | 'reply_style_options'
-  | 'text_postprocess'
-  | 'vip_strategy'
-  | 'invite_program'
-  | 'announcements'
-  | 'image_plaza';
-
 export type AdminMenuItem =
   /** 通用配置页：一个 key 一页，名称默认取配置注册表的中文名。 */
   | { kind: 'config'; key: ManagedConfigKey; label?: string }
@@ -66,111 +46,121 @@ export type AdminMenuItem =
     };
 
 export interface AdminMenuGroup {
-  id: string;
+  id: AdminMenuGroupId;
   label: string;
   items: readonly AdminMenuItem[];
 }
 
-export const ADMIN_MENU_GROUPS: readonly AdminMenuGroup[] = [
+const MENU_GROUP_HEADERS: ReadonlyArray<{ id: AdminMenuGroupId; label: string }> = [
+  { id: 'models', label: '模型与计费' },
+  { id: 'dialogue', label: '对话与回复' },
+  { id: 'characters', label: '角色与大厅' },
+  { id: 'monetization', label: '充值与会员' },
+  { id: 'growth', label: '用户增长' },
+  { id: 'image', label: '图片' },
+];
+
+const DEDICATED_VIEW_LABELS: Record<AdminMenuViewId, string> = {
+  fallback_config: '兜底配置',
+  platform_instructions: '主体与模块规则',
+  reply_style_options: '回复风格',
+  text_postprocess: '回复富文本规则',
+  vip_strategy: 'VIP 策略',
+  invite_program: '裂变邀请管理',
+  announcements: '公告管理',
+  image_plaza: '图片广场',
+};
+
+/** 不独占新 key、或无 managed config 的独立页面在分组内的锚点位置。 */
+const ANCHORED_VIEWS: ReadonlyArray<{
+  group: AdminMenuGroupId;
+  afterKey?: ManagedConfigKey;
+  item: Extract<AdminMenuItem, { kind: 'view' }>;
+}> = [
   {
-    id: 'models',
-    label: '模型与计费',
-    items: [
-      { kind: 'config', key: 'llm_model_catalog' },
-      {
-        kind: 'view',
-        view: 'fallback_config',
-        label: '兜底配置',
-        configKeys: ['llm_model_catalog'],
-      },
-      { kind: 'config', key: CHAT_RECOVERY_CONFIG_KEY, label: '出字后兜底' },
-      { kind: 'config', key: 'llm_provider_routing_config' },
-      { kind: 'config', key: 'llm_relay_provider_config' },
-      { kind: 'config', key: 'llm_pricing_config' },
-      { kind: 'config', key: FREE_ZONE_CONFIG_KEY, label: '畅聊（免费模型）' },
-    ],
+    group: 'models',
+    afterKey: 'llm_model_catalog',
+    item: {
+      kind: 'view',
+      view: 'fallback_config',
+      label: DEDICATED_VIEW_LABELS.fallback_config,
+      configKeys: ['llm_model_catalog'],
+    },
   },
   {
-    id: 'dialogue',
-    label: '对话与回复',
-    items: [
-      {
-        kind: 'view',
-        view: 'platform_instructions',
-        label: '主体与模块规则',
-        configKeys: PLATFORM_INSTRUCTION_CONFIG_KEYS,
-      },
-      {
-        kind: 'view',
-        view: 'reply_style_options',
-        label: '回复风格',
-        configKeys: ['reply_style_options'],
-      },
-      { kind: 'config', key: DRIVE_MODE_OPTIONS_KEY, label: '剧情模式' },
-      { kind: 'config', key: NARRATIVE_PERSON_CONFIG_KEY, label: '叙述人称' },
-      { kind: 'config', key: 'pref_word_count_tiers' },
-      { kind: 'view', view: 'text_postprocess', label: '回复富文本规则', configKeys: [] },
-      { kind: 'config', key: STORY_MEMORY_CONFIG_KEY, label: '长期记忆参数' },
-      { kind: 'config', key: STORY_MEMORY_PROMPT_KEY, label: '长期记忆 prompt' },
-      { kind: 'config', key: MEMORY_BAR_PROMPT_KEY, label: '记忆栏 prompt' },
-      { kind: 'config', key: STATUS_MEMORY_MODEL_CONFIG_KEY, label: '状态栏/记忆栏模型' },
-    ],
+    group: 'dialogue',
+    afterKey: 'pref_word_count_tiers',
+    item: {
+      kind: 'view',
+      view: 'text_postprocess',
+      label: DEDICATED_VIEW_LABELS.text_postprocess,
+      configKeys: [],
+    },
   },
   {
-    id: 'characters',
-    label: '角色与大厅',
-    items: [
-      { kind: 'config', key: CREATOR_REVIEW_PROMPT_KEY, label: '角色卡审核' },
-      { kind: 'config', key: CREATOR_ASSISTANT_PROMPT_KEY, label: '写卡助手 prompt' },
-      { kind: 'config', key: 'lobby_ranking_params' },
-      { kind: 'config', key: NOVEL_FEED_CONFIG_KEY, label: '小说推荐' },
-      { kind: 'config', key: NOVEL_PAYWALL_CONFIG_KEY, label: '小说付费' },
-    ],
-  },
-  {
-    id: 'monetization',
-    label: '充值与会员',
-    items: [
-      { kind: 'config', key: 'miniapp_payment_plans' },
-      {
-        kind: 'view',
-        view: 'vip_strategy',
-        label: 'VIP 策略',
-        configKeys: VIP_STRATEGY_CONFIG_KEYS,
-      },
-    ],
-  },
-  {
-    id: 'growth',
-    label: '用户增长',
-    items: [
-      { kind: 'config', key: 'miniapp_new_user_signup_bonus_credits' },
-      { kind: 'config', key: 'miniapp_checkin_new_user_credits' },
-      { kind: 'config', key: 'miniapp_checkin_veteran_credits' },
-      { kind: 'config', key: 'growth_experiments' },
-      {
-        kind: 'view',
-        view: 'invite_program',
-        label: '裂变邀请管理',
-        configKeys: INVITE_PROGRAM_CONFIG_KEYS,
-      },
-      { kind: 'config', key: BIO_LINK_CONFIG_KEY, label: '简介挂链接' },
-      { kind: 'view', view: 'announcements', label: '公告管理', configKeys: [] },
-    ],
-  },
-  {
-    id: 'image',
-    label: '图片',
-    items: [
-      {
-        kind: 'view',
-        view: 'image_plaza',
-        label: '图片广场',
-        configKeys: IMAGE_PLAZA_CONFIG_KEYS,
-      },
-    ],
+    group: 'growth',
+    item: {
+      kind: 'view',
+      view: 'announcements',
+      label: DEDICATED_VIEW_LABELS.announcements,
+      configKeys: [],
+    },
   },
 ];
+
+function buildAdminMenuGroups(): readonly AdminMenuGroup[] {
+  const keysByView = new Map<AdminMenuViewId, ManagedConfigKey[]>();
+  for (const def of MANAGED_CONFIG_DEFINITIONS) {
+    if ('view' in def.menu) {
+      const list = keysByView.get(def.menu.view) ?? [];
+      list.push(def.key);
+      keysByView.set(def.menu.view, list);
+    }
+  }
+
+  return MENU_GROUP_HEADERS.map(({ id, label }) => {
+    const items: AdminMenuItem[] = [];
+    const emittedViews = new Set<AdminMenuViewId>();
+
+    for (const def of MANAGED_CONFIG_DEFINITIONS) {
+      if (def.menu.group !== id) continue;
+
+      if ('view' in def.menu) {
+        if (!emittedViews.has(def.menu.view)) {
+          emittedViews.add(def.menu.view);
+          items.push({
+            kind: 'view',
+            view: def.menu.view,
+            label: DEDICATED_VIEW_LABELS[def.menu.view],
+            configKeys: keysByView.get(def.menu.view) ?? [],
+          });
+        }
+      } else {
+        items.push(
+          def.menu.label !== undefined
+            ? { kind: 'config', key: def.key, label: def.menu.label }
+            : { kind: 'config', key: def.key }
+        );
+      }
+
+      for (const anchored of ANCHORED_VIEWS) {
+        if (anchored.group === id && anchored.afterKey === def.key) {
+          items.push(anchored.item);
+        }
+      }
+    }
+
+    for (const anchored of ANCHORED_VIEWS) {
+      if (anchored.group === id && anchored.afterKey === undefined) {
+        items.push(anchored.item);
+      }
+    }
+
+    return { id, label, items };
+  });
+}
+
+export const ADMIN_MENU_GROUPS: readonly AdminMenuGroup[] = buildAdminMenuGroups();
 
 export interface ConfigMenuLocation {
   groupId: string;

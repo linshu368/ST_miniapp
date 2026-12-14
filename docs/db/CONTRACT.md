@@ -203,14 +203,13 @@ jsonb 只允许三种用途，列名必须体现用途：
 - 一个功能一个对象型 key，命名 `<feature>_config`，参照 `free_zone_config`。功能的新参数加进这个对象，不另开散装 key。
 - 某个功能已经有散装 key，要给它加参数时，先把散装 key 合并成 `<feature>_config` 再加。
 - 只有 `platform/runtime-config.ts` 能读 `runtime_config`。
-- **运营托管 key 的做法**：
-  1. `INSERT INTO admin.managed_config_keys` 登记；
-  2. 在 `admin.validate_managed_config_value`（单层 `CASE p_config_key` 分发）里用 `CREATE OR REPLACE` 原地加一个 `WHEN` 分支。校验超过十几行就拆成具名函数 `admin.validate_<key>(...)`，分支里一句 `PERFORM`；
-  3. 在 `packages/admin-client` 注册 schema 和菜单（CLI 自动支持）。
+- **运营托管 key 的做法（只需两处登记）**：
+  1. 数据库迁移：在 `admin.managed_config_keys` 插一行，写明 `value_kind`（`'json'` 或 `'text'`）、`max_text_chars`（仅文本 key 按需填 UTF-16 字符上限）和 `validator`（如 `'admin.validate_<key>(jsonb,text)'`，纯文本限长或只需通用形状校验时填 `NULL`）。需要深校验时在同一迁移建 `admin.validate_<key>(p_value jsonb, p_text_value text)`（`SET search_path TO 'pg_catalog'` 并 `REVOKE ALL FROM PUBLIC`），**不要修改 `admin.validate_managed_config_value`**；
+  2. 前端与 CLI：在 `packages/admin-client` 用 `defineManagedConfig` 登记一处（key、kind、schema、中文名/说明、默认值与菜单归属），key 列表、schema 字典、侧栏菜单、CLI `config` 命令及后台通用文本/JSON（带实时 Zod 校验）编辑器全部自动生效；只有需要专门交互界面的 key 才在 `packages/admin/src/components/configEditorRegistry.tsx` 的 `CUSTOM_CONFIG_EDITORS` 登记组件。
 - **功能下线**：在同一个 PR 退役 key，具体是：
-  - 登记表 `retired_at` 设为当前时间（发布历史仍可引用）；
+  - 登记表 `retired_at` 设为当前时间，并将 `value_kind`、`max_text_chars`、`validator` 置 `NULL`（发布历史仍可引用）；
   - 删除 `runtime_config` 行；
-  - admin-client 注册表和 CLI coverage 同步改。
+  - 从 `admin-client` 的 `defineManagedConfig` 列表（及 `CUSTOM_CONFIG_EDITORS` 如有）移除。
 
 ### 3.5 数据库函数、视图、触发器
 

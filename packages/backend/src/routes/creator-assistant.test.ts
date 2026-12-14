@@ -143,4 +143,47 @@ describe('creatorAssistantRoutes', () => {
       { type: 'done' },
     ]);
   });
+
+  it('allows up to 20 rounds (40 messages) and rejects 41 messages', async () => {
+    const buildHistory = (count: number) =>
+      Array.from({ length: count }, (_, idx) => ({
+        role: idx === count - 1 || idx % 2 === 0 ? ('user' as const) : ('assistant' as const),
+        content: `msg-${idx + 1}`,
+      }));
+
+    const tooMany = await app.inject({
+      method: 'POST',
+      url: '/api/creator/assistant/chat',
+      payload: { messages: buildHistory(41) },
+    });
+    expect(tooMany.statusCode).toBe(400);
+
+    mocks.streamCreatorAssistantChat.mockImplementationOnce(
+      async (
+        _input: unknown,
+        _signal: AbortSignal,
+        onEvent: (event: { type: string; text?: string }) => void
+      ) => {
+        onEvent({ type: 'delta', text: 'ok' });
+        onEvent({ type: 'done' });
+        return {
+          completed: true,
+          characters: 2,
+          winner: 'primary',
+          trigger: null,
+          primaryModel: 'deepseek-v4.1-flash-1017',
+          fallbackModel: 'deepseek-v4.1-flash-1017',
+          promptSource: 'manual_fallback',
+          promptVersion: null,
+        };
+      }
+    );
+
+    const atLimit = await app.inject({
+      method: 'POST',
+      url: '/api/creator/assistant/chat',
+      payload: { messages: buildHistory(40) },
+    });
+    expect(atLimit.statusCode).toBe(200);
+  });
 });

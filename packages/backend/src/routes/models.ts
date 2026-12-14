@@ -29,7 +29,7 @@ import { VipStatusService } from '../features/vip/vip-status.js';
 import {
   getCharacterCreator,
   isCreatorSelfDiscount,
-} from '../features/generation/creator-billing.js';
+} from '../features/generation/billing/creator-billing.js';
 import { canUseCharacter } from '../features/creator/access.js';
 import {
   createAccessFactsLoader,
@@ -47,7 +47,7 @@ import {
   quoteAcceptedTextUsage,
   resolveTextModelSelection,
   type TextWalletDenial,
-} from '../features/generation/text-billing.js';
+} from '../features/generation/billing/text-billing.js';
 
 export default async function modelsRoutes(app: FastifyInstance) {
   const settings = new MiniappUserSettingsRepository();
@@ -197,7 +197,7 @@ function registerModelCatalog(app: FastifyInstance, deps: ModelDeps) {
         createdAt: dbUser.created_at,
         vipValidUntil: entitlement.valid_until,
       }),
-      loadUsage: createFreeZoneUsageLoader(dbUser.id),
+      loadUsage: createFreeZoneUsageLoader(dbUser.id, { vipActive: entitlement.active }),
     });
     const selection = resolveTextModelSelection({
       catalog: snapshot.catalog,
@@ -308,6 +308,9 @@ function registerModelSelection(
           return reply.status(404).send(fail('CHARACTER_NOT_FOUND', '角色不可用'));
         }
         if (isFreeZoneModelId(parsed.data.model_id)) {
+          // 会员状态只在需要时读一次：开放判断和用量上限共用
+          let vipStatus: ReturnType<typeof vip.getStatus> | undefined;
+          const readVip = () => (vipStatus ??= vip.getStatus(dbUser.id, log));
           const freeZone = {
             modelId: parsed.data.model_id,
             catalog: snapshot.catalog,
@@ -325,8 +328,9 @@ function registerModelSelection(
               createAccessFactsLoader({
                 userId: dbUser.id,
                 createdAt: dbUser.created_at,
-                vipValidUntil: (await vip.getStatus(dbUser.id, log)).valid_until,
+                vipValidUntil: (await readVip()).valid_until,
               })(),
+            readVipActive: async () => (await readVip()).active,
           });
         }
         const selectedModel = resolveEnabledCatalogModel(snapshot.catalog, parsed.data.model_id);
@@ -406,6 +410,7 @@ async function selectFreeZoneModel(input: {
   log: ReturnType<typeof requestLogger>;
   settings: MiniappUserSettingsRepository;
   loadFacts: AccessFactsLoader;
+  readVipActive: () => Promise<boolean>;
 }) {
   const { reply, log, userId, settings } = input;
   const decision = await resolveFreeZoneSelection({
@@ -414,11 +419,14 @@ async function selectFreeZoneModel(input: {
     characterId: input.characterId ?? null,
     catalog: input.catalog,
     loadFacts: input.loadFacts,
-    loadUsage: createFreeZoneUsageLoader(userId),
+    // 只在要查用量时才读会员（同请求内只读一次）
+    loadUsage: async (snapshot) =>
+      createFreeZoneUsageLoader(userId, { vipActive: await input.readVipActive() })(snapshot),
   });
   if (decision?.kind === 'replaced' && decision.replacement.reason === 'limit_reached') {
+    const vipActive = await input.readVipActive();
     log.biz.info(
-      { event: 'models.select.free_zone_limit_reached', userId, modelId: input.modelId },
+      { event: 'models.select.free_zone_limit_reached', userId, modelId: input.modelId, vipActive },
       '畅聊模型 24 小时用满了'
     );
     return reply
