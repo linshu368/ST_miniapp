@@ -15,6 +15,10 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/pay-bridge/:token",
+      "destination": "https://api.stmini.new.tg/api/payment/bridge/:token"
+    },
     { "source": "/", "destination": "/index.html" },
     {
       "source": "/:page(auth|characters|creators|chats|chat|novels|dramas|watch|create|creation|profile|vip|wishes)/:path*",
