@@ -42,8 +42,10 @@ function GuestProfile() {
           <Headphones className="size-[18px]" aria-hidden />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-sm font-medium">客服小助手</span>
-          <span className="block text-xs text-muted-foreground">遇到问题，来找我聊聊</span>
+          <span className="block text-sm font-medium">人工支持</span>
+          <span className="block text-xs text-muted-foreground">
+            承接建议、优化方向与 Bug 解决；日常玩法疑惑请联系「AI玩法助手」
+          </span>
         </span>
         <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
       </button>

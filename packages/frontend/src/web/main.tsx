@@ -43,6 +43,11 @@ const CreatorAssistantHost = lazy(() =>
     default: module.CreatorAssistantHost,
   }))
 );
+const PlayerAssistantHost = lazy(() =>
+  import('@/components/player-assistant/player-assistant-host').then((module) => ({
+    default: module.PlayerAssistantHost,
+  }))
+);
 
 function BusinessEffects() {
   const path = usePathname();
@@ -59,6 +64,7 @@ function BusinessEffects() {
         <GrowthPrompts />
         <BackgroundReplyHost />
         <CreatorAssistantHost />
+        <PlayerAssistantHost />
       </Suspense>
     </>
   ) : null;
