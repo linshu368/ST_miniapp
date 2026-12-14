@@ -1,4 +1,9 @@
-import type { PlayerAssistantPageContext } from '@miniapp/shared';
+import {
+  countPlayerAssistantCompletedRounds,
+  type PlayerAssistantChatMessage,
+  type PlayerAssistantEarlierMessage,
+  type PlayerAssistantPageContext,
+} from '@miniapp/shared';
 
 const PAGE_LABELS: Record<PlayerAssistantPageContext['page'], string> = {
   lobby: '秘境角色卡大厅',
@@ -82,16 +87,74 @@ export function formatPlayerAssistantPageContext(
   return lines.join('\n');
 }
 
+function formatRelativeAgeLabel(ageMinutes: number): string {
+  if (ageMinutes < 60) return `${Math.max(1, ageMinutes)}分钟前`;
+  if (ageMinutes < 60 * 24) return `${Math.max(1, Math.round(ageMinutes / 60))}小时前`;
+  return `${Math.max(1, Math.round(ageMinutes / (60 * 24)))}天前`;
+}
+
+/**
+ * 格式化时间阶段态势与过往阶段轻量背景参考：
+ * - 区分「当前连续追问阶段」（十几分钟持续未解决的重点问题）与「过往阶段旧提问」（几小时/几天前）；
+ * - 明确指示模型把核心注意力聚焦在当前阶段，避免旧问题喧宾夺主。
+ */
+export function formatPlayerAssistantSessionTimeline(input: {
+  messages: readonly PlayerAssistantChatMessage[];
+  earlierHistory?: readonly PlayerAssistantEarlierMessage[];
+  stageDurationMinutes?: number;
+}): string {
+  const completedRounds = countPlayerAssistantCompletedRounds(input.messages);
+  const mins = input.stageDurationMinutes ?? 0;
+  const blocks: string[] = [];
+
+  if (mins >= 8 && completedRounds >= 2) {
+    blocks.push(
+      `当前会话阶段态势：玩家已围绕当前阶段问题连续追问约 ${mins} 分钟（前序已完成 ${completedRounds} 轮），说明常规方案尚未解决卡点。请紧扣当前核心问题，不要重复前文已建议过但未见效的步骤，优先排查隐蔽设置冲突或给出更深一层的替代解法；若已满 3 轮且确属无法自助处理的系统 Bug / 账务异常，可在回复末尾单独附上 [[HANDOFF_AVAILABLE]]。`
+    );
+  } else if (completedRounds >= 1) {
+    const durationNote = mins >= 1 ? `，已持续约 ${mins} 分钟` : '';
+    blocks.push(
+      `当前会话阶段态势：当前阶段连续追问中（前序已交流 ${completedRounds} 轮${durationNote}），下方主对话即本阶段完整脉络，请直接围绕当前疑惑作答。`
+    );
+  } else {
+    blocks.push(
+      '当前会话阶段态势：本阶段首轮提问，请直接针对玩家当前问题给出最简洁有效的结论与操作路径。'
+    );
+  }
+
+  if (input.earlierHistory && input.earlierHistory.length > 0) {
+    const historyLines = input.earlierHistory.map((item) => {
+      const speaker = item.role === 'user' ? '玩家' : 'AI助手';
+      return `- [${formatRelativeAgeLabel(item.ageMinutes)}] ${speaker}：${item.content}`;
+    });
+    blocks.push(
+      [
+        '过往阶段历史问答摘要（距今已间隔超过 30 分钟，仅供轻量背景参考；除非玩家主动提及旧问题，否则严禁翻旧账或混入旧话题，回答核心必须 100% 聚焦下方当前阶段的提问）：',
+        ...historyLines,
+      ].join('\n')
+    );
+  }
+
+  return blocks.join('\n\n');
+}
+
 /** 组装最终喂给游玩AI助手大模型的 System Prompt。 */
 export function buildPlayerAssistantSystemPrompt(
   template: string,
   knowledgeBase: string,
-  pageContextText: string
+  pageContextText: string,
+  sessionTimelineText?: string
 ): string {
   const withKb = template.includes('{{KNOWLEDGE_BASE}}')
     ? template.replace('{{KNOWLEDGE_BASE}}', knowledgeBase)
     : `${template}\n\n${knowledgeBase}`;
-  return withKb.includes('{{PAGE_CONTEXT}}')
+  const withPage = withKb.includes('{{PAGE_CONTEXT}}')
     ? withKb.replace('{{PAGE_CONTEXT}}', pageContextText)
     : `${withKb}\n\n当前页面只读配置上下文：\n${pageContextText}`;
+  if (!sessionTimelineText) {
+    return withPage.replace('{{SESSION_TIMELINE}}', '（当前为首轮提问，无过往阶段记录）');
+  }
+  return withPage.includes('{{SESSION_TIMELINE}}')
+    ? withPage.replace('{{SESSION_TIMELINE}}', sessionTimelineText)
+    : `${withPage}\n\n会话时间阶段与过往参考：\n${sessionTimelineText}`;
 }
