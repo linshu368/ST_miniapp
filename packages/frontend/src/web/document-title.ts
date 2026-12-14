@@ -29,7 +29,7 @@ const PAGE_NAMES: Record<string, string> = {
   '/profile/recharge': '充值',
   '/profile/recharge/[orderId]': '充值',
   '/profile/spending': '消费明细',
-  '/profile/support': '联系客服',
+  '/profile/support': '人工支持',
   '/vip': 'VIP 会员',
   '/auth/login': '登录',
   '/auth/register': '注册',

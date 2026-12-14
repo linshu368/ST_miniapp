@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, ChevronLeft, PanelLeft, Scan } from 'lucide-react';
+import { ChevronDown, ChevronLeft, CircleHelp, PanelLeft, Scan } from 'lucide-react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 
 import { FavoriteButton } from '@/components/characters/favorite-button';
@@ -14,6 +14,7 @@ import { useHasGuestChat } from '@/lib/auth/session';
 import { useChatEnrichReady } from './chat-entry-readiness';
 import { cn } from '@/lib/utils';
 import { useChatPureModeStore } from '@/stores/chat-pure-mode-store';
+import { usePlayerAssistantStore } from '@/stores/player-assistant-store';
 
 import { ChatModelSwitcher } from './chat-model-switcher';
 
@@ -137,6 +138,7 @@ export function ChatTopBar({
           </div>
 
           <div className="flex shrink-0 items-center pr-1">
+            <PlayerAssistantHeaderButton guestChat={guestChat} />
             <PureModeToggle />
             <FavoriteButton characterId={characterId} variant="header" />
           </div>
@@ -163,6 +165,23 @@ function headerClass(pure: boolean, hidden: boolean): string {
           hidden ? 'invisible -translate-y-full opacity-0' : 'visible translate-y-0 opacity-100'
         )
       : 'sticky top-0'
+  );
+}
+
+/** 聊天顶栏侧边的轻量 AI玩法助手入口：纯净模式随顶栏一并隐藏，不打扰正文阅读。 */
+function PlayerAssistantHeaderButton({ guestChat }: { guestChat: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        if (guestChat && !requireAccount('feature')) return;
+        usePlayerAssistantStore.getState().openDrawer();
+      }}
+      aria-label="AI玩法助手"
+      className="flex h-11 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:scale-95"
+    >
+      <CircleHelp className="size-[18px]" strokeWidth={2} aria-hidden />
+    </button>
   );
 }
 

@@ -4,7 +4,15 @@ import { feedbackAfterPaint, startAction } from '@/lib/perf/action-tracker';
 import { usePageReady } from '@/lib/perf/page-ready';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, ChevronLeft, ImagePlus, Loader2, SendHorizontal, X } from 'lucide-react';
+import {
+  AlertCircle,
+  ChevronLeft,
+  ImagePlus,
+  Loader2,
+  SendHorizontal,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import type { SupportMessage } from '@miniapp/shared';
 
 import { Button } from '@/components/ui/button';
@@ -19,8 +27,10 @@ import { useIsGuest } from '@/lib/auth/session';
 import { useTelegramBackButton } from '@/lib/telegram';
 import { pendingOutbox, type PendingSupportMessage } from '@/lib/utils/notifications';
 import { prepareSupportImage, type PreparedSupportImage } from '@/lib/utils/support-image';
+import { usePlayerAssistantStore } from '@/stores/player-assistant-store';
 
-const GREETING = '你好，这里是星尘客服。请描述你遇到的问题，我们会尽快回复。';
+const GREETING =
+  '你好，这里是人工支持通道，主要承接您的建议、优化方向、Bug 解决与账务异常核查。日常玩法与调教疑惑请联系「AI玩法助手」自助解答；人工支持仅在定期时间段在线，请直接留言（可附截图），上线后会第一时间回复。';
 
 export default function SupportPage() {
   const router = useRouter();
@@ -264,6 +274,37 @@ export default function SupportPage() {
   );
 }
 
+function AssistantHandoffBanner() {
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    setVisible(new URLSearchParams(window.location.search).get('from') === 'assistant');
+  }, []);
+
+  if (!visible) return null;
+
+  return (
+    <div
+      role="status"
+      className="flex items-center justify-between gap-2 border-b border-border/70 bg-primary/8 px-3.5 py-2 text-[11.5px] leading-5 text-foreground"
+    >
+      <span className="min-w-0 flex-1">
+        已同步你与
+        AI玩法助手的聊天记录。人工支持仅在定期时间段在线，直接留言即可；等待期间也可继续问
+        AI玩法助手。
+      </span>
+      <button
+        type="button"
+        onClick={() => usePlayerAssistantStore.getState().openDrawer()}
+        className="shrink-0 rounded-full border border-primary/40 bg-background px-2.5 py-1 text-[11px] font-medium text-primary"
+      >
+        继续问 AI
+      </button>
+    </div>
+  );
+}
+
 function SupportHeader({
   goBack,
   guest,
@@ -274,35 +315,50 @@ function SupportHeader({
   connected: boolean;
 }) {
   return (
-    <header className="sticky top-0 z-20 flex items-center gap-2 border-b border-border bg-background/80 px-3 py-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] backdrop-blur-xl">
-      <Button
-        variant="ghost"
-        size="icon"
-        onClick={goBack}
-        className="rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
-        aria-label="返回"
-      >
-        <ChevronLeft className="h-5 w-5" aria-hidden />
-      </Button>
-      <h1 className="text-base font-bold tracking-wide">联系客服</h1>
-      <div className="ml-auto flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
-        <span
-          aria-hidden
-          className={cn(
-            'h-1.5 w-1.5 rounded-full',
-            connected ? 'bg-[hsl(var(--glow))]' : 'bg-muted-foreground/60'
-          )}
-        />
-        {guest ? '未登录' : connected ? '在线' : '连接中'}
-      </div>
-    </header>
+    <div className="sticky top-0 z-20">
+      <header className="flex items-center gap-2 border-b border-border bg-background/80 px-3 py-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] backdrop-blur-xl">
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={goBack}
+          className="rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
+          aria-label="返回"
+        >
+          <ChevronLeft className="h-5 w-5" aria-hidden />
+        </Button>
+        <h1 className="text-base font-bold tracking-wide">人工支持</h1>
+        <div className="ml-auto flex items-center gap-2">
+          {!guest ? (
+            <button
+              type="button"
+              onClick={() => usePlayerAssistantStore.getState().openDrawer()}
+              className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary/70 px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-secondary active:scale-95"
+            >
+              <Sparkles className="size-3 text-primary" aria-hidden />
+              AI玩法助手
+            </button>
+          ) : null}
+          <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+            <span
+              aria-hidden
+              className={cn(
+                'h-1.5 w-1.5 rounded-full',
+                connected ? 'bg-[hsl(var(--glow))]' : 'bg-muted-foreground/60'
+              )}
+            />
+            {guest ? '未登录' : connected ? '在线' : '连接中'}
+          </div>
+        </div>
+      </header>
+      {!guest ? <AssistantHandoffBanner /> : null}
+    </div>
   );
 }
 
 function GuestSupportNotice() {
   return (
     <div className="flex flex-col items-center justify-center gap-4 py-20 text-center">
-      <p className="text-sm text-muted-foreground">登录后即可联系客服并查看历史消息</p>
+      <p className="text-sm text-muted-foreground">登录后即可提交建议、反馈 Bug 并查看历史回复</p>
       <Button type="button" onClick={() => requireAccount('feature')}>
         登录 / 注册
       </Button>

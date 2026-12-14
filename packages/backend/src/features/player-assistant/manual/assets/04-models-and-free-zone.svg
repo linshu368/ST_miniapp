@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 840" width="600" height="840">
+  <defs>
+    <linearGradient id="bg4" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F0FDF4"/>
+      <stop offset="100%" stop-color="#EEF2FF"/>
+    </linearGradient>
+    <filter id="sh4" x="-6%" y="-6%" width="112%" height="116%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+    .h1 { font-size: 24px; font-weight: 800; fill: #0F172A; }
+    .sub { font-size: 15px; fill: #64748B; }
+    .ct { font-size: 18.5px; font-weight: 800; fill: #0F172A; }
+    .b { font-size: 14.5px; fill: #475569; }
+    .pill { font-size: 13px; font-weight: 800; fill: #FFFFFF; }
+  </style>
+
+  <rect width="600" height="840" rx="22" fill="url(#bg4)" stroke="#E2E8F0" stroke-width="2"/>
+  <text x="28" y="46" class="h1">四大引擎档位对比 · 按场景选不花冤枉钱</text>
+  <text x="28" y="72" class="sub">聊天顶栏角色名下方胶囊随时切换，对话中途也能无缝换档</text>
+
+  <!-- Tier 0: Free Zone -->
+  <g filter="url(#sh4)">
+    <rect x="28" y="96" width="544" height="148" rx="16" fill="#FFFFFF" stroke="#10B981" stroke-width="2.2"/>
+  </g>
+  <rect x="44" y="112" width="96" height="26" rx="13" fill="#10B981"/>
+  <text x="92" y="130" text-anchor="middle" class="pill">畅聊引擎</text>
+  <text x="152" y="131" class="ct">0 星尘 / 轮 · 免费狂聊首选</text>
+  <text x="44" y="164" class="b">• 适用条件：新手体验期 / VIP 畅聊期与每周畅聊日 / 进群或邀请送天数</text>
+  <text x="44" y="188" class="b">• 额度分级：VIP 畅聊额度约数百轮级；非 VIP 赠送畅聊额度约数十轮级</text>
+  <text x="44" y="212" class="b">• 自动保护：单模型用满上限自动换其他可用免费模型，北京时间 12 点重置</text>
+  <text x="44" y="234" font-size="13" font-weight="700" fill="#047857">全免费用满后切回付费引擎前，页面会有清晰分隔提示</text>
+
+  <!-- Tier 1: Light -->
+  <g filter="url(#sh4)">
+    <rect x="28" y="260" width="544" height="136" rx="16" fill="#FFFFFF" stroke="#38BDF8" stroke-width="1.8"/>
+  </g>
+  <rect x="44" y="276" width="96" height="26" rx="13" fill="#0284C7"/>
+  <text x="92" y="294" text-anchor="middle" class="pill">轻量引擎</text>
+  <text x="152" y="295" class="ct">低消耗主力 · 稳快省星尘</text>
+  <text x="44" y="328" class="b">• 价格定位：付费三档中最低（当前参考 15 星尘/轮，以页面实时为准）</text>
+  <text x="44" y="352" class="b">• 模型特点：真人感强、出字快，覆盖 DeepSeek / GLM / Gemini 轻量主力</text>
+  <text x="44" y="376" class="b">• 适合场景：日常刷几十上百轮、轻快互动、性价比拉满</text>
+
+  <!-- Tier 2: Standard -->
+  <g filter="url(#sh4)">
+    <rect x="28" y="412" width="544" height="136" rx="16" fill="#FFFFFF" stroke="#818CF8" stroke-width="1.8"/>
+  </g>
+  <rect x="44" y="428" width="96" height="26" rx="13" fill="#6366F1"/>
+  <text x="92" y="446" text-anchor="middle" class="pill">标准引擎</text>
+  <text x="152" y="447" class="ct">均衡进阶 · 剧情张力与服从度升级</text>
+  <text x="44" y="480" class="b">• 价格定位：中等消耗（当前参考 33 星尘/轮，以页面实时为准）</text>
+  <text x="44" y="504" class="b">• 模型特点：上下文理解更稳、尺度更放得开、复杂人设不容易偏</text>
+  <text x="44" y="528" class="b">• 适合场景：关键转折、感情升温、多角色或带自定义规则的中长剧情</text>
+
+  <!-- Tier 3: Premium -->
+  <g filter="url(#sh4)">
+    <rect x="28" y="564" width="544" height="142" rx="16" fill="#FFFFFF" stroke="#F59E0B" stroke-width="2"/>
+  </g>
+  <rect x="44" y="580" width="96" height="26" rx="13" fill="#D97706"/>
+  <text x="92" y="598" text-anchor="middle" class="pill">旗舰引擎</text>
+  <text x="152" y="599" class="ct">顶配文笔与推理 · 高光名场面专用</text>
+  <text x="44" y="632" class="b">• 价格定位：最高档位（当前参考 63 星尘/轮，以页面实时为准）</text>
+  <text x="44" y="656" class="b">• 模型特点：如 Claude Sonnet / GLM 旗舰等，文笔细腻、人物层次深、推理强</text>
+  <text x="44" y="680" class="b">• 省钱用法：日常用畅聊/轻量铺垫，到表白/修罗场/大结局切旗舰演高光！</text>
+
+  <!-- Pro Tip Box -->
+  <rect x="28" y="724" width="544" height="88" rx="14" fill="#1E293B"/>
+  <text x="48" y="754" font-size="16" font-weight="800" fill="#FDE68A">💡 老玩家「混搭切档」省钱秘诀</text>
+  <text x="48" y="780" font-size="14" fill="#E2E8F0">切换模型不会清空当前对话！铺垫用畅聊/轻量，高光名场面临时切标准/旗舰，</text>
+  <text x="48" y="800" font-size="14" fill="#E2E8F0">叠加 VIP 95 折（公开卡作者自用还有 6 折），花小钱也能体验顶配剧情。</text>
+</svg>
