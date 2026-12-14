@@ -143,9 +143,10 @@ describe('buildPrompt', () => {
     const concise = buildPrompt(
       input({ slotModes: { ...SLOT_MODES, choice: 'concise' } })
     ).messages.at(-1)?.content;
-    const custom = buildPrompt(
+    const customResult = buildPrompt(
       input({ userConfig: { ...USER_CONFIG, pref_custom_instructions: '多写环境描写' } })
-    ).messages.at(-1)?.content;
+    );
+    const custom = customResult.messages.at(-1)?.content ?? '';
 
     expect(wordCount).not.toBe(base);
     expect(changedCurrentPreference).toBe(base);
@@ -153,7 +154,71 @@ describe('buildPrompt', () => {
     expect(concise).toContain('选项简洁');
     expect(custom).not.toBe(base);
     expect(wordCount).toContain('篇幅 800以上 字');
+    // 每轮 user 消息格式保持不变，不因与 system 重复而剔除 {{USER_CUSTOM_INSTRUCTIONS}}，且 ##用户指令 仍在最末尾
     expect(custom).toContain('偏好：多写环境描写');
+    expect(custom.endsWith('##用户指令:等很久了吗\n')).toBe(true);
+    // 同时在紧跟角色卡的独立 system 消息中出现 <user_custom_rules>
+    expect(customResult.messages[1]).toMatchObject({ role: 'system' });
+    expect(customResult.messages[1]?.content).toContain(
+      '<user_custom_rules priority="highest_override">'
+    );
+    expect(customResult.messages[1]?.content).toContain('多写环境描写');
+  });
+
+  it('用户专属高优先级 system 区：与补充设定/人设合并为单条 system，且每轮 user 消息格式与末尾用户输入保持原样', () => {
+    const { messages } = buildPrompt(
+      input({
+        storyMemory: '前情提要：两人在雨中重逢。',
+        userSettings: { notes: '她怕打雷', personaDescription: '冷静克制的律师' },
+        userConfig: {
+          ...USER_CONFIG,
+          pref_custom_instructions: '称呼 {{user}} 为学弟，字数控制在 200 字以内',
+          custom_reply_styles: [
+            {
+              id: '00000000-0000-4000-8000-000000000001',
+              name: '不展示的标签名',
+              instructions: '不要写心理活动\n只写动作与对话',
+              enabled: true,
+            },
+            {
+              id: '00000000-0000-4000-8000-000000000002',
+              name: '已关闭标签',
+              instructions: '这条关闭了不该出现',
+              enabled: false,
+            },
+          ],
+        },
+      })
+    );
+
+    // system 消息上限仍为 3 条：角色卡 → 用户专属高优先级区（补充设定/人设 + 自定义要求） → 会话记忆
+    expect(messages.slice(0, 3).map((m) => m.role)).toEqual(['system', 'system', 'system']);
+    expect(messages[0]?.content).toBe(CHARACTER.system_prompt);
+
+    const userSystem = messages[1]?.content ?? '';
+    expect(userSystem).toContain(
+      '<user_character_settings priority="override_card_when_conflicting">'
+    );
+    expect(userSystem).toContain('她怕打雷');
+    expect(userSystem).toContain('<user_custom_rules priority="highest_override">');
+    expect(userSystem.indexOf('<user_character_settings')).toBeLessThan(
+      userSystem.indexOf('<user_custom_rules')
+    );
+    expect(userSystem).toContain('1. 称呼 路人甲 为学弟，字数控制在 200 字以内');
+    expect(userSystem).toContain('2. 不要写心理活动\n   只写动作与对话');
+    expect(userSystem).not.toContain('不展示的标签名');
+    expect(userSystem).not.toContain('这条关闭了不该出现');
+    expect(messages[2]?.content).toBe('前情提要：两人在雨中重逢。');
+
+    // 每轮前面的提示词格式完全不变：第三层照常保留（不因与 system 重复而剔除），##用户指令 严格位于最后
+    const lastUser = messages.at(-1)?.content ?? '';
+    expect(lastUser).toBe(
+      '##系统指令：以下为最高优先级指令。\n' +
+        '选项完整\n\n篇幅 300-500 字。\n' +
+        '偏好：称呼 路人甲 为学弟，字数控制在 200 字以内\n不要写心理活动\n只写动作与对话\n' +
+        `\n${RICH_REPLY_PROTOCOL_INSTRUCTIONS}\n` +
+        '##用户指令:等很久了吗\n'
+    );
   });
 
   it('默认不截断；传入 truncatedTurns 只回填不切片', () => {
@@ -265,19 +330,13 @@ describe('对拍旧 bot 实现', () => {
       }),
     },
     {
-      name: '带自定义指令',
-      input: input({
-        userConfig: { ...USER_CONFIG, pref_custom_instructions: '第二人称，多写心理活动' },
-      }),
-    },
-    {
       name: '只有开场白的新会话',
       input: input({ history: [{ role: 'assistant', content: FIRST_MES }] }),
     },
   ];
 
   for (const { name, input: engineInput } of cases) {
-    it(`${name}：messages 与 bot 逐条一致`, () => {
+    it(`${name}：无自定义手写要求时 messages 与 bot 逐条一致`, () => {
       const expected = botBuildMessages(
         engineInput.character,
         engineInput.history.map((m) => ({ role: m.role, content: m.content })),
@@ -292,4 +351,27 @@ describe('对拍旧 bot 实现', () => {
       expect(buildPrompt(engineInput).messages).toEqual(expected);
     });
   }
+
+  it('带自定义指令：每轮 user 消息与 bot 格式完全一致，同时额外多一条用户专属 system 消息', () => {
+    const engineInput = input({
+      userConfig: { ...USER_CONFIG, pref_custom_instructions: '第二人称，多写心理活动' },
+    });
+    const botMessages = botBuildMessages(
+      engineInput.character,
+      engineInput.history.map((m) => ({ role: m.role, content: m.content })),
+      botEnhancedPrompt(
+        engineInput.instructions,
+        engineInput.userConfig,
+        engineInput.slotModes,
+        engineInput.userInput
+      )
+    );
+
+    const actual = buildPrompt(engineInput).messages;
+    // 角色卡、历史与最后一条 user 消息逐字等于旧格式，中间仅多出 index 1 的用户专属 system 区
+    expect([actual[0], ...actual.slice(2)]).toEqual(botMessages);
+    expect(actual[1]?.role).toBe('system');
+    expect(actual[1]?.content).toContain('<user_custom_rules priority="highest_override">');
+    expect(actual[1]?.content).toContain('第二人称，多写心理活动');
+  });
 });
