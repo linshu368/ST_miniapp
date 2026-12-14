@@ -45,7 +45,7 @@ type AiRoute = { channel: 'deepseek' | 'openrouter'; model: string };
 /** 第几次尝试走哪个模型；指定了模型（运营批量）就全程按指定的走 OpenRouter。 */
 export function routeForAttempt(attempt: number, override?: string): AiRoute {
   if (override) return { channel: 'openrouter', model: override };
-  if (attempt < MAX_ATTEMPTS - 1 && config.voice.draft.apiKey)
+  if (attempt < MAX_ATTEMPTS - 1 && config.deepseek.apiKey)
     return { channel: 'deepseek', model: STATUS_BAR_AI_MODEL };
   return { channel: 'openrouter', model: STATUS_BAR_AI_FALLBACK_MODEL };
 }
@@ -97,7 +97,7 @@ function send(route: AiRoute, user: string, signal: AbortSignal): Promise<Respon
     { role: 'user', content: user },
   ];
   if (route.channel === 'deepseek') {
-    const deepseek = config.voice.draft;
+    const deepseek = config.deepseek;
     return deepseekFetch(deepseek.url, {
       method: 'POST',
       headers: { Authorization: `Bearer ${deepseek.apiKey}`, 'Content-Type': 'application/json' },

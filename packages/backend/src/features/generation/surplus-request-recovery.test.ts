@@ -3,7 +3,7 @@ import type { FastifyBaseLogger } from 'fastify';
 import type {
   SurplusObservationPatch,
   SurplusRecoveryCandidate,
-} from '../../infrastructure/repositories/SurplusIntelligenceChatHistoryRepository.js';
+} from '../../infrastructure/repositories/SurplusLlmCallRepository.js';
 
 vi.mock('../../platform/runtime-config.js', () => ({
   getLlmProviderRuntimeConfig: () => ({ baseUrl: 'https://surplus.example/v1', apiKey: '' }),

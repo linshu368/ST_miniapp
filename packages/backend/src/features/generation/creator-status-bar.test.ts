@@ -60,13 +60,13 @@ const upstreamError = (status: number) => new Response('busy', { status });
 
 const draft = { ...emptyCharacterDraft(), name: '测试角色', description: '一个普通的旅人。' };
 
-const originalDraftApiKey = config.voice.draft.apiKey;
+const originalDraftApiKey = config.deepseek.apiKey;
 beforeEach(() => {
   forward.mockReset();
   // Only the OpenRouter transport is mocked here; local .env must not select a real provider.
-  Object.assign(config.voice.draft, { apiKey: '' });
+  Object.assign(config.deepseek, { apiKey: '' });
 });
-afterEach(() => Object.assign(config.voice.draft, { apiKey: originalDraftApiKey }));
+afterEach(() => Object.assign(config.deepseek, { apiKey: originalDraftApiKey }));
 
 describe('generateCreatorStatusBar 重试', () => {
   it('上游报错、输出不完整都会重来，第 3 次成功就返回', async () => {
@@ -123,9 +123,9 @@ describe('generateCreatorStatusBar 取舍说明', () => {
 });
 
 describe('routeForAttempt 模型路由', () => {
-  const saved = config.voice.draft.apiKey;
+  const saved = config.deepseek.apiKey;
   // 配置在类型上只读，测试里临时改一下密钥
-  const setKey = (apiKey: string) => Object.assign(config.voice.draft, { apiKey });
+  const setKey = (apiKey: string) => Object.assign(config.deepseek, { apiKey });
   afterEach(() => setKey(saved));
 
   it('配了 DeepSeek：前两次 v4 pro，最后一次走兜底', () => {

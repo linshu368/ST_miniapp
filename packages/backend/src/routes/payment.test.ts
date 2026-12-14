@@ -427,12 +427,15 @@ describe('GET /api/payment/orders', () => {
 });
 
 describe('GET /api/payment/return', () => {
-  const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: false }), { status: 200 }));
+  const defaultFetchImpl = async (_input: RequestInfo | URL, _init?: RequestInit) =>
+    new Response(JSON.stringify({ ok: false }), { status: 200 });
+  const fetchMock = vi.fn(defaultFetchImpl);
 
   beforeEach(() => {
     // 回跳会解析 Bot username 并查一次平台单据，别让测试打真实网络。
     resetTelegramReturnBotCache();
-    fetchMock.mockClear();
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(defaultFetchImpl);
     vi.stubGlobal('fetch', fetchMock);
   });
 

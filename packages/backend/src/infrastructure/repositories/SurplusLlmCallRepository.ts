@@ -92,7 +92,7 @@ function sameJson(left: unknown, right: unknown): boolean {
 }
 
 /** Dedicated one-to-one call evidence; request and terminal merges are atomic database RPCs. */
-export class SurplusIntelligenceChatHistoryRepository {
+export class SurplusLlmCallRepository {
   constructor(private readonly db: DomainDb = getDomainDb('experience')) {}
 
   async prepare(input: {

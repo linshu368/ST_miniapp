@@ -6,8 +6,8 @@ const store = vi.hoisted(() => ({
   saveObservation: vi.fn(),
   ensureGenerationId: vi.fn(),
 }));
-vi.mock('../../infrastructure/repositories/SurplusIntelligenceChatHistoryRepository.js', () => ({
-  SurplusIntelligenceChatHistoryRepository: class {
+vi.mock('../../infrastructure/repositories/SurplusLlmCallRepository.js', () => ({
+  SurplusLlmCallRepository: class {
     prepare = store.prepare;
     saveObservation = store.saveObservation;
     ensureGenerationId = store.ensureGenerationId;

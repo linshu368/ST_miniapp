@@ -1,7 +1,7 @@
 import { MAX_CONVERSATION_REASONING_LENGTH } from '@miniapp/shared';
 import { revealsReasoning } from './reasoning-display.js';
 import type { ModelBillingContext } from '../../platform/model-tiers.js';
-import { SurplusIntelligenceChatHistoryRepository } from '../../infrastructure/repositories/SurplusIntelligenceChatHistoryRepository.js';
+import { SurplusLlmCallRepository } from '../../infrastructure/repositories/SurplusLlmCallRepository.js';
 import { safeSurplusIdentity } from './surplus-response-schema.js';
 import {
   readExposedReasoning,
@@ -239,7 +239,7 @@ async function confirmIdentity(
         if (bodyGenerationId && bodyGenerationId !== generationId)
           throw new Error('Surplus generation identity differs between header and body');
         if (generationId)
-          await new SurplusIntelligenceChatHistoryRepository().ensureGenerationId(
+          await new SurplusLlmCallRepository().ensureGenerationId(
             input.request.historyId,
             generationId
           );

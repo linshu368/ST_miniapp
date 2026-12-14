@@ -2,9 +2,9 @@ import type { GenerationLogger, GenerationRequest } from './types.js';
 import type { PersistGate } from './first-token-fallback.js';
 import type { SurplusReasoningResolution } from './surplus-reasoning.js';
 import {
-  SurplusIntelligenceChatHistoryRepository,
+  SurplusLlmCallRepository,
   type SurplusObservationPatch,
-} from '../../infrastructure/repositories/SurplusIntelligenceChatHistoryRepository.js';
+} from '../../infrastructure/repositories/SurplusLlmCallRepository.js';
 import {
   SurplusResponseCapture,
   sanitizeSurplusRequestParameters,
@@ -22,7 +22,7 @@ type CallInput = {
 };
 
 type SurplusCallWrites = Pick<
-  SurplusIntelligenceChatHistoryRepository,
+  SurplusLlmCallRepository,
   'prepare' | 'ensureGenerationId' | 'saveObservation'
 >;
 
@@ -32,7 +32,7 @@ type SurplusCallWrites = Pick<
  * 准备记录（请求参数）每一路都相同、可重复，照常直接写。
  */
 function gatedWrites(
-  repository: SurplusIntelligenceChatHistoryRepository,
+  repository: SurplusLlmCallRepository,
   gate: PersistGate,
   log: GenerationLogger,
   historyId: string
@@ -64,7 +64,7 @@ function gatedWrites(
 export async function forwardSurplusCall(input: CallInput): Promise<Response> {
   if (!input.request.historyId) return input.dispatch();
   const historyId = input.request.historyId;
-  const direct = new SurplusIntelligenceChatHistoryRepository();
+  const direct = new SurplusLlmCallRepository();
   const repository: SurplusCallWrites = input.gate
     ? gatedWrites(direct, input.gate, input.log, historyId)
     : direct;

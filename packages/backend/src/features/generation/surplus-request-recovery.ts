@@ -1,10 +1,10 @@
 import { clientFetch } from '../../platform/observability/fetch.js';
 import type { FastifyBaseLogger } from 'fastify';
 import {
-  SurplusIntelligenceChatHistoryRepository,
+  SurplusLlmCallRepository,
   type SurplusObservationPatch,
   type SurplusRecoveryCandidate,
-} from '../../infrastructure/repositories/SurplusIntelligenceChatHistoryRepository.js';
+} from '../../infrastructure/repositories/SurplusLlmCallRepository.js';
 import { getLlmProviderRuntimeConfig } from '../../platform/runtime-config.js';
 import { SurplusResponseCapture } from './surplus-response-capture.js';
 
@@ -186,7 +186,7 @@ export async function recoverSurplusRequestMetadata(input: {
   const budget = Math.min(FETCH_LIMIT, Math.max(0, Math.floor(input.requestBudget ?? FETCH_LIMIT)));
   if (!apiKey || !budget) return result;
   const now = input.now ?? Date.now();
-  const repository = input.repository ?? new SurplusIntelligenceChatHistoryRepository();
+  const repository = input.repository ?? new SurplusLlmCallRepository();
   const records = await repository.listRecoveryCandidates({
     since: new Date(now - LOOKBACK_MS).toISOString(),
     limit: 50,

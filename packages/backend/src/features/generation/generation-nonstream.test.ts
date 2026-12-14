@@ -9,8 +9,8 @@ const state = vi.hoisted(() => ({
   ensureGenerationId: vi.fn(),
   settle: vi.fn(),
 }));
-vi.mock('../../infrastructure/repositories/SurplusIntelligenceChatHistoryRepository.js', () => ({
-  SurplusIntelligenceChatHistoryRepository: class {
+vi.mock('../../infrastructure/repositories/SurplusLlmCallRepository.js', () => ({
+  SurplusLlmCallRepository: class {
     prepare = state.prepare;
     saveObservation = state.saveObservation;
     ensureGenerationId = state.ensureGenerationId;
