@@ -364,8 +364,8 @@ function assertApplyGates(options: CliOptions): void {
   }
   const preferDeepseek = process.env.IMAGE_PLAZA_TRANSLATE_PROVIDER === 'deepseek';
   if (preferDeepseek) {
-    if (!config.voice.draft.apiKey) throw new Error('deepseek_api_key_missing');
-  } else if (!config.imagePlaza.apiKey && !config.voice.draft.apiKey) {
+    if (!config.deepseek.apiKey) throw new Error('deepseek_api_key_missing');
+  } else if (!config.imagePlaza.apiKey && !config.deepseek.apiKey) {
     throw new Error('translate_provider_api_key_missing');
   }
 }
