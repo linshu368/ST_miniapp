@@ -28,6 +28,7 @@ import { ChatTopBar } from './chat-top-bar';
 import { ChatSplash } from './chat-splash';
 import { ChatSecondaryReadyProvider } from './chat-entry-readiness';
 import { ChatPureModeHint, useChatPureMode } from './chat-pure-mode';
+import { useSyncChatPlayerAssistantContext } from '@/components/player-assistant/use-player-assistant-chat-context';
 
 const CharacterDetailSheet = dynamic(
   () =>
@@ -62,6 +63,12 @@ type PureProps = Props & { pure: boolean };
 export function ChatPageContent({ model }: Props) {
   const { entry, character, viewportHeight } = model;
   const pure = useChatPureMode();
+  useSyncChatPlayerAssistantContext({
+    characterId: entry.characterId,
+    guestChat: model.guestChat,
+    catalogData: model.catalog.data,
+    thinkingEnabled: entry.preferences.thinkingEnabled,
+  });
   return (
     <ChatSecondaryReadyProvider value={entry.enrichReady}>
       <ChatSurface

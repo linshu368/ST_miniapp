@@ -1,0 +1,203 @@
+{
+  "schema_version": 1,
+  "doc_id": "player-manual",
+  "title": "秘境玩家游玩手册",
+  "updated_at": "2026-12-14",
+  "source_ref": "origin/dev",
+  "assistant_policy": {
+    "name": "AI玩法助手",
+    "welcome_message": "你好，我是 AI玩法助手。聊天调教、自定义与工具箱、模型选择、聊崩急救，或星尘 / VIP / 免费畅聊问题直接问我就行；想看图文教程，点上面展开《秘境玩家游玩手册》。",
+    "role": "AI玩法助手是面向秘境全站日常玩家的自助玩法助手，主专于聊天互动体验与效果指导，同时解答星尘 VIP、免费畅聊、大厅找卡、心愿墙、小说与影像广场等日常问题。",
+    "system_prompt_path": "assistant-system-prompt.md",
+    "design_spec_path": "design/player-assistant-spec.md",
+    "immersion_protection_principle": "聊天页（/chat/[characterId]）严禁出现悬浮球，只在聊天工具箱（直接替换旧版「玩法小贴士」）和聊天顶栏侧边提供轻量入口，纯净模式下随顶栏与工具箱一同完全隐藏；仅在发现大厅（/characters）、对话列表（/chats）与我的（/profile）页面展示悬浮球。",
+    "privacy_boundary": "在聊天页读取页面上下文时，只读取用户的只读配置快照（引擎档位、剧情模式、人称、字数、思考开关、回复模块开关、是否填写人设/补充设定/自定义等元数据），严禁读取或上传玩家的私密聊天正文记录。",
+    "playstyle_freedom_principle": "平台真实功能、上限与操作路径须准确传达；涉及聊天互动技巧、手写要求范例与选模型建议时，须明确说明只是参考思路，尊重每位玩家按自己喜欢的节奏与脑洞自由游玩。",
+    "creator_handoff_notice": "若玩家询问角色卡制作、背景/破甲写作、创作者状态栏校验、试聊或 40% 创作收益等创作者专属问题，简短指路前往底部「创作」中心使用专门的「写卡助手」与《角色卡创作手册》。",
+    "escalation_notice": "日常玩法与使用疑惑请优先通过 AI玩法助手自助解决；提建议、优化方向或 Bug 解决请前往「我的 → 人工支持」。"
+  },
+  "ui_rendering": {
+    "primary_viewport": "mobile_portrait",
+    "svg_base_width_px": 600,
+    "image_viewer": "click_to_fullscreen_pinch_zoom",
+    "note": "全部 SVG 示意图采用 600px 宽手机竖屏大字号卡片排版；前端复用 creator-assistant-doc-viewer 时自动具备「点击全屏 + 双指手势缩放（pinch-zoom）」体验。"
+  },
+  "rag_strategy": {
+    "mode": "full_context_bundle",
+    "exclude_rule": "跳过所有 rag_include 为 false 的文档（含文档顶部 Frontmatter 与本清单标注）",
+    "note": "按 entry -> modules -> index -> children 顺序拼接所有 rag_include !== false 的 Markdown 文档，作为完整上下文直接喂给AI玩法助手；结构与现有 creator-assistant 的 manual-store.ts 完全兼容，支持独立目录与远程热更新，改文档无需重新发版。"
+  },
+  "entry": {
+    "id": "player-manual-overview",
+    "title": "秘境玩家游玩手册 · 总览与导览",
+    "path": "README.md"
+  },
+  "assets": [
+    {
+      "id": "01-player-journey",
+      "title": "秘境新手 3 分钟上手 · 5 步快速玩转图",
+      "path": "assets/01-player-journey.svg"
+    },
+    {
+      "id": "02-chat-page-anatomy",
+      "title": "聊天页功能解剖图 · 按钮都在哪、各自干什么",
+      "path": "assets/02-chat-page-anatomy.svg"
+    },
+    {
+      "id": "03-custom-priority-and-tuning",
+      "title": "调教分工与优先级金字塔 · 预设选项 vs 手写打字",
+      "path": "assets/03-custom-priority-and-tuning.svg"
+    },
+    {
+      "id": "04-models-and-free-zone",
+      "title": "四大引擎档位对比与场景选型速查图",
+      "path": "assets/04-models-and-free-zone.svg"
+    },
+    {
+      "id": "05-memory-and-status-system",
+      "title": "三大记忆与状态工具分工图（长期记忆 / 记忆栏 / 状态栏）",
+      "path": "assets/05-memory-and-status-system.svg"
+    },
+    {
+      "id": "06-stardust-vip-economy",
+      "title": "星尘福利、VIP 月卡与免费畅聊获取全通路图",
+      "path": "assets/06-stardust-vip-economy.svg"
+    },
+    {
+      "id": "07-chat-rescue-flowchart",
+      "title": "聊崩 10 秒急救决策树 · 对症一键救回剧情",
+      "path": "assets/07-chat-rescue-flowchart.svg"
+    },
+    {
+      "id": "08-site-ecosystem-map",
+      "title": "秘境全站五大底栏与日常玩法全景地图",
+      "path": "assets/08-site-ecosystem-map.svg"
+    }
+  ],
+  "modules": [
+    {
+      "id": "01-getting-started",
+      "title": "01 · 新手 3 分钟快速上手",
+      "path": "01-getting-started/index.md",
+      "children": [
+        {
+          "id": "getting-started-first-chat",
+          "title": "怎么发消息更有代入感：动作、对白、旁白与快捷选项",
+          "path": "01-getting-started/first-chat-tips.md"
+        }
+      ]
+    },
+    {
+      "id": "02-chat-experience",
+      "title": "02 · ★核心★ 对话体验与效果完全指南",
+      "path": "02-chat-experience/index.md",
+      "children": [
+        {
+          "id": "chat-custom-drawer",
+          "title": "【调教】「自定义」抽屉全景：操作逻辑与手写指令极高优先级",
+          "path": "02-chat-experience/custom-drawer-and-priority.md"
+        },
+        {
+          "id": "chat-drive-styles-length",
+          "title": "【调教】回复风格、回复长度、剧情模式与人称/故事名字详解",
+          "path": "02-chat-experience/drive-modes-styles-length.md"
+        },
+        {
+          "id": "chat-handwritten-rules",
+          "title": "【调教】手写要求高阶指南：极高优先级特权与 8 大可抄模板",
+          "path": "02-chat-experience/handwritten-rules-guide.md"
+        },
+        {
+          "id": "chat-modules-thinking",
+          "title": "【调教】回复模块（记忆栏 / 可选项）与深度思考（Thinking）",
+          "path": "02-chat-experience/reply-modules-and-thinking.md"
+        },
+        {
+          "id": "chat-persona-notes",
+          "title": "【工具箱】我的人设（最多10套）与单卡补充设定攻略",
+          "path": "02-chat-experience/persona-and-notes.md"
+        },
+        {
+          "id": "chat-status-memory-bar",
+          "title": "【工具箱】状态栏（支持AI定制修改）与右侧记忆栏完全指南",
+          "path": "02-chat-experience/status-bar-and-memory-bar.md"
+        },
+        {
+          "id": "chat-voice-image-look",
+          "title": "【工具箱】语音设置、界面设置、听 TA 说、看看 TA 与纯净模式",
+          "path": "02-chat-experience/voice-image-and-appearance.md"
+        },
+        {
+          "id": "chat-models-effects",
+          "title": "【引擎与记忆】4 档引擎效果对比：不同模型文风与混搭切档",
+          "path": "02-chat-experience/models-and-effects.md"
+        },
+        {
+          "id": "chat-long-memory",
+          "title": "【引擎与记忆】聊几百轮会忘事吗？长期剧情记忆与保鲜技巧",
+          "path": "02-chat-experience/long-memory-guide.md"
+        },
+        {
+          "id": "chat-edit-branch-sessions",
+          "title": "【后悔药与存档】换一个、编辑（10轮内）、开分支与会话分组",
+          "path": "02-chat-experience/edit-branch-and-sessions.md"
+        },
+        {
+          "id": "chat-rescue-playbook",
+          "title": "【救场】聊崩 10 秒急救速查（OOC/抢话/复读/不听自定义等）",
+          "path": "02-chat-experience/chat-rescue-playbook.md"
+        },
+        {
+          "id": "chat-immersion-mastery",
+          "title": "【进阶】把角色聊活的 8 个老玩家实用技巧（自由参考）",
+          "path": "02-chat-experience/immersion-mastery.md"
+        }
+      ]
+    },
+    {
+      "id": "03-stardust-vip-and-free",
+      "title": "03 · 星尘、VIP 月卡与免费畅聊福利",
+      "path": "03-stardust-vip-and-free/index.md",
+      "children": [
+        {
+          "id": "perks-free-zone",
+          "title": "免费畅聊完全攻略：资格获取、每周畅聊日与 24h 上限切换",
+          "path": "03-stardust-vip-and-free/free-zone-guide.md"
+        },
+        {
+          "id": "perks-vip-benefits",
+          "title": "VIP 月卡权益全解析与值不值回本算账",
+          "path": "03-stardust-vip-and-free/vip-benefits.md"
+        },
+        {
+          "id": "perks-free-channels",
+          "title": "零氪 / 省钱全通路：每日签到、简介挂链、邀请好友与官方社群",
+          "path": "03-stardust-vip-and-free/free-perks-checkin-invite.md"
+        }
+      ]
+    },
+    {
+      "id": "04-site-exploration",
+      "title": "04 · 全站日常玩法：大厅、心愿墙、小说影像",
+      "path": "04-site-exploration/index.md",
+      "children": [
+        {
+          "id": "site-wishes-creators",
+          "title": "心愿墙（许愿想玩的卡 & 投票）与作者主页追更",
+          "path": "04-site-exploration/wishes-and-creators.md"
+        },
+        {
+          "id": "site-novels-images-creator",
+          "title": "小说阅读、影像广场（AI 生图/生视频）与「写卡助手」指路",
+          "path": "04-site-exploration/novels-images-and-creation.md"
+        }
+      ]
+    },
+    {
+      "id": "05-faq-and-support",
+      "title": "05 · 高频问题、端差异与人工支持分流",
+      "path": "05-faq-and-support/index.md",
+      "children": []
+    }
+  ]
+}
