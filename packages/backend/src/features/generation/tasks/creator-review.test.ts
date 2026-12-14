@@ -11,10 +11,10 @@ const mocks = vi.hoisted(() => ({
   forward: vi.fn(),
   upstream: vi.fn(),
 }));
-vi.mock('../../platform/runtime-config.js', () => ({
+vi.mock('../../../platform/runtime-config.js', () => ({
   fetchRuntimeConfigEntryStrict: mocks.config,
 }));
-vi.mock('./upstream.js', () => ({
+vi.mock('../upstream.js', () => ({
   forwardToUpstream: mocks.forward,
   resolveProviderUpstream: mocks.upstream,
 }));

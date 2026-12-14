@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { checkWalletBalance, resolveBillingPlan } from './precheck.js';
-import type { LlmPricingConfig, ModelBillingContext } from '../../platform/model-tiers.js';
-import type { GenerationLogger } from './types.js';
+import type { LlmPricingConfig, ModelBillingContext } from '../../../platform/model-tiers.js';
+import type { GenerationLogger } from '../types.js';
 
 const readWallet = vi.hoisted(() => vi.fn());
-vi.mock('../../infrastructure/repositories/MiniappWalletRepository.js', () => ({
+vi.mock('../../../infrastructure/repositories/MiniappWalletRepository.js', () => ({
   MiniappWalletRepository: class {
     findByUserId = readWallet;
   },

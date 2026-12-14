@@ -19,7 +19,7 @@ import {
   type VipEntitlementSummary,
   type WalletDebitPolicy,
 } from '@miniapp/shared';
-import type { CreatorRewardSnapshot } from '../../infrastructure/repositories/ConversationHistoryRepository.js';
+import type { CreatorRewardSnapshot } from '../../../infrastructure/repositories/ConversationHistoryRepository.js';
 
 export interface TextEntitlement {
   active: boolean;

@@ -21,25 +21,28 @@
  */
 
 import type { FastifyBaseLogger } from 'fastify';
-import { GenerationObservationRepository } from '../../infrastructure/repositories/GenerationObservationRepository.js';
-import { getDomainDb } from '../../lib/supabase.js';
-import { checkInviteChatRoundsReward, inviteRewardLogger } from '../growth/invite-rewards.js';
+import { GenerationObservationRepository } from '../../../infrastructure/repositories/GenerationObservationRepository.js';
+import { getDomainDb } from '../../../lib/supabase.js';
+import { checkInviteChatRoundsReward, inviteRewardLogger } from '../../growth/invite-rewards.js';
 import {
   ConversationHistoryRepository,
   type LlmBillingSnapshot,
   type CreatorRewardSnapshot,
-} from '../../infrastructure/repositories/ConversationHistoryRepository.js';
+} from '../../../infrastructure/repositories/ConversationHistoryRepository.js';
 import type { LlmModelProvider } from '@miniapp/shared';
-import { shouldRecordUsageCharge, type FixedDeductionCategory } from '../billing/usage-pricing.js';
+import {
+  shouldRecordUsageCharge,
+  type FixedDeductionCategory,
+} from '../../billing/usage-pricing.js';
 import {
   buildGenerationMetadata,
   type OpenRouterGenerationMetadata,
   fetchGenerationDataForSettlement,
   type GenerationData,
-} from './openrouter-metadata.js';
-import { LlmCallRepository } from '../../infrastructure/repositories/LlmCallRepository.js';
+} from '../providers/openrouter-metadata.js';
+import { LlmCallRepository } from '../../../infrastructure/repositories/LlmCallRepository.js';
 import { chargeRound } from './settle-charge.js';
-import { buildVeniceMetadata } from './venice-metadata.js';
+import { buildVeniceMetadata } from '../providers/venice-metadata.js';
 
 /**
  * 一轮生成结算所需的全部输入。

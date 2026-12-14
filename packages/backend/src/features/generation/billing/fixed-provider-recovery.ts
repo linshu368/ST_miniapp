@@ -1,10 +1,10 @@
 import type { FastifyBaseLogger } from 'fastify';
 import type { LlmModelProvider } from '@miniapp/shared';
-import { WalletInsufficientBalanceError } from '../../infrastructure/repositories/wallet-errors.js';
+import { WalletInsufficientBalanceError } from '../../../infrastructure/repositories/wallet-errors.js';
 import type {
   ChatHistorySyncRow,
   ConversationHistoryRepository,
-} from '../../infrastructure/repositories/ConversationHistoryRepository.js';
+} from '../../../infrastructure/repositories/ConversationHistoryRepository.js';
 
 interface ReconciledChargeResult {
   settled: boolean;

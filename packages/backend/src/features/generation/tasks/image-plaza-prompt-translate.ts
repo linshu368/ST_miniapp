@@ -1,7 +1,7 @@
 import { IMAGE_PLAZA_PROMPT_MAX_CHARS } from '@miniapp/shared';
-import { config } from '../../platform/config.js';
-import { veniceFetch } from '../../platform/venice-http.js';
-import { clientFetch } from '../../platform/observability/fetch.js';
+import { config } from '../../../platform/config.js';
+import { veniceFetch } from '../../../platform/venice-http.js';
+import { clientFetch } from '../../../platform/observability/fetch.js';
 
 const fetch = clientFetch('image.prompt_translation', 'llm');
 

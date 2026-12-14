@@ -6,7 +6,7 @@ import {
   runBalanceCheck,
   type BalanceAlertDeps,
 } from './balance-alert-job.js';
-import { fetchOpenRouterBalance } from './openrouter-credits.js';
+import { fetchOpenRouterBalance } from '../providers/openrouter-credits.js';
 
 function makeDeps(overrides: Partial<BalanceAlertDeps> = {}) {
   const published: AlertEvaluation[] = [];

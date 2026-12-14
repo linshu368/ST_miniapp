@@ -9,12 +9,12 @@
  * 交付那一路的金额由记录函数从流里写好，不进上面的补查，供应商却多半是空的
  * （12-02 查：畅聊首发 12-01 起 2000 多条交付全空）：fillSurplusDeliveredProviders 另查一次只补供应商。
  */
-import { prisma } from '../../lib/db.js';
-import { clientFetch } from '../../platform/observability/fetch.js';
-import { getLlmProviderRuntimeConfig } from '../../platform/runtime-config.js';
+import { prisma } from '../../../lib/db.js';
+import { clientFetch } from '../../../platform/observability/fetch.js';
+import { getLlmProviderRuntimeConfig } from '../../../platform/runtime-config.js';
 import { OPENROUTER_MAX_ATTEMPTS } from './call-cost-rules.js';
-import { SurplusResponseCapture } from './surplus-response-capture.js';
-import { readDetail, validateDetailIdentity } from './surplus-request-recovery.js';
+import { SurplusResponseCapture } from '../providers/surplus-response-capture.js';
+import { readDetail, validateDetailIdentity } from '../providers/surplus-request-recovery.js';
 
 const fetch = clientFetch('provider.surplus.call_cost', 'surplus');
 // 2026-12-01 半夜高峰每轮都打满 60 条、积压数小时；Surplus 限流 1200 次/分钟，聊天占用很少

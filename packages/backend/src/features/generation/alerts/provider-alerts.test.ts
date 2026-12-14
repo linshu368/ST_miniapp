@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AlertEvaluationSchema, type AlertEvaluation } from '@miniapp/shared';
-import { createSafeAlertCard } from '../alerting/safe-card.js';
+import { createSafeAlertCard } from '../../alerting/safe-card.js';
 import { classifyProviderAlert, LlmProviderAlertObserver } from './provider-alerts.js';
 
 const log = {

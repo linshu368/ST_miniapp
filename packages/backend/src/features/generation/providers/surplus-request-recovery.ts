@@ -1,11 +1,11 @@
-import { clientFetch } from '../../platform/observability/fetch.js';
+import { clientFetch } from '../../../platform/observability/fetch.js';
 import type { FastifyBaseLogger } from 'fastify';
 import {
   SurplusLlmCallRepository,
   type SurplusObservationPatch,
   type SurplusRecoveryCandidate,
-} from '../../infrastructure/repositories/SurplusLlmCallRepository.js';
-import { getLlmProviderRuntimeConfig } from '../../platform/runtime-config.js';
+} from '../../../infrastructure/repositories/SurplusLlmCallRepository.js';
+import { getLlmProviderRuntimeConfig } from '../../../platform/runtime-config.js';
 import { SurplusResponseCapture } from './surplus-response-capture.js';
 
 const fetch = clientFetch('provider.surplus.recovery', 'surplus');

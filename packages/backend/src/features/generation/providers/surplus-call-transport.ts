@@ -1,10 +1,10 @@
-import type { GenerationLogger, GenerationRequest } from './types.js';
-import type { PersistGate } from './first-token-fallback.js';
+import type { GenerationLogger, GenerationRequest } from '../types.js';
+import type { PersistGate } from '../first-token-fallback.js';
 import type { SurplusReasoningResolution } from './surplus-reasoning.js';
 import {
   SurplusLlmCallRepository,
   type SurplusObservationPatch,
-} from '../../infrastructure/repositories/SurplusLlmCallRepository.js';
+} from '../../../infrastructure/repositories/SurplusLlmCallRepository.js';
 import {
   SurplusResponseCapture,
   sanitizeSurplusRequestParameters,

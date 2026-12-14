@@ -5,7 +5,7 @@ import {
   IMAGE_PLAZA_VENICE_RETRY_MODEL,
   translateImagePlazaPromptToZh,
   translateImagePlazaPromptToZhViaVenice,
-} from '../generation/image-plaza-prompt-translate.js';
+} from '../generation/tasks/image-plaza-prompt-translate.js';
 
 export interface SeedPromptTranslateRow {
   id: string;

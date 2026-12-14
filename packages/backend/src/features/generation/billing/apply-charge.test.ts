@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ChargeLlmUsageInput } from '../../infrastructure/repositories/MiniappWalletRepository.js';
+import type { ChargeLlmUsageInput } from '../../../infrastructure/repositories/MiniappWalletRepository.js';
 
 const { chargeLlmUsage } = vi.hoisted(() => ({
   chargeLlmUsage: vi.fn(),
 }));
 
-vi.mock('../../infrastructure/repositories/MiniappWalletRepository.js', () => ({
+vi.mock('../../../infrastructure/repositories/MiniappWalletRepository.js', () => ({
   MiniappWalletRepository: class {
     chargeLlmUsage = chargeLlmUsage;
   },

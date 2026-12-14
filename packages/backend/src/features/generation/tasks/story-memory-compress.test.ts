@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const upstream = vi.hoisted(() => ({ forward: vi.fn(), resolve: vi.fn() }));
-vi.mock('./upstream.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./upstream.js')>()),
+vi.mock('../upstream.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../upstream.js')>()),
   forwardToUpstream: upstream.forward,
   resolveProviderUpstream: upstream.resolve,
 }));
 import { compressStoryMemory, STORY_MEMORY_COMPRESS_TIMEOUT_MS } from './story-memory-compress.js';
-import { storyMemoryRoute } from './surplus-route.js';
+import { storyMemoryRoute } from '../providers/surplus-route.js';
 
 const input = {
   model: 'deepseek-v4.1-flash-1017',

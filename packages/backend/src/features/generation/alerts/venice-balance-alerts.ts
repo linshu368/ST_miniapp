@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { AlertEvaluation } from '@miniapp/shared';
-import type { Logger } from '../../lib/logger.js';
-import { getLlmProviderRuntimeConfig } from '../../platform/runtime-config.js';
-import { veniceFetch } from '../../platform/venice-http.js';
-import type { AlertPublisher } from '../alerting/publisher.js';
+import type { Logger } from '../../../lib/logger.js';
+import { getLlmProviderRuntimeConfig } from '../../../platform/runtime-config.js';
+import { veniceFetch } from '../../../platform/venice-http.js';
+import type { AlertPublisher } from '../../alerting/publisher.js';
 
 /** USD prepaid balance below this value triggers a P1 early-warning alert. */
 export const VENICE_USD_BALANCE_THRESHOLD = 10;

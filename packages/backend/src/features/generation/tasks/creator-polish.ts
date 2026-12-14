@@ -3,21 +3,21 @@ import {
   type CreatorPolishEvent,
   type CreatorPolishRequest,
 } from '@miniapp/shared';
-import { getProviderRoutingConfig } from '../../platform/provider-routing.js';
-import { forwardToUpstream, resolveProviderUpstream } from './upstream.js';
+import { getProviderRoutingConfig } from '../../../platform/provider-routing.js';
+import { forwardToUpstream, resolveProviderUpstream } from '../upstream.js';
 import {
   catalogSurplusRoute,
   surplusRouteBody,
   surplusRouteHeaders,
   type SurplusRoute,
-} from './surplus-route.js';
+} from '../providers/surplus-route.js';
 import {
   buildPolishMessages,
   MODEL_ID,
   POLISH_FALLBACK_MODEL_ID,
 } from './creator-polish-prompts.js';
-import { resolveCreatorPresets } from '../creator/preset-catalog.js';
-import { readChatRecoveryConfig } from './chat-recovery-config.js';
+import { resolveCreatorPresets } from '../../creator/preset-catalog.js';
+import { readChatRecoveryConfig } from '../chat-recovery-config.js';
 import {
   runPolishRace,
   type PolishLeg,

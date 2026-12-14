@@ -15,8 +15,8 @@ import {
   type StatusBarItem,
   type StatusBarTemplate,
 } from '@miniapp/shared';
-import { config } from '../../platform/config.js';
-import { clientFetch } from '../../platform/observability/fetch.js';
+import { config } from '../../../platform/config.js';
+import { clientFetch } from '../../../platform/observability/fetch.js';
 import {
   CREATOR_STATUS_BAR_SYSTEM,
   buildCompletePrompt,
@@ -26,7 +26,7 @@ import {
   retrySuffix,
   type StatusBarAiContext,
 } from './creator-status-bar-prompts.js';
-import { forwardToUpstream, resolveProviderUpstream } from './upstream.js';
+import { forwardToUpstream, resolveProviderUpstream } from '../upstream.js';
 
 /** 主模型：DeepSeek 官方 v4 pro（关思考）。 */
 export const STATUS_BAR_AI_MODEL = 'deepseek-v4-pro';

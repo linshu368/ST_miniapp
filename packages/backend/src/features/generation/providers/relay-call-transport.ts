@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { RelayProviderSchema } from '@miniapp/shared';
-import { isRelayRecord } from '../../infrastructure/relay-provider-client.js';
-import { currentClientSurface } from '../../platform/observability/context.js';
+import { isRelayRecord } from '../../../infrastructure/relay-provider-client.js';
+import { currentClientSurface } from '../../../platform/observability/context.js';
 import { writeRelayCall, type RelayCallObservation } from './relay-call-ledger.js';
 import { relayIdentity, relayRequestId } from './relay-usage.js';
-import type { GenerationRequest, GenerationLogger } from './types.js';
+import type { GenerationRequest, GenerationLogger } from '../types.js';
 
 /** Observes exactly the bytes consumed by existing arbitration/transport. Never drains cancelled losers. */
 export async function forwardRelayCall(input: {

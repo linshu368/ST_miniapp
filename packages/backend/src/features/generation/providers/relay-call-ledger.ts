@@ -1,15 +1,15 @@
 import { createHash } from 'node:crypto';
 import type { RelayProvider } from '@miniapp/shared';
-import { prisma } from '../../lib/db.js';
-import { config } from '../../platform/config.js';
+import { prisma } from '../../../lib/db.js';
+import { config } from '../../../platform/config.js';
 import {
   getLlmProviderRuntimeConfig,
   getRelayManagementConfig,
-} from '../../platform/runtime-config.js';
+} from '../../../platform/runtime-config.js';
 import {
   currentClientSurface,
   normalizeClientSurface,
-} from '../../platform/observability/context.js';
+} from '../../../platform/observability/context.js';
 import { relayUsageSnapshot } from './relay-usage.js';
 
 /** Stable across Key rotation so one account invoice cannot be claimed twice under two Keys. */

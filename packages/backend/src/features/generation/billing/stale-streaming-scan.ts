@@ -1,4 +1,4 @@
-import type { ConversationHistoryRepository } from '../../infrastructure/repositories/ConversationHistoryRepository.js';
+import type { ConversationHistoryRepository } from '../../../infrastructure/repositories/ConversationHistoryRepository.js';
 
 /** Ephemeral progress, not a lease: restart safely revisits rows through existing DB guards. */
 let after: { createdAt: string; id: string } | undefined;

@@ -6,8 +6,8 @@
  * 结算写 history 失败不要调用：sync 会按 charge_key 重放，不会二次扣款。
  */
 
-import { MiniappWalletRepository } from '../../infrastructure/repositories/MiniappWalletRepository.js';
-import type { GenerationLogger } from './types.js';
+import { MiniappWalletRepository } from '../../../infrastructure/repositories/MiniappWalletRepository.js';
+import type { GenerationLogger } from '../types.js';
 
 let walletRepository: MiniappWalletRepository | null = null;
 

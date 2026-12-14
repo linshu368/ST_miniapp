@@ -6,7 +6,7 @@
  * @Description:
  * @Copyright (c) 2026 by git config user.name, All Rights Reserved.
  */
-import { veniceFetch } from '../../platform/venice-http.js';
+import { veniceFetch } from '../../../platform/venice-http.js';
 
 const MODEL_TIMEOUT_MS = 10_000;
 const MAX_RESPONSE_BYTES = 32_768;

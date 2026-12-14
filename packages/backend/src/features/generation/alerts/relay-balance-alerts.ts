@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { AlertEvaluation, RelayProvider } from '@miniapp/shared';
-import type { Logger } from '../../lib/logger.js';
-import { config } from '../../platform/config.js';
-import { getRelayBalance } from '../../platform/relay-provider-balance.js';
-import { readRelayProviderPolicy } from '../../platform/relay-provider-policy.js';
-import type { AlertPublisher } from '../alerting/publisher.js';
+import type { Logger } from '../../../lib/logger.js';
+import { config } from '../../../platform/config.js';
+import { getRelayBalance } from '../../../platform/relay-provider-balance.js';
+import { readRelayProviderPolicy } from '../../../platform/relay-provider-policy.js';
+import type { AlertPublisher } from '../../alerting/publisher.js';
 
 function evaluation(
   provider: RelayProvider,

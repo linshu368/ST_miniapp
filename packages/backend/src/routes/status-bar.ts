@@ -34,8 +34,8 @@ import {
 import { StatusBarError } from '../features/status-bar/template.js';
 import { saveMemoryRequest } from '../features/memory-bar/service.js';
 import { runPlayerStatusBarAi } from '../features/status-bar/player-ai.js';
-import { CreatorStatusBarError } from '../features/generation/creator-status-bar.js';
-import { acquireStatusBarAi } from '../features/generation/status-bar-ai-gate.js';
+import { CreatorStatusBarError } from '../features/generation/tasks/creator-status-bar.js';
+import { acquireStatusBarAi } from '../features/generation/tasks/status-bar-ai-gate.js';
 import { StatusBarSessionNotFoundError } from '../infrastructure/repositories/StatusBarRepository.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

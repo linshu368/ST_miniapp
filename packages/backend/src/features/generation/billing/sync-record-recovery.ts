@@ -1,20 +1,20 @@
 import type { FastifyBaseLogger } from 'fastify';
 import { isRelayProvider, type LlmModelProvider } from '@miniapp/shared';
-import { GenerationObservationRepository } from '../../infrastructure/repositories/GenerationObservationRepository.js';
+import { GenerationObservationRepository } from '../../../infrastructure/repositories/GenerationObservationRepository.js';
 import {
   ConversationHistoryRepository,
   type ChatHistorySyncRow,
-} from '../../infrastructure/repositories/ConversationHistoryRepository.js';
-import { LlmCallRepository } from '../../infrastructure/repositories/LlmCallRepository.js';
+} from '../../../infrastructure/repositories/ConversationHistoryRepository.js';
+import { LlmCallRepository } from '../../../infrastructure/repositories/LlmCallRepository.js';
 import {
   buildGenerationMetadata,
   fetchGenerationData,
   hasOpenRouterKey,
   isCompleteGenerationData,
-} from './openrouter-metadata.js';
+} from '../providers/openrouter-metadata.js';
 import { reconcileFixedProviderRecord } from './fixed-provider-recovery.js';
 import { reconcileCharge, type ReconciledChargeResult } from './sync-charge-recovery.js';
-import { WalletInsufficientBalanceError } from '../../infrastructure/repositories/wallet-errors.js';
+import { WalletInsufficientBalanceError } from '../../../infrastructure/repositories/wallet-errors.js';
 
 export type SyncRecordOutcome =
   | 'completed'

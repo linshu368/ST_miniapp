@@ -23,14 +23,14 @@ import {
   runPolishRace,
   type PolishLeg,
   type PolishRaceResult,
-} from '../generation/creator-polish-race.js';
+} from '../generation/tasks/creator-polish-race.js';
 import {
   freeZoneFallbackRoute,
   sendWithSurplusFloor,
   surplusRouteBody,
   surplusRouteHeaders,
   type SurplusRoute,
-} from '../generation/surplus-route.js';
+} from '../generation/providers/surplus-route.js';
 import { forwardToUpstream, resolveProviderUpstream } from '../generation/upstream.js';
 import { getCreatorManual } from './manual-store.js';
 import { buildAssistantSystemPrompt, formatAssistantPageContext } from './prompt.js';

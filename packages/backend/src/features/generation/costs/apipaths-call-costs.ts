@@ -7,17 +7,20 @@
  * （失败、出字前取消）以及没拿到请求号的记 0；拿不到的（日志窗口外、24 小时后）记 unavailable，历史不估算。
  */
 import { LlmKeySlotSchema, type LlmKeySlot } from '@miniapp/shared';
-import { prisma } from '../../lib/db.js';
-import { createLogger } from '../../lib/logger.js';
+import { prisma } from '../../../lib/db.js';
+import { createLogger } from '../../../lib/logger.js';
 import {
   isRelayRecord,
   relayGet,
   RelayProviderError,
-} from '../../infrastructure/relay-provider-client.js';
-import { readRelayProviderPolicy, relayConversion } from '../../platform/relay-provider-policy.js';
-import { getLlmProviderRuntimeConfig } from '../../platform/runtime-config.js';
-import { relayAccountRef } from './relay-call-ledger.js';
-import { relayIdentity, relayTokenCount } from './relay-usage.js';
+} from '../../../infrastructure/relay-provider-client.js';
+import {
+  readRelayProviderPolicy,
+  relayConversion,
+} from '../../../platform/relay-provider-policy.js';
+import { getLlmProviderRuntimeConfig } from '../../../platform/runtime-config.js';
+import { relayAccountRef } from '../providers/relay-call-ledger.js';
+import { relayIdentity, relayTokenCount } from '../providers/relay-usage.js';
 
 const log = createLogger('generation');
 const LOOKUP_UNTIL_MS = 24 * 60 * 60 * 1000;

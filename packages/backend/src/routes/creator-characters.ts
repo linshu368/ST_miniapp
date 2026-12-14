@@ -26,7 +26,7 @@ import { AdminSessionError, requireAdminActor } from '../features/admin-access/s
 import { CharacterWishRepository } from '../features/character-wishes/repository.js';
 import { CreatorCharacterRepository } from '../features/creator/repository.js';
 import { clearLobbyFeaturedSnapshot } from '../features/lobby/featured-snapshot.js';
-import { testCreatorCharacterReview } from '../features/generation/creator-review.js';
+import { testCreatorCharacterReview } from '../features/generation/tasks/creator-review.js';
 import { openCreatorTestSession } from '../features/creator-test/repository.js';
 import { toChatSession } from '../infrastructure/repositories/ChatSessionRepository.js';
 

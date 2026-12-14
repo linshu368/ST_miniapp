@@ -8,8 +8,8 @@ import {
 
 const transport = vi.hoisted(() => ({ forward: vi.fn() }));
 const recovery = vi.hoisted(() => ({ config: null as ChatRecoveryConfig | null }));
-vi.mock('./upstream.js', async (importOriginal) => {
-  const original = await importOriginal<typeof import('./upstream.js')>();
+vi.mock('../upstream.js', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../upstream.js')>();
   return {
     ...original,
     forwardToUpstream: transport.forward,
@@ -20,10 +20,10 @@ vi.mock('./upstream.js', async (importOriginal) => {
     }),
   };
 });
-vi.mock('./chat-recovery-config.js', () => ({
+vi.mock('../chat-recovery-config.js', () => ({
   readChatRecoveryConfig: async () => recovery.config,
 }));
-vi.mock('../../platform/provider-routing.js', () => ({
+vi.mock('../../../platform/provider-routing.js', () => ({
   getProviderRoutingConfig: async () => ({
     rules: [],
     surplus_rules: [
@@ -43,7 +43,7 @@ vi.mock('../../platform/provider-routing.js', () => ({
 import { streamCreatorPolish } from './creator-polish.js';
 import { buildPolishMessages } from './creator-polish-prompts.js';
 import { polishAttemptLogFields } from './creator-polish-race.js';
-import { safeLogRecord } from '../../platform/observability/safe-log.js';
+import { safeLogRecord } from '../../../platform/observability/safe-log.js';
 
 const PRIMARY = 'glm-5.3';
 const FALLBACK = 'deepseek/deepseek-v4-flash';

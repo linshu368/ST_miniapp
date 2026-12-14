@@ -4,10 +4,10 @@ import {
   type AlertEvaluation,
   type LlmModelProvider,
 } from '@miniapp/shared';
-import { createLogger, type Logger } from '../../lib/logger.js';
-import { config } from '../../platform/config.js';
-import { AlertPublisher, type AlertPublishResult } from '../alerting/publisher.js';
-import { PrismaAlertPersistence } from '../alerting/repository.js';
+import { createLogger, type Logger } from '../../../lib/logger.js';
+import { config } from '../../../platform/config.js';
+import { AlertPublisher, type AlertPublishResult } from '../../alerting/publisher.js';
+import { PrismaAlertPersistence } from '../../alerting/repository.js';
 
 export type ProviderAlertClass = 'rate_limited' | 'quota_exhausted' | 'access_blocked';
 

@@ -1,4 +1,4 @@
-import { clientFetch } from '../../platform/observability/fetch.js';
+import { clientFetch } from '../../../platform/observability/fetch.js';
 
 const fetch = clientFetch('generation.metadata', 'openrouter');
 /**

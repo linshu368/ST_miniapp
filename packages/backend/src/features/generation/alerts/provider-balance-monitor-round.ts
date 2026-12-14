@@ -1,4 +1,4 @@
-import type { Logger } from '../../lib/logger.js';
+import type { Logger } from '../../../lib/logger.js';
 
 type MonitorResult = { outcome: 'ok' | 'skipped' | 'probe_failed' };
 type BalanceMonitor = { runOnce(): Promise<MonitorResult> };

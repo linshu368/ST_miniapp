@@ -1,4 +1,4 @@
-import type { ChatHistorySyncRow } from '../../infrastructure/repositories/ConversationHistoryRepository.js';
+import type { ChatHistorySyncRow } from '../../../infrastructure/repositories/ConversationHistoryRepository.js';
 
 const NOT_READY_BACKOFF_BASE_MS = 30_000;
 const NOT_READY_BACKOFF_MAX_MS = 4 * 60 * 1000;

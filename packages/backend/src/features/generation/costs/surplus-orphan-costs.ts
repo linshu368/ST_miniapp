@@ -8,16 +8,16 @@
  * 用已知请求号的调用回测，单条配对约 97% 正确，按栏目 × 模型汇总的金额误差 1% 以内。
  * 配不上的保持原样（unavailable），不写 0：列表里没有不等于没扣费。
  */
-import { prisma } from '../../lib/db.js';
-import { createLogger } from '../../lib/logger.js';
+import { prisma } from '../../../lib/db.js';
+import { createLogger } from '../../../lib/logger.js';
 import {
   isRelayRecord,
   readRelayJson,
   RelayProviderError,
-} from '../../infrastructure/relay-provider-client.js';
-import { clientFetch } from '../../platform/observability/fetch.js';
-import { getLlmProviderRuntimeConfig } from '../../platform/runtime-config.js';
-import { relayIdentity } from './relay-usage.js';
+} from '../../../infrastructure/relay-provider-client.js';
+import { clientFetch } from '../../../platform/observability/fetch.js';
+import { getLlmProviderRuntimeConfig } from '../../../platform/runtime-config.js';
+import { relayIdentity } from '../providers/relay-usage.js';
 
 const log = createLogger('generation');
 const fetch = clientFetch('provider.surplus.call_cost', 'surplus');

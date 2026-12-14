@@ -29,7 +29,7 @@ import { VipStatusService } from '../features/vip/vip-status.js';
 import {
   getCharacterCreator,
   isCreatorSelfDiscount,
-} from '../features/generation/creator-billing.js';
+} from '../features/generation/billing/creator-billing.js';
 import { canUseCharacter } from '../features/creator/access.js';
 import {
   createAccessFactsLoader,
@@ -47,7 +47,7 @@ import {
   quoteAcceptedTextUsage,
   resolveTextModelSelection,
   type TextWalletDenial,
-} from '../features/generation/text-billing.js';
+} from '../features/generation/billing/text-billing.js';
 
 export default async function modelsRoutes(app: FastifyInstance) {
   const settings = new MiniappUserSettingsRepository();

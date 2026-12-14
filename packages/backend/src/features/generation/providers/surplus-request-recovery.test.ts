@@ -3,12 +3,12 @@ import type { FastifyBaseLogger } from 'fastify';
 import type {
   SurplusObservationPatch,
   SurplusRecoveryCandidate,
-} from '../../infrastructure/repositories/SurplusLlmCallRepository.js';
+} from '../../../infrastructure/repositories/SurplusLlmCallRepository.js';
 
-vi.mock('../../platform/runtime-config.js', () => ({
+vi.mock('../../../platform/runtime-config.js', () => ({
   getLlmProviderRuntimeConfig: () => ({ baseUrl: 'https://surplus.example/v1', apiKey: '' }),
 }));
-vi.mock('../../lib/supabase.js', () => ({ getDomainDb: vi.fn() }));
+vi.mock('../../../lib/supabase.js', () => ({ getDomainDb: vi.fn() }));
 
 import { recoverSurplusRequestMetadata } from './surplus-request-recovery.js';
 import { SurplusResponseCapture } from './surplus-response-capture.js';

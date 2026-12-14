@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { GenerationLogger } from './types.js';
+import type { GenerationLogger } from '../types.js';
 
 const { refundLlmUsageCharge } = vi.hoisted(() => ({
   refundLlmUsageCharge: vi.fn(),
 }));
 
-vi.mock('../../infrastructure/repositories/MiniappWalletRepository.js', () => ({
+vi.mock('../../../infrastructure/repositories/MiniappWalletRepository.js', () => ({
   MiniappWalletRepository: class {
     refundLlmUsageCharge = refundLlmUsageCharge;
   },

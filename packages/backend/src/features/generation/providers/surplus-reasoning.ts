@@ -1,7 +1,7 @@
 import {
   getProviderModelDirectory,
   getCachedSurplusModelDirectory,
-} from '../../platform/model-provider-directory.js';
+} from '../../../platform/model-provider-directory.js';
 
 export interface SurplusReasoningResolution {
   /** 按「思考开关打开」算出的参数，仅用于记录；实际请求按当轮开关用 surplusReasoningBody 生成 */

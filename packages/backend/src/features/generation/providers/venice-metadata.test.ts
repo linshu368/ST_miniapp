@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../platform/model-provider-directory.js', () => ({
+vi.mock('../../../platform/model-provider-directory.js', () => ({
   getProviderModelDirectory: async () => ({
     provider: 'venice',
     fetched_at: '2026-09-29T00:00:00.000Z',

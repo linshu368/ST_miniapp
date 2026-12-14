@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyCharacterDraft } from '@miniapp/shared';
 
-vi.mock('./upstream.js', () => ({
+vi.mock('../upstream.js', () => ({
   resolveProviderUpstream: () => ({ url: 'http://upstream.test', apiKey: 'test-key', headers: {} }),
   forwardToUpstream: vi.fn(),
 }));
 
-import { forwardToUpstream } from './upstream.js';
-import { config } from '../../platform/config.js';
+import { forwardToUpstream } from '../upstream.js';
+import { config } from '../../../platform/config.js';
 import {
   MAX_ATTEMPTS,
   STATUS_BAR_AI_FALLBACK_MODEL,

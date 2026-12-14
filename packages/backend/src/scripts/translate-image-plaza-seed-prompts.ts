@@ -10,7 +10,7 @@ import {
   retryFailedSeedPromptViaVenice,
   translateAndStoreSeedPrompt,
 } from '../features/image-plaza/seed-prompt-translate.js';
-import { IMAGE_PLAZA_VENICE_RETRY_MODEL } from '../features/generation/image-plaza-prompt-translate.js';
+import { IMAGE_PLAZA_VENICE_RETRY_MODEL } from '../features/generation/tasks/image-plaza-prompt-translate.js';
 import { createLogger } from '../lib/logger.js';
 import { config } from '../platform/config.js';
 import {

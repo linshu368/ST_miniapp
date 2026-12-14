@@ -5,9 +5,9 @@ import {
   LlmRelayProviderConfigSchema,
   type ProviderBalance,
 } from '@miniapp/shared';
-import type { GenerationRequest } from './types.js';
+import type { GenerationRequest } from '../types.js';
 
-vi.mock('../../platform/runtime-config.js', () => ({
+vi.mock('../../../platform/runtime-config.js', () => ({
   getLlmProviderRuntimeConfig: () => ({
     baseUrl: 'https://relay.test/v1',
     apiKey: 'synthetic-inference',
@@ -24,26 +24,26 @@ vi.mock('./relay-call-ledger.js', () => ({
   writeRelayCall: vi.fn(async () => undefined),
   relayAccountRef: () => 'synthetic-account',
 }));
-vi.mock('../../platform/relay-provider-balance.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/relay-provider-balance.js')>()),
+vi.mock('../../../platform/relay-provider-balance.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../platform/relay-provider-balance.js')>()),
   getRelayBalance: vi.fn(),
 }));
-import { readRelayJson, relayGet } from '../../infrastructure/relay-provider-client.js';
-import { normalizeRelayBaseUrl } from '../../platform/relay-provider-urls.js';
+import { readRelayJson, relayGet } from '../../../infrastructure/relay-provider-client.js';
+import { normalizeRelayBaseUrl } from '../../../platform/relay-provider-urls.js';
 import {
   mapRelayModels,
   RelayProviderDirectoryClient,
-} from '../../platform/relay-provider-directory.js';
-import { parseRelayBalance, getRelayBalance } from '../../platform/relay-provider-balance.js';
-import { relayConversion } from '../../platform/relay-provider-policy.js';
-import { fetchRuntimeConfigEntryStrict } from '../../platform/runtime-config.js';
+} from '../../../platform/relay-provider-directory.js';
+import { parseRelayBalance, getRelayBalance } from '../../../platform/relay-provider-balance.js';
+import { relayConversion } from '../../../platform/relay-provider-policy.js';
+import { fetchRuntimeConfigEntryStrict } from '../../../platform/runtime-config.js';
 import { relayUsageSnapshot } from './relay-usage.js';
 import { forwardRelayCall } from './relay-call-transport.js';
 import { writeRelayCall } from './relay-call-ledger.js';
-import { RelayBalanceMonitor } from './relay-balance-alerts.js';
+import { RelayBalanceMonitor } from '../alerts/relay-balance-alerts.js';
 import { lookupRelayInvoice } from './relay-invoices.js';
-import { buildUpstreamBody } from './generation-body.js';
-import { createLogger } from '../../lib/logger.js';
+import { buildUpstreamBody } from '../generation-body.js';
+import { createLogger } from '../../../lib/logger.js';
 
 const log = createLogger('generation');
 beforeEach(() => vi.clearAllMocks());

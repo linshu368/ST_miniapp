@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyBaseLogger } from 'fastify';
 import type { GenerationSettlementEntry } from './settle.js';
-import { WalletInsufficientBalanceError } from '../../infrastructure/repositories/wallet-errors.js';
+import { WalletInsufficientBalanceError } from '../../../infrastructure/repositories/wallet-errors.js';
 
 const { applyLlmCharge } = vi.hoisted(() => ({
   applyLlmCharge: vi.fn(),
@@ -24,20 +24,20 @@ vi.mock('./apply-charge.js', () => ({
   applyLlmCharge,
 }));
 
-vi.mock('../../infrastructure/repositories/ConversationHistoryRepository.js', () => ({
+vi.mock('../../../infrastructure/repositories/ConversationHistoryRepository.js', () => ({
   ConversationHistoryRepository: class {
     saveBillingSnapshot = saveBillingSnapshot;
     recordBillingOutcome = recordBillingOutcome;
   },
 }));
 
-vi.mock('../../infrastructure/repositories/LlmCallRepository.js', () => ({
+vi.mock('../../../infrastructure/repositories/LlmCallRepository.js', () => ({
   LlmCallRepository: class {
     recordMetadata = recordLlmCall;
   },
 }));
 
-vi.mock('./venice-metadata.js', () => ({
+vi.mock('../providers/venice-metadata.js', () => ({
   buildVeniceMetadata: async (input: Record<string, unknown>) => ({
     provider_name: 'venice',
     finish_reason: input.finishReason,
@@ -45,12 +45,14 @@ vi.mock('./venice-metadata.js', () => ({
   }),
 }));
 
-vi.mock('./openrouter-metadata.js', async () => ({
-  ...(await vi.importActual<typeof import('./openrouter-metadata.js')>('./openrouter-metadata.js')),
+vi.mock('../providers/openrouter-metadata.js', async () => ({
+  ...(await vi.importActual<typeof import('../providers/openrouter-metadata.js')>(
+    '../providers/openrouter-metadata.js'
+  )),
   fetchGenerationDataForSettlement,
 }));
 
-vi.mock('../../lib/supabase.js', () => ({
+vi.mock('../../../lib/supabase.js', () => ({
   getDomainDb: () => ({
     rpc: vi.fn(async () => ({ data: [], error: null })),
   }),

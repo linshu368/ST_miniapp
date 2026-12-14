@@ -12,7 +12,7 @@ import {
   fetchSurplusProviderPerformance,
   type MarketOffer,
   type ProviderPerformance,
-} from '../free-zone/surplus-market.js';
+} from '../../free-zone/surplus-market.js';
 
 function median(sorted: number[]): number | null {
   if (sorted.length === 0) return null;

@@ -3,13 +3,13 @@ import { createHash } from 'node:crypto';
 import {
   getLlmProviderRuntimeConfig,
   getRelayManagementConfig,
-} from '../../platform/runtime-config.js';
+} from '../../../platform/runtime-config.js';
 import {
   isRelayRecord,
   relayGet,
   relayManagementGet,
   RelayProviderError,
-} from '../../infrastructure/relay-provider-client.js';
+} from '../../../infrastructure/relay-provider-client.js';
 import { relayIdentity, relayTokenCount } from './relay-usage.js';
 import { relayAccountRef } from './relay-call-ledger.js';
 

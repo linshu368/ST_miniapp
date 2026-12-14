@@ -1,4 +1,4 @@
-import { runObservedJob } from '../../platform/observability/jobs.js';
+import { runObservedJob } from '../../../platform/observability/jobs.js';
 import { scanStaleStreaming, resetStaleStreamingScan } from './stale-streaming-scan.js';
 /**
  * backend / features / generation / sync-job.ts
@@ -18,9 +18,9 @@ import { scanStaleStreaming, resetStaleStreamingScan } from './stale-streaming-s
  */
 
 import type { FastifyBaseLogger } from 'fastify';
-import type { ChatHistorySyncRow } from '../../infrastructure/repositories/ConversationHistoryRepository.js';
-import { observeBackgroundRun } from '../../lib/background-observability.js';
-import { hasOpenRouterKey, isCompleteGenerationData } from './openrouter-metadata.js';
+import type { ChatHistorySyncRow } from '../../../infrastructure/repositories/ConversationHistoryRepository.js';
+import { observeBackgroundRun } from '../../../lib/background-observability.js';
+import { hasOpenRouterKey, isCompleteGenerationData } from '../providers/openrouter-metadata.js';
 import {
   processSyncRecord,
   syncHistory,
@@ -37,7 +37,7 @@ import {
 import {
   recoverSurplusRequestMetadata,
   type SurplusMetadataRecoveryResult,
-} from './surplus-request-recovery.js';
+} from '../providers/surplus-request-recovery.js';
 
 export { reconcileCharge } from './sync-charge-recovery.js';
 

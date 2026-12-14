@@ -18,8 +18,8 @@
  * 自行计算（见 081_finish_reason_billing_gate.sql）。
  */
 
-import { MiniappWalletRepository } from '../../infrastructure/repositories/MiniappWalletRepository.js';
-import { resolveUsageBillingGate } from '../billing/usage-pricing.js';
+import { MiniappWalletRepository } from '../../../infrastructure/repositories/MiniappWalletRepository.js';
+import { resolveUsageBillingGate } from '../../billing/usage-pricing.js';
 
 export type ReplyOutcome = 'complete' | 'incomplete' | 'empty';
 

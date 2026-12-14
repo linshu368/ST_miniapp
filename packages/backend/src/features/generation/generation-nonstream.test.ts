@@ -16,11 +16,11 @@ vi.mock('../../infrastructure/repositories/SurplusLlmCallRepository.js', () => (
     ensureGenerationId = state.ensureGenerationId;
   },
 }));
-vi.mock('./settle.js', () => ({ settleGeneration: state.settle }));
+vi.mock('./billing/settle.js', () => ({ settleGeneration: state.settle }));
 
 import { consumeNonStream } from './generation-nonstream.js';
 import { consumeStream } from './generation-stream.js';
-import { forwardSurplusCall } from './surplus-call-transport.js';
+import { forwardSurplusCall } from './providers/surplus-call-transport.js';
 
 const billing: ModelBillingContext = {
   modelId: 'surplus-model',

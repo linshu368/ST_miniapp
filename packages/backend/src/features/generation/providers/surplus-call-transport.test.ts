@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { GenerationLogger, GenerationRequest } from './types.js';
+import type { GenerationLogger, GenerationRequest } from '../types.js';
 
 const store = vi.hoisted(() => ({
   prepare: vi.fn(),
   saveObservation: vi.fn(),
   ensureGenerationId: vi.fn(),
 }));
-vi.mock('../../infrastructure/repositories/SurplusLlmCallRepository.js', () => ({
+vi.mock('../../../infrastructure/repositories/SurplusLlmCallRepository.js', () => ({
   SurplusLlmCallRepository: class {
     prepare = store.prepare;
     saveObservation = store.saveObservation;

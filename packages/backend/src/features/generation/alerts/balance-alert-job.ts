@@ -9,13 +9,16 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { AlertEvaluation } from '@miniapp/shared';
-import { observeBackgroundRun } from '../../lib/background-observability.js';
-import { createLogger, type Logger } from '../../lib/logger.js';
-import { config } from '../../platform/config.js';
-import { runObservedJob } from '../../platform/observability/jobs.js';
-import { AlertPublisher, type AlertPublishResult } from '../alerting/publisher.js';
-import { PrismaAlertPersistence } from '../alerting/repository.js';
-import { fetchOpenRouterBalance, type OpenRouterBalanceResult } from './openrouter-credits.js';
+import { observeBackgroundRun } from '../../../lib/background-observability.js';
+import { createLogger, type Logger } from '../../../lib/logger.js';
+import { config } from '../../../platform/config.js';
+import { runObservedJob } from '../../../platform/observability/jobs.js';
+import { AlertPublisher, type AlertPublishResult } from '../../alerting/publisher.js';
+import { PrismaAlertPersistence } from '../../alerting/repository.js';
+import {
+  fetchOpenRouterBalance,
+  type OpenRouterBalanceResult,
+} from '../providers/openrouter-credits.js';
 
 const JOB = 'openrouter_balance_alert';
 /** 余额 ≤ 该值（含等于）即告警。本次按产品决定硬编码，不做后台配置。 */

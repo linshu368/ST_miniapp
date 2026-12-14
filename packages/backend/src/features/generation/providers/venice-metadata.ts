@@ -1,5 +1,5 @@
-import { getProviderModelDirectory } from '../../platform/model-provider-directory.js';
-import type { LlmCallMetadata } from '../../infrastructure/repositories/LlmCallRepository.js';
+import { getProviderModelDirectory } from '../../../platform/model-provider-directory.js';
+import type { LlmCallMetadata } from '../../../infrastructure/repositories/LlmCallRepository.js';
 
 interface VeniceMetadataInput {
   model: string;

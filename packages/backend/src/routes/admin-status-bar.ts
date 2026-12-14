@@ -7,7 +7,7 @@ import {
   ok,
 } from '@miniapp/shared';
 import { authorizeAdminOperator } from '../features/admin-access/session.js';
-import { CreatorStatusBarError } from '../features/generation/creator-status-bar.js';
+import { CreatorStatusBarError } from '../features/generation/tasks/creator-status-bar.js';
 import {
   AdminStatusBarError,
   generateAdminCharacterStatusBar,

@@ -3,18 +3,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const charge = vi.fn();
 const findByUserId = vi.fn();
 
-vi.mock('../../infrastructure/repositories/StatusRefreshChargeRepository.js', () => ({
+vi.mock('../../../infrastructure/repositories/StatusRefreshChargeRepository.js', () => ({
   StatusRefreshChargeRepository: class {
     charge = charge;
   },
 }));
-vi.mock('../../infrastructure/repositories/MiniappWalletRepository.js', () => ({
+vi.mock('../../../infrastructure/repositories/MiniappWalletRepository.js', () => ({
   MiniappWalletRepository: class {
     findByUserId = findByUserId;
   },
 }));
 
-import type { RequestLogger } from '../../platform/observability/logger.js';
+import type { RequestLogger } from '../../../platform/observability/logger.js';
 import {
   hasRefreshCredits,
   refreshBillable,

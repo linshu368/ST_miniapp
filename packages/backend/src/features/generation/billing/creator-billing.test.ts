@@ -9,7 +9,7 @@ import {
 import { frozenLlmChargeMetadata } from './text-billing.js';
 
 const { findUnique } = vi.hoisted(() => ({ findUnique: vi.fn() }));
-vi.mock('../../lib/db.js', () => ({ prisma: { characterCreation: { findUnique } } }));
+vi.mock('../../../lib/db.js', () => ({ prisma: { characterCreation: { findUnique } } }));
 const characterId = '90000000-0000-4000-8000-000000000010';
 const creatorId = '90000000-0000-4000-8000-000000000002';
 

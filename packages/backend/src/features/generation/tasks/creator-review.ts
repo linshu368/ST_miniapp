@@ -8,9 +8,9 @@ import {
   type CreatorAiReviewResult,
   type CreatorReviewTestRequest,
 } from '@miniapp/shared';
-import { fetchRuntimeConfigEntryStrict } from '../../platform/runtime-config.js';
+import { fetchRuntimeConfigEntryStrict } from '../../../platform/runtime-config.js';
 import { MODEL_ID } from './creator-polish-prompts.js';
-import { forwardToUpstream, resolveProviderUpstream } from './upstream.js';
+import { forwardToUpstream, resolveProviderUpstream } from '../upstream.js';
 
 export interface CreatorReviewMaterial {
   name: string;

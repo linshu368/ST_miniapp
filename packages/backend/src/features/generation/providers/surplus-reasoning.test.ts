@@ -11,9 +11,9 @@ import {
 import {
   getProviderModelDirectory,
   getCachedSurplusModelDirectory,
-} from '../../platform/model-provider-directory.js';
+} from '../../../platform/model-provider-directory.js';
 
-vi.mock('../../platform/model-provider-directory.js', () => ({
+vi.mock('../../../platform/model-provider-directory.js', () => ({
   getProviderModelDirectory: vi.fn(),
   getCachedSurplusModelDirectory: vi.fn(),
 }));

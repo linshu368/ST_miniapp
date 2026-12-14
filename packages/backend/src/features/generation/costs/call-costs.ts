@@ -9,11 +9,11 @@
  * 外部接口拿不到就本轮跳过，下一轮再补；OpenRouter 查询次数记在 ops.llm_cost_jobs（kind = call_cost）。
  */
 import type { FastifyBaseLogger } from 'fastify';
-import { prisma } from '../../lib/db.js';
-import { observeBackgroundRun } from '../../lib/background-observability.js';
-import { runObservedJob } from '../../platform/observability/jobs.js';
-import { openRouterModelsClient } from '../../platform/openrouter-models.js';
-import { fetchGenerationData, type GenerationData } from './openrouter-metadata.js';
+import { prisma } from '../../../lib/db.js';
+import { observeBackgroundRun } from '../../../lib/background-observability.js';
+import { runObservedJob } from '../../../platform/observability/jobs.js';
+import { openRouterModelsClient } from '../../../platform/openrouter-models.js';
+import { fetchGenerationData, type GenerationData } from '../providers/openrouter-metadata.js';
 import { settleApipathsCallCosts } from './apipaths-call-costs.js';
 import { settleRelayCallCosts } from './relay-call-costs.js';
 import {

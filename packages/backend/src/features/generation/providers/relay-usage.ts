@@ -1,5 +1,5 @@
 import { RelayUsageSnapshotSchema } from '@miniapp/shared';
-import { isRelayRecord } from '../../infrastructure/relay-provider-client.js';
+import { isRelayRecord } from '../../../infrastructure/relay-provider-client.js';
 
 export const relayTokenCount = (value: unknown): number | null =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;

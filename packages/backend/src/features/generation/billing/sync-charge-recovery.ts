@@ -2,9 +2,9 @@ import { LlmModelProviderSchema, type LlmModelProvider } from '@miniapp/shared';
 import type {
   ChatHistorySyncRow,
   LlmBillingSnapshot,
-} from '../../infrastructure/repositories/ConversationHistoryRepository.js';
-import { MiniappWalletRepository } from '../../infrastructure/repositories/MiniappWalletRepository.js';
-import { calculateUsageDeduction } from '../billing/usage-pricing.js';
+} from '../../../infrastructure/repositories/ConversationHistoryRepository.js';
+import { MiniappWalletRepository } from '../../../infrastructure/repositories/MiniappWalletRepository.js';
+import { calculateUsageDeduction } from '../../billing/usage-pricing.js';
 import { applyLlmCharge } from './apply-charge.js';
 import { frozenLlmChargeMetadata } from './text-billing.js';
 import { readCreatorRewardSnapshot } from './creator-billing.js';

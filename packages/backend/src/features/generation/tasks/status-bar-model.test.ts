@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('./upstream.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./upstream.js')>();
+vi.mock('../upstream.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../upstream.js')>();
   return {
     ...actual,
     resolveProviderUpstream: () => ({ url: 'http://upstream.test', apiKey: 'test-key' }),
@@ -9,20 +9,20 @@ vi.mock('./upstream.js', async (importOriginal) => {
   };
 });
 
-vi.mock('./panel-call-ledger.js', () => ({ recordPanelLlmCall: vi.fn() }));
+vi.mock('../costs/panel-call-ledger.js', () => ({ recordPanelLlmCall: vi.fn() }));
 
-vi.mock('../free-zone/config.js', () => ({ fetchFreeZoneConfig: vi.fn() }));
+vi.mock('../../free-zone/config.js', () => ({ fetchFreeZoneConfig: vi.fn() }));
 
-vi.mock('../../platform/runtime-config.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/runtime-config.js')>()),
+vi.mock('../../../platform/runtime-config.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../platform/runtime-config.js')>()),
   fetchRuntimeConfigEntry: vi.fn(),
 }));
 
 import { DEFAULT_FREE_ZONE_CONFIG } from '@miniapp/shared';
-import { fetchRuntimeConfigEntry } from '../../platform/runtime-config.js';
-import { fetchFreeZoneConfig } from '../free-zone/config.js';
-import { forwardToUpstream } from './upstream.js';
-import { recordPanelLlmCall, type PanelLlmCall } from './panel-call-ledger.js';
+import { fetchRuntimeConfigEntry } from '../../../platform/runtime-config.js';
+import { fetchFreeZoneConfig } from '../../free-zone/config.js';
+import { forwardToUpstream } from '../upstream.js';
+import { recordPanelLlmCall, type PanelLlmCall } from '../costs/panel-call-ledger.js';
 import {
   STATUS_MODEL_PRIMARY,
   STATUS_PRIMARY_FIRST_TOKEN_MS,

@@ -11,10 +11,14 @@ import {
   forwardToUpstream,
   resolveProviderUpstream,
   type SseTapResult,
-} from './upstream.js';
-import { surplusRouteBody, surplusRouteHeaders, type SurplusRoute } from './surplus-route.js';
-import { countChars } from '../story-memory/text.js';
-import { stripCodeFence } from '../story-memory/validate.js';
+} from '../upstream.js';
+import {
+  surplusRouteBody,
+  surplusRouteHeaders,
+  type SurplusRoute,
+} from '../providers/surplus-route.js';
+import { countChars } from '../../story-memory/text.js';
+import { stripCodeFence } from '../../story-memory/validate.js';
 
 /** 后台任务不追求速度：DeepSeek 在 Surplus 上关不掉思考，大块章节要想 3～4 万字，给足时间 */
 export const STORY_MEMORY_COMPRESS_TIMEOUT_MS = 240_000;

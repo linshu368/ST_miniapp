@@ -7,10 +7,10 @@
  */
 import { randomUUID } from 'node:crypto';
 import { STATUS_REFRESH_CREDITS, type MemoryRefreshOutcome } from '@miniapp/shared';
-import { MiniappWalletRepository } from '../../infrastructure/repositories/MiniappWalletRepository.js';
-import { StatusRefreshChargeRepository } from '../../infrastructure/repositories/StatusRefreshChargeRepository.js';
-import type { RequestLogger } from '../../platform/observability/logger.js';
-import type { StatusUpdateOutcome } from '../status-bar/update.js';
+import { MiniappWalletRepository } from '../../../infrastructure/repositories/MiniappWalletRepository.js';
+import { StatusRefreshChargeRepository } from '../../../infrastructure/repositories/StatusRefreshChargeRepository.js';
+import type { RequestLogger } from '../../../platform/observability/logger.js';
+import type { StatusUpdateOutcome } from '../../status-bar/update.js';
 
 let walletRepo: MiniappWalletRepository | null = null;
 let chargeRepo: StatusRefreshChargeRepository | null = null;

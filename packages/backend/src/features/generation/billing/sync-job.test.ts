@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { scanStaleStreaming, resetStaleStreamingScan } from './stale-streaming-scan.js';
-import { WalletInsufficientBalanceError } from '../../infrastructure/repositories/wallet-errors.js';
+import { WalletInsufficientBalanceError } from '../../../infrastructure/repositories/wallet-errors.js';
 import { syncRetryStates } from './sync-retry-state.js';
-import type { ChargeLlmUsageInput } from '../../infrastructure/repositories/MiniappWalletRepository.js';
-import type { LlmBillingSnapshot } from '../../infrastructure/repositories/ConversationHistoryRepository.js';
+import type { ChargeLlmUsageInput } from '../../../infrastructure/repositories/MiniappWalletRepository.js';
+import type { LlmBillingSnapshot } from '../../../infrastructure/repositories/ConversationHistoryRepository.js';
 import type { FastifyBaseLogger } from 'fastify';
 
 const syncMocks = vi.hoisted(() => ({
@@ -28,17 +28,17 @@ const syncMocks = vi.hoisted(() => ({
   }),
 }));
 
-vi.mock('./surplus-request-recovery.js', () => ({
+vi.mock('../providers/surplus-request-recovery.js', () => ({
   recoverSurplusRequestMetadata: syncMocks.surplusRecovery,
 }));
 
-vi.mock('../../infrastructure/repositories/GenerationObservationRepository.js', () => ({
+vi.mock('../../../infrastructure/repositories/GenerationObservationRepository.js', () => ({
   GenerationObservationRepository: class {
     enrichGeneration = syncMocks.enrichGeneration;
   },
 }));
 
-vi.mock('../../infrastructure/repositories/ConversationHistoryRepository.js', () => ({
+vi.mock('../../../infrastructure/repositories/ConversationHistoryRepository.js', () => ({
   ConversationHistoryRepository: class {
     recordBillingOutcome = syncMocks.recordBillingOutcome;
     listStaleStreaming = syncMocks.staleRows;
@@ -47,7 +47,7 @@ vi.mock('../../infrastructure/repositories/ConversationHistoryRepository.js', ()
     listRowsMissingProviderIdentity = syncMocks.missingRows;
   },
 }));
-vi.mock('../../infrastructure/repositories/LlmCallRepository.js', () => ({
+vi.mock('../../../infrastructure/repositories/LlmCallRepository.js', () => ({
   LlmCallRepository: class {
     listMetadataGaps = syncMocks.listRows;
     // Assertions below read one payload object per write: (turn, call id, provider metadata).
@@ -60,8 +60,10 @@ vi.mock('../../infrastructure/repositories/LlmCallRepository.js', () => ({
     readOpenRouterMetadataBatch = syncMocks.readGenerationDataBatch;
   },
 }));
-vi.mock('./openrouter-metadata.js', async () => ({
-  ...(await vi.importActual<typeof import('./openrouter-metadata.js')>('./openrouter-metadata.js')),
+vi.mock('../providers/openrouter-metadata.js', async () => ({
+  ...(await vi.importActual<typeof import('../providers/openrouter-metadata.js')>(
+    '../providers/openrouter-metadata.js'
+  )),
   hasOpenRouterKey: () => syncMocks.keyAvailable,
   fetchGenerationData: syncMocks.fetchGenerationData,
 }));
@@ -72,7 +74,7 @@ const { chargeLlmUsage, findLlmUsageCharge, reconcileLlmUsage } = vi.hoisted(() 
   reconcileLlmUsage: vi.fn(),
 }));
 
-vi.mock('../../infrastructure/repositories/MiniappWalletRepository.js', () => ({
+vi.mock('../../../infrastructure/repositories/MiniappWalletRepository.js', () => ({
   MiniappWalletRepository: class {
     chargeLlmUsage = chargeLlmUsage;
     findLlmUsageCharge = findLlmUsageCharge;

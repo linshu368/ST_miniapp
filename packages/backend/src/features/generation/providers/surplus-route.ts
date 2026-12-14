@@ -14,7 +14,7 @@ import type {
   SurplusRouteObjective,
   SurplusRoutingRule,
 } from '@miniapp/shared';
-import { createLogger } from '../../lib/logger.js';
+import { createLogger } from '../../../lib/logger.js';
 
 const log = createLogger('generation');
 

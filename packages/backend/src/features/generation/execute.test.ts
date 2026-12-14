@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { config } from '../../platform/config.js';
 import { CHAT_MAX_VISIBLE_CHARS } from './generation-stream.js';
-import type { GenerationSettlementEntry } from './settle.js';
+import type { GenerationSettlementEntry } from './billing/settle.js';
 import type { GenerationLogger, GenerationRequest } from './types.js';
 import {
   FreeZoneFallbackSchema,
   LlmProviderRoutingConfigSchema,
   type LlmModelProvider,
 } from '@miniapp/shared';
-import { freeZoneFallbackRoute } from './surplus-route.js';
+import { freeZoneFallbackRoute } from './providers/surplus-route.js';
 import {
   GenerationAbortReason,
   generationFailureFields,
@@ -85,8 +85,8 @@ const preparation = vi.hoisted(() => ({
   readWallet: vi.fn(),
   readRoutingConfig: vi.fn(async (): Promise<unknown> => ({ rules: [], surplus_rules: [] })),
 }));
-vi.mock('./creator-billing.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./creator-billing.js')>()),
+vi.mock('./billing/creator-billing.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./billing/creator-billing.js')>()),
   getCharacterCreator: vi.fn(async () => null),
 }));
 const telemetry = vi.hoisted(() => ({
@@ -104,7 +104,7 @@ vi.mock('../../lib/engineering-observability.js', () => ({
   observeGenerationPrepare: telemetry.prepare,
   observeGenerationTerminal: telemetry.terminal,
 }));
-vi.mock('./provider-alerts.js', () => ({
+vi.mock('./alerts/provider-alerts.js', () => ({
   observeLlmProviderResponse: providerAlerts.observe,
 }));
 
@@ -149,15 +149,15 @@ vi.mock('../../infrastructure/repositories/MiniappWalletRepository.js', () => ({
   },
 }));
 
-vi.mock('./settle.js', () => ({ settleGeneration: vi.fn() }));
+vi.mock('./billing/settle.js', () => ({ settleGeneration: vi.fn() }));
 // 出字后兜底默认关闭（个别用例打开）；真实读取走 Supabase 客户端会占用被替换的全局 fetch。
 const recoveryConfig = vi.hoisted(() => ({ value: null as unknown }));
 vi.mock('./chat-recovery-config.js', () => ({
   readChatRecoveryConfig: async () => recoveryConfig.value,
 }));
 // 模型目录固定为「声明了 reasoning」；请求体映射用真实的 surplusReasoningBody
-vi.mock('./surplus-reasoning.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./surplus-reasoning.js')>()),
+vi.mock('./providers/surplus-reasoning.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./providers/surplus-reasoning.js')>()),
   getSurplusReasoningParameters: async (_modelId: string, requestedEnabled: boolean) => ({
     parameters: {},
     supportedParameters: ['reasoning'],
@@ -167,7 +167,7 @@ vi.mock('./surplus-reasoning.js', async (importOriginal) => ({
   }),
 }));
 
-const { settleGeneration } = await import('./settle.js');
+const { settleGeneration } = await import('./billing/settle.js');
 const { execute, prepareGeneration } = await import('./execute.js');
 
 const savedHistory = () => vi.mocked(settleGeneration).mock.calls.map((call) => call[0]);

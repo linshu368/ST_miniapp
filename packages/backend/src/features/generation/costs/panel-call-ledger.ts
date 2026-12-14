@@ -9,12 +9,12 @@
 import { randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import type { StatusMemoryPanel } from '@miniapp/shared';
-import { prisma } from '../../lib/db.js';
+import { prisma } from '../../../lib/db.js';
 import {
   currentClientSurface,
   normalizeClientSurface,
-} from '../../platform/observability/context.js';
-import { observation } from '../../platform/observability/runtime.js';
+} from '../../../platform/observability/context.js';
+import { observation } from '../../../platform/observability/runtime.js';
 
 const WRITE_TIMEOUT_MS = 5_000;
 
