@@ -14,6 +14,7 @@ import {
   resolveBridgeBaseUrl,
 } from './payment-checkout-bridge-parser.js';
 import { fetchBoundedHtml, resolveAlipayWapRedirect } from './payment-checkout-bridge-http.js';
+import { decodeBridgeTicket, encodeBridgeTicket } from './payment-checkout-bridge-token.js';
 
 export {
   buildAlipayAppDeeplink,
@@ -33,7 +34,7 @@ const WECHAT_STEP_TIMEOUT_MS = 2_800;
 const ALIPAY_TTL_MS = 15 * 60 * 1_000;
 const WECHAT_TTL_MS = 10 * 60 * 1_000;
 const MAX_STORE_ENTRIES = 10_000;
-const TOKEN_PATTERN = /^[A-Za-z0-9_-]{24,64}$/;
+const TOKEN_PATTERN = /^[A-Za-z0-9_-]{24,1024}$/;
 
 export type PaymentBridgePayload =
   | {
@@ -100,6 +101,7 @@ export type BridgePrepareResult =
 export interface PaymentBridgeOptions {
   enabled: boolean;
   baseUrl: string;
+  secret: string;
   notifyUrl: string;
   returnUrl: string;
   epayBaseUrl: string;
@@ -119,8 +121,12 @@ export class PaymentBridgeStore {
     return this.insertEntry({ status: 'ready', payload, expiresAt: payload.expiresAt });
   }
 
-  savePending(promise: Promise<BridgeResolvedEntry>, expiresAt: number): string {
-    const token = this.insertEntry({ status: 'pending', promise, expiresAt });
+  savePending(
+    promise: Promise<BridgeResolvedEntry>,
+    expiresAt: number,
+    explicitToken?: string
+  ): string {
+    const token = this.insertEntry({ status: 'pending', promise, expiresAt }, explicitToken);
     void promise.then((resolved) => {
       if (!this.entries.has(token)) return;
       if (resolved.status === 'ready') {
@@ -156,13 +162,16 @@ export class PaymentBridgeStore {
     return entry.promise;
   }
 
-  private insertEntry(entry: BridgeStoreEntry): string {
+  private insertEntry(entry: BridgeStoreEntry, explicitToken?: string): string {
     this.pruneExpired();
     if (this.entries.size >= MAX_STORE_ENTRIES) {
       const oldestKey = this.entries.keys().next().value;
       if (oldestKey) this.entries.delete(oldestKey);
     }
-    const token = randomBytes(24).toString('base64url');
+    const token =
+      explicitToken && TOKEN_PATTERN.test(explicitToken)
+        ? explicitToken
+        : randomBytes(24).toString('base64url');
     this.entries.set(token, entry);
     return token;
   }
@@ -195,6 +204,7 @@ export class PaymentCheckoutBridge {
     this.options = {
       enabled: config.payment.bridge.enabled,
       baseUrl: config.payment.bridge.baseUrl,
+      secret: config.payment.bridge.secret || config.payment.epay.appKey,
       notifyUrl: config.payment.notifyUrl,
       returnUrl: config.payment.returnUrl,
       epayBaseUrl: config.payment.epay.baseUrl,
@@ -213,7 +223,30 @@ export class PaymentCheckoutBridge {
   }
 
   async resolveToken(token: string): Promise<BridgeResolvedEntry | null> {
-    return this.store.resolve(token);
+    const cached = await this.store.resolve(token);
+    if (cached) return cached;
+
+    // 多副本、服务重启或跨服务（如 api.stmini.new.tg）场景下，通过无状态加密票据兜底解包。
+    const now = this.options.now ?? Date.now;
+    const ticket = decodeBridgeTicket(token, this.options.secret, now());
+    if (!ticket) return null;
+    const upstream = httpsPaymentUrl(ticket.payUrl);
+    if (!upstream || !this.isAllowedUpstreamHost(upstream.hostname)) return null;
+
+    const promise = this.unwrapPayload(upstream, ticket, now)
+      .then((outcome): BridgeResolvedEntry => {
+        if (outcome.ok) return { status: 'ready', payload: outcome.payload };
+        return { status: 'fallback', fallbackUrl: ticket.payUrl, reason: outcome.reason };
+      })
+      .catch(
+        (): BridgeResolvedEntry => ({
+          status: 'fallback',
+          fallbackUrl: ticket.payUrl,
+          reason: 'unexpected_error',
+        })
+      );
+    this.store.savePending(promise, ticket.expiresAt, token);
+    return promise;
   }
 
   /**
@@ -233,7 +266,19 @@ export class PaymentCheckoutBridge {
     }
     const now = this.options.now ?? Date.now;
     const ttlMs = input.paymentType === 'wxpay' ? WECHAT_TTL_MS : ALIPAY_TTL_MS;
+    const expiresAt = now() + ttlMs;
     const startedAt = Date.now();
+    const statelessToken =
+      encodeBridgeTicket(
+        {
+          orderId: input.orderId,
+          paymentType: input.paymentType,
+          payUrl: input.payUrl,
+          amountCents: input.amountCents,
+          expiresAt,
+        },
+        this.options.secret
+      ) ?? undefined;
 
     const promise = this.unwrapPayload(check.upstream, input, now)
       .then((outcome): BridgeResolvedEntry => {
@@ -262,7 +307,7 @@ export class PaymentCheckoutBridge {
         return { status: 'fallback', fallbackUrl: input.payUrl, reason: 'unexpected_error' };
       });
 
-    const token = this.store.savePending(promise, now() + ttlMs);
+    const token = this.store.savePending(promise, expiresAt, statelessToken);
     return { prepared: true, url: `${check.baseUrl}/${token}`, token };
   }
 

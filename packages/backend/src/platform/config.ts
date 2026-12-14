@@ -181,6 +181,7 @@ export const config = {
     bridge: {
       enabled: process.env.PAYMENT_BRIDGE_ENABLED !== 'false',
       baseUrl: process.env.PAYMENT_BRIDGE_BASE_URL?.trim() || '',
+      secret: process.env.PAYMENT_BRIDGE_SECRET?.trim() || '',
       upstreamHosts: (process.env.PAYMENT_BRIDGE_UPSTREAM_HOSTS || 'payment.kyren.io')
         .split(',')
         .map((host) => host.trim().toLowerCase())
