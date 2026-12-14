@@ -95,7 +95,7 @@
       "id": 1,
       "type": "stat",
       "title": "调用次数",
-      "description": "用户发一次消息或重新生成算一次（一条回复）",
+      "description": "用户发一次消息或重新生成算一次（一条回复）。畅聊·VIP / 非VIP 按这一轮发生时用户是不是有效会员（vip_active）拆，找不到用户的极少数轮次算非VIP，两者相加等于畅聊",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "fg1oltvmm56v4b"
@@ -115,7 +115,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT count(*) FILTER (WHERE lane = 'chat') AS \"付费\", count(*) FILTER (WHERE lane = 'free_zone') AS \"畅聊\" FROM analytics.chat_turn_costs WHERE $__timeFilter(turn_at) AND turn_at < now() - interval '30 minutes' AND lane IN (${lane:sqlstring}) AND model_id IN (${model:sqlstring})",
+          "rawSql": "SELECT count(*) FILTER (WHERE lane = 'chat') AS \"付费\", count(*) FILTER (WHERE lane = 'free_zone') AS \"畅聊\", count(*) FILTER (WHERE lane = 'free_zone' AND vip_active IS TRUE) AS \"畅聊·VIP\", count(*) FILTER (WHERE lane = 'free_zone' AND vip_active IS NOT TRUE) AS \"畅聊·非VIP\" FROM analytics.chat_turn_costs WHERE $__timeFilter(turn_at) AND turn_at < now() - interval '30 minutes' AND lane IN (${lane:sqlstring}) AND model_id IN (${model:sqlstring})",
           "refId": "A"
         }
       ],
@@ -148,7 +148,7 @@
       "id": 2,
       "type": "stat",
       "title": "总成本（美元）",
-      "description": "这段时间所有调用的全部上游成本之和",
+      "description": "这段时间所有调用的全部上游成本之和。畅聊·VIP / 非VIP 口径同「调用次数」",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "fg1oltvmm56v4b"
@@ -168,7 +168,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT COALESCE(sum(total_cost_usd) FILTER (WHERE lane = 'chat'), 0) AS \"付费\", COALESCE(sum(total_cost_usd) FILTER (WHERE lane = 'free_zone'), 0) AS \"畅聊\" FROM analytics.chat_turn_costs WHERE $__timeFilter(turn_at) AND turn_at < now() - interval '30 minutes' AND lane IN (${lane:sqlstring}) AND model_id IN (${model:sqlstring})",
+          "rawSql": "SELECT COALESCE(sum(total_cost_usd) FILTER (WHERE lane = 'chat'), 0) AS \"付费\", COALESCE(sum(total_cost_usd) FILTER (WHERE lane = 'free_zone'), 0) AS \"畅聊\", COALESCE(sum(total_cost_usd) FILTER (WHERE lane = 'free_zone' AND vip_active IS TRUE), 0) AS \"畅聊·VIP\", COALESCE(sum(total_cost_usd) FILTER (WHERE lane = 'free_zone' AND vip_active IS NOT TRUE), 0) AS \"畅聊·非VIP\" FROM analytics.chat_turn_costs WHERE $__timeFilter(turn_at) AND turn_at < now() - interval '30 minutes' AND lane IN (${lane:sqlstring}) AND model_id IN (${model:sqlstring})",
           "refId": "A"
         }
       ],
