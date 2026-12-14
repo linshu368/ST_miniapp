@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  Fragment,
   useEffect,
   useMemo,
   useRef,
@@ -14,9 +15,8 @@ import { LoaderCircle, SendHorizontal, Square, Trash2 } from 'lucide-react';
 import { Converter } from 'showdown';
 import {
   PLAYER_ASSISTANT_DEFAULT_WELCOME,
-  type PlayerAssistantChatMessage,
+  partitionPlayerAssistantMessagesByTime,
   type PlayerAssistantPageContext,
-  type PlayerAssistantPageKind,
 } from '@miniapp/shared';
 import { streamPlayerAssistantChat } from '@/lib/api/player-assistant';
 import { resolveManualRelativePath } from '@/components/creator-assistant/route-scope';
@@ -25,6 +25,11 @@ import {
   type PlayerAssistantUiMessage,
 } from '@/stores/player-assistant-store';
 import { PlayerAssistantHandoff, stripPlayerHandoffMarker } from './player-assistant-handoff';
+import {
+  QUICK_PROMPTS_BY_PAGE,
+  formatStageDividerLabel,
+  preparePlayerAssistantChatPayload,
+} from './session-window';
 
 const replyConverter = new Converter({
   simpleLineBreaks: true,
@@ -50,99 +55,6 @@ const REPLY_SANITIZE: SanitizeConfig = {
     'h4',
   ],
   ALLOWED_ATTR: ['href'],
-};
-
-const QUICK_PROMPTS_BY_PAGE: Record<PlayerAssistantPageKind, { label: string; text: string }[]> = {
-  chat: [
-    {
-      label: '怎么让模型更听话',
-      text: '怎么写自定义指令、补充设定和我的人设，角色才会更听话、不跑偏？',
-    },
-    {
-      label: '聊崩/复读怎么救',
-      text: '角色聊崩了、OOC 或者开始复读，有什么最稳的急救办法？',
-    },
-    {
-      label: '引擎档位怎么选',
-      text: '畅聊、轻量、标准、旗舰几个引擎档位有什么区别？该怎么选？',
-    },
-    {
-      label: '记忆栏与状态栏',
-      text: '状态栏、记忆栏和长期记忆分别是干嘛的？怎么配合用最稳？',
-    },
-  ],
-  chats: [
-    {
-      label: '会话分组与置顶',
-      text: '对话太多怎么用文件夹分组和置顶管理？删文件夹会删聊天记录吗？',
-    },
-    {
-      label: '分支存档怎么用',
-      text: '想同一段剧情走不同结局，怎么用分支功能多线存档？',
-    },
-    {
-      label: '聊几百轮会忘吗',
-      text: '同一个角色聊很久会忘事吗？长期记忆和记忆栏怎么配合保鲜？',
-    },
-    {
-      label: '聊崩了怎么急救',
-      text: '角色聊着聊着 OOC 或复读了，怎么快速把剧情救回来？',
-    },
-  ],
-  lobby: [
-    {
-      label: '新手怎么快速上手',
-      text: '刚来秘境，怎么快速挑到喜欢的角色，并把对话聊出沉浸感？',
-    },
-    {
-      label: '免费畅聊怎么用',
-      text: '免费畅聊福利怎么领、什么时候能用，额度用完后会怎样？',
-    },
-    {
-      label: '星尘与 VIP 区别',
-      text: '星尘和 VIP 分别有什么用？平时怎么领免费星尘？',
-    },
-    {
-      label: '许愿池与图文区',
-      text: '大厅里的许愿池、秘境文库和图文广场都是干嘛的？',
-    },
-  ],
-  profile: [
-    {
-      label: 'VIP 权益有哪些',
-      text: 'VIP 有哪些具体权益？免费畅聊和星尘折扣怎么生效？',
-    },
-    {
-      label: '怎么领免费星尘',
-      text: '平时有哪些方式可以领免费星尘或畅聊福利？',
-    },
-    {
-      label: '对话效果怎么调',
-      text: '想让角色回复更合胃口，自定义、人设和补充设定怎么配合？',
-    },
-    {
-      label: '免费畅聊规则',
-      text: '免费畅聊怎么获得、什么时候开放，额度用完会自动切付费吗？',
-    },
-  ],
-  support: [
-    {
-      label: '怎么让模型更听话',
-      text: '怎么写自定义指令、补充设定和我的人设，角色才会更听话、不跑偏？',
-    },
-    {
-      label: '聊崩/复读怎么救',
-      text: '角色聊崩了、OOC 或者开始复读，有什么最稳的急救办法？',
-    },
-    {
-      label: '免费畅聊怎么用',
-      text: '免费畅聊怎么获得、什么时候开放，额度用完会自动切付费吗？',
-    },
-    {
-      label: '星尘与 VIP 权益',
-      text: '星尘和 VIP 分别有什么用？平时怎么领免费星尘？',
-    },
-  ],
 };
 
 function PlayerReplyHtml({
@@ -208,6 +120,7 @@ function PlayerMessageList({
   welcomeMessage,
   chips,
   messages,
+  currentStageMessages,
   streaming,
   error,
   activeContext,
@@ -221,15 +134,18 @@ function PlayerMessageList({
   welcomeMessage?: string;
   chips: { label: string; text: string }[];
   messages: PlayerAssistantUiMessage[];
+  currentStageMessages: PlayerAssistantUiMessage[];
   streaming: boolean;
   error: string;
   activeContext: PlayerAssistantPageContext | undefined;
   alreadySubmittedCurrentTurn: boolean;
-  onTransferred: (messageCount: number) => void;
+  onTransferred: (messageId: string) => void;
   onGoSupport: () => void;
   onAsk: (text: string) => void;
   onOpenDoc: (docPath: string, title?: string) => void;
 }) {
+  const nowMs = Date.now();
+
   return (
     <div ref={scrollRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
       <div className="rounded-2xl rounded-tl-sm bg-secondary/75 px-3.5 py-3 text-[13px] leading-6 text-foreground">
@@ -251,31 +167,44 @@ function PlayerMessageList({
         ) : null}
       </div>
 
-      {messages.map((msg) =>
-        msg.role === 'user' ? (
-          <div key={msg.id} className="flex justify-end">
-            <div className="max-w-[84%] whitespace-pre-wrap break-words rounded-2xl rounded-tr-sm bg-primary px-3.5 py-2.5 text-[13px] leading-6 text-primary-foreground">
-              {msg.content}
-            </div>
-          </div>
-        ) : (
-          <div key={msg.id} className="flex justify-start">
-            <div className="max-w-[92%] rounded-2xl rounded-tl-sm bg-secondary/75 px-3.5 py-2.5">
-              {stripPlayerHandoffMarker(msg.content) ? (
-                <PlayerReplyHtml content={msg.content} onOpenDoc={onOpenDoc} />
-              ) : (
-                <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <LoaderCircle className="size-3.5 animate-spin" />
-                  正在翻游玩手册为你整理答案…
+      {messages.map((msg, idx) => {
+        const prevTs = idx > 0 ? (messages[idx - 1]?.createdAt ?? null) : null;
+        const divider = formatStageDividerLabel(prevTs, msg.createdAt, nowMs);
+        return (
+          <Fragment key={msg.id}>
+            {divider ? (
+              <div className="flex items-center justify-center py-1">
+                <span className="rounded-full bg-secondary/70 px-2.5 py-0.5 text-[10.5px] text-muted-foreground">
+                  {divider}
                 </span>
-              )}
-            </div>
-          </div>
-        )
-      )}
+              </div>
+            ) : null}
+            {msg.role === 'user' ? (
+              <div className="flex justify-end">
+                <div className="max-w-[84%] whitespace-pre-wrap break-words rounded-2xl rounded-tr-sm bg-primary px-3.5 py-2.5 text-[13px] leading-6 text-primary-foreground">
+                  {msg.content}
+                </div>
+              </div>
+            ) : (
+              <div className="flex justify-start">
+                <div className="max-w-[92%] rounded-2xl rounded-tl-sm bg-secondary/75 px-3.5 py-2.5">
+                  {stripPlayerHandoffMarker(msg.content) ? (
+                    <PlayerReplyHtml content={msg.content} onOpenDoc={onOpenDoc} />
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <LoaderCircle className="size-3.5 animate-spin" />
+                      正在翻游玩手册为你整理答案…
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+          </Fragment>
+        );
+      })}
 
       <PlayerAssistantHandoff
-        messages={messages}
+        messages={currentStageMessages}
         streaming={streaming}
         pageContext={activeContext}
         alreadySubmittedCurrentTurn={alreadySubmittedCurrentTurn}
@@ -295,7 +224,8 @@ function PlayerMessageList({
 function usePlayerChatSession(activeContext: PlayerAssistantPageContext | undefined) {
   const messages = usePlayerAssistantStore((s) => s.messages);
   const setMessages = usePlayerAssistantStore((s) => s.setMessages);
-  const lastHandoffAtMessageCount = usePlayerAssistantStore((s) => s.lastHandoffAtMessageCount);
+  const persistCurrentMessages = usePlayerAssistantStore((s) => s.persistCurrentMessages);
+  const lastHandoffMessageId = usePlayerAssistantStore((s) => s.lastHandoffMessageId);
   const markHandoffSubmitted = usePlayerAssistantStore((s) => s.markHandoffSubmitted);
   const clearMessages = usePlayerAssistantStore((s) => s.clearMessages);
 
@@ -327,22 +257,27 @@ function usePlayerChatSession(activeContext: PlayerAssistantPageContext | undefi
     setError('');
     setInput('');
 
+    const now = Date.now();
     const userMsg: PlayerAssistantUiMessage = {
-      id: `u-${Date.now()}`,
+      id: `u-${now}`,
       role: 'user',
       content: question,
+      createdAt: now,
     };
-    const assistantId = `a-${Date.now() + 1}`;
+    const assistantId = `a-${now + 1}`;
     const currentMessages = usePlayerAssistantStore.getState().messages;
-    const history: PlayerAssistantChatMessage[] = [...currentMessages, userMsg]
-      .map((m) => ({
-        role: m.role,
-        content: stripPlayerHandoffMarker(m.content).trim().slice(0, 8000),
-      }))
-      .filter((m) => m.content.length > 0)
-      .slice(-20);
+    const requestBody = preparePlayerAssistantChatPayload(
+      [...currentMessages, userMsg],
+      activeContext,
+      now
+    );
 
-    setMessages((prev) => [...prev, userMsg, { id: assistantId, role: 'assistant', content: '' }]);
+    setMessages((prev) => [
+      ...prev,
+      userMsg,
+      { id: assistantId, role: 'assistant', content: '', createdAt: now + 1 },
+    ]);
+    persistCurrentMessages();
     setStreaming(true);
     scrollBottom();
 
@@ -350,10 +285,7 @@ function usePlayerChatSession(activeContext: PlayerAssistantPageContext | undefi
     abortRef.current = controller;
     try {
       await streamPlayerAssistantChat({
-        body: {
-          messages: history,
-          ...(activeContext ? { pageContext: activeContext } : {}),
-        },
+        body: requestBody,
         signal: controller.signal,
         onText: (text) => {
           setMessages((prev) =>
@@ -366,10 +298,11 @@ function usePlayerChatSession(activeContext: PlayerAssistantPageContext | undefi
       if (!controller.signal.aborted) {
         setError(err instanceof Error ? err.message : 'AI玩法助手暂时没能回复，请重试。');
       }
+    } finally {
       setMessages((prev) =>
         prev.filter((item) => item.id !== assistantId || item.content.trim().length > 0)
       );
-    } finally {
+      persistCurrentMessages();
       if (abortRef.current === controller) abortRef.current = null;
       setStreaming(false);
     }
@@ -380,14 +313,20 @@ function usePlayerChatSession(activeContext: PlayerAssistantPageContext | undefi
     setError('');
   };
 
+  const currentStageMessages = partitionPlayerAssistantMessagesByTime(messages).currentStage;
+  const latestStageMsgId =
+    [...currentStageMessages].reverse().find((m) => m.content.trim().length > 0)?.id ?? null;
+
   return {
     messages,
+    currentStageMessages,
     input,
     setInput,
     streaming,
     error,
-    alreadySubmittedCurrentTurn:
-      lastHandoffAtMessageCount !== null && lastHandoffAtMessageCount === messages.length,
+    alreadySubmittedCurrentTurn: Boolean(
+      latestStageMsgId && lastHandoffMessageId === latestStageMsgId
+    ),
     markHandoffSubmitted,
     scrollRef,
     sendQuestion,
@@ -436,6 +375,7 @@ export function PlayerAssistantChat({
         welcomeMessage={welcomeMessage}
         chips={chips}
         messages={chat.messages}
+        currentStageMessages={chat.currentStageMessages}
         streaming={chat.streaming}
         error={chat.error}
         activeContext={activeContext}
