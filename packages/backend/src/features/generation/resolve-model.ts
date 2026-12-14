@@ -224,7 +224,7 @@ async function resolveGuestModel(
         vipValidUntil: null,
         lastVipGrantAt: null,
       }),
-    loadUsage: createFreeZoneUsageLoader(userId),
+    loadUsage: createFreeZoneUsageLoader(userId, { vipActive: false }),
   });
   if (!settled.usable) {
     createLogger('generation').biz.warn(
@@ -353,7 +353,7 @@ async function resolveFreeZoneTurn(input: {
     characterId: input.characterId,
     catalog: input.snapshot.catalog,
     loadFacts,
-    loadUsage: createFreeZoneUsageLoader(input.userId),
+    loadUsage: createFreeZoneUsageLoader(input.userId, { vipActive: input.entitlement.active }),
   });
   if (
     input.persistedModelId === null &&
@@ -385,6 +385,7 @@ async function resolveFreeZoneTurn(input: {
         toModelId: settled.modelId,
         reason: settled.replacement.reason,
         toPaid: settled.replacement.toPaid,
+        vipActive: input.entitlement.active,
       },
       '畅聊模型不可用，本轮已替换'
     );

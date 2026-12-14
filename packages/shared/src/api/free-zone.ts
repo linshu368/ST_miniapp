@@ -66,6 +66,11 @@ export const FreeZoneCandidateSchema = z.object({
   /** 这个模型每人每天最多几轮；留空用全局上限（usage_limit.turns_per_24h） */
   turns_per_24h: FreeZoneTurnLimitSchema.default(null),
   /**
+   * 非会员（会员没生效：新人试用、进群福利、福利期进来的都算）每人每天最多几轮；
+   * 留空同 turns_per_24h 的规则。会员按 turns_per_24h。
+   */
+  non_vip_turns_per_24h: FreeZoneTurnLimitSchema.default(null),
+  /**
    * 首发怎么挑卖家：留空 = 便宜的先上（比最便宜的合格报价贵 20% 以内按首字快慢排）；
    * reliability = 同一价格带里按近期成功率排。价格上限都是折扣底线。
    */
@@ -257,12 +262,20 @@ export function freeZoneDiscountFloor(
   return candidate?.min_discount_pct ?? screening.min_discount_pct;
 }
 
-/** 这个免费模型每人每天的上限：模型自己设了用它，否则用全局；null 表示不限。 */
+/**
+ * 这个免费模型对这个用户每人每天的上限；null 表示不限。
+ * 非会员先看模型的非会员上限；其余（以及非会员上限留空时）模型自己设了用它，否则用全局。
+ */
 export function freeZoneTurnLimit(
   config: { usage_limit?: { turns_per_24h?: number | null } },
-  model: { turns_per_24h?: number | null } | null | undefined
+  model:
+    | { turns_per_24h?: number | null; non_vip_turns_per_24h?: number | null }
+    | null
+    | undefined,
+  viewer: { vipActive: boolean }
 ): number | null {
-  return model?.turns_per_24h ?? config.usage_limit?.turns_per_24h ?? null;
+  const nonVip = viewer.vipActive ? null : model?.non_vip_turns_per_24h;
+  return nonVip ?? model?.turns_per_24h ?? config.usage_limit?.turns_per_24h ?? null;
 }
 
 const WEEKDAY_LABELS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
