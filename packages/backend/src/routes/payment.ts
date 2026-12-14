@@ -42,16 +42,10 @@ import { EpayPaymentGateway } from '../infrastructure/payment/EpayPaymentGateway
 import {
   PaymentCheckoutBridge,
   type BridgeReturnSurface,
-  type PaymentBridgePayload,
 } from '../infrastructure/payment/payment-checkout-bridge.js';
-import {
-  renderBridgeExpiredPage,
-  renderPaymentBridgePage,
-  type BridgeReturnContext,
-} from './payment-bridge-page.js';
-import { externalPaymentReturnUrl } from './payment-return-page.js';
-import { registerPaymentCallbacks } from './payment-callbacks.js';
-import { getProductAuthConfig, getWebPaymentConfig } from '../platform/runtime-config.js';
+import { renderBridgeExpiredPage, renderPaymentBridgePage } from './payment-bridge-page.js';
+import { buildBridgeReturnContext, registerPaymentCallbacks } from './payment-callbacks.js';
+import { getWebPaymentConfig } from '../platform/runtime-config.js';
 import { isProductSessionUser } from '../features/product-auth/types.js';
 
 const PAYMENT_STATUSES: PaymentOrderStatus[] = ['pending', 'completed', 'expired', 'failed'];
@@ -340,11 +334,17 @@ function registerBridgePage(
     if (resolved.status === 'fallback') {
       return reply.redirect(resolved.fallbackUrl, 302);
     }
+    const [returnCtx, existingOrder] = await Promise.all([
+      buildBridgeReturnContext(resolved.payload, token),
+      orders.findById(resolved.payload.orderId).catch(() => null),
+    ]);
+    const alreadyPaid = existingOrder?.status === 'completed';
+    if (alreadyPaid && returnCtx.returnSurface === 'web' && returnCtx.returnUrl) {
+      return reply.redirect(returnCtx.returnUrl, 302);
+    }
     return reply
       .type('text/html; charset=utf-8')
-      .send(
-        renderPaymentBridgePage(resolved.payload, buildBridgeReturnContext(resolved.payload, token))
-      );
+      .send(renderPaymentBridgePage(resolved.payload, { ...returnCtx, alreadyPaid }));
   };
 
   // 桥接页切回/扫码轮询接口：仅凭加密票据查单，只返回非敏感状态，不泄露用户或金额。
@@ -396,36 +396,6 @@ function registerBridgePage(
   });
 }
 
-function buildBridgeReturnContext(
-  payload: PaymentBridgePayload,
-  token: string
-): BridgeReturnContext {
-  const statusUrl = `/api/payment/bridge/status?t=${encodeURIComponent(token)}`;
-  if (payload.returnSurface === 'web') {
-    const webAuth = getProductAuthConfig();
-    if (webAuth.origins.includes(webAuth.webOrigin)) {
-      const returnUrl = new URL(
-        `/profile/recharge/${encodeURIComponent(payload.orderId)}?payment=returned`,
-        webAuth.webOrigin
-      ).toString();
-      return { statusUrl, returnUrl, returnLabel: '返回订单页' };
-    }
-    return { statusUrl };
-  }
-  const tgBase = config.payment.returnUrl || deriveReturnUrlFromNotify(config.payment.notifyUrl);
-  const returnUrl = tgBase ? externalPaymentReturnUrl(tgBase, payload.orderId) : null;
-  return { statusUrl, returnUrl, returnLabel: '返回 Telegram' };
-}
-
-function deriveReturnUrlFromNotify(notifyUrl: string): string {
-  try {
-    const url = new URL(notifyUrl);
-    return url.protocol === 'https:' ? `${url.origin}/api/payment/return` : '';
-  } catch {
-    return '';
-  }
-}
-
 function maybeBridgePaymentUrl(input: {
   bridge: PaymentCheckoutBridge;
   orderId: string;
@@ -450,6 +420,9 @@ function maybeBridgePaymentUrl(input: {
             paymentType: input.paymentType,
             bridgeKind: summary.kind,
             targetHost: summary.targetHost,
+            ...(summary.wechatRedirectApplied !== undefined
+              ? { wechatRedirectApplied: summary.wechatRedirectApplied }
+              : {}),
             durationMs: summary.durationMs,
           },
           '支付中转页已解包为自有域名桥接'

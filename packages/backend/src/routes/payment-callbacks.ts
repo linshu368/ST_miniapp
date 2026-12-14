@@ -8,6 +8,8 @@ import { handleEpayNotification } from '../features/payment/usecases/EpayNotific
 import { recordPaymentOperationEvent } from '../features/payment/usecases/PaymentOperationEvents.js';
 import { clientFetch } from '../platform/observability/fetch.js';
 import { getProductAuthConfig } from '../platform/runtime-config.js';
+import type { BridgeReturnContext } from './payment-bridge-page.js';
+import type { PaymentBridgePayload } from '../infrastructure/payment/payment-checkout-bridge.js';
 import {
   externalPaymentReturnUrl,
   renderTelegramLaunchPage,
@@ -66,10 +68,16 @@ export function registerPaymentCallbacks(
       occurred_at: new Date().toISOString(),
     });
 
+    let paid = false;
     if (orderId && gateway.configured) {
       try {
-        const order = await orders.findById(orderId);
-        if (order) await reconcileWithGateway(order, gateway, orders, log, 'query', orders);
+        let order = await orders.findById(orderId);
+        if (order) {
+          if (await reconcileWithGateway(order, gateway, orders, log, 'query', orders)) {
+            order = (await orders.findById(orderId)) ?? order;
+          }
+          paid = order.status === 'completed';
+        }
       } catch (error) {
         // 回跳的首要职责是把用户送回 MiniApp，查单失败不能卡住导航。
         log.sys.error(
@@ -83,27 +91,36 @@ export function registerPaymentCallbacks(
     const userAgent =
       typeof request.headers['user-agent'] === 'string' ? request.headers['user-agent'] : '';
     const wallet = walletBrowser(userAgent);
-    const external = query.external === '1';
 
     reply.header('Cache-Control', 'no-store');
     reply.header('Referrer-Policy', 'no-referrer');
-    if (botUsername && wallet && !external) {
-      const externalUrl = externalPaymentReturnUrl(config.payment.returnUrl, orderId);
-      if (externalUrl) {
-        return reply
-          .type('text/html; charset=utf-8')
-          .send(renderWalletHandoffPage({ externalUrl, wallet }));
-      }
+    if (botUsername && wallet) {
+      const targets = telegramReturnTargets({
+        botUsername,
+        shortName: resolveMiniappShortName(),
+        orderId,
+      });
+      const externalUrl =
+        externalPaymentReturnUrl(config.payment.returnUrl, orderId) ?? targets.webUrl;
+      return reply.type('text/html; charset=utf-8').send(
+        renderWalletHandoffPage({
+          externalUrl,
+          wallet,
+          paid,
+          telegramUrl: targets.webUrl,
+        })
+      );
     }
     if (botUsername && !wallet) {
       return reply.type('text/html; charset=utf-8').send(
-        renderTelegramLaunchPage(
-          telegramReturnTargets({
+        renderTelegramLaunchPage({
+          ...telegramReturnTargets({
             botUsername,
             shortName: resolveMiniappShortName(),
             orderId,
-          })
-        )
+          }),
+          paid,
+        })
       );
     }
     // 网页版没有 Telegram 登录态，回跳不能把它打开。
@@ -177,7 +194,7 @@ export function resetTelegramReturnBotCache(): void {
   telegramBotUsernamePromise = null;
 }
 
-function resolveTelegramBotUsername(): Promise<string | null> {
+export function resolveTelegramBotUsername(): Promise<string | null> {
   if (!config.telegramBotToken) return Promise.resolve(null);
   telegramBotUsernamePromise ??= fetch(
     `https://api.telegram.org/bot${config.telegramBotToken}/getMe`,
@@ -203,7 +220,57 @@ function resolveTelegramBotUsername(): Promise<string | null> {
   return telegramBotUsernamePromise;
 }
 
-function resolveMiniappShortName(): string {
+export function resolveMiniappShortName(): string {
   const value = config.telegramMiniappShortName.replace(/^\/+|\/+$/g, '');
   return /^[A-Za-z0-9_]{1,64}$/.test(value) ? value : 'app';
+}
+
+/**
+ * 为桥接页派生安全回跳上下文：
+ * - Web 端回到白名单 webOrigin 对应订单页；
+ * - TG 端优先直出 https://t.me/<bot>/<shortName>?startapp=...（让 iOS Safari 点击直链触发原生 Universal Link），
+ *   仅在 Bot username 解析失败时退回 /api/payment/return?external=1。
+ */
+export async function buildBridgeReturnContext(
+  payload: PaymentBridgePayload,
+  token: string
+): Promise<BridgeReturnContext> {
+  const statusUrl = `/api/payment/bridge/status?t=${encodeURIComponent(token)}`;
+  if (payload.returnSurface === 'web') {
+    const webAuth = getProductAuthConfig();
+    if (webAuth.origins.includes(webAuth.webOrigin)) {
+      const returnUrl = new URL(
+        `/profile/recharge/${encodeURIComponent(payload.orderId)}?payment=returned`,
+        webAuth.webOrigin
+      ).toString();
+      return { statusUrl, returnUrl, returnLabel: '返回订单页', returnSurface: 'web' };
+    }
+    return { statusUrl, returnSurface: 'web' };
+  }
+  const botUsername = await resolveTelegramBotUsername();
+  if (botUsername) {
+    const { webUrl } = telegramReturnTargets({
+      botUsername,
+      shortName: resolveMiniappShortName(),
+      orderId: payload.orderId,
+    });
+    return {
+      statusUrl,
+      returnUrl: webUrl,
+      returnLabel: '返回 Telegram',
+      returnSurface: 'telegram',
+    };
+  }
+  const tgBase = config.payment.returnUrl || deriveReturnUrlFromNotify(config.payment.notifyUrl);
+  const returnUrl = tgBase ? externalPaymentReturnUrl(tgBase, payload.orderId) : null;
+  return { statusUrl, returnUrl, returnLabel: '返回 Telegram', returnSurface: 'telegram' };
+}
+
+function deriveReturnUrlFromNotify(notifyUrl: string): string {
+  try {
+    const url = new URL(notifyUrl);
+    return url.protocol === 'https:' ? `${url.origin}/api/payment/return` : '';
+  } catch {
+    return '';
+  }
 }

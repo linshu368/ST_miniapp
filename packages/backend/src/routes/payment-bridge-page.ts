@@ -12,16 +12,53 @@ export interface BridgeReturnContext {
   statusUrl?: string;
   returnUrl?: string | null;
   returnLabel?: string;
+  returnSurface?: 'telegram' | 'web';
+  alreadyPaid?: boolean;
 }
 
 export function renderPaymentBridgePage(
   payload: PaymentBridgePayload,
   returnCtx: BridgeReturnContext = {}
 ): string {
+  if (returnCtx.alreadyPaid) {
+    return renderBridgePaidPage(returnCtx);
+  }
   if (payload.kind === 'alipay_form') {
     return renderAlipayBridgePage(payload, returnCtx);
   }
   return renderWechatBridgePage(payload, returnCtx);
+}
+
+function renderBridgePaidPage(returnCtx: BridgeReturnContext): string {
+  const label = returnCtx.returnLabel || '返回原页面';
+  const returnUrl = returnCtx.returnUrl ?? null;
+  const embedded = safeJsonForScript({
+    returnUrl,
+    returnSurface: returnCtx.returnSurface ?? 'telegram',
+  });
+  const action = returnUrl
+    ? `<a id="return-btn" class="btn ready" href="${escapeHtml(returnUrl)}">${escapeHtml(label)}</a>`
+    : '';
+  const desc =
+    returnCtx.returnSurface === 'telegram'
+      ? '星尘/会员已确认到账！请点击下方按钮返回 Telegram，如使用第三方客户端可直接切换回 Telegram 查看。'
+      : '星尘/会员已确认到账！正在为您跳回订单页，如未自动跳转请点击下方按钮。';
+  const body = `<p class="badge">✓ 支付成功</p>
+  <h1 id="title">支付成功，已到账</h1>
+  <p class="desc" id="hint">${escapeHtml(desc)}</p>
+  ${action}
+  <script id="paid-data" type="application/json">${embedded}</script>
+  <script>(function () {
+    var raw = document.getElementById('paid-data');
+    if (!raw) return;
+    var data = JSON.parse(raw.textContent || '{}');
+    if (!data.returnUrl) return;
+    var isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    // iOS Safari 通过 JS location.replace 跳 https://t.me 不会触发 Universal Link，必须保留给用户手势点击。
+    if (isIOS && data.returnSurface === 'telegram') return;
+    window.location.replace(data.returnUrl);
+  })();</script>`;
+  return renderShell({ title: '支付成功', body });
 }
 
 export function renderBridgeExpiredPage(): string {
@@ -46,16 +83,19 @@ function renderAlipayBridgePage(
     appDeeplink: payload.appDeeplink ?? null,
     statusUrl: returnCtx.statusUrl ?? null,
     returnUrl: returnCtx.returnUrl ?? null,
+    returnSurface: returnCtx.returnSurface ?? 'telegram',
     watchOnDesktop: true,
   });
 
-  const primaryButton = payload.appDeeplink
-    ? `<a id="open-btn" class="btn alipay" href="${escapeHtml(payload.appDeeplink)}">立即打开支付宝</a>
-  <button id="browser-btn" type="button" class="btn secondary">在浏览器中继续支付</button>`
+  // 优先走官方 WAP 收银台（唤起支付宝原生 SafePay 且 Safari 可自动回跳 return_url），
+  // 避免 alipays://appId=20000067 把用户困在支付宝内置浏览器并触发「您即将离开支付宝」拦截页。
+  const primaryButton = payload.wapPayUrl
+    ? `<button id="open-btn" type="button" class="btn alipay">立即打开支付宝</button>
+  ${payload.appDeeplink ? `<a id="app-btn" class="btn secondary" href="${escapeHtml(payload.appDeeplink)}">如未弹出，直接唤起支付宝 App</a>` : ''}`
     : `<button id="open-btn" type="button" class="btn alipay">立即打开支付宝</button>`;
   const returnButton = renderReturnButton(returnCtx);
 
-  const body = `<h1>正在前往支付宝</h1>
+  const body = `<h1 id="title">正在前往支付宝</h1>
   <p class="amount">¥${escapeHtml(amount)}</p>
   <p class="desc" id="hint">正在安全连接支付宝，请稍候…</p>
   <div id="qr-wrap" class="qr-wrap" hidden>
@@ -63,7 +103,7 @@ function renderAlipayBridgePage(
   </div>
   ${primaryButton}
   ${returnButton}
-  <p class="sub" id="status">支付完成后切回本页将自动跳转，也可直接点击上方按钮返回。</p>
+  <p class="sub" id="status">支付完成后切回本页将自动确认，也可直接点击上方按钮返回。</p>
   <script id="pay-data" type="application/json">${embedded}</script>
   <script>${renderAlipayLaunchScript()}</script>
   <script>${renderReturnWatcherScript()}</script>`;
@@ -80,6 +120,7 @@ function renderWechatBridgePage(
     deeplink: payload.deeplink,
     statusUrl: returnCtx.statusUrl ?? null,
     returnUrl: returnCtx.returnUrl ?? null,
+    returnSurface: returnCtx.returnSurface ?? 'telegram',
     watchOnDesktop: false,
   });
   const returnButton = renderReturnButton(returnCtx);
@@ -111,7 +152,7 @@ function renderAlipayLaunchScript(): string {
     var data = JSON.parse(raw.textContent || '{}');
     var isMobile = /Mobile|iPhone|iPod|Android|Windows Phone|BlackBerry/i.test(navigator.userAgent || '');
     var btn = document.getElementById('open-btn');
-    var browserBtn = document.getElementById('browser-btn');
+    var appBtn = document.getElementById('app-btn');
     var hint = document.getElementById('hint');
     var qrWrap = document.getElementById('qr-wrap');
     var iframe = document.getElementById('alipay-iframe');
@@ -150,25 +191,20 @@ function renderAlipayLaunchScript(): string {
       document.body.removeChild(form);
     }
 
-    function openInBrowser() {
+    function openOfficialWap() {
       if (data.wapPayUrl) { window.location.href = data.wapPayUrl; return; }
       submitForm('_self');
     }
 
-    if (browserBtn) browserBtn.addEventListener('click', openInBrowser);
-    if (btn && !data.appDeeplink) btn.addEventListener('click', function () { submitForm('_self'); });
+    if (btn) btn.addEventListener('click', openOfficialWap);
 
     if (isMobile) {
-      if (data.appDeeplink) {
-        if (hint) hint.textContent = '如未自动弹出支付宝 App，请点击下方按钮继续支付。';
-        window.location.href = data.appDeeplink;
-      } else {
-        submitForm('_self');
-      }
+      if (hint) hint.textContent = '正在前往支付宝官方收银台，如未自动跳转请点击下方按钮。';
+      openOfficialWap();
     } else {
       if (qrWrap) qrWrap.hidden = false;
       if (hint) hint.textContent = '请使用手机支付宝扫描下方二维码，支付完成后本页会自动跳转。';
-      if (data.appDeeplink && btn) btn.style.display = 'none';
+      if (appBtn) appBtn.hidden = true;
       if (data.wapPayUrl && iframe) iframe.src = data.wapPayUrl;
       else submitForm('alipay-iframe');
     }
@@ -230,9 +266,13 @@ function renderReturnWatcherScript(): string {
     if (!data.statusUrl || !data.returnUrl) return;
     var ua = navigator.userAgent || '';
     var isMobile = /Mobile|iPhone|iPod|Android|Windows Phone|BlackBerry/i.test(ua);
+    var isIOS = /iPhone|iPad|iPod/i.test(ua);
+    var titleEl = document.getElementById('title');
+    var hintEl = document.getElementById('hint');
     var statusEl = document.getElementById('status');
     var returnBtn = document.getElementById('return-btn');
     var launchedAt = Date.now();
+    var wasHidden = false;
     var polling = false;
     var redirected = false;
     var timer = null;
@@ -240,6 +280,19 @@ function renderReturnWatcherScript(): string {
     function setStatus(text) { if (statusEl) statusEl.textContent = text; }
     function highlightReturn() { if (returnBtn) returnBtn.classList.add('ready'); }
     function stopPoll() { polling = false; if (timer) { clearTimeout(timer); timer = null; } }
+    function showPaidForManualTap() {
+      if (titleEl) titleEl.textContent = '支付成功，已到账';
+      if (hintEl) hintEl.textContent = '星尘/会员已确认到账！请点击下方蓝色按钮返回 Telegram。';
+      ['open-btn', 'app-btn', 'copy-btn'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.hidden = true;
+      });
+      if (returnBtn) {
+        returnBtn.textContent = '点击返回 Telegram';
+        returnBtn.classList.add('ready');
+      }
+      setStatus('如使用第三方 Telegram 客户端，可直接手动切换回 Telegram 查看。');
+    }
 
     function poll(remaining, intervalMs) {
       if (redirected || remaining <= 0) { stopPoll(); return; }
@@ -254,6 +307,12 @@ function renderReturnWatcherScript(): string {
           if (st && st.paid) {
             redirected = true;
             stopPoll();
+            // iOS Safari 通过 JS location.replace 跳 https://t.me 不会触发 Universal Link，反而打开 t.me 报错弹窗；
+            // 切为清晰已到账态，让用户点击直链 <a href="https://t.me/..."> 走原生 Universal Link。
+            if (isIOS && data.returnSurface === 'telegram') {
+              showPaidForManualTap();
+              return;
+            }
             setStatus('支付成功，正在返回…');
             window.location.replace(data.returnUrl);
             return;
@@ -270,20 +329,30 @@ function renderReturnWatcherScript(): string {
         });
     }
 
-    function onReturnVisible() {
+    function startPolling(maxTries, intervalMs, announce) {
       if (redirected || polling) return;
       if (document.visibilityState === 'hidden') return;
-      if (Date.now() - launchedAt < 1500) return;
       polling = true;
-      highlightReturn();
-      setStatus('正在确认支付结果，确认到账后将自动跳转…');
-      poll(12, 2500);
+      if (announce) {
+        highlightReturn();
+        setStatus('正在确认支付结果，确认到账后将自动提示或跳转…');
+      }
+      poll(maxTries, intervalMs);
     }
 
     if (isMobile) {
-      document.addEventListener('visibilitychange', onReturnVisible);
-      window.addEventListener('pageshow', onReturnVisible);
-      window.addEventListener('focus', onReturnVisible);
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'hidden') { wasHidden = true; return; }
+        if (wasHidden) startPolling(16, 2000, true);
+      });
+      window.addEventListener('pageshow', function (event) {
+        if (event && event.persisted) startPolling(16, 2000, true);
+      });
+      window.addEventListener('focus', function () {
+        if (wasHidden || Date.now() - launchedAt >= 1500) startPolling(16, 2000, true);
+      });
+      // 兜底：若 Safari 返回时重建页面未触发 visibilitychange，3.5s 后仍自动静默查单。
+      setTimeout(function () { startPolling(20, 3000, false); }, 3500);
     } else if (data.watchOnDesktop) {
       polling = true;
       timer = setTimeout(function () { poll(100, 3000); }, 3000);
@@ -308,11 +377,13 @@ function renderShell(input: { title: string; body: string }): string {
   .sub{margin-top:1.25rem;color:#8e8480;font-size:.8rem}
   .qr-wrap{width:220px;height:220px;margin:0 auto 1.25rem;border-radius:.75rem;overflow:hidden;background:#fff}
   .qr-wrap iframe{width:220px;height:220px;border:0;display:block}
+  [hidden]{display:none !important}
+  .badge{display:inline-block;margin:0 0 .75rem;padding:.25rem .75rem;border-radius:999px;background:rgba(7,193,96,.18);color:#4ade80;font-size:.85rem;font-weight:600}
   .btn{display:block;width:100%;box-sizing:border-box;padding:.9rem 1rem;border:0;border-radius:.85rem;font:600 .95rem/1.2 inherit;color:#fff;text-decoration:none;cursor:pointer}
   .btn.alipay{background:#1677ff}
   .btn.wechat{background:#07c160}
   .btn.secondary{background:#2d2830;color:#f3ede6;margin-top:.75rem}
-  .btn.secondary.ready{background:#2ea6ff;color:#fff}
+  .btn.ready,.btn.secondary.ready{background:#2ea6ff;color:#fff}
 </style>
 </head>
 <body>

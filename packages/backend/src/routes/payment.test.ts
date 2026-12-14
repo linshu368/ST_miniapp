@@ -520,40 +520,45 @@ describe('GET /api/payment/return', () => {
   });
 
   it.each([
-    ['alipay', 'AlipayClient', 'openInBrowser'],
-    ['wechat', 'MicroMessenger', 'openUrlByExtBrowser'],
-  ])('asks %s to open the system browser instead of the website', async (_name, ua, bridge) => {
-    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.includes('api.telegram.org')) {
-        return new Response(JSON.stringify({ ok: true, result: { username: 'MIJINGAI_bot' } }), {
-          status: 200,
-        });
-      }
-      return new Response(JSON.stringify({ code: 0 }), { status: 200 });
-    });
-    const app = await buildPaymentApp();
-
-    try {
-      const response = await app.inject({
-        method: 'GET',
-        url: `/api/payment/return?order_id=${ORDER_ID}`,
-        headers: { 'user-agent': ua },
-      });
-
-      expect(response.statusCode).toBe(200);
-      expect(response.body).toContain(bridge);
-      expect(response.body).toContain("addEventListener('click'");
-      expect(response.body).toContain(
-        `https://backend.example/api/payment/return?order_id=${ORDER_ID}&amp;external=1`
+    ['alipay', 'AlipayClient', 'openInBrowser', 'closeWebview'],
+    ['wechat', 'MicroMessenger', 'openUrlByExtBrowser', 'closeWindow'],
+  ])(
+    'renders working copy/close actions without swallowing clicks inside %s webview',
+    async (_name, ua, bridge, closeCall) => {
+      routeOrders.findById.mockResolvedValueOnce(
+        createOrder({ id: ORDER_ID, status: 'completed', paid_at: '2026-12-14T10:00:00.000Z' })
       );
-      expect(response.body).not.toContain('https://t.me/');
-      expect(response.body).not.toContain('tg://');
-      expect(response.body).not.toContain('miniapp-frontend');
-    } finally {
-      await app.close();
+      fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('api.telegram.org')) {
+          return new Response(JSON.stringify({ ok: true, result: { username: 'MIJINGAI_bot' } }), {
+            status: 200,
+          });
+        }
+        return new Response(JSON.stringify({ code: 0 }), { status: 200 });
+      });
+      const app = await buildPaymentApp();
+
+      try {
+        const response = await app.inject({
+          method: 'GET',
+          url: `/api/payment/return?order_id=${ORDER_ID}`,
+          headers: { 'user-agent': ua },
+        });
+
+        expect(response.statusCode).toBe(200);
+        expect(response.body).toContain('支付成功，已到账');
+        expect(response.body).toContain(bridge);
+        expect(response.body).toContain(closeCall);
+        expect(response.body).toContain('copy-btn');
+        expect(response.body).not.toContain('event.preventDefault()');
+        expect(response.body).not.toContain('tg://');
+        expect(response.body).not.toContain('miniapp-frontend');
+      } finally {
+        await app.close();
+      }
     }
-  });
+  );
 });
 
 describe('GET /api/payment/return/web', () => {
@@ -600,9 +605,10 @@ describe('GET /api/payment/return/web', () => {
       });
 
       expect(response.statusCode).toBe(200);
-      expect(response.body).toContain('支付成功');
+      expect(response.body).toContain('支付成功，已到账');
       expect(response.body).toContain('openInBrowser');
-      expect(response.body).toContain("addEventListener('click'");
+      expect(response.body).toContain('copy-btn');
+      expect(response.body).not.toContain('event.preventDefault()');
       expect(response.body).toContain(
         `https://web.example/profile/recharge/${ORDER_ID}?payment=returned`
       );

@@ -153,15 +153,17 @@ describe('PaymentCheckoutBridge', () => {
     expect(payload.appDeeplink).toBeUndefined();
   });
 
-  it('wraps WeChat H5 page via checkmweb with upstream Referer header', async () => {
+  it('wraps WeChat H5 page via checkmweb with redirect_url override and automatic fallback', async () => {
     const fetchUpstream = vi.fn<typeof fetch>().mockResolvedValue(htmlResponse(WECHAT_SAMPLE_HTML));
     const fetchWechat = vi
       .fn<typeof fetch>()
-      .mockResolvedValue(htmlResponse(CHECKMWEB_SUCCESS_HTML));
+      .mockResolvedValueOnce(htmlResponse('<html>商家参数格式有误</html>'))
+      .mockResolvedValueOnce(htmlResponse(CHECKMWEB_SUCCESS_HTML));
     const bridge = new PaymentCheckoutBridge({
       enabled: true,
       baseUrl: 'https://stmini.new.tg/pay-bridge',
       returnUrl: 'https://api.example.com/api/payment/return',
+      webReturnUrl: 'https://api.example.com/api/payment/return/web',
       epayBaseUrl: 'https://ttzf8.com/api',
       upstreamHosts: ['payment.kyren.io'],
       fetchUpstream,
@@ -173,12 +175,24 @@ describe('PaymentCheckoutBridge', () => {
       paymentType: 'wxpay',
       payUrl: 'https://payment.kyren.io/epay/redirect/order_456/wechat-h5',
       amountCents: 1580,
+      returnSurface: 'web',
     });
 
     expect(result.bridged).toBe(true);
-    expect(fetchWechat).toHaveBeenCalledTimes(1);
-    const [, init] = fetchWechat.mock.calls[0]!;
-    expect((init?.headers as Record<string, string>).Referer).toBe('https://payment.kyren.io/');
+    expect(fetchWechat).toHaveBeenCalledTimes(2);
+    const [firstUrl, firstInit] = fetchWechat.mock.calls[0]!;
+    const [secondUrl, secondInit] = fetchWechat.mock.calls[1]!;
+    expect(String(firstUrl)).toContain('redirect_url=');
+    expect(decodeURIComponent(String(firstUrl))).toContain(
+      `https://api.example.com/api/payment/return/web?order_id=EP${'b'.repeat(30)}`
+    );
+    expect(String(secondUrl)).not.toContain('redirect_url=');
+    expect((firstInit?.headers as Record<string, string>).Referer).toBe(
+      'https://payment.kyren.io/'
+    );
+    expect((secondInit?.headers as Record<string, string>).Referer).toBe(
+      'https://payment.kyren.io/'
+    );
 
     if (!result.bridged) return;
     const token = new URL(result.url).searchParams.get('t')!;
@@ -186,6 +200,7 @@ describe('PaymentCheckoutBridge', () => {
     expect(payload?.kind).toBe('wechat_deeplink');
     const html = renderPaymentBridgePage(payload!);
     expect(html).toContain('weixin://wap/pay?prepayid%3Dwx123456');
+    expect(html).toContain('[hidden]{display:none !important}');
   });
 
   it('falls back safely when WeChat checkmweb returns no deeplink or host is not allowed', async () => {
@@ -317,11 +332,23 @@ describe('PaymentCheckoutBridge', () => {
         statusUrl: `/api/payment/bridge/status?t=${prepared.token}`,
         returnUrl: 'https://web.example/profile/recharge/order?payment=returned',
         returnLabel: '返回订单页',
+        returnSurface: 'web',
       });
       expect(html).toContain('/api/payment/bridge/status?t=');
       expect(html).toContain('https://web.example/profile/recharge/order?payment=returned');
       expect(html).toContain('visibilitychange');
       expect(html).toContain('我已完成支付，返回订单页');
+
+      const paidTgHtml = renderPaymentBridgePage(resolved.payload, {
+        statusUrl: `/api/payment/bridge/status?t=${prepared.token}`,
+        returnUrl: 'https://t.me/MIJINGAI_bot/app?startapp=payment_return_order',
+        returnLabel: '返回 Telegram',
+        returnSurface: 'telegram',
+        alreadyPaid: true,
+      });
+      expect(paidTgHtml).toContain('支付成功，已到账');
+      expect(paidTgHtml).toContain('https://t.me/MIJINGAI_bot/app?startapp=payment_return_order');
+      expect(paidTgHtml).toContain("if (isIOS && data.returnSurface === 'telegram') return;");
     }
 
     // 篡改密文或过期均拒绝返回 null (410)
