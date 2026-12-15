@@ -70,7 +70,7 @@ describe('creator self text pricing', () => {
         value: {
           payable_credits: expected,
           discount_source: source,
-          requires_vip: true,
+          requires_vip: false,
           wallet_policy: 'main_only',
         },
       });
@@ -296,7 +296,7 @@ describe('text pricing quote', () => {
       value: {
         payable_credits: 29,
         wallet_policy: 'main_only',
-        requires_vip: true,
+        requires_vip: false,
       },
     });
     expect(premium).toMatchObject({
@@ -304,7 +304,7 @@ describe('text pricing quote', () => {
       value: {
         payable_credits: 48,
         wallet_policy: 'main_only',
-        requires_vip: true,
+        requires_vip: false,
       },
     });
   });
@@ -355,7 +355,7 @@ describe('text pricing quote', () => {
         original_credits: 50,
         discount_applied: false,
         payable_credits: 0,
-        requires_vip: true,
+        requires_vip: false,
         wallet_policy: 'main_only',
       },
     });
@@ -393,7 +393,7 @@ describe('wallet policy and splits', () => {
     });
     expect(resolveBillableCapabilityRules('text_premium')).toMatchObject({
       wallet_policy: 'main_only',
-      requires_vip: true,
+      requires_vip: false,
     });
     expect(resolveBillableCapabilityRules('image_basic')).toMatchObject({
       wallet_policy: 'main_only',

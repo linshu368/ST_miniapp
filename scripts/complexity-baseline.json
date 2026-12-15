@@ -63,7 +63,7 @@
     "packages/frontend/src/components/characters/character-gallery.tsx#CharacterGalleryView": 737,
     "packages/frontend/src/components/chat/chat-composer.tsx#ChatComposer": 210,
     "packages/frontend/src/components/chat/chat-message-editing.tsx#ChatMessageEditing": 306,
-    "packages/frontend/src/components/chat/chat-model-switcher.tsx#ChatModelSwitcher": 237,
+    "packages/frontend/src/components/chat/chat-model-switcher.tsx#ChatModelSwitcher": 174,
     "packages/frontend/src/components/chat/chat-session-drawer.tsx#SessionRow": 148,
     "packages/frontend/src/components/chat/chat-splash.tsx#ChatSplash": 138,
     "packages/frontend/src/components/creation/character-editor-presets.tsx#CharacterPresetChoices": 136,
