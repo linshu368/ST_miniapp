@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  CREATOR_POLISH_BACKGROUND_PROMPT_KEY,
+  CREATOR_POLISH_OPENING_PROMPT_KEY,
   CreatorPolishRequestSchema,
+  DEFAULT_CREATOR_POLISH_BACKGROUND_PROMPT,
+  DEFAULT_CREATOR_POLISH_OPENING_PROMPT,
   emptyCharacterDraft,
   type ChatRecoveryConfig,
   type CreatorPolishEvent,
@@ -8,6 +12,11 @@ import {
 
 const transport = vi.hoisted(() => ({ forward: vi.fn() }));
 const recovery = vi.hoisted(() => ({ config: null as ChatRecoveryConfig | null }));
+const promptConfig = vi.hoisted(() => ({ read: vi.fn() }));
+vi.mock('../../../platform/runtime-config.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../platform/runtime-config.js')>()),
+  fetchRuntimeConfigEntryStrict: promptConfig.read,
+}));
 vi.mock('../upstream.js', async (importOriginal) => {
   const original = await importOriginal<typeof import('../upstream.js')>();
   return {
@@ -156,6 +165,8 @@ const models = () =>
 beforeEach(() => {
   transport.forward.mockReset();
   recovery.config = null;
+  promptConfig.read.mockReset();
+  promptConfig.read.mockResolvedValue(null);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -373,6 +384,63 @@ it('includes selected server-side preset context without requiring client rule t
   const body = JSON.parse(transport.forward.mock.calls.at(-1)![0].body);
   expect(body.messages[1].content).toContain('鲜活世界的原则');
   expect(body.messages[1].content).toContain('完整参考资料：经营书店');
+});
+
+it('loads managed polish prompts per target and falls back safely on missing or invalid config', async () => {
+  route({
+    [PRIMARY]: sse('润色结果正文', 'stop'),
+    [FALLBACK]: sse('兜底结果正文', 'stop'),
+  });
+
+  promptConfig.read.mockResolvedValueOnce({
+    value: null,
+    textValue: '  运营自定义背景润色提示词（纯虚构作品）  ',
+    version: 4,
+  });
+  await streamCreatorPolish(
+    { ...input, target: 'background' },
+    new AbortController().signal,
+    () => undefined
+  );
+  expect(promptConfig.read).toHaveBeenLastCalledWith(
+    CREATOR_POLISH_BACKGROUND_PROMPT_KEY,
+    expect.any(AbortSignal)
+  );
+  expect(JSON.parse(transport.forward.mock.calls.at(-1)![0].body).messages[0].content).toBe(
+    '运营自定义背景润色提示词（纯虚构作品）'
+  );
+
+  promptConfig.read.mockResolvedValueOnce({
+    value: null,
+    textValue: '运营自定义开场白润色提示词',
+    version: 2,
+  });
+  await streamCreatorPolish(
+    { ...input, target: 'opening' },
+    new AbortController().signal,
+    () => undefined
+  );
+  expect(promptConfig.read).toHaveBeenLastCalledWith(
+    CREATOR_POLISH_OPENING_PROMPT_KEY,
+    expect.any(AbortSignal)
+  );
+  expect(JSON.parse(transport.forward.mock.calls.at(-1)![0].body).messages[0].content).toBe(
+    '运营自定义开场白润色提示词'
+  );
+
+  promptConfig.read
+    .mockResolvedValueOnce(null)
+    .mockRejectedValueOnce(new Error('db_timeout'))
+    .mockResolvedValueOnce({ value: null, textValue: '   ', version: 5 });
+
+  for (const target of ['background', 'background', 'opening'] as const) {
+    await streamCreatorPolish({ ...input, target }, new AbortController().signal, () => undefined);
+    expect(JSON.parse(transport.forward.mock.calls.at(-1)![0].body).messages[0].content).toBe(
+      target === 'background'
+        ? DEFAULT_CREATOR_POLISH_BACKGROUND_PROMPT
+        : DEFAULT_CREATOR_POLISH_OPENING_PROMPT
+    );
+  }
 });
 
 describe('creator polish log fields', () => {

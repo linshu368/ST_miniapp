@@ -146,6 +146,47 @@ describe('creator AI review fixed contract', () => {
   });
 });
 
+import { CREATOR_FICTION_ENVIRONMENT_STATEMENT } from '../api/creator-fiction-context.js';
+import {
+  CREATOR_POLISH_BACKGROUND_PROMPT_KEY,
+  CREATOR_POLISH_OPENING_PROMPT_KEY,
+  CREATOR_POLISH_PROMPT_KEYS,
+  CREATOR_POLISH_PROMPT_MAX_CHARS,
+  CreatorPolishPromptSchema,
+  DEFAULT_CREATOR_POLISH_BACKGROUND_PROMPT,
+  DEFAULT_CREATOR_POLISH_OPENING_PROMPT,
+} from '../api/creator-polish-prompts.js';
+import { DEFAULT_CREATOR_STATUS_BAR_PROMPT } from '../status-bar/creator-prompt.js';
+
+describe('creator polish managed prompt contracts', () => {
+  it('validates both default polish prompts and keeps target key mapping consistent', () => {
+    expect(
+      [...CREATOR_FICTION_ENVIRONMENT_STATEMENT.replace(/\s+/g, '')].length
+    ).toBeGreaterThanOrEqual(1500);
+    expect(DEFAULT_CREATOR_POLISH_BACKGROUND_PROMPT).toContain(
+      CREATOR_FICTION_ENVIRONMENT_STATEMENT
+    );
+    expect(DEFAULT_CREATOR_POLISH_OPENING_PROMPT).toContain(CREATOR_FICTION_ENVIRONMENT_STATEMENT);
+    expect(DEFAULT_CREATOR_STATUS_BAR_PROMPT).toContain(CREATOR_FICTION_ENVIRONMENT_STATEMENT);
+    expect(CREATOR_POLISH_PROMPT_KEYS).toEqual({
+      background: CREATOR_POLISH_BACKGROUND_PROMPT_KEY,
+      opening: CREATOR_POLISH_OPENING_PROMPT_KEY,
+    });
+    expect(CreatorPolishPromptSchema.parse(DEFAULT_CREATOR_POLISH_BACKGROUND_PROMPT)).toBe(
+      DEFAULT_CREATOR_POLISH_BACKGROUND_PROMPT
+    );
+    expect(CreatorPolishPromptSchema.parse(DEFAULT_CREATOR_POLISH_OPENING_PROMPT)).toBe(
+      DEFAULT_CREATOR_POLISH_OPENING_PROMPT
+    );
+    expect(DEFAULT_CREATOR_POLISH_BACKGROUND_PROMPT).toContain('至少2500字');
+    expect(DEFAULT_CREATOR_POLISH_OPENING_PROMPT).toContain('400—600字');
+    expect(CreatorPolishPromptSchema.safeParse('   ').success).toBe(false);
+    expect(
+      CreatorPolishPromptSchema.safeParse('润'.repeat(CREATOR_POLISH_PROMPT_MAX_CHARS + 1)).success
+    ).toBe(false);
+  });
+});
+
 describe('creator review Admin dry-run contract', () => {
   const input = {
     prompt: '编辑中的规则',

@@ -27,12 +27,12 @@ export type StatusBarType = (typeof STATUS_BAR_TYPES)[number];
 
 export const STATUS_BAR_LIMITS = {
   sections: 4,
-  items: 12,
+  items: 25,
   nameChars: 8,
   descMinChars: 8,
   descMaxChars: 200,
   noteMaxChars: 500,
-  definitionMaxChars: 3000,
+  definitionMaxChars: 5000,
   sectionTitleChars: 20,
   repeatWhatChars: 12,
   repeatMax: 3,
