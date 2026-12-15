@@ -6,7 +6,6 @@ import {
   presentTextModelCatalog,
   quoteAcceptedTextUsage,
   resolveTextModelSelection,
-  TextModelAccessError,
 } from './text-billing.js';
 
 const PRICING = { freeQuotaExhausted: 10, light: 15, standard: 30, premium: 50 };
@@ -104,7 +103,7 @@ describe('quoteAcceptedTextUsage', () => {
         isFreeRound: false,
         vipValidUntil: null,
       })
-    ).toMatchObject({ payable_credits: 29, wallet_policy: 'main_only', requires_vip: true });
+    ).toMatchObject({ payable_credits: 29, wallet_policy: 'main_only', requires_vip: false });
     expect(
       quoteAcceptedTextUsage({
         originalCredits: PRICING.premium,
@@ -164,16 +163,16 @@ describe('coverageForTextWallet', () => {
 });
 
 describe('resolveTextModelSelection', () => {
-  it('VIP 到期后标准/旗舰回落轻量', () => {
+  it('非 VIP 或 VIP 到期后保持已选的标准/旗舰模型，不再强制回落轻量', () => {
     const selected = resolveTextModelSelection({
       catalog: CATALOG,
       persistedModelId: 'premium-model',
       vipActive: false,
     });
     expect(selected).toMatchObject({
-      modelId: 'light-model',
-      tier: 'light',
-      vipFallback: true,
+      modelId: 'premium-model',
+      tier: 'premium',
+      vipFallback: false,
     });
   });
 
@@ -187,18 +186,22 @@ describe('resolveTextModelSelection', () => {
     expect(selected.vipFallback).toBe(false);
   });
 
-  it('没有轻量档时不拿旗舰顶上', () => {
+  it('目录仅启用旗舰档时非 VIP 也可直接解析该模型', () => {
     const premiumOnly = ModelCatalogSchema.parse({
       default_model_id: 'premium-model',
       tiers: CATALOG.tiers.filter((tier) => tier.tier === 'premium'),
     });
-    expect(() =>
+    expect(
       resolveTextModelSelection({
         catalog: premiumOnly,
         persistedModelId: 'premium-model',
         vipActive: false,
       })
-    ).toThrow(TextModelAccessError);
+    ).toMatchObject({
+      modelId: 'premium-model',
+      tier: 'premium',
+      vipFallback: false,
+    });
   });
 });
 
@@ -236,7 +239,7 @@ describe('frozen quote', () => {
 });
 
 describe('presentTextModelCatalog', () => {
-  it('uses the same creator quote as admission, without unlocking VIP models', () => {
+  it('uses the same creator quote as admission and keeps all tiers unlocked for non-VIP', () => {
     const catalog = presentTextModelCatalog({
       catalog: CATALOG,
       pricing: PRICING,
@@ -254,10 +257,10 @@ describe('presentTextModelCatalog', () => {
       });
       expect(tier.payable_credits).toBe(quote.payable_credits);
       expect(tier.discount_source).toBe('creator');
-      expect(tier.locked).toBe(tier.key !== 'light');
+      expect(tier.locked).toBe(false);
     }
   });
-  it('用运行时原价和当前 VIP 填充档位，不把非 VIP 标成已折扣', () => {
+  it('用运行时原价和当前 VIP 填充档位，不把非 VIP 标成已折扣或锁定', () => {
     const catalog = presentTextModelCatalog({
       catalog: CATALOG,
       pricing: PRICING,
@@ -265,8 +268,8 @@ describe('presentTextModelCatalog', () => {
     });
     const premium = catalog.tiers.find((tier) => tier.key === 'premium');
     expect(premium).toMatchObject({
-      requires_vip: true,
-      locked: true,
+      requires_vip: false,
+      locked: false,
       original_credits: 50,
       payable_credits: 50,
       discount_rate: null,

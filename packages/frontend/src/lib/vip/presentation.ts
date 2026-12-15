@@ -69,7 +69,7 @@ export function vipMembershipSummary(status: {
   if (status.last_plan_id) {
     return { title: '会员已到期', detail: '续费后有效期会在新订单上顺延' };
   }
-  return { title: '尚未开通', detail: '开通后解锁标准、旗舰模型等会员权益' };
+  return { title: '尚未开通', detail: '开通后享每日会员签到与对话折扣等权益' };
 }
 
 export function vipPlanTitle(planId: string | null): string {
