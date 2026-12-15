@@ -125,11 +125,34 @@ describe('Android client policy, update manifest, and payment return routes', ()
     });
   });
 
-  it('renders safe deep-link HTML for /api/payment/return/android and strips unsafe order_id', async () => {
+  it('renders safe deep-link HTML for /api/payment/return/android, handles wallet handoff, and strips unsafe order_id', async () => {
+    mocks.getAndroidPaymentConfig.mockReturnValue({
+      returnUrl: 'https://api.themijing.com/api/payment/return/android',
+    });
+    const findById = vi.fn().mockResolvedValue({
+      id: 'ord_20261209_abc',
+      status: 'completed',
+      payment_type: 'alipay',
+      amount_cents: 600,
+      credits_amount: 600,
+      bonus_credits: 0,
+      provider_transaction_id: 'tx_1',
+      credits_added: true,
+      created_at: '2026-12-09T09:00:00.000Z',
+      expires_at: '2026-12-09T09:15:00.000Z',
+      paid_at: '2026-12-09T09:01:00.000Z',
+      settled_by: 'webhook',
+      product_type: 'credits',
+      product_id: null,
+      vip_duration_days: null,
+      vip_bonus_credits: null,
+      fulfillment_applied: true,
+      vip_valid_until: null,
+    });
     const app = Fastify();
     registerPaymentCallbacks(app, {
-      orders: {} as never,
-      gateway: { configured: false } as never,
+      orders: { findById } as never,
+      gateway: { configured: true } as never,
     });
 
     const okRes = await app.inject({
@@ -139,7 +162,33 @@ describe('Android client policy, update manifest, and payment return routes', ()
     expect(okRes.statusCode).toBe(200);
     expect(okRes.headers['cache-control']).toBe('no-store');
     expect(okRes.headers['content-security-policy']).toContain("default-src 'none'");
+    expect(okRes.body).toContain('支付成功，已到账');
     expect(okRes.body).toContain('mijing://payment-return?order_id=ord_20261209_abc');
+    expect(okRes.body).toContain(
+      'intent://payment-return?order_id=ord_20261209_abc#Intent;scheme=mijing;package=com.mijing.app;end'
+    );
+
+    const alipayRes = await app.inject({
+      method: 'GET',
+      url: '/api/payment/return/android?order_id=ord_20261209_abc',
+      headers: { 'user-agent': 'Mozilla/5.0 AlipayClient/10.5' },
+    });
+    expect(alipayRes.statusCode).toBe(200);
+    expect(alipayRes.body).toContain('支付成功，已到账');
+    expect(alipayRes.body).toContain('openInBrowser');
+    expect(alipayRes.body).toContain('external-btn');
+    expect(alipayRes.body).toContain(
+      'https://api.themijing.com/api/payment/return/android?order_id=ord_20261209_abc&amp;external=1'
+    );
+    expect(alipayRes.body).not.toContain('event.preventDefault()');
+
+    const externalRes = await app.inject({
+      method: 'GET',
+      url: '/api/payment/return/android?order_id=ord_20261209_abc&external=1',
+      headers: { 'user-agent': 'Mozilla/5.0 AlipayClient/10.5' },
+    });
+    expect(externalRes.statusCode).toBe(200);
+    expect(externalRes.body).toContain('href="mijing://payment-return?order_id=ord_20261209_abc"');
 
     const badRes = await app.inject({
       method: 'GET',

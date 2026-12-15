@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { usePathname, useRouter } from 'next/navigation';
 import { bindAndroidShellLifecycle } from '@/lib/native/android-shell';
@@ -16,6 +16,8 @@ export function AndroidShellHost() {
   const queryClient = useQueryClient();
   const router = useRouter();
   const pathname = usePathname();
+  const pathnameRef = useRef(pathname);
+  pathnameRef.current = pathname;
   const [exitHint, setExitHint] = useState<string | null>(null);
   const [prompt, setPrompt] = useState<AndroidUpdatePromptState>({ kind: 'none' });
 
@@ -24,7 +26,7 @@ export function AndroidShellHost() {
     const unbindShell = bindAndroidShellLifecycle({
       queryClient,
       navigate: (path) => router.replace(path),
-      getPathname: () => window.location.pathname || pathname,
+      getPathname: () => window.location.pathname || pathnameRef.current,
       onExitHint: (message) => {
         setExitHint(message);
         if (hintTimer) clearTimeout(hintTimer);
@@ -37,7 +39,7 @@ export function AndroidShellHost() {
       unbindShell();
       stopUpdater();
     };
-  }, [pathname, queryClient, router]);
+  }, [queryClient, router]);
 
   return (
     <>

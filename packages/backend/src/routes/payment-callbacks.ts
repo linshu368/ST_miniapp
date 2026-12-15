@@ -7,13 +7,14 @@ import { reconcileWithGateway } from '../features/payment/usecases/PaymentSettle
 import { handleEpayNotification } from '../features/payment/usecases/EpayNotification.js';
 import { recordPaymentOperationEvent } from '../features/payment/usecases/PaymentOperationEvents.js';
 import { clientFetch } from '../platform/observability/fetch.js';
-import { getProductAuthConfig } from '../platform/runtime-config.js';
+import { getAndroidPaymentConfig, getProductAuthConfig } from '../platform/runtime-config.js';
 import type { BridgeReturnContext } from './payment-bridge-page.js';
 import type { PaymentBridgePayload } from '../infrastructure/payment/payment-checkout-bridge.js';
 import {
   androidReturnTargets,
   externalPaymentReturnUrl,
   renderAndroidReturnPage,
+  renderAndroidWalletHandoffPage,
   renderTelegramLaunchPage,
   renderTelegramUnavailablePage,
   renderWalletHandoffPage,
@@ -217,14 +218,24 @@ function registerAndroidPaymentReturn(
       'Content-Security-Policy',
       "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
     );
-    const query = request.query as { order_id?: unknown; out_trade_no?: unknown };
+    const query = request.query as {
+      order_id?: unknown;
+      out_trade_no?: unknown;
+      external?: unknown;
+    };
     const candidate = query.order_id ?? query.out_trade_no;
     const safeOrderId =
       typeof candidate === 'string' && isSafePaymentOrderId(candidate) ? candidate : null;
+    let paid = false;
     if (safeOrderId && gateway.configured) {
       try {
-        const order = await orders.findById(safeOrderId);
-        if (order) await reconcileWithGateway(order, gateway, orders, log, 'query', orders);
+        let order = await orders.findById(safeOrderId);
+        if (order) {
+          if (await reconcileWithGateway(order, gateway, orders, log, 'query', orders)) {
+            order = (await orders.findById(safeOrderId)) ?? order;
+          }
+          paid = order.status === 'completed';
+        }
       } catch (error) {
         log.sys.error(
           { event: 'payment.return.android.query_failed', orderId: safeOrderId, err: error },
@@ -232,14 +243,30 @@ function registerAndroidPaymentReturn(
         );
       }
     }
+    const userAgent =
+      typeof request.headers['user-agent'] === 'string' ? request.headers['user-agent'] : '';
+    const wallet = walletBrowser(userAgent);
+    const isExternal = query.external === '1';
     const outcome = safeOrderId ? 'succeeded' : 'rejected';
     log.biz[safeOrderId ? 'info' : 'warn'](
       { event: 'payment.return.android', outcome, orderId: safeOrderId },
       'Android 支付回跳页访问'
     );
+    const targets = androidReturnTargets(safeOrderId);
+    if (wallet && !isExternal) {
+      const baseReturnUrl =
+        getAndroidPaymentConfig()?.returnUrl ||
+        deriveAndroidReturnUrlFromNotify(config.payment.notifyUrl);
+      const externalUrl =
+        (baseReturnUrl ? externalPaymentReturnUrl(baseReturnUrl, safeOrderId) : null) ??
+        targets.deepLink;
+      return reply
+        .type('text/html; charset=utf-8')
+        .send(renderAndroidWalletHandoffPage({ externalUrl, wallet, paid }));
+    }
     return reply
       .type('text/html; charset=utf-8')
-      .send(renderAndroidReturnPage(androidReturnTargets(safeOrderId)));
+      .send(renderAndroidReturnPage({ ...targets, paid }));
   });
 }
 
@@ -296,11 +323,18 @@ export async function buildBridgeReturnContext(
 ): Promise<BridgeReturnContext> {
   const statusUrl = `/api/payment/bridge/status?t=${encodeURIComponent(token)}`;
   if (payload.returnSurface === 'android') {
-    const targets = androidReturnTargets(payload.orderId);
+    const androidCfg = getAndroidPaymentConfig();
+    const fallbackBase =
+      androidCfg?.returnUrl || deriveAndroidReturnUrlFromNotify(config.payment.notifyUrl);
+    const fallbackUrl = fallbackBase
+      ? externalPaymentReturnUrl(fallbackBase, payload.orderId)
+      : null;
+    const targets = androidReturnTargets(payload.orderId, fallbackUrl);
     return {
       statusUrl,
       returnUrl: targets.deepLink,
-      returnLabel: '返回秘境',
+      androidIntentUrl: targets.intentUrl,
+      returnLabel: '返回秘境 App',
       returnSurface: 'android',
     };
   }
@@ -341,4 +375,9 @@ function deriveReturnUrlFromNotify(notifyUrl: string): string {
   } catch {
     return '';
   }
+}
+
+function deriveAndroidReturnUrlFromNotify(notifyUrl: string): string {
+  const base = deriveReturnUrlFromNotify(notifyUrl);
+  return base ? `${base}/android` : '';
 }

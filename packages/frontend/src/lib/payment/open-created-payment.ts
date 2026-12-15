@@ -5,7 +5,7 @@ import type { CreatePaymentOrderData } from '@miniapp/shared';
 import { openPaymentUrl } from '@/lib/telegram';
 import { isTelegramHost } from '@/lib/auth/session';
 import { isAndroidNativeHost } from '@/lib/policy/runtime-surface';
-import { openAndroidInAppPayment } from '@/lib/native/capacitor-bridge';
+import { isCapacitorNativeHost, openCapacitorPaymentBrowser } from './capacitor-host';
 
 import { paymentOrderPagePath, persistPaymentOpen, readPaymentOpenUrl } from './open-storage';
 
@@ -31,11 +31,12 @@ export function openCreatedPayment(input: {
     paymentStarted: true,
     returnTo: input.returnTo,
   });
-  if (isAndroidNativeHost()) {
-    // Android 壳保留主 WebView 在订单页，经原生 AndroidPaymentPlugin 在应用内直接唤起支付宝（不跳系统浏览器）。
+  if (isAndroidNativeHost() || isCapacitorNativeHost()) {
+    // Capacitor 原生壳先让 WebView 原地进入订单等待页（自带 2s 轮询），再经 Chrome Custom Tabs 打开支付桥接页；
+    // 这样即使未触发 Scheme 回跳，用户切回 App 后仍停留在自己的订单页且登录态与路由栈不丢失。
     input.router.push(orderPath);
     if (openFailureKind !== 'invalid_url') {
-      void openAndroidInAppPayment(input.result.pay_url, input.result.order.id);
+      void openCapacitorPaymentBrowser(input.result.pay_url);
     }
     return;
   }
@@ -53,8 +54,8 @@ export function openCreatedPayment(input: {
 export function reopenStoredPayment(input: { orderId: string }): boolean {
   const payUrl = readPaymentOpenUrl(input.orderId);
   if (!payUrl) return false;
-  if (isAndroidNativeHost()) {
-    void openAndroidInAppPayment(payUrl, input.orderId);
+  if (isAndroidNativeHost() || isCapacitorNativeHost()) {
+    void openCapacitorPaymentBrowser(payUrl);
     return true;
   }
   openPaymentUrl(payUrl);

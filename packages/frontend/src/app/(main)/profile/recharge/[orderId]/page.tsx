@@ -18,7 +18,7 @@ import {
   readPaymentOpenMeta,
 } from '@/lib/payment/open-storage';
 import { reopenStoredPayment } from '@/lib/payment/open-created-payment';
-import { closeAndroidInAppPayment } from '@/lib/native/capacitor-bridge';
+import { closeCapacitorPaymentBrowser } from '@/lib/payment/capacitor-host';
 import { isAndroidNativeHost } from '@/lib/policy/runtime-surface';
 import {
   formatCountdown,
@@ -38,7 +38,6 @@ export default function PaymentPendingPage() {
   const orderId = params?.orderId ? decodeURIComponent(params.orderId) : undefined;
   const search = useSearchParams();
   const paymentStarted = search?.get('payment_started') === '1';
-  const paymentReturned = search?.get('payment') === 'returned';
   const returnToFromQuery = safePaymentReturnTo(search?.get('returnTo') ?? null);
   const [storedReturnTo, setStoredReturnTo] = useState<string | null>(null);
   const [canReopenPayment, setCanReopenPayment] = useState(false);
@@ -88,10 +87,6 @@ export default function PaymentPendingPage() {
 
   usePaymentCompletedEffects({
     order,
-    paymentStarted,
-    paymentReturned,
-    returnTo,
-    router,
     queryClient,
   });
 
@@ -167,13 +162,9 @@ export default function PaymentPendingPage() {
 
 function usePaymentCompletedEffects(input: {
   order: PaymentOrder | undefined;
-  paymentStarted: boolean;
-  paymentReturned: boolean;
-  returnTo: string | null;
-  router: ReturnType<typeof useRouter>;
   queryClient: ReturnType<typeof useQueryClient>;
 }) {
-  const { order, paymentStarted, paymentReturned, returnTo, router, queryClient } = input;
+  const { order, queryClient } = input;
   const { notification } = useHaptic();
   const [congratsFired, setCongratsFired] = useState(false);
 
@@ -202,20 +193,9 @@ function usePaymentCompletedEffects(input: {
 
   useEffect(() => {
     if (order?.status !== 'completed' || !isAndroidNativeHost()) return;
-    void closeAndroidInAppPayment();
-    // 仅在本次支付流程中刚完成支付时自动回到原页面，避免从历史订单列表点进旧单时误跳走。
-    if (!paymentStarted && !paymentReturned) return;
-    const timer = window.setTimeout(() => {
-      if (returnTo) {
-        router.replace(returnTo);
-      } else if (paymentStarted) {
-        router.back();
-      } else {
-        router.replace('/characters');
-      }
-    }, 1_200);
-    return () => window.clearTimeout(timer);
-  }, [order?.status, paymentReturned, paymentStarted, returnTo, router]);
+    // 订单确认到账后主动收起可能仍停留在前台的 Chrome Custom Tabs，与 Web 端一样留在订单成功页展示到账结果。
+    void closeCapacitorPaymentBrowser();
+  }, [order?.status]);
 }
 
 function Screen({ children }: { children: React.ReactNode }) {

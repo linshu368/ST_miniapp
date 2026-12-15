@@ -9,6 +9,7 @@ export interface CapacitorListenerHandle {
 
 export interface CapacitorAppPlugin {
   getInfo?: () => Promise<{ version?: string; build?: string }>;
+  getLaunchUrl?: () => Promise<{ url?: string } | undefined>;
   exitApp?: () => Promise<void> | void;
   addListener?: (
     eventName: string,
@@ -17,7 +18,16 @@ export interface CapacitorAppPlugin {
 }
 
 export interface CapacitorBrowserPlugin {
-  open?: (options: { url: string; presentationStyle?: string }) => Promise<void>;
+  open?: (options: {
+    url: string;
+    presentationStyle?: 'fullscreen' | 'popover' | string;
+    toolbarColor?: string;
+  }) => Promise<void>;
+  close?: () => Promise<void>;
+  addListener?: (
+    eventName: 'browserFinished' | 'browserPageLoaded' | string,
+    listenerFunc: () => void
+  ) => Promise<CapacitorListenerHandle> | CapacitorListenerHandle;
 }
 
 export interface CapacitorAndroidPaymentResult {
@@ -126,6 +136,15 @@ export async function openAndroidInAppPayment(
 export async function closeAndroidInAppPayment(): Promise<void> {
   try {
     await getCapacitorPlugins().AndroidPayment?.closePayment?.();
+  } catch {
+    /* ignore */
+  }
+}
+
+/** 尝试关闭 @capacitor/browser 打开的 Chrome Custom Tabs（部分机型为空实现，安全吞掉异常）。 */
+export async function closeCapacitorBrowser(): Promise<void> {
+  try {
+    await getCapacitorPlugins().Browser?.close?.();
   } catch {
     /* ignore */
   }

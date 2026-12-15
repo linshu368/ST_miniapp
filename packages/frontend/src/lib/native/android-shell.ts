@@ -4,14 +4,18 @@ import type { QueryClient } from '@tanstack/react-query';
 import { warmApiConnection } from '@/lib/api/connection-warmth';
 import { paymentKeys } from '@/lib/api/payment';
 import { vipKeys } from '@/lib/api/vip';
-import { paymentOrderPagePath, readPaymentOpenMeta } from '@/lib/payment/open-storage';
+import {
+  closeCapacitorPaymentBrowser,
+  parseAndroidPaymentReturn,
+} from '@/lib/payment/capacitor-host';
 import { isAndroidNativeHost } from '@/lib/policy/runtime-surface';
 import { getCapacitorPlugins, type CapacitorListenerHandle } from './capacitor-bridge';
 
 const ROOT_TAB_PATHS = new Set(['/', '/characters', '/chats', '/novels', '/creation', '/profile']);
 const SPLASH_FALLBACK_HIDE_MS = 2_500;
 const DOUBLE_BACK_EXIT_WINDOW_MS = 2_000;
-const SAFE_PAYMENT_ORDER_ID_RE = /^[A-Za-z0-9_-]{1,200}$/;
+
+let lastHandledLaunchUrl: string | null = null;
 
 export interface AndroidShellBindOptions {
   queryClient: QueryClient;
@@ -22,22 +26,14 @@ export interface AndroidShellBindOptions {
 
 /** 解析 mijing://payment-return?order_id=...，仅放行白名单格式的订单号并保留原页面 returnTo。 */
 export function parseAndroidPaymentReturnUrl(rawUrl: string): string | null {
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.protocol !== 'mijing:' || parsed.hostname !== 'payment-return') return null;
-    const orderId = parsed.searchParams.get('order_id');
-    if (orderId && SAFE_PAYMENT_ORDER_ID_RE.test(orderId)) {
-      const storedReturnTo = readPaymentOpenMeta(orderId)?.returnTo ?? null;
-      return paymentOrderPagePath(orderId, { paymentReturned: true, returnTo: storedReturnTo });
-    }
-    return '/profile/orders?payment=returned';
-  } catch {
-    return null;
-  }
+  return parseAndroidPaymentReturn(rawUrl)?.targetPath ?? null;
 }
 
-function refreshPaymentQueries(queryClient: QueryClient): void {
+function refreshPaymentQueries(queryClient: QueryClient, orderId?: string | null): void {
   void queryClient.invalidateQueries({ queryKey: paymentKeys.orders() });
+  if (orderId) {
+    void queryClient.invalidateQueries({ queryKey: paymentKeys.order(orderId) });
+  }
   void queryClient.invalidateQueries({ queryKey: paymentKeys.wallet() });
   void queryClient.invalidateQueries({ queryKey: paymentKeys.checkin() });
   void queryClient.invalidateQueries({ queryKey: vipKeys.status });
@@ -101,25 +97,46 @@ export function bindAndroidShellLifecycle(options: AndroidShellBindOptions): () 
     })
   );
 
+  const handlePaymentReturnUrl = (rawUrl: string) => {
+    const parsed = parseAndroidPaymentReturn(rawUrl);
+    if (!parsed) return;
+    void closeCapacitorPaymentBrowser();
+    refreshPaymentQueries(options.queryClient, parsed.orderId);
+    // 若主界面已在同一订单页，保留原 query（含 payment_started 与 returnTo），不覆写历史栈。
+    const targetPathname = parsed.targetPath.split('?')[0];
+    if (options.getPathname() !== targetPathname) {
+      options.navigate(parsed.targetPath);
+    }
+  };
+
   register(
     plugins.App?.addListener?.('appUrlOpen', (event) => {
       if (typeof event.url !== 'string') return;
-      const targetPath = parseAndroidPaymentReturnUrl(event.url);
-      if (!targetPath) return;
-      refreshPaymentQueries(options.queryClient);
-      // 若主界面已在同一订单页，保留原 query（含 payment_started 与 returnTo），不覆写历史栈。
-      const targetPathname = targetPath.split('?')[0];
-      if (options.getPathname() !== targetPathname) {
-        options.navigate(targetPath);
-      }
+      handlePaymentReturnUrl(event.url);
     })
   );
+
+  // 冷启动兜底：进程在支付期间被系统回收后由 mijing://payment-return 重新拉起时补处理启动 URL。
+  void Promise.resolve(plugins.App?.getLaunchUrl?.())
+    .then((launch) => {
+      if (disposed || !launch?.url || launch.url === lastHandledLaunchUrl) return;
+      lastHandledLaunchUrl = launch.url;
+      handlePaymentReturnUrl(launch.url);
+    })
+    .catch(() => undefined);
 
   register(
     plugins.App?.addListener?.('appStateChange', (event) => {
       if (event.isActive !== true) return;
       warmApiConnection();
-      // 从支付宝切回前台时立即刷新订单、钱包、VIP 与签到缓存。
+      // 从支付宝/微信切回前台时立即刷新订单、钱包、VIP 与签到缓存。
+      refreshPaymentQueries(options.queryClient);
+    })
+  );
+
+  register(
+    plugins.Browser?.addListener?.('browserFinished', () => {
+      // 用户手动关闭 Chrome Custom Tabs 返回 WebView 时立即查单与刷新余额。
       refreshPaymentQueries(options.queryClient);
     })
   );
