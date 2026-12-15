@@ -11,10 +11,10 @@ import { observation } from '../../../platform/observability/runtime.js';
 import { fetchRuntimeConfigEntryStrict } from '../../../platform/runtime-config.js';
 
 /**
- * 润色首发（Surplus 模型名）。创作审核 creator-review.ts 也引用它、但走 OpenRouter：
- * 审核目前没启用，用户 12-08 定先不拆；重新启用审核前必须先拆开，否则审核会拿 Surplus 模型名调 OpenRouter。
+ * 润色首发（OpenRouter 模型名）。创作审核 creator-review.ts 也引用它、同样走 OpenRouter：
+ * 审核目前没启用，用户 12-08 定先不拆；重新启用审核前要先确认这个模型适合审核（temperature 0、strict json_schema）再决定是否拆开。
  */
-export const MODEL_ID = 'glm-5.3';
+export const MODEL_ID = 'x-ai/grok-4.20';
 /** 润色兜底（OpenRouter）：首发出字前失败或出字后断流时用 */
 export const POLISH_FALLBACK_MODEL_ID = 'deepseek/deepseek-v4-flash';
 
