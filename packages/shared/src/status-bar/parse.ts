@@ -2,7 +2,7 @@
  * 状态栏 v2 行语法解析。纯函数、无 IO，前后端共用。
  *
  * 每行独立判断：一行写歪只退化成"备注行"，不连累其他行。所有正则都锚定单行、量词有界、
- * 无嵌套量词，逐行执行，不存在跨行回溯；整段最多 80 行、每行截到 340 字、内容最多 300 字。
+ * 无嵌套量词，逐行执行，不存在跨行回溯；整段最多 240 行、每行截到 340 字、内容最多 300 字。
  * 值的类型只看写法本身（68/100 是进度条、45% 是百分比、暧昧（3/5）是阶段），
  * 不依赖模板，所以模板改了、删了，历史状态照样能显示。知道这一项的样式时，面板按 spec.ts 的
  * statusDisplayValue 显示（同一段文本在不同样式下该是不同组件）。
@@ -39,7 +39,7 @@ export type ParsedStatus =
   | { format: 'legacy' }
   | { format: 'v2'; sections: StatusSection[]; fieldCount: number; noteCount: number };
 
-export const STATUS_MAX_LINES = 80;
+export const STATUS_MAX_LINES = 240;
 /** 「名称：内容」的内容上限；超过的整项认不出（按缺项沿用上次的值），不截断保留。 */
 export const STATUS_MAX_VALUE_CHARS = 300;
 /**

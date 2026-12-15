@@ -1,0 +1,103 @@
+{
+  "id": "creator-status-bar-prompt",
+  "name": "creator-status-bar-prompt",
+  "title": "状态栏 AI 生成提示词接入运营平台并强化纯虚构创作声明",
+  "description": "将状态栏 AI 生成（创作者建卡、玩家工具箱、运营批量共用）的 System Prompt 接入运营平台托管配置 creator_status_bar_prompt，强化纯虚构作品创作环境声明以减少误拒答，并将状态栏硬上限提升至最多 25 项、整套定义最多 5000 字（提示词建议 5-12 项且以创作者/玩家意愿为准）。",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": "status-bar",
+  "package": "backend",
+  "priority": "P1",
+  "creator": "antigravity",
+  "assignee": "antigravity",
+  "createdAt": "2026-12-15",
+  "completedAt": null,
+  "branch": "codex/creator-prompts-admin-config",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/src/status-bar/schema.ts",
+    "packages/shared/src/status-bar/parse.ts",
+    "packages/shared/src/status-bar/creator-prompt.ts",
+    "packages/shared/src/status-bar/index.ts",
+    "packages/shared/migrations/20261215_creator_status_bar_prompt.sql",
+    "packages/admin-client/src/managedConfigs.charactersAndGrowth.ts",
+    "packages/backend/src/features/generation/tasks/creator-status-bar-prompts.ts",
+    "packages/backend/src/features/generation/tasks/creator-status-bar.ts",
+    "packages/backend/src/features/generation/tasks/creator-status-bar.test.ts"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "复用既有状态栏契约、运营托管配置注册体系（defineManagedConfig + admin.managed_config_keys）和 platform/runtime-config.ts 读取入口，不新增模块、接口或数据表结构变更。"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "不改动前端页面加载路径或客户端首屏请求；状态栏 AI 生成是用户主动触发的长耗时大模型工具请求，仅在请求入口增加一次毫秒级 Prisma 主键直连配置读取（含 5s 超时与默认回退），不影响移动端页面 P95。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "POST /api/creator/status-bar/{generate,describe,complete,edit}",
+        "POST /api/characters/:characterId/status-bar/ai",
+        "POST /api/admin/characters/:characterId/status-bar/generate"
+      ],
+      "integration_points": [
+        "复用 routes/creator-status-bar.ts 的 creator_status_bar.ai.finished 与 routes/status-bar.ts 的 status_bar.player_ai.finished 业务终态日志",
+        "复用 routes/admin-status-bar.ts 与 platform/observability/http.ts 的 HTTP 终态日志",
+        "在 features/generation/tasks/creator-status-bar-prompts.ts 使用 observation.emit 记录托管配置读取失败或校验非法时的降级事件 creator_status_bar.prompt.degraded"
+      ],
+      "events": [
+        {
+          "event": "creator_status_bar.ai.finished",
+          "operation": "creator_status_bar.ai",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "failed"],
+          "fields": ["mode", "itemCount", "durationMs", "outcome", "code"]
+        },
+        {
+          "event": "status_bar.player_ai.finished",
+          "operation": "status_bar.player_ai",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "failed"],
+          "fields": ["characterId", "action", "durationMs", "outcome", "code"]
+        },
+        {
+          "event": "creator_status_bar.prompt.degraded",
+          "operation": "creator_status_bar.prompt",
+          "levels": ["warn"],
+          "outcomes": ["degraded"],
+          "fields": ["outcome", "outcome_known", "code", "config_version"]
+        }
+      ],
+      "failure_paths": [
+        "运营平台未发布 creator_status_bar_prompt（entry=null）：属于正常初始态，静默回退 DEFAULT_CREATOR_STATUS_BAR_PROMPT，不刷 warn 日志",
+        "读取 runtime_config 超时或数据库报错：记录 creator_status_bar.prompt.degraded（code=read_failed，附 { err } 安全投影），自动回退默认提示词继续生成",
+        "runtime_config.text_value 校验不通过：记录 creator_status_bar.prompt.degraded（code=invalid_config，附 config_version），自动回退默认提示词继续生成",
+        "调用方断开（callerSignal aborted）：跳过读配置并沿用既有路由中断/失败日志"
+      ],
+      "correlation": "复用 Fastify 请求 ALS 中的 request_id/trace_id/span_id；observation.emit 自动附着当前请求上下文",
+      "redaction": "禁止记录提示词正文、角色资料原文、玩家方向原文或密钥；仅输出 config 版本号、降级原因枚举、耗时与项目计数；原始错误通过 { err } 安全投影",
+      "alerting": "不新增告警规则；沿用既有观测与默认关闭的日志告警策略，告警失败不影响业务响应",
+      "verification": [
+        "pnpm --filter @miniapp/backend exec vitest run src/features/generation/tasks/creator-status-bar.test.ts",
+        "pnpm lint:backend-logging",
+        "pnpm lint:complexity"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "仅调整共享状态栏数量上限常量、后台托管提示词配置与后端 AI 提示词读取逻辑，不涉及新增或变更前端页面、路由、TabBar、认证、支付或端差异功能入口。"
+    }
+  }
+}

@@ -4,6 +4,31 @@
 
 运营入口是 `st-model-overview`（经营核心）；首字与兜底监控在 `st-engineering-roleplay`。`chat-first-token-manual` 只剩迁移指引，原 4 个"已合并"看板和 TextBot 系列已于 2026-11-04 删除。旧表和历史缓存保留，11个旧全历史cron退出。不要再整体启用旧缓存任务。
 
+## 支付｜失败 / pending 与建单耗时（2026-12-14）
+
+`st-payment-ops.json`（uid `st-payment-ops`，生产只读 PG `fg1oltvmm56v4b`）。读 `analytics.payment_order_ops` 与 `analytics.payment_event_latency`（迁移 `20261214_analytics_payment_ops.sql`）。
+
+**用途**：看每天支付提交、成功、正常失败、pending，并带注册来源端 / TG ID / 邮箱，方便分析和回访；同时看建单与支付相关耗时。
+
+**口径**
+
+- **提交次数**：按 `created_at` 落入时间窗的建单行数（每单一计，不把各终态再叠加）。
+- **支付成功订单数**：当前 `status = completed`。
+- **正常失败订单数**：当前 `status IN (failed, expired)`（含过期未付）。
+- **恒等式**：`支付成功 + 正常失败 + pending + creating = 提交次数`；无在途单时即 `成功 + 正常失败 = 提交`。
+- **pending**：按订单**当前** `status` 统计；按建单北京日分组时，历史日的 pending 会随完结变少。另有「当前 pending 存量」表不限时间窗。
+- **失败用户数**：`status IN (failed, expired)` 的 `count(distinct user_id)`。
+- **来源端**：`app_core.users.origin_surface`（注册来源，跨端登录不覆盖）。
+- **联系方式**：`tg_id`；邮箱经 `email_identities → auth.users.email`。仅运维反馈用，勿外传。
+- **建单耗时**：
+  - 本地预占单：`order_creation.duration_ms`（2026-12-14 起写入；历史为空）。
+  - 上游网关：`gateway_create_ms`（已有 `ops.payment_events.gateway_create`）。
+- **支付完成耗时**：`pay_latency_ms = paid_at − created_at`（仅 completed）。
+- **pending 滞留**：看板用 `now() − created_at`。
+- **查单/对账耗时**：`payment_event_latency` 中 `payment_query` / `fast_reconcile` / `expiry_reconcile`。
+
+**发布**：TEST → 生产执行迁移 → Grafana 导入本 JSON（数据源绑定现有生产只读 PG）。回滚：看板先下线，再 `DROP VIEW analytics.payment_order_ops, analytics.payment_event_latency`。
+
 ## 聊天｜01 成功率与首发失败（2026-11-24）· 聊天｜02 兜底成功率与失败原因（2026-11-26）
 
 `st-chat-success.json`（uid `st-chat-success`，Prometheus `grafanacloud-prom`）。按模型的视图（视图 1、视图 2/3、按小时总览、每模型小图）都按「栏目 · 平台 · 模型」分行，同一模型在付费和畅聊都在架时（如 Surplus deepseek-v4.1-flash-1017，2026-11-27 起）分两行；栏目值在查询里改名为 付费 / 畅聊，「模型」变量的取值带原始 lane 供小图选择器用。数据是后端每轮聊天结束时上报的 `st_chat_turns_total{platform, model, lane, outcome, primary_outcome, rescue}`，口径实现在 `packages/backend/src/features/generation/turn-outcome.ts`，不经 Supabase，没有 2026-11-24 发布前的历史。

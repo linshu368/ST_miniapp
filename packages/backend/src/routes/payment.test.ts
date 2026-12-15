@@ -453,7 +453,9 @@ describe('GET /api/payment/return', () => {
         url: `/api/payment/return?out_trade_no=${ORDER_ID}&trade_status=TRADE_SUCCESS`,
       });
 
-      expect(response.statusCode).toBe(302);
+      expect(response.statusCode).toBe(200);
+      expect(response.headers.location).toBeUndefined();
+      expect(response.body).not.toContain('miniapp-frontend');
       expect(routeOrders.findById).toHaveBeenCalledWith(ORDER_ID);
       expect(
         fetchMock.mock.calls.map((call) => String((call as unknown[])[0]).split('?')[0])
@@ -474,7 +476,8 @@ describe('GET /api/payment/return', () => {
         url: '/api/payment/return?order_id=../../etc',
       });
 
-      expect(response.statusCode).toBe(302);
+      expect(response.statusCode).toBe(200);
+      expect(response.headers.location).toBeUndefined();
       expect(routeOrders.findById).not.toHaveBeenCalled();
       expect(routeOrders.complete).not.toHaveBeenCalled();
     } finally {
@@ -482,7 +485,7 @@ describe('GET /api/payment/return', () => {
     }
   });
 
-  it('returns to Telegram with an https deep link and does not use tg://', async () => {
+  it('returns to Telegram with a direct tg:// app link and copyable https link in system browser', async () => {
     routeOrders.findById.mockResolvedValueOnce(createOrder({ id: ORDER_ID }));
     fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -505,16 +508,59 @@ describe('GET /api/payment/return', () => {
       expect(response.headers['content-type']).toContain('text/html');
       expect(response.headers.location).toBeUndefined();
       expect(response.body).toContain(
-        `href="https://t.me/MIJINGAI_bot/app?startapp=payment_return_${ORDER_ID}"`
+        `href="tg://resolve?domain=MIJINGAI_bot&amp;appname=app&amp;startapp=payment_return_${ORDER_ID}"`
+      );
+      expect(response.body).toContain(
+        `data-copy="https://t.me/MIJINGAI_bot/app?startapp=payment_return_${ORDER_ID}"`
       );
       expect(response.body).toContain('openInBrowser');
       expect(response.body).toContain('openUrlByExtBrowser');
-      expect(response.body).not.toContain('tg://');
       expect(routeOrders.complete).not.toHaveBeenCalled();
     } finally {
       await app.close();
     }
   });
+
+  it.each([
+    ['alipay', 'AlipayClient', 'openInBrowser', 'closeWebview'],
+    ['wechat', 'MicroMessenger', 'openUrlByExtBrowser', 'closeWindow'],
+  ])(
+    'renders working copy/close actions without swallowing clicks inside %s webview',
+    async (_name, ua, bridge, closeCall) => {
+      routeOrders.findById.mockResolvedValueOnce(
+        createOrder({ id: ORDER_ID, status: 'completed', paid_at: '2026-12-14T10:00:00.000Z' })
+      );
+      fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('api.telegram.org')) {
+          return new Response(JSON.stringify({ ok: true, result: { username: 'MIJINGAI_bot' } }), {
+            status: 200,
+          });
+        }
+        return new Response(JSON.stringify({ code: 0 }), { status: 200 });
+      });
+      const app = await buildPaymentApp();
+
+      try {
+        const response = await app.inject({
+          method: 'GET',
+          url: `/api/payment/return?order_id=${ORDER_ID}`,
+          headers: { 'user-agent': ua },
+        });
+
+        expect(response.statusCode).toBe(200);
+        expect(response.body).toContain('支付成功，已到账');
+        expect(response.body).toContain(bridge);
+        expect(response.body).toContain(closeCall);
+        expect(response.body).toContain('copy-btn');
+        expect(response.body).not.toContain('event.preventDefault()');
+        expect(response.body).not.toContain('tg://');
+        expect(response.body).not.toContain('miniapp-frontend');
+      } finally {
+        await app.close();
+      }
+    }
+  );
 });
 
 describe('GET /api/payment/return/web', () => {
@@ -522,7 +568,7 @@ describe('GET /api/payment/return/web', () => {
     vi.unstubAllEnvs();
   });
 
-  it('returns the web order page instead of Telegram', async () => {
+  it('redirects immediately via 302 to the web order page in normal browsers', async () => {
     vi.stubEnv('WEB_AUTH_ORIGINS', 'https://web.example');
     vi.stubEnv('WEB_ORIGIN', 'https://web.example');
     const app = await buildPaymentApp();
@@ -533,13 +579,95 @@ describe('GET /api/payment/return/web', () => {
         url: `/api/payment/return/web?order_id=${ORDER_ID}`,
       });
 
+      expect(response.statusCode).toBe(302);
+      expect(response.headers.location).toBe(
+        `https://web.example/profile/recharge/${ORDER_ID}?payment=returned`
+      );
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('shows confirmed status and system browser handoff inside Alipay webview instead of cookie-gated redirect', async () => {
+    vi.stubEnv('WEB_AUTH_ORIGINS', 'https://web.example');
+    vi.stubEnv('WEB_ORIGIN', 'https://web.example');
+    routeOrders.findById.mockResolvedValueOnce(
+      createOrder({ id: ORDER_ID, status: 'completed', paid_at: '2026-12-14T10:00:00.000Z' })
+    );
+    const app = await buildPaymentApp();
+
+    try {
+      const response = await app.inject({
+        method: 'GET',
+        url: `/api/payment/return/web?order_id=${ORDER_ID}`,
+        headers: { 'user-agent': 'AlipayClient' },
+      });
+
       expect(response.statusCode).toBe(200);
-      expect(response.headers['content-type']).toContain('text/html');
+      expect(response.body).toContain('支付成功，已到账');
+      expect(response.body).toContain('openInBrowser');
+      expect(response.body).toContain('copy-btn');
+      expect(response.body).not.toContain('event.preventDefault()');
       expect(response.body).toContain(
         `https://web.example/profile/recharge/${ORDER_ID}?payment=returned`
       );
-      expect(response.body).not.toContain('tg://');
-      expect(response.body).not.toContain('https://t.me/');
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe('GET /api/payment/bridge/status', () => {
+  it('returns 410 for invalid or missing bridge token without leaking order state', async () => {
+    const app = await buildPaymentApp();
+
+    try {
+      const response = await app.inject({
+        method: 'GET',
+        url: '/api/payment/bridge/status?t=invalid-token',
+      });
+
+      expect(response.statusCode).toBe(410);
+      expect(response.json()).toMatchObject({
+        success: false,
+        error: { code: 'BRIDGE_TOKEN_EXPIRED' },
+      });
+      expect(routeOrders.findById).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('returns minimal non-PII status for a valid bridge ticket', async () => {
+    const { encodeBridgeTicket } =
+      await import('../infrastructure/payment/payment-checkout-bridge-token.js');
+    const token = encodeBridgeTicket(
+      {
+        orderId: ORDER_ID,
+        paymentType: 'wxpay',
+        payUrl: 'https://payment.kyren.io/epay/redirect/sample',
+        amountCents: 600,
+        expiresAt: Date.now() + 60_000,
+        returnSurface: 'web',
+      },
+      APP_KEY
+    );
+    routeOrders.findById.mockResolvedValueOnce(
+      createOrder({ id: ORDER_ID, status: 'completed', paid_at: '2026-12-14T10:00:00.000Z' })
+    );
+    const app = await buildPaymentApp();
+
+    try {
+      const response = await app.inject({
+        method: 'GET',
+        url: `/api/payment/bridge/status?t=${encodeURIComponent(token!)}`,
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({
+        success: true,
+        data: { status: 'completed', paid: true },
+      });
     } finally {
       await app.close();
     }

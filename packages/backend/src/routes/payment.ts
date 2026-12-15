@@ -10,6 +10,7 @@ import { ok, fail } from '@miniapp/shared';
 import { requestLogger } from '../lib/logger.js';
 import type {
   CreatePaymentOrderRequest,
+  GetPaymentBridgeStatusData,
   GetPaymentOrderData,
   GetPaymentOrdersData,
   GetPaymentOrdersQuery,
@@ -38,9 +39,13 @@ import {
   toPaymentOrder,
 } from '../infrastructure/repositories/MiniappPaymentOrderRepository.js';
 import { EpayPaymentGateway } from '../infrastructure/payment/EpayPaymentGateway.js';
-import { PaymentCheckoutBridge } from '../infrastructure/payment/payment-checkout-bridge.js';
+import {
+  PaymentCheckoutBridge,
+  resolveBridgeBaseUrl,
+  type BridgeReturnSurface,
+} from '../infrastructure/payment/payment-checkout-bridge.js';
 import { renderBridgeExpiredPage, renderPaymentBridgePage } from './payment-bridge-page.js';
-import { registerPaymentCallbacks } from './payment-callbacks.js';
+import { buildBridgeReturnContext, registerPaymentCallbacks } from './payment-callbacks.js';
 import { getAndroidPaymentConfig, getWebPaymentConfig } from '../platform/runtime-config.js';
 import { isProductSessionUser } from '../features/product-auth/types.js';
 import { resolveRequestClientSurface } from '../platform/observability/http-business.js';
@@ -66,7 +71,7 @@ export default async function paymentRoutes(app: FastifyInstance) {
   const recharge = new RechargeUseCase(orders, gateway, orders);
   registerPlans(app, orders);
   registerCreate(app, recharge, orders, bridge);
-  registerBridgePage(app, bridge);
+  registerBridgePage(app, bridge, orders, gateway);
   registerOrderDetail(app, orders, gateway, recharge);
   registerOrderList(app, orders);
   registerPaymentCallbacks(app, { orders, gateway });
@@ -133,25 +138,21 @@ function registerCreate(
     const log = requestLogger(request.log, 'payment');
     const startedAt = Date.now();
     try {
-      const [dbUser, plansConfig] = await Promise.all([
+      const [dbUser, plansConfig, vipStrategy] = await Promise.all([
         getOrCreateDbUserRecord(request.user),
         getPaymentPlansConfig(),
+        readVipStrategy(),
       ]);
       const channelEnabled =
         body.payment_type === 'alipay'
           ? plansConfig.paymentChannels.alipay_enabled
           : plansConfig.paymentChannels.wxpay_enabled;
       if (!channelEnabled) {
-        return reply
-          .status(400)
-          .send(
-            fail(
-              'PAYMENT_CHANNEL_DISABLED',
-              body.payment_type === 'wxpay'
-                ? '当前暂不支持微信支付，请使用支付宝'
-                : '当前支付方式暂不可用，请更换支付方式'
-            )
-          );
+        const msg =
+          body.payment_type === 'wxpay'
+            ? '当前暂不支持微信支付，请使用支付宝'
+            : '当前支付方式暂不可用，请更换支付方式';
+        return reply.status(400).send(fail('PAYMENT_CHANNEL_DISABLED', msg));
       }
       const checkoutResult = resolveSurfaceCheckout(request, orders, recharge);
       if ('disabledMessage' in checkoutResult) {
@@ -163,6 +164,8 @@ function registerCreate(
         paymentType: body.payment_type,
         log,
         clientIp: paymentClientIp(request),
+        preloadedPlans: plansConfig.plans,
+        preloadedVipStrategy: vipStrategy,
         resolveExtraPlan: async (planId) => {
           if (!isFirstRechargePlanId(planId)) return undefined;
           const offer = await resolveFirstRechargeOffer({
@@ -182,6 +185,7 @@ function registerCreate(
         paymentType: body.payment_type,
         payUrl: data.pay_url,
         amountCents: data.order.amount_cents,
+        returnSurface: resolveBridgeReturnSurface(request),
         baseUrlOverride: checkoutResult.bridgeBaseUrl,
         log,
       });
@@ -304,7 +308,12 @@ function clampLimit(limit: unknown): number {
   return Math.min(Math.max(parsed, 1), 50);
 }
 
-function registerBridgePage(app: FastifyInstance, bridge: PaymentCheckoutBridge) {
+function registerBridgePage(
+  app: FastifyInstance,
+  bridge: PaymentCheckoutBridge,
+  orders: MiniappPaymentOrderRepository,
+  gateway: EpayPaymentGateway
+) {
   const handleBridge = async (token: string, reply: FastifyReply) => {
     reply.header('Cache-Control', 'no-store');
     reply.header('Referrer-Policy', 'no-referrer');
@@ -317,8 +326,62 @@ function registerBridgePage(app: FastifyInstance, bridge: PaymentCheckoutBridge)
     if (resolved.status === 'fallback') {
       return reply.redirect(resolved.fallbackUrl, 302);
     }
-    return reply.type('text/html; charset=utf-8').send(renderPaymentBridgePage(resolved.payload));
+    const ttlMs = resolved.payload.kind === 'wechat_deeplink' ? 10 * 60 * 1_000 : 15 * 60 * 1_000;
+    const isRevisit = Date.now() - (resolved.payload.expiresAt - ttlMs) > 5_000;
+    const [returnCtx, existingOrder] = await Promise.all([
+      buildBridgeReturnContext(resolved.payload, token),
+      isRevisit
+        ? orders.findById(resolved.payload.orderId).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+    const alreadyPaid = existingOrder?.status === 'completed';
+    if (alreadyPaid && returnCtx.returnSurface === 'web' && returnCtx.returnUrl) {
+      return reply.redirect(returnCtx.returnUrl, 302);
+    }
+    // PC 扫码：支付宝优先官方 WAP 链接；否则用本桥接页绝对地址，手机打开后走移动端拉起逻辑。
+    const scanUrl =
+      (resolved.payload.kind === 'alipay_form' ? (resolved.payload.wapPayUrl ?? null) : null) ??
+      absoluteBridgeScanUrl(token);
+    return reply
+      .type('text/html; charset=utf-8')
+      .send(renderPaymentBridgePage(resolved.payload, { ...returnCtx, alreadyPaid, scanUrl }));
   };
+
+  // 桥接页切回/扫码轮询接口：仅凭加密票据查单，只返回非敏感状态，不泄露用户或金额。
+  app.get('/api/payment/bridge/status', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    reply.header('Referrer-Policy', 'no-referrer');
+    reply.header('X-Content-Type-Options', 'nosniff');
+    const query = request.query as { t?: unknown };
+    const token = typeof query.t === 'string' ? query.t : '';
+    const target = token ? bridge.inspectToken(token) : null;
+    if (!target) {
+      return reply.status(410).send(fail('BRIDGE_TOKEN_EXPIRED', '支付链接已失效'));
+    }
+    let order = await orders.findById(target.orderId);
+    if (!order) {
+      return reply.status(404).send(fail('NOT_FOUND', 'Payment order not found'));
+    }
+    if (gateway.configured) {
+      try {
+        const log = requestLogger(request.log, 'payment');
+        if (await reconcileWithGateway(order, gateway, orders, log, 'query', orders)) {
+          order = (await orders.findById(target.orderId)) ?? order;
+        }
+      } catch (err) {
+        requestLogger(request.log, 'payment').sys.warn(
+          { event: 'payment.bridge.status_reconcile_failed', orderId: target.orderId, err },
+          '桥接页状态查单触发对账失败'
+        );
+      }
+    }
+    return reply.send(
+      ok<GetPaymentBridgeStatusData>({
+        status: order.status,
+        paid: order.status === 'completed',
+      })
+    );
+  });
 
   // 主入口用 query ?t=，规避 Fastify 默认 maxParamLength=100 对长无状态票据的 404 限制。
   app.get('/api/payment/bridge', async (request, reply) => {
@@ -339,6 +402,7 @@ function maybeBridgePaymentUrl(input: {
   paymentType: PaymentType;
   payUrl: string;
   amountCents: number;
+  returnSurface: BridgeReturnSurface;
   baseUrlOverride?: string;
   log: ReturnType<typeof requestLogger>;
 }): string {
@@ -347,6 +411,7 @@ function maybeBridgePaymentUrl(input: {
     paymentType: input.paymentType,
     payUrl: input.payUrl,
     amountCents: input.amountCents,
+    returnSurface: input.returnSurface,
     baseUrlOverride: input.baseUrlOverride,
     onSettled: (summary) => {
       if (summary.bridged) {
@@ -357,6 +422,9 @@ function maybeBridgePaymentUrl(input: {
             paymentType: input.paymentType,
             bridgeKind: summary.kind,
             targetHost: summary.targetHost,
+            ...(summary.wechatRedirectApplied !== undefined
+              ? { wechatRedirectApplied: summary.wechatRedirectApplied }
+              : {}),
             durationMs: summary.durationMs,
           },
           '支付中转页已解包为自有域名桥接'
@@ -398,6 +466,26 @@ function describeUrlHost(value: string): string {
   }
 }
 
+/** 桥接页绝对地址，供 PC 端生成可扫二维码（手机打开后走移动端拉起）。 */
+function absoluteBridgeScanUrl(token: string): string | null {
+  if (!token) return null;
+  const base = resolveBridgeBaseUrl(
+    config.payment.bridge.baseUrl,
+    config.payment.notifyUrl,
+    config.payment.returnUrl
+  );
+  if (!base) return null;
+  try {
+    const url = new URL(base);
+    url.search = '';
+    url.hash = '';
+    url.searchParams.set('t', token);
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
 /** 独立 Web / Android 端按各自回跳配置隔离建单网关，未就绪时统一 fail-closed 返回 503。 */
 function resolveSurfaceCheckout(
   request: FastifyRequest,
@@ -434,4 +522,11 @@ function resolveSurfaceCheckout(
       orders
     ),
   };
+}
+
+function resolveBridgeReturnSurface(request: FastifyRequest): BridgeReturnSurface {
+  if (!request.user || !isProductSessionUser(request.user)) return 'telegram';
+  const surface = resolveRequestClientSurface(request);
+  if (surface === 'android') return 'android';
+  return 'web';
 }

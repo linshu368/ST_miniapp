@@ -22,6 +22,8 @@ export interface MiniappPaymentOrderRow {
   paid_at: string | null;
   /** 入账获胜路径；migration 103 之前入账的历史订单为 null */
   settled_by: PaymentSettlementSource | null;
+  /** 建单时使用的支付商户号（pid），历史行为 null */
+  merchant_pid?: string | null;
   product_type: PaymentProductType;
   product_id: string | null;
   vip_duration_days: number | null;
@@ -34,6 +36,8 @@ export interface MiniappPaymentOrderRow {
 export interface CreateMiniappPaymentOrderInput {
   id: string;
   user_id: string;
+  status?: PaymentOrderStatus;
+  merchant_pid?: string | null;
   payment_type: PaymentType;
   amount_cents: number;
   credits_amount: number;
@@ -161,6 +165,9 @@ export class MiniappPaymentOrderRepository {
 
     if (input.status) {
       query = query.eq('status', input.status);
+    } else {
+      // creating 是建单中/建单结果未知的内部预占态，不向用户订单列表暴露。
+      query = query.neq('status', 'creating');
     }
     if (input.cursor) {
       query = query.lt('created_at', input.cursor);
@@ -223,13 +230,14 @@ export class MiniappPaymentOrderRepository {
   }
 
   /** 领取到期的对账任务（billing.payment_reconcile_jobs）：库里同一事务清掉已入账/已终结/出窗口的任务，
-   *  按指数退避排好下一次，再返回订单行（含建单响应丢失、无交易号的易支付单）。多实例 SKIP LOCKED 不重复领取。 */
+   *  超期无平台单号的 creating 自动收口为 failed，按指数退避排好下一次并返回当前商户订单行。多实例 SKIP LOCKED 不重复领取。 */
   async claimDueReconciliations(input: {
     now: string;
     windowStart: string;
     limit: number;
     baseDelaySeconds: number;
     maxDelaySeconds: number;
+    merchantPid?: string | null;
     signal?: AbortSignal;
   }): Promise<MiniappPaymentOrderRow[]> {
     const { data, error } = await this.db
@@ -239,11 +247,21 @@ export class MiniappPaymentOrderRepository {
         p_limit: input.limit,
         p_base_delay_seconds: input.baseDelaySeconds,
         p_max_delay_seconds: input.maxDelaySeconds,
+        ...(input.merchantPid ? { p_merchant_pid: input.merchantPid } : {}),
       })
       .abortSignal(input.signal ?? AbortSignal.timeout(5_000));
 
     if (error) throw new Error(`领取待对账支付订单失败：${error.message}`, { cause: error });
     return (data ?? []) as MiniappPaymentOrderRow[];
+  }
+
+  /** 建单结果未知（超时/500/写库异常）时显式加入对账队列，由后台在 4 小时窗口内查单收敛。 */
+  async enqueueReconciliation(orderId: string): Promise<boolean> {
+    const { data, error } = await this.db
+      .rpc('enqueue_payment_reconcile_job', { p_order_id: orderId })
+      .abortSignal(AbortSignal.timeout(5_000));
+    if (error) throw new Error(`加入支付对账队列失败：${error.message}`, { cause: error });
+    return data === true;
   }
 
   async recordReconcileUnpaid(input: {
@@ -319,13 +337,28 @@ export class MiniappPaymentOrderRepository {
     if (error) throw new Error(`恢复超时支付订单失败：${error.message}`, { cause: error });
   }
 
+  /** 网关确认建单成功后原子绑定平台单号并从 creating 推进为 pending（触发器同步入队对账）。 */
+  async acceptGatewayOrder(id: string, providerTransactionId: string): Promise<boolean> {
+    const { data, error } = await this.db
+      .from('payment_orders')
+      .update({ status: 'pending', provider_transaction_id: providerTransactionId })
+      .eq('id', id)
+      .eq('status', 'creating')
+      .is('provider_transaction_id', null)
+      .select('id')
+      .maybeSingle();
+    if (error) throw new Error(`确认支付平台建单失败：${error.message}`, { cause: error });
+    if (data !== null) return true;
+    return this.attachProviderTransaction(id, providerTransactionId);
+  }
+
   /** 以 CAS 固定首次交易号，允许通知先到/重复关联，永远不覆盖其他交易号。 */
   async attachProviderTransaction(id: string, providerTransactionId: string): Promise<boolean> {
     const { data, error } = await this.db
       .from('payment_orders')
       .update({ provider_transaction_id: providerTransactionId })
       .eq('id', id)
-      .in('status', ['pending', 'expired'])
+      .in('status', ['creating', 'pending', 'expired'])
       .is('provider_transaction_id', null)
       .select('id')
       .maybeSingle();
@@ -340,7 +373,7 @@ export class MiniappPaymentOrderRepository {
       .from('payment_orders')
       .update({ status: 'failed' })
       .eq('id', id)
-      .eq('status', 'pending')
+      .in('status', ['creating', 'pending'])
       .is('provider_transaction_id', null);
     if (error) throw new Error(`标记支付订单失败失败：${error.message}`, { cause: error });
   }

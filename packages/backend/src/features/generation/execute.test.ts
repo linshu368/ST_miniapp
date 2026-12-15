@@ -515,8 +515,14 @@ describe('execute（失败路径）', () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expect(savedHistory()).toHaveLength(0);
   });
-  it('标准或旗舰在 VIP 无效时不调用上游', async () => {
-    const fetchMock = stubUpstream(() => sseResponse([]));
+  it('非 VIP 用户余额充足时可直接使用标准或旗舰模型并按原价调用上游', async () => {
+    const fetchMock = stubUpstream(() =>
+      sseResponse([
+        DELTA('非VIP旗舰回复'),
+        `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] })}\n\n`,
+        'data: [DONE]\n\n',
+      ])
+    );
     const result = await execute(
       request({
         model: {
@@ -532,13 +538,9 @@ describe('execute（失败路径）', () => {
       fakeLogger()
     );
 
-    expect(result).toMatchObject({
-      status: 'upstream_error',
-      denial: 'vip_required',
-      chargeId: null,
-    });
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(savedHistory()).toHaveLength(0);
+    expect(result.status).toBe('success');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(savedHistory()[0]).toMatchObject({ assistant_reply: '非VIP旗舰回复' });
   });
 
   it('余额不足在发请求前收口，不碰上游也不落库', async () => {

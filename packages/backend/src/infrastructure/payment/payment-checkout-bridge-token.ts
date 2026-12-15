@@ -9,12 +9,15 @@ const AUTH_TAG_LENGTH = 16;
 const MAX_TOKEN_LENGTH = 1_024;
 const MAX_INFLATED_BYTES = 4_096;
 
+export type BridgeReturnSurface = 'telegram' | 'web' | 'android';
+
 export interface BridgeTicket {
   orderId: string;
   paymentType: PaymentType;
   payUrl: string;
   amountCents: number;
   expiresAt: number;
+  returnSurface?: BridgeReturnSurface;
 }
 
 interface WireTicket {
@@ -23,6 +26,13 @@ interface WireTicket {
   u: string;
   a: number;
   e: number;
+  s?: 't' | 'w' | 'a';
+}
+
+function encodeReturnSurface(surface: BridgeReturnSurface): NonNullable<WireTicket['s']> {
+  if (surface === 'web') return 'w';
+  if (surface === 'android') return 'a';
+  return 't';
 }
 
 export function encodeBridgeTicket(ticket: BridgeTicket, secret: string): string | null {
@@ -34,6 +44,7 @@ export function encodeBridgeTicket(ticket: BridgeTicket, secret: string): string
       u: ticket.payUrl,
       a: ticket.amountCents,
       e: ticket.expiresAt,
+      ...(ticket.returnSurface ? { s: encodeReturnSurface(ticket.returnSurface) } : {}),
     };
     const compressed = deflateRawSync(Buffer.from(JSON.stringify(wire), 'utf8'));
     const key = deriveKey(secret);
@@ -90,12 +101,21 @@ export function decodeBridgeTicket(
       return null;
     }
 
+    const returnSurface: BridgeReturnSurface | undefined =
+      parsed.s === 'w'
+        ? 'web'
+        : parsed.s === 'a'
+          ? 'android'
+          : parsed.s === 't'
+            ? 'telegram'
+            : undefined;
     return {
       orderId: parsed.o,
       paymentType: parsed.t,
       payUrl: parsed.u,
       amountCents: parsed.a,
       expiresAt: parsed.e,
+      ...(returnSurface ? { returnSurface } : {}),
     };
   } catch {
     return null;

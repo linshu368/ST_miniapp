@@ -253,6 +253,12 @@ function statusVisual(status: PaymentOrderStatus): {
   switch (status) {
     case 'completed':
       return { Icon: CheckCircle2, tone: 'text-success', badge: 'bg-success/10 text-success' };
+    case 'creating':
+      return {
+        Icon: Clock,
+        tone: 'text-muted-foreground',
+        badge: 'bg-muted text-muted-foreground',
+      };
     case 'pending':
       return { Icon: Clock, tone: 'text-warn', badge: 'bg-warn/10 text-warn' };
     case 'expired':

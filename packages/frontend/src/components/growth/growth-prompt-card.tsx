@@ -88,9 +88,6 @@ function contentFor(prompt: GrowthPrompt): CardContent {
         每天签到 <b>{formatNumber(prompt.checkin_daily_credits)}</b> 星尘
       </>,
       <>
-        解锁<b>标准·旗舰</b>引擎
-      </>,
-      <>
         天天签到，{prompt.duration_days} 天最多 <b>{formatNumber(monthMax)}</b> 星尘
       </>,
     ],

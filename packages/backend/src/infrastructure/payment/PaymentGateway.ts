@@ -48,6 +48,8 @@ export interface PaymentQueryResult {
 }
 
 export interface PaymentGateway {
+  /** 当前配置的支付商户号（pid），用于建单归属记录与对账隔离。 */
+  readonly merchantPid?: string | null;
   createPayment(params: CreatePaymentParams, signal?: AbortSignal): Promise<PaymentResult>;
   queryOrder(order: PaymentQueryTarget, signal?: AbortSignal): Promise<PaymentQueryResult>;
 }

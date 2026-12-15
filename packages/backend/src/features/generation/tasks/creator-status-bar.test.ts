@@ -1,12 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { emptyCharacterDraft } from '@miniapp/shared';
+import {
+  CREATOR_STATUS_BAR_PROMPT_KEY,
+  DEFAULT_CREATOR_STATUS_BAR_PROMPT,
+  emptyCharacterDraft,
+} from '@miniapp/shared';
 
 vi.mock('../upstream.js', () => ({
   resolveProviderUpstream: () => ({ url: 'http://upstream.test', apiKey: 'test-key', headers: {} }),
   forwardToUpstream: vi.fn(),
 }));
 
+vi.mock('../../../platform/runtime-config.js', () => ({
+  fetchRuntimeConfigEntryStrict: vi.fn().mockResolvedValue(null),
+}));
+
 import { forwardToUpstream } from '../upstream.js';
+import { fetchRuntimeConfigEntryStrict } from '../../../platform/runtime-config.js';
 import { config } from '../../../platform/config.js';
 import {
   MAX_ATTEMPTS,
@@ -22,6 +31,7 @@ import {
 } from './creator-status-bar-prompts.js';
 
 const forward = vi.mocked(forwardToUpstream);
+const readPromptConfig = vi.mocked(fetchRuntimeConfigEntryStrict);
 
 const VALID = {
   version: 1,
@@ -63,6 +73,8 @@ const draft = { ...emptyCharacterDraft(), name: '测试角色', description: '�
 const originalDraftApiKey = config.deepseek.apiKey;
 beforeEach(() => {
   forward.mockReset();
+  readPromptConfig.mockReset();
+  readPromptConfig.mockResolvedValue(null);
   // Only the OpenRouter transport is mocked here; local .env must not select a real provider.
   Object.assign(config.deepseek, { apiKey: '' });
 });
@@ -187,5 +199,44 @@ describe('方向写进提示词', () => {
   it('帮写说明时已写的内容当草稿保留', () => {
     const item = { ...VALID.sections[0]!.items[0]!, desc: '每次她脸红就涨' };
     expect(buildDescribePrompt(draft, item as never)).toContain('【这一项的草稿】\n每次她脸红就涨');
+  });
+});
+
+describe('运营平台托管提示词读取与降级', () => {
+  it('命中已发布配置时使用运营版本，且重试期间只读一次配置', async () => {
+    readPromptConfig.mockResolvedValue({
+      value: null,
+      textValue: '  运营自定义状态栏设计师提示词（纯虚构作品）  ',
+      version: 3,
+    });
+    forward
+      .mockResolvedValueOnce(upstreamError(502))
+      .mockResolvedValueOnce(modelReply(JSON.stringify(VALID)));
+    await generateCreatorStatusBar(draft);
+    expect(readPromptConfig).toHaveBeenCalledTimes(1);
+    expect(readPromptConfig).toHaveBeenCalledWith(
+      CREATOR_STATUS_BAR_PROMPT_KEY,
+      expect.any(AbortSignal)
+    );
+    const body = JSON.parse(String(forward.mock.calls[0]![0].body)) as {
+      messages: Array<{ role: string; content: string }>;
+    };
+    expect(body.messages[0]!.content).toBe('运营自定义状态栏设计师提示词（纯虚构作品）');
+  });
+
+  it('未发布、读取报错或配置为空白时自动回退默认提示词', async () => {
+    forward.mockImplementation(async () => modelReply(JSON.stringify(VALID)));
+    readPromptConfig
+      .mockResolvedValueOnce(null)
+      .mockRejectedValueOnce(new Error('db_timeout'))
+      .mockResolvedValueOnce({ value: null, textValue: '   ', version: 2 });
+
+    for (let i = 0; i < 3; i += 1) {
+      await generateCreatorStatusBar(draft);
+      const body = JSON.parse(String(forward.mock.calls[i]![0].body)) as {
+        messages: Array<{ role: string; content: string }>;
+      };
+      expect(body.messages[0]!.content).toBe(DEFAULT_CREATOR_STATUS_BAR_PROMPT);
+    }
   });
 });

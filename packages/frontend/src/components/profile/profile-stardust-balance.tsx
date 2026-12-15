@@ -59,7 +59,7 @@ export function ProfileStardustBalance(props: {
           href="/profile/spending"
           className="inline-flex min-h-11 shrink-0 items-center gap-0.5 text-[11px] text-muted-foreground/80 transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          消费明细
+          星尘明细
           <ChevronRight className="size-3" aria-hidden />
         </Link>
       </div>

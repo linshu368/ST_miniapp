@@ -15,11 +15,11 @@ import {
   type PaymentEventRecorder,
 } from './PaymentOperationEvents.js';
 
-// Cap abandoned-order polling; later payments still recover through verified callbacks or explicit queries.
-export const RECONCILE_WINDOW_MS = 8 * 60 * 60 * 1000;
-export const RECONCILE_LOOP_DELAY_MS = 30_000;
-// Per-order backoff applies to both failures and unpaid results, capped at two hours.
-export const RECONCILE_BASE_DELAY_SECONDS = 30;
+// Cap abandoned-order polling to 4 hours; later payments still recover through verified callbacks or explicit queries.
+export const RECONCILE_WINDOW_MS = 4 * 60 * 60 * 1000;
+export const RECONCILE_LOOP_DELAY_MS = 60_000;
+// Per-order backoff starts at 1 minute and applies to both failures and unpaid results, capped at two hours.
+export const RECONCILE_BASE_DELAY_SECONDS = 60;
 export const RECONCILE_MAX_DELAY_SECONDS = 2 * 60 * 60;
 export const RECONCILE_MAX_CANDIDATES = 30;
 export const RECONCILE_CONCURRENCY = 3;
@@ -48,10 +48,11 @@ type ReconcileOrders = Pick<
   | 'reopenExpired'
   | 'attachProviderTransaction'
   | 'recordReconcileUnpaid'
->;
+> &
+  Partial<Pick<MiniappPaymentOrderRepository, 'acceptGatewayOrder'>>;
 interface ReconcileInput {
   orders: ReconcileOrders;
-  gateway: Pick<PaymentGateway, 'queryOrder'>;
+  gateway: Pick<PaymentGateway, 'queryOrder' | 'merchantPid'>;
   log: SettlementLogger;
   /** Recovery stays enabled when new purchases are disabled but credentials remain configured. */
   paymentEnabled: boolean;
@@ -108,6 +109,7 @@ async function reconcileBatch(input: ReconcileInput): Promise<PaymentReconciliat
     limit: RECONCILE_MAX_CANDIDATES,
     baseDelaySeconds: RECONCILE_BASE_DELAY_SECONDS,
     maxDelaySeconds: RECONCILE_MAX_DELAY_SECONDS,
+    ...(input.gateway.merchantPid ? { merchantPid: input.gateway.merchantPid } : {}),
     signal,
   });
   const eligible = candidates
@@ -247,12 +249,20 @@ async function reconcileOrder(
   }
   if (query.paid !== false || query.status !== 'pending') return;
   result.unpaidCount += 1;
+  let effectiveStatus = order.status;
+  // 建单超时留在 creating 的订单若查出上游已实际建单（带 tradeNo），先推进为 pending 以与商户后台对齐。
+  if (!signal.aborted && effectiveStatus === 'creating' && query.tradeNo) {
+    const promoted = input.orders.acceptGatewayOrder
+      ? await input.orders.acceptGatewayOrder(order.id, query.tradeNo)
+      : await input.orders.attachProviderTransaction(order.id, query.tradeNo);
+    if (promoted) effectiveStatus = 'pending';
+  }
   // Only a successfully queried unpaid order may get local UI expiry; never bulk-expire unknowns.
   if (
     !signal.aborted &&
     query.paid === false &&
     query.status === 'pending' &&
-    order.status === 'pending' &&
+    effectiveStatus === 'pending' &&
     Date.parse(order.expires_at) <= now
   ) {
     if (await input.orders.expirePendingById(order.id)) result.closed += 1;

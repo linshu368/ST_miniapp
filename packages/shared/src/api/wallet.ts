@@ -215,7 +215,7 @@ export function resolveBillableCapabilityRules(
       return {
         capability,
         wallet_policy: 'main_only',
-        requires_vip: true,
+        requires_vip: false,
         free_trial_feature: null,
         free_trial_limit: null,
       };
@@ -391,6 +391,8 @@ export interface WalletSpendingRecord {
   discount_rate?: number | null;
   refund_of?: string | null;
   source_label?: string;
+  /** 资金变动方向：credit 为入账（退款/奖励赠送），debit 为扣费；缺省时由调用方按退款标记兜底 */
+  direction?: 'debit' | 'credit';
 }
 
 export interface GetWalletSpendingData {
