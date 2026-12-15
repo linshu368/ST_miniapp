@@ -4240,7 +4240,7 @@
         "h": 5
       },
       "type": "stat",
-      "title": "状态栏（建卡页）：用户失败率 · 实际看到的",
+      "title": "状态栏：用户失败率 · 实际看到的",
       "description": "建卡页状态栏四个接口（生成、改写、帮写说明、补全说明）返回 4xx / 5xx 的比例，含「上一次还在处理中」的限流。掉线看不到。",
       "datasource": {
         "type": "prometheus",
@@ -4359,7 +4359,7 @@
         "h": 5
       },
       "type": "stat",
-      "title": "状态栏（建卡页）：用户失败率 · 模型原因",
+      "title": "状态栏：用户失败率 · 模型原因",
       "description": "三次都没成、用户看到失败的比例。用户停止、掉线的不计。",
       "datasource": {
         "type": "prometheus",
@@ -4478,7 +4478,7 @@
         "h": 5
       },
       "type": "stat",
-      "title": "状态栏（建卡页）：首发成功率",
+      "title": "状态栏：首发成功率",
       "description": "第 1 次调用就合格的比例。首发失败会用同一个模型再试一次，重试的成功率看下面的表。",
       "datasource": {
         "type": "prometheus",
@@ -4597,7 +4597,7 @@
         "h": 5
       },
       "type": "stat",
-      "title": "状态栏（建卡页）：兜底成功率",
+      "title": "状态栏：兜底成功率",
       "description": "第 3 次换兜底模型后合格的比例。",
       "datasource": {
         "type": "prometheus",
@@ -4716,7 +4716,7 @@
         "h": 7
       },
       "type": "table",
-      "title": "状态栏（建卡页）：用户失败原因",
+      "title": "状态栏：用户失败原因",
       "description": "用户最终没拿到结果时，最后那一路是怎么失败的。没有记录 = 这段时间没有失败。",
       "datasource": {
         "type": "prometheus",
@@ -5030,7 +5030,7 @@
         "h": 7
       },
       "type": "table",
-      "title": "状态栏（建卡页）：首发失败原因",
+      "title": "状态栏：首发失败原因",
       "description": "占比 = 次数 ÷ 这个模块的首发次数。",
       "datasource": {
         "type": "prometheus",
@@ -5344,7 +5344,7 @@
         "h": 7
       },
       "type": "table",
-      "title": "状态栏（建卡页）：兜底失败原因",
+      "title": "状态栏：兜底失败原因",
       "description": "占比 = 次数 ÷ 这个模块的兜底次数。",
       "datasource": {
         "type": "prometheus",
@@ -5658,7 +5658,7 @@
         "h": 7
       },
       "type": "table",
-      "title": "状态栏（建卡页）：各路模型的成功率与失败构成",
+      "title": "状态栏：各路模型的成功率与失败构成",
       "description": "每行各比例相加 = 100%。换模型后新旧并列，可以直接比。",
       "datasource": {
         "type": "prometheus",
@@ -6209,7 +6209,7 @@
         "h": 7
       },
       "type": "timeseries",
-      "title": "状态栏（建卡页）：首发失败率走势（近 24 小时滚动）",
+      "title": "状态栏：首发失败率走势（近 24 小时滚动）",
       "description": "每个点是往前 24 小时的比例，按类型叠加。每天次数不多，按小时看会跳得厉害。",
       "datasource": {
         "type": "prometheus",
@@ -6390,7 +6390,7 @@
         "h": 7
       },
       "type": "timeseries",
-      "title": "状态栏（建卡页）：用户等待时长（近 24 小时滚动）",
+      "title": "状态栏：用户等待时长（近 24 小时滚动）",
       "description": "一次请求从开始到返回，含重试。按分桶估算，有误差；单次精确值看 Railway 日志 creator_status_bar.ai.finished 的 durationMs。",
       "datasource": {
         "type": "prometheus",
