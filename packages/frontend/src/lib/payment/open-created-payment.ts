@@ -32,11 +32,11 @@ export function openCreatedPayment(input: {
     returnTo: input.returnTo,
   });
   if (isAndroidNativeHost() || isCapacitorNativeHost()) {
-    // Capacitor 原生壳先让 WebView 原地进入订单等待页（自带 2s 轮询），再经 Chrome Custom Tabs 打开支付桥接页；
-    // 这样即使未触发 Scheme 回跳，用户切回 App 后仍停留在自己的订单页且登录态与路由栈不丢失。
+    // Capacitor 原生壳先让 WebView 原地进入订单等待页（自带 2s 轮询），再在 App 内 WebView 弹窗打开支付桥接页
+    // 直接唤起支付宝/微信客户端，避免跳转系统浏览器；旧壳缺少原生插件时自动降级外部浏览器。
     input.router.push(orderPath);
     if (openFailureKind !== 'invalid_url') {
-      void openCapacitorPaymentBrowser(input.result.pay_url);
+      void openCapacitorPaymentBrowser(input.result.pay_url, input.result.order.id);
     }
     return;
   }
@@ -55,7 +55,7 @@ export function reopenStoredPayment(input: { orderId: string }): boolean {
   const payUrl = readPaymentOpenUrl(input.orderId);
   if (!payUrl) return false;
   if (isAndroidNativeHost() || isCapacitorNativeHost()) {
-    void openCapacitorPaymentBrowser(payUrl);
+    void openCapacitorPaymentBrowser(payUrl, input.orderId);
     return true;
   }
   openPaymentUrl(payUrl);

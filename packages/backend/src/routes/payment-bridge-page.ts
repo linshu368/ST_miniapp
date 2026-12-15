@@ -69,18 +69,20 @@ function renderBridgePaidPage(returnCtx: BridgeReturnContext): string {
     if (!data.returnUrl) return;
     var ua = navigator.userAgent || '';
     var isIOS = /iPhone|iPad|iPod/i.test(ua);
-    var isChrome = /Android/i.test(ua) && /Chrome\\//i.test(ua) && !/MicroMessenger|AlipayClient|AliApp\\(AP/i.test(ua);
+    var isPureChrome = /Android/i.test(ua) && /Chrome\\//i.test(ua) && !/MiuiBrowser|XiaoMi|HuaweiBrowser|HeyTapBrowser|VivoBrowser|MQQBrowser|QQBrowser|UCBrowser|Quark|BaiduBoxApp|baidubrowser|SamsungBrowser|EdgA|OPR|MicroMessenger|AlipayClient|AliApp\\(AP/i.test(ua);
     var btn = document.getElementById('return-btn');
-    if (btn && data.returnSurface === 'android' && isChrome && data.androidIntentUrl) {
+    if (btn && data.returnSurface === 'android' && isPureChrome && data.androidIntentUrl) {
       btn.addEventListener('click', function () { btn.setAttribute('href', data.androidIntentUrl); });
     }
     // iOS Safari 通过 JS location.replace 跳 https://t.me 不会触发 Universal Link，必须保留给用户手势点击。
     if (isIOS && data.returnSurface === 'telegram') return;
-    if (data.returnSurface === 'android' && data.androidIntentUrl) {
-      var primary = isChrome ? data.androidIntentUrl : data.returnUrl;
-      var fallback = isChrome ? data.returnUrl : data.androidIntentUrl;
-      window.location.replace(primary);
-      setTimeout(function () { if (!document.hidden && fallback) window.location.replace(fallback); }, 900);
+    if (data.returnSurface === 'android') {
+      // 国产安卓浏览器（小米/华为/OPPO/vivo 等）统一优先 mijing:// 且不追加自动 intent://，避免打断系统确认弹窗或报错；
+      // 仅原生 Chrome 在 900ms 仍停留本页时回退 intent://。
+      window.location.replace(data.returnUrl);
+      if (isPureChrome && data.androidIntentUrl) {
+        setTimeout(function () { if (!document.hidden) window.location.replace(data.androidIntentUrl); }, 900);
+      }
       return;
     }
     window.location.replace(data.returnUrl);

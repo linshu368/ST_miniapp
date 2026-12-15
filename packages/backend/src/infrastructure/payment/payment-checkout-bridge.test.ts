@@ -383,6 +383,8 @@ describe('PaymentCheckoutBridge', () => {
       expect(paidAndroidHtml).toContain('支付成功，已到账');
       expect(paidAndroidHtml).toContain('正在返回秘境 App');
       expect(paidAndroidHtml).toContain('intent://payment-return?order_id=order_android_1');
+      expect(paidAndroidHtml).toContain('MiuiBrowser');
+      expect(androidBridgeHtml).toContain('MiuiBrowser');
     }
 
     // 篡改密文或过期均拒绝返回 null (410)；改中间字符避免命中 base64url 末尾 4 bit 填充位（A..P 解码等价）

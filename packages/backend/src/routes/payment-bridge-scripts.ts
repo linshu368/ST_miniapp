@@ -165,12 +165,12 @@ export function renderReturnWatcherScript(): string {
     var ua = navigator.userAgent || '';
     var isMobile = /Mobile|iPhone|iPod|Android|Windows Phone|BlackBerry/i.test(ua);
     var isIOS = /iPhone|iPad|iPod/i.test(ua);
-    var isChrome = /Android/i.test(ua) && /Chrome\\//i.test(ua) && !/MicroMessenger|AlipayClient|AliApp\\(AP/i.test(ua);
+    var isPureChrome = /Android/i.test(ua) && /Chrome\\//i.test(ua) && !/MiuiBrowser|XiaoMi|HuaweiBrowser|HeyTapBrowser|VivoBrowser|MQQBrowser|QQBrowser|UCBrowser|Quark|BaiduBoxApp|baidubrowser|SamsungBrowser|EdgA|OPR|MicroMessenger|AlipayClient|AliApp\\(AP/i.test(ua);
     var titleEl = document.getElementById('title');
     var hintEl = document.getElementById('hint');
     var statusEl = document.getElementById('status');
     var returnBtn = document.getElementById('return-btn');
-    if (returnBtn && data.returnSurface === 'android' && isChrome && data.androidIntentUrl) {
+    if (returnBtn && data.returnSurface === 'android' && isPureChrome && data.androidIntentUrl) {
       returnBtn.addEventListener('click', function () { returnBtn.setAttribute('href', data.androidIntentUrl); });
     }
     var launchedAt = Date.now();
@@ -220,10 +220,10 @@ export function renderReturnWatcherScript(): string {
               if (titleEl) titleEl.textContent = '支付成功，已到账';
               if (hintEl) hintEl.textContent = '星尘/会员已确认到账！正在返回秘境 App，如未自动跳转请点击下方按钮。';
               if (returnBtn) { returnBtn.textContent = '返回秘境 App'; returnBtn.classList.add('ready'); }
-              var primary = isChrome && data.androidIntentUrl ? data.androidIntentUrl : data.returnUrl;
-              var fallback = isChrome ? data.returnUrl : data.androidIntentUrl;
-              window.location.replace(primary);
-              if (fallback) setTimeout(function () { if (!document.hidden) window.location.replace(fallback); }, 900);
+              window.location.replace(data.returnUrl);
+              if (isPureChrome && data.androidIntentUrl) {
+                setTimeout(function () { if (!document.hidden) window.location.replace(data.androidIntentUrl); }, 900);
+              }
               return;
             }
             window.location.replace(data.returnUrl);

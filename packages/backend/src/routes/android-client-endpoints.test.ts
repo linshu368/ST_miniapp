@@ -167,6 +167,7 @@ describe('Android client policy, update manifest, and payment return routes', ()
     expect(okRes.body).toContain(
       'intent://payment-return?order_id=ord_20261209_abc#Intent;scheme=mijing;package=com.mijing.app;end'
     );
+    expect(okRes.body).toContain('MiuiBrowser');
 
     const alipayRes = await app.inject({
       method: 'GET',

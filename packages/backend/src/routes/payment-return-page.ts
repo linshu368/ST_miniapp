@@ -325,7 +325,8 @@ function webOpenScript(): string {
 }
 
 function androidOpenScript(): string {
-  // 链接仅从页面 DOM 属性读取，不把订单号拼进脚本；页面加载尝试 mijing://，手势点击在 Android Chrome 优先走 intent://。
+  // 链接仅从页面 DOM 属性读取，不把订单号拼进脚本；所有安卓浏览器统一优先 mijing://，
+  // 国产浏览器（小米/华为/OPPO/vivo 等）不自动追加 intent:// 避免打断系统确认弹窗，仅原生 Chrome 兜底 intent://。
   return `(function () {
   var open = document.getElementById('android-open') || document.getElementById('open');
   if (!open) return;
@@ -333,10 +334,10 @@ function androidOpenScript(): string {
   var intentUrl = open.getAttribute('data-intent');
   var ua = navigator.userAgent || '';
   var isAndroid = /Android/i.test(ua);
-  var isChrome = isAndroid && /Chrome\\//i.test(ua) && !/MicroMessenger|AlipayClient|AliApp\\(AP/i.test(ua);
+  var isPureChrome = isAndroid && /Chrome\\//i.test(ua) && !/MiuiBrowser|XiaoMi|HuaweiBrowser|HeyTapBrowser|VivoBrowser|MQQBrowser|QQBrowser|UCBrowser|Quark|BaiduBoxApp|baidubrowser|SamsungBrowser|EdgA|OPR|MicroMessenger|AlipayClient|AliApp\\(AP/i.test(ua);
   var alipay = /AlipayClient|AliApp\\(AP/i.test(ua);
   open.addEventListener('click', function () {
-    if (isChrome && intentUrl) {
+    if (isPureChrome && intentUrl) {
       open.setAttribute('href', intentUrl);
     }
   });
@@ -347,7 +348,7 @@ function androidOpenScript(): string {
       AlipayJSBridge.call('exitApp');
       return;
     }
-    if (intentUrl && isAndroid) location.replace(intentUrl);
+    if (intentUrl && isPureChrome) location.replace(intentUrl);
   }, 900);
 })();`;
 }

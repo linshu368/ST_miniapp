@@ -4,6 +4,7 @@ import {
   closeAndroidInAppPayment,
   closeCapacitorBrowser,
   getCapacitorPlugins,
+  openAndroidInAppPayment,
 } from '@/lib/native/capacitor-bridge';
 import { isAllowedPaymentOpenUrl, paymentOrderPagePath, readPaymentOpenMeta } from './open-storage';
 
@@ -27,14 +28,22 @@ export function isCapacitorNativeHost(): boolean {
 }
 
 /**
- * 通过 @capacitor/browser（Android 底层为 Chrome Custom Tabs）打开支付桥接页。
- * Custom Tabs 在拉起支付宝/微信后保持存活，用户支付完成切回后可触发桥接页智能回跳；
- * 不可用或抛错时降级到系统浏览器/当前窗口导航，避免阻塞付款。
+ * Android 支付拉起统一入口：
+ * 优先走原生 AndroidPaymentPlugin 在 App 内弹窗 WebView 加载支付桥接页并直接唤起支付宝/微信（不跳转系统浏览器）；
+ * 若旧版壳未注册该插件或调用失败，再降级到 @capacitor/browser（Chrome Custom Tabs / 系统浏览器）。
  */
-export async function openCapacitorPaymentBrowser(payUrl: string): Promise<boolean> {
+export async function openCapacitorPaymentBrowser(
+  payUrl: string,
+  orderId?: string
+): Promise<boolean> {
   if (!isAllowedPaymentOpenUrl(payUrl)) return false;
   const normalizedUrl = payUrl.trim();
-  const browser = getCapacitorPlugins().Browser;
+  const plugins = getCapacitorPlugins();
+  if (plugins.AndroidPayment?.openPayment) {
+    const result = await openAndroidInAppPayment(normalizedUrl, orderId);
+    if (result !== 'invalid') return true;
+  }
+  const browser = plugins.Browser;
   if (browser?.open) {
     try {
       await browser.open({ url: normalizedUrl, presentationStyle: 'popover' });
