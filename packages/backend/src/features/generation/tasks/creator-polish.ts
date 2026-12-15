@@ -15,6 +15,7 @@ import {
   buildPolishMessages,
   MODEL_ID,
   POLISH_FALLBACK_MODEL_ID,
+  resolveCreatorPolishSystemPrompt,
 } from './creator-polish-prompts.js';
 import { resolveCreatorPresets } from '../../creator/preset-catalog.js';
 import { readChatRecoveryConfig } from '../chat-recovery-config.js';
@@ -74,8 +75,11 @@ export async function streamCreatorPolish(
   send: (event: CreatorPolishEvent) => void,
   showThinking = false
 ): Promise<PolishRaceResult> {
-  const presets = await resolveCreatorPresets(input.draft.selectedPresetIds);
-  const messages = buildPolishMessages(input.target, input.draft, presets);
+  const [presets, systemPrompt] = await Promise.all([
+    resolveCreatorPresets(input.draft.selectedPresetIds),
+    resolveCreatorPolishSystemPrompt(input.target, signal),
+  ]);
+  const messages = buildPolishMessages(input.target, input.draft, presets, systemPrompt);
   const body = {
     stream: true,
     messages: [

@@ -380,6 +380,8 @@ const RULES = [
       'packages/shared/migrations/20261209_gifts_to_main_wallet.sql',
       'packages/shared/migrations/fixtures/gifts_to_main_wallet_baseline.sql',
       'packages/shared/migrations/tests/gifts_to_main_wallet_scenarios.sql',
+      // 同一履约出口支持对并发回调/查单命中的 creating 订单直接结算（#1635/#1636 存量迁移补登记），不新增入账路径。
+      'packages/shared/migrations/20261214_payment_order_creating_and_4h_reconcile.sql',
       // 告警 foundation 仅在迁移 preflight 中确认既有履约出口仍存在，
       // 不调用、替换或新增任何应用侧结算路径。
       'packages/shared/migrations/20261010_payment_alerting_foundation.sql',

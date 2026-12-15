@@ -1,5 +1,5 @@
 import type { VipPlan, VipStatus } from '@miniapp/shared';
-import { Crown, Sparkles, Gift, TicketPercent, Zap } from 'lucide-react';
+import { Crown, Sparkles, Gift, TicketPercent } from 'lucide-react';
 
 import { formatNumber } from '@/lib/utils/payment';
 import { vipPlanRewardLabel } from '@/lib/vip/rewards';
@@ -101,9 +101,9 @@ export function VipDailyBenefits({
   return (
     <section aria-label="会员专享权益">
       <h2 className="mb-3 px-1 text-sm font-bold">
-        {active ? '你的会员权益已生效' : '再享三项会员权益'}
+        {active ? '你的会员权益已生效' : '再享会员专属权益'}
       </h2>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 gap-2.5">
         <div className="min-w-0 rounded-[20px] border border-border bg-card px-2 py-3 text-center">
           <TicketPercent className="mx-auto size-4 text-primary" aria-hidden />
           <p className="mt-2 text-[19px] font-bold tabular-nums text-primary">
@@ -118,11 +118,6 @@ export function VipDailyBenefits({
             <span className="ml-0.5 whitespace-nowrap text-[9px] font-medium">星尘/天</span>
           </p>
           <p className="mt-1 text-[10px] text-muted-foreground">每日签到奖励</p>
-        </div>
-        <div className="min-w-0 rounded-[20px] border border-border bg-card px-2 py-3 text-center">
-          <Zap className="mx-auto size-4 text-primary" aria-hidden />
-          <p className="mt-2 text-[17px] font-bold leading-7 text-primary">更多模型</p>
-          <p className="mt-1 text-[10px] text-muted-foreground">解锁标准与旗舰</p>
         </div>
       </div>
       <p className="mt-2 px-1 text-[10px] leading-5 text-muted-foreground">
