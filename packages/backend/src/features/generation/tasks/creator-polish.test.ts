@@ -32,29 +32,12 @@ vi.mock('../upstream.js', async (importOriginal) => {
 vi.mock('../chat-recovery-config.js', () => ({
   readChatRecoveryConfig: async () => recovery.config,
 }));
-vi.mock('../../../platform/provider-routing.js', () => ({
-  getProviderRoutingConfig: async () => ({
-    rules: [],
-    surplus_rules: [
-      {
-        surplus_model_id: 'glm-5.3',
-        allowed_providers: [],
-        preferred_providers: [],
-        blocked_providers: ['neuralwatt'],
-        min_discount_pct: 30,
-        route_objective: null,
-        price_tolerance_pct: null,
-        note: '',
-      },
-    ],
-  }),
-}));
 import { streamCreatorPolish } from './creator-polish.js';
 import { buildPolishMessages } from './creator-polish-prompts.js';
 import { polishAttemptLogFields } from './creator-polish-race.js';
 import { safeLogRecord } from '../../../platform/observability/safe-log.js';
 
-const PRIMARY = 'glm-5.3';
+const PRIMARY = 'x-ai/grok-4.20';
 const FALLBACK = 'deepseek/deepseek-v4-flash';
 
 const input = {
@@ -186,16 +169,12 @@ describe('creator polish transport and contracts', () => {
     const call = transport.forward.mock.calls[0]![0];
     const request = JSON.parse(call.body);
     expect(request.messages[1].content).toContain('完整参考资料：经营书店');
-    // 首发走 Surplus、关思考，派单用付费档同一份「模型供应商路由」规则
-    expect(call.provider).toBe('surplus');
+    // 首发走 OpenRouter、关思考且不回传思考内容，和兜底同一套写法
+    expect(call.provider).toBe('openrouter');
     expect(request.model).toBe(PRIMARY);
-    expect(request.reasoning).toEqual({ effort: 'none' });
-    expect(request.providers_blocked).toEqual(['neuralwatt']);
-    expect(call.headers).toEqual({
-      'X-Min-Discount': '30',
-      'X-SI-Route-Objective': 'latency',
-      'X-SI-Route-Tolerance-Pct': '20',
-    });
+    expect(request.reasoning).toEqual({ enabled: false, exclude: true });
+    expect(request.providers_blocked).toBeUndefined();
+    expect(call.headers).toBeUndefined();
   });
 
   it('sends primary thinking separately before the text when the client asks for it', async () => {
