@@ -86,7 +86,7 @@ describe('resolveBillingPlan', () => {
       payable_credits: 30,
       discount_rate: 0.6,
       vip_active: false,
-      requires_vip: true,
+      requires_vip: false,
       creator_reward: {
         character_id: creator.characterId,
         creator_user_id: creator.creatorUserId,
@@ -157,7 +157,7 @@ describe('resolveBillingPlan', () => {
       discounted_exact: 50,
       payable_credits: 50,
       wallet_policy: 'main_only',
-      requires_vip: true,
+      requires_vip: false,
       vip_active: false,
       vip_valid_until: null,
       model_tier: 'premium',
@@ -218,7 +218,7 @@ describe('resolveBillingPlan', () => {
 
     expect(plan.fixedDeduction).toEqual({ amount: 30, category: 'standard_fallback' });
     expect(plan.snapshot.wallet_policy).toBe('main_only');
-    expect(plan.snapshot.requires_vip).toBe(true);
+    expect(plan.snapshot.requires_vip).toBe(false);
     expect(log.sys.warn).toHaveBeenCalledWith(
       expect.objectContaining({ event: 'llm.billing.unknown_paid_tier' }),
       expect.any(String)

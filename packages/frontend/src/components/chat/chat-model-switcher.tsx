@@ -2,26 +2,15 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, ChevronDown, Gift, Lock, Sparkles } from 'lucide-react';
+import { Check, ChevronDown, Sparkles } from 'lucide-react';
 import type { PublicModelCatalogTier } from '@miniapp/shared';
 
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { ApiClientError } from '@/lib/api/client';
 import { useModelCatalogQuery, useSelectModelMutation } from '@/lib/api/models';
-import { usePaymentPlansQuery } from '@/lib/api/payment';
-import { useVipStatusQuery } from '@/lib/api/vip';
 import { redirectToRecharge } from '@/lib/recharge-redirect';
 import { cn } from '@/lib/utils';
 import { freeZoneClosedHint, freeZoneLimitHint, selectedFreeZoneModel } from '@/lib/free-zone';
-import { formatYuanShort } from '@/lib/utils/payment';
 import {
   billingFailureAction,
   formatTierVipNote,
@@ -56,12 +45,8 @@ export function ChatModelSwitcher({
   const router = useRouter();
   // This component mounts inside the opened panel: explicit intent bypasses entry deferral.
   const { data, isPending, isFetching, isError, refetch } = useModelCatalogQuery({ characterId });
-  // 充值套餐/VIP 只为切换引擎面板服务，跟会话 P0 错开。
-  const paymentPlans = usePaymentPlansQuery();
-  const vipStatus = useVipStatusQuery();
   const selectModel = useSelectModelMutation(characterId);
   const [error, setError] = useState<string | null>(null);
-  const [lockedTierKey, setLockedTierKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -93,13 +78,6 @@ export function ChatModelSwitcher({
       return;
     }
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
-    const tier = data?.catalog.tiers.find((item) =>
-      item.models.some((model) => model.id === modelId)
-    );
-    if (tier?.locked) {
-      setLockedTierKey(tier.key);
-      return;
-    }
     latestSelectRef.current = modelId;
     setError(null);
     setFeedback(null);
@@ -154,8 +132,6 @@ export function ChatModelSwitcher({
   const discountLabel = formatDiscountLabel(
     publishedDiscountRate(data.catalog.tiers) ?? Number.NaN
   );
-  const vipPlans = paymentPlans.data?.vip_plans ?? [];
-  const vipBenefits = vipStatus.data?.benefits;
   const freeZone = data.free_zone ?? null;
 
   const activeModel = freeSelected ?? selectedModel ?? null;
@@ -225,56 +201,6 @@ export function ChatModelSwitcher({
           />
         ))}
       </div>
-      <Dialog
-        open={lockedTierKey !== null}
-        onOpenChange={(open) => {
-          if (!open) setLockedTierKey(null);
-        }}
-      >
-        <DialogContent
-          data-model-vip-dialog
-          className="w-[calc(100%-2rem)] max-w-sm rounded-[24px] border-primary/20 bg-card px-5 pb-5 pt-6"
-        >
-          <DialogHeader className="text-center sm:text-center">
-            <DialogTitle className="text-[17px]">标准与旗舰模型为 VIP 专属</DialogTitle>
-            <DialogDescription className="mx-auto max-w-[19rem] text-[13px] leading-relaxed">
-              {vipBenefits
-                ? `开通 VIP 即可畅用全部模型，每日签到可得 ${vipBenefits.checkin_vip_credits} 专属星尘`
-                : '开通 VIP 即可畅用全部模型，并享受会员签到加成。'}
-            </DialogDescription>
-          </DialogHeader>
-          {vipPlans.length > 0 ? (
-            <div className="flex flex-wrap justify-center gap-2">
-              {vipPlans.map((plan) => (
-                <span
-                  key={plan.id}
-                  className="inline-flex items-center gap-1 rounded-full border border-primary/80 px-3 py-1.5 text-[11px] font-bold text-primary"
-                >
-                  <Gift className="size-3" aria-hidden />
-                  VIP {plan.title} ¥{formatYuanShort(plan.price_cents)}
-                </span>
-              ))}
-            </div>
-          ) : null}
-          <DialogFooter className="flex-col gap-1.5 sm:flex-col">
-            <Button
-              type="button"
-              className="h-11 w-full rounded-2xl"
-              onClick={() => router.push('/vip')}
-            >
-              前往 VIP
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              className="w-full text-muted-foreground"
-              onClick={() => setLockedTierKey(null)}
-            >
-              暂不需要
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
@@ -368,7 +294,6 @@ function TierSection({
             <span className="block text-foreground/80">{tier.cost_hint}</span>
             {vipNote ? <span className="mt-1 block text-success">{vipNote}</span> : null}
           </span>
-          {tier.locked ? <Lock className="size-3.5 shrink-0 text-primary" aria-hidden /> : null}
         </span>
         <ChevronDown
           className={cn(
@@ -413,12 +338,6 @@ function TierSection({
                         {model.display_name}
                       </span>
                     </span>
-                    {tier.locked ? (
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">
-                        <Lock className="size-3" aria-hidden />
-                        VIP
-                      </span>
-                    ) : null}
                   </span>
                   {model.tagline ? (
                     <span className="mt-1 line-clamp-2 block text-[11px] leading-snug text-muted-foreground">

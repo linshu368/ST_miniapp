@@ -215,7 +215,7 @@ export function resolveBillableCapabilityRules(
       return {
         capability,
         wallet_policy: 'main_only',
-        requires_vip: true,
+        requires_vip: false,
         free_trial_feature: null,
         free_trial_limit: null,
       };

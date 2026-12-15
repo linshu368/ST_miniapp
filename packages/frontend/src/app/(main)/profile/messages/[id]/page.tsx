@@ -160,27 +160,30 @@ function VipExpiryBody({
   discount: string | null;
   window: 'expiring_soon' | 'expires_today' | null;
 }) {
+  const hasImpactItems = Boolean(checkin || discount);
+
   if (window === 'expiring_soon') {
     return (
       <section className="mt-4 space-y-2.5 text-[14px] font-medium leading-relaxed text-foreground/90">
         <p>
-          你的 VIP 会员将在 <strong className="font-black text-primary">3 天后到期</strong>
-          。到期后以下权益将同时失效：
+          你的 VIP 会员将在 <strong className="font-black text-primary">3 天后到期</strong>。
+          {hasImpactItems ? '到期后以下权益将同时失效：' : '到期后会员专属权益将失效。'}
         </p>
-        <ul className="space-y-1.5">
-          {checkin ? (
-            <li>
-              · 每日签到 <strong className="font-black text-primary">{checkin.extra}</strong>
-              （到期后回落为{checkin.fallback}）
-            </li>
-          ) : null}
-          <li>· 标准与旗舰模型使用权限</li>
-          {discount ? (
-            <li>
-              · 全部模型档位 <strong className="font-black text-primary">{discount}</strong>
-            </li>
-          ) : null}
-        </ul>
+        {hasImpactItems ? (
+          <ul className="space-y-1.5">
+            {checkin ? (
+              <li>
+                · 每日签到 <strong className="font-black text-primary">{checkin.extra}</strong>
+                （到期后回落为{checkin.fallback}）
+              </li>
+            ) : null}
+            {discount ? (
+              <li>
+                · 全部模型档位 <strong className="font-black text-primary">{discount}</strong>
+              </li>
+            ) : null}
+          </ul>
+        ) : null}
         <p>续费后有效期将在现有基础上顺延，剩余天数不会作废。</p>
       </section>
     );
@@ -197,25 +200,25 @@ function VipExpiryBody({
   return (
     <section className="mt-4 space-y-2.5 text-[14px] font-medium leading-relaxed text-foreground/90">
       <p>
-        你的 VIP 会员将于<strong className="font-black text-primary">今日到期</strong>。到期后：
+        你的 VIP 会员将于<strong className="font-black text-primary">今日到期</strong>。
+        {hasImpactItems ? '到期后：' : '到期后会员专属权益将失效。'}
       </p>
-      <ul className="space-y-1.5">
-        {checkin ? (
-          <li>
-            · 每日签到 <strong className="font-black text-primary">{checkin.extra}</strong>{' '}
-            停止发放（到期后回落为{checkin.fallback}）
-          </li>
-        ) : null}
-        <li>
-          · 标准与旗舰模型将不可用，正在使用的模型
-          <strong className="font-black text-primary">自动回落轻量模型</strong>
-        </li>
-        {discount ? (
-          <li>
-            · 全部模型档位 <strong className="font-black text-primary">{discount}</strong> 恢复原价
-          </li>
-        ) : null}
-      </ul>
+      {hasImpactItems ? (
+        <ul className="space-y-1.5">
+          {checkin ? (
+            <li>
+              · 每日签到 <strong className="font-black text-primary">{checkin.extra}</strong>{' '}
+              停止发放（到期后回落为{checkin.fallback}）
+            </li>
+          ) : null}
+          {discount ? (
+            <li>
+              · 全部模型档位 <strong className="font-black text-primary">{discount}</strong>{' '}
+              恢复原价
+            </li>
+          ) : null}
+        </ul>
+      ) : null}
       <p>想继续使用可在今日内续费，续费后有效期顺延。</p>
     </section>
   );
