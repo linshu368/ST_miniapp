@@ -1,0 +1,99 @@
+{
+  "id": "creator-polish-prompts",
+  "name": "creator-polish-prompts",
+  "title": "角色卡背景与开场白润色提示词接入运营平台并强化纯虚构声明",
+  "description": "将角色卡润色（背景与开场白）的完整 System Prompt 分别接入运营平台托管配置 creator_polish_background_prompt 与 creator_polish_opening_prompt，并强化纯虚构作品创作环境声明以减少成熟/冲突题材下的误拒答。",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": "creation",
+  "package": "backend",
+  "priority": "P1",
+  "creator": "antigravity",
+  "assignee": "antigravity",
+  "createdAt": "2026-12-15",
+  "completedAt": null,
+  "branch": "codex/creator-prompts-admin-config",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/src/api/creator-polish-prompts.ts",
+    "packages/shared/src/index.ts",
+    "packages/shared/migrations/20261215_creator_polish_prompts.sql",
+    "packages/admin-client/src/managedConfigs.charactersAndGrowth.ts",
+    "packages/backend/src/features/generation/tasks/creator-polish-prompts.ts",
+    "packages/backend/src/features/generation/tasks/creator-polish.ts",
+    "packages/backend/src/features/generation/tasks/creator-polish.test.ts"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "复用既有角色卡润色接口、defineManagedConfig 配置注册体系与 platform/runtime-config.ts 读取入口，不新增模块、路由或表结构变化。"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "不改动前端页面加载路径；润色提示词读取通过 Promise.all 与既有预设文件读取并行执行（含 5s 超时与默认回退），不增加用户可见首屏或串行延迟。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "POST /api/creator/polish（target=background 与 target=opening 的托管提示词读取与回退）"
+      ],
+      "integration_points": [
+        "复用 routes/creator-tools.ts 的 creator.polish.finished 与 creator.polish.failed 终态日志（含 polishAttemptLogFields 拍平字段）",
+        "在 features/generation/tasks/creator-polish-prompts.ts 使用 observation.emit 记录托管配置读取失败或校验非法时的降级事件 creator_polish.prompt.degraded"
+      ],
+      "events": [
+        {
+          "event": "creator.polish.finished",
+          "operation": "creator.polish",
+          "levels": ["info"],
+          "outcomes": ["succeeded", "failed", "interrupted", "cancelled"],
+          "fields": [
+            "target",
+            "completed",
+            "characters",
+            "durationMs",
+            "winner",
+            "fallbackTrigger",
+            "showThinking"
+          ]
+        },
+        {
+          "event": "creator_polish.prompt.degraded",
+          "operation": "creator_polish.prompt",
+          "levels": ["warn"],
+          "outcomes": ["degraded"],
+          "fields": ["outcome", "outcome_known", "code", "resource", "config_version"]
+        }
+      ],
+      "failure_paths": [
+        "运营平台未发布目标 key（entry=null）：静默回退对应默认提示词，不刷 warn 日志",
+        "读取 runtime_config 超时或数据库报错：记录 creator_polish.prompt.degraded（code=read_failed，附 resource 与 { err } 安全投影），自动回退默认提示词继续润色",
+        "runtime_config.text_value 校验失败：记录 creator_polish.prompt.degraded（code=invalid_config，附 resource 与 config_version），自动回退默认提示词继续润色",
+        "请求已中止（callerSignal aborted）：跳过读库告警并交由既有润色中止逻辑收尾"
+      ],
+      "correlation": "复用 Fastify 请求 ALS 中的 request_id/trace_id/span_id；observation.emit 自动附着当前请求链路上下文",
+      "redaction": "禁止记录提示词正文、草稿内容、润色输出或密钥；仅输出 config key 名（resource）、config_version、降级码与既有润色统计字段；原始错误通过 { err } 安全投影",
+      "alerting": "不新增告警规则；沿用既有观测与默认关闭的日志告警策略",
+      "verification": [
+        "pnpm --filter @miniapp/backend exec vitest run src/features/generation/tasks/creator-polish.test.ts",
+        "pnpm lint:backend-logging",
+        "pnpm lint:complexity"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "仅接入后端背景与开场白润色提示词托管配置及数据库 key 登记，不改动前端页面、路由、TabBar 或用户可见功能入口。"
+    }
+  }
+}

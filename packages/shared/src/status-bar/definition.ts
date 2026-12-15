@@ -81,7 +81,7 @@ export function statusInitialText(template: StatusBarTemplate): string {
   return lines.join('\n');
 }
 
-/** 定义块长度（≤1200 的那个上限按它算）。 */
+/** 定义块长度（≤5000 的那个上限按它算）。 */
 export function statusDefinitionChars(template: StatusBarTemplate): number {
   return [...statusDefinitionText(template)].length;
 }
