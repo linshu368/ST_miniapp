@@ -4,5 +4,6 @@ export * from './spec';
 export * from './definition';
 export * from './check';
 export * from './prompt';
+export * from './creator-prompt';
 export * from './validate';
 export * from './examples';

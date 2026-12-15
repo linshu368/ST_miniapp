@@ -11,9 +11,19 @@ import {
   resolveManagedWorkingValue,
 } from '@miniapp/admin-client';
 import {
+  CREATOR_POLISH_BACKGROUND_PROMPT_KEY,
+  CREATOR_POLISH_OPENING_PROMPT_KEY,
+  CREATOR_POLISH_PROMPT_MAX_CHARS,
   CREATOR_REVIEW_PROMPT_KEY,
+  CREATOR_STATUS_BAR_PROMPT_KEY,
+  CREATOR_STATUS_BAR_PROMPT_MAX_CHARS,
+  CreatorPolishPromptSchema,
   CreatorReviewPromptSchema,
+  CreatorStatusBarPromptSchema,
+  DEFAULT_CREATOR_POLISH_BACKGROUND_PROMPT,
+  DEFAULT_CREATOR_POLISH_OPENING_PROMPT,
   DEFAULT_CREATOR_REVIEW_PROMPT,
+  DEFAULT_CREATOR_STATUS_BAR_PROMPT,
   DEFAULT_LOBBY_RANKING_PARAMS,
   DEFAULT_LOBBY_ROTATION_CONFIG,
 } from '@miniapp/shared';
@@ -362,4 +372,35 @@ describe('creator character review prompt registration', () => {
       DEFAULT_CREATOR_REVIEW_PROMPT
     );
   });
+});
+
+describe('creator status bar prompt registration', () => {
+  it('registers creator_status_bar_prompt as a managed text config with shared defaults', () => {
+    const key = CREATOR_STATUS_BAR_PROMPT_KEY;
+    expect(managedConfigKeys).toContain(key);
+    expect(isTextManagedConfig(key)).toBe(true);
+    expect(configMetadata[key].maxTextChars).toBe(CREATOR_STATUS_BAR_PROMPT_MAX_CHARS);
+    expect(configSchemas[key]).toBe(CreatorStatusBarPromptSchema);
+    expect(configMetadata[key].defaultValue).toBe(DEFAULT_CREATOR_STATUS_BAR_PROMPT);
+    expect(resolveManagedWorkingValue({ key, draft: null, config: null })).toBe(
+      DEFAULT_CREATOR_STATUS_BAR_PROMPT
+    );
+  });
+});
+
+describe('creator polish prompt registration', () => {
+  it.each([
+    [CREATOR_POLISH_BACKGROUND_PROMPT_KEY, DEFAULT_CREATOR_POLISH_BACKGROUND_PROMPT],
+    [CREATOR_POLISH_OPENING_PROMPT_KEY, DEFAULT_CREATOR_POLISH_OPENING_PROMPT],
+  ] as const)(
+    'registers %s as a managed text config with shared defaults',
+    (key, defaultPrompt) => {
+      expect(managedConfigKeys).toContain(key);
+      expect(isTextManagedConfig(key)).toBe(true);
+      expect(configMetadata[key].maxTextChars).toBe(CREATOR_POLISH_PROMPT_MAX_CHARS);
+      expect(configSchemas[key]).toBe(CreatorPolishPromptSchema);
+      expect(configMetadata[key].defaultValue).toBe(defaultPrompt);
+      expect(resolveManagedWorkingValue({ key, draft: null, config: null })).toBe(defaultPrompt);
+    }
+  );
 });
