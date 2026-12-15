@@ -13,6 +13,7 @@ import {
   STATUS_BAR_STYLES,
   STATUS_EMPTY_VALUE,
   STATUS_FILL_BLANK,
+  STATUS_MAX_LINES,
   STATUS_SYSTEM_PROMPT,
   StatusBarTemplateDraftSchema,
   buildStatusPromptMessages,
@@ -367,6 +368,22 @@ describe('说明的填空模板与说明校验一致', () => {
       CreatorStatusBarPromptSchema.safeParse('a'.repeat(CREATOR_STATUS_BAR_PROMPT_MAX_CHARS + 1))
         .success
     ).toBe(false);
+    expect(STATUS_MAX_LINES).toBe(240);
+
+    // 25 项 × 含多人物重复组与清单（超过 160 行）在 240 行上限内完整解析不丢项
+    const multiGroupLines = ['[status]'];
+    for (const group of ['林晚', '苏棠', '沈清']) {
+      multiGroupLines.push(`【${group}】`);
+      for (let idx = 1; idx <= 20; idx += 1) {
+        multiGroupLines.push(`项目${idx}：状态正常\n- 线索A\n- 线索B`);
+      }
+    }
+    multiGroupLines.push('[/status]');
+    const parsedMulti = parseStatusBody(multiGroupLines.slice(1, -1).join('\n'));
+    expect(parsedMulti.format === 'v2' && parsedMulti.sections).toHaveLength(3);
+    if (parsedMulti.format === 'v2') {
+      expect(parsedMulti.sections[2]!.entries.length).toBe(60);
+    }
   });
 });
 

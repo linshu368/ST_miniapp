@@ -82,8 +82,12 @@ describe('状态栏主通道（Surplus Gemini，流式）', () => {
       channel: 'primary',
       model: STATUS_MODEL_PRIMARY,
     });
-    const body = JSON.parse(String(forward.mock.calls[0]![0].body)) as { stream: boolean };
+    const body = JSON.parse(String(forward.mock.calls[0]![0].body)) as {
+      stream: boolean;
+      max_tokens: number;
+    };
     expect(body.stream).toBe(true);
+    expect(body.max_tokens).toBe(6_000);
   });
 
   it('首字超过 4 秒就中止，报 first_token_timeout', async () => {
@@ -385,7 +389,7 @@ describe('兜底来源（OpenRouter / Surplus）', () => {
     const result = await callStatusModel('fallback', messages, auto);
     expect(result.model).toBe('deepseek/deepseek-v4-flash');
     const { body, headers } = sent();
-    expect(body).toMatchObject({ reasoning: { enabled: false, exclude: true } });
+    expect(body).toMatchObject({ reasoning: { enabled: false, exclude: true }, max_tokens: 6_000 });
     expect(body).not.toHaveProperty('provider_order');
     expect(headers).toBeUndefined();
     expect(lastRecord()).toMatchObject({ provider: 'openrouter', generationId: 'gen-1' });
