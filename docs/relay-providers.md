@@ -44,7 +44,7 @@ pnpm -s admin config describe llm_relay_provider_config --json
 
 ## 生成、用量与费用
 
-复用现有 OpenAI-compatible `/chat/completions`、SSE/非流式、首字截止、取消、竞速、交付仲裁和固定报价恢复。新平台不发送 OpenRouter routing、Venice 专有参数或缓存字段；流式请求 usage。没有已验证的模型级思考参数时，不编造参数或改写已发布模型 ID；思考内容显示仍服从既有开关。
+复用现有 OpenAI-compatible `/chat/completions`、SSE/非流式、首字截止、取消、竞速、交付仲裁和固定报价恢复。新平台不发送 OpenRouter routing、Venice 专有参数或缓存字段；流式请求 usage。没有已验证的模型级思考参数时，不编造参数或改写已发布模型 ID；思考内容显示仍服从既有开关。已验证的唯一例外：packy 的 grok 系列无法关闭思考（`reasoning_effort: none` 被上游拒绝，`reasoning.enabled=false`、`thinking`、`enable_thinking` 实测无效），只能调强度，所以固定发 `reasoning_effort`：默认 `low`，用户手动开启深度思考时发 `medium`（12-15 实测每轮思考 token：low 约 85、不传约 150、medium 约 190、high 约 215）。
 
 relay transport 在派发时确定调用 ID，代表 attempt 的 ID 保持一致；观察消费者实际读取的字节，不为补齐费用继续 drain 败方。所有终态保留已收到的 ID、HTTP 状态和 tokens，未知是 NULL、合法零是 0，缓存/思考为子项，不重复累加。usage 快照按 shared 白名单，仅存计数与账单摘要，上限 32 KiB，无聊天正文、Key、账户身份或原始管理响应。
 

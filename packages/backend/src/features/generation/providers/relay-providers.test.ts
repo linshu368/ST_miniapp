@@ -332,6 +332,28 @@ describe('relay terminal observation', () => {
       expect(body).not.toHaveProperty('prompt_cache_key');
     }
   });
+  it('packy grok: reasoning_effort defaults to low and becomes medium only when thinking is switched on', () => {
+    const build = (thinkingEnabled?: boolean, providerModelId = 'grok-4.5') => {
+      const input = request();
+      input.model.provider = 'packy';
+      input.model.providerModelId = providerModelId;
+      if (thinkingEnabled !== undefined) input.thinkingEnabled = thinkingEnabled;
+      return buildUpstreamBody(input, null);
+    };
+    expect(build(false).reasoning_effort).toBe('low');
+    expect(build(undefined).reasoning_effort).toBe('low');
+    expect(build(true).reasoning_effort).toBe('medium');
+    expect(build(true, 'Grok-4.7').reasoning_effort).toBe('medium');
+    // 非 grok 的 packy 模型、其他中转平台都不带这个参数
+    expect(build(true, 'some-other-model')).not.toHaveProperty('reasoning_effort');
+    for (const provider of ['onexmodel', 'apipaths'] as const) {
+      const input = request();
+      input.model.provider = provider;
+      input.model.providerModelId = 'grok-4.5';
+      input.thinkingEnabled = true;
+      expect(buildUpstreamBody(input, null)).not.toHaveProperty('reasoning_effort');
+    }
+  });
   it('apipaths: reads the platform request id from x-oneapi-request-id, never the generic x-request-id', async () => {
     const input = request();
     input.model.provider = 'apipaths';
