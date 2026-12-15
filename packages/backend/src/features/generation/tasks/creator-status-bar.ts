@@ -18,11 +18,11 @@ import {
 import { config } from '../../../platform/config.js';
 import { clientFetch } from '../../../platform/observability/fetch.js';
 import {
-  CREATOR_STATUS_BAR_SYSTEM,
   buildCompletePrompt,
   buildDescribePrompt,
   buildEditPrompt,
   buildGeneratePrompt,
+  resolveCreatorStatusBarSystemPrompt,
   retrySuffix,
   type StatusBarAiContext,
 } from './creator-status-bar-prompts.js';
@@ -91,9 +91,14 @@ async function readBody(response: Response, signal: AbortSignal): Promise<string
   }
 }
 
-function send(route: AiRoute, user: string, signal: AbortSignal): Promise<Response> {
+function send(
+  route: AiRoute,
+  systemPrompt: string,
+  user: string,
+  signal: AbortSignal
+): Promise<Response> {
   const messages = [
-    { role: 'system', content: CREATOR_STATUS_BAR_SYSTEM },
+    { role: 'system', content: systemPrompt },
     { role: 'user', content: user },
   ];
   if (route.channel === 'deepseek') {
@@ -132,13 +137,14 @@ function send(route: AiRoute, user: string, signal: AbortSignal): Promise<Respon
 
 /** 调一次模型，返回解析后的 JSON 对象（容忍模型包了代码围栏）。 */
 async function callJson(
+  systemPrompt: string,
   user: string,
   signal: AbortSignal,
   route: AiRoute
 ): Promise<Record<string, unknown>> {
   let response: Response;
   try {
-    response = await send(route, user, signal);
+    response = await send(route, systemPrompt, user, signal);
   } catch (error) {
     if (error instanceof CreatorStatusBarError) throw error;
     throw new CreatorStatusBarError('unavailable', signal.aborted ? 'timeout' : 'transport');
@@ -303,12 +309,14 @@ async function produceTemplate(
   callerSignal: AbortSignal | undefined,
   options: { model?: string; timeoutMs?: number } = {}
 ): Promise<StatusBarAiResult> {
+  const systemPrompt = await resolveCreatorStatusBarSystemPrompt(callerSignal);
   let issues: string[] = [];
   let lastError = new CreatorStatusBarError('invalid_output', '生成的状态栏不合格');
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
     let raw: Record<string, unknown>;
     try {
       raw = await callJson(
+        systemPrompt,
         issues.length ? prompt + retrySuffix(issues) : prompt,
         attemptSignal(callerSignal, options.timeoutMs),
         routeForAttempt(attempt, options.model)
@@ -381,6 +389,7 @@ export async function describeCreatorStatusBarItem(
   callerSignal?: AbortSignal,
   context: StatusBarAiContext & { template?: StatusBarTemplate } = {}
 ): Promise<string> {
+  const systemPrompt = await resolveCreatorStatusBarSystemPrompt(callerSignal);
   const prompt = buildDescribePrompt(draft, item, context);
   let issues: string[] = [];
   let lastError = new CreatorStatusBarError('invalid_output', '这一项的说明没写好，再试一次');
@@ -388,6 +397,7 @@ export async function describeCreatorStatusBarItem(
     let raw: Record<string, unknown>;
     try {
       raw = await callJson(
+        systemPrompt,
         issues.length ? prompt + retrySuffix(issues) : prompt,
         attemptSignal(callerSignal),
         routeForAttempt(attempt)
@@ -411,6 +421,7 @@ export async function completeCreatorStatusBar(
   template: StatusBarTemplate,
   callerSignal?: AbortSignal
 ): Promise<StatusBarTemplate> {
+  const systemPrompt = await resolveCreatorStatusBarSystemPrompt(callerSignal);
   const pending = () =>
     checkStatusBarTemplate(template)
       .filter((issue) => issue.code.startsWith('DESC_') && issue.itemId)
@@ -422,6 +433,7 @@ export async function completeCreatorStatusBar(
     let raw: Record<string, unknown>;
     try {
       raw = await callJson(
+        systemPrompt,
         buildCompletePrompt(draft, template, ids),
         attemptSignal(callerSignal),
         routeForAttempt(attempt)
