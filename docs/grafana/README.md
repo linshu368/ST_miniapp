@@ -43,8 +43,9 @@
 
 ## 创作｜润色成功率与失败原因（2026-12-15）
 
-`st-creator-polish.json`（uid `st-creator-polish`，文件夹「正文对话模型情况」）。后端指标 `st_creator_polish_turns_total{platform, model, outcome, reason, rescue}`（每次润色一条，platform/model 是首发）与 `st_creator_polish_calls_total{role, trigger, platform, model, outcome, reason}`（首发 / 兜底 / 重写每一路一条，platform/model 是这一路），实现在 `packages/backend/src/features/generation/tasks/creator-polish-outcome.ts`；前端部分读 Faro 已有的 `st_creator_polish_full` / `st_creator_polish_headers`（Loki）。
+`st-creator-polish.json`（uid `st-creator-polish`，文件夹「正文对话模型情况」）。后端指标 `st_creator_polish_turns_total{kind, platform, model, outcome, reason, rescue}`（每次润色一条，platform/model 是首发）与 `st_creator_polish_calls_total{kind, role, trigger, platform, model, outcome, reason}`（首发 / 兜底 / 重写每一路一条，platform/model 是这一路），实现在 `packages/backend/src/features/generation/tasks/creator-polish-outcome.ts`；前端部分读 Faro 已有的 `st_creator_polish_full`（Loki）。
 
+- 按模块分区：两个后端指标都带 `kind`（`opening` 开场白 / `background` 背景），前端记录带 `target`（2026-12-15 起放行，之前的分不开）。看板每个模块一组面板，不出合计。
 - 失败四类与对话同口径：报错（出字前失败）/ 中断（出字后没写完，含截断，`reason=length`）/ 拒答（词池命中或供应商内容过滤）/ 超时（首发 8 秒、兜底 15 秒没出字，或撞 180 秒总时限 `total_deadline`）。竞速前就失败（读预设、没配 key）只记 turns，`reason=setup_failed`。
 - 两个用户失败率并列：后端分不清用户停止和掉线，两种都不计，限流（4xx）也不经过润色，所以「模型原因」偏低；前端「实际看到的」=（error + timeout）÷ 非 aborted，包含全部，但有少量用户上报不到。
 - 起了兜底但首发先出字的，那次兜底不计。与对话不同：用户中途离开前首发已有结局的，首发那一条照记。

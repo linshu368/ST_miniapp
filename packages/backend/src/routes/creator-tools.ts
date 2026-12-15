@@ -169,7 +169,7 @@ function registerCreatorPolishRoute(app: FastifyInstance) {
       reply.raw.flushHeaders();
       try {
         const result = await streamCreatorPolish(parsed.data, signal, send, showThinking);
-        recordPolishOutcome(result, endFlags(), POLISH_MODELS);
+        recordPolishOutcome(parsed.data.target, result, endFlags(), POLISH_MODELS);
         request.log.info(
           {
             event: 'creator.polish.finished',
@@ -187,7 +187,7 @@ function registerCreatorPolishRoute(app: FastifyInstance) {
           'Creator polish finished'
         );
       } catch (err) {
-        recordPolishOutcome(null, endFlags(), POLISH_MODELS);
+        recordPolishOutcome(parsed.data.target, null, endFlags(), POLISH_MODELS);
         if (!abort.signal.aborted) {
           request.log.warn(
             {

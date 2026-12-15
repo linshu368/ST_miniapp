@@ -31,7 +31,7 @@
     "mobile_performance": {
       "schema_version": 1,
       "mode": "not_applicable",
-      "reason": "不改页面与接口返回；只在润色结束后做内存计数，对首字与接口耗时无增量"
+      "reason": "不改页面与接口返回；后端只在润色结束后做内存计数，前端遥测只多带一个已有的枚举字段"
     },
     "logging_integration": {
       "schema_version": 1,
@@ -85,7 +85,7 @@
     "surface_policy": {
       "schema_version": 1,
       "mode": "not_applicable",
-      "reason": "纯后端指标、日志与内部看板，无用户可见变化"
+      "reason": "后端指标、日志、内部看板，加前端遥测多放行一个枚举字段；无用户可见变化"
     }
   }
 }

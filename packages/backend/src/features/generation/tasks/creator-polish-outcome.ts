@@ -3,13 +3,15 @@
  * 报错 = 出字前失败；中断 = 出字后没写完，含被截断（reason=length）；拒答 = 词池命中或供应商内容过滤；
  * 超时 = 没按时出字。两个指标：
  *
+ * 标签 kind 是润色的模块（开场白 / 背景），看板按它分开统计，不合算。
+ *
  * - st_creator_polish_turns：每次润色一条，用户最终拿到的结果；platform/model 是首发。
  * - st_creator_polish_calls：首发、兜底、重写每一路各一条，用来看模型自己的成功率；platform/model 是这一路。
  *
  * 不计：用户停止 / 连接断开的（后端分不清这两种，用户侧真实失败率看前端 st_creator_polish_full），
  * 以及起了但没用上的兜底（首发先出字）。与对话不同：用户中途离开前首发已有结局的，首发那一条照记。
  */
-import type { LlmModelProvider } from '@miniapp/shared';
+import type { CreatorPolishTarget, LlmModelProvider } from '@miniapp/shared';
 import { countEngineering, type ChatTurnOutcome } from '../../../lib/engineering-observability.js';
 import { boundedLabel } from '../../../lib/engineering-telemetry-exporter.js';
 import type { PolishAttemptReport, PolishRaceResult, PolishRole } from './creator-polish-race.js';
@@ -116,8 +118,9 @@ function fallbackTrigger(
   return primary.outcome === 'success' ? 'error' : primary.outcome;
 }
 
-/** 路由出口调用，任何异常只丢这一条计数。result 为 null = 竞速之前就失败（读预设、没配 key 等） */
+/** 路由出口调用，任何异常只丢这一条计数。kind 是润色的模块；result 为 null = 竞速之前就失败（读预设、没配 key 等） */
 export function recordPolishOutcome(
+  kind: CreatorPolishTarget,
   result: PolishRaceResult | null,
   flags: { cancelled: boolean; timedOut: boolean },
   models: PolishModels
@@ -125,9 +128,14 @@ export function recordPolishOutcome(
   try {
     const { turn, calls } = result ? classifyPolish(result, flags) : setupFailure(flags.cancelled);
     if (turn)
-      countEngineering('st_creator_polish_turns', { ...modelLabels(models.primary), ...turn });
+      countEngineering('st_creator_polish_turns', {
+        kind,
+        ...modelLabels(models.primary),
+        ...turn,
+      });
     for (const call of calls)
       countEngineering('st_creator_polish_calls', {
+        kind,
         ...modelLabels(call.role === 'primary' ? models.primary : models.fallback),
         ...call,
       });
