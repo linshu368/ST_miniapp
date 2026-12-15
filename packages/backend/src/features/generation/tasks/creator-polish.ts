@@ -6,6 +6,7 @@ import {
   POLISH_FALLBACK_MODEL_ID,
   resolveCreatorPolishSystemPrompt,
 } from './creator-polish-prompts.js';
+import type { PolishModels } from './creator-polish-outcome.js';
 import { resolveCreatorPresets } from '../../creator/preset-catalog.js';
 import { readChatRecoveryConfig } from '../chat-recovery-config.js';
 import {
@@ -14,6 +15,12 @@ import {
   type PolishRaceResult,
   type PolishRole,
 } from './creator-polish-race.js';
+
+/** 首发与兜底的平台和模型：派发和指标都从这里取，换平台只改这一处 */
+export const POLISH_MODELS: PolishModels = {
+  primary: { provider: 'openrouter', model: MODEL_ID },
+  fallback: { provider: 'openrouter', model: POLISH_FALLBACK_MODEL_ID },
+};
 
 export class CreatorPolishError extends Error {
   constructor(readonly status: number) {
@@ -30,12 +37,9 @@ export function polishErrorMessage(error: unknown): string {
   return '本次润色未完整完成，已有内容仍可采用。原稿已保留。';
 }
 
-function polishLeg(
-  role: PolishRole,
-  model: string,
-  body: Record<string, unknown>
-): PolishLeg | null {
-  const upstream = resolveProviderUpstream('openrouter', model);
+function polishLeg(role: PolishRole, body: Record<string, unknown>): PolishLeg | null {
+  const { provider, model } = POLISH_MODELS[role];
+  const upstream = resolveProviderUpstream(provider, model);
   if (!upstream.apiKey) return null;
   return {
     role,
@@ -77,8 +81,8 @@ export async function streamCreatorPolish(
   // 首发与兜底都走 OpenRouter、都关思考（用户 12-15 定首发换 Grok 4.20）：润色不靠思考，关掉少等首字；
   // reasoning.exclude 不让思考内容回传，所以首发也没有可展示的思考，showThinking 只剩标题行
   const reasoningOff = { reasoning: { enabled: false, exclude: true } };
-  const primary = polishLeg('primary', MODEL_ID, { ...body, ...reasoningOff });
-  const fallback = polishLeg('fallback', POLISH_FALLBACK_MODEL_ID, { ...body, ...reasoningOff });
+  const primary = polishLeg('primary', { ...body, ...reasoningOff });
+  const fallback = polishLeg('fallback', { ...body, ...reasoningOff });
   if (!primary || !fallback) throw new CreatorPolishError(503);
   const recovery = await readChatRecoveryConfig();
   const result = await runPolishRace({

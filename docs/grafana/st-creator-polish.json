@@ -1,0 +1,2803 @@
+{
+  "uid": "st-creator-polish",
+  "title": "创作｜润色成功率与失败原因",
+  "description": "角色卡 AI 润色：用户失败率，首发与兜底各自的成功率和失败原因。数据：st_creator_polish_turns_total、st_creator_polish_calls_total（后端），st_creator_polish_full / headers（前端）。",
+  "tags": ["creator", "polish"],
+  "timezone": "Asia/Shanghai",
+  "schemaVersion": 42,
+  "refresh": "5m",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "editable": true,
+  "graphTooltip": 1,
+  "templating": {
+    "list": []
+  },
+  "annotations": {
+    "list": []
+  },
+  "links": [
+    {
+      "asDropdown": false,
+      "icon": "dashboard",
+      "includeVars": false,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "聊天｜01 成功率与首发失败",
+      "tooltip": "用户视角成功率与首发模型失败",
+      "type": "link",
+      "url": "/d/st-chat-success"
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 5
+      },
+      "type": "stat",
+      "title": "用户失败率 · 实际看到的",
+      "description": "前端记录的结局：（报错 + 超时）÷（写完 + 报错 + 超时），用户主动停止的不算。包含掉线、限流（4xx）这些后端看不到的失败，最接近用户真实感受。有少量用户的前端数据上报不到，次数会比后端少。",
+      "datasource": {
+        "type": "loki",
+        "uid": "grafanacloud-logs"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "grafanacloud-logs"
+          },
+          "expr": "(sum (count_over_time({service_name=\"st-miniapp\", kind=\"measurement\"} |= \"st_creator_polish_full\" | logfmt | app_environment=\"production\" | context_outcome=~`error|timeout` [$__range])) or (sum (count_over_time({service_name=\"st-miniapp\", kind=\"measurement\"} |= \"st_creator_polish_full\" | logfmt | app_environment=\"production\" | context_outcome!=\"aborted\" [$__range])) * 0)) / sum (count_over_time({service_name=\"st-miniapp\", kind=\"measurement\"} |= \"st_creator_polish_full\" | logfmt | app_environment=\"production\" | context_outcome!=\"aborted\" [$__range]))",
+          "queryType": "instant",
+          "refId": "A",
+          "legendFormat": "失败率"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "grafanacloud-logs"
+          },
+          "expr": "sum (count_over_time({service_name=\"st-miniapp\", kind=\"measurement\"} |= \"st_creator_polish_full\" | logfmt | app_environment=\"production\" | context_outcome!=\"aborted\" [$__range]))",
+          "queryType": "instant",
+          "refId": "B",
+          "legendFormat": "次数"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "noValue": "无记录",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green"
+              },
+              {
+                "color": "yellow",
+                "value": 0.02
+              },
+              {
+                "color": "red",
+                "value": 0.05
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "失败率"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "次数"
+              },
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value_and_name",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        }
+      },
+      "pluginVersion": ""
+    },
+    {
+      "id": 2,
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 5
+      },
+      "type": "stat",
+      "title": "用户失败率 · 模型原因",
+      "description": "后端口径：首发 + 兜底都用完后，用户仍拿到报错 / 截断或中断 / 拒答 / 超时的比例。用户停止、掉线的不计；起了兜底但首发先出字的，兜底那次不计。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "((sum (((increase(st_creator_polish_turns_total{deployment_environment_name=\"production\", outcome!=\"success\"}[$__range] anchored) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", outcome!=\"success\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", outcome!=\"success\"}[$__range]) unless st_creator_polish_turns_total{deployment_environment_name=\"production\", outcome!=\"success\"} offset $__range) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", outcome!=\"success\"}[$__range]) * 0)))) or (0 * sum (((increase(st_creator_polish_turns_total{deployment_environment_name=\"production\"}[$__range] anchored) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\"}[$__range]) unless st_creator_polish_turns_total{deployment_environment_name=\"production\"} offset $__range) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\"}[$__range]) * 0))))) / sum (((increase(st_creator_polish_turns_total{deployment_environment_name=\"production\"}[$__range] anchored) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\"}[$__range]) unless st_creator_polish_turns_total{deployment_environment_name=\"production\"} offset $__range) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\"}[$__range]) * 0)))",
+          "instant": true,
+          "range": false,
+          "refId": "A",
+          "legendFormat": "失败率"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "sum (((increase(st_creator_polish_turns_total{deployment_environment_name=\"production\"}[$__range] anchored) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\"}[$__range]) unless st_creator_polish_turns_total{deployment_environment_name=\"production\"} offset $__range) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\"}[$__range]) * 0)))",
+          "instant": true,
+          "range": false,
+          "refId": "B",
+          "legendFormat": "次数"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "noValue": "无记录",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green"
+              },
+              {
+                "color": "yellow",
+                "value": 0.01
+              },
+              {
+                "color": "red",
+                "value": 0.03
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "失败率"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "次数"
+              },
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value_and_name",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        }
+      },
+      "pluginVersion": ""
+    },
+    {
+      "id": 3,
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 5
+      },
+      "type": "stat",
+      "title": "首发成功率",
+      "description": "首发模型自己写完的比例，不管后来有没有被兜底救回。用户停止、掉线的不计；起了兜底但首发先出字的，兜底那次不计。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "((sum (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"success\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"success\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"success\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"success\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"success\"}[$__range]) * 0)))) or (0 * sum (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) * 0))))) / sum (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) * 0)))",
+          "instant": true,
+          "range": false,
+          "refId": "A",
+          "legendFormat": "成功率"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "sum (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) * 0)))",
+          "instant": true,
+          "range": false,
+          "refId": "B",
+          "legendFormat": "次数"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "noValue": "无记录",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red"
+              },
+              {
+                "color": "yellow",
+                "value": 0.8
+              },
+              {
+                "color": "green",
+                "value": 0.9
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "成功率"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "次数"
+              },
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value_and_name",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        }
+      },
+      "pluginVersion": ""
+    },
+    {
+      "id": 4,
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 5
+      },
+      "type": "stat",
+      "title": "兜底成功率",
+      "description": "兜底真正接手的调用（出字前接手 + 出字后重写）里写完的比例。用户停止、掉线的不计；起了兜底但首发先出字的，兜底那次不计。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "((sum (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome=\"success\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome=\"success\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome=\"success\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome=\"success\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome=\"success\"}[$__range]) * 0)))) or (0 * sum (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) * 0))))) / sum (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) * 0)))",
+          "instant": true,
+          "range": false,
+          "refId": "A",
+          "legendFormat": "成功率"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "sum (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) * 0)))",
+          "instant": true,
+          "range": false,
+          "refId": "B",
+          "legendFormat": "次数"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "noValue": "无记录",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red"
+              },
+              {
+                "color": "yellow",
+                "value": 0.9
+              },
+              {
+                "color": "green",
+                "value": 0.97
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "成功率"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "次数"
+              },
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value_and_name",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        }
+      },
+      "pluginVersion": ""
+    },
+    {
+      "id": 5,
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 12,
+        "h": 7
+      },
+      "type": "table",
+      "title": "用户失败原因（模型原因）",
+      "description": "用户最终没拿到完整结果时，最后那一路是怎么失败的。没有记录 = 这段时间没有失败。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "sum by (outcome, reason) (((increase(st_creator_polish_turns_total{deployment_environment_name=\"production\", outcome!=\"success\"}[$__range] anchored) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", outcome!=\"success\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", outcome!=\"success\"}[$__range]) unless st_creator_polish_turns_total{deployment_environment_name=\"production\", outcome!=\"success\"} offset $__range) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", outcome!=\"success\"}[$__range]) * 0))) > 0",
+          "instant": true,
+          "range": false,
+          "refId": "A",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "(sum by (outcome, reason) (((increase(st_creator_polish_turns_total{deployment_environment_name=\"production\", outcome!=\"success\"}[$__range] anchored) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", outcome!=\"success\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", outcome!=\"success\"}[$__range]) unless st_creator_polish_turns_total{deployment_environment_name=\"production\", outcome!=\"success\"} offset $__range) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", outcome!=\"success\"}[$__range]) * 0))) > 0) / on () group_left () sum (((increase(st_creator_polish_turns_total{deployment_environment_name=\"production\"}[$__range] anchored) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\"}[$__range]) unless st_creator_polish_turns_total{deployment_environment_name=\"production\"} offset $__range) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\"}[$__range]) * 0)))",
+          "instant": true,
+          "range": false,
+          "refId": "B",
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "outcome": 0,
+              "reason": 1,
+              "Value #A": 2,
+              "Value #B": 3
+            },
+            "renameByName": {
+              "outcome": "失败类型",
+              "reason": "原因",
+              "Value #A": "次数",
+              "Value #B": "占全部润色"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "left",
+            "cellOptions": {
+              "type": "auto"
+            }
+          },
+          "noValue": "这段时间没有记录"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "失败类型"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "error": {
+                        "index": 0,
+                        "text": "报错"
+                      },
+                      "timeout": {
+                        "index": 1,
+                        "text": "超时"
+                      },
+                      "interrupted": {
+                        "index": 2,
+                        "text": "中断 / 截断"
+                      },
+                      "refused": {
+                        "index": 3,
+                        "text": "拒答"
+                      },
+                      "success": {
+                        "index": 4,
+                        "text": "成功"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "原因"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "content_filter": {
+                        "index": 12,
+                        "text": "内容过滤"
+                      },
+                      "delivery_failed": {
+                        "index": 15,
+                        "text": "交付写入失败"
+                      },
+                      "disconnected": {
+                        "index": 17,
+                        "text": "连接断开"
+                      },
+                      "empty": {
+                        "index": 14,
+                        "text": "空回复"
+                      },
+                      "first_token_deadline": {
+                        "index": 20,
+                        "text": "没按时出字"
+                      },
+                      "http_400": {
+                        "index": 5,
+                        "text": "400 请求被拒"
+                      },
+                      "http_401": {
+                        "index": 6,
+                        "text": "401 鉴权失败"
+                      },
+                      "http_402": {
+                        "index": 4,
+                        "text": "402 余额不足"
+                      },
+                      "http_403": {
+                        "index": 7,
+                        "text": "403 被拒绝"
+                      },
+                      "http_404": {
+                        "index": 3,
+                        "text": "404 无可用卖家 / 模型"
+                      },
+                      "http_408": {
+                        "index": 8,
+                        "text": "408 上游超时"
+                      },
+                      "http_413": {
+                        "index": 9,
+                        "text": "413 请求太大"
+                      },
+                      "http_422": {
+                        "index": 10,
+                        "text": "422 参数不合法"
+                      },
+                      "http_429": {
+                        "index": 2,
+                        "text": "429 限流"
+                      },
+                      "http_5xx": {
+                        "index": 1,
+                        "text": "上游 5xx"
+                      },
+                      "length": {
+                        "index": 13,
+                        "text": "被截断（撞长度上限）"
+                      },
+                      "network": {
+                        "index": 0,
+                        "text": "网络错误 / 无响应"
+                      },
+                      "none": {
+                        "index": 22,
+                        "text": "—"
+                      },
+                      "output_cap": {
+                        "index": 19,
+                        "text": "被截断（撞字数上限）"
+                      },
+                      "provider_error": {
+                        "index": 18,
+                        "text": "供应商报错"
+                      },
+                      "refusal_words": {
+                        "index": 21,
+                        "text": "命中拒答词池"
+                      },
+                      "stalled": {
+                        "index": 16,
+                        "text": "出字后卡住"
+                      },
+                      "stream_error": {
+                        "index": 11,
+                        "text": "流内报错（出字前）"
+                      },
+                      "total_deadline": {
+                        "index": 23,
+                        "text": "撞 180 秒总时限"
+                      },
+                      "setup_failed": {
+                        "index": 24,
+                        "text": "调模型前就失败"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "次数"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "占全部润色"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "sortBy": [
+          {
+            "desc": true,
+            "displayName": "次数"
+          }
+        ]
+      },
+      "pluginVersion": ""
+    },
+    {
+      "id": 6,
+      "gridPos": {
+        "x": 12,
+        "y": 5,
+        "w": 8,
+        "h": 7
+      },
+      "type": "table",
+      "title": "用户实际结局（前端记录）",
+      "description": "前端每次润色的最后结局。「报错」里有多少是请求直接被拒（限流等），看右边的 4xx。",
+      "datasource": {
+        "type": "loki",
+        "uid": "grafanacloud-logs"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "grafanacloud-logs"
+          },
+          "expr": "sum by (context_outcome) (count_over_time({service_name=\"st-miniapp\", kind=\"measurement\"} |= \"st_creator_polish_full\" | logfmt | app_environment=\"production\" [$__range]))",
+          "queryType": "instant",
+          "refId": "A"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "context_outcome": 0,
+              "Value #A": 1
+            },
+            "renameByName": {
+              "context_outcome": "结局",
+              "Value #A": "次数"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "left",
+            "cellOptions": {
+              "type": "auto"
+            }
+          },
+          "noValue": "这段时间没有记录"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "结局"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "complete": {
+                        "index": 0,
+                        "text": "写完"
+                      },
+                      "error": {
+                        "index": 1,
+                        "text": "报错（含掉线、限流、模型失败）"
+                      },
+                      "timeout": {
+                        "index": 2,
+                        "text": "前端等超时（多为切到后台）"
+                      },
+                      "aborted": {
+                        "index": 3,
+                        "text": "用户主动停止"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "次数"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "sortBy": [
+          {
+            "desc": true,
+            "displayName": "次数"
+          }
+        ]
+      },
+      "pluginVersion": ""
+    },
+    {
+      "id": 7,
+      "gridPos": {
+        "x": 20,
+        "y": 5,
+        "w": 4,
+        "h": 7
+      },
+      "type": "stat",
+      "title": "直接被拒（4xx）",
+      "description": "前端收到 4xx 的润色请求：上一条还没结束又点、间隔不到 5 秒会被限流；登录过期也在里面。这些不进后端口径，但算在「实际看到的」失败里。",
+      "datasource": {
+        "type": "loki",
+        "uid": "grafanacloud-logs"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "grafanacloud-logs"
+          },
+          "expr": "sum (count_over_time({service_name=\"st-miniapp\", kind=\"measurement\"} |= \"st_creator_polish_headers\" | logfmt | app_environment=\"production\" | context_status_class=\"4xx\" [$__range]))",
+          "queryType": "instant",
+          "refId": "A",
+          "legendFormat": "4xx"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "0",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        }
+      },
+      "pluginVersion": ""
+    },
+    {
+      "id": 8,
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 24,
+        "h": 6
+      },
+      "type": "table",
+      "title": "首发模型：成功率与失败构成",
+      "description": "换首发模型后新旧两行并列，可以直接比。五个比例相加 = 100%。用户停止、掉线的不计；起了兜底但首发先出字的，兜底那次不计。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "sum by (platform, model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) * 0)))",
+          "instant": true,
+          "range": false,
+          "refId": "A",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "((sum by (platform, model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"success\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"success\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"success\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"success\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"success\"}[$__range]) * 0)))) or (0 * sum by (platform, model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) * 0))))) / sum by (platform, model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) * 0)))",
+          "instant": true,
+          "range": false,
+          "refId": "B",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "((sum by (platform, model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"refused\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"refused\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"refused\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"refused\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"refused\"}[$__range]) * 0)))) or (0 * sum by (platform, model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) * 0))))) / sum by (platform, model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) * 0)))",
+          "instant": true,
+          "range": false,
+          "refId": "C",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "((sum by (platform, model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"timeout\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"timeout\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"timeout\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"timeout\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"timeout\"}[$__range]) * 0)))) or (0 * sum by (platform, model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) * 0))))) / sum by (platform, model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) * 0)))",
+          "instant": true,
+          "range": false,
+          "refId": "D",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "((sum by (platform, model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"interrupted\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"interrupted\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"interrupted\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"interrupted\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"interrupted\"}[$__range]) * 0)))) or (0 * sum by (platform, model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) * 0))))) / sum by (platform, model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) * 0)))",
+          "instant": true,
+          "range": false,
+          "refId": "E",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "((sum by (platform, model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"error\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"error\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"error\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"error\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"error\"}[$__range]) * 0)))) or (0 * sum by (platform, model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) * 0))))) / sum by (platform, model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) * 0)))",
+          "instant": true,
+          "range": false,
+          "refId": "F",
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "platform": 0,
+              "model": 1,
+              "Value #A": 2,
+              "Value #B": 3,
+              "Value #C": 4,
+              "Value #D": 5,
+              "Value #E": 6,
+              "Value #F": 7
+            },
+            "renameByName": {
+              "platform": "平台",
+              "model": "首发模型",
+              "Value #A": "次数",
+              "Value #B": "成功率",
+              "Value #C": "拒答",
+              "Value #D": "超时",
+              "Value #E": "中断 / 截断",
+              "Value #F": "报错"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "left",
+            "cellOptions": {
+              "type": "auto"
+            }
+          },
+          "noValue": "这段时间没有记录"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "平台"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "次数"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "成功率"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 100
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "red"
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 0.8
+                    },
+                    {
+                      "color": "green",
+                      "value": 0.9
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "拒答"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green"
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 0.05
+                    },
+                    {
+                      "color": "red",
+                      "value": 0.15
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "超时"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green"
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 0.05
+                    },
+                    {
+                      "color": "red",
+                      "value": 0.15
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "中断 / 截断"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green"
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 0.05
+                    },
+                    {
+                      "color": "red",
+                      "value": 0.15
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "报错"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green"
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 0.05
+                    },
+                    {
+                      "color": "red",
+                      "value": 0.15
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "sortBy": [
+          {
+            "desc": true,
+            "displayName": "次数"
+          }
+        ]
+      },
+      "pluginVersion": ""
+    },
+    {
+      "id": 9,
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 12,
+        "h": 8
+      },
+      "type": "table",
+      "title": "首发失败原因",
+      "description": "占比 = 次数 ÷ 首发总次数。拒答命中了哪个词、开头写了什么，查 Railway 日志 creator.polish.finished 的 primaryRefusalKeyword / primaryRefusalOpening。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "sum by (outcome, reason) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome!=\"success\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome!=\"success\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome!=\"success\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome!=\"success\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome!=\"success\"}[$__range]) * 0))) > 0",
+          "instant": true,
+          "range": false,
+          "refId": "A",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "(sum by (outcome, reason) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome!=\"success\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome!=\"success\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome!=\"success\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome!=\"success\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome!=\"success\"}[$__range]) * 0))) > 0) / on () group_left () sum (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[$__range]) * 0)))",
+          "instant": true,
+          "range": false,
+          "refId": "B",
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "outcome": 0,
+              "reason": 1,
+              "Value #A": 2,
+              "Value #B": 3
+            },
+            "renameByName": {
+              "outcome": "失败类型",
+              "reason": "原因",
+              "Value #A": "次数",
+              "Value #B": "占首发次数"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "left",
+            "cellOptions": {
+              "type": "auto"
+            }
+          },
+          "noValue": "这段时间没有记录"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "失败类型"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "error": {
+                        "index": 0,
+                        "text": "报错"
+                      },
+                      "timeout": {
+                        "index": 1,
+                        "text": "超时"
+                      },
+                      "interrupted": {
+                        "index": 2,
+                        "text": "中断 / 截断"
+                      },
+                      "refused": {
+                        "index": 3,
+                        "text": "拒答"
+                      },
+                      "success": {
+                        "index": 4,
+                        "text": "成功"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "原因"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "content_filter": {
+                        "index": 12,
+                        "text": "内容过滤"
+                      },
+                      "delivery_failed": {
+                        "index": 15,
+                        "text": "交付写入失败"
+                      },
+                      "disconnected": {
+                        "index": 17,
+                        "text": "连接断开"
+                      },
+                      "empty": {
+                        "index": 14,
+                        "text": "空回复"
+                      },
+                      "first_token_deadline": {
+                        "index": 20,
+                        "text": "没按时出字"
+                      },
+                      "http_400": {
+                        "index": 5,
+                        "text": "400 请求被拒"
+                      },
+                      "http_401": {
+                        "index": 6,
+                        "text": "401 鉴权失败"
+                      },
+                      "http_402": {
+                        "index": 4,
+                        "text": "402 余额不足"
+                      },
+                      "http_403": {
+                        "index": 7,
+                        "text": "403 被拒绝"
+                      },
+                      "http_404": {
+                        "index": 3,
+                        "text": "404 无可用卖家 / 模型"
+                      },
+                      "http_408": {
+                        "index": 8,
+                        "text": "408 上游超时"
+                      },
+                      "http_413": {
+                        "index": 9,
+                        "text": "413 请求太大"
+                      },
+                      "http_422": {
+                        "index": 10,
+                        "text": "422 参数不合法"
+                      },
+                      "http_429": {
+                        "index": 2,
+                        "text": "429 限流"
+                      },
+                      "http_5xx": {
+                        "index": 1,
+                        "text": "上游 5xx"
+                      },
+                      "length": {
+                        "index": 13,
+                        "text": "被截断（撞长度上限）"
+                      },
+                      "network": {
+                        "index": 0,
+                        "text": "网络错误 / 无响应"
+                      },
+                      "none": {
+                        "index": 22,
+                        "text": "—"
+                      },
+                      "output_cap": {
+                        "index": 19,
+                        "text": "被截断（撞字数上限）"
+                      },
+                      "provider_error": {
+                        "index": 18,
+                        "text": "供应商报错"
+                      },
+                      "refusal_words": {
+                        "index": 21,
+                        "text": "命中拒答词池"
+                      },
+                      "stalled": {
+                        "index": 16,
+                        "text": "出字后卡住"
+                      },
+                      "stream_error": {
+                        "index": 11,
+                        "text": "流内报错（出字前）"
+                      },
+                      "total_deadline": {
+                        "index": 23,
+                        "text": "撞 180 秒总时限"
+                      },
+                      "setup_failed": {
+                        "index": 24,
+                        "text": "调模型前就失败"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "次数"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "占首发次数"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "sortBy": [
+          {
+            "desc": true,
+            "displayName": "次数"
+          }
+        ]
+      },
+      "pluginVersion": ""
+    },
+    {
+      "id": 10,
+      "gridPos": {
+        "x": 12,
+        "y": 18,
+        "w": 12,
+        "h": 8
+      },
+      "type": "table",
+      "title": "兜底失败原因",
+      "description": "占比 = 次数 ÷ 兜底总次数。没有记录 = 这段时间兜底没失败过。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "sum by (outcome, reason) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome!=\"success\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome!=\"success\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome!=\"success\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome!=\"success\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome!=\"success\"}[$__range]) * 0))) > 0",
+          "instant": true,
+          "range": false,
+          "refId": "A",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "(sum by (outcome, reason) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome!=\"success\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome!=\"success\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome!=\"success\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome!=\"success\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome!=\"success\"}[$__range]) * 0))) > 0) / on () group_left () sum (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) * 0)))",
+          "instant": true,
+          "range": false,
+          "refId": "B",
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "outcome": 0,
+              "reason": 1,
+              "Value #A": 2,
+              "Value #B": 3
+            },
+            "renameByName": {
+              "outcome": "失败类型",
+              "reason": "原因",
+              "Value #A": "次数",
+              "Value #B": "占兜底次数"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "left",
+            "cellOptions": {
+              "type": "auto"
+            }
+          },
+          "noValue": "这段时间没有记录"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "失败类型"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "error": {
+                        "index": 0,
+                        "text": "报错"
+                      },
+                      "timeout": {
+                        "index": 1,
+                        "text": "超时"
+                      },
+                      "interrupted": {
+                        "index": 2,
+                        "text": "中断 / 截断"
+                      },
+                      "refused": {
+                        "index": 3,
+                        "text": "拒答"
+                      },
+                      "success": {
+                        "index": 4,
+                        "text": "成功"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "原因"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "content_filter": {
+                        "index": 12,
+                        "text": "内容过滤"
+                      },
+                      "delivery_failed": {
+                        "index": 15,
+                        "text": "交付写入失败"
+                      },
+                      "disconnected": {
+                        "index": 17,
+                        "text": "连接断开"
+                      },
+                      "empty": {
+                        "index": 14,
+                        "text": "空回复"
+                      },
+                      "first_token_deadline": {
+                        "index": 20,
+                        "text": "没按时出字"
+                      },
+                      "http_400": {
+                        "index": 5,
+                        "text": "400 请求被拒"
+                      },
+                      "http_401": {
+                        "index": 6,
+                        "text": "401 鉴权失败"
+                      },
+                      "http_402": {
+                        "index": 4,
+                        "text": "402 余额不足"
+                      },
+                      "http_403": {
+                        "index": 7,
+                        "text": "403 被拒绝"
+                      },
+                      "http_404": {
+                        "index": 3,
+                        "text": "404 无可用卖家 / 模型"
+                      },
+                      "http_408": {
+                        "index": 8,
+                        "text": "408 上游超时"
+                      },
+                      "http_413": {
+                        "index": 9,
+                        "text": "413 请求太大"
+                      },
+                      "http_422": {
+                        "index": 10,
+                        "text": "422 参数不合法"
+                      },
+                      "http_429": {
+                        "index": 2,
+                        "text": "429 限流"
+                      },
+                      "http_5xx": {
+                        "index": 1,
+                        "text": "上游 5xx"
+                      },
+                      "length": {
+                        "index": 13,
+                        "text": "被截断（撞长度上限）"
+                      },
+                      "network": {
+                        "index": 0,
+                        "text": "网络错误 / 无响应"
+                      },
+                      "none": {
+                        "index": 22,
+                        "text": "—"
+                      },
+                      "output_cap": {
+                        "index": 19,
+                        "text": "被截断（撞字数上限）"
+                      },
+                      "provider_error": {
+                        "index": 18,
+                        "text": "供应商报错"
+                      },
+                      "refusal_words": {
+                        "index": 21,
+                        "text": "命中拒答词池"
+                      },
+                      "stalled": {
+                        "index": 16,
+                        "text": "出字后卡住"
+                      },
+                      "stream_error": {
+                        "index": 11,
+                        "text": "流内报错（出字前）"
+                      },
+                      "total_deadline": {
+                        "index": 23,
+                        "text": "撞 180 秒总时限"
+                      },
+                      "setup_failed": {
+                        "index": 24,
+                        "text": "调模型前就失败"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "次数"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "占兜底次数"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "sortBy": [
+          {
+            "desc": true,
+            "displayName": "次数"
+          }
+        ]
+      },
+      "pluginVersion": ""
+    },
+    {
+      "id": 11,
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 24,
+        "h": 7
+      },
+      "type": "table",
+      "title": "兜底模型：成功率与失败构成（按接手方式和启动原因）",
+      "description": "出字前接手 = 首发没出字、报错或拒答；出字后重写 = 首发写到一半断了，清空后由兜底从头写。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "sum by (role, trigger, platform, model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) * 0)))",
+          "instant": true,
+          "range": false,
+          "refId": "A",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "((sum by (role, trigger, platform, model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome=\"success\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome=\"success\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome=\"success\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome=\"success\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome=\"success\"}[$__range]) * 0)))) or (0 * sum by (role, trigger, platform, model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) * 0))))) / sum by (role, trigger, platform, model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) * 0)))",
+          "instant": true,
+          "range": false,
+          "refId": "B",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "((sum by (role, trigger, platform, model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome=\"refused\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome=\"refused\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome=\"refused\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome=\"refused\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome=\"refused\"}[$__range]) * 0)))) or (0 * sum by (role, trigger, platform, model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) * 0))))) / sum by (role, trigger, platform, model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) * 0)))",
+          "instant": true,
+          "range": false,
+          "refId": "C",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "((sum by (role, trigger, platform, model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome=\"timeout\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome=\"timeout\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome=\"timeout\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome=\"timeout\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome=\"timeout\"}[$__range]) * 0)))) or (0 * sum by (role, trigger, platform, model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) * 0))))) / sum by (role, trigger, platform, model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) * 0)))",
+          "instant": true,
+          "range": false,
+          "refId": "D",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "((sum by (role, trigger, platform, model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome=\"interrupted\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome=\"interrupted\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome=\"interrupted\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome=\"interrupted\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome=\"interrupted\"}[$__range]) * 0)))) or (0 * sum by (role, trigger, platform, model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) * 0))))) / sum by (role, trigger, platform, model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) * 0)))",
+          "instant": true,
+          "range": false,
+          "refId": "E",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "((sum by (role, trigger, platform, model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome=\"error\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome=\"error\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome=\"error\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome=\"error\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\", outcome=\"error\"}[$__range]) * 0)))) or (0 * sum by (role, trigger, platform, model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) * 0))))) / sum by (role, trigger, platform, model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=~\"fallback|rewrite\"}[$__range]) * 0)))",
+          "instant": true,
+          "range": false,
+          "refId": "F",
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "role": 0,
+              "trigger": 1,
+              "platform": 2,
+              "model": 3,
+              "Value #A": 4,
+              "Value #B": 5,
+              "Value #C": 6,
+              "Value #D": 7,
+              "Value #E": 8,
+              "Value #F": 9
+            },
+            "renameByName": {
+              "role": "接手方式",
+              "trigger": "启动原因",
+              "platform": "平台",
+              "model": "兜底模型",
+              "Value #A": "次数",
+              "Value #B": "成功率",
+              "Value #C": "拒答",
+              "Value #D": "超时",
+              "Value #E": "中断 / 截断",
+              "Value #F": "报错"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "left",
+            "cellOptions": {
+              "type": "auto"
+            }
+          },
+          "noValue": "这段时间没有记录"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "接手方式"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "fallback": {
+                        "index": 0,
+                        "text": "出字前接手"
+                      },
+                      "rewrite": {
+                        "index": 1,
+                        "text": "出字后重写"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "启动原因"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "refused": {
+                        "index": 0,
+                        "text": "首发拒答"
+                      },
+                      "timeout": {
+                        "index": 1,
+                        "text": "首发超时"
+                      },
+                      "interrupted": {
+                        "index": 2,
+                        "text": "首发中断"
+                      },
+                      "error": {
+                        "index": 3,
+                        "text": "首发报错"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "平台"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "次数"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "成功率"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 100
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "red"
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 0.8
+                    },
+                    {
+                      "color": "green",
+                      "value": 0.9
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "拒答"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green"
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 0.05
+                    },
+                    {
+                      "color": "red",
+                      "value": 0.15
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "超时"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green"
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 0.05
+                    },
+                    {
+                      "color": "red",
+                      "value": 0.15
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "中断 / 截断"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green"
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 0.05
+                    },
+                    {
+                      "color": "red",
+                      "value": 0.15
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "报错"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green"
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 0.05
+                    },
+                    {
+                      "color": "red",
+                      "value": 0.15
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "sortBy": [
+          {
+            "desc": true,
+            "displayName": "次数"
+          }
+        ]
+      },
+      "pluginVersion": ""
+    },
+    {
+      "id": 12,
+      "gridPos": {
+        "x": 0,
+        "y": 33,
+        "w": 12,
+        "h": 8
+      },
+      "type": "timeseries",
+      "title": "首发失败率走势（近 24 小时滚动，按类型叠加）",
+      "description": "每个点是往前 24 小时的比例。每天只有一两百次，按小时看会跳得厉害。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "interval": "1h",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "((sum (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"refused\"}[24h] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"refused\"}[24h]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"refused\"}[24h]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"refused\"} offset 24h) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"refused\"}[24h]) * 0)))) or (0 * sum (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[24h] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[24h]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[24h]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"} offset 24h) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[24h]) * 0))))) / sum (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[24h] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[24h]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[24h]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"} offset 24h) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[24h]) * 0)))",
+          "instant": false,
+          "range": true,
+          "refId": "A",
+          "legendFormat": "拒答"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "((sum (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"timeout\"}[24h] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"timeout\"}[24h]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"timeout\"}[24h]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"timeout\"} offset 24h) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"timeout\"}[24h]) * 0)))) or (0 * sum (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[24h] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[24h]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[24h]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"} offset 24h) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[24h]) * 0))))) / sum (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[24h] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[24h]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[24h]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"} offset 24h) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[24h]) * 0)))",
+          "instant": false,
+          "range": true,
+          "refId": "B",
+          "legendFormat": "超时"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "((sum (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"interrupted\"}[24h] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"interrupted\"}[24h]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"interrupted\"}[24h]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"interrupted\"} offset 24h) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"interrupted\"}[24h]) * 0)))) or (0 * sum (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[24h] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[24h]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[24h]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"} offset 24h) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[24h]) * 0))))) / sum (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[24h] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[24h]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[24h]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"} offset 24h) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[24h]) * 0)))",
+          "instant": false,
+          "range": true,
+          "refId": "C",
+          "legendFormat": "中断 / 截断"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "((sum (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"error\"}[24h] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"error\"}[24h]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"error\"}[24h]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"error\"} offset 24h) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\", outcome=\"error\"}[24h]) * 0)))) or (0 * sum (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[24h] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[24h]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[24h]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"} offset 24h) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[24h]) * 0))))) / sum (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[24h] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[24h]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[24h]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"} offset 24h) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", role=\"primary\"}[24h]) * 0)))",
+          "instant": false,
+          "range": true,
+          "refId": "D",
+          "legendFormat": "报错"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 25,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "拒答"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "超时"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "中断 / 截断"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "报错"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "实际看到的"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "模型原因"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "pluginVersion": ""
+    },
+    {
+      "id": 13,
+      "gridPos": {
+        "x": 12,
+        "y": 33,
+        "w": 12,
+        "h": 8
+      },
+      "type": "timeseries",
+      "title": "用户失败率走势（近 24 小时滚动）",
+      "description": "每个点是往前 24 小时的比例。每天只有一两百次，按小时看会跳得厉害。",
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Mixed --"
+      },
+      "interval": "1h",
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "grafanacloud-logs"
+          },
+          "expr": "(sum (count_over_time({service_name=\"st-miniapp\", kind=\"measurement\"} |= \"st_creator_polish_full\" | logfmt | app_environment=\"production\" | context_outcome=~`error|timeout` [24h])) or (sum (count_over_time({service_name=\"st-miniapp\", kind=\"measurement\"} |= \"st_creator_polish_full\" | logfmt | app_environment=\"production\" | context_outcome!=\"aborted\" [24h])) * 0)) / sum (count_over_time({service_name=\"st-miniapp\", kind=\"measurement\"} |= \"st_creator_polish_full\" | logfmt | app_environment=\"production\" | context_outcome!=\"aborted\" [24h]))",
+          "queryType": "range",
+          "refId": "A",
+          "legendFormat": "实际看到的"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          },
+          "expr": "((sum (((increase(st_creator_polish_turns_total{deployment_environment_name=\"production\", outcome!=\"success\"}[24h] anchored) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", outcome!=\"success\"}[24h]) * 0) + ((first_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", outcome!=\"success\"}[24h]) unless st_creator_polish_turns_total{deployment_environment_name=\"production\", outcome!=\"success\"} offset 24h) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", outcome!=\"success\"}[24h]) * 0)))) or (0 * sum (((increase(st_creator_polish_turns_total{deployment_environment_name=\"production\"}[24h] anchored) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\"}[24h]) * 0) + ((first_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\"}[24h]) unless st_creator_polish_turns_total{deployment_environment_name=\"production\"} offset 24h) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\"}[24h]) * 0))))) / sum (((increase(st_creator_polish_turns_total{deployment_environment_name=\"production\"}[24h] anchored) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\"}[24h]) * 0) + ((first_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\"}[24h]) unless st_creator_polish_turns_total{deployment_environment_name=\"production\"} offset 24h) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\"}[24h]) * 0)))",
+          "instant": false,
+          "range": true,
+          "refId": "B",
+          "legendFormat": "模型原因"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "拒答"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "超时"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "中断 / 截断"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "报错"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "实际看到的"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "模型原因"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "pluginVersion": ""
+    },
+    {
+      "id": 14,
+      "gridPos": {
+        "x": 0,
+        "y": 41,
+        "w": 24,
+        "h": 9
+      },
+      "type": "text",
+      "title": "口径说明",
+      "options": {
+        "mode": "markdown",
+        "content": "- **两个用户失败率为什么不一样**：后端分不清「用户主动停止」和「用户掉线」，两种都不计；被限流的请求也没进润色。所以「模型原因」偏低，「实际看到的」才包含全部。两者差得多，说明问题在网络或限流，不在模型。\n- **失败类型**：拒答 = 正文开头命中运营词池，或供应商内容过滤；超时 = 首发 8 秒内没出字、由兜底接手（兜底是 15 秒）；中断 / 截断 = 出字后卡住、断开或撞长度上限没写完；报错 = 出字前上游就失败。\n- **看不到的**：词池没识别出来的拒答会算成成功；词池误判的会算成拒答（看 Railway 日志里记的开头核对）。\n- **拒答率容易被个别用户拉高**：12-10 到 12-15 的 162 次拒答里，两个用户占 134 次。看板不分用户，数字突然变化时先到日志里按用户看。\n- **基线**（12-10 22:58 到 12-15 20:15，首发 Surplus glm-5.3，由后端日志重算）：首发成功 74.4%，拒答 20.6%，超时 4.3%，中断 0.6%；兜底成功 99.4%；用户失败率实际看到的 2.7%、模型原因 0.1%。12-15 晚首发换成 OpenRouter x-ai/grok-4.20。\n- 后端指标从本功能上线起才有，之前为空；前端数据早就有。实现：`packages/backend/src/features/generation/tasks/creator-polish-outcome.ts`。"
+      },
+      "pluginVersion": ""
+    }
+  ]
+}
