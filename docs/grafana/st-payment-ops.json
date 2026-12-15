@@ -75,16 +75,16 @@
       "gridPos": { "h": 4, "w": 24, "x": 0, "y": 0 },
       "options": {
         "mode": "markdown",
-        "content": "**聚焦失败与 pending。** 提交次数 = 时间范围内按 `created_at` 建单总数（含 completed/expired/creating）。pending / 失败按**当前状态**统计（按建单日分组时，历史日的 pending 会随完结变少）。\n\n**耗时：** 本地预占单 = `order_creation.duration_ms`（新写入）；建单网关 = `gateway_create_ms`；支付完成 = `pay_latency_ms`（`paid_at−created_at`，仅 completed）；pending 滞留 = `now−created_at`。\n\n**联系方式：** `origin_surface` 是注册来源端（跨端登录不覆盖）；`tg_id` / `email` 仅供运维分析与回访，勿外传。"
+        "content": "**提交次数** = 时间窗内按 `created_at` 的建单行数（每单一计，不是把各终态再加总）。**支付成功** = `completed`；**正常失败** = `failed` + `expired`。恒等式：`支付成功 + 正常失败 + pending + creating = 提交次数`（无在途单时即 成功 + 正常失败 = 提交）。\n\n状态按订单**当前** `status` 统计；按建单日分组时，历史日的 pending 会随完结变少。\n\n**耗时：** 本地预占单 = `order_creation.duration_ms`；建单网关 = `gateway_create_ms`；支付完成 = `pay_latency_ms`（仅 completed）；pending 滞留 = `now−created_at`。\n\n**联系方式：** `origin_surface` 为注册来源端；`tg_id` / `email` 仅供运维回访，勿外传。"
       }
     },
     {
       "id": 10,
       "type": "stat",
       "title": "失败用户数",
-      "description": "时间范围内建单且当前 status=failed 的去重用户",
+      "description": "时间范围内建单且当前 status 为 failed/expired 的去重用户",
       "datasource": { "type": "grafana-postgresql-datasource", "uid": "fg1oltvmm56v4b" },
-      "gridPos": { "h": 4, "w": 4, "x": 0, "y": 4 },
+      "gridPos": { "h": 4, "w": 3, "x": 0, "y": 4 },
       "fieldConfig": {
         "defaults": {
           "unit": "none",
@@ -106,16 +106,17 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT count(DISTINCT user_id) AS \"失败用户\"\nFROM analytics.payment_order_ops\nWHERE $__timeFilter(created_at)\n  AND status = 'failed'\n  AND coalesce(origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND payment_type IN (${payment_type:sqlstring})"
+          "rawSql": "SELECT count(DISTINCT user_id) AS \"失败用户\"\nFROM analytics.payment_order_ops\nWHERE $__timeFilter(created_at)\n  AND status IN ('failed', 'expired')\n  AND coalesce(origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND payment_type IN (${payment_type:sqlstring})"
         }
       ]
     },
     {
       "id": 11,
       "type": "stat",
-      "title": "失败订单数",
+      "title": "正常失败订单数",
+      "description": "failed + expired；与支付成功、pending、creating 相加应等于提交次数",
       "datasource": { "type": "grafana-postgresql-datasource", "uid": "fg1oltvmm56v4b" },
-      "gridPos": { "h": 4, "w": 4, "x": 4, "y": 4 },
+      "gridPos": { "h": 4, "w": 3, "x": 3, "y": 4 },
       "fieldConfig": {
         "defaults": {
           "unit": "none",
@@ -136,7 +137,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT count(*) AS \"失败订单\"\nFROM analytics.payment_order_ops\nWHERE $__timeFilter(created_at)\n  AND status = 'failed'\n  AND coalesce(origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND payment_type IN (${payment_type:sqlstring})"
+          "rawSql": "SELECT count(*) AS \"正常失败\"\nFROM analytics.payment_order_ops\nWHERE $__timeFilter(created_at)\n  AND status IN ('failed', 'expired')\n  AND coalesce(origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND payment_type IN (${payment_type:sqlstring})"
         }
       ]
     },
@@ -146,7 +147,7 @@
       "title": "pending 订单数",
       "description": "时间范围内建单且当前仍为 pending",
       "datasource": { "type": "grafana-postgresql-datasource", "uid": "fg1oltvmm56v4b" },
-      "gridPos": { "h": 4, "w": 4, "x": 8, "y": 4 },
+      "gridPos": { "h": 4, "w": 3, "x": 6, "y": 4 },
       "fieldConfig": {
         "defaults": {
           "unit": "none",
@@ -172,10 +173,41 @@
       ]
     },
     {
+      "id": 16,
+      "type": "stat",
+      "title": "支付成功订单数",
+      "description": "status=completed；与正常失败、pending、creating 相加应等于提交次数",
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "fg1oltvmm56v4b" },
+      "gridPos": { "h": 4, "w": 3, "x": 9, "y": 4 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "color": { "mode": "fixed", "fixedColor": "green" }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "grafana-postgresql-datasource", "uid": "fg1oltvmm56v4b" },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) AS \"支付成功\"\nFROM analytics.payment_order_ops\nWHERE $__timeFilter(created_at)\n  AND status = 'completed'\n  AND coalesce(origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND payment_type IN (${payment_type:sqlstring})"
+        }
+      ]
+    },
+    {
       "id": 13,
       "type": "stat",
       "title": "提交次数",
-      "description": "时间范围内建单总数（各终态都算一次提交）",
+      "description": "时间窗内用户建单次数（每单一计，不按终态再叠加）",
       "datasource": { "type": "grafana-postgresql-datasource", "uid": "fg1oltvmm56v4b" },
       "gridPos": { "h": 4, "w": 4, "x": 12, "y": 4 },
       "fieldConfig": {
@@ -266,8 +298,8 @@
     {
       "id": 20,
       "type": "timeseries",
-      "title": "每日提交 / pending / 失败（按建单北京日）",
-      "description": "pending、失败按订单当前状态归到建单日；历史日的 pending 会随完结下降",
+      "title": "每日提交 / 成功 / 正常失败 / pending（按建单北京日）",
+      "description": "提交=当日建单总数；成功/正常失败/pending 为当前状态拆分，相加应等于提交（另含极少 creating）",
       "datasource": { "type": "grafana-postgresql-datasource", "uid": "fg1oltvmm56v4b" },
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
       "fieldConfig": {
@@ -277,7 +309,8 @@
             "drawStyle": "line",
             "lineWidth": 2,
             "fillOpacity": 10,
-            "showPoints": "never"
+            "showPoints": "never",
+            "stacking": { "mode": "none", "group": "A" }
           }
         },
         "overrides": []
@@ -293,7 +326,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT\n  day_cn::timestamp AT TIME ZONE 'Asia/Shanghai' AS time,\n  count(*) AS \"提交\",\n  count(*) FILTER (WHERE status = 'pending') AS \"pending\",\n  count(*) FILTER (WHERE status = 'failed') AS \"失败\",\n  count(DISTINCT user_id) FILTER (WHERE status = 'failed') AS \"失败用户\"\nFROM analytics.payment_order_ops\nWHERE $__timeFilter(created_at)\n  AND coalesce(origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND payment_type IN (${payment_type:sqlstring})\nGROUP BY day_cn\nORDER BY 1"
+          "rawSql": "SELECT\n  day_cn::timestamp AT TIME ZONE 'Asia/Shanghai' AS time,\n  count(*) AS \"提交\",\n  count(*) FILTER (WHERE status = 'completed') AS \"支付成功\",\n  count(*) FILTER (WHERE status IN ('failed', 'expired')) AS \"正常失败\",\n  count(*) FILTER (WHERE status = 'pending') AS \"pending\",\n  count(DISTINCT user_id) FILTER (WHERE status IN ('failed', 'expired')) AS \"失败用户\"\nFROM analytics.payment_order_ops\nWHERE $__timeFilter(created_at)\n  AND coalesce(origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND payment_type IN (${payment_type:sqlstring})\nGROUP BY day_cn\nORDER BY 1"
         }
       ]
     },
@@ -329,8 +362,8 @@
     {
       "id": 30,
       "type": "table",
-      "title": "失败 / pending 订单明细（联系方式 + 耗时）",
-      "description": "按建单时间倒序；pending 滞留分钟 = now−created_at",
+      "title": "正常失败 / pending 订单明细（联系方式 + 耗时）",
+      "description": "含 failed / expired / pending；按建单时间倒序；pending 滞留分钟 = now−created_at",
       "datasource": { "type": "grafana-postgresql-datasource", "uid": "fg1oltvmm56v4b" },
       "gridPos": { "h": 12, "w": 24, "x": 0, "y": 16 },
       "fieldConfig": {
@@ -362,7 +395,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT\n  created_at AS \"建单时间\",\n  status AS \"状态\",\n  coalesce(origin_surface, 'unknown') AS \"来源端\",\n  tg_id AS \"TG ID\",\n  email AS \"邮箱\",\n  CASE payment_type WHEN 'alipay' THEN '支付宝' WHEN 'wxpay' THEN '微信' ELSE payment_type END AS \"渠道\",\n  CASE product_type WHEN 'vip' THEN 'VIP' ELSE '星尘' END AS \"商品\",\n  amount_yuan AS \"金额¥\",\n  order_id AS \"订单号\",\n  gateway_create_ms AS \"建单网关ms\",\n  gateway_create_outcome AS \"网关结果\",\n  gateway_create_error_class AS \"错误类\",\n  CASE WHEN status = 'pending'\n    THEN round(extract(epoch FROM (now() - created_at)) / 60.0, 1)\n    ELSE NULL\n  END AS \"pending滞留分钟\",\n  pay_latency_ms AS \"支付完成ms\",\n  display_name AS \"昵称\"\nFROM analytics.payment_order_ops\nWHERE $__timeFilter(created_at)\n  AND status IN ('failed', 'pending')\n  AND coalesce(origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND payment_type IN (${payment_type:sqlstring})\nORDER BY created_at DESC\nLIMIT 500"
+          "rawSql": "SELECT\n  created_at AS \"建单时间\",\n  status AS \"状态\",\n  coalesce(origin_surface, 'unknown') AS \"来源端\",\n  tg_id AS \"TG ID\",\n  email AS \"邮箱\",\n  CASE payment_type WHEN 'alipay' THEN '支付宝' WHEN 'wxpay' THEN '微信' ELSE payment_type END AS \"渠道\",\n  CASE product_type WHEN 'vip' THEN 'VIP' ELSE '星尘' END AS \"商品\",\n  amount_yuan AS \"金额¥\",\n  order_id AS \"订单号\",\n  gateway_create_ms AS \"建单网关ms\",\n  gateway_create_outcome AS \"网关结果\",\n  gateway_create_error_class AS \"错误类\",\n  CASE WHEN status = 'pending'\n    THEN round(extract(epoch FROM (now() - created_at)) / 60.0, 1)\n    ELSE NULL\n  END AS \"pending滞留分钟\",\n  pay_latency_ms AS \"支付完成ms\",\n  display_name AS \"昵称\"\nFROM analytics.payment_order_ops\nWHERE $__timeFilter(created_at)\n  AND status IN ('failed', 'expired', 'pending')\n  AND coalesce(origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND payment_type IN (${payment_type:sqlstring})\nORDER BY created_at DESC\nLIMIT 500"
         }
       ]
     },
