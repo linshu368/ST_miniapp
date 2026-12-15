@@ -28,6 +28,11 @@ import {
   editCreatorStatusBar,
   generateCreatorStatusBar,
 } from '../features/generation/tasks/creator-status-bar.js';
+import {
+  recordStatusBarOutcome,
+  statusBarAttemptLogFields,
+  type StatusBarAiTrace,
+} from '../features/generation/tasks/creator-status-bar-outcome.js';
 import { acquireStatusBarAi } from '../features/generation/tasks/status-bar-ai-gate.js';
 
 const OPTIONS = { preHandler: [requireProductAuth], bodyLimit: 4 * 1024 * 1024 };
@@ -39,7 +44,11 @@ function register<S extends ZodTypeAny>(
   app: FastifyInstance,
   mode: 'generate' | 'describe' | 'complete' | 'edit',
   schema: S,
-  run: (body: z.infer<S>, signal: AbortSignal) => Promise<{ data: unknown; itemCount: number }>
+  run: (
+    body: z.infer<S>,
+    signal: AbortSignal,
+    trace: StatusBarAiTrace
+  ) => Promise<{ data: unknown; itemCount: number }>
 ) {
   app.post(
     `/api/creator/status-bar/${mode}`,
@@ -58,8 +67,16 @@ function register<S extends ZodTypeAny>(
       const onClose = () => abort.abort();
       request.raw.on('close', onClose);
       const started = Date.now();
+      const trace: StatusBarAiTrace = [];
+      const record = (succeeded: boolean) =>
+        recordStatusBarOutcome(trace, {
+          succeeded,
+          cancelled: abort.signal.aborted,
+          durationMs: Date.now() - started,
+        });
       try {
-        const result = await run(parsed.data, abort.signal);
+        const result = await run(parsed.data, abort.signal, trace);
+        record(true);
         log.biz.info(
           {
             event: 'creator_status_bar.ai.finished',
@@ -67,11 +84,13 @@ function register<S extends ZodTypeAny>(
             itemCount: result.itemCount,
             durationMs: Date.now() - started,
             outcome: 'succeeded',
+            ...statusBarAttemptLogFields(trace),
           },
           '状态栏 AI 完成'
         );
         return reply.send(ok(result.data));
       } catch (err) {
+        record(false);
         const known = err instanceof CreatorStatusBarError;
         log.biz.warn(
           {
@@ -80,6 +99,7 @@ function register<S extends ZodTypeAny>(
             durationMs: Date.now() - started,
             outcome: 'failed',
             code: known ? err.code : 'unexpected',
+            ...statusBarAttemptLogFields(trace),
             err,
           },
           '状态栏 AI 失败'
@@ -98,24 +118,28 @@ function register<S extends ZodTypeAny>(
 }
 
 export default async function creatorStatusBarRoutes(app: FastifyInstance) {
-  register(app, 'generate', CreatorStatusBarGenerateRequestSchema, async (body, signal) => {
+  register(app, 'generate', CreatorStatusBarGenerateRequestSchema, async (body, signal, trace) => {
     const result = await generateCreatorStatusBar(body.draft, signal, {
       direction: body.direction,
+      trace,
     });
     return { data: result, itemCount: countItems(result.template) };
   });
-  register(app, 'describe', CreatorStatusBarDescribeRequestSchema, async (body, signal) => {
+  register(app, 'describe', CreatorStatusBarDescribeRequestSchema, async (body, signal, trace) => {
     const desc = await describeCreatorStatusBarItem(body.draft, body.item, signal, {
       template: body.template,
+      trace,
     });
     return { data: { desc }, itemCount: 1 };
   });
-  register(app, 'complete', CreatorStatusBarCompleteRequestSchema, async (body, signal) => {
-    const template = await completeCreatorStatusBar(body.draft, body.template, signal);
+  register(app, 'complete', CreatorStatusBarCompleteRequestSchema, async (body, signal, trace) => {
+    const template = await completeCreatorStatusBar(body.draft, body.template, signal, trace);
     return { data: { template }, itemCount: countItems(template) };
   });
-  register(app, 'edit', CreatorStatusBarEditRequestSchema, async (body, signal) => {
-    const result = await editCreatorStatusBar(body.draft, body.template, body.instruction, signal);
+  register(app, 'edit', CreatorStatusBarEditRequestSchema, async (body, signal, trace) => {
+    const result = await editCreatorStatusBar(body.draft, body.template, body.instruction, signal, {
+      trace,
+    });
     return { data: result, itemCount: countItems(result.template) };
   });
 }

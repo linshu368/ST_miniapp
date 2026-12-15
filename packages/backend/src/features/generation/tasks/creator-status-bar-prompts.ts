@@ -16,6 +16,7 @@ import {
   type StatusBarTemplate,
 } from '@miniapp/shared';
 import { observation } from '../../../platform/observability/runtime.js';
+import type { StatusBarAiTrace } from './creator-status-bar-outcome.js';
 import { fetchRuntimeConfigEntryStrict } from '../../../platform/runtime-config.js';
 
 /** 默认系统提示词单一真源在 shared；运营发布版本优先级高于此默认值。 */
@@ -97,6 +98,8 @@ export interface StatusBarAiContext {
   persona?: string;
   /** 玩家给这张卡加的补充设定 */
   notes?: string;
+  /** 传了就把每次调模型的结局记进来（监控用） */
+  trace?: StatusBarAiTrace;
 }
 
 function material(draft: CharacterDraft, context: StatusBarAiContext = {}): string {

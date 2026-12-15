@@ -2,11 +2,9 @@ import type { CreatorPolishEvent, CreatorPolishRequest } from '@miniapp/shared';
 import { forwardToUpstream, resolveProviderUpstream } from '../upstream.js';
 import {
   buildPolishMessages,
-  MODEL_ID,
-  POLISH_FALLBACK_MODEL_ID,
+  POLISH_MODELS,
   resolveCreatorPolishSystemPrompt,
 } from './creator-polish-prompts.js';
-import type { PolishModels } from './creator-polish-outcome.js';
 import { resolveCreatorPresets } from '../../creator/preset-catalog.js';
 import { readChatRecoveryConfig } from '../chat-recovery-config.js';
 import {
@@ -15,12 +13,6 @@ import {
   type PolishRaceResult,
   type PolishRole,
 } from './creator-polish-race.js';
-
-/** 首发与兜底的平台和模型：派发和指标都从这里取，换平台只改这一处 */
-export const POLISH_MODELS: PolishModels = {
-  primary: { provider: 'openrouter', model: MODEL_ID },
-  fallback: { provider: 'openrouter', model: POLISH_FALLBACK_MODEL_ID },
-};
 
 export class CreatorPolishError extends Error {
   constructor(readonly status: number) {

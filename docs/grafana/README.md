@@ -45,7 +45,8 @@
 
 `st-creator-polish.json`（uid `st-creator-polish`，文件夹「正文对话模型情况」）。后端指标 `st_creator_polish_turns_total{kind, platform, model, outcome, reason, rescue}`（每次润色一条，platform/model 是首发）与 `st_creator_polish_calls_total{kind, role, trigger, platform, model, outcome, reason}`（首发 / 兜底 / 重写每一路一条，platform/model 是这一路），实现在 `packages/backend/src/features/generation/tasks/creator-polish-outcome.ts`；前端部分读 Faro 已有的 `st_creator_polish_full`（Loki）。
 
-- 按模块分区：两个后端指标都带 `kind`（`opening` 开场白 / `background` 背景），前端记录带 `target`（2026-12-15 起放行，之前的分不开）。看板每个模块一组面板，不出合计。
+- 按模块分区：两个后端指标都带 `kind`（`opening` 开场白 / `background` 背景），前端记录带 `target`（2026-12-15 起放行，之前的分不开）。状态栏是 `kind=status_bar`。看板每个模块一组面板，不出合计。
+- 状态栏（建卡页）：实现在 `creator-status-bar-outcome.ts`，玩家工具箱与运营批量不计。不是流式，没有首字窗口：`role=primary`、`retry` 是同一个首发模型先后两次，`fallback` 是第三次换兜底，每次最多 120 秒；多一类失败 `invalid`（`not_json` 不是合法 JSON，`schema` 结构不符，`rules` 没通过状态栏规则校验）。首发成功率只算第 1 次。「实际看到的」读 `st_http_server_requests_total` 里 `/api/creator/status-bar/*` 的 4xx / 5xx。等待时长是 `st_creator_polish_duration{kind="status_bar"}`，每次调用的模型、结局与耗时在 Railway `creator_status_bar.ai.finished`。
 - 失败四类与对话同口径：报错（出字前失败）/ 中断（出字后没写完，含截断，`reason=length`）/ 拒答（词池命中或供应商内容过滤）/ 超时（首发 8 秒、兜底 15 秒没出字，或撞 180 秒总时限 `total_deadline`）。竞速前就失败（读预设、没配 key）只记 turns，`reason=setup_failed`。
 - 两个用户失败率并列：后端分不清用户停止和掉线，两种都不计，限流（4xx）也不经过润色，所以「模型原因」偏低；前端「实际看到的」=（error + timeout）÷ 非 aborted，包含全部，但有少量用户上报不到。
 - 起了兜底但首发先出字的，那次兜底不计。与对话不同：用户中途离开前首发已有结局的，首发那一条照记。
