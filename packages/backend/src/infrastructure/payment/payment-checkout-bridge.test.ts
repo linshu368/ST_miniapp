@@ -358,8 +358,9 @@ describe('PaymentCheckoutBridge', () => {
       expect(paidTgHtml).toContain("if (isIOS && data.returnSurface === 'telegram') return;");
     }
 
-    // 篡改密文或过期均拒绝返回 null (410)
-    const tampered = `${prepared.token.slice(0, -1)}${prepared.token.endsWith('A') ? 'B' : 'A'}`;
+    // 篡改密文或过期均拒绝返回 null (410)；改中间字符避免命中 base64url 末尾 4 bit 填充位（A..P 解码等价）
+    const mid = Math.floor(prepared.token.length / 2);
+    const tampered = `${prepared.token.slice(0, mid)}${prepared.token[mid] === 'A' ? 'Z' : 'A'}${prepared.token.slice(mid + 1)}`;
     expect(bridgeB.inspectToken(tampered)).toBeNull();
     expect(await bridgeB.resolveToken(tampered)).toBeNull();
     now += 20 * 60 * 1_000;
