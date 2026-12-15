@@ -58,7 +58,7 @@ export const STATUS_PRIMARY_FIRST_TOKEN_MS = 4_000;
 const MAX_RESPONSE_BYTES = 131_072;
 /** 流式多了每个分片的外壳，上限放宽。 */
 const MAX_STREAM_BYTES = 1_000_000;
-const MAX_OUTPUT_TOKENS = 3_000;
+const MAX_OUTPUT_TOKENS = 6_000;
 const TEMPERATURE = 0.3;
 
 /**

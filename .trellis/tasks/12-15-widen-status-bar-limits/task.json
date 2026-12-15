@@ -1,0 +1,100 @@
+{
+  "id": "widen-status-bar-limits",
+  "name": "widen-status-bar-limits",
+  "title": "放宽状态栏 25 项上限配套的数据库字节约束与状态模型输出上限",
+  "description": "同步放宽 characters / user_character_preferences 的 status_bar_detail 字节上限（16KB -> 64KB）、chat_status_snapshots.status_text 字符上限（8000 -> 16000）、状态记录员模型 max_tokens（3000 -> 6000）及行解析上限（160 -> 240），与状态栏 25 项 / 5000 字上限完全对齐。",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": "status-bar",
+  "package": "backend",
+  "priority": "P1",
+  "creator": "antigravity",
+  "assignee": "antigravity",
+  "createdAt": "2026-12-15",
+  "completedAt": null,
+  "branch": "codex/widen-status-bar-limits",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/migrations/20261215_status_bar_25_limits_alignment.sql",
+    "packages/shared/src/status-bar/parse.ts",
+    "packages/shared/src/__tests__/status-bar-consistency.test.ts",
+    "packages/backend/src/features/generation/tasks/status-bar-model.ts",
+    "packages/backend/src/features/generation/tasks/status-bar-model.test.ts"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "仅放宽既有状态栏列 CHECK 上界、状态模型 max_tokens 与解析行数常量，不新增表、列、接口或模块依赖。"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "不修改任何前端页面加载链路或同步首屏请求；仅放宽后台异步/手动状态更新的截断保护上界与数据库写入阈值，常规状态栏生成 token 数与延迟不变。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "features/status-bar/update.ts (runStatusUpdate / maybeAutoUpdateStatus)",
+        "features/generation/tasks/status-bar-model.ts (callStatusModel)",
+        "features/status-bar/service.ts & features/creator/repository.ts (status_bar_detail writes)"
+      ],
+      "integration_points": [
+        "复用 features/status-bar/update.ts 既有的 status_bar.primary.failed、status_bar.update、status_bar.update.failed 结构化日志",
+        "复用 features/generation/costs/panel-call-ledger.ts 的 recordPanelLlmCall 记录每次主/兜底调用的 endReason（含 truncated、completed、timeout）与 token 用量"
+      ],
+      "events": [
+        {
+          "event": "status_bar.update",
+          "operation": "status_bar.update",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "degraded", "failed"],
+          "fields": [
+            "sessionId",
+            "trigger",
+            "mode",
+            "outcome",
+            "attemptCount",
+            "provider",
+            "model",
+            "expectedCount",
+            "matchedCount",
+            "durationMs"
+          ]
+        },
+        {
+          "event": "status_bar.primary.failed",
+          "operation": "status_bar.primary",
+          "levels": ["warn"],
+          "outcomes": ["failed"],
+          "fields": ["errorCode", "finishReason", "nativeFinishReason", "durationMs"]
+        }
+      ],
+      "failure_paths": [
+        "状态模型输出超出 6000 tokens（finish_reason=length）：status-bar-model.ts 归类为 truncated，主通道记 status_bar.primary.failed 并自动切兜底通道，panel-call-ledger 记录 endReason=truncated",
+        "数据库写入异常（含约束违例或超时）：StatusBarRepository / CreatorRepository 抛出带原始 cause 的 Error，由 update.ts 或路由统一通过 { err } 安全投影记录，不泄露正文",
+        "解析器超过 240 行：超出部分安全忽略，缺失项在 validateStatusOutput 中记入 missingCount 并沿用上次值（outcome=degraded）"
+      ],
+      "correlation": "复用 Fastify RequestLogger 注入的 request_id/trace_id 与 sessionId 上下文",
+      "redaction": "严禁记录对话原文、状态栏文本正文或上游密钥；仅记录行数/项数统计、结束原因枚举、模型名与耗时，异常统一以 { err } 投影",
+      "alerting": "不新增独立告警规则，复用既有面板质量指标（observePanelTrigger / reportStatusUpdate）与默认关闭的日志告警策略",
+      "verification": [
+        "DATABASE_URL=postgresql://test:test@127.0.0.1:5432/test pnpm --filter @miniapp/backend exec vitest run src/features/generation/tasks/status-bar-model.test.ts",
+        "pnpm lint:backend-logging"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "纯数据库阈值放宽与后端/共享解析器容量上限同步，不涉及页面、路由、TabBar、认证、支付或任何跨端差异化 UI 入口。"
+    }
+  }
+}
