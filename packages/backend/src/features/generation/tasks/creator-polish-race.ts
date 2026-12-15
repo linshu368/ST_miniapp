@@ -10,8 +10,8 @@ import { createRefusalDetector, runStreamPass, type RefusalRule } from '../strea
 import type { StreamEnd } from '../costs/call-ledger.js';
 
 /**
- * 首发多久没出正文就启动兜底。12-10 首发换 Surplus glm-5.3 后从 23 秒收到 8 秒：真实提示词本机实测出字
- * P50 3.7 秒、P90 6.2 秒，按 Surplus 侧一整天的首字节推算全天 P90 约 6.7 秒、P95 约 9 秒。
+ * 首发多久没出正文就启动兜底。12-10 首发换 Surplus glm-5.3 时从 23 秒收到 8 秒（当时出字 P90 约 6.2 秒）；
+ * 12-15 首发换 OpenRouter Grok 4.20（关思考），本机真实提示词 24 次出字 P50 1.3–2.0 秒、最慢 2.8 秒，时限没动。
  * 思考不算出字：它只单独展示给用户看（见 onThinking），不撤时限。
  */
 export const POLISH_PRIMARY_FIRST_TOKEN_MS = 8_000;
