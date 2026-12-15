@@ -8,13 +8,16 @@
 
 `st-payment-ops.json`（uid `st-payment-ops`，生产只读 PG `fg1oltvmm56v4b`）。读 `analytics.payment_order_ops` 与 `analytics.payment_event_latency`（迁移 `20261214_analytics_payment_ops.sql`）。
 
-**用途**：看每天支付失败用户、pending 订单与提交次数，并带注册来源端 / TG ID / 邮箱，方便分析和回访；同时看建单与支付相关耗时。
+**用途**：看每天支付提交、成功、正常失败、pending，并带注册来源端 / TG ID / 邮箱，方便分析和回访；同时看建单与支付相关耗时。
 
 **口径**
 
-- **提交次数**：按 `created_at` 落入时间窗的建单行数（含 completed / expired / creating）。
-- **pending / 失败**：按订单**当前** `status` 统计；按建单北京日分组时，历史日的 pending 会随完结变少。另有「当前 pending 存量」表不限时间窗。
-- **失败用户数**：`status = failed` 的 `count(distinct user_id)`。
+- **提交次数**：按 `created_at` 落入时间窗的建单行数（每单一计，不把各终态再叠加）。
+- **支付成功订单数**：当前 `status = completed`。
+- **正常失败订单数**：当前 `status IN (failed, expired)`（含过期未付）。
+- **恒等式**：`支付成功 + 正常失败 + pending + creating = 提交次数`；无在途单时即 `成功 + 正常失败 = 提交`。
+- **pending**：按订单**当前** `status` 统计；按建单北京日分组时，历史日的 pending 会随完结变少。另有「当前 pending 存量」表不限时间窗。
+- **失败用户数**：`status IN (failed, expired)` 的 `count(distinct user_id)`。
 - **来源端**：`app_core.users.origin_surface`（注册来源，跨端登录不覆盖）。
 - **联系方式**：`tg_id`；邮箱经 `email_identities → auth.users.email`。仅运维反馈用，勿外传。
 - **建单耗时**：
