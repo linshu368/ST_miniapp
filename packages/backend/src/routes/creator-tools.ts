@@ -18,7 +18,9 @@ import {
   streamCreatorPolish,
   polishErrorMessage,
 } from '../features/generation/tasks/creator-polish.js';
+import { POLISH_MODELS } from '../features/generation/tasks/creator-polish-prompts.js';
 import { polishAttemptLogFields } from '../features/generation/tasks/creator-polish-race.js';
+import { recordPolishOutcome } from '../features/generation/tasks/creator-polish-outcome.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -55,9 +57,6 @@ export default async function creatorToolsRoutes(app: FastifyInstance) {
     }
   );
 
-  // These are resource caps per process, not financial idempotency or a cross-device draft lock.
-  const active = new Set<string>();
-  const recent = new Map<string, number>();
   app.post(
     '/api/creator/covers',
     { preHandler: [requireProductAuth], bodyLimit: 29_000_000 },
@@ -101,6 +100,13 @@ export default async function creatorToolsRoutes(app: FastifyInstance) {
     }
   );
 
+  registerCreatorPolishRoute(app);
+}
+
+function registerCreatorPolishRoute(app: FastifyInstance) {
+  // These are resource caps per process, not financial idempotency or a cross-device draft lock.
+  const active = new Set<string>();
+  const recent = new Map<string, number>();
   app.post(
     '/api/creator/polish',
     { preHandler: [requireProductAuth], bodyLimit: 1_000_000 },
@@ -135,7 +141,13 @@ export default async function creatorToolsRoutes(app: FastifyInstance) {
       recent.set(userId, Date.now());
       active.add(userId);
       const abort = new AbortController();
-      const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(180_000)]);
+      const deadline = AbortSignal.timeout(180_000);
+      const signal = AbortSignal.any([abort.signal, deadline]);
+      // 用户停止 / 掉线与撞上总时限在读流里都显示 cancelled，只有这里分得开
+      const endFlags = () => ({
+        cancelled: abort.signal.aborted,
+        timedOut: deadline.aborted && !abort.signal.aborted,
+      });
       const disconnected = () => abort.abort();
       reply.raw.on('close', disconnected);
       const started = Date.now();
@@ -157,6 +169,7 @@ export default async function creatorToolsRoutes(app: FastifyInstance) {
       reply.raw.flushHeaders();
       try {
         const result = await streamCreatorPolish(parsed.data, signal, send, showThinking);
+        recordPolishOutcome(parsed.data.target, result, endFlags(), POLISH_MODELS);
         request.log.info(
           {
             event: 'creator.polish.finished',
@@ -174,6 +187,7 @@ export default async function creatorToolsRoutes(app: FastifyInstance) {
           'Creator polish finished'
         );
       } catch (err) {
+        recordPolishOutcome(parsed.data.target, null, endFlags(), POLISH_MODELS);
         if (!abort.signal.aborted) {
           request.log.warn(
             {

@@ -253,6 +253,8 @@ export const ENUMS: Readonly<Record<string, readonly string[]>> = {
     'text_postprocess',
     'other',
   ],
+  // 润色的模块；不登记会被整个丢掉，看板就没法把开场白和背景分开
+  target: ['opening', 'background'],
   state: ['ready', 'queue_full', 'load_failed', 'load_timeout', 'disabled'],
 };
 export const HEALTH_FIELDS = new Set([
