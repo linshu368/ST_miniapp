@@ -26,10 +26,16 @@ function parseIds(input: CommandInput): string[] {
   return ids;
 }
 
+const CHANNEL_LABEL: Record<string, string> = {
+  fast: '快通道(极差直判)',
+  slow: '慢通道(宽窗达标)',
+  watch: '观察中(放宽窗口)',
+};
+
 export const characterEliminationCommands: CommandSpec[] = [
   {
     name: 'character elimination-candidates',
-    summary: '列出角色卡周度质量淘汰候选（自动区分 UGC 转私密通知 vs 官方卡删除）',
+    summary: '列出角色卡周度质量淘汰候选（快慢双通道：极差快筛 vs 一般低质宽窗观察）',
     write: false,
     options: {
       limit: { type: 'string', description: '返回上限（1–100，默认 15）' },
@@ -41,23 +47,29 @@ export const characterEliminationCommands: CommandSpec[] = [
       const formatted = rows.map((r) => ({
         id: r.character_id,
         name: r.character_name,
+        channel:
+          (r.elimination_channel ? CHANNEL_LABEL[r.elimination_channel] : undefined) ??
+          (r.is_elimination_candidate ? '达标' : '观察中'),
         source: r.is_ugc ? 'UGC(转私密+通知)' : '官方(直接删)',
+        content:
+          r.content_score !== undefined
+            ? Number(r.content_score).toFixed(1)
+            : Number(r.depth_score).toFixed(1),
+        depth: Number(r.depth_score).toFixed(1),
         score: Number(r.score).toFixed(2),
         prob_lt45: `${(Number(r.below_median_prob) * 100).toFixed(1)}%`,
-        n_eff: Number(r.n_eff).toFixed(2),
-        depth: Number(r.depth_score).toFixed(1),
-        two_wk_ready: r.is_elimination_candidate ? '是' : '否',
-        unattended: r.is_unattended ? '是' : '否',
+        n_c_eff: `${r.n_c} (${Number(r.n_eff).toFixed(1)})`,
       }));
       return {
         data: rows,
         human: table(formatted, [
-          'two_wk_ready',
+          'channel',
           'source',
+          'content',
+          'depth',
           'score',
           'prob_lt45',
-          'n_eff',
-          'depth',
+          'n_c_eff',
           'id',
           'name',
         ]),
