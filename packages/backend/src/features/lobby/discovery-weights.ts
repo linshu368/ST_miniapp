@@ -124,15 +124,15 @@ export function ucbMatureQualityScore(stat: CardScore, minSample: number): numbe
   const aboveAverageConfidence = Math.min(1, (stat.score - 52) / 15);
   const lift = Math.min(
     8,
-    0.25 * Math.min(stat.scoreSd, 32) * smallSampleFactor * aboveAverageConfidence
+    0.55 * Math.min(stat.scoreSd, 16) * smallSampleFactor * aboveAverageConfidence
   );
   return Math.min(100, roundToCents(stat.score + lift));
 }
 
 export function isEarlyColdFlop(stat: CardScore | undefined): boolean {
-  return Boolean(
-    stat?.qualityVersion === QUALIFIED_V2_QUALITY_VERSION && stat.sampleSize >= 4 && stat.score < 32
-  );
+  if (stat?.qualityVersion !== QUALIFIED_V2_QUALITY_VERSION) return false;
+  if (stat.sampleSize >= 3 && stat.depthScore !== undefined && stat.depthScore < 18) return true;
+  return stat.sampleSize >= 4 && stat.score < 32;
 }
 
 export function isRisingDiscoveryCard(

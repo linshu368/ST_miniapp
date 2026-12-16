@@ -21,6 +21,8 @@ export interface CharacterEliminationCandidate {
   is_unattended: boolean;
   anchor_version: string | null;
   computed_at: string;
+  content_score?: number;
+  elimination_channel?: 'fast' | 'slow' | 'watch' | null;
 }
 
 export interface EliminatedCharacterItem {
