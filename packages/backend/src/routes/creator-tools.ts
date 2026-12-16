@@ -15,10 +15,10 @@ import { requireProductAuth } from '../middleware/product-auth.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { createCreatorCoverAsset, getCreatorCoverAsset } from '../features/creator/covers.js';
 import {
-  POLISH_MODELS,
   streamCreatorPolish,
   polishErrorMessage,
 } from '../features/generation/tasks/creator-polish.js';
+import { POLISH_MODELS } from '../features/generation/tasks/creator-polish-prompts.js';
 import { polishAttemptLogFields } from '../features/generation/tasks/creator-polish-race.js';
 import { recordPolishOutcome } from '../features/generation/tasks/creator-polish-outcome.js';
 
