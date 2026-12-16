@@ -211,18 +211,24 @@ function buildTalkerRollupCtes(config: LobbyQualityV2Config): Prisma.Sql {
       SELECT
         tf.*,
         (
-          ${wS5}::double precision * (tf.y_s5 - ${anchors.survive_5.low}::double precision)
-            / (${anchors.survive_5.high - anchors.survive_5.low}::double precision)
-          + ${wD20}::double precision * (tf.y_d20 - ${anchors.deep_20.low}::double precision)
-            / (${anchors.deep_20.high - anchors.deep_20.low}::double precision)
-          + ${wLogd}::double precision * (tf.y_logd - ${anchors.log_depth.low}::double precision)
-            / (${anchors.log_depth.high - anchors.log_depth.low}::double precision)
-          + ${wRet}::double precision * ((CASE WHEN tf.ret_ok THEN tf.y_ret ELSE rp.p_ret END) - ${anchors.return_7d.low}::double precision)
-            / (${anchors.return_7d.high - anchors.return_7d.low}::double precision)
-          + ${wFav}::double precision * (tf.y_fav - ${anchors.favorite.low}::double precision)
-            / (${anchors.favorite.high - anchors.favorite.low}::double precision)
-          + ${wPay}::double precision * (tf.y_pay - ${anchors.stardust.low}::double precision)
-            / (${anchors.stardust.high - anchors.stardust.low}::double precision)
+          ${wS5}::double precision * LEAST(1.0::double precision, GREATEST(0.0::double precision,
+            (tf.y_s5 - ${anchors.survive_5.low}::double precision)
+              / (${anchors.survive_5.high - anchors.survive_5.low}::double precision)))
+          + ${wD20}::double precision * LEAST(1.0::double precision, GREATEST(0.0::double precision,
+            (tf.y_d20 - ${anchors.deep_20.low}::double precision)
+              / (${anchors.deep_20.high - anchors.deep_20.low}::double precision)))
+          + ${wLogd}::double precision * LEAST(1.0::double precision, GREATEST(0.0::double precision,
+            (tf.y_logd - ${anchors.log_depth.low}::double precision)
+              / (${anchors.log_depth.high - anchors.log_depth.low}::double precision)))
+          + ${wRet}::double precision * LEAST(1.0::double precision, GREATEST(0.0::double precision,
+            ((CASE WHEN tf.ret_ok THEN tf.y_ret ELSE rp.p_ret END) - ${anchors.return_7d.low}::double precision)
+              / (${anchors.return_7d.high - anchors.return_7d.low}::double precision)))
+          + ${wFav}::double precision * LEAST(1.0::double precision, GREATEST(0.0::double precision,
+            (tf.y_fav - ${anchors.favorite.low}::double precision)
+              / (${anchors.favorite.high - anchors.favorite.low}::double precision)))
+          + ${wPay}::double precision * LEAST(1.0::double precision, GREATEST(0.0::double precision,
+            (tf.y_pay - ${anchors.stardust.low}::double precision)
+              / (${anchors.stardust.high - anchors.stardust.low}::double precision)))
         ) AS x_comp
       FROM talker_features tf
       CROSS JOIN ret_prior rp
