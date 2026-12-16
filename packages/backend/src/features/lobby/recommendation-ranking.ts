@@ -9,12 +9,16 @@ import {
   EXPERIENCED_CARD_WEIGHT,
   explorationPriorityWeight,
   exposureWeight,
+  hasAcceptableMatureRetention,
+  hasEarlyWeakRetention,
   interleavePaced,
   isEarlyColdFlop,
   isRisingDiscoveryCard,
   isStagnantColdCard,
   LOBBY_MATURE_TO_RISING_PACE,
   matureQualityWeight,
+  matureRetentionMultiplier,
+  MIN_RELIABLE_DEPTH_SCORE,
   ucbMatureQualityScore,
   weightedPermutation,
 } from './discovery-weights.js';
@@ -24,12 +28,16 @@ export {
   EXPERIENCED_CARD_WEIGHT,
   explorationPriorityWeight,
   exposureWeight,
+  hasAcceptableMatureRetention,
+  hasEarlyWeakRetention,
   interleavePaced,
   isEarlyColdFlop,
   isRisingDiscoveryCard,
   isStagnantColdCard,
   LOBBY_MATURE_TO_RISING_PACE,
   matureQualityWeight,
+  matureRetentionMultiplier,
+  MIN_RELIABLE_DEPTH_SCORE,
   QUALIFIED_V2_QUALITY_VERSION,
   ucbMatureQualityScore,
   weightedPermutation,
@@ -192,7 +200,12 @@ function buildPersonalizedTail(
   for (const candidate of remaining) {
     const score = scores.get(candidate.id);
     const stat = snapshot.scores.get(candidate.id);
-    if (score !== null && score !== undefined && score >= RELIABLE_SCORE) {
+    if (
+      score !== null &&
+      score !== undefined &&
+      score >= RELIABLE_SCORE &&
+      hasAcceptableMatureRetention(stat)
+    ) {
       remainingReliable.push(candidate);
     } else if (
       isRisingDiscoveryCard(candidate, stat, now) &&
@@ -205,7 +218,10 @@ function buildPersonalizedTail(
   }
   const permutedReliable = weightedPermutation(
     remainingReliable,
-    (c) => matureQualityWeight(scores.get(c.id)!) * personalDiscount(c.id, true),
+    (c) =>
+      matureQualityWeight(scores.get(c.id)!) *
+      matureRetentionMultiplier(snapshot.scores.get(c.id)) *
+      personalDiscount(c.id, true),
     rng
   );
   const permutedRising = weightedPermutation(
@@ -240,10 +256,11 @@ function sampleScreenHead(params: HeadSamplerParams) {
 
   const weight = (c: RecommendationCandidate) => {
     const score = scores.get(c.id);
+    const stat = snapshot.scores.get(c.id);
     const trusted = score !== null && score !== undefined;
     const base = trusted
-      ? matureQualityWeight(score)
-      : explorationPriorityWeight(c, snapshot.scores.get(c.id), now);
+      ? matureQualityWeight(score) * matureRetentionMultiplier(stat)
+      : explorationPriorityWeight(c, stat, now);
     const tagMatches = selected.filter((o) => c.tags.some((t) => o.tags.includes(t))).length;
     const creatorMatches =
       c.creatorId !== undefined ? selected.filter((o) => o.creatorId === c.creatorId).length : 0;
@@ -312,6 +329,7 @@ function sampleScreenHead(params: HeadSamplerParams) {
       c,
       p:
         matureQualityWeight(scores.get(c.id) ?? RELIABLE_SCORE) *
+        matureRetentionMultiplier(snapshot.scores.get(c.id)) *
         personalDiscount(c.id, true) *
         (0.88 + 0.24 * rng()),
     }))
@@ -350,7 +368,11 @@ export function buildRecommendationOrder(input: BuildRecommendationInput): Recom
       effectiveCardQuality(snapshot.scores.get(c.id), snapshot.minSample, now),
     ])
   );
-  const reliable = candidates.filter((c) => (scores.get(c.id) ?? -1) >= RELIABLE_SCORE);
+  const reliable = candidates.filter(
+    (c) =>
+      (scores.get(c.id) ?? -1) >= RELIABLE_SCORE &&
+      hasAcceptableMatureRetention(snapshot.scores.get(c.id))
+  );
   const top = reliable.filter((c) => (scores.get(c.id) ?? 0) >= TOP_SCORE);
   const explore = candidates.filter((c) =>
     canEnterExplorationSlot(c, scores.get(c.id), snapshot.scores.get(c.id), snapshot.minSample, now)
