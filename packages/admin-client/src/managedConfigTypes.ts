@@ -15,6 +15,7 @@ export type AdminMenuViewId =
   | 'platform_instructions'
   | 'reply_style_options'
   | 'text_postprocess'
+  | 'character_elimination'
   | 'vip_strategy'
   | 'invite_program'
   | 'announcements'

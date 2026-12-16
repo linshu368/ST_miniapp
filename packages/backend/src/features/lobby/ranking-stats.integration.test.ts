@@ -314,6 +314,15 @@ beforeAll(async () => {
   );
   await client.query(channelMigration);
   await client.query(channelMigration); // Idempotent replay of fast/slow dual-channel view.
+  const perCardNoticeMigration = readFileSync(
+    new URL(
+      '../../../../shared/migrations/20261216_lobby_elimination_per_card_notifications.sql',
+      import.meta.url
+    ),
+    'utf8'
+  );
+  await client.query(perCardNoticeMigration);
+  await client.query(perCardNoticeMigration); // Idempotent replay of n_c >= 10 fast-channel view & custom notice RPCs.
 }, 60_000);
 
 beforeEach(async () => {
@@ -1307,7 +1316,7 @@ describe('推荐批次真实PG迁移、权限和并发', () => {
     expect(storedPoor.score_sd).toBeLessThan(13);
     expect(storedPoor.below_prob).toBeGreaterThanOrEqual(0.85);
 
-    // 1. Extreme content collapse (depth_score < 18, content_score < 26, n_c >= 6) enters 'fast' channel immediately on Week 1!
+    // 1. Extreme content collapse (depth_score < 18, content_score < 26, n_c = 16 >= 10) enters 'fast' channel immediately on Week 1!
     let candidateRow = (
       await client.query(
         `SELECT current_week_low, prev_week_low, has_new_evidence, is_elimination_candidate,
@@ -1321,6 +1330,22 @@ describe('推荐批次真实PG迁移、权限和并发', () => {
     expect(candidateRow.content_score).toBeLessThan(26);
     expect(candidateRow.elimination_channel).toBe('fast');
     expect(candidateRow.is_elimination_candidate).toBe(true);
+
+    // 1b. If n_c < 10 (e.g. n_c = 8), fast channel withholds immediate elimination and keeps card in 'watch'
+    await client.query(`UPDATE features.lobby_ranking_scores SET n_c = 8 WHERE character_id = $1`, [
+      poorCard,
+    ]);
+    candidateRow = (
+      await client.query(
+        `SELECT is_elimination_candidate, elimination_channel
+         FROM analytics.lobby_elimination_candidates WHERE character_id = $1`,
+        [poorCard]
+      )
+    ).rows[0];
+    expect(candidateRow).toEqual({
+      is_elimination_candidate: false,
+      elimination_channel: 'watch',
+    });
 
     // 2. Moderate low-quality card (18 <= depth_score < 42, n_c = 13 < 15) uses the widened 'slow' channel:
     //    Week 1 only -> stays in 'watch' (is_elimination_candidate = false)

@@ -2,15 +2,21 @@
 -- domain: admin + app_core + features (per-card custom plain-language personal notification support in admin.eliminate_characters)
 --
 -- Purpose:
---   Upgrade admin.eliminate_characters(uuid[]) to admin.eliminate_characters(uuid[], jsonb DEFAULT NULL):
---     1. Drops the 1-arg signature after verifying its exact upstream definition MD5 so PostgREST
+--   1. Raise fast-channel minimum veteran sample count in analytics.lobby_elimination_candidates from
+--      n_c >= 6 to n_c >= 10 (eliminating small-sample single-user percentage swings) and align
+--      content_score to the live 65/25 retention-first content ratio ((65*depth + 25*value)/90).
+--   2. Upgrade admin.eliminate_characters(uuid[]) to admin.eliminate_characters(uuid[], jsonb DEFAULT NULL):
+--      - Drops the 1-arg signature after verifying its exact upstream definition MD5 so PostgREST
 --        does not hit PGRST203 overload ambiguity while preserving backward compatibility for 1-arg callers.
---     2. Accepts optional p_notifications JSONB object mapping character_id -> { "title"?: string, "body": string }
+--      - Accepts optional p_notifications JSONB object mapping character_id -> { "title"?: string, "body": string }
 --        (or string body shorthand), strictly validating key membership in p_character_ids and length bounds
 --        matching features.notifications constraints (title 1..120 chars, body 1..4000 chars).
---     3. When a custom notification is provided for a UGC card, delivers that tailored in-app personal
+--      - When a custom notification is provided for a UGC card, delivers that tailored in-app personal
 --        notification (scope='personal', category='system', action_path='/create'); otherwise falls back
 --        to a warm, plain-language default notice. Official cards continue to be archived directly without notice.
+--   3. Add admin.send_personal_notification(text, text, text, text, text):
+--      - Enables Web Admin Platform and Admin CLI to send standalone personal in-app notifications directly
+--        to any user/creator by user UUID, Telegram ID (tg_id), or @tg_username without code deployments.
 --
 -- Execution order: TEST -> Production -> CLI / Backend deploy.
 -- Rollback:
@@ -25,18 +31,108 @@ BEGIN
   PERFORM set_config('lock_timeout', '3s', true);
   PERFORM set_config('statement_timeout', '30s', true);
 
-  IF to_regclass('analytics.lobby_elimination_candidates') IS NULL THEN
-    RAISE EXCEPTION 'Missing prerequisite view analytics.lobby_elimination_candidates';
+  IF to_regclass('features.lobby_ranking_scores') IS NULL
+     OR to_regclass('features.lobby_quality_weekly_snapshots') IS NULL THEN
+    RAISE EXCEPTION 'Missing prerequisite qualified-v2 tables';
   END IF;
-  IF to_regclass('features.notifications') IS NULL THEN
-    RAISE EXCEPTION 'Missing table features.notifications';
+
+  CREATE OR REPLACE VIEW analytics.lobby_elimination_candidates AS
+  WITH weeks AS (
+    SELECT date_trunc('week', (now() AT TIME ZONE 'Asia/Shanghai'))::date AS curr_week
+  ),
+  scored AS (
+    SELECT
+      c.id AS character_id,
+      c.name AS character_name,
+      l.sort_order,
+      s.n_c,
+      round(s.n_eff, 2) AS n_eff,
+      round(s.exposure_n_eff, 1) AS exposure_n_eff,
+      s.score,
+      round(s.score_sd, 2) AS score_sd,
+      s.attraction_score,
+      s.depth_score,
+      s.value_score,
+      round(s.below_median_prob, 4) AS below_median_prob,
+      COALESCE(curr.is_low_candidate, false) AS current_week_low,
+      COALESCE(prev.is_low_candidate, false) AS prev_week_low,
+      COALESCE(curr.cumulative_vet_evidence > prev.cumulative_vet_evidence, false) AS has_new_evidence,
+      s.is_unattended,
+      s.anchor_version,
+      s.computed_at,
+      round(((65.0 * s.depth_score + 25.0 * s.value_score) / 90.0)::numeric, 2) AS content_score,
+      (
+        s.n_c >= 10
+        AND s.n_eff >= 5
+        AND s.depth_score < 18
+        AND ((65.0 * s.depth_score + 25.0 * s.value_score) / 90.0) < 26
+        AND s.below_median_prob >= 0.85
+      ) AS is_fast_channel,
+      (
+        s.n_c >= 12
+        AND s.n_eff >= 8
+        AND s.depth_score < 42
+        AND ((65.0 * s.depth_score + 25.0 * s.value_score) / 90.0) < 38
+        AND COALESCE(curr.is_low_candidate, false)
+        AND COALESCE(prev.is_low_candidate, false)
+        AND (
+          s.n_c >= 15
+          OR COALESCE(curr.cumulative_vet_evidence > prev.cumulative_vet_evidence, false)
+        )
+      ) AS is_slow_channel
+    FROM app_core.characters c
+    JOIN app_core.character_listings l ON l.character_id = c.id
+    JOIN features.lobby_ranking_scores s ON s.character_id = c.id
+    CROSS JOIN weeks w
+    LEFT JOIN features.lobby_quality_weekly_snapshots curr
+      ON curr.character_id = c.id AND curr.week_start_date = w.curr_week
+    LEFT JOIN features.lobby_quality_weekly_snapshots prev
+      ON prev.character_id = c.id AND prev.week_start_date = (w.curr_week - 7)
+    WHERE NOT c.is_test
+      AND app_core.can_discover_character(c.id)
+      AND s.quality_version = 'qualified-v2'
+  )
+  SELECT
+    character_id,
+    character_name,
+    sort_order,
+    n_c,
+    n_eff,
+    exposure_n_eff,
+    score,
+    score_sd,
+    attraction_score,
+    depth_score,
+    value_score,
+    below_median_prob,
+    current_week_low,
+    prev_week_low,
+    has_new_evidence,
+    (is_fast_channel OR is_slow_channel) AS is_elimination_candidate,
+    is_unattended,
+    anchor_version,
+    computed_at,
+    content_score,
+    CASE
+      WHEN is_fast_channel THEN 'fast'::text
+      WHEN is_slow_channel THEN 'slow'::text
+      WHEN (n_c >= 6 OR n_eff >= 6) AND depth_score < 45 AND (current_week_low OR content_score < 35) THEN 'watch'::text
+      ELSE NULL
+    END AS elimination_channel
+  FROM scored;
+
+  COMMENT ON VIEW analytics.lobby_elimination_candidates IS
+    'Read-only review view of discoverable cards evaluated by qualified-v2 (fast channel requires n_c >= 10 veterans)';
+
+  REVOKE ALL ON analytics.lobby_elimination_candidates FROM PUBLIC, anon, authenticated;
+  GRANT SELECT ON analytics.lobby_elimination_candidates TO service_role;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'first_token_metrics_reader') THEN
+    GRANT SELECT ON analytics.lobby_elimination_candidates TO first_token_metrics_reader;
   END IF;
-  IF to_regclass('app_core.character_creations') IS NULL THEN
-    RAISE EXCEPTION 'Missing table app_core.character_creations';
-  END IF;
-  IF to_regclass('admin.admin_users') IS NULL THEN
-    RAISE EXCEPTION 'Missing table admin.admin_users';
-  END IF;
+
+  IF to_regclass('admin.admin_users') IS NOT NULL
+     AND to_regclass('features.notifications') IS NOT NULL
+     AND to_regclass('app_core.character_creations') IS NOT NULL THEN
 
   IF v_old_proc IS NOT NULL THEN
     v_old_md5 := md5(pg_get_functiondef(v_old_proc));
@@ -361,5 +457,132 @@ BEGIN
 
   REVOKE ALL ON FUNCTION admin.eliminate_characters(uuid[], jsonb) FROM PUBLIC, anon;
   GRANT EXECUTE ON FUNCTION admin.eliminate_characters(uuid[], jsonb) TO authenticated, service_role;
+
+  EXECUTE $fn2$
+  CREATE OR REPLACE FUNCTION admin.send_personal_notification(
+    p_target text,
+    p_title text,
+    p_body text,
+    p_category text DEFAULT 'system',
+    p_action_path text DEFAULT NULL
+  )
+   RETURNS jsonb
+   LANGUAGE plpgsql
+   VOLATILE SECURITY DEFINER
+   SET search_path TO 'pg_catalog'
+  AS $function$
+  DECLARE
+    v_actor admin.admin_users%ROWTYPE;
+    v_environment text := admin.current_environment();
+    v_target text := btrim(COALESCE(p_target, ''));
+    v_title text := btrim(COALESCE(p_title, ''));
+    v_body text := btrim(COALESCE(p_body, ''));
+    v_category text := COALESCE(NULLIF(btrim(p_category), ''), 'system');
+    v_action_path text := NULLIF(btrim(COALESCE(p_action_path, '')), '');
+    v_matches uuid[];
+    v_user_id uuid;
+    v_tg_username text;
+    v_notif_id uuid;
+  BEGIN
+    SELECT actor.* INTO v_actor
+    FROM admin.admin_users AS actor
+    WHERE actor.user_id = auth.uid();
+
+    IF NOT FOUND OR v_actor.role NOT IN ('owner', 'operator')
+       OR NOT admin.can_access_environment(v_environment) THEN
+      RAISE EXCEPTION 'operator access required' USING ERRCODE = '42501';
+    END IF;
+
+    IF v_target = '' THEN
+      RAISE EXCEPTION 'p_target (user UUID, tg_id, or @tg_username) is required' USING ERRCODE = '22023';
+    END IF;
+    IF char_length(v_title) < 1 OR char_length(v_title) > 120 THEN
+      RAISE EXCEPTION 'p_title must be between 1 and 120 characters' USING ERRCODE = '22023';
+    END IF;
+    IF char_length(v_body) < 1 OR char_length(v_body) > 4000 THEN
+      RAISE EXCEPTION 'p_body must be between 1 and 4000 characters' USING ERRCODE = '22023';
+    END IF;
+    IF v_category NOT IN ('system', 'interaction', 'announcement', 'activity') THEN
+      RAISE EXCEPTION 'p_category must be system, interaction, announcement, or activity'
+        USING ERRCODE = '22023';
+    END IF;
+    IF v_action_path IS NOT NULL AND (char_length(v_action_path) > 200 OR left(v_action_path, 1) <> '/') THEN
+      RAISE EXCEPTION 'p_action_path must start with / and be <= 200 characters'
+        USING ERRCODE = '22023';
+    END IF;
+
+    IF v_target ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+      SELECT COALESCE(array_agg(u.id), '{}') INTO v_matches
+      FROM app_core.users u WHERE u.id = v_target::uuid;
+    ELSIF v_target ~ '^[0-9]+$' THEN
+      SELECT COALESCE(array_agg(u.id), '{}') INTO v_matches
+      FROM app_core.users u WHERE u.tg_id = v_target;
+    ELSE
+      SELECT COALESCE(array_agg(u.id), '{}') INTO v_matches
+      FROM app_core.users u WHERE lower(u.tg_username) = lower(ltrim(v_target, '@'));
+    END IF;
+
+    IF cardinality(v_matches) = 0 THEN
+      RAISE EXCEPTION 'target user not found: %', v_target USING ERRCODE = 'P0002';
+    END IF;
+    IF cardinality(v_matches) > 1 THEN
+      RAISE EXCEPTION 'target user % matched multiple accounts; pass user UUID instead', v_target
+        USING ERRCODE = '22023';
+    END IF;
+
+    v_user_id := v_matches[1];
+    SELECT u.tg_username INTO v_tg_username FROM app_core.users u WHERE u.id = v_user_id;
+
+    INSERT INTO features.notifications (
+      scope, category, title, body, user_id,
+      is_published, published_at, created_by, action_path,
+      created_at, updated_at
+    ) VALUES (
+      'personal',
+      v_category,
+      v_title,
+      v_body,
+      v_user_id,
+      true,
+      now(),
+      v_actor.user_id,
+      v_action_path,
+      now(),
+      now()
+    )
+    RETURNING id INTO v_notif_id;
+
+    INSERT INTO admin.audit_logs (
+      actor_user_id, actor_email, environment, action, schema_name,
+      table_name, record_id, after_value
+    ) VALUES (
+      v_actor.user_id, v_actor.email, v_environment, 'notification.send_personal',
+      'features', 'notifications', v_notif_id::text,
+      jsonb_build_object(
+        'notification_id', v_notif_id,
+        'user_id', v_user_id,
+        'tg_username', v_tg_username,
+        'category', v_category,
+        'title', v_title,
+        'action_path', v_action_path
+      )
+    );
+
+    RETURN jsonb_build_object(
+      'notification_id', v_notif_id,
+      'user_id', v_user_id,
+      'tg_username', v_tg_username,
+      'category', v_category,
+      'title', v_title,
+      'action_path', v_action_path
+    );
+  END;
+  $function$;
+  $fn2$;
+
+  REVOKE ALL ON FUNCTION admin.send_personal_notification(text, text, text, text, text) FROM PUBLIC, anon;
+  GRANT EXECUTE ON FUNCTION admin.send_personal_notification(text, text, text, text, text) TO authenticated, service_role;
+
+  END IF;
 END;
 $migration$;

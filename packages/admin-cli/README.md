@@ -76,6 +76,7 @@ pnpm admin character eliminate <角色id...> --notifications-file notices.json -
 ```bash
 pnpm admin announcement create --title 标题 --body-file body.md      # 默认不发布
 pnpm admin announcement publish <id>
+pnpm admin announcement send-personal --user @username --title 标题 --body-file body.md --action-path /create --yes
 pnpm admin invite records --inviter <tg_id>
 pnpm admin invite poster poster.png                                  # 返回 URL，再写进 miniapp_invite_center_config 才生效
 pnpm admin text-rules get --json
