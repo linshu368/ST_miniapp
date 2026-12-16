@@ -9,8 +9,8 @@ import {
 const Z_ONE_SIDED_90 = 1.2815515655446004;
 /** Prior pseudo-users for blending per-card talker composite variance with pooled platform variance */
 const TALKER_VARIANCE_PRIOR_USERS = 10;
-/** Conservative fallback talker composite variance (on bounded 0-80 talker points scale) when cold */
-const DEFAULT_POOLED_TALKER_VAR = 900;
+/** Conservative fallback talker composite variance (on bounded 0-90 talker points scale) when cold */
+const DEFAULT_POOLED_TALKER_VAR = 1100;
 
 export interface RawCardQualityV2Stats {
   characterId: string;
