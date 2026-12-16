@@ -1,0 +1,91 @@
+{
+  "id": "creator-polish-outcome-metrics",
+  "name": "creator-polish-outcome-metrics",
+  "title": "润色成功率与失败原因监控",
+  "description": "润色用户失败率、首发与兜底成功率及失败原因：后端两个计数指标 + Grafana 看板 + 拒答日志",
+  "status": "planning",
+  "dev_type": null,
+  "scope": "creation",
+  "package": "backend",
+  "priority": "P1",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-15",
+  "completedAt": null,
+  "branch": "feat/creator-polish-outcome-metrics",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "润色出口加计数与拒答日志字段，竞速、兜底与前端契约不变"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "不改页面与接口返回；后端只在润色结束后做内存计数，前端遥测只多带一个已有的枚举字段"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": ["POST /api/creator/polish 的结果计数与拒答日志"],
+      "integration_points": [
+        "复用 creator-tools.ts 的 creator.polish.finished（polishAttemptLogFields），新增拒答两个字段",
+        "复用 engineering-observability 的 countEngineering 上报 st_creator_polish_turns / st_creator_polish_calls"
+      ],
+      "events": [
+        {
+          "event": "creator.polish.finished",
+          "operation": "creator.polish",
+          "levels": ["info"],
+          "outcomes": ["succeeded", "failed", "interrupted", "cancelled", "timed_out"],
+          "fields": [
+            "target",
+            "completed",
+            "winner",
+            "fallbackTrigger",
+            "primaryModel",
+            "primaryEnd",
+            "primaryRefused",
+            "primaryRefusalKeyword",
+            "primaryRefusalOpening",
+            "fallbackEnd",
+            "fallbackRefusalKeyword",
+            "fallbackRefusalOpening",
+            "rewriteEnd",
+            "rewriteRefusalKeyword",
+            "rewriteRefusalOpening"
+          ]
+        }
+      ],
+      "failure_paths": [
+        "竞速前失败：turns 记 setup_failed，沿用 creator.polish.failed 日志",
+        "首发失败由兜底救回：calls 分别记，turns 记成功",
+        "撞 180 秒总时限：记 total_deadline",
+        "用户停止或掉线：不计",
+        "计数抛错：吞掉只丢这一条，不影响润色"
+      ],
+      "correlation": "Fastify reqId 与 telegram_user_id 贯穿 creator.polish.finished；指标只按平台与模型聚合",
+      "redaction": "拒答时记模型输出开头最多 60 字与命中的词（用户 12-15 同意），只进后端日志、只限润色；不记草稿、完整正文、思考原文、key；指标标签均为有界枚举",
+      "alerting": "不新增告警，先攒一周基线",
+      "verification": [
+        "vitest src/features/generation/tasks/creator-polish.test.ts",
+        "pnpm lint:backend-logging 与 pnpm lint:complexity",
+        "上线 24h 后指标与 Railway 日志逐项核对"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "后端指标、日志、内部看板，加前端遥测多放行一个枚举字段；无用户可见变化"
+    }
+  }
+}

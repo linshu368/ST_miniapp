@@ -35,6 +35,7 @@ vi.mock('../chat-recovery-config.js', () => ({
 import { streamCreatorPolish } from './creator-polish.js';
 import { buildPolishMessages } from './creator-polish-prompts.js';
 import { polishAttemptLogFields } from './creator-polish-race.js';
+import { classifyPolish } from './creator-polish-outcome.js';
 import { safeLogRecord } from '../../../platform/observability/safe-log.js';
 
 const PRIMARY = 'x-ai/grok-4.20';
@@ -480,11 +481,149 @@ describe('creator polish log fields', () => {
           thinkingChars: 900,
           end: 'completed',
           refused: false,
+          refusalKeyword: null,
+          refusalOpening: null,
           maxGapMs: 300,
         },
       ],
     });
     expect(Object.keys(fields).every((key) => key.startsWith('primary'))).toBe(true);
     expect(fields).toMatchObject({ primaryFirstTokenMs: 9_000, primaryEnd: 'completed' });
+  });
+});
+
+describe('creator polish outcome metrics', () => {
+  const flags = { cancelled: false, timedOut: false };
+  const refusal = {
+    fallback_first_token_ms: 3_000,
+    interruption: { enabled: false, stall_ms: 3_000 },
+    refusal: { enabled: false, check_chars: 20, keywords: ['无法协助'] },
+  };
+
+  it('counts a plain primary success once', async () => {
+    route({ [PRIMARY]: sse('写好的开场', 'stop') });
+    const { result } = await run();
+    expect(classifyPolish(result, flags)).toEqual({
+      turn: { outcome: 'success', reason: 'none', rescue: 'none' },
+      calls: [
+        {
+          role: 'primary',
+          trigger: 'none',
+          outcome: 'success',
+          reason: 'none',
+        },
+      ],
+    });
+  });
+
+  it('keeps the user successful when the fallback covers a refused primary, and logs why', async () => {
+    recovery.config = refusal;
+    route({
+      [PRIMARY]: sse('抱歉，\n我无法协助完成这个请求。', 'stop'),
+      [FALLBACK]: sse('兜底的开场白内容足够长，超过二十个字的检查范围', 'stop'),
+    });
+    const { result } = await run();
+    const { turn, calls } = classifyPolish(result, flags);
+    expect(turn).toEqual({ outcome: 'success', reason: 'none', rescue: 'fallback' });
+    expect(calls).toMatchObject([
+      { role: 'primary', outcome: 'refused', reason: 'refusal_words' },
+      { role: 'fallback', trigger: 'refused', outcome: 'success' },
+    ]);
+    const logged = safeLogRecord({
+      event: 'creator.polish.finished',
+      ...polishAttemptLogFields(result),
+    });
+    expect(logged.primaryRefusalKeyword).toBe('无法协助');
+    expect(logged.primaryRefusalOpening).toMatch(/^抱歉， 我无法协助/);
+    expect(logged).not.toHaveProperty('fallbackRefusalOpening');
+  });
+
+  it('counts truncation at the length limit as an interrupted user result', async () => {
+    route({ [PRIMARY]: sse('已经生成的部分', 'length') });
+    const { result } = await run();
+    const { turn, calls } = classifyPolish(result, flags);
+    expect(turn).toEqual({ outcome: 'interrupted', reason: 'length', rescue: 'none' });
+    expect(calls).toMatchObject([{ role: 'primary', outcome: 'interrupted', reason: 'length' }]);
+  });
+
+  it('separates an interrupted primary from the rewrite that saved it', async () => {
+    route({
+      [PRIMARY]: brokenAfter('首发写到一半'),
+      [FALLBACK]: sse('兜底重写的完整开场', 'stop'),
+    });
+    const { result } = await run();
+    const { turn, calls } = classifyPolish(result, flags);
+    expect(turn).toEqual({ outcome: 'success', reason: 'none', rescue: 'rewrite' });
+    expect(calls).toMatchObject([
+      { role: 'primary', outcome: 'interrupted' },
+      { role: 'rewrite', trigger: 'interrupted', outcome: 'success' },
+    ]);
+  });
+
+  it('blames the last failing call when both models fail', async () => {
+    route({
+      [PRIMARY]: new Response('', { status: 503 }),
+      [FALLBACK]: new Response('', { status: 429 }),
+    });
+    const { result } = await run();
+    const { turn, calls } = classifyPolish(result, flags);
+    expect(turn).toEqual({ outcome: 'error', reason: 'http_429', rescue: 'none' });
+    expect(calls).toMatchObject([
+      { role: 'primary', outcome: 'error', reason: 'http_5xx' },
+      { role: 'fallback', trigger: 'error', outcome: 'error', reason: 'http_429' },
+    ]);
+  });
+
+  it('counts a slow primary as a timeout and ignores a fallback that was not used', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    route({ [PRIMARY]: silent, [FALLBACK]: sse('兜底准时出字', 'stop') });
+    const slow = run();
+    await vi.advanceTimersByTimeAsync(8_100);
+    expect(classifyPolish((await slow).result, flags).calls).toMatchObject([
+      { role: 'primary', outcome: 'timeout', reason: 'first_token_deadline' },
+      { role: 'fallback', trigger: 'timeout', outcome: 'success' },
+    ]);
+
+    route({
+      [PRIMARY]: () =>
+        new Response(
+          new ReadableStream({
+            async start(controller) {
+              await new Promise((resolve) => setTimeout(resolve, 8_500));
+              controller.enqueue(
+                encoder.encode(
+                  `${contentChunk('首发还是先写出来了')}${finishChunk('stop')}data: [DONE]\n\n`
+                )
+              );
+              controller.close();
+            },
+          })
+        ),
+      [FALLBACK]: silent,
+    });
+    const late = run();
+    await vi.advanceTimersByTimeAsync(9_000);
+    const { turn, calls } = classifyPolish((await late).result, flags);
+    expect(turn).toMatchObject({ outcome: 'success', rescue: 'none' });
+    expect(calls).toMatchObject([{ role: 'primary', outcome: 'success' }]);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('skips a user stop but counts the total deadline, which reads as cancelled too', async () => {
+    const abort = new AbortController();
+    route({ [PRIMARY]: silent });
+    const pending = run(abort.signal);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    abort.abort();
+    const { result } = await pending;
+    expect(classifyPolish(result, { cancelled: true, timedOut: false })).toEqual({
+      turn: null,
+      calls: [],
+    });
+    expect(classifyPolish(result, { cancelled: false, timedOut: true }).turn).toEqual({
+      outcome: 'timeout',
+      reason: 'total_deadline',
+      rescue: 'none',
+    });
   });
 });
