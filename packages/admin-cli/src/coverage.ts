@@ -12,6 +12,7 @@ export const VIEW_CLI_COMMANDS: Record<AdminMenuViewId, readonly string[]> = {
   platform_instructions: ['config'],
   reply_style_options: ['config'],
   text_postprocess: ['text-rules'],
+  character_elimination: ['character'],
   vip_strategy: ['config'],
   invite_program: ['config', 'invite'],
   announcements: ['announcement'],

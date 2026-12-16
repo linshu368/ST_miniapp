@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +10,7 @@ const rpc = vi.hoisted(() => ({
   getDrafts: vi.fn(),
   saveDraft: vi.fn(),
   publishDraft: vi.fn(),
+  eliminateCharacters: vi.fn(),
 }));
 
 vi.mock('@miniapp/admin-client', async (importOriginal) => ({
@@ -20,6 +21,7 @@ vi.mock('@miniapp/admin-client', async (importOriginal) => ({
 import { Ctx } from './command';
 import { configCommands } from './commands/config';
 import { accountCommands } from './commands/account';
+import { characterEliminationCommands } from './commands/character-elimination';
 import { moveIds } from './commands/characters';
 import { runCli } from './cli';
 import { COMMANDS } from './commands';
@@ -52,7 +54,9 @@ function ctx(input: { yes?: boolean } = {}): Ctx {
 }
 
 function command(name: string) {
-  const spec = [...configCommands, ...accountCommands].find((candidate) => candidate.name === name);
+  const spec = [...configCommands, ...accountCommands, ...characterEliminationCommands].find(
+    (candidate) => candidate.name === name
+  );
   if (!spec) throw new Error(`missing ${name}`);
   return spec;
 }
@@ -285,5 +289,95 @@ describe('命令行入口', () => {
     expect(await runCli(['config', 'get', 'x', '--nope', '--json'])).toBe(1);
     expect(await runCli(['nothing', '--json'])).toBe(1);
     write.mockRestore();
+  });
+});
+
+describe('角色卡淘汰单卡定制通知', () => {
+  const ugcId = '10000000-0000-4000-8000-000000000001';
+  const officialId = '10000000-0000-4000-8000-000000000002';
+
+  it('校验 --notifications-file 并在 --yes 时向 eliminateCharacters 透传按卡定制文案', async () => {
+    const noticesPath = join(home, 'notices.json');
+    writeFileSync(
+      noticesPath,
+      JSON.stringify({
+        [ugcId]: {
+          title: '关于《春桃》转为私密调优的说明',
+          body: '最近有 8 位老玩家点进来玩了这张卡，不过其中 5 个人刚聊了两三句就退出了……',
+        },
+      }),
+      'utf8'
+    );
+
+    const previewErr = await expectCliError(
+      command('character eliminate').run(ctx(), {
+        positionals: { ids: [ugcId, officialId] },
+        options: { 'notifications-file': noticesPath },
+      }),
+      'confirmation_required'
+    );
+    expect(previewErr.details).toMatchObject({
+      preview: {
+        character_ids: [ugcId, officialId],
+        custom_notifications: {
+          [ugcId]: { title: '关于《春桃》转为私密调优的说明' },
+        },
+      },
+    });
+    expect(rpc.eliminateCharacters).not.toHaveBeenCalled();
+
+    rpc.eliminateCharacters.mockResolvedValue({
+      layout_version: 9,
+      listing_changed: true,
+      items: [
+        {
+          id: ugcId,
+          name: '春桃',
+          kind: 'ugc',
+          outcome: 'privatized_and_notified',
+          notified_user_id: 'u1',
+          custom_notification: true,
+        },
+        {
+          id: officialId,
+          name: '官方旧卡',
+          kind: 'official',
+          outcome: 'deleted',
+          notified_user_id: null,
+          custom_notification: false,
+        },
+      ],
+    });
+
+    const res = await command('character eliminate').run(ctx({ yes: true }), {
+      positionals: { ids: [ugcId, officialId] },
+      options: { 'notifications-file': noticesPath },
+    });
+    expect(rpc.eliminateCharacters).toHaveBeenCalledWith(expect.anything(), [ugcId, officialId], {
+      [ugcId]: {
+        title: '关于《春桃》转为私密调优的说明',
+        body: '最近有 8 位老玩家点进来玩了这张卡，不过其中 5 个人刚聊了两三句就退出了……',
+      },
+    });
+    expect(res.human).toContain('（定制通知）');
+  });
+
+  it('拒绝不在本次淘汰 ID 列表中的通知映射键，防止误发错卡', async () => {
+    const noticesPath = join(home, 'bad-notices.json');
+    writeFileSync(
+      noticesPath,
+      JSON.stringify({
+        '10000000-0000-4000-8000-000000000099': { body: '不在列表里' },
+      }),
+      'utf8'
+    );
+    await expectCliError(
+      command('character eliminate').run(ctx({ yes: true }), {
+        positionals: { ids: [ugcId] },
+        options: { 'notifications-file': noticesPath },
+      }),
+      'validation_failed'
+    );
+    expect(rpc.eliminateCharacters).not.toHaveBeenCalled();
   });
 });

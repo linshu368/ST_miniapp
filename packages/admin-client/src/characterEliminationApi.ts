@@ -25,12 +25,20 @@ export interface CharacterEliminationCandidate {
   elimination_channel?: 'fast' | 'slow' | 'watch' | null;
 }
 
+export interface EliminationCustomNotification {
+  title?: string;
+  body: string;
+}
+
+export type EliminationNotificationsMap = Record<string, EliminationCustomNotification>;
+
 export interface EliminatedCharacterItem {
   id: string;
   name: string;
   kind: 'ugc' | 'official';
   outcome: 'privatized_and_notified' | 'privatized_no_owner' | 'already_private' | 'deleted';
   notified_user_id: string | null;
+  custom_notification?: boolean;
 }
 
 export interface EliminateCharactersResult {
@@ -52,11 +60,17 @@ export async function listCharacterEliminationCandidates(
 
 export async function eliminateCharacters(
   client: SupabaseClient,
-  characterIds: string[]
+  characterIds: string[],
+  notifications?: EliminationNotificationsMap
 ): Promise<EliminateCharactersResult> {
-  const { data, error } = await client
-    .schema('admin')
-    .rpc('eliminate_characters', { p_character_ids: characterIds });
+  const params: {
+    p_character_ids: string[];
+    p_notifications?: EliminationNotificationsMap;
+  } = { p_character_ids: characterIds };
+  if (notifications && Object.keys(notifications).length > 0) {
+    params.p_notifications = notifications;
+  }
+  const { data, error } = await client.schema('admin').rpc('eliminate_characters', params);
   if (error) throw new Error(error.message);
   if (!data || typeof data !== 'object') {
     throw new Error('淘汰返回为空');
