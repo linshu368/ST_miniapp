@@ -251,6 +251,14 @@ describe('方向写进提示词', () => {
     expect(prompt.indexOf('【玩家的方向】')).toBeLessThan(prompt.indexOf('【角色资料】'));
   });
 
+  it('建卡页生成时最后提醒多人卡用每人一组的分区，玩家侧不带', () => {
+    const hint = '只写一个带 repeat 的分区';
+    const prompt = buildGeneratePrompt(draft);
+    expect(prompt.indexOf(hint)).toBeGreaterThan(prompt.indexOf('【角色资料】'));
+    expect(prompt).toContain('分区最多 4 个');
+    expect(buildGeneratePrompt(draft, { audience: 'player' })).not.toContain(hint);
+  });
+
   it('不填方向就只按角色资料生成', () => {
     const prompt = buildGeneratePrompt(draft);
     expect(prompt).not.toContain('的方向】');
