@@ -69,15 +69,19 @@ export const SURPLUS_PRICE_FIRST_ROUTE = {
  * 畅聊候选首发：折扣底线 + 便宜的先上。上架时记下的供应商只做记录、不再当白名单
  * （12-02 前钉住时，1017 钉 mistral 遇上它断供，6 小时里 87% 的首发被 404 拒单）。
  * 候选单独设了路由目标就按它排，价格带不变。设了优先供应商就只排序、不限定，底线仍先生效。
+ * 屏蔽渠道和兜底读同一份：便宜但首字慢的卖家只看价格会被优先派到（12-16 mordiem 首字节 40 秒以上）。
  */
 export function freeZonePrimaryRoute(freeZone: {
   minDiscountPct: number;
   routeObjective?: SurplusRouteObjective | null;
   /** 优先供应商（provider_order，只排序不限定）；空 = 不点名 */
   preferredProvider?: string | null;
+  /** 畅聊配置的屏蔽渠道（providers_blocked）；空 = 只有统一屏蔽 */
+  blockedProviders?: readonly string[];
 }): SurplusRoute {
   return {
     ...SURPLUS_PRICE_FIRST_ROUTE,
+    ...(freeZone.blockedProviders?.length ? { blocked: [...freeZone.blockedProviders] } : {}),
     minDiscountPct: freeZone.minDiscountPct,
     ...(freeZone.routeObjective ? { objective: freeZone.routeObjective } : {}),
     ...(freeZone.preferredProvider ? { providerOrder: [freeZone.preferredProvider] } : {}),

@@ -251,16 +251,21 @@ async function readModels(signal: AbortSignal): Promise<StatusMemoryModelConfig>
 /**
  * 首发路由：只有点名了供应商的模型（记忆栏的 1017）才有。和畅聊兜底是同一个模型时，
  * 跟它用同一条折扣底线和备选供应商：点名那家涨价时换备选，不按原价或加价成交。
+ * 屏蔽渠道也读畅聊那份，和兜底一致。
  */
 async function surplusPrimaryRoute(model: string): Promise<SurplusRoute | undefined> {
   const order = SURPLUS_PROVIDER_ORDER[model];
   if (!order) return undefined;
-  const { fallback } = await fetchFreeZoneConfig();
+  const { fallback, screening } = await fetchFreeZoneConfig();
+  const blocked = screening.blocked_providers.length
+    ? { blocked: [...screening.blocked_providers] }
+    : {};
   if (fallback?.surplus_model !== model || fallback.min_discount_pct === null)
-    return { providerOrder: [...order] };
+    return { providerOrder: [...order], ...blocked };
   const backup = fallback.backup_provider;
   return {
     providerOrder: [...new Set([...order, ...(backup ? [backup] : [])])],
+    ...blocked,
     minDiscountPct: fallback.min_discount_pct,
   };
 }
