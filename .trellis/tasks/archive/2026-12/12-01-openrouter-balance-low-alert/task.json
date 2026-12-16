@@ -3,7 +3,7 @@
   "name": "openrouter-balance-low-alert",
   "title": "OpenRouter 余额低于阈值告警",
   "description": "OpenRouter 余额 ≤ $20 时发 P0 飞书告警（定时查 /credits，复用 alert_incidents 状态机），保留原 402 告警",
-  "status": "in_progress",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": "backend",
@@ -11,7 +11,7 @@
   "creator": "linshu",
   "assignee": "linshu",
   "createdAt": "2026-12-01",
-  "completedAt": null,
+  "completedAt": "2026-12-16",
   "branch": null,
   "base_branch": "main",
   "worktree_path": null,
@@ -25,7 +25,7 @@
     "packages/backend/src/features/generation/balance-alert-job.ts",
     "packages/backend/src/app.ts"
   ],
-  "notes": "",
+  "notes": "2026-12-16 archive_stale：最后一次提交 2026-12-01，超过 14 天自动归档，未写回 spec",
   "meta": {
     "module_impact": {
       "schema_version": 1,
@@ -40,7 +40,9 @@
     "logging_integration": {
       "schema_version": 1,
       "mode": "required",
-      "scope": ["OpenRouter 余额定时检查任务 openrouter_balance_alert（每 5 分钟）"],
+      "scope": [
+        "OpenRouter 余额定时检查任务 openrouter_balance_alert（每 5 分钟）"
+      ],
       "integration_points": [
         "复用 platform/observability/jobs.ts 的 runObservedJob 与 lib/background-observability.ts 的 observeBackgroundRun",
         "外部调用复用 platform/observability/fetch.ts 的 clientFetch('generation.balance','openrouter')",
@@ -50,8 +52,12 @@
         {
           "event": "llm.balance_alert.checked",
           "operation": "openrouter_balance_alert",
-          "levels": ["info"],
-          "outcomes": ["succeeded"],
+          "levels": [
+            "info"
+          ],
+          "outcomes": [
+            "succeeded"
+          ],
           "fields": [
             "balance_usd",
             "threshold_usd",
@@ -63,16 +69,33 @@
         {
           "event": "llm.balance_alert.fetch_failed",
           "operation": "openrouter_balance_alert",
-          "levels": ["warn"],
-          "outcomes": ["failed", "timed_out", "skipped"],
-          "fields": ["http_status", "reason", "duration_ms"]
+          "levels": [
+            "warn"
+          ],
+          "outcomes": [
+            "failed",
+            "timed_out",
+            "skipped"
+          ],
+          "fields": [
+            "http_status",
+            "reason",
+            "duration_ms"
+          ]
         },
         {
           "event": "llm.balance_alert.publish_failed",
           "operation": "openrouter_balance_alert",
-          "levels": ["warn"],
-          "outcomes": ["failed"],
-          "fields": ["publish_reason", "below_threshold"]
+          "levels": [
+            "warn"
+          ],
+          "outcomes": [
+            "failed"
+          ],
+          "fields": [
+            "publish_reason",
+            "below_threshold"
+          ]
         }
       ],
       "failure_paths": [

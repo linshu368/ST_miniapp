@@ -3,7 +3,7 @@
   "name": "novel-vip-lock",
   "title": "小说 VIP 锁（试读 + 星尘单本解锁）",
   "description": "收藏量≥999 的小说非会员试读 1500 字，之后开 VIP 或 180 星尘单本永久解锁（专项优先）",
-  "status": "in_progress",
+  "status": "completed",
   "dev_type": "feature",
   "scope": "fullstack",
   "package": "backend",
@@ -11,7 +11,7 @@
   "creator": "claude",
   "assignee": "claude",
   "createdAt": "2026-12-01",
-  "completedAt": null,
+  "completedAt": "2026-12-16",
   "branch": "codex/novel-vip-lock",
   "base_branch": "dev",
   "worktree_path": "worktrees/novel-vip-lock",
@@ -21,7 +21,7 @@
   "children": [],
   "parent": null,
   "relatedFiles": [],
-  "notes": "",
+  "notes": "2026-12-16 archive_stale：最后一次提交 2026-12-01，超过 14 天自动归档，未写回 spec",
   "meta": {
     "module_impact": {
       "schema_version": 1,
@@ -37,7 +37,10 @@
     "mobile_performance": {
       "schema_version": 1,
       "mode": "required",
-      "pages": ["/novels", "/novels/[id]/read"],
+      "pages": [
+        "/novels",
+        "/novels/[id]/read"
+      ],
       "apis": [
         "GET /api/novels/:id",
         "GET /api/novels/:id/chapters/:no",
@@ -79,15 +82,35 @@
         {
           "event": "novels.request",
           "operation": "novels.detail",
-          "levels": ["info", "error"],
-          "outcomes": ["succeeded", "rejected", "failed"],
-          "fields": ["status", "duration_ms", "novel_id", "access"]
+          "levels": [
+            "info",
+            "error"
+          ],
+          "outcomes": [
+            "succeeded",
+            "rejected",
+            "failed"
+          ],
+          "fields": [
+            "status",
+            "duration_ms",
+            "novel_id",
+            "access"
+          ]
         },
         {
           "event": "novels.request",
           "operation": "novels.chapter",
-          "levels": ["info", "warn", "error"],
-          "outcomes": ["succeeded", "rejected", "failed"],
+          "levels": [
+            "info",
+            "warn",
+            "error"
+          ],
+          "outcomes": [
+            "succeeded",
+            "rejected",
+            "failed"
+          ],
           "fields": [
             "status",
             "duration_ms",
@@ -102,8 +125,16 @@
         {
           "event": "novels.request",
           "operation": "novels.unlock",
-          "levels": ["info", "warn", "error"],
-          "outcomes": ["succeeded", "rejected", "failed"],
+          "levels": [
+            "info",
+            "warn",
+            "error"
+          ],
+          "outcomes": [
+            "succeeded",
+            "rejected",
+            "failed"
+          ],
           "fields": [
             "status",
             "duration_ms",
@@ -118,9 +149,16 @@
         {
           "event": "novels.config.invalid",
           "operation": "novels.catalog.refresh",
-          "levels": ["warn"],
-          "outcomes": ["degraded"],
-          "fields": ["config_key", "config_version"]
+          "levels": [
+            "warn"
+          ],
+          "outcomes": [
+            "degraded"
+          ],
+          "fields": [
+            "config_key",
+            "config_version"
+          ]
         }
       ],
       "failure_paths": [

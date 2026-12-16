@@ -3,7 +3,7 @@
   "name": "chat-background-reply",
   "title": "对话后台回复提醒与一次性引导",
   "description": "离开对话后其他页面底部显示灵动岛胶囊（生成中莫兰迪竖条、出结果变绿点），点回原会话；满 10 轮后第一次等回复超 6 秒手把手教一次",
-  "status": "in_progress",
+  "status": "completed",
   "dev_type": "feature",
   "scope": "fullstack",
   "package": "frontend",
@@ -11,7 +11,7 @@
   "creator": "claude",
   "assignee": "claude",
   "createdAt": "2026-12-01",
-  "completedAt": null,
+  "completedAt": "2026-12-16",
   "branch": "codex/chat-background-reply",
   "base_branch": "dev",
   "worktree_path": "worktrees/chat-background-reply",
@@ -21,7 +21,7 @@
   "children": [],
   "parent": null,
   "relatedFiles": [],
-  "notes": "",
+  "notes": "2026-12-16 archive_stale：最后一次提交 2026-12-01，超过 14 天自动归档，未写回 spec",
   "meta": {
     "module_impact": {
       "schema_version": 1,
@@ -38,7 +38,13 @@
     "mobile_performance": {
       "schema_version": 1,
       "mode": "required",
-      "pages": ["/characters", "/chats", "/novels", "/novels/[id]/read", "/chat/[characterId]"],
+      "pages": [
+        "/characters",
+        "/chats",
+        "/novels",
+        "/novels/[id]/read",
+        "/chat/[characterId]"
+      ],
       "apis": [
         "GET /api/growth/prompts",
         "POST /api/growth/reply-tour/events",
@@ -80,8 +86,14 @@
         {
           "event": "growth.prompts.read",
           "operation": "growth.prompts.read",
-          "levels": ["info", "warn"],
-          "outcomes": ["succeeded", "failed"],
+          "levels": [
+            "info",
+            "warn"
+          ],
+          "outcomes": [
+            "succeeded",
+            "failed"
+          ],
           "fields": [
             "community_prompt",
             "vip_prompt",
@@ -93,16 +105,37 @@
         {
           "event": "growth.reply_tour.event",
           "operation": "growth.reply_tour.event",
-          "levels": ["info", "warn"],
-          "outcomes": ["succeeded", "rejected", "failed"],
-          "fields": ["action", "tour_step", "recorded", "duration_ms"]
+          "levels": [
+            "info",
+            "warn"
+          ],
+          "outcomes": [
+            "succeeded",
+            "rejected",
+            "failed"
+          ],
+          "fields": [
+            "action",
+            "tour_step",
+            "recorded",
+            "duration_ms"
+          ]
         },
         {
           "event": "conversation.detail",
           "operation": "conversations.detail",
-          "levels": ["info", "warn"],
-          "outcomes": ["succeeded", "failed"],
-          "fields": ["history_page_kind", "duration_ms"]
+          "levels": [
+            "info",
+            "warn"
+          ],
+          "outcomes": [
+            "succeeded",
+            "failed"
+          ],
+          "fields": [
+            "history_page_kind",
+            "duration_ms"
+          ]
         }
       ],
       "failure_paths": [
