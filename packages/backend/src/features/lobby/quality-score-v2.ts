@@ -194,7 +194,7 @@ function resolvePooledTalkerVariance(rows: readonly RawCardQualityV2Stats[]): nu
         weightSum += row.talkN;
       }
     }
-    if (weightSum > 0 && weightedVarSum > 0) {
+    if (weightSum > 0 && weightedVarSum / weightSum >= 1) {
       return weightedVarSum / weightSum;
     }
   }
