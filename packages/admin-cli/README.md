@@ -64,9 +64,9 @@ pnpm admin layout move <角色id> --position 1
 pnpm admin layout diff
 pnpm admin layout publish
 
-# 角色卡周度质量淘汰（自动区分来源：UGC 卡转私密并站内通知创作者，官方卡直接归档删除）
+# 角色卡周度质量淘汰（自动区分来源：UGC 卡转私密并站内通知创作者，官方卡直接归档删除；支持 --notifications-file 传入按卡定制通知）
 pnpm admin character elimination-candidates --limit 15
-pnpm admin character eliminate <角色id...> --yes
+pnpm admin character eliminate <角色id...> --notifications-file notices.json --yes
 ```
 
 新建角色：`pnpm admin character create --file card.json --avatar avatar.png`（新建后不上架）。
