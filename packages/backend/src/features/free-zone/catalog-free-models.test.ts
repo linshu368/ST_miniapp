@@ -287,5 +287,6 @@ describe('buildFreeZoneResolvedModel for a catalog model', () => {
     expect(model.firstTokenPolicy?.fallback?.surplusRoute).not.toHaveProperty('minDiscountPct');
     expect(model.firstTokenPolicy?.fallbackProviders).toBeUndefined();
     expect(model.freeZone?.preferredProvider).toBe('deepseek');
+    expect(model.freeZone?.blockedProviders).toEqual(['dashscope-cn', 'venice']);
   });
 });
