@@ -36,10 +36,11 @@ export async function queryRestShapedRows<T>(query: Prisma.Sql, signal: AbortSig
   return rows.map(({ row }) => row);
 }
 
-/** 与 PostgREST 报错同形：code 为 SQLSTATE（拿不到时为 null），message 为数据库原文。 */
+/** 与 PostgREST 报错同形：code 为 SQLSTATE（拿不到时为 null），message 为数据库原文，details 为 DETAIL（没有则缺省）。 */
 export interface DbFunctionError {
   code: string | null;
   message: string;
+  details?: string;
   cause: unknown;
 }
 
@@ -73,12 +74,26 @@ export async function callDbFunction<T>(
   }
 }
 
-/** Prisma 把 raw 查询的数据库报错包在 P2010 里，meta.message 带 "ERROR: " 前缀，去掉后才与 PostgREST 一致。 */
+/**
+ * Prisma 把 raw 查询的数据库报错包在 P2010 里，meta.message 是拼好的一段文本：
+ * "ERROR: <message>\nDETAIL: <detail>\nHINT: <hint>"（后两段有才出现）。
+ * 必须拆回 message / details 才与 PostgREST 一致：余额不足靠 message 全等识别、靠 details 取所需与可用星尘，
+ * 不拆会被当成未知故障，用户看到 500 而不是余额不足。
+ */
 export function toDbFunctionError(cause: unknown): DbFunctionError {
   const source = cause as { code?: unknown; meta?: { code?: unknown; message?: unknown } } | null;
   if (source?.code === 'P2010' && typeof source.meta?.code === 'string') {
-    const message = typeof source.meta.message === 'string' ? source.meta.message : '';
-    return { code: source.meta.code, message: message.replace(/^ERROR:\s*/, ''), cause };
+    const text = typeof source.meta.message === 'string' ? source.meta.message : '';
+    const [head = '', detail] = text
+      .replace(/^ERROR:\s*/, '')
+      .replace(/\nHINT: [\s\S]*$/, '')
+      .split(/\nDETAIL: ([\s\S]*)/);
+    return {
+      code: source.meta.code,
+      message: head,
+      ...(detail === undefined ? {} : { details: detail }),
+      cause,
+    };
   }
   const message = cause instanceof Error ? cause.message : String(cause);
   return { code: null, message, cause };

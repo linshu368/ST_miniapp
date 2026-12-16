@@ -3,7 +3,7 @@ import { throwConversationRpcError, ConversationRepositoryError } from './conver
 import { toFolderError, ChatFolderRepositoryError } from './ChatFolderRepository.js';
 import { safeError } from '../../platform/observability/events.js';
 import { toDbFunctionError } from '../../lib/db.js';
-import { walletBalanceReason } from './wallet-errors.js';
+import { walletBalanceReason, WalletInsufficientBalanceError } from './wallet-errors.js';
 
 describe('database error conversion diagnostics', () => {
   it.each(['PGRST202', '42P01', 'ECONNRESET'])(
@@ -80,6 +80,25 @@ describe('direct database function errors', () => {
     const error = toDbFunctionError(prismaRawError('P0001', 'ERROR: MAIN_CREDITS_INSUFFICIENT'));
     expect(walletBalanceReason(error)).toBe('MAIN_CREDITS_INSUFFICIENT');
   });
+
+  // billing.reserve_chat_charge 的真实形状：Prisma 把 DETAIL / HINT 拼在 message 后面
+  it.each(['', '\nHINT: fixture hint'])(
+    'recognises a wallet refusal that carries a DETAIL line%s',
+    (hint) => {
+      const error = toDbFunctionError(
+        prismaRawError(
+          'P0001',
+          `ERROR: MAIN_CREDITS_INSUFFICIENT\nDETAIL: {"credits_required" : 55, "credits_available" : 5}${hint}`
+        )
+      );
+      const reason = walletBalanceReason(error);
+      expect(reason).toBe('MAIN_CREDITS_INSUFFICIENT');
+      expect(new WalletInsufficientBalanceError(reason!, error).balance).toEqual({
+        creditsRequired: 55,
+        creditsAvailable: 5,
+      });
+    }
+  );
 
   it('keeps P0404 for the unavailable character check', () => {
     expect(toDbFunctionError(prismaRawError('P0404', 'ERROR: session unavailable')).code).toBe(
