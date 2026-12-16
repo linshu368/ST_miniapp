@@ -117,6 +117,7 @@ export function buildFreeZoneResolvedModel(input: BuildInput): ResolvedModel {
       minDiscountPct: freeZoneDiscountFloor(input.zone.config.screening, candidate),
       routeObjective: candidate.route_objective,
       preferredProvider: candidate.preferred_provider,
+      blockedProviders: input.zone.config.screening.blocked_providers,
       parallelRequests: candidate.parallel_requests,
     },
   };
