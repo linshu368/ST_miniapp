@@ -8,6 +8,7 @@ import {
   type CreatorPolishTarget as PolishTarget,
 } from '@miniapp/shared';
 import { observation } from '../../../platform/observability/runtime.js';
+import type { PolishModels } from './creator-polish-outcome.js';
 import { fetchRuntimeConfigEntryStrict } from '../../../platform/runtime-config.js';
 
 /**
@@ -17,6 +18,14 @@ import { fetchRuntimeConfigEntryStrict } from '../../../platform/runtime-config.
 export const MODEL_ID = 'x-ai/grok-4.20';
 /** 润色兜底（OpenRouter）：首发出字前失败或出字后断流时用 */
 export const POLISH_FALLBACK_MODEL_ID = 'deepseek/deepseek-v4-flash';
+/**
+ * 首发与兜底的平台和模型：开场白、背景、建卡页状态栏三处共用（用户 12-15 定），派发和指标都从这里取。
+ * 三处只是模型相同，调用策略各自不同：状态栏见 creator-status-bar.ts。
+ */
+export const POLISH_MODELS: PolishModels = {
+  primary: { provider: 'openrouter', model: MODEL_ID },
+  fallback: { provider: 'openrouter', model: POLISH_FALLBACK_MODEL_ID },
+};
 
 /** 各润色目标的默认完整 System Prompt 单一真源在 shared；运营发布版本优先级高于此默认值。 */
 export const MODULE_PROMPTS: Record<PolishTarget, string> = DEFAULT_CREATOR_POLISH_PROMPTS;
