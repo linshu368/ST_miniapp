@@ -597,6 +597,93 @@ describe('personal quality rotation', () => {
     // 3. Prolific single creator (owning half of the unseen top cards) is damped well below monopolizing the 10 mature head slots
     expect(totalDominantCreatorInHead / 30).toBeLessThan(5.2);
   });
+
+  it('down-weights low-retention mature cards out of front screens and strips newcomer boost from early weak-retention cold cards', () => {
+    const base = input(24);
+    base.snapshot!.minSample = 8;
+
+    // 0..11: 12 solid mature cards with healthy retention (score 52, depthScore 58)
+    for (let i = 0; i < 12; i++) {
+      base.snapshot!.scores.set(base.candidates[i]!.id, {
+        score: 52,
+        sampleSize: 16,
+        depthScore: 58,
+        qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+      });
+    }
+    // 12..15: 4 mature cards with identical total score (52) but borderline weak retention (depthScore 35)
+    const borderlineRetentionIds = new Set(base.candidates.slice(12, 16).map((c) => c.id));
+    for (let i = 12; i < 16; i++) {
+      base.snapshot!.scores.set(base.candidates[i]!.id, {
+        score: 52,
+        sampleSize: 16,
+        depthScore: 35,
+        qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+      });
+    }
+    // 16..17: 2 cover/favorite-carried mature cards (score 47 >= 40) with verified poor retention (depthScore 27 < 34)
+    const poorRetentionMatureIds = new Set(base.candidates.slice(16, 18).map((c) => c.id));
+    for (let i = 16; i < 18; i++) {
+      base.snapshot!.scores.set(base.candidates[i]!.id, {
+        score: 47,
+        sampleSize: 18,
+        depthScore: 27,
+        qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+      });
+    }
+    // 18..20: 3 fresh <=4d cold cards that already showed weak early retention (sampleSize 3.2, depthScore 26 < 38)
+    const earlyWeakCold = base.candidates.slice(18, 21);
+    for (const c of earlyWeakCold) {
+      (c as { listedAtMs?: number }).listedAtMs = now - 4 * day;
+      base.snapshot!.scores.set(c.id, {
+        score: 46,
+        sampleSize: 3.2,
+        depthScore: 26,
+        exposureNEff: 20,
+        qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+      });
+    }
+    // 21..23: 3 fresh <=4d cold cards with promising early retention (sampleSize 2.2, depthScore 64)
+    const promisingFreshCold = base.candidates.slice(21, 24);
+    for (const c of promisingFreshCold) {
+      (c as { listedAtMs?: number }).listedAtMs = now - 4 * day;
+      base.snapshot!.scores.set(c.id, {
+        score: 58,
+        sampleSize: 2.2,
+        depthScore: 64,
+        exposureNEff: 20,
+        qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+      });
+    }
+
+    let healthyPerCardHeadHits = 0;
+    let borderlinePerCardHeadHits = 0;
+    let promisingExploreHits = 0;
+    let earlyWeakExploreHits = 0;
+
+    for (let seed = 1; seed <= 40; seed++) {
+      const order = buildRecommendationOrder({ ...base, seed });
+      // Poor-retention mature cards (depthScore 27 < 34) never enter the 12-card head and sink behind the front 3:1 reliable stream
+      for (const poorId of poorRetentionMatureIds) {
+        expect(order.headIds).not.toContain(poorId);
+        expect(order.characterIds.indexOf(poorId)).toBeGreaterThanOrEqual(19);
+      }
+      healthyPerCardHeadHits +=
+        order.headIds.filter((id) => base.candidates.slice(0, 12).some((c) => c.id === id)).length /
+        12;
+      borderlinePerCardHeadHits +=
+        order.headIds.filter((id) => borderlineRetentionIds.has(id)).length / 4;
+      promisingExploreHits += order.headIds.filter((id) =>
+        promisingFreshCold.some((c) => c.id === id)
+      ).length;
+      earlyWeakExploreHits += order.headIds.filter((id) =>
+        earlyWeakCold.some((c) => c.id === id)
+      ).length;
+    }
+
+    expect(healthyPerCardHeadHits).toBeGreaterThan(borderlinePerCardHeadHits * 1.6);
+    expect(promisingExploreHits).toBeGreaterThan(earlyWeakExploreHits * 4);
+  });
 });
 
 describe('rotation consumer contracts', () => {

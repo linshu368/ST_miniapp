@@ -6,7 +6,7 @@ category: business
 status: active
 owners: [backend]
 last_verified_task: .trellis/tasks/12-10-lobby-quality-score-v2/
-last_verified_at: 2026-12-10
+last_verified_at: 2026-12-16
 ---
 
 # 角色卡、大厅与收藏
@@ -105,7 +105,7 @@ recommendation/featured 原缓存 owner 与2秒周期不变，catalog-read 在�
 
 `quality-stats-v2.ts` + `quality-score-v2.ts` 彻底替换旧 `qualified-v1` 及 `trusted_*` 吃老本逻辑为 `qualified-v2`：仅统计首触前平台首次有效对话满 24h 且完成第 10 个有效逻辑轮次的老用户，剔除作者自玩（`character_creations.owner_user_id`）、测试会话（`creator_test`）、分支继承轮次（`branch_inherited_turns`）与测试卡（`is_test`）；90 天窗口、45 天半衰期指数衰减，多公开版本卡在最新 `public` 版本前的旧证据权重 `×0.5`。
 
-三阶段 8 指标经全站均值 Beta 后验平滑后按冻结物理标尺（`anchor_version = '2026-12-10-v2'`）映射为 0–100 分：① 吸睛与防秒退 20%（曝光开聊率 + 进房开口率）、② 对话深度与回访 55%（5 轮留存、20 轮深聊、120 轮对数深度、满 7 天观察期的跨上海自然日回访）、③ 收藏与星尘价值 25%（收藏率、`>=3` 轮实扣星尘率）。后验标准差 `score_sd` 按用户级线性化合成分实测加权方差融合平台池化方差计算。
+三阶段 8 指标经全站均值 Beta 后验平滑后按冻结物理标尺（`anchor_version = '2026-12-10-v2'`）映射为 0–100 分（留存优先权重）：① 吸睛与防秒退 10%（曝光开聊率 5% + 进房开口率 5%）、② 对话深度与回访 65%（5 轮留存、20 轮深聊、120 轮对数深度、满 7 天观察期的跨上海自然日回访）、③ 收藏与星尘价值 25%（收藏率、`>=3` 轮实扣星尘率），进房后的留存与内容价值合计占 90%。后验标准差 `score_sd` 按用户级线性化合成分实测加权方差融合平台池化方差计算。
 
 `persistQualityV2Scores` 覆盖写入 `features.lobby_ranking_scores`（`quality_version = 'qualified-v2'`，`min_users = 8`，`trusted_*` 全部清空为 `NULL`），读路径按 `n_eff >= minSample` 直接取当期 `score` 驱动公开目录、金框 Top 8、老用户 24h 轮换（40 可靠 / 70 头档 / 2 探索位）与新用户 7 天默认头部。同时按上海自然周更新 `features.lobby_quality_weekly_snapshots`（保留 180 天），由只读视图 `analytics.lobby_elimination_candidates` 输出连续两周满足 `n_eff >= 8`、`P(score < 45) >= 85%`、`depth_score < 60` 且两周间有新增老用户证据的淘汰候选与高曝光 `is_unattended` 标记，供每周人工复核后通过 `admin character eliminate` 分流处置（玩家 UGC 转私密并通知作者、官方卡直接归档删除）。
 
@@ -120,5 +120,5 @@ recommendation/featured 原缓存 owner 与2秒周期不变，catalog-read 在�
 
 ### 有界后验标准差校准与淘汰快慢双通道（2026-12-16）
 
-1. **有界方差校准（不歧视高吸睛封面）**：总分与排序继续保持纯粹 `20% 吸睛 + 55% 深度回访 + 25% 收藏星尘`，不对优质封面做任何扣分；`quality-stats-v2.ts` 将单用户线性化子项截断至 `[0, 1]`（`variance_model = 'bounded-unit-v2'`），`quality-score-v2.ts` 对第一阶段 `[0, 10]` 有界项施加 Popoviciu 方差上界，消除 `score_sd` 虚胖，使 `P(score < 45)` 回归真实物理置信度。同时 `isEarlyColdFlop` 按进房内容崩盘（`n_eff >= 3 & depth_score < 18`）提前停止探索位与穿插流量分配。
+1. **有界方差校准与留存优先权重（不歧视高吸睛封面，只对低留存降权）**：默认阶段权重调整为 `10% 吸睛 + 65% 深度留存 + 25% 收藏星尘`，不对优质封面做任何逆向扣分；`quality-stats-v2.ts` 将单用户线性化子项截断至 `[0, 1]`（`variance_model = 'bounded-unit-v2'`），`quality-score-v2.ts` 对第一阶段有界项施加 Popoviciu 方差上界，消除 `score_sd` 虚胖。同时在排位侧实行双层低留存降权：（a）成熟卡即便总分 `>= 40`，若 `depth_score < 34`（`MIN_RELIABLE_DEPTH_SCORE`）直接移出前排可靠池与 `3:1` 主力流、沉入末尾 `lowMature` 归档段；`34 <= depth_score < 50` 按 `0.40×..1.00×` 连续降权，且 `depth_score < 45` 不享受新晋毕业 UCB 抬分；（b）冷启动新卡一旦累积 `n_eff >= 2.5` 且 `depth_score < 38`（`hasEarlyWeakRetention`），立即取消近 14 天新卡加权加成并移出 `3:1` 新锐穿插快车道；`n_eff >= 3 & depth_score < 18`（`isEarlyColdFlop`）直接停止探索位分配。
 2. **快慢双通道人工评估参考视图（`20261216_lobby_elimination_fast_slow_channels.sql`）**：`analytics.lobby_elimination_candidates` 计算纯进房内容分 `content_score`（深度 55 + 价值 25 归一至 0–100），分设 `fast` 快通道参考（`n_c >= 6 & n_eff >= 5 & depth_score < 18 & content_score < 26 & P(score < 45) >= 85%`）与 `slow` 慢通道参考（`n_c >= 12 & n_eff >= 8 & depth_score < 42 & content_score < 38` 且连续两周达标，给一般低质卡充足宽观察窗），其余低分卡归入 `watch` 观察中；仅作人工分析复核参考，不设自动下架或固定原因边界。

@@ -431,4 +431,77 @@ describe('3:1 定比穿插与四层归档排布（now 启用，消除冷卡洪�
     expect(firstLowMatureIdx).toBeGreaterThan(firstStagnantIdx);
     expect(firstUnattendedIdx).toBe(ordered.length - unattendedCold.length);
   });
+
+  it('总分 >= 40 但留存过低（depthScore < 34）的成熟卡沉入末尾归档段，早期留存偏弱（n_eff >= 2.5 & depthScore < 38）的新卡退出 3:1 快车道', () => {
+    const healthyMature = Array.from({ length: 12 }, (_, i) => ({
+      id: `healthy-mat-${i}`,
+      listedAtMs: now - 30 * day,
+    }));
+    const poorRetentionMature = { id: 'cover-carried-low-depth', listedAtMs: now - 30 * day };
+    const earlyWeakNewCard = { id: 'fresh-weak-depth', listedAtMs: now - 3 * day };
+    const healthyNewCard = { id: 'fresh-good-depth', listedAtMs: now - 3 * day };
+    const stagnantOldCold = { id: 'stagnant-old', listedAtMs: now - 60 * day };
+
+    const operatorOrdered = [
+      ...healthyMature,
+      poorRetentionMature,
+      earlyWeakNewCard,
+      healthyNewCard,
+      stagnantOldCold,
+    ];
+    const scores = new Map<string, CardScore>();
+    healthyMature.forEach((c, i) => {
+      scores.set(c.id, {
+        score: 82 - i * 2,
+        sampleSize: 18,
+        depthScore: 62,
+        qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+      });
+    });
+    scores.set(poorRetentionMature.id, {
+      score: 47,
+      sampleSize: 16,
+      depthScore: 27,
+      qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+    });
+    scores.set(earlyWeakNewCard.id, {
+      score: 45,
+      sampleSize: 3.1,
+      depthScore: 28,
+      exposureNEff: 16,
+      qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+    });
+    scores.set(healthyNewCard.id, {
+      score: 56,
+      sampleSize: 2.0,
+      depthScore: 60,
+      exposureNEff: 14,
+      qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+    });
+    scores.set(stagnantOldCold.id, {
+      score: 48,
+      sampleSize: 0.3,
+      exposureNEff: 70,
+      qualityVersion: QUALIFIED_V2_QUALITY_VERSION,
+    });
+
+    const ordered = buildOrder({
+      operatorOrdered,
+      scores,
+      minSample: 8,
+      protectedPrefix: FEATURED_COUNT,
+      seed: 7,
+      now,
+    });
+    const ids = ordered.map((c) => c.id);
+
+    // healthyNewCard stays in the 3:1 interleaved discovery stream right after the 8-card protected prefix (index 11)
+    expect(ids.indexOf(healthyNewCard.id)).toBe(11);
+    // earlyWeakNewCard exits the 3:1 rising stream and sits in regularCold after all healthy mature cards
+    expect(ids.indexOf(earlyWeakNewCard.id)).toBeGreaterThan(
+      Math.max(...healthyMature.map((c) => ids.indexOf(c.id)))
+    );
+    // poorRetentionMature (score 47, depthScore 27) sinks to lowMature behind stagnantOldCold
+    expect(ids.indexOf(poorRetentionMature.id)).toBeGreaterThan(ids.indexOf(stagnantOldCold.id));
+  });
 });
