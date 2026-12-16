@@ -67,7 +67,7 @@ export function ChatPageContent({ model }: Props) {
     characterId: entry.characterId,
     guestChat: model.guestChat,
     catalogData: model.catalog.data,
-    thinkingEnabled: entry.preferences.thinkingEnabled,
+    thinkingEnabled: model.thinking.enabled,
   });
   return (
     <ChatSecondaryReadyProvider value={entry.enrichReady}>
@@ -362,10 +362,10 @@ function ChatPageComposer({ model: m }: Props) {
       }
       detailsDefaultOpen={e.preferences.detailsDefaultOpen}
       onDetailsDefaultOpenChange={e.preferences.handleDetailsDefaultOpenChange}
-      thinkingEnabled={e.preferences.thinkingEnabled}
+      thinkingEnabled={m.thinking.enabled}
       thinkingHidden={m.guestChat}
       onThinkingEnabledChange={(enabled) => {
-        e.preferences.changeThinkingEnabled(enabled);
+        m.thinking.changeEnabled(enabled);
         m.thinkingNotice.onThinkingToggled(enabled);
       }}
       notice={m.guard.saving ? CHAT_PREFERENCES_SAVING : m.thinkingNotice.notice}
