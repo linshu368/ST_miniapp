@@ -8,6 +8,26 @@ import {
 
 export const VOICE_PLAYBACK_TIMEOUT_MS = 15_000;
 let activePlayback: { stop: () => void } | undefined;
+let activeVoiceOwnerId: string | null = null;
+const activeVoiceListeners = new Set<() => void>();
+
+function setActiveVoiceOwner(next: string | null) {
+  if (activeVoiceOwnerId === next) return;
+  activeVoiceOwnerId = next;
+  for (const listener of activeVoiceListeners) listener();
+}
+
+/** 供消息列表离屏脱水订阅：正在播放语音的气泡永不卸载，防止滚动打断听读。 */
+export function getActiveVoiceOwnerId(): string | null {
+  return activeVoiceOwnerId;
+}
+
+export function subscribeActiveVoiceOwner(listener: () => void): () => void {
+  activeVoiceListeners.add(listener);
+  return () => {
+    activeVoiceListeners.delete(listener);
+  };
+}
 
 interface PlaybackCallbacks {
   playing: (value: boolean) => void;
@@ -15,8 +35,12 @@ interface PlaybackCallbacks {
 }
 
 /** One source per controller; disposal invalidates pending play promises before pause. */
-export function createVoicePlayback(player: HTMLAudioElement, callbacks: PlaybackCallbacks) {
-  return new VoicePlayback(player, callbacks);
+export function createVoicePlayback(
+  player: HTMLAudioElement,
+  callbacks: PlaybackCallbacks,
+  ownerId?: string
+) {
+  return new VoicePlayback(player, callbacks, ownerId);
 }
 
 class VoicePlayback {
@@ -33,7 +57,8 @@ class VoicePlayback {
 
   constructor(
     private player: HTMLAudioElement,
-    private callbacks: PlaybackCallbacks
+    private callbacks: PlaybackCallbacks,
+    private readonly ownerId?: string
   ) {
     this.lastPosition = player.currentTime;
     this.removeListeners = bindPlaybackEvents(player, {
@@ -78,7 +103,10 @@ class VoicePlayback {
     this.requested = false;
     this.attempt += 1;
     this.clearTimer();
-    if (activePlayback === this) activePlayback = undefined;
+    if (activePlayback === this) {
+      activePlayback = undefined;
+      setActiveVoiceOwner(null);
+    }
     this.player.pause();
     if (!this.disposed) this.callbacks.playing(false);
   };
@@ -89,7 +117,10 @@ class VoicePlayback {
     this.requested = false;
     this.attempt += 1;
     this.clearTimer();
-    if (activePlayback === this) activePlayback = undefined;
+    if (activePlayback === this) {
+      activePlayback = undefined;
+      setActiveVoiceOwner(null);
+    }
     reportVoicePlayback('failed', this.player, this.phase, this.startedAt, reason);
     this.player.pause();
     this.callbacks.playing(false);
@@ -104,6 +135,7 @@ class VoicePlayback {
     }
     activePlayback?.stop();
     activePlayback = this;
+    setActiveVoiceOwner(this.ownerId ?? null);
     const attempt = ++this.attempt;
     const reload = this.failed || Boolean(this.player.error);
     this.requested = true;

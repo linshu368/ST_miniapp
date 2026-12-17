@@ -24,6 +24,59 @@ type Phase =
   | { signature: string; kind: 'original'; reason: string }
   | { signature: string; kind: 'ready'; outcome: WorkerOutcome };
 
+const OUTCOME_CACHE_MAX = 200;
+const OPEN_STORE_CACHE_MAX = 200;
+/**
+ * 仅缓存已成功应用的编译产物（WorkerOutcome 为纯确定性结果）：
+ * 历史消息离屏脱水后滚回视口重新挂载时同步命中，避免重新唤醒 Worker 与闪烁原文。
+ * 失败/超时结果不入缓存，确保重挂载可自然恢复。
+ */
+const outcomeCache = new Map<string, WorkerOutcome>();
+/** 离屏脱水重挂载时保留折叠块展开状态，按 scopeKey 有界 LRU 存放。 */
+const openStoreCache = new Map<string, Map<string, boolean>>();
+
+function readCachedOutcome(signature: string): WorkerOutcome | undefined {
+  const hit = outcomeCache.get(signature);
+  if (!hit) return undefined;
+  outcomeCache.delete(signature);
+  outcomeCache.set(signature, hit);
+  return hit;
+}
+
+function writeCachedOutcome(signature: string, outcome: WorkerOutcome): void {
+  if (outcome.result.status !== 'applied') return;
+  if (outcomeCache.has(signature)) outcomeCache.delete(signature);
+  while (outcomeCache.size >= OUTCOME_CACHE_MAX) {
+    const oldest = outcomeCache.keys().next().value as string | undefined;
+    if (oldest === undefined) break;
+    outcomeCache.delete(oldest);
+  }
+  outcomeCache.set(signature, outcome);
+}
+
+function getPersistentOpenStore(scopeKey: string): Map<string, boolean> {
+  const hit = openStoreCache.get(scopeKey);
+  if (hit) {
+    openStoreCache.delete(scopeKey);
+    openStoreCache.set(scopeKey, hit);
+    return hit;
+  }
+  while (openStoreCache.size >= OPEN_STORE_CACHE_MAX) {
+    const oldest = openStoreCache.keys().next().value as string | undefined;
+    if (oldest === undefined) break;
+    openStoreCache.delete(oldest);
+  }
+  const created = new Map<string, boolean>();
+  openStoreCache.set(scopeKey, created);
+  return created;
+}
+
+function initialPhase(signature: string, artifact: unknown): Phase {
+  if (artifact == null) return { signature, kind: 'original', reason: 'NO_ARTIFACT' };
+  const cached = readCachedOutcome(signature);
+  return cached ? { signature, kind: 'ready', outcome: cached } : { signature, kind: 'pending' };
+}
+
 function useReplyWorkerPhase(
   content: string,
   artifact: unknown,
@@ -31,27 +84,39 @@ function useReplyWorkerPhase(
   artifactKey: string,
   signature: string
 ): Phase {
-  const [phase, setPhase] = useState<Phase>({ signature, kind: 'pending' });
+  const [phase, setPhase] = useState<Phase>(() => initialPhase(signature, artifact));
   const artifactRef = useRef(artifact);
   artifactRef.current = artifact;
 
-  if (phase.signature !== signature) {
-    setPhase({ signature, kind: 'pending' });
-  }
-
   useEffect(() => {
-    let active = true;
-    const release = retainReplyWorker();
     const currentArtifact = artifactRef.current;
     if (currentArtifact == null) {
-      setPhase({ signature, kind: 'original', reason: 'NO_ARTIFACT' });
-      return () => {
-        active = false;
-        release();
-      };
+      setPhase((prev) =>
+        prev.signature === signature && prev.kind === 'original'
+          ? prev
+          : { signature, kind: 'original', reason: 'NO_ARTIFACT' }
+      );
+      return;
     }
+    const cached = readCachedOutcome(signature);
+    if (cached) {
+      setPhase((prev) =>
+        prev.signature === signature && prev.kind === 'ready' && prev.outcome === cached
+          ? prev
+          : { signature, kind: 'ready', outcome: cached }
+      );
+      return;
+    }
+    setPhase((prev) =>
+      prev.signature === signature && prev.kind === 'pending'
+        ? prev
+        : { signature, kind: 'pending' }
+    );
+    let active = true;
+    const release = retainReplyWorker();
     const job = runReplyPostprocess({ content, artifact: currentArtifact, messageKey: scopeKey });
     void job.promise.then((outcome) => {
+      if (outcome.result.status === 'applied') writeCachedOutcome(signature, outcome);
       if (!active) return;
       setPhase({ signature, kind: 'ready', outcome });
     });
@@ -62,7 +127,7 @@ function useReplyWorkerPhase(
     };
   }, [artifactKey, content, scopeKey, signature]);
 
-  return phase.signature === signature ? phase : { signature, kind: 'pending' };
+  return phase.signature === signature ? phase : initialPhase(signature, artifact);
 }
 
 function ReplyRendererInner(props: ReplyRendererProps) {
@@ -70,7 +135,7 @@ function ReplyRendererInner(props: ReplyRendererProps) {
   const scopeKey = props.messageKey ?? autoKey;
   const artifactKey = useMemo(() => artifactSignature(props.artifact), [props.artifact]);
   const signature = `${scopeKey}\0${props.content}\0${artifactKey}`;
-  const openStore = useRef(new Map<string, boolean>());
+  const openStore = useMemo(() => getPersistentOpenStore(scopeKey), [scopeKey]);
   const onChoiceRef = useRef(props.onChoice);
   onChoiceRef.current = props.onChoice;
   const onFallbackRef = useRef(props.onFallback);
@@ -94,7 +159,7 @@ function ReplyRendererInner(props: ReplyRendererProps) {
       messageKey: scopeKey,
       interactive,
       onChoice: handleChoice,
-      openStore: openStore.current,
+      openStore,
       detailsDefaultOpen: props.detailsDefaultOpen,
     });
   }, [
@@ -104,6 +169,7 @@ function ReplyRendererInner(props: ReplyRendererProps) {
     scopeKey,
     interactive,
     handleChoice,
+    openStore,
     props.detailsDefaultOpen,
   ]);
 

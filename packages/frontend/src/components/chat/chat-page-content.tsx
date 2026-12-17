@@ -166,6 +166,7 @@ function ChatPageMessages({ model: m, pure }: PureProps) {
       hasMore={h.hasMoreEarlier}
       loadingEarlier={h.loadingEarlier}
       onLoadEarlier={handleLoadEarlier}
+      onTrimHistory={h.trimToRecent}
       pure={pure}
       awaitingFirstToken={
         t.generating &&

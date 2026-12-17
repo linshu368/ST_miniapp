@@ -1,8 +1,16 @@
 'use client';
 
-import { useCallback, useContext, useEffect, useRef, useState, type MutableRefObject } from 'react';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MutableRefObject,
+} from 'react';
 import { GitBranch, Loader2, Pencil, Trash2 } from 'lucide-react';
-import type { ChatMessage } from '@miniapp/shared';
+import { CHAT_MESSAGE_EDIT_ROUNDS, type ChatMessage } from '@miniapp/shared';
 import { useChangeChatMessageMutation } from '@/lib/api/conversations';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -196,6 +204,36 @@ function useResetStaleMessageActionTargets({
       callbacksRef.current.onClearMenu();
     }
   }, [editingMessageId, menuMessageId, messages]);
+}
+
+export function useMessageListMenuTarget({
+  menuMessageId,
+  visibleMessages,
+  latestTurn,
+  canBranchMessage,
+  branchingMessageId,
+}: {
+  menuMessageId: string | null;
+  visibleMessages: readonly ChatMessage[];
+  latestTurn: number;
+  canBranchMessage?: (message: ChatMessage) => boolean;
+  branchingMessageId?: string | null;
+}): MessageMenuTarget | null {
+  return useMemo(() => {
+    if (!menuMessageId) return null;
+    const message = visibleMessages.find((item) => item.id === menuMessageId);
+    if (!message) return null;
+    const editable =
+      message.turn_index > 0 &&
+      message.turn_index > latestTurn - CHAT_MESSAGE_EDIT_ROUNDS &&
+      message.status !== 'streaming';
+    return {
+      message,
+      editable,
+      canBranch: Boolean(canBranchMessage?.(message)),
+      branchPending: branchingMessageId === message.id,
+    };
+  }, [menuMessageId, visibleMessages, latestTurn, canBranchMessage, branchingMessageId]);
 }
 
 /** 列表级单实例 `···` 操作与删除确认弹窗，兼容试聊页 ChatRoundDeleteContext。 */
