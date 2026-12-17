@@ -59,10 +59,9 @@ export function ChatReplyLengthPicker({ model }: { model: Model }) {
                 type="button"
                 aria-pressed={active}
                 aria-busy={option.id === pendingWordCount}
-                disabled={pendingWordCount !== null}
                 onClick={() => changeWordCount(option.id)}
                 className={cn(
-                  'flex h-[34px] min-w-0 items-center justify-center gap-[5px] rounded-[10px] border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 disabled:cursor-wait',
+                  'flex h-[34px] min-w-0 items-center justify-center gap-[5px] rounded-[10px] border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
                   active
                     ? 'border-primary/50 bg-primary/10 dark:bg-primary/[0.14]'
                     : 'border-transparent bg-foreground/[0.045]'

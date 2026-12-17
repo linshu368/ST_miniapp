@@ -14,6 +14,7 @@ import {
   useCharacterMySettingsQuery,
   usePutCharacterMySettingsMutation,
 } from '@/lib/api/character-persona';
+import { useCoalescedKeyedSave } from '@/hooks/use-coalesced-preference-save';
 import { useDebouncedPreferenceDraft } from '@/hooks/use-debounced-preference-draft';
 import { HelpButton } from '@/components/ui/help-button';
 import { cn } from '@/lib/utils';
@@ -260,7 +261,7 @@ function PersonaPicker({
       type="button"
       role="radio"
       aria-checked={on}
-      disabled={busy}
+      aria-busy={busy && on}
       onClick={() => onChoose(choice)}
       className={cn(CHIP_BASE, on ? CHIP_ON : CHIP_OFF)}
     >
@@ -429,6 +430,10 @@ export function ChatCharacterModules({ characterId, onEditPersona }: ChatCharact
     }
   };
 
+  const personaSaver = useCoalescedKeyedSave<'persona', CharacterPersonaChoice>({
+    onSave: (_key, choice) => save({ persona: choice }, 'persona'),
+  });
+
   if (!data) return <LoadState failed={query.isError} onRetry={() => void query.refetch()} />;
 
   return (
@@ -445,11 +450,11 @@ export function ChatCharacterModules({ characterId, onEditPersona }: ChatCharact
       >
         <PersonaPicker
           data={data}
-          busy={put.isPending}
-          failed={failed === 'persona'}
+          busy={Boolean(personaSaver.pending.persona)}
+          failed={failed === 'persona' || Boolean(personaSaver.failed.persona)}
           onChoose={(choice) => {
             setSaved(false);
-            void save({ persona: choice }, 'persona');
+            personaSaver.save('persona', choice);
           }}
           onEditPersona={onEditPersona}
         />

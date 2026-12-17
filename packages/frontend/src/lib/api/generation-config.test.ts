@@ -48,7 +48,7 @@ const cached: GetGenerationConfigData = {
 };
 
 describe('preference submit boundary', () => {
-  it('does not guard an unsaved draft, but guards the actual optimistic save until confirmation', async () => {
+  it('updates cache optimistically in background without blocking chat dispatch', async () => {
     client.setQueryData(generationConfigKeys.detail, cached);
     const mutation = patchMutation();
     expect(hasPendingChatPreferences(client)).toBe(false);
@@ -61,7 +61,8 @@ describe('preference submit boundary', () => {
     );
     const pending = mutation.mutateAsync({ pref_show_memory: false });
     await vi.waitFor(() => expect(apiClient).toHaveBeenCalledOnce());
-    expect(hasPendingChatPreferences(client)).toBe(true);
+    // 偏好保存改为纯后台静默落库，不再阻塞主对话输入框或发消息
+    expect(hasPendingChatPreferences(client)).toBe(false);
     confirm({ ...cached, config: { ...cached.config, pref_show_memory: false } });
     await pending;
     expect(hasPendingChatPreferences(client)).toBe(false);
