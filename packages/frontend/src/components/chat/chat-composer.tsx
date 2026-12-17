@@ -63,6 +63,7 @@ export function ChatComposer({
 }: ChatComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const compositionActiveRef = useRef(false);
+  const emptyLayoutKeyRef = useRef('');
   const [expanded, setExpanded] = useState(false);
   // 键盘弹起时手势区被键盘盖住，底部安全区留白只会在输入框和键盘之间空出一截；
   // 安卓上键盘会把布局视口一起压短，没法靠视口差判断，所以直接用输入框焦点当信号。
@@ -84,23 +85,18 @@ export function ChatComposer({
   );
 
   // 输入框跟着内容长高，上限半屏——再高就把消息区挤没了。
-  // 先把高度放开再量，量到的才是真实内容高度，否则读回来的是上一次设进去的值。
+  // 先把高度放开再量，量到的才是真实内容高度；空串且版式未变时跳过重复回流。
   useEffect(() => {
     const node = textareaRef.current;
     if (!node) return;
+    const layoutKey = `${twoRows}:${limits.textarea}:${replySizeLevel}`;
+    if (!value && emptyLayoutKeyRef.current === layoutKey) return;
+    emptyLayoutKeyRef.current = value ? '' : layoutKey;
     node.style.height = 'auto';
     const contentHeight = node.scrollHeight;
     setExpanded((current) => shouldExpandComposer(value, contentHeight, current));
     node.style.height = `${Math.min(contentHeight, limits.textarea)}px`;
-  }, [value, limits.textarea, replySizeLevel]);
-
-  // 单行与两栏两套版式的内边距不同，切换（含进出纯净模式）的那一帧要按新版式重新量一次高度
-  useEffect(() => {
-    const node = textareaRef.current;
-    if (!node) return;
-    node.style.height = 'auto';
-    node.style.height = `${Math.min(node.scrollHeight, limits.textarea)}px`;
-  }, [twoRows, limits.textarea]);
+  }, [value, twoRows, limits.textarea, replySizeLevel]);
 
   const overLimit = value.length > MAX_USER_INPUT_LENGTH;
   const canSend = value.trim().length > 0 && !overLimit && !generating && !disabled;

@@ -59,12 +59,12 @@ function dispatchChatSend(
     canDispatch: () => boolean;
     runTurn: (input: { mode: 'send'; content: string }) => Promise<unknown>;
   },
-  entry: { draft: string; setDraft: (value: string) => void },
+  entry: { readDraft: () => string; setDraft: (value: string) => void },
   interceptSend: (content: string) => boolean,
   messages: ReadonlyArray<{ role: string }>
 ): void {
   if (creating || !guard.canDispatch()) return;
-  const content = entry.draft.trim();
+  const content = entry.readDraft().trim();
   if (!content || interceptSend(content)) return;
   maybeRequestTelegramWriteAccessOnTurn5(messages);
   entry.setDraft('');
@@ -163,7 +163,7 @@ export function useChatPage(characterId: string) {
     generating: turn.generating,
     serverBusy: turn.serverBusy,
     streaming: turn.streaming,
-    draft: entry.draft,
+    readDraft: entry.readDraft,
   });
   const guard = useChatPreferenceGuard(turn.runTurn);
   const settings = useUserSettingsQuery({ enabled: entry.backgroundReady && !guestChat });

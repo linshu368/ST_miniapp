@@ -93,57 +93,22 @@
         {
           "event": "provider.directory.completed",
           "operation": "provider.models",
-          "levels": [
-            "info",
-            "warn"
-          ],
-          "outcomes": [
-            "succeeded",
-            "failed",
-            "degraded"
-          ],
-          "fields": [
-            "provider",
-            "count",
-            "duration_ms",
-            "error_code"
-          ]
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "failed", "degraded"],
+          "fields": ["provider", "count", "duration_ms", "error_code"]
         },
         {
           "event": "llm.call_record_completed",
           "operation": "generation.call_metadata",
-          "levels": [
-            "info",
-            "warn"
-          ],
-          "outcomes": [
-            "succeeded",
-            "failed",
-            "cancelled",
-            "interrupted",
-            "unknown"
-          ],
-          "fields": [
-            "provider",
-            "attemptId",
-            "historyId",
-            "outcome",
-            "durationMs"
-          ]
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "failed", "cancelled", "interrupted", "unknown"],
+          "fields": ["provider", "attemptId", "historyId", "outcome", "durationMs"]
         },
         {
           "event": "llm.call_cost_lookup_completed",
           "operation": "generation.call_cost_lookup",
-          "levels": [
-            "info",
-            "warn"
-          ],
-          "outcomes": [
-            "succeeded",
-            "failed",
-            "skipped",
-            "unknown"
-          ],
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "failed", "skipped", "unknown"],
           "fields": [
             "provider",
             "batch_size",

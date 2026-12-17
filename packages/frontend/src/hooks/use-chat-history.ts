@@ -1,10 +1,28 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChatMessage, GetConversationData } from '@miniapp/shared';
 import { fetchConversationPage } from '@/lib/api/conversations';
 
 const EMPTY_MESSAGES: ChatMessage[] = [];
+/** 超过 240 条且贴底空闲时按整轮边界温和裁剪回 200 条，兼顾 100-200 条顺滑浏览与超长会话内存封顶。 */
+export const CHAT_HISTORY_SOFT_TRIM_TRIGGER = 240;
+export const CHAT_HISTORY_SOFT_TRIM_TARGET = 200;
+
+/** 从尾部按整轮保留至少 targetCount 条消息，绝不拆断同一轮的 user/assistant 配对。 */
+export function trimHistoryByTurnBoundary(
+  messages: readonly ChatMessage[],
+  targetCount: number
+): { kept: ChatMessage[]; trimmed: boolean } {
+  if (messages.length <= targetCount) return { kept: [...messages], trimmed: false };
+  let startIndex = messages.length - targetCount;
+  const boundaryTurn = messages[startIndex]?.turn_index;
+  while (startIndex > 0 && messages[startIndex - 1]?.turn_index === boundaryTurn) {
+    startIndex -= 1;
+  }
+  if (startIndex <= 0) return { kept: [...messages], trimmed: false };
+  return { kept: messages.slice(startIndex), trimmed: true };
+}
 
 /** Newer snapshots replace a whole turn, including the old regeneration revision. */
 export function mergeChatHistory(...pages: ChatMessage[][]): ChatMessage[] {
@@ -135,5 +153,32 @@ export function useChatHistory(
       }
     }
   };
-  return { persisted, setEarlier, loadingEarlier, hasMoreEarlier, handleLoadEarlier };
+  const persistedRef = useRef(persisted);
+  persistedRef.current = persisted;
+  const trimToRecent = useCallback(() => {
+    if (!sessionId) return;
+    const current = persistedRef.current;
+    if (current.length <= CHAT_HISTORY_SOFT_TRIM_TRIGGER) return;
+    const { kept, trimmed } = trimHistoryByTurnBoundary(current, CHAT_HISTORY_SOFT_TRIM_TARGET);
+    if (!trimmed) return;
+    const cutoffTurn = kept[0]?.turn_index;
+    if (cutoffTurn === undefined) return;
+    setEarlier((state) =>
+      state.sessionId === sessionId
+        ? {
+            sessionId,
+            messages: state.messages.filter((message) => message.turn_index >= cutoffTurn),
+          }
+        : state
+    );
+    if (previous.current.sessionId === sessionId) {
+      previous.current = {
+        sessionId,
+        messages: previous.current.messages.filter((message) => message.turn_index >= cutoffTurn),
+      };
+    }
+    setMore({ sessionId, value: true });
+  }, [sessionId]);
+
+  return { persisted, setEarlier, loadingEarlier, hasMoreEarlier, handleLoadEarlier, trimToRecent };
 }

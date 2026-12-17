@@ -68,6 +68,8 @@ export function useChatChoices(input: ChoicesInput) {
     guard,
   } = input;
   const { canDispatch, runTurn } = guard;
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
   const lockRef = useRef<ChoiceLockState>(emptyChoiceLock());
   const [lock, setLock] = useState<ChoiceLockState>(emptyChoiceLock());
   const gates = useMemo(
@@ -99,7 +101,7 @@ export function useChatChoices(input: ChoicesInput) {
       if (creatingBranch || !canDispatch()) return;
       const adopted = tryAdoptChoice(lockRef.current, {
         message,
-        messages,
+        messages: messagesRef.current,
         text: choice.text,
         gates,
         maxLength: Math.min(MAX_USER_INPUT_LENGTH, TEXT_POSTPROCESS_LIMITS.maxOptionUnits),
@@ -113,7 +115,7 @@ export function useChatChoices(input: ChoicesInput) {
         if (next !== lockRef.current) commit(next);
       });
     },
-    [creatingBranch, canDispatch, runTurn, messages, gates, dataUpdatedAt, commit]
+    [creatingBranch, canDispatch, runTurn, gates, dataUpdatedAt, commit]
   );
   return { lock, gates, handleChoice };
 }

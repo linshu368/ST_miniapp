@@ -1,27 +1,22 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import type { ReactNode } from 'react';
+import { useCallback, useRef } from 'react';
 import { AlertCircle, X } from 'lucide-react';
 import { FIRST_TOKEN_RETRY_MESSAGE, type ChatMessage } from '@miniapp/shared';
 import type { ChatPageModel } from '@/hooks/use-chat-page';
 import { CHAT_PREFERENCES_SAVING } from '@/hooks/use-chat-preference-guard';
+import { useMemoryDraft } from '@/hooks/use-memory-draft';
 import {
   CONVERSATION_RECOVERING_MESSAGE,
   CONVERSATION_SLOW_NETWORK_MESSAGE,
 } from '@/lib/api/conversation-stream';
-import { customVoicePath } from '@/lib/chat-entry';
 import { choiceButtonsDisabled } from '@/lib/text-postprocess/choice-gate';
 import { planMessageReply } from '@/lib/text-postprocess/reply-plan';
 import { ChatComposer } from './chat-composer';
 import { ChatMessageList } from './chat-message-list';
-import { ChatMessageLikeButton } from './chat-message-like-button';
-import {
-  canBranchFromMessage,
-  canLikeMessage,
-  getChatReplyPresentation,
-} from './chat-reply-presentation';
-import { ChatRegenerateButton } from './chat-regenerate-button';
+import { useChatMessageRenderFooter } from './chat-page-footer';
+import { canBranchFromMessage } from './chat-reply-presentation';
 import { ChatSurface } from './chat-surface';
 import { ChatToolsSheet } from './chat-tools-sheet';
 import { ChatTopBar } from './chat-top-bar';
@@ -42,20 +37,6 @@ const ChatStatusPanel = dynamic(
 const ChatSessionDrawer = dynamic(
   () => import('./chat-session-drawer').then((m) => m.ChatSessionDrawer),
   { ssr: false }
-);
-const ChatMessageVoiceFooter = dynamic(
-  () => import('./chat-message-voice').then((m) => m.ChatMessageVoiceFooter),
-  {
-    ssr: false,
-    loading: () => (
-      <span
-        role="status"
-        className="inline-flex min-h-11 items-center text-[11px] text-muted-foreground"
-      >
-        回复工具加载中
-      </span>
-    ),
-  }
 );
 type Props = { model: ChatPageModel };
 type PureProps = Props & { pure: boolean };
@@ -127,24 +108,54 @@ function ChatPageHeader({ model: m }: Props) {
 }
 
 function ChatPageMessages({ model: m, pure }: PureProps) {
-  const { entry: e, turn: t, history: h, branch } = m;
+  const { entry: e, turn: t, history: h, branch, guard } = m;
+  const quickSendRef = useRef({
+    blocked:
+      t.generating ||
+      t.serverBusy ||
+      branch.creating ||
+      e.editingMessage ||
+      !e.session.ready ||
+      !guard.canDispatch(),
+    runTurn: guard.runTurn,
+  });
+  quickSendRef.current = {
+    blocked:
+      t.generating ||
+      t.serverBusy ||
+      branch.creating ||
+      e.editingMessage ||
+      !e.session.ready ||
+      !guard.canDispatch(),
+    runTurn: guard.runTurn,
+  };
+  const handleQuickSend = useCallback((text: string) => {
+    if (quickSendRef.current.blocked) return;
+    void quickSendRef.current.runTurn({ mode: 'send', content: text });
+  }, []);
+  const handleLoadEarlier = useCallback(() => void h.handleLoadEarlier(), [h]);
+  const branchRef = useRef({
+    blocked: t.generating || t.serverBusy || e.editingMessage,
+    fork: branch.fork,
+  });
+  branchRef.current = {
+    blocked: t.generating || t.serverBusy || e.editingMessage,
+    fork: branch.fork,
+  };
+  const handleBranchMessage = useCallback((message: ChatMessage) => {
+    if (!branchRef.current.blocked) void branchRef.current.fork(message);
+  }, []);
+  const handleRegenerate = useCallback(() => {
+    void quickSendRef.current.runTurn({ mode: 'regenerate' });
+  }, []);
+  const renderFooter = useChatMessageRenderFooter(m, pure, handleRegenerate);
+
   return (
     <ChatMessageList
       key={e.activeSessionId ?? 'pending'}
       messages={t.messages}
       characterId={e.characterId}
-      onQuickSend={(text) => {
-        if (
-          t.generating ||
-          t.serverBusy ||
-          branch.creating ||
-          e.editingMessage ||
-          !e.session.ready ||
-          !m.guard.canDispatch()
-        )
-          return;
-        void m.guard.runTurn({ mode: 'send', content: text });
-      }}
+      onQuickSend={handleQuickSend}
       freeZoneCatalog={m.catalog.data}
       editDisabled={t.generating || t.serverBusy || branch.creating || !e.session.ready}
       onEditingChange={e.setEditingMessage}
@@ -154,7 +165,8 @@ function ChatPageMessages({ model: m, pure }: PureProps) {
       userAvatarUrl={m.userAvatarUrl}
       hasMore={h.hasMoreEarlier}
       loadingEarlier={h.loadingEarlier}
-      onLoadEarlier={() => void h.handleLoadEarlier()}
+      onLoadEarlier={handleLoadEarlier}
+      onTrimHistory={h.trimToRecent}
       pure={pure}
       awaitingFirstToken={
         t.generating &&
@@ -182,121 +194,11 @@ function ChatPageMessages({ model: m, pure }: PureProps) {
       onChoice={m.choices.handleChoice}
       detailsDefaultOpen={e.preferences.detailsDefaultOpen}
       thinkingByMessage={t.thinkingByMessage}
-      branchFor={(message) =>
-        canBranchFromMessage(message)
-          ? {
-              pending: branch.pendingMessageId === message.id,
-              onBranch: () => {
-                if (!t.generating && !t.serverBusy && !e.editingMessage) void branch.fork(message);
-              },
-            }
-          : undefined
-      }
-      renderFooter={(message, tools, editAction) =>
-        pure ? (
-          <ChatPagePureFooter model={m} message={message} />
-        ) : (
-          <ChatPageFooter model={m} message={message} tools={tools} editAction={editAction} />
-        )
-      }
+      canBranchMessage={canBranchFromMessage}
+      branchingMessageId={branch.pendingMessageId}
+      onBranchMessage={handleBranchMessage}
+      renderFooter={renderFooter}
     />
-  );
-}
-
-function ChatRegenerateAction({ model: m, message }: Props & { message: ChatMessage }) {
-  const { entry: e, turn: t, branch } = m;
-  return (
-    <ChatRegenerateButton
-      onRegenerate={() => void m.guard.runTurn({ mode: 'regenerate' })}
-      pending={false}
-      disabled={t.generating || branch.creating || e.editingMessage || m.guard.saving}
-      label={getChatReplyPresentation(message) === 'complete' ? '换一个回复' : '重新生成'}
-    />
-  );
-}
-
-/** 纯净模式下回复底部只在最后一条留「换一个」；返回 null 时气泡不会回落到编辑菜单。 */
-function ChatPagePureFooter({ model: m, message }: Props & { message: ChatMessage }) {
-  if (!m.turn.canRegenerate || message.id !== m.turn.lastMessage?.id) return null;
-  return (
-    <div className="-mr-2 flex justify-end">
-      <ChatRegenerateAction model={m} message={message} />
-    </div>
-  );
-}
-
-function ChatPageFooter({
-  model: m,
-  message,
-  tools,
-  editAction,
-}: Props & {
-  message: ChatMessage;
-  tools: ReactNode;
-  editAction: ReactNode;
-}) {
-  const { entry: e, turn: t, branch, voice, likes } = m;
-  const showVoice =
-    !message.inherited &&
-    getChatReplyPresentation(message) === 'complete' &&
-    message.turn_index > 0;
-  const showRegenerate = t.canRegenerate && message.id === t.lastMessage?.id;
-  const showLike = canLikeMessage(message);
-  if (!showVoice && !showRegenerate && !canBranchFromMessage(message) && !showLike) return null;
-  return (
-    <div>
-      <ChatMessageVoiceFooter
-        charCount={message.content.length}
-        likeAction={
-          showLike ? (
-            <ChatMessageLikeButton
-              message={message}
-              onConfirmed={likes.handleLikeConfirmed}
-              onFeedback={likes.handleLikeFeedback}
-            />
-          ) : null
-        }
-        toolsAction={tools}
-        editAction={editAction}
-        voice={
-          showVoice
-            ? {
-                voice: voice.byMessage.get(message.id),
-                readState: voice.readState,
-                onLoad: voice.load,
-                playbackRate: voice.config?.config.playback_rate ?? 1,
-                submitting: voice.submittingMessageId === message.id,
-                onGenerate: () => voice.generate(message.id),
-                customHref: e.activeSessionId
-                  ? customVoicePath(e.characterId, message.id, {
-                      sessionId: e.activeSessionId,
-                      returnTo: e.session.returnTo,
-                    })
-                  : null,
-                freeTrialLimit: voice.config?.next_billing.free_trial_limit ?? null,
-                hints: {
-                  overLimit: voice.config?.hints?.over_limit ?? '',
-                  draftFailed: voice.config?.hints?.draft_failed ?? '',
-                  ttsFailed: voice.config?.hints?.tts_failed ?? '',
-                },
-              }
-            : null
-        }
-        regenerate={showRegenerate ? <ChatRegenerateAction model={m} message={message} /> : null}
-      />
-      {likes.likeFeedback?.sessionId === e.activeSessionId &&
-      likes.likeFeedback.messageId === message.id &&
-      likes.likeFeedback.text ? (
-        <p role="status" className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-          {likes.likeFeedback.text}
-        </p>
-      ) : null}
-      {branch.error?.messageId === message.id ? (
-        <p role="alert" className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-          {branch.error.text}
-        </p>
-      ) : null}
-    </div>
   );
 }
 
@@ -347,12 +249,13 @@ function ChatPageNotice({ model: m }: Props) {
 
 function ChatPageComposer({ model: m }: Props) {
   const { entry: e, turn: t } = m;
+  const { value: draft, setValue: setDraft } = useMemoryDraft(e.draftKey);
   if (e.editingMessage) return null;
   return (
     <ChatComposer
       viewportHeight={m.viewportHeight}
-      value={e.draft}
-      onChange={e.setDraft}
+      value={draft}
+      onChange={setDraft}
       onSend={m.handleSend}
       onStop={() => void t.abort()}
       cancelling={t.cancelling}

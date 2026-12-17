@@ -205,7 +205,9 @@ export async function getLobbyRecommendation(
       '推荐新批次已保存'
     );
   }
-  return filterVisibleBatch(result);
+  // 新批次已基于刚读取的 candidates（2s TTL 内可发现角色集合）构建并过滤，
+  // 无需再补一次全量 findMany 往返；若请求带 include_head_cards，后续 readLobbyHeadRows 还会二次校验可见性。
+  return result;
 }
 
 export async function reportLobbyRecommendationExposures(

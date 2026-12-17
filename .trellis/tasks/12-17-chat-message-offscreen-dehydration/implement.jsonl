@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/frontend/app/index.md", "reason": "Frontend app conventions and component guidelines"}
+{"file": ".trellis/spec/guides/surface-policy-planning.md", "reason": "Tri-surface Telegram/Web/Android policy rules"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Cross-layer contract and state boundaries"}
+{"file": ".trellis/tasks/12-17-chat-message-offscreen-dehydration/design.md", "reason": "Architecture and reliability design for offscreen dehydration"}
+{"file": ".trellis/tasks/12-17-chat-message-offscreen-dehydration/implement.md", "reason": "Step-by-step implementation plan"}

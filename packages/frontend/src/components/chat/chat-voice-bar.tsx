@@ -7,13 +7,14 @@ import { voicePlaybackHint, type VoicePlaybackFailure } from './voice-playback-r
 
 interface VoiceBarProps {
   src: string;
+  ownerId?: string;
   durationMs: number | null;
   playbackRate: number;
   onRegenerate: () => void;
   regenerateDisabled?: boolean;
 }
 
-function useVoicePlayback(playbackRate: number) {
+function useVoicePlayback(playbackRate: number, ownerId?: string) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const controller = useRef<ReturnType<typeof createVoicePlayback> | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -21,13 +22,17 @@ function useVoicePlayback(playbackRate: number) {
   useEffect(() => {
     const player = audioRef.current;
     if (!player) return;
-    const playback = createVoicePlayback(player, { playing: setPlaying, failure: setFailure });
+    const playback = createVoicePlayback(
+      player,
+      { playing: setPlaying, failure: setFailure },
+      ownerId
+    );
     controller.current = playback;
     return () => {
       controller.current = null;
       playback.dispose();
     };
-  }, []);
+  }, [ownerId]);
   useEffect(() => {
     if (audioRef.current) audioRef.current.playbackRate = playbackRate;
   }, [playbackRate]);
@@ -37,12 +42,13 @@ function useVoicePlayback(playbackRate: number) {
 /** Same compact controls; only a failed playback adds a short inline hint. */
 export function VoiceBar({
   src,
+  ownerId,
   durationMs,
   playbackRate,
   onRegenerate,
   regenerateDisabled = false,
 }: VoiceBarProps) {
-  const { audioRef, playing, failure, toggle } = useVoicePlayback(playbackRate);
+  const { audioRef, playing, failure, toggle } = useVoicePlayback(playbackRate, ownerId);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(durationMs ? durationMs / 1000 : 0);
   const seekable = duration > 0;

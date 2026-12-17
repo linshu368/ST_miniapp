@@ -31,9 +31,7 @@
     "mobile_performance": {
       "schema_version": 1,
       "mode": "required",
-      "pages": [
-        "/characters"
-      ],
+      "pages": ["/characters"],
       "apis": [],
       "android": {
         "page_p95_baseline_ms": 3889,
@@ -56,9 +54,7 @@
     "logging_integration": {
       "schema_version": 1,
       "mode": "required",
-      "scope": [
-        "大厅卡片流中的许愿卡（纯前端，无服务端调用）"
-      ],
+      "scope": ["大厅卡片流中的许愿卡（纯前端，无服务端调用）"],
       "integration_points": [
         "复用 lib/perf/grafana.ts recordEngineeringEvent（Faro → Loki service_name=st-miniapp），grafana-schema.ts 登记 lobby.wish_card，属性复用已有 sort 枚举"
       ],
@@ -66,15 +62,9 @@
         {
           "event": "lobby.wish_card",
           "operation": "lobby.wish_card.click",
-          "levels": [
-            "info"
-          ],
-          "outcomes": [
-            "succeeded"
-          ],
-          "fields": [
-            "sort"
-          ]
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": ["sort"]
         }
       ],
       "failure_paths": [

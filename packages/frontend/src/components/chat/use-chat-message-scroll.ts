@@ -94,12 +94,11 @@ export function useChatMessageScroll({
     if (finished && !stickToBottomRef.current) setHasUnseenReply(true);
   }, [replyPending]);
 
+  const scheduleScrollToBottom = useScrollToBottomScheduler(scrollRef, stickToBottomRef);
+
   useEffect(() => {
-    if (!stickToBottomRef.current) return;
-    const node = scrollRef.current;
-    if (!node) return;
-    node.scrollTop = node.scrollHeight;
-  }, [tail, assistantUpdate]);
+    scheduleScrollToBottom();
+  }, [tail, assistantUpdate, scheduleScrollToBottom]);
 
   const returnToLatest = () => {
     const node = scrollRef.current;
@@ -111,7 +110,7 @@ export function useChatMessageScroll({
     node.scrollTo({ top: node.scrollHeight, behavior: 'auto' });
   };
 
-  useStickToBottomResize(scrollRef, contentRef, stickToBottomRef);
+  useStickToBottomResize(scrollRef, contentRef, scheduleScrollToBottom);
   useKeepReadingPlace(scrollRef, contentRef, stickToBottomRef);
   return {
     editing,
@@ -124,6 +123,32 @@ export function useChatMessageScroll({
     hasUnseenReply,
     returnToLatest,
   };
+}
+
+/** 合并流式更新与 ResizeObserver 的滚底调度到同一帧，减少重复同步 scrollHeight 读取。 */
+function useScrollToBottomScheduler(
+  scrollRef: RefObject<HTMLDivElement>,
+  stickToBottomRef: MutableRefObject<boolean>
+) {
+  const scrollFrameRef = useRef<number | null>(null);
+  const schedule = useCallback(() => {
+    if (!stickToBottomRef.current || scrollFrameRef.current !== null) return;
+    scrollFrameRef.current = window.requestAnimationFrame(() => {
+      scrollFrameRef.current = null;
+      if (!stickToBottomRef.current) return;
+      const node = scrollRef.current;
+      if (node) node.scrollTop = node.scrollHeight;
+    });
+  }, [scrollRef, stickToBottomRef]);
+
+  useEffect(
+    () => () => {
+      if (scrollFrameRef.current !== null) window.cancelAnimationFrame(scrollFrameRef.current);
+    },
+    []
+  );
+
+  return schedule;
 }
 
 function useEarlierPageScroll({
@@ -233,7 +258,7 @@ function useEarlierPageScroll({
 function useStickToBottomResize(
   scrollRef: RefObject<HTMLDivElement>,
   contentRef: RefObject<HTMLDivElement>,
-  stickToBottomRef: MutableRefObject<boolean>
+  scheduleScrollToBottom: () => void
 ) {
   /**
    * 键盘弹起会让消息区变矮，浏览器保留 scrollTop，最新那条就被推到折线以下。
@@ -243,13 +268,12 @@ function useStickToBottomResize(
     const node = scrollRef.current;
     if (!node || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => {
-      if (!stickToBottomRef.current) return;
-      node.scrollTop = node.scrollHeight;
+      scheduleScrollToBottom();
     });
     observer.observe(node);
     if (contentRef.current) observer.observe(contentRef.current);
     return () => observer.disconnect();
-  }, [contentRef, scrollRef, stickToBottomRef]);
+  }, [contentRef, scrollRef, scheduleScrollToBottom]);
 }
 
 /**

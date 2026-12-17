@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/frontend/app/index.md", "reason": "Frontend architecture and quality gate checklist"}
+{"file": ".trellis/spec/frontend/app/testing-quality-and-deployment.md", "reason": "Typecheck, test, build, and mobile WebView regression checks"}
+{"file": ".trellis/spec/backend/app/logging-integration-planning.md", "reason": "Telemetry and redaction boundary check"}
+{"file": ".trellis/spec/guides/surface-policy-planning.md", "reason": "Tri-surface compatibility check"}
+{"file": ".trellis/spec/guides/player-assistant-docs-planning.md", "reason": "Player assistant docs gate check"}

@@ -1,4 +1,5 @@
-import { getDomainDb } from './supabase.js';
+import { Prisma } from '@prisma/client';
+import { callDbFunction, queryRestShapedRows, toDbFunctionError } from './db.js';
 import type { TelegramUser } from '../middleware/auth.js';
 import {
   isEmailUser,
@@ -78,20 +79,22 @@ async function loadDbUserIdentity(tgUser: TelegramUser): Promise<MiniappDbUserId
 
 /** 需要 source_id / total_round 等可变字段的少数调用方必须显式走完整行读取。 */
 export async function getOrCreateDbUserRecord(tgUser: ProductUser): Promise<MiniappDbUser> {
-  // 邮箱账号与 Web 游客都没有 tg_id，按业务用户 id 直读。
+  // 邮箱账号与 Web 游客都没有 tg_id，按业务用户 id 直连读取（绕过 Cloudflare REST 往返）。
   if (isEmailUser(tgUser) || isGuestUser(tgUser)) {
-    const [{ data, error }, rounds] = await Promise.all([
-      getDomainDb('app_core')
-        .from('users')
-        .select('id,tg_id,created_at,updated_at')
-        .eq('id', tgUser.businessUserId)
-        .abortSignal(AbortSignal.timeout(USER_READ_TIMEOUT_MS))
-        .single(),
-      getDomainDb('experience')
-        .rpc('user_total_round', { p_user_id: tgUser.businessUserId })
-        .abortSignal(AbortSignal.timeout(USER_READ_TIMEOUT_MS)),
+    const [rows, rounds] = await Promise.all([
+      queryRestShapedRows<Pick<MiniappDbUser, 'id' | 'tg_id' | 'created_at' | 'updated_at'>>(
+        Prisma.sql`select id, tg_id, created_at, updated_at from app_core.users where id = ${tgUser.businessUserId}::uuid`,
+        AbortSignal.timeout(USER_READ_TIMEOUT_MS)
+      ).catch((error: unknown) => {
+        throw new Error('Reading product account failed', { cause: error });
+      }),
+      callDbFunction<number | string | bigint>(
+        Prisma.sql`experience.user_total_round(${tgUser.businessUserId}::uuid)`,
+        AbortSignal.timeout(USER_READ_TIMEOUT_MS)
+      ),
     ]);
-    if (error) throw new Error('Reading product account failed', { cause: error });
+    const data = rows[0];
+    if (!data) throw new Error('Reading product account failed');
     if (rounds.error) throw new Error('Reading product progress failed', { cause: rounds.error });
     bindBusinessContext({ user_id: tgUser.businessUserId });
     return {
@@ -100,7 +103,7 @@ export async function getOrCreateDbUserRecord(tgUser: ProductUser): Promise<Mini
       bot_entered_at: null,
       miniapp_entered_at: null,
       total_round: Number(rounds.data) || 0,
-    } as MiniappDbUser;
+    };
   }
   const user = await getOrCreateMiniappUserByTgId(
     tgUser.id.toString(),
@@ -146,57 +149,59 @@ function cacheUserIdentity(tgId: string, identity: MiniappDbUserIdentity): void 
   });
 }
 
-/** 注册时间：畅聊新人试用从这里算。生成链路只有 user UUID，所以单独按主键读。 */
+/** 注册时间：畅聊新人试用从这里算。生成链路只有 user UUID，所以单独按主键直连读。 */
 export async function findUserCreatedAt(userId: string): Promise<string | null> {
-  const { data, error } = await getDomainDb('app_core')
-    .from('users')
-    .select('created_at')
-    .eq('id', userId)
-    .abortSignal(AbortSignal.timeout(USER_READ_TIMEOUT_MS))
-    .maybeSingle();
-  if (error) {
-    throw new Error(`查询 MiniApp 用户注册时间失败：${error.message}`, { cause: error });
+  try {
+    const rows = await queryRestShapedRows<{ created_at?: unknown }>(
+      Prisma.sql`select created_at from app_core.users where id = ${userId}::uuid`,
+      AbortSignal.timeout(USER_READ_TIMEOUT_MS)
+    );
+    const createdAt = rows[0]?.created_at;
+    return typeof createdAt === 'string' ? createdAt : null;
+  } catch (error) {
+    throw new Error(`查询 MiniApp 用户注册时间失败：${toDbFunctionError(error).message}`, {
+      cause: error,
+    });
   }
-  const createdAt = (data as { created_at?: unknown } | null)?.created_at;
-  return typeof createdAt === 'string' ? createdAt : null;
 }
 
 /** 支付 webhook/cron 没有 Telegram header，用内部 user UUID 反查 analytics identity。 */
 export async function findTelegramIdByUserId(userId: string): Promise<string | null> {
-  const { data, error } = await getDomainDb('app_core')
-    .from('users')
-    .select('tg_id')
-    .eq('id', userId)
-    .maybeSingle();
-
-  if (error) {
-    throw new Error(`查询 MiniApp 用户 Telegram ID 失败：${error.message}`, { cause: error });
+  try {
+    const rows = await queryRestShapedRows<{ tg_id?: unknown }>(
+      Prisma.sql`select tg_id from app_core.users where id = ${userId}::uuid`,
+      AbortSignal.timeout(USER_READ_TIMEOUT_MS)
+    );
+    const tgId = rows[0]?.tg_id;
+    return typeof tgId === 'string' && tgId.length > 0 ? tgId : null;
+  } catch (error) {
+    throw new Error(`查询 MiniApp 用户 Telegram ID 失败：${toDbFunctionError(error).message}`, {
+      cause: error,
+    });
   }
-
-  const tgId = data?.tg_id;
-  return typeof tgId === 'string' && tgId.length > 0 ? tgId : null;
 }
 
 /**
  * 建用户 + 写归因走一次 RPC（traffic.enter_user）：身份在 app_core.users，来源与入口时间在
  * traffic.user_attributions，轮数在 experience.user_chat_stats。函数里首次建号记来源、
  * 入口时间只补空值，没有要补的值时只读不写；返回形状与原 users 行一致。
- * 重复调用幂等（tg_id 唯一、只补空值），超时后客户端重试是安全的。
+ * 走直连 Postgres 避免每次冷启经 Cloudflare REST 往返；重复调用幂等，超时后重试安全。
  */
 async function enterUser(
   tgId: string,
   sourceId: string | null,
   entry: 'miniapp' | 'bot' | null
 ): Promise<MiniappDbUser> {
-  const { data, error } = await getDomainDb('traffic')
-    .rpc('enter_user', { p_tg_id: tgId, p_source_id: sourceId, p_entry: entry })
-    .abortSignal(AbortSignal.timeout(USER_READ_TIMEOUT_MS));
+  const { data, error } = await callDbFunction<
+    Omit<MiniappDbUser, 'total_round'> & { total_round: number | string }
+  >(
+    Prisma.sql`traffic.enter_user(${tgId}::text, ${sourceId}::text, ${entry}::text)`,
+    AbortSignal.timeout(USER_READ_TIMEOUT_MS)
+  );
   if (error) {
     throw new Error(`查询 MiniApp 用户失败：${error.message}`, { cause: error });
   }
-  const row = data as
-    | (Omit<MiniappDbUser, 'total_round'> & { total_round: number | string })
-    | null;
+  const row = data;
   if (!row?.id) throw new Error('查询 MiniApp 用户失败：返回为空');
   return { ...row, total_round: Number(row.total_round) || 0 };
 }

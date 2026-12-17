@@ -115,6 +115,7 @@ export function ChatMessageVoiceFooter({
           <VoiceBar
             key={audioUrl}
             src={audioUrl}
+            ownerId={current?.message_id}
             durationMs={current?.duration_ms ?? null}
             playbackRate={voice.playbackRate}
             onRegenerate={voice.onGenerate}

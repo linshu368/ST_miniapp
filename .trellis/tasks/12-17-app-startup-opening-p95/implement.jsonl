@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/frontend/app/index.md", "reason": "Frontend Next.js + Web/Android Vite assembly rules"}
+{"file": ".trellis/spec/frontend/app/api-dataflow-and-state.md", "reason": "Auth gate, React Query caching, and entry-phase rules"}
+{"file": ".trellis/spec/frontend/app/testing-quality-and-deployment.md", "reason": "Frontend performance telemetry and build verification rules"}
+{"file": ".trellis/spec/backend/app/index.md", "reason": "Backend direct DB access and auth middleware conventions"}
+{"file": ".trellis/spec/backend/app/logging-integration-planning.md", "reason": "Pino logging and observability contract"}
+{"file": ".trellis/spec/guides/surface-policy-planning.md", "reason": "Telegram/Web/Android tri-surface policy rules"}

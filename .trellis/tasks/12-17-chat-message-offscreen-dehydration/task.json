@@ -1,0 +1,127 @@
+{
+  "id": "chat-message-offscreen-dehydration",
+  "name": "chat-message-offscreen-dehydration",
+  "title": "会话长对话离屏脱水与三端内存优化",
+  "description": "面向 Telegram、Web、Android 三端 100-200+ 条多轮长对话场景，落地高度锁定式离屏脱水、ReplyRenderer 编译结果 LRU 缓存、语音播放/编辑/流式豁免与贴底超限软裁剪，压降长会话 DOM 数量与 WebView 排版/内存压力且不破坏左侧进度条、翻页保位与字号切换。",
+  "status": "in_progress",
+  "dev_type": "frontend",
+  "scope": "frontend,reply-renderer",
+  "package": "frontend",
+  "priority": "P0",
+  "creator": "cline",
+  "assignee": "cline",
+  "createdAt": "2026-12-17",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/reply-renderer/src/ReplyRenderer.tsx",
+    "packages/frontend/src/components/chat/voice-playback.ts",
+    "packages/frontend/src/components/chat/chat-voice-bar.tsx",
+    "packages/frontend/src/components/chat/chat-message-voice.tsx",
+    "packages/frontend/src/components/chat/chat-page-footer.tsx",
+    "packages/frontend/src/components/chat/use-chat-offscreen-dehydration.ts",
+    "packages/frontend/src/components/chat/chat-message-list.tsx",
+    "packages/frontend/src/components/chat/use-chat-message-scroll.ts",
+    "packages/frontend/src/hooks/use-chat-history.ts",
+    "packages/frontend/src/hooks/use-chat-page.ts"
+  ],
+  "notes": "承接 12-17-chat-long-session-render-perf 的 JS 重渲染隔离优化，进一步解决 100-200+ 条多轮长对话在 Telegram（iOS 16/17/18 + Android WebView）、Web 与 Android 独立壳下的 DOM 膨胀、排版掉帧与图片/音频内存压力。",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "仅在 frontend 聊天消息列表、语音播放状态追踪、历史窗口裁剪与 reply-renderer 缓存内做性能优化，不新增或变更业务模块边界、路由或后端/共享契约。"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/chat/:id"],
+      "apis": [],
+      "android": {
+        "page_p95_baseline_ms": 2482,
+        "page_p95_target_ms": 2100
+      },
+      "ios": {
+        "page_p95_baseline_ms": 2536,
+        "page_p95_target_ms": 1500
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": null
+      },
+      "measurement": {
+        "source": "Grafana Cloud Loki (grafanacloud-logs, {service_name=\"st-miniapp\", deployment_environment=\"production\"}, st_page_navigation context_route=/chat/:id) + 100-200 条长会话三端 DOM 节点数与滚动帧耗时实测",
+        "window": "2026-12-16 22:00 - 2026-12-17 22:00 CST (24h)；发布后观测连续 24-48h",
+        "post_release_check": "对照 Grafana st-chat-creation-p95 与 st-engineering-pages 看板 /chat/:id 按 Android/iOS 与三端表面统计 P95，并在真机验证 100-200 条消息滚动、语音播放、切字号、翻页与贴底续聊体验"
+      },
+      "notes": "24h 实测基线（context_surface=telegram）：Android 设备 st_page_navigation P95=2482ms（N=377），iOS 设备 P95=2536ms（N=166）。Web（context_surface=web）与 Android 独立壳（context_surface=android）近 7 天在 Grafana Cloud 均为 0 样本，不补零或推测，待对应端遥测开启后按同口径补采；本次不改后端接口故 api 基线/目标为 null。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "packages/frontend /chat/:id 消息列表离屏脱水、高度缓存、语音播放豁免与贴底历史软裁剪",
+        "packages/reply-renderer ReplyRenderer 编译产物有界 LRU 缓存与 fallback 降级"
+      ],
+      "integration_points": [
+        "复用既有前端 Faro/Sentry 遥测（packages/frontend/src/lib/perf/grafana.ts 与 PagePerfTracker）与 ReplyRenderer.onFallback 回调",
+        "复用既有 voice-playback-report 音频播放异常上报，不新增高频滚动或单气泡日志"
+      ],
+      "events": [
+        {
+          "event": "st_page_navigation",
+          "operation": "chat.page.navigation",
+          "levels": ["info"],
+          "outcomes": ["succeeded", "failed"],
+          "fields": ["duration_ms", "context_route", "context_tg_platform", "context_outcome"]
+        }
+      ],
+      "failure_paths": [
+        "IntersectionObserver 不可用（旧环境/测试 JSDOM）时自动降级为全量保持挂载（不脱水），不影响正常阅读与交互",
+        "ReplyRenderer LRU 缓存未命中或编译异常时沿用既有 Worker/同步编译与原文降级链路并触发 onFallback",
+        "贴底软裁剪仅在用户处于贴底且非流式/非编辑态时触发，并将 hasMoreEarlier 置 true，用户向上翻页即可按既有 before_turn_index 分页无缝取回"
+      ],
+      "correlation": "复用既有 Faro session、route 与前端 Sentry diagnostics 上下文；不向任何遥测或日志写入消息内容或用户草稿。",
+      "redaction": "严禁在日志、缓存键上报或诊断字段中输出聊天正文、音频 URL、token 或 initData；LRU 缓存仅存进程内存且不落 localStorage。",
+      "alerting": "沿用既有前端错误与性能看板，不新增告警规则。",
+      "verification": [
+        "运行 pnpm --filter @miniapp/reply-renderer test、pnpm --filter @miniapp/frontend typecheck/lint/test/build/build:web/build:android、pnpm lint:complexity",
+        "验证 100-200 条长会话离屏脱水、语音播放豁免、切字号、左侧进度条跳转、向上翻页保位及贴底超限软裁剪后重新拉回更早历史"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled",
+        "android": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": ["/chat/:id"],
+      "affected_features": [
+        "chat.message_list",
+        "chat.reply_renderer",
+        "chat.voice_playback",
+        "chat.history_window"
+      ],
+      "identity_constraints": "无新增身份约束；Telegram MiniApp、Web（含游客试聊与已登录用户）与 Android（Capacitor 壳）共用同一套聊天列表组件与渲染逻辑，保持既有鉴权与权限边界不变。",
+      "notes": "已于 2026-12-17 与用户确认覆盖 Telegram、Web、Android 三端（shared_all），支撑 100-200+ 条多轮长对话稳定流畅。"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "已于 2026-12-17 与用户明确确认：本次为聊天页内部长对话离屏脱水与内存优化，不改变玩家可见玩法、交互入口或规则说明，无需更新 AI玩法助手手册。"
+    }
+  }
+}

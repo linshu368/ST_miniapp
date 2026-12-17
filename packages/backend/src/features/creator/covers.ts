@@ -1,7 +1,9 @@
 import type { FastifyBaseLogger } from 'fastify';
 import { randomUUID } from 'node:crypto';
 import { Buffer } from 'node:buffer';
+import { Prisma } from '@prisma/client';
 import type { CreatorCoverAsset, CreatorCoverRequest } from '@miniapp/shared';
+import { queryRestShapedRows } from '../../lib/db.js';
 import { getDomainDb, getSupabaseClient } from '../../lib/supabase.js';
 import { downloadPlazaImage, validatePlazaImage } from '../image-plaza/storage.js';
 
@@ -54,13 +56,12 @@ export async function resolvePublicCreatorCoverUrls(assetIds: string[], log: Fas
   }
   if (!misses.length) return urls;
   try {
-    const assets = await getDomainDb('app_core')
-      .from('character_cover_assets')
-      .select('id,storage_path')
-      .in('id', misses)
-      .abortSignal(AbortSignal.timeout(5000));
-    if (assets.error) throw assets.error;
-    const byPath = new Map<string, string>((assets.data ?? []).map((a) => [a.storage_path, a.id]));
+    // 大厅头卡与推荐热路径：封面路径查询直连 Postgres，仅保留 Supabase Storage 签名。
+    const assets = await queryRestShapedRows<{ id: string; storage_path: string }>(
+      Prisma.sql`select id, storage_path from app_core.character_cover_assets where id = any(${misses}::uuid[])`,
+      AbortSignal.timeout(5000)
+    );
+    const byPath = new Map<string, string>(assets.map((a) => [a.storage_path, a.id]));
     if (byPath.size) {
       const result = await bounded(
         getSupabaseClient()

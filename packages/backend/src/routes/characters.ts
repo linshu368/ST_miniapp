@@ -95,8 +95,10 @@ export async function loadLobbyHeadCards(
 ): Promise<CharacterSummary[]> {
   const rows = await readLobbyHeadRows(prisma, orderedIds);
   if (!rows.length) return [];
-  const avatars = await resolvePublicCharacterAvatarUrls(rows, log);
-  const featured = await loadLobbyFeaturedIdSet(log);
+  const [avatars, featured] = await Promise.all([
+    resolvePublicCharacterAvatarUrls(rows, log),
+    loadLobbyFeaturedIdSet(log),
+  ]);
   return rows.map((row) => ({
     id: row.id,
     name: row.name,

@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import { useProductSession } from '@/lib/api/auth';
 import {
   isTelegramHost,
@@ -18,9 +19,11 @@ import { setProductSentryUser, setTelegramUser } from '@/lib/sentry/client';
 export function ProductAuthGate({
   children,
   pending,
+  landingPathname,
 }: {
   children: ReactNode;
   pending?: ReactNode;
+  landingPathname?: string;
 }) {
   const pathname = usePathname();
   const params = useSearchParams();
@@ -30,6 +33,7 @@ export function ProductAuthGate({
   const authPage = pathname.startsWith('/auth/');
   // Launch payloads and storage scopes are client-readable. Verify before mounting private readers.
   const session = useProductSession(true);
+  useStartupRoutePrefetch(landingPathname ?? pathname, telegram, session.isPending);
   const refetchSession = session.refetch;
   const current = useProductAuth((state) => state.session);
   const setSession = useProductAuth((state) => state.setSession);
@@ -120,6 +124,31 @@ export function ProductAuthGate({
   )
     return children;
   return pending ?? <AuthLoading />;
+}
+
+/**
+ * 冷启动期间与 /api/auth/session 并行预热首屏数据，避免鉴权完成前网络空闲：
+ * - /characters：三端均预取纯公开大厅头（credentials: 'omit'），不涉及任何私人身份；
+ * - /chats：仅在 Telegram 端已拿到签名 rawInitData 时预热会话列表；私人 UI 仍严格等待会话确认后才挂载，
+ *   Web/Android 游客态绝不提前发需鉴权请求，避免误触发 401 / st_auth_expired。
+ */
+function useStartupRoutePrefetch(targetPath: string, telegram: boolean, pendingAuth: boolean) {
+  const queryClient = useQueryClient();
+  const prefetchedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!pendingAuth || prefetchedRef.current === targetPath) return;
+    if (targetPath === '/characters') {
+      prefetchedRef.current = targetPath;
+      void import('@/lib/api/characters')
+        .then(({ prefetchPublicLobbyHead }) => prefetchPublicLobbyHead(queryClient))
+        .catch(() => {});
+    } else if (targetPath === '/chats' && telegram && getRawInitData()) {
+      prefetchedRef.current = targetPath;
+      void import('@/lib/api/conversations')
+        .then(({ prefetchConversationsList }) => prefetchConversationsList(queryClient))
+        .catch(() => {});
+    }
+  }, [targetPath, telegram, pendingAuth, queryClient]);
 }
 
 function AuthLoading() {

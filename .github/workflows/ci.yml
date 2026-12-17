@@ -73,6 +73,19 @@ jobs:
       - name: Test surface policy gate
         run: python -m unittest discover -s scripts -p 'test_surface_policy_gate.py'
 
+      - name: Check player assistant docs plans (AI玩法助手说明)
+        env:
+          PLAN_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$PLAN_BASE" ] || [[ "$PLAN_BASE" =~ ^0+$ ]]; then
+            echo "No prior commit is available for planning comparison" >&2
+            exit 1
+          fi
+          python .trellis/scripts/player_assistant_docs_gate.py --base "$PLAN_BASE"
+
+      - name: Test player assistant docs gate
+        run: python -m unittest discover -s scripts -p 'test_player_assistant_docs_gate.py'
+
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
         with:

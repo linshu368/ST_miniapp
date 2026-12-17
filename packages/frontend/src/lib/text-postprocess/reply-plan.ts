@@ -11,6 +11,18 @@ export type AssistantBodyPlan =
   | { kind: 'original' }
   | { kind: 'renderer'; artifact: CompiledTextPostprocessArtifact };
 
+const ORIGINAL_PLAN: AssistantBodyPlan = { kind: 'original' };
+// 同一个不可变 artifact 复用同一 plan 对象，避免流式重渲染击穿 ChatMessageBubble 的 React.memo。
+const rendererPlans = new WeakMap<CompiledTextPostprocessArtifact, AssistantBodyPlan>();
+
+function cachedRendererPlan(artifact: CompiledTextPostprocessArtifact): AssistantBodyPlan {
+  const existing = rendererPlans.get(artifact);
+  if (existing) return existing;
+  const created: AssistantBodyPlan = { kind: 'renderer', artifact };
+  rendererPlans.set(artifact, created);
+  return created;
+}
+
 /**
  * 只读取版本快照中的 artifact。
  * MiniApp 不编译 HTML/CSS，也不拿别的版本顶上。校验失败就继续走原来的 Markdown。
@@ -25,17 +37,16 @@ export function planAssistantBody(input: {
   message: Pick<ChatMessage, 'role' | 'postprocess_version' | 'turn_index'>;
   states: VersionStateMap;
 }): AssistantBodyPlan {
-  if (input.message.role !== 'assistant' || input.message.turn_index <= 0)
-    return { kind: 'original' };
+  if (input.message.role !== 'assistant' || input.message.turn_index <= 0) return ORIGINAL_PLAN;
   const version = readPostprocessVersion(input.message.postprocess_version);
-  if (version === null) return { kind: 'original' };
+  if (version === null) return ORIGINAL_PLAN;
   const snapshot = lookupVersionState(input.states, version);
   if (!snapshot || snapshot.status !== 'ready' || snapshot.snapshot.version !== version) {
-    return { kind: 'original' };
+    return ORIGINAL_PLAN;
   }
   const artifact = resolveReplyArtifact(snapshot.snapshot);
-  if (!artifact) return { kind: 'original' };
-  return { kind: 'renderer', artifact };
+  if (!artifact) return ORIGINAL_PLAN;
+  return cachedRendererPlan(artifact);
 }
 
 /** 只拿这条消息自己的快照做校验，不接收调用方塞进来的另一份 artifact。 */
