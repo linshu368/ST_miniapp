@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/frontend/app/index.md", "reason": "Verify frontend conventions and complexity budget"}
+{"file": ".trellis/spec/guides/surface-policy-planning.md", "reason": "Verify Telegram/Web/Android surface consistency"}
+{"file": ".trellis/tasks/12-17-chat-message-offscreen-dehydration/prd.md", "reason": "Verify acceptance criteria"}
+{"file": ".trellis/tasks/12-17-chat-message-offscreen-dehydration/design.md", "reason": "Verify invariants and failure paths"}
