@@ -354,6 +354,25 @@ describe('relay terminal observation', () => {
       expect(buildUpstreamBody(input, null)).not.toHaveProperty('reasoning_effort');
     }
   });
+  it('openrouter gemini-4: sends effort instead of enabled, minimal unless thinking is switched on', () => {
+    const build = (thinkingEnabled?: boolean, providerModelId = 'google/gemini-4-argon') => {
+      const input = request();
+      input.model.provider = 'openrouter';
+      input.model.providerModelId = providerModelId;
+      if (thinkingEnabled !== undefined) input.thinkingEnabled = thinkingEnabled;
+      return buildUpstreamBody(input, null).reasoning;
+    };
+    // 带 enabled=false 会被上游 400 拒绝，所以这里要求整个对象完全一致
+    expect(build(false)).toEqual({ effort: 'minimal', exclude: true });
+    expect(build(undefined)).toEqual({ effort: 'minimal', exclude: true });
+    expect(build(true)).toEqual({ effort: 'medium', exclude: false });
+    // 其他 OpenRouter 模型照旧用 enabled 开关
+    expect(build(false, 'z-ai/glm-5.2')).toEqual({ enabled: false, exclude: true });
+    expect(build(undefined, 'google/gemini-3-flash-preview')).toEqual({
+      enabled: true,
+      exclude: false,
+    });
+  });
   it('apipaths: reads the platform request id from x-oneapi-request-id, never the generic x-request-id', async () => {
     const input = request();
     input.model.provider = 'apipaths';
