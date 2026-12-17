@@ -14,6 +14,10 @@ import { generationConfigKeys } from './generation-config';
 
 const WRITE_OPTIONS = { timeoutMs: 10_000, totalTimeoutMs: 10_000, transportRetry: false } as const;
 
+export const customReplyStyleKeys = {
+  write: ['custom-reply-styles', 'write'] as const,
+};
+
 /**
  * 自己加的回复风格跟着 generation-config 一起下发，写完只改缓存里这一条（按 id），
  * 不整表覆盖：连着点几个开关时，先回来的响应不会把后点的状态冲掉。
@@ -53,6 +57,7 @@ function isGone(error: unknown): boolean {
 export function useCreateCustomReplyStyleMutation() {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: customReplyStyleKeys.write,
     retry: false,
     mutationFn: (request: CreateCustomReplyStyleRequest) =>
       apiClient<CustomReplyStyleData>('/api/v1/custom-reply-styles', {
@@ -83,6 +88,7 @@ interface UpdateVariables {
 export function useUpdateCustomReplyStyleMutation() {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: customReplyStyleKeys.write,
     retry: false,
     mutationFn: ({ id, request }: UpdateVariables) =>
       apiClient<CustomReplyStyleData>(`/api/v1/custom-reply-styles/${encodeURIComponent(id)}`, {
@@ -141,6 +147,7 @@ export function useUpdateCustomReplyStyleMutation() {
 export function useDeleteCustomReplyStyleMutation() {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: customReplyStyleKeys.write,
     retry: false,
     mutationFn: (id: string) =>
       apiClient<DeleteCustomReplyStyleData>(

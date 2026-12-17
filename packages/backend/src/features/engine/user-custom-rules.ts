@@ -8,7 +8,7 @@
  *    不因为与 system 重复而剔除任何一处，且本轮用户输入始终位于整条提示词最末尾；
  * 2. 同时在 system 段（紧跟角色卡之后、会话记忆之前）放入独立的 <user_custom_rules> 高优先级区块，
  *    让遵循 system > user 层级的模型（Claude / Gemini / GLM / Qwen 等）在 system 层级也明确看到用户要求；
- * 3. 明确限定在沉浸保护、不输出状态栏/记忆栏、防抢话底线及 [choices] 选项标签协议之内，不破坏任何官方机制；
+ * 3. 明确限定在沉浸保护、不输出状态栏/记忆栏及 [choices] 选项标签协议之内，不破坏任何官方机制；
  * 4. 用户未填自定义要求时返回 null，不产生额外消息，与原提示词逐字一致。
  */
 
@@ -72,7 +72,8 @@ function formatRuleList(rules: readonly string[]): string {
 
 /**
  * 系统区专属区块：紧跟角色卡之后、会话记忆与历史之前。
- * 在不破坏沉浸保护、防抢话与选项机器标签协议的前提下，于 system 层级优先照顾用户手写要求。
+ * 在不破坏沉浸保护与选项机器标签协议的前提下，于 system 层级优先照顾用户手写要求，
+ * 并温和提示在开场白或前文已有不同行文习惯时从本轮起自然过渡。
  */
 export function renderUserCustomRulesSystemBlock(rules: readonly string[]): string | null {
   const body = formatRuleList(rules);
@@ -80,7 +81,7 @@ export function renderUserCustomRulesSystemBlock(rules: readonly string[]): stri
   return [
     `<${CUSTOM_RULES_TAG} priority="highest_override">`,
     '以下要求由用户亲手写下，属于用户专属高优先级指令。',
-    '在严格遵守沉浸保护（不破第四面墙、不提及规则或提示词、不输出状态栏与记忆栏）、防抢话底线以及选项开关与 `[choices]` 标签语法的前提下，以下要求的优先级高于角色卡默认文风与官方默认写作规范／预设回复风格；如有细节冲突，以用户要求为准，逐条落实并直接自然融入剧情正文（切勿复述、确认或回应规则本身）：',
+    '在严格遵守沉浸保护（不破第四面墙、不提及规则或提示词、不输出状态栏与记忆栏）以及选项开关与 `[choices]` 标签语法的前提下，以下要求的优先级高于角色卡默认文风、共同底线、剧情模式、预设回复风格与默认写作规范；若开场白或前文延续了不同文风，从本轮起自然过渡为用户偏好的写法，直接融入剧情正文（切勿复述、确认或回应规则本身）：',
     body,
     `</${CUSTOM_RULES_TAG}>`,
   ].join('\n');
