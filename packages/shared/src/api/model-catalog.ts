@@ -106,6 +106,8 @@ export const ModelCatalogModelSchema = z.object({
   key_slot: LlmKeySlotSchema.optional(),
   /** 多 key 随机分桶（见 pickKeySlot）；只给中转类供应商，不对外下发 */
   key_slot_buckets: KeySlotBucketsSchema,
+  /** 这个模型默认关深度思考（开着首字太慢）；用户单独为它点开才思考。下发给前端；只有 CLI / 草稿能写 */
+  thinking_default_off: z.boolean().optional(),
   enabled: z.boolean(),
   sort_order: z.number().int().nonnegative(),
 });

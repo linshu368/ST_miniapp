@@ -21,6 +21,7 @@ import { useConversationBranch } from './use-conversation-branch';
 import { useConversationTurn } from './use-conversation-turn';
 import { useChatPreferenceGuard } from './use-chat-preference-guard';
 import { useChatVoice } from './use-chat-voice';
+import { useModelThinking } from './use-model-thinking';
 import { useThinkingNotice } from './use-thinking-notice';
 import { useApiConnectionWarmth } from './use-connection-warmth';
 import { useChatBack, useChatChoices } from './use-chat-page-actions';
@@ -128,6 +129,7 @@ export function useChatPage(characterId: string) {
   const guestChat = useHasGuestChat(); // 游客固定免费模型、无账号设置：目录与设置都不读
   const catalog = useModelCatalogQuery({ enabled: entry.enrichReady && !guestChat, characterId });
   const selectedModelId = catalog.data?.selected_model_id ?? null;
+  const thinking = useModelThinking(entry.userScope, catalog.data, preferences);
   const thinkingNotice = useThinkingNotice(selectedModelId);
   const characterQuery = useCharacterQuery(characterId, {
     sessionId: activeSessionId,
@@ -147,7 +149,7 @@ export function useChatPage(characterId: string) {
     sessionId: activeSessionId,
     selectedModelId,
     firstTokenDeadlineMs: catalog.data?.catalog.first_token_deadline_ms,
-    thinkingEnabled: guestChat ? false : preferences.thinkingEnabled,
+    thinkingEnabled: guestChat ? false : thinking.enabled,
     persistedMessages: history.persisted,
     returnTo: session.returnTo,
     onSessionGone: handoff.abandonSession,
@@ -206,6 +208,7 @@ export function useChatPage(characterId: string) {
     branch,
     goBack,
     catalog,
+    thinking,
     thinkingNotice,
     character,
     turn,
