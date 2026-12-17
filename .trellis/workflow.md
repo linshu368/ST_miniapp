@@ -168,6 +168,7 @@ Phase 3: Finish  → verify, update spec, commit, and wrap up
 - Every task must resolve `task.json.meta.module_impact` before start: declare affected IDs from `.trellis/spec/modules-index.md`, or use `no_module_change` with a concrete reason. Completed changes provide reviewed `module-updates.json`; archive applies it to the working tree before moving the task.
 - Every newly created task must resolve `task.json.meta.mobile_performance` before start. Feature development, bug fixes, and solution design declare Android/iOS page-load P95 and API P95 scope, baselines, targets, evidence window, and post-release validation, or use `not_applicable` with a concrete reason. Never invent or zero-fill missing samples.
 - Every new/changed feature and bug-fix plan must resolve `task.json.meta.logging_integration`, including explicit reuse of existing logs. Follow [logging integration planning](spec/backend/app/logging-integration-planning.md) for events, levels/outcomes, fields, correlation, redaction, failure paths, alerting and verification. Only work with no runtime impact may use justified `not_applicable`; missing/pending declarations block start, including resumed old tasks.
+- Every newly created task must resolve `task.json.meta.player_assistant_docs` before start: confirm with the user whether related feature instructions should be added or updated in AI玩法助手 (`packages/backend/src/features/player-assistant/manual/`), following [player assistant docs planning](spec/guides/player-assistant-docs-planning.md). Both `required` and `not_applicable` require `confirmed_with_user: true`; pending or unconfirmed declarations block `task.py start` and CI.
 
 ### Parent / Child Task Trees
 
@@ -202,6 +203,7 @@ Lightweight: `prd.md` can be enough. Complex: finish `prd.md`, `design.md`, `imp
 Read `.trellis/spec/modules-index.md` and affected module files; replace pending module_impact with changes/no_module_change before start.
 Resolve `meta.mobile_performance`: record Android/iOS page-load and API P95 planning, or provide a concrete `not_applicable` reason. `pending` cannot start.
 Resolve `meta.logging_integration` using `.trellis/spec/backend/app/logging-integration-planning.md`. New/changed features must plan log integration or explicit reuse; missing/pending/incomplete declarations cannot start.
+Resolve `meta.player_assistant_docs` using `.trellis/spec/guides/player-assistant-docs-planning.md`: confirm with the user whether feature instructions need to be added/updated in AI玩法助手 (`confirmed_with_user: true`); `pending` or unconfirmed cannot start.
 Multi-deliverable scope: consider a parent task plus independently verifiable child tasks; dependencies must be written in child artifacts, not implied by tree position.
 Sub-agent mode: curate `implement.jsonl` and `check.jsonl` as spec/research manifests before start.
 [/workflow-state:planning]
@@ -218,6 +220,7 @@ Lightweight: `prd.md` can be enough. Complex: finish `prd.md`, `design.md`, `imp
 Read `.trellis/spec/modules-index.md` and affected module files; replace pending module_impact with changes/no_module_change before start.
 Resolve `meta.mobile_performance`: record Android/iOS page-load and API P95 planning, or provide a concrete `not_applicable` reason. `pending` cannot start.
 Resolve `meta.logging_integration` using `.trellis/spec/backend/app/logging-integration-planning.md`. New/changed features must plan log integration or explicit reuse; missing/pending/incomplete declarations cannot start.
+Resolve `meta.player_assistant_docs` using `.trellis/spec/guides/player-assistant-docs-planning.md`: confirm with the user whether feature instructions need to be added/updated in AI玩法助手 (`confirmed_with_user: true`); `pending` or unconfirmed cannot start.
 Multi-deliverable scope: consider a parent task plus independently verifiable child tasks; dependencies must be written in child artifacts, not implied by tree position.
 Inline mode: skip jsonl curation; Phase 2 reads artifacts/specs via `trellis-before-dev`.
 [/workflow-state:planning-inline]
@@ -476,23 +479,26 @@ Before start, new tasks must also resolve `task.json.meta.mobile_performance`. U
 
 Before every start, resolve `task.json.meta.logging_integration` according to [the logging planning contract](spec/backend/app/logging-integration-planning.md). This applies to old tasks too. Record a complete `required` plan for new/changed features, including reused logging; justify `not_applicable` only for work with no runtime impact. The gate runs before task state, active pointer or hooks are changed.
 
+Before start, new tasks must also resolve `task.json.meta.player_assistant_docs` according to [the player assistant docs planning contract](spec/guides/player-assistant-docs-planning.md). Confirm with the user whether related feature instructions need to be added or updated in AI玩法助手 (`packages/backend/src/features/player-assistant/manual/`): record `required` with `target_docs` and `update_summary`, or `not_applicable` with a concrete `reason`, both with `confirmed_with_user: true`. The gate blocks `task.py start` and CI when `pending` or unconfirmed.
+
 After this command succeeds, the breadcrumb auto-switches to `[workflow-state:in_progress]`, and the rest of Phase 2 / 3 follows.
 
 If `task.py start` errors with a session-identity message (no context key from hook input, `TRELLIS_CONTEXT_ID`, or platform-native session env), follow the hint in the error to set up session identity, then retry.
 
 #### 1.5 Completion criteria
 
-| Condition                                                                                     |  Required   |
-| --------------------------------------------------------------------------------------------- | :---------: |
-| `prd.md` exists                                                                               |     ✅      |
-| User confirms task should enter implementation                                                |     ✅      |
-| `task.py start` has been run (status = in_progress)                                           |     ✅      |
-| `meta.mobile_performance` is resolved (`required` or justified `not_applicable`)              |     ✅      |
-| `meta.logging_integration` is complete (`required` or justified non-runtime `not_applicable`) |     ✅      |
-| `research/` has artifacts (complex tasks)                                                     | recommended |
-| `design.md` exists (complex tasks)                                                            |     ✅      |
-| `implement.md` exists (complex tasks)                                                         |     ✅      |
-| `task.md` exists and is broken down into executable tasks (complex tasks)                     |     ✅      |
+| Condition                                                                                      |  Required   |
+| ---------------------------------------------------------------------------------------------- | :---------: |
+| `prd.md` exists                                                                                |     ✅      |
+| User confirms task should enter implementation                                                 |     ✅      |
+| `task.py start` has been run (status = in_progress)                                            |     ✅      |
+| `meta.mobile_performance` is resolved (`required` or justified `not_applicable`)               |     ✅      |
+| `meta.logging_integration` is complete (`required` or justified non-runtime `not_applicable`)  |     ✅      |
+| `meta.player_assistant_docs` is confirmed with user (`required` or justified `not_applicable`) |     ✅      |
+| `research/` has artifacts (complex tasks)                                                      | recommended |
+| `design.md` exists (complex tasks)                                                             |     ✅      |
+| `implement.md` exists (complex tasks)                                                          |     ✅      |
+| `task.md` exists and is broken down into executable tasks (complex tasks)                      |     ✅      |
 
 [Claude Code, Cursor, OpenCode, codex-sub-agent, Kiro, Gemini, Qoder, CodeBuddy, Copilot, Droid, Pi, Oh My Pi, ZCode, Snow, Reasonix, Trae, Grok, Kimi Code]
 
