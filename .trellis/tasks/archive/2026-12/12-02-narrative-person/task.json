@@ -3,7 +3,7 @@
   "name": "narrative-person",
   "title": "叙述人称：第一/第三人称 + 故事名字",
   "description": "回复偏好加「第一人称/第三人称」（可都不选）与全局故事名字；{{user}} 口径改为故事名字 > TG 名",
-  "status": "in_progress",
+  "status": "completed",
   "dev_type": "fullstack",
   "scope": null,
   "package": "backend",
@@ -11,7 +11,7 @@
   "creator": "claude",
   "assignee": "claude",
   "createdAt": "2026-12-02",
-  "completedAt": null,
+  "completedAt": "2026-12-17",
   "branch": null,
   "base_branch": "main",
   "worktree_path": null,
@@ -21,7 +21,7 @@
   "children": [],
   "parent": null,
   "relatedFiles": [],
-  "notes": "",
+  "notes": "2026-12-17 archive_stale：最后一次提交 2026-12-02，超过 14 天自动归档，未写回 spec",
   "meta": {
     "module_impact": {
       "schema_version": 1,
@@ -37,7 +37,9 @@
     "mobile_performance": {
       "schema_version": 1,
       "mode": "required",
-      "pages": ["/chat/:id"],
+      "pages": [
+        "/chat/:id"
+      ],
       "apis": [
         "GET /api/v1/generation-config",
         "PATCH /api/v1/generation-config",
@@ -86,22 +88,40 @@
         {
           "event": "engine.narrative_person_degraded",
           "operation": "engine.config",
-          "levels": ["warn"],
-          "outcomes": ["degraded"],
-          "fields": ["resource", "config_version"]
+          "levels": [
+            "warn"
+          ],
+          "outcomes": [
+            "degraded"
+          ],
+          "fields": [
+            "resource",
+            "config_version"
+          ]
         },
         {
           "event": "engine.person_slot_missing",
           "operation": "engine.config",
-          "levels": ["warn"],
-          "outcomes": ["degraded"],
-          "fields": ["resource", "config_version"]
+          "levels": [
+            "warn"
+          ],
+          "outcomes": [
+            "degraded"
+          ],
+          "fields": [
+            "resource",
+            "config_version"
+          ]
         },
         {
           "event": "conversation.instruction_slots.resolved",
           "operation": "conversation.turn",
-          "levels": ["info"],
-          "outcomes": ["succeeded"],
+          "levels": [
+            "info"
+          ],
+          "outcomes": [
+            "succeeded"
+          ],
           "fields": [
             "sessionId",
             "turnIndex",
@@ -114,9 +134,16 @@
         {
           "event": "conversation.config.update_failed",
           "operation": "http.request",
-          "levels": ["error"],
-          "outcomes": ["rejected"],
-          "fields": ["error_code", "err"]
+          "levels": [
+            "error"
+          ],
+          "outcomes": [
+            "rejected"
+          ],
+          "fields": [
+            "error_code",
+            "err"
+          ]
         }
       ],
       "failure_paths": [

@@ -3,7 +3,7 @@
   "name": "community-join-free-chat",
   "title": "进群奖励改为免费畅聊（顺延叠加）",
   "description": "进群奖励由 500 星尘改为免费畅聊（默认 3 天，运营平台可调），顺延叠加在当前畅聊之后；开通礼同样顺延；体验刚结束加一次进群弹窗",
-  "status": "in_progress",
+  "status": "completed",
   "dev_type": "feature",
   "scope": "fullstack",
   "package": "backend",
@@ -11,7 +11,7 @@
   "creator": "claude",
   "assignee": "claude",
   "createdAt": "2026-12-02",
-  "completedAt": null,
+  "completedAt": "2026-12-17",
   "branch": "codex/join-reward-free-zone",
   "base_branch": "dev",
   "worktree_path": "worktrees/join-reward-free-zone",
@@ -21,7 +21,7 @@
   "children": [],
   "parent": null,
   "relatedFiles": [],
-  "notes": "",
+  "notes": "2026-12-17 archive_stale：最后一次提交 2026-12-02，超过 14 天自动归档，未写回 spec",
   "meta": {
     "module_impact": {
       "schema_version": 1,
@@ -39,7 +39,12 @@
     "mobile_performance": {
       "schema_version": 1,
       "mode": "required",
-      "pages": ["/chat/[characterId]", "/profile", "/characters", "/chats"],
+      "pages": [
+        "/chat/[characterId]",
+        "/profile",
+        "/characters",
+        "/chats"
+      ],
       "apis": [
         "GET /api/growth/prompts",
         "POST /api/growth/prompts/events",
@@ -85,15 +90,34 @@
         {
           "event": "community.free_chat.granted",
           "operation": "community.reward",
-          "levels": ["info", "error"],
-          "outcomes": ["succeeded", "rejected", "failed"],
-          "fields": ["status", "free_chat_days", "extended", "claim_method", "duration_ms"]
+          "levels": [
+            "info",
+            "error"
+          ],
+          "outcomes": [
+            "succeeded",
+            "rejected",
+            "failed"
+          ],
+          "fields": [
+            "status",
+            "free_chat_days",
+            "extended",
+            "claim_method",
+            "duration_ms"
+          ]
         },
         {
           "event": "growth.prompts.read",
           "operation": "growth.prompts.read",
-          "levels": ["info", "warn"],
-          "outcomes": ["succeeded", "failed"],
+          "levels": [
+            "info",
+            "warn"
+          ],
+          "outcomes": [
+            "succeeded",
+            "failed"
+          ],
           "fields": [
             "community_prompt",
             "community_context",
@@ -106,9 +130,16 @@
         {
           "event": "free_zone.access_facts_failed",
           "operation": "free_zone.access",
-          "levels": ["warn"],
-          "outcomes": ["failed"],
-          "fields": ["userId", "durationMs"]
+          "levels": [
+            "warn"
+          ],
+          "outcomes": [
+            "failed"
+          ],
+          "fields": [
+            "userId",
+            "durationMs"
+          ]
         }
       ],
       "failure_paths": [

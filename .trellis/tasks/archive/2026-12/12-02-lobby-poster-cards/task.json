@@ -3,7 +3,7 @@
   "name": "lobby-poster-cards",
   "title": "角色大厅海报卡片与许愿卡",
   "description": "大厅角色卡改海报样式（去精选金框、卡上只留点赞），许个愿卡不定期插入卡片流，顶部换质感并去掉顶部许个愿",
-  "status": "in_progress",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": "frontend",
@@ -11,7 +11,7 @@
   "creator": "claude",
   "assignee": "claude",
   "createdAt": "2026-12-02",
-  "completedAt": null,
+  "completedAt": "2026-12-17",
   "branch": "codex/lobby-poster-cards",
   "base_branch": "dev",
   "worktree_path": null,
@@ -21,7 +21,7 @@
   "children": [],
   "parent": null,
   "relatedFiles": [],
-  "notes": "",
+  "notes": "2026-12-17 archive_stale：最后一次提交 2026-12-02，超过 14 天自动归档，未写回 spec",
   "meta": {
     "module_impact": {
       "schema_version": 1,
@@ -31,7 +31,9 @@
     "mobile_performance": {
       "schema_version": 1,
       "mode": "required",
-      "pages": ["/characters"],
+      "pages": [
+        "/characters"
+      ],
       "apis": [],
       "android": {
         "page_p95_baseline_ms": 3889,
@@ -54,7 +56,9 @@
     "logging_integration": {
       "schema_version": 1,
       "mode": "required",
-      "scope": ["大厅卡片流中的许愿卡（纯前端，无服务端调用）"],
+      "scope": [
+        "大厅卡片流中的许愿卡（纯前端，无服务端调用）"
+      ],
       "integration_points": [
         "复用 lib/perf/grafana.ts recordEngineeringEvent（Faro → Loki service_name=st-miniapp），grafana-schema.ts 登记 lobby.wish_card，属性复用已有 sort 枚举"
       ],
@@ -62,9 +66,15 @@
         {
           "event": "lobby.wish_card",
           "operation": "lobby.wish_card.click",
-          "levels": ["info"],
-          "outcomes": ["succeeded"],
-          "fields": ["sort"]
+          "levels": [
+            "info"
+          ],
+          "outcomes": [
+            "succeeded"
+          ],
+          "fields": [
+            "sort"
+          ]
         }
       ],
       "failure_paths": [

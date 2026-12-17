@@ -3,7 +3,7 @@
   "name": "llm-call-provider-name",
   "title": "记录每次模型调用的实际供应商",
   "description": "事后补查每次对话模型调用的实际上游供应商写入 ops.llm_calls.provider_name，视图与看板按供应商拆兜底/重写成功率",
-  "status": "in_progress",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": "backend",
@@ -11,7 +11,7 @@
   "creator": "linshu",
   "assignee": "linshu",
   "createdAt": "2026-12-02",
-  "completedAt": null,
+  "completedAt": "2026-12-17",
   "branch": null,
   "base_branch": "main",
   "worktree_path": null,
@@ -27,7 +27,7 @@
     "packages/shared/migrations/20261202_llm_call_costs_provider_name.sql",
     "docs/db/registry.yaml"
   ],
-  "notes": "",
+  "notes": "2026-12-17 archive_stale：最后一次提交 2026-12-02，超过 14 天自动归档，未写回 spec",
   "meta": {
     "module_impact": {
       "schema_version": 1,
@@ -53,16 +53,29 @@
         {
           "event": "llm.call_costs_done",
           "operation": "job.llm_call_costs",
-          "levels": ["info"],
-          "outcomes": ["succeeded"],
-          "fields": ["surplus_looked_count", "provider_filled_count"]
+          "levels": [
+            "info"
+          ],
+          "outcomes": [
+            "succeeded"
+          ],
+          "fields": [
+            "surplus_looked_count",
+            "provider_filled_count"
+          ]
         },
         {
           "event": "llm.call_costs_failed",
           "operation": "job.llm_call_costs",
-          "levels": ["error"],
-          "outcomes": ["failed"],
-          "fields": ["err"]
+          "levels": [
+            "error"
+          ],
+          "outcomes": [
+            "failed"
+          ],
+          "fields": [
+            "err"
+          ]
         }
       ],
       "failure_paths": [
