@@ -46,6 +46,10 @@ export function getModelCatalogChangeSummary(before: unknown, after: unknown): s
       changes.push(
         `“${model.display_name}”首 token 上限改为 ${model.first_token_deadline_ms ? `${model.first_token_deadline_ms / 1000} 秒` : '跟随全局'}`
       );
+    if (Boolean(oldModel.thinking_default_off) !== Boolean(model.thinking_default_off))
+      changes.push(
+        `“${model.display_name}”深度思考默认改为${model.thinking_default_off ? '关' : '开'}`
+      );
     if (oldModel.enabled !== model.enabled) {
       changes.push(`${model.enabled ? '上架' : '下架'}“${model.display_name}”`);
     }
