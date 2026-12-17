@@ -1,12 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react';
 import type { SetMessageLikeData } from '@miniapp/shared';
 import type { CharacterDetailTab } from '@/components/characters/character-detail-sheet';
 import type { MessageLikeFeedback } from '@/components/chat/chat-message-like-button';
 import { useChatSession } from './use-chat-session';
 import { useChatHistory } from './use-chat-history';
-import { useMemoryDraft } from './use-memory-draft';
+import { readMemoryDraft, writeMemoryDraft } from './use-memory-draft';
 import { useChatContentPainted } from './use-chat-content-ready';
 import { applyMessageLike } from '@/lib/api/conversations';
 import {
@@ -62,8 +62,11 @@ export function useChatEntry(characterId: string) {
   const activeSessionId = session.activeSessionId;
   const userScope = accountScope();
   const preferences = useChatPreferences(userScope);
-  const { value: draft, setValue: setDraft } = useMemoryDraft(
-    activeSessionId ? `chat:${activeSessionId}` : null
+  const draftKey = activeSessionId ? `chat:${activeSessionId}` : null;
+  const readDraft = useCallback(() => readMemoryDraft(draftKey), [draftKey]);
+  const setDraft = useCallback(
+    (next: SetStateAction<string>) => writeMemoryDraft(draftKey, next),
+    [draftKey]
   );
   const [sessionsOpen, setSessionsOpen] = useState(false);
   const [sessionsLoaded, setSessionsLoaded] = useState(false);
@@ -83,7 +86,8 @@ export function useChatEntry(characterId: string) {
     activeSessionId,
     userScope,
     preferences,
-    draft,
+    draftKey,
+    readDraft,
     setDraft,
     sessionsOpen,
     setSessionsOpen,
@@ -104,15 +108,13 @@ type Entry = ReturnType<typeof useChatEntry>;
 type SetEarlier = ReturnType<typeof useChatHistory>['setEarlier'];
 
 export function useChatDraftRecovery(entry: Entry, setEarlier: SetEarlier) {
-  const { characterId, activeSessionId, draft, setDraft, session } = entry;
+  const { characterId, activeSessionId, readDraft, setDraft, session } = entry;
   const abandon = session.abandonSession;
   const recovery = useRef<{
     characterId: string;
     fromSessionId: string | null;
     text: string;
   } | null>(null);
-  const latest = useRef({ sessionId: activeSessionId, text: draft });
-  latest.current = { sessionId: activeSessionId, text: draft };
   const clear = useCallback(() => {
     recovery.current = null;
   }, []);
@@ -120,10 +122,10 @@ export function useChatDraftRecovery(entry: Entry, setEarlier: SetEarlier) {
     recovery.current = {
       characterId,
       fromSessionId: activeSessionId,
-      text: latest.current.sessionId === activeSessionId ? latest.current.text : '',
+      text: activeSessionId ? readDraft() : '',
     };
     abandon();
-  }, [activeSessionId, characterId, abandon]);
+  }, [activeSessionId, characterId, readDraft, abandon]);
   const restoreSendContent = useCallback(
     (content: string) => {
       setDraft((current) => {
@@ -157,10 +159,10 @@ export function useChatDraftRecovery(entry: Entry, setEarlier: SetEarlier) {
       recovery.current = {
         characterId,
         fromSessionId: activeSessionId,
-        text: latest.current.sessionId === activeSessionId ? latest.current.text : '',
+        text: readDraft(),
       };
     setEarlier({ sessionId: activeSessionId, messages: [] });
-  }, [session.detailErrorCode, activeSessionId, characterId, setEarlier]);
+  }, [session.detailErrorCode, activeSessionId, characterId, readDraft, setEarlier]);
   return { clear, abandonSession, restoreSendContent };
 }
 

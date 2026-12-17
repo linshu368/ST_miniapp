@@ -20,7 +20,7 @@ interface HandoffInput {
   generating: boolean;
   serverBusy: boolean;
   streaming: StreamingTurn | null;
-  draft: string;
+  readDraft: () => string;
 }
 
 function targetOf(streaming: StreamingTurn): ReplyTarget {
@@ -114,7 +114,7 @@ function useReplyTourTrigger(
   useEffect(() => {
     if (!generating || !sessionId || !tour || touring || rounds < tour.at_rounds) return;
     const timer = window.setTimeout(() => {
-      if (!latest.current.generating || latest.current.draft.trim()) return;
+      if (!latest.current.generating || latest.current.readDraft().trim()) return;
       if (isPromptSlotTaken() || !isCalm() || !claimPromptSlot()) return;
       consumeReplyTour(client);
       // 键盘还开着会挡住引导；输入框是空的，收起它不丢东西

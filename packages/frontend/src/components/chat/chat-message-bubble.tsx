@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { ChatMessage } from '@miniapp/shared';
 import { ReplyRenderer, type ReplyChoicePayload } from '@miniapp/reply-renderer';
 
@@ -11,7 +11,9 @@ import { useThemeStore } from '@/stores/theme-store';
 import { CHAT_MARKDOWN_CLASS, ChatMarkdown } from './chat-markdown';
 import { getChatReplyPresentation } from './chat-reply-presentation';
 import { ChatThinking } from './chat-thinking';
-import { ChatMessageEditing } from './chat-message-editing';
+import { ChatMessageEditButton, ChatMessageMenuButton } from './chat-message-editing';
+
+const ORIGINAL_BODY_PLAN: AssistantBodyPlan = { kind: 'original' };
 
 /**
  * 字号/行高/头像尺寸等取值照搬原版聊天页注入 ST iframe 的那套样式
@@ -77,66 +79,110 @@ interface ChatMessageBubbleProps {
   freeZoneSwitchNotice?: string;
   /** 挂在正文下方的操作区，目前只有重生成按钮 */
   footer?: ReactNode;
-  renderFooter?: (tools: ReactNode, editAction: ReactNode) => ReactNode;
-  branch?: { pending: boolean; onBranch: () => void };
+  renderFooter?: (message: ChatMessage, tools: ReactNode, editAction: ReactNode) => ReactNode;
+  canBranch?: boolean;
+  branchPending?: boolean;
   /** 有校验过的 artifact 才走 ReplyRenderer。否则保持原来的 Markdown。 */
   replyPlan?: AssistantBodyPlan;
   displayName?: string;
   choiceDisabled?: boolean;
   onChoice?: (choice: ReplyChoicePayload) => void;
+  onMessageChoice?: (message: ChatMessage, choice: ReplyChoicePayload) => void;
   detailsDefaultOpen?: Readonly<Record<string, boolean>>;
   thinkingText?: string;
   editable?: boolean;
   editDisabled?: boolean;
   editMenuDisabled?: boolean;
-  viewportHeight?: number | null;
-  onEditingChange?: (editing: boolean) => void;
+  actionPending?: boolean;
+  onOpenMenu?: (message: ChatMessage) => void;
+  onStartEdit?: (message: ChatMessage) => void;
   editActions?: ReactNode;
   inlineEditor?: ReactNode;
   /** 对话页纯净模式：不显示头像名字、思考和消息操作，只留调用方给的 footer */
   pure?: boolean;
 }
 
-export function ChatMessageBubble(props: ChatMessageBubbleProps) {
-  if (!props.editable && !props.branch) return <ChatMessageContent {...props} />;
+function ChatMessageBubbleInner(props: ChatMessageBubbleProps) {
+  const {
+    message,
+    editable,
+    canBranch,
+    branchPending,
+    editDisabled,
+    editMenuDisabled,
+    actionPending,
+    onOpenMenu,
+    onStartEdit,
+    onChoice,
+    onMessageChoice,
+    renderFooter,
+    pure,
+  } = props;
+  const boundChoice = useCallback(
+    (choice: ReplyChoicePayload) => {
+      if (onMessageChoice) onMessageChoice(message, choice);
+      else onChoice?.(choice);
+    },
+    [onMessageChoice, onChoice, message]
+  );
+  const effectiveOnChoice = onMessageChoice || onChoice ? boundChoice : undefined;
+
+  if (!editable && !canBranch) {
+    return (
+      <ChatMessageContent
+        {...props}
+        onChoice={effectiveOnChoice}
+        footer={renderFooter ? renderFooter(message, null, null) : props.footer}
+      />
+    );
+  }
+
+  const triggerDisabled = Boolean(editDisabled || editMenuDisabled || actionPending);
+  const actions = onOpenMenu ? (
+    <ChatMessageMenuButton
+      message={message}
+      disabled={triggerDisabled}
+      branchPending={branchPending}
+      onClick={() => onOpenMenu(message)}
+    />
+  ) : null;
+  const editAction =
+    editable && message.role === 'assistant' && onStartEdit ? (
+      <ChatMessageEditButton
+        message={message}
+        disabled={triggerDisabled}
+        onClick={() => onStartEdit(message)}
+      />
+    ) : null;
+
   return (
-    <div id={`chat-message-${props.message.id}`} className="contents">
-      <ChatMessageEditing
-        message={props.message}
-        enabled={Boolean(props.editable)}
-        disabled={Boolean(props.editDisabled)}
-        menuDisabled={props.editMenuDisabled}
-        viewportHeight={props.viewportHeight}
-        branch={props.branch}
-        onEditingChange={props.onEditingChange}
-      >
-        {({ actions, editAction, editor }) => (
-          <ChatMessageContent
-            {...props}
-            editActions={
-              <>
-                {editAction}
-                {actions}
-              </>
-            }
-            inlineEditor={editor}
-            footer={
-              // 纯净模式只用调用方给的（只有「换一个」），不回落到编辑菜单。
-              props.pure
-                ? props.renderFooter?.(actions, editAction)
-                : (props.renderFooter?.(actions, editAction) ?? (
-                    <>
-                      {editAction}
-                      {actions}
-                    </>
-                  ))
-            }
-          />
-        )}
-      </ChatMessageEditing>
+    <div id={`chat-message-${message.id}`} className="contents">
+      <ChatMessageContent
+        {...props}
+        onChoice={effectiveOnChoice}
+        editActions={
+          <>
+            {editAction}
+            {actions}
+          </>
+        }
+        footer={
+          // 纯净模式只用调用方给的（只有「换一个」），不回落到编辑菜单。
+          pure
+            ? renderFooter?.(message, actions, editAction)
+            : (renderFooter?.(message, actions, editAction) ?? (
+                <>
+                  {editAction}
+                  {actions}
+                </>
+              ))
+        }
+      />
     </div>
   );
 }
+
+export const ChatMessageBubble = memo(ChatMessageBubbleInner);
 
 function ChatMessageContent({
   message,
@@ -198,7 +244,7 @@ function ChatMessageContent({
               (message.content ? (
                 <AssistantReplyBody
                   message={message}
-                  plan={replyPlan ?? { kind: 'original' }}
+                  plan={replyPlan ?? ORIGINAL_BODY_PLAN}
                   streaming={Boolean(streaming)}
                   displayName={displayName}
                   choiceDisabled={choiceDisabled !== false}
