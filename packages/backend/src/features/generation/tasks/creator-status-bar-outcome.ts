@@ -2,7 +2,7 @@
  * 建卡页状态栏 AI 的结果归类与计数：和开场白 / 背景共用两个指标（creator-polish-outcome.ts），
  * kind=status_bar，看板分开统计、不合算。
  *
- * 与开场白 / 背景的差别：不是流式，没有首字窗口；同一个首发模型先后试两次（primary、retry），第三次才换兜底；
+ * 与开场白 / 背景的差别：不是流式，没有首字窗口；首发试一次（primary），失败直接换兜底（fallback）；
  * 多一类失败 invalid（不是合法 JSON，或没通过状态栏校验）。玩家工具箱、运营批量不计。
  */
 import {
@@ -14,7 +14,7 @@ import { boundedLabel } from '../../../lib/engineering-telemetry-exporter.js';
 import { POLISH_MODELS } from './creator-polish-prompts.js';
 
 type AttemptOutcome = ChatTurnOutcome | 'invalid';
-const ROLES = ['primary', 'retry', 'fallback'] as const;
+const ROLES = ['primary', 'fallback'] as const;
 const KIND = 'status_bar';
 
 export interface StatusBarAiAttempt {
@@ -23,6 +23,8 @@ export interface StatusBarAiAttempt {
   outcome: AttemptOutcome;
   reason: string;
   durationMs: number;
+  /** 没过校验时是哪几条：规则编号，或结构问题的「字段:类型」。只进日志，不含模型写的内容 */
+  issues?: string[];
 }
 /** 一次请求里先后几次调用的结局，按顺序追加；调用方传空数组进来收 */
 export type StatusBarAiTrace = StatusBarAiAttempt[];
@@ -39,9 +41,13 @@ export function attemptFailure(reason: string): { outcome: AttemptOutcome; reaso
 }
 
 /** 模型给了合法 JSON、但没通过校验：把刚记下的成功改成不合格 */
-export function markUnqualified(trace: StatusBarAiTrace | undefined, reason: 'schema' | 'rules') {
+export function markUnqualified(
+  trace: StatusBarAiTrace | undefined,
+  reason: 'schema' | 'rules',
+  issues: string[]
+) {
   const last = trace?.at(-1);
-  if (last) Object.assign(last, { outcome: 'invalid', reason });
+  if (last) Object.assign(last, { outcome: 'invalid', reason, issues: [...new Set(issues)] });
 }
 
 /** 路由出口调用，任何异常只丢这一条计数。作者中途离开的不计用户结果，已有结局的那几次调用照计 */
@@ -84,14 +90,15 @@ export function recordStatusBarOutcome(
 /** 日志用：每次调用的模型、结局、原因、耗时拍平成顶层字段（safe-log 会丢掉对象数组） */
 export function statusBarAttemptLogFields(
   trace: StatusBarAiTrace
-): Record<string, string | number> {
-  const fields: Record<string, string | number> = { attemptCount: trace.length };
+): Record<string, string | number | string[]> {
+  const fields: Record<string, string | number | string[]> = { attemptCount: trace.length };
   trace.forEach((item, index) => {
     const role = ROLES[index] ?? 'fallback';
     fields[`${role}Model`] = item.model;
     fields[`${role}Outcome`] = item.outcome;
     fields[`${role}Reason`] = item.reason;
     fields[`${role}Ms`] = item.durationMs;
+    if (item.issues) fields[`${role}Issues`] = item.issues;
   });
   return fields;
 }

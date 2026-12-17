@@ -140,7 +140,7 @@ const directionBlock = (direction: string | undefined, label: string) =>
 
 /**
  * 建卡页生成整栏时放在最后：Grok 4.20 遇到多人卡爱给每人各开一个分区、写同名的项，
- * 撞上"项目不能重名"和分区上限，三次都过不了校验。
+ * 撞上"项目不能重名"和分区上限，过不了校验。
  */
 const MULTI_PERSON_HINT = `\n\n注意：多个人物要看同样的项时，只写一个带 repeat 的分区（每人一组），不要给每个人各开一个分区；项目名全表不能重复，分区最多 ${STATUS_BAR_LIMITS.sections} 个。`;
 
