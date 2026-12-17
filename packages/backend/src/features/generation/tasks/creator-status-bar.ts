@@ -1,7 +1,7 @@
 /**
  * 状态栏格式 AI（创作者建卡、玩家工具箱）：按方向生成整栏、按方向改、帮写说明、补全说明。不扣星尘。
- * 非流式 JSON；产出过 shared 的结构与语义校验。每个请求最多调 3 次模型（不合格带问题清单重来，
- * 输出不完整、模型暂时不可用也重来），3 次都不行才报错（已有的状态栏不动）。
+ * 非流式 JSON；产出过 shared 的结构与语义校验。不合格带问题清单重来，输出不完整、
+ * 模型暂时不可用也重来；次数见 maxAttempts（建卡页 2 次，其余 3 次），都不行才报错（已有的状态栏不动）。
  * 调模型、模型路由与单次调用的计时记录在 creator-status-bar-call.ts。
  */
 import { randomUUID } from 'node:crypto';
@@ -25,8 +25,8 @@ import {
 import { markUnqualified } from './creator-status-bar-outcome.js';
 import {
   CreatorStatusBarError,
-  MAX_ATTEMPTS,
   isRecord,
+  maxAttempts,
   runAttempt,
   type AttemptRun,
 } from './creator-status-bar-call.js';
@@ -86,21 +86,26 @@ function normalizeTemplate(input: Record<string, unknown>): unknown {
   };
 }
 
+/** code 给日志（固定编号，不含模型写的内容），message 给模型重写和用户提示 */
+type QualityIssue = { code: string; message: string };
+
 function templateIssues(raw: Record<string, unknown>): {
   template: StatusBarTemplate | null;
-  issues: string[];
+  issues: QualityIssue[];
 } {
   const parsed = StatusBarTemplateDraftSchema.safeParse(normalizeTemplate(raw));
   if (!parsed.success)
     return {
       template: null,
-      issues: parsed.error.issues
-        .slice(0, 8)
-        .map((issue) => `${issue.path.join('.')}：${issue.message}`),
+      issues: parsed.error.issues.slice(0, 8).map((issue) => ({
+        // 去掉下标，同一种问题只算一条：sections.items.name:custom
+        code: `${issue.path.filter((part) => typeof part === 'string').join('.')}:${issue.code}`,
+        message: `${issue.path.join('.')}：${issue.message}`,
+      })),
     };
   return {
     template: parsed.data,
-    issues: checkStatusBarTemplate(parsed.data).map((issue) => issue.message),
+    issues: checkStatusBarTemplate(parsed.data),
   };
 }
 
@@ -120,7 +125,7 @@ const remarkOf = (raw: Record<string, unknown>) =>
   typeof raw.remark === 'string' ? [...raw.remark.trim()].slice(0, 120).join('') : '';
 
 /**
- * 生成或改写整栏：最多 3 次，每次单独计时。不合格就带着问题清单重来；
+ * 生成或改写整栏：最多 maxAttempts 次，每次单独计时。不合格就带着问题清单重来；
  * 输出不完整、不是 JSON、模型暂时不可用也重来（保留上一次的问题清单）。
  */
 async function produceTemplate(
@@ -132,7 +137,7 @@ async function produceTemplate(
   const run = { ...options, systemPrompt, callerSignal };
   let issues: string[] = [];
   let lastError = new CreatorStatusBarError('invalid_output', '生成的状态栏不合格');
-  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
+  for (let attempt = 0; attempt < maxAttempts(run); attempt += 1) {
     let raw: Record<string, unknown>;
     try {
       raw = await runAttempt(run, attempt, issues.length ? prompt + retrySuffix(issues) : prompt);
@@ -144,12 +149,13 @@ async function produceTemplate(
     const result = templateIssues(raw);
     if (result.template && result.issues.length === 0)
       return { template: result.template, remark: remarkOf(raw) };
-    markUnqualified(options.trace, result.template ? 'rules' : 'schema');
-    issues = result.issues;
-    lastError = new CreatorStatusBarError(
-      'invalid_output',
-      result.issues[0] ?? '生成的状态栏不合格'
+    markUnqualified(
+      options.trace,
+      result.template ? 'rules' : 'schema',
+      result.issues.map((issue) => issue.code)
     );
+    issues = result.issues.map((issue) => issue.message);
+    lastError = new CreatorStatusBarError('invalid_output', issues[0] ?? '生成的状态栏不合格');
   }
   throw lastError;
 }
@@ -194,14 +200,12 @@ export function editCreatorStatusBar(
   });
 }
 
-const singleItemIssues = (item: StatusBarItem, desc: string) =>
+const singleItemIssues = (item: StatusBarItem, desc: string): QualityIssue[] =>
   checkStatusBarTemplate({
     version: 1,
     note: '',
     sections: [{ id: 's', title: '', repeat: null, items: [{ ...item, desc, init: undefined }] }],
-  })
-    .filter((issue) => issue.code.startsWith('DESC_'))
-    .map((issue) => issue.message);
+  }).filter((issue) => issue.code.startsWith('DESC_'));
 
 /**
  * 帮写一项的说明；这一项已经写了的内容当作方向，在它基础上写完整。
@@ -223,7 +227,7 @@ export async function describeCreatorStatusBarItem(
   const prompt = buildDescribePrompt(draft, item, context);
   let issues: string[] = [];
   let lastError = new CreatorStatusBarError('invalid_output', '这一项的说明没写好，再试一次');
-  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
+  for (let attempt = 0; attempt < maxAttempts(run); attempt += 1) {
     let raw: Record<string, unknown>;
     try {
       raw = await runAttempt(run, attempt, issues.length ? prompt + retrySuffix(issues) : prompt);
@@ -233,9 +237,16 @@ export async function describeCreatorStatusBarItem(
       continue;
     }
     const desc = typeof raw.desc === 'string' ? raw.desc.trim() : '';
-    issues = desc ? singleItemIssues(item, desc) : ['没有给出 desc'];
-    if (issues.length === 0) return desc;
-    markUnqualified(context.trace, desc ? 'rules' : 'schema');
+    const found = desc
+      ? singleItemIssues(item, desc)
+      : [{ code: 'desc:missing', message: '没有给出 desc' }];
+    if (found.length === 0) return desc;
+    markUnqualified(
+      context.trace,
+      desc ? 'rules' : 'schema',
+      found.map((issue) => issue.code)
+    );
+    issues = found.map((issue) => issue.message);
     lastError = new CreatorStatusBarError('invalid_output', '这一项的说明没写好，再试一次');
   }
   throw lastError;
@@ -249,23 +260,21 @@ export async function completeCreatorStatusBar(
   trace?: StatusBarAiContext['trace']
 ): Promise<StatusBarTemplate> {
   const systemPrompt = await resolveCreatorStatusBarSystemPrompt(callerSignal);
-  const pending = () =>
-    checkStatusBarTemplate(template)
-      .filter((issue) => issue.code.startsWith('DESC_') && issue.itemId)
-      .map((issue) => issue.itemId!);
+  const pendingIssues = () =>
+    checkStatusBarTemplate(template).filter(
+      (issue) => issue.code.startsWith('DESC_') && issue.itemId
+    );
+  const pending = () => pendingIssues().map((issue) => issue.itemId!);
   const initialPending = pending().length;
-  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
+  const run: AttemptRun = { systemPrompt, callerSignal, trace };
+  for (let attempt = 0; attempt < maxAttempts(run); attempt += 1) {
     const ids = pending();
     if (ids.length === 0) return template;
     let raw: Record<string, unknown>;
     try {
-      raw = await runAttempt(
-        { systemPrompt, callerSignal, trace },
-        attempt,
-        buildCompletePrompt(draft, template, ids)
-      );
+      raw = await runAttempt(run, attempt, buildCompletePrompt(draft, template, ids));
     } catch (error) {
-      if (shouldRetry(error, callerSignal) && attempt < MAX_ATTEMPTS - 1) continue;
+      if (shouldRetry(error, callerSignal) && attempt < maxAttempts(run) - 1) continue;
       // 前几次已补上一部分就先交回；一项都没补上才报错
       if (pending().length < initialPending) return template;
       throw error;
@@ -283,7 +292,13 @@ export async function completeCreatorStatusBar(
         }),
       })),
     };
-    if (pending().length > 0) markUnqualified(trace, 'rules');
+    const left = pendingIssues();
+    if (left.length > 0)
+      markUnqualified(
+        trace,
+        'rules',
+        left.map((issue) => issue.code)
+      );
   }
   return template;
 }

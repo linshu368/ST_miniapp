@@ -1,9 +1,10 @@
 /**
  * 状态栏格式 AI 的单次模型调用：选模型、发请求、读出 JSON、记下结局。重试与合格判定在 creator-status-bar.ts。
  *
- * 模型：前两次首发、最后一次兜底。建卡页与开场白 / 背景润色同一对模型（POLISH_MODELS，用户 12-15 定），关思考；
- * 玩家工具箱仍是 DeepSeek 官方 deepseek-v4-pro（复用 DEEPSEEK_* 配置，关思考）＋ OpenRouter deepseek-v4.1-flash。
- * 运营批量可指定模型，全程走 OpenRouter。
+ * 模型：最后一次是兜底，之前都是首发。建卡页首发只试 1 次、失败直接换兜底（首发被内容过滤时重试几乎必然再被拦），
+ * 与开场白 / 背景润色同一对模型（POLISH_MODELS），关思考；玩家工具箱首发试 2 次再换兜底，仍是 DeepSeek 官方
+ * deepseek-v4-pro（复用 DEEPSEEK_* 配置，关思考）＋ OpenRouter deepseek-v4.1-flash。
+ * 运营批量可指定模型，全程走 OpenRouter，最多 3 次。
  */
 import type { LlmModelProvider } from '@miniapp/shared';
 import { config } from '../../../platform/config.js';
@@ -13,8 +14,10 @@ import { POLISH_MODELS } from './creator-polish-prompts.js';
 import { attemptFailure } from './creator-status-bar-outcome.js';
 import type { StatusBarAiContext } from './creator-status-bar-prompts.js';
 
-/** 状态栏 AI 每个请求最多调模型 3 次，3 次都不合格或都失败才报错。 */
-export const MAX_ATTEMPTS = 3;
+/** 玩家工具箱、运营批量每个请求最多调几次模型。 */
+const MAX_ATTEMPTS = 3;
+/** 建卡页：首发、兜底各一次。 */
+const CREATOR_MAX_ATTEMPTS = 2;
 
 /** 玩家工具箱的主模型：DeepSeek 官方 v4 pro（关思考）。 */
 export const STATUS_BAR_AI_MODEL = 'deepseek-v4-pro';
@@ -31,6 +34,11 @@ const deepseekFetch = clientFetch('status_bar.template_ai', 'deepseek');
 /** deepseek = DeepSeek 官方接口；其余是 generation 的上游平台 */
 type AiRoute = { channel: 'deepseek' | LlmModelProvider; model: string; thinkingOff?: true };
 
+/** 这个请求最多调几次模型，都不合格或都失败才报错。 */
+export function maxAttempts({ audience, model }: Pick<AttemptRun, 'audience' | 'model'>): number {
+  return audience === 'player' || model ? MAX_ATTEMPTS : CREATOR_MAX_ATTEMPTS;
+}
+
 /** 第几次尝试走哪个模型；指定了模型（运营批量）就全程按指定的走 OpenRouter。 */
 export function routeForAttempt(
   attempt: number,
@@ -38,7 +46,7 @@ export function routeForAttempt(
   override?: string
 ): AiRoute {
   if (override) return { channel: 'openrouter', model: override };
-  const last = attempt >= MAX_ATTEMPTS - 1;
+  const last = attempt >= maxAttempts({ audience }) - 1;
   if (audience === 'creator') {
     const { provider, model } = last ? POLISH_MODELS.fallback : POLISH_MODELS.primary;
     return { channel: provider, model, thinkingOff: true };
