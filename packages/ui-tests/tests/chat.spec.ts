@@ -575,6 +575,35 @@ test('@chat 关闭思考后发送 false，正常展示正文', async ({ page, pr
   ).toBe(false);
 });
 
+test('@chat 默认关思考的模型：默认发 false，用户点开后发 true 并记住', async ({
+  page,
+  preview,
+}) => {
+  await page.route('**/api/v1/models/config*', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.data.catalog.tiers[0].models[0].thinking_default_off = true;
+    await route.fulfill({ response, json: body });
+  });
+  const sent = async () =>
+    (await preview.state()).requests
+      .filter((item) => item.method === 'POST' && item.path.endsWith('/messages'))
+      .map((item) => item.thinking_enabled);
+  await page.goto(chatPath);
+  const on = page.getByRole('button', { name: '开启深度思考', exact: true });
+  const off = page.getByRole('button', { name: '关闭深度思考', exact: true });
+  await expect(on).toBeVisible();
+  await sendChat(page);
+  await expect.poll(sent).toEqual([false]);
+  await expect(page.getByRole('button', { name: '取消本次回复', exact: true })).toHaveCount(0);
+
+  await on.click();
+  await page.reload();
+  await expect(off).toBeVisible();
+  await sendChat(page, '再往前走一段');
+  await expect.poll(sent).toEqual([false, true]);
+});
+
 test('@chat @chat-look @layout 界面设置：背景、采光、范围与字号即时生效并保留', async ({
   page,
   preview,

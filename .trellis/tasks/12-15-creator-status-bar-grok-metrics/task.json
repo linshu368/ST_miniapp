@@ -1,0 +1,89 @@
+{
+  "id": "creator-status-bar-grok-metrics",
+  "name": "creator-status-bar-grok-metrics",
+  "title": "建卡页状态栏换模型并单独统计",
+  "description": "建卡页状态栏首发与兜底换成和开场白、背景同一对模型，逐次调用单独计数，看板分开统计",
+  "status": "planning",
+  "dev_type": null,
+  "scope": "creation",
+  "package": "backend",
+  "priority": "P1",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-15",
+  "completedAt": null,
+  "branch": "feat/creator-status-bar-grok-metrics",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "只换建卡页状态栏的模型并加计数；重试次数、时限、校验与接口契约不变，玩家工具箱不变"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "不改页面与接口返回；后端只在请求结束后做内存计数"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": ["POST /api/creator/status-bar/{generate,edit,describe,complete} 的逐次调用结果"],
+      "integration_points": [
+        "复用 routes/creator-status-bar.ts 的 creator_status_bar.ai.finished / failed，新增逐次调用字段",
+        "复用 engineering-observability 的 countEngineering / durationEngineering，指标与开场白、背景共用，kind=status_bar"
+      ],
+      "events": [
+        {
+          "event": "creator_status_bar.ai.finished",
+          "operation": "creator.status_bar_ai",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "failed", "cancelled"],
+          "fields": [
+            "attemptCount",
+            "primaryModel",
+            "primaryOutcome",
+            "primaryReason",
+            "primaryMs",
+            "retryModel",
+            "retryOutcome",
+            "retryReason",
+            "retryMs",
+            "fallbackModel",
+            "fallbackOutcome",
+            "fallbackReason",
+            "fallbackMs"
+          ]
+        }
+      ],
+      "failure_paths": [
+        "某次调用失败但后面救回：calls 分别记，turns 记成功并标 rescue",
+        "三次都失败：turns 取最后一次的原因",
+        "没配密钥等一次都没调：turns 记 setup_failed",
+        "作者离开：不计 turns",
+        "计数抛错：吞掉只丢这一条"
+      ],
+      "correlation": "Fastify reqId 与 telegram_user_id 贯穿 creator_status_bar.ai.*；指标只按模块、平台与模型聚合",
+      "redaction": "只记模型名、固定枚举原因与耗时；不记草稿、提示词、模型输出、key",
+      "alerting": "不新增告警，先攒一周基线",
+      "verification": [
+        "vitest src/features/generation/tasks/creator-status-bar.test.ts",
+        "pnpm lint:backend-logging 与 pnpm lint:complexity",
+        "上线 24h 后指标与 Railway 日志逐项核对"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "后端换模型、指标、日志与内部看板；页面与文案无变化"
+    }
+  }
+}

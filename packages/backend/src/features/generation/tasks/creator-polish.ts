@@ -1,20 +1,8 @@
-import {
-  resolveSurplusRoutingRule,
-  type CreatorPolishEvent,
-  type CreatorPolishRequest,
-} from '@miniapp/shared';
-import { getProviderRoutingConfig } from '../../../platform/provider-routing.js';
+import type { CreatorPolishEvent, CreatorPolishRequest } from '@miniapp/shared';
 import { forwardToUpstream, resolveProviderUpstream } from '../upstream.js';
 import {
-  catalogSurplusRoute,
-  surplusRouteBody,
-  surplusRouteHeaders,
-  type SurplusRoute,
-} from '../providers/surplus-route.js';
-import {
   buildPolishMessages,
-  MODEL_ID,
-  POLISH_FALLBACK_MODEL_ID,
+  POLISH_MODELS,
   resolveCreatorPolishSystemPrompt,
 } from './creator-polish-prompts.js';
 import { resolveCreatorPresets } from '../../creator/preset-catalog.js';
@@ -41,13 +29,8 @@ export function polishErrorMessage(error: unknown): string {
   return '本次润色未完整完成，已有内容仍可采用。原稿已保留。';
 }
 
-function polishLeg(
-  role: PolishRole,
-  provider: 'openrouter' | 'surplus',
-  model: string,
-  body: Record<string, unknown>,
-  surplusRoute?: SurplusRoute
-): PolishLeg | null {
+function polishLeg(role: PolishRole, body: Record<string, unknown>): PolishLeg | null {
+  const { provider, model } = POLISH_MODELS[role];
   const upstream = resolveProviderUpstream(provider, model);
   if (!upstream.apiKey) return null;
   return {
@@ -58,8 +41,7 @@ function polishLeg(
         ...upstream,
         method: 'POST',
         signal,
-        headers: surplusRouteHeaders(surplusRoute),
-        body: JSON.stringify({ ...body, ...surplusRouteBody(surplusRoute), model }),
+        body: JSON.stringify({ ...body, model }),
       }),
   };
 }
@@ -88,22 +70,11 @@ export async function streamCreatorPolish(
     ],
     ...(input.target === 'opening' ? { max_tokens: 8192 } : {}),
   };
-  // 首发与文本对话付费轻量档的 GLM 5.3 同一套打法（用户 12-10 定）：派单读同一份「模型供应商路由」规则，
-  // 思考按关发（原因见 surplus-reasoning.ts 的 SURPLUS_REASONING_FORCED_OFF）。zai 关着也会想几十个 token，
-  // 思考不算出字，只在 showThinking 时单独展示，不进正文
-  const routing = await getProviderRoutingConfig();
-  const primary = polishLeg(
-    'primary',
-    'surplus',
-    MODEL_ID,
-    { ...body, reasoning: { effort: 'none' } },
-    catalogSurplusRoute(resolveSurplusRoutingRule(routing, MODEL_ID))
-  );
-  // 润色不展示思考：兜底关掉思考，少等首字
-  const fallback = polishLeg('fallback', 'openrouter', POLISH_FALLBACK_MODEL_ID, {
-    ...body,
-    reasoning: { enabled: false, exclude: true },
-  });
+  // 首发与兜底都走 OpenRouter、都关思考（用户 12-15 定首发换 Grok 4.20）：润色不靠思考，关掉少等首字；
+  // reasoning.exclude 不让思考内容回传，所以首发也没有可展示的思考，showThinking 只剩标题行
+  const reasoningOff = { reasoning: { enabled: false, exclude: true } };
+  const primary = polishLeg('primary', { ...body, ...reasoningOff });
+  const fallback = polishLeg('fallback', { ...body, ...reasoningOff });
   if (!primary || !fallback) throw new CreatorPolishError(503);
   const recovery = await readChatRecoveryConfig();
   const result = await runPolishRace({

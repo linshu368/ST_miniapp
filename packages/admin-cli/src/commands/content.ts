@@ -3,6 +3,7 @@ import {
   deleteAnnouncement,
   listAnnouncements,
   listInviteRecords,
+  sendPersonalNotification,
   setAnnouncementPublished,
   updateAnnouncement,
   uploadInvitePoster,
@@ -218,6 +219,54 @@ export const contentCommands: CommandSpec[] = [
       const { client } = await ctx.auth();
       await deleteAnnouncement(client, current.id);
       return { data: { deleted: true, id: current.id }, human: '已删除' };
+    },
+  },
+  {
+    name: 'announcement send-personal',
+    summary: '向指定用户发送站内个人通知（支持用户 UUID、Telegram ID 或 @username）',
+    write: true,
+    options: {
+      user: { type: 'string', description: '目标用户 UUID、Telegram ID 或 @username' },
+      category: {
+        type: 'string',
+        description: 'system（默认）| interaction | announcement | activity',
+      },
+      title: { type: 'string', description: '通知标题（1–120 字）' },
+      body: { type: 'string', description: '通知正文（1–4000 字）' },
+      'body-file': { type: 'string', description: '从文件读取通知正文' },
+      'action-path': { type: 'string', description: '可选跳转路径（以 / 开头，如 /create）' },
+    },
+    async run(ctx, input) {
+      const target = stringOption(input, 'user')?.trim();
+      const title = stringOption(input, 'title')?.trim();
+      const text = body(ctx, input)?.trim();
+      const cat = category(stringOption(input, 'category'), 'system');
+      const actionPath = stringOption(input, 'action-path')?.trim() || null;
+      if (!target || !title || !text) {
+        throw new CliError('usage', '需要 --user、--title 和 --body（或 --body-file）');
+      }
+      if (actionPath && (!actionPath.startsWith('/') || actionPath.length > 200)) {
+        throw new CliError('usage', '--action-path 必须以 / 开头且不超过 200 字');
+      }
+      const preview = { user: target, category: cat, title, body: text, action_path: actionPath };
+      await ctx.confirm({
+        action: `发送站内个人通知给 ${target}`,
+        human: `收件人：${target}\n标题：${title}\n跳转：${actionPath ?? '无'}\n正文：\n${text}`,
+        preview,
+      });
+      const { client } = await ctx.auth();
+      const sent = await sendPersonalNotification({
+        client,
+        target,
+        title,
+        body: text,
+        category: cat,
+        actionPath,
+      });
+      return {
+        data: sent,
+        human: `个人通知已发送（id=${sent.notification_id}，user_id=${sent.user_id}）`,
+      };
     },
   },
   {

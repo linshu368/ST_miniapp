@@ -8,15 +8,24 @@ import {
   type CreatorPolishTarget as PolishTarget,
 } from '@miniapp/shared';
 import { observation } from '../../../platform/observability/runtime.js';
+import type { PolishModels } from './creator-polish-outcome.js';
 import { fetchRuntimeConfigEntryStrict } from '../../../platform/runtime-config.js';
 
 /**
- * 润色首发（Surplus 模型名）。创作审核 creator-review.ts 也引用它、但走 OpenRouter：
- * 审核目前没启用，用户 12-08 定先不拆；重新启用审核前必须先拆开，否则审核会拿 Surplus 模型名调 OpenRouter。
+ * 润色首发（OpenRouter 模型名）。创作审核 creator-review.ts 也引用它、同样走 OpenRouter：
+ * 审核目前没启用，用户 12-08 定先不拆；重新启用审核前要先确认这个模型适合审核（temperature 0、strict json_schema）再决定是否拆开。
  */
-export const MODEL_ID = 'glm-5.3';
+export const MODEL_ID = 'x-ai/grok-4.20';
 /** 润色兜底（OpenRouter）：首发出字前失败或出字后断流时用 */
 export const POLISH_FALLBACK_MODEL_ID = 'deepseek/deepseek-v4-flash';
+/**
+ * 首发与兜底的平台和模型：开场白、背景、建卡页状态栏三处共用（用户 12-15 定），派发和指标都从这里取。
+ * 三处只是模型相同，调用策略各自不同：状态栏见 creator-status-bar.ts。
+ */
+export const POLISH_MODELS: PolishModels = {
+  primary: { provider: 'openrouter', model: MODEL_ID },
+  fallback: { provider: 'openrouter', model: POLISH_FALLBACK_MODEL_ID },
+};
 
 /** 各润色目标的默认完整 System Prompt 单一真源在 shared；运营发布版本优先级高于此默认值。 */
 export const MODULE_PROMPTS: Record<PolishTarget, string> = DEFAULT_CREATOR_POLISH_PROMPTS;

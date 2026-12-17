@@ -398,6 +398,7 @@ describe('兜底来源（OpenRouter / Surplus）', () => {
 
   const flooredZone = {
     ...DEFAULT_FREE_ZONE_CONFIG,
+    screening: { ...DEFAULT_FREE_ZONE_CONFIG.screening, blocked_providers: ['bad-seller'] },
     fallback: {
       surplus_model: 'deepseek-v4.1-flash-1017',
       preferred_provider: 'deepseek',
@@ -452,7 +453,7 @@ describe('兜底来源（OpenRouter / Surplus）', () => {
     expect(forward).toHaveBeenCalledTimes(1);
   });
 
-  it('记忆栏首发和兜底同模型时用同一条底线，被拒单也重发', async () => {
+  it('记忆栏首发和兜底同模型时用同一条底线，被拒单也重发；两次都带屏蔽渠道', async () => {
     readZone.mockResolvedValue(flooredZone);
     config({ memory_primary_model: 'deepseek-v4.1-flash-1017' });
     forward
@@ -461,8 +462,10 @@ describe('兜底来源（OpenRouter / Surplus）', () => {
     await callStatusModel('primary', messages, { panel: 'memory', trigger: 'auto' });
     expect(call(0).headers).toEqual({ 'X-Min-Discount': '30' });
     expect(call(0).body.provider_order).toEqual(['deepseek', 'mistral']);
+    expect(call(0).body.providers_blocked).toEqual(['bad-seller']);
     expect(call(1).headers).not.toHaveProperty('X-Min-Discount');
     expect(call(1).body).not.toHaveProperty('provider_order');
+    expect(call(1).body.providers_blocked).toEqual(['bad-seller']);
   });
 
   it('状态栏首发（没点名供应商）不受底线影响，被拒单不重发', async () => {

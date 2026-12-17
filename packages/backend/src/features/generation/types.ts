@@ -71,6 +71,8 @@ export interface ResolvedModel {
     routeObjective?: SurplusRouteObjective | null;
     /** 优先供应商（provider_order，只排序不限定）；空 = 不点名 */
     preferredProvider?: string | null;
+    /** 屏蔽渠道（free_zone_config.screening.blocked_providers → providers_blocked） */
+    blockedProviders?: string[];
     /** 同时发几路主请求（1–3），先出字的胜出 */
     parallelRequests?: number;
   };

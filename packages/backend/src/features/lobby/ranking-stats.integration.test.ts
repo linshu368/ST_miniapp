@@ -305,6 +305,24 @@ beforeAll(async () => {
   );
   await client.query(v2Migration);
   await client.query(v2Migration); // Idempotent replay after md5-guarded function upgrade.
+  const channelMigration = readFileSync(
+    new URL(
+      '../../../../shared/migrations/20261216_lobby_elimination_fast_slow_channels.sql',
+      import.meta.url
+    ),
+    'utf8'
+  );
+  await client.query(channelMigration);
+  await client.query(channelMigration); // Idempotent replay of fast/slow dual-channel view.
+  const perCardNoticeMigration = readFileSync(
+    new URL(
+      '../../../../shared/migrations/20261216_lobby_elimination_per_card_notifications.sql',
+      import.meta.url
+    ),
+    'utf8'
+  );
+  await client.query(perCardNoticeMigration);
+  await client.query(perCardNoticeMigration); // Idempotent replay of n_c >= 10 fast-channel view & custom notice RPCs.
 }, 60_000);
 
 beforeEach(async () => {
@@ -1280,8 +1298,8 @@ describe('推荐批次真实PG迁移、权限和并发', () => {
 
     const storedPoor = (
       await client.query(
-        `SELECT quality_version, score::float8 AS score, n_eff::float8 AS n_eff,
-                below_median_prob::float8 AS below_prob,
+        `SELECT quality_version, score::float8 AS score, score_sd::float8 AS score_sd,
+                n_eff::float8 AS n_eff, below_median_prob::float8 AS below_prob,
                 trusted_score, trusted_sample_size, trusted_at
          FROM features.lobby_ranking_scores WHERE character_id = $1`,
         [poorCard]
@@ -1293,46 +1311,89 @@ describe('推荐批次真实PG迁移、权限和并发', () => {
     expect(storedPoor.trusted_at).toBeNull();
     expect(storedPoor.n_eff).toBeGreaterThanOrEqual(8);
     expect(storedPoor.score).toBeLessThan(30);
+    // Calibrated bounded-unit-v2 posterior SD stays in realistic [4, 13] range rather than inflated 25+
+    expect(storedPoor.score_sd).toBeGreaterThan(4);
+    expect(storedPoor.score_sd).toBeLessThan(13);
     expect(storedPoor.below_prob).toBeGreaterThanOrEqual(0.85);
 
-    // Week 1 only -> current_week_low=true, prev_week_low=false -> NOT elimination candidate yet
+    // 1. Extreme content collapse (depth_score < 18, content_score < 26, n_c = 16 >= 10) enters 'fast' channel immediately on Week 1!
     let candidateRow = (
       await client.query(
-        `SELECT current_week_low, prev_week_low, has_new_evidence, is_elimination_candidate
+        `SELECT current_week_low, prev_week_low, has_new_evidence, is_elimination_candidate,
+                content_score::float8 AS content_score, elimination_channel
+         FROM analytics.lobby_elimination_candidates WHERE character_id = $1`,
+        [poorCard]
+      )
+    ).rows[0];
+    expect(candidateRow.current_week_low).toBe(true);
+    expect(candidateRow.prev_week_low).toBe(false);
+    expect(candidateRow.content_score).toBeLessThan(26);
+    expect(candidateRow.elimination_channel).toBe('fast');
+    expect(candidateRow.is_elimination_candidate).toBe(true);
+
+    // 1b. If n_c < 10 (e.g. n_c = 8), fast channel withholds immediate elimination and keeps card in 'watch'
+    await client.query(`UPDATE features.lobby_ranking_scores SET n_c = 8 WHERE character_id = $1`, [
+      poorCard,
+    ]);
+    candidateRow = (
+      await client.query(
+        `SELECT is_elimination_candidate, elimination_channel
          FROM analytics.lobby_elimination_candidates WHERE character_id = $1`,
         [poorCard]
       )
     ).rows[0];
     expect(candidateRow).toEqual({
-      current_week_low: true,
-      prev_week_low: false,
-      has_new_evidence: false,
       is_elimination_candidate: false,
+      elimination_channel: 'watch',
     });
 
-    // Insert previous week snapshot with SAME cumulative_vet_evidence -> still false (no new evidence!)
+    // 2. Moderate low-quality card (18 <= depth_score < 42, n_c = 13 < 15) uses the widened 'slow' channel:
+    //    Week 1 only -> stays in 'watch' (is_elimination_candidate = false)
+    await client.query(
+      `UPDATE features.lobby_ranking_scores
+       SET n_c = 13, depth_score = 26, value_score = 20, score = 31
+       WHERE character_id = $1`,
+      [poorCard]
+    );
+    candidateRow = (
+      await client.query(
+        `SELECT is_elimination_candidate, elimination_channel
+         FROM analytics.lobby_elimination_candidates WHERE character_id = $1`,
+        [poorCard]
+      )
+    ).rows[0];
+    expect(candidateRow).toEqual({
+      is_elimination_candidate: false,
+      elimination_channel: 'watch',
+    });
+
+    // Insert previous week snapshot with SAME cumulative_vet_evidence (n_c = 13 < 15) -> still 'watch'
     await client.query(
       `INSERT INTO features.lobby_quality_weekly_snapshots (
          week_start_date, character_id, n_c, n_eff, exposure_n_eff, cumulative_vet_evidence,
          score, score_sd, attraction_score, depth_score, value_score,
          below_median_prob, is_low_candidate, is_unattended, anchor_version
        )
-       SELECT week_start_date - 7, character_id, n_c, n_eff, exposure_n_eff, cumulative_vet_evidence,
-              score, score_sd, attraction_score, depth_score, value_score,
+       SELECT week_start_date - 7, character_id, 13, n_eff, exposure_n_eff, cumulative_vet_evidence,
+              31, score_sd, attraction_score, 26, 20,
               below_median_prob, true, is_unattended, anchor_version
        FROM features.lobby_quality_weekly_snapshots WHERE character_id = $1`,
       [poorCard]
     );
     candidateRow = (
       await client.query(
-        `SELECT has_new_evidence, is_elimination_candidate
+        `SELECT has_new_evidence, is_elimination_candidate, elimination_channel
          FROM analytics.lobby_elimination_candidates WHERE character_id = $1`,
         [poorCard]
       )
     ).rows[0];
-    expect(candidateRow).toEqual({ has_new_evidence: false, is_elimination_candidate: false });
+    expect(candidateRow).toEqual({
+      has_new_evidence: false,
+      is_elimination_candidate: false,
+      elimination_channel: 'watch',
+    });
 
-    // Lower previous week's cumulative_vet_evidence (meaning fresh veteran evidence arrived this week) -> TRUE!
+    // Fresh veteran evidence arrives between Week 1 and Week 2 -> graduates to 'slow' channel!
     await client.query(
       `UPDATE features.lobby_quality_weekly_snapshots
        SET cumulative_vet_evidence = cumulative_vet_evidence - 2
@@ -1341,7 +1402,7 @@ describe('推荐批次真实PG迁移、权限和并发', () => {
     );
     candidateRow = (
       await client.query(
-        `SELECT current_week_low, prev_week_low, has_new_evidence, is_elimination_candidate
+        `SELECT current_week_low, prev_week_low, has_new_evidence, is_elimination_candidate, elimination_channel
          FROM analytics.lobby_elimination_candidates WHERE character_id = $1`,
         [poorCard]
       )
@@ -1351,6 +1412,7 @@ describe('推荐批次真实PG迁移、权限和并发', () => {
       prev_week_low: true,
       has_new_evidence: true,
       is_elimination_candidate: true,
+      elimination_channel: 'slow',
     });
 
     // Also verify admin.validate_lobby_ranking_params accepts quality_v2 and rejects bad stage weights

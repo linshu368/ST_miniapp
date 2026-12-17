@@ -116,7 +116,7 @@ export function useSaveCharacterStatusBarMutation(characterId: string) {
 
 // ── 状态栏 AI（创作者建卡、玩家工具箱） ─────────────────────────────────────
 
-/** 后端每次调模型最多 120 秒、最多 3 次，前端等够 3 次再报失败。 */
+/** 后端每次调模型最多 120 秒，建卡页最多 2 次、玩家最多 3 次；共用一个值，按 3 次等够再报失败。 */
 const AI_TIMEOUT_MS = 380_000;
 
 export function useCreatorStatusBarAi() {

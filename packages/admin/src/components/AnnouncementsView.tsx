@@ -28,6 +28,7 @@ import {
   type Announcement,
   type AnnouncementCategory,
 } from '@miniapp/admin-client';
+import { PersonalNotificationButton } from './PersonalNotificationButton';
 
 interface AnnouncementsViewProps {
   client: SupabaseClient;
@@ -151,6 +152,11 @@ export function AnnouncementsView(props: AnnouncementsViewProps) {
           <Button onClick={() => void reload()} disabled={loading || mutating}>
             刷新
           </Button>
+          <PersonalNotificationButton
+            client={props.client}
+            canWrite={props.canWrite}
+            disabled={mutating}
+          />
           <Button
             type="primary"
             disabled={!props.canWrite || mutating}
@@ -262,56 +268,73 @@ export function AnnouncementsView(props: AnnouncementsViewProps) {
         )}
       </Space>
 
-      <Modal
-        open={editor.open}
-        title={editor.id ? '编辑公告' : '新建公告'}
-        okText="保存"
-        cancelText="取消"
-        confirmLoading={mutating}
-        onOk={() => void submitEditor()}
+      <AnnouncementEditorModal
+        editor={editor}
+        mutating={mutating}
+        onChange={setEditor}
+        onSubmit={() => void submitEditor()}
         onCancel={() => setEditor(EMPTY_EDITOR)}
-      >
-        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-          <Select<AnnouncementCategory>
-            value={editor.category}
-            options={CATEGORY_OPTIONS}
-            style={{ width: '100%' }}
-            onChange={(category) => setEditor((current) => ({ ...current, category }))}
-          />
-          <Input
-            value={editor.title}
-            maxLength={120}
-            placeholder="公告标题"
-            onChange={(event) =>
-              setEditor((current) => ({ ...current, title: event.target.value }))
-            }
-          />
-          <Input.TextArea
-            value={editor.body}
-            maxLength={4000}
-            rows={6}
-            placeholder="公告正文"
-            onChange={(event) => setEditor((current) => ({ ...current, body: event.target.value }))}
-          />
-          <Space>
-            <span>排序</span>
-            <InputNumber
-              min={0}
-              value={editor.sortOrder}
-              onChange={(value) => setEditor((current) => ({ ...current, sortOrder: value ?? 0 }))}
-            />
-            {editor.id ? null : (
-              <>
-                <span>立即发布</span>
-                <Switch
-                  checked={editor.isPublished}
-                  onChange={(isPublished) => setEditor((current) => ({ ...current, isPublished }))}
-                />
-              </>
-            )}
-          </Space>
-        </Space>
-      </Modal>
+      />
     </Card>
+  );
+}
+
+function AnnouncementEditorModal(props: {
+  editor: EditorState;
+  mutating: boolean;
+  onChange: (updater: (current: EditorState) => EditorState) => void;
+  onSubmit: () => void;
+  onCancel: () => void;
+}) {
+  const { editor, mutating, onChange, onSubmit, onCancel } = props;
+  return (
+    <Modal
+      open={editor.open}
+      title={editor.id ? '编辑公告' : '新建公告'}
+      okText="保存"
+      cancelText="取消"
+      confirmLoading={mutating}
+      onOk={onSubmit}
+      onCancel={onCancel}
+    >
+      <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+        <Select<AnnouncementCategory>
+          value={editor.category}
+          options={CATEGORY_OPTIONS}
+          style={{ width: '100%' }}
+          onChange={(category) => onChange((current) => ({ ...current, category }))}
+        />
+        <Input
+          value={editor.title}
+          maxLength={120}
+          placeholder="公告标题"
+          onChange={(event) => onChange((current) => ({ ...current, title: event.target.value }))}
+        />
+        <Input.TextArea
+          value={editor.body}
+          maxLength={4000}
+          rows={6}
+          placeholder="公告正文"
+          onChange={(event) => onChange((current) => ({ ...current, body: event.target.value }))}
+        />
+        <Space>
+          <span>排序</span>
+          <InputNumber
+            min={0}
+            value={editor.sortOrder}
+            onChange={(value) => onChange((current) => ({ ...current, sortOrder: value ?? 0 }))}
+          />
+          {editor.id ? null : (
+            <>
+              <span>立即发布</span>
+              <Switch
+                checked={editor.isPublished}
+                onChange={(isPublished) => onChange((current) => ({ ...current, isPublished }))}
+              />
+            </>
+          )}
+        </Space>
+      </Space>
+    </Modal>
   );
 }

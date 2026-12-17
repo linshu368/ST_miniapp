@@ -74,7 +74,34 @@ export async function setAnnouncementPublished(
   return unwrap(data as Announcement | null, error);
 }
 
+export interface PersonalNotificationResult {
+  notification_id: string;
+  user_id: string;
+  tg_username: string | null;
+  category: AnnouncementCategory;
+  title: string;
+  action_path: string | null;
+}
+
 export async function deleteAnnouncement(client: SupabaseClient, id: string): Promise<void> {
   const { error } = await client.schema('admin').rpc('delete_announcement', { p_id: id });
   if (error) throw new Error(error.message);
+}
+
+export async function sendPersonalNotification(input: {
+  client: SupabaseClient;
+  target: string;
+  title: string;
+  body: string;
+  category?: AnnouncementCategory;
+  actionPath?: string | null;
+}): Promise<PersonalNotificationResult> {
+  const { data, error } = await input.client.schema('admin').rpc('send_personal_notification', {
+    p_target: input.target,
+    p_title: input.title,
+    p_body: input.body,
+    p_category: input.category ?? 'system',
+    p_action_path: input.actionPath ?? null,
+  });
+  return unwrap(data as PersonalNotificationResult | null, error);
 }

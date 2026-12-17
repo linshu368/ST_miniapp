@@ -17,13 +17,15 @@ vi.mock('../../../platform/runtime-config.js', () => ({
 import { forwardToUpstream } from '../upstream.js';
 import { fetchRuntimeConfigEntryStrict } from '../../../platform/runtime-config.js';
 import { config } from '../../../platform/config.js';
+import { safeLogRecord } from '../../../platform/observability/safe-log.js';
+import { describeCreatorStatusBarItem, generateCreatorStatusBar } from './creator-status-bar.js';
 import {
-  MAX_ATTEMPTS,
   STATUS_BAR_AI_FALLBACK_MODEL,
   STATUS_BAR_AI_MODEL,
-  generateCreatorStatusBar,
+  maxAttempts,
   routeForAttempt,
-} from './creator-status-bar.js';
+} from './creator-status-bar-call.js';
+import { statusBarAttemptLogFields, type StatusBarAiTrace } from './creator-status-bar-outcome.js';
 import {
   buildDescribePrompt,
   buildEditPrompt,
@@ -81,20 +83,34 @@ beforeEach(() => {
 afterEach(() => Object.assign(config.deepseek, { apiKey: originalDraftApiKey }));
 
 describe('generateCreatorStatusBar 重试', () => {
-  it('上游报错、输出不完整都会重来，第 3 次成功就返回', async () => {
+  it.each([
+    ['上游报错', () => upstreamError(502)],
+    ['输出不完整', () => modelReply('{"version":1', 'length')],
+    ['内容过滤', () => modelReply('', 'content_filter')],
+  ])('建卡页首发%s，直接换兜底模型', async (_name, failure) => {
     forward
-      .mockResolvedValueOnce(upstreamError(502))
-      .mockResolvedValueOnce(modelReply('{"version":1', 'length'))
+      .mockResolvedValueOnce(failure())
       .mockResolvedValueOnce(modelReply(JSON.stringify(VALID)));
     const { template } = await generateCreatorStatusBar(draft);
     expect(template.sections[0]!.items.map((item) => item.name)).toEqual(['体力', '所在']);
-    expect(forward).toHaveBeenCalledTimes(MAX_ATTEMPTS);
+    expect(
+      forward.mock.calls.map(([call]) => (JSON.parse(String(call.body)) as { model: string }).model)
+    ).toEqual(['x-ai/grok-4.20', 'deepseek/deepseek-v4-flash']);
   });
 
-  it('3 次都失败才报错，报最后一次的原因', async () => {
+  it('建卡页首发、兜底都失败就报错；玩家、运营指定模型仍是 3 次', async () => {
     forward.mockImplementation(async () => upstreamError(503));
-    await expect(generateCreatorStatusBar(draft)).rejects.toMatchObject({ code: 'unavailable' });
-    expect(forward).toHaveBeenCalledTimes(3);
+    for (const [options, times] of [
+      [{}, 2],
+      [{ audience: 'player' }, 3],
+      [{ model: 'x/model' }, 3],
+    ] as const) {
+      forward.mockClear();
+      await expect(generateCreatorStatusBar(draft, undefined, options)).rejects.toMatchObject({
+        code: 'unavailable',
+      });
+      expect(forward).toHaveBeenCalledTimes(times);
+    }
   });
 
   it('不合格时带着问题清单重来', async () => {
@@ -140,21 +156,122 @@ describe('routeForAttempt 模型路由', () => {
   const setKey = (apiKey: string) => Object.assign(config.deepseek, { apiKey });
   afterEach(() => setKey(saved));
 
-  it('配了 DeepSeek：前两次 v4 pro，最后一次走兜底', () => {
+  it('建卡页：第一次首发、第二次兜底，和开场白 / 背景同一对模型，关思考', async () => {
     setKey('test-deepseek-key');
-    expect(routeForAttempt(0)).toEqual({ channel: 'deepseek', model: STATUS_BAR_AI_MODEL });
-    expect(routeForAttempt(1)).toEqual({ channel: 'deepseek', model: STATUS_BAR_AI_MODEL });
-    expect(routeForAttempt(MAX_ATTEMPTS - 1)).toEqual({
+    const primary = { channel: 'openrouter', model: 'x-ai/grok-4.20', thinkingOff: true };
+    expect(routeForAttempt(0)).toEqual(primary);
+    expect(routeForAttempt(1)).toEqual({
       channel: 'openrouter',
-      model: STATUS_BAR_AI_FALLBACK_MODEL,
+      model: 'deepseek/deepseek-v4-flash',
+      thinkingOff: true,
+    });
+
+    forward.mockResolvedValueOnce(modelReply(JSON.stringify(VALID)));
+    await generateCreatorStatusBar(draft);
+    expect(JSON.parse(String(forward.mock.calls[0]![0].body))).toMatchObject({
+      model: 'x-ai/grok-4.20',
+      stream: false,
+      reasoning: { enabled: false, exclude: true },
+      response_format: { type: 'json_object' },
     });
   });
 
-  it('没配 DeepSeek 全走兜底；运营指定模型全程按指定的走', () => {
-    setKey('');
-    expect(routeForAttempt(0).model).toBe(STATUS_BAR_AI_FALLBACK_MODEL);
+  it('玩家工具箱保持原模型：配了 DeepSeek 前两次 v4 pro，没配全走兜底', async () => {
+    const fallback = { channel: 'openrouter', model: STATUS_BAR_AI_FALLBACK_MODEL };
     setKey('test-deepseek-key');
-    expect(routeForAttempt(0, 'x/model')).toEqual({ channel: 'openrouter', model: 'x/model' });
+    const primary = { channel: 'deepseek', model: STATUS_BAR_AI_MODEL };
+    expect([0, 1].map((attempt) => routeForAttempt(attempt, 'player'))).toEqual([primary, primary]);
+    expect(routeForAttempt(maxAttempts({ audience: 'player' }) - 1, 'player')).toEqual(fallback);
+    setKey('');
+    expect(routeForAttempt(0, 'player')).toEqual(fallback);
+
+    forward.mockImplementation(async () => modelReply(JSON.stringify(VALID)));
+    await generateCreatorStatusBar(draft, undefined, { audience: 'player' });
+    forward.mockResolvedValueOnce(
+      modelReply(JSON.stringify({ desc: VALID.sections[0]!.items[0]!.desc }))
+    );
+    await describeCreatorStatusBarItem(draft, VALID.sections[0]!.items[0] as never, undefined, {
+      audience: 'player',
+    });
+    for (const [call] of forward.mock.calls) {
+      const body = JSON.parse(String(call.body)) as Record<string, unknown>;
+      expect(body.model).toBe(STATUS_BAR_AI_FALLBACK_MODEL);
+      expect(body).not.toHaveProperty('reasoning');
+    }
+  });
+
+  it('运营指定模型全程按指定的走', () => {
+    expect(routeForAttempt(0, 'creator', 'x/model')).toEqual({
+      channel: 'openrouter',
+      model: 'x/model',
+    });
+  });
+});
+
+describe('监控记录', () => {
+  it('逐次记下结局：不合格、兜底成功', async () => {
+    const bad = structuredClone(VALID);
+    bad.sections[0]!.items[0]!.desc = '体力';
+    forward
+      .mockResolvedValueOnce(modelReply(JSON.stringify(bad)))
+      .mockResolvedValueOnce(modelReply(JSON.stringify(VALID)));
+    const trace: StatusBarAiTrace = [];
+    await generateCreatorStatusBar(draft, undefined, { trace });
+    expect(trace.map(({ model, outcome, reason }) => [model, outcome, reason])).toEqual([
+      ['x-ai/grok-4.20', 'invalid', 'rules'],
+      ['deepseek/deepseek-v4-flash', 'success', 'none'],
+    ]);
+    expect(statusBarAttemptLogFields(trace)).toMatchObject({
+      attemptCount: 2,
+      primaryReason: 'rules',
+      primaryIssues: ['DESC_TOO_SHORT'],
+      fallbackModel: 'deepseek/deepseek-v4-flash',
+    });
+  });
+
+  it('没过校验时日志带规则编号或字段位置，不带模型写的内容，且不被日志脱敏丢掉', async () => {
+    const duplicated = structuredClone(VALID);
+    duplicated.sections[0]!.items[1]!.name = '体力';
+    const malformed = structuredClone(VALID);
+    for (const item of malformed.sections[0]!.items) item.style = '模型乱写的样式';
+    forward
+      .mockResolvedValueOnce(modelReply(JSON.stringify(malformed)))
+      .mockResolvedValueOnce(modelReply(JSON.stringify(duplicated)));
+    const trace: StatusBarAiTrace = [];
+    await expect(generateCreatorStatusBar(draft, undefined, { trace })).rejects.toThrow();
+    const logged = safeLogRecord(statusBarAttemptLogFields(trace));
+    expect(logged).toMatchObject({
+      primaryReason: 'schema',
+      primaryIssues: [expect.stringMatching(/^sections\.items\.style:\w+$/)],
+      fallbackReason: 'rules',
+      fallbackIssues: ['DUPLICATE_NAME'],
+    });
+    expect(JSON.stringify(logged)).not.toMatch(/体力|模型乱写/);
+  });
+
+  it('报错、内容过滤、非 JSON 各归各类；作者离开的那次不记', async () => {
+    for (const [reply, verdict] of [
+      [upstreamError(502), ['error', 'http_5xx']],
+      [modelReply('{"version":1', 'length'), ['interrupted', 'length']],
+      [modelReply('', 'content_filter'), ['refused', 'content_filter']],
+    ] as const) {
+      const trace: StatusBarAiTrace = [];
+      forward
+        .mockResolvedValueOnce(reply)
+        .mockResolvedValueOnce(modelReply('抱歉，我不能写这个。'));
+      await expect(generateCreatorStatusBar(draft, undefined, { trace })).rejects.toThrow();
+      expect(trace.map(({ outcome, reason }) => [outcome, reason])).toEqual([
+        verdict,
+        ['invalid', 'not_json'],
+      ]);
+    }
+
+    const left: StatusBarAiTrace = [];
+    forward.mockImplementation(async () => upstreamError(502));
+    await expect(
+      generateCreatorStatusBar(draft, AbortSignal.abort(), { trace: left })
+    ).rejects.toThrow();
+    expect(left).toEqual([]);
   });
 });
 
@@ -167,6 +284,14 @@ describe('方向写进提示词', () => {
     expect(prompt).toContain('【玩家的方向】\n加一个她的羞耻度');
     expect(prompt).toContain('绝对决定权');
     expect(prompt.indexOf('【玩家的方向】')).toBeLessThan(prompt.indexOf('【角色资料】'));
+  });
+
+  it('建卡页生成时最后提醒多人卡用每人一组的分区，玩家侧不带', () => {
+    const hint = '只写一个带 repeat 的分区';
+    const prompt = buildGeneratePrompt(draft);
+    expect(prompt.indexOf(hint)).toBeGreaterThan(prompt.indexOf('【角色资料】'));
+    expect(prompt).toContain('分区最多 4 个');
+    expect(buildGeneratePrompt(draft, { audience: 'player' })).not.toContain(hint);
   });
 
   it('不填方向就只按角色资料生成', () => {
