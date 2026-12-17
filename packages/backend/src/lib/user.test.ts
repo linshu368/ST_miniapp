@@ -1,11 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  getDomainDb: vi.fn(),
+  callDbFunction: vi.fn(),
+  queryRestShapedRows: vi.fn(),
 }));
 
-vi.mock('./supabase.js', () => ({
-  getDomainDb: mocks.getDomainDb,
+vi.mock('./db.js', () => ({
+  callDbFunction: mocks.callDbFunction,
+  queryRestShapedRows: mocks.queryRestShapedRows,
+  toDbFunctionError: (cause: unknown) => ({
+    code: null,
+    message: cause instanceof Error ? cause.message : String(cause),
+    cause,
+  }),
 }));
 
 import {
@@ -53,12 +60,10 @@ function installExistingUserDb(
   read: (tgId: string) => Promise<{ data: ReturnType<typeof userRow> | null; error: unknown }>
 ) {
   const maybeSingle = vi.fn((tgId: string) => read(tgId));
-  // enter_user RPC 一次返回整行（数据库重组 3a）。
-  mocks.getDomainDb.mockReturnValue({
-    rpc: vi.fn((_name: string, args: { p_tg_id: string }) => ({
-      abortSignal: vi.fn(() => maybeSingle(args.p_tg_id)),
-    })),
-  });
+  // enter_user RPC 直连调用（Prisma.sql 第一个参数即 p_tg_id）。
+  mocks.callDbFunction.mockImplementation((sql: { values?: unknown[] }) =>
+    maybeSingle(String(sql.values?.[0] ?? ''))
+  );
   return maybeSingle;
 }
 
@@ -92,7 +97,8 @@ describe('getOrCreateDbUser identity cache', () => {
   });
   beforeEach(() => {
     clearDbUserIdentityCache();
-    mocks.getDomainDb.mockReset();
+    mocks.callDbFunction.mockReset();
+    mocks.queryRestShapedRows.mockReset();
     vi.restoreAllMocks();
   });
 

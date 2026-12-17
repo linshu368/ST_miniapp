@@ -7,9 +7,8 @@ import { QueryClientProvider } from '@tanstack/react-query';
 
 import { ProductAuthGate } from '@/components/auth/product-auth-gate';
 import { FavoriteFeedbackNotice } from '@/components/characters/favorite-feedback-notice';
-import { CreatorAssistantHost } from '@/components/creator-assistant/creator-assistant-host';
-import { PlayerAssistantHost } from '@/components/player-assistant/player-assistant-host';
 import { AgeGateHost } from '@/components/legal/age-gate';
+import { usePlayerAssistantStore } from '@/stores/player-assistant-store';
 
 import { AppearanceSync } from '@/components/nav/appearance-sync';
 import { EntryShell } from '@/components/nav/entry-shell';
@@ -85,6 +84,31 @@ const BackgroundReplyHost = dynamic(
       }),
   { ssr: false }
 );
+// 写卡助手与玩法助手非首屏关键内容：动态拆包并推迟到入口后台阶段（玩法助手若被手动点开则即时挂载）。
+const CreatorAssistantHost = dynamic(
+  () =>
+    import('@/components/creator-assistant/creator-assistant-host')
+      .then((module) => module.CreatorAssistantHost)
+      .catch(() => {
+        console.warn('[Startup] Creator assistant module unavailable');
+        return function CreatorAssistantHostUnavailable() {
+          return null;
+        };
+      }),
+  { ssr: false }
+);
+const PlayerAssistantHost = dynamic(
+  () =>
+    import('@/components/player-assistant/player-assistant-host')
+      .then((module) => module.PlayerAssistantHost)
+      .catch(() => {
+        console.warn('[Startup] Player assistant module unavailable');
+        return function PlayerAssistantHostUnavailable() {
+          return null;
+        };
+      }),
+  { ssr: false }
+);
 const ReactQueryDevtools = dynamic(
   () => import('@tanstack/react-query-devtools').then((module) => module.ReactQueryDevtools),
   { ssr: false }
@@ -99,6 +123,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   const entryStartParam = useRef('');
   // Attribution is a startup task: later navigation must not unmount and replay it.
   const backgroundReady = useEntryBackgroundReady(false);
+  const playerAssistantOpen = usePlayerAssistantStore((state) => state.open);
   const pathname = usePathname();
   const segments = useSelectedLayoutSegments();
   const shellPathname = resolveEntryPathname(pathname, segments);
@@ -181,7 +206,10 @@ export function Providers({ children }: { children: React.ReactNode }) {
       <AppearanceSync telegramReady={telegramReady} />
       <div data-startup-shell className="min-h-screen">
         <Suspense fallback={<EntryShell pathname={shellPathname} />}>
-          <ProductAuthGate pending={<EntryShell pathname={shellPathname} />}>
+          <ProductAuthGate
+            landingPathname={shellPathname}
+            pending={<EntryShell pathname={shellPathname} />}
+          >
             {businessReady ? <PaymentReturnRedirect startParam={entryStartParam.current} /> : null}
             {businessReady && backgroundReady ? (
               <DeferredEntryEffects startParam={entryStartParam.current} />
@@ -190,8 +218,10 @@ export function Providers({ children }: { children: React.ReactNode }) {
             {telegramReady ? <PagePerfTracker pathname={shellPathname} /> : null}
             {businessReady ? children : <EntryShell pathname={shellPathname} />}
             {businessReady ? <FavoriteFeedbackNotice /> : null}
-            {businessReady ? <CreatorAssistantHost /> : null}
-            {businessReady ? <PlayerAssistantHost /> : null}
+            {businessReady && backgroundReady ? <CreatorAssistantHost /> : null}
+            {businessReady && (backgroundReady || playerAssistantOpen) ? (
+              <PlayerAssistantHost />
+            ) : null}
             {businessReady ? <AgeGateHost /> : null}
             {businessReady && backgroundReady ? <EntryNotificationHost /> : null}
             {businessReady && backgroundReady ? <GrowthPromptHost /> : null}

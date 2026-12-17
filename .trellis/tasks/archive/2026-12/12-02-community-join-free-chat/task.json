@@ -39,12 +39,7 @@
     "mobile_performance": {
       "schema_version": 1,
       "mode": "required",
-      "pages": [
-        "/chat/[characterId]",
-        "/profile",
-        "/characters",
-        "/chats"
-      ],
+      "pages": ["/chat/[characterId]", "/profile", "/characters", "/chats"],
       "apis": [
         "GET /api/growth/prompts",
         "POST /api/growth/prompts/events",
@@ -90,34 +85,15 @@
         {
           "event": "community.free_chat.granted",
           "operation": "community.reward",
-          "levels": [
-            "info",
-            "error"
-          ],
-          "outcomes": [
-            "succeeded",
-            "rejected",
-            "failed"
-          ],
-          "fields": [
-            "status",
-            "free_chat_days",
-            "extended",
-            "claim_method",
-            "duration_ms"
-          ]
+          "levels": ["info", "error"],
+          "outcomes": ["succeeded", "rejected", "failed"],
+          "fields": ["status", "free_chat_days", "extended", "claim_method", "duration_ms"]
         },
         {
           "event": "growth.prompts.read",
           "operation": "growth.prompts.read",
-          "levels": [
-            "info",
-            "warn"
-          ],
-          "outcomes": [
-            "succeeded",
-            "failed"
-          ],
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "failed"],
           "fields": [
             "community_prompt",
             "community_context",
@@ -130,16 +106,9 @@
         {
           "event": "free_zone.access_facts_failed",
           "operation": "free_zone.access",
-          "levels": [
-            "warn"
-          ],
-          "outcomes": [
-            "failed"
-          ],
-          "fields": [
-            "userId",
-            "durationMs"
-          ]
+          "levels": ["warn"],
+          "outcomes": ["failed"],
+          "fields": ["userId", "durationMs"]
         }
       ],
       "failure_paths": [

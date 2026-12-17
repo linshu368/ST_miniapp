@@ -1,12 +1,21 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { replaceUserPlaceholder } from '@miniapp/shared';
 
 import { BASE_CSS } from './base-css';
 import { composeAppliedView, renderOriginalBody } from './compose';
 import { RICH_REPLY_BODY_SCOPE_ID, ruleScopeClass } from './scope-class';
-import type { ReplyRendererProps } from './types';
+import type { ReplyChoicePayload, ReplyRendererProps } from './types';
 import type { WorkerOutcome } from './worker-protocol';
 import { retainReplyWorker, runReplyPostprocess } from './worker-scheduler';
 
@@ -15,34 +24,99 @@ type Phase =
   | { signature: string; kind: 'original'; reason: string }
   | { signature: string; kind: 'ready'; outcome: WorkerOutcome };
 
-export function ReplyRenderer(props: ReplyRendererProps) {
-  const autoKey = useId();
-  const scopeKey = props.messageKey ?? autoKey;
-  const artifactKey = artifactSignature(props.artifact);
-  const signature = `${scopeKey}\0${props.content}\0${artifactKey}`;
-  const [phase, setPhase] = useState<Phase>({ signature, kind: 'pending' });
-  const openStore = useRef(new Map<string, boolean>());
+const OUTCOME_CACHE_MAX = 200;
+const OPEN_STORE_CACHE_MAX = 200;
+/**
+ * 仅缓存已成功应用的编译产物（WorkerOutcome 为纯确定性结果）：
+ * 历史消息离屏脱水后滚回视口重新挂载时同步命中，避免重新唤醒 Worker 与闪烁原文。
+ * 失败/超时结果不入缓存，确保重挂载可自然恢复。
+ */
+const outcomeCache = new Map<string, WorkerOutcome>();
+/** 离屏脱水重挂载时保留折叠块展开状态，按 scopeKey 有界 LRU 存放。 */
+const openStoreCache = new Map<string, Map<string, boolean>>();
 
-  if (phase.signature !== signature) {
-    setPhase({ signature, kind: 'pending' });
+function readCachedOutcome(signature: string): WorkerOutcome | undefined {
+  const hit = outcomeCache.get(signature);
+  if (!hit) return undefined;
+  outcomeCache.delete(signature);
+  outcomeCache.set(signature, hit);
+  return hit;
+}
+
+function writeCachedOutcome(signature: string, outcome: WorkerOutcome): void {
+  if (outcome.result.status !== 'applied') return;
+  if (outcomeCache.has(signature)) outcomeCache.delete(signature);
+  while (outcomeCache.size >= OUTCOME_CACHE_MAX) {
+    const oldest = outcomeCache.keys().next().value as string | undefined;
+    if (oldest === undefined) break;
+    outcomeCache.delete(oldest);
   }
+  outcomeCache.set(signature, outcome);
+}
+
+function getPersistentOpenStore(scopeKey: string): Map<string, boolean> {
+  const hit = openStoreCache.get(scopeKey);
+  if (hit) {
+    openStoreCache.delete(scopeKey);
+    openStoreCache.set(scopeKey, hit);
+    return hit;
+  }
+  while (openStoreCache.size >= OPEN_STORE_CACHE_MAX) {
+    const oldest = openStoreCache.keys().next().value as string | undefined;
+    if (oldest === undefined) break;
+    openStoreCache.delete(oldest);
+  }
+  const created = new Map<string, boolean>();
+  openStoreCache.set(scopeKey, created);
+  return created;
+}
+
+function initialPhase(signature: string, artifact: unknown): Phase {
+  if (artifact == null) return { signature, kind: 'original', reason: 'NO_ARTIFACT' };
+  const cached = readCachedOutcome(signature);
+  return cached ? { signature, kind: 'ready', outcome: cached } : { signature, kind: 'pending' };
+}
+
+function useReplyWorkerPhase(
+  content: string,
+  artifact: unknown,
+  scopeKey: string,
+  artifactKey: string,
+  signature: string
+): Phase {
+  const [phase, setPhase] = useState<Phase>(() => initialPhase(signature, artifact));
+  const artifactRef = useRef(artifact);
+  artifactRef.current = artifact;
 
   useEffect(() => {
+    const currentArtifact = artifactRef.current;
+    if (currentArtifact == null) {
+      setPhase((prev) =>
+        prev.signature === signature && prev.kind === 'original'
+          ? prev
+          : { signature, kind: 'original', reason: 'NO_ARTIFACT' }
+      );
+      return;
+    }
+    const cached = readCachedOutcome(signature);
+    if (cached) {
+      setPhase((prev) =>
+        prev.signature === signature && prev.kind === 'ready' && prev.outcome === cached
+          ? prev
+          : { signature, kind: 'ready', outcome: cached }
+      );
+      return;
+    }
+    setPhase((prev) =>
+      prev.signature === signature && prev.kind === 'pending'
+        ? prev
+        : { signature, kind: 'pending' }
+    );
     let active = true;
     const release = retainReplyWorker();
-    if (props.artifact == null) {
-      setPhase({ signature, kind: 'original', reason: 'NO_ARTIFACT' });
-      return () => {
-        active = false;
-        release();
-      };
-    }
-    const job = runReplyPostprocess({
-      content: props.content,
-      artifact: props.artifact,
-      messageKey: scopeKey,
-    });
+    const job = runReplyPostprocess({ content, artifact: currentArtifact, messageKey: scopeKey });
     void job.promise.then((outcome) => {
+      if (outcome.result.status === 'applied') writeCachedOutcome(signature, outcome);
       if (!active) return;
       setPhase({ signature, kind: 'ready', outcome });
     });
@@ -51,9 +125,54 @@ export function ReplyRenderer(props: ReplyRendererProps) {
       job.cancel();
       release();
     };
-  }, [artifactKey, props.artifact, props.content, scopeKey, signature]);
+  }, [artifactKey, content, scopeKey, signature]);
 
-  const live = phase.signature === signature ? phase : { signature, kind: 'pending' as const };
+  return phase.signature === signature ? phase : initialPhase(signature, artifact);
+}
+
+function ReplyRendererInner(props: ReplyRendererProps) {
+  const autoKey = useId();
+  const scopeKey = props.messageKey ?? autoKey;
+  const artifactKey = useMemo(() => artifactSignature(props.artifact), [props.artifact]);
+  const signature = `${scopeKey}\0${props.content}\0${artifactKey}`;
+  const openStore = useMemo(() => getPersistentOpenStore(scopeKey), [scopeKey]);
+  const onChoiceRef = useRef(props.onChoice);
+  onChoiceRef.current = props.onChoice;
+  const onFallbackRef = useRef(props.onFallback);
+  onFallbackRef.current = props.onFallback;
+  const handleChoice = useCallback((choice: ReplyChoicePayload) => {
+    onChoiceRef.current?.(choice);
+  }, []);
+
+  const live = useReplyWorkerPhase(props.content, props.artifact, scopeKey, artifactKey, signature);
+  const appliedOutcome =
+    live.kind === 'ready' && live.outcome.result.status === 'applied' ? live.outcome : null;
+  const interactive = props.streaming !== true && props.choiceDisabled !== true;
+
+  const appliedView = useMemo(() => {
+    if (!appliedOutcome || appliedOutcome.result.status !== 'applied') return null;
+    return composeAppliedView({
+      content: props.content,
+      displayName: props.displayName,
+      segments: appliedOutcome.result.segments,
+      css: appliedOutcome.css,
+      messageKey: scopeKey,
+      interactive,
+      onChoice: handleChoice,
+      openStore,
+      detailsDefaultOpen: props.detailsDefaultOpen,
+    });
+  }, [
+    appliedOutcome,
+    props.content,
+    props.displayName,
+    scopeKey,
+    interactive,
+    handleChoice,
+    openStore,
+    props.detailsDefaultOpen,
+  ]);
+
   const fallbackReason =
     live.kind === 'ready' && live.outcome.result.status !== 'applied'
       ? live.outcome.result.reason
@@ -61,56 +180,38 @@ export function ReplyRenderer(props: ReplyRendererProps) {
   useEffect(() => {
     if (!fallbackReason) return;
     try {
-      props.onFallback?.(fallbackReason);
+      onFallbackRef.current?.(fallbackReason);
     } catch {
       // Diagnostics must not take the already readable original text away.
     }
-  }, [signature, fallbackReason, props.onFallback]);
-  const plain = replaceUserPlaceholder(props.content, props.displayName);
-  if (live.kind === 'pending') {
-    return shell(props, 'pending', undefined, plain);
-  }
-  if (live.kind === 'original') {
+  }, [signature, fallbackReason]);
+
+  const needsOriginal = live.kind !== 'pending' && (!appliedView || !appliedView.ok);
+  const pendingPlain = useMemo(
+    () =>
+      live.kind === 'pending' ? replaceUserPlaceholder(props.content, props.displayName) : null,
+    [live.kind, props.content, props.displayName]
+  );
+  const originalBody = useMemo(
+    () => (needsOriginal ? renderOriginalBody(props.content, props.displayName) : null),
+    [needsOriginal, props.content, props.displayName]
+  );
+
+  if (live.kind === 'pending') return shell(props, 'pending', undefined, pendingPlain);
+  if (!appliedView || !appliedView.ok) {
+    const reason =
+      live.kind === 'original'
+        ? live.reason
+        : live.outcome.result.status !== 'applied'
+          ? live.outcome.result.reason
+          : appliedView?.reason;
     return shell(
       props,
       'original',
-      live.reason,
+      reason,
       <>
         <style>{BASE_CSS}</style>
-        {renderOriginalBody(props.content, props.displayName)}
-      </>
-    );
-  }
-  if (live.outcome.result.status !== 'applied') {
-    return shell(
-      props,
-      'original',
-      live.outcome.result.reason,
-      <>
-        <style>{BASE_CSS}</style>
-        {renderOriginalBody(props.content, props.displayName)}
-      </>
-    );
-  }
-  const view = composeAppliedView({
-    content: props.content,
-    displayName: props.displayName,
-    segments: live.outcome.result.segments,
-    css: live.outcome.css,
-    messageKey: scopeKey,
-    interactive: props.streaming !== true && props.choiceDisabled !== true,
-    onChoice: props.onChoice,
-    openStore: openStore.current,
-    detailsDefaultOpen: props.detailsDefaultOpen,
-  });
-  if (!view.ok) {
-    return shell(
-      props,
-      'original',
-      view.reason,
-      <>
-        <style>{BASE_CSS}</style>
-        {renderOriginalBody(props.content, props.displayName)}
+        {originalBody}
       </>
     );
   }
@@ -119,10 +220,12 @@ export function ReplyRenderer(props: ReplyRendererProps) {
     props,
     'applied',
     undefined,
-    view.body,
+    appliedView.body,
     ruleScopeClass(scopeKey, RICH_REPLY_BODY_SCOPE_ID)
   );
 }
+
+export const ReplyRenderer = memo(ReplyRendererInner);
 
 function shell(
   props: ReplyRendererProps,

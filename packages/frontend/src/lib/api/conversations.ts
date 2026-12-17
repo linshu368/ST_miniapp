@@ -1,6 +1,12 @@
 'use client';
 
-import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import type {
   CancelConversationTurnData,
@@ -35,23 +41,40 @@ export const conversationKeys = {
   detail: (sessionId: string) => ['conversations', 'detail', sessionId] as const,
 };
 
+async function fetchConversationsList(
+  characterId: string | undefined,
+  signal?: AbortSignal
+): Promise<ListConversationsData> {
+  const search = new URLSearchParams();
+  if (characterId) search.set('character_id', characterId);
+  const query = search.toString();
+  const data = await apiClient<ListConversationsData>(
+    `/api/v1/conversations${query ? `?${query}` : ''}`,
+    { signal }
+  );
+  // 全量列表已滤掉一句没发的会话，total 就是「有没有对话记录」，用来决定下次打开落在哪页。
+  if (!characterId) rememberChatLanding(data.total > 0);
+  return data;
+}
+
+/**
+ * 仅用于 Telegram 端 /chats 冷启动时与 /api/auth/session 并行预热会话列表：
+ * Telegram 请求走每请求签名的 X-Init-Data，不会触发 Web 401 登出态，且 UI 仍受 ProductAuthGate 门控。
+ */
+export function prefetchConversationsList(queryClient: QueryClient): Promise<void> {
+  return queryClient.prefetchQuery({
+    queryKey: conversationKeys.list(undefined),
+    queryFn: ({ signal }) => fetchConversationsList(undefined, signal),
+    staleTime: 60_000,
+  });
+}
+
 /** 某个角色下的会话列表；不传 characterId 则是跨角色的全部会话 */
 export function useConversationsQuery(characterId: string | undefined, enabled = true) {
   return useQuery<ListConversationsData>({
     queryKey: conversationKeys.list(characterId),
     enabled,
-    queryFn: async ({ signal }) => {
-      const search = new URLSearchParams();
-      if (characterId) search.set('character_id', characterId);
-      const query = search.toString();
-      const data = await apiClient<ListConversationsData>(
-        `/api/v1/conversations${query ? `?${query}` : ''}`,
-        { signal }
-      );
-      // 全量列表已滤掉一句没发的会话，total 就是「有没有对话记录」，用来决定下次打开落在哪页。
-      if (!characterId) rememberChatLanding(data.total > 0);
-      return data;
-    },
+    queryFn: ({ signal }) => fetchConversationsList(characterId, signal),
     // 大厅「聊过」标记可稍旧；拉长鲜活期减少与列表/进聊争槽。
     staleTime: 60_000,
   });

@@ -38,13 +38,7 @@
     "mobile_performance": {
       "schema_version": 1,
       "mode": "required",
-      "pages": [
-        "/characters",
-        "/chats",
-        "/novels",
-        "/novels/[id]/read",
-        "/chat/[characterId]"
-      ],
+      "pages": ["/characters", "/chats", "/novels", "/novels/[id]/read", "/chat/[characterId]"],
       "apis": [
         "GET /api/growth/prompts",
         "POST /api/growth/reply-tour/events",
@@ -86,14 +80,8 @@
         {
           "event": "growth.prompts.read",
           "operation": "growth.prompts.read",
-          "levels": [
-            "info",
-            "warn"
-          ],
-          "outcomes": [
-            "succeeded",
-            "failed"
-          ],
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "failed"],
           "fields": [
             "community_prompt",
             "vip_prompt",
@@ -105,37 +93,16 @@
         {
           "event": "growth.reply_tour.event",
           "operation": "growth.reply_tour.event",
-          "levels": [
-            "info",
-            "warn"
-          ],
-          "outcomes": [
-            "succeeded",
-            "rejected",
-            "failed"
-          ],
-          "fields": [
-            "action",
-            "tour_step",
-            "recorded",
-            "duration_ms"
-          ]
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "rejected", "failed"],
+          "fields": ["action", "tour_step", "recorded", "duration_ms"]
         },
         {
           "event": "conversation.detail",
           "operation": "conversations.detail",
-          "levels": [
-            "info",
-            "warn"
-          ],
-          "outcomes": [
-            "succeeded",
-            "failed"
-          ],
-          "fields": [
-            "history_page_kind",
-            "duration_ms"
-          ]
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "failed"],
+          "fields": ["history_page_kind", "duration_ms"]
         }
       ],
       "failure_paths": [

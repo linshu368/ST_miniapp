@@ -12,6 +12,7 @@ interface TelegramVpnNoticeDialogProps {
   paymentType: PaymentType;
   priceCents: number | undefined;
   pending: boolean;
+  arrivalText?: string;
   onDismiss: () => void;
   onConfirm: () => void;
 }
@@ -25,6 +26,7 @@ export function TelegramVpnNoticeDialog({
   paymentType,
   priceCents,
   pending,
+  arrivalText = '付完返回本页，星尘自动到账',
   onDismiss,
   onConfirm,
 }: TelegramVpnNoticeDialogProps) {
@@ -73,7 +75,7 @@ export function TelegramVpnNoticeDialog({
           <div className="flex items-start justify-between gap-3">
             <span className="shrink-0 text-muted-foreground dark:text-[#8f8584]">第三步</span>
             <span className="text-right text-muted-foreground dark:text-[#9c9291]">
-              付完返回本页，星尘自动到账
+              {arrivalText}
             </span>
           </div>
         </div>

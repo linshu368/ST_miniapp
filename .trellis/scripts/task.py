@@ -139,6 +139,19 @@ def cmd_start(args: argparse.Namespace) -> int:
         print(colored(f"Error: surface policy declaration invalid: {exc}", Colors.RED))
         return 1
 
+    # 新任务必须在任何活动指针或状态写入前确认是否需要补充功能说明到 AI玩法助手。
+    # 旧任务没有该字段时保持兼容，避免流程升级阻断在途工作。
+    try:
+        from player_assistant_docs_gate import (
+            PlayerAssistantDocsGateError,
+            validate_player_assistant_docs,
+        )
+
+        validate_player_assistant_docs(task_data)
+    except (PlayerAssistantDocsGateError, OSError, ValueError) as exc:
+        print(colored(f"Error: player assistant docs declaration invalid: {exc}", Colors.RED))
+        return 1
+
     if not resolve_context_key():
         # Degraded mode: no session identity available.
         # Hook didn't inject TRELLIS_CONTEXT_ID (common on Windows + Claude Code,

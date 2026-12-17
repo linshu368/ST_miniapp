@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/frontend/app/index.md", "reason": "Frontend non-negotiable rules and quality checks"}
+{"file": ".trellis/spec/frontend/app/pages-components-and-ui.md", "reason": "Chat page component, safe-area, and UI stability rules"}
+{"file": ".trellis/spec/frontend/app/api-dataflow-and-state.md", "reason": "Zustand/React Query state boundaries and streaming data flow"}
+{"file": ".trellis/spec/frontend/app/testing-quality-and-deployment.md", "reason": "Frontend verification, performance, and complexity rules"}
+{"file": ".trellis/spec/guides/surface-policy-planning.md", "reason": "Telegram/Web/Android tri-surface consistency rules"}

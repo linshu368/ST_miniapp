@@ -37,9 +37,7 @@
     "mobile_performance": {
       "schema_version": 1,
       "mode": "required",
-      "pages": [
-        "/chat/:id"
-      ],
+      "pages": ["/chat/:id"],
       "apis": [
         "GET /api/v1/generation-config",
         "PATCH /api/v1/generation-config",
@@ -88,40 +86,22 @@
         {
           "event": "engine.narrative_person_degraded",
           "operation": "engine.config",
-          "levels": [
-            "warn"
-          ],
-          "outcomes": [
-            "degraded"
-          ],
-          "fields": [
-            "resource",
-            "config_version"
-          ]
+          "levels": ["warn"],
+          "outcomes": ["degraded"],
+          "fields": ["resource", "config_version"]
         },
         {
           "event": "engine.person_slot_missing",
           "operation": "engine.config",
-          "levels": [
-            "warn"
-          ],
-          "outcomes": [
-            "degraded"
-          ],
-          "fields": [
-            "resource",
-            "config_version"
-          ]
+          "levels": ["warn"],
+          "outcomes": ["degraded"],
+          "fields": ["resource", "config_version"]
         },
         {
           "event": "conversation.instruction_slots.resolved",
           "operation": "conversation.turn",
-          "levels": [
-            "info"
-          ],
-          "outcomes": [
-            "succeeded"
-          ],
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
           "fields": [
             "sessionId",
             "turnIndex",
@@ -134,16 +114,9 @@
         {
           "event": "conversation.config.update_failed",
           "operation": "http.request",
-          "levels": [
-            "error"
-          ],
-          "outcomes": [
-            "rejected"
-          ],
-          "fields": [
-            "error_code",
-            "err"
-          ]
+          "levels": ["error"],
+          "outcomes": ["rejected"],
+          "fields": ["error_code", "err"]
         }
       ],
       "failure_paths": [

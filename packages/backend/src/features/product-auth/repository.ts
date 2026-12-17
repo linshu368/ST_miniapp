@@ -1,4 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { Prisma } from '@prisma/client';
+import { callDbFunction, queryRestShapedRows } from '../../lib/db.js';
 import { getDomainDb } from '../../lib/supabase.js';
 import { ProductAuthError, type EmailUser, type GuestUser, type WebTelegramUser } from './types.js';
 import { SESSION_TTL_SECONDS } from './settings.js';
@@ -80,15 +82,22 @@ export async function issueGuestSession(dailyCap: number) {
 export async function readProductSession(
   value: string
 ): Promise<EmailUser | WebTelegramUser | GuestUser | null> {
-  const rows = await authRpc<
-    Array<{
-      user_id: string;
-      subject: string | null;
-      created_at: string;
-      method?: string;
-      tg_id?: string | null;
-    }>
-  >('read_product_session', { p_digest: digestSession(value) });
+  // 每个 Web/Android 鉴权请求热路径：直连 Postgres，避免经 Cloudflare REST 往返。
+  let rows: Array<{
+    user_id: string;
+    subject: string | null;
+    created_at: string;
+    method?: string;
+    tg_id?: string | null;
+  }>;
+  try {
+    rows = await queryRestShapedRows(
+      Prisma.sql`select * from app_core.read_product_session(${digestSession(value)}::text)`,
+      AbortSignal.timeout(5_000)
+    );
+  } catch {
+    throw new ProductAuthError(503, 'AUTH_DEPENDENCY_UNAVAILABLE', '认证服务暂时不可用');
+  }
   const row = rows[0];
   if (!row) return null;
   if (row.method === 'telegram') {
@@ -123,10 +132,14 @@ export async function renewProductSession(
   value: string,
   method: 'email' | 'telegram'
 ): Promise<string | null> {
-  const expiresAt = await authRpc<string | null>('renew_product_session', {
-    p_digest: digestSession(value),
-    p_expires_at: new Date(Date.now() + SESSION_TTL_SECONDS * 1_000).toISOString(),
-  });
+  const nextExpiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1_000).toISOString();
+  const { data, error } = await callDbFunction<Date | string>(
+    Prisma.sql`app_core.renew_product_session(${digestSession(value)}::text, ${nextExpiresAt}::timestamptz)`,
+    AbortSignal.timeout(5_000)
+  );
+  if (error) throw new ProductAuthError(503, 'AUTH_DEPENDENCY_UNAVAILABLE', '认证服务暂时不可用');
+  const expiresAt =
+    data instanceof Date ? data.toISOString() : typeof data === 'string' ? data : null;
   if (!expiresAt) return null;
   observation.emit('auth.session.renewed', 'auth.product_session', {
     outcome: 'succeeded',

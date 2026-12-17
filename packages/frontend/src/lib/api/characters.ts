@@ -297,6 +297,18 @@ export function prefetchCharactersQuery(
   });
 }
 
+/**
+ * 纯公开大厅头预取（credentials: 'omit'）：供冷启动期与 /api/auth/session 并行起飞，
+ * 不携带任何用户凭据；大厅挂载后 usePublicLobbyHead 复用同一缓存与在途请求，无重复发包。
+ */
+export function prefetchPublicLobbyHead(queryClient: QueryClient): Promise<void> {
+  return queryClient.prefetchQuery({
+    queryKey: characterKeys.publicHead(),
+    queryFn: ({ signal }) => fetchCharacters('recommended', signal, true),
+    staleTime: 30_000,
+  });
+}
+
 /** An old server can only hydrate a user-requested refresh through its full catalog. */
 export async function readLegacyHeadCards(client: QueryClient, order: string[]) {
   const catalogue = await client.fetchQuery({

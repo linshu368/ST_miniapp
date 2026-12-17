@@ -29,6 +29,23 @@ export default defineConfig(({ command, mode }) => {
   if (targetSurface === 'android' && process.env.NEXT_PUBLIC_APP_BUNDLE_VERSION) {
     environment.NEXT_PUBLIC_APP_BUNDLE_VERSION = process.env.NEXT_PUBLIC_APP_BUNDLE_VERSION;
   }
+  // 与 next.config.mjs 对齐：Vercel Web 构建未显式配置 NEXT_PUBLIC_GRAFANA_RELEASE 时回退提交号，
+  // 避免 grafana.ts 因缺 release 静默关闭 Web/Android 工程性能上报。
+  if (!environment.NEXT_PUBLIC_GRAFANA_RELEASE) {
+    const inferredRelease =
+      process.env.VERCEL_GIT_COMMIT_SHA ||
+      process.env.SENTRY_RELEASE ||
+      environment.NEXT_PUBLIC_APP_BUNDLE_VERSION ||
+      '';
+    if (inferredRelease) environment.NEXT_PUBLIC_GRAFANA_RELEASE = inferredRelease;
+  }
+  const apiOrigin = (() => {
+    try {
+      return new URL(environment.NEXT_PUBLIC_API_URL).origin;
+    } catch {
+      return '';
+    }
+  })();
   // 使用 --mode android 时 mode !== 'production'，按 command === 'build' 保证产出生产模式 React 代码。
   const nodeEnv = command === 'build' && mode !== 'development' ? 'production' : 'development';
   return {
@@ -42,11 +59,25 @@ export default defineConfig(({ command, mode }) => {
       {
         name: 'web-theme-before-paint',
         transformIndexHtml: () => [
+          ...(apiOrigin
+            ? [
+                {
+                  tag: 'link',
+                  attrs: { rel: 'preconnect', href: apiOrigin, crossorigin: 'anonymous' },
+                  injectTo: 'head-prepend' as const,
+                },
+                {
+                  tag: 'link',
+                  attrs: { rel: 'dns-prefetch', href: apiOrigin },
+                  injectTo: 'head-prepend' as const,
+                },
+              ]
+            : []),
           {
             tag: 'script',
             attrs: { id: 'web-theme' },
             children: THEME_SCRIPT,
-            injectTo: 'head-prepend',
+            injectTo: 'head-prepend' as const,
           },
         ],
       },

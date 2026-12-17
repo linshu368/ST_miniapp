@@ -53,29 +53,16 @@
         {
           "event": "llm.call_costs_done",
           "operation": "job.llm_call_costs",
-          "levels": [
-            "info"
-          ],
-          "outcomes": [
-            "succeeded"
-          ],
-          "fields": [
-            "surplus_looked_count",
-            "provider_filled_count"
-          ]
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": ["surplus_looked_count", "provider_filled_count"]
         },
         {
           "event": "llm.call_costs_failed",
           "operation": "job.llm_call_costs",
-          "levels": [
-            "error"
-          ],
-          "outcomes": [
-            "failed"
-          ],
-          "fields": [
-            "err"
-          ]
+          "levels": ["error"],
+          "outcomes": ["failed"],
+          "fields": ["err"]
         }
       ],
       "failure_paths": [

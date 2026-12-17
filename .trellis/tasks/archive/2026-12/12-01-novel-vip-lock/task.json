@@ -37,10 +37,7 @@
     "mobile_performance": {
       "schema_version": 1,
       "mode": "required",
-      "pages": [
-        "/novels",
-        "/novels/[id]/read"
-      ],
+      "pages": ["/novels", "/novels/[id]/read"],
       "apis": [
         "GET /api/novels/:id",
         "GET /api/novels/:id/chapters/:no",
@@ -82,35 +79,15 @@
         {
           "event": "novels.request",
           "operation": "novels.detail",
-          "levels": [
-            "info",
-            "error"
-          ],
-          "outcomes": [
-            "succeeded",
-            "rejected",
-            "failed"
-          ],
-          "fields": [
-            "status",
-            "duration_ms",
-            "novel_id",
-            "access"
-          ]
+          "levels": ["info", "error"],
+          "outcomes": ["succeeded", "rejected", "failed"],
+          "fields": ["status", "duration_ms", "novel_id", "access"]
         },
         {
           "event": "novels.request",
           "operation": "novels.chapter",
-          "levels": [
-            "info",
-            "warn",
-            "error"
-          ],
-          "outcomes": [
-            "succeeded",
-            "rejected",
-            "failed"
-          ],
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed"],
           "fields": [
             "status",
             "duration_ms",
@@ -125,16 +102,8 @@
         {
           "event": "novels.request",
           "operation": "novels.unlock",
-          "levels": [
-            "info",
-            "warn",
-            "error"
-          ],
-          "outcomes": [
-            "succeeded",
-            "rejected",
-            "failed"
-          ],
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed"],
           "fields": [
             "status",
             "duration_ms",
@@ -149,16 +118,9 @@
         {
           "event": "novels.config.invalid",
           "operation": "novels.catalog.refresh",
-          "levels": [
-            "warn"
-          ],
-          "outcomes": [
-            "degraded"
-          ],
-          "fields": [
-            "config_key",
-            "config_version"
-          ]
+          "levels": ["warn"],
+          "outcomes": ["degraded"],
+          "fields": ["config_key", "config_version"]
         }
       ],
       "failure_paths": [
