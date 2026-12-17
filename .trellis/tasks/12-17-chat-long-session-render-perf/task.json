@@ -3,7 +3,7 @@
   "name": "chat-long-session-render-perf",
   "title": "角色卡长会话渲染与打字卡顿优化",
   "description": "消除角色卡长对话中的打字上屏延迟与流式输出卡顿：下沉草稿状态、对 ReplyRenderer/ChatMessageBubble 做记忆化、上提每消息编辑弹窗与单实例 mutation。",
-  "status": "planning",
+  "status": "in_progress",
   "dev_type": "frontend",
   "scope": "frontend,reply-renderer",
   "package": "frontend",
@@ -24,6 +24,10 @@
     "packages/reply-renderer/src/ReplyRenderer.tsx",
     "packages/frontend/src/hooks/use-chat-entry.ts",
     "packages/frontend/src/hooks/use-chat-page.ts",
+    "packages/frontend/src/hooks/use-chat-page-actions.ts",
+    "packages/frontend/src/hooks/use-background-reply-handoff.ts",
+    "packages/frontend/src/lib/text-postprocess/reply-plan.ts",
+    "packages/frontend/src/lib/api/text-postprocess.ts",
     "packages/frontend/src/components/chat/chat-composer.tsx",
     "packages/frontend/src/components/chat/chat-page-content.tsx",
     "packages/frontend/src/components/chat/chat-message-list.tsx",
@@ -44,11 +48,11 @@
       "pages": ["/chat/:id"],
       "apis": [],
       "android": {
-        "page_p95_baseline_ms": 3209,
+        "page_p95_baseline_ms": 2482,
         "page_p95_target_ms": 2200
       },
       "ios": {
-        "page_p95_baseline_ms": 2103,
+        "page_p95_baseline_ms": 2536,
         "page_p95_target_ms": 1600
       },
       "api": {
@@ -56,11 +60,11 @@
         "p95_target_ms": null
       },
       "measurement": {
-        "source": "Grafana Loki st-miniapp production (st_page_navigation context_route=/chat/:id) + 本地 React Profiler / 长会话打字与流式帧耗时实测",
-        "window": "2026-12-17 09:00-15:00 CST (6h)；发布后观测连续 24h",
-        "post_release_check": "对照 Grafana st-chat-creation-p95 看板 /chat/:id Android/iOS P95 及长会话（>=50轮）真机打字/流式回归"
+        "source": "Grafana Cloud Loki (grafanacloud-logs, {service_name=\"st-miniapp\", deployment_environment=\"production\"}, st_page_navigation context_route=/chat/:id) + 本地 React Profiler / 长会话打字与流式帧耗时实测",
+        "window": "2026-12-16 22:00 - 2026-12-17 22:00 CST (24h)；发布后观测连续 24h",
+        "post_release_check": "对照 Grafana st-chat-creation-p95 与 st-engineering-pages 看板 /chat/:id 按 Android/iOS 设备及 Telegram/Web/Android 端 P95 与长会话（>=50轮）真机打字/流式回归"
       },
-      "notes": "本次不改动后端接口，api 基线与目标均为 null；核心痛点为长会话打字输入延迟与流式主线程掉帧，同时减少挂载期冗余解析有助于拉低 /chat/:id 进页 P95（Android 3209ms / iOS 2103ms）。"
+      "notes": "24h 实测基线（context_surface=telegram）：Android 设备 st_page_navigation P95=2482ms（N=377；前6h峰值3209ms），iOS 设备 P95=2536ms（N=166）；关联接口 /api/v1/conversations/:id 服务端 P95=216ms（客户端端到端 Android 1466ms / iOS 1404ms，本次不改后端故 api 基线/目标为 null）。Web 端（context_surface=web）与 Android 独立壳（context_surface=android）近 7 天在 Grafana Cloud 均为 0 样本（无可见样本），不补零或推测，待对应端开启 NEXT_PUBLIC_GRAFANA_ENABLED 后补采。"
     },
     "logging_integration": {
       "schema_version": 1,
@@ -115,7 +119,8 @@
       "scope": "shared_all",
       "surfaces": {
         "telegram": "enabled",
-        "web": "enabled"
+        "web": "enabled",
+        "android": "enabled"
       },
       "confirmed_with_user": true,
       "affected_tabs": [],
@@ -126,8 +131,14 @@
         "chat.reply_renderer",
         "chat.message_editing"
       ],
-      "identity_constraints": "无新增身份约束；Telegram MiniApp 与 Web（含游客试聊与邮箱/TG 登录态）共用同一套对话页渲染组件，保持既有鉴权与权限边界不变。",
-      "notes": "已于 2026-12-17 与用户确认双端共有优化，保持现有 UX、文案、布局与身份边界不变。"
+      "identity_constraints": "无新增身份约束；Telegram MiniApp、Web 与 Android（Capacitor 壳）共用同一套对话页渲染组件（含游客试聊与邮箱/TG 登录态），保持既有鉴权与权限边界不变。",
+      "notes": "已于 2026-12-17 与用户确认 Telegram / Web / Android 三端共有优化，保持现有 UX、文案、布局与身份边界不变。"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "已与用户确认本次仅做对话页前端渲染与记忆化性能优化，不新增或改变任何玩家可见玩法、功能入口或操作说明，无需更新 AI玩法助手手册。"
     }
   }
 }

@@ -1,19 +1,9 @@
-# Task Breakdown
+# 任务分解：系统冷启动与首屏打开 P95 优化
 
-## Status Legend
-
-- Todo: not started
-- Doing: currently in progress
-- Done: completed and verified
-- Blocked: waiting on external input
-- Skipped: intentionally skipped with a recorded reason
-
-## Tasks
-
-| ID  | Status | Task | Files / Scope | Depends On | Verification |
-| --- | ------ | ---- | ------------- | ---------- | ------------ |
-| T1  | Todo   | TBD  | TBD           | -          | TBD          |
-
-## Execution Log
-
-- TBD
+| ID  | Status | Task                                                                                                                                                                                                                           | Files / Scope                                                                                                                                                                 | Depends On | Verification                                                                                                     |
+| --- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------- |
+| T0  | Done   | 通过 Grafana Cloud MCP 拉取近 24h 生产基线（及近 7d Web/Android surface 核查）并回填 `prd.md` / `task.json`                                                                                                                    | `.trellis/tasks/12-17-app-startup-opening-p95/*`                                                                                                                              | -          | `mobile_performance_gate.py` + 实测数据已核对                                                                    |
+| T1  | Done   | 后端 `lib/user.ts`、`product-auth/repository.ts` 与 `creator/covers.ts` 热路径迁 `db.ts` 直连，`renewal.ts` 增加 12h 续期检查节流，并行化 `loadLobbyHeadCards` 并消除新批次推荐多余可见性查询                                  | `packages/backend/src/lib/user.ts`, `features/product-auth/{repository,renewal}.ts`, `routes/characters.ts`, `features/creator/covers.ts`, `features/lobby/recommendation.ts` | T0         | `pnpm --filter @miniapp/backend typecheck` + `pnpm --filter @miniapp/backend test` + `pnpm lint:backend-logging` |
+| T2  | Done   | TG 端 `providers.tsx` 动态拆包并延后助手宿主；Web/Android `web/main.tsx` + `vite.web.config.ts` 补齐 `EntryShell` 骨架、API origin `preconnect`/`dns-prefetch`、延迟分包与 `NEXT_PUBLIC_GRAFANA_RELEASE` 自动回退              | `packages/frontend/src/app/providers.tsx`, `packages/frontend/src/web/main.tsx`, `packages/frontend/vite.web.config.ts`                                                       | T0         | `pnpm --filter @miniapp/frontend typecheck` + `build` + `build:web` + `build:android`                            |
+| T3  | Done   | `ProductAuthGate` 对公开大厅头（三端 `credentials: 'omit'`）与 Telegram `/chats` 冷启链路并行预热（严守 Web 游客/隐私与切号边界），`lobby-recommendations.ts` 无重复请求与跳变                                                 | `packages/frontend/src/lib/api/{characters,conversations}.ts`, `components/auth/product-auth-gate.tsx`, `app/providers.tsx`, `web/main.tsx`                                   | T2         | `pnpm --filter @miniapp/frontend test` + `build` + `build:web` + `build:android`                                 |
+| T4  | Done   | 全量检查（typecheck/test/lint/build/build:web/build:android/lint:backend-logging/lint:complexity）与三端冷启失败路径核查（注：本机无可用 Playwright 浏览器环境，UI 回归需在预览环境复核，发布后 24-48h 按 Grafana 同口径复核） | `frontend`, `backend`                                                                                                                                                         | T1, T2, T3 | 本地检查通过 + 待发布后 24-48h Grafana 同口径核对                                                                |

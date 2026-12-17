@@ -2,42 +2,151 @@
   "id": "app-startup-opening-p95",
   "name": "app-startup-opening-p95",
   "title": "系统冷启动与首屏打开P95优化",
-  "description": "",
-  "status": "planning",
-  "dev_type": null,
-  "scope": null,
-  "package": "backend",
-  "priority": "P2",
+  "description": "压缩 Telegram / Web / Android 三端冷启动与首屏内容就绪 P95：延迟加载非首屏全局助手、为 Web/Android 补齐 EntryShell 骨架与分包、后端 /api/auth/session 迁直连 DB 并节流会话续期写库、在保持鉴权与隐私边界不变前提下消除首屏串行等待。",
+  "status": "in_progress",
+  "dev_type": "fullstack",
+  "scope": "frontend,backend",
+  "package": "frontend",
+  "priority": "P0",
   "creator": "cline",
   "assignee": "cline",
   "createdAt": "2026-12-17",
   "completedAt": null,
   "branch": null,
-  "base_branch": "main",
+  "base_branch": "dev",
   "worktree_path": null,
   "commit": null,
   "pr_url": null,
   "subtasks": [],
   "children": [],
   "parent": null,
-  "relatedFiles": [],
-  "notes": "",
+  "relatedFiles": [
+    "packages/frontend/src/app/providers.tsx",
+    "packages/frontend/src/web/main.tsx",
+    "packages/frontend/src/components/auth/product-auth-gate.tsx",
+    "packages/frontend/src/lib/api/lobby-recommendations.ts",
+    "packages/frontend/src/lib/api/characters.ts",
+    "packages/backend/src/routes/product-auth.ts",
+    "packages/backend/src/features/product-auth/renewal.ts",
+    "packages/backend/src/lib/user.ts"
+  ],
+  "notes": "与 12-17-chat-long-session-render-perf 独立分 PR 交付与回滚；已确认覆盖 Telegram / Web / Android 三端，不修改既有鉴权与正常业务语义，不更新 AI玩法助手手册。Web 与 Android Grafana 生产基线待登录 Grafana Cloud MCP 后回填真实数据。",
   "meta": {
     "module_impact": {
       "schema_version": 1,
-      "mode": "pending"
+      "mode": "no_module_change",
+      "reason": "仅优化既有启动入口（Providers / web/main / ProductAuthGate）和 /api/auth/session 内部数据访问与续期节流策略，不新增或调整业务模块边界、路由结构、数据库 Schema 或对外 API 契约。"
     },
     "mobile_performance": {
       "schema_version": 1,
-      "mode": "pending"
+      "mode": "required",
+      "pages": ["/", "/characters", "/chats", "/profile"],
+      "apis": [
+        "/api/auth/session",
+        "/api/characters",
+        "/api/characters/recommendation",
+        "/api/v1/conversations"
+      ],
+      "android": {
+        "page_p95_baseline_ms": 2713,
+        "page_p95_target_ms": 2000
+      },
+      "ios": {
+        "page_p95_baseline_ms": 1585,
+        "page_p95_target_ms": 1400
+      },
+      "api": {
+        "p95_baseline_ms": 898,
+        "p95_target_ms": 450
+      },
+      "measurement": {
+        "source": "Grafana Cloud Loki (grafanacloud-logs, {service_name=\"st-miniapp\", deployment_environment=\"production\"}) + Prometheus (grafanacloud-prom, st_http_server_duration_seconds_bucket)",
+        "window": "2026-12-16 22:00 - 2026-12-17 22:00 CST (24h；近 7d 同步核查 web/android surface 样本)；发布后观测连续 24-48h",
+        "post_release_check": "按 Telegram（Android/iOS 设备）、Web 与 Android 独立壳分层对比 st_page_launch（/chats、/characters）、st_page_navigation、st_page_critical_visual、客户端 st_api_total(auth/conversations) 及服务端 HTTP P95"
+      },
+      "notes": "24h 生产实测基线（ea3213527545.grafana.net，当前 100% 前端样本来自 context_surface=telegram）：(1) 主入口 st_page_navigation P95：/characters Android=2713ms(N=175)/iOS=1585ms(N=81)，/chats Android=1436ms(N=197)/iOS=1053ms(N=77)，/profile Android=5107ms(N=346)/iOS=935ms(N=115)；(2) 冷启动 st_page_launch P95：/chats（头号冷启入口）Android=12822ms(P50=3480ms,N=290)/iOS=11002ms(P50=3252ms,N=95)，/characters Android=7058ms(P50=2936ms,N=24)/iOS=9411ms(P50=2346ms,N=16)；(3) 首图 st_page_critical_visual P95：/characters Android=5169ms(N=271)/iOS=3359ms(N=116)；(4) 接口 P95：服务端 Prometheus /api/characters/recommendation=898ms(P50=245ms,N=284)、/api/characters=442ms(P50=166ms,N=711)、/api/v1/conversations=206ms(P50=45ms)、/api/auth/session=76ms(P50=19ms,N=1814)；客户端 Loki st_api_total auth Android=3549ms/iOS=2690ms(N=1551)、conversations Android=2157ms/iOS=1959ms(N=1667)。Web 端（context_surface=web）与 Android 独立壳（context_surface=android）近 7 天在 Grafana Cloud 均为 0 样本（无可见样本），不补零或推测，发布前需核查两端构建环境 NEXT_PUBLIC_GRAFANA_* 配置以补齐线上可观测性。"
     },
     "logging_integration": {
       "schema_version": 1,
-      "mode": "pending"
+      "mode": "required",
+      "scope": [
+        "packages/frontend 冷启动外壳就绪（startup-timing）与首屏页面导航/首图观测（PagePerfTracker / st_page_navigation）",
+        "packages/backend GET /api/auth/session、用户身份读取（lib/user.ts）与产品会话续期（features/product-auth/renewal.ts）"
+      ],
+      "integration_points": [
+        "复用前端既有 StartupTiming（Sentry startup.shell_ready.duration / startup.stage.duration）与 Faro/Loki st_page_navigation / st_page_critical_visual",
+        "复用后端既有 Fastify HTTP 终态日志（platform/observability/http.ts）、auth.session.renew_failed 告警日志与 st_http_server_requests 指标，不新增重复日志通道或存储"
+      ],
+      "events": [
+        {
+          "event": "st_page_navigation",
+          "operation": "app.startup.navigation",
+          "levels": ["info"],
+          "outcomes": ["succeeded", "failed"],
+          "fields": [
+            "duration_ms",
+            "context_route",
+            "context_tg_platform",
+            "context_surface",
+            "context_outcome"
+          ]
+        },
+        {
+          "event": "operation.terminal",
+          "operation": "http.request",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "timed_out"],
+          "fields": [
+            "http_status",
+            "public_error_code",
+            "duration_ms",
+            "request_id",
+            "trace_id",
+            "span_id"
+          ]
+        },
+        {
+          "event": "auth.session.renew_failed",
+          "operation": "auth.session.renew",
+          "levels": ["warn"],
+          "outcomes": ["failed", "degraded"],
+          "fields": ["err", "request_id", "trace_id"]
+        }
+      ],
+      "failure_paths": [
+        "GET /api/auth/session 在直连 DB 查询异常或超时时按既有 503/AUTH_DEPENDENCY_UNAVAILABLE 返回并记录 { err }，不降级成未授权放行",
+        "会话续期写库失败继续记录 warn(auth.session.renew_failed, { err }) 并降级跳过本次续期，不阻断登录态确认",
+        "公开大厅首屏预取失败时静默交由页面既有错误/重试或推荐兜底逻辑处理，不产生未捕获 Promise 拒绝或泄露私有数据"
+      ],
+      "correlation": "前后端统一沿用 X-Request-Id / X-Trace-Id 与 X-Client-Surface（telegram/web/android），后端通过 Pino ALS 自动挂载 trace_id/request_id；前端遥测不携带用户 ID 或鉴权凭据。",
+      "redaction": "严禁记录 Cookie、session token、Telegram initData、邮箱、密码或完整请求头；异常只记录 { err } 与受控错误码。",
+      "alerting": "沿用既有后端 HTTP 5xx 与前端错误率监控，默认不新增告警规则。",
+      "verification": [
+        "运行 pnpm --filter @miniapp/backend test、pnpm --filter @miniapp/frontend typecheck、pnpm --filter @miniapp/frontend test、pnpm --filter @miniapp/frontend build、pnpm --filter @miniapp/frontend build:web、pnpm lint:backend-logging、pnpm lint:complexity",
+        "人工验证 TG / Web（含游客与登录态）/ Android 三端冷启首屏、401 失效清 Cookie、网络失败重试与续期失败降级路径"
+      ]
     },
     "surface_policy": {
       "schema_version": 1,
-      "mode": "pending"
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled",
+        "android": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": ["/", "/characters", "/chats", "/profile"],
+      "affected_features": ["startup.shell", "auth.session_bootstrap", "lobby.initial_feed"],
+      "identity_constraints": "严格保持既有三端身份与隐私边界：Telegram 端凭 initData 验签，Web/Android 端凭产品会话 Cookie 或游客态访问；公开预取仅限无需登录的公开大厅头部数据，任何私人数据（会话、余额、收藏、通知）仍须等待 ProductAuthGate 确认身份后再挂载读取。",
+      "notes": "已于 2026-12-17 与用户确认覆盖 Telegram / Web / Android 三端共有冷启动与首屏优化，且不得影响现有正常鉴权与业务使用。"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "已与用户确认本次仅做三端冷启动与首屏加载性能优化，不新增或改变任何玩家可见功能、入口或玩法规则，无需更新 AI玩法助手手册。"
     }
   }
 }

@@ -2,63 +2,68 @@
 
 ## 1. 复用调研
 
-| 已检索代码                                                  | 位置                                                                              | 决策                                   | 理由                                                                                                                                                                                                                      |
-| ----------------------------------------------------------- | --------------------------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `useMemoryDraft` / `useMemoryDraftStore`                    | `packages/frontend/src/hooks/use-memory-draft.ts`, `stores/memory-draft-store.ts` | **复用并调整订阅位置**                 | 已有基于 Zustand 的内存草稿 store（按 `sessionKey` 隔离，无 localStorage I/O），只需把订阅从 `useChatEntry` 下沉到 `ChatComposer` 叶子层，发送/读取草稿通过 `useMemoryDraftStore.getState()` 按需取，避免污染根组件订阅。 |
-| `ReplyRenderer`                                             | `packages/reply-renderer/src/ReplyRenderer.tsx`                                   | **直接原地增强**                       | 富文本唯一渲染入口，当前完全未做 `React.memo` 与 `useMemo`，加 memo 后所有消费方（正文聊天、试聊、预览）自动受益。                                                                                                        |
-| `ChatMarkdown`                                              | `packages/frontend/src/components/chat/chat-markdown.tsx`                         | **复用参考**                           | 已经使用 `React.memo`；保持其流式渲染职责不变，重点确保历史消息不再因父级重渲染而重复进入 `ReplyRenderer` / `ChatMarkdown`。                                                                                              |
-| `ChatMessageList` / `ChatMessageBubble` / `ChatPageContent` | `packages/frontend/src/components/chat/`                                          | **重构 props 稳定性并加 `React.memo`** | 现有拆分清晰，问题仅在于父级每次渲染传入 inline 函数/对象且子组件未包 `memo`。                                                                                                                                            |
-| `ChatMessageEditing`                                        | `packages/frontend/src/components/chat/chat-message-editing.tsx`                  | **拆分触发器与单实例弹窗**             | 保留原有编辑对话框 UI 与 `splitEditableReply` 逻辑，仅将 `<Dialog>` + `useChangeChatMessageMutation` 上提到消息列表层单实例，消息行只保留轻量触发回调。                                                                   |
+| 已检索代码                                                  | 位置                                                                                      | 决策                                       | 理由                                                                                                                                                                                                                       |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `useMemoryDraft` / `useMemoryDraftStore`                    | `packages/frontend/src/hooks/use-memory-draft.ts`, `stores/memory-draft-store.ts`         | **复用并调整订阅位置**                     | 已有基于 Zustand 的内存草稿 store（按 `accountScope:key` 隔离），只需把订阅从 `useChatEntry` 下沉到 `ChatPageComposer` 叶子层，发送/恢复/引导判断通过 `useMemoryDraftStore.getState()` 按需读写，不污染根组件订阅。        |
+| `useChatDraftRecovery` / `useBackgroundReplyHandoff`        | `packages/frontend/src/hooks/use-chat-entry.ts`, `use-background-reply-handoff.ts`        | **改造为按需读 store，零订阅**             | 两处均依赖 `entry.draft`，但只在会话失效恢复或定时引导触发瞬间读取一次，改为按 `draftKey` 直读/直写 store 即可彻底解除对 `draft` 的 React 订阅。                                                                           |
+| `ReplyRenderer`                                             | `packages/reply-renderer/src/ReplyRenderer.tsx`                                           | **原地增强记忆化**                         | 富文本唯一渲染入口，当前未做 `React.memo` 与 `useMemo`，补齐后正文聊天、试聊、预览全链路自动受益。                                                                                                                         |
+| `planAssistantBody` / `useTextPostprocessVersions`          | `packages/frontend/src/lib/text-postprocess/reply-plan.ts`, `lib/api/text-postprocess.ts` | **缓存 plan 对象引用与版本扫描**           | `planAssistantBody` 每次对富文本消息新建 `{ kind: 'renderer', artifact }` 对象会直接击穿 `ChatMessageBubble` 的 `memo`；用 `WeakMap` + `ORIGINAL_PLAN` 静态常量返回稳定引用。                                              |
+| `ChatMessageList` / `ChatMessageBubble` / `ChatPageContent` | `packages/frontend/src/components/chat/`                                                  | **稳定 props + `React.memo` + 按需拆分**   | 消除每条消息的 inline 闭包、临时对象与 `model` 整包捕获；将 `useChatChoices.handleChoice` 改为 `messagesRef` 稳定回调；同步满足 `pnpm lint:complexity` 行数预算。                                                          |
+| `ChatMessageEditing` / `ChatRoundDeleteContext`             | `packages/frontend/src/components/chat/chat-message-editing.tsx`                          | **保留行内编辑，菜单弹窗与 mutation 上提** | 实际交互为「原地行内编辑 `inlineEditor`」+「`···` 菜单/删除确认 `<Dialog>`（含试聊 `ChatRoundDeleteContext`）」；拆为列表级单实例弹窗/mutation + 仅对当前编辑消息按需挂载行内编辑器，并剥离非编辑气泡的 `viewportHeight`。 |
 
 ## 2. 核心设计方案
 
-### 2.1 下沉草稿状态，切断打字 → 整页重渲染链路
+### 2.1 下沉草稿状态，切断「打字 → 整页重渲染」链路
 
-- **现状**：`useChatPage` → `useChatEntry` 调用 `useMemoryDraft(draftKey)`，将 `draft` 与 `setDraft` 透传给 `ChatPageContent` → `ChatComposer`。每次按键触发 `ChatPage` 全树重渲染。
+- **现状**：`useChatPage` → `useChatEntry` 调用 `useMemoryDraft(draftKey)`，将 `draft` 传给 `useChatDraftRecovery`、`useBackgroundReplyHandoff`、`dispatchChatSend` 与 `ChatPageComposer`。每次按键整棵对话页重渲染。
 - **改造**：
-  - `useChatEntry` 不再订阅 `draft` 值；仅向下提供 `draftKey`（及 `clearDraft` / `setDraft` 等基于 `useMemoryDraftStore.getState()` 的稳定动作）。
-  - `ChatComposer`（或薄包装 `ChatPageComposer`）内部直接用 `useMemoryDraft(draftKey)` 订阅当前会话的草稿，并在发送时把当前文本传给 `onSend(text)`。
-  - 若父层存在快捷词/首轮破冰词点击发送，直接调用 `onSend(chipText)`，无需依赖父层持有 `draft` 状态。
-  - **Reflow 优化**：`ChatComposer` 中自动增高逻辑仅在 `value` 实际变化且文本换行/长度变化时计算，并避免在空串状态下反复 `height = 'auto'` 强制回流。
+  1. 在 `use-memory-draft.ts` 提供无订阅的 helper（`readMemoryDraft(key)`、`writeMemoryDraft(key, next)`），复用现有 `accountScope()` 与 `activeMemoryDraft()` 逻辑，不新增第二套状态源。
+  2. `useChatEntry` 不再调用 `useMemoryDraft(draftKey)`，改为暴露 `draftKey`（`activeSessionId ? \`chat:${activeSessionId}\` : null`）。
+  3. `useChatDraftRecovery`、`useBackgroundReplyHandoff`（`useReplyTourTrigger` 定时器回调）、`dispatchChatSend` 全部改为按 `draftKey` 通过 `readMemoryDraft` / `writeMemoryDraft` 按需读写，不订阅草稿变化。
+  4. `ChatComposer` 保持受控接口（不破坏试聊页 `CreatorTestChat` 等复用方）；`ChatPageComposer` 内部调用 `useMemoryDraft(entry.draftKey)`，仅叶子层随打字重渲染。
+  5. **Reflow 优化**：`ChatComposer` 中自动增高逻辑在空串且未展开时跳过重复 `height = 'auto'`，仅在内容长度/换行或字号/视口变化时重测 `scrollHeight`。
 
-### 2.2 `ReplyRenderer` 记忆化与内部计算缓存
+### 2.2 `ReplyRenderer` 记忆化与稳定 Worker / 视图计算
 
 - **文件**：`packages/reply-renderer/src/ReplyRenderer.tsx`
 - **改造**：
-  1. `artifactKey = useMemo(() => artifactSignature(props.artifact), [props.artifact])`：避免每次渲染对 `artifact` 对象做 `JSON.stringify`。
-  2. `plain = useMemo(() => replaceUserPlaceholder(props.content, props.displayName), [props.content, props.displayName])`：仅在 `live.kind === 'pending'` 时需要，避免 `ready` 态白跑正则替换。
-  3. `appliedView = useMemo(() => composeAppliedView(...), [props.content, props.displayName, live.outcome, scopeKey, interactive, props.detailsDefaultOpen])`：
-     - 注意 `onChoice` 通过 ref（`onChoiceRef.current = props.onChoice`）透传给稳定包装函数，避免因父级偶发函数引用变化导致 `composeAppliedView`（Showdown + DOMPurify + `DOMParser`）全量重算。
-     - `openStore` 保持原 `useRef(new Map())` 语义，确保 `<details>` 展开状态不丢失。
-  4. `originalBody = useMemo(() => renderOriginalBody(props.content, props.displayName), [props.content, props.displayName])`：降级态同样缓存。
+  1. `artifactKey = useMemo(() => artifactSignature(props.artifact), [props.artifact])`，并用 `artifactRef.current = props.artifact` 供 `useEffect` 读取；`useEffect` 依赖收敛为 `[artifactKey, props.content, scopeKey, signature]`，避免外部同内容新引用意外重跑 Worker。
+  2. `onChoiceRef` 同步最新 `props.onChoice`，提供稳定的 `stableOnChoice` 包装函数传入 `composeAppliedView`，避免回调引用变动触发全量 Markdown + DOMPurify + `DOMParser` 重算。
+  3. `plain` 仅在 `live.kind === 'pending'` 时按 `useMemo` 计算；`originalBody` 与 `appliedView`（`composeAppliedView`）分别按 `useMemo` 缓存，依赖中明确保留 `interactive`（确保流式结束或选项解锁时按钮从 disabled 切为可点击）与 `props.detailsDefaultOpen`。
+  4. `openStore` 保持原 `useRef(new Map())` 语义，确保 `<details>` 展开状态不丢失；`onFallback` 保持原触发语义。
   5. 导出 `export const ReplyRenderer = memo(ReplyRendererInner)`。
 
-### 2.3 消息列表与气泡记忆化 + 稳定 props
+### 2.3 稳定 `replyPlan`、回调与气泡 props + `React.memo`
 
-- **文件**：`chat-page-content.tsx`、`chat-message-list.tsx`、`chat-message-bubble.tsx`
+- **文件**：`reply-plan.ts`、`use-chat-page-actions.ts`、`chat-page-content.tsx`、`chat-message-list.tsx`、`chat-message-bubble.tsx`、`use-chat-message-scroll.ts`
 - **改造**：
-  1. 将 `ChatMessageBubble` 包裹 `React.memo`，对高频变化字段（`message`、`streaming`、`choiceDisabled`、`replyPlan`、`canEdit`、`canBranch`、`isLastAssistant` 等）做浅比较。
-  2. 消除 `ChatPageMessages` / `MessageRows` 渲染期新建对象与闭包：
-     - `replyPlan` 使用静态常量 `ORIGINAL_PLAN = { kind: 'original' } as const` 替代 `{ kind: 'original' }` 字面量。
-     - 将 `onQuickSend`、`onChoice`、`onEditMessage`、`onBranchMessage`、`onGenerateVoice` 等统一用 `useCallback`（或基于 ref 的稳定 handler）下传，气泡内部再携带 `message.id` / `turn_index` 调用，避免为每条消息创建新的 `(choice) => ...` 闭包。
-     - `ChatPageFooter`（语音按钮等）拆分为独立 `memo` 组件，避免每次渲染新建 `voice` / `hints` 对象。
-  3. 仅在必要时重算列表派生数据：`collectPostprocessVersions(messages)`、`freeZoneSwitchDividers`、`turnsKeyOf` 用 `useMemo` 缓存，且在流式仅追加最后一条消息文本时避免扫描全部历史。
+  1. **`reply-plan.ts` 引用稳定**：定义静态常量 `ORIGINAL_PLAN: AssistantBodyPlan = { kind: 'original' }`，并用 `WeakMap<CompiledTextPostprocessArtifact, AssistantBodyPlan>` 缓存 `{ kind: 'renderer', artifact }` 对象，确保同一版本快照对所有历史气泡返回恒等引用。
+  2. **`useChatChoices` 稳定 `handleChoice`**：将 `messages` 存入 `messagesRef`，使 `handleChoice` 不再随每帧流式吐字重建；`ChatMessageList` 向下传稳定的 `onChoice` 并在气泡内调用 `onChoice(message, choice)`，消除每条消息的内联箭头函数。
+  3. **消除 `ChatPageMessages` 的 `model` 整包闭包**：
+     - 取消 `branchFor(message)` 每次新建 `{ pending, onBranch }`，改为传 `branchingMessageId: string | null` + 稳定的 `onBranch(message)` 回调；
+     - 将 `ChatPageFooter` / `ChatPagePureFooter` 改造为接收原子 props 的 `memo` 组件（单条 `voiceRecord`、`voiceSubmitting`、`showRegenerate`、`likeFeedbackText`、`branchErrorText` 等），避免整包 `model` 穿透。
+  4. **列表派生与滚动合并**：
+     - `ChatMessageList` 对 `visible`、`latestTurn`、`turnsKey` 做 `useMemo`；`useTextPostprocessVersions` 避免在仅流式追加正文时无效重建状态映射；
+     - `useChatMessageScroll` 将 `useEffect` 滚底与 `ResizeObserver` 滚底收敛到同一 rAF 调度，减少流式帧内的重复同步 `scrollHeight` 读取。
+  5. **`ChatMessageBubble` 包裹 `React.memo`**：仅在自身消息数据、编辑态、流式态或自身 footer 原子字段变化时重渲染。
 
-### 2.4 `ChatMessageEditing` 单实例上提
+### 2.4 `ChatMessageEditing` 拆分：行内编辑器按需挂载 + 列表级单实例菜单/删除弹窗
 
-- **现状**：每条已完成 AI 消息都挂载一个 `ChatMessageEditing`（含 Radix `<Dialog>` + `useChangeChatMessageMutation` + 每次渲染调用 `splitEditableReply`）。
+- **文件**：`chat-message-editing.tsx` + 新增 `chat-message-action-dialog.tsx`（控制单文件 ≤ 500 行、单函数 ≤ 120 行）
 - **改造**：
-  - 在 `ChatMessageList`（或 `ChatPageMessages`）层维护单个 `editingMessage: ChatMessage | null` 状态，渲染**唯一一个**编辑弹窗组件与唯一一个 `useChangeChatMessageMutation()`。
-  - `splitEditableReply(editingMessage.content)` 仅在 `editingMessage !== null` 打开弹窗时执行一次。
-  - 每条 `ChatMessageBubble` 仅渲染轻量的「编辑」触发按钮，点击时调用 `onRequestEdit(message)`。
+  1. `ChatMessageList` 维护单一状态：`menuTarget: { message: ChatMessage; editable: boolean; canBranch: boolean; branchPending: boolean } | null` 与 `inlineEditMessageId: string | null`，并挂载**唯一一个** `useChangeChatMessageMutation()` 与 `ChatMessageActionDialog`（承载 `···` 操作菜单、删除确认、以及试聊页 `ChatRoundDeleteContext` 的「删除这一轮」）。
+  2. 会话切换（`ChatMessageList` 本身按 `key={activeSessionId}` 挂载，同时在 `useEffect` 监听目标消息从列表消失或进入流式时自动重置）确保不会误改或残留旧会话状态。
+  3. 每条 `ChatMessageBubble` 仅渲染轻量的「编辑」与「`···`」触发按钮，不挂载 `<Dialog>`、不调用 `useChangeChatMessageMutation()`、平时不调用 `splitEditableReply()`。
+  4. **仅当 `isInlineEditing === true`（即当前被编辑的那一条消息）** 时才渲染 `InlineMessageEditor`、传入 `viewportHeight` 并在打开瞬间执行一次 `splitEditableReply(message.content)`；其余所有历史气泡完全不接收 `viewportHeight`，软键盘弹起/收起 0 波及历史气泡。
 
 ## 3. 可靠性设计
 
-- **超时 / 重试 / 幂等 / 事务 / 限流**：不改动网络请求、重试或后端事务逻辑；发送与编辑提交沿用既有 `request_id` 与 mutation 幂等保护。
+- **超时 / 重试 / 幂等 / 事务 / 限流**：不改动网络请求、重试或后端事务逻辑；发送与编辑提交沿用既有 `request_id`、`expected_version` 与 mutation 幂等保护。
 - **并发与竞态**：
-  - 切换会话（`draftKey` 变化）时，`ChatComposer` 立即读取新 `draftKey` 的草稿，不会串味。
-  - 编辑弹窗打开期间若会话切换或消息列表刷新，`editingMessage` 按 `sessionId` 变化自动关闭重置，避免误改其他会话消息。
-  - `ReplyRenderer` 中 `onChoiceRef` 同步最新回调，确保点击富文本选项按钮时始终调用当前会话最新 `onChoice`（不触发闭包陈旧）。
+  - 切换会话（`draftKey` 变化）时，`ChatPageComposer` 立即订阅新会话草稿，不串味；会话失效重建时 `useChatDraftRecovery` 仍完整回填草稿。
+  - `useReplyTourTrigger` 定时器触发时直读当前最新草稿，保持「用户正在打字不打扰」语义。
+  - 编辑/删除进行中（`mutation.isPending`）禁止关闭弹窗或切到另一条消息操作，提交失败保留用户输入并展示原错误信息。
+  - `ReplyRenderer` 中 `onChoiceRef` / `artifactRef` 始终指向最新引用，无陈旧闭包。
 - **降级与可观测性**：
   - `ReplyRenderer` 的 `onFallback` 语义与 `data-reply-state` / `data-fallback-reason` DOM 属性保持不变。
   - 现有 Faro `st_page_navigation` 与后端 HTTP 终态日志完整保留。
@@ -66,12 +71,12 @@
 ## 4. 最小充分方案与拒绝的过度设计
 
 - **拒绝的方案**：
-  1. 本期不引入 `@tanstack/react-virtual` 动态高度虚拟滚动：聊天消息含展开/收起 `<details>`、动态高度富文本、图片与流式高度变化，虚拟滚动极易引入滚动条跳动、回弹错位和底部锚定回归；把单次按键/流式帧从 $O(N)$ 降到 $O(1)$ 已能直接解决 90%+ 的主线程卡顿，风险小得多。
-  2. 不改动 `useChatHistory` 的历史累积策略或裁剪用户已加载历史，避免破坏「上滑回顾历史」和进度条定位体验。
-  3. 不拆分新的全局 Store 或抽象通用渲染框架。
+  1. 本期不引入 `@tanstack/react-virtual` 动态高度虚拟滚动：聊天消息含展开/收起 `<details>`、动态高度富文本与流式增长，虚拟滚动极易引入跳动与底部锚定回归；把单次按键与流式帧从 $O(N)$ 降到 $O(1)$ 已能直接解决核心卡顿，风险远低。
+  2. 不改动 `useChatHistory` 的历史累积策略或裁剪已加载历史，避免破坏上滑回顾与左侧对话进度条体验。
+  3. 不新增全局状态库或抽象通用渲染框架。
 
 ## 5. 演进、兼容与恢复
 
-- **兼容**：纯前端组件与 `reply-renderer` 内部性能优化，零数据库迁移、零 API 契约变更、零环境变量变更。
-- **发布顺序**：单 PR 合并至 `dev` → 预发/本地验证 → 合入 `main` 触发 Vercel 自动发布。
-- **停止条件与回滚**：若线上出现草稿丢失、富文本选项无响应、编辑弹窗异常或 `/chat/:id` 报错率上升，直接 Vercel 回滚上一个生产部署或 `git revert` 本 PR，无数据副作用。
+- **兼容**：纯前端组件与 `reply-renderer` 内部性能优化，覆盖 Telegram / Web / Android 三端（共用同一套前端对话页），零数据库迁移、零 API 契约变更、零环境变量变更。
+- **发布顺序**：单 PR 合并至 `dev` → 本地与三端回归验证 → 合入 `main` 触发 Vercel / Android 热更发布。
+- **停止条件与回滚**：若出现草稿丢失、行内编辑/删除/分支异常、富文本选项无响应或 `/chat/:id` 报错率上升，直接 Vercel 回滚上一个生产部署或 `git revert` 本 PR，无数据副作用。
