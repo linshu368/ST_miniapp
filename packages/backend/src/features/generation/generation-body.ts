@@ -17,6 +17,20 @@ function packyGrokReasoningEffort(request: GenerationRequest): 'low' | 'medium' 
   return request.thinkingEnabled === true ? 'medium' : 'low';
 }
 
+/**
+ * OpenRouter 的 gemini-4 系列不许关思考：enabled=false / effort=none 一律 400「Reasoning is mandatory」
+ * （2026-12-17 实测四个型号），所以不能走下面通用的 enabled 开关，改发强度：默认 minimal，用户手动点开才给 medium。
+ * 不给 high：argon 到 high 才真的思考，正文首字 30 秒以上，必被兜底抢先；medium 实测思考 token 为 0。
+ */
+function openRouterReasoning(request: GenerationRequest): Record<string, unknown> {
+  if (request.model.providerModelId.toLowerCase().startsWith('google/gemini-4-')) {
+    const enabled = request.thinkingEnabled === true;
+    return { effort: enabled ? 'medium' : 'minimal', exclude: !enabled };
+  }
+  const enabled = request.thinkingEnabled ?? true;
+  return { enabled, exclude: !enabled };
+}
+
 export function buildUpstreamBody(
   request: GenerationRequest,
   providerPreferences: OpenRouterProviderPreferences | null
@@ -51,7 +65,7 @@ export function buildUpstreamBody(
           ...(request.stream ? { stream_options: { include_usage: true } } : {}),
         }
       : request.model.provider === 'openrouter'
-        ? { reasoning: { enabled: thinkingEnabled, exclude: !thinkingEnabled } }
+        ? { reasoning: openRouterReasoning(request) }
         : (request.model.provider === 'surplus' || isRelayProvider(request.model.provider)) &&
             request.stream
           ? { stream_options: { include_usage: true } }
