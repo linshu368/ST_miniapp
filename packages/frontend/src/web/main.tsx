@@ -4,26 +4,33 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { getQueryClient } from '@/lib/api/query-client';
 import { ProductAuthGate } from '@/components/auth/product-auth-gate';
 import { AppearanceSync } from '@/components/nav/appearance-sync';
+import { EntryShell } from '@/components/nav/entry-shell';
 import { FavoriteFeedbackNotice } from '@/components/characters/favorite-feedback-notice';
 import { AgeGateHost } from '@/components/legal/age-gate';
 import MainLayout from '@/app/(main)/layout';
 import { LoginSheetHost } from '@/components/auth/login-sheet';
 import { guestScreenFor } from '@/components/auth/guest-screens';
 import { useHasGuestChat, useIsGuest } from '@/lib/auth/session';
+import { usePlayerAssistantStore } from '@/stores/player-assistant-store';
 import { usePathname, useRouter, useSearchParams } from './navigation';
 import { matchWebRoute } from './routes';
 import { webDocumentTitle } from './document-title';
 import { ErrorBoundary } from '@sentry/react';
 import { PagePerfTracker } from '@/lib/perf/PagePerfTracker';
+import { afterFirstScreen } from '@/lib/after-first-screen';
 import { ensureEntryPhaseWatching, useEntryBackgroundReady } from '@/lib/entry-phase';
 import { bindNavigationQuietWindow } from '@/lib/navigation-quiet-window';
-import { DeferredEntryEffects } from '@/app/deferred-entry-effects';
-import { bindFirstTokenReportRecovery } from '@/lib/api/first-token-reports';
 import '@/lib/sentry/initialize';
 import '@/app/globals.css';
 import { readBrowserLandingPath } from '@/lib/landing-route';
 import { detectRuntimeClientSurface } from '@/lib/policy/runtime-surface';
 import { AndroidShellHost } from '@/components/native/android-shell-host';
+
+const DeferredEntryEffects = lazy(() =>
+  import('@/app/deferred-entry-effects').then((module) => ({
+    default: module.DeferredEntryEffects,
+  }))
+);
 
 const EntryNotificationHost = lazy(() =>
   import('@/components/notifications/entry-notification-host').then((module) => ({
@@ -55,21 +62,40 @@ function BusinessEffects() {
   const path = usePathname();
   const ready = useEntryBackgroundReady(false);
   const guest = useIsGuest();
-  useEffect(() => bindFirstTokenReportRecovery(), []);
+  const playerAssistantOpen = usePlayerAssistantStore((state) => state.open);
+  useEffect(() => {
+    let cancelled = false;
+    let cleanup: (() => void) | undefined;
+    void afterFirstScreen()
+      .then(() => {
+        if (cancelled) return;
+        return import('@/lib/api/first-token-reports').then(({ bindFirstTokenReportRecovery }) => {
+          if (!cancelled) cleanup = bindFirstTokenReportRecovery();
+        });
+      })
+      .catch(() => console.warn('[Startup] Report recovery module unavailable'));
+    return () => {
+      cancelled = true;
+      cleanup?.();
+    };
+  }, []);
   // 游客没有账号：进群/礼券弹窗、后台回复、入口统计都不跑，省掉一批注定被拦的请求。
   if (path.startsWith('/auth/') || guest) return null;
-  return ready ? (
-    <>
-      <DeferredEntryEffects startParam="" />
-      <Suspense fallback={null}>
-        <EntryNotificationHost />
-        <GrowthPrompts />
-        <BackgroundReplyHost />
-        <CreatorAssistantHost />
-        <PlayerAssistantHost />
-      </Suspense>
-    </>
-  ) : null;
+  if (!ready && !playerAssistantOpen) return null;
+  return (
+    <Suspense fallback={null}>
+      {ready ? (
+        <>
+          <DeferredEntryEffects startParam="" />
+          <EntryNotificationHost />
+          <GrowthPrompts />
+          <BackgroundReplyHost />
+          <CreatorAssistantHost />
+        </>
+      ) : null}
+      {ready || playerAssistantOpen ? <PlayerAssistantHost /> : null}
+    </Suspense>
+  );
 }
 
 function Screen() {
@@ -126,6 +152,7 @@ function Screen() {
 
 function App() {
   const pathname = usePathname();
+  const shellPathname = pathname === '/' ? readBrowserLandingPath() : pathname;
   useEffect(() => bindNavigationQuietWindow(), []);
   return (
     <QueryClientProvider client={getQueryClient()}>
@@ -138,7 +165,12 @@ function App() {
           </main>
         }
       >
-        <ProductAuthGate>
+        <ProductAuthGate
+          landingPathname={shellPathname}
+          pending={
+            pathname.startsWith('/auth/') ? undefined : <EntryShell pathname={shellPathname} />
+          }
+        >
           <Screen />
           <FavoriteFeedbackNotice />
           <AgeGateHost />
