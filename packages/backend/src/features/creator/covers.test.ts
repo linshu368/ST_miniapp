@@ -12,8 +12,17 @@ const mocks = vi.hoisted(() => {
   query.eq.mockReturnValue(query);
   query.in.mockReturnValue(query);
   query.abortSignal.mockReturnValue(query);
-  return { query, from: vi.fn().mockReturnValue(query), storage: vi.fn(), download: vi.fn() };
+  return {
+    query,
+    from: vi.fn().mockReturnValue(query),
+    queryRestShapedRows: vi.fn(),
+    storage: vi.fn(),
+    download: vi.fn(),
+  };
 });
+vi.mock('../../lib/db.js', () => ({
+  queryRestShapedRows: mocks.queryRestShapedRows,
+}));
 vi.mock('../../lib/supabase.js', () => ({
   getDomainDb: () => ({ from: mocks.from }),
   getSupabaseClient: () => ({ storage: { from: mocks.storage } }),
@@ -32,6 +41,7 @@ import {
 beforeEach(() => {
   mocks.query.maybeSingle.mockReset();
   mocks.query.eq.mockClear();
+  mocks.queryRestShapedRows.mockReset();
   mocks.storage.mockClear();
   mocks.download.mockClear();
 });
@@ -85,7 +95,7 @@ it('batch signs uncached public covers once, matches by path and reuses valid si
     (_, i) => '70000000-0000-4000-8000-' + String(i + 1).padStart(12, '0')
   );
   const assets = ids.map((id, i) => ({ id, storage_path: 'p/' + i }));
-  mocks.query.abortSignal.mockResolvedValueOnce({ data: assets, error: null });
+  mocks.queryRestShapedRows.mockResolvedValueOnce(assets);
   const createSignedUrls = vi.fn().mockResolvedValue({
     error: null,
     data: [...assets]
@@ -98,13 +108,13 @@ it('batch signs uncached public covers once, matches by path and reuses valid si
   const hot = await resolvePublicCreatorCoverUrls(ids, log);
   expect([...cold].sort()).toEqual(ids.map((id) => [id, 'signed/' + id]));
   expect([...hot].sort()).toEqual([...cold].sort());
-  expect(mocks.query.in).toHaveBeenCalledTimes(1);
+  expect(mocks.queryRestShapedRows).toHaveBeenCalledTimes(1);
   expect(createSignedUrls).toHaveBeenCalledTimes(1);
   expect(createSignedUrls).toHaveBeenCalledWith(
     assets.map((a) => a.storage_path),
     3600
   );
-  mocks.query.abortSignal.mockResolvedValueOnce({ data: null, error: new Error('unavailable') });
+  mocks.queryRestShapedRows.mockRejectedValueOnce(new Error('unavailable'));
   const mixed = await resolvePublicCreatorCoverUrls(
     [ids[0]!, '70000000-0000-4000-8000-000000000099'],
     log

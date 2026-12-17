@@ -30,7 +30,7 @@ import {
   requireTelegramIdentity,
 } from '../../middleware/product-auth.js';
 import { sessionCookie } from './settings.js';
-import { clearRejectedSession, renewSessionOnUse } from './renewal.js';
+import { clearRejectedSession, clearSessionRenewalThrottle, renewSessionOnUse } from './renewal.js';
 
 const cookie = `__Host-st_session=${'a'.repeat(43)}`;
 async function appFor(optional = false) {
@@ -46,6 +46,7 @@ async function appFor(optional = false) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  clearSessionRenewalThrottle();
   mocks.read.mockResolvedValue({
     businessUserId: '10000000-0000-4000-8000-000000000001',
     createdAt: '2026-11-29T00:00:00Z',
