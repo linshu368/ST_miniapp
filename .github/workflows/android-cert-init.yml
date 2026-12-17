@@ -1,0 +1,110 @@
+name: Android Keystore Init (One-Time)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_init:
+        description: 'Type GENERATE_NEW_KEYSTORE to confirm creating a brand-new signing keystore'
+        required: true
+        type: string
+      backup_passphrase:
+        description: 'Temporary passphrase used to AES-256 encrypt the downloadable cold-backup bundle (min 12 chars)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  generate-keystore:
+    name: Generate PKCS12 Release Keystore
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate inputs
+        env:
+          CONFIRM_INIT: ${{ inputs.confirm_init }}
+          BACKUP_PASSPHRASE: ${{ inputs.backup_passphrase }}
+        run: |
+          if [ "$CONFIRM_INIT" != "GENERATE_NEW_KEYSTORE" ]; then
+            echo "Refusing to run: confirm_init must equal GENERATE_NEW_KEYSTORE" >&2
+            exit 1
+          fi
+          if [ "${#BACKUP_PASSPHRASE}" -lt 12 ]; then
+            echo "Refusing to run: backup_passphrase must be at least 12 characters" >&2
+            exit 1
+          fi
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Generate RSA-4096 PKCS12 keystore & encrypted cold backup
+        env:
+          BACKUP_PASSPHRASE: ${{ inputs.backup_passphrase }}
+        run: |
+          set -euo pipefail
+          KEY_ALIAS="mijing-release"
+          STORE_PASS="$(openssl rand -base64 32 | tr -dc 'A-Za-z0-9' | head -c 32)"
+          KEY_PASS="$STORE_PASS"
+          KEYSTORE_FILE="$RUNNER_TEMP/mijing-release.p12"
+          BUNDLE_DIR="$RUNNER_TEMP/keystore-bundle"
+          mkdir -p "$BUNDLE_DIR"
+
+          keytool -genkeypair \
+            -v \
+            -storetype PKCS12 \
+            -keystore "$KEYSTORE_FILE" \
+            -alias "$KEY_ALIAS" \
+            -keyalg RSA \
+            -keysize 4096 \
+            -validity 9125 \
+            -storepass "$STORE_PASS" \
+            -keypass "$KEY_PASS" \
+            -dname "CN=MiJing, OU=Mobile, O=MiJing, L=Shanghai, ST=Shanghai, C=CN" >/dev/null 2>&1
+
+          FINGERPRINT="$(keytool -list -v -keystore "$KEYSTORE_FILE" -storepass "$STORE_PASS" -alias "$KEY_ALIAS" | grep -E 'SHA256:' | head -n 1 | sed 's/^[[:space:]]*//')"
+
+          base64 -w 0 "$KEYSTORE_FILE" > "$BUNDLE_DIR/ANDROID_KEYSTORE_BASE64.txt"
+          printf '%s\n' "$STORE_PASS" > "$BUNDLE_DIR/ANDROID_KEYSTORE_PASSWORD.txt"
+          printf '%s\n' "$KEY_ALIAS" > "$BUNDLE_DIR/ANDROID_KEY_ALIAS.txt"
+          printf '%s\n' "$KEY_PASS" > "$BUNDLE_DIR/ANDROID_KEY_PASSWORD.txt"
+          printf '%s\n' "$FINGERPRINT" > "$BUNDLE_DIR/CERT_SHA256.txt"
+          cp "$KEYSTORE_FILE" "$BUNDLE_DIR/mijing-release.p12"
+
+          tar -C "$BUNDLE_DIR" -czf "$RUNNER_TEMP/mijing-keystore-backup.tar.gz" .
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt \
+            -in "$RUNNER_TEMP/mijing-keystore-backup.tar.gz" \
+            -out "$RUNNER_TEMP/mijing-keystore-backup.tar.gz.enc" \
+            -pass env:BACKUP_PASSPHRASE
+
+          {
+            echo "## Android Release Keystore Generated"
+            echo ""
+            echo "- **Alias**: \`$KEY_ALIAS\`"
+            echo "- **Certificate Fingerprint**: \`$FINGERPRINT\`"
+            echo ""
+            echo "### Next Steps"
+            echo "1. Download the encrypted artifact \`mijing-keystore-cold-backup\` (expires in 1 day)."
+            echo "2. Decrypt locally:"
+            echo "   \`openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in mijing-keystore-backup.tar.gz.enc -out mijing-keystore-backup.tar.gz\`"
+            echo "3. Upload the 4 secrets to **Settings -> Environments -> \`android-release\` -> Secrets**:"
+            echo "   - \`ANDROID_KEYSTORE_BASE64\`"
+            echo "   - \`ANDROID_KEYSTORE_PASSWORD\`"
+            echo "   - \`ANDROID_KEY_ALIAS\`"
+            echo "   - \`ANDROID_KEY_PASSWORD\`"
+            echo "4. Store \`mijing-keystore-backup.tar.gz.enc\` in offline cold backup and delete local plaintext."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload encrypted cold-backup artifact (1 day retention)
+        uses: actions/upload-artifact@v4
+        with:
+          name: mijing-keystore-cold-backup
+          path: ${{ runner.temp }}/mijing-keystore-backup.tar.gz.enc
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Cleanup plaintext keystore files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/mijing-release.p12" "$RUNNER_TEMP/keystore-bundle" "$RUNNER_TEMP/mijing-keystore-backup.tar.gz"

@@ -93,6 +93,7 @@ import voiceRoutes from './routes/voice.js';
 import walletRoutes from './routes/wallet.js';
 import productAuthRoutes from './routes/product-auth.js';
 import clientPolicyRoutes from './routes/client-policy.js';
+import clientUpdateRoutes from './routes/client-update.js';
 import { startProductAuthCleanup } from './features/product-auth/cleanup.js';
 
 export async function buildApp() {
@@ -238,6 +239,7 @@ function startBackgroundJobs(log: FastifyBaseLogger): () => Promise<void> {
 const APPLICATION_ROUTES: readonly ((app: FastifyInstance) => Promise<void>)[] = [
   productAuthRoutes,
   clientPolicyRoutes,
+  clientUpdateRoutes,
   characterRoutes,
   publicCreatorRoutes,
   lobbyRecommendationRoutes,

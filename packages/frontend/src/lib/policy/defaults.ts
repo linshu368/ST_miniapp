@@ -1,13 +1,9 @@
 import { DEFAULT_NAVIGATION_TABS, type ClientPolicy, type ClientSurface } from '@miniapp/shared';
-import { isTelegramHost } from '@/lib/auth/session';
+import { detectRuntimeClientSurface } from './runtime-surface';
 
-/** 检测当前运行端；后续新增端时在此补齐宿主识别分支。 */
+/** 检测当前运行端；统一委托 runtime-surface.ts 保持多处读取口径一致。 */
 export function currentClientSurface(): ClientSurface {
-  if (isTelegramHost()) return 'telegram';
-  if (process.env.NEXT_PUBLIC_APP_SURFACE === 'web') return 'web';
-  if (typeof document !== 'undefined' && document.documentElement.dataset.surface === 'web')
-    return 'web';
-  return 'telegram';
+  return detectRuntimeClientSurface();
 }
 
 const DEFAULT_NAVIGATION: ClientPolicy['navigation'] = {
@@ -45,6 +41,26 @@ export const SURFACE_DEFAULT_POLICIES: Record<ClientSurface, ClientPolicy> = {
     schema_version: 1,
     revision: 'default-web',
     surface: 'web',
+    authentication: { email: false, telegram: false },
+    web_checkout: false,
+    telegram_identity_required: ['community', 'invite', 'bot'],
+    navigation: DEFAULT_NAVIGATION,
+    routes: {},
+    features: {
+      'auth.email': { state: 'hidden' },
+      'auth.telegram': { state: 'hidden' },
+      'payment.checkout': { state: 'disabled', reason: '支付功能暂未开放' },
+      'profile.account_switch': { state: 'enabled' },
+      'profile.community': { state: 'enabled' },
+      'profile.invite': { state: 'enabled' },
+      'novels.entry': { state: 'enabled' },
+      'drama.entry': { state: 'enabled' },
+    },
+  },
+  android: {
+    schema_version: 1,
+    revision: 'default-android',
+    surface: 'android',
     authentication: { email: false, telegram: false },
     web_checkout: false,
     telegram_identity_required: ['community', 'invite', 'bot'],

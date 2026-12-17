@@ -9,6 +9,7 @@ import type { LoginReason } from '@/lib/auth/login-sheet';
 const ID = '[0-9a-f-]{36}';
 const PUBLIC_READS = [
   /^\/api\/client-policy$/,
+  /^\/api\/client-update\/android$/,
   /^\/api\/payment\/plans$/,
   /^\/api\/characters$/,
   /^\/api\/characters\/social$/,

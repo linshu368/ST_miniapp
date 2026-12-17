@@ -1,6 +1,6 @@
 # ST_miniapp 架构说明
 
-> 本文只写现状：铁律、包边界、对话主链路、数据归属、路由、工程约定和部署。各业务的细节在 [`docs/architecture/`](architecture/)，改到那块再读（索引见 §4.6）。
+> 本文只写现状：铁律、包边界、对话主链路、数据归属、路由、工程约定和部署。各业务的细节在 [`docs/architecture/`](architecture/)，改到那块再读（索引见 §4.6）；Android 应用壳与自托管 OTA 见 [`packages/android/README.md`](../packages/android/README.md)。
 > **数据库落位（schema 归属、数据性质、新表新列、外部读者）以 [`docs/db/CONTRACT.md`](db/CONTRACT.md) 与 [`docs/db/registry.yaml`](db/registry.yaml) 为准**，本文只留概要。
 > 做法变迁、发布过程和已下线功能不写在这里，查 git 历史；短剧的恢复方法见 [短剧归档](archive/drama.md)。
 

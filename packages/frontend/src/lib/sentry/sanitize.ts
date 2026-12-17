@@ -84,6 +84,8 @@ export function sanitizeStartupDiagnostic(event: ErrorEvent): ErrorEvent {
     )
   );
   const allowedTags = new Set([
+    'surface',
+    'os',
     'route',
     'tg_platform',
     'net_type',

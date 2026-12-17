@@ -1,4 +1,6 @@
 import {
+  ANDROID_CLIENT_UPDATE_CONFIG_KEY,
+  AndroidClientUpdateConfigSchema,
   BIO_LINK_CONFIG_KEY,
   BioLinkConfigSchema,
   CheckinTierCreditsSchema,
@@ -14,6 +16,7 @@ import {
   CreatorPolishPromptSchema,
   CreatorReviewPromptSchema,
   CreatorStatusBarPromptSchema,
+  DEFAULT_ANDROID_CLIENT_UPDATE_CONFIG,
   DEFAULT_CHECKIN_NEW_USER_CREDITS,
   DEFAULT_CHECKIN_VETERAN_CREDITS,
   DEFAULT_CREATOR_ASSISTANT_PROMPT,
@@ -437,5 +440,17 @@ export const CHARACTERS_MONETIZATION_GROWTH_IMAGE_CONFIGS = [
       },
     ],
     menu: { group: 'image', view: 'image_plaza' },
+  }),
+
+  // ── 客户端发布 ──────────────────────────────────────────────────────────
+  defineManagedConfig({
+    key: ANDROID_CLIENT_UPDATE_CONFIG_KEY,
+    kind: 'json',
+    schema: AndroidClientUpdateConfigSchema,
+    label: 'Android 客户端更新',
+    description:
+      '控制 Android 侧载应用（com.mijing.app）OTA 前端热更新与 APK 壳升级清单，支持多源 HTTPS 下载地址热切与一键回滚。',
+    defaultValue: DEFAULT_ANDROID_CLIENT_UPDATE_CONFIG,
+    menu: { group: 'client_release', label: 'Android 客户端更新' },
   }),
 ] as const;

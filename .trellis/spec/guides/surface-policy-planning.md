@@ -14,7 +14,7 @@
 
 ## 2. `task.json.meta.surface_policy` 契约
 
-当前活跃端：`telegram`、`web`（与 `packages/shared/src/api/client-policy.ts` 的 `CLIENT_SURFACES` 保持一致）。
+当前活跃端：`telegram`、`web`、`android`（与 `packages/shared/src/api/client-policy.ts` 的 `CLIENT_SURFACES` 保持一致）。
 
 ### 2.1 `required` 示例
 
@@ -41,7 +41,7 @@
 - `schema_version`: 必须为整数 `1`。
 - `mode`: `"required"` 或 `"not_applicable"`；`"pending"` 会被 `task.py start` 与门禁脚本阻断。
 - `scope`: `"shared_all"` | `"per_surface_diff"` | `"single_surface"`。
-- `surfaces`: 必须覆盖全部活跃端（`telegram`、`web`），每项取值限定 `"enabled"` | `"hidden"` | `"disabled"` | `"redirect"` | `"placeholder"`。当 `scope == "single_surface"` 时，活跃端中必须既有 `"enabled"` 也有非 `"enabled"`。
+- `surfaces`: 必须覆盖全部活跃端（`telegram`、`web`、`android`），每项取值限定 `"enabled"` | `"hidden"` | `"disabled"` | `"redirect"` | `"placeholder"`。当 `scope == "single_surface"` 时，活跃端中必须既有 `"enabled"` 也有非 `"enabled"`。
 - `confirmed_with_user`: 必须为布尔值 `true`。
 - `affected_tabs` / `affected_routes` / `affected_features`: 字符串数组（无重复、无占位词）；当 `scope != "shared_all"` 时，三者至少一项非空。
 - `identity_constraints` / `notes`: 非空具体说明，禁止 `TBD` / `TODO` / `待定` 等占位词。

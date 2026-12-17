@@ -11,6 +11,7 @@
     "lint": "next lint --dir src",
     "dev:web": "vite --config vite.web.config.ts",
     "build:web": "vite build --config vite.web.config.ts",
+    "build:android": "vite build --config vite.web.config.ts --mode android",
     "preview:web": "vite preview --config vite.web.config.ts --host 127.0.0.1 --port 3004"
   },
   "dependencies": {

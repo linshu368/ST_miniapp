@@ -46,8 +46,9 @@ import {
 } from '../infrastructure/payment/payment-checkout-bridge.js';
 import { renderBridgeExpiredPage, renderPaymentBridgePage } from './payment-bridge-page.js';
 import { buildBridgeReturnContext, registerPaymentCallbacks } from './payment-callbacks.js';
-import { getWebPaymentConfig } from '../platform/runtime-config.js';
+import { getAndroidPaymentConfig, getWebPaymentConfig } from '../platform/runtime-config.js';
 import { isProductSessionUser } from '../features/product-auth/types.js';
+import { resolveRequestClientSurface } from '../platform/observability/http-business.js';
 
 const PAYMENT_STATUSES: PaymentOrderStatus[] = ['pending', 'completed', 'expired', 'failed'];
 const PAYMENT_TYPES: PaymentType[] = ['alipay', 'wxpay'];
@@ -153,20 +154,11 @@ function registerCreate(
             : '当前支付方式暂不可用，请更换支付方式';
         return reply.status(400).send(fail('PAYMENT_CHANNEL_DISABLED', msg));
       }
-      let checkout = recharge;
-      if (isProductSessionUser(request.user)) {
-        const web = getWebPaymentConfig();
-        if (!web)
-          return reply
-            .status(503)
-            .send(fail('PAYMENT_DISABLED', '网页支付暂未开放，已有订单可继续查询'));
-        checkout = new RechargeUseCase(
-          orders,
-          new EpayPaymentGateway({ returnUrl: web.returnUrl }),
-          orders
-        );
+      const checkoutResult = resolveSurfaceCheckout(request, orders, recharge);
+      if ('disabledMessage' in checkoutResult) {
+        return reply.status(503).send(fail('PAYMENT_DISABLED', checkoutResult.disabledMessage));
       }
-      const data = await checkout.createOrder({
+      const data = await checkoutResult.checkout.createOrder({
         userId: dbUser.id,
         planId: body.plan_id,
         paymentType: body.payment_type,
@@ -193,7 +185,8 @@ function registerCreate(
         paymentType: body.payment_type,
         payUrl: data.pay_url,
         amountCents: data.order.amount_cents,
-        returnSurface: isProductSessionUser(request.user) ? 'web' : 'telegram',
+        returnSurface: resolveBridgeReturnSurface(request),
+        baseUrlOverride: checkoutResult.bridgeBaseUrl,
         log,
       });
       log.biz.info(
@@ -410,6 +403,7 @@ function maybeBridgePaymentUrl(input: {
   payUrl: string;
   amountCents: number;
   returnSurface: BridgeReturnSurface;
+  baseUrlOverride?: string;
   log: ReturnType<typeof requestLogger>;
 }): string {
   const prepared = input.bridge.preparePaymentUrl({
@@ -418,6 +412,7 @@ function maybeBridgePaymentUrl(input: {
     payUrl: input.payUrl,
     amountCents: input.amountCents,
     returnSurface: input.returnSurface,
+    baseUrlOverride: input.baseUrlOverride,
     onSettled: (summary) => {
       if (summary.bridged) {
         input.log.biz.info(
@@ -489,4 +484,49 @@ function absoluteBridgeScanUrl(token: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** 独立 Web / Android 端按各自回跳配置隔离建单网关，未就绪时统一 fail-closed 返回 503。 */
+function resolveSurfaceCheckout(
+  request: FastifyRequest,
+  orders: MiniappPaymentOrderRepository,
+  defaultRecharge: RechargeUseCase
+): { checkout: RechargeUseCase; bridgeBaseUrl?: string } | { disabledMessage: string } {
+  if (!request.user || !isProductSessionUser(request.user)) {
+    return { checkout: defaultRecharge };
+  }
+  const surface = resolveRequestClientSurface(request);
+  if (surface === 'android') {
+    const android = getAndroidPaymentConfig();
+    if (!android) return { disabledMessage: '客户端支付暂未开放，已有订单可继续查询' };
+    // Android 端优先使用显式 ANDROID_PAYMENT_BRIDGE_BASE_URL，否则直接复用 ANDROID_PAYMENT_RETURN_URL 同源
+    // （如 https://api.themijing.com/api/payment/bridge?t=<无状态票据>），不借道 Web 域名也不回退 Railway 默认域。
+    const bridgeBaseUrl =
+      config.payment.bridge.androidBaseUrl ||
+      `${new URL(android.returnUrl).origin}/api/payment/bridge`;
+    return {
+      checkout: new RechargeUseCase(
+        orders,
+        new EpayPaymentGateway({ returnUrl: android.returnUrl }),
+        orders
+      ),
+      bridgeBaseUrl,
+    };
+  }
+  const web = getWebPaymentConfig();
+  if (!web) return { disabledMessage: '网页支付暂未开放，已有订单可继续查询' };
+  return {
+    checkout: new RechargeUseCase(
+      orders,
+      new EpayPaymentGateway({ returnUrl: web.returnUrl }),
+      orders
+    ),
+  };
+}
+
+function resolveBridgeReturnSurface(request: FastifyRequest): BridgeReturnSurface {
+  if (!request.user || !isProductSessionUser(request.user)) return 'telegram';
+  const surface = resolveRequestClientSurface(request);
+  if (surface === 'android') return 'android';
+  return 'web';
 }
