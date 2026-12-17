@@ -1,0 +1,5 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/database/supabase/index.md", "reason": "Supabase migration rules"}
+{"file": ".trellis/spec/database/supabase/migrations-and-rollbacks.md", "reason": "Migration safety, lock timeout, idempotency, and harness conventions"}
+{"file": "docs/db/CONTRACT.md", "reason": "Database schema/column placement and naming contract"}
+{"file": ".trellis/tasks/12-16-creator-reward-no-secondary/research/billing-audit.md", "reason": "Live DB function audit and backfill proof"}

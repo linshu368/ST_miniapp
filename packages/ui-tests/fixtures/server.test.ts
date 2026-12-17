@@ -1,4 +1,5 @@
 import {
+  AndroidClientUpdateResponseSchema,
   CharacterWishDetailDataSchema,
   CharacterWishListDataSchema,
   ClientPolicySchema,
@@ -430,4 +431,30 @@ test('client-policy fixture matches shared ClientPolicySchema across standard an
   assert.deepEqual(customPolicy.navigation.tabs, ['chats', 'characters', 'profile']);
   assert.equal(customPolicy.routes.dramas?.access, 'redirect');
   assert.equal(customPolicy.routes.creation?.access, 'placeholder');
+
+  const androidPolicy = ClientPolicySchema.parse(
+    (await (await fetch(api + '/api/client-policy?surface=android&schema_version=2')).json()).data
+  );
+  assert.equal(androidPolicy.surface, 'android');
+  assert.equal(androidPolicy.features['auth.email'].state, 'enabled');
+  assert.equal(androidPolicy.features['auth.telegram'].state, 'hidden');
+  assert.equal(androidPolicy.features['payment.checkout'].state, 'enabled');
+});
+
+test('android client-update fixture matches AndroidClientUpdateResponseSchema across update scenarios', async () => {
+  await post('/__preview/reset', { scenario: 'android-shell-required' });
+  const required = AndroidClientUpdateResponseSchema.parse(
+    (await (await fetch(api + '/api/client-update/android')).json()).data
+  );
+  assert.equal(required.enabled, true);
+  assert.equal(required.shell?.min_supported_version, '2.0.0');
+
+  await post('/__preview/reset', { scenario: 'android-shell-optional' });
+  const optional = AndroidClientUpdateResponseSchema.parse(
+    (await (await fetch(api + '/api/client-update/android')).json()).data
+  );
+  assert.equal(optional.shell?.latest_version, '1.2.0');
+
+  await post('/__preview/reset', { scenario: 'android-update-error' });
+  assert.equal((await fetch(api + '/api/client-update/android')).status, 500);
 });

@@ -6,6 +6,31 @@ import {
 import { applyPromptCaching, type UpstreamMessage } from './prompt-caching.js';
 import type { GenerationRequest } from './types.js';
 
+/**
+ * packy 的 grok 系列关不掉思考（reasoning_effort=none 会被上游拒绝，其他写法实测无效），
+ * 只能调强度：默认 low，用户在聊天里手动点开深度思考才给 medium（2026-12-15 实测，见 docs/relay-providers.md）。
+ * 仅限 grok：packy 上其他模型未验证过这个参数，不带。
+ */
+function packyGrokReasoningEffort(request: GenerationRequest): 'low' | 'medium' | null {
+  const { provider, providerModelId } = request.model;
+  if (provider !== 'packy' || !providerModelId.toLowerCase().startsWith('grok')) return null;
+  return request.thinkingEnabled === true ? 'medium' : 'low';
+}
+
+/**
+ * OpenRouter 的 gemini-4 系列不许关思考：enabled=false / effort=none 一律 400「Reasoning is mandatory」
+ * （2026-12-17 实测四个型号），所以不能走下面通用的 enabled 开关，改发强度：默认 minimal，用户手动点开才给 medium。
+ * 不给 high：argon 到 high 才真的思考，正文首字 30 秒以上，必被兜底抢先；medium 实测思考 token 为 0。
+ */
+function openRouterReasoning(request: GenerationRequest): Record<string, unknown> {
+  if (request.model.providerModelId.toLowerCase().startsWith('google/gemini-4-')) {
+    const enabled = request.thinkingEnabled === true;
+    return { effort: enabled ? 'medium' : 'minimal', exclude: !enabled };
+  }
+  const enabled = request.thinkingEnabled ?? true;
+  return { enabled, exclude: !enabled };
+}
+
 export function buildUpstreamBody(
   request: GenerationRequest,
   providerPreferences: OpenRouterProviderPreferences | null
@@ -16,6 +41,8 @@ export function buildUpstreamBody(
     request.promptCaching && capability.promptCachingMode === 'openrouter_anthropic_cache_control'
       ? applyPromptCaching(request.messages, request.model.openRouterModelId)
       : request.messages.map((message) => ({ role: message.role, content: message.content }));
+
+  const packyEffort = packyGrokReasoningEffort(request);
 
   return {
     model: request.model.providerModelId,
@@ -38,11 +65,12 @@ export function buildUpstreamBody(
           ...(request.stream ? { stream_options: { include_usage: true } } : {}),
         }
       : request.model.provider === 'openrouter'
-        ? { reasoning: { enabled: thinkingEnabled, exclude: !thinkingEnabled } }
+        ? { reasoning: openRouterReasoning(request) }
         : (request.model.provider === 'surplus' || isRelayProvider(request.model.provider)) &&
             request.stream
           ? { stream_options: { include_usage: true } }
           : {}),
+    ...(packyEffort ? { reasoning_effort: packyEffort } : {}),
     ...(request.promptCaching &&
     capability.promptCachingMode === 'venice_prompt_cache_key' &&
     request.sessionId

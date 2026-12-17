@@ -12,6 +12,7 @@ import { apiClient } from './client';
 
 export const characterPersonaKeys = {
   all: ['character-persona'] as const,
+  write: ['character-persona', 'write'] as const,
   settings: (characterId: string) =>
     [...characterPersonaKeys.all, 'settings', characterId] as const,
 };
@@ -36,11 +37,51 @@ export function useCharacterMySettingsQuery(characterId: string, enabled = true)
 export function usePutCharacterMySettingsMutation(characterId: string) {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: characterPersonaKeys.write,
     mutationFn: (request: PutCharacterMySettingsRequest) =>
       apiClient<GetCharacterMySettingsData>(
         `/api/characters/${encodeURIComponent(characterId)}/my-settings`,
         { method: 'PUT', body: JSON.stringify(request) }
       ),
+    onMutate: async (request) => {
+      const key = characterPersonaKeys.settings(characterId);
+      await queryClient.cancelQueries({ queryKey: key });
+      const previous = queryClient.getQueryData<GetCharacterMySettingsData>(key);
+      if (previous) {
+        queryClient.setQueryData<GetCharacterMySettingsData>(key, {
+          ...previous,
+          ...(request.notes !== undefined ? { notes: request.notes } : {}),
+          ...(request.persona !== undefined ? { persona: request.persona } : {}),
+        });
+      }
+      return {
+        previousNotes: request.notes !== undefined ? previous?.notes : undefined,
+        previousPersona: request.persona !== undefined ? previous?.persona : undefined,
+      };
+    },
+    onError: (_error, request, context) => {
+      queryClient.setQueryData<GetCharacterMySettingsData>(
+        characterPersonaKeys.settings(characterId),
+        (current) => {
+          if (!current) return current;
+          const rollbackNotes =
+            request.notes !== undefined &&
+            context?.previousNotes !== undefined &&
+            current.notes === request.notes;
+          const rollbackPersona =
+            request.persona !== undefined &&
+            context?.previousPersona !== undefined &&
+            current.persona.mode === request.persona.mode &&
+            current.persona.persona_id === request.persona.persona_id;
+          if (!rollbackNotes && !rollbackPersona) return current;
+          return {
+            ...current,
+            ...(rollbackNotes ? { notes: context.previousNotes! } : {}),
+            ...(rollbackPersona ? { persona: context.previousPersona! } : {}),
+          };
+        }
+      );
+    },
     onSuccess: (data) => {
       queryClient.setQueryData(characterPersonaKeys.settings(characterId), data);
     },
@@ -51,6 +92,7 @@ export function usePutCharacterMySettingsMutation(characterId: string) {
 export function useSavePersonaMutation() {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: characterPersonaKeys.write,
     mutationFn: ({ personaId, body }: { personaId?: string; body: SavePersonaRequest }) =>
       personaId
         ? apiClient<SavePersonaData>(`/api/personas/${encodeURIComponent(personaId)}`, {
@@ -68,6 +110,7 @@ export function useSavePersonaMutation() {
 export function useDeletePersonaMutation() {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: characterPersonaKeys.write,
     mutationFn: (personaId: string) =>
       apiClient<DeletePersonaData>(`/api/personas/${encodeURIComponent(personaId)}`, {
         method: 'DELETE',

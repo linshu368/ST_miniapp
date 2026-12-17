@@ -6,7 +6,8 @@ let cachedRawInitData: string | undefined;
 const TG_INIT_DATA_SESSION_KEY = 'st_tg_raw_init_data';
 
 function canUseTelegramSessionCache(): boolean {
-  return process.env.NEXT_PUBLIC_APP_SURFACE !== 'web';
+  const surface = process.env.NEXT_PUBLIC_APP_SURFACE;
+  return surface !== 'web' && surface !== 'android';
 }
 
 function readSessionInitData(): string | undefined {
@@ -39,10 +40,11 @@ export function getRawInitData(): string | undefined {
   // The server remains the authority; never rebuild credentials from initDataUnsafe.
   if (typeof window !== 'undefined') {
     const host = window as Window & { Telegram?: { WebApp?: { initData?: unknown } } };
+    const location = window.location;
     const candidates = [
       host.Telegram?.WebApp?.initData,
-      new URLSearchParams((window.location.hash ?? '').slice(1)).get('tgWebAppData'),
-      new URLSearchParams(window.location.search).get('tgWebAppData'),
+      new URLSearchParams((location?.hash ?? '').slice(1)).get('tgWebAppData'),
+      new URLSearchParams(location?.search ?? '').get('tgWebAppData'),
     ];
     for (const data of candidates) {
       if (typeof data === 'string' && data.trim()) {

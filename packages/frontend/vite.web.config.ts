@@ -15,14 +15,22 @@ const webBoundary: Plugin = {
   },
 };
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   // Only public variables may enter a browser build. Never inline the host process environment.
+  const targetSurface =
+    mode === 'android' || process.env.APP_SURFACE === 'android' ? 'android' : 'web';
   const environment = loadEnv(mode, source('.'), 'NEXT_PUBLIC_');
   for (const [key, value] of Object.entries(process.env)) {
     if (key.startsWith('NEXT_PUBLIC_') && value !== undefined) environment[key] = value;
   }
-  if (!environment.NEXT_PUBLIC_API_URL) throw new Error('NEXT_PUBLIC_API_URL is required for Web');
-  environment.NEXT_PUBLIC_APP_SURFACE = 'web';
+  if (!environment.NEXT_PUBLIC_API_URL)
+    throw new Error(`NEXT_PUBLIC_API_URL is required for ${targetSurface}`);
+  environment.NEXT_PUBLIC_APP_SURFACE = targetSurface;
+  if (targetSurface === 'android' && process.env.NEXT_PUBLIC_APP_BUNDLE_VERSION) {
+    environment.NEXT_PUBLIC_APP_BUNDLE_VERSION = process.env.NEXT_PUBLIC_APP_BUNDLE_VERSION;
+  }
+  // 使用 --mode android 时 mode !== 'production'，按 command === 'build' 保证产出生产模式 React 代码。
+  const nodeEnv = command === 'build' && mode !== 'development' ? 'production' : 'development';
   return {
     root: source('web'),
     envDir: source('.'),
@@ -57,10 +65,15 @@ export default defineConfig(({ mode }) => {
     define: {
       'process.env': JSON.stringify({
         ...environment,
-        NODE_ENV: mode === 'production' ? 'production' : 'development',
+        NODE_ENV: nodeEnv,
       }),
     },
-    build: { outDir: source('dist-web'), emptyOutDir: true, target: ['es2020', 'safari15'] },
+    build: {
+      outDir: targetSurface === 'android' ? source('dist-android') : source('dist-web'),
+      emptyOutDir: true,
+      target: ['es2020', 'safari15'],
+      ...(targetSurface === 'android' ? { sourcemap: 'hidden' as const } : {}),
+    },
     server: {
       host: '127.0.0.1',
       port: 3004,

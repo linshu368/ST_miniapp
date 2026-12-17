@@ -1,0 +1,9 @@
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "跨层契约、多端与发布顺序设计规范"}
+{"file": ".trellis/spec/guides/surface-policy-planning.md", "reason": "多端策略规划与新增客户端 4 步接入清单"}
+{"file": ".trellis/spec/shared/contracts/index.md", "reason": "packages/shared 外部数据契约规范"}
+{"file": ".trellis/spec/backend/app/index.md", "reason": "Backend 路由、runtime-config、CORS 与支付规范"}
+{"file": ".trellis/spec/backend/app/logging-integration-planning.md", "reason": "后端 Pino 日志接入与脱敏规范"}
+{"file": ".trellis/spec/frontend/app/index.md", "reason": "Frontend SPA 构建、API hooks 与状态规范"}
+{"file": ".trellis/spec/admin/app/index.md", "reason": "Admin 托管配置与 admin-cli 同步登记规范"}
+{"file": ".trellis/spec/database/supabase/index.md", "reason": "Supabase 单文件迁移与回滚规范"}
+{"file": "docs/db/CONTRACT.md", "reason": "数据库落位契约（§3.4 新托管配置 key 与验证函数规范）"}

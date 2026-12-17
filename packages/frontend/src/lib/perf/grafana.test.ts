@@ -431,6 +431,15 @@ describe('bounded engineering Faro exporter', () => {
     expect(config.beforeSend!(item)).toMatchObject({ payload: { context: { net_type: '4g' } } });
   });
 
+  it('keeps the polish module so opening and background can be counted apart', async () => {
+    const fake = fakeSdk();
+    const exporter = createEngineeringExporter(async () => fake.sdk);
+    exporter.event('creator.polish.terminal', { target: 'background', outcome: 'complete' });
+    await exporter.initialize();
+    const call = fake.event.mock.calls.find(([name]) => name === 'st_creator_polish_terminal')!;
+    expect(call[1]).toMatchObject({ target: 'background', outcome: 'complete' });
+  });
+
   it('keeps arbitrary dimensions and numeric fields out of ordinary signals', async () => {
     const fake = fakeSdk();
     const exporter = createEngineeringExporter(async () => fake.sdk);

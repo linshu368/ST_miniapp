@@ -8,6 +8,8 @@ const STAGNANT_COLD_AGE_DAYS = 30;
 export const EXPERIENCED_CARD_WEIGHT = 0.22;
 /** Paced discovery cadence after head: 3 reliable mature cards + 1 rising card per 4-card screen. */
 export const LOBBY_MATURE_TO_RISING_PACE = 3;
+/** Minimum dialogue depth/retention score required for a mature v2 card to stay in front reliable slots. */
+export const MIN_RELIABLE_DEPTH_SCORE = 34;
 
 function roundToCents(value: number): number {
   return Math.round(value * 100) / 100;
@@ -104,16 +106,39 @@ export function interleavePaced<T>(
   return out;
 }
 
+export function hasAcceptableMatureRetention(stat: CardScore | undefined): boolean {
+  if (stat?.qualityVersion !== QUALIFIED_V2_QUALITY_VERSION || stat.depthScore === undefined) {
+    return true;
+  }
+  return stat.depthScore >= MIN_RELIABLE_DEPTH_SCORE;
+}
+
+/**
+ * Continuous retention down-weighting for mature cards:
+ * cards with sub-par dialogue depth/return (34 <= depthScore < 50) are smoothly damped (0.40x..1.00x)
+ * so high-retention cards dominate front screens even when total scores are boosted by cover or favorites.
+ */
+export function matureRetentionMultiplier(stat: CardScore | undefined): number {
+  if (stat?.qualityVersion !== QUALIFIED_V2_QUALITY_VERSION || stat.depthScore === undefined) {
+    return 1;
+  }
+  if (stat.depthScore < MIN_RELIABLE_DEPTH_SCORE) return 0.15;
+  if (stat.depthScore >= 50) return 1;
+  return (
+    0.4 + 0.6 * ((stat.depthScore - MIN_RELIABLE_DEPTH_SCORE) / (50 - MIN_RELIABLE_DEPTH_SCORE))
+  );
+}
+
 /**
  * Bounded UCB anti-shrinkage lift for newly graduated qualified-v2 cards (minSample <= n_eff < minSample+20).
- * Only cards already beating the platform mean (>52) receive lift (<=8 pts), tapering smoothly to 0
- * once n_eff >= minSample + 20, so mediocre/bad cards are never inflated.
+ * Only cards already beating the platform mean (>52) with healthy retention (depthScore >= 45) receive lift (<=8 pts).
  */
 export function ucbMatureQualityScore(stat: CardScore, minSample: number): number {
   if (
     stat.qualityVersion !== QUALIFIED_V2_QUALITY_VERSION ||
     stat.sampleSize < minSample ||
     stat.score <= 52 ||
+    (stat.depthScore !== undefined && stat.depthScore < 45) ||
     stat.scoreSd === undefined ||
     stat.scoreSd <= 0
   ) {
@@ -124,14 +149,23 @@ export function ucbMatureQualityScore(stat: CardScore, minSample: number): numbe
   const aboveAverageConfidence = Math.min(1, (stat.score - 52) / 15);
   const lift = Math.min(
     8,
-    0.25 * Math.min(stat.scoreSd, 32) * smallSampleFactor * aboveAverageConfidence
+    0.55 * Math.min(stat.scoreSd, 16) * smallSampleFactor * aboveAverageConfidence
   );
   return Math.min(100, roundToCents(stat.score + lift));
 }
 
 export function isEarlyColdFlop(stat: CardScore | undefined): boolean {
+  if (stat?.qualityVersion !== QUALIFIED_V2_QUALITY_VERSION) return false;
+  if (stat.sampleSize >= 3 && stat.depthScore !== undefined && stat.depthScore < 18) return true;
+  return stat.sampleSize >= 4 && stat.score < 32;
+}
+
+export function hasEarlyWeakRetention(stat: CardScore | undefined): boolean {
   return Boolean(
-    stat?.qualityVersion === QUALIFIED_V2_QUALITY_VERSION && stat.sampleSize >= 4 && stat.score < 32
+    stat?.qualityVersion === QUALIFIED_V2_QUALITY_VERSION &&
+    stat.sampleSize >= 2.5 &&
+    stat.depthScore !== undefined &&
+    stat.depthScore < 38
   );
 }
 
@@ -140,7 +174,13 @@ export function isRisingDiscoveryCard(
   stat: CardScore | undefined,
   now: number | undefined
 ): boolean {
-  if (now === undefined || stat?.isUnattended || isEarlyColdFlop(stat)) return false;
+  if (
+    now === undefined ||
+    stat?.isUnattended ||
+    isEarlyColdFlop(stat) ||
+    hasEarlyWeakRetention(stat)
+  )
+    return false;
   const isFreshRelease =
     item.listedAtMs !== undefined &&
     Number.isFinite(item.listedAtMs) &&
@@ -149,7 +189,8 @@ export function isRisingDiscoveryCard(
   const isHighPotentialSprout =
     stat?.qualityVersion === QUALIFIED_V2_QUALITY_VERSION &&
     stat.sampleSize >= 1 &&
-    stat.score >= 55;
+    stat.score >= 55 &&
+    (stat.depthScore === undefined || stat.depthScore >= 45);
   return isFreshRelease || isHighPotentialSprout;
 }
 
@@ -198,5 +239,18 @@ export function explorationPriorityWeight(
   ) {
     potential = Math.max(0.35, Math.min(2.2, 1 + (stat.score - 50) / 25));
   }
-  return freshness * exposureTaper * potential;
+  let retentionFactor = 1;
+  if (hasEarlyWeakRetention(stat) && stat?.depthScore !== undefined) {
+    // Strip newcomer freshness bonus once >=2.5 effective veterans prove early retention is weak (<38)
+    freshness = Math.min(freshness, 0.7);
+    retentionFactor = Math.max(0.2, (stat.depthScore - 15) / 23);
+  } else if (
+    stat?.qualityVersion === QUALIFIED_V2_QUALITY_VERSION &&
+    stat.sampleSize >= 1.5 &&
+    stat.depthScore !== undefined &&
+    stat.depthScore >= 55
+  ) {
+    retentionFactor = 1.15;
+  }
+  return freshness * exposureTaper * potential * retentionFactor;
 }

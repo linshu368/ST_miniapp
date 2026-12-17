@@ -85,3 +85,35 @@ export function writeThinkingPreference(
     // The current page still works when WebView storage is unavailable.
   }
 }
+
+const modelThinkingKey = (userScope: string, modelId: string) =>
+  `st.chat.thinking.v1:${userScope}:model:${modelId}`;
+
+/**
+ * 默认关思考的模型（目录 thinking_default_off）单独记开关，不看全局偏好：
+ * 全局默认就是开，看不出是不是用户自己点的。只有专门为这个模型点开过才算开。
+ */
+export function readModelThinkingPreference(
+  userScope: string,
+  modelId: string,
+  storage: PreferenceStorage | null = browserStorage()
+): boolean {
+  try {
+    return storage?.getItem(modelThinkingKey(userScope, modelId)) === 'on';
+  } catch {
+    return false;
+  }
+}
+
+export function writeModelThinkingPreference(
+  userScope: string,
+  modelId: string,
+  enabled: boolean,
+  storage: PreferenceStorage | null = browserStorage()
+): void {
+  try {
+    storage?.setItem(modelThinkingKey(userScope, modelId), enabled ? 'on' : 'off');
+  } catch {
+    // The current page still works when WebView storage is unavailable.
+  }
+}

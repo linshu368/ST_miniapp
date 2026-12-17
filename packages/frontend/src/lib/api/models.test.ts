@@ -165,7 +165,7 @@ describe('confirmed chat model selection and write guard', () => {
     ).toBe('flash');
   });
 
-  it('guards only submitted preference writes, not cached data or other mutations', async () => {
+  it('guards only model selection writes, never cached data, background preference patches, or other mutations', async () => {
     client.setQueryData(generationConfigKeys.detail, {
       config: { pref_custom_instructions: 'saved' },
     });
@@ -193,7 +193,7 @@ describe('confirmed chat model selection and write guard', () => {
     });
     const submitted = patch.mutate();
     await vi.waitFor(() => expect(confirm).toBeTypeOf('function'));
-    expect(hasPendingChatPreferences(client)).toBe(true);
+    expect(hasPendingChatPreferences(client)).toBe(false);
     confirm();
     await submitted;
     expect(hasPendingChatPreferences(client)).toBe(false);

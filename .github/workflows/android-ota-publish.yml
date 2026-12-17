@@ -1,0 +1,236 @@
+name: Android OTA Publish (Prod Auto-Sync)
+
+on:
+  # 合并 main 且前端或其共享依赖有变更时，与 Telegram / Web (Vercel) 同步自动更新 Android OTA。
+  # 路径口径与 scripts/vercel-ignore-build.sh 的 frontend WATCH 保持一致。
+  push:
+    branches: [main]
+    paths:
+      - 'packages/frontend/**'
+      - 'packages/shared/**'
+      - 'packages/reply-renderer/**'
+      - 'pnpm-lock.yaml'
+      - 'package.json'
+      - 'pnpm-workspace.yaml'
+      - 'tsconfig.base.json'
+  workflow_dispatch:
+    inputs:
+      min_shell_version:
+        description: 'Minimum Android shell semver required to apply this OTA bundle (e.g. 1.0.0)'
+        required: true
+        default: '1.0.0'
+        type: string
+      mandatory:
+        description: 'Prompt users to restart immediately once downloaded'
+        required: true
+        default: false
+        type: boolean
+      auto_publish:
+        description: 'Automatically publish OTA metadata to backend runtime_config'
+        required: true
+        default: true
+        type: boolean
+      release_notes:
+        description: 'User-facing release notes (max 500 chars)'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+# 串行排队，防止短时间连续合入 main 时旧构建覆盖新版本 OTA 清单。
+concurrency:
+  group: android-ota-prod
+  cancel-in-progress: false
+
+jobs:
+  publish-ota:
+    name: Build, Upload R2 & Auto-Publish Android OTA
+    runs-on: ubuntu-latest
+    environment: android-release
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+          run_install: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Resolve OTA parameters
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_MIN_SHELL: ${{ inputs.min_shell_version }}
+          INPUT_MANDATORY: ${{ inputs.mandatory }}
+          INPUT_AUTO_PUBLISH: ${{ inputs.auto_publish }}
+          INPUT_NOTES: ${{ inputs.release_notes }}
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          BUNDLE_VERSION="$(date -u +%Y.%m.%d).${GITHUB_RUN_NUMBER}-${SHORT_SHA}"
+          MIN_SHELL="${INPUT_MIN_SHELL:-1.0.0}"
+          MANDATORY="${INPUT_MANDATORY:-false}"
+          AUTO_PUBLISH="${INPUT_AUTO_PUBLISH:-true}"
+          echo "bundle_version=${BUNDLE_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "min_shell_version=${MIN_SHELL}" >> "$GITHUB_OUTPUT"
+          echo "mandatory=${MANDATORY}" >> "$GITHUB_OUTPUT"
+          echo "auto_publish=${AUTO_PUBLISH}" >> "$GITHUB_OUTPUT"
+          if [ -n "$INPUT_NOTES" ]; then
+            echo "release_notes=${INPUT_NOTES}" >> "$GITHUB_OUTPUT"
+          else
+            echo "release_notes=自动同步最新版本 (${SHORT_SHA})" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Android SPA bundle (production)
+        env:
+          NEXT_PUBLIC_API_URL: https://api.themijing.com
+          NEXT_PUBLIC_APP_BUNDLE_VERSION: ${{ steps.meta.outputs.bundle_version }}
+          NEXT_PUBLIC_SENTRY_DSN: ${{ vars.NEXT_PUBLIC_SENTRY_DSN || '' }}
+          NEXT_PUBLIC_SENTRY_ENVIRONMENT: ${{ vars.NEXT_PUBLIC_SENTRY_DSN != '' && 'production' || '' }}
+          NEXT_PUBLIC_GRAFANA_ENABLED: ${{ vars.NEXT_PUBLIC_GRAFANA_COLLECTOR_URL != '' && 'true' || 'false' }}
+          NEXT_PUBLIC_GRAFANA_ENVIRONMENT: production
+          NEXT_PUBLIC_GRAFANA_RELEASE: ${{ steps.meta.outputs.bundle_version }}
+          NEXT_PUBLIC_GRAFANA_COLLECTOR_URL: ${{ vars.NEXT_PUBLIC_GRAFANA_COLLECTOR_URL || '' }}
+        run: pnpm --filter @miniapp/frontend build:android
+
+      - name: Package OTA zip (excluding .map files) & compute SHA-256
+        id: pkg
+        env:
+          BUNDLE_VERSION: ${{ steps.meta.outputs.bundle_version }}
+        run: |
+          set -euo pipefail
+          DIST_DIR="packages/frontend/dist-android"
+          test -f "$DIST_DIR/index.html"
+
+          # 将 .map 移出 OTA 包体（可供 Sentry 归档），确保热更新包压在 1-2 MB 内。
+          mkdir -p "$RUNNER_TEMP/ota-sourcemaps"
+          find "$DIST_DIR" -name '*.map' -exec mv {} "$RUNNER_TEMP/ota-sourcemaps/" \;
+          if find "$DIST_DIR" -name '*.map' | grep -q .; then
+            echo "Found unexpected .map files in $DIST_DIR" >&2
+            exit 1
+          fi
+
+          ZIP_PATH="$RUNNER_TEMP/${BUNDLE_VERSION}.zip"
+          (cd "$DIST_DIR" && zip -r -q "$ZIP_PATH" .)
+
+          SHA256="$(sha256sum "$ZIP_PATH" | awk '{print $1}')"
+          SIZE_BYTES="$(stat -c%s "$ZIP_PATH")"
+          echo "zip_path=${ZIP_PATH}" >> "$GITHUB_OUTPUT"
+          echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
+          echo "size_bytes=${SIZE_BYTES}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload OTA zip to Cloudflare R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
+          BUNDLE_VERSION: ${{ steps.meta.outputs.bundle_version }}
+          ZIP_PATH: ${{ steps.pkg.outputs.zip_path }}
+        run: |
+          set -euo pipefail
+          aws s3 cp "$ZIP_PATH" "s3://${R2_BUCKET_NAME}/android/ota/prod/${BUNDLE_VERSION}.zip" \
+            --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" \
+            --content-type "application/zip" \
+            --cache-control "public, max-age=31536000, immutable"
+
+      - name: Auto-publish OTA manifest to Backend runtime_config
+        id: publish
+        if: ${{ steps.meta.outputs.auto_publish == 'true' }}
+        env:
+          ANDROID_OTA_PUBLISH_SECRET: ${{ secrets.ANDROID_OTA_PUBLISH_SECRET }}
+          BUNDLE_VERSION: ${{ steps.meta.outputs.bundle_version }}
+          MIN_SHELL_VERSION: ${{ steps.meta.outputs.min_shell_version }}
+          MANDATORY: ${{ steps.meta.outputs.mandatory }}
+          RELEASE_NOTES: ${{ steps.meta.outputs.release_notes }}
+          SHA256: ${{ steps.pkg.outputs.sha256 }}
+          SIZE_BYTES: ${{ steps.pkg.outputs.size_bytes }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ANDROID_OTA_PUBLISH_SECRET:-}" ]; then
+            echo "ANDROID_OTA_PUBLISH_SECRET is missing in android-release environment secrets" >&2
+            exit 1
+          fi
+
+          PAYLOAD="$(node -e 'console.log(JSON.stringify({
+            ota: {
+              bundle_version: process.env.BUNDLE_VERSION,
+              min_shell_version: process.env.MIN_SHELL_VERSION,
+              sha256: process.env.SHA256,
+              size_bytes: Number(process.env.SIZE_BYTES),
+              urls: [`https://dl.themijing.com/android/ota/prod/${process.env.BUNDLE_VERSION}.zip`],
+              mandatory: process.env.MANDATORY === "true",
+              release_notes: process.env.RELEASE_NOTES || ""
+            },
+            preserve_disabled: true,
+            description: `CI auto-sync main@${process.env.COMMIT_SHA.slice(0, 7)} (${process.env.BUNDLE_VERSION})`
+          }))')"
+
+          RESP_FILE="$RUNNER_TEMP/publish-resp.json"
+          HTTP_CODE="$(curl -sS --max-time 15 -o "$RESP_FILE" -w '%{http_code}' \
+            -X POST "https://api.themijing.com/api/internal/client-update/android/ota" \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer ${ANDROID_OTA_PUBLISH_SECRET}" \
+            -d "$PAYLOAD")"
+
+          if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
+            echo "Auto-publish failed with HTTP ${HTTP_CODE}" >&2
+            cat "$RESP_FILE" >&2 || true
+            exit 1
+          fi
+
+          node -e '
+            const fs = require("node:fs");
+            const data = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            if (!data.success) process.exit(1);
+            console.log(`Published Android OTA v${data.data.bundle_version} (config version=${data.data.version}, enabled=${data.data.enabled}, skipped=${data.data.skipped})`);
+          ' "$RESP_FILE"
+          rm -f "$RESP_FILE"
+
+      - name: Write job summary
+        env:
+          BUNDLE_VERSION: ${{ steps.meta.outputs.bundle_version }}
+          MIN_SHELL_VERSION: ${{ steps.meta.outputs.min_shell_version }}
+          MANDATORY: ${{ steps.meta.outputs.mandatory }}
+          AUTO_PUBLISH: ${{ steps.meta.outputs.auto_publish }}
+          RELEASE_NOTES: ${{ steps.meta.outputs.release_notes }}
+          SHA256: ${{ steps.pkg.outputs.sha256 }}
+          SIZE_BYTES: ${{ steps.pkg.outputs.size_bytes }}
+        run: |
+          DOWNLOAD_URL="https://dl.themijing.com/android/ota/prod/${BUNDLE_VERSION}.zip"
+          {
+            echo "## Android OTA Sync Completed (Prod)"
+            echo ""
+            echo "- **Trigger**: \`${GITHUB_EVENT_NAME}\`"
+            echo "- **Auto-Published to Backend**: \`${AUTO_PUBLISH}\`"
+            echo "- **Bundle Version**: \`${BUNDLE_VERSION}\`"
+            echo "- **Download URL**: ${DOWNLOAD_URL}"
+            echo "- **SHA-256**: \`${SHA256}\`"
+            echo "- **Size**: \`${SIZE_BYTES}\` bytes"
+            echo ""
+            echo "### \`ota\` payload (for manual \`pnpm admin\` reference / rollback)"
+            echo '```json'
+            node -e 'console.log(JSON.stringify({
+              bundle_version: process.env.BUNDLE_VERSION,
+              min_shell_version: process.env.MIN_SHELL_VERSION,
+              sha256: process.env.SHA256,
+              size_bytes: Number(process.env.SIZE_BYTES),
+              urls: [`https://dl.themijing.com/android/ota/prod/${process.env.BUNDLE_VERSION}.zip`],
+              mandatory: process.env.MANDATORY === "true",
+              release_notes: process.env.RELEASE_NOTES || ""
+            }, null, 2))'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

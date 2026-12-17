@@ -1,0 +1,94 @@
+{
+  "id": "creator-reward-no-secondary",
+  "name": "creator-reward-no-secondary",
+  "title": "作者分成星尘不参与二次分成",
+  "description": "在保持对外单一通用星尘不变的前提下，在 billing 账本内维护分成所得池水位（优先划扣），使作者分成所得星尘不参与二次分成，并按历史流水一次性精确回填存量。",
+  "status": "in_progress",
+  "dev_type": "feature",
+  "scope": "billing",
+  "package": "shared",
+  "priority": "P1",
+  "creator": "qianpeijia",
+  "assignee": "qianpeijia",
+  "createdAt": "2026-12-16",
+  "completedAt": null,
+  "branch": "codex/creator-reward-no-secondary",
+  "base_branch": "dev",
+  "worktree_path": "worktrees/creator-reward-no-secondary",
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/migrations/20261216_creator_reward_no_secondary.sql",
+    "packages/shared/migrations/fixtures/creator_reward_no_secondary_baseline.sql",
+    "packages/shared/migrations/tests/creator_reward_no_secondary_scenarios.sql",
+    "scripts/test-creator-reward-no-secondary-migration.sh",
+    "docs/db/registry.yaml",
+    "docs/architecture/generation-billing.md"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": ["database.business.billing-payment"]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "仅在数据库 billing 域既有扣费/结算/退款 RPC 同一事务内增加同表行列算术计算（O(1) 行内字段加减，不新增网络往返、表扫描或 HTTP 接口），不改变任何移动端页面加载与 API P95 路径"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "文本对话扣费结算与作者分成发放（billing.charge_llm_usage -> billing.grant_character_creator_reward）",
+        "通用钱包扣款、退款与分成撤回（apply_wallet_debit / refund_wallet_debit / reverse_character_creator_reward）"
+      ],
+      "integration_points": [
+        "完全复用 features/generation/billing/settle.ts、apply-charge.ts、compensate-charge.ts 与 sync-job.ts 既有 Pino 计费业务日志及错误投影",
+        "数据库 RPC 签名、返回 JSON 形状与错误码（P0001/22023）保持不变，无需在 Backend 新增重复日志"
+      ],
+      "events": [
+        {
+          "event": "llm.billing.compensate",
+          "operation": "generation.billing.compensate",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "failed", "skipped"],
+          "fields": ["charge_id", "status", "duration_ms"]
+        },
+        {
+          "event": "operation.terminal",
+          "operation": "http.request",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "interrupted"],
+          "fields": [
+            "http_status",
+            "public_error_code",
+            "duration_ms",
+            "request_id",
+            "trace_id",
+            "span_id"
+          ]
+        }
+      ],
+      "failure_paths": [
+        "余额不足维持既有 MAIN_CREDITS_INSUFFICIENT / TOTAL_CREDITS_INSUFFICIENT 终态与 402 返回；RPC 内部约束或参数异常通过既有 { err } 安全投影记录 error，不阻断玩家退款（作者分成不足回收照旧记 outstanding_debt）"
+      ],
+      "correlation": "沿用既有请求 ALS trace_id/request_id 与后台 sync-job 的 runObservedJob 独立根上下文，通过 charge_id 关联账单与流水",
+      "redaction": "仅输出计费状态、耗时与 charge_id 摘要；严禁输出用户对话正文、token、initData 或敏感个人信息，异常统一走 { err } 安全投影",
+      "alerting": "沿用既有计费失败与日志告警等级规则（默认关闭），不新增独立告警通道，投递失败不影响计费事务",
+      "verification": [
+        "运行 bash scripts/test-creator-reward-no-secondary-migration.sh 验证正负账务路径与错误码兼容",
+        "运行 pnpm lint:backend-logging 与现有 generation/billing 单元测试确保日志契约与返回结构无回归"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "纯数据库 billing 账本内部双池水位与二次分成计提规则收口，对外通用星尘余额、接口契约及各客户端（Telegram / Web）页面、路由与功能入口均无任何变化"
+    }
+  }
+}

@@ -1,6 +1,6 @@
 # ST_miniapp
 
-角色扮演聊天产品「秘境」：Telegram Mini App 与 Web（stmini.new.tg）两个用户端，加运营后台与运营命令行。pnpm workspace 多包仓库；客服平台在独立仓库 `linshu368/ST_cs_platform`。
+角色扮演聊天产品「秘境」：Telegram Mini App、Web（`stmini.new.tg`）与 Android 应用壳（`packages/android`，Capacitor 7 + 自托管 OTA）三个用户端，加运营后台与运营命令行。pnpm workspace 多包仓库；客服平台在独立仓库 `linshu368/ST_cs_platform`。
 
 架构、铁律和各业务细节见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)；开发规则见 [AGENTS.md](AGENTS.md)。
 
@@ -31,16 +31,17 @@
 
 ## 2. Workspace
 
-| 目录                      | 包名 / 形态                              | 主要职责                                                                 | 默认端口 |
-| ------------------------- | ---------------------------------------- | ------------------------------------------------------------------------ | -------- |
-| `packages/frontend`       | `@miniapp/frontend` / Next.js 14 + Vite  | Mini App 与 Web 用户界面                                                 | 3000     |
-| `packages/backend`        | `@miniapp/backend` / Fastify 5           | API、鉴权、生成与计费、支付、Telegram、客服代理                          | 3001     |
-| `packages/admin`          | `@miniapp/admin` / Vite React            | 运营后台网页                                                             | 3003     |
-| `packages/admin-client`   | `@miniapp/admin-client` / TS 源码包      | 运营后台网页与 CLI 共用：配置注册表与校验、菜单分组、Admin RPC/HTTP 调用 | -        |
-| `packages/admin-cli`      | `@miniapp/admin-cli` / Node CLI          | 生产运营平台命令行 `pnpm admin`，见 [说明](packages/admin-cli/README.md) | -        |
-| `packages/shared`         | `@miniapp/shared` / TS 源码包            | API 契约与 Zod schema、文本后处理纯工具、SQL migrations                  | -        |
-| `packages/reply-renderer` | `@miniapp/reply-renderer` / React 源码包 | Frontend/Admin 共用的安全回复渲染                                        | -        |
-| `packages/ui-tests`       | Playwright                               | 本地页面验收（虚构数据），见 [说明](packages/ui-tests/README.md)         | 3120+    |
+| 目录                      | 包名 / 形态                              | 主要职责                                                                   | 默认端口 |
+| ------------------------- | ---------------------------------------- | -------------------------------------------------------------------------- | -------- |
+| `packages/frontend`       | `@miniapp/frontend` / Next.js 14 + Vite  | Mini App、Web 与 Android 静态包用户界面                                    | 3000     |
+| `packages/android`        | `@miniapp/android` / Capacitor 7         | Android 应用壳与自托管 OTA 打包配置，见 [说明](packages/android/README.md) | -        |
+| `packages/backend`        | `@miniapp/backend` / Fastify 5           | API、鉴权、生成与计费、支付、Telegram、客服代理                            | 3001     |
+| `packages/admin`          | `@miniapp/admin` / Vite React            | 运营后台网页                                                               | 3003     |
+| `packages/admin-client`   | `@miniapp/admin-client` / TS 源码包      | 运营后台网页与 CLI 共用：配置注册表与校验、菜单分组、Admin RPC/HTTP 调用   | -        |
+| `packages/admin-cli`      | `@miniapp/admin-cli` / Node CLI          | 生产运营平台命令行 `pnpm admin`，见 [说明](packages/admin-cli/README.md)   | -        |
+| `packages/shared`         | `@miniapp/shared` / TS 源码包            | API 契约与 Zod schema、文本后处理纯工具、SQL migrations                    | -        |
+| `packages/reply-renderer` | `@miniapp/reply-renderer` / React 源码包 | Frontend/Admin 共用的安全回复渲染                                          | -        |
+| `packages/ui-tests`       | Playwright                               | 本地页面验收（虚构数据），见 [说明](packages/ui-tests/README.md)           | 3120+    |
 
 应用包之间不互相 import，跨应用走 HTTP；依赖方向见 [架构说明 §3](docs/ARCHITECTURE.md#3-包清单)。
 

@@ -101,6 +101,64 @@ export function renderWebReturnPage(target: string): string {
   });
 }
 
+export function androidReturnTargets(
+  orderId: string | null,
+  fallbackUrl?: string | null
+): {
+  deepLink: string;
+  intentUrl: string;
+} {
+  const query = orderId ? `?order_id=${encodeURIComponent(orderId)}` : '';
+  const safeFallback = safeHttpsFallbackUrl(fallbackUrl);
+  const fallbackPart = safeFallback
+    ? `S.browser_fallback_url=${encodeURIComponent(safeFallback)};`
+    : '';
+  return {
+    deepLink: `mijing://payment-return${query}`,
+    intentUrl: `intent://payment-return${query}#Intent;scheme=mijing;package=com.mijing.app;${fallbackPart}end`,
+  };
+}
+
+export function renderAndroidReturnPage(targets: {
+  deepLink: string;
+  intentUrl: string;
+  paid?: boolean;
+}): string {
+  return renderReturnPage({
+    badge: targets.paid ? '✓ 支付成功' : undefined,
+    title: targets.paid ? '支付成功，已到账' : '正在返回秘境 App',
+    body: targets.paid
+      ? '星尘/会员已确认到账！正在返回秘境 App，如未自动跳转请点击下方按钮。'
+      : '支付已提交，正在返回秘境 App 查看结果。若未自动返回，请点击下方按钮。',
+    primaryLabel: '',
+    primaryHref: '',
+    extraButtons: `<a id="android-open" class="btn primary" href="${escapeHtml(targets.deepLink)}" data-intent="${escapeHtml(targets.intentUrl)}">返回秘境 App</a>`,
+    script: androidOpenScript(),
+  });
+}
+
+/** 支付宝/微信内置浏览器拦截自定义 Scheme：先展示明确状态并通过手势/自动 JSBridge 拉起系统浏览器，同时引导直接切回秘境 App。 */
+export function renderAndroidWalletHandoffPage(input: {
+  externalUrl: string;
+  wallet: 'alipay' | 'wechat';
+  paid: boolean;
+}): string {
+  return renderReturnPage({
+    badge: input.paid ? '✓ 支付成功' : undefined,
+    title: input.paid ? '支付成功，已到账' : '支付已提交',
+    body: input.paid
+      ? '星尘/会员已确认到账！请点击下方按钮在浏览器中返回秘境 App，也可以直接切换回秘境 App 查看。'
+      : '支付已提交。支付宝/微信内置页面限制直接唤起秘境 App，请点击下方按钮在浏览器中打开，也可以直接切换回秘境 App 查看。',
+    primaryLabel: '',
+    primaryHref: '',
+    extraButtons: `<button id="external-btn" type="button" class="btn primary">在浏览器中返回秘境 App</button>
+  <button id="copy-btn" type="button" class="btn secondary" data-copy="${escapeHtml(input.externalUrl)}">复制返回链接</button>
+  <button id="close-btn" type="button" class="btn secondary">关闭当前页面</button>
+  <p class="sub" id="feedback"></p>`,
+    script: walletUtilityScript(input.wallet, input.externalUrl),
+  });
+}
+
 /** 支付宝/微信内置浏览器没有用户在外部浏览器的登录 Cookie，展示结果态并引导切回原浏览器，同时提供真正可用的打开与复制按钮。 */
 export function renderWebWalletReturnPage(input: {
   targetUrl: string;
@@ -204,6 +262,7 @@ function walletUtilityScript(wallet: 'alipay' | 'wechat', externalUrl: string): 
   return `(function () {
   var externalUrl = ${safeExternal};
   var feedback = document.getElementById('feedback');
+  var externalBtn = document.getElementById('external-btn');
   var copyBtn = document.getElementById('copy-btn');
   var closeBtn = document.getElementById('close-btn');
   function setFeedback(msg) { if (feedback) feedback.textContent = msg; }
@@ -247,6 +306,13 @@ function walletUtilityScript(wallet: 'alipay' | 'wechat', externalUrl: string): 
   function tryOpenOutside() {
     ${tryExternal}
   }
+  if (externalBtn) {
+    externalBtn.addEventListener('click', function () {
+      if (!tryOpenOutside()) {
+        setFeedback('请点击右上角选择在浏览器打开，或直接切换回秘境 App 查看。');
+      }
+    });
+  }
   if (!tryOpenOutside()) document.addEventListener('${ready}', tryOpenOutside, false);
 })();`;
 }
@@ -255,6 +321,35 @@ function webOpenScript(): string {
   return `(function () {
   var open = document.getElementById('open');
   if (open) location.replace(open.href);
+})();`;
+}
+
+function androidOpenScript(): string {
+  // 链接仅从页面 DOM 属性读取，不把订单号拼进脚本；所有安卓浏览器统一优先 mijing://，
+  // 国产浏览器（小米/华为/OPPO/vivo 等）不自动追加 intent:// 避免打断系统确认弹窗，仅原生 Chrome 兜底 intent://。
+  return `(function () {
+  var open = document.getElementById('android-open') || document.getElementById('open');
+  if (!open) return;
+  var url = open.getAttribute('href');
+  var intentUrl = open.getAttribute('data-intent');
+  var ua = navigator.userAgent || '';
+  var isAndroid = /Android/i.test(ua);
+  var isPureChrome = isAndroid && /Chrome\\//i.test(ua) && !/MiuiBrowser|XiaoMi|HuaweiBrowser|HeyTapBrowser|VivoBrowser|MQQBrowser|QQBrowser|UCBrowser|Quark|BaiduBoxApp|baidubrowser|SamsungBrowser|EdgA|OPR|MicroMessenger|AlipayClient|AliApp\\(AP/i.test(ua);
+  var alipay = /AlipayClient|AliApp\\(AP/i.test(ua);
+  open.addEventListener('click', function () {
+    if (isPureChrome && intentUrl) {
+      open.setAttribute('href', intentUrl);
+    }
+  });
+  if (url) location.replace(url);
+  setTimeout(function () {
+    if (document.hidden) return;
+    if (alipay && window.AlipayJSBridge && AlipayJSBridge.call) {
+      AlipayJSBridge.call('exitApp');
+      return;
+    }
+    if (intentUrl && isPureChrome) location.replace(intentUrl);
+  }, 900);
 })();`;
 }
 
@@ -319,6 +414,17 @@ function telegramOpenScript(webFallbackUrl: string): string {
   if (isIOS) return;
   window.location.href = open.href;
 })();`;
+}
+
+function safeHttpsFallbackUrl(value: string | null | undefined): string | null {
+  if (!value) return null;
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
 }
 
 function escapeHtml(value: string): string {

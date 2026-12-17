@@ -356,6 +356,35 @@ describe('PaymentCheckoutBridge', () => {
       expect(paidTgHtml).toContain('支付成功，已到账');
       expect(paidTgHtml).toContain('https://t.me/MIJINGAI_bot/app?startapp=payment_return_order');
       expect(paidTgHtml).toContain("if (isIOS && data.returnSurface === 'telegram') return;");
+
+      const androidBridgeHtml = renderPaymentBridgePage(resolved.payload, {
+        statusUrl: `/api/payment/bridge/status?t=${prepared.token}`,
+        returnUrl: 'mijing://payment-return?order_id=order_android_1',
+        androidIntentUrl:
+          'intent://payment-return?order_id=order_android_1#Intent;scheme=mijing;package=com.mijing.app;end',
+        returnLabel: '返回秘境 App',
+        returnSurface: 'android',
+      });
+      expect(androidBridgeHtml).toContain('mijing://payment-return?order_id=order_android_1');
+      expect(androidBridgeHtml).toContain(
+        'data-intent="intent://payment-return?order_id=order_android_1#Intent;scheme=mijing;package=com.mijing.app;end"'
+      );
+      expect(androidBridgeHtml).toContain('我已完成支付，返回秘境 App');
+
+      const paidAndroidHtml = renderPaymentBridgePage(resolved.payload, {
+        statusUrl: `/api/payment/bridge/status?t=${prepared.token}`,
+        returnUrl: 'mijing://payment-return?order_id=order_android_1',
+        androidIntentUrl:
+          'intent://payment-return?order_id=order_android_1#Intent;scheme=mijing;package=com.mijing.app;end',
+        returnLabel: '返回秘境 App',
+        returnSurface: 'android',
+        alreadyPaid: true,
+      });
+      expect(paidAndroidHtml).toContain('支付成功，已到账');
+      expect(paidAndroidHtml).toContain('正在返回秘境 App');
+      expect(paidAndroidHtml).toContain('intent://payment-return?order_id=order_android_1');
+      expect(paidAndroidHtml).toContain('MiuiBrowser');
+      expect(androidBridgeHtml).toContain('MiuiBrowser');
     }
 
     // 篡改密文或过期均拒绝返回 null (410)；改中间字符避免命中 base64url 末尾 4 bit 填充位（A..P 解码等价）

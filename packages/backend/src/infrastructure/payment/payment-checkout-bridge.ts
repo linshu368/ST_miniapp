@@ -89,6 +89,7 @@ export interface PaymentBridgeOptions {
   notifyUrl: string;
   returnUrl: string;
   webReturnUrl: string;
+  androidReturnUrl: string;
   epayBaseUrl: string;
   upstreamHosts: string[];
   fetchUpstream?: typeof fetch;
@@ -110,6 +111,7 @@ export class PaymentCheckoutBridge {
       notifyUrl: config.payment.notifyUrl,
       returnUrl: config.payment.returnUrl,
       webReturnUrl: process.env.WEB_PAYMENT_RETURN_URL?.trim() || '',
+      androidReturnUrl: process.env.ANDROID_PAYMENT_RETURN_URL?.trim() || '',
       epayBaseUrl: config.payment.epay.baseUrl,
       upstreamHosts: config.payment.bridge.upstreamHosts,
       ...options,
@@ -181,9 +183,10 @@ export class PaymentCheckoutBridge {
     payUrl: string;
     amountCents: number;
     returnSurface?: BridgeReturnSurface;
+    baseUrlOverride?: string;
     onSettled?: (summary: BridgeOutcomeSummary) => void;
   }): BridgePrepareResult {
-    const check = this.validateTarget(input.paymentType, input.payUrl);
+    const check = this.validateTarget(input.paymentType, input.payUrl, input.baseUrlOverride);
     if (!check.ok) {
       return { prepared: false, url: input.payUrl, reason: check.reason };
     }
@@ -279,11 +282,12 @@ export class PaymentCheckoutBridge {
 
   private validateTarget(
     paymentType: PaymentType,
-    payUrl: string
+    payUrl: string,
+    baseUrlOverride?: string
   ): { ok: true; baseUrl: string; upstream: URL } | { ok: false; reason: string } {
     if (!this.options.enabled) return { ok: false, reason: 'disabled' };
     const baseUrl = resolveBridgeBaseUrl(
-      this.options.baseUrl,
+      baseUrlOverride || this.options.baseUrl,
       this.options.notifyUrl,
       this.options.returnUrl
     );
@@ -462,11 +466,15 @@ export class PaymentCheckoutBridge {
     const rawBase =
       returnSurface === 'web'
         ? this.options.webReturnUrl
-        : this.options.returnUrl || deriveReturnUrlFromNotify(this.options.notifyUrl);
+        : returnSurface === 'android'
+          ? this.options.androidReturnUrl
+          : this.options.returnUrl || deriveReturnUrlFromNotify(this.options.notifyUrl);
     const parsed = httpsPaymentUrl(rawBase);
     if (!parsed) return null;
     parsed.searchParams.set('order_id', orderId);
-    if (returnSurface !== 'web') parsed.searchParams.set('external', '1');
+    if (returnSurface !== 'web' && returnSurface !== 'android') {
+      parsed.searchParams.set('external', '1');
+    }
     return parsed.toString();
   }
 

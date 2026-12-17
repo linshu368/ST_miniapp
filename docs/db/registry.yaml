@@ -636,13 +636,14 @@ tables:
       nature: M,
       owner: backend/src/infrastructure/repositories/MiniappWalletRepository.ts,
       status: active,
-      note: 余额是流水的投影；first_paid_at / last_paid_at / total_paid_amount 是同事务维护的 D 列,
+      note: 余额是流水的投影；first_paid_at / last_paid_at / total_paid_amount 是同事务维护的 D 列；creator_reward_credits 为 main_credits 中来自作者分成（creator_reward）且未消耗的内部水位（0 <= creator_reward_credits <= main_credits），任意消费与分成撤回优先划扣且不参与二次分成（20261216_creator_reward_no_secondary.sql，本地候选待远端执行）,
     }
   billing.wallet_ledger:
     {
       nature: M,
       owner: rpc:billing.grant_bonus_credits / apply_wallet_debit（entry_type 含 status_refresh：状态面板立即更新，经 charge_status_refresh；novel_unlock：小说单本解锁，经 charge_novel_unlock）,
       status: active,
+      note: creator_reward_delta 记录本笔流水对 user_wallets.creator_reward_credits 的有符号变动，供作者分成计提剔除及退款原路恢复（20261216_creator_reward_no_secondary.sql）,
       keys: { metadata: [存量冻结，不加新键] },
     }
   billing.wallet_refunds: { nature: M, owner: rpc:billing.refund_wallet_debit, status: active }
@@ -672,7 +673,12 @@ tables:
     status: active
     note: TG 简介挂链接每日奖励（2026-12-10，2026-12-11 改为星尘池 + 手动领取），一人一个北京日期一行；reward_ledger_id IS NULL 为池中未领，手动领取后合并一次入 wallet_ledger（entry_type=bio_link_reward）并回填 reward_ledger_id 与 claimed_at
   billing.character_creator_rewards:
-    { nature: M, owner: backend/src/features/creator, status: active }
+    {
+      nature: M,
+      owner: backend/src/features/creator,
+      status: active,
+      note: excluded_reward_credits 记录本轮玩家实扣 charged_amount 中因来自作者分成池而被剔除的星尘数，reward_amount 按 (charged_amount - excluded_reward_credits) × 0.4 四舍五入至 0.1 计提，全额分成池消费跳过不记行（20261216_creator_reward_no_secondary.sql）,
+    }
   billing.character_creator_reward_balances:
     { nature: M, owner: rpc:billing（作者奖励）, status: active }
 

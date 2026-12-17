@@ -176,6 +176,15 @@ describe('ModelCatalogSchema', () => {
       'key_slot'
     );
   });
+  it('默认关思考的标记下发给前端，没写的旧目录不带这个字段', () => {
+    const catalog = structuredClone(validCatalog) as Record<string, unknown>;
+    const tiers = catalog.tiers as Array<{ models: Array<Record<string, unknown>> }>;
+    tiers[0]!.models[0]!.thinking_default_off = true;
+    const listed = (value: unknown) =>
+      toPublicModelCatalog(ModelCatalogSchema.parse(value)).tiers[0]?.models[0];
+    expect(listed(catalog)).toHaveProperty('thinking_default_off', true);
+    expect(listed(validCatalog)).not.toHaveProperty('thinking_default_off');
+  });
   it('validates the fallback launch reserve against the shared deadline', () => {
     expect(
       ModelCatalogSchema.parse({ ...validCatalog, fallback_timeout_ms: 2500 }).fallback_timeout_ms

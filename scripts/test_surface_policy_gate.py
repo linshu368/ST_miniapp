@@ -28,12 +28,12 @@ def valid_surface_plan(**overrides):
         "schema_version": 1,
         "mode": "required",
         "scope": "per_surface_diff",
-        "surfaces": {"telegram": "enabled", "web": "hidden"},
+        "surfaces": {"telegram": "enabled", "web": "hidden", "android": "hidden"},
         "confirmed_with_user": True,
         "affected_tabs": [],
         "affected_routes": ["profile_invite"],
         "affected_features": ["profile.invite"],
-        "identity_constraints": "仅 Telegram 身份可用，Web 邮箱用户隐藏入口",
+        "identity_constraints": "仅 Telegram 身份可用，Web 与 Android 邮箱用户隐藏入口",
         "notes": "已与用户确认端归属策略",
     }
     plan.update(overrides)
@@ -58,7 +58,7 @@ class SurfacePolicyGateTests(unittest.TestCase):
             task_data(
                 valid_surface_plan(
                     scope="shared_all",
-                    surfaces={"telegram": "enabled", "web": "enabled"},
+                    surfaces={"telegram": "enabled", "web": "enabled", "android": "enabled"},
                     affected_tabs=[],
                     affected_routes=[],
                     affected_features=[],
@@ -85,11 +85,11 @@ class SurfacePolicyGateTests(unittest.TestCase):
             {"schema_version": 1, "mode": "not_applicable", "reason": "TBD"},
             valid_surface_plan(schema_version=True),
             valid_surface_plan(scope="unknown_scope"),
-            valid_surface_plan(surfaces={"telegram": "enabled"}),
-            valid_surface_plan(surfaces={"telegram": "enabled", "web": "invalid"}),
+            valid_surface_plan(surfaces={"telegram": "enabled", "web": "enabled"}),
+            valid_surface_plan(surfaces={"telegram": "enabled", "web": "invalid", "android": "hidden"}),
             valid_surface_plan(
                 scope="single_surface",
-                surfaces={"telegram": "enabled", "web": "enabled"},
+                surfaces={"telegram": "enabled", "web": "enabled", "android": "enabled"},
             ),
             valid_surface_plan(confirmed_with_user=False),
             valid_surface_plan(identity_constraints="待定"),

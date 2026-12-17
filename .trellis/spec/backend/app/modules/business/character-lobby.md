@@ -6,7 +6,7 @@ category: business
 status: active
 owners: [backend]
 last_verified_task: .trellis/tasks/12-10-lobby-quality-score-v2/
-last_verified_at: 2026-12-10
+last_verified_at: 2026-12-16
 ---
 
 # 角色卡、大厅与收藏
@@ -105,7 +105,7 @@ recommendation/featured 原缓存 owner 与2秒周期不变，catalog-read 在�
 
 `quality-stats-v2.ts` + `quality-score-v2.ts` 彻底替换旧 `qualified-v1` 及 `trusted_*` 吃老本逻辑为 `qualified-v2`：仅统计首触前平台首次有效对话满 24h 且完成第 10 个有效逻辑轮次的老用户，剔除作者自玩（`character_creations.owner_user_id`）、测试会话（`creator_test`）、分支继承轮次（`branch_inherited_turns`）与测试卡（`is_test`）；90 天窗口、45 天半衰期指数衰减，多公开版本卡在最新 `public` 版本前的旧证据权重 `×0.5`。
 
-三阶段 8 指标经全站均值 Beta 后验平滑后按冻结物理标尺（`anchor_version = '2026-12-10-v2'`）映射为 0–100 分：① 吸睛与防秒退 20%（曝光开聊率 + 进房开口率）、② 对话深度与回访 55%（5 轮留存、20 轮深聊、120 轮对数深度、满 7 天观察期的跨上海自然日回访）、③ 收藏与星尘价值 25%（收藏率、`>=3` 轮实扣星尘率）。后验标准差 `score_sd` 按用户级线性化合成分实测加权方差融合平台池化方差计算。
+三阶段 8 指标经全站均值 Beta 后验平滑后按冻结物理标尺（`anchor_version = '2026-12-10-v2'`）映射为 0–100 分（留存优先权重）：① 吸睛与防秒退 10%（曝光开聊率 5% + 进房开口率 5%）、② 对话深度与回访 65%（5 轮留存、20 轮深聊、120 轮对数深度、满 7 天观察期的跨上海自然日回访）、③ 收藏与星尘价值 25%（收藏率、`>=3` 轮实扣星尘率），进房后的留存与内容价值合计占 90%。后验标准差 `score_sd` 按用户级线性化合成分实测加权方差融合平台池化方差计算。
 
 `persistQualityV2Scores` 覆盖写入 `features.lobby_ranking_scores`（`quality_version = 'qualified-v2'`，`min_users = 8`，`trusted_*` 全部清空为 `NULL`），读路径按 `n_eff >= minSample` 直接取当期 `score` 驱动公开目录、金框 Top 8、老用户 24h 轮换（40 可靠 / 70 头档 / 2 探索位）与新用户 7 天默认头部。同时按上海自然周更新 `features.lobby_quality_weekly_snapshots`（保留 180 天），由只读视图 `analytics.lobby_elimination_candidates` 输出连续两周满足 `n_eff >= 8`、`P(score < 45) >= 85%`、`depth_score < 60` 且两周间有新增老用户证据的淘汰候选与高曝光 `is_unattended` 标记，供每周人工复核后通过 `admin character eliminate` 分流处置（玩家 UGC 转私密并通知作者、官方卡直接归档删除）。
 
@@ -117,3 +117,8 @@ recommendation/featured 原缓存 owner 与2秒周期不变，catalog-read 在�
 2. **前 12 位按屏职责编排 + 非线性质量梯度**：第 1 屏（1–4 位）抽取 `70+` 头档好卡并保持加权抽取自然顺位（不按原分死锁第 1 位）；第 2 屏（5–8 位）与第 3 屏（9–12 位）各为「3 张 `40+` 合格成熟卡 + 1 张探索位（第 8 位、第 12 位）」；成熟卡采用非线性质量曲线 `matureQualityWeight` 拉开 80+ 精品与 40+ 擦线卡的抽样权重，同时保留 `70–90` 档间适度竞争弹性。
 3. **新卡早期 UCB 倾斜与新晋毕业卡反收缩补偿**：探索位剔除 `is_unattended` 与早期扑街卡（`n_eff >= 4 & score < 32`），向近 14 天新上架与 `n_eff >= 1` 高潜苗子集中倾斜（较 >30 天停滞老冷卡高 30 倍以上）；刚跨越 `8 <= n_eff < 28` 且 `score > 52` 的新晋优质卡按 `score_sd` 获最多 `+8` 分平滑 UCB 补偿。
 4. **第 13 位起 3:1 定比穿插 + 四层沉淀（消灭 600 张纯冷卡断层墙与老客第 4 屏固化）**：全局底表与老用户个性化尾部均按每屏「3 张 `40+` 合格成熟卡 + 1 张新锐/高潜苗子卡」定比穿插（老用户尾部同样按曝光与已聊历史做 Efraimidis-Spirakis 加权随机重排，防止刚从前 12 位轮换下去的老熟卡堆积锁死在第 13–24 位）；合格成熟卡排完后依次为剩余新锐卡、活跃普通冷卡，末尾归档段依次下沉 `> 30d` 停滞老冷卡 / 早期扑街卡、`< 40` 成熟低分待淘汰卡及 `is_unattended` 卡。
+
+### 有界后验标准差校准与淘汰快慢双通道（2026-12-16）
+
+1. **有界方差校准与留存优先权重（不歧视高吸睛封面，只对低留存降权）**：默认阶段权重调整为 `10% 吸睛 + 65% 深度留存 + 25% 收藏星尘`，不对优质封面做任何逆向扣分；`quality-stats-v2.ts` 将单用户线性化子项截断至 `[0, 1]`（`variance_model = 'bounded-unit-v2'`），`quality-score-v2.ts` 对第一阶段有界项施加 Popoviciu 方差上界，消除 `score_sd` 虚胖。同时在排位侧实行双层低留存降权：（a）成熟卡即便总分 `>= 40`，若 `depth_score < 34`（`MIN_RELIABLE_DEPTH_SCORE`）直接移出前排可靠池与 `3:1` 主力流、沉入末尾 `lowMature` 归档段；`34 <= depth_score < 50` 按 `0.40×..1.00×` 连续降权，且 `depth_score < 45` 不享受新晋毕业 UCB 抬分；（b）冷启动新卡一旦累积 `n_eff >= 2.5` 且 `depth_score < 38`（`hasEarlyWeakRetention`），立即取消近 14 天新卡加权加成并移出 `3:1` 新锐穿插快车道；`n_eff >= 3 & depth_score < 18`（`isEarlyColdFlop`）直接停止探索位分配。
+2. **快慢双通道人工评估参考视图与零发版运营台闭环（`20261216_lobby_elimination_fast_slow_channels.sql` + `20261216_lobby_elimination_per_card_notifications.sql`）**：`analytics.lobby_elimination_candidates` 计算纯进房内容分 `content_score`（`(65*depth + 25*value)/90`），分设 `fast` 快通道参考（`n_c >= 10 & n_eff >= 5 & depth_score < 18 & content_score < 26 & P(score < 45) >= 85%`）、`slow` 慢通道参考（`n_c >= 12` 连续两周达标）与 `watch` 观察池；`admin.eliminate_characters(uuid[], jsonb DEFAULT NULL)` 与 `admin.send_personal_notification` 同步接入 Web 运营平台（`角色卡质量淘汰` / `发送个人通知`）及 CLI（`character eliminate --notifications-file` / `announcement send-personal`），后续下卡与发站内个人通知均可直接在运营平台完成，无需代码发版。

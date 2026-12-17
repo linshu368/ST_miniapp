@@ -64,9 +64,9 @@ pnpm admin layout move <角色id> --position 1
 pnpm admin layout diff
 pnpm admin layout publish
 
-# 角色卡周度质量淘汰（自动区分来源：UGC 卡转私密并站内通知创作者，官方卡直接归档删除）
+# 角色卡周度质量淘汰（自动区分来源：UGC 卡转私密并站内通知创作者，官方卡直接归档删除；支持 --notifications-file 传入按卡定制通知）
 pnpm admin character elimination-candidates --limit 15
-pnpm admin character eliminate <角色id...> --yes
+pnpm admin character eliminate <角色id...> --notifications-file notices.json --yes
 ```
 
 新建角色：`pnpm admin character create --file card.json --avatar avatar.png`（新建后不上架）。
@@ -76,6 +76,7 @@ pnpm admin character eliminate <角色id...> --yes
 ```bash
 pnpm admin announcement create --title 标题 --body-file body.md      # 默认不发布
 pnpm admin announcement publish <id>
+pnpm admin announcement send-personal --user @username --title 标题 --body-file body.md --action-path /create --yes
 pnpm admin invite records --inviter <tg_id>
 pnpm admin invite poster poster.png                                  # 返回 URL，再写进 miniapp_invite_center_config 才生效
 pnpm admin text-rules get --json

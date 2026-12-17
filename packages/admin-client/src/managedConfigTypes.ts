@@ -7,7 +7,8 @@ export type AdminMenuGroupId =
   | 'characters'
   | 'monetization'
   | 'growth'
-  | 'image';
+  | 'image'
+  | 'client_release';
 
 /** 不是“单个配置一页”的专用页面 ID。 */
 export type AdminMenuViewId =
@@ -15,6 +16,7 @@ export type AdminMenuViewId =
   | 'platform_instructions'
   | 'reply_style_options'
   | 'text_postprocess'
+  | 'character_elimination'
   | 'vip_strategy'
   | 'invite_program'
   | 'announcements'

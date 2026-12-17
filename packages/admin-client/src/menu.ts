@@ -58,6 +58,7 @@ const MENU_GROUP_HEADERS: ReadonlyArray<{ id: AdminMenuGroupId; label: string }>
   { id: 'monetization', label: '充值与会员' },
   { id: 'growth', label: '用户增长' },
   { id: 'image', label: '图片' },
+  { id: 'client_release', label: '客户端发布' },
 ];
 
 const DEDICATED_VIEW_LABELS: Record<AdminMenuViewId, string> = {
@@ -65,6 +66,7 @@ const DEDICATED_VIEW_LABELS: Record<AdminMenuViewId, string> = {
   platform_instructions: '主体与模块规则',
   reply_style_options: '回复风格',
   text_postprocess: '回复富文本规则',
+  character_elimination: '角色卡质量淘汰',
   vip_strategy: 'VIP 策略',
   invite_program: '裂变邀请管理',
   announcements: '公告管理',
@@ -94,6 +96,16 @@ const ANCHORED_VIEWS: ReadonlyArray<{
       kind: 'view',
       view: 'text_postprocess',
       label: DEDICATED_VIEW_LABELS.text_postprocess,
+      configKeys: [],
+    },
+  },
+  {
+    group: 'characters',
+    afterKey: 'lobby_ranking_params',
+    item: {
+      kind: 'view',
+      view: 'character_elimination',
+      label: DEDICATED_VIEW_LABELS.character_elimination,
       configKeys: [],
     },
   },
