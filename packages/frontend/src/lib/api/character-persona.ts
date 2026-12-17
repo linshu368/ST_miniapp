@@ -44,26 +44,42 @@ export function usePutCharacterMySettingsMutation(characterId: string) {
         { method: 'PUT', body: JSON.stringify(request) }
       ),
     onMutate: async (request) => {
-      if (request.notes === undefined) return { previousNotes: undefined };
       const key = characterPersonaKeys.settings(characterId);
       await queryClient.cancelQueries({ queryKey: key });
       const previous = queryClient.getQueryData<GetCharacterMySettingsData>(key);
       if (previous) {
         queryClient.setQueryData<GetCharacterMySettingsData>(key, {
           ...previous,
-          notes: request.notes,
+          ...(request.notes !== undefined ? { notes: request.notes } : {}),
+          ...(request.persona !== undefined ? { persona: request.persona } : {}),
         });
       }
-      return { previousNotes: previous?.notes };
+      return {
+        previousNotes: request.notes !== undefined ? previous?.notes : undefined,
+        previousPersona: request.persona !== undefined ? previous?.persona : undefined,
+      };
     },
     onError: (_error, request, context) => {
-      if (request.notes === undefined || context?.previousNotes === undefined) return;
       queryClient.setQueryData<GetCharacterMySettingsData>(
         characterPersonaKeys.settings(characterId),
-        (current) =>
-          current && current.notes === request.notes
-            ? { ...current, notes: context.previousNotes! }
-            : current
+        (current) => {
+          if (!current) return current;
+          const rollbackNotes =
+            request.notes !== undefined &&
+            context?.previousNotes !== undefined &&
+            current.notes === request.notes;
+          const rollbackPersona =
+            request.persona !== undefined &&
+            context?.previousPersona !== undefined &&
+            current.persona.mode === request.persona.mode &&
+            current.persona.persona_id === request.persona.persona_id;
+          if (!rollbackNotes && !rollbackPersona) return current;
+          return {
+            ...current,
+            ...(rollbackNotes ? { notes: context.previousNotes! } : {}),
+            ...(rollbackPersona ? { persona: context.previousPersona! } : {}),
+          };
+        }
       );
     },
     onSuccess: (data) => {

@@ -5,9 +5,16 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { characterPersonaKeys } from '@/lib/api/character-persona';
 import { customReplyStyleKeys } from '@/lib/api/custom-reply-styles';
+import { generationConfigKeys } from '@/lib/api/generation-config';
+import { modelCatalogKeys } from '@/lib/api/models';
 import { hasPendingChatPreferences, useChatPreferenceGuard } from './use-chat-preference-guard';
 import {
+  PREFERENCE_TRANSIENT_RETRY_MS,
+  useCoalescedKeyedSave,
+} from './use-coalesced-preference-save';
+import {
   PREFERENCE_AUTOSAVE_DEBOUNCE_MS,
+  PREFERENCE_RETRY_DELAY_MS,
   useDebouncedPreferenceDraft,
 } from './use-debounced-preference-draft';
 
@@ -58,7 +65,7 @@ function mountHook<T, P = undefined>(
   };
 }
 
-describe('useDebouncedPreferenceDraft & useChatPreferenceGuard', () => {
+describe('non-blocking preference persistence & coalescing', () => {
   beforeEach(() => {
     vi.useFakeTimers();
   });
@@ -133,7 +140,7 @@ describe('useDebouncedPreferenceDraft & useChatPreferenceGuard', () => {
     expect(onSave).toHaveBeenCalledWith('保持克制');
   });
 
-  it('flushes unsaved draft immediately on unmount (drawer pull-down close / card fold) without onBlur', () => {
+  it('flushes unsaved draft immediately on unmount without onBlur', () => {
     const onSave = vi.fn<(value: string) => Promise<boolean>>().mockResolvedValue(true);
     const { result, unmount } = mountHook(() =>
       useDebouncedPreferenceDraft({
@@ -154,8 +161,11 @@ describe('useDebouncedPreferenceDraft & useChatPreferenceGuard', () => {
     expect(onSave).toHaveBeenCalledWith('古风克制叙事');
   });
 
-  it('normalizes display text on blur when normalizeDisplayOnBlur is enabled and preserves draft on save failure', async () => {
-    const onSave = vi.fn<(value: string) => Promise<boolean>>().mockResolvedValueOnce(false);
+  it('preserves draft on transient failure and automatically self-heals via background retry', async () => {
+    const onSave = vi
+      .fn<(value: string) => Promise<boolean>>()
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
     const { result, rerender } = mountHook(
       ({ serverValue }: { serverValue: string }) =>
         useDebouncedPreferenceDraft({
@@ -180,20 +190,33 @@ describe('useDebouncedPreferenceDraft & useChatPreferenceGuard', () => {
     expect(result.current.failed).toBe(true);
     expect(result.current.dirty).toBe(true);
 
-    // Simulating optimistic rollback on serverValue does not wipe user's typed draft
+    // Optimistic rollback does not wipe user's typed draft
     rerender({ serverValue: '' });
     expect(result.current.value).toBe('阿 轩');
+
+    // Quiet background retry after transient blip lands the setting automatically
+    await act(async () => {
+      vi.advanceTimersByTime(PREFERENCE_RETRY_DELAY_MS);
+    });
+    expect(onSave).toHaveBeenCalledTimes(2);
+    expect(result.current.failed).toBe(false);
+    expect(result.current.dirty).toBe(false);
+    expect(result.current.saved).toBe(true);
   });
 
-  it('flushes dirty draft before dispatching a chat turn via useChatPreferenceGuard', async () => {
+  it('triggers background save without awaiting/blocking chat send in useChatPreferenceGuard', async () => {
     const client = new QueryClient();
     const events: string[] = [];
-    const onSave = vi.fn(async (value: string) => {
-      events.push(`save:${value}`);
-      return true;
-    });
+    let finishSave!: (ok: boolean) => void;
+    const onSave = vi.fn(
+      (value: string) =>
+        new Promise<boolean>((resolve) => {
+          events.push(`save_started:${value}`);
+          finishSave = resolve;
+        })
+    );
     const dispatch = vi.fn(async () => {
-      events.push('dispatch');
+      events.push('dispatch_immediately');
     });
 
     const draftHook = mountHook(() =>
@@ -210,29 +233,89 @@ describe('useDebouncedPreferenceDraft & useChatPreferenceGuard', () => {
     act(() => {
       draftHook.result.current.onChange('不要心理描写');
     });
-    expect(onSave).not.toHaveBeenCalled();
 
+    // Sending chat does NOT block on slow preference save
     await act(async () => {
       await guardHook.result.current.runTurn({ mode: 'send', content: '你好' });
     });
 
-    expect(events).toEqual(['save:不要心理描写', 'dispatch']);
+    expect(events).toEqual(['save_started:不要心理描写', 'dispatch_immediately']);
+
+    await act(async () => {
+      finishSave(true);
+    });
+    expect(draftHook.result.current.saved).toBe(true);
   });
 
-  it('recognizes custom reply style and character persona mutations in hasPendingChatPreferences', () => {
+  it('only blocks chat dispatch on model switching, never on background preference saves', () => {
     const client = new QueryClient();
     const spy = vi.spyOn(client, 'isMutating').mockImplementation((filters) => {
       const key = filters?.mutationKey;
-      if (key === customReplyStyleKeys.write) return 1;
+      if (
+        key === generationConfigKeys.patch ||
+        key === customReplyStyleKeys.write ||
+        key === characterPersonaKeys.write
+      ) {
+        return 1;
+      }
       return 0;
     });
-    expect(hasPendingChatPreferences(client)).toBe(true);
+    expect(hasPendingChatPreferences(client)).toBe(false);
 
-    spy.mockImplementation((filters) => {
-      const key = filters?.mutationKey;
-      if (key === characterPersonaKeys.write) return 1;
-      return 0;
-    });
+    spy.mockImplementation((filters) => (filters?.mutationKey === modelCatalogKeys.select ? 1 : 0));
     expect(hasPendingChatPreferences(client)).toBe(true);
+  });
+
+  it('coalesces rapid button clicks without locking UI and retries transient failure once', async () => {
+    const calls: string[] = [];
+    let resolveFirst!: (ok: boolean) => void;
+    const onSave = vi
+      .fn<(_key: 'len', value: string) => Promise<boolean>>()
+      .mockImplementationOnce(
+        (_k, v) =>
+          new Promise((resolve) => {
+            calls.push(v);
+            resolveFirst = resolve;
+          })
+      )
+      .mockImplementationOnce(async (_k, v) => {
+        calls.push(`${v}:fail1`);
+        return false;
+      })
+      .mockImplementationOnce(async (_k, v) => {
+        calls.push(`${v}:retry_ok`);
+        return true;
+      });
+
+    const { result } = mountHook(() => useCoalescedKeyedSave<'len', string>({ onSave }));
+
+    // Rapid clicks: 500-800 -> 800-1300 -> 2000+
+    act(() => {
+      result.current.save('len', '500-800');
+    });
+    expect(result.current.optimistic.len).toBe('500-800');
+
+    act(() => {
+      result.current.save('len', '800-1300');
+    });
+    expect(result.current.optimistic.len).toBe('800-1300');
+
+    act(() => {
+      result.current.save('len', '2000+');
+    });
+    expect(result.current.optimistic.len).toBe('2000+');
+
+    // Intermediate 800-1300 was skipped; 2000+ fires after 500-800 finishes, fails once, then auto-retries
+    await act(async () => {
+      resolveFirst(true);
+    });
+    expect(calls).toEqual(['500-800', '2000+:fail1']);
+
+    await act(async () => {
+      vi.advanceTimersByTime(PREFERENCE_TRANSIENT_RETRY_MS);
+    });
+    expect(calls).toEqual(['500-800', '2000+:fail1', '2000+:retry_ok']);
+    expect(result.current.failed.len).toBeFalsy();
+    expect(result.current.optimistic.len).toBeUndefined();
   });
 });

@@ -1,20 +1,21 @@
 'use client';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { PatchGenerationConfigRequest } from '@miniapp/shared';
+import { useCoalescedKeyedSave } from '@/hooks/use-coalesced-preference-save';
 import { useDebouncedPreferenceDraft } from '@/hooks/use-debounced-preference-draft';
 import {
   useGenerationConfigQuery,
   usePatchGenerationConfigMutation,
 } from '@/lib/api/generation-config';
+import { useUserProfileStore } from '@/stores/user-profile-store';
 import { useChatEnrichReady } from './chat-entry-readiness';
 import { isInstructionSlotEnabled } from './chat-generation-settings-state';
 import { claimReplyPreferenceGuide, initReplyStyleExplainAuto } from './reply-preference-display';
-import { useUserProfileStore } from '@/stores/user-profile-store';
 import { usePullDownToClose } from './use-pull-down-close';
+
 export const MAX_CUSTOM_INSTRUCTIONS = 500;
 
 type SlotKey = 'memory' | 'choice';
-type PendingSlotValues = Partial<Record<SlotKey, boolean>>;
 
 export const SLOT_CONFIG: ReadonlyArray<{
   key: SlotKey;
@@ -25,12 +26,15 @@ export const SLOT_CONFIG: ReadonlyArray<{
   { key: 'choice', label: '可选项', preference: 'pref_show_options' },
 ];
 
-function useInstructionsPreferenceDraft(
-  config: ReturnType<typeof useGenerationConfigQuery>['data'] extends infer D
-    ? D extends { config: infer C }
-      ? C | undefined
-      : undefined
-    : undefined,
+/** 与服务端 normalizeStoryName 同口径：折叠空白、去首尾。 */
+export function cleanStoryName(value: string): string {
+  return value.replace(/\s+/g, ' ').trim();
+}
+
+type LoadedConfig = NonNullable<ReturnType<typeof useGenerationConfigQuery>['data']>['config'];
+
+function useTextPreferenceDrafts(
+  config: LoadedConfig | undefined,
   patch: ReturnType<typeof usePatchGenerationConfigMutation>,
   setSaveFailed: (failed: boolean) => void
 ) {
@@ -53,10 +57,56 @@ function useInstructionsPreferenceDraft(
     normalize: (raw) => raw.trim(),
     onSave: (next) => savePreference({ pref_custom_instructions: next.length > 0 ? next : null }),
   });
-  return { savePreference, instructionsDraft };
+  const storyNameDraft = useDebouncedPreferenceDraft({
+    serverValue: config?.pref_story_name ?? '',
+    enabled: Boolean(config),
+    normalize: cleanStoryName,
+    normalizeDisplayOnBlur: true,
+    onSave: (next) => savePreference({ pref_story_name: next.length > 0 ? next : null }),
+  });
+  return { savePreference, instructionsDraft, storyNameDraft };
 }
 
-function useReplyPreferenceState() {
+function useCoalescedPreferenceControls(
+  config: LoadedConfig | undefined,
+  savePreference: (request: PatchGenerationConfigRequest) => Promise<boolean>
+) {
+  const wordCount = useCoalescedKeyedSave<'wordCount', string>({
+    onSave: (_key, id) => savePreference({ pref_word_count: id }),
+  });
+  const driveMode = useCoalescedKeyedSave<'driveMode', string>({
+    onSave: (_key, id) => savePreference({ pref_drive_mode: id }),
+  });
+  const styles = useCoalescedKeyedSave<string, boolean>({
+    onSave: (id, enabled) => savePreference({ pref_reply_styles: { [id]: enabled } }),
+  });
+  const slots = useCoalescedKeyedSave<SlotKey, boolean>({
+    onSave: (key, next) => {
+      const preference = key === 'memory' ? 'pref_show_memory' : 'pref_show_options';
+      return savePreference({ [preference]: next });
+    },
+  });
+
+  const toggleReplyStyle = (id: string) => {
+    if (!config) return;
+    const current = styles.hasOptimistic(id)
+      ? styles.optimistic[id] === true
+      : config.pref_reply_styles?.[id] === true;
+    styles.save(id, !current);
+  };
+
+  const toggleSlot = (slot: (typeof SLOT_CONFIG)[number]) => {
+    if (!config) return;
+    const current = slots.hasOptimistic(slot.key)
+      ? Boolean(slots.optimistic[slot.key])
+      : isInstructionSlotEnabled(config[slot.preference]);
+    slots.save(slot.key, !current);
+  };
+
+  return { wordCount, driveMode, styles, slots, toggleReplyStyle, toggleSlot };
+}
+
+export function useChatReplyPreferences() {
   const [open, setOpen] = useState(false);
   const enrichReady = useChatEnrichReady();
   const query = useGenerationConfigQuery(enrichReady || open);
@@ -73,30 +123,23 @@ function useReplyPreferenceState() {
     .sort((a, b) => a.sort_order - b.sort_order);
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const [guideVisible, setGuideVisible] = useState(false);
-  const [pendingWordCount, setPendingWordCount] = useState<string | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
-  const [pendingSlotValues, setPendingSlotValues] = useState<PendingSlotValues>({});
-  const [pendingStyleValues, setPendingStyleValues] = useState<Record<string, boolean>>({});
-  const [failedStyleValues, setFailedStyleValues] = useState<Record<string, boolean>>({});
-  const [pendingDriveMode, setPendingDriveMode] = useState<string | null>(null);
-  const [driveModeFailed, setDriveModeFailed] = useState(false);
   const styleDescriptionId = useId();
-  const { savePreference, instructionsDraft } = useInstructionsPreferenceDraft(
+
+  const { savePreference, instructionsDraft, storyNameDraft } = useTextPreferenceDrafts(
     config,
     patch,
     setSaveFailed
   );
+  const controls = useCoalescedPreferenceControls(config, savePreference);
+  const pendingWordCount = controls.wordCount.optimistic.wordCount ?? null;
+  const pendingDriveMode = controls.driveMode.optimistic.driveMode ?? null;
   const activeWordCount =
     pendingWordCount ??
     (lengthOptions.some((tier) => tier.id === config?.pref_word_count)
       ? config?.pref_word_count
       : wordCountTiers?.default_tier_id);
-  const saving =
-    patch.isPending ||
-    pendingWordCount !== null ||
-    pendingDriveMode !== null ||
-    Object.keys(pendingSlotValues).length > 0 ||
-    Object.keys(pendingStyleValues).length > 0;
+
   const pointerStartY = useRef<number | null>(null);
   const suppressClick = useRef(false);
   const guideClaimed = useRef(false);
@@ -106,11 +149,9 @@ function useReplyPreferenceState() {
     guideClaimed.current = true;
     const firstVisit = claimReplyPreferenceGuide();
     setGuideVisible(firstVisit);
-    // 领引导的结果顺带区分新旧设备：只有新设备前两次打开「自定义」时自动展开回复风格说明
     initReplyStyleExplainAuto(firstVisit);
   }, []);
 
-  // 故事名字同步给 markdown 的 {{user}} 兜底替换；不让聊天正文组件依赖接口层。
   const applyStoryName = useUserProfileStore((s) => s.applyStoryName);
   const configLoaded = config !== undefined;
   const storyName = config?.pref_story_name;
@@ -119,18 +160,29 @@ function useReplyPreferenceState() {
   }, [applyStoryName, configLoaded, storyName]);
 
   const changeOpen = (next: boolean) => {
-    if (!next) void instructionsDraft.flush();
+    if (!next) {
+      void instructionsDraft.flush();
+      void storyNameDraft.flush();
+    }
     setOpen(next);
     if (next) setGuideVisible(false);
   };
-  // 内容已滚到顶时继续下拉，整个回复偏好收起。
   usePullDownToClose(scroller, () => changeOpen(false));
+
+  const changeWordCount = (id: string) => {
+    if (!config || id === activeWordCount) return;
+    controls.wordCount.save('wordCount', id);
+  };
+
+  const changeDriveMode = (id: string) => {
+    const current = pendingDriveMode ?? config?.pref_drive_mode ?? driveModes?.default_mode_id;
+    if (!config || id === current) return;
+    controls.driveMode.save('driveMode', id);
+  };
 
   return {
     open,
     query,
-    patch,
-    savePreference,
     config,
     styleOptions,
     driveModes,
@@ -140,106 +192,24 @@ function useReplyPreferenceState() {
     setScroller,
     guideVisible,
     instructionsDraft,
+    storyNameDraft,
     pendingWordCount,
-    setPendingWordCount,
     saveFailed,
-    setSaveFailed,
-    pendingSlotValues,
-    setPendingSlotValues,
-    pendingStyleValues,
-    setPendingStyleValues,
-    failedStyleValues,
-    setFailedStyleValues,
+    pendingSlotValues: controls.slots.optimistic,
+    pendingStyleValues: controls.styles.optimistic as Record<string, boolean>,
+    pendingStyleRequests: controls.styles.pending as Record<string, boolean>,
+    failedStyleValues: controls.styles.failed as Record<string, boolean>,
     pendingDriveMode,
-    setPendingDriveMode,
-    driveModeFailed,
-    setDriveModeFailed,
+    driveModeFailed: Boolean(controls.driveMode.failed.driveMode),
     styleDescriptionId,
     activeWordCount,
-    saving,
     pointerStartY,
     suppressClick,
     changeOpen,
+    changeWordCount,
+    changeDriveMode,
+    saveInstructions: () => void instructionsDraft.flush(),
+    toggleReplyStyle: controls.toggleReplyStyle,
+    toggleSlot: controls.toggleSlot,
   };
-}
-function useReplyPreferenceWrites(state: ReturnType<typeof useReplyPreferenceState>) {
-  const {
-    config,
-    savePreference,
-    instructionsDraft,
-    pendingWordCount,
-    setPendingWordCount,
-    activeWordCount,
-    pendingDriveMode,
-    setPendingDriveMode,
-    setDriveModeFailed,
-    pendingSlotValues,
-    setPendingSlotValues,
-    pendingStyleValues,
-    setPendingStyleValues,
-    setFailedStyleValues,
-  } = state;
-
-  const changeWordCount = (id: string) => {
-    if (!config || pendingWordCount !== null || id === activeWordCount) return;
-    setPendingWordCount(id);
-    void savePreference({ pref_word_count: id }).finally(() => setPendingWordCount(null));
-  };
-
-  const changeDriveMode = (id: string) => {
-    if (!config || pendingDriveMode !== null || id === config.pref_drive_mode) return;
-    setPendingDriveMode(id);
-    setDriveModeFailed(false);
-    void savePreference({ pref_drive_mode: id })
-      .then((saved) => setDriveModeFailed(!saved))
-      .finally(() => setPendingDriveMode(null));
-  };
-
-  const saveInstructions = () => {
-    void instructionsDraft.flush();
-  };
-
-  const toggleReplyStyle = (id: string) => {
-    if (!config || Object.prototype.hasOwnProperty.call(pendingStyleValues, id)) return;
-    const next = config.pref_reply_styles?.[id] !== true;
-    setPendingStyleValues((current) => ({ ...current, [id]: next }));
-    setFailedStyleValues((current) => ({ ...current, [id]: false }));
-    void savePreference({ pref_reply_styles: { [id]: next } })
-      .then((saved) => {
-        if (!saved) setFailedStyleValues((current) => ({ ...current, [id]: true }));
-      })
-      .finally(() => {
-        setPendingStyleValues((current) => {
-          if (current[id] !== next) return current;
-          const { [id]: _completed, ...remaining } = current;
-          return remaining;
-        });
-      });
-  };
-
-  const toggleSlot = (slot: (typeof SLOT_CONFIG)[number]) => {
-    if (!config || Object.prototype.hasOwnProperty.call(pendingSlotValues, slot.key)) return;
-
-    const enabled =
-      pendingSlotValues[slot.key] ?? isInstructionSlotEnabled(config[slot.preference]);
-    const next = !enabled;
-    setPendingSlotValues((current) => ({ ...current, [slot.key]: next }));
-
-    // 每次请求独立清理，避免连续修改不同偏好时后一次调用替换前一次回调。
-    void savePreference({ [slot.preference]: next }).finally(() => {
-      setPendingSlotValues((current) => {
-        if (current[slot.key] !== next) return current;
-        const { [slot.key]: _completed, ...remaining } = current;
-        return remaining;
-      });
-    });
-  };
-
-  return { changeWordCount, changeDriveMode, saveInstructions, toggleReplyStyle, toggleSlot };
-}
-export function useChatReplyPreferences() {
-  const state = useReplyPreferenceState();
-  const writes = useReplyPreferenceWrites(state);
-  const { patch: _patch, savePreference: _savePreference, ...view } = state;
-  return { ...view, ...writes };
 }
