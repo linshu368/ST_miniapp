@@ -24,6 +24,7 @@ import {
 import { getMobilePerformancePolicy } from '@/lib/mobile-performance';
 import { createRequestId, timedFetch } from '@/lib/perf/request-timing';
 import { accountScope } from '@/lib/auth/session';
+import { isStandaloneSpaSurface } from '@/lib/policy/runtime-surface';
 
 import { API_URL, apiClient, type ApiRequestInit } from './client';
 import { useRefetchOnForeground } from './use-refetch-on-foreground';
@@ -38,11 +39,10 @@ async function fetchCharacters(
   // 大厅经 Vercel 同源代理，不走 apiClient；仍占 critical 槽，避免与直连 Railway 旁路齐射。
   const publicLatest = sort === 'latest' && !headOnly && !ids?.length;
   const query = `?sort=${sort}${headOnly ? `&limit=${LOBBY_ROTATION_HEAD_SIZE}` : ''}${ids?.length ? `&ids=${ids.join(',')}` : ''}`;
-  // Backend publishes the same public directory/cache headers; static Web has no Next proxy.
-  const endpoint =
-    process.env.NEXT_PUBLIC_APP_SURFACE === 'web'
-      ? `${API_URL}/api/characters${query}`
-      : `/api/lobby-characters${query}`;
+  // Backend publishes the same public directory/cache headers; static Web/Android has no Next proxy.
+  const endpoint = isStandaloneSpaSurface()
+    ? `${API_URL}/api/characters${query}`
+    : `/api/lobby-characters${query}`;
   const data = await timedFetch(
     endpoint,
     { ...(publicLatest ? {} : { cache: 'no-store' as const }), credentials: 'omit', signal },

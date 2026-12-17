@@ -56,7 +56,7 @@
 5. **可验证性**：`implement.md`/`task.md` 必须覆盖失败路径、consumer 校验、人工场景和可执行命令，而不只验证 happy path。
 6. **Android/iOS 性能与 P95**：在 `task.json.meta.mobile_performance` 声明受影响页面与接口，分别记录 Android、iOS 页面加载 P95 与接口 P95 的基线、目标、数据来源、观测窗口和发布后验证；无样本不得补零或推测，不适用要写具体理由。不强制运行固定样本的本地性能测试，具体任务写明的验收要求照做。
 7. **日志系统接入**：新增功能、功能修改及问题修复都要完成 `task.json.meta.logging_integration`：接入或复用位置、事件/operation、等级/结果、允许字段、链路关联、脱敏、失败路径、告警策略及验证。已有日志也要确认覆盖本次变化；只有纯文档、静态样式等不影响运行行为的任务可填带理由的 `not_applicable`。CI 校验本次变更触及的活动任务；字段与命令见 [日志接入规划规范](.trellis/spec/backend/app/logging-integration-planning.md)。
-8. **多端策略归属**：涉及页面、路由、TabBar、功能入口、认证或支付的用户可见功能，规划时先向用户确认是各端共有（`shared_all`）、各端差异化（`per_surface_diff`）还是单端独立（`single_surface`），以及非启用端表现与身份约束，写进 `task.json.meta.surface_policy`（`confirmed_with_user: true`）；纯后端/文档/工具任务可填带理由的 `not_applicable`。字段与新端接入清单见 [多端策略规划规范](.trellis/spec/guides/surface-policy-planning.md)。
+8. **多端策略归属**：涉及页面、路由、TabBar、功能入口、认证或支付的用户可见功能，规划时先向用户逐一确认 **Telegram、Web、Android 三端**是三端共有（`shared_all`）、各端差异化（`per_surface_diff`）还是单端独立（`single_surface`），以及非启用端表现与身份约束，写进 `task.json.meta.surface_policy`（`surfaces` 覆盖 `telegram` / `web` / `android` 且 `confirmed_with_user: true`）；纯后端/文档/工具任务可填带理由的 `not_applicable`。字段与新端接入清单见 [多端策略规划规范](.trellis/spec/guides/surface-policy-planning.md)。
 
 门禁 6–8 的声明缺失、为 `pending` 或不完整时，`task.py start` 必须阻断，旧任务重新启动同样适用。
 

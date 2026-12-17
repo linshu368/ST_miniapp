@@ -2,16 +2,11 @@
 
 import * as Sentry from '@sentry/nextjs';
 import { retrieveLaunchParams } from '@telegram-apps/sdk-react';
-import { parseClientSurface, type ClientSurface } from '@miniapp/shared';
+import type { ClientSurface } from '@miniapp/shared';
+import { detectRuntimeClientSurface } from '@/lib/policy/runtime-surface';
 
 function detectClientSurface(): ClientSurface {
-  const fromEnv = parseClientSurface(process.env.NEXT_PUBLIC_APP_SURFACE);
-  if (fromEnv) return fromEnv;
-  if (typeof document !== 'undefined') {
-    const fromDom = parseClientSurface(document.documentElement?.dataset?.surface);
-    if (fromDom) return fromDom;
-  }
-  return 'telegram';
+  return detectRuntimeClientSurface();
 }
 
 /**
@@ -126,6 +121,9 @@ export function initEnvTags(): void {
   Sentry.setTag('surface', surface);
   Sentry.setTag('client_surface', surface);
   Sentry.setTag('os', detectClientOs(tgPlatform));
+  if (surface === 'android' && process.env.NEXT_PUBLIC_APP_BUNDLE_VERSION) {
+    Sentry.setTag('ota_bundle_version', process.env.NEXT_PUBLIC_APP_BUNDLE_VERSION);
+  }
 
   if (typeof navigator === 'undefined') return;
   const nav = navigator as Navigator & { deviceMemory?: number };

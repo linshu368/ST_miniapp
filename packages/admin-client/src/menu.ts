@@ -58,6 +58,7 @@ const MENU_GROUP_HEADERS: ReadonlyArray<{ id: AdminMenuGroupId; label: string }>
   { id: 'monetization', label: '充值与会员' },
   { id: 'growth', label: '用户增长' },
   { id: 'image', label: '图片' },
+  { id: 'client_release', label: '客户端发布' },
 ];
 
 const DEDICATED_VIEW_LABELS: Record<AdminMenuViewId, string> = {

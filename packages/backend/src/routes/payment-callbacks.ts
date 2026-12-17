@@ -7,11 +7,14 @@ import { reconcileWithGateway } from '../features/payment/usecases/PaymentSettle
 import { handleEpayNotification } from '../features/payment/usecases/EpayNotification.js';
 import { recordPaymentOperationEvent } from '../features/payment/usecases/PaymentOperationEvents.js';
 import { clientFetch } from '../platform/observability/fetch.js';
-import { getProductAuthConfig } from '../platform/runtime-config.js';
+import { getAndroidPaymentConfig, getProductAuthConfig } from '../platform/runtime-config.js';
 import type { BridgeReturnContext } from './payment-bridge-page.js';
 import type { PaymentBridgePayload } from '../infrastructure/payment/payment-checkout-bridge.js';
 import {
+  androidReturnTargets,
   externalPaymentReturnUrl,
+  renderAndroidReturnPage,
+  renderAndroidWalletHandoffPage,
   renderTelegramLaunchPage,
   renderTelegramUnavailablePage,
   renderWalletHandoffPage,
@@ -30,6 +33,7 @@ export function registerPaymentCallbacks(
 ) {
   const { orders, gateway } = deps;
   registerWebReturnRoute(app, orders, gateway);
+  registerAndroidPaymentReturn(app, { orders, gateway });
   // provider GET callback; no user session, verified MD5 and order identity.
   app.get('/api/payment/notify/ttzf', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
@@ -201,6 +205,71 @@ function walletBrowser(userAgent: string): 'alipay' | 'wechat' | null {
   return null;
 }
 
+function registerAndroidPaymentReturn(
+  app: FastifyInstance,
+  { orders, gateway }: { orders: MiniappPaymentOrderRepository; gateway: EpayPaymentGateway }
+) {
+  // Android 侧载 APK 支付回跳页：尝试同步对账（失败不阻塞），随后唤回应用回到原页面。
+  app.get('/api/payment/return/android', async (request, reply) => {
+    const log = requestLogger(request.log, 'payment');
+    reply.header('Cache-Control', 'no-store');
+    reply.header('Referrer-Policy', 'no-referrer');
+    reply.header(
+      'Content-Security-Policy',
+      "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
+    );
+    const query = request.query as {
+      order_id?: unknown;
+      out_trade_no?: unknown;
+      external?: unknown;
+    };
+    const candidate = query.order_id ?? query.out_trade_no;
+    const safeOrderId =
+      typeof candidate === 'string' && isSafePaymentOrderId(candidate) ? candidate : null;
+    let paid = false;
+    if (safeOrderId && gateway.configured) {
+      try {
+        let order = await orders.findById(safeOrderId);
+        if (order) {
+          if (await reconcileWithGateway(order, gateway, orders, log, 'query', orders)) {
+            order = (await orders.findById(safeOrderId)) ?? order;
+          }
+          paid = order.status === 'completed';
+        }
+      } catch (error) {
+        log.sys.error(
+          { event: 'payment.return.android.query_failed', orderId: safeOrderId, err: error },
+          'Android 回跳查单失败'
+        );
+      }
+    }
+    const userAgent =
+      typeof request.headers['user-agent'] === 'string' ? request.headers['user-agent'] : '';
+    const wallet = walletBrowser(userAgent);
+    const isExternal = query.external === '1';
+    const outcome = safeOrderId ? 'succeeded' : 'rejected';
+    log.biz[safeOrderId ? 'info' : 'warn'](
+      { event: 'payment.return.android', outcome, orderId: safeOrderId },
+      'Android 支付回跳页访问'
+    );
+    const targets = androidReturnTargets(safeOrderId);
+    if (wallet && !isExternal) {
+      const baseReturnUrl =
+        getAndroidPaymentConfig()?.returnUrl ||
+        deriveAndroidReturnUrlFromNotify(config.payment.notifyUrl);
+      const externalUrl =
+        (baseReturnUrl ? externalPaymentReturnUrl(baseReturnUrl, safeOrderId) : null) ??
+        targets.deepLink;
+      return reply
+        .type('text/html; charset=utf-8')
+        .send(renderAndroidWalletHandoffPage({ externalUrl, wallet, paid }));
+    }
+    return reply
+      .type('text/html; charset=utf-8')
+      .send(renderAndroidReturnPage({ ...targets, paid }));
+  });
+}
+
 function isSafePaymentOrderId(value: string | undefined): value is string {
   return Boolean(value && value.length <= 200 && /^[A-Za-z0-9_-]+$/.test(value));
 }
@@ -253,6 +322,22 @@ export async function buildBridgeReturnContext(
   token: string
 ): Promise<BridgeReturnContext> {
   const statusUrl = `/api/payment/bridge/status?t=${encodeURIComponent(token)}`;
+  if (payload.returnSurface === 'android') {
+    const androidCfg = getAndroidPaymentConfig();
+    const fallbackBase =
+      androidCfg?.returnUrl || deriveAndroidReturnUrlFromNotify(config.payment.notifyUrl);
+    const fallbackUrl = fallbackBase
+      ? externalPaymentReturnUrl(fallbackBase, payload.orderId)
+      : null;
+    const targets = androidReturnTargets(payload.orderId, fallbackUrl);
+    return {
+      statusUrl,
+      returnUrl: targets.deepLink,
+      androidIntentUrl: targets.intentUrl,
+      returnLabel: '返回秘境 App',
+      returnSurface: 'android',
+    };
+  }
   if (payload.returnSurface === 'web') {
     const webAuth = getProductAuthConfig();
     if (webAuth.origins.includes(webAuth.webOrigin)) {
@@ -290,4 +375,9 @@ function deriveReturnUrlFromNotify(notifyUrl: string): string {
   } catch {
     return '';
   }
+}
+
+function deriveAndroidReturnUrlFromNotify(notifyUrl: string): string {
+  const base = deriveReturnUrlFromNotify(notifyUrl);
+  return base ? `${base}/android` : '';
 }

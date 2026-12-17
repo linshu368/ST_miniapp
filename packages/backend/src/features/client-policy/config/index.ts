@@ -5,6 +5,7 @@ import {
   BASE_TELEGRAM_IDENTITY_REQUIRED,
   type SurfacePolicyOverride,
 } from './base.js';
+import { androidSurfacePolicy } from './android.js';
 import { telegramSurfacePolicy } from './telegram.js';
 import { webSurfacePolicy } from './web.js';
 
@@ -12,6 +13,7 @@ import { webSurfacePolicy } from './web.js';
 export const SURFACE_POLICY_CONFIGS: Record<ClientSurface, SurfacePolicyOverride> = {
   telegram: telegramSurfacePolicy,
   web: webSurfacePolicy,
+  android: androidSurfacePolicy,
 };
 
 export function buildSurfaceBasePolicy(surface: ClientSurface): ClientPolicy {

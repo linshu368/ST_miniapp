@@ -42,3 +42,26 @@ export function webPaymentPreset(config: {
     return null;
   }
 }
+
+export function androidPaymentPreset(config: {
+  androidPaymentEnabled: boolean;
+  androidPaymentReturn: string;
+}) {
+  try {
+    const callback = new URL(config.androidPaymentReturn);
+    // 严格锁定 HTTPS 且路径精确为 /api/payment/return/android，防止配置误指向开放重定向。
+    if (
+      !config.androidPaymentEnabled ||
+      callback.protocol !== 'https:' ||
+      callback.username ||
+      callback.password ||
+      callback.search ||
+      callback.hash ||
+      callback.pathname !== '/api/payment/return/android'
+    )
+      return null;
+    return { returnUrl: callback.toString() };
+  } catch {
+    return null;
+  }
+}

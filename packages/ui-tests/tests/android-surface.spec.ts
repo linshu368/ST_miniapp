@@ -1,0 +1,193 @@
+import type { Page } from '@playwright/test';
+import { test, expect, expectMobileLayout } from './fixtures.js';
+
+/** 注入轻量 Capacitor Android 原生壳模拟对象，复验前端原生桥接、更新状态机与端策略消费。 */
+async function installMockAndroidCapacitor(page: Page, shellVersion = '1.0.0') {
+  await page.addInitScript((version: string) => {
+    const listeners = new Map<string, Set<(event: Record<string, unknown>) => void>>();
+    const calls = {
+      notifyAppReady: 0,
+      splashHidden: 0,
+      openedUrls: [] as string[],
+      exited: 0,
+    };
+
+    const emit = (name: string, payload: Record<string, unknown> = {}) => {
+      const set = listeners.get(name);
+      if (!set) return;
+      for (const fn of [...set]) fn(payload);
+    };
+
+    const cap = {
+      isNativePlatform: () => true,
+      getPlatform: () => 'android',
+      Plugins: {
+        App: {
+          getInfo: async () => ({ version, build: '1' }),
+          exitApp: async () => {
+            calls.exited += 1;
+          },
+          addListener: async (eventName: string, cb: (event: Record<string, unknown>) => void) => {
+            if (!listeners.has(eventName)) listeners.set(eventName, new Set());
+            listeners.get(eventName)!.add(cb);
+            return {
+              remove: async () => {
+                listeners.get(eventName)?.delete(cb);
+              },
+            };
+          },
+        },
+        Browser: {
+          open: async ({ url }: { url: string }) => {
+            calls.openedUrls.push(url);
+          },
+        },
+        SplashScreen: {
+          hide: async () => {
+            calls.splashHidden += 1;
+          },
+        },
+        CapacitorUpdater: {
+          notifyAppReady: async () => {
+            calls.notifyAppReady += 1;
+          },
+          current: async () => ({ bundle: { id: 'builtin', version: 'builtin' }, native: version }),
+          addListener: async () => ({ remove: async () => undefined }),
+        },
+      },
+    };
+
+    (window as unknown as Record<string, unknown>).Capacitor = cap;
+    (window as unknown as Record<string, unknown>).__androidMock = { calls, emit };
+  }, shellVersion);
+}
+
+test('@web-auth @android-surface Android 壳宿主识别、策略消费、游客入口与更新接口异常静默降级', async ({
+  page,
+  preview,
+}) => {
+  await installMockAndroidCapacitor(page, '1.0.0');
+  await preview.scenario('android-update-error');
+
+  const policyResponsePromise = page.waitForResponse(
+    (res) => new URL(res.url()).pathname === '/api/client-policy'
+  );
+  const updateResponsePromise = page.waitForResponse(
+    (res) => new URL(res.url()).pathname === '/api/client-update/android'
+  );
+  await page.goto('/characters');
+
+  await expect(page.locator('html')).toHaveAttribute('data-surface', 'android');
+  const nav = page.getByRole('navigation', { name: '主导航' });
+  await expect(nav.getByRole('link')).toHaveCount(5);
+  await expect(
+    page.getByRole('button', { name: '查看 林间旅人 的详情', exact: true })
+  ).toBeVisible();
+  await expectMobileLayout(page);
+
+  // 验证策略请求带 surface=android 与 X-Client-Surface: android；更新接口 500 时静默降级不阻塞业务。
+  const policyResponse = await policyResponsePromise;
+  expect(new URL(policyResponse.url()).searchParams.get('surface')).toBe('android');
+  expect(policyResponse.request().headers()['x-client-surface']).toBe('android');
+
+  const updateResponse = await updateResponsePromise;
+  expect(updateResponse.status()).toBe(500);
+  expect(updateResponse.request().headers()['x-client-surface']).toBe('android');
+  await expect(page.getByRole('dialog', { name: /升级|新版本|更新/ })).toHaveCount(0);
+
+  const mockCalls = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __androidMock: { calls: { notifyAppReady: number; splashHidden: number } };
+        }
+      ).__androidMock.calls
+  );
+  expect(mockCalls.notifyAppReady).toBeGreaterThanOrEqual(1);
+  expect(mockCalls.splashHidden).toBeGreaterThanOrEqual(1);
+
+  await page.getByRole('button', { name: '查看 林间旅人 的详情', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '开始对话', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: '注册后就能开始聊天' });
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole('button', { name: '先以游客身份聊聊' })).toBeVisible();
+});
+
+test('@web-auth @android-surface 壳强制升级弹窗不可关闭，点击立即下载通过 Browser 打开 R2 链接', async ({
+  page,
+  preview,
+}) => {
+  await installMockAndroidCapacitor(page, '1.0.0');
+  await preview.scenario('android-shell-required');
+  await page.goto('/characters');
+
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: '需要升级客户端' })).toBeVisible({
+    timeout: 12_000,
+  });
+  await expect(dialog.getByText('请升级至最新版客户端以继续使用。')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: '稍后再说' })).toHaveCount(0);
+  await expectMobileLayout(page);
+
+  await dialog.getByRole('button', { name: '立即下载' }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window as unknown as { __androidMock: { calls: { openedUrls: string[] } } })
+            .__androidMock.calls.openedUrls
+      )
+    )
+    .toEqual(['https://dl.themijing.com/android/apk/prod/mijing-2.1.0.apk']);
+});
+
+test('@web-auth @android-surface 壳可选更新可关闭且 24h 内刷新不重复弹出，同时验证返回键与支付 Deep Link 回跳', async ({
+  page,
+  preview,
+}) => {
+  await installMockAndroidCapacitor(page, '1.0.0');
+  await preview.scenario('android-shell-optional');
+  await page.goto('/characters');
+
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: '发现新版本' })).toBeVisible({
+    timeout: 12_000,
+  });
+  await expect(dialog.getByText('优化启动速度与离线提示体验。')).toBeVisible();
+  await dialog.getByRole('button', { name: '稍后再说' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // 刷新后应命中 24h 冷却，更新接口再次返回后仍不重复弹出可选升级提示。
+  const reloadUpdatePromise = page.waitForResponse(
+    (res) => new URL(res.url()).pathname === '/api/client-update/android'
+  );
+  await page.reload();
+  await expect(
+    page.getByRole('button', { name: '查看 林间旅人 的详情', exact: true })
+  ).toBeVisible();
+  const reloadUpdate = await reloadUpdatePromise;
+  expect(reloadUpdate.status()).toBe(200);
+  await expect(page.getByRole('heading', { name: '发现新版本' })).toHaveCount(0);
+
+  // 根 Tab 按物理返回键弹出轻提示；再次触发退出。
+  await page.evaluate(() => {
+    (
+      window as unknown as {
+        __androidMock: { emit: (n: string, p?: Record<string, unknown>) => void };
+      }
+    ).__androidMock.emit('backButton');
+  });
+  await expect(page.getByText('再按一次退出秘境')).toBeVisible();
+
+  // 收到 mijing://payment-return?order_id=... Deep Link 后导航至订单页。
+  await page.evaluate(() => {
+    (
+      window as unknown as {
+        __androidMock: { emit: (n: string, p?: Record<string, unknown>) => void };
+      }
+    ).__androidMock.emit('appUrlOpen', {
+      url: 'mijing://payment-return?order_id=ord_preview_20261209',
+    });
+  });
+  await expect(page).toHaveURL(/\/profile\/recharge\/ord_preview_20261209\?payment=returned$/);
+});
