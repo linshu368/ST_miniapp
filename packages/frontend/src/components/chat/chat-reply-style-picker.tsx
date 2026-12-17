@@ -125,9 +125,9 @@ function StyleChips({
             role="switch"
             aria-checked={enabled}
             aria-busy={isPending(option.id)}
-            disabled={disabled || isPending(option.id)}
+            disabled={disabled}
             onClick={() => onToggle(option.id)}
-            className={cn(CHIP, 'gap-1 px-3 disabled:cursor-wait', enabled ? CHIP_ON : CHIP_OFF)}
+            className={cn(CHIP, 'gap-1 px-3', enabled ? CHIP_ON : CHIP_OFF)}
           >
             {enabled ? (
               <Check className="-ml-0.5 size-[13px]" strokeWidth={2.6} aria-hidden />
@@ -139,9 +139,9 @@ function StyleChips({
       {customStyles.map((style) => (
         <CustomChip
           key={style.id}
-          style={style}
+          style={{ ...style, enabled: custom.isEnabled(style) }}
           editing={custom.editing === style.id}
-          pending={Object.prototype.hasOwnProperty.call(custom.pendingToggles, style.id)}
+          pending={Boolean(custom.pendingToggles[style.id])}
           disabled={disabled}
           onToggle={() => custom.toggle(style)}
           onEdit={custom.readOnly ? null : () => onOpenEditor(style.id)}
@@ -197,9 +197,9 @@ function CustomChip({
         role="switch"
         aria-checked={style.enabled}
         aria-busy={pending}
-        disabled={disabled || pending}
+        disabled={disabled}
         onClick={onToggle}
-        className="inline-flex items-center gap-1 pl-3 pr-2 focus-visible:outline-none disabled:cursor-wait"
+        className="inline-flex items-center gap-1 pl-3 pr-2 focus-visible:outline-none"
       >
         {style.enabled ? (
           <Check className="-ml-0.5 size-[13px]" strokeWidth={2.6} aria-hidden />

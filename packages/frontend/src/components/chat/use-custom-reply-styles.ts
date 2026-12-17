@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { MAX_CUSTOM_REPLY_STYLES, type CustomReplyStyle } from '@miniapp/shared';
+import { useCoalescedKeyedSave } from '@/hooks/use-coalesced-preference-save';
 import { useGenerationConfigOverride } from '@/lib/api/generation-config';
 import {
   isCustomReplyStyleLimitError,
@@ -17,10 +18,6 @@ export interface CustomStyleDraft {
   name: string;
 }
 
-function hasOwn(record: Record<string, unknown>, key: string) {
-  return Object.prototype.hasOwnProperty.call(record, key);
-}
-
 /** 回复风格里「自己加的标签」：开关、加、改、删。数据都在 generation-config 缓存里。 */
 export function useCustomReplyStyles(styles: CustomReplyStyle[]) {
   const create = useCreateCustomReplyStyleMutation();
@@ -30,10 +27,18 @@ export function useCustomReplyStyles(styles: CustomReplyStyle[]) {
   const override = useGenerationConfigOverride();
   const [editing, setEditing] = useState<CustomStyleEditing>(null);
   const [editorError, setEditorError] = useState<string | null>(null);
-  const [pendingToggles, setPendingToggles] = useState<Record<string, boolean>>({});
-  const [failedToggles, setFailedToggles] = useState<Record<string, boolean>>({});
 
-  // 正在改的那个已经不在了（别的设备删掉）就收起编辑框
+  const toggleSaver = useCoalescedKeyedSave<string, boolean>({
+    onSave: async (id, enabled) => {
+      try {
+        await toggleMutation.mutateAsync({ id, request: { enabled } });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+  });
+
   const editingStyle =
     editing && editing !== 'new' ? (styles.find((style) => style.id === editing) ?? null) : null;
   const editorOpen = editing === 'new' || editingStyle !== null;
@@ -84,25 +89,16 @@ export function useCustomReplyStyles(styles: CustomReplyStyle[]) {
     }
   };
 
+  const isEnabled = (style: CustomReplyStyle): boolean =>
+    toggleSaver.hasOptimistic(style.id) ? Boolean(toggleSaver.optimistic[style.id]) : style.enabled;
+
   const toggle = (style: CustomReplyStyle) => {
-    if (hasOwn(pendingToggles, style.id)) return;
-    const next = !style.enabled;
+    const next = !isEnabled(style);
     if (override) {
       override.setCustomStyleEnabled(style.id, next);
       return;
     }
-    setPendingToggles((current) => ({ ...current, [style.id]: next }));
-    setFailedToggles((current) => ({ ...current, [style.id]: false }));
-    // 用 mutateAsync 各自等结果：mutate 的单次回调在连点不同标签时只有最后一次会触发
-    toggleMutation
-      .mutateAsync({ id: style.id, request: { enabled: next } })
-      .catch(() => setFailedToggles((current) => ({ ...current, [style.id]: true })))
-      .finally(() =>
-        setPendingToggles((current) => {
-          const { [style.id]: _done, ...rest } = current;
-          return rest;
-        })
-      );
+    toggleSaver.save(style.id, next);
   };
 
   return {
@@ -112,8 +108,9 @@ export function useCustomReplyStyles(styles: CustomReplyStyle[]) {
     editorPending,
     deletePending: remove.isPending,
     full,
-    pendingToggles,
-    failedToggles,
+    pendingToggles: toggleSaver.pending as Record<string, boolean>,
+    failedToggles: toggleSaver.failed as Record<string, boolean>,
+    isEnabled,
     openEditor,
     closeEditor,
     save,

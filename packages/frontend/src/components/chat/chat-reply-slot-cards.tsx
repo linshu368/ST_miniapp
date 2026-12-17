@@ -41,7 +41,7 @@ export function ChatReplySlotCards({
                   label={slot.label}
                   checked={enabled}
                   pending={pending}
-                  disabled={!config || pending}
+                  disabled={!config}
                   onClick={() => toggleSlot(slot)}
                 />
               </div>

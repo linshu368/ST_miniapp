@@ -152,7 +152,11 @@ function PreferenceContent({
       ) : null}
       <PreferenceInstructions model={model} />
       {narrativePersons && config ? (
-        <ChatNarrativePersonPicker persons={narrativePersons} config={config} />
+        <ChatNarrativePersonPicker
+          persons={narrativePersons}
+          config={config}
+          storyNameDraft={model.storyNameDraft}
+        />
       ) : null}
       <ChatReplySlotCards
         model={model}
@@ -184,17 +188,27 @@ function CreatorTestNote() {
 }
 
 function PreferenceStyles({ model }: ModelProps) {
-  const { styleOptions, pendingStyleValues, config, failedStyleValues, toggleReplyStyle } = model;
+  const {
+    styleOptions,
+    pendingStyleValues,
+    pendingStyleRequests,
+    config,
+    failedStyleValues,
+    toggleReplyStyle,
+  } = model;
   const customStyles = config?.custom_reply_styles ?? [];
   if (styleOptions.length === 0 && customStyles.length === 0) return null;
-  const isPending = (id: string) => Object.prototype.hasOwnProperty.call(pendingStyleValues, id);
+  const hasOptimistic = (id: string) =>
+    Object.prototype.hasOwnProperty.call(pendingStyleValues, id);
   return (
     <ChatReplyStylePicker
       options={styleOptions}
       isEnabled={(id) =>
-        isPending(id) ? pendingStyleValues[id] === true : config?.pref_reply_styles?.[id] === true
+        hasOptimistic(id)
+          ? pendingStyleValues[id] === true
+          : config?.pref_reply_styles?.[id] === true
       }
-      isPending={isPending}
+      isPending={(id) => Boolean(pendingStyleRequests[id])}
       failedIds={failedStyleValues}
       customStyles={customStyles}
       disabled={!config}
