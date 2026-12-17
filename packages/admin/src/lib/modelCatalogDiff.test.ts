@@ -49,3 +49,11 @@ it('describes operator fallback and wait policy changes in release history', () 
   expect(summary).toContain('兜底预留时间改为 2.5 秒');
   expect(summary).toContain('启动兜底阈值改为 3.5 秒');
 });
+
+it('说明哪个模型改成默认关深度思考', () => {
+  const before = structuredClone(configMetadata.llm_model_catalog.defaultValue) as ModelCatalog;
+  const after = structuredClone(before);
+  after.tiers[0]!.models[0]!.thinking_default_off = true;
+  expect(getModelCatalogChangeSummary(before, after)).toContain('深度思考默认改为关');
+  expect(getModelCatalogChangeSummary(after, before)).toContain('深度思考默认改为开');
+});
