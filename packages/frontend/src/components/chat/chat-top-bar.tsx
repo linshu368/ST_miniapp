@@ -2,10 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, ChevronLeft, PanelLeft, Scan } from 'lucide-react';
+import { ChevronDown, ChevronLeft, CircleHelp, PanelLeft, Scan } from 'lucide-react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 
-import { FavoriteButton } from '@/components/characters/favorite-button';
 import { growthPromptKeys } from '@/lib/api/growth-prompts';
 import { modelCatalogKeys, useModelCatalogQuery } from '@/lib/api/models';
 import { freeZoneBoundaryDelay, isFreeZoneOpen, selectedFreeZoneModel } from '@/lib/free-zone';
@@ -14,6 +13,7 @@ import { useHasGuestChat } from '@/lib/auth/session';
 import { useChatEnrichReady } from './chat-entry-readiness';
 import { cn } from '@/lib/utils';
 import { useChatPureModeStore } from '@/stores/chat-pure-mode-store';
+import { usePlayerAssistantStore } from '@/stores/player-assistant-store';
 
 import { ChatModelSwitcher } from './chat-model-switcher';
 
@@ -136,9 +136,10 @@ export function ChatTopBar({
             />
           </div>
 
-          <div className="flex shrink-0 items-center pr-1">
+          {/* 收藏在大厅、详情等处都能做，对话页顶栏不再放；剩下两个按钮贴近右缘，点击区仍是整颗按钮 */}
+          <div className="-mr-1.5 flex shrink-0 items-center">
+            <PlayerAssistantHeaderButton guestChat={guestChat} />
             <PureModeToggle />
-            <FavoriteButton characterId={characterId} variant="header" />
           </div>
         </div>
 
@@ -166,7 +167,24 @@ function headerClass(pure: boolean, hidden: boolean): string {
   );
 }
 
-/** 纯净模式开关：进和出都是这一个按钮，放在收藏左边。 */
+/** 聊天顶栏侧边的轻量 AI玩法助手入口：纯净模式随顶栏一并隐藏，不打扰正文阅读。 */
+function PlayerAssistantHeaderButton({ guestChat }: { guestChat: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        if (guestChat && !requireAccount('feature')) return;
+        usePlayerAssistantStore.getState().openDrawer();
+      }}
+      aria-label="AI玩法助手"
+      className="flex h-11 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:scale-95"
+    >
+      <CircleHelp className="size-[18px]" strokeWidth={2} aria-hidden />
+    </button>
+  );
+}
+
+/** 纯净模式开关：进和出都是这一个按钮，放在顶栏最右。 */
 function PureModeToggle() {
   const pure = useChatPureModeStore((state) => state.enabled);
   const setPure = useChatPureModeStore((state) => state.setEnabled);

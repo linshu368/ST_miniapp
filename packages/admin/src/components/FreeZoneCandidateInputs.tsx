@@ -28,6 +28,12 @@ export const ROUTE_HINT =
 export const TURN_LIMIT_HINT =
   '每人每天最多用几轮（北京时间 12 点清零，只数成功的，含重新生成）：空着用「用量上限」里的全局值。用满后发消息时自动换同系列、再换其他没用满的免费模型，都用满了换付费默认模型，并在那条回复下轻提示一句。改完保存并发布配置后生效。';
 
+export const NON_VIP_TURN_LIMIT_HINT =
+  '非会员（会员没生效：新人试用、进群福利、福利期进来的都算）每人每天最多几轮：空着和会员一样按「每天上限」。会员一律按「每天上限」。改完保存并发布配置后生效。';
+
+/** 非会员上限空着时输入框里的提示 */
+export const NON_VIP_TURN_LIMIT_PLACEHOLDER = '同每天上限';
+
 /** 单独上限空着时输入框里的提示 */
 export function turnLimitPlaceholder(defaultTurnLimit: number | null): string {
   return defaultTurnLimit === null ? '不限' : `全局${defaultTurnLimit}`;
@@ -135,6 +141,25 @@ export function FreeZoneTurnLimitInput(props: Props) {
       value={found.candidate.turns_per_24h ?? null}
       disabled={found.editing.disabled}
       onChange={(value) => found.patch({ turns_per_24h: value ?? null })}
+    />
+  );
+}
+
+export function FreeZoneNonVipTurnLimitInput(props: Props) {
+  const found = locate(props);
+  if (!found) return <NotInPool />;
+  return (
+    <InputNumber
+      size="small"
+      min={1}
+      max={5000}
+      precision={0}
+      style={{ width: 88 }}
+      placeholder={NON_VIP_TURN_LIMIT_PLACEHOLDER}
+      // 旧配置里没有这一项：空着 = 同每天上限
+      value={found.candidate.non_vip_turns_per_24h ?? null}
+      disabled={found.editing.disabled}
+      onChange={(value) => found.patch({ non_vip_turns_per_24h: value ?? null })}
     />
   );
 }

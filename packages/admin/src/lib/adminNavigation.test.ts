@@ -120,6 +120,10 @@ describe('admin navigation', () => {
 
   it('keeps independent top-level pages separate', () => {
     expect(resolveAdminMenuSelection('announcements')).toEqual({ view: 'announcements' });
+    expect(resolveAdminMenuSelection('character_elimination')).toEqual({
+      view: 'character_elimination',
+    });
+    expect(menuGroupKeyFor('character_elimination')).toBe('group:characters');
     expect(resolveAdminMenuSelection('releases')).toEqual({ view: 'releases' });
     expect(resolveAdminMenuSelection('text_postprocess')).toEqual({ view: 'text_postprocess' });
   });

@@ -360,25 +360,42 @@ describe('listSpending image ledger coverage', () => {
     const records = await new MiniappWalletRepository().listSpending(userId);
 
     expect(
-      records.map(({ id, charged_amount, created_at }) => ({ id, charged_amount, created_at }))
+      records.map(({ id, charged_amount, created_at, direction }) => ({
+        id,
+        charged_amount,
+        created_at,
+        direction,
+      }))
     ).toEqual([
+      {
+        id: 'reward:image_plaza_share_reward:share-reward',
+        charged_amount: 3,
+        created_at: '2026-10-23T12:04:00.000Z',
+        direction: 'credit',
+      },
       {
         id: 'plaza-attempt',
         charged_amount: 25.5,
         created_at: '2026-10-23T12:03:00.000Z',
+        direction: 'debit',
       },
       {
         id: 'voice',
         charged_amount: 5,
         created_at: '2026-10-23T12:02:00.000Z',
+        direction: 'debit',
       },
       {
         id: 'character-image',
         charged_amount: 10,
         created_at: '2026-10-23T12:01:00.000Z',
+        direction: 'debit',
       },
     ]);
     expect(records.filter((record) => record.model_display_name === '图片消费')).toHaveLength(2);
+    expect(records.filter((record) => record.model_display_name === '广场分享奖励')).toHaveLength(
+      1
+    );
     expect(
       records.every((record) => record.status === 'charged' && record.charged_amount > 0)
     ).toBe(true);
@@ -484,8 +501,198 @@ describe('listSpending image ledger coverage', () => {
       }),
     ]);
     expect(new Set(records.map((record) => record.id)).size).toBe(2);
-    // 语音、图片、视频、状态更新各一段，每段都带超时
-    expect(spendingDb.signals).toHaveLength(4);
+    // 语音、图片、视频、状态更新、奖励赠送、正向赠送调账各一段，每段都带超时
+    expect(spendingDb.signals).toHaveLength(6);
+  });
+
+  it('includes reward and gift ledger grants while excluding negative adjustments and internal merges', async () => {
+    const userId = '00000000-0000-4000-8000-000000000001';
+    spendingDb.ledger = [
+      {
+        id: 'bio-multi',
+        user_id: userId,
+        reference_type: 'bio_link_claim',
+        reference_id: 'claim-1',
+        entry_type: 'bio_link_reward',
+        amount: '90.0',
+        main_delta: '90.0',
+        bonus_delta: '0.0',
+        metadata: { days: 3, reward_dates: ['2026-12-12', '2026-12-13', '2026-12-14'] },
+        created_at: '2026-12-14T01:21:45Z',
+      },
+      {
+        id: 'bio-single',
+        user_id: userId,
+        reference_type: 'bio_link_claim',
+        reference_id: 'claim-0',
+        entry_type: 'bio_link_reward',
+        amount: '30.0',
+        main_delta: '30.0',
+        bonus_delta: '0.0',
+        metadata: { days: 1 },
+        created_at: '2026-12-13T08:21:54Z',
+      },
+      {
+        id: 'checkin-1',
+        user_id: userId,
+        reference_type: 'daily_checkin',
+        reference_id: 'checkin-ref-1',
+        entry_type: 'checkin_bonus',
+        amount: '150.0',
+        main_delta: '150.0',
+        bonus_delta: '0.0',
+        metadata: {},
+        created_at: '2026-12-13T01:00:00Z',
+      },
+      {
+        id: 'vip-1',
+        user_id: userId,
+        reference_type: 'payment_order',
+        reference_id: 'order-1',
+        entry_type: 'vip_bonus',
+        amount: '3000.0',
+        main_delta: '3000.0',
+        bonus_delta: '0.0',
+        metadata: {},
+        created_at: '2026-12-12T10:00:00Z',
+      },
+      {
+        id: 'outreach-1',
+        user_id: userId,
+        reference_type: 'outreach_grant',
+        reference_id: 'req-1',
+        entry_type: 'adjustment',
+        amount: '50.0',
+        main_delta: '50.0',
+        bonus_delta: '0.0',
+        metadata: {},
+        created_at: '2026-12-11T10:00:00Z',
+      },
+      {
+        id: 'signup-1',
+        user_id: userId,
+        reference_type: 'signup_bonus',
+        reference_id: userId,
+        entry_type: 'adjustment',
+        amount: '100.0',
+        main_delta: '100.0',
+        bonus_delta: '0.0',
+        metadata: {},
+        created_at: '2026-12-10T10:00:00Z',
+      },
+      // 以下不应展示为奖励赠送：负向调账、非赠送调账、内部合并、他人流水
+      {
+        id: 'neg-adj',
+        user_id: userId,
+        reference_type: 'outreach_grant',
+        reference_id: 'neg-1',
+        entry_type: 'adjustment',
+        amount: '-10.0',
+        main_delta: '-10.0',
+        bonus_delta: '0.0',
+        metadata: {},
+        created_at: '2026-12-14T02:00:00Z',
+      },
+      {
+        id: 'reconcile-adj',
+        user_id: userId,
+        reference_type: 'llm_reconcile',
+        reference_id: 'rec-1',
+        entry_type: 'adjustment',
+        amount: '10.0',
+        main_delta: '10.0',
+        bonus_delta: '0.0',
+        metadata: {},
+        created_at: '2026-12-14T02:05:00Z',
+      },
+      {
+        id: 'merge-1',
+        user_id: userId,
+        reference_type: 'bonus_merge',
+        reference_id: userId,
+        entry_type: 'bonus_merge',
+        amount: '200.0',
+        main_delta: '200.0',
+        bonus_delta: '-200.0',
+        metadata: {},
+        created_at: '2026-12-09T10:00:00Z',
+      },
+      {
+        id: 'other-user-bio',
+        user_id: 'another-user',
+        reference_type: 'bio_link_claim',
+        reference_id: 'claim-other',
+        entry_type: 'bio_link_reward',
+        amount: '90.0',
+        main_delta: '90.0',
+        bonus_delta: '0.0',
+        metadata: { days: 3 },
+        created_at: '2026-12-14T03:00:00Z',
+      },
+    ];
+
+    const records = await new MiniappWalletRepository().listSpending(userId);
+    expect(
+      records.map(
+        ({ id, model_display_name, charged_amount, status_label, direction, source_label }) => ({
+          id,
+          model_display_name,
+          charged_amount,
+          status_label,
+          direction,
+          source_label,
+        })
+      )
+    ).toEqual([
+      {
+        id: 'reward:bio_link_reward:bio-multi',
+        model_display_name: '简介挂链接奖励',
+        charged_amount: 90,
+        status_label: '已领取（3天）',
+        direction: 'credit',
+        source_label: '奖励赠送',
+      },
+      {
+        id: 'reward:bio_link_reward:bio-single',
+        model_display_name: '简介挂链接奖励',
+        charged_amount: 30,
+        status_label: '已领取',
+        direction: 'credit',
+        source_label: '奖励赠送',
+      },
+      {
+        id: 'reward:checkin_bonus:checkin-1',
+        model_display_name: '每日签到奖励',
+        charged_amount: 150,
+        status_label: '已到账',
+        direction: 'credit',
+        source_label: '奖励赠送',
+      },
+      {
+        id: 'reward:vip_bonus:vip-1',
+        model_display_name: 'VIP 开通赠送',
+        charged_amount: 3000,
+        status_label: '已到账',
+        direction: 'credit',
+        source_label: '奖励赠送',
+      },
+      {
+        id: 'reward:adjustment:outreach-1',
+        model_display_name: '官方赠送',
+        charged_amount: 50,
+        status_label: '已到账',
+        direction: 'credit',
+        source_label: '奖励赠送',
+      },
+      {
+        id: 'reward:adjustment:signup-1',
+        model_display_name: '新人注册赠送',
+        charged_amount: 100,
+        status_label: '已到账',
+        direction: 'credit',
+        source_label: '奖励赠送',
+      },
+    ]);
   });
 
   it('lists status panel refresh charges with the bonus-first split', async () => {

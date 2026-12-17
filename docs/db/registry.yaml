@@ -588,14 +588,14 @@ tables:
     nature: M
     owner: backend/src/infrastructure/repositories/MiniappPaymentOrderRepository.ts（入账只走 PaymentSettlement.settlePaidOrder）
     status: active
-    note: 4a 起只留订单与履约事实：对账调度在 payment_reconcile_jobs；结账确认只记 ops.payment_events 的 checkout_confirmation 事件（原 3 列无读者，4a 收缩已删）
+    note: 4a 起只留订单与履约事实：对账调度在 payment_reconcile_jobs；结账确认只记 ops.payment_events。20261214_payment_order_creating_and_4h_reconcile.sql（本地候选，待 TEST/生产执行）新增 creating 状态与 merchant_pid 列：建单前预占单号写 creating，网关受理并写 provider_transaction_id 后推进 pending，避免网关 500/超时尝试污染 pending 口径；merchant_pid 用于按商户隔离对账与财务核数
 
   billing.payment_reconcile_jobs:
     nature: J
-    owner: rpc:billing.claim_payment_reconcile_jobs + billing.record_payment_reconcile_unpaid（PaymentReconciliation.ts 调用）
+    owner: rpc:billing.claim_payment_reconcile_jobs + billing.record_payment_reconcile_unpaid + billing.enqueue_payment_reconcile_job（PaymentReconciliation.ts / RechargeUseCase.ts 调用）
     status: active
     reads: [ops.payment_events（20261119 停查策略迁移仅一次有界回填，非产品路径）]
-    note: 每张可对账订单一行；领取时清掉已入账/已终结/创建超过 8 小时的任务，30s·2^n 退避封顶 2 小时。到期后有效 unpaid 累计 3 次停查；unpaid_confirmations 与 last_unpaid_claim_at 按领取时间 CAS 去重，停查行保留至超龄/入账清理。20261119 migration 待执行，不代表线上已生效
+    note: 每张可对账订单一行；20261214_payment_order_creating_and_4h_reconcile.sql（本地候选，待 TEST/生产执行）调整为：仅 pending 受理单经触发器入队、超时未知 creating 经 enqueue_payment_reconcile_job 显式入队；对账窗口收紧至 4 小时并按 merchant_pid 过滤，超期无平台单号的孤儿 creating 自动收口为 failed；到期后有效 unpaid 累计 3 次停查不变
 
   billing.usage_charges:
     nature: M
@@ -636,13 +636,14 @@ tables:
       nature: M,
       owner: backend/src/infrastructure/repositories/MiniappWalletRepository.ts,
       status: active,
-      note: 余额是流水的投影；first_paid_at / last_paid_at / total_paid_amount 是同事务维护的 D 列,
+      note: 余额是流水的投影；first_paid_at / last_paid_at / total_paid_amount 是同事务维护的 D 列；creator_reward_credits 为 main_credits 中来自作者分成（creator_reward）且未消耗的内部水位（0 <= creator_reward_credits <= main_credits），任意消费与分成撤回优先划扣且不参与二次分成（20261216_creator_reward_no_secondary.sql，本地候选待远端执行）,
     }
   billing.wallet_ledger:
     {
       nature: M,
       owner: rpc:billing.grant_bonus_credits / apply_wallet_debit（entry_type 含 status_refresh：状态面板立即更新，经 charge_status_refresh；novel_unlock：小说单本解锁，经 charge_novel_unlock）,
       status: active,
+      note: creator_reward_delta 记录本笔流水对 user_wallets.creator_reward_credits 的有符号变动，供作者分成计提剔除及退款原路恢复（20261216_creator_reward_no_secondary.sql）,
       keys: { metadata: [存量冻结，不加新键] },
     }
   billing.wallet_refunds: { nature: M, owner: rpc:billing.refund_wallet_debit, status: active }
@@ -672,7 +673,12 @@ tables:
     status: active
     note: TG 简介挂链接每日奖励（2026-12-10，2026-12-11 改为星尘池 + 手动领取），一人一个北京日期一行；reward_ledger_id IS NULL 为池中未领，手动领取后合并一次入 wallet_ledger（entry_type=bio_link_reward）并回填 reward_ledger_id 与 claimed_at
   billing.character_creator_rewards:
-    { nature: M, owner: backend/src/features/creator, status: active }
+    {
+      nature: M,
+      owner: backend/src/features/creator,
+      status: active,
+      note: excluded_reward_credits 记录本轮玩家实扣 charged_amount 中因来自作者分成池而被剔除的星尘数，reward_amount 按 (charged_amount - excluded_reward_credits) × 0.4 四舍五入至 0.1 计提，全额分成池消费跳过不记行（20261216_creator_reward_no_secondary.sql）,
+    }
   billing.character_creator_reward_balances:
     { nature: M, owner: rpc:billing（作者奖励）, status: active }
 
@@ -907,13 +913,32 @@ tables:
     owner: rpc:analytics.refresh_chat_costs
     status: active
     retention_days: 180
-    note: 每次聊天调用（一条回复，chat_history_id 软引用 experience.chat_history）一行的业务成本 = 这一轮全部上游调用之和（首发含并发槽位、首字兜底、出字后重写，胜出与落败都算），拆成首发交付 / 首发落败与取消 / 兜底 / 重写，另记待补 / 补不到 / 估算。成本语义取自 analytics.llm_call_costs（美元），total 与 llm_turn_costs 逐轮一致。出字前被上游 4xx 拒绝的调用算成本已知 0（状态码取 ops.llm_calls.http_status）。cron chat_costs_recent_15m 刷 26 小时、chat_costs_week_daily 刷 8 天（20261127_chat_cost_rollups.sql），只授 service_role 与 first_token_metrics_reader；看板 st-chat-cost。platform（首发那一路的上游平台）由 20261127_chat_cost_platform.sql 加，付费同名模型（如 Surplus 与 OpenRouter 的 1017）按它分开。client_surface（每轮来源端，优先取首发调用，历史未采集行保留 NULL）由 20261207_chat_turn_costs_client_surface.sql 加。同日按上游模型的小时单价表 chat_model_prices_hourly 已删（20261127_chat_cost_drop_prices.sql，用户：只看业务调用维度）
+    note: 每次聊天调用（一条回复，chat_history_id 软引用 experience.chat_history）一行的业务成本 = 这一轮全部上游调用之和（首发含并发槽位、首字兜底、出字后重写，胜出与落败都算），拆成首发交付 / 首发落败与取消 / 兜底 / 重写，另记待补 / 补不到 / 估算。成本语义取自 analytics.llm_call_costs（美元），total 与 llm_turn_costs 逐轮一致。出字前被上游 4xx 拒绝的调用算成本已知 0（状态码取 ops.llm_calls.http_status）。cron chat_costs_recent_15m 刷 26 小时、chat_costs_week_daily 刷 8 天（20261127_chat_cost_rollups.sql），只授 service_role 与 first_token_metrics_reader；看板 st-chat-cost。platform（首发那一路的上游平台）由 20261127_chat_cost_platform.sql 加，付费同名模型（如 Surplus 与 OpenRouter 的 1017）按它分开。client_surface（每轮来源端，优先取首发调用，历史未采集行保留 NULL）由 20261207_chat_turn_costs_client_surface.sql 加。vip_active（这一轮发生时用户是不是有效会员，按 billing.vip_purchase_grants 履约区间并上 billing.vip_memberships 还原，找不到 chat_history 为 NULL）由 20261214_chat_turn_costs_vip_active.sql 加，看板按它把畅聊拆 VIP / 非VIP。同日按上游模型的小时单价表 chat_model_prices_hourly 已删（20261127_chat_cost_drop_prices.sql，用户：只看业务调用维度）
   analytics.bio_link_daily:
     nature: D
     owner: migration:20261211_bio_link_vault.sql（视图）
     status: active
     reads: [billing.bio_link_rewards, traffic.invite_relations, traffic.invite_reward_logs]
     note: Grafana 读：北京日 × 当日产出人数与星尘、新绑定人数、3 轮/首付奖励次数、送出畅聊天数、当日实际领取人数与星尘；只授 service_role 与 first_token_metrics_reader
+  analytics.payment_order_ops:
+    nature: D
+    owner: migration:20261214_analytics_payment_ops.sql（视图）
+    status: active
+    reads:
+      [
+        billing.payment_orders,
+        ops.payment_events,
+        app_core.users,
+        app_core.email_identities,
+        auth.users,
+      ]
+    note: Grafana 支付运维看板 st-payment-ops：每笔订单一行，含 origin_surface / tg_id / email、gateway_create_ms、pay_latency_ms；day_cn 为建单北京日。只授 service_role 与 first_token_metrics_reader；含联系方式字段，仅运维反馈用
+  analytics.payment_event_latency:
+    nature: D
+    owner: migration:20261214_analytics_payment_ops.sql（视图）
+    status: active
+    reads: [ops.payment_events, billing.payment_orders, app_core.users]
+    note: Grafana 支付运维：仅 duration_ms 非空的支付事件（建单网关/查单/对账），供耗时走势；只授 service_role 与 first_token_metrics_reader
   analytics.usage_time_buckets:
     nature: D
     owner: migration:20261203_usage_time.sql（视图）

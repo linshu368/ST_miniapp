@@ -63,14 +63,16 @@ export function ProfileServicesSection() {
         <div className="overflow-hidden rounded-[20px] bg-surface-2">
           <Link
             href="/profile/support"
-            aria-label={supportUnread.data?.has_unread ? '联系客服，有新回复' : '联系客服'}
+            aria-label={supportUnread.data?.has_unread ? '人工支持，有新回复' : '人工支持'}
             className="group relative flex min-h-[76px] items-center gap-3 px-4 py-2.5 transition-colors hover:bg-border/70 dark:hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:focus-visible:ring-[#d7b4bf]"
           >
             <SupportMascot />
             <span className="min-w-0 flex-1">
-              <span className="block text-[13px] font-medium">客服小助手</span>
+              <span className="block text-[13px] font-medium">人工支持</span>
               <span className="mt-1 block text-[11px] leading-5 text-muted-foreground dark:text-[#a89fa7]">
-                {supportUnread.data?.has_unread ? '有新回复，点这里查看' : '遇到问题，来找我聊聊'}
+                {supportUnread.data?.has_unread
+                  ? '有新回复，点这里查看'
+                  : '承接建议、优化方向与 Bug 解决；日常玩法疑惑请联系「AI玩法助手」'}
               </span>
             </span>
             {supportUnread.data?.has_unread ? (

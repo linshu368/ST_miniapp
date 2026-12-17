@@ -9,8 +9,8 @@ import {
 const Z_ONE_SIDED_90 = 1.2815515655446004;
 /** Prior pseudo-users for blending per-card talker composite variance with pooled platform variance */
 const TALKER_VARIANCE_PRIOR_USERS = 10;
-/** Conservative fallback talker composite variance (on 0-80 talker points scale) when cold */
-const DEFAULT_POOLED_TALKER_VAR = 1500;
+/** Conservative fallback talker composite variance (on bounded 0-90 talker points scale) when cold */
+const DEFAULT_POOLED_TALKER_VAR = 1100;
 
 export interface RawCardQualityV2Stats {
   characterId: string;
@@ -194,7 +194,7 @@ function resolvePooledTalkerVariance(rows: readonly RawCardQualityV2Stats[]): nu
         weightSum += row.talkN;
       }
     }
-    if (weightSum > 0 && weightedVarSum > 0) {
+    if (weightSum > 0 && weightedVarSum / weightSum >= 1) {
       return weightedVarSum / weightSum;
     }
   }
@@ -207,6 +207,7 @@ interface ScoringContext {
   pooledTalkVar: number;
   expSlope: number;
   roomSlope: number;
+  stage1TermMaxVar: number;
 }
 
 function scoreSingleCard(row: RawCardQualityV2Stats, ctx: ScoringContext): CardQualityV2Score {
@@ -251,7 +252,8 @@ function scoreSingleCard(row: RawCardQualityV2Stats, ctx: ScoringContext): CardQ
     (row.talkN * cardTalkerVariance(row) + TALKER_VARIANCE_PRIOR_USERS * pooledTalkVar) /
     (talkDenom * talkDenom);
   const stage1Var =
-    expSlope * expSlope * expPost.variance + roomSlope * roomSlope * roomPost.variance;
+    Math.min(ctx.stage1TermMaxVar, expSlope * expSlope * expPost.variance) +
+    Math.min(ctx.stage1TermMaxVar, roomSlope * roomSlope * roomPost.variance);
   const scoreSdRaw = Math.sqrt(Math.max(0.0001, talkVar + stage1Var));
   const scoreSd = roundTo(scoreSdRaw, 2);
 
@@ -301,6 +303,7 @@ export function computeQualityV2Scores(
     pooledTalkVar: resolvePooledTalkerVariance(rows),
     expSlope: stage1HalfPoints / (anchors.exposure_open.high - anchors.exposure_open.low),
     roomSlope: stage1HalfPoints / (anchors.room_open.high - anchors.room_open.low),
+    stage1TermMaxVar: 0.25 * stage1HalfPoints * stage1HalfPoints,
   };
   return rows.map((row) => scoreSingleCard(row, ctx));
 }

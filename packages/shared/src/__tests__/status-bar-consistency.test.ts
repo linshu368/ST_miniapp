@@ -4,12 +4,16 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  CREATOR_STATUS_BAR_PROMPT_MAX_CHARS,
+  CreatorStatusBarPromptSchema,
+  DEFAULT_CREATOR_STATUS_BAR_PROMPT,
   STATUS_BAR_EXAMPLES,
   STATUS_BAR_LIMITS,
   STATUS_BAR_SPEC,
   STATUS_BAR_STYLES,
   STATUS_EMPTY_VALUE,
   STATUS_FILL_BLANK,
+  STATUS_MAX_LINES,
   STATUS_SYSTEM_PROMPT,
   StatusBarTemplateDraftSchema,
   buildStatusPromptMessages,
@@ -314,6 +318,72 @@ describe('说明的填空模板与说明校验一致', () => {
       sections: [{ id: 's', title: '', repeat: null, items: [item] }],
     };
     expect(checkStatusBarTemplate(template).map((issue) => issue.code)).toContain('INIT_MISMATCH');
+  });
+
+  it('状态栏项目上限为 25、整套定义上限为 5000，且默认提示词契约合法', () => {
+    expect(STATUS_BAR_LIMITS.items).toBe(25);
+    expect(STATUS_BAR_LIMITS.definitionMaxChars).toBe(5000);
+    const makeItems = (n: number) =>
+      Array.from({ length: n }, (_, index) => ({
+        id: `i-${index + 1}`,
+        name: `项目${index + 1}`,
+        style: 'line' as const,
+        desc: '记录这一项此刻的状态变化，按剧情最新进展如实更新。',
+      }));
+    const atLimit: StatusBarTemplate = {
+      version: 1,
+      note: '',
+      sections: [{ id: 's-1', title: '总览', repeat: null, items: makeItems(25) }],
+    };
+    expect(StatusBarTemplateDraftSchema.safeParse(atLimit).success).toBe(true);
+    expect(checkStatusBarTemplate(atLimit)).toEqual([]);
+
+    const overLimit: StatusBarTemplate = {
+      version: 1,
+      note: '',
+      sections: [
+        { id: 's-1', title: '分区一', repeat: null, items: makeItems(13) },
+        {
+          id: 's-2',
+          title: '分区二',
+          repeat: null,
+          items: makeItems(13).map((item, idx) => ({
+            ...item,
+            id: `i-b-${idx + 1}`,
+            name: `附加${idx + 1}`,
+          })),
+        },
+      ],
+    };
+    expect(checkStatusBarTemplate(overLimit).map((issue) => issue.code)).toContain(
+      'TOO_MANY_ITEMS'
+    );
+    expect(CreatorStatusBarPromptSchema.parse(DEFAULT_CREATOR_STATUS_BAR_PROMPT)).toBe(
+      DEFAULT_CREATOR_STATUS_BAR_PROMPT
+    );
+    expect(DEFAULT_CREATOR_STATUS_BAR_PROMPT).toContain('最多 25 项');
+    expect(DEFAULT_CREATOR_STATUS_BAR_PROMPT).toContain('5000 字');
+    expect(DEFAULT_CREATOR_STATUS_BAR_PROMPT).toContain('5–12 项');
+    expect(
+      CreatorStatusBarPromptSchema.safeParse('a'.repeat(CREATOR_STATUS_BAR_PROMPT_MAX_CHARS + 1))
+        .success
+    ).toBe(false);
+    expect(STATUS_MAX_LINES).toBe(240);
+
+    // 25 项 × 含多人物重复组与清单（超过 160 行）在 240 行上限内完整解析不丢项
+    const multiGroupLines = ['[status]'];
+    for (const group of ['林晚', '苏棠', '沈清']) {
+      multiGroupLines.push(`【${group}】`);
+      for (let idx = 1; idx <= 20; idx += 1) {
+        multiGroupLines.push(`项目${idx}：状态正常\n- 线索A\n- 线索B`);
+      }
+    }
+    multiGroupLines.push('[/status]');
+    const parsedMulti = parseStatusBody(multiGroupLines.slice(1, -1).join('\n'));
+    expect(parsedMulti.format === 'v2' && parsedMulti.sections).toHaveLength(3);
+    if (parsedMulti.format === 'v2') {
+      expect(parsedMulti.sections[2]!.entries.length).toBe(60);
+    }
   });
 });
 

@@ -92,8 +92,8 @@ function catalog(base: GetModelCatalogData): GetModelCatalogData['catalog'] {
         color: '#818cf8',
         cost_hint: '标准模型，每轮对话固定消耗 33星尘',
         sort_order: 1,
-        locked: true,
-        requires_vip: true,
+        locked: false,
+        requires_vip: false,
         models: [
           {
             id: 'preview-standard',
@@ -109,8 +109,8 @@ function catalog(base: GetModelCatalogData): GetModelCatalogData['catalog'] {
         color: '#c084fc',
         cost_hint: '旗舰模型，每轮对话固定消耗 55星尘',
         sort_order: 2,
-        locked: true,
-        requires_vip: true,
+        locked: false,
+        requires_vip: false,
         models: [
           {
             id: 'preview-premium',

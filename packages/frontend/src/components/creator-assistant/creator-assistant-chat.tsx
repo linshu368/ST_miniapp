@@ -7,6 +7,8 @@ import { LoaderCircle, SendHorizontal, Square, Trash2 } from 'lucide-react';
 import { Converter } from 'showdown';
 import {
   CREATOR_ASSISTANT_DEFAULT_WELCOME,
+  CREATOR_ASSISTANT_MAX_HISTORY_MESSAGES,
+  CREATOR_ASSISTANT_MAX_MESSAGE_CHARS,
   type CreatorAssistantChatMessage,
   type CreatorAssistantPageContext,
 } from '@miniapp/shared';
@@ -306,9 +308,15 @@ function useAssistantChatSession(
 
     const userMsg: UiMessage = { id: `u-${Date.now()}`, role: 'user', content: question };
     const assistantId = `a-${Date.now() + 1}`;
-    const history: CreatorAssistantChatMessage[] = [...messages, userMsg]
-      .slice(-16)
-      .map((m) => ({ role: m.role, content: m.content }));
+    const rawHistory = [...messages, userMsg].slice(-CREATOR_ASSISTANT_MAX_HISTORY_MESSAGES);
+    const alignedHistory =
+      rawHistory.length > 1 && rawHistory[0]?.role === 'assistant'
+        ? rawHistory.slice(1)
+        : rawHistory;
+    const history: CreatorAssistantChatMessage[] = alignedHistory.map((m) => ({
+      role: m.role,
+      content: m.content.slice(0, CREATOR_ASSISTANT_MAX_MESSAGE_CHARS),
+    }));
 
     setMessages((prev) => [...prev, userMsg, { id: assistantId, role: 'assistant', content: '' }]);
     setStreaming(true);

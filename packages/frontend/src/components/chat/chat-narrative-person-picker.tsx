@@ -1,12 +1,14 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   STORY_NAME_MAX_LENGTH,
   type PublicNarrativePersons,
   type UserGenerationConfig,
 } from '@miniapp/shared';
 
+import { useCoalescedKeyedSave } from '@/hooks/use-coalesced-preference-save';
+import type { DebouncedPreferenceDraft } from '@/hooks/use-debounced-preference-draft';
 import { usePatchGenerationConfigMutation } from '@/lib/api/generation-config';
 import { getTelegramDefaultDisplayName } from '@/lib/telegram/user';
 import { cn } from '@/lib/utils';
@@ -14,52 +16,39 @@ import { cn } from '@/lib/utils';
 interface ChatNarrativePersonPickerProps {
   persons: PublicNarrativePersons;
   config: UserGenerationConfig;
-}
-
-/** 与服务端 normalizeStoryName 同口径：折叠空白、去首尾。 */
-function cleanName(value: string): string {
-  return value.replace(/\s+/g, ' ').trim();
+  storyNameDraft: DebouncedPreferenceDraft;
 }
 
 /**
  * 回复偏好里的「人称」与「名字」。人称可以都不选：再点一下已选中的那项即取消。
- * 名字全局生效，留空时故事里用 TG 名（占位里显示出来，用户知道现在被叫什么）。
+ * 名字草稿常驻在父层 hook 中，收起抽屉不丢失，留空时故事里用 TG 名。
  */
-export function ChatNarrativePersonPicker({ persons, config }: ChatNarrativePersonPickerProps) {
+export function ChatNarrativePersonPicker({
+  persons,
+  config,
+  storyNameDraft,
+}: ChatNarrativePersonPickerProps) {
   const patch = usePatchGenerationConfigMutation({ shouldOptimisticallyUpdate: () => true });
-  const [pendingId, setPendingId] = useState<string | null | undefined>(undefined);
-  const [failed, setFailed] = useState(false);
-  const [name, setName] = useState(config.pref_story_name ?? '');
-  const [nameDirty, setNameDirty] = useState(false);
   const telegramName = useMemo(() => getTelegramDefaultDisplayName(), []);
-  const activeId = pendingId !== undefined ? pendingId : (config.pref_narrative_person ?? null);
 
-  useEffect(() => {
-    if (!nameDirty) setName(config.pref_story_name ?? '');
-  }, [config.pref_story_name, nameDirty]);
+  const personSaver = useCoalescedKeyedSave<'person', string | null>({
+    onSave: async (_key, next) => {
+      try {
+        await patch.mutateAsync({ pref_narrative_person: next });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+  });
 
-  const save = async (request: Parameters<typeof patch.mutateAsync>[0]) => {
-    setFailed(false);
-    try {
-      await patch.mutateAsync(request);
-    } catch {
-      setFailed(true);
-    }
-  };
+  const activeId = personSaver.hasOptimistic('person')
+    ? (personSaver.optimistic.person ?? null)
+    : (config.pref_narrative_person ?? null);
 
   const choose = (id: string) => {
-    if (pendingId !== undefined) return;
     const next = activeId === id ? null : id;
-    setPendingId(next);
-    void save({ pref_narrative_person: next }).finally(() => setPendingId(undefined));
-  };
-
-  const commitName = () => {
-    const next = cleanName(name);
-    setNameDirty(false);
-    setName(next);
-    if (next === (config.pref_story_name ?? '')) return;
-    void save({ pref_story_name: next || null });
+    personSaver.save('person', next);
   };
 
   if (persons.options.length === 0) return null;
@@ -74,7 +63,7 @@ export function ChatNarrativePersonPicker({ persons, config }: ChatNarrativePers
           <PersonSeg
             options={persons.options}
             activeId={activeId}
-            pending={pendingId !== undefined}
+            pending={Boolean(personSaver.pending.person)}
             onChoose={choose}
           />
         </div>
@@ -87,19 +76,17 @@ export function ChatNarrativePersonPicker({ persons, config }: ChatNarrativePers
           </span>
           <input
             type="text"
-            value={name}
+            value={storyNameDraft.value}
             maxLength={STORY_NAME_MAX_LENGTH}
             placeholder={telegramName}
             aria-label="名字"
             enterKeyHint="done"
             autoComplete="off"
-            onChange={(event) => {
-              setNameDirty(true);
-              setName(event.target.value);
-            }}
-            onBlur={commitName}
+            onChange={(event) => storyNameDraft.onChange(event.target.value)}
+            onBlur={storyNameDraft.onBlur}
+            onCompositionStart={storyNameDraft.onCompositionStart}
+            onCompositionEnd={storyNameDraft.onCompositionEnd}
             onKeyDown={(event) => {
-              // 回车即完成：失焦触发保存，同时收起键盘。
               if (event.key === 'Enter') {
                 event.preventDefault();
                 event.currentTarget.blur();
@@ -109,7 +96,7 @@ export function ChatNarrativePersonPicker({ persons, config }: ChatNarrativePers
           />
         </label>
       </div>
-      {failed ? (
+      {personSaver.failed.person || storyNameDraft.failed ? (
         <p className="mt-1.5 text-[10px] text-destructive" role="alert">
           未保存，请重试
         </p>
@@ -118,7 +105,7 @@ export function ChatNarrativePersonPicker({ persons, config }: ChatNarrativePers
   );
 }
 
-/** 分段选择，可都不选；滑块用 transform 移动。 */
+/** 分段选择，可都不选；滑块用 transform 移动，点击即时切换不锁按钮。 */
 function PersonSeg({
   options,
   activeId,
@@ -131,7 +118,6 @@ function PersonSeg({
   onChoose: (id: string) => void;
 }) {
   const index = options.findIndex((option) => option.id === activeId);
-  // 都不选时滑块原地淡出；再选时从原处出发，不会先从第一项滑过来
   const [shownIndex, setShownIndex] = useState(Math.max(index, 0));
   if (index >= 0 && index !== shownIndex) setShownIndex(index);
   return (
@@ -156,10 +142,9 @@ function PersonSeg({
             type="button"
             aria-pressed={active}
             aria-busy={pending && active}
-            disabled={pending}
             onClick={() => onChoose(option.id)}
             className={cn(
-              'relative z-10 h-8 min-w-0 truncate rounded-lg px-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 disabled:cursor-wait',
+              'relative z-10 h-8 min-w-0 truncate rounded-lg px-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
               active ? 'font-semibold text-primary' : 'font-medium text-muted-foreground'
             )}
           >

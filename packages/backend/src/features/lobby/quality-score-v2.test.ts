@@ -43,7 +43,10 @@ function rawCard(
 }
 
 describe('quality-score-v2 primitives & contract', () => {
-  it('validates default quality_v2 config and resolves defaults when omitted', () => {
+  it('validates default quality_v2 config (10/65/25 retention-first weights) and resolves defaults when omitted', () => {
+    expect(CFG.attraction_weight).toBe(0.1);
+    expect(CFG.depth_weight).toBe(0.65);
+    expect(CFG.value_weight).toBe(0.25);
     expect(resolveQualityV2Config(DEFAULT_LOBBY_RANKING_PARAMS)).toEqual(CFG);
     const parsed = LobbyRankingParamsSchema.safeParse({
       ...DEFAULT_LOBBY_RANKING_PARAMS,
@@ -87,7 +90,7 @@ describe('quality-score-v2 primitives & contract', () => {
     }
   });
 
-  it('maps Beta posterior across frozen physical anchors and respects 20/55/25 stage weights', () => {
+  it('maps Beta posterior across frozen physical anchors and respects 10/65/25 retention-first stage weights', () => {
     const post = betaPosterior(10, 10, 0.5, 10);
     expect(post.mean).toBeCloseTo(0.75, 6);
     expect(anchorUnitScore(0.5, { low: 0.25, high: 0.75, prior_strength: 10 })).toBeCloseTo(0.5, 6);
@@ -152,6 +155,45 @@ describe('quality-score-v2 primitives & contract', () => {
     };
     const resValue = computeQualityV2Scores([strong, weak], valueOnly);
     expect(resValue[0]!.score).toBeCloseTo(resValue[0]!.valueScore, 2);
+
+    // Cover-carried low-retention card loses decisively to modest-cover high-retention card
+    const flashyHollow = rawCard({
+      characterId: 'flashy-hollow',
+      expN: 400,
+      expK: 48,
+      roomN: 50,
+      roomK: 46,
+      talkN: 30,
+      survive5K: 12,
+      deep20K: 2,
+      logDepthK: 9,
+      retN: 28,
+      retK: 1,
+      favK: 4,
+      stardustK: 10,
+    });
+    const modestSticky = rawCard({
+      characterId: 'modest-sticky',
+      expN: 400,
+      expK: 12,
+      roomN: 50,
+      roomK: 35,
+      talkN: 30,
+      survive5K: 26,
+      deep20K: 15,
+      logDepthK: 18,
+      retN: 28,
+      retK: 10,
+      favK: 4,
+      stardustK: 10,
+    });
+    const retentionCompare = computeQualityV2Scores([flashyHollow, modestSticky], CFG);
+    const hollowRes = retentionCompare.find((r) => r.characterId === 'flashy-hollow')!;
+    const stickyRes = retentionCompare.find((r) => r.characterId === 'modest-sticky')!;
+    expect(hollowRes.attractionScore).toBeGreaterThan(85);
+    expect(hollowRes.depthScore).toBeLessThan(25);
+    expect(stickyRes.depthScore).toBeGreaterThan(75);
+    expect(stickyRes.score - hollowRes.score).toBeGreaterThan(25);
   });
 
   it('protects niche high-depth cards (depthScore >= 60) from elimination and flags unattended cards separately', () => {

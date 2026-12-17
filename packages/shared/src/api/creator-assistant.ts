@@ -99,7 +99,7 @@ export const DEFAULT_CREATOR_ASSISTANT_PROMPT = `你是平台角色卡创作页�
 - [门面包装、开场白、标签与大文件导入](04-card-basics/index.md) — 7 项必填总表、15 万字上限、TXT/JSON 导入、官方与自定义标签
 - [封面形象（3:4 上传 / AI 生图）与高点击包装](04-card-basics/cover-and-packaging.md) — 20MB 上传要求、跳转生图工坊、描述包装例子
 - [免费 AI 润色实战攻略（开场白 / 背景）](04-card-basics/ai-polish-guide.md) — 0 星尘免费润色规则、15 万字内直接支持与喂创作种子技巧
-- [状态栏完全指南：结构规则与校验红线](05-status-bar/index.md) — 分区/12 项/3000 字上限、重复分区与常见报错速修
+- [状态栏完全指南：结构规则与校验红线](05-status-bar/index.md) — 分区/25 项/5000 字上限、重复分区与常见报错速修
 - [状态栏 10 种样式可视化图鉴与开局值写法](05-status-bar/styles-visual-guide.md) — 4 大类型 10 种样式渲染效果图 + 开局值正误对照
 - [4 大免费状态栏 AI 工具实操流](05-status-bar/ai-status-bar-workflow.md) — AI 生成/指令改整栏/帮写说明/补全说明 + 恢复上一版（10 版历史）
 - [7 大热门题材状态栏范例深度拆解](05-status-bar/templates-cookbook.md) — 前任重逢/恋爱/情欲升温/调教/后宫/偷情/女性向官方范例拆解
@@ -209,17 +209,25 @@ export const CreatorAssistantPageContextSchema = z
   .strict();
 export type CreatorAssistantPageContext = z.infer<typeof CreatorAssistantPageContextSchema>;
 
+/** 写卡助手滑动窗口：最多携带最近 20 轮问答（40 条消息：user + assistant 各 20 条）。 */
+export const CREATOR_ASSISTANT_MAX_HISTORY_ROUNDS = 20;
+export const CREATOR_ASSISTANT_MAX_HISTORY_MESSAGES = CREATOR_ASSISTANT_MAX_HISTORY_ROUNDS * 2;
+export const CREATOR_ASSISTANT_MAX_MESSAGE_CHARS = 8000;
+
 export const CreatorAssistantChatMessageSchema = z
   .object({
     role: z.enum(['user', 'assistant']),
-    content: z.string().trim().min(1).max(8000),
+    content: z.string().trim().min(1).max(CREATOR_ASSISTANT_MAX_MESSAGE_CHARS),
   })
   .strict();
 export type CreatorAssistantChatMessage = z.infer<typeof CreatorAssistantChatMessageSchema>;
 
 export const CreatorAssistantChatRequestSchema = z
   .object({
-    messages: z.array(CreatorAssistantChatMessageSchema).min(1).max(20),
+    messages: z
+      .array(CreatorAssistantChatMessageSchema)
+      .min(1)
+      .max(CREATOR_ASSISTANT_MAX_HISTORY_MESSAGES),
     pageContext: CreatorAssistantPageContextSchema.optional(),
   })
   .strict()

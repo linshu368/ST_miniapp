@@ -10,14 +10,16 @@ import { createRefusalDetector, runStreamPass, type RefusalRule } from '../strea
 import type { StreamEnd } from '../costs/call-ledger.js';
 
 /**
- * 首发多久没出正文就启动兜底。12-10 首发换 Surplus glm-5.3 后从 23 秒收到 8 秒：真实提示词本机实测出字
- * P50 3.7 秒、P90 6.2 秒，按 Surplus 侧一整天的首字节推算全天 P90 约 6.7 秒、P95 约 9 秒。
+ * 首发多久没出正文就启动兜底。12-10 首发换 Surplus glm-5.3 时从 23 秒收到 8 秒（当时出字 P90 约 6.2 秒）；
+ * 12-15 首发换 OpenRouter Grok 4.20（关思考），本机真实提示词 24 次出字 P50 1.3–2.0 秒、最慢 2.8 秒，时限没动。
  * 思考不算出字：它只单独展示给用户看（见 onThinking），不撤时限。
  */
 export const POLISH_PRIMARY_FIRST_TOKEN_MS = 8_000;
 /** 兜底从启动起多久没出字就放弃；首发的出字总时限 = 8 + 15 秒 */
 export const POLISH_FALLBACK_FIRST_TOKEN_MS = 15_000;
 export const POLISH_STALL_MS = 5_000;
+/** 拒答排障：日志里记正文开头多少字（用户 12-15 定）。只进后端日志，不进指标 */
+const REFUSAL_OPENING_CHARS = 60;
 /** 防止上游异常时无限写：远大于背景润色的正常篇幅 */
 const POLISH_OUTPUT_CAP_CHARS = 100_000;
 
@@ -52,6 +54,9 @@ export interface PolishAttemptReport {
   thinkingChars: number;
   end: PolishAttemptEnd | null;
   refused: boolean;
+  /** 拒答时命中的词池关键词，和当时已收到的正文开头（命中即掐断，常常不足 60 字）；用来分辨真拒答和误判 */
+  refusalKeyword: string | null;
+  refusalOpening: string | null;
   maxGapMs: number | null;
 }
 
@@ -106,6 +111,8 @@ function startAttempt(leg: PolishLeg, firstTokenMs: number, ctx: RaceContext): A
       thinkingChars: 0,
       end: null,
       refused: false,
+      refusalKeyword: null,
+      refusalOpening: null,
       maxGapMs: null,
     },
     abort,
@@ -129,6 +136,18 @@ function claim(attempt: Attempt, ctx: RaceContext): void {
   attempt.buffer = '';
 }
 
+function markRefused(attempt: Attempt, ctx: RaceContext): void {
+  const seen = attempt.buffer.toLowerCase();
+  attempt.report.refused = true;
+  attempt.report.refusalKeyword =
+    ctx.refusal?.keywords.find((word) => word && seen.includes(word.toLowerCase())) ?? null;
+  // 换行压成空格：safe-log 会丢掉带换行的字符串
+  attempt.report.refusalOpening = attempt.buffer
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, REFUSAL_OPENING_CHARS);
+}
+
 function onAttemptContent(attempt: Attempt, text: string, ctx: RaceContext) {
   if (attempt.report.refused || attempt.abort.signal.aborted) return;
   if (attempt.claimed) {
@@ -138,7 +157,7 @@ function onAttemptContent(attempt: Attempt, text: string, ctx: RaceContext) {
   attempt.buffer += text;
   const state = attempt.detector ? attempt.detector.push(text) : text.trim() ? 'clear' : 'checking';
   if (state === 'refused') {
-    attempt.report.refused = true;
+    markRefused(attempt, ctx);
     attempt.abort.abort();
   } else if (state === 'clear') claim(attempt, ctx);
 }
@@ -188,7 +207,7 @@ async function readAttempt(attempt: Attempt, ctx: RaceContext): Promise<StreamEn
   });
   attempt.report.maxGapMs = pass.maxGapMs;
   if (!attempt.claimed && !attempt.report.refused && attempt.detector?.settle() === 'refused')
-    attempt.report.refused = true;
+    markRefused(attempt, ctx);
   // 流正常结束时还没攒够检查字数：短内容也算出字
   if (
     !attempt.claimed &&
@@ -353,6 +372,10 @@ export function polishAttemptLogFields(
     fields[`${slot}MaxGapMs`] = report.maxGapMs;
     fields[`${slot}End`] = report.end;
     fields[`${slot}Refused`] = report.refused;
+    if (report.refused) {
+      fields[`${slot}RefusalKeyword`] = report.refusalKeyword;
+      fields[`${slot}RefusalOpening`] = report.refusalOpening;
+    }
   }
   return fields;
 }

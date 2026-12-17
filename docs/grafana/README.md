@@ -4,6 +4,31 @@
 
 运营入口是 `st-model-overview`（经营核心）；首字与兜底监控在 `st-engineering-roleplay`。`chat-first-token-manual` 只剩迁移指引，原 4 个"已合并"看板和 TextBot 系列已于 2026-11-04 删除。旧表和历史缓存保留，11个旧全历史cron退出。不要再整体启用旧缓存任务。
 
+## 支付｜失败 / pending 与建单耗时（2026-12-14）
+
+`st-payment-ops.json`（uid `st-payment-ops`，生产只读 PG `fg1oltvmm56v4b`）。读 `analytics.payment_order_ops` 与 `analytics.payment_event_latency`（迁移 `20261214_analytics_payment_ops.sql`）。
+
+**用途**：看每天支付提交、成功、正常失败、pending，并带注册来源端 / TG ID / 邮箱，方便分析和回访；同时看建单与支付相关耗时。
+
+**口径**
+
+- **提交次数**：按 `created_at` 落入时间窗的建单行数（每单一计，不把各终态再叠加）。
+- **支付成功订单数**：当前 `status = completed`。
+- **正常失败订单数**：当前 `status IN (failed, expired)`（含过期未付）。
+- **恒等式**：`支付成功 + 正常失败 + pending + creating = 提交次数`；无在途单时即 `成功 + 正常失败 = 提交`。
+- **pending**：按订单**当前** `status` 统计；按建单北京日分组时，历史日的 pending 会随完结变少。另有「当前 pending 存量」表不限时间窗。
+- **失败用户数**：`status IN (failed, expired)` 的 `count(distinct user_id)`。
+- **来源端**：`app_core.users.origin_surface`（注册来源，跨端登录不覆盖）。
+- **联系方式**：`tg_id`；邮箱经 `email_identities → auth.users.email`。仅运维反馈用，勿外传。
+- **建单耗时**：
+  - 本地预占单：`order_creation.duration_ms`（2026-12-14 起写入；历史为空）。
+  - 上游网关：`gateway_create_ms`（已有 `ops.payment_events.gateway_create`）。
+- **支付完成耗时**：`pay_latency_ms = paid_at − created_at`（仅 completed）。
+- **pending 滞留**：看板用 `now() − created_at`。
+- **查单/对账耗时**：`payment_event_latency` 中 `payment_query` / `fast_reconcile` / `expiry_reconcile`。
+
+**发布**：TEST → 生产执行迁移 → Grafana 导入本 JSON（数据源绑定现有生产只读 PG）。回滚：看板先下线，再 `DROP VIEW analytics.payment_order_ops, analytics.payment_event_latency`。
+
 ## 聊天｜01 成功率与首发失败（2026-11-24）· 聊天｜02 兜底成功率与失败原因（2026-11-26）
 
 `st-chat-success.json`（uid `st-chat-success`，Prometheus `grafanacloud-prom`）。按模型的视图（视图 1、视图 2/3、按小时总览、每模型小图）都按「栏目 · 平台 · 模型」分行，同一模型在付费和畅聊都在架时（如 Surplus deepseek-v4.1-flash-1017，2026-11-27 起）分两行；栏目值在查询里改名为 付费 / 畅聊，「模型」变量的取值带原始 lane 供小图选择器用。数据是后端每轮聊天结束时上报的 `st_chat_turns_total{platform, model, lane, outcome, primary_outcome, rescue}`，口径实现在 `packages/backend/src/features/generation/turn-outcome.ts`，不经 Supabase，没有 2026-11-24 发布前的历史。
@@ -16,6 +41,18 @@
 - 布局：大盘卡片与走势；视图 1 每个模型的用户失败率 + 救回表；视图 2（横条，`失败类型` 下拉）与视图 3（明细表，调用数 + 四类 + 总失败率）同一行。其下一行按小时看：首发失败率热力表（总览，平台 · 模型 × 小时），下面每个平台 · 模型一张小图（按「模型」变量重复，3 个一行）：每小时首发失败率按四类堆叠，柱高 = 当小时总失败率，红虚线 10%，纵轴固定 0–60% 便于横比（小图太矮时自动刻度会撑到 100%），悬停另显示总失败率和调用数。都跟随「失败类型」「栏目」；「模型」可多选，只决定出哪些小图。「模型」变量用 `query_result` + 正则取值，值是可直接拼进选择器的 `model="…",platform="…"`（依赖 Prometheus 返回标签按字母序），全部 = `platform=~".+"`。按小时的桶用 `offset -$__interval` 往后取，格子画在哪个整点就是那一小时的数，最右一格是当前未满的一小时。
 - 兜底模型（2026-11-26）：后端另报 `st_chat_fallbacks_total{platform, model, lane, kind, trigger, outcome, reason}`，platform/model 是**兜底那一路**（付费 lane=chat 走模型目录兜底，畅聊 lane=free*zone 走 `free_zone_config.fallback`）。只记兜底真正决定用户结果的调用：首字兜底（kind=first_token）只在首发没交付时记，兜底发出后首发先出字（没用上）不记；出字后重写（kind=rewrite）每次真正发出都记。trigger：首字兜底 primary_timeout / primary_error，重写 interrupted / refused。outcome 同四类 + success；reason：报错为 `http*<4xx 原码>`/`http_5xx`/`network`/`stream_error`（200 后流内报错）/ `content_filter`/`length`/`empty`/`delivery_failed`，中断为流结束方式（stalled / stream_error / disconnected / provider_error / length / output_cap），超时 `first_token_deadline`，拒答 `content_filter`/`refusal_words`，成功 `none`。兜底成功率 = success ÷ 全部记录。口径实现 `turn-outcome.ts`的`classifyFallbacks`，没有发版前的历史。不按在架名单过滤（兜底模型不在候选/目录名单里）。看板独立一页 `st-chat-fallback.json`（uid `st-chat-fallback`，「聊天｜02 兜底成功率与失败原因」，2026-11-26 从 01 拆出）：付费 / 畅聊 × 首字兜底 / 出字后重写 4 张成功率卡片（带次数）、兜底明细表（栏目 · 种类 · 启动原因 · 兜底模型：次数 / 成功率 / 失败次数）、付费与畅聊各一张失败原因表（种类 · 失败类型 · 原因：次数 / 占同种兜底比例）、近 1 小时滚动成功率走势。两页顶部互有跳转链接，本页标题改为「聊天｜01 成功率与首发失败」。
 
+## 创作｜润色成功率与失败原因（2026-12-15）
+
+`st-creator-polish.json`（uid `st-creator-polish`，文件夹「正文对话模型情况」）。后端指标 `st_creator_polish_turns_total{kind, platform, model, outcome, reason, rescue}`（每次润色一条，platform/model 是首发）与 `st_creator_polish_calls_total{kind, role, trigger, platform, model, outcome, reason}`（首发 / 兜底 / 重写每一路一条，platform/model 是这一路），实现在 `packages/backend/src/features/generation/tasks/creator-polish-outcome.ts`；前端部分读 Faro 已有的 `st_creator_polish_full`（Loki）。
+
+- 按模块分区：两个后端指标都带 `kind`（`opening` 开场白 / `background` 背景），前端记录带 `target`（2026-12-15 起放行，之前的分不开）。状态栏是 `kind=status_bar`。看板每个模块一组面板，不出合计。
+- 状态栏（建卡页）：实现在 `creator-status-bar-outcome.ts`，玩家工具箱与运营批量不计。不是流式，没有首字窗口：`role=primary`、`retry` 是同一个首发模型先后两次，`fallback` 是第三次换兜底，每次最多 120 秒；多一类失败 `invalid`（`not_json` 不是合法 JSON，`schema` 结构不符，`rules` 没通过状态栏规则校验）。首发成功率只算第 1 次。「实际看到的」读 `st_http_server_requests_total` 里 `/api/creator/status-bar/*` 的 4xx / 5xx。等待时长是 `st_creator_polish_duration{kind="status_bar"}`，每次调用的模型、结局与耗时在 Railway `creator_status_bar.ai.finished`。
+- 失败四类与对话同口径：报错（出字前失败）/ 中断（出字后没写完，含截断，`reason=length`）/ 拒答（词池命中或供应商内容过滤）/ 超时（首发 8 秒、兜底 15 秒没出字，或撞 180 秒总时限 `total_deadline`）。竞速前就失败（读预设、没配 key）只记 turns，`reason=setup_failed`。
+- 两个用户失败率并列：后端分不清用户停止和掉线，两种都不计，限流（4xx）也不经过润色，所以「模型原因」偏低；前端「实际看到的」=（error + timeout）÷ 非 aborted，包含全部，但有少量用户上报不到。
+- 起了兜底但首发先出字的，那次兜底不计。与对话不同：用户中途离开前首发已有结局的，首发那一条照记。
+- 拒答命中的词和正文开头（最多 60 字）只进 Railway 日志 `creator.polish.finished`（`primaryRefusalKeyword` / `primaryRefusalOpening`，兜底同名换前缀），不进指标。命中即掐断，所以开头常常不足 60 字。
+- 计数公式用 `increase(… anchored)` + 新序列首值，进程重启不会少算。走势是 24 小时滚动比例，润色每天只有一两百次，按小时看没有意义。
+
 ## 聊天｜03 每次调用成本（2026-11-27）
 
 `st-chat-cost.json`（uid `st-chat-cost`，生产只读 PG `fg1oltvmm56v4b`）。单位是**一次用户调用**（发一次消息或重新生成，即一条回复），不是一次模型调用。
@@ -26,6 +63,7 @@
 - **模型**按用户选的：付费是目录模型，畅聊是候选。
 - **平台**是这一轮首发那一路的上游平台（`analytics.chat_turn_costs.platform`，20261127_chat_cost_platform.sql 起），按模型的表和两张走势图都按「平台 · 模型」分开，付费同名模型（如 Surplus 与 OpenRouter 的 1017）不再混在一起；顶部原「平台」筛选实为付费 / 畅聊，已改名「栏目」。
 - 金额一律美元；人民币来源按固定汇率 1 美元 = 7.2 元，目前聊天没有人民币来源。
+- **畅聊·VIP / 非VIP**（2026-12-14 起，「调用次数」「总成本」两格）：按这一轮发生时用户是不是有效会员拆（`analytics.chat_turn_costs.vip_active`，20261214_chat_turn_costs_vip_active.sql），会员状态由 `billing.vip_purchase_grants` 履约区间并上 `billing.vip_memberships` 还原，回填了最近 30 天；找不到用户的极少数轮次算非VIP，两者相加等于畅聊。用来看非会员每日上限（畅聊候选的「非VIP每天上限」）的成本效果。
 
 **数据来源**
 

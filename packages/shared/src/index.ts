@@ -80,8 +80,10 @@ export * from './api/usage-time';
 export * from './api/creator-characters';
 export * from './api/creator-test-chat';
 export * from './api/creator-assistant.js';
+export * from './api/player-assistant.js';
 
 export * from './api/creator-tools.js';
+export * from './api/creator-polish-prompts.js';
 
 export * from './api/creator-analytics.js';
 

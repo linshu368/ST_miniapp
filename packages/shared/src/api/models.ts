@@ -144,7 +144,7 @@ export function roundHalfUpToInteger(value: number): number {
 }
 
 /**
- * 免费轮优先；自用（creator_self：作者本人 + 卡在大厅公开）与 VIP 取更优折扣，不叠加，也不改变 VIP 模型资格。
+ * 免费轮优先；自用（creator_self：作者本人 + 卡在大厅公开）与 VIP 取更优折扣，不叠加。
  * 省略折扣率时使用 0.95。不读取 runtime config，也不把 test 目录价写死。
  */
 export function quoteTextModelUsage(input: {

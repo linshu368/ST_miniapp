@@ -11,6 +11,7 @@ import type { CardScore } from './ranking-stats.js';
 import {
   createSeededRng,
   explorationPriorityWeight,
+  hasAcceptableMatureRetention,
   interleavePaced,
   isRisingDiscoveryCard,
   isStagnantColdCard,
@@ -167,7 +168,11 @@ export function buildRecommendedOrder<T extends { id: string; listedAtMs?: numbe
   const lowMature: T[] = [];
   for (const item of main.slice(safePrefix)) {
     const stat = scores.get(item.id);
-    if (!stat || ucbMatureQualityScore(stat, minSample) >= RELIABLE_SCORE) {
+    if (
+      !stat ||
+      (ucbMatureQualityScore(stat, minSample) >= RELIABLE_SCORE &&
+        hasAcceptableMatureRetention(stat))
+    ) {
       reliableRest.push(item);
     } else {
       lowMature.push(item);

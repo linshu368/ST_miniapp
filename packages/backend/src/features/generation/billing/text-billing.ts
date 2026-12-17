@@ -89,7 +89,7 @@ export function quoteAcceptedTextUsage(input: {
   };
 }
 
-/** 未知付费档按标准能力失败关闭：要 VIP，且只扣充值钱包。 */
+/** 未知付费档按标准能力失败关闭：只扣充值钱包。 */
 export function tierForTextQuote(modelTier: ModelCatalogTierKey | null): ModelCatalogTierKey {
   return modelTier ?? 'standard';
 }

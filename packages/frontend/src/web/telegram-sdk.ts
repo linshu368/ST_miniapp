@@ -11,6 +11,11 @@ export const miniApp = {
   setBottomBarColor: unavailable,
   close: unavailable,
 };
+export const viewport = {
+  mount: Object.assign(async () => {}, { isAvailable: () => false }),
+  bindCssVars: unavailable,
+  isCssVarsBound: () => false,
+};
 export const backButton = {
   mount: unavailable,
   show: unavailable,

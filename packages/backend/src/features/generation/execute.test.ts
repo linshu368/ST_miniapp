@@ -515,8 +515,14 @@ describe('execute（失败路径）', () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expect(savedHistory()).toHaveLength(0);
   });
-  it('标准或旗舰在 VIP 无效时不调用上游', async () => {
-    const fetchMock = stubUpstream(() => sseResponse([]));
+  it('非 VIP 用户余额充足时可直接使用标准或旗舰模型并按原价调用上游', async () => {
+    const fetchMock = stubUpstream(() =>
+      sseResponse([
+        DELTA('非VIP旗舰回复'),
+        `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] })}\n\n`,
+        'data: [DONE]\n\n',
+      ])
+    );
     const result = await execute(
       request({
         model: {
@@ -532,13 +538,9 @@ describe('execute（失败路径）', () => {
       fakeLogger()
     );
 
-    expect(result).toMatchObject({
-      status: 'upstream_error',
-      denial: 'vip_required',
-      chargeId: null,
-    });
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(savedHistory()).toHaveLength(0);
+    expect(result.status).toBe('success');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(savedHistory()[0]).toMatchObject({ assistant_reply: '非VIP旗舰回复' });
   });
 
   it('余额不足在发请求前收口，不碰上游也不落库', async () => {
@@ -2178,16 +2180,21 @@ describe('畅聊专用兜底（Surplus，不设折扣底线、按速度排、屏
     expect(primary.body.providers_blocked).toEqual(SURPLUS_ALWAYS_BLOCKED);
   });
 
-  it('候选设了优先供应商：只排序不限定，折扣底线仍在', async () => {
+  it('候选设了优先供应商：只排序不限定，折扣底线仍在；屏蔽渠道随首发带上', async () => {
     const calls = capture([() => reply('首发')]);
     const req = freeZoneRequest();
-    req.model.freeZone = { ...req.model.freeZone!, preferredProvider: 'deepseek' };
+    req.model.freeZone = {
+      ...req.model.freeZone!,
+      preferredProvider: 'deepseek',
+      blockedProviders: ['bad-seller'],
+    };
     const result = await execute(req, undefined, fakeLogger());
     expect(result.status).toBe('success');
     const [primary] = calls as [Call];
     expect(primary.headers['X-Min-Discount']).toBe('70');
     expect(primary.body.provider).toBeUndefined();
     expect(primary.body.provider_order).toEqual(['deepseek']);
+    expect(primary.body.providers_blocked).toEqual(['bad-seller', ...SURPLUS_ALWAYS_BLOCKED]);
   });
 
   it('first-token fallback goes to Surplus 1017 without the primary floor or provider', async () => {

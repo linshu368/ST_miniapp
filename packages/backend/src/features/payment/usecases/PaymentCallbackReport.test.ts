@@ -105,6 +105,7 @@ describe('buildPaymentCallbackReport', () => {
     const report = buildPaymentCallbackReport(
       [
         row({ settled_by: 'return' }),
+        row({ status: 'creating', paid_at: null, settled_by: null }),
         row({ status: 'pending', paid_at: null, settled_by: null }),
         row({ status: 'expired', paid_at: null, settled_by: null }),
       ],
@@ -114,7 +115,13 @@ describe('buildPaymentCallbackReport', () => {
     expect(report.createdOrders).toBe(3);
     expect(report.completedOrders).toBe(1);
     expect(report.completionRate).toBeCloseTo(1 / 3);
-    expect(report.statusCounts).toEqual({ pending: 1, completed: 1, expired: 1, failed: 0 });
+    expect(report.statusCounts).toEqual({
+      creating: 1,
+      pending: 1,
+      completed: 1,
+      expired: 1,
+      failed: 0,
+    });
     expect(report.sources.reduce((total, stat) => total + stat.orders, 0)).toBe(1);
   });
 

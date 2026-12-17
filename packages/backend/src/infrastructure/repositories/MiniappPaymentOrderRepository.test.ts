@@ -8,6 +8,7 @@ const { chain, results } = vi.hoisted(() => {
     'from',
     'update',
     'eq',
+    'neq',
     'in',
     'is',
     'select',
@@ -38,7 +39,31 @@ describe('payment order compare-and-set persistence', () => {
     ).toBe(true);
     expect(chain.update).toHaveBeenCalledWith({ provider_transaction_id: 'transaction' });
     expect(chain.is).toHaveBeenCalledWith('provider_transaction_id', null);
-    expect(chain.in).toHaveBeenCalledWith('status', ['pending', 'expired']);
+    expect(chain.in).toHaveBeenCalledWith('status', ['creating', 'pending', 'expired']);
+  });
+  it('promotes creating order to pending when accepting gateway order', async () => {
+    results.push({ data: { id: 'order' }, error: null });
+    expect(
+      await new MiniappPaymentOrderRepository().acceptGatewayOrder('order', 'transaction')
+    ).toBe(true);
+    expect(chain.update).toHaveBeenCalledWith({
+      status: 'pending',
+      provider_transaction_id: 'transaction',
+    });
+    expect(chain.eq).toHaveBeenCalledWith('status', 'creating');
+    expect(chain.is).toHaveBeenCalledWith('provider_transaction_id', null);
+  });
+  it('enqueues unknown-outcome creating orders explicitly through RPC', async () => {
+    results.push({ data: true, error: null });
+    expect(await new MiniappPaymentOrderRepository().enqueueReconciliation('EP1')).toBe(true);
+    expect(chain.rpc).toHaveBeenCalledWith('enqueue_payment_reconcile_job', {
+      p_order_id: 'EP1',
+    });
+  });
+  it('excludes internal creating rows when listing user orders without status filter', async () => {
+    results.push({ data: [], error: null });
+    await new MiniappPaymentOrderRepository().listByUser({ userId: 'u1', limit: 20 });
+    expect(chain.neq).toHaveBeenCalledWith('status', 'creating');
   });
   it.each([
     ['transaction', true],
@@ -56,7 +81,7 @@ describe('payment order compare-and-set persistence', () => {
   it('does not overwrite an early callback with a failed create response', async () => {
     results.push({ data: null, error: null });
     await new MiniappPaymentOrderRepository().markFailed('order');
-    expect(chain.eq).toHaveBeenCalledWith('status', 'pending');
+    expect(chain.in).toHaveBeenCalledWith('status', ['creating', 'pending']);
     expect(chain.is).toHaveBeenCalledWith('provider_transaction_id', null);
   });
   it('claims due reconcile jobs through the backoff RPC and returns the order rows', async () => {
@@ -66,8 +91,9 @@ describe('payment order compare-and-set persistence', () => {
       now: 'now',
       windowStart: 'since',
       limit: 30,
-      baseDelaySeconds: 30,
+      baseDelaySeconds: 60,
       maxDelaySeconds: 7200,
+      merchantPid: 'merch_1',
       signal,
     });
     expect(rows).toEqual([{ id: 'EP1' }]);
@@ -75,8 +101,9 @@ describe('payment order compare-and-set persistence', () => {
       p_now: 'now',
       p_window_start: 'since',
       p_limit: 30,
-      p_base_delay_seconds: 30,
+      p_base_delay_seconds: 60,
       p_max_delay_seconds: 7200,
+      p_merchant_pid: 'merch_1',
     });
     expect(chain.abortSignal).toHaveBeenCalledWith(signal);
   });

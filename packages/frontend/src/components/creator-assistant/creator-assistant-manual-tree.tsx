@@ -72,12 +72,14 @@ function ManualModuleItem({
 
 export function CreatorAssistantManualTree({
   tree,
+  fallbackTitle = '角色卡创作手册',
   loading,
   error,
   onRetry,
   onSelectDoc,
 }: {
   tree: CreatorAssistantManualTreeData | undefined;
+  fallbackTitle?: string;
   loading: boolean;
   error: boolean;
   onRetry: () => void;
@@ -100,7 +102,7 @@ export function CreatorAssistantManualTree({
           <BookOpen className="size-4 shrink-0 text-primary" aria-hidden />
           <div className="min-w-0">
             <div className="truncate text-[13px] font-semibold text-primary">
-              {tree?.title || '角色卡创作手册'}
+              {tree?.title || fallbackTitle}
             </div>
             <div className="text-[11px] text-muted-foreground">
               {tree ? `${tree.modules.length} 大模块 · 完整图文与范例` : '完整图文指南与范例'}
