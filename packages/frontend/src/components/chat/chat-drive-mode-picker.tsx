@@ -87,7 +87,6 @@ export function ChatDriveModePicker({
             count={count}
             active={index === selectedIndex}
             pending={mode.id === pendingId}
-            disabled={pendingId !== null}
             onClick={() => onChange(mode.id)}
           />
         ))}
@@ -118,7 +117,6 @@ function DriveStop({
   count,
   active,
   pending,
-  disabled,
   onClick,
 }: {
   label: string;
@@ -126,7 +124,6 @@ function DriveStop({
   count: number;
   active: boolean;
   pending: boolean;
-  disabled: boolean;
   onClick: () => void;
 }) {
   const color = modeColor(index, count);
@@ -136,9 +133,8 @@ function DriveStop({
       role="radio"
       aria-checked={active}
       aria-busy={pending}
-      disabled={disabled}
       onClick={onClick}
-      className="relative flex h-12 min-w-0 flex-col items-center gap-1.5 pt-[5px] focus-visible:outline-none disabled:cursor-wait [&:focus-visible>span]:ring-2 [&:focus-visible>span]:ring-primary/50"
+      className="relative flex h-12 min-w-0 flex-col items-center gap-1.5 pt-[5px] focus-visible:outline-none [&:focus-visible>span]:ring-2 [&:focus-visible>span]:ring-primary/50"
     >
       <i
         aria-hidden
