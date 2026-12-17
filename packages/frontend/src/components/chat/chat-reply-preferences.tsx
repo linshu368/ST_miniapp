@@ -203,17 +203,15 @@ function PreferenceStyles({ model }: ModelProps) {
   );
 }
 
-/** 文风偏好：便签样式，失焦保存。 */
+/** 文风偏好：便签样式，停笔防抖自动保存并在失焦/收起/发送前兜底提交。 */
 function PreferenceInstructions({ model }: ModelProps) {
-  const {
-    config,
-    instructions,
-    setInstructionsDirty,
-    setInstructions,
-    saveInstructions,
-    saving,
-    saveFailed,
-  } = model;
+  const { config, instructionsDraft, saveFailed } = model;
+  const failed = instructionsDraft.failed || saveFailed;
+  const status = instructionsDraft.saving
+    ? '保存中…'
+    : instructionsDraft.saved && !instructionsDraft.dirty
+      ? '已保存'
+      : null;
   return (
     <section aria-label="文风偏好" className="py-3 first:pt-1">
       <div className="mb-2 flex min-h-[22px] items-center gap-2">
@@ -229,26 +227,27 @@ function PreferenceInstructions({ model }: ModelProps) {
           aria-hidden
         />
         <textarea
-          value={instructions}
-          onChange={(event) => {
-            setInstructionsDirty(true);
-            setInstructions(event.target.value);
-          }}
-          onBlur={saveInstructions}
+          value={instructionsDraft.value}
+          onChange={(event) => instructionsDraft.onChange(event.target.value)}
+          onBlur={instructionsDraft.onBlur}
+          onCompositionStart={instructionsDraft.onCompositionStart}
+          onCompositionEnd={instructionsDraft.onCompositionEnd}
           maxLength={MAX_CUSTOM_INSTRUCTIONS}
-          disabled={!config || saving}
+          disabled={!config}
           aria-label="文风偏好"
           placeholder="例如：保持克制，少用修辞"
           rows={2}
           className="block w-full resize-none rounded-xl border border-transparent bg-foreground/[0.065] py-[9px] pl-8 pr-3 text-[13px] leading-5 text-foreground placeholder:text-muted-foreground focus-visible:border-primary/55 focus-visible:outline-none disabled:opacity-50"
         />
       </div>
-      {saveFailed ? (
+      {failed ? (
         <p className="mt-1.5 text-[10px] text-destructive" role="alert">
           保存失败，请重试
         </p>
-      ) : saving ? (
-        <p className="mt-1.5 text-right text-[10px] text-muted-foreground">保存中…</p>
+      ) : status ? (
+        <p className="mt-1.5 text-right text-[10px] text-muted-foreground" role="status">
+          {status}
+        </p>
       ) : null}
     </section>
   );

@@ -14,6 +14,7 @@ import {
   useCharacterMySettingsQuery,
   usePutCharacterMySettingsMutation,
 } from '@/lib/api/character-persona';
+import { useDebouncedPreferenceDraft } from '@/hooks/use-debounced-preference-draft';
 import { HelpButton } from '@/components/ui/help-button';
 import { cn } from '@/lib/utils';
 
@@ -318,30 +319,29 @@ function NotesField({
   failed: boolean;
   saved: boolean;
   onEdit: () => void;
-  onSave: (notes: string) => void;
+  onSave: (notes: string) => Promise<boolean>;
 }) {
-  const [notes, setNotes] = useState(serverNotes);
-  const [dirty, setDirty] = useState(false);
+  const draft = useDebouncedPreferenceDraft({
+    serverValue: serverNotes,
+    onSave,
+  });
 
-  useEffect(() => {
-    if (!dirty) setNotes(serverNotes);
-  }, [serverNotes, dirty]);
-
-  const status = saving ? '保存中…' : saved && !dirty ? '已保存' : null;
+  const isFailed = failed || draft.failed;
+  const isSaving = saving || draft.saving;
+  const isSaved = (saved || draft.saved) && !draft.dirty;
+  const status = isSaving ? '保存中…' : isSaved ? '已保存' : null;
 
   return (
     <>
       <textarea
-        value={notes}
+        value={draft.value}
         onChange={(event) => {
-          setDirty(true);
           onEdit();
-          setNotes(event.target.value);
+          draft.onChange(event.target.value);
         }}
-        onBlur={() => {
-          setDirty(false);
-          if (notes !== serverNotes) onSave(notes);
-        }}
+        onBlur={draft.onBlur}
+        onCompositionStart={draft.onCompositionStart}
+        onCompositionEnd={draft.onCompositionEnd}
         maxLength={CHARACTER_NOTES_MAX_LENGTH}
         placeholder={
           '这张卡里的其他人物或规则，可以写几个人\n林晚：TA 的前任，一喝醉就给你打电话\n苏棠：住对门，总穿着吊带裙来借东西'
@@ -353,13 +353,13 @@ function NotesField({
       <p
         className={cn(
           'mt-1.5 text-right text-[10px]',
-          failed ? 'text-destructive' : 'text-muted-foreground'
+          isFailed ? 'text-destructive' : 'text-muted-foreground'
         )}
-        role={failed ? 'alert' : 'status'}
+        role={isFailed ? 'alert' : 'status'}
       >
-        {failed
+        {isFailed
           ? '保存失败，请重试'
-          : `${status ? `${status} · ` : ''}${notes.length} / ${CHARACTER_NOTES_MAX_LENGTH}`}
+          : `${status ? `${status} · ` : ''}${draft.value.length} / ${CHARACTER_NOTES_MAX_LENGTH}`}
       </p>
     </>
   );
@@ -417,13 +417,15 @@ export function ChatCharacterModules({ characterId, onEditPersona }: ChatCharact
   const save = async (
     request: Parameters<typeof put.mutateAsync>[0],
     target: 'persona' | 'notes'
-  ) => {
+  ): Promise<boolean> => {
     setFailed(null);
     try {
       await put.mutateAsync(request);
       setSaved(true);
+      return true;
     } catch {
       setFailed(target);
+      return false;
     }
   };
 
@@ -467,7 +469,7 @@ export function ChatCharacterModules({ characterId, onEditPersona }: ChatCharact
           failed={failed === 'notes'}
           saved={saved}
           onEdit={() => setSaved(false)}
-          onSave={(notes) => void save({ notes }, 'notes')}
+          onSave={(notes) => save({ notes }, 'notes')}
         />
       </ModuleCard>
     </>

@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   STORY_NAME_MAX_LENGTH,
   type PublicNarrativePersons,
   type UserGenerationConfig,
 } from '@miniapp/shared';
 
+import { useDebouncedPreferenceDraft } from '@/hooks/use-debounced-preference-draft';
 import { usePatchGenerationConfigMutation } from '@/lib/api/generation-config';
 import { getTelegramDefaultDisplayName } from '@/lib/telegram/user';
 import { cn } from '@/lib/utils';
@@ -29,37 +30,32 @@ export function ChatNarrativePersonPicker({ persons, config }: ChatNarrativePers
   const patch = usePatchGenerationConfigMutation({ shouldOptimisticallyUpdate: () => true });
   const [pendingId, setPendingId] = useState<string | null | undefined>(undefined);
   const [failed, setFailed] = useState(false);
-  const [name, setName] = useState(config.pref_story_name ?? '');
-  const [nameDirty, setNameDirty] = useState(false);
   const telegramName = useMemo(() => getTelegramDefaultDisplayName(), []);
   const activeId = pendingId !== undefined ? pendingId : (config.pref_narrative_person ?? null);
-
-  useEffect(() => {
-    if (!nameDirty) setName(config.pref_story_name ?? '');
-  }, [config.pref_story_name, nameDirty]);
 
   const save = async (request: Parameters<typeof patch.mutateAsync>[0]) => {
     setFailed(false);
     try {
       await patch.mutateAsync(request);
+      return true;
     } catch {
       setFailed(true);
+      return false;
     }
   };
+
+  const nameDraft = useDebouncedPreferenceDraft({
+    serverValue: config.pref_story_name ?? '',
+    normalize: cleanName,
+    normalizeDisplayOnBlur: true,
+    onSave: (next) => save({ pref_story_name: next || null }),
+  });
 
   const choose = (id: string) => {
     if (pendingId !== undefined) return;
     const next = activeId === id ? null : id;
     setPendingId(next);
     void save({ pref_narrative_person: next }).finally(() => setPendingId(undefined));
-  };
-
-  const commitName = () => {
-    const next = cleanName(name);
-    setNameDirty(false);
-    setName(next);
-    if (next === (config.pref_story_name ?? '')) return;
-    void save({ pref_story_name: next || null });
   };
 
   if (persons.options.length === 0) return null;
@@ -87,17 +83,16 @@ export function ChatNarrativePersonPicker({ persons, config }: ChatNarrativePers
           </span>
           <input
             type="text"
-            value={name}
+            value={nameDraft.value}
             maxLength={STORY_NAME_MAX_LENGTH}
             placeholder={telegramName}
             aria-label="名字"
             enterKeyHint="done"
             autoComplete="off"
-            onChange={(event) => {
-              setNameDirty(true);
-              setName(event.target.value);
-            }}
-            onBlur={commitName}
+            onChange={(event) => nameDraft.onChange(event.target.value)}
+            onBlur={nameDraft.onBlur}
+            onCompositionStart={nameDraft.onCompositionStart}
+            onCompositionEnd={nameDraft.onCompositionEnd}
             onKeyDown={(event) => {
               // 回车即完成：失焦触发保存，同时收起键盘。
               if (event.key === 'Enter') {
@@ -109,7 +104,7 @@ export function ChatNarrativePersonPicker({ persons, config }: ChatNarrativePers
           />
         </label>
       </div>
-      {failed ? (
+      {failed || nameDraft.failed ? (
         <p className="mt-1.5 text-[10px] text-destructive" role="alert">
           未保存，请重试
         </p>
