@@ -1,6 +1,7 @@
 'use client';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { PatchGenerationConfigRequest } from '@miniapp/shared';
+import { useDebouncedPreferenceDraft } from '@/hooks/use-debounced-preference-draft';
 import {
   useGenerationConfigQuery,
   usePatchGenerationConfigMutation,
@@ -24,6 +25,37 @@ export const SLOT_CONFIG: ReadonlyArray<{
   { key: 'choice', label: '可选项', preference: 'pref_show_options' },
 ];
 
+function useInstructionsPreferenceDraft(
+  config: ReturnType<typeof useGenerationConfigQuery>['data'] extends infer D
+    ? D extends { config: infer C }
+      ? C | undefined
+      : undefined
+    : undefined,
+  patch: ReturnType<typeof usePatchGenerationConfigMutation>,
+  setSaveFailed: (failed: boolean) => void
+) {
+  const savePreference = useCallback(
+    async (request: PatchGenerationConfigRequest) => {
+      setSaveFailed(false);
+      try {
+        await patch.mutateAsync(request);
+        return true;
+      } catch {
+        setSaveFailed(true);
+        return false;
+      }
+    },
+    [patch, setSaveFailed]
+  );
+  const instructionsDraft = useDebouncedPreferenceDraft({
+    serverValue: config?.pref_custom_instructions ?? '',
+    enabled: Boolean(config),
+    normalize: (raw) => raw.trim(),
+    onSave: (next) => savePreference({ pref_custom_instructions: next.length > 0 ? next : null }),
+  });
+  return { savePreference, instructionsDraft };
+}
+
 function useReplyPreferenceState() {
   const [open, setOpen] = useState(false);
   const enrichReady = useChatEnrichReady();
@@ -41,8 +73,6 @@ function useReplyPreferenceState() {
     .sort((a, b) => a.sort_order - b.sort_order);
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const [guideVisible, setGuideVisible] = useState(false);
-  const [instructions, setInstructions] = useState('');
-  const [instructionsDirty, setInstructionsDirty] = useState(false);
   const [pendingWordCount, setPendingWordCount] = useState<string | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const [pendingSlotValues, setPendingSlotValues] = useState<PendingSlotValues>({});
@@ -51,6 +81,11 @@ function useReplyPreferenceState() {
   const [pendingDriveMode, setPendingDriveMode] = useState<string | null>(null);
   const [driveModeFailed, setDriveModeFailed] = useState(false);
   const styleDescriptionId = useId();
+  const { savePreference, instructionsDraft } = useInstructionsPreferenceDraft(
+    config,
+    patch,
+    setSaveFailed
+  );
   const activeWordCount =
     pendingWordCount ??
     (lengthOptions.some((tier) => tier.id === config?.pref_word_count)
@@ -75,11 +110,6 @@ function useReplyPreferenceState() {
     initReplyStyleExplainAuto(firstVisit);
   }, []);
 
-  useEffect(() => {
-    if (instructionsDirty) return;
-    setInstructions(config?.pref_custom_instructions ?? '');
-  }, [config?.pref_custom_instructions, instructionsDirty]);
-
   // 故事名字同步给 markdown 的 {{user}} 兜底替换；不让聊天正文组件依赖接口层。
   const applyStoryName = useUserProfileStore((s) => s.applyStoryName);
   const configLoaded = config !== undefined;
@@ -89,6 +119,7 @@ function useReplyPreferenceState() {
   }, [applyStoryName, configLoaded, storyName]);
 
   const changeOpen = (next: boolean) => {
+    if (!next) void instructionsDraft.flush();
     setOpen(next);
     if (next) setGuideVisible(false);
   };
@@ -99,6 +130,7 @@ function useReplyPreferenceState() {
     open,
     query,
     patch,
+    savePreference,
     config,
     styleOptions,
     driveModes,
@@ -107,9 +139,7 @@ function useReplyPreferenceState() {
     lengthOptions,
     setScroller,
     guideVisible,
-    instructions,
-    setInstructions,
-    setInstructionsDirty,
+    instructionsDraft,
     pendingWordCount,
     setPendingWordCount,
     saveFailed,
@@ -135,9 +165,8 @@ function useReplyPreferenceState() {
 function useReplyPreferenceWrites(state: ReturnType<typeof useReplyPreferenceState>) {
   const {
     config,
-    patch,
-    instructions,
-    setInstructionsDirty,
+    savePreference,
+    instructionsDraft,
     pendingWordCount,
     setPendingWordCount,
     activeWordCount,
@@ -149,18 +178,7 @@ function useReplyPreferenceWrites(state: ReturnType<typeof useReplyPreferenceSta
     pendingStyleValues,
     setPendingStyleValues,
     setFailedStyleValues,
-    setSaveFailed,
   } = state;
-  const savePreference = async (request: PatchGenerationConfigRequest) => {
-    setSaveFailed(false);
-    try {
-      await patch.mutateAsync(request);
-      return true;
-    } catch {
-      setSaveFailed(true);
-      return false;
-    }
-  };
 
   const changeWordCount = (id: string) => {
     if (!config || pendingWordCount !== null || id === activeWordCount) return;
@@ -178,11 +196,7 @@ function useReplyPreferenceWrites(state: ReturnType<typeof useReplyPreferenceSta
   };
 
   const saveInstructions = () => {
-    if (!config) return;
-    const next = instructions.trim();
-    setInstructionsDirty(false);
-    if (next === (config.pref_custom_instructions ?? '')) return;
-    void savePreference({ pref_custom_instructions: next.length > 0 ? next : null });
+    void instructionsDraft.flush();
   };
 
   const toggleReplyStyle = (id: string) => {
@@ -226,6 +240,6 @@ function useReplyPreferenceWrites(state: ReturnType<typeof useReplyPreferenceSta
 export function useChatReplyPreferences() {
   const state = useReplyPreferenceState();
   const writes = useReplyPreferenceWrites(state);
-  const { patch: _patch, ...view } = state;
+  const { patch: _patch, savePreference: _savePreference, ...view } = state;
   return { ...view, ...writes };
 }

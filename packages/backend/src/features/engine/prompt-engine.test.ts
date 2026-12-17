@@ -162,6 +162,9 @@ describe('buildPrompt', () => {
     expect(customResult.messages[1]?.content).toContain(
       '<user_custom_rules priority="highest_override">'
     );
+    expect(customResult.messages[1]?.content).toContain(
+      '若开场白或前文延续了不同文风，从本轮起自然过渡为用户偏好的写法'
+    );
     expect(customResult.messages[1]?.content).toContain('多写环境描写');
   });
 
