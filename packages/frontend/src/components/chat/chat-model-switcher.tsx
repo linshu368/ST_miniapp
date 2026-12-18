@@ -22,6 +22,12 @@ import {
 import { ChatFreeZoneSection } from './chat-free-zone-section';
 import { ModelVendorIcon } from './model-vendor-icon';
 
+function modelSelectErrorMessage(err: unknown): string {
+  if (err instanceof ApiClientError && err.status >= 500) return '切换模型失败，请稍后重试';
+  if (err instanceof ApiClientError && err.status === 409 && err.message) return err.message;
+  return '这个模型暂时用不了';
+}
+
 /**
  * 切换生成模型。版式照搬原版的 ModelTierSwitcher：当前引擎条、可折叠档位、
  * 限量免费标、完整换行的档位说明。数据全部来自运营平台下发的模型目录。
@@ -98,7 +104,7 @@ export function ChatModelSwitcher({
         redirectToRecharge(router, { returnTo });
         return;
       }
-      setError('这个模型暂时用不了');
+      setError(modelSelectErrorMessage(err));
     }
   };
 
