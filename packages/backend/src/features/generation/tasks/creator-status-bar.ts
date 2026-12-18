@@ -23,6 +23,7 @@ import {
   type StatusBarAiContext,
 } from './creator-status-bar-prompts.js';
 import { markUnqualified, type UnqualifiedItem } from './creator-status-bar-outcome.js';
+import { dedupeItemNames, normalizeStages } from './creator-status-bar-normalize.js';
 import {
   CreatorStatusBarError,
   isRecord,
@@ -88,16 +89,20 @@ function normalizeTemplate(input: Record<string, unknown>): unknown {
   return {
     version: 1,
     note: typeof raw.note === 'string' ? raw.note : '',
-    sections: sections.filter(isRecord).map((section) => ({
-      id: typeof section.id === 'string' && section.id ? section.id : newId('s'),
-      title: typeof section.title === 'string' ? section.title : '',
-      repeat: normalizeRepeat(section.repeat),
-      items: (Array.isArray(section.items) ? section.items : []).filter(isRecord).map((item) => ({
-        ...item,
-        id: typeof item.id === 'string' && item.id ? item.id : newId('i'),
-        desc: clipDesc(item.desc),
-      })),
-    })),
+    sections: dedupeItemNames(
+      sections.filter(isRecord).map((section) => ({
+        id: typeof section.id === 'string' && section.id ? section.id : newId('s'),
+        title: typeof section.title === 'string' ? section.title : '',
+        repeat: normalizeRepeat(section.repeat),
+        items: (Array.isArray(section.items) ? section.items : []).filter(isRecord).map((item) =>
+          normalizeStages({
+            ...item,
+            id: typeof item.id === 'string' && item.id ? item.id : newId('i'),
+            desc: clipDesc(item.desc),
+          })
+        ),
+      }))
+    ),
   };
 }
 

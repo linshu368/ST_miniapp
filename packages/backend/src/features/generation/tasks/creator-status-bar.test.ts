@@ -230,13 +230,13 @@ describe('监控记录', () => {
   });
 
   it('没过校验时 Issues 只带编号，IssueItems 带样式、名称和说明开头，都不被日志脱敏丢掉', async () => {
-    const duplicated = structuredClone(VALID);
-    duplicated.sections[0]!.items[1]!.name = '体力';
+    const emptySection = structuredClone(VALID);
+    emptySection.sections.push({ id: 's-2', title: '空的', repeat: null, items: [] });
     const malformed = structuredClone(VALID);
     for (const item of malformed.sections[0]!.items) item.style = '模型乱写的样式';
     forward
       .mockResolvedValueOnce(modelReply(JSON.stringify(malformed)))
-      .mockResolvedValueOnce(modelReply(JSON.stringify(duplicated)));
+      .mockResolvedValueOnce(modelReply(JSON.stringify(emptySection)));
     const trace: StatusBarAiTrace = [];
     await expect(generateCreatorStatusBar(draft, undefined, { trace })).rejects.toThrow();
     const logged = safeLogRecord(statusBarAttemptLogFields(trace));
@@ -244,8 +244,8 @@ describe('监控记录', () => {
       primaryReason: 'schema',
       primaryIssues: [expect.stringMatching(/^sections\.items\.style:\w+$/)],
       fallbackReason: 'rules',
-      fallbackIssues: ['DUPLICATE_NAME'],
-      fallbackIssueItems: ['DUPLICATE_NAME'],
+      fallbackIssues: ['EMPTY_SECTION'],
+      fallbackIssueItems: ['EMPTY_SECTION'],
     });
     expect(JSON.stringify([logged.primaryIssues, logged.fallbackIssues])).not.toMatch(
       /体力|模型乱写/
@@ -281,6 +281,76 @@ describe('监控记录', () => {
     const desc = template.sections[0]!.items[0]!.desc;
     expect([...desc].length).toBeLessThanOrEqual(200);
     expect(desc.endsWith('。')).toBe(true);
+    expect(trace.map(({ outcome }) => outcome)).toEqual(['success']);
+  });
+
+  it('阶段多写、写错几个：去掉不合格的，超过 8 个留前 7 个和最后一个，开局值跟着改序号', async () => {
+    const stageItem = (stages: string[], init: string) => ({
+      id: 'i-3',
+      name: '关系',
+      style: 'stage',
+      stages,
+      desc: '你们关系走到哪一步。剧情里真的更进一步才往前走一格，不会倒退，不能跳级。',
+      init,
+    });
+    const many = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+    const withStages = (stages: string[], init: string) => {
+      const template = structuredClone(VALID) as { sections: { items: object[] }[] };
+      template.sections[0]!.items.push(stageItem(stages, init));
+      return template;
+    };
+    const cases: [string[], string, string[], string | undefined][] = [
+      [many, '二（2/10）', [...many.slice(0, 7), '十'], '二（2/8）'],
+      [many, '九（9/10）', [...many.slice(0, 7), '十'], undefined],
+      [
+        ['陌生', '熟悉（试探）', '熟悉', '熟悉', '恋人'],
+        '熟悉',
+        ['陌生', '熟悉', '恋人'],
+        '熟悉（2/3）',
+      ],
+    ];
+    for (const [stages, init, expectedStages, expectedInit] of cases) {
+      forward.mockResolvedValueOnce(modelReply(JSON.stringify(withStages(stages, init))));
+      const trace: StatusBarAiTrace = [];
+      const { template } = await generateCreatorStatusBar(draft, undefined, { trace });
+      const item = template.sections[0]!.items[2]!;
+      expect([item.stages, item.init]).toEqual([expectedStages, expectedInit]);
+      expect(trace.map(({ outcome }) => outcome)).toEqual(['success']);
+    }
+    // 合格的不到 2 个仍按原样报错
+    forward
+      .mockResolvedValueOnce(modelReply(JSON.stringify(withStages(['陌生', '熟悉（试探）'], ''))))
+      .mockResolvedValueOnce(modelReply(JSON.stringify(VALID)));
+    const trace: StatusBarAiTrace = [];
+    await generateCreatorStatusBar(draft, undefined, { trace });
+    expect(trace[0]).toMatchObject({ outcome: 'invalid', reason: 'schema' });
+  });
+
+  it('项目重名自动改名：先试分区标题加原名，放不下或每人一组的分区加编号', async () => {
+    const item = (id: string, name: string) => ({ ...VALID.sections[0]!.items[1]!, id, name });
+    const template = {
+      ...VALID,
+      sections: [
+        { id: 's-1', title: '林晚', repeat: null, items: [item('a', '好感度'), item('b', '心情')] },
+        { id: 's-2', title: '苏晴', repeat: null, items: [item('c', '好感度'), item('d', '心情')] },
+        {
+          id: 's-3',
+          title: '人物名',
+          repeat: { what: '在场的她', max: 2 },
+          items: [item('e', '心情'), item('f', '所在位置记录')],
+        },
+        { id: 's-4', title: '很长的分区标题', repeat: null, items: [item('g', '所在位置记录')] },
+      ],
+    };
+    forward.mockResolvedValueOnce(modelReply(JSON.stringify(template)));
+    const trace: StatusBarAiTrace = [];
+    const result = await generateCreatorStatusBar(draft, undefined, { trace });
+    expect(result.template.sections.map((s) => s.items.map((i) => i.name))).toEqual([
+      ['林晚好感度', '林晚心情'],
+      ['苏晴好感度', '苏晴心情'],
+      ['心情', '所在位置记录'],
+      ['所在位置记录2'],
+    ]);
     expect(trace.map(({ outcome }) => outcome)).toEqual(['success']);
   });
 
