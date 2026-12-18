@@ -1,7 +1,26 @@
 import { fail, IMAGE_PLAZA_INVALID_CURSOR } from '@miniapp/shared';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { ImagePlazaShareModerationError } from '../features/image-plaza/moderation.js';
 
 export function routeError(request: FastifyRequest, reply: FastifyReply, err: unknown) {
+  if (err instanceof ImagePlazaShareModerationError) {
+    if (err.code === 'image_plaza_share_rejected') {
+      request.log.warn(
+        { event: 'image_plaza.share_rejected', reasonCode: err.reasonCode },
+        'Image plaza share rejected by moderation'
+      );
+      return reply
+        .status(422)
+        .send(fail('SHARE_CONTENT_REJECTED', '该作品暂不符合大厅展示标准，已保留在你的个人记录中'));
+    }
+    request.log.warn(
+      { event: 'image_plaza.share_moderation_unavailable', reasonCode: err.reasonCode },
+      'Image plaza share moderation unavailable'
+    );
+    return reply
+      .status(503)
+      .send(fail('SHARE_MODERATION_UNAVAILABLE', '审核服务暂时繁忙，请稍后重试'));
+  }
   const message = err instanceof Error ? err.message : 'image plaza request failed';
   if (message === IMAGE_PLAZA_INVALID_CURSOR) {
     request.log.warn({ event: 'image_plaza.cursor_rejected' }, 'Image plaza cursor rejected');
