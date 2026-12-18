@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
+  CREATOR_POLISH_BUCKET_HEADER,
   CREATOR_POLISH_THINKING_QUERY,
   CreatorCoverRequestSchema,
   CreatorPolishRequestSchema,
@@ -18,7 +20,7 @@ import {
   streamCreatorPolish,
   polishErrorMessage,
 } from '../features/generation/tasks/creator-polish.js';
-import { POLISH_MODELS } from '../features/generation/tasks/creator-polish-prompts.js';
+import { planPolishModels } from '../features/generation/tasks/creator-polish-prompts.js';
 import { polishAttemptLogFields } from '../features/generation/tasks/creator-polish-race.js';
 import { recordPolishOutcome } from '../features/generation/tasks/creator-polish-outcome.js';
 
@@ -151,6 +153,9 @@ function registerCreatorPolishRoute(app: FastifyInstance) {
       const disconnected = () => abort.abort();
       reply.raw.on('close', disconnected);
       const started = Date.now();
+      const plan = planPolishModels(parsed.data.target);
+      // 台账 task_run_id 与日志 runId 同一个，按它把库里的调用和这条日志对上
+      const runId = randomUUID();
       const send = (event: CreatorPolishEvent) => {
         if (!reply.raw.destroyed && !reply.raw.writableEnded)
           reply.raw.write(`${JSON.stringify(event)}\n`);
@@ -165,15 +170,23 @@ function registerCreatorPolishRoute(app: FastifyInstance) {
         'Content-Type': 'application/x-ndjson; charset=utf-8',
         'Cache-Control': 'no-store',
         'X-Accel-Buffering': 'no',
+        ...(plan.bucket ? { [CREATOR_POLISH_BUCKET_HEADER]: plan.bucket } : {}),
       });
       reply.raw.flushHeaders();
       try {
-        const result = await streamCreatorPolish(parsed.data, signal, send, showThinking);
-        recordPolishOutcome(parsed.data.target, result, endFlags(), POLISH_MODELS);
+        const result = await streamCreatorPolish(parsed.data, signal, send, {
+          showThinking,
+          models: plan.models,
+          runId,
+        });
+        recordPolishOutcome(parsed.data.target, result, endFlags(), plan.models);
         request.log.info(
           {
             event: 'creator.polish.finished',
+            runId,
             target: parsed.data.target,
+            // 背景润色首发分桶（grok / argon）；开场白为 null
+            bucket: plan.bucket,
             completed: result.completed,
             characters: result.characters,
             durationMs: Date.now() - started,
@@ -187,13 +200,15 @@ function registerCreatorPolishRoute(app: FastifyInstance) {
           'Creator polish finished'
         );
       } catch (err) {
-        recordPolishOutcome(parsed.data.target, null, endFlags(), POLISH_MODELS);
+        recordPolishOutcome(parsed.data.target, null, endFlags(), plan.models);
         if (!abort.signal.aborted) {
           request.log.warn(
             {
               err,
               event: 'creator.polish.failed',
+              runId,
               target: parsed.data.target,
+              bucket: plan.bucket,
               durationMs: Date.now() - started,
             },
             'Creator polish failed'

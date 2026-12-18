@@ -174,14 +174,27 @@ interface EstimateInput {
   prompt_tokens: bigint | null;
 }
 
-/** 被取消调用自己没有用量：输入 token 取同一轮其他调用上报的值（优先同模型） */
+/**
+ * 被取消调用自己没有用量：输入 token 取同一轮其他调用上报的值（优先同模型）。
+ * 润色没有轮次（chat_history_id 为空），改取同一次润色（task_run_id）的其他调用；
+ * 两个条件分成两个子查询而不是 OR，各自走 chat_history_id 索引 / 润色行部分索引。
+ */
 async function loadEstimateInputs(ids: string[]): Promise<EstimateInput[]> {
   return prisma.$queryRaw<EstimateInput[]>`
     SELECT l.id::text, l.model,
-      (SELECT s.prompt_tokens FROM ops.llm_calls s
-       WHERE s.chat_history_id = l.chat_history_id AND s.id <> l.id AND s.prompt_tokens IS NOT NULL
-       ORDER BY (s.model = l.model) DESC, s.dispatched_at NULLS LAST, s.id
-       LIMIT 1) AS prompt_tokens
+      COALESCE(
+        (SELECT s.prompt_tokens FROM ops.llm_calls s
+         WHERE s.chat_history_id = l.chat_history_id AND s.id <> l.id AND s.prompt_tokens IS NOT NULL
+         ORDER BY (s.model = l.model) DESC, s.dispatched_at NULLS LAST, s.id
+         LIMIT 1),
+        (SELECT s.prompt_tokens FROM ops.llm_calls s
+         WHERE l.task_run_id IS NOT NULL AND s.task_run_id = l.task_run_id
+           AND s.lane IN ('polish_opening', 'polish_background')
+           AND s.dispatched_at BETWEEN l.dispatched_at - interval '10 minutes'
+             AND l.dispatched_at + interval '10 minutes'
+           AND s.id <> l.id AND s.prompt_tokens IS NOT NULL
+         ORDER BY (s.model = l.model) DESC, s.dispatched_at NULLS LAST, s.id
+         LIMIT 1)) AS prompt_tokens
     FROM ops.llm_calls l
     WHERE l.id = ANY(${ids}::uuid[])`;
 }

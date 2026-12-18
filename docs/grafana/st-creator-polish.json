@@ -2149,7 +2149,7 @@
       },
       "type": "stat",
       "title": "背景：用户失败率 · 实际看到的",
-      "description": "前端记录的结局：（报错 + 超时）÷（写完 + 报错 + 超时），用户主动停止的不算。包含掉线、限流，最接近用户真实感受。按模块区分从本次前端发版后才有，之前的分不开。",
+      "description": "前端记录的结局：（报错 + 超时）÷（写完 + 报错 + 超时），用户主动停止的不算。包含掉线、限流，最接近用户真实感受。按模块区分从本次前端发版后才有，之前的分不开。12-18 起背景首发 grok / argon 1:1 分桶实验，按首发模型各出一个值。",
       "datasource": {
         "type": "loki",
         "uid": "grafanacloud-logs"
@@ -2160,20 +2160,20 @@
             "type": "loki",
             "uid": "grafanacloud-logs"
           },
-          "expr": "(sum (count_over_time({service_name=\"st-miniapp\", kind=\"measurement\"} |= \"st_creator_polish_full\" | logfmt | app_environment=\"production\" | context_target=\"background\" | context_outcome=~`error|timeout` [$__range])) or (sum (count_over_time({service_name=\"st-miniapp\", kind=\"measurement\"} |= \"st_creator_polish_full\" | logfmt | app_environment=\"production\" | context_target=\"background\" | context_outcome!=\"aborted\" [$__range])) * 0)) / sum (count_over_time({service_name=\"st-miniapp\", kind=\"measurement\"} |= \"st_creator_polish_full\" | logfmt | app_environment=\"production\" | context_target=\"background\" | context_outcome!=\"aborted\" [$__range]))",
+          "expr": "(sum by (context_polish_bucket) (count_over_time({service_name=\"st-miniapp\", kind=\"measurement\"} |= \"st_creator_polish_full\" | logfmt | app_environment=\"production\" | context_target=\"background\" | context_outcome=~`error|timeout` [$__range])) or (sum by (context_polish_bucket) (count_over_time({service_name=\"st-miniapp\", kind=\"measurement\"} |= \"st_creator_polish_full\" | logfmt | app_environment=\"production\" | context_target=\"background\" | context_outcome!=\"aborted\" [$__range])) * 0)) / sum by (context_polish_bucket) (count_over_time({service_name=\"st-miniapp\", kind=\"measurement\"} |= \"st_creator_polish_full\" | logfmt | app_environment=\"production\" | context_target=\"background\" | context_outcome!=\"aborted\" [$__range]))",
           "queryType": "instant",
           "refId": "A",
-          "legendFormat": "失败率"
+          "legendFormat": "{{context_polish_bucket}} 失败率"
         },
         {
           "datasource": {
             "type": "loki",
             "uid": "grafanacloud-logs"
           },
-          "expr": "sum (count_over_time({service_name=\"st-miniapp\", kind=\"measurement\"} |= \"st_creator_polish_full\" | logfmt | app_environment=\"production\" | context_target=\"background\" | context_outcome!=\"aborted\" [$__range]))",
+          "expr": "sum by (context_polish_bucket) (count_over_time({service_name=\"st-miniapp\", kind=\"measurement\"} |= \"st_creator_polish_full\" | logfmt | app_environment=\"production\" | context_target=\"background\" | context_outcome!=\"aborted\" [$__range]))",
           "queryType": "instant",
           "refId": "B",
-          "legendFormat": "次数"
+          "legendFormat": "{{context_polish_bucket}} 次数"
         }
       ],
       "fieldConfig": {
@@ -2210,7 +2210,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "失败率"
+                "value": "${__field.labels.context_polish_bucket} 失败率"
               }
             ]
           },
@@ -2222,7 +2222,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "次数"
+                "value": "${__field.labels.context_polish_bucket} 次数"
               },
               {
                 "id": "unit",
@@ -2266,7 +2266,7 @@
       },
       "type": "stat",
       "title": "背景：用户失败率 · 模型原因",
-      "description": "首发 + 兜底都用完后，用户仍拿到报错 / 截断或中断 / 拒答 / 超时的比例。用户停止、掉线的不计。",
+      "description": "首发 + 兜底都用完后，用户仍拿到报错 / 截断或中断 / 拒答 / 超时的比例。用户停止、掉线的不计。12-18 起背景首发 grok / argon 1:1 分桶实验，按首发模型各出一个值。",
       "datasource": {
         "type": "prometheus",
         "uid": "grafanacloud-prom"
@@ -2277,22 +2277,22 @@
             "type": "prometheus",
             "uid": "grafanacloud-prom"
           },
-          "expr": "((sum (((increase(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\", outcome!=\"success\"}[$__range] anchored) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\", outcome!=\"success\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\", outcome!=\"success\"}[$__range]) unless st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\", outcome!=\"success\"} offset $__range) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\", outcome!=\"success\"}[$__range]) * 0)))) or (0 * sum (((increase(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"}[$__range] anchored) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"}[$__range]) unless st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"} offset $__range) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"}[$__range]) * 0))))) / sum (((increase(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"}[$__range] anchored) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"}[$__range]) unless st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"} offset $__range) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"}[$__range]) * 0)))",
+          "expr": "((sum by (model) (((increase(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\", outcome!=\"success\"}[$__range] anchored) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\", outcome!=\"success\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\", outcome!=\"success\"}[$__range]) unless st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\", outcome!=\"success\"} offset $__range) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\", outcome!=\"success\"}[$__range]) * 0)))) or (0 * sum by (model) (((increase(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"}[$__range] anchored) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"}[$__range]) unless st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"} offset $__range) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"}[$__range]) * 0))))) / sum by (model) (((increase(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"}[$__range] anchored) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"}[$__range]) unless st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"} offset $__range) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"}[$__range]) * 0)))",
           "instant": true,
           "range": false,
           "refId": "A",
-          "legendFormat": "失败率"
+          "legendFormat": "{{model}} 失败率"
         },
         {
           "datasource": {
             "type": "prometheus",
             "uid": "grafanacloud-prom"
           },
-          "expr": "sum (((increase(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"}[$__range] anchored) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"}[$__range]) unless st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"} offset $__range) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"}[$__range]) * 0)))",
+          "expr": "sum by (model) (((increase(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"}[$__range] anchored) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"}[$__range]) unless st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"} offset $__range) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"}[$__range]) * 0)))",
           "instant": true,
           "range": false,
           "refId": "B",
-          "legendFormat": "次数"
+          "legendFormat": "{{model}} 次数"
         }
       ],
       "fieldConfig": {
@@ -2329,7 +2329,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "失败率"
+                "value": "${__field.labels.model} 失败率"
               }
             ]
           },
@@ -2341,7 +2341,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "次数"
+                "value": "${__field.labels.model} 次数"
               },
               {
                 "id": "unit",
@@ -2385,7 +2385,7 @@
       },
       "type": "stat",
       "title": "背景：首发成功率",
-      "description": "首发模型自己写完的比例，不管后来有没有被兜底救回。用户停止、掉线的不计；起了兜底但首发先出字的，兜底那次不计。",
+      "description": "首发模型自己写完的比例，不管后来有没有被兜底救回。用户停止、掉线的不计；起了兜底但首发先出字的，兜底那次不计。12-18 起背景首发 grok / argon 1:1 分桶实验，按首发模型各出一个值。",
       "datasource": {
         "type": "prometheus",
         "uid": "grafanacloud-prom"
@@ -2396,22 +2396,22 @@
             "type": "prometheus",
             "uid": "grafanacloud-prom"
           },
-          "expr": "((sum (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\", outcome=\"success\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\", outcome=\"success\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\", outcome=\"success\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\", outcome=\"success\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\", outcome=\"success\"}[$__range]) * 0)))) or (0 * sum (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"}[$__range]) * 0))))) / sum (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"}[$__range]) * 0)))",
+          "expr": "((sum by (model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\", outcome=\"success\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\", outcome=\"success\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\", outcome=\"success\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\", outcome=\"success\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\", outcome=\"success\"}[$__range]) * 0)))) or (0 * sum by (model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"}[$__range]) * 0))))) / sum by (model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"}[$__range]) * 0)))",
           "instant": true,
           "range": false,
           "refId": "A",
-          "legendFormat": "成功率"
+          "legendFormat": "{{model}} 成功率"
         },
         {
           "datasource": {
             "type": "prometheus",
             "uid": "grafanacloud-prom"
           },
-          "expr": "sum (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"}[$__range]) * 0)))",
+          "expr": "sum by (model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"}[$__range]) * 0)))",
           "instant": true,
           "range": false,
           "refId": "B",
-          "legendFormat": "次数"
+          "legendFormat": "{{model}} 次数"
         }
       ],
       "fieldConfig": {
@@ -2448,7 +2448,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "成功率"
+                "value": "${__field.labels.model} 成功率"
               }
             ]
           },
@@ -2460,7 +2460,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "次数"
+                "value": "${__field.labels.model} 次数"
               },
               {
                 "id": "unit",
@@ -2623,7 +2623,7 @@
       },
       "type": "table",
       "title": "背景：用户失败原因",
-      "description": "用户最终没拿到结果时，最后那一路是怎么失败的。没有记录 = 这段时间没有失败。",
+      "description": "用户最终没拿到结果时，最后那一路是怎么失败的。没有记录 = 这段时间没有失败。按首发模型分开（12-18 起背景首发分桶实验）。",
       "datasource": {
         "type": "prometheus",
         "uid": "grafanacloud-prom"
@@ -2634,7 +2634,7 @@
             "type": "prometheus",
             "uid": "grafanacloud-prom"
           },
-          "expr": "sum by (outcome, reason) (((increase(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\", outcome!=\"success\"}[$__range] anchored) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\", outcome!=\"success\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\", outcome!=\"success\"}[$__range]) unless st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\", outcome!=\"success\"} offset $__range) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\", outcome!=\"success\"}[$__range]) * 0))) > 0",
+          "expr": "sum by (model, outcome, reason) (((increase(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\", outcome!=\"success\"}[$__range] anchored) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\", outcome!=\"success\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\", outcome!=\"success\"}[$__range]) unless st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\", outcome!=\"success\"} offset $__range) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\", outcome!=\"success\"}[$__range]) * 0))) > 0",
           "instant": true,
           "range": false,
           "refId": "A",
@@ -2645,7 +2645,7 @@
             "type": "prometheus",
             "uid": "grafanacloud-prom"
           },
-          "expr": "(sum by (outcome, reason) (((increase(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\", outcome!=\"success\"}[$__range] anchored) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\", outcome!=\"success\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\", outcome!=\"success\"}[$__range]) unless st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\", outcome!=\"success\"} offset $__range) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\", outcome!=\"success\"}[$__range]) * 0))) > 0) / on () group_left () sum (((increase(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"}[$__range] anchored) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"}[$__range]) unless st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"} offset $__range) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"}[$__range]) * 0)))",
+          "expr": "(sum by (model, outcome, reason) (((increase(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\", outcome!=\"success\"}[$__range] anchored) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\", outcome!=\"success\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\", outcome!=\"success\"}[$__range]) unless st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\", outcome!=\"success\"} offset $__range) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\", outcome!=\"success\"}[$__range]) * 0))) > 0) / on (model) group_left () sum by (model) (((increase(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"}[$__range] anchored) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"}[$__range]) unless st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"} offset $__range) or last_over_time(st_creator_polish_turns_total{deployment_environment_name=\"production\", kind=\"background\"}[$__range]) * 0)))",
           "instant": true,
           "range": false,
           "refId": "B",
@@ -2664,16 +2664,18 @@
               "Time": true
             },
             "indexByName": {
-              "outcome": 0,
-              "reason": 1,
-              "Value #A": 2,
-              "Value #B": 3
+              "model": 0,
+              "outcome": 1,
+              "reason": 2,
+              "Value #A": 3,
+              "Value #B": 4
             },
             "renameByName": {
               "outcome": "失败类型",
               "reason": "原因",
               "Value #A": "次数",
-              "Value #B": "占比"
+              "Value #B": "占比",
+              "model": "首发模型"
             }
           }
         }
@@ -2937,7 +2939,7 @@
       },
       "type": "table",
       "title": "背景：首发失败原因",
-      "description": "占比 = 次数 ÷ 这个模块的首发次数。拒答命中的词和开头，查 Railway 日志 creator.polish.finished 的 primaryRefusalKeyword / primaryRefusalOpening。",
+      "description": "占比 = 次数 ÷ 这个模块的首发次数。拒答命中的词和开头，查 Railway 日志 creator.polish.finished 的 primaryRefusalKeyword / primaryRefusalOpening。按首发模型分开（12-18 起背景首发分桶实验）。",
       "datasource": {
         "type": "prometheus",
         "uid": "grafanacloud-prom"
@@ -2948,7 +2950,7 @@
             "type": "prometheus",
             "uid": "grafanacloud-prom"
           },
-          "expr": "sum by (outcome, reason) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\", outcome!=\"success\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\", outcome!=\"success\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\", outcome!=\"success\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\", outcome!=\"success\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\", outcome!=\"success\"}[$__range]) * 0))) > 0",
+          "expr": "sum by (model, outcome, reason) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\", outcome!=\"success\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\", outcome!=\"success\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\", outcome!=\"success\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\", outcome!=\"success\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\", outcome!=\"success\"}[$__range]) * 0))) > 0",
           "instant": true,
           "range": false,
           "refId": "A",
@@ -2959,7 +2961,7 @@
             "type": "prometheus",
             "uid": "grafanacloud-prom"
           },
-          "expr": "(sum by (outcome, reason) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\", outcome!=\"success\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\", outcome!=\"success\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\", outcome!=\"success\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\", outcome!=\"success\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\", outcome!=\"success\"}[$__range]) * 0))) > 0) / on () group_left () sum (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"}[$__range]) * 0)))",
+          "expr": "(sum by (model, outcome, reason) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\", outcome!=\"success\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\", outcome!=\"success\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\", outcome!=\"success\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\", outcome!=\"success\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\", outcome!=\"success\"}[$__range]) * 0))) > 0) / on (model) group_left () sum by (model) (((increase(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"}[$__range] anchored) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"}[$__range]) * 0) + ((first_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"}[$__range]) unless st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"} offset $__range) or last_over_time(st_creator_polish_calls_total{deployment_environment_name=\"production\", kind=\"background\", role=\"primary\"}[$__range]) * 0)))",
           "instant": true,
           "range": false,
           "refId": "B",
@@ -2978,16 +2980,18 @@
               "Time": true
             },
             "indexByName": {
-              "outcome": 0,
-              "reason": 1,
-              "Value #A": 2,
-              "Value #B": 3
+              "model": 0,
+              "outcome": 1,
+              "reason": 2,
+              "Value #A": 3,
+              "Value #B": 4
             },
             "renameByName": {
               "outcome": "失败类型",
               "reason": "原因",
               "Value #A": "次数",
-              "Value #B": "占比"
+              "Value #B": "占比",
+              "model": "首发模型"
             }
           }
         }
@@ -6544,6 +6548,113 @@
         "content": "- **各模块分开统计，没有合计。**\n- **两个用户失败率为什么不一样**：「模型原因」只看模型有没有给出结果，用户停止、掉线和被限流的都不计；「实际看到的」包含限流（开场白 / 背景还包含掉线）。两者差得多，说明问题在网络或限流，不在模型。\n- **开场白 / 背景的失败类型**：拒答 = 正文开头命中运营词池，或供应商内容过滤；超时 = 首发 8 秒内没出字、由兜底接手（兜底是 15 秒）；中断 / 截断 = 出字后卡住、断开或撞长度上限；报错 = 出字前上游就失败。词池没识别出来的拒答会算成成功。\n- **状态栏和前两个模块的机制不同**：不是边写边出，没有首字窗口。首发 1 次，失败直接换兜底 1 次（2026-12-17 前首发会先重试一次，历史数据里显示为「重试」），每次最多 120 秒；多一类失败「格式不合格」（不是合法 JSON，或没通过状态栏规则校验）。模型直接用一段话拒答时也落在「不是合法 JSON」里。只统计建卡页，玩家工具箱里的状态栏 AI 不算。状态栏基线（12-10 到 12-15，首发 DeepSeek 官方 deepseek-v4-pro）：189 次里最终失败 2 次，生成整栏耗时 P50 12.1 秒、P90 43.7 秒。\n- **拒答率容易被个别用户拉高**：12-10 到 12-15 的 162 次拒答里，两个用户占 134 次。数字突然变化时先到日志里按用户看。\n- **基线**（12-10 22:58 到 12-15 20:15，首发 Surplus glm-5.3，由后端日志重算）：开场白首发成功 78.7%、拒答 16.2%；背景首发成功 72.2%、拒答 23.0%。12-15 晚首发换成 OpenRouter x-ai/grok-4.20。\n- 后端指标从本功能上线起才有，之前为空。实现：`packages/backend/src/features/generation/tasks/creator-polish-outcome.ts`。"
       },
       "pluginVersion": ""
+    },
+    {
+      "id": 36,
+      "type": "table",
+      "title": "润色：每次成本（按模块 · 首发模型）",
+      "description": "每次润色（首发 + 兜底 + 出字后重写，含起了没用上、落败被取消的那一路）的成本，来自 ops.llm_calls（2026-12-18 起记录）。OpenRouter 按 generation id 事后补，约 20 分钟后才有；每次成本只算已补齐的润色。没拿到 generation id 的被取消调用按输入 token × 单价粗估，查不到的不计入金额、单列次数。背景润色 12-18 起首发 grok / argon 1:1 分桶，按首发模型分行对比。",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "fg1oltvmm56v4b"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "fg1oltvmm56v4b"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT\n  CASE target WHEN 'background' THEN '背景' ELSE '开场白' END AS \"模块\",\n  primary_model AS \"首发模型\",\n  count(*) AS \"润色次数\",\n  count(*) FILTER (WHERE cost_pending_calls = 0) AS \"成本已补齐\",\n  avg(total_cost_usd) FILTER (WHERE cost_pending_calls = 0) AS \"每次成本\",\n  avg(primary_cost_usd) FILTER (WHERE cost_pending_calls = 0) AS \"其中首发\",\n  avg(fallback_cost_usd) FILTER (WHERE cost_pending_calls = 0) AS \"其中兜底与重写\",\n  avg((fallback_calls > 0)::int)::float AS \"起了兜底的比例\",\n  sum(cost_missing_calls) AS \"查不到成本的调用\"\nFROM analytics.creator_polish_run_costs\nWHERE $__timeFilter(started_at)\nGROUP BY 1, 2\nORDER BY 1, 2",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "无记录",
+          "custom": {
+            "align": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "每次成本"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              },
+              {
+                "id": "decimals",
+                "value": 4
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "其中首发"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              },
+              {
+                "id": "decimals",
+                "value": 4
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "其中兜底与重写"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              },
+              {
+                "id": "decimals",
+                "value": 4
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "起了兜底的比例"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 91,
+        "w": 24,
+        "h": 7
+      }
     }
   ]
 }

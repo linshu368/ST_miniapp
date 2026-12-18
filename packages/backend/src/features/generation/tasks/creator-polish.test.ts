@@ -29,17 +29,24 @@ vi.mock('../upstream.js', async (importOriginal) => {
     }),
   };
 });
+const ledger = vi.hoisted(() => ({ record: vi.fn() }));
+vi.mock('../costs/polish-call-ledger.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../costs/polish-call-ledger.js')>()),
+  recordPolishCalls: ledger.record,
+}));
 vi.mock('../chat-recovery-config.js', () => ({
   readChatRecoveryConfig: async () => recovery.config,
 }));
 import { streamCreatorPolish } from './creator-polish.js';
-import { buildPolishMessages } from './creator-polish-prompts.js';
+import { buildPolishMessages, planPolishModels, POLISH_MODELS } from './creator-polish-prompts.js';
 import { polishAttemptLogFields } from './creator-polish-race.js';
 import { classifyPolish } from './creator-polish-outcome.js';
+import { polishCallRows } from '../costs/polish-call-ledger.js';
 import { safeLogRecord } from '../../../platform/observability/safe-log.js';
 
 const PRIMARY = 'x-ai/grok-4.20';
 const FALLBACK = 'deepseek/deepseek-v4-flash';
+const ARGON = 'google/gemini-4-argon';
 
 const input = {
   target: 'opening' as const,
@@ -124,12 +131,9 @@ function route(replies: Record<string, Reply>) {
 
 async function run(signal = new AbortController().signal, showThinking = false) {
   const events: CreatorPolishEvent[] = [];
-  const result = await streamCreatorPolish(
-    input,
-    signal,
-    (event) => events.push(event),
-    showThinking
-  );
+  const result = await streamCreatorPolish(input, signal, (event) => events.push(event), {
+    showThinking,
+  });
   return { result, events, text: visibleText(events) };
 }
 
@@ -218,6 +222,41 @@ describe('creator polish transport and contracts', () => {
     expect(models()).toEqual([PRIMARY]);
   });
 
+  it('splits only background polishing between grok and argon, opening stays on grok', () => {
+    expect(planPolishModels('opening', () => 0)).toEqual({ models: POLISH_MODELS, bucket: null });
+    expect(planPolishModels('background', () => 0.5)).toEqual({
+      models: POLISH_MODELS,
+      bucket: 'grok',
+    });
+    expect(planPolishModels('background', () => 0.49)).toEqual({
+      models: { ...POLISH_MODELS, primary: { provider: 'openrouter', model: ARGON } },
+      bucket: 'argon',
+    });
+  });
+
+  it('asks argon for minimal effort because gemini-4 rejects reasoning off, and records generation ids', async () => {
+    const argonPlan = planPolishModels('background', () => 0);
+    route({
+      [ARGON]: new Response(
+        `data: ${JSON.stringify({ id: 'gen-argon-1', choices: [{ delta: { content: '背景正文。' } }] })}\n\n${finishChunk('stop')}data: [DONE]\n\n`
+      ),
+    });
+    const result = await streamCreatorPolish(
+      { ...input, target: 'background' },
+      new AbortController().signal,
+      () => undefined,
+      { models: argonPlan.models }
+    );
+    expect(result).toMatchObject({ completed: true, winner: 'primary' });
+    const request = JSON.parse(transport.forward.mock.calls[0]![0].body);
+    expect(request.model).toBe(ARGON);
+    expect(request.reasoning).toEqual({ effort: 'minimal', exclude: true });
+    expect(polishAttemptLogFields(result)).toMatchObject({
+      primaryModel: ARGON,
+      primaryGenerationId: 'gen-argon-1',
+    });
+  });
+
   it('uses separate module instructions and rejects empty input or preset polishing', () => {
     expect(
       CreatorPolishRequestSchema.safeParse({ target: 'preset', draft: input.draft }).success
@@ -275,6 +314,19 @@ describe('creator polish fallback', () => {
     });
     expect(result.attempts[0]).toMatchObject({ role: 'primary', end: 'race_lost' });
     expect(text).toBe('兜底准时出字');
+    // 两路都进成本台账：落败的首发记成没按时出字，成本补查才会按输入 token 粗估
+    const recorded = ledger.record.mock.calls.at(-1)![0];
+    expect(recorded).toMatchObject({ target: 'opening', result });
+    expect(recorded.runId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(polishCallRows(result, recorded.models)).toMatchObject([
+      {
+        role: 'primary',
+        provider: 'openrouter',
+        model: PRIMARY,
+        endReason: 'first_token_deadline',
+      },
+      { role: 'fallback', provider: 'openrouter', model: FALLBACK, endReason: 'completed' },
+    ]);
   });
 
   it('does not let primary thinking hold off the 8s fallback', async () => {
@@ -483,6 +535,8 @@ describe('creator polish log fields', () => {
           refused: false,
           refusalKeyword: null,
           refusalOpening: null,
+          generationId: null,
+          dispatchedAt: 0,
           maxGapMs: 300,
         },
       ],

@@ -21,9 +21,12 @@ import {
   type ListCreatorCharactersData,
   type CreatorCoverRequest,
   type CreatorCoverData,
+  type CreatorPolishBucket,
   type CreatorPolishRequest,
   type CreatorPresetId,
   type CreatorPresetDetailData,
+  CREATOR_POLISH_BUCKET_HEADER,
+  CREATOR_POLISH_BUCKETS,
   CREATOR_POLISH_THINKING_QUERY,
   MAX_CONVERSATION_REASONING_LENGTH,
 } from '@miniapp/shared';
@@ -245,12 +248,16 @@ class CreatorPolishTiming {
   private readonly startedAt = performance.now();
   private firstTextRecorded = false;
   private finished = false;
+  /** 背景润色首发分桶（后端响应头给出）；开场白、旧后端、出错没拿到响应时没有，不带这个标签 */
+  private bucket: CreatorPolishBucket | null = null;
 
   constructor(private readonly target: CreatorPolishRequest['target']) {}
 
-  headers(status: number): void {
+  headers(response: Response): void {
+    const bucket = response.headers.get(CREATOR_POLISH_BUCKET_HEADER);
+    this.bucket = CREATOR_POLISH_BUCKETS.find((item) => item === bucket) ?? null;
     this.measure('creator.polish.headers', 'creator.polish.headers.duration', {
-      status_class: `${Math.floor(status / 100)}xx`,
+      status_class: `${Math.floor(response.status / 100)}xx`,
     });
   }
 
@@ -267,6 +274,7 @@ class CreatorPolishTiming {
     this.safely(() =>
       recordEngineeringEvent('creator.polish.terminal', {
         target: this.target,
+        ...this.bucketTag(),
         outcome,
         source_measurement_version: 'creator_polish_v1',
       })
@@ -284,6 +292,7 @@ class CreatorPolishTiming {
     const durationMs = performance.now() - this.startedAt;
     const tags = {
       target: this.target,
+      ...this.bucketTag(),
       ...attributes,
       source_measurement_version: 'creator_polish_v1',
     };
@@ -294,6 +303,10 @@ class CreatorPolishTiming {
         attributes: { ...tags, ...getMetricDimensions() },
       })
     );
+  }
+
+  private bucketTag(): { polish_bucket?: CreatorPolishBucket } {
+    return this.bucket ? { polish_bucket: this.bucket } : {};
   }
 
   private safely(run: () => void): void {
@@ -337,7 +350,7 @@ export async function streamCreatorPolish({
       body: JSON.stringify(validated),
       signal: controller.signal,
     });
-    timing.headers(response.status);
+    timing.headers(response);
     if (response.status === 401 && !initData && typeof window !== 'undefined')
       window.dispatchEvent(new Event('st_auth_expired'));
     if (!response.ok)

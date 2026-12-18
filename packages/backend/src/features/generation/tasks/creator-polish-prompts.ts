@@ -5,6 +5,7 @@ import {
   DEFAULT_CREATOR_POLISH_PROMPTS,
   composeCharacterSystemPrompt as composeSystemPrompt,
   type CharacterDraft,
+  type CreatorPolishBucket,
   type CreatorPolishTarget as PolishTarget,
 } from '@miniapp/shared';
 import { observation } from '../../../platform/observability/runtime.js';
@@ -20,12 +21,38 @@ export const MODEL_ID = 'x-ai/grok-4.20';
 export const POLISH_FALLBACK_MODEL_ID = 'deepseek/deepseek-v4-flash';
 /**
  * 首发与兜底的平台和模型：开场白、背景、建卡页状态栏三处共用（用户 12-15 定），派发和指标都从这里取。
- * 三处只是模型相同，调用策略各自不同：状态栏见 creator-status-bar.ts。
+ * 三处只是模型相同，调用策略各自不同：状态栏见 creator-status-bar.ts。背景润色另有首发分桶实验，见 planPolishModels。
  */
 export const POLISH_MODELS: PolishModels = {
   primary: { provider: 'openrouter', model: MODEL_ID },
   fallback: { provider: 'openrouter', model: POLISH_FALLBACK_MODEL_ID },
 };
+
+/**
+ * 背景润色首发分桶实验（用户 12-18 定）：每次请求独立随机，argon 桶占这个比例，其余走 POLISH_MODELS 的 grok。
+ * 按次而不按用户分：个别用户一天几十次，按用户分会让他整个落进一个桶。停实验把比例改成 0。
+ * 两桶兜底、时限完全相同，只差首发；开场白和状态栏不参与。
+ */
+export const BACKGROUND_ARGON_SHARE = 0.5;
+export const POLISH_ARGON_MODEL_ID = 'google/gemini-4-argon';
+
+export interface PolishPlan {
+  models: PolishModels;
+  /** 只有背景润色有桶；开场白为 null */
+  bucket: CreatorPolishBucket | null;
+}
+
+export function planPolishModels(
+  target: PolishTarget,
+  random: () => number = Math.random
+): PolishPlan {
+  if (target !== 'background') return { models: POLISH_MODELS, bucket: null };
+  if (random() >= BACKGROUND_ARGON_SHARE) return { models: POLISH_MODELS, bucket: 'grok' };
+  return {
+    models: { ...POLISH_MODELS, primary: { provider: 'openrouter', model: POLISH_ARGON_MODEL_ID } },
+    bucket: 'argon',
+  };
+}
 
 /** 各润色目标的默认完整 System Prompt 单一真源在 shared；运营发布版本优先级高于此默认值。 */
 export const MODULE_PROMPTS: Record<PolishTarget, string> = DEFAULT_CREATOR_POLISH_PROMPTS;
