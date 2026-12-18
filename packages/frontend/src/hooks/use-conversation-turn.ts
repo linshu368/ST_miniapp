@@ -47,6 +47,7 @@ import {
   requiredCreditsFromError,
 } from '@/lib/recharge-redirect';
 import { feedbackAfterPaint, startAction } from '@/lib/perf/action-tracker';
+import { useTurnStallWatch } from './use-turn-stall-watch';
 import { getMetricDimensions } from '@/lib/perf/env-tags';
 import {
   appendMessageThinking,
@@ -329,46 +330,18 @@ export function useConversationTurn({
       ? `server:${lastMessage.id}:${lastMessage.content.length}`
       : null;
 
-  const isWaitingForProgress = Boolean(replyProgressKey);
-  const progressRef = useRef<{ key: string | null; at: number }>({ key: null, at: 0 });
-  if (progressRef.current.key !== replyProgressKey) {
-    progressRef.current = { key: replyProgressKey, at: replyProgressKey ? Date.now() : 0 };
-  }
-  useEffect(() => setReplyStalled(false), [replyProgressKey]);
-  useEffect(() => {
-    if (!isWaitingForProgress) return;
-    let timer = 0;
-    const schedule = (delayMs: number) => {
-      timer = window.setTimeout(() => {
-        const remaining = REPLY_STALLED_NOTICE_MS - (Date.now() - progressRef.current.at);
-        if (remaining > 0) return schedule(remaining);
-        setReplyStalled(true);
-        const pending = pendingRef.current;
-        if (
-          !requestRef.current ||
-          cancelRef.current ||
-          !pending ||
-          pending.unaccepted ||
-          pending.sessionId !== sessionRef.current ||
-          serverBusy ||
-          document.visibilityState !== 'visible' ||
-          recoveryProbeRef.current === pending.requestId
-        )
-          return;
-        recoveryProbeRef.current = pending.requestId;
-        void queryClient
-          .fetchQuery({
-            queryKey: conversationKeys.detail(pending.sessionId),
-            queryFn: ({ signal }) => fetchConversationDetail(pending.sessionId, 5_000, signal),
-            staleTime: 0,
-            retry: false,
-          })
-          .catch(() => undefined);
-      }, delayMs);
-    };
-    schedule(REPLY_STALLED_NOTICE_MS);
-    return () => window.clearTimeout(timer);
-  }, [isWaitingForProgress, serverBusy, queryClient]);
+  useTurnStallWatch({
+    replyProgressKey,
+    stallMs: REPLY_STALLED_NOTICE_MS,
+    serverBusy,
+    queryClient,
+    requestRef,
+    cancelRef,
+    pendingRef,
+    sessionRef,
+    recoveryProbeRef,
+    onStalledChange: setReplyStalled,
+  });
 
   const canRegenerate =
     !generating &&
