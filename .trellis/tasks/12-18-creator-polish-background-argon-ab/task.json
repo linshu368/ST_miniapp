@@ -1,0 +1,93 @@
+{
+  "id": "creator-polish-background-argon-ab",
+  "name": "creator-polish-background-argon-ab",
+  "title": "背景润色首发 grok/argon 1:1 分桶实验",
+  "description": "背景润色首发 1:1 分给 grok-4.20 / gemini-4-argon；指标与日志记实际模型、桶和 generation id；前端测量带桶",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": "creation",
+  "package": "backend",
+  "priority": "P1",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-18",
+  "completedAt": null,
+  "branch": "feat/creator-polish-background-argon-ab",
+  "base_branch": "main",
+  "worktree_path": "/Users/qj/python_project/ST_miniAPP_polish_ab",
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "润色内部按目标选首发模型，指标/日志/遥测多带模型与桶，模块边界与请求契约不变"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "不改页面与接口返回路径；只换背景润色首发模型、多一个响应头和一个前端遥测枚举标签"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": ["POST /api/creator/polish 的结束日志、结果计数与前端润色测量"],
+      "integration_points": [
+        "复用 creator-tools.ts 的 creator.polish.finished（polishAttemptLogFields）加 bucket 与每一路 GenerationId",
+        "复用 recordPolishOutcome（countEngineering）改传实际模型",
+        "复用前端 CreatorPolishTiming 加 polish_bucket 标签（grafana-schema ENUMS 登记）"
+      ],
+      "events": [
+        {
+          "event": "creator.polish.finished",
+          "operation": "creator.polish",
+          "levels": ["info"],
+          "outcomes": ["succeeded", "failed", "interrupted", "cancelled", "timed_out"],
+          "fields": [
+            "target",
+            "bucket",
+            "completed",
+            "winner",
+            "fallbackTrigger",
+            "primaryModel",
+            "primaryGenerationId",
+            "fallbackGenerationId",
+            "rewriteGenerationId",
+            "primaryEnd",
+            "fallbackEnd",
+            "rewriteEnd"
+          ]
+        }
+      ],
+      "failure_paths": [
+        "argon 首发 400/超时/拒答：沿用竞速兜底，calls 记首发失败、turns 记兜底结果",
+        "竞速前失败：creator.polish.failed 照旧，turns 记 setup_failed，model 记本次桶的首发",
+        "没拿到 generation id（出字前被掐断）：字段为 null"
+      ],
+      "correlation": "Fastify reqId 贯穿 creator.polish.finished；前端测量按 polish_bucket 聚合，与后端日志按时间与时长配对",
+      "redaction": "只新增模型桶枚举与 OpenRouter generation id，不记草稿、正文、key",
+      "alerting": "不新增告警；3 天中期对比",
+      "verification": [
+        "vitest creator-polish.test.ts 与前端 grafana 测试",
+        "pnpm lint:backend-logging 与 pnpm lint:complexity",
+        "上线后 Railway 日志看 bucket 比例与 argon 首发无 400"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "已于 2026-12-18 与用户确认：Telegram / Web / Android 共用同一润色接口，分桶三端一致生效，无页面、入口或鉴权变化"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "已于 2026-12-18 与用户确认：只是背景润色首发模型 A/B 与观测，玩家可见功能入口和操作不变，无需更新 AI玩法助手手册"
+    }
+  }
+}

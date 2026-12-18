@@ -102,6 +102,7 @@ describe('admin navigation', () => {
       '充值与会员',
       '用户增长',
       '图片',
+      '客户端发布',
       '发布历史',
     ]);
     expect(menuGroupKeyFor('vip_strategy')).toBe('group:monetization');
