@@ -1,3 +1,4 @@
+import { CatalogSurplusFallbackSchema, FIRST_TOKEN_FALLBACK_MODEL_ID } from '@miniapp/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CATALOG } from '../../platform/model-tiers.js';
 import { resolveModelForUser } from './resolve-model.js';
@@ -74,5 +75,64 @@ describe('one conversation preparation snapshot', () => {
     expect(mocks.selected).toHaveBeenCalledExactlyOnceWith('user');
     expect(mocks.catalog).toHaveBeenCalledOnce();
     expect(result.billingContext?.catalogVersion).toBe(999);
+  });
+});
+
+describe('paid model fallback target', () => {
+  const surplusFallback = CatalogSurplusFallbackSchema.parse({
+    surplus_model: 'deepseek-v4.1-flash-1017',
+    preferred_provider: 'deepseek',
+    backup_provider: 'mistral',
+    min_discount_pct: 30,
+    route_objective: 'latency',
+    price_tolerance_pct: 20,
+    blocked_providers: ['mordiem'],
+  });
+  const [withOwn, ...rest] = DEFAULT_CATALOG.tiers;
+  const catalog = {
+    ...DEFAULT_CATALOG,
+    tiers: [
+      {
+        ...withOwn!,
+        models: withOwn!.models.map((model, index) =>
+          index === 0 ? { ...model, surplus_fallback: surplusFallback } : model
+        ),
+      },
+      ...rest,
+    ],
+  };
+
+  it('sends a model with its own Surplus fallback to Surplus using only its own route', async () => {
+    const result = await resolveModelForUser('user', {
+      selectedModelId: withOwn!.models[0]!.id,
+      catalogSnapshot: { catalog, version: 5 },
+    });
+    expect(result.firstTokenPolicy).toMatchObject({
+      fallbackModelId: 'deepseek-v4.1-flash-1017',
+      fallback: {
+        provider: 'surplus',
+        providerModelId: 'deepseek-v4.1-flash-1017',
+        surplusRoute: {
+          providerOrder: ['deepseek', 'mistral'],
+          blocked: ['mordiem'],
+          minDiscountPct: 30,
+          objective: 'latency',
+          tolerancePct: 20,
+        },
+      },
+    });
+    expect(result.firstTokenPolicy?.fallbackProviders).toBeUndefined();
+  });
+
+  it('keeps models without one on the catalog-wide OpenRouter fallback', async () => {
+    const other = rest.flatMap((tier) => tier.models)[0] ?? withOwn!.models[1]!;
+    const result = await resolveModelForUser('user', {
+      selectedModelId: other.id,
+      catalogSnapshot: { catalog, version: 5 },
+    });
+    expect(result.firstTokenPolicy?.fallback).toBeUndefined();
+    expect(result.firstTokenPolicy?.fallbackModelId).toBe(
+      DEFAULT_CATALOG.fallback_model_id ?? FIRST_TOKEN_FALLBACK_MODEL_ID
+    );
   });
 });

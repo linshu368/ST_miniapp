@@ -24,6 +24,8 @@ import {
   resolveEnabledCatalogModel,
   type FreeZoneLimitSwitch,
   type LlmModelProvider,
+  type ModelCatalog,
+  type ModelCatalogModel,
 } from '@miniapp/shared';
 import {
   fetchModelCatalogSnapshot,
@@ -43,6 +45,7 @@ import { MiniappUserSettingsRepository } from '../../infrastructure/repositories
 import { createLogger } from '../../lib/logger.js';
 import { VipStatusService } from '../vip/vip-status.js';
 import { resolveTextModelSelection } from './billing/text-billing.js';
+import { freeZoneFallbackRoute } from './providers/surplus-route.js';
 import type { ResolvedModel } from './types.js';
 import { ConversationRepositoryError } from '../../infrastructure/repositories/conversation-errors.js';
 
@@ -176,8 +179,7 @@ export async function resolveModelForUser(
     tier: billing.modelTier,
     billingContext: billing,
     firstTokenPolicy: {
-      fallbackModelId: snapshot.catalog.fallback_model_id ?? FIRST_TOKEN_FALLBACK_MODEL_ID,
-      fallbackProviders: resolveFallbackProviders(snapshot.catalog),
+      ...paidFallbackTarget(snapshot.catalog, catalogModel),
       timeoutMs: catalogModel.first_token_timeout_ms ?? DEFAULT_FIRST_TOKEN_TIMEOUT_MS,
       fallbackTimeoutMs: snapshot.catalog.fallback_timeout_ms ?? DEFAULT_FALLBACK_TOKEN_TIMEOUT_MS,
       // 单个模型可放宽总时限，首发等待随之变长（兜底预留不变），不影响目录里其他模型
@@ -194,6 +196,35 @@ export async function resolveModelForUser(
       validUntil: entitlement.valid_until,
     },
     ...freeZoneSwitch,
+  };
+}
+
+/**
+ * 付费模型的兜底目标：模型自己配了 Surplus 兜底就用它（路由只看自己这份，不套「模型供应商路由」里
+ * 同名模型的底线），否则用目录全局的 OpenRouter 兜底。
+ */
+function paidFallbackTarget(
+  catalog: ModelCatalog,
+  catalogModel: ModelCatalogModel
+): Pick<
+  NonNullable<ResolvedModel['firstTokenPolicy']>,
+  'fallback' | 'fallbackModelId' | 'fallbackProviders'
+> {
+  const own = catalogModel.surplus_fallback;
+  if (own) {
+    return {
+      fallback: {
+        provider: 'surplus',
+        providerModelId: own.surplus_model,
+        surplusRoute: freeZoneFallbackRoute(own, own.blocked_providers),
+      },
+      // 冻结进本轮请求记录：兜底 attempt 的模型名以它为准
+      fallbackModelId: own.surplus_model,
+    };
+  }
+  return {
+    fallbackModelId: catalog.fallback_model_id ?? FIRST_TOKEN_FALLBACK_MODEL_ID,
+    fallbackProviders: resolveFallbackProviders(catalog),
   };
 }
 
