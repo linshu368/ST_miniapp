@@ -107,7 +107,7 @@ function normalizeTemplate(input: Record<string, unknown>): unknown {
 }
 
 /** code 给日志（固定编号），item 是没过的那一项（日志记样式、名称、说明开头），message 给模型重写和用户提示 */
-type QualityIssue = UnqualifiedItem & { message: string };
+type QualityIssue = UnqualifiedItem & { message: string; itemId?: string };
 
 /** 结构问题的路径落在某一项上（sections.0.items.3.desc）时，找出那一项 */
 function itemAtPath(template: unknown, path: PropertyKey[]): UnqualifiedItem['item'] {
@@ -166,6 +166,74 @@ function shouldRetry(error: unknown, callerSignal?: AbortSignal): error is Creat
 const remarkOf = (raw: Record<string, unknown>) =>
   typeof raw.remark === 'string' ? [...raw.remark.trim()].slice(0, 120).join('') : '';
 
+/** 把模型补写的 {"descs": {id: 说明}} 填回 ids 里的项；没给或给空的保持原样 */
+function applyDescs(
+  template: StatusBarTemplate,
+  ids: string[],
+  raw: Record<string, unknown>
+): StatusBarTemplate {
+  const descs = isRecord(raw.descs) ? raw.descs : {};
+  return {
+    ...template,
+    sections: template.sections.map((section) => ({
+      ...section,
+      items: section.items.map((item) => {
+        const desc = descs[item.id];
+        return ids.includes(item.id) && typeof desc === 'string' && desc.trim()
+          ? { ...item, desc: String(clipDesc(desc.trim())) }
+          : item;
+      }),
+    })),
+  };
+}
+
+/** 补写说明的提示词：给出整栏、要补的 id，由调用方按自己的角色资料拼 */
+type RepairPrompt = (template: StatusBarTemplate, ids: string[]) => string;
+
+/** 只剩说明类问题（涨跌没写全、太短、没填空等），而且都能定位到具体项 */
+const onlyDescIssues = (issues: QualityIssue[]) =>
+  issues.length > 0 && issues.every((issue) => issue.code.startsWith('DESC_') && issue.itemId);
+
+/**
+ * 最后一次整栏只剩几项说明没写好时，用同一个模型只补写这几项，不整张作废。
+ * 12-18 复现：兜底整栏不合格大多只是一两项百分比、进度条只写了涨。
+ * 补写这次失败或仍不合格就返回 null，交给调用方按原来的不合格报错；作者离开则照常抛出。
+ */
+async function repairDescs(
+  run: AttemptRun,
+  template: StatusBarTemplate,
+  issues: QualityIssue[],
+  buildPrompt: RepairPrompt
+): Promise<StatusBarTemplate | null> {
+  const ids = [...new Set(issues.flatMap((issue) => (issue.itemId ? [issue.itemId] : [])))];
+  let raw: Record<string, unknown>;
+  try {
+    raw = await runAttempt(
+      { ...run, role: 'repair' },
+      maxAttempts(run) - 1,
+      buildPrompt(template, ids) + retrySuffix(issues.map((issue) => issue.message))
+    );
+  } catch (error) {
+    if (run.callerSignal?.aborted) throw error;
+    return null;
+  }
+  const patched = applyDescs(template, ids, raw);
+  const left = checkStatusBarTemplate(patched);
+  if (left.length === 0) return patched;
+  const byId = new Map(
+    patched.sections.flatMap((section) => section.items.map((item) => [item.id, item]))
+  );
+  markUnqualified(
+    run.trace,
+    'rules',
+    left.map((issue) => ({
+      code: issue.code,
+      item: issue.itemId ? byId.get(issue.itemId) : undefined,
+    }))
+  );
+  return null;
+}
+
 /**
  * 生成或改写整栏：最多 maxAttempts 次，每次单独计时。不合格就带着问题清单重来；
  * 输出不完整、不是 JSON、模型暂时不可用也重来（保留上一次的问题清单）。
@@ -173,10 +241,13 @@ const remarkOf = (raw: Record<string, unknown>) =>
 async function produceTemplate(
   prompt: string,
   callerSignal: AbortSignal | undefined,
-  options: Omit<AttemptRun, 'systemPrompt' | 'callerSignal'> = {}
+  options: Omit<AttemptRun, 'systemPrompt' | 'callerSignal' | 'role'> & {
+    repairPrompt?: RepairPrompt;
+  } = {}
 ): Promise<StatusBarAiResult> {
   const systemPrompt = await resolveCreatorStatusBarSystemPrompt(callerSignal);
-  const run = { ...options, systemPrompt, callerSignal };
+  const { repairPrompt, ...attempt } = options;
+  const run: AttemptRun = { ...attempt, systemPrompt, callerSignal };
   let issues: string[] = [];
   let lastError = new CreatorStatusBarError('invalid_output', '生成的状态栏不合格');
   for (let attempt = 0; attempt < maxAttempts(run); attempt += 1) {
@@ -192,6 +263,11 @@ async function produceTemplate(
     if (result.template && result.issues.length === 0)
       return { template: result.template, remark: remarkOf(raw) };
     markUnqualified(options.trace, result.template ? 'rules' : 'schema', result.issues);
+    const last = attempt === maxAttempts(run) - 1;
+    if (last && result.template && repairPrompt && onlyDescIssues(result.issues)) {
+      const repaired = await repairDescs(run, result.template, result.issues, repairPrompt);
+      if (repaired) return { template: repaired, remark: remarkOf(raw) };
+    }
     issues = result.issues.map((issue) => issue.message);
     lastError = new CreatorStatusBarError('invalid_output', issues[0] ?? '生成的状态栏不合格');
   }
@@ -221,6 +297,7 @@ export function generateCreatorStatusBar(
     timeoutMs,
     audience: prompt.audience,
     trace: prompt.trace,
+    repairPrompt: (template, ids) => buildCompletePrompt(draft, template, ids),
   });
 }
 
@@ -235,6 +312,7 @@ export function editCreatorStatusBar(
   return produceTemplate(buildEditPrompt(draft, template, instruction, context), callerSignal, {
     audience: context.audience,
     trace: context.trace,
+    repairPrompt: (current, ids) => buildCompletePrompt(draft, current, ids),
   });
 }
 
@@ -315,19 +393,7 @@ export async function completeCreatorStatusBar(
       if (pending().length < initialPending) return template;
       throw error;
     }
-    const descs = isRecord(raw.descs) ? raw.descs : {};
-    template = {
-      ...template,
-      sections: template.sections.map((section) => ({
-        ...section,
-        items: section.items.map((item) => {
-          const desc = descs[item.id];
-          return ids.includes(item.id) && typeof desc === 'string' && desc.trim()
-            ? { ...item, desc: desc.trim() }
-            : item;
-        }),
-      })),
-    };
+    template = applyDescs(template, ids, raw);
     const left = pendingIssues();
     if (left.length > 0) {
       const byId = new Map(

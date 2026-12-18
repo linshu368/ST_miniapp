@@ -15,9 +15,13 @@ import { POLISH_MODELS } from './creator-polish-prompts.js';
 
 type AttemptOutcome = ChatTurnOutcome | 'invalid';
 const ROLES = ['primary', 'fallback'] as const;
+/** 第几次调用算哪一路：补写说明自带 role，其余按先后顺序 */
+const roleOf = (item: StatusBarAiAttempt, index: number) => item.role ?? ROLES[index] ?? 'fallback';
 const KIND = 'status_bar';
 
 export interface StatusBarAiAttempt {
+  /** 只有补写说明那一次带；其余按先后顺序算首发、兜底 */
+  role?: 'repair';
   platform: string;
   model: string;
   outcome: AttemptOutcome;
@@ -90,7 +94,7 @@ export function recordStatusBarOutcome(
     trace.forEach(({ platform, model, outcome, reason }, index) =>
       countEngineering('st_creator_polish_calls', {
         kind: KIND,
-        role: ROLES[index] ?? 'fallback',
+        role: roleOf(trace[index]!, index),
         trigger: trace[index - 1]?.outcome ?? 'none',
         platform,
         model: boundedLabel('model', model, 64),
@@ -110,7 +114,8 @@ export function recordStatusBarOutcome(
       model: boundedLabel('model', POLISH_MODELS.primary.model, 64),
       outcome: result.succeeded ? 'success' : failure.outcome,
       reason: result.succeeded ? 'none' : failure.reason,
-      rescue: result.succeeded && trace.length > 1 ? (ROLES[trace.length - 1] ?? 'none') : 'none',
+      rescue:
+        result.succeeded && last && trace.length > 1 ? roleOf(last, trace.length - 1) : 'none',
     });
     durationEngineering('st_creator_polish_duration', result.durationMs, { kind: KIND });
   } catch {
@@ -124,7 +129,7 @@ export function statusBarAttemptLogFields(
 ): Record<string, string | number | string[]> {
   const fields: Record<string, string | number | string[]> = { attemptCount: trace.length };
   trace.forEach((item, index) => {
-    const role = ROLES[index] ?? 'fallback';
+    const role = roleOf(item, index);
     fields[`${role}Model`] = item.model;
     fields[`${role}Outcome`] = item.outcome;
     fields[`${role}Reason`] = item.reason;

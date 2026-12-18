@@ -138,6 +138,74 @@ describe('generateCreatorStatusBar 重试', () => {
   });
 });
 
+describe('兜底只剩说明没写好时补写', () => {
+  const onlyUp = () => {
+    const bad = structuredClone(VALID);
+    bad.sections[0]!.items[0]!.desc = '主角当前的体力，休息、吃东西会恢复，每轮最多涨15。';
+    return bad;
+  };
+  const repairReply = (desc: string) => modelReply(JSON.stringify({ descs: { 'i-1': desc } }));
+  const models = () =>
+    forward.mock.calls.map(([call]) => (JSON.parse(String(call.body)) as { model: string }).model);
+
+  it('用兜底模型只补写那几项，其余原样保留，监控和日志记成 repair', async () => {
+    forward
+      .mockResolvedValueOnce(modelReply('', 'content_filter'))
+      .mockResolvedValueOnce(modelReply(JSON.stringify(onlyUp())))
+      .mockResolvedValueOnce(repairReply(VALID.sections[0]!.items[0]!.desc));
+    const trace: StatusBarAiTrace = [];
+    const { template } = await generateCreatorStatusBar(draft, undefined, { trace });
+    expect(template.sections[0]!.items.map((item) => item.desc)).toEqual(
+      VALID.sections[0]!.items.map((item) => item.desc)
+    );
+    expect(models()).toEqual([
+      'x-ai/grok-4.20',
+      'deepseek/deepseek-v4-flash',
+      'deepseek/deepseek-v4-flash',
+    ]);
+    const repairBody = JSON.parse(String(forward.mock.calls[2]![0].body)) as {
+      messages: Array<{ content: string }>;
+    };
+    expect(repairBody.messages.at(-1)!.content).toContain('["i-1"]');
+    expect(repairBody.messages.at(-1)!.content).toContain('「体力」是数值');
+    expect(statusBarAttemptLogFields(trace)).toMatchObject({
+      attemptCount: 3,
+      fallbackReason: 'rules',
+      fallbackIssues: ['DESC_NO_DIRECTION'],
+      repairModel: 'deepseek/deepseek-v4-flash',
+      repairOutcome: 'success',
+    });
+  });
+
+  it('补写后仍不合格就按原来的不合格报错，日志记下还差哪项', async () => {
+    forward
+      .mockResolvedValueOnce(modelReply('', 'content_filter'))
+      .mockResolvedValueOnce(modelReply(JSON.stringify(onlyUp())))
+      .mockResolvedValueOnce(repairReply('主角当前的体力，休息会涨。'));
+    const trace: StatusBarAiTrace = [];
+    await expect(generateCreatorStatusBar(draft, undefined, { trace })).rejects.toMatchObject({
+      code: 'invalid_output',
+    });
+    expect(statusBarAttemptLogFields(trace)).toMatchObject({
+      repairOutcome: 'invalid',
+      repairIssues: ['DESC_NO_DIRECTION'],
+      repairIssueItems: ['DESC_NO_DIRECTION|percent|体力|主角当前的体力，休息会涨。'],
+    });
+  });
+
+  it('还有说明以外的问题、或首发还没用完时不补写', async () => {
+    const mixed = onlyUp();
+    mixed.sections.push({ id: 's-2', title: '空分区', repeat: null, items: [] });
+    forward
+      .mockResolvedValueOnce(modelReply(JSON.stringify(onlyUp())))
+      .mockResolvedValueOnce(modelReply(JSON.stringify(mixed)));
+    await expect(generateCreatorStatusBar(draft)).rejects.toMatchObject({
+      code: 'invalid_output',
+    });
+    expect(models()).toEqual(['x-ai/grok-4.20', 'deepseek/deepseek-v4-flash']);
+  });
+});
+
 describe('generateCreatorStatusBar 取舍说明', () => {
   it('模型给了 remark 就原样带回，没给是空串', async () => {
     forward
