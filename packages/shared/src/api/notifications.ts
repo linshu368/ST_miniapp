@@ -8,6 +8,7 @@ export type NotificationCategory = 'announcement' | 'activity' | 'system' | 'int
 export const NotificationKindSchema = z.enum([
   VIP_EXPIRY_NOTIFICATION_KIND,
   'character_wish_response',
+  'character_wish_bounty',
 ]);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;
 
@@ -23,6 +24,14 @@ export const CharacterWishNotificationMetadataSchema = z.object({
 });
 export type CharacterWishNotificationMetadata = z.infer<
   typeof CharacterWishNotificationMetadataSchema
+>;
+
+export const CharacterWishBountyNotificationMetadataSchema = z.object({
+  wish_id: z.string().uuid(),
+  event: z.enum(['allocate_due', 'refunded', 'auto_settled', 'awarded', 'not_awarded']),
+});
+export type CharacterWishBountyNotificationMetadata = z.infer<
+  typeof CharacterWishBountyNotificationMetadataSchema
 >;
 
 export const VIP_EXPIRY_REMINDER_ACTION_PATH = '/vip' as const;
@@ -57,7 +66,11 @@ export interface NotificationItem {
   is_read: boolean;
   kind?: NotificationKind | null;
   action_path?: string | null;
-  metadata?: VipExpiryNotificationMetadata | CharacterWishNotificationMetadata | null;
+  metadata?:
+    | VipExpiryNotificationMetadata
+    | CharacterWishNotificationMetadata
+    | CharacterWishBountyNotificationMetadata
+    | null;
 }
 
 export interface GetNotificationsData {

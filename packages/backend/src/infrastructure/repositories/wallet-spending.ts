@@ -14,7 +14,7 @@ export type LedgerRow = {
   bonus_delta?: NumericValue | null;
   metadata?: Record<string, unknown> | null;
   created_at: string;
-  segment?: 'media' | 'reward' | 'refund';
+  segment?: 'media' | 'reward' | 'refund' | 'wish';
 };
 
 const REWARD_ENTRY_LABELS: Record<string, string> = {
@@ -83,6 +83,13 @@ export async function listAllLedgerSpending(userId: string): Promise<WalletSpend
          from billing.wallet_ledger
          where user_id = ${userId}::uuid and entry_type = 'refund' and reference_type = 'wallet_refund' and metadata @> '{"reason":"llm_usage"}'::jsonb
          order by created_at desc limit 100)
+        union all
+        (select id, entry_type, reference_type, reference_id, amount, main_delta, bonus_delta, null::jsonb as metadata, created_at, 'wish'::text as segment
+         from billing.wallet_ledger
+         where user_id = ${userId}::uuid
+           and (entry_type in ('wish_bounty_hold', 'wish_bounty_award')
+             or (entry_type = 'refund' and reference_type = 'wallet_refund' and metadata @> '{"reason":"wish_bounty"}'::jsonb))
+         order by created_at desc limit 100)
       `,
       AbortSignal.timeout(SPENDING_READ_TIMEOUT_MS)
     );
@@ -96,6 +103,8 @@ export async function listAllLedgerSpending(userId: string): Promise<WalletSpend
       records.push(mapMediaSpending(row));
     } else if (row.segment === 'reward') {
       records.push(...mapRewardGrant(row));
+    } else if (row.segment === 'wish') {
+      records.push(mapWishBounty(row));
     } else if (row.segment === 'refund') {
       records.push(
         mapLlmRefundSpendingRow({
@@ -159,6 +168,31 @@ function mapStatusRefresh(row: LedgerRow): WalletSpendingRecord {
     status_label: '已扣费',
     created_at: row.created_at,
     direction: 'debit',
+  };
+  if (row.main_delta != null) record.main_delta = toNumber(row.main_delta);
+  if (row.bonus_delta != null) record.bonus_delta = toNumber(row.bonus_delta);
+  return record;
+}
+
+/** 心愿悬赏：发布时托管扣款、撤回或无人回应退回、作者分到的收入。 */
+function mapWishBounty(row: LedgerRow): WalletSpendingRecord {
+  const kind =
+    row.entry_type === 'wish_bounty_hold'
+      ? 'hold'
+      : row.entry_type === 'wish_bounty_award'
+        ? 'award'
+        : 'refund';
+  const record: WalletSpendingRecord = {
+    id: `wish-${kind}:${row.id ?? row.reference_id ?? row.created_at}`,
+    model_id: null,
+    model_display_name: { hold: '心愿悬赏', refund: '悬赏退回', award: '悬赏收入' }[kind],
+    charged_amount: Math.abs(toNumber(row.amount)),
+    status: 'charged',
+    finish_reason: null,
+    reply_outcome: null,
+    status_label: { hold: '平台托管', refund: '已原路退回', award: '已到账' }[kind],
+    created_at: row.created_at,
+    direction: kind === 'hold' ? 'debit' : 'credit',
   };
   if (row.main_delta != null) record.main_delta = toNumber(row.main_delta);
   if (row.bonus_delta != null) record.bonus_delta = toNumber(row.bonus_delta);
