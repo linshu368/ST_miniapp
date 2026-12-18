@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { Prisma } from '@prisma/client';
 import {
   fail,
   isOutsideNotificationUnreadWindow,
@@ -16,13 +17,9 @@ import {
   type NotificationScope,
   type NotificationUnreadCountData,
 } from '@miniapp/shared';
-import { getDomainDb } from '../lib/supabase.js';
+import { prisma, queryRestShapedRows } from '../lib/db.js';
 import { buildEntryNotificationDigest } from '../lib/notification-entry-digest.js';
-import {
-  isNotificationVisibleToUser,
-  parseNotificationScope,
-  selectUnreadIds,
-} from '../lib/notification-scope.js';
+import { isNotificationVisibleToUser, parseNotificationScope } from '../lib/notification-scope.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { requireProductAuth } from '../middleware/product-auth.js';
 
@@ -30,8 +27,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 const READ_ID_LIMIT = 20;
 const LIST_LIMIT = 50;
 const ENTRY_DIGEST_SCOPE_LIMIT = 20;
-const NOTIFICATION_COLUMNS =
-  'id,scope,category,title,body,published_at,created_at,user_id,kind,action_path,metadata';
+const NOTIFICATION_TIMEOUT_MS = 5_000;
 
 interface NotificationRow {
   id: string;
@@ -45,6 +41,7 @@ interface NotificationRow {
   kind: string | null;
   action_path: string | null;
   metadata: unknown;
+  read_at?: string | null;
 }
 
 export default async function notificationRoutes(app: FastifyInstance) {
@@ -69,35 +66,41 @@ function registerNotificationList(app: FastifyInstance) {
     if (!scope) return reply.status(400).send(fail('INVALID_SCOPE', '消息分类无效'));
 
     const user = await getOrCreateDbUser(request.user);
-    const db = getDomainDb('features');
-    let builder = db
-      .from('notifications')
-      .select(NOTIFICATION_COLUMNS)
-      .eq('scope', scope)
-      .eq('is_published', true)
-      .is('deleted_at', null)
-      .order('sort_order', { ascending: true })
-      .order(scope === 'official' ? 'published_at' : 'created_at', { ascending: false })
-      .limit(LIST_LIMIT + 1);
-    builder =
+    const ownerFilter =
       scope === 'official'
-        ? builder.or(`user_id.is.null,user_id.eq.${user.id}`)
-        : builder.eq('user_id', user.id);
-    if (query.cursor) builder = builder.lt('created_at', query.cursor);
+        ? Prisma.sql`(n.user_id is null or n.user_id = ${user.id}::uuid)`
+        : Prisma.sql`n.user_id = ${user.id}::uuid`;
+    const cursorFilter = query.cursor
+      ? Prisma.sql`and n.created_at < ${query.cursor}::timestamptz`
+      : Prisma.empty;
+    const orderCol = scope === 'official' ? Prisma.sql`n.published_at` : Prisma.sql`n.created_at`;
 
-    const { data, error } = await builder;
-    if (error) {
+    let rows: NotificationRow[];
+    try {
+      rows = await queryRestShapedRows<NotificationRow>(
+        Prisma.sql`
+          select n.id, n.scope, n.category, n.title, n.body, n.published_at, n.created_at,
+                 n.user_id, n.kind, n.action_path, n.metadata, r.read_at
+          from features.notifications n
+          left join features.notification_reads r
+            on r.notification_id = n.id and r.user_id = ${user.id}::uuid
+          where n.scope = ${scope}
+            and n.is_published = true
+            and n.deleted_at is null
+            and ${ownerFilter}
+            ${cursorFilter}
+          order by n.sort_order asc, ${orderCol} desc
+          limit ${LIST_LIMIT + 1}
+        `,
+        AbortSignal.timeout(NOTIFICATION_TIMEOUT_MS)
+      );
+    } catch (error) {
       request.log.error({ err: error, event: 'notification.list_failed' }, '读取消息失败');
-      throw new Error('读取消息失败');
+      throw new Error('读取消息失败', { cause: error });
     }
-    const rows = (data ?? []) as NotificationRow[];
     const page = rows.slice(0, LIST_LIMIT);
-    const readIds = await listReadIds(
-      user.id,
-      page.map((item) => item.id)
-    );
     const now = Date.now();
-    const notifications = page.map((item) => mapNotification(item, isRead(item, readIds, now)));
+    const notifications = page.map((item) => mapNotification(item, isRowRead(item, now)));
     return reply.send(
       ok<GetNotificationsData>({
         notifications,
@@ -114,10 +117,35 @@ function registerNotificationUnread(app: FastifyInstance) {
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
       const user = await getOrCreateDbUser(request.user);
-      const [official, personal] = await Promise.all([
-        listUnreadIds(user.id, 'official').then((ids) => ids.length),
-        listUnreadIds(user.id, 'personal').then((ids) => ids.length),
-      ]);
+      const cutoff = new Date(Date.now() - NOTIFICATION_UNREAD_WINDOW_MS).toISOString();
+      // 单条直连聚合 SQL 替代两轮 4 次 REST 查询。
+      const rows = await queryRestShapedRows<{ official: number; personal: number }>(
+        Prisma.sql`
+          select
+            count(*) filter (
+              where n.scope = 'official' and (n.user_id is null or n.user_id = ${user.id}::uuid)
+            )::int as official,
+            count(*) filter (
+              where n.scope = 'personal' and n.user_id = ${user.id}::uuid
+            )::int as personal
+          from features.notifications n
+          left join features.notification_reads r
+            on r.notification_id = n.id and r.user_id = ${user.id}::uuid
+          where n.is_published = true
+            and n.deleted_at is null
+            and n.published_at >= ${cutoff}::timestamptz
+            and r.notification_id is null
+            and (
+              (n.scope = 'official' and (n.user_id is null or n.user_id = ${user.id}::uuid))
+              or (n.scope = 'personal' and n.user_id = ${user.id}::uuid)
+            )
+        `,
+        AbortSignal.timeout(NOTIFICATION_TIMEOUT_MS)
+      ).catch((error: unknown) => {
+        throw new Error('读取未读消息失败', { cause: error });
+      });
+      const official = Number(rows[0]?.official) || 0;
+      const personal = Number(rows[0]?.personal) || 0;
       return reply.send(
         ok<NotificationUnreadCountData>({ official, personal, total: official + personal })
       );
@@ -129,22 +157,31 @@ async function fetchRecentScopeRows(
   userId: string,
   scope: NotificationScope
 ): Promise<NotificationRow[]> {
-  const db = getDomainDb('features');
-  let builder = db
-    .from('notifications')
-    .select(NOTIFICATION_COLUMNS)
-    .eq('scope', scope)
-    .eq('is_published', true)
-    .is('deleted_at', null)
-    .order(scope === 'official' ? 'published_at' : 'created_at', { ascending: false })
-    .limit(ENTRY_DIGEST_SCOPE_LIMIT);
-  builder =
+  const ownerFilter =
     scope === 'official'
-      ? builder.or(`user_id.is.null,user_id.eq.${userId}`)
-      : builder.eq('user_id', userId);
-  const { data, error } = await builder;
-  if (error) throw new Error('读取消息摘要失败');
-  return (data ?? []) as NotificationRow[];
+      ? Prisma.sql`(n.user_id is null or n.user_id = ${userId}::uuid)`
+      : Prisma.sql`n.user_id = ${userId}::uuid`;
+  const orderCol = scope === 'official' ? Prisma.sql`n.published_at` : Prisma.sql`n.created_at`;
+  try {
+    return await queryRestShapedRows<NotificationRow>(
+      Prisma.sql`
+        select n.id, n.scope, n.category, n.title, n.body, n.published_at, n.created_at,
+               n.user_id, n.kind, n.action_path, n.metadata, r.read_at
+        from features.notifications n
+        left join features.notification_reads r
+          on r.notification_id = n.id and r.user_id = ${userId}::uuid
+        where n.scope = ${scope}
+          and n.is_published = true
+          and n.deleted_at is null
+          and ${ownerFilter}
+        order by ${orderCol} desc
+        limit ${ENTRY_DIGEST_SCOPE_LIMIT}
+      `,
+      AbortSignal.timeout(NOTIFICATION_TIMEOUT_MS)
+    );
+  } catch (error) {
+    throw new Error('读取消息摘要失败', { cause: error });
+  }
 }
 
 function registerNotificationEntryDigest(app: FastifyInstance) {
@@ -165,12 +202,8 @@ function registerNotificationEntryDigest(app: FastifyInstance) {
         throw err;
       });
       const combined = [...officialRows, ...personalRows];
-      const readIds = await listReadIds(
-        user.id,
-        combined.map((item) => item.id)
-      );
       const now = Date.now();
-      const mapped = combined.map((item) => mapNotification(item, isRead(item, readIds, now)));
+      const mapped = combined.map((item) => mapNotification(item, isRowRead(item, now)));
       const digest = buildEntryNotificationDigest(mapped, user.created_at);
       return reply
         .header('Cache-Control', 'private, no-store')
@@ -228,25 +261,33 @@ function registerNotificationDetail(app: FastifyInstance) {
       }
 
       const user = await getOrCreateDbUser(request.user);
-      const { data, error } = await getDomainDb('features')
-        .from('notifications')
-        .select(NOTIFICATION_COLUMNS)
-        .eq('id', id)
-        .eq('is_published', true)
-        .is('deleted_at', null)
-        .maybeSingle();
-      if (error) {
+      let rows: NotificationRow[];
+      try {
+        rows = await queryRestShapedRows<NotificationRow>(
+          Prisma.sql`
+            select n.id, n.scope, n.category, n.title, n.body, n.published_at, n.created_at,
+                   n.user_id, n.kind, n.action_path, n.metadata, r.read_at
+            from features.notifications n
+            left join features.notification_reads r
+              on r.notification_id = n.id and r.user_id = ${user.id}::uuid
+            where n.id = ${id}::uuid
+              and n.is_published = true
+              and n.deleted_at is null
+            limit 1
+          `,
+          AbortSignal.timeout(NOTIFICATION_TIMEOUT_MS)
+        );
+      } catch (error) {
         request.log.error({ err: error, event: 'notification.detail_failed' }, '读取消息详情失败');
-        throw new Error('读取消息详情失败');
+        throw new Error('读取消息详情失败', { cause: error });
       }
-      const row = data as NotificationRow | null;
+      const row = rows[0] ?? null;
       if (!row || !isNotificationVisibleToUser(row, user.id)) {
         return reply.status(404).send(fail('NOTIFICATION_NOT_FOUND', '消息不存在'));
       }
-      const readIds = await listReadIds(user.id, [row.id]);
       return reply.send(
         ok<GetNotificationDetailData>({
-          notification: mapNotification(row, isRead(row, readIds, Date.now())),
+          notification: mapNotification(row, isRowRead(row, Date.now())),
         })
       );
     }
@@ -260,46 +301,43 @@ function normalizeReadIds(ids: MarkNotificationsReadRequest['ids']): string[] | 
   return unique;
 }
 
-async function listReadIds(userId: string, ids: string[]): Promise<Set<string>> {
-  if (ids.length === 0) return new Set();
-  const { data, error } = await getDomainDb('features')
-    .from('notification_reads')
-    .select('notification_id')
-    .eq('user_id', userId)
-    .in('notification_id', ids);
-  if (error) throw new Error('读取消息状态失败');
-  return new Set((data ?? []).map((row) => String(row.notification_id)));
-}
-
-function isRead(
-  row: Pick<NotificationRow, 'id' | 'published_at' | 'created_at'>,
-  readIds: Set<string>,
+function isRowRead(
+  row: Pick<NotificationRow, 'published_at' | 'created_at' | 'read_at'>,
   nowMs: number
 ): boolean {
   return (
-    readIds.has(row.id) ||
+    Boolean(row.read_at) ||
     isOutsideNotificationUnreadWindow(row.published_at ?? row.created_at, nowMs)
   );
 }
 
 /** 已发布的行都有 published_at（只有草稿为空），所以窗口直接按它过滤。 */
 async function listUnreadIds(userId: string, scope: NotificationScope): Promise<string[]> {
-  const db = getDomainDb('features');
-  let query = db
-    .from('notifications')
-    .select('id')
-    .eq('scope', scope)
-    .eq('is_published', true)
-    .is('deleted_at', null)
-    .gte('published_at', new Date(Date.now() - NOTIFICATION_UNREAD_WINDOW_MS).toISOString());
-  query =
+  const cutoff = new Date(Date.now() - NOTIFICATION_UNREAD_WINDOW_MS).toISOString();
+  const ownerFilter =
     scope === 'official'
-      ? query.or(`user_id.is.null,user_id.eq.${userId}`)
-      : query.eq('user_id', userId);
-  const { data, error } = await query;
-  if (error) throw new Error('读取未读消息失败');
-  const ids = (data ?? []).map((row) => String(row.id));
-  return selectUnreadIds(ids, await listReadIds(userId, ids));
+      ? Prisma.sql`(n.user_id is null or n.user_id = ${userId}::uuid)`
+      : Prisma.sql`n.user_id = ${userId}::uuid`;
+  try {
+    const rows = await queryRestShapedRows<{ id: string }>(
+      Prisma.sql`
+        select n.id
+        from features.notifications n
+        left join features.notification_reads r
+          on r.notification_id = n.id and r.user_id = ${userId}::uuid
+        where n.scope = ${scope}
+          and n.is_published = true
+          and n.deleted_at is null
+          and n.published_at >= ${cutoff}::timestamptz
+          and ${ownerFilter}
+          and r.notification_id is null
+      `,
+      AbortSignal.timeout(NOTIFICATION_TIMEOUT_MS)
+    );
+    return rows.map((row) => row.id);
+  } catch (error) {
+    throw new Error('读取未读消息失败', { cause: error });
+  }
 }
 
 async function upsertReads(
@@ -309,19 +347,16 @@ async function upsertReads(
 ): Promise<void> {
   if (notificationIds.length === 0) return;
   const readAt = new Date().toISOString();
-  const { error } = await getDomainDb('features')
-    .from('notification_reads')
-    .upsert(
-      notificationIds.map((notificationId) => ({
-        notification_id: notificationId,
-        user_id: userId,
-        read_at: readAt,
-      })),
-      { onConflict: 'notification_id,user_id' }
-    );
-  if (error) {
+  try {
+    await prisma.$executeRaw`
+      insert into features.notification_reads (notification_id, user_id, read_at)
+      select id, ${userId}::uuid, ${readAt}::timestamptz
+      from unnest(${notificationIds}::uuid[]) as id
+      on conflict (notification_id, user_id) do update set read_at = excluded.read_at
+    `;
+  } catch (error) {
     request.log.error({ err: error, event: 'notification.read_failed' }, '标记消息已读失败');
-    throw new Error('标记消息已读失败');
+    throw new Error('标记消息已读失败', { cause: error });
   }
 }
 
@@ -330,24 +365,31 @@ async function listVisibleIds(
   scope: NotificationScope | undefined,
   ids: string[]
 ): Promise<string[]> {
-  const db = getDomainDb('features');
-  let query = db
-    .from('notifications')
-    .select('id,scope,user_id')
-    .eq('is_published', true)
-    .is('deleted_at', null)
-    .in('id', ids);
-  if (scope) query = query.eq('scope', scope);
-  const { data, error } = await query;
-  if (error) throw new Error('读取消息失败');
-  return (data ?? [])
-    .filter((row) =>
-      isNotificationVisibleToUser(
-        { scope: row.scope as NotificationScope, user_id: row.user_id as string | null },
-        userId
+  const scopeFilter = scope ? Prisma.sql`and scope = ${scope}` : Prisma.empty;
+  try {
+    const rows = await queryRestShapedRows<{
+      id: string;
+      scope: NotificationScope;
+      user_id: string | null;
+    }>(
+      Prisma.sql`
+        select id, scope, user_id
+        from features.notifications
+        where is_published = true
+          and deleted_at is null
+          and id = any(${ids}::uuid[])
+          ${scopeFilter}
+      `,
+      AbortSignal.timeout(NOTIFICATION_TIMEOUT_MS)
+    );
+    return rows
+      .filter((row) =>
+        isNotificationVisibleToUser({ scope: row.scope, user_id: row.user_id }, userId)
       )
-    )
-    .map((row) => String(row.id));
+      .map((row) => row.id);
+  } catch (error) {
+    throw new Error('读取消息失败', { cause: error });
+  }
 }
 
 function mapNotification(row: NotificationRow, isRead: boolean): NotificationItem {

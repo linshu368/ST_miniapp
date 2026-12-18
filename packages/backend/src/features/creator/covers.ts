@@ -21,15 +21,28 @@ function bounded<T>(promise: PromiseLike<T>, milliseconds = 30_000): Promise<T> 
   ]).finally(() => clearTimeout(timer));
 }
 
-async function findAsset(id: string) {
-  const { data, error } = await getDomainDb('app_core')
-    .from('character_cover_assets')
-    .select(SELECT)
-    .eq('id', id)
-    .abortSignal(AbortSignal.timeout(5000))
-    .maybeSingle();
-  if (error) throw new Error('creator_cover_read_failed', { cause: error });
-  return data;
+async function findAsset(id: string): Promise<{
+  id: string;
+  owner_user_id: string;
+  storage_path: string;
+  width: number;
+  height: number;
+} | null> {
+  try {
+    const rows = await queryRestShapedRows<{
+      id: string;
+      owner_user_id: string;
+      storage_path: string;
+      width: number;
+      height: number;
+    }>(
+      Prisma.sql`select ${Prisma.raw(SELECT)} from app_core.character_cover_assets where id = ${id}::uuid limit 1`,
+      AbortSignal.timeout(5_000)
+    );
+    return rows[0] ?? null;
+  } catch (error) {
+    throw new Error('creator_cover_read_failed', { cause: error });
+  }
 }
 
 export async function assertCreatorCoverAssetOwned(assetId: string, userId: string): Promise<void> {

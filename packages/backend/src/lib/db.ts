@@ -4,21 +4,35 @@ import { Prisma, PrismaClient } from '@prisma/client';
 import { applyPrismaObservation } from '../platform/observability/prisma.js';
 import { untilAborted } from './abort.js';
 
-const databaseUrl = process.env.DATABASE_URL;
+type ObservedPrismaClient = ReturnType<typeof applyPrismaObservation>;
 
-if (!databaseUrl) {
-  throw new Error('DATABASE_URL 未配置，无法初始化 PrismaClient');
+let prismaInstance: ObservedPrismaClient | null = null;
+
+function getPrismaClient(): ObservedPrismaClient {
+  if (prismaInstance) return prismaInstance;
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl) {
+    throw new Error('DATABASE_URL 未配置，无法初始化 PrismaClient');
+  }
+  const baseClient = new PrismaClient({
+    datasources: {
+      db: {
+        url: databaseUrl,
+      },
+    },
+  });
+  prismaInstance = applyPrismaObservation(baseClient);
+  return prismaInstance;
 }
 
-const baseClient = new PrismaClient({
-  datasources: {
-    db: {
-      url: databaseUrl,
-    },
+/** 延迟初始化：避免无 DATABASE_URL 的纯单测仅因导入仓储模块就在顶层崩溃。 */
+export const prisma: ObservedPrismaClient = new Proxy({} as ObservedPrismaClient, {
+  get(_target, prop, receiver) {
+    const client = getPrismaClient();
+    const value = Reflect.get(client, prop, receiver);
+    return typeof value === 'function' ? value.bind(client) : value;
   },
 });
-
-export const prisma = applyPrismaObservation(baseClient);
 
 /**
  * 直连读取，返回与 PostgREST 同形的行（timestamptz 为 ISO 字符串、numeric 为 number、jsonb 为对象），

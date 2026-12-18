@@ -67,7 +67,11 @@ export async function readLobbyHeadRows(db: Reader, orderedIds: string[]): Promi
         'avatar_url',c.avatar_url,'tags',c.tags,'creator',c.creator) AS payload
       FROM jsonb_array_elements_text(${JSON.stringify(orderedIds)}::jsonb) WITH ORDINALITY AS b(id,position)
       JOIN app_core.characters c ON c.id=b.id::uuid
-      WHERE NOT c.is_test AND app_core.can_discover_character(c.id)
+      JOIN app_core.character_listings l ON l.character_id=c.id
+      LEFT JOIN app_core.character_creations cr ON cr.character_id=c.id
+      WHERE NOT c.is_test
+        AND l.enabled AND l.archived_at IS NULL
+        AND (cr.character_id IS NULL OR (cr.state='ready' AND cr.visibility='public' AND cr.approved_revision IS NOT NULL))
       ORDER BY b.position LIMIT ${LOBBY_ROTATION_HEAD_SIZE}
     ), snapshots AS MATERIALIZED (
       SELECT id,position,payload,encode(sha256(convert_to(payload::text,'UTF8')),'hex') AS fingerprint FROM heads

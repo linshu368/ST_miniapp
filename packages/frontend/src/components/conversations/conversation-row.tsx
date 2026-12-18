@@ -1,5 +1,6 @@
 'use client';
 
+import { memo } from 'react';
 import Link from 'next/link';
 import {
   Check,
@@ -41,7 +42,13 @@ export function SessionAvatar({ url, small }: { url: string | null; small?: bool
     >
       {url ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={url} alt="" loading="lazy" className="size-full object-cover object-top" />
+        <img
+          src={url}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className="size-full object-cover object-top"
+        />
       ) : (
         <MessageCircle className="size-5" aria-hidden />
       )}
@@ -75,7 +82,7 @@ export interface ConversationRowProps {
   flash?: boolean;
 }
 
-export function ConversationRow({
+export const ConversationRow = memo(function ConversationRow({
   session,
   lookup,
   folderLabel,
@@ -188,7 +195,7 @@ export function ConversationRow({
       {flash ? <ReturnFlash className={nested ? 'rounded-2xl' : 'rounded-3xl'} /> : null}
     </article>
   );
-}
+});
 
 function SelectMark({ selected }: { selected: boolean }) {
   return (

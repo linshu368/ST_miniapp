@@ -2,6 +2,7 @@
  * 免费体验仓库
  */
 
+import { Prisma } from '@prisma/client';
 import {
   DEFAULT_FEATURE_FREE_TRIAL_LIMIT,
   FeatureFreeTrialFactSchema,
@@ -11,7 +12,9 @@ import {
   type FeatureFreeTrialFeature,
   type FeatureFreeTrialQuotaView,
 } from '@miniapp/shared';
-import { getDomainDb } from '../../lib/supabase.js';
+import { callDbFunction, queryRestShapedRows } from '../../lib/db.js';
+
+const FREE_TRIAL_TIMEOUT_MS = 5_000;
 
 interface FreeTrialRpcResult {
   ok?: boolean;
@@ -42,8 +45,6 @@ export type FreeTrialReservationResult =
  * 免费体验仓库
  */
 export class FeatureFreeTrialRepository {
-  private readonly db = getDomainDb('billing');
-
   /**
    * 查询免费体验额度
    * @param userId 用户 ID
@@ -57,19 +58,23 @@ export class FeatureFreeTrialRepository {
   ): Promise<FeatureFreeTrialQuotaView> {
     const resolvedLimit = resolveFeatureFreeTrialLimit(limit);
     await this.reclaimExpired(userId, feature);
-    const { data, error } = await this.db
-      .from('feature_free_trials')
-      .select('ordinal,status')
-      .eq('user_id', userId)
-      .eq('feature', feature);
-    if (error) throw new Error(`查询免费体验额度失败：${error.message}`, { cause: error });
+    const rows = await queryRestShapedRows<{
+      ordinal: number;
+      status: 'reserved' | 'consumed' | 'released';
+    }>(
+      Prisma.sql`
+        select ordinal, status
+        from billing.feature_free_trials
+        where user_id = ${userId}::uuid and feature = ${feature}
+      `,
+      AbortSignal.timeout(FREE_TRIAL_TIMEOUT_MS)
+    ).catch((error: unknown) => {
+      throw new Error(`查询免费体验额度失败：${(error as Error).message}`, { cause: error });
+    });
 
     const summarized = summarizeFeatureFreeTrialQuota({
       feature,
-      facts: (data ?? []) as Array<{
-        ordinal: number;
-        status: 'reserved' | 'consumed' | 'released';
-      }>,
+      facts: rows,
       limit: resolvedLimit,
     });
     if (!summarized.ok) {
@@ -90,14 +95,18 @@ export class FeatureFreeTrialRepository {
     ttlSeconds?: number;
   }): Promise<FreeTrialReservationResult> {
     const feature = FeatureFreeTrialFeatureSchema.parse(input.feature);
-    const { data, error } = await this.db.rpc('reserve_feature_free_trial', {
-      p_user_id: input.userId,
-      p_feature: feature,
-      p_reference_id: input.referenceId,
-      p_ttl_seconds: input.ttlSeconds ?? 900,
-    });
+    const ttlSeconds = input.ttlSeconds ?? 900;
+    const { data, error } = await callDbFunction<FreeTrialRpcResult>(
+      Prisma.sql`billing.reserve_feature_free_trial(
+        p_user_id => ${input.userId}::uuid,
+        p_feature => ${feature}::text,
+        p_reference_id => ${input.referenceId}::text,
+        p_ttl_seconds => ${ttlSeconds}::integer
+      )`,
+      AbortSignal.timeout(FREE_TRIAL_TIMEOUT_MS)
+    );
     if (error) throw new Error(`预留免费体验额度失败：${error.message}`, { cause: error });
-    return parseReservationResult(data as FreeTrialRpcResult);
+    return parseReservationResult((data ?? {}) as FreeTrialRpcResult);
   }
 
   /**
@@ -110,11 +119,14 @@ export class FeatureFreeTrialRepository {
     feature: FeatureFreeTrialFeature;
     referenceId: string;
   }): Promise<void> {
-    const { error } = await this.db.rpc('release_feature_free_trial', {
-      p_user_id: input.userId,
-      p_feature: input.feature,
-      p_reference_id: input.referenceId,
-    });
+    const { error } = await callDbFunction<unknown>(
+      Prisma.sql`billing.release_feature_free_trial(
+        p_user_id => ${input.userId}::uuid,
+        p_feature => ${input.feature}::text,
+        p_reference_id => ${input.referenceId}::text
+      )`,
+      AbortSignal.timeout(FREE_TRIAL_TIMEOUT_MS)
+    );
     if (error) throw new Error(`释放免费体验额度失败：${error.message}`, { cause: error });
   }
 
@@ -125,10 +137,13 @@ export class FeatureFreeTrialRepository {
    * @returns 回收过期免费体验额度结果
    */
   private async reclaimExpired(userId: string, feature: FeatureFreeTrialFeature): Promise<void> {
-    const { error } = await this.db.rpc('reclaim_expired_feature_free_trials', {
-      p_user_id: userId,
-      p_feature: feature,
-    });
+    const { error } = await callDbFunction<number>(
+      Prisma.sql`billing.reclaim_expired_feature_free_trials(
+        p_user_id => ${userId}::uuid,
+        p_feature => ${feature}::text
+      )`,
+      AbortSignal.timeout(FREE_TRIAL_TIMEOUT_MS)
+    );
     if (error) throw new Error(`回收过期免费体验额度失败：${error.message}`, { cause: error });
   }
 }

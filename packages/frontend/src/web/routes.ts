@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react';
+import { lazy, type ComponentType } from 'react';
 
 export interface ScreenProps {
   params: Record<string, string>;
@@ -7,6 +7,7 @@ export interface ScreenProps {
 type ScreenModule = { default: ComponentType<ScreenProps> };
 // One route inventory is shared by navigation, direct entry and chunk preloading.
 const screens = import.meta.glob<ScreenModule>('../app/**/page.tsx');
+const prefetchedPaths = new Set<string>();
 
 export const webRoutes = Object.entries(screens).map(([file, load]) => {
   const path = file.replace('../app', '').replace('/(main)', '').replace('/page.tsx', '');
@@ -19,7 +20,9 @@ export const webRoutes = Object.entries(screens).map(([file, load]) => {
       return '([^/]+)';
     })
     .join('/');
-  return { path, pattern: new RegExp(`^${pattern}/?$`), names, load };
+  // 静态创建一次 React.lazy，避免每次路由参数或切页时重建组件引用导致子树卸载重挂与 Suspense 闪烁。
+  const Component = lazy(load);
+  return { path, pattern: new RegExp(`^${pattern}/?$`), names, load, Component };
 });
 
 export function matchWebRoute(pathname: string) {
@@ -37,4 +40,14 @@ export function matchWebRoute(pathname: string) {
     return { ...route, params };
   }
   return null;
+}
+
+/** 鼠标悬停或触控意图预取目标路由 chunk，每个路由模板最多触发一次。 */
+export function prefetchWebRoute(pathname: string): void {
+  const matched = matchWebRoute(pathname);
+  if (!matched || prefetchedPaths.has(matched.path)) return;
+  prefetchedPaths.add(matched.path);
+  void matched.load().catch(() => {
+    prefetchedPaths.delete(matched.path);
+  });
 }

@@ -10,7 +10,7 @@ import { bindBusinessContext } from '../../platform/observability/context.js';
 import type { ChatMessage, ChatSession, ConversationQuickFilter } from '@miniapp/shared';
 import { grantCreatorCharacterAccess } from '../../features/creator/access.js';
 import { Prisma } from '@prisma/client';
-import { queryRestShapedRows, toDbFunctionError } from '../../lib/db.js';
+import { callDbFunction, queryRestShapedRows, toDbFunctionError } from '../../lib/db.js';
 import { getDomainDb } from '../../lib/supabase.js';
 import { clampLimit, toOpeningMessage } from './ConversationHistoryRepository.js';
 import { ConversationRepositoryError, throwConversationRpcError } from './conversation-errors.js';
@@ -26,7 +26,7 @@ function likePattern(query: string): string {
 }
 
 /** PostgREST 把「列不存在」透传成 Postgres 的 42703 */
-function isMissingPinnedColumn(error: { code?: string; message?: string }): boolean {
+function isMissingPinnedColumn(error: { code?: string | null; message?: string }): boolean {
   return error.code === '42703' || Boolean(error.message?.includes('pinned_at'));
 }
 
@@ -125,10 +125,12 @@ export class ChatSessionRepository {
     characterId: string
   ): Promise<{ session: ChatSessionRow; messages: ChatMessage[] }> {
     await grantCreatorCharacterAccess(userId, characterId);
-    const character = await this.getCharacter(characterId, userId);
-    const session =
-      (await this.findEmptySession(userId, characterId)) ??
-      (await this.insertSession(userId, characterId, character.name));
+    // 授权通过后，角色运行时与空会话复用查询互不依赖，并行执行压缩建会话尾延迟。
+    const [character, emptySession] = await Promise.all([
+      this.getCharacter(characterId, userId),
+      this.findEmptySession(userId, characterId),
+    ]);
+    const session = emptySession ?? (await this.insertSession(userId, characterId, character.name));
 
     return {
       session,
@@ -142,20 +144,24 @@ export class ChatSessionRepository {
     userId: string,
     characterId: string
   ): Promise<ChatSessionRow | null> {
-    const { data, error } = await this.db
-      .from('chat_sessions')
-      .select('*')
-      .eq('user_id', userId)
-      .eq('character_id', characterId)
-      .eq('creator_test', false)
-      .is('deleted_at', null)
-      .eq('message_count', 0)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (error) throw new Error(`查询空会话失败：${error.message}`, { cause: error });
-    return (data as ChatSessionRow | null) ?? null;
+    try {
+      const rows = await queryRestShapedRows<ChatSessionRow>(
+        Prisma.sql`
+          select * from experience.chat_sessions
+          where user_id = ${userId}::uuid
+            and character_id = ${characterId}::uuid
+            and creator_test = false
+            and deleted_at is null
+            and message_count = 0
+          order by created_at desc
+          limit 1
+        `,
+        AbortSignal.timeout(5_000)
+      );
+      return rows[0] ?? null;
+    } catch (cause) {
+      throw new Error(`查询空会话失败：${toDbFunctionError(cause).message}`, { cause });
+    }
   }
 
   private async insertSession(
@@ -163,18 +169,21 @@ export class ChatSessionRepository {
     characterId: string,
     characterName: string
   ): Promise<ChatSessionRow> {
-    const { data, error } = await this.db
-      .from('chat_sessions')
-      .insert({
-        user_id: userId,
-        character_id: characterId,
-        title: titleFromCharacterName(characterName),
-      })
-      .select('*')
-      .single();
-
-    if (error) throw new Error(`创建会话失败：${error.message}`, { cause: error });
-    return data as ChatSessionRow;
+    const title = titleFromCharacterName(characterName);
+    try {
+      const rows = await queryRestShapedRows<ChatSessionRow>(
+        Prisma.sql`
+          insert into experience.chat_sessions (user_id, character_id, title)
+          values (${userId}::uuid, ${characterId}::uuid, ${title})
+          returning *
+        `,
+        AbortSignal.timeout(5_000)
+      );
+      if (!rows[0]) throw new Error('创建会话未返回行');
+      return rows[0];
+    } catch (cause) {
+      throw new Error(`创建会话失败：${toDbFunctionError(cause).message}`, { cause });
+    }
   }
 
   /**
@@ -191,58 +200,76 @@ export class ChatSessionRepository {
     const limit = clampLimit(options.limit, 20, 100);
     const offset = Math.max(options.offset ?? 0, 0);
 
+    const conditions: Prisma.Sql[] = [
+      Prisma.sql`user_id = ${userId}::uuid`,
+      Prisma.sql`creator_test = false`,
+      Prisma.sql`deleted_at is null`,
+      Prisma.sql`message_count > 0`,
+    ];
+    if (options.characterId) {
+      conditions.push(Prisma.sql`character_id = ${options.characterId}::uuid`);
+    }
+    if (options.query) {
+      conditions.push(Prisma.sql`title ilike ${likePattern(options.query)} escape '\\'`);
+    } else if (options.folder === 'none') {
+      conditions.push(Prisma.sql`folder_id is null`);
+    } else if (options.folder) {
+      conditions.push(Prisma.sql`folder_id = ${options.folder}::uuid`);
+    }
+    if (options.quick === 'short') {
+      conditions.push(Prisma.sql`message_count <= 2`);
+    } else if (options.quick === 'idle') {
+      const cutoff = new Date(Date.now() - IDLE_DAYS * 86_400_000).toISOString();
+      conditions.push(Prisma.sql`last_message_at < ${cutoff}::timestamptz`);
+    }
+    const whereClause = Prisma.join(conditions, ' and ');
+
     const run = async (withPinned: boolean) => {
-      let query = this.db
-        .from('chat_sessions')
-        .select('*', { count: 'exact' })
-        .eq('user_id', userId)
-        .eq('creator_test', false)
-        .is('deleted_at', null)
-        .gt('message_count', 0);
-
-      if (options.characterId) {
-        query = query.eq('character_id', options.characterId);
-      }
-      if (options.query) {
-        query = query.ilike('title', likePattern(options.query));
-      } else if (options.folder === 'none') {
-        query = query.is('folder_id', null);
-      } else if (options.folder) {
-        query = query.eq('folder_id', options.folder);
-      }
-      if (options.quick === 'short') {
-        query = query.lte('message_count', 2);
-      } else if (options.quick === 'idle') {
-        query = query.lt(
-          'last_message_at',
-          new Date(Date.now() - IDLE_DAYS * 86_400_000).toISOString()
-        );
-      }
-      if (withPinned) {
-        query = query.order('pinned_at', { ascending: false, nullsFirst: false });
-      }
-
-      return query
-        .order('last_message_at', { ascending: false, nullsFirst: false })
-        .order('created_at', { ascending: false })
-        .range(offset, offset + limit - 1);
+      const orderClause = withPinned
+        ? Prisma.sql`order by pinned_at desc nulls last, last_message_at desc nulls last, created_at desc`
+        : Prisma.sql`order by last_message_at desc nulls last, created_at desc`;
+      return queryRestShapedRows<ChatSessionRow & { _total_count?: number }>(
+        Prisma.sql`
+          select *, count(*) over()::int as _total_count
+          from experience.chat_sessions
+          where ${whereClause}
+          ${orderClause}
+          limit ${limit} offset ${offset}
+        `,
+        AbortSignal.timeout(5_000)
+      );
     };
 
-    let result = await run(!this.pinnedColumnMissing);
-    if (result.error && isMissingPinnedColumn(result.error)) {
-      // 只在第一次探到时降级并记一次；之后直接走无置顶排序的分支，不再白打一次请求
-      this.pinnedColumnMissing = true;
-      observation.emit(
-        'conversation.pinned_column_missing',
-        'conversation.config',
-        { outcome: 'degraded', outcome_known: false },
-        'warn'
-      );
-      result = await run(false);
+    let rows: Array<ChatSessionRow & { _total_count?: number }>;
+    try {
+      rows = await run(!this.pinnedColumnMissing);
+    } catch (cause) {
+      const dbError = toDbFunctionError(cause);
+      if (!this.pinnedColumnMissing && isMissingPinnedColumn(dbError)) {
+        this.pinnedColumnMissing = true;
+        observation.emit(
+          'conversation.pinned_column_missing',
+          'conversation.config',
+          { outcome: 'degraded', outcome_known: false },
+          'warn'
+        );
+        rows = await run(false);
+      } else {
+        throw new Error(`查询会话列表失败：${dbError.message}`, { cause });
+      }
     }
 
-    if (result.error) throw new Error(`查询会话列表失败：${result.error.message}`);
-    return { sessions: (result.data ?? []) as ChatSessionRow[], total: result.count ?? 0 };
+    let total = rows[0]?._total_count ?? 0;
+    // offset 越界导致返回空页时，仅在 offset > 0 补一次轻量 count，保持与旧 count: 'exact' 完全一致。
+    if (rows.length === 0 && offset > 0) {
+      const countRows = await queryRestShapedRows<{ total: number }>(
+        Prisma.sql`select count(*)::int as total from experience.chat_sessions where ${whereClause}`,
+        AbortSignal.timeout(5_000)
+      );
+      total = countRows[0]?.total ?? 0;
+    }
+    const sessions = rows.map(({ _total_count: _ignored, ...row }) => row as ChatSessionRow);
+    return { sessions, total };
   }
 
   /**
@@ -353,18 +380,25 @@ export class ChatSessionRepository {
     userId: string,
     sessionId?: string
   ): Promise<{ name: string; firstMes: string }> {
-    const { data, error } = await this.appCoreDb
-      .rpc(sessionId ? 'read_session_character_runtime' : 'read_character_runtime', {
-        p_character_id: characterId,
-        p_user_id: userId,
-        p_opening_only: true,
-        ...(sessionId ? { p_session_id: sessionId } : {}),
-      })
-      .abortSignal(AbortSignal.timeout(5_000));
+    const call = sessionId
+      ? Prisma.sql`app_core.read_session_character_runtime(
+          p_character_id => ${characterId}::uuid,
+          p_user_id => ${userId}::uuid,
+          p_session_id => ${sessionId}::uuid,
+          p_opening_only => true
+        )`
+      : Prisma.sql`app_core.read_character_runtime(
+          p_character_id => ${characterId}::uuid,
+          p_user_id => ${userId}::uuid,
+          p_opening_only => true
+        )`;
+    const { data, error } = await callDbFunction<{ name: string | null; first_mes: string | null }>(
+      call,
+      AbortSignal.timeout(5_000)
+    );
     if (error) throw error;
     if (!data) throw new ConversationRepositoryError('character_not_found', '角色已不可用');
-    const row = data as { name: string | null; first_mes: string | null };
-    return { name: (row.name ?? '').trim(), firstMes: (row.first_mes ?? '').trim() };
+    return { name: (data.name ?? '').trim(), firstMes: (data.first_mes ?? '').trim() };
   }
 }
 

@@ -171,6 +171,7 @@ export function startAndroidUpdater(
         auth: 'public',
         timeoutMs: MANIFEST_TIMEOUT_MS,
         transportRetry: false,
+        queuePriority: 'background',
       });
       const parsed = AndroidClientUpdateResponseSchema.safeParse(raw);
       if (!parsed.success || !parsed.data.enabled) return;

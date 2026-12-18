@@ -25,17 +25,33 @@ export function useLobbySummaryLookup(): LobbySummaryLookup {
 }
 
 export function useSessionCharacter(session: ChatSession, lookup: LobbySummaryLookup) {
+  // 新后端已在列表接口内联返回 character_name / character_avatar_url（含已删除角色显式 null），
+  // 命中时彻底跳过 GET /api/characters/:id，消除 /chats 冷启动后的 20× N+1 风暴与 4xx。
+  const hasInlineSummary = session.character_name !== undefined;
+  const inlineSummary = useMemo(
+    () =>
+      hasInlineSummary && session.character_name
+        ? {
+            id: session.character_id,
+            name: session.character_name,
+            avatar_url: session.character_avatar_url ?? '',
+          }
+        : undefined,
+    [hasInlineSummary, session.character_id, session.character_name, session.character_avatar_url]
+  );
   const summary =
-    lookup.status === 'ready' && !session.character_version_id
+    inlineSummary ??
+    (!hasInlineSummary && lookup.status === 'ready' && !session.character_version_id
       ? lookup.byId.get(session.character_id)
-      : undefined;
-  // 缓存可立即展示；补缺详情仍等enrich/导航安静窗，不能与首屏列表抢critical。
+      : undefined);
+  // 缓存可立即展示；仅旧后端未返回内联摘要时，才在 enrich 后走 normal 补缺。
   const { data } = useCharacterQuery(session.character_id, {
     enabled:
+      !hasInlineSummary &&
       !summary &&
       (lookup.status === 'unavailable' || (lookup.status === 'ready' && lookup.canFetchDetails)),
     sessionId: session.id,
-    queuePriority: 'normal',
+    queuePriority: 'background',
     staleTime: 60_000,
   });
   return summary ?? data?.character;

@@ -47,6 +47,7 @@ import {
   requiredCreditsFromError,
 } from '@/lib/recharge-redirect';
 import { feedbackAfterPaint, startAction } from '@/lib/perf/action-tracker';
+import { useTurnStallWatch } from './use-turn-stall-watch';
 import { getMetricDimensions } from '@/lib/perf/env-tags';
 import {
   appendMessageThinking,
@@ -223,7 +224,8 @@ export function useConversationTurn({
     () => mergeStreamingMessages(persistedMessages, streaming, sessionId),
     [persistedMessages, sessionId, streaming]
   );
-
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
   useEffect(() => {
     const pending = pendingRef.current;
     const terminal =
@@ -266,20 +268,18 @@ export function useConversationTurn({
     setStreaming((current) => prunePersistedStreamingTurns(current, persistedMessages, sessionId));
   }, [persistedMessages, sessionId, streaming]);
 
-  // React has committed this exact message to the chat UI. Scroll position, viewport
-  // geometry and disclosure state are intentionally unrelated to the delivery contract.
   useLayoutEffect(() => {
     const observation = observationRef.current;
     if (!observation) return;
-    const committed = messages.find(
-      (message) =>
-        message.role === 'assistant' &&
-        message.session_id === sessionId &&
-        message.request_id === observation.identity.requestId &&
-        (observation.identity.assistantMessageId === null ||
-          (message.id === observation.identity.assistantMessageId &&
-            message.revision === observation.identity.revision))
-    );
+    const isMatch = (message: ChatMessage) =>
+      message.role === 'assistant' &&
+      message.session_id === sessionId &&
+      message.request_id === observation.identity.requestId &&
+      (observation.identity.assistantMessageId === null ||
+        (message.id === observation.identity.assistantMessageId &&
+          message.revision === observation.identity.revision));
+    const tail = messages.at(-1);
+    const committed = tail && isMatch(tail) ? tail : messages.find(isMatch);
     if (!committed) return;
     observation.identify(committed.id, committed.revision);
     const hasToken = Boolean(
@@ -330,40 +330,18 @@ export function useConversationTurn({
       ? `server:${lastMessage.id}:${lastMessage.content.length}`
       : null;
 
-  // 首字迟迟不到、或正文一段时间不再增长时，先给低干扰的等待提示。
-  // 后端 110 秒内终止活跃生成，120 秒回收残留；终态回来后再明确告知不扣费。
-  useEffect(() => {
-    setReplyStalled(false);
-    if (!replyProgressKey) return;
-
-    const timer = window.setTimeout(() => {
-      setReplyStalled(true);
-      const pending = pendingRef.current;
-      if (
-        !requestRef.current ||
-        cancelRef.current ||
-        !pending ||
-        pending.unaccepted ||
-        pending.sessionId !== sessionRef.current ||
-        serverBusy ||
-        document.visibilityState !== 'visible' ||
-        recoveryProbeRef.current === pending.requestId
-      )
-        return;
-      // A silent connection may never reject. Probe once through the shared query;
-      // existing streaming-detail polling takes over, without another retry loop.
-      recoveryProbeRef.current = pending.requestId;
-      void queryClient
-        .fetchQuery({
-          queryKey: conversationKeys.detail(pending.sessionId),
-          queryFn: ({ signal }) => fetchConversationDetail(pending.sessionId, 5_000, signal),
-          staleTime: 0,
-          retry: false,
-        })
-        .catch(() => undefined);
-    }, REPLY_STALLED_NOTICE_MS);
-    return () => window.clearTimeout(timer);
-  }, [replyProgressKey, serverBusy, queryClient]);
+  useTurnStallWatch({
+    replyProgressKey,
+    stallMs: REPLY_STALLED_NOTICE_MS,
+    serverBusy,
+    queryClient,
+    requestRef,
+    cancelRef,
+    pendingRef,
+    sessionRef,
+    recoveryProbeRef,
+    onStalledChange: setReplyStalled,
+  });
 
   const canRegenerate =
     !generating &&
@@ -533,7 +511,7 @@ export function useConversationTurn({
       const request = Symbol('turn');
       requestRef.current = request;
       const isCurrent = () => requestRef.current === request && sessionRef.current === sessionId;
-      const last = messages.at(-1);
+      const last = messagesRef.current.at(-1);
       pendingRef.current = {
         sessionId,
         turnIndex: input.mode === 'send' ? (last?.turn_index ?? 0) + 1 : (last?.turn_index ?? 1),
@@ -767,7 +745,6 @@ export function useConversationTurn({
       characterId,
       firstTokenDeadlineMs,
       handleTurnFailure,
-      messages,
       queryClient,
       selectedModelId,
       thinkingEnabled,

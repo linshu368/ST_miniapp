@@ -6,6 +6,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { NovelDetail } from '@miniapp/shared';
 
 import { prefetchNovelChapter, useNovelDetailQuery, useNovelProgressSaver } from '@/lib/api/novels';
+import { markCriticalSettled } from '@/lib/entry-phase';
+import { usePageReady } from '@/lib/perf/page-ready';
 import { useTelegramBackButton } from '@/lib/telegram';
 import { READER_THEMES, useNovelReaderStore } from '@/stores/novel-reader-store';
 import { useThemeStore } from '@/stores/theme-store';
@@ -189,6 +191,11 @@ export function NovelReader({
   useTelegramBackButton(exit, 'page');
   const hydrate = useNovelReaderStore((s) => s.hydrate);
   useEffect(() => hydrate(), [hydrate]);
+  const readerReady = Boolean(novel && start && settings.hydrated);
+  usePageReady('/novels/:id/read', readerReady, false, detail.isError);
+  useEffect(() => {
+    if (readerReady || detail.isError) markCriticalSettled();
+  }, [readerReady, detail.isError]);
 
   const onReading = useCallback(() => setChrome(false), []);
   const onTapCenter = useCallback(() => setChrome((v) => !v), []);

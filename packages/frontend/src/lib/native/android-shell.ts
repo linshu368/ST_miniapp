@@ -59,11 +59,10 @@ export function bindAndroidShellLifecycle(options: AndroidShellBindOptions): () 
   };
 
   // 首屏帧挂载完成即收起暗色启动屏，并保留 2500ms 兜底防永久遮挡。
+  // AndroidShellHost 挂载在 ProductAuthGate 之后，冷启时 /api/auth/session 已完成 TLS 建连，
+  // 因此不再于冷启挂载时重复发 /health，仅在 appStateChange 切回前台时预热连接。
   const rafId = window.requestAnimationFrame(() => hideSplash());
   const fallbackTimer = window.setTimeout(() => hideSplash(), SPLASH_FALLBACK_HIDE_MS);
-
-  // 冷启动预热后端 TLS / HTTP2 连接，降低首个交互请求握手延迟。
-  warmApiConnection();
 
   const register = (
     maybeHandle: Promise<CapacitorListenerHandle> | CapacitorListenerHandle | undefined

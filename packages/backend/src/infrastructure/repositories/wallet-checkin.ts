@@ -1,5 +1,6 @@
-import { getDomainDb } from '../../lib/supabase.js';
-import { createLogger } from '../../lib/logger.js';
+import { Prisma } from '@prisma/client';
+import { queryRestShapedRows } from '../../lib/db.js';
+import { fetchRuntimeConfigEntries } from '../../platform/runtime-config.js';
 import {
   CHECKIN_NEW_USER_CREDITS_CONFIG_KEY,
   CHECKIN_VETERAN_CREDITS_CONFIG_KEY,
@@ -13,57 +14,49 @@ import {
 import { quoteDailyCheckinReward } from '../../features/vip/checkin-reward.js';
 import type { DailyCheckinStatus } from './wallet-model.js';
 
+const CHECKIN_READ_TIMEOUT_MS = 5_000;
+
 export async function getDailyCheckinStatus(
-  db: ReturnType<typeof getDomainDb>,
-  appCoreDb: ReturnType<typeof getDomainDb>,
-  featuresDb: ReturnType<typeof getDomainDb>,
   userId: string,
   input: {
     createdAt: string;
     vipCredits?: VipCheckinBonusConfig;
   }
 ): Promise<DailyCheckinStatus> {
-  const { data: configRows, error: configError } = await appCoreDb
-    .from('runtime_config')
-    .select('key, value, text_value')
-    .in('key', [CHECKIN_NEW_USER_CREDITS_CONFIG_KEY, CHECKIN_VETERAN_CREDITS_CONFIG_KEY]);
+  // 签到额度走统一 runtime-config 缓存，VIP 到期与最近签到合并为单次直连 Postgres 查询。
+  const [configEntries, rows] = await Promise.all([
+    fetchRuntimeConfigEntries([
+      CHECKIN_NEW_USER_CREDITS_CONFIG_KEY,
+      CHECKIN_VETERAN_CREDITS_CONFIG_KEY,
+    ]).catch((error: unknown) => {
+      throw new Error(`查询签到配置失败：${(error as Error).message}`, { cause: error });
+    }),
+    queryRestShapedRows<{ valid_until: string | null; last_claimed_at: string | null }>(
+      Prisma.sql`
+        select
+          (select valid_until from billing.vip_memberships where user_id = ${userId}::uuid limit 1) as valid_until,
+          (select claimed_at from features.daily_checkins where user_id = ${userId}::uuid order by claimed_at desc limit 1) as last_claimed_at
+      `,
+      AbortSignal.timeout(CHECKIN_READ_TIMEOUT_MS)
+    ).catch((error: unknown) => {
+      throw new Error(`查询签到状态失败：${(error as Error).message}`, { cause: error });
+    }),
+  ]);
 
-  if (configError) {
-    throw new Error(`查询签到配置失败：${configError.message}`, { cause: configError });
-  }
-
-  const byKey = new Map(
-    (
-      (configRows as Array<{ key: string; value: unknown; text_value: string | null }> | null) ?? []
-    ).map((row) => [row.key, row])
-  );
-  const newUserRow = byKey.get(CHECKIN_NEW_USER_CREDITS_CONFIG_KEY);
-  const veteranRow = byKey.get(CHECKIN_VETERAN_CREDITS_CONFIG_KEY);
+  const newUserRow = configEntries.get(CHECKIN_NEW_USER_CREDITS_CONFIG_KEY);
+  const veteranRow = configEntries.get(CHECKIN_VETERAN_CREDITS_CONFIG_KEY);
   const newUserCredits = parseCheckinTierCredits(
-    newUserRow?.value ?? newUserRow?.text_value,
+    newUserRow?.value ?? newUserRow?.textValue,
     DEFAULT_CHECKIN_NEW_USER_CREDITS
   );
   const veteranCredits = parseCheckinTierCredits(
-    veteranRow?.value ?? veteranRow?.text_value,
+    veteranRow?.value ?? veteranRow?.textValue,
     DEFAULT_CHECKIN_VETERAN_CREDITS
   );
 
   const now = new Date();
-
-  const { data: membership, error: membershipError } = await db
-    .from('vip_memberships')
-    .select('valid_until')
-    .eq('user_id', userId)
-    .maybeSingle();
-  if (membershipError) {
-    createLogger('wallet').sys.error(
-      { err: membershipError, event: 'wallet.checkin.vip_read_failed', userId },
-      '签到预览读取 VIP 失败'
-    );
-  }
-  const validUntil = membershipError
-    ? null
-    : ((membership as { valid_until?: string } | null)?.valid_until ?? null);
+  const row = rows[0];
+  const validUntil = typeof row?.valid_until === 'string' ? row.valid_until : null;
   const quote = quoteDailyCheckinReward({
     createdAt: input.createdAt,
     validUntil,
@@ -73,19 +66,7 @@ export async function getDailyCheckinStatus(
     veteranCredits,
   });
 
-  const { data, error } = await featuresDb
-    .from('daily_checkins')
-    .select('claimed_at')
-    .eq('user_id', userId)
-    .order('claimed_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (error) {
-    throw new Error(`查询签到状态失败：${error.message}`, { cause: error });
-  }
-
-  const lastClaimedAt = (data as { claimed_at?: string } | null)?.claimed_at ?? null;
+  const lastClaimedAt = typeof row?.last_claimed_at === 'string' ? row.last_claimed_at : null;
   const nextClaimAt = lastClaimedAt ? getNextDailyCheckinAt(lastClaimedAt) : null;
 
   return {

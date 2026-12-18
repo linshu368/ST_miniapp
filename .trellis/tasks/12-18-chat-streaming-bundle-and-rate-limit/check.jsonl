@@ -1,0 +1,4 @@
+{"file":".trellis/spec/backend/app/logging-integration-planning.md","reason":"核对限流日志脱敏与清理任务 runObservedJob 接入"}
+{"file":".trellis/spec/guides/surface-policy-planning.md","reason":"核对三端打包与策略边界"}
+{"file":"packages/frontend/src/lib/perf/grafana.test.ts","reason":"校验 Faro 延后初始化与缓冲冲洗"}
+{"file":"packages/frontend/src/lib/perf/api-timing.test.ts","reason":"校验新增 status_bar 路由分组"}

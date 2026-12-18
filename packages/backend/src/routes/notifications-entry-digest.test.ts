@@ -137,6 +137,71 @@ function query(table: 'notifications' | 'notification_reads') {
   return builder;
 }
 
+vi.mock('../lib/db.js', () => ({
+  queryRestShapedRows: async (sql: { strings?: readonly string[]; values?: unknown[] }) => {
+    const text = (sql.strings ?? []).join(' ');
+    const values = sql.values ?? [];
+    if (text.includes('and id = any(')) {
+      const ids = values[0] as string[];
+      const scope = values.length > 1 ? String(values[1]) : undefined;
+      return notifications
+        .filter(
+          (n) =>
+            n.is_published &&
+            n.deleted_at === null &&
+            ids.includes(n.id) &&
+            (!scope || n.scope === scope)
+        )
+        .map((n) => ({ id: n.id, scope: n.scope, user_id: n.user_id }));
+    }
+    if (text.includes('from features.notifications n')) {
+      const userId = String(values[0]);
+      const scope = String(values[1]) as 'official' | 'personal';
+      const limit = Number(values[values.length - 1] ?? 20);
+      const filtered = notifications
+        .filter(
+          (row) =>
+            row.is_published &&
+            row.deleted_at === null &&
+            row.scope === scope &&
+            (scope === 'official'
+              ? row.user_id === null || row.user_id === userId
+              : row.user_id === userId)
+        )
+        .sort((left, right) =>
+          String(right.published_at ?? right.created_at).localeCompare(
+            String(left.published_at ?? left.created_at)
+          )
+        )
+        .slice(0, limit);
+      return filtered.map((row) => ({
+        ...row,
+        read_at:
+          reads.find((r) => r.notification_id === row.id && r.user_id === userId)?.read_at ?? null,
+      }));
+    }
+    return [];
+  },
+  prisma: {
+    $executeRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      const text = strings.join(' ');
+      if (text.includes('insert into features.notification_reads')) {
+        const userId = String(values[0]);
+        const readAt = String(values[1]);
+        const ids = values[2] as string[];
+        for (const notificationId of ids) {
+          const exists = reads.some(
+            (item) => item.notification_id === notificationId && item.user_id === userId
+          );
+          if (!exists)
+            reads.push({ notification_id: notificationId, user_id: userId, read_at: readAt });
+        }
+      }
+      return 0;
+    },
+  },
+}));
+
 vi.mock('../lib/supabase.js', () => ({
   getSupabaseClient: () => ({ schema: () => ({}) }),
   getDomainDb: () => ({

@@ -175,6 +175,30 @@ function readConfigRows(keys: readonly string[], signal?: AbortSignal) {
 }
 const entryInflight = new Map<string, Promise<RuntimeConfigEntry | null>>();
 const entriesInflight = new Map<string, Promise<Map<string, RuntimeConfigEntry>>>();
+const RUNTIME_CONFIG_CACHE_TTL_MS = 10_000;
+const RUNTIME_CONFIG_CACHE_MAX_SIZE = 256;
+const entryCache = new Map<string, { expiresAt: number; entry: RuntimeConfigEntry | null }>();
+
+function readCachedEntry(
+  key: string,
+  now: number
+): { hit: true; entry: RuntimeConfigEntry | null } | { hit: false } {
+  const cached = entryCache.get(key);
+  if (!cached) return { hit: false };
+  if (cached.expiresAt <= now) {
+    entryCache.delete(key);
+    return { hit: false };
+  }
+  return { hit: true, entry: cached.entry };
+}
+
+function writeCachedEntry(key: string, entry: RuntimeConfigEntry | null, now: number): void {
+  if (entryCache.size >= RUNTIME_CONFIG_CACHE_MAX_SIZE && !entryCache.has(key)) {
+    const oldest = entryCache.keys().next().value;
+    if (oldest) entryCache.delete(oldest);
+  }
+  entryCache.set(key, { expiresAt: now + RUNTIME_CONFIG_CACHE_TTL_MS, entry });
+}
 
 function toEntry(row: {
   value: unknown;
@@ -223,6 +247,9 @@ export async function fetchRuntimeConfigEntry(
   // 调用方自带 signal 时必须保持取消隔离，不能让一个请求中止其他消费者。
   if (signal) return fetchRuntimeConfigEntryDirect(key, signal);
 
+  const cached = readCachedEntry(key, Date.now());
+  if (cached.hit) return cached.entry;
+
   const running = entryInflight.get(key);
   if (running) return running;
 
@@ -268,15 +295,32 @@ export async function fetchRuntimeConfigEntries(
   if (normalizedKeys.length === 0) return new Map();
   if (signal) return fetchRuntimeConfigEntriesDirect(normalizedKeys, signal);
 
-  const signature = normalizedKeys.join('\u0000');
-  const running = entriesInflight.get(signature);
-  if (running) return new Map(await running);
+  const now = Date.now();
+  const result = new Map<string, RuntimeConfigEntry>();
+  const missingKeys: string[] = [];
+  for (const key of normalizedKeys) {
+    const cached = readCachedEntry(key, now);
+    if (cached.hit) {
+      if (cached.entry) result.set(key, cached.entry);
+    } else {
+      missingKeys.push(key);
+    }
+  }
+  if (missingKeys.length === 0) return result;
 
-  const promise = fetchRuntimeConfigReadBatch(normalizedKeys).finally(() => {
+  const signature = missingKeys.join('\u0000');
+  const running = entriesInflight.get(signature);
+  if (running) {
+    for (const [key, entry] of await running) result.set(key, entry);
+    return result;
+  }
+
+  const promise = fetchRuntimeConfigReadBatch(missingKeys).finally(() => {
     if (entriesInflight.get(signature) === promise) entriesInflight.delete(signature);
   });
   entriesInflight.set(signature, promise);
-  return new Map(await promise);
+  for (const [key, entry] of await promise) result.set(key, entry);
+  return result;
 }
 
 type RuntimeConfigReadBatch = {
@@ -328,15 +372,24 @@ async function fetchRuntimeConfigEntriesDirect(
     );
     return new Map();
   }
-  return new Map(rows.map((row) => [row.key, toEntry(row)]));
+  const now = Date.now();
+  const byKey = new Map(rows.map((row) => [row.key, toEntry(row)]));
+  // 仅在数据库读取成功时写入 10s 短缓存；异常分支已在上方返回空 Map，绝不缓存故障。
+  for (const key of keys) {
+    writeCachedEntry(key, byKey.get(key) ?? null, now);
+  }
+  return byKey;
 }
 
-/** 测试与显式恢复入口；只清理在途引用，不缓存任何配置结果。 */
+/** 测试与配置变更恢复入口；同步清理在途引用与短 TTL 缓存。 */
 export function clearRuntimeConfigInflightReads(): void {
   entryInflight.clear();
   entriesInflight.clear();
+  entryCache.clear();
   pendingReadBatch = null;
 }
+
+export const clearRuntimeConfigCache = clearRuntimeConfigInflightReads;
 
 /**
  * Cloudflare Stream 签名播放凭据（影像广场视频用）。环境变量沿用短剧时期的 DRAMA_STREAM_* 名字，

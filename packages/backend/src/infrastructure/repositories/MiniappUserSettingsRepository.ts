@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { queryRestShapedRows } from '../../lib/db.js';
+import { prisma, queryRestShapedRows } from '../../lib/db.js';
 import { getDomainDb } from '../../lib/supabase.js';
 import {
   enabledDriveModes,
@@ -130,39 +130,44 @@ export class MiniappUserSettingsRepository {
     selectedModelId: string
   ): Promise<MiniappUserSettingsRow> {
     const current = await this.getOrCreate(userId, tgUser);
-    const { data, error } = await this.db
-      .from(PREFERENCES)
-      .update({ selected_model_id: selectedModelId, updated_at: new Date().toISOString() })
-      .eq('user_id', userId)
-      .select('*')
-      .single();
-
-    if (error) throw new Error(`更新模型选择失败：${error.message}`, { cause: error });
-    return { ...current, ...(data as UserPreferencesRow) };
+    const nowIso = new Date().toISOString();
+    const rows = await queryRestShapedRows<UserPreferencesRow>(
+      Prisma.sql`
+        update app_core.user_preferences
+        set selected_model_id = ${selectedModelId}, updated_at = ${nowIso}::timestamptz
+        where user_id = ${userId}::uuid
+        returning *
+      `,
+      AbortSignal.timeout(5_000)
+    ).catch((error: unknown) => {
+      throw new Error(`更新模型选择失败：${(error as Error).message}`, { cause: error });
+    });
+    if (!rows[0]) throw new Error('更新模型选择失败：未找到用户设置');
+    return { ...current, ...rows[0] };
   }
 
   /**
    * 生成路径只改模型选择。没有偏好行时更新 0 行，调用方照样用本轮解析结果。
    */
   async correctSelectedModelId(userId: string, selectedModelId: string): Promise<void> {
-    const { error } = await this.db
-      .from(PREFERENCES)
-      .update({ selected_model_id: selectedModelId, updated_at: new Date().toISOString() })
-      .eq('user_id', userId);
-    if (error) throw new Error(`修正模型选择失败：${error.message}`, { cause: error });
+    const nowIso = new Date().toISOString();
+    await prisma.$executeRaw`
+      update app_core.user_preferences
+      set selected_model_id = ${selectedModelId}, updated_at = ${nowIso}::timestamptz
+      where user_id = ${userId}::uuid
+    `.catch((error: unknown) => {
+      throw new Error(`修正模型选择失败：${(error as Error).message}`, { cause: error });
+    });
   }
 
   async getSelectedModelId(userId: string): Promise<string | null> {
-    const { data, error } = await this.db
-      .from(PREFERENCES)
-      .select('selected_model_id')
-      .eq('user_id', userId)
-      .maybeSingle();
-
-    if (error) throw new Error(`查询用户模型选择失败：${error.message}`, { cause: error });
-    return (
-      (data as Pick<UserPreferencesRow, 'selected_model_id'> | null)?.selected_model_id ?? null
-    );
+    const rows = await queryRestShapedRows<Pick<UserPreferencesRow, 'selected_model_id'>>(
+      Prisma.sql`select selected_model_id from app_core.user_preferences where user_id = ${userId}::uuid limit 1`,
+      AbortSignal.timeout(5_000)
+    ).catch((error: unknown) => {
+      throw new Error(`查询用户模型选择失败：${(error as Error).message}`, { cause: error });
+    });
+    return rows[0]?.selected_model_id ?? null;
   }
 
   /**
@@ -269,22 +274,19 @@ export class MiniappUserSettingsRepository {
    * 一律在这里回落成有效值，UI 才不会出现无选中态。
    */
   async getVoiceConfig(userId: string): Promise<VoiceConfig> {
-    const { data, error } = await this.db
-      .from(PREFERENCES)
-      .select('pref_voice_id, pref_voice_playback_rate')
-      .eq('user_id', userId)
-      .maybeSingle();
+    const rows = await queryRestShapedRows<
+      Pick<UserPreferencesRow, 'pref_voice_id' | 'pref_voice_playback_rate'>
+    >(
+      Prisma.sql`select pref_voice_id, pref_voice_playback_rate
+        from app_core.user_preferences where user_id = ${userId}::uuid limit 1`,
+      AbortSignal.timeout(5_000)
+    ).catch((error: unknown) => {
+      throw new Error(`查询语音偏好失败：${(error as Error).message}`, { cause: error });
+    });
 
-    if (error) throw new Error(`查询语音偏好失败：${error.message}`, { cause: error });
-
-    const row = data as Pick<
-      UserPreferencesRow,
-      'pref_voice_id' | 'pref_voice_playback_rate'
-    > | null;
-
+    const row = rows[0] ?? null;
     return {
       voice_id: resolveVoiceId(row?.pref_voice_id),
-      // NUMERIC 经 PostgREST 回来可能是字符串，Number() 一道保证类型
       playback_rate: resolvePlaybackRate(
         row ? Number(row.pref_voice_playback_rate) : DEFAULT_PLAYBACK_RATE
       ),
@@ -316,25 +318,33 @@ export class MiniappUserSettingsRepository {
 
   /**
    * 故事里 {{user}} 的取数通道（会话详情 / 列表预览 / 新建 / 分支 / 长期记忆压缩）。
-   * 与生成同一口径：故事名字 > TG first_name > TG username > 「你」。两张表并行按主键读。
+   * 与生成同一口径：故事名字 > TG first_name > TG username > 「你」。单条直连 LEFT JOIN 替代双表 REST。
    */
   async getStoryName(userId: string): Promise<string> {
-    const [preference, names] = await Promise.all([
-      this.db
-        .from(PREFERENCES)
-        .select('pref_story_name')
-        .eq('user_id', userId)
-        .abortSignal(AbortSignal.timeout(5_000))
-        .maybeSingle(),
-      this.profiles.readNames(userId),
-    ]);
-    if (preference.error) {
-      throw new Error(`查询故事名字失败：${preference.error.message}`, {
-        cause: preference.error,
+    try {
+      const rows = await queryRestShapedRows<{
+        pref_story_name: string | null;
+        tg_first_name: string | null;
+        tg_username: string | null;
+      }>(
+        Prisma.sql`
+          select p.pref_story_name, u.tg_first_name, u.tg_username
+          from app_core.users u
+          left join app_core.user_preferences p on p.user_id = u.id
+          where u.id = ${userId}::uuid
+          limit 1
+        `,
+        AbortSignal.timeout(5_000)
+      );
+      const row = rows[0];
+      return resolveStoryName(row?.pref_story_name, {
+        tg_first_name: row?.tg_first_name ?? null,
+        tg_username: row?.tg_username ?? null,
       });
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : String(cause);
+      throw new Error(`查询故事名字失败：${message}`, { cause });
     }
-    const row = preference.data as Pick<UserPreferencesRow, 'pref_story_name'> | null;
-    return resolveStoryName(row?.pref_story_name, names);
   }
 
   /** pref_word_count 刻意不写：留 NULL 才表示「未选过」，新用户才会跟随运营台的默认档（086）。 */
@@ -342,27 +352,35 @@ export class MiniappUserSettingsRepository {
     const existing = await this.findPreferences(userId);
     if (existing) return existing;
 
-    const { data, error } = await this.db
-      .from(PREFERENCES)
-      .insert({ user_id: userId })
-      .select('*')
-      .single();
-    if (!error) return data as UserPreferencesRow;
-
+    try {
+      const inserted = await queryRestShapedRows<UserPreferencesRow>(
+        Prisma.sql`
+          insert into app_core.user_preferences (user_id)
+          values (${userId}::uuid)
+          on conflict (user_id) do nothing
+          returning *
+        `,
+        AbortSignal.timeout(5_000)
+      );
+      if (inserted[0]) return inserted[0];
+    } catch (error) {
+      const afterRace = await this.findPreferences(userId);
+      if (afterRace) return afterRace;
+      throw new Error(`创建 MiniApp 用户设置失败：${(error as Error).message}`, { cause: error });
+    }
     const afterRace = await this.findPreferences(userId);
     if (afterRace) return afterRace;
-    throw new Error(`创建 MiniApp 用户设置失败：${error.message}`, { cause: error });
+    throw new Error('创建 MiniApp 用户设置失败：插入后未找到记录');
   }
 
   private async findPreferences(userId: string): Promise<UserPreferencesRow | null> {
-    const { data, error } = await this.db
-      .from(PREFERENCES)
-      .select('*')
-      .eq('user_id', userId)
-      .maybeSingle();
-
-    if (error) throw new Error(`查询 MiniApp 用户设置失败：${error.message}`, { cause: error });
-    return (data as UserPreferencesRow | null) ?? null;
+    const rows = await queryRestShapedRows<UserPreferencesRow>(
+      Prisma.sql`select * from app_core.user_preferences where user_id = ${userId}::uuid limit 1`,
+      AbortSignal.timeout(5_000)
+    ).catch((error: unknown) => {
+      throw new Error(`查询 MiniApp 用户设置失败：${(error as Error).message}`, { cause: error });
+    });
+    return rows[0] ?? null;
   }
 
   private async findComposed(userId: string): Promise<MiniappUserSettingsRow> {

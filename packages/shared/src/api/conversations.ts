@@ -69,6 +69,10 @@ export interface ChatSession {
     inherited_turns: number;
   };
   character_id: string;
+  /** 列表页内联角色名（兼容旧后端可缺省；存在时列表行无需再发起 N+1 角色详情请求） */
+  character_name?: string | null;
+  /** 列表页内联角色头像 URL（已完成封面签名解析；缺失时前端回退占位） */
+  character_avatar_url?: string | null;
   /** 会话显示名。创建时默认写入绑定角色的 name；用户重命名后为实值；清空则恢复为当前角色名 */
   title: string | null;
   last_message_at: string | null;

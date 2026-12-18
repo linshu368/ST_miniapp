@@ -1,3 +1,5 @@
+import { Prisma } from '@prisma/client';
+import { queryRestShapedRows } from '../../lib/db.js';
 import { getDomainDb } from '../../lib/supabase.js';
 import type { CommunityFreeChatFact } from '../free-zone/access.js';
 import { isActiveCommunityMember } from './telegram-client.js';
@@ -65,17 +67,20 @@ function toFreeChat(row: ClaimRow | null): CommunityFreeChatFact | null {
  * 走 (user_id, community_chat_id) 唯一索引前缀；旧的星尘奖励起止为空，过滤掉。
  */
 export async function readCommunityFreeChat(userId: string): Promise<CommunityFreeChatFact | null> {
-  const { data, error } = await getDomainDb('features')
-    .from('community_reward_claims')
-    .select('granted_at, free_chat_starts_at, free_chat_ends_at')
-    .eq('user_id', userId)
-    .not('free_chat_ends_at', 'is', null)
-    .order('granted_at', { ascending: false })
-    .limit(1)
-    .abortSignal(AbortSignal.timeout(FREE_CHAT_READ_TIMEOUT_MS))
-    .maybeSingle();
-  if (error) throw new Error(`查询进群畅聊失败：${error.message}`, { cause: error });
-  return toFreeChat(data as ClaimRow | null);
+  const rows = await queryRestShapedRows<ClaimRow>(
+    Prisma.sql`
+      select granted_at, free_chat_starts_at, free_chat_ends_at
+      from features.community_reward_claims
+      where user_id = ${userId}::uuid
+        and free_chat_ends_at is not null
+      order by granted_at desc
+      limit 1
+    `,
+    AbortSignal.timeout(FREE_CHAT_READ_TIMEOUT_MS)
+  ).catch((error: unknown) => {
+    throw new Error(`查询进群畅聊失败：${(error as Error).message}`, { cause: error });
+  });
+  return toFreeChat(rows[0] ?? null);
 }
 
 /**

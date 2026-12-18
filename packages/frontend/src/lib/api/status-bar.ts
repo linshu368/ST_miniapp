@@ -1,5 +1,6 @@
 'use client';
 
+import { useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   CharacterDraft,
@@ -28,15 +29,42 @@ const conversationUrl = (sessionId: string, suffix = '') =>
 const characterUrl = (characterId: string) =>
   `/api/characters/${encodeURIComponent(characterId)}/status-bar`;
 
-/** 状态面板数据（含记忆栏）。后台在自动更新状态或检查记忆时每 2 秒再读一次，直到都完成。 */
+const STATUS_POLL_STEPS_MS = [2_000, 3_000, 4_000, 5_000] as const;
+const STATUS_POLL_MAX_DURATION_MS = 90_000;
+
+/** 状态面板数据（含记忆栏）。后台自动更新时按 2s→3s→4s→5s 阶梯退避轮询，最长 90s 封顶防死循环。 */
 export function useConversationStatusQuery(sessionId: string | null, enabled = true) {
+  const pollStateRef = useRef<{ sessionId: string | null; startedAt: number; count: number }>({
+    sessionId: null,
+    startedAt: 0,
+    count: 0,
+  });
   return useQuery<ConversationStatusData>({
     queryKey: statusBarKeys.conversation(sessionId ?? 'none'),
     enabled: enabled && Boolean(sessionId),
-    queryFn: () => apiClient<ConversationStatusData>(conversationUrl(sessionId!)),
+    queryFn: ({ signal }) =>
+      apiClient<ConversationStatusData>(conversationUrl(sessionId!), {
+        signal,
+        queuePriority: 'background',
+      }),
     staleTime: 30_000,
-    refetchInterval: (query) =>
-      query.state.data?.updating || query.state.data?.memory?.updating ? 2_000 : false,
+    refetchInterval: (query) => {
+      const updating = Boolean(query.state.data?.updating || query.state.data?.memory?.updating);
+      if (!updating) {
+        pollStateRef.current = { sessionId, startedAt: 0, count: 0 };
+        return false;
+      }
+      const now = Date.now();
+      const state = pollStateRef.current;
+      if (state.sessionId !== sessionId || state.startedAt === 0) {
+        pollStateRef.current = { sessionId, startedAt: now, count: 1 };
+        return STATUS_POLL_STEPS_MS[0];
+      }
+      if (now - state.startedAt >= STATUS_POLL_MAX_DURATION_MS) return false;
+      const stepIndex = Math.min(state.count, STATUS_POLL_STEPS_MS.length - 1);
+      state.count += 1;
+      return STATUS_POLL_STEPS_MS[stepIndex]!;
+    },
   });
 }
 
@@ -91,7 +119,11 @@ export function useCharacterStatusBarQuery(characterId: string, enabled = true) 
   return useQuery<CharacterStatusBarData>({
     queryKey: statusBarKeys.character(characterId),
     enabled,
-    queryFn: () => apiClient<CharacterStatusBarData>(characterUrl(characterId)),
+    queryFn: ({ signal }) =>
+      apiClient<CharacterStatusBarData>(characterUrl(characterId), {
+        signal,
+        queuePriority: 'background',
+      }),
     staleTime: 60_000,
   });
 }

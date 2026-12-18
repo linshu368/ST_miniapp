@@ -30,10 +30,12 @@ function writeInviteSeenAt(value: string): void {
   }
 }
 
-function postBioLinkCheck(body: BioLinkCheckRequest) {
+function postBioLinkCheck(body: BioLinkCheckRequest, signal?: AbortSignal) {
   return apiClient<BioLinkStatusData>('/api/bio-link/check', {
     method: 'POST',
     body: JSON.stringify(body),
+    signal,
+    queuePriority: body.force ? 'normal' : 'background',
   });
 }
 
@@ -53,10 +55,10 @@ export function useBioLinkStatusQuery({ enabled = true }: { enabled?: boolean } 
   const inviteFeature = useFeature('profile.invite');
   return useQuery({
     queryKey: bioLinkKeys.status,
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const startedAt = new Date().toISOString();
       const since = readInviteSeenAt();
-      const data = await postBioLinkCheck(since ? { since } : {});
+      const data = await postBioLinkCheck(since ? { since } : {}, signal);
       writeInviteSeenAt(startedAt);
       return data;
     },

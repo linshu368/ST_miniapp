@@ -6,7 +6,14 @@ import {
   type StarterChipsResponse,
   type UserOnboardingData,
 } from '@miniapp/shared';
+import { createFixedWindowLimiter, rateLimitUserKey } from '../lib/rate-limit.js';
 import { requireProductAuth } from '../middleware/product-auth.js';
+
+const starterChipsLimiter = createFixedWindowLimiter({
+  name: 'starter_chips',
+  maxRequests: 60,
+  windowMs: 60_000,
+});
 import { getOrCreateDbUserRecord } from '../lib/user.js';
 import { generateStarterChips, STARTER_CHIP_TURNS } from '../features/growth/starter-chips.js';
 
@@ -58,6 +65,7 @@ export function registerUserOnboardingRoute(app: FastifyInstance): void {
     { preHandler: [requireProductAuth] },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
+      if (!starterChipsLimiter(request, reply, rateLimitUserKey(request.user))) return;
       const parsed = StarterChipsRequestSchema.safeParse(request.body);
       if (!parsed.success) return reply.status(400).send(fail('INVALID_REQUEST', '参数无效'));
       const chips = await generateStarterChips({

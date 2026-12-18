@@ -167,6 +167,108 @@ function query(table: 'notifications' | 'notification_reads') {
   return builder;
 }
 
+vi.mock('../lib/db.js', () => ({
+  queryRestShapedRows: async (sql: { strings?: readonly string[]; values?: unknown[] }) => {
+    const text = (sql.strings ?? []).join(' ');
+    const values = sql.values ?? [];
+    const readAtFor = (notificationId: string, userId: string) =>
+      reads.find((r) => r.notification_id === notificationId && r.user_id === userId)?.read_at ??
+      null;
+    if (text.includes('count(*) filter')) {
+      const userId = String(values[0]);
+      const cutoff = String(values[3]);
+      let official = 0;
+      let personal = 0;
+      for (const row of notifications) {
+        if (!row.is_published || row.deleted_at !== null) continue;
+        if (!row.published_at || row.published_at < cutoff) continue;
+        if (readAtFor(row.id, userId)) continue;
+        if (row.scope === 'official' && (row.user_id === null || row.user_id === userId))
+          official += 1;
+        if (row.scope === 'personal' && row.user_id === userId) personal += 1;
+      }
+      return [{ official, personal }];
+    }
+    if (text.includes('where n.id =')) {
+      const userId = String(values[0]);
+      const id = String(values[1]);
+      const row = notifications.find((n) => n.id === id && n.is_published && n.deleted_at === null);
+      return row ? [{ ...row, read_at: readAtFor(row.id, userId) }] : [];
+    }
+    if (text.includes('and n.published_at >=')) {
+      const userId = String(values[0]);
+      const scope = String(values[1]);
+      const cutoff = String(values[2]);
+      return notifications
+        .filter(
+          (n) =>
+            n.is_published &&
+            n.deleted_at === null &&
+            n.scope === scope &&
+            Boolean(n.published_at && n.published_at >= cutoff) &&
+            (scope === 'official'
+              ? n.user_id === null || n.user_id === userId
+              : n.user_id === userId) &&
+            !readAtFor(n.id, userId)
+        )
+        .map((n) => ({ id: n.id }));
+    }
+    if (text.includes('and id = any(')) {
+      const ids = values[0] as string[];
+      const scope = values.length > 1 ? String(values[1]) : undefined;
+      return notifications
+        .filter(
+          (n) =>
+            n.is_published &&
+            n.deleted_at === null &&
+            ids.includes(n.id) &&
+            (!scope || n.scope === scope)
+        )
+        .map((n) => ({ id: n.id, scope: n.scope, user_id: n.user_id }));
+    }
+    if (text.includes('from features.notifications n')) {
+      const userId = String(values[0]);
+      const scope = String(values[1]);
+      const hasCursor = text.includes('and n.created_at <');
+      const cursor = hasCursor ? String(values[3]) : null;
+      const limit = Number(values[values.length - 1] ?? 51);
+      return notifications
+        .filter(
+          (n) =>
+            n.is_published &&
+            n.deleted_at === null &&
+            n.scope === scope &&
+            (scope === 'official'
+              ? n.user_id === null || n.user_id === userId
+              : n.user_id === userId) &&
+            (!cursor || n.created_at < cursor)
+        )
+        .sort((left, right) => right.created_at.localeCompare(left.created_at))
+        .slice(0, limit)
+        .map((n) => ({ ...n, read_at: readAtFor(n.id, userId) }));
+    }
+    return [];
+  },
+  prisma: {
+    $executeRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      const text = strings.join(' ');
+      if (text.includes('insert into features.notification_reads')) {
+        const userId = String(values[0]);
+        const readAt = String(values[1]);
+        const ids = values[2] as string[];
+        for (const notificationId of ids) {
+          const exists = reads.some(
+            (item) => item.notification_id === notificationId && item.user_id === userId
+          );
+          if (!exists)
+            reads.push({ notification_id: notificationId, user_id: userId, read_at: readAt });
+        }
+      }
+      return 0;
+    },
+  },
+}));
+
 vi.mock('../lib/supabase.js', () => ({
   getSupabaseClient: () => ({ schema: () => ({}) }),
   getDomainDb: () => ({

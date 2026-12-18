@@ -141,6 +141,55 @@ export function useConversationGroups(folder: FolderFilter, enabled = true) {
   });
 }
 
+/**
+ * 冷启动期间按本机视图偏好预取 /chats 实际消费的 InfiniteQuery（groups 或 pages），
+ * 避免预取未使用的平铺列表 key 造成 100% cache miss 与槽位浪费。
+ */
+export function prefetchChatsEntry(queryClient: QueryClient): Promise<void> {
+  let byCharacter = true;
+  try {
+    byCharacter = window.localStorage.getItem('st.chats.byCharacter') !== '0';
+  } catch {
+    byCharacter = true;
+  }
+  if (byCharacter) {
+    return queryClient.prefetchInfiniteQuery({
+      queryKey: conversationListKeys.groups('all'),
+      initialPageParam: 0,
+      staleTime: 30_000,
+      queryFn: async ({ pageParam, signal }) => {
+        const search = new URLSearchParams({
+          limit: String(PAGE_SIZE),
+          offset: String(pageParam),
+          summary: '1',
+        });
+        const data = await apiClient<ListConversationGroupsData>(
+          `/api/v1/conversations/groups?${search.toString()}`,
+          { signal, queuePriority: 'critical', transportRetry: false }
+        );
+        keepSummary(queryClient, data.folder_summary);
+        rememberChatLanding(data.total > 0);
+        return data;
+      },
+    });
+  }
+  const filter: ConversationListFilter = { folder: 'all' };
+  return queryClient.prefetchInfiniteQuery({
+    queryKey: conversationListKeys.pages(filter),
+    initialPageParam: 0,
+    staleTime: 30_000,
+    queryFn: async ({ pageParam, signal }) => {
+      const data = await apiClient<ListConversationsData>(
+        `/api/v1/conversations?${listSearch(filter, pageParam, PAGE_SIZE)}`,
+        { signal, queuePriority: 'critical' }
+      );
+      keepSummary(queryClient, data.folder_summary);
+      rememberChatLanding(data.total > 0);
+      return data;
+    },
+  });
+}
+
 /** 某角色在当前范围（全部/某分组/未分组）里的全部段落：展开「N 段」和整组操作共用。 */
 export function characterSessionsOptions(characterId: string, folder: FolderFilter) {
   return queryOptions<ListConversationsData>({

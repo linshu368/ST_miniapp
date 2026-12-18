@@ -165,16 +165,26 @@ describe('runtime config in-flight reads', () => {
   });
 });
 
-it('merges single and batch configuration reads without exposing unrelated keys or caching later results', async () => {
-  clearRuntimeConfigInflightReads();
-  const { readRows } = installRuntimeConfigDb({});
-  const [single, multiple] = await Promise.all([
-    fetchRuntimeConfigEntry('pricing'),
-    fetchRuntimeConfigEntries(['instructions', 'window']),
-  ]);
-  expect(readRows).toHaveBeenCalledExactlyOnceWith(['instructions', 'pricing', 'window']);
-  expect(single).toMatchObject({ value: { key: 'pricing' } });
-  expect([...multiple.keys()].sort()).toEqual(['instructions', 'window']);
-  await fetchRuntimeConfigEntry('pricing');
-  expect(readRows).toHaveBeenCalledTimes(2);
+it('merges single and batch configuration reads and reuses short-TTL cache until expiry', async () => {
+  vi.useFakeTimers();
+  try {
+    clearRuntimeConfigInflightReads();
+    const { readRows } = installRuntimeConfigDb({});
+    const [single, multiple] = await Promise.all([
+      fetchRuntimeConfigEntry('pricing'),
+      fetchRuntimeConfigEntries(['instructions', 'window']),
+    ]);
+    expect(readRows).toHaveBeenCalledExactlyOnceWith(['instructions', 'pricing', 'window']);
+    expect(single).toMatchObject({ value: { key: 'pricing' } });
+    expect([...multiple.keys()].sort()).toEqual(['instructions', 'window']);
+    // TTL 内复用短缓存，不重复查库
+    await fetchRuntimeConfigEntry('pricing');
+    expect(readRows).toHaveBeenCalledTimes(1);
+    // 超过 10s TTL 后自动重新查库
+    await vi.advanceTimersByTimeAsync(10_001);
+    await fetchRuntimeConfigEntry('pricing');
+    expect(readRows).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
 });

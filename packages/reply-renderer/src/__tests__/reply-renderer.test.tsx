@@ -169,7 +169,7 @@ describe('reply renderer boundaries', () => {
     expect(mainSource).not.toContain('css-tree');
     expect(mainSource).not.toContain('compileTextPostprocessSource');
     expect(POSTPROCESS_TIMEOUT_MS).toBe(1000);
-    expect(WORKER_START_TIMEOUT_MS).toBe(5000);
+    expect(WORKER_START_TIMEOUT_MS).toBe(8000);
   });
 
   it('does not import app packages, parsers, or dangerouslySetInnerHTML', () => {

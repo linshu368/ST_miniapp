@@ -27,9 +27,10 @@ export function useVoiceConfigQuery(enabled = true) {
         signal,
         timeoutMs: 10_000,
         totalTimeoutMs: 10_000,
+        queuePriority: 'background',
       }),
-    // 配置含用户实时额度，重新进入页面时需重新确认。
-    staleTime: 0,
+    // 语音生成完成或偏好变更时会主动 invalidate；30s 短缓存避免频繁进出聊天页重复拉取。
+    staleTime: 30_000,
   });
 }
 
@@ -66,7 +67,7 @@ export function useSessionVoiceQuery(
       if (!sessionId) throw new Error('session id is required');
       const next = await apiClient<GetSessionVoiceData>(
         `/api/v1/conversations/${encodeURIComponent(sessionId)}/voice`,
-        { signal, timeoutMs: 10_000, totalTimeoutMs: 10_000 }
+        { signal, timeoutMs: 10_000, totalTimeoutMs: 10_000, queuePriority: 'background' }
       );
       const current = queryClient.getQueryData<GetSessionVoiceData>(voiceKeys.session(sessionId));
       const previousByMessage = toVoiceMap(current);

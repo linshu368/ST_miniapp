@@ -1,6 +1,5 @@
 import { Prisma } from '@prisma/client';
 import { queryRestShapedRows } from '../../lib/db.js';
-import { getDomainDb } from '../../lib/supabase.js';
 import { isVipPlanId, type VipPlanId } from '@miniapp/shared';
 import { USER_MARK_KEYS, UserMarksRepository } from './UserMarksRepository.js';
 
@@ -20,7 +19,6 @@ interface MembershipRow {
 }
 
 export class MiniappVipRepository {
-  private readonly billing = getDomainDb('billing');
   private readonly marks = new UserMarksRepository();
 
   async readSnapshot(userId: string): Promise<VipStatusSnapshot> {
@@ -57,27 +55,31 @@ export class MiniappVipRepository {
 
   /** 会员到期时间；没开过为 null */
   async readValidUntil(userId: string): Promise<string | null> {
-    const { data, error } = await this.billing
-      .from('vip_memberships')
-      .select('valid_until')
-      .eq('user_id', userId)
-      .maybeSingle();
-    if (error) throw new Error(`查询 VIP 会员失败：${error.message}`, { cause: error });
-    const validUntil = (data as { valid_until?: unknown } | null)?.valid_until;
+    const rows = await queryRestShapedRows<{ valid_until: string | null }>(
+      Prisma.sql`select valid_until from billing.vip_memberships where user_id = ${userId}::uuid limit 1`,
+      AbortSignal.timeout(VIP_READ_TIMEOUT_MS)
+    ).catch((error: unknown) => {
+      throw new Error(`查询 VIP 会员失败：${(error as Error).message}`, { cause: error });
+    });
+    const validUntil = rows[0]?.valid_until;
     return typeof validUntil === 'string' ? validUntil : null;
   }
 
   /** 最近一次开通/续费的时间（畅聊开通礼从这里算）；走 (user_id, granted_at DESC) 索引 */
   async readLatestGrantAt(userId: string): Promise<string | null> {
-    const { data, error } = await this.billing
-      .from('vip_purchase_grants')
-      .select('granted_at')
-      .eq('user_id', userId)
-      .order('granted_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (error) throw new Error(`查询 VIP 开通记录失败：${error.message}`, { cause: error });
-    const grantedAt = (data as { granted_at?: unknown } | null)?.granted_at;
+    const rows = await queryRestShapedRows<{ granted_at: string | null }>(
+      Prisma.sql`
+        select granted_at
+        from billing.vip_purchase_grants
+        where user_id = ${userId}::uuid
+        order by granted_at desc
+        limit 1
+      `,
+      AbortSignal.timeout(VIP_READ_TIMEOUT_MS)
+    ).catch((error: unknown) => {
+      throw new Error(`查询 VIP 开通记录失败：${(error as Error).message}`, { cause: error });
+    });
+    const grantedAt = rows[0]?.granted_at;
     return typeof grantedAt === 'string' ? grantedAt : null;
   }
 

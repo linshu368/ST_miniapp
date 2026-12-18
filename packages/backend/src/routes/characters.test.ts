@@ -21,6 +21,7 @@ vi.mock('../lib/db.js', () => ({
     characterCreation: { findFirst: mocks.ownedDraft },
     $queryRaw: mocks.author,
   },
+  callDbFunction: mocks.snapshot,
 }));
 vi.mock('../features/creator/access.js', () => ({
   canUseCharacter: mocks.canUse,
@@ -51,7 +52,7 @@ vi.mock('../middleware/auth.js', () => ({
 vi.mock('../platform/config.js', () => ({
   config: { supabase: { url: 'https://storage.example.invalid' } },
 }));
-import characterRoutes from './characters.js';
+import characterRoutes, { clearDiscoverableCharactersCache } from './characters.js';
 
 const cardId = '70000000-0000-4000-8000-000000000011';
 const viewerId = '70000000-0000-4000-8000-000000000012';
@@ -78,15 +79,14 @@ const frozen = {
 let app: FastifyInstance;
 beforeEach(async () => {
   vi.resetAllMocks();
+  clearDiscoverableCharactersCache();
   mocks.canUse.mockResolvedValue(true);
   mocks.character.mockResolvedValue(character);
   mocks.characters.mockResolvedValue([character]);
   mocks.ownedDraft.mockResolvedValue(null);
   mocks.author.mockResolvedValue([]);
   mocks.featured.mockResolvedValue(new Set());
-  mocks.snapshot.mockReturnValue({
-    abortSignal: () => Promise.resolve({ data: null, error: null }),
-  });
+  mocks.snapshot.mockResolvedValue({ data: null, error: null });
   mocks.user.mockResolvedValue({ id: viewerId });
   mocks.cover.mockResolvedValue('https://example.invalid/owner-cover.png');
   mocks.publicCovers.mockResolvedValue(new Map());
@@ -171,9 +171,7 @@ describe('character detail creator credit', () => {
   });
 
   it('keeps current creator credit separate from the frozen session presentation', async () => {
-    mocks.snapshot.mockReturnValue({
-      abortSignal: () => Promise.resolve({ data: frozen, error: null }),
-    });
+    mocks.snapshot.mockResolvedValue({ data: frozen, error: null });
     mocks.author.mockResolvedValue([
       { display_name: '最新作者昵称', tg_first_name: null, tg_username: null },
     ]);
@@ -190,20 +188,19 @@ describe('character detail creator credit', () => {
       greeting: frozen.first_mes,
       creator_notes: frozen.creator_notes,
     });
-    expect(mocks.snapshot).toHaveBeenCalledWith('read_session_character_version', {
-      p_character_id: cardId,
-      p_user_id: viewerId,
-      p_session_id: sessionId,
-      p_presentation: true,
-    });
+    expect(mocks.snapshot).toHaveBeenCalledOnce();
+    const sqlCall = mocks.snapshot.mock.calls[0]?.[0] as {
+      strings?: readonly string[];
+      values?: unknown[];
+    };
+    expect((sqlCall.strings ?? []).join(' ')).toContain('read_session_character_version');
+    expect(sqlCall.values).toEqual([cardId, viewerId, sessionId]);
     expect(mocks.character).not.toHaveBeenCalled();
     expect(mocks.ownedDraft).not.toHaveBeenCalled();
   });
 
   it('retains frozen official credit when the optional live author lookup fails', async () => {
-    mocks.snapshot.mockReturnValue({
-      abortSignal: () => Promise.resolve({ data: frozen, error: null }),
-    });
+    mocks.snapshot.mockResolvedValue({ data: frozen, error: null });
     mocks.author.mockRejectedValue(new Error('fixture lookup unavailable'));
     const response = await app.inject('/api/characters/' + cardId + '?session_id=' + sessionId);
     expect(response.statusCode).toBe(200);
@@ -212,9 +209,7 @@ describe('character detail creator credit', () => {
   });
 
   it("does not read author details for another viewer's inaccessible session", async () => {
-    mocks.snapshot.mockReturnValue({
-      abortSignal: () => Promise.resolve({ data: null, error: { code: 'P0404' } }),
-    });
+    mocks.snapshot.mockResolvedValue({ data: null, error: { code: 'P0404' } });
     const response = await app.inject('/api/characters/' + cardId + '?session_id=' + sessionId);
     expect(response.statusCode).toBe(404);
     expect(mocks.author).not.toHaveBeenCalled();

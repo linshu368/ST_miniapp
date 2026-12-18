@@ -22,7 +22,11 @@ export function useInviteEntryStatusQuery({ enabled = true }: { enabled?: boolea
   const inviteFeature = useFeature('profile.invite');
   return useQuery({
     queryKey: inviteKeys.entryStatus,
-    queryFn: () => apiClient<InviteEntryStatusData>('/api/invite/entry-status'),
+    queryFn: ({ signal }) =>
+      apiClient<InviteEntryStatusData>('/api/invite/entry-status', {
+        signal,
+        queuePriority: 'background',
+      }),
     enabled: enabled && inviteFeature.enabled,
     staleTime: 60_000,
   });
@@ -68,5 +72,6 @@ export function bindInvite(inviteCode: string) {
   return apiClient<InviteBindData>('/api/invite/bind', {
     method: 'POST',
     body: JSON.stringify({ invite_code: inviteCode }),
+    queuePriority: 'background',
   });
 }

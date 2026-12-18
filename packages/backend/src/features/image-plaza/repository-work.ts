@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { signPlazaStreamPlayback } from './video-stream-playback.js';
 import {
   ImagePlazaSnapshotSchema,
@@ -6,6 +7,7 @@ import {
   type PlazaFeedItem,
   type PlazaWork,
 } from '@miniapp/shared';
+import { queryRestShapedRows } from '../../lib/db.js';
 import { getDomainDb } from '../../lib/supabase.js';
 import type { ArtifactRow, VideoArtifactRow, WorkRow } from './repository-model.js';
 import { signPlazaImagePath, signSharedVideoPath, signSharedWorkImagePath } from './storage.js';
@@ -36,40 +38,37 @@ export class ImagePlazaWorkRepository {
       row.video_artifact_id ? [row.video_artifact_id] : []
     );
     const workIds = rows.map((row) => row.id);
-    const [imageResult, videoResult, likeResult] = await Promise.all([
-      artifactIds.length > 0
-        ? this.mediaPlaza
-            .from('image_plaza_artifacts')
-            .select('id,storage_path')
-            .in('id', artifactIds)
-            .abortSignal(options.signal ?? AbortSignal.timeout(10_000))
-        : Promise.resolve({ data: [], error: null }),
-      videoArtifactIds.length > 0
-        ? this.mediaPlaza
-            .from('video_artifacts')
-            .select('*')
-            .in('id', videoArtifactIds)
-            .abortSignal(options.signal ?? AbortSignal.timeout(10_000))
-        : Promise.resolve({ data: [], error: null }),
-      this.mediaPlaza
-        .from('image_plaza_likes')
-        .select('work_id')
-        .eq('user_id', userId)
-        .in('work_id', workIds)
-        .abortSignal(options.signal ?? AbortSignal.timeout(10_000)),
-    ]);
-    if (imageResult.error || videoResult.error || likeResult.error) {
-      throw new Error('image_plaza_work_hydration_failed', {
-        cause: imageResult.error ?? videoResult.error ?? likeResult.error,
-      });
+    const signal = options.signal ?? AbortSignal.timeout(10_000);
+    let imageRows: ArtifactRow[];
+    let videoRows: VideoArtifactRow[];
+    let likeRows: Array<{ work_id: string }>;
+    try {
+      [imageRows, videoRows, likeRows] = await Promise.all([
+        artifactIds.length > 0
+          ? queryRestShapedRows<ArtifactRow>(
+              Prisma.sql`select id, storage_path from media_plaza.image_plaza_artifacts where id = any(${artifactIds}::uuid[])`,
+              signal
+            )
+          : Promise.resolve([]),
+        videoArtifactIds.length > 0
+          ? queryRestShapedRows<VideoArtifactRow>(
+              Prisma.sql`select * from media_plaza.video_artifacts where id = any(${videoArtifactIds}::uuid[])`,
+              signal
+            )
+          : Promise.resolve([]),
+        userId
+          ? queryRestShapedRows<{ work_id: string }>(
+              Prisma.sql`select work_id from media_plaza.image_plaza_likes where user_id = ${userId}::uuid and work_id = any(${workIds}::uuid[])`,
+              signal
+            )
+          : Promise.resolve([]),
+      ]);
+    } catch (error) {
+      throw new Error('image_plaza_work_hydration_failed', { cause: error });
     }
-    const artifacts = new Map(
-      (imageResult.data ?? []).map((row) => [String(row.id), row as ArtifactRow])
-    );
-    const videoArtifacts = new Map(
-      (videoResult.data ?? []).map((row) => [String(row.id), row as VideoArtifactRow])
-    );
-    const liked = new Set((likeResult.data ?? []).map((row) => String(row.work_id)));
+    const artifacts = new Map(imageRows.map((row) => [String(row.id), row]));
+    const videoArtifacts = new Map(videoRows.map((row) => [String(row.id), row]));
+    const liked = new Set(likeRows.map((row) => String(row.work_id)));
     // Feed transformations stay parallel; per-key single-flight removes duplicate concurrent
     // signing calls without changing the 720px/quality-72 media shape.
     const imagePrepared = rows

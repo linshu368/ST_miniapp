@@ -8,7 +8,8 @@ import {
 } from './worker-protocol';
 
 export const POSTPROCESS_TIMEOUT_MS = TEXT_POSTPROCESS_LIMITS.messageBudgetMs;
-export const WORKER_START_TIMEOUT_MS = 5_000;
+// 移动端冷启加载并解析 Worker 模块在弱机/首屏并发期偶发超过 5s，适度放宽至 8s 减少 WORKER_START_TIMEOUT 误杀。
+export const WORKER_START_TIMEOUT_MS = 8_000;
 
 interface Task {
   jobId: number;

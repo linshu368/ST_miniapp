@@ -3,6 +3,7 @@
 // 存储见 migration 20261113_chat_folders.sql。所有读写都带 user_id：分组归属由复合 FK
 // (user_id, folder_id) 在数据库层兜底，这里不必先查一次分组再写会话。
 
+import { Prisma } from '@prisma/client';
 import {
   CHAT_FOLDER_LIMIT,
   type ChatFolder,
@@ -10,6 +11,7 @@ import {
   type ChatFolderSummary,
   type ConversationBatchAction,
 } from '@miniapp/shared';
+import { callDbFunction } from '../../lib/db.js';
 import { getDomainDb } from '../../lib/supabase.js';
 import type { ChatSessionRow } from './ChatSessionRepository.js';
 
@@ -27,7 +29,7 @@ export class ChatFolderRepositoryError extends Error {
 }
 
 interface PostgrestError {
-  code?: string;
+  code?: string | null;
   message: string;
 }
 
@@ -67,13 +69,14 @@ export class ChatFolderRepository {
 
   async summary(userId: string, callerSignal?: AbortSignal): Promise<ChatFolderSummary> {
     const deadline = AbortSignal.timeout(RPC_TIMEOUT_MS);
-    const { data, error } = await this.db
-      .rpc('chat_folder_summary', { p_user_id: userId })
-      .abortSignal(callerSignal ? AbortSignal.any([callerSignal, deadline]) : deadline);
+    const signal = callerSignal ? AbortSignal.any([callerSignal, deadline]) : deadline;
+    const { data, error } = await callDbFunction<ChatFolderSummary>(
+      Prisma.sql`experience.chat_folder_summary(${userId}::uuid)`,
+      signal
+    );
     if (error) throw toFolderError(error, '读取分组汇总失败');
-    const value = data as ChatFolderSummary | null;
-    if (!value || !Array.isArray(value.folders)) throw new Error('分组汇总结果不完整');
-    return value;
+    if (!data || !Array.isArray(data.folders)) throw new Error('分组汇总结果不完整');
+    return data;
   }
 
   async create(userId: string, name: string): Promise<ChatFolder> {
@@ -133,29 +136,37 @@ export class ChatFolderRepository {
     options: { folder?: string; limit?: number; offset?: number }
   ): Promise<{ groups: SessionGroupRow[]; total: number }> {
     const deadline = AbortSignal.timeout(RPC_TIMEOUT_MS);
-    const result = await this.db
-      .rpc('list_chat_session_groups', {
-        p_user_id: userId,
-        p_folder_id: options.folder && options.folder !== 'none' ? options.folder : null,
-        p_ungrouped: options.folder === 'none',
-        p_limit: options.limit ?? 20,
-        p_offset: options.offset ?? 0,
-      })
-      .abortSignal(deadline)
-      .then(undefined, (err: unknown) => {
-        const abortLike =
-          err instanceof Error && (err.name === 'AbortError' || err.name === 'TimeoutError');
-        if (deadline.aborted && (err === deadline.reason || abortLike)) {
-          throw new ChatFolderRepositoryError('folders_unavailable', '分组读取超时，请稍后重试', {
-            cause: err,
-          });
-        }
-        throw err;
-      });
-    const { data, error } = result;
+    const folderId = options.folder && options.folder !== 'none' ? options.folder : null;
+    const ungrouped = options.folder === 'none';
+    const limit = options.limit ?? 20;
+    const offset = options.offset ?? 0;
+    let data: { groups: SessionGroupRow[]; total: number } | null;
+    let error: { code?: string | null; message: string; cause?: unknown } | null;
+    try {
+      const result = await callDbFunction<{ groups: SessionGroupRow[]; total: number }>(
+        Prisma.sql`experience.list_chat_session_groups(
+          p_user_id => ${userId}::uuid,
+          p_folder_id => ${folderId}::uuid,
+          p_ungrouped => ${ungrouped}::boolean,
+          p_limit => ${limit}::integer,
+          p_offset => ${offset}::integer
+        )`,
+        deadline
+      );
+      data = result.data;
+      error = result.error;
+    } catch (cause) {
+      if (deadline.aborted && cause === deadline.reason) {
+        throw new ChatFolderRepositoryError('folders_unavailable', '分组读取超时，请稍后重试', {
+          cause,
+        });
+      }
+      throw cause;
+    }
     // Known database errors retain their meaning, even if the deadline also fired.
     // Only the read's own unclassified abort or stable dependency timeout may degrade.
     if (error) {
+      if (error.cause instanceof TypeError) throw error.cause;
       if (
         error.code === '57014' ||
         error.code === 'PGRST003' ||
@@ -167,14 +178,13 @@ export class ChatFolderRepository {
       }
       throw toFolderError(error, '读取按角色列表失败');
     }
-    const value = data as { groups: SessionGroupRow[]; total: number } | null;
-    if (!value || !Array.isArray(value.groups)) throw new Error('按角色列表结果不完整');
+    if (!data || !Array.isArray(data.groups)) throw new Error('按角色列表结果不完整');
     if (deadline.aborted) {
       throw new ChatFolderRepositoryError('folders_unavailable', '分组读取超时，请稍后重试', {
         cause: deadline.reason,
       });
     }
-    return value;
+    return data;
   }
 
   /**

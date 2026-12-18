@@ -11,7 +11,6 @@ import {
 import type { FastifyBaseLogger } from 'fastify';
 import { prisma } from '../../lib/db.js';
 import { fetchRuntimeConfigEntry } from '../../platform/runtime-config.js';
-import { discoverableCharacterWhere } from '../creator/access.js';
 import { buildRecommendedOrder } from './recommended-ranking.js';
 import { loadCharacterRankingScores } from './ranking-stats.js';
 import { readRecommendationCatalog, type CatalogSnapshot } from './catalog-read.js';
@@ -119,11 +118,9 @@ async function filterVisibleBatch(
   batch: LobbyRecommendationData
 ): Promise<LobbyRecommendationData> {
   if (!batch.character_ids.length) return batch;
-  const rows = await prisma.character.findMany({
-    where: { ...discoverableCharacterWhere, is_test: false, id: { in: batch.character_ids } },
-    select: { id: true },
-  });
-  const visible = new Set(rows.map((row) => row.id));
+  // 复用 2s TTL + 单飞的推荐候选目录，避免每次缓存命中再单独查一次 app_core.characters。
+  const candidates = await loadCandidates();
+  const visible = new Set(candidates.map((row) => row.id));
   const ids = batch.character_ids.filter((id) => visible.has(id));
   return { ...batch, character_ids: ids, head_ids: ids.slice(0, LOBBY_ROTATION_HEAD_SIZE) };
 }
@@ -160,6 +157,7 @@ export async function getLobbyRecommendation(
     now,
     config,
     visibleIds: candidates.map((candidate) => candidate.id),
+    skipHistory: fixedForNewUser,
     build: (exposures, recent, history) => {
       const order = fixedForNewUser
         ? buildNewUserOrder(candidates, newUserOrderInput)

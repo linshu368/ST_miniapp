@@ -85,6 +85,8 @@ export function useChatOffscreenDehydration({
   const nodesRef = useRef(new Map<string, HTMLDivElement>());
   const intersectionRef = useRef<IntersectionObserver | null>(null);
   const resizeRef = useRef<ResizeObserver | null>(null);
+  const streamingIdRef = useRef<string | null>(streamingMessageId ?? null);
+  streamingIdRef.current = streamingMessageId ?? null;
 
   useScaleCachedHeightsOnLayoutChange(scrollRef, replySizeLevel, heightCacheRef);
   useRowObservers({
@@ -93,6 +95,7 @@ export function useChatOffscreenDehydration({
     nodesRef,
     heightCacheRef,
     offscreenRef,
+    streamingIdRef,
     intersectionRef,
     resizeRef,
     setOffscreenKeys,
@@ -143,6 +146,7 @@ function useRowObservers({
   nodesRef,
   heightCacheRef,
   offscreenRef,
+  streamingIdRef,
   intersectionRef,
   resizeRef,
   setOffscreenKeys,
@@ -152,6 +156,7 @@ function useRowObservers({
   nodesRef: MutableRefObject<Map<string, HTMLDivElement>>;
   heightCacheRef: MutableRefObject<Map<string, number>>;
   offscreenRef: MutableRefObject<ReadonlySet<string>>;
+  streamingIdRef: MutableRefObject<string | null>;
   intersectionRef: MutableRefObject<IntersectionObserver | null>;
   resizeRef: MutableRefObject<ResizeObserver | null>;
   setOffscreenKeys: React.Dispatch<React.SetStateAction<ReadonlySet<string>>>;
@@ -175,7 +180,7 @@ function useRowObservers({
           if (entry.isIntersecting) {
             if (next.delete(key)) changed = true;
           } else {
-            const measured = Math.ceil(entry.boundingClientRect.height || el.offsetHeight);
+            const measured = Math.ceil(entry.boundingClientRect.height);
             if (measured > 0 && !next.has(key)) {
               heightCacheRef.current.set(key, measured);
               next.add(key);
@@ -193,11 +198,21 @@ function useRowObservers({
       typeof ResizeObserver === 'undefined'
         ? null
         : new ResizeObserver((entries) => {
+            const activeStreamId = streamingIdRef.current;
             for (const entry of entries) {
               const el = entry.target as HTMLDivElement;
               const key = el.dataset.dehydrateKey;
               if (!key || offscreenRef.current.has(key)) continue;
-              const measured = Math.ceil(el.offsetHeight);
+              // 流式消息每帧增高且位于末尾热区豁免脱水，跳过其高度缓存写入。
+              if (
+                activeStreamId &&
+                (key === activeStreamId || key.startsWith(`${activeStreamId}:`))
+              ) {
+                continue;
+              }
+              // 读取 ResizeObserver 已计算好的盒尺寸，避免调用 el.offsetHeight 触发强制同步回流。
+              const rawHeight = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
+              const measured = Math.ceil(rawHeight);
               if (measured > 0) heightCacheRef.current.set(key, measured);
             }
           });
@@ -219,6 +234,7 @@ function useRowObservers({
     nodesRef,
     heightCacheRef,
     offscreenRef,
+    streamingIdRef,
     intersectionRef,
     resizeRef,
     setOffscreenKeys,
