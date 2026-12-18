@@ -18,6 +18,8 @@ export function apiRouteGroup(path: string): string {
   if (pathname === '/api/characters/social') return 'character_social';
   if (/^\/api\/characters\/[^/]+\/(?:social|like|comments)(?:\/|$)/.test(pathname))
     return 'character_social';
+  if (/^\/api\/characters\/[^/]+\/status-bar$/.test(pathname)) return 'status_bar';
+  if (/^\/api\/conversations\/[^/]+\/status(?:\/|$)/.test(pathname)) return 'status_bar';
   if (/^\/api\/characters\/[^/]+$/.test(pathname)) return 'character_detail';
   if (pathname.startsWith('/api/creator/')) return 'creator';
   if (pathname.startsWith('/api/creators/')) return 'creator_public';

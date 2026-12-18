@@ -32,15 +32,16 @@ import {
 } from '@miniapp/shared';
 import { useCreatorAnalyticsQuery } from '@/lib/api/creator-analytics';
 import { usePageReady } from '@/lib/perf/page-ready';
+import { supabasePublicImageUrl } from '@/lib/supabase-image';
 
-const displayDate = (value: string) =>
-  new Intl.DateTimeFormat('zh-CN', {
-    timeZone: 'Asia/Shanghai',
-    month: 'numeric',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date(value));
+const ANALYTICS_DATE_FORMAT = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'Asia/Shanghai',
+  month: 'numeric',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+const displayDate = (value: string) => ANALYTICS_DATE_FORMAT.format(new Date(value));
 const number = (value: number) => value.toLocaleString('zh-CN', { maximumFractionDigits: 1 });
 type ListPanel = 'works' | 'rewards' | 'feedback';
 type Panel = 'characters' | ListPanel | null;
@@ -153,8 +154,10 @@ export function CreatorAnalytics({ preview = false }: { preview?: boolean }) {
   function cover(card: CreatorAnalyticsCard, className: string) {
     return card.cover_url ? (
       <img
-        src={card.cover_url}
+        src={supabasePublicImageUrl(card.cover_url, { width: 120, height: 120, quality: 72 })}
         alt=""
+        loading="lazy"
+        decoding="async"
         className={cn('shrink-0 rounded-lg bg-secondary object-cover', className)}
       />
     ) : (

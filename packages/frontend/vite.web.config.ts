@@ -46,6 +46,15 @@ export default defineConfig(({ command, mode }) => {
       return '';
     }
   })();
+  const storageOrigin = (() => {
+    try {
+      return environment.NEXT_PUBLIC_SUPABASE_URL
+        ? new URL(environment.NEXT_PUBLIC_SUPABASE_URL).origin
+        : '';
+    } catch {
+      return '';
+    }
+  })();
   // 使用 --mode android 时 mode !== 'production'，按 command === 'build' 保证产出生产模式 React 代码。
   const nodeEnv = command === 'build' && mode !== 'development' ? 'production' : 'development';
   return {
@@ -58,28 +67,49 @@ export default defineConfig(({ command, mode }) => {
       webBoundary,
       {
         name: 'web-theme-before-paint',
-        transformIndexHtml: () => [
-          ...(apiOrigin
-            ? [
-                {
-                  tag: 'link',
-                  attrs: { rel: 'preconnect', href: apiOrigin, crossorigin: 'anonymous' },
-                  injectTo: 'head-prepend' as const,
-                },
-                {
-                  tag: 'link',
-                  attrs: { rel: 'dns-prefetch', href: apiOrigin },
-                  injectTo: 'head-prepend' as const,
-                },
-              ]
-            : []),
-          {
-            tag: 'script',
-            attrs: { id: 'web-theme' },
-            children: THEME_SCRIPT,
-            injectTo: 'head-prepend' as const,
-          },
-        ],
+        transformIndexHtml: (html) => ({
+          // Android APK 本地壳没有 /growth-api/sdk.js 路由，构建时剥离避免每次启动必发 404。
+          html:
+            targetSurface === 'android'
+              ? html.replace(/<script\s+async\s+src="\/growth-api\/sdk\.js"><\/script>\s*/i, '')
+              : html,
+          tags: [
+            ...(apiOrigin
+              ? [
+                  {
+                    tag: 'link',
+                    attrs: { rel: 'preconnect', href: apiOrigin, crossorigin: 'anonymous' },
+                    injectTo: 'head-prepend' as const,
+                  },
+                  {
+                    tag: 'link',
+                    attrs: { rel: 'dns-prefetch', href: apiOrigin },
+                    injectTo: 'head-prepend' as const,
+                  },
+                ]
+              : []),
+            ...(storageOrigin && storageOrigin !== apiOrigin
+              ? [
+                  {
+                    tag: 'link',
+                    attrs: { rel: 'preconnect', href: storageOrigin, crossorigin: 'anonymous' },
+                    injectTo: 'head-prepend' as const,
+                  },
+                  {
+                    tag: 'link',
+                    attrs: { rel: 'dns-prefetch', href: storageOrigin },
+                    injectTo: 'head-prepend' as const,
+                  },
+                ]
+              : []),
+            {
+              tag: 'script',
+              attrs: { id: 'web-theme' },
+              children: THEME_SCRIPT,
+              injectTo: 'head-prepend' as const,
+            },
+          ],
+        }),
       },
     ],
     resolve: {
@@ -94,6 +124,10 @@ export default defineConfig(({ command, mode }) => {
       ],
     },
     define: {
+      __SENTRY_DEBUG__: false,
+      __SENTRY_TRACING__: true,
+      __RRWEB_EXCLUDE_IFRAME__: true,
+      __RRWEB_EXCLUDE_SHADOW_DOM__: true,
       'process.env': JSON.stringify({
         ...environment,
         NODE_ENV: nodeEnv,
@@ -104,6 +138,19 @@ export default defineConfig(({ command, mode }) => {
       emptyOutDir: true,
       target: ['es2020', 'safari15'],
       ...(targetSurface === 'android' ? { sourcemap: 'hidden' as const } : {}),
+      rollupOptions: {
+        output: {
+          manualChunks(id: string) {
+            if (!id.includes('node_modules')) return undefined;
+            if (/[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/.test(id))
+              return 'vendor-react';
+            if (/[\\/]node_modules[\\/]@radix-ui[\\/]/.test(id)) return 'vendor-radix';
+            if (/[\\/]node_modules[\\/]@tanstack[\\/]/.test(id)) return 'vendor-query';
+            if (/[\\/]node_modules[\\/]@sentry[\\/]/.test(id)) return 'vendor-sentry';
+            return undefined;
+          },
+        },
+      },
     },
     server: {
       host: '127.0.0.1',

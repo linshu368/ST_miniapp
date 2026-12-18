@@ -35,6 +35,7 @@ export function useClientPolicy(surface: ClientSurface) {
         const raw = await apiClient(`/api/client-policy?surface=${surface}&schema_version=2`, {
           signal,
           auth: 'public',
+          queuePriority: 'background',
         });
         return parseClientPolicyResponse(raw, surface);
       } catch (error) {
@@ -43,13 +44,14 @@ export function useClientPolicy(surface: ClientSurface) {
           const raw = await apiClient(`/api/client-policy?surface=${surface}&schema_version=1`, {
             signal,
             auth: 'public',
+            queuePriority: 'background',
           });
           return parseClientPolicyResponse(raw, surface);
         }
         throw error;
       }
     },
-    staleTime: 30_000,
+    staleTime: 5 * 60_000,
     retry: false,
   });
 }

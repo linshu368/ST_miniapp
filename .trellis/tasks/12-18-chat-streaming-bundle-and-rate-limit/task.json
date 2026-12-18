@@ -1,0 +1,169 @@
+{
+  "id": "chat-streaming-bundle-and-rate-limit",
+  "name": "chat-streaming-bundle-and-rate-limit",
+  "title": "长会话流式拆段、三端冷启首包瘦身与限流加固",
+  "description": "流式Markdown段落级缓存、去ResizeObserver回流与每帧定时器、状态栏退避轮询、Faro延后加载、Web/Android分包与lazy缓存、三端Faro打通及Fastify限流加固",
+  "status": "in_progress",
+  "dev_type": "fullstack",
+  "scope": "reply-renderer,frontend,backend",
+  "package": "frontend",
+  "priority": "P1",
+  "creator": "cline",
+  "assignee": "cline",
+  "createdAt": "2026-12-18",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/frontend/src/components/chat/chat-markdown.tsx",
+    "packages/frontend/src/hooks/use-conversation-turn.ts",
+    "packages/frontend/src/components/chat/use-chat-offscreen-dehydration.tsx",
+    "packages/frontend/src/components/chat/chat-message-bubble.tsx",
+    "packages/frontend/src/components/chat/chat-composer.tsx",
+    "packages/reply-renderer/src/ReplyRenderer.tsx",
+    "packages/reply-renderer/src/worker-scheduler.ts",
+    "packages/reply-renderer/src/postprocess.worker.ts",
+    "packages/frontend/src/lib/api/status-bar.ts",
+    "packages/frontend/src/lib/perf/api-timing.ts",
+    "packages/frontend/src/lib/sentry/initialize.ts",
+    "packages/frontend/src/lib/perf/grafana.ts",
+    "packages/frontend/next.config.mjs",
+    "packages/frontend/src/app/(main)/layout.tsx",
+    "packages/frontend/src/app/api/lobby-characters/route.ts",
+    "packages/frontend/src/web/routes.ts",
+    "packages/frontend/src/web/main.tsx",
+    "packages/frontend/src/web/link.tsx",
+    "packages/frontend/vite.web.config.ts",
+    "packages/frontend/src/app/layout.tsx",
+    "packages/backend/src/app.ts",
+    "packages/backend/src/features/product-auth/limits.ts",
+    "packages/backend/src/features/product-auth/cleanup.ts"
+  ],
+  "notes": "面向长会话极致主线程流畅度、三端冷启首包瘦身与三端规模化限流/可观测加固的 P1 任务。",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "仅做流式渲染拆段、三端静态分包/延迟加载、状态栏轮询退避与后端限流加固，不新增或改变业务模块划分与对外数据契约。"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/chat/:id", "/characters", "/chats", "/creation/data"],
+      "apis": [
+        "/api/conversations/:sessionId/status",
+        "/api/v1/users/onboarding/starter-chips",
+        "/api/image-plaza/feed/tag-counts",
+        "/api/creator/analytics"
+      ],
+      "android": {
+        "page_p95_baseline_ms": 4182,
+        "page_p95_target_ms": 2800
+      },
+      "ios": {
+        "page_p95_baseline_ms": 4133,
+        "page_p95_target_ms": 2600
+      },
+      "api": {
+        "p95_baseline_ms": 242,
+        "p95_target_ms": 200
+      },
+      "measurement": {
+        "source": "Sentry 48h (st-miniapp spans: ui.long-animation-frame / ui.interaction.click / next_script_fetch_union) + Grafana 48h (st_page_critical_visual & Prometheus status polling volume)",
+        "window": "2026-12-16 11:30–2026-12-18 11:30 CST (48h)；发布后观测连续 24–48h 同口径对比",
+        "post_release_check": "核对 Sentry /chat/:id LOAF P95（930ms→<=200ms）、INP 点击 P95（391ms→<=150ms）、/characters 首图 st_page_critical_visual P95（4182/4133ms→<=2800/2600ms）、/api/conversations/:sessionId/status 48h 请求量下降 >=40%，以及 Web/Android Faro 样本从 0 恢复可见。"
+      },
+      "notes": "页面基线采用 /characters 首图收敛 st_page_critical_visual P95（Android 4182ms / iOS 4133ms），同时配合 Sentry /chat/:id LOAF P95 (930ms) 与 INP P95 (391ms) 验收主线程流畅度；API 基线为状态栏轮询 /api/conversations/:sessionId/status 服务端 P95 242ms（核心优化为压降 22,932 次/48h 轮询量并隔离重接口限流）。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "前端 Faro SDK 延后至 afterFirstScreen() 加载与 api-timing.ts 新增 status_bar 路由分组",
+        "后端 Fastify trustProxy、高成本端点按用户/IP 限流与 product-auth/cleanup advisory lock"
+      ],
+      "integration_points": [
+        "复用 packages/backend/src/platform/observability/http.ts（429 限流响应自动走 warn 终态）与 runObservedJob（product-auth/cleanup 跳过/执行终态）",
+        "复用 packages/frontend/src/lib/perf/grafana.ts 缓冲队列与 api-timing.ts 路由分组枚举"
+      ],
+      "events": [
+        {
+          "event": "operation.terminal",
+          "operation": "http.request",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "interrupted"],
+          "fields": [
+            "http_status",
+            "public_error_code",
+            "duration_ms",
+            "request_id",
+            "trace_id",
+            "span_id"
+          ]
+        },
+        {
+          "event": "rate_limit.rejected",
+          "operation": "http.rate_limit",
+          "levels": ["warn"],
+          "outcomes": ["rejected"],
+          "fields": ["route", "surface", "scope", "retry_after_sec", "request_id", "trace_id"]
+        },
+        {
+          "event": "product_auth.cleanup.skipped",
+          "operation": "job.product_auth_cleanup",
+          "levels": ["info"],
+          "outcomes": ["skipped"],
+          "fields": ["reason", "duration_ms"]
+        }
+      ],
+      "failure_paths": [
+        "Faro SDK 延后加载失败或页面提前卸载时静默丢弃内存队列，不抛出未捕获异常且不影响业务渲染",
+        "限流触发返回标准 429 fail('RATE_LIMITED', ...) 契约与 Retry-After 头，不泄露内部键名或用户明文 IP",
+        "product-auth/cleanup 未拿到 Postgres advisory lock 时安全跳过并记一次 skipped，不报错不阻塞进程",
+        "状态栏轮询收到 AbortError 或达到最大退避次数时停止轮询，不产生静默死循环"
+      ],
+      "correlation": "限流拒绝与清理任务均在 Fastify 请求 ALS 或 runObservedJob 独立根上下文内记录；前端状态栏单列 status_bar 分组与后端 /api/conversations/:sessionId/status 对齐。",
+      "redaction": "禁止在限流日志或前端遥测中记录明文客户端 IP、token、聊天正文或完整 URL 参数；仅输出归一化 route、surface 与聚合计数。",
+      "alerting": "沿用既有 HTTP 4xx/5xx 观测，默认关闭日志告警；后续按需对高频率 429 开启告警。",
+      "verification": [
+        "运行 pnpm --filter @miniapp/reply-renderer test、pnpm --filter @miniapp/frontend typecheck/test/build/build:web",
+        "运行 pnpm --filter @miniapp/backend typecheck/test、pnpm lint:backend-logging、pnpm lint:complexity",
+        "验证限流 429 响应格式与日志脱敏、Faro 缓冲队列延后冲洗不丢冷启首条指标、以及清理任务多实例锁互斥"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "per_surface_diff",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled",
+        "android": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": ["/chats", "/characters", "/creation"],
+      "affected_routes": ["/chat/:id", "/characters", "/chats", "/creation/data", "/creators/:id"],
+      "affected_features": [
+        "chat.streaming_markdown",
+        "chat.status_bar_polling",
+        "observability.faro_deferred_init",
+        "web_android.spa_chunking_and_lazy",
+        "backend.rate_limit_and_trust_proxy"
+      ],
+      "identity_constraints": "不改变任何三端身份与登录规则；后端限流对已登录用户按内部 userId、对公开/匿名请求按 trustProxy 解析后的规范化 IP 桶隔离，防止 Web 游客或异常客户端挤占公共算力。",
+      "notes": "已于 2026-12-17/18 与用户确认三端共有优化并按端适配：Web 与 Android 独享 Vite manualChunks、静态 lazy 路由缓存与链接意图预取；TG 端与 Web/Android 共享流式拆段、Faro 延后加载、图片 CDN preconnect 与后端限流保护。"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "已于 2026-12-18 与用户确认：本次纯属渲染性能优化、打包瘦身与限流稳定性加固，无玩家可见玩法、功能入口或操作指引变化，无需同步更新 AI玩法助手手册。"
+    }
+  }
+}

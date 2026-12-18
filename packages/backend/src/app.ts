@@ -101,6 +101,8 @@ export async function buildApp() {
   const stopEngineeringTelemetry = startEngineeringTelemetry(config.engineeringTelemetry);
   observeListedChatModels(loadListedChatModels);
   const app = Fastify({
+    // Railway 单跳反代注入 X-Forwarded-For；启用 trustProxy 以便限流区分真实终端而非共享网关 IP。
+    trustProxy: true,
     logger: fastifyLoggerOptions() as unknown as FastifyServerOptions['logger'],
     disableRequestLogging: true,
     // Accept only a bounded correlation ID; it never authorizes or deduplicates a request.

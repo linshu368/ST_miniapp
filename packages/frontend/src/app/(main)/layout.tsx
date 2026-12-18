@@ -1,10 +1,16 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { BottomNav, isBottomNavHidden } from '@/components/nav/bottom-nav';
 import { usePathname } from 'next/navigation';
 import { useRouteQueryIsolation } from '@/lib/api/route-query-isolation';
-import { AccountActions } from '@/components/auth/account-actions';
 import { RoutePolicyGuard } from '@/components/policy/route-policy-guard';
+
+// AccountActions 仅在 /profile 渲染，动态拆包避免拖入 /chats 与 /characters 冷启首包。
+const AccountActions = dynamic(
+  () => import('@/components/auth/account-actions').then((m) => m.AccountActions),
+  { ssr: false }
+);
 
 export default function MainLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();

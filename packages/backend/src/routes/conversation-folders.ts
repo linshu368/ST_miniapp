@@ -20,6 +20,7 @@ import {
 } from '@miniapp/shared';
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply } from 'fastify';
 import { applyUserPlaceholderToSession } from '../features/conversations/index.js';
+import { enrichSessionsWithCharacterSummary } from '../features/conversations/session-character-summary.js';
 import {
   ChatFolderRepositoryError,
   type ChatFolderRepository,
@@ -135,10 +136,14 @@ export function registerConversationGroups(
             ? readFolderSummary(folders, dbUser.id, request.log)
             : null,
         ]);
+        const baseSessions = groups.map((group) =>
+          applyUserPlaceholderToSession(toChatSession(group.session), displayName)
+        );
+        const enriched = await enrichSessionsWithCharacterSummary(baseSessions, request.log);
         return reply.send(
           ok<ListConversationGroupsData>({
-            groups: groups.map((group) => ({
-              session: applyUserPlaceholderToSession(toChatSession(group.session), displayName),
+            groups: groups.map((group, index) => ({
+              session: enriched[index] ?? baseSessions[index]!,
               session_count: group.session_count,
               pinned_at: group.pinned_at ?? null,
             })),

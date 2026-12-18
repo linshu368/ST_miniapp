@@ -1,9 +1,10 @@
+import { Prisma } from '@prisma/client';
 import type { WalletSpendingRecord } from '@miniapp/shared';
-import type { getDomainDb } from '../../lib/supabase.js';
+import { queryRestShapedRows } from '../../lib/db.js';
 import type { NumericValue } from './wallet-model.js';
-import { toNumber } from './wallet-mapping.js';
+import { mapLlmRefundSpendingRow, toNumber } from './wallet-mapping.js';
 
-type LedgerRow = {
+export type LedgerRow = {
   id?: string;
   entry_type?: string;
   reference_id: string | null;
@@ -13,6 +14,7 @@ type LedgerRow = {
   bonus_delta?: NumericValue | null;
   metadata?: Record<string, unknown> | null;
   created_at: string;
+  segment?: 'media' | 'reward' | 'refund';
 };
 
 const REWARD_ENTRY_LABELS: Record<string, string> = {
@@ -27,94 +29,87 @@ const REWARD_ENTRY_LABELS: Record<string, string> = {
   creator_reward: '创作激励',
 };
 
-const REWARD_ENTRY_TYPES = Object.keys(REWARD_ENTRY_LABELS);
+export const REWARD_ENTRY_TYPES = Object.keys(REWARD_ENTRY_LABELS);
 
 const ADJUSTMENT_GIFT_LABELS: Record<string, string> = {
   signup_bonus: '新人注册赠送',
   outreach_grant: '官方赠送',
 };
 
-const ADJUSTMENT_GIFT_REFERENCES = Object.keys(ADJUSTMENT_GIFT_LABELS);
+export const ADJUSTMENT_GIFT_REFERENCES = Object.keys(ADJUSTMENT_GIFT_LABELS);
 
-/** Keep existing per-media history limits; video traffic must not hide voice or image rows. */
-/** 状态面板「立即更新」按次扣费也走这里。 */
-export async function listMediaSpending(
-  db: ReturnType<typeof getDomainDb>,
-  userId: string
-): Promise<WalletSpendingRecord[]> {
-  const segments = await Promise.all([
-    readLedger(db, userId, ['voice_usage']),
-    readLedger(db, userId, ['image_generation', 'image_plaza_generation']),
-    readLedger(db, userId, ['media_plaza_video_reserve', 'media_plaza_video_refund']),
-    readLedger(db, userId, ['status_refresh']),
-  ]);
-  return segments.flat().map(mapMediaSpending);
-}
+const SPENDING_READ_TIMEOUT_MS = 5_000;
 
-/** 读取常见星尘奖励与赠送入账流水（每类独立限 100 条，排除负向调账与内部合并流水）。 */
-export async function listRewardGrants(
-  db: ReturnType<typeof getDomainDb>,
-  userId: string
-): Promise<WalletSpendingRecord[]> {
-  const [rewardRows, giftAdjustments] = await Promise.all([
-    readRewardLedger(db, userId),
-    readGiftAdjustmentLedger(db, userId),
-  ]);
-  return [...rewardRows, ...giftAdjustments].flatMap(mapRewardGrant);
-}
+/**
+ * 单条直连 Postgres UNION ALL 合并原 7 路 wallet_ledger REST 查询（语音/图片/视频/状态/奖励/赠送/退款），
+ * 保留每段独立 LIMIT 100 的历史覆盖上限。
+ */
+export async function listAllLedgerSpending(userId: string): Promise<WalletSpendingRecord[]> {
+  let rows: LedgerRow[];
+  try {
+    rows = await queryRestShapedRows<LedgerRow>(
+      Prisma.sql`
+        (select id, entry_type, reference_type, reference_id, amount, main_delta, bonus_delta, null::jsonb as metadata, created_at, 'media'::text as segment
+         from billing.wallet_ledger
+         where user_id = ${userId}::uuid and reference_type = 'voice_usage'
+         order by created_at desc limit 100)
+        union all
+        (select id, entry_type, reference_type, reference_id, amount, main_delta, bonus_delta, null::jsonb as metadata, created_at, 'media'::text as segment
+         from billing.wallet_ledger
+         where user_id = ${userId}::uuid and reference_type in ('image_generation', 'image_plaza_generation')
+         order by created_at desc limit 100)
+        union all
+        (select id, entry_type, reference_type, reference_id, amount, main_delta, bonus_delta, null::jsonb as metadata, created_at, 'media'::text as segment
+         from billing.wallet_ledger
+         where user_id = ${userId}::uuid and reference_type in ('media_plaza_video_reserve', 'media_plaza_video_refund')
+         order by created_at desc limit 100)
+        union all
+        (select id, entry_type, reference_type, reference_id, amount, main_delta, bonus_delta, null::jsonb as metadata, created_at, 'media'::text as segment
+         from billing.wallet_ledger
+         where user_id = ${userId}::uuid and reference_type = 'status_refresh'
+         order by created_at desc limit 100)
+        union all
+        (select id, entry_type, reference_type, reference_id, amount, main_delta, bonus_delta, metadata, created_at, 'reward'::text as segment
+         from billing.wallet_ledger
+         where user_id = ${userId}::uuid and entry_type = any(${REWARD_ENTRY_TYPES}::text[])
+         order by created_at desc limit 100)
+        union all
+        (select id, entry_type, reference_type, reference_id, amount, main_delta, bonus_delta, metadata, created_at, 'reward'::text as segment
+         from billing.wallet_ledger
+         where user_id = ${userId}::uuid and entry_type = 'adjustment' and reference_type = any(${ADJUSTMENT_GIFT_REFERENCES}::text[])
+         order by created_at desc limit 100)
+        union all
+        (select id, entry_type, reference_type, reference_id, amount, main_delta, bonus_delta, metadata, created_at, 'refund'::text as segment
+         from billing.wallet_ledger
+         where user_id = ${userId}::uuid and entry_type = 'refund' and reference_type = 'wallet_refund' and metadata @> '{"reason":"llm_usage"}'::jsonb
+         order by created_at desc limit 100)
+      `,
+      AbortSignal.timeout(SPENDING_READ_TIMEOUT_MS)
+    );
+  } catch (error) {
+    throw new Error('查询媒体消费明细失败', { cause: error });
+  }
 
-async function readRewardLedger(
-  db: ReturnType<typeof getDomainDb>,
-  userId: string
-): Promise<LedgerRow[]> {
-  const { data, error } = await db
-    .from('wallet_ledger')
-    .select(
-      'id,entry_type,reference_type,reference_id,amount,main_delta,bonus_delta,metadata,created_at'
-    )
-    .eq('user_id', userId)
-    .in('entry_type', REWARD_ENTRY_TYPES)
-    .order('created_at', { ascending: false })
-    .abortSignal(AbortSignal.timeout(5_000))
-    .limit(100);
-  if (error) throw new Error('查询奖励赠送明细失败', { cause: error });
-  return (data ?? []) as LedgerRow[];
-}
-
-async function readGiftAdjustmentLedger(
-  db: ReturnType<typeof getDomainDb>,
-  userId: string
-): Promise<LedgerRow[]> {
-  const { data, error } = await db
-    .from('wallet_ledger')
-    .select(
-      'id,entry_type,reference_type,reference_id,amount,main_delta,bonus_delta,metadata,created_at'
-    )
-    .eq('user_id', userId)
-    .eq('entry_type', 'adjustment')
-    .in('reference_type', ADJUSTMENT_GIFT_REFERENCES)
-    .order('created_at', { ascending: false })
-    .abortSignal(AbortSignal.timeout(5_000))
-    .limit(100);
-  if (error) throw new Error('查询奖励赠送明细失败', { cause: error });
-  return (data ?? []) as LedgerRow[];
-}
-
-async function readLedger(
-  db: ReturnType<typeof getDomainDb>,
-  userId: string,
-  referenceTypes: string[]
-): Promise<LedgerRow[]> {
-  const { data, error } = await db
-    .from('wallet_ledger')
-    .select('id,reference_type,reference_id,amount,main_delta,bonus_delta,created_at')
-    .eq('user_id', userId)
-    .in('reference_type', referenceTypes)
-    .order('created_at', { ascending: false })
-    .abortSignal(AbortSignal.timeout(5_000))
-    .limit(100);
-  if (error) throw new Error('查询媒体消费明细失败', { cause: error });
-  return (data ?? []) as LedgerRow[];
+  const records: WalletSpendingRecord[] = [];
+  for (const row of rows) {
+    if (row.segment === 'media') {
+      records.push(mapMediaSpending(row));
+    } else if (row.segment === 'reward') {
+      records.push(...mapRewardGrant(row));
+    } else if (row.segment === 'refund') {
+      records.push(
+        mapLlmRefundSpendingRow({
+          reference_id: row.reference_id,
+          amount: row.amount,
+          main_delta: row.main_delta ?? 0,
+          bonus_delta: row.bonus_delta ?? 0,
+          metadata: row.metadata ?? null,
+          created_at: row.created_at,
+        })
+      );
+    }
+  }
+  return records;
 }
 
 function mapMediaSpending(row: LedgerRow): WalletSpendingRecord {

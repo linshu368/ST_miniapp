@@ -3,6 +3,8 @@
  * 只限制「同时 in-flight」；排队等待不占槽，避免重试退避占死名额。
  */
 
+import { detectRuntimeClientSurface } from '@/lib/policy/runtime-surface';
+
 export type RequestPriority = 'critical' | 'normal' | 'background';
 
 const PRIORITY_RANK: Record<RequestPriority, number> = {
@@ -11,10 +13,29 @@ const PRIORITY_RANK: Record<RequestPriority, number> = {
   background: 2,
 };
 
-/** Telegram WebView 下同主机并行连接有限；3 兼顾吞吐与边缘排队。 */
-let maxInFlight = 3;
+/**
+ * 分端短请求并发帽：
+ * - Web / Android 原生壳走 HTTP/2，放宽至 6（非 critical 4）消除 3–5s 队列堆积；
+ * - Telegram WebView 相对保守设为 4（非 critical 3），仍保留 critical 专用插队槽。
+ */
+function defaultMaxInFlight(): number {
+  if (typeof window === 'undefined') return 4;
+  return detectRuntimeClientSurface() === 'telegram' ? 4 : 6;
+}
+
+let maxInFlightOverride: number | null = null;
 let inFlightCritical = 0;
 let inFlightNonCritical = 0;
+
+function activeMaxInFlight(): number {
+  return maxInFlightOverride ?? defaultMaxInFlight();
+}
+
+function activeNonCriticalLimit(cap: number): number {
+  if (cap <= 1) return 1;
+  // 并发帽 >= 6 时预留 2 个 critical 槽，其余场景预留 1 个 critical 槽。
+  return cap >= 6 ? cap - 2 : cap - 1;
+}
 
 type Waiter = {
   priority: RequestPriority;
@@ -31,11 +52,11 @@ function totalInFlight(): number {
 }
 
 function canAcquire(priority: RequestPriority): boolean {
-  if (priority === 'critical') return totalInFlight() < maxInFlight;
-  // Keep one connection available for navigation/playback work. A test or
+  const cap = activeMaxInFlight();
+  if (priority === 'critical') return totalInFlight() < cap;
+  // Keep dedicated slot(s) available for navigation/playback work. A test or
   // constrained WebView configured with a single slot must still make progress.
-  const nonCriticalLimit = maxInFlight > 1 ? maxInFlight - 1 : 1;
-  return totalInFlight() < nonCriticalLimit;
+  return totalInFlight() < activeNonCriticalLimit(cap);
 }
 
 function markAcquired(priority: RequestPriority): void {
@@ -44,7 +65,8 @@ function markAcquired(priority: RequestPriority): void {
 }
 
 function wakeNext(): void {
-  while (totalInFlight() < maxInFlight && waiters.length > 0) {
+  const cap = activeMaxInFlight();
+  while (totalInFlight() < cap && waiters.length > 0) {
     waiters.sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]);
     const nextIndex = waiters.findIndex((waiter) => canAcquire(waiter.priority));
     if (nextIndex < 0) return;
@@ -125,12 +147,12 @@ export function getRequestConcurrencyStats(): {
   waiting: number;
   maxInFlight: number;
 } {
-  return { inFlight: totalInFlight(), waiting: waiters.length, maxInFlight };
+  return { inFlight: totalInFlight(), waiting: waiters.length, maxInFlight: activeMaxInFlight() };
 }
 
 /** 仅测试：恢复默认帽与空队列。 */
-export function __resetRequestConcurrencyForTests(nextMax = 3): void {
-  maxInFlight = nextMax;
+export function __resetRequestConcurrencyForTests(nextMax?: number): void {
+  maxInFlightOverride = nextMax ?? null;
   inFlightCritical = 0;
   inFlightNonCritical = 0;
   for (const waiter of waiters.splice(0, waiters.length)) {

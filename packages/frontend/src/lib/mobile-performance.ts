@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 
 import { getTelegramPlatform } from '@/lib/perf/env-tags';
+import { isAndroidNativeHost } from '@/lib/policy/runtime-surface';
 
 export type MobilePlatformGroup = 'android' | 'ios' | 'other';
 export type PrimaryNavigationRoute =
@@ -42,7 +43,8 @@ const IMAGE_PLAZA_STUDIO_WIDTHS = [320, 480, 720] as const;
 const POLICIES: Record<MobilePlatformGroup, MobilePerformancePolicy> = {
   android: {
     platform: 'android',
-    backgroundRoutePrefetchLimit: 1,
+    // 80%+ 老用户落地 /chats；设为 2 以便空闲时同时预热 /characters 与 /profile，压降 /profile Android 4.57s 导航尾延迟。
+    backgroundRoutePrefetchLimit: 2,
     lobbyRequestTimeoutMs: 4_000,
     characters: {
       initialRenderCount: 4,
@@ -128,6 +130,15 @@ const POLICIES: Record<MobilePlatformGroup, MobilePerformancePolicy> = {
 export function mobilePlatformGroup(platform: string): MobilePlatformGroup {
   if (platform === 'android' || platform === 'android_x') return 'android';
   if (platform === 'ios') return 'ios';
+  if (platform === 'unknown' && typeof window !== 'undefined') {
+    // 禁止读取 localStorage/sessionStorage（遥测脱敏路径会调用），仅用原生壳/构建常量/UA 兜底。
+    if (process.env.NEXT_PUBLIC_APP_SURFACE === 'android' || isAndroidNativeHost()) {
+      return 'android';
+    }
+    const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+    if (/Android/i.test(ua)) return 'android';
+    if (/iPhone|iPad|iPod/i.test(ua)) return 'ios';
+  }
   return 'other';
 }
 

@@ -63,7 +63,7 @@ export function ChatComposer({
 }: ChatComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const compositionActiveRef = useRef(false);
-  const emptyLayoutKeyRef = useRef('');
+  const prevMeasureRef = useRef({ value: '', layoutKey: '' });
   const [expanded, setExpanded] = useState(false);
   // 键盘弹起时手势区被键盘盖住，底部安全区留白只会在输入框和键盘之间空出一截；
   // 安卓上键盘会把布局视口一起压短，没法靠视口差判断，所以直接用输入框焦点当信号。
@@ -85,13 +85,22 @@ export function ChatComposer({
   );
 
   // 输入框跟着内容长高，上限半屏——再高就把消息区挤没了。
-  // 先把高度放开再量，量到的才是真实内容高度；空串且版式未变时跳过重复回流。
+  // 单行连续输入且未溢出时跳过 height='auto' 强制同步回流，减少长会话打字主线程卡顿。
   useEffect(() => {
     const node = textareaRef.current;
     if (!node) return;
     const layoutKey = `${twoRows}:${limits.textarea}:${replySizeLevel}`;
-    if (!value && emptyLayoutKeyRef.current === layoutKey) return;
-    emptyLayoutKeyRef.current = value ? '' : layoutKey;
+    const prev = prevMeasureRef.current;
+    prevMeasureRef.current = { value, layoutKey };
+    if (!value && prev.value === '' && prev.layoutKey === layoutKey) return;
+    const grewWithoutNewline =
+      prev.layoutKey === layoutKey &&
+      value.length > prev.value.length &&
+      !value.includes('\n') &&
+      !prev.value.includes('\n');
+    if (grewWithoutNewline && node.style.height && node.scrollHeight <= node.clientHeight) {
+      return;
+    }
     node.style.height = 'auto';
     const contentHeight = node.scrollHeight;
     setExpanded((current) => shouldExpandComposer(value, contentHeight, current));

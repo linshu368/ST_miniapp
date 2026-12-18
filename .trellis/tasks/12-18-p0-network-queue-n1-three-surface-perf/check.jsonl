@@ -1,0 +1,4 @@
+{"file":".trellis/spec/backend/app/logging-integration-planning.md","reason":"核对后端直连与缓存改动后的日志覆盖与安全边界"}
+{"file":".trellis/spec/guides/surface-policy-planning.md","reason":"核对 telegram/web/android 三端策略与身份边界"}
+{"file":"packages/frontend/src/lib/api/client.priority.test.ts","reason":"校验请求优先级与并发帽回归"}
+{"file":"packages/backend/src/features/product-auth/auth.test.ts","reason":"校验会话缓存命中、单飞与登出立即失效"}

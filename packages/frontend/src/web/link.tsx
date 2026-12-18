@@ -1,5 +1,6 @@
 import { forwardRef, type AnchorHTMLAttributes } from 'react';
 import { useRouter } from './navigation';
+import { prefetchWebRoute } from './routes';
 
 type LinkProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'> & {
   href: string;
@@ -8,8 +9,19 @@ type LinkProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'> & {
   scroll?: boolean;
 };
 
+function triggerPrefetch(href: string, prefetch: boolean | undefined): void {
+  if (prefetch === false || typeof window === 'undefined') return;
+  try {
+    const url = new URL(href, window.location.href);
+    if (url.origin !== window.location.origin) return;
+    prefetchWebRoute(url.pathname);
+  } catch {
+    // 非法 URL 不预取。
+  }
+}
+
 const Link = forwardRef<HTMLAnchorElement, LinkProps>(function Link(
-  { href, prefetch: _prefetch, replace, scroll, onClick, ...props },
+  { href, prefetch, replace, scroll, onClick, onPointerEnter, onTouchStart, ...props },
   ref
 ) {
   const router = useRouter();
@@ -18,6 +30,14 @@ const Link = forwardRef<HTMLAnchorElement, LinkProps>(function Link(
       {...props}
       ref={ref}
       href={href}
+      onPointerEnter={(event) => {
+        onPointerEnter?.(event);
+        triggerPrefetch(href, prefetch);
+      }}
+      onTouchStart={(event) => {
+        onTouchStart?.(event);
+        triggerPrefetch(href, prefetch);
+      }}
       onClick={(event) => {
         onClick?.(event);
         if (

@@ -12,7 +12,8 @@ export const vipKeys = {
 export function useVipStatusQuery({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: vipKeys.status,
-    queryFn: () => apiClient<GetVipStatusData>('/api/vip/status'),
+    queryFn: ({ signal }) =>
+      apiClient<GetVipStatusData>('/api/vip/status', { signal, queuePriority: 'background' }),
     enabled,
     staleTime: 15_000,
   });

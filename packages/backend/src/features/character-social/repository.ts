@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { Prisma } from '@prisma/client';
 import type {
   CharacterComment,
   CharacterSocial,
@@ -6,6 +7,7 @@ import type {
   GetCharacterSocialsData,
   ReportCharacterComment,
 } from '@miniapp/shared';
+import { queryRestShapedRows, toDbFunctionError } from '../../lib/db.js';
 import { canUseCharacter } from '../creator/access.js';
 import { getDomainDb } from '../../lib/supabase.js';
 
@@ -66,11 +68,20 @@ export class CharacterSocialRepository {
   }
 
   async socials(ids: string[], userId: string): Promise<GetCharacterSocialsData['socials']> {
-    const result = await this.db
-      .rpc('get_character_socials', { p_character_ids: ids, p_user_id: userId })
-      .abortSignal(AbortSignal.timeout(TIMEOUT_MS));
-    if (result.error) throw result.error;
-    return (result.data ?? []) as GetCharacterSocialsData['socials'];
+    try {
+      // features.get_character_socials 为 RETURNS TABLE，走直连 Postgres 消除高频列表社交互动的 Cloudflare RTT。
+      return await queryRestShapedRows<GetCharacterSocialsData['socials'][number]>(
+        Prisma.sql`
+          select * from features.get_character_socials(
+            p_character_ids => ${ids}::uuid[],
+            p_user_id => ${userId}::uuid
+          )
+        `,
+        AbortSignal.timeout(TIMEOUT_MS)
+      );
+    } catch (cause) {
+      throw toDbFunctionError(cause);
+    }
   }
 
   async social(id: string, userId: string): Promise<CharacterSocial> {
@@ -86,12 +97,23 @@ export class CharacterSocialRepository {
   }
 
   async setLike(id: string, userId: string, liked: boolean): Promise<CharacterSocial> {
-    const result = await this.db
-      .rpc('set_character_like', { p_character_id: id, p_user_id: userId, p_liked: liked })
-      .abortSignal(AbortSignal.timeout(TIMEOUT_MS))
-      .single();
-    if (result.error) throw result.error;
-    const row = result.data as CharacterSocial;
+    let rows: CharacterSocial[];
+    try {
+      rows = await queryRestShapedRows<CharacterSocial>(
+        Prisma.sql`
+          select * from features.set_character_like(
+            p_character_id => ${id}::uuid,
+            p_user_id => ${userId}::uuid,
+            p_liked => ${liked}::boolean
+          )
+        `,
+        AbortSignal.timeout(TIMEOUT_MS)
+      );
+    } catch (cause) {
+      throw toDbFunctionError(cause);
+    }
+    const row = rows[0];
+    if (!row) throw Object.assign(new Error('Character unavailable'), { code: 'P0404' });
     return {
       liked: row.liked,
       like_count: row.like_count,
@@ -105,22 +127,26 @@ export class CharacterSocialRepository {
     userId: string,
     cursor: CharacterCommentCursor | null
   ): Promise<GetCharacterCommentsData> {
-    let query = this.db
-      .from('character_comments')
-      .select(COLUMNS)
-      .eq('character_id', id)
-      .is('deleted_at', null)
-      .order('created_at', { ascending: false })
-      .order('id', { ascending: false })
-      .limit(PAGE_SIZE + 1);
-    // Cursor fields have strict validation before entering PostgREST filter grammar.
-    if (cursor)
-      query = query.or(
-        `created_at.lt.${cursor.at},and(created_at.eq.${cursor.at},id.lt.${cursor.id})`
+    const cursorFilter = cursor
+      ? Prisma.sql`and (created_at < ${cursor.at}::timestamptz or (created_at = ${cursor.at}::timestamptz and id < ${cursor.id}::uuid))`
+      : Prisma.empty;
+    let rows: CommentRow[];
+    try {
+      rows = await queryRestShapedRows<CommentRow>(
+        Prisma.sql`
+          select ${Prisma.raw(COLUMNS)}
+          from features.character_comments
+          where character_id = ${id}::uuid
+            and deleted_at is null
+            ${cursorFilter}
+          order by created_at desc, id desc
+          limit ${PAGE_SIZE + 1}
+        `,
+        AbortSignal.timeout(TIMEOUT_MS)
       );
-    const result = await query.abortSignal(AbortSignal.timeout(TIMEOUT_MS));
-    if (result.error) throw result.error;
-    const rows = (result.data ?? []) as CommentRow[];
+    } catch (cause) {
+      throw toDbFunctionError(cause);
+    }
     const visible = rows.slice(0, PAGE_SIZE);
     const last = visible.at(-1);
     return {

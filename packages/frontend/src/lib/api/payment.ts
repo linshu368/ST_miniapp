@@ -43,7 +43,7 @@ export const paymentKeys = {
 
 async function fetchPlans(): Promise<GetPaymentPlansData> {
   // 附带登录态以便服务端判定新人首充资格；后端 /api/payment/plans 支持可选登录，游客仍正常返回公开套餐。
-  return apiClient<GetPaymentPlansData>('/api/payment/plans');
+  return apiClient<GetPaymentPlansData>('/api/payment/plans', { queuePriority: 'background' });
 }
 
 async function fetchOrder(id: string): Promise<GetPaymentOrderData> {
@@ -86,13 +86,12 @@ async function fetchWalletSpending(): Promise<GetWalletSpendingData> {
 }
 
 async function fetchDailyCheckin(): Promise<GetDailyCheckinData> {
-  return apiClient<GetDailyCheckinData>('/api/wallet/checkin');
+  return apiClient<GetDailyCheckinData>('/api/wallet/checkin', { queuePriority: 'background' });
 }
 
 async function postDailyCheckin(): Promise<PostDailyCheckinData> {
-  return apiClient<PostDailyCheckinData>('/api/wallet/checkin', {
-    method: 'POST',
-  });
+  // POST /api/wallet/checkin 由 client.ts 的 resolveRequestPriority 统一提升为 critical 队列。
+  return apiClient<PostDailyCheckinData>('/api/wallet/checkin', { method: 'POST' });
 }
 
 // ==== React Query hooks（业务层唯一入口）====

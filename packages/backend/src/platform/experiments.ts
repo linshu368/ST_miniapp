@@ -9,9 +9,10 @@
  * 自动回退主业务默认逻辑，绝不因实验服务抖动阻断核心链路。
  */
 import { createHash } from 'node:crypto';
+import { Prisma } from '@prisma/client';
 import type { z } from 'zod';
 import { ExperimentVariantSchema, type ExperimentVariant } from '@miniapp/shared';
-import { getDomainDb } from '../lib/supabase.js';
+import { callDbFunction } from '../lib/db.js';
 import { createLogger } from '../lib/logger.js';
 
 const RESOLVE_TIMEOUT_MS = 1_500;
@@ -61,14 +62,14 @@ export async function resolveExperiment<TParams>(
 ): Promise<ResolvedExperiment<TParams> | null> {
   const persist = options?.persist ?? true;
   try {
-    const analyticsDb = getDomainDb('analytics');
-    const { data, error } = await analyticsDb
-      .rpc('resolve_experiment_config', {
-        p_user_id: userId,
-        p_experiment_key: experimentKey,
-        p_persist: persist,
-      })
-      .abortSignal(AbortSignal.timeout(RESOLVE_TIMEOUT_MS));
+    const { data, error } = await callDbFunction<unknown>(
+      Prisma.sql`analytics.resolve_experiment_config(
+        p_user_id => ${userId}::uuid,
+        p_experiment_key => ${experimentKey}::text,
+        p_persist => ${persist}::boolean
+      )`,
+      AbortSignal.timeout(RESOLVE_TIMEOUT_MS)
+    );
 
     if (error) {
       createLogger('growth').sys.warn(

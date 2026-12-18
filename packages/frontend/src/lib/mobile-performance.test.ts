@@ -25,7 +25,7 @@ describe('mobile performance policy', () => {
 
     expect(android.routeWarmupOrder.slice(0, 2)).toEqual(['/characters', '/profile']);
     expect(ios.routeWarmupOrder.slice(0, 2)).toEqual(['/profile', '/characters']);
-    expect(android.backgroundRoutePrefetchLimit).toBe(1);
+    expect(android.backgroundRoutePrefetchLimit).toBe(2);
     expect(ios.backgroundRoutePrefetchLimit).toBe(2);
     expect(getMobilePerformancePolicy('unknown').backgroundRoutePrefetchLimit).toBe(2);
     expect(android.lobbyRequestTimeoutMs).toBe(4_000);

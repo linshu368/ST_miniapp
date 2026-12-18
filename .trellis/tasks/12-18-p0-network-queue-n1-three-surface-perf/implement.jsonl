@@ -1,0 +1,6 @@
+{"file":".trellis/spec/shared/contracts/index.md","reason":"ChatSession 共享契约增量字段规范"}
+{"file":".trellis/spec/backend/app/index.md","reason":"Backend 直连 Postgres、鉴权缓存与日志规范"}
+{"file":".trellis/spec/frontend/app/index.md","reason":"Frontend 三端 React Query、并发队列与性能上报规范"}
+{"file":"packages/backend/src/lib/db.ts","reason":"直连 Postgres helper (queryRestShapedRows / callDbFunction)"}
+{"file":"packages/frontend/src/lib/api/client.ts","reason":"请求头、CORS 预检与优先级路由映射"}
+{"file":"packages/frontend/src/lib/api/request-concurrency.ts","reason":"前端并发帽与排队实现"}

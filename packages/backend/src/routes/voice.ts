@@ -69,6 +69,23 @@ const VOICE_FREE_TRIAL_RESERVATION_TTL_SECONDS = Math.ceil(
   (config.voice.timeoutMs * 3 + 60_000) / 1000
 );
 
+async function loadVoiceConfigBatch(
+  userId: string,
+  vip: VipStatusService,
+  settings: MiniappUserSettingsRepository
+) {
+  return Promise.all([
+    vip
+      .getStatusStrict(userId)
+      .then((status) => ({ ok: true as const, status }))
+      .catch((err: unknown) => ({ ok: false as const, err })),
+    getVoiceBillingConfig(),
+    getPublishedFeatureFreeTrialLimit('voice'),
+    readVipStrategy(),
+    settings.getVoiceConfig(userId),
+  ]);
+}
+
 export default async function voiceRoutes(app: FastifyInstance) {
   const sessions = new ChatSessionRepository();
   const history = new ConversationHistoryRepository();
@@ -84,23 +101,21 @@ export default async function voiceRoutes(app: FastifyInstance) {
 
     const dbUser = await getOrCreateDbUser(request.user);
     const log = requestLogger(request.log, 'voice');
-    let vipStatus;
-    try {
-      vipStatus = await vip.getStatusStrict(dbUser.id);
-    } catch (err) {
+    const [vipResult, billing, freeTrialLimit, strategy, voiceConfig] = await loadVoiceConfigBatch(
+      dbUser.id,
+      vip,
+      settings
+    );
+    if (!vipResult.ok) {
       log.sys.error(
-        { err, event: 'voice.vip_status.read_failed', userId: dbUser.id },
+        { err: vipResult.err, event: 'voice.vip_status.read_failed', userId: dbUser.id },
         '读取 VIP 状态失败'
       );
       return reply
         .status(503)
         .send(fail('VIP_STATUS_UNAVAILABLE', 'VIP 状态暂时无法确认，请稍后重试'));
     }
-    const [billing, freeTrialLimit, strategy] = await Promise.all([
-      getVoiceBillingConfig(),
-      getPublishedFeatureFreeTrialLimit('voice'),
-      readVipStrategy(),
-    ]);
+    const vipStatus = vipResult.status;
     /** 获取基础免费体验额度 */
     const freeTrial = billing.enabled
       ? await freeTrials.quota(dbUser.id, 'voice', freeTrialLimit)
@@ -119,7 +134,7 @@ export default async function voiceRoutes(app: FastifyInstance) {
     });
     return reply.send(
       ok<GetVoiceConfigData>({
-        config: await settings.getVoiceConfig(dbUser.id),
+        config: voiceConfig,
         voices: [...VOICE_CATALOG],
         playback_rates: [...PLAYBACK_RATES],
         billing: billing.billing,

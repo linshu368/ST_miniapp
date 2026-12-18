@@ -144,8 +144,8 @@ function useStartupRoutePrefetch(targetPath: string, telegram: boolean, pendingA
         .catch(() => {});
     } else if (targetPath === '/chats' && telegram && getRawInitData()) {
       prefetchedRef.current = targetPath;
-      void import('@/lib/api/conversations')
-        .then(({ prefetchConversationsList }) => prefetchConversationsList(queryClient))
+      void import('@/lib/api/conversation-folders')
+        .then(({ prefetchChatsEntry }) => prefetchChatsEntry(queryClient))
         .catch(() => {});
     }
   }, [targetPath, telegram, pendingAuth, queryClient]);

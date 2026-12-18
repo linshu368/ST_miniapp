@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import {
   TEXT_POSTPROCESS_LIMITS,
   TEXT_POSTPROCESS_POLICY_VERSION,
@@ -13,12 +14,56 @@ import {
   type TextPostprocessMutationOutcome,
   type TextPostprocessVersionSnapshot,
 } from '@miniapp/shared';
+import { queryRestShapedRows } from '../../lib/db.js';
 import { config } from '../../platform/config.js';
 import { getDomainDb, type DomainDb } from '../../lib/supabase.js';
 import { TEXT_POSTPROCESS_CONFIG_KEY } from './constants.js';
 import { isDefiniteDatabaseError, type RpcFailure } from './errors.js';
 
 const SNAPSHOT_COLUMNS = 'version, source, schema_version, policy_version, published_at';
+const ARTIFACT_SNAPSHOT_MAX_CACHE = 128;
+const ARTIFACT_READ_TIMEOUT_MS = 5_000;
+
+// 已发布的后处理版本内容不可变，进程级有界 LRU 缓存避免高频读表；不缓存缺失或异常。
+const immutableArtifactCache = new Map<number, TextPostprocessArtifactSnapshot>();
+const inflightArtifactReads = new Map<number, Promise<TextPostprocessArtifactSnapshot | null>>();
+
+function getCachedArtifact(version: number): TextPostprocessArtifactSnapshot | undefined {
+  const hit = immutableArtifactCache.get(version);
+  if (!hit) return undefined;
+  immutableArtifactCache.delete(version);
+  immutableArtifactCache.set(version, hit);
+  return hit;
+}
+
+function setCachedArtifact(snapshot: TextPostprocessArtifactSnapshot): void {
+  immutableArtifactCache.delete(snapshot.version);
+  while (immutableArtifactCache.size >= ARTIFACT_SNAPSHOT_MAX_CACHE) {
+    const oldest = immutableArtifactCache.keys().next().value;
+    if (oldest === undefined) break;
+    immutableArtifactCache.delete(oldest);
+  }
+  immutableArtifactCache.set(snapshot.version, snapshot);
+}
+
+export function clearTextPostprocessArtifactCache(): void {
+  immutableArtifactCache.clear();
+  inflightArtifactReads.clear();
+}
+
+function partitionSnapshots(
+  versions: readonly number[],
+  byVersion: ReadonlyMap<number, TextPostprocessArtifactSnapshot>
+): { found: TextPostprocessArtifactSnapshot[]; unavailable_versions: number[] } {
+  const found: TextPostprocessArtifactSnapshot[] = [];
+  const unavailable: number[] = [];
+  for (const version of versions) {
+    const snapshot = byVersion.get(version);
+    if (snapshot) found.push(snapshot);
+    else unavailable.push(version);
+  }
+  return { found, unavailable_versions: unavailable };
+}
 
 export type RpcCall<T> =
   | { kind: 'ok'; value: T }
@@ -43,11 +88,17 @@ export interface StoredDraft {
 }
 
 export class TextPostprocessRepository {
+  private readonly useDirectPg: boolean;
+  private readonly appCore: DomainDb;
+
   constructor(
-    private readonly appCore: DomainDb = getDomainDb('app_core'),
+    appCore?: DomainDb,
     private readonly admin: DomainDb = getDomainDb('admin'),
     private readonly environment: 'test' | 'production' = config.database.target
-  ) {}
+  ) {
+    this.useDirectPg = appCore === undefined;
+    this.appCore = appCore ?? getDomainDb('app_core');
+  }
 
   /**
    * 一批版本一次查询。读不到、schema/policy 不支持的版本放进 unavailable，不用别的版本填上。
@@ -63,24 +114,82 @@ export class TextPostprocessRepository {
     ) {
       throw new Error('text postprocess version batch is outside the shared contract');
     }
-    const { data, error } = await this.appCore
-      .from('text_postprocess_versions')
-      .select('version,artifact,schema_version,policy_version,published_at')
-      .in('version', [...versions]);
-    if (error) throw new Error('text postprocess snapshot read failed');
+    if (!this.useDirectPg) {
+      const { data, error } = await this.appCore
+        .from('text_postprocess_versions')
+        .select('version,artifact,schema_version,policy_version,published_at')
+        .in('version', [...versions]);
+      if (error) throw new Error('text postprocess snapshot read failed');
+      const byVersion = new Map<number, TextPostprocessArtifactSnapshot>();
+      for (const row of (data ?? []) as SnapshotRow[]) {
+        const snapshot = toArtifactSnapshot(row);
+        if (snapshot) byVersion.set(snapshot.version, snapshot);
+      }
+      return partitionSnapshots(versions, byVersion);
+    }
+
     const byVersion = new Map<number, TextPostprocessArtifactSnapshot>();
-    for (const row of (data ?? []) as SnapshotRow[]) {
-      const snapshot = toArtifactSnapshot(row);
-      if (snapshot) byVersion.set(snapshot.version, snapshot);
-    }
-    const found: TextPostprocessArtifactSnapshot[] = [];
-    const unavailable: number[] = [];
+    const pendingPromises: Array<
+      readonly [number, Promise<TextPostprocessArtifactSnapshot | null>]
+    > = [];
+    const missing: number[] = [];
     for (const version of versions) {
-      const snapshot = byVersion.get(version);
-      if (snapshot) found.push(snapshot);
-      else unavailable.push(version);
+      const hit = getCachedArtifact(version);
+      if (hit) {
+        byVersion.set(version, hit);
+        continue;
+      }
+      const inflight = inflightArtifactReads.get(version);
+      if (inflight) {
+        pendingPromises.push([version, inflight]);
+      } else {
+        missing.push(version);
+      }
     }
-    return { found, unavailable_versions: unavailable };
+
+    if (missing.length > 0) {
+      const batchRead = queryRestShapedRows<SnapshotRow>(
+        Prisma.sql`
+          select version, artifact, schema_version, policy_version, published_at
+          from app_core.text_postprocess_versions
+          where version = any(${missing}::int[])
+        `,
+        AbortSignal.timeout(ARTIFACT_READ_TIMEOUT_MS)
+      ).then((rows) => {
+        const map = new Map<number, TextPostprocessArtifactSnapshot>();
+        for (const row of rows) {
+          const snapshot = toArtifactSnapshot(row);
+          if (snapshot) {
+            setCachedArtifact(snapshot);
+            map.set(snapshot.version, snapshot);
+          }
+        }
+        return map;
+      });
+      for (const version of missing) {
+        const versionPromise = batchRead
+          .then((map) => map.get(version) ?? null)
+          .finally(() => {
+            if (inflightArtifactReads.get(version) === versionPromise) {
+              inflightArtifactReads.delete(version);
+            }
+          });
+        inflightArtifactReads.set(version, versionPromise);
+        pendingPromises.push([version, versionPromise]);
+      }
+    }
+
+    try {
+      const resolved = await Promise.all(
+        pendingPromises.map(async ([version, promise]) => [version, await promise] as const)
+      );
+      for (const [version, snapshot] of resolved) {
+        if (snapshot) byVersion.set(version, snapshot);
+      }
+    } catch (cause) {
+      throw new Error('text postprocess snapshot read failed', { cause });
+    }
+    return partitionSnapshots(versions, byVersion);
   }
 
   async readAdminState(input: {

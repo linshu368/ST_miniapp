@@ -1,0 +1,191 @@
+{
+  "id": "p0-network-queue-n1-three-surface-perf",
+  "name": "p0-network-queue-n1-three-surface-perf",
+  "title": "三端首屏队列、/chats N+1、CORS预检与连接池并发治理",
+  "description": "修复Wave0流式memo与冷启预热失配，消灭/chats N+1、重排三端并发队列、减少简单GET预检、补/novels就绪与Android策略，并为Web/Android鉴权与runtime-config增加单飞短缓存",
+  "status": "in_progress",
+  "dev_type": "fullstack",
+  "scope": "shared,backend,frontend",
+  "package": "frontend",
+  "priority": "P0",
+  "creator": "cline",
+  "assignee": "cline",
+  "createdAt": "2026-12-18",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/src/api/conversations.ts",
+    "packages/backend/src/routes/conversation-folders.ts",
+    "packages/backend/src/routes/conversation-sessions.ts",
+    "packages/backend/src/infrastructure/repositories/ChatFolderRepository.ts",
+    "packages/backend/src/infrastructure/repositories/ChatSessionRepository.ts",
+    "packages/backend/src/infrastructure/repositories/MiniappUserSettingsRepository.ts",
+    "packages/backend/src/features/product-auth/repository.ts",
+    "packages/backend/src/platform/runtime-config.ts",
+    "packages/frontend/src/components/conversations/use-session-character.ts",
+    "packages/frontend/src/components/conversations/conversation-row.tsx",
+    "packages/frontend/src/components/conversations/conversation-list-body.tsx",
+    "packages/frontend/src/lib/api/request-concurrency.ts",
+    "packages/frontend/src/lib/api/client.ts",
+    "packages/frontend/src/lib/api/auth.ts",
+    "packages/frontend/src/lib/api/client-policy.ts",
+    "packages/frontend/src/lib/api/route-query-isolation.ts",
+    "packages/frontend/src/lib/api/character-social.ts",
+    "packages/frontend/src/lib/api/voice.ts",
+    "packages/frontend/src/lib/api/bio-link.ts",
+    "packages/frontend/src/lib/api/payment.ts",
+    "packages/frontend/src/components/auth/product-auth-gate.tsx",
+    "packages/frontend/src/hooks/use-chat-voice.ts",
+    "packages/frontend/src/hooks/use-conversation-turn.ts",
+    "packages/frontend/src/components/chat/chat-page-footer.tsx",
+    "packages/frontend/src/components/novels/novel-library.tsx",
+    "packages/frontend/src/lib/mobile-performance.ts",
+    "packages/frontend/src/lib/navigation-quiet-window.ts",
+    "packages/frontend/src/lib/native/android-shell.ts",
+    "packages/frontend/vite.web.config.ts"
+  ],
+  "notes": "基于 2026-12-18 Grafana + Sentry 48h 生产实测与 feat_web_android (797868ffc) 代码审计创建的 P0 优先级首波治理任务。",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "在现有 conversations 共享契约上增量扩展可选角色摘要字段，并优化既有前后端调度、缓存与直连读取，不新增或调整业务模块划分与页面路由结构。"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/chats", "/characters", "/profile", "/chat/:id", "/novels", "/creators/:id"],
+      "apis": [
+        "/api/auth/session",
+        "/api/v1/conversations/groups",
+        "/api/v1/conversations",
+        "/api/characters/:id",
+        "/api/characters/social",
+        "/api/v1/voice/config",
+        "/api/v1/conversations/:sessionId/voice",
+        "/api/wallet/checkin",
+        "/api/bio-link/check",
+        "/api/growth/prompts",
+        "/api/client-policy"
+      ],
+      "android": {
+        "page_p95_baseline_ms": 12399,
+        "page_p95_target_ms": 5500
+      },
+      "ios": {
+        "page_p95_baseline_ms": 9599,
+        "page_p95_target_ms": 4500
+      },
+      "api": {
+        "p95_baseline_ms": 5272,
+        "p95_target_ms": 1800
+      },
+      "measurement": {
+        "source": "Grafana Cloud 生产 48h (Loki st_page_launch / st_page_navigation / st_api_total / st_api_queue + Prometheus st_http_server_duration_seconds) 与 Sentry 48h (st-miniapp spans / slow_request / api.request_failed)",
+        "window": "2026-12-16 11:30–2026-12-18 11:30 CST (48h)；发布后观测连续 24–48h 同口径对比",
+        "post_release_check": "核对 /chats 冷启 P95（Android 12399ms→<=5500ms、iOS 9599ms→<=4500ms）、/profile Android 导航 P95（4573ms→<=1200ms）、st_api_queue P95（3–5s→<=300ms）、/novels st_page_stall（295→<10）、character_detail abort/4xx 归零趋势及 OPTIONS 预检占比下降。"
+      },
+      "notes": "页面基线取头号冷启落点 /chats（Android N=556, iOS N=151）；接口基线取客户端 st_api_total 中被 N+1 与队列拖垮的 character_detail P95（5272ms，其中排队占 4051ms）。Web 与 Android 独立壳在生产 Grafana 仍为 0 样本，本任务同步排查并记录，不补零推测。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "GET /api/v1/conversations/groups 与 GET /api/v1/conversations 迁直连 Postgres 并内联角色摘要",
+        "Web/Android readProductSession 短 TTL 单飞缓存与 runtime-config 缓存",
+        "前端并发帽、优先级、路由取消、简单 GET 预检优化与 /novels 页面就绪上报"
+      ],
+      "integration_points": [
+        "复用 packages/backend/src/platform/observability/http.ts 的 HTTP 终态日志与 packages/backend/src/platform/observability/prisma.ts 的 Prisma 操作观测",
+        "复用 packages/backend/src/routes/conversation-folders.ts 中既有 conversation.groups.unavailable 降级告警日志",
+        "复用 packages/frontend/src/lib/perf/grafana.ts 与 api-timing.ts 的 st_page_* / st_api_* 工程遥测"
+      ],
+      "events": [
+        {
+          "event": "operation.terminal",
+          "operation": "http.request",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "interrupted"],
+          "fields": [
+            "http_status",
+            "public_error_code",
+            "duration_ms",
+            "request_id",
+            "trace_id",
+            "span_id"
+          ]
+        },
+        {
+          "event": "conversation.groups.unavailable",
+          "operation": "conversations.list_groups",
+          "levels": ["warn"],
+          "outcomes": ["degraded", "failed"],
+          "fields": ["userId", "error_code", "request_id", "trace_id"]
+        },
+        {
+          "event": "st_page_navigation",
+          "operation": "frontend.page.navigation",
+          "levels": ["info"],
+          "outcomes": ["succeeded", "failed"],
+          "fields": ["duration_ms", "context_route", "context_tg_platform", "context_outcome"]
+        }
+      ],
+      "failure_paths": [
+        "直连 Postgres 查询超时或异常时保留原 SQLSTATE/错误码映射与一次 HTTP 终态日志，chat_folder_summary 超时仍降级不阻断会话列表",
+        "角色摘要 JOIN 缺失（如角色已被物理删除）时回退 null 而不是 500，前端继续展示既有默认标题/占位头像",
+        "readProductSession 缓存命中异常或登出失效时回退查库并在 revokeSession 同步清理缓存，禁止缓存已撤销会话",
+        "简单 GET 去掉自定义 X-Request-Id 后，响应头 X-Request-Id / X-Trace-Id 仍由后端生成并回传给前端排障"
+      ],
+      "correlation": "后端所有直连查询沿用请求 ALS 上下文与 Prisma observation span，响应头继续输出 X-Request-Id / X-Trace-Id；前端请求失败仍记录服务端回传或生成的 requestId。",
+      "redaction": "禁止记录 cookie 原文、session token、initData、用户对话正文或角色敏感设定；readProductSession 缓存键仅使用 SHA-256 摘要，不写入日志。",
+      "alerting": "沿用既有 HTTP 5xx 与 Prisma pool_timeout 监控告警，默认关闭；本次不新增独立日志告警规则。",
+      "verification": [
+        "运行 pnpm --filter @miniapp/shared test、pnpm --filter @miniapp/backend typecheck、pnpm --filter @miniapp/backend test、pnpm lint:backend-logging",
+        "运行 pnpm --filter @miniapp/frontend typecheck、pnpm --filter @miniapp/frontend test、pnpm --filter @miniapp/frontend build、pnpm --filter @miniapp/frontend build:web、pnpm lint:complexity",
+        "验证会话列表直连失败降级、登出立即失效缓存、以及响应头仍含 X-Request-Id/X-Trace-Id 且不泄露敏感凭证"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "per_surface_diff",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled",
+        "android": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": ["/chats", "/characters", "/novels", "/profile"],
+      "affected_routes": [
+        "/chats",
+        "/characters",
+        "/chat/:id",
+        "/novels",
+        "/novels/:id/read",
+        "/profile",
+        "/creators/:id"
+      ],
+      "affected_features": [
+        "network.request_concurrency",
+        "auth.session_cache",
+        "conversations.list_inline_character",
+        "android.platform_policy_and_shell"
+      ],
+      "identity_constraints": "严格保持既有三端身份与鉴权边界不变：Telegram MiniApp 走 X-Init-Data 验签；Web 与 Android 走 HttpOnly Cookie / 游客态守卫；私有数据依然严格等待 ProductAuthGate 确认会话后读取。",
+      "notes": "已于 2026-12-17/18 与用户确认三端共有优化并按端适配：前端并发帽按 H2 能力区分（Web/Android 6/4，TG 4/3）；Android APK 补齐平台识别并剥离 /growth-api/sdk.js；简单 GET CORS 瘦身优先惠及 Web/公开接口且不削弱跨域 Origin 白名单校验。"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "已于 2026-12-18 与用户确认：本次纯属性能、网络并发与监控上报修复，不改变玩家可见玩法、功能入口、规则或排障操作步骤，无需同步更新 AI玩法助手手册。"
+    }
+  }
+}

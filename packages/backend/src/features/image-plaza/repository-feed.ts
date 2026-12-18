@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import {
   IMAGE_PLAZA_INVALID_CURSOR,
@@ -5,6 +6,7 @@ import {
   type PlazaFeedItem,
   type PlazaWork,
 } from '@miniapp/shared';
+import { callDbFunction, queryRestShapedRows } from '../../lib/db.js';
 import {
   cursorFilter,
   decodeFeedCursor,
@@ -62,14 +64,15 @@ const RecommendedPageSchema = z.object({
 export class ImagePlazaFeedRepository extends ImagePlazaWorkRepository {
   /** 首发分享在同一事务里必写一条返利记录（返利为 0 也写），有记录即完成过。 */
   async hasCompletedFirstShare(userId: string): Promise<boolean> {
-    const { data, error } = await this.billing
-      .from('image_plaza_share_rewards')
-      .select('id')
-      .eq('user_id', userId)
-      .limit(1);
-    if (error)
-      throw new Error(`image plaza share reward read failed: ${error.message}`, { cause: error });
-    return (data ?? []).length > 0;
+    const rows = await queryRestShapedRows<{ id: string }>(
+      Prisma.sql`select id from billing.image_plaza_share_rewards where user_id = ${userId}::uuid limit 1`,
+      AbortSignal.timeout(5_000)
+    ).catch((error: unknown) => {
+      throw new Error(`image plaza share reward read failed: ${(error as Error).message}`, {
+        cause: error,
+      });
+    });
+    return rows.length > 0;
   }
 
   async listWorks(input: {
@@ -153,25 +156,43 @@ export class ImagePlazaFeedRepository extends ImagePlazaWorkRepository {
     const signal = AbortSignal.timeout(10_000);
     if (input.sort === 'recommended')
       return this.listRecommendedWorks(input, filter, cursor, signal);
-    let query = this.mediaPlaza
-      .from('image_plaza_works')
-      .select(WORK_COLUMNS)
-      .is('deleted_at', null)
-      .order('published_at', { ascending: false })
-      .order('id', { ascending: false });
-    if (input.media && input.media !== 'all') query = query.eq('media_type', input.media);
-    const tagFilter = promptZhTagFilter(input.tagLabels);
-    if (tagFilter) query = query.or(tagFilter);
-    if (input.search?.trim()) {
-      const pattern = quotePostgrestFilterValue(
-        `%${escapeIlikePattern(input.search.trim().slice(0, 80))}%`
-      );
-      query = query.or(`snapshot->>prompt.ilike.${pattern},snapshot->>prompt_zh.ilike.${pattern}`);
+    const conditions: Prisma.Sql[] = [Prisma.sql`deleted_at is null`];
+    if (input.media && input.media !== 'all') {
+      conditions.push(Prisma.sql`media_type = ${input.media}`);
     }
-    if (cursor) query = query.or(cursorFilter(cursor));
-    const { data, error } = await query.limit(input.limit + 1).abortSignal(signal);
-    if (error) throw new Error('image plaza feed read failed', { cause: error });
-    const rows = (data ?? []) as WorkRow[];
+    const cleanTagPatterns = (input.tagLabels ?? [])
+      .map((label) => escapeIlikePattern(label.trim().slice(0, 80)))
+      .filter(Boolean)
+      .map((term) => `%${term}%`);
+    if (cleanTagPatterns.length > 0) {
+      conditions.push(Prisma.sql`(snapshot->>'prompt_zh') ilike any(${cleanTagPatterns}::text[])`);
+    }
+    if (input.search?.trim()) {
+      const pattern = `%${escapeIlikePattern(input.search.trim().slice(0, 80))}%`;
+      conditions.push(
+        Prisma.sql`(snapshot->>'prompt' ilike ${pattern} or snapshot->>'prompt_zh' ilike ${pattern})`
+      );
+    }
+    if (cursor && cursor.v === 1) {
+      conditions.push(
+        Prisma.sql`(published_at < ${cursor.publishedAt}::timestamptz or (published_at = ${cursor.publishedAt}::timestamptz and id < ${cursor.id}::uuid))`
+      );
+    }
+    let rows: WorkRow[];
+    try {
+      rows = await queryRestShapedRows<WorkRow>(
+        Prisma.sql`
+          select ${Prisma.raw(WORK_COLUMNS)}
+          from media_plaza.image_plaza_works
+          where ${Prisma.join(conditions, ' and ')}
+          order by published_at desc, id desc
+          limit ${input.limit + 1}
+        `,
+        signal
+      );
+    } catch (error) {
+      throw new Error('image plaza feed read failed', { cause: error });
+    }
     const visible = rows.slice(0, input.limit);
     const last = visible.at(-1);
     let nextCursor: string | null = null;
@@ -203,19 +224,28 @@ export class ImagePlazaFeedRepository extends ImagePlazaWorkRepository {
     signal: AbortSignal
   ): Promise<{ works: PlazaFeedItem[]; nextCursor: string | null }> {
     if (cursor && cursor.v !== 2) throw new Error(IMAGE_PLAZA_INVALID_CURSOR);
-    const { data, error } = await this.mediaPlaza
-      .rpc('read_image_plaza_recommended_feed', {
-        p_media: input.media ?? 'all',
-        p_search: input.search?.trim() ?? '',
-        p_tag_labels: input.tagLabels ?? [],
-        p_limit: input.limit,
-        p_revision: cursor?.v === 2 ? cursor.rankingRevision : null,
-        p_partition: cursor?.partition ?? null,
-        p_like_count: cursor?.partition === 'liked' ? cursor.likeCount : null,
-        p_order: cursor?.partition === 'zero' ? cursor.order : null,
-        p_id: cursor?.id ?? null,
-      })
-      .abortSignal(signal);
+    const media = input.media ?? 'all';
+    const search = input.search?.trim() ?? '';
+    const tagLabels = input.tagLabels ?? [];
+    const revision = cursor?.v === 2 ? cursor.rankingRevision : null;
+    const partition = cursor?.partition ?? null;
+    const likeCount = cursor?.partition === 'liked' ? cursor.likeCount : null;
+    const orderVal = cursor?.partition === 'zero' ? cursor.order : null;
+    const cursorId = cursor?.id ?? null;
+    const { data, error } = await callDbFunction<unknown>(
+      Prisma.sql`media_plaza.read_image_plaza_recommended_feed(
+        p_media => ${media}::text,
+        p_search => ${search}::text,
+        p_tag_labels => ${tagLabels}::text[],
+        p_limit => ${input.limit}::integer,
+        p_revision => ${revision}::uuid,
+        p_partition => ${partition}::text,
+        p_like_count => ${likeCount}::integer,
+        p_order => ${orderVal}::bigint,
+        p_id => ${cursorId}::uuid
+      )`,
+      signal
+    );
     if (error) {
       if (error.message === IMAGE_PLAZA_INVALID_CURSOR) throw new Error(IMAGE_PLAZA_INVALID_CURSOR);
       throw new Error('image plaza recommended feed read failed', { cause: error });
@@ -335,38 +365,44 @@ export class ImagePlazaFeedRepository extends ImagePlazaWorkRepository {
     media?: 'all' | 'image' | 'video';
     search?: string;
   }): Promise<Record<string, number>> {
-    const counts: Array<readonly [string, number]> = [];
-    const concurrency = 6;
-    for (let offset = 0; offset < input.tags.length; offset += concurrency) {
-      const batch = input.tags.slice(offset, offset + concurrency);
-      counts.push(
-        ...(await Promise.all(
-          batch.map(async (tag) => {
-            let query = this.mediaPlaza
-              .from('image_plaza_works')
-              .select('id', { count: 'exact', head: true })
-              .is('deleted_at', null)
-              .filter(
-                'snapshot->>prompt_zh',
-                'ilike',
-                `%${escapeIlikePattern(tag.label.trim().slice(0, 80))}%`
-              );
-            if (input.media && input.media !== 'all') query = query.eq('media_type', input.media);
-            if (input.search?.trim()) {
-              const pattern = quotePostgrestFilterValue(
-                `%${escapeIlikePattern(input.search.trim().slice(0, 80))}%`
-              );
-              query = query.or(
-                `snapshot->>prompt.ilike.${pattern},snapshot->>prompt_zh.ilike.${pattern}`
-              );
-            }
-            const { count, error } = await query.abortSignal(AbortSignal.timeout(10_000));
-            if (error) throw new Error('image plaza tag counts read failed', { cause: error });
-            return [tag.id, count ?? 0] as const;
-          })
-        ))
+    if (input.tags.length === 0) return {};
+    const ids = input.tags.map((tag) => tag.id);
+    const patterns = input.tags.map(
+      (tag) => `%${escapeIlikePattern(tag.label.trim().slice(0, 80))}%`
+    );
+    const mediaFilter =
+      input.media && input.media !== 'all'
+        ? Prisma.sql`and media_type = ${input.media}`
+        : Prisma.empty;
+    const trimmedSearch = input.search?.trim();
+    const searchPattern = trimmedSearch
+      ? `%${escapeIlikePattern(trimmedSearch.slice(0, 80))}%`
+      : null;
+    const searchFilter = searchPattern
+      ? Prisma.sql`and (snapshot->>'prompt' ilike ${searchPattern} or snapshot->>'prompt_zh' ilike ${searchPattern})`
+      : Prisma.empty;
+    try {
+      // 单条直连聚合 SQL 替代 N 次 PostgREST HEAD 请求，避免广场标签计数 1.46s 尾延迟。
+      const rows = await queryRestShapedRows<{ id: string; cnt: number }>(
+        Prisma.sql`
+          with filtered as (
+            select snapshot->>'prompt_zh' as prompt_zh
+            from media_plaza.image_plaza_works
+            where deleted_at is null
+            ${mediaFilter}
+            ${searchFilter}
+          )
+          select t.id, count(f.prompt_zh)::int as cnt
+          from unnest(${ids}::text[], ${patterns}::text[]) as t(id, pattern)
+          left join filtered f on f.prompt_zh ilike t.pattern
+          group by t.id
+        `,
+        AbortSignal.timeout(10_000)
       );
+      const byId = new Map(rows.map((row) => [row.id, Number(row.cnt) || 0]));
+      return Object.fromEntries(input.tags.map((tag) => [tag.id, byId.get(tag.id) ?? 0]));
+    } catch (error) {
+      throw new Error('image plaza tag counts read failed', { cause: error });
     }
-    return Object.fromEntries(counts);
   }
 }

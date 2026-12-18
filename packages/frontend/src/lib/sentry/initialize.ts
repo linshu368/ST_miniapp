@@ -3,7 +3,6 @@ import { enrichErrorDiagnostic } from '@/lib/sentry/error-diagnostics';
 
 import { initEnvTags } from '@/lib/perf/env-tags';
 import { currentClientSurface } from '@/lib/policy/defaults';
-import { initializeEngineeringTelemetry } from '@/lib/perf/grafana';
 import { initializePageExperience } from '@/lib/perf/page-tracker';
 import {
   sanitizeStartupDiagnostic,
@@ -23,7 +22,8 @@ const environment = process.env.NEXT_PUBLIC_SENTRY_ENVIRONMENT?.trim();
 const TRACES_SAMPLE_RATE = 0.2;
 const REPLAY_SESSION_SAMPLE_RATE = 0.05;
 
-void initializeEngineeringTelemetry();
+// Grafana Faro SDK 延后至 providers.tsx / web/main.tsx 的 afterFirstScreen() 动态加载，
+// 冷启期间测量先写入 grafana.ts 有界队列（128 条）再统一冲洗，避免阻塞首屏。
 initializePageExperience();
 
 // 前端在 Vercel、后端在 Railway，跨域请求默认不带 sentry-trace，前后端 trace 串不起来。

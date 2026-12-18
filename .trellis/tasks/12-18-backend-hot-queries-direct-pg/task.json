@@ -1,0 +1,177 @@
+{
+  "id": "backend-hot-queries-direct-pg",
+  "name": "backend-hot-queries-direct-pg",
+  "title": "后端高频慢接口直连Postgres与查询缓存治理",
+  "description": "将tag-counts、text-postprocess、recommendation、models/config、creator/analytics、starter-chips与Profile族接口迁出Cloudflare REST并消除全表扫与N+1",
+  "status": "in_progress",
+  "dev_type": "backend",
+  "scope": "backend",
+  "package": "backend",
+  "priority": "P0",
+  "creator": "cline",
+  "assignee": "cline",
+  "createdAt": "2026-12-18",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/backend/src/routes/video-plaza.ts",
+    "packages/backend/src/features/image-plaza/repository-feed.ts",
+    "packages/backend/src/features/image-plaza/repository-work.ts",
+    "packages/backend/src/features/text-postprocess/repository.ts",
+    "packages/backend/src/features/lobby/recommendation-repository.ts",
+    "packages/backend/src/features/lobby/recommendation.ts",
+    "packages/backend/src/features/lobby/catalog-read.ts",
+    "packages/backend/src/features/lobby/head-read.ts",
+    "packages/backend/src/platform/experiments.ts",
+    "packages/backend/src/routes/models.ts",
+    "packages/backend/src/features/creator/access.ts",
+    "packages/backend/src/features/creator/covers.ts",
+    "packages/backend/src/features/free-zone/access-facts.ts",
+    "packages/backend/src/features/creator/analytics-repository.ts",
+    "packages/backend/src/features/creator/analytics-query.ts",
+    "packages/backend/src/features/growth/starter-chips.ts",
+    "packages/backend/src/routes/notifications.ts",
+    "packages/backend/src/infrastructure/repositories/wallet-checkin.ts",
+    "packages/backend/src/infrastructure/repositories/wallet-spending.ts",
+    "packages/backend/src/infrastructure/repositories/UserProfileRepository.ts",
+    "packages/backend/src/infrastructure/repositories/MiniappUserSettingsRepository.ts",
+    "packages/backend/src/infrastructure/repositories/MiniappWalletRepository.ts",
+    "packages/backend/src/infrastructure/repositories/ChatSessionRepository.ts",
+    "packages/backend/src/infrastructure/repositories/ChatMessageAudioRepository.ts",
+    "packages/backend/src/infrastructure/repositories/FeatureFreeTrialRepository.ts",
+    "packages/backend/src/features/character-social/repository.ts",
+    "packages/backend/src/routes/voice.ts",
+    "packages/backend/src/routes/characters.ts"
+  ],
+  "notes": "纯后端读路径与查询优化任务，零数据库 DDL 迁移、零破坏性 DTO 变更，三端（TG / Web / Android）共用收益。",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "仅重构既有后端接口的数据库访问方式（getDomainDb REST 迁直连 Postgres）、SQL 查询结构与进程内短缓存，不改动模块边界、表结构或对外 API 契约。"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/characters", "/creation/data", "/profile", "/chat/:id"],
+      "apis": [
+        "/api/image-plaza/feed/tag-counts",
+        "/api/v1/text-postprocess/versions",
+        "/api/characters/recommendation",
+        "/api/v1/models/config",
+        "/api/creator/analytics",
+        "/api/v1/users/onboarding/starter-chips",
+        "/api/characters",
+        "/api/characters/social",
+        "/api/v1/voice/config",
+        "/api/v1/conversations/:sessionId/voice",
+        "/api/v1/conversations",
+        "/api/wallet/checkin",
+        "/api/notifications/entry-digest"
+      ],
+      "android": {
+        "page_p95_baseline_ms": 7182,
+        "page_p95_target_ms": 2500
+      },
+      "ios": {
+        "page_p95_baseline_ms": 2008,
+        "page_p95_target_ms": 1400
+      },
+      "api": {
+        "p95_baseline_ms": 1464,
+        "p95_target_ms": 200
+      },
+      "measurement": {
+        "source": "Grafana Cloud Prometheus st_http_server_duration_seconds (48h production) + Loki st_page_navigation (48h production)",
+        "window": "2026-12-16 11:30–2026-12-18 11:30 CST (48h)；发布后观测连续 24–48h 同口径对比",
+        "post_release_check": "核对 tag-counts (1464ms→<=50ms)、text-postprocess/versions (967ms→<=5ms)、recommendation (872ms→<=120ms)、creator/analytics (987ms→<=200ms)、models/config (601ms→<=100ms)、characters (434ms→<=50ms) 及 /creation/data Android P95 下降。"
+      },
+      "notes": "页面基线取受 /api/creator/analytics 直接阻塞的 /creation/data（Android 7182ms / iOS 2008ms）；接口基线取非 LLM 最高后端慢接口 /api/image-plaza/feed/tag-counts P95 1464ms（starter-chips 为外部 LLM 调用，目标按首轮缓存命中 <=50ms 单独验收）。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "后端 9 组高频读接口迁直连 Postgres (lib/db.ts)、单 SQL 聚合与单飞缓存",
+        "lobby 推荐事务去 chat_history 扫描与 experiments.ts 迁直连 PG"
+      ],
+      "integration_points": [
+        "复用 packages/backend/src/platform/observability/http.ts 的 HTTP 终态日志与 prisma.ts 的 Prisma 查询耗时/错误观测",
+        "复用既有业务事件（如 text_postprocess.versions.read / failed、models.config.free_zone_replaced、lobby_rotation.config_invalid）"
+      ],
+      "events": [
+        {
+          "event": "operation.terminal",
+          "operation": "http.request",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "interrupted"],
+          "fields": [
+            "http_status",
+            "public_error_code",
+            "duration_ms",
+            "request_id",
+            "trace_id",
+            "span_id"
+          ]
+        },
+        {
+          "event": "text_postprocess.versions.read",
+          "operation": "text_postprocess.versions",
+          "levels": ["info", "error"],
+          "outcomes": ["succeeded", "failed"],
+          "fields": ["requestId", "requested", "found", "unavailable", "durationMs"]
+        }
+      ],
+      "failure_paths": [
+        "直连 Postgres 查询报错或超限时由 callDbFunction / queryRestShapedRows 保持原 SQLSTATE/错误契约并记录 { err } 安全投影",
+        "starter-chips 上游 OpenRouter 超时或失败时静默降级返回空 chips，不阻塞聊天主流程，且不缓存失败结果",
+        "tag-counts / analytics / characters 缓存刷新失败时记录 warn 并清理 inflight 锁，防止单飞 Promise 永久卡死",
+        "experiments.ts 迁直连查询失败时维持既有默认对照组降级策略并记录 warn"
+      ],
+      "correlation": "全部直连 Prisma 查询自动继承 Fastify 请求 ALS 上下文与 trace_id；single-flight 共享查询不跨请求泄漏用户业务字段。",
+      "redaction": "不输出用户聊天正文、prompt 内容、模型密钥或敏感个人信息；错误统一按 { err } 投影输出。",
+      "alerting": "沿用既有 HTTP 5xx 与 Prisma pool_timeout 监控，默认关闭；本次不新增日志告警规则。",
+      "verification": [
+        "运行 pnpm --filter @miniapp/backend typecheck、pnpm --filter @miniapp/backend test、pnpm lint:backend-logging、pnpm lint:complexity",
+        "验证 single-flight 并发合并、缓存失败清理、直连 SQLSTATE 报错映射与原生结果等价性"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled",
+        "android": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": ["/characters", "/creation/data", "/profile", "/chat/:id", "/create"],
+      "affected_features": [
+        "lobby.recommendation",
+        "image_plaza.tag_counts",
+        "text_postprocess.versions",
+        "models.config",
+        "creator.analytics",
+        "notifications.read",
+        "wallet.checkin_and_spending"
+      ],
+      "identity_constraints": "纯后端读路径与查询缓存优化，保持既有 requireProductAuth / optionalProductAuth / Web 游客态与作者所有权校验完全不变。",
+      "notes": "已与用户确认三端共有收益，不改变任何功能入口、端差异或权限边界。"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "已于 2026-12-18 与用户确认：纯后端查询直连与缓存性能优化，无玩家可见玩法、功能入口或操作说明变化，无需更新 AI玩法助手手册。"
+    }
+  }
+}

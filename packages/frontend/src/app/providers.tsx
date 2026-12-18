@@ -21,6 +21,7 @@ import { ensureEntryPhaseWatching, useEntryBackgroundReady } from '@/lib/entry-p
 import { bindNavigationQuietWindow } from '@/lib/navigation-quiet-window';
 import { getQueryClient } from '@/lib/api/query-client';
 import { PagePerfTracker } from '@/lib/perf/PagePerfTracker';
+import { initializeEngineeringTelemetry } from '@/lib/perf/grafana';
 import { observeStartupShell } from '@/lib/perf/startup-timing';
 import { markStartupPhase } from '@/lib/perf/startup-phases';
 import { loadDeferredTracing, loadSessionReplay } from '@/lib/sentry/client';
@@ -155,9 +156,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
     entryStartParam.current = getTelegramStartParam(rawInitData);
     rememberInviteStartParam(entryStartParam.current);
     stripSensitiveTelegramLaunchParamsFromLocation();
-    // 录屏 SDK 是动态 chunk + 持续 DOM 采集，冷启动时会和首屏图片、列表请求抢带宽与主线程；
-    // 等首屏结束（有 4s 硬上限）再加载。采样率不变，只是首屏几秒不在录。
+    // 录屏 SDK 与 Faro SDK 延后到首屏完成（硬上限 4s）后动态加载，避免与首屏请求/图片抢带宽与主线程。
     void afterFirstScreen().then(() => {
+      void initializeEngineeringTelemetry();
       void loadDeferredTracing();
       void loadSessionReplay();
     });

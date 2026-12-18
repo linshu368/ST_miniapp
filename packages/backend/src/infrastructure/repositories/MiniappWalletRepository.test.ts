@@ -39,6 +39,79 @@ const spendingDb = vi.hoisted(() => ({
   signals: [] as AbortSignal[],
 }));
 
+vi.mock('../../lib/db.js', () => ({
+  queryRestShapedRows: vi.fn(
+    async (sql: { strings?: readonly string[]; values?: unknown[] }, signal: AbortSignal) => {
+      spendingDb.signals.push(signal);
+      const text = (sql.strings ?? []).join(' ');
+      const userId = typeof sql.values?.[0] === 'string' ? sql.values[0] : '';
+      if (text.includes('billing.usage_charges')) {
+        return spendingDb.charges
+          .filter((row) => row.user_id === userId && row.kind === 'chat_text' && row.charge != null)
+          .sort((a, b) => Date.parse(String(b.created_at)) - Date.parse(String(a.created_at)))
+          .slice(0, 100);
+      }
+      if (text.includes('billing.wallet_ledger')) {
+        if (spendingDb.ledgerError) throw spendingDb.ledgerError;
+        const byUser = spendingDb.ledger.filter((row) => row.user_id === userId);
+        const sortDesc = (items: LedgerFixtureRow[]) =>
+          [...items]
+            .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+            .slice(0, 100);
+        const rewardTypes = new Set([
+          'bio_link_reward',
+          'checkin_bonus',
+          'vip_bonus',
+          'invite_reward',
+          'community_reward',
+          'image_plaza_share_reward',
+          'survey_reward',
+          'wish_reward',
+          'creator_reward',
+        ]);
+        const giftRefs = new Set(['signup_bonus', 'outreach_grant']);
+        return [
+          ...sortDesc(byUser.filter((r) => r.reference_type === 'voice_usage')).map((r) => ({
+            ...r,
+            segment: 'media',
+          })),
+          ...sortDesc(
+            byUser.filter((r) =>
+              ['image_generation', 'image_plaza_generation'].includes(r.reference_type)
+            )
+          ).map((r) => ({ ...r, segment: 'media' })),
+          ...sortDesc(
+            byUser.filter((r) =>
+              ['media_plaza_video_reserve', 'media_plaza_video_refund'].includes(r.reference_type)
+            )
+          ).map((r) => ({ ...r, segment: 'media' })),
+          ...sortDesc(byUser.filter((r) => r.reference_type === 'status_refresh')).map((r) => ({
+            ...r,
+            segment: 'media',
+          })),
+          ...sortDesc(byUser.filter((r) => rewardTypes.has(r.entry_type))).map((r) => ({
+            ...r,
+            segment: 'reward',
+          })),
+          ...sortDesc(
+            byUser.filter((r) => r.entry_type === 'adjustment' && giftRefs.has(r.reference_type))
+          ).map((r) => ({ ...r, segment: 'reward' })),
+          ...sortDesc(
+            byUser.filter(
+              (r) =>
+                r.entry_type === 'refund' &&
+                r.reference_type === 'wallet_refund' &&
+                r.metadata?.reason === 'llm_usage'
+            )
+          ).map((r) => ({ ...r, segment: 'refund' })),
+        ];
+      }
+      return [];
+    }
+  ),
+  callDbFunction: vi.fn(),
+}));
+
 vi.mock('../../lib/supabase.js', () => ({
   getDomainDb: () => ({
     rpc: spendingDb.rpc,
@@ -501,8 +574,8 @@ describe('listSpending image ledger coverage', () => {
       }),
     ]);
     expect(new Set(records.map((record) => record.id)).size).toBe(2);
-    // 语音、图片、视频、状态更新、奖励赠送、正向赠送调账各一段，每段都带超时
-    expect(spendingDb.signals).toHaveLength(6);
+    // usage_charges + 合并后的单条 wallet_ledger UNION ALL，共 2 次直连查询且均带超时
+    expect(spendingDb.signals).toHaveLength(2);
   });
 
   it('includes reward and gift ledger grants while excluding negative adjustments and internal merges', async () => {

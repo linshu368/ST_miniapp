@@ -151,6 +151,8 @@ export interface UpdateRecommendationOptions {
   now: Date;
   config: LobbyRotationConfig;
   visibleIds: readonly string[];
+  /** 新用户固定头卡窗不消费曝光/历史集合，跳过两段查表以缩短事务锁时长。 */
+  skipHistory?: boolean;
   build: (
     exposures: ReadonlyMap<string, number>,
     recent: readonly RecentRecommendationHead[],
@@ -212,23 +214,26 @@ export async function updateRecommendation(
         return currentResponse();
     }
 
-    const exposureRows = await tx.$queryRaw<
-      Array<{ character_id: string; last_seen_at: Date; seen_count: number }>
-    >`
-      SELECT character_id, last_seen_at, COALESCE(cardinality(seen_batch_ids), 1)::int AS seen_count
-      FROM features.lobby_exposures
-      WHERE user_id = ${userId}::uuid
-    `;
-    const experiencedRows = await tx.$queryRaw<Array<{ character_id: string }>>`
-      SELECT DISTINCT character_id
-      FROM (
-        SELECT character_id
-        FROM experience.chat_history
-        WHERE user_id = ${userId}::uuid AND character_id IS NOT NULL
-        ORDER BY created_at DESC
-        LIMIT 500
-      ) recent_chats
-    `;
+    let exposureRows: Array<{ character_id: string; last_seen_at: Date; seen_count: number }> = [];
+    let experiencedRows: Array<{ character_id: string }> = [];
+    if (!options.skipHistory) {
+      // 走 experience.chat_sessions (user_id, character_id, last_message_at) 索引替代热表 chat_history LIMIT 500 扫描。
+      [exposureRows, experiencedRows] = await Promise.all([
+        tx.$queryRaw<Array<{ character_id: string; last_seen_at: Date; seen_count: number }>>`
+          SELECT character_id, last_seen_at, COALESCE(cardinality(seen_batch_ids), 1)::int AS seen_count
+          FROM features.lobby_exposures
+          WHERE user_id = ${userId}::uuid
+        `,
+        tx.$queryRaw<Array<{ character_id: string }>>`
+          SELECT DISTINCT character_id
+          FROM experience.chat_sessions
+          WHERE user_id = ${userId}::uuid
+            AND deleted_at IS NULL
+            AND message_count > 0
+            AND character_id IS NOT NULL
+        `,
+      ]);
+    }
     const recent = state
       ? [
           { id: state.current.id, characterIds: state.current.headIds },

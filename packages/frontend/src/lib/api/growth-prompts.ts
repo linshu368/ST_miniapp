@@ -23,7 +23,7 @@ export function useGrowthPromptsQuery(enabled: boolean) {
     queryFn: ({ signal }) =>
       apiClient<GetGrowthPromptsData>('/api/growth/prompts', {
         signal,
-        timeoutMs: 5000,
+        timeoutMs: 8_000,
         transportRetry: false,
         queuePriority: 'background',
       }),

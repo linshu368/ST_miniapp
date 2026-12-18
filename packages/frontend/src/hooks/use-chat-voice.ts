@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   toVoiceMap,
@@ -39,48 +39,80 @@ export function useChatVoice(
           : enabled
             ? 'loading'
             : 'deferred';
-  const load = () => {
-    if (!sessionId || activeSession.current !== sessionId) return;
-    setRequestedFor(sessionId);
+
+  // 用 ref 收口易变依赖，确保 load / generate 引用在流式输出期间保持稳定，不击穿 ChatMessageBubble 的 React.memo。
+  const latestRef = useRef({
+    readState,
+    byMessage,
+    config,
+    records,
+    generation,
+    returnTo,
+    onError,
+    router,
+  });
+  latestRef.current = {
+    readState,
+    byMessage,
+    config,
+    records,
+    generation,
+    returnTo,
+    onError,
+    router,
+  };
+
+  const load = useCallback(() => {
+    const sid = activeSession.current;
+    if (!sid) return;
+    setRequestedFor(sid);
     // Queries already running are shared. Retry only failed/missing reads, never a paid POST.
-    if (config.isError) void config.refetch({ cancelRefetch: false });
-    if (records.isError) void records.refetch({ cancelRefetch: false });
-  };
-  const generate = (messageId: string) => {
-    if (readState !== 'ready') {
-      load();
-      return;
-    }
-    if (
-      !sessionId ||
-      activeSession.current !== sessionId ||
-      submitting.current ||
-      generation.isPending
-    )
-      return;
-    if (byMessage.get(messageId)?.status === 'pending') return;
-    submitting.current = true;
-    generation.mutate(
-      { messageId },
-      {
-        onError: (error) => {
-          if (activeSession.current !== sessionId) return;
-          if (redirectToRechargeFromError(router, error, returnTo)) return;
-          const code = (error as { code?: string }).code;
-          onError(
-            code === 'CONFLICT'
-              ? '这条回复正在生成语音'
-              : code === 'VOICE_UNAVAILABLE'
-                ? '语音暂时用不了'
-                : '语音生成没能开始，请重试'
-          );
-        },
-        onSettled: () => {
-          submitting.current = false;
-        },
+    const { config: cfg, records: recs } = latestRef.current;
+    if (cfg.isError) void cfg.refetch({ cancelRefetch: false });
+    if (recs.isError) void recs.refetch({ cancelRefetch: false });
+  }, []);
+
+  const generate = useCallback(
+    (messageId: string) => {
+      const sid = activeSession.current;
+      const {
+        readState: state,
+        byMessage: map,
+        generation: gen,
+        returnTo: backTo,
+        onError: reportError,
+        router: nav,
+      } = latestRef.current;
+      if (state !== 'ready') {
+        load();
+        return;
       }
-    );
-  };
+      if (!sid || submitting.current || gen.isPending) return;
+      if (map.get(messageId)?.status === 'pending') return;
+      submitting.current = true;
+      gen.mutate(
+        { messageId },
+        {
+          onError: (error) => {
+            if (activeSession.current !== sid) return;
+            if (redirectToRechargeFromError(nav, error, backTo)) return;
+            const code = (error as { code?: string }).code;
+            reportError(
+              code === 'CONFLICT'
+                ? '这条回复正在生成语音'
+                : code === 'VOICE_UNAVAILABLE'
+                  ? '语音暂时用不了'
+                  : '语音生成没能开始，请重试'
+            );
+          },
+          onSettled: () => {
+            submitting.current = false;
+          },
+        }
+      );
+    },
+    [load]
+  );
   return {
     config: config.data,
     byMessage,

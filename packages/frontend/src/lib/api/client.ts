@@ -165,6 +165,21 @@ export function resolveRequestPriority(
   if (isLongRunningPath(path)) return 'bypass';
   if (explicit) return explicit;
 
+  if (method === 'GET' && path === '/api/auth/session') return 'critical';
+  if (method === 'POST' && path === '/api/wallet/checkin') return 'critical';
+  if (method === 'GET' && /^\/api\/creators\/[^/?]+\/characters(\?|$)/.test(path)) {
+    return 'critical';
+  }
+  if (
+    method === 'GET' &&
+    (/^\/api\/novels\/feed(\?|$)/.test(path) ||
+      /^\/api\/novels\/[^/?]+(\/chapters\/[^/?]+)?(\?|$)/.test(path))
+  ) {
+    return 'critical';
+  }
+  if (method === 'GET' && (path === '/api/favorites' || path.startsWith('/api/favorites?'))) {
+    return 'critical';
+  }
   // 角色详情为 P0；latest-badge / latest-seen 不是。
   if (
     method === 'GET' &&
@@ -258,11 +273,21 @@ async function apiClientOnce<T>(
 ): Promise<T> {
   const url = `${API_URL}${path}`;
 
+  const method = resolveMethod(options);
   const initData = options?.auth === 'public' ? undefined : getRawInitData();
   const headers = new Headers(options?.headers);
   const requestId = timing?.requestId ?? createRequestId();
-  headers.set('X-Request-Id', requestId);
-  headers.set('X-Client-Surface', currentClientSurface());
+  // 公开 GET 及 Web/Android 冷启 Cookie GET（/api/auth/session）不附带非安全自定义请求头，
+  // 降级为 CORS Simple Request，省去一次完整 OPTIONS 预检 RTT；响应头仍由后端返回 X-Request-Id/X-Trace-Id。
+  const simpleCorsGet =
+    method === 'GET' &&
+    !initData &&
+    !options?.headers &&
+    (options?.auth === 'public' || path === '/api/auth/session');
+  if (!simpleCorsGet) {
+    headers.set('X-Request-Id', requestId);
+    headers.set('X-Client-Surface', currentClientSurface());
+  }
   if (options?.body) {
     headers.set('Content-Type', 'application/json');
   }

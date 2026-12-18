@@ -14,11 +14,12 @@ import {
   type VideoPlazaQuoteData,
 } from '@miniapp/shared';
 import type { FastifyInstance } from 'fastify';
-import { getImagePlazaRuntimeConfig } from '../features/image-plaza/config.js';
+import { getImagePlazaFeedRuntimeConfig } from '../features/image-plaza/config.js';
 import { moderateImagePlazaShare } from '../features/image-plaza/moderation.js';
 import { ImagePlazaRepository } from '../features/image-plaza/repository.js';
 import { wakeVideoPlazaGenerationJob } from '../features/image-plaza/video-job.js';
 import { VideoPlazaRepository } from '../features/image-plaza/video-repository.js';
+import { createFixedWindowLimiter, rateLimitUserKey } from '../lib/rate-limit.js';
 import { optionalProductAuth, requireProductAuth } from '../middleware/product-auth.js';
 import { routeError } from './image-plaza-errors.js';
 
@@ -29,7 +30,42 @@ import {
   userContext,
 } from './image-plaza-helpers.js';
 
-const tagCountCache = new Map<string, { expiresAt: number; counts: Record<string, number> }>();
+const TAG_COUNT_FRESH_MS = 60_000;
+const TAG_COUNT_STALE_MS = 300_000;
+const tagCountsLimiter = createFixedWindowLimiter({
+  name: 'image_plaza_tag_counts',
+  maxRequests: 120,
+  windowMs: 60_000,
+});
+const tagCountCache = new Map<
+  string,
+  { freshUntil: number; staleUntil: number; counts: Record<string, number> }
+>();
+const tagCountInflight = new Map<string, Promise<Record<string, number>>>();
+
+function refreshTagCounts(
+  cacheKey: string,
+  loader: () => Promise<Record<string, number>>
+): Promise<Record<string, number>> {
+  const existing = tagCountInflight.get(cacheKey);
+  if (existing) return existing;
+  const task = loader()
+    .then((counts) => {
+      const now = Date.now();
+      tagCountCache.set(cacheKey, {
+        freshUntil: now + TAG_COUNT_FRESH_MS,
+        staleUntil: now + TAG_COUNT_STALE_MS,
+        counts,
+      });
+      if (tagCountCache.size > 100) tagCountCache.delete(tagCountCache.keys().next().value ?? '');
+      return counts;
+    })
+    .finally(() => {
+      if (tagCountInflight.get(cacheKey) === task) tagCountInflight.delete(cacheKey);
+    });
+  tagCountInflight.set(cacheKey, task);
+  return task;
+}
 
 export function registerVideoPlazaQuoteRoutes(
   app: FastifyInstance,
@@ -87,10 +123,11 @@ export function registerVideoPlazaQuoteRoutes(
     // 标签计数只看公开作品，和用户无关；Web 游客也能看。
     { preHandler: [optionalProductAuth] },
     async (request, reply) => {
+      if (!tagCountsLimiter(request, reply, rateLimitUserKey(request.user))) return;
       const parsed = VideoPlazaTagCountsQuerySchema.safeParse(request.query);
       if (!parsed.success) return reply.status(400).send(fail('BAD_REQUEST', '标签计数参数无效'));
       try {
-        const runtime = await getImagePlazaRuntimeConfig();
+        const runtime = await getImagePlazaFeedRuntimeConfig();
         const tags = runtime.tags
           .filter((tag) => tag.enabled)
           .map(({ id, label }) => ({ id, label }));
@@ -99,16 +136,22 @@ export function registerVideoPlazaQuoteRoutes(
           parsed.data.search?.trim().toLocaleLowerCase() ?? '',
           tags,
         ]);
+        const loadCounts = () =>
+          repository.countWorksByTags({
+            tags,
+            media: parsed.data.media,
+            ...(parsed.data.search ? { search: parsed.data.search } : {}),
+          });
+        const now = Date.now();
         const cached = tagCountCache.get(cacheKey);
-        if (cached && cached.expiresAt > Date.now())
+        if (cached && cached.freshUntil > now) {
           return reply.send(ok<GetVideoPlazaTagCountsData>({ counts: cached.counts }));
-        const counts = await repository.countWorksByTags({
-          tags,
-          media: parsed.data.media,
-          ...(parsed.data.search ? { search: parsed.data.search } : {}),
-        });
-        tagCountCache.set(cacheKey, { expiresAt: Date.now() + 60_000, counts });
-        if (tagCountCache.size > 100) tagCountCache.delete(tagCountCache.keys().next().value ?? '');
+        }
+        if (cached && cached.staleUntil > now) {
+          void refreshTagCounts(cacheKey, loadCounts).catch(() => undefined);
+          return reply.send(ok<GetVideoPlazaTagCountsData>({ counts: cached.counts }));
+        }
+        const counts = await refreshTagCounts(cacheKey, loadCounts);
         return reply.send(ok<GetVideoPlazaTagCountsData>({ counts }));
       } catch (err) {
         return routeError(request, reply, err);
