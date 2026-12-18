@@ -1,4 +1,5 @@
 import {
+  CatalogSurplusFallbackSchema,
   DEFAULT_FALLBACK_TOKEN_TIMEOUT_MS,
   DEFAULT_FIRST_TOKEN_DEADLINE_MS,
   FIRST_TOKEN_FALLBACK_MODEL_ID,
@@ -42,11 +43,12 @@ const EditableModelCatalogModelSchema = z.preprocess(
     display_name: z.string(),
     tagline: z.string(),
     first_token_timeout_ms: z.number().default(4000),
-    // 以下四项不写进去会被 zod 剥掉：后台或 CLI 下次改目录就会悄悄丢掉
+    // 以下几项不写进去会被 zod 剥掉：后台或 CLI 下次改目录就会悄悄丢掉
     first_token_deadline_ms: z.number().optional(),
     key_slot: LlmKeySlotSchema.optional(),
     key_slot_buckets: z.array(LlmKeySlotSchema).optional(),
     thinking_default_off: z.boolean().optional(),
+    surplus_fallback: CatalogSurplusFallbackSchema.optional(),
     enabled: z.boolean(),
     sort_order: z.number().int().nonnegative(),
   })
