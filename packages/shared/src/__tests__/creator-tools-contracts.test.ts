@@ -285,6 +285,7 @@ describe('creator analytics boundary', () => {
 });
 
 import {
+  AllocateCharacterWishBountySchema,
   CreateCharacterWishSchema,
   CharacterWishQuerySchema,
   CharacterWishSchema,
@@ -316,6 +317,44 @@ describe('character wish HTTP boundaries', () => {
     ).toBe(false);
     expect(CharacterWishQuerySchema.safeParse({ page_size: 1000 }).success).toBe(false);
   });
+  it('accepts only the bounty tiers and defaults to a free anonymous wish', () => {
+    const base = { id, body: '我想玩一个古城探案故事', visibility: 'public' };
+    expect(CreateCharacterWishSchema.parse(base)).toMatchObject({
+      bounty_credits: 0,
+      anonymous: true,
+    });
+    expect(CreateCharacterWishSchema.safeParse({ ...base, bounty_credits: 1000 }).success).toBe(
+      true
+    );
+    expect(CreateCharacterWishSchema.safeParse({ ...base, bounty_credits: 500 }).success).toBe(
+      false
+    );
+    expect(CharacterWishQuerySchema.parse({ sort: 'bounty', filter: 'bounty' })).toMatchObject({
+      sort: 'bounty',
+      filter: 'bounty',
+    });
+  });
+  it('validates allocation awards and short single-line reviews', () => {
+    const award = { character_id: id, credits: 1000 };
+    expect(
+      AllocateCharacterWishBountySchema.parse({ request_id: id, awards: [award] }).reviews
+    ).toEqual([]);
+    expect(
+      AllocateCharacterWishBountySchema.safeParse({
+        request_id: id,
+        awards: [{ character_id: id, credits: 10.5 }],
+      }).success
+    ).toBe(false);
+    for (const text of ['字'.repeat(61), '第一行\n第二行', '   ']) {
+      expect(
+        AllocateCharacterWishBountySchema.safeParse({
+          request_id: id,
+          awards: [award],
+          reviews: [{ character_id: id, text }],
+        }).success
+      ).toBe(false);
+    }
+  });
   it.each([false, true])(
     'strips author identity from consumer DTO (mine=%s) and limits source metadata to publish',
     (isMine) => {
@@ -330,11 +369,12 @@ describe('character wish HTTP boundaries', () => {
         response_count: 0,
         user_id: id,
         owner_user_id: id,
-        author: 'name',
+        author: null,
+        bounty: null,
       });
       expect(result).not.toHaveProperty('user_id');
       expect(result).not.toHaveProperty('owner_user_id');
-      expect(result).not.toHaveProperty('author');
+      expect(result.author).toBeNull();
       expect(CharacterWishSchema.safeParse({ ...result, visibility: 'private' }).success).toBe(
         false
       );

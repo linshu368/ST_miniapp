@@ -19,6 +19,8 @@ interface CommentRow {
   user_id: string;
   body: string;
   created_at: string;
+  /** 心愿悬赏分配时许愿人写的评价；只有评论列表读它，其余入口按 false。 */
+  is_wish_owner_review?: boolean;
 }
 export interface CharacterCommentCursor {
   at: string;
@@ -52,6 +54,7 @@ export function toCharacterComment(row: CommentRow, viewerId: string): Character
     id: row.id,
     author: `同好 ${createHash('sha256').update(`character-comment:${row.user_id}`).digest('hex').slice(0, 8)}`,
     is_mine: row.user_id === viewerId,
+    is_wish_owner_review: row.is_wish_owner_review === true,
     body: row.body,
     created_at: row.created_at,
   };
@@ -134,8 +137,12 @@ export class CharacterSocialRepository {
     try {
       rows = await queryRestShapedRows<CommentRow>(
         Prisma.sql`
-          select ${Prisma.raw(COLUMNS)}
-          from features.character_comments
+          select ${Prisma.raw(COLUMNS)},
+            exists (
+              select 1 from features.character_wish_responses r
+              where r.review_comment_id = c.id
+            ) as is_wish_owner_review
+          from features.character_comments c
           where character_id = ${id}::uuid
             and deleted_at is null
             ${cursorFilter}

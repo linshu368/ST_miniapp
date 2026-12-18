@@ -112,6 +112,12 @@ export function buildCreatorAnalyticsQuery(
     FROM billing.character_creator_rewards r LEFT JOIN owned o ON o.id=r.character_id
     WHERE r.creator_user_id=${ownerId}::uuid AND r.payer_user_id<>${ownerId}::uuid AND r.reversal_recovered_amount>0 AND r.reversed_at IS NOT NULL
       AND (${selected}::uuid IS NULL OR r.character_id=${selected}::uuid)
+    UNION ALL
+    SELECT a.ledger_id::text||':bounty',a.character_id,COALESCE(o.name,'已删除角色'),
+      a.award_credits,a.created_at,'bounty'::text
+    FROM billing.wish_bounty_awards a LEFT JOIN owned o ON o.id=a.character_id
+    WHERE a.creator_user_id=${ownerId}::uuid
+      AND (${selected}::uuid IS NULL OR a.character_id=${selected}::uuid)
   ), period_rewards AS MATERIALIZED (
     SELECT * FROM reward_events WHERE (${start}::timestamptz IS NULL OR occurred_at>=${start}::timestamptz) AND occurred_at<${end}
   ), work_stats AS (
