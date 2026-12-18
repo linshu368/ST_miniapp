@@ -37,10 +37,12 @@ export interface StatusBarIssue {
 }
 
 const chars = (value: string) => [...value].length;
-// 涨跌两个方向的常见说法（模型常写"累积、获得、消耗、扣除、清零"等，都要认）。
-const UP = /涨|升|加|增|多|高|累积|积累|获得|赚|收入|奖励|恢复|补充|充值|攀/;
+// 涨跌两个方向的常见说法（模型常写"累积、获得、消耗、扣除、清零"等，都要认），
+// 也认"+10""-5"这种带符号的数；前面紧挨数字或字母的不算，免得把区间"3-5"当成掉。
+const UP =
+  /涨|升|加|增|多|高|累积|积累|获得|赚|收入|奖励|恢复|补充|充值|攀|(?<![\dA-Za-z])[+＋]\s*\d/;
 const DOWN =
-  /掉|降|减|少|低|回落|消耗|扣|跌|削弱|清零|归零|流失|衰减|滑|花费|花掉|支出|损失|丢|退|用掉|耗/;
+  /掉|降|减|少|低|回落|消耗|扣|跌|削弱|清零|归零|流失|衰减|滑|花费|花掉|支出|损失|丢|退|用掉|耗|(?<![\dA-Za-z])[-－−]\s*\d/;
 
 function checkParams(item: StatusBarItem): string | null {
   if (item.style === 'bar' && !item.max) return '进度条要设上限';
@@ -76,10 +78,15 @@ function checkDesc(item: StatusBarItem): StatusBarIssue | null {
       ...at,
       message: `「${item.name}」的说明只重复了名称，写清它是什么、怎么变`,
     };
-  if (
-    (item.style === 'bar' || item.style === 'percent' || item.style === 'number') &&
-    !(UP.test(desc) && DOWN.test(desc))
-  )
+  // 数字常拿来记只增不减的计数（次数、人数、天数），写到一个方向就够；
+  // 进度条、百分比是有涨有落的量，两个方向都要写
+  if (item.style === 'number' && !(UP.test(desc) || DOWN.test(desc)))
+    return {
+      code: 'DESC_NO_DIRECTION',
+      ...at,
+      message: `「${item.name}」是数字，说明里要写清它怎么变：什么情况涨、或什么情况掉`,
+    };
+  if ((item.style === 'bar' || item.style === 'percent') && !(UP.test(desc) && DOWN.test(desc)))
     return {
       code: 'DESC_NO_DIRECTION',
       ...at,

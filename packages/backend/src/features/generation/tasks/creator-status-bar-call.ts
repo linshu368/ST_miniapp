@@ -231,6 +231,8 @@ export interface AttemptRun extends Pick<StatusBarAiContext, 'audience' | 'trace
   callerSignal?: AbortSignal;
   model?: string;
   timeoutMs?: number;
+  /** 整栏只剩说明没写好时的补写那一次，监控和日志单独归一类 */
+  role?: 'repair';
 }
 
 /** 第 attempt 次调模型，单独计时，并把结局记进 trace；作者已离开的不记 */
@@ -243,6 +245,7 @@ export async function runAttempt(
   const started = performance.now();
   const note = (verdict: ReturnType<typeof attemptFailure>) =>
     run.trace?.push({
+      ...(run.role ? { role: run.role } : {}),
       platform: route.channel,
       model: route.model,
       ...verdict,

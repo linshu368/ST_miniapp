@@ -1,0 +1,92 @@
+{
+  "id": "creator-status-bar-format-rules",
+  "name": "creator-status-bar-format-rules",
+  "title": "建卡页状态栏格式失败治理",
+  "description": "放宽计数类涨跌规则、说明超 200 字截短、日志记录不合格项",
+  "status": "in_progress",
+  "dev_type": "fix",
+  "scope": null,
+  "package": "backend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-18",
+  "completedAt": null,
+  "branch": "fix/creator-status-bar-format-rules",
+  "base_branch": "main",
+  "worktree_path": "/Users/qj/python_project/ST_miniAPP_status_bar_format",
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/src/status-bar/check.ts",
+    "packages/backend/src/features/generation/tasks/creator-status-bar.ts",
+    "packages/backend/src/features/generation/tasks/creator-status-bar-outcome.ts"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "只改 shared 状态栏语义校验、后端状态栏 AI 归一化与日志字段，不新增模块、接口或表"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "不改页面加载路径和首屏请求；状态栏 AI 是用户主动触发的长耗时模型请求，新增的只是内存内截短与日志拼接，毫秒级以下，不影响 Android/iOS 页面或接口 P95"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": ["POST /api/creator/status-bar/{generate,describe,complete,edit}"],
+      "integration_points": [
+        "复用 routes/creator-status-bar.ts 的 creator_status_bar.ai.finished 业务终态日志，经 statusBarAttemptLogFields 拍平新增字段"
+      ],
+      "events": [
+        {
+          "event": "creator_status_bar.ai.finished",
+          "operation": "creator_status_bar.ai",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "failed"],
+          "fields": [
+            "mode",
+            "itemCount",
+            "durationMs",
+            "outcome",
+            "code",
+            "primaryIssues",
+            "fallbackIssues",
+            "primaryIssueItems",
+            "fallbackIssueItems"
+          ]
+        }
+      ],
+      "failure_paths": [
+        "模型输出不合格（rules/schema）：*Issues 记编号，*IssueItems 记 编号|样式|项目名|说明前 40 字，最多 5 条",
+        "结构问题定位不到具体项目：*IssueItems 只记编号",
+        "说明超 200 字被截短：不再算失败，不单独记日志"
+      ],
+      "correlation": "复用 Fastify 请求 ALS 中的 request_id/trace_id/span_id",
+      "redaction": "用户 2026-12-18 同意记录不合格项的项目名与说明前 40 字，仅进 Railway 日志、不进指标；去掉换行、单条 ≤200 字符以通过 safe-log；不记角色资料、方向原文、整段说明或密钥",
+      "alerting": "不新增告警",
+      "verification": [
+        "pnpm --filter @miniapp/backend exec vitest run src/features/generation/tasks/creator-status-bar.test.ts",
+        "pnpm lint:backend-logging",
+        "pnpm lint:complexity"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "只改共享校验规则与后端 AI 归一化/日志，不涉及页面、路由、TabBar、功能入口、认证或支付；三端编辑器共用同一校验函数，自动一致"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "已于 2026-12-18 与用户确认：手册只写\"格式校验通过即保存\"，未涉及涨跌规则与 200 字截短，玩家可见入口和操作不变"
+    }
+  }
+}
