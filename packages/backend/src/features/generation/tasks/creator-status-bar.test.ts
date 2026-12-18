@@ -138,6 +138,74 @@ describe('generateCreatorStatusBar 重试', () => {
   });
 });
 
+describe('兜底只剩说明没写好时补写', () => {
+  const onlyUp = () => {
+    const bad = structuredClone(VALID);
+    bad.sections[0]!.items[0]!.desc = '主角当前的体力，休息、吃东西会恢复，每轮最多涨15。';
+    return bad;
+  };
+  const repairReply = (desc: string) => modelReply(JSON.stringify({ descs: { 'i-1': desc } }));
+  const models = () =>
+    forward.mock.calls.map(([call]) => (JSON.parse(String(call.body)) as { model: string }).model);
+
+  it('用兜底模型只补写那几项，其余原样保留，监控和日志记成 repair', async () => {
+    forward
+      .mockResolvedValueOnce(modelReply('', 'content_filter'))
+      .mockResolvedValueOnce(modelReply(JSON.stringify(onlyUp())))
+      .mockResolvedValueOnce(repairReply(VALID.sections[0]!.items[0]!.desc));
+    const trace: StatusBarAiTrace = [];
+    const { template } = await generateCreatorStatusBar(draft, undefined, { trace });
+    expect(template.sections[0]!.items.map((item) => item.desc)).toEqual(
+      VALID.sections[0]!.items.map((item) => item.desc)
+    );
+    expect(models()).toEqual([
+      'x-ai/grok-4.20',
+      'deepseek/deepseek-v4-flash',
+      'deepseek/deepseek-v4-flash',
+    ]);
+    const repairBody = JSON.parse(String(forward.mock.calls[2]![0].body)) as {
+      messages: Array<{ content: string }>;
+    };
+    expect(repairBody.messages.at(-1)!.content).toContain('["i-1"]');
+    expect(repairBody.messages.at(-1)!.content).toContain('「体力」是数值');
+    expect(statusBarAttemptLogFields(trace)).toMatchObject({
+      attemptCount: 3,
+      fallbackReason: 'rules',
+      fallbackIssues: ['DESC_NO_DIRECTION'],
+      repairModel: 'deepseek/deepseek-v4-flash',
+      repairOutcome: 'success',
+    });
+  });
+
+  it('补写后仍不合格就按原来的不合格报错，日志记下还差哪项', async () => {
+    forward
+      .mockResolvedValueOnce(modelReply('', 'content_filter'))
+      .mockResolvedValueOnce(modelReply(JSON.stringify(onlyUp())))
+      .mockResolvedValueOnce(repairReply('主角当前的体力，休息会涨。'));
+    const trace: StatusBarAiTrace = [];
+    await expect(generateCreatorStatusBar(draft, undefined, { trace })).rejects.toMatchObject({
+      code: 'invalid_output',
+    });
+    expect(statusBarAttemptLogFields(trace)).toMatchObject({
+      repairOutcome: 'invalid',
+      repairIssues: ['DESC_NO_DIRECTION'],
+      repairIssueItems: ['DESC_NO_DIRECTION|percent|体力|主角当前的体力，休息会涨。'],
+    });
+  });
+
+  it('还有说明以外的问题、或首发还没用完时不补写', async () => {
+    const mixed = onlyUp();
+    mixed.sections.push({ id: 's-2', title: '空分区', repeat: null, items: [] });
+    forward
+      .mockResolvedValueOnce(modelReply(JSON.stringify(onlyUp())))
+      .mockResolvedValueOnce(modelReply(JSON.stringify(mixed)));
+    await expect(generateCreatorStatusBar(draft)).rejects.toMatchObject({
+      code: 'invalid_output',
+    });
+    expect(models()).toEqual(['x-ai/grok-4.20', 'deepseek/deepseek-v4-flash']);
+  });
+});
+
 describe('generateCreatorStatusBar 取舍说明', () => {
   it('模型给了 remark 就原样带回，没给是空串', async () => {
     forward
@@ -229,14 +297,14 @@ describe('监控记录', () => {
     });
   });
 
-  it('没过校验时日志带规则编号或字段位置，不带模型写的内容，且不被日志脱敏丢掉', async () => {
-    const duplicated = structuredClone(VALID);
-    duplicated.sections[0]!.items[1]!.name = '体力';
+  it('没过校验时 Issues 只带编号，IssueItems 带样式、名称和说明开头，都不被日志脱敏丢掉', async () => {
+    const emptySection = structuredClone(VALID);
+    emptySection.sections.push({ id: 's-2', title: '空的', repeat: null, items: [] });
     const malformed = structuredClone(VALID);
     for (const item of malformed.sections[0]!.items) item.style = '模型乱写的样式';
     forward
       .mockResolvedValueOnce(modelReply(JSON.stringify(malformed)))
-      .mockResolvedValueOnce(modelReply(JSON.stringify(duplicated)));
+      .mockResolvedValueOnce(modelReply(JSON.stringify(emptySection)));
     const trace: StatusBarAiTrace = [];
     await expect(generateCreatorStatusBar(draft, undefined, { trace })).rejects.toThrow();
     const logged = safeLogRecord(statusBarAttemptLogFields(trace));
@@ -244,9 +312,114 @@ describe('监控记录', () => {
       primaryReason: 'schema',
       primaryIssues: [expect.stringMatching(/^sections\.items\.style:\w+$/)],
       fallbackReason: 'rules',
-      fallbackIssues: ['DUPLICATE_NAME'],
+      fallbackIssues: ['EMPTY_SECTION'],
+      fallbackIssueItems: ['EMPTY_SECTION'],
     });
-    expect(JSON.stringify(logged)).not.toMatch(/体力|模型乱写/);
+    expect(JSON.stringify([logged.primaryIssues, logged.fallbackIssues])).not.toMatch(
+      /体力|模型乱写/
+    );
+    const [first] = logged.primaryIssueItems as string[];
+    expect(first).toMatch(/^sections\.items\.style:\w+\|模型乱写的样式\|体力\|主角当前的体力/);
+    // 说明只留前 40 字
+    expect([...first!.split('|')[3]!]).toHaveLength(40);
+  });
+
+  it('规则不过时 IssueItems 定位到那一项', async () => {
+    const vague = structuredClone(VALID);
+    vague.sections[0]!.items[0]!.desc = '主角当前的体力，非常重要的状态';
+    forward
+      .mockResolvedValueOnce(modelReply(JSON.stringify(vague)))
+      .mockResolvedValueOnce(modelReply(JSON.stringify(VALID)));
+    const trace: StatusBarAiTrace = [];
+    await generateCreatorStatusBar(draft, undefined, { trace });
+    expect(statusBarAttemptLogFields(trace)).toMatchObject({
+      primaryIssues: ['DESC_NO_DIRECTION'],
+      primaryIssueItems: ['DESC_NO_DIRECTION|percent|体力|主角当前的体力，非常重要的状态'],
+    });
+  });
+
+  it('说明超过 200 字在句末截短，不再整张作废', async () => {
+    const long = structuredClone(VALID);
+    const sentence =
+      '主角当前的体力，赶路、战斗会让它掉，每轮最多掉10；休息、吃东西会恢复，每轮最多涨15。';
+    long.sections[0]!.items[0]!.desc = sentence.repeat(6);
+    forward.mockResolvedValueOnce(modelReply(JSON.stringify(long)));
+    const trace: StatusBarAiTrace = [];
+    const { template } = await generateCreatorStatusBar(draft, undefined, { trace });
+    const desc = template.sections[0]!.items[0]!.desc;
+    expect([...desc].length).toBeLessThanOrEqual(200);
+    expect(desc.endsWith('。')).toBe(true);
+    expect(trace.map(({ outcome }) => outcome)).toEqual(['success']);
+  });
+
+  it('阶段多写、写错几个：去掉不合格的，超过 8 个留前 7 个和最后一个，开局值跟着改序号', async () => {
+    const stageItem = (stages: string[], init: string) => ({
+      id: 'i-3',
+      name: '关系',
+      style: 'stage',
+      stages,
+      desc: '你们关系走到哪一步。剧情里真的更进一步才往前走一格，不会倒退，不能跳级。',
+      init,
+    });
+    const many = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+    const withStages = (stages: string[], init: string) => {
+      const template = structuredClone(VALID) as { sections: { items: object[] }[] };
+      template.sections[0]!.items.push(stageItem(stages, init));
+      return template;
+    };
+    const cases: [string[], string, string[], string | undefined][] = [
+      [many, '二（2/10）', [...many.slice(0, 7), '十'], '二（2/8）'],
+      [many, '九（9/10）', [...many.slice(0, 7), '十'], undefined],
+      [
+        ['陌生', '熟悉（试探）', '熟悉', '熟悉', '恋人'],
+        '熟悉',
+        ['陌生', '熟悉', '恋人'],
+        '熟悉（2/3）',
+      ],
+    ];
+    for (const [stages, init, expectedStages, expectedInit] of cases) {
+      forward.mockResolvedValueOnce(modelReply(JSON.stringify(withStages(stages, init))));
+      const trace: StatusBarAiTrace = [];
+      const { template } = await generateCreatorStatusBar(draft, undefined, { trace });
+      const item = template.sections[0]!.items[2]!;
+      expect([item.stages, item.init]).toEqual([expectedStages, expectedInit]);
+      expect(trace.map(({ outcome }) => outcome)).toEqual(['success']);
+    }
+    // 合格的不到 2 个仍按原样报错
+    forward
+      .mockResolvedValueOnce(modelReply(JSON.stringify(withStages(['陌生', '熟悉（试探）'], ''))))
+      .mockResolvedValueOnce(modelReply(JSON.stringify(VALID)));
+    const trace: StatusBarAiTrace = [];
+    await generateCreatorStatusBar(draft, undefined, { trace });
+    expect(trace[0]).toMatchObject({ outcome: 'invalid', reason: 'schema' });
+  });
+
+  it('项目重名自动改名：先试分区标题加原名，放不下或每人一组的分区加编号', async () => {
+    const item = (id: string, name: string) => ({ ...VALID.sections[0]!.items[1]!, id, name });
+    const template = {
+      ...VALID,
+      sections: [
+        { id: 's-1', title: '林晚', repeat: null, items: [item('a', '好感度'), item('b', '心情')] },
+        { id: 's-2', title: '苏晴', repeat: null, items: [item('c', '好感度'), item('d', '心情')] },
+        {
+          id: 's-3',
+          title: '人物名',
+          repeat: { what: '在场的她', max: 2 },
+          items: [item('e', '心情'), item('f', '所在位置记录')],
+        },
+        { id: 's-4', title: '很长的分区标题', repeat: null, items: [item('g', '所在位置记录')] },
+      ],
+    };
+    forward.mockResolvedValueOnce(modelReply(JSON.stringify(template)));
+    const trace: StatusBarAiTrace = [];
+    const result = await generateCreatorStatusBar(draft, undefined, { trace });
+    expect(result.template.sections.map((s) => s.items.map((i) => i.name))).toEqual([
+      ['林晚好感度', '林晚心情'],
+      ['苏晴好感度', '苏晴心情'],
+      ['心情', '所在位置记录'],
+      ['所在位置记录2'],
+    ]);
+    expect(trace.map(({ outcome }) => outcome)).toEqual(['success']);
   });
 
   it('报错、内容过滤、非 JSON 各归各类；作者离开的那次不记', async () => {
