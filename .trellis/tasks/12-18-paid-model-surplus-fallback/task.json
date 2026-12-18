@@ -1,0 +1,85 @@
+{
+  "id": "paid-model-surplus-fallback",
+  "name": "paid-model-surplus-fallback",
+  "title": "付费模型单独配置 Surplus 兜底",
+  "description": "模型目录单个付费模型可选配 Surplus 兜底（复用畅聊兜底字段 + 屏蔽供应商），首个使用者是轻量档 gemini-3-flash-preview",
+  "status": "in_progress",
+  "dev_type": "backend",
+  "scope": "shared,backend",
+  "package": "backend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-18",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/src/api/model-catalog.ts",
+    "packages/backend/src/features/generation/resolve-model.ts",
+    "packages/backend/src/features/generation/resolve-model.test.ts"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "在既有模型目录配置契约上加一个可选字段，并在 generation 现有选模型函数里按它设置已有的 firstTokenPolicy.fallback；不改模块边界、对外 API 与写入归属"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "只改付费模型兜底的上游目标（OpenRouter→Surplus），不新增 HTTP 路由、不增加请求路径上的读取（目录快照本来就读），不影响页面加载与接口 P95；首字耗时按 st-chat-success 看板另行验收"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": ["付费模型配了 surplus_fallback 时，首字兜底与出字后重写改发 Surplus"],
+      "integration_points": [
+        "复用 generation-dispatch 的 Surplus 兜底发送与 surplus-route.ts 的 llm.surplus_floor.relaxed 日志",
+        "复用 ops.llm_calls 台账（lane=chat, role=fallback, provider=surplus）与 surplus-call-costs 按请求号补成本",
+        "复用 turn-outcome.ts 的 st_chat_turns_total / st_chat_fallbacks_total 指标"
+      ],
+      "events": [
+        {
+          "event": "llm.surplus_floor.relaxed",
+          "operation": "llm.surplus.fallback",
+          "levels": ["info"],
+          "outcomes": ["degraded"],
+          "fields": ["http_status", "min_discount_pct"]
+        }
+      ],
+      "failure_paths": [
+        "Surplus 按底线拒单（404/503）：去掉底线与点名重发一次，记 llm.surplus_floor.relaxed",
+        "兜底首字超时 / 断流：沿用既有首字竞争与出字后重写逻辑，结局进 st_chat_fallbacks_total",
+        "配置缺字段：shared schema 默认值兜住，不配则完全走旧的 OpenRouter 兜底"
+      ],
+      "correlation": "沿用生成请求的 ALS 上下文与 chat_history_id / attempt_id 关联 ops.llm_calls",
+      "redaction": "不记录 key、Authorization、提示词或回复正文；日志只有状态码与底线数值",
+      "alerting": "沿用既有对话成功率看板与告警，不新增",
+      "verification": [
+        "pnpm --filter @miniapp/shared test",
+        "pnpm --filter @miniapp/backend typecheck && pnpm --filter @miniapp/backend test -- resolve-model",
+        "pnpm lint:backend-logging",
+        "上线并发布配置后查 ops.llm_calls：该模型 lane=chat role=fallback 的 provider=surplus"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "纯后端模型路由改动，不涉及页面、路由、入口、认证或支付，三端表现一致"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "已于 2026-12-18 与用户确认：纯后端兜底模型路由改动，不改变玩家可见玩法、入口、规则或排障步骤"
+    }
+  }
+}
