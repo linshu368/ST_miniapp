@@ -1527,6 +1527,73 @@ describe('competing attempts share one delivery and settlement', () => {
     ]);
   });
 
+  it.each([
+    { name: 'the fallback model is also the primary', primaryModel: 'vendor/operator-flash' },
+    { name: 'a different model is the primary', primaryModel: 'vendor/other-model' },
+  ])(
+    'sends the fallback exactly like its own primary call when it has no dedicated providers ($name)',
+    async ({ primaryModel }) => {
+      // 兜底型号没配专用优先供应商：按模型自己的路由规则发，不加 sort、不反转，也不改同型号首发的请求
+      providerPreferences = {
+        order: ['relace', 'crusoe'],
+        ignore: ['alibaba'],
+        allow_fallbacks: true,
+      };
+      const providers: unknown[] = [];
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (_url: string, init: RequestInit) => {
+          providers.push(JSON.parse(String(init.body)).provider);
+          const second = providers.length === 2;
+          const signal = init.signal!;
+          return new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                signal.addEventListener('abort', () => controller.error(signal.reason), {
+                  once: true,
+                });
+                if (!second) return;
+                controller.enqueue(
+                  new TextEncoder().encode(
+                    `data: ${JSON.stringify({ id: 'second-id', choices: [{ delta: { content: 'reply' }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`
+                  )
+                );
+                controller.close();
+              },
+            })
+          );
+        })
+      );
+      const req = request({ thinkingEnabled: false });
+      req.model.provider = 'openrouter';
+      req.model.providerModelId = primaryModel;
+      req.model.firstTokenPolicy = {
+        fallbackModelId: 'vendor/operator-flash',
+        timeoutMs: 20,
+        fallbackTimeoutMs: 25,
+        deadlineMs: 400,
+        timeoutRateTarget: 0.01,
+        catalogVersion: 12,
+      };
+      req.firstToken = {
+        primaryAttemptId: 'primary-no-dedicated-providers',
+        requestStartedAt: performance.now(),
+        deferPersistence: true,
+        store: {
+          prepareFallback: vi.fn(async () => {}),
+          observe: vi.fn(async () => {}),
+          selectDelivery: vi.fn(async () => {}),
+        },
+      };
+
+      const result = await execute(req);
+
+      expect(result.status).toBe('success');
+      const rule = { order: ['relace', 'crusoe'], ignore: ['alibaba'], allow_fallbacks: true };
+      expect(providers).toEqual([rule, rule]);
+    }
+  );
+
   it.each(
     (['openrouter', 'venice'] as const).flatMap((provider) =>
       (['primary', 'fallback'] as const).map((winner) => ({ provider, winner }))
