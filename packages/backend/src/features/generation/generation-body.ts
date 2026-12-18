@@ -4,7 +4,8 @@ import {
   type OpenRouterProviderPreferences,
 } from '@miniapp/shared';
 import { applyPromptCaching, type UpstreamMessage } from './prompt-caching.js';
-import type { GenerationRequest } from './types.js';
+import { alwaysRevealsReasoning } from './reasoning-display.js';
+import type { GenerationRequest, ResolvedModel } from './types.js';
 
 /**
  * packy 的 grok 系列关不掉思考（reasoning_effort=none 会被上游拒绝，其他写法实测无效），
@@ -21,14 +22,17 @@ function packyGrokReasoningEffort(request: GenerationRequest): 'low' | 'medium' 
  * OpenRouter 的 gemini-4 系列不许关思考：enabled=false / effort=none 一律 400「Reasoning is mandatory」
  * （2026-12-17 实测四个型号），所以不能走下面通用的 enabled 开关，改发强度：默认 minimal，用户手动点开才给 medium。
  * 不给 high：argon 到 high 才真的思考，正文首字 30 秒以上，必被兜底抢先；medium 实测思考 token 为 0。
+ * hydrogen 关着时发 low（实测比 minimal 略快），且一律回传思考（见 alwaysRevealsReasoning）。
  */
 export function openRouterReasoning(
-  providerModelId: string,
+  model: Pick<ResolvedModel, 'provider' | 'providerModelId'>,
   thinkingEnabled: boolean | undefined
 ): Record<string, unknown> {
-  if (providerModelId.toLowerCase().startsWith('google/gemini-4-')) {
+  if (model.providerModelId.toLowerCase().startsWith('google/gemini-4-')) {
     const enabled = thinkingEnabled === true;
-    return { effort: enabled ? 'medium' : 'minimal', exclude: !enabled };
+    const alwaysReveal = alwaysRevealsReasoning(model);
+    const offEffort = alwaysReveal ? 'low' : 'minimal';
+    return { effort: enabled ? 'medium' : offEffort, exclude: !(enabled || alwaysReveal) };
   }
   const enabled = thinkingEnabled ?? true;
   return { enabled, exclude: !enabled };
@@ -69,7 +73,7 @@ export function buildUpstreamBody(
         }
       : request.model.provider === 'openrouter'
         ? {
-            reasoning: openRouterReasoning(request.model.providerModelId, request.thinkingEnabled),
+            reasoning: openRouterReasoning(request.model, request.thinkingEnabled),
           }
         : (request.model.provider === 'surplus' || isRelayProvider(request.model.provider)) &&
             request.stream

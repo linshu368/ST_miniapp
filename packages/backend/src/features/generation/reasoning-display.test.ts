@@ -26,6 +26,15 @@ describe('reasoning display', () => {
     expect(shouldRevealReasoning(false, model({ provider: 'surplus', freeZone }))).toBe(true);
   });
 
+  it('always reveals for openrouter gemini-4-hydrogen, but not for argon or other providers', () => {
+    const hydrogen = { providerModelId: 'google/gemini-4-hydrogen' };
+    expect(shouldRevealReasoning(false, model(hydrogen))).toBe(true);
+    expect(shouldRevealReasoning(false, model({ providerModelId: 'google/gemini-4-argon' }))).toBe(
+      false
+    );
+    expect(shouldRevealReasoning(false, model({ ...hydrogen, provider: 'surplus' }))).toBe(false);
+  });
+
   it('defaults to the thinking switch when no explicit reveal is set', () => {
     expect(revealsReasoning({})).toBe(true);
     expect(revealsReasoning({ thinkingEnabled: false })).toBe(false);

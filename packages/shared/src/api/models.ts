@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { LlmModelProviderSchema } from './model-providers.js';
 import { ModelCatalogTierKeySchema, type ModelCatalogTierKey } from './model-catalog.js';
 export * from './model-catalog.js';
+export * from './catalog-surplus-fallback.js';
 export {
   LLM_MODEL_PROVIDERS,
   LLM_MODEL_PROVIDER_LABELS,

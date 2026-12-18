@@ -41,7 +41,7 @@ function polishLeg(
   if (!upstream.apiKey) return null;
   // 两路都关思考：润色不靠思考，关掉少等首字；exclude 不让思考回传，showThinking 只剩标题行。
   // gemini-4 不许关（enabled:false 会 400），同一函数会改发 effort:minimal（实测思考 token 为 0）
-  const reasoning = openRouterReasoning(model, false);
+  const reasoning = openRouterReasoning({ provider, providerModelId: model }, false);
   return {
     role,
     model,
