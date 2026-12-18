@@ -366,6 +366,10 @@ describe('relay terminal observation', () => {
     expect(build(false)).toEqual({ effort: 'minimal', exclude: true });
     expect(build(undefined)).toEqual({ effort: 'minimal', exclude: true });
     expect(build(true)).toEqual({ effort: 'medium', exclude: false });
+    // hydrogen：关着发 low 且照样回传思考（一律显示，靠思考摘要赶首字窗口）
+    expect(build(false, 'google/gemini-4-hydrogen')).toEqual({ effort: 'low', exclude: false });
+    expect(build(undefined, 'google/gemini-4-hydrogen')).toEqual({ effort: 'low', exclude: false });
+    expect(build(true, 'google/gemini-4-hydrogen')).toEqual({ effort: 'medium', exclude: false });
     // 其他 OpenRouter 模型照旧用 enabled 开关
     expect(build(false, 'z-ai/glm-5.2')).toEqual({ enabled: false, exclude: true });
     expect(build(undefined, 'google/gemini-3-flash-preview')).toEqual({
