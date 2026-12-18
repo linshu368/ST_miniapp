@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { CreatorPolishEvent, CreatorPolishRequest } from '@miniapp/shared';
 import { forwardToUpstream, resolveProviderUpstream } from '../upstream.js';
 import {
@@ -7,6 +8,7 @@ import {
 } from './creator-polish-prompts.js';
 import type { PolishModels } from './creator-polish-outcome.js';
 import { openRouterReasoning } from '../generation-body.js';
+import { recordPolishCalls } from '../costs/polish-call-ledger.js';
 import { resolveCreatorPresets } from '../../creator/preset-catalog.js';
 import { readChatRecoveryConfig } from '../chat-recovery-config.js';
 import {
@@ -58,15 +60,26 @@ function polishLeg(
 /**
  * 润色走 generation 既有上游出口，不是收费聊天轮次。首发出字前失败（8 秒没出正文、报错、拒答）
  * 或出字后断流，由兜底模型补上，规则见 creator-polish-race.ts。
- * showThinking：前端请求带了 ?thinking=1，正文开始前把首发的思考摘要以 thinking 事件发过去。
- * models：本次的首发 / 兜底，背景润色按分桶实验由路由传入（planPolishModels）。
+ * 结束后每一路调用记进成本台账（不等待，见 polish-call-ledger.ts）。
  */
+export interface StreamCreatorPolishOptions {
+  /** 前端请求带了 ?thinking=1：正文开始前把首发的思考摘要以 thinking 事件发过去 */
+  showThinking?: boolean;
+  /** 本次的首发 / 兜底，背景润色按分桶实验由路由传入（planPolishModels） */
+  models?: PolishModels;
+  /** 这次润色的 id，台账 task_run_id 与日志 runId 用同一个 */
+  runId?: string;
+}
+
 export async function streamCreatorPolish(
   input: CreatorPolishRequest,
   signal: AbortSignal,
   send: (event: CreatorPolishEvent) => void,
-  showThinking = false,
-  models: PolishModels = POLISH_MODELS
+  {
+    showThinking = false,
+    models = POLISH_MODELS,
+    runId = randomUUID(),
+  }: StreamCreatorPolishOptions = {}
 ): Promise<PolishRaceResult> {
   const [presets, systemPrompt] = await Promise.all([
     resolveCreatorPresets(input.draft.selectedPresetIds),
@@ -97,6 +110,7 @@ export async function streamCreatorPolish(
     onReset: () => send({ type: 'reset' }),
     ...(showThinking ? { onThinking: (text: string) => send({ type: 'thinking', text }) } : {}),
   });
+  recordPolishCalls({ target: input.target, runId, result, models });
   if (!signal.aborted) send(terminalEvent(result));
   return result;
 }
