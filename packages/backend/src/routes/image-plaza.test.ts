@@ -6,6 +6,7 @@ import { ANONYMOUS_VIEWER_ID } from '../lib/viewer.js';
 const mocks = vi.hoisted(() => ({
   runtime: vi.fn(),
   classify: vi.fn(),
+  moderate: vi.fn(),
   model: vi.fn(),
   prompt: vi.fn(),
   share: vi.fn(),
@@ -19,6 +20,10 @@ vi.mock('../features/image-plaza/config.js', () => ({
   getImagePlazaFeedRuntimeConfig: mocks.runtime,
   getImagePlazaRuntimeConfig: mocks.runtime,
   publicImagePlazaFeedTags: () => [{ id: 'all', label: '全部' }],
+}));
+vi.mock('../features/image-plaza/moderation.js', async (original) => ({
+  ...(await original<typeof import('../features/image-plaza/moderation.js')>()),
+  moderateImagePlazaShare: mocks.moderate,
 }));
 vi.mock('../features/image-plaza/tagging.js', async (original) => ({
   ...(await original<typeof import('../features/image-plaza/tagging.js')>()),
@@ -71,6 +76,11 @@ beforeEach(async () => {
   });
   mocks.model.mockResolvedValue('model');
   mocks.prompt.mockResolvedValue('portrait description');
+  mocks.moderate.mockResolvedValue({
+    approved: true,
+    reasonCode: 'ok',
+    model: 'deepseek-v4.1-flash-1017',
+  });
   mocks.classify.mockResolvedValue(['portrait']);
   mocks.share.mockImplementation(async (input: { tags: string[] }) => {
     storedTags = input.tags;
@@ -196,13 +206,42 @@ describe('image artifact video reference', () => {
 });
 
 describe('image plaza share auto tags', () => {
-  it('preserves explicit client tags without loading prompt or calling LLM', async () => {
+  it('preserves explicit client tags after moderation without calling tagging LLM', async () => {
     const response = await share(['portrait']);
     expect(response.statusCode).toBe(200);
     expect(response.json().data.work.tags).toEqual(['portrait']);
-    expect(mocks.prompt).not.toHaveBeenCalled();
+    expect(mocks.prompt).toHaveBeenCalledWith(artifactId, 'owner');
+    expect(mocks.moderate).toHaveBeenCalledOnce();
     expect(mocks.classify).not.toHaveBeenCalled();
     expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it('blocks sharing and rebate with 422 when prompt moderation rejects the content', async () => {
+    const { ImagePlazaShareModerationError } =
+      await import('../features/image-plaza/moderation.js');
+    mocks.moderate.mockRejectedValueOnce(
+      new ImagePlazaShareModerationError('image_plaza_share_rejected', 'unappealing_aesthetic')
+    );
+    const response = await share([]);
+    expect(response.statusCode).toBe(422);
+    expect(response.json().error.code).toBe('SHARE_CONTENT_REJECTED');
+    expect(mocks.classify).not.toHaveBeenCalled();
+    expect(mocks.share).not.toHaveBeenCalled();
+  });
+
+  it('fails closed with 503 when prompt moderation upstream is unavailable', async () => {
+    const { ImagePlazaShareModerationError } =
+      await import('../features/image-plaza/moderation.js');
+    mocks.moderate.mockRejectedValueOnce(
+      new ImagePlazaShareModerationError(
+        'image_plaza_share_moderation_unavailable',
+        'upstream_error'
+      )
+    );
+    const response = await share([]);
+    expect(response.statusCode).toBe(503);
+    expect(response.json().error.code).toBe('SHARE_MODERATION_UNAVAILABLE');
+    expect(mocks.share).not.toHaveBeenCalled();
   });
 
   it.each(['unknown', 'disabled'])('rejects invalid client tag %s before sharing', async (tag) => {
@@ -256,10 +295,7 @@ describe('image plaza share auto tags', () => {
     expect(mocks.share).toHaveBeenCalledOnce();
   });
 
-  it('keeps sharing successful on prompt or synchronous classification failure', async () => {
-    mocks.prompt.mockRejectedValueOnce(new Error('prompt unavailable'));
-    expect((await share([])).statusCode).toBe(200);
-    expect(mocks.classify).not.toHaveBeenCalled();
+  it('keeps sharing successful on synchronous classification failure', async () => {
     mocks.classify.mockResolvedValueOnce([]);
     const response = await share([]);
     expect(response.statusCode).toBe(200);
