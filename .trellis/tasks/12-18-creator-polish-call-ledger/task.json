@@ -1,0 +1,86 @@
+{
+  "id": "creator-polish-call-ledger",
+  "name": "creator-polish-call-ledger",
+  "title": "润色调用写进 ops.llm_calls 与每次成本视图",
+  "description": "润色每一路调用记进 ops.llm_calls（新 lane + task_run_id），复用成本补查，新增每次润色成本视图与看板面板",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": "creation",
+  "package": "backend",
+  "priority": "P1",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-18",
+  "completedAt": null,
+  "branch": "feat/creator-polish-call-ledger",
+  "base_branch": "main",
+  "worktree_path": "/Users/qj/python_project/ST_miniAPP_polish_ledger",
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "在 features/generation/costs 内新增润色台账写入，复用现有成本补查；不改模块边界和对外 API"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "润色结束后异步写一行观测，不在用户等待路径上；不改页面与接口返回"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": ["POST /api/creator/polish 结束后的调用台账写入"],
+      "integration_points": [
+        "新增 costs/polish-call-ledger.ts，失败走 observation.emit polish_llm_call.record_failed（同 panel-call-ledger）",
+        "creator.polish.finished 加 runId，与 ops.llm_calls.task_run_id 对应"
+      ],
+      "events": [
+        {
+          "event": "polish_llm_call.record_failed",
+          "operation": "polish_llm_call.record",
+          "levels": ["warn"],
+          "outcomes": ["failed"],
+          "fields": ["provider", "stage", "error_code", "duration_ms"]
+        },
+        {
+          "event": "creator.polish.finished",
+          "operation": "creator.polish",
+          "levels": ["info"],
+          "outcomes": ["succeeded", "failed", "interrupted", "cancelled", "timed_out"],
+          "fields": ["runId", "target", "bucket", "primaryGenerationId"]
+        }
+      ],
+      "failure_paths": [
+        "写入超时 5 秒或数据库报错：发观测事件，丢这一次的成本行，润色不受影响",
+        "迁移未执行时写入被约束拒绝：同上",
+        "竞速前失败（无调用）：不写"
+      ],
+      "correlation": "runId（日志）= task_run_id（库）；Fastify reqId 在日志里",
+      "redaction": "只写模型、平台、generation id、状态码、结束原因、来源端；不写草稿、正文、key",
+      "alerting": "不新增告警",
+      "verification": [
+        "vitest creator-polish 与 call-cost 相关测试",
+        "本机临时 PG 执行迁移两遍",
+        "上线后 SQL 核对行数与 runId、20 分钟后成本补齐"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "已于 2026-12-18 与用户确认（同一分桶实验）：纯后端成本记账与内部看板，三端无页面、入口或鉴权变化"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "已于 2026-12-18 与用户确认（同一分桶实验）：只是润色调用成本记账，玩家可见功能入口和操作不变"
+    }
+  }
+}

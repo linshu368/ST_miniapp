@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
   CREATOR_POLISH_BUCKET_HEADER,
@@ -153,6 +154,8 @@ function registerCreatorPolishRoute(app: FastifyInstance) {
       reply.raw.on('close', disconnected);
       const started = Date.now();
       const plan = planPolishModels(parsed.data.target);
+      // 台账 task_run_id 与日志 runId 同一个，按它把库里的调用和这条日志对上
+      const runId = randomUUID();
       const send = (event: CreatorPolishEvent) => {
         if (!reply.raw.destroyed && !reply.raw.writableEnded)
           reply.raw.write(`${JSON.stringify(event)}\n`);
@@ -171,17 +174,16 @@ function registerCreatorPolishRoute(app: FastifyInstance) {
       });
       reply.raw.flushHeaders();
       try {
-        const result = await streamCreatorPolish(
-          parsed.data,
-          signal,
-          send,
+        const result = await streamCreatorPolish(parsed.data, signal, send, {
           showThinking,
-          plan.models
-        );
+          models: plan.models,
+          runId,
+        });
         recordPolishOutcome(parsed.data.target, result, endFlags(), plan.models);
         request.log.info(
           {
             event: 'creator.polish.finished',
+            runId,
             target: parsed.data.target,
             // 背景润色首发分桶（grok / argon）；开场白为 null
             bucket: plan.bucket,
@@ -204,6 +206,7 @@ function registerCreatorPolishRoute(app: FastifyInstance) {
             {
               err,
               event: 'creator.polish.failed',
+              runId,
               target: parsed.data.target,
               bucket: plan.bucket,
               durationMs: Date.now() - started,
