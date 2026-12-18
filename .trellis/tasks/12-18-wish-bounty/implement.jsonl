@@ -1,0 +1,7 @@
+{"file": "docs/db/CONTRACT.md", "reason": "新表/新列/函数落位与碰钱迁移规则"}
+{"file": "docs/db/registry.yaml", "reason": "心愿表与 billing 表登记"}
+{"file": ".trellis/spec/database/supabase/index.md", "reason": "迁移执行与验证清单"}
+{"file": ".trellis/spec/backend/app/modules/business/character-lobby.md", "reason": "心愿墙后端现状"}
+{"file": ".trellis/spec/frontend/app/modules/business/character-lobby.md", "reason": "心愿墙前端现状"}
+{"file": ".trellis/spec/shared/contracts/modules/business/character-lobby-contracts.md", "reason": "心愿契约"}
+{"file": ".trellis/spec/database/supabase/modules/business/billing-payment.md", "reason": "钱包函数不变量"}
