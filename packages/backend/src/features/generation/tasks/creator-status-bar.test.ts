@@ -229,7 +229,7 @@ describe('监控记录', () => {
     });
   });
 
-  it('没过校验时日志带规则编号或字段位置，不带模型写的内容，且不被日志脱敏丢掉', async () => {
+  it('没过校验时 Issues 只带编号，IssueItems 带样式、名称和说明开头，都不被日志脱敏丢掉', async () => {
     const duplicated = structuredClone(VALID);
     duplicated.sections[0]!.items[1]!.name = '体力';
     const malformed = structuredClone(VALID);
@@ -245,8 +245,43 @@ describe('监控记录', () => {
       primaryIssues: [expect.stringMatching(/^sections\.items\.style:\w+$/)],
       fallbackReason: 'rules',
       fallbackIssues: ['DUPLICATE_NAME'],
+      fallbackIssueItems: ['DUPLICATE_NAME'],
     });
-    expect(JSON.stringify(logged)).not.toMatch(/体力|模型乱写/);
+    expect(JSON.stringify([logged.primaryIssues, logged.fallbackIssues])).not.toMatch(
+      /体力|模型乱写/
+    );
+    const [first] = logged.primaryIssueItems as string[];
+    expect(first).toMatch(/^sections\.items\.style:\w+\|模型乱写的样式\|体力\|主角当前的体力/);
+    // 说明只留前 40 字
+    expect([...first!.split('|')[3]!]).toHaveLength(40);
+  });
+
+  it('规则不过时 IssueItems 定位到那一项', async () => {
+    const vague = structuredClone(VALID);
+    vague.sections[0]!.items[0]!.desc = '主角当前的体力，非常重要的状态';
+    forward
+      .mockResolvedValueOnce(modelReply(JSON.stringify(vague)))
+      .mockResolvedValueOnce(modelReply(JSON.stringify(VALID)));
+    const trace: StatusBarAiTrace = [];
+    await generateCreatorStatusBar(draft, undefined, { trace });
+    expect(statusBarAttemptLogFields(trace)).toMatchObject({
+      primaryIssues: ['DESC_NO_DIRECTION'],
+      primaryIssueItems: ['DESC_NO_DIRECTION|percent|体力|主角当前的体力，非常重要的状态'],
+    });
+  });
+
+  it('说明超过 200 字在句末截短，不再整张作废', async () => {
+    const long = structuredClone(VALID);
+    const sentence =
+      '主角当前的体力，赶路、战斗会让它掉，每轮最多掉10；休息、吃东西会恢复，每轮最多涨15。';
+    long.sections[0]!.items[0]!.desc = sentence.repeat(6);
+    forward.mockResolvedValueOnce(modelReply(JSON.stringify(long)));
+    const trace: StatusBarAiTrace = [];
+    const { template } = await generateCreatorStatusBar(draft, undefined, { trace });
+    const desc = template.sections[0]!.items[0]!.desc;
+    expect([...desc].length).toBeLessThanOrEqual(200);
+    expect(desc.endsWith('。')).toBe(true);
+    expect(trace.map(({ outcome }) => outcome)).toEqual(['success']);
   });
 
   it('报错、内容过滤、非 JSON 各归各类；作者离开的那次不记', async () => {

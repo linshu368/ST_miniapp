@@ -22,7 +22,7 @@ import {
   retrySuffix,
   type StatusBarAiContext,
 } from './creator-status-bar-prompts.js';
-import { markUnqualified } from './creator-status-bar-outcome.js';
+import { markUnqualified, type UnqualifiedItem } from './creator-status-bar-outcome.js';
 import {
   CreatorStatusBarError,
   isRecord,
@@ -67,6 +67,20 @@ function normalizeRepeat(repeat: unknown): unknown {
   };
 }
 
+/**
+ * 说明超过上限时在句末截断，不为多写几句整张作废（12-18 修改模式下兜底连续 5 次因此失败）。
+ * 截完照常过涨跌等规则；句末太靠前（不到一半）就硬截到上限。
+ */
+function clipDesc(value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  const max = STATUS_BAR_LIMITS.descMaxChars;
+  const list = [...value.trim()];
+  if (list.length <= max) return value;
+  const head = list.slice(0, max).join('');
+  const sentences = /^[\s\S]*[。！？；!?;]/u.exec(head)?.[0] ?? '';
+  return [...sentences].length >= max / 2 ? sentences : head;
+}
+
 /** 模型给的分区/项目补上 id、版本号；保留已有 id（"一句话改"要原样保留没改的项）。 */
 function normalizeTemplate(input: Record<string, unknown>): unknown {
   const raw = unwrapTemplate(input);
@@ -81,31 +95,54 @@ function normalizeTemplate(input: Record<string, unknown>): unknown {
       items: (Array.isArray(section.items) ? section.items : []).filter(isRecord).map((item) => ({
         ...item,
         id: typeof item.id === 'string' && item.id ? item.id : newId('i'),
+        desc: clipDesc(item.desc),
       })),
     })),
   };
 }
 
-/** code 给日志（固定编号，不含模型写的内容），message 给模型重写和用户提示 */
-type QualityIssue = { code: string; message: string };
+/** code 给日志（固定编号），item 是没过的那一项（日志记样式、名称、说明开头），message 给模型重写和用户提示 */
+type QualityIssue = UnqualifiedItem & { message: string };
+
+/** 结构问题的路径落在某一项上（sections.0.items.3.desc）时，找出那一项 */
+function itemAtPath(template: unknown, path: PropertyKey[]): UnqualifiedItem['item'] {
+  const [sections, s, items, i] = path;
+  if (
+    sections !== 'sections' ||
+    items !== 'items' ||
+    typeof s !== 'number' ||
+    typeof i !== 'number'
+  )
+    return undefined;
+  const item = (template as { sections: { items: unknown[] }[] }).sections[s]?.items[i];
+  return isRecord(item) ? item : undefined;
+}
 
 function templateIssues(raw: Record<string, unknown>): {
   template: StatusBarTemplate | null;
   issues: QualityIssue[];
 } {
-  const parsed = StatusBarTemplateDraftSchema.safeParse(normalizeTemplate(raw));
+  const normalized = normalizeTemplate(raw);
+  const parsed = StatusBarTemplateDraftSchema.safeParse(normalized);
   if (!parsed.success)
     return {
       template: null,
       issues: parsed.error.issues.slice(0, 8).map((issue) => ({
         // 去掉下标，同一种问题只算一条：sections.items.name:custom
         code: `${issue.path.filter((part) => typeof part === 'string').join('.')}:${issue.code}`,
+        item: itemAtPath(normalized, issue.path),
         message: `${issue.path.join('.')}：${issue.message}`,
       })),
     };
+  const items = new Map(
+    parsed.data.sections.flatMap((section) => section.items.map((item) => [item.id, item]))
+  );
   return {
     template: parsed.data,
-    issues: checkStatusBarTemplate(parsed.data),
+    issues: checkStatusBarTemplate(parsed.data).map((issue) => ({
+      ...issue,
+      item: issue.itemId ? items.get(issue.itemId) : undefined,
+    })),
   };
 }
 
@@ -149,11 +186,7 @@ async function produceTemplate(
     const result = templateIssues(raw);
     if (result.template && result.issues.length === 0)
       return { template: result.template, remark: remarkOf(raw) };
-    markUnqualified(
-      options.trace,
-      result.template ? 'rules' : 'schema',
-      result.issues.map((issue) => issue.code)
-    );
+    markUnqualified(options.trace, result.template ? 'rules' : 'schema', result.issues);
     issues = result.issues.map((issue) => issue.message);
     lastError = new CreatorStatusBarError('invalid_output', issues[0] ?? '生成的状态栏不合格');
   }
@@ -205,7 +238,9 @@ const singleItemIssues = (item: StatusBarItem, desc: string): QualityIssue[] =>
     version: 1,
     note: '',
     sections: [{ id: 's', title: '', repeat: null, items: [{ ...item, desc, init: undefined }] }],
-  }).filter((issue) => issue.code.startsWith('DESC_'));
+  })
+    .filter((issue) => issue.code.startsWith('DESC_'))
+    .map((issue) => ({ ...issue, item: { ...item, desc } }));
 
 /**
  * 帮写一项的说明；这一项已经写了的内容当作方向，在它基础上写完整。
@@ -239,13 +274,9 @@ export async function describeCreatorStatusBarItem(
     const desc = typeof raw.desc === 'string' ? raw.desc.trim() : '';
     const found = desc
       ? singleItemIssues(item, desc)
-      : [{ code: 'desc:missing', message: '没有给出 desc' }];
+      : [{ code: 'desc:missing', item, message: '没有给出 desc' }];
     if (found.length === 0) return desc;
-    markUnqualified(
-      context.trace,
-      desc ? 'rules' : 'schema',
-      found.map((issue) => issue.code)
-    );
+    markUnqualified(context.trace, desc ? 'rules' : 'schema', found);
     issues = found.map((issue) => issue.message);
     lastError = new CreatorStatusBarError('invalid_output', '这一项的说明没写好，再试一次');
   }
@@ -293,12 +324,16 @@ export async function completeCreatorStatusBar(
       })),
     };
     const left = pendingIssues();
-    if (left.length > 0)
+    if (left.length > 0) {
+      const byId = new Map(
+        template.sections.flatMap((section) => section.items.map((item) => [item.id, item]))
+      );
       markUnqualified(
         trace,
         'rules',
-        left.map((issue) => issue.code)
+        left.map((issue) => ({ code: issue.code, item: byId.get(issue.itemId!) }))
       );
+    }
   }
   return template;
 }
