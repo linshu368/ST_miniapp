@@ -20,6 +20,7 @@ import {
 import type { FastifyInstance } from 'fastify';
 import { Buffer } from 'node:buffer';
 import { ImagePlazaRepository } from '../features/image-plaza/repository.js';
+import { moderateImagePlazaShare } from '../features/image-plaza/moderation.js';
 import { classifyImagePlazaTags, waitForImagePlazaTags } from '../features/image-plaza/tagging.js';
 import { VideoPlazaRepository } from '../features/image-plaza/video-repository.js';
 import { optionalProductAuth, requireProductAuth } from '../middleware/product-auth.js';
@@ -340,26 +341,18 @@ function registerImageShare(app: FastifyInstance, repository: ImagePlazaReposito
         const modelId = await repository.getArtifactModelId(body.data.artifact_id, context.id);
         const modelName =
           runtime.catalog.models.find((model) => model.id === modelId)?.name ?? modelId;
+        const sharePrompt = await repository.loadSharePrompt(body.data.artifact_id, context.id);
+        await moderateImagePlazaShare({
+          prompt: sharePrompt,
+          title: body.data.title,
+          mediaType: 'image',
+          log: request.log,
+        });
         const taggingStartedAt = Date.now();
         // 分享自动打标恒开启（运营开关已撤）：客户端没传标签才调用模型；显式传入的按启用集合校验后写入。
         const pendingTags =
           body.data.tags.length === 0
-            ? repository
-                .loadSharePrompt(body.data.artifact_id, context.id)
-                .then((prompt) =>
-                  classifyImagePlazaTags({ prompt, tags: runtime.tags, log: request.log })
-                )
-                .catch(() => {
-                  request.log.warn(
-                    {
-                      event: 'image_plaza.tagging.failed',
-                      err: new Error('image_plaza_tagging_prompt_unavailable'),
-                      durationMs: Date.now() - taggingStartedAt,
-                    },
-                    'Image plaza tagging prompt unavailable'
-                  );
-                  return [];
-                })
+            ? classifyImagePlazaTags({ prompt: sharePrompt, tags: runtime.tags, log: request.log })
             : null;
         const classifiedTags = pendingTags ? await waitForImagePlazaTags(pendingTags) : null;
         const deferred = pendingTags !== null && classifiedTags === null;

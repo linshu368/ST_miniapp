@@ -15,6 +15,7 @@ import {
 } from '@miniapp/shared';
 import type { FastifyInstance } from 'fastify';
 import { getImagePlazaRuntimeConfig } from '../features/image-plaza/config.js';
+import { moderateImagePlazaShare } from '../features/image-plaza/moderation.js';
 import { ImagePlazaRepository } from '../features/image-plaza/repository.js';
 import { wakeVideoPlazaGenerationJob } from '../features/image-plaza/video-job.js';
 import { VideoPlazaRepository } from '../features/image-plaza/video-repository.js';
@@ -191,6 +192,13 @@ export function registerVideoPlazaShareRoutes(
         const modelId = await videos().getArtifactModelId(body.data.artifact_id, context.id);
         const modelName =
           runtime.videoCatalog?.models.find((model) => model.id === modelId)?.name ?? modelId;
+        const sharePrompt = await videos().loadSharePrompt(body.data.artifact_id, context.id);
+        await moderateImagePlazaShare({
+          prompt: sharePrompt,
+          title: body.data.title,
+          mediaType: 'video',
+          log: request.log,
+        });
         const result = await videos().share({
           userId: context.id,
           artifactId: body.data.artifact_id,

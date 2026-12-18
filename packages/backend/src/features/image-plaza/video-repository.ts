@@ -287,6 +287,26 @@ export class VideoPlazaRepository extends VideoPlazaWorkerRepository {
     return String(attempt.model_id);
   }
 
+  async loadSharePrompt(artifactId: string, userId: string): Promise<string> {
+    const { data: artifact, error } = await this.plaza
+      .from('video_artifacts')
+      .select('attempt_id')
+      .eq('id', artifactId)
+      .maybeSingle();
+    if (error || !artifact?.attempt_id) throw new Error('video_plaza_artifact_not_found');
+    const { data: attempt, error: attemptError } = await this.plaza
+      .from('video_attempts')
+      .select('prompt')
+      .eq('id', artifact.attempt_id)
+      .eq('user_id', userId)
+      .eq('status', 'ready')
+      .maybeSingle();
+    if (attemptError || !attempt || typeof attempt.prompt !== 'string') {
+      throw new Error('video_plaza_artifact_not_found');
+    }
+    return attempt.prompt;
+  }
+
   private async findByIdempotency(
     userId: string,
     body: SubmitVideoPlazaAttemptRequest
