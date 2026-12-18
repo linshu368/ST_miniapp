@@ -58,6 +58,8 @@ export interface PolishAttemptReport {
   refusalKeyword: string | null;
   refusalOpening: string | null;
   maxGapMs: number | null;
+  /** OpenRouter generation id（流里第一包就有）：按它查这一路的实际花费，落败、被取消的也扣钱；没收到流为 null */
+  generationId: string | null;
 }
 
 export interface PolishRaceResult {
@@ -114,6 +116,7 @@ function startAttempt(leg: PolishLeg, firstTokenMs: number, ctx: RaceContext): A
       refusalKeyword: null,
       refusalOpening: null,
       maxGapMs: null,
+      generationId: null,
     },
     abort,
     deadline,
@@ -206,6 +209,7 @@ async function readAttempt(attempt: Attempt, ctx: RaceContext): Promise<StreamEn
     truncated: response.headers.get('x-si-truncated') === '1',
   });
   attempt.report.maxGapMs = pass.maxGapMs;
+  attempt.report.generationId = pass.result.generationId;
   if (!attempt.claimed && !attempt.report.refused && attempt.detector?.settle() === 'refused')
     markRefused(attempt, ctx);
   // 流正常结束时还没攒够检查字数：短内容也算出字
@@ -370,6 +374,7 @@ export function polishAttemptLogFields(
     fields[`${slot}FirstThinkingMs`] = report.firstThinkingMs;
     fields[`${slot}ThinkingChars`] = report.thinkingChars;
     fields[`${slot}MaxGapMs`] = report.maxGapMs;
+    fields[`${slot}GenerationId`] = report.generationId;
     fields[`${slot}End`] = report.end;
     fields[`${slot}Refused`] = report.refused;
     if (report.refused) {

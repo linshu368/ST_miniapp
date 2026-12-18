@@ -52,6 +52,7 @@
 - 起了兜底但首发先出字的，那次兜底不计。与对话不同：用户中途离开前首发已有结局的，首发那一条照记。
 - 拒答命中的词和正文开头（最多 60 字）只进 Railway 日志 `creator.polish.finished`（`primaryRefusalKeyword` / `primaryRefusalOpening`，兜底同名换前缀），不进指标。命中即掐断，所以开头常常不足 60 字。
 - 计数公式用 `increase(… anchored)` + 新序列首值，进程重启不会少算。走势是 24 小时滚动比例，润色每天只有一两百次，按小时看没有意义。
+- 背景首发分桶实验（2026-12-18 起）：背景润色每次随机 1:1 走 `x-ai/grok-4.20` 或 `google/gemini-4-argon` 首发，兜底相同。背景组的「用户失败率 · 模型原因」「首发成功率」和两张失败原因表按 `model`（首发模型）分开；「实际看到的」按前端标签 `polish_bucket`（grok / argon，来自后端响应头 `X-Creator-Polish-Bucket`）分开，发版前的记录这个标签为空。兜底那一路两桶是同一个模型，兜底成功率不分桶。每一路的 OpenRouter generation id 在 Railway `creator.polish.finished` 的 `primaryGenerationId` / `fallbackGenerationId` / `rewriteGenerationId`，日志里还有 `bucket`。
 
 ## 聊天｜03 每次调用成本（2026-11-27）
 

@@ -1,4 +1,4 @@
-import { CLIENT_SURFACES } from '@miniapp/shared';
+import { CLIENT_SURFACES, CREATOR_POLISH_BUCKETS } from '@miniapp/shared';
 
 // Finite telemetry names and dimensions; no user-controlled labels.
 export const MEASUREMENTS = new Set([
@@ -256,6 +256,8 @@ export const ENUMS: Readonly<Record<string, readonly string[]>> = {
   ],
   // 润色的模块；不登记会被整个丢掉，看板就没法把开场白和背景分开
   target: ['opening', 'background'],
+  // 背景润色首发分桶实验（12-18）：看板按它拆两桶的首字与失败率
+  polish_bucket: CREATOR_POLISH_BUCKETS,
   state: ['ready', 'queue_full', 'load_failed', 'load_timeout', 'disabled'],
 };
 export const HEALTH_FIELDS = new Set([

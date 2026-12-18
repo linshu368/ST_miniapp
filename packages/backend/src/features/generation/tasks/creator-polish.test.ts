@@ -33,13 +33,14 @@ vi.mock('../chat-recovery-config.js', () => ({
   readChatRecoveryConfig: async () => recovery.config,
 }));
 import { streamCreatorPolish } from './creator-polish.js';
-import { buildPolishMessages } from './creator-polish-prompts.js';
+import { buildPolishMessages, planPolishModels, POLISH_MODELS } from './creator-polish-prompts.js';
 import { polishAttemptLogFields } from './creator-polish-race.js';
 import { classifyPolish } from './creator-polish-outcome.js';
 import { safeLogRecord } from '../../../platform/observability/safe-log.js';
 
 const PRIMARY = 'x-ai/grok-4.20';
 const FALLBACK = 'deepseek/deepseek-v4-flash';
+const ARGON = 'google/gemini-4-argon';
 
 const input = {
   target: 'opening' as const,
@@ -216,6 +217,42 @@ describe('creator polish transport and contracts', () => {
     expect(events).toContainEqual({ type: 'delta', text: '已经生成的部分' });
     expect(events.at(-1)).toMatchObject({ type: 'error' });
     expect(models()).toEqual([PRIMARY]);
+  });
+
+  it('splits only background polishing between grok and argon, opening stays on grok', () => {
+    expect(planPolishModels('opening', () => 0)).toEqual({ models: POLISH_MODELS, bucket: null });
+    expect(planPolishModels('background', () => 0.5)).toEqual({
+      models: POLISH_MODELS,
+      bucket: 'grok',
+    });
+    expect(planPolishModels('background', () => 0.49)).toEqual({
+      models: { ...POLISH_MODELS, primary: { provider: 'openrouter', model: ARGON } },
+      bucket: 'argon',
+    });
+  });
+
+  it('asks argon for minimal effort because gemini-4 rejects reasoning off, and records generation ids', async () => {
+    const argonPlan = planPolishModels('background', () => 0);
+    route({
+      [ARGON]: new Response(
+        `data: ${JSON.stringify({ id: 'gen-argon-1', choices: [{ delta: { content: '背景正文。' } }] })}\n\n${finishChunk('stop')}data: [DONE]\n\n`
+      ),
+    });
+    const result = await streamCreatorPolish(
+      { ...input, target: 'background' },
+      new AbortController().signal,
+      () => undefined,
+      false,
+      argonPlan.models
+    );
+    expect(result).toMatchObject({ completed: true, winner: 'primary' });
+    const request = JSON.parse(transport.forward.mock.calls[0]![0].body);
+    expect(request.model).toBe(ARGON);
+    expect(request.reasoning).toEqual({ effort: 'minimal', exclude: true });
+    expect(polishAttemptLogFields(result)).toMatchObject({
+      primaryModel: ARGON,
+      primaryGenerationId: 'gen-argon-1',
+    });
   });
 
   it('uses separate module instructions and rejects empty input or preset polishing', () => {
@@ -483,6 +520,7 @@ describe('creator polish log fields', () => {
           refused: false,
           refusalKeyword: null,
           refusalOpening: null,
+          generationId: null,
           maxGapMs: 300,
         },
       ],
