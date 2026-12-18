@@ -60,6 +60,8 @@ export interface PolishAttemptReport {
   maxGapMs: number | null;
   /** OpenRouter generation id（流里第一包就有）：按它查这一路的实际花费，落败、被取消的也扣钱；没收到流为 null */
   generationId: string | null;
+  /** 这一路发出的时刻（毫秒时间戳），记调用台账用 */
+  dispatchedAt: number;
 }
 
 export interface PolishRaceResult {
@@ -117,6 +119,7 @@ function startAttempt(leg: PolishLeg, firstTokenMs: number, ctx: RaceContext): A
       refusalOpening: null,
       maxGapMs: null,
       generationId: null,
+      dispatchedAt: Date.now(),
     },
     abort,
     deadline,
@@ -348,26 +351,34 @@ export async function runPolishRace(input: {
   return result(winner, end);
 }
 
-type PolishLogSlot = 'primary' | 'fallback' | 'rewrite';
+export type PolishAttemptSlot = 'primary' | 'fallback' | 'rewrite';
 type PolishLogValue = string | number | boolean | null;
 
 /**
- * 日志用：把每一路的报告拍平成顶层基本类型字段（primaryFirstTokenMs、fallbackEnd、rewriteHttpStatus…）。
- * safe-log 会整个丢掉对象数组，直接记 attempts 时每一路的首字和结局都进不了 Railway。
+ * 每一路是首发、竞速兜底还是出字后重写（日志和调用台账共用）。
  * 出字后重写的那一路总是最后加进来的，且只在 trigger=interrupted 时存在；另一条兜底是竞速时起的。
  */
-export function polishAttemptLogFields(
+export function polishAttemptSlots(
   result: Pick<PolishRaceResult, 'attempts' | 'trigger'>
-): Record<string, PolishLogValue> {
+): Array<[PolishAttemptSlot, PolishAttemptReport]> {
   const rewrite = result.trigger === 'interrupted' ? result.attempts.at(-1) : undefined;
-  const slots: Array<[PolishLogSlot, PolishAttemptReport | undefined]> = [
+  const slots: Array<[PolishAttemptSlot, PolishAttemptReport | undefined]> = [
     ['primary', result.attempts.find((item) => item.role === 'primary')],
     ['fallback', result.attempts.find((item) => item.role === 'fallback' && item !== rewrite)],
     ['rewrite', rewrite],
   ];
+  return slots.filter((slot): slot is [PolishAttemptSlot, PolishAttemptReport] => !!slot[1]);
+}
+
+/**
+ * 日志用：把每一路的报告拍平成顶层基本类型字段（primaryFirstTokenMs、fallbackEnd、rewriteHttpStatus…）。
+ * safe-log 会整个丢掉对象数组，直接记 attempts 时每一路的首字和结局都进不了 Railway。
+ */
+export function polishAttemptLogFields(
+  result: Pick<PolishRaceResult, 'attempts' | 'trigger'>
+): Record<string, PolishLogValue> {
   const fields: Record<string, PolishLogValue> = {};
-  for (const [slot, report] of slots) {
-    if (!report) continue;
+  for (const [slot, report] of polishAttemptSlots(result)) {
     fields[`${slot}Model`] = report.model;
     fields[`${slot}HttpStatus`] = report.httpStatus;
     fields[`${slot}FirstTokenMs`] = report.firstTokenMs;

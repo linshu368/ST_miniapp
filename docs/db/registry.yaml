@@ -914,6 +914,12 @@ tables:
     status: active
     retention_days: 180
     note: 每次聊天调用（一条回复，chat_history_id 软引用 experience.chat_history）一行的业务成本 = 这一轮全部上游调用之和（首发含并发槽位、首字兜底、出字后重写，胜出与落败都算），拆成首发交付 / 首发落败与取消 / 兜底 / 重写，另记待补 / 补不到 / 估算。成本语义取自 analytics.llm_call_costs（美元），total 与 llm_turn_costs 逐轮一致。出字前被上游 4xx 拒绝的调用算成本已知 0（状态码取 ops.llm_calls.http_status）。cron chat_costs_recent_15m 刷 26 小时、chat_costs_week_daily 刷 8 天（20261127_chat_cost_rollups.sql），只授 service_role 与 first_token_metrics_reader；看板 st-chat-cost。platform（首发那一路的上游平台）由 20261127_chat_cost_platform.sql 加，付费同名模型（如 Surplus 与 OpenRouter 的 1017）按它分开。client_surface（每轮来源端，优先取首发调用，历史未采集行保留 NULL）由 20261207_chat_turn_costs_client_surface.sql 加。vip_active（这一轮发生时用户是不是有效会员，按 billing.vip_purchase_grants 履约区间并上 billing.vip_memberships 还原，找不到 chat_history 为 NULL）由 20261214_chat_turn_costs_vip_active.sql 加，看板按它把畅聊拆 VIP / 非VIP。同日按上游模型的小时单价表 chat_model_prices_hourly 已删（20261127_chat_cost_drop_prices.sql，用户：只看业务调用维度）
+  analytics.creator_polish_run_costs:
+    nature: D
+    owner: migration:20261218_creator_polish_llm_calls.sql（视图）
+    status: active
+    reads: [ops.llm_calls]
+    note: Grafana 读：角色卡润色每次（task_run_id）一行，target、primary_model（首发；背景润色 12-18 起按它分 grok / argon 两桶）、各路调用数、总成本与首发 / 兜底拆分（只加已知和估算的调用）、待补 / 查不到 / 估算调用数；只授 service_role 与 first_token_metrics_reader；看板 st-creator-polish
   analytics.bio_link_daily:
     nature: D
     owner: migration:20261211_bio_link_vault.sql（视图）
@@ -982,7 +988,7 @@ tables:
   # ───────────────────────── ops（新建，全部 planned） ─────────────────────────
   ops.llm_calls:
     nature: O
-    owner: backend/src/features/generation（call-ledger 每次调用落行、panel-call-ledger 状态栏/记忆栏调用落行、call-costs 补成本）+ rpc:experience.record_llm_call_metadata（元数据）+ Surplus 三个 RPC
+    owner: backend/src/features/generation（call-ledger 每次调用落行、panel-call-ledger 状态栏/记忆栏调用落行、polish-call-ledger 润色调用落行、call-costs 补成本）+ rpc:experience.record_llm_call_metadata（元数据）+ Surplus 三个 RPC
     status: active
     phase: 6
     retention_days: 180
@@ -993,8 +999,9 @@ tables:
       cost_native_unit: quota
       cost_usd_per_native_unit: frozen conversion basis; null without published provenance
       panel_trigger: 状态栏/记忆栏调用的触发方式 auto / manual；聊天 lane 为空（llm_calls_panel_shape_check）
+      task_run_id: 非聊天任务一次请求内各路调用共用的软引用 id（无对应表）：润色 lane 必填，其余 lane 为空（llm_calls_lane_shape_check，20261218_creator_polish_llm_calls.sql）
       client_surface: 当次请求的客户端来源端（如 telegram / web / android / ios / unknown）；可空，历史未采集行为 NULL，^[a-z][a-z0-9_]{1,31}$ 格式约束，透出至 analytics.llm_call_costs 与 analytics.chat_turn_costs（20261207_llm_calls_client_surface.sql）
-    note: 每次上游调用一行（收费轮每个 attempt + 畅聊每个槽位，lane 区分）。代表 attempt 的那一路 id = attempt_id = experience.chat_generation_attempts.id（软引用），畅聊其余并发槽位 attempt_id 为空；10-23 前旧明细行沿用原行 id。成本统一美元（Venice 原值为微美元），cost_source 为空 = 待补（只看 7 天），unavailable 汇总按 0。每轮总成本见 analytics.llm_turn_costs。6a-2c-1 收 OpenRouter / Venice 明细，2c-2 收 Surplus，2c-3 收畅聊调用与落败片段并归一化记账（free_zone_calls 与 attempts.discarded_response 已删；畅聊视图 free_zone_call_costs / free_zone_turn_costs 是 llm_call_costs / llm_turn_costs 的 lane=free_zone 子集）；11-24 加 stream_end（交付那一路出字后的结束方式，写在胜出行与 rewrite 行：completed/stalled/stream_error/content_filter/provider_error/disconnected/refused/cancelled/output_cap/length，按平台+模型聚合中断率，含被兜底救回的轮次）与 role rewrite（出字后中断或拒答，擦掉重写），见 20261124_llm_calls_stream_end.sql Relay follow-up uses canonical analytics cost view; unknown relay USD stays NULL/cost_pending; TEST source hashes verified, no remote migration.；11-26 加 lane status_bar / memory_bar（20261126_panel_llm_calls.sql）：状态栏/记忆栏每次模型调用一行（首发、兜底、失败都记），chat_history_id 为空（不属于聊天轮次，不进经营核心与每轮成本视图），panel_trigger 区分自动/手动；看板读 analytics.panel_call_costs（调用成本）与 analytics.panel_refresh_revenue（立即更新星尘收入），只授 service_role 与 first_token_metrics_reader；11-27 加聊天 lane 的 dispatched_at 部分索引 llm_calls_chat_dispatched_idx，供 analytics.refresh_chat_costs 按时间窗取调用（20261127_chat_cost_rollups.sql）；12-02 provider_name（实际上游供应商）除交付那一路外，补成本任务查到 OpenRouter 生成记录 / Surplus 请求记录时顺带填进其余调用（只填空值），analytics.llm_call_costs 末尾加同名列供看板「聊天｜02」按供应商拆兜底结果（20261202_llm_call_costs_provider_name.sql）；12-10 cost_source 加 surplus_matched：响应头前被掐断、没拿到请求号的 Surplus 调用，按账单列表的模型 + 开始时间配对补的成本（推断，单条约 97% 准），认领的账单号在 raw_usage.billing_detail.request_id
+    note: 每次上游调用一行（收费轮每个 attempt + 畅聊每个槽位，lane 区分）。代表 attempt 的那一路 id = attempt_id = experience.chat_generation_attempts.id（软引用），畅聊其余并发槽位 attempt_id 为空；10-23 前旧明细行沿用原行 id。成本统一美元（Venice 原值为微美元），cost_source 为空 = 待补（只看 7 天），unavailable 汇总按 0。每轮总成本见 analytics.llm_turn_costs。6a-2c-1 收 OpenRouter / Venice 明细，2c-2 收 Surplus，2c-3 收畅聊调用与落败片段并归一化记账（free_zone_calls 与 attempts.discarded_response 已删；畅聊视图 free_zone_call_costs / free_zone_turn_costs 是 llm_call_costs / llm_turn_costs 的 lane=free_zone 子集）；11-24 加 stream_end（交付那一路出字后的结束方式，写在胜出行与 rewrite 行：completed/stalled/stream_error/content_filter/provider_error/disconnected/refused/cancelled/output_cap/length，按平台+模型聚合中断率，含被兜底救回的轮次）与 role rewrite（出字后中断或拒答，擦掉重写），见 20261124_llm_calls_stream_end.sql Relay follow-up uses canonical analytics cost view; unknown relay USD stays NULL/cost_pending; TEST source hashes verified, no remote migration.；11-26 加 lane status_bar / memory_bar（20261126_panel_llm_calls.sql）：状态栏/记忆栏每次模型调用一行（首发、兜底、失败都记），chat_history_id 为空（不属于聊天轮次，不进经营核心与每轮成本视图），panel_trigger 区分自动/手动；看板读 analytics.panel_call_costs（调用成本）与 analytics.panel_refresh_revenue（立即更新星尘收入），只授 service_role 与 first_token_metrics_reader；11-27 加聊天 lane 的 dispatched_at 部分索引 llm_calls_chat_dispatched_idx，供 analytics.refresh_chat_costs 按时间窗取调用（20261127_chat_cost_rollups.sql）；12-02 provider_name（实际上游供应商）除交付那一路外，补成本任务查到 OpenRouter 生成记录 / Surplus 请求记录时顺带填进其余调用（只填空值），analytics.llm_call_costs 末尾加同名列供看板「聊天｜02」按供应商拆兜底结果（20261202_llm_call_costs_provider_name.sql）；12-10 cost_source 加 surplus_matched：响应头前被掐断、没拿到请求号的 Surplus 调用，按账单列表的模型 + 开始时间配对补的成本（推断，单条约 97% 准），认领的账单号在 raw_usage.billing_detail.request_id；12-18 加 lane polish_opening / polish_background 与列 task_run_id（20261218_creator_polish_llm_calls.sql）：角色卡润色每一路调用一行（首发、兜底、重写，成功失败落败都记），chat_history_id 为空，同一次润色用 task_run_id 串起来；llm_calls_panel_shape_check 换成 llm_calls_lane_shape_check（聊天 / 面板 / 润色三种形状）；部分索引 llm_calls_polish_dispatched_idx；看板读 analytics.creator_polish_run_costs
     keys:
       {
         raw_request: [供应商请求参数原样],
