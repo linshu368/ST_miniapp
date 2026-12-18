@@ -85,21 +85,22 @@ export function buildCreatorAnalyticsQuery(
       cr.cover_asset_id, NULL::text AS cover_url, cr.visibility, cr.state, cr.created_at
     FROM app_core.character_creations cr JOIN app_core.characters c ON c.id=cr.character_id
     WHERE cr.owner_user_id=${ownerId}::uuid AND cr.created_at<${end}
-  ), scoped AS (
+  ), scoped AS MATERIALIZED (
     SELECT * FROM owned WHERE (${selected}::uuid IS NULL OR id=${selected}::uuid)
   ), logical_turns AS (
     SELECT h.character_id, h.user_id, h.session_id, h.turn_index, min(h.created_at) AS occurred_at
     FROM experience.chat_history h JOIN scoped o ON o.id=h.character_id
     JOIN experience.chat_sessions s ON s.id=h.session_id
     WHERE h.user_id<>${ownerId}::uuid AND h.status='success' AND h.session_id IS NOT NULL
+      AND h.created_at<${end}
       AND h.turn_index>COALESCE(s.branch_inherited_turns,0) AND h.revision IS NOT NULL
     GROUP BY h.character_id,h.user_id,h.session_id,h.turn_index
-  ), period_turns AS (
+  ), period_turns AS MATERIALIZED (
     SELECT * FROM logical_turns WHERE (${start}::timestamptz IS NULL OR occurred_at>=${start}::timestamptz) AND occurred_at<${end}
-  ), player_card AS (
+  ), player_card AS MATERIALIZED (
     SELECT character_id,user_id,count(*) AS rounds,count(DISTINCT (occurred_at AT TIME ZONE 'Asia/Shanghai')::date) AS days
     FROM period_turns GROUP BY character_id,user_id
-  ), reward_events AS (
+  ), reward_events AS MATERIALIZED (
     SELECT r.charge_key::text||':credit' AS id,r.character_id,COALESCE(o.name,'已删除角色') AS name,
       r.credited_amount AS amount,r.created_at AS occurred_at,'credit'::text AS kind
     FROM billing.character_creator_rewards r LEFT JOIN owned o ON o.id=r.character_id
@@ -111,14 +112,14 @@ export function buildCreatorAnalyticsQuery(
     FROM billing.character_creator_rewards r LEFT JOIN owned o ON o.id=r.character_id
     WHERE r.creator_user_id=${ownerId}::uuid AND r.payer_user_id<>${ownerId}::uuid AND r.reversal_recovered_amount>0 AND r.reversed_at IS NOT NULL
       AND (${selected}::uuid IS NULL OR r.character_id=${selected}::uuid)
-  ), period_rewards AS (
+  ), period_rewards AS MATERIALIZED (
     SELECT * FROM reward_events WHERE (${start}::timestamptz IS NULL OR occurred_at>=${start}::timestamptz) AND occurred_at<${end}
   ), work_stats AS (
     SELECT o.*,COALESCE(u.players,0) AS players,COALESCE(u.rounds,0) AS rounds,COALESCE(r.earned,0) AS earned
     FROM scoped o
     LEFT JOIN (SELECT character_id,count(*) AS players,sum(rounds) AS rounds FROM player_card GROUP BY character_id) u ON u.character_id=o.id
     LEFT JOIN (SELECT character_id,sum(amount) AS earned FROM period_rewards GROUP BY character_id) r ON r.character_id=o.id
-  ), feedback_rows AS (
+  ), feedback_rows AS MATERIALIZED (
     SELECT f.id,f.character_id,o.name,f.user_id,f.body,f.created_at
     FROM features.character_comments f JOIN scoped o ON o.id=f.character_id
     WHERE f.deleted_at IS NULL AND f.user_id<>${ownerId}::uuid

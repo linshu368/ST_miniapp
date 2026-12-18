@@ -2,7 +2,11 @@
 
 import { memo, useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { ChatMessage } from '@miniapp/shared';
-import { ReplyRenderer, type ReplyChoicePayload } from '@miniapp/reply-renderer';
+import {
+  hasCompiledReplyCache,
+  ReplyRenderer,
+  type ReplyChoicePayload,
+} from '@miniapp/reply-renderer';
 
 import { cn } from '@/lib/utils';
 import { reportReplyFallback } from '@/lib/sentry/reply-diagnostics';
@@ -352,7 +356,17 @@ function AssistantReplyBody({
 }) {
   const [node, setNode] = useState<HTMLDivElement | null>(null);
   const theme = useThemeStore((state) => state.theme);
-  const onScreen = useStayOnScreen(node, plan.kind === 'renderer');
+  const messageKey = `${message.id}:${message.revision}`;
+  // 历史气泡离屏复水时若已有编译结果缓存，跳过 IntersectionObserver 首帧延迟，消除先画 Markdown 再闪切的双重解析。
+  const hasCachedRender =
+    plan.kind === 'renderer' &&
+    !streaming &&
+    hasCompiledReplyCache({ content: message.content, artifact: plan.artifact, messageKey });
+  const onScreen = useStayOnScreen(
+    node,
+    plan.kind === 'renderer' && !hasCachedRender,
+    hasCachedRender
+  );
   // 流式增量必须保留原来的稳定 Markdown DOM；逐片重跑 Worker 会让已出现正文
   // 在 pending/applied 之间整棵替换。终态再一次性挂 renderer，交互也只此时开放。
   const showRenderer = plan.kind === 'renderer' && onScreen && !streaming;
@@ -370,12 +384,12 @@ function AssistantReplyBody({
           theme={theme === 'night' ? 'dark' : 'light'}
           choiceDisabled={choiceDisabled || streaming}
           onChoice={choiceDisabled || streaming ? undefined : onChoice}
-          messageKey={`${message.id}:${message.revision}`}
+          messageKey={messageKey}
           className={CHAT_MARKDOWN_CLASS}
           detailsDefaultOpen={detailsDefaultOpen}
         />
       ) : (
-        <ChatMarkdown content={message.content} />
+        <ChatMarkdown content={message.content} streaming={streaming} />
       )}
     </div>
   );
@@ -386,8 +400,15 @@ function AssistantReplyBody({
  * 一旦挂上就保持挂载，避免滚走以后丢掉状态卡的展开状态。
  * 观察放在 effect 里，模块加载和 SSR 都不碰 window / Worker。
  */
-function useStayOnScreen(node: HTMLDivElement | null, enabled: boolean): boolean {
-  const [visible, setVisible] = useState(false);
+function useStayOnScreen(
+  node: HTMLDivElement | null,
+  enabled: boolean,
+  initialVisible = false
+): boolean {
+  const [visible, setVisible] = useState(initialVisible);
+  useEffect(() => {
+    if (initialVisible && !visible) setVisible(true);
+  }, [initialVisible, visible]);
   useEffect(() => {
     if (!enabled || visible) return;
     if (!node) return;
@@ -430,6 +451,6 @@ function Avatar({
   if (!url) return <span className={cn(className, 'bg-secondary')} aria-hidden />;
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={url} alt={alt} loading="lazy" className={className} />
+    <img src={url} alt={alt} loading="lazy" decoding="async" className={className} />
   );
 }

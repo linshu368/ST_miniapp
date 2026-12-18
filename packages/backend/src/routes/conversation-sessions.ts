@@ -26,6 +26,7 @@ import {
   applyUserPlaceholderToSession,
   sendConversationError,
 } from '../features/conversations/index.js';
+import { enrichSessionsWithCharacterSummary } from '../features/conversations/session-character-summary.js';
 import { toChatSession } from '../infrastructure/repositories/ChatSessionRepository.js';
 import { requestLogger } from '../lib/logger.js';
 import { getOrCreateDbUser } from '../lib/user.js';
@@ -135,11 +136,13 @@ export function registerConversationList(
         wantsSummary ? readFolderSummary(folders, dbUser.id, request.log) : null,
       ]);
 
+      const baseSessions = rows.map((row) =>
+        applyUserPlaceholderToSession(toChatSession(row), displayName)
+      );
+      const enriched = await enrichSessionsWithCharacterSummary(baseSessions, request.log);
       return reply.send(
         ok<ListConversationsData>({
-          sessions: rows.map((row) =>
-            applyUserPlaceholderToSession(toChatSession(row), displayName)
-          ),
+          sessions: enriched,
           total,
           ...(folderSummary ? { folder_summary: folderSummary } : {}),
         })

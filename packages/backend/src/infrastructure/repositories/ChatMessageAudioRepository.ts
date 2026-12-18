@@ -9,7 +9,9 @@
 // 并发保护由 uq_chat_message_audio_pending（message_id where status='pending'）接手：
 // pending 行不再一定是 active，原 uq_chat_message_audio_active 拦不住连点。
 // 免费体验：免费体验次数、免费体验额度、免费体验标签
+import { Prisma } from '@prisma/client';
 import type { MediaBillingMode, MessageVoice, MessageVoiceStatus } from '@miniapp/shared';
+import { queryRestShapedRows } from '../../lib/db.js';
 import { getDomainDb } from '../../lib/supabase.js';
 import { config } from '../../platform/config.js';
 // 免费体验仓库
@@ -91,23 +93,23 @@ export class ChatMessageAudioRepository {
    * 把本次失败码组合进 last_error_code。索引走 101 的 idx_chat_message_audio_session_all。
    */
   async listBySession(sessionId: string): Promise<MessageVoice[]> {
-    const { data, error } = await this.db
-      .from('chat_message_audio')
-      .select('*')
-      .eq('session_id', sessionId);
-
-    if (error) throw new Error(`查询会话语音失败：${error.message}`, { cause: error });
+    const rows = await queryRestShapedRows<ChatMessageAudioRow>(
+      Prisma.sql`select * from experience.chat_message_audio where session_id = ${sessionId}::uuid`,
+      AbortSignal.timeout(5_000)
+    ).catch((error: unknown) => {
+      throw new Error(`查询会话语音失败：${(error as Error).message}`, { cause: error });
+    });
 
     const byMessage = new Map<string, ChatMessageAudioRow[]>();
-    for (const row of (data ?? []) as ChatMessageAudioRow[]) {
+    for (const row of rows) {
       const list = byMessage.get(row.message_id);
       if (list) list.push(row);
       else byMessage.set(row.message_id, [row]);
     }
 
     const voices: MessageVoice[] = [];
-    for (const rows of byMessage.values()) {
-      const resolved = resolveMessageVoice(rows);
+    for (const messageRows of byMessage.values()) {
+      const resolved = resolveMessageVoice(messageRows);
       if (resolved) voices.push(resolved);
     }
     return voices;

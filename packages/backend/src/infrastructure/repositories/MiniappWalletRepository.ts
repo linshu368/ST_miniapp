@@ -1,7 +1,7 @@
 import type { DailyCheckinStatus } from './wallet-model.js';
 import { toClaimedCheckin } from '../../features/vip/claimed-checkin.js';
 import { Prisma } from '@prisma/client';
-import { queryRestShapedRows } from '../../lib/db.js';
+import { callDbFunction, queryRestShapedRows } from '../../lib/db.js';
 import { getDomainDb } from '../../lib/supabase.js';
 import { type VipCheckinBonusConfig, type WalletSpendingRecord } from '@miniapp/shared';
 import type {
@@ -24,7 +24,7 @@ import {
 } from './wallet-mapping.js';
 import { getDailyCheckinStatus } from './wallet-checkin.js';
 import { observation } from '../../platform/observability/runtime.js';
-import { listMediaSpending, listRewardGrants } from './wallet-spending.js';
+import { listAllLedgerSpending } from './wallet-spending.js';
 import { failChatChargeForBalance } from './chat-balance-rejection.js';
 import {
   walletBalanceReason,
@@ -57,17 +57,7 @@ const CHAT_CHARGE_COLUMNS =
   'id,user_id,status,charged_credits,generation_id,created_at,charge:quote->charge';
 
 export class MiniappWalletRepository {
-  /**
-   * 本 repository 横跨三个域，所以显式持有三个域客户端：
-   * · billing —— 钱包、账本、LLM 扣费，是本 repository 的主表；
-   * · app_core —— 只读 runtime_config 里的签到奖励额度；
-   * · features —— 签到记录与 claim_daily_checkin RPC。
-   *
-   * 后两个是 099 之前就有的跨域直读，本阶段只把限定名改对，不重构调用关系。
-   */
   private readonly db = getDomainDb('billing');
-  private readonly appCoreDb = getDomainDb('app_core');
-  private readonly featuresDb = getDomainDb('features');
 
   /**
    * 创建或获取 MiniApp 钱包
@@ -341,38 +331,26 @@ export class MiniappWalletRepository {
    * @returns 消费明细
    */
   async listSpending(userId: string): Promise<WalletSpendingRecord[]> {
-    // 文本扣费、媒体/状态刷新、文本退款与奖励赠送并行查询，避免串行放大延迟。
-    const [chatResult, mediaRecords, refundResult, rewardRecords] = await Promise.all([
-      this.db
-        .from('usage_charges')
-        .select(CHAT_CHARGE_COLUMNS)
-        .eq('user_id', userId)
-        .eq('kind', 'chat_text')
-        .not('quote->charge', 'is', null)
-        .order('created_at', { ascending: false })
-        .limit(100),
-      listMediaSpending(this.db, userId),
-      this.db
-        .from('wallet_ledger')
-        .select('reference_id,amount,main_delta,bonus_delta,metadata,created_at')
-        .eq('user_id', userId)
-        .eq('entry_type', 'refund')
-        .eq('reference_type', 'wallet_refund')
-        .contains('metadata', { reason: 'llm_usage' })
-        .order('created_at', { ascending: false })
-        .limit(100),
-      listRewardGrants(this.db, userId),
+    // 2 条直连 Postgres 查询（usage_charges + 单条 wallet_ledger UNION ALL）替代原 8 路 PostgREST。
+    const [chatRows, ledgerRecords] = await Promise.all([
+      queryRestShapedRows<ChatUsageChargeRow>(
+        Prisma.sql`
+          select id, user_id, status, charged_credits, generation_id, created_at, quote->'charge' as charge
+          from billing.usage_charges
+          where user_id = ${userId}::uuid
+            and kind = 'chat_text'
+            and quote->'charge' is not null
+          order by created_at desc
+          limit 100
+        `,
+        AbortSignal.timeout(5_000)
+      ).catch((error: unknown) => {
+        throw new Error(`查询消费明细失败：${(error as Error).message}`, { cause: error });
+      }),
+      listAllLedgerSpending(userId),
     ]);
-    if (chatResult.error) {
-      throw new Error(`查询消费明细失败：${chatResult.error.message}`, { cause: chatResult.error });
-    }
-    if (refundResult.error) {
-      throw new Error(`查询文本退款明细失败：${refundResult.error.message}`, {
-        cause: refundResult.error,
-      });
-    }
 
-    const llmRows = ((chatResult.data ?? []) as unknown as ChatUsageChargeRow[]).flatMap((row) => {
+    const llmRows = chatRows.flatMap((row) => {
       const charge = toLlmUsageChargeRow(row);
       return charge
         ? [
@@ -384,18 +362,7 @@ export class MiniappWalletRepository {
         : [];
     });
 
-    const refundRecords = (
-      (refundResult.data ?? []) as Array<{
-        reference_id: string | null;
-        amount: NumericValue;
-        main_delta: NumericValue;
-        bonus_delta: NumericValue;
-        metadata: Record<string, unknown> | null;
-        created_at: string;
-      }>
-    ).map((row) => mapLlmRefundSpendingRow(row));
-
-    return [...llmRows, ...mediaRecords, ...refundRecords, ...rewardRecords].sort(
+    return [...llmRows, ...ledgerRecords].sort(
       (left, right) => Date.parse(right.created_at) - Date.parse(left.created_at)
     );
   }
@@ -407,7 +374,7 @@ export class MiniappWalletRepository {
       vipCredits?: VipCheckinBonusConfig;
     }
   ): Promise<DailyCheckinStatus> {
-    return getDailyCheckinStatus(this.db, this.appCoreDb, this.featuresDb, userId, input);
+    return getDailyCheckinStatus(userId, input);
   }
 
   /**
@@ -444,16 +411,18 @@ export class MiniappWalletRepository {
     checkin: ReturnType<typeof toClaimedCheckin>;
     configFallback: boolean;
   }> {
-    const { data, error } = await this.featuresDb.rpc('claim_daily_checkin', {
-      p_user_id: userId,
-    });
+    // 签到写操作迁直连 Postgres，消除 Cloudflare 抖动引起的 daily_checkin action_stall。
+    const { data, error } = await callDbFunction<WalletRpcResult>(
+      Prisma.sql`features.claim_daily_checkin(p_user_id => ${userId}::uuid)`,
+      AbortSignal.timeout(8_000)
+    );
 
     if (error) {
       throw new Error(`领取签到奖励失败：${error.message}`, { cause: error });
     }
 
-    const result = data as WalletRpcResult;
-    if (!result.wallet || !result.checkin) {
+    const result = data;
+    if (!result?.wallet || !result.checkin) {
       throw new Error('领取签到奖励失败：返回结果缺少钱包或签到信息');
     }
 

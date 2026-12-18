@@ -130,16 +130,27 @@ export function useCharacterSocialQuery(id: string, enabled = true) {
 /** Cards only observe individual caches; a gallery loads counts in bounded batches after its content. */
 export function useCharacterSocialsQuery(ids: string[], enabled = true) {
   const client = useQueryClient();
-  const unique = [...new Set(ids)].sort();
+  // 按固定增量顺序去重分块，并跳过缓存内已存在且未过期（30s）的卡片，
+  // 避免渐进渲染 4→8→12→16 时反复把前缀卡片重新拉取一遍（生产 48h 14,721 次请求）。
+  const now = Date.now();
+  const missing: string[] = [];
+  const seen = new Set<string>();
+  for (const id of ids) {
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const state = client.getQueryState<CharacterSocial>(characterSocialKeys.social(id));
+    if (state?.data && now - state.dataUpdatedAt < 30_000) continue;
+    missing.push(id);
+  }
   const batches: string[][] = [];
-  for (let i = 0; i < unique.length; i += 40) batches.push(unique.slice(i, i + 40));
+  for (let i = 0; i < missing.length; i += 40) batches.push([...missing.slice(i, i + 40)].sort());
   return useQueries({
     queries: batches.map((batch) => ({
       queryKey: characterSocialKeys.batch(batch),
       queryFn: async ({ signal }: { signal: AbortSignal }) => {
         const result = await apiClient<GetCharacterSocialsData>(
           `/api/characters/social?ids=${batch.join(',')}`,
-          { signal, timeoutMs: 8000, queuePriority: 'normal' }
+          { signal, timeoutMs: 8000, queuePriority: 'background' }
         );
         if (!signal.aborted) {
           for (const { character_id, ...social } of result.socials) {

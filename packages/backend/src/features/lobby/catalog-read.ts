@@ -70,7 +70,9 @@ export async function readRecommendationCatalog(
       FROM app_core.characters c
       JOIN app_core.character_listings l ON l.character_id=c.id
       LEFT JOIN app_core.character_creations cr ON cr.character_id=c.id
-      WHERE NOT c.is_test AND app_core.can_discover_character(c.id)
+      WHERE NOT c.is_test
+        AND l.enabled AND l.archived_at IS NULL
+        AND (cr.character_id IS NULL OR (cr.state='ready' AND cr.visibility='public' AND cr.approved_revision IS NOT NULL))
       ORDER BY l.sort_order ASC,c.created_at DESC LIMIT 10000
     ), document AS MATERIALIZED (
       SELECT coalesce(jsonb_agg(jsonb_build_object(

@@ -1,8 +1,15 @@
 import type { FastifyInstance } from 'fastify';
 import { CreatorAnalyticsQuerySchema, fail, ok } from '@miniapp/shared';
+import { createFixedWindowLimiter, rateLimitUserKey } from '../lib/rate-limit.js';
 import { requireProductAuth } from '../middleware/product-auth.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { getCreatorAnalytics } from '../features/creator/analytics-repository.js';
+
+const creatorAnalyticsLimiter = createFixedWindowLimiter({
+  name: 'creator_analytics',
+  maxRequests: 90,
+  windowMs: 60_000,
+});
 
 export default async function creatorAnalyticsRoutes(app: FastifyInstance) {
   // creator-only aggregates; no private conversation data or player identities
@@ -12,6 +19,7 @@ export default async function creatorAnalyticsRoutes(app: FastifyInstance) {
     async (request, reply) => {
       reply.header('Cache-Control', 'private, no-store');
       if (!request.user) return reply.code(401).send(fail('UNAUTHORIZED', '请重新打开小程序'));
+      if (!creatorAnalyticsLimiter(request, reply, rateLimitUserKey(request.user))) return;
       const parsed = CreatorAnalyticsQuerySchema.safeParse(request.query);
       if (!parsed.success)
         return reply.code(400).send(fail('BAD_REQUEST', '筛选条件有误，请重新选择'));

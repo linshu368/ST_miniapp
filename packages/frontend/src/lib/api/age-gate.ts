@@ -15,6 +15,7 @@ export function useAgeGateStatus(enabled: boolean, scope: string) {
         signal,
         timeoutMs: 5000,
         transportRetry: false,
+        queuePriority: 'background',
       }),
     staleTime: Infinity,
     gcTime: Infinity,

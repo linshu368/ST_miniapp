@@ -17,6 +17,7 @@ import { matchWebRoute } from './routes';
 import { webDocumentTitle } from './document-title';
 import { ErrorBoundary } from '@sentry/react';
 import { PagePerfTracker } from '@/lib/perf/PagePerfTracker';
+import { initializeEngineeringTelemetry } from '@/lib/perf/grafana';
 import { afterFirstScreen } from '@/lib/after-first-screen';
 import { ensureEntryPhaseWatching, useEntryBackgroundReady } from '@/lib/entry-phase';
 import { bindNavigationQuietWindow } from '@/lib/navigation-quiet-window';
@@ -69,6 +70,7 @@ function BusinessEffects() {
     void afterFirstScreen()
       .then(() => {
         if (cancelled) return;
+        void initializeEngineeringTelemetry();
         return import('@/lib/api/first-token-reports').then(({ bindFirstTokenReportRecovery }) => {
           if (!cancelled) cleanup = bindFirstTokenReportRecovery();
         });
@@ -114,7 +116,7 @@ function Screen() {
   const guest = useIsGuest();
   const guestChat = useHasGuestChat();
   const guestScreen = guest ? guestScreenFor(pathname, guestChat) : null;
-  const Component = useMemo(() => (route ? lazy(route.load) : null), [route]);
+  const Component = route?.Component ?? null;
   const retired = pathname === '/watch' || /^\/dramas\/[^/]+/.test(pathname);
   useEffect(() => {
     document.title = webDocumentTitle(route?.path);

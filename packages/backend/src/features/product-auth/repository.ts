@@ -79,9 +79,27 @@ export async function issueGuestSession(dailyCap: number) {
   return { value, expiresAt, userId: row.user_id, createdAt: row.created_at };
 }
 
-export async function readProductSession(
-  value: string
-): Promise<EmailUser | WebTelegramUser | GuestUser | null> {
+type ProductSessionUser = EmailUser | WebTelegramUser | GuestUser;
+
+const SESSION_CACHE_TTL_MS = 10_000;
+const SESSION_CACHE_MAX_SIZE = 2_000;
+const sessionCache = new Map<string, { expiresAt: number; user: ProductSessionUser }>();
+const sessionInflight = new Map<string, Promise<ProductSessionUser | null>>();
+
+function setSessionCache(digest: string, user: ProductSessionUser): void {
+  if (sessionCache.size >= SESSION_CACHE_MAX_SIZE && !sessionCache.has(digest)) {
+    const oldest = sessionCache.keys().next().value;
+    if (oldest) sessionCache.delete(oldest);
+  }
+  sessionCache.set(digest, { expiresAt: Date.now() + SESSION_CACHE_TTL_MS, user });
+}
+
+export function clearProductSessionCache(): void {
+  sessionCache.clear();
+  sessionInflight.clear();
+}
+
+async function readProductSessionFromDb(digest: string): Promise<ProductSessionUser | null> {
   // 每个 Web/Android 鉴权请求热路径：直连 Postgres，避免经 Cloudflare REST 往返。
   let rows: Array<{
     user_id: string;
@@ -92,7 +110,7 @@ export async function readProductSession(
   }>;
   try {
     rows = await queryRestShapedRows(
-      Prisma.sql`select * from app_core.read_product_session(${digestSession(value)}::text)`,
+      Prisma.sql`select * from app_core.read_product_session(${digest}::text)`,
       AbortSignal.timeout(5_000)
     );
   } catch {
@@ -123,8 +141,43 @@ export async function readProductSession(
   };
 }
 
+/**
+ * Web/Android 单页常并发 4–6 路请求，全部走同一 Cookie 鉴权；
+ * 10s 短 TTL 有界缓存 + single-flight 可将单页鉴权 DB 查询压至 1 次，保护 connection_limit=10 连接池。
+ * 无效/空会话与异常绝不缓存，登出立即剔除本地缓存。
+ */
+export async function readProductSession(value: string): Promise<ProductSessionUser | null> {
+  const digest = digestSession(value);
+  const now = Date.now();
+  const cached = sessionCache.get(digest);
+  if (cached) {
+    if (cached.expiresAt > now) return cached.user;
+    sessionCache.delete(digest);
+  }
+  const running = sessionInflight.get(digest);
+  if (running) return running;
+
+  const promise = readProductSessionFromDb(digest)
+    .then((user) => {
+      if (user) setSessionCache(digest, user);
+      return user;
+    })
+    .finally(() => {
+      if (sessionInflight.get(digest) === promise) sessionInflight.delete(digest);
+    });
+  sessionInflight.set(digest, promise);
+  return promise;
+}
+
 export async function revokeSession(value: string): Promise<void> {
-  await authRpc('revoke_product_session', { p_digest: digestSession(value) });
+  const digest = digestSession(value);
+  sessionCache.delete(digest);
+  sessionInflight.delete(digest);
+  try {
+    await authRpc('revoke_product_session', { p_digest: digest });
+  } finally {
+    sessionCache.delete(digest);
+  }
 }
 
 /** 库里顺延不足一天、会话已失效或已到一年上限时返回 null（这些情况不写库）。 */

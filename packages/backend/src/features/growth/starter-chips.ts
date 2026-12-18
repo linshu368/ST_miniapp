@@ -7,8 +7,10 @@ import { createLogger } from '../../lib/logger.js';
 
 /** 新用户前几轮显示剧情胶囊（2026-12-07 实验对比 3 轮 vs 10 轮后定为 3 轮）。 */
 export const STARTER_CHIP_TURNS = 3;
-const STARTER_CHIPS_TTL_MS = 30 * 60_000;
-const STARTER_CHIPS_MAX_CACHE = 400;
+const OPENING_CHIPS_TTL_MS = 24 * 60 * 60_000;
+const OPENING_CHIPS_MAX_CACHE = 1_000;
+const TURN_CHIPS_TTL_MS = 5 * 60_000;
+const TURN_CHIPS_MAX_CACHE = 200;
 const STARTER_CHIPS_TIMEOUT_MS = 3_500;
 const STARTER_CHIPS_MODEL_ID = 'deepseek/deepseek-v4.1-flash-1017';
 
@@ -26,32 +28,52 @@ const CHIPS_SYSTEM_PROMPT = `你是中文角色扮演对话引导助手。
 3. 每条 10–24 个汉字，第一人称自然动作或带「」的短台词，不要加序号或解释；
 4. 只输出严格 JSON：{"chips":["...","...","..."]}。`;
 
-const starterChipsCache = new Map<string, { at: number; chips: string[] }>();
-
-function cacheKeyOf(characterId: string, messageId: string, turnIndex: number): string {
-  return turnIndex === 0 ? `opening:${characterId}` : `msg:${messageId}`;
+interface CachedChips {
+  at: number;
+  chips: string[];
 }
 
-function readCachedChips(key: string): string[] | null {
-  const entry = starterChipsCache.get(key);
+// 首轮开场白跨玩家高度复用，独立大容量 24h 缓存，避免被后续一次性 msg:* 条目冲刷。
+const openingChipsCache = new Map<string, CachedChips>();
+const turnChipsCache = new Map<string, CachedChips>();
+const inflightChips = new Map<string, Promise<string[]>>();
+
+function isOpeningTurn(turnIndex: number): boolean {
+  return turnIndex === 0;
+}
+
+function cacheKeyOf(characterId: string, messageId: string, turnIndex: number): string {
+  return isOpeningTurn(turnIndex) ? `opening:${characterId}` : `msg:${messageId}`;
+}
+
+function readCachedChips(key: string, opening: boolean): string[] | null {
+  const store = opening ? openingChipsCache : turnChipsCache;
+  const ttlMs = opening ? OPENING_CHIPS_TTL_MS : TURN_CHIPS_TTL_MS;
+  const entry = store.get(key);
   if (!entry) return null;
-  if (Date.now() - entry.at >= STARTER_CHIPS_TTL_MS) {
-    starterChipsCache.delete(key);
+  if (Date.now() - entry.at >= ttlMs) {
+    store.delete(key);
     return null;
   }
   return entry.chips;
 }
 
-function writeCachedChips(key: string, chips: string[]): void {
-  if (starterChipsCache.size >= STARTER_CHIPS_MAX_CACHE) {
-    const oldest = starterChipsCache.keys().next().value;
-    if (oldest) starterChipsCache.delete(oldest);
+function writeCachedChips(key: string, chips: string[], opening: boolean): void {
+  const store = opening ? openingChipsCache : turnChipsCache;
+  const maxSize = opening ? OPENING_CHIPS_MAX_CACHE : TURN_CHIPS_MAX_CACHE;
+  if (store.has(key)) store.delete(key);
+  while (store.size >= maxSize) {
+    const oldest = store.keys().next().value;
+    if (!oldest) break;
+    store.delete(oldest);
   }
-  starterChipsCache.set(key, { at: Date.now(), chips });
+  store.set(key, { at: Date.now(), chips });
 }
 
 export function clearStarterChipsCache(): void {
-  starterChipsCache.clear();
+  openingChipsCache.clear();
+  turnChipsCache.clear();
+  inflightChips.clear();
 }
 
 export function parseStarterChipsPayload(rawContent: string): string[] | null {
@@ -88,69 +110,82 @@ export async function generateStarterChips(
     callUpstream?: (prompt: string, signal: AbortSignal) => Promise<string | null>;
   }
 ): Promise<string[]> {
+  const opening = isOpeningTurn(input.turnIndex);
   const key = cacheKeyOf(input.characterId, input.messageId, input.turnIndex);
-  const cached = readCachedChips(key);
+  const cached = readCachedChips(key, opening);
   if (cached) return cached;
 
-  const snippet = input.assistantText.trim().slice(-900);
-  const userPrompt = `角色名：${input.characterName}\n最新剧情：\n${snippet}`;
-  const signal = AbortSignal.timeout(STARTER_CHIPS_TIMEOUT_MS);
+  const existingInflight = inflightChips.get(key);
+  if (existingInflight) return existingInflight;
 
-  const callUpstream =
-    deps?.callUpstream ??
-    (async (prompt: string, abortSignal: AbortSignal): Promise<string | null> => {
-      const upstream = resolveProviderUpstream('openrouter', STARTER_CHIPS_MODEL_ID);
-      if (!upstream.apiKey) return null;
-      const response = await forwardToUpstream({
-        ...upstream,
-        method: 'POST',
-        signal: abortSignal,
-        body: JSON.stringify({
-          model: STARTER_CHIPS_MODEL_ID,
-          stream: false,
-          temperature: 0.7,
-          max_tokens: 180,
-          messages: [
-            { role: 'system', content: CHIPS_SYSTEM_PROMPT },
-            { role: 'user', content: prompt },
-          ],
-        }),
+  const task = (async (): Promise<string[]> => {
+    const snippet = input.assistantText.trim().slice(-900);
+    const userPrompt = `角色名：${input.characterName}\n最新剧情：\n${snippet}`;
+    const signal = AbortSignal.timeout(STARTER_CHIPS_TIMEOUT_MS);
+
+    const callUpstream =
+      deps?.callUpstream ??
+      (async (prompt: string, abortSignal: AbortSignal): Promise<string | null> => {
+        const upstream = resolveProviderUpstream('openrouter', STARTER_CHIPS_MODEL_ID);
+        if (!upstream.apiKey) return null;
+        const response = await forwardToUpstream({
+          ...upstream,
+          method: 'POST',
+          signal: abortSignal,
+          body: JSON.stringify({
+            model: STARTER_CHIPS_MODEL_ID,
+            stream: false,
+            temperature: 0.7,
+            max_tokens: 180,
+            messages: [
+              { role: 'system', content: CHIPS_SYSTEM_PROMPT },
+              { role: 'user', content: prompt },
+            ],
+          }),
+        });
+        if (!response.ok) {
+          await response.body?.cancel();
+          return null;
+        }
+        const payload = (await response.json()) as {
+          choices?: Array<{ message?: { content?: unknown } }>;
+        };
+        const content = payload.choices?.[0]?.message?.content;
+        return typeof content === 'string' ? content : null;
       });
-      if (!response.ok) {
-        await response.body?.cancel();
-        return null;
-      }
-      const payload = (await response.json()) as {
-        choices?: Array<{ message?: { content?: unknown } }>;
-      };
-      const content = payload.choices?.[0]?.message?.content;
-      return typeof content === 'string' ? content : null;
-    });
 
-  try {
-    const raw = await callUpstream(userPrompt, signal);
-    const chips = raw ? parseStarterChipsPayload(raw) : null;
-    if (chips) {
-      writeCachedChips(key, chips);
-      return chips;
+    try {
+      const raw = await callUpstream(userPrompt, signal);
+      const chips = raw ? parseStarterChipsPayload(raw) : null;
+      if (chips) {
+        writeCachedChips(key, chips, opening);
+        return chips;
+      }
+      createLogger('growth').sys.warn(
+        {
+          event: 'growth.first_chat.starter_chips_fallback',
+          characterId: input.characterId,
+          reason: raw ? 'invalid_json' : 'upstream_empty',
+        },
+        '首聊剧情胶囊生成结果不可用，已降级为预设选项'
+      );
+    } catch {
+      createLogger('growth').sys.warn(
+        {
+          event: 'growth.first_chat.starter_chips_fallback',
+          characterId: input.characterId,
+          reason: 'upstream_error',
+        },
+        '首聊剧情胶囊生成异常，已降级为预设选项'
+      );
     }
-    createLogger('growth').sys.warn(
-      {
-        event: 'growth.first_chat.starter_chips_fallback',
-        characterId: input.characterId,
-        reason: raw ? 'invalid_json' : 'upstream_empty',
-      },
-      '首聊剧情胶囊生成结果不可用，已降级为预设选项'
-    );
-  } catch {
-    createLogger('growth').sys.warn(
-      {
-        event: 'growth.first_chat.starter_chips_fallback',
-        characterId: input.characterId,
-        reason: 'upstream_error',
-      },
-      '首聊剧情胶囊生成异常，已降级为预设选项'
-    );
+    return [...FALLBACK_STARTER_CHIPS];
+  })();
+
+  inflightChips.set(key, task);
+  try {
+    return await task;
+  } finally {
+    if (inflightChips.get(key) === task) inflightChips.delete(key);
   }
-  return [...FALLBACK_STARTER_CHIPS];
 }

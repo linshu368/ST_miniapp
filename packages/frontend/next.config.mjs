@@ -39,6 +39,17 @@ const nextConfig = {
   // 否则 standalone 文件追踪可能漏掉 workspace 依赖（@miniapp/shared 等）。
   experimental: {
     outputFileTracingRoot: join(__dirname, '../..'),
+    optimizePackageImports: [
+      'lucide-react',
+      '@radix-ui/react-checkbox',
+      '@radix-ui/react-dialog',
+      '@radix-ui/react-popover',
+      '@radix-ui/react-scroll-area',
+      '@radix-ui/react-select',
+      '@radix-ui/react-slot',
+      '@radix-ui/react-switch',
+      '@radix-ui/react-tabs',
+    ],
   },
   transpilePackages: ['@miniapp/shared', '@miniapp/reply-renderer'],
   // 冷启动落地页：有对话记录的用户进「对话」，其余进角色大厅。cookie 由前端读到会话后写入

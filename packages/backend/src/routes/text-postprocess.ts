@@ -63,7 +63,7 @@ export default async function textPostprocessRoutes(app: FastifyInstance) {
           },
           'text postprocess versions read'
         );
-        return reply.send(ok(data));
+        return reply.header('Cache-Control', 'private, max-age=3600').send(ok(data));
       } catch (error) {
         request.log.error(
           {

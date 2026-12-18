@@ -65,6 +65,59 @@ function createThenableBuilder(data: unknown = []) {
   return builder;
 }
 
+vi.mock('../../lib/db.js', () => ({
+  callDbFunction: async (sql: { strings?: readonly string[]; values?: unknown[] }) => {
+    const text = (sql.strings ?? []).join(' ');
+    if (text.includes('read_image_plaza_recommended_feed')) {
+      const [
+        p_media,
+        p_search,
+        p_tag_labels,
+        p_limit,
+        p_revision,
+        p_partition,
+        p_like_count,
+        p_order,
+        p_id,
+      ] = sql.values ?? [];
+      state.calls.push({
+        method: 'rpc',
+        args: [
+          'read_image_plaza_recommended_feed',
+          {
+            p_media,
+            p_search,
+            p_tag_labels,
+            p_limit,
+            p_revision,
+            p_partition,
+            p_like_count,
+            p_order,
+            p_id,
+          },
+        ],
+      });
+      return {
+        data: state.rpcResponses.shift() ?? {
+          ranking_revision: '00000000-0000-0000-0000-000000000000',
+          items: [],
+        },
+        error: null,
+      };
+    }
+    return { data: null, error: null };
+  },
+  queryRestShapedRows: async (sql: { strings?: readonly string[]; values?: unknown[] }) => {
+    const text = (sql.strings ?? []).join(' ');
+    state.calls.push({ method: 'sql', args: [text, sql.values ?? []] });
+    if (text.includes('order by published_at desc, id desc')) {
+      state.calls.push({ method: 'order', args: ['published_at'] });
+      state.calls.push({ method: 'order', args: ['id'] });
+    }
+    return state.responses.shift() ?? [];
+  },
+}));
+
 vi.mock('../../lib/supabase.js', () => {
   const getDomainDb = (schema: string) => {
     if (schema === 'media_plaza') {
@@ -156,16 +209,12 @@ describe('ImagePlazaRepository.listWorks tag label filter', () => {
       limit: 20,
     });
     expect(state.calls.some((call) => call.method === 'overlaps')).toBe(false);
-    const tagCall = state.calls.find(
-      (call) => call.method === 'or' && String(call.args[0]).includes('肖像')
-    );
-    expect(String(tagCall?.args[0])).toContain('snapshot->>prompt_zh.ilike."%肖像%"');
-    expect(String(tagCall?.args[0])).toContain('snapshot->>prompt_zh.ilike."%电影感%"');
-    expect(
-      state.calls.some(
-        (call) => call.method === 'eq' && call.args[0] === 'media_type' && call.args[1] === 'video'
-      )
-    ).toBe(true);
+    const sqlCall = state.calls.find((call) => call.method === 'sql');
+    expect(String(sqlCall?.args[0])).toContain("(snapshot->>'prompt_zh') ilike any(");
+    expect(String(sqlCall?.args[0])).toContain('media_type =');
+    const values = (sqlCall?.args[1] as unknown[]) ?? [];
+    expect(values).toContain('video');
+    expect(values).toContainEqual(['%肖像%', '%电影感%']);
   });
 });
 

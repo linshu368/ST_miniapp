@@ -14,6 +14,41 @@ const state = vi.hoisted(() => ({
   preferences: null as Record<string, unknown> | null,
 }));
 
+vi.mock('../../lib/db.js', () => ({
+  callDbFunction: async (sql: { strings?: readonly string[]; values?: unknown[] }) => {
+    const text = (sql.strings ?? []).join(' ');
+    if (text.includes('refresh_user_profile')) {
+      const [p_user_id, p_tg_username, p_tg_first_name, p_tg_last_name, p_tg_avatar_url] =
+        sql.values ?? [];
+      calls.push(
+        `rpc:refresh_user_profile:${JSON.stringify({
+          p_user_id,
+          p_tg_username,
+          p_tg_first_name,
+          p_tg_last_name,
+          p_tg_avatar_url,
+        })}`
+      );
+      return state.rpcResult;
+    }
+    return { data: null, error: null };
+  },
+  queryRestShapedRows: async (sql: { strings?: readonly string[]; values?: unknown[] }) => {
+    const text = (sql.strings ?? []).join(' ');
+    if (text.includes('insert into app_core.user_preferences')) {
+      calls.push('insert:user_preferences');
+      state.preferences = { ...preferences(), user_id: String(sql.values?.[0] ?? 'u1') };
+      return [state.preferences];
+    }
+    if (text.includes('from app_core.user_preferences')) {
+      calls.push('read:user_preferences');
+      return state.preferences ? [state.preferences] : [];
+    }
+    return [];
+  },
+  prisma: {},
+}));
+
 vi.mock('../../lib/supabase.js', () => ({
   getDomainDb: () => ({
     rpc: (name: string, args: Record<string, unknown>) => ({

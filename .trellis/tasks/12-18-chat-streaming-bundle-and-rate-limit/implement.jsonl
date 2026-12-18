@@ -1,0 +1,6 @@
+{"file":".trellis/spec/frontend/app/index.md","reason":"Frontend 流式渲染、分包与三端可观测规范"}
+{"file":".trellis/spec/backend/app/index.md","reason":"Backend 限流、任务锁与日志脱敏规范"}
+{"file":"packages/frontend/src/components/chat/chat-markdown.tsx","reason":"流式 Markdown 全文重解析热点"}
+{"file":"packages/frontend/src/components/chat/use-chat-offscreen-dehydration.tsx","reason":"离屏脱水 ResizeObserver 实现"}
+{"file":"packages/frontend/src/lib/perf/grafana.ts","reason":"Faro SDK 加载与内存队列实现"}
+{"file":"packages/backend/src/features/product-auth/limits.ts","reason":"既有认证限流器实现"}

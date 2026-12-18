@@ -47,17 +47,16 @@ beforeEach(() => {
 });
 describe('private creator cover authorization', () => {
   it('never signs an asset belonging to another user', async () => {
-    mocks.query.maybeSingle.mockResolvedValue({
-      data: { id: 'cover', owner_user_id: 'someone-else' },
-      error: null,
-    });
+    mocks.queryRestShapedRows.mockResolvedValue([
+      { id: 'cover', owner_user_id: 'someone-else', storage_path: 'p/1', width: 100, height: 100 },
+    ]);
     await expect(getCreatorCoverAsset('cover', 'viewer')).rejects.toThrow('not_found');
     await expect(assertCreatorCoverAssetOwned('cover', 'viewer')).rejects.toThrow('not_found');
     expect(mocks.storage).not.toHaveBeenCalled();
   });
   it('checks the owning generation before reading the generated image', async () => {
+    mocks.queryRestShapedRows.mockResolvedValueOnce([]);
     mocks.query.maybeSingle
-      .mockResolvedValueOnce({ data: null, error: null })
       .mockResolvedValueOnce({
         data: { attempt_id: 'attempt', storage_path: 'owned-image' },
         error: null,
@@ -74,10 +73,9 @@ describe('private creator cover authorization', () => {
     expect(mocks.download).not.toHaveBeenCalled();
   });
   it('does not overwrite another author asset through an idempotency collision', async () => {
-    mocks.query.maybeSingle.mockResolvedValue({
-      data: { id: 'cover', owner_user_id: 'someone-else' },
-      error: null,
-    });
+    mocks.queryRestShapedRows.mockResolvedValue([
+      { id: 'cover', owner_user_id: 'someone-else', storage_path: 'p/1', width: 100, height: 100 },
+    ]);
     await expect(
       createCreatorCoverAsset(
         { id: 'cover', source: 'artifact', artifact_id: 'artifact' },

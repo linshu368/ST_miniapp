@@ -251,6 +251,7 @@ export const ENUMS: Readonly<Record<string, readonly string[]>> = {
     'invite',
     'growth',
     'text_postprocess',
+    'status_bar',
     'other',
   ],
   // 润色的模块；不登记会被整个丢掉，看板就没法把开场白和背景分开

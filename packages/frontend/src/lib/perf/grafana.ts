@@ -32,7 +32,7 @@ function requestedModel(value: unknown): string {
   MODEL_VALUES.add(value);
   return value;
 }
-const MAX_QUEUE = 64;
+const MAX_QUEUE = 128;
 const MAX_PAYLOAD_BYTES = 2_048;
 const LOAD_TIMEOUT_MS = 3_000;
 const MAX_DURATION_MS = 86_400_000;
@@ -299,8 +299,10 @@ function sendHealth(
 }
 
 export function createEngineeringExporter(
-  loadSdk: () => Promise<Sdk> = () => import('@grafana/faro-web-sdk')
+  loadSdk: () => Promise<Sdk> = () => import('@grafana/faro-web-sdk'),
+  options?: { deferInit?: boolean; maxQueue?: number }
 ) {
+  const maxQueue = options?.maxQueue ?? (options?.deferInit ? MAX_QUEUE : 64);
   let sdk: Faro | undefined;
   let loading: Promise<void> | undefined;
   let stopped = false;
@@ -386,7 +388,7 @@ export function createEngineeringExporter(
         health.source_invalid += 1;
         return;
       }
-      if (stopped || (!sdk && queue.length >= MAX_QUEUE)) {
+      if (stopped || (!sdk && queue.length >= maxQueue)) {
         health.source_dropped += 1;
         return;
       }
@@ -396,7 +398,8 @@ export function createEngineeringExporter(
         if (health.source_accepted % 100 === 0) healthSignal();
       } else {
         queue.push(signal);
-        void initialize();
+        // 生产单例延后到 afterFirstScreen() 再显式 initialize()，避免冷启首屏下载 @grafana/faro-web-sdk。
+        if (!options?.deferInit) void initialize();
       }
     } catch {
       health.source_invalid += 1;
@@ -412,7 +415,7 @@ export function createEngineeringExporter(
   };
 }
 
-const exporter = createEngineeringExporter();
+const exporter = createEngineeringExporter(undefined, { deferInit: true });
 export const initializeEngineeringTelemetry = exporter.initialize;
 export const recordEngineeringMeasurement = exporter.measurement;
 export const recordEngineeringEvent = exporter.event;

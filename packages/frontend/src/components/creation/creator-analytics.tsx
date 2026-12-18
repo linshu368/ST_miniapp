@@ -32,15 +32,10 @@ import {
 } from '@miniapp/shared';
 import { useCreatorAnalyticsQuery } from '@/lib/api/creator-analytics';
 import { usePageReady } from '@/lib/perf/page-ready';
-
-const displayDate = (value: string) =>
-  new Intl.DateTimeFormat('zh-CN', {
-    timeZone: 'Asia/Shanghai',
-    month: 'numeric',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date(value));
+import {
+  formatAnalyticsDate as displayDate,
+  renderAnalyticsCardCover as cover,
+} from './creator-analytics-cover';
 const number = (value: number) => value.toLocaleString('zh-CN', { maximumFractionDigits: 1 });
 type ListPanel = 'works' | 'rewards' | 'feedback';
 type Panel = 'characters' | ListPanel | null;
@@ -148,26 +143,6 @@ export function CreatorAnalytics({ preview = false }: { preview?: boolean }) {
     setCardId(id);
     setPanel(null);
     window.scrollTo({ top: 0, behavior: 'instant' });
-  }
-
-  function cover(card: CreatorAnalyticsCard, className: string) {
-    return card.cover_url ? (
-      <img
-        src={card.cover_url}
-        alt=""
-        className={cn('shrink-0 rounded-lg bg-secondary object-cover', className)}
-      />
-    ) : (
-      <span
-        aria-hidden
-        className={cn(
-          'grid shrink-0 place-items-center rounded-lg bg-secondary text-muted-foreground',
-          className
-        )}
-      >
-        <Users className="size-5" />
-      </span>
-    );
   }
 
   const rewardRows = (rows: CreatorAnalyticsReward[]) =>

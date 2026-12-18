@@ -1,0 +1,4 @@
+{"file":".trellis/spec/backend/app/logging-integration-planning.md","reason":"后端直连查询日志与错误安全投影核对"}
+{"file":"packages/backend/src/features/text-postprocess/repository.test.ts","reason":"版本快照缓存与未命中回归测试"}
+{"file":"packages/backend/src/features/lobby/catalog-read.test.ts","reason":"大厅目录内联可见性等价性校验"}
+{"file":"packages/backend/src/features/creator/covers.test.ts","reason":"封面直连签名测试"}

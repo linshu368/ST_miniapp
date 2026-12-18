@@ -3,7 +3,7 @@
 
 import { normalizeTelegramAvatarUrl } from '@miniapp/shared';
 import { Prisma } from '@prisma/client';
-import { queryRestShapedRows } from '../../lib/db.js';
+import { callDbFunction, queryRestShapedRows } from '../../lib/db.js';
 import { getDomainDb } from '../../lib/supabase.js';
 import type { TelegramUser } from '../../middleware/auth.js';
 
@@ -31,29 +31,30 @@ export class UserProfileRepository {
 
   /** 按 initData 刷新 TG 资料并返回当前资料；值没变时数据库不写。 */
   async refreshTelegram(userId: string, tgUser: TelegramUser): Promise<UserProfile> {
-    const { data, error } = await this.db
-      .rpc('refresh_user_profile', {
-        p_user_id: userId,
-        p_tg_username: tgUser.username ?? null,
-        p_tg_first_name: tgUser.first_name ?? null,
-        p_tg_last_name: tgUser.last_name ?? null,
-        p_tg_avatar_url: normalizeTelegramAvatarUrl(tgUser.photo_url),
-      })
-      .abortSignal(AbortSignal.timeout(PROFILE_TIMEOUT_MS));
+    const { data, error } = await callDbFunction<UserProfile>(
+      Prisma.sql`app_core.refresh_user_profile(
+        p_user_id => ${userId}::uuid,
+        p_tg_username => ${tgUser.username ?? null}::text,
+        p_tg_first_name => ${tgUser.first_name ?? null}::text,
+        p_tg_last_name => ${tgUser.last_name ?? null}::text,
+        p_tg_avatar_url => ${normalizeTelegramAvatarUrl(tgUser.photo_url)}::text
+      )`,
+      AbortSignal.timeout(PROFILE_TIMEOUT_MS)
+    );
     if (error) throw new Error(`刷新 Telegram 用户信息失败：${error.message}`, { cause: error });
     if (!data) throw new Error('刷新 Telegram 用户信息失败：用户不存在');
-    return data as UserProfile;
+    return data;
   }
 
   async read(userId: string): Promise<UserProfile | null> {
-    const { data, error } = await this.db
-      .from('users')
-      .select(PROFILE_COLUMNS)
-      .eq('id', userId)
-      .abortSignal(AbortSignal.timeout(PROFILE_TIMEOUT_MS))
-      .maybeSingle();
-    if (error) throw new Error(`查询用户资料失败：${error.message}`, { cause: error });
-    return (data as UserProfile | null) ?? null;
+    const rows = await queryRestShapedRows<UserProfile>(
+      Prisma.sql`select ${Prisma.raw(PROFILE_COLUMNS)}
+        from app_core.users where id = ${userId}::uuid limit 1`,
+      AbortSignal.timeout(PROFILE_TIMEOUT_MS)
+    ).catch((error: unknown) => {
+      throw new Error(`查询用户资料失败：${(error as Error).message}`, { cause: error });
+    });
+    return rows[0] ?? null;
   }
 
   /** 每轮对话准备阶段都要读：走直连，不受 Cloudflare 链路劣化影响（见 lib/db.ts）。 */

@@ -172,17 +172,17 @@ function registerModelCatalog(app: FastifyInstance, deps: ModelDeps) {
     const log = requestLogger(request.log, 'models');
     const dbUser = await getOrCreateDbUser(request.user);
     const characterId = query.data.character_id;
-    if (characterId && !(await canUseCharacter(dbUser.id, characterId))) {
-      return reply.status(404).send(fail('CHARACTER_NOT_FOUND', '角色不可用'));
-    }
-    const [snapshot, userSettings, entitlement, pricing, strategy, creator] = await Promise.all([
-      fetchModelCatalogSnapshot(),
-      settings.getOrCreate(dbUser.id, request.user),
-      vip.getStatus(dbUser.id, log),
-      getPricingConfig(),
-      readVipStrategy(),
-      getCharacterCreator(characterId ?? null),
-    ]);
+    const [canUse, snapshot, userSettings, entitlement, pricing, strategy, creator] =
+      await Promise.all([
+        characterId ? canUseCharacter(dbUser.id, characterId) : Promise.resolve(true),
+        fetchModelCatalogSnapshot(),
+        settings.getOrCreate(dbUser.id, request.user),
+        vip.getStatus(dbUser.id, log),
+        getPricingConfig(),
+        readVipStrategy(),
+        getCharacterCreator(characterId ?? null),
+      ]);
+    if (!canUse) return reply.status(404).send(fail('CHARACTER_NOT_FOUND', '角色不可用'));
     // 畅聊「仅限自创」只看是不是作者；自用折扣还要卡在大厅公开。
     const isOwnCard = creator?.ownerUserId === dbUser.id;
     const freeZone = await resolveCatalogFreeZone({
@@ -231,7 +231,7 @@ function registerModelCatalog(app: FastifyInstance, deps: ModelDeps) {
 
     if (userSettings.selected_model_id !== selectedModel.id) {
       try {
-        await settings.setSelectedModelId(dbUser.id, request.user, selectedModel.id);
+        await settings.correctSelectedModelId(dbUser.id, selectedModel.id);
         if (selection.vipFallback) {
           log.biz.info(
             {

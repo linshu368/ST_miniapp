@@ -9,9 +9,8 @@ import {
   resolvePublicCreatorCoverUrls,
 } from '../features/creator/covers.js';
 import { CharacterDraftSchema } from '@miniapp/shared';
-import { getDomainDb } from '../lib/supabase.js';
 import { CreatorCharacterIdSchema } from '@miniapp/shared';
-import { prisma } from '../lib/db.js';
+import { callDbFunction, prisma } from '../lib/db.js';
 import { config } from '../platform/config.js';
 import {
   LOBBY_FEATURED_POSITION_COUNT,
@@ -45,6 +44,67 @@ import { Prisma } from '@prisma/client';
 import { publicAuthorName, publicCreatorIdSql } from '../features/creator/public-author.js';
 
 const CHARACTER_STORAGE_BUCKET = process.env.CHARACTER_STORAGE_BUCKET || 'character-assets';
+const BASE_LIST_CACHE_TTL_MS = 8_000;
+
+interface DiscoverableCharacterRow {
+  id: string;
+  name: string;
+  description: string;
+  avatar_url: string;
+  tags: unknown;
+  creator: string;
+  created_at: Date;
+  listing: { last_listed_at: Date | null } | null;
+}
+
+const baseListCache = new Map<string, { expiresAt: number; rows: DiscoverableCharacterRow[] }>();
+const baseListInflight = new Map<string, Promise<DiscoverableCharacterRow[]>>();
+
+export function clearDiscoverableCharactersCache(): void {
+  baseListCache.clear();
+  baseListInflight.clear();
+}
+
+async function loadDiscoverableCharacters(
+  sort: 'recommended' | 'latest'
+): Promise<DiscoverableCharacterRow[]> {
+  const cached = baseListCache.get(sort);
+  if (cached && cached.expiresAt > Date.now()) return cached.rows;
+  const existing = baseListInflight.get(sort);
+  if (existing) return existing;
+
+  const task = prisma.character
+    .findMany({
+      where:
+        sort === 'recommended'
+          ? { ...discoverableCharacterWhere, is_test: false }
+          : discoverableCharacterWhere,
+      // 「最新」只看最后上架时间；「推荐」先取运营顺序，再在内存里做动态排序。
+      orderBy:
+        sort === 'latest'
+          ? [{ listing: { last_listed_at: 'desc' } }, { created_at: 'desc' }]
+          : [{ listing: { sort_order: 'asc' } }, { created_at: 'desc' }],
+      select: {
+        id: true,
+        name: true,
+        description: true,
+        avatar_url: true,
+        tags: true,
+        creator: true,
+        created_at: true,
+        listing: { select: { last_listed_at: true } },
+      },
+    })
+    .then((rows) => {
+      baseListCache.set(sort, { expiresAt: Date.now() + BASE_LIST_CACHE_TTL_MS, rows });
+      return rows;
+    })
+    .finally(() => {
+      if (baseListInflight.get(sort) === task) baseListInflight.delete(sort);
+    });
+  baseListInflight.set(sort, task);
+  return task;
+}
 
 export function resolveCharacterAvatarUrl(
   characterId: string,
@@ -189,27 +249,8 @@ function registerCharacterList(app: FastifyInstance): void {
       return reply.send(ok<GetCharactersData>({ characters: cards }));
     }
 
-    const characters = await prisma.character.findMany({
-      where:
-        sort === 'recommended'
-          ? { ...discoverableCharacterWhere, is_test: false }
-          : discoverableCharacterWhere,
-      // 「最新」只看最后上架时间；「推荐」先取运营顺序，再在内存里做动态排序。
-      orderBy:
-        sort === 'latest'
-          ? [{ listing: { last_listed_at: 'desc' } }, { created_at: 'desc' }]
-          : [{ listing: { sort_order: 'asc' } }, { created_at: 'desc' }],
-      select: {
-        id: true,
-        name: true,
-        description: true,
-        avatar_url: true,
-        tags: true,
-        creator: true,
-        created_at: true,
-        listing: { select: { last_listed_at: true } },
-      },
-    });
+    // 8s 短 TTL 单飞缓存底表，冷启动位洗牌仍按每次请求在内存中执行（<1ms），不钉死随机结果。
+    const characters = await loadDiscoverableCharacters(sort);
 
     const charactersWithListingTime = characters.map((c) => {
       const listedAt = c.listing?.last_listed_at ?? c.created_at;
@@ -319,14 +360,15 @@ function registerCharacterDetail(app: FastifyInstance): void {
         if (!viewerId) return reply.code(401).send(fail('UNAUTHORIZED', '请重新打开小程序'));
         if (!CreatorCharacterIdSchema.safeParse(sessionId).success)
           return reply.code(400).send(fail('BAD_REQUEST', '会话无效'));
-        const { data: snapshot, error } = await getDomainDb('app_core')
-          .rpc('read_session_character_version', {
-            p_character_id: id,
-            p_user_id: viewerId,
-            p_session_id: sessionId,
-            p_presentation: true,
-          })
-          .abortSignal(AbortSignal.timeout(5_000));
+        const { data: snapshot, error } = await callDbFunction<unknown>(
+          Prisma.sql`app_core.read_session_character_version(
+            p_character_id => ${id}::uuid,
+            p_user_id => ${viewerId}::uuid,
+            p_session_id => ${sessionId}::uuid,
+            p_presentation => true
+          )`,
+          AbortSignal.timeout(5_000)
+        );
         if (error?.code === 'P0404') return reply.code(404).send(fail('NOT_FOUND', '会话不可用'));
         if (error) throw error;
         if (snapshot) {

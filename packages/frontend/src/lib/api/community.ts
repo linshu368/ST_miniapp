@@ -16,7 +16,11 @@ export function useCommunityEntryQuery({ enabled = true }: { enabled?: boolean }
   const queryEnabled = enabled && communityFeature.enabled;
   const query = useQuery({
     queryKey: communityKeys.entry,
-    queryFn: () => apiClient<CommunityEntryData>('/api/community/entry'),
+    queryFn: ({ signal }) =>
+      apiClient<CommunityEntryData>('/api/community/entry', {
+        signal,
+        queuePriority: 'background',
+      }),
     enabled: queryEnabled,
     staleTime: 30_000,
     refetchInterval: (query) =>

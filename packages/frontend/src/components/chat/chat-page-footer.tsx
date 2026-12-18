@@ -178,6 +178,10 @@ const ChatPageFooter = memo(function ChatPageFooter({
     getChatReplyPresentation(message) === 'complete' &&
     message.turn_index > 0;
   const showLike = canLikeMessage(message);
+  const handleGenerateVoice = useCallback(
+    () => onGenerateVoice(message.id),
+    [onGenerateVoice, message.id]
+  );
   if (!showVoice && !showRegenerate && !canBranchFromMessage(message) && !showLike) return null;
   return (
     <div>
@@ -202,7 +206,7 @@ const ChatPageFooter = memo(function ChatPageFooter({
                 onLoad: voiceLoad,
                 playbackRate: voiceConfig?.config.playback_rate ?? 1,
                 submitting: voiceSubmitting,
-                onGenerate: () => onGenerateVoice(message.id),
+                onGenerate: handleGenerateVoice,
                 customHref: activeSessionId
                   ? customVoicePath(characterId, message.id, {
                       sessionId: activeSessionId,

@@ -5,6 +5,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { NovelFeedZone, NovelSummary } from '@miniapp/shared';
 
 import { useNovelFeedQuery } from '@/lib/api/novels';
+import { markCriticalSettled } from '@/lib/entry-phase';
+import { usePageReady } from '@/lib/perf/page-ready';
 import { useTelegramBackButton } from '@/lib/telegram';
 import { cn } from '@/lib/utils';
 import { NovelDetailSheet } from './novel-detail-sheet';
@@ -49,6 +51,11 @@ export function NovelLibrary() {
   const list = tag || q ? filtered : base;
   const first = base.data?.pages[0];
   const items = useMemo(() => list.data?.pages.flatMap((page) => page.items) ?? [], [list.data]);
+  const listReady = list.data !== undefined;
+  usePageReady('/novels', listReady, false, list.isError);
+  useEffect(() => {
+    if (listReady || list.isError) markCriticalSettled();
+  }, [listReady, list.isError]);
   useNovelScrollMemory(Boolean(list.data) && !list.isPlaceholderData);
   // 换标签 / 搜索词后（页面已按新筛选排好）：清空搜索回到页面顶部，其余回到列表开头（没翻过就不动）
   const lastFilter = useRef({ zone, q, tag });

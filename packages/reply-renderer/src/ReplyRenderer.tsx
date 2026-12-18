@@ -71,6 +71,42 @@ function getPersistentOpenStore(scopeKey: string): Map<string, boolean> {
   return created;
 }
 
+const artifactIds = new WeakMap<object, number>();
+let nextArtifactId = 0;
+
+function contentDigest(content: string): string {
+  // 轻量双 32-bit FNV-1a 摘要 + 长度，避免在 outcomeCache 中把整篇数 KB 正文直接当作 Map 键。
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < content.length; i += 1) {
+    const code = content.charCodeAt(i);
+    h1 ^= code;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= code + i;
+    h2 = Math.imul(h2, 0x01000193);
+  }
+  return `${content.length}:${(h1 >>> 0).toString(36)}:${(h2 >>> 0).toString(36)}`;
+}
+
+function buildOutcomeSignature(scopeKey: string, content: string, artifactKey: string): string {
+  return `${scopeKey}\0${contentDigest(content)}\0${artifactKey}`;
+}
+
+/** 供离屏复水路径同步检测是否已有编译产物缓存，命中时可跳过 IntersectionObserver 首帧占位直接挂载。 */
+export function hasCompiledReplyCache(input: {
+  content: string;
+  artifact: unknown;
+  messageKey: string;
+}): boolean {
+  if (input.artifact == null) return false;
+  const sig = buildOutcomeSignature(
+    input.messageKey,
+    input.content,
+    artifactSignature(input.artifact)
+  );
+  return outcomeCache.has(sig);
+}
+
 function initialPhase(signature: string, artifact: unknown): Phase {
   if (artifact == null) return { signature, kind: 'original', reason: 'NO_ARTIFACT' };
   const cached = readCachedOutcome(signature);
@@ -134,7 +170,10 @@ function ReplyRendererInner(props: ReplyRendererProps) {
   const autoKey = useId();
   const scopeKey = props.messageKey ?? autoKey;
   const artifactKey = useMemo(() => artifactSignature(props.artifact), [props.artifact]);
-  const signature = `${scopeKey}\0${props.content}\0${artifactKey}`;
+  const signature = useMemo(
+    () => buildOutcomeSignature(scopeKey, props.content, artifactKey),
+    [scopeKey, props.content, artifactKey]
+  );
   const openStore = useMemo(() => getPersistentOpenStore(scopeKey), [scopeKey]);
   const onChoiceRef = useRef(props.onChoice);
   onChoiceRef.current = props.onChoice;
@@ -250,9 +289,13 @@ function shell(
 
 function artifactSignature(artifact: unknown): string {
   if (artifact == null) return '';
-  try {
-    return JSON.stringify(artifact);
-  } catch {
-    return 'unserializable';
+  if (typeof artifact === 'object') {
+    let id = artifactIds.get(artifact);
+    if (id === undefined) {
+      id = ++nextArtifactId;
+      artifactIds.set(artifact, id);
+    }
+    return `ref:${id}`;
   }
+  return String(artifact);
 }
