@@ -5,9 +5,30 @@ import type { ChatMessage, GetConversationData } from '@miniapp/shared';
 import { fetchConversationPage } from '@/lib/api/conversations';
 
 const EMPTY_MESSAGES: ChatMessage[] = [];
-/** 超过 240 条且贴底空闲时按整轮边界温和裁剪回 200 条，兼顾 100-200 条顺滑浏览与超长会话内存封顶。 */
-export const CHAT_HISTORY_SOFT_TRIM_TRIGGER = 240;
-export const CHAT_HISTORY_SOFT_TRIM_TARGET = 200;
+/** 超过 160 条且贴底空闲时按整轮边界温和裁剪回 120 条，兼顾长会话顺滑回翻与移动端内存封顶。 */
+export const CHAT_HISTORY_SOFT_TRIM_TRIGGER = 160;
+export const CHAT_HISTORY_SOFT_TRIM_TARGET = 120;
+
+function isSameChatMessage(a: ChatMessage, b: ChatMessage): boolean {
+  return (
+    a === b ||
+    (a.id === b.id &&
+      a.revision === b.revision &&
+      a.turn_index === b.turn_index &&
+      a.role === b.role &&
+      a.content === b.content &&
+      a.status === b.status &&
+      a.deleted === b.deleted &&
+      a.edit_version === b.edit_version &&
+      a.liked === b.liked &&
+      a.reasoning === b.reasoning &&
+      a.finish_reason === b.finish_reason &&
+      a.error_code === b.error_code &&
+      a.postprocess_version === b.postprocess_version &&
+      a.credits_per_turn === b.credits_per_turn &&
+      a.request_id === b.request_id)
+  );
+}
 
 /** 从尾部按整轮保留至少 targetCount 条消息，绝不拆断同一轮的 user/assistant 配对。 */
 export function trimHistoryByTurnBoundary(
@@ -36,15 +57,26 @@ export function mergeChatHistory(...pages: ChatMessage[][]): ChatMessage[] {
     }
     for (const [turn, rows] of grouped) {
       const revision = Math.max(...rows.map((message) => message.revision));
-      const previousRevision = turns.get(turn)?.[0]?.revision ?? -1;
-      if (revision >= previousRevision)
+      const previousRows = turns.get(turn);
+      const previousRevision = previousRows?.[0]?.revision ?? -1;
+      if (revision >= previousRevision) {
+        const previousById = previousRows
+          ? new Map(previousRows.map((message) => [message.id, message]))
+          : null;
         turns.set(turn, [
           ...new Map(
             rows
               .filter((message) => message.revision === revision)
-              .map((message) => [message.id, message])
+              .map((message) => {
+                const existing = previousById?.get(message.id);
+                return [
+                  message.id,
+                  existing && isSameChatMessage(existing, message) ? existing : message,
+                ];
+              })
           ).values(),
         ]);
+      }
     }
   }
   return [...turns]

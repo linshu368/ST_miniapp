@@ -51,10 +51,15 @@ export function useChatMessageScroll({
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const stickToBottomRef = useRef(true);
+  const programmaticScrollRef = useRef(false);
   const [showLatestJump, setShowLatestJump] = useState(false);
   const [hasUnseenReply, setHasUnseenReply] = useState(false);
 
   const syncScrollPosition = useCallback(() => {
+    if (programmaticScrollRef.current) {
+      programmaticScrollRef.current = false;
+      return;
+    }
     const node = scrollRef.current;
     if (!node) return;
     const distanceToBottom = node.scrollHeight - node.scrollTop - node.clientHeight;
@@ -94,7 +99,11 @@ export function useChatMessageScroll({
     if (finished && !stickToBottomRef.current) setHasUnseenReply(true);
   }, [replyPending]);
 
-  const scheduleScrollToBottom = useScrollToBottomScheduler(scrollRef, stickToBottomRef);
+  const scheduleScrollToBottom = useScrollToBottomScheduler(
+    scrollRef,
+    stickToBottomRef,
+    programmaticScrollRef
+  );
 
   useEffect(() => {
     scheduleScrollToBottom();
@@ -117,6 +126,7 @@ export function useChatMessageScroll({
     handleEditingChange,
     scrollRef,
     contentRef,
+    stickToBottomRef,
     ...earlierPage,
     last,
     showLatestJump,
@@ -128,7 +138,8 @@ export function useChatMessageScroll({
 /** 合并流式更新与 ResizeObserver 的滚底调度到同一帧，减少重复同步 scrollHeight 读取。 */
 function useScrollToBottomScheduler(
   scrollRef: RefObject<HTMLDivElement>,
-  stickToBottomRef: MutableRefObject<boolean>
+  stickToBottomRef: MutableRefObject<boolean>,
+  programmaticScrollRef: MutableRefObject<boolean>
 ) {
   const scrollFrameRef = useRef<number | null>(null);
   const schedule = useCallback(() => {
@@ -137,9 +148,13 @@ function useScrollToBottomScheduler(
       scrollFrameRef.current = null;
       if (!stickToBottomRef.current) return;
       const node = scrollRef.current;
-      if (node) node.scrollTop = node.scrollHeight;
+      if (!node) return;
+      const targetTop = node.scrollHeight;
+      if (node.scrollTop === targetTop) return;
+      programmaticScrollRef.current = true;
+      node.scrollTop = targetTop;
     });
-  }, [scrollRef, stickToBottomRef]);
+  }, [scrollRef, stickToBottomRef, programmaticScrollRef]);
 
   useEffect(
     () => () => {

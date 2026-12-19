@@ -1,0 +1,169 @@
+{
+  "id": "chat-virtual-scroll-and-perf",
+  "name": "chat-virtual-scroll-and-perf",
+  "title": "长会话可见区虚拟滚动、前端卡顿根治与 listMessages 直连 Postgres",
+  "description": "面向 Telegram / Web / Android 三端多轮长对话与老会话续聊卡顿：引入 @tanstack/react-virtual 实现可见区域虚拟滚动并适配 ChatScrollRail / 上翻历史保位 / 流式贴底；消除 ReplyRenderer 每气泡重复基础 style 注入与 interactive 触发重编译；修复每轮 4 次 React.memo 全量击穿、thinkingState 与辅助缓存累积、ChatThinking 同步回流；并将后端 listMessages (list_chat_message_page) 从 supabase-js REST 迁移至直连 Postgres。",
+  "status": "in_progress",
+  "dev_type": "fullstack",
+  "scope": "frontend,reply-renderer,backend",
+  "package": "frontend",
+  "priority": "P0",
+  "creator": "cline",
+  "assignee": "cline",
+  "createdAt": "2026-12-19",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/frontend/package.json",
+    "packages/frontend/src/components/chat/use-chat-virtualizer.ts",
+    "packages/frontend/src/components/chat/chat-message-list.tsx",
+    "packages/frontend/src/components/chat/chat-scroll-rail.tsx",
+    "packages/frontend/src/components/chat/chat-scroll-rail-controller.ts",
+    "packages/frontend/src/components/chat/use-chat-message-scroll.ts",
+    "packages/frontend/src/components/chat/chat-message-bubble.tsx",
+    "packages/frontend/src/components/chat/chat-page-content.tsx",
+    "packages/frontend/src/components/chat/chat-page-footer.tsx",
+    "packages/frontend/src/components/chat/chat-thinking.tsx",
+    "packages/frontend/src/hooks/use-chat-history.ts",
+    "packages/frontend/src/hooks/use-chat-page-actions.ts",
+    "packages/frontend/src/hooks/use-conversation-turn.ts",
+    "packages/frontend/src/hooks/use-chat-page.ts",
+    "packages/reply-renderer/src/ReplyRenderer.tsx",
+    "packages/reply-renderer/src/compose.tsx",
+    "packages/reply-renderer/src/trusted-tree.tsx",
+    "packages/reply-renderer/src/types.ts",
+    "packages/reply-renderer/src/index.ts",
+    "packages/backend/src/infrastructure/repositories/conversation-history-reads.ts"
+  ],
+  "notes": "用户反馈（2026-12-19 00:26-00:29）昨天上线长对话优化后，老长会话玩小几十轮依然发卡、退出重进才缓和。经线上 Grafana Faro（7d01e7e4）与代码审计确认：Android send_message P95=120ms（峰值 297ms），GET /conversations/:id P95 Android 1354ms / iOS 1744ms，需升级为 @tanstack/react-virtual 可见区虚拟滚动并同步消除样式/memo/内存/REST 瓶颈。",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "仅在 frontend 聊天消息列表与 hooks、reply-renderer 内部样式与交互上下文、backend ConversationHistoryReads.listMessages 数据访问层做性能优化，不新增或改变业务模块划分、HTTP/SSE 路由或对外 shared 契约。"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/chat/:id"],
+      "apis": ["/api/v1/conversations/:id"],
+      "android": {
+        "page_p95_baseline_ms": 1815,
+        "page_p95_target_ms": 1400
+      },
+      "ios": {
+        "page_p95_baseline_ms": 2889,
+        "page_p95_target_ms": 2000
+      },
+      "api": {
+        "p95_baseline_ms": 1354,
+        "p95_target_ms": 600
+      },
+      "measurement": {
+        "source": "Grafana Cloud Loki (grafanacloud-logs, {service_name=\"st-miniapp\", kind=\"measurement\"}): st_page_navigation (context_route=/chat/:id, outcome=ready)、st_roleplay_action (context_action=send_message, outcome=feedback) 与 st_api_total (context_api_route=conversation_detail, GET, ok)",
+        "window": "2026-12-18 12:00 - 2026-12-19 12:00 CST (24h)；发布后观测连续 24-48h 同口径对比",
+        "post_release_check": "核对 /chat/:id st_page_navigation P95（Android 1815ms→<=1400ms、iOS 2889ms→<=2000ms）、st_roleplay_action send_message P95（Android 120ms→<=60ms、消除 150-300ms 尖峰）与 GET conversation_detail st_api_total P95（Android 1354ms / iOS 1744ms→<=600ms），并验证 100+ 轮老会话上翻历史与连续对话流畅度。"
+      },
+      "notes": "24h 生产实测基线（2026-12-18 12:00 - 12-19 12:00 CST，版本 7d01e7e4）：st_page_navigation /chat/:id P95 Android=1815ms、iOS=2889ms、Desktop=1431ms；send_message P95 Android=120ms（峰值 297ms）、iOS=57ms；GET conversation_detail st_api_total P95 Android=1354ms、iOS=1744ms、Desktop=1105ms。Web/Android 独立壳尚无独立生产样本，不补零或推测。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "packages/frontend /chat/:id 可见区虚拟滚动、memo 稳定、思考态有界化与软裁剪",
+        "packages/reply-renderer 共享基础样式与 interactive Context 解耦",
+        "packages/backend ConversationHistoryReads.listMessages 迁至直连 Postgres（queryRestShapedRows 调用 experience.list_chat_message_page）"
+      ],
+      "integration_points": [
+        "后端复用 conversation-detail-diagnostics.ts（page 阶段耗时、attempts 计数与失败日志）及 lib/db.ts 的 Prisma 观测拦截器，不新增高频重复日志",
+        "前端复用既有 Grafana Faro st_page_navigation / st_roleplay_action / st_api_total 埋点与 ReplyRenderer.onFallback，不在滚动与虚拟化热路径打日志"
+      ],
+      "events": [
+        {
+          "event": "conversation.detail.loaded",
+          "operation": "conversation.detail",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": [
+            "read_purpose",
+            "has_before_turn",
+            "message_count",
+            "attempts",
+            "duration_ms",
+            "request_id",
+            "trace_id"
+          ]
+        },
+        {
+          "event": "conversation.detail.failed",
+          "operation": "conversation.detail",
+          "levels": ["warn", "error"],
+          "outcomes": ["failed", "interrupted"],
+          "fields": [
+            "read_purpose",
+            "error_code",
+            "disconnected",
+            "duration_ms",
+            "request_id",
+            "trace_id"
+          ]
+        },
+        {
+          "event": "st_roleplay_action",
+          "operation": "chat.send_message",
+          "levels": ["info"],
+          "outcomes": ["succeeded", "interrupted"],
+          "fields": ["duration_ms", "context_action", "context_os", "context_surface"]
+        }
+      ],
+      "failure_paths": [
+        "直连 list_chat_message_page 抛出数据库业务 SQLSTATE（如 P0002 会话不存在、22023 非法参数）时经 toDbFunctionError 保留 code/message，不重试并按既有 conversation-errors 映射",
+        "直连遭遇可重试瞬时传输错误（ECONNRESET/EPIPE/连接超时）时由 readConversationPage 执行最多 1 次有界退避重试；AbortError 或总预算 8s 耗尽立即中止",
+        "前端虚拟滚动在 JSDOM/无高度环境或 ResizeObserver 不可用时安全降级展示末尾可见切片，流式/编辑/语音播放行永不被卸载"
+      ],
+      "correlation": "后端 GET /api/v1/conversations/:id 保持既有 Fastify request_id / trace_id 与 detailDiagnostics 阶段打点；前端复用既有 Faro route/surface 维度。",
+      "redaction": "严禁在日志或遥测中记录消息正文、用户草稿、reasoning、token 或 initData；listMessages 直连 SQL 参数不拼入明文错误日志。",
+      "alerting": "沿用既有前端性能与后端 HTTP 5xx/耗时看板，不新增告警规则。",
+      "verification": [
+        "运行 pnpm lint:raw-sql、pnpm lint:complexity、pnpm --filter @miniapp/reply-renderer test",
+        "运行 pnpm --filter @miniapp/frontend typecheck、test、lint、build、build:web、build:android",
+        "运行 pnpm --filter @miniapp/backend typecheck、test"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled",
+        "android": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": ["/chat/:id"],
+      "affected_features": [
+        "chat.message_list",
+        "chat.scroll_rail",
+        "chat.reply_renderer",
+        "chat.history_window",
+        "api.conversation_detail"
+      ],
+      "identity_constraints": "无新增身份约束；Telegram MiniApp、Web（含游客试聊与已登录用户）与 Android（Capacitor 壳）共享同一套虚拟滚动聊天列表与直连详情接口。",
+      "notes": "已于 2026-12-19 与用户明确确认：采用 @tanstack/react-virtual 可见区虚拟滚动 + 样式/memo/内存根治 + 后端 listMessages 直连 Postgres，三端共有（shared_all）。"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "已于 2026-12-19 与用户明确确认：本次纯属长会话性能优化与数据库访问直连优化，不改变玩家可见玩法、交互入口或规则说明，无需更新 AI玩法助手手册。"
+    }
+  }
+}

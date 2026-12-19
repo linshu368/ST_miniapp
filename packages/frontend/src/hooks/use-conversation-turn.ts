@@ -52,6 +52,8 @@ import { getMetricDimensions } from '@/lib/perf/env-tags';
 import {
   appendMessageThinking,
   clearMessageThinking,
+  collectPersistedReasoning,
+  mergeSessionThinking,
   messageThinkingKey,
   updateSessionThinking,
   type MessageThinkingMap,
@@ -161,18 +163,14 @@ export function useConversationTurn({
     sessionId: string | null;
     messages: MessageThinkingMap;
   }>({ sessionId, messages: {} });
-  const thinkingByMessage = useMemo(() => {
-    const recovered: Record<string, string> = {};
-    for (const message of persistedMessages) {
-      if (message.reasoning) recovered[messageThinkingKey(message)] = message.reasoning;
-    }
-    if (thinkingState.sessionId === sessionId) {
-      for (const [key, text] of Object.entries(thinkingState.messages)) {
-        if (text.length > (recovered[key]?.length ?? 0)) recovered[key] = text;
-      }
-    }
-    return recovered;
-  }, [persistedMessages, thinkingState, sessionId]);
+  const persistedReasoning = useMemo(
+    () => collectPersistedReasoning(persistedMessages),
+    [persistedMessages]
+  );
+  const thinkingByMessage = useMemo(
+    () => mergeSessionThinking(persistedReasoning, thinkingState, sessionId),
+    [persistedReasoning, thinkingState, sessionId]
+  );
   const [replyStalled, setReplyStalled] = useState(false);
   const [streamError, setStreamError] = useState<string | null>(null);
   /** 畅聊模型今天用满、这一轮自动换了模型：挂在这条回复下的轻提示 */
