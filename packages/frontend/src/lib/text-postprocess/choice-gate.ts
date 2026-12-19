@@ -21,6 +21,8 @@ export interface ChoiceLockState {
   consumed: readonly string[];
 }
 
+const MAX_CONSUMED_CHOICE_KEYS = 64;
+
 export function emptyChoiceLock(): ChoiceLockState {
   return { held: null, consumed: [] };
 }
@@ -90,6 +92,9 @@ export function tryAdoptChoice(
     return { state, text: null };
   }
   const key = choiceKey(input.message);
+  const consumed = state.consumed.includes(key)
+    ? state.consumed
+    : [...state.consumed, key].slice(-MAX_CONSUMED_CHOICE_KEYS);
   return {
     text,
     state: {
@@ -99,7 +104,7 @@ export function tryAdoptChoice(
         phase: 'armed',
         baselineUpdatedAt: input.baselineUpdatedAt,
       },
-      consumed: state.consumed.includes(key) ? state.consumed : [...state.consumed, key],
+      consumed,
     },
   };
 }

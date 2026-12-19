@@ -41,7 +41,10 @@ export const prisma: ObservedPrismaClient = new Proxy({} as ObservedPrismaClient
  * 为什么不走 supabase-js：*.supabase.co 在 Cloudflare 后面，Railway 新加坡到 Cloudflare 的链路
  * 劣化时每次往返多约 0.3s；Prisma 连的 Supavisor 不经过 Cloudflare，同一时段不受影响。
  * query 里的表必须写全限定名（schema.table）。Prisma 查询不能取消，signal 到点只是调用方不再等。
- * 用 CTE 而不是子查询包裹：insert/update ... returning 只能放在 WITH 里，放进 from (...) 会报 42601。
+ * 用 CTE 而不是子查询包裹：insert/update/delete ... returning 只能放在顶层 WITH 里，放进 from (...) 会报 42601。
+ * 语法边界（由 `pnpm lint:raw-sql` 静态门禁守护）：
+ * - 允许：SELECT、只读嵌套 WITH ... SELECT、顶层 INSERT/UPDATE/DELETE ... RETURNING；
+ * - 禁止：末尾分号 `;`、无 RETURNING 的写语句（改用 prisma.$executeRaw）、嵌套 WITH 内含写语句（PostgreSQL 报 0A000）。
  */
 export async function queryRestShapedRows<T>(query: Prisma.Sql, signal: AbortSignal): Promise<T[]> {
   const rows = await untilAborted(

@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { resolveTrustedTree, type TextPostprocessChoice } from '@miniapp/shared';
 
+import { useReplyInteractive } from './interactive-context';
 import type { ReplyChoicePayload } from './types';
 
 type ResolvedNode = ReturnType<typeof resolveTrustedTree>[number];
@@ -64,31 +65,52 @@ function renderResolved(node: ResolvedNode, path: string, context: TreeContext):
   }
   if (node.tag === 'button' && node.action?.type === 'send-message') {
     const choice = context.choices[countButtonsBefore(context.nodes, path)];
-    const disabled = !context.interactive || !choice?.sendable;
     return createElement(
-      'button',
+      TrustedChoiceButton,
       {
-        ...attributesOf(node),
         key: path,
-        type: 'button',
-        disabled,
-        style: CHOICE_STYLE,
-        onClick: (event: MouseEvent<HTMLButtonElement>) => {
-          event.preventDefault();
-          event.stopPropagation();
-          if (disabled || !choice) return;
-          context.onChoice?.({
-            text: choice.text,
-            ruleId: context.ruleId,
-            start: context.start,
-            end: context.end,
-          });
-        },
+        node,
+        choice,
+        context,
       },
       children
     );
   }
   return createElement(node.tag, { ...attributesOf(node), key: path }, children);
+}
+
+function TrustedChoiceButton(input: {
+  node: ResolvedElement;
+  choice: TextPostprocessChoice | undefined;
+  context: TreeContext;
+  children?: ReactNode;
+}) {
+  const { interactive, onChoice } = useReplyInteractive(
+    input.context.interactive,
+    input.context.onChoice
+  );
+  const disabled = !interactive || !input.choice?.sendable;
+  return createElement(
+    'button',
+    {
+      ...attributesOf(input.node),
+      type: 'button',
+      disabled,
+      style: CHOICE_STYLE,
+      onClick: (event: MouseEvent<HTMLButtonElement>) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (disabled || !input.choice) return;
+        onChoice?.({
+          text: input.choice.text,
+          ruleId: input.context.ruleId,
+          start: input.context.start,
+          end: input.context.end,
+        });
+      },
+    },
+    input.children
+  );
 }
 
 function TrustedDetails(input: { node: ResolvedElement; path: string; context: TreeContext }) {
