@@ -139,6 +139,10 @@ jobs:
 
       - name: Check backend logging boundaries
         run: pnpm lint:backend-logging
+      - name: Check backend direct raw SQL boundaries
+        run: pnpm lint:raw-sql
+      - name: Test backend raw SQL guard
+        run: node --test scripts/check-raw-sql-guard.test.mjs
       - name: Validate log alert rules
         run: pnpm --filter @miniapp/backend logging:validate
       - name: Test backend logging guard

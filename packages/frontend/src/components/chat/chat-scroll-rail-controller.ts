@@ -38,6 +38,11 @@ export interface RailHost {
   haptic: () => void;
   /** 进度条出现/收起：TG 里拖动期间要让出竖向下滑手势 */
   onVisible: (visible: boolean) => void;
+  /** 虚拟滚动模式下的轮次偏移与跳转能力；提供时跳过 querySelectorAll('[data-chat-turn]')。 */
+  virtualTurns?: {
+    getMetrics: () => { turns: number[]; tops: number[] };
+    jumpToTurn: (turnIndex: number) => void;
+  };
 }
 
 export interface RailController {
@@ -79,7 +84,7 @@ interface Rail {
   pendingEarlier: number | null;
 }
 
-const loaded = (r: Rail) => r.anchors.length;
+const loaded = (r: Rail) => r.turns.length;
 /** 轮数太少不值得出现；但还有更早没加载时照样出现，好从「更早」往前翻。 */
 const worthShowing = (r: Rail) => loaded(r) >= MIN_TURNS || (loaded(r) > 0 && r.host.hasMore());
 
@@ -98,6 +103,15 @@ function layoutSlots(r: Rail) {
 }
 
 function measure(r: Rail) {
+  if (r.host.virtualTurns) {
+    const { turns, tops } = r.host.virtualTurns.getMetrics();
+    r.anchors = [];
+    r.turns = turns;
+    r.tops = tops;
+    r.dirty = false;
+    layoutSlots(r);
+    return;
+  }
   const { scroller, content } = r.host;
   r.anchors = Array.from(content.querySelectorAll<HTMLElement>('[data-chat-turn]'));
   const base = scroller.getBoundingClientRect().top - scroller.scrollTop;
@@ -108,7 +122,7 @@ function measure(r: Rail) {
 }
 
 function ensureMeasured(r: Rail) {
-  if (r.dirty || (r.anchors[0] && !r.anchors[0].isConnected)) measure(r);
+  if (r.dirty || (!r.host.virtualTurns && r.anchors[0] && !r.anchors[0].isConnected)) measure(r);
 }
 
 function currentLocal(r: Rail): number {
@@ -169,23 +183,42 @@ function sync(r: Rail) {
   show(r);
 }
 
+function flashUserBubble(bubble: HTMLElement) {
+  bubble.classList.remove('chat-turn-flash');
+  void bubble.offsetWidth;
+  bubble.classList.add('chat-turn-flash');
+  window.setTimeout(() => bubble.classList.remove('chat-turn-flash'), FLASH_MS);
+}
+
 /** 这一轮的范围是锚点之后、下一个锚点之前；开场那轮没有用户气泡，不描边。 */
 function flash(r: Rail, k: number) {
   if (r.reduceMotion) return;
+  if (r.host.virtualTurns) {
+    const turn = r.turns[k];
+    if (turn === undefined || turn <= 0) return;
+    window.requestAnimationFrame(() => {
+      const anchor = r.host.content.querySelector<HTMLElement>(`[data-chat-turn="${turn}"]`);
+      const bubble =
+        anchor?.parentElement?.querySelector<HTMLElement>('[data-user-text]')?.parentElement;
+      if (bubble) flashUserBubble(bubble);
+    });
+    return;
+  }
   for (let node = r.anchors[k]?.nextElementSibling; node; node = node.nextElementSibling) {
     if (node instanceof HTMLElement && node.dataset.chatTurn !== undefined) return;
     const bubble = node.querySelector('[data-user-text]')?.parentElement;
     if (!bubble) continue;
-    bubble.classList.remove('chat-turn-flash');
-    void bubble.offsetWidth;
-    bubble.classList.add('chat-turn-flash');
-    window.setTimeout(() => bubble.classList.remove('chat-turn-flash'), FLASH_MS);
+    flashUserBubble(bubble);
     return;
   }
 }
 
 function jumpTo(r: Rail, k: number) {
-  r.host.scroller.scrollTop = Math.max(0, r.tops[k]! - 8);
+  if (r.host.virtualTurns && r.turns[k] !== undefined) {
+    r.host.virtualTurns.jumpToTurn(r.turns[k]!);
+  } else {
+    r.host.scroller.scrollTop = Math.max(0, r.tops[k]! - 8);
+  }
   flash(r, k);
   settle(r, k);
 }

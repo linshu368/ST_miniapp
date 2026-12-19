@@ -21,5 +21,7 @@ export interface ReplyRendererProps {
   messageKey?: string;
   /** 仅影响首次挂载时指定规则内 details 的初始展开状态。 */
   detailsDefaultOpen?: Readonly<Record<string, boolean>>;
+  /** 外层列表已挂载单实例 ReplySharedStyles 时为 true，跳过每气泡重复的基础 <style> 注入。 */
+  sharedBaseCss?: boolean;
   className?: string;
 }

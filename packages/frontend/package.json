@@ -24,6 +24,7 @@
     "@sentry/nextjs": "^10.69.0",
     "@sentry/react": "10.69.0",
     "@tanstack/react-query": "^5.99.2",
+    "@tanstack/react-virtual": "^3.15.4",
     "@telegram-apps/sdk-react": "^3.3.9",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

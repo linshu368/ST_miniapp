@@ -1,4 +1,4 @@
 'use client';
 
-export { hasCompiledReplyCache, ReplyRenderer } from './ReplyRenderer';
+export { hasCompiledReplyCache, ReplyRenderer, ReplySharedStyles } from './ReplyRenderer';
 export type { ReplyChoicePayload, ReplyRendererProps } from './types';

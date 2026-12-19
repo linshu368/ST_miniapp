@@ -29,6 +29,31 @@ export function clearMessageThinking(
   return Object.fromEntries(Object.entries(messages).filter(([existing]) => existing !== key));
 }
 
+export function collectPersistedReasoning(
+  messages: readonly ChatMessage[]
+): Record<string, string> {
+  const recovered: Record<string, string> = {};
+  for (const message of messages) {
+    if (message.reasoning) recovered[messageThinkingKey(message)] = message.reasoning;
+  }
+  return recovered;
+}
+
+export function mergeSessionThinking(
+  persisted: Record<string, string>,
+  thinkingState: { sessionId: string | null; messages: MessageThinkingMap },
+  sessionId: string | null
+): Record<string, string> {
+  if (thinkingState.sessionId !== sessionId) return persisted;
+  const liveEntries = Object.entries(thinkingState.messages);
+  if (liveEntries.length === 0) return persisted;
+  const merged: Record<string, string> = { ...persisted };
+  for (const [key, text] of liveEntries) {
+    if (text.length > (merged[key]?.length ?? 0)) merged[key] = text;
+  }
+  return merged;
+}
+
 /** 当前页只保留一个会话的思考文本：换了会话就从空开始 */
 export function updateSessionThinking(
   current: { sessionId: string | null; messages: MessageThinkingMap },

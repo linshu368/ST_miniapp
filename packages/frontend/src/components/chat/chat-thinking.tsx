@@ -58,8 +58,12 @@ export function ChatThinking({
   const scrollRef = useRef<HTMLDivElement>(null);
   const followRef = useRef(true);
   useEffect(() => {
-    const node = scrollRef.current;
-    if (open && node && followRef.current) node.scrollTop = node.scrollHeight;
+    if (!open || !followRef.current) return;
+    const frame = window.requestAnimationFrame(() => {
+      const node = scrollRef.current;
+      if (node && followRef.current) node.scrollTop = node.scrollHeight;
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, [open, text.length]);
 
   return (
