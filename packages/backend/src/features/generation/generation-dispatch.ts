@@ -371,10 +371,13 @@ function dispatchPreferences(
     const providers =
       request.model.firstTokenPolicy?.fallbackProviders ??
       resolveFallbackProviders({ fallback_model_id: model.providerModelId });
-    preferences = fallbackProviderPreferences(
-      preferences,
-      racesSameModel && role === 'fallback' && providers ? [providers[1], providers[0]] : providers
-    );
+    // 兜底型号没配专用优先供应商（目录 fallback_provider_routes 里没有它）：按「模型供应商路由」里
+    // 这个模型自己的规则发，和它作首发时一模一样——不加 sort、不反转顺序，也不改同型号首发的请求。
+    if (providers)
+      preferences = fallbackProviderPreferences(
+        preferences,
+        racesSameModel && role === 'fallback' ? [providers[1], providers[0]] : providers
+      );
   }
   return preferences;
 }

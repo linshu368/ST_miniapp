@@ -310,6 +310,24 @@ describe('说明的填空模板与说明校验一致', () => {
     );
   });
 
+  it('涨跌规则：计数写一个方向即可、认带符号的数，进度条和星级仍要两个方向', () => {
+    const directionIssue = (style: StatusBarStyle, desc: string) =>
+      checkStatusBarTemplate({
+        version: 1,
+        note: '',
+        sections: [
+          { id: 's', title: '', repeat: null, items: [{ ...sampleItem(style), desc, init: '' }] },
+        ],
+      }).some((issue) => issue.code === 'DESC_NO_DIRECTION');
+    expect(directionIssue('number', '你们单独相处的累积次数，每次独处加1。')).toBe(false);
+    expect(directionIssue('number', '储备次数，每完成一个条件+1，兑换异能时用掉。')).toBe(false);
+    expect(directionIssue('number', '后宫里的女性人数，以剧情为准。')).toBe(true);
+    expect(directionIssue('percent', '功法参悟进度，每完成一个前置条件+10到+25。')).toBe(true);
+    expect(directionIssue('percent', '功法参悟进度，完成条件+10，走火入魔-20。')).toBe(false);
+    expect(directionIssue('bar', '她对你的依赖，维护她时涨，每轮最多变3-5。')).toBe(true);
+    expect(directionIssue('stars', '体质强度，服用天材地宝加1星，满星近乎不灭。')).toBe(true);
+  });
+
   it('开局值写法对不上样式要提示', () => {
     const item = { ...sampleItem('bar'), init: '30/100' };
     const template: StatusBarTemplate = {
