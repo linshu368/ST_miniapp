@@ -263,19 +263,106 @@ test('@chat @chat-like 历史回复可点赞，分支与重新生成各自独立
   expect(detail.messages.find((m) => m.id === branch.messages.at(-1)?.id)?.liked).toBe(true);
 });
 
+async function scrollChatTo(page: Page, top: number) {
+  const scroller = page.locator('div.chat-scroll-area');
+  await scroller.evaluate(async (node, targetTop) => {
+    node.scrollTop = targetTop;
+    node.dispatchEvent(new Event('scroll'));
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+    );
+  }, top);
+}
+
+async function scrollChatToBottom(page: Page) {
+  const scroller = page.locator('div.chat-scroll-area');
+  await scroller.evaluate(async (node) => {
+    node.scrollTop = Math.max(0, node.scrollHeight - node.clientHeight);
+    node.dispatchEvent(new Event('scroll'));
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+    );
+  });
+}
+
+/** 在虚拟滚动列表中定位指定轮次的操作按钮：若尚未加载则翻到顶部点「查看更早的消息」，已加载则步进滚入视口。 */
 async function loadBranchTurn(page: Page, turn: number) {
   const button = page.getByRole('button', { name: `第${turn}轮角色回复操作`, exact: true });
-  for (let count = 0; count < 9; count += 1) {
+  const loadMore = page.getByRole('button', { name: '查看更早的消息', exact: true });
+  const scroller = page.locator('div.chat-scroll-area');
+
+  for (let count = 0; count < 10; count += 1) {
     if (await button.count()) return button;
+    await scrollChatTo(page, 0);
+    if (await button.count()) return button;
+
+    const earliestMounted = await scroller.evaluate((node) => {
+      const turns = Array.from(node.querySelectorAll<HTMLElement>('[data-chat-turn]'))
+        .map((el) => Number(el.dataset.chatTurn))
+        .filter((value) => Number.isFinite(value) && value > 0);
+      return turns.length > 0 ? Math.min(...turns) : Number.POSITIVE_INFINITY;
+    });
+
+    const hasMoreButton = (await loadMore.count()) > 0;
+    if (earliestMounted <= turn || !hasMoreButton) {
+      const metrics = await scroller.evaluate((node) => ({
+        max: Math.max(0, node.scrollHeight - node.clientHeight),
+        step: Math.max(180, Math.floor(node.clientHeight * 0.55)),
+      }));
+      for (let pos = 0; pos <= metrics.max + metrics.step; pos += metrics.step) {
+        await scrollChatTo(page, Math.min(pos, metrics.max));
+        if (await button.count()) return button;
+        if (pos >= metrics.max) break;
+      }
+      if (!hasMoreButton) break;
+    }
+
     const loaded = page.waitForResponse(
       (response) =>
         response.url().includes('before_turn_index=') && response.request().method() === 'GET'
     );
-    await page.getByRole('button', { name: '查看更早的消息', exact: true }).click();
+    await loadMore.click();
     await loaded;
     await expect(page.getByRole('button', { name: '加载中', exact: true })).toHaveCount(0);
   }
   throw new Error(`第 ${turn} 轮没有加载出来`);
+}
+
+/** 从顶部步进扫到底部，收集虚拟滚动过程中经过的全部轮次编号（去重保序），同时核对单帧挂载行数有界。 */
+async function sweepLoadedTurns(page: Page) {
+  const scroller = page.locator('div.chat-scroll-area');
+  await scrollChatTo(page, 0);
+  const seen = new Set<number>();
+  let maxMountedRows = 0;
+  let pos = 0;
+
+  for (let guard = 0; guard < 180; guard += 1) {
+    const sample = await scroller.evaluate((node) => {
+      const mountedRows = node.querySelectorAll('[data-index]').length;
+      const buttons = Array.from(
+        node.querySelectorAll<HTMLElement>('button[aria-label$="轮角色回复操作"]')
+      );
+      const turns = buttons
+        .map((el) => Number(el.getAttribute('aria-label')?.match(/^第(\d+)轮/)?.[1]))
+        .filter((value) => Number.isFinite(value));
+      return {
+        mountedRows,
+        turns,
+        maxScroll: Math.max(0, node.scrollHeight - node.clientHeight),
+        step: Math.max(200, Math.floor(node.clientHeight * 0.6)),
+      };
+    });
+    maxMountedRows = Math.max(maxMountedRows, sample.mountedRows);
+    for (const turn of sample.turns) seen.add(turn);
+    if (pos >= sample.maxScroll) break;
+    pos = Math.min(sample.maxScroll, pos + sample.step);
+    await scrollChatTo(page, pos);
+  }
+
+  return {
+    turns: [...seen].sort((a, b) => a - b),
+    maxMountedRows,
+  };
 }
 
 test('@chat @chat-history 旧WebView连续翻完200轮，完整记录与草稿保留', async ({
@@ -289,17 +376,139 @@ test('@chat @chat-history 旧WebView连续翻完200轮，完整记录与草稿�
   await page.goto(chatPath);
   await expect(
     page.getByRole('button', { name: '第200轮角色回复操作', exact: true })
-  ).toBeAttached();
+  ).toBeInViewport();
   await page.getByRole('textbox', { name: '输入消息' }).fill('翻页时保留的草稿');
   await loadBranchTurn(page, 1);
   await expect(page.getByRole('button', { name: '查看更早的消息', exact: true })).toHaveCount(0);
-  const turns = await page
-    .getByRole('button', { name: /^第\d+轮角色回复操作$/ })
-    .evaluateAll((buttons) =>
-      buttons.map((button) => Number(button.getAttribute('aria-label')?.match(/第(\d+)轮/)?.[1]))
-    );
+  await expect(page.locator('style[data-reply-shared-base]')).toHaveCount(1);
+  const { turns, maxMountedRows } = await sweepLoadedTurns(page);
   expect(turns).toEqual(Array.from({ length: 200 }, (_, index) => index + 1));
+  expect(maxMountedRows, '200轮长会话下虚拟列表单帧挂载行数应保持有界').toBeLessThanOrEqual(24);
   await expect(page.getByRole('textbox', { name: '输入消息' })).toHaveValue('翻页时保留的草稿');
+  await expectMobileLayout(page);
+});
+
+test('@chat @chat-virtual @layout 长会话虚拟滚动：DOM有界、共享样式、上翻锚定、进度条跳轮、切字号重测与编辑钉住', async ({
+  page,
+  preview,
+}) => {
+  await preview.scenario('chat-branch');
+  await page.goto(chatPath);
+  const scroller = page.locator('div.chat-scroll-area');
+  const latestButton = page.getByRole('button', { name: '第200轮角色回复操作', exact: true });
+  await expect(latestButton).toBeInViewport();
+  await expect(page.getByRole('button', { name: '回到最新', exact: true })).toHaveCount(0);
+
+  // 1. 首屏贴底且 DOM 行数与共享样式有界（不逐气泡重复注入基础 <style>）。
+  const initialStats = await page.evaluate(() => ({
+    scrollTop: document.querySelector('div.chat-scroll-area')?.scrollTop ?? 0,
+    mountedRows: document.querySelectorAll('div.chat-scroll-area [data-index]').length,
+    sharedStyles: document.querySelectorAll('style[data-reply-shared-base]').length,
+    bubbleStyles: document.querySelectorAll('div.chat-scroll-area style').length,
+  }));
+  expect(initialStats.scrollTop).toBeGreaterThan(0);
+  expect(initialStats.mountedRows).toBeGreaterThan(0);
+  expect(initialStats.mountedRows).toBeLessThan(20);
+  expect(initialStats.sharedStyles).toBe(1);
+  expect(initialStats.bubbleStyles).toBe(0);
+
+  // 2. 上翻加载两页历史（共 75 轮 = 150 条消息）：保持阅读锚点不跳回顶部，挂载行数仍严格有界。
+  const loadMore = page.getByRole('button', { name: '查看更早的消息', exact: true });
+  for (let step = 0; step < 2; step += 1) {
+    await scrollChatTo(page, 0);
+    const loaded = page.waitForResponse(
+      (response) =>
+        response.url().includes('before_turn_index=') && response.request().method() === 'GET'
+    );
+    await loadMore.click();
+    await loaded;
+    await expect(page.getByRole('button', { name: '加载中', exact: true })).toHaveCount(0);
+    const afterLoad = await scroller.evaluate((node) => ({
+      scrollTop: node.scrollTop,
+      mountedRows: node.querySelectorAll('[data-index]').length,
+    }));
+    expect(afterLoad.scrollTop, '上翻加载历史后应保留原阅读锚点而非归零').toBeGreaterThan(200);
+    expect(afterLoad.mountedRows, '加载 150 条历史后挂载行数仍应有界').toBeLessThan(25);
+  }
+
+  // 3. 左侧进度条（ChatScrollRail）在虚拟滚动下无全表 DOM 查询正常拖选并跳轮。
+  const beforeRailScroll = await scroller.evaluate((node) => node.scrollTop);
+  await scrollChatTo(page, Math.max(300, beforeRailScroll - 320));
+  const railHit = page.locator('.chat-rail-hit');
+  await expect(page.locator('.chat-rail')).toHaveClass(/\bon\b/);
+  const hitBox = (await railHit.boundingBox())!;
+  const pressX = hitBox.x + Math.min(12, hitBox.width / 2);
+  const startY = hitBox.y + hitBox.height * 0.65;
+  const targetY = hitBox.y + hitBox.height * 0.35;
+  await page.mouse.move(pressX, startY);
+  await page.mouse.down();
+  await page.mouse.move(pressX, targetY, { steps: 4 });
+  const peek = page.locator('.chat-rail-peek');
+  await expect(peek).toHaveClass(/\bon\b/);
+  const targetTurnText = (await peek.textContent()) ?? '';
+  const targetTurn = Number(targetTurnText.match(/第\s*(\d+)\s*轮/)?.[1]);
+  expect(targetTurn).toBeGreaterThan(0);
+  await page.mouse.up();
+  await expect
+    .poll(() =>
+      scroller.evaluate((node, expectedTurn) => {
+        const anchor = node.querySelector<HTMLElement>(`[data-chat-turn="${expectedTurn}"]`);
+        return Boolean(anchor);
+      }, targetTurn)
+    )
+    .toBe(true);
+
+  // 4. 切换正文字号后虚拟列表重测高度，可见行间无重叠且无横向溢出。
+  await page.getByRole('button', { name: '工具箱', exact: true }).click();
+  await page.getByRole('button', { name: '界面设置', exact: true }).click();
+  await page.getByRole('button', { name: '大一档' }).click();
+  await page.getByRole('button', { name: '大一档' }).click();
+  await expect(page.locator('[data-chat-surface]')).toHaveCSS('--reply-scale', '1.25');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('heading', { name: '工具箱', exact: true })).toHaveCount(0);
+  await expectMobileLayout(page);
+  await expect
+    .poll(() =>
+      scroller.evaluate((node) => {
+        const rows = Array.from(node.querySelectorAll<HTMLElement>('[data-index]'))
+          .map((el) => ({
+            index: Number(el.dataset.index),
+            rect: el.getBoundingClientRect(),
+          }))
+          .sort((a, b) => a.index - b.index);
+        for (let i = 1; i < rows.length; i += 1) {
+          if (rows[i]!.index !== rows[i - 1]!.index + 1) continue;
+          if (rows[i]!.rect.top < rows[i - 1]!.rect.bottom - 2) return false;
+        }
+        return rows.length > 0;
+      })
+    )
+    .toBe(true);
+  await preview.screenshot('长会话虚拟滚动-大字号无重叠', { fullPage: false });
+
+  // 5. 回到最新并开启就地编辑：滚到顶部时编辑态行被钉住不卸载，草稿保留。
+  await page.getByRole('button', { name: '回到最新', exact: true }).click();
+  await expect(latestButton).toBeInViewport();
+  await page.getByRole('button', { name: '编辑第200轮角色正文', exact: true }).click();
+  const inlineEditor = page.getByRole('textbox', { name: '编辑角色回复' });
+  await inlineEditor.fill('滚离视口也要保留的编辑草稿');
+  await scrollChatTo(page, 0);
+  await expect(inlineEditor).toBeAttached();
+  await expect(inlineEditor).toHaveValue('滚离视口也要保留的编辑草稿');
+  await scrollChatToBottom(page);
+  await page.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(inlineEditor).toHaveCount(0);
+  // 退出编辑后回到真正底部（大字号重测可能拉长末尾高度），确认下一轮流式自动贴底。
+  await scrollChatToBottom(page);
+  await expect(latestButton).toBeInViewport();
+
+  // 6. 贴底发送新一轮，流式回复自动跟底且 DOM 行数依然有界。
+  await sendChat(page, '继续沿着山谷往前走。');
+  await expect(
+    page.getByText('「那就出发吧。」旅人轻轻合上地图，把下一步的选择留给你。', { exact: true })
+  ).toBeInViewport();
+  const afterSendRows = await scroller.locator('[data-index]').count();
+  expect(afterSendRows).toBeLessThan(25);
   await expectMobileLayout(page);
 });
 
@@ -761,9 +970,14 @@ test('@chat @chat-edit @layout 最近十轮就地编辑、取消及删除单条�
 }) => {
   await preview.scenario('chat-edit');
   await page.goto(chatPath);
-  await expect(page.getByRole('button', { name: '第12轮角色回复操作', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: '第12轮角色回复操作', exact: true })
+  ).toBeInViewport();
+  // 虚拟滚动下第 2/3 轮位于列表顶部，滚到顶部核对「最近十轮可编辑」边界再回到末尾操作第 11 轮。
+  await scrollChatTo(page, 0);
   await expect(page.getByRole('button', { name: '第2轮我的消息操作', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '第3轮角色回复操作', exact: true })).toHaveCount(1);
+  await scrollChatToBottom(page);
   await page.getByRole('textbox', { name: '输入消息' }).fill('我还没发送的内容');
   const editButton = page.getByRole('button', { name: '编辑第11轮角色正文', exact: true });
   await editButton.scrollIntoViewIfNeeded();
