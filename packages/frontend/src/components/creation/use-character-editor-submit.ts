@@ -157,7 +157,11 @@ export function useEditorSubmit(model: EditorState, focusMissing: (label: string
         });
         if (published.wish_response) {
           const response = published.wish_response;
-          publishedDestination = `/wishes/${response.wish_id}${response.status === 'not_linked' ? `?respond=${current.id}` : ''}`;
+          const retry = new URLSearchParams({ respond: current.id });
+          // 悬赏规则拒绝（截止、旧卡、已回应过）重试也不会成功，详情页据此只说明原因。
+          if (response.reason && response.reason !== 'unavailable')
+            retry.set('reason', response.reason);
+          publishedDestination = `/wishes/${response.wish_id}${response.status === 'not_linked' ? `?${retry}` : ''}`;
         }
       }
       await local.clear();

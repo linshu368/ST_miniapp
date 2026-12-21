@@ -26,6 +26,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 
+import { BountyChip, isBountyOpen } from './character-wish-bounty';
 import { WishComposer } from './character-wish-composer';
 import {
   ErrorState,
@@ -45,10 +46,14 @@ function useWishesList() {
   const router = useRouter();
   const search = useSearchParams();
   const scope: CharacterWishQuery['scope'] = search.get('scope') === 'mine' ? 'mine' : 'public';
-  const sort: CharacterWishQuery['sort'] = search.get('sort') === 'popular' ? 'popular' : 'newest';
+  const rawSort = search.get('sort');
+  const sort: CharacterWishQuery['sort'] =
+    rawSort === 'popular' || rawSort === 'bounty' ? rawSort : 'newest';
+  const filter: CharacterWishQuery['filter'] =
+    scope === 'public' && search.get('filter') === 'bounty' ? 'bounty' : 'all';
   const rawPage = Number(search.get('page'));
   const page = Number.isInteger(rawPage) && rawPage > 0 && rawPage <= 10000 ? rawPage : 1;
-  const query = useCharacterWishesQuery({ scope, sort, page, page_size: 12 });
+  const query = useCharacterWishesQuery({ scope, sort, filter, page, page_size: 12 });
   usePageReady('/wishes', query.data !== undefined, false, query.isError);
   const [compose, setCompose] = useState(search.get('compose') === '1');
   const [sortOpen, setSortOpen] = useState(false);
@@ -62,9 +67,12 @@ function useWishesList() {
   useTelegramBackButton(goBack);
   function updateQuery(values: Record<string, string>) {
     const next = listParams(search);
-    for (const [key, value] of Object.entries(values)) next.set(key, value);
+    for (const [key, value] of Object.entries(values)) {
+      if (key === 'filter' && value === 'all') next.delete(key);
+      else next.set(key, value);
+    }
     router.replace(pathWithQuery('/wishes', next), {
-      scroll: Boolean(values.page && !values.sort),
+      scroll: Boolean(values.page && !values.sort && !values.filter),
     });
   }
   function closeComposer() {
@@ -85,6 +93,7 @@ function useWishesList() {
     search,
     scope,
     sort,
+    filter,
     page,
     query,
     compose,
@@ -117,7 +126,7 @@ export function CharacterWishesPage() {
       <div className="pt-6">
         <p className="text-[15px] font-medium tracking-wide">下一张想玩的角色，由你出题</p>
         <p className="mt-1.5 text-xs leading-6 text-muted-foreground">
-          所有心愿均匿名公开，不展示昵称和头像。
+          带 <span className="text-amber-600 dark:text-amber-300">✦</span> 的心愿有星尘悬赏。
         </p>
       </div>
       <WishesListFilters model={model} />
@@ -138,7 +147,8 @@ export function CharacterWishesPage() {
 }
 
 function WishesListFilters({ model }: { model: WishesListModel }) {
-  const { scope, sort, page, query, sortOpen, setSortOpen, updateQuery } = model;
+  const { scope, sort, filter, query, sortOpen, setSortOpen, updateQuery } = model;
+  const pending = query.data?.pending_allocation_count ?? 0;
   return (
     <>
       <div className="mt-4 flex items-center justify-between border-b border-border/60">
@@ -163,6 +173,12 @@ function WishesListFilters({ model }: { model: WishesListModel }) {
               )}
             >
               {tab.label}
+              {tab.id === 'mine' && pending > 0 ? (
+                <span
+                  aria-label={`${pending} 条悬赏待你分配`}
+                  className="absolute -right-2 top-3 size-1.5 rounded-full bg-destructive"
+                />
+              ) : null}
             </button>
           ))}
         </div>
@@ -230,11 +246,12 @@ function WishesListFilters({ model }: { model: WishesListModel }) {
           </Sheet>
         ) : null}
       </div>
+      {scope === 'public' ? <BountyFilterBar model={model} /> : null}
     </>
   );
 }
 function WishesListResults({ model }: { model: WishesListModel }) {
-  const { scope, page, query, setCompose, params, updateQuery, totalPages } = model;
+  const { scope, filter, page, query, setCompose, params, updateQuery, totalPages } = model;
   return (
     <>
       {query.isPending ? (
@@ -274,6 +291,8 @@ function WishesListResults({ model }: { model: WishesListModel }) {
             </nav>
           ) : null}
         </>
+      ) : filter === 'bounty' ? (
+        <p className="py-16 text-center text-sm text-muted-foreground">现在没有进行中的悬赏</p>
       ) : (
         <div className="px-5 py-16 text-center">
           <Sparkles className="mx-auto size-7 text-primary/70" />
@@ -297,9 +316,12 @@ function WishListCard({ wish, params }: { wish: CharacterWish; params: URLSearch
   return (
     <article
       key={wish.id}
-      className="rounded-2xl border border-border/70 bg-card/70 px-4 pb-2 pt-4"
+      className={cn(
+        'rounded-2xl border bg-card/70 px-4 pb-2 pt-4',
+        isBountyOpen(wish.bounty) ? 'border-amber-500/35' : 'border-border/70'
+      )}
     >
-      <WishIdentity wish={wish} />
+      <WishIdentity wish={wish} aside={wish.bounty ? <BountyChip wish={wish} /> : undefined} />
       <Link
         href={pathWithQuery(`/wishes/${wish.id}`, params)}
         className={`my-3 block rounded-lg ${FOCUS}`}
@@ -331,5 +353,41 @@ function WishListCard({ wish, params }: { wish: CharacterWish; params: URLSearch
         </Link>
       </div>
     </article>
+  );
+}
+
+/** 「全部 / ✦ 悬赏中 N」：悬赏中只算征集中且没到期的。 */
+function BountyFilterBar({ model }: { model: WishesListModel }) {
+  const { filter, query, updateQuery } = model;
+  return (
+    <div className="mt-3 flex gap-2" role="group" aria-label="心愿筛选">
+      {(
+        [
+          { id: 'all', label: '全部' },
+          { id: 'bounty', label: '✦ 悬赏中' },
+        ] as const
+      ).map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          aria-pressed={filter === item.id}
+          onClick={() => {
+            if (item.id !== filter) updateQuery({ filter: item.id, page: '1' });
+          }}
+          className={cn(
+            'inline-flex min-h-9 items-center gap-1 rounded-full border px-3.5 text-xs',
+            FOCUS,
+            filter === item.id
+              ? 'border-primary/40 bg-primary/10 font-medium text-primary'
+              : 'border-border text-foreground/75'
+          )}
+        >
+          {item.label}
+          {item.id === 'bounty' && query.data ? (
+            <span className="tabular-nums opacity-70">{query.data.open_bounty_count}</span>
+          ) : null}
+        </button>
+      ))}
+    </div>
   );
 }

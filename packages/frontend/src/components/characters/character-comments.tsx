@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from 'react';
 import { Loader2, MessageCircle, Send } from 'lucide-react';
-import { CreateCharacterCommentSchema } from '@miniapp/shared';
+import { CreateCharacterCommentSchema, type CharacterComment } from '@miniapp/shared';
 import {
   useCharacterCommentsQuery,
   useCharacterCommentMutations,
@@ -155,7 +155,7 @@ export function CharacterComments({
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                    <span>{comment.is_mine ? '我' : comment.author}</span>
+                    <CommentAuthor comment={comment} />
                     <time
                       dateTime={comment.created_at}
                       className="shrink-0 text-[10px] text-muted-foreground/60"
@@ -304,5 +304,19 @@ export function CharacterComments({
         </div>
       </form>
     </div>
+  );
+}
+
+/** 心愿悬赏分配时许愿人写的评价，标"许愿人"。 */
+function CommentAuthor({ comment }: { comment: CharacterComment }) {
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <span className="truncate">{comment.is_mine ? '我' : comment.author}</span>
+      {comment.is_wish_owner_review ? (
+        <span className="shrink-0 rounded bg-amber-500/12 px-1.5 text-[10px] leading-4 text-amber-700 dark:text-amber-300">
+          许愿人
+        </span>
+      ) : null}
+    </span>
   );
 }
