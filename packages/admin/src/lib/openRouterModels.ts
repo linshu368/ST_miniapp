@@ -59,8 +59,8 @@ export function getFallbackProviderIssues(
 ): string[] {
   const issues: string[] = [];
   const fallbackId = catalog.fallback_model_id ?? FIRST_TOKEN_FALLBACK_MODEL_ID;
+  // 没配专用供应商是允许的：后端按「模型供应商路由」里该型号自己的规则发
   const preferred = resolveFallbackProviders(catalog);
-  if (!preferred) issues.push('兜底模型：请为所选型号配置两个不同的优先供应商');
   const blocked =
     routing?.rules.find(
       (rule) => rule.openrouter_model_id.toLowerCase() === fallbackId.toLowerCase()
