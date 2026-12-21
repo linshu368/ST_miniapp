@@ -9,4 +9,12 @@
 7. [x] 看板 st-creator-polish 背景组按 model 拆开（线上 v7 已发布，回滚 v6；仓库 JSON 同步）。
 8. [x] 验证：typecheck、相关测试、lint:backend-logging、lint:complexity。
 9. [ ] 上线后：Railway 日志看 bucket 约 1:1、argon 首发没有 400；前端测量出现 polish_bucket。
-10. [ ] 上线 3 天中期对比（P0/P1 两层表 + 每次成本，按 generation id 查 OpenRouter）。
+10. [x] 上线 3 天中期对比：近 48h 首发成功率 argon 55.6% / grok 87.3%，每千次成本 $49 / $13（12-21），用户定结束 argon。
+
+## 12-21：argon 换成 hydrogen（PRD「变更」一节）
+
+11. [x] creator-polish-prompts.ts / shared：桶模型与桶名换成 hydrogen。
+12. [x] creator-polish-race.ts / creator-polish.ts：hydrogen 思考先到就不起兜底、正文最迟 23 秒；带运营路由配置。
+13. [x] 测试、看板 README 与 JSON 说明、registry 说明。
+14. [ ] 上线后：日志看 bucket 约 1:1、hydrogen 首发没有 400、路由落在 AI Studio；同步线上看板说明文字。
+15. [ ] 上线 3 天中期对比，重点看内容拦截率。

@@ -29,6 +29,10 @@ vi.mock('../upstream.js', async (importOriginal) => {
     }),
   };
 });
+const routing = vi.hoisted(() => ({ get: vi.fn() }));
+vi.mock('../../../platform/provider-routing.js', () => ({
+  getProviderPreferencesForModel: routing.get,
+}));
 const ledger = vi.hoisted(() => ({ record: vi.fn() }));
 vi.mock('../costs/polish-call-ledger.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../costs/polish-call-ledger.js')>()),
@@ -46,7 +50,7 @@ import { safeLogRecord } from '../../../platform/observability/safe-log.js';
 
 const PRIMARY = 'x-ai/grok-4.20';
 const FALLBACK = 'deepseek/deepseek-v4-flash';
-const ARGON = 'google/gemini-4-argon';
+const HYDROGEN = 'google/gemini-4-hydrogen';
 
 const input = {
   target: 'opening' as const,
@@ -137,6 +141,18 @@ async function run(signal = new AbortController().signal, showThinking = false) 
   return { result, events, text: visibleText(events) };
 }
 
+/** 背景润色落进 hydrogen 桶的一次 */
+function runHydrogen() {
+  const events: CreatorPolishEvent[] = [];
+  const pending = streamCreatorPolish(
+    { ...input, target: 'background' },
+    new AbortController().signal,
+    (event) => events.push(event),
+    { models: planPolishModels('background', () => 0).models }
+  );
+  return { pending, events };
+}
+
 /** 按前端的处理方式拼出用户最终看到的文字（reset 清空） */
 function visibleText(events: CreatorPolishEvent[]) {
   let text = '';
@@ -155,6 +171,8 @@ beforeEach(() => {
   recovery.config = null;
   promptConfig.read.mockReset();
   promptConfig.read.mockResolvedValue(null);
+  routing.get.mockReset();
+  routing.get.mockResolvedValue(null);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -222,39 +240,42 @@ describe('creator polish transport and contracts', () => {
     expect(models()).toEqual([PRIMARY]);
   });
 
-  it('splits only background polishing between grok and argon, opening stays on grok', () => {
+  it('splits only background polishing between grok and hydrogen, opening stays on grok', () => {
     expect(planPolishModels('opening', () => 0)).toEqual({ models: POLISH_MODELS, bucket: null });
     expect(planPolishModels('background', () => 0.5)).toEqual({
       models: POLISH_MODELS,
       bucket: 'grok',
     });
     expect(planPolishModels('background', () => 0.49)).toEqual({
-      models: { ...POLISH_MODELS, primary: { provider: 'openrouter', model: ARGON } },
-      bucket: 'argon',
+      models: { ...POLISH_MODELS, primary: { provider: 'openrouter', model: HYDROGEN } },
+      bucket: 'hydrogen',
     });
   });
 
-  it('asks argon for minimal effort because gemini-4 rejects reasoning off, and records generation ids', async () => {
-    const argonPlan = planPolishModels('background', () => 0);
+  it('calls hydrogen the way the flagship tier does, and leaves grok unrouted', async () => {
+    const order = ['google-ai-studio', 'google-vertex'];
+    routing.get.mockResolvedValue({ order, allow_fallbacks: true });
     route({
-      [ARGON]: new Response(
-        `data: ${JSON.stringify({ id: 'gen-argon-1', choices: [{ delta: { content: '背景正文。' } }] })}\n\n${finishChunk('stop')}data: [DONE]\n\n`
+      [HYDROGEN]: new Response(
+        `data: ${JSON.stringify({ id: 'gen-hydrogen-1', choices: [{ delta: { content: '背景正文。' } }] })}\n\n${finishChunk('stop')}data: [DONE]\n\n`
       ),
+      [PRIMARY]: sse('背景正文。', 'stop'),
     });
-    const result = await streamCreatorPolish(
-      { ...input, target: 'background' },
-      new AbortController().signal,
-      () => undefined,
-      { models: argonPlan.models }
-    );
+    const result = await runHydrogen().pending;
     expect(result).toMatchObject({ completed: true, winner: 'primary' });
+    expect(routing.get).toHaveBeenCalledExactlyOnceWith(HYDROGEN);
     const request = JSON.parse(transport.forward.mock.calls[0]![0].body);
-    expect(request.model).toBe(ARGON);
-    expect(request.reasoning).toEqual({ effort: 'minimal', exclude: true });
+    expect(request.model).toBe(HYDROGEN);
+    expect(request.reasoning).toEqual({ effort: 'low', exclude: false });
+    expect(request.provider).toEqual({ order, allow_fallbacks: true });
     expect(polishAttemptLogFields(result)).toMatchObject({
-      primaryModel: ARGON,
-      primaryGenerationId: 'gen-argon-1',
+      primaryModel: HYDROGEN,
+      primaryGenerationId: 'gen-hydrogen-1',
     });
+
+    await run();
+    expect(JSON.parse(transport.forward.mock.calls[1]![0].body)).not.toHaveProperty('provider');
+    expect(routing.get).toHaveBeenCalledOnce();
   });
 
   it('uses separate module instructions and rejects empty input or preset polishing', () => {
@@ -340,6 +361,56 @@ describe('creator polish fallback', () => {
     expect(result).toMatchObject({ winner: 'fallback', trigger: 'first_token_timeout' });
     expect(events[0]).toEqual({ type: 'thinking', text: 'Planning the scene' });
     expect(text).toBe('兜底准时出字');
+  });
+
+  it('holds the fallback while hydrogen is thinking, so late text still comes from it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    route({
+      [HYDROGEN]: () =>
+        new Response(
+          new ReadableStream({
+            async start(controller) {
+              await new Promise((resolve) => setTimeout(resolve, 7_000));
+              controller.enqueue(encoder.encode(thinkingChunk('Planning the scene')));
+              await new Promise((resolve) => setTimeout(resolve, 8_000));
+              controller.enqueue(
+                encoder.encode(
+                  `${contentChunk('想好之后写的背景')}${finishChunk('stop')}data: [DONE]\n\n`
+                )
+              );
+              controller.close();
+            },
+          })
+        ),
+    });
+    const { pending, events } = runHydrogen();
+    await vi.advanceTimersByTimeAsync(15_100);
+    expect(await pending).toMatchObject({ completed: true, winner: 'primary', trigger: null });
+    expect(models()).toEqual([HYDROGEN]);
+    expect(visibleText(events)).toBe('想好之后写的背景');
+  });
+
+  it('gives hydrogen up at 23s when it only thinks, and at 8s when it does not even think', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    route({ [HYDROGEN]: thinksThenSilent, [FALLBACK]: sse('兜底写的背景', 'stop') });
+    const thinking = runHydrogen();
+    await vi.advanceTimersByTimeAsync(22_900);
+    expect(models()).toEqual([HYDROGEN]);
+    await vi.advanceTimersByTimeAsync(200);
+    const result = await thinking.pending;
+    expect(result).toMatchObject({ completed: true, winner: 'fallback' });
+    expect(classifyPolish(result, { cancelled: false, timedOut: false }).calls).toMatchObject([
+      { role: 'primary', outcome: 'timeout', reason: 'first_token_deadline' },
+      { role: 'fallback', trigger: 'timeout', outcome: 'success' },
+    ]);
+
+    route({ [HYDROGEN]: silent, [FALLBACK]: sse('兜底写的背景', 'stop') });
+    const quiet = runHydrogen();
+    await vi.advanceTimersByTimeAsync(8_100);
+    expect(await quiet.pending).toMatchObject({
+      winner: 'fallback',
+      trigger: 'first_token_timeout',
+    });
   });
 
   it('hides a refusal and lets the fallback write instead', async () => {
