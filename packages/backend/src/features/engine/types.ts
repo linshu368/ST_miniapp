@@ -34,6 +34,8 @@ export interface EngineCharacter {
   mes_example: string;
   system_prompt: string;
   post_history_instructions: string;
+  /** 作者的回复要求与偏好（版本 runtime 里的，可缺省）。 */
+  reply_guide?: string | null;
 }
 
 export interface EngineUserSettings {
@@ -41,6 +43,8 @@ export interface EngineUserSettings {
   notes: string;
   /** 用户扮演的主角人设描述。名字不进这里，称呼仍用昵称。 */
   personaDescription: string;
+  /** 玩家在工具箱里关掉了这张卡的作者回复要求。 */
+  replyGuideOff?: boolean;
 }
 
 export interface EngineHistoryMessage {
