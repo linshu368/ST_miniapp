@@ -142,10 +142,23 @@ jobs:
           APK_PATH: ${{ steps.apk.outputs.apk_path }}
         run: |
           set -euo pipefail
+          if ! [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z]+)*$ ]]; then
+            echo "Invalid VERSION_NAME for Content-Disposition: ${VERSION_NAME}" >&2
+            exit 1
+          fi
+          ENDPOINT_URL="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+
           aws s3 cp "$APK_PATH" "s3://${R2_BUCKET_NAME}/android/apk/prod/mijing-${VERSION_NAME}.apk" \
-            --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" \
+            --endpoint-url "$ENDPOINT_URL" \
             --content-type "application/vnd.android.package-archive" \
             --cache-control "public, max-age=31536000, immutable"
+
+          # 固定「最新版」下载入口：短缓存避免旧包滞留，Content-Disposition 保留版本号便于用户识别
+          aws s3 cp "$APK_PATH" "s3://${R2_BUCKET_NAME}/android/apk/prod/mijing-latest.apk" \
+            --endpoint-url "$ENDPOINT_URL" \
+            --content-type "application/vnd.android.package-archive" \
+            --cache-control "public, max-age=300" \
+            --content-disposition "attachment; filename=\"mijing-${VERSION_NAME}.apk\""
 
       - name: Upload APK backup artifact
         uses: actions/upload-artifact@v4
@@ -163,11 +176,13 @@ jobs:
           SIZE_BYTES: ${{ steps.apk.outputs.size_bytes }}
         run: |
           DOWNLOAD_URL="https://dl.themijing.com/android/apk/prod/mijing-${VERSION_NAME}.apk"
+          LATEST_DOWNLOAD_URL="https://dl.themijing.com/android/apk/prod/mijing-latest.apk"
           {
             echo "## Android Release APK Built & Uploaded (Prod)"
             echo ""
             echo "- **Version**: \`${VERSION_NAME}\` (versionCode \`${VERSION_CODE}\`)"
-            echo "- **Download URL**: ${DOWNLOAD_URL}"
+            echo "- **Download URL (Versioned / Immutable)**: ${DOWNLOAD_URL}"
+            echo "- **Download URL (Latest / max-age=300)**: ${LATEST_DOWNLOAD_URL}"
             echo "- **SHA-256**: \`${SHA256}\`"
             echo "- **Size**: \`${SIZE_BYTES}\` bytes"
             echo ""

@@ -5,7 +5,7 @@ import { useIsGuest } from '@/lib/auth/session';
 import { isAndroidNativeHost } from '@/lib/policy/runtime-surface';
 import { openExternalUrl } from '@/lib/telegram/hooks';
 
-export const APP_DOWNLOAD_URL = 'https://dl.themijing.com/android/apk/prod/mijing-1.0.0.apk';
+export const APP_DOWNLOAD_URL = 'https://dl.themijing.com/android/apk/prod/mijing-latest.apk';
 const APP_ICON = '/app-icon.png';
 
 /**
