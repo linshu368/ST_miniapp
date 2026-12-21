@@ -1,0 +1,80 @@
+{
+  "id": "multi-surface-observability-gaps",
+  "name": "multi-surface-observability-gaps",
+  "title": "独立Web与Android遥测及Sentry观测盲区补齐",
+  "description": "打通独立 Web 端（Vercel）与 Android 独立壳（APK/OTA）的 Grafana Faro 生产遥测（当前 0 样本），并补齐 Sentry 鉴权与缺失指标基线。",
+  "status": "planning",
+  "dev_type": "infra",
+  "scope": "frontend",
+  "package": "frontend",
+  "priority": "P2",
+  "creator": "cline",
+  "assignee": "cline",
+  "createdAt": "2026-12-21",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/frontend/src/lib/perf/grafana.ts",
+    "packages/frontend/vite.web.config.ts",
+    "packages/frontend/src/web/main.tsx",
+    ".github/workflows/android-apk-build.yml",
+    ".github/workflows/android-ota-publish.yml"
+  ],
+  "notes": "用户指示暂不处理（deferred 2026-12-21）。待后续需要补齐独立 Web/Android 遥测与 Sentry 鉴权时再启动。",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "仅补齐既有工程遥测配置、CORS 允许源与初始化调用核查，不改动业务模块或 API 契约。"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "本任务为观测链路与环境变量补齐，不改变业务页面或接口执行路径；Faro SDK 已通过 deferInit 延迟到首屏后异步加载，不影响首屏 P95。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": ["packages/frontend/src/lib/perf/grafana.ts", "packages/frontend/src/web/main.tsx"],
+      "integration_points": [
+        "复用现有 Grafana Faro exporter（telemetry.health / st_page_launch / st_page_navigation）"
+      ],
+      "events": [
+        {
+          "event": "telemetry.health",
+          "operation": "frontend.telemetry.health",
+          "levels": ["info"],
+          "outcomes": ["ready"],
+          "fields": [
+            "context_surface",
+            "source_accepted",
+            "source_dropped",
+            "source_transport_failures"
+          ]
+        }
+      ],
+      "failure_paths": [
+        "Faro collector 超时/CORS 拒绝时仅计数 source_transport_failures 并静默丢弃，不阻塞业务"
+      ],
+      "correlation": "按 app_version + context_surface 关联。",
+      "redaction": "严禁写入 Cloud 写入 token、用户身份或完整 URL，保持 beforeSend 白名单重建。",
+      "alerting": "不新增告警。",
+      "verification": ["Loki 查询 context_surface=~\"web|android\" 非零且无 CORS 报错"]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "pending"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "pending"
+    }
+  }
+}

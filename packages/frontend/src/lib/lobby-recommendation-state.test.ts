@@ -8,6 +8,7 @@ import {
   lobbyRecommendationCacheKey,
   lobbyViewerScope,
   markLobbyVisit,
+  needsLobbyHeadCheck,
   projectLobbyOrder,
   readLobbyRecommendation,
   rememberLobbyRecommendation,
@@ -180,5 +181,81 @@ describe('private recommendation state', () => {
     expect(() => rememberLobbyRecommendation('private-mode', batch)).not.toThrow();
     expect(readLobbyRecommendation('private-mode')).toEqual(batch);
     expect(readLobbyRecommendation('blocked')).toBeUndefined();
+  });
+
+  it('strips expired signed head covers on read and forces background recheck', () => {
+    const legacySigned =
+      'https://example.supabase.co/storage/v1/object/sign/character-covers/a.jpg?token=old';
+    const thumbSigned =
+      'https://example.supabase.co/storage/v1/render/image/sign/character-covers/b.jpg?token=thumb';
+    const withSigned: LobbyRecommendationData = {
+      ...batch,
+      head_cards: [
+        {
+          id: secondId,
+          name: '旧签名卡',
+          description: '',
+          avatar_url: legacySigned,
+          personality_tags: ['调教'],
+          author_name: 'a',
+          is_featured: false,
+        },
+        {
+          id: firstId,
+          name: '缩略图签名卡',
+          description: '',
+          avatar_url: thumbSigned,
+          personality_tags: ['纯爱'],
+          author_name: 'b',
+          is_featured: false,
+        },
+      ],
+    };
+    const scope = 'signed-expiry-check';
+    rememberLobbyRecommendation(scope, withSigned);
+    expect(needsLobbyHeadCheck(scope)).toBe(false);
+
+    // 50 分钟后：旧 60m 原图签名被剥离，24h 缩略图签名仍有效，且强制需要后台校验。
+    vi.advanceTimersByTime(50 * 60_000);
+    const after50m = readLobbyRecommendation(scope);
+    expect(after50m?.head_cards?.[0]?.avatar_url).toBe('');
+    expect(after50m?.head_cards?.[1]?.avatar_url).toBe(thumbSigned);
+    expect(needsLobbyHeadCheck(scope)).toBe(true);
+
+    // 超过 6 小时后：缩略图签名也按安全窗口清理。
+    vi.advanceTimersByTime(6 * 60 * 60_000);
+    const after7h = readLobbyRecommendation(scope);
+    expect(after7h?.head_cards?.[1]?.avatar_url).toBe('');
+  });
+
+  it('marks cross-batch read frames with missing covers so directory reconciliation can restore them', () => {
+    const thirdId = '10000000-0000-4000-8000-000000000003';
+    const card = (id: string, avatar_url: string): CharacterSummary => ({
+      id,
+      name: id,
+      description: '',
+      avatar_url,
+      personality_tags: [],
+      author_name: '',
+      is_featured: false,
+    });
+    const oldBatch: LobbyRecommendationData = {
+      ...batch,
+      character_ids: [secondId, firstId],
+      head_ids: [secondId, firstId],
+      head_cards: [
+        card(secondId, ''),
+        card(firstId, 'https://example.supabase.co/storage/v1/object/public/a.png'),
+      ],
+    };
+    const nextBatch: LobbyRecommendationData = {
+      ...batch,
+      batch_id: '50000000-0000-4000-8000-000000000009',
+      character_ids: [thirdId, secondId, firstId],
+      head_ids: [thirdId],
+      head_cards: [card(thirdId, 'https://example.supabase.co/storage/v1/object/public/c.png')],
+    };
+    const frame = checkedLobbyReadFrame(oldBatch, nextBatch);
+    expect(frame.hasMissingCovers).toBe(true);
   });
 });

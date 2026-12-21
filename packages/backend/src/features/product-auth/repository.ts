@@ -79,6 +79,41 @@ export async function issueGuestSession(dailyCap: number) {
   return { value, expiresAt, userId: row.user_id, createdAt: row.created_at };
 }
 
+/**
+ * Telegram Mini App 冷启以已验签的 initData 换取 30 天 HttpOnly 产品 Cookie，
+ * 后续同站 GET 请求即可省去 X-Init-Data 与自定义头、降级为 CORS Simple Request。
+ * 直连 Postgres 绕开 Cloudflare REST 往返，并在签发后立即预热 10s 本地缓存。
+ */
+export async function issueTelegramMiniappSession(telegramId: number, createdAt?: string) {
+  const value = randomBytes(32).toString('base64url');
+  const digest = digestSession(value);
+  const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1_000).toISOString();
+  const { data: userId, error } = await callDbFunction<string>(
+    Prisma.sql`app_core.issue_telegram_session(
+      ${String(telegramId)}::text,
+      ${digest}::text,
+      ${expiresAt}::timestamptz,
+      ${'telegram'}::text
+    )`,
+    AbortSignal.timeout(5_000)
+  );
+  if (error || typeof userId !== 'string' || !userId) {
+    throw new ProductAuthError(503, 'AUTH_DEPENDENCY_UNAVAILABLE', '认证服务暂时不可用');
+  }
+  setSessionCache(digest, {
+    businessUserId: userId,
+    createdAt: createdAt ?? new Date().toISOString(),
+    method: 'telegram',
+    id: telegramId,
+    first_name: '你',
+  });
+  observation.emit('auth.session.issued', 'auth.product_session', {
+    outcome: 'succeeded',
+    method: 'telegram',
+  });
+  return { value, expiresAt, userId };
+}
+
 type ProductSessionUser = EmailUser | WebTelegramUser | GuestUser;
 
 const SESSION_CACHE_TTL_MS = 10_000;

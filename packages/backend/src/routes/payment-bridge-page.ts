@@ -125,7 +125,7 @@ function renderAlipayBridgePage(
   // 避免 alipays://appId=20000067 把用户困在支付宝内置浏览器并触发「您即将离开支付宝」拦截页。
   const primaryButton = payload.wapPayUrl
     ? `<button id="open-btn" type="button" class="btn alipay">立即打开支付宝</button>
-  ${payload.appDeeplink ? `<a id="app-btn" class="btn secondary" href="${escapeHtml(payload.appDeeplink)}">如未弹出，直接唤起支付宝 App</a>` : ''}`
+  ${payload.appDeeplink ? `<a id="app-btn" class="btn secondary" href="${escapeHtml(payload.appDeeplink)}">直接唤起支付宝 App</a>` : ''}`
     : `<button id="open-btn" type="button" class="btn alipay">立即打开支付宝</button>`;
   const returnButton = renderReturnButton(returnCtx);
   const qrBlock = qrSvg

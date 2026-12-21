@@ -1,3 +1,4 @@
+import { config } from '../../platform/config.js';
 import { getProductAuthConfig } from '../../platform/runtime-config.js';
 import { ProductAuthError } from './types.js';
 
@@ -22,6 +23,34 @@ export function assertProductOrigin(origin: string | undefined): void {
   const configured = getProductAuthConfig().origins;
   if (!origin || !configured.includes(origin))
     throw new ProductAuthError(403, 'FORBIDDEN', '请从本站登录后重试');
+}
+
+/**
+ * Telegram Mini App 换取 Cookie 专用来源校验：允许前端白名单（FRONTEND_URL / FRONTEND_ALLOWED_ORIGINS）
+ * 与产品认证白名单（WEB_AUTH_ORIGINS）；与全局 CORS 叠加形成纵深防御，避免漏配 WEB_AUTH_ORIGINS 误拒 Mini App。
+ */
+export function assertMiniappSessionOrigin(origin: string | undefined): void {
+  if (!origin) throw new ProductAuthError(403, 'FORBIDDEN', '请从本站登录后重试');
+  const allowed = new Set(
+    [config.frontendUrl, ...config.frontendAllowedOrigins, ...getProductAuthConfig().origins]
+      .map((value) => value.trim().replace(/\/+$/, ''))
+      .filter(Boolean)
+  );
+  if (allowed.has(origin)) return;
+  if (config.nodeEnv !== 'production') {
+    try {
+      const url = new URL(origin);
+      if (
+        origin === url.origin &&
+        ((url.protocol === 'https:' && url.hostname.endsWith('.vercel.app')) ||
+          (url.protocol === 'http:' && url.hostname === 'localhost'))
+      )
+        return;
+    } catch {
+      /* Reject malformed origin below. */
+    }
+  }
+  throw new ProductAuthError(403, 'FORBIDDEN', '请从本站登录后重试');
 }
 
 export function sessionCookie(

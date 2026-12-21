@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import type { LobbySort } from '@miniapp/shared';
 
 import { getLobbyCategory, matchesLobbyCategory } from '@/lib/lobby-categories';
+import { classifyCoverUrlKind, type CoverUrlKind } from '@/lib/supabase-image';
 import { cn } from '@/lib/utils';
 
 import { useLobbyLatestBadgeQuery, useMarkLobbyLatestSeenMutation } from '@/lib/api/characters';
@@ -126,6 +127,15 @@ function experiencedCharacterIds(
   );
 }
 
+function markLobbyVisual(
+  outcome: 'loaded' | 'error' | 'absent' | 'timeout',
+  fromCache: boolean,
+  coverKind: CoverUrlKind
+) {
+  const cache = fromCache ? 'cache' : 'fetch';
+  markPageCriticalVisual('/characters', outcome, undefined, cache, coverKind);
+}
+
 export function CharacterGallery() {
   return <CharacterGalleryView key={lobbyViewerScope()} />;
 }
@@ -207,18 +217,13 @@ function CharacterGalleryView() {
   useEffect(() => {
     setCriticalVisualSettled(false);
   }, [sort]);
+  const criticalCoverKindRef = useRef<CoverUrlKind>('none');
   useEffect(() => {
     if (data === undefined || criticalVisualSettled) return;
-    // 图片始终不结算时也要放行非关键数据；缓存目录的后台校准由下面的 effect 决定是否需要。
-    // 移动端兜底继续避开前 2 秒关键窗口，同时把超时纳入视觉终态，避免成功样本偏差。
+    // 图片始终不结算时也要放行非关键数据；移动端兜底避开前 2 秒关键窗口并将超时纳入视觉终态。
     const timer = window.setTimeout(() => {
       setCriticalVisualSettled(true);
-      markPageCriticalVisual(
-        '/characters',
-        'timeout',
-        undefined,
-        isFetching || isRestoring ? 'cache' : 'fetch'
-      );
+      markLobbyVisual('timeout', isFetching || isRestoring, criticalCoverKindRef.current);
     }, CACHE_REVALIDATE_FALLBACK_MS[performancePolicy.platform]);
     return () => window.clearTimeout(timer);
   }, [criticalVisualSettled, data, isFetching, isRestoring, performancePolicy.platform]);
@@ -350,6 +355,7 @@ function CharacterGalleryView() {
     [filtered, renderAll, effectiveLimit]
   );
   const criticalCharacterId = visibleCharacters[0]?.id;
+  criticalCoverKindRef.current = classifyCoverUrlKind(visibleCharacters[0]?.avatar_url);
 
   useLobbyExposures({
     enabled:
@@ -642,31 +648,22 @@ function CharacterGalleryView() {
 
   const handleImageSettled = useCallback(
     (characterId: string, outcome: 'loaded' | 'error') => {
-      if (characterId === criticalCharacterId) {
-        setCriticalVisualSettled(true);
-        markPageCriticalVisual(
-          '/characters',
-          outcome,
-          undefined,
-          data !== undefined && (isFetching || isRestoring) ? 'cache' : 'fetch'
-        );
-      }
+      if (characterId !== criticalCharacterId) return;
+      setCriticalVisualSettled(true);
+      markLobbyVisual(
+        outcome,
+        data !== undefined && (isFetching || isRestoring),
+        criticalCoverKindRef.current
+      );
     },
     [criticalCharacterId, data, isFetching, isRestoring]
   );
 
   useEffect(() => {
     const first = visibleCharacters[0];
-    if (data === undefined || isError) return;
-    if (!first || !first.avatar_url) {
-      setCriticalVisualSettled(true);
-      markPageCriticalVisual(
-        '/characters',
-        'absent',
-        undefined,
-        isFetching || isRestoring ? 'cache' : 'fetch'
-      );
-    }
+    if (data === undefined || isError || (first && first.avatar_url)) return;
+    setCriticalVisualSettled(true);
+    markLobbyVisual('absent', isFetching || isRestoring, 'none');
   }, [data, isError, isFetching, isRestoring, visibleCharacters]);
 
   const hiddenWhileRestoring = isRestoring ? 'invisible' : undefined;

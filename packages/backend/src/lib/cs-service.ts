@@ -5,6 +5,8 @@ const fetch = clientFetch('support.proxy', 'cs');
 
 /** 客服服务在 Vercel 上，正常几百毫秒；超时宁可快速失败也不拖住 Telegram webhook */
 const CS_SERVICE_TIMEOUT_MS = 5_000;
+/** 客服消息纯读取接口使用更短超时，避免上游冷启或抖动长期占用连接与并发槽 */
+export const CS_SERVICE_READ_TIMEOUT_MS = 4_000;
 /** 带图片的请求要多一次图片下载/上传到 Storage，给更长的时间 */
 export const CS_SERVICE_IMAGE_TIMEOUT_MS = 20_000;
 

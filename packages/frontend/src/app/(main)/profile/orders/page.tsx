@@ -67,7 +67,7 @@ function OrdersPageContent() {
   const [openOrder, setOpenOrder] = useState<PaymentOrder | null>(null);
   const { whisper } = useHaptic();
 
-  const query = usePaymentOrdersInfiniteQuery(tabToStatus(tab), 20);
+  const query = usePaymentOrdersInfiniteQuery(tabToStatus(tab), 20, { priority: 'critical' });
   usePageReady('/profile/orders', query.data !== undefined, false, query.isError);
   const items = useMemo(() => (query.data?.pages ?? []).flatMap((p) => p.items), [query.data]);
 

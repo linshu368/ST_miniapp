@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { createHash } from 'node:crypto';
 import { fail } from '@miniapp/shared';
-import { assertProductOrigin } from './settings.js';
+import { assertMiniappSessionOrigin, assertProductOrigin } from './settings.js';
 
 export function registerProductAuthLimits(app: FastifyInstance) {
   // Fixed window per address, bounded process memory. Edge limits remain required across replicas.
@@ -23,7 +23,11 @@ export function registerProductAuthLimits(app: FastifyInstance) {
     reply.header('Referrer-Policy', 'no-referrer');
     if (request.method !== 'POST') return;
     try {
-      assertProductOrigin(request.headers.origin);
+      if (request.routeOptions.url === '/api/auth/telegram/miniapp-session') {
+        assertMiniappSessionOrigin(request.headers.origin);
+      } else {
+        assertProductOrigin(request.headers.origin);
+      }
     } catch {
       return reply.status(403).send(fail('FORBIDDEN', '请从本站操作'));
     }

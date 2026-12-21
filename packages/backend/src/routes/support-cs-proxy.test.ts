@@ -13,6 +13,7 @@ const logs = vi.hoisted(() => ({
 }));
 
 vi.mock('../lib/cs-service.js', () => ({
+  CS_SERVICE_READ_TIMEOUT_MS: 4_000,
   CS_SERVICE_IMAGE_TIMEOUT_MS: 20_000,
   callCsService: cs.callCsService,
 }));
@@ -141,9 +142,70 @@ describe('support routes → cs service proxy', () => {
           identityMs: expect.any(Number),
           upstreamMs: expect.any(Number),
           totalMs: expect.any(Number),
+          hasImage: false,
+          payloadSizeBucket: 'small',
         }),
         '客服代理请求完成'
       );
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('GET /api/support/messages 使用读超时并在超时时快速返回 503 且不重试', async () => {
+    const error = new DOMException('read timeout', 'TimeoutError');
+    cs.callCsService.mockRejectedValue(error);
+    const app = await buildApp();
+    try {
+      const response = await app.inject({
+        method: 'GET',
+        url: '/api/support/messages',
+      });
+      expect(response.statusCode).toBe(503);
+      expect(response.json()).toMatchObject({
+        success: false,
+        error: { code: 'SERVICE_UNAVAILABLE', message: '客服消息暂时无法加载，请稍后重试' },
+      });
+      expect(cs.callCsService).toHaveBeenCalledOnce();
+      expect(cs.callCsService).toHaveBeenCalledWith(
+        'GET',
+        `/internal/app/users/${ME}/messages`,
+        undefined,
+        4_000
+      );
+      expect(logs.error).toHaveBeenCalledWith(
+        expect.objectContaining({
+          err: error,
+          event: 'support.proxy.failed',
+          operation: 'messages.read',
+          hasImage: false,
+        }),
+        '客服代理请求失败'
+      );
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('GET /api/support/messages 非超时错误仍返回 500 且成功时记录 none 分桶', async () => {
+    cs.callCsService.mockResolvedValueOnce({ status: 200, payload: { success: true, data: [] } });
+    const app = await buildApp();
+    try {
+      const okRes = await app.inject({ method: 'GET', url: '/api/support/messages' });
+      expect(okRes.statusCode).toBe(200);
+      expect(logs.info).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: 'support.proxy.completed',
+          operation: 'messages.read',
+          hasImage: false,
+          payloadSizeBucket: 'none',
+        }),
+        '客服代理请求完成'
+      );
+
+      cs.callCsService.mockRejectedValueOnce(new Error('bad gateway'));
+      const errRes = await app.inject({ method: 'GET', url: '/api/support/messages' });
+      expect(errRes.statusCode).toBe(500);
     } finally {
       await app.close();
     }
@@ -165,6 +227,33 @@ describe('support routes → cs service proxy', () => {
         { body: '', client_msg_id: CLIENT_ID, image: { data_base64: 'iVBORw0KGgo=' } },
         20_000
       );
+      expect(logs.info).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          event: 'support.proxy.completed',
+          operation: 'messages.send',
+          hasImage: true,
+          payloadSizeBucket: 'small',
+        }),
+        '客服代理请求完成'
+      );
+
+      const largeBase64 = 'A'.repeat(70_000);
+      const largeOk = await app.inject({
+        method: 'POST',
+        url: '/api/support/messages',
+        payload: { body: '', client_msg_id: CLIENT_ID, image: { data_base64: largeBase64 } },
+      });
+      expect(largeOk.statusCode).toBe(201);
+      expect(logs.info).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          event: 'support.proxy.completed',
+          operation: 'messages.send',
+          hasImage: true,
+          payloadSizeBucket: 'large',
+        }),
+        '客服代理请求完成'
+      );
+      expect(JSON.stringify(logs.info.mock.calls.at(-1))).not.toContain('AAAA');
 
       const bad = await app.inject({
         method: 'POST',
@@ -176,7 +265,7 @@ describe('support routes → cs service proxy', () => {
         },
       });
       expect(bad.statusCode).toBe(400);
-      expect(cs.callCsService).toHaveBeenCalledTimes(1);
+      expect(cs.callCsService).toHaveBeenCalledTimes(2);
     } finally {
       await app.close();
     }

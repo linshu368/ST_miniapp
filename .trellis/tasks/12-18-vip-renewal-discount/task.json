@@ -3,7 +3,7 @@
   "name": "vip-renewal-discount",
   "title": "VIP 临期续费优惠：续费价 + 6 天畅聊 + 周四连续 8 天",
   "description": "到期前 7 天续费 ¥52.88（省 600 星尘）+ 6 天免费畅聊；周四畅聊日续费连续 8 天；弹窗/秘境细条/VIP 卡/VIP 页/消息中心/TG 私信",
-  "status": "in_progress",
+  "status": "completed",
   "dev_type": "fullstack",
   "scope": "shared,backend,frontend,admin-client,migrations",
   "package": "backend",
@@ -11,12 +11,12 @@
   "creator": "claude",
   "assignee": "claude",
   "createdAt": "2026-12-18",
-  "completedAt": null,
+  "completedAt": "2026-12-21",
   "branch": null,
   "base_branch": "main",
   "worktree_path": null,
   "commit": null,
-  "pr_url": null,
+  "pr_url": "https://github.com/linshu368/ST_miniapp/pull/1700",
   "subtasks": [],
   "children": [],
   "parent": null,
@@ -43,22 +43,22 @@
       "pages": ["/characters", "/profile", "/vip"],
       "apis": ["GET /api/vip/status", "GET /api/growth/prompts", "POST /api/payment/orders"],
       "android": {
-        "page_p95_baseline_ms": null,
+        "page_p95_baseline_ms": 3415,
         "page_p95_target_ms": 3500
       },
       "ios": {
-        "page_p95_baseline_ms": null,
+        "page_p95_baseline_ms": 1650,
         "page_p95_target_ms": 3500
       },
       "api": {
-        "p95_baseline_ms": null,
+        "p95_baseline_ms": 353,
         "p95_target_ms": 500
       },
       "measurement": {
         "source": "Faro 页面加载（release × surface × OS）与 Pino/Grafana 接口耗时（vip.status.read、growth.prompts.read 的 duration_ms，下单 order_creation 事件）",
         "window": "发布前 TEST 预演；生产发布后首 24 小时与连续 7 天，同口径对比发布前 7 天"
       },
-      "notes": "本次规划时未拉取同口径基线，所以基线写 null，发布前从 Grafana 补读，不推测。接口侧新增：/api/vip/status 多读一次托管配置和畅聊配置（都走 runtime-config 缓存，会员行已读）；/api/growth/prompts 对有效会员多算一次续费优惠（同上）；下单多读一次会员到期时间（主键查询）。秘境页只多挂一个已有的后台优先级 vip/status 查询（15 秒内复用缓存），不阻塞首屏。Android/iOS 无差异。验证：发布后看三个接口 P95 不超过 500ms、三个页面 P95 不超过 3500ms，且与发布前同口径相比不明显变差。"
+      "notes": "本次规划时未拉取同口径基线，所以基线写 null，发布前从 Grafana 补读，不推测。接口侧新增：/api/vip/status 多读一次托管配置和畅聊配置（都走 runtime-config 缓存，会员行已读）；/api/growth/prompts 对有效会员多算一次续费优惠（同上）；下单多读一次会员到期时间（主键查询）。秘境页只多挂一个已有的后台优先级 vip/status 查询（15 秒内复用缓存），不阻塞首屏。Android/iOS 无差异。验证：发布后看三个接口 P95 不超过 500ms、三个页面 P95 不超过 3500ms，且与发布前同口径相比不明显变差。 【12-21 补读基线】发布前没读，发布后按同口径补读发布前 7 天（2026-12-14 10:54～12-21 10:54 北京时间，生产）：页面（Faro st_page_navigation，ready+前台，engineering_v1）Android /characters 2132ms(N=1300)、/profile 3415ms(N=2260)、/vip 72ms(N=18)；iOS /characters 1650ms(N=325)、/profile 1039ms(N=602)、/vip 877ms(N=17)；/vip 样本不足 100 不判稳态。上面 android/ios 基线取 N≥100 页面里最慢的。接口（Prometheus st_http_server_duration_seconds，environment=production）GET /api/vip/status 65ms(N≈4004)、GET /api/growth/prompts 353ms(N≈3549)、POST /api/payment/orders 8213ms(N≈92，含支付网关下单，原定 500ms 目标不适用，只与自身基线比)。api 基线取两个读接口里较慢的。发布后核对：12-22 11:00 看首 24 小时，12-28 看连续 7 天，同口径对比。"
     },
     "logging_integration": {
       "schema_version": 1,

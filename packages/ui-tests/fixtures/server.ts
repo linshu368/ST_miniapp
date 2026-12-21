@@ -296,6 +296,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
   const videoAttempts = new Map<string, VideoPlazaAttempt>();
   const streams = new Set<ServerResponse>();
   const requests: { method: string; path: string; thinking_enabled?: boolean }[] = [];
+  const preflights: string[] = [];
   const unhandled: string[] = [];
   const branchRequests = new Map<
     string,
@@ -561,6 +562,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
     videoQuotes.clear();
     videoAttempts.clear();
     requests.length = 0;
+    preflights.length = 0;
     unhandled.length = 0;
     if (next === 'recharge' || next === 'recharge-unavailable') {
       const basePlan = data.plans.plans[0]!;
@@ -749,6 +751,9 @@ export function createPreviewServer(apiPort: number, appPort: number) {
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
     res.setHeader('Cache-Control', 'no-store');
     if (req.method === 'OPTIONS') {
+      const preflightPath = new URL(req.url ?? '/', api).pathname;
+      preflights.push(preflightPath);
+      if (preflights.length > 500) preflights.shift();
       res.writeHead(204).end();
       return;
     }
@@ -782,6 +787,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
           claimed: !canClaimCheckin(),
           wallet: data.wallet,
           requests,
+          preflights,
           unhandled,
           creator_test: creatorTest.state(),
           lobby: {
