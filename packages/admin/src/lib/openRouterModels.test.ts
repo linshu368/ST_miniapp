@@ -53,11 +53,9 @@ const catalog: ModelCatalog = {
 };
 
 describe('OpenRouter admin helpers', () => {
-  it('requires a separate provider pair after changing fallback and rejects blocked preferences', () => {
+  it('allows a fallback without its own provider pair and rejects blocked preferences', () => {
     expect(getFallbackProviderIssues(catalog)).toEqual([]);
-    expect(getFallbackProviderIssues({ ...catalog, fallback_model_id: 'vendor/new' })).toHaveLength(
-      1
-    );
+    expect(getFallbackProviderIssues({ ...catalog, fallback_model_id: 'vendor/new' })).toEqual([]);
     expect(
       getFallbackProviderIssues(catalog, {
         surplus_rules: [],
