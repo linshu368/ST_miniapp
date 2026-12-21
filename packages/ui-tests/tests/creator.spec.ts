@@ -534,11 +534,13 @@ test('@creator @creator-presets @layout 预设只展示简短说明，多选与�
     .fill('角色说话简洁，使用中文直角引号。');
   // 回复要求选填：本地草稿刷新后还在，保存时随草稿提交。
   const guide = page.getByRole('textbox', { name: '回复要求与偏好', exact: true });
-  await expect(page.getByText('玩家每轮回复前，模型都会参照这里的内容。')).toBeVisible();
+  await expect(page.getByText('背景和预设放在对话最前面', { exact: false })).toBeVisible();
   await guide.fill('对白单独成段，每轮结尾停在角色的动作上。');
   await expect(page.getByText('20 / 1200', { exact: true })).toBeVisible();
   await page.reload();
   await expect(guide).toHaveValue('对白单独成段，每轮结尾停在角色的动作上。');
+  await page.getByRole('button', { name: '回复要求与偏好说明' }).click();
+  await expect(page.getByText('AI 从这里接着写', { exact: false })).toBeVisible();
   await guide.scrollIntoViewIfNeeded();
   await expectMobileLayout(page);
   await preview.screenshot('建卡页-回复要求与偏好', { fullPage: false });
