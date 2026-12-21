@@ -50,18 +50,19 @@ describe('daily check-in calendar boundary', () => {
 
 describe('creator self text pricing', () => {
   it.each([
-    [false, 0.95, 60, 'creator'],
-    [true, 0.95, 60, 'creator'],
-    [true, 0.6, 60, 'creator'],
-    [true, 0.5, 50, 'vip'],
+    ['light', false, 0.95, 60, 'creator', 'main_then_bonus'],
+    ['standard', false, 0.95, 60, 'creator', 'main_only'],
+    ['standard', true, 0.95, 60, 'creator', 'main_only'],
+    ['standard', true, 0.6, 60, 'creator', 'main_only'],
+    ['standard', true, 0.5, 50, 'vip', 'main_only'],
   ] as const)(
-    'takes the better rate without stacking (VIP=%s, rate=%s)',
-    (isVip, rate, expected, source) => {
+    'takes the better rate without stacking for non-premium tiers (tier=%s, VIP=%s, rate=%s)',
+    (tier, isVip, rate, expected, source, walletPolicy) => {
       const result = quoteTextModelUsage({
         original_credits: 100,
         is_vip: isVip,
         is_free_round: false,
-        tier: 'premium',
+        tier,
         discount_rate: rate,
         creator_self: true,
       });
@@ -71,11 +72,52 @@ describe('creator self text pricing', () => {
           payable_credits: expected,
           discount_source: source,
           requires_vip: false,
-          wallet_policy: 'main_only',
+          wallet_policy: walletPolicy,
         },
       });
     }
   );
+  it('excludes premium tier from creator self discount while keeping VIP fallback', () => {
+    const nonVip = quoteTextModelUsage({
+      original_credits: 55,
+      is_vip: false,
+      is_free_round: false,
+      tier: 'premium',
+      discount_rate: 0.95,
+      creator_self: true,
+    });
+    expect(nonVip).toMatchObject({
+      ok: true,
+      value: {
+        payable_credits: 55,
+        discount_applied: false,
+        discount_rate: null,
+        requires_vip: false,
+        wallet_policy: 'main_only',
+      },
+    });
+    expect(nonVip.ok && nonVip.value.discount_source).toBeUndefined();
+
+    const vip = quoteTextModelUsage({
+      original_credits: 55,
+      is_vip: true,
+      is_free_round: false,
+      tier: 'premium',
+      discount_rate: 0.95,
+      creator_self: true,
+    });
+    expect(vip).toMatchObject({
+      ok: true,
+      value: {
+        payable_credits: 52,
+        discount_applied: true,
+        discount_rate: 0.95,
+        requires_vip: false,
+        wallet_policy: 'main_only',
+      },
+    });
+    expect(vip.ok && vip.value.discount_source).toBeUndefined();
+  });
   it('free remains zero and an exhausted small price uses the same rounding', () => {
     expect(
       quoteTextModelUsage({

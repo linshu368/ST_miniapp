@@ -256,7 +256,11 @@ describe('presentTextModelCatalog', () => {
         creatorSelf: true,
       });
       expect(tier.payable_credits).toBe(quote.payable_credits);
-      expect(tier.discount_source).toBe('creator');
+      if (tier.key === 'premium') {
+        expect(tier.discount_source).toBeUndefined();
+      } else {
+        expect(tier.discount_source).toBe('creator');
+      }
       expect(tier.locked).toBe(false);
     }
   });
