@@ -23,6 +23,8 @@ export interface CharacterCardRow {
   system_prompt: string;
   post_history_instructions: string;
   character_persona_and_style: string | null;
+  /** 作者的回复要求与偏好；旧版本 runtime 没有这个键。 */
+  reply_guide?: string | null;
 }
 
 /** 运营给卡生成状态栏用的资料（卡内容列 + 现有状态栏）。 */

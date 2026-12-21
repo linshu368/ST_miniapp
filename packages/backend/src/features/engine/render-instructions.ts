@@ -29,7 +29,11 @@ import {
   composeUserHandwrittenInstructions,
   countEnabledCustomReplyStyles,
   EMPTY_CUSTOM_INSTRUCTIONS,
+  neutralizeXmlClosingTag,
 } from './user-custom-rules.js';
+
+/** 主体模板里包住作者回复要求的标签名，原文里的同名闭合标签会被中和。 */
+const CARD_REPLY_GUIDE_TAG = 'card_reply_guide';
 
 export {
   collectUserHandwrittenInstructions,
@@ -132,7 +136,9 @@ function selectSlotRules(
 export function renderPlatformInstructions(
   instructions: EnginePlatformInstructions,
   userConfig: UserGenerationConfig,
-  slotModes: InstructionSlotModes
+  slotModes: InstructionSlotModes,
+  /** 本轮生效的作者回复要求原文（没写或玩家关掉为空串）。 */
+  cardReplyGuide = ''
 ): string {
   const wordCountValue = resolveWordCountPromptValue(
     userConfig.pref_word_count,
@@ -164,7 +170,17 @@ export function renderPlatformInstructions(
   // 已退役的状态栏、记忆栏占位：回滚到旧版模板时也只渲染为空，不把占位原样送给模型。
   rendered = replaceAll(rendered, /\{\{(?:STATUS|MEMORY)_RULES\}\}/g, '');
   rendered = replaceAll(rendered, /\{\{WORD_COUNT\}\}/g, wordCountValue);
-  rendered = replaceAll(rendered, /\{\{USER_CUSTOM_INSTRUCTIONS\}\}/g, customInstructions);
+  // 两段自由文本一次替换：谁的内容里写了对方的占位都不会被展开。
+  const freeText: Record<string, string> = {
+    '{{USER_CUSTOM_INSTRUCTIONS}}': customInstructions,
+    '{{CARD_REPLY_GUIDE}}': cardReplyGuide.trim()
+      ? neutralizeXmlClosingTag(cardReplyGuide.trim(), CARD_REPLY_GUIDE_TAG)
+      : EMPTY_CUSTOM_INSTRUCTIONS,
+  };
+  rendered = rendered.replace(
+    /\{\{(?:USER_CUSTOM_INSTRUCTIONS|CARD_REPLY_GUIDE)\}\}/g,
+    (marker) => freeText[marker] ?? ''
+  );
 
   // Admin controls content depth, while this versioned constant remains the
   // single machine grammar. Avoid duplicating it for the built-in template.

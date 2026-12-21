@@ -7,7 +7,18 @@ import {
   type StatusBarTemplate,
 } from '@miniapp/shared';
 
-/** 工具箱「对话设置」：我的人设、补充设定、状态栏。虚构数据，只在内存里改。 */
+/** 作者写的回复要求（虚构）：故意写到超过 6 行，用来看折叠与展开。 */
+const AUTHOR_REPLY_GUIDE = [
+  '林晚说话短，一句不超过二十字，很少用感叹号。',
+  '先写她的动作和周围的声音，再写对白；对白单独成段。',
+  '每轮结尾停在她的一个动作或一句问话上，不替玩家做决定、不写玩家说了什么。',
+  '雨夜、旧唱片店、楼道里的灯是这张卡的固定场景，换场景时先交代时间。',
+  '她对陌生人客气但有距离，熟了以后会开很冷的玩笑。',
+  '不要总结前情，不要在结尾写旁白感想。',
+  '涉及回忆时用过去时，一段只写一个回忆片段。',
+].join('\n');
+
+/** 工具箱「对话设置」：我的人设、补充设定、回复要求、状态栏。虚构数据，只在内存里改。 */
 export function createChatToolsFixture() {
   const initial = (): GetCharacterMySettingsData => ({
     notes: '',
@@ -26,6 +37,7 @@ export function createChatToolsFixture() {
         is_default: false,
       },
     ],
+    reply_guide: { author: AUTHOR_REPLY_GUIDE, off: false },
   });
   const card: StatusBarTemplate = STATUS_BAR_EXAMPLES[0]!.template;
   let settings = initial();
@@ -43,7 +55,13 @@ export function createChatToolsFixture() {
     handle(method: string, path: string, body: unknown): unknown | undefined {
       if (/^\/api\/characters\/[^/]+\/my-settings$/.test(path)) {
         if (method === 'PUT') {
-          settings = { ...settings, ...PutCharacterMySettingsRequestSchema.parse(body) };
+          const { reply_guide_off, ...rest } = PutCharacterMySettingsRequestSchema.parse(body);
+          settings = { ...settings, ...rest };
+          if (reply_guide_off !== undefined && settings.reply_guide)
+            settings = {
+              ...settings,
+              reply_guide: { ...settings.reply_guide, off: reply_guide_off },
+            };
         }
         return settings;
       }

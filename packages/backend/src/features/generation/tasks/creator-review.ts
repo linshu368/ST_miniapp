@@ -19,6 +19,8 @@ export interface CreatorReviewMaterial {
   tags: string[];
   /** Stored runtime, including the selected presets and all imported text, without re-composing. */
   systemPrompt: string;
+  /** 作者的回复要求与偏好：每轮进主体模板，同样要过审；没写时不出现在审核材料里。 */
+  replyGuide?: string;
 }
 
 export const CREATOR_REVIEW_TIMEOUT_MS = 60_000;
@@ -111,6 +113,7 @@ async function runCreatorReview(
               opening: material.opening,
               tags: material.tags,
               preset_and_background: material.systemPrompt,
+              ...(material.replyGuide ? { reply_requirements: material.replyGuide } : {}),
             }),
           },
         ],

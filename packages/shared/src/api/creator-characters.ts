@@ -61,6 +61,8 @@ export const CREATOR_PRESET_CATALOG: ReadonlyArray<{
 
 /** Resource limits reject oversized imports explicitly; they never truncate authored content. */
 export const CREATOR_MAX_SOURCE_CHARS = 150_000;
+/** 作者的「回复要求与偏好」上限；与 migration 20261221_card_reply_guide.sql 的 CHECK 同步。 */
+export const CARD_REPLY_GUIDE_MAX_LENGTH = 1200;
 export const CharacterSourceFileSchema = z
   .object({
     id: z.string().min(1).max(100),
@@ -82,6 +84,8 @@ export const CharacterDraftSchema = z
     presetFiles: z.array(CharacterSourceFileSchema).max(10),
     /** 状态栏（草稿形状，可不完整）；选填，但有项目时发布前必须通过语义校验。 */
     statusBar: StatusBarTemplateDraftSchema.optional(),
+    /** 回复要求与偏好：选填，每轮进主体模板；玩家只能整段关掉，不能改。 */
+    replyGuide: z.string().max(CARD_REPLY_GUIDE_MAX_LENGTH).optional(),
   })
   .strict()
   .superRefine((draft, ctx) => {

@@ -65,6 +65,17 @@ const TONES = {
     chevron: 'text-success/80',
     divider: 'border-success/20',
   },
+  // 回复要求（作者设计）：雾蓝。
+  guide: {
+    card: 'border-guide/20',
+    open: 'border-guide/45',
+    head: 'bg-gradient-to-r from-guide/[0.12] to-guide/[0.03]',
+    icon: 'bg-guide/15 text-guide',
+    tag: 'bg-guide/15 text-guide',
+    accent: 'text-guide',
+    chevron: 'text-guide/80',
+    divider: 'border-guide/20',
+  },
 } as const;
 type Tone = keyof typeof TONES;
 
@@ -101,17 +112,21 @@ export function ModuleCard({
   summary,
   open,
   onToggle,
+  action,
   children,
 }: {
   tone: Tone;
   icon: ComponentType<{ className?: string }>;
   title: string;
-  tag: string;
+  /** 卡头右侧放了开关的卡片空间紧，可以不带标签，把身份写进 summary。 */
+  tag?: string;
   /** 收在小问号里的说明；一看就懂的不写。 */
   help?: string;
   summary: ReactNode;
   open: boolean;
   onToggle: () => void;
+  /** 卡头右侧的直接操作（如开关），不展开也能点。 */
+  action?: ReactNode;
   children: ReactNode;
 }) {
   const t = TONES[tone];
@@ -141,9 +156,11 @@ export function ModuleCard({
         <span className="pointer-events-none min-w-0 flex-1">
           <span className="flex items-center gap-1.5 text-[14px] font-semibold text-foreground">
             {title}
-            <span className={cn('rounded-full px-2 py-px text-[10px] font-medium', t.tag)}>
-              {tag}
-            </span>
+            {tag ? (
+              <span className={cn('rounded-full px-2 py-px text-[10px] font-medium', t.tag)}>
+                {tag}
+              </span>
+            ) : null}
           </span>
           <span className="mt-0.5 block truncate text-[11px] leading-snug text-muted-foreground">
             {summary}
@@ -158,6 +175,7 @@ export function ModuleCard({
             className="z-10"
           />
         ) : null}
+        {action ? <span className="z-10 flex shrink-0 items-center">{action}</span> : null}
         <ChevronDown
           className={cn(
             'pointer-events-none size-4 shrink-0 transition-transform duration-150 motion-reduce:transition-none',

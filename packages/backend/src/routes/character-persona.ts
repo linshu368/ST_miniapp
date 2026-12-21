@@ -1,8 +1,8 @@
 /**
  * backend / routes / character-persona.ts
  *
- * GET    /api/characters/:characterId/my-settings — 这张卡上的补充设定、人设选择，以及人设库
- * PUT    /api/characters/:characterId/my-settings — 部分更新补充设定 / 人设选择
+ * GET    /api/characters/:characterId/my-settings — 这张卡上的补充设定、人设选择、作者回复要求与开关，以及人设库
+ * PUT    /api/characters/:characterId/my-settings — 部分更新补充设定 / 人设选择 / 作者回复要求开关
  * POST   /api/personas                            — 新建主角人设
  * PATCH  /api/personas/:personaId                 — 保存主角人设（整对象）
  * DELETE /api/personas/:personaId                 — 删除主角人设
@@ -66,6 +66,7 @@ async function readSettings(repo: UserPersonaRepository, userId: string, charact
     notes: settings.notes,
     persona: settings.persona,
     personas,
+    reply_guide: settings.replyGuide,
   });
 }
 
@@ -109,6 +110,7 @@ function registerMySettingsRoutes(app: FastifyInstance, repo: UserPersonaReposit
           characterId,
           notesCharCount: parsed.data.notes?.length,
           mode: parsed.data.persona?.mode,
+          replyGuideOff: parsed.data.reply_guide_off,
         },
         '角色设定已保存'
       );

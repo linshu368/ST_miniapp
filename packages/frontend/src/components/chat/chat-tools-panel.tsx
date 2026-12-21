@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 import { usePlayerAssistantStore } from '@/stores/player-assistant-store';
 import { ChatCharacterModules, ChatPersonaEditor } from './chat-character-settings';
 import { ChatLookSettings, HIDE_WHILE_ADJUSTING, type AdjustingRow } from './chat-look-settings';
+import { ChatReplyGuideModule } from './chat-reply-guide-module';
 import { ChatStatusModule } from './chat-status-module';
 import { ChatVoicePicker, ChatVoiceSettings } from './chat-voice-settings';
 import { usePullDownToClose } from './use-pull-down-close';
@@ -108,6 +109,7 @@ export function ChatToolsPanel({
                     setPanel('persona');
                   }}
                 />
+                <ChatReplyGuideModule characterId={characterId} />
                 <ChatStatusModule characterId={characterId} />
               </div>
             ) : tab === 'voice' ? (
