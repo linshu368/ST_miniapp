@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 import { DiscoveryGuide } from '@/components/onboarding/discovery-guide';
 import { CreatorInvitation } from '@/components/onboarding/creator-invitation';
 import { VipRenewalStrip } from '@/components/vip/vip-renewal-strip';
+import { AppDownloadPill } from '@/components/app-download/app-download-entry';
 
 // 发现与对话已分别是底栏一级入口，顶部只标出当前栏目，不再互相切换。
 const VIEW_LABELS = { discover: '发现', conversations: '对话' } as const;
@@ -55,10 +56,18 @@ export function RoleplayHeader({
               />
             </h1>
           )}
+          {discover ? (
+            <span className="ml-auto flex">
+              <AppDownloadPill />
+            </span>
+          ) : null}
           <Link
             href="/creation/characters/new"
             aria-label="创作角色卡"
-            className="group ml-auto inline-flex min-h-11 shrink-0 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4d5b6] focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            className={cn(
+              'group inline-flex min-h-11 shrink-0 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4d5b6] focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+              !discover && 'ml-auto'
+            )}
           >
             {discover ? (
               <span className="inline-flex h-[34px] items-center gap-1.5 rounded-full bg-[linear-gradient(180deg,#eee2c7,#d0bc94)] px-3.5 text-[13px] font-semibold tracking-[0.06em] text-[#33291b] shadow-[inset_0_1px_0_rgb(255_255_255/0.55),inset_0_-1px_0_rgb(120_92_48/0.25),0_6px_18px_-6px_rgb(217_179_130/0.5)] transition-opacity group-active:opacity-85">
