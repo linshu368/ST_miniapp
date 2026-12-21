@@ -65,13 +65,13 @@
         }
       ],
       "failure_paths": [
-        "argon 首发 400/超时/拒答：沿用竞速兜底，calls 记首发失败、turns 记兜底结果",
+        "对照模型（argon，12-21 起 hydrogen）首发 400/超时/拒答：沿用竞速兜底，calls 记首发失败、turns 记兜底结果",
         "竞速前失败：creator.polish.failed 照旧，turns 记 setup_failed，model 记本次桶的首发",
         "没拿到 generation id（出字前被掐断）：字段为 null"
       ],
       "correlation": "Fastify reqId 贯穿 creator.polish.finished；前端测量按 polish_bucket 聚合，与后端日志按时间与时长配对",
       "redaction": "只新增模型桶枚举与 OpenRouter generation id，不记草稿、正文、key",
-      "alerting": "不新增告警；3 天中期对比",
+      "alerting": "不新增告警；3 天中期对比（12-21 换成 hydrogen 后重新计 3 天）",
       "verification": [
         "vitest creator-polish.test.ts 与前端 grafana 测试",
         "pnpm lint:backend-logging 与 pnpm lint:complexity",
