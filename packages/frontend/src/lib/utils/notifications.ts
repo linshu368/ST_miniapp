@@ -1,4 +1,5 @@
 import {
+  CharacterWishBountyNotificationMetadataSchema,
   CharacterWishNotificationMetadataSchema,
   type NotificationItem,
   type SupportMessage,
@@ -48,6 +49,12 @@ export function pendingOutbox(
 export function characterWishNotificationPath(
   item: Pick<NotificationItem, 'kind' | 'metadata'>
 ): string | null {
+  if (item.kind === 'character_wish_bounty') {
+    const bounty = CharacterWishBountyNotificationMetadataSchema.safeParse(item.metadata);
+    if (!bounty.success) return null;
+    // 待分配直接去分配页；其余看心愿详情里的结果。
+    return `/wishes/${bounty.data.wish_id}${bounty.data.event === 'allocate_due' ? '/allocate' : ''}`;
+  }
   if (item.kind !== 'character_wish_response') return null;
   const metadata = CharacterWishNotificationMetadataSchema.safeParse(item.metadata);
   return metadata.success ? `/wishes/${metadata.data.wish_id}` : null;

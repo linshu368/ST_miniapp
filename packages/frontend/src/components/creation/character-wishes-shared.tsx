@@ -14,6 +14,7 @@ export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 export const WISH_SORTS = [
   { id: 'newest', label: '最新心愿' },
   { id: 'popular', label: '最多人想玩' },
+  { id: 'bounty', label: '悬赏最高' },
 ] as const;
 export const FOCUS =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60';
@@ -32,7 +33,9 @@ export function listParams(search: URLSearchParams | ReturnType<typeof useSearch
   const from = search.get('from');
   if (from && ['characters', 'creator-data', 'creation'].includes(from)) params.set('from', from);
   if (search.get('scope') === 'mine') params.set('scope', 'mine');
-  if (search.get('sort') === 'popular') params.set('sort', 'popular');
+  const sort = search.get('sort');
+  if (sort === 'popular' || sort === 'bounty') params.set('sort', sort);
+  if (search.get('filter') === 'bounty') params.set('filter', 'bounty');
   const page = Number(search.get('page'));
   if (Number.isInteger(page) && page > 1 && page <= 10000) params.set('page', String(page));
   return params;
@@ -95,16 +98,42 @@ export function ErrorState({ text, retry }: { text: string; retry: () => void })
     </div>
   );
 }
-export function WishIdentity({ wish }: { wish: CharacterWish }) {
+/** 署名心愿显示名字；自己的心愿在详情页标出是匿名还是署名。aside 替换右侧日期（心愿墙上放悬赏标签）。 */
+export function WishIdentity({
+  wish,
+  detail = false,
+  aside,
+}: {
+  wish: CharacterWish;
+  detail?: boolean;
+  aside?: ReactNode;
+}) {
+  const name = wish.author?.name;
+  const label = wish.is_mine
+    ? detail
+      ? `我的心愿 · ${name ? '署名' : '匿名'}`
+      : '我的心愿'
+    : (name ?? '匿名心愿');
   return (
     <div className="flex items-center gap-2 text-xs text-muted-foreground">
-      <span className="flex size-7 items-center justify-center rounded-full bg-muted/60 text-foreground/50">
-        <Sparkles className="size-3.5" />
+      <span
+        className={cn(
+          'flex size-7 shrink-0 items-center justify-center rounded-full',
+          name && !wish.is_mine
+            ? 'bg-primary/12 text-[11px] font-medium text-primary'
+            : 'bg-muted/60 text-foreground/50'
+        )}
+      >
+        {name && !wish.is_mine ? Array.from(name)[0] : <Sparkles className="size-3.5" />}
       </span>
-      <span>{wish.is_mine ? '我的心愿' : '匿名心愿'}</span>
-      <time dateTime={wish.created_at} className="ml-auto text-[11px] text-muted-foreground/70">
-        {dateLabel(wish.created_at)}
-      </time>
+      <span className="min-w-0 truncate">{label}</span>
+      <span className="ml-auto shrink-0">
+        {aside ?? (
+          <time dateTime={wish.created_at} className="text-[11px] text-muted-foreground/70">
+            {dateLabel(wish.created_at)}
+          </time>
+        )}
+      </span>
     </div>
   );
 }
@@ -208,16 +237,29 @@ export function WishSheet({
             <X className="size-5 text-muted-foreground" />
           </button>
         </div>
-        <SheetDescription className="mb-4 shrink-0 text-xs leading-6">
-          {description}
-        </SheetDescription>
+        {description ? (
+          <SheetDescription className="mb-4 shrink-0 text-xs leading-6">
+            {description}
+          </SheetDescription>
+        ) : (
+          <SheetDescription className="sr-only">{title}</SheetDescription>
+        )}
         {children}
       </SheetContent>
     </Sheet>
   );
 }
 
-export function ResponseCard({ card, onClick }: { card: CharacterWishCard; onClick: () => void }) {
+/** aside 替换右侧箭头：许愿人看轮数、发放后看金额。 */
+export function ResponseCard({
+  card,
+  onClick,
+  aside,
+}: {
+  card: CharacterWishCard;
+  onClick: () => void;
+  aside?: ReactNode;
+}) {
   return (
     <button
       type="button"
@@ -239,12 +281,25 @@ export function ResponseCard({ card, onClick }: { card: CharacterWishCard; onCli
         )}
       </div>
       <span className="min-w-0 flex-1">
-        <span className="line-clamp-1 text-sm font-medium">{card.name}</span>
+        <span className="flex items-center gap-1.5">
+          <span className="line-clamp-1 text-sm font-medium">{card.name}</span>
+          {card.is_mine ? (
+            <span className="shrink-0 rounded bg-primary/12 px-1.5 text-[10px] leading-4 text-primary">
+              我的
+            </span>
+          ) : null}
+        </span>
         <span className="mt-1.5 line-clamp-2 text-xs leading-5 text-muted-foreground">
           {card.description}
         </span>
+        {card.review ? (
+          <span className="mt-1.5 line-clamp-2 rounded-lg bg-muted/50 px-2 py-1 text-xs leading-5 text-foreground/80">
+            <em className="not-italic text-muted-foreground">许愿人：</em>
+            {card.review}
+          </span>
+        ) : null}
       </span>
-      <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+      {aside ?? <ChevronRight className="size-4 shrink-0 text-muted-foreground" />}
     </button>
   );
 }

@@ -75,4 +75,25 @@ describe('wish notification destination', () => {
       characterWishNotificationPath({ kind: 'character_wish_response', metadata: null })
     ).toBeNull();
   });
+  it('routes bounty notifications to the allocation page only when allocation is due', () => {
+    const wish_id = '10000000-0000-4000-8000-000000000001';
+    expect(
+      characterWishNotificationPath({
+        kind: 'character_wish_bounty',
+        metadata: { wish_id, event: 'allocate_due' },
+      })
+    ).toBe(`/wishes/${wish_id}/allocate`);
+    expect(
+      characterWishNotificationPath({
+        kind: 'character_wish_bounty',
+        metadata: { wish_id, event: 'awarded' },
+      })
+    ).toBe(`/wishes/${wish_id}`);
+    expect(
+      characterWishNotificationPath({
+        kind: 'character_wish_bounty',
+        metadata: { wish_id: 'javascript:alert(1)', event: 'awarded' },
+      })
+    ).toBeNull();
+  });
 });

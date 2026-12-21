@@ -27,7 +27,6 @@ import {
   type CreatorAnalyticsPeriod as AnalyticsPeriod,
   type CreatorAnalyticsCard,
   type CreatorAnalyticsWork,
-  type CreatorAnalyticsReward,
   type CreatorAnalyticsFeedback,
 } from '@miniapp/shared';
 import { useCreatorAnalyticsQuery } from '@/lib/api/creator-analytics';
@@ -35,6 +34,7 @@ import { usePageReady } from '@/lib/perf/page-ready';
 import {
   formatAnalyticsDate as displayDate,
   renderAnalyticsCardCover as cover,
+  renderAnalyticsRewardRows as rewardRows,
 } from './creator-analytics-cover';
 const number = (value: number) => value.toLocaleString('zh-CN', { maximumFractionDigits: 1 });
 type ListPanel = 'works' | 'rewards' | 'feedback';
@@ -144,30 +144,6 @@ export function CreatorAnalytics({ preview = false }: { preview?: boolean }) {
     setPanel(null);
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
-
-  const rewardRows = (rows: CreatorAnalyticsReward[]) =>
-    rows.map((reward) => (
-      <div
-        key={reward.id}
-        className="flex min-h-[68px] items-center justify-between gap-3 border-b border-border/40 py-3 last:border-0"
-      >
-        <div className="min-w-0">
-          <p className="truncate text-[13px] text-foreground">{reward.name}</p>
-          <p className="mt-1 text-[11px] text-muted-foreground">
-            {displayDate(reward.occurred_at)} · {reward.amount < 0 ? '奖励调整' : '使用奖励'}
-          </p>
-        </div>
-        <span
-          className={cn(
-            'shrink-0 text-base font-medium tabular-nums',
-            reward.amount > 0 ? 'text-primary' : 'text-muted-foreground'
-          )}
-        >
-          {reward.amount > 0 ? '+' : '−'}
-          {number(Math.abs(reward.amount))}
-        </span>
-      </div>
-    ));
 
   const feedbackRows = (rows: CreatorAnalyticsFeedback[], compact = false) =>
     rows.map((item) => (

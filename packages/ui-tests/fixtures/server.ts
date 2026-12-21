@@ -4,6 +4,7 @@ import { walletSpendingFixture } from './wallet-spending.js';
 import { plazaFeedFixture } from './plaza-feed.js';
 import type { InviteBindData } from '@miniapp/shared';
 import { createBioLinkFixture } from './bio-link.js';
+import { collectingBounty, createWishBountyFixture } from './wish-bounty.js';
 import { createChatFeedbackFixture } from './chat-feedback.js';
 import { createChatFolderFixture, makeFolderSessionSamples } from './chat-folders.js';
 import { createGrowthPromptFixture } from './growth-prompts.js';
@@ -26,6 +27,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import {
   CharacterWishQuerySchema,
+  AllocateCharacterWishBountySchema,
   CreateCharacterWishSchema,
   SupportCharacterWishSchema,
   RespondCharacterWishSchema,
@@ -152,7 +154,9 @@ export function createPreviewServer(apiPort: number, appPort: number) {
   const wishNotifications = new Map<string, NotificationItem>();
   let wishFailureDelivered = false;
   let wishLinkFailureDelivered = false;
+  const wishBounty = createWishBountyFixture();
   function visibleWishCards(wishId: string): CharacterWishCard[] {
+    const wish = wishes.get(wishId);
     return [...(wishCards.get(wishId) ?? [])].flatMap((id) => {
       const owned = creatorCards.get(id);
       if (
@@ -163,14 +167,19 @@ export function createPreviewServer(apiPort: number, appPort: number) {
       )
         return [];
       const card = data.characters.find((item) => item.id === id);
-      return card
+      return card && wish
         ? [
-            {
+            wishBounty.card(wish, {
               id,
               name: card.name,
               description: card.description,
               cover_url: card.avatar_url || null,
-            },
+              responded_at: wish.created_at,
+              is_mine: Boolean(owned),
+              chat_turns: null,
+              award_credits: null,
+              review: null,
+            }),
           ]
         : [];
     });
@@ -248,6 +257,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
           id: `90000000-0000-4000-${String(index + 8000)}-${String(i + 1).padStart(12, '0')}`,
           author: `旅人 ${String(i + 1).padStart(6, '0')}`,
           is_mine: false,
+          is_wish_owner_review: false,
           body: i < 3 ? samples[i]! : `这是第 ${i + 1} 位演示玩家的角色体验。`,
           created_at: new Date(Date.now() - (i + 1) * 3600_000).toISOString(),
         }))
@@ -459,8 +469,13 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         supported: false,
         response_count: 0,
         created_at: new Date(Date.now() - index * 3600_000).toISOString(),
+        author: null,
+        bounty: null,
       });
     wishCards.set(WISH_IDS.minePublic, new Set([data.characters[1]!.id]));
+    wishBounty.reset();
+    if (next === 'wishes-bounty')
+      wishBounty.seed(wishes, wishCards, [data.characters[2]!.id, data.characters[3]!.id]);
     if (next.startsWith('wishes')) {
       const sample = data.characters[0]!;
       creatorCards.set(WISH_IDS.ownCard, {
@@ -1186,11 +1201,16 @@ export function createPreviewServer(apiPort: number, appPort: number) {
               b.created_at.localeCompare(a.created_at) ||
               b.id.localeCompare(a.id)
           );
+        const listed = wishBounty.list(items, query);
         ok(res, {
-          items: items.slice((query.page - 1) * query.page_size, query.page * query.page_size),
+          ...listed,
+          items: listed.items.slice(
+            (query.page - 1) * query.page_size,
+            query.page * query.page_size
+          ),
           page: query.page,
           page_size: query.page_size,
-          total: items.length,
+          total: listed.items.length,
         });
         return;
       }
@@ -1201,15 +1221,26 @@ export function createPreviewServer(apiPort: number, appPort: number) {
           fail(res, 503, 'UNAVAILABLE', '这次没能提交，请重试。你写的内容还在。');
           return;
         }
-        if (!wishes.has(input.id))
+        if (!wishes.has(input.id)) {
+          const { bounty_credits, anonymous, ...wish } = input;
+          if (bounty_credits > data.wallet.main_credits) {
+            fail(res, 402, 'INSUFFICIENT_CREDITS', '星尘不够，充值后再发布悬赏');
+            return;
+          }
+          data.wallet.main_credits -= bounty_credits;
+          data.wallet.credits -= bounty_credits;
+          data.wallet.total_credits -= bounty_credits;
           wishes.set(input.id, {
-            ...input,
+            ...wish,
             created_at: stamp(),
             is_mine: true,
             supported: false,
             wanted_count: 1,
             response_count: 0,
+            author: anonymous ? null : { name: '测试用户' },
+            bounty: bounty_credits ? collectingBounty(bounty_credits) : null,
           });
+        }
         const existing = wishes.get(input.id)!;
         if (!existing.is_mine) {
           fail(res, 409, 'CONFLICT', '请重新提交心愿');
@@ -1218,7 +1249,9 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         ok(res, { wish: wishView(existing) });
         return;
       }
-      const wishMatch = path.match(/^\/api\/character-wishes\/([^/]+)(?:\/(support|responses))?$/);
+      const wishMatch = path.match(
+        /^\/api\/character-wishes\/([^/]+)(?:\/(support|responses|allocation))?$/
+      );
       if (wishMatch) {
         const [, id, action] = wishMatch;
         const wish = wishes.get(id!);
@@ -1248,6 +1281,15 @@ export function createPreviewServer(apiPort: number, appPort: number) {
           wish.wanted_count += Number(input.supported) - Number(wish.supported);
           wish.supported = input.supported;
           ok(res, { wish: wishView(wish) });
+          return;
+        }
+        if (method === 'POST' && action === 'allocation') {
+          const input = AllocateCharacterWishBountySchema.parse(body);
+          if (!wishBounty.allocate(wish, input)) {
+            fail(res, 409, 'WISH_BOUNTY_NOT_ALLOCATING', '这条悬赏现在不在分配阶段，请刷新查看');
+            return;
+          }
+          ok(res, { settled: true });
           return;
         }
         if (method === 'POST' && action === 'responses') {
@@ -1354,7 +1396,13 @@ export function createPreviewServer(apiPort: number, appPort: number) {
             }
             let comment = previous?.comment;
             if (!comment) {
-              comment = { ...input.data, author: '旅人 演示', is_mine: true, created_at: stamp() };
+              comment = {
+                ...input.data,
+                author: '旅人 演示',
+                is_mine: true,
+                is_wish_owner_review: false,
+                created_at: stamp(),
+              };
               comments.unshift(comment);
             }
             // Keep the committed record; only the response is lost, so UUID retry is observable.

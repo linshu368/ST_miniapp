@@ -681,6 +681,20 @@ tables:
     }
   billing.character_creator_reward_balances:
     { nature: M, owner: rpc:billing（作者奖励）, status: active }
+  billing.wish_bounties:
+    {
+      nature: M,
+      owner: rpc:billing.hold_wish_bounty / refund_wish_bounty / open_wish_bounty_allocation / award_wish_bounty,
+      status: active,
+      note: 心愿悬赏托管（2026-12-19），一条有悬赏的心愿一行；状态 collecting → allocating → settled / refunded；只由 features 心愿函数调用的 billing 函数写；wish_id soft ref → features.character_wishes；恒等 托管扣入 = 已发放 + 已退回 + 仍在托管；永久保留,
+    }
+  billing.wish_bounty_awards:
+    {
+      nature: M,
+      owner: rpc:billing.award_wish_bounty,
+      status: active,
+      note: 心愿悬赏发放，一张卡分到的悬赏一行（只存 >0），对应一条 wallet_ledger（entry_type=wish_bounty_award，计入分成池）；character_id soft ref → app_core.characters；创作数据收益读它；永久保留,
+    }
 
   # ───────────────────────── features ─────────────────────────
   features.user_marks:
@@ -729,11 +743,21 @@ tables:
       note: 每人每书最新阅读位置（chapter_no + position），最后写入为准,
     }
   features.character_wishes:
-    { nature: E, owner: backend/src/features/character-wishes, status: active }
+    {
+      nature: E,
+      owner: backend/src/features/character-wishes,
+      status: active,
+      note: is_anonymous 发布时选匿名/署名（2026-12-19，存量全部匿名）；悬赏状态在 billing.wish_bounties,
+    }
   features.character_wish_supports:
     { nature: S, owner: backend/src/features/character-wishes, status: active }
   features.character_wish_responses:
-    { nature: S, owner: backend/src/features/character-wishes, status: active }
+    {
+      nature: S,
+      owner: backend/src/features/character-wishes,
+      status: active,
+      note: review_comment_id soft ref → features.character_comments，悬赏分配时许愿人的公开评价（2026-12-19）；评价正文只存评论表,
+    }
   features.lobby_ranking_scores:
     nature: D
     renamed_from: character_ranking_scores

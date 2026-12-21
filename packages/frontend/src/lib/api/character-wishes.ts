@@ -2,6 +2,8 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  AllocateCharacterWishBountySchema,
+  CharacterWishAllocationDataSchema,
   CharacterWishDetailDataSchema,
   CharacterWishListDataSchema,
   CharacterWishMutationDataSchema,
@@ -11,6 +13,7 @@ import {
   CreateCharacterWishSchema,
   RespondCharacterWishSchema,
   SupportCharacterWishSchema,
+  type AllocateCharacterWishBounty,
   type CharacterWish,
   type CharacterWishDetailData,
   type CharacterWishListData,
@@ -19,6 +22,7 @@ import {
 } from '@miniapp/shared';
 import { accountScope } from '@/lib/auth/session';
 import { apiClient } from './client';
+import { paymentKeys } from './payment';
 
 function wishIdentity() {
   return accountScope();
@@ -99,6 +103,7 @@ function useWishCache() {
 
 export function useCreateCharacterWishMutation() {
   const cache = useWishCache();
+  const client = useQueryClient();
   return useMutation({
     retry: false,
     mutationFn: async (input: CreateCharacterWish) =>
@@ -108,8 +113,10 @@ export function useCreateCharacterWishMutation() {
           body: JSON.stringify(CreateCharacterWishSchema.parse(input)),
         })
       ),
-    onSuccess: () => {
+    onSuccess: (_data, input) => {
       void cache.refresh();
+      // 悬赏发布时已从余额扣下托管。
+      if (input.bounty_credits > 0) void client.invalidateQueries({ queryKey: paymentKeys.all });
     },
   });
 }
@@ -131,6 +138,7 @@ export function useSupportCharacterWishMutation() {
 
 export function useWithdrawCharacterWishMutation() {
   const cache = useWishCache();
+  const client = useQueryClient();
   return useMutation({
     retry: false,
     mutationFn: async (id: string) =>
@@ -139,6 +147,8 @@ export function useWithdrawCharacterWishMutation() {
       ),
     onSuccess: () => {
       void cache.refresh();
+      // 没人回应的悬赏撤回时全额退款。
+      void client.invalidateQueries({ queryKey: paymentKeys.all });
     },
   });
 }
@@ -152,6 +162,24 @@ export function useRespondCharacterWishMutation() {
         await apiClient(`/api/character-wishes/${encodeURIComponent(id)}/responses`, {
           method: 'POST',
           body: JSON.stringify(RespondCharacterWishSchema.parse({ character_id: characterId })),
+        })
+      ),
+    onSuccess: () => {
+      void cache.refresh();
+    },
+  });
+}
+
+/** 许愿人分配悬赏。request 由调用方生成并在重试时复用，重复提交按成功处理。 */
+export function useAllocateCharacterWishBountyMutation() {
+  const cache = useWishCache();
+  return useMutation({
+    retry: false,
+    mutationFn: async ({ id, input }: { id: string; input: AllocateCharacterWishBounty }) =>
+      CharacterWishAllocationDataSchema.parse(
+        await apiClient(`/api/character-wishes/${encodeURIComponent(id)}/allocation`, {
+          method: 'POST',
+          body: JSON.stringify(AllocateCharacterWishBountySchema.parse(input)),
         })
       ),
     onSuccess: () => {

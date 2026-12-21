@@ -83,7 +83,7 @@
 ============================================================
 - [角色卡创作手册 · 总览](README.md) — 全流程导览与阅读路线
 - [新手快速上手：10 分钟做出第一张角色卡](01-getting-started/index.md) — 创作中心入口与最短建卡路径
-- [心愿墙指南：找高需求灵感 & 回应心愿](01-getting-started/wishes-guide.md) — 怎么逛心愿墙、新建关联或用已有公开卡回应
+- [心愿墙指南：找高需求灵感 & 回应心愿](01-getting-started/wishes-guide.md) — 怎么逛心愿墙、星尘悬赏怎么拿、新建关联或用已有公开卡回应
 - [创作者权益与激励总览](02-creator-benefits/index.md) — 40% 星尘奖励与公开卡自用 6 折全景对比
 - [40% 星尘奖励与冲正细则](02-creator-benefits/rewards-40-percent.md) — 算账公式、统一星尘余额、冲正与欠额抵扣、删卡后收益
 - [公开卡自用 6 折 vs VIP 算账全攻略](02-creator-benefits/self-discount-60-percent.md) — 6 种身份×卡片价格对照表与待审/下架边界
