@@ -11,8 +11,10 @@ import {
   saveDraft,
   type ConfigDraft,
   type ManagedConfig,
+  type ManagedConfigKey,
 } from '@miniapp/admin-client';
 import {
+  CREATOR_ASSISTANT_MANUAL_BUNDLE_KEY,
   PLAYER_ASSISTANT_MANUAL_BUNDLE_KEY,
   PlayerAssistantManualBundleSchema,
   type PlayerAssistantManualBundle,
@@ -29,9 +31,6 @@ import { deepEqual } from '../diff';
 import { CliError } from '../errors';
 import { table } from '../output';
 
-const KEY = PLAYER_ASSISTANT_MANUAL_BUNDLE_KEY;
-const DEFAULT_MANUAL_REL_PATH = 'packages/backend/src/features/player-assistant/manual';
-
 export interface ManualFileDiffEntry {
   path: string;
   status: 'added' | 'modified' | 'removed';
@@ -39,21 +38,28 @@ export interface ManualFileDiffEntry {
   after_bytes: number;
 }
 
-function resolveDefaultManualDir(): string {
+interface ManualBundleTarget {
+  prefix: 'player-manual' | 'creator-manual';
+  key: ManagedConfigKey;
+  label: string;
+  defaultRelPath: string;
+}
+
+function resolveDefaultManualDir(defaultRelPath: string): string {
   let cursor = process.cwd();
   for (let i = 0; i < 6; i += 1) {
-    const candidate = join(cursor, DEFAULT_MANUAL_REL_PATH);
+    const candidate = join(cursor, defaultRelPath);
     if (existsSync(join(candidate, 'manifest.json'))) return candidate;
     const parent = dirname(cursor);
     if (parent === cursor) break;
     cursor = parent;
   }
-  return resolve(process.cwd(), DEFAULT_MANUAL_REL_PATH);
+  return resolve(process.cwd(), defaultRelPath);
 }
 
-function resolveManualDirOption(input: CommandInput): string {
+function resolveManualDirOption(input: CommandInput, defaultRelPath: string): string {
   const custom = stringOption(input, 'dir');
-  return custom ? resolve(process.cwd(), custom) : resolveDefaultManualDir();
+  return custom ? resolve(process.cwd(), custom) : resolveDefaultManualDir(defaultRelPath);
 }
 
 function collectManualFiles(
@@ -103,7 +109,7 @@ export function packPlayerManualDirectory(dirPath: string): PlayerAssistantManua
   const candidate = { schema_version: 1 as const, updated_at: updatedAt, files };
   const parsed = PlayerAssistantManualBundleSchema.safeParse(candidate);
   if (!parsed.success) {
-    throw new CliError('validation_failed', `玩家手册目录校验未通过：${absDir}`, {
+    throw new CliError('validation_failed', `手册目录校验未通过：${absDir}`, {
       issues: parsed.error.issues.map((issue) => ({
         path: issue.path.join('.') || '(bundle)',
         message: issue.message,
@@ -168,14 +174,15 @@ function parsePublishedBundle(
 }
 
 async function loadState(
-  client: SupabaseClient
+  client: SupabaseClient,
+  key: ManagedConfigKey
 ): Promise<{ config: ManagedConfig | undefined; draft: ConfigDraft | undefined }> {
   const [configs, drafts] = await withReadRetry(() =>
     Promise.all([getManagedConfigs(client), getDrafts(client, CLI_ENVIRONMENT)])
   );
   return {
-    config: configs.find((row) => row.key === KEY),
-    draft: drafts.find((row) => row.config_key === KEY && row.status === 'draft'),
+    config: configs.find((row) => row.key === key),
+    draft: drafts.find((row) => row.config_key === key && row.status === 'draft'),
   };
 }
 
@@ -183,17 +190,17 @@ function bundleByteSize(bundle: PlayerAssistantManualBundle): number {
   return Buffer.byteLength(JSON.stringify(bundle), 'utf8');
 }
 
-export const playerManualCommands: CommandSpec[] = [
-  {
-    name: 'player-manual status',
-    summary: '查看线上 AI玩法助手手册包当前发布版本与文件统计',
+function statusCommand({ prefix, key, label }: ManualBundleTarget): CommandSpec {
+  return {
+    name: `${prefix} status`,
+    summary: `查看线上${label}当前发布版本与文件统计`,
     write: false,
     async run(ctx) {
       const { client } = await ctx.auth();
-      const state = await loadState(client);
+      const state = await loadState(client, key);
       const published = parsePublishedBundle(state.config);
       const data = {
-        key: KEY,
+        key,
         published: Boolean(published),
         version: state.config?.version ?? null,
         updated_at: published?.updated_at ?? null,
@@ -206,26 +213,29 @@ export const playerManualCommands: CommandSpec[] = [
         data,
         human: published
           ? [
-              `AI玩法助手手册包（${KEY}）`,
+              `${label}（${key}）`,
               `线上版本：v${data.version}　手册日期：${data.updated_at}　发布时间：${data.published_at}`,
               `文件数：${data.file_count}　总大小：${(data.size_bytes / 1024).toFixed(1)} KB　未发布草稿：${data.has_draft ? '有' : '无'}`,
             ].join('\n')
-          : `线上尚未发布托管手册包（当前后端回退使用代码内置手册）。未发布草稿：${data.has_draft ? '有' : '无'}`,
+          : `线上尚未发布托管${label}（当前后端回退使用代码内置手册）。未发布草稿：${data.has_draft ? '有' : '无'}`,
       };
     },
-  },
-  {
-    name: 'player-manual diff',
-    summary: '校验本地手册目录并与线上已发布版本逐文件对比差异',
+  };
+}
+
+function diffCommand({ prefix, key, label, defaultRelPath }: ManualBundleTarget): CommandSpec {
+  return {
+    name: `${prefix} diff`,
+    summary: `校验本地${label}目录并与线上已发布版本逐文件对比差异`,
     write: false,
     options: {
-      dir: { type: 'string', description: `本地手册目录（默认 ${DEFAULT_MANUAL_REL_PATH}）` },
+      dir: { type: 'string', description: `本地手册目录（默认 ${defaultRelPath}）` },
     },
     async run(ctx, input) {
-      const dir = resolveManualDirOption(input);
+      const dir = resolveManualDirOption(input, defaultRelPath);
       const next = packPlayerManualDirectory(dir);
       const { client } = await ctx.auth();
-      const state = await loadState(client);
+      const state = await loadState(client, key);
       const current = parsePublishedBundle(state.config);
       const changes = diffManualBundles(current, next);
       return {
@@ -240,32 +250,35 @@ export const playerManualCommands: CommandSpec[] = [
         human: formatFileDiff(changes, current === null),
       };
     },
-  },
-  {
-    name: 'player-manual publish',
-    summary: '打包校验本地手册目录并热发布到生产（约 60 秒内生效，无需重部署后端）',
+  };
+}
+
+function publishCommand({ prefix, key, label, defaultRelPath }: ManualBundleTarget): CommandSpec {
+  return {
+    name: `${prefix} publish`,
+    summary: `打包校验本地${label}目录并热发布到生产（约 60 秒内生效，无需重部署后端）`,
     write: true,
     options: {
-      dir: { type: 'string', description: `本地手册目录（默认 ${DEFAULT_MANUAL_REL_PATH}）` },
+      dir: { type: 'string', description: `本地手册目录（默认 ${defaultRelPath}）` },
       description: { type: 'string', description: '本次发布说明（可选）' },
       'replace-draft': { type: 'boolean', description: '存在未发布草稿时允许覆盖' },
     },
     examples: [
-      'pnpm admin player-manual diff',
-      'pnpm admin player-manual publish --description "同步最新玩法手册" --yes',
+      `pnpm admin ${prefix} diff`,
+      `pnpm admin ${prefix} publish --description "同步最新手册" --yes`,
     ],
     async run(ctx, input) {
-      const dir = resolveManualDirOption(input);
+      const dir = resolveManualDirOption(input, defaultRelPath);
       const next = packPlayerManualDirectory(dir);
       const { client } = await ctx.auth();
-      const state = await loadState(client);
+      const state = await loadState(client, key);
       const current = parsePublishedBundle(state.config);
 
       if (state.draft && !input.options['replace-draft']) {
         if (!deepEqual(state.draft.value, current) && !deepEqual(state.draft.value, next)) {
           throw new CliError(
             'draft_exists',
-            `AI玩法助手手册包已有一份未发布草稿（${state.draft.updated_at}），确认覆盖请加 --replace-draft`
+            `${label}已有一份未发布草稿（${state.draft.updated_at}），确认覆盖请加 --replace-draft`
           );
         }
       }
@@ -280,7 +293,7 @@ export const playerManualCommands: CommandSpec[] = [
 
       const diffText = formatFileDiff(changes, current === null);
       await ctx.confirm({
-        action: `热发布 AI玩法助手手册包（${Object.keys(next.files).length} 个文件，${(bundleByteSize(next) / 1024).toFixed(1)} KB）到生产`,
+        action: `热发布${label}（${Object.keys(next.files).length} 个文件，${(bundleByteSize(next) / 1024).toFixed(1)} KB）到生产`,
         human: diffText,
         preview: changes,
       });
@@ -288,28 +301,31 @@ export const playerManualCommands: CommandSpec[] = [
       const draft = await saveDraft({
         client,
         environment: CLI_ENVIRONMENT,
-        key: KEY,
+        key,
         value: next,
-        description: stringOption(input, 'description') ?? configMetadata[KEY].description,
+        description: stringOption(input, 'description') ?? configMetadata[key].description,
       });
       const release = await publishDraft(client, draft.id);
       return {
         data: {
           published: true,
-          key: KEY,
+          key,
           release_id: release.id,
           runtime_version: release.runtime_version,
           updated_at: next.updated_at,
           file_count: Object.keys(next.files).length,
           changes,
         },
-        human: `已热发布 AI玩法助手手册包，线上版本 v${release.runtime_version}（约 60 秒内生效）\n${diffText}`,
+        human: `已热发布${label}，线上版本 v${release.runtime_version}（约 60 秒内生效）\n${diffText}`,
       };
     },
-  },
-  {
-    name: 'player-manual releases',
-    summary: '查看 AI玩法助手手册包发布历史',
+  };
+}
+
+function releasesCommand({ prefix, key, label }: ManualBundleTarget): CommandSpec {
+  return {
+    name: `${prefix} releases`,
+    summary: `查看${label}发布历史`,
     write: false,
     options: {
       limit: { type: 'string', description: '条数，默认 10，最多 50' },
@@ -319,7 +335,7 @@ export const playerManualCommands: CommandSpec[] = [
       const { client } = await ctx.auth();
       const releases = await withReadRetry(() => getReleases(client, CLI_ENVIRONMENT));
       const rows = releases
-        .filter((release) => release.config_key === KEY)
+        .filter((release) => release.config_key === key)
         .slice(0, limit)
         .map((release) => {
           const parsed = PlayerAssistantManualBundleSchema.safeParse(release.value);
@@ -345,41 +361,45 @@ export const playerManualCommands: CommandSpec[] = [
         ]),
       };
     },
-  },
-  {
-    name: 'player-manual rollback',
-    summary: '回滚 AI玩法助手手册包到指定历史发布版本',
+  };
+}
+
+function rollbackCommand({ prefix, key, label }: ManualBundleTarget): CommandSpec {
+  return {
+    name: `${prefix} rollback`,
+    summary: `回滚${label}到指定历史发布版本`,
     write: true,
     positionals: [
-      {
-        name: 'release-id',
-        description: '历史发布 ID（见 player-manual releases）',
-        required: true,
-      },
+      { name: 'release-id', description: `历史发布 ID（见 ${prefix} releases）`, required: true },
     ],
     async run(ctx, input) {
       const releaseId = requiredPositional(input, 'release-id');
       const { client } = await ctx.auth();
       const releases = await withReadRetry(() => getReleases(client, CLI_ENVIRONMENT));
-      const target = releases.find((item) => item.id === releaseId && item.config_key === KEY);
-      if (!target) {
-        throw new CliError('not_found', `未找到 AI玩法助手手册包发布记录：${releaseId}`);
+      const targetRelease = releases.find(
+        (item) => item.id === releaseId && item.config_key === key
+      );
+      if (!targetRelease) {
+        throw new CliError('not_found', `未找到${label}发布记录：${releaseId}`);
       }
       await ctx.confirm({
-        action: `回滚 AI玩法助手手册包至历史版本 v${target.runtime_version}（${target.released_at}）`,
-        human: `目标 release_id：${target.id}\n原发布人：${target.released_by_name ?? '未知'}`,
-        preview: { release_id: target.id, target_version: target.runtime_version },
+        action: `回滚${label}至历史版本 v${targetRelease.runtime_version}（${targetRelease.released_at}）`,
+        human: `目标 release_id：${targetRelease.id}\n原发布人：${targetRelease.released_by_name ?? '未知'}`,
+        preview: { release_id: targetRelease.id, target_version: targetRelease.runtime_version },
       });
-      const result = await rollbackRelease(client, target.id);
+      const result = await rollbackRelease(client, targetRelease.id);
       return {
-        data: { key: KEY, release_id: result.id, runtime_version: result.runtime_version },
-        human: `已回滚 AI玩法助手手册包，当前线上版本 v${result.runtime_version}（约 60 秒内生效）`,
+        data: { key, release_id: result.id, runtime_version: result.runtime_version },
+        human: `已回滚${label}，当前线上版本 v${result.runtime_version}（约 60 秒内生效）`,
       };
     },
-  },
-  {
-    name: 'player-manual pull',
-    summary: '将线上已发布的 AI玩法助手手册包拉取到本地目录',
+  };
+}
+
+function pullCommand({ prefix, key, label }: ManualBundleTarget): CommandSpec {
+  return {
+    name: `${prefix} pull`,
+    summary: `将线上已发布的${label}拉取到本地目录`,
     write: false,
     options: {
       dir: { type: 'string', description: '输出目录（必填）' },
@@ -389,10 +409,10 @@ export const playerManualCommands: CommandSpec[] = [
       if (!rawDir) throw new CliError('usage', '请通过 --dir 指定输出目录');
       const outDir = resolve(process.cwd(), rawDir);
       const { client } = await ctx.auth();
-      const state = await loadState(client);
+      const state = await loadState(client, key);
       const published = parsePublishedBundle(state.config);
       if (!published) {
-        throw new CliError('not_found', '线上尚未发布托管手册包');
+        throw new CliError('not_found', `线上尚未发布托管${label}`);
       }
       for (const [rel, content] of Object.entries(published.files)) {
         const dest = resolve(outDir, rel);
@@ -405,8 +425,33 @@ export const playerManualCommands: CommandSpec[] = [
       const count = Object.keys(published.files).length;
       return {
         data: { dir: outDir, version: state.config?.version ?? null, file_count: count },
-        human: `已拉取线上 v${state.config?.version} 手册包（${count} 个文件）至 ${outDir}`,
+        human: `已拉取线上 v${state.config?.version} ${label}（${count} 个文件）至 ${outDir}`,
       };
     },
-  },
-];
+  };
+}
+
+function createManualBundleCommands(target: ManualBundleTarget): CommandSpec[] {
+  return [
+    statusCommand(target),
+    diffCommand(target),
+    publishCommand(target),
+    releasesCommand(target),
+    rollbackCommand(target),
+    pullCommand(target),
+  ];
+}
+
+export const playerManualCommands: CommandSpec[] = createManualBundleCommands({
+  prefix: 'player-manual',
+  key: PLAYER_ASSISTANT_MANUAL_BUNDLE_KEY,
+  label: 'AI玩法助手手册包',
+  defaultRelPath: 'packages/backend/src/features/player-assistant/manual',
+});
+
+export const creatorManualCommands: CommandSpec[] = createManualBundleCommands({
+  prefix: 'creator-manual',
+  key: CREATOR_ASSISTANT_MANUAL_BUNDLE_KEY,
+  label: '写卡助手手册包',
+  defaultRelPath: 'packages/backend/src/features/creator-assistant/manual',
+});
