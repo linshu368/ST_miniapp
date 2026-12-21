@@ -9,5 +9,5 @@
 | T5  | done | 后端路由/仓储/通知/评论/消费明细/创作收益                        | `packages/backend/src/...`                                                    |  T4   | backend typecheck + 相关测试 + `lint:backend-logging` |
 | T6  | done | 前端列表/发布/详情/分配页/通知/评论                              | `packages/frontend/src/...`                                                   |  T4   | frontend typecheck/build + `lint:complexity`          |
 | T7  | done | registry、架构文档、两份手册、模块知识                           | `docs/...`、`packages/backend/src/features/*-assistant/manual/...`            | T2–T6 | `pnpm lint:db-contract`                               |
-| T8  | todo | TEST 迁移 + Railway development 实测 + 对账                      | —                                                                             | T1–T7 | implement.md §6                                       |
+| T8  | done | TEST 迁移 + Railway development 实测 + 对账                      | —                                                                             | T1–T7 | implement.md §6                                       |
 | T9  | todo | 生产发布与核对                                                   | —                                                                             |  T8   | 生产对账、cron 运行记录                               |
