@@ -9,6 +9,7 @@ async function installMockAndroidCapacitor(page: Page, shellVersion = '1.0.0') {
       notifyAppReady: 0,
       splashHidden: 0,
       openedUrls: [] as string[],
+      browserClosed: 0,
       exited: 0,
     };
 
@@ -40,6 +41,9 @@ async function installMockAndroidCapacitor(page: Page, shellVersion = '1.0.0') {
         Browser: {
           open: async ({ url }: { url: string }) => {
             calls.openedUrls.push(url);
+          },
+          close: async () => {
+            calls.browserClosed += 1;
           },
         },
         SplashScreen: {
@@ -190,4 +194,66 @@ test('@web-auth @android-surface 壳可选更新可关闭且 24h 内刷新不重
     });
   });
   await expect(page).toHaveURL(/\/profile\/recharge\/ord_preview_20261209\?payment=returned$/);
+});
+
+test('@web-auth @android-surface @payment-flow Android 壳下单打开支付页、Deep Link 回跳确认到账并关闭浏览器', async ({
+  page,
+  preview,
+}) => {
+  await installMockAndroidCapacitor(page, '1.0.0');
+  await preview.scenario('recharge-checkout');
+
+  await page.goto('/profile/recharge');
+  await expect(page.locator('html')).toHaveAttribute('data-surface', 'android');
+  const cards = page.getByRole('radiogroup', { name: '选择星尘充值套餐' }).getByRole('radio');
+  await cards.nth(1).click();
+
+  const createResPromise = page.waitForResponse(
+    (res) =>
+      res.request().method() === 'POST' && new URL(res.url()).pathname === '/api/payment/orders'
+  );
+  // Android 端不弹 Telegram VPN 提示框，直接发起建单并通过 Capacitor Browser 打开桥接页。
+  await page.getByRole('button', { name: '立即支付 ¥30', exact: true }).click();
+  const created = (await (await createResPromise).json()).data as {
+    order: { id: string };
+    pay_url: string;
+  };
+  await expect(page).toHaveURL(
+    new RegExp(`/profile/recharge/${created.order.id}\\?payment_started=1`)
+  );
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window as unknown as { __androidMock: { calls: { openedUrls: string[] } } })
+            .__androidMock.calls.openedUrls
+      )
+    )
+    .toContain(created.pay_url);
+
+  // 模拟支付完成后经 mijing://payment-return Deep Link 唤回 App 并确认到账。
+  await page.evaluate((orderId) => {
+    (
+      window as unknown as {
+        __androidMock: { emit: (n: string, p?: Record<string, unknown>) => void };
+      }
+    ).__androidMock.emit('appUrlOpen', {
+      url: `mijing://payment-return?order_id=${orderId}`,
+    });
+  }, created.order.id);
+  await expect(page).toHaveURL(
+    new RegExp(`/profile/recharge/${created.order.id}\\?payment=returned$`)
+  );
+  await expect(page.getByRole('heading', { name: '支付成功' })).toBeVisible({ timeout: 8_000 });
+  await expect(page.getByText('星尘已到账', { exact: true })).toBeVisible();
+  await expect(page.getByText('+21,600', { exact: true })).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window as unknown as { __androidMock: { calls: { browserClosed: number } } })
+            .__androidMock.calls.browserClosed
+      )
+    )
+    .toBeGreaterThanOrEqual(1);
 });

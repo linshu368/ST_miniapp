@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
-import type { PaymentType } from '@miniapp/shared';
+import type { PaymentProductType, PaymentType } from '@miniapp/shared';
 
 const TOKEN_PREFIX = 't1_';
 const VERSION_BYTE = 1;
@@ -17,7 +17,9 @@ export interface BridgeTicket {
   payUrl: string;
   amountCents: number;
   expiresAt: number;
+  createdAt?: number;
   returnSurface?: BridgeReturnSurface;
+  productType?: PaymentProductType;
 }
 
 interface WireTicket {
@@ -26,13 +28,19 @@ interface WireTicket {
   u: string;
   a: number;
   e: number;
+  c?: number;
   s?: 't' | 'w' | 'a';
+  p?: 'c' | 'v';
 }
 
 function encodeReturnSurface(surface: BridgeReturnSurface): NonNullable<WireTicket['s']> {
   if (surface === 'web') return 'w';
   if (surface === 'android') return 'a';
   return 't';
+}
+
+function encodeProductType(productType: PaymentProductType): NonNullable<WireTicket['p']> {
+  return productType === 'vip' ? 'v' : 'c';
 }
 
 export function encodeBridgeTicket(ticket: BridgeTicket, secret: string): string | null {
@@ -44,7 +52,11 @@ export function encodeBridgeTicket(ticket: BridgeTicket, secret: string): string
       u: ticket.payUrl,
       a: ticket.amountCents,
       e: ticket.expiresAt,
+      ...(ticket.createdAt !== undefined && Number.isFinite(ticket.createdAt)
+        ? { c: Math.round(ticket.createdAt) }
+        : {}),
       ...(ticket.returnSurface ? { s: encodeReturnSurface(ticket.returnSurface) } : {}),
+      ...(ticket.productType ? { p: encodeProductType(ticket.productType) } : {}),
     };
     const compressed = deflateRawSync(Buffer.from(JSON.stringify(wire), 'utf8'));
     const key = deriveKey(secret);
@@ -109,13 +121,19 @@ export function decodeBridgeTicket(
           : parsed.s === 't'
             ? 'telegram'
             : undefined;
+    const productType: PaymentProductType | undefined =
+      parsed.p === 'v' ? 'vip' : parsed.p === 'c' ? 'credits' : undefined;
+    const createdAt =
+      typeof parsed.c === 'number' && Number.isFinite(parsed.c) ? parsed.c : undefined;
     return {
       orderId: parsed.o,
       paymentType: parsed.t,
       payUrl: parsed.u,
       amountCents: parsed.a,
       expiresAt: parsed.e,
+      ...(createdAt !== undefined ? { createdAt } : {}),
       ...(returnSurface ? { returnSurface } : {}),
+      ...(productType ? { productType } : {}),
     };
   } catch {
     return null;

@@ -1,4 +1,4 @@
-import type { PaymentOrderStatus } from '@miniapp/shared';
+import type { PaymentOrderStatus, PaymentProductType, PaymentType } from '@miniapp/shared';
 import { accountScope } from '@/lib/auth/session';
 import { safePaymentReturnTo } from '@/lib/utils/payment';
 
@@ -15,6 +15,10 @@ type StoredPaymentOpen = {
   pay_url: string;
   returnTo: string | null;
   created_at: number;
+  clicked_at?: number;
+  order_created_at?: number;
+  payment_type?: PaymentType;
+  product_type?: PaymentProductType;
 };
 
 export type PaymentOpenWriteInput = {
@@ -22,11 +26,19 @@ export type PaymentOpenWriteInput = {
   payUrl: string;
   returnTo: string | null;
   now?: number;
+  clickedAt?: number;
+  orderCreatedAt?: number;
+  paymentType?: PaymentType;
+  productType?: PaymentProductType;
 };
 
 export type PaymentOpenMeta = {
   returnTo: string | null;
   createdAt: number;
+  clickedAt?: number;
+  orderCreatedAt?: number;
+  paymentType?: PaymentType;
+  productType?: PaymentProductType;
 };
 
 function storageKey(orderId: string): string {
@@ -62,6 +74,16 @@ function parseRecord(orderId: string, now: number): StoredPaymentOpen | null {
     pay_url: stored.pay_url,
     returnTo: typeof stored.returnTo === 'string' ? stored.returnTo : null,
     created_at: stored.created_at,
+    ...(typeof stored.clicked_at === 'number' ? { clicked_at: stored.clicked_at } : {}),
+    ...(typeof stored.order_created_at === 'number'
+      ? { order_created_at: stored.order_created_at }
+      : {}),
+    ...(stored.payment_type === 'alipay' || stored.payment_type === 'wxpay'
+      ? { payment_type: stored.payment_type }
+      : {}),
+    ...(stored.product_type === 'credits' || stored.product_type === 'vip'
+      ? { product_type: stored.product_type }
+      : {}),
   };
 }
 
@@ -73,6 +95,10 @@ export function persistPaymentOpen(
     pay_url: input.payUrl.trim(),
     returnTo: input.returnTo ? safePaymentReturnTo(input.returnTo) : null,
     created_at: input.now ?? Date.now(),
+    ...(input.clickedAt !== undefined ? { clicked_at: input.clickedAt } : {}),
+    ...(input.orderCreatedAt !== undefined ? { order_created_at: input.orderCreatedAt } : {}),
+    ...(input.paymentType ? { payment_type: input.paymentType } : {}),
+    ...(input.productType ? { product_type: input.productType } : {}),
   } satisfies StoredPaymentOpen);
   return written ? undefined : 'storage_unavailable';
 }
@@ -94,6 +120,10 @@ export function readPaymentOpenMeta(
   return {
     returnTo: stored.returnTo ? safePaymentReturnTo(stored.returnTo) : null,
     createdAt: stored.created_at,
+    ...(stored.clicked_at !== undefined ? { clickedAt: stored.clicked_at } : {}),
+    ...(stored.order_created_at !== undefined ? { orderCreatedAt: stored.order_created_at } : {}),
+    ...(stored.payment_type ? { paymentType: stored.payment_type } : {}),
+    ...(stored.product_type ? { productType: stored.product_type } : {}),
   };
 }
 

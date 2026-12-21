@@ -3,22 +3,39 @@
  * 与 payment-bridge-page.ts 分离以控制单文件复杂度，零外部依赖。
  */
 
-export function renderAlipayLaunchScript(): string {
-  return `(function () {
-    var raw = document.getElementById('pay-data');
-    if (!raw) return;
-    var data = JSON.parse(raw.textContent || '{}');
-    var ua = navigator.userAgent || '';
-    var inWechat = /MicroMessenger/i.test(ua);
-    var isMobile = /Mobile|iPhone|iPod|Android|Windows Phone|BlackBerry/i.test(ua);
-    var title = document.getElementById('title');
-    var btn = document.getElementById('open-btn');
-    var appBtn = document.getElementById('app-btn');
-    var hint = document.getElementById('hint');
-    var qrWrap = document.getElementById('qr-wrap');
-    var copyBtn = document.getElementById('copy-btn');
+function renderBridgeTelemetryHelper(): string {
+  return `    var pageStart = Date.now();
+    var sentKeys = {};
+    function reportStage(stage, outcome, durationMs, launchMode) {
+      if (!data.telemetryUrl || !data.telemetryToken) return;
+      var key = stage + ':' + outcome;
+      if (sentKeys[key]) return;
+      sentKeys[key] = true;
+      var payload = JSON.stringify({
+        t: data.telemetryToken,
+        stage: stage,
+        duration_ms: Math.max(0, Math.round(durationMs)),
+        outcome: outcome,
+        launch_mode: launchMode || 'unknown'
+      });
+      try {
+        if (navigator.sendBeacon && navigator.sendBeacon(data.telemetryUrl, payload)) return;
+      } catch (e) {}
+      try {
+        if (typeof fetch === 'function') {
+          fetch(data.telemetryUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+            body: payload,
+            keepalive: true
+          }).catch(function () {});
+        }
+      } catch (e) {}
+    }`;
+}
 
-    function submitForm(target) {
+function renderAlipayFormHelper(): string {
+  return `    function submitForm(target) {
       var skip = { sign: true, sign_type: true };
       var fields = data.fields || {};
       if (data.method === 'GET') {
@@ -50,11 +67,37 @@ export function renderAlipayLaunchScript(): string {
       document.body.appendChild(form);
       form.submit();
       document.body.removeChild(form);
-    }
+    }`;
+}
+
+export function renderAlipayLaunchScript(): string {
+  return `(function () {
+    var raw = document.getElementById('pay-data');
+    if (!raw) return;
+    var data = JSON.parse(raw.textContent || '{}');
+    var ua = navigator.userAgent || '';
+    var inWechat = /MicroMessenger/i.test(ua);
+    var isMobile = /Mobile|iPhone|iPod|Android|Windows Phone|BlackBerry/i.test(ua);
+    var title = document.getElementById('title');
+    var btn = document.getElementById('open-btn');
+    var appBtn = document.getElementById('app-btn');
+    var hint = document.getElementById('hint');
+    var qrWrap = document.getElementById('qr-wrap');
+    var copyBtn = document.getElementById('copy-btn');
+    var launchMode = data.wapPayUrl ? 'wap' : 'form_submit';
+    var leftPage = false;
+${renderBridgeTelemetryHelper()}
+${renderAlipayFormHelper()}
 
     function openOfficialWap() {
       if (data.wapPayUrl) { window.location.href = data.wapPayUrl; return; }
       submitForm('_self');
+    }
+
+    function markCashierLeft() {
+      if (leftPage) return;
+      leftPage = true;
+      reportStage('bridge_to_cashier', 'succeeded', Date.now() - pageStart, launchMode);
     }
 
     function copyScanLink() {
@@ -72,6 +115,7 @@ export function renderAlipayLaunchScript(): string {
     }
 
     if (inWechat) {
+      reportStage('bridge_to_cashier', 'blocked', Date.now() - pageStart, launchMode);
       if (title) title.textContent = '请在系统浏览器中打开';
       if (hint) hint.textContent = '微信内无法直接拉起支付宝，请点击右上角「⋯」选择「在浏览器打开」，或复制链接到 Safari / 手机浏览器付款。';
       if (btn) btn.hidden = true;
@@ -84,8 +128,27 @@ export function renderAlipayLaunchScript(): string {
     }
 
     if (isMobile) {
-      if (btn) btn.addEventListener('click', openOfficialWap);
-      if (hint) hint.textContent = '正在前往支付宝官方收银台，如未自动跳转请点击下方按钮。';
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'hidden') markCashierLeft();
+      });
+      window.addEventListener('pagehide', markCashierLeft);
+      if (btn) {
+        btn.addEventListener('click', function () {
+          reportStage('bridge_to_cashier', 'manual_tap', Date.now() - pageStart, launchMode);
+          openOfficialWap();
+        });
+      }
+      if (appBtn) {
+        appBtn.addEventListener('click', function () {
+          launchMode = 'deeplink';
+          reportStage('bridge_to_cashier', 'manual_tap', Date.now() - pageStart, 'deeplink');
+        });
+      }
+      if (hint) {
+        hint.textContent = data.wapPayUrl
+          ? '正在前往支付宝官方收银台，如未自动跳转请点击下方按钮。'
+          : '正在通过支付宝网关跳转，如超过 3 秒无响应请点击下方按钮重试。';
+      }
       openOfficialWap();
       // 若浏览器拦截了自动跳或用户切回仍停留在桥接页，提权原生 App 直唤按钮减少犹豫与重试耗时。
       setTimeout(function () {
@@ -93,10 +156,24 @@ export function renderAlipayLaunchScript(): string {
         appBtn.classList.add('ready');
         if (hint) hint.textContent = '如未自动弹出支付宝，请点击蓝色按钮「直接唤起支付宝 App」付款。';
       }, 1800);
+      // 仅在降级为表单提交（无 app-btn）且 2.5s 后仍停留在前台时高亮重试按钮，不打断正常拉起。
+      if (!data.wapPayUrl) {
+        setTimeout(function () {
+          if (document.hidden || !btn || btn.hidden) return;
+          btn.classList.add('ready');
+          if (hint) hint.textContent = '跳转较慢，请点击上方按钮重试打开支付宝。';
+        }, 2500);
+      }
+      setTimeout(function () {
+        if (!leftPage && !document.hidden) {
+          reportStage('bridge_to_cashier', 'stalled', Date.now() - pageStart, launchMode);
+        }
+      }, 3000);
       return;
     }
 
     // PC：展示真实二维码（服务端 SVG），不再把手机 WAP 页塞进 iframe 假装扫码。
+    reportStage('bridge_to_cashier', 'succeeded', Date.now() - pageStart, 'desktop_qr');
     if (title) title.textContent = '请扫码支付';
     if (hint) hint.textContent = data.hasQr
       ? '请使用手机支付宝扫描下方二维码，支付完成后本页会自动跳转。'
@@ -127,8 +204,16 @@ export function renderWechatLaunchScript(): string {
     var openBtn = document.getElementById('open-btn');
     var copyBtn = document.getElementById('copy-btn');
     var status = document.getElementById('status');
-
     var qrWrap = document.getElementById('qr-wrap');
+    var leftPage = false;
+${renderBridgeTelemetryHelper()}
+
+    function markCashierLeft() {
+      if (leftPage) return;
+      leftPage = true;
+      reportStage('bridge_to_cashier', 'succeeded', Date.now() - pageStart, 'wechat_deeplink');
+    }
+
     function copyPageLink() {
       var text = data.scanUrl || window.location.href;
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -152,17 +237,17 @@ export function renderWechatLaunchScript(): string {
     }
 
     if (inWechat) {
+      reportStage('bridge_to_cashier', 'blocked', Date.now() - pageStart, 'wechat_deeplink');
       enableCopyMode('请在系统浏览器中打开', '请点击微信右上角「⋯」，选择「在浏览器打开」，或复制链接到 Safari / 手机浏览器继续支付。');
       return;
     }
     if (!isMobile) {
+      reportStage('bridge_to_cashier', 'succeeded', Date.now() - pageStart, 'desktop_qr');
       if (data.hasQr) {
         if (title) title.textContent = '请扫码支付';
         if (hint) hint.textContent = '请使用手机微信扫描下方二维码，在手机浏览器打开后继续支付。';
         if (qrWrap) qrWrap.hidden = false;
-        if (openBtn) {
-          openBtn.style.display = 'none';
-        }
+        if (openBtn) openBtn.style.display = 'none';
         if (copyBtn) {
           copyBtn.hidden = false;
           copyBtn.addEventListener('click', copyPageLink);
@@ -172,7 +257,21 @@ export function renderWechatLaunchScript(): string {
       enableCopyMode('请在手机浏览器中打开', '微信支付需要在手机端拉起微信 App，请复制此链接到手机浏览器打开。');
       return;
     }
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') markCashierLeft();
+    });
+    window.addEventListener('pagehide', markCashierLeft);
+    if (openBtn) {
+      openBtn.addEventListener('click', function () {
+        reportStage('bridge_to_cashier', 'manual_tap', Date.now() - pageStart, 'wechat_deeplink');
+      });
+    }
     if (data.deeplink) window.location.href = data.deeplink;
+    setTimeout(function () {
+      if (!leftPage && !document.hidden) {
+        reportStage('bridge_to_cashier', 'stalled', Date.now() - pageStart, 'wechat_deeplink');
+      }
+    }, 3000);
   })();`;
 }
 
@@ -225,6 +324,7 @@ export function renderReturnWatcherScript(): string {
       returnBtn.addEventListener('click', function () { returnBtn.setAttribute('href', data.androidIntentUrl); });
     }
     var launchedAt = Date.now();
+    var hiddenAt = 0;
     var wasHidden = false;
     var polling = false;
     var inFlight = false;
@@ -233,6 +333,7 @@ export function renderReturnWatcherScript(): string {
     var timer = null;
     var remaining = 0;
     var fastChecks = 0;
+${renderBridgeTelemetryHelper()}
 
     function nextDelay(fallbackMs) {
       if (fastChecks > 0) { fastChecks -= 1; return 1000; }
@@ -285,8 +386,11 @@ ${renderReturnPaidHelpers()}
 
     if (isMobile) {
       document.addEventListener('visibilitychange', function () {
-        if (document.visibilityState === 'hidden') { wasHidden = true; return; }
-        if (wasHidden) resumePolling(22, 6, true);
+        if (document.visibilityState === 'hidden') { wasHidden = true; if (!hiddenAt) hiddenAt = Date.now(); return; }
+        if (wasHidden) {
+          reportStage('bridge_resume', 'succeeded', hiddenAt ? Date.now() - hiddenAt : 0, data.wapPayUrl ? 'wap' : data.deeplink ? 'wechat_deeplink' : 'form_submit');
+          resumePolling(22, 6, true);
+        }
       });
       window.addEventListener('pageshow', function (event) {
         if (event && event.persisted) resumePolling(22, 6, true);

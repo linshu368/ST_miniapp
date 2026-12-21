@@ -583,6 +583,14 @@ describe('GET /api/payment/return/web', () => {
       expect(response.headers.location).toBe(
         `https://web.example/profile/recharge/${ORDER_ID}?payment=returned`
       );
+      expect(routeOrders.recordOperationEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          order_id: ORDER_ID,
+          event_kind: 'return',
+          stage: 'callback',
+          outcome: 'succeeded',
+        })
+      );
     } finally {
       await app.close();
     }
@@ -613,6 +621,42 @@ describe('GET /api/payment/return/web', () => {
       );
     } finally {
       await app.close();
+    }
+  });
+  it('records return operation event and returns within budget on Android return when gateway stalls', async () => {
+    vi.useFakeTimers();
+    try {
+      const slowOrderId = 'EP' + '7'.repeat(30);
+      routeOrders.findById.mockResolvedValueOnce(createOrder({ id: slowOrderId }));
+      const neverSettled = new Promise<Response>(() => {});
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() => neverSettled)
+      );
+      const app = await buildPaymentApp();
+      try {
+        const pending = app.inject({
+          method: 'GET',
+          url: `/api/payment/return/android?order_id=${slowOrderId}`,
+        });
+        await vi.advanceTimersByTimeAsync(1_250);
+        const response = await pending;
+        expect(response.statusCode).toBe(200);
+        expect(response.body).toContain('mijing://payment-return');
+        expect(routeOrders.recordOperationEvent).toHaveBeenCalledWith(
+          expect.objectContaining({
+            order_id: slowOrderId,
+            event_kind: 'return',
+            stage: 'callback',
+            outcome: 'succeeded',
+          })
+        );
+      } finally {
+        await app.close();
+      }
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
     }
   });
 });
@@ -668,6 +712,79 @@ describe('GET /api/payment/bridge/status', () => {
         success: true,
         data: { status: 'completed', paid: true },
       });
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe('POST /api/payment/telemetry', () => {
+  it('accepts sendBeacon text/plain and JSON payloads with valid bridge ticket and rejects tampered/invalid ones', async () => {
+    const { encodeBridgeTicket } =
+      await import('../infrastructure/payment/payment-checkout-bridge-token.js');
+    const token = encodeBridgeTicket(
+      {
+        orderId: ORDER_ID,
+        paymentType: 'alipay',
+        payUrl: 'https://payment.kyren.io/epay/redirect/sample',
+        amountCents: 1580,
+        createdAt: Date.now() - 2_000,
+        expiresAt: Date.now() + 60_000,
+        returnSurface: 'android',
+        productType: 'vip',
+      },
+      APP_KEY
+    );
+    const app = await buildPaymentApp();
+    try {
+      const okBeacon = await app.inject({
+        method: 'POST',
+        url: '/api/payment/telemetry',
+        headers: {
+          'content-type': 'text/plain;charset=UTF-8',
+          'user-agent': 'Mozilla/5.0 (Linux; Android 14) Chrome/120.0 Mobile',
+        },
+        payload: JSON.stringify({
+          t: token,
+          stage: 'bridge_to_cashier',
+          duration_ms: 420,
+          outcome: 'succeeded',
+          launch_mode: 'wap',
+        }),
+      });
+      expect(okBeacon.statusCode).toBe(204);
+
+      const deduped = await app.inject({
+        method: 'POST',
+        url: '/api/payment/telemetry',
+        payload: {
+          t: token,
+          stage: 'bridge_to_cashier',
+          duration_ms: 420,
+          outcome: 'succeeded',
+          launch_mode: 'wap',
+        },
+      });
+      expect(deduped.statusCode).toBe(204);
+
+      const badPayload = await app.inject({
+        method: 'POST',
+        url: '/api/payment/telemetry',
+        payload: { t: token, stage: 'unknown_stage', duration_ms: -1, outcome: 'succeeded' },
+      });
+      expect(badPayload.statusCode).toBe(400);
+
+      const invalidToken = await app.inject({
+        method: 'POST',
+        url: '/api/payment/telemetry',
+        payload: {
+          t: 't1_' + 'A'.repeat(40),
+          stage: 'bridge_to_cashier',
+          duration_ms: 100,
+          outcome: 'stalled',
+        },
+      });
+      expect(invalidToken.statusCode).toBe(410);
     } finally {
       await app.close();
     }

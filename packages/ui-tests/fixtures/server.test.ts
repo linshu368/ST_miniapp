@@ -502,3 +502,48 @@ test('telegram miniapp-session fixture issues, reuses, overwrites on account swi
   assert.equal(session.status, 200);
   assert.equal((await session.json()).data.telegramUserId, '20002');
 });
+
+test('recharge-checkout fixture supports order creation, poll settlement, expired order, and payment telemetry validation', async () => {
+  await post('/__preview/reset', { scenario: 'recharge-checkout' });
+  const createdRes = await post('/api/payment/orders', {
+    plan_id: 'preview-credits-30',
+    payment_type: 'alipay',
+  });
+  assert.equal(createdRes.status, 200);
+  const created = (await createdRes.json()).data;
+  assert.equal(created.order.status, 'pending');
+  assert.match(
+    created.pay_url,
+    /^https:\/\/preview-pay\.local\/api\/payment\/bridge\?t=t1_preview_/
+  );
+
+  const firstPoll = await (await fetch(api + `/api/payment/orders/${created.order.id}`)).json();
+  assert.equal(firstPoll.data.order.status, 'pending');
+  const secondPoll = await (await fetch(api + `/api/payment/orders/${created.order.id}`)).json();
+  assert.equal(secondPoll.data.order.status, 'completed');
+  assert.equal(secondPoll.data.order.settled_by, 'query');
+
+  const expiredRes = await (await fetch(api + `/api/payment/orders/EP${'e'.repeat(30)}`)).json();
+  assert.equal(expiredRes.data.order.status, 'expired');
+
+  const okTelemetry = await fetch(api + '/api/payment/telemetry', {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+    body: JSON.stringify({
+      t: 't1_' + 'a'.repeat(30),
+      stage: 'bridge_to_cashier',
+      duration_ms: 350,
+      outcome: 'succeeded',
+      launch_mode: 'wap',
+    }),
+  });
+  assert.equal(okTelemetry.status, 204);
+
+  const badTelemetry = await post('/api/payment/telemetry', {
+    t: 't1_' + 'a'.repeat(30),
+    stage: 'invalid_stage',
+    duration_ms: -1,
+    outcome: 'succeeded',
+  });
+  assert.equal(badTelemetry.status, 400);
+});

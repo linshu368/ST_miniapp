@@ -419,3 +419,12 @@ export function countEngineering(name: string, attrs: Record<string, string>, va
 export function durationEngineering(name: string, ms: number, attrs: Record<string, string>): void {
   active?.duration(name, ms, attrs);
 }
+
+/** 同上，结构化工程事件（进 OTLP Loki） */
+export function eventEngineering(
+  event: string,
+  attrs: Record<string, string | number | boolean>,
+  body?: string
+): void {
+  active?.event(event, attrs, body);
+}

@@ -16,6 +16,7 @@ export * from './api/character-social';
 export * from './api/character-report';
 export * from './api/health';
 export * from './api/payment';
+export * from './api/payment-telemetry';
 export * from './api/alerting';
 export * from './api/vip';
 export * from './api/vip-strategy';

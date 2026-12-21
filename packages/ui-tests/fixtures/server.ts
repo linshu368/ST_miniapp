@@ -8,6 +8,7 @@ import { collectingBounty, createWishBountyFixture } from './wish-bounty.js';
 import { createChatFeedbackFixture } from './chat-feedback.js';
 import { createChatFolderFixture, makeFolderSessionSamples } from './chat-folders.js';
 import { createGrowthPromptFixture } from './growth-prompts.js';
+import { createPaymentFlowFixture, PaymentFlowFailure } from './payment-flow.js';
 import { isVipRenewalScenario, vipRenewalFixture } from './vip-renewal.js';
 import { createMessageCenterFixture } from './message-center.js';
 import { createNovelFixture, NOVEL_LOCKED, NOVEL_NOT_FOUND } from './novels.js';
@@ -313,6 +314,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
   const memoryPanel = createMemoryPanelFixture();
   const chatTools = createChatToolsFixture();
   const playerAssistant = createPlayerAssistantFixture();
+  const paymentFlow = createPaymentFlowFixture();
   const creatorTest = createCreatorTestFixture();
   // 试聊会话照常放在 data.sessions / data.messages 里，发消息、删消息走已有会话接口
   const creatorTestContext = () => ({
@@ -564,7 +566,8 @@ export function createPreviewServer(apiPort: number, appPort: number) {
     requests.length = 0;
     preflights.length = 0;
     unhandled.length = 0;
-    if (next === 'recharge' || next === 'recharge-unavailable') {
+    paymentFlow.reset();
+    if (next === 'recharge' || next === 'recharge-unavailable' || next === 'recharge-checkout') {
       const basePlan = data.plans.plans[0]!;
       data.plans.plans = [
         { ...basePlan, variant: 'entry', badge_text: null, highlight_text: null },
@@ -609,6 +612,13 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         wxpay_enabled: false,
         default_payment_type: 'alipay',
       };
+    if (next === 'recharge-checkout') {
+      data.plans.payment_channels = {
+        alipay_enabled: true,
+        wxpay_enabled: true,
+        default_payment_type: 'alipay',
+      };
+    }
     if (next === 'vip' || next === 'vip-mixed' || next === 'free-zone-vip-member')
       Object.assign(data.vip, {
         active: true,
@@ -790,6 +800,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
           preflights,
           unhandled,
           creator_test: creatorTest.state(),
+          payment_flow: paymentFlow.state(),
           lobby: {
             current: lobbyCurrent,
             previous: lobbyPrevious,
@@ -1044,11 +1055,50 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         return;
       }
       if (path === '/api/payment/orders' && method === 'GET') {
-        ok(res, { items: [], next_cursor: null });
+        ok(res, {
+          items: scenario === 'recharge-checkout' ? paymentFlow.listOrders() : [],
+          next_cursor: null,
+        });
         return;
       }
       if (path === '/api/payment/orders' && method === 'POST') {
+        if (scenario === 'recharge-checkout') {
+          try {
+            ok(res, paymentFlow.createOrder(body, data.plans));
+          } catch (error) {
+            if (error instanceof PaymentFlowFailure) {
+              fail(res, error.status, error.code, error.message);
+            } else {
+              throw error;
+            }
+          }
+          return;
+        }
         fail(res, 409, 'preview_payment_disabled', '本地预览不创建真实支付订单');
+        return;
+      }
+      const paymentOrderMatch = path.match(/^\/api\/payment\/orders\/([A-Za-z0-9_-]+)$/);
+      if (paymentOrderMatch && method === 'GET') {
+        const order = paymentFlow.getOrder(paymentOrderMatch[1]!, data.wallet, data.vip);
+        if (!order) {
+          fail(res, 404, 'NOT_FOUND', 'Payment order not found');
+          return;
+        }
+        ok(res, { order });
+        return;
+      }
+      if (path === '/api/payment/telemetry' && method === 'POST') {
+        try {
+          paymentFlow.recordTelemetry(body);
+          res.writeHead(204, { 'Cache-Control': 'no-store' });
+          res.end();
+        } catch (error) {
+          if (error instanceof PaymentFlowFailure) {
+            fail(res, error.status, error.code, error.message);
+          } else {
+            throw error;
+          }
+        }
         return;
       }
       const memoryResult = memoryPanel.handle(method, path, body, scenario);

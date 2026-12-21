@@ -1,0 +1,68 @@
+{
+  "id": "apk-latest-download-url",
+  "name": "apk-latest-download-url",
+  "title": "APK 下载入口切至固定最新版链接 mijing-latest.apk",
+  "description": "将大厅顶栏与我的页底部的安卓 APK 下载入口从写死的 mijing-1.0.0.apk 改为固定地址 mijing-latest.apk；在 android-apk-build.yml 上传带版本号不可变 APK 后同步上传一份短缓存（public, max-age=300）且带版本号 Content-Disposition 的 mijing-latest.apk；首次发布前先在 Cloudflare R2 手动初始化 1.0.0 对应的 mijing-latest.apk，不新增手动回滚 workflow。",
+  "status": "in_progress",
+  "dev_type": "frontend",
+  "scope": "frontend,ci,android",
+  "package": "frontend",
+  "priority": "P2",
+  "creator": "cline",
+  "assignee": "cline",
+  "createdAt": "2026-12-21",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    ".github/workflows/android-apk-build.yml",
+    "packages/frontend/src/components/app-download/app-download-entry.tsx",
+    "packages/android/README.md"
+  ],
+  "notes": "已与用户确认：1) 不新增手动切换/回滚 workflow，首次在 Cloudflare R2 控制台手动上传 1.0.0 为 mijing-latest.apk 并补齐 HTTP Metadata；2) 三端展示与身份策略保持现状（per_surface_diff）；3) AI玩法助手手册未写死版本号链接，无需更新。上线前须先完成 R2 初始化并通过 curl -I 验头，再发布前端改动。",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "仅修改 GitHub Actions 打包上传步骤、前端单行下载 URL 常量与 Android 发布文档，不新增或调整业务模块边界、HTTP 接口或数据库结构。"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "仅替换前端静态外部下载 URL 字符串（APP_DOWNLOAD_URL）并扩展 GitHub Actions R2 上传命令，不改变任何页面渲染路径、首屏脚本/资源加载或后端 API 耗时，对 Android/iOS 页面与接口 P95 无影响。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "本次仅修改前端静态外部下载链接常量、CI 打包上传命令与文档，不涉及任何后端运行时逻辑、HTTP 路由、数据库访问、后台任务或客户端运行期日志/埋点变更。"
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "per_surface_diff",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled",
+        "android": "hidden"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": ["/characters", "/profile"],
+      "affected_features": ["app_download.entry"],
+      "identity_constraints": "保持现状：仅对安卓手机、已登录账号（排除 Web 游客）且不在 Android 原生壳内的用户展示大厅顶栏与我的页底部下载入口；Android 原生壳内隐藏。本次仅将跳转 URL 从 mijing-1.0.0.apk 改为 mijing-latest.apk。",
+      "notes": "已于 2026-12-21 与用户确认三端策略与身份约束完全保持现状（per_surface_diff）。"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "已于 2026-12-21 与用户确认：packages/backend/src/features/player-assistant/manual/ 中关于下载 APP 的说明（Q16）仅描述入口位置与展示条件，未写死版本号下载链接，本次改动不改变玩家可见入口与操作路径，无需更新手册。"
+    }
+  }
+}

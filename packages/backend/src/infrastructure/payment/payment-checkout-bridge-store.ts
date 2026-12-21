@@ -28,8 +28,8 @@ export type PaymentBridgePayload =
     };
 
 export type BridgeResolvedEntry =
-  | { status: 'ready'; payload: PaymentBridgePayload }
-  | { status: 'fallback'; fallbackUrl: string; reason: string };
+  | { status: 'ready'; payload: PaymentBridgePayload; cacheHit?: boolean }
+  | { status: 'fallback'; fallbackUrl: string; reason: string; cacheHit?: boolean };
 
 type BridgeStoreEntry =
   | { status: 'ready'; payload: PaymentBridgePayload; expiresAt: number }

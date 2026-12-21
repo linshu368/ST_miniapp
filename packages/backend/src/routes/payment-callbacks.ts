@@ -3,9 +3,9 @@ import { requestLogger } from '../lib/logger.js';
 import { config } from '../platform/config.js';
 import { EpayPaymentGateway } from '../infrastructure/payment/EpayPaymentGateway.js';
 import type { MiniappPaymentOrderRepository } from '../infrastructure/repositories/MiniappPaymentOrderRepository.js';
-import { reconcileWithGateway } from '../features/payment/usecases/PaymentSettlement.js';
 import { handleEpayNotification } from '../features/payment/usecases/EpayNotification.js';
 import { recordPaymentOperationEvent } from '../features/payment/usecases/PaymentOperationEvents.js';
+import { observePaymentReturn } from '../lib/payment-telemetry.js';
 import { clientFetch } from '../platform/observability/fetch.js';
 import { getAndroidPaymentConfig, getProductAuthConfig } from '../platform/runtime-config.js';
 import type { BridgeReturnContext } from './payment-bridge-page.js';
@@ -13,16 +13,24 @@ import type { PaymentBridgePayload } from '../infrastructure/payment/payment-che
 import {
   androidReturnTargets,
   externalPaymentReturnUrl,
-  renderAndroidReturnPage,
-  renderAndroidWalletHandoffPage,
   renderTelegramLaunchPage,
   renderTelegramUnavailablePage,
   renderWalletHandoffPage,
-  renderWebWalletReturnPage,
   telegramReturnTargets,
 } from './payment-return-page.js';
+import {
+  RETURN_RECONCILE_WALLET_BUDGET_MS,
+  deriveAndroidReturnUrlFromNotify,
+  deriveReturnUrlFromNotify,
+  isSafePaymentOrderId,
+  reconcileWithinBudget,
+  registerAndroidPaymentReturn,
+  registerWebReturnRoute,
+  walletBrowser,
+} from './payment-return-helpers.js';
 
 const fetch = clientFetch('payment.callback_forward', 'http');
+const TELEGRAM_BOT_USERNAME_TIMEOUT_MS = 2_000;
 
 export function registerPaymentCallbacks(
   app: FastifyInstance,
@@ -46,8 +54,16 @@ export function registerPaymentCallbacks(
     });
     return reply.status(result.status).type('text/plain').send(result.body);
   });
+  registerTelegramReturnRoute(app, orders, gateway);
+}
 
+function registerTelegramReturnRoute(
+  app: FastifyInstance,
+  orders: MiniappPaymentOrderRepository,
+  gateway: EpayPaymentGateway
+) {
   app.get('/api/payment/return', async (request, reply) => {
+    const startedAt = Date.now();
     const log = requestLogger(request.log, 'payment');
     const query = request.query as {
       order_id?: unknown;
@@ -71,29 +87,44 @@ export function registerPaymentCallbacks(
       occurred_at: new Date().toISOString(),
     });
 
-    let paid = false;
-    if (orderId && gateway.configured) {
-      try {
-        let order = await orders.findById(orderId);
-        if (order) {
-          if (await reconcileWithGateway(order, gateway, orders, log, 'query', orders)) {
-            order = (await orders.findById(orderId)) ?? order;
-          }
-          paid = order.status === 'completed';
-        }
-      } catch (error) {
-        // 回跳的首要职责是把用户送回 MiniApp，查单失败不能卡住导航。
-        log.sys.error(
-          { event: 'payment.return.query_failed', orderId, err: error },
-          '回跳查单失败'
-        );
-      }
-    }
-
-    const botUsername = await resolveTelegramBotUsername();
     const userAgent =
       typeof request.headers['user-agent'] === 'string' ? request.headers['user-agent'] : '';
     const wallet = walletBrowser(userAgent);
+    // 并行拉取 Bot username 与有界对账（1.5s 预算），避免回跳首屏被串联阻塞。
+    const [reconciled, botUsername] = await Promise.all([
+      reconcileWithinBudget(
+        orderId,
+        orders,
+        gateway,
+        log,
+        RETURN_RECONCILE_WALLET_BUDGET_MS,
+        'payment.return.query_failed',
+        '回跳查单失败'
+      ),
+      resolveTelegramBotUsername(),
+    ]);
+    const paid = reconciled.paid;
+    const durationMs = Date.now() - startedAt;
+    observePaymentReturn({
+      surface: 'telegram',
+      userAgent,
+      orderId,
+      order: reconciled.order,
+      timedOut: reconciled.timedOut,
+      durationMs,
+    });
+    log.biz.info(
+      {
+        event: 'payment.return.served',
+        surface: 'telegram',
+        orderId,
+        wallet: wallet ?? 'browser',
+        paid,
+        reconcileTimedOut: reconciled.timedOut,
+        durationMs,
+      },
+      'Telegram 支付回跳页访问'
+    );
 
     reply.header('Cache-Control', 'no-store');
     reply.header('Referrer-Policy', 'no-referrer');
@@ -131,149 +162,6 @@ export function registerPaymentCallbacks(
   });
 }
 
-function registerWebReturnRoute(
-  app: FastifyInstance,
-  orders: MiniappPaymentOrderRepository,
-  gateway: EpayPaymentGateway
-) {
-  // return only restores the owned order page; it never settles an order directly from query params.
-  app.get('/api/payment/return/web', async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    reply.header('Referrer-Policy', 'no-referrer');
-    const authConfig = getProductAuthConfig();
-    if (!authConfig.origins.includes(authConfig.webOrigin))
-      return reply.status(503).type('text/plain').send('Web return unavailable');
-    const query = request.query as { order_id?: unknown; out_trade_no?: unknown };
-    const candidate = query.order_id ?? query.out_trade_no;
-    const orderId =
-      typeof candidate === 'string' && isSafePaymentOrderId(candidate) ? candidate : null;
-    const userAgent =
-      typeof request.headers['user-agent'] === 'string' ? request.headers['user-agent'] : '';
-    const wallet = walletBrowser(userAgent);
-    const path = orderId
-      ? `/profile/recharge/${encodeURIComponent(orderId)}?payment=returned`
-      : '/profile/orders?payment=returned';
-    const targetUrl = new URL(path, authConfig.webOrigin).toString();
-
-    // 外部普通浏览器（Safari/Chrome）直接 302 跳回订单页，避免同步查单与中间 HTML 解析拖慢回跳；
-    // 后台顺手触发一次非阻塞查单，目标订单页挂载后也会立即 GET /api/payment/orders/:id 查单。
-    if (!wallet) {
-      if (orderId && gateway.configured) {
-        const log = requestLogger(request.log, 'payment');
-        void orders
-          .findById(orderId)
-          .then((order) =>
-            order ? reconcileWithGateway(order, gateway, orders, log, 'query', orders) : false
-          )
-          .catch((error) => {
-            log.sys.error(
-              { event: 'payment.return.query_failed', orderId, err: error },
-              '网页回跳后台查单失败'
-            );
-          });
-      }
-      return reply.redirect(targetUrl, 302);
-    }
-
-    let paid = false;
-    if (orderId && gateway.configured) {
-      const log = requestLogger(request.log, 'payment');
-      try {
-        let order = await orders.findById(orderId);
-        if (order) {
-          if (await reconcileWithGateway(order, gateway, orders, log, 'query', orders)) {
-            order = (await orders.findById(orderId)) ?? order;
-          }
-          paid = order.status === 'completed';
-        }
-      } catch (error) {
-        log.sys.error(
-          { event: 'payment.return.query_failed', orderId, err: error },
-          '网页回跳查单失败'
-        );
-      }
-    }
-    return reply
-      .type('text/html; charset=utf-8')
-      .send(renderWebWalletReturnPage({ targetUrl, wallet, paid }));
-  });
-}
-
-function walletBrowser(userAgent: string): 'alipay' | 'wechat' | null {
-  if (/AlipayClient|AliApp\(AP/i.test(userAgent)) return 'alipay';
-  if (/MicroMessenger/i.test(userAgent)) return 'wechat';
-  return null;
-}
-
-function registerAndroidPaymentReturn(
-  app: FastifyInstance,
-  { orders, gateway }: { orders: MiniappPaymentOrderRepository; gateway: EpayPaymentGateway }
-) {
-  // Android 侧载 APK 支付回跳页：尝试同步对账（失败不阻塞），随后唤回应用回到原页面。
-  app.get('/api/payment/return/android', async (request, reply) => {
-    const log = requestLogger(request.log, 'payment');
-    reply.header('Cache-Control', 'no-store');
-    reply.header('Referrer-Policy', 'no-referrer');
-    reply.header(
-      'Content-Security-Policy',
-      "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
-    );
-    const query = request.query as {
-      order_id?: unknown;
-      out_trade_no?: unknown;
-      external?: unknown;
-    };
-    const candidate = query.order_id ?? query.out_trade_no;
-    const safeOrderId =
-      typeof candidate === 'string' && isSafePaymentOrderId(candidate) ? candidate : null;
-    let paid = false;
-    if (safeOrderId && gateway.configured) {
-      try {
-        let order = await orders.findById(safeOrderId);
-        if (order) {
-          if (await reconcileWithGateway(order, gateway, orders, log, 'query', orders)) {
-            order = (await orders.findById(safeOrderId)) ?? order;
-          }
-          paid = order.status === 'completed';
-        }
-      } catch (error) {
-        log.sys.error(
-          { event: 'payment.return.android.query_failed', orderId: safeOrderId, err: error },
-          'Android 回跳查单失败'
-        );
-      }
-    }
-    const userAgent =
-      typeof request.headers['user-agent'] === 'string' ? request.headers['user-agent'] : '';
-    const wallet = walletBrowser(userAgent);
-    const isExternal = query.external === '1';
-    const outcome = safeOrderId ? 'succeeded' : 'rejected';
-    log.biz[safeOrderId ? 'info' : 'warn'](
-      { event: 'payment.return.android', outcome, orderId: safeOrderId },
-      'Android 支付回跳页访问'
-    );
-    const targets = androidReturnTargets(safeOrderId);
-    if (wallet && !isExternal) {
-      const baseReturnUrl =
-        getAndroidPaymentConfig()?.returnUrl ||
-        deriveAndroidReturnUrlFromNotify(config.payment.notifyUrl);
-      const externalUrl =
-        (baseReturnUrl ? externalPaymentReturnUrl(baseReturnUrl, safeOrderId) : null) ??
-        targets.deepLink;
-      return reply
-        .type('text/html; charset=utf-8')
-        .send(renderAndroidWalletHandoffPage({ externalUrl, wallet, paid }));
-    }
-    return reply
-      .type('text/html; charset=utf-8')
-      .send(renderAndroidReturnPage({ ...targets, paid }));
-  });
-}
-
-function isSafePaymentOrderId(value: string | undefined): value is string {
-  return Boolean(value && value.length <= 200 && /^[A-Za-z0-9_-]+$/.test(value));
-}
-
 let telegramBotUsernamePromise: Promise<string | null> | null = null;
 
 export function resetTelegramReturnBotCache(): void {
@@ -284,7 +172,7 @@ export function resolveTelegramBotUsername(): Promise<string | null> {
   if (!config.telegramBotToken) return Promise.resolve(null);
   telegramBotUsernamePromise ??= fetch(
     `https://api.telegram.org/bot${config.telegramBotToken}/getMe`,
-    { signal: AbortSignal.timeout(5_000) }
+    { signal: AbortSignal.timeout(TELEGRAM_BOT_USERNAME_TIMEOUT_MS) }
   )
     .then(
       (response) =>
@@ -366,18 +254,4 @@ export async function buildBridgeReturnContext(
   const tgBase = config.payment.returnUrl || deriveReturnUrlFromNotify(config.payment.notifyUrl);
   const returnUrl = tgBase ? externalPaymentReturnUrl(tgBase, payload.orderId) : null;
   return { statusUrl, returnUrl, returnLabel: '返回 Telegram', returnSurface: 'telegram' };
-}
-
-function deriveReturnUrlFromNotify(notifyUrl: string): string {
-  try {
-    const url = new URL(notifyUrl);
-    return url.protocol === 'https:' ? `${url.origin}/api/payment/return` : '';
-  } catch {
-    return '';
-  }
-}
-
-function deriveAndroidReturnUrlFromNotify(notifyUrl: string): string {
-  const base = deriveReturnUrlFromNotify(notifyUrl);
-  return base ? `${base}/android` : '';
 }

@@ -1,5 +1,11 @@
 import { epayAmountCents, isEpayOrderId } from '../../../infrastructure/payment/epay-protocol.js';
+import { currentContext } from '../../../platform/observability/context.js';
 import { observation } from '../../../platform/observability/runtime.js';
+import {
+  lookupPaymentOrderMeta,
+  observePaymentStage,
+  type PaymentTelemetrySurface,
+} from '../../../lib/payment-telemetry.js';
 /**
  * backend / features / payment / usecases / PaymentSettlement.ts
  *
@@ -166,6 +172,7 @@ async function settlePaidOrderObserved(
       log,
       settlementEvent(input, source, order, 'succeeded', null)
     );
+    if (order.status !== 'completed') observeOrderPaidE2e(order);
     return 'completed';
   } catch (error) {
     log.sys.error(
@@ -323,6 +330,27 @@ async function bindProviderReference(
   if (!transactionId) return false;
   if (order.provider_transaction_id) return order.provider_transaction_id === transactionId;
   return orders.attachProviderTransaction(order.id, transactionId);
+}
+
+function observeOrderPaidE2e(order: MiniappPaymentOrderRow): void {
+  const createdMs = Date.parse(order.created_at);
+  const meta = lookupPaymentOrderMeta(order.id);
+  const ctxSurface = currentContext()?.business?.client_surface;
+  const surface: PaymentTelemetrySurface =
+    meta?.surface ??
+    (ctxSurface === 'telegram' || ctxSurface === 'web' || ctxSurface === 'android'
+      ? ctxSurface
+      : 'unknown');
+  observePaymentStage({
+    stage: 'e2e_to_paid',
+    paymentType: order.payment_type,
+    surface,
+    os: meta?.os ?? 'unknown',
+    productType: order.product_type,
+    outcome: 'succeeded',
+    durationMs: Number.isFinite(createdMs) ? Math.max(0, Date.now() - createdMs) : undefined,
+    orderId: order.id,
+  });
 }
 
 async function notifyPaymentCompletion(
