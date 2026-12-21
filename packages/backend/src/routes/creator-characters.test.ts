@@ -56,6 +56,7 @@ vi.mock('../features/lobby/featured-snapshot.js', () => ({
 }));
 vi.mock('../platform/config.js', () => ({ config: { database: { target: 'test' } } }));
 import creatorCharacterRoutes from './creator-characters.js';
+import { CharacterWishDbError } from '../features/character-wishes/errors.js';
 import { createObserver } from '../platform/observability/core.js';
 import { registerHttpObservation } from '../platform/observability/http.js';
 import type { ObservationEvent } from '../platform/observability/events.js';
@@ -429,7 +430,19 @@ describe('publication followed by wish response', () => {
     expect(result.statusCode).toBe(200);
     expect(result.json().data).toMatchObject({
       character: { id: cardId },
-      wish_response: { wish_id: wishId, status: 'not_linked' },
+      wish_response: { wish_id: wishId, status: 'not_linked', reason: 'unavailable' },
+    });
+  });
+  it('tells the author why a bounty wish refused the new card', async () => {
+    mocks.linkWish.mockRejectedValue(
+      new CharacterWishDbError({ code: 'P0409', message: 'wish_card_not_new', cause: null })
+    );
+    const result = await publish('publish', 'public', { wish_id: wishId });
+    expect(result.statusCode).toBe(200);
+    expect(result.json().data.wish_response).toEqual({
+      wish_id: wishId,
+      status: 'not_linked',
+      reason: 'card_not_new',
     });
   });
   it('does not link a private card or a failed publication', async () => {

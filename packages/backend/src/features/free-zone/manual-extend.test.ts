@@ -30,7 +30,7 @@ vi.mock('../../lib/user.js', () => ({ findUserCreatedAt: vi.fn() }));
 vi.mock('../../infrastructure/repositories/MiniappVipRepository.js', () => ({
   MiniappVipRepository: class {
     readValidUntil = mocks.validUntil;
-    readLatestGrantAt = mocks.latestGrant;
+    readLatestGrant = mocks.latestGrant;
   },
 }));
 vi.mock('../community/facts.js', () => ({ readCommunityFreeChat: mocks.community }));

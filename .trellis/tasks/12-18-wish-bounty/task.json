@@ -1,0 +1,179 @@
+{
+  "id": "wish-bounty",
+  "name": "wish-bounty",
+  "title": "心愿墙星尘悬赏",
+  "description": "心愿墙加星尘悬赏：托管扣款、7 天征集、3 天分配、到期按轮数自动分；署名可选；墙上筛选与悬赏排序",
+  "status": "in_progress",
+  "dev_type": "fullstack",
+  "scope": null,
+  "package": "frontend,backend,shared",
+  "priority": "P1",
+  "creator": "qianpeijia",
+  "assignee": "qianpeijia",
+  "createdAt": "2026-12-18",
+  "completedAt": null,
+  "branch": "codex/wish-bounty",
+  "base_branch": "dev",
+  "worktree_path": "worktrees/wish-bounty",
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "database.business.billing-payment",
+        "backend.business.character-lobby",
+        "frontend.business.character-lobby",
+        "shared.business.character-lobby-contracts"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/wishes", "/wishes/:id", "/wishes/:id/allocate"],
+      "apis": [
+        "GET /api/character-wishes",
+        "GET /api/character-wishes/:id",
+        "POST /api/character-wishes/:id/allocation"
+      ],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 2500,
+        "baseline_route": "/wishes",
+        "baseline_measurement": "sentry metrics page.ready.duration",
+        "note": "规划时本会话未接入 Sentry，无可见样本，基线记 null；发布前补采"
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 2500,
+        "baseline_route": "/wishes",
+        "baseline_measurement": "sentry metrics page.ready.duration",
+        "note": "同 Android；iOS 样本向来较少"
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 1200,
+        "endpoint": "GET /api/character-wishes",
+        "baseline_platform": "all",
+        "reason": "无样本记 null；新增计算都在同一次 RPC 内，不加数据库往返；本次把仓储从 supabase-js（经 Cloudflare）改为直连，预计不升反降"
+      },
+      "measurement": {
+        "source": "Sentry metrics page.ready.duration（route × tg_platform）；接口看 Sentry http.client span（span.description 含 character-wishes）",
+        "window": "基线：发布前 7 天；复查：发布后 24 小时同口径"
+      },
+      "notes": "心愿总量 47 条、回应 66 条（12-18 生产聚合），数据量不构成压力；分配页只有待分配的许愿人会打开，样本会很少，低样本时只做人工复测。双端无差异实现。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "心愿列表/详情/发布/撤回/回应/分配接口",
+        "发布角色卡时关联心愿的拒绝原因",
+        "数据库到期任务 features.close_due_character_wish_bounties"
+      ],
+      "integration_points": [
+        "复用 routes/character-wishes.ts 的 handle 包装：每次请求一条 event=character_wish.operation 的 info（action/status/duration_ms），补 wish_id、bounty_credits、public_error_code",
+        "业务拒绝（402/409）记 info 带 public_error_code，故障 503 记 error { err }（只带数据库错误码，不带正文）",
+        "creator-characters.ts linkPublishedWish 的 warn 补 reason",
+        "到期任务在数据库内单条失败 RAISE WARNING，进 cron.job_run_details"
+      ],
+      "events": [
+        {
+          "event": "character_wish.operation",
+          "operation": "character_wish.request",
+          "levels": ["info", "error"],
+          "outcomes": ["succeeded", "rejected", "failed"],
+          "fields": [
+            "action",
+            "status",
+            "duration_ms",
+            "wish_id",
+            "bounty_credits",
+            "public_error_code"
+          ]
+        },
+        {
+          "event": "creator.wish_link.rejected",
+          "operation": "creator.publish.wish_link",
+          "levels": ["warn"],
+          "outcomes": ["rejected", "failed"],
+          "fields": ["character_id", "wish_id", "reason", "err"]
+        },
+        {
+          "event": "operation.terminal",
+          "operation": "http.request",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "interrupted"],
+          "fields": [
+            "http_status",
+            "public_error_code",
+            "duration_ms",
+            "request_id",
+            "trace_id",
+            "span_id"
+          ]
+        }
+      ],
+      "failure_paths": [
+        "余额不足 → 402 INSUFFICIENT_CREDITS（info，不是故障）",
+        "规则拒绝 → 409 各 code（info）",
+        "数据库超时/未知错误 → 503 + error { err }，事务已回滚不会半扣",
+        "到期任务单条失败 → WARNING 后继续，下一轮重试"
+      ],
+      "correlation": "沿用请求 ALS 的 request_id/trace_id；资金侧以 wish_id 关联 wish_bounties、awards 与 wallet_ledger.reference_id",
+      "redaction": "不记心愿正文、评价正文、用户名；只记 id、金额档位、状态码与耗时",
+      "alerting": "不新增告警通道；发布后人工查 cron.job_run_details 与按日对账，连续失败按 design §8 停止条件处理",
+      "verification": [
+        "pnpm lint:backend-logging",
+        "后端路由测试覆盖 402/409/503 映射与日志字段",
+        "Railway development 实测后在 Railway 日志核对字段"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled",
+        "android": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": [
+        "/wishes",
+        "/wishes/:id",
+        "/wishes/:id/allocate",
+        "/messages",
+        "/profile/spending"
+      ],
+      "affected_features": [
+        "character_wishes.bounty",
+        "character_wishes.signed",
+        "character_wishes.allocation",
+        "notifications.character_wish_bounty",
+        "wallet.spending",
+        "creator.analytics"
+      ],
+      "identity_constraints": "三端一致。Web 游客（optionalProductAuth）可看心愿墙、详情与规则，看不到许愿人轮数；发布、回应、撤回、分配一律 requireProductAuth；分配只限许愿人本人。",
+      "notes": "用户 12-18 确认三端一样；不新增入口，只扩展既有心愿墙与详情，新增分配页从详情与通知进入。"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "required",
+      "confirmed_with_user": true,
+      "target_docs": [
+        "packages/backend/src/features/player-assistant/manual/04-site-exploration/wishes-and-creators.md",
+        "packages/backend/src/features/creator-assistant/manual/01-getting-started/wishes-guide.md"
+      ],
+      "update_summary": "补悬赏档位与托管、7 天征集 + 3 天分配、到期按轮数自动分、只收新作品/每位作者一张、署名可选、评价进评论区；写卡助手侧讲作者怎么接悬赏、什么时候到账、收益在哪看。",
+      "notes": "用户 12-18 确认要更新。"
+    }
+  }
+}

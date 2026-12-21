@@ -16,9 +16,21 @@ Frontend `/creation/data` → `lib/api/creator-analytics.ts`（用户隔离React
 
 ## 角色心愿墙
 
-`/wishes` 与 `/wishes/:id` → 身份隔离的 `lib/api/character-wishes.ts` → Telegram认证 `/api/character-wishes` → `features` 三张功能表及限定 service_role 的读写 RPC。仅支持匿名公开，提交前告知全站可见；API与数据库拒绝private，公开输出不包含许愿者身份。支持使用显式布尔、唯一(wish,user)，人数包含许愿者本人。分页上限20；列表入口不提前读取心愿列表。
+`/wishes`、`/wishes/:id` 与 `/wishes/:id/allocate` → 身份隔离的 `lib/api/character-wishes.ts` → Telegram认证 `/api/character-wishes` → `features` 三张功能表及限定 service_role 的读写 RPC（新代码经 `callDbFunction` 直连）。心愿全站公开，API与数据库拒绝private；发布默认匿名，可选署名（`character_wishes.is_anonymous`），署名时 DTO 的 `author.name` 取当前昵称，匿名时为 null，任何时候都不输出许愿者 ID。支持使用显式布尔、唯一(wish,user)，人数包含许愿者本人。分页上限20；列表入口不提前读取心愿列表。列表 `filter=all|bounty`（悬赏中=征集中且未过截止）、`sort=newest|popular|bounty`（悬赏最高只按悬赏中的金额排，其余按最新），并返回 `open_bounty_count` 与本人 `pending_allocation_count`（「我的心愿」红点）。
 
-角色回应只接受本人已有公开有效版本，展示已发布快照。回应关系和现有 `notifications`（kind=`character_wish_response`）在一个事务内写入，business_key去重；公开卡变私密/下架时不再在墙上展示。没有修改角色发布/AI审核函数或奖励结算。发布请求可带独立 `wish_id`，关联失败仍返回已发布角色及 `wish_response.status=not_linked`，前端单独重试回应。来源保留在本地草稿流程元信息，不进入角色设定；封面生成往返保持同一草稿。
+角色回应只接受本人已有公开有效版本，展示已发布快照。回应关系和现有 `notifications`（kind=`character_wish_response`）在一个事务内写入，business_key去重；公开卡变私密/下架时不再在墙上展示。发布请求可带独立 `wish_id`，关联失败仍返回已发布角色及 `wish_response.status=not_linked`（规则拒绝时带 `reason`，前端只说明原因、不给重试），前端单独重试回应。来源保留在本地草稿流程元信息，不进入角色设定；封面生成往返保持同一草稿。
+
+### 星尘悬赏（2026-12-19 `20261219_wish_bounty.sql`）
+
+许愿人发布时可选 0/300/1000/3000 星尘（`CHARACTER_WISH_BOUNTY_TIERS`）。规则对用户只露金额、截止和结果，细则收在「?」抽屉：
+
+- **托管**：发布与扣款同一事务，`billing.hold_wish_bounty` 经 `apply_wallet_debit`（`entry_type=wish_bounty_hold`，先扣分成池）扣下并写 `billing.wish_bounties`（collecting，征集截止=发布+7天、分配截止=+10天）；余额不足整条不落，接口 402 `INSUFFICIENT_CREDITS`，前端跳充值。客户端 `request_id` 保证重试不重扣。平台不加钱、无保底。
+- **回应资格**（仅悬赏心愿）：卡片首次发布晚于心愿、每位作者一张、不能回应自己的心愿、征集结束不再收；拒绝码 `WISH_CARD_NOT_NEW` / `WISH_ALREADY_RESPONDED` / `WISH_OWN` / `WISH_BOUNTY_CLOSED`（409）。悬赏心愿不显示「用已有作品回应」。
+- **撤回**：征集中无回应可撤回，`billing.refund_wish_bounty` 经 `refund_wallet_debit`（`reason=wish_bounty`）原路退回、分成池恢复；有回应后锁定（`WISH_BOUNTY_LOCKED`）。不能提前结束征集。
+- **到期推进**：pg_cron `character_wish_bounty_deadlines`（每5分钟）调 `features.close_due_character_wish_bounties`：0 张回应全额退回；1 张直接全给；多张转 allocating 并通知许愿人（`allocate_due`）。分配到期未分时按 `features.wish_bounty_turns`（许愿人与每张卡的有效轮数）用最大余额法自动分（余数按小数大、先回应、character_id 排序），全 0 平分。
+- **手动分配**：`POST /api/character-wishes/:id/allocation` → `features.allocate_character_wish_bounty`，必须全部分完（可全给一张），整页一个 `request_id` 幂等；可选 ≤60 字公开评价，写成该卡评论并记 `character_wish_responses.review_comment_id`，评论区标「许愿人」（`is_wish_owner_review`）。没有运营人工判定，凑数回应靠评价约束。
+- **发放**：`billing.award_wish_bounty` 每张卡一条 `grant_bonus_credits`（`entry_type=wish_bounty_award`），与作者分成同样计入 `creator_reward_credits`（再花不产生二次分成），明细在 `billing.wish_bounty_awards`。通知 kind=`character_wish_bounty`，metadata `{wish_id, event}`，event 为 `allocate_due` / `refunded` / `auto_settled` / `awarded` / `not_awarded`。创作数据收益把悬赏到账并入（kind=`bounty`），消费明细显示「心愿悬赏 / 悬赏退回 / 悬赏收入」。
+- 对账口径：已托管 = 已发放 + 已退回 + 在途（collecting/allocating）。本地隔离验证 `bash scripts/test-wish-bounty-migration.sh`；页面验收场景 `wishes-bounty`。
 
 ## 角色详情署名与公开作者空间
 

@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
+  AllocateCharacterWishBountySchema,
   CharacterWishQuerySchema,
   CreateCharacterWishSchema,
   RespondCharacterWishSchema,
@@ -12,6 +13,98 @@ import { optionalProductAuth, requireProductAuth } from '../middleware/product-a
 import { getOrCreateDbUser } from '../lib/user.js';
 import { ANONYMOUS_VIEWER_ID } from '../lib/viewer.js';
 import { CharacterWishRepository } from '../features/character-wishes/repository.js';
+import {
+  CharacterWishDbError,
+  wishRejectionCode,
+  wishRejectionMessage,
+} from '../features/character-wishes/errors.js';
+
+interface WishFailure {
+  status: number;
+  code: string;
+  message: string;
+}
+
+/** 业务拒绝（400/402/403/404/409）返回固定文案；其余返回 null 由调用方按故障处理。 */
+function wishFailure(err: unknown): WishFailure | null {
+  const code = err && typeof err === 'object' && 'code' in err ? err.code : null;
+  if (err instanceof CharacterWishDbError && err.insufficientCredits)
+    return { status: 402, code: 'INSUFFICIENT_CREDITS', message: '星尘不够，充值后再发布悬赏' };
+  const rejection = wishRejectionCode(err);
+  if (rejection) return { status: 409, code: rejection, message: wishRejectionMessage(rejection) };
+  // 22P02：分配里不合法的 id 在数据库里转 uuid 失败，和其他填写错误一样处理。
+  if ((err instanceof Error && err.name === 'ZodError') || code === '22023' || code === '22P02')
+    return { status: 400, code: 'BAD_REQUEST', message: '请检查填写内容后再试' };
+  if (code === 'P0404')
+    return { status: 404, code: 'NOT_FOUND', message: '这条心愿或角色已不可用' };
+  if (code === 'P0409')
+    return { status: 409, code: 'CONFLICT', message: '这条心愿已经提交，请刷新后查看' };
+  if (code === '42501') return { status: 403, code: 'FORBIDDEN', message: '没有操作权限' };
+  return null;
+}
+
+/** 日志只带 id 和档位，不带正文。 */
+function logContext(request: FastifyRequest) {
+  const params = request.params as { id?: unknown } | undefined;
+  const body = request.body as { id?: unknown; bounty_credits?: unknown } | undefined;
+  const wishId = typeof params?.id === 'string' ? params.id : body?.id;
+  return {
+    wish_id: typeof wishId === 'string' && wishId.length <= 64 ? wishId : undefined,
+    bounty_credits: typeof body?.bounty_credits === 'number' ? body.bounty_credits : undefined,
+  };
+}
+
+/** 统一登录判定、错误映射与每请求一条日志；游客读接口以匿名观察者身份查询。 */
+const handle =
+  (
+    action: string,
+    run: (request: FastifyRequest, userId: string) => Promise<unknown>,
+    guest = false
+  ) =>
+  async (request: FastifyRequest, reply: FastifyReply) => {
+    reply.header('Cache-Control', 'private, no-store');
+    if (!request.user && !guest)
+      return reply.code(401).send(fail('UNAUTHORIZED', '请重新打开小程序'));
+    const started = performance.now();
+    let publicErrorCode: string | undefined;
+    try {
+      const userId = request.user
+        ? (await getOrCreateDbUser(request.user)).id
+        : ANONYMOUS_VIEWER_ID;
+      return reply.send(ok(await run(request, userId)));
+    } catch (err) {
+      const failure = wishFailure(err);
+      if (failure) {
+        publicErrorCode = failure.code;
+        return reply.code(failure.status).send(fail(failure.code, failure.message));
+      }
+      const code = err && typeof err === 'object' && 'code' in err ? err.code : null;
+      publicErrorCode = 'SERVICE_UNAVAILABLE';
+      // Database errors can include submitted text. Log codes, never the body/error detail.
+      request.log.error(
+        {
+          event: 'character_wish.operation',
+          err: Object.assign(new Error('Character wish operation failed'), { code }),
+          action,
+          ...logContext(request),
+        },
+        'character wish operation failed'
+      );
+      return reply.code(503).send(fail('SERVICE_UNAVAILABLE', '暂时没能完成，请稍后再试'));
+    } finally {
+      request.log.info(
+        {
+          event: 'character_wish.operation',
+          action,
+          status: reply.statusCode,
+          duration_ms: performance.now() - started,
+          public_error_code: publicErrorCode,
+          ...logContext(request),
+        },
+        'character wish operation'
+      );
+    }
+  };
 
 export default async function characterWishRoutes(app: FastifyInstance) {
   const repo = new CharacterWishRepository();
@@ -20,45 +113,6 @@ export default async function characterWishRoutes(app: FastifyInstance) {
   const readOptions = { preHandler: [optionalProductAuth] };
   const wishId = (request: FastifyRequest) =>
     CreatorCharacterIdSchema.parse((request.params as { id: string }).id);
-  const handle =
-    (
-      action: string,
-      run: (request: FastifyRequest, userId: string) => Promise<unknown>,
-      guest = false
-    ) =>
-    async (request: FastifyRequest, reply: FastifyReply) => {
-      reply.header('Cache-Control', 'private, no-store');
-      if (!request.user && !guest)
-        return reply.code(401).send(fail('UNAUTHORIZED', '请重新打开小程序'));
-      const started = performance.now();
-      try {
-        const userId = request.user
-          ? (await getOrCreateDbUser(request.user)).id
-          : ANONYMOUS_VIEWER_ID;
-        return reply.send(ok(await run(request, userId)));
-      } catch (err) {
-        const code = err && typeof err === 'object' && 'code' in err ? err.code : null;
-        if ((err instanceof Error && err.name === 'ZodError') || code === '22023')
-          return reply.code(400).send(fail('BAD_REQUEST', '请检查填写内容后再试'));
-        if (code === 'P0404')
-          return reply.code(404).send(fail('NOT_FOUND', '这条心愿或角色已不可用'));
-        if (code === 'P0409')
-          return reply.code(409).send(fail('CONFLICT', '这条心愿已经提交，请刷新后查看'));
-        if (code === '42501') return reply.code(403).send(fail('FORBIDDEN', '没有操作权限'));
-        // Database errors can include submitted text. Log codes, never the body/error detail.
-        request.log.error(
-          { err: Object.assign(new Error('Character wish operation failed'), { code }), action },
-          'character wish operation failed'
-        );
-        return reply.code(503).send(fail('SERVICE_UNAVAILABLE', '暂时没能完成，请稍后再试'));
-      } finally {
-        request.log.info(
-          { action, status: reply.statusCode, duration_ms: performance.now() - started },
-          'character wish operation'
-        );
-      }
-    };
-
   // paginated anonymous public feed or authenticated owner's wishes.
   app.get(
     '/api/character-wishes',
@@ -111,6 +165,14 @@ export default async function characterWishRoutes(app: FastifyInstance) {
         wishId: wishId(request),
         characterId: RespondCharacterWishSchema.parse(request.body).character_id,
       })
+    )
+  );
+  // 许愿人分配悬赏：必须恰好分完；request_id 让重试安全。
+  app.post(
+    '/api/character-wishes/:id/allocation',
+    options,
+    handle('allocate', (request, userId) =>
+      repo.allocate(userId, wishId(request), AllocateCharacterWishBountySchema.parse(request.body))
     )
   );
 }

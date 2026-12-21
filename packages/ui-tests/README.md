@@ -18,7 +18,7 @@ Web/H5 复用本目录的场景与真实业务页面：`pnpm preview:ui:web` 启
 
 聊天外观复用 `pnpm test:ui --grep '@chat-look'`：工具箱「界面设置」里的背景、采光、适用范围与字号即时生效，重开仍在，坏图只提示一句；覆盖 390/320px。真实相册（HEIC、超大图）、Telegram 键盘与跨域封面取样需真机核对。
 
-聊天读取优化继续复用 `@chat` / `@roleplay`；`@chat-history` 在禁用 `Array.findLast` 的页面中连续翻完 200 轮，逐轮核对无遗漏/重复并保留草稿。数据库投影、真实首字与 Android/iOS P95 另由 PG17/正式环境验收，页面 fixture 不替代这些证据。
+聊天读取与虚拟滚动优化继续复用 `@chat` / `@roleplay`：`@chat-history` 在禁用 `Array.findLast` 的页面中连续翻完 200 轮，核对单帧挂载行数有界、步进扫完全部 200 轮无遗漏/重复并保留草稿；`@chat-virtual`（覆盖 390/320px）复用 `chat-branch` 场景验证首屏贴底、DOM 行数与单份 `ReplySharedStyles` 有界、上翻历史阅读锚点保持、`ChatScrollRail` 虚拟进度条拖选跳轮、切换正文字号重测无行重叠、滚离视口编辑行钉住及贴底流式跟随。数据库投影、真实首字与 Android/iOS P95 另由 PG17/正式环境验收，页面 fixture 不替代这些证据。
 
 日常页面修改先复用本环境。真实 Next.js 页面、React Query 和 SSE consumer 照常运行，API 由本机虚构数据提供；无需数据库、Telegram 登录、支付或模型密钥。不是生产联调环境。
 
@@ -209,7 +209,7 @@ UI fixture轮换用确定顺序方便验证，不代表生产随机算法；`pnp
 
 ## 角色心愿墙（本地候选）
 
-场景 `wishes` / `wishes-error` / `wishes-response-error`，从 `/wishes` 进入；`pnpm test:ui --grep @wishes` 复用既有手机验收。固定内容全部虚构，覆盖提交前所有人可见且不显示昵称头像的明确提示、仅匿名公开、我的心愿筛选、支持/取消、创作数据入口、已有作品回应、通知回到心愿、失败保留原稿、从心愿新建角色的来源恢复，以及已发布但回应失败时只重试关联和窄屏布局。卡片后续改私密时，公共墙隐藏回应入口。
+场景 `wishes` / `wishes-bounty` / `wishes-error` / `wishes-response-error`，从 `/wishes` 进入；`pnpm test:ui --grep @wishes` 复用既有手机验收。固定内容全部虚构，覆盖默认匿名发布（可切署名）、心愿悬赏（悬赏中筛选、悬赏最高排序、问号里的规则、托管发布、待分配红点、分悬赏后公开金额与评价）、我的心愿筛选、支持/取消、创作数据入口、已有作品回应、通知回到心愿、失败保留原稿、从心愿新建角色的来源恢复，以及已发布但回应失败时只重试关联和窄屏布局。卡片后续改私密时，公共墙隐藏回应入口。
 
 `pnpm test:ui:fixtures` 同时验证 shared 响应、拒绝 private 提交、本人筛选隔离、重复支持/重复回应/创建重试和500字上限。浏览器 fixture 只验证真实前端与模拟HTTP的完整链路；真实数据库权限、事务和通知幂等继续由后端/隔离Postgres验证，不代表远端迁移已执行或真实用户已收到通知。
 

@@ -5,6 +5,7 @@ import type { ChatMessage } from '@miniapp/shared';
 import { suspendTelegramVerticalSwipes, useHaptic } from '@/lib/telegram';
 import { createRailController, type RailController } from './chat-scroll-rail-controller';
 import { RAIL_SLOTS } from './chat-scroll-rail-model';
+import type { VirtualTurnMetricsHost } from './use-chat-virtualizer';
 
 export interface ChatScrollRailProps {
   scrollRef: RefObject<HTMLDivElement>;
@@ -12,6 +13,8 @@ export interface ChatScrollRailProps {
   /** 拖动时按需取某一轮的文字；用 ref 传，流式更新不让进度条跟着重渲染 */
   messagesRef: MutableRefObject<readonly ChatMessage[]>;
   loadEarlierRef: MutableRefObject<() => void>;
+  /** 虚拟滚动轮次偏移与跳转能力（可选；传入后跳过 DOM 锚点全表扫描）。 */
+  turnMetricsRef?: MutableRefObject<VirtualTurnMetricsHost>;
   /** 轮次集合变了才变（首轮、末轮、轮数），用来让位置重新测量 */
   turnsKey: string;
   firstId: string | undefined;
@@ -71,6 +74,14 @@ export const ChatScrollRail = memo(function ChatScrollRail(props: ChatScrollRail
           restoreSwipes?.();
           restoreSwipes = visible ? suspendTelegramVerticalSwipes() : null;
         },
+        virtualTurns: latest.current.turnMetricsRef
+          ? {
+              getMetrics: () =>
+                latest.current.turnMetricsRef?.current.getMetrics() ?? { turns: [], tops: [] },
+              jumpToTurn: (turnIndex) =>
+                latest.current.turnMetricsRef?.current.jumpToTurn(turnIndex),
+            }
+          : undefined,
       },
       el as { [K in keyof typeof el]: NonNullable<(typeof el)[K]> }
     );

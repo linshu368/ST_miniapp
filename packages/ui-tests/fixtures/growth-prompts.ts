@@ -1,8 +1,9 @@
 /**
- * 增长弹窗（进群 / VIP）的本地虚构数据。只有两个专用场景会返回弹窗，其它场景一律为空，
+ * 增长弹窗（进群 / VIP / 临期续费）的本地虚构数据。只有专用场景会返回弹窗，其它场景一律为空，
  * 避免影响既有界面用例。点「立即进群领取」后，下一次社群入口查询返回已领取，用来演示到账提示。
  */
 import { BIO_LINK_GROWTH_PROMPT } from './bio-link.js';
+import { isVipRenewalScenario, vipRenewalFixture } from './vip-renewal.js';
 
 export type GrowthPromptScenario =
   | 'growth-community'
@@ -57,6 +58,8 @@ export function createGrowthPromptFixture() {
         if (scenario === 'growth-community-trial-ended')
           return { total_rounds: 13, prompts: [COMMUNITY_TRIAL_ENDED_PROMPT] };
         if (scenario === 'growth-vip') return { total_rounds: 50, prompts: [VIP_PROMPT] };
+        if (isVipRenewalScenario(scenario))
+          return { total_rounds: 1, prompts: [vipRenewalFixture(scenario).prompt] };
         if (scenario === 'growth-bio-link')
           return { total_rounds: 13, prompts: [BIO_LINK_GROWTH_PROMPT] };
         if (scenario === 'reply-tour')

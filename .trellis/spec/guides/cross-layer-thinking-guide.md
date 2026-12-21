@@ -13,6 +13,8 @@ Check each boundary:
 - Where is validation performed?
 - Which layer owns defaults and normalization?
 - What happens for empty, null, invalid, unauthorized, and upstream-failure cases?
+- Does any route `try/catch` accidentally swallow DB/infra 5xx failures into a misleading business 4xx (e.g. returning `409` on a SQL/timeout error), and does the UI distinguish 5xx retryable errors from 4xx business rejections?
+- When migrating REST/SDK queries to direct Postgres SQL (`queryRestShapedRows` / `callDbFunction`), did you run `pnpm lint:raw-sql` and verify real PostgreSQL syntax (especially `INSERT/UPDATE/DELETE ... RETURNING` and nested CTEs) rather than relying only on mocked unit tests? See [direct SQL & error-boundary contract](../backend/app/data-reliability-and-security.md#场景直连-sqlqueryrestshapedrows--calldbfunction与路由错误边界契约).
 - Which tests prove the round trip?
 - Which existing or new log events cover this change, its failure paths, and request/job correlation? Complete the [logging integration planning gate](../backend/app/logging-integration-planning.md) before starting implementation.
 - Is this feature shared across all active surfaces, per-surface differentiated, or single-surface only? Confirm with the user and complete the [surface policy planning gate](./surface-policy-planning.md) before starting implementation.

@@ -99,7 +99,7 @@
 - 新建表、视图、物化视图或数据库函数前，在任务 PRD/design 中按 CONTRACT §3.2 记录坐标、权威写入模块、生命周期与保留期、跨域引用；归属未完成不得创建 migration，也不得把对象暂放 `public`。
 - `packages/shared/migrations/` 是唯一 migration 源，不得创建 `supabase/migrations/` 平行来源或改写历史 migration。
 - migration 一次执行一个文件，记录前后 shape、权限/RLS、关键读写、锁/容量和回滚。
-- **数据库访问**：新代码直连——走 `packages/backend/src/lib/db.ts`（有 Prisma model 用 `prisma`，其余用 `queryRestShapedRows` / `callDbFunction`，表名写全限定名）；supabase-js 只用于 Storage。存量 `getDomainDb` 调用改到哪迁到哪，不单独做大迁移。原因：supabase-js 走的 REST 经过 Cloudflare，链路劣化时每次往返多约 0.3 秒。
+- **数据库访问**：新代码直连——走 `packages/backend/src/lib/db.ts`（有 Prisma model 用 `prisma`，其余用 `queryRestShapedRows` / `callDbFunction`，表名写全限定名）；supabase-js 只用于 Storage。存量 `getDomainDb` 调用改到哪迁到哪，不单独做大迁移。原因：supabase-js 走的 REST 经过 Cloudflare，链路劣化时每次往返多约 0.3 秒。改动直连 SQL 必须跑 `pnpm lint:raw-sql`（禁止末尾分号、禁止无 `RETURNING` 的写语句进 `queryRestShapedRows`、禁止嵌套写 `WITH`、禁止 `callDbFunction` 自带前缀 `SELECT`），且不得仅靠 mock 单测代替真实 PostgreSQL 语法核验；路由层禁止用宽泛 `try/catch` 将数据库 5xx 异常吞成业务 4xx（如 409）。
 - Supabase MCP 只允许在确认连接目标后执行只读结构采集；禁止读取业务行或将敏感导出提交 Git。
 
 ### 5. 运营平台操作（mijing-admin CLI）

@@ -19,6 +19,7 @@
     "lint:migrations": "node scripts/check-migration-filenames.mjs",
     "migrations:stale-tests": "node scripts/list-stale-migration-tests.mjs",
     "lint:db-contract": "node scripts/db-contract-lint.mjs",
+    "lint:raw-sql": "node scripts/check-raw-sql-guard.mjs",
     "lint:complexity": "node scripts/complexity-budget.mjs check",
     "lint:backend-logging": "node scripts/check-backend-logging.mjs",
     "complexity:report": "node scripts/complexity-budget.mjs report",

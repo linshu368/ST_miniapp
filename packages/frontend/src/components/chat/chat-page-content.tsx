@@ -186,6 +186,8 @@ function ChatPageMessages({ model: m, pure }: PureProps) {
       canBranchMessage={canBranchFromMessage}
       branchingMessageId={branch.pendingMessageId}
       onBranchMessage={handleBranchMessage}
+      canRegenerate={t.canRegenerate}
+      regenerateDisabled={t.generating || branch.creating || e.editingMessage}
       renderFooter={renderFooter}
     />
   );

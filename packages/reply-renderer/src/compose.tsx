@@ -16,6 +16,7 @@ import { TrustedTree } from './trusted-tree';
 import type { ReplyChoicePayload } from './types';
 
 const THEME_BOUNDARY_CSS = '.reply-markdown[data-theme] .rp-unit { color-scheme: inherit; }';
+export const SHARED_REPLY_BASE_CSS = `${BASE_CSS}\n${THEME_BOUNDARY_CSS}`;
 
 type AppliedSegments = Extract<
   { status: 'applied'; segments: TextPostprocessSegment[] },
@@ -42,6 +43,7 @@ export interface ComposeInput {
   onChoice?: (choice: ReplyChoicePayload) => void;
   openStore: Map<string, boolean>;
   detailsDefaultOpen?: Readonly<Record<string, boolean>>;
+  sharedBaseCss?: boolean;
   createNonce?: () => string;
 }
 
@@ -135,12 +137,15 @@ function buildMarkdown(
   for (const slot of slots) {
     if (used.get(slot.token) !== 1) return { ok: false, reason: 'SLOT_TRANSPORT' };
   }
+  const styleText = input.sharedBaseCss
+    ? input.css.trim()
+    : `${BASE_CSS}\n${input.css}\n${THEME_BOUNDARY_CSS}`;
   return {
     ok: true,
     body: createElement(
       Fragment,
       null,
-      createElement('style', null, `${BASE_CSS}\n${input.css}\n${THEME_BOUNDARY_CSS}`),
+      styleText ? createElement('style', null, styleText) : null,
       nodes
     ),
   };

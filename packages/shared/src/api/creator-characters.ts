@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { StatusBarTemplateDraftSchema } from '../status-bar/schema';
 import { checkStatusBarTemplate } from '../status-bar/check';
+import type { CharacterWishLinkFailureReason } from './character-wishes';
 
 /** UI metadata only. The selected rule text is stored exclusively in backend assets. */
 export const CREATOR_PRESET_IDS = [
@@ -198,7 +199,11 @@ export interface ListCreatorCharactersData {
 }
 export interface GetCreatorCharacterData {
   character: CreatorCharacter;
-  wish_response?: { wish_id: string; status: 'linked' | 'not_linked' };
+  wish_response?: {
+    wish_id: string;
+    status: 'linked' | 'not_linked';
+    reason?: CharacterWishLinkFailureReason;
+  };
 }
 /** DELETE /api/creator/characters/:id：幂等；删除后作者看不到，已收藏或聊过的玩家继续可用。 */
 export interface DeleteCreatorCharacterData {
