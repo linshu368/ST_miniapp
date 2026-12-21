@@ -87,7 +87,7 @@ function card(): CreatorCharacter {
       opening: material.opening,
       background: '旧书店里等着一个人',
       tags: material.tags,
-      // 发布要求必须有通过校验的状态栏。
+      // 状态栏选填；这里带一套合格的，覆盖带状态栏发布。
       statusBar: STATUS_BAR_EXAMPLES[1]!.template,
     },
     state: 'ready',
