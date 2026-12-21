@@ -15,9 +15,8 @@
     "packages/frontend/src/app/(main)/create/studio/[conversationId]/page.tsx": 1561,
     "packages/frontend/src/app/(main)/profile/recharge/page.tsx": 513,
     "packages/frontend/src/components/characters/character-gallery.tsx": 870,
-    "packages/frontend/src/components/chat/chat-message-list.tsx": 503,
     "packages/frontend/src/components/creation/creator-analytics.tsx": 719,
-    "packages/frontend/src/hooks/use-conversation-turn.ts": 956,
+    "packages/frontend/src/hooks/use-conversation-turn.ts": 954,
     "packages/shared/src/api/text-postprocess.ts": 1139,
     "packages/shared/src/text-postprocess/compile-css.ts": 636,
     "packages/shared/src/text-postprocess/rich-reply.ts": 726
@@ -64,7 +63,6 @@
     "packages/frontend/src/components/characters/character-detail-sheet.tsx#CharacterDetailContent": 417,
     "packages/frontend/src/components/characters/character-gallery.tsx#CharacterGalleryView": 737,
     "packages/frontend/src/components/chat/chat-composer.tsx#ChatComposer": 198,
-    "packages/frontend/src/components/chat/chat-message-list.tsx#MessageRows": 122,
     "packages/frontend/src/components/chat/chat-model-switcher.tsx#ChatModelSwitcher": 174,
     "packages/frontend/src/components/chat/chat-session-drawer.tsx#SessionRow": 148,
     "packages/frontend/src/components/chat/chat-splash.tsx#ChatSplash": 138,
@@ -77,7 +75,7 @@
     "packages/frontend/src/components/vip/vip-entry-card.tsx#VipEntryCard": 199,
     "packages/frontend/src/hooks/use-conversation-turn.ts#abort": 171,
     "packages/frontend/src/hooks/use-conversation-turn.ts#runTurn": 263,
-    "packages/frontend/src/hooks/use-conversation-turn.ts#useConversationTurn": 820,
+    "packages/frontend/src/hooks/use-conversation-turn.ts#useConversationTurn": 816,
     "packages/frontend/src/lib/api/lobby-recommendations.ts#useLobbyDiscoveryFeed": 171,
     "packages/frontend/src/lib/perf/startup-phases.ts#collectStartupDetails": 150,
     "packages/frontend/src/lib/perf/startup-timing.ts#observeStartupShell": 158

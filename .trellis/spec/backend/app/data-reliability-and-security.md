@@ -390,3 +390,80 @@ recoverable_delivery仅新Backend显式启用；旧请求/终结账单不回填�
 新迁移`20261028_first_token_race.sql`扩展现有attempt诊断列并解除禁止首发回赢的守卫，保留数据库单赢家CAS/PT409；Grafana仅获原指标列权限，不能读诊断正文。先本地与TEST验证、合dev，再生产迁移和应用/Admin/看板。回退应用保留诊断列与原账务，不扩权限，不改历史数据。
 
 SMTP配置切换时，Supabase Auth实际SMTP是发信权威，Railway Resend变量只作运维镜像。已验证发件域与网站可达性分别验收；可先最小化切换Auth sender并回读，保留可用WEB_ORIGIN，不因发件域Verified提前切站点回跳或同步未发布表单对应模板。
+
+## 场景：直连 SQL（queryRestShapedRows / callDbFunction）与路由错误边界契约
+
+> 事故来源（2026-12-18 #1688）：`4b8cc4f7` 将 `MiniappUserSettingsRepository.setSelectedModelId`、`ensurePreferences` 与 `ChatSessionRepository.insertSession` 的 `INSERT/UPDATE ... RETURNING *` 迁入 `queryRestShapedRows`；当时外壳为 `select to_jsonb(q) as row from (${query}) q`，PostgreSQL 不允许 DML `RETURNING` 放进 `FROM` 子查询直接报 `42601`。同时 `routes/models.ts` 过宽的 `try/catch` 将 DB 语法错误吞成 `409 MODEL_UNAVAILABLE`，导致前端全部提示「这个模型暂时用不了」且 5xx 告警失明；单测因 mock 了 `queryRestShapedRows` 未能提前拦住。
+
+### 1. Scope / Trigger
+
+- 任何将 `supabase-js`（`getDomainDb`）迁移到 `packages/backend/src/lib/db.ts` 直连 Postgres（`queryRestShapedRows` / `callDbFunction` / `prisma.$executeRaw`）的变更；
+- 任何在路由层将内部异常映射为业务 4xx（如 `409` / `400` / `404`）的 `try/catch` 边界。
+
+### 2. Signatures
+
+- `queryRestShapedRows<T>(query: Prisma.Sql, signal: AbortSignal): Promise<T[]>`（`packages/backend/src/lib/db.ts`）：外层固定使用顶层 CTE `with q as (${query}) select to_jsonb(q) as row from q`。
+- `callDbFunction<T>(call: Prisma.Sql, signal: AbortSignal, options?: { returnsVoid?: boolean }): Promise<DbFunctionResult<T>>`：外层固定使用 `select ${call} as result`（或 `$executeRaw`）。
+- 无需返回行的 `INSERT` / `UPDATE` / `DELETE`：直接用 `prisma.$executeRaw`，不走 `queryRestShapedRows`。
+
+### 3. Contracts
+
+- **`queryRestShapedRows` 允许的 SQL**：`SELECT ...`、只读嵌套 `WITH ... SELECT ...`、顶层 `INSERT/UPDATE/DELETE ... RETURNING ...`。
+- **`queryRestShapedRows` 禁止的 SQL**：
+  1. 末尾分号 `;`（拼入 `with q as (...;)` 报 `42601`）；
+  2. 不带 `RETURNING` 的 `INSERT` / `UPDATE` / `DELETE`（PostgreSQL 报 `0A000`/`42601`）；
+  3. 嵌套 `WITH` 内含 `INSERT` / `UPDATE` / `DELETE`（PostgreSQL 报 `0A000: WITH clause containing a data-modifying statement must be at the top level`）；
+  4. 未写全限定表名（必须 `schema.table`）。
+- **`callDbFunction` 禁止的 SQL**：自带前缀 `SELECT`（会拼成 `select select ...` 报 `42601`）、末尾分号 `;`、未写全限定函数名 `schema.fn(...)`。
+- **路由 4xx vs 5xx 错误边界**：
+  - 只有可精确归因于业务校验/状态的语句（如 `resolveEnabledCatalogModel`）才允许放进返回 4xx 的 `try/catch`；
+  - 数据库读写（如 `setSelectedModelId`）、身份读取、外部依赖抛错不得被宽泛 `catch` 吞成业务 409/400，必须保留 5xx 并记录 `error` 级日志（带 `{ err }`）。
+  - 前端对 `>= 500` 响应展示可重试系统失败提示（如「切换模型失败，请稍后重试」），不得把 5xx 硬编码成业务不可用文案（如「这个模型暂时用不了」）。
+
+### 4. Validation & Error Matrix
+
+| 条件                                                                                          | 期望结果                                                                   |
+| --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `queryRestShapedRows` 收到 `UPDATE/INSERT/DELETE` 无 `RETURNING` / 带末尾 `;` / 嵌套写 `WITH` | `pnpm lint:raw-sql` 与 CI 阻断合并                                         |
+| `lib/db.ts` 退回 `from (${query}) q`                                                          | `pnpm lint:raw-sql` 阻断合并                                               |
+| `callDbFunction` 收到前缀 `SELECT` / 末尾 `;` / 无 schema 前缀                                | `pnpm lint:raw-sql` 阻断合并                                               |
+| `POST /api/v1/models/select` 传入不存在或下线模型                                             | `resolveEnabledCatalogModel` 局部捕获 → `409 MODEL_UNAVAILABLE`            |
+| `POST /api/v1/models/select` 保存偏好写库失败 / SQL 报错 / 超时                               | 不走 409，走 5xx 并记录 error 级日志；前端提示「切换模型失败，请稍后重试」 |
+
+### 5. Good / Base / Bad Cases
+
+- **Good**：`setSelectedModelId` 用 `queryRestShapedRows(Prisma.sql\`update app_core.user_preferences ... returning \*\`, signal)`，`routes/models.ts`仅对`resolveEnabledCatalogModel`局部`try/catch` 回 409；
+- **Base**：只需更新不取回行时用 `prisma.$executeRaw`；
+- **Bad**：仅靠 mock `queryRestShapedRows` 的单测通过即上线写 SQL，且把整段路由包在 `catch -> 409` 中掩盖数据库 42601 语法错误。
+
+### 6. Tests Required
+
+- 静态门禁（CI 必跑）：`pnpm lint:raw-sql` 与 `node --test scripts/check-raw-sql-guard.test.mjs`；
+- 涉及新增/迁移直连 SQL 写路径或复杂 CTE 时，除了单元测试，**必须在测试环境或真实 PostgreSQL 执行至少一次真实语句验证**，不得仅凭 mock `queryRestShapedRows` 断言通过就认定 SQL 语法正确。
+
+### 7. Wrong vs Correct
+
+- **Wrong**：
+  ```ts
+  // ❌ 1) 子查询包裹 DML RETURNING；2) 大 try/catch 把 DB 故障吞成 409
+  select to_jsonb(q) as row from (${query}) q
+  try {
+    const model = resolveEnabledCatalogModel(catalog, id);
+    await settings.setSelectedModelId(userId, user, model.id);
+  } catch {
+    return reply.status(409).send(fail('MODEL_UNAVAILABLE', '这个模型暂时用不了'));
+  }
+  ```
+- **Correct**：
+  ```ts
+  // ✅ 1) 顶层 CTE 包裹；2) 仅模型校验回 409，写库失败自然暴露 5xx
+  with q as (${query}) select to_jsonb(q) as row from q
+  let model;
+  try {
+    model = resolveEnabledCatalogModel(catalog, id);
+  } catch (error) {
+    log.sys.warn({ event: 'models.select.unavailable', err: error, modelId: id }, 'unavailable model selection');
+    return reply.status(409).send(fail('MODEL_UNAVAILABLE', '这个模型暂时用不了'));
+  }
+  await settings.setSelectedModelId(userId, user, model.id);
+  ```

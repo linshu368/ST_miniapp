@@ -29,6 +29,15 @@ vi.mock('../../lib/db.js', async (importOriginal) => ({
   },
   queryRestShapedRows: async (query: Prisma.Sql) => {
     direct.queries.push(query);
+    if (query.sql.includes('list_chat_message_page(')) {
+      const name = /\.(\w+)\(/.exec(query.sql)?.[1] ?? '';
+      const keys = [...query.sql.matchAll(/(p_\w+) =>/g)].map((match) => match[1] ?? '');
+      const args = Object.fromEntries(keys.map((key, index) => [key, query.values[index]]));
+      direct.calls.push({ name, args });
+      const outcome = direct.handler(name, args) as RpcResult;
+      if (outcome.error) throw Object.assign(new Error(outcome.error.message), outcome.error);
+      return Array.isArray(outcome.data) ? outcome.data : [];
+    }
     return [];
   },
 }));
@@ -405,17 +414,26 @@ describe('branch-aware history reads', () => {
     };
   }
 
-  it('reads inherited and local rows through the overlay for paged display only', async () => {
+  it('reads inherited and local rows through the direct PG overlay for paged display only', async () => {
     const { calls, history } = reader();
+    direct.calls = [];
+    direct.queries = [];
+    direct.handler = () => ({ data: [], error: null });
     await history.listMessages('branch', '', { userId: 'owner', beforeTurnIndex: 26 });
-    expect(calls).toContainEqual({
-      method: 'rpc',
-      args: [
-        'list_chat_message_page',
-        { p_user_id: 'owner', p_session_id: 'branch', p_before_turn_index: 26, p_turn_limit: 25 },
-      ],
-    });
-    expect(calls.some((call) => call.method === 'abortSignal')).toBe(true);
+    expect(calls).toEqual([]);
+    const [query] = direct.queries;
+    expect(query?.sql).toContain('from experience.list_chat_message_page(');
+    expect(direct.calls).toEqual([
+      {
+        name: 'list_chat_message_page',
+        args: {
+          p_user_id: 'owner',
+          p_session_id: 'branch',
+          p_before_turn_index: 26,
+          p_turn_limit: 25,
+        },
+      },
+    ]);
   });
 
   it('continues to apply the stored A/B window to the branch overlay', async () => {

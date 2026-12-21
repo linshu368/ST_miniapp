@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { memo, useCallback, type ReactNode } from 'react';
+import { memo, useCallback, useMemo, type ReactNode } from 'react';
 import type { ChatMessage } from '@miniapp/shared';
 import type { ChatPageModel } from '@/hooks/use-chat-page';
 import { customVoicePath } from '@/lib/chat-entry';
@@ -30,21 +30,26 @@ const ChatMessageVoiceFooter = dynamic(
 
 /**
  * 构造稳定引用的消息底部渲染函数：
- * 依赖项刻意不含 t.messages / t.streaming，保证流式吐字期间 renderFooter 引用恒定，
- * 配合 ChatMessageBubble 的 React.memo 实现历史气泡 0 重渲染。
+ * 依赖项不含 t.messages / t.streaming / lastMessageId / canRegenerate / regenerateDisabled，
+ * 重生成状态由 ChatMessageList 仅对最后一条气泡按原始 boolean 传入，
+ * 保证点发送、SSE start、done 与详情刷新期间所有历史气泡 0 重渲染。
  */
 export function useChatMessageRenderFooter(
   m: ChatPageModel,
   pure: boolean,
   onRegenerate: () => void
 ) {
-  const { entry: e, turn: t, branch, voice, likes, guard } = m;
-  const lastMessageId = t.lastMessage?.id ?? null;
-  const regenerateDisabled = t.generating || branch.creating || e.editingMessage || guard.saving;
+  const { entry: e, branch, voice, likes } = m;
 
   return useCallback(
-    (message: ChatMessage, tools: ReactNode, editAction: ReactNode) => {
-      const showRegenerate = t.canRegenerate && message.id === lastMessageId;
+    (
+      message: ChatMessage,
+      tools: ReactNode,
+      editAction: ReactNode,
+      regenerate?: { show: boolean; disabled: boolean }
+    ) => {
+      const showRegenerate = Boolean(regenerate?.show);
+      const regenerateDisabled = Boolean(regenerate?.disabled);
       if (pure) {
         return (
           <ChatPagePureFooter
@@ -85,10 +90,7 @@ export function useChatMessageRenderFooter(
       );
     },
     [
-      t.canRegenerate,
-      lastMessageId,
       pure,
-      regenerateDisabled,
       onRegenerate,
       e.activeSessionId,
       e.characterId,
@@ -131,6 +133,75 @@ const ChatPagePureFooter = memo(function ChatPagePureFooter({
     </div>
   );
 });
+
+function useVoiceFooterProps({
+  showVoice,
+  voiceRecord,
+  voiceReadState,
+  voiceLoad,
+  voiceConfig,
+  voiceSubmitting,
+  onGenerateVoice,
+  activeSessionId,
+  characterId,
+  messageId,
+  returnTo,
+}: {
+  showVoice: boolean;
+  voiceRecord: ReturnType<ChatPageModel['voice']['byMessage']['get']>;
+  voiceReadState: ChatPageModel['voice']['readState'];
+  voiceLoad: ChatPageModel['voice']['load'];
+  voiceConfig: ChatPageModel['voice']['config'];
+  voiceSubmitting: boolean;
+  onGenerateVoice: ChatPageModel['voice']['generate'];
+  activeSessionId: string | null;
+  characterId: string;
+  messageId: string;
+  returnTo: string;
+}) {
+  const handleGenerateVoice = useCallback(
+    () => onGenerateVoice(messageId),
+    [onGenerateVoice, messageId]
+  );
+  return useMemo(
+    () =>
+      showVoice
+        ? {
+            voice: voiceRecord,
+            readState: voiceReadState,
+            onLoad: voiceLoad,
+            playbackRate: voiceConfig?.config.playback_rate ?? 1,
+            submitting: voiceSubmitting,
+            onGenerate: handleGenerateVoice,
+            customHref: activeSessionId
+              ? customVoicePath(characterId, messageId, {
+                  sessionId: activeSessionId,
+                  returnTo,
+                })
+              : null,
+            freeTrialLimit: voiceConfig?.next_billing.free_trial_limit ?? null,
+            hints: {
+              overLimit: voiceConfig?.hints?.over_limit ?? '',
+              draftFailed: voiceConfig?.hints?.draft_failed ?? '',
+              ttsFailed: voiceConfig?.hints?.tts_failed ?? '',
+            },
+          }
+        : null,
+    [
+      showVoice,
+      voiceRecord,
+      voiceReadState,
+      voiceLoad,
+      voiceConfig,
+      voiceSubmitting,
+      handleGenerateVoice,
+      activeSessionId,
+      characterId,
+      messageId,
+      returnTo,
+    ]
+  );
+}
 
 const ChatPageFooter = memo(function ChatPageFooter({
   message,
@@ -178,10 +249,19 @@ const ChatPageFooter = memo(function ChatPageFooter({
     getChatReplyPresentation(message) === 'complete' &&
     message.turn_index > 0;
   const showLike = canLikeMessage(message);
-  const handleGenerateVoice = useCallback(
-    () => onGenerateVoice(message.id),
-    [onGenerateVoice, message.id]
-  );
+  const voiceProps = useVoiceFooterProps({
+    showVoice,
+    voiceRecord,
+    voiceReadState,
+    voiceLoad,
+    voiceConfig,
+    voiceSubmitting,
+    onGenerateVoice,
+    activeSessionId,
+    characterId,
+    messageId: message.id,
+    returnTo,
+  });
   if (!showVoice && !showRegenerate && !canBranchFromMessage(message) && !showLike) return null;
   return (
     <div>
@@ -198,30 +278,7 @@ const ChatPageFooter = memo(function ChatPageFooter({
         }
         toolsAction={tools}
         editAction={editAction}
-        voice={
-          showVoice
-            ? {
-                voice: voiceRecord,
-                readState: voiceReadState,
-                onLoad: voiceLoad,
-                playbackRate: voiceConfig?.config.playback_rate ?? 1,
-                submitting: voiceSubmitting,
-                onGenerate: handleGenerateVoice,
-                customHref: activeSessionId
-                  ? customVoicePath(characterId, message.id, {
-                      sessionId: activeSessionId,
-                      returnTo,
-                    })
-                  : null,
-                freeTrialLimit: voiceConfig?.next_billing.free_trial_limit ?? null,
-                hints: {
-                  overLimit: voiceConfig?.hints?.over_limit ?? '',
-                  draftFailed: voiceConfig?.hints?.draft_failed ?? '',
-                  ttsFailed: voiceConfig?.hints?.tts_failed ?? '',
-                },
-              }
-            : null
-        }
+        voice={voiceProps}
         regenerate={
           showRegenerate ? (
             <ChatRegenerateButton

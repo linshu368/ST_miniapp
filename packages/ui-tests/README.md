@@ -18,7 +18,7 @@ Web/H5 复用本目录的场景与真实业务页面：`pnpm preview:ui:web` 启
 
 聊天外观复用 `pnpm test:ui --grep '@chat-look'`：工具箱「界面设置」里的背景、采光、适用范围与字号即时生效，重开仍在，坏图只提示一句；覆盖 390/320px。真实相册（HEIC、超大图）、Telegram 键盘与跨域封面取样需真机核对。
 
-聊天读取优化继续复用 `@chat` / `@roleplay`；`@chat-history` 在禁用 `Array.findLast` 的页面中连续翻完 200 轮，逐轮核对无遗漏/重复并保留草稿。数据库投影、真实首字与 Android/iOS P95 另由 PG17/正式环境验收，页面 fixture 不替代这些证据。
+聊天读取与虚拟滚动优化继续复用 `@chat` / `@roleplay`：`@chat-history` 在禁用 `Array.findLast` 的页面中连续翻完 200 轮，核对单帧挂载行数有界、步进扫完全部 200 轮无遗漏/重复并保留草稿；`@chat-virtual`（覆盖 390/320px）复用 `chat-branch` 场景验证首屏贴底、DOM 行数与单份 `ReplySharedStyles` 有界、上翻历史阅读锚点保持、`ChatScrollRail` 虚拟进度条拖选跳轮、切换正文字号重测无行重叠、滚离视口编辑行钉住及贴底流式跟随。数据库投影、真实首字与 Android/iOS P95 另由 PG17/正式环境验收，页面 fixture 不替代这些证据。
 
 日常页面修改先复用本环境。真实 Next.js 页面、React Query 和 SSE consumer 照常运行，API 由本机虚构数据提供；无需数据库、Telegram 登录、支付或模型密钥。不是生产联调环境。
 

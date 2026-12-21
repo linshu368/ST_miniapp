@@ -13,7 +13,8 @@ import {
 import { replaceUserPlaceholder } from '@miniapp/shared';
 
 import { BASE_CSS } from './base-css';
-import { composeAppliedView, renderOriginalBody } from './compose';
+import { composeAppliedView, renderOriginalBody, SHARED_REPLY_BASE_CSS } from './compose';
+import { ReplyInteractiveContext } from './interactive-context';
 import { RICH_REPLY_BODY_SCOPE_ID, ruleScopeClass } from './scope-class';
 import type { ReplyChoicePayload, ReplyRendererProps } from './types';
 import type { WorkerOutcome } from './worker-protocol';
@@ -188,6 +189,12 @@ function ReplyRendererInner(props: ReplyRendererProps) {
     live.kind === 'ready' && live.outcome.result.status === 'applied' ? live.outcome : null;
   const interactive = props.streaming !== true && props.choiceDisabled !== true;
 
+  const interactiveState = useMemo(
+    () => ({ interactive, onChoice: handleChoice }),
+    [interactive, handleChoice]
+  );
+
+  // interactive/onChoice 改由 ReplyInteractiveContext 下发，发送/收口切禁用态时不再重跑 composeAppliedView。
   const appliedView = useMemo(() => {
     if (!appliedOutcome || appliedOutcome.result.status !== 'applied') return null;
     return composeAppliedView({
@@ -196,20 +203,21 @@ function ReplyRendererInner(props: ReplyRendererProps) {
       segments: appliedOutcome.result.segments,
       css: appliedOutcome.css,
       messageKey: scopeKey,
-      interactive,
+      interactive: true,
       onChoice: handleChoice,
       openStore,
       detailsDefaultOpen: props.detailsDefaultOpen,
+      sharedBaseCss: props.sharedBaseCss,
     });
   }, [
     appliedOutcome,
     props.content,
     props.displayName,
     scopeKey,
-    interactive,
     handleChoice,
     openStore,
     props.detailsDefaultOpen,
+    props.sharedBaseCss,
   ]);
 
   const fallbackReason =
@@ -249,7 +257,7 @@ function ReplyRendererInner(props: ReplyRendererProps) {
       'original',
       reason,
       <>
-        <style>{BASE_CSS}</style>
+        {props.sharedBaseCss ? null : <style>{BASE_CSS}</style>}
         {originalBody}
       </>
     );
@@ -259,12 +267,19 @@ function ReplyRendererInner(props: ReplyRendererProps) {
     props,
     'applied',
     undefined,
-    appliedView.body,
+    <ReplyInteractiveContext.Provider value={interactiveState}>
+      {appliedView.body}
+    </ReplyInteractiveContext.Provider>,
     ruleScopeClass(scopeKey, RICH_REPLY_BODY_SCOPE_ID)
   );
 }
 
 export const ReplyRenderer = memo(ReplyRendererInner);
+
+/** 列表级单实例基础样式；配合 ReplyRenderer sharedBaseCss 避免每条气泡重复插入基础 <style>。 */
+export const ReplySharedStyles = memo(function ReplySharedStyles() {
+  return <style data-reply-shared-base="">{SHARED_REPLY_BASE_CSS}</style>;
+});
 
 function shell(
   props: ReplyRendererProps,
