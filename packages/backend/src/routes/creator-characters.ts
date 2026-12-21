@@ -24,6 +24,7 @@ import { requireProductAuth } from '../middleware/product-auth.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { AdminSessionError, requireAdminActor } from '../features/admin-access/session.js';
 import { CharacterWishRepository } from '../features/character-wishes/repository.js';
+import { wishLinkFailureReason } from '../features/character-wishes/errors.js';
 import { CreatorCharacterRepository } from '../features/creator/repository.js';
 import { clearLobbyFeaturedSnapshot } from '../features/lobby/featured-snapshot.js';
 import { testCreatorCharacterReview } from '../features/generation/tasks/creator-review.js';
@@ -303,15 +304,18 @@ async function linkPublishedWish(
     return { wish_id: wishId, status: 'linked' };
   } catch (error) {
     const code = error && typeof error === 'object' && 'code' in error ? error.code : null;
+    const reason = wishLinkFailureReason(error);
     request.log.warn(
       {
+        event: 'creator.wish_link.rejected',
         err: Object.assign(new Error('Wish association failed after publication'), { code }),
         character_id: characterId,
         wish_id: wishId,
+        reason,
       },
       'creator wish association'
     );
-    return { wish_id: wishId, status: 'not_linked' };
+    return { wish_id: wishId, status: 'not_linked', reason };
   }
 }
 

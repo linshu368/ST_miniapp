@@ -42,6 +42,7 @@ export const ENGINEERING_PAGE_ROUTES = new Set([
   '/profile/support',
   '/wishes',
   '/wishes/:id',
+  '/wishes/:id/allocate',
 ]);
 
 export function engineeringRoute(route: string): string {

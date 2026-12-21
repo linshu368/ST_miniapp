@@ -30,6 +30,7 @@ describe('toRouteTemplate', () => {
       '/creators/:id',
       '/wishes',
       '/wishes/:id',
+      '/wishes/:id/allocate',
     ]) {
       expect(engineeringRoute(route)).toBe(route);
     }

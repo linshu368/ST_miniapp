@@ -6,6 +6,7 @@ import {
   NOTIFICATION_UNREAD_WINDOW_MS,
   ok,
   VipExpiryNotificationMetadataSchema,
+  CharacterWishBountyNotificationMetadataSchema,
   CharacterWishNotificationMetadataSchema,
   NotificationKindSchema,
   type EntryNotificationDigestData,
@@ -398,7 +399,9 @@ function mapNotification(row: NotificationRow, isRead: boolean): NotificationIte
   const metadata = (
     kind === 'character_wish_response'
       ? CharacterWishNotificationMetadataSchema
-      : VipExpiryNotificationMetadataSchema
+      : kind === 'character_wish_bounty'
+        ? CharacterWishBountyNotificationMetadataSchema
+        : VipExpiryNotificationMetadataSchema
   ).safeParse(row.metadata);
   return {
     id: row.id,
