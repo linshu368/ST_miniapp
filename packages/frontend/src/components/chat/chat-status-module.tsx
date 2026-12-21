@@ -6,7 +6,7 @@
  * 每一项的说明也能让 AI 在玩家写的基础上补完整。改完立即保存，下一次更新状态就按新的来；
  * AI 改的那一下可以撤销。
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Gauge, Loader2, Sparkles } from 'lucide-react';
 import {
   STATUS_BAR_DIRECTION_MAX_CHARS,
@@ -210,11 +210,16 @@ export function ChatStatusModule({ characterId }: { characterId: string }) {
   const [working, setWorking] = useState<StatusBarTemplate | null>(null);
   const [message, setMessage] = useState('');
   const data = query.data;
+  // 改了但还不合格、只留在本地的内容（比如刚加的空分区），不能被服务端版本冲掉。
+  const localOnlyRef = useRef(false);
+  // 编辑区不随保存锁住：还有保存在路上时先不拿服务端版本覆盖，全部存完（或失败）再对齐。
   useEffect(() => {
-    if (data) setWorking(data.template ?? emptyStatusTemplate());
-  }, [data]);
+    if (data && !save.isPending && !localOnlyRef.current)
+      setWorking(data.template ?? emptyStatusTemplate());
+  }, [data, save.isPending]);
 
   const persist = (next: StatusBarTemplate | null, done?: string) => {
+    localOnlyRef.current = false;
     setMessage('');
     save.mutate(next, {
       onSuccess: () => setMessage(done ?? (next ? '已保存，下次更新时生效' : '已恢复作者的版本')),
@@ -231,10 +236,13 @@ export function ChatStatusModule({ characterId }: { characterId: string }) {
     // 整栏都合格才保存（比如刚加了一个空分区时先留在本地），并说清还差什么。
     const issues = checkStatusBarTemplate(next);
     if (issues.length === 0) persist(next, done);
-    else setMessage(`还没保存：${issues[0]!.message}`);
+    else {
+      localOnlyRef.current = true;
+      setMessage(`还没保存：${issues[0]!.message}`);
+    }
   };
   const ai = usePlayerAiActions({ characterId, working, data, change, setMessage });
-  const busy = save.isPending || ai.pending !== null;
+  const busy = ai.pending !== null;
 
   return (
     <ModuleCard
@@ -270,7 +278,7 @@ export function ChatStatusModule({ characterId }: { characterId: string }) {
             onRun={ai.run}
           />
           <StatusFooter
-            message={save.isPending ? '保存中…' : message}
+            message={message}
             busy={busy}
             onUndo={
               ai.undo

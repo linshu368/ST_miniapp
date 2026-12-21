@@ -57,8 +57,9 @@ export function useModelCatalogQuery({
 }
 
 /**
- * 保留已确认的模型，保存成功后才更新展示。
- * 同一QueryClient内串行选择；失败只重读校准，不自动重发写入。
+ * 点了立刻显示新模型（勾、顶栏、思考开关），后台保存；同一 QueryClient 内按点击顺序串行写入。
+ * 发消息前会等在途的切换存完（use-chat-preference-guard），所以不会拿旧模型生成。
+ * 失败退回原模型并重读校准，不自动重发写入；余额、VIP 发消息时服务端还会再把一次关。
  */
 export function useSelectModelMutation(characterId?: string) {
   const queryClient = useQueryClient();
@@ -82,19 +83,34 @@ export function useSelectModelMutation(characterId?: string) {
         totalTimeoutMs: 10_000,
         transportRetry: false,
       }),
-    onMutate: async () => {
+    onMutate: async (request) => {
       await queryClient.cancelQueries({ queryKey });
-      // Keep the last confirmed model visible while the selection is being saved.
       const previous =
         queryClient.getQueryData<GetModelCatalogData>(queryKey) ??
         readLastGoodCatalog(userId, characterId);
+      const next = applySelectedModelToCatalog(previous, { model_id: request.model_id });
+      if (next) queryClient.setQueryData(queryKey, next);
       return { previous };
     },
-    onError: async () => {
+    onError: async (_error, request, context) => {
+      const previous = context?.previous;
+      // 只退回还停在这次选择上的显示；用户已经又点了别的就不动。
+      if (previous) {
+        queryClient.setQueryData<GetModelCatalogData>(queryKey, (current) =>
+          current?.selected_model_id === request.model_id
+            ? applySelectedModelToCatalog(current, {
+                model_id: previous.selected_model_id,
+                openrouter_model_id: previous.selected_openrouter_model_id,
+              })
+            : current
+        );
+      }
       // A failed response cannot prove that the server rolled back the selection.
       await queryClient.invalidateQueries({ queryKey });
     },
     onSuccess: (data, _request, context) => {
+      // 后面还有排队的切换时，先不写回这次的结果，免得勾闪回上一个模型。
+      if (queryClient.isMutating({ mutationKey: modelCatalogKeys.select }) > 1) return;
       const current = queryClient.getQueryData<GetModelCatalogData>(queryKey) ?? context?.previous;
       const next = applySelectedModelToCatalog(current, {
         model_id: data.model_id,

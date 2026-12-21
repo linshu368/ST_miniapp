@@ -67,18 +67,18 @@ export function useChatChoices(input: ChoicesInput) {
     dataUpdatedAt,
     guard,
   } = input;
-  const { canDispatch, runTurn } = guard;
+  const { runTurn } = guard;
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
   const lockRef = useRef<ChoiceLockState>(emptyChoiceLock());
   const [lock, setLock] = useState<ChoiceLockState>(emptyChoiceLock());
   const gates = useMemo(
     () => ({
-      generating: generating || creatingBranch || editingMessage || guard.saving,
+      generating: generating || creatingBranch || editingMessage,
       serverBusy,
       sessionReady,
     }),
-    [generating, creatingBranch, editingMessage, guard.saving, serverBusy, sessionReady]
+    [generating, creatingBranch, editingMessage, serverBusy, sessionReady]
   );
   const commit = useCallback((next: ChoiceLockState) => {
     lockRef.current = next;
@@ -98,7 +98,7 @@ export function useChatChoices(input: ChoicesInput) {
   }, [sessionId, commit, messages, generating, refreshing, querySettled, dataUpdatedAt, lock]);
   const handleChoice = useCallback(
     (message: ChatMessage, choice: ReplyChoicePayload) => {
-      if (creatingBranch || !canDispatch()) return;
+      if (creatingBranch) return;
       const adopted = tryAdoptChoice(lockRef.current, {
         message,
         messages: messagesRef.current,
@@ -115,7 +115,7 @@ export function useChatChoices(input: ChoicesInput) {
         if (next !== lockRef.current) commit(next);
       });
     },
-    [creatingBranch, canDispatch, runTurn, gates, dataUpdatedAt, commit]
+    [creatingBranch, runTurn, gates, dataUpdatedAt, commit]
   );
   return { lock, gates, handleChoice };
 }

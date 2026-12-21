@@ -38,9 +38,9 @@ export function useChatMessageRenderFooter(
   pure: boolean,
   onRegenerate: () => void
 ) {
-  const { entry: e, turn: t, branch, voice, likes, guard } = m;
+  const { entry: e, turn: t, branch, voice, likes } = m;
   const lastMessageId = t.lastMessage?.id ?? null;
-  const regenerateDisabled = t.generating || branch.creating || e.editingMessage || guard.saving;
+  const regenerateDisabled = t.generating || branch.creating || e.editingMessage;
 
   return useCallback(
     (message: ChatMessage, tools: ReactNode, editAction: ReactNode) => {
