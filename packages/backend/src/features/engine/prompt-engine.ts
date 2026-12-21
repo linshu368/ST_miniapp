@@ -22,6 +22,7 @@ import {
   wrapUserInput,
 } from './render-instructions.js';
 import { composeUserSystemMessage } from './user-settings.js';
+import { resolveCardReplyGuide } from './card-reply-guide.js';
 
 /**
  * 组装本轮生成的 messages。
@@ -63,7 +64,8 @@ export function buildPrompt(input: EngineInput): EngineOutput {
   const renderedInstructions = renderPlatformInstructions(
     input.instructions,
     input.userConfig,
-    input.slotModes
+    input.slotModes,
+    resolveCardReplyGuide(input.character.reply_guide, input.userSettings?.replyGuideOff).text
   );
   messages.push({ role: 'user', content: wrapUserInput(input.userInput, renderedInstructions) });
 

@@ -52,7 +52,8 @@ function hasDraftContent({ draft, coverAssetId }: StoredCharacterDraft): boolean
     draft.selectedPresetIds?.length ||
     draft.backgroundFiles.length ||
     draft.presetFiles.length ||
-    draft.statusBar
+    draft.statusBar ||
+    draft.replyGuide?.trim()
   );
 }
 

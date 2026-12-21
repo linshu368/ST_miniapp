@@ -22,6 +22,8 @@ const config: Config = {
         'free-zone': 'hsl(var(--free-zone) / <alpha-value>)',
         /** 工具箱「补充设定」的模块色，和主色金区分两个模块 */
         mauve: 'hsl(var(--mauve) / <alpha-value>)',
+        /** 工具箱「回复要求」（作者设计）的模块色 */
+        guide: 'hsl(var(--guide) / <alpha-value>)',
         foreground: 'hsl(var(--foreground))',
         primary: {
           DEFAULT: 'hsl(var(--primary))',

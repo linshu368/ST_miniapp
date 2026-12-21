@@ -53,6 +53,8 @@ export async function creatorRuntime(draft: CharacterDraft) {
       draft.statusBar && checkStatusBarTemplate(draft.statusBar).length === 0
         ? draft.statusBar
         : null,
+    // 恒带这个键（没写为 null）：作者本人读卡时 runtime||draft_runtime，草稿删掉要能盖住已发布的那份。
+    reply_guide: draft.replyGuide?.trim() || null,
   };
 }
 async function summary(row: SummaryRow): Promise<CreatorCharacterSummary> {
@@ -159,6 +161,9 @@ export class CreatorCharacterRepository {
       opening: fields.first_mes,
       tags: draft.data.tags,
       systemPrompt: fields.system_prompt,
+      ...(typeof fields.reply_guide === 'string' && fields.reply_guide.trim()
+        ? { replyGuide: fields.reply_guide }
+        : {}),
     };
   }
   /** Soft delete through the same locked RPC as every other owner write; repeats are no-ops. */

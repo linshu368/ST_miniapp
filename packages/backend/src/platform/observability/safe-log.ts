@@ -85,6 +85,8 @@ const TEXT_FIELDS = new Set([
   // 每轮生效的剧情模式 / 叙述人称（运营配置里的 id，如 novel、first；没选为 null）
   'driveMode',
   'narrativePerson',
+  // 本轮作者回复要求：on（注入）/ off（玩家关掉）
+  'cardReplyGuide',
 ]);
 const NUMBER_FIELDS = new Set([
   'config_version',
@@ -143,6 +145,8 @@ const NUMBER_FIELDS = new Set([
   'bonus_credits',
 ]);
 const BOOLEAN_FIELDS = new Set([
+  // 玩家在工具箱里关掉作者回复要求
+  'replyGuideOff',
   'outcome_known',
   'success',
   'configured',

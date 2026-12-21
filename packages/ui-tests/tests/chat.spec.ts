@@ -1262,6 +1262,40 @@ test('@chat @chat-tools @layout 工具箱：点卡头展开，说明收在小问
   await preview.screenshot('工具箱-对话设置', { fullPage: false });
 });
 
+test('@chat @chat-tools @layout 回复要求：作者写的只读展示，开关默认开，关掉后变淡且记住', async ({
+  page,
+  preview,
+}) => {
+  await page.goto(chatPath);
+  await page.getByRole('button', { name: '工具箱', exact: true }).click();
+  const sheet = page.getByRole('dialog');
+  const card = sheet.getByRole('region', { name: '回复要求', exact: true });
+  const toggle = card.getByRole('switch', { name: '使用作者的回复要求' });
+  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  await expect(card.getByText('使用中', { exact: true })).toBeVisible();
+  await expect(card.getByText(/^作者设计 ·/)).toBeVisible();
+  // 玩家不能改作者的文本：卡里没有输入框。
+  await card.getByRole('button', { name: '回复要求', exact: true }).click();
+  await expect(card.getByRole('textbox')).toHaveCount(0);
+  await expect(card.getByText('林晚说话短', { exact: false })).toBeVisible();
+  await card.getByRole('button', { name: '展开', exact: true }).click();
+  await expect(card.getByText('涉及回忆时用过去时', { exact: false })).toBeVisible();
+  await card.getByRole('button', { name: '回复要求说明', exact: true }).click();
+  await expect(card.getByText('不合口味可以关掉', { exact: false })).toBeVisible();
+  await expectMobileLayout(page);
+  await preview.screenshot('工具箱-回复要求-开', { fullPage: false });
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  await expect(card.getByText('作者设计 · 已关闭', { exact: true })).toBeVisible();
+  await page.waitForTimeout(300); // 等原文变淡的过渡结束再截图
+  await preview.screenshot('工具箱-回复要求-关', { fullPage: false });
+  const saved = await page.request.get(
+    `${previewApiUrl}/api/characters/${IDS.character}/my-settings`
+  );
+  expect((await saved.json()).data.reply_guide.off).toBe(true);
+});
+
 test('@chat @status-refresh @layout 立即更新：按钮不带价，第一次弹说明卡，之后直接更新', async ({
   page,
   preview,

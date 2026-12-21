@@ -32,6 +32,11 @@ export interface GetCharacterMySettingsData {
   persona: CharacterPersonaChoice;
   /** 用户的全部人设（人设库全局，选择按卡记）。 */
   personas: UserPersona[];
+  /**
+   * 作者写的回复要求：作者没写（或卡不可用）为 null，工具箱不出现这张卡片。
+   * 玩家不能改文本，只能整段关掉（off）。作者本人看到的是草稿里的那份。
+   */
+  reply_guide: { author: string; off: boolean } | null;
 }
 
 export const CharacterPersonaChoiceSchema: z.ZodType<CharacterPersonaChoice> = z.discriminatedUnion(
@@ -47,17 +52,24 @@ export const CharacterPersonaChoiceSchema: z.ZodType<CharacterPersonaChoice> = z
 export interface PutCharacterMySettingsRequest {
   notes?: string;
   persona?: CharacterPersonaChoice;
+  /** 关掉这张卡的作者回复要求。 */
+  reply_guide_off?: boolean;
 }
 
 export const PutCharacterMySettingsRequestSchema: z.ZodType<PutCharacterMySettingsRequest> = z
   .object({
     notes: z.string().max(CHARACTER_NOTES_MAX_LENGTH).optional(),
     persona: CharacterPersonaChoiceSchema.optional(),
+    reply_guide_off: z.boolean().optional(),
   })
   .strict()
-  .refine((value) => value.notes !== undefined || value.persona !== undefined, {
-    message: 'notes 或 persona 至少提供一个',
-  });
+  .refine(
+    (value) =>
+      value.notes !== undefined ||
+      value.persona !== undefined ||
+      value.reply_guide_off !== undefined,
+    { message: 'notes、persona 或 reply_guide_off 至少提供一个' }
+  );
 
 // ==== POST /api/personas、PATCH /api/personas/:id（整对象保存）====
 export interface SavePersonaRequest {
