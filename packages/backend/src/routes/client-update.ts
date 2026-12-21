@@ -10,6 +10,7 @@ import {
   type AndroidClientUpdateResponse,
 } from '@miniapp/shared';
 import { publishAndroidOtaRelease } from '../features/client-update/publish-android-ota.js';
+import { registerAndroidDownloadProxy } from './android-download-proxy.js';
 import { requestLogger } from '../lib/logger.js';
 import { observation } from '../platform/observability/runtime.js';
 import { fetchRuntimeConfigEntry, getAndroidOtaPublishSecret } from '../platform/runtime-config.js';
@@ -177,8 +178,9 @@ function registerPublishAndroidOta(app: FastifyInstance) {
   });
 }
 
-/** Public Android OTA / shell update manifest + CI-authenticated OTA publish endpoint. */
+/** Public Android OTA / shell update manifest + R2 download proxy + CI-authenticated OTA publish endpoint. */
 export default async function clientUpdateRoutes(app: FastifyInstance) {
   registerGetAndroidUpdate(app);
+  registerAndroidDownloadProxy(app);
   registerPublishAndroidOta(app);
 }
