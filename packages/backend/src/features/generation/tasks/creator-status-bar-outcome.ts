@@ -15,9 +15,13 @@ import { POLISH_MODELS } from './creator-polish-prompts.js';
 
 type AttemptOutcome = ChatTurnOutcome | 'invalid';
 const ROLES = ['primary', 'fallback'] as const;
+/** 第几次调用算哪一路：补写说明自带 role，其余按先后顺序 */
+const roleOf = (item: StatusBarAiAttempt, index: number) => item.role ?? ROLES[index] ?? 'fallback';
 const KIND = 'status_bar';
 
 export interface StatusBarAiAttempt {
+  /** 只有补写说明那一次带；其余按先后顺序算首发、兜底 */
+  role?: 'repair';
   platform: string;
   model: string;
   outcome: AttemptOutcome;
@@ -25,6 +29,31 @@ export interface StatusBarAiAttempt {
   durationMs: number;
   /** 没过校验时是哪几条：规则编号，或结构问题的「字段:类型」。只进日志，不含模型写的内容 */
   issues?: string[];
+  /** 没过的是哪几项：编号|样式|项目名|说明前 40 字（用户 12-18 同意记），只进日志，排障用 */
+  issueItems?: string[];
+}
+
+/** 定位到的不合格项；字段都是模型写的，类型不保证 */
+export interface UnqualifiedItem {
+  code: string;
+  item?: { style?: unknown; name?: unknown; desc?: unknown };
+}
+
+const ISSUE_ITEMS_MAX = 5;
+const ISSUE_DESC_CHARS = 40;
+
+/** 去掉换行和分隔符并截短：safe-log 会整条丢掉带换行或超过 200 字符的字符串 */
+const logPiece = (value: unknown, max: number) =>
+  typeof value === 'string' ? [...value.replace(/[\s|]+/g, ' ').trim()].slice(0, max).join('') : '';
+
+function issueItemLabel({ code, item }: UnqualifiedItem): string {
+  if (!item) return code;
+  return [
+    code,
+    logPiece(item.style, 12),
+    logPiece(item.name, 12),
+    logPiece(item.desc, ISSUE_DESC_CHARS),
+  ].join('|');
 }
 /** 一次请求里先后几次调用的结局，按顺序追加；调用方传空数组进来收 */
 export type StatusBarAiTrace = StatusBarAiAttempt[];
@@ -44,10 +73,16 @@ export function attemptFailure(reason: string): { outcome: AttemptOutcome; reaso
 export function markUnqualified(
   trace: StatusBarAiTrace | undefined,
   reason: 'schema' | 'rules',
-  issues: string[]
+  issues: UnqualifiedItem[]
 ) {
   const last = trace?.at(-1);
-  if (last) Object.assign(last, { outcome: 'invalid', reason, issues: [...new Set(issues)] });
+  if (!last) return;
+  Object.assign(last, {
+    outcome: 'invalid',
+    reason,
+    issues: [...new Set(issues.map((issue) => issue.code))],
+    issueItems: [...new Set(issues.map(issueItemLabel))].slice(0, ISSUE_ITEMS_MAX),
+  });
 }
 
 /** 路由出口调用，任何异常只丢这一条计数。作者中途离开的不计用户结果，已有结局的那几次调用照计 */
@@ -59,7 +94,7 @@ export function recordStatusBarOutcome(
     trace.forEach(({ platform, model, outcome, reason }, index) =>
       countEngineering('st_creator_polish_calls', {
         kind: KIND,
-        role: ROLES[index] ?? 'fallback',
+        role: roleOf(trace[index]!, index),
         trigger: trace[index - 1]?.outcome ?? 'none',
         platform,
         model: boundedLabel('model', model, 64),
@@ -79,7 +114,8 @@ export function recordStatusBarOutcome(
       model: boundedLabel('model', POLISH_MODELS.primary.model, 64),
       outcome: result.succeeded ? 'success' : failure.outcome,
       reason: result.succeeded ? 'none' : failure.reason,
-      rescue: result.succeeded && trace.length > 1 ? (ROLES[trace.length - 1] ?? 'none') : 'none',
+      rescue:
+        result.succeeded && last && trace.length > 1 ? roleOf(last, trace.length - 1) : 'none',
     });
     durationEngineering('st_creator_polish_duration', result.durationMs, { kind: KIND });
   } catch {
@@ -93,12 +129,13 @@ export function statusBarAttemptLogFields(
 ): Record<string, string | number | string[]> {
   const fields: Record<string, string | number | string[]> = { attemptCount: trace.length };
   trace.forEach((item, index) => {
-    const role = ROLES[index] ?? 'fallback';
+    const role = roleOf(item, index);
     fields[`${role}Model`] = item.model;
     fields[`${role}Outcome`] = item.outcome;
     fields[`${role}Reason`] = item.reason;
     fields[`${role}Ms`] = item.durationMs;
     if (item.issues) fields[`${role}Issues`] = item.issues;
+    if (item.issueItems) fields[`${role}IssueItems`] = item.issueItems;
   });
   return fields;
 }

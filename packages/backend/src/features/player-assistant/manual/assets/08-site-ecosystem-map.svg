@@ -29,7 +29,7 @@
   <text x="99" y="130" text-anchor="middle" class="tab">秘境（居中）</text>
   <text x="166" y="131" class="ct">角色卡大厅 · 找卡 &amp; 心愿墙</text>
   <text x="44" y="164" class="b">• 14 大热门分类 + 展开细分标签，支持同义词精准召回、搜索与收藏</text>
-  <text x="44" y="190" class="b">• 逛「心愿墙」许愿/投票；页面内可直接点「AI玩法助手」悬浮球提问</text>
+  <text x="44" y="190" class="b">• 逛「心愿墙」许愿/悬赏/投票；页面内可直接点「AI玩法助手」悬浮球提问</text>
 
   <!-- Tab 2: 对话 -->
   <g filter="url(#sh8)">
@@ -67,8 +67,8 @@
   </g>
   <rect x="44" y="640" width="110" height="26" rx="13" fill="#10B981"/>
   <text x="99" y="658" text-anchor="middle" class="tab">我的</text>
-  <text x="166" y="659" class="ct">星尘钱包、VIP、福利中心与人工客服</text>
+  <text x="166" y="659" class="ct">星尘钱包、VIP、福利中心与人工支持</text>
   <text x="44" y="692" class="b">• 星尘余额与充值、每日签到、VIP 月卡、消费记录与订单查询</text>
   <text x="44" y="716" class="b">• 简介挂链星尘池、邀请好友得畅聊、加入官方社群、站内消息通知</text>
-  <text x="44" y="742" font-size="14" font-weight="700" fill="#047857">• 玩法问「AI玩法助手」悬浮球；Bug/账务/建议直点「联系客服」</text>
+  <text x="44" y="742" font-size="14" font-weight="700" fill="#047857">• 玩法问「AI玩法助手」悬浮球；Bug/账务/建议直点「人工支持」</text>
 </svg>

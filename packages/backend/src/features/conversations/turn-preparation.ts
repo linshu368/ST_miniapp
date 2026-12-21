@@ -23,7 +23,7 @@ import {
   creatorTestStoryMemoryConfig,
 } from '../creator-test/preferences.js';
 
-const NO_CHARACTER_SETTINGS = { notes: '', personaDescription: '' };
+const NO_CHARACTER_SETTINGS = { notes: '', personaDescription: '', replyGuideOff: false };
 
 /** Bound read-only preparation even if a dependency fails to honor its own timeout. */
 export function withConversationPreparationDeadline<T>(
@@ -138,7 +138,7 @@ export async function prepareTurnInputs(input: {
         // with independent reads, but always finish recovery before startTurn.
         input.history.recoverStaleStreaming(input.sessionId),
         creatorTest?.checkRoundLimit
-          ? input.history.countVisibleRounds(input.sessionId, preparationSignal)
+          ? input.history.countGeneratedRounds(input.sessionId, preparationSignal)
           : Promise.resolve(0),
       ]),
       preparationSignal

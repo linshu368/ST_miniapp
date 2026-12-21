@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Check, ChevronDown, Sparkles } from 'lucide-react';
-import type { PublicModelCatalogTier } from '@miniapp/shared';
+import type { GetModelCatalogData, PublicModelCatalogTier } from '@miniapp/shared';
 
 import { Button } from '@/components/ui/button';
 import { ApiClientError } from '@/lib/api/client';
@@ -21,6 +21,12 @@ import {
 
 import { ChatFreeZoneSection } from './chat-free-zone-section';
 import { ModelVendorIcon } from './model-vendor-icon';
+
+function modelSelectErrorMessage(err: unknown): string {
+  if (err instanceof ApiClientError && err.status >= 500) return '切换模型失败，请稍后重试';
+  if (err instanceof ApiClientError && err.status === 409 && err.message) return err.message;
+  return '这个模型暂时用不了';
+}
 
 /**
  * 切换生成模型。版式照搬原版的 ModelTierSwitcher：当前引擎条、可折叠档位、
@@ -45,19 +51,7 @@ export function ChatModelSwitcher({
   const router = useRouter();
   // This component mounts inside the opened panel: explicit intent bypasses entry deferral.
   const { data, isPending, isFetching, isError, refetch } = useModelCatalogQuery({ characterId });
-  const selectModel = useSelectModelMutation(characterId);
-  const [error, setError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const latestSelectRef = useRef<string | null>(null);
-  useEffect(
-    () => () => {
-      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
-      latestSelectRef.current = null;
-    },
-    []
-  );
 
   const selectedId = data?.selected_model_id ?? '';
   const allModels = data?.catalog.tiers.flatMap((tier) => tier.models) ?? [];
@@ -71,36 +65,14 @@ export function ChatModelSwitcher({
     tier.models.some((model) => model.id === selectedModel?.id)
   );
 
-  const handleSelect = async (modelId: string) => {
-    if (selectModel.isPending) return;
-    if (modelId === selectedId) {
-      onSwitched?.();
-      return;
-    }
-    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
-    latestSelectRef.current = modelId;
-    setError(null);
-    setFeedback(null);
-    try {
-      await selectModel.mutateAsync({ model_id: modelId });
-      if (latestSelectRef.current !== modelId) return;
-      setFeedback(modelSwitchFeedback(generating));
-      if (onSwitched) closeTimerRef.current = setTimeout(onSwitched, generating ? 1600 : 250);
-    } catch (err) {
-      if (latestSelectRef.current !== modelId) return;
-      const code = err instanceof ApiClientError ? err.code : undefined;
-      const action = billingFailureAction(code);
-      if (action.type === 'vip') {
-        router.push('/vip');
-        return;
-      }
-      if (action.type === 'recharge') {
-        redirectToRecharge(router, { returnTo });
-        return;
-      }
-      setError('这个模型暂时用不了');
-    }
-  };
+  const { error, setError, feedback, setFeedback, handleSelect } = useModelSelectAction({
+    data,
+    selectedId,
+    characterId,
+    generating,
+    returnTo,
+    onSwitched,
+  });
 
   if (isPending && !data) {
     return (
@@ -168,7 +140,6 @@ export function ChatModelSwitcher({
             zone={freeZone}
             tiers={data.catalog.tiers}
             selectedId={selectedId}
-            selecting={selectModel.isPending}
             onSelect={(modelId) => void handleSelect(modelId)}
             onClosedTap={() => {
               setError(null);
@@ -187,7 +158,6 @@ export function ChatModelSwitcher({
             tier={tier}
             collapsed={collapsed.has(tier.key)}
             selectedId={selectedId}
-            selecting={selectModel.isPending}
             vipActive={data.vip_status?.active === true}
             onToggle={() =>
               setCollapsed((current) => {
@@ -203,6 +173,79 @@ export function ChatModelSwitcher({
       </div>
     </div>
   );
+}
+
+/**
+ * 点模型：勾和顶栏在 mutation 的 onMutate 里已经换好，这里只管提示、收起面板和失败去向。
+ * 卸载时不清 latestSelectRef：面板点完就收起，保存失败要去开通/充值时仍得能跳过去。
+ */
+function useModelSelectAction({
+  data,
+  selectedId,
+  characterId,
+  generating,
+  returnTo,
+  onSwitched,
+}: {
+  data: GetModelCatalogData | undefined;
+  selectedId: string;
+  characterId?: string;
+  generating: boolean;
+  returnTo: string;
+  onSwitched?: () => void;
+}) {
+  const router = useRouter();
+  const selectModel = useSelectModelMutation(characterId);
+  const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestSelectRef = useRef<string | null>(null);
+  useEffect(
+    () => () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    },
+    []
+  );
+
+  const handleSelect = async (modelId: string) => {
+    if (modelId === selectedId) {
+      onSwitched?.();
+      return;
+    }
+    // 没开 VIP 点了要 VIP 的档：目录已经标好，直接去开通，不用等服务端拒绝。
+    if (
+      data?.catalog.tiers.some((tier) => tier.locked && tier.models.some((m) => m.id === modelId))
+    ) {
+      router.push('/vip');
+      return;
+    }
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    latestSelectRef.current = modelId;
+    // 停一下让用户看清勾动了再收起，保存在后台。
+    setError(null);
+    setFeedback(modelSwitchFeedback(generating));
+    if (onSwitched) closeTimerRef.current = setTimeout(onSwitched, generating ? 1600 : 250);
+    try {
+      await selectModel.mutateAsync({ model_id: modelId });
+    } catch (err) {
+      if (latestSelectRef.current !== modelId) return;
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+      setFeedback(null);
+      const code = err instanceof ApiClientError ? err.code : undefined;
+      const action = billingFailureAction(code);
+      if (action.type === 'vip') {
+        router.push('/vip');
+        return;
+      }
+      if (action.type === 'recharge') {
+        redirectToRecharge(router, { returnTo });
+        return;
+      }
+      setError(modelSelectErrorMessage(err));
+    }
+  };
+
+  return { error, setError, feedback, setFeedback, handleSelect };
 }
 
 function CurrentEngineCard({
@@ -264,7 +307,6 @@ function TierSection({
   tier,
   collapsed,
   selectedId,
-  selecting,
   vipActive,
   onToggle,
   onSelect,
@@ -272,7 +314,6 @@ function TierSection({
   tier: PublicModelCatalogTier;
   collapsed: boolean;
   selectedId: string;
-  selecting: boolean;
   vipActive: boolean;
   onToggle: () => void;
   onSelect: (modelId: string) => void;
@@ -313,10 +354,9 @@ function TierSection({
                 key={model.id}
                 type="button"
                 onClick={() => onSelect(model.id)}
-                disabled={selecting}
                 aria-pressed={active}
                 className={cn(
-                  'flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors disabled:cursor-wait disabled:opacity-60 motion-reduce:transition-none',
+                  'flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors motion-reduce:transition-none',
                   active ? 'bg-primary/10' : 'hover:bg-secondary'
                 )}
               >

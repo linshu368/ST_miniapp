@@ -83,7 +83,7 @@
 ============================================================
 - [角色卡创作手册 · 总览](README.md) — 全流程导览与阅读路线
 - [新手快速上手：10 分钟做出第一张角色卡](01-getting-started/index.md) — 创作中心入口与最短建卡路径
-- [心愿墙指南：找高需求灵感 & 回应心愿](01-getting-started/wishes-guide.md) — 怎么逛心愿墙、新建关联或用已有公开卡回应
+- [心愿墙指南：找高需求灵感 & 回应心愿](01-getting-started/wishes-guide.md) — 怎么逛心愿墙、星尘悬赏怎么拿、新建关联或用已有公开卡回应
 - [创作者权益与激励总览](02-creator-benefits/index.md) — 40% 星尘奖励与公开卡自用 6 折全景对比
 - [40% 星尘奖励与冲正细则](02-creator-benefits/rewards-40-percent.md) — 算账公式、统一星尘余额、冲正与欠额抵扣、删卡后收益
 - [公开卡自用 6 折 vs VIP 算账全攻略](02-creator-benefits/self-discount-60-percent.md) — 6 种身份×卡片价格对照表与待审/下架边界
@@ -92,7 +92,7 @@
 - [「背景」完全指南：写给 AI 的总导演剧本](03-background-and-preset/background-deep-dive.md) — 背景字数/文件规则、写活角色的参考技巧与骨架例子
 - [「预设」与「破甲」完全指南](03-background-and-preset/preset-and-jailbreak.md) — 破甲原理、4 套官方预设拆解搭配与自定义破甲写法
 - [4 套官方内置预设模板原文](03-background-and-preset/official-preset-templates.md) — 直接查阅 4 套官方模板完整原文（也支持创作者自建模板）
-- [门面包装、开场白、标签与大文件导入](04-card-basics/index.md) — 7 项必填总表、15 万字上限、TXT/JSON 导入、官方与自定义标签
+- [门面包装、开场白、标签与大文件导入](04-card-basics/index.md) — 6 项必填总表、15 万字上限、TXT/JSON 导入、官方与自定义标签
 - [封面形象（3:4 上传 / AI 生图）与高点击包装](04-card-basics/cover-and-packaging.md) — 20MB 上传要求、跳转生图工坊、描述包装例子
 - [免费 AI 润色实战攻略（开场白 / 背景）](04-card-basics/ai-polish-guide.md) — 0 星尘免费润色规则、15 万字内直接支持与喂创作种子技巧
 - [状态栏完全指南：结构规则与校验红线](05-status-bar/index.md) — 分区/25 项/5000 字上限、重复分区与常见报错速修

@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type RefObject,
@@ -39,30 +40,42 @@ export function useChatMessageScroll({
 }) {
   const editingRef = useRef(false);
   const [editing, setEditing] = useState(false);
-  const handleEditingChange = useCallback(
-    (editing: boolean) => {
-      editingRef.current = editing;
-      setEditing(editing);
-      if (editing) stickToBottomRef.current = false;
-      onEditingChange?.(editing);
-    },
-    [onEditingChange]
-  );
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const stickToBottomRef = useRef(true);
+  const lastScrollTopRef = useRef(0);
+  const programmaticScrollRef = useRef(false);
   const [showLatestJump, setShowLatestJump] = useState(false);
   const [hasUnseenReply, setHasUnseenReply] = useState(false);
 
-  const syncScrollPosition = useCallback(() => {
-    const node = scrollRef.current;
-    if (!node) return;
-    const distanceToBottom = node.scrollHeight - node.scrollTop - node.clientHeight;
-    const atBottom = distanceToBottom <= STICK_TO_BOTTOM_THRESHOLD_PX;
-    stickToBottomRef.current = atBottom && !editingRef.current;
-    setShowLatestJump(!atBottom);
-    if (atBottom) setHasUnseenReply(false);
-  }, []);
+  const bottomScroll = useScrollToBottomScheduler(
+    scrollRef,
+    stickToBottomRef,
+    lastScrollTopRef,
+    programmaticScrollRef
+  );
+
+  const syncScrollPosition = useScrollPositionSync({
+    scrollRef,
+    editingRef,
+    stickToBottomRef,
+    lastScrollTopRef,
+    programmaticScrollRef,
+    bottomScroll,
+    setShowLatestJump,
+    setHasUnseenReply,
+  });
+
+  const handleEditingChange = useCallback(
+    (nextEditing: boolean) => {
+      editingRef.current = nextEditing;
+      setEditing(nextEditing);
+      if (nextEditing) stickToBottomRef.current = false;
+      else syncScrollPosition();
+      onEditingChange?.(nextEditing);
+    },
+    [onEditingChange, syncScrollPosition]
+  );
 
   const earlierPage = useEarlierPageScroll({
     scrollRef,
@@ -94,29 +107,28 @@ export function useChatMessageScroll({
     if (finished && !stickToBottomRef.current) setHasUnseenReply(true);
   }, [replyPending]);
 
-  const scheduleScrollToBottom = useScrollToBottomScheduler(scrollRef, stickToBottomRef);
-
   useEffect(() => {
-    scheduleScrollToBottom();
-  }, [tail, assistantUpdate, scheduleScrollToBottom]);
+    bottomScroll.schedule();
+  }, [tail, assistantUpdate, bottomScroll]);
 
   const returnToLatest = () => {
-    const node = scrollRef.current;
-    if (!node) return;
+    if (!scrollRef.current) return;
     earlierPage.clearAnchor();
     stickToBottomRef.current = true;
     setShowLatestJump(false);
     setHasUnseenReply(false);
-    node.scrollTo({ top: node.scrollHeight, behavior: 'auto' });
+    bottomScroll.scrollNow();
+    bottomScroll.schedule();
   };
 
-  useStickToBottomResize(scrollRef, contentRef, scheduleScrollToBottom);
+  useStickToBottomResize(scrollRef, contentRef, bottomScroll.schedule);
   useKeepReadingPlace(scrollRef, contentRef, stickToBottomRef);
   return {
     editing,
     handleEditingChange,
     scrollRef,
     contentRef,
+    stickToBottomRef,
     ...earlierPage,
     last,
     showLatestJump,
@@ -125,30 +137,104 @@ export function useChatMessageScroll({
   };
 }
 
+/** 统一根据 scrollTop 变化与在途滚底 rAF 同步贴底状态，避免内容刚增高时误判用户手动上翻。 */
+function useScrollPositionSync({
+  scrollRef,
+  editingRef,
+  stickToBottomRef,
+  lastScrollTopRef,
+  programmaticScrollRef,
+  bottomScroll,
+  setShowLatestJump,
+  setHasUnseenReply,
+}: {
+  scrollRef: RefObject<HTMLDivElement>;
+  editingRef: MutableRefObject<boolean>;
+  stickToBottomRef: MutableRefObject<boolean>;
+  lastScrollTopRef: MutableRefObject<number>;
+  programmaticScrollRef: MutableRefObject<boolean>;
+  bottomScroll: ReturnType<typeof useScrollToBottomScheduler>;
+  setShowLatestJump: (show: boolean) => void;
+  setHasUnseenReply: (hasUnseen: boolean) => void;
+}) {
+  return useCallback(() => {
+    const node = scrollRef.current;
+    if (!node) return;
+    const currentTop = node.scrollTop;
+    const scrolledUp = currentTop < lastScrollTopRef.current - 2;
+    lastScrollTopRef.current = currentTop;
+
+    if (programmaticScrollRef.current && !scrolledUp) {
+      programmaticScrollRef.current = false;
+      return;
+    }
+    programmaticScrollRef.current = false;
+
+    if (stickToBottomRef.current && bottomScroll.pendingRef.current !== null && !scrolledUp) {
+      return;
+    }
+
+    const distanceToBottom = node.scrollHeight - currentTop - node.clientHeight;
+    const atBottom = distanceToBottom <= STICK_TO_BOTTOM_THRESHOLD_PX;
+    if (scrolledUp && !atBottom) bottomScroll.cancel();
+    stickToBottomRef.current = atBottom && !editingRef.current;
+    setShowLatestJump(!atBottom);
+    if (atBottom) setHasUnseenReply(false);
+  }, [
+    scrollRef,
+    editingRef,
+    stickToBottomRef,
+    lastScrollTopRef,
+    programmaticScrollRef,
+    bottomScroll,
+    setShowLatestJump,
+    setHasUnseenReply,
+  ]);
+}
+
 /** 合并流式更新与 ResizeObserver 的滚底调度到同一帧，减少重复同步 scrollHeight 读取。 */
 function useScrollToBottomScheduler(
   scrollRef: RefObject<HTMLDivElement>,
-  stickToBottomRef: MutableRefObject<boolean>
+  stickToBottomRef: MutableRefObject<boolean>,
+  lastScrollTopRef: MutableRefObject<number>,
+  programmaticScrollRef: MutableRefObject<boolean>
 ) {
   const scrollFrameRef = useRef<number | null>(null);
+  const scrollNow = useCallback(() => {
+    const node = scrollRef.current;
+    if (!node) return;
+    const maxScrollTop = Math.max(0, node.scrollHeight - node.clientHeight);
+    if (Math.abs(node.scrollTop - maxScrollTop) < 1) {
+      lastScrollTopRef.current = node.scrollTop;
+      return;
+    }
+    programmaticScrollRef.current = true;
+    node.scrollTop = maxScrollTop;
+    lastScrollTopRef.current = node.scrollTop;
+  }, [scrollRef, lastScrollTopRef, programmaticScrollRef]);
+
   const schedule = useCallback(() => {
     if (!stickToBottomRef.current || scrollFrameRef.current !== null) return;
     scrollFrameRef.current = window.requestAnimationFrame(() => {
       scrollFrameRef.current = null;
       if (!stickToBottomRef.current) return;
-      const node = scrollRef.current;
-      if (node) node.scrollTop = node.scrollHeight;
+      scrollNow();
     });
-  }, [scrollRef, stickToBottomRef]);
+  }, [stickToBottomRef, scrollNow]);
 
-  useEffect(
-    () => () => {
-      if (scrollFrameRef.current !== null) window.cancelAnimationFrame(scrollFrameRef.current);
-    },
-    []
+  const cancel = useCallback(() => {
+    if (scrollFrameRef.current !== null) {
+      window.cancelAnimationFrame(scrollFrameRef.current);
+      scrollFrameRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => cancel, [cancel]);
+
+  return useMemo(
+    () => ({ schedule, scrollNow, cancel, pendingRef: scrollFrameRef }),
+    [schedule, scrollNow, cancel]
   );
-
-  return schedule;
 }
 
 function useEarlierPageScroll({

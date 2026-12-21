@@ -4,6 +4,7 @@ import {
   BIO_LINK_CONFIG_KEY,
   BioLinkConfigSchema,
   CheckinTierCreditsSchema,
+  CREATOR_ASSISTANT_MANUAL_BUNDLE_KEY,
   CREATOR_ASSISTANT_PROMPT_KEY,
   CREATOR_ASSISTANT_PROMPT_MAX_CHARS,
   CREATOR_POLISH_BACKGROUND_PROMPT_KEY,
@@ -12,6 +13,7 @@ import {
   CREATOR_REVIEW_PROMPT_KEY,
   CREATOR_STATUS_BAR_PROMPT_KEY,
   CREATOR_STATUS_BAR_PROMPT_MAX_CHARS,
+  CreatorAssistantManualBundleSchema,
   CreatorAssistantPromptSchema,
   CreatorPolishPromptSchema,
   CreatorReviewPromptSchema,
@@ -19,6 +21,7 @@ import {
   DEFAULT_ANDROID_CLIENT_UPDATE_CONFIG,
   DEFAULT_CHECKIN_NEW_USER_CREDITS,
   DEFAULT_CHECKIN_VETERAN_CREDITS,
+  DEFAULT_CREATOR_ASSISTANT_MANUAL_BUNDLE,
   DEFAULT_CREATOR_ASSISTANT_PROMPT,
   DEFAULT_CREATOR_POLISH_BACKGROUND_PROMPT,
   DEFAULT_CREATOR_POLISH_OPENING_PROMPT,
@@ -29,6 +32,7 @@ import {
   DEFAULT_LOBBY_RANKING_PARAMS,
   DEFAULT_NOVEL_FEED_CONFIG,
   DEFAULT_NOVEL_PAYWALL_CONFIG,
+  DEFAULT_PLAYER_ASSISTANT_MANUAL_BUNDLE,
   DEFAULT_VIP_CHECKIN_BONUS_CONFIG,
   DEFAULT_VIP_PLANS_CONFIG,
   DEFAULT_VIP_TEXT_DISCOUNT_RATE,
@@ -45,10 +49,14 @@ import {
   NovelFeedConfigSchema,
   NovelPaywallConfigSchema,
   PaymentPlansRuntimeConfigSchema,
+  PLAYER_ASSISTANT_MANUAL_BUNDLE_KEY,
+  PlayerAssistantManualBundleSchema,
   VideoPlazaModelCatalogSchema,
   VipCheckinBonusConfigSchema,
   VipFeatureSwitchSchema,
   VipPlansConfigSchema,
+  VipRenewalConfigSchema,
+  VIP_RENEWAL_CONFIG_KEY,
   VipTextDiscountRateSchema,
 } from '@miniapp/shared';
 import {
@@ -276,6 +284,16 @@ export const CHARACTERS_MONETIZATION_GROWTH_IMAGE_CONFIGS = [
     menu: { group: 'monetization', view: 'vip_strategy' },
   }),
   defineManagedConfig({
+    key: VIP_RENEWAL_CONFIG_KEY,
+    kind: 'json',
+    schema: VipRenewalConfigSchema,
+    label: 'VIP 临期续费',
+    description:
+      '会员到期前 7 天内续费月卡：按 price_cents（整数分）成交，并送 free_chat_days 天免费畅聊（平时开通送的天数在畅聊配置里）。续费价不低于月卡价时不打折。enabled 关掉即整套关闭：续费价、弹窗、横条、私信和提醒里的优惠文案都停。7 天窗口固定，不在这里配置。',
+    defaultValue: { enabled: false, price_cents: 5288, free_chat_days: 6 },
+    menu: { group: 'monetization', label: 'VIP 临期续费' },
+  }),
+  defineManagedConfig({
     key: 'feature_free_trial_limits',
     kind: 'json',
     schema: FeatureFreeTrialLimitsSchema,
@@ -443,6 +461,26 @@ export const CHARACTERS_MONETIZATION_GROWTH_IMAGE_CONFIGS = [
   }),
 
   // ── 客户端发布 ──────────────────────────────────────────────────────────
+  defineManagedConfig({
+    key: PLAYER_ASSISTANT_MANUAL_BUNDLE_KEY,
+    kind: 'json',
+    schema: PlayerAssistantManualBundleSchema,
+    label: 'AI玩法助手手册包',
+    description:
+      'AI玩法助手《秘境玩家游玩手册》热发布完整包（manifest.json、Markdown 文档、提示词与 SVG 图解），推荐通过 pnpm admin player-manual diff / publish / rollback 管理。',
+    defaultValue: DEFAULT_PLAYER_ASSISTANT_MANUAL_BUNDLE,
+    menu: { group: 'dialogue', label: 'AI玩法助手手册' },
+  }),
+  defineManagedConfig({
+    key: CREATOR_ASSISTANT_MANUAL_BUNDLE_KEY,
+    kind: 'json',
+    schema: CreatorAssistantManualBundleSchema,
+    label: '写卡助手手册包',
+    description:
+      '写卡助手《秘境角色卡创作手册》热发布完整包（manifest.json、Markdown 文档、提示词与 SVG 图解），推荐通过 pnpm admin creator-manual diff / publish / rollback 管理。',
+    defaultValue: DEFAULT_CREATOR_ASSISTANT_MANUAL_BUNDLE,
+    menu: { group: 'characters', label: '写卡助手手册' },
+  }),
   defineManagedConfig({
     key: ANDROID_CLIENT_UPDATE_CONFIG_KEY,
     kind: 'json',

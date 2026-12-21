@@ -1,29 +1,25 @@
 'use client';
 
-import { vipPlanRewardLabel, vipCheckinRewardLabel } from '@/lib/vip/rewards';
 import { usePageReady } from '@/lib/perf/page-ready';
-import { Suspense, useCallback, useRef, useState } from 'react';
+import { Suspense, useCallback, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { AlertCircle, ChevronLeft, Crown, ChevronRight, Loader2, Sparkles } from 'lucide-react';
-import {
-  type CreatePaymentOrderData,
-  type PaymentType,
-  type VipPlan,
-  type VipStatus,
-} from '@miniapp/shared';
+import { AlertCircle, ChevronLeft, ChevronRight } from 'lucide-react';
+import { type CreatePaymentOrderData, type PaymentType, type VipPlan } from '@miniapp/shared';
 
 import { VipBenefitArt, VipDailyBenefits } from '@/components/vip/vip-benefit-art';
-import { VipFreeZoneBenefit } from '@/components/vip/vip-free-zone-benefit';
+import { VipMonthlyPlanSection } from '@/components/vip/vip-monthly-plan-section';
+import { useLiveRenewal } from '@/components/vip/renewal-countdown';
 import { Button } from '@/components/ui/button';
 import { AlipayIcon, WeChatPayIcon } from '@/components/icons';
 import { RecommendBadge } from '@/components/payment/recommend-badge';
 import { TelegramVpnNoticeDialog } from '@/components/payment/telegram-vpn-notice-dialog';
 import { useCheckoutPaymentType } from '@/hooks/use-checkout-payment-type';
 import { ApiClientError } from '@/lib/api/client';
-import { formatNumber, formatYuanShort, safePaymentReturnTo } from '@/lib/utils/payment';
+import { formatYuanShort, safePaymentReturnTo } from '@/lib/utils/payment';
 import { useCreatePaymentOrderMutation, usePaymentPlansQuery } from '@/lib/api/payment';
 import { useVipStatusQuery } from '@/lib/api/vip';
+import type { LiveRenewal } from '@/lib/vip/renewal';
 import { openCreatedPayment } from '@/lib/payment/open-created-payment';
 import { currentClientSurface } from '@/lib/policy/defaults';
 import { useHaptic, useTelegramBackButton } from '@/lib/telegram';
@@ -92,18 +88,17 @@ function VipPageContent() {
     creditPlans: [],
     vipPlans: monthlyPlan ? [monthlyPlan] : [],
   });
+  const renewal = useActiveRenewal(vipQuery);
   const benefits = vipQuery.data?.benefits;
   const discountLabel = formatDiscountLabel(benefits?.text_discount_rate ?? Number.NaN);
   const membership = vipQuery.data ? vipMembershipSummary(vipQuery.data) : null;
-  const buttonLabel = createOrder.isPending
-    ? '创建订单中…'
-    : plansQuery.isLoading
-      ? '正在读取月卡…'
-      : plansQuery.isError
-        ? '月卡没加载出来，再试一次吧'
-        : !monthlyPlan || !monthlyPlan.available
-          ? '月卡暂未开放'
-          : `${vipQuery.data?.active ? '续费 VIP 月卡' : '开通 VIP 月卡'} ¥${formatYuanShort(monthlyPlan.price_cents)}`;
+  const buttonLabel = checkoutButtonLabel({
+    pending: createOrder.isPending,
+    plans: plansQuery,
+    monthlyPlan,
+    active: vipQuery.data?.active ?? false,
+    renewal,
+  });
 
   const openPrepared = useCallback(
     (result: CreatePaymentOrderData) => openCreatedPayment({ router, result, returnTo }),
@@ -211,6 +206,7 @@ function VipPageContent() {
           monthlyPlan={monthlyPlan}
           vipActive={vipQuery.data?.active ?? false}
           benefits={benefits}
+          renewal={renewal}
           onRetry={() => void plansQuery.refetch()}
         />
         {vipQuery.isLoading ? (
@@ -262,7 +258,7 @@ function VipPageContent() {
       <TelegramVpnNoticeDialog
         open={vpnNoticeOpen}
         paymentType={paymentType}
-        priceCents={monthlyPlan?.price_cents}
+        priceCents={renewal ? renewal.offer.price_cents : monthlyPlan?.price_cents}
         pending={createOrder.isPending}
         arrivalText="付完返回本页，会员自动生效"
         onDismiss={() => setVpnNoticeOpen(false)}
@@ -275,86 +271,34 @@ function VipPageContent() {
   );
 }
 
-function VipMonthlyPlanSection({
-  isLoading,
-  isError,
-  monthlyPlan,
-  vipActive,
-  benefits,
-  onRetry,
-}: {
-  isLoading: boolean;
-  isError: boolean;
+/** 临期续费：价格、按钮跟着优惠走；到期那一刻重新取会员状态，回到原价 */
+function useActiveRenewal(vipQuery: ReturnType<typeof useVipStatusQuery>): LiveRenewal | null {
+  const refetchVip = vipQuery.refetch;
+  const onRenewalEnded = useCallback(() => void refetchVip(), [refetchVip]);
+  return useLiveRenewal(vipQuery.data?.active ? vipQuery.data.renewal_offer : null, onRenewalEnded);
+}
+
+function checkoutButtonLabel(input: {
+  pending: boolean;
+  plans: { isLoading: boolean; isError: boolean };
   monthlyPlan: VipPlan | undefined;
-  vipActive: boolean;
-  benefits: VipStatus['benefits'] | undefined;
-  onRetry: () => void;
-}) {
-  const purchaseClosed = monthlyPlan?.available === false;
+  active: boolean;
+  renewal: LiveRenewal | null;
+}): ReactNode {
+  const { monthlyPlan, renewal } = input;
+  if (input.pending) return '创建订单中…';
+  if (input.plans.isLoading) return '正在读取月卡…';
+  if (input.plans.isError) return '月卡没加载出来，再试一次吧';
+  if (!monthlyPlan || !monthlyPlan.available) return '月卡暂未开放';
+  if (!renewal)
+    return `${input.active ? '续费 VIP 月卡' : '开通 VIP 月卡'} ¥${formatYuanShort(monthlyPlan.price_cents)}`;
   return (
-    <section aria-label="VIP 月卡">
-      {isLoading ? (
-        <div className="flex items-center justify-center rounded-[24px] border border-border bg-card py-10 text-muted-foreground">
-          <Loader2 className="mr-2 size-4 animate-spin" aria-hidden />
-          正在读取月卡
-        </div>
-      ) : isError ? (
-        <div className="rounded-[24px] border border-destructive/30 bg-destructive/5 px-4 py-6 text-center">
-          <p className="text-sm font-semibold">月卡没加载出来，再试一次吧</p>
-          <Button variant="outline" size="sm" className="mt-3" onClick={onRetry}>
-            重新加载
-          </Button>
-        </div>
-      ) : !monthlyPlan ? (
-        <p className="rounded-[24px] border border-border bg-card px-4 py-8 text-center text-sm text-muted-foreground">
-          VIP 月卡暂未开放，请稍后再来
-        </p>
-      ) : (
-        <div className="relative overflow-hidden rounded-[24px] border border-primary/40 bg-[linear-gradient(120deg,hsl(var(--primary)/0.14),hsl(var(--card))_75%)] p-4">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="flex items-center gap-1.5 text-sm font-bold">
-                <Crown className="size-4 text-primary" aria-hidden />
-                {vipActive ? '续费 VIP 月卡' : 'VIP 月卡'}
-              </p>
-              <p className="mt-2 text-[11px] text-muted-foreground">
-                {monthlyPlan.duration_days} 天完整会员权益
-              </p>
-            </div>
-            <p className="text-primary">
-              <span className="text-xs">¥</span>
-              <span className="ml-0.5 text-[30px] font-bold leading-9 tabular-nums">
-                {formatYuanShort(monthlyPlan.price_cents)}
-              </span>
-              <span className="ml-1 text-[10px] text-muted-foreground">/期</span>
-            </p>
-          </div>
-          <VipFreeZoneBenefit renewing={vipActive} />
-          {monthlyPlan.bonus_credits + (monthlyPlan.bonus_main_credits ?? 0) > 0 ? (
-            <div className="mt-4 flex items-start gap-2 rounded-2xl border border-primary/15 bg-primary/[0.06] px-3 py-2.5">
-              <Sparkles className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden />
-              <div>
-                <p className="text-xs font-semibold text-primary">
-                  {vipActive ? '续费再赠' : '开通赠'} {vipPlanRewardLabel(monthlyPlan)}
-                </p>
-                <p className="mt-1 text-[10px] text-muted-foreground">
-                  {vipActive ? '续费' : '开通'}后到账
-                </p>
-              </div>
-            </div>
-          ) : null}
-          {benefits ? (
-            <p className="mt-3 text-[10px] leading-5 text-muted-foreground">
-              会员每日签到 {vipCheckinRewardLabel(benefits)}（非会员新玩家每日{' '}
-              {formatNumber(benefits.checkin_base_credits)}），记得来领取。
-            </p>
-          ) : null}
-        </div>
-      )}
-      {purchaseClosed ? (
-        <p className="mt-2 px-1 text-xs text-muted-foreground">月卡购买暂未开放，请稍后再来。</p>
-      ) : null}
-    </section>
+    <>
+      {renewal.label}续费 ¥{formatYuanShort(renewal.offer.price_cents)}
+      <s className="ml-1.5 text-xs font-normal opacity-60">
+        ¥{formatYuanShort(renewal.offer.original_price_cents)}
+      </s>
+    </>
   );
 }
 
@@ -382,7 +326,7 @@ function VipCheckoutFooter({
   pending: boolean;
   payDisabled: boolean;
   payHighlighted: boolean;
-  buttonLabel: string;
+  buttonLabel: ReactNode;
   onSelectPaymentType: (type: PaymentType) => void;
   onShowAllPaymentTypes: () => void;
   onPayClick: () => void;

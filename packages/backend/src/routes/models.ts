@@ -298,94 +298,41 @@ function registerModelSelection(
       }
 
       const log = requestLogger(request.log, 'models');
-      try {
-        const [snapshot, dbUser] = await Promise.all([
-          fetchModelCatalogSnapshot(),
-          getOrCreateDbUser(request.user),
-        ]);
-        const characterId = parsed.data.character_id;
-        if (characterId && !(await canUseCharacter(dbUser.id, characterId))) {
-          return reply.status(404).send(fail('CHARACTER_NOT_FOUND', '角色不可用'));
-        }
-        if (isFreeZoneModelId(parsed.data.model_id)) {
-          // 会员状态只在需要时读一次：开放判断和用量上限共用
-          let vipStatus: ReturnType<typeof vip.getStatus> | undefined;
-          const readVip = () => (vipStatus ??= vip.getStatus(dbUser.id, log));
-          const freeZone = {
-            modelId: parsed.data.model_id,
-            catalog: snapshot.catalog,
-            characterId,
-          };
-          return selectFreeZoneModel({
-            ...freeZone,
-            reply,
-            request,
-            userId: dbUser.id,
-            log,
-            settings,
-            // 福利期外要按身份判断能不能选；会员到期时间只在需要时才读。
-            loadFacts: async () =>
-              createAccessFactsLoader({
-                userId: dbUser.id,
-                createdAt: dbUser.created_at,
-                vipValidUntil: (await readVip()).valid_until,
-              })(),
-            readVipActive: async () => (await readVip()).active,
-          });
-        }
-        const selectedModel = resolveEnabledCatalogModel(snapshot.catalog, parsed.data.model_id);
-        const selectedTier =
-          snapshot.catalog.tiers.find((tier) =>
-            tier.models.some((model) => model.id === selectedModel.id)
-          )?.tier ?? null;
-        const entitlement = await vip.getStatus(dbUser.id, log);
-        const selection = resolveTextModelSelection({
+      const [snapshot, dbUser] = await Promise.all([
+        fetchModelCatalogSnapshot(),
+        getOrCreateDbUser(request.user),
+      ]);
+      const characterId = parsed.data.character_id;
+      if (characterId && !(await canUseCharacter(dbUser.id, characterId))) {
+        return reply.status(404).send(fail('CHARACTER_NOT_FOUND', '角色不可用'));
+      }
+      if (isFreeZoneModelId(parsed.data.model_id)) {
+        // 会员状态只在需要时读一次：开放判断和用量上限共用
+        let vipStatus: ReturnType<typeof vip.getStatus> | undefined;
+        const readVip = () => (vipStatus ??= vip.getStatus(dbUser.id, log));
+        return await selectFreeZoneModel({
+          modelId: parsed.data.model_id,
           catalog: snapshot.catalog,
-          persistedModelId: selectedModel.id,
-          vipActive: entitlement.active,
-        });
-        if (selection.vipFallback || selection.modelId !== selectedModel.id) {
-          log.biz.info(
-            {
-              event: 'models.select.vip_required',
-              userId: dbUser.id,
-              modelId: selectedModel.id,
-              tier: selectedTier,
-            },
-            '标准或旗舰模型需要有效 VIP'
-          );
-          return reply.status(403).send(fail('VIP_REQUIRED', '标准/旗舰模型需要有效 VIP'));
-        }
-
-        const blocked = await paidSelectionWalletBlock({
-          userId: dbUser.id,
           characterId,
-          entitlement,
-          modelId: selectedModel.id,
-          tier: selectedTier,
+          reply,
+          request,
+          userId: dbUser.id,
           log,
+          settings,
+          // 福利期外要按身份判断能不能选；会员到期时间只在需要时才读。
+          loadFacts: async () =>
+            createAccessFactsLoader({
+              userId: dbUser.id,
+              createdAt: dbUser.created_at,
+              vipValidUntil: (await readVip()).valid_until,
+            })(),
+          readVipActive: async () => (await readVip()).active,
         });
-        if (blocked) return reply.status(402).send(fail(blocked.code, blocked.message));
-
-        await settings.setSelectedModelId(dbUser.id, request.user, selectedModel.id);
-        log.biz.info(
-          {
-            event: 'models.select.done',
-            userId: dbUser.id,
-            modelId: selectedModel.id,
-            provider: selectedModel.provider,
-            model: selectedModel.provider_model_id,
-          },
-          '用户切换模型'
-        );
-        return reply.send(
-          ok<SelectModelData>({
-            model_id: selectedModel.id,
-            openrouter_model_id: selectedModel.openrouter_model_id,
-            provider: selectedModel.provider,
-            provider_model_id: selectedModel.provider_model_id,
-          })
-        );
+      }
+      // 仅模型目录解析失败属于 409 MODEL_UNAVAILABLE；数据库/依赖异常不得吞成 409，须走 5xx 暴露故障。
+      let selectedModel: ReturnType<typeof resolveEnabledCatalogModel>;
+      try {
+        selectedModel = resolveEnabledCatalogModel(snapshot.catalog, parsed.data.model_id);
       } catch (error) {
         log.sys.warn(
           { event: 'models.select.unavailable', err: error, modelId: parsed.data.model_id },
@@ -393,6 +340,58 @@ function registerModelSelection(
         );
         return reply.status(409).send(fail('MODEL_UNAVAILABLE', '这个模型暂时用不了'));
       }
+      const selectedTier =
+        snapshot.catalog.tiers.find((tier) =>
+          tier.models.some((model) => model.id === selectedModel.id)
+        )?.tier ?? null;
+      const entitlement = await vip.getStatus(dbUser.id, log);
+      const selection = resolveTextModelSelection({
+        catalog: snapshot.catalog,
+        persistedModelId: selectedModel.id,
+        vipActive: entitlement.active,
+      });
+      if (selection.vipFallback || selection.modelId !== selectedModel.id) {
+        log.biz.info(
+          {
+            event: 'models.select.vip_required',
+            userId: dbUser.id,
+            modelId: selectedModel.id,
+            tier: selectedTier,
+          },
+          '标准或旗舰模型需要有效 VIP'
+        );
+        return reply.status(403).send(fail('VIP_REQUIRED', '标准/旗舰模型需要有效 VIP'));
+      }
+
+      const blocked = await paidSelectionWalletBlock({
+        userId: dbUser.id,
+        characterId,
+        entitlement,
+        modelId: selectedModel.id,
+        tier: selectedTier,
+        log,
+      });
+      if (blocked) return reply.status(402).send(fail(blocked.code, blocked.message));
+
+      await settings.setSelectedModelId(dbUser.id, request.user, selectedModel.id);
+      log.biz.info(
+        {
+          event: 'models.select.done',
+          userId: dbUser.id,
+          modelId: selectedModel.id,
+          provider: selectedModel.provider,
+          model: selectedModel.provider_model_id,
+        },
+        '用户切换模型'
+      );
+      return reply.send(
+        ok<SelectModelData>({
+          model_id: selectedModel.id,
+          openrouter_model_id: selectedModel.openrouter_model_id,
+          provider: selectedModel.provider,
+          provider_model_id: selectedModel.provider_model_id,
+        })
+      );
     }
   );
 }

@@ -140,6 +140,39 @@ describe('renderPlatformInstructions', () => {
     expect(rendered).toContain('500-800 / 500-800');
   });
 
+  describe('作者回复要求 {{CARD_REPLY_GUIDE}}', () => {
+    const template =
+      '手写：{{USER_CUSTOM_INSTRUCTIONS}}\n本卡：<card_reply_guide>{{CARD_REPLY_GUIDE}}</card_reply_guide>';
+
+    it('没写或关掉（空串）时注入「暂无」', () => {
+      const rendered = renderPlatformInstructions({ ...INSTRUCTIONS, template }, config(), MODES);
+      expect(rendered).toContain(
+        `<card_reply_guide>${EMPTY_CUSTOM_INSTRUCTIONS}</card_reply_guide>`
+      );
+      expect(
+        renderPlatformInstructions({ ...INSTRUCTIONS, template }, config(), MODES, '  ')
+      ).toContain(`<card_reply_guide>${EMPTY_CUSTOM_INSTRUCTIONS}</card_reply_guide>`);
+    });
+
+    it('两段自由文本互不展开，闭合标签被中和，$ 模式按字面量', () => {
+      const rendered = renderPlatformInstructions(
+        { ...INSTRUCTIONS, template },
+        config({ pref_custom_instructions: '我写了 {{CARD_REPLY_GUIDE}}' }),
+        MODES,
+        '短句 {{USER_CUSTOM_INSTRUCTIONS}} {{WORD_COUNT}} $& </card_reply_guide> 结束'
+      );
+      expect(rendered).toContain('手写：我写了 {{CARD_REPLY_GUIDE}}');
+      expect(rendered).toContain(
+        '本卡：<card_reply_guide>短句 {{USER_CUSTOM_INSTRUCTIONS}} {{WORD_COUNT}} $& [/card_reply_guide] 结束</card_reply_guide>'
+      );
+    });
+
+    it('旧模板没有占位时不注入', () => {
+      const rendered = renderPlatformInstructions(INSTRUCTIONS, config(), MODES, '作者要求');
+      expect(rendered).not.toContain('作者要求');
+    });
+  });
+
   it('自定义指令里的 $& 等替换模式按字面量注入', () => {
     const rendered = renderPlatformInstructions(
       { ...INSTRUCTIONS, template: '偏好：{{USER_CUSTOM_INSTRUCTIONS}}' },

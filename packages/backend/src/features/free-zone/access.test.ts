@@ -385,3 +385,62 @@ describe('manual extension windows (ops CLI)', () => {
     });
   });
 });
+
+describe('in-window renewal welcome (2026-12-18)', () => {
+  // 生产口径：周四 12:00 起 24 小时；2026-12-24、12-31 是周四
+  const prodLike = FreeZoneConfigSchema.parse({
+    ...config,
+    access: {
+      ...config.access,
+      vip_weekly: { weekday: 4, start_minute: 720, duration_minutes: 1440 },
+    },
+  });
+  const renewedOnVipDay: FreeZoneAccessFacts = {
+    ...oldUser,
+    vipValidUntil: '2027-01-27T10:00:00+08:00',
+    lastVipGrantAt: '2026-12-24T15:00:00+08:00',
+    lastVipGrantRenewal: { freeChatDays: 6 },
+  };
+  const at = (now: string, facts: FreeZoneAccessFacts) => run(now, facts, prodLike).state;
+
+  it('starts the 6 days after the VIP day and runs on to the next VIP day end', () => {
+    const chainEnd = bj('2027-01-01T12:00:00').getTime();
+    expect(at('2026-12-24T16:00:00', renewedOnVipDay)).toEqual({
+      kind: 'open',
+      via: 'vip_weekly',
+      endsAt: chainEnd,
+    });
+    expect(at('2026-12-27T10:00:00', renewedOnVipDay)).toEqual({
+      kind: 'open',
+      via: 'vip_welcome',
+      endsAt: chainEnd,
+    });
+    expect(at('2026-12-31T13:00:00', renewedOnVipDay)).toMatchObject({
+      kind: 'open',
+      endsAt: chainEnd,
+    });
+    expect(at('2027-01-01T12:00:00', renewedOnVipDay).kind).toBe('vip_waiting');
+  });
+
+  it('counts renewal days from payment outside the VIP day', () => {
+    const renewedMonday = {
+      ...renewedOnVipDay,
+      lastVipGrantAt: '2026-12-21T10:00:00+08:00',
+    };
+    expect(at('2026-12-22T10:00:00', renewedMonday)).toEqual({
+      kind: 'open',
+      via: 'vip_welcome',
+      endsAt: bj('2026-12-27T10:00:00').getTime(),
+    });
+  });
+
+  it('keeps ordinary purchases at 5 days from payment even on the VIP day', () => {
+    const boughtOnVipDay = { ...renewedOnVipDay, lastVipGrantRenewal: null };
+    expect(at('2026-12-27T10:00:00', boughtOnVipDay)).toEqual({
+      kind: 'open',
+      via: 'vip_welcome',
+      endsAt: bj('2026-12-29T15:00:00').getTime(),
+    });
+    expect(at('2026-12-30T10:00:00', boughtOnVipDay).kind).toBe('vip_waiting');
+  });
+});

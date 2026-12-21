@@ -247,7 +247,7 @@ describe('non-blocking preference persistence & coalescing', () => {
     expect(draftHook.result.current.saved).toBe(true);
   });
 
-  it('only blocks chat dispatch on model switching, never on background preference saves', () => {
+  it('only waits for model switching before dispatch, never for background preference saves', () => {
     const client = new QueryClient();
     const spy = vi.spyOn(client, 'isMutating').mockImplementation((filters) => {
       const key = filters?.mutationKey;

@@ -4,8 +4,10 @@ import { usePageReady } from '@/lib/perf/page-ready';
 import { useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { ChevronLeft, Loader2, RefreshCw } from 'lucide-react';
+import type { VipExpiryNotificationMetadata, VipRenewalOffer } from '@miniapp/shared';
 
 import { Button } from '@/components/ui/button';
+import { useLiveRenewal } from '@/components/vip/renewal-countdown';
 import { ApiClientError } from '@/lib/api/client';
 import { useNotificationDetailQuery } from '@/lib/api/notifications';
 import { markReturningToMessageList } from '@/lib/notifications/list-view-memory';
@@ -131,21 +133,41 @@ export default function NotificationDetailPage() {
           </article>
 
           {showRenew || wishPath ? (
-            <div
-              className="fixed inset-x-0 bottom-0 mx-auto w-full max-w-md border-t border-border bg-background/95 px-4 py-3 backdrop-blur-md"
-              style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 0.75rem)' }}
-            >
-              <Button
-                className="h-11 w-full rounded-xl bg-primary font-bold text-primary-foreground"
-                onClick={() => router.push(wishPath ?? '/vip')}
-              >
-                {wishPath ? '去看看回应的角色' : '立即续费'}
-              </Button>
-            </div>
+            <DetailFooter
+              wishPath={wishPath}
+              renewalOffer={showRenew ? vip.data?.renewal_offer : null}
+              onGo={() => router.push(wishPath ?? '/vip')}
+            />
           ) : null}
         </>
       )}
     </main>
+  );
+}
+
+/** 临期续费优惠还在时按钮写「九折续费」；价格只在 VIP 页出现 */
+function DetailFooter({
+  wishPath,
+  renewalOffer,
+  onGo,
+}: {
+  wishPath: string | null;
+  renewalOffer: VipRenewalOffer | null | undefined;
+  onGo: () => void;
+}) {
+  const renewal = useLiveRenewal(wishPath ? null : renewalOffer);
+  return (
+    <div
+      className="fixed inset-x-0 bottom-0 mx-auto w-full max-w-md border-t border-border bg-background/95 px-4 py-3 backdrop-blur-md"
+      style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 0.75rem)' }}
+    >
+      <Button
+        className="h-11 w-full rounded-xl bg-primary font-bold text-primary-foreground"
+        onClick={onGo}
+      >
+        {wishPath ? '去看看回应的角色' : renewal ? `${renewal.label}续费` : '立即续费'}
+      </Button>
+    </div>
   );
 }
 
@@ -158,7 +180,7 @@ function VipExpiryBody({
   fallbackBody: string;
   checkin: { extra: string; fallback: string } | null;
   discount: string | null;
-  window: 'expiring_soon' | 'expires_today' | null;
+  window: VipExpiryNotificationMetadata['reminder_window'] | null;
 }) {
   const hasImpactItems = Boolean(checkin || discount);
 

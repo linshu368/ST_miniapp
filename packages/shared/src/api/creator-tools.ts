@@ -62,6 +62,13 @@ export type CreatorPolishRequest = z.infer<typeof CreatorPolishRequestSchema>;
  * body 是 strict 的、请求头要过 CORS 白名单，旧后端都会拒；查询参数旧后端直接忽略，前后端谁先部署都兼容。
  */
 export const CREATOR_POLISH_THINKING_QUERY = 'thinking';
+/**
+ * 背景润色首发分桶实验（用户 12-18 定，grok-4.20 对 gemini-4-argon 1:1）：后端在响应头里给出本次的桶，前端润色测量带上。
+ * 用响应头而不是新事件：旧前端的事件解析不认识新 type 会报错，响应头会被直接忽略。开场白不分桶、不发这个头。
+ */
+export const CREATOR_POLISH_BUCKET_HEADER = 'X-Creator-Polish-Bucket';
+export const CREATOR_POLISH_BUCKETS = ['grok', 'argon'] as const;
+export type CreatorPolishBucket = (typeof CREATOR_POLISH_BUCKETS)[number];
 export const CreatorPolishEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('delta'), text: z.string() }),
   /** 首发模型的思考摘要（增量）：只让用户知道润色已在工作，不属于润色结果，正文开始后不再发 */

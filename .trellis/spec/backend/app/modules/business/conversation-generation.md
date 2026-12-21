@@ -107,7 +107,7 @@ Feed/config 始终返回图片与视频共用的启用标签目录及分组元�
 
 ### 2. Signatures
 
-`GenerationRequest.thinkingEnabled?:boolean`、`GenerationHooks.onReasoningDelta`、`createSseTap.onReasoningDelta`；route传递本轮值，HTTP缺字段按false兼容旧客户端，新UI默认显式true。OpenRouter 的 `google/gemini-4-*` 不许关思考（`enabled:false` 返回 400），`openRouterReasoning` 改发强度：关 = `minimal`，开 = `medium`。
+`GenerationRequest.thinkingEnabled?:boolean`、`GenerationHooks.onReasoningDelta`、`createSseTap.onReasoningDelta`；route传递本轮值，HTTP缺字段按false兼容旧客户端，新UI默认显式true。OpenRouter 的 `google/gemini-4-*` 不许关思考（`enabled:false` 返回 400），`openRouterReasoning` 改发强度：关 = `minimal`，开 = `medium`。例外 `google/gemini-4-hydrogen`：关 = `low`，且不论开关一律回传并显示思考（`alwaysRevealsReasoning`，思考摘要算首字；隐藏时正文首字 12～15 秒，赶不上旗舰档 5 秒窗口）。
 
 ### 3. Contracts
 

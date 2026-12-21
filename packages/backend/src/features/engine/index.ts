@@ -18,6 +18,7 @@ export type {
 } from './types.js';
 
 export { buildPrompt, promptEngine } from './prompt-engine.js';
+export { resolveCardReplyGuide, type CardReplyGuideState } from './card-reply-guide.js';
 
 export {
   applyReplyStyles,

@@ -45,6 +45,11 @@ export interface FreeZoneAccessFacts {
   vipValidUntil: string | null;
   /** 最近一次开通/续费 VIP 的时间 */
   lastVipGrantAt: string | null;
+  /**
+   * 最近一次是临期续费（订单快照 vip_renewal）时给出送的天数：开通礼按这个天数算，
+   * 且付款落在会员畅聊日里时接在畅聊日之后。普通购买或没读（缺省）都按 null。
+   */
+  lastVipGrantRenewal?: { freeChatDays: number } | null;
   /** 进群送的畅聊；没领、领的是旧的星尘奖励、或没读（缺省）都按没有 */
   communityFreeChat?: CommunityFreeChatFact | null;
   /** 运营手动延长的畅聊（可能多段）；没有或没读（缺省）都按没有 */
@@ -203,16 +208,25 @@ function readTimeline(
 /**
  * 开通礼：从开通时刻起，若开通时还在新人试用里、或之前领的进群福利还没用完，就接在它们后面（顺延），
  * 长 vip_welcome_days 天，不超过会员到期。续费只看最近一次开通（与原规则一致）。
+ * 临期续费（2026-12-18）：天数取订单快照；付款时刻落在那一周的会员畅聊日里，就接在畅聊日结束之后，
+ * 这样「畅聊日 + 送的天数 + 下一次畅聊日」首尾相接。畅聊日按付款时刻取（不是按 now），
+ * 否则付款当天过去后开通礼会退回付款时刻起算。
  */
 function welcomeWindow(
   access: FreeZoneConfig['access'],
   timeline: UserTimeline,
-  grantAt: number | null,
+  grant: { at: number | null; renewal: { freeChatDays: number } | null },
   nowMs: number
 ): TimeWindow | null {
-  if (grantAt === null || access.vip_welcome_days <= 0 || grantAt > nowMs) return null;
+  const grantAt = grant.at;
+  const days = grant.renewal ? grant.renewal.freeChatDays : access.vip_welcome_days;
+  if (grantAt === null || days <= 0 || grantAt > nowMs) return null;
   if (timeline.vipUntil === null) return null;
   const earlier: TimeWindow[] = [];
+  if (grant.renewal) {
+    const grantWeekly = weeklyWindows(access.vip_weekly, grantAt).current;
+    if (grantWeekly) earlier.push(grantWeekly);
+  }
   if (timeline.createdAt !== null && timeline.trialEnd !== null) {
     earlier.push({ startsAt: timeline.createdAt, endsAt: timeline.trialEnd });
   }
@@ -221,16 +235,19 @@ function welcomeWindow(
   }
   earlier.push(...timeline.manual.filter((window) => window.grantedAt <= grantAt));
   const startsAt = coveredUntil(earlier, grantAt) ?? grantAt;
-  const endsAt = Math.min(startsAt + access.vip_welcome_days * DAY_MS, timeline.vipUntil);
+  const endsAt = Math.min(startsAt + days * DAY_MS, timeline.vipUntil);
   return endsAt > startsAt ? { startsAt, endsAt } : null;
 }
 
-/** 这个用户的个人时段（福利期除外）：试用、进群福利、开通礼、此刻这一次会员畅聊日 */
+/**
+ * 这个用户的个人时段（福利期除外）：试用、进群福利、开通礼、此刻这一次与下一次会员畅聊日。
+ * 下一次畅聊日只用来把首尾相接的整段算完整（开放状态的结束时间、顺延起点），不会让此刻变成开放。
+ */
 function personalSegments(
   access: FreeZoneConfig['access'],
   timeline: UserTimeline,
-  lastVipGrantAt: string | null | undefined,
-  weekly: { current: TimeWindow | null },
+  facts: Pick<FreeZoneAccessFacts, 'lastVipGrantAt' | 'lastVipGrantRenewal'> | null,
+  weekly: { current: TimeWindow | null; next: TimeWindow },
   nowMs: number
 ): Segment[] {
   const segments: Segment[] = [];
@@ -245,13 +262,19 @@ function personalSegments(
     segments.push({ via: 'manual', startsAt, endsAt });
   }
   if (timeline.vipActive && timeline.vipUntil !== null) {
-    const welcome = welcomeWindow(access, timeline, parseTime(lastVipGrantAt), nowMs);
+    const welcome = welcomeWindow(
+      access,
+      timeline,
+      { at: parseTime(facts?.lastVipGrantAt), renewal: facts?.lastVipGrantRenewal ?? null },
+      nowMs
+    );
     if (welcome) segments.push({ via: 'vip_welcome', ...welcome });
-    if (weekly.current) {
+    for (const day of [weekly.current, weekly.next]) {
+      if (!day || day.startsAt >= timeline.vipUntil) continue;
       segments.push({
         via: 'vip_weekly',
-        startsAt: weekly.current.startsAt,
-        endsAt: Math.min(weekly.current.endsAt, timeline.vipUntil),
+        startsAt: day.startsAt,
+        endsAt: Math.min(day.endsAt, timeline.vipUntil),
       });
     }
   }
@@ -279,9 +302,7 @@ export function freeZoneCoveredUntil(input: {
   if (config.access.enabled) {
     const timeline = readTimeline(config.access, input.facts, nowMs);
     const weekly = weeklyWindows(config.access.vip_weekly, nowMs);
-    segments.push(
-      ...personalSegments(config.access, timeline, input.facts.lastVipGrantAt, weekly, nowMs)
-    );
+    segments.push(...personalSegments(config.access, timeline, input.facts, weekly, nowMs));
   }
   return coveredUntil(segments, nowMs);
 }
@@ -357,18 +378,24 @@ export function evaluateFreeZoneAccess(input: {
 
   const weekly = weeklyWindows(access.vip_weekly, nowMs);
   // 个人时段首尾相接、互不重叠；只有会员畅聊日可能和开通礼重叠，取结束较晚的那个。
-  const open = personalSegments(access, timeline, facts.lastVipGrantAt, weekly, nowMs).filter(
-    (segment) => segment.startsAt <= nowMs && nowMs < segment.endsAt
-  );
+  const segments = personalSegments(access, timeline, facts, weekly, nowMs);
+  const open = segments.filter((segment) => segment.startsAt <= nowMs && nowMs < segment.endsAt);
   const audience: FreeZoneAudience = inTrial ? 'trial' : vipActive ? 'vip' : 'non_vip';
   const latest = open.reduce<Segment | null>(
     (best, item) => (best === null || item.endsAt > best.endsAt ? item : best),
     null
   );
   if (latest) {
-    return result({ kind: 'open', via: latest.via, endsAt: latest.endsAt }, audience, {
-      recentlyEnded,
-    });
+    // 会员的畅聊日与开通礼首尾相接时（畅聊日里续费：畅聊日 → 送的天数 → 下一次畅聊日），
+    // 结束时间取整段，页面显示真正停的时刻。试用、进群等其他时段仍按各自结束时间显示。
+    const vipChain = VIP_VIAS.has(latest.via)
+      ? coveredUntil(
+          segments.filter((segment) => VIP_VIAS.has(segment.via)),
+          nowMs
+        )
+      : null;
+    const endsAt = Math.max(latest.endsAt, vipChain ?? latest.endsAt);
+    return result({ kind: 'open', via: latest.via, endsAt }, audience, { recentlyEnded });
   }
   if (vipActive && vipUntil !== null && weekly.next.startsAt < vipUntil) {
     return result({ kind: 'vip_waiting', startsAt: weekly.next.startsAt }, audience, {
@@ -380,6 +407,8 @@ export function evaluateFreeZoneAccess(input: {
     : { ...weekly.next, open: false };
   return result({ kind: 'vip_only', vipDay }, audience, { recentlyEnded });
 }
+
+const VIP_VIAS: ReadonlySet<FreeZoneAccessVia> = new Set(['vip_welcome', 'vip_weekly']);
 
 function pickRecentlyEnded(
   items: Array<{ reason: 'trial' | 'welfare' | 'community'; at: number } | null>,

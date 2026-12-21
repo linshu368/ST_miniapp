@@ -13,6 +13,8 @@ export interface CharacterComment {
   /** Stable anonymous name; no Telegram/profile identity is exposed. */
   author: string;
   is_mine: boolean;
+  /** 心愿悬赏分配时许愿人写的评价，评论区标"许愿人"。 */
+  is_wish_owner_review: boolean;
   body: string;
   created_at: string;
 }

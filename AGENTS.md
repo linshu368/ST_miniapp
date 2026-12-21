@@ -45,7 +45,8 @@
 3. 对于复杂任务，创建 `design.md` 写技术设计，`implement.md` 写执行计划，`task.md` 写可执行的任务分解，然后再执行 `task.py start`。
 4. 在规划文档被审核完成并且任务移到 `in_progress` 之前，不要写产品代码。
 5. 在派发子代理时，用 `implement.jsonl` 和 `check.jsonl` 列出相关的规范/研究文件。
-6. 任务最后一次提交超过 14 天后由 `.github/workflows/trellis-archive.yml` 每天北京时间 04:00 自动归档（只挪目录，直接提交到 dev）；提前归档手动跑 `python3 ./.trellis/scripts/archive_stale.py --apply`（不带 `--apply` 只列出）。归档目录在 `.ignore` 里，查历史用 `rg -u <pattern> .trellis/tasks/archive`。
+6. 单点、低风险的小修复（不碰钱、迁移、接口契约）不建任务。上线时间、P95 基线这类收尾记录写进发布 PR，不为它单独开 PR。
+7. 任务最后一次提交超过 14 天后由 `.github/workflows/trellis-archive.yml` 每天北京时间 04:00 自动归档（只挪目录，直接提交到 dev）；提前归档手动跑 `python3 ./.trellis/scripts/archive_stale.py --apply`（不带 `--apply` 只列出）。归档目录在 `.ignore` 里，查历史用 `rg -u <pattern> .trellis/tasks/archive`。
 
 复杂任务在 `task.py start` 前必须通过以下规划门禁：
 
@@ -99,7 +100,7 @@
 - 新建表、视图、物化视图或数据库函数前，在任务 PRD/design 中按 CONTRACT §3.2 记录坐标、权威写入模块、生命周期与保留期、跨域引用；归属未完成不得创建 migration，也不得把对象暂放 `public`。
 - `packages/shared/migrations/` 是唯一 migration 源，不得创建 `supabase/migrations/` 平行来源或改写历史 migration。
 - migration 一次执行一个文件，记录前后 shape、权限/RLS、关键读写、锁/容量和回滚。
-- **数据库访问**：新代码直连——走 `packages/backend/src/lib/db.ts`（有 Prisma model 用 `prisma`，其余用 `queryRestShapedRows` / `callDbFunction`，表名写全限定名）；supabase-js 只用于 Storage。存量 `getDomainDb` 调用改到哪迁到哪，不单独做大迁移。原因：supabase-js 走的 REST 经过 Cloudflare，链路劣化时每次往返多约 0.3 秒。
+- **数据库访问**：新代码直连——走 `packages/backend/src/lib/db.ts`（有 Prisma model 用 `prisma`，其余用 `queryRestShapedRows` / `callDbFunction`，表名写全限定名）；supabase-js 只用于 Storage。存量 `getDomainDb` 调用改到哪迁到哪，不单独做大迁移。原因：supabase-js 走的 REST 经过 Cloudflare，链路劣化时每次往返多约 0.3 秒。改动直连 SQL 必须跑 `pnpm lint:raw-sql`（禁止末尾分号、禁止无 `RETURNING` 的写语句进 `queryRestShapedRows`、禁止嵌套写 `WITH`、禁止 `callDbFunction` 自带前缀 `SELECT`），且不得仅靠 mock 单测代替真实 PostgreSQL 语法核验；路由层禁止用宽泛 `try/catch` 将数据库 5xx 异常吞成业务 4xx（如 409）。
 - Supabase MCP 只允许在确认连接目标后执行只读结构采集；禁止读取业务行或将敏感导出提交 Git。
 
 ### 5. 运营平台操作（mijing-admin CLI）
@@ -116,7 +117,8 @@
 
 - 页面验收复用 `packages/ui-tests`（见其 README）：`pnpm preview:ui` 看固定虚构场景，`pnpm test:ui --grep @chat`（或 `@profile` / `@roleplay` / `@image` 等）按改动范围复跑；新状态扩展已有 fixture，不另建临时 mock 后端或一次性浏览器脚本。模拟页面验收不能替代真实计费、供应商、支付和系统键盘验证。
 - **较大功能主动提醒纳入本地验收**：新增完整用户流程、跨页面/接口联动或复杂状态与失败恢复时，在规划或收尾时主动提醒工程师把它加进 `packages/ui-tests`，简要列出建议场景、可复用流程和未覆盖部分；普通文案或样式调整复用已有流程。
-- 无论是否创建测试文件，都必须运行适用的既有验证：至少包括受影响包的 typecheck、现有相关测试及适用的 lint、build、静态检查或人工回归；跨包/部署改动运行 build 与 `pnpm -r typecheck`。不能运行的检查必须说明原因和风险。
+- 无论是否创建测试文件，都必须运行适用的既有验证：本地至少跑受影响包的 typecheck、相关测试文件及适用的 lint 或人工回归；全量 typecheck、全部单测和生产构建以 PR 上的 `Quality Gate` 为准，本地不必重复全跑。页面测试只跑改到的 spec 文件。不能运行的检查必须说明原因和风险。
+- **少开 PR**：每多一个 PR 就多一轮 CI、部署等待和核对。验收中发现的小问题推回原分支，不新开 PR；上线后发现的非紧急小问题攒到下一次发布。不需要 TEST 验收的改动（纯后端日志、文案、单点修复等）从最新 `main` 开分支直接发到 main，合入后同步回 dev；需要 TEST 真实数据或真机验收的仍先进 dev。生产故障和碰钱的问题照常立即修。
 - bug 修复以及安全、计费、并发、契约、迁移等高风险改动，应在规划和风险评估中确认是否需要创建回归测试文件；未获确认时不得自动创建，但必须运行既有验证并记录可重复人工验证与剩余风险。
 - commit 遵循仓库近期 Conventional Commit 风格（如 `feat:`、`fix:`、`docs:`、`chore:`），一个提交对应一个完整变更单元。
 - 不自动 amend 或 push；不要把用户已有的无关修改混入提交。

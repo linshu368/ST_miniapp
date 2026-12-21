@@ -19,6 +19,7 @@ export * from './api/payment';
 export * from './api/alerting';
 export * from './api/vip';
 export * from './api/vip-strategy';
+export * from './api/vip-renewal';
 export * from './api/settings';
 export * from './api/instruction-slot-rules';
 export * from './api/word-count-tiers';
@@ -82,6 +83,7 @@ export * from './api/creator-characters';
 export * from './api/creator-test-chat';
 export * from './api/creator-assistant.js';
 export * from './api/player-assistant.js';
+export * from './api/player-assistant-manual-bundle.js';
 
 export * from './api/creator-tools.js';
 export * from './api/creator-polish-prompts.js';

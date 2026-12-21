@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from 'vitest';
+import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { emptyCharacterDraft } from '@miniapp/shared';
 import { formatAssistantPageContext } from './prompt.js';
 import {
@@ -7,6 +7,7 @@ import {
   getCreatorManualDoc,
   isSafeRelativePath,
   resetCreatorManualCacheForTests,
+  setCreatorManualManagedConfigFetcherForTests,
 } from './manual-store.js';
 
 describe('creator-assistant manual-store & pageContext', () => {
@@ -14,6 +15,7 @@ describe('creator-assistant manual-store & pageContext', () => {
     delete process.env.CREATOR_MANUAL_DIR;
     delete process.env.CREATOR_MANUAL_BASE_URL;
     resetCreatorManualCacheForTests();
+    setCreatorManualManagedConfigFetcherForTests(async () => null);
   });
 
   it('loads all 10 modules and excludes rag_include=false docs from RAG knowledge base', async () => {
@@ -72,5 +74,50 @@ describe('creator-assistant manual-store & pageContext', () => {
     expect(text).toContain('角色形象、状态栏');
     expect(text).toContain('「好感度」的开局值要写成');
     expect(text).toContain('沈知微');
+  });
+
+  it('loads managed_config bundle when published and falls back to builtin on invalid/error', async () => {
+    const manifest = {
+      doc_id: 'creator-manual',
+      title: '秘境角色卡创作手册（热更版）',
+      updated_at: '2026-12-22',
+      assistant_policy: { name: '写卡助手', system_prompt_path: 'assistant-system-prompt.md' },
+      entry: { id: 'overview', title: '总览', path: 'README.md' },
+      assets: [{ id: 'a1', title: '图1', path: 'assets/demo.svg' }],
+      modules: [{ id: 'm1', title: '写卡热更模块', path: '01/index.md', children: [] }],
+    };
+    setCreatorManualManagedConfigFetcherForTests(
+      vi.fn().mockResolvedValue({
+        key: 'creator_assistant_manual_bundle',
+        version: 4,
+        textValue: null,
+        value: {
+          schema_version: 1,
+          updated_at: '2026-12-22',
+          files: {
+            'manifest.json': JSON.stringify(manifest),
+            'README.md': '# 写卡热更总览',
+            '01/index.md': '---\ntitle: 写卡热更模块\n---\n\n写卡热更正文',
+            'assistant-system-prompt.md': '```text\n写卡热更提示词\n```',
+            'assets/demo.svg': '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+          },
+        },
+      })
+    );
+
+    const manual = await getCreatorManual();
+    expect(manual.sourceKind).toBe('managed_config');
+    expect(manual.sourceVersion).toBe(4);
+    expect(manual.tree.title).toBe('秘境角色卡创作手册（热更版）');
+    expect((await getCreatorManualDoc('01/index.md'))?.markdown).toBe('写卡热更正文');
+    expect(await getCreatorManualAssetSvg('assets/demo.svg')).toBe(
+      '<svg xmlns="http://www.w3.org/2000/svg"></svg>'
+    );
+
+    resetCreatorManualCacheForTests();
+    setCreatorManualManagedConfigFetcherForTests(async () => {
+      throw new Error('db unavailable');
+    });
+    expect((await getCreatorManual()).sourceKind).toBe('builtin');
   });
 });

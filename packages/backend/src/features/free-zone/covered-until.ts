@@ -19,11 +19,11 @@ export async function readFreeChatCoveredUntil(
   user: { id: string; createdAt?: string | null },
   now: Date
 ): Promise<number | null> {
-  const [config, vipValidUntil, lastVipGrantAt, communityFreeChat, manualFreeChat, createdAt] =
+  const [config, vipValidUntil, lastVipGrant, communityFreeChat, manualFreeChat, createdAt] =
     await Promise.all([
       fetchFreeZoneConfig(),
       vip().readValidUntil(user.id),
-      vip().readLatestGrantAt(user.id),
+      vip().readLatestGrant(user.id),
       readCommunityFreeChat(user.id),
       readManualFreeChat(user.id, now.getTime()),
       user.createdAt ? Promise.resolve(user.createdAt) : findUserCreatedAt(user.id),
@@ -37,7 +37,8 @@ export async function readFreeChatCoveredUntil(
     facts: {
       createdAt,
       vipValidUntil,
-      lastVipGrantAt,
+      lastVipGrantAt: lastVipGrant?.grantedAt ?? null,
+      lastVipGrantRenewal: lastVipGrant?.renewal ?? null,
       communityFreeChat,
       manualFreeChat,
       trialHoursOverride,

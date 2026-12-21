@@ -81,6 +81,10 @@ function buildRewardCtes(ownerId: string, selected: string | null, start: Date |
     start === null
       ? Prisma.sql`AND r.reversed_at<${end}`
       : Prisma.sql`AND r.reversed_at>=${start}::timestamptz AND r.reversed_at<${end}`;
+  const bountyWindow =
+    start === null
+      ? Prisma.sql`AND a.created_at<${end}`
+      : Prisma.sql`AND a.created_at>=${start}::timestamptz AND a.created_at<${end}`;
   return [
     Prisma.sql`period_rewards AS MATERIALIZED (
       SELECT r.charge_key::text||':credit' AS id,r.character_id,COALESCE(o.name,'已删除角色') AS name,
@@ -94,6 +98,12 @@ function buildRewardCtes(ownerId: string, selected: string | null, start: Date |
       FROM billing.character_creator_rewards r LEFT JOIN owned o ON o.id=r.character_id
       WHERE r.creator_user_id=${ownerId}::uuid AND r.payer_user_id<>${ownerId}::uuid AND r.reversal_recovered_amount>0 AND r.reversed_at IS NOT NULL
         AND (${selected}::uuid IS NULL OR r.character_id=${selected}::uuid) ${reversalWindow}
+      UNION ALL
+      SELECT a.ledger_id::text||':bounty',a.character_id,COALESCE(o.name,'已删除角色'),
+        a.award_credits,a.created_at,'bounty'::text
+      FROM billing.wish_bounty_awards a LEFT JOIN owned o ON o.id=a.character_id
+      WHERE a.creator_user_id=${ownerId}::uuid
+        AND (${selected}::uuid IS NULL OR a.character_id=${selected}::uuid) ${bountyWindow}
     )`,
   ];
 }

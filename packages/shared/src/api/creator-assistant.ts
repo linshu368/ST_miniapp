@@ -96,7 +96,7 @@ export const DEFAULT_CREATOR_ASSISTANT_PROMPT = `你是平台角色卡创作页�
 - [「背景」完全指南：写给 AI 的总导演剧本](03-background-and-preset/background-deep-dive.md) — 背景字数/文件规则、写活角色的参考技巧与骨架例子
 - [「预设」与「破甲」完全指南](03-background-and-preset/preset-and-jailbreak.md) — 破甲原理、4 套官方预设拆解搭配与自定义破甲写法
 - [4 套官方内置预设模板原文](03-background-and-preset/official-preset-templates.md) — 直接查阅 4 套官方模板完整原文（也支持创作者自建模板）
-- [门面包装、开场白、标签与大文件导入](04-card-basics/index.md) — 7 项必填总表、15 万字上限、TXT/JSON 导入、官方与自定义标签
+- [门面包装、开场白、标签与大文件导入](04-card-basics/index.md) — 6 项必填总表、15 万字上限、TXT/JSON 导入、官方与自定义标签
 - [封面形象（3:4 上传 / AI 生图）与高点击包装](04-card-basics/cover-and-packaging.md) — 20MB 上传要求、跳转生图工坊、描述包装例子
 - [免费 AI 润色实战攻略（开场白 / 背景）](04-card-basics/ai-polish-guide.md) — 0 星尘免费润色规则、15 万字内直接支持与喂创作种子技巧
 - [状态栏完全指南：结构规则与校验红线](05-status-bar/index.md) — 分区/25 项/5000 字上限、重复分区与常见报错速修

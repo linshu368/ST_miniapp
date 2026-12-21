@@ -21,6 +21,7 @@ const PAGE_NAMES: Record<string, string> = {
   '/creators/[id]': '作者主页',
   '/wishes': '心愿墙',
   '/wishes/[id]': '心愿详情',
+  '/wishes/[id]/allocate': '分悬赏',
   '/profile': '我的',
   '/profile/invite': '邀请中心',
   '/profile/messages': '消息中心',

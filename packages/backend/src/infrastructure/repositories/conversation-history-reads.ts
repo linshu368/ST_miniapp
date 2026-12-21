@@ -103,12 +103,12 @@ export class ConversationHistoryReads {
     return data as unknown as ConversationHistoryRow | null;
   }
 
-  /** 试聊轮数上限用：本段作者发出、没删掉的轮数（与前端 countCreatorTestRounds 同口径）。 */
-  async countVisibleRounds(sessionId: string, signal: AbortSignal): Promise<number> {
+  /** 试聊轮数上限用：本段已生成的全部不同轮数（含已删除，不含重写增量），防止删老留新无限续聊。 */
+  async countGeneratedRounds(sessionId: string, signal: AbortSignal): Promise<number> {
     try {
       const rows = await queryRestShapedRows<{ rounds: number }>(
-        Prisma.sql`select count(*)::int as rounds from experience.session_chat_history
-          where session_id = ${sessionId}::uuid and not user_deleted`,
+        Prisma.sql`select count(distinct turn_index)::int as rounds from experience.chat_history
+          where session_id = ${sessionId}::uuid and turn_index is not null`,
         signal
       );
       return rows[0]?.rounds ?? 0;
@@ -127,18 +127,31 @@ export class ConversationHistoryReads {
     diagnostics: { attempts: number; elapsedMs: number };
   }> {
     const turnLimit = Math.max(Math.ceil(clampLimit(options.limit, 50, 200) / 2), 1);
-    const result = await readConversationPage(
-      (signal) =>
-        this.db
-          .rpc('list_chat_message_page', {
-            p_user_id: options.userId,
-            p_session_id: sessionId,
-            p_before_turn_index: options.beforeTurnIndex ?? null,
-            p_turn_limit: turnLimit,
-          })
-          .abortSignal(signal),
-      options.signal
-    );
+    // 详情页每轮收口与向上翻页都在关键热路径上：直连 Postgres 调用函数，避免 supabase-js REST 经过 Cloudflare 引入抖动。
+    const result = await readConversationPage<ConversationHistoryRow[]>(async (signal) => {
+      try {
+        const rows = await queryRestShapedRows<ConversationHistoryRow>(
+          Prisma.sql`select * from experience.list_chat_message_page(
+              p_user_id => ${options.userId}::uuid,
+              p_session_id => ${sessionId}::uuid,
+              p_before_turn_index => ${options.beforeTurnIndex ?? null}::int,
+              p_turn_limit => ${turnLimit}::int
+            )`,
+          signal
+        );
+        return { data: rows, error: null };
+      } catch (cause) {
+        const mapped = toDbFunctionError(cause);
+        return {
+          data: null,
+          error: {
+            message: mapped.message,
+            ...(mapped.code ? { code: mapped.code } : {}),
+            ...(mapped.details ? { details: mapped.details } : {}),
+          },
+        };
+      }
+    }, options.signal);
     if (!Array.isArray(result.data) || result.data.length > turnLimit + 1) {
       throw new Error('Invalid conversation page result');
     }

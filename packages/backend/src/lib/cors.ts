@@ -114,6 +114,8 @@ export async function registerCors(app: FastifyInstance, config: CorsConfig): Pr
       'x-supabase-api-version',
       'x-request-id',
       'x-trace-id',
+      // 背景润色首发分桶，前端润色测量要读（CREATOR_POLISH_BUCKET_HEADER）
+      'x-creator-polish-bucket',
     ],
   });
 }

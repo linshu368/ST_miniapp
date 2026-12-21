@@ -76,6 +76,7 @@ vi.mock('../generation/index.js', () => ({
   resolveModelForUser: async () => ({
     modelId: 'model',
     provider: 'openrouter',
+    providerModelId: 'model',
     openRouterModelId: 'model',
     tier: 'light',
     entitlement: { active: false, validUntil: null },

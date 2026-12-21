@@ -629,7 +629,10 @@ describe('bounded engineering Faro exporter', () => {
       expect(body).not.toMatch(/private|session|userAgent|page_url|trace_id|user_id/);
     }
     for (const storage of [localStorage, sessionStorage]) {
-      expect(storage.getItem).not.toHaveBeenCalled();
+      // 维度里判定运行端会读我们自己存的 Telegram initData（runtime-surface → getRawInitData），与 Faro 会话无关
+      expect(storage.getItem.mock.calls.filter(([key]) => key !== 'st_tg_raw_init_data')).toEqual(
+        []
+      );
       // SDK import may probe storage availability, but never persists a session or our intake ID.
       for (const call of storage.setItem.mock.calls)
         expect(call).toEqual(['__faro_storage_test__', '__faro_storage_test__']);

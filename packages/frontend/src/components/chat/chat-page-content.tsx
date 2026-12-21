@@ -5,7 +5,6 @@ import { useCallback, useRef } from 'react';
 import { AlertCircle, X } from 'lucide-react';
 import { FIRST_TOKEN_RETRY_MESSAGE, type ChatMessage } from '@miniapp/shared';
 import type { ChatPageModel } from '@/hooks/use-chat-page';
-import { CHAT_PREFERENCES_SAVING } from '@/hooks/use-chat-preference-guard';
 import { useMemoryDraft } from '@/hooks/use-memory-draft';
 import {
   CONVERSATION_RECOVERING_MESSAGE,
@@ -111,22 +110,12 @@ function ChatPageMessages({ model: m, pure }: PureProps) {
   const { entry: e, turn: t, history: h, branch, guard } = m;
   const quickSendRef = useRef({
     blocked:
-      t.generating ||
-      t.serverBusy ||
-      branch.creating ||
-      e.editingMessage ||
-      !e.session.ready ||
-      !guard.canDispatch(),
+      t.generating || t.serverBusy || branch.creating || e.editingMessage || !e.session.ready,
     runTurn: guard.runTurn,
   });
   quickSendRef.current = {
     blocked:
-      t.generating ||
-      t.serverBusy ||
-      branch.creating ||
-      e.editingMessage ||
-      !e.session.ready ||
-      !guard.canDispatch(),
+      t.generating || t.serverBusy || branch.creating || e.editingMessage || !e.session.ready,
     runTurn: guard.runTurn,
   };
   const handleQuickSend = useCallback((text: string) => {
@@ -197,6 +186,8 @@ function ChatPageMessages({ model: m, pure }: PureProps) {
       canBranchMessage={canBranchFromMessage}
       branchingMessageId={branch.pendingMessageId}
       onBranchMessage={handleBranchMessage}
+      canRegenerate={t.canRegenerate}
+      regenerateDisabled={t.generating || branch.creating || e.editingMessage}
       renderFooter={renderFooter}
     />
   );
@@ -229,7 +220,7 @@ function ChatPageNotice({ model: m }: Props) {
         <button
           type="button"
           onClick={() => void m.guard.runTurn({ mode: 'regenerate' })}
-          disabled={t.generating || t.serverBusy || m.branch.creating || m.guard.saving}
+          disabled={t.generating || t.serverBusy || m.branch.creating}
           className="shrink-0 text-[12px] underline decoration-current/30 underline-offset-4 hover:text-foreground disabled:opacity-50"
         >
           再试一次
@@ -260,9 +251,7 @@ function ChatPageComposer({ model: m }: Props) {
       onStop={() => void t.abort()}
       cancelling={t.cancelling}
       generating={t.generating}
-      disabled={
-        !e.session.ready || t.serverBusy || m.branch.creating || e.editingMessage || m.guard.saving
-      }
+      disabled={!e.session.ready || t.serverBusy || m.branch.creating || e.editingMessage}
       detailsDefaultOpen={e.preferences.detailsDefaultOpen}
       onDetailsDefaultOpenChange={e.preferences.handleDetailsDefaultOpenChange}
       thinkingEnabled={m.thinking.enabled}
@@ -271,7 +260,7 @@ function ChatPageComposer({ model: m }: Props) {
         m.thinking.changeEnabled(enabled);
         m.thinkingNotice.onThinkingToggled(enabled);
       }}
-      notice={m.guard.saving ? CHAT_PREFERENCES_SAVING : m.thinkingNotice.notice}
+      notice={m.thinkingNotice.notice}
       leftSlot={
         <ChatToolsSheet characterId={e.characterId} coverSource={m.character?.avatar_url ?? null} />
       }

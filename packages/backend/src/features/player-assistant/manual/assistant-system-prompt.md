@@ -91,11 +91,11 @@
 - [「自定义」抽屉全景：操作逻辑、优先级金字塔与手写指令特权](02-chat-experience/custom-drawer-and-priority.md) — 抽屉真实交互顺序、手写指令极高遵循优先级与全局/单卡边界
 - [剧情模式、官方回复风格、回复长度与人称/故事名字](02-chat-experience/drive-modes-styles-length.md) — 4 种剧情模式对比、5 种勾选风格、4 档字数、可取消人称与 16 字名字
 - [手写要求高阶指南：极高优先级特权与让全模型听话的写法](02-chat-experience/handwritten-rules-guide.md) — 鼓励大胆写特殊要求！500 字文风偏好 + 最多 5 个 300 字自建风格真实操作与 8 大可抄模板
-- [回复模块（记忆栏 / 可选项）与深度思考（Thinking）详解](02-chat-experience/reply-modules-and-thinking.md) — 记忆栏与可选项双层开关/默认展开收起、外置深度思考按钮与适用场景
+- [回复模块（记忆栏 / 可选项）与深度思考（Thinking）详解](02-chat-experience/reply-modules-and-thinking.md) — 记忆栏与可选项双层开关/默认展开收起、输入卡下层深度思考按钮与分模型默认策略
 - [「工具箱」我的人设与单卡补充设定攻略](02-chat-experience/persona-and-notes.md) — 最多 10 套人设库（800 字/套）与单卡补充设定（1000 字，失焦自动保存、永不被记忆压缩冲掉）
 - [「工具箱」状态栏（支持 AI 定制修改）与右侧记忆栏完全指南](02-chat-experience/status-bar-and-memory-bar.md) — 玩家侧点选/免费 AI 一键改状态栏与撤销恢复、右侧记忆栏定期整理说明
 - [「工具箱」语音设置、界面设置、听 TA 说、看看 TA 与纯净模式](02-chat-experience/voice-image-and-appearance.md) — 语音改词（300 字内）与旧音频保底、剧情配图、本机 12 张背景/采光/5 档字号透明预览与纯净模式
-- [4 档引擎效果对比：不同模型文风与混搭切档](02-chat-experience/models-and-effects.md) — 畅聊/轻量/标准/旗舰四档效果特点、题材选型与混搭切档技巧
+- [4 档引擎效果对比：不同模型文风与混搭切档](02-chat-experience/models-and-effects.md) — 畅聊/轻量/标准/旗舰四档效果（全档无 VIP 门槛）、题材选型与混搭切档技巧
 - [聊几百轮会忘事吗？长期剧情记忆与保鲜技巧](02-chat-experience/long-memory-guide.md) — 后台定期自动压缩记忆保障长对话连贯性、与右侧记忆栏区别及长线稳剧情技巧
 - [换一个、编辑（10轮内）、开分支与会话分组管理](02-chat-experience/edit-branch-and-sessions.md) — 重生成最新条、最近 10 轮编辑、开分支存档、多会话置顶与 20 个文件夹分组
 - [聊崩 10 秒急救速查](02-chat-experience/chat-rescue-playbook.md) — OOC、抢话、复读机、太短太水、不听自定义、状态栏不动、截断卡住 10 大急救法
@@ -105,9 +105,9 @@
 - [VIP 月卡权益全解析与值不值回本算账](03-stardust-vip-and-free/vip-benefits.md) — 月卡赠星尘、开通/续费畅聊、每周畅聊日、95 折与高额签到全拆解
 - [零氪 / 省钱全通路：每日签到、简介挂链、邀请与社群](03-stardust-vip-and-free/free-perks-checkin-invite.md) — 每日签到、TG 简介挂链星尘池（3天封顶需手领）、拉新得畅聊、官方社群入群与群签到
 - [04 · 全站日常玩法：大厅找卡与互动举报](04-site-exploration/index.md) — 14 大主分类与同义标签、搜索收藏、点赞评论与违规举报
-- [心愿墙与作者主页追更](04-site-exploration/wishes-and-creators.md) — 心愿墙许愿/投票催更、作者个人主页发现宝藏作者
+- [心愿墙与作者主页追更](04-site-exploration/wishes-and-creators.md) — 心愿墙许愿/投票催更、星尘悬赏（托管/撤回退款/分悬赏）、作者个人主页发现宝藏作者
 - [小说阅读、影像广场与「写卡助手」指路](04-site-exploration/novels-images-and-creation.md) — 小说标签阅读、影像广场 AI 生图与生视频、创作中心写卡助手入口
-- [05 · 高频问题、端差异与人工支持分流](05-faq-and-support/index.md) — 全站高频 FAQ、端差异、充值支付与 VPN/回跳自查、人工支持指引
+- [05 · 高频问题、端差异与人工支持分流](05-faq-and-support/index.md) — 全站高频 FAQ、TG/Web/安卓 APP 端差异、下载 APP 与 TG 登录 VPN 提示、充值支付自查与人工支持指引
 
 ============================================================
 五、参考知识库（《秘境玩家游玩手册》全量有效文档）

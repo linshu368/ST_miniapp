@@ -2,6 +2,9 @@ name: CI
 
 # 只在 PR 上跑：合入 dev/main 的提交在 PR 阶段已对 merge ref 跑过同一套检查，
 # push 后重跑不拦截部署（Railway/Vercel 直接按 commit 构建），只重复消耗 Actions 分钟。
+#
+# 结构：scope（规划门禁 + 判断是否碰代码）→ 四组检查并行 → 汇总成必过检查「Quality Gate」。
+# 分支保护只认「Quality Gate」这个名字；改 job 名或拆合并组时保留汇总 job 的 name。
 on:
   pull_request:
     branches: [main, dev]
@@ -14,27 +17,30 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  CI: true
+  NEXT_TELEMETRY_DISABLED: '1'
+  NEXT_PUBLIC_API_URL: http://localhost:3001
+  DATABASE_ENV: test
+  TEST_SUPABASE_PROJECT_REF: zoqelpfhurwehlvypryl
+  PROD_SUPABASE_PROJECT_REF: wbtsfzozlmurljvglhpn
+  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+  DIRECT_URL: postgresql://postgres:postgres@localhost:5432/postgres
+  SUPABASE_PROJECT_REF: zoqelpfhurwehlvypryl
+  SUPABASE_URL: https://zoqelpfhurwehlvypryl.supabase.co
+  SUPABASE_SERVICE_ROLE_KEY: ci-placeholder-service-role-key
+  PLAN_BASE: ${{ github.event.pull_request.base.sha }}
+
 jobs:
-  quality-gate:
-    name: Quality Gate
+  scope:
+    name: Scope & planning gates
     # main 合回 dev 的同步 PR（sync/* 或直接以 main 为 head）不跑：这些提交在 release→main
-    # 的 PR 上已过同一套检查。用 job 级 if 跳过，dev 的必过检查「Quality Gate」会显示为通过，
+    # 的 PR 上已过同一套检查。scope 跳过后下游全部跳过，汇总 job 把「全跳过」判为通过，
     # 不会卡住合并；同步时解冲突改坏的代码，在下一次 release→main 的 CI 仍会被拦。
     if: ${{ !startsWith(github.head_ref, 'sync/') && github.head_ref != 'main' }}
     runs-on: ubuntu-latest
-
-    env:
-      CI: true
-      NEXT_TELEMETRY_DISABLED: '1'
-      NEXT_PUBLIC_API_URL: http://localhost:3001
-      DATABASE_ENV: test
-      TEST_SUPABASE_PROJECT_REF: zoqelpfhurwehlvypryl
-      PROD_SUPABASE_PROJECT_REF: wbtsfzozlmurljvglhpn
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
-      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/postgres
-      SUPABASE_PROJECT_REF: zoqelpfhurwehlvypryl
-      SUPABASE_URL: https://zoqelpfhurwehlvypryl.supabase.co
-      SUPABASE_SERVICE_ROLE_KEY: ci-placeholder-service-role-key
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
 
     steps:
       - name: Checkout
@@ -47,44 +53,59 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Check logging integration plans
-        env:
-          PLAN_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      - name: Require a base commit
         run: |
           if [ -z "$PLAN_BASE" ] || [[ "$PLAN_BASE" =~ ^0+$ ]]; then
             echo "No prior commit is available for planning comparison" >&2
             exit 1
           fi
-          python .trellis/scripts/logging_planning_gate.py --base "$PLAN_BASE"
+
+      # 规划门禁校验的就是 .trellis 任务文档，所以纯文档 PR 也照跑。
+      - name: Check logging integration plans
+        run: python .trellis/scripts/logging_planning_gate.py --base "$PLAN_BASE"
 
       - name: Test logging planning gate
         run: python -m unittest discover -s scripts -p 'test_logging_planning_gate.py'
 
       - name: Check surface policy plans (Telegram / Web / Android)
-        env:
-          PLAN_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          if [ -z "$PLAN_BASE" ] || [[ "$PLAN_BASE" =~ ^0+$ ]]; then
-            echo "No prior commit is available for planning comparison" >&2
-            exit 1
-          fi
-          python .trellis/scripts/surface_policy_gate.py --base "$PLAN_BASE"
+        run: python .trellis/scripts/surface_policy_gate.py --base "$PLAN_BASE"
 
       - name: Test surface policy gate
         run: python -m unittest discover -s scripts -p 'test_surface_policy_gate.py'
 
       - name: Check player assistant docs plans (AI玩法助手说明)
-        env:
-          PLAN_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          if [ -z "$PLAN_BASE" ] || [[ "$PLAN_BASE" =~ ^0+$ ]]; then
-            echo "No prior commit is available for planning comparison" >&2
-            exit 1
-          fi
-          python .trellis/scripts/player_assistant_docs_gate.py --base "$PLAN_BASE"
+        run: python .trellis/scripts/player_assistant_docs_gate.py --base "$PLAN_BASE"
 
       - name: Test player assistant docs gate
         run: python -m unittest discover -s scripts -p 'test_player_assistant_docs_gate.py'
+
+      # 只改 .trellis/、docs/、根目录 *.md 的 PR 不跑下面四组检查。范围故意收窄：
+      # packages/ 下的 .md（如 AI玩法助手手册）会被运行时读取，仍算代码。
+      # 有一个文件不在范围内，或 git 算不出差异，都跑全套。
+      - name: Detect code changes
+        id: diff
+        run: |
+          changed="$(git diff --name-only "$PLAN_BASE" HEAD)"
+          printf '%s\n' "$changed"
+          if printf '%s\n' "$changed" | grep -qvE '^(\.trellis/|docs/|[^/]+\.md$)'; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Docs-only change: skipping typecheck, lint, tests and builds"
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  static:
+    name: Typecheck & lint
+    needs: scope
+    if: ${{ needs.scope.outputs.code == 'true' }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # db-contract-lint 要和 PLAN_BASE 比差异。
+          fetch-depth: 0
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -126,8 +147,6 @@ jobs:
       # 数据库契约：本次改动的 migration 对照 docs/db/registry.yaml，只给 PR 警告、不阻断合并。
       # 规则见 docs/db/CONTRACT.md §9，脚本在 scripts/db-contract-lint.mjs。
       - name: Check database contract (warnings only)
-        env:
-          PLAN_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: node scripts/db-contract-lint.mjs --base "$PLAN_BASE"
       - name: Test database contract lint
         run: node --test scripts/db-contract-lint.test.mjs
@@ -139,10 +158,42 @@ jobs:
 
       - name: Check backend logging boundaries
         run: pnpm lint:backend-logging
+      - name: Check backend direct raw SQL boundaries
+        run: pnpm lint:raw-sql
+      - name: Test backend raw SQL guard
+        run: node --test scripts/check-raw-sql-guard.test.mjs
       - name: Validate log alert rules
         run: pnpm --filter @miniapp/backend logging:validate
       - name: Test backend logging guard
         run: node --test scripts/check-backend-logging.test.mjs
+
+  backend:
+    name: Backend & shared tests
+    needs: scope
+    if: ${{ needs.scope.outputs.code == 'true' }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+          run_install: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: pnpm --filter @miniapp/backend exec prisma generate
 
       - name: Test shared package
         run: pnpm --filter @miniapp/shared test
@@ -155,6 +206,31 @@ jobs:
       # 本 job 的占位 SUPABASE_* 不能当成真库通过。
       - name: Test backend package
         run: pnpm --filter @miniapp/backend test
+
+  frontend:
+    name: Frontend, admin & tooling tests
+    needs: scope
+    if: ${{ needs.scope.outputs.code == 'true' }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+          run_install: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
 
       - name: Test frontend package
         run: pnpm --filter @miniapp/frontend test
@@ -176,15 +252,63 @@ jobs:
       - name: Test UI fixture server
         run: pnpm --filter @miniapp/ui-tests test:fixtures
 
-      # 构建只在进 main 的 PR 上跑（上线前的闸门）。进 dev 的 PR 跳过：类型、lint、单测已覆盖
-      # 大部分问题，Vercel 部署 dev 时还会再构建一次；构建期才暴露的错误最晚在 release→main 被拦。
-      - name: Build frontend
-        if: ${{ github.base_ref == 'main' }}
-        run: pnpm --filter @miniapp/frontend build
-
       - name: Build standalone Web frontend
         run: pnpm --filter @miniapp/frontend build:web
 
+  # 构建只在进 main 的 PR 上跑（上线前的闸门）。进 dev 的 PR 跳过：类型、lint、单测已覆盖
+  # 大部分问题，Vercel 部署 dev 时还会再构建一次；构建期才暴露的错误最晚在 release→main 被拦。
+  build:
+    name: Production builds
+    needs: scope
+    if: ${{ needs.scope.outputs.code == 'true' && github.base_ref == 'main' }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+          run_install: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build frontend
+        run: pnpm --filter @miniapp/frontend build
+
       - name: Build admin platform
-        if: ${{ github.base_ref == 'main' }}
         run: pnpm --filter @miniapp/admin build
+
+  quality-gate:
+    name: Quality Gate
+    needs: [scope, static, backend, frontend, build]
+    # 必须 always()：上游失败时依赖它的 job 默认被「跳过」，而跳过在分支保护里算通过。
+    # 这里显式看每个上游的结果：跳过（同步 PR、纯文档 PR、进 dev 不构建）算过，失败或取消都拦。
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check job results
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          STATIC: ${{ needs.static.result }}
+          BACKEND: ${{ needs.backend.result }}
+          FRONTEND: ${{ needs.frontend.result }}
+          BUILD: ${{ needs.build.result }}
+        run: |
+          echo "scope=$SCOPE static=$STATIC backend=$BACKEND frontend=$FRONTEND build=$BUILD"
+          for result in "$SCOPE" "$STATIC" "$BACKEND" "$FRONTEND" "$BUILD"; do
+            case "$result" in
+              success|skipped) ;;
+              *) echo "A required job did not pass" >&2; exit 1 ;;
+            esac
+          done

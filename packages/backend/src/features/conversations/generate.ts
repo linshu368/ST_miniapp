@@ -29,6 +29,7 @@ import {
 import type { ChatSessionRow } from '../../infrastructure/repositories/ChatSessionRepository.js';
 import { ConversationRepositoryError } from '../../infrastructure/repositories/conversation-errors.js';
 import type { CharacterCardRow } from '../../infrastructure/repositories/CharacterCardRepository.js';
+import type { CharacterPromptSettingsRow } from '../../infrastructure/repositories/UserPersonaRepository.js';
 import { observeChatFirstToken } from '../../lib/engineering-observability.js';
 import type { RequestLogger } from '../../lib/logger.js';
 import type { fetchModelCatalogSnapshot } from '../../platform/model-tiers.js';
@@ -40,6 +41,7 @@ import {
   type EngineCharacter,
 } from '../engine/index.js';
 import type { EnginePlatformInstructions, InstructionSlotModes } from '../engine/types.js';
+import { resolveCardReplyGuide } from '../engine/card-reply-guide.js';
 import { execute, type GenerationStatus, type ResolvedModel } from '../generation/index.js';
 import {
   buildGenerationRequest,
@@ -128,6 +130,7 @@ export function toEngineCharacter(card: CharacterCardRow): EngineCharacter {
     mes_example: card.mes_example,
     system_prompt: card.system_prompt,
     post_history_instructions: card.post_history_instructions,
+    reply_guide: card.reply_guide,
   };
 }
 
@@ -290,7 +293,7 @@ async function loadTurnPrompt(input: {
   instructions: PromptInput['instructions'];
   storyMemoryConfig: StoryMemoryConfig;
   storyMemory: Promise<StoryMemoryRead>;
-  characterSettings: { notes: string; personaDescription: string };
+  characterSettings: CharacterPromptSettingsRow;
   log: RequestLogger;
 }) {
   const { session, turn } = input;
@@ -327,6 +330,7 @@ async function loadTurnPrompt(input: {
   );
   const storyMemory = storyMemoryBlock(session.id, windowed, memory, input);
   const truncatedTurns = windowed.startTurn - 1;
+  logCardReplyGuide(input, card);
 
   const prompt = buildPrompt({
     character: toEngineCharacter(card),
@@ -341,6 +345,30 @@ async function loadTurnPrompt(input: {
     instructions: input.instructions,
   });
   return { prompt, truncatedTurns };
+}
+
+/** 只有作者写了回复要求的卡才记：本轮是否注入、多少字（不记正文）。 */
+function logCardReplyGuide(
+  input: {
+    session: ChatSessionRow;
+    turn: StartedTurn;
+    characterSettings: CharacterPromptSettingsRow;
+    log: RequestLogger;
+  },
+  card: CharacterCardRow
+) {
+  const guide = resolveCardReplyGuide(card.reply_guide, input.characterSettings.replyGuideOff);
+  if (guide.state === 'none') return;
+  input.log.biz.info(
+    {
+      event: 'conversation.card_reply_guide.applied',
+      sessionId: input.session.id,
+      turnIndex: input.turn.turnIndex,
+      cardReplyGuide: guide.state,
+      cardReplyGuideCharCount: card.reply_guide?.trim().length ?? 0,
+    },
+    guide.state === 'on' ? '本轮带上作者回复要求' : '玩家关掉了作者回复要求'
+  );
 }
 
 /** 渲染注入块，并记一条观测（读取耗时/结果、窗口动作），用于统计空窗率与额外等待。 */

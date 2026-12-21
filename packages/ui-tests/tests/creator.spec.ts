@@ -2,6 +2,7 @@ import { previewApiUrl } from './fixtures';
 import { test, expect, expectMobileLayout } from './fixtures.js';
 import type { Page } from '@playwright/test';
 import { WISH_IDS } from '../fixtures/data.js';
+import { BOUNTY_WISH_IDS } from '../fixtures/wish-bounty.js';
 import { emptyCharacterDraft, STATUS_BAR_EXAMPLES } from '@miniapp/shared';
 
 const cover = {
@@ -152,7 +153,7 @@ async function fillCharacter(page: Page) {
     .fill('林舟，32岁，书店店主。随和但敏锐，习惯用玩笑隐藏心事。');
   await page.getByText('纯爱', { exact: true }).click();
   await page.locator('input[type=file][accept*="image"]').setInputFiles(cover);
-  // 11-19 起发布必须有状态栏：套一个示例。
+  // 状态栏选填（12-21 起）；套一个示例，覆盖带状态栏发布。
   await page.getByRole('button', { name: '恋爱', exact: true }).click();
 }
 
@@ -168,17 +169,20 @@ test('@creator @layout 私密发布、本人试聊、编辑与可见性切换连
   await expect(page.getByText(/请补全必填项/).first()).toBeVisible();
   await expect(page.getByRole('button', { name: '上传', exact: true })).toBeFocused();
   const coverSection = page.getByRole('region', { name: '角色形象' });
-  await expect(coverSection.getByText('还差 7 项必填')).toBeInViewport();
+  await expect(coverSection.getByText('还差 6 项必填')).toBeInViewport();
   await page.getByLabel('上传角色封面').setInputFiles({ ...cover, buffer: Buffer.alloc(0) });
   await expect(coverSection.getByRole('alert')).toHaveText('图片不能为空');
   await expect(coverSection.getByRole('alert')).toBeInViewport();
   await page.getByLabel('上传角色封面').setInputFiles(cover);
   await expect(coverSection.getByRole('alert')).toHaveCount(0);
-  await expect(coverSection.getByText('还差 6 项必填')).toBeVisible();
+  await expect(coverSection.getByText('还差 5 项必填')).toBeVisible();
   await coverSection.getByRole('button', { name: '去补名称' }).click();
   await expect(page.getByRole('textbox', { name: '名称' })).toBeFocused();
   await fillCharacter(page);
   await expectMobileLayout(page);
+  // 状态栏选填：去掉后照样能保存，点错了可以恢复上一版。
+  await page.getByRole('button', { name: '不用状态栏', exact: true }).click();
+  await expect(page.getByRole('button', { name: '恢复上一版', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '保存到我的空间', exact: true }).click();
   await expect(page).toHaveURL(/\/creation\?tab=created$/);
   await page.getByRole('link', { name: '与旧书店的林舟聊天', exact: true }).click();
@@ -528,7 +532,16 @@ test('@creator @creator-presets @layout 预设只展示简短说明，多选与�
   await page
     .getByPlaceholder('破甲话术。对有些模型来说必不可少。')
     .fill('角色说话简洁，使用中文直角引号。');
+  // 回复要求选填：本地草稿刷新后还在，保存时随草稿提交。
+  const guide = page.getByRole('textbox', { name: '回复要求与偏好', exact: true });
+  await expect(page.getByText('玩家每轮回复前，模型都会参照这里的内容。')).toBeVisible();
+  await guide.fill('对白单独成段，每轮结尾停在角色的动作上。');
+  await expect(page.getByText('20 / 1200', { exact: true })).toBeVisible();
   await page.reload();
+  await expect(guide).toHaveValue('对白单独成段，每轮结尾停在角色的动作上。');
+  await guide.scrollIntoViewIfNeeded();
+  await expectMobileLayout(page);
+  await preview.screenshot('建卡页-回复要求与偏好', { fullPage: false });
   await expect(world).toBeChecked();
   await expect(player).toBeChecked();
   await expect(page.getByPlaceholder('破甲话术。对有些模型来说必不可少。')).toHaveValue(
@@ -546,6 +559,7 @@ test('@creator @creator-presets @layout 预设只展示简短说明，多选与�
   const payload = (await create).postDataJSON();
   expect(payload.draft.selectedPresetIds).toEqual(['world-causality', 'player-boundaries']);
   expect(payload.draft.preset).toBe('角色说话简洁，使用中文直角引号。');
+  expect(payload.draft.replyGuide).toBe('对白单独成段，每轮结尾停在角色的动作上。');
   expect(JSON.stringify(payload)).not.toContain('你将扮演本世界的核心叙事引擎');
   await expect(page).toHaveURL(/\/creation\?tab=created$/);
   await expect(page.getByRole('link', { name: /^与.+聊天$/ })).toBeVisible();
@@ -753,7 +767,7 @@ test('@creator @creator-continuity 载入最新版本前保留修改备份', asy
   await expect(page.getByText('修改备份', { exact: true })).toBeVisible();
 });
 
-test('@creator @wishes @layout 心愿墙说明匿名公开、支持想玩与本人撤回，返回保留来源', async ({
+test('@creator @wishes @layout 心愿墙默认匿名发布、支持想玩与本人撤回，返回保留来源', async ({
   page,
   preview,
 }) => {
@@ -776,9 +790,7 @@ test('@creator @wishes @layout 心愿墙说明匿名公开、支持想玩与本�
   await composer.getByRole('button', { name: '关闭', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: '心愿墙', exact: true })).toBeVisible();
-  await expect(
-    page.getByText('所有心愿均匿名公开，不展示昵称和头像。', { exact: true })
-  ).toBeVisible();
+  await expect(page.getByText(/的心愿有星尘悬赏。/)).toBeVisible();
   await expectMobileLayout(page);
   await preview.screenshot('心愿墙', { fullPage: true });
   await page.goto(`/wishes/${WISH_IDS.adventure}?from=characters`);
@@ -801,9 +813,11 @@ test('@creator @wishes @layout 心愿墙说明匿名公开、支持想玩与本�
   await sheet
     .getByRole('textbox', { name: '你想玩什么样的角色', exact: true })
     .fill('希望有一位愿意和我共同经营星空旅馆的朋友。');
-  await expect(
-    sheet.getByText('心愿将匿名公开，不展示昵称和头像，所有人都能看到。', { exact: true })
-  ).toBeVisible();
+  await expect(sheet.getByRole('switch', { name: '匿名发布', exact: true })).toHaveAttribute(
+    'aria-checked',
+    'true'
+  );
+  await expect(sheet.getByText('不展示昵称和头像', { exact: true })).toBeVisible();
   await expect(sheet.getByRole('button', { name: '私密', exact: true })).toHaveCount(0);
   await expect(sheet.getByText('谁可以看到', { exact: true })).toHaveCount(0);
   await sheet.getByRole('button', { name: '提交心愿', exact: true }).click();
@@ -818,7 +832,7 @@ test('@creator @wishes @layout 心愿墙说明匿名公开、支持想玩与本�
   await expectMobileLayout(page);
 });
 
-test('@creator @wishes @layout 心愿提交失败保留文字和匿名公开提示，重试成功且不重复', async ({
+test('@creator @wishes @layout 心愿提交失败保留文字和匿名设置，重试成功且不重复', async ({
   page,
   preview,
 }) => {
@@ -833,20 +847,85 @@ test('@creator @wishes @layout 心愿提交失败保留文字和匿名公开提�
   await expect(input).toHaveAttribute('maxlength', '500');
   const body = '我想和一位喜欢讲冷笑话的星际船长一起去旅行。';
   await input.fill(body);
-  await expect(
-    sheet.getByText('心愿将匿名公开，不展示昵称和头像，所有人都能看到。', { exact: true })
-  ).toBeVisible();
+  await expect(sheet.getByText('不展示昵称和头像', { exact: true })).toBeVisible();
   await sheet.getByRole('button', { name: '提交心愿', exact: true }).click();
   await expect(sheet.getByRole('alert')).toContainText('这次没能提交');
   await expect(input).toHaveValue(body);
-  await expect(
-    sheet.getByText('心愿将匿名公开，不展示昵称和头像，所有人都能看到。', { exact: true })
-  ).toBeVisible();
+  await expect(sheet.getByText('不展示昵称和头像', { exact: true })).toBeVisible();
   await expectMobileLayout(page);
   await preview.screenshot('心愿失败保留原稿', { fullPage: false });
   await sheet.getByRole('button', { name: '提交心愿', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByText(body)).toHaveCount(1);
+});
+
+test('@creator @wishes @layout 悬赏心愿：筛选排序、规则在问号里、托管发布与分悬赏', async ({
+  page,
+  preview,
+}) => {
+  await preview.scenario('wishes-bounty');
+  await page.goto('/wishes');
+  await expect(page.getByLabel('1 条悬赏待你分配')).toBeAttached();
+  await page.getByRole('button', { name: /悬赏中/ }).click();
+  await expect(page).toHaveURL(/filter=bounty/);
+  await expect(page.getByText(/急诊科主任/)).toBeVisible();
+  await expect(page.getByText(/双人破案/)).toHaveCount(0);
+  await expect(page.getByText('栗子', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '心愿排序', exact: true }).click();
+  await page.getByRole('radio', { name: '悬赏最高', exact: true }).click();
+  await expect(page).toHaveURL(/sort=bounty/);
+  await expectMobileLayout(page);
+  await preview.screenshot('心愿墙悬赏中', { fullPage: true });
+
+  await page.goto(`/wishes/${BOUNTY_WISH_IDS.open}`);
+  await expect(page.getByText('星尘悬赏', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '用已有作品回应', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: '悬赏怎么分', exact: true }).click();
+  const rules = page.getByRole('dialog');
+  await expect(rules.getByText(/全额退回/).first()).toBeVisible();
+  await expect(rules.getByText(/只收心愿发出后新发布的作品/)).toBeVisible();
+  await rules.getByRole('button', { name: '关闭', exact: true }).click();
+  await preview.screenshot('悬赏心愿详情', { fullPage: true });
+
+  await page.goto('/wishes');
+  await page.getByRole('button', { name: '许个愿', exact: true }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet
+    .getByRole('textbox', { name: '你想玩什么样的角色', exact: true })
+    .fill('想要一位会在雨夜开出租车、只收故事当车费的司机。');
+  await sheet.getByRole('radio', { name: '1,000', exact: true }).click();
+  await sheet.getByRole('switch', { name: '匿名发布', exact: true }).click();
+  await expect(sheet.getByText(/署名公开/)).toBeVisible();
+  await expectMobileLayout(page);
+  await preview.screenshot('发布悬赏心愿', { fullPage: false });
+  await sheet.getByRole('button', { name: '支付 1,000 星尘并发布', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByText('征集中 · 剩 7 天', { exact: true })).toBeVisible();
+  await expect(page.getByText('有作品回应后不能撤回', { exact: true })).toHaveCount(0);
+
+  await page.goto(`/wishes/${BOUNTY_WISH_IDS.mineAllocating}`);
+  await expect(page.getByText('聊了 9 轮', { exact: true })).toBeVisible();
+  await expect(page.getByText('有作品回应后不能撤回', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: '去分悬赏', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/wishes/${BOUNTY_WISH_IDS.mineAllocating}/allocate`));
+  await expect(page.getByText('已分完', { exact: true })).toBeVisible();
+  await expect(page.getByText('750', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /^少给/ }).first().click();
+  await expect(page.getByRole('button', { name: '还有 50 没分', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: '全给它', exact: true }).first().click();
+  await page.getByRole('button', { name: '写一句评价', exact: true }).first().click();
+  await page.getByRole('textbox', { name: /写一句评价/ }).fill('信写得太好了');
+  await expectMobileLayout(page);
+  await preview.screenshot('分悬赏', { fullPage: true });
+  await page.getByRole('button', { name: '确认发放', exact: true }).click();
+  const confirm = page.getByRole('dialog');
+  await expect(confirm.getByText('发放后不能修改，评价会公开在心愿和角色卡下。')).toBeVisible();
+  await confirm.getByRole('button', { name: '确认发放', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/wishes/${BOUNTY_WISH_IDS.mineAllocating}$`));
+  await expect(page.getByText('+1,000', { exact: true })).toBeVisible();
+  await expect(page.getByText('未分到', { exact: true })).toBeVisible();
+  await expect(page.getByText('信写得太好了')).toBeVisible();
+  await expect(page.getByText('许愿人已发给 1 张作品', { exact: true })).toBeVisible();
 });
 
 test('@creator @wishes @layout 从创作数据找选题、作品回应与站内通知回到心愿', async ({

@@ -29,6 +29,9 @@ export interface MiniappPaymentOrderRow {
   vip_duration_days: number | null;
   vip_bonus_credits: number | null;
   vip_bonus_main_credits?: number;
+  /** 临期续费快照（20261218_vip_renewal_discount.sql）；旧行默认 false / null */
+  vip_renewal?: boolean;
+  vip_free_chat_days?: number | null;
   fulfillment_applied: boolean;
   vip_valid_until: string | null;
 }
@@ -48,6 +51,8 @@ export interface CreateMiniappPaymentOrderInput {
   vip_duration_days: number | null;
   vip_bonus_credits: number | null;
   vip_bonus_main_credits?: number;
+  vip_renewal?: boolean;
+  vip_free_chat_days?: number | null;
 }
 
 export interface PaymentOperationEventInput {

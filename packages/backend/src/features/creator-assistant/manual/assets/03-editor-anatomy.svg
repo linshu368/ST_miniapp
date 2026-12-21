@@ -77,9 +77,9 @@
   <text x="200" y="596" class="opt">选填 · 4套官方模板 + 自写/导入</text>
 
   <!-- Status Bar + Tags -->
-  <rect x="44" y="626" width="250" height="48" rx="12" fill="#FFF1F2" stroke="#FDA4AF" stroke-width="1.5"/>
+  <rect x="44" y="626" width="250" height="48" rx="12" fill="#F8FAFC" stroke="#CBD5E1"/>
   <text x="58" y="656" class="sec">⑥ 状态栏</text>
-  <text x="148" y="656" class="req">* 必填+AI生成</text>
+  <text x="148" y="656" class="opt">选填 · AI生成</text>
 
   <rect x="306" y="626" width="250" height="48" rx="12" fill="#F8FAFC" stroke="#CBD5E1"/>
   <text x="320" y="656" class="sec">⑦ 标签</text>

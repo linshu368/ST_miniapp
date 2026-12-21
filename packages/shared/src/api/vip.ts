@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { VipRenewalOfferSchema } from './vip-renewal.js';
+
 /**
  * 200/31/3000 与 0.95 是当前安全默认，也用于配置损坏时回退。
  * 已发布的 VIP 策略可以在下方范围内覆盖商品条款和折扣。
@@ -76,6 +78,8 @@ export const VipStatusSchema = z.object({
       checkin_bonus_credits: nonnegativeInteger.optional(),
     })
     .optional(),
+  /** 临期续费优惠：只有有效会员、离到期不超过 7 天且运营开着时有值；旧后端不返回 */
+  renewal_offer: VipRenewalOfferSchema.nullable().optional(),
 });
 
 export type VipStatus = z.infer<typeof VipStatusSchema>;
@@ -93,7 +97,8 @@ export type GetVipStatusData = VipStatus;
 export type MarkVipEntryViewedRequest = Record<never, never>;
 export type MarkVipEntryViewedData = VipStatus;
 
-export const VipReminderWindowSchema = z.enum(['expiring_soon', 'expires_today']);
+/** renewal_open：到期前 7 天续费优惠开启；expires_today：到期当天（到期前） */
+export const VipReminderWindowSchema = z.enum(['renewal_open', 'expires_today']);
 export type VipReminderWindow = z.infer<typeof VipReminderWindowSchema>;
 
 export const VIP_EXPIRY_NOTIFICATION_KIND = 'vip_expiry' as const;

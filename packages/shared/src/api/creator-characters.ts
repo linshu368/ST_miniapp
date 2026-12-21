@@ -1,6 +1,11 @@
 import { z } from 'zod';
-import { StatusBarTemplateDraftSchema } from '../status-bar/schema';
-import { checkStatusBarTemplate } from '../status-bar/check';
+import {
+  StatusBarTemplateDraftSchema,
+  countStatusBarItems,
+  type StatusBarTemplate,
+} from '../status-bar/schema';
+import { checkStatusBarTemplate, type StatusBarIssue } from '../status-bar/check';
+import type { CharacterWishLinkFailureReason } from './character-wishes';
 
 /** UI metadata only. The selected rule text is stored exclusively in backend assets. */
 export const CREATOR_PRESET_IDS = [
@@ -56,6 +61,8 @@ export const CREATOR_PRESET_CATALOG: ReadonlyArray<{
 
 /** Resource limits reject oversized imports explicitly; they never truncate authored content. */
 export const CREATOR_MAX_SOURCE_CHARS = 150_000;
+/** 作者的「回复要求与偏好」上限；与 migration 20261221_card_reply_guide.sql 的 CHECK 同步。 */
+export const CARD_REPLY_GUIDE_MAX_LENGTH = 1200;
 export const CharacterSourceFileSchema = z
   .object({
     id: z.string().min(1).max(100),
@@ -75,8 +82,10 @@ export const CharacterDraftSchema = z
     tags: z.array(z.string().trim().min(1).max(40)).max(10),
     backgroundFiles: z.array(CharacterSourceFileSchema).max(10),
     presetFiles: z.array(CharacterSourceFileSchema).max(10),
-    /** 状态栏（草稿形状，可不完整）；发布时必须通过语义校验。 */
+    /** 状态栏（草稿形状，可不完整）；选填，但有项目时发布前必须通过语义校验。 */
     statusBar: StatusBarTemplateDraftSchema.optional(),
+    /** 回复要求与偏好：选填，每轮进主体模板；玩家只能整段关掉，不能改。 */
+    replyGuide: z.string().max(CARD_REPLY_GUIDE_MAX_LENGTH).optional(),
   })
   .strict()
   .superRefine((draft, ctx) => {
@@ -198,7 +207,11 @@ export interface ListCreatorCharactersData {
 }
 export interface GetCreatorCharacterData {
   character: CreatorCharacter;
-  wish_response?: { wish_id: string; status: 'linked' | 'not_linked' };
+  wish_response?: {
+    wish_id: string;
+    status: 'linked' | 'not_linked';
+    reason?: CharacterWishLinkFailureReason;
+  };
 }
 /** DELETE /api/creator/characters/:id：幂等；删除后作者看不到，已收藏或聊过的玩家继续可用。 */
 export interface DeleteCreatorCharacterData {
@@ -280,6 +293,15 @@ export function composeCharacterSystemPrompt(
     .join('\n\n');
 }
 
+/**
+ * 状态栏选填：一项都没有（没建过、从空白开始没加项）就是这张卡没有状态栏，玩家那边不显示也不生成；
+ * 有项目就必须全部合格，免得作者以为有状态栏、发出去却被丢掉。
+ */
+export function creatorStatusBarIssues(statusBar: StatusBarTemplate | undefined): StatusBarIssue[] {
+  if (!statusBar || countStatusBarItems(statusBar) === 0) return [];
+  return checkStatusBarTemplate(statusBar);
+}
+
 export function creatorPublishMissingFields(
   draft: CharacterDraft,
   coverAssetId: string | null
@@ -292,6 +314,6 @@ export function creatorPublishMissingFields(
     !(draft.background.trim() || draft.backgroundFiles.some((file) => file.content.trim())) &&
       '背景',
     draft.tags.length === 0 && '标签',
-    (!draft.statusBar || checkStatusBarTemplate(draft.statusBar).length > 0) && '状态栏',
+    creatorStatusBarIssues(draft.statusBar).length > 0 && '状态栏',
   ].filter((value): value is string => typeof value === 'string');
 }

@@ -20,6 +20,7 @@ import {
   type ImagePlazaConversation,
 } from '@miniapp/shared';
 import { BIO_LINK_SCENARIOS } from './bio-link.js';
+import { VIP_RENEWAL_SCENARIOS } from './vip-renewal.js';
 import { CREATOR_TEST_IDS, CREATOR_TEST_SCENARIOS } from './creator-test-chat.js';
 import { FREE_ZONE_SCENARIOS } from './free-zone.js';
 import { MEMORY_PANEL_SCENARIOS } from './memory-panel.js';
@@ -119,7 +120,12 @@ export const scenarios = {
   },
   wishes: {
     label: '角色心愿墙',
-    description: '匿名公开许愿、我的心愿、支持、用作品回应与站内通知（虚构数据）',
+    description: '许愿（默认匿名）、我的心愿、支持、用作品回应与站内通知（虚构数据）',
+    path: '/wishes',
+  },
+  'wishes-bounty': {
+    label: '心愿悬赏',
+    description: '悬赏中筛选与悬赏最高排序、问号里的规则、托管发布、待分配红点与分悬赏（虚构数据）',
     path: '/wishes',
   },
   'wishes-response-error': {
@@ -255,6 +261,7 @@ export const scenarios = {
     path: '/chats',
   },
   ...BIO_LINK_SCENARIOS,
+  ...VIP_RENEWAL_SCENARIOS,
   'community-joined': {
     label: '社群奖励已领取',
     description: '官方社群入口隐藏',

@@ -52,10 +52,11 @@ export function ChatVoiceSettings({ onOpenVoicePicker }: { onOpenVoicePicker: ()
               <button
                 key={rate}
                 type="button"
-                disabled={patch.isPending}
-                onClick={() => patch.mutate({ playback_rate: rate })}
+                onClick={() => {
+                  if (!active) patch.mutate({ playback_rate: rate });
+                }}
                 className={cn(
-                  'rounded-xl border py-2 text-[13px] font-medium transition-colors disabled:opacity-55',
+                  'rounded-xl border py-2 text-[13px] font-medium transition-colors',
                   active
                     ? 'border-primary/40 bg-primary/10 text-primary'
                     : 'border-border bg-card text-muted-foreground hover:bg-secondary'
@@ -103,13 +104,12 @@ export function ChatVoicePicker({ onPicked }: { onPicked: () => void }) {
                 <button
                   key={voice.id}
                   type="button"
-                  disabled={patch.isPending}
                   onClick={() => {
                     if (!active) patch.mutate({ voice_id: voice.id });
                     onPicked();
                   }}
                   className={cn(
-                    'flex w-full items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors disabled:opacity-55',
+                    'flex w-full items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors',
                     active
                       ? 'border-primary/40 bg-primary/10'
                       : 'border-border bg-card hover:bg-secondary'

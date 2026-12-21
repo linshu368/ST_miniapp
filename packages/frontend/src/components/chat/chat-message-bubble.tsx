@@ -83,7 +83,14 @@ interface ChatMessageBubbleProps {
   freeZoneSwitchNotice?: string;
   /** 挂在正文下方的操作区，目前只有重生成按钮 */
   footer?: ReactNode;
-  renderFooter?: (message: ChatMessage, tools: ReactNode, editAction: ReactNode) => ReactNode;
+  renderFooter?: (
+    message: ChatMessage,
+    tools: ReactNode,
+    editAction: ReactNode,
+    regenerate?: { show: boolean; disabled: boolean }
+  ) => ReactNode;
+  showRegenerate?: boolean;
+  regenerateDisabled?: boolean;
   canBranch?: boolean;
   branchPending?: boolean;
   /** 有校验过的 artifact 才走 ReplyRenderer。否则保持原来的 Markdown。 */
@@ -93,6 +100,7 @@ interface ChatMessageBubbleProps {
   onChoice?: (choice: ReplyChoicePayload) => void;
   onMessageChoice?: (message: ChatMessage, choice: ReplyChoicePayload) => void;
   detailsDefaultOpen?: Readonly<Record<string, boolean>>;
+  sharedReplyStyles?: boolean;
   thinkingText?: string;
   editable?: boolean;
   editDisabled?: boolean;
@@ -120,6 +128,8 @@ function ChatMessageBubbleInner(props: ChatMessageBubbleProps) {
     onChoice,
     onMessageChoice,
     renderFooter,
+    showRegenerate = false,
+    regenerateDisabled = false,
     pure,
   } = props;
   const boundChoice = useCallback(
@@ -129,14 +139,21 @@ function ChatMessageBubbleInner(props: ChatMessageBubbleProps) {
     },
     [onMessageChoice, onChoice, message]
   );
+  const handleOpenMenu = useCallback(() => {
+    onOpenMenu?.(message);
+  }, [onOpenMenu, message]);
+  const handleStartEdit = useCallback(() => {
+    onStartEdit?.(message);
+  }, [onStartEdit, message]);
   const effectiveOnChoice = onMessageChoice || onChoice ? boundChoice : undefined;
+  const regenerateState = { show: showRegenerate, disabled: regenerateDisabled };
 
   if (!editable && !canBranch) {
     return (
       <ChatMessageContent
         {...props}
         onChoice={effectiveOnChoice}
-        footer={renderFooter ? renderFooter(message, null, null) : props.footer}
+        footer={renderFooter ? renderFooter(message, null, null, regenerateState) : props.footer}
       />
     );
   }
@@ -147,7 +164,7 @@ function ChatMessageBubbleInner(props: ChatMessageBubbleProps) {
       message={message}
       disabled={triggerDisabled}
       branchPending={branchPending}
-      onClick={() => onOpenMenu(message)}
+      onClick={handleOpenMenu}
     />
   ) : null;
   const editAction =
@@ -155,7 +172,7 @@ function ChatMessageBubbleInner(props: ChatMessageBubbleProps) {
       <ChatMessageEditButton
         message={message}
         disabled={triggerDisabled}
-        onClick={() => onStartEdit(message)}
+        onClick={handleStartEdit}
       />
     ) : null;
 
@@ -173,8 +190,8 @@ function ChatMessageBubbleInner(props: ChatMessageBubbleProps) {
         footer={
           // 纯净模式只用调用方给的（只有「换一个」），不回落到编辑菜单。
           pure
-            ? renderFooter?.(message, actions, editAction)
-            : (renderFooter?.(message, actions, editAction) ?? (
+            ? renderFooter?.(message, actions, editAction, regenerateState)
+            : (renderFooter?.(message, actions, editAction, regenerateState) ?? (
                 <>
                   {editAction}
                   {actions}
@@ -202,6 +219,7 @@ function ChatMessageContent({
   choiceDisabled,
   onChoice,
   detailsDefaultOpen,
+  sharedReplyStyles,
   thinkingText,
   editActions,
   inlineEditor,
@@ -254,6 +272,7 @@ function ChatMessageContent({
                   choiceDisabled={choiceDisabled !== false}
                   onChoice={onChoice}
                   detailsDefaultOpen={detailsDefaultOpen}
+                  sharedReplyStyles={sharedReplyStyles}
                 />
               ) : null)}
             {streaming && message.content.trim() ? (
@@ -337,7 +356,7 @@ function TypingDots({ label }: { label?: string }) {
   );
 }
 
-function AssistantReplyBody({
+const AssistantReplyBody = memo(function AssistantReplyBody({
   message,
   plan,
   streaming,
@@ -345,6 +364,7 @@ function AssistantReplyBody({
   choiceDisabled,
   onChoice,
   detailsDefaultOpen,
+  sharedReplyStyles,
 }: {
   message: ChatMessage;
   plan: AssistantBodyPlan;
@@ -353,6 +373,7 @@ function AssistantReplyBody({
   choiceDisabled: boolean;
   onChoice?: (choice: ReplyChoicePayload) => void;
   detailsDefaultOpen?: Readonly<Record<string, boolean>>;
+  sharedReplyStyles?: boolean;
 }) {
   const [node, setNode] = useState<HTMLDivElement | null>(null);
   const theme = useThemeStore((state) => state.theme);
@@ -387,13 +408,14 @@ function AssistantReplyBody({
           messageKey={messageKey}
           className={CHAT_MARKDOWN_CLASS}
           detailsDefaultOpen={detailsDefaultOpen}
+          sharedBaseCss={sharedReplyStyles}
         />
       ) : (
         <ChatMarkdown content={message.content} streaming={streaming} />
       )}
     </div>
   );
-}
+});
 
 /**
  * 视口外先留着原来的 Markdown，进入视口后再挂渲染器。

@@ -33,7 +33,7 @@ export function useCharacterMySettingsQuery(characterId: string, enabled = true)
   });
 }
 
-/** 部分更新：notes 与 persona 各自独立保存，服务端返回最新的完整状态。 */
+/** 部分更新：notes、persona、回复要求开关各自独立保存，服务端返回最新的完整状态。 */
 export function usePutCharacterMySettingsMutation(characterId: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -52,11 +52,16 @@ export function usePutCharacterMySettingsMutation(characterId: string) {
           ...previous,
           ...(request.notes !== undefined ? { notes: request.notes } : {}),
           ...(request.persona !== undefined ? { persona: request.persona } : {}),
+          ...(request.reply_guide_off !== undefined && previous.reply_guide
+            ? { reply_guide: { ...previous.reply_guide, off: request.reply_guide_off } }
+            : {}),
         });
       }
       return {
         previousNotes: request.notes !== undefined ? previous?.notes : undefined,
         previousPersona: request.persona !== undefined ? previous?.persona : undefined,
+        previousReplyGuide:
+          request.reply_guide_off !== undefined ? previous?.reply_guide : undefined,
       };
     },
     onError: (_error, request, context) => {
@@ -73,11 +78,16 @@ export function usePutCharacterMySettingsMutation(characterId: string) {
             context?.previousPersona !== undefined &&
             current.persona.mode === request.persona.mode &&
             current.persona.persona_id === request.persona.persona_id;
-          if (!rollbackNotes && !rollbackPersona) return current;
+          const rollbackReplyGuide =
+            request.reply_guide_off !== undefined &&
+            context?.previousReplyGuide !== undefined &&
+            current.reply_guide?.off === request.reply_guide_off;
+          if (!rollbackNotes && !rollbackPersona && !rollbackReplyGuide) return current;
           return {
             ...current,
             ...(rollbackNotes ? { notes: context.previousNotes! } : {}),
             ...(rollbackPersona ? { persona: context.previousPersona! } : {}),
+            ...(rollbackReplyGuide ? { reply_guide: context.previousReplyGuide! } : {}),
           };
         }
       );

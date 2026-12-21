@@ -7,6 +7,7 @@ import {
 } from './model-providers.js';
 import { firstTokenWindowIssues } from './catalog-first-token.js';
 import { KeySlotBucketsSchema, keySlotIssues } from './catalog-key-slots.js';
+import { CatalogSurplusFallbackSchema } from './catalog-surplus-fallback.js';
 import { VipEntitlementSummarySchema } from './vip.js';
 import { WalletDebitPolicySchema } from './wallet.js';
 import { ModelCatalogTierKeySchema } from './model-tier-key.js';
@@ -108,6 +109,7 @@ export const ModelCatalogModelSchema = z.object({
   key_slot_buckets: KeySlotBucketsSchema,
   /** 这个模型默认关深度思考（开着首字太慢）；用户单独为它点开才思考。下发给前端；只有 CLI / 草稿能写 */
   thinking_default_off: z.boolean().optional(),
+  surplus_fallback: CatalogSurplusFallbackSchema.optional(),
   enabled: z.boolean(),
   sort_order: z.number().int().nonnegative(),
 });
@@ -326,6 +328,7 @@ export const PublicModelCatalogModelSchema = ModelCatalogModelSchema.omit({
   first_token_deadline_ms: true,
   key_slot: true,
   key_slot_buckets: true,
+  surplus_fallback: true,
   provider: true,
   provider_model_id: true,
   openrouter_model_id: true,

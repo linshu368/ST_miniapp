@@ -2,17 +2,16 @@
 
 import { useEntryEnrichReady } from '@/lib/entry-phase';
 import { cn } from '@/lib/utils';
-import type { ReplyChoicePayload } from '@miniapp/reply-renderer';
+import { ReplySharedStyles, type ReplyChoicePayload } from '@miniapp/reply-renderer';
 import {
   CHAT_MESSAGE_EDIT_ROUNDS,
   type ChatMessage,
   type GetModelCatalogData,
 } from '@miniapp/shared';
-import { ChevronDown, Loader2 } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import { Fragment, useMemo, useRef, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { useChatMessageScroll } from './use-chat-message-scroll';
-import { ChatScrollRail } from './chat-scroll-rail';
+import { ChatMessageListOverlays, EarlierMessagesButton } from './chat-message-list-overlays';
 
 import type { AssistantBodyPlan } from '@/lib/text-postprocess/reply-plan';
 
@@ -26,11 +25,7 @@ import {
 } from './chat-message-action-dialog';
 import { ChatMessageBubble, ChatTypingBubble } from './chat-message-bubble';
 import { ChatMessageInlineEditor } from './chat-message-editing';
-import {
-  MessageRowSlot,
-  useChatOffscreenDehydration,
-  type ChatOffscreenDehydration,
-} from './use-chat-offscreen-dehydration';
+import { useChatVirtualizer, type ChatVirtualizerResult } from './use-chat-virtualizer';
 import { usePureSummonTap } from './use-pure-summon-tap';
 const ChatGuide = dynamic(
   () => import('@/components/onboarding/chat-guide').then((module) => module.ChatGuide),
@@ -58,7 +53,14 @@ interface ChatMessageListProps {
   /** 畅聊模型今天用满、自动换模型的那一轮回复下方展示轻提示 */
   freeZoneSwitchNotice?: { messageId: string; text: string };
   /** 挂在指定消息下方的操作区 */
-  renderFooter?: (message: ChatMessage, tools: ReactNode, editAction: ReactNode) => ReactNode;
+  renderFooter?: (
+    message: ChatMessage,
+    tools: ReactNode,
+    editAction: ReactNode,
+    regenerate?: { show: boolean; disabled: boolean }
+  ) => ReactNode;
+  canRegenerate?: boolean;
+  regenerateDisabled?: boolean;
   canBranchMessage?: (message: ChatMessage) => boolean;
   branchingMessageId?: string | null;
   onBranchMessage?: (message: ChatMessage) => void;
@@ -110,13 +112,14 @@ export function ChatMessageList(props: ChatMessageListProps) {
     switchDividers,
     scroll,
     messageActions,
-    dehydration,
+    virtualizer,
     menuTarget,
   } = state;
 
   // 行间不留 gap：每条消息自带上下留白，行距由行内 padding 决定（对齐原版 #chat）
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
+      <ReplySharedStyles />
       <div
         ref={scroll.scrollRef}
         onScroll={scroll.handleScroll}
@@ -150,7 +153,7 @@ export function ChatMessageList(props: ChatMessageListProps) {
             editing={scroll.editing}
             lastId={scroll.last?.id}
             actions={messageActions}
-            dehydration={dehydration}
+            virtualizer={virtualizer}
           />
 
           {awaitingFirstToken ? (
@@ -172,7 +175,14 @@ export function ChatMessageList(props: ChatMessageListProps) {
           ) : null}
         </div>
       </div>
-      <ListOverlays list={props} scroll={scroll} />
+      <ChatMessageListOverlays
+        messages={messages}
+        hasMore={hasMore}
+        loadingEarlier={loadingEarlier}
+        characterAvatarUrl={characterAvatarUrl}
+        scroll={scroll}
+        virtualizer={virtualizer}
+      />
       <ChatMessageActionDialog
         target={menuTarget}
         mode={messageActions.menuState?.mode ?? null}
@@ -222,11 +232,13 @@ function useChatMessageListController(props: ChatMessageListProps) {
     onEditingChange: scroll.handleEditingChange,
     onBranch: props.onBranchMessage,
   });
-  const dehydration = useChatOffscreenDehydration({
+  const virtualizer = useChatVirtualizer({
     scrollRef: scroll.scrollRef,
     messages,
-    visibleCount: visibleMessages.length,
+    visibleMessages,
     atBottom: !scroll.showLatestJump,
+    stickToBottomRef: scroll.stickToBottomRef,
+    hasMore,
     editing: scroll.editing,
     awaitingFirstToken,
     streamingMessageId: props.streamingMessageId,
@@ -247,7 +259,7 @@ function useChatMessageListController(props: ChatMessageListProps) {
     switchDividers,
     scroll,
     messageActions,
-    dehydration,
+    virtualizer,
     menuTarget,
   };
 }
@@ -266,118 +278,6 @@ function useMessageListDerived(messages: ChatMessage[], freeZoneCatalog?: GetMod
   return { visibleMessages, latestTurn, switchDividers };
 }
 
-function EarlierMessagesButton({
-  loading,
-  onLoadEarlier,
-}: {
-  loading: boolean;
-  onLoadEarlier: () => void;
-}) {
-  return (
-    <div className="flex justify-center pb-2 pt-1">
-      <button
-        type="button"
-        onClick={onLoadEarlier}
-        disabled={loading}
-        className="flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-[11px] text-muted-foreground transition-colors hover:bg-secondary disabled:opacity-50"
-      >
-        {loading ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> : null}
-        {loading ? '加载中' : '查看更早的消息'}
-      </button>
-    </div>
-  );
-}
-
-/** 消息区上面浮着的两样：左边缘的对话进度条、右下角的回到最新。 */
-function ListOverlays({
-  list,
-  scroll,
-}: {
-  list: ChatMessageListProps;
-  scroll: ReturnType<typeof useChatMessageScroll>;
-}) {
-  // 进度条用 ref 读最新的消息和加载函数，流式更新时它自己不重渲染。
-  const messagesRef = useRef<readonly ChatMessage[]>(list.messages);
-  messagesRef.current = list.messages;
-  const loadEarlierRef = useRef(scroll.loadEarlier);
-  loadEarlierRef.current = scroll.loadEarlier;
-  const turnsKey = useMemo(() => turnsKeyOf(list.messages), [list.messages]);
-  return (
-    <>
-      <ChatScrollRail
-        scrollRef={scroll.scrollRef}
-        contentRef={scroll.contentRef}
-        messagesRef={messagesRef}
-        loadEarlierRef={loadEarlierRef}
-        turnsKey={turnsKey}
-        firstId={list.messages[0]?.id}
-        hasMore={list.hasMore}
-        loadingEarlier={list.loadingEarlier}
-        disabled={scroll.editing}
-      />
-      {scroll.showLatestJump && !scroll.editing ? (
-        <LatestJumpButton
-          unseen={scroll.hasUnseenReply}
-          avatarUrl={list.characterAvatarUrl}
-          onClick={scroll.returnToLatest}
-        />
-      ) : null}
-    </>
-  );
-}
-
-/** 轮次集合的指纹：首轮、末轮、轮数。变了进度条就重新量各轮位置。 */
-function turnsKeyOf(messages: readonly ChatMessage[]): string {
-  let first = -1;
-  let previous = -1;
-  let count = 0;
-  for (const message of messages) {
-    if (message.deleted || message.turn_index === previous) continue;
-    previous = message.turn_index;
-    if (first < 0) first = previous;
-    count += 1;
-  }
-  return `${first}:${previous}:${count}`;
-}
-
-/**
- * 回到最新：平时是无字圆钮；回复有结果了（出完了，或确定不会再出）伸成胶囊、露出她的头像。
- * 看得见的部分 40px，点击区向外各扩 4px。
- */
-function LatestJumpButton({
-  unseen,
-  avatarUrl,
-  onClick,
-}: {
-  unseen: boolean;
-  avatarUrl: string | null;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={unseen ? '有新回复，回到最新' : '回到最新'}
-      className={cn(
-        'chat-latest-jump absolute bottom-3 right-3 z-10 flex items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-        unseen ? 'unseen justify-start gap-[5px] pl-[9px]' : 'justify-center'
-      )}
-    >
-      {!unseen ? null : avatarUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={avatarUrl}
-          alt=""
-          className="size-[22px] flex-none rounded-full object-cover shadow-[0_0_0_1.5px_hsl(var(--card))]"
-        />
-      ) : (
-        <span className="size-[22px] flex-none rounded-full bg-secondary" aria-hidden />
-      )}
-      <ChevronDown className="size-5 flex-none" strokeWidth={2} aria-hidden />
-    </button>
-  );
-}
-
 function MessageRows({
   list,
   visible,
@@ -386,7 +286,7 @@ function MessageRows({
   editing,
   lastId,
   actions,
-  dehydration,
+  virtualizer,
 }: {
   list: ChatMessageListProps;
   visible: readonly ChatMessage[];
@@ -396,107 +296,129 @@ function MessageRows({
   editing: boolean;
   lastId?: string;
   actions: ReturnType<typeof useChatMessageActions>;
-  dehydration: ChatOffscreenDehydration;
+  virtualizer: ChatVirtualizerResult;
 }) {
-  const {
-    editDisabled,
-    viewportHeight,
-    characterName,
-    characterAvatarUrl,
-    userAvatarUrl,
-    streamingMessageId,
-    replyStalled,
-    freeZoneSwitchNotice,
-    renderFooter,
-    canBranchMessage,
-    branchingMessageId,
-    replyPlanFor,
-    displayName,
-    choiceDisabledFor,
-    onChoice,
-    detailsDefaultOpen,
-    thinkingByMessage,
-    pure,
-  } = list;
+  const containerStyle = virtualizer.isFallback
+    ? undefined
+    : { height: `${virtualizer.totalSize}px`, position: 'relative' as const, width: '100%' };
+
   return (
-    <>
-      {visible.map((message, index) => {
-        const rowKey = `${message.id}:${message.revision}`;
-        const editable =
-          message.turn_index > 0 &&
-          message.turn_index > latestTurn - CHAT_MESSAGE_EDIT_ROUNDS &&
-          message.status !== 'streaming';
-        const isInlineEditing = actions.editingMessageId === message.id;
-        const dehydrated = dehydration.shouldDehydrate(rowKey, index, message);
-        const lockedHeight = dehydrated ? dehydration.lockedHeightOf(rowKey) : undefined;
+    <div ref={virtualizer.listRef} style={containerStyle}>
+      {virtualizer.rows.map((row) => {
+        const message = visible[row.index];
+        if (!message) return null;
+        const isTurnStart =
+          row.index === 0 || visible[row.index - 1]!.turn_index !== message.turn_index;
         return (
-          <Fragment key={rowKey}>
-            {/* 每轮开头一个 0 高度锚点，给对话进度条量位置用，不影响排版 */}
-            {index === 0 || visible[index - 1]!.turn_index !== message.turn_index ? (
-              <div data-chat-turn={message.turn_index} aria-hidden />
-            ) : null}
-            {switchDividers[message.id] ? (
-              <ChatFreeZoneDivider divider={switchDividers[message.id]!} />
-            ) : null}
-            <MessageRowSlot
-              rowKey={rowKey}
-              bindRow={dehydration.bindRow}
-              dehydrated={dehydrated}
-              lockedHeight={lockedHeight}
-            >
-              <ChatMessageBubble
-                message={message}
-                editable={editable}
-                editDisabled={editDisabled}
-                editMenuDisabled={editing}
-                actionPending={actions.pending}
-                canBranch={Boolean(canBranchMessage?.(message))}
-                branchPending={branchingMessageId === message.id}
-                onOpenMenu={actions.openMenu}
-                onStartEdit={actions.startInlineEdit}
-                inlineEditor={
-                  isInlineEditing ? (
-                    <ChatMessageInlineEditor
-                      key={message.id}
-                      message={message}
-                      enabled={editable}
-                      disabled={Boolean(editDisabled)}
-                      viewportHeight={viewportHeight}
-                      pending={actions.pending}
-                      error={actions.error}
-                      onValidationError={actions.setError}
-                      onSave={(content, version) =>
-                        void actions.submitEdit(message, content, version)
-                      }
-                      onCancel={actions.cancelInlineEdit}
-                    />
-                  ) : undefined
-                }
-                characterName={characterName}
-                characterAvatarUrl={characterAvatarUrl}
-                userAvatarUrl={userAvatarUrl}
-                streaming={message.id === streamingMessageId || message.status === 'streaming'}
-                stalled={Boolean(
-                  replyStalled && message.id === lastId && message.status === 'streaming'
-                )}
-                freeZoneSwitchNotice={
-                  freeZoneSwitchNotice?.messageId === message.id
-                    ? freeZoneSwitchNotice.text
-                    : undefined
-                }
-                renderFooter={renderFooter}
-                replyPlan={message.role === 'assistant' ? replyPlanFor?.(message) : undefined}
-                displayName={displayName}
-                choiceDisabled={choiceDisabledFor?.(message) !== false}
-                onMessageChoice={message.role === 'assistant' ? onChoice : undefined}
-                detailsDefaultOpen={detailsDefaultOpen}
-                thinkingText={thinkingByMessage?.[messageThinkingKey(message)]}
-                pure={pure}
-              />
-            </MessageRowSlot>
-          </Fragment>
+          <VirtualMessageRow
+            key={row.key}
+            row={row}
+            message={message}
+            isTurnStart={isTurnStart}
+            divider={switchDividers[message.id]}
+            latestTurn={latestTurn}
+            editing={editing}
+            lastId={lastId}
+            actions={actions}
+            list={list}
+            measureElement={virtualizer.measureElement}
+          />
         );
       })}
-    </>
+    </div>
+  );
+}
+
+function VirtualMessageRow({
+  row,
+  message,
+  isTurnStart,
+  divider,
+  latestTurn,
+  editing,
+  lastId,
+  actions,
+  list,
+  measureElement,
+}: {
+  row: ChatVirtualizerResult['rows'][number];
+  message: ChatMessage;
+  isTurnStart: boolean;
+  divider: FreeZoneSwitchDivider | undefined;
+  latestTurn: number;
+  editing: boolean;
+  lastId?: string;
+  actions: ReturnType<typeof useChatMessageActions>;
+  list: ChatMessageListProps;
+  measureElement: ChatVirtualizerResult['measureElement'];
+}) {
+  const editable =
+    message.turn_index > 0 &&
+    message.turn_index > latestTurn - CHAT_MESSAGE_EDIT_ROUNDS &&
+    message.status !== 'streaming';
+  const isInlineEditing = actions.editingMessageId === message.id;
+  const isLast = message.id === lastId;
+  const rowStyle = row.fallback
+    ? undefined
+    : {
+        position: 'absolute' as const,
+        top: 0,
+        left: 0,
+        width: '100%',
+        transform: `translateY(${row.start}px)`,
+      };
+  return (
+    <div data-index={row.index} ref={row.fallback ? undefined : measureElement} style={rowStyle}>
+      {isTurnStart ? <div data-chat-turn={message.turn_index} aria-hidden /> : null}
+      {divider ? <ChatFreeZoneDivider divider={divider} /> : null}
+      <ChatMessageBubble
+        message={message}
+        editable={editable}
+        editDisabled={Boolean(editable && list.editDisabled)}
+        editMenuDisabled={Boolean(editable && editing)}
+        actionPending={Boolean(editable && actions.pending)}
+        canBranch={Boolean(list.canBranchMessage?.(message))}
+        branchPending={list.branchingMessageId === message.id}
+        onOpenMenu={actions.openMenu}
+        onStartEdit={actions.startInlineEdit}
+        inlineEditor={
+          isInlineEditing ? (
+            <ChatMessageInlineEditor
+              key={message.id}
+              message={message}
+              enabled={editable}
+              disabled={Boolean(list.editDisabled)}
+              viewportHeight={list.viewportHeight}
+              pending={actions.pending}
+              error={actions.error}
+              onValidationError={actions.setError}
+              onSave={(content, version) => void actions.submitEdit(message, content, version)}
+              onCancel={actions.cancelInlineEdit}
+            />
+          ) : undefined
+        }
+        characterName={list.characterName}
+        characterAvatarUrl={list.characterAvatarUrl}
+        userAvatarUrl={list.userAvatarUrl}
+        streaming={message.id === list.streamingMessageId || message.status === 'streaming'}
+        stalled={Boolean(list.replyStalled && isLast && message.status === 'streaming')}
+        freeZoneSwitchNotice={
+          list.freeZoneSwitchNotice?.messageId === message.id
+            ? list.freeZoneSwitchNotice.text
+            : undefined
+        }
+        renderFooter={list.renderFooter}
+        showRegenerate={Boolean(list.canRegenerate && isLast)}
+        regenerateDisabled={Boolean(list.regenerateDisabled && isLast)}
+        replyPlan={message.role === 'assistant' ? list.replyPlanFor?.(message) : undefined}
+        displayName={list.displayName}
+        choiceDisabled={list.choiceDisabledFor?.(message) !== false}
+        onMessageChoice={message.role === 'assistant' ? list.onChoice : undefined}
+        detailsDefaultOpen={list.detailsDefaultOpen}
+        sharedReplyStyles
+        thinkingText={list.thinkingByMessage?.[messageThinkingKey(message)]}
+        pure={list.pure}
+      />
+    </div>
   );
 }

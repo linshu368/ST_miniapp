@@ -67,18 +67,18 @@ export function useChatChoices(input: ChoicesInput) {
     dataUpdatedAt,
     guard,
   } = input;
-  const { canDispatch, runTurn } = guard;
+  const { runTurn } = guard;
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
   const lockRef = useRef<ChoiceLockState>(emptyChoiceLock());
   const [lock, setLock] = useState<ChoiceLockState>(emptyChoiceLock());
   const gates = useMemo(
     () => ({
-      generating: generating || creatingBranch || editingMessage || guard.saving,
+      generating: generating || creatingBranch || editingMessage,
       serverBusy,
       sessionReady,
     }),
-    [generating, creatingBranch, editingMessage, guard.saving, serverBusy, sessionReady]
+    [generating, creatingBranch, editingMessage, serverBusy, sessionReady]
   );
   const commit = useCallback((next: ChoiceLockState) => {
     lockRef.current = next;
@@ -96,26 +96,30 @@ export function useChatChoices(input: ChoicesInput) {
     });
     if (next !== lockRef.current) commit(next);
   }, [sessionId, commit, messages, generating, refreshing, querySettled, dataUpdatedAt, lock]);
+  const latestRef = useRef({ creatingBranch, runTurn, gates, dataUpdatedAt });
+  latestRef.current = { creatingBranch, runTurn, gates, dataUpdatedAt };
+  // 易变依赖收进 ref，确保 handleChoice 引用跨整场会话恒定，不因 dataUpdatedAt / generating 变化击穿全部气泡 memo。
   const handleChoice = useCallback(
     (message: ChatMessage, choice: ReplyChoicePayload) => {
-      if (creatingBranch || !canDispatch()) return;
+      const latest = latestRef.current;
+      if (latest.creatingBranch) return;
       const adopted = tryAdoptChoice(lockRef.current, {
         message,
         messages: messagesRef.current,
         text: choice.text,
-        gates,
+        gates: latest.gates,
         maxLength: Math.min(MAX_USER_INPUT_LENGTH, TEXT_POSTPROCESS_LIMITS.maxOptionUnits),
-        baselineUpdatedAt: dataUpdatedAt,
+        baselineUpdatedAt: latest.dataUpdatedAt,
       });
       if (!adopted.text) return;
       // Occupy synchronously: another click in this event turn must see the lock.
       commit(adopted.state);
-      void runTurn({ mode: 'send', content: adopted.text }).finally(() => {
+      void latest.runTurn({ mode: 'send', content: adopted.text }).finally(() => {
         const next = markChoiceAwaitingConfirmation(lockRef.current);
         if (next !== lockRef.current) commit(next);
       });
     },
-    [creatingBranch, canDispatch, runTurn, gates, dataUpdatedAt, commit]
+    [commit]
   );
   return { lock, gates, handleChoice };
 }

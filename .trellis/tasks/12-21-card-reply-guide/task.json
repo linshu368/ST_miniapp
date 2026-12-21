@@ -1,0 +1,148 @@
+{
+  "id": "card-reply-guide",
+  "name": "card-reply-guide",
+  "title": "作者回复要求与偏好",
+  "description": "作者建卡选填「回复要求与偏好」（≤1200字），每轮进主体模板（剧情模式之后）；玩家工具箱只读展示+开关（默认开），作者没写不出现",
+  "status": "in_progress",
+  "dev_type": "feature",
+  "scope": "fullstack",
+  "package": "backend",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-21",
+  "completedAt": null,
+  "branch": "codex/card-reply-guide",
+  "base_branch": "dev",
+  "worktree_path": "worktrees/card-reply-guide",
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/migrations/20261221_card_reply_guide.sql",
+    "packages/shared/src/api/character-persona.ts",
+    "packages/shared/src/api/creator-characters.ts",
+    "packages/backend/src/features/engine/render-instructions.ts",
+    "packages/backend/src/routes/character-persona.ts",
+    "packages/frontend/src/components/creation/character-editor-reply-guide.tsx",
+    "packages/frontend/src/components/chat/chat-reply-guide-module.tsx"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "在既有创作者角色卡（草稿/发布/版本绑定）、角色设定与人设（my-settings）、对话 prompt 组装三个模块内扩展：卡上一列、用户×卡偏好一列、四个创作者函数各加一处、prompt 设置函数多返回一列、主体模板多一个占位；不改模块边界与写入归属"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": [
+        "/chat/[characterId]",
+        "/creation/characters/new",
+        "/creation/characters/[id]/edit"
+      ],
+      "apis": [
+        "GET /api/characters/:characterId/my-settings",
+        "PUT /api/characters/:characterId/my-settings",
+        "POST /api/v1/conversations/:id/messages"
+      ],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 3500
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 3500
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 500
+      },
+      "measurement": {
+        "source": "Faro 页面加载（release × surface × OS）与 Prometheus st_http_server_duration_seconds（environment=production）",
+        "window": "TEST 预演；生产发布后首 24 小时与连续 7 天，同口径对比发布前 7 天"
+      },
+      "notes": "规划时没拉同口径基线，基线写 null，发布前从 Grafana 补读，不推测。聊天页首屏不新增请求：工具箱卡片读的是已有的 my-settings（打开工具箱才读），GET 多一次只取一列的 read_character_runtime 直连调用，与原两次读取并行；PUT 只多写一个布尔列。生成链路不新增查询（卡 runtime 与 prompt 设置本来就各读一次，只多返回一列），主体模板多一段≤1200 字，首字影响只来自 prompt 变长，按首字看板对比。建卡页只多一个输入框，不新增请求。Android/iOS 无差异。验证：发布后 my-settings 两个接口 P95 不超过 500ms、两页 P95 不超过 3500ms，且与发布前同口径不明显变差；对话接口以首字 P95 对比为准（流式接口总时长不适用 500ms 目标）。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": ["每轮主体模板注入本卡回复要求", "工具箱开关保存", "建卡保存/发布带回复要求"],
+      "integration_points": [
+        "generate.ts 读到卡之后新记 conversation.card_reply_guide.applied（只在作者写了回复要求的卡上记，none 不记）：cardReplyGuide（on/off）与 cardReplyGuideCharCount",
+        "复用 character-persona 路由的 character_persona.saved / read.failed / write.failed，加 replyGuideOff",
+        "建卡保存沿用 creator_characters 路由既有日志（不记正文）"
+      ],
+      "events": [
+        {
+          "event": "conversation.card_reply_guide.applied",
+          "operation": "conversation.generate",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": ["sessionId", "turnIndex", "cardReplyGuide", "cardReplyGuideCharCount"]
+        },
+        {
+          "event": "character_persona.saved",
+          "operation": "character_persona.write",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": ["characterId", "notesCharCount", "mode", "replyGuideOff"]
+        },
+        {
+          "event": "character_persona.read.failed",
+          "operation": "character_persona.read",
+          "levels": ["error"],
+          "outcomes": ["failed"],
+          "fields": ["characterId", "err"]
+        }
+      ],
+      "failure_paths": [
+        "读作者回复要求时卡不可用（P0404）：GET 返回 reply_guide=null，不报错",
+        "prompt 设置读取失败：沿用现状使本轮失败（开轮前，无孤儿行）",
+        "开关保存失败：接口 500 记 character_persona.write.failed，前端回滚开关并提示",
+        "模板里没有 {{CARD_REPLY_GUIDE}} 占位（v29）：不注入，日志照记 state，便于发模板前后对比"
+      ],
+      "correlation": "沿用 Fastify reqId / ALS；生成链路以 sessionId + turnIndex 关联",
+      "redaction": "不记录回复要求正文，只记状态与字数",
+      "alerting": "不新增告警；沿用对话失败与接口 5xx 既有告警",
+      "verification": [
+        "pnpm lint:backend-logging",
+        "pnpm --filter @miniapp/backend test -- render-instructions character-persona",
+        "TEST 部署后 Railway 日志检索 conversation.card_reply_guide.applied"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled",
+        "android": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": [
+        "creation/characters/new",
+        "creation/characters/[id]/edit",
+        "chat/[characterId]"
+      ],
+      "affected_features": [
+        "creator.character_editor.reply_guide",
+        "chat.toolbox.reply_guide",
+        "prompt.main_template.card_reply_guide"
+      ],
+      "identity_constraints": "无端差异；游客没有工具箱入口，按作者原文生效（开关默认开）",
+      "notes": "2026-12-21 用户确认三端一起上"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "2026-12-21 用户确认写卡助手与 AI玩法助手手册都先不写"
+    }
+  }
+}
