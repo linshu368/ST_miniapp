@@ -2,7 +2,10 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PLAYER_ASSISTANT_MANUAL_BUNDLE_KEY } from '@miniapp/shared';
+import {
+  CREATOR_ASSISTANT_MANUAL_BUNDLE_KEY,
+  PLAYER_ASSISTANT_MANUAL_BUNDLE_KEY,
+} from '@miniapp/shared';
 
 const rpc = vi.hoisted(() => ({
   getManagedConfigs: vi.fn(),
@@ -20,6 +23,7 @@ vi.mock('@miniapp/admin-client', async (importOriginal) => ({
 
 import { Ctx } from './command';
 import {
+  creatorManualCommands,
   diffManualBundles,
   packPlayerManualDirectory,
   playerManualCommands,
@@ -27,6 +31,10 @@ import {
 import { CliError } from './errors';
 
 const REAL_MANUAL_DIR = resolve(__dirname, '../../backend/src/features/player-assistant/manual');
+const REAL_CREATOR_MANUAL_DIR = resolve(
+  __dirname,
+  '../../backend/src/features/creator-assistant/manual'
+);
 
 let tmpDir: string;
 
@@ -51,7 +59,7 @@ function ctx(yes = false): Ctx {
 }
 
 function cmd(name: string) {
-  const spec = playerManualCommands.find((c) => c.name === name);
+  const spec = [...playerManualCommands, ...creatorManualCommands].find((c) => c.name === name);
   if (!spec) throw new Error(`missing ${name}`);
   return spec;
 }
@@ -122,6 +130,29 @@ describe('player-manual CLI commands', () => {
       })
     );
     expect(rpc.publishDraft).toHaveBeenCalledWith(expect.anything(), 'draft-1');
+    expect(result.data).toMatchObject({ published: true, runtime_version: 1 });
+  });
+
+  it('packs and publishes the real builtin creator manual directory via creator-manual publish', async () => {
+    const bundle = packPlayerManualDirectory(REAL_CREATOR_MANUAL_DIR);
+    expect(bundle.files['manifest.json']).toContain('写卡助手');
+    expect(Object.keys(bundle.files).length).toBeGreaterThanOrEqual(40);
+
+    rpc.getManagedConfigs.mockResolvedValue([]);
+    rpc.getDrafts.mockResolvedValue([]);
+    rpc.saveDraft.mockResolvedValue({ id: 'draft-c1', base_version: 0 });
+    rpc.publishDraft.mockResolvedValue({ id: 'rel-c1', runtime_version: 1 });
+
+    const result = await cmd('creator-manual publish').run(ctx(true), {
+      positionals: {},
+      options: { dir: REAL_CREATOR_MANUAL_DIR, description: '首次热发布写卡手册' },
+    });
+    expect(rpc.saveDraft).toHaveBeenCalledWith(
+      expect.objectContaining({
+        key: CREATOR_ASSISTANT_MANUAL_BUNDLE_KEY,
+        description: '首次热发布写卡手册',
+      })
+    );
     expect(result.data).toMatchObject({ published: true, runtime_version: 1 });
   });
 });
