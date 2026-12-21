@@ -25,6 +25,24 @@ import {
   type ProviderModelDirectory,
 } from '@miniapp/shared';
 
+/** 写入某兜底型号的两个专用供应商；两个都清空 = 不配专用供应商，删掉这一条 */
+function withFallbackProviders(
+  catalog: ModelCatalog,
+  modelId: string,
+  preferred_providers: [string, string]
+): ModelCatalog {
+  const others = (catalog.fallback_provider_routes ?? []).filter(
+    (route) => route.model_id.toLowerCase() !== modelId.toLowerCase()
+  );
+  const cleared = preferred_providers.every((provider) => !provider.trim());
+  return {
+    ...catalog,
+    fallback_provider_routes: cleared
+      ? others
+      : [...others, { model_id: modelId, preferred_providers }],
+  };
+}
+
 export function FallbackConfigEditor(props: {
   value: ModelCatalog;
   onChange: (value: ModelCatalog) => void;
@@ -39,15 +57,7 @@ export function FallbackConfigEditor(props: {
   const updateProvider = (index: 0 | 1, slug: string) => {
     const preferred_providers: [string, string] = [...providers];
     preferred_providers[index] = slug;
-    props.onChange({
-      ...props.value,
-      fallback_provider_routes: [
-        ...(props.value.fallback_provider_routes ?? []).filter(
-          (route) => route.model_id.toLowerCase() !== fallbackId.toLowerCase()
-        ),
-        { model_id: fallbackId, preferred_providers },
-      ],
-    });
+    props.onChange(withFallbackProviders(props.value, fallbackId, preferred_providers));
   };
   const deadline = props.value.first_token_deadline_ms ?? DEFAULT_FIRST_TOKEN_DEADLINE_MS;
   const models = props.value.tiers.flatMap((tier) => tier.models);
@@ -120,13 +130,13 @@ export function FallbackConfigEditor(props: {
             ))}
           </Row>
           <Typography.Text type="secondary">
-            两个供应商只绑定当前兜底型号。按上方顺序优先尝试，其余供应商按首字延迟优先补位；无法服务时允许转其他供应商。切换型号后需要单独配置。
+            两个供应商只绑定当前兜底型号。按上方顺序优先尝试，其余供应商按首字延迟优先补位；无法服务时允许转其他供应商。两个都留空则不单独指定。
           </Typography.Text>
           {!resolveFallbackProviders(props.value) ? (
             <Alert
-              type="warning"
+              type="info"
               showIcon
-              message="请为当前兜底型号填写两个不同的优先供应商后保存。"
+              message="当前兜底型号没配专用供应商：按「模型供应商路由」里该型号的规则发，和它作首发时一致。要单独指定，请填写两个不同的供应商。"
             />
           ) : null}
           {props.error ? <Alert type="error" showIcon message={props.error} /> : null}
