@@ -182,18 +182,7 @@ function VipPageContent() {
 
   return (
     <main className="mx-auto flex h-[100dvh] max-w-md flex-col bg-background text-foreground">
-      <header className="relative flex min-h-14 shrink-0 items-center justify-center border-b border-border/60 px-3 pt-[env(safe-area-inset-top)]">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={goBack}
-          className="absolute left-3 rounded-full text-muted-foreground"
-          aria-label="返回"
-        >
-          <ChevronLeft className="h-5 w-5" aria-hidden />
-        </Button>
-        <h1 className="text-base font-bold">VIP 会员</h1>
-      </header>
+      <VipPageHeader onBack={goBack} />
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden px-4 pb-5 pt-4">
         <VipBenefitArt monthlyPlan={monthlyPlan} status={vipQuery.data} />
@@ -270,6 +259,23 @@ function VipPageContent() {
         }}
       />
     </main>
+  );
+}
+
+function VipPageHeader({ onBack }: { onBack: () => void }) {
+  return (
+    <header className="relative flex min-h-14 shrink-0 items-center justify-center border-b border-border/60 px-3 pt-[env(safe-area-inset-top)]">
+      <Button
+        variant="ghost"
+        size="icon"
+        onClick={onBack}
+        className="absolute left-3 rounded-full text-muted-foreground"
+        aria-label="返回"
+      >
+        <ChevronLeft className="h-5 w-5" aria-hidden />
+      </Button>
+      <h1 className="text-base font-bold">VIP 会员</h1>
+    </header>
   );
 }
 

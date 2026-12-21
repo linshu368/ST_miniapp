@@ -92,18 +92,7 @@ export default function PaymentPendingPage() {
     paymentReturned: search?.get('payment') === 'returned',
   });
   usePaymentCompletedEffects({ order, queryClient });
-
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!order || order.status !== 'pending') return;
-    const t = window.setInterval(() => setNow(Date.now()), 1_000);
-    return () => window.clearInterval(t);
-  }, [order]);
-
-  const remaining = useMemo(() => {
-    if (!order || order.status !== 'pending') return 0;
-    return remainingSeconds(order.expires_at, now);
-  }, [order, now]);
+  const remaining = usePendingOrderCountdown(order);
 
   if (isLoading || !orderId) {
     return (
@@ -161,6 +150,20 @@ export default function PaymentPendingPage() {
       </div>
     </Screen>
   );
+}
+
+function usePendingOrderCountdown(order: PaymentOrder | undefined): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!order || order.status !== 'pending') return;
+    const t = window.setInterval(() => setNow(Date.now()), 1_000);
+    return () => window.clearInterval(t);
+  }, [order]);
+
+  return useMemo(() => {
+    if (!order || order.status !== 'pending') return 0;
+    return remainingSeconds(order.expires_at, now);
+  }, [order, now]);
 }
 
 function usePaymentCompletedEffects(input: {
