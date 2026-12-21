@@ -976,9 +976,10 @@ test('@chat @chat-edit @layout 最近十轮就地编辑、取消及删除单条�
     page.getByRole('button', { name: '第12轮角色回复操作', exact: true })
   ).toBeInViewport();
   // 虚拟滚动下第 2/3 轮位于列表顶部，滚到顶部核对「最近十轮可编辑」边界再回到末尾操作第 11 轮。
+  // 边界看我的消息：角色回复每轮都有操作按钮；窄屏顶部也只挂到第 3 轮我的消息，第 3 轮回复不在 DOM 里。
   await scrollChatTo(page, 0);
   await expect(page.getByRole('button', { name: '第2轮我的消息操作', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '第3轮角色回复操作', exact: true })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: '第3轮我的消息操作', exact: true })).toHaveCount(1);
   await scrollChatToBottom(page);
   await page.getByRole('textbox', { name: '输入消息' }).fill('我还没发送的内容');
   const editButton = page.getByRole('button', { name: '编辑第11轮角色正文', exact: true });
