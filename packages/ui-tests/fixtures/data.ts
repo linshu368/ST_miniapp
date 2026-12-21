@@ -215,6 +215,11 @@ export const scenarios = {
     description: '四档虚构套餐、到账明细、VIP搭配与支付失败反馈',
     path: '/profile/recharge',
   },
+  'recharge-checkout': {
+    label: '支付全链路（下单→回跳→到账）',
+    description: '本地虚构下单、跳转桥接、回跳轮询确认到账与过期重试（含支付宝/微信双渠道）',
+    path: '/profile/recharge',
+  },
   'recharge-error': {
     label: '充值加载失败',
     description: '重试、订单和客服仍可访问',

@@ -89,10 +89,11 @@ function createDomEnv(options: { ua: string; payData: Record<string, unknown> })
     },
   };
   const fetch = vi.fn();
+  const sendBeacon = vi.fn((_url: string, _payload: string) => true);
   const context = vm.createContext({
     document,
     window,
-    navigator: { userAgent: options.ua },
+    navigator: { userAgent: options.ua, sendBeacon },
     location,
     fetch,
     URL,
@@ -106,7 +107,7 @@ function createDomEnv(options: { ua: string; payData: Record<string, unknown> })
   const emitWin = (event: string, payload?: unknown) =>
     (winListeners[event] ?? []).forEach((fn) => fn(payload));
 
-  return { context, document, elements, location, fetch, emitDoc, emitWin };
+  return { context, document, elements, location, fetch, sendBeacon, emitDoc, emitWin };
 }
 
 async function flushMicrotasks(ticks = 8) {
@@ -174,6 +175,75 @@ describe('payment-bridge inline scripts', () => {
     env.document.hidden = true;
     vi.advanceTimersByTime(2000);
     expect(env.elements['app-btn']!.classList.contains('ready')).toBe(false);
+  });
+
+  it('Alipay degraded form-submit mode highlights open-btn after 2.5s when still visible', () => {
+    const env = createDomEnv({
+      ua: 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36',
+      payData: {
+        action: 'https://api-sea-global.alipayplus.com/gateway.do',
+        method: 'GET',
+        fields: { partner: '2088', sign: 'abc' },
+        wapPayUrl: null,
+        appDeeplink: null,
+      },
+    });
+    delete env.elements['app-btn'];
+    vm.runInContext(renderAlipayLaunchScript(), env.context);
+    expect(env.elements.hint!.textContent).toContain('通过支付宝网关跳转');
+    expect(env.elements['open-btn']!.classList.contains('ready')).toBe(false);
+
+    vi.advanceTimersByTime(2500);
+    expect(env.elements['open-btn']!.classList.contains('ready')).toBe(true);
+    expect(env.elements.hint!.textContent).toContain('重试打开支付宝');
+  });
+
+  it('Alipay script reports bridge_to_cashier succeeded on visibility hide and stalled after 3s if stuck', () => {
+    const token = 't1_' + 'B'.repeat(40);
+    const leftEnv = createDomEnv({
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148 Safari/604.1',
+      payData: {
+        wapPayUrl: 'https://openapi.alipay.com/gateway.do?a=1',
+        appDeeplink: 'alipays://x',
+        telemetryUrl: '/api/payment/telemetry',
+        telemetryToken: token,
+      },
+    });
+    vm.runInContext(renderAlipayLaunchScript(), leftEnv.context);
+    vi.advanceTimersByTime(320);
+    leftEnv.document.visibilityState = 'hidden';
+    leftEnv.document.hidden = true;
+    leftEnv.emitDoc('visibilitychange');
+    expect(leftEnv.sendBeacon).toHaveBeenCalledTimes(1);
+    expect(leftEnv.sendBeacon.mock.calls[0]![0]).toBe('/api/payment/telemetry');
+    expect(JSON.parse(String(leftEnv.sendBeacon.mock.calls[0]![1]))).toMatchObject({
+      t: token,
+      stage: 'bridge_to_cashier',
+      outcome: 'succeeded',
+      launch_mode: 'wap',
+      duration_ms: 320,
+    });
+
+    const stuckEnv = createDomEnv({
+      ua: 'Mozilla/5.0 (Linux; Android 14) Chrome/120.0 Mobile',
+      payData: {
+        action: 'https://api-sea-global.alipayplus.com/gateway.do',
+        method: 'GET',
+        fields: { sign: 'x' },
+        wapPayUrl: null,
+        telemetryUrl: '/api/payment/telemetry',
+        telemetryToken: token,
+      },
+    });
+    vm.runInContext(renderAlipayLaunchScript(), stuckEnv.context);
+    vi.advanceTimersByTime(3000);
+    expect(stuckEnv.sendBeacon).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(stuckEnv.sendBeacon.mock.calls[0]![1]))).toMatchObject({
+      t: token,
+      stage: 'bridge_to_cashier',
+      outcome: 'stalled',
+      launch_mode: 'form_submit',
+    });
   });
 
   it('Return watcher interrupts silent fallback timer on visibility return and polls immediately with 1s burst', async () => {

@@ -4,13 +4,25 @@ const MOBILE_UA =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
 const MAX_HTML_BYTES = 65_536;
 
+export type AlipayRedirectReason =
+  | 'timeout'
+  | 'non_3xx'
+  | 'missing_location'
+  | 'disallowed_host'
+  | 'network';
+
+export type AlipayRedirectResult =
+  | { ok: true; url: string; durationMs: number }
+  | { ok: false; reason: AlipayRedirectReason; status?: number; durationMs: number };
+
 export async function resolveAlipayWapRedirect(
   fetcher: typeof fetch,
   action: string,
   fields: Record<string, string>,
   timeoutMs: number,
   parentSignal?: AbortSignal
-): Promise<string | null> {
+): Promise<AlipayRedirectResult> {
+  const startedAt = Date.now();
   const signal = AbortSignal.any([
     AbortSignal.timeout(timeoutMs),
     ...(parentSignal ? [parentSignal] : []),
@@ -37,12 +49,23 @@ export async function resolveAlipayWapRedirect(
       signal,
     });
     await response.body?.cancel();
-    if (response.status < 300 || response.status >= 400) return null;
+    const durationMs = Date.now() - startedAt;
+    if (response.status < 300 || response.status >= 400) {
+      return { ok: false, reason: 'non_3xx', status: response.status, durationMs };
+    }
     const location = response.headers.get('location')?.trim();
-    if (!location || !isAllowedAlipayAction(location)) return null;
-    return location;
+    if (!location)
+      return { ok: false, reason: 'missing_location', status: response.status, durationMs };
+    if (!isAllowedAlipayAction(location)) {
+      return { ok: false, reason: 'disallowed_host', status: response.status, durationMs };
+    }
+    return { ok: true, url: location, durationMs };
   } catch {
-    return null;
+    return {
+      ok: false,
+      reason: signal.aborted ? 'timeout' : 'network',
+      durationMs: Date.now() - startedAt,
+    };
   }
 }
 
@@ -52,7 +75,10 @@ export async function fetchBoundedHtml(
   extraHeaders: Record<string, string>,
   timeoutMs: number,
   parentSignal?: AbortSignal
-): Promise<{ ok: true; body: string } | { ok: false; reason: string }> {
+): Promise<
+  { ok: true; body: string; durationMs: number } | { ok: false; reason: string; durationMs: number }
+> {
+  const startedAt = Date.now();
   const signal = AbortSignal.any([
     AbortSignal.timeout(timeoutMs),
     ...(parentSignal ? [parentSignal] : []),
@@ -73,14 +99,15 @@ export async function fetchBoundedHtml(
     });
     if (!response.ok) {
       await response.body?.cancel();
-      return { ok: false, reason: `http_${response.status}` };
+      return { ok: false, reason: `http_${response.status}`, durationMs: Date.now() - startedAt };
     }
     const body = await readBoundedText(response, signal);
-    return { ok: true, body };
+    return { ok: true, body, durationMs: Date.now() - startedAt };
   } catch (err) {
-    if (signal.aborted) return { ok: false, reason: 'timeout' };
-    if (err instanceof RangeError) return { ok: false, reason: 'oversized' };
-    return { ok: false, reason: 'network' };
+    const durationMs = Date.now() - startedAt;
+    if (signal.aborted) return { ok: false, reason: 'timeout', durationMs };
+    if (err instanceof RangeError) return { ok: false, reason: 'oversized', durationMs };
+    return { ok: false, reason: 'network', durationMs };
   }
 }
 

@@ -440,6 +440,50 @@ describe('bounded engineering Faro exporter', () => {
     expect(call[1]).toMatchObject({ target: 'background', outcome: 'complete' });
   });
 
+  it('preserves bounded payment funnel dimensions while stripping order_id and user_id PII', async () => {
+    const fake = fakeSdk();
+    const exporter = createEngineeringExporter(async () => fake.sdk);
+    exporter.measurement('payment.stage', 1420, {
+      payment_type: 'alipay',
+      product_type: 'vip',
+      stage: 'order_create',
+      outcome: 'succeeded',
+      order_id: 'EP_SECRET_ORDER',
+      user_id: 'SECRET_USER',
+    });
+    exporter.event('payment.e2e', {
+      payment_type: 'wxpay',
+      product_type: 'credits',
+      stage: 'e2e_to_paid',
+      outcome: 'succeeded',
+      order_id: 'EP_SECRET_ORDER',
+    });
+    await exporter.initialize();
+    expect(fake.measurement).toHaveBeenCalledWith(
+      { type: 'st_payment_stage', values: { duration_ms: 1420 } },
+      expect.objectContaining({
+        context: expect.objectContaining({
+          payment_type: 'alipay',
+          product_type: 'vip',
+          stage: 'order_create',
+          outcome: 'succeeded',
+          surface: 'telegram',
+          os: 'android',
+        }),
+      })
+    );
+    const e2eCall = fake.event.mock.calls.find(([name]) => name === 'st_payment_e2e')!;
+    expect(e2eCall[1]).toMatchObject({
+      payment_type: 'wxpay',
+      product_type: 'credits',
+      stage: 'e2e_to_paid',
+      outcome: 'succeeded',
+    });
+    expect(JSON.stringify([fake.measurement.mock.calls, fake.event.mock.calls])).not.toMatch(
+      /EP_SECRET_ORDER|SECRET_USER/
+    );
+  });
+
   it('keeps arbitrary dimensions and numeric fields out of ordinary signals', async () => {
     const fake = fakeSdk();
     const exporter = createEngineeringExporter(async () => fake.sdk);

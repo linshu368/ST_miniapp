@@ -1,0 +1,162 @@
+{
+  "id": "payment-alipay-latency-fix",
+  "name": "payment-alipay-latency-fix",
+  "title": "支付宝支付跳转与回跳卡顿修复及三端适配",
+  "description": "针对近 7 天支付宝 Telegram 端高过期率与较长完成耗时，修复桥接解包短超时与静默降级、优化中转页 form 降级体验、将 Telegram/Web/Android 三端回跳查单改为有界非阻塞并补齐三端 return 操作事件，确保三端适配零回归。",
+  "status": "in_progress",
+  "dev_type": "backend",
+  "scope": "backend,payment",
+  "package": "backend",
+  "priority": "P1",
+  "creator": "cline",
+  "assignee": "cline",
+  "createdAt": "2026-12-21",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/backend/src/infrastructure/payment/payment-checkout-bridge.ts",
+    "packages/backend/src/infrastructure/payment/payment-checkout-bridge-http.ts",
+    "packages/backend/src/routes/payment.ts",
+    "packages/backend/src/routes/payment-bridge-page.ts",
+    "packages/backend/src/routes/payment-bridge-scripts.ts",
+    "packages/backend/src/routes/payment-callbacks.ts",
+    "packages/backend/src/routes/payment-return-page.ts"
+  ],
+  "notes": "与 12-21-payment-funnel-observability 配套拆分。生产 7 天基线（2026-12-14 ~ 12-21）：支付宝 gateway_create P50 848ms / P95 2305ms，Telegram 支付宝 VIP 完成率 28.1%（P50 40.0s）vs 微信 46.7%（P50 23.9s）。",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "仅优化既有 payment 桥接解包、中转页与回跳路由的超时与非阻塞策略，不新增业务模块、数据库结构或对外 API 契约。"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/profile/recharge"],
+      "apis": [
+        "/api/payment/orders",
+        "/api/payment/bridge",
+        "/api/payment/return",
+        "/api/payment/return/web",
+        "/api/payment/return/android"
+      ],
+      "android": {
+        "page_p95_baseline_ms": 506,
+        "page_p95_target_ms": 506
+      },
+      "ios": {
+        "page_p95_baseline_ms": 1296,
+        "page_p95_target_ms": 1296
+      },
+      "api": {
+        "p95_baseline_ms": 5022,
+        "p95_target_ms": 4000
+      },
+      "measurement": {
+        "source": "Grafana Cloud Loki (grafanacloud-logs, st-miniapp): st_page_navigation (/profile/recharge, ready) 与 st_api_total (api_route=payment, POST)；Postgres analytics.payment_order_ops (alipay/wxpay 建单与完成时长)",
+        "window": "2026-12-14 21:00 - 2026-12-21 21:00 CST (7d)；发布后观测 48h 同口径对比",
+        "post_release_check": "核对 /api/payment/bridge 与三端 /api/payment/return* 响应 P95（回跳页 <=1500ms）、alipay wapRedirectResolved 命中率提升、/profile/recharge P95 无劣化，以及支付宝完成率与完成耗时改善。"
+      },
+      "notes": "7d 生产实测基线：/profile/recharge ready P95 Android=506ms、iOS=1296ms、Desktop=31ms；POST /api/payment/orders st_api_total P95 Android=5022ms、iOS=8164ms。/api/payment/bridge 与 /api/payment/return* 尚无线上 P95 样本，不补零或推测，由配套任务 12-21-payment-funnel-observability 补齐。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "PaymentCheckoutBridge 支付宝/微信解包分步耗时与 WAP 预解析降级日志",
+        "GET /api/payment/bridge 缓存命中与服务耗时日志",
+        "GET /api/payment/return、/api/payment/return/web、/api/payment/return/android 有界对账超时降级与三端 return 操作事件"
+      ],
+      "integration_points": [
+        "复用 routes/payment.ts 与 routes/payment-callbacks.ts 的 requestLogger(request.log, 'payment')",
+        "复用 features/payment/usecases/PaymentOperationEvents.ts 的 recordPaymentOperationEvent"
+      ],
+      "events": [
+        {
+          "event": "payment.bridge.wrapped",
+          "operation": "payment.bridge",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": [
+            "orderId",
+            "paymentType",
+            "bridgeKind",
+            "targetHost",
+            "wapRedirectResolved",
+            "wapRedirectReason",
+            "kyrenFetchMs",
+            "alipayRedirectMs",
+            "durationMs"
+          ]
+        },
+        {
+          "event": "payment.bridge.served",
+          "operation": "payment.bridge",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "degraded", "rejected"],
+          "fields": [
+            "orderId",
+            "paymentType",
+            "returnSurface",
+            "bridgeStatus",
+            "cacheHit",
+            "durationMs"
+          ]
+        },
+        {
+          "event": "payment.return.reconcile_budget_exceeded",
+          "operation": "payment.return",
+          "levels": ["warn"],
+          "outcomes": ["timed_out", "degraded"],
+          "fields": ["orderId", "returnSurface", "budgetMs", "durationMs"]
+        }
+      ],
+      "failure_paths": [
+        "resolveAlipayWapRedirect 超时/非 3xx/非法域/网络异常时记 wapRedirectResolved=false + 具体 reason，安全降级为 form 提交不抛 500",
+        "上游 Kyren HTML 拉取超过 5s 或失败时走 payment.bridge.fallback 并 302 回退原始链接",
+        "回跳查单超过 1.2s–1.5s 预算时记 payment.return.reconcile_budget_exceeded 并立即吐出回跳页，后台对账错误捕获记 { err } 不产生未处理异常"
+      ],
+      "correlation": "复用 Fastify request_id / trace_id 与 orderId（经既有安全投影）；跨节点 Grafana OTLP 串联由配套任务 12-21-payment-funnel-observability 承接。",
+      "redaction": "严禁记录完整 bridge token、原始 payUrl 查询参数、支付表单 sign、用户 initData 或密钥；原始错误统一通过 { err } 安全投影。",
+      "alerting": "沿用既有支付告警规则（alert-rules.json 默认关闭配置不变），不新增重复告警。",
+      "verification": [
+        "运行 pnpm --filter @miniapp/backend typecheck、pnpm lint:backend-logging、pnpm lint:complexity",
+        "运行 payment-checkout-bridge.test.ts、payment-bridge-scripts.test.ts、payment.test.ts 覆盖超时/降级/三端回跳与日志字段断言"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled",
+        "android": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": [
+        "/api/payment/bridge",
+        "/api/payment/return",
+        "/api/payment/return/web",
+        "/api/payment/return/android"
+      ],
+      "affected_features": ["payment.checkout_bridge", "payment.return_handoff"],
+      "identity_constraints": "覆盖 Telegram / Web / Android 三端已登录支付用户，保持各端原有登录与回跳协议约束（TG 走 tg:// + iOS 手势兜底，Web 走同源订单页，Android 走 mijing:// + Chrome intent:// 兜底）。",
+      "notes": "已于 2026-12-21 与用户确认：卡顿修复覆盖三端（shared_all），须严格做好三端适配无回归。"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "已于 2026-12-21 与用户明确确认：不补充或修改 AI玩法助手手册。"
+    }
+  }
+}

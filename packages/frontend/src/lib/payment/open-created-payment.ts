@@ -21,11 +21,17 @@ export function openCreatedPayment(input: {
   router: PaymentRouter;
   result: CreatePaymentOrderData;
   returnTo: string | null;
+  clickedAt?: number;
 }): void {
+  const orderCreatedAt = Date.parse(input.result.order.created_at);
   const openFailureKind = persistPaymentOpen({
     orderId: input.result.order.id,
     payUrl: input.result.pay_url,
     returnTo: input.returnTo,
+    clickedAt: input.clickedAt,
+    orderCreatedAt: Number.isFinite(orderCreatedAt) ? orderCreatedAt : Date.now(),
+    paymentType: input.result.order.payment_type,
+    productType: input.result.order.product_type ?? 'credits',
   });
   const orderPath = paymentOrderPagePath(input.result.order.id, {
     paymentStarted: true,

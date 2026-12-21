@@ -1,6 +1,7 @@
 'use client';
 
 import { usePageReady } from '@/lib/perf/page-ready';
+import { usePaymentReturnTiming } from '@/lib/perf/payment-timing';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
@@ -85,10 +86,12 @@ export default function PaymentPendingPage() {
     if (order.status !== 'pending') setCanReopenPayment(false);
   }, [order, orderId]);
 
-  usePaymentCompletedEffects({
+  usePaymentReturnTiming({
+    orderId,
     order,
-    queryClient,
+    paymentReturned: search?.get('payment') === 'returned',
   });
+  usePaymentCompletedEffects({ order, queryClient });
 
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {

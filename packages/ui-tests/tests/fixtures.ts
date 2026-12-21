@@ -21,6 +21,22 @@ type PreviewState = {
     actions: { action: string; request_id: string; expected_batch_id?: string | null }[];
     exposures: { batch_id: string; character_id: string; seen_at: string }[];
   };
+  payment_flow: {
+    orders: {
+      id: string;
+      status: string;
+      payment_type: string;
+      product_type: string;
+      polls: number;
+    }[];
+    telemetry: {
+      t: string;
+      stage: string;
+      duration_ms: number;
+      outcome: string;
+      launch_mode?: string;
+    }[];
+  };
 };
 type Preview = {
   scenario: (name: Scenario) => Promise<void>;

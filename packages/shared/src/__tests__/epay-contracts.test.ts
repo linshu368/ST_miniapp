@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EpayNotificationSchema, EpayQueryResponseSchema } from '../api/payment.js';
+import { PaymentClientTelemetryRequestSchema } from '../api/payment-telemetry.js';
 import { sanitizeTelemetry } from '../telemetry/sanitize.js';
 
 describe('epay contracts and telemetry', () => {
@@ -85,5 +86,25 @@ describe('epay contracts and telemetry', () => {
     ])
       expect(text).not.toContain(secret);
     expect(text).toContain('[Filtered]');
+  });
+
+  it('validates bridge client telemetry payloads strictly without arbitrary keys', () => {
+    const valid = {
+      t: 't1_' + 'A'.repeat(40),
+      stage: 'bridge_to_cashier',
+      duration_ms: 480,
+      outcome: 'succeeded',
+      launch_mode: 'wap',
+    };
+    expect(PaymentClientTelemetryRequestSchema.safeParse(valid).success).toBe(true);
+    expect(
+      PaymentClientTelemetryRequestSchema.safeParse({ ...valid, extra_pii: 'bad' }).success
+    ).toBe(false);
+    expect(
+      PaymentClientTelemetryRequestSchema.safeParse({ ...valid, stage: 'order_create' }).success
+    ).toBe(false);
+    expect(
+      PaymentClientTelemetryRequestSchema.safeParse({ ...valid, duration_ms: 9_999_999 }).success
+    ).toBe(false);
   });
 });

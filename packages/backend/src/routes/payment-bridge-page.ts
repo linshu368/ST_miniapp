@@ -23,6 +23,8 @@ export interface BridgeReturnContext {
   alreadyPaid?: boolean;
   /** PC 扫码目标：支付宝优先官方 WAP 链接，否则为本桥接页绝对地址。 */
   scanUrl?: string | null;
+  /** 无状态加密桥接票据，供桥接页向 /api/payment/telemetry 上报阶段计时。 */
+  telemetryToken?: string | null;
 }
 
 export function renderPaymentBridgePage(
@@ -119,6 +121,8 @@ function renderAlipayBridgePage(
     returnSurface: returnCtx.returnSurface ?? 'telegram',
     watchOnDesktop: true,
     hasQr: Boolean(qrSvg),
+    telemetryUrl: returnCtx.telemetryToken ? '/api/payment/telemetry' : null,
+    telemetryToken: returnCtx.telemetryToken ?? null,
   });
 
   // 优先走官方 WAP 收银台（唤起支付宝原生 SafePay 且 Safari 可自动回跳 return_url），
@@ -164,6 +168,8 @@ function renderWechatBridgePage(
     returnSurface: returnCtx.returnSurface ?? 'telegram',
     watchOnDesktop: Boolean(qrSvg),
     hasQr: Boolean(qrSvg),
+    telemetryUrl: returnCtx.telemetryToken ? '/api/payment/telemetry' : null,
+    telemetryToken: returnCtx.telemetryToken ?? null,
   });
   const returnButton = renderReturnButton(returnCtx);
   const qrBlock = qrSvg

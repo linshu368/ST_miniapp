@@ -5,7 +5,7 @@ import { Suspense, useCallback, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AlertCircle, ChevronLeft, ChevronRight } from 'lucide-react';
-import { type CreatePaymentOrderData, type PaymentType, type VipPlan } from '@miniapp/shared';
+import { type PaymentType, type VipPlan } from '@miniapp/shared';
 
 import { VipBenefitArt, VipDailyBenefits } from '@/components/vip/vip-benefit-art';
 import { VipMonthlyPlanSection } from '@/components/vip/vip-monthly-plan-section';
@@ -25,6 +25,7 @@ import { currentClientSurface } from '@/lib/policy/defaults';
 import { useHaptic, useTelegramBackButton } from '@/lib/telegram';
 import { cn } from '@/lib/utils';
 import { feedbackAfterPaint, startAction } from '@/lib/perf/action-tracker';
+import { trackPaymentOrderCreate } from '@/lib/perf/payment-timing';
 import { paymentTypeLabel } from '@/lib/utils/payment';
 import {
   formatDiscountLabel,
@@ -100,11 +101,6 @@ function VipPageContent() {
     renewal,
   });
 
-  const openPrepared = useCallback(
-    (result: CreatePaymentOrderData) => openCreatedPayment({ router, result, returnTo }),
-    [returnTo, router]
-  );
-
   const handleSubmit = useCallback(async () => {
     if (
       !selection ||
@@ -125,13 +121,18 @@ function VipPageContent() {
     // 反馈 = 按钮进入「处理中」状态被绘制出来；下单接口耗时由请求指标覆盖。
     const submitAction = startAction('vip_create_order');
     try {
-      const creating = createOrder.mutateAsync({
-        plan_id: selection.id,
-        payment_type: paymentType,
-      });
-      feedbackAfterPaint(submitAction);
-      const result = await creating;
-      openPrepared(result);
+      const { result, clickedAt } = await trackPaymentOrderCreate(
+        { paymentType, productType: 'vip' },
+        () => {
+          const creating = createOrder.mutateAsync({
+            plan_id: selection.id,
+            payment_type: paymentType,
+          });
+          feedbackAfterPaint(submitAction);
+          return creating;
+        }
+      );
+      openCreatedPayment({ router, result, returnTo, clickedAt });
     } catch (error) {
       notification('error');
       if (error instanceof ApiClientError && error.code === 'PAYMENT_CHANNEL_DISABLED') {
@@ -149,7 +150,8 @@ function VipPageContent() {
     createOrder,
     impact,
     paymentType,
-    openPrepared,
+    router,
+    returnTo,
     notification,
   ]);
 

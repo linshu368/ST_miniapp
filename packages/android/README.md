@@ -42,7 +42,10 @@ pnpm --filter @miniapp/android typecheck
    - 可选观测 **Variables**（同属 `android-release` Environment 或仓库 Variables，填上即自动开启 Android 前端上报，并附带 `surface=android` / `os=android`）：
      - `NEXT_PUBLIC_SENTRY_DSN`（填上时 workflow 自动补 `NEXT_PUBLIC_SENTRY_ENVIRONMENT=production`）
      - `NEXT_PUBLIC_GRAFANA_COLLECTOR_URL`（填上时 workflow 自动补 `NEXT_PUBLIC_GRAFANA_ENABLED=true`、`NEXT_PUBLIC_GRAFANA_ENVIRONMENT=production` 与 `NEXT_PUBLIC_GRAFANA_RELEASE=<bundle_version>`）
-3. **打正式 Release APK**：手动触发 `android-apk-build.yml`（或推 `android-v*` tag），自动签名、`apksigner` 验签并上传至 `https://dl.themijing.com/android/apk/prod/mijing-<ver>.apk`。
+3. **打正式 Release APK**：手动触发 `android-apk-build.yml`（或推 `android-v*` tag），自动签名、`apksigner` 验签并同时上传两份至 R2：
+   - 带版本号不可变包：`https://dl.themijing.com/android/apk/prod/mijing-<ver>.apk`（`public, max-age=31536000, immutable`，供 `android_client_update_config.shell.urls` 校验与归档使用）；
+   - 固定最新版下载入口：`https://dl.themijing.com/android/apk/prod/mijing-latest.apk`（`public, max-age=300` + `Content-Disposition: attachment; filename="mijing-<ver>.apk"`，供大厅/「我的」页下载入口直连）。
+   - 若新包异常需回退最新版入口：在 Cloudflare R2 控制台（`mijing-android-dist`）将旧版 `mijing-<旧版本>.apk` 覆盖上传至 `android/apk/prod/mijing-latest.apk`，并同步恢复 `Content-Type: application/vnd.android.package-archive`、`Cache-Control: public, max-age=300` 与 `Content-Disposition: attachment; filename="mijing-<旧版本>.apk"`（必要时在 Cloudflare Purge 该单 URL，5 分钟内生效）。
 4. **三端自动热更新（合并 `main` 自动生效）**：当 `packages/frontend/**`、`packages/shared/**` 或 `packages/reply-renderer/**` 合入 `main` 时，`android-ota-publish.yml` 自动与 Telegram / Web（Vercel）同步构建并上传 OTA zip 至 R2，再通过 `POST /api/internal/client-update/android/ota` 原子更新 `android_client_update_config.ota`（保留既有 `shell` 与人工紧急关闭状态，客户端下次冷启静默生效并受 10s 自动回滚保护）。也可随时手动触发 `workflow_dispatch` 或用 `pnpm admin` 一键回滚/停更。
 
 ## 发布前 Railway 生产环境变量

@@ -1,0 +1,153 @@
+{
+  "id": "payment-funnel-observability",
+  "name": "payment-funnel-observability",
+  "title": "支付全链路分段与端到端埋点及 Grafana 看板",
+  "description": "面向 Telegram / Web / Android 三端与支付宝/微信双渠道，通过 Grafana（OTLP Prometheus + Loki + Faro）和 Sentry 对支付全链路 5 个核心节点（页面下单、跳中转页拉起收银台、回到中转页、回到系统页面、端到端总耗时）做独立与端到端埋点计时，并在 Grafana 支付专项文件夹创建配套多维度分析看板。",
+  "status": "in_progress",
+  "dev_type": "fullstack",
+  "scope": "shared,backend,frontend,grafana",
+  "package": "backend",
+  "priority": "P1",
+  "creator": "cline",
+  "assignee": "cline",
+  "createdAt": "2026-12-21",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/src/api/payment-telemetry.ts",
+    "packages/shared/src/api/payment.ts",
+    "packages/backend/src/infrastructure/payment/payment-checkout-bridge-token.ts",
+    "packages/backend/src/lib/engineering-observability.ts",
+    "packages/backend/src/lib/payment-telemetry.ts",
+    "packages/backend/src/routes/payment.ts",
+    "packages/backend/src/routes/payment-bridge-page.ts",
+    "packages/backend/src/routes/payment-bridge-scripts.ts",
+    "packages/backend/src/routes/payment-callbacks.ts",
+    "packages/backend/src/features/payment/usecases/PaymentSettlement.ts",
+    "packages/frontend/src/lib/perf/grafana-schema.ts",
+    "packages/frontend/src/lib/perf/payment-timing.ts",
+    "packages/frontend/src/lib/payment/open-storage.ts",
+    "packages/frontend/src/app/(main)/profile/recharge/page.tsx",
+    "packages/frontend/src/app/(main)/vip/page.tsx",
+    "packages/frontend/src/app/(main)/profile/recharge/[orderId]/page.tsx"
+  ],
+  "notes": "与 12-21-payment-alipay-latency-fix 配套拆分。中转页/回跳页零外部 SDK 依赖，统一通过验签加密票据的 POST /api/payment/telemetry（sendBeacon）上报；看板落位 Grafana Cloud 支付专项（fv75k2），支持按 payment_type、surface、os、product_type 多维下钻。",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "仅在既有 payment 业务路由、engineering-observability OTLP exporter 与 frontend perf 遥测模块扩展支付链路埋点及新增轻量同域遥测端点，不改变业务模块划分或数据库结构。"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/profile/recharge", "/profile/recharge/:id", "/vip"],
+      "apis": ["/api/payment/orders", "/api/payment/telemetry"],
+      "android": {
+        "page_p95_baseline_ms": 506,
+        "page_p95_target_ms": 506
+      },
+      "ios": {
+        "page_p95_baseline_ms": 1296,
+        "page_p95_target_ms": 1296
+      },
+      "api": {
+        "p95_baseline_ms": 5022,
+        "p95_target_ms": 5022
+      },
+      "measurement": {
+        "source": "Grafana Cloud Loki (st-miniapp Faro) + Prometheus (st_payment_stage_duration)；基线同 2026-12-14 ~ 12-21 7d 窗口",
+        "window": "2026-12-14 21:00 - 2026-12-21 21:00 CST (7d)；发布后观测 48h 确认埋点开销零劣化并建立全链路分段 P95 基线",
+        "post_release_check": "确认新增 sendBeacon/Faro/Sentry 埋点不导致 /profile/recharge（Android<=506ms, iOS<=1296ms）与 POST /api/payment/orders P95 劣化，POST /api/payment/telemetry P95 <=50ms，并在 st-payment-funnel-latency 看板采集到完整 5 节点分段基线。"
+      },
+      "notes": "本任务为纯可观测性建设，性能目标为对既有页面与下单接口零劣化（保持既有 7d 基线），同时首次建立中转页/拉起收银台/回跳/系统页确认/E2E 的分渠道与分三端 P95 基线。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "POST /api/payment/telemetry 轻量验签遥测端点（接收中转页与回跳页 sendBeacon 上报）",
+        "Backend 支付 5 节点与 E2E 计时接入 Grafana OTLP（Prometheus + Loki）及 Sentry Metrics/Logs",
+        "Frontend /profile/recharge、/vip、/profile/recharge/:id 接入 Faro 与 Sentry Metrics 支付分段计时"
+      ],
+      "integration_points": [
+        "后端复用 packages/backend/src/lib/engineering-observability.ts（OTLP meter/logger）与 platform/observability/sentry.ts",
+        "后端路由 HTTP 终态复用 platform/observability/http.ts，业务日志复用 requestLogger(request.log, 'payment')",
+        "前端复用 packages/frontend/src/lib/perf/grafana.ts（Faro）与 @sentry/nextjs Sentry.metrics"
+      ],
+      "events": [
+        {
+          "event": "payment.stage",
+          "operation": "payment.funnel",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "failed", "timed_out", "degraded", "skipped"],
+          "fields": [
+            "payment_type",
+            "surface",
+            "os",
+            "product_type",
+            "stage",
+            "launch_mode",
+            "duration_ms",
+            "order_key",
+            "cache_hit",
+            "reason"
+          ]
+        },
+        {
+          "event": "payment.bridge.degrade",
+          "operation": "payment.bridge",
+          "levels": ["warn"],
+          "outcomes": ["degraded", "timed_out", "failed"],
+          "fields": ["payment_type", "surface", "os", "reason", "duration_ms", "order_key"]
+        }
+      ],
+      "failure_paths": [
+        "POST /api/payment/telemetry 收到伪造/过期 BridgeTicket 时返回 410，非法枚举返回 400，同订单同阶段重复上报幂等忽略返回 204",
+        "Grafana OTLP 导出超时（2s）/队列满（256）或 Sentry SDK 异常时静默丢弃遥测，绝不阻塞下单、桥接、回跳或入账主链路",
+        "客户端 sendBeacon 被拦截或页面提前关闭时静默失败，后端仍通过 BridgeTicket 与服务端阶段保底产出 create_to_bridge / return_page / e2e_to_paid"
+      ],
+      "correlation": "跨端跨浏览器以脱敏 order_key=sha256(orderId).slice(0,16) 在 Loki structured metadata 与 Sentry context 串联单笔订单的 ①~⑤ 完整轨迹；HTTP 请求沿用既有 request_id / trace_id。",
+      "redaction": "Prometheus 与 Faro 标签仅允许低基数枚举（payment_type/surface/os/product_type/stage/outcome/launch_mode），严禁写入 order_id 原文、user_id、tg_id、email、BridgeTicket 原文、payUrl、sign 或原始 User-Agent。",
+      "alerting": "沿用既有支付告警规则默认关闭策略；后续在 Grafana st-payment-funnel-latency 看板稳定采集 7 天基线后再评估配置降级率/卡顿率阈值告警。",
+      "verification": [
+        "运行 pnpm --filter @miniapp/shared test、pnpm -r typecheck、pnpm lint:backend-logging、pnpm lint:complexity",
+        "运行 payment.test.ts、payment-bridge-scripts.test.ts、grafana.test.ts 验证枚举白名单、脱敏、防刷去重与异常隔离"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled",
+        "android": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": [
+        "/profile/recharge",
+        "/profile/recharge/:id",
+        "/vip",
+        "/api/payment/telemetry"
+      ],
+      "affected_features": ["payment.funnel_telemetry", "payment.grafana_dashboard"],
+      "identity_constraints": "覆盖 Telegram / Web / Android 三端全部支付路径，并在所有前后端指标与 Grafana 看板中以 surface=telegram|web|android 显式区分统计；/api/payment/telemetry 仅依赖签名的 BridgeTicket，不读取或改变用户登录态。",
+      "notes": "已于 2026-12-21 与用户确认：全链路埋点与配套 Grafana 看板需覆盖并显式区分 telegram / web / android 三端（shared_all）。"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "已于 2026-12-21 与用户明确确认：不补充或修改 AI玩法助手手册。"
+    }
+  }
+}

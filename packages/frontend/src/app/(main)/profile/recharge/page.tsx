@@ -4,7 +4,7 @@ import { Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AlertCircle, ChevronLeft, ChevronRight, Gem, Receipt, Check } from 'lucide-react';
-import { RECHARGE_PAGE_DISPLAY, type CreatePaymentOrderData } from '@miniapp/shared';
+import { RECHARGE_PAGE_DISPLAY } from '@miniapp/shared';
 
 import { AlipayIcon, WeChatPayIcon } from '@/components/icons';
 import { VipEntryCard } from '@/components/vip/vip-entry-card';
@@ -36,6 +36,7 @@ import {
 } from '@/lib/utils/payment';
 import { feedbackAfterPaint, startAction } from '@/lib/perf/action-tracker';
 import { usePageReady } from '@/lib/perf/page-ready';
+import { trackPaymentOrderCreate } from '@/lib/perf/payment-timing';
 import { useHaptic, useTelegramBackButton } from '@/lib/telegram';
 import { currentClientSurface } from '@/lib/policy/defaults';
 import {
@@ -130,11 +131,6 @@ function RechargePageContent() {
     router.push(`/vip?${new URLSearchParams({ returnTo: rechargeReturn })}`);
   };
 
-  const launchPayment = useCallback(
-    (result: CreatePaymentOrderData) => openCreatedPayment({ router, result, returnTo }),
-    [returnTo, router]
-  );
-
   const handleSubmit = useCallback(async () => {
     if (
       !selection ||
@@ -148,16 +144,20 @@ function RechargePageContent() {
     submitLock.current = true;
     impact('light');
     setCheckoutError(null);
-    // 反馈 = 按钮进入「处理中」状态被绘制出来；下单接口本身的耗时由请求指标覆盖。
     const submitAction = startAction('recharge_create_order');
     try {
-      const creating = createOrder.mutateAsync({
-        plan_id: selection.id,
-        payment_type: paymentType,
-      });
-      feedbackAfterPaint(submitAction);
-      const result = await creating;
-      launchPayment(result);
+      const { result, clickedAt } = await trackPaymentOrderCreate(
+        { paymentType, productType: 'credits' },
+        () => {
+          const creating = createOrder.mutateAsync({
+            plan_id: selection.id,
+            payment_type: paymentType,
+          });
+          feedbackAfterPaint(submitAction);
+          return creating;
+        }
+      );
+      openCreatedPayment({ router, result, returnTo, clickedAt });
     } catch (error) {
       notification('error');
       if (
@@ -181,7 +181,8 @@ function RechargePageContent() {
     createOrder,
     impact,
     paymentType,
-    launchPayment,
+    router,
+    returnTo,
     notification,
     isError,
     refetch,
