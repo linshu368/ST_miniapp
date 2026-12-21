@@ -83,8 +83,8 @@ describe('resolveBillingPlan', () => {
       log: fakeLogger(),
     });
     expect(plan.snapshot).toMatchObject({
-      payable_credits: 30,
-      discount_rate: 0.6,
+      payable_credits: 50,
+      discount_rate: null,
       vip_active: false,
       requires_vip: false,
       creator_reward: {
@@ -94,6 +94,20 @@ describe('resolveBillingPlan', () => {
         wallet: 'bonus',
         policy_version: 1,
       },
+    });
+    const standardPlan = resolveBillingPlan({
+      chargeId: 'creator-standard-charge',
+      billing: { ...PAID_MODEL, modelTier: 'standard' },
+      pricing: PRICING,
+      entitlement: INACTIVE,
+      creator,
+      log: fakeLogger(),
+    });
+    expect(standardPlan.snapshot).toMatchObject({
+      payable_credits: 18,
+      discount_rate: 0.6,
+      vip_active: false,
+      requires_vip: false,
     });
     const other = resolveBillingPlan({
       chargeId: 'other-charge',
