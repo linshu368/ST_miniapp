@@ -8,6 +8,8 @@ import {
 } from './creator-polish-prompts.js';
 import type { PolishModels } from './creator-polish-outcome.js';
 import { openRouterReasoning } from '../generation-body.js';
+import { alwaysRevealsReasoning } from '../reasoning-display.js';
+import { getProviderPreferencesForModel } from '../../../platform/provider-routing.js';
 import { recordPolishCalls } from '../costs/polish-call-ledger.js';
 import { resolveCreatorPresets } from '../../creator/preset-catalog.js';
 import { readChatRecoveryConfig } from '../chat-recovery-config.js';
@@ -33,32 +35,43 @@ export function polishErrorMessage(error: unknown): string {
   return '本次润色未完整完成，已有内容仍可采用。原稿已保留。';
 }
 
-function polishLeg(
+async function polishLeg(
   role: PolishRole,
   models: PolishModels,
   body: Record<string, unknown>
-): PolishLeg | null {
+): Promise<PolishLeg | null> {
   const { provider, model } = models[role];
   const upstream = resolveProviderUpstream(provider, model);
   if (!upstream.apiKey) return null;
   // 两路都关思考：润色不靠思考，关掉少等首字；exclude 不让思考回传，showThinking 只剩标题行。
-  // gemini-4 不许关（enabled:false 会 400），同一函数会改发 effort:minimal（实测思考 token 为 0）
-  const reasoning = openRouterReasoning({ provider, providerModelId: model }, false);
+  // gemini-4 不许关（enabled:false 会 400），同一函数会改发强度；hydrogen 发 low 且回传思考。
+  const target = { provider, providerModelId: model };
+  const reasoning = openRouterReasoning(target, false);
+  // hydrogen 照付费旗舰档的方式调：思考先到就不急着起兜底，上游走运营配置的路由（AI Studio 优先）。
+  // 其他模型不带路由，与换模型前一致；路由读不到时返回 null，走 OpenRouter 默认路由，不影响润色。
+  const thinkingHoldsFallback = alwaysRevealsReasoning(target);
+  const routing = thinkingHoldsFallback ? await getProviderPreferencesForModel(model) : null;
   return {
     role,
     model,
+    thinkingHoldsFallback,
     open: (signal) =>
       forwardToUpstream({
         ...upstream,
         method: 'POST',
         signal,
-        body: JSON.stringify({ ...body, reasoning, model }),
+        body: JSON.stringify({
+          ...body,
+          reasoning,
+          model,
+          ...(routing ? { provider: routing } : {}),
+        }),
       }),
   };
 }
 
 /**
- * 润色走 generation 既有上游出口，不是收费聊天轮次。首发出字前失败（8 秒没出正文、报错、拒答）
+ * 润色走 generation 既有上游出口，不是收费聊天轮次。首发出字前失败（没按时出正文、报错、拒答）
  * 或出字后断流，由兜底模型补上，规则见 creator-polish-race.ts。
  * 结束后每一路调用记进成本台账（不等待，见 polish-call-ledger.ts）。
  */
@@ -94,8 +107,10 @@ export async function streamCreatorPolish(
     ],
     ...(input.target === 'opening' ? { max_tokens: 8192 } : {}),
   };
-  const primary = polishLeg('primary', models, body);
-  const fallback = polishLeg('fallback', models, body);
+  const [primary, fallback] = await Promise.all([
+    polishLeg('primary', models, body),
+    polishLeg('fallback', models, body),
+  ]);
   if (!primary || !fallback) throw new CreatorPolishError(503);
   const recovery = await readChatRecoveryConfig();
   const result = await runPolishRace({

@@ -4,6 +4,7 @@
  *
  * - 「出字」= 正文攒够拒答检查的字数且没命中词池（或流正常结束）。攒字期间不推给前端，拒答不会被用户看到。
  * - 首发 8 秒内没出字就启动兜底，首发不取消、两路谁先出字用谁；首发出字前报错、被拒单、拒答，立刻兜底。
+ *   关不掉思考的首发（thinkingHoldsFallback）例外：8 秒内开始思考就先不起兜底，正文最迟等到 23 秒。
  * - 首发出字后卡顿、报错、断开：通知前端清空，兜底从头重写。兜底自己出问题不再兜底，按未完成处理。
  */
 import { createRefusalDetector, runStreamPass, type RefusalRule } from '../stream-pass.js';
@@ -12,7 +13,7 @@ import type { StreamEnd } from '../costs/call-ledger.js';
 /**
  * 首发多久没出正文就启动兜底。12-10 首发换 Surplus glm-5.3 时从 23 秒收到 8 秒（当时出字 P90 约 6.2 秒）；
  * 12-15 首发换 OpenRouter Grok 4.20（关思考），本机真实提示词 24 次出字 P50 1.3–2.0 秒、最慢 2.8 秒，时限没动。
- * 思考不算出字：它只单独展示给用户看（见 onThinking），不撤时限。
+ * 思考不算出字：它只单独展示给用户看（见 onThinking），不撤时限；thinkingHoldsFallback 的首发除外。
  */
 export const POLISH_PRIMARY_FIRST_TOKEN_MS = 8_000;
 /** 兜底从启动起多久没出字就放弃；首发的出字总时限 = 8 + 15 秒 */
@@ -39,6 +40,12 @@ export type PolishAttemptEnd = StreamEnd | 'http_error' | 'transport_error' | 'r
 export interface PolishLeg {
   role: PolishRole;
   model: string;
+  /**
+   * 首发关不掉思考时为 true：8 秒内收到思考就撤掉「启动兜底」的计时，正文改由出字总时限（8 + 15 秒）管。
+   * hydrogen 12-21 用真实背景提示词实测 24 次：思考首包最慢 7.1 秒，正文首字 P50 10 秒、最慢 15.1 秒，
+   * 只看正文的话约七成会被兜底抢走。
+   */
+  thinkingHoldsFallback?: boolean;
   open(signal: AbortSignal): Promise<Response>;
 }
 
@@ -237,8 +244,16 @@ async function raceFirstToken(
   let fallback: Attempt | null = null;
   let resolveWinner!: (value: Attempt | null) => void;
   const decided = new Promise<Attempt | null>((resolve) => (resolveWinner = resolve));
+  const threshold = setTimeout(
+    () => startFallback('first_token_timeout'),
+    POLISH_PRIMARY_FIRST_TOKEN_MS
+  );
   const race: RaceContext = {
     ...ctx,
+    onThinking: (attempt, text) => {
+      if (attempt.leg.thinkingHoldsFallback && text.trim()) clearTimeout(threshold);
+      ctx.onThinking(attempt, text);
+    },
     onClaim: (attempt) => {
       if (winner) return false;
       winner = attempt;
@@ -270,10 +285,6 @@ async function raceFirstToken(
     race
   );
   state.attempts.push(primary);
-  const threshold = setTimeout(
-    () => startFallback('first_token_timeout'),
-    POLISH_PRIMARY_FIRST_TOKEN_MS
-  );
   void primary.done.then(settleIfAllFailed);
   try {
     return await decided;

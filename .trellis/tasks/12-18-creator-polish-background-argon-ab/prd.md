@@ -36,3 +36,16 @@
 ## Notes
 
 - 已有数据（12-17 本机）：argon 背景 13/16 完整，写完 P50 112s、最长 151s；单次成本约 grok 的 4 倍。
+
+## 变更（2026-12-21，用户定）
+
+结束 argon 实验，1:1 分桶保留，对照模型换成 OpenRouter `google/gemini-4-hydrogen`，按付费旗舰档的方式调用：
+
+- 思考关不掉：传 `effort: low` 并回传思考（与旗舰档同一处判断 `alwaysRevealsReasoning`）。
+- 只对 hydrogen 首发：8 秒内开始思考就先不起兜底，正文最迟等 23 秒；8 秒内连思考都没有，照旧起兜底。grok 桶不变。
+- 上游路由用运营配置 `llm_provider_routing_config` 里 hydrogen 那条（AI Studio 优先，Vertex 兜底），读不到就走默认路由。grok 与 deepseek 不带路由，和之前一致。
+- 开场白、状态栏、兜底模型、旗舰档目录不动。
+
+依据（12-21 本机，8 张成年草稿 × 线上背景提示词，24 次）：24/24 写完；思考首包最慢 7.1 秒；正文首字 P50 10.0 秒、最慢 15.1 秒，8 秒内出正文的只有 7 次；每次约 $0.044（grok $0.018）。没覆盖：之前在其他平台被内容拦截的卡。
+
+验收：hydrogen 首发没有 400；两桶约 1:1；能按 model / bucket 分开看 P0、P1 指标与每次成本。回滚：`BACKGROUND_HYDROGEN_SHARE` 改 0。
