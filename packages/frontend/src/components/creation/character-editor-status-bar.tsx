@@ -1,9 +1,9 @@
 'use client';
 
 /**
- * 建卡页"状态栏"栏目（必填）：写下想要什么样的状态栏（选填）让 AI 生成，不写就按角色资料生成 /
- * 从示例开始 / 从空白开始；生成后在预览卡上点着改，可"换一套"、说说想怎么改让 AI 改、AI 补全说明，
- * 任何一次替换都能"恢复上一版"。
+ * 建卡页"状态栏"栏目（选填，不做就是这张卡没有状态栏）：写下想要什么样的状态栏（选填）让 AI 生成，
+ * 不写就按角色资料生成 / 从示例开始 / 从空白开始；生成后在预览卡上点着改，可"换一套"、"不用状态栏"、
+ * 说说想怎么改让 AI 改、AI 补全说明，任何一次替换或去掉都能"恢复上一版"。
  * 预览就是玩家在聊天页右侧状态面板里看到的样子；每 3 轮自动更新。
  */
 import { useState, type ReactNode } from 'react';
@@ -232,9 +232,6 @@ function SectionHeader({ current }: { current: StatusBarTemplate | undefined }) 
       <div className="flex min-h-8 items-center justify-between gap-2">
         <h2 id="creator-status-bar-label" className="text-sm font-medium text-foreground">
           状态栏
-          <span className="ml-1 text-destructive" aria-hidden>
-            *
-          </span>
         </h2>
         {current ? (
           <span className="text-[11px] tabular-nums text-muted-foreground">
@@ -257,6 +254,7 @@ function EditingPanel({
   editPending,
   describe,
   onSwap,
+  onRemove,
   onChange,
   onAiEdit,
 }: {
@@ -265,6 +263,7 @@ function EditingPanel({
   editPending: boolean;
   describe: (item: StatusBarItem) => Promise<string>;
   onSwap: () => void;
+  onRemove: () => void;
   onChange: (next: StatusBarTemplate) => void;
   onAiEdit: (instruction: string) => Promise<boolean>;
 }) {
@@ -272,9 +271,14 @@ function EditingPanel({
     <div className="mt-2.5 grid gap-2.5">
       <div className="flex items-center justify-between text-[12px] text-muted-foreground">
         玩家看到的样子 · 点任意一项修改
-        <button type="button" className="min-h-9 text-primary" disabled={busy} onClick={onSwap}>
-          换一套
-        </button>
+        <span className="flex shrink-0 gap-3">
+          <button type="button" className="min-h-9 text-primary" disabled={busy} onClick={onSwap}>
+            换一套
+          </button>
+          <button type="button" className="min-h-9 text-primary" disabled={busy} onClick={onRemove}>
+            不用状态栏
+          </button>
+        </span>
       </div>
       <StatusBarEditor
         template={template}
@@ -299,7 +303,7 @@ function useReplaceHistory(
   const [choosing, setChoosing] = useState(false);
   const [history, setHistory] = useState<StatusBarTemplate[]>([]);
   const [feedback, setFeedback] = useState('');
-  const replace = (next: StatusBarTemplate, message: string) => {
+  const replace = (next: StatusBarTemplate | undefined, message: string) => {
     if (current) setHistory((list) => [...list.slice(-9), current]);
     onChange(next);
     setChoosing(false);
@@ -392,6 +396,7 @@ export function CharacterStatusBarSection({
             editPending={ai.edit.isPending}
             describe={describe}
             onSwap={() => setChoosing(true)}
+            onRemove={() => replace(undefined, '已去掉状态栏')}
             onChange={(next) => {
               onChange(next);
               setFeedback('');
@@ -428,7 +433,7 @@ export function CharacterStatusBarSection({
   );
 }
 
-/** 建卡页里的接线：放在"预设"之后、"标签"之前，必填。 */
+/** 建卡页里的接线：放在"预设"之后、"标签"之前，选填。 */
 export function CharacterEditorStatusBar({ model }: { model: EditorModel }) {
   return (
     <CharacterStatusBarSection

@@ -2,9 +2,9 @@
 
 import { useEffect, useId } from 'react';
 import {
-  checkStatusBarTemplate,
   CREATOR_TEST_MAX_ROUNDS,
   creatorPublishMissingFields,
+  creatorStatusBarIssues,
   type CharacterDraft,
   type CreatorAssistantPageContext,
   type CreatorReviewStatus,
@@ -29,9 +29,9 @@ export function useSyncEditorAssistantContext(input: {
 
   useEffect(() => {
     const missingFields = creatorPublishMissingFields(input.draft, input.coverAssetId);
-    const statusBarIssues = input.draft.statusBar
-      ? checkStatusBarTemplate(input.draft.statusBar).map((issue) => issue.message)
-      : [];
+    const statusBarIssues = creatorStatusBarIssues(input.draft.statusBar).map(
+      (issue) => issue.message
+    );
     const ctx: CreatorAssistantPageContext = {
       page: input.isEdit ? 'editor_edit' : 'editor_new',
       pathname: input.pathname,
