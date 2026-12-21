@@ -263,7 +263,7 @@ function CreatorTestFooter({
             <ChatRegenerateButton
               onRegenerate={() => void m.guard.runTurn({ mode: 'regenerate' })}
               pending={false}
-              disabled={busy || m.guard.saving}
+              disabled={busy}
               label={getChatReplyPresentation(message) === 'complete' ? '换一个回复' : '重新生成'}
             />
           ) : null
@@ -322,7 +322,7 @@ function CreatorTestComposer({ model: m }: Props) {
       onStop={() => void t.abort()}
       cancelling={t.cancelling}
       generating={t.generating}
-      disabled={!m.ready || t.serverBusy || m.guard.saving || m.session.restarting}
+      disabled={!m.ready || t.serverBusy || m.session.restarting}
       detailsDefaultOpen={m.preferences.detailsDefaultOpen}
       onDetailsDefaultOpenChange={m.preferences.handleDetailsDefaultOpenChange}
       thinkingEnabled={m.preferences.thinkingEnabled}

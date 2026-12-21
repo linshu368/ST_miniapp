@@ -128,10 +128,14 @@ export function useCharacterStatusBarQuery(characterId: string, enabled = true) 
   });
 }
 
-/** 保存或恢复（template=null）后，聊天面板用的数据也要跟着刷新。 */
+/**
+ * 保存或恢复（template=null）后，聊天面板用的数据也要跟着刷新。
+ * 工具箱里改完就存、不锁编辑区，连改几下会连发；同一张卡按顺序写，后到的才是最终版本。
+ */
 export function useSaveCharacterStatusBarMutation(characterId: string) {
   const queryClient = useQueryClient();
   return useMutation({
+    scope: { id: `character-status-bar:${characterId}` },
     mutationFn: (template: StatusBarTemplate | null) =>
       template
         ? apiClient<CharacterStatusBarData>(characterUrl(characterId), {

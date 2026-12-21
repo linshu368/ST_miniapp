@@ -32,7 +32,6 @@ export function ChatFreeZoneSection({
   zone,
   tiers,
   selectedId,
-  selecting,
   onSelect,
   onClosedTap,
   onLimitTap,
@@ -41,7 +40,6 @@ export function ChatFreeZoneSection({
   zone: PublicFreeZone;
   tiers: PublicModelCatalogTier[];
   selectedId: string;
-  selecting: boolean;
   onSelect: (modelId: string) => void;
   onClosedTap: () => void;
   /** 点了今天已用满的模型 */
@@ -101,7 +99,6 @@ export function ChatFreeZoneSection({
                 open={open}
                 resetsAt={resetsAt}
                 active={open && model.id === selectedId}
-                selecting={selecting}
                 tier={
                   tiers.find((item) => item.key === model.benchmark_tier) ??
                   TIER_FALLBACK[model.benchmark_tier]
@@ -209,7 +206,6 @@ function FreeZoneModelRow({
   open,
   resetsAt,
   active,
-  selecting,
   tier,
   onClick,
 }: {
@@ -218,7 +214,6 @@ function FreeZoneModelRow({
   /** 这个用户今天已用满：恢复时间 */
   resetsAt: string | null;
   active: boolean;
-  selecting: boolean;
   tier: { label: string; color: string } | undefined;
   onClick: () => void;
 }) {
@@ -226,10 +221,9 @@ function FreeZoneModelRow({
     <button
       type="button"
       onClick={onClick}
-      disabled={open && selecting}
       aria-pressed={active}
       className={cn(
-        'flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors disabled:cursor-wait disabled:opacity-60 motion-reduce:transition-none',
+        'flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors motion-reduce:transition-none',
         active ? 'bg-free-zone/10' : open ? 'hover:bg-secondary' : 'cursor-default'
       )}
     >
