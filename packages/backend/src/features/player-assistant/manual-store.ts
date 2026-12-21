@@ -3,11 +3,18 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   PLAYER_ASSISTANT_DEFAULT_WELCOME,
+  PLAYER_ASSISTANT_MANUAL_BUNDLE_KEY,
+  PlayerAssistantManualBundleSchema,
   type CreatorAssistantManualModule,
   type PlayerAssistantDocData,
   type PlayerAssistantManualTreeData,
 } from '@miniapp/shared';
 import { observedFetch } from '../../platform/observability/fetch.js';
+import { observation } from '../../platform/observability/runtime.js';
+import {
+  fetchRuntimeConfigEntryStrict,
+  type RuntimeConfigEntry,
+} from '../../platform/runtime-config.js';
 import {
   extractSystemPromptBody,
   isSafeRelativePath,
@@ -41,24 +48,35 @@ export interface LoadedPlayerManual {
   assetPaths: Set<string>;
   ragKnowledgeBase: string;
   systemPromptTemplate: string;
-  sourceKind: 'remote' | 'local_override' | 'builtin';
+  sourceKind: 'remote' | 'local_override' | 'managed_config' | 'builtin';
+  sourceVersion?: number;
 }
 
 const BUILTIN_MANUAL_DIR = fileURLToPath(new URL('./manual', import.meta.url));
 const REMOTE_TTL_MS = 5 * 60_000;
 const REMOTE_FETCH_TIMEOUT_MS = 8_000;
+const MANAGED_CONFIG_TTL_MS = 60_000;
+const MANAGED_CONFIG_TIMEOUT_MS = 3_000;
 
 interface CacheState {
   key: string;
   mtimeMs: number | null;
+  sourceVersion: number | null;
+  bundleFiles: Readonly<Record<string, string>> | null;
   expiresAt: number;
   manual: LoadedPlayerManual;
   docCache: Map<string, string>;
   assetCache: Map<string, string>;
 }
 
+type ManagedConfigFetcher = (
+  key: string,
+  signal?: AbortSignal
+) => Promise<RuntimeConfigEntry | null>;
+
 let cached: CacheState | null = null;
 let inflightLoad: Promise<CacheState> | null = null;
+let managedConfigFetcher: ManagedConfigFetcher = fetchRuntimeConfigEntryStrict;
 
 async function readLocalText(baseDir: string, rel: string): Promise<string> {
   if (!isSafeRelativePath(rel)) throw new Error('manual_invalid_path');
@@ -166,6 +184,24 @@ function resolveManualSource(): { kind: LoadedPlayerManual['sourceKind']; locati
   return { kind: 'builtin', location: BUILTIN_MANUAL_DIR };
 }
 
+async function loadBuiltinState(ttlMs: number = Number.POSITIVE_INFINITY): Promise<CacheState> {
+  const info = await stat(path.join(BUILTIN_MANUAL_DIR, 'manifest.json'));
+  const { manual, docCache } = await loadFromReader('builtin', (rel) =>
+    readLocalText(BUILTIN_MANUAL_DIR, rel)
+  );
+  cached = {
+    key: `builtin:${BUILTIN_MANUAL_DIR}`,
+    mtimeMs: info.mtimeMs,
+    sourceVersion: null,
+    bundleFiles: null,
+    expiresAt: ttlMs === Number.POSITIVE_INFINITY ? ttlMs : Date.now() + ttlMs,
+    manual,
+    docCache,
+    assetCache: new Map(),
+  };
+  return cached;
+}
+
 async function loadRemoteWithFallback(key: string, baseUrl: string): Promise<CacheState> {
   try {
     const { manual, docCache } = await loadFromReader('remote', (rel) =>
@@ -174,6 +210,8 @@ async function loadRemoteWithFallback(key: string, baseUrl: string): Promise<Cac
     cached = {
       key,
       mtimeMs: null,
+      sourceVersion: null,
+      bundleFiles: null,
       expiresAt: Date.now() + REMOTE_TTL_MS,
       manual,
       docCache,
@@ -185,28 +223,85 @@ async function loadRemoteWithFallback(key: string, baseUrl: string): Promise<Cac
       cached.expiresAt = Date.now() + 60_000;
       return cached;
     }
-    const info = await stat(path.join(BUILTIN_MANUAL_DIR, 'manifest.json'));
-    const { manual, docCache } = await loadFromReader('builtin', (rel) =>
-      readLocalText(BUILTIN_MANUAL_DIR, rel)
+    return loadBuiltinState(60_000);
+  }
+}
+
+async function loadManagedWithFallback(): Promise<CacheState> {
+  const managedKey = `managed_config:${PLAYER_ASSISTANT_MANUAL_BUNDLE_KEY}`;
+  try {
+    const entry = await managedConfigFetcher(
+      PLAYER_ASSISTANT_MANUAL_BUNDLE_KEY,
+      AbortSignal.timeout(MANAGED_CONFIG_TIMEOUT_MS)
     );
+    if (!entry) return loadBuiltinState(MANAGED_CONFIG_TTL_MS);
+    if (cached && cached.key === managedKey && cached.sourceVersion === entry.version) {
+      cached.expiresAt = Date.now() + MANAGED_CONFIG_TTL_MS;
+      return cached;
+    }
+    const parsed = PlayerAssistantManualBundleSchema.safeParse(entry.value);
+    if (!parsed.success) {
+      observation.emit(
+        'player_assistant.manual.degraded',
+        'player_assistant.manual',
+        {
+          outcome: 'degraded',
+          outcome_known: true,
+          code: 'invalid_config',
+          resource: PLAYER_ASSISTANT_MANUAL_BUNDLE_KEY,
+          config_version: entry.version,
+        },
+        'warn'
+      );
+      return loadBuiltinState(MANAGED_CONFIG_TTL_MS);
+    }
+    const files = parsed.data.files;
+    const { manual, docCache } = await loadFromReader('managed_config', async (rel) => {
+      if (!isSafeRelativePath(rel)) throw new Error('manual_invalid_path');
+      const content = files[rel];
+      if (typeof content !== 'string') throw new Error(`manual_missing_file:${rel}`);
+      return content;
+    });
     cached = {
-      key: `builtin:${BUILTIN_MANUAL_DIR}`,
-      mtimeMs: info.mtimeMs,
-      expiresAt: Date.now() + 60_000,
-      manual,
+      key: managedKey,
+      mtimeMs: null,
+      sourceVersion: entry.version,
+      bundleFiles: files,
+      expiresAt: Date.now() + MANAGED_CONFIG_TTL_MS,
+      manual: { ...manual, sourceVersion: entry.version },
       docCache,
       assetCache: new Map(),
     };
     return cached;
+  } catch (err) {
+    if (cached && cached.key === managedKey) {
+      cached.expiresAt = Date.now() + MANAGED_CONFIG_TTL_MS;
+      return cached;
+    }
+    observation.emit(
+      'player_assistant.manual.degraded',
+      'player_assistant.manual',
+      {
+        outcome: 'degraded',
+        outcome_known: false,
+        code: 'read_failed',
+        resource: PLAYER_ASSISTANT_MANUAL_BUNDLE_KEY,
+        err,
+      },
+      'warn'
+    );
+    return loadBuiltinState(MANAGED_CONFIG_TTL_MS);
   }
 }
 
 async function loadState(): Promise<CacheState> {
   const source = resolveManualSource();
   const key = `${source.kind}:${source.location}`;
-  if (cached && cached.key === key) {
-    if (source.kind === 'remote' && Date.now() < cached.expiresAt) return cached;
-    if (source.kind !== 'remote') {
+  if (cached) {
+    if (source.kind === 'remote' && cached.key === key && Date.now() < cached.expiresAt) {
+      return cached;
+    }
+    if (source.kind === 'local_override' && cached.key === key) {
       try {
         const info = await stat(path.join(source.location, 'manifest.json'));
         if (cached.mtimeMs === info.mtimeMs) return cached;
@@ -214,24 +309,33 @@ async function loadState(): Promise<CacheState> {
         // 外部目录不可达时重新加载
       }
     }
+    if (source.kind === 'builtin' && Date.now() < cached.expiresAt) {
+      if (cached.key === `managed_config:${PLAYER_ASSISTANT_MANUAL_BUNDLE_KEY}`) return cached;
+      if (cached.key === key) return cached;
+    }
   }
   if (inflightLoad) return inflightLoad;
   inflightLoad = (async () => {
     try {
       if (source.kind === 'remote') return await loadRemoteWithFallback(key, source.location);
-      const info = await stat(path.join(source.location, 'manifest.json'));
-      const { manual, docCache } = await loadFromReader(source.kind, (rel) =>
-        readLocalText(source.location, rel)
-      );
-      cached = {
-        key,
-        mtimeMs: info.mtimeMs,
-        expiresAt: Number.POSITIVE_INFINITY,
-        manual,
-        docCache,
-        assetCache: new Map(),
-      };
-      return cached;
+      if (source.kind === 'local_override') {
+        const info = await stat(path.join(source.location, 'manifest.json'));
+        const { manual, docCache } = await loadFromReader(source.kind, (rel) =>
+          readLocalText(source.location, rel)
+        );
+        cached = {
+          key,
+          mtimeMs: info.mtimeMs,
+          sourceVersion: null,
+          bundleFiles: null,
+          expiresAt: Number.POSITIVE_INFINITY,
+          manual,
+          docCache,
+          assetCache: new Map(),
+        };
+        return cached;
+      }
+      return await loadManagedWithFallback();
     } finally {
       inflightLoad = null;
     }
@@ -239,12 +343,17 @@ async function loadState(): Promise<CacheState> {
   return inflightLoad;
 }
 
-function readByActiveSource(manual: LoadedPlayerManual, rel: string): Promise<string> {
-  if (manual.sourceKind === 'remote') {
+function readByActiveSource(state: CacheState, rel: string): Promise<string> {
+  if (state.manual.sourceKind === 'managed_config') {
+    const content = state.bundleFiles?.[rel];
+    if (typeof content !== 'string') return Promise.reject(new Error(`manual_missing_file:${rel}`));
+    return Promise.resolve(content);
+  }
+  if (state.manual.sourceKind === 'remote') {
     return readRemoteText(process.env.PLAYER_MANUAL_BASE_URL!.trim(), rel);
   }
   const baseDir =
-    manual.sourceKind === 'local_override'
+    state.manual.sourceKind === 'local_override'
       ? path.resolve(process.env.PLAYER_MANUAL_DIR!.trim())
       : BUILTIN_MANUAL_DIR;
   return readLocalText(baseDir, rel);
@@ -253,6 +362,11 @@ function readByActiveSource(manual: LoadedPlayerManual, rel: string): Promise<st
 export function resetPlayerManualCacheForTests(): void {
   cached = null;
   inflightLoad = null;
+  managedConfigFetcher = fetchRuntimeConfigEntryStrict;
+}
+
+export function setPlayerManualManagedConfigFetcherForTests(fetcher: ManagedConfigFetcher): void {
+  managedConfigFetcher = fetcher;
 }
 
 export async function getPlayerManual(): Promise<LoadedPlayerManual> {
@@ -267,7 +381,7 @@ export async function getPlayerManualDoc(docPath: string): Promise<PlayerAssista
 
   let markdown = state.docCache.get(docPath);
   if (markdown === undefined) {
-    markdown = stripFrontmatter(await readByActiveSource(state.manual, docPath)).trim();
+    markdown = stripFrontmatter(await readByActiveSource(state, docPath)).trim();
     state.docCache.set(docPath, markdown);
   }
   return { path: docPath, title, markdown, updated_at: state.manual.tree.updated_at };
@@ -280,7 +394,7 @@ export async function getPlayerManualAssetSvg(assetPath: string): Promise<string
 
   let svg = state.assetCache.get(assetPath);
   if (svg === undefined) {
-    svg = await readByActiveSource(state.manual, assetPath);
+    svg = await readByActiveSource(state, assetPath);
     state.assetCache.set(assetPath, svg);
   }
   return svg;

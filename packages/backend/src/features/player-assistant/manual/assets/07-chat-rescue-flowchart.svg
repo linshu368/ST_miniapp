@@ -79,7 +79,7 @@
   <text x="85" y="727" text-anchor="middle" class="tag">症状 6</text>
   <text x="138" y="728" class="sym">回复写到一半截断 / 长时间不出字 / 报错</text>
   <text x="44" y="758" class="fix">① 轻点最新回复下「换一个」重生成，或临时切一个其他模型重试</text>
-  <text x="44" y="784" class="fix">② 深度思考模型会先思考几秒；若持续报错或异常扣星尘，直接找「联系客服」</text>
+  <text x="44" y="784" class="fix">② 深度思考模型会先思考几秒；若持续报错或异常扣星尘，直接找「人工支持」</text>
 
   <text x="300" y="846" text-anchor="middle" font-size="14" font-weight="700" fill="#475569">黄金原则：一旦出现不满意的走向，尽早「换一个 / 编辑 / 开分支」，别带着坏上文继续聊！</text>
 </svg>
