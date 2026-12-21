@@ -355,6 +355,7 @@ test('@profile @recharge 下单失败保留选择和金额，VIP入口保留原�
     (req) => req.method() === 'POST' && new URL(req.url()).pathname === '/api/payment/orders'
   );
   await page.getByRole('button', { name: '立即支付 ¥30', exact: true }).click();
+  await page.getByRole('button', { name: '已确认网络，继续支付', exact: true }).click();
   expect((await request).postDataJSON()).toEqual({
     plan_id: 'preview-credits-30',
     payment_type: 'alipay',
@@ -491,4 +492,102 @@ test('@profile @bio-link 聊天增长弹窗极简文案：点击一键复制打�
   await expect(card.getByText('每日 +30 星尘 · 邀人送畅聊', { exact: true })).toBeVisible();
   await card.getByRole('button', { name: '一键复制' }).click();
   await expect(page.locator('[data-bio-link-sheet]')).toBeVisible();
+});
+
+test('@profile @recharge @payment-flow @layout 充值下单→桥接跳转→回跳轮询到账全链路', async ({
+  page,
+  preview,
+}) => {
+  await preview.scenario('recharge-checkout');
+  const bridgeUrls: string[] = [];
+  await page.route('https://preview-pay.local/**', async (route) => {
+    bridgeUrls.push(route.request().url());
+    await route.fulfill({
+      status: 200,
+      contentType: 'text/html; charset=utf-8',
+      body: '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>桥接预览</title></head><body><h1>正在前往支付宝</h1></body></html>',
+    });
+  });
+
+  await page.goto('/profile/recharge');
+  const cards = page.getByRole('radiogroup', { name: '选择星尘充值套餐' }).getByRole('radio');
+  await cards.nth(1).click();
+  await expect(page.getByRole('radio', { name: '支付宝' })).toBeChecked();
+
+  await page.getByRole('button', { name: '立即支付 ¥30', exact: true }).click();
+  await page.getByRole('button', { name: '已确认网络，继续支付', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '正在前往支付宝' })).toBeVisible();
+  const createdOrder = (await preview.state()).payment_flow.orders.at(-1)!;
+  expect(createdOrder.payment_type).toBe('alipay');
+  expect(createdOrder.product_type).toBe('credits');
+  const expectedBridgeUrl = `https://preview-pay.local/api/payment/bridge?t=t1_preview_${createdOrder.id}`;
+  expect(bridgeUrls[0]).toBe(expectedBridgeUrl);
+
+  // 模拟支付完成后经 /api/payment/return/web 302 回到系统订单页。
+  await page.goto(`/profile/recharge/${encodeURIComponent(createdOrder.id)}?payment=returned`);
+  const storedMeta = await page.evaluate((orderId) => {
+    const key = Object.keys(sessionStorage).find(
+      (k) => k.startsWith('st.replay.payment_open:') && k.endsWith(`:${orderId}`)
+    );
+    return key ? JSON.parse(sessionStorage.getItem(key) ?? 'null') : null;
+  }, createdOrder.id);
+  expect(storedMeta).toMatchObject({
+    pay_url: expectedBridgeUrl,
+    payment_type: 'alipay',
+    product_type: 'credits',
+  });
+  expect(typeof storedMeta.clicked_at).toBe('number');
+  expect(typeof storedMeta.order_created_at).toBe('number');
+
+  await expect(page.getByRole('heading', { name: '正在等待支付' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '重新打开支付页', exact: true })).toBeVisible();
+  await expectMobileLayout(page);
+  await preview.screenshot('支付全链路-订单等待确认', { fullPage: false });
+
+  // 自动轮询在第二次查询确认到账并清理临时支付外链。
+  await expect(page.getByRole('heading', { name: '支付成功' })).toBeVisible({ timeout: 8_000 });
+  await expect(page.getByText('星尘已到账', { exact: true })).toBeVisible();
+  await expect(page.getByText('+21,600', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '重新打开支付页', exact: true })).toHaveCount(0);
+  const cleared = await page.evaluate((orderId) => {
+    return Object.keys(sessionStorage).some(
+      (k) => k.startsWith('st.replay.payment_open:') && k.endsWith(`:${orderId}`)
+    );
+  }, createdOrder.id);
+  expect(cleared).toBe(false);
+  await expectMobileLayout(page);
+  await preview.screenshot('支付全链路-到账成功', { fullPage: false });
+});
+
+test('@profile @recharge @payment-flow VIP 月卡下单到账与过期订单重试恢复', async ({
+  page,
+  preview,
+}) => {
+  await preview.scenario('recharge-checkout');
+  await page.route('https://preview-pay.local/**', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'text/html; charset=utf-8',
+      body: '<!doctype html><html lang="zh-CN"><body><h1>正在前往支付宝</h1></body></html>',
+    });
+  });
+
+  await page.goto('/vip');
+  await page.getByRole('button', { name: /开通 VIP 月卡/ }).click();
+  await page.getByRole('button', { name: '已确认网络，继续支付', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '正在前往支付宝' })).toBeVisible();
+  const createdVip = (await preview.state()).payment_flow.orders.at(-1)!;
+  expect(createdVip.product_type).toBe('vip');
+
+  await page.goto(`/profile/recharge/${encodeURIComponent(createdVip.id)}?payment=returned`);
+  await expect(page.getByText('支付成功后会员时长会自动生效')).toBeVisible();
+  await expect(page.getByRole('heading', { name: '支付成功' })).toBeVisible({ timeout: 8_000 });
+  await expect(page.getByText('会员已生效', { exact: true })).toBeVisible();
+
+  // 过期订单展示明确终态，点击「重新下单」回到星尘商店。
+  await page.goto(`/profile/recharge/EP${'e'.repeat(30)}`);
+  await expect(page.getByRole('heading', { name: '订单已过期' })).toBeVisible();
+  await expect(page.getByText('未在 15 分钟内完成支付，可以重新下单')).toBeVisible();
+  await page.getByRole('button', { name: '重新下单', exact: true }).click();
+  await expect(page).toHaveURL(/\/profile\/recharge$/);
 });
