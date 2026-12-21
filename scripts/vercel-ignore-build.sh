@@ -26,7 +26,7 @@ REF="${VERCEL_GIT_COMMIT_REF:-}"
 log() { echo "[ignore-build] project=${PROJECT:-?} ref=${REF:-?} $*"; }
 
 case "$PROJECT" in
-  frontend) WATCH=(packages/frontend packages/reply-renderer packages/shared) ;;
+  frontend) WATCH=(packages/frontend packages/reply-renderer packages/shared vercel.web.json) ;;
   admin) WATCH=(packages/admin packages/admin-client packages/shared) ;;
   *)
     log "unknown project -> build"

@@ -5,7 +5,8 @@ import { useIsGuest } from '@/lib/auth/session';
 import { isAndroidNativeHost } from '@/lib/policy/runtime-surface';
 import { openExternalUrl } from '@/lib/telegram/hooks';
 
-export const APP_DOWNLOAD_URL = 'https://dl.themijing.com/android/apk/prod/mijing-latest.apk';
+// 国内直连 dl.themijing.com（Cloudflare R2）会触发 TLS RST，统一经 stmini.new.tg Vercel Edge 透明反代回源 R2。
+export const APP_DOWNLOAD_URL = 'https://stmini.new.tg/dl/android/apk/prod/mijing-latest.apk';
 const APP_ICON = '/app-icon.png';
 
 /**

@@ -175,14 +175,16 @@ jobs:
           SHA256: ${{ steps.apk.outputs.sha256 }}
           SIZE_BYTES: ${{ steps.apk.outputs.size_bytes }}
         run: |
-          DOWNLOAD_URL="https://dl.themijing.com/android/apk/prod/mijing-${VERSION_NAME}.apk"
-          LATEST_DOWNLOAD_URL="https://dl.themijing.com/android/apk/prod/mijing-latest.apk"
+          DOWNLOAD_URL="https://stmini.new.tg/dl/android/apk/prod/mijing-${VERSION_NAME}.apk"
+          LATEST_DOWNLOAD_URL="https://stmini.new.tg/dl/android/apk/prod/mijing-latest.apk"
+          R2_FALLBACK_URL="https://dl.themijing.com/android/apk/prod/mijing-${VERSION_NAME}.apk"
           {
             echo "## Android Release APK Built & Uploaded (Prod)"
             echo ""
             echo "- **Version**: \`${VERSION_NAME}\` (versionCode \`${VERSION_CODE}\`)"
-            echo "- **Download URL (Versioned / Immutable)**: ${DOWNLOAD_URL}"
-            echo "- **Download URL (Latest / max-age=300)**: ${LATEST_DOWNLOAD_URL}"
+            echo "- **Download URL (Primary / Vercel Proxy, Versioned)**: ${DOWNLOAD_URL}"
+            echo "- **Download URL (Primary / Vercel Proxy, Latest max-age=300)**: ${LATEST_DOWNLOAD_URL}"
+            echo "- **Download URL (R2 Origin Fallback)**: ${R2_FALLBACK_URL}"
             echo "- **SHA-256**: \`${SHA256}\`"
             echo "- **Size**: \`${SIZE_BYTES}\` bytes"
             echo ""
@@ -193,7 +195,10 @@ jobs:
               min_supported_version: process.env.VERSION_NAME,
               sha256: process.env.SHA256,
               size_bytes: Number(process.env.SIZE_BYTES),
-              urls: [`https://dl.themijing.com/android/apk/prod/mijing-${process.env.VERSION_NAME}.apk`],
+              urls: [
+                `https://stmini.new.tg/dl/android/apk/prod/mijing-${process.env.VERSION_NAME}.apk`,
+                `https://dl.themijing.com/android/apk/prod/mijing-${process.env.VERSION_NAME}.apk`
+              ],
               release_notes: process.env.RELEASE_NOTES || ""
             }, null, 2))'
             echo '```'
