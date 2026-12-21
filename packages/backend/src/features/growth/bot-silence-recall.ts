@@ -18,24 +18,39 @@ import {
   type ExperimentVariant,
 } from '@miniapp/shared';
 import { prisma } from '../../lib/db.js';
-import { buildMiniappDeepLink } from '../../lib/telegram-links.js';
 import { config } from '../../platform/config.js';
 import { resolveExperiment, type ResolvedExperiment } from '../../platform/experiments.js';
-import { clientFetch } from '../../platform/observability/fetch.js';
 import { fetchRuntimeConfigEntry } from '../../platform/runtime-config.js';
 import { escapeTelegramHtml } from '../community/welcome.js';
 import { markTelegramPmForbidden } from './pm-permission.js';
+import {
+  DEFAULT_QUIET_END_MINUTE_CN,
+  DEFAULT_QUIET_START_MINUTE_CN,
+  createTelegramDmSender,
+  isInQuietHoursCn,
+  miniappWebAppUrl,
+  type TelegramDmPayload,
+  type TelegramSendResult,
+} from './telegram-dm.js';
 
-const fetch = clientFetch('growth.bot_silence_recall.telegram', 'telegram');
+export {
+  classifyTelegramSendFailure,
+  getShanghaiMinuteOfDay,
+  isInQuietHoursCn,
+  type TelegramSendResult,
+  type TelegramSendStatus,
+} from './telegram-dm.js';
+
+const sendRecallDirectMessage = createTelegramDmSender(
+  'growth.bot_silence_recall.telegram',
+  'recall'
+);
 
 const DEFAULT_MIN_ROUNDS = 5;
 const DEFAULT_MAX_ROUNDS = 29;
 const DEFAULT_MIN_SILENCE_HOURS = 4;
 const DEFAULT_MAX_ACCOUNT_AGE_HOURS = 60;
-const DEFAULT_QUIET_START_MINUTE_CN = 30; // 00:30 Asia/Shanghai
-const DEFAULT_QUIET_END_MINUTE_CN = 510; // 08:30 Asia/Shanghai
 const DEFAULT_MAX_SENDS_PER_RUN = 50;
-const TELEGRAM_SEND_TIMEOUT_MS = 5_000;
 const CHARACTER_NAME_MAX = 20;
 
 export interface RecallCandidate {
@@ -57,45 +72,7 @@ export interface BotSilenceRecallBatchSummary {
   duration_ms: number;
 }
 
-export type TelegramSendStatus = 'sent' | 'forbidden_403' | 'chat_not_found' | 'error';
-
-export interface TelegramSendResult {
-  status: TelegramSendStatus;
-  messageId: number | null;
-  errorCode: number | null;
-  errorDetail: string | null;
-}
-
-export interface SilenceRecallMessagePayload {
-  text: string;
-  buttonText: string;
-  webAppUrl: string | null;
-}
-
-export function getShanghaiMinuteOfDay(now: Date): number {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Asia/Shanghai',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(now);
-  const hour = Number(parts.find((part) => part.type === 'hour')?.value ?? 0);
-  const minute = Number(parts.find((part) => part.type === 'minute')?.value ?? 0);
-  return hour * 60 + minute;
-}
-
-export function isInQuietHoursCn(
-  now: Date,
-  startMinuteCn = DEFAULT_QUIET_START_MINUTE_CN,
-  endMinuteCn = DEFAULT_QUIET_END_MINUTE_CN
-): boolean {
-  if (startMinuteCn === endMinuteCn) return false;
-  const current = getShanghaiMinuteOfDay(now);
-  if (startMinuteCn < endMinuteCn) {
-    return current >= startMinuteCn && current < endMinuteCn;
-  }
-  return current >= startMinuteCn || current < endMinuteCn;
-}
+export type SilenceRecallMessagePayload = TelegramDmPayload;
 
 function truncateName(raw: string | null | undefined): string {
   const trimmed = (raw ?? '').trim();
@@ -116,84 +93,10 @@ export function buildSilenceRecallMessage(
   const text = `「<b>${safeHtmlName}</b>」给你发来一条消息：\n“刚才聊到一半怎么突然没声了……我还在等你呢。”`;
   const buttonText = displayName === 'TA' ? '回到刚才的对话 ›' : `继续和 ${displayName} 聊 ›`;
 
-  let webAppUrl: string | null = null;
-  if (characterId && /^https:\/\//i.test(frontendUrl.trim())) {
-    const base = frontendUrl.trim().replace(/\/+$/, '');
-    webAppUrl = `${base}/chat/${encodeURIComponent(characterId)}`;
-  }
-
+  const webAppUrl = characterId
+    ? miniappWebAppUrl(frontendUrl, `/chat/${encodeURIComponent(characterId)}`)
+    : null;
   return { text, buttonText, webAppUrl };
-}
-
-export function classifyTelegramSendFailure(
-  httpStatus: number,
-  description?: string
-): Exclude<TelegramSendStatus, 'sent'> {
-  if (httpStatus === 403) return 'forbidden_403';
-  const lower = (description ?? '').toLowerCase();
-  if (httpStatus === 400 && lower.includes('chat not found')) return 'chat_not_found';
-  if (lower.includes('blocked') || lower.includes("can't initiate conversation")) {
-    return 'forbidden_403';
-  }
-  return 'error';
-}
-
-async function sendRecallDirectMessage(
-  tgId: string,
-  payload: SilenceRecallMessagePayload
-): Promise<TelegramSendResult> {
-  const fallbackDeepLink = payload.webAppUrl ? null : await buildMiniappDeepLink('recall');
-  const button = payload.webAppUrl
-    ? { text: payload.buttonText, web_app: { url: payload.webAppUrl } }
-    : fallbackDeepLink
-      ? { text: payload.buttonText, url: fallbackDeepLink }
-      : null;
-
-  try {
-    const response = await fetch(
-      `https://api.telegram.org/bot${config.telegramBotToken}/sendMessage`,
-      {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: tgId,
-          text: payload.text,
-          parse_mode: 'HTML',
-          link_preview_options: { is_disabled: true },
-          ...(button ? { reply_markup: { inline_keyboard: [[button]] } } : {}),
-        }),
-        signal: AbortSignal.timeout(TELEGRAM_SEND_TIMEOUT_MS),
-      }
-    );
-    const body = (await response.json().catch(() => ({}))) as {
-      ok?: boolean;
-      error_code?: number;
-      description?: string;
-      result?: { message_id?: number };
-    };
-    if (response.ok && body.ok) {
-      return {
-        status: 'sent',
-        messageId: typeof body.result?.message_id === 'number' ? body.result.message_id : null,
-        errorCode: null,
-        errorDetail: null,
-      };
-    }
-    const code = typeof body.error_code === 'number' ? body.error_code : response.status;
-    return {
-      status: classifyTelegramSendFailure(code, body.description),
-      messageId: null,
-      errorCode: code,
-      errorDetail: (body.description ?? `HTTP ${response.status}`).slice(0, 200),
-    };
-  } catch (err) {
-    return {
-      status: 'error',
-      messageId: null,
-      errorCode: null,
-      errorDetail: err instanceof Error ? err.message.slice(0, 200) : 'send_failed',
-    };
-  }
 }
 
 async function loadActiveRecallRule(): Promise<{

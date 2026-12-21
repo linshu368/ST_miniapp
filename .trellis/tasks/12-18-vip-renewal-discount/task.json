@@ -1,0 +1,168 @@
+{
+  "id": "vip-renewal-discount",
+  "name": "vip-renewal-discount",
+  "title": "VIP 临期续费优惠：续费价 + 6 天畅聊 + 周四连续 8 天",
+  "description": "到期前 7 天续费 ¥52.88（省 600 星尘）+ 6 天免费畅聊；周四畅聊日续费连续 8 天；弹窗/秘境细条/VIP 卡/VIP 页/消息中心/TG 私信",
+  "status": "in_progress",
+  "dev_type": "fullstack",
+  "scope": "shared,backend,frontend,admin-client,migrations",
+  "package": "backend",
+  "priority": "P1",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-18",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/src/api/vip-renewal.ts",
+    "packages/backend/src/features/vip/renewal-offer.ts",
+    "packages/backend/src/features/payment/usecases/RechargeUseCase.ts",
+    "packages/backend/src/features/free-zone/access.ts",
+    "packages/backend/src/features/vip/vip-expiry-reminder.ts",
+    "packages/backend/src/features/vip/renewal-dm.ts",
+    "packages/shared/migrations/20261218_vip_renewal_discount.sql",
+    "packages/frontend/src/app/(main)/vip/page.tsx"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "在既有 VIP / 支付 / 畅聊 / 增长弹窗 / 提醒模块内扩展：订单快照加两列、畅聊开通礼按订单快照算、新增一个托管配置和一个私信投递表；不改模块边界与写入归属"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/characters", "/profile", "/vip"],
+      "apis": ["GET /api/vip/status", "GET /api/growth/prompts", "POST /api/payment/orders"],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 3500
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 3500
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 500
+      },
+      "measurement": {
+        "source": "Faro 页面加载（release × surface × OS）与 Pino/Grafana 接口耗时（vip.status.read、growth.prompts.read 的 duration_ms，下单 order_creation 事件）",
+        "window": "发布前 TEST 预演；生产发布后首 24 小时与连续 7 天，同口径对比发布前 7 天"
+      },
+      "notes": "本次规划时未拉取同口径基线，所以基线写 null，发布前从 Grafana 补读，不推测。接口侧新增：/api/vip/status 多读一次托管配置和畅聊配置（都走 runtime-config 缓存，会员行已读）；/api/growth/prompts 对有效会员多算一次续费优惠（同上）；下单多读一次会员到期时间（主键查询）。秘境页只多挂一个已有的后台优先级 vip/status 查询（15 秒内复用缓存），不阻塞首屏。Android/iOS 无差异。验证：发布后看三个接口 P95 不超过 500ms、三个页面 P95 不超过 3500ms，且与发布前同口径相比不明显变差。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "临期续费下单快照",
+        "续费优惠读取（vip/status、增长弹窗）",
+        "续费消息中心提醒（Cron）",
+        "续费 TG 私信任务",
+        "畅聊续费开通礼"
+      ],
+      "integration_points": [
+        "复用 RechargeUseCase 的 payment 日志与 ops.payment_events（order_creation 事件加 vip_renewal 元数据）",
+        "复用 vip.status.read / growth.prompts.read 的 biz 日志，加 renewal_phase 字段",
+        "复用 vip-expiry-reminder 的 vip.reminder.* 事件",
+        "新增私信任务事件，照 bot_silence_recall 的结构",
+        "畅聊开通礼沿用 free_zone.access_facts_failed"
+      ],
+      "events": [
+        {
+          "event": "vip.renewal.order_priced",
+          "operation": "payment.create_order",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": ["orderId", "userId", "vipRenewal", "amountCents", "freeChatDays"]
+        },
+        {
+          "event": "vip.renewal.config_fallback",
+          "operation": "vip.renewal.config",
+          "levels": ["warn"],
+          "outcomes": ["degraded"],
+          "fields": ["reason"]
+        },
+        {
+          "event": "vip.renewal.offer_failed",
+          "operation": "vip.renewal.offer",
+          "levels": ["warn"],
+          "outcomes": ["degraded"],
+          "fields": ["userId", "durationMs"]
+        },
+        {
+          "event": "vip.renewal_dm.batch_finished",
+          "operation": "vip.renewal_dm.batch",
+          "levels": ["info"],
+          "outcomes": ["succeeded", "skipped"],
+          "fields": [
+            "candidates",
+            "sent",
+            "forbidden_403",
+            "failed",
+            "skipped_reason",
+            "duration_ms"
+          ]
+        },
+        {
+          "event": "vip.renewal_dm.send_failed",
+          "operation": "vip.renewal_dm.send",
+          "levels": ["warn"],
+          "outcomes": ["failed"],
+          "fields": ["userId", "kind", "errorCode"]
+        }
+      ],
+      "failure_paths": [
+        "读会员到期失败：下单返回可重试错误，不按原价建单，记 payment 日志 err",
+        "配置缺失或无效：功能关闭，记 vip.renewal.config_fallback",
+        "vip/status、弹窗读优惠失败：renewal_offer=null，记 vip.renewal.offer_failed",
+        "私信 403：回写不可达，计入 forbidden_403；其他失败记 send_failed，不重试",
+        "私信任务整轮失败：记 batch_failed warn，下一轮继续",
+        "Cron 插入失败：沿用 vip.reminder.candidate_failed 与有限重试"
+      ],
+      "correlation": "请求链路沿用 Fastify reqId / ALS；私信与 Cron 以 userId + valid_until + kind 关联投递表和通知业务键",
+      "redaction": "不记录 tg_id、bot token、消息正文、完整 initData；只记 userId、kind、状态码",
+      "alerting": "沿用后台任务观测（runObservedJob）与支付告警；不新增告警，上线首周人工看日志",
+      "verification": [
+        "pnpm lint:backend-logging",
+        "pnpm --filter @miniapp/backend test -- renewal",
+        "上线后 Railway 日志检索 vip.renewal_dm.batch_finished 与 vip.renewal.order_priced"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled",
+        "android": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": ["characters", "profile", "vip"],
+      "affected_features": ["vip.renewal_offer", "growth_prompt.vip_renewal", "payment.checkout"],
+      "identity_constraints": "续费价、弹窗、秘境细条、VIP 卡、VIP 页、消息中心三端一致，只看会员到期时间；TG 私信只发给有数字 tg_id 且 allows_write_to_pm=true 的用户，网页版/安卓的纯邮箱用户收不到私信，其余照常",
+      "notes": "2026-12-18 用户确认三端都上"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "required",
+      "confirmed_with_user": true,
+      "target_docs": [
+        "packages/backend/src/features/player-assistant/manual/03-stardust-vip-and-free/vip-benefits.md",
+        "packages/backend/src/features/player-assistant/manual/03-stardust-vip-and-free/free-zone-guide.md"
+      ],
+      "update_summary": "补充临近到期续费有专属优惠与加送畅聊、周四畅聊日续费可连上；措辞含糊（以页面为准），同时强调提前续费时长叠加不浪费，避免劝想提前多买的人等到最后（2026-12-18 用户要求）"
+    }
+  }
+}

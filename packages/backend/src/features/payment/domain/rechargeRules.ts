@@ -124,7 +124,35 @@ export interface PaymentProductSnapshot {
   vip_duration_days: number | null;
   vip_bonus_credits: number | null;
   vip_bonus_main_credits?: number;
+  /** 临期续费（按续费价成交）；只有 VIP 商品可能为 true */
+  vip_renewal?: boolean;
+  /** 这单送几天免费畅聊；null = 按当时畅聊配置的开通礼天数 */
+  vip_free_chat_days?: number | null;
   gateway_product_name: string;
+}
+
+/** 临期续费条款：下单时由会员到期时间与 vip_renewal_config 决定，写进订单快照后不再变 */
+export interface VipRenewalTerms {
+  price_cents: number;
+  free_chat_days: number;
+}
+
+/**
+ * 窗口内续费：金额换成续费价，并记下续费标记与送的畅聊天数；商品名、时长、赠送星尘不变。
+ * 只对月卡生效，且续费价必须低于当时的月卡价：运营把月卡降价或配错续费价时按原价成交，绝不多收。
+ */
+export function applyVipRenewalTerms(
+  snapshot: PaymentProductSnapshot,
+  terms: VipRenewalTerms | null
+): PaymentProductSnapshot {
+  if (snapshot.product_type !== 'vip' || snapshot.product_id !== 'month' || !terms) return snapshot;
+  if (terms.price_cents >= snapshot.amount_cents) return snapshot;
+  return {
+    ...snapshot,
+    amount_cents: terms.price_cents,
+    vip_renewal: true,
+    vip_free_chat_days: terms.free_chat_days,
+  };
 }
 
 /** 缺配置、读失败或非 true 都关闭购买。credits 充值不读这个开关。 */

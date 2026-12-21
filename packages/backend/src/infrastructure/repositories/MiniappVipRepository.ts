@@ -12,6 +12,12 @@ export interface VipStatusSnapshot {
   entry_seen_at: string | null;
 }
 
+export interface LatestVipGrant {
+  grantedAt: string;
+  /** 临期续费才有：送的畅聊天数（订单快照） */
+  renewal: { freeChatDays: number } | null;
+}
+
 interface MembershipRow {
   valid_from: string;
   valid_until: string;
@@ -65,22 +71,38 @@ export class MiniappVipRepository {
     return typeof validUntil === 'string' ? validUntil : null;
   }
 
-  /** 最近一次开通/续费的时间（畅聊开通礼从这里算）；走 (user_id, granted_at DESC) 索引 */
-  async readLatestGrantAt(userId: string): Promise<string | null> {
-    const rows = await queryRestShapedRows<{ granted_at: string | null }>(
+  /**
+   * 最近一次开通/续费（畅聊开通礼从这里算）；走 (user_id, granted_at DESC) 索引，再按主键取订单上的
+   * 临期续费快照（vip_renewal / vip_free_chat_days，20261218_vip_renewal_discount.sql）。
+   */
+  async readLatestGrant(userId: string): Promise<LatestVipGrant | null> {
+    const rows = await queryRestShapedRows<{
+      granted_at: string | null;
+      vip_renewal: boolean | null;
+      vip_free_chat_days: number | null;
+    }>(
       Prisma.sql`
-        select granted_at
-        from billing.vip_purchase_grants
-        where user_id = ${userId}::uuid
-        order by granted_at desc
+        select g.granted_at, o.vip_renewal, o.vip_free_chat_days
+        from billing.vip_purchase_grants g
+        left join billing.payment_orders o on o.id = g.order_id
+        where g.user_id = ${userId}::uuid
+        order by g.granted_at desc
         limit 1
       `,
       AbortSignal.timeout(VIP_READ_TIMEOUT_MS)
     ).catch((error: unknown) => {
       throw new Error(`查询 VIP 开通记录失败：${(error as Error).message}`, { cause: error });
     });
-    const grantedAt = rows[0]?.granted_at;
-    return typeof grantedAt === 'string' ? grantedAt : null;
+    const row = rows[0];
+    if (!row || typeof row.granted_at !== 'string') return null;
+    const days = Number(row.vip_free_chat_days);
+    return {
+      grantedAt: row.granted_at,
+      renewal:
+        row.vip_renewal === true && Number.isInteger(days) && days > 0
+          ? { freeChatDays: days }
+          : null,
+    };
   }
 
   /**

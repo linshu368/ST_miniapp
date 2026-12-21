@@ -7,6 +7,7 @@ import { createBioLinkFixture } from './bio-link.js';
 import { createChatFeedbackFixture } from './chat-feedback.js';
 import { createChatFolderFixture, makeFolderSessionSamples } from './chat-folders.js';
 import { createGrowthPromptFixture } from './growth-prompts.js';
+import { isVipRenewalScenario, vipRenewalFixture } from './vip-renewal.js';
 import { createMessageCenterFixture } from './message-center.js';
 import { createNovelFixture, NOVEL_LOCKED, NOVEL_NOT_FOUND } from './novels.js';
 import { createChatToolsFixture } from './chat-tools.js';
@@ -600,6 +601,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         last_plan_id: 'month',
         entry_badge_visible: false,
       });
+    if (isVipRenewalScenario(next)) Object.assign(data.vip, vipRenewalFixture(next).status);
     if (next === 'vip-mixed') {
       Object.assign(data.vip.benefits!, { checkin_main_credits: 30, checkin_bonus_credits: 120 });
       Object.assign(data.plans.vip_plans![0]!, { bonus_credits: 2000, bonus_main_credits: 1000 });

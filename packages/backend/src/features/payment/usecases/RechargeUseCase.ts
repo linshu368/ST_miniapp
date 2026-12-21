@@ -3,11 +3,15 @@ import { CheckoutError } from './checkout-errors.js';
 import { createEpayOrderId } from '../../../infrastructure/payment/epay-protocol.js';
 import { config } from '../../../platform/config.js';
 import {
+  applyVipRenewalTerms,
   findPaymentPlan,
   formatAmountCny,
   ORDER_EXPIRE_MS,
   resolvePaymentProduct,
+  type PaymentProductSnapshot,
+  type VipRenewalTerms,
 } from '../domain/rechargeRules.js';
+import { readVipRenewalTermsForOrder } from '../../vip/renewal-order.js';
 import { readVipStrategy, type VipStrategy } from '../../../platform/vip-strategy.js';
 import {
   type PaymentGateway,
@@ -37,33 +41,60 @@ type RechargeOrders = Pick<
 > &
   Partial<Pick<MiniappPaymentOrderRepository, 'acceptGatewayOrder' | 'enqueueReconciliation'>>;
 
+/** 读会员到期与续费配置，窗口内返回续费条款；读失败抛出（不能把续费价降级成原价） */
+export type VipRenewalTermsReader = (
+  userId: string,
+  nowMs: number
+) => Promise<VipRenewalTerms | null>;
+
+interface CreateOrderInput {
+  userId: string;
+  planId: string;
+  paymentType: PaymentType;
+  clientIp: string;
+  log?: SettlementLogger;
+  preloadedPlans?: PaymentPlan[];
+  preloadedVipStrategy?: VipStrategy;
+  resolveExtraPlan?: (planId: string) => Promise<PaymentPlan | undefined>;
+}
+
+function logVipPricing(
+  log: SettlementLogger,
+  row: MiniappPaymentOrderRow,
+  product: PaymentProductSnapshot
+): void {
+  log.biz.info(
+    {
+      event: 'vip.renewal.order_priced',
+      orderId: row.id,
+      userId: row.user_id,
+      vipRenewal: product.vip_renewal === true,
+      amountCents: product.amount_cents,
+      freeChatDays: product.vip_free_chat_days ?? null,
+    },
+    'VIP 订单定价'
+  );
+}
+
 export class RechargeUseCase {
   private readonly events: PaymentEventRecorder | undefined;
 
   constructor(
     private readonly orders: RechargeOrders = new MiniappPaymentOrderRepository(),
     private readonly gateway: PaymentGateway = new EpayPaymentGateway(),
-    events?: PaymentEventRecorder
+    events?: PaymentEventRecorder,
+    private readonly readRenewalTerms: VipRenewalTermsReader = readVipRenewalTermsForOrder
   ) {
     this.events = events;
   }
 
-  async createOrder(input: {
-    userId: string;
-    planId: string;
-    paymentType: PaymentType;
-    clientIp: string;
-    log?: SettlementLogger;
-    preloadedPlans?: PaymentPlan[];
-    preloadedVipStrategy?: VipStrategy;
-    resolveExtraPlan?: (planId: string) => Promise<PaymentPlan | undefined>;
-  }): Promise<CreatePaymentOrderData> {
-    if (!config.payment.enabled) {
-      throw new CheckoutError('PAYMENT_DISABLED', '支付功能未开启');
-    }
-
+  /** 服务端定价：套餐快照；VIP 在临期续费窗口内换成续费价（读失败直接抛出，不按原价建单）。 */
+  private async priceProduct(
+    input: CreateOrderInput,
+    now: number
+  ): Promise<PaymentProductSnapshot> {
     const strategy = input.preloadedVipStrategy ?? (await readVipStrategy());
-    const product = await resolvePaymentProduct(input.planId, {
+    const baseProduct = await resolvePaymentProduct(input.planId, {
       vipPurchaseEnabled: strategy.purchaseEnabled,
       plans: strategy.plans,
       findPlan: async (planId) => {
@@ -73,7 +104,18 @@ export class RechargeUseCase {
         return matched ?? (await input.resolveExtraPlan?.(planId));
       },
     });
+    return baseProduct.product_type === 'vip'
+      ? applyVipRenewalTerms(baseProduct, await this.readRenewalTerms(input.userId, now))
+      : baseProduct;
+  }
+
+  async createOrder(input: CreateOrderInput): Promise<CreatePaymentOrderData> {
+    if (!config.payment.enabled) {
+      throw new CheckoutError('PAYMENT_DISABLED', '支付功能未开启');
+    }
+
     const now = Date.now();
+    const product = await this.priceProduct(input, now);
     const orderStartedAt = now;
     const orderId = createEpayOrderId();
     const row = await this.orders.create({
@@ -92,9 +134,16 @@ export class RechargeUseCase {
       vip_duration_days: product.vip_duration_days,
       vip_bonus_credits: product.vip_bonus_credits,
       vip_bonus_main_credits: product.vip_bonus_main_credits ?? 0,
+      ...(product.product_type === 'vip'
+        ? {
+            vip_renewal: product.vip_renewal === true,
+            vip_free_chat_days: product.vip_free_chat_days ?? null,
+          }
+        : {}),
     });
 
     const log = input.log ?? createLogger('payment');
+    if (product.product_type === 'vip') logVipPricing(log, row, product);
     recordPaymentOperationEvent(this.events, log, {
       event_key: `order_creation:${row.id}`,
       order_id: row.id,
