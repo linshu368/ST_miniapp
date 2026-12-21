@@ -39,6 +39,35 @@ function guestSession(): ProductSession {
   };
 }
 
+function readPreviewTgSession(req: IncomingMessage): string | null {
+  const match = /(?:^|;\s*)preview_tg_session=([1-9]\d{0,15})(?:;|$)/.exec(
+    req.headers.cookie ?? ''
+  );
+  return match ? match[1]! : null;
+}
+
+function parseFixtureTelegramUser(
+  raw: string | string[] | undefined
+): { id: number; firstName: string } | null {
+  if (typeof raw !== 'string' || !raw) return null;
+  try {
+    const userStr = new URLSearchParams(raw).get('user');
+    if (!userStr) return null;
+    const parsed = JSON.parse(userStr) as { id?: unknown; first_name?: unknown };
+    if (typeof parsed.id !== 'number' || !Number.isSafeInteger(parsed.id) || parsed.id <= 0)
+      return null;
+    return {
+      id: parsed.id,
+      firstName:
+        typeof parsed.first_name === 'string' && parsed.first_name.trim()
+          ? parsed.first_name.trim()
+          : '预览用户',
+    };
+  } catch {
+    return null;
+  }
+}
+
 /** Synthetic local-only identities. No provider, mail delivery or deployment credentials. */
 export function productAuthFixture(input: {
   req: IncomingMessage;
@@ -168,15 +197,50 @@ export function productAuthFixture(input: {
     if (standaloneAuthScenario && !loggedIn && isPreviewGuest(req)) send(200, guestSession());
     else if (standaloneAuthScenario && !loggedIn)
       send(401, { code: 'UNAUTHORIZED', message: '请登录' });
-    else
+    else {
+      const tgCookieId = readPreviewTgSession(req);
+      const tgInitUser = parseFixtureTelegramUser(req.headers['x-init-data']);
+      const tgUserId = !standaloneAuthScenario
+        ? tgInitUser
+          ? String(tgInitUser.id)
+          : (tgCookieId ?? '10001')
+        : undefined;
       send(200, {
         userId: second
           ? '70000000-0000-4000-8000-000000000002'
-          : '70000000-0000-4000-8000-000000000001',
+          : tgUserId === '20002'
+            ? '70000000-0000-4000-8000-000000000002'
+            : '70000000-0000-4000-8000-000000000001',
         method: standaloneAuthScenario ? 'email' : 'telegram',
-        displayName: '预览用户',
+        displayName: tgInitUser?.firstName ?? '预览用户',
         expiresAt: null,
+        ...(tgUserId ? { telegramUserId: tgUserId } : {}),
       } satisfies ProductSession);
+    }
+    return true;
+  }
+  if (method === 'POST' && path === '/api/auth/telegram/miniapp-session') {
+    const tgUser = parseFixtureTelegramUser(req.headers['x-init-data']);
+    if (!tgUser) {
+      send(401, { code: 'UNAUTHORIZED', message: 'Unauthorized' });
+      return true;
+    }
+    const existingTgId = readPreviewTgSession(req);
+    const tgId = String(tgUser.id);
+    const reused = existingTgId === tgId;
+    if (!reused) {
+      res.setHeader('Set-Cookie', `preview_tg_session=${tgId}; Path=/; HttpOnly; SameSite=Lax`);
+    }
+    send(200, {
+      userId:
+        tgId === '20002'
+          ? '70000000-0000-4000-8000-000000000002'
+          : '70000000-0000-4000-8000-000000000001',
+      method: 'telegram',
+      displayName: tgUser.firstName,
+      expiresAt: reused ? null : new Date(Date.now() + 30 * 24 * 60 * 60 * 1_000).toISOString(),
+      telegramUserId: tgId,
+    } satisfies ProductSession);
     return true;
   }
   if (method === 'POST' && path === '/api/auth/guest') {

@@ -458,3 +458,47 @@ test('android client-update fixture matches AndroidClientUpdateResponseSchema ac
   await post('/__preview/reset', { scenario: 'android-update-error' });
   assert.equal((await fetch(api + '/api/client-update/android')).status, 500);
 });
+
+test('telegram miniapp-session fixture issues, reuses, overwrites on account switch, and rejects invalid initData', async () => {
+  await post('/__preview/reset', { scenario: 'standard' });
+  const init10001 = `user=${encodeURIComponent(JSON.stringify({ id: 10001, first_name: 'Alice' }))}&hash=fixture`;
+  const init20002 = `user=${encodeURIComponent(JSON.stringify({ id: 20002, first_name: 'Bob' }))}&hash=fixture`;
+
+  const bad = await fetch(api + '/api/auth/telegram/miniapp-session', {
+    method: 'POST',
+    headers: { 'X-Init-Data': 'invalid' },
+  });
+  assert.equal(bad.status, 401);
+
+  const issued = await fetch(api + '/api/auth/telegram/miniapp-session', {
+    method: 'POST',
+    headers: { 'X-Init-Data': init10001 },
+  });
+  assert.equal(issued.status, 200);
+  const setCookie = issued.headers.get('set-cookie') ?? '';
+  assert.match(setCookie, /preview_tg_session=10001/);
+  const issuedData = (await issued.json()).data;
+  assert.equal(issuedData.method, 'telegram');
+  assert.equal(issuedData.telegramUserId, '10001');
+
+  const reused = await fetch(api + '/api/auth/telegram/miniapp-session', {
+    method: 'POST',
+    headers: { 'X-Init-Data': init10001, Cookie: 'preview_tg_session=10001' },
+  });
+  assert.equal(reused.status, 200);
+  assert.equal(reused.headers.get('set-cookie'), null);
+
+  const switched = await fetch(api + '/api/auth/telegram/miniapp-session', {
+    method: 'POST',
+    headers: { 'X-Init-Data': init20002, Cookie: 'preview_tg_session=10001' },
+  });
+  assert.equal(switched.status, 200);
+  assert.match(switched.headers.get('set-cookie') ?? '', /preview_tg_session=20002/);
+  assert.equal((await switched.json()).data.telegramUserId, '20002');
+
+  const session = await fetch(api + '/api/auth/session', {
+    headers: { Cookie: 'preview_tg_session=20002' },
+  });
+  assert.equal(session.status, 200);
+  assert.equal((await session.json()).data.telegramUserId, '20002');
+});

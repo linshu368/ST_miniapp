@@ -12,6 +12,7 @@ type PreviewState = {
   claimed: boolean;
   wallet: { credits: number; main_credits: number; bonus_credits: number };
   requests: { method: string; path: string; thinking_enabled?: boolean }[];
+  preflights: string[];
   unhandled: string[];
   lobby: {
     current: import('@miniapp/shared').LobbyRecommendationData | null;

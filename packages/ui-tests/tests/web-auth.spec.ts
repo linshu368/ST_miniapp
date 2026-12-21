@@ -328,3 +328,80 @@ test('@web-auth @surface-policy 动态 TabBar 裁剪与路由守卫（redirect �
   await page.getByRole('link', { name: '返回秘境' }).click();
   await expect(page).toHaveURL(/\/characters$/);
 });
+
+test('@web-auth @cors-preflight 跨源 Cookie GET 走 CORS Simple Request 零 OPTIONS 预检，POST 写操作保留追踪头', async ({
+  page,
+  preview,
+}) => {
+  await preview.scenario('standard');
+  const observedGets: { path: string; requestId: string | null; surface: string | null }[] = [];
+  const observedCheckinPosts: { requestId: string | null; surface: string | null }[] = [];
+  page.on('request', (req) => {
+    const url = new URL(req.url());
+    if (!url.pathname.startsWith('/api/')) return;
+    if (req.method() === 'GET') {
+      observedGets.push({
+        path: url.pathname,
+        requestId: req.headers()['x-request-id'] ?? null,
+        surface: req.headers()['x-client-surface'] ?? null,
+      });
+    } else if (req.method() === 'POST' && url.pathname === '/api/wallet/checkin') {
+      observedCheckinPosts.push({
+        requestId: req.headers()['x-request-id'] ?? null,
+        surface: req.headers()['x-client-surface'] ?? null,
+      });
+    }
+  });
+
+  await page.goto('/chats');
+  await expect(page.getByRole('link', { name: /继续与 .+ 的对话/ }).first()).toBeVisible();
+  await page.goto('/profile');
+  const checkinButton = page.getByRole('button', { name: /每日签到|立即签到|签到/ }).first();
+  await expect(checkinButton).toBeVisible();
+  // /api/vip/status 在 /profile 上走 background 优先级，等待其真实发出后再断言
+  await expect.poll(() => observedGets.some((item) => item.path === '/api/vip/status')).toBe(true);
+
+  const beforePostState = await preview.state();
+  const simpleGetPaths = [
+    '/api/auth/session',
+    '/api/v1/conversations/groups',
+    '/api/wallet/balance',
+    '/api/vip/status',
+  ];
+  for (const targetPath of simpleGetPaths) {
+    expect(
+      beforePostState.preflights.filter((p) => p === targetPath),
+      `${targetPath} 不应触发 OPTIONS 预检`
+    ).toEqual([]);
+    const matchingGets = observedGets.filter((item) => item.path === targetPath);
+    expect(matchingGets.length, `${targetPath} 应已发起真实 GET`).toBeGreaterThan(0);
+    for (const item of matchingGets) {
+      expect(item.requestId, `${targetPath} 不应携带 X-Request-Id`).toBeNull();
+      expect(item.surface, `${targetPath} 不应携带 X-Client-Surface`).toBeNull();
+    }
+  }
+
+  // POST 写操作仍正常成功并携带 X-Request-Id / X-Client-Surface
+  await checkinButton.click();
+  await expect.poll(() => observedCheckinPosts.length).toBeGreaterThan(0);
+  expect(observedCheckinPosts[0]?.requestId).toBeTruthy();
+  expect(observedCheckinPosts[0]?.surface).toBeTruthy();
+});
+
+test('@cors-preflight 非 HTTPS 本地 Telegram 启动不调用 miniapp-session 换票，安全沿用 X-Init-Data', async ({
+  page,
+  preview,
+}) => {
+  await preview.scenario('standard');
+  const syntheticInitData = `user=${encodeURIComponent(JSON.stringify({ id: 10001, first_name: 'Alice' }))}&hash=fixture`;
+  await page.goto(`/chats#tgWebAppData=${encodeURIComponent(syntheticInitData)}`);
+  await expect(page.getByRole('link', { name: /继续与 .+ 的对话/ }).first()).toBeVisible();
+
+  const state = await preview.state();
+  expect(
+    state.requests.filter((r) => r.path === '/api/auth/telegram/miniapp-session'),
+    '非 HTTPS 来源不应发起 miniapp-session 换票'
+  ).toEqual([]);
+  const storedUid = await page.evaluate(() => localStorage.getItem('st_tg_cookie_uid'));
+  expect(storedUid).toBeNull();
+});
