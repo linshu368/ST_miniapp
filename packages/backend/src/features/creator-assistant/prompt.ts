@@ -1,6 +1,7 @@
 import {
   CREATOR_MAX_SOURCE_CHARS,
   CREATOR_PRESET_CATALOG,
+  countStatusBarItems,
   type CreatorAssistantPageContext,
 } from '@miniapp/shared';
 
@@ -38,14 +39,16 @@ export function formatAssistantPageContext(ctx: CreatorAssistantPageContext | un
     lines.push(
       ctx.missingFields.length > 0
         ? `发布前还缺少的必填项：${ctx.missingFields.join('、')}`
-        : '发布前 7 项必填检查：已全部补齐'
+        : '发布前必填检查：已全部补齐'
     );
   }
   if (ctx.statusBarIssues && ctx.statusBarIssues.length > 0) {
     lines.push('状态栏当前逐条报错：');
     for (const issue of ctx.statusBarIssues) lines.push(`- ${issue}`);
-  } else if (ctx.draft?.statusBar) {
+  } else if (ctx.draft?.statusBar && countStatusBarItems(ctx.draft.statusBar) > 0) {
     lines.push('状态栏校验结果：已通过');
+  } else if (ctx.draft) {
+    lines.push('状态栏：未设置（选填，不做也能发布）');
   }
 
   if (ctx.draft) {
