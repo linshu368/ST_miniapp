@@ -15,7 +15,7 @@ export default function SpendingPage() {
   const goBack = useCallback(() => router.push('/profile'), [router]);
   useTelegramBackButton(goBack);
 
-  const query = useWalletSpendingQuery();
+  const query = useWalletSpendingQuery({ priority: 'critical' });
   const items = useMemo(
     () =>
       [...(query.data?.items ?? [])].sort(

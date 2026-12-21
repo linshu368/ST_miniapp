@@ -24,6 +24,7 @@ import type {
 } from '@miniapp/shared';
 
 import { apiClient } from './client';
+import type { RequestPriority } from './request-concurrency';
 import { useRefetchOnForeground } from './use-refetch-on-foreground';
 
 // ==== Query Keys ====
@@ -41,9 +42,10 @@ export const paymentKeys = {
 
 // ==== 纯 fetch 函数（私有）====
 
-async function fetchPlans(): Promise<GetPaymentPlansData> {
+async function fetchPlans(priority: RequestPriority = 'background'): Promise<GetPaymentPlansData> {
   // 附带登录态以便服务端判定新人首充资格；后端 /api/payment/plans 支持可选登录，游客仍正常返回公开套餐。
-  return apiClient<GetPaymentPlansData>('/api/payment/plans', { queuePriority: 'background' });
+  // 充值/VIP 主视图传 critical 避开 2.2–2.5s 队列等待，个人页等次要入口保持 background。
+  return apiClient<GetPaymentPlansData>('/api/payment/plans', { queuePriority: priority });
 }
 
 async function fetchOrder(id: string): Promise<GetPaymentOrderData> {
@@ -53,13 +55,18 @@ async function fetchOrder(id: string): Promise<GetPaymentOrderData> {
   });
 }
 
-async function fetchOrders(query: GetPaymentOrdersQuery): Promise<GetPaymentOrdersData> {
+async function fetchOrders(
+  query: GetPaymentOrdersQuery,
+  priority?: RequestPriority
+): Promise<GetPaymentOrdersData> {
   const params = new URLSearchParams();
   if (query.status) params.set('status', query.status);
   if (query.cursor) params.set('cursor', query.cursor);
   if (query.limit !== undefined) params.set('limit', String(query.limit));
   const qs = params.toString();
-  return apiClient<GetPaymentOrdersData>(`/api/payment/orders${qs ? `?${qs}` : ''}`);
+  return apiClient<GetPaymentOrdersData>(`/api/payment/orders${qs ? `?${qs}` : ''}`, {
+    ...(priority ? { queuePriority: priority } : {}),
+  });
 }
 
 async function postCreateOrder(body: CreatePaymentOrderRequest): Promise<CreatePaymentOrderData> {
@@ -81,8 +88,10 @@ async function fetchWalletBalance(signal?: AbortSignal): Promise<GetWalletBalanc
   });
 }
 
-async function fetchWalletSpending(): Promise<GetWalletSpendingData> {
-  return apiClient<GetWalletSpendingData>('/api/wallet/spending');
+async function fetchWalletSpending(priority?: RequestPriority): Promise<GetWalletSpendingData> {
+  return apiClient<GetWalletSpendingData>('/api/wallet/spending', {
+    ...(priority ? { queuePriority: priority } : {}),
+  });
 }
 
 async function fetchDailyCheckin(): Promise<GetDailyCheckinData> {
@@ -96,10 +105,13 @@ async function postDailyCheckin(): Promise<PostDailyCheckinData> {
 
 // ==== React Query hooks（业务层唯一入口）====
 
-export function usePaymentPlansQuery({ enabled = true }: { enabled?: boolean } = {}) {
+export function usePaymentPlansQuery({
+  enabled = true,
+  priority = 'background',
+}: { enabled?: boolean; priority?: RequestPriority } = {}) {
   return useQuery<GetPaymentPlansData>({
     queryKey: paymentKeys.plans(),
-    queryFn: fetchPlans,
+    queryFn: () => fetchPlans(priority),
     enabled,
     // 响应同时包含运营可热更的余额不足提示语，每次进入充值页都拉取最新值。
     staleTime: 0,
@@ -161,10 +173,10 @@ export function useWalletCredits(): number {
   return data?.credits ?? 0;
 }
 
-export function useWalletSpendingQuery() {
+export function useWalletSpendingQuery({ priority }: { priority?: RequestPriority } = {}) {
   return useQuery<GetWalletSpendingData>({
     queryKey: paymentKeys.spending(),
-    queryFn: fetchWalletSpending,
+    queryFn: () => fetchWalletSpending(priority),
     staleTime: 0,
     refetchOnMount: 'always',
     refetchInterval: (query) =>
@@ -223,7 +235,8 @@ export function useDailyCheckinMutation() {
 /** 流水列表：游标分页无限滚动 */
 export function usePaymentOrdersInfiniteQuery(
   statusFilter: PaymentOrderStatus | 'all' = 'all',
-  pageSize = 20
+  pageSize = 20,
+  options?: { priority?: RequestPriority }
 ) {
   return useInfiniteQuery<
     GetPaymentOrdersData,
@@ -240,7 +253,7 @@ export function usePaymentOrdersInfiniteQuery(
         ...(statusFilter !== 'all' ? { status: statusFilter } : {}),
         ...(pageParam ? { cursor: pageParam } : {}),
       };
-      return fetchOrders(query);
+      return fetchOrders(query, options?.priority);
     },
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   });

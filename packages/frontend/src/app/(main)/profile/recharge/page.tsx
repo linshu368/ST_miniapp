@@ -61,9 +61,9 @@ function RechargePageContent() {
   const goBack = useCallback(() => router.back(), [router]);
   useTelegramBackButton(goBack);
 
-  const { data, isLoading, isError, refetch } = usePaymentPlansQuery();
+  const { data, isLoading, isError, refetch } = usePaymentPlansQuery({ priority: 'critical' });
   usePageReady('/profile/recharge', data !== undefined && !isError, false, isError);
-  const vipStatus = useVipStatusQuery();
+  const vipStatus = useVipStatusQuery({ priority: 'critical' });
   const wallet = useWalletBalanceQuery();
   const createOrder = useCreatePaymentOrderMutation();
   const inviteEntry = useInviteEntryStatusQuery();

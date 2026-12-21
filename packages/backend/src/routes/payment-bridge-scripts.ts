@@ -8,7 +8,9 @@ export function renderAlipayLaunchScript(): string {
     var raw = document.getElementById('pay-data');
     if (!raw) return;
     var data = JSON.parse(raw.textContent || '{}');
-    var isMobile = /Mobile|iPhone|iPod|Android|Windows Phone|BlackBerry/i.test(navigator.userAgent || '');
+    var ua = navigator.userAgent || '';
+    var inWechat = /MicroMessenger/i.test(ua);
+    var isMobile = /Mobile|iPhone|iPod|Android|Windows Phone|BlackBerry/i.test(ua);
     var title = document.getElementById('title');
     var btn = document.getElementById('open-btn');
     var appBtn = document.getElementById('app-btn');
@@ -69,10 +71,28 @@ export function renderAlipayLaunchScript(): string {
       if (status) status.textContent = '请长按地址栏手动复制本页链接到手机打开。';
     }
 
+    if (inWechat) {
+      if (title) title.textContent = '请在系统浏览器中打开';
+      if (hint) hint.textContent = '微信内无法直接拉起支付宝，请点击右上角「⋯」选择「在浏览器打开」，或复制链接到 Safari / 手机浏览器付款。';
+      if (btn) btn.hidden = true;
+      if (appBtn) appBtn.hidden = true;
+      if (copyBtn) {
+        copyBtn.hidden = false;
+        copyBtn.addEventListener('click', copyScanLink);
+      }
+      return;
+    }
+
     if (isMobile) {
       if (btn) btn.addEventListener('click', openOfficialWap);
       if (hint) hint.textContent = '正在前往支付宝官方收银台，如未自动跳转请点击下方按钮。';
       openOfficialWap();
+      // 若浏览器拦截了自动跳或用户切回仍停留在桥接页，提权原生 App 直唤按钮减少犹豫与重试耗时。
+      setTimeout(function () {
+        if (document.hidden || !appBtn || appBtn.hidden) return;
+        appBtn.classList.add('ready');
+        if (hint) hint.textContent = '如未自动弹出支付宝，请点击蓝色按钮「直接唤起支付宝 App」付款。';
+      }, 1800);
       return;
     }
 
@@ -156,6 +176,37 @@ export function renderWechatLaunchScript(): string {
   })();`;
 }
 
+function renderReturnPaidHelpers(): string {
+  return `    function showPaidForManualTap() {
+      if (titleEl) titleEl.textContent = '支付成功，已到账';
+      if (hintEl) hintEl.textContent = '星尘/会员已确认到账！请点击下方蓝色按钮返回 Telegram。';
+      ['open-btn', 'app-btn', 'copy-btn'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.hidden = true;
+      });
+      if (returnBtn) { returnBtn.textContent = '点击返回 Telegram'; returnBtn.classList.add('ready'); }
+      setStatus('如使用第三方 Telegram 客户端，可直接手动切换回 Telegram 查看。');
+    }
+    function handlePaid() {
+      redirected = true;
+      stopPoll();
+      // iOS Safari 通过 JS location.replace 跳 https://t.me 不会触发 Universal Link，交由用户手势点击。
+      if (isIOS && data.returnSurface === 'telegram') { showPaidForManualTap(); return; }
+      setStatus('支付成功，正在返回…');
+      if (data.returnSurface === 'android') {
+        if (titleEl) titleEl.textContent = '支付成功，已到账';
+        if (hintEl) hintEl.textContent = '星尘/会员已确认到账！正在返回秘境 App，如未自动跳转请点击下方按钮。';
+        if (returnBtn) { returnBtn.textContent = '返回秘境 App'; returnBtn.classList.add('ready'); }
+        window.location.replace(data.returnUrl);
+        if (isPureChrome && data.androidIntentUrl) {
+          setTimeout(function () { if (!document.hidden) window.location.replace(data.androidIntentUrl); }, 900);
+        }
+        return;
+      }
+      window.location.replace(data.returnUrl);
+    }`;
+}
+
 export function renderReturnWatcherScript(): string {
   return `(function () {
     var raw = document.getElementById('pay-data');
@@ -176,98 +227,79 @@ export function renderReturnWatcherScript(): string {
     var launchedAt = Date.now();
     var wasHidden = false;
     var polling = false;
+    var inFlight = false;
+    var needsImmediate = false;
     var redirected = false;
     var timer = null;
+    var remaining = 0;
+    var fastChecks = 0;
 
+    function nextDelay(fallbackMs) {
+      if (fastChecks > 0) { fastChecks -= 1; return 1000; }
+      return fallbackMs;
+    }
     function setStatus(text) { if (statusEl) statusEl.textContent = text; }
     function highlightReturn() { if (returnBtn) returnBtn.classList.add('ready'); }
-    function stopPoll() { polling = false; if (timer) { clearTimeout(timer); timer = null; } }
-    function showPaidForManualTap() {
-      if (titleEl) titleEl.textContent = '支付成功，已到账';
-      if (hintEl) hintEl.textContent = '星尘/会员已确认到账！请点击下方蓝色按钮返回 Telegram。';
-      ['open-btn', 'app-btn', 'copy-btn'].forEach(function (id) {
-        var el = document.getElementById(id);
-        if (el) el.hidden = true;
-      });
-      if (returnBtn) {
-        returnBtn.textContent = '点击返回 Telegram';
-        returnBtn.classList.add('ready');
-      }
-      setStatus('如使用第三方 Telegram 客户端，可直接手动切换回 Telegram 查看。');
+    function stopPoll() { polling = false; needsImmediate = false; if (timer) { clearTimeout(timer); timer = null; } }
+    function scheduleNext(delayMs) {
+      if (redirected || !polling || remaining <= 0) { stopPoll(); return; }
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(function () { timer = null; runPoll(); }, delayMs);
     }
-
-    function poll(remaining, intervalMs) {
+${renderReturnPaidHelpers()}
+    function runPoll() {
       if (redirected || remaining <= 0) { stopPoll(); return; }
-      if (document.visibilityState === 'hidden') {
-        timer = setTimeout(function () { poll(remaining, intervalMs); }, intervalMs);
-        return;
-      }
+      if (document.visibilityState === 'hidden') { scheduleNext(2000); return; }
+      if (inFlight) { needsImmediate = true; return; }
+      inFlight = true;
+      remaining -= 1;
       fetch(data.statusUrl, { cache: 'no-store' })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (body) {
+          inFlight = false;
           var st = body && body.success && body.data ? body.data : null;
-          if (st && st.paid) {
-            redirected = true;
-            stopPoll();
-            // iOS Safari 通过 JS location.replace 跳 https://t.me 不会触发 Universal Link，反而打开 t.me 报错弹窗；
-            // 切为清晰已到账态，让用户点击直链 <a href="https://t.me/..."> 走原生 Universal Link。
-            if (isIOS && data.returnSurface === 'telegram') {
-              showPaidForManualTap();
-              return;
-            }
-            setStatus('支付成功，正在返回…');
-            if (data.returnSurface === 'android') {
-              if (titleEl) titleEl.textContent = '支付成功，已到账';
-              if (hintEl) hintEl.textContent = '星尘/会员已确认到账！正在返回秘境 App，如未自动跳转请点击下方按钮。';
-              if (returnBtn) { returnBtn.textContent = '返回秘境 App'; returnBtn.classList.add('ready'); }
-              window.location.replace(data.returnUrl);
-              if (isPureChrome && data.androidIntentUrl) {
-                setTimeout(function () { if (!document.hidden) window.location.replace(data.androidIntentUrl); }, 900);
-              }
-              return;
-            }
-            window.location.replace(data.returnUrl);
-            return;
-          }
+          if (st && st.paid) { handlePaid(); return; }
           if (st && (st.status === 'expired' || st.status === 'failed')) {
             stopPoll();
             setStatus('订单已关闭，可点击上方按钮返回查看。');
             return;
           }
-          timer = setTimeout(function () { poll(remaining - 1, intervalMs); }, intervalMs);
+          if (needsImmediate) { needsImmediate = false; runPoll(); return; }
+          scheduleNext(nextDelay(isMobile ? 2000 : 3000));
         })
         .catch(function () {
-          timer = setTimeout(function () { poll(remaining - 1, intervalMs); }, intervalMs);
+          inFlight = false;
+          if (needsImmediate) { needsImmediate = false; runPoll(); return; }
+          scheduleNext(nextDelay(isMobile ? 2000 : 3000));
         });
     }
-
-    function startPolling(maxTries, intervalMs, announce) {
-      if (redirected || polling) return;
-      if (document.visibilityState === 'hidden') return;
+    function resumePolling(maxTries, burstCount, announce) {
+      if (redirected || document.visibilityState === 'hidden') return;
       polling = true;
-      if (announce) {
-        highlightReturn();
-        setStatus('正在确认支付结果，确认到账后将自动提示或跳转…');
-      }
-      poll(maxTries, intervalMs);
+      remaining = Math.max(remaining, maxTries);
+      if (burstCount > fastChecks) fastChecks = burstCount;
+      if (announce) { highlightReturn(); setStatus('正在确认支付结果，确认到账后将自动提示或跳转…'); }
+      if (timer) { clearTimeout(timer); timer = null; }
+      runPoll();
     }
 
     if (isMobile) {
       document.addEventListener('visibilitychange', function () {
         if (document.visibilityState === 'hidden') { wasHidden = true; return; }
-        if (wasHidden) startPolling(16, 2000, true);
+        if (wasHidden) resumePolling(22, 6, true);
       });
       window.addEventListener('pageshow', function (event) {
-        if (event && event.persisted) startPolling(16, 2000, true);
+        if (event && event.persisted) resumePolling(22, 6, true);
       });
       window.addEventListener('focus', function () {
-        if (wasHidden || Date.now() - launchedAt >= 1500) startPolling(16, 2000, true);
+        if (wasHidden || Date.now() - launchedAt >= 1500) resumePolling(22, 6, true);
       });
-      // 兜底：若 Safari 返回时重建页面未触发 visibilitychange，3.5s 后仍自动静默查单。
-      setTimeout(function () { startPolling(20, 3000, false); }, 3500);
+      // 兜底：若 Safari 返回时重建页面未触发 visibilitychange，3.5s 后启动低频查单；切回时会立即打断并提速。
+      setTimeout(function () { if (!polling) resumePolling(20, 0, false); }, 3500);
     } else if (data.watchOnDesktop) {
       polling = true;
-      timer = setTimeout(function () { poll(100, 3000); }, 3000);
+      remaining = 100;
+      timer = setTimeout(function () { timer = null; runPoll(); }, 3000);
     }
   })();`;
 }

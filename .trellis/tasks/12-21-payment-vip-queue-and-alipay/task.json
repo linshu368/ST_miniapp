@@ -3,7 +3,7 @@
   "name": "payment-vip-queue-and-alipay",
   "title": "支付与VIP客户端排队优化及支付宝VIP过期复盘",
   "description": "将支付/VIP 主视图核心读取从 background 提级消除 2.2–2.5s 客户端排队，并复盘 48h 支付宝 VIP 过期率偏高（6/8 笔）根因。",
-  "status": "planning",
+  "status": "in_progress",
   "dev_type": "fullstack",
   "scope": "frontend",
   "package": "frontend",
@@ -78,7 +78,7 @@
           "event": "st_api_queue",
           "operation": "frontend.api.queue",
           "levels": ["info"],
-          "outcomes": ["ok"],
+          "outcomes": ["succeeded"],
           "fields": ["context_api_route", "context_tg_platform", "duration_ms"]
         }
       ],
