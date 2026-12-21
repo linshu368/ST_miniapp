@@ -29,6 +29,7 @@ import {
   DEFAULT_LOBBY_RANKING_PARAMS,
   DEFAULT_NOVEL_FEED_CONFIG,
   DEFAULT_NOVEL_PAYWALL_CONFIG,
+  DEFAULT_PLAYER_ASSISTANT_MANUAL_BUNDLE,
   DEFAULT_VIP_CHECKIN_BONUS_CONFIG,
   DEFAULT_VIP_PLANS_CONFIG,
   DEFAULT_VIP_TEXT_DISCOUNT_RATE,
@@ -45,6 +46,8 @@ import {
   NovelFeedConfigSchema,
   NovelPaywallConfigSchema,
   PaymentPlansRuntimeConfigSchema,
+  PLAYER_ASSISTANT_MANUAL_BUNDLE_KEY,
+  PlayerAssistantManualBundleSchema,
   VideoPlazaModelCatalogSchema,
   VipCheckinBonusConfigSchema,
   VipFeatureSwitchSchema,
@@ -455,6 +458,16 @@ export const CHARACTERS_MONETIZATION_GROWTH_IMAGE_CONFIGS = [
   }),
 
   // ── 客户端发布 ──────────────────────────────────────────────────────────
+  defineManagedConfig({
+    key: PLAYER_ASSISTANT_MANUAL_BUNDLE_KEY,
+    kind: 'json',
+    schema: PlayerAssistantManualBundleSchema,
+    label: 'AI玩法助手手册包',
+    description:
+      'AI玩法助手《秘境玩家游玩手册》热发布完整包（manifest.json、Markdown 文档、提示词与 SVG 图解），推荐通过 pnpm admin player-manual diff / publish / rollback 管理。',
+    defaultValue: DEFAULT_PLAYER_ASSISTANT_MANUAL_BUNDLE,
+    menu: { group: 'dialogue', label: 'AI玩法助手手册' },
+  }),
   defineManagedConfig({
     key: ANDROID_CLIENT_UPDATE_CONFIG_KEY,
     kind: 'json',

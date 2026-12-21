@@ -69,6 +69,6 @@
   <!-- Pro Tip Box -->
   <rect x="28" y="724" width="544" height="88" rx="14" fill="#1E293B"/>
   <text x="48" y="754" font-size="16" font-weight="800" fill="#FDE68A">💡 老玩家「混搭切档」省钱秘诀</text>
-  <text x="48" y="780" font-size="14" fill="#E2E8F0">切换模型不会清空当前对话！铺垫用畅聊/轻量，高光名场面临时切标准/旗舰，</text>
-  <text x="48" y="800" font-size="14" fill="#E2E8F0">叠加 VIP 95 折（公开卡作者自用还有 6 折），花小钱也能体验顶配剧情。</text>
+  <text x="48" y="780" font-size="14" fill="#E2E8F0">全档位无 VIP 门槛且切档不清空对话！铺垫用畅聊/轻量，高光切标准/旗舰，</text>
+  <text x="48" y="800" font-size="14" fill="#E2E8F0">叠加 VIP 95 折（公开卡作者自用轻量/标准 6 折），花小钱享顶配剧情。</text>
 </svg>
