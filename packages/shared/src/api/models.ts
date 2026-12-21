@@ -122,7 +122,7 @@ export interface TextModelUsageQuote {
   discount_source?: 'vip' | 'creator' | null;
 }
 
-/** 作者用自己在大厅公开的角色卡聊天的折扣；私密卡没有（判定在后端 isCreatorSelfDiscount）。 */
+/** 作者用自己在大厅公开的角色卡聊天的折扣；私密卡及旗舰模型没有（判定在后端 isCreatorSelfDiscount 与下方 tier 限制）。 */
 export const CHARACTER_CREATOR_SELF_DISCOUNT_RATE = 0.6;
 
 export type QuoteTextModelUsageResult = WalletContractResult<
@@ -145,7 +145,7 @@ export function roundHalfUpToInteger(value: number): number {
 }
 
 /**
- * 免费轮优先；自用（creator_self：作者本人 + 卡在大厅公开）与 VIP 取更优折扣，不叠加。
+ * 免费轮优先；自用（creator_self：作者本人 + 卡在大厅公开，不含旗舰模型）与 VIP 取更优折扣，不叠加。
  * 省略折扣率时使用 0.95。不读取 runtime config，也不把 test 目录价写死。
  */
 export function quoteTextModelUsage(input: {
@@ -205,7 +205,8 @@ export function quoteTextModelUsage(input: {
     };
   }
 
-  if (!input.is_vip && !input.creator_self) {
+  const creatorSelfDiscountApplied = input.creator_self === true && tierParsed.data !== 'premium';
+  if (!input.is_vip && !creatorSelfDiscountApplied) {
     return {
       ok: true,
       value: {
@@ -221,7 +222,7 @@ export function quoteTextModelUsage(input: {
   }
 
   const vipRate = input.is_vip ? discountRate : 1;
-  const effectiveRate = input.creator_self
+  const effectiveRate = creatorSelfDiscountApplied
     ? Math.min(vipRate, CHARACTER_CREATOR_SELF_DISCOUNT_RATE)
     : vipRate;
   const discountedExact = originalCredits * effectiveRate;
@@ -231,7 +232,7 @@ export function quoteTextModelUsage(input: {
       original_credits: originalCredits,
       discount_applied: true,
       discount_rate: effectiveRate,
-      ...(input.creator_self
+      ...(creatorSelfDiscountApplied
         ? {
             discount_source:
               vipRate < CHARACTER_CREATOR_SELF_DISCOUNT_RATE
