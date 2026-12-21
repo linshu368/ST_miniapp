@@ -14,6 +14,7 @@ import { useSupportUnreadQuery } from '@/lib/api/support';
 
 import { useProfileServiceEntriesReady } from './profile-readiness';
 import { useFeature } from '@/lib/policy/use-feature';
+import { AppDownloadCard } from '@/components/app-download/app-download-entry';
 
 const CommunitySheet = dynamic(
   () => import('./community-sheet').then((module) => module.CommunitySheet),
@@ -125,6 +126,7 @@ export function ProfileServicesSection() {
           ) : null}
         </div>
       </section>
+      <AppDownloadCard />
       {communitySheetMounted && communityEntry.data ? (
         <CommunitySheet
           open={communityOpen}
