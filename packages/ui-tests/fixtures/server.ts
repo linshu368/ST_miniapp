@@ -1284,7 +1284,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         if (method === 'POST' && action === 'allocation') {
           const input = AllocateCharacterWishBountySchema.parse(body);
           if (!wishBounty.allocate(wish, input)) {
-            fail(res, 409, 'WISH_BOUNTY_NOT_ALLOCATING', '这条悬赏已经分配过了，请刷新查看');
+            fail(res, 409, 'WISH_BOUNTY_NOT_ALLOCATING', '这条悬赏现在不在分配阶段，请刷新查看');
             return;
           }
           ok(res, { settled: true });

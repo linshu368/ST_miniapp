@@ -44,7 +44,7 @@ const REJECTION_MESSAGES: Record<CharacterWishRejectionCode, string> = {
   WISH_ALREADY_RESPONDED: '每位作者只能用一张卡回应这条悬赏',
   WISH_OWN: '不能回应自己的心愿',
   WISH_BOUNTY_LOCKED: '已经有作品回应，悬赏不能撤回',
-  WISH_BOUNTY_NOT_ALLOCATING: '这条悬赏已经分配过了，请刷新查看',
+  WISH_BOUNTY_NOT_ALLOCATING: '这条悬赏现在不在分配阶段，请刷新查看',
 };
 
 export function wishRejectionMessage(code: CharacterWishRejectionCode): string {
