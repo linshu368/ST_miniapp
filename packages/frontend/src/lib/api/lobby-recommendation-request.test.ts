@@ -11,7 +11,10 @@ vi.mock('@/lib/lobby-recommendation-state', async (importOriginal) => ({
     `10000000-0000-4000-8000-${String(++state.sequence).padStart(12, '0')}`,
   rememberLobbyRecommendation: state.remember,
 }));
-vi.mock('./characters', () => ({ readLegacyHeadCards: vi.fn() }));
+vi.mock('./characters', () => ({
+  readLegacyHeadCards: vi.fn(),
+  characterKeys: { list: (sort: string) => ['characters', 'list', sort] },
+}));
 vi.mock('./client', () => ({
   apiClient: vi.fn(),
   ApiClientError: class extends Error {

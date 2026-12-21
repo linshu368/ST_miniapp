@@ -2149,7 +2149,7 @@
       },
       "type": "stat",
       "title": "背景：用户失败率 · 实际看到的",
-      "description": "前端记录的结局：（报错 + 超时）÷（写完 + 报错 + 超时），用户主动停止的不算。包含掉线、限流，最接近用户真实感受。按模块区分从本次前端发版后才有，之前的分不开。12-18 起背景首发 grok / argon 1:1 分桶实验，按首发模型各出一个值。",
+      "description": "前端记录的结局：（报错 + 超时）÷（写完 + 报错 + 超时），用户主动停止的不算。包含掉线、限流，最接近用户真实感受。按模块区分从本次前端发版后才有，之前的分不开。背景首发 1:1 分桶实验，按首发模型各出一个值：12-18 起 grok / argon，12-21 起 argon 换成 hydrogen。",
       "datasource": {
         "type": "loki",
         "uid": "grafanacloud-logs"
@@ -2266,7 +2266,7 @@
       },
       "type": "stat",
       "title": "背景：用户失败率 · 模型原因",
-      "description": "首发 + 兜底都用完后，用户仍拿到报错 / 截断或中断 / 拒答 / 超时的比例。用户停止、掉线的不计。12-18 起背景首发 grok / argon 1:1 分桶实验，按首发模型各出一个值。",
+      "description": "首发 + 兜底都用完后，用户仍拿到报错 / 截断或中断 / 拒答 / 超时的比例。用户停止、掉线的不计。背景首发 1:1 分桶实验，按首发模型各出一个值：12-18 起 grok / argon，12-21 起 argon 换成 hydrogen。",
       "datasource": {
         "type": "prometheus",
         "uid": "grafanacloud-prom"
@@ -2385,7 +2385,7 @@
       },
       "type": "stat",
       "title": "背景：首发成功率",
-      "description": "首发模型自己写完的比例，不管后来有没有被兜底救回。用户停止、掉线的不计；起了兜底但首发先出字的，兜底那次不计。12-18 起背景首发 grok / argon 1:1 分桶实验，按首发模型各出一个值。",
+      "description": "首发模型自己写完的比例，不管后来有没有被兜底救回。用户停止、掉线的不计；起了兜底但首发先出字的，兜底那次不计。背景首发 1:1 分桶实验，按首发模型各出一个值：12-18 起 grok / argon，12-21 起 argon 换成 hydrogen。",
       "datasource": {
         "type": "prometheus",
         "uid": "grafanacloud-prom"
@@ -6553,7 +6553,7 @@
       "id": 36,
       "type": "table",
       "title": "润色：每次成本（按模块 · 首发模型）",
-      "description": "每次润色（首发 + 兜底 + 出字后重写，含起了没用上、落败被取消的那一路）的成本，来自 ops.llm_calls（2026-12-18 起记录）。OpenRouter 按 generation id 事后补，约 20 分钟后才有；每次成本只算已补齐的润色。没拿到 generation id 的被取消调用按输入 token × 单价粗估，查不到的不计入金额、单列次数。背景润色 12-18 起首发 grok / argon 1:1 分桶，按首发模型分行对比。",
+      "description": "每次润色（首发 + 兜底 + 出字后重写，含起了没用上、落败被取消的那一路）的成本，来自 ops.llm_calls（2026-12-18 起记录）。OpenRouter 按 generation id 事后补，约 20 分钟后才有；每次成本只算已补齐的润色。没拿到 generation id 的被取消调用按输入 token × 单价粗估，查不到的不计入金额、单列次数。背景润色首发 1:1 分桶（12-18 起 grok / argon，12-21 起 grok / hydrogen），按首发模型分行对比。",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "fg1oltvmm56v4b"

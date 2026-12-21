@@ -63,11 +63,11 @@ export type CreatorPolishRequest = z.infer<typeof CreatorPolishRequestSchema>;
  */
 export const CREATOR_POLISH_THINKING_QUERY = 'thinking';
 /**
- * 背景润色首发分桶实验（用户 12-18 定，grok-4.20 对 gemini-4-argon 1:1）：后端在响应头里给出本次的桶，前端润色测量带上。
+ * 背景润色首发分桶实验（grok-4.20 对 gemini-4-hydrogen 1:1；12-18 至 12-21 是对 gemini-4-argon）：后端在响应头里给出本次的桶，前端润色测量带上。
  * 用响应头而不是新事件：旧前端的事件解析不认识新 type 会报错，响应头会被直接忽略。开场白不分桶、不发这个头。
  */
 export const CREATOR_POLISH_BUCKET_HEADER = 'X-Creator-Polish-Bucket';
-export const CREATOR_POLISH_BUCKETS = ['grok', 'argon'] as const;
+export const CREATOR_POLISH_BUCKETS = ['grok', 'hydrogen'] as const;
 export type CreatorPolishBucket = (typeof CREATOR_POLISH_BUCKETS)[number];
 export const CreatorPolishEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('delta'), text: z.string() }),

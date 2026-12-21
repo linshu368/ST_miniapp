@@ -29,12 +29,14 @@ export const POLISH_MODELS: PolishModels = {
 };
 
 /**
- * 背景润色首发分桶实验（用户 12-18 定）：每次请求独立随机，argon 桶占这个比例，其余走 POLISH_MODELS 的 grok。
+ * 背景润色首发分桶实验：每次请求独立随机，hydrogen 桶占这个比例，其余走 POLISH_MODELS 的 grok。
  * 按次而不按用户分：个别用户一天几十次，按用户分会让他整个落进一个桶。停实验把比例改成 0。
- * 两桶兜底、时限完全相同，只差首发；开场白和状态栏不参与。
+ * 12-18 起对比 argon；argon 首发成功率 56%（grok 87%）、每千次成本约 3.7 倍，用户 12-21 定换成 hydrogen 继续。
+ * 两桶兜底、总时限相同；hydrogen 关不掉思考，首字规则和上游路由另按旗舰档来，见 creator-polish.ts 的 polishLeg。
+ * 开场白和状态栏不参与。
  */
-export const BACKGROUND_ARGON_SHARE = 0.5;
-export const POLISH_ARGON_MODEL_ID = 'google/gemini-4-argon';
+export const BACKGROUND_HYDROGEN_SHARE = 0.5;
+export const POLISH_HYDROGEN_MODEL_ID = 'google/gemini-4-hydrogen';
 
 export interface PolishPlan {
   models: PolishModels;
@@ -47,10 +49,13 @@ export function planPolishModels(
   random: () => number = Math.random
 ): PolishPlan {
   if (target !== 'background') return { models: POLISH_MODELS, bucket: null };
-  if (random() >= BACKGROUND_ARGON_SHARE) return { models: POLISH_MODELS, bucket: 'grok' };
+  if (random() >= BACKGROUND_HYDROGEN_SHARE) return { models: POLISH_MODELS, bucket: 'grok' };
   return {
-    models: { ...POLISH_MODELS, primary: { provider: 'openrouter', model: POLISH_ARGON_MODEL_ID } },
-    bucket: 'argon',
+    models: {
+      ...POLISH_MODELS,
+      primary: { provider: 'openrouter', model: POLISH_HYDROGEN_MODEL_ID },
+    },
+    bucket: 'hydrogen',
   };
 }
 
