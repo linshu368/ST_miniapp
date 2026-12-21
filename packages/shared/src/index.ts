@@ -19,6 +19,7 @@ export * from './api/payment';
 export * from './api/alerting';
 export * from './api/vip';
 export * from './api/vip-strategy';
+export * from './api/vip-renewal';
 export * from './api/settings';
 export * from './api/instruction-slot-rules';
 export * from './api/word-count-tiers';

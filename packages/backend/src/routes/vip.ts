@@ -6,6 +6,7 @@ import { requireProductAuth } from '../middleware/product-auth.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { requestLogger } from '../lib/logger.js';
 import { readVipBenefits, VipStatusService } from '../features/vip/vip-status.js';
+import { readVipRenewalOffer } from '../features/vip/renewal-read.js';
 
 export default async function vipRoutes(app: FastifyInstance) {
   const vip = new VipStatusService();
@@ -18,7 +19,15 @@ export default async function vipRoutes(app: FastifyInstance) {
       vip.getStatus(dbUser.id, log),
       readVipBenefits(log),
     ]);
-    return reply.send(ok<GetVipStatusData>({ ...status, benefits }));
+    const renewalOffer = status.active
+      ? await readVipRenewalOffer({
+          userId: dbUser.id,
+          validUntil: status.valid_until,
+          nowMs: Date.now(),
+          log,
+        })
+      : null;
+    return reply.send(ok<GetVipStatusData>({ ...status, benefits, renewal_offer: renewalOffer }));
   });
 
   app.post(
@@ -33,7 +42,17 @@ export default async function vipRoutes(app: FastifyInstance) {
           vip.markEntryViewed(dbUser.id, log),
           readVipBenefits(log),
         ]);
-        return reply.send(ok<MarkVipEntryViewedData>({ ...status, benefits }));
+        const renewalOffer = status.active
+          ? await readVipRenewalOffer({
+              userId: dbUser.id,
+              validUntil: status.valid_until,
+              nowMs: Date.now(),
+              log,
+            })
+          : null;
+        return reply.send(
+          ok<MarkVipEntryViewedData>({ ...status, benefits, renewal_offer: renewalOffer })
+        );
       } catch (err) {
         log.sys.error(
           { err, event: 'vip.entry.view_failed', userId: dbUser.id },

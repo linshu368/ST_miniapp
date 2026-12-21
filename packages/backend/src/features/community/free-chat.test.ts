@@ -18,7 +18,7 @@ vi.mock('../../lib/user.js', () => ({ findUserCreatedAt: mocks.createdAt }));
 vi.mock('../../infrastructure/repositories/MiniappVipRepository.js', () => ({
   MiniappVipRepository: class {
     readValidUntil = mocks.validUntil;
-    readLatestGrantAt = mocks.latestGrant;
+    readLatestGrant = mocks.latestGrant;
   },
 }));
 vi.mock('../free-zone/config.js', () => ({ fetchFreeZoneConfig: mocks.config }));

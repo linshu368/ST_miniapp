@@ -7,6 +7,7 @@ import { PenLine } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { DiscoveryGuide } from '@/components/onboarding/discovery-guide';
 import { CreatorInvitation } from '@/components/onboarding/creator-invitation';
+import { VipRenewalStrip } from '@/components/vip/vip-renewal-strip';
 
 // 发现与对话已分别是底栏一级入口，顶部只标出当前栏目，不再互相切换。
 const VIEW_LABELS = { discover: '发现', conversations: '对话' } as const;
@@ -74,6 +75,8 @@ export function RoleplayHeader({
         </div>
         {children}
       </header>
+      {/* 放在吸顶头部外面：跟着列表滚走，不常驻遮挡 */}
+      {discover ? <VipRenewalStrip /> : null}
       <DiscoveryGuide conversations={active === 'conversations'} />
       {discover ? <CreatorInvitation recommended={recommended} /> : null}
     </>

@@ -588,7 +588,7 @@ tables:
     nature: M
     owner: backend/src/infrastructure/repositories/MiniappPaymentOrderRepository.ts（入账只走 PaymentSettlement.settlePaidOrder）
     status: active
-    note: 4a 起只留订单与履约事实：对账调度在 payment_reconcile_jobs；结账确认只记 ops.payment_events。20261214_payment_order_creating_and_4h_reconcile.sql（本地候选，待 TEST/生产执行）新增 creating 状态与 merchant_pid 列：建单前预占单号写 creating，网关受理并写 provider_transaction_id 后推进 pending，避免网关 500/超时尝试污染 pending 口径；merchant_pid 用于按商户隔离对账与财务核数
+    note: 4a 起只留订单与履约事实：对账调度在 payment_reconcile_jobs；结账确认只记 ops.payment_events。20261214_payment_order_creating_and_4h_reconcile.sql（本地候选，待 TEST/生产执行）新增 creating 状态与 merchant_pid 列：建单前预占单号写 creating，网关受理并写 provider_transaction_id 后推进 pending，避免网关 500/超时尝试污染 pending 口径；merchant_pid 用于按商户隔离对账与财务核数。20261218_vip_renewal_discount.sql 加订单快照 vip_renewal / vip_free_chat_days（临期续费按续费价成交、送几天畅聊；只在月卡续费单上为 true/1–31），畅聊计算经 vip_purchase_grants.order_id join 读取，履约函数不读
 
   billing.payment_reconcile_jobs:
     nature: J
@@ -687,7 +687,7 @@ tables:
     nature: S
     owner: backend/src/infrastructure/repositories/UserMarksRepository.ts
     status: active
-    note: (user_id, mark_key) 主键，mark_key = <功能>.<事件>，新标记不改表、在 USER_MARK_KEYS 登记。写只经 touch_user_mark / record_growth_prompt_event。现有 growth_prompt.<community|vip|bio_link>、vip_entry.seen、characters_latest.seen（3b-1）
+    note: (user_id, mark_key) 主键，mark_key = <功能>.<事件>，新标记不改表、在 USER_MARK_KEYS 登记。写只经 touch_user_mark / record_growth_prompt_event。现有 growth_prompt.<community|vip|bio_link|vip_renewal>、vip_entry.seen、characters_latest.seen（3b-1）
 
   features.bio_link_states:
     nature: S
@@ -830,6 +830,11 @@ tables:
       note: 阶段 3 Bot 沉默召回实验发送与对照保留记录，(experiment_key,
       user_id) 主键强幂等（20261210_bot_silence_recall.sql）,
     }
+  features.vip_renewal_dm_deliveries:
+    nature: S
+    owner: backend/src/features/vip/renewal-dm.ts
+    status: active
+    note: VIP 临期续费 TG 私信占坑与结果，主键 (user_id, valid_until, kind) 先占坑再发；每人每个会员周期最多 3 行，随用户级联删除（20261218_vip_renewal_discount.sql）
   features.community_reward_exclusions:
     { nature: S, owner: backend/src/features/community, status: active }
   features.community_update_receipts:

@@ -10,7 +10,9 @@
 
 支付仍走现有入账路径，进入 `complete_payment_order`。VIP 订单履约延长会员并按商品快照发放专项星尘；同一订单重复确认只履约一次。购买开关关闭时不能新建 VIP 订单，已履约会员继续有效。
 
-到期提醒脚本是 `packages/backend/src/scripts/send-vip-expiry-reminders.ts`。`--dry-run` 只计数。`--write` 还要求已发布 `vip_reminders_enabled` 恰好为 true。窗口是 Asia/Shanghai 的到期当天和提前 3 天，同一周期不重复插入。Railway development 的 `stminiapp-vip-reminder-cron` 以 `--write` 运行；production IaC 不声明该 Cron。消息详情是 `GET /api/notifications/:id`；`POST /api/notifications/read` 必须带具体 id，只提交 scope 会 400。历史通知正文不因续费改写。
+到期提醒脚本是 `packages/backend/src/scripts/send-vip-expiry-reminders.ts`。`--dry-run` 只计数。`--write` 还要求已发布 `vip_reminders_enabled` 恰好为 true。窗口（2026-12-18 起）是到期前 7 天内的 `renewal_open` 和 Asia/Shanghai 到期当天的 `expires_today`，过期不发，同一周期同一窗口不重复插入；12-18 之前写入的旧通知还有 `expiring_soon`（提前 3 天），前端照常能读。正文由后端 `features/vip/renewal-copy.ts` 按插入时的续费优惠生成。Railway 两个环境都声明 `stminiapp-vip-reminder-cron`（`--write`），真实写入看各环境的 `vip_reminders_enabled`。消息详情是 `GET /api/notifications/:id`；`POST /api/notifications/read` 必须带具体 id，只提交 scope 会 400。历史通知正文不因续费改写。
+
+**临期续费（2026-12-18）**：托管配置 `vip_renewal_config`（`{enabled, price_cents, free_chat_days}`，默认关，校验 `admin.validate_vip_renewal_config`）。有效会员到期前 7 天到到期那一刻（`features/vip/renewal-offer.ts`，只认月卡、续费价须低于月卡价）下单按续费价，订单记 `billing.payment_orders.vip_renewal = true` 与 `vip_free_chat_days`（快照，履约后开通礼按它给天数，平时仍是 `vip_welcome_days`）。在会员畅聊日里续费，送的天数从畅聊日结束开始算，接上下一次畅聊日，连续不断；其余时候从付款起算。过期后再买是新开通，原价、平时天数。展示：`GET /api/vip/status.renewal_offer`（阶段 `open` / `vip_day` / `last48`、连接段 `chain`）；增长弹窗 `kind='vip_renewal'` 只在畅聊日和最后 48 小时、每天最多一次（`record_growth_prompt_event` 白名单已加）；发现页细条、我的页 VIP 卡一行、VIP 页九折价都读同一个 `renewal_offer`，价格只出现在 VIP 页。Telegram 私信是后端进程内任务 `features/vip/renewal-dm-job.ts`（每 15 分钟，安静时段 00:30–08:30 不发），每个会员周期最多 3 条（窗口开始、窗口里的畅聊日 12:00、最后 48 小时），同一北京日期只发一条，只发给有数字 TG id 且允许私信的人；领取与结果记在 `features.vip_renewal_dm_deliveries`（主键 用户 × 到期时间 × 种类，先占位再发，403 回写不可私信）。并发两笔窗口内订单都会拿到续费价，已接受。
 
 签到按北京时间每天 00:00 恢复（`next_claim_at` 由 shared `getNextDailyCheckinAt` 计算），奖励分档与发放事务在签到 RPC 内。VIP 开卡奖励使用订单快照，同事务入账，不增加实付收入。
 

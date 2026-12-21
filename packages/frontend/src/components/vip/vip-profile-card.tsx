@@ -11,6 +11,9 @@ import { formatNumber, formatYuanShort } from '@/lib/utils/payment';
 import { vipCheckinRewardLabel, vipPlanRewardLabel } from '@/lib/vip/rewards';
 import { formatDiscountLabel, vipEntryExpiryLabel } from '@/lib/vip/presentation';
 
+import { useLiveRenewal } from './renewal-countdown';
+import { VipRenewalRow } from './vip-renewal-row';
+
 interface VipProfileCardProps {
   status: VipStatus | undefined;
   monthlyPlan: VipPlan | undefined;
@@ -21,7 +24,7 @@ interface VipProfileCardProps {
 
 /**
  * 「我的」页 VIP 卡。未开通：免费畅聊与开通赠星尘两张等大的券并排（同 VIP 弹窗「并排双券」），
- * 按钮在底部和价格同一行；已开通：身份、有效期，权益行带上此刻的畅聊状态。
+ * 按钮在底部和价格同一行；已开通：身份、有效期，权益行带上此刻的畅聊状态；临期续费窗口里多一行续费提示。
  */
 export function VipProfileCard(props: VipProfileCardProps) {
   const { status, monthlyPlan, loading, disabled } = props;
@@ -33,6 +36,7 @@ export function VipProfileCard(props: VipProfileCardProps) {
   const benefits = status?.benefits;
   const bonus = (monthlyPlan?.bonus_credits ?? 0) + (monthlyPlan?.bonus_main_credits ?? 0);
   const tickets = !active && freeChat !== null;
+  const renewal = useLiveRenewal(active ? status?.renewal_offer : null);
   return (
     <button
       type="button"
@@ -59,9 +63,14 @@ export function VipProfileCard(props: VipProfileCardProps) {
       ) : (
         <span className="relative mt-4 flex items-center justify-between gap-3">
           <Headline active={active} status={status} bonus={bonus} />
-          <OpenButton active={active} busy={loading || disabled} />
+          <OpenButton
+            active={active}
+            busy={loading || disabled}
+            label={renewal ? `${renewal.label}续费` : undefined}
+          />
         </span>
       )}
+      {renewal ? <VipRenewalRow live={renewal} /> : null}
       <span className="relative mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-[#eed7bf]/10 pt-3 text-[11px] leading-5 text-[#c9b5a6]">
         {typeof benefits?.checkin_vip_credits === 'number' && benefits.checkin_vip_credits > 0 ? (
           <Benefit label="每日签到">{vipCheckinRewardLabel(benefits)}</Benefit>
@@ -220,11 +229,11 @@ function Benefit({
   );
 }
 
-function OpenButton({ active, busy }: { active: boolean; busy: boolean }) {
+function OpenButton({ active, busy, label }: { active: boolean; busy: boolean; label?: string }) {
   return (
     <span className="ml-auto inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full border border-[#ead0b6]/25 bg-[#ead0b6]/[0.06] px-3 text-xs font-medium text-[#eed7bf] transition-colors group-hover:bg-[#ead0b6]/10">
       {busy ? <Loader2 className="size-3 animate-spin" aria-hidden /> : null}
-      {active ? '会员中心' : '开通 VIP'}
+      {label ?? (active ? '会员中心' : '开通 VIP')}
       <ChevronRight className="size-3.5" aria-hidden />
     </span>
   );

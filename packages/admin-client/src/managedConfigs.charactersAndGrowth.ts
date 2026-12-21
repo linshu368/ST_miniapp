@@ -49,6 +49,8 @@ import {
   VipCheckinBonusConfigSchema,
   VipFeatureSwitchSchema,
   VipPlansConfigSchema,
+  VipRenewalConfigSchema,
+  VIP_RENEWAL_CONFIG_KEY,
   VipTextDiscountRateSchema,
 } from '@miniapp/shared';
 import {
@@ -274,6 +276,16 @@ export const CHARACTERS_MONETIZATION_GROWTH_IMAGE_CONFIGS = [
       '有效 VIP 每日签到星尘绝对额（非加成）。配置里的 bonus_credits 与 main_credits 两项相加发放，新配置只填 main_credits。',
     defaultValue: DEFAULT_VIP_CHECKIN_BONUS_CONFIG,
     menu: { group: 'monetization', view: 'vip_strategy' },
+  }),
+  defineManagedConfig({
+    key: VIP_RENEWAL_CONFIG_KEY,
+    kind: 'json',
+    schema: VipRenewalConfigSchema,
+    label: 'VIP 临期续费',
+    description:
+      '会员到期前 7 天内续费月卡：按 price_cents（整数分）成交，并送 free_chat_days 天免费畅聊（平时开通送的天数在畅聊配置里）。续费价不低于月卡价时不打折。enabled 关掉即整套关闭：续费价、弹窗、横条、私信和提醒里的优惠文案都停。7 天窗口固定，不在这里配置。',
+    defaultValue: { enabled: false, price_cents: 5288, free_chat_days: 6 },
+    menu: { group: 'monetization', label: 'VIP 临期续费' },
   }),
   defineManagedConfig({
     key: 'feature_free_trial_limits',

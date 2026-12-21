@@ -50,11 +50,11 @@ export async function grantCommunityFreeChat(input: {
   now?: () => Date;
 }): Promise<CommunityFreeChatGrant> {
   const now = (input.now ?? (() => new Date()))();
-  const [config, createdAt, vipValidUntil, lastVipGrantAt, manualFreeChat] = await Promise.all([
+  const [config, createdAt, vipValidUntil, lastVipGrant, manualFreeChat] = await Promise.all([
     fetchFreeZoneConfig(),
     findUserCreatedAt(input.userId),
     vip().readValidUntil(input.userId),
-    vip().readLatestGrantAt(input.userId),
+    vip().readLatestGrant(input.userId),
     readManualFreeChat(input.userId, now.getTime()),
   ]);
   const trialHoursOverride = await resolveTrialHoursOverride(input.userId, createdAt, {
@@ -68,7 +68,8 @@ export async function grantCommunityFreeChat(input: {
     facts: {
       createdAt,
       vipValidUntil,
-      lastVipGrantAt,
+      lastVipGrantAt: lastVipGrant?.grantedAt ?? null,
+      lastVipGrantRenewal: lastVipGrant?.renewal ?? null,
       communityFreeChat: null,
       manualFreeChat,
       trialHoursOverride,

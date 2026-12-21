@@ -1,6 +1,7 @@
 import { VipExpiryNotificationMetadataSchema } from '@miniapp/shared';
 import type {
   NotificationItem,
+  VipExpiryNotificationMetadata,
   PaymentOrder,
   PublicModelCatalogTier,
   VipStatus,
@@ -128,6 +129,9 @@ export function vipExpiryMembershipDetail(
   if (metadata?.reminder_window === 'expiring_soon') {
     return `3 天（至 ${expiry.date} 到期）`;
   }
+  if (metadata?.reminder_window === 'renewal_open') {
+    return `至 ${expiry.date} ${expiry.time} 到期`;
+  }
   if (metadata?.reminder_window === 'expires_today') {
     return `今日到期（${expiry.date} ${expiry.time}）`;
   }
@@ -138,7 +142,7 @@ export function vipExpiryDisplayWindow(
   status: Pick<VipStatus, 'active' | 'valid_until'> | null,
   item: Pick<NotificationItem, 'metadata'>,
   now: Date = new Date()
-): 'expiring_soon' | 'expires_today' | null {
+): VipExpiryNotificationMetadata['reminder_window'] | null {
   if (status?.active && isVipExpiringToday(status, now)) return 'expires_today';
   const parsed = VipExpiryNotificationMetadataSchema.safeParse(item.metadata);
   return parsed.success ? parsed.data.reminder_window : null;
