@@ -2,7 +2,10 @@
 
 import type { ReactNode } from 'react';
 import { Copy, Send } from 'lucide-react';
-import type { GrowthPrompt } from '@miniapp/shared';
+import type { GrowthPrompt, VipRenewalGrowthPrompt } from '@miniapp/shared';
+
+/** 续费弹窗有自己的卡（vip-renewal-card），这里只管进群 / VIP / 简介挂链接 */
+type CardPrompt = Exclude<GrowthPrompt, VipRenewalGrowthPrompt>;
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
@@ -35,7 +38,7 @@ const COMMUNITY_COPY = {
   },
 } as const;
 
-function contentFor(prompt: GrowthPrompt): CardContent {
+function contentFor(prompt: CardPrompt): CardContent {
   if (prompt.kind === 'bio_link') {
     const daily = prompt.daily_credits ?? 30;
     return {
@@ -113,7 +116,7 @@ export function GrowthPromptCard({
   onAccept,
   onDismiss,
 }: {
-  prompt: GrowthPrompt;
+  prompt: CardPrompt;
   /** 打不开 Telegram 链接时提示手动搜索的账号 */
   fallbackHandle: string | null;
   onAccept: () => void;

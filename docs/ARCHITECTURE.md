@@ -240,7 +240,7 @@ experience.chat_sessions  1 ─── N  experience.chat_history
 
 **鉴权**：Mini App 请求由 `middleware/auth.ts` 的 `requireTelegramAuth` 校验 `X-Init-Data`（HMAC-SHA256）；Web 请求由 `middleware/product-auth.ts` 读产品会话 Cookie，只认 Telegram 身份的接口用 `requireTelegramIdentity`。非生产可用 `MOCK_AUTH=1` / `DEV_AUTH_BYPASS=1` 旁路。运营台用 Supabase 会话；客服服务、Bot 与 Telegram webhook 各用共享密钥。
 
-**进程内定时任务**（`app.ts` 启动）：计费回捞 `generation/sync-job.ts`（`CHAT_HISTORY_SYNC_ENABLED`）、生成后台任务、长期记忆压缩 `story-memory/worker.ts`、图片与视频广场 worker、大厅排序重算（`LOBBY_RANKING_REFRESH_ENABLED`）、Bot 沉默召回、简介挂链接每日扫描、Web 会话清理、日志告警。支付对账、过期、探测与 VIP 提醒是独立 Railway 服务（§8）。
+**进程内定时任务**（`app.ts` 启动）：计费回捞 `generation/sync-job.ts`（`CHAT_HISTORY_SYNC_ENABLED`）、生成后台任务、长期记忆压缩 `story-memory/worker.ts`、图片与视频广场 worker、大厅排序重算（`LOBBY_RANKING_REFRESH_ENABLED`）、Bot 沉默召回、VIP 临期续费私信（`vip/renewal-dm-job.ts`）、简介挂链接每日扫描、Web 会话清理、日志告警。支付对账、过期、探测与 VIP 提醒是独立 Railway 服务（§8）。
 
 ---
 

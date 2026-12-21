@@ -4,6 +4,7 @@ import { DEFAULT_VIP_PLANS_CONFIG } from '@miniapp/shared';
 import type { MiniappPaymentOrderRow } from '../../../infrastructure/repositories/MiniappPaymentOrderRepository.js';
 import { RechargeUseCase } from './RechargeUseCase.js';
 import { readVipStrategy, type VipStrategy } from '../../../platform/vip-strategy.js';
+import { readVipRenewalTermsForOrder } from '../../vip/renewal-order.js';
 
 vi.mock('../../../platform/config.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../platform/config.js')>();
@@ -40,6 +41,11 @@ vi.mock('../domain/rechargeRules.js', async (importOriginal) => {
 
 vi.mock('../../../platform/vip-strategy.js', () => ({
   readVipStrategy: vi.fn(),
+}));
+
+// 默认不在续费窗口：原价下单；续费用例里单独换成续费条款或读取失败
+vi.mock('../../vip/renewal-order.js', () => ({
+  readVipRenewalTermsForOrder: vi.fn(async () => null),
 }));
 
 function publishedStrategy(overrides: Partial<VipStrategy> = {}): VipStrategy {
@@ -311,6 +317,80 @@ describe('RechargeUseCase product snapshots', () => {
     const second = vi.mocked(orders.create).mock.calls[1]?.[0];
     expect(first).toEqual(expect.objectContaining({ amount_cents: 200, vip_duration_days: 31 }));
     expect(second).toEqual(expect.objectContaining({ amount_cents: 2000, vip_duration_days: 10 }));
+  });
+
+  it('prices an in-window VIP order at the renewal price and snapshots the free-chat days', async () => {
+    vi.mocked(readVipStrategy).mockResolvedValue(publishedStrategy({ purchaseEnabled: true }));
+    // 默认月卡 200 分，续费价 180 分
+    vi.mocked(readVipRenewalTermsForOrder).mockResolvedValueOnce({
+      price_cents: 180,
+      free_chat_days: 6,
+    });
+    const { order, orders, usecase } = harness();
+    await usecase.createOrder({
+      userId: order.user_id,
+      planId: 'month',
+      clientIp: '203.0.113.10',
+      paymentType: 'wxpay',
+    });
+    expect(orders.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        product_type: 'vip',
+        amount_cents: 180,
+        vip_duration_days: 31,
+        vip_renewal: true,
+        vip_free_chat_days: 6,
+      })
+    );
+  });
+
+  it('keeps a VIP order outside the window at the published price', async () => {
+    vi.mocked(readVipStrategy).mockResolvedValue(publishedStrategy({ purchaseEnabled: true }));
+    const { order, orders, usecase } = harness();
+    await usecase.createOrder({
+      userId: order.user_id,
+      planId: 'month',
+      clientIp: '203.0.113.10',
+      paymentType: 'wxpay',
+    });
+    expect(orders.create).toHaveBeenCalledWith(
+      expect.objectContaining({ amount_cents: 200, vip_renewal: false, vip_free_chat_days: null })
+    );
+  });
+
+  it('keeps the month price when the renewal price is not below it', async () => {
+    vi.mocked(readVipStrategy).mockResolvedValue(publishedStrategy({ purchaseEnabled: true }));
+    // 默认月卡 200 分：续费价 5288 不低于原价，按原价成交，不打续费标记
+    vi.mocked(readVipRenewalTermsForOrder).mockResolvedValueOnce({
+      price_cents: 5288,
+      free_chat_days: 6,
+    });
+    const { order, orders, usecase } = harness();
+    await usecase.createOrder({
+      userId: order.user_id,
+      planId: 'month',
+      clientIp: '203.0.113.10',
+      paymentType: 'wxpay',
+    });
+    expect(orders.create).toHaveBeenCalledWith(
+      expect.objectContaining({ amount_cents: 200, vip_renewal: false, vip_free_chat_days: null })
+    );
+  });
+
+  it('refuses to create a VIP order when the renewal terms cannot be read', async () => {
+    vi.mocked(readVipStrategy).mockResolvedValue(publishedStrategy({ purchaseEnabled: true }));
+    vi.mocked(readVipRenewalTermsForOrder).mockRejectedValueOnce(new Error('config down'));
+    const { order, orders, gateway, usecase } = harness();
+    await expect(
+      usecase.createOrder({
+        userId: order.user_id,
+        planId: 'month',
+        clientIp: '203.0.113.10',
+        paymentType: 'wxpay',
+      })
+    ).rejects.toThrow('config down');
+    expect(orders.create).not.toHaveBeenCalled();
+    expect(gateway.createPayment).not.toHaveBeenCalled();
   });
 
   it('marks the order failed when the gateway rejects a VIP order', async () => {

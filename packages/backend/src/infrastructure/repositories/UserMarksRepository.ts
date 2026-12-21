@@ -12,6 +12,7 @@ export const USER_MARK_KEYS = {
   growthPromptCommunity: 'growth_prompt.community',
   growthPromptVip: 'growth_prompt.vip',
   growthPromptBioLink: 'growth_prompt.bio_link',
+  growthPromptVipRenewal: 'growth_prompt.vip_renewal',
   /** 后台回复一次性引导出现过（count>0 即教过） */
   replyTourShown: 'reply_tour.shown',
   /** 确认过年满 18 岁并同意协议；版本号见 shared AGE_GATE_VERSION，换版本换 key。 */

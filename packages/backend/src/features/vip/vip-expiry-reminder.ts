@@ -1,14 +1,29 @@
 /**
  * VIP 到期提醒的有界执行。
  *
- * 窗口以 Asia/Shanghai 的日历日为准，不读服务器本地时区。真正插入只发生在数据库
- * 锁内：脚本先按上限列出候选人，再逐个调用 insert_due。幂等键由锁定的 valid_until
- * 和提醒类型组成，重跑、并发和超时重试都不会插出第二条。
+ * 两个窗口（2026-12-18 起）：renewal_open = 到期前 7 天续费优惠开启（替换原来的到期前 3 天）；
+ * expires_today = 到期当天、到期之前。文案由这里按发送时的续费优惠拼好（数字来自运营配置），
+ * 真正插入只发生在数据库锁内：insert_vip_expiry_reminder 会在会员行锁里复核窗口与 valid_until。
+ * 幂等键由锁定的 valid_until 和提醒类型组成，重跑、并发和超时重试都不会插出第二条。
  */
 
-import { VIP_REMINDERS_ENABLED_CONFIG_KEY } from '@miniapp/shared';
+import {
+  VIP_EXPIRY_REMINDER_ACTION_PATH,
+  VIP_REMINDERS_ENABLED_CONFIG_KEY,
+  type VipReminderWindow,
+} from '@miniapp/shared';
 
+import { MiniappVipRepository } from '../../infrastructure/repositories/MiniappVipRepository.js';
 import { getDomainDb } from '../../lib/supabase.js';
+import { fetchFreeZoneConfig } from '../free-zone/config.js';
+import { readVipStrategy } from '../../platform/vip-strategy.js';
+import { renewalReminderCopy } from './renewal-copy.js';
+import {
+  RENEWAL_WINDOW_MS,
+  readVipRenewalConfigStrict,
+  renewalFreeZoneAccess,
+  resolveVipRenewalOffer,
+} from './renewal-offer.js';
 import {
   fetchRuntimeConfigEntryStrict,
   type RuntimeConfigEntry,
@@ -30,7 +45,7 @@ const RETRYABLE_SQLSTATES = new Set([
   '57P01',
 ]);
 
-export type VipReminderWindowName = 'expiring_soon' | 'expires_today';
+export type VipReminderWindowName = VipReminderWindow;
 export type VipReminderRunMode = 'dry-run' | 'write';
 
 export interface VipReminderRunSummary {
@@ -111,17 +126,18 @@ export function interpretVipRemindersEnabled(entry: { value: unknown } | null): 
   return { enabled: false, reason: 'invalid' };
 }
 
-/** 与数据库 vip_expiry_reminder_window 使用同一套上海日历日规则，供无库回归锁定边界。 */
+/**
+ * 与数据库 vip_expiry_reminder_window 同一规则，供无库回归锁定边界：
+ * 已到期不提醒；到期日是今天（上海日历日）→ expires_today；否则离到期不超过 7 天 → renewal_open。
+ */
 export function classifyVipExpiryReminderWindow(
   validUntil: Date,
   now: Date
 ): VipReminderWindowName | null {
   if (Number.isNaN(validUntil.getTime()) || Number.isNaN(now.getTime())) return null;
-  const expiry = shanghaiCivilDate(validUntil);
-  const today = shanghaiCivilDate(now);
-  if (civilDateEqual(expiry, addCivilDays(today, 3))) return 'expiring_soon';
-  if (civilDateEqual(expiry, today)) return 'expires_today';
-  return null;
+  if (validUntil.getTime() <= now.getTime()) return null;
+  if (civilDateEqual(shanghaiCivilDate(validUntil), shanghaiCivilDate(now))) return 'expires_today';
+  return validUntil.getTime() - RENEWAL_WINDOW_MS <= now.getTime() ? 'renewal_open' : null;
 }
 
 export function shanghaiUtcOffset(instant: Date): string {
@@ -142,8 +158,32 @@ interface RpcResult {
   error: { message?: string; code?: string } | null;
 }
 
+type ReminderOfferContext = Omit<
+  Parameters<typeof resolveVipRenewalOffer>[0],
+  'validUntil' | 'nowMs'
+>;
+
+/** 一次运行内只读一次配置；续费配置严格读，读失败让这一轮失败、下一小时重试，不发错文案。 */
+async function readReminderOfferContext(): Promise<ReminderOfferContext> {
+  const [config, strategy, freeZone] = await Promise.all([
+    readVipRenewalConfigStrict(),
+    readVipStrategy(),
+    fetchFreeZoneConfig(),
+  ]);
+  return { config, plan: strategy.plans.month, access: renewalFreeZoneAccess(freeZone) };
+}
+
 export function createVipReminderStore(): VipReminderStore {
   const db = () => getDomainDb('features');
+  const memberships = new MiniappVipRepository();
+  let context: Promise<ReminderOfferContext> | null = null;
+  const offerContext = () => {
+    context ??= readReminderOfferContext().catch((error: unknown) => {
+      context = null;
+      throw error;
+    });
+    return context;
+  };
   return {
     async listCandidates(input) {
       const data = await withDeadline(
@@ -156,8 +196,26 @@ export function createVipReminderStore(): VipReminderStore {
       return readCandidateIds(unwrapRpc(data));
     },
     async insertDue(userId) {
+      const validUntil = await withDeadline(
+        memberships.readValidUntil(userId),
+        VIP_REMINDER_DB_TIMEOUT_MS
+      );
+      if (!validUntil) return { status: 'skipped_missing' };
+      const nowMs = Date.now();
+      const window = classifyVipExpiryReminderWindow(new Date(validUntil), new Date(nowMs));
+      if (!window) return { status: 'skipped_window' };
+      const offer = resolveVipRenewalOffer({ ...(await offerContext()), validUntil, nowMs });
+      const copy = renewalReminderCopy(window, validUntil, offer);
+      // valid_until 原样传回（保留微秒），数据库在行锁里比对；续费已提交则返回 skipped_stale。
       const data = await withDeadline(
-        db().rpc('insert_due_vip_expiry_reminder', { p_user_id: userId }) as PromiseLike<RpcResult>,
+        db().rpc('insert_vip_expiry_reminder', {
+          p_user_id: userId,
+          p_reminder_window: window,
+          p_observed_valid_until: validUntil,
+          p_title: copy.title,
+          p_body: copy.body,
+          p_action_path: VIP_EXPIRY_REMINDER_ACTION_PATH,
+        }) as PromiseLike<RpcResult>,
         VIP_REMINDER_DB_TIMEOUT_MS
       );
       return unwrapRpc(data);
@@ -399,15 +457,6 @@ function shanghaiCivilDate(instant: Date): CivilDate {
   const read = (type: Intl.DateTimeFormatPartTypes) =>
     Number(parts.find((part) => part.type === type)?.value);
   return { year: read('year'), month: read('month'), day: read('day') };
-}
-
-function addCivilDays(date: CivilDate, days: number): CivilDate {
-  const shifted = new Date(Date.UTC(date.year, date.month - 1, date.day + days));
-  return {
-    year: shifted.getUTCFullYear(),
-    month: shifted.getUTCMonth() + 1,
-    day: shifted.getUTCDate(),
-  };
 }
 
 function civilDateEqual(left: CivilDate, right: CivilDate): boolean {
