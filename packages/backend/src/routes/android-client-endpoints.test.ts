@@ -27,6 +27,7 @@ vi.mock('../features/product-auth/oidc.js', () => ({
 
 import clientPolicyRoutes from './client-policy.js';
 import clientUpdateRoutes from './client-update.js';
+import { registerAndroidDownloadProxy } from './android-download-proxy.js';
 import { registerPaymentCallbacks } from './payment-callbacks.js';
 
 const VALID_SHA256 = 'b'.repeat(64);
@@ -263,5 +264,104 @@ describe('Android client policy, update manifest, and payment return routes', ()
       skipped: false,
     });
     expect(mocks.publishAndroidOtaRelease).toHaveBeenCalledTimes(1);
+  });
+
+  it('streams whitelisted APK/OTA artifacts via R2 download proxy and rejects unsafe paths', async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    const app = Fastify();
+    registerAndroidDownloadProxy(app, { fetcher, origin: 'https://dl.themijing.com' });
+
+    const badChannel = await app.inject({
+      method: 'GET',
+      url: '/api/client-update/android/download/secret/mijing-latest.apk',
+    });
+    expect(badChannel.statusCode).toBe(400);
+
+    const badFile = await app.inject({
+      method: 'GET',
+      url: '/api/client-update/android/download/apk/evil.exe',
+    });
+    expect(badFile.statusCode).toBe(400);
+    expect(fetcher).not.toHaveBeenCalled();
+
+    fetcher.mockResolvedValueOnce(
+      new Response(Buffer.from('PK\x03\x04fake-apk'), {
+        status: 200,
+        headers: {
+          'content-type': 'application/vnd.android.package-archive',
+          'content-length': '12',
+          'content-disposition': 'attachment; filename="mijing-1.0.0.apk"',
+          'cache-control': 'public, max-age=300',
+          'accept-ranges': 'bytes',
+        },
+      })
+    );
+    const okApk = await app.inject({
+      method: 'GET',
+      url: '/api/client-update/android/download/apk/mijing-latest.apk',
+    });
+    expect(okApk.statusCode).toBe(200);
+    expect(okApk.headers['content-type']).toBe('application/vnd.android.package-archive');
+    expect(okApk.headers['content-disposition']).toBe('attachment; filename="mijing-1.0.0.apk"');
+    expect(okApk.headers['cache-control']).toBe('public, max-age=300');
+    expect(okApk.rawPayload.toString('utf8')).toBe('PK\x03\x04fake-apk');
+    expect(fetcher).toHaveBeenCalledWith(
+      'https://dl.themijing.com/android/apk/prod/mijing-latest.apk',
+      expect.objectContaining({ method: 'GET', redirect: 'error' })
+    );
+
+    fetcher.mockResolvedValueOnce(
+      new Response(null, {
+        status: 200,
+        headers: {
+          'content-type': 'application/vnd.android.package-archive',
+          'content-length': '4058583',
+          'content-disposition': 'attachment; filename="mijing-1.0.0.apk"',
+          'cache-control': 'public, max-age=300',
+        },
+      })
+    );
+    const headApk = await app.inject({
+      method: 'HEAD',
+      url: '/api/client-update/android/download/apk/mijing-latest.apk',
+    });
+    expect(headApk.statusCode).toBe(200);
+    expect(headApk.headers['content-length']).toBe('4058583');
+    expect(fetcher).toHaveBeenLastCalledWith(
+      'https://dl.themijing.com/android/apk/prod/mijing-latest.apk',
+      expect.objectContaining({ method: 'HEAD' })
+    );
+
+    fetcher.mockResolvedValueOnce(
+      new Response(Buffer.from('part'), {
+        status: 206,
+        headers: {
+          'content-type': 'application/zip',
+          'content-length': '4',
+          'content-range': 'bytes 0-3/10',
+        },
+      })
+    );
+    const partialOta = await app.inject({
+      method: 'GET',
+      url: '/api/client-update/android/download/ota/2026.12.21.1-abc1234.zip',
+      headers: { range: 'bytes=0-3' },
+    });
+    expect(partialOta.statusCode).toBe(206);
+    expect(partialOta.headers['content-range']).toBe('bytes 0-3/10');
+
+    fetcher.mockResolvedValueOnce(new Response(null, { status: 404 }));
+    const missing = await app.inject({
+      method: 'GET',
+      url: '/api/client-update/android/download/apk/mijing-9.9.9.apk',
+    });
+    expect(missing.statusCode).toBe(404);
+
+    fetcher.mockRejectedValueOnce(new Error('network reset'));
+    const failed = await app.inject({
+      method: 'GET',
+      url: '/api/client-update/android/download/apk/mijing-latest.apk',
+    });
+    expect(failed.statusCode).toBe(502);
   });
 });

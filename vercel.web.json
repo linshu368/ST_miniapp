@@ -16,10 +16,6 @@
   ],
   "rewrites": [
     {
-      "source": "/dl/android/:path*",
-      "destination": "https://dl.themijing.com/android/:path*"
-    },
-    {
       "source": "/pay-bridge/:token",
       "destination": "https://api.stmini.new.tg/api/payment/bridge/:token"
     },

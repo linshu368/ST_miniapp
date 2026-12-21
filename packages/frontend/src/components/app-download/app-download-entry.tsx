@@ -5,8 +5,30 @@ import { useIsGuest } from '@/lib/auth/session';
 import { isAndroidNativeHost } from '@/lib/policy/runtime-surface';
 import { openExternalUrl } from '@/lib/telegram/hooks';
 
-// 国内直连 dl.themijing.com（Cloudflare R2）会触发 TLS RST，统一经 stmini.new.tg Vercel Edge 透明反代回源 R2。
-export const APP_DOWNLOAD_URL = 'https://stmini.new.tg/dl/android/apk/prod/mijing-latest.apk';
+const FALLBACK_APP_DOWNLOAD_ORIGIN = 'https://api.themijing.com';
+const APP_DOWNLOAD_PATH = '/api/client-update/android/download/apk/mijing-latest.apk';
+
+/**
+ * 国内直连 dl.themijing.com（Cloudflare R2）会触发 TLS RST；
+ * 统一复用当前站点对应的 Railway 后端流式反代（Web 走 api.stmini.new.tg，TG 走 api.themijing.com），
+ * 非 HTTPS 本地环境安全回退正式后端域，确保 Web 与 TG 首页均可免 VPN 直接拉起下载。
+ */
+function resolveAppDownloadUrl(): string {
+  const configured = process.env.NEXT_PUBLIC_API_URL?.trim();
+  if (configured) {
+    try {
+      const parsed = new URL(configured);
+      if (parsed.protocol === 'https:' && !parsed.username && !parsed.password) {
+        return `${parsed.origin}${APP_DOWNLOAD_PATH}`;
+      }
+    } catch {
+      // ignore invalid env and fall back to production Railway origin
+    }
+  }
+  return `${FALLBACK_APP_DOWNLOAD_ORIGIN}${APP_DOWNLOAD_PATH}`;
+}
+
+export const APP_DOWNLOAD_URL = resolveAppDownloadUrl();
 const APP_ICON = '/app-icon.png';
 
 /**
