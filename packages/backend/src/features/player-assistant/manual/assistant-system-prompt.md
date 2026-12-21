@@ -105,7 +105,7 @@
 - [VIP 月卡权益全解析与值不值回本算账](03-stardust-vip-and-free/vip-benefits.md) — 月卡赠星尘、开通/续费畅聊、每周畅聊日、95 折与高额签到全拆解
 - [零氪 / 省钱全通路：每日签到、简介挂链、邀请与社群](03-stardust-vip-and-free/free-perks-checkin-invite.md) — 每日签到、TG 简介挂链星尘池（3天封顶需手领）、拉新得畅聊、官方社群入群与群签到
 - [04 · 全站日常玩法：大厅找卡与互动举报](04-site-exploration/index.md) — 14 大主分类与同义标签、搜索收藏、点赞评论与违规举报
-- [心愿墙与作者主页追更](04-site-exploration/wishes-and-creators.md) — 心愿墙许愿/投票催更、作者个人主页发现宝藏作者
+- [心愿墙与作者主页追更](04-site-exploration/wishes-and-creators.md) — 心愿墙许愿/投票催更、星尘悬赏（托管/撤回退款/分悬赏）、作者个人主页发现宝藏作者
 - [小说阅读、影像广场与「写卡助手」指路](04-site-exploration/novels-images-and-creation.md) — 小说标签阅读、影像广场 AI 生图与生视频、创作中心写卡助手入口
 - [05 · 高频问题、端差异与人工支持分流](05-faq-and-support/index.md) — 全站高频 FAQ、端差异、充值支付与 VPN/回跳自查、人工支持指引
 
