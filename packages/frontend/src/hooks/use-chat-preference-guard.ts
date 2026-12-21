@@ -1,10 +1,8 @@
 'use client';
 
 import { useCallback } from 'react';
-import { useIsMutating, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { modelCatalogKeys } from '@/lib/api/models';
-
-export const CHAT_PREFERENCES_SAVING = '模型或设置正在保存，请稍后再发送';
 
 export interface PendingPreferenceDraftFlusher {
   isDirty: () => boolean;
@@ -35,36 +33,40 @@ export async function flushPendingPreferenceDrafts(): Promise<boolean> {
 }
 
 /**
- * 只有切换模型（涉及计费档位与余额预检）才短暂拦一下发送；
- * 自定义偏好、回复风格、人设与补充设定全部走前端乐观更新 + 纯后台静默落库，
- * 绝不把主对话输入框置为 disabled，也不阻塞用户当前轮次发消息。
+ * 只有切换模型会影响下一轮怎么生成（服务端按存好的模型出字、计费），所以发消息前要等它存完；
+ * 切换本身在界面上立刻生效，自定义偏好、回复风格、人设与补充设定也都是前端先变、后台静默落库，
+ * 一律不把输入框置灰，也不拦用户点发送。
  */
 export function hasPendingChatPreferences(client: QueryClient): boolean {
   return client.isMutating({ mutationKey: modelCatalogKeys.select }) > 0;
+}
+
+/** 等在途的模型切换落定（成功或失败都放行）；请求自带 10 秒超时，不会一直等。 */
+export function waitForModelSelection(client: QueryClient): Promise<void> {
+  if (!hasPendingChatPreferences(client)) return Promise.resolve();
+  return new Promise((resolve) => {
+    const unsubscribe = client.getMutationCache().subscribe(() => {
+      if (hasPendingChatPreferences(client)) return;
+      unsubscribe();
+      resolve();
+    });
+  });
 }
 
 type TurnInput = { mode: 'send' | 'regenerate'; content?: string };
 
 export function useChatPreferenceGuard(dispatch: (input: TurnInput) => Promise<void>) {
   const client = useQueryClient();
-  const modelWrites = useIsMutating({ mutationKey: modelCatalogKeys.select });
-  const canDispatch = useCallback(() => {
-    return !hasPendingChatPreferences(client);
-  }, [client]);
   const runTurn = useCallback(
     async (input: TurnInput) => {
-      if (!canDispatch()) return;
       if (hasDirtyPreferenceDrafts()) {
         // 顺手触发未满防抖时间的草稿后台落库，不 await，保证当轮发消息 0 等待
         void flushPendingPreferenceDrafts();
       }
+      await waitForModelSelection(client);
       await dispatch(input);
     },
-    [canDispatch, dispatch]
+    [client, dispatch]
   );
-  return {
-    saving: modelWrites > 0,
-    canDispatch,
-    runTurn,
-  };
+  return { runTurn };
 }

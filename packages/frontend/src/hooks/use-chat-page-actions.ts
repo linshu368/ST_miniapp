@@ -67,18 +67,18 @@ export function useChatChoices(input: ChoicesInput) {
     dataUpdatedAt,
     guard,
   } = input;
-  const { canDispatch, runTurn } = guard;
+  const { runTurn } = guard;
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
   const lockRef = useRef<ChoiceLockState>(emptyChoiceLock());
   const [lock, setLock] = useState<ChoiceLockState>(emptyChoiceLock());
   const gates = useMemo(
     () => ({
-      generating: generating || creatingBranch || editingMessage || guard.saving,
+      generating: generating || creatingBranch || editingMessage,
       serverBusy,
       sessionReady,
     }),
-    [generating, creatingBranch, editingMessage, guard.saving, serverBusy, sessionReady]
+    [generating, creatingBranch, editingMessage, serverBusy, sessionReady]
   );
   const commit = useCallback((next: ChoiceLockState) => {
     lockRef.current = next;
@@ -96,25 +96,13 @@ export function useChatChoices(input: ChoicesInput) {
     });
     if (next !== lockRef.current) commit(next);
   }, [sessionId, commit, messages, generating, refreshing, querySettled, dataUpdatedAt, lock]);
-  const latestRef = useRef({
-    creatingBranch,
-    canDispatch,
-    runTurn,
-    gates,
-    dataUpdatedAt,
-  });
-  latestRef.current = {
-    creatingBranch,
-    canDispatch,
-    runTurn,
-    gates,
-    dataUpdatedAt,
-  };
+  const latestRef = useRef({ creatingBranch, runTurn, gates, dataUpdatedAt });
+  latestRef.current = { creatingBranch, runTurn, gates, dataUpdatedAt };
   // 易变依赖收进 ref，确保 handleChoice 引用跨整场会话恒定，不因 dataUpdatedAt / generating 变化击穿全部气泡 memo。
   const handleChoice = useCallback(
     (message: ChatMessage, choice: ReplyChoicePayload) => {
       const latest = latestRef.current;
-      if (latest.creatingBranch || !latest.canDispatch()) return;
+      if (latest.creatingBranch) return;
       const adopted = tryAdoptChoice(lockRef.current, {
         message,
         messages: messagesRef.current,

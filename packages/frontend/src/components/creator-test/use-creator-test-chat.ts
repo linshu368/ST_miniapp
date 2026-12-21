@@ -124,14 +124,7 @@ function useCreatorTestSend({
     },
     [baseGuard, flush, onBeforeRun, setDraft, setStreamError, sync]
   );
-  const guard = useMemo(
-    () => ({
-      saving: baseGuard.saving,
-      canDispatch: () => baseGuard.canDispatch() && !full,
-      runTurn,
-    }),
-    [baseGuard, full, runTurn]
-  );
+  const guard = useMemo(() => ({ canDispatch: () => !full, runTurn }), [full, runTurn]);
   const queued = useRef<string | null>(null);
   const handleSend = async () => {
     const content = draft.trim();

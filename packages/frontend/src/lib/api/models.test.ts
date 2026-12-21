@@ -104,7 +104,7 @@ describe('confirmed chat model selection and write guard', () => {
       vi.unstubAllGlobals();
     }
   });
-  it('keeps the old model until the server confirms and guards the actual pending write', async () => {
+  it('shows the new model at once while the write is still pending, then keeps it on success', async () => {
     const key = modelCatalogKeys.context(1, 'card');
     client.setQueryData(key, catalog);
     let release!: (value: { model_id: string; openrouter_model_id: string }) => void;
@@ -118,10 +118,12 @@ describe('confirmed chat model selection and write guard', () => {
     const pending = mutation.mutateAsync({ model_id: 'pro' });
     await vi.waitFor(() => expect(apiClient).toHaveBeenCalledOnce());
     expect(hasPendingChatPreferences(client)).toBe(true);
-    expect(client.getQueryData<GetModelCatalogData>(key)?.selected_model_id).toBe('flash');
+    expect(client.getQueryData<GetModelCatalogData>(key)?.selected_model_id).toBe('pro');
     release({ model_id: 'pro', openrouter_model_id: 'google/gemini-pro' });
     await pending;
-    expect(client.getQueryData<GetModelCatalogData>(key)?.selected_model_id).toBe('pro');
+    expect(client.getQueryData<GetModelCatalogData>(key)?.selected_openrouter_model_id).toBe(
+      'google/gemini-pro'
+    );
     expect(hasPendingChatPreferences(client)).toBe(false);
     expect(apiClient).toHaveBeenCalledWith(
       '/api/v1/models/select',
@@ -129,7 +131,7 @@ describe('confirmed chat model selection and write guard', () => {
     );
   });
 
-  it('retains the old display and does not repeat a failed model POST', async () => {
+  it('rolls back to the old model and does not repeat a failed model POST', async () => {
     const key = modelCatalogKeys.context(1, 'card');
     client.setQueryData(key, catalog);
     vi.mocked(apiClient).mockRejectedValue(new Error('fixture selection rejected'));
@@ -156,7 +158,14 @@ describe('confirmed chat model selection and write guard', () => {
     const second = selectMutation().mutateAsync({ model_id: 'flash' });
     await vi.waitFor(() => expect(apiClient).toHaveBeenCalledOnce());
     expect(client.isMutating({ mutationKey: modelCatalogKeys.select })).toBe(2);
+    // 显示的是最后一次点的；排在前面的保存先回来时不把勾闪回去。
+    const shown = () =>
+      client.getQueryData<GetModelCatalogData>(modelCatalogKeys.context(1, 'card'))
+        ?.selected_model_id;
+    expect(shown()).toBe('flash');
     release({ model_id: 'pro', openrouter_model_id: 'google/gemini-pro' });
+    await first;
+    expect(shown()).toBe('flash');
     await Promise.all([first, second]);
     expect(apiClient).toHaveBeenCalledTimes(2);
     expect(

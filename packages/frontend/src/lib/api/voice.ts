@@ -34,16 +34,57 @@ export function useVoiceConfigQuery(enabled = true) {
   });
 }
 
+const voiceConfigWriteKey = ['voice-config', 'write'] as const;
+
+/**
+ * 换音色、调倍速：点了立刻高亮，后台按点击顺序保存。
+ * 失败只退回还停在这次值上的字段并重读；后面还有排队的写入时先不回写这次结果，免得高亮闪回。
+ */
 export function usePatchVoiceConfigMutation() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    mutationKey: voiceConfigWriteKey,
+    scope: { id: 'voice-config-write' },
     mutationFn: async (request: PatchVoiceConfigRequest) =>
       apiClient<PatchVoiceConfigData>('/api/v1/voice/config', {
         method: 'PATCH',
         body: JSON.stringify(request),
       }),
+    onMutate: async (request) => {
+      await queryClient.cancelQueries({ queryKey: voiceKeys.config });
+      const previous = queryClient.getQueryData<GetVoiceConfigData>(voiceKeys.config);
+      if (previous) {
+        queryClient.setQueryData<GetVoiceConfigData>(voiceKeys.config, {
+          ...previous,
+          config: {
+            ...previous.config,
+            ...(request.voice_id !== undefined ? { voice_id: request.voice_id } : {}),
+            ...(request.playback_rate !== undefined
+              ? { playback_rate: request.playback_rate }
+              : {}),
+          },
+        });
+      }
+      return { previous: previous?.config };
+    },
+    onError: (_error, request, context) => {
+      const previous = context?.previous;
+      if (previous) {
+        queryClient.setQueryData<GetVoiceConfigData>(voiceKeys.config, (current) => {
+          if (!current) return current;
+          const config = { ...current.config };
+          if (request.voice_id !== undefined && config.voice_id === request.voice_id)
+            config.voice_id = previous.voice_id;
+          if (request.playback_rate !== undefined && config.playback_rate === request.playback_rate)
+            config.playback_rate = previous.playback_rate;
+          return { ...current, config };
+        });
+      }
+      void queryClient.invalidateQueries({ queryKey: voiceKeys.config });
+    },
     onSuccess: (data) => {
+      if (queryClient.isMutating({ mutationKey: voiceConfigWriteKey }) > 1) return;
       queryClient.setQueryData<GetVoiceConfigData>(voiceKeys.config, data);
     },
   });
