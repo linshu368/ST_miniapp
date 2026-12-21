@@ -60,6 +60,10 @@ const nextConfig = {
     const apiOrigin = publicApiUrl ? publicApiUrl.replace(/\/+$/, '') : '';
     return {
       beforeFiles: [
+        {
+          source: '/dl/android/:path*',
+          destination: 'https://dl.themijing.com/android/:path*',
+        },
         ...(apiOrigin
           ? [
               {

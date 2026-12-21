@@ -123,9 +123,12 @@ fixture 不连接 `api.surplusintelligence.ai` 或其他供应商，模型ID与�
 复用 `profile.spec.ts` 的 `@recharge`：390/320尺寸的双列金额/单套餐全宽、不预选套餐、总到账/含赠送/实付、固定付款栏、客服与说明可达；保留渠道/下单参数、失败后的选择、VIP嵌套回流。金额全部为虚构示例，POST订单固定模拟失败，不发生真实付款。
 
 - `recharge`：四档虚构套餐与VIP搭配展示。
+- `recharge-checkout`：本地虚构下单、桥接跳转拦截、回跳轮询到账与过期订单重试（含支付宝/微信双渠道，并校验 `POST /api/payment/telemetry` 契约）。
 - `recharge-error`：加载失败，保留重试与订单入口。
 - `recharge-empty`：空套餐，不可下单。
 - `recharge-unavailable`：全部支付渠道关闭时禁止下单。
+
+支付全链路与遥测验收复用 `@payment-flow` / `@android-payment-flow`（`pnpm test:ui --grep @payment-flow` 与 `pnpm test:ui:web --grep @android-payment-flow`，同步纳入 `pnpm test:ui --grep @recharge` 与 `pnpm test:ui:fixtures`）：覆盖 390px/320px/1440px 下星尘充值与 VIP 月卡下单 → 桥接链接交接 → `sessionStorage` 计时元数据落盘与终态清理 → 回跳轮询「正在等待支付」到「支付成功」→ 过期订单重试恢复，以及 Android 原生壳 Capacitor `Browser.open`/`Browser.close` 与 `mijing://payment-return` Deep Link 回跳到账。全部为本地虚构订单与拦截桥接页，不替代真实支付宝/微信 App 唤起、跨境网络超时与线上三端 P95 验证。
 
 充值收益展示复验同样运行 `@recharge`：到账字体明显大于卡片价格，赠送独立展示，配置原价后显示原价差额，缺少原价不编造省额；390/320布局不会横向裁切。`recharge`中¥36/¥88/¥168为本地演示原价，与线上配置无关。
 

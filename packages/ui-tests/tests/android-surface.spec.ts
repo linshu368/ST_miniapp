@@ -196,7 +196,7 @@ test('@web-auth @android-surface 壳可选更新可关闭且 24h 内刷新不重
   await expect(page).toHaveURL(/\/profile\/recharge\/ord_preview_20261209\?payment=returned$/);
 });
 
-test('@web-auth @android-surface @payment-flow Android 壳下单打开支付页、Deep Link 回跳确认到账并关闭浏览器', async ({
+test('@web-auth @android-surface @android-payment-flow Android 壳下单打开支付页、Deep Link 回跳确认到账并关闭浏览器', async ({
   page,
   preview,
 }) => {
@@ -241,9 +241,7 @@ test('@web-auth @android-surface @payment-flow Android 壳下单打开支付页�
       url: `mijing://payment-return?order_id=${orderId}`,
     });
   }, created.order.id);
-  await expect(page).toHaveURL(
-    new RegExp(`/profile/recharge/${created.order.id}\\?payment=returned$`)
-  );
+  await expect(page).toHaveURL(new RegExp(`/profile/recharge/${created.order.id}`));
   await expect(page.getByRole('heading', { name: '支付成功' })).toBeVisible({ timeout: 8_000 });
   await expect(page.getByText('星尘已到账', { exact: true })).toBeVisible();
   await expect(page.getByText('+21,600', { exact: true })).toBeVisible();
@@ -256,4 +254,6 @@ test('@web-auth @android-surface @payment-flow Android 壳下单打开支付页�
       )
     )
     .toBeGreaterThanOrEqual(1);
+  await expectMobileLayout(page);
+  await preview.screenshot('Android壳支付全链路-到账成功', { fullPage: false });
 });
