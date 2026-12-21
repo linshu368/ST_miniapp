@@ -1,0 +1,139 @@
+{
+  "id": "lobby-card-blank-and-cover-reliability",
+  "name": "lobby-card-blank-and-cover-reliability",
+  "title": "修复安卓TG端大厅角色卡偶发空白与创作者封面失效问题",
+  "description": "消除 Android Telegram WebView 下大厅海报卡偶发整卡空白与标签提前裁切问题；修复创作者私有签名封面缓存过期失效，并在公开大厅启用 Supabase 360×480 缩略图化。",
+  "status": "in_progress",
+  "dev_type": "fullstack",
+  "scope": "frontend,backend",
+  "package": "frontend",
+  "priority": "P1",
+  "creator": "cline",
+  "assignee": "cline",
+  "createdAt": "2026-12-21",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/frontend/src/components/characters/lobby-poster-card.tsx",
+    "packages/frontend/src/components/characters/character-cover-image.tsx",
+    "packages/frontend/src/components/roleplay/roleplay-header.tsx",
+    "packages/frontend/src/components/characters/character-gallery.tsx",
+    "packages/frontend/src/lib/api/characters.ts",
+    "packages/frontend/src/lib/lobby-recommendation-state.ts",
+    "packages/frontend/src/lib/api/lobby-recommendations.ts",
+    "packages/frontend/src/lib/perf/grafana-schema.ts",
+    "packages/backend/src/features/creator/covers.ts"
+  ],
+  "notes": "Supabase Pro+ Image Transformations 已在生产与测试环境探测确认启用；surface_policy 与 player_assistant_docs 待用户明确确认后方可 task.py start。",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": ["frontend.business.character-lobby", "backend.business.character-lobby"],
+      "reason": "更新大厅海报卡渲染结构、推荐缓存签名封面清理逻辑，以及后端公开创作者封面 360×480 缩略图签名缓存策略。"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/characters"],
+      "apis": ["/api/characters", "/api/characters/recommendation", "/api/lobby-characters"],
+      "android": {
+        "page_p95_baseline_ms": 1166,
+        "page_p95_target_ms": 1200
+      },
+      "ios": {
+        "page_p95_baseline_ms": 1248,
+        "page_p95_target_ms": 1300
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 800
+      },
+      "measurement": {
+        "source": "Grafana Cloud Loki st_page_ready / st_page_critical_visual / st_page_critical_visual_terminal",
+        "window": "2026-12-20 16:26–2026-12-21 16:26 CST (24h)；发布后观测 24–48h 同口径对比",
+        "post_release_check": "核对 Android TG /characters st_page_critical_visual P95 从 4,598ms 降至 <=2,500ms（iOS 从 3,542ms 降至 <=2,200ms），且 error 占比从 9.4%–15.9% 降至 <=2%、absent 占比从 8.0%–9.7% 降至 <=3%。"
+      },
+      "notes": "页面基线取 /characters Telegram 24h 实测 st_page_ready P95（Android N=418 / iOS N=66 低样本）；关键视觉 P95 基线为 Android 4,598ms (N=413) / iOS 3,542ms (N=62 低样本)。API P95 在当前 Loki 窗口无可见样本（填 null 不推测），发布后在 Railway/Loki 核验不劣化。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "packages/backend/src/features/creator/covers.ts",
+        "packages/frontend/src/components/characters/character-gallery.tsx",
+        "packages/frontend/src/lib/perf/grafana-schema.ts"
+      ],
+      "integration_points": [
+        "复用既有 Fastify/Pino 请求日志与 platform/observability/http.ts HTTP 终态",
+        "扩展 covers.ts 现有 log.warn 记录公开封面缩略图签名失败/批量降级摘要",
+        "复用前端 Faro st_page_critical_visual_terminal 并补充有限枚举 cover_kind"
+      ],
+      "events": [
+        {
+          "event": "creator_cover.public_sign_degraded",
+          "operation": "storage.creator_cover.sign_public",
+          "levels": ["warn"],
+          "outcomes": ["degraded", "failed", "timed_out"],
+          "fields": ["cover_count", "signed_count", "mode", "request_id", "trace_id"]
+        },
+        {
+          "event": "st_page_critical_visual_terminal",
+          "operation": "frontend.page.critical_visual",
+          "levels": ["info"],
+          "outcomes": ["succeeded", "failed", "timed_out", "skipped"],
+          "fields": [
+            "event_data_route",
+            "event_data_os",
+            "event_data_surface",
+            "event_data_cache",
+            "event_data_outcome",
+            "event_data_cover_kind"
+          ]
+        }
+      ],
+      "failure_paths": [
+        "单张创作者封面缩略图签名超时或上游报错时仅跳过该卡并记录一次 warn 摘要，不阻断大厅列表返回",
+        "冷启未命中数超过阈值时降级批量原图签名并记录 mode=batch_fallback",
+        "前端首图加载失败/缺图/超时均通过既有 st_page_critical_visual_terminal 记录对应 outcome 与 cover_kind"
+      ],
+      "correlation": "后端复用 Fastify 请求 ALS 中的 request_id/trace_id，前端复用既有 Faro 会话上下文与 app_version。",
+      "redaction": "严禁记录签名 URL、JWT token、storage_path 中的用户敏感信息或完整响应体；原始异常统一经 { err } 安全投影。",
+      "alerting": "沿用既有日志告警规则，默认关闭，本次不新增告警规则，投递失败不影响业务响应。",
+      "verification": [
+        "运行 pnpm lint:backend-logging 与 covers.test.ts 验证降级日志字段且不泄露 token/URL",
+        "运行前端单测与 typecheck 验证 cover_kind 枚举白名单",
+        "发布后 48h 核对 Loki st_page_critical_visual_terminal 按 cover_kind/outcome 分布及 Railway 降级日志"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled",
+        "android": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": ["characters"],
+      "affected_features": [],
+      "identity_constraints": "无额外 Telegram 身份约束；大厅发现页公开浏览与登录态个性化推荐逻辑保持三端一致。",
+      "notes": "已与用户确认本次大厅海报卡渲染加固与创作者封面缩略图/缓存修复为 Telegram、Web、Android 三端共有（shared_all）。"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "已与用户确认本次属于大厅卡片渲染加固与封面加载可靠性修复，不涉及玩家可见玩法、功能入口或操作路径变更，无需更新 AI玩法助手手册。"
+    }
+  }
+}

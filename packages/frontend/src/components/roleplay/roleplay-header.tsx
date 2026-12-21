@@ -26,8 +26,11 @@ export function RoleplayHeader({
     <>
       <header
         className={cn(
-          'sticky top-0 z-30 w-full shrink-0 border-b bg-background/95 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-1 backdrop-blur-xl',
-          discover ? 'border-transparent' : 'border-border/70'
+          'sticky top-0 z-30 w-full shrink-0 border-b pt-[calc(0.5rem+env(safe-area-inset-top))] pb-1',
+          // 发现页吸顶头下方是持续滚动的海报网格，避开 backdrop-blur 减轻弱机 Android WebView 合成线程负担。
+          discover
+            ? 'border-transparent bg-background/[0.98]'
+            : 'border-border/70 bg-background/95 backdrop-blur-xl'
         )}
       >
         {discover ? (

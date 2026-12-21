@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import type { LobbySort } from '@miniapp/shared';
 
 import { getLobbyCategory, matchesLobbyCategory } from '@/lib/lobby-categories';
+import { classifyCoverUrlKind } from '@/lib/supabase-image';
 import { cn } from '@/lib/utils';
 
 import { useLobbyLatestBadgeQuery, useMarkLobbyLatestSeenMutation } from '@/lib/api/characters';
@@ -207,17 +208,20 @@ function CharacterGalleryView() {
   useEffect(() => {
     setCriticalVisualSettled(false);
   }, [sort]);
+  const criticalCoverKindRef = useRef<'public' | 'signed' | 'other' | 'none'>('none');
   useEffect(() => {
     if (data === undefined || criticalVisualSettled) return;
     // 图片始终不结算时也要放行非关键数据；缓存目录的后台校准由下面的 effect 决定是否需要。
     // 移动端兜底继续避开前 2 秒关键窗口，同时把超时纳入视觉终态，避免成功样本偏差。
     const timer = window.setTimeout(() => {
       setCriticalVisualSettled(true);
+      const cacheState = isFetching || isRestoring ? 'cache' : 'fetch';
       markPageCriticalVisual(
         '/characters',
         'timeout',
         undefined,
-        isFetching || isRestoring ? 'cache' : 'fetch'
+        cacheState,
+        criticalCoverKindRef.current
       );
     }, CACHE_REVALIDATE_FALLBACK_MS[performancePolicy.platform]);
     return () => window.clearTimeout(timer);
@@ -350,6 +354,7 @@ function CharacterGalleryView() {
     [filtered, renderAll, effectiveLimit]
   );
   const criticalCharacterId = visibleCharacters[0]?.id;
+  criticalCoverKindRef.current = classifyCoverUrlKind(visibleCharacters[0]?.avatar_url);
 
   useLobbyExposures({
     enabled:
@@ -644,11 +649,13 @@ function CharacterGalleryView() {
     (characterId: string, outcome: 'loaded' | 'error') => {
       if (characterId === criticalCharacterId) {
         setCriticalVisualSettled(true);
+        const cacheState = data !== undefined && (isFetching || isRestoring) ? 'cache' : 'fetch';
         markPageCriticalVisual(
           '/characters',
           outcome,
           undefined,
-          data !== undefined && (isFetching || isRestoring) ? 'cache' : 'fetch'
+          cacheState,
+          criticalCoverKindRef.current
         );
       }
     },
@@ -660,12 +667,8 @@ function CharacterGalleryView() {
     if (data === undefined || isError) return;
     if (!first || !first.avatar_url) {
       setCriticalVisualSettled(true);
-      markPageCriticalVisual(
-        '/characters',
-        'absent',
-        undefined,
-        isFetching || isRestoring ? 'cache' : 'fetch'
-      );
+      const cacheState = isFetching || isRestoring ? 'cache' : 'fetch';
+      markPageCriticalVisual('/characters', 'absent', undefined, cacheState, 'none');
     }
   }, [data, isError, isFetching, isRestoring, visibleCharacters]);
 

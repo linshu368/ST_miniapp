@@ -1568,6 +1568,83 @@ test('@roleplay @public-author-space @layout 浏览作者的公开作品、翻�
   await expect(page).toHaveURL(/\/characters$/);
 });
 
+test('@roleplay @lobby-rotation @lobby-cover-recovery @layout 过期签名缓存不发400并自动恢复封面，海报卡无WebView漏层样式', async ({
+  page,
+  preview,
+}) => {
+  test.setTimeout(120_000);
+  await preview.scenario('lobby-rotation');
+  await selectColdRecommendation(page);
+  await openRecommendedLobby(page);
+  const firstCard = page.locator('[data-lobby-character-id]').first();
+  await expect(firstCard).toBeVisible();
+
+  // 将已保存的推荐批次改写为 50 分钟前的过期旧签名封面，模拟隔小时重开小程序。
+  const expiredSignedUrl =
+    'https://example.supabase.co/storage/v1/object/sign/character-covers/expired-test.jpg?token=expired';
+  const seeded = await page.evaluate((expiredUrl) => {
+    const key = 'miniapp:lobby-recommendation:v1:telegram:70000000-0000-4000-8000-000000000001';
+    const raw = localStorage.getItem(key);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as {
+      saved_at: number;
+      data: { head_cards?: Array<Record<string, unknown>> };
+    };
+    if (!parsed.data.head_cards?.length) return false;
+    parsed.saved_at = Date.now() - 50 * 60_000;
+    parsed.data.head_cards[0] = {
+      ...parsed.data.head_cards[0],
+      avatar_url: expiredUrl,
+      personality_tags: ['调教', '足控', '黑丝', '高冷御姐'],
+    };
+    localStorage.setItem(key, JSON.stringify(parsed));
+    return true;
+  }, expiredSignedUrl);
+  expect(seeded).toBe(true);
+
+  const requestedExpired: string[] = [];
+  page.on('request', (req) => {
+    if (req.url().includes('expired-test.jpg')) requestedExpired.push(req.url());
+  });
+
+  await openRecommendedLobby(page);
+  const reloadedCard = page.locator('[data-lobby-character-id]').first();
+  const cardButton = reloadedCard.locator('button[aria-label^="查看 "]');
+  await expect(cardButton).toBeVisible();
+
+  // 1. 过期签名 URL 被前端提前剥离，不向 Storage 发必 400 请求，并经 recheck 自动恢复真实封面。
+  await expect
+    .poll(() =>
+      cardButton.locator('img').evaluate((node) => (node as HTMLImageElement).naturalWidth)
+    )
+    .toBeGreaterThan(0);
+  expect(requestedExpired).toHaveLength(0);
+
+  // 2. 海报卡渲染结构加固断言：无 content-visibility:auto、主按钮撑满卡片、标题与标签层分离。
+  const geometry = await reloadedCard.evaluate((wrapper) => {
+    const article = wrapper.querySelector('article');
+    const btn = wrapper.querySelector<HTMLButtonElement>('button[aria-label^="查看 "]');
+    const truncateSpan = btn?.querySelector<HTMLElement>('span.truncate');
+    if (!article || !btn || !truncateSpan) return null;
+    const articleRect = article.getBoundingClientRect();
+    const btnRect = btn.getBoundingClientRect();
+    return {
+      contentVisibility: getComputedStyle(wrapper).contentVisibility,
+      widthDelta: Math.abs(articleRect.width - btnRect.width),
+      heightDelta: Math.abs(articleRect.height - btnRect.height),
+      truncatePaddingRight: parseFloat(getComputedStyle(truncateSpan).paddingRight),
+      truncateOverflow: getComputedStyle(truncateSpan).textOverflow,
+    };
+  });
+  expect(geometry).not.toBeNull();
+  expect(geometry!.contentVisibility).not.toBe('auto');
+  expect(geometry!.widthDelta).toBeLessThanOrEqual(1);
+  expect(geometry!.heightDelta).toBeLessThanOrEqual(1);
+  expect(geometry!.truncatePaddingRight).toBe(0);
+  expect(geometry!.truncateOverflow).toBe('ellipsis');
+  await expectMobileLayout(page);
+});
+
 test('@lobby-perf 冷推荐与试聊返回的可点时刻及传输量', async ({
   page,
   preview,

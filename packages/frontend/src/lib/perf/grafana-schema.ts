@@ -195,6 +195,7 @@ export const ENUMS: Readonly<Record<string, readonly string[]>> = {
     'api_logical_v1',
   ],
   cache: ['fetch', 'inflight', 'cache', 'unknown'],
+  cover_kind: ['public', 'signed', 'other', 'none'],
   navigation_type: ['document', 'spa', 'mount'],
   visibility: ['foreground', 'background', 'mixed'],
   readiness_budget: ['within_2s', 'over_2s'],
