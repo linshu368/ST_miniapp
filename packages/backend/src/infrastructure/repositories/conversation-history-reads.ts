@@ -103,12 +103,12 @@ export class ConversationHistoryReads {
     return data as unknown as ConversationHistoryRow | null;
   }
 
-  /** 试聊轮数上限用：本段作者发出、没删掉的轮数（与前端 countCreatorTestRounds 同口径）。 */
-  async countVisibleRounds(sessionId: string, signal: AbortSignal): Promise<number> {
+  /** 试聊轮数上限用：本段已生成的全部不同轮数（含已删除，不含重写增量），防止删老留新无限续聊。 */
+  async countGeneratedRounds(sessionId: string, signal: AbortSignal): Promise<number> {
     try {
       const rows = await queryRestShapedRows<{ rounds: number }>(
-        Prisma.sql`select count(*)::int as rounds from experience.session_chat_history
-          where session_id = ${sessionId}::uuid and not user_deleted`,
+        Prisma.sql`select count(distinct turn_index)::int as rounds from experience.chat_history
+          where session_id = ${sessionId}::uuid and turn_index is not null`,
         signal
       );
       return rows[0]?.rounds ?? 0;

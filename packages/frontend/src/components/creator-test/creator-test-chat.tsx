@@ -340,7 +340,7 @@ function CreatorTestFull({ model: m }: Props) {
     <div className="mx-3 mb-[max(12px,env(safe-area-inset-bottom))] flex items-center gap-3 rounded-2xl border border-border bg-card px-3.5 py-3">
       <span className="min-w-0 flex-1 text-[13px] leading-[1.55]">
         这段试聊满 {CREATOR_TEST_MAX_ROUNDS} 轮了
-        <small className="block text-[11.5px] text-muted-foreground">删掉几轮，或清空重来</small>
+        <small className="block text-[11.5px] text-muted-foreground">请清空重来</small>
       </span>
       <button
         type="button"

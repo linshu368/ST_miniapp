@@ -57,7 +57,7 @@ const DEFAULT_MESSAGE: Record<ConversationErrorCode, string> = {
   primary_first_token_timeout: '这次响应有点慢，请重试。',
   guest_turn_limit: '游客已经聊满了，注册后接着聊',
   guest_chat_unavailable: '现在游客聊天暂不可用，注册后接着聊',
-  creator_test_round_limit: '这段试聊满 8 轮了，清空重来或删掉几轮再聊',
+  creator_test_round_limit: '这段试聊满 8 轮了，请清空重来',
   creator_test_unavailable: '畅聊暂时不可用，稍后再试',
   creator_test_not_allowed: '这不是试聊对话',
 };
