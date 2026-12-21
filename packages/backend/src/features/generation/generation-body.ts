@@ -23,12 +23,14 @@ function packyGrokReasoningEffort(request: GenerationRequest): 'low' | 'medium' 
  * （2026-12-17 实测四个型号），所以不能走下面通用的 enabled 开关，改发强度：默认 minimal，用户手动点开才给 medium。
  * 不给 high：argon 到 high 才真的思考，正文首字 30 秒以上，必被兜底抢先；medium 实测思考 token 为 0。
  * hydrogen 关着时发 low（实测比 minimal 略快），且一律回传思考（见 alwaysRevealsReasoning）。
+ * gemini-helium（hydrogen 的继任，型号名不带 gemini-4）同样不许关思考，走同一套强度参数；
+ * 关着时发 minimal 且不回传：实测正文首字最慢 4.2 秒，不靠思考摘要也赶得上首字窗口（2026-12-21）。
  */
 export function openRouterReasoning(
   model: Pick<ResolvedModel, 'provider' | 'providerModelId'>,
   thinkingEnabled: boolean | undefined
 ): Record<string, unknown> {
-  if (model.providerModelId.toLowerCase().startsWith('google/gemini-4-')) {
+  if (/^google\/gemini-(4-|helium)/.test(model.providerModelId.toLowerCase())) {
     const enabled = thinkingEnabled === true;
     const alwaysReveal = alwaysRevealsReasoning(model);
     const offEffort = alwaysReveal ? 'low' : 'minimal';
