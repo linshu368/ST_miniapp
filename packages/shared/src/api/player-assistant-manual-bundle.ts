@@ -6,6 +6,7 @@ import { z } from 'zod';
  * 后端 `manual-store.ts` 按短缓存热读取，未发布或读库异常时兜底回退代码内置版本。
  */
 export const PLAYER_ASSISTANT_MANUAL_BUNDLE_KEY = 'player_assistant_manual_bundle' as const;
+export const CREATOR_ASSISTANT_MANUAL_BUNDLE_KEY = 'creator_assistant_manual_bundle' as const;
 
 export const PLAYER_ASSISTANT_MANUAL_BUNDLE_MAX_FILES = 200;
 export const PLAYER_ASSISTANT_MANUAL_BUNDLE_MAX_BYTES = 1_500_000;
@@ -183,6 +184,8 @@ export const PlayerAssistantManualBundleSchema = z
   });
 
 export type PlayerAssistantManualBundle = z.infer<typeof PlayerAssistantManualBundleSchema>;
+export const CreatorAssistantManualBundleSchema = PlayerAssistantManualBundleSchema;
+export type CreatorAssistantManualBundle = PlayerAssistantManualBundle;
 
 export const DEFAULT_PLAYER_ASSISTANT_MANUAL_BUNDLE: PlayerAssistantManualBundle = {
   schema_version: 1,
@@ -206,5 +209,30 @@ export const DEFAULT_PLAYER_ASSISTANT_MANUAL_BUNDLE: PlayerAssistantManualBundle
     ),
     'README.md': '# 秘境玩家游玩手册\n\n未发布托管手册包时默认回退代码内置版本。',
     'assistant-system-prompt.md': '```text\n你是秘境官方 AI玩法助手。\n```',
+  },
+};
+
+export const DEFAULT_CREATOR_ASSISTANT_MANUAL_BUNDLE: CreatorAssistantManualBundle = {
+  schema_version: 1,
+  updated_at: '2026-12-21',
+  files: {
+    'manifest.json': JSON.stringify(
+      {
+        doc_id: 'creator-manual',
+        title: '秘境角色卡创作手册',
+        updated_at: '2026-12-21',
+        assistant_policy: {
+          name: '写卡助手',
+          system_prompt_path: 'assistant-system-prompt.md',
+        },
+        entry: { id: 'overview', title: '秘境角色卡创作手册 · 总览', path: 'README.md' },
+        assets: [],
+        modules: [{ id: 'overview-mod', title: '总览', path: 'README.md', children: [] }],
+      },
+      null,
+      2
+    ),
+    'README.md': '# 秘境角色卡创作手册\n\n未发布托管手册包时默认回退代码内置版本。',
+    'assistant-system-prompt.md': '```text\n你是秘境官方写卡助手。\n```',
   },
 };
