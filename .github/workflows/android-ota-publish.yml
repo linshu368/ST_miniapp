@@ -172,7 +172,7 @@ jobs:
               sha256: process.env.SHA256,
               size_bytes: Number(process.env.SIZE_BYTES),
               urls: [
-                `https://stmini.new.tg/dl/android/ota/prod/${process.env.BUNDLE_VERSION}.zip`,
+                `https://api.themijing.com/api/client-update/android/download/ota/${process.env.BUNDLE_VERSION}.zip`,
                 `https://dl.themijing.com/android/ota/prod/${process.env.BUNDLE_VERSION}.zip`
               ],
               mandatory: process.env.MANDATORY === "true",
@@ -213,7 +213,7 @@ jobs:
           SHA256: ${{ steps.pkg.outputs.sha256 }}
           SIZE_BYTES: ${{ steps.pkg.outputs.size_bytes }}
         run: |
-          DOWNLOAD_URL="https://stmini.new.tg/dl/android/ota/prod/${BUNDLE_VERSION}.zip"
+          DOWNLOAD_URL="https://api.themijing.com/api/client-update/android/download/ota/${BUNDLE_VERSION}.zip"
           R2_FALLBACK_URL="https://dl.themijing.com/android/ota/prod/${BUNDLE_VERSION}.zip"
           {
             echo "## Android OTA Sync Completed (Prod)"
@@ -221,7 +221,7 @@ jobs:
             echo "- **Trigger**: \`${GITHUB_EVENT_NAME}\`"
             echo "- **Auto-Published to Backend**: \`${AUTO_PUBLISH}\`"
             echo "- **Bundle Version**: \`${BUNDLE_VERSION}\`"
-            echo "- **Download URL (Primary / Vercel Proxy)**: ${DOWNLOAD_URL}"
+            echo "- **Download URL (Primary / Backend Proxy)**: ${DOWNLOAD_URL}"
             echo "- **Download URL (R2 Origin Fallback)**: ${R2_FALLBACK_URL}"
             echo "- **SHA-256**: \`${SHA256}\`"
             echo "- **Size**: \`${SIZE_BYTES}\` bytes"
@@ -234,7 +234,7 @@ jobs:
               sha256: process.env.SHA256,
               size_bytes: Number(process.env.SIZE_BYTES),
               urls: [
-                `https://stmini.new.tg/dl/android/ota/prod/${process.env.BUNDLE_VERSION}.zip`,
+                `https://api.themijing.com/api/client-update/android/download/ota/${process.env.BUNDLE_VERSION}.zip`,
                 `https://dl.themijing.com/android/ota/prod/${process.env.BUNDLE_VERSION}.zip`
               ],
               mandatory: process.env.MANDATORY === "true",
