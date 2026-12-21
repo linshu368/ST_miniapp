@@ -532,7 +532,16 @@ test('@creator @creator-presets @layout 预设只展示简短说明，多选与�
   await page
     .getByPlaceholder('破甲话术。对有些模型来说必不可少。')
     .fill('角色说话简洁，使用中文直角引号。');
+  // 回复要求选填：本地草稿刷新后还在，保存时随草稿提交。
+  const guide = page.getByRole('textbox', { name: '回复要求与偏好', exact: true });
+  await expect(page.getByText('玩家每轮回复前，模型都会参照这里的内容。')).toBeVisible();
+  await guide.fill('对白单独成段，每轮结尾停在角色的动作上。');
+  await expect(page.getByText('20 / 1200', { exact: true })).toBeVisible();
   await page.reload();
+  await expect(guide).toHaveValue('对白单独成段，每轮结尾停在角色的动作上。');
+  await guide.scrollIntoViewIfNeeded();
+  await expectMobileLayout(page);
+  await preview.screenshot('建卡页-回复要求与偏好', { fullPage: false });
   await expect(world).toBeChecked();
   await expect(player).toBeChecked();
   await expect(page.getByPlaceholder('破甲话术。对有些模型来说必不可少。')).toHaveValue(
@@ -550,6 +559,7 @@ test('@creator @creator-presets @layout 预设只展示简短说明，多选与�
   const payload = (await create).postDataJSON();
   expect(payload.draft.selectedPresetIds).toEqual(['world-causality', 'player-boundaries']);
   expect(payload.draft.preset).toBe('角色说话简洁，使用中文直角引号。');
+  expect(payload.draft.replyGuide).toBe('对白单独成段，每轮结尾停在角色的动作上。');
   expect(JSON.stringify(payload)).not.toContain('你将扮演本世界的核心叙事引擎');
   await expect(page).toHaveURL(/\/creation\?tab=created$/);
   await expect(page.getByRole('link', { name: /^与.+聊天$/ })).toBeVisible();

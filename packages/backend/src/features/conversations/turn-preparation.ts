@@ -23,7 +23,7 @@ import {
   creatorTestStoryMemoryConfig,
 } from '../creator-test/preferences.js';
 
-const NO_CHARACTER_SETTINGS = { notes: '', personaDescription: '' };
+const NO_CHARACTER_SETTINGS = { notes: '', personaDescription: '', replyGuideOff: false };
 
 /** Bound read-only preparation even if a dependency fails to honor its own timeout. */
 export function withConversationPreparationDeadline<T>(

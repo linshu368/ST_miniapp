@@ -11,6 +11,7 @@ export type CreatorTestField =
   | 'opening'
   | 'background'
   | 'preset'
+  | 'replyGuide'
   | 'statusBar';
 const FIELDS: CreatorTestField[] = [
   'name',
@@ -18,6 +19,7 @@ const FIELDS: CreatorTestField[] = [
   'opening',
   'background',
   'preset',
+  'replyGuide',
   'statusBar',
 ];
 export const CREATOR_TEST_FIELD_LABELS: Record<CreatorTestField, string> = {
@@ -26,6 +28,7 @@ export const CREATOR_TEST_FIELD_LABELS: Record<CreatorTestField, string> = {
   opening: '开场白',
   background: '背景',
   preset: '预设',
+  replyGuide: '回复要求',
   statusBar: '状态栏',
 };
 
@@ -49,6 +52,7 @@ function fingerprint(draft: CharacterDraft): Fingerprint {
     opening: digest(draft.opening),
     background: digest([draft.background, files(draft.backgroundFiles)]),
     preset: digest([draft.preset, draft.selectedPresetIds, files(draft.presetFiles)]),
+    replyGuide: digest(draft.replyGuide?.trim() ?? ''),
     statusBar: digest(draft.statusBar ?? null),
   };
 }
@@ -70,7 +74,11 @@ function readOpened(characterId: string): OpenedSnapshot | null {
     return typeof record.sessionId === 'string' &&
       record.fields &&
       typeof record.fields === 'object'
-      ? (record as OpenedSnapshot)
+      ? // 回复要求上线前记下的那段没有这一项：当作没写，免得误报「改了回复要求」。
+        ({
+          ...record,
+          fields: { ...record.fields, replyGuide: record.fields.replyGuide ?? digest('') },
+        } as OpenedSnapshot)
       : null;
   } catch {
     return null;

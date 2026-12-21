@@ -24,7 +24,7 @@ import {
 } from '@/lib/api/status-bar';
 import { StatusBarEditor } from '@/components/status-bar/status-bar-editor';
 import { emptyStatusTemplate } from '@/components/status-bar/status-template';
-import { ModuleCard, useFoldState } from './chat-character-settings';
+import { ModuleCard, useFoldState } from './chat-module-card';
 
 function summary(data: CharacterStatusBarData | undefined) {
   if (!data) return '读取中…';

@@ -4,7 +4,7 @@
 
 import type { CharacterPersonaChoice, SavePersonaRequest, UserPersona } from '@miniapp/shared';
 import { Prisma } from '@prisma/client';
-import { queryRestShapedRows } from '../../lib/db.js';
+import { callDbFunction, queryRestShapedRows } from '../../lib/db.js';
 import { getDomainDb } from '../../lib/supabase.js';
 
 const TIMEOUT_MS = 5_000;
@@ -24,11 +24,15 @@ export class PersonaRepositoryError extends Error {
 export interface CharacterPromptSettingsRow {
   notes: string;
   personaDescription: string;
+  /** 玩家关掉了这张卡的作者回复要求。 */
+  replyGuideOff: boolean;
 }
 
 export interface CharacterMySettingsRow {
   notes: string;
   persona: CharacterPersonaChoice;
+  /** 作者没写（或卡不可用）为 null。 */
+  replyGuide: { author: string; off: boolean } | null;
 }
 
 interface PersonaDbRow {
@@ -42,6 +46,7 @@ interface PreferenceDbRow {
   character_notes: string;
   persona_id: string | null;
   persona_disabled: boolean;
+  reply_guide_off: boolean;
 }
 
 function toPersona(row: PersonaDbRow): UserPersona {
@@ -109,16 +114,41 @@ export class UserPersonaRepository {
   }
 
   async readMySettings(userId: string, characterId: string): Promise<CharacterMySettingsRow> {
-    const { data, error } = await this.db
-      .from('user_character_preferences')
-      .select('character_notes, persona_id, persona_disabled')
-      .eq('user_id', userId)
-      .eq('character_id', characterId)
-      .abortSignal(AbortSignal.timeout(TIMEOUT_MS))
-      .maybeSingle();
-    if (error) throw new Error(`查询角色设定失败：${error.message}`, { cause: error });
-    const row = (data ?? null) as PreferenceDbRow | null;
-    return { notes: row?.character_notes ?? '', persona: toChoice(row) };
+    const [rows, author] = await Promise.all([
+      queryRestShapedRows<PreferenceDbRow>(
+        Prisma.sql`select character_notes, persona_id, persona_disabled, reply_guide_off
+          from app_core.user_character_preferences
+          where user_id = ${userId}::uuid and character_id = ${characterId}::uuid`,
+        AbortSignal.timeout(TIMEOUT_MS)
+      ).catch((error: unknown) => {
+        throw new Error(`查询角色设定失败：${(error as Error).message}`, { cause: error });
+      }),
+      this.readAuthorReplyGuide(userId, characterId),
+    ]);
+    const row = rows[0] ?? null;
+    return {
+      notes: row?.character_notes ?? '',
+      persona: toChoice(row),
+      replyGuide: author ? { author, off: row?.reply_guide_off === true } : null,
+    };
+  }
+
+  /**
+   * 作者写的回复要求：与生成链路同一个读函数（含权限，作者本人读到草稿），只取这一个字段。
+   * 卡不可用（P0404）当作没写，工具箱不出这张卡片。
+   */
+  private async readAuthorReplyGuide(userId: string, characterId: string): Promise<string | null> {
+    const { data, error } = await callDbFunction<string>(
+      Prisma.sql`app_core.read_character_runtime(
+        p_character_id => ${characterId}::uuid,
+        p_user_id => ${userId}::uuid,
+        p_opening_only => false
+      )->>'reply_guide'`,
+      AbortSignal.timeout(TIMEOUT_MS)
+    );
+    if (error?.code === 'P0404') return null;
+    if (error) throw new Error(`读取作者回复要求失败：${error.message}`, { cause: error.cause });
+    return data?.trim() || null;
   }
 
   /**
@@ -128,7 +158,7 @@ export class UserPersonaRepository {
   async writeMySettings(
     userId: string,
     characterId: string,
-    patch: { notes?: string; persona?: CharacterPersonaChoice }
+    patch: { notes?: string; persona?: CharacterPersonaChoice; reply_guide_off?: boolean }
   ): Promise<void> {
     const row: Record<string, unknown> = {
       user_id: userId,
@@ -140,6 +170,7 @@ export class UserPersonaRepository {
       row.persona_id = patch.persona.persona_id;
       row.persona_disabled = patch.persona.mode === 'none';
     }
+    if (patch.reply_guide_off !== undefined) row.reply_guide_off = patch.reply_guide_off;
     const { error } = await this.db
       .from('user_character_preferences')
       .upsert(row, { onConflict: 'user_id,character_id' })
@@ -165,6 +196,8 @@ export class UserPersonaRepository {
     const [row] = await queryRestShapedRows<{
       character_notes: string | null;
       persona_description: string | null;
+      /** 迁移 20261221_card_reply_guide 之前的函数没有这一列。 */
+      reply_guide_off?: boolean | null;
     }>(
       Prisma.sql`select * from app_core.get_character_prompt_settings(
         ${userId}::uuid, ${characterId}::uuid)`,
@@ -175,6 +208,7 @@ export class UserPersonaRepository {
     return {
       notes: row?.character_notes ?? '',
       personaDescription: row?.persona_description ?? '',
+      replyGuideOff: row?.reply_guide_off === true,
     };
   }
 }

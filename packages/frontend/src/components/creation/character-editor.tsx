@@ -15,6 +15,7 @@ import { UUID } from './character-editor-fields';
 import { CharacterEditorName, CharacterEditorOptions } from './character-editor-options';
 import { CharacterEditorStatus, CharacterEditorSubmit } from './character-editor-status';
 import { CharacterEditorStatusBar } from './character-editor-status-bar';
+import { CharacterEditorReplyGuide } from './character-editor-reply-guide';
 import { CharacterEditorTextFields } from './character-editor-text-fields';
 import { useCharacterEditor } from './use-character-editor';
 import { useEditorTestEntry } from '@/components/creator-test/use-editor-test-entry';
@@ -125,6 +126,7 @@ function CharacterEditor(props: EditorProps) {
       <CharacterEditorCover model={model} />
       <CharacterEditorName model={model} />
       <CharacterEditorTextFields model={model} />
+      <CharacterEditorReplyGuide model={model} />
       <CharacterEditorStatusBar model={model} />
       <CharacterEditorOptions model={model} />
       <CharacterEditorSubmit model={model} />

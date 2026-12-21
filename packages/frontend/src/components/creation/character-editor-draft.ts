@@ -1,4 +1,5 @@
 import {
+  CARD_REPLY_GUIDE_MAX_LENGTH,
   CreatorPresetIdSchema,
   StatusBarTemplateDraftSchema,
   emptyCharacterDraft,
@@ -83,6 +84,7 @@ export function fingerprintCharacterDraft(
     presetFiles: files(draft.presetFiles),
     // 只在有状态栏时加入，避免已有本地草稿的基线指纹整体变化。
     ...(draft.statusBar ? { statusBar: draft.statusBar } : {}),
+    ...(draft.replyGuide ? { replyGuide: draft.replyGuide } : {}),
     coverAssetId: value.coverAssetId,
     visibility: value.visibility,
   });
@@ -170,6 +172,8 @@ export function parseLocalCharacterDraft(value: unknown): CharacterDraft {
   // 状态栏可缺省；格式不对就丢掉，不影响恢复其余内容。
   const statusBar = StatusBarTemplateDraftSchema.safeParse(source.statusBar);
   if (statusBar.success) draft.statusBar = statusBar.data;
+  if (typeof source.replyGuide === 'string' && source.replyGuide)
+    draft.replyGuide = source.replyGuide.slice(0, CARD_REPLY_GUIDE_MAX_LENGTH);
   return draft;
 }
 
