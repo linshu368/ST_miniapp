@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { supabasePublicImageSrcSet, supabasePublicImageUrl } from './supabase-image';
+import {
+  classifyCoverUrlKind,
+  isExpiredSignedAvatarUrl,
+  LEGACY_SIGNED_AVATAR_MAX_AGE_MS,
+  supabasePublicImageSrcSet,
+  supabasePublicImageUrl,
+  THUMB_SIGNED_AVATAR_MAX_AGE_MS,
+} from './supabase-image';
 
 describe('Supabase public image transformations', () => {
   it('rewrites a public object URL to a bounded render variant', () => {
@@ -29,5 +36,25 @@ describe('Supabase public image transformations', () => {
     );
     expect(result).toContain('width=240&height=320');
     expect(result).toContain('width=360&height=480');
+  });
+
+  it('distinguishes legacy 60m signed URLs from 24h signed thumbnail URLs on expiry', () => {
+    const legacy =
+      'https://example.supabase.co/storage/v1/object/sign/character-covers/a.jpg?token=t';
+    const thumb =
+      'https://example.supabase.co/storage/v1/render/image/sign/character-covers/a.jpg?token=t';
+    const pub = 'https://example.supabase.co/storage/v1/object/public/character-assets/a.png';
+
+    expect(isExpiredSignedAvatarUrl(legacy, LEGACY_SIGNED_AVATAR_MAX_AGE_MS)).toBe(false);
+    expect(isExpiredSignedAvatarUrl(legacy, LEGACY_SIGNED_AVATAR_MAX_AGE_MS + 1)).toBe(true);
+    expect(isExpiredSignedAvatarUrl(thumb, LEGACY_SIGNED_AVATAR_MAX_AGE_MS + 60_000)).toBe(false);
+    expect(isExpiredSignedAvatarUrl(thumb, THUMB_SIGNED_AVATAR_MAX_AGE_MS + 1)).toBe(true);
+    expect(isExpiredSignedAvatarUrl(pub, THUMB_SIGNED_AVATAR_MAX_AGE_MS + 1)).toBe(false);
+
+    expect(classifyCoverUrlKind(pub)).toBe('public');
+    expect(classifyCoverUrlKind(legacy)).toBe('signed');
+    expect(classifyCoverUrlKind(thumb)).toBe('signed');
+    expect(classifyCoverUrlKind('https://cdn.example.com/a.jpg')).toBe('other');
+    expect(classifyCoverUrlKind('')).toBe('none');
   });
 });

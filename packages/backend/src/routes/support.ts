@@ -1,7 +1,11 @@
 import type { ProductUser } from '../features/product-auth/types.js';
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply } from 'fastify';
 import { fail, MAX_SUPPORT_IMAGE_BYTES, type SendSupportMessageRequest } from '@miniapp/shared';
-import { callCsService, CS_SERVICE_IMAGE_TIMEOUT_MS } from '../lib/cs-service.js';
+import {
+  callCsService,
+  CS_SERVICE_IMAGE_TIMEOUT_MS,
+  CS_SERVICE_READ_TIMEOUT_MS,
+} from '../lib/cs-service.js';
 import { requestLogger } from '../lib/logger.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { requireProductAuth } from '../middleware/product-auth.js';
@@ -11,6 +15,14 @@ const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 /** 图片按 base64 放在 JSON 里，比原图大三分之一，再留一点余量 */
 const IMAGE_BODY_LIMIT = Math.ceil((MAX_SUPPORT_IMAGE_BYTES * 4) / 3) + 64 * 1024;
 type SupportOperation = 'conversation' | 'unread' | 'read' | 'messages.read' | 'messages.send';
+type PayloadSizeBucket = 'none' | 'small' | 'medium' | 'large';
+
+function payloadSizeBucket(size: number): PayloadSizeBucket {
+  if (size <= 0) return 'none';
+  if (size < 4_096) return 'small';
+  if (size < 65_536) return 'medium';
+  return 'large';
+}
 
 /**
  * App「联系客服」的接口。客服业务在独立服务（linshu368/ST_cs_platform），
@@ -69,7 +81,9 @@ export default async function supportRoutes(app: FastifyInstance) {
       request.user,
       'messages.read',
       'GET',
-      (userId) => `/internal/app/users/${userId}/messages${query}`
+      (userId) => `/internal/app/users/${userId}/messages${query}`,
+      undefined,
+      CS_SERVICE_READ_TIMEOUT_MS
     );
   });
 
@@ -129,6 +143,21 @@ async function proxyToCs(
   const log = requestLogger(baseLog, 'support');
   const startedAt = performance.now();
   let identityMs: number | undefined;
+  const imagePayload =
+    body && typeof body === 'object' && 'image' in body
+      ? (body as { image?: { data_base64?: string } }).image?.data_base64
+      : undefined;
+  const hasImage = typeof imagePayload === 'string' && imagePayload.length > 0;
+  const textPayload =
+    body &&
+    typeof body === 'object' &&
+    'body' in body &&
+    typeof (body as { body?: unknown }).body === 'string'
+      ? (body as { body: string }).body
+      : '';
+  const sizeBucket = payloadSizeBucket(
+    (imagePayload?.length ?? 0) + Buffer.byteLength(textPayload, 'utf8')
+  );
 
   try {
     const user = await getOrCreateDbUser(telegramUser);
@@ -144,6 +173,8 @@ async function proxyToCs(
         identityMs,
         upstreamMs,
         totalMs: Math.round(performance.now() - startedAt),
+        hasImage,
+        payloadSizeBucket: sizeBucket,
       },
       '客服代理请求完成'
     );
@@ -156,19 +187,27 @@ async function proxyToCs(
         operation,
         identityMs,
         totalMs: Math.round(performance.now() - startedAt),
+        hasImage,
       },
       '客服代理请求失败'
     );
-    // The badge is optional; preserve an explicit unknown result instead of clearing it or reporting success.
+    // Optional badge and pure message reads return explicit 503 on timeout instead of 500.
     if (
-      operation === 'unread' &&
+      (operation === 'unread' || operation === 'messages.read') &&
       identityMs !== undefined &&
       err instanceof Error &&
       err.name === 'TimeoutError'
     ) {
       return reply
         .status(503)
-        .send(fail('SERVICE_UNAVAILABLE', '客服未读状态暂时不可用，请稍后重试'));
+        .send(
+          fail(
+            'SERVICE_UNAVAILABLE',
+            operation === 'unread'
+              ? '客服未读状态暂时不可用，请稍后重试'
+              : '客服消息暂时无法加载，请稍后重试'
+          )
+        );
     }
     throw err;
   }

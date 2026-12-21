@@ -454,9 +454,10 @@ describe('apiClient GET transport retry', () => {
     expect(engineering.event).toHaveBeenCalledTimes(1);
     expect(attempts[0]?.requestId).not.toBe(attempts[1]?.requestId);
     expect((fetchMock.mock.calls[1]?.[1] as RequestInit).headers).toBeInstanceOf(Headers);
-    expect(
-      new Headers((fetchMock.mock.calls[1]?.[1] as RequestInit).headers).get('X-Request-Id')
-    ).toBe(attempts[1]?.requestId);
+    // 无自定义头且无 initData 的 Cookie GET 降级为 CORS Simple Request，省略 X-Request-Id / X-Client-Surface
+    const retryHeaders = new Headers((fetchMock.mock.calls[1]?.[1] as RequestInit).headers);
+    expect(retryHeaders.get('X-Request-Id')).toBeNull();
+    expect(retryHeaders.get('X-Client-Surface')).toBeNull();
   });
 
   it('observation exceptions cannot fail or retry a successful request', async () => {

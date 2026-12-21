@@ -444,7 +444,8 @@ export function markPageCriticalVisual(
   route: string,
   outcome: 'loaded' | 'error' | 'absent' | 'timeout',
   pathname?: string,
-  cache: ActivePage['cache'] = 'unknown'
+  cache: ActivePage['cache'] = 'unknown',
+  coverKind?: 'public' | 'signed' | 'other' | 'none'
 ): void {
   safely('mark_critical_visual', () => {
     const page = active;
@@ -466,6 +467,7 @@ export function markPageCriticalVisual(
       stage: 'critical_visual',
       outcome,
       cache,
+      ...(coverKind ? { cover_kind: coverKind } : {}),
       source_measurement_version: 'critical_visual_v1',
     };
     recordEngineeringMeasurement('page.critical_visual', durationMs, attributes);

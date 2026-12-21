@@ -5,15 +5,15 @@ import { currentClientSurface } from '@/lib/policy/defaults';
 import { createLogger } from '@/lib/logger';
 import { sendSentryLog } from '@/lib/sentry/client';
 import { isCallerCancellation } from '@/lib/sentry/diagnostic-state';
-import {
-  createRequestId,
-  DEFAULT_REQUEST_TIMEOUT_MS,
-  RequestTimeoutError,
-  timedFetch,
-} from '@/lib/perf/request-timing';
+import { createRequestId, RequestTimeoutError, timedFetch } from '@/lib/perf/request-timing';
 import type { RequestPriority } from '@/lib/api/request-concurrency';
+import { resolveRequestPriority, resolveTimeoutMs } from '@/lib/api/request-policy';
 import { recordApiAttempt, recordApiTotal, shouldObserveApiTiming } from '@/lib/perf/api-timing';
 import { hasGuestChat, isGuest } from '@/lib/auth/session';
+import {
+  canUseTelegramCookieGet,
+  disableTelegramCookieMode,
+} from '@/lib/auth/telegram-cookie-session';
 import { useLoginSheet } from '@/lib/auth/login-sheet';
 import { guestDecision } from './guest-guard';
 
@@ -114,6 +114,10 @@ function proxyUpstreamDuration(value: string | null): number | undefined {
 /** 单次请求超时（毫秒）；不传则按路径取默认值。 */
 export type ApiRequestInit = Omit<RequestInit, 'priority'> & {
   auth?: 'public';
+  /** 跳过 Telegram 同站 Cookie 免预检优化，强制走 X-Init-Data（用于换票或 401 自愈回退）。 */
+  forceInitData?: true;
+  /** 强制 credentials: 'include'（用于 Telegram 冷启换取 Set-Cookie）。 */
+  includeCredentials?: true;
   timeoutMs?: number;
   /** Optional whole logical-request deadline, shared by attempts, queue and backoff. */
   totalTimeoutMs?: number;
@@ -130,84 +134,12 @@ export type ApiRequestInit = Omit<RequestInit, 'priority'> & {
   queuePriority?: RequestPriority;
 };
 
-/** 普通接口 p95 偶发 10 秒，20 秒是「用户已经不会再等」的初值，需按基线校准。 */
-const DEFAULT_TIMEOUT_MS = DEFAULT_REQUEST_TIMEOUT_MS;
-/** 服务端上游（图片/语音生成、上传）本身最长 180 秒，客户端不能比服务端先放弃。 */
-const LONG_RUNNING_TIMEOUT_MS = 200_000;
-const LONG_RUNNING_PATHS = [
-  /\/messages\/[^/?]+\/(image|image-description|voice)(\?|$)/,
-  /\/image-plaza\/conversations\/[^/?]+\/attempts(\?|$)/,
-  /\/image-plaza\/references(\?|$)/,
-];
+export { resolveRequestPriority };
 
 /** GET 传输层失败时最多再试 1 次；退避带抖动，避免边缘抖动时齐射。 */
 const GET_TRANSPORT_RETRY_MAX = 1;
 const GET_RETRY_BASE_DELAY_MS = 200;
 const GET_RETRY_JITTER_MS = 300;
-
-function isLongRunningPath(path: string): boolean {
-  return LONG_RUNNING_PATHS.some((pattern) => pattern.test(path));
-}
-
-function resolveTimeoutMs(path: string): number {
-  return isLongRunningPath(path) ? LONG_RUNNING_TIMEOUT_MS : DEFAULT_TIMEOUT_MS;
-}
-
-/**
- * 未显式传 priority 时：角色卡/会话详情等入场 P0 为 critical；其余 normal。
- * latest-badge / latest-seen 走 normal，避免和列表抢槽。
- */
-export function resolveRequestPriority(
-  path: string,
-  method: string,
-  explicit?: RequestPriority
-): RequestPriority | 'bypass' {
-  if (isLongRunningPath(path)) return 'bypass';
-  if (explicit) return explicit;
-
-  if (method === 'GET' && path === '/api/auth/session') return 'critical';
-  if (method === 'POST' && path === '/api/wallet/checkin') return 'critical';
-  if (method === 'GET' && /^\/api\/creators\/[^/?]+\/characters(\?|$)/.test(path)) {
-    return 'critical';
-  }
-  if (
-    method === 'GET' &&
-    (/^\/api\/novels\/feed(\?|$)/.test(path) ||
-      /^\/api\/novels\/[^/?]+(\/chapters\/[^/?]+)?(\?|$)/.test(path))
-  ) {
-    return 'critical';
-  }
-  if (method === 'GET' && (path === '/api/favorites' || path.startsWith('/api/favorites?'))) {
-    return 'critical';
-  }
-  // 角色详情为 P0；latest-badge / latest-seen 不是。
-  if (
-    method === 'GET' &&
-    /^\/api\/characters\/[^/?]+$/.test(path) &&
-    !path.endsWith('/latest-badge') &&
-    !path.endsWith('/latest-seen')
-  ) {
-    return 'critical';
-  }
-  if (method === 'GET' && path.startsWith('/api/characters?')) return 'critical';
-  if (method === 'GET' && path === '/api/characters') return 'critical';
-  if (method === 'GET' && /^\/api\/v1\/conversations\/[^/?]+$/.test(path)) return 'critical';
-  if (
-    method === 'POST' &&
-    (path === '/api/v1/conversations' || path.startsWith('/api/v1/conversations?'))
-  ) {
-    return 'critical';
-  }
-  if (method === 'POST' && path === '/api/image-plaza/conversations') return 'critical';
-  if (method === 'GET' && path.startsWith('/api/image-plaza/feed')) return 'critical';
-  if (
-    method === 'GET' &&
-    /^\/api\/image-plaza\/(config|conversations\/[^/?]+|works\/[^/?]+)(\?|$)/.test(path)
-  ) {
-    return 'critical';
-  }
-  return 'normal';
-}
 
 function resolveMethod(options?: ApiRequestInit): string {
   return (options?.method ?? 'GET').toUpperCase();
@@ -274,16 +206,20 @@ async function apiClientOnce<T>(
   const url = `${API_URL}${path}`;
 
   const method = resolveMethod(options);
-  const initData = options?.auth === 'public' ? undefined : getRawInitData();
+  const rawInitData = options?.auth === 'public' ? undefined : getRawInitData();
+  const useTgCookieGet =
+    method === 'GET' &&
+    Boolean(rawInitData) &&
+    !options?.headers &&
+    !options?.forceInitData &&
+    canUseTelegramCookieGet(rawInitData, API_URL);
+  const initData = useTgCookieGet ? undefined : rawInitData;
   const headers = new Headers(options?.headers);
   const requestId = timing?.requestId ?? createRequestId();
-  // 公开 GET 及 Web/Android 冷启 Cookie GET（/api/auth/session）不附带非安全自定义请求头，
-  // 降级为 CORS Simple Request，省去一次完整 OPTIONS 预检 RTT；响应头仍由后端返回 X-Request-Id/X-Trace-Id。
-  const simpleCorsGet =
-    method === 'GET' &&
-    !initData &&
-    !options?.headers &&
-    (options?.auth === 'public' || path === '/api/auth/session');
+  // 公开 GET 及所有无自定义头的 Cookie 鉴权 GET（Web/Android 与同站 Telegram Cookie 模式）
+  // 不附带非安全自定义请求头，降级为 CORS Simple Request，省去完整 OPTIONS 预检 RTT；
+  // 响应头仍由后端返回 X-Request-Id/X-Trace-Id。
+  const simpleCorsGet = method === 'GET' && !initData && !options?.headers;
   if (!simpleCorsGet) {
     headers.set('X-Request-Id', requestId);
     headers.set('X-Client-Surface', currentClientSurface());
@@ -303,6 +239,8 @@ async function apiClientOnce<T>(
     transportRetry: _transportRetry,
     idempotent: _idempotent,
     auth: _auth,
+    forceInitData: _forceInitData,
+    includeCredentials,
     ...fetchOptions
   } = options ?? {};
   return timedFetch(
@@ -310,7 +248,11 @@ async function apiClientOnce<T>(
     {
       ...fetchOptions,
       headers,
-      credentials: options?.auth === 'public' || initData ? 'omit' : 'include',
+      credentials: includeCredentials
+        ? 'include'
+        : options?.auth === 'public' || initData
+          ? 'omit'
+          : 'include',
     },
     {
       requestId,
@@ -335,6 +277,12 @@ async function apiClientOnce<T>(
       })) as ApiResponse<T> | null;
 
       if (!res.ok) {
+        // WebView 拒收或清掉同站 Cookie 时自动切回 X-Init-Data 单次重试，零感知自愈。
+        // /api/auth/session 交由 useProductSession 自己走换票流程，避免直接锁死 Cookie 模式。
+        if (res.status === 401 && useTgCookieGet && rawInitData && path !== '/api/auth/session') {
+          disableTelegramCookieMode();
+          return apiClientOnce<T>(path, { ...options, forceInitData: true }, timing);
+        }
         if (
           res.status === 401 &&
           !initData &&

@@ -1,0 +1,122 @@
+{
+  "id": "support-messages-proxy-latency",
+  "name": "support-messages-proxy-latency",
+  "title": "客服消息代理接口延迟飙升治理",
+  "description": "排查并收敛 /api/support/messages P95 从 1,850ms 飙升至 8,601ms（+365%）的长尾延迟，区分 identityMs/upstreamMs 与带图/纯文本耗时。",
+  "status": "in_progress",
+  "dev_type": "backend",
+  "scope": "backend",
+  "package": "backend",
+  "priority": "P0",
+  "creator": "cline",
+  "assignee": "cline",
+  "createdAt": "2026-12-21",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/backend/src/routes/support.ts",
+    "packages/backend/src/lib/cs-service.ts",
+    "packages/backend/src/routes/support-cs-proxy.test.ts"
+  ],
+  "notes": "基于 2026-12-21 Grafana 48h 实测创建。surface_policy 与 player_assistant_docs 待用户确认后方可 task.py start。",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "仅排查并优化 /api/support/* 代理的日志区分、超时与安全降级策略，不改动模块边界或与 ST_cs_platform 的接口契约。"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/profile/support", "/profile"],
+      "apis": ["/api/support/messages", "/api/support/unread"],
+      "android": {
+        "page_p95_baseline_ms": 4684,
+        "page_p95_target_ms": 2500
+      },
+      "ios": {
+        "page_p95_baseline_ms": 635,
+        "page_p95_target_ms": 635
+      },
+      "api": {
+        "p95_baseline_ms": 8601,
+        "p95_target_ms": 1500
+      },
+      "measurement": {
+        "source": "Grafana Cloud Prometheus st_http_server_duration_seconds + Loki st_api_total/st_page_launch + Railway pino support.proxy.*",
+        "window": "2026-12-19 14:00–2026-12-21 14:00 CST (48h)；发布后观测 24–48h 同口径对比",
+        "post_release_check": "确认纯文本 GET/POST /api/support/messages P95 <=1500ms，带图上传与纯文本在日志中可独立观测。"
+      },
+      "notes": "Android 页面基线取 /profile/support 冷启 P95 4,684ms（N=22）；iOS 取站内导航 P95 635ms（N=1，低样本，无更多样本不补零）。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": ["packages/backend/src/routes/support.ts"],
+      "integration_points": ["复用既有 support.proxy.completed 与 support.proxy.failed pino 日志"],
+      "events": [
+        {
+          "event": "support.proxy.completed",
+          "operation": "support.proxy",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": [
+            "operation",
+            "status",
+            "identityMs",
+            "upstreamMs",
+            "totalMs",
+            "hasImage",
+            "payloadSizeBucket"
+          ]
+        },
+        {
+          "event": "support.proxy.failed",
+          "operation": "support.proxy",
+          "levels": ["error"],
+          "outcomes": ["failed"],
+          "fields": ["operation", "identityMs", "totalMs", "hasImage", "err"]
+        }
+      ],
+      "failure_paths": [
+        "上游 TimeoutError / 非 JSON / 5xx 记录 { err } 并区分 GET 可重试 503 与 POST 不自动重发"
+      ],
+      "correlation": "自动继承 Fastify ALS request_id / trace_id。",
+      "redaction": "禁止记录消息文本、base64 图片内容或 x-cs-internal-secret；仅记布尔与大小分桶。",
+      "alerting": "沿用既有 5xx 监控，不新增日志告警。",
+      "verification": [
+        "pnpm lint:backend-logging",
+        "pnpm --filter @miniapp/backend test -- support-cs-proxy"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled",
+        "android": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": ["/profile/support", "/profile"],
+      "affected_features": ["support.messages"],
+      "identity_constraints": "保持现有三端鉴权、游客态与权限校验边界不变。",
+      "notes": "已于 2026-12-21 经用户确认按三端共有（shared_all）处理。"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "已于 2026-12-21 经用户确认：纯性能、可靠性与排查优化，无玩家可见玩法或操作说明变化，无需更新 AI玩法助手手册。"
+    }
+  }
+}

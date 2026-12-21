@@ -54,8 +54,8 @@ function VipPageContent() {
   const goBack = useCallback(() => router.back(), [router]);
   useTelegramBackButton(goBack);
   const { impact, notification, whisper } = useHaptic();
-  const plansQuery = usePaymentPlansQuery();
-  const vipQuery = useVipStatusQuery();
+  const plansQuery = usePaymentPlansQuery({ priority: 'critical' });
+  const vipQuery = useVipStatusQuery({ priority: 'critical' });
   usePageReady(
     '/vip',
     plansQuery.data !== undefined &&

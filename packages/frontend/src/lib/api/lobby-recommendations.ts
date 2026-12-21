@@ -80,6 +80,41 @@ function useLobbyEntry(
   return { returningFrame, cachedAtEntry, reuseCached, visit };
 }
 
+/** 缓存批次存在被剥离的过期封面且入场 1.5s recheck 超时/失败时，首屏后单次 5s 补签。 */
+function useRecheckCoverRecovery(
+  enabled: boolean,
+  timeoutRef: { current: number | undefined },
+  refetch: () => Promise<unknown>
+) {
+  const attempted = useRef(false);
+  useEffect(() => {
+    if (!enabled || attempted.current) return;
+    attempted.current = true;
+    const timer = window.setTimeout(() => {
+      timeoutRef.current = 5_000;
+      void refetch();
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [enabled, refetch, timeoutRef]);
+}
+
+function isAwaitingNewBatch(
+  enabled: boolean,
+  reuseCached: boolean | undefined,
+  settled: boolean,
+  cachedAtEntry: LobbyRecommendationData | undefined,
+  catalogue: GetCharactersData | undefined,
+  entryAction?: LobbyRecommendationData['enabled'] | string
+): boolean {
+  if (!enabled || reuseCached || settled) return false;
+  if (cachedAtEntry === undefined || !hasHeadDetails(cachedAtEntry, catalogue)) return true;
+  return (
+    entryAction === 'open' &&
+    cachedAtEntry.enabled &&
+    Date.parse(cachedAtEntry.expires_at ?? '') <= Date.now()
+  );
+}
+
 export function useLobbyRecommendation({
   enabled,
   restoreBatchId,
@@ -100,6 +135,7 @@ export function useLobbyRecommendation({
   const recheck = visit?.recheck;
   const [rechecked, setRechecked] = useState<{ visit: typeof visit; frame: ReadFrame }>();
   const completedEntry = useRef<string>();
+  const retryRecheckTimeoutMs = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     if (!enabled) return;
@@ -118,6 +154,8 @@ export function useLobbyRecommendation({
         const current = client.getQueryData<LobbyRecommendationData>(key);
         if (current?.batch_id) return current;
       }
+      const timeoutMs = retryRecheckTimeoutMs.current ?? ENTRY_RECOMMENDATION_TIMEOUT_MS;
+      retryRecheckTimeoutMs.current = undefined;
       const result = await requestRecommendation(
         recheck && cachedAtEntry
           ? {
@@ -127,7 +165,7 @@ export function useLobbyRecommendation({
             }
           : entry,
         signal,
-        ENTRY_RECOMMENDATION_TIMEOUT_MS
+        timeoutMs
       );
       if (!signal.aborted && lobbyViewerScope() === scope) {
         if (recheck && cachedAtEntry && result.batch_id !== cachedAtEntry.batch_id) {
@@ -158,19 +196,21 @@ export function useLobbyRecommendation({
 
   // An expired saved batch on a new browse is not painted then abruptly shuffled.
   // On failure, even that old batch is preferable to losing the user's list.
-  const awaitingNewBatch =
-    enabled &&
-    !reuseCached &&
-    !query.isFetchedAfterMount &&
-    !query.isError &&
-    (cachedAtEntry === undefined ||
-      !hasHeadDetails(
-        cachedAtEntry,
-        client.getQueryData<GetCharactersData>(characterKeys.list('recommended'))
-      ) ||
-      (visit?.entry.action === 'open' &&
-        cachedAtEntry.enabled &&
-        Date.parse(cachedAtEntry.expires_at ?? '') <= Date.now()));
+  const awaitingNewBatch = isAwaitingNewBatch(
+    enabled,
+    reuseCached,
+    query.isFetchedAfterMount || query.isError,
+    cachedAtEntry,
+    client.getQueryData<GetCharactersData>(characterKeys.list('recommended')),
+    visit?.entry.action
+  );
+  const missingCovers = Boolean(
+    recheck &&
+    query.isError &&
+    !query.isFetching &&
+    cachedAtEntry?.head_cards?.some((c) => !c.avatar_url)
+  );
+  useRecheckCoverRecovery(missingCovers, retryRecheckTimeoutMs, query.refetch);
 
   const held = rechecked?.visit === visit ? (rechecked?.frame ?? returningFrame) : returningFrame;
   const frame =
@@ -207,22 +247,21 @@ export function useLobbyDiscoveryFeed({
   tailRequested: boolean;
 }) {
   const recommended = sort === 'recommended' && !search;
-  const restoringPublic =
-    recommended &&
-    !manualChange &&
-    restore?.sort === 'recommended' &&
-    !restore.query &&
-    !restore.recommendationBatchId;
+  const restoringRecommended = recommended && !manualChange && restore?.sort === 'recommended';
+  const restoringPublic = Boolean(
+    restoringRecommended && !restore?.query && !restore?.recommendationBatchId
+  );
   const recommendation = useLobbyRecommendation({
     enabled: recommended && !restoringPublic,
     restoreBatchId: restore?.recommendationBatchId,
   });
-  const deepReturn =
-    recommended &&
-    !manualChange &&
-    restore?.sort === 'recommended' &&
-    restore.loadedCharacterIds.indexOf(restore.anchorCharacterId) >= LOBBY_ROTATION_HEAD_SIZE;
-  const usesDirectory = !recommended || tailRequested || deepReturn;
+  const deepReturn = Boolean(
+    restoringRecommended &&
+    restore &&
+    restore.loadedCharacterIds.indexOf(restore.anchorCharacterId) >= LOBBY_ROTATION_HEAD_SIZE
+  );
+  const usesDirectory =
+    !recommended || tailRequested || deepReturn || Boolean(recommendation.frame?.hasMissingCovers);
   const directory = useCharactersQuery(sort, usesDirectory);
   const batch =
     recommendation.ready && recommendation.data?.enabled ? recommendation.data : undefined;

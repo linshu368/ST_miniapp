@@ -1,0 +1,268 @@
+import vm from 'node:vm';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  renderAlipayLaunchScript,
+  renderReturnWatcherScript,
+  renderWechatLaunchScript,
+} from './payment-bridge-scripts.js';
+
+interface MockElement {
+  id: string;
+  textContent: string;
+  hidden: boolean;
+  style: Record<string, string>;
+  attrs: Record<string, string>;
+  classes: Set<string>;
+  classList: {
+    add: (name: string) => void;
+    contains: (name: string) => boolean;
+  };
+  listeners: Record<string, Array<(event?: unknown) => void>>;
+  addEventListener: (event: string, fn: (event?: unknown) => void) => void;
+  setAttribute: (name: string, value: string) => void;
+}
+
+function makeEl(id: string, textContent = ''): MockElement {
+  const classes = new Set<string>();
+  const listeners: Record<string, Array<(event?: unknown) => void>> = {};
+  return {
+    id,
+    textContent,
+    hidden: false,
+    style: {},
+    attrs: {},
+    classes,
+    classList: {
+      add: (name: string) => {
+        classes.add(name);
+      },
+      contains: (name: string) => classes.has(name),
+    },
+    listeners,
+    addEventListener: (event, fn) => {
+      (listeners[event] ??= []).push(fn);
+    },
+    setAttribute: (name, value) => {
+      // eslint-disable-next-line @typescript-eslint/no-unused-expressions
+      name;
+      // eslint-disable-next-line @typescript-eslint/no-unused-expressions
+      value;
+    },
+  };
+}
+
+function createDomEnv(options: { ua: string; payData: Record<string, unknown> }) {
+  const elements: Record<string, MockElement> = {
+    'pay-data': makeEl('pay-data', JSON.stringify(options.payData)),
+    title: makeEl('title'),
+    hint: makeEl('hint'),
+    status: makeEl('status'),
+    'open-btn': makeEl('open-btn'),
+    'app-btn': makeEl('app-btn'),
+    'copy-btn': makeEl('copy-btn'),
+    'return-btn': makeEl('return-btn'),
+    'qr-wrap': makeEl('qr-wrap'),
+  };
+  elements['copy-btn']!.hidden = true;
+  elements['qr-wrap']!.hidden = true;
+
+  const docListeners: Record<string, Array<(event?: unknown) => void>> = {};
+  const winListeners: Record<string, Array<(event?: unknown) => void>> = {};
+  const location = {
+    href: 'https://api.example.com/api/payment/bridge?t=tok',
+    replace: vi.fn(),
+  };
+  const document = {
+    hidden: false,
+    visibilityState: 'visible',
+    body: { appendChild: vi.fn(), removeChild: vi.fn() },
+    getElementById: (id: string) => elements[id] ?? null,
+    createElement: () => makeEl('dyn'),
+    addEventListener: (event: string, fn: (event?: unknown) => void) => {
+      (docListeners[event] ??= []).push(fn);
+    },
+  };
+  const window = {
+    location,
+    addEventListener: (event: string, fn: (event?: unknown) => void) => {
+      (winListeners[event] ??= []).push(fn);
+    },
+  };
+  const fetch = vi.fn();
+  const context = vm.createContext({
+    document,
+    window,
+    navigator: { userAgent: options.ua },
+    location,
+    fetch,
+    URL,
+    Date,
+    JSON,
+    setTimeout,
+    clearTimeout,
+  });
+
+  const emitDoc = (event: string) => (docListeners[event] ?? []).forEach((fn) => fn());
+  const emitWin = (event: string, payload?: unknown) =>
+    (winListeners[event] ?? []).forEach((fn) => fn(payload));
+
+  return { context, document, elements, location, fetch, emitDoc, emitWin };
+}
+
+async function flushMicrotasks(ticks = 8) {
+  for (let i = 0; i < ticks; i += 1) await Promise.resolve();
+}
+
+describe('payment-bridge inline scripts', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-21T07:00:00Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('compiles all generated inline scripts without syntax errors', () => {
+    expect(() => new vm.Script(renderAlipayLaunchScript())).not.toThrow();
+    expect(() => new vm.Script(renderWechatLaunchScript())).not.toThrow();
+    expect(() => new vm.Script(renderReturnWatcherScript())).not.toThrow();
+  });
+
+  it('Alipay script blocks redirect inside WeChat and switches to copy mode', () => {
+    const env = createDomEnv({
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) MicroMessenger/8.0.48',
+      payData: {
+        wapPayUrl: 'https://openapi.alipay.com/gateway.do?a=1',
+        appDeeplink: 'alipays://x',
+      },
+    });
+    vm.runInContext(renderAlipayLaunchScript(), env.context);
+    expect(env.location.href).toBe('https://api.example.com/api/payment/bridge?t=tok');
+    expect(env.elements.title!.textContent).toBe('请在系统浏览器中打开');
+    expect(env.elements['open-btn']!.hidden).toBe(true);
+    expect(env.elements['app-btn']!.hidden).toBe(true);
+    expect(env.elements['copy-btn']!.hidden).toBe(false);
+  });
+
+  it('Alipay script auto-opens WAP and promotes app-btn if user remains visible after 1.8s', () => {
+    const env = createDomEnv({
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148 Safari/604.1',
+      payData: {
+        wapPayUrl: 'https://openapi.alipay.com/gateway.do?a=1',
+        appDeeplink: 'alipays://x',
+      },
+    });
+    vm.runInContext(renderAlipayLaunchScript(), env.context);
+    expect(env.location.href).toBe('https://openapi.alipay.com/gateway.do?a=1');
+    expect(env.elements['app-btn']!.classList.contains('ready')).toBe(false);
+
+    vi.advanceTimersByTime(1800);
+    expect(env.elements['app-btn']!.classList.contains('ready')).toBe(true);
+    expect(env.elements.hint!.textContent).toContain('直接唤起支付宝 App');
+  });
+
+  it('Alipay script does not mutate hint when user already switched out to Alipay app', () => {
+    const env = createDomEnv({
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148 Safari/604.1',
+      payData: {
+        wapPayUrl: 'https://openapi.alipay.com/gateway.do?a=1',
+        appDeeplink: 'alipays://x',
+      },
+    });
+    vm.runInContext(renderAlipayLaunchScript(), env.context);
+    env.document.hidden = true;
+    vi.advanceTimersByTime(2000);
+    expect(env.elements['app-btn']!.classList.contains('ready')).toBe(false);
+  });
+
+  it('Return watcher interrupts silent fallback timer on visibility return and polls immediately with 1s burst', async () => {
+    const env = createDomEnv({
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148 Safari/604.1',
+      payData: {
+        statusUrl: 'https://api.example.com/api/payment/bridge/status?t=tok',
+        returnUrl: 'https://t.me/bot/app?startapp=payment_return_1',
+        returnSurface: 'telegram',
+      },
+    });
+    env.fetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ success: true, data: { status: 'pending', paid: false } }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ success: true, data: { status: 'pending', paid: false } }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ success: true, data: { status: 'completed', paid: true } }),
+      });
+
+    vm.runInContext(renderReturnWatcherScript(), env.context);
+
+    // Fallback silent timer starts polling at 3.5s
+    vi.advanceTimersByTime(3500);
+    await flushMicrotasks();
+    expect(env.fetch).toHaveBeenCalledTimes(1);
+
+    // User switches to Alipay and back 400ms later (well before 2s/3s timer would fire)
+    env.document.visibilityState = 'hidden';
+    env.emitDoc('visibilitychange');
+    env.document.visibilityState = 'visible';
+    env.emitDoc('visibilitychange');
+    await flushMicrotasks();
+
+    expect(env.fetch).toHaveBeenCalledTimes(2);
+    expect(env.elements['return-btn']!.classList.contains('ready')).toBe(true);
+    expect(env.elements.status!.textContent).toContain('正在确认支付结果');
+
+    // Fast burst fires next check in 1s (not 2s/3s) and switches iOS to manual Universal Link tap state
+    vi.advanceTimersByTime(1000);
+    await flushMicrotasks();
+    expect(env.fetch).toHaveBeenCalledTimes(3);
+    expect(env.location.replace).not.toHaveBeenCalled();
+    expect(env.elements.title!.textContent).toBe('支付成功，已到账');
+    expect(env.elements['return-btn']!.textContent).toBe('点击返回 Telegram');
+  });
+
+  it('Return watcher deduplicates overlapping fetch and redirects immediately on Android paid', async () => {
+    const env = createDomEnv({
+      ua: 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36',
+      payData: {
+        statusUrl: 'https://api.example.com/api/payment/bridge/status?t=tok',
+        returnUrl: 'https://t.me/bot/app?startapp=payment_return_2',
+        returnSurface: 'telegram',
+      },
+    });
+    let resolveFirst!: (v: unknown) => void;
+    env.fetch
+      .mockImplementationOnce(() => new Promise((r) => (resolveFirst = r)))
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ success: true, data: { status: 'completed', paid: true } }),
+      });
+
+    vm.runInContext(renderReturnWatcherScript(), env.context);
+    env.document.visibilityState = 'hidden';
+    env.emitDoc('visibilitychange');
+    env.document.visibilityState = 'visible';
+    env.emitDoc('visibilitychange');
+    env.emitWin('focus');
+
+    // Rapid visibilitychange + focus must not fire concurrent duplicate fetches
+    expect(env.fetch).toHaveBeenCalledTimes(1);
+
+    resolveFirst({
+      ok: true,
+      json: async () => ({ success: true, data: { status: 'pending', paid: false } }),
+    });
+    await flushMicrotasks();
+
+    // Deferred immediate re-check ran cleanly right after the first settled and redirected
+    expect(env.fetch).toHaveBeenCalledTimes(2);
+    expect(env.location.replace).toHaveBeenCalledWith(
+      'https://t.me/bot/app?startapp=payment_return_2'
+    );
+  });
+});

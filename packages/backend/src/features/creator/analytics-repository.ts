@@ -10,10 +10,17 @@ import { toCharacterComment } from '../character-social/repository.js';
 import { buildCreatorAnalyticsQuery } from './analytics-query.js';
 
 const ANALYTICS_CACHE_TTL_MS = 30_000;
+const ANALYTICS_STALE_TTL_MS = 5 * 60_000;
+const ANALYTICS_SLOW_QUERY_MS = 500;
 const ANALYTICS_CACHE_MAX = 200;
 
-const analyticsCache = new Map<string, { expiresAt: number; data: CreatorAnalyticsData }>();
+type AnalyticsCacheEntry = { expiresAt: number; staleUntil: number; data: CreatorAnalyticsData };
+const analyticsCache = new Map<string, AnalyticsCacheEntry>();
 const analyticsInflight = new Map<string, Promise<CreatorAnalyticsData>>();
+
+function isNotFoundError(err: unknown): boolean {
+  return Boolean(err && typeof err === 'object' && 'code' in err && err.code === 'NOT_FOUND');
+}
 
 export function clearCreatorAnalyticsCache(): void {
   analyticsCache.clear();
@@ -132,22 +139,74 @@ export async function getCreatorAnalytics(
   query: CreatorAnalyticsQuery
 ): Promise<CreatorAnalyticsData> {
   const key = cacheKeyOf(ownerId, query);
+  const now = Date.now();
   const cached = analyticsCache.get(key);
-  if (cached && cached.expiresAt > Date.now()) return cached.data;
+  if (cached && cached.expiresAt > now) return cached.data;
 
   const existing = analyticsInflight.get(key);
   if (existing) return existing;
 
+  const log = createLogger('creator').sys;
+  const startedAt = performance.now();
+  const logFields = {
+    section: query.section,
+    period: query.period,
+    hasCharacterFilter: Boolean(query.character_id),
+  };
+
   const task = loadCreatorAnalytics(ownerId, query)
     .then((data) => {
+      const durationMs = Math.round(performance.now() - startedAt);
+      if (durationMs >= ANALYTICS_SLOW_QUERY_MS) {
+        log.warn(
+          { event: 'creator.analytics.query_slow', ...logFields, durationMs, cacheState: 'miss' },
+          'Creator analytics query slow'
+        );
+      }
       if (analyticsCache.has(key)) analyticsCache.delete(key);
       while (analyticsCache.size >= ANALYTICS_CACHE_MAX) {
         const oldest = analyticsCache.keys().next().value;
         if (!oldest) break;
         analyticsCache.delete(oldest);
       }
-      analyticsCache.set(key, { expiresAt: Date.now() + ANALYTICS_CACHE_TTL_MS, data });
+      const settledAt = Date.now();
+      analyticsCache.set(key, {
+        expiresAt: settledAt + ANALYTICS_CACHE_TTL_MS,
+        staleUntil: settledAt + ANALYTICS_STALE_TTL_MS,
+        data,
+      });
       return data;
+    })
+    .catch((err: unknown) => {
+      const durationMs = Math.round(performance.now() - startedAt);
+      const canServeStale =
+        !isNotFoundError(err) && cached !== undefined && cached.staleUntil > Date.now();
+      if (canServeStale && cached) {
+        log.warn(
+          {
+            err,
+            event: 'creator.analytics.query_failed',
+            ...logFields,
+            durationMs,
+            servedStale: true,
+          },
+          'Creator analytics query failed; serving stale cache'
+        );
+        return cached.data;
+      }
+      if (!isNotFoundError(err)) {
+        log.error(
+          {
+            err,
+            event: 'creator.analytics.query_failed',
+            ...logFields,
+            durationMs,
+            servedStale: false,
+          },
+          'Creator analytics query failed'
+        );
+      }
+      throw err;
     })
     .finally(() => {
       if (analyticsInflight.get(key) === task) analyticsInflight.delete(key);

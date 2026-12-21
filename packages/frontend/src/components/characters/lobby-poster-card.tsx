@@ -36,17 +36,15 @@ export const LobbyPosterCard = memo(function LobbyPosterCard({
 }: LobbyPosterCardProps) {
   const tagLine = character.personality_tags.filter(Boolean).join(' · ');
   return (
-    <div
-      className="h-full [content-visibility:auto] [contain-intrinsic-size:0_240px]"
-      data-lobby-character-id={character.id}
-    >
+    <div className="h-full" data-lobby-character-id={character.id}>
       <article className="relative aspect-[3/4] w-full overflow-hidden rounded-[14px] bg-card">
+        {/* 显式声明 h-full w-full 并避免首屏 content-visibility:auto，防止部分 Android WebView 合成丢层或裁切异常。 */}
         <button
           type="button"
           disabled={disabled}
           onClick={() => onSelect(character.id)}
           aria-label={`查看 ${character.name} 的详情`}
-          className="absolute inset-0 block text-left transition-opacity duration-150 active:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary disabled:opacity-60 motion-reduce:transition-none"
+          className="relative block h-full w-full text-left active:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary disabled:opacity-60"
         >
           <CharacterCoverImage
             characterId={character.id}
@@ -58,23 +56,26 @@ export const LobbyPosterCard = memo(function LobbyPosterCard({
           />
           <span
             aria-hidden="true"
-            className="absolute inset-0 bg-[linear-gradient(to_top,rgb(14_10_13/0.94)_0%,rgb(14_10_13/0.58)_30%,rgb(14_10_13/0)_56%)]"
+            className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_top,rgb(14_10_13/0.94)_0%,rgb(14_10_13/0.58)_30%,rgb(14_10_13/0)_56%)]"
           />
           <span
             aria-hidden="true"
-            className="absolute inset-0 rounded-[14px] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.07)]"
+            className="pointer-events-none absolute inset-0 rounded-[14px] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.07)]"
           />
           {experienced ? (
-            <span className="absolute left-2 top-2 rounded-full border border-white/15 bg-[rgb(14_10_13/0.55)] px-2 py-1 text-[10.5px] leading-none tracking-[0.14em] text-white/85">
+            <span className="pointer-events-none absolute left-2 top-2 rounded-full border border-white/15 bg-[rgb(14_10_13/0.55)] px-2 py-1 text-[10.5px] leading-none tracking-[0.14em] text-white/85">
               聊过
             </span>
           ) : null}
-          <span className="absolute inset-x-0 bottom-0 flex flex-col gap-1 px-3 pb-3">
+          <span className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-1 px-3 pb-3">
             <span className="line-clamp-2 font-serif text-[16.5px] font-semibold leading-[1.36] tracking-[0.03em] text-white">
               {character.name}
             </span>
-            <span className="min-h-4 truncate pr-12 text-[11px] leading-4 tracking-[0.06em] text-white/65">
-              {tagLine}
+            {/* pr-12 与 truncate 分层，避免同节点 padding-right + overflow:hidden 在部分 WebView 无省略号硬截断。 */}
+            <span className="min-w-0 pr-12">
+              <span className="block min-h-4 truncate text-[11px] leading-4 tracking-[0.06em] text-white/65">
+                {tagLine}
+              </span>
             </span>
           </span>
         </button>

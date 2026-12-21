@@ -232,3 +232,7 @@ VIP 两项配置奖励复用 `@profile`：`vip-mixed` 场景每日签到按 120�
 ## 对话页分组与整理（@chats）
 
 `pnpm test:ui --grep @chats` 复用对话页 390/320 尺寸。场景 `chat-folders` 提供 32 段虚构对话（前 4 个角色各 3 段、2 个分组、若干只聊一两句与 30 天未聊），分组、搜索、快捷筛选、按角色归拢与批量接口由 `fixtures/chat-folders.ts` 按 Backend 同口径在内存实现；`standard` 场景只有 1 段对话，用于验证对话少时不出现工具。冷启动 `/` 按 cookie `st_landing` 落地对话页的跳转在 `@startup @navigation` 中验证。
+
+## CORS 零预检与 Telegram 同站 Cookie 换票（@cors-preflight）
+
+`pnpm test:ui --grep @cors-preflight` 与 `pnpm test:ui:fixtures` 复用 `web-auth.spec.ts` 与 `fixtures/product-auth.ts`：前者在真实浏览器跨端口（`127.0.0.1:3130 → 3131`）验证 Cookie GET 零 `OPTIONS` 预检、无自定义追踪头、POST 写操作保留追踪头，以及非 HTTPS Telegram 启动安全回退 `X-Init-Data` 不误发换票；后者验证 `POST /api/auth/telegram/miniapp-session` 签发、同号复用、切号覆盖与非法 `initData` 401 契约。生产 HTTPS 同站（`app.themijing.com` ↔ `api.themijing.com`）下 iOS WKWebView 的 `SameSite=Lax` Cookie 留存仍需真机核验。

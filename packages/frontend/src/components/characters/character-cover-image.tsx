@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { characterRoomGradient } from '@/lib/utils/character-hue';
 import { supabasePublicImageUrl } from '@/lib/supabase-image';
@@ -31,6 +31,7 @@ export function CharacterCoverImage({
   const [imageLoaded, setImageLoaded] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
   const imageSettled = useRef(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
 
   // 缓存里的签名封面过期 400 后，新鲜目录返回新签名 URL 时必须重置失败态重新加载。
   if (prevAvatarUrl !== avatarUrl) {
@@ -50,26 +51,27 @@ export function CharacterCoverImage({
     [characterId, onImageSettled]
   );
 
+  // 从会话/详情返回时卡片重挂，图片多半已在内存缓存里：在首次绘制前同步确认已解码完成，
+  // 避免「渐变占位 → 300ms 淡入」闪烁，同时避免内联 ref 回调在每次重渲染时重复触发。
+  useLayoutEffect(() => {
+    const node = imgRef.current;
+    if (node && node.complete && node.naturalWidth > 0) {
+      setImageLoaded(true);
+      settleImage('loaded');
+    }
+  }, [avatarUrl, settleImage]);
+
   return (
     <>
       <div
-        className={`absolute inset-0 transition-opacity duration-300 ${
-          imageLoaded ? 'opacity-0' : 'opacity-100'
-        }`}
+        className="pointer-events-none absolute inset-0"
         aria-hidden="true"
         style={{ background: characterRoomGradient(characterId) }}
       />
       {avatarUrl && !imageFailed ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          // 从会话/详情返回时卡片重挂，图片多半已在内存缓存里：commit 阶段发现已解码完成就直接
-          // 显示，避免“渐变占位 → 300ms 淡入”再闪一次（此处 setState 会在首次绘制前同步重渲染）。
-          ref={(node) => {
-            if (node && node.complete && node.naturalWidth > 0) {
-              setImageLoaded(true);
-              settleImage('loaded');
-            }
-          }}
+          ref={imgRef}
           src={lobbyImageUrl(avatarUrl)}
           alt={name}
           width={360}
@@ -85,7 +87,7 @@ export function CharacterCoverImage({
             setImageFailed(true);
             settleImage('error');
           }}
-          className={`absolute inset-0 h-full w-full object-cover object-top transition-opacity duration-300 ${
+          className={`pointer-events-none absolute inset-0 h-full w-full object-cover object-top transition-opacity duration-200 ${
             imageLoaded ? 'opacity-100' : 'opacity-0'
           }`}
         />

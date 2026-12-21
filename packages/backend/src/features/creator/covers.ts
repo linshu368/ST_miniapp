@@ -9,7 +9,32 @@ import { downloadPlazaImage, validatePlazaImage } from '../image-plaza/storage.j
 
 const BUCKET = 'character-covers';
 const SELECT = 'id,owner_user_id,storage_path,width,height';
-const signed = new Map<string, { url: string; expires: number }>();
+/** 详情/草稿原图签名（60 分钟有效期，进程内缓存 30 分钟，保证下发剩余寿命 >= 30 分钟）。 */
+const ORIGINAL_COVER_TTL_SECONDS = 60 * 60;
+const ORIGINAL_COVER_CACHE_MS = 30 * 60_000;
+/** 公开大厅封面缩略图签名（24 小时有效期，进程内缓存 12 小时，保证下发剩余寿命 >= 12 小时）。 */
+const PUBLIC_COVER_TTL_SECONDS = 24 * 60 * 60;
+const PUBLIC_COVER_CACHE_MS = 12 * 60 * 60_000;
+const PUBLIC_COVER_TRANSFORM = {
+  width: 360,
+  height: 480,
+  resize: 'cover' as const,
+  quality: 68,
+};
+const PUBLIC_COVER_SIGN_CONCURRENCY = 6;
+const PUBLIC_COVER_THUMB_MAX_MISSES = 24;
+const CACHE_MAX_ENTRIES = 2000;
+const INFLIGHT_MAX_ENTRIES = 256;
+
+const originalSigned = new Map<string, { url: string; expires: number }>();
+const publicThumbSigned = new Map<string, { url: string; expires: number }>();
+const publicThumbInflight = new Map<string, Promise<string | null>>();
+
+export function clearCreatorCoverCache(): void {
+  originalSigned.clear();
+  publicThumbSigned.clear();
+  publicThumbInflight.clear();
+}
 
 function bounded<T>(promise: PromiseLike<T>, milliseconds = 30_000): Promise<T> {
   let timer: NodeJS.Timeout;
@@ -50,21 +75,84 @@ export async function assertCreatorCoverAssetOwned(assetId: string, userId: stri
   if (!asset || asset.owner_user_id !== userId) throw new Error('creator_cover_not_found');
 }
 
-function cacheSignedCover(assetId: string, url: string) {
-  if (signed.size >= 2000) {
-    const key = signed.keys().next().value;
-    if (key) signed.delete(key);
+function writeCache(
+  cache: Map<string, { url: string; expires: number }>,
+  assetId: string,
+  url: string,
+  ttlMs: number
+) {
+  cache.delete(assetId);
+  while (cache.size >= CACHE_MAX_ENTRIES) {
+    const key = cache.keys().next().value;
+    if (!key) break;
+    cache.delete(key);
   }
-  signed.set(assetId, { url, expires: Date.now() + 3300_000 });
+  cache.set(assetId, { url, expires: Date.now() + ttlMs });
+}
+
+function signPublicCoverThumb(assetId: string, storagePath: string): Promise<string | null> {
+  const existing = publicThumbInflight.get(assetId);
+  if (existing) return existing;
+
+  // @supabase/storage-js 的 createSignedUrls 批量接口不支持 transform，公开大厅单条签发 360×480 缩略图。
+  const run = async (): Promise<string | null> => {
+    const { data, error } = await bounded(
+      getSupabaseClient()
+        .storage.from(BUCKET)
+        .createSignedUrl(storagePath, PUBLIC_COVER_TTL_SECONDS, {
+          transform: PUBLIC_COVER_TRANSFORM,
+        }),
+      6_000
+    );
+    if (error || !data?.signedUrl) {
+      throw error ?? new Error('creator_cover_thumb_sign_empty');
+    }
+    writeCache(publicThumbSigned, assetId, data.signedUrl, PUBLIC_COVER_CACHE_MS);
+    return data.signedUrl;
+  };
+
+  if (publicThumbInflight.size >= INFLIGHT_MAX_ENTRIES) return run();
+  const tracked = run().finally(() => {
+    if (publicThumbInflight.get(assetId) === tracked) publicThumbInflight.delete(assetId);
+  });
+  publicThumbInflight.set(assetId, tracked);
+  return tracked;
+}
+
+async function signPublicCoversWithConcurrency(
+  assets: Array<{ id: string; storage_path: string }>,
+  urls: Map<string, string>
+): Promise<{ signedCount: number; firstError: unknown }> {
+  let cursor = 0;
+  let signedCount = 0;
+  let firstError: unknown;
+  const workerCount = Math.min(PUBLIC_COVER_SIGN_CONCURRENCY, assets.length);
+  const workers = Array.from({ length: workerCount }, async () => {
+    while (cursor < assets.length) {
+      const asset = assets[cursor++]!;
+      try {
+        const signedUrl = await signPublicCoverThumb(asset.id, asset.storage_path);
+        if (signedUrl) {
+          urls.set(asset.id, signedUrl);
+          signedCount += 1;
+        }
+      } catch (err) {
+        if (firstError === undefined) firstError = err;
+      }
+    }
+  });
+  await bounded(Promise.all(workers), 10_000);
+  return { signedCount, firstError };
 }
 
 /** Asset IDs must come from the already authorized page of public characters. */
 export async function resolvePublicCreatorCoverUrls(assetIds: string[], log: FastifyBaseLogger) {
   const urls = new Map<string, string>();
   const misses: string[] = [];
+  const now = Date.now();
   for (const id of new Set(assetIds)) {
-    const hit = signed.get(id);
-    if (hit && hit.expires > Date.now()) urls.set(id, hit.url);
+    const hit = publicThumbSigned.get(id);
+    if (hit && hit.expires > now) urls.set(id, hit.url);
     else if (/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(id)) misses.push(id);
   }
   if (!misses.length) return urls;
@@ -74,40 +162,79 @@ export async function resolvePublicCreatorCoverUrls(assetIds: string[], log: Fas
       Prisma.sql`select id, storage_path from app_core.character_cover_assets where id = any(${misses}::uuid[])`,
       AbortSignal.timeout(5000)
     );
-    const byPath = new Map<string, string>(assets.map((a) => [a.storage_path, a.id]));
-    if (byPath.size) {
+    if (!assets.length) return urls;
+
+    // 冷启全量目录 miss 超过阈值时降级单次批量 24h 原图签名，保护接口 P95 不被大量单条签名拖慢。
+    if (assets.length > PUBLIC_COVER_THUMB_MAX_MISSES) {
+      const byPath = new Map<string, string>(assets.map((a) => [a.storage_path, a.id]));
       const result = await bounded(
         getSupabaseClient()
           .storage.from(BUCKET)
-          .createSignedUrls([...byPath.keys()], 3600),
+          .createSignedUrls([...byPath.keys()], PUBLIC_COVER_TTL_SECONDS),
         10_000
       );
       if (result.error) throw result.error;
+      let signedCount = 0;
       for (const item of result.data ?? []) {
         const id = item.path && byPath.get(item.path);
         if (!id || item.error || !item.signedUrl) continue;
         urls.set(id, item.signedUrl);
-        cacheSignedCover(id, item.signedUrl);
+        signedCount += 1;
       }
+      log.warn(
+        {
+          event: 'creator_cover.public_sign_degraded',
+          cover_count: assets.length,
+          signed_count: signedCount,
+          mode: 'batch_fallback',
+        },
+        'Public creator covers fell back to batch original signing'
+      );
+      return urls;
+    }
+
+    const { signedCount, firstError } = await signPublicCoversWithConcurrency(assets, urls);
+    if (firstError !== undefined || signedCount < assets.length) {
+      log.warn(
+        {
+          err: firstError,
+          event: 'creator_cover.public_sign_degraded',
+          cover_count: assets.length,
+          signed_count: signedCount,
+          mode: 'thumb',
+        },
+        'Public creator cover thumbnail signing partially unavailable'
+      );
     }
   } catch (err) {
-    log.warn({ err, cover_count: misses.length }, 'Public creator covers unavailable');
+    log.warn(
+      {
+        err,
+        event: 'creator_cover.public_sign_degraded',
+        cover_count: misses.length,
+        signed_count: 0,
+        mode: misses.length > PUBLIC_COVER_THUMB_MAX_MISSES ? 'batch_fallback' : 'thumb',
+      },
+      'Public creator covers unavailable'
+    );
   }
   return urls;
 }
 
 /** Call only after character access authorization. Storage is private even for draft covers. */
 export async function resolveCreatorCoverUrl(assetId: string): Promise<string | null> {
-  const cached = signed.get(assetId);
+  const cached = originalSigned.get(assetId);
   if (cached && cached.expires > Date.now()) return cached.url;
   const asset = await findAsset(assetId);
   if (!asset) return null;
   const { data, error } = await bounded(
-    getSupabaseClient().storage.from(BUCKET).createSignedUrl(String(asset.storage_path), 3600),
+    getSupabaseClient()
+      .storage.from(BUCKET)
+      .createSignedUrl(String(asset.storage_path), ORIGINAL_COVER_TTL_SECONDS),
     10_000
   );
   if (error || !data?.signedUrl) throw new Error('creator_cover_sign_failed', { cause: error });
-  cacheSignedCover(assetId, data.signedUrl);
+  writeCache(originalSigned, assetId, data.signedUrl, ORIGINAL_COVER_CACHE_MS);
   return data.signedUrl;
 }
 

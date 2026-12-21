@@ -9,14 +9,33 @@ import {
   type LobbyRecommendationRequest,
 } from '@miniapp/shared';
 import { accountScope } from '@/lib/auth/session';
+import { isExpiredSignedAvatarUrl } from '@/lib/supabase-image';
 
 const CACHE_PREFIX = 'miniapp:lobby-recommendation:v1:';
 const MAX_CACHE_AGE_MS = 30 * 24 * 60 * 60_000;
 const NEW_BROWSE_AFTER_MS = 30 * 60_000;
-const batches = new Map<string, LobbyRecommendationData>();
+const batches = new Map<string, { data: LobbyRecommendationData; savedAt: number }>();
 const visits = new Map<string, number>();
 const validatedAt = new Map<string, number>();
 const HEAD_RECHECK_MS = 30 * 60_000;
+
+function stripExpiredHeadCovers(
+  data: LobbyRecommendationData,
+  ageMs: number
+): { data: LobbyRecommendationData; stripped: boolean } {
+  if (!data.head_cards?.length) return { data, stripped: false };
+  let stripped = false;
+  const headCards = data.head_cards.map((card) => {
+    if (isExpiredSignedAvatarUrl(card.avatar_url, ageMs)) {
+      stripped = true;
+      return { ...card, avatar_url: '' };
+    }
+    return card;
+  });
+  return stripped
+    ? { data: { ...data, head_cards: headCards }, stripped: true }
+    : { data, stripped: false };
+}
 
 export function lobbyViewerScope(): string {
   return accountScope();
@@ -29,8 +48,16 @@ export function lobbyRecommendationCacheKey(scope: string): string {
 export { createUuid as createLobbyRequestId } from '@/lib/uuid';
 
 export function readLobbyRecommendation(scope: string): LobbyRecommendationData | undefined {
+  const now = Date.now();
   const memory = batches.get(scope);
-  if (memory) return memory;
+  if (memory) {
+    const cleaned = stripExpiredHeadCovers(memory.data, now - memory.savedAt);
+    if (cleaned.stripped) {
+      validatedAt.delete(scope);
+      batches.set(scope, { data: cleaned.data, savedAt: memory.savedAt });
+    }
+    return cleaned.data;
+  }
   if (typeof window === 'undefined') return undefined;
   try {
     const raw = window.localStorage.getItem(lobbyRecommendationCacheKey(scope));
@@ -40,14 +67,16 @@ export function readLobbyRecommendation(scope: string): LobbyRecommendationData 
       return undefined;
     if (
       typeof cached.saved_at !== 'number' ||
-      Date.now() - cached.saved_at > MAX_CACHE_AGE_MS ||
-      cached.saved_at > Date.now() + 60_000
+      now - cached.saved_at > MAX_CACHE_AGE_MS ||
+      cached.saved_at > now + 60_000
     )
       return undefined;
     const parsed = LobbyRecommendationDataSchema.safeParse(cached.data);
     if (!parsed.success) return undefined;
-    batches.set(scope, parsed.data);
-    return parsed.data;
+    const cleaned = stripExpiredHeadCovers(parsed.data, now - cached.saved_at);
+    if (cleaned.stripped) validatedAt.delete(scope);
+    batches.set(scope, { data: cleaned.data, savedAt: cached.saved_at });
+    return cleaned.data;
   } catch {
     return undefined;
   }
@@ -59,12 +88,13 @@ export function needsLobbyHeadCheck(scope: string, now = Date.now()): boolean {
 }
 
 export function rememberLobbyRecommendation(scope: string, data: LobbyRecommendationData): void {
-  batches.set(scope, data);
-  validatedAt.set(scope, Date.now());
+  const now = Date.now();
+  batches.set(scope, { data, savedAt: now });
+  validatedAt.set(scope, now);
   try {
     window.localStorage.setItem(
       lobbyRecommendationCacheKey(scope),
-      JSON.stringify({ saved_at: Date.now(), data })
+      JSON.stringify({ saved_at: now, data })
     );
   } catch {
     // Private mode and storage pressure must not prevent a batch from being shown.
@@ -114,13 +144,20 @@ export function checkedLobbyReadFrame(
 ) {
   const visible = new Set(current.character_ids);
   const renewed = new Map(current.head_cards?.map((card) => [card.id, card]));
+  let hasMissingCovers = false;
+  const cards = batch.head_cards
+    ?.filter((card) => visible.has(card.id))
+    .map((card) => {
+      const next = renewed.get(card.id) ?? card;
+      if (!next.avatar_url) hasMissingCovers = true;
+      return next;
+    });
   return {
     batch,
     checkedAgainst: current.batch_id,
     order: batch.character_ids.filter((id) => visible.has(id)),
-    cards: batch.head_cards
-      ?.filter((card) => visible.has(card.id))
-      .map((card) => renewed.get(card.id) ?? card),
+    cards,
+    hasMissingCovers,
   };
 }
 
