@@ -85,6 +85,19 @@ pnpm admin text-rules draft --file source.json && pnpm admin text-rules publish
 
 富文本规则写入超时（结果未知）时不要重试，先 `pnpm admin text-rules recover <request-id>` 查结果。
 
+### AI玩法助手手册热发布
+
+改完 `packages/backend/src/features/player-assistant/manual/` 里的文档、系统提示词或 SVG 图解后，直接通过运营平台 CLI 热发布，约 60 秒内全站生效，无需为纯文档改动重部署后端：
+
+```bash
+pnpm admin player-manual status                                         # 看线上版本、日期与文件数
+pnpm admin player-manual diff                                           # 本地目录与线上逐文件对比
+pnpm admin player-manual publish --description "更新手册说明" --yes      # 校验并热发布到生产
+pnpm admin player-manual releases                                       # 查看历史发布记录
+pnpm admin player-manual rollback <release-id> --yes                    # 一键回滚到历史版本
+pnpm admin player-manual pull --dir /tmp/manual-snapshot                # 拉取线上手册包到本地目录
+```
+
 ### 畅聊（免费模型）调试
 
 ```bash

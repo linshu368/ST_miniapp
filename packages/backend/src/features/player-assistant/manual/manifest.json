@@ -2,7 +2,7 @@
   "schema_version": 1,
   "doc_id": "player-manual",
   "title": "秘境玩家游玩手册",
-  "updated_at": "2026-12-15",
+  "updated_at": "2026-12-21",
   "source_ref": "origin/dev",
   "assistant_policy": {
     "name": "AI玩法助手",

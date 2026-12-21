@@ -1,13 +1,18 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   getPlayerManual,
   getPlayerManualAssetSvg,
   getPlayerManualDoc,
   resetPlayerManualCacheForTests,
+  setPlayerManualManagedConfigFetcherForTests,
 } from './manual-store.js';
 import { buildPlayerAssistantSystemPrompt, formatPlayerAssistantPageContext } from './prompt.js';
 
 describe('player-assistant manual store & prompt builder', () => {
+  beforeEach(() => {
+    setPlayerManualManagedConfigFetcherForTests(async () => null);
+  });
+
   afterEach(() => {
     delete process.env.PLAYER_MANUAL_BASE_URL;
     delete process.env.PLAYER_MANUAL_DIR;
@@ -90,5 +95,76 @@ describe('player-assistant manual store & prompt builder', () => {
     );
     expect(prompt).toContain('KB_BODY');
     expect(prompt).toContain('标准引擎主力');
+  });
+
+  it('loads managed_config bundle when published and serves docs/SVGs from it', async () => {
+    const manifest = {
+      doc_id: 'player-manual',
+      title: '秘境玩家游玩手册（热更版）',
+      updated_at: '2026-12-22',
+      assistant_policy: {
+        name: 'AI玩法助手',
+        system_prompt_path: 'assistant-system-prompt.md',
+      },
+      entry: { id: 'overview', title: '总览', path: 'README.md' },
+      assets: [{ id: 'a1', title: '图1', path: 'assets/demo.svg' }],
+      modules: [
+        {
+          id: 'm1',
+          title: '热更模块',
+          path: '01/index.md',
+          children: [],
+        },
+      ],
+    };
+    const fetcher = vi.fn().mockResolvedValue({
+      key: 'player_assistant_manual_bundle',
+      version: 7,
+      textValue: null,
+      value: {
+        schema_version: 1,
+        updated_at: '2026-12-22',
+        files: {
+          'manifest.json': JSON.stringify(manifest),
+          'README.md': '# 热更总览\n\n来自运营平台热发布',
+          '01/index.md': '---\ntitle: 热更模块\n---\n\n这是热更正文内容',
+          'assistant-system-prompt.md': '```text\n热更系统提示词\n```',
+          'assets/demo.svg': '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+        },
+      },
+    });
+    setPlayerManualManagedConfigFetcherForTests(fetcher);
+
+    const manual = await getPlayerManual();
+    expect(manual.sourceKind).toBe('managed_config');
+    expect(manual.sourceVersion).toBe(7);
+    expect(manual.tree.title).toBe('秘境玩家游玩手册（热更版）');
+    expect(manual.systemPromptTemplate).toBe('热更系统提示词');
+    expect(manual.ragKnowledgeBase).toContain('这是热更正文内容');
+
+    const doc = await getPlayerManualDoc('01/index.md');
+    expect(doc?.markdown).toBe('这是热更正文内容');
+    expect(doc?.updated_at).toBe('2026-12-22');
+
+    const svg = await getPlayerManualAssetSvg('assets/demo.svg');
+    expect(svg).toBe('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+  });
+
+  it('falls back cleanly to builtin manual when managed_config is invalid or read fails', async () => {
+    setPlayerManualManagedConfigFetcherForTests(async () => ({
+      key: 'player_assistant_manual_bundle',
+      version: 2,
+      textValue: null,
+      value: { broken: true },
+    }));
+    const fromInvalid = await getPlayerManual();
+    expect(fromInvalid.sourceKind).toBe('builtin');
+
+    resetPlayerManualCacheForTests();
+    setPlayerManualManagedConfigFetcherForTests(async () => {
+      throw new Error('db unreachable');
+    });
+    const fromError = await getPlayerManual();
+    expect(fromError.sourceKind).toBe('builtin');
   });
 });

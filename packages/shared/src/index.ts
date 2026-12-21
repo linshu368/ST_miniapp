@@ -83,6 +83,7 @@ export * from './api/creator-characters';
 export * from './api/creator-test-chat';
 export * from './api/creator-assistant.js';
 export * from './api/player-assistant.js';
+export * from './api/player-assistant-manual-bundle.js';
 
 export * from './api/creator-tools.js';
 export * from './api/creator-polish-prompts.js';
