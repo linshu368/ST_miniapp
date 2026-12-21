@@ -8,7 +8,7 @@ import {
   usePutCharacterMySettingsMutation,
 } from '@/lib/api/character-persona';
 import { cn } from '@/lib/utils';
-import { ModuleCard, useFoldState } from './chat-character-settings';
+import { ModuleCard, useFoldState } from './chat-module-card';
 
 type Guide = NonNullable<GetCharacterMySettingsData['reply_guide']>;
 
