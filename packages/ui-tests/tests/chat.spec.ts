@@ -825,6 +825,8 @@ test('@chat @chat-look @layout 界面设置：背景、采光、范围与字号�
     await page.getByRole('button', { name: '界面设置', exact: true }).click();
   };
   const heading = page.getByRole('heading', { name: '工具箱', exact: true });
+  // 标题和右上角 AI玩法助手同在一行，拖滑杆时隐去的是再外一层的整个顶栏。
+  const header = heading.locator('../..');
   await expect(background).toHaveCount(0);
 
   await openLook();
@@ -841,9 +843,9 @@ test('@chat @chat-look @layout 界面设置：背景、采光、范围与字号�
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * 0.2, box.y + box.height / 2, { steps: 4 });
-  await expect(heading.locator('..')).toHaveCSS('opacity', '0');
+  await expect(header).toHaveCSS('opacity', '0');
   await page.mouse.up();
-  await expect(heading.locator('..')).toHaveCSS('opacity', '1');
+  await expect(header).toHaveCSS('opacity', '1');
   const lightValue = await light.inputValue();
   expect(Number(lightValue)).toBeLessThan(40);
 
