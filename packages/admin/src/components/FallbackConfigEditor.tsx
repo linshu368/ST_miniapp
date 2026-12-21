@@ -45,7 +45,10 @@ export function FallbackConfigEditor(props: {
         ...(props.value.fallback_provider_routes ?? []).filter(
           (route) => route.model_id.toLowerCase() !== fallbackId.toLowerCase()
         ),
-        { model_id: fallbackId, preferred_providers },
+        // 两个都清空 = 不配专用供应商，删掉这一条
+        ...(preferred_providers.some((provider) => provider.trim())
+          ? [{ model_id: fallbackId, preferred_providers }]
+          : []),
       ],
     });
   };
@@ -120,13 +123,13 @@ export function FallbackConfigEditor(props: {
             ))}
           </Row>
           <Typography.Text type="secondary">
-            两个供应商只绑定当前兜底型号。按上方顺序优先尝试，其余供应商按首字延迟优先补位；无法服务时允许转其他供应商。切换型号后需要单独配置。
+            两个供应商只绑定当前兜底型号。按上方顺序优先尝试，其余供应商按首字延迟优先补位；无法服务时允许转其他供应商。两个都留空则不单独指定。
           </Typography.Text>
           {!resolveFallbackProviders(props.value) ? (
             <Alert
-              type="warning"
+              type="info"
               showIcon
-              message="请为当前兜底型号填写两个不同的优先供应商后保存。"
+              message="当前兜底型号没配专用供应商：按「模型供应商路由」里该型号的规则发，和它作首发时一致。要单独指定，请填写两个不同的供应商。"
             />
           ) : null}
           {props.error ? <Alert type="error" showIcon message={props.error} /> : null}
