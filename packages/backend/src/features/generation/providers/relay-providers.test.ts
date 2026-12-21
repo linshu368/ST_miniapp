@@ -370,6 +370,9 @@ describe('relay terminal observation', () => {
     expect(build(false, 'google/gemini-4-hydrogen')).toEqual({ effort: 'low', exclude: false });
     expect(build(undefined, 'google/gemini-4-hydrogen')).toEqual({ effort: 'low', exclude: false });
     expect(build(true, 'google/gemini-4-hydrogen')).toEqual({ effort: 'medium', exclude: false });
+    // helium 型号名不带 gemini-4，同样不许带 enabled=false
+    expect(build(false, 'google/gemini-helium')).toEqual({ effort: 'minimal', exclude: true });
+    expect(build(true, 'google/gemini-helium')).toEqual({ effort: 'medium', exclude: false });
     // 其他 OpenRouter 模型照旧用 enabled 开关
     expect(build(false, 'z-ai/glm-5.2')).toEqual({ enabled: false, exclude: true });
     expect(build(undefined, 'google/gemini-3-flash-preview')).toEqual({
