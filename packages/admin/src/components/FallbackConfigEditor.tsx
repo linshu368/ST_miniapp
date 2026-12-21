@@ -25,6 +25,24 @@ import {
   type ProviderModelDirectory,
 } from '@miniapp/shared';
 
+/** 写入某兜底型号的两个专用供应商；两个都清空 = 不配专用供应商，删掉这一条 */
+function withFallbackProviders(
+  catalog: ModelCatalog,
+  modelId: string,
+  preferred_providers: [string, string]
+): ModelCatalog {
+  const others = (catalog.fallback_provider_routes ?? []).filter(
+    (route) => route.model_id.toLowerCase() !== modelId.toLowerCase()
+  );
+  const cleared = preferred_providers.every((provider) => !provider.trim());
+  return {
+    ...catalog,
+    fallback_provider_routes: cleared
+      ? others
+      : [...others, { model_id: modelId, preferred_providers }],
+  };
+}
+
 export function FallbackConfigEditor(props: {
   value: ModelCatalog;
   onChange: (value: ModelCatalog) => void;
@@ -39,18 +57,7 @@ export function FallbackConfigEditor(props: {
   const updateProvider = (index: 0 | 1, slug: string) => {
     const preferred_providers: [string, string] = [...providers];
     preferred_providers[index] = slug;
-    props.onChange({
-      ...props.value,
-      fallback_provider_routes: [
-        ...(props.value.fallback_provider_routes ?? []).filter(
-          (route) => route.model_id.toLowerCase() !== fallbackId.toLowerCase()
-        ),
-        // 两个都清空 = 不配专用供应商，删掉这一条
-        ...(preferred_providers.some((provider) => provider.trim())
-          ? [{ model_id: fallbackId, preferred_providers }]
-          : []),
-      ],
-    });
+    props.onChange(withFallbackProviders(props.value, fallbackId, preferred_providers));
   };
   const deadline = props.value.first_token_deadline_ms ?? DEFAULT_FIRST_TOKEN_DEADLINE_MS;
   const models = props.value.tiers.flatMap((tier) => tier.models);
