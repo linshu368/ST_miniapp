@@ -35,6 +35,7 @@ import {
   startBotSilenceRecallJob,
   stopBotSilenceRecallJob,
 } from './features/growth/bot-silence-recall-job.js';
+import { startVipRenewalDmJob, stopVipRenewalDmJob } from './features/vip/renewal-dm-job.js';
 import {
   startBioLinkDailyScanJob,
   stopBioLinkDailyScanJob,
@@ -203,6 +204,11 @@ const BACKGROUND_JOBS: readonly BackgroundJobDescriptor[] = [
     name: 'bot-silence-recall',
     start: startBotSilenceRecallJob,
     stop: stopBotSilenceRecallJob,
+  },
+  {
+    name: 'vip-renewal-dm',
+    start: startVipRenewalDmJob,
+    stop: stopVipRenewalDmJob,
   },
   {
     name: 'bio-link-daily-scan',

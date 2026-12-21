@@ -24,6 +24,7 @@ import { BioLinkHost } from '@/components/bio-link/bio-link-host';
 import { GrowthPromptCard } from './growth-prompt-card';
 import { RewardToast } from './reward-toast';
 import { VipFreeZoneCard } from './vip-free-zone-card';
+import { VipRenewalCard } from './vip-renewal-card';
 
 /** 回复写完、换页或数据刚到之后，留一点空让用户看完再弹。 */
 const SETTLE_MS = 1500;
@@ -70,7 +71,7 @@ export function pickGrowthPrompt(
 }
 
 /**
- * 增长弹窗宿主（进群 / VIP / 简介挂链接）：入口后台阶段之后才挂载，每次打开只取一次资格，之后按「服务端轮数 + 本次新完成的轮数」
+ * 增长弹窗宿主（进群 / VIP / 简介挂链接 / VIP 临期续费）：入口后台阶段之后才挂载，每次打开只取一次资格，之后按「服务端轮数 + 本次新完成的轮数」
  * 判断时机。同一次打开最多弹一个（与新人创作邀请共用一个位）。
  */
 export function GrowthPromptHost() {
@@ -118,7 +119,7 @@ export function GrowthPromptHost() {
       return;
     }
     void recordGrowthPromptEvent(active.kind, 'accepted');
-    if (active.kind === 'vip') {
+    if (active.kind === 'vip' || active.kind === 'vip_renewal') {
       close();
       const returnTo = `${window.location.pathname}${window.location.search}`;
       router.push(`/vip?returnTo=${encodeURIComponent(returnTo)}`);
@@ -160,7 +161,9 @@ export function GrowthPromptHost() {
 
   return (
     <>
-      {active?.kind === 'vip' && active.context ? (
+      {active?.kind === 'vip_renewal' ? (
+        <VipRenewalCard prompt={active} onAccept={accept} onDismiss={dismiss} />
+      ) : active?.kind === 'vip' && active.context ? (
         <VipFreeZoneCard
           prompt={active}
           context={active.context}

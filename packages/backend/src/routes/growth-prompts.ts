@@ -49,6 +49,8 @@ import {
   UserMarksRepository,
 } from '../infrastructure/repositories/UserMarksRepository.js';
 import { buildBioLinkPrompt, readBioLinkPromptCap } from '../features/bio-link/prompt.js';
+import { buildVipRenewalPrompt, vipRenewalPromptCap } from '../features/vip/renewal-prompt.js';
+import { requestLogger } from '../lib/logger.js';
 
 const repository = new GrowthPromptRepository();
 const marks = new UserMarksRepository();
@@ -260,6 +262,7 @@ async function shownCap(
 ): Promise<PromptCap> {
   if (kind === 'bio_link') return readBioLinkPromptCap();
   const states = await repository.readStates(user.id);
+  if (kind === 'vip_renewal') return vipRenewalPromptCap(states.get('vip_renewal'), nowMs);
   if (kind === 'vip') {
     const config = await fetchFreeZoneConfig();
     return vipPromptCap(states.get('vip'), config.access.prompt);
@@ -320,14 +323,19 @@ function registerPromptsReadRoute(app: FastifyInstance) {
         Number(user.total_round) || 0,
         started
       );
-      const vip = await buildVipPrompt({
-        facts,
-        user,
-        state: states.get('vip'),
-        nowMs: started,
-      });
+      const [vip, renewal] = await Promise.all([
+        buildVipPrompt({ facts, user, state: states.get('vip'), nowMs: started }),
+        buildVipRenewalPrompt({
+          userId: user.id,
+          vipValidUntil: payment.vipValidUntil,
+          state: states.get('vip_renewal'),
+          nowMs: started,
+          log: requestLogger(request.log, 'vip'),
+        }),
+      ]);
       const bioLink = await bioLinkPending;
-      const prompts = [community, vip.prompt, bioLink].filter(
+      // 临期续费只给有效会员，和只给非会员的 VIP 弹窗互斥；排最前（打开就弹）。
+      const prompts = [renewal.prompt, community, vip.prompt, bioLink].filter(
         (prompt): prompt is GrowthPrompt => prompt !== null
       );
       request.log.info(
@@ -338,6 +346,8 @@ function registerPromptsReadRoute(app: FastifyInstance) {
           vip_prompt: prompts.some((prompt) => prompt.kind === 'vip'),
           // 有场景但被频次挡住时也记下来，方便看弹窗为什么没出
           vip_context: vip.context,
+          vip_renewal_prompt: renewal.prompt !== null,
+          vip_renewal_phase: renewal.phase,
           bio_link_prompt: bioLink !== null,
           reply_tour_prompt: replyTour !== null,
           duration_ms: Date.now() - started,

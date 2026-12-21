@@ -1,12 +1,14 @@
 import { z } from 'zod';
 
+import type { VipRenewalOffer } from './vip-renewal.js';
+
 /**
  * 增长弹窗：到点后在平静时刻弹出的进群 / VIP 邀请。
  * 服务端只返回当下「前置条件与展示上限都满足」的弹窗；轮数门槛由前端用
  * total_rounds + 本次打开新完成的轮数判断，避免每完成一轮都请求一次。
  * VIP 弹窗的时机跟着畅聊走（见 VipPromptContext），at_rounds 由服务端按场景给出。
  */
-export const GROWTH_PROMPT_KINDS = ['community', 'vip', 'bio_link'] as const;
+export const GROWTH_PROMPT_KINDS = ['community', 'vip', 'bio_link', 'vip_renewal'] as const;
 export type GrowthPromptKind = (typeof GROWTH_PROMPT_KINDS)[number];
 
 export const GROWTH_PROMPT_EVENTS = ['shown', 'accepted', 'dismissed'] as const;
@@ -81,7 +83,21 @@ export interface BioLinkGrowthPrompt {
   bio_text: string;
 }
 
-export type GrowthPrompt = CommunityGrowthPrompt | VipGrowthPrompt | BioLinkGrowthPrompt;
+/**
+ * VIP 临期续费（2026-12-18）：有效会员离到期不超过 7 天时，只在窗口里的会员畅聊日和最后 48 小时弹，
+ * 每个北京日期最多一次。打开就弹（at_rounds = 0）。
+ */
+export interface VipRenewalGrowthPrompt {
+  kind: 'vip_renewal';
+  at_rounds: number;
+  offer: VipRenewalOffer;
+}
+
+export type GrowthPrompt =
+  | CommunityGrowthPrompt
+  | VipGrowthPrompt
+  | BioLinkGrowthPrompt
+  | VipRenewalGrowthPrompt;
 
 /**
  * 后台回复一次性引导（2026-12-01）：累计 at_rounds 轮之后，第一次等回复超过 wait_ms 还没出结果时，
@@ -96,7 +112,7 @@ export interface ReplyTourPrompt {
 export interface GetGrowthPromptsData {
   /** 服务端累计成功轮数（不分角色） */
   total_rounds: number;
-  /** 按优先级排序：进群、VIP、简介挂链接 */
+  /** 按优先级排序：VIP 临期续费、进群、VIP、简介挂链接 */
   prompts: GrowthPrompt[];
   /** 还没教过时给出时机；null = 教过了。旧后端不返回 */
   reply_tour?: ReplyTourPrompt | null;

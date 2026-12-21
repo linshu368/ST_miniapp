@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { VIP_EXPIRY_NOTIFICATION_KIND, VipReminderWindowSchema } from './vip.js';
+import { VIP_EXPIRY_NOTIFICATION_KIND } from './vip.js';
 
 export type NotificationScope = 'official' | 'personal';
 export type NotificationCategory = 'announcement' | 'activity' | 'system' | 'interaction';
@@ -11,8 +11,16 @@ export const NotificationKindSchema = z.enum([
 ]);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;
 
+/** 读历史通知用：2026-12-18 前写入的还有「到期前 3 天」expiring_soon；新写入只有 VipReminderWindowSchema 两种 */
+export const VipReminderMetadataWindowSchema = z.enum([
+  'expiring_soon',
+  'renewal_open',
+  'expires_today',
+]);
+export type VipReminderMetadataWindow = z.infer<typeof VipReminderMetadataWindowSchema>;
+
 export const VipExpiryNotificationMetadataSchema = z.object({
-  reminder_window: VipReminderWindowSchema,
+  reminder_window: VipReminderMetadataWindowSchema,
   observed_valid_until: z.string().min(1),
 });
 export type VipExpiryNotificationMetadata = z.infer<typeof VipExpiryNotificationMetadataSchema>;
@@ -26,25 +34,6 @@ export type CharacterWishNotificationMetadata = z.infer<
 >;
 
 export const VIP_EXPIRY_REMINDER_ACTION_PATH = '/vip' as const;
-
-/** 标题是固定产品文案，不进入 Admin。正文由数据库按发送时的上海日期生成。 */
-export const VIP_EXPIRY_REMINDER_TITLES: Record<z.infer<typeof VipReminderWindowSchema>, string> = {
-  expiring_soon: 'VIP 即将到期',
-  expires_today: 'VIP 今日到期',
-};
-
-export function vipExpiryReminderBody(
-  window: z.infer<typeof VipReminderWindowSchema>,
-  shanghaiDate: string
-): string {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(shanghaiDate)) {
-    throw new Error('vip reminder date must be YYYY-MM-DD');
-  }
-  if (window === 'expiring_soon') {
-    return `您的 VIP 将于 ${shanghaiDate}（北京时间）到期。`;
-  }
-  return `您的 VIP 于 ${shanghaiDate}（北京时间）到期。`;
-}
 
 export interface NotificationItem {
   id: string;

@@ -47,68 +47,66 @@ function store(overrides: Partial<VipReminderStore> = {}): VipReminderStore & {
 }
 
 describe('vip expiry reminder windows', () => {
+  const at = (iso: string) => new Date(iso);
+
   it('uses the Shanghai calendar date across the UTC boundary', () => {
-    const now = new Date('2026-09-23T15:30:00.000Z');
-    const sameUtcDay = new Date('2026-09-23T16:30:00.000Z');
-    expect(classifyVipExpiryReminderWindow(sameUtcDay, now)).toBeNull();
+    // 上海 23:30，到期在上海次日 00:30：不是同一天，算续费窗口
     expect(
       classifyVipExpiryReminderWindow(
-        new Date('2026-09-24T02:00:00.000Z'),
-        new Date('2026-09-23T16:30:00.000Z')
+        at('2026-09-23T16:30:00.000Z'),
+        at('2026-09-23T15:30:00.000Z')
+      )
+    ).toBe('renewal_open');
+    expect(
+      classifyVipExpiryReminderWindow(
+        at('2026-09-24T02:00:00.000Z'),
+        at('2026-09-23T16:30:00.000Z')
       )
     ).toBe('expires_today');
     expect(
       classifyVipExpiryReminderWindow(
-        new Date('2026-09-27T02:00:00.000Z'),
-        new Date('2026-09-23T16:30:00.000Z')
+        at('2026-09-27T02:00:00.000Z'),
+        at('2026-09-23T16:30:00.000Z')
       )
-    ).toBe('expiring_soon');
+    ).toBe('renewal_open');
   });
 
-  it('does not send at two or four days, or after expiry', () => {
-    const now = new Date('2026-09-23T16:30:00.000Z');
-    expect(classifyVipExpiryReminderWindow(new Date('2026-09-26T02:00:00.000Z'), now)).toBeNull();
-    expect(classifyVipExpiryReminderWindow(new Date('2026-09-28T02:00:00.000Z'), now)).toBeNull();
-    expect(classifyVipExpiryReminderWindow(new Date('2026-09-23T02:00:00.000Z'), now)).toBeNull();
+  it('opens exactly 7 days before expiry and never after expiry', () => {
+    const now = at('2026-09-23T16:30:00.000Z');
+    expect(classifyVipExpiryReminderWindow(at('2026-09-30T16:30:00.000Z'), now)).toBe(
+      'renewal_open'
+    );
+    expect(classifyVipExpiryReminderWindow(at('2026-09-30T16:30:00.001Z'), now)).toBeNull();
+    expect(classifyVipExpiryReminderWindow(now, now)).toBeNull();
+    expect(classifyVipExpiryReminderWindow(at('2026-09-23T02:00:00.000Z'), now)).toBeNull();
   });
 
   it('handles leap day, month end and year end', () => {
-    expect(
-      classifyVipExpiryReminderWindow(
-        new Date('2028-02-29T04:00:00.000Z'),
-        new Date('2028-02-25T16:00:00.000Z')
-      )
-    ).toBe('expiring_soon');
-    expect(
-      classifyVipExpiryReminderWindow(
-        new Date('2028-02-29T04:00:00.000Z'),
-        new Date('2028-02-26T16:00:00.000Z')
-      )
-    ).toBeNull();
-    expect(
-      classifyVipExpiryReminderWindow(
-        new Date('2026-02-01T02:00:00.000Z'),
-        new Date('2026-01-28T16:00:00.000Z')
-      )
-    ).toBe('expiring_soon');
-    expect(
-      classifyVipExpiryReminderWindow(
-        new Date('2026-01-31T02:00:00.000Z'),
-        new Date('2026-01-28T16:00:00.000Z')
-      )
-    ).toBeNull();
-    expect(
-      classifyVipExpiryReminderWindow(
-        new Date('2027-01-01T02:00:00.000Z'),
-        new Date('2026-12-28T16:00:00.000Z')
-      )
-    ).toBe('expiring_soon');
-    expect(
-      classifyVipExpiryReminderWindow(
-        new Date('2026-12-31T02:00:00.000Z'),
-        new Date('2026-12-28T16:00:00.000Z')
-      )
-    ).toBeNull();
+    const leap = at('2028-02-29T04:00:00.000Z');
+    expect(classifyVipExpiryReminderWindow(leap, at('2028-02-22T04:00:00.000Z'))).toBe(
+      'renewal_open'
+    );
+    expect(classifyVipExpiryReminderWindow(leap, at('2028-02-22T03:59:59.999Z'))).toBeNull();
+    expect(classifyVipExpiryReminderWindow(leap, at('2028-02-28T16:00:00.000Z'))).toBe(
+      'expires_today'
+    );
+
+    const monthEnd = at('2026-02-01T02:00:00.000Z');
+    expect(classifyVipExpiryReminderWindow(monthEnd, at('2026-01-31T15:59:00.000Z'))).toBe(
+      'renewal_open'
+    );
+    expect(classifyVipExpiryReminderWindow(monthEnd, at('2026-01-31T16:00:00.000Z'))).toBe(
+      'expires_today'
+    );
+
+    const yearEnd = at('2027-01-01T02:00:00.000Z');
+    expect(classifyVipExpiryReminderWindow(yearEnd, at('2026-12-25T02:00:00.000Z'))).toBe(
+      'renewal_open'
+    );
+    expect(classifyVipExpiryReminderWindow(yearEnd, at('2026-12-25T01:59:00.000Z'))).toBeNull();
+    expect(classifyVipExpiryReminderWindow(yearEnd, at('2026-12-31T16:00:00.000Z'))).toBe(
+      'expires_today'
+    );
   });
 
   it('keeps the Shanghai offset in winter and summer', () => {
