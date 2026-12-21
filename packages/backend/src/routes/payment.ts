@@ -10,7 +10,6 @@ import { ok, fail } from '@miniapp/shared';
 import { requestLogger } from '../lib/logger.js';
 import type {
   CreatePaymentOrderRequest,
-  GetPaymentBridgeStatusData,
   GetPaymentOrderData,
   GetPaymentOrdersData,
   GetPaymentOrdersQuery,
@@ -41,11 +40,23 @@ import {
 import { EpayPaymentGateway } from '../infrastructure/payment/EpayPaymentGateway.js';
 import {
   PaymentCheckoutBridge,
-  resolveBridgeBaseUrl,
   type BridgeReturnSurface,
 } from '../infrastructure/payment/payment-checkout-bridge.js';
-import { renderBridgeExpiredPage, renderPaymentBridgePage } from './payment-bridge-page.js';
-import { buildBridgeReturnContext, registerPaymentCallbacks } from './payment-callbacks.js';
+import {
+  maybeBridgePaymentUrl,
+  registerBridgePage,
+  type BridgeRouteHooks,
+} from './payment-bridge-routes.js';
+import {
+  createBridgeTelemetryHooks,
+  registerPaymentTelemetryRoute,
+} from './payment-telemetry-route.js';
+import {
+  classifyPaymentOs,
+  observePaymentStage,
+  rememberPaymentOrderMeta,
+} from '../lib/payment-telemetry.js';
+import { registerPaymentCallbacks } from './payment-callbacks.js';
 import { getAndroidPaymentConfig, getWebPaymentConfig } from '../platform/runtime-config.js';
 import { isProductSessionUser } from '../features/product-auth/types.js';
 import { resolveRequestClientSurface } from '../platform/observability/http-business.js';
@@ -69,9 +80,11 @@ export default async function paymentRoutes(app: FastifyInstance) {
   const gateway = new EpayPaymentGateway();
   const bridge = new PaymentCheckoutBridge();
   const recharge = new RechargeUseCase(orders, gateway, orders);
+  const bridgeHooks = createBridgeTelemetryHooks();
   registerPlans(app, orders);
-  registerCreate(app, recharge, orders, bridge);
-  registerBridgePage(app, bridge, orders, gateway);
+  registerCreate(app, recharge, orders, bridge, bridgeHooks);
+  registerBridgePage(app, bridge, orders, gateway, bridgeHooks);
+  registerPaymentTelemetryRoute(app, bridge);
   registerOrderDetail(app, orders, gateway, recharge);
   registerOrderList(app, orders);
   registerPaymentCallbacks(app, { orders, gateway });
@@ -125,7 +138,8 @@ function registerCreate(
   app: FastifyInstance,
   recharge: RechargeUseCase,
   orders: MiniappPaymentOrderRepository,
-  bridge: PaymentCheckoutBridge
+  bridge: PaymentCheckoutBridge,
+  bridgeHooks: BridgeRouteHooks
 ) {
   app.post('/api/payment/orders', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
@@ -137,6 +151,10 @@ function registerCreate(
 
     const log = requestLogger(request.log, 'payment');
     const startedAt = Date.now();
+    const returnSurface = resolveBridgeReturnSurface(request);
+    const os = classifyPaymentOs(
+      typeof request.headers['user-agent'] === 'string' ? request.headers['user-agent'] : undefined
+    );
     try {
       const [dbUser, plansConfig, vipStrategy] = await Promise.all([
         getOrCreateDbUserRecord(request.user),
@@ -166,18 +184,15 @@ function registerCreate(
         clientIp: paymentClientIp(request),
         preloadedPlans: plansConfig.plans,
         preloadedVipStrategy: vipStrategy,
-        resolveExtraPlan: async (planId) => {
-          if (!isFirstRechargePlanId(planId)) return undefined;
-          const offer = await resolveFirstRechargeOffer({
-            userId: dbUser.id,
-            createdAt: dbUser.created_at,
-            hasCompletedOrder: () => orders.hasCompletedOrderForUser(dbUser.id),
-          });
-          if (!offer || offer.plan.id !== planId) {
-            throw new FirstRechargeIneligibleError();
-          }
-          return offer.plan;
-        },
+        resolveExtraPlan: (planId) => resolveExtraFirstRechargePlan(planId, dbUser, orders),
+      });
+      const productType = data.order.product_type ?? 'credits';
+      rememberPaymentOrderMeta(data.order.id, {
+        paymentType: body.payment_type,
+        surface: returnSurface,
+        os,
+        productType,
+        createdAt: Date.parse(data.order.created_at) || Date.now(),
       });
       const payUrl = maybeBridgePaymentUrl({
         bridge,
@@ -185,9 +200,22 @@ function registerCreate(
         paymentType: body.payment_type,
         payUrl: data.pay_url,
         amountCents: data.order.amount_cents,
-        returnSurface: resolveBridgeReturnSurface(request),
+        returnSurface,
+        productType,
         baseUrlOverride: checkoutResult.bridgeBaseUrl,
         log,
+        onSettled: bridgeHooks.onBridgeSettled,
+      });
+      const durationMs = Date.now() - startedAt;
+      observePaymentStage({
+        stage: 'order_create',
+        paymentType: body.payment_type,
+        surface: returnSurface,
+        os,
+        productType,
+        outcome: 'succeeded',
+        durationMs,
+        orderId: data.order.id,
       });
       log.biz.info(
         {
@@ -195,39 +223,50 @@ function registerCreate(
           userId: dbUser.id,
           orderId: data.order.id,
           planId: body.plan_id,
-          productType: data.order.product_type,
+          productType,
           paymentType: body.payment_type,
           providerTransactionId: data.order.provider_transaction_id,
           payUrlHost: describeUrlHost(payUrl),
-          durationMs: Date.now() - startedAt,
+          durationMs,
         },
         '用户创建充值订单'
       );
       return reply.send(ok({ ...data, pay_url: payUrl }));
     } catch (error) {
+      const durationMs = Date.now() - startedAt;
+      observePaymentStage({
+        stage: 'order_create',
+        paymentType: body.payment_type,
+        surface: returnSurface,
+        os,
+        outcome: 'failed',
+        durationMs,
+      });
       log.sys.warn(
-        {
-          event: 'recharge.order.create_failed',
-          err: error,
-          planId: body.plan_id,
-          durationMs: Date.now() - startedAt,
-        },
+        { event: 'recharge.order.create_failed', err: error, planId: body.plan_id, durationMs },
         '创建充值订单失败'
       );
-      if (error instanceof PaymentPlansConfigError) {
-        return reply
-          .status(503)
-          .send(fail('PAYMENT_PLANS_UNAVAILABLE', '充值套餐暂不可用，请稍后重试'));
-      }
-      if (error instanceof CheckoutError)
-        return reply.status(error.statusCode).send(fail(error.code, error.message));
-      if (error instanceof FirstRechargeIneligibleError)
-        return reply.status(400).send(fail('FIRST_RECHARGE_INELIGIBLE', error.message));
-      if (error instanceof UnknownPaymentPlanError || error instanceof VipPurchaseDisabledError)
-        return reply.status(400).send(fail('PAYMENT_CREATE_FAILED', error.message));
-      return reply.status(500).send(fail('INTERNAL_ERROR', '创建支付订单失败，请稍后重试'));
+      return sendCreateOrderError(reply, error);
     }
   });
+}
+
+function sendCreateOrderError(reply: FastifyReply, error: unknown) {
+  if (error instanceof PaymentPlansConfigError) {
+    return reply
+      .status(503)
+      .send(fail('PAYMENT_PLANS_UNAVAILABLE', '充值套餐暂不可用，请稍后重试'));
+  }
+  if (error instanceof CheckoutError) {
+    return reply.status(error.statusCode).send(fail(error.code, error.message));
+  }
+  if (error instanceof FirstRechargeIneligibleError) {
+    return reply.status(400).send(fail('FIRST_RECHARGE_INELIGIBLE', error.message));
+  }
+  if (error instanceof UnknownPaymentPlanError || error instanceof VipPurchaseDisabledError) {
+    return reply.status(400).send(fail('PAYMENT_CREATE_FAILED', error.message));
+  }
+  return reply.status(500).send(fail('INTERNAL_ERROR', '创建支付订单失败，请稍后重试'));
 }
 
 function registerOrderDetail(
@@ -308,154 +347,19 @@ function clampLimit(limit: unknown): number {
   return Math.min(Math.max(parsed, 1), 50);
 }
 
-function registerBridgePage(
-  app: FastifyInstance,
-  bridge: PaymentCheckoutBridge,
-  orders: MiniappPaymentOrderRepository,
-  gateway: EpayPaymentGateway
+async function resolveExtraFirstRechargePlan(
+  planId: string,
+  dbUser: { id: string; created_at: string },
+  orders: MiniappPaymentOrderRepository
 ) {
-  const handleBridge = async (token: string, reply: FastifyReply) => {
-    reply.header('Cache-Control', 'no-store');
-    reply.header('Referrer-Policy', 'no-referrer');
-    reply.header('X-Content-Type-Options', 'nosniff');
-    reply.header('X-Frame-Options', 'DENY');
-    const resolved = token ? await bridge.resolveToken(token) : null;
-    if (!resolved) {
-      return reply.status(410).type('text/html; charset=utf-8').send(renderBridgeExpiredPage());
-    }
-    if (resolved.status === 'fallback') {
-      return reply.redirect(resolved.fallbackUrl, 302);
-    }
-    const ttlMs = resolved.payload.kind === 'wechat_deeplink' ? 10 * 60 * 1_000 : 15 * 60 * 1_000;
-    const isRevisit = Date.now() - (resolved.payload.expiresAt - ttlMs) > 5_000;
-    const [returnCtx, existingOrder] = await Promise.all([
-      buildBridgeReturnContext(resolved.payload, token),
-      isRevisit
-        ? orders.findById(resolved.payload.orderId).catch(() => null)
-        : Promise.resolve(null),
-    ]);
-    const alreadyPaid = existingOrder?.status === 'completed';
-    if (alreadyPaid && returnCtx.returnSurface === 'web' && returnCtx.returnUrl) {
-      return reply.redirect(returnCtx.returnUrl, 302);
-    }
-    // PC 扫码：支付宝优先官方 WAP 链接；否则用本桥接页绝对地址，手机打开后走移动端拉起逻辑。
-    const scanUrl =
-      (resolved.payload.kind === 'alipay_form' ? (resolved.payload.wapPayUrl ?? null) : null) ??
-      absoluteBridgeScanUrl(token);
-    return reply
-      .type('text/html; charset=utf-8')
-      .send(renderPaymentBridgePage(resolved.payload, { ...returnCtx, alreadyPaid, scanUrl }));
-  };
-
-  // 桥接页切回/扫码轮询接口：仅凭加密票据查单，只返回非敏感状态，不泄露用户或金额。
-  app.get('/api/payment/bridge/status', async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    reply.header('Referrer-Policy', 'no-referrer');
-    reply.header('X-Content-Type-Options', 'nosniff');
-    const query = request.query as { t?: unknown };
-    const token = typeof query.t === 'string' ? query.t : '';
-    const target = token ? bridge.inspectToken(token) : null;
-    if (!target) {
-      return reply.status(410).send(fail('BRIDGE_TOKEN_EXPIRED', '支付链接已失效'));
-    }
-    let order = await orders.findById(target.orderId);
-    if (!order) {
-      return reply.status(404).send(fail('NOT_FOUND', 'Payment order not found'));
-    }
-    if (gateway.configured) {
-      try {
-        const log = requestLogger(request.log, 'payment');
-        if (await reconcileWithGateway(order, gateway, orders, log, 'query', orders)) {
-          order = (await orders.findById(target.orderId)) ?? order;
-        }
-      } catch (err) {
-        requestLogger(request.log, 'payment').sys.warn(
-          { event: 'payment.bridge.status_reconcile_failed', orderId: target.orderId, err },
-          '桥接页状态查单触发对账失败'
-        );
-      }
-    }
-    return reply.send(
-      ok<GetPaymentBridgeStatusData>({
-        status: order.status,
-        paid: order.status === 'completed',
-      })
-    );
+  if (!isFirstRechargePlanId(planId)) return undefined;
+  const offer = await resolveFirstRechargeOffer({
+    userId: dbUser.id,
+    createdAt: dbUser.created_at,
+    hasCompletedOrder: () => orders.hasCompletedOrderForUser(dbUser.id),
   });
-
-  // 主入口用 query ?t=，规避 Fastify 默认 maxParamLength=100 对长无状态票据的 404 限制。
-  app.get('/api/payment/bridge', async (request, reply) => {
-    const query = request.query as { t?: unknown };
-    const token = typeof query.t === 'string' ? query.t : '';
-    return handleBridge(token, reply);
-  });
-
-  app.get('/api/payment/bridge/:token', async (request, reply) => {
-    const { token } = request.params as { token: string };
-    return handleBridge(token, reply);
-  });
-}
-
-function maybeBridgePaymentUrl(input: {
-  bridge: PaymentCheckoutBridge;
-  orderId: string;
-  paymentType: PaymentType;
-  payUrl: string;
-  amountCents: number;
-  returnSurface: BridgeReturnSurface;
-  baseUrlOverride?: string;
-  log: ReturnType<typeof requestLogger>;
-}): string {
-  const prepared = input.bridge.preparePaymentUrl({
-    orderId: input.orderId,
-    paymentType: input.paymentType,
-    payUrl: input.payUrl,
-    amountCents: input.amountCents,
-    returnSurface: input.returnSurface,
-    baseUrlOverride: input.baseUrlOverride,
-    onSettled: (summary) => {
-      if (summary.bridged) {
-        input.log.biz.info(
-          {
-            event: 'payment.bridge.wrapped',
-            orderId: input.orderId,
-            paymentType: input.paymentType,
-            bridgeKind: summary.kind,
-            targetHost: summary.targetHost,
-            ...(summary.wechatRedirectApplied !== undefined
-              ? { wechatRedirectApplied: summary.wechatRedirectApplied }
-              : {}),
-            durationMs: summary.durationMs,
-          },
-          '支付中转页已解包为自有域名桥接'
-        );
-        return;
-      }
-      input.log.sys.warn(
-        {
-          event: 'payment.bridge.fallback',
-          orderId: input.orderId,
-          paymentType: input.paymentType,
-          reason: summary.reason,
-          durationMs: summary.durationMs,
-        },
-        '支付中转页解包降级回原始链接'
-      );
-    },
-  });
-  if (!prepared.prepared && prepared.reason !== 'disabled') {
-    input.log.sys.warn(
-      {
-        event: 'payment.bridge.fallback',
-        orderId: input.orderId,
-        paymentType: input.paymentType,
-        reason: prepared.reason,
-        durationMs: 0,
-      },
-      '支付中转页未启用桥接，使用原始链接'
-    );
-  }
-  return prepared.url;
+  if (!offer || offer.plan.id !== planId) throw new FirstRechargeIneligibleError();
+  return offer.plan;
 }
 
 function describeUrlHost(value: string): string {
@@ -463,26 +367,6 @@ function describeUrlHost(value: string): string {
     return new URL(value).host;
   } catch {
     return 'invalid';
-  }
-}
-
-/** 桥接页绝对地址，供 PC 端生成可扫二维码（手机打开后走移动端拉起）。 */
-function absoluteBridgeScanUrl(token: string): string | null {
-  if (!token) return null;
-  const base = resolveBridgeBaseUrl(
-    config.payment.bridge.baseUrl,
-    config.payment.notifyUrl,
-    config.payment.returnUrl
-  );
-  if (!base) return null;
-  try {
-    const url = new URL(base);
-    url.search = '';
-    url.hash = '';
-    url.searchParams.set('t', token);
-    return url.toString();
-  } catch {
-    return null;
   }
 }
 

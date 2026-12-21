@@ -31,6 +31,8 @@ export const MEASUREMENTS = new Set([
   'creator.polish.headers',
   'creator.polish.first_text',
   'creator.polish.full',
+  'payment.stage',
+  'payment.e2e',
 ]);
 export const EVENTS = new Set([
   'page.started',
@@ -49,6 +51,8 @@ export const EVENTS = new Set([
   'creator.polish.terminal',
   'chat.pure_mode',
   'lobby.wish_card',
+  'payment.stage',
+  'payment.e2e',
   'telemetry.health',
 ]);
 export const ENUMS: Readonly<Record<string, readonly string[]>> = {
@@ -107,6 +111,10 @@ export const ENUMS: Readonly<Record<string, readonly string[]>> = {
     'network_error',
     'aborted',
     'timeout',
+    'degraded',
+    'blocked',
+    'manual_tap',
+    'expired',
     'unknown',
     'unverified',
   ],
@@ -161,6 +169,9 @@ export const ENUMS: Readonly<Record<string, readonly string[]>> = {
     'headers',
     'body',
     'total',
+    'order_create',
+    'app_resume_confirm',
+    'e2e_to_paid',
   ],
   action: [
     'send',
@@ -259,6 +270,9 @@ export const ENUMS: Readonly<Record<string, readonly string[]>> = {
   target: ['opening', 'background'],
   // 背景润色首发分桶实验（12-18）：看板按它拆两桶的首字与失败率
   polish_bucket: CREATOR_POLISH_BUCKETS,
+  payment_type: ['alipay', 'wxpay'],
+  product_type: ['credits', 'vip'],
+  launch_mode: ['wap', 'deeplink', 'form_submit', 'wechat_deeplink', 'desktop_qr', 'unknown'],
   state: ['ready', 'queue_full', 'load_failed', 'load_timeout', 'disabled'],
 };
 export const HEALTH_FIELDS = new Set([

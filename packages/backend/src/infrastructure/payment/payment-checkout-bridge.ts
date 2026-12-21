@@ -1,18 +1,12 @@
 import { isIP } from 'node:net';
-import type { PaymentType } from '@miniapp/shared';
+import type { PaymentProductType, PaymentType } from '@miniapp/shared';
 import { config } from '../../platform/config.js';
 import { clientFetch } from '../../platform/observability/fetch.js';
 import { httpsPaymentUrl } from './epay-protocol.js';
 import {
-  WECHAT_CHECKMWEB_HOST,
-  buildAlipayAppDeeplink,
   buildUpstreamHostAllowlist,
-  parseAlipayBridgeHtml,
-  parseWechatCheckmwebUrl,
-  parseWechatDeeplink,
   resolveBridgeBaseUrl,
 } from './payment-checkout-bridge-parser.js';
-import { fetchBoundedHtml, resolveAlipayWapRedirect } from './payment-checkout-bridge-http.js';
 import {
   decodeBridgeTicket,
   encodeBridgeTicket,
@@ -23,6 +17,12 @@ import {
   type BridgeResolvedEntry,
   type PaymentBridgePayload,
 } from './payment-checkout-bridge-store.js';
+import {
+  ALIPAY_BRIDGE_TTL_MS,
+  WECHAT_BRIDGE_TTL_MS,
+  unwrapPaymentPayload,
+  type UnwrapOutcome,
+} from './payment-checkout-bridge-unwrap.js';
 
 export type { BridgeReturnSurface } from './payment-checkout-bridge-token.js';
 export {
@@ -30,7 +30,6 @@ export {
   type BridgeResolvedEntry,
   type PaymentBridgePayload,
 } from './payment-checkout-bridge-store.js';
-
 export {
   buildAlipayAppDeeplink,
   parseAlipayBridgeHtml,
@@ -43,24 +42,24 @@ const fetchKyren = clientFetch('payment.bridge', 'kyren');
 const fetchAlipay = clientFetch('payment.bridge', 'alipay');
 const fetchWechat = clientFetch('payment.bridge', 'wechat');
 
-const UPSTREAM_TIMEOUT_MS = 3_000;
-const ALIPAY_REDIRECT_TIMEOUT_MS = 2_200;
-const WECHAT_STEP_TIMEOUT_MS = 2_800;
-const ALIPAY_TTL_MS = 15 * 60 * 1_000;
-const WECHAT_TTL_MS = 10 * 60 * 1_000;
-
 export type BridgeOutcomeSummary =
   | {
       bridged: true;
       kind: PaymentBridgePayload['kind'];
       targetHost: string;
       durationMs: number;
+      kyrenFetchMs?: number;
+      alipayRedirectMs?: number;
+      wechatRedirectMs?: number;
+      wapRedirectResolved?: boolean;
+      wapRedirectReason?: string;
       wechatRedirectApplied?: boolean;
     }
   | {
       bridged: false;
       reason: string;
       durationMs: number;
+      kyrenFetchMs?: number;
     };
 
 export type BridgeWrapResult =
@@ -81,6 +80,14 @@ export type BridgeWrapResult =
 export type BridgePrepareResult =
   | { prepared: true; url: string; token: string }
   | { prepared: false; url: string; reason: string };
+
+export interface BridgeTokenInspection {
+  orderId: string;
+  paymentType?: PaymentType;
+  returnSurface?: BridgeReturnSurface;
+  createdAt?: number;
+  productType?: PaymentProductType;
+}
 
 export interface PaymentBridgeOptions {
   enabled: boolean;
@@ -127,20 +134,24 @@ export class PaymentCheckoutBridge {
     return this.store.get(token);
   }
 
-  /** 校验桥接票据并提取 orderId 与来源端（不触发上游解包，供状态轮询接口使用）。 */
-  inspectToken(token: string): { orderId: string; returnSurface?: BridgeReturnSurface } | null {
+  /** 校验桥接票据并提取 orderId 与来源端（不触发上游解包，供状态轮询与遥测接口使用）。 */
+  inspectToken(token: string): BridgeTokenInspection | null {
     const now = this.options.now ?? Date.now;
     const ticket = decodeBridgeTicket(token, this.options.secret, now());
     if (ticket) {
       return {
         orderId: ticket.orderId,
+        paymentType: ticket.paymentType,
         ...(ticket.returnSurface ? { returnSurface: ticket.returnSurface } : {}),
+        ...(ticket.createdAt !== undefined ? { createdAt: ticket.createdAt } : {}),
+        ...(ticket.productType ? { productType: ticket.productType } : {}),
       };
     }
     const cached = this.store.get(token);
     return cached
       ? {
           orderId: cached.orderId,
+          paymentType: cached.kind === 'wechat_deeplink' ? 'wxpay' : 'alipay',
           ...(cached.returnSurface ? { returnSurface: cached.returnSurface } : {}),
         }
       : null;
@@ -148,7 +159,7 @@ export class PaymentCheckoutBridge {
 
   async resolveToken(token: string): Promise<BridgeResolvedEntry | null> {
     const cached = await this.store.resolve(token);
-    if (cached) return cached;
+    if (cached) return { ...cached, cacheHit: true };
 
     // 多副本、服务重启或跨服务（如 api.stmini.new.tg）场景下，通过无状态加密票据兜底解包。
     const now = this.options.now ?? Date.now;
@@ -159,14 +170,20 @@ export class PaymentCheckoutBridge {
 
     const promise = this.unwrapPayload(upstream, ticket, now)
       .then((outcome): BridgeResolvedEntry => {
-        if (outcome.ok) return { status: 'ready', payload: outcome.payload };
-        return { status: 'fallback', fallbackUrl: ticket.payUrl, reason: outcome.reason };
+        if (outcome.ok) return { status: 'ready', payload: outcome.payload, cacheHit: false };
+        return {
+          status: 'fallback',
+          fallbackUrl: ticket.payUrl,
+          reason: outcome.reason,
+          cacheHit: false,
+        };
       })
       .catch(
         (): BridgeResolvedEntry => ({
           status: 'fallback',
           fallbackUrl: ticket.payUrl,
           reason: 'unexpected_error',
+          cacheHit: false,
         })
       );
     this.store.savePending(promise, ticket.expiresAt, token);
@@ -183,6 +200,7 @@ export class PaymentCheckoutBridge {
     payUrl: string;
     amountCents: number;
     returnSurface?: BridgeReturnSurface;
+    productType?: PaymentProductType;
     baseUrlOverride?: string;
     onSettled?: (summary: BridgeOutcomeSummary) => void;
   }): BridgePrepareResult {
@@ -191,8 +209,9 @@ export class PaymentCheckoutBridge {
       return { prepared: false, url: input.payUrl, reason: check.reason };
     }
     const now = this.options.now ?? Date.now;
-    const ttlMs = input.paymentType === 'wxpay' ? WECHAT_TTL_MS : ALIPAY_TTL_MS;
-    const expiresAt = now() + ttlMs;
+    const createdAt = now();
+    const ttlMs = input.paymentType === 'wxpay' ? WECHAT_BRIDGE_TTL_MS : ALIPAY_BRIDGE_TTL_MS;
+    const expiresAt = createdAt + ttlMs;
     const startedAt = Date.now();
     const statelessToken =
       encodeBridgeTicket(
@@ -202,7 +221,9 @@ export class PaymentCheckoutBridge {
           payUrl: input.payUrl,
           amountCents: input.amountCents,
           expiresAt,
+          createdAt,
           ...(input.returnSurface ? { returnSurface: input.returnSurface } : {}),
+          ...(input.productType ? { productType: input.productType } : {}),
         },
         this.options.secret
       ) ?? undefined;
@@ -210,21 +231,14 @@ export class PaymentCheckoutBridge {
     const promise = this.unwrapPayload(check.upstream, input, now)
       .then((outcome): BridgeResolvedEntry => {
         if (outcome.ok) {
-          input.onSettled?.({
-            bridged: true,
-            kind: outcome.payload.kind,
-            targetHost: outcome.targetHost,
-            durationMs: Date.now() - startedAt,
-            ...(outcome.wechatRedirectApplied !== undefined
-              ? { wechatRedirectApplied: outcome.wechatRedirectApplied }
-              : {}),
-          });
+          input.onSettled?.(toSuccessSummary(outcome, Date.now() - startedAt));
           return { status: 'ready', payload: outcome.payload };
         }
         input.onSettled?.({
           bridged: false,
           reason: outcome.reason,
           durationMs: Date.now() - startedAt,
+          ...(outcome.kyrenFetchMs !== undefined ? { kyrenFetchMs: outcome.kyrenFetchMs } : {}),
         });
         return { status: 'fallback', fallbackUrl: input.payUrl, reason: outcome.reason };
       })
@@ -302,7 +316,7 @@ export class PaymentCheckoutBridge {
     return { ok: true, baseUrl, upstream };
   }
 
-  private async unwrapPayload(
+  private unwrapPayload(
     upstream: URL,
     input: {
       orderId: string;
@@ -312,170 +326,17 @@ export class PaymentCheckoutBridge {
       signal?: AbortSignal;
     },
     now: () => number
-  ): Promise<
-    | {
-        ok: true;
-        payload: PaymentBridgePayload;
-        targetHost: string;
-        wechatRedirectApplied?: boolean;
-      }
-    | { ok: false; reason: string }
-  > {
-    if (input.paymentType === 'alipay') {
-      return this.unwrapAlipay(upstream, input, now);
-    }
-    return this.unwrapWechat(upstream, input, now);
-  }
-
-  private async unwrapAlipay(
-    upstream: URL,
-    input: {
-      orderId: string;
-      amountCents: number;
-      returnSurface?: BridgeReturnSurface;
-      signal?: AbortSignal;
-    },
-    now: () => number
-  ): Promise<
-    { ok: true; payload: PaymentBridgePayload; targetHost: string } | { ok: false; reason: string }
-  > {
-    const html = await fetchBoundedHtml(
-      this.options.fetchUpstream ?? fetchKyren,
-      upstream.toString(),
-      {},
-      UPSTREAM_TIMEOUT_MS,
-      input.signal
-    );
-    if (!html.ok) return { ok: false, reason: `upstream_${html.reason}` };
-
-    const parsed = parseAlipayBridgeHtml(html.body);
-    if (!parsed.ok) return { ok: false, reason: parsed.reason };
-
-    const wapPayUrl =
-      parsed.method === 'POST'
-        ? await resolveAlipayWapRedirect(
-            this.options.fetchAlipay ?? fetchAlipay,
-            parsed.action,
-            parsed.fields,
-            ALIPAY_REDIRECT_TIMEOUT_MS,
-            input.signal
-          )
-        : null;
-    const appDeeplink = wapPayUrl ? buildAlipayAppDeeplink(wapPayUrl) : undefined;
-
-    return {
-      ok: true,
-      targetHost: new URL(wapPayUrl ?? parsed.action).hostname,
-      payload: {
-        kind: 'alipay_form',
-        orderId: input.orderId,
-        amountCents: input.amountCents,
-        action: parsed.action,
-        method: parsed.method,
-        charset: parsed.charset,
-        fields: parsed.fields,
-        ...(wapPayUrl ? { wapPayUrl, appDeeplink } : {}),
-        ...(input.returnSurface ? { returnSurface: input.returnSurface } : {}),
-        expiresAt: now() + ALIPAY_TTL_MS,
-      },
-    };
-  }
-
-  private async unwrapWechat(
-    upstream: URL,
-    input: {
-      orderId: string;
-      amountCents: number;
-      returnSurface?: BridgeReturnSurface;
-      signal?: AbortSignal;
-    },
-    now: () => number
-  ): Promise<
-    | {
-        ok: true;
-        payload: PaymentBridgePayload;
-        targetHost: string;
-        wechatRedirectApplied?: boolean;
-      }
-    | { ok: false; reason: string }
-  > {
-    const first = await fetchBoundedHtml(
-      this.options.fetchUpstream ?? fetchKyren,
-      upstream.toString(),
-      {},
-      WECHAT_STEP_TIMEOUT_MS,
-      input.signal
-    );
-    if (!first.ok) return { ok: false, reason: `upstream_${first.reason}` };
-
-    const checkmwebUrl = parseWechatCheckmwebUrl(first.body);
-    if (!checkmwebUrl) return { ok: false, reason: 'wechat_checkmweb_missing' };
-
-    const wechatFetcher = this.options.fetchWechat ?? fetchWechat;
-    const headers = { Referer: `${upstream.origin}/` };
-    const redirectUrl = this.buildWechatRedirectUrl(input.orderId, input.returnSurface);
-    let deeplink: string | null = null;
-    let wechatRedirectApplied = false;
-
-    // 微信 H5 支付未带 redirect_url 时，iOS 付完默认跳回 Referer（payment.kyren.io）导致国内黑屏；
-    // 优先附带自有域名回跳地址，若商户白名单拒绝则立刻回退原始 checkmwebUrl 保证不影响拉起支付。
-    if (redirectUrl) {
-      const attempt = await fetchBoundedHtml(
-        wechatFetcher,
-        appendWechatRedirectUrl(checkmwebUrl, redirectUrl),
-        headers,
-        WECHAT_STEP_TIMEOUT_MS,
-        input.signal
-      );
-      deeplink = attempt.ok ? parseWechatDeeplink(attempt.body) : null;
-      if (deeplink) wechatRedirectApplied = true;
-    }
-
-    if (!deeplink) {
-      const second = await fetchBoundedHtml(
-        wechatFetcher,
-        checkmwebUrl,
-        headers,
-        WECHAT_STEP_TIMEOUT_MS,
-        input.signal
-      );
-      if (!second.ok) return { ok: false, reason: `checkmweb_${second.reason}` };
-      deeplink = parseWechatDeeplink(second.body);
-      if (!deeplink) return { ok: false, reason: 'wechat_deeplink_missing' };
-    }
-
-    return {
-      ok: true,
-      targetHost: WECHAT_CHECKMWEB_HOST,
-      wechatRedirectApplied,
-      payload: {
-        kind: 'wechat_deeplink',
-        orderId: input.orderId,
-        amountCents: input.amountCents,
-        deeplink,
-        ...(input.returnSurface ? { returnSurface: input.returnSurface } : {}),
-        expiresAt: now() + WECHAT_TTL_MS,
-      },
-    };
-  }
-
-  private buildWechatRedirectUrl(
-    orderId: string,
-    returnSurface?: BridgeReturnSurface
-  ): string | null {
-    const rawBase =
-      returnSurface === 'web'
-        ? this.options.webReturnUrl
-        : returnSurface === 'android'
-          ? this.options.androidReturnUrl
-          : this.options.returnUrl || deriveReturnUrlFromNotify(this.options.notifyUrl);
-    const parsed = httpsPaymentUrl(rawBase);
-    if (!parsed) return null;
-    parsed.searchParams.set('order_id', orderId);
-    if (returnSurface !== 'web' && returnSurface !== 'android') {
-      parsed.searchParams.set('external', '1');
-    }
-    return parsed.toString();
+  ): Promise<UnwrapOutcome> {
+    return unwrapPaymentPayload(upstream, input, {
+      fetchUpstream: this.options.fetchUpstream ?? fetchKyren,
+      fetchAlipay: this.options.fetchAlipay ?? fetchAlipay,
+      fetchWechat: this.options.fetchWechat ?? fetchWechat,
+      notifyUrl: this.options.notifyUrl,
+      returnUrl: this.options.returnUrl,
+      webReturnUrl: this.options.webReturnUrl,
+      androidReturnUrl: this.options.androidReturnUrl,
+      now,
+    });
   }
 
   private isAllowedUpstreamHost(hostname: string): boolean {
@@ -485,18 +346,33 @@ export class PaymentCheckoutBridge {
   }
 }
 
+function toSuccessSummary(
+  outcome: Extract<UnwrapOutcome, { ok: true }>,
+  durationMs: number
+): Extract<BridgeOutcomeSummary, { bridged: true }> {
+  return {
+    bridged: true,
+    kind: outcome.payload.kind,
+    targetHost: outcome.targetHost,
+    durationMs,
+    ...(outcome.kyrenFetchMs !== undefined ? { kyrenFetchMs: outcome.kyrenFetchMs } : {}),
+    ...(outcome.alipayRedirectMs !== undefined
+      ? { alipayRedirectMs: outcome.alipayRedirectMs }
+      : {}),
+    ...(outcome.wechatRedirectMs !== undefined
+      ? { wechatRedirectMs: outcome.wechatRedirectMs }
+      : {}),
+    ...(outcome.wapRedirectResolved !== undefined
+      ? { wapRedirectResolved: outcome.wapRedirectResolved }
+      : {}),
+    ...(outcome.wapRedirectReason ? { wapRedirectReason: outcome.wapRedirectReason } : {}),
+    ...(outcome.wechatRedirectApplied !== undefined
+      ? { wechatRedirectApplied: outcome.wechatRedirectApplied }
+      : {}),
+  };
+}
+
 // Fastify 默认 maxParamLength=100 会拒绝长无状态票据路径参数，统一走 ?t= 查询参数。
 function buildBridgeUrl(baseUrl: string, token: string): string {
   return `${baseUrl}?t=${encodeURIComponent(token)}`;
-}
-
-function appendWechatRedirectUrl(checkmwebUrl: string, redirectUrl: string): string {
-  const url = new URL(checkmwebUrl);
-  url.searchParams.set('redirect_url', redirectUrl);
-  return url.toString();
-}
-
-function deriveReturnUrlFromNotify(notifyUrl: string): string {
-  const parsed = httpsPaymentUrl(notifyUrl);
-  return parsed ? `${parsed.origin}/api/payment/return` : '';
 }

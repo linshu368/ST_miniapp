@@ -276,11 +276,59 @@ describe('PaymentCheckoutBridge', () => {
 
     const resolved = await bridge.resolveToken(prepared.token);
     expect(resolved?.status).toBe('ready');
+    expect(resolved?.cacheHit).toBe(true);
     if (resolved?.status === 'ready') {
       expect(resolved.payload.kind).toBe('wechat_deeplink');
     }
     expect(onSettled).toHaveBeenCalledWith(
-      expect.objectContaining({ bridged: true, kind: 'wechat_deeplink' })
+      expect.objectContaining({
+        bridged: true,
+        kind: 'wechat_deeplink',
+        kyrenFetchMs: expect.any(Number),
+        wechatRedirectMs: expect.any(Number),
+      })
+    );
+  });
+
+  it('reports structured wapRedirectReason and step timings when Alipay redirect degrades', async () => {
+    const fetchUpstream = vi.fn<typeof fetch>().mockResolvedValue(htmlResponse(ALIPAY_SAMPLE_HTML));
+    const fetchAlipay = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(htmlResponse('<html>slow-or-non-3xx</html>', 502));
+    const onSettled = vi.fn();
+    const bridge = new PaymentCheckoutBridge({
+      enabled: true,
+      baseUrl: 'https://stmini.new.tg/pay-bridge',
+      returnUrl: 'https://api.example.com/api/payment/return',
+      epayBaseUrl: 'https://ttzf8.com/api',
+      upstreamHosts: ['payment.kyren.io'],
+      fetchUpstream,
+      fetchAlipay,
+    });
+
+    const prepared = bridge.preparePaymentUrl({
+      orderId: 'EP' + '9'.repeat(30),
+      paymentType: 'alipay',
+      payUrl: 'https://payment.kyren.io/epay/redirect/order_degrade',
+      amountCents: 1580,
+      returnSurface: 'android',
+      productType: 'vip',
+      onSettled,
+    });
+    expect(prepared.prepared).toBe(true);
+    if (!prepared.prepared) return;
+    const resolved = await bridge.resolveToken(prepared.token);
+    expect(resolved?.status).toBe('ready');
+    expect(resolved?.cacheHit).toBe(true);
+    expect(onSettled).toHaveBeenCalledWith(
+      expect.objectContaining({
+        bridged: true,
+        kind: 'alipay_form',
+        wapRedirectResolved: false,
+        wapRedirectReason: 'non_3xx_502',
+        kyrenFetchMs: expect.any(Number),
+        alipayRedirectMs: expect.any(Number),
+      })
     );
   });
 
@@ -328,10 +376,13 @@ describe('PaymentCheckoutBridge', () => {
 
     expect(bridgeB.inspectToken(prepared.token)).toEqual({
       orderId: 'EP' + '2'.repeat(30),
+      paymentType: 'wxpay',
       returnSurface: 'web',
+      createdAt: now,
     });
     const resolved = await bridgeB.resolveToken(prepared.token);
     expect(resolved?.status).toBe('ready');
+    expect(resolved?.cacheHit).toBe(false);
     if (resolved?.status === 'ready') {
       expect(resolved.payload.kind).toBe('wechat_deeplink');
       expect(resolved.payload.returnSurface).toBe('web');
