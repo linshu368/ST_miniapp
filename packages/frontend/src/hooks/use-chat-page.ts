@@ -55,15 +55,12 @@ function maybeRequestTelegramWriteAccessOnTurn5(messages: ReadonlyArray<{ role: 
 
 function dispatchChatSend(
   creating: boolean,
-  guard: {
-    canDispatch: () => boolean;
-    runTurn: (input: { mode: 'send'; content: string }) => Promise<unknown>;
-  },
+  guard: { runTurn: (input: { mode: 'send'; content: string }) => Promise<unknown> },
   entry: { readDraft: () => string; setDraft: (value: string) => void },
   interceptSend: (content: string) => boolean,
   messages: ReadonlyArray<{ role: string }>
 ): void {
-  if (creating || !guard.canDispatch()) return;
+  if (creating) return;
   const content = entry.readDraft().trim();
   if (!content || interceptSend(content)) return;
   maybeRequestTelegramWriteAccessOnTurn5(messages);

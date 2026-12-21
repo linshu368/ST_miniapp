@@ -36,6 +36,7 @@ const runtime = vi.hoisted(() => ({
     setQueryData: vi.fn(),
     fetchQuery: vi.fn(),
     isMutating: vi.fn(),
+    getMutationCache: vi.fn(),
   },
 }));
 
@@ -1719,20 +1720,31 @@ describe('submitted preferences and deferred voice actions', () => {
   }
   it('allows ordinary chat when catalogs/settings are absent and no save was submitted', async () => {
     const guard = RenderGuard();
-    expect(guard.saving).toBe(false);
     await guard.runTurn({ mode: 'send', content: 'fixture unchanged saved configuration' });
     expect(runtime.stream).toHaveBeenCalledOnce();
   });
   it.each(['send', 'regenerate'] as const)(
-    'checks pending writes at %s click time before the next render',
+    'waits at %s time for a pending model save, then dispatches without dropping the turn',
     async (mode) => {
       const guard = RenderGuard();
+      let notify!: () => void;
+      const unsubscribe = vi.fn();
+      runtime.client.getMutationCache.mockReturnValue({
+        subscribe: (listener: () => void) => {
+          notify = listener;
+          return unsubscribe;
+        },
+      });
       runtime.client.isMutating.mockReturnValue(1);
-      expect(guard.canDispatch()).toBe(false);
-      await guard.runTurn({ mode, content: 'fixture draft' });
+      const pending = guard.runTurn({ mode, content: 'fixture draft' });
+      await Promise.resolve();
+      notify();
+      await Promise.resolve();
       expect(runtime.stream).not.toHaveBeenCalled();
       runtime.client.isMutating.mockReturnValue(0);
-      await guard.runTurn({ mode, content: 'fixture draft' });
+      notify();
+      await pending;
+      expect(unsubscribe).toHaveBeenCalledOnce();
       expect(runtime.stream).toHaveBeenCalledOnce();
     }
   );
