@@ -70,6 +70,7 @@ export default async function productAuthRoutes(app: FastifyInstance) {
       method,
       displayName: isEmailUser(request.user) ? '你' : request.user.first_name,
       expiresAt: null,
+      ...(method === 'telegram' ? { telegramUserId: String(request.user.id) } : {}),
     });
   });
   app.post('/api/auth/logout', async (request, reply) => {

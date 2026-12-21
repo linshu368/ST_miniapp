@@ -3,7 +3,7 @@
   "name": "cors-preflight-reduction",
   "title": "CORS预检占比36.4%进一步压缩治理",
   "description": "压缩全站占比仍达 36.4%（75,658次/48h）的 unmatched OPTIONS 预检请求，扩大 Simple GET 覆盖并评估同源反代方案。",
-  "status": "planning",
+  "status": "in_progress",
   "dev_type": "fullstack",
   "scope": "frontend",
   "package": "frontend",
@@ -21,11 +21,17 @@
   "children": [],
   "parent": null,
   "relatedFiles": [
+    "packages/shared/src/api/auth.ts",
+    "packages/backend/src/features/product-auth/repository.ts",
+    "packages/backend/src/features/product-auth/limits.ts",
+    "packages/backend/src/routes/product-telegram-auth.ts",
+    "packages/backend/src/routes/product-auth.ts",
+    "packages/backend/src/platform/observability/http-business.ts",
+    "packages/frontend/src/lib/auth/telegram-cookie-session.ts",
     "packages/frontend/src/lib/api/client.ts",
-    "packages/backend/src/lib/cors.ts",
-    "packages/frontend/src/lib/sentry/initialize.ts"
+    "packages/frontend/src/lib/api/auth.ts"
   ],
-  "notes": "基于 2026-12-21 Grafana 48h 实测创建。surface_policy 与 player_assistant_docs 待用户确认后方可 task.py start。",
+  "notes": "基于 2026-12-21 Grafana 48h 实测创建。已切换 st-miniapp-frontend 生产 NEXT_PUBLIC_API_URL 至 https://api.themijing.com，推进方案 A（TG 冷启 initData 换 Cookie + simpleCorsGet 扩面）。",
   "meta": {
     "module_impact": {
       "schema_version": 1,
@@ -59,11 +65,23 @@
     "logging_integration": {
       "schema_version": 1,
       "mode": "required",
-      "scope": ["packages/backend/src/lib/cors.ts"],
+      "scope": [
+        "packages/backend/src/routes/product-telegram-auth.ts",
+        "packages/backend/src/features/product-auth/repository.ts",
+        "packages/backend/src/platform/observability/http-business.ts"
+      ],
       "integration_points": [
-        "复用既有 cors.rejected 与 Fastify 请求日志；避免按每条 OPTIONS 打全量 info 日志增加成本"
+        "在 POST /api/auth/telegram/miniapp-session 通过既有 observation.emit 记录 auth.telegram_miniapp.session（stage: issued/reused），在 issueTelegramMiniappSession 记录既有 auth.session.issued",
+        "复用既有 cors.rejected 与 http-business.ts Origin 维度推断，不按每条 OPTIONS 打全量 info 日志"
       ],
       "events": [
+        {
+          "event": "auth.telegram_miniapp.session",
+          "operation": "auth.product_session",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": ["stage"]
+        },
         {
           "event": "cors.rejected",
           "operation": "http.cors",
@@ -72,11 +90,18 @@
           "fields": ["method", "route", "origin_kind", "ua_kind"]
         }
       ],
-      "failure_paths": ["非法 Origin 仍记录 cors.rejected 并返回 403，不放行业务 handler"],
-      "correlation": "保留响应头 X-Request-Id / X-Trace-Id 供链路关联。",
-      "redaction": "禁止记录完整 Origin URL（仅 origin_kind）、initData 或查询参数值。",
+      "failure_paths": [
+        "无效/过期 initData 由 requireTelegramAuth 记录 warn 并返回 401",
+        "非法 Origin 由 cors.ts 与 limits.ts 拒绝并返回 403，不放行业务 handler",
+        "DB 签发失败抛出 ProductAuthError(503) 并由 product-auth 错误处理器记 warn"
+      ],
+      "correlation": "保留响应头 X-Request-Id / X-Trace-Id 与 business context 供链路关联。",
+      "redaction": "禁止记录原始 initData、Cookie 值、Session 摘要、完整 Origin URL 或查询参数值。",
       "alerting": "不新增日志告警。",
-      "verification": ["DevTools Network 核验公开 GET 无 OPTIONS", "验证非法 Origin 仍返回 403"]
+      "verification": [
+        "后端单元测试覆盖 miniapp-session 签发/复用/拒签/Origin 校验与表面推断",
+        "前端单元测试覆盖同站判定、冷启换 Cookie、切号防串号、401 自动回退与 Simple GET 无自定义头"
+      ]
     },
     "surface_policy": {
       "schema_version": 1,

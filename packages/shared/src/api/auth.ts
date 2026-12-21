@@ -61,6 +61,8 @@ export interface ProductSession {
   method: 'email' | 'telegram' | 'guest';
   displayName: string;
   expiresAt: string | null;
+  /** Telegram 会话对应的 TG 数字 ID（字符串）；供 Mini App 核对 Cookie 是否与当前 initData 同号。 */
+  telegramUserId?: string;
   /** 只有游客会话有 */
   guestChat?: GuestChatUsage;
 }

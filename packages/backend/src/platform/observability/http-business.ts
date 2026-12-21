@@ -2,12 +2,36 @@ import type { FastifyRequest } from 'fastify';
 import { CLIENT_SURFACE_HEADER, parseClientSurface, type ObservableSurface } from '@miniapp/shared';
 import { safeBusinessFields, type BusinessFields } from './business-context.js';
 
-/** 优先读白名单 X-Client-Surface 头，缺失或非法时按凭证类型兜底推断，保证低基数。 */
+function inferSurfaceFromOrigin(origin: string | undefined): ObservableSurface | null {
+  if (!origin) return null;
+  try {
+    const url = new URL(origin);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+    if (url.hostname === 'android.themijing.com' || url.hostname.startsWith('android.')) {
+      return 'android';
+    }
+    const configuredFrontend = process.env.FRONTEND_URL?.trim().replace(/\/+$/, '');
+    const configuredWeb = process.env.WEB_ORIGIN?.trim().replace(/\/+$/, '');
+    if (
+      url.hostname === 'app.themijing.com' ||
+      (configuredFrontend && url.origin === configuredFrontend && url.origin !== configuredWeb)
+    ) {
+      return 'telegram';
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/** 优先读白名单 X-Client-Surface 头，缺失或非法时按凭证与 Origin 兜底推断，保证 Simple GET 低基数归类准确。 */
 export function resolveRequestClientSurface(request: FastifyRequest): ObservableSurface {
   const header = request.headers[CLIENT_SURFACE_HEADER];
   const explicit = parseClientSurface(Array.isArray(header) ? header[0] : header);
   if (explicit) return explicit;
   if (request.headers['x-init-data']) return 'telegram';
+  const originSurface = inferSurfaceFromOrigin(request.headers.origin);
+  if (originSurface) return originSurface;
   if (request.headers.cookie?.includes('__Host-st_session=')) return 'web';
   return 'unknown';
 }

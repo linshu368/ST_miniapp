@@ -10,27 +10,90 @@ import type {
   ProductAuthCapabilities,
   ProductSession,
 } from '@miniapp/shared';
-import { apiClient, ApiClientError } from './client';
+import { API_URL, apiClient, ApiClientError } from './client';
 import { useClientPolicy } from './client-policy';
 import { useProductAuth } from '@/lib/auth/session';
+import { getRawInitData } from '@/lib/telegram/auth';
+import {
+  canExchangeTelegramCookie,
+  canUseTelegramCookieGet,
+  disableTelegramCookieMode,
+  getTelegramUserId,
+  markTelegramCookieReady,
+} from '@/lib/auth/telegram-cookie-session';
 
 export const productSessionKey = ['product-auth', 'session'] as const;
+
+async function fetchStandardSession(
+  signal?: AbortSignal,
+  forceInitData?: true
+): Promise<ProductSession | null> {
+  try {
+    return await apiClient<ProductSession>('/api/auth/session', {
+      signal,
+      transportRetry: false,
+      ...(forceInitData ? { forceInitData } : {}),
+    });
+  } catch (error) {
+    if (error instanceof ApiClientError && error.status === 401) return null;
+    throw error;
+  }
+}
+
+/**
+ * 同站 Telegram Mini App 冷启会话获取：
+ * 1. 已记录同号 Cookie 时直接走 Simple GET /api/auth/session（0 预检），并核对 telegramUserId 防串号；
+ * 2. 首访、Cookie 失效或切换 TG 账号时调 POST /api/auth/telegram/miniapp-session 换取 30 天 HttpOnly Cookie；
+ * 3. 若滚动发布期间后端尚无换票路由或来源被拒，自动锁定回退 X-Init-Data，保障零中断。
+ */
+export async function fetchProductSession(signal?: AbortSignal): Promise<ProductSession | null> {
+  const rawInitData = getRawInitData();
+  if (!canExchangeTelegramCookie(rawInitData, API_URL)) {
+    return fetchStandardSession(signal);
+  }
+  const tgUserId = getTelegramUserId(rawInitData);
+  if (!tgUserId) return fetchStandardSession(signal);
+
+  if (canUseTelegramCookieGet(rawInitData, API_URL)) {
+    const existing = await fetchStandardSession(signal);
+    if (existing && existing.method === 'telegram' && existing.telegramUserId === tgUserId) {
+      markTelegramCookieReady(tgUserId);
+      return existing;
+    }
+  }
+
+  try {
+    const exchanged = await apiClient<ProductSession>('/api/auth/telegram/miniapp-session', {
+      method: 'POST',
+      signal,
+      transportRetry: false,
+      forceInitData: true,
+      includeCredentials: true,
+    });
+    markTelegramCookieReady(tgUserId);
+    return exchanged;
+  } catch (error) {
+    if (error instanceof ApiClientError) {
+      if (error.status === 401) return null;
+      if (
+        error.status === 403 ||
+        error.status === 404 ||
+        error.status === 405 ||
+        error.status >= 500
+      ) {
+        disableTelegramCookieMode();
+        return fetchStandardSession(signal, true);
+      }
+    }
+    throw error;
+  }
+}
 
 export function useProductSession(enabled: boolean) {
   return useQuery({
     queryKey: productSessionKey,
     enabled,
-    queryFn: async ({ signal }) => {
-      try {
-        return await apiClient<ProductSession>('/api/auth/session', {
-          signal,
-          transportRetry: false,
-        });
-      } catch (error) {
-        if (error instanceof ApiClientError && error.status === 401) return null;
-        throw error;
-      }
-    },
+    queryFn: ({ signal }) => fetchProductSession(signal),
     retry: false,
     staleTime: 30_000,
     refetchOnWindowFocus: true,
