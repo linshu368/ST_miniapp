@@ -128,3 +128,16 @@ export function useDeletePersonaMutation() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: characterPersonaKeys.all }),
   });
 }
+
+/** 只属于某张续章的人设「存进人设库」（人设库最多 50 个）。 */
+export function usePromotePersonaMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: characterPersonaKeys.write,
+    mutationFn: (personaId: string) =>
+      apiClient<SavePersonaData>(`/api/personas/${encodeURIComponent(personaId)}/promote`, {
+        method: 'POST',
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: characterPersonaKeys.all }),
+  });
+}

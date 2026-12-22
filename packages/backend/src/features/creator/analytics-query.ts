@@ -104,6 +104,20 @@ function buildRewardCtes(ownerId: string, selected: string | null, start: Date |
       FROM billing.wish_bounty_awards a LEFT JOIN owned o ON o.id=a.character_id
       WHERE a.creator_user_id=${ownerId}::uuid
         AND (${selected}::uuid IS NULL OR a.character_id=${selected}::uuid) ${bountyWindow}
+      UNION ALL
+      -- 续章 15%：记在续章卡上（不属于自己的作品），只在看全部作品时计入总收益。
+      SELECT r.charge_key::text||':share',r.character_id,COALESCE(c.name,'续章'),
+        r.credited_amount,r.created_at,'share'::text
+      FROM billing.continuation_share_rewards r LEFT JOIN app_core.characters c ON c.id=r.character_id
+      WHERE r.sharer_user_id=${ownerId}::uuid AND r.payer_user_id<>${ownerId}::uuid AND r.credited_amount>0
+        AND ${selected}::uuid IS NULL ${creditWindow}
+      UNION ALL
+      SELECT r.charge_key::text||':share_reversal',r.character_id,COALESCE(c.name,'续章'),
+        -r.reversal_recovered_amount,r.reversed_at,'share_reversal'::text
+      FROM billing.continuation_share_rewards r LEFT JOIN app_core.characters c ON c.id=r.character_id
+      WHERE r.sharer_user_id=${ownerId}::uuid AND r.payer_user_id<>${ownerId}::uuid
+        AND r.reversal_recovered_amount>0 AND r.reversed_at IS NOT NULL
+        AND ${selected}::uuid IS NULL ${reversalWindow}
     )`,
   ];
 }

@@ -14,6 +14,8 @@ Web/H5 复用本目录的场景与真实业务页面：`pnpm preview:ui:web` 启
 
 角色卡试聊复用 `pnpm test:ui --grep '@creator-test'`（`fixtures/creator-test-chat.ts`）：`creator-test` 是自己的私密卡「雾港来信」，覆盖编辑页「试聊」入口（新卡先保存、缺开场白先补并定位）、引擎只列畅聊、「自定义 · 仅试聊」改了只随试聊请求带上且不改平时配置、可「恢复成平时的」、回编辑页改背景后「改了「背景」」从头再聊；`creator-test-full` 打开就是聊满 8 轮的一段，覆盖满轮卡片、删一轮与清空的 4 秒撤销及真正提交。试聊会话照常走已有会话接口，满 8 轮再发返回 409 `creator_test_round_limit`；真实免费、上限口径与列表排除由后端测试和 TEST 接口核对。
 
+续章复用 `pnpm test:ui --grep '@continuation'`（`fixtures/continuations.ts`）：`continuation` 是和「林间旅人」聊了 44 轮的会话，`continuation-short` 只有 37 轮，`continuation-publish-error` 第一次发布失败。覆盖不换封面不能发布、公开轮数与带上的设定、「15%」角标点满 3 次消失、失败重试用同一请求号、底卡详情进续章再接着玩、「TA 还这样玩」点上与换回、搜索混排与作者空间、链接直接打开、我的创作改名与撤回、文风偏好多套。快照、名字替换、隐藏轮和 15% 入账都在数据库函数里，模拟接口证明不了，看 `scripts/test-continuations-migration.sh` 和 TEST 实测；AI 生成封面不在模拟范围。
+
 昼夜复用 `pnpm test:ui --grep '@theme'`：「我的」页头图标一点即切、重开仍在、冷启动最早几帧不闪黑、进出剧场始终深色、存储不可用仍能切；覆盖 390/320px。Telegram 顶栏与底栏颜色需真机核对。
 
 聊天外观复用 `pnpm test:ui --grep '@chat-look'`：工具箱「界面设置」里的背景、采光、适用范围与字号即时生效，重开仍在，坏图只提示一句；覆盖 390/320px。真实相册（HEIC、超大图）、Telegram 键盘与跨域封面取样需真机核对。
@@ -53,6 +55,7 @@ pnpm test:ui --grep @chat          # 深度思考、回复偏好、多行输入�
 pnpm test:ui --grep @growth        # 进群礼券送免费畅聊：13 轮与新人体验刚结束两种文案
 pnpm test:ui --grep @onboarding    # 新人主线、编辑分支引导、跳过、旧用户与失败降级
 pnpm test:ui --grep @messages      # 消息中心：分类红点、全部已读、14 天前整组收起、返回保留分类与展开
+pnpm test:ui --grep @continuation  # 续章：分享、接着玩、搜索与作者空间、我的创作管理、文风偏好多套
 pnpm test:ui --grep @chats         # 对话页：分组标签、挑选放入、移到分组、按角色归拢与整组操作、搜索翻页、管理批量删除
 pnpm test:ui --grep @image         # 同款、设置、生成、失败、保存原图入口
 pnpm test:ui --project=android    # 390×844，全部固定流程

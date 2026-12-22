@@ -13,6 +13,8 @@ import {
   type StoredCharacterDraft,
 } from './character-editor-draft';
 import { cn } from '@/lib/utils';
+import { useFeature } from '@/lib/policy/use-feature';
+import { MyContinuations } from '@/components/continuations/my-continuations';
 import {
   createdCharacterStatusLabel,
   DeleteCreatedCharacterSheet,
@@ -20,7 +22,8 @@ import {
   VisibilityCreatedCharacterSheet,
 } from './created-character-sheets';
 
-const FILTERS = ['全部', '草稿', '私密', '公开'] as const;
+const FILTERS = ['全部', '草稿', '私密', '公开', '续章'] as const;
+type CreatedFilter = (typeof FILTERS)[number];
 export function findCreatedCharacterDraft(
   characterId: string,
   drafts: readonly StoredCharacterDraft[]
@@ -59,7 +62,7 @@ function hasDraftContent({ draft, coverAssetId }: StoredCharacterDraft): boolean
 
 export function CreatedCharacters() {
   const query = useCreatorCharactersQuery();
-  const [filter, setFilter] = useState<(typeof FILTERS)[number]>('全部');
+  const [filter, setFilter] = useState<CreatedFilter>('全部');
   const [drafts, setDrafts] = useState<StoredCharacterDraft[]>([]);
   const [draftError, setDraftError] = useState(false);
   const [changing, setChanging] = useState<CreatorCharacterSummary | null>(null);
@@ -107,23 +110,10 @@ export function CreatedCharacters() {
       : [];
   return (
     <div aria-label="自己创作的角色">
-      <div aria-label="作品状态" className="mb-4 flex gap-2">
-        {FILTERS.map((item) => (
-          <button
-            key={item}
-            type="button"
-            aria-pressed={filter === item}
-            onClick={() => setFilter(item)}
-            className={cn(
-              'min-h-11 rounded-xl px-3 text-xs',
-              filter === item ? 'bg-primary/10 text-primary' : 'text-muted-foreground'
-            )}
-          >
-            {item}
-          </button>
-        ))}
-      </div>
-      {query.isPending ? (
+      <CreatedFilterBar filter={filter} onChange={setFilter} />
+      {filter === '续章' ? (
+        <MyContinuations />
+      ) : query.isPending ? (
         <div
           role="status"
           className="flex min-h-32 items-center justify-center gap-2 text-sm text-muted-foreground"
@@ -302,5 +292,34 @@ function CreatedCharacterCard({
         </button>
       </div>
     </article>
+  );
+}
+
+/** 作品状态筛选；「续章」只在续章功能开着时出现。 */
+function CreatedFilterBar({
+  filter,
+  onChange,
+}: {
+  filter: CreatedFilter;
+  onChange: (filter: CreatedFilter) => void;
+}) {
+  const continuations = useFeature('chat.continuation_share').enabled;
+  return (
+    <div aria-label="作品状态" className="mb-4 flex gap-2">
+      {FILTERS.filter((item) => item !== '续章' || continuations).map((item) => (
+        <button
+          key={item}
+          type="button"
+          aria-pressed={filter === item}
+          onClick={() => onChange(item)}
+          className={cn(
+            'min-h-11 rounded-xl px-3 text-xs',
+            filter === item ? 'bg-primary/10 text-primary' : 'text-muted-foreground'
+          )}
+        >
+          {item}
+        </button>
+      ))}
+    </div>
   );
 }

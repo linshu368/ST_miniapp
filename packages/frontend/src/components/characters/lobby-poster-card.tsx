@@ -7,6 +7,10 @@ import { Heart } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useCharacterLikeToggle, useCharacterSocialQuery } from '@/lib/api/character-social';
 
+import {
+  ContinuationBadge,
+  continuationTagLine,
+} from '@/components/continuations/continuation-badge';
 import { CharacterCoverImage } from './character-cover-image';
 import { socialCount } from './character-social-bar';
 
@@ -34,7 +38,8 @@ export const LobbyPosterCard = memo(function LobbyPosterCard({
   experienced = false,
   onImageSettled,
 }: LobbyPosterCardProps) {
-  const tagLine = character.personality_tags.filter(Boolean).join(' · ');
+  const tagLine =
+    continuationTagLine(character) ?? character.personality_tags.filter(Boolean).join(' · ');
   return (
     <div className="h-full" data-lobby-character-id={character.id}>
       <article className="relative aspect-[3/4] w-full overflow-hidden rounded-[14px] bg-card">
@@ -67,6 +72,7 @@ export const LobbyPosterCard = memo(function LobbyPosterCard({
               聊过
             </span>
           ) : null}
+          <ContinuationBadge character={character} />
           <span className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-1 px-3 pb-3">
             <span className="line-clamp-2 font-serif text-[16.5px] font-semibold leading-[1.36] tracking-[0.03em] text-white">
               {character.name}

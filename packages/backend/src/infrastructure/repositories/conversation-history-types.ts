@@ -41,6 +41,15 @@ export interface CreatorRewardSnapshot {
   policy_version: 1;
 }
 
+/** 续章分享者 15%：报价时冻结，扣费/退款只认它（billing.charge_llm_usage 的 continuation_share_reward 键）。 */
+export interface ContinuationShareRewardSnapshot {
+  /** 续章卡 id */
+  character_id: string;
+  sharer_user_id: string;
+  rate: 0.15;
+  policy_version: 1;
+}
+
 /** 请求时定价快照。回捞按此重建 charge，不重新定价。 */
 export interface LlmBillingSnapshot {
   charge_id: string;
@@ -66,6 +75,7 @@ export interface LlmBillingSnapshot {
   model_tier?: string | null;
   vip_discount_config_version?: number | null;
   creator_reward?: CreatorRewardSnapshot;
+  continuation_share_reward?: ContinuationShareRewardSnapshot;
 }
 
 export interface ChatHistorySyncRow {

@@ -7,7 +7,10 @@ import { MiniappWalletRepository } from '../../../infrastructure/repositories/Mi
 import { calculateUsageDeduction } from '../../billing/usage-pricing.js';
 import { applyLlmCharge } from './apply-charge.js';
 import { frozenLlmChargeMetadata } from './text-billing.js';
-import { readCreatorRewardSnapshot } from './creator-billing.js';
+import {
+  readContinuationShareRewardSnapshot,
+  readCreatorRewardSnapshot,
+} from './creator-billing.js';
 
 let walletRepository: MiniappWalletRepository | null = null;
 function wallets(): MiniappWalletRepository {
@@ -202,6 +205,9 @@ function buildFixedTierChargeCommand(input: {
         creator_reward:
           snapshot?.creator_reward ??
           readCreatorRewardSnapshot(originalCharge?.metadata?.creator_reward),
+        continuation_share_reward:
+          snapshot?.continuation_share_reward ??
+          readContinuationShareRewardSnapshot(originalCharge?.metadata?.continuation_share_reward),
       }),
       source: 'chat_history_sync',
     },
@@ -285,6 +291,7 @@ function readFrozenPriceFields(
   | 'model_tier'
   | 'vip_discount_config_version'
   | 'creator_reward'
+  | 'continuation_share_reward'
 > {
   const originalCredits = readOptionalNumber(row.original_credits);
   const payableCredits = readOptionalNumber(row.payable_credits);
@@ -314,6 +321,13 @@ function readFrozenPriceFields(
     ...(row.creator_reward === undefined
       ? {}
       : { creator_reward: readCreatorRewardSnapshot(row.creator_reward) }),
+    ...(row.continuation_share_reward === undefined
+      ? {}
+      : {
+          continuation_share_reward: readContinuationShareRewardSnapshot(
+            row.continuation_share_reward
+          ),
+        }),
   };
 }
 

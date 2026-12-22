@@ -23,6 +23,10 @@ vi.mock('../lib/db.js', () => ({
   },
   callDbFunction: mocks.snapshot,
 }));
+// 续章详情单独测；这里的卡都不是续章。
+vi.mock('../features/continuations/detail.js', () => ({
+  readContinuationCharacterDetail: async () => null,
+}));
 vi.mock('../features/creator/access.js', () => ({
   canUseCharacter: mocks.canUse,
   discoverableCharacterWhere: { listing: { is: { enabled: true, archived_at: null } } },

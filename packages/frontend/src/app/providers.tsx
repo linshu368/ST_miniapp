@@ -33,6 +33,11 @@ import {
   PAYMENT_RETURN_PREFIX,
   stripSensitiveTelegramLaunchParamsFromLocation,
 } from '@/lib/telegram/launch-url';
+import {
+  CONTINUATION_LINK_QUERY_KEY,
+  CONTINUATION_START_PARAM_PREFIX,
+  parseContinuationLinkId,
+} from '@miniapp/shared';
 
 const DeferredEntryEffects = dynamic(
   () =>
@@ -246,6 +251,10 @@ function PaymentReturnRedirect({ startParam }: { startParam: string }) {
       if (orderId && orderId.length <= 200 && /^[A-Za-z0-9_-]+$/.test(orderId)) {
         router.replace(`/profile/recharge/${encodeURIComponent(orderId)}?payment=returned`);
       }
+    } else if (startParam.startsWith(CONTINUATION_START_PARAM_PREFIX)) {
+      // 好友发来的续章：落到大厅并打开这张续章的详情。
+      const id = parseContinuationLinkId(startParam);
+      if (id) router.replace(`/characters?${CONTINUATION_LINK_QUERY_KEY}=${id}`);
     }
   }, [router, startParam]);
 

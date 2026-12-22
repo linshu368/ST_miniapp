@@ -37,7 +37,8 @@ import { readLobbyWishSeed } from '@/lib/lobby-wish-slots';
 
 import { LobbyBackToTop } from './lobby-back-to-top';
 import { LobbyCategoryBar } from './lobby-category-bar';
-import { LobbyGrid } from './lobby-grid';
+import { LobbyGrid, LobbyGridSkeleton } from './lobby-grid';
+import { useLobbySearchMix } from '@/components/continuations/use-lobby-search-mix';
 import {
   LobbyBatchNotice,
   LobbyFilteredEmpty,
@@ -348,11 +349,12 @@ function CharacterGalleryView() {
     return filtered.length > 0 ? Number.POSITIVE_INFINITY : 0;
   }, [filtered, manualBatchChanged, restoreSnapshot]);
   const effectiveLimit = Math.max(renderLimit, restoreFloor);
-  // 搜索时结果通常很少且用户在等结果，直接全量，不让命中的卡被分批延迟。
+  // 搜索时结果通常很少且用户在等结果，直接全量，不让命中的卡被分批延迟；续章混在角色卡后面。
   const renderAll = query.trim() !== '';
+  const search = useLobbySearchMix(filtered, query);
   const visibleCharacters = useMemo(
-    () => (renderAll ? filtered : filtered.slice(0, effectiveLimit)),
-    [filtered, renderAll, effectiveLimit]
+    () => (renderAll ? search.items : filtered.slice(0, effectiveLimit)),
+    [filtered, renderAll, effectiveLimit, search.items]
   );
   const criticalCharacterId = visibleCharacters[0]?.id;
   criticalCoverKindRef.current = classifyCoverUrlKind(visibleCharacters[0]?.avatar_url);
@@ -730,7 +732,9 @@ function CharacterGalleryView() {
           category={category}
           onChange={handleCategoryChange}
         />
-      ) : null}
+      ) : (
+        search.filterBar
+      )}
       {batchNotice && isUnfilteredRecommended ? (
         <LobbyBatchNotice
           notice={batchNotice}
@@ -745,17 +749,7 @@ function CharacterGalleryView() {
     return (
       <>
         {listHeader}
-        <div
-          className={cn(
-            'mx-auto grid w-full max-w-screen-xl grid-cols-2 gap-2.5 px-3 py-6 sm:px-6 lg:px-8',
-            hiddenWhileRestoring
-          )}
-          aria-label="加载中"
-        >
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="aspect-[3/4] w-full animate-breath rounded-[14px] bg-card" />
-          ))}
-        </div>
+        <LobbyGridSkeleton className={hiddenWhileRestoring} />
       </>
     );
   }
@@ -795,7 +789,7 @@ function CharacterGalleryView() {
   return (
     <>
       {listHeader}
-      {filtered.length === 0 ? (
+      {(renderAll ? search.items : filtered).length === 0 ? (
         <LobbyFilteredEmpty
           className={hiddenWhileRestoring}
           query={query}

@@ -12,6 +12,7 @@ import {
 
 import {
   useCharacterMySettingsQuery,
+  usePromotePersonaMutation,
   usePutCharacterMySettingsMutation,
 } from '@/lib/api/character-persona';
 import { useCoalescedKeyedSave } from '@/hooks/use-coalesced-preference-save';
@@ -77,17 +78,47 @@ function PersonaDetail({
   // 不使用或还没有人设时没有内容可看，上面的选项已经说清楚了。
   if (!active) return null;
   return (
-    <div className="mt-2.5 flex items-start gap-2 rounded-xl bg-secondary/45 px-3 py-2.5">
-      <p className="min-w-0 flex-1 text-[12px] leading-[19px] text-muted-foreground">
-        <span className="font-semibold text-foreground">{active.name}</span>　{active.description}
-      </p>
+    <>
+      <div className="mt-2.5 flex items-start gap-2 rounded-xl bg-secondary/45 px-3 py-2.5">
+        <p className="min-w-0 flex-1 text-[12px] leading-[19px] text-muted-foreground">
+          <span className="font-semibold text-foreground">{active.name}</span>　{active.description}
+        </p>
+        <button
+          type="button"
+          aria-label={`编辑${active.name}`}
+          onClick={() => onEditPersona(active)}
+          className="-my-1 -mr-1 flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+        >
+          <Pencil className="size-[15px]" aria-hidden />
+        </button>
+      </div>
+      {active.scoped ? (
+        <ScopedPersonaRow persona={active} full={libraryOf(data).length >= PERSONA_MAX_COUNT} />
+      ) : null}
+    </>
+  );
+}
+
+/** 人设库只算自己的；续章带来的那个只挂在这张卡上，不占名额。 */
+function libraryOf(data: GetCharacterMySettingsData): UserPersona[] {
+  return data.personas.filter((persona) => !persona.scoped);
+}
+
+/** 续章带来的人设：说明不占人设库，可以存进人设库（满了先删一个）。 */
+function ScopedPersonaRow({ persona, full }: { persona: UserPersona; full: boolean }) {
+  const promote = usePromotePersonaMutation();
+  return (
+    <div className="mt-1.5 flex min-h-9 items-center justify-between gap-2 px-1 text-[11px]">
+      <span className="text-muted-foreground">
+        {promote.isError ? '没存上，再试一次' : '只在这张卡 · 不占人设库'}
+      </span>
       <button
         type="button"
-        aria-label={`编辑${active.name}`}
-        onClick={() => onEditPersona(active)}
-        className="-my-1 -mr-1 flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+        disabled={full || promote.isPending}
+        onClick={() => promote.mutate(persona.id)}
+        className="min-h-9 px-1 text-primary disabled:text-muted-foreground"
       >
-        <Pencil className="size-[15px]" aria-hidden />
+        {full ? '人设库满了' : promote.isPending ? '存入中' : '存进人设库'}
       </button>
     </div>
   );
@@ -107,7 +138,8 @@ function PersonaPicker({
   onEditPersona: (persona: UserPersona | null) => void;
 }) {
   const mode = data.persona.mode;
-  const chip = (key: string, on: boolean, label: string, choice: CharacterPersonaChoice) => (
+  const library = libraryOf(data);
+  const chip = (key: string, on: boolean, label: ReactNode, choice: CharacterPersonaChoice) => (
     <button
       key={key}
       type="button"
@@ -129,11 +161,20 @@ function PersonaPicker({
           chip(
             persona.id,
             mode === 'persona' && data.persona.persona_id === persona.id,
-            persona.name,
+            persona.scoped ? (
+              <>
+                {persona.name}
+                <span className="ml-1 rounded bg-primary/15 px-1 text-[10px] text-primary">
+                  续章
+                </span>
+              </>
+            ) : (
+              persona.name
+            ),
             { mode: 'persona', persona_id: persona.id }
           )
         )}
-        {data.personas.length < PERSONA_MAX_COUNT ? (
+        {library.length < PERSONA_MAX_COUNT ? (
           <button
             type="button"
             onClick={() => onEditPersona(null)}
@@ -147,9 +188,9 @@ function PersonaPicker({
         ) : null}
       </div>
       <PersonaDetail data={data} onEditPersona={onEditPersona} />
-      {data.personas.length >= PERSONA_MAX_COUNT ? (
-        <p className="mt-2 text-[11px] text-muted-foreground">最多 {PERSONA_MAX_COUNT} 个</p>
-      ) : null}
+      <p className="mt-2 text-center text-[11px] text-muted-foreground">
+        人设库 {library.length} / {PERSONA_MAX_COUNT}
+      </p>
       {failed ? (
         <p className="mt-2 text-[11px] text-destructive" role="alert">
           没保存上，请再选一次
