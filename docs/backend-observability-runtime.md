@@ -109,6 +109,8 @@ Sentry 的异常、日志、breadcrumb、span 各自经过出口投影；自动�
 | `platform/observability/alert-rules.json` | 唯一规则来源：version=1/rules，最多32条/16KiB；关闭时不读取 |
 | `FEISHU_ALERT_WEBHOOK_URL`                | 复用现有服务端 secret；开启时必须有效，不写入仓库或日志     |
 
+`FEISHU_ALERT_WEBHOOK_URL` 仅在 `NODE_ENV=production` 时生效；development / preview 即使配置了也视为未配置，告警群只收生产告警。
+
 不开启时没有文件读取、解析、匹配、通知请求或通知队列。开启后读取并冻结文件快照；文件缺失、非法、超限或未知版本时 fail fast，不回显内容/路径。默认文件仅启用 runtime-errors，保持 error/fatal 行为，三个专项示例先停用。旧 LOG_ALERT_RULES 即使存在也不生效；发布前需将旧部署自定义规则迁入文件。每条日志只使用第一条匹配规则；同一请求的不同日志可以分别告警，不做聚合或去重。
 
 规则字段与 JSON 示例以 [模块配置契约](../packages/backend/src/platform/observability/README.md) 为准：增加 enabled、modules/business_modules、http_statuses/upstream_statuses，保留 events/operations、错误码、结果及状态/耗时下限。不同条件 AND、列表内 OR；停用专项规则仍可能命中后续兜底。`error_codes` 兼容内部或公开码，`public_error_codes` 只匹配公开码。以下数组应放入文件的 rules 属性，不包含 webhook：
