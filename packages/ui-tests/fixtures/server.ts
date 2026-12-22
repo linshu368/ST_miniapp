@@ -1,4 +1,9 @@
-import { isPreviewGuest, previewGuest, productAuthFixture } from './product-auth.js';
+import {
+  isPreviewGuest,
+  previewGuest,
+  previewTelegramHandoff,
+  productAuthFixture,
+} from './product-auth.js';
 import { createServer, type ServerResponse } from 'node:http';
 import { walletSpendingFixture } from './wallet-spending.js';
 import { plazaFeedFixture } from './plaza-feed.js';
@@ -540,6 +545,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
     chatTools.reset();
     playerAssistant.reset();
     previewGuest.reset();
+    previewTelegramHandoff.reset();
     messageLikeFailureDelivered = false;
     messageEditFailureDelivered = false;
     scenario = next;

@@ -80,9 +80,25 @@ export type EmailPasswordSet = z.infer<typeof EmailPasswordSetSchema>;
 export interface AuthConfirmation {
   confirmed: true;
 }
+export const TelegramLoginModeSchema = z.enum(['redirect', 'handoff']);
+export type TelegramLoginMode = z.infer<typeof TelegramLoginModeSchema>;
 export const TelegramLoginStartSchema = z
-  .object({ returnTo: z.string().max(2_048).optional() })
+  .object({
+    returnTo: z.string().max(2_048).optional(),
+    mode: TelegramLoginModeSchema.optional(),
+  })
   .strict();
 export interface TelegramLoginStartData {
   authorizationUrl: string;
+  /** 仅 mode='handoff'（Android App）返回：切回 App 后向 /api/auth/telegram/exchange 换取会话。 */
+  handoffId?: string;
 }
+export const TelegramHandoffExchangeSchema = z
+  .object({
+    handoffId: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  })
+  .strict();
+export type TelegramHandoffExchangeRequest = z.infer<typeof TelegramHandoffExchangeSchema>;
+export type TelegramHandoffExchangeData =
+  | { status: 'pending' }
+  | { status: 'completed'; session: ProductSession; returnTo: string };

@@ -78,6 +78,12 @@ export const scenarios = {
     description: '模拟 /api/client-update/android 返回 500，验证不阻塞首屏与游客体验',
     path: '/characters',
   },
+  'android-telegram-handoff': {
+    label: 'Android 壳 Telegram 登录交接',
+    description:
+      '开启 Android 端 auth.telegram，模拟浏览器授权交接、切回等待态与自动换票进入 TG 登录态',
+    path: '/characters',
+  },
   'spending-video': {
     label: '视频消费与退款明细',
     description: '同一虚构任务的预扣和原路退回，核对正负号与只读余额',

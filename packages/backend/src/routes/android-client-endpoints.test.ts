@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   getWebPaymentConfig: vi.fn(),
   getProductAuthConfig: vi.fn(),
   publishAndroidOtaRelease: vi.fn(),
+  oidcConfig: vi.fn<() => Record<string, unknown> | null>(() => null),
 }));
 
 vi.mock('../platform/runtime-config.js', () => ({
@@ -22,7 +23,7 @@ vi.mock('../features/client-update/publish-android-ota.js', () => ({
   publishAndroidOtaRelease: mocks.publishAndroidOtaRelease,
 }));
 vi.mock('../features/product-auth/oidc.js', () => ({
-  oidcConfig: () => null,
+  oidcConfig: () => mocks.oidcConfig(),
 }));
 
 import clientPolicyRoutes from './client-policy.js';
@@ -37,7 +38,7 @@ describe('Android client policy, update manifest, and payment return routes', ()
     vi.clearAllMocks();
   });
 
-  it('resolves android client-policy with email enabled, telegram hidden, and payment gated by android config', async () => {
+  it('resolves android client-policy with email enabled, telegram gated by OIDC readiness, and payment gated by android config', async () => {
     mocks.getProductAuthConfig.mockReturnValue({
       emailEnabled: true,
       origins: ['https://android.themijing.com'],
@@ -45,6 +46,7 @@ describe('Android client policy, update manifest, and payment return routes', ()
     });
     mocks.getWebPaymentConfig.mockReturnValue(null);
     mocks.getAndroidPaymentConfig.mockReturnValue(null);
+    mocks.oidcConfig.mockReturnValue(null);
 
     const app = Fastify();
     await app.register(clientPolicyRoutes);
@@ -58,7 +60,18 @@ describe('Android client policy, update manifest, and payment return routes', ()
     expect(body.surface).toBe('android');
     expect(body.features['auth.email'].state).toBe('enabled');
     expect(body.features['auth.telegram'].state).toBe('hidden');
+    expect(body.authentication.telegram).toBe(false);
     expect(body.features['payment.checkout'].state).toBe('disabled');
+
+    mocks.oidcConfig.mockReturnValue({ telegramEnabled: true });
+    const resEnabled = await app.inject({
+      method: 'GET',
+      url: '/api/client-policy?surface=android&schema_version=2',
+    });
+    expect(resEnabled.statusCode).toBe(200);
+    const enabledBody = resEnabled.json().data;
+    expect(enabledBody.features['auth.telegram'].state).toBe('enabled');
+    expect(enabledBody.authentication.telegram).toBe(true);
   });
 
   it('serves android update manifest with ETag/304 and degrades safely on invalid config or DB failure', async () => {
