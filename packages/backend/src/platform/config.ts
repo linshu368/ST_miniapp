@@ -210,7 +210,9 @@ export const config = {
   // Webhook 是部署 secret；日志规则只读模块文件，原支付 outbox 的 DB 策略仍独立。
   alerting: {
     logs: loadLogAlertPolicy(process.env.LOG_ALERTING_ENABLED),
-    feishuWebhookUrl: process.env.FEISHU_ALERT_WEBHOOK_URL || '',
+    // 告警群只接收生产的真实告警：非生产环境即使误配了 webhook 也一律视为未配置，
+    // 否则测试库的 outbox 会被 development/preview 的 monitor 投递到同一个群里造成噪音。
+    feishuWebhookUrl: nodeEnv === 'production' ? process.env.FEISHU_ALERT_WEBHOOK_URL || '' : '',
     // Sentry → 后端 webhook 的共享密钥；为空时该入口一律 401（安全默认）。
     sentryWebhookSecret: process.env.SENTRY_ALERT_WEBHOOK_SECRET || '',
     // Sentry Internal Integration 的 Client Secret，用于校验 sentry-hook-signature。
