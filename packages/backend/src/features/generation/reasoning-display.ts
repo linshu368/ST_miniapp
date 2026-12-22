@@ -14,11 +14,13 @@ import type { GenerationRequest, ResolvedModel } from './types.js';
  * OpenRouter gemini-4-hydrogen 也一律显示：思考关不掉，最低档也要先想 1000～3000 token，
  * 隐藏时正文首字 12～15 秒；思考摘要分段流出（第一段最慢约 3.9 秒），显示出来才赶得上旗舰档 5 秒首字窗口
  * （2026-12-18 实测，用户定）。思考摘要是英文。
+ * Surplus 的 gemini-4-hydrogen 同理（关着时发 low，见 surplus-reasoning 的 SURPLUS_REASONING_OFF_EFFORT；2026-12-22）。
  */
 export function alwaysRevealsReasoning(model: Pick<ResolvedModel, 'provider' | 'providerModelId'>) {
   return (
-    model.provider === 'openrouter' &&
-    model.providerModelId.toLowerCase().startsWith('google/gemini-4-hydrogen')
+    (model.provider === 'openrouter' &&
+      model.providerModelId.toLowerCase().startsWith('google/gemini-4-hydrogen')) ||
+    (model.provider === 'surplus' && model.providerModelId.toLowerCase() === 'gemini-4-hydrogen')
   );
 }
 

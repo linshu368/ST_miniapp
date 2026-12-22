@@ -69,6 +69,16 @@ export function clearSurplusReasoningRejections(): void {
  */
 const SURPLUS_REASONING_FORCED_OFF = new Set(['glm-5.3']);
 
+/**
+ * 开关关着时不发 none、改发这里的强度的模型（Surplus 模型 id）。
+ * gemini-4-hydrogen 关不掉思考（Surplus 标 mandatory，最低档 low）：发 none 照样想约 260 token，
+ * 只是不回传思考摘要，正文要 10 秒以后才出来、必输给兜底；发 low 则思考摘要分段流出，
+ * 配合 alwaysRevealsReasoning 算首字（2026-12-22 锁定 venice 用真实对话回放 37 次实测）。
+ */
+const SURPLUS_REASONING_OFF_EFFORT: Readonly<Record<string, string>> = {
+  'gemini-4-hydrogen': 'low',
+};
+
 /** 这次发给 Surplus 的思考开关：用户开关，被 SURPLUS_REASONING_FORCED_OFF 覆盖 */
 export function surplusThinkingEnabled(modelId: string, userEnabled: boolean): boolean {
   return userEnabled && !SURPLUS_REASONING_FORCED_OFF.has(modelId);
@@ -88,11 +98,15 @@ export function surplusReasoningBody(
   resolution: SurplusReasoningResolution | undefined,
   enabled: boolean,
   /** 钉住 / 优先的上游供应商；运行中学到不认 reasoning 的不发 */
-  provider?: string
+  provider?: string,
+  /** Surplus 模型 id；只用来查 SURPLUS_REASONING_OFF_EFFORT */
+  modelId?: string
 ): Record<string, unknown> {
   if (!resolution || resolution.control === 'unavailable') return {};
   if (!surplusReasoningAccepted(provider)) return {};
-  const effort = enabled ? 'medium' : 'none';
+  const effort = enabled
+    ? 'medium'
+    : ((modelId && SURPLUS_REASONING_OFF_EFFORT[modelId]) ?? 'none');
   const supported = resolution.supportedParameters;
   // 目录拿不到时也发对象写法：模型不支持的话 Surplus 会自己去掉（响应头 X-SI-Adapted-Params）
   if (supported.length === 0 || supported.includes('reasoning')) return { reasoning: { effort } };
