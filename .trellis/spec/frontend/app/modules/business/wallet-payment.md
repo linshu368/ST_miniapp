@@ -21,6 +21,8 @@ last_verified_at: 2026-11-18
 
 Profile 首帧只立即读取钱包；消息/客服红点由常驻 BottomNav 拥有网络读取，页面只观察共享缓存。签到、VIP与套餐在首帧绘制后启动，头像设置按打开菜单读取，邀请与社区入口在服务区接近视口时启动；Android 底栏导航还需等目标 content ready/failed 后的 paint+idle 安静窗口释放，最迟 4 秒兜底。头像菜单只在打开时下载并挂载，VIP 展示卡与服务区在次级读取放行后动态加载；关键钱包、身份、充值、消息与客服入口不依赖这些次级 chunk。禁用阶段保留 loading/disabled 安全语义，IntersectionObserver 不可用时直接放行，不让入口永久缺失。
 
+支付未完成的引导三端统一（12-22）：充值/VIP 页点击支付前用 `usePaymentRetryGuard` 读最近 5 笔订单（background、失败放行），同商品同渠道、15 分钟内且距过期 ≥2 分钟、本机存有收银台链接的 pending 单弹「继续支付 / 重新下单」；最近一次到账后 30 分钟内未完成 ≥2 笔显示联系客服。订单页 pending 态由 `usePaymentReturnSignal`（visibility/focus、Android `st_android_payment_closed`/`st_android_payment_returned`/`st_app_resumed`、Web 回跳重挂载、20 秒兜底）触发引导卡；Android 支付在原生弹层内，页面 visibility 不变，不能只靠 visibilitychange。埋点只走 Faro `payment.guidance` 低基数枚举。
+
 ## 入口与调用者
 
 用户从个人中心进入钱包/充值流程。

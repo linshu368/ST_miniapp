@@ -53,6 +53,7 @@ export const EVENTS = new Set([
   'lobby.wish_card',
   'payment.stage',
   'payment.e2e',
+  'payment.guidance',
   'telemetry.health',
 ]);
 export const ENUMS: Readonly<Record<string, readonly string[]>> = {
@@ -272,6 +273,17 @@ export const ENUMS: Readonly<Record<string, readonly string[]>> = {
   polish_bucket: CREATOR_POLISH_BUCKETS,
   payment_type: ['alipay', 'wxpay'],
   product_type: ['credits', 'vip'],
+  guidance_action: [
+    'return_guidance_shown',
+    'reopen_payment',
+    'switch_channel',
+    'continue_prompt_shown',
+    'continue_old_order',
+    'create_new_order',
+    'support_hint_shown',
+    'contact_support',
+  ],
+  guidance_trigger: ['returned', 'lingered', 'checkout', 'terminal'],
   launch_mode: ['wap', 'deeplink', 'form_submit', 'wechat_deeplink', 'desktop_qr', 'unknown'],
   state: ['ready', 'queue_full', 'load_failed', 'load_timeout', 'disabled'],
 };
