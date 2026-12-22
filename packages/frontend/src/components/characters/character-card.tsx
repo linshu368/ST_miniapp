@@ -6,6 +6,7 @@ import { Flame } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 
+import { ContinuationBadge } from '@/components/continuations/continuation-badge';
 import { CharacterCoverImage } from './character-cover-image';
 import { CharacterSocialBar } from './character-social-bar';
 import { FeaturedFrame } from './featured-frame';
@@ -53,6 +54,7 @@ export const CharacterCard = memo(function CharacterCard({
             聊过
           </span>
         ) : null}
+        <ContinuationBadge character={character} />
         {character.is_featured && (
           <span
             className="dark absolute right-2 top-2 z-20 flex size-8 items-center justify-center rounded-full border border-primary/70 bg-black/65 shadow-[0_0_18px_hsl(var(--glow)/0.65)]"

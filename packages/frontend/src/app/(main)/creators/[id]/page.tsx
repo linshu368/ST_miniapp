@@ -18,6 +18,11 @@ import {
 import { characterRoomGradient } from '@/lib/utils/character-hue';
 import { supabasePublicImageUrl } from '@/lib/supabase-image';
 import { usePageReady } from '@/lib/perf/page-ready';
+import {
+  CreatorContinuations,
+  CreatorSpaceTabs,
+  type CreatorSpaceTab,
+} from '@/components/continuations/creator-continuations';
 
 const CharacterDetailSheet = dynamic(
   () =>
@@ -36,6 +41,7 @@ function PublicCreatorSpace({ id }: { id: string }) {
   const works = usePublicCreatorWorks(id);
   const [selected, setSelected] = useState<CharacterSummary | null>(null);
   const [opened, setOpened] = useState(false);
+  const [tab, setTab] = useState<CreatorSpaceTab>('cards');
   const back = useCallback(() => {
     if (selected) setSelected(null);
     else router.replace(publicCreatorBackHref(id), { scroll: false });
@@ -98,67 +104,35 @@ function PublicCreatorSpace({ id }: { id: string }) {
               {pages[0]?.author_name}
             </h1>
           </div>
-          <h2 className="mb-3 border-t border-border/60 pt-4 text-sm font-medium">公开角色卡</h2>
-          {cards.length === 0 ? (
+          <CreatorSpaceTabs creatorId={id} tab={tab} onChange={setTab} />
+          {tab === 'continuations' ? (
+            <CreatorContinuations
+              creatorId={id}
+              onOpen={(item) => {
+                setSelected(item);
+                setOpened(true);
+              }}
+            />
+          ) : cards.length === 0 ? (
             <p className="py-10 text-center text-sm text-muted-foreground">
               作者暂时没有公开作品。
             </p>
           ) : (
             <div className="grid grid-cols-2 gap-3">
               {cards.map((card, index) => (
-                <button
+                <CreatorWorkCard
                   key={card.id}
-                  type="button"
-                  aria-label={`查看 ${card.name} 的详情`}
-                  aria-describedby={`work-counts-${card.id}`}
-                  onClick={() => {
+                  card={card}
+                  eager={index < 2}
+                  onOpen={() => {
                     setSelected(card);
                     setOpened(true);
                   }}
-                  className="min-w-0 overflow-hidden rounded-2xl border border-border bg-card text-left active:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                >
-                  <div
-                    className="relative aspect-[3/4] overflow-hidden"
-                    style={{ background: characterRoomGradient(card.id) }}
-                  >
-                    {card.avatar_url && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        alt=""
-                        src={supabasePublicImageUrl(card.avatar_url, {
-                          width: 360,
-                          height: 480,
-                          quality: 68,
-                        })}
-                        loading={index < 2 ? 'eager' : 'lazy'}
-                        className="size-full object-cover object-top"
-                      />
-                    )}
-                  </div>
-                  <span className="block px-3 pb-2.5 pt-2">
-                    <span className="block truncate text-sm font-medium">{card.name}</span>
-                    <span id={`work-counts-${card.id}`} className="sr-only">
-                      {card.like_count} 个赞，{card.favorite_count} 次收藏
-                    </span>
-                    <span
-                      aria-hidden
-                      className="mt-1 flex items-center gap-3 text-[11px] leading-4 tabular-nums text-muted-foreground"
-                    >
-                      <span className="inline-flex items-center gap-1">
-                        <Heart className="size-3 shrink-0" strokeWidth={1.65} />
-                        {formatCompactCount(card.like_count)}
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <Star className="size-3 shrink-0" strokeWidth={1.65} />
-                        {formatCompactCount(card.favorite_count)}
-                      </span>
-                    </span>
-                  </span>
-                </button>
+                />
               ))}
             </div>
           )}
-          {works.hasNextPage && (
+          {tab === 'cards' && works.hasNextPage && (
             <button
               type="button"
               disabled={works.isFetching}
@@ -187,5 +161,67 @@ function PublicCreatorSpace({ id }: { id: string }) {
         />
       )}
     </main>
+  );
+}
+
+type CreatorWork = NonNullable<
+  ReturnType<typeof usePublicCreatorWorks>['data']
+>['pages'][number]['characters'][number];
+
+function CreatorWorkCard({
+  card,
+  eager,
+  onOpen,
+}: {
+  card: CreatorWork;
+  eager: boolean;
+  onOpen: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={`查看 ${card.name} 的详情`}
+      aria-describedby={`work-counts-${card.id}`}
+      onClick={onOpen}
+      className="min-w-0 overflow-hidden rounded-2xl border border-border bg-card text-left active:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+    >
+      <div
+        className="relative aspect-[3/4] overflow-hidden"
+        style={{ background: characterRoomGradient(card.id) }}
+      >
+        {card.avatar_url && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            alt=""
+            src={supabasePublicImageUrl(card.avatar_url, {
+              width: 360,
+              height: 480,
+              quality: 68,
+            })}
+            loading={eager ? 'eager' : 'lazy'}
+            className="size-full object-cover object-top"
+          />
+        )}
+      </div>
+      <span className="block px-3 pb-2.5 pt-2">
+        <span className="block truncate text-sm font-medium">{card.name}</span>
+        <span id={`work-counts-${card.id}`} className="sr-only">
+          {card.like_count} 个赞，{card.favorite_count} 次收藏
+        </span>
+        <span
+          aria-hidden
+          className="mt-1 flex items-center gap-3 text-[11px] leading-4 tabular-nums text-muted-foreground"
+        >
+          <span className="inline-flex items-center gap-1">
+            <Heart className="size-3 shrink-0" strokeWidth={1.65} />
+            {formatCompactCount(card.like_count)}
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <Star className="size-3 shrink-0" strokeWidth={1.65} />
+            {formatCompactCount(card.favorite_count)}
+          </span>
+        </span>
+      </span>
+    </button>
   );
 }

@@ -5,8 +5,8 @@ import {
   getProviderRoutingConfig,
 } from '../../platform/provider-routing.js';
 import { readVipStrategy } from '../../platform/vip-strategy.js';
-import { getCharacterCreator, isCreatorSelfDiscount } from './billing/creator-billing.js';
-import { resolveBillingPlan, checkWalletBalance } from './billing/precheck.js';
+import { getCharacterBillingParties } from './billing/creator-billing.js';
+import { billingPlanParties, resolveBillingPlan, checkWalletBalance } from './billing/precheck.js';
 import type { ResolvedModel, GenerationLogger, GenerationPreparation } from './types.js';
 import { getSurplusReasoningParameters } from './providers/surplus-reasoning.js';
 import { catalogSurplusRoute } from './providers/surplus-route.js';
@@ -29,14 +29,14 @@ export function prepareGeneration(input: {
   const independent = Promise.all([
     getPricingConfig(),
     readVipStrategy(),
-    getCharacterCreator(input.characterId),
+    getCharacterBillingParties(input.characterId),
   ]);
   const transport = Promise.resolve(input.model).then((model) =>
     resolveTransport(model, input.useFallback, routingConfig)
   );
   const work = Promise.all([independent, transport]).then(
     ([
-      [pricing, vipStrategy, creator],
+      [pricing, vipStrategy, { creator, sharer }],
       {
         model,
         selectedBilling,
@@ -60,16 +60,7 @@ export function prepareGeneration(input: {
           entitlement: model.entitlement,
           discountRate: vipStrategy.discountRate,
           discountConfigVersion: vipStrategy.discountVersion,
-          ...(creator && input.characterId
-            ? {
-                creator: {
-                  characterId: input.characterId,
-                  creatorUserId: creator.ownerUserId,
-                  selfDiscount: isCreatorSelfDiscount(creator, userId),
-                  payerUserId: userId,
-                },
-              }
-            : {}),
+          ...(input.characterId ? billingPlanParties(creator, sharer, userId) : {}),
           log,
         });
         const balance =
@@ -96,6 +87,7 @@ export function prepareGeneration(input: {
         routingModelIds,
         routingPreferences,
         creator,
+        sharer,
         surplusReasoning,
         fallbackSurplusReasoning,
         ...(surplusRoute ? { surplusRoute } : {}),

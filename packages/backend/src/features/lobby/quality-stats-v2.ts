@@ -62,6 +62,9 @@ function buildVeteranHistoryCtes(config: LobbyQualityV2Config): Prisma.Sql {
       LEFT JOIN app_core.character_creations cr ON cr.character_id = h.character_id
       LEFT JOIN app_core.characters c ON c.id = h.character_id
       WHERE COALESCE(s.creator_test, false) = false
+        AND NOT EXISTS (
+          SELECT 1 FROM experience.continuation_seed_sessions seed WHERE seed.session_id = h.session_id
+        )
         AND COALESCE(c.is_test, false) = false
         AND (cr.owner_user_id IS NULL OR cr.owner_user_id <> h.user_id)
         AND (
@@ -311,6 +314,7 @@ function buildRoomAndTargetCtes(config: LobbyQualityV2Config): Prisma.Sql {
       WHERE s.character_id IS NOT NULL
         AND s.user_id IS NOT NULL
         AND NOT s.creator_test
+        AND NOT EXISTS (SELECT 1 FROM experience.continuation_seed_sessions seed WHERE seed.session_id = s.id)
         AND (cr.owner_user_id IS NULL OR cr.owner_user_id <> s.user_id)
       UNION ALL
       SELECT h.character_id, h.user_id, h.created_at AS touched_at

@@ -80,9 +80,13 @@ export const CreatorPolishEventSchema = z.discriminatedUnion('type', [
 ]);
 export type CreatorPolishEvent = z.infer<typeof CreatorPolishEventSchema>;
 
-/** Only internal editor routes may receive a generated cover. No arbitrary redirect URLs. */
+/**
+ * Only internal editor routes may receive a generated cover. No arbitrary redirect URLs.
+ * 续章分享抽屉也能「生成」封面：回到原来的聊天页（带 session 和 share=continuation）。
+ */
 export function parseCreatorCoverReturn(value: string | null | undefined): string | null {
-  if (!value || !value.startsWith('/creation/characters/') || value.length > 240) return null;
+  if (!value || value.length > 240) return null;
+  if (!value.startsWith('/creation/characters/') && !value.startsWith('/chat/')) return null;
   try {
     const url = new URL(value, 'https://creator.invalid');
     if (url.origin !== 'https://creator.invalid' || url.hash) return null;
@@ -99,6 +103,14 @@ export function parseCreatorCoverReturn(value: string | null | undefined): strin
       !url.search
     )
       return url.pathname;
+    if (
+      /^\/chat\/[0-9a-f-]{36}$/.test(url.pathname) &&
+      uuid.test(url.pathname.split('/')[2] ?? '') &&
+      uuid.test(url.searchParams.get('session') ?? '') &&
+      url.searchParams.get('share') === 'continuation' &&
+      [...url.searchParams.keys()].every((key) => key === 'session' || key === 'share')
+    )
+      return url.pathname + url.search;
   } catch {
     /* Invalid paths never leave the existing studio. */
   }

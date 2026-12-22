@@ -78,6 +78,10 @@ interface ChatMessageListProps {
   freeZoneCatalog?: GetModelCatalogData;
   /** 对话页纯净模式：收起头像名字、思考和消息操作，轻点消息区叫出菜单 */
   pure?: boolean;
+  /** 历史最上面（没有更早消息时）挂一行，如续章来源 */
+  topSlot?: ReactNode;
+  /** 消息最下面挂一块，如接手续章后的「TA 还这样玩」 */
+  bottomSlot?: ReactNode;
 }
 
 function isChatGuideBusy(
@@ -143,7 +147,9 @@ export function ChatMessageList(props: ChatMessageListProps) {
         <div ref={scroll.contentRef}>
           {hasMore ? (
             <EarlierMessagesButton loading={loadingEarlier} onLoadEarlier={scroll.loadEarlier} />
-          ) : null}
+          ) : (
+            props.topSlot
+          )}
 
           <MessageRows
             list={props}
@@ -164,6 +170,7 @@ export function ChatMessageList(props: ChatMessageListProps) {
               pure={pure}
             />
           ) : null}
+          {props.bottomSlot}
           {enrichReady && messages.length > 0 ? (
             <ChatGuide
               messages={messages}

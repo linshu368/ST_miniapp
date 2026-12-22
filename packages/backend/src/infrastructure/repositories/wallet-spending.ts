@@ -27,6 +27,7 @@ const REWARD_ENTRY_LABELS: Record<string, string> = {
   survey_reward: '问卷填写奖励',
   wish_reward: '心愿奖励',
   creator_reward: '创作激励',
+  continuation_share_reward: '续章奖励',
 };
 
 export const REWARD_ENTRY_TYPES = Object.keys(REWARD_ENTRY_LABELS);

@@ -62,6 +62,21 @@ Admin `/api/admin/text-postprocess*` 提供状态/历史、草稿保存/丢弃�
 
 角色聊天显示与入模统一读取 experience.session_chat_history，其会话级覆盖来自 experience.chat_message_overrides。PATCH /api/v1/conversations/:id/messages/:messageId 用服务端身份和 expected_version 校验，只允许最新逻辑轮号向前十轮的单条编辑/删除；开场白、流式生成中、过期版本拒绝。原 chat_history 继续作为生成与计费事实，分支在创建时复制覆盖快照，删除用无正文占位保留轮号。
 
+## 续章：发布、接手与隐藏轮
+
+玩家把聊满 40 轮的会话发布成一张卡，别人从这里接着玩（迁移 `20261222_continuations_{app_core,experience,billing}.sql`，按这个顺序执行）。
+
+- **一张续章 = 一行 `app_core.characters` + 同主键旁表 `character_continuations`**。标题、简介、封面在卡行；底卡、分享者、公开轮数、总轮数、推荐模型、带上的设定在旁表。续章不进大厅目录、排名和 AI 审核，热度不并进底卡。
+- **发布** `app_core.publish_continuation`：一个事务内校验（本人会话、非试聊、底卡可发现、满 40 轮；接手来的会话要自己再聊 100 轮；最后一轮已回完；封面是本人素材）、建卡和已发布版本、写不可变快照。快照含长期记忆、状态栏、记忆栏，以及记忆压缩点之后的原文（至少 6 轮、最多 500 轮）。分享者的名字在数据库里统一换成 `{{user}}`。`(分享者, request_id)` 幂等。
+- **接手没有单独接口**：在续章上新建会话（`POST /api/v1/conversations`）就是接手，`createSession` 走 `experience.fork_continuation`。它给接手者建一个隐藏种子会话（`continuation_seed_sessions`），再从种子最后一轮开普通分支，所以记忆、状态、入模都沿用分支机制。续章没有开场白，新建返回的消息就是公开的那几轮。
+- **隐藏轮**：`hidden_through_turn` 及以前的轮次只入模，不返回给接手者；改写、删除、从隐藏轮开分支返回 409。`rich_reply_metadata` 里的原文同样遮掉。
+- **种子会话不算数**：对话列表、分组、大厅排名、质量统计、深度体验、免费体验计数都用 `NOT EXISTS (continuation_seed_sessions)` 排除。新增按会话统计的查询时，和 `creator_test` 一起排除。
+- **分享条件** `continuation_share`（总轮数、自己的轮数、还差几轮、角标）随会话详情首页和新建会话的返回一起给，不多发请求；读失败只是不显示入口。
+- **状态**：撤回 = 不能新接手，已接手照常聊；运营下架 = 已接手的也不能聊（`pnpm admin continuation takedown`）；底卡不公开 = 续章隐藏，恢复后重新出现。
+- 游客能看详情，接手返回 403 `ACCOUNT_REQUIRED`。
+
+**文风偏好多套**：`app_core.user_prose_presets` 每人最多 10 套、一套生效。生效原文同事务写回 `user_preferences.pref_custom_instructions`，生成链路只读那一列。原来的文风输入框改的就是生效那套。
+
 ## 回复点赞与点踩
 
 **回复点赞**：`experience.chat_message_likes(session_id,message_id)` 保存会话主人对固定实际回复版本的点赞，分支不复制，重生成以新history ID独立反馈。`set_chat_message_like` 按归属/完成态验证并与开轮共用会话锁；显式布尔目标可幂等重试，写入不触发聊天统计或计费。角色社交查询通过 `experience.get_character_reply_like_counts` 批量读取角色回复总赞，加上原角色卡直接赞，返回大厅统一累计数量。`session_chat_history` 只末尾追加 `liked`，消息列表选择，模型上下文不选择；不额外为每条消息查询。受限RPC拥有写权，service只可读取新表，浏览器无直接数据库权限。

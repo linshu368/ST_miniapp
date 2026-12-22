@@ -498,6 +498,11 @@ describe('body-only message editing', () => {
     expect(result.content).toBe('新正文' + tail);
     expect(calls).toContainEqual({ name: 'eq', args: ['user_id', 'owner'] });
     expect(calls).toContainEqual({ name: 'eq', args: ['session_id', 'session'] });
-    expect(rpcCalls[0]?.args).toMatchObject({ p_content: '新正文' + tail, p_expected_version: 1 });
+    // 先确认不是续章开头隐藏的轮次，再改写
+    expect(rpcCalls[0]).toMatchObject({
+      name: 'is_hidden_continuation_message',
+      args: { p_message_id: 'reply' },
+    });
+    expect(rpcCalls[1]?.args).toMatchObject({ p_content: '新正文' + tail, p_expected_version: 1 });
   });
 });

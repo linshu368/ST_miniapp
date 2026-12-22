@@ -33,6 +33,8 @@ const HTTP_STATUS: Record<ConversationErrorCode, number> = {
   primary_first_token_timeout: 504,
   guest_turn_limit: 403,
   guest_chat_unavailable: 503,
+  // 续章开头隐藏的轮次：会话状态不允许，不是请求格式错误
+  turn_hidden: 409,
   creator_test_round_limit: 409,
   creator_test_unavailable: 503,
   creator_test_not_allowed: 400,
@@ -57,6 +59,7 @@ const DEFAULT_MESSAGE: Record<ConversationErrorCode, string> = {
   primary_first_token_timeout: '这次响应有点慢，请重试。',
   guest_turn_limit: '游客已经聊满了，注册后接着聊',
   guest_chat_unavailable: '现在游客聊天暂不可用，注册后接着聊',
+  turn_hidden: '前面的剧情是接手来的，这一轮不能修改',
   creator_test_round_limit: '这段试聊满 8 轮了，请清空重来',
   creator_test_unavailable: '畅聊暂时不可用，稍后再试',
   creator_test_not_allowed: '这不是试聊对话',

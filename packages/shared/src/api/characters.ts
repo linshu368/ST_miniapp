@@ -1,4 +1,13 @@
 import { z } from 'zod';
+import type { ContinuationDetail } from './continuations';
+
+/** 卡片格子上的续章标记（大厅以外混排的地方：搜索、收藏、作者空间、我的创作） */
+export const ContinuationMarkSchema = z.object({
+  base_character_id: z.string().uuid(),
+  base_character_name: z.string(),
+  story_turns: z.number().int(),
+});
+export type ContinuationMark = z.infer<typeof ContinuationMarkSchema>;
 
 // 列表页用的精简结构
 export const CharacterSummarySchema = z.object({
@@ -9,6 +18,9 @@ export const CharacterSummarySchema = z.object({
   personality_tags: z.array(z.string()),
   author_name: z.string(),
   is_featured: z.boolean(),
+  /** 缺省 = 角色卡（旧后端不返回）。续章带 continuation 标记 */
+  kind: z.enum(['card', 'continuation']).optional(),
+  continuation: ContinuationMarkSchema.optional(),
 });
 export type CharacterSummary = z.infer<typeof CharacterSummarySchema>;
 
@@ -22,6 +34,8 @@ export interface CharacterDetail extends CharacterSummary {
   greeting: string;
   /** 创作者写给读者的补充说明（可为空） */
   creator_notes: string;
+  /** 只有续章有：前情、公开的几轮、带上的设定 */
+  continuation_detail?: ContinuationDetail;
 }
 
 /**

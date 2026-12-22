@@ -6,6 +6,8 @@ export * from './inviteAdminApi';
 export * from './textPostprocessApi';
 export * from './menu';
 export * from './freeZoneApi';
+export * from './adminHttp';
 export * from './statusBarApi';
+export * from './continuationsApi';
 export * from './modelProvidersApi';
 export * from './characterEliminationApi';

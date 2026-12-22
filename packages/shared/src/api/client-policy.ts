@@ -64,6 +64,8 @@ export const FEATURE_IDS = [
   'profile.invite',
   'novels.entry',
   'drama.entry',
+  /** 续章：聊天页分享入口、卡详情「玩家的续章」、搜索与收藏里的续章。出问题一键关 */
+  'chat.continuation_share',
 ] as const;
 export const FeatureIdSchema = z.enum(FEATURE_IDS);
 export type FeatureId = z.infer<typeof FeatureIdSchema>;
@@ -110,6 +112,7 @@ export const ClientPolicyFeaturesSchema = z
     'profile.invite': FeatureDecisionSchema,
     'novels.entry': FeatureDecisionSchema,
     'drama.entry': FeatureDecisionSchema,
+    'chat.continuation_share': FeatureDecisionSchema,
   })
   .strict();
 export type ClientPolicyFeatures = z.infer<typeof ClientPolicyFeaturesSchema>;

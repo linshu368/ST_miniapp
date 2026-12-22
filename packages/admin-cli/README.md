@@ -111,6 +111,17 @@ pnpm admin free-zone pin deepseek-v4-1-flash-1017 --off   # 取消保上（在�
 pnpm admin free-zone extend 8995231257 --hours 48 --reason "补偿"   # 给某个用户（UUID 或 Telegram ID）延长 48 小时免费畅聊，接在已有畅聊之后；先显示现在到期时间与延长后的差异（写操作，要 --yes；不幂等，再执行一次再加一段）
 ```
 
+### 续章下架
+
+续章不审核，靠举报。举报里的角色 id 就是续章 id。
+
+```bash
+pnpm admin continuation get <续章id>                  # 状态、底卡、分享者、接手人数
+pnpm admin continuation takedown <续章id>             # 下架：不再出现，已接手的也不能再聊（写操作，要 --yes）
+pnpm admin continuation restore <续章id>              # 恢复并重新公开（写操作，要 --yes）
+pnpm admin continuation restore <续章id> --withdrawn  # 恢复成分享者已撤回：已接手的能聊，不重新公开
+```
+
 ### 给存量卡生成状态栏
 
 ```bash
