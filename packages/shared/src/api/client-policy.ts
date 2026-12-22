@@ -66,6 +66,8 @@ export const FEATURE_IDS = [
   'drama.entry',
   /** 续章：聊天页分享入口、卡详情「玩家的续章」、搜索与收藏里的续章。出问题一键关 */
   'chat.continuation_share',
+  /** 角色回复下面的画图按钮。开价、提示词等在运营平台 chat_image_config，这里只管各端出不出 */
+  'chat.image',
 ] as const;
 export const FeatureIdSchema = z.enum(FEATURE_IDS);
 export type FeatureId = z.infer<typeof FeatureIdSchema>;
@@ -113,6 +115,7 @@ export const ClientPolicyFeaturesSchema = z
     'novels.entry': FeatureDecisionSchema,
     'drama.entry': FeatureDecisionSchema,
     'chat.continuation_share': FeatureDecisionSchema,
+    'chat.image': FeatureDecisionSchema,
   })
   .strict();
 export type ClientPolicyFeatures = z.infer<typeof ClientPolicyFeaturesSchema>;

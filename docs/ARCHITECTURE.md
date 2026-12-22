@@ -13,7 +13,7 @@
 3. **应用包互不 import**：`frontend` / `backend` / `admin` 之间跨进程一律 HTTP。根目录 `.eslintrc.json` 拦包名与相对路径；已退场包由 `pnpm lint:legacy` 拦截。
 4. **DB 类型不进前端**：前端、运营台只消费 `shared/api/*` 契约，不接触数据库行类型。
 5. **前端不在组件里 fetch**：服务端数据统一走 `frontend/src/lib/api/` 的 React Query hooks；跨组件状态用 Zustand，局部状态用 `useState`。
-6. **生成与计费只有一个出口**：调聊天 LLM 的路径都走 `backend/src/features/generation/`（含 `billing/settle.ts`、`billing/sync-job.ts` 两条结算路径）。刻意例外：语音写稿（`features/voice/`，理由在 `voice-draft.ts` 与 `voice/billing.ts` 头注释）、图片广场提示词翻译与打标（`generation/tasks/image-plaza-prompt-translate.ts`、`generation/tasks/image-plaza-tagging.ts`，不碰聊天历史与聊天计费）。
+6. **生成与计费只有一个出口**：调聊天 LLM 的路径都走 `backend/src/features/generation/`（含 `billing/settle.ts`、`billing/sync-job.ts` 两条结算路径）。刻意例外：语音写稿（`features/voice/`，理由在 `voice-draft.ts` 与 `voice/billing.ts` 头注释）、图片广场提示词翻译与打标（`generation/tasks/image-plaza-prompt-translate.ts`、`generation/tasks/image-plaza-tagging.ts`，不碰聊天历史与聊天计费）、对话页画图的判断与写画面词（`features/chat-image/`，只读聊天内容，计费走自己的 `billing.*_chat_image`）。
    同类单一路径由 legacy guard 拦（§7.5）：`experience.chat_history` 只由 `ConversationHistoryRepository` 读写；支付到账只由 `PaymentSettlement.settlePaidOrder` 入账；OpenRouter 用量统计只由 `generation/providers/openrouter-metadata.ts` 读取。
    **星尘发放只发生在数据库 `SECURITY DEFINER` RPC 内**，钱包加值与记账统一收口在 **`billing.grant_bonus_credits`**；业务判定（配置、去重、上限、通知）留在各发奖 RPC，应用层只调 RPC、不手动加减余额。CI 规则 `wallet-bonus-grant` 拦新迁移里再出现 `bonus_credits = bonus_credits + …`。充值入账是另一条已收口的路径。
 7. **`runtime_config` 只有一个读取入口**：`backend/src/platform/runtime-config.ts`（表 `app_core.runtime_config`）。模型目录、定价、平台规则模板都从这里取。
@@ -200,6 +200,7 @@ experience.chat_sessions  1 ─── N  experience.chat_history
 - **会话长期记忆**：`experience.story_memories`（版本全保留）+ `story_memory_jobs`（压缩任务租约与退避在 jobs 表）
 - **回复后处理版本快照**：`app_core.text_postprocess_versions` + `runtime_config` 正式指针（不可变；旧消息按自身版本展示）
 - **语音消息**：`experience.chat_message_audio` + Storage `miniapp-chat-voice`（每条回复的 TTS 产物元数据）
+- **对话页画图**：`experience.chat_reply_images` + 私有 Storage `chat-reply-images`（每画一次一行，只发签名地址；扣费在 `billing.usage_charges`，同一个 id）
 - **图片/视频广场**：`media_plaza.*` + Storage `image-plaza` / `media-plaza-video` + Cloudflare Stream（公开投影与私有 artifact 分开）
 - **用户生成配置**：`app_core.user_preferences`（每用户一行，无行 = 默认值）
 - **钱包 / 订单 / 流水**：`billing.user_wallets` / `payment_orders` / `wallet_ledger`（`payment_orders.settled_by` 记录入账路径）
@@ -225,7 +226,7 @@ experience.chat_sessions  1 ─── N  experience.chat_history
 
 - **对话**：`/api/v1/conversations*`、`/api/v1/generation-config`、`/api/v1/text-postprocess/versions`（§4.2）。文件：`conversations.ts`、`conversation-*.ts`、`custom-reply-styles.ts`、`chat-feedback.ts`、`status-bar.ts`、`text-postprocess.ts`
 - **模型**：`/api/v1/models/*`、`/api/platform/*/models`、`/api/admin/model-providers/*`。文件：`models.ts`、`admin-model-providers.ts`
-- **语音与影像**：`/api/v1/voice/*`、`/api/image-plaza/*`。文件：`voice.ts`、`image-plaza*.ts`、`video-plaza*.ts`
+- **语音与影像**：`/api/v1/voice/*`、`/api/v1/chat-image/config`、`/api/v1/conversations/:id/reply-images`、`/api/image-plaza/*`。文件：`voice.ts`、`chat-image.ts`、`image-plaza*.ts`、`video-plaza*.ts`
 - **角色与大厅**：`/api/characters*`、`/api/favorites*`、`/api/personas*`、`/api/creators/:id/characters`。文件：`characters.ts`、`lobby-recommendation.ts`、`character-social.ts`、`character-persona.ts`、`character-report*.ts`、`favorites.ts`、`public-creators.ts`
 - **创作**：`/api/creator/*`、`/api/character-wishes*`。文件：`creator-characters.ts`、`creator-tools.ts`、`creator-assistant.ts`、`creator-status-bar.ts`、`creator-analytics.ts`、`character-wishes.ts`
 - **小说**：`/api/novels*`。文件：`novels.ts`

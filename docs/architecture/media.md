@@ -14,6 +14,24 @@
 
 **计费**：`billing.charge_voice_usage` RPC 在 Storage 已有可播 URL 之后、`markReady` 之前原子扣费，幂等键 `charge_key = audio_id`，结果写回 `chat_message_audio.credits_charged / debit_ledger_id / charged_at`。应用侧入口是 `features/voice/billing.ts`（`precheckVoiceCredits` / `settleVoiceGeneration`），与聊天 LLM 计费刻意平行、不共用 `applyLlmCharge`。**是否真扣**由 `runtime_config.voice_billing_enabled` 决定（`voice-billing-config.ts` 读七个 `voice_*` key，默认 `enabled: false`、15 星尘/次）；这些 key **不在 admin 的 managed key 清单里**，目前只能走迁移改。语音成功免费次数另由已发布 `feature_free_trial_limits.voice` 控制，和初级图片分开计数；失败释放预留，不计成功次数。超过上限后只扣充值钱包。 历史迁移 `104_rollback_voice_billing.sql` 只用于 test，**不要在生产跑**。
 
+## 对话页画图（`features/chat-image`）
+
+角色回复下面的图标，点一下在后台画，不影响继续聊天；画好后加在那条回复下面。
+
+| 接口                                                                     | 说明                                                                |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| `GET /api/v1/chat-image/config`                                          | 能不能画、下一张怎么收                                              |
+| `GET /api/v1/conversations/:sessionId/reply-images`                      | 每条回复的状态；有在画的时前端 2.5 秒轮询。功能关了也返回已画好的图 |
+| `POST /api/v1/conversations/:sessionId/messages/:messageId/reply-images` | 202 受理；可带 `custom_text`（「改画面」，≤40 字）                  |
+
+**流程**：受理（`billing.open_chat_image`：每人最多同时 3 张、占免费次数或预检余额、冻结报价）→ DeepSeek 判断是否涉及未成年，只有明确 `minor=false` 才往下走 → DeepSeek 写画面词 → Venice 出图 → 存私有桶 → `billing.settle_chat_image`（同一事务扣费或用掉免费次数、置 ready）。没画出来就重写词再画一次，两次都不行走 `billing.fail_chat_image`，不扣费并退回免费次数。最坏约 200 秒，超过 260 秒仍在画的按丢失处理。
+
+**已经判为不能画的回复**直接返回 422，不能靠反复点过关；只因「改画面」那句话被拒的可以换一句再试一次。
+
+**运营平台**：`chat_image_config`（开关、价格、出图参数）、`chat_image_gate_prompt`、`chat_image_writer_prompt`。提示词没发布时功能等于关着。输出格式、屏蔽词和防未成年负面词固定在代码里，运营改不掉。
+
+**计费**：免费次数用 `basic_image`，用完扣充值星尘，VIP 折扣同语音；流水类型沿用 `image_generation`。游客与作者试聊没有这个功能，各端入口由 `chat.image` 控制。
+
 ## 图片与视频创作广场
 
 共享契约在 `shared/src/api/image-plaza.ts`，Backend 在 `features/image-plaza/` 与 `routes/image-plaza.ts`，Frontend 使用 `/create`、`/create/work/[workId]` 和 `/create/studio/[conversationId]`。报价、异步 Venice 生成、Storage、结算、分享返利、feed/详情/点赞/用同款都走这套独立链路；提示词在 textarea、shared schema、作品快照、attempt/message、数据库和上游调用中统一最多 2,000 字，不静默截断。Feed/config 始终返回图片与视频共用的启用标签目录，目录支持运营分组、顺序与 chip/grid 布局；单/多标签和计数都按配置 label 对 `snapshot.prompt_zh` 做转义后的字面包含匹配，「全部」不限制，不按作品 `tags` 数组筛选。分享时客户端未传标签即自动打标，不再读取已退役开关。

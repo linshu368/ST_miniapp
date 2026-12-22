@@ -201,6 +201,7 @@ export function productAuthFixture(input: {
         'novels.entry': { state: isCustomPolicy ? 'hidden' : 'enabled' },
         'drama.entry': { state: isCustomPolicy ? 'hidden' : 'enabled' },
         'chat.continuation_share': { state: 'enabled' },
+        'chat.image': { state: 'enabled' },
       },
     });
     return true;

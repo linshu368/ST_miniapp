@@ -17,6 +17,7 @@ import { createPaymentFlowFixture, PaymentFlowFailure } from './payment-flow.js'
 import { isVipRenewalScenario, vipRenewalFixture } from './vip-renewal.js';
 import { createMessageCenterFixture } from './message-center.js';
 import { createNovelFixture, NOVEL_LOCKED, NOVEL_NOT_FOUND } from './novels.js';
+import { ChatImageFailure, createChatImageFixture, isChatImageScenario } from './chat-image.js';
 import { createChatToolsFixture } from './chat-tools.js';
 import {
   ContinuationFailure,
@@ -325,6 +326,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
   const novels = createNovelFixture();
   const memoryPanel = createMemoryPanelFixture();
   const chatTools = createChatToolsFixture();
+  const chatImages = createChatImageFixture(`${api}/assets/scene.svg`);
   const continuations = createContinuationFixture();
   const continuationContext = () => ({
     api,
@@ -560,6 +562,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
     novels.reset(next);
     memoryPanel.reset(next);
     chatTools.reset();
+    chatImages.reset(next);
     continuations.reset(next, api, data.generation.config);
     playerAssistant.reset();
     previewGuest.reset();
@@ -695,6 +698,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
       next === 'chat-branch-error' ||
       next === 'chat-edit' ||
       next === 'chat-edit-error' ||
+      isChatImageScenario(next) ||
       isContinuationScenario(next)
     ) {
       const count = isContinuationScenario(next)
@@ -1141,6 +1145,15 @@ export function createPreviewServer(apiPort: number, appPort: number) {
       }
       if (memoryResult !== undefined) {
         ok(res, memoryResult);
+        return;
+      }
+      const imageResult = chatImages.handle(method, path, body);
+      if (imageResult instanceof ChatImageFailure) {
+        fail(res, imageResult.status, imageResult.code, imageResult.message);
+        return;
+      }
+      if (imageResult !== undefined) {
+        ok(res, imageResult);
         return;
       }
       const toolsResult = chatTools.handle(method, path, body);
