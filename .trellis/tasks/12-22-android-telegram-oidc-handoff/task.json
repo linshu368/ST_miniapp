@@ -1,0 +1,152 @@
+{
+  "id": "android-telegram-oidc-handoff",
+  "name": "android-telegram-oidc-handoff",
+  "title": "Android App Telegram OIDC 登录交接与回跳修复",
+  "description": "修复 Android Capacitor 壳中 Telegram OIDC 登录跳到外部浏览器后 Cookie 隔离失效并卡在游客态的问题：修复前端端策略读取、开启 Android 端 auth.telegram、实现零迁移浏览器交接换票链路，并补充 Android 原生 mijing://auth-return Deep Link 与 AI 玩法助手说明。",
+  "status": "in_progress",
+  "dev_type": "fullstack",
+  "scope": "fullstack",
+  "package": "backend",
+  "priority": "P1",
+  "creator": "cline",
+  "assignee": "cline",
+  "createdAt": "2026-12-22",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/src/api/auth.ts",
+    "packages/backend/src/features/client-policy/config/android.ts",
+    "packages/backend/src/features/product-auth/oidc.ts",
+    "packages/backend/src/features/product-auth/oidc-handoff-page.ts",
+    "packages/backend/src/routes/product-telegram-auth.ts",
+    "packages/backend/src/features/player-assistant/manual/05-faq-and-support/index.md",
+    "packages/backend/src/features/player-assistant/manual/manifest.json",
+    "packages/frontend/src/lib/api/auth.ts",
+    "packages/frontend/src/lib/auth/telegram-handoff.ts",
+    "packages/frontend/src/components/auth/telegram-login-option.tsx",
+    "packages/frontend/src/lib/native/android-shell.ts",
+    "packages/android/android/app/src/main/AndroidManifest.xml"
+  ],
+  "notes": "2026-12-22 与用户确认三端策略（per_surface_diff）、AI玩法助手手册同步（required）及零迁移 OTA 交接 + Android 原生壳补 mijing://auth-return Deep Link 范围。",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "复用既有 product-auth / client-policy 模块与 app_core.auth_login_states 表，扩展同域 OIDC 交接接口、修复前端端策略读取与 Android 壳回跳，不新增业务域模块或数据库迁移。"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/auth/login", "/characters"],
+      "apis": [
+        "/api/auth/telegram/start",
+        "/api/auth/telegram/bridge",
+        "/api/auth/telegram/callback",
+        "/api/auth/telegram/exchange",
+        "/api/client-policy"
+      ],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 1200
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 1200
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 800
+      },
+      "measurement": {
+        "source": "Grafana Cloud Loki（st_page_navigation / st_api_total）与 Railway 后端 Pino 日志（auth.oidc.callback / auth.oidc.exchange）",
+        "window": "新交接接口尚无历史生产样本，基线按规范留空（null）；发布后连续观测 48h 生产样本",
+        "post_release_check": "核对 Android 端 POST /api/auth/telegram/start、GET /api/auth/telegram/bridge、POST /api/auth/telegram/exchange 的 P95 <= 800ms，登录页回跳后 /characters 首屏 P95 <= 1200ms，且无新增 INVALID_OIDC_STATE 激增。"
+      },
+      "notes": "Android Telegram OIDC 交接为本次新增链路，历史无可用样本，不得补零或推测；仅影响登录路径，不增加非登录页面或常规请求的额外往返。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "POST /api/auth/telegram/start（含 mode=handoff）",
+        "GET /api/auth/telegram/bridge",
+        "GET /api/auth/telegram/callback（Web 重定向与 Android 交接双分支）",
+        "POST /api/auth/telegram/exchange"
+      ],
+      "integration_points": [
+        "复用 packages/backend/src/routes/product-telegram-auth.ts 既有 observation.emit（auth.oidc.callback / auth.session.issued）",
+        "复用 packages/backend/src/platform/observability/http.ts 的 HTTP 终态日志与 X-Request-Id / X-Trace-Id 关联",
+        "在 POST /api/auth/telegram/exchange 与 GET /api/auth/telegram/bridge 新增有界 observation.emit 业务事件（auth.oidc.bridge / auth.oidc.exchange）"
+      ],
+      "events": [
+        {
+          "event": "auth.oidc.bridge",
+          "operation": "auth.telegram_oidc",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "rejected"],
+          "fields": ["outcome", "error_code", "duration_ms", "request_id", "trace_id"]
+        },
+        {
+          "event": "auth.oidc.callback",
+          "operation": "auth.telegram_oidc",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "rejected"],
+          "fields": ["outcome", "stage", "error_code", "duration_ms", "request_id", "trace_id"]
+        },
+        {
+          "event": "auth.oidc.exchange",
+          "operation": "auth.telegram_oidc",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "rejected"],
+          "fields": ["outcome", "stage", "error_code", "duration_ms", "request_id", "trace_id"]
+        }
+      ],
+      "failure_paths": [
+        "bridge ticket 缺失、篡改、过期或来源不在白名单时返回 400/401 HTML 错误页并记 warn（error_code=INVALID_OIDC_STATE）",
+        "callback 在 handoff 模式下校验失败或上游异常时渲染 Android 错误提示页（不重定向到 stmini.new.tg），记录 auth.oidc.callback warn 与 { err }",
+        "exchange 缺少 WebView __Host-st_oidc 绑定 Cookie 或 handoffId 格式非法时返回 400/401 并记 warn；尚未完成授权时返回 200 status=pending 且保留绑定 Cookie"
+      ],
+      "correlation": "复用 Fastify ALS 请求上下文与 X-Request-Id/X-Trace-Id，前端 Android 换票请求通过标准 apiClient 透传客户端表面与请求追踪头。",
+      "redaction": "禁止在任何日志、URL、错误文案或 Sentry 上下文中输出 bridgeToken、handoffSecret、__Host-st_oidc、__Host-st_session、OIDC code、id_token 或 Telegram 个人资料；原始异常仅通过 { err } 投影。",
+      "alerting": "沿用现有 HTTP / auth 日志告警规则，默认关闭；不新增告警规则，投递失败不影响登录响应。",
+      "verification": [
+        "运行 packages/backend/src/routes/product-telegram-miniapp.test.ts 及新增 handoff 单元测试，断言 auth.oidc.bridge / auth.oidc.callback / auth.oidc.exchange 成功/pending/拒绝分支且不泄漏敏感字段",
+        "运行 pnpm lint:backend-logging 与 pnpm --filter @miniapp/backend typecheck"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "per_surface_diff",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled",
+        "android": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": ["auth"],
+      "affected_features": ["auth.telegram"],
+      "identity_constraints": "Telegram 端继续使用原生 initData 自动鉴权（不展示 OIDC 登录按钮）；Web 端保持同标签页 OIDC 重定向登录；Android 端开启 auth.telegram，通过外部浏览器/Chrome Custom Tabs 完成 OIDC 授权并在切回 App 后经一次性绑定换票在 api.themijing.com 写入 __Host-st_session，三端共享既有 Telegram UUID 与会话约束；若部署未配置完整 OIDC 参数则按 envCapabilitiesPlugin 自动 fail-closed 隐藏。",
+      "notes": "已于 2026-12-22 经用户确认：三端均开启 auth.telegram 且各端实现差异化（per_surface_diff），并同步修复前端 useAuthCapabilities() 硬编码 'web' 的缺陷。"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "required",
+      "confirmed_with_user": true,
+      "target_docs": [
+        "packages/backend/src/features/player-assistant/manual/05-faq-and-support/index.md",
+        "packages/backend/src/features/player-assistant/manual/manifest.json"
+      ],
+      "update_summary": "在 Q17 补充安卓 APP 使用 Telegram 登录时会在浏览器完成授权、确认后关闭浏览器或切回秘境 APP 自动完成登录的操作指引，并同步更新 manifest.json 的 updated_at。",
+      "notes": "已于 2026-12-22 经用户确认随本次代码同步更新。"
+    }
+  }
+}

@@ -8,8 +8,18 @@ import {
   closeCapacitorPaymentBrowser,
   parseAndroidPaymentReturn,
 } from '@/lib/payment/capacitor-host';
+import {
+  ANDROID_AUTH_RETURN_EVENT,
+  exchangePendingTelegramHandoff,
+  parseAndroidAuthReturn,
+  readPendingTelegramHandoff,
+} from '@/lib/auth/telegram-handoff';
 import { isAndroidNativeHost } from '@/lib/policy/runtime-surface';
-import { getCapacitorPlugins, type CapacitorListenerHandle } from './capacitor-bridge';
+import {
+  closeCapacitorBrowser,
+  getCapacitorPlugins,
+  type CapacitorListenerHandle,
+} from './capacitor-bridge';
 
 const ROOT_TAB_PATHS = new Set(['/', '/characters', '/chats', '/novels', '/creation', '/profile']);
 const SPLASH_FALLBACK_HIDE_MS = 2_500;
@@ -39,9 +49,38 @@ function refreshPaymentQueries(queryClient: QueryClient, orderId?: string | null
   void queryClient.invalidateQueries({ queryKey: vipKeys.status });
 }
 
+function notifyPendingTelegramHandoff(): void {
+  if (!readPendingTelegramHandoff()) return;
+  window.dispatchEvent(new Event(ANDROID_AUTH_RETURN_EVENT));
+  // single-flight 换票：即使后台进程被杀重启到非登录页也能自动完成登录。
+  void exchangePendingTelegramHandoff();
+}
+
+function handleAndroidOpenUrl(rawUrl: string, options: AndroidShellBindOptions): void {
+  const authReturn = parseAndroidAuthReturn(rawUrl);
+  if (authReturn) {
+    void closeCapacitorBrowser();
+    if (authReturn.status === 'ok') {
+      notifyPendingTelegramHandoff();
+    } else {
+      window.dispatchEvent(new Event(ANDROID_AUTH_RETURN_EVENT));
+    }
+    return;
+  }
+  const parsed = parseAndroidPaymentReturn(rawUrl);
+  if (!parsed) return;
+  void closeCapacitorPaymentBrowser();
+  refreshPaymentQueries(options.queryClient, parsed.orderId);
+  // 若主界面已在同一订单页，保留原 query（含 payment_started 与 returnTo），不覆写历史栈。
+  const targetPathname = parsed.targetPath.split('?')[0];
+  if (options.getPathname() !== targetPathname) {
+    options.navigate(parsed.targetPath);
+  }
+}
+
 /**
  * 绑定 Android 原生壳生命周期：SplashScreen 收起、TLS 预热、物理返回键、
- * 支付 Deep Link 回跳与切回前台刷新待支付订单/签到状态。
+ * 支付与 Telegram 登录 Deep Link 回跳、以及切回前台刷新订单/自动完成登录换票。
  */
 export function bindAndroidShellLifecycle(options: AndroidShellBindOptions): () => void {
   if (!isAndroidNativeHost()) return () => undefined;
@@ -59,8 +98,6 @@ export function bindAndroidShellLifecycle(options: AndroidShellBindOptions): () 
   };
 
   // 首屏帧挂载完成即收起暗色启动屏，并保留 2500ms 兜底防永久遮挡。
-  // AndroidShellHost 挂载在 ProductAuthGate 之后，冷启时 /api/auth/session 已完成 TLS 建连，
-  // 因此不再于冷启挂载时重复发 /health，仅在 appStateChange 切回前台时预热连接。
   const rafId = window.requestAnimationFrame(() => hideSplash());
   const fallbackTimer = window.setTimeout(() => hideSplash(), SPLASH_FALLBACK_HIDE_MS);
 
@@ -70,11 +107,8 @@ export function bindAndroidShellLifecycle(options: AndroidShellBindOptions): () 
     if (!maybeHandle) return;
     void Promise.resolve(maybeHandle)
       .then((handle) => {
-        if (disposed) {
-          void handle.remove();
-        } else {
-          handles.push(handle);
-        }
+        if (disposed) void handle.remove();
+        else handles.push(handle);
       })
       .catch(() => undefined);
   };
@@ -96,47 +130,35 @@ export function bindAndroidShellLifecycle(options: AndroidShellBindOptions): () 
     })
   );
 
-  const handlePaymentReturnUrl = (rawUrl: string) => {
-    const parsed = parseAndroidPaymentReturn(rawUrl);
-    if (!parsed) return;
-    void closeCapacitorPaymentBrowser();
-    refreshPaymentQueries(options.queryClient, parsed.orderId);
-    // 若主界面已在同一订单页，保留原 query（含 payment_started 与 returnTo），不覆写历史栈。
-    const targetPathname = parsed.targetPath.split('?')[0];
-    if (options.getPathname() !== targetPathname) {
-      options.navigate(parsed.targetPath);
-    }
-  };
-
   register(
     plugins.App?.addListener?.('appUrlOpen', (event) => {
-      if (typeof event.url !== 'string') return;
-      handlePaymentReturnUrl(event.url);
+      if (typeof event.url === 'string') handleAndroidOpenUrl(event.url, options);
     })
   );
 
-  // 冷启动兜底：进程在支付期间被系统回收后由 mijing://payment-return 重新拉起时补处理启动 URL。
   void Promise.resolve(plugins.App?.getLaunchUrl?.())
     .then((launch) => {
       if (disposed || !launch?.url || launch.url === lastHandledLaunchUrl) return;
       lastHandledLaunchUrl = launch.url;
-      handlePaymentReturnUrl(launch.url);
+      handleAndroidOpenUrl(launch.url, options);
     })
     .catch(() => undefined);
+
+  notifyPendingTelegramHandoff();
 
   register(
     plugins.App?.addListener?.('appStateChange', (event) => {
       if (event.isActive !== true) return;
       warmApiConnection();
-      // 从支付宝/微信切回前台时立即刷新订单、钱包、VIP 与签到缓存。
       refreshPaymentQueries(options.queryClient);
+      notifyPendingTelegramHandoff();
     })
   );
 
   register(
     plugins.Browser?.addListener?.('browserFinished', () => {
-      // 用户手动关闭 Chrome Custom Tabs 返回 WebView 时立即查单与刷新余额。
       refreshPaymentQueries(options.queryClient);
+      notifyPendingTelegramHandoff();
     })
   );
 

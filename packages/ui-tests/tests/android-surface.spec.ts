@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { test, expect, expectMobileLayout } from './fixtures.js';
+import { test, expect, expectMobileLayout, previewApiUrl } from './fixtures.js';
 
 /** 注入轻量 Capacitor Android 原生壳模拟对象，复验前端原生桥接、更新状态机与端策略消费。 */
 async function installMockAndroidCapacitor(page: Page, shellVersion = '1.0.0') {
@@ -256,4 +256,83 @@ test('@web-auth @android-surface @android-payment-flow Android 壳下单打开�
     .toBeGreaterThanOrEqual(1);
   await expectMobileLayout(page);
   await preview.screenshot('Android壳支付全链路-到账成功', { fullPage: false });
+});
+
+test('@web-auth @android-surface @android-telegram-login Android 壳 Telegram 登录浏览器交接、等待态与切回自动换票登录', async ({
+  page,
+  preview,
+  request,
+}) => {
+  await installMockAndroidCapacitor(page, '1.0.0');
+  await preview.scenario('android-telegram-handoff');
+
+  const policyPromise = page.waitForResponse(
+    (res) => new URL(res.url()).pathname === '/api/client-policy'
+  );
+  await page.goto('/profile');
+  await expect(page.locator('html')).toHaveAttribute('data-surface', 'android');
+  await expect(page.getByText('游客', { exact: true })).toBeVisible();
+
+  // 确认 useAuthCapabilities() 走的是 surface=android 而非硬编码 web。
+  const policyRes = await policyPromise;
+  expect(new URL(policyRes.url()).searchParams.get('surface')).toBe('android');
+
+  // 游客点击登录入口唤起登录抽屉，应展示「使用 Telegram 登录」按钮。
+  await page.getByRole('button', { name: /登录/ }).first().click();
+  const tgButton = page.getByRole('button', { name: '使用 Telegram 登录', exact: true });
+  await expect(tgButton).toBeVisible();
+  await tgButton.click();
+
+  // 3 步提示弹窗包含 Android 专属「切回秘境 APP」指引。
+  const hintDialog = page.getByRole('dialog', { name: '用 Telegram 登录' });
+  await expect(hintDialog).toBeVisible();
+  await expect(hintDialog.getByText(/在浏览器和 Telegram 里确认授权后切回秘境 APP/)).toBeVisible();
+  await expectMobileLayout(page);
+
+  // 点击「前往登录」走 mode=handoff，经 Capacitor Browser 打开回调同源 /bridge，弹窗切到等待态。
+  const startPromise = page.waitForResponse(
+    (res) =>
+      res.request().method() === 'POST' &&
+      new URL(res.url()).pathname === '/api/auth/telegram/start'
+  );
+  await hintDialog.getByRole('button', { name: '前往登录', exact: true }).click();
+  const startRes = await startPromise;
+  expect(startRes.status()).toBe(200);
+  expect(startRes.request().postDataJSON()).toMatchObject({ mode: 'handoff' });
+
+  await expect(page.getByRole('dialog', { name: '等待 Telegram 授权' })).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window as unknown as { __androidMock: { calls: { openedUrls: string[] } } })
+            .__androidMock.calls.openedUrls
+      )
+    )
+    .toContain('https://api.stmini.new.tg/api/auth/telegram/bridge?t=preview-ticket');
+  await expectMobileLayout(page);
+  await preview.screenshot('Android壳TG登录-等待授权', { fullPage: false });
+
+  // 未授权时点击「我已完成授权，继续登录」：返回 pending，保留等待态与清晰提示。
+  await page.getByRole('button', { name: '我已完成授权，继续登录', exact: true }).click();
+  await expect(page.getByText(/还没收到 Telegram 授权确认/)).toBeVisible();
+
+  // 模拟外部浏览器完成 Telegram 授权后经 mijing://auth-return?status=ok 唤回 App，自动关闭浏览器并换票登录。
+  const approveRes = await request.post(`${previewApiUrl}/api/auth/telegram/preview-approve`);
+  expect(approveRes.ok()).toBeTruthy();
+  await page.evaluate(() => {
+    (
+      window as unknown as {
+        __androidMock: { emit: (n: string, p?: Record<string, unknown>) => void };
+      }
+    ).__androidMock.emit('appUrlOpen', { url: 'mijing://auth-return?status=ok' });
+  });
+
+  // 换票成功刷新后应脱离游客态，进入已登录的 Telegram 账号个人页。
+  await expect(page.getByRole('button', { name: '退出登录 / 切换账号' })).toBeVisible({
+    timeout: 10_000,
+  });
+  await expect(page.getByText('游客', { exact: true })).toHaveCount(0);
+  await expectMobileLayout(page);
+  await preview.screenshot('Android壳TG登录-已登录个人页', { fullPage: false });
 });
