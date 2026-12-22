@@ -179,7 +179,15 @@ test('@continuation @layout 底卡详情进续章，看前情后接着玩，「T
     .poll(async () => (await continuationState(page)).presets)
     .toMatchObject([{ name: '我的文风', is_active: true }]);
 
-  // 带来的人设和补充设定里名字存的是 {{user}}，界面上要显示成玩家自己的名字
+  // 状态、记忆、人设、补充设定里名字存的是 {{user}}，界面上都要显示成玩家自己的名字
+  await page.getByRole('button', { name: '打开状态面板', exact: true }).click();
+  const status = page.getByRole('dialog').filter({ hasText: '愿意把标本册交给' });
+  await expect(status.getByText(/发现旅人左手有旧伤，没有追问/)).toBeVisible();
+  await expect(status).not.toContainText('{{user}}');
+  await preview.screenshot('续章状态面板', { fullPage: false });
+  await page.keyboard.press('Escape');
+  await expect(status).toHaveCount(0);
+
   await page.getByRole('button', { name: '工具箱', exact: true }).click();
   const tools = page.getByRole('dialog').filter({ hasText: '我的人设' });
   await expect(tools.getByText('只在这张卡 · 不占人设库')).toBeVisible();

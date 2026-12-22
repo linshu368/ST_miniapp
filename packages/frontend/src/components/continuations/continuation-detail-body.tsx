@@ -2,11 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, MessagesSquare } from 'lucide-react';
-import {
-  StatusBarTemplateDraftSchema,
-  type ContinuationDetail,
-  type MemoryBarState,
-} from '@miniapp/shared';
+import { StatusBarTemplateDraftSchema, type ContinuationDetail } from '@miniapp/shared';
 import { lobbyImageUrl } from '@/components/characters/character-cover-image';
 import { MemoryTimeline } from '@/components/status-bar/memory-timeline';
 import { StatusView } from '@/components/status-bar/status-view';
@@ -16,18 +12,9 @@ import { cn } from '@/lib/utils';
 import { useUserProfileStore } from '@/stores/user-profile-store';
 import { useContinuationSettingItems, type ContinuationSettingItem } from './continuation-settings';
 import { TurnBubbles, findModelName } from './continuation-share-parts';
-import { fillNames, plainTurnText } from './continuation-text';
+import { fillDeep, fillNames, plainTurnText } from './continuation-text';
 
 const STATUS_LABEL = { withdrawn: '已撤回 · 别人看不到了', taken_down: '已下架' } as const;
-
-function fillMemory(state: MemoryBarState, fill: (text: string) => string): MemoryBarState {
-  return {
-    ...state,
-    summary: fill(state.summary),
-    records: state.records.map((record) => ({ ...record, text: fill(record.text) })),
-    milestones: state.milestones.map((m) => ({ ...m, text: fill(m.text) })),
-  };
-}
 
 /**
  * 续章详情的介绍页：基于哪张卡 → 简介 → 记忆 → 状态 → 收起的最后几轮 → 带的设定 → 推荐模型。
@@ -53,13 +40,13 @@ export function ContinuationDetailBody({
   const base = detail.base_character;
   const fill = useMemo(() => (text: string) => fillNames(text, storyName, name), [storyName, name]);
   const memory = useMemo(
-    () => (detail.memory_bar ? fillMemory(detail.memory_bar, fill) : null),
+    () => (detail.memory_bar ? fillDeep(detail.memory_bar, fill) : null),
     [detail.memory_bar, fill]
   );
   const statusTemplate = useMemo(() => {
     const parsed = StatusBarTemplateDraftSchema.safeParse(detail.settings.card.status_bar_detail);
-    return parsed.success ? parsed.data : null;
-  }, [detail.settings.card.status_bar_detail]);
+    return parsed.success ? fillDeep(parsed.data, fill) : null;
+  }, [detail.settings.card.status_bar_detail, fill]);
   const turns = detail.turns.map((turn) => ({
     index: turn.turn_index,
     user: plainTurnText(turn.user_input),
