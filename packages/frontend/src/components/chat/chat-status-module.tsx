@@ -6,7 +6,7 @@
  * 每一项的说明也能让 AI 在玩家写的基础上补完整。改完立即保存，下一次更新状态就按新的来；
  * AI 改的那一下可以撤销。
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Gauge, Loader2, Sparkles } from 'lucide-react';
 import {
   STATUS_BAR_DIRECTION_MAX_CHARS,
@@ -22,6 +22,7 @@ import {
   usePlayerStatusBarAi,
   useSaveCharacterStatusBarMutation,
 } from '@/lib/api/status-bar';
+import { fillDeep, useFillPlayerName } from '@/components/continuations/continuation-text';
 import { StatusBarEditor } from '@/components/status-bar/status-bar-editor';
 import { emptyStatusTemplate } from '@/components/status-bar/status-template';
 import { ModuleCard, useFoldState } from './chat-module-card';
@@ -209,7 +210,8 @@ export function ChatStatusModule({ characterId }: { characterId: string }) {
   const [open, toggle] = useFoldState('status', false);
   const [working, setWorking] = useState<StatusBarTemplate | null>(null);
   const [message, setMessage] = useState('');
-  const data = query.data;
+  const fillName = useFillPlayerName();
+  const data = useMemo(() => query.data && fillDeep(query.data, fillName), [query.data, fillName]);
   // 改了但还不合格、只留在本地的内容（比如刚加的空分区），不能被服务端版本冲掉。
   const localOnlyRef = useRef(false);
   // 编辑区不随保存锁住：还有保存在路上时先不拿服务端版本覆盖，全部存完（或失败）再对齐。

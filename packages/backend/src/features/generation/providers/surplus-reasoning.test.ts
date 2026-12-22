@@ -122,6 +122,19 @@ describe('surplusReasoningBody', () => {
     expect(surplusReasoningBody(resolution, false)).toEqual({ reasoning: { effort: 'none' } });
   });
 
+  it('sends low instead of none for gemini-4-hydrogen, which cannot turn thinking off', () => {
+    const resolution = { ...base, supportedParameters: ['reasoning'] };
+    expect(surplusReasoningBody(resolution, false, 'venice', 'gemini-4-hydrogen')).toEqual({
+      reasoning: { effort: 'low' },
+    });
+    expect(surplusReasoningBody(resolution, true, 'venice', 'gemini-4-hydrogen')).toEqual({
+      reasoning: { effort: 'medium' },
+    });
+    expect(surplusReasoningBody(resolution, false, undefined, 'gemini-helium')).toEqual({
+      reasoning: { effort: 'none' },
+    });
+  });
+
   it('adds nothing when there is no resolution or no control', () => {
     expect(surplusReasoningBody(undefined, false)).toEqual({});
     expect(

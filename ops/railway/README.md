@@ -153,7 +153,7 @@ Start Command 为
 每分钟运行 P0、每五分钟运行 P1；支付规则只读支付操作事件（规则 v3 只看平台直接信号）并通过公共 outbox 发布，
 每轮同时有界投递一条到期通知。模型告警与 Venice/Surplus 余额检查不新增服务；通过 Railway 服务变量引用沿用 API 的
 `VENICE_API_KEY`（**须为可调 billing 的 Admin Key**）、`SURPLUS_API_KEY`、对应 base URL、公共 outbox 与
-`FEISHU_ALERT_WEBHOOK_URL`。缺失或非法
+`FEISHU_ALERT_WEBHOOK_URL`（仅 `NODE_ENV=production` 时生效，development / preview 一律视为未配置，告警群只收生产告警）。缺失或非法
 `alerting` runtime config 时通知保持关闭。这里仅描述目标运行面，不授权 Railway apply、部署、
 环境变量或通知开关写入。
 
