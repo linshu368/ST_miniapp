@@ -17,10 +17,10 @@ import type { GenerationRequest, ResolvedModel } from './types.js';
  * Surplus 的 gemini-4-hydrogen 同理（关着时发 low，见 surplus-reasoning 的 SURPLUS_REASONING_OFF_EFFORT；2026-12-22）。
  */
 export function alwaysRevealsReasoning(model: Pick<ResolvedModel, 'provider' | 'providerModelId'>) {
-  const id = model.providerModelId.toLowerCase();
   return (
-    (model.provider === 'openrouter' && id.startsWith('google/gemini-4-hydrogen')) ||
-    (model.provider === 'surplus' && id === 'gemini-4-hydrogen')
+    (model.provider === 'openrouter' &&
+      model.providerModelId.toLowerCase().startsWith('google/gemini-4-hydrogen')) ||
+    (model.provider === 'surplus' && model.providerModelId.toLowerCase() === 'gemini-4-hydrogen')
   );
 }
 
