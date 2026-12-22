@@ -1,6 +1,7 @@
 'use client';
 
 import { Fragment, useCallback, type ReactNode } from 'react';
+import { replaceUserPlaceholder } from '@miniapp/shared';
 import { useUserProfileStore } from '@/stores/user-profile-store';
 
 /**
@@ -51,20 +52,28 @@ export function NameToken() {
   );
 }
 
-function fillPlayerName(text: string, userName: string): string {
-  return text.replace(/\{\{user\}\}/gi, userName || '你');
-}
-
 /** 详情、接手后：续章原文里的 {{user}}、{{char}} 换成当前玩家和角色的名字。 */
 export function fillNames(text: string, userName: string, characterName: string): string {
-  return fillPlayerName(text, userName).replace(/\{\{char\}\}/gi, characterName);
+  return replaceUserPlaceholder(text, userName).replace(/\{\{char\}\}/gi, characterName);
+}
+
+/** 把一份数据里所有文字的 {{user}} 换掉（状态、记忆、人设这类嵌套结构），结构和其他字段不变。 */
+export function fillDeep<T>(value: T, fill: (text: string) => string): T {
+  const walk = (node: unknown): unknown => {
+    if (typeof node === 'string') return fill(node);
+    if (Array.isArray(node)) return node.map(walk);
+    if (node && typeof node === 'object')
+      return Object.fromEntries(Object.entries(node).map(([key, child]) => [key, walk(child)]));
+    return node;
+  };
+  return walk(value) as T;
 }
 
 /**
- * 续章带来的人设、补充设定、文风、记忆要求里，分享者的名字存成 {{user}}（生成时换成玩家的名字）。
+ * 续章带来的人设、补充设定、文风、状态、记忆里，分享者的名字存成 {{user}}（生成时换成玩家的名字）。
  * 设置界面照样显示成玩家自己的名字；存的内容不动，玩家改过才写成改后的文字。
  */
 export function useFillPlayerName(): (text: string) => string {
   const storyName = useUserProfileStore((state) => state.storyName);
-  return useCallback((text: string) => fillPlayerName(text, storyName), [storyName]);
+  return useCallback((text: string) => replaceUserPlaceholder(text, storyName), [storyName]);
 }
