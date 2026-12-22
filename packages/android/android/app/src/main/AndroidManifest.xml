@@ -53,6 +53,13 @@
                 <data android:scheme="mijing" android:host="payment-return" />
             </intent-filter>
 
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="mijing" android:host="auth-return" />
+            </intent-filter>
+
         </activity>
 
         <provider

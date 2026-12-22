@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AuthConfirmation,
+  TelegramHandoffExchangeData,
+  TelegramLoginMode,
   TelegramLoginStartData,
   EmailCredentials,
   EmailCodeRequest,
@@ -12,6 +14,7 @@ import type {
 } from '@miniapp/shared';
 import { API_URL, apiClient, ApiClientError } from './client';
 import { useClientPolicy } from './client-policy';
+import { currentClientSurface } from '@/lib/policy/defaults';
 import { useProductAuth } from '@/lib/auth/session';
 import { getRawInitData } from '@/lib/telegram/auth';
 import {
@@ -101,7 +104,7 @@ export function useProductSession(enabled: boolean) {
 }
 
 export function useAuthCapabilities() {
-  const policy = useClientPolicy('web');
+  const policy = useClientPolicy(currentClientSurface());
   return { ...policy, data: policy.data?.authentication as ProductAuthCapabilities | undefined };
 }
 
@@ -118,7 +121,7 @@ export function useEmailCode() {
 }
 
 /** 接口说登录成功还不够：浏览器可能拒收 Cookie（隐私模式、第三方限制），要再确认一次会话。 */
-async function confirmCookieSession(): Promise<ProductSession> {
+export async function confirmCookieSession(): Promise<ProductSession> {
   try {
     return await apiClient<ProductSession>('/api/auth/session', { transportRetry: false });
   } catch (error) {
@@ -186,13 +189,26 @@ export function useLogout() {
 
 export function useTelegramLogin() {
   return useMutation({
-    mutationFn: (returnTo: string) =>
-      apiClient<TelegramLoginStartData>('/api/auth/telegram/start', {
+    mutationFn: (input: string | { returnTo: string; mode?: TelegramLoginMode }) => {
+      const body = typeof input === 'string' ? { returnTo: input } : input;
+      return apiClient<TelegramLoginStartData>('/api/auth/telegram/start', {
         method: 'POST',
-        body: JSON.stringify({ returnTo }),
+        body: JSON.stringify(body),
         transportRetry: false,
-      }),
+      });
+    },
     retry: false,
+  });
+}
+
+/** Android App 切回前台后使用 WebView 绑定 Cookie 换取正式会话。 */
+export function exchangeTelegramHandoffApi(
+  handoffId: string
+): Promise<TelegramHandoffExchangeData> {
+  return apiClient<TelegramHandoffExchangeData>('/api/auth/telegram/exchange', {
+    method: 'POST',
+    body: JSON.stringify({ handoffId }),
+    transportRetry: false,
   });
 }
 

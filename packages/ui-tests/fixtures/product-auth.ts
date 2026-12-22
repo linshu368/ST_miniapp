@@ -4,9 +4,13 @@ import {
   EmailCodeRequestSchema,
   EmailPasswordSetSchema,
   EmailSigninSchema,
+  TelegramHandoffExchangeSchema,
+  TelegramLoginStartSchema,
   parseClientSurface,
   type AndroidClientUpdateResponse,
   type ProductSession,
+  type TelegramHandoffExchangeData,
+  type TelegramLoginStartData,
 } from '@miniapp/shared';
 
 /**
@@ -20,6 +24,19 @@ export const previewGuest = {
     this.turns = 0;
   },
 };
+
+export const previewTelegramHandoff = {
+  handoffId: null as string | null,
+  returnTo: '/characters',
+  approved: false,
+  reset() {
+    this.handoffId = null;
+    this.returnTo = '/characters';
+    this.approved = false;
+  },
+};
+const PREVIEW_HANDOFF_ID = 'H'.repeat(43);
+const CLEAR_OIDC = 'preview_oidc_binding=; Path=/; Max-Age=0; SameSite=Lax';
 const GUEST_USER_ID = '70000000-0000-4000-8000-000000000009';
 const CLEAR_GUEST = 'preview_guest=; Path=/; Max-Age=0; SameSite=Lax';
 
@@ -144,11 +161,13 @@ export function productAuthFixture(input: {
     const surface = parseClientSurface(querySurface) ?? 'web';
     const isStandalone = surface === 'web' || surface === 'android';
     const isCustomPolicy = scenario === 'web-policy-custom';
+    const telegramLoginEnabled =
+      surface === 'telegram' || (surface === 'android' && scenario === 'android-telegram-handoff');
     send(200, {
       schema_version: 2,
       revision: isCustomPolicy ? 'fixture-custom' : `fixture-${surface}`,
       surface,
-      authentication: { email: isStandalone, telegram: surface === 'telegram' },
+      authentication: { email: isStandalone, telegram: telegramLoginEnabled },
       web_checkout: isStandalone,
       telegram_identity_required: ['community', 'invite', 'bot'],
       navigation: isCustomPolicy
@@ -174,7 +193,7 @@ export function productAuthFixture(input: {
         : {},
       features: {
         'auth.email': { state: isStandalone ? 'enabled' : 'hidden' },
-        'auth.telegram': { state: surface === 'telegram' ? 'enabled' : 'hidden' },
+        'auth.telegram': { state: telegramLoginEnabled ? 'enabled' : 'hidden' },
         'payment.checkout': { state: 'enabled' },
         'profile.account_switch': { state: isStandalone ? 'enabled' : 'hidden' },
         'profile.community': { state: 'enabled' },
@@ -191,13 +210,22 @@ export function productAuthFixture(input: {
   }
   if (path === '/api/auth/session') {
     const second = req.headers.cookie?.includes('preview_account=second');
+    const telegramAccount = req.headers.cookie?.includes('preview_account=telegram');
     const loggedIn = req.headers.cookie?.includes('preview_account=');
     const standaloneAuthScenario =
       scenario.startsWith('web-auth') || scenario.startsWith('android-');
     if (standaloneAuthScenario && !loggedIn && isPreviewGuest(req)) send(200, guestSession());
     else if (standaloneAuthScenario && !loggedIn)
       send(401, { code: 'UNAUTHORIZED', message: '请登录' });
-    else {
+    else if (telegramAccount) {
+      send(200, {
+        userId: '70000000-0000-4000-8000-000000000088',
+        method: 'telegram',
+        displayName: '预览TG用户',
+        expiresAt: null,
+        telegramUserId: '88888',
+      } satisfies ProductSession);
+    } else {
       const tgCookieId = readPreviewTgSession(req);
       const tgInitUser = parseFixtureTelegramUser(req.headers['x-init-data']);
       const tgUserId = !standaloneAuthScenario
@@ -217,6 +245,76 @@ export function productAuthFixture(input: {
         ...(tgUserId ? { telegramUserId: tgUserId } : {}),
       } satisfies ProductSession);
     }
+    return true;
+  }
+  if (method === 'POST' && path === '/api/auth/telegram/start') {
+    const parsed = TelegramLoginStartSchema.safeParse(body);
+    if (!parsed.success) {
+      send(400, { code: 'BAD_REQUEST', message: '登录返回地址无效' });
+      return true;
+    }
+    if (parsed.data.mode === 'handoff') {
+      previewTelegramHandoff.handoffId = PREVIEW_HANDOFF_ID;
+      previewTelegramHandoff.returnTo = parsed.data.returnTo || '/characters';
+      previewTelegramHandoff.approved = false;
+      res.setHeader(
+        'Set-Cookie',
+        'preview_oidc_binding=1; Path=/; HttpOnly; SameSite=Lax; Max-Age=300'
+      );
+      send(200, {
+        authorizationUrl: 'https://api.stmini.new.tg/api/auth/telegram/bridge?t=preview-ticket',
+        handoffId: PREVIEW_HANDOFF_ID,
+      } satisfies TelegramLoginStartData);
+      return true;
+    }
+    send(200, {
+      authorizationUrl: 'https://oauth.telegram.org/auth?client_id=123456',
+    } satisfies TelegramLoginStartData);
+    return true;
+  }
+  if (method === 'POST' && path === '/api/auth/telegram/preview-approve') {
+    previewTelegramHandoff.approved = true;
+    send(200, { approved: true });
+    return true;
+  }
+  if (method === 'POST' && path === '/api/auth/telegram/exchange') {
+    const parsed = TelegramHandoffExchangeSchema.safeParse(body);
+    if (!parsed.success) {
+      send(400, { code: 'BAD_REQUEST', message: '登录交接凭据无效' });
+      return true;
+    }
+    if (!req.headers.cookie?.includes('preview_oidc_binding=1')) {
+      send(401, {
+        code: 'INVALID_OIDC_STATE',
+        message: '登录流程已失效，请重新使用 Telegram 登录',
+      });
+      return true;
+    }
+    if (
+      !previewTelegramHandoff.approved ||
+      previewTelegramHandoff.handoffId !== parsed.data.handoffId
+    ) {
+      send(200, { status: 'pending' } satisfies TelegramHandoffExchangeData);
+      return true;
+    }
+    const returnTo = previewTelegramHandoff.returnTo;
+    previewTelegramHandoff.reset();
+    res.setHeader('Set-Cookie', [
+      'preview_account=telegram; Path=/; HttpOnly; SameSite=Lax',
+      CLEAR_OIDC,
+      CLEAR_GUEST,
+    ]);
+    send(200, {
+      status: 'completed',
+      returnTo,
+      session: {
+        userId: '70000000-0000-4000-8000-000000000088',
+        method: 'telegram',
+        displayName: '预览TG用户',
+        expiresAt: null,
+        telegramUserId: '88888',
+      },
+    } satisfies TelegramHandoffExchangeData);
     return true;
   }
   if (method === 'POST' && path === '/api/auth/telegram/miniapp-session') {

@@ -5,7 +5,7 @@ export const androidSurfacePolicy: SurfacePolicyOverride = {
   revision: 'android-app-v1',
   features: {
     'auth.email': { state: 'enabled' },
-    'auth.telegram': { state: 'hidden' },
+    'auth.telegram': { state: 'enabled' },
     'payment.checkout': { state: 'enabled' },
     'profile.account_switch': { state: 'enabled' },
   },
