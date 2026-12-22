@@ -52,11 +52,24 @@ export async function registerCors(app: FastifyInstance, config: CorsConfig): Pr
     }
   }
 
+  // 后端自托管页面（支付中转页 sendBeacon 等）发出的 POST 会携带同源 Origin，
+  // 同源请求不属于跨域，无需进入白名单；Host 由浏览器写入，跨站页面无法伪造。
+  function sameOrigin(origin: string, host: string | undefined): boolean {
+    if (!host) return false;
+    try {
+      const url = new URL(origin);
+      return origin === url.origin && url.host === host;
+    } catch {
+      return false;
+    }
+  }
+
   // A CORS header omission alone does not prevent a cross-origin POST reaching
   // business handlers. Reject before both preflight and actual route execution.
   app.addHook('onRequest', async (request, reply) => {
     const origin = request.headers.origin;
     if (origin === undefined) return;
+    if (sameOrigin(origin, request.headers.host)) return;
     if (allowed(origin)) {
       reply.header('Timing-Allow-Origin', origin);
       return;

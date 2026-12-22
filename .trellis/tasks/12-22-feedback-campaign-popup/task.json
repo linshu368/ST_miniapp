@@ -1,0 +1,205 @@
+{
+  "id": "feedback-campaign-popup",
+  "name": "feedback-campaign-popup",
+  "title": "定向反馈收集弹窗",
+  "description": "运营按 tg_id/邮箱定向配置一次性文本反馈问卷（可选投放端、可配返星尘），用户首次进入 App 时合并成一个弹窗回答，按账号跨端只出现一次；运营平台与 CLI 管理问卷并查看回答明细。",
+  "status": "planning",
+  "dev_type": "fullstack",
+  "scope": null,
+  "package": "frontend,backend,shared,admin,admin-client,admin-cli",
+  "priority": "P2",
+  "creator": "cline",
+  "assignee": "cline",
+  "createdAt": "2026-12-22",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/frontend/src/components/notifications/entry-notification-dialog.tsx",
+    "packages/frontend/src/components/notifications/entry-notification-host.tsx",
+    "packages/frontend/src/lib/api/notifications.ts",
+    "packages/frontend/src/lib/growth/prompt-visit.ts",
+    "packages/frontend/src/lib/entry-phase.ts",
+    "packages/frontend/src/lib/api/request-concurrency.ts",
+    "packages/backend/src/routes/notifications.ts",
+    "packages/shared/src/api/client-policy.ts",
+    "packages/shared/migrations/20261216_creator_reward_no_secondary.sql",
+    "packages/backend/src/routes/admin-free-zone.ts",
+    "packages/admin-client/src/menu.ts",
+    "packages/admin-cli/src/coverage.ts"
+  ],
+  "notes": "12-22 用户确认：不做用户组，只按 tg_id/邮箱；投放端在问卷上配置且按账号跨端去重；只做文本；多份问卷合并一个弹窗；不同步客服平台；不写玩法手册。碰钱+迁移，需 TEST 验收，base 为 dev。",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "admin.business.operations",
+        "backend.business.engagement-support",
+        "frontend.business.engagement-support",
+        "shared.business.engagement-support-contracts",
+        "database.business.billing-payment"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/characters", "/chats", "/novels", "/create", "/creation", "/profile"],
+      "apis": [
+        "GET /api/notifications/entry-digest",
+        "POST /api/feedback-campaigns/shown",
+        "POST /api/feedback-campaigns/respond"
+      ],
+      "android": {
+        "page_p95_baseline_ms": 1428,
+        "page_p95_target_ms": 1499,
+        "baseline_route": "/characters",
+        "baseline_measurement": "sentry metrics page.ready.duration",
+        "note": "近 7 天 n=2678；其余入口页基线：/chats 1232（n=6517）、/creation 837、/novels 1305、/create 1343、/profile 32。目标为基线 +5% 上限，预期不变：不新增入场请求，所有动作在页面就绪之后"
+      },
+      "ios": {
+        "page_p95_baseline_ms": 1519,
+        "page_p95_target_ms": 1595,
+        "baseline_route": "/characters",
+        "baseline_measurement": "sentry metrics page.ready.duration",
+        "note": "近 7 天 n=616；/chats 1381（n=1474）、/creation 860、/profile 12；/novels、/create 低样本只做人工复测"
+      },
+      "api": {
+        "p95_baseline_ms": 1566,
+        "p95_target_ms": 1722,
+        "endpoint": "GET /api/notifications/entry-digest",
+        "baseline_platform": "all",
+        "reason": "Sentry http.client span 近 7 天 p50 479ms / P95 1566ms（n=1735）；待弹查询并行执行且 800ms 独立降级，目标为基线 +10% 上限；respond 目标 800ms，样本少时人工复测"
+      },
+      "measurement": {
+        "source": "Sentry metrics page.ready.duration（route × tg_platform）；Sentry http.client span（span.description 含 entry-digest）",
+        "window": "基线：2026-12-15 至 2026-12-22；复查：发布后 24–48 小时同口径",
+        "post_release_check": "入场页 page.ready P95 不超过基线 +5%、摘要接口 P95 不超过基线 +10%，超出即按 design §8.1 停止条件回滚；无样本不补零不推测"
+      },
+      "notes": "不新增入场请求：待弹问卷并进现有回访公告摘要（后台优先级、background 阶段）；问卷弹窗按需 import()；不改 providers、入场分波与并发帽。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "GET /api/notifications/entry-digest 内的待弹问卷查询，POST /api/feedback-campaigns/shown、POST /api/feedback-campaigns/respond",
+        "/api/admin/feedback-campaigns 系列运营接口与 CLI feedback 命令",
+        "数据库函数 features.publish_feedback_campaign / features.respond_feedback_campaigns"
+      ],
+      "integration_points": [
+        "复用 platform/observability/http.ts 的 HTTP 终态，不重复打印请求日志",
+        "routes/feedback-campaigns.ts 每次请求一条 feedback_campaign.operation 业务摘要",
+        "routes/admin-feedback-campaigns.ts 写操作一条 admin.feedback_campaign.* 业务事件，actor 来自 authorizeAdminActor",
+        "发布与结束在数据库函数内写 admin.audit_logs"
+      ],
+      "events": [
+        {
+          "event": "feedback_campaign.operation",
+          "operation": "feedback_campaign.request",
+          "levels": ["info", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "skipped"],
+          "fields": [
+            "action",
+            "surface",
+            "count",
+            "claimed_count",
+            "submitted_count",
+            "dismissed_count",
+            "total_credits",
+            "duration_ms",
+            "public_error_code"
+          ]
+        },
+        {
+          "event": "feedback_campaign.pending_degraded",
+          "operation": "feedback_campaign.pending_query",
+          "levels": ["warn"],
+          "outcomes": ["timed_out", "degraded"],
+          "fields": ["reason", "duration_ms"]
+        },
+        {
+          "event": "feedback_campaign.reward_granted",
+          "operation": "feedback_campaign.reward",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": ["campaign_id", "credits", "ledger_id"]
+        },
+        {
+          "event": "admin.feedback_campaign.changed",
+          "operation": "admin.feedback_campaign.write",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed"],
+          "fields": [
+            "action",
+            "campaign_id",
+            "target_count",
+            "unmatched_count",
+            "reward_credits",
+            "actor_user_id",
+            "public_error_code"
+          ]
+        },
+        {
+          "event": "operation.terminal",
+          "operation": "http.request",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "interrupted"],
+          "fields": [
+            "http_status",
+            "public_error_code",
+            "duration_ms",
+            "request_id",
+            "trace_id",
+            "span_id"
+          ]
+        }
+      ],
+      "failure_paths": [
+        "摘要内待弹查询超时（800ms）/异常 → warn degraded，摘要照常返回、问卷为空，不影响公告与状态码",
+        "shown 认领为空（另一设备已认领）→ info skipped，claimed_count=0",
+        "respond 重复提交 → already_submitted，info，不重复发奖",
+        "respond 问卷已结束/已关闭 → closed，info",
+        "respond 字数不合规 → 400 BAD_REQUEST，info rejected，不写数据",
+        "publish 名单变化 → 409 TARGET_CHANGED，warn rejected",
+        "发布后修改冻结字段 → 422，warn rejected",
+        "发奖事务失败 → 整体回滚，error { err }，用户可重试"
+      ],
+      "correlation": "沿用请求 ALS 的 request_id/trace_id；资金侧以 wallet_ledger.reference_id = <campaign_id>:<user_id> 关联回答行；运营操作以 campaign_id 关联 admin.audit_logs",
+      "redaction": "不记回答原文、问卷正文、邮箱、tg_id 原值；只记 campaign_id、计数、金额、状态码与耗时；原始错误交给 { err } 安全投影",
+      "alerting": "不新增告警规则，沿用 HTTP 既有等级（默认关闭）；发布后人工核对 respond error 数与按日对账",
+      "verification": [
+        "pnpm lint:backend-logging",
+        "后端路由测试覆盖 400/409/422/503 映射与日志字段，断言日志不含回答原文与邮箱",
+        "TEST 环境实测后在 Railway 日志按 campaign_id 检索事件"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "per_surface_diff",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled",
+        "android": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": ["/characters", "/chats", "/novels", "/create", "/creation", "/profile"],
+      "affected_features": ["feedback_campaign.popup", "notifications.entry_digest"],
+      "identity_constraints": "仅已登录账号（Telegram 或邮箱）可收到，游客不弹；目标按 tg_id 或邮箱解析为账号，一次性按账号跨端计算：同一账号在任一端看过（关闭或提交）后其他端不再出现。",
+      "notes": "12-22 用户确认：三端都具备能力，由运营在每份问卷上勾选投放端（一个或多个）；未勾选的端该问卷不出现（隐藏）。"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "12-22 用户确认不写入 AI 玩法助手手册：定向一次性运营问卷，用户无需主动查找或操作说明。"
+    }
+  }
+}

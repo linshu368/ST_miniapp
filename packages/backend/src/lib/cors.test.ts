@@ -86,6 +86,33 @@ describe('CORS boundary', () => {
     }
   );
 
+  it('allows same-origin POST from backend-hosted pages without listing the origin', async () => {
+    const app = Fastify();
+    const handler = vi.fn(() => ({ ok: true }));
+    await registerCors(app, {
+      frontendUrl: 'https://app.example',
+      adminPlatformUrl: '',
+      frontendAllowedOrigins: [],
+      development: false,
+    });
+    app.post('/api/payment/telemetry', handler);
+    try {
+      const send = (origin: string, host: string) =>
+        app.inject({
+          method: 'POST',
+          url: '/api/payment/telemetry',
+          headers: { origin, host, 'content-type': 'text/plain' },
+          payload: '{}',
+        });
+      expect((await send('https://api.example', 'api.example')).statusCode).toBe(200);
+      expect((await send('https://evil.example', 'api.example')).statusCode).toBe(403);
+      expect((await send('https://api.example.evil.test', 'api.example')).statusCode).toBe(403);
+      expect(handler).toHaveBeenCalledTimes(1);
+    } finally {
+      await app.close();
+    }
+  });
+
   it.each([
     '*',
     'https://*.vercel.app',
