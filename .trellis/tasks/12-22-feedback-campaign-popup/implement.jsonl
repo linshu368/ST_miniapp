@@ -1,0 +1,10 @@
+{"file": "docs/db/CONTRACT.md", "reason": "features 域新表、函数落位与碰钱迁移规则"}
+{"file": "docs/db/registry.yaml", "reason": "新表登记与 billing.wallet_ledger owner 说明"}
+{"file": ".trellis/spec/database/supabase/index.md", "reason": "迁移执行、回滚与本地 PG 测试清单"}
+{"file": ".trellis/spec/backend/app/index.md", "reason": "后端路由、直连 DB、日志与超时规范"}
+{"file": ".trellis/spec/backend/app/logging-integration-planning.md", "reason": "日志事件与脱敏要求"}
+{"file": ".trellis/spec/frontend/app/index.md", "reason": "React Query hooks、组件与弹窗规范"}
+{"file": ".trellis/spec/admin/app/index.md", "reason": "运营平台页面、鉴权与写操作规范"}
+{"file": ".trellis/spec/shared/contracts/index.md", "reason": "跨包契约定义规则"}
+{"file": ".trellis/spec/guides/surface-policy-planning.md", "reason": "端标识与多端策略"}
+{"file": "packages/admin-cli/README.md", "reason": "CLI 命令、确认流与 coverage 维护"}

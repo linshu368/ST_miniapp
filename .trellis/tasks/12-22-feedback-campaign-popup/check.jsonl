@@ -1,0 +1,5 @@
+{"file": "docs/db/CONTRACT.md", "reason": "核对落位、jsonb、流水 metadata 冻结与 registry 同步"}
+{"file": ".trellis/spec/database/supabase/index.md", "reason": "核对迁移守卫、权限、回滚说明与测试脚本"}
+{"file": ".trellis/spec/backend/app/logging-integration-planning.md", "reason": "核对日志字段与不输出回答原文/邮箱"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "核对 shared→backend→frontend/admin/cli 数据流一致"}
+{"file": ".trellis/spec/admin/app/index.md", "reason": "核对写操作防重复、viewer 只读与 CLI 同步"}
