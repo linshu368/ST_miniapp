@@ -52,6 +52,27 @@ export function createChatToolsFixture() {
       settings = initial();
       mine = null;
     },
+    /** 接手续章：分享者带来的补充设定和人设自动挂上，名字存成 {{user}}（和真实接口一致）。 */
+    adoptContinuation() {
+      const id = '8a000000-0000-4000-8000-000000000003';
+      // 同一张续章只带来一份；next dev 的 Strict Mode 会把创建对话发两次。
+      if (settings.personas.some((persona) => persona.id === id)) return;
+      settings = {
+        ...settings,
+        notes: '{{user}}和旅人在车站见过一面。',
+        persona: { mode: 'persona', persona_id: id },
+        personas: [
+          ...settings.personas,
+          {
+            id,
+            name: '{{user}}',
+            description: '{{user}}，离家三年的植物学者，随身带着标本册。',
+            is_default: false,
+            scoped: true,
+          },
+        ],
+      };
+    },
     handle(method: string, path: string, body: unknown): unknown | undefined {
       if (/^\/api\/characters\/[^/]+\/my-settings$/.test(path)) {
         if (method === 'PUT') {

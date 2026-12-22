@@ -96,8 +96,9 @@ export function MemoryTimeline({
   memory,
   onEditRequest,
 }: {
-  memory: ConversationMemoryData;
-  onEditRequest: () => void;
+  memory: Pick<ConversationMemoryData, 'state' | 'request'>;
+  /** 不传 = 只读（续章详情里看前情），不出「记忆要求」 */
+  onEditRequest?: () => void;
 }) {
   const groups = memory.state ? groupMemory(memory.state) : null;
   const earlier = groups?.earlier;
@@ -111,15 +112,17 @@ export function MemoryTimeline({
           记忆
           <span className="ml-1 text-[11.5px] font-normal text-muted-foreground">· 最新在上</span>
         </h2>
-        <button
-          type="button"
-          onClick={onEditRequest}
-          className="min-h-11 pl-2 text-[12.5px] text-primary"
-        >
-          记忆要求 ›
-        </button>
+        {onEditRequest ? (
+          <button
+            type="button"
+            onClick={onEditRequest}
+            className="min-h-11 pl-2 text-[12.5px] text-primary"
+          >
+            记忆要求 ›
+          </button>
+        ) : null}
       </div>
-      {memory.request ? (
+      {memory.request && onEditRequest ? (
         <button
           type="button"
           onClick={onEditRequest}

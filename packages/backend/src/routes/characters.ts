@@ -42,6 +42,7 @@ import { getOrCreateDbUser } from '../lib/user.js';
 import { optionalProductAuth, requireProductAuth } from '../middleware/product-auth.js';
 import { Prisma } from '@prisma/client';
 import { publicAuthorName, publicCreatorIdSql } from '../features/creator/public-author.js';
+import { readContinuationCharacterDetail } from '../features/continuations/detail.js';
 
 const CHARACTER_STORAGE_BUCKET = process.env.CHARACTER_STORAGE_BUCKET || 'character-assets';
 const BASE_LIST_CACHE_TTL_MS = 8_000;
@@ -343,6 +344,51 @@ function registerCharacterLatestBadge(app: FastifyInstance): void {
   );
 }
 
+/** 会话绑定的卡版本（剧情冻结在开聊时；作者署名跟作者当前公开名）。会话不可用返回 'unavailable'。 */
+async function readSessionCharacterDetail(
+  id: string,
+  viewerId: string,
+  sessionId: string,
+  log: FastifyBaseLogger
+): Promise<CharacterDetail | 'unavailable' | null> {
+  const { data: snapshot, error } = await callDbFunction<unknown>(
+    Prisma.sql`app_core.read_session_character_version(
+      p_character_id => ${id}::uuid,
+      p_user_id => ${viewerId}::uuid,
+      p_session_id => ${sessionId}::uuid,
+      p_presentation => true
+    )`,
+    AbortSignal.timeout(5_000)
+  );
+  if (error?.code === 'P0404') return 'unavailable';
+  if (error) throw error;
+  if (!snapshot) return null;
+  const frozen = snapshot as {
+    name: string;
+    description: string;
+    avatar_url: string;
+    tags: string[];
+    creator: string;
+    first_mes: string;
+    creator_notes: string;
+  };
+  const [avatarUrl, credit] = await Promise.all([
+    resolveCharacterDisplayAvatarUrl(id, frozen.avatar_url),
+    resolveCharacterDetailCredit(id, frozen.creator, viewerId, log),
+  ]);
+  return {
+    id,
+    name: frozen.name,
+    description: frozen.description,
+    avatar_url: avatarUrl,
+    personality_tags: frozen.tags,
+    ...credit,
+    is_featured: false,
+    greeting: frozen.first_mes,
+    creator_notes: frozen.creator_notes,
+  };
+}
+
 function registerCharacterDetail(app: FastifyInstance): void {
   app.get(
     '/api/characters/:id',
@@ -353,55 +399,21 @@ function registerCharacterDetail(app: FastifyInstance): void {
       const { id } = request.params as { id: string };
       const viewerId = request.user ? (await getOrCreateDbUser(request.user)).id : null;
       reply.header('Cache-Control', 'private, no-store');
-      if (!(await canUseCharacter(viewerId, id)))
-        return reply.status(404).send(fail('NOT_FOUND', 'Character not found'));
+      // 续章没有上架行，走自己的详情；和权限判断并行，普通卡只多一次按主键查不到的读取、不加等待。
+      const [usable, continuation] = await Promise.all([
+        canUseCharacter(viewerId, id),
+        readContinuationCharacterDetail(id, viewerId, resolveCharacterDisplayAvatarUrl),
+      ]);
+      if (!usable) return reply.status(404).send(fail('NOT_FOUND', 'Character not found'));
+      if (continuation) return reply.send(ok<GetCharacterByIdData>({ character: continuation }));
       const sessionId = (request.query as { session_id?: string }).session_id;
       if (sessionId !== undefined) {
         if (!viewerId) return reply.code(401).send(fail('UNAUTHORIZED', '请重新打开小程序'));
         if (!CreatorCharacterIdSchema.safeParse(sessionId).success)
           return reply.code(400).send(fail('BAD_REQUEST', '会话无效'));
-        const { data: snapshot, error } = await callDbFunction<unknown>(
-          Prisma.sql`app_core.read_session_character_version(
-            p_character_id => ${id}::uuid,
-            p_user_id => ${viewerId}::uuid,
-            p_session_id => ${sessionId}::uuid,
-            p_presentation => true
-          )`,
-          AbortSignal.timeout(5_000)
-        );
-        if (error?.code === 'P0404') return reply.code(404).send(fail('NOT_FOUND', '会话不可用'));
-        if (error) throw error;
-        if (snapshot) {
-          const frozen = snapshot as {
-            name: string;
-            description: string;
-            avatar_url: string;
-            tags: string[];
-            creator: string;
-            first_mes: string;
-            creator_notes: string;
-          };
-          // The story stays frozen; the author credit follows the creator's current public name.
-          const [avatarUrl, credit] = await Promise.all([
-            resolveCharacterDisplayAvatarUrl(id, frozen.avatar_url),
-            resolveCharacterDetailCredit(id, frozen.creator, viewerId, request.log),
-          ]);
-          return reply.send(
-            ok<GetCharacterByIdData>({
-              character: {
-                id,
-                name: frozen.name,
-                description: frozen.description,
-                avatar_url: avatarUrl,
-                personality_tags: frozen.tags,
-                ...credit,
-                is_featured: false,
-                greeting: frozen.first_mes,
-                creator_notes: frozen.creator_notes,
-              },
-            })
-          );
-        }
+        const frozen = await readSessionCharacterDetail(id, viewerId, sessionId, request.log);
+        if (frozen === 'unavailable') return reply.code(404).send(fail('NOT_FOUND', '会话不可用'));
+        if (frozen) return reply.send(ok<GetCharacterByIdData>({ character: frozen }));
       }
 
       // 金框判定必须与大厅同源，走共享快照（2s + single-flight）。原来每个请求都现拉一遍

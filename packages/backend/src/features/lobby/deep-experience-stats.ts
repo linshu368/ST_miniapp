@@ -38,6 +38,10 @@ export async function computeDeepExperienceStats(
         AND NOT EXISTS (
           SELECT 1 FROM experience.chat_sessions ts WHERE ts.id = h.session_id AND ts.creator_test
         )
+        -- 续章接手时复制进来的轮次（种子会话）不是这个人聊的
+        AND NOT EXISTS (
+          SELECT 1 FROM experience.continuation_seed_sessions seed WHERE seed.session_id = h.session_id
+        )
       GROUP BY character_id, user_id, session_id, turn_index
     ),
     legacy_turns AS (

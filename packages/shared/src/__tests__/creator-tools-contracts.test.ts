@@ -10,6 +10,13 @@ describe('creator cover return boundaries', () => {
       `/creation/characters/${id}/edit`
     );
   });
+  it('lets the continuation share sheet get a generated cover back in its own chat', () => {
+    const back = `/chat/${id}?session=${id}&share=continuation`;
+    expect(parseCreatorCoverReturn(back)).toBe(back);
+    expect(parseCreatorCoverReturn(`/chat/${id}?session=${id}`)).toBeNull();
+    expect(parseCreatorCoverReturn(`${back}&next=https://evil.invalid`)).toBeNull();
+    expect(parseCreatorCoverReturn(`/chat/${id}/test?session=${id}&share=continuation`)).toBeNull();
+  });
   it.each([
     'https://evil.invalid/',
     '//evil.invalid',

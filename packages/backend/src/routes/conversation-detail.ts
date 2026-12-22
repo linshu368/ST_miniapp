@@ -8,6 +8,7 @@ import {
   sendConversationError,
 } from '../features/conversations/index.js';
 import { toChatSession } from '../infrastructure/repositories/ChatSessionRepository.js';
+import { readShareView } from '../features/continuations/http.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { requireProductAuth } from '../middleware/product-auth.js';
 import { detailDiagnostics } from './conversation-detail-diagnostics.js';
@@ -59,6 +60,11 @@ async function readConversationDetail(
   try {
     const user = await diagnostic.measure('identity', () => getOrCreateDbUser(request.user!));
     controller.signal.throwIfAborted();
+    // 分享续章的条件只在首页带，和会话读取并行；游客不能分享。
+    const share =
+      query.before_turn_index === undefined
+        ? readShareView(request, user.id, sessionId)
+        : Promise.resolve(null);
     const { session, page, displayName } = await readOwnedDetail(
       repos,
       sessionId,
@@ -68,6 +74,7 @@ async function readConversationDetail(
       diagnostic
     );
     controller.signal.throwIfAborted();
+    const continuationShare = await share;
     const data = await diagnostic.measure(
       'map',
       async (): Promise<GetConversationData> => ({
@@ -77,6 +84,7 @@ async function readConversationDetail(
           displayName
         ),
         has_more: page.hasMore,
+        ...(continuationShare ? { continuation_share: continuationShare } : {}),
       })
     );
     diagnostic.success(data.messages.length, page.diagnostics?.attempts ?? 1);

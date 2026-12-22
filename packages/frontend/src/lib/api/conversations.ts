@@ -252,6 +252,7 @@ export function useCreateConversationMutation() {
         session: data.session,
         messages: data.messages,
         has_more: false,
+        continuation_share: data.continuation_share,
       });
       void queryClient.invalidateQueries({ queryKey: conversationKeys.lists });
     },

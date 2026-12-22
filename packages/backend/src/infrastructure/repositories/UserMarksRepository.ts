@@ -17,6 +17,8 @@ export const USER_MARK_KEYS = {
   replyTourShown: 'reply_tour.shown',
   /** 确认过年满 18 岁并同意协议；版本号见 shared AGE_GATE_VERSION，换版本换 key。 */
   ageGateConfirmedV1: 'age_gate.confirmed_v1',
+  /** 点了聊天页的续章分享图标（点满 CONTINUATION_BADGE_TAP_LIMIT 次后不再显示「15%」角标） */
+  continuationShareBadgeTap: 'continuation_share.badge_tap',
 } as const;
 
 export type UserMarkKey = (typeof USER_MARK_KEYS)[keyof typeof USER_MARK_KEYS];

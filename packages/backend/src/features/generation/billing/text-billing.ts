@@ -19,7 +19,10 @@ import {
   type VipEntitlementSummary,
   type WalletDebitPolicy,
 } from '@miniapp/shared';
-import type { CreatorRewardSnapshot } from '../../../infrastructure/repositories/ConversationHistoryRepository.js';
+import type {
+  ContinuationShareRewardSnapshot,
+  CreatorRewardSnapshot,
+} from '../../../infrastructure/repositories/ConversationHistoryRepository.js';
 
 export interface TextEntitlement {
   active: boolean;
@@ -208,6 +211,7 @@ export function frozenLlmChargeMetadata(snapshot: {
   model_tier?: string | null;
   vip_discount_config_version?: number | null;
   creator_reward?: CreatorRewardSnapshot;
+  continuation_share_reward?: ContinuationShareRewardSnapshot;
 }): Record<string, unknown> {
   const metadata: Record<string, unknown> = {
     billing_mode: 'fixed_tier',
@@ -229,6 +233,8 @@ export function frozenLlmChargeMetadata(snapshot: {
     metadata.vip_discount_config_version = snapshot.vip_discount_config_version;
   }
   if (snapshot.creator_reward !== undefined) metadata.creator_reward = snapshot.creator_reward;
+  if (snapshot.continuation_share_reward !== undefined)
+    metadata.continuation_share_reward = snapshot.continuation_share_reward;
   return metadata;
 }
 

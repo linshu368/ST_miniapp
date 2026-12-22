@@ -10,6 +10,7 @@ import { ChatReplySlotCards } from './chat-reply-slot-cards';
 import { ChatReplyStylePicker } from './chat-reply-style-picker';
 import type { ReplyDetailsDefaultOpen } from './reply-preference-display';
 import { MAX_CUSTOM_INSTRUCTIONS, useChatReplyPreferences } from './use-chat-reply-preferences';
+import { ProsePresetChips } from '@/components/continuations/prose-preset-chips';
 interface ChatReplyPreferencesProps {
   maxContentHeight: number;
   detailsDefaultOpen: ReplyDetailsDefaultOpen;
@@ -234,6 +235,7 @@ function PreferenceInstructions({ model }: ModelProps) {
           所有角色
         </span>
       </div>
+      <ProsePresetChips />
       <div className="relative">
         <Quote
           className="pointer-events-none absolute left-[11px] top-[11px] size-3.5 text-primary/70"

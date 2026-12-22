@@ -38,6 +38,21 @@ Frontend `/creation/data` → `lib/api/creator-analytics.ts`（用户隔离React
 
 每页最多12张，点赞（卡片赞+回复赞）和收藏直接随该页返回；用于判断是否有下一页的第13张不查计数。列表简介最多120字。首次加载的私有作品封面批量读取和签名，后续复用签名缓存。隔离数据库验证复用 scripts/test-creator-characters-local.sh。
 
+## 续章的展示
+
+续章在展示上就是一张带「续章」标记的卡（`kind: 'continuation'`），点赞、收藏、评论、举报复用角色卡接口。
+
+| 位置     | 接口                                    | 说明                                                                 |
+| -------- | --------------------------------------- | -------------------------------------------------------------------- |
+| 底卡详情 | `GET /api/characters/:id/continuations` | 「玩家的续章 · N」，最热按接手人数排，人数不返回                     |
+| 续章详情 | `GET /api/characters/:id`               | 多带 `continuation_detail`；下架、撤回只有分享者自己看得到           |
+| 大厅搜索 | `GET /api/continuations?q=`             | 角色卡在前端本地匹配，续章走这个接口，结果拼在后面；没有搜索词时不变 |
+| 作者空间 | `GET /api/creators/:id/continuations`   | 作者分享过才多出「续章」一栏                                         |
+| 我的创作 | `GET /api/creator/continuations`        | 带接手人数和收益，只给本人；改封面标题简介、撤回、重新公开           |
+| 收藏     | `GET /api/favorites`                    | 和角色卡混排                                                         |
+
+链接：Telegram `startapp=ct_<id>`，网页和安卓 `/characters?continuation=<id>`，都在大厅打开详情。功能开关 `chat.continuation_share`。
+
 ## 大厅推荐
 
 公开角色目录继续共享缓存；鉴权POST `/api/characters/recommendation` 兼容个人顺序ID和批次时间，新客户端可选取前12张公开角色摘要，支持open/resume/refresh/undo；曝光POST同路径`/exposures`合并最多40张。private no-store、每用户短事务锁、request_id/CAS、当前/上一批恢复，前端按用户隔离query/storage与返回位置。24h只在新浏览判定，浏览中不定时重排；搜索/最新沿用原用途。

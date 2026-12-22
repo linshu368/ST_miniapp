@@ -18,6 +18,7 @@ import {
   ConversationPersistenceError,
   throwConversationRpcError,
 } from './conversation-errors.js';
+import { assertMessageNotHidden } from './chat-session-continuations.js';
 import * as billing from './conversation-history-billing.js';
 import { mapStartedTurn, type StartedHistoryTurnRpc } from './conversation-history-mapping.js';
 import { ConversationHistoryReads } from './conversation-history-reads.js';
@@ -50,6 +51,7 @@ export class ConversationHistoryRepository {
     messageId: string;
     body: ChangeChatMessageRequest;
   }): Promise<ChangeChatMessageData> {
+    await assertMessageNotHidden(input.messageId);
     let content = input.body.action === 'edit' ? input.body.content : null;
     if (input.body.action === 'edit' && input.body.role === 'assistant') {
       const { data: current, error: readError } = await this.db

@@ -14,6 +14,7 @@ const database = vi.hoisted(() => ({
   update: vi.fn(),
   instructions: vi.fn(),
   customReplyStyles: vi.fn(),
+  saveProse: vi.fn(),
 }));
 vi.mock('../../lib/supabase.js', () => ({ getDomainDb: () => database }));
 // 自己加的回复风格单独一个仓库，与偏好并行读；这里只关心它的结果怎样并进本轮配置。
@@ -29,6 +30,12 @@ vi.mock('../../lib/db.js', () => ({
     const { data, error } = await database.read();
     if (error) throw error;
     return data ? [data] : [];
+  },
+}));
+// 文风偏好有多套后，pref_custom_instructions 由文风偏好函数维护（等于生效那套）。
+vi.mock('./ProsePresetRepository.js', () => ({
+  ProsePresetRepository: class {
+    saveActiveInstructions = database.saveProse;
   },
 }));
 vi.mock('../../features/engine/platform-instructions.js', () => ({
@@ -76,6 +83,9 @@ beforeEach(() => {
   stored = initialRow();
   database.instructions.mockResolvedValue({ instructions: { wordCountTiers: {} } });
   database.customReplyStyles.mockResolvedValue([]);
+  database.saveProse.mockImplementation(async (_userId: string, text: string | null) => {
+    stored.pref_custom_instructions = text;
+  });
   database.read.mockImplementation(async () => ({ data: { ...stored }, error: null }));
   database.update.mockImplementation((fields: Record<string, unknown>) => ({
     eq: async () => {
@@ -270,8 +280,9 @@ describe('reply-style user preference persistence boundary', () => {
       p_user_id: 'test-user',
       p_patch: { 'style-retired': true },
     });
-    expect(database.update).toHaveBeenCalledOnce();
-    expect(database.update.mock.calls[0]?.[0]).not.toHaveProperty('pref_reply_styles');
+    // 文风偏好改的是生效那套，不再直接写偏好表
+    expect(database.saveProse).toHaveBeenCalledWith('test-user', 'updated preference');
+    expect(database.update).not.toHaveBeenCalled();
     expect(result.pref_reply_styles).toEqual({ 'style-existing': true, 'style-retired': true });
     expect(result.pref_custom_instructions).toBe('updated preference');
   });

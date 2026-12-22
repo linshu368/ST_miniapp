@@ -200,6 +200,7 @@ export function productAuthFixture(input: {
         'profile.invite': { state: 'enabled' },
         'novels.entry': { state: isCustomPolicy ? 'hidden' : 'enabled' },
         'drama.entry': { state: isCustomPolicy ? 'hidden' : 'enabled' },
+        'chat.continuation_share': { state: 'enabled' },
       },
     });
     return true;

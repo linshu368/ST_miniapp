@@ -51,6 +51,7 @@ import { observation } from './platform/observability/runtime.js';
 import { getProductAuthConfig } from './platform/runtime-config.js';
 import adminCliSessionRoutes from './routes/admin-cli-session.js';
 import adminFreeZoneRoutes from './routes/admin-free-zone.js';
+import adminContinuationRoutes from './routes/admin-continuations.js';
 import adminStatusBarRoutes from './routes/admin-status-bar.js';
 import adminSupabaseProxyRoutes from './routes/admin-supabase-proxy.js';
 import alertRoutes from './routes/alerts.js';
@@ -72,6 +73,9 @@ import creatorToolsRoutes from './routes/creator-tools.js';
 import novelRoutes from './routes/novels.js';
 import favoriteRoutes from './routes/favorites.js';
 import characterPersonaRoutes from './routes/character-persona.js';
+import continuationRoutes from './routes/continuations.js';
+import creatorContinuationRoutes from './routes/creator-continuations.js';
+import prosePresetRoutes from './routes/prose-presets.js';
 import statusBarRoutes from './routes/status-bar.js';
 import creatorStatusBarRoutes from './routes/creator-status-bar.js';
 import growthRoutes from './routes/growth.js';
@@ -256,6 +260,9 @@ const APPLICATION_ROUTES: readonly ((app: FastifyInstance) => Promise<void>)[] =
   creatorAnalyticsRoutes,
   favoriteRoutes,
   characterPersonaRoutes,
+  continuationRoutes,
+  creatorContinuationRoutes,
+  prosePresetRoutes,
   statusBarRoutes,
   creatorStatusBarRoutes,
   characterSocialRoutes,
@@ -280,6 +287,7 @@ const APPLICATION_ROUTES: readonly ((app: FastifyInstance) => Promise<void>)[] =
   communityRoutes,
   adminSupabaseProxyRoutes,
   adminFreeZoneRoutes,
+  adminContinuationRoutes,
   adminStatusBarRoutes,
   adminCliSessionRoutes,
   notificationRoutes,

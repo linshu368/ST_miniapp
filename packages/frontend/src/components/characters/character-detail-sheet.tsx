@@ -2,12 +2,13 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { ChevronDown, ChevronRight, Expand, Loader2, Quote, Sparkles, X } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
+import { ChevronLeft, ChevronRight, Loader2, Sparkles, X } from 'lucide-react';
 import type { CharacterSummary } from '@miniapp/shared';
 import { useCharacterQuery } from '@/lib/api/characters';
 import { useSubmitCharacterReportMutation } from '@/lib/api/character-report';
 import { requireAccount } from '@/lib/auth/login-sheet';
+import { chatEntryPath } from '@/lib/chat-entry';
 import { rememberPublicCreatorOpener } from '@/lib/roleplay-navigation';
 import { useCharacterSocialQuery } from '@/lib/api/character-social';
 import { characterRoomGradient } from '@/lib/utils/character-hue';
@@ -21,6 +22,7 @@ import { CharacterCoverViewer } from './character-cover-viewer';
 import { CharacterDetailTabRow } from './character-detail-tab-row';
 import { CharacterReportDialog } from './character-report-dialog';
 import { useChatEntry } from './character-chat-entry';
+import { CharacterDetailIntro } from './character-detail-intro';
 
 export type CharacterDetailTab = 'intro' | 'comments';
 interface CharacterDetailSheetProps {
@@ -37,6 +39,12 @@ export function CharacterDetailSheet(props: CharacterDetailSheetProps) {
   const lastTarget = useRef<{ id: string; summary?: CharacterSummary } | null>(null);
   if (props.characterId) lastTarget.current = { id: props.characterId, summary: props.summary };
   const target = lastTarget.current;
+  // 原卡 ⇄ 续章在同一个抽屉里往下翻：返回先回上一张，再关抽屉。
+  const [stack, setStack] = useState<string[]>([]);
+  useEffect(() => setStack([]), [props.characterId]);
+  const router = useRouter();
+  const viewId = stack.at(-1) ?? target?.id;
+  const nested = stack.length > 0;
   return (
     <Sheet
       open={Boolean(props.characterId)}
@@ -44,13 +52,23 @@ export function CharacterDetailSheet(props: CharacterDetailSheetProps) {
         if (!open) props.onClose();
       }}
     >
-      {target ? (
+      {target && viewId ? (
         <CharacterDetailContent
-          key={target.id}
+          key={viewId}
           {...props}
-          characterId={target.id}
-          summary={target.summary}
+          characterId={viewId}
+          summary={nested ? undefined : target.summary}
           open={Boolean(props.characterId)}
+          inConversation={nested ? false : props.inConversation}
+          onEnter={(id, sessionId) => {
+            // 对话页里翻到别的卡再进入：对话页的 onEnter 只会关抽屉，这里直接跳过去。
+            if (nested && props.inConversation) {
+              props.onClose();
+              router.push(chatEntryPath(id, { sessionId }));
+            } else props.onEnter(id, sessionId);
+          }}
+          onOpenCharacter={(id) => setStack((current) => [...current, id])}
+          onBack={nested ? () => setStack((current) => current.slice(0, -1)) : undefined}
         />
       ) : null}
     </Sheet>
@@ -66,7 +84,14 @@ function CharacterDetailContent({
   onClose,
   onEnter,
   entering = false,
-}: Omit<CharacterDetailSheetProps, 'characterId'> & { characterId: string; open: boolean }) {
+  onOpenCharacter,
+  onBack,
+}: Omit<CharacterDetailSheetProps, 'characterId'> & {
+  characterId: string;
+  open: boolean;
+  onOpenCharacter: (id: string) => void;
+  onBack?: () => void;
+}) {
   const detailQuery = useCharacterQuery(characterId, { enabled: open });
   const character = detailQuery.data?.character ?? summary;
   const authorName = detailQuery.data?.character.author_name?.trim();
@@ -83,9 +108,15 @@ function CharacterDetailContent({
     onClose,
     onEnter,
   });
-  const { lastSession, enter, label: chatLabel, disabled: chatDisabled } = chat;
+  const { lastSession, label, disabled: chatDisabled } = chat;
+  // 续章对接手者就是一张卡，只是按钮叫「接着玩」；接手要先注册（游客只能看）。
+  const isContinuation = character?.kind === 'continuation';
+  const chatLabel = isContinuation && !inConversation && label === '开始对话' ? '接着玩' : label;
+  const enter = () => {
+    if (isContinuation && !inConversation && !requireAccount('feature')) return;
+    chat.enter();
+  };
   const [tab, setTab] = useState<CharacterDetailTab>(initialTab);
-  const [greetingOpen, setGreetingOpen] = useState(false);
   const [viewingCover, setViewingCover] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [failedCover, setFailedCover] = useState<string>();
@@ -100,6 +131,7 @@ function CharacterDetailContent({
       ? () => {
           if (reporting) setReporting(false);
           else if (viewingCover && coverUrl) setViewingCover(false);
+          else if (onBack) onBack();
           else onClose();
         }
       : null,
@@ -206,6 +238,16 @@ function CharacterDetailContent({
           aria-hidden
         />
         <header className="flex min-h-14 items-center gap-3 px-4 pb-2">
+          {onBack ? (
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="返回上一张"
+              className="-ml-2 -mr-2 flex size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground active:bg-secondary"
+            >
+              <ChevronLeft className="size-5" />
+            </button>
+          ) : null}
           <div
             className="size-11 shrink-0 overflow-hidden rounded-xl border border-border"
             style={{ background: characterRoomGradient(characterId) }}
@@ -227,8 +269,13 @@ function CharacterDetailContent({
             ) : null}
           </div>
           <div className="min-w-0 flex-1">
-            <SheetTitle className="truncate text-[17px] font-semibold tracking-tight">
-              {character?.name ?? '角色详情'}
+            <SheetTitle className="flex items-center gap-1.5 text-[17px] font-semibold tracking-tight">
+              <span className="truncate">{character?.name ?? '角色详情'}</span>
+              {isContinuation ? (
+                <span className="shrink-0 rounded-md bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+                  续章
+                </span>
+              ) : null}
             </SheetTitle>
             <SheetDescription
               className={
@@ -321,94 +368,17 @@ function CharacterDetailContent({
           ref={introScroll}
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5 pt-4"
         >
-          {character ? (
-            <>
-              {coverUrl && (
-                <button
-                  type="button"
-                  aria-label="全屏查看角色封面"
-                  onClick={(event) => showCover(event.currentTarget)}
-                  className="relative mb-4 block w-full overflow-hidden rounded-2xl bg-secondary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={coverUrl}
-                    alt={character.name}
-                    width={640}
-                    height={800}
-                    className="block h-auto max-h-[min(46dvh,25rem)] w-full object-cover object-[center_25%]"
-                    onError={() => setFailedCover(coverUrl)}
-                  />
-                  <span
-                    aria-hidden
-                    className="pointer-events-none absolute right-2.5 top-2.5 grid size-8 place-items-center rounded-full bg-black/50 text-white"
-                  >
-                    <Expand className="size-4" strokeWidth={1.7} />
-                  </span>
-                </button>
-              )}
-              {character.personality_tags.length ? (
-                <div className="mb-4 -mt-1 flex flex-wrap gap-1.5">
-                  {character.personality_tags.slice(0, 6).map((tag) => (
-                    <span
-                      key={tag}
-                      className="rounded-full bg-secondary px-2 py-1 text-[10px] text-muted-foreground ring-1 ring-inset ring-border/60"
-                    >
-                      {tag}
-                    </span>
-                  ))}
-                </div>
-              ) : null}
-              <section>
-                <h3 className="mb-2 text-[11px] font-medium text-muted-foreground">角色简介</h3>
-                <p className="whitespace-pre-wrap break-words text-[13px] leading-6 text-foreground/85">
-                  {character.description?.trim() || '还没有简介'}
-                </p>
-              </section>
-              {detailQuery.data?.character.greeting?.trim() ? (
-                <section className="mt-4 border-t border-border/50 pt-1">
-                  <button
-                    type="button"
-                    aria-expanded={greetingOpen}
-                    onClick={() => setGreetingOpen((value) => !value)}
-                    className="flex min-h-11 w-full items-center justify-between text-xs text-muted-foreground"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Quote className="size-3.5" />
-                      开场白
-                    </span>
-                    <ChevronDown
-                      className={cn('size-4 transition-transform', greetingOpen && 'rotate-180')}
-                    />
-                  </button>
-                  {greetingOpen ? (
-                    <blockquote className="rounded-xl border-l-2 border-primary/35 bg-background/40 px-3 py-2 text-[13px] leading-6 text-foreground/75">
-                      {detailQuery.data.character.greeting}
-                    </blockquote>
-                  ) : null}
-                </section>
-              ) : null}
-            </>
-          ) : detailQuery.isError ? (
-            <div className="py-8 text-center">
-              <p className="text-sm text-muted-foreground">角色信息暂时没加载出来</p>
-              <button
-                type="button"
-                onClick={() => void detailQuery.refetch()}
-                className="min-h-11 px-4 text-sm text-primary"
-              >
-                重新加载角色
-              </button>
-            </div>
-          ) : (
-            <div
-              role="status"
-              className="flex min-h-40 items-center justify-center gap-2 text-xs text-muted-foreground"
-            >
-              <Loader2 className="size-4 animate-spin" />
-              正在读取角色
-            </div>
-          )}
+          <CharacterDetailIntro
+            character={character}
+            detail={detailQuery.data?.character}
+            coverUrl={coverUrl}
+            onShowCover={showCover}
+            onCoverError={setFailedCover}
+            failed={detailQuery.isError}
+            onRetry={() => void detailQuery.refetch()}
+            open={open}
+            onOpenCharacter={onOpenCharacter}
+          />
         </div>
         <footer className="shrink-0 border-t border-border/60 bg-popover px-5 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-3">
           {!inConversation && chat.failed ? (

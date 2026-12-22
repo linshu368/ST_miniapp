@@ -4,7 +4,7 @@
 // → 上游转发与 SSE tap → 终态结算（实扣与落库）。顺序不能换：预留结果决定本轮是否免费，
 // 而定档扣费额又由该结果决定，余额预检再吃这个额度。
 
-import type { CharacterCreator } from './billing/creator-billing.js';
+import type { CharacterCreator, ContinuationSharer } from './billing/creator-billing.js';
 import type {
   FreeZoneLimitSwitch,
   LlmKeySlot,
@@ -97,6 +97,8 @@ export interface GenerationPreparation {
   routingPreferences: Array<OpenRouterProviderPreferences | null>;
   /** 作者卡的作者与是否在大厅公开；官方卡为 null。创作奖励看作者，自用折扣还要看公开。 */
   creator: CharacterCreator | null;
+  /** 续章分享者（15%）；不是续章或分享者已注销为 null */
+  sharer: ContinuationSharer | null;
   /** Capability evidence only; unsupported supplier effort values are never invented. */
   surplusReasoning?: SurplusReasoningResolution;
   /** 兜底是 Surplus 时，兜底模型声明的思考参数写法 */
