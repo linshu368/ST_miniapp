@@ -1,6 +1,7 @@
 'use client';
 
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, useCallback, type ReactNode } from 'react';
+import { useUserProfileStore } from '@/stores/user-profile-store';
 
 /**
  * 续章里展示对话原文用的纯文本：去掉状态栏、记忆、选项这些面板标记和 HTML，只留正文。
@@ -50,7 +51,20 @@ export function NameToken() {
   );
 }
 
+function fillPlayerName(text: string, userName: string): string {
+  return text.replace(/\{\{user\}\}/gi, userName || '你');
+}
+
 /** 详情、接手后：续章原文里的 {{user}}、{{char}} 换成当前玩家和角色的名字。 */
 export function fillNames(text: string, userName: string, characterName: string): string {
-  return text.replace(/\{\{user\}\}/gi, userName || '你').replace(/\{\{char\}\}/gi, characterName);
+  return fillPlayerName(text, userName).replace(/\{\{char\}\}/gi, characterName);
+}
+
+/**
+ * 续章带来的人设、补充设定、文风、记忆要求里，分享者的名字存成 {{user}}（生成时换成玩家的名字）。
+ * 设置界面照样显示成玩家自己的名字；存的内容不动，玩家改过才写成改后的文字。
+ */
+export function useFillPlayerName(): (text: string) => string {
+  const storyName = useUserProfileStore((state) => state.storyName);
+  return useCallback((text: string) => fillPlayerName(text, storyName), [storyName]);
 }

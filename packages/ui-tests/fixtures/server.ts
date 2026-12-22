@@ -2097,6 +2097,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
               user: sample[1]!,
               assistant: sample[2]!,
             });
+            chatTools.adoptContinuation();
             data.messages.push(...inherited);
             ok(res, {
               session,

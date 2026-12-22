@@ -33,7 +33,7 @@ import { useContinuationShareForm } from './use-continuation-share-form';
 const ERROR_TEXT: Record<string, string> = {
   CONTINUATION_TURNS_NOT_ENOUGH: '轮数还不够，再聊几轮吧',
   CONTINUATION_OWN_TURNS_NOT_ENOUGH: '接手后聊的轮数还不够',
-  CONTINUATION_LAST_TURN_INCOMPLETE: '最后一轮还没回完，等回完再分享',
+  CONTINUATION_LAST_TURN_INCOMPLETE: '最后一轮没回完整，回完或重新生成再分享',
   CONTINUATION_CARD_NOT_PUBLIC: '原卡没公开，暂时不能分享',
   CONTINUATION_TEST_SESSION: '试聊不能分享',
   CONTINUATION_COVER_REQUIRED: '先换一张自己的封面',

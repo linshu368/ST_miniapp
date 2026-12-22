@@ -89,7 +89,8 @@ function registerShareRoutes(app: FastifyInstance, sessions: ChatSessionReposito
         ),
         settings: sharer.available,
         recommended_model_id: sharer.selectedModelId,
-        sharer_names: sharer.names,
+        // 和底卡同名的不替换（正文里那是角色名），预览也就不标。
+        sharer_names: sharer.names.filter((name) => name !== status.base_name.trim()),
       };
       return { data, fields: { story_turns: status.story_turns } };
     });

@@ -178,6 +178,19 @@ test('@continuation @layout 底卡详情进续章，看前情后接着玩，「T
   await expect
     .poll(async () => (await continuationState(page)).presets)
     .toMatchObject([{ name: '我的文风', is_active: true }]);
+
+  // 带来的人设和补充设定里名字存的是 {{user}}，界面上要显示成玩家自己的名字
+  await page.getByRole('button', { name: '工具箱', exact: true }).click();
+  const tools = page.getByRole('dialog').filter({ hasText: '我的人设' });
+  await expect(tools.getByText('只在这张卡 · 不占人设库')).toBeVisible();
+  await expect(tools.getByRole('radio', { name: /续章/ })).toHaveCount(1);
+  await expect(tools.getByText('离家三年的植物学者')).toBeVisible();
+  await tools.getByRole('button', { name: '补充设定', exact: true }).click();
+  await expect(tools.getByRole('textbox', { name: '补充设定', exact: true })).toHaveValue(
+    /^(?!.*\{\{user\}\}).+和旅人在车站见过一面。$/
+  );
+  await expect(tools).not.toContainText('{{user}}');
+  await preview.screenshot('续章工具箱-带来的人设', { fullPage: false });
 });
 
 test('@continuation @layout 搜索混排能筛选；作者空间有续章一栏；链接直接打开详情', async ({

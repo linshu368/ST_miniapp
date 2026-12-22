@@ -141,7 +141,10 @@ export async function readSharerSettings(
     row.tg_last_name,
     tgFull,
     row.tg_username,
-  ].flatMap((name) => (nonEmpty(name) ? [name!.trim()] : []));
+  ]
+    .flatMap((name) => (nonEmpty(name) ? [name!.trim()] : []))
+    // 和 publish_continuation 的过滤一致：单字名（如「你」）不替换，否则预览会把正文里每个「你」都标出来。
+    .filter((name) => [...name].length >= 2 && !/["'\\{}]/.test(name));
   return {
     available: { card, play },
     names: [...new Set(names)],

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { FileText, Loader2, Pencil, UserRound } from 'lucide-react';
 import {
   CHARACTER_NOTES_MAX_LENGTH,
@@ -10,6 +10,7 @@ import {
   type UserPersona,
 } from '@miniapp/shared';
 
+import { useFillPlayerName } from '@/components/continuations/continuation-text';
 import {
   useCharacterMySettingsQuery,
   usePromotePersonaMutation,
@@ -28,6 +29,21 @@ function effectivePersona(data: GetCharacterMySettingsData): UserPersona | null 
     return data.personas.find((persona) => persona.id === data.persona.persona_id) ?? null;
   }
   return data.personas.find((persona) => persona.is_default) ?? null;
+}
+
+function withPlayerName(
+  data: GetCharacterMySettingsData,
+  fillName: (text: string) => string
+): GetCharacterMySettingsData {
+  return {
+    ...data,
+    notes: fillName(data.notes),
+    personas: data.personas.map((persona) => ({
+      ...persona,
+      name: fillName(persona.name),
+      description: fillName(persona.description),
+    })),
+  };
 }
 
 function personaSummary(data: GetCharacterMySettingsData): ReactNode {
@@ -306,7 +322,11 @@ export function ChatCharacterModules({ characterId, onEditPersona }: ChatCharact
   const [notesOpen, toggleNotes] = useFoldState('notes', false);
   const [failed, setFailed] = useState<'persona' | 'notes' | null>(null);
   const [saved, setSaved] = useState(false);
-  const data = query.data;
+  const fillName = useFillPlayerName();
+  const data = useMemo(
+    () => query.data && withPlayerName(query.data, fillName),
+    [query.data, fillName]
+  );
 
   const save = async (
     request: Parameters<typeof put.mutateAsync>[0],

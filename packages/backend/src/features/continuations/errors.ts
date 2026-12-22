@@ -28,7 +28,7 @@ const STATUS: Record<ErrorCode, number> = {
 const MESSAGE: Record<ErrorCode, string> = {
   CONTINUATION_TURNS_NOT_ENOUGH: '再聊几轮就能分享',
   CONTINUATION_OWN_TURNS_NOT_ENOUGH: '接手后再多聊一些才能分享',
-  CONTINUATION_LAST_TURN_INCOMPLETE: '最后一轮还没回复完，稍后再分享',
+  CONTINUATION_LAST_TURN_INCOMPLETE: '最后一轮没回完整，回完或重新生成再分享',
   CONTINUATION_CARD_NOT_PUBLIC: '这张卡没有公开，不能分享续章',
   CONTINUATION_TEST_SESSION: '试聊不能分享',
   CONTINUATION_COVER_REQUIRED: '换一张自己的封面',
