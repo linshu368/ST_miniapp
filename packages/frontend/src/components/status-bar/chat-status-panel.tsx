@@ -10,7 +10,7 @@
  *   （status-refresh-intro）；按钮不带价签、不显示余额。余额不够时底部给「去充值」。
  * - 键盘弹起（在打字）时隐藏入口；第一次进有状态栏的卡弹一次提示。
  */
-import { useEffect, useRef, useState, type ComponentProps, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type RefObject } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2, Sparkles } from 'lucide-react';
 import {
@@ -18,6 +18,7 @@ import {
   STATUS_REFRESH_CREDITS,
   type ConversationStatusData,
 } from '@miniapp/shared';
+import { fillDeep, useFillPlayerName } from '@/components/continuations/continuation-text';
 import { ApiClientError } from '@/lib/api/client';
 import { isInsufficientCreditsError, redirectToRecharge } from '@/lib/recharge-redirect';
 import {
@@ -416,7 +417,9 @@ export function ChatStatusPanel({
   const pure = useChatPureModeStore((state) => state.enabled);
   const chromeHidden = usePureChromeHidden();
   const wasGenerating = useRef(generating);
-  const data = query.data;
+  const fillName = useFillPlayerName();
+  // 续章的状态和记忆里玩家名字存成 {{user}}，后续自动更新也会照写；显示时换成玩家的名字
+  const data = useMemo(() => query.data && fillDeep(query.data, fillName), [query.data, fillName]);
   // 回复结束（generating 从 true 变回 false）后重新读一次：满 3 轮时后台已开始自动更新。
   useEffect(() => {
     if (wasGenerating.current && !generating) void query.refetch();
