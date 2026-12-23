@@ -15,7 +15,6 @@ import { useSupportUnreadQuery } from '@/lib/api/support';
 import { useProfileServiceEntriesReady } from './profile-readiness';
 import { useFeature } from '@/lib/policy/use-feature';
 import { AppDownloadCard } from '@/components/app-download/app-download-entry';
-import { YearReviewEntry } from '@/components/year-review/year-review-entry';
 
 const CommunitySheet = dynamic(
   () => import('./community-sheet').then((module) => module.CommunitySheet),
@@ -55,7 +54,6 @@ export function ProfileServicesSection() {
 
   return (
     <>
-      <YearReviewEntry />
       <section ref={sectionRef} aria-label="服务与帮助" className="relative mt-6">
         {telegramRequiredNotice ? (
           <p className="mb-4 text-xs leading-5 text-muted-foreground">{telegramRequiredNotice}</p>

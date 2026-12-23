@@ -18,8 +18,6 @@ import {
   type NotificationScope,
   type NotificationUnreadCountData,
 } from '@miniapp/shared';
-import { isGuestUser } from '../features/product-auth/types.js';
-import { readYearReviewEntry } from '../features/year-review/service.js';
 import { prisma, queryRestShapedRows } from '../lib/db.js';
 import { buildEntryNotificationDigest } from '../lib/notification-entry-digest.js';
 import { isNotificationVisibleToUser, parseNotificationScope } from '../lib/notification-scope.js';
@@ -194,10 +192,9 @@ function registerNotificationEntryDigest(app: FastifyInstance) {
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
       const user = await getOrCreateDbUser(request.user);
-      const [officialRows, personalRows, yearReview] = await Promise.all([
+      const [officialRows, personalRows] = await Promise.all([
         fetchRecentScopeRows(user.id, 'official'),
         fetchRecentScopeRows(user.id, 'personal'),
-        isGuestUser(request.user) ? undefined : readYearReviewEntry(user.id, request.log),
       ]).catch((err) => {
         request.log.error(
           { err, event: 'notification.entry_digest_failed' },
@@ -208,10 +205,7 @@ function registerNotificationEntryDigest(app: FastifyInstance) {
       const combined = [...officialRows, ...personalRows];
       const now = Date.now();
       const mapped = combined.map((item) => mapNotification(item, isRowRead(item, now)));
-      const digest = {
-        ...buildEntryNotificationDigest(mapped, user.created_at),
-        ...(yearReview ? { year_review: yearReview } : {}),
-      };
+      const digest = buildEntryNotificationDigest(mapped, user.created_at);
       return reply
         .header('Cache-Control', 'private, no-store')
         .send(ok<EntryNotificationDigestData>(digest));

@@ -4,9 +4,38 @@ import { useEffect, useRef, type PointerEvent } from 'react';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { LOGIN_TITLES, useLoginSheet } from '@/lib/auth/login-sheet';
 import { safeAuthReturn } from '@/lib/auth/session';
-import { useBackCloses } from '@/lib/use-back-closes';
 import { EmailSigninForm } from './email-signin-form';
 import { GuestChatOption } from './guest-chat-option';
+
+const SHEET_STATE = 'st-login-sheet';
+
+/**
+ * 返回键先关抽屉：打开时压一条同地址的历史记录，按返回就只关抽屉、不离开页面；
+ * 用别的方式关掉时把这条记录退掉，历史不留垃圾。
+ */
+function useBackCloses(open: boolean, close: () => void) {
+  const pushed = useRef(false);
+  useEffect(() => {
+    if (!open) return;
+    window.history.pushState({ [SHEET_STATE]: true }, '');
+    pushed.current = true;
+    const onPop = () => {
+      pushed.current = false;
+      close();
+    };
+    window.addEventListener('popstate', onPop);
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      if (
+        pushed.current &&
+        (window.history.state as Record<string, unknown> | null)?.[SHEET_STATE]
+      ) {
+        pushed.current = false;
+        window.history.back();
+      }
+    };
+  }, [open, close]);
+}
 
 /** 按住顶部小横条往下拖，过 90px 松手就收起。 */
 function useDragDown(close: () => void) {
@@ -51,7 +80,7 @@ export function LoginSheetHost() {
   const close = useLoginSheet((state) => state.close);
   const afterGuest = useLoginSheet((state) => state.afterGuest);
   const open = reason !== null;
-  useBackCloses(open, close, 'st-login-sheet');
+  useBackCloses(open, close);
   const drag = useDragDown(close);
   return (
     <Sheet open={open} onOpenChange={(next) => (next ? undefined : close())}>

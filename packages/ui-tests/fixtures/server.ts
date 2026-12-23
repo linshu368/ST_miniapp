@@ -15,7 +15,6 @@ import { createChatFolderFixture, makeFolderSessionSamples } from './chat-folder
 import { createGrowthPromptFixture } from './growth-prompts.js';
 import { createPaymentFlowFixture, PaymentFlowFailure } from './payment-flow.js';
 import { isVipRenewalScenario, vipRenewalFixture } from './vip-renewal.js';
-import { createYearReviewFixture } from './year-review.js';
 import { createMessageCenterFixture } from './message-center.js';
 import { createNovelFixture, NOVEL_LOCKED, NOVEL_NOT_FOUND } from './novels.js';
 import { ChatImageFailure, createChatImageFixture, isChatImageScenario } from './chat-image.js';
@@ -323,7 +322,6 @@ export function createPreviewServer(apiPort: number, appPort: number) {
   const chatFolders = createChatFolderFixture();
   const bioLink = createBioLinkFixture();
   const growthPrompts = createGrowthPromptFixture();
-  const yearReview = createYearReviewFixture(`${api}/assets/year-review`);
   const messageCenter = createMessageCenterFixture();
   const novels = createNovelFixture();
   const memoryPanel = createMemoryPanelFixture();
@@ -560,7 +558,6 @@ export function createPreviewServer(apiPort: number, appPort: number) {
     chatFolders.reset();
     bioLink.reset(next);
     growthPrompts.reset();
-    yearReview.reset();
     messageCenter.reset();
     novels.reset(next);
     memoryPanel.reset(next);
@@ -933,22 +930,6 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         return;
       }
 
-      if (path.startsWith('/assets/year-review/') && method === 'GET') {
-        const asset = await yearReview.asset(path.slice('/assets/year-review/'.length));
-        if (asset) {
-          const range = req.headers.range?.match(/^bytes=(\d+)-(\d+)$/);
-          const data = range
-            ? asset.data.subarray(Number(range[1]), Number(range[2]) + 1)
-            : asset.data;
-          res.writeHead(range ? 206 : 200, {
-            'Content-Type': asset.type,
-            'Content-Length': data.length,
-          });
-          res.end(data);
-        } else fail(res, 404, 'NOT_FOUND', '素材不存在');
-        return;
-      }
-
       if (path === '/assets/video-preview.mp4' && (method === 'GET' || method === 'HEAD')) {
         const video = await readFile(new URL('./assets/video-preview.mp4', import.meta.url));
         const range = req.headers.range;
@@ -1204,11 +1185,6 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         return;
       }
       if (await playerAssistant.handleHttp(method, path, url, body, res)) {
-        return;
-      }
-      const yearReviewResult = yearReview.handle(method, path, body, scenario);
-      if (yearReviewResult !== undefined) {
-        ok(res, yearReviewResult);
         return;
       }
       const growthResult = growthPrompts.handle(method, path, body, scenario);

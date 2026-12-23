@@ -1,7 +1,6 @@
 import { z } from 'zod';
 
 import { VIP_EXPIRY_NOTIFICATION_KIND } from './vip.js';
-import type { YearReviewEntry } from './year-review.js';
 
 export type NotificationScope = 'official' | 'personal';
 export type NotificationCategory = 'announcement' | 'activity' | 'system' | 'interaction';
@@ -128,6 +127,4 @@ export interface EntryNotificationDigestData {
   history: NotificationItem[];
   /** 14 天窗口内的总未读条数（官方 + 个人）。 */
   total_unread: number;
-  /** 2026 年终回顾；没有资格或不在活动期时不出现。 */
-  year_review?: YearReviewEntry;
 }
