@@ -80,7 +80,7 @@ export function ChatImageConfigEditor(props: {
             disabled={props.disabled}
             onChange={(event) => update({ text_model: event.target.value })}
           />
-          <Typography.Text type="secondary">DeepSeek 官方模型名</Typography.Text>
+          <Typography.Text type="secondary">OpenRouter 上的 DeepSeek 模型名</Typography.Text>
         </Col>
         <Col xs={24} md={8}>
           <Typography.Text>写词温度</Typography.Text>

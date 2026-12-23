@@ -2,13 +2,11 @@
  * 状态栏格式 AI 的单次模型调用：选模型、发请求、读出 JSON、记下结局。重试与合格判定在 creator-status-bar.ts。
  *
  * 模型：最后一次是兜底，之前都是首发。建卡页首发只试 1 次、失败直接换兜底（首发被内容过滤时重试几乎必然再被拦），
- * 与开场白 / 背景润色同一对模型（POLISH_MODELS），关思考；玩家工具箱首发试 2 次再换兜底，仍是 DeepSeek 官方
- * deepseek-v4-pro（复用 DEEPSEEK_* 配置，关思考）＋ OpenRouter deepseek-v4.1-flash。
+ * 与开场白 / 背景润色同一对模型（POLISH_MODELS），关思考；玩家工具箱首发试 2 次再换兜底：
+ * deepseek-v4-pro（关思考）＋ deepseek-v4.1-flash，都走 OpenRouter。
  * 运营批量可指定模型，全程走 OpenRouter，最多 3 次。
  */
 import type { LlmModelProvider } from '@miniapp/shared';
-import { config } from '../../../platform/config.js';
-import { clientFetch } from '../../../platform/observability/fetch.js';
 import { forwardToUpstream, resolveProviderUpstream } from '../upstream.js';
 import { POLISH_MODELS } from './creator-polish-prompts.js';
 import { attemptFailure } from './creator-status-bar-outcome.js';
@@ -19,9 +17,9 @@ const MAX_ATTEMPTS = 3;
 /** 建卡页：首发、兜底各一次。 */
 const CREATOR_MAX_ATTEMPTS = 2;
 
-/** 玩家工具箱的主模型：DeepSeek 官方 v4 pro（关思考）。 */
-export const STATUS_BAR_AI_MODEL = 'deepseek-v4-pro';
-/** 玩家工具箱的兜底（最后一次尝试、或没配 DeepSeek 密钥时）：OpenRouter 上的 v4.1 flash。 */
+/** 玩家工具箱的主模型：v4 pro（关思考）。 */
+export const STATUS_BAR_AI_MODEL = 'deepseek/deepseek-v4-pro';
+/** 玩家工具箱的兜底（最后一次尝试）：v4.1 flash。 */
 export const STATUS_BAR_AI_FALLBACK_MODEL = 'deepseek/deepseek-v4.1-flash-1017';
 
 /** 每次调用的时限：v4 pro 写一整栏比 flash 慢，留足。 */
@@ -29,10 +27,7 @@ const TIMEOUT_MS = 120_000;
 const MAX_RESPONSE_BYTES = 262_144;
 const TEMPERATURE = 0.7;
 
-const deepseekFetch = clientFetch('status_bar.template_ai', 'deepseek');
-
-/** deepseek = DeepSeek 官方接口；其余是 generation 的上游平台 */
-type AiRoute = { channel: 'deepseek' | LlmModelProvider; model: string; thinkingOff?: true };
+type AiRoute = { channel: LlmModelProvider; model: string; thinkingOff?: true };
 
 /** 这个请求最多调几次模型，都不合格或都失败才报错。 */
 export function maxAttempts({ audience, model }: Pick<AttemptRun, 'audience' | 'model'>): number {
@@ -51,7 +46,7 @@ export function routeForAttempt(
     const { provider, model } = last ? POLISH_MODELS.fallback : POLISH_MODELS.primary;
     return { channel: provider, model, thinkingOff: true };
   }
-  if (!last && config.deepseek.apiKey) return { channel: 'deepseek', model: STATUS_BAR_AI_MODEL };
+  if (!last) return { channel: 'openrouter', model: STATUS_BAR_AI_MODEL, thinkingOff: true };
   return { channel: 'openrouter', model: STATUS_BAR_AI_FALLBACK_MODEL };
 }
 
@@ -102,23 +97,6 @@ function send(
     { role: 'system', content: systemPrompt },
     { role: 'user', content: user },
   ];
-  if (route.channel === 'deepseek') {
-    const deepseek = config.deepseek;
-    return deepseekFetch(deepseek.url, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${deepseek.apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: route.model,
-        stream: false,
-        temperature: TEMPERATURE,
-        max_tokens: 8_192,
-        response_format: { type: 'json_object' },
-        thinking: { type: 'disabled' },
-        messages,
-      }),
-      signal,
-    });
-  }
   const upstream = resolveProviderUpstream(route.channel, route.model);
   if (!upstream.apiKey) throw new CreatorStatusBarError('unavailable', 'unconfigured');
   return forwardToUpstream({
