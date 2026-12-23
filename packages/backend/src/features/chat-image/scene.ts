@@ -1,9 +1,13 @@
-/** 把一条回复画出来要读的材料凑齐：角色卡、玩家设定、前几轮、这条回复。 */
+/** 把一条回复画出来要读的材料凑齐：角色卡、玩家设定、前几轮、这条回复、已经画过的图。 */
 import { replaceUserPlaceholder } from '@miniapp/shared';
-import { ChatReplyImageRepository } from '../../infrastructure/repositories/ChatReplyImageRepository.js';
+import {
+  ChatReplyImageRepository,
+  type DrawnImageRow,
+} from '../../infrastructure/repositories/ChatReplyImageRepository.js';
 import { UserPersonaRepository } from '../../infrastructure/repositories/UserPersonaRepository.js';
 import { replyBody } from '../story-memory/text.js';
-import type { ChatImageScene } from './prompts.js';
+import { promptTags, RatingSchema } from './assemble.js';
+import type { ChatImageScene, PreviousImage } from './prompts.js';
 
 const HISTORY_TURNS = 5;
 
@@ -28,9 +32,22 @@ export function splitCardSettings(systemPrompt: string): { background: string; p
   };
 }
 
+export function previousImage(drawn: DrawnImageRow[]): PreviousImage | null {
+  const last = drawn.at(-1);
+  const rating = RatingSchema.safeParse(last?.rating);
+  if (!last?.prompt || !rating.success) return null;
+  return {
+    tags: promptTags(last.prompt, rating.data),
+    rating: rating.data,
+    seed: last.seed,
+    edits: drawn.flatMap((row) => row.custom_text ?? []),
+  };
+}
+
 export async function loadChatImageScene(input: {
   userId: string;
   sessionId: string;
+  messageId: string;
   characterId: string;
   turnIndex: number;
   userInput: string;
@@ -38,10 +55,11 @@ export async function loadChatImageScene(input: {
   customText: string | null;
 }): Promise<ChatImageScene> {
   const repo = new ChatReplyImageRepository();
-  const [card, settings, history] = await Promise.all([
+  const [card, settings, history, drawn] = await Promise.all([
     repo.readCard(input),
     new UserPersonaRepository().readPromptSettings(input.userId, input.characterId),
     repo.readTurnsBefore(input.sessionId, input.turnIndex, HISTORY_TURNS),
+    repo.readDrawn(input.messageId),
   ]);
   const settingsText = splitCardSettings(card.systemPrompt);
   const sections = [
@@ -67,5 +85,6 @@ export async function loadChatImageScene(input: {
     user: asPlayer(input.userInput),
     reply: asPlayer(storyText(input.reply)),
     customText: input.customText,
+    previous: previousImage(drawn),
   };
 }

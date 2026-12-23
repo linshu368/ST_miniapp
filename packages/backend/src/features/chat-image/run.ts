@@ -19,6 +19,7 @@ export interface ChatImageJob {
   imageId: string;
   userId: string;
   sessionId: string;
+  messageId: string;
   characterId: string;
   turnIndex: number;
   userInput: string;

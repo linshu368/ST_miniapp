@@ -23,6 +23,13 @@ export interface ChatImageRow {
   created_at: string;
 }
 
+export interface DrawnImageRow {
+  custom_text: string | null;
+  prompt: string | null;
+  rating: string | null;
+  seed: number | null;
+}
+
 /** 画好的一张图实际怎么收的；id 就是图片 id */
 export interface ChatImageCharge {
   id: string;
@@ -104,6 +111,19 @@ export class ChatReplyImageRepository {
       timeout()
     );
     return rows[0]?.refused === true;
+  }
+
+  /** 这条回复画好过的图，按先后返回；最后一张就是玩家正在看的。 */
+  async readDrawn(messageId: string): Promise<DrawnImageRow[]> {
+    return queryRestShapedRows<DrawnImageRow>(
+      Prisma.sql`select custom_text, prompt_snapshot->>'prompt' as prompt,
+          prompt_snapshot->>'rating' as rating, (prompt_snapshot->>'seed')::int as seed
+        from experience.chat_reply_images
+        where message_id = ${messageId}::uuid and status = 'ready' order by created_at`,
+      timeout()
+    ).catch((error: unknown) => {
+      throw new Error('读取上一张图的画面词失败', { cause: error });
+    });
   }
 
   async open(input: {

@@ -135,6 +135,7 @@ async function acceptChatImage(request: FastifyRequest, reply: FastifyReply) {
     imageId,
     userId: dbUser.id,
     sessionId,
+    messageId,
     characterId: session.character_id,
     turnIndex: turn.turn_index,
     userInput: turn.user_input ?? '',
