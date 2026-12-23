@@ -119,7 +119,7 @@ export const ChatImageConfigSchema = z
       })
       .strict(),
     quality_tags: z.array(z.string().trim().min(1).max(60)).max(10),
-    /** 画质类负面词；防未成年的负面词由代码固定追加，这里删不掉 */
+    /** 画质类通用负面词 */
     negative_prompt: z.string().trim().max(600),
   })
   .strict();
