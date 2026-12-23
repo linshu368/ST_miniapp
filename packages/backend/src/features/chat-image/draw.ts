@@ -80,11 +80,12 @@ async function drawOnce(
   runtime: ChatImageRuntime,
   progress: DrawProgress
 ): Promise<{ ok: true; value: DrawnImage } | { ok: false; detail: string }> {
+  const redraw = scene.customText ? runtime.redrawPrompt : null;
   const written = await callDeepSeekJson({
     model: runtime.config.text_model,
     temperature: runtime.config.writer_temperature,
-    system: writerSystemPrompt(runtime.writerPrompt),
-    user: writerMessage(scene),
+    system: writerSystemPrompt(runtime.writerPrompt, redraw),
+    user: writerMessage(scene, redraw !== null),
     timeoutMs: TEXT_TIMEOUT_MS,
   });
   if (!written.ok) return written;

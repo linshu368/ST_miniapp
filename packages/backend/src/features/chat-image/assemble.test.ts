@@ -58,6 +58,30 @@ describe('assemblePrompt', () => {
     expect(prompt.endsWith('sensitive, masterpiece, best quality, amazing quality')).toBe(true);
   });
 
+  it('改画面：玩家要的排在剧情前面，同样过删词，总数不变多', () => {
+    const many = (name: string) => Array.from({ length: 12 }, (_, i) => `${name} ${i}`);
+    const slots = ['appearance', 'outfit', 'expression', 'action', 'scene', 'camera', 'light'];
+    const tags = assemblePrompt(
+      output({
+        ...Object.fromEntries(slots.map((slot) => [slot, many(slot)])),
+        request: ['beach', 'little girl', ...many('wave')],
+      }),
+      DEFAULT_CHAT_IMAGE_CONFIG
+    ).prompt.split(', ');
+    expect(tags.slice(0, 3)).toEqual(['1girl', 'solo', 'beach']);
+    expect(tags).not.toContain('little girl');
+    expect(tags.indexOf('wave 0')).toBeLessThan(tags.indexOf('camera 0'));
+    expect(tags.length).toBeLessThanOrEqual(40);
+
+    const close = assemblePrompt(
+      output({ request: ['close-up', 'upper body'], outfit: ['jeans', 'shirt'] }),
+      DEFAULT_CHAT_IMAGE_CONFIG
+    ).prompt.split(', ');
+    expect(close).toEqual(expect.arrayContaining(['close-up', 'shirt']));
+    expect(close).not.toContain('upper body');
+    expect(close).not.toContain('jeans');
+  });
+
   it('特写只留脸和上半身，不然镜头会被拉远', () => {
     const slots = {
       outfit: ['blue jeans', 'white shirt', 'apron', 'scarf'],
