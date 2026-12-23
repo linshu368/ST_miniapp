@@ -132,7 +132,8 @@ function createForward(input: DispatchInput) {
               actualRequest.model.providerModelId,
               actualRequest.thinkingEnabled ?? true
             ),
-            surplusRouteProvider(activeRoute)
+            surplusRouteProvider(activeRoute),
+            actualRequest.model.providerModelId
           )
         : {}),
     });

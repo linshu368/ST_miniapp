@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { PatchGenerationConfigRequest } from '@miniapp/shared';
+import { useFillPlayerName } from '@/components/continuations/continuation-text';
 import { useCoalescedKeyedSave } from '@/hooks/use-coalesced-preference-save';
 import { useDebouncedPreferenceDraft } from '@/hooks/use-debounced-preference-draft';
 import {
@@ -51,8 +52,9 @@ function useTextPreferenceDrafts(
     },
     [patch, setSaveFailed]
   );
+  const fillName = useFillPlayerName();
   const instructionsDraft = useDebouncedPreferenceDraft({
-    serverValue: config?.pref_custom_instructions ?? '',
+    serverValue: fillName(config?.pref_custom_instructions ?? ''),
     enabled: Boolean(config),
     normalize: (raw) => raw.trim(),
     onSave: (next) => savePreference({ pref_custom_instructions: next.length > 0 ? next : null }),

@@ -91,8 +91,36 @@ const HIDDEN_PANEL: ConversationStatusData = {
   memory: { enabled: false, state: null, request: null, updating: false },
 };
 
+/** 接手续章带来的状态和记忆：玩家名字存成 {{user}}（和真实接口一致），页面要显示成玩家自己的名字。 */
+const INHERITED_PANEL: ConversationStatusData = {
+  source: 'player',
+  template: null,
+  snapshot: {
+    id: 'preview-status-inherited',
+    text: '地点：山谷入口\n【旅人】\n信任：75/100\n态度：愿意把标本册交给{{user}}保管',
+    trigger: 'auto',
+    createdAt: new Date().toISOString(),
+    canUndo: false,
+  },
+  initialText: null,
+  updating: false,
+  memory: {
+    enabled: true,
+    state: {
+      version: 1,
+      covered_turn: 48,
+      summary: '{{user}}和旅人在车站相遇，结伴去找山谷。',
+      milestones: [{ turn: 48, text: '旅人第一次让{{user}}走在前面' }],
+      records: [record(46, 'near', '{{user}}发现旅人左手有旧伤，没有追问。')],
+    },
+    request: '着重记录{{user}}和旅人的约定',
+    updating: false,
+  },
+};
+
 export function createMemoryPanelFixture() {
   let request: string | null = null;
+  let inherited = false;
   const data = (scenario: MemoryPanelScenario): ConversationStatusData => ({
     source: hasStatusBar(scenario) ? 'card' : 'none',
     template: null,
@@ -110,12 +138,17 @@ export function createMemoryPanelFixture() {
     memory: { enabled: true, state: STATE, request, updating: false },
   });
   return {
+    adoptContinuation() {
+      inherited = true;
+    },
     reset(scenario: string) {
+      inherited = false;
       request = scenario === 'memory-panel' ? '着重记录我和林晚的关系，阿杰那条线也别漏' : null;
     },
     handle(method: string, path: string, body: unknown, scenario: string): unknown | undefined {
       const statusGet = /^\/api\/conversations\/[^/]+\/status$/.test(path) && method === 'GET';
-      if (!isMemoryScenario(scenario)) return statusGet ? HIDDEN_PANEL : undefined;
+      if (!isMemoryScenario(scenario))
+        return statusGet ? (inherited ? INHERITED_PANEL : HIDDEN_PANEL) : undefined;
       if (statusGet) return data(scenario);
       if (/^\/api\/conversations\/[^/]+\/status\/refresh$/.test(path) && method === 'POST') {
         if (scenario === 'memory-panel-low')

@@ -6,6 +6,7 @@
  * POST   /api/personas                            — 新建主角人设
  * PATCH  /api/personas/:personaId                 — 保存主角人设（整对象）
  * DELETE /api/personas/:personaId                 — 删除主角人设
+ * POST   /api/personas/:personaId/promote         — 只属于某张续章的人设「存进人设库」
  *
  * 设定从下一轮对话起生效，由生成链路每轮重新读取并注入，不属于历史，不会被截断或压缩冲掉。
  */
@@ -32,8 +33,9 @@ import {
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const REPOSITORY_ERRORS = {
-  PERSONA_LIMIT: { status: 409, message: '人设最多 10 个，请先删除一个' },
+  PERSONA_LIMIT: { status: 409, message: '人设库最多 50 个，请先删除一个' },
   PERSONA_NOT_FOUND: { status: 404, message: '这个人设不存在' },
+  PERSONA_SCOPED: { status: 409, message: '先存进人设库，才能设为默认' },
   CHARACTER_NOT_FOUND: { status: 404, message: '角色不存在' },
 } as const;
 
@@ -60,7 +62,7 @@ function sendFailure(
 async function readSettings(repo: UserPersonaRepository, userId: string, characterId: string) {
   const [settings, personas] = await Promise.all([
     repo.readMySettings(userId, characterId),
-    repo.listPersonas(userId),
+    repo.listPersonas(userId, characterId),
   ]);
   return ok<GetCharacterMySettingsData>({
     notes: settings.notes,
@@ -162,6 +164,28 @@ function registerPersonaRoutes(app: FastifyInstance, repo: UserPersonaRepository
     if (!parsed.success)
       return reply.status(400).send(fail('INVALID_REQUEST', '人设内容不符合要求'));
     return save(request, reply, personaId, parsed.data);
+  });
+
+  app.post('/api/personas/:personaId/promote', AUTH, async (request, reply) => {
+    if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
+    const { personaId } = request.params as { personaId: string };
+    if (!UUID_REGEX.test(personaId)) {
+      return reply.status(400).send(fail('INVALID_PERSONA_ID', 'Invalid persona id'));
+    }
+    try {
+      const dbUser = await getOrCreateDbUser(request.user);
+      const persona = await repo.promotePersona(dbUser.id, personaId);
+      requestLogger(request.log, 'character-persona').biz.info(
+        { event: 'continuation.operation', action: 'promote_persona', outcome: 'succeeded' },
+        '人设存进人设库'
+      );
+      return reply.send(ok<SavePersonaData>({ persona }));
+    } catch (err) {
+      return sendFailure(request, reply, err, {
+        event: 'character_persona.promote.failed',
+        message: '存进人设库失败',
+      });
+    }
   });
 
   app.delete('/api/personas/:personaId', AUTH, async (request, reply) => {

@@ -1,0 +1,203 @@
+{
+  "id": "chat-save-share",
+  "name": "chat-save-share",
+  "title": "续章：分享聊天进度给别人接着玩",
+  "description": "玩家把聊了 40 轮以上的会话发布成「续章」：对接手者就是一张带标记的卡；接手=跨用户分支，镜像对话、记忆、状态；分享者拿接手者聊天扣费的 15%",
+  "status": "in_progress",
+  "dev_type": "fullstack",
+  "scope": null,
+  "package": "frontend,backend,shared",
+  "priority": "P1",
+  "creator": "qianpeijia",
+  "assignee": "qianpeijia",
+  "createdAt": "2026-12-22",
+  "completedAt": null,
+  "branch": "codex/chat-save-share",
+  "base_branch": "dev",
+  "worktree_path": "worktrees/chat-save-share",
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "database.business.conversation-storage",
+        "database.business.billing-payment",
+        "backend.business.character-lobby",
+        "backend.business.conversation-generation",
+        "backend.business.wallet-payment",
+        "frontend.business.character-lobby",
+        "frontend.business.conversation-ui",
+        "frontend.business.wallet-payment",
+        "shared.business.character-lobby-contracts",
+        "shared.business.conversation-contracts",
+        "shared.business.wallet-payment-contracts"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/chat/:characterId", "/characters", "/creators/:id", "/create", "/profile"],
+      "apis": [
+        "GET /api/characters/:id",
+        "GET /api/characters",
+        "GET /api/creators/:id/characters",
+        "GET /api/favorites",
+        "GET /api/creator/characters",
+        "GET /api/v1/conversations/:id",
+        "POST /api/v1/conversations",
+        "POST /api/v1/conversations/:id/continuations",
+        "GET /api/characters/:id/continuations",
+        "GET /api/continuations",
+        "GET /api/creators/:id/continuations"
+      ],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 3000,
+        "baseline_route": "/chat/:characterId",
+        "baseline_measurement": "sentry metrics page.ready.duration",
+        "note": "规划时本会话连不上 Sentry，基线记 null；发布前补采"
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 3000,
+        "baseline_route": "/chat/:characterId",
+        "baseline_measurement": "sentry metrics page.ready.duration",
+        "note": "同 Android；iOS 样本向来较少"
+      },
+      "api": {
+        "p95_baseline_ms": 239,
+        "p95_target_ms": 300,
+        "endpoint": "GET /api/characters/:id",
+        "baseline_platform": "all",
+        "reason": "生产 7 天 st_http_server_duration_seconds（无平台标签）。其余接口基线与目标见 design §8：/api/characters 444→≤500、/api/creators/:id/characters 199→≤300、/api/favorites 234→≤300、/api/creator/characters 320→≤400、/api/v1/conversations/:id 177→≤250；接手（新）≤1500、发布（新）≤2000"
+      },
+      "measurement": {
+        "source": "接口：Grafana grafanacloud-prom st_http_server_duration_seconds（environment=production）；页面：Sentry page.ready.duration（route × tg_platform）；首字：现有聊天看板",
+        "window": "基线：发布前 7 天；复查：发布后 24 小时与 7 天同口径"
+      },
+      "notes": "接口指标没有平台维度，Android/iOS 接口 P95 只能合并看。卡详情那一排续章单独请求、后加载，不拖首屏；聊天页分享门槛随会话详情返回，不加请求。生成链路每轮只多一个主键关联，需核对首字 P95 不变。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "续章发布/接手/采用/撤回/重新公开/编辑/运营下架接口",
+        "人设存进人设库、文风偏好多套接口",
+        "隐藏轮拒绝（改写/删除/开分支）",
+        "15% 奖励发放与冲回（数据库内）"
+      ],
+      "integration_points": [
+        "新路由复用 conversation-route-shared 的 handle 包装：每次请求一条 event=continuation.operation 的 info（action/status/duration_ms），补 continuation_id、base_character_id、exposed_turns、story_turns、public_error_code",
+        "业务拒绝（4xx）记 info 带 public_error_code；数据库故障 503 记 error { err }（只带错误码，不带正文）",
+        "隐藏轮拒绝在现有消息改写/开分支路由日志里补 public_error_code=TURN_HIDDEN",
+        "奖励在 charge_llm_usage/refund_llm_usage_charge 事务内完成，靠按日对账核对，不新增 pino"
+      ],
+      "events": [
+        {
+          "event": "continuation.operation",
+          "operation": "continuation.request",
+          "levels": ["info", "error"],
+          "outcomes": ["succeeded", "rejected", "failed"],
+          "fields": [
+            "action",
+            "status",
+            "duration_ms",
+            "continuation_id",
+            "base_character_id",
+            "exposed_turns",
+            "story_turns",
+            "public_error_code"
+          ]
+        },
+        {
+          "event": "operation.terminal",
+          "operation": "http.request",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "interrupted"],
+          "fields": [
+            "http_status",
+            "public_error_code",
+            "duration_ms",
+            "request_id",
+            "trace_id",
+            "span_id"
+          ]
+        },
+        {
+          "event": "admin.continuation.status_changed",
+          "operation": "admin.continuation.status",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": ["characterId", "operator", "previous_status", "status"]
+        },
+        {
+          "event": "continuation.share_status.failed",
+          "operation": "conversation.detail",
+          "levels": ["warn"],
+          "outcomes": ["degraded"],
+          "fields": ["err"]
+        }
+      ],
+      "failure_paths": [
+        "门槛不足/卡未公开/试聊/没换封面/续章不可用 → 4xx 对应 code（info）",
+        "限流 → 429 RATE_LIMITED（info）",
+        "人设或文风偏好超上限 → 409（info）",
+        "隐藏轮操作 → 409 TURN_HIDDEN（info）",
+        "数据库超时/未知错误 → 503 + error { err }，事务回滚不留半成品"
+      ],
+      "correlation": "沿用请求 ALS 的 request_id/trace_id；资金侧以 charge_key 关联 continuation_share_rewards 与 wallet_ledger.reference_id；续章以 continuation_id（= 卡 id）关联",
+      "redaction": "不记对话正文、名字、设定原文、标题简介；只记 id、轮数、状态码与耗时",
+      "alerting": "不新增告警通道；发布后人工按日对账，触发 design §6 停止条件即关 chat.continuation_share",
+      "verification": [
+        "pnpm lint:backend-logging",
+        "后端路由测试覆盖 4xx/503 映射与日志字段",
+        "Railway development 实测后在 Railway 日志核对字段"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled",
+        "android": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": [
+        "/chat/:characterId",
+        "/characters",
+        "/chats",
+        "/create",
+        "/creators/:id",
+        "/profile"
+      ],
+      "affected_features": [
+        "chat.continuation_share",
+        "character_detail.continuations",
+        "continuation.detail",
+        "continuation.fork",
+        "creator.my_creations",
+        "creator.rights",
+        "user_preferences.prose_presets",
+        "personas.limit"
+      ],
+      "identity_constraints": "三端一致。Web 游客可看续章详情、列表、作者空间和搜索结果；接手、收藏、点赞、评论、举报、发布一律要登录。「发给好友」Telegram 打开选择聊天，Web/Android 走系统分享，不支持时复制链接。",
+      "notes": "用户 12-22 确认三端一样。"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "用户 12-22 确认本任务不更新 AI 玩法助手手册，由用户自己随时补充。"
+    }
+  }
+}

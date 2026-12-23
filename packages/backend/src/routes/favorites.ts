@@ -7,7 +7,7 @@
  * DELETE /api/favorites/:id       — 取消收藏
  */
 
-import { FastifyInstance } from 'fastify';
+import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import {
   fail,
   ok,
@@ -24,9 +24,66 @@ import { resolveCharacterDisplayAvatarUrl } from './characters.js';
 import { loadLobbyFeaturedIdSet } from '../features/lobby/featured-snapshot.js';
 import { listedCharacterWhere } from '../features/creator/access.js';
 import { MiniappCharacterFavoriteRepository } from '../infrastructure/repositories/MiniappCharacterFavoriteRepository.js';
+import {
+  readContinuationSummaryRows,
+  toContinuationSummaries,
+} from '../features/continuations/queries.js';
 
 const CHARACTER_ID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** 按收藏时间倒序的摘要：普通卡要在架，续章另取摘要（收藏函数已按 can_use_character 过滤）。 */
+async function readFavoriteSummaries(
+  favoriteRows: Array<{ character_id: string }>,
+  log: FastifyBaseLogger
+): Promise<CharacterSummary[]> {
+  // 金框与大厅同源，走共享快照；摘要只按收藏 id 取，不再为了金框把整个大厅拉一遍。
+  // 可见性过滤保留：RPC 已过滤下架卡，这里兜住 RPC 与本次查询之间的竞态。
+  const favoriteIds = favoriteRows.map((favorite) => favorite.character_id);
+  const [rows, featuredIds, continuationRows] = await Promise.all([
+    prisma.character.findMany({
+      where: {
+        id: { in: favoriteIds },
+        ...listedCharacterWhere,
+      },
+      select: {
+        id: true,
+        name: true,
+        description: true,
+        avatar_url: true,
+        tags: true,
+        creator: true,
+      },
+    }),
+    loadLobbyFeaturedIdSet(log),
+    readContinuationSummaryRows(favoriteIds),
+  ]);
+
+  const byId = new Map(rows.map((character) => [character.id, character]));
+  const continuations = new Map(
+    (await toContinuationSummaries(continuationRows, log)).map((item) => [item.id, item])
+  );
+
+  // 保留 RPC 的收藏时间倒序；RPC 已过滤下架卡，这里的 flatMap 只兜底极窄的竞态窗口。
+  const characterResults = await Promise.all(
+    favoriteRows.map(async (favorite): Promise<CharacterSummary | null> => {
+      const continuation = continuations.get(favorite.character_id);
+      if (continuation) return continuation;
+      const character = byId.get(favorite.character_id);
+      if (!character) return null;
+      return {
+        id: character.id,
+        name: character.name,
+        description: character.description,
+        avatar_url: await resolveCharacterDisplayAvatarUrl(character.id, character.avatar_url),
+        personality_tags: Array.isArray(character.tags) ? (character.tags as string[]) : [],
+        author_name: character.creator,
+        is_featured: featuredIds.has(character.id),
+      };
+    })
+  );
+  return characterResults.filter((character): character is CharacterSummary => character !== null);
+}
 
 export default async function favoriteRoutes(app: FastifyInstance) {
   const favorites = new MiniappCharacterFavoriteRepository();
@@ -60,48 +117,7 @@ export default async function favoriteRoutes(app: FastifyInstance) {
         return reply.send(ok<GetCharacterFavoritesData>({ characters: [] }));
       }
 
-      // 金框与大厅同源，走共享快照；摘要只按收藏 id 取，不再为了金框把整个大厅拉一遍。
-      // 可见性过滤保留：RPC 已过滤下架卡，这里兜住 RPC 与本次查询之间的竞态。
-      const [rows, featuredIds] = await Promise.all([
-        prisma.character.findMany({
-          where: {
-            id: { in: favoriteRows.map((favorite) => favorite.character_id) },
-            ...listedCharacterWhere,
-          },
-          select: {
-            id: true,
-            name: true,
-            description: true,
-            avatar_url: true,
-            tags: true,
-            creator: true,
-          },
-        }),
-        loadLobbyFeaturedIdSet(request.log),
-      ]);
-
-      const byId = new Map(rows.map((character) => [character.id, character]));
-
-      // 保留 RPC 的收藏时间倒序；RPC 已过滤下架卡，这里的 flatMap 只兜底极窄的竞态窗口。
-      const characterResults = await Promise.all(
-        favoriteRows.map(async (favorite): Promise<CharacterSummary | null> => {
-          const character = byId.get(favorite.character_id);
-          if (!character) return null;
-          return {
-            id: character.id,
-            name: character.name,
-            description: character.description,
-            avatar_url: await resolveCharacterDisplayAvatarUrl(character.id, character.avatar_url),
-            personality_tags: Array.isArray(character.tags) ? (character.tags as string[]) : [],
-            author_name: character.creator,
-            is_featured: featuredIds.has(character.id),
-          };
-        })
-      );
-      const characters = characterResults.filter(
-        (character): character is CharacterSummary => character !== null
-      );
-
+      const characters = await readFavoriteSummaries(favoriteRows, request.log);
       return reply.send(ok<GetCharacterFavoritesData>({ characters }));
     } catch (err) {
       log.sys.error({ event: 'favorites.list.failed', err }, '/api/favorites failed');

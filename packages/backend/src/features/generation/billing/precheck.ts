@@ -9,8 +9,17 @@
  */
 
 import type { WalletDebitPolicy } from '@miniapp/shared';
-import type { CreatorRewardSnapshot } from '../../../infrastructure/repositories/ConversationHistoryRepository.js';
-import { creatorRewardSnapshot } from './creator-billing.js';
+import type {
+  ContinuationShareRewardSnapshot,
+  CreatorRewardSnapshot,
+} from '../../../infrastructure/repositories/ConversationHistoryRepository.js';
+import {
+  continuationShareRewardSnapshot,
+  creatorRewardSnapshot,
+  isCreatorSelfDiscount,
+  type CharacterCreator,
+  type ContinuationSharer,
+} from './creator-billing.js';
 import { resolveFixedDeduction, type FixedDeductionDecision } from '../../billing/usage-pricing.js';
 import type { FixedDeductionCategory } from '../../billing/usage-pricing.js';
 import type { LlmPricingConfig, ModelBillingContext } from '../../../platform/model-tiers.js';
@@ -53,6 +62,7 @@ export interface BillingSnapshot {
   model_tier: string;
   vip_discount_config_version: number | null;
   creator_reward?: CreatorRewardSnapshot;
+  continuation_share_reward?: ContinuationShareRewardSnapshot;
 }
 
 export interface BillingPlan {
@@ -76,6 +86,8 @@ export function resolveBillingPlan(input: {
     payerUserId: string;
     selfDiscount: boolean;
   };
+  /** 续章分享者 15%（付款人不是分享者时才有） */
+  continuationShare?: ContinuationShareRewardSnapshot;
   log: GenerationLogger;
 }): BillingPlan {
   const { chargeId, billing, pricing, entitlement, log } = input;
@@ -143,7 +155,33 @@ export function resolveBillingPlan(input: {
             ),
           }
         : {}),
+      ...(input.continuationShare ? { continuation_share_reward: input.continuationShare } : {}),
     },
+  };
+}
+
+/**
+ * 这一轮的分成方 → resolveBillingPlan 的 creator / continuationShare。
+ * 续章的 40% 记在底卡上（rewardCharacterId）；分享者接自己的续章不发 15%。
+ */
+export function billingPlanParties(
+  creator: CharacterCreator | null,
+  sharer: ContinuationSharer | null,
+  payerUserId: string
+): Pick<Parameters<typeof resolveBillingPlan>[0], 'creator' | 'continuationShare'> {
+  const share = continuationShareRewardSnapshot(sharer, payerUserId);
+  return {
+    ...(creator
+      ? {
+          creator: {
+            characterId: creator.rewardCharacterId,
+            creatorUserId: creator.ownerUserId,
+            payerUserId,
+            selfDiscount: isCreatorSelfDiscount(creator, payerUserId),
+          },
+        }
+      : {}),
+    ...(share ? { continuationShare: share } : {}),
   };
 }
 

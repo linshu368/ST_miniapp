@@ -38,8 +38,8 @@ export const CreatorAnalyticsRewardSchema = z.object({
   name: z.string(),
   amount,
   occurred_at: z.string(),
-  /** credit 聊天分成；reversal 分成撤回；bounty 心愿悬赏收入。 */
-  kind: z.enum(['credit', 'reversal', 'bounty']),
+  /** credit 聊天分成；reversal 分成撤回；bounty 心愿悬赏收入；share 续章 15%；share_reversal 续章奖励撤回。 */
+  kind: z.enum(['credit', 'reversal', 'bounty', 'share', 'share_reversal']),
 });
 export const CreatorAnalyticsFeedbackSchema = z.object({
   id: z.string().uuid(),

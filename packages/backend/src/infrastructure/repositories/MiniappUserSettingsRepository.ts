@@ -4,6 +4,7 @@ import { getDomainDb } from '../../lib/supabase.js';
 import {
   enabledDriveModes,
   enabledNarrativePersons,
+  PROSE_PRESET_INSTRUCTIONS_MAX_LENGTH,
   ReplyStylePreferencesSchema,
   resolveDriveMode,
   resolveNarrativePerson,
@@ -39,6 +40,7 @@ import {
 } from './user-settings-model.js';
 import { UserProfileRepository } from './UserProfileRepository.js';
 import { UserReplyStylesRepository } from './UserReplyStylesRepository.js';
+import { ProsePresetRepository } from './ProsePresetRepository.js';
 
 export { type MiniappUserSettingsRow, toUserSettings } from './user-settings-model.js';
 
@@ -51,6 +53,7 @@ export class MiniappUserSettingsRepository {
   private readonly db = getDomainDb('app_core');
   private readonly profiles = new UserProfileRepository();
   private readonly replyStyles = new UserReplyStylesRepository();
+  private readonly prosePresets = new ProsePresetRepository();
 
   /**
    * 刷新 TG 资料并确保偏好行存在，返回资料 + 偏好。
@@ -73,7 +76,14 @@ export class MiniappUserSettingsRepository {
     await this.getOrCreate(userId, tgUser);
 
     const update = await this.normalizePatch(patch);
-    const { pref_reply_styles: replyStyles, ...ordinaryUpdate } = update;
+    const {
+      pref_reply_styles: replyStyles,
+      pref_custom_instructions: prose,
+      ...ordinaryUpdate
+    } = update;
+    // 文风偏好有多套后，这一列只由文风偏好函数维护（等于生效那套），这里改的是生效那套。
+    if ('pref_custom_instructions' in update)
+      await this.prosePresets.saveActiveInstructions(userId, prose ?? null);
     const slotPreferences = pickInstructionSlotPreferences(ordinaryUpdate);
     const { profile, preferences } = splitProfileFields(
       omitInstructionSlotPreferences(ordinaryUpdate)
@@ -446,7 +456,10 @@ export class MiniappUserSettingsRepository {
       update.pref_story_name = normalizeStoryName(patch.pref_story_name);
     }
     if ('pref_custom_instructions' in patch) {
-      update.pref_custom_instructions = normalizeNullableText(patch.pref_custom_instructions, 2000);
+      update.pref_custom_instructions = normalizeNullableText(
+        patch.pref_custom_instructions,
+        PROSE_PRESET_INSTRUCTIONS_MAX_LENGTH
+      );
     }
 
     return update;

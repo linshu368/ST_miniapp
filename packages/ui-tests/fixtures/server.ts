@@ -17,7 +17,15 @@ import { createPaymentFlowFixture, PaymentFlowFailure } from './payment-flow.js'
 import { isVipRenewalScenario, vipRenewalFixture } from './vip-renewal.js';
 import { createMessageCenterFixture } from './message-center.js';
 import { createNovelFixture, NOVEL_LOCKED, NOVEL_NOT_FOUND } from './novels.js';
+import { ChatImageFailure, createChatImageFixture, isChatImageScenario } from './chat-image.js';
 import { createChatToolsFixture } from './chat-tools.js';
+import {
+  ContinuationFailure,
+  continuationTurnCount,
+  createContinuationFixture,
+  isContinuationScenario,
+  nameSharerInLastTurn,
+} from './continuations.js';
 import { createPlayerAssistantFixture } from './player-assistant.js';
 import { handleCustomReplyStyles } from './custom-reply-styles.js';
 import { createMemoryPanelFixture, MemoryPanelFailure } from './memory-panel.js';
@@ -318,6 +326,15 @@ export function createPreviewServer(apiPort: number, appPort: number) {
   const novels = createNovelFixture();
   const memoryPanel = createMemoryPanelFixture();
   const chatTools = createChatToolsFixture();
+  const chatImages = createChatImageFixture(`${api}/assets/scene.svg`);
+  const continuations = createContinuationFixture();
+  const continuationContext = () => ({
+    api,
+    scenario,
+    characters: data.characters,
+    config: data.generation.config,
+    coverUrl: (id: string) => creatorCovers.get(id)?.image_url ?? null,
+  });
   const playerAssistant = createPlayerAssistantFixture();
   const paymentFlow = createPaymentFlowFixture();
   const creatorTest = createCreatorTestFixture();
@@ -373,12 +390,14 @@ export function createPreviewServer(apiPort: number, appPort: number) {
     ];
     const keep = new Set(turns.slice(-25));
     const hasMore = turns.length > 25;
+    const share = continuations.shareOf(scenario, session);
     return {
       session,
       messages: all.filter(
         (message) => keep.has(message.turn_index) || (!hasMore && message.turn_index === 0)
       ),
       has_more: hasMore,
+      ...(share && beforeTurn === undefined ? { continuation_share: share } : {}),
     };
   }
 
@@ -543,6 +562,8 @@ export function createPreviewServer(apiPort: number, appPort: number) {
     novels.reset(next);
     memoryPanel.reset(next);
     chatTools.reset();
+    chatImages.reset(next);
+    continuations.reset(next, api, data.generation.config);
     playerAssistant.reset();
     previewGuest.reset();
     previewTelegramHandoff.reset();
@@ -681,9 +702,17 @@ export function createPreviewServer(apiPort: number, appPort: number) {
       next === 'chat-branch' ||
       next === 'chat-branch-error' ||
       next === 'chat-edit' ||
-      next === 'chat-edit-error'
+      next === 'chat-edit-error' ||
+      isChatImageScenario(next) ||
+      isContinuationScenario(next)
     ) {
-      const count = next === 'chat-branch' ? 200 : next.startsWith('chat-edit') ? 12 : 20;
+      const count = isContinuationScenario(next)
+        ? continuationTurnCount(next)
+        : next === 'chat-branch'
+          ? 200
+          : next.startsWith('chat-edit')
+            ? 12
+            : 20;
       const userTemplate = data.messages[1]!;
       const assistantTemplate = data.messages[2]!;
       data.messages = [
@@ -710,6 +739,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
           ];
         }).flat(),
       ];
+      if (isContinuationScenario(next)) nameSharerInLastTurn(data.messages);
       Object.assign(data.sessions[0]!, {
         message_count: count * 2,
         last_message_preview: `第 ${count} 轮的故事。`,
@@ -811,6 +841,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
           preflights,
           unhandled,
           creator_test: creatorTest.state(),
+          continuations: continuations.state(),
           payment_flow: paymentFlow.state(),
           lobby: {
             current: lobbyCurrent,
@@ -1124,9 +1155,33 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         ok(res, memoryResult);
         return;
       }
+      const imageResult = chatImages.handle(method, path, body);
+      if (imageResult instanceof ChatImageFailure) {
+        fail(res, imageResult.status, imageResult.code, imageResult.message);
+        return;
+      }
+      if (imageResult !== undefined) {
+        ok(res, imageResult);
+        return;
+      }
       const toolsResult = chatTools.handle(method, path, body);
       if (toolsResult !== undefined) {
         ok(res, toolsResult);
+        return;
+      }
+      const continuationResult = continuations.handle(
+        method,
+        path,
+        url,
+        body,
+        continuationContext()
+      );
+      if (continuationResult instanceof ContinuationFailure) {
+        fail(res, continuationResult.status, continuationResult.code, continuationResult.message);
+        return;
+      }
+      if (continuationResult !== undefined) {
+        ok(res, continuationResult);
         return;
       }
       if (await playerAssistant.handleHttp(method, path, url, body, res)) {
@@ -1383,7 +1438,11 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         }
         ok(res, {
           socials: [...new Set(ids)]
-            .filter((id) => data.characters.some((item) => item.id === id))
+            .filter(
+              (id) =>
+                data.characters.some((item) => item.id === id) ||
+                continuations.detailOf(id, continuationContext())
+            )
             .map((character_id) => ({ character_id, ...characterSocialFor(character_id) })),
         } satisfies GetCharacterSocialsData);
         return;
@@ -1393,7 +1452,11 @@ export function createPreviewServer(apiPort: number, appPort: number) {
       );
       if (characterInteraction) {
         const [, id, action, commentId, reporting] = characterInteraction;
-        if (!id || !data.characters.some((item) => item.id === id)) {
+        if (
+          !id ||
+          (!data.characters.some((item) => item.id === id) &&
+            !continuations.detailOf(id, continuationContext()))
+        ) {
           fail(res, 404, 'NOT_FOUND', '角色不存在');
           return;
         }
@@ -1923,7 +1986,13 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         return;
       }
       if (path.startsWith('/api/characters/') && method === 'GET') {
-        const character = data.characters.find((item) => item.id === path.split('/').pop());
+        const id = path.split('/').pop()!;
+        const continuation = continuations.detailOf(id, continuationContext());
+        if (continuation) {
+          ok(res, { character: continuation });
+          return;
+        }
+        const character = data.characters.find((item) => item.id === id);
         if (character) {
           const detail = publicCreatorFixture.characterIds.includes(character.id)
             ? {
@@ -2024,7 +2093,12 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         if (method === 'POST') {
           if (typeof body !== 'object' || body === null || !('character_id' in body))
             throw new Error('invalid character');
-          const character = data.characters.find((item) => item.id === body.character_id);
+          const continuation = continuations.detailOf(
+            String(body.character_id),
+            continuationContext()
+          );
+          const character =
+            continuation ?? data.characters.find((item) => item.id === body.character_id);
           if (!character) {
             fail(res, 404, 'character_not_found', '角色不存在');
             return;
@@ -2038,6 +2112,22 @@ export function createPreviewServer(apiPort: number, appPort: number) {
             last_message_preview: null,
           };
           data.sessions.push(session);
+          if (continuation) {
+            const sample = makeData(api).messages;
+            const inherited = continuations.fork(session.id, continuation.id, {
+              user: sample[1]!,
+              assistant: sample[2]!,
+            });
+            chatTools.adoptContinuation();
+            memoryPanel.adoptContinuation();
+            data.messages.push(...inherited);
+            ok(res, {
+              session,
+              messages: inherited,
+              continuation_share: continuations.shareOf(scenario, session) ?? undefined,
+            });
+            return;
+          }
           const greeting: ChatMessage = {
             ...makeData(api).messages[0]!,
             id: randomUUID(),

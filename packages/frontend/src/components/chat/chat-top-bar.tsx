@@ -33,6 +33,8 @@ interface ChatTopBarProps {
   onOpenSessions: () => void;
   returnTo: string;
   generating: boolean;
+  /** 续章分享图标，放在玩法助手左边 */
+  shareSlot?: React.ReactNode;
 }
 
 /**
@@ -49,6 +51,7 @@ export function ChatTopBar({
   onOpenSessions,
   returnTo,
   generating,
+  shareSlot,
 }: ChatTopBarProps) {
   const [modelOpen, setModelOpen] = useState(false);
   // Web 游客固定用免费模型：不读目录，点引擎弹注册。
@@ -138,6 +141,7 @@ export function ChatTopBar({
 
           {/* 收藏在大厅、详情等处都能做，对话页顶栏不再放；剩下两个按钮贴近右缘，点击区仍是整颗按钮 */}
           <div className="-mr-1.5 flex shrink-0 items-center">
+            {shareSlot}
             <PlayerAssistantHeaderButton guestChat={guestChat} />
             <PureModeToggle />
           </div>

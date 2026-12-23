@@ -1,6 +1,6 @@
 import Fastify from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ANDROID_CLIENT_UPDATE_CONFIG_KEY } from '@miniapp/shared';
+import { ANDROID_CLIENT_UPDATE_CONFIG_KEY, ClientPolicySchema } from '@miniapp/shared';
 
 const mocks = vi.hoisted(() => ({
   fetchRuntimeConfigEntry: vi.fn(),
@@ -72,6 +72,20 @@ describe('Android client policy, update manifest, and payment return routes', ()
     const enabledBody = resEnabled.json().data;
     expect(enabledBody.features['auth.telegram'].state).toBe('enabled');
     expect(enabledBody.authentication.telegram).toBe(true);
+
+    // 版本 2 的前端对开关列表严格校验，多一个就整份解析失败，所以新开关只发给版本 3。
+    expect(enabledBody.features).not.toHaveProperty(['chat.continuation_share']);
+    expect(ClientPolicySchema.parse(enabledBody).features['chat.continuation_share'].state).toBe(
+      'hidden'
+    );
+    const v3 = await app.inject({ url: '/api/client-policy?surface=android&schema_version=3' });
+    const v3Body = v3.json().data;
+    expect(v3Body.features['chat.continuation_share'].state).toBe('enabled');
+    const future = {
+      ...v3Body,
+      features: { ...v3Body.features, 'future.entry': { state: 'enabled' } },
+    };
+    expect(ClientPolicySchema.safeParse(future).success).toBe(true);
   });
 
   it('serves android update manifest with ETag/304 and degrades safely on invalid config or DB failure', async () => {

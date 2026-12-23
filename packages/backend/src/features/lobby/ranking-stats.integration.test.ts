@@ -235,6 +235,8 @@ beforeAll(async () => {
       branch_inherited_turns integer,
       creator_test boolean NOT NULL DEFAULT false
     );
+    -- 续章接手的种子会话：统计里一律排除（20261222_continuations_experience.sql）。
+    CREATE TABLE experience.continuation_seed_sessions(session_id uuid PRIMARY KEY);
     CREATE INDEX ON experience.chat_history(user_id,created_at);
     CREATE INDEX ON experience.chat_history(character_id,created_at);
     CREATE INDEX ON experience.chat_history(session_id,turn_index,revision);

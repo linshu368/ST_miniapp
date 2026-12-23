@@ -27,6 +27,15 @@ export const IMAGE_PLAZA_CONFIG_KEYS = [
 ] as const satisfies readonly ManagedConfigKey[];
 export type ImagePlazaConfigKey = (typeof IMAGE_PLAZA_CONFIG_KEYS)[number];
 
+/** 聊天页回复下面的图片按钮：参数与三份提示词放一页，各自发布。 */
+export const CHAT_IMAGE_CONFIG_KEYS = [
+  'chat_image_config',
+  'chat_image_writer_prompt',
+  'chat_image_redraw_prompt',
+  'chat_image_gate_prompt',
+] as const satisfies readonly ManagedConfigKey[];
+export type ChatImageConfigKey = (typeof CHAT_IMAGE_CONFIG_KEYS)[number];
+
 /** One workspace, independently versioned managed-config keys. */
 export const PLATFORM_INSTRUCTION_CONFIG_KEYS = [
   'choice_rules',
@@ -71,6 +80,7 @@ const DEDICATED_VIEW_LABELS: Record<AdminMenuViewId, string> = {
   invite_program: '裂变邀请管理',
   announcements: '公告管理',
   image_plaza: '图片广场',
+  chat_image: '对话生图',
 };
 
 /** 不独占新 key、或无 managed config 的独立页面在分组内的锚点位置。 */

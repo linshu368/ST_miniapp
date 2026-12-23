@@ -81,7 +81,7 @@ export function httpBusinessFields(request: FastifyRequest): BusinessFields {
     });
   const modules = [
     [/^\/api\/(?:v1\/)?voice(?:\/|$)/, 'voice'],
-    [/^\/api\/(?:v1\/)?(?:image|images)(?:\/|$)/, 'image'],
+    [/^\/api\/(?:v1\/)?(?:image|images|chat-image)(?:\/|$)/, 'image'],
     [/^\/api\/growth(?:\/|$)/, 'growth'],
     [/^\/api\/community(?:\/|$)/, 'community'],
     [/^\/api\/telegram\/community-webhook$/, 'community'],

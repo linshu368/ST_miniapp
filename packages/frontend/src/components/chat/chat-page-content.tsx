@@ -19,6 +19,11 @@ import { canBranchFromMessage } from './chat-reply-presentation';
 import { ChatSurface } from './chat-surface';
 import { ChatToolsSheet } from './chat-tools-sheet';
 import { ChatTopBar } from './chat-top-bar';
+import { ContinuationShareEntry } from '@/components/continuations/continuation-share-entry';
+import {
+  ContinuationOrigin,
+  ContinuationPlayCard,
+} from '@/components/continuations/continuation-play-card';
 import { ChatSplash } from './chat-splash';
 import { ChatSecondaryReadyProvider } from './chat-entry-readiness';
 import { ChatPureModeHint, useChatPureMode } from './chat-pure-mode';
@@ -31,6 +36,10 @@ const CharacterDetailSheet = dynamic(
 );
 const ChatStatusPanel = dynamic(
   () => import('@/components/status-bar/chat-status-panel').then((m) => m.ChatStatusPanel),
+  { ssr: false }
+);
+const ChatImageViewer = dynamic(
+  () => import('./chat-image-viewer').then((m) => m.ChatImageViewer),
   { ssr: false }
 );
 const ChatSessionDrawer = dynamic(
@@ -102,6 +111,18 @@ function ChatPageHeader({ model: m }: Props) {
       }}
       returnTo={e.session.returnTo}
       generating={m.turn.generating}
+      shareSlot={
+        m.guestChat ? null : (
+          <ContinuationShareEntry
+            characterId={e.characterId}
+            sessionId={e.activeSessionId}
+            characterName={m.character?.name ?? ''}
+            share={e.session.conversationQuery.data?.continuation_share}
+            messages={m.turn.messages}
+            catalog={m.catalog.data}
+          />
+        )
+      }
     />
   );
 }
@@ -189,6 +210,10 @@ function ChatPageMessages({ model: m, pure }: PureProps) {
       canRegenerate={t.canRegenerate}
       regenerateDisabled={t.generating || branch.creating || e.editingMessage}
       renderFooter={renderFooter}
+      topSlot={<ContinuationOrigin character={m.character} />}
+      bottomSlot={
+        pure ? null : <ContinuationPlayCard character={m.character} messages={t.messages} />
+      }
     />
   );
 }
@@ -303,6 +328,7 @@ function ChatPagePanels({ model: m }: Props) {
           creating={session.createConversation.isPending}
         />
       ) : null}
+      {m.image.viewing ? <ChatImageViewer image={m.image} messageId={m.image.viewing} /> : null}
       {e.enrichReady ? (
         <ChatStatusPanel
           sessionId={e.activeSessionId}

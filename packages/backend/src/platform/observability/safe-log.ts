@@ -87,9 +87,15 @@ const TEXT_FIELDS = new Set([
   'narrativePerson',
   // 本轮作者回复要求：on（注入）/ off（玩家关掉）
   'cardReplyGuide',
+  // 续章：续章卡 id 与底卡 id（都是卡 id，不含正文）
+  'continuation_id',
+  'base_character_id',
 ]);
 const NUMBER_FIELDS = new Set([
   'config_version',
+  // 续章：公开几轮、整段故事多少轮
+  'exposed_turns',
+  'story_turns',
   'ranking_version',
   // 进群奖励送了几天畅聊
   'free_chat_days',

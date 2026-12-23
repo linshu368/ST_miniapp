@@ -4,7 +4,8 @@ import { z } from 'zod';
 export const CHARACTER_NOTES_MAX_LENGTH = 1000;
 export const PERSONA_NAME_MAX_LENGTH = 20;
 export const PERSONA_DESCRIPTION_MAX_LENGTH = 800;
-export const PERSONA_MAX_COUNT = 10;
+/** 人设库上限（只数人设库里的；只属于某张续章的不算） */
+export const PERSONA_MAX_COUNT = 50;
 
 /** 用户的一个主角人设。name 只给用户自己区分，description 才会进 prompt。 */
 export interface UserPersona {
@@ -12,6 +13,8 @@ export interface UserPersona {
   name: string;
   description: string;
   is_default: boolean;
+  /** 只属于这张续章的人设（接手时分享者带来的），不在人设库里；可以「存进人设库」 */
+  scoped?: boolean;
 }
 
 /**

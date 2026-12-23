@@ -5,7 +5,7 @@ vi.mock('../../platform/config.js', () => ({
     deepseek: {
       apiKey: 'draft-key',
       url: 'https://draft.example/chat/completions',
-      model: 'deepseek-v4-flash',
+      model: 'deepseek/deepseek-v4-flash',
     },
     voice: {
       apiKey: 'tts-key',
@@ -61,7 +61,7 @@ describe('draftSpokenText — 闸 1 正常写稿', () => {
     await draftSpokenText('原文正文');
 
     const body = requestBodyOf(fetchMock, 0);
-    expect(body.model).toBe('deepseek-v4-flash');
+    expect(body.model).toBe('deepseek/deepseek-v4-flash');
     expect(body.messages).toHaveLength(2);
     expect(body.messages[0].role).toBe('system');
     expect(body.messages[1].role).toBe('user');
@@ -76,8 +76,7 @@ describe('draftSpokenText — 闸 1 正常写稿', () => {
     await draftSpokenText('原文');
 
     const body = requestBodyOf(fetchMock, 0);
-    expect(body.thinking).toEqual({ type: 'disabled' });
-    expect(body.reasoning_effort).toBeUndefined();
+    expect(body.reasoning).toEqual({ enabled: false });
   });
 });
 
@@ -90,8 +89,7 @@ describe('draftSpokenText — 闸 2 开思考重试', () => {
     expect(result).toEqual({ text: '我在。', gate: 'thinking_low' });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const retry = requestBodyOf(fetchMock, 1);
-    expect(retry.reasoning_effort).toBe('low');
-    expect(retry.thinking).toBeUndefined();
+    expect(retry.reasoning).toEqual({ effort: 'low' });
   });
 
   it('第一闸只回了个标签、清洗后剩空串时也重试', async () => {

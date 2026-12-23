@@ -185,8 +185,7 @@ export async function computeRawCardStats(
         h.id,
         h.character_id,
         h.user_id,
-        h.session_id,
-        h.turn_index,
+        h.session_id, h.turn_index,
         h.created_at,
         CASE
           WHEN h.status = 'success'
@@ -198,9 +197,10 @@ export async function computeRawCardStats(
         END AS effective_at
       FROM experience.chat_history h
       LEFT JOIN billing.usage_charges uc ON uc.id = h.llm_charge_id
-      -- 作者试聊自己的卡不算热度，也不算平台资历。
+      -- 作者试聊、续章接手时复制进来的轮次（种子会话）都不算热度，也不算平台资历。
       WHERE NOT EXISTS (
         SELECT 1 FROM experience.chat_sessions ts WHERE ts.id = h.session_id AND ts.creator_test
+        UNION ALL SELECT 1 FROM experience.continuation_seed_sessions seed WHERE seed.session_id = h.session_id
       )
     ),
     effective_turns AS (

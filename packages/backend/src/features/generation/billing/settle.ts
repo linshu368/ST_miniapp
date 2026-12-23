@@ -27,6 +27,7 @@ import { checkInviteChatRoundsReward, inviteRewardLogger } from '../../growth/in
 import {
   ConversationHistoryRepository,
   type LlmBillingSnapshot,
+  type ContinuationShareRewardSnapshot,
   type CreatorRewardSnapshot,
 } from '../../../infrastructure/repositories/ConversationHistoryRepository.js';
 import type { LlmModelProvider } from '@miniapp/shared';
@@ -76,6 +77,7 @@ export interface GenerationSettlementEntry {
   model_tier?: string | null;
   vip_discount_config_version?: number | null;
   creator_reward?: CreatorRewardSnapshot;
+  continuation_share_reward?: ContinuationShareRewardSnapshot;
   user_input: string;
   assistant_reply: string | null;
   history: unknown[];
@@ -370,5 +372,8 @@ function billingSnapshotFromEntry(entry: GenerationSettlementEntry): LlmBillingS
     model_tier: entry.model_tier,
     vip_discount_config_version: entry.vip_discount_config_version,
     ...(entry.creator_reward ? { creator_reward: entry.creator_reward } : {}),
+    ...(entry.continuation_share_reward
+      ? { continuation_share_reward: entry.continuation_share_reward }
+      : {}),
   };
 }

@@ -21,6 +21,8 @@ import {
 } from '@miniapp/shared';
 import { BIO_LINK_SCENARIOS } from './bio-link.js';
 import { VIP_RENEWAL_SCENARIOS } from './vip-renewal.js';
+import { CONTINUATION_SCENARIOS } from './continuations.js';
+import { CHAT_IMAGE_SCENARIOS } from './chat-image.js';
 import { CREATOR_TEST_IDS, CREATOR_TEST_SCENARIOS } from './creator-test-chat.js';
 import { FREE_ZONE_SCENARIOS } from './free-zone.js';
 import { MEMORY_PANEL_SCENARIOS } from './memory-panel.js';
@@ -278,6 +280,7 @@ export const scenarios = {
   },
   ...BIO_LINK_SCENARIOS,
   ...VIP_RENEWAL_SCENARIOS,
+  ...CONTINUATION_SCENARIOS,
   'community-joined': {
     label: '社群奖励已领取',
     description: '官方社群入口隐藏',
@@ -379,6 +382,22 @@ export const scenarios = {
   'chat-branch-error': {
     label: '分支失败恢复',
     description: '创建已完成但响应丢失，同请求重试不重复创建',
+    path: `/chat/${IDS.character}?session=${IDS.session}&from=discover`,
+  },
+  'chat-image': {
+    ...CHAT_IMAGE_SCENARIOS['chat-image'],
+    path: `/chat/${IDS.character}?session=${IDS.session}&from=discover`,
+  },
+  'chat-image-retry': {
+    ...CHAT_IMAGE_SCENARIOS['chat-image-retry'],
+    path: `/chat/${IDS.character}?session=${IDS.session}&from=discover`,
+  },
+  'chat-image-refused': {
+    ...CHAT_IMAGE_SCENARIOS['chat-image-refused'],
+    path: `/chat/${IDS.character}?session=${IDS.session}&from=discover`,
+  },
+  'chat-image-low': {
+    ...CHAT_IMAGE_SCENARIOS['chat-image-low'],
     path: `/chat/${IDS.character}?session=${IDS.session}&from=discover`,
   },
   'chat-like-error': {

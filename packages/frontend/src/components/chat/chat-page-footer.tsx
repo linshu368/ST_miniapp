@@ -2,9 +2,10 @@
 
 import dynamic from 'next/dynamic';
 import { memo, useCallback, useMemo, type ReactNode } from 'react';
-import type { ChatMessage } from '@miniapp/shared';
+import type { ChatMessage, MediaBillingPreview, ReplyImageState } from '@miniapp/shared';
 import type { ChatPageModel } from '@/hooks/use-chat-page';
 import { customVoicePath } from '@/lib/chat-entry';
+import { ChatDrawButton, ChatReplyImageSlot } from './chat-message-image';
 import { ChatMessageLikeButton } from './chat-message-like-button';
 import {
   canBranchFromMessage,
@@ -39,7 +40,7 @@ export function useChatMessageRenderFooter(
   pure: boolean,
   onRegenerate: () => void
 ) {
-  const { entry: e, branch, voice, likes } = m;
+  const { entry: e, branch, voice, image, likes } = m;
 
   return useCallback(
     (
@@ -50,9 +51,16 @@ export function useChatMessageRenderFooter(
     ) => {
       const showRegenerate = Boolean(regenerate?.show);
       const regenerateDisabled = Boolean(regenerate?.disabled);
+      const imageProps = {
+        imageState: image.byMessage.get(message.id),
+        imageNextBilling: image.billing,
+        onViewImage: image.view,
+        onReloadImage: image.reload,
+      };
       if (pure) {
         return (
           <ChatPagePureFooter
+            {...imageProps}
             message={message}
             showRegenerate={showRegenerate}
             regenerateDisabled={regenerateDisabled}
@@ -62,6 +70,10 @@ export function useChatMessageRenderFooter(
       }
       return (
         <ChatPageFooter
+          {...imageProps}
+          canDraw={image.canDraw}
+          drawSubmitting={image.submitting.has(message.id)}
+          onDraw={image.draw}
           message={message}
           tools={tools}
           editAction={editAction}
@@ -101,6 +113,13 @@ export function useChatMessageRenderFooter(
       voice.config,
       voice.submittingMessageId,
       voice.generate,
+      image.byMessage,
+      image.billing,
+      image.view,
+      image.reload,
+      image.canDraw,
+      image.submitting,
+      image.draw,
       likes.likeFeedback,
       likes.handleLikeConfirmed,
       likes.handleLikeFeedback,
@@ -109,28 +128,49 @@ export function useChatMessageRenderFooter(
   );
 }
 
-/** 纯净模式下回复底部只在最后一条留「换一个」；返回 null 时气泡不会回落到编辑菜单。 */
+type ImageSlotProps = {
+  imageState: ReplyImageState | undefined;
+  imageNextBilling: MediaBillingPreview | undefined;
+  onViewImage: (messageId: string) => void;
+  onReloadImage: (url: string) => void;
+};
+
+/** 纯净模式下回复底部只留画好的图，最后一条再留「换一个」；返回 null 时气泡不会回落到编辑菜单。 */
 const ChatPagePureFooter = memo(function ChatPagePureFooter({
   message,
   showRegenerate,
   regenerateDisabled,
   onRegenerate,
-}: {
+  imageState,
+  onViewImage,
+  onReloadImage,
+}: ImageSlotProps & {
   message: ChatMessage;
   showRegenerate: boolean;
   regenerateDisabled: boolean;
   onRegenerate: () => void;
 }) {
-  if (!showRegenerate) return null;
+  if (!showRegenerate && !imageState?.image) return null;
   return (
-    <div className="-mr-2 flex justify-end">
-      <ChatRegenerateButton
-        onRegenerate={onRegenerate}
-        pending={false}
-        disabled={regenerateDisabled}
-        label={getChatReplyPresentation(message) === 'complete' ? '换一个回复' : '重新生成'}
+    <>
+      {showRegenerate ? (
+        <div className="-mr-2 flex justify-end">
+          <ChatRegenerateButton
+            onRegenerate={onRegenerate}
+            pending={false}
+            disabled={regenerateDisabled}
+            label={getChatReplyPresentation(message) === 'complete' ? '换一个回复' : '重新生成'}
+          />
+        </div>
+      ) : null}
+      <ChatReplyImageSlot
+        messageId={message.id}
+        state={imageState}
+        imageOnly
+        onView={onViewImage}
+        onReload={onReloadImage}
       />
-    </div>
+    </>
   );
 });
 
@@ -203,6 +243,23 @@ function useVoiceFooterProps({
   );
 }
 
+function FooterNotices({ like, branchError }: { like?: string; branchError?: string }) {
+  return (
+    <>
+      {like ? (
+        <p role="status" className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+          {like}
+        </p>
+      ) : null}
+      {branchError ? (
+        <p role="alert" className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+          {branchError}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
 const ChatPageFooter = memo(function ChatPageFooter({
   message,
   tools,
@@ -223,7 +280,17 @@ const ChatPageFooter = memo(function ChatPageFooter({
   onLikeConfirmed,
   onLikeFeedback,
   branchErrorText,
-}: {
+  imageState,
+  imageNextBilling,
+  canDraw,
+  drawSubmitting,
+  onDraw,
+  onViewImage,
+  onReloadImage,
+}: ImageSlotProps & {
+  canDraw: boolean;
+  drawSubmitting: boolean;
+  onDraw: (messageId: string) => void;
   message: ChatMessage;
   tools: ReactNode;
   editAction: ReactNode;
@@ -276,7 +343,19 @@ const ChatPageFooter = memo(function ChatPageFooter({
             />
           ) : null
         }
-        toolsAction={tools}
+        toolsAction={
+          <>
+            {showVoice && canDraw ? (
+              <ChatDrawButton
+                messageId={message.id}
+                state={imageState}
+                submitting={drawSubmitting}
+                onDraw={onDraw}
+              />
+            ) : null}
+            {tools}
+          </>
+        }
         editAction={editAction}
         voice={voiceProps}
         regenerate={
@@ -290,16 +369,14 @@ const ChatPageFooter = memo(function ChatPageFooter({
           ) : null
         }
       />
-      {likeFeedbackText ? (
-        <p role="status" className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-          {likeFeedbackText}
-        </p>
-      ) : null}
-      {branchErrorText ? (
-        <p role="alert" className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-          {branchErrorText}
-        </p>
-      ) : null}
+      <ChatReplyImageSlot
+        messageId={message.id}
+        state={imageState}
+        nextBilling={imageNextBilling}
+        onView={onViewImage}
+        onReload={onReloadImage}
+      />
+      <FooterNotices like={likeFeedbackText} branchError={branchErrorText} />
     </div>
   );
 });

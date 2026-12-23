@@ -1,6 +1,6 @@
 import { existsSync, renameSync, writeFileSync } from 'node:fs';
 import {
-  AdminStatusBarApiError,
+  AdminHttpError,
   fetchCharacterStatusBar,
   fetchTopFavoritedCards,
   generateCharacterStatusBar,
@@ -83,7 +83,7 @@ async function generateOnce(
     return await run();
   } catch (error) {
     const retryable =
-      error instanceof AdminStatusBarApiError &&
+      error instanceof AdminHttpError &&
       (error.status === 503 || error.status === 429 || error.code === 'TIMEOUT');
     if (!retryable) throw error;
     await new Promise((resolve) => setTimeout(resolve, 5_000));

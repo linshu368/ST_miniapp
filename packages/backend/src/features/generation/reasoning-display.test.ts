@@ -26,13 +26,23 @@ describe('reasoning display', () => {
     expect(shouldRevealReasoning(false, model({ provider: 'surplus', freeZone }))).toBe(true);
   });
 
-  it('always reveals for openrouter gemini-4-hydrogen, but not for argon or other providers', () => {
+  it('always reveals for gemini-4-hydrogen on openrouter and surplus, but not for argon', () => {
     const hydrogen = { providerModelId: 'google/gemini-4-hydrogen' };
     expect(shouldRevealReasoning(false, model(hydrogen))).toBe(true);
     expect(shouldRevealReasoning(false, model({ providerModelId: 'google/gemini-4-argon' }))).toBe(
       false
     );
+    // Surplus 的模型 id 不带 google/ 前缀；带前缀的写法不是 Surplus 的 id
     expect(shouldRevealReasoning(false, model({ ...hydrogen, provider: 'surplus' }))).toBe(false);
+    expect(
+      shouldRevealReasoning(
+        false,
+        model({ provider: 'surplus', providerModelId: 'gemini-4-hydrogen' })
+      )
+    ).toBe(true);
+    expect(
+      shouldRevealReasoning(false, model({ provider: 'surplus', providerModelId: 'gemini-helium' }))
+    ).toBe(false);
   });
 
   it('defaults to the thinking switch when no explicit reveal is set', () => {

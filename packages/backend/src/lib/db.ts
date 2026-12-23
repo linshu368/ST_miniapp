@@ -59,6 +59,8 @@ export interface DbFunctionError {
   code: string | null;
   message: string;
   details?: string;
+  /** 数据库函数用 HINT 区分同一 SQLSTATE 下的不同业务原因（如续章的 turns_not_enough / cover_required） */
+  hint?: string;
   cause: unknown;
 }
 
@@ -102,6 +104,7 @@ export function toDbFunctionError(cause: unknown): DbFunctionError {
   const source = cause as { code?: unknown; meta?: { code?: unknown; message?: unknown } } | null;
   if (source?.code === 'P2010' && typeof source.meta?.code === 'string') {
     const text = typeof source.meta.message === 'string' ? source.meta.message : '';
+    const hint = /\nHINT: ([\s\S]*)$/.exec(text)?.[1];
     const [head = '', detail] = text
       .replace(/^ERROR:\s*/, '')
       .replace(/\nHINT: [\s\S]*$/, '')
@@ -110,6 +113,7 @@ export function toDbFunctionError(cause: unknown): DbFunctionError {
       code: source.meta.code,
       message: head,
       ...(detail === undefined ? {} : { details: detail }),
+      ...(hint === undefined ? {} : { hint }),
       cause,
     };
   }

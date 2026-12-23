@@ -26,6 +26,7 @@ const GENERATION_ROUTES = new Set([
   'POST /api/v1/conversations/:sessionId/messages/:messageId/image',
   'POST /api/v1/conversations/:sessionId/messages/:messageId/image-description',
   'POST /api/v1/conversations/:sessionId/messages/:messageId/voice',
+  'POST /api/v1/conversations/:sessionId/messages/:messageId/reply-images',
   'POST /api/image-plaza/conversations/:conversationId/attempts',
 ]);
 

@@ -20,6 +20,7 @@ import { useChatHistory } from './use-chat-history';
 import { useConversationBranch } from './use-conversation-branch';
 import { useConversationTurn } from './use-conversation-turn';
 import { useChatPreferenceGuard } from './use-chat-preference-guard';
+import { useChatImage } from './use-chat-image';
 import { useChatVoice } from './use-chat-voice';
 import { useModelThinking } from './use-model-thinking';
 import { useThinkingNotice } from './use-thinking-notice';
@@ -106,6 +107,24 @@ function useChatReturnWarmup(href: string, ready: boolean): void {
   }, [href, ready, router]);
 }
 
+/** 角色回复下面的两样附加内容：语音和画图。都在后台生成，不影响继续聊天。 */
+function useReplyMedia(
+  entry: ReturnType<typeof useChatEntry>,
+  guest: boolean,
+  onError: (message: string) => void
+) {
+  const { activeSessionId, backgroundReady, session } = entry;
+  const voice = useChatVoice(activeSessionId, backgroundReady, session.returnTo, onError);
+  const image = useChatImage({
+    sessionId: activeSessionId,
+    ready: backgroundReady,
+    guest,
+    returnTo: session.returnTo,
+    onError,
+  });
+  return { voice, image };
+}
+
 export function useChatPage(characterId: string) {
   const entry = useChatEntry(characterId);
   const { session, activeSessionId, preferences } = entry;
@@ -171,12 +190,7 @@ export function useChatPage(characterId: string) {
     generating: turn.generating,
     send: (content) => void guard.runTurn({ mode: 'send', content }),
   });
-  const voice = useChatVoice(
-    activeSessionId,
-    entry.backgroundReady,
-    session.returnTo,
-    turn.setStreamError
-  );
+  const { voice, image } = useReplyMedia(entry, guestChat, turn.setStreamError);
   const likes = useChatLikes(activeSessionId, history.setEarlier);
   const choices = useChatChoices({
     sessionId: activeSessionId,
@@ -211,6 +225,7 @@ export function useChatPage(characterId: string) {
     turn,
     guard,
     voice,
+    image,
     likes,
     choices,
     versionStates,

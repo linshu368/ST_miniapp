@@ -28,6 +28,9 @@ import {
 } from '../features/conversations/index.js';
 import { enrichSessionsWithCharacterSummary } from '../features/conversations/session-character-summary.js';
 import { toChatSession } from '../infrastructure/repositories/ChatSessionRepository.js';
+import { readShareView } from '../features/continuations/http.js';
+import { isContinuationCard } from '../features/continuations/queries.js';
+import { isGuestUser } from '../features/product-auth/types.js';
 import { requestLogger } from '../lib/logger.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { requireProductAuth } from '../middleware/product-auth.js';
@@ -61,6 +64,9 @@ export function registerConversationCreate(
 
       const log = requestLogger(request.log, 'conversations');
       bindBusinessContext({ character_id: characterId });
+      // 接手续章要先注册：游客只能看详情（只在游客时多查一次，账号用户不多一轮往返）。
+      if (isGuestUser(request.user) && (await isContinuationCard(characterId)))
+        return reply.status(403).send(fail('ACCOUNT_REQUIRED', '注册后就能接着玩'));
       const dbUser = await getOrCreateDbUser(request.user);
       try {
         const [created, displayName] = await Promise.all([
@@ -68,19 +74,31 @@ export function registerConversationCreate(
           settings.getStoryName(dbUser.id),
         ]);
         bindBusinessContext({ session_id: created.session.id });
+        // 续章上新开对话 = 重新接手：消息是公开的那几轮，按会话读出来（和打开会话看到的一致）。
+        // 分享条件一起带上：前端拿这份当会话缓存，不带的话分享图标要等第一轮发完才冒出来。
+        const [messages, share] = await Promise.all([
+          created.session.continuation_fork
+            ? history
+                .listMessages(created.session.id, '', { userId: dbUser.id })
+                .then((page) => page.messages)
+            : created.messages,
+          readShareView(request, dbUser.id, created.session.id),
+        ]);
         log.biz.info(
           {
             event: 'conversation.session.created',
             userId: dbUser.id,
             sessionId: created.session.id,
             characterId,
+            mode: created.session.continuation_fork ? 'continuation_fork' : 'new',
           },
           '用户新建会话'
         );
         return reply.send(
           ok<CreateConversationData>({
             session: applyUserPlaceholderToSession(toChatSession(created.session), displayName),
-            messages: applyUserPlaceholderToMessages(created.messages, displayName),
+            messages: applyUserPlaceholderToMessages(messages, displayName),
+            ...(share ? { continuation_share: share } : {}),
           })
         );
       } catch (error) {
