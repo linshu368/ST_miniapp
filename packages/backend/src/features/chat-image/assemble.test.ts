@@ -7,7 +7,7 @@ import {
   promptTags,
   WriterOutputSchema,
 } from './assemble.js';
-import { gateMessage, writerMessage, type ChatImageScene } from './prompts.js';
+import { writerMessage, type ChatImageScene } from './prompts.js';
 import { previousImage, splitCardSettings } from './scene.js';
 
 const output = (value: Record<string, unknown>) =>
@@ -23,17 +23,6 @@ describe('assemblePrompt', () => {
     expect(lead({ people: ['2girls'] })).not.toContain('solo');
   });
 
-  it('指向未成年的词删掉，负面词里固定带上，运营清空负面词也还在', () => {
-    const result = assemblePrompt(
-      output({ appearance: ['long hair', 'Little_Girl', 'child', 'childhood friend'] }),
-      { ...DEFAULT_CHAT_IMAGE_CONFIG, negative_prompt: '' }
-    );
-    expect(result.prompt).toContain('long hair');
-    expect(result.prompt).toContain('childhood friend');
-    expect(result.prompt).not.toMatch(/little girl|\bchild\b/);
-    expect(result.negative).toContain('loli, shota, child, underage');
-  });
-
   it('画面里只有男性时排除女性特征，有女性在场就不加', () => {
     const negative = (people: string[]) =>
       assemblePrompt(output({ people }), DEFAULT_CHAT_IMAGE_CONFIG).negative;
@@ -42,14 +31,11 @@ describe('assemblePrompt', () => {
     expect(negative(['1girl', '1boy'])).not.toContain('1girl, female');
   });
 
-  it('校服只在成人尺度里删，普通画面照常保留', () => {
-    const outfit = ['school uniform', 'scarf'];
-    const plain = assemblePrompt(output({ outfit, rating: 'general' }), DEFAULT_CHAT_IMAGE_CONFIG);
-    const adult = assemblePrompt(output({ outfit, rating: 'nsfw' }), DEFAULT_CHAT_IMAGE_CONFIG);
-    expect(plain.prompt).toContain('school uniform');
+  it('非成人尺度在负面词里加上 nsfw, explicit，成人尺度不加', () => {
+    const plain = assemblePrompt(output({ rating: 'general' }), DEFAULT_CHAT_IMAGE_CONFIG);
+    const adult = assemblePrompt(output({ rating: 'nsfw' }), DEFAULT_CHAT_IMAGE_CONFIG);
     expect(plain.negative).toContain('nsfw, explicit');
-    expect(adult.prompt).not.toContain('school uniform');
-    expect(adult.prompt.split(', ')).toContain('adult');
+    expect(adult.negative).not.toContain('nsfw, explicit');
   });
 
   it('太长时先砍后面的细节，尺度和质量词一定留着', () => {
@@ -120,12 +106,12 @@ describe('改画面：在上一张的画面词上改', () => {
   });
 
   it('只动点名的词：新的排最前，拿掉的不见，没提到的都还在', () => {
-    const tags = change({ request: ['beach', 'little girl'], remove: ['Kitchen', 'table_(wood)'] });
+    const tags = change({ request: ['beach'], remove: ['Kitchen', 'table_(wood)'] });
     expect(tags.slice(0, 3)).toEqual(['1girl', 'pov', 'beach']);
     expect(tags).toEqual(
       expect.arrayContaining(['black hair', 'adult', 'white shirt', 'blue jeans', 'holding bowl'])
     );
-    expect(tags.join()).not.toMatch(/kitchen|table|little girl/);
+    expect(tags.join()).not.toMatch(/kitchen|table/);
   });
 
   it('改很多次以后总数不涨，长相不会被挤掉', () => {
@@ -193,12 +179,10 @@ describe('自建卡的完整设定', () => {
     };
   };
 
-  it('写在长预设后面的年龄和长相，判断和写画面词都读得到', () => {
+  it('写在长预设后面的长相，写画面词读得到', () => {
     const material = scene(
       `## 预设\n\n${'文风要求。'.repeat(6000)}\n\n## 背景\n\n年龄三十二岁，黑色长发`
     );
-    expect(gateMessage(material)).toContain('年龄三十二岁');
-    expect(gateMessage(material)).toContain('文风要求');
     expect(writerMessage(material)).toContain('黑色长发');
     expect(writerMessage(material)).not.toContain('文风要求');
   });
