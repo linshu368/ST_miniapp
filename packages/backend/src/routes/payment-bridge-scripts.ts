@@ -3,21 +3,24 @@
  * 与 payment-bridge-page.ts 分离以控制单文件复杂度，零外部依赖。
  */
 
-function renderBridgeTelemetryHelper(): string {
+/** 中转页与回跳页共用的上报函数；依赖页面脚本里已声明的 data.telemetryUrl / data.telemetryToken。 */
+export function renderBridgeTelemetryHelper(): string {
   return `    var pageStart = Date.now();
     var sentKeys = {};
-    function reportStage(stage, outcome, durationMs, launchMode) {
+    function reportStage(stage, outcome, durationMs, launchMode, timing) {
       if (!data.telemetryUrl || !data.telemetryToken) return;
       var key = stage + ':' + outcome;
       if (sentKeys[key]) return;
       sentKeys[key] = true;
-      var payload = JSON.stringify({
+      var body = {
         t: data.telemetryToken,
         stage: stage,
-        duration_ms: Math.max(0, Math.round(durationMs)),
+        duration_ms: Math.min(1800000, Math.max(0, Math.round(durationMs))),
         outcome: outcome,
         launch_mode: launchMode || 'unknown'
-      });
+      };
+      if (timing) body.timing = timing;
+      var payload = JSON.stringify(body);
       try {
         if (navigator.sendBeacon && navigator.sendBeacon(data.telemetryUrl, payload)) return;
       } catch (e) {}
@@ -32,6 +35,43 @@ function renderBridgeTelemetryHelper(): string {
         }
       } catch (e) {}
     }`;
+}
+
+/**
+ * 页面加载分段（Navigation Timing）。withOpenGap 时读取前端打开外链前附加的 ot（同一设备时钟），
+ * 得到「调用 openLink → 外部浏览器开始导航」的间隔；越界或取不到的字段直接省略，避免整条上报被拒。
+ */
+export function renderLoadTimingHelper(): string {
+  return `    function collectLoadTiming(withOpenGap) {
+      var timing = {};
+      function put(key, value) {
+        if (typeof value === 'number' && isFinite(value) && value >= 0 && value <= 1800000) {
+          timing[key] = Math.round(value);
+        }
+      }
+      try {
+        var perf = window.performance;
+        if (!perf) return timing;
+        var nav = perf.getEntriesByType ? perf.getEntriesByType('navigation')[0] : null;
+        if (nav) {
+          put('dns_ms', nav.domainLookupEnd - nav.domainLookupStart);
+          put('connect_ms', nav.connectEnd - nav.connectStart);
+          if (nav.responseStart > 0) put('ttfb_ms', nav.responseStart - nav.requestStart);
+        }
+        if (typeof perf.now === 'function') put('ready_ms', perf.now());
+        if (withOpenGap) {
+          var match = /[?&]ot=(\\d{10,16})(?:&|$)/.exec(window.location.search);
+          var origin = perf.timeOrigin || (perf.timing && perf.timing.navigationStart) || 0;
+          if (match && origin > 0) put('open_gap_ms', origin - Number(match[1]));
+        }
+      } catch (e) {}
+      return timing;
+    }`;
+}
+
+function renderBridgeLoadReport(launchModeExpr: string): string {
+  return `    var loadTiming = collectLoadTiming(true);
+    reportStage('bridge_load', 'succeeded', loadTiming.ready_ms || 0, ${launchModeExpr}, loadTiming);`;
 }
 
 function renderAlipayFormHelper(): string {
@@ -70,6 +110,22 @@ function renderAlipayFormHelper(): string {
     }`;
 }
 
+function renderAlipayCopyHelper(): string {
+  return `    function copyScanLink() {
+      var text = data.scanUrl || data.wapPayUrl || window.location.href;
+      var status = document.getElementById('status');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () {
+          if (status) status.textContent = '支付链接已复制，请用手机支付宝扫码或打开链接付款。';
+        }, function () {
+          if (status) status.textContent = '复制失败，请长按地址栏手动复制本页链接到手机打开。';
+        });
+        return;
+      }
+      if (status) status.textContent = '请长按地址栏手动复制本页链接到手机打开。';
+    }`;
+}
+
 export function renderAlipayLaunchScript(): string {
   return `(function () {
     var raw = document.getElementById('pay-data');
@@ -87,6 +143,8 @@ export function renderAlipayLaunchScript(): string {
     var launchMode = data.wapPayUrl ? 'wap' : 'form_submit';
     var leftPage = false;
 ${renderBridgeTelemetryHelper()}
+${renderLoadTimingHelper()}
+${renderBridgeLoadReport('launchMode')}
 ${renderAlipayFormHelper()}
 
     function openOfficialWap() {
@@ -100,19 +158,7 @@ ${renderAlipayFormHelper()}
       reportStage('bridge_to_cashier', 'succeeded', Date.now() - pageStart, launchMode);
     }
 
-    function copyScanLink() {
-      var text = data.scanUrl || data.wapPayUrl || window.location.href;
-      var status = document.getElementById('status');
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(function () {
-          if (status) status.textContent = '支付链接已复制，请用手机支付宝扫码或打开链接付款。';
-        }, function () {
-          if (status) status.textContent = '复制失败，请长按地址栏手动复制本页链接到手机打开。';
-        });
-        return;
-      }
-      if (status) status.textContent = '请长按地址栏手动复制本页链接到手机打开。';
-    }
+${renderAlipayCopyHelper()}
 
     if (inWechat) {
       reportStage('bridge_to_cashier', 'blocked', Date.now() - pageStart, launchMode);
@@ -207,6 +253,8 @@ export function renderWechatLaunchScript(): string {
     var qrWrap = document.getElementById('qr-wrap');
     var leftPage = false;
 ${renderBridgeTelemetryHelper()}
+${renderLoadTimingHelper()}
+${renderBridgeLoadReport("'wechat_deeplink'")}
 
     function markCashierLeft() {
       if (leftPage) return;
@@ -276,21 +324,40 @@ ${renderBridgeTelemetryHelper()}
 }
 
 function renderReturnPaidHelpers(): string {
-  return `    function showPaidForManualTap() {
+  return `    var returnMode = data.returnSurface === 'android' ? 'return_android' : data.returnSurface === 'web' ? 'return_web' : 'return_tg';
+    var paidAt = 0;
+    function reportReturnLaunch(outcome) {
+      reportStage('return_launch', outcome, paidAt ? Date.now() - paidAt : 0, returnMode);
+    }
+    // 自动跳回后 3 秒内页面被切走算成功，仍停在前台记 stalled；两者可先后出现（慢成功）。
+    function trackAutoReturn() {
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'hidden') reportReturnLaunch('succeeded');
+      });
+      window.addEventListener('pagehide', function () { reportReturnLaunch('succeeded'); });
+      setTimeout(function () { if (!document.hidden) reportReturnLaunch('stalled'); }, 3000);
+    }
+    function showPaidForManualTap() {
       if (titleEl) titleEl.textContent = '支付成功，已到账';
       if (hintEl) hintEl.textContent = '星尘/会员已确认到账！请点击下方蓝色按钮返回 Telegram。';
       ['open-btn', 'app-btn', 'copy-btn'].forEach(function (id) {
         var el = document.getElementById(id);
         if (el) el.hidden = true;
       });
-      if (returnBtn) { returnBtn.textContent = '点击返回 Telegram'; returnBtn.classList.add('ready'); }
+      if (returnBtn) {
+        returnBtn.textContent = '点击返回 Telegram';
+        returnBtn.classList.add('ready');
+        returnBtn.addEventListener('click', function () { reportReturnLaunch('manual_tap'); });
+      }
       setStatus('如使用第三方 Telegram 客户端，可直接手动切换回 Telegram 查看。');
     }
     function handlePaid() {
       redirected = true;
+      paidAt = Date.now();
       stopPoll();
       // iOS Safari 通过 JS location.replace 跳 https://t.me 不会触发 Universal Link，交由用户手势点击。
       if (isIOS && data.returnSurface === 'telegram') { showPaidForManualTap(); return; }
+      trackAutoReturn();
       setStatus('支付成功，正在返回…');
       if (data.returnSurface === 'android') {
         if (titleEl) titleEl.textContent = '支付成功，已到账';

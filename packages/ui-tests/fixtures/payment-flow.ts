@@ -45,6 +45,8 @@ export function createPaymentFlowFixture() {
   const telemetry: PreviewPaymentTelemetryEntry[] = [];
   const seenTelemetry = new Set<string>();
   let seq = 0;
+  // `recharge-retry` 关闭自动到账，让订单停在 pending，验收"没付成功"的引导与继续支付。
+  let autoComplete = true;
 
   function makeExpiredOrder(): PaymentOrder {
     const createdAt = new Date(Date.now() - 20 * 60 * 1_000).toISOString();
@@ -96,7 +98,8 @@ export function createPaymentFlowFixture() {
   }
 
   return {
-    reset() {
+    reset(options: { autoComplete?: boolean } = {}) {
+      autoComplete = options.autoComplete ?? true;
       orders.clear();
       telemetry.length = 0;
       seenTelemetry.clear();
@@ -178,7 +181,7 @@ export function createPaymentFlowFixture() {
       if (!entry) return null;
       entry.polls += 1;
       // 首次查询展示「正在等待支付」，第二次轮询自动模拟平台确认到账，验证前后端轮询与到账状态联动。
-      if (entry.order.status === 'pending' && entry.polls >= 2) {
+      if (autoComplete && entry.order.status === 'pending' && entry.polls >= 2) {
         const paidAt = new Date().toISOString();
         const vipValidUntil =
           entry.order.product_type === 'vip'

@@ -28,8 +28,8 @@ describe('mobile performance policy', () => {
     expect(android.backgroundRoutePrefetchLimit).toBe(2);
     expect(ios.backgroundRoutePrefetchLimit).toBe(2);
     expect(getMobilePerformancePolicy('unknown').backgroundRoutePrefetchLimit).toBe(2);
-    expect(android.lobbyRequestTimeoutMs).toBe(4_000);
-    expect(getMobilePerformancePolicy('android_x').lobbyRequestTimeoutMs).toBe(4_000);
+    expect(android.lobbyRequestTimeoutMs).toBe(20_000);
+    expect(getMobilePerformancePolicy('android_x').lobbyRequestTimeoutMs).toBe(20_000);
     expect(ios.lobbyRequestTimeoutMs).toBe(20_000);
     expect(getMobilePerformancePolicy('unknown').lobbyRequestTimeoutMs).toBe(20_000);
     expect(android.characters).toMatchObject({

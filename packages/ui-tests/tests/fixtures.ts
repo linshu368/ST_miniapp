@@ -38,7 +38,7 @@ type PreviewState = {
     }[];
   };
 };
-type Preview = {
+export type Preview = {
   scenario: (name: Scenario) => Promise<void>;
   state: () => Promise<PreviewState>;
   screenshot: (name: string, options?: { fullPage?: boolean }) => Promise<void>;

@@ -6,6 +6,11 @@
  * 深链唤起 Telegram；网页版回到配置好的 WEB_ORIGIN 订单页。
  */
 
+import {
+  renderReturnTelemetryScript,
+  type ReturnPageTelemetry,
+} from './payment-return-telemetry-script.js';
+
 const START_PARAM_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
 export function paymentReturnStartParam(orderId: string | null): string {
@@ -50,6 +55,7 @@ export function renderWalletHandoffPage(input: {
   wallet: 'alipay' | 'wechat';
   paid?: boolean;
   telegramUrl?: string;
+  telemetry?: ReturnPageTelemetry;
 }): string {
   const copyTarget = input.telegramUrl || input.externalUrl;
   return renderReturnPage({
@@ -64,6 +70,7 @@ export function renderWalletHandoffPage(input: {
   <button id="close-btn" type="button" class="btn secondary">关闭当前页面</button>
   <p class="sub" id="feedback"></p>`,
     script: walletUtilityScript(input.wallet, input.externalUrl),
+    telemetry: input.telemetry,
   });
 }
 
@@ -75,6 +82,7 @@ export function renderTelegramLaunchPage(targets: {
   webUrl: string;
   appUrl?: string;
   paid?: boolean;
+  telemetry?: ReturnPageTelemetry;
 }): string {
   const launchHref = targets.appUrl || targets.webUrl;
   return renderReturnPage({
@@ -88,6 +96,7 @@ export function renderTelegramLaunchPage(targets: {
     extraButtons: `<button id="copy-btn" type="button" class="btn secondary" data-copy="${escapeHtml(targets.webUrl)}">复制返回链接</button>
   <p class="sub" id="feedback">如提示无法打开（常见于第三方 Telegram 客户端或未安装官方版），直接手动切回 Telegram 即可，星尘已到账无需重复支付。</p>`,
     script: telegramOpenScript(targets.webUrl),
+    telemetry: targets.telemetry,
   });
 }
 
@@ -123,6 +132,7 @@ export function renderAndroidReturnPage(targets: {
   deepLink: string;
   intentUrl: string;
   paid?: boolean;
+  telemetry?: ReturnPageTelemetry;
 }): string {
   return renderReturnPage({
     badge: targets.paid ? '✓ 支付成功' : undefined,
@@ -134,6 +144,7 @@ export function renderAndroidReturnPage(targets: {
     primaryHref: '',
     extraButtons: `<a id="android-open" class="btn primary" href="${escapeHtml(targets.deepLink)}" data-intent="${escapeHtml(targets.intentUrl)}">返回秘境 App</a>`,
     script: androidOpenScript(),
+    telemetry: targets.telemetry,
   });
 }
 
@@ -142,6 +153,7 @@ export function renderAndroidWalletHandoffPage(input: {
   externalUrl: string;
   wallet: 'alipay' | 'wechat';
   paid: boolean;
+  telemetry?: ReturnPageTelemetry;
 }): string {
   return renderReturnPage({
     badge: input.paid ? '✓ 支付成功' : undefined,
@@ -156,6 +168,7 @@ export function renderAndroidWalletHandoffPage(input: {
   <button id="close-btn" type="button" class="btn secondary">关闭当前页面</button>
   <p class="sub" id="feedback"></p>`,
     script: walletUtilityScript(input.wallet, input.externalUrl),
+    telemetry: input.telemetry,
   });
 }
 
@@ -164,6 +177,7 @@ export function renderWebWalletReturnPage(input: {
   targetUrl: string;
   wallet: 'alipay' | 'wechat';
   paid: boolean;
+  telemetry?: ReturnPageTelemetry;
 }): string {
   return renderReturnPage({
     badge: input.paid ? '✓ 支付成功' : undefined,
@@ -176,6 +190,7 @@ export function renderWebWalletReturnPage(input: {
     extraButtons: `<button id="copy-btn" type="button" class="btn secondary" data-copy="${escapeHtml(input.targetUrl)}">复制订单页链接</button>
   <p class="sub" id="feedback"></p>`,
     script: walletUtilityScript(input.wallet, input.targetUrl),
+    telemetry: input.telemetry,
   });
 }
 
@@ -197,6 +212,7 @@ function renderReturnPage(input: {
   primaryHref: string;
   extraButtons?: string;
   script: string;
+  telemetry?: ReturnPageTelemetry;
 }): string {
   const badge = input.badge ? `<p class="badge">${escapeHtml(input.badge)}</p>` : '';
   const link = input.primaryHref
@@ -231,6 +247,7 @@ function renderReturnPage(input: {
 </main>
 <script>
 ${input.script}
+${renderReturnTelemetryScript(input.telemetry)}
 </script>
 </body>
 </html>`;

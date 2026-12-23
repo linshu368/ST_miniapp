@@ -107,4 +107,30 @@ describe('epay contracts and telemetry', () => {
       PaymentClientTelemetryRequestSchema.safeParse({ ...valid, duration_ms: 9_999_999 }).success
     ).toBe(false);
   });
+
+  it('accepts page load timing only with known bounded fields', () => {
+    const load = {
+      t: 'r1_' + 'A'.repeat(60),
+      stage: 'return_load',
+      duration_ms: 320,
+      outcome: 'succeeded',
+      launch_mode: 'return_tg',
+      timing: { dns_ms: 12, connect_ms: 80, ttfb_ms: 140, ready_ms: 320 },
+    };
+    expect(PaymentClientTelemetryRequestSchema.safeParse(load).success).toBe(true);
+    expect(
+      PaymentClientTelemetryRequestSchema.safeParse({
+        ...load,
+        stage: 'bridge_load',
+        timing: { open_gap_ms: 7_400, ready_ms: 900 },
+      }).success
+    ).toBe(true);
+    expect(
+      PaymentClientTelemetryRequestSchema.safeParse({ ...load, timing: { dns_ms: -1 } }).success
+    ).toBe(false);
+    expect(
+      PaymentClientTelemetryRequestSchema.safeParse({ ...load, timing: { user_agent: 'x' } })
+        .success
+    ).toBe(false);
+  });
 });

@@ -4,17 +4,23 @@ import { usePageReady } from '@/lib/perf/page-ready';
 import { Suspense, useCallback, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { AlertCircle, ChevronLeft, ChevronRight } from 'lucide-react';
-import { type PaymentType, type VipPlan } from '@miniapp/shared';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { type VipPlan } from '@miniapp/shared';
 
 import { VipBenefitArt, VipDailyBenefits } from '@/components/vip/vip-benefit-art';
 import { VipMonthlyPlanSection } from '@/components/vip/vip-monthly-plan-section';
 import { useLiveRenewal } from '@/components/vip/renewal-countdown';
 import { Button } from '@/components/ui/button';
-import { AlipayIcon, WeChatPayIcon } from '@/components/icons';
-import { RecommendBadge } from '@/components/payment/recommend-badge';
+import { VipCheckoutFooter } from '@/components/vip/vip-checkout-footer';
+import { ContinuePaymentDialog } from '@/components/payment/continue-payment-dialog';
+import { PaymentSupportHint } from '@/components/payment/payment-support-hint';
 import { TelegramVpnNoticeDialog } from '@/components/payment/telegram-vpn-notice-dialog';
-import { useCheckoutPaymentType } from '@/hooks/use-checkout-payment-type';
+import {
+  parsePreferredPaymentType,
+  useCheckoutPaymentType,
+} from '@/hooks/use-checkout-payment-type';
+import { useIsGuest } from '@/lib/auth/session';
+import { usePaymentRetryGuard } from '@/lib/payment/use-payment-retry-guard';
 import { ApiClientError } from '@/lib/api/client';
 import { formatYuanShort, safePaymentReturnTo } from '@/lib/utils/payment';
 import { useCreatePaymentOrderMutation, usePaymentPlansQuery } from '@/lib/api/payment';
@@ -23,10 +29,8 @@ import type { LiveRenewal } from '@/lib/vip/renewal';
 import { openCreatedPayment } from '@/lib/payment/open-created-payment';
 import { currentClientSurface } from '@/lib/policy/defaults';
 import { useHaptic, useTelegramBackButton } from '@/lib/telegram';
-import { cn } from '@/lib/utils';
 import { feedbackAfterPaint, startAction } from '@/lib/perf/action-tracker';
 import { trackPaymentOrderCreate } from '@/lib/perf/payment-timing';
-import { paymentTypeLabel } from '@/lib/utils/payment';
 import {
   formatDiscountLabel,
   resolveCheckoutSelection,
@@ -82,8 +86,20 @@ function VipPageContent() {
     hasMorePaymentTypes,
     showAllPaymentTypes,
     recommendAlipay,
-  } = useCheckoutPaymentType(paymentChannels);
+  } = useCheckoutPaymentType(
+    paymentChannels,
+    parsePreferredPaymentType(searchParams.get('payment_type'))
+  );
   const paymentAvailable = paymentTypes.includes(paymentType);
+  const isGuest = useIsGuest();
+  const retryGuard = usePaymentRetryGuard({
+    enabled: !isGuest,
+    productType: 'vip',
+    productId: monthlyPlan?.id,
+    paymentType,
+    returnTo,
+  });
+  const { guardPay } = retryGuard;
   const selection = resolveCheckoutSelection({
     selectedKey: monthlyPlan ? selectionKey('vip', monthlyPlan.id) : null,
     creditPlans: [],
@@ -92,7 +108,6 @@ function VipPageContent() {
   const renewal = useActiveRenewal(vipQuery);
   const benefits = vipQuery.data?.benefits;
   const discountLabel = formatDiscountLabel(benefits?.text_discount_rate ?? Number.NaN);
-  const membership = vipQuery.data ? vipMembershipSummary(vipQuery.data) : null;
   const buttonLabel = checkoutButtonLabel({
     pending: createOrder.isPending,
     plans: plansQuery,
@@ -158,17 +173,17 @@ function VipPageContent() {
   const handlePayClick = useCallback(() => {
     if (!selection?.available || !paymentAvailable || plansQuery.isError || createOrder.isPending)
       return;
-    if (currentClientSurface() === 'telegram') {
+    guardPay(() => {
+      if (currentClientSurface() !== 'telegram') return void handleSubmit();
       impact('light');
       setVpnNoticeOpen(true);
-      return;
-    }
-    void handleSubmit();
+    });
   }, [
     selection,
     paymentAvailable,
     plansQuery.isError,
     createOrder.isPending,
+    guardPay,
     impact,
     handleSubmit,
   ]);
@@ -200,32 +215,16 @@ function VipPageContent() {
           renewal={renewal}
           onRetry={() => void plansQuery.refetch()}
         />
-        {vipQuery.isLoading ? (
-          <p className="text-center text-[11px] text-muted-foreground">正在确认会员状态</p>
-        ) : vipQuery.isError || !membership ? (
-          <button
-            type="button"
-            onClick={() => void vipQuery.refetch()}
-            className="min-h-11 w-full text-center text-xs text-primary"
-          >
-            会员信息暂未加载，点击重试
-          </button>
-        ) : vipQuery.data?.active || vipQuery.data?.last_plan_id ? (
-          <p className="text-center text-[11px] text-primary">
-            {membership.title} · {membership.detail}
-          </p>
-        ) : null}
-        <Link
-          href={returnTo.startsWith('/profile/recharge') ? returnTo : '/profile/recharge'}
-          className="flex min-h-11 items-center justify-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
-        >
-          还想补充星尘？前往星尘充值
-          <ChevronRight className="size-3.5" aria-hidden />
-        </Link>
+        <VipMembershipStatus vipQuery={vipQuery} returnTo={returnTo} />
       </div>
 
       <VipCheckoutFooter
         checkoutError={checkoutError}
+        supportHint={
+          retryGuard.supportHintVisible ? (
+            <PaymentSupportHint productType="vip" trigger="checkout" className="mb-1" />
+          ) : null
+        }
         paymentType={paymentType}
         paymentTypes={paymentTypes}
         visiblePaymentTypes={visiblePaymentTypes}
@@ -246,6 +245,7 @@ function VipPageContent() {
         onPayClick={handlePayClick}
       />
 
+      <ContinuePaymentDialog prompt={retryGuard.prompt} />
       <TelegramVpnNoticeDialog
         open={vpnNoticeOpen}
         paymentType={paymentType}
@@ -259,6 +259,42 @@ function VipPageContent() {
         }}
       />
     </main>
+  );
+}
+
+function VipMembershipStatus({
+  vipQuery,
+  returnTo,
+}: {
+  vipQuery: ReturnType<typeof useVipStatusQuery>;
+  returnTo: string;
+}) {
+  const membership = vipQuery.data ? vipMembershipSummary(vipQuery.data) : null;
+  return (
+    <>
+      {vipQuery.isLoading ? (
+        <p className="text-center text-[11px] text-muted-foreground">正在确认会员状态</p>
+      ) : vipQuery.isError || !membership ? (
+        <button
+          type="button"
+          onClick={() => void vipQuery.refetch()}
+          className="min-h-11 w-full text-center text-xs text-primary"
+        >
+          会员信息暂未加载，点击重试
+        </button>
+      ) : vipQuery.data?.active || vipQuery.data?.last_plan_id ? (
+        <p className="text-center text-[11px] text-primary">
+          {membership.title} · {membership.detail}
+        </p>
+      ) : null}
+      <Link
+        href={returnTo.startsWith('/profile/recharge') ? returnTo : '/profile/recharge'}
+        className="flex min-h-11 items-center justify-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+      >
+        还想补充星尘？前往星尘充值
+        <ChevronRight className="size-3.5" aria-hidden />
+      </Link>
+    </>
   );
 }
 
@@ -307,107 +343,5 @@ function checkoutButtonLabel(input: {
         ¥{formatYuanShort(renewal.offer.original_price_cents)}
       </s>
     </>
-  );
-}
-
-function VipCheckoutFooter({
-  checkoutError,
-  paymentType,
-  paymentTypes,
-  visiblePaymentTypes,
-  hasMorePaymentTypes,
-  recommendAlipay,
-  pending,
-  payDisabled,
-  payHighlighted,
-  buttonLabel,
-  onSelectPaymentType,
-  onShowAllPaymentTypes,
-  onPayClick,
-}: {
-  checkoutError: string | null;
-  paymentType: PaymentType;
-  paymentTypes: PaymentType[];
-  visiblePaymentTypes: PaymentType[];
-  hasMorePaymentTypes: boolean;
-  recommendAlipay: boolean;
-  pending: boolean;
-  payDisabled: boolean;
-  payHighlighted: boolean;
-  buttonLabel: ReactNode;
-  onSelectPaymentType: (type: PaymentType) => void;
-  onShowAllPaymentTypes: () => void;
-  onPayClick: () => void;
-}) {
-  return (
-    <div
-      className="shrink-0 border-t border-border bg-background/95 px-4 py-3 backdrop-blur-md"
-      style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 0.75rem)' }}
-    >
-      {checkoutError ? (
-        <p className="mb-2 flex items-start gap-2 text-[12px] text-destructive" role="alert">
-          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-          {checkoutError}
-        </p>
-      ) : null}
-      <div className="space-y-3">
-        <div role="radiogroup" aria-label="支付方式" className="flex flex-wrap gap-2">
-          {visiblePaymentTypes.map((type) => {
-            const active = paymentType === type;
-            const isAlipay = type === 'alipay';
-            const Icon = isAlipay ? AlipayIcon : WeChatPayIcon;
-
-            return (
-              <button
-                key={type}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                disabled={pending}
-                onClick={() => onSelectPaymentType(type)}
-                className={cn(
-                  'relative flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors disabled:opacity-60',
-                  active
-                    ? isAlipay
-                      ? 'border-[#1677FF] bg-[#1677FF]/15 text-[#0b55c4] dark:text-[#1677FF]'
-                      : 'border-[#09B83E] bg-[#09B83E]/15 text-[#05702a] dark:text-[#09B83E]'
-                    : 'border-border bg-card text-muted-foreground hover:bg-secondary'
-                )}
-              >
-                <Icon className="h-4 w-4" aria-hidden />
-                {paymentTypeLabel(type)}
-                {isAlipay && recommendAlipay ? <RecommendBadge /> : null}
-              </button>
-            );
-          })}
-          {hasMorePaymentTypes ? (
-            <button
-              type="button"
-              disabled={pending}
-              onClick={onShowAllPaymentTypes}
-              className="ml-auto flex min-h-11 items-center gap-0.5 px-1 text-[11px] text-muted-foreground disabled:opacity-60"
-            >
-              更多支付方式
-              <ChevronRight className="size-3" aria-hidden />
-            </button>
-          ) : null}
-          {paymentTypes.length === 0 ? (
-            <span className="text-xs text-muted-foreground">暂时用不了，稍后再试</span>
-          ) : null}
-        </div>
-        <Button
-          disabled={payDisabled}
-          onClick={onPayClick}
-          className={cn(
-            'h-12 w-full rounded-full text-sm font-bold',
-            payHighlighted
-              ? 'bg-primary text-primary-foreground'
-              : 'bg-secondary text-muted-foreground'
-          )}
-        >
-          {buttonLabel}
-        </Button>
-      </div>
-    </div>
   );
 }

@@ -124,6 +124,10 @@ export async function openAndroidInAppPayment(
       if (result?.status === 'launched_app' || result?.status === 'returned') {
         return result.status;
       }
+      // 支付弹层盖在 WebView 上，页面 visibility 不变；订单页靠这个事件得知用户从收银台退回来了。
+      if (result?.status === 'closed' && typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('st_android_payment_closed'));
+      }
       return 'closed';
     } catch {
       // 原生桥异常时降级到外部浏览器，避免卡死支付。
