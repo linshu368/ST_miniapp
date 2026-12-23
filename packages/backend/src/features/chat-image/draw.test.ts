@@ -31,7 +31,7 @@ const scene: ChatImageScene = {
 };
 const verdict = (value: unknown) => ({ ok: true, value });
 const written = verdict({ people: ['1boy'], moment: '合上地图', scene: ['forest'] });
-const picture = { ok: true, enhancedPrompt: 'a traveler in a forest', bytes: Buffer.from('x') };
+const picture = { ok: true, bytes: Buffer.from('x') };
 
 beforeEach(() => {
   callDeepSeekJson.mockReset();
@@ -96,13 +96,5 @@ describe('drawWithRetry', () => {
     });
     expect(state.attempts).toBe(2);
     expect(drawImage).toHaveBeenCalledTimes(1);
-  });
-
-  it('改写后的提示词冒出指向未成年的词，这张不用', async () => {
-    callDeepSeekJson.mockResolvedValue(written);
-    drawImage.mockResolvedValue({ ...picture, enhancedPrompt: 'a young boy in a forest' });
-    await expect(drawWithRetry(scene, runtime, progress(), log, 'i')).rejects.toMatchObject({
-      detail: 'enhanced_prompt_blocked',
-    });
   });
 });

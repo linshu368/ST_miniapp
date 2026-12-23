@@ -44,21 +44,19 @@ const MALE_ONLY_NEGATIVE = '1girl, female, breasts, feminine, androgynous, long 
 const MAX_PROMPT_CHARS = 1500;
 
 /**
- * 每一栏最多收几个标签，合计不超过 24。Venice 的改写模型碰到长词串会写到一半就停：
- * 实测 35 个词时镜头词多半丢掉，22 个词时一次没丢。要加某一栏就得从别的栏减。
+ * 每一栏最多收几个标签，合计 35 个（实测排在最末的词也画得出来），再多画面会乱。
  */
 const SLOT_LIMITS = {
   people: 2,
-  appearance: 5,
-  outfit: 4,
-  expression: 3,
-  action: 3,
-  scene: 3,
-  camera: 2,
-  light: 2,
+  appearance: 8,
+  outfit: 6,
+  expression: 4,
+  action: 4,
+  scene: 5,
+  camera: 3,
+  light: 3,
 } as const;
 type Slot = keyof typeof SLOT_LIMITS;
-/** 镜头别挪到前面：紧跟在 pov 后面时，改写模型会把它们整段删掉（实测 8 张丢 6 张）。 */
 const DETAIL_SLOTS: Slot[] = [
   'appearance',
   'outfit',
@@ -137,21 +135,8 @@ export function assemblePrompt(output: WriterOutput, config: ChatImageConfig): A
   };
 }
 
-const plainWords = (value: string) =>
-  ` ${value
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim()} `;
-
-/** 改写后还留着多少我们写的标签（0–1），记进日志，改写模型变差时能看出来。 */
-export function keptTagRatio(prompt: string, enhanced: string): number {
-  const tags = prompt.split(', ').map(plainWords);
-  const text = plainWords(enhanced);
-  return Math.round((tags.filter((tag) => text.includes(tag)).length / tags.length) * 100) / 100;
-}
-
-/** 按整词查，标签和 Venice 改写后的整段提示词共用。改写后冒出指向未成年的词，这张不能用。 */
-export function containsBlockedWord(prompt: string): boolean {
+/** 按整词查，childhood friend 这类词不受影响。 */
+function containsBlockedWord(prompt: string): boolean {
   const text = ` ${prompt.toLowerCase().replace(/[^a-z]+/g, ' ')} `;
   return BLOCK_ALWAYS.some((word) => text.includes(` ${word} `));
 }

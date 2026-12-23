@@ -98,7 +98,6 @@ export const ChatImageConfigSchema = z
         height: SideSchema,
         cfg_scale: z.number().min(1).max(20),
         steps: z.number().int().min(1).max(50),
-        enhance_prompt: z.boolean(),
       })
       .strict(),
     quality_tags: z.array(z.string().trim().min(1).max(60)).max(10),
@@ -119,7 +118,6 @@ export const DEFAULT_CHAT_IMAGE_CONFIG: ChatImageConfig = {
     height: 1280,
     cfg_scale: 6,
     steps: 30,
-    enhance_prompt: true,
   },
   quality_tags: ['masterpiece', 'best quality', 'amazing quality'],
   negative_prompt:

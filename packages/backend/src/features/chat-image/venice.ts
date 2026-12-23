@@ -1,5 +1,6 @@
 /**
  * 一次出图。没用影像广场的 generateImagePlazaImage：那边不带负面词、步数和 CFG，这几样决定会不会画崩。
+ * 不开 enhance_prompt：每次另收 $0.04（出图本身 $0.01），会丢词、改词，还容易把男性画成女生。
  * 单次不重投：请求发出后断了也可能已经计费，要不要再画由上层的两次机会决定。
  */
 import { Buffer } from 'node:buffer';
@@ -20,20 +21,10 @@ export type DrawResult =
       mimeType: PlazaMimeType;
       width: number;
       height: number;
-      enhancedPrompt: string | null;
     }
   | { ok: false; detail: string };
 
 const isTrue = (headers: Headers, name: string) => headers.get(name)?.toLowerCase() === 'true';
-
-function decodeHeader(value: string | null): string | null {
-  if (!value) return null;
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
-  }
-}
 
 export async function drawImage(input: {
   assembled: AssembledPrompt;
@@ -85,7 +76,6 @@ export async function drawImage(input: {
       ok: true,
       bytes,
       ...checked,
-      enhancedPrompt: decodeHeader(response.headers.get('x-venice-enhanced-prompt')),
     };
   } catch (error) {
     return { ok: false, detail: transportDetail('image', error) };

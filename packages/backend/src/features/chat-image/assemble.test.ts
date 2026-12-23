@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CHAT_IMAGE_CONFIG } from '@miniapp/shared';
-import {
-  assemblePrompt,
-  containsBlockedWord,
-  keptTagRatio,
-  WriterOutputSchema,
-} from './assemble.js';
+import { assemblePrompt, WriterOutputSchema } from './assemble.js';
 import { gateMessage, writerMessage, type ChatImageScene } from './prompts.js';
 import { splitCardSettings } from './scene.js';
 
@@ -63,12 +58,7 @@ describe('assemblePrompt', () => {
     expect(prompt.endsWith('sensitive, masterpiece, best quality, amazing quality')).toBe(true);
   });
 
-  it('按整词认：改写后的整段英文也能查出来', () => {
-    expect(containsBlockedWord('A portrait of a young girl, smiling')).toBe(true);
-    expect(containsBlockedWord('a kidnapped knight in childlike wonder')).toBe(false);
-  });
-
-  it('标签总数压在改写模型吃得下的范围内，每一栏都还在', () => {
+  it('标签总数有上限，每一栏都还在', () => {
     const many = (name: string) => Array.from({ length: 12 }, (_, i) => `${name}${i}`);
     const slots = ['appearance', 'outfit', 'expression', 'action', 'scene', 'camera', 'light'];
     const { prompt } = assemblePrompt(
@@ -76,14 +66,8 @@ describe('assemblePrompt', () => {
       DEFAULT_CHAT_IMAGE_CONFIG
     );
     const details = prompt.split(', ').slice(0, -4);
-    expect(details.length).toBeLessThanOrEqual(24);
+    expect(details.length).toBeLessThanOrEqual(35);
     for (const slot of slots) expect(details).toContain(`${slot}0`);
-  });
-
-  it('改写后留下多少标签：下划线写法算留下，丢掉的不算', () => {
-    expect(keptTagRatio('close-up, black hair, window, rain', 'close_up, black_hair_low')).toBe(
-      0.5
-    );
   });
 });
 
