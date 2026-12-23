@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CREATOR_STATUS_BAR_PROMPT_KEY,
   DEFAULT_CREATOR_STATUS_BAR_PROMPT,
@@ -16,7 +16,6 @@ vi.mock('../../../platform/runtime-config.js', () => ({
 
 import { forwardToUpstream } from '../upstream.js';
 import { fetchRuntimeConfigEntryStrict } from '../../../platform/runtime-config.js';
-import { config } from '../../../platform/config.js';
 import { safeLogRecord } from '../../../platform/observability/safe-log.js';
 import { describeCreatorStatusBarItem, generateCreatorStatusBar } from './creator-status-bar.js';
 import {
@@ -72,15 +71,11 @@ const upstreamError = (status: number) => new Response('busy', { status });
 
 const draft = { ...emptyCharacterDraft(), name: '测试角色', description: '一个普通的旅人。' };
 
-const originalDraftApiKey = config.deepseek.apiKey;
 beforeEach(() => {
   forward.mockReset();
   readPromptConfig.mockReset();
   readPromptConfig.mockResolvedValue(null);
-  // Only the OpenRouter transport is mocked here; local .env must not select a real provider.
-  Object.assign(config.deepseek, { apiKey: '' });
 });
-afterEach(() => Object.assign(config.deepseek, { apiKey: originalDraftApiKey }));
 
 describe('generateCreatorStatusBar 重试', () => {
   it.each([
@@ -219,13 +214,7 @@ describe('generateCreatorStatusBar 取舍说明', () => {
 });
 
 describe('routeForAttempt 模型路由', () => {
-  const saved = config.deepseek.apiKey;
-  // 配置在类型上只读，测试里临时改一下密钥
-  const setKey = (apiKey: string) => Object.assign(config.deepseek, { apiKey });
-  afterEach(() => setKey(saved));
-
   it('建卡页：第一次首发、第二次兜底，和开场白 / 背景同一对模型，关思考', async () => {
-    setKey('test-deepseek-key');
     const primary = { channel: 'openrouter', model: 'x-ai/grok-4.20', thinkingOff: true };
     expect(routeForAttempt(0)).toEqual(primary);
     expect(routeForAttempt(1)).toEqual({
@@ -244,14 +233,13 @@ describe('routeForAttempt 模型路由', () => {
     });
   });
 
-  it('玩家工具箱保持原模型：配了 DeepSeek 前两次 v4 pro，没配全走兜底', async () => {
-    const fallback = { channel: 'openrouter', model: STATUS_BAR_AI_FALLBACK_MODEL };
-    setKey('test-deepseek-key');
-    const primary = { channel: 'deepseek', model: STATUS_BAR_AI_MODEL };
-    expect([0, 1].map((attempt) => routeForAttempt(attempt, 'player'))).toEqual([primary, primary]);
-    expect(routeForAttempt(maxAttempts({ audience: 'player' }) - 1, 'player')).toEqual(fallback);
-    setKey('');
-    expect(routeForAttempt(0, 'player')).toEqual(fallback);
+  it('玩家工具箱：前两次 v4 pro 关思考，最后一次换兜底，都走 OpenRouter', async () => {
+    const primary = { channel: 'openrouter', model: STATUS_BAR_AI_MODEL, thinkingOff: true };
+    expect([0, 1, 2].map((attempt) => routeForAttempt(attempt, 'player'))).toEqual([
+      primary,
+      primary,
+      { channel: 'openrouter', model: STATUS_BAR_AI_FALLBACK_MODEL },
+    ]);
 
     forward.mockImplementation(async () => modelReply(JSON.stringify(VALID)));
     await generateCreatorStatusBar(draft, undefined, { audience: 'player' });
@@ -262,9 +250,10 @@ describe('routeForAttempt 模型路由', () => {
       audience: 'player',
     });
     for (const [call] of forward.mock.calls) {
-      const body = JSON.parse(String(call.body)) as Record<string, unknown>;
-      expect(body.model).toBe(STATUS_BAR_AI_FALLBACK_MODEL);
-      expect(body).not.toHaveProperty('reasoning');
+      expect(JSON.parse(String(call.body))).toMatchObject({
+        model: STATUS_BAR_AI_MODEL,
+        reasoning: { enabled: false, exclude: true },
+      });
     }
   });
 
