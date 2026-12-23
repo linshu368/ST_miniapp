@@ -42,6 +42,7 @@ export * from './api/bio-link';
 export * from './api/community';
 export * from './api/growth-prompts';
 export * from './api/age-gate';
+export * from './api/year-review';
 export * from './api/models';
 export * from './api/free-zone.js';
 export * from './api/free-zone-admin.js';

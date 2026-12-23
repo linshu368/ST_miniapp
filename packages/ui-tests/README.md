@@ -18,6 +18,8 @@ Web/H5 复用本目录的场景与真实业务页面：`pnpm preview:ui:web` 启
 
 对话页画图复用 `pnpm test:ui --grep '@chat-image'`（`fixtures/chat-image.ts`）：`chat-image` 点图标后 3 秒出图，覆盖边画边发消息、图加在回复下面、正在读的字不被顶走、看大图与一句话重画；`chat-image-retry` 第一次没画出来、再点成功；`chat-image-refused` 判为不能画后按钮收起；`chat-image-low` 余额不足跳充值。真实判断、出图、扣费与免费次数看 `scripts/test-chat-reply-images-migration.sh` 和 TEST 实测。
 
+年终回顾复用 `pnpm test:ui --grep '@year-review'`（`fixtures/year-review.ts`，素材是每段 1 秒的纯色占位）：`year-review` 到齐后全屏浮现一次、点到收尾、关掉后只在「我的」页留入口、返回键与断网重试；`year-review-preload` 只下载不出现。看真画面用 `ST_UI_YEAR_REVIEW_DIR=<打包输出目录> pnpm preview:ui`。声音、真机流畅度与真实数字不在模拟范围。
+
 昼夜复用 `pnpm test:ui --grep '@theme'`：「我的」页头图标一点即切、重开仍在、冷启动最早几帧不闪黑、进出剧场始终深色、存储不可用仍能切；覆盖 390/320px。Telegram 顶栏与底栏颜色需真机核对。
 
 聊天外观复用 `pnpm test:ui --grep '@chat-look'`：工具箱「界面设置」里的背景、采光、适用范围与字号即时生效，重开仍在，坏图只提示一句；覆盖 390/320px。真实相册（HEIC、超大图）、Telegram 键盘与跨域封面取样需真机核对。
