@@ -11,7 +11,7 @@ export function imageNote(state: ReplyImageState | undefined): string | null {
   if (state.error_code === 'chat_image_refused')
     return state.image ? '这样改画不了，换一句试试' : '这条回复画不了';
   if (state.error_code === 'chat_image_insufficient_balance') return '星尘不够，这张没画出来';
-  return '没画出来，没有扣星尘，可以再点一次';
+  return '没画出来，这张不算，再点一次';
 }
 
 export function ChatDrawButton({

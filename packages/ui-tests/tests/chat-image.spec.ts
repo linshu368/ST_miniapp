@@ -130,10 +130,13 @@ test('@chat @chat-image @layout 翻回任意一张接着改，关掉时停在哪
   const viewer = page.getByRole('dialog', { name: '看大图' });
   const thumb = (n: number) => viewer.getByRole('button', { name: `第 ${n} 张`, exact: true });
   const redraw = viewer.getByRole('button', { name: '重画', exact: true });
-  // 记下大图换过哪些：画好后只切一次，不能新旧来回闪
+  // 记下大图换过哪些、价格那行写过什么：画好后只切一次，价格也不能闪
   const seen = await viewer.evaluateHandle((node) => {
     const list: string[] = [];
+    const notes: string[] = [];
     const record = () => {
+      const note = node.querySelector('form p')?.textContent ?? '';
+      if (note !== notes.at(-1)) notes.push(note);
       const src = node.querySelector('img[alt="这一幕的画面"]')?.getAttribute('src') ?? '';
       if (src !== list.at(-1)) list.push(src);
     };
@@ -141,15 +144,18 @@ test('@chat @chat-image @layout 翻回任意一张接着改，关掉时停在哪
     new MutationObserver(record).observe(node, {
       subtree: true,
       childList: true,
+      characterData: true,
       attributes: true,
       attributeFilter: ['src', 'alt'],
     });
-    return list;
+    return { list, notes };
   });
   await redraw.click();
   await expect(bigPicture(viewer)).toHaveAttribute('src', /drawn=2$/, { timeout: 10_000 });
   await expect(thumb(2)).toBeVisible();
-  expect((await seen.jsonValue()).map((src) => src.slice(-1))).toEqual(['1', '2']);
+  const { list, notes } = await seen.jsonValue();
+  expect(list.map((src) => src.slice(-1))).toEqual(['1', '2']);
+  expect(notes.filter(Boolean)).toEqual(['40 星尘一张']);
 
   // 左右滑翻图，滑到头弹回来、不关
   await drag(page, viewer, 150, 0);
@@ -220,7 +226,7 @@ test('@chat @chat-image 没画出来可再点，不能画就收起按钮，星�
   await preview.scenario('chat-image-retry');
   await page.goto(chatPath);
   await drawButton(page, 20).click();
-  const note = replyAt(page, 20).getByText('没画出来，没有扣星尘，可以再点一次', { exact: true });
+  const note = replyAt(page, 20).getByText('没画出来，这张不算，再点一次', { exact: true });
   await expect(note).toBeVisible({ timeout: 10_000 });
   await drawButton(page, 20).click();
   await expect(note).toHaveCount(0);

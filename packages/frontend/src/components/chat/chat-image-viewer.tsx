@@ -67,7 +67,7 @@ function RedrawForm({
           </button>
         ))}
       </div>
-      <p role="status" className="mt-2 text-[11px] text-muted-foreground">
+      <p role="status" className="mt-2 min-h-4 text-[11px] leading-4 text-muted-foreground">
         {note}
       </p>
     </form>
