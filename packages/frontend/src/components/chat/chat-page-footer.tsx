@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { memo, useCallback, useMemo, type ReactNode } from 'react';
-import type { ChatMessage, ReplyImageState } from '@miniapp/shared';
+import type { ChatMessage, MediaBillingPreview, ReplyImageState } from '@miniapp/shared';
 import type { ChatPageModel } from '@/hooks/use-chat-page';
 import { customVoicePath } from '@/lib/chat-entry';
 import { ChatDrawButton, ChatReplyImageSlot } from './chat-message-image';
@@ -53,7 +53,7 @@ export function useChatMessageRenderFooter(
       const regenerateDisabled = Boolean(regenerate?.disabled);
       const imageProps = {
         imageState: image.byMessage.get(message.id),
-        imageFreeTrialLimit: image.freeTrialLimit,
+        imageNextBilling: image.billing,
         onViewImage: image.view,
         onReloadImage: image.reload,
       };
@@ -114,7 +114,7 @@ export function useChatMessageRenderFooter(
       voice.submittingMessageId,
       voice.generate,
       image.byMessage,
-      image.freeTrialLimit,
+      image.billing,
       image.view,
       image.reload,
       image.canDraw,
@@ -130,7 +130,7 @@ export function useChatMessageRenderFooter(
 
 type ImageSlotProps = {
   imageState: ReplyImageState | undefined;
-  imageFreeTrialLimit: number | null;
+  imageNextBilling: MediaBillingPreview | undefined;
   onViewImage: (messageId: string) => void;
   onReloadImage: (url: string) => void;
 };
@@ -281,7 +281,7 @@ const ChatPageFooter = memo(function ChatPageFooter({
   onLikeFeedback,
   branchErrorText,
   imageState,
-  imageFreeTrialLimit,
+  imageNextBilling,
   canDraw,
   drawSubmitting,
   onDraw,
@@ -372,7 +372,7 @@ const ChatPageFooter = memo(function ChatPageFooter({
       <ChatReplyImageSlot
         messageId={message.id}
         state={imageState}
-        freeTrialLimit={imageFreeTrialLimit}
+        nextBilling={imageNextBilling}
         onView={onViewImage}
         onReload={onReloadImage}
       />

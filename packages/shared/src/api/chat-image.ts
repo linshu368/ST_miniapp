@@ -109,7 +109,7 @@ export type ChatImageConfig = z.infer<typeof ChatImageConfigSchema>;
 
 export const DEFAULT_CHAT_IMAGE_CONFIG: ChatImageConfig = {
   enabled: false,
-  price_credits: 36,
+  price_credits: 40,
   text_model: 'deepseek-v4-flash',
   writer_temperature: 0.7,
   image: {

@@ -185,7 +185,7 @@ export const IMAGE_CONFIGS = [
     schema: ChatImagePromptSchema,
     label: '生图写画面词 prompt',
     description:
-      '判断通过后，把回复写成给出图模型的英文标签。输出格式和示例由系统固定追加在后面，画质词也由系统加，这里不用写。没有发布可用版本时整个对话生图关闭。',
+      '判断通过后，把回复写成给出图模型的英文标签；玩家在「改画面」写的那句话怎么用，也在这里，写在「玩家要求」一节。输出格式和示例由系统固定追加在后面，画质词也由系统加，这里不用写。没有发布可用版本时整个对话生图关闭。',
     defaultValue: '',
     menu: { group: 'image', view: 'chat_image' },
   }),

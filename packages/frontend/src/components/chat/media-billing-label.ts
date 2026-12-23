@@ -48,3 +48,31 @@ export function formatMediaAttemptBillingLabel(
     ? `${attempt.price_label} · 从充值星尘扣除`
     : attempt.price_label;
 }
+
+/**
+ * 画图只在点之前标价，画完不再提扣了多少（用户定：避免损失感）。
+ * 这句放在「重画」旁边，说的是下一张。
+ */
+export function formatImagePriceTag(
+  billing: MediaBillingPreview | undefined,
+  refreshing: boolean,
+  failed: boolean
+): string {
+  if (refreshing || failed || !billing)
+    return formatMediaBillingPreview(billing, refreshing, failed);
+  return billing.billing_mode === 'free_trial' ? '这次免费' : `${billing.price_credits} 星尘一张`;
+}
+
+/**
+ * 图下面的小字：只有免费的那张有，付费的什么都不写。
+ * 点图标是直接开画的，免费用完后的价格要在这里先说清楚。
+ */
+export function formatDrawnImageNote(
+  image: { billing_mode: MediaBillingMode },
+  next: MediaBillingPreview | undefined
+): string | null {
+  if (image.billing_mode !== 'free_trial') return null;
+  return next?.billing_mode === 'paid'
+    ? `这张免费，之后每张 ${next.price_credits} 星尘`
+    : '这张免费';
+}
