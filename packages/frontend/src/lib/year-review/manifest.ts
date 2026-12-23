@@ -34,6 +34,9 @@ export interface YearReviewManifest {
   music: {
     loopStart: number;
     loopEnd: number;
+    /** 后半首里：动画段从第几秒开始、星在第几秒落进「秘」 */
+    rideAt: number;
+    landingAt: number;
     /** [时间, 当下和弦里的三个音] */
     chords: ReadonlyArray<readonly [number, readonly number[]]>;
   };
