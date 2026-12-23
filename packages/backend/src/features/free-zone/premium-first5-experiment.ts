@@ -58,6 +58,10 @@ async function countUserSuccessfulTurns(userId: string, limit: number): Promise<
               SELECT 1 FROM experience.chat_sessions ts
               WHERE ts.id = h.session_id AND ts.creator_test
             )
+            -- 接手续章复制进来的轮次不是自己聊的
+            AND NOT EXISTS (
+              SELECT 1 FROM experience.continuation_seed_sessions seed WHERE seed.session_id = h.session_id
+            )
           LIMIT ${limit}
         ) t`,
       new Promise<never>((_, reject) => {

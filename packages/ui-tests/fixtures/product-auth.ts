@@ -164,7 +164,7 @@ export function productAuthFixture(input: {
     const telegramLoginEnabled =
       surface === 'telegram' || (surface === 'android' && scenario === 'android-telegram-handoff');
     send(200, {
-      schema_version: 2,
+      schema_version: 3,
       revision: isCustomPolicy ? 'fixture-custom' : `fixture-${surface}`,
       surface,
       authentication: { email: isStandalone, telegram: telegramLoginEnabled },
@@ -200,6 +200,7 @@ export function productAuthFixture(input: {
         'profile.invite': { state: 'enabled' },
         'novels.entry': { state: isCustomPolicy ? 'hidden' : 'enabled' },
         'drama.entry': { state: isCustomPolicy ? 'hidden' : 'enabled' },
+        'chat.continuation_share': { state: 'enabled' },
       },
     });
     return true;

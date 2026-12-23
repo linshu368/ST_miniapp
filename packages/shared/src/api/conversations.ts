@@ -4,6 +4,7 @@
 
 import type { ChatFolderSummary } from './conversation-folders';
 import { z } from 'zod';
+import type { ConversationContinuationShare } from './continuations';
 import { splitEditableReply } from '../rich-reply-protocol';
 import type { FreeZoneLimitSwitch } from './free-zone';
 import type { CreatorTestTurnOptions } from './creator-test-chat';
@@ -117,6 +118,8 @@ export type ConversationErrorCode =
   | 'guest_turn_limit'
   /** 503：游客只能用免费模型，免费模型此刻不可用（栏目关闭/下架），请他注册 */
   | 'guest_chat_unavailable'
+  /** 409：续章开头隐藏的轮次（接手者看不到）不能改写、删除或从这里开分支 */
+  | 'turn_hidden'
   /** 409：这段试聊已满 8 轮（CREATOR_TEST_MAX_ROUNDS），清空或删几轮再聊 */
   | 'creator_test_round_limit'
   /** 503：试聊只用畅聊模型，畅聊此刻不可用（栏目关闭/没有在架模型），不会改用付费模型 */
@@ -134,6 +137,8 @@ export interface CreateConversationData {
   session: ChatSession;
   /** 开场白是未单独落库的虚拟 turn 0；首轮生成后保存在 chat_history.history 快照中 */
   messages: ChatMessage[];
+  /** 同 GetConversationData.continuation_share：新会话的首屏缓存就用这份返回 */
+  continuation_share?: ConversationContinuationShare;
 }
 
 // ==== GET /api/v1/conversations ====
@@ -196,6 +201,8 @@ export interface GetConversationData {
   /** 按 turn_index 升序，同轮内 user 在前 assistant 在后 */
   messages: ChatMessage[];
   has_more: boolean;
+  /** 分享成续章的条件（只在首页返回，翻更早的页不带）；旧后端缺省 = 不显示分享入口 */
+  continuation_share?: ConversationContinuationShare;
 }
 
 // ==== POST /api/v1/conversations/:id/branch ====

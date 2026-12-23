@@ -61,3 +61,20 @@ export function LobbyGrid({
     </div>
   );
 }
+
+/** 大厅首次加载时的占位：两列四张呼吸卡。 */
+export function LobbyGridSkeleton({ className }: { className?: string }) {
+  return (
+    <div
+      className={cn(
+        'mx-auto grid w-full max-w-screen-xl grid-cols-2 gap-2.5 px-3 py-6 sm:px-6 lg:px-8',
+        className
+      )}
+      aria-label="加载中"
+    >
+      {Array.from({ length: 4 }).map((_, i) => (
+        <div key={i} className="aspect-[3/4] w-full animate-breath rounded-[14px] bg-card" />
+      ))}
+    </div>
+  );
+}

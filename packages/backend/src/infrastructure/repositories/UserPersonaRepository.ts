@@ -4,16 +4,15 @@
 
 import type { CharacterPersonaChoice, SavePersonaRequest, UserPersona } from '@miniapp/shared';
 import { Prisma } from '@prisma/client';
-import { callDbFunction, queryRestShapedRows } from '../../lib/db.js';
+import { callDbFunction, queryRestShapedRows, toDbFunctionError } from '../../lib/db.js';
 import { getDomainDb } from '../../lib/supabase.js';
 
 const TIMEOUT_MS = 5_000;
-const PERSONA_COLUMNS = 'id, name, description, is_default';
 
 /** 业务可预期的失败，路由据此映射 HTTP 状态；其余错误一律按 500 处理。 */
 export class PersonaRepositoryError extends Error {
   constructor(
-    readonly code: 'PERSONA_LIMIT' | 'PERSONA_NOT_FOUND' | 'CHARACTER_NOT_FOUND',
+    readonly code: 'PERSONA_LIMIT' | 'PERSONA_NOT_FOUND' | 'PERSONA_SCOPED' | 'CHARACTER_NOT_FOUND',
     options?: ErrorOptions
   ) {
     super(code, options);
@@ -40,6 +39,8 @@ interface PersonaDbRow {
   name: string;
   description: string;
   is_default: boolean;
+  /** 只属于某张续章（接手时分享者带来的），不在人设库里 */
+  scoped_character_id?: string | null;
 }
 
 interface PreferenceDbRow {
@@ -55,6 +56,7 @@ function toPersona(row: PersonaDbRow): UserPersona {
     name: row.name,
     description: row.description,
     is_default: row.is_default,
+    ...(row.scoped_character_id ? { scoped: true } : {}),
   };
 }
 
@@ -69,15 +71,42 @@ export class UserPersonaRepository {
     return getDomainDb('app_core');
   }
 
-  async listPersonas(userId: string): Promise<UserPersona[]> {
-    const { data, error } = await this.db
-      .from('user_personas')
-      .select(PERSONA_COLUMNS)
-      .eq('user_id', userId)
-      .order('created_at', { ascending: true })
-      .abortSignal(AbortSignal.timeout(TIMEOUT_MS));
-    if (error) throw new Error(`查询主角人设失败：${error.message}`, { cause: error });
-    return ((data ?? []) as PersonaDbRow[]).map(toPersona);
+  /** 人设库 + 只属于这张卡的那个（接手续章时带来的，标 scoped）。不传卡只列人设库。 */
+  async listPersonas(userId: string, characterId?: string): Promise<UserPersona[]> {
+    const rows = await queryRestShapedRows<PersonaDbRow>(
+      Prisma.sql`select id, name, description, is_default, scoped_character_id
+        from app_core.user_personas
+        where user_id = ${userId}::uuid
+          and (scoped_character_id is null or scoped_character_id = ${characterId ?? null}::uuid)
+        order by created_at, id`,
+      AbortSignal.timeout(TIMEOUT_MS)
+    ).catch((error: unknown) => {
+      throw new Error(`查询主角人设失败：${(error as Error).message}`, { cause: error });
+    });
+    return rows.map(toPersona);
+  }
+
+  /** 「存进人设库」：只属于某张续章的人设移进人设库（数到上限 50 就拒绝）。已在库里的原样返回。 */
+  async promotePersona(userId: string, personaId: string): Promise<UserPersona> {
+    let rows: PersonaDbRow[];
+    try {
+      rows = await queryRestShapedRows<PersonaDbRow>(
+        Prisma.sql`select * from app_core.promote_user_persona(
+          p_user_id => ${userId}::uuid,
+          p_persona_id => ${personaId}::uuid
+        )`,
+        AbortSignal.timeout(TIMEOUT_MS)
+      );
+    } catch (cause) {
+      const error = toDbFunctionError(cause);
+      if (error.message === 'persona_limit')
+        throw new PersonaRepositoryError('PERSONA_LIMIT', { cause });
+      if (error.message === 'persona_not_found')
+        throw new PersonaRepositoryError('PERSONA_NOT_FOUND', { cause });
+      throw new Error(`存进人设库失败（${error.code ?? 'unknown'}）`, { cause });
+    }
+    if (!rows[0]?.id) throw new Error('存进人设库没有返回结果');
+    return toPersona(rows[0]);
   }
 
   /** personaId 为空 = 新建。 */
@@ -100,6 +129,8 @@ export class UserPersonaRepository {
         throw new PersonaRepositoryError('PERSONA_LIMIT', { cause: error });
       if (error.message.includes('persona_not_found'))
         throw new PersonaRepositoryError('PERSONA_NOT_FOUND', { cause: error });
+      if (error.message.includes('persona_scoped'))
+        throw new PersonaRepositoryError('PERSONA_SCOPED', { cause: error });
       throw new Error(`保存主角人设失败：${error.message}`, { cause: error });
     }
     return toPersona(data as PersonaDbRow);

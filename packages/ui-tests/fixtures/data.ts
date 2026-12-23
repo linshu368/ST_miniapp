@@ -21,6 +21,7 @@ import {
 } from '@miniapp/shared';
 import { BIO_LINK_SCENARIOS } from './bio-link.js';
 import { VIP_RENEWAL_SCENARIOS } from './vip-renewal.js';
+import { CONTINUATION_SCENARIOS } from './continuations.js';
 import { CREATOR_TEST_IDS, CREATOR_TEST_SCENARIOS } from './creator-test-chat.js';
 import { FREE_ZONE_SCENARIOS } from './free-zone.js';
 import { MEMORY_PANEL_SCENARIOS } from './memory-panel.js';
@@ -273,6 +274,7 @@ export const scenarios = {
   },
   ...BIO_LINK_SCENARIOS,
   ...VIP_RENEWAL_SCENARIOS,
+  ...CONTINUATION_SCENARIOS,
   'community-joined': {
     label: '社群奖励已领取',
     description: '官方社群入口隐藏',

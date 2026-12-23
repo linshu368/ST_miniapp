@@ -9,6 +9,14 @@ import { bindBusinessContext } from '../../platform/observability/context.js';
 
 import type { ChatMessage, ChatSession, ConversationQuickFilter } from '@miniapp/shared';
 import { grantCreatorCharacterAccess } from '../../features/creator/access.js';
+import { isContinuationCard } from '../../features/continuations/queries.js';
+import {
+  assertMessageNotHidden,
+  CONTINUATION_FORK,
+  forkContinuationCard,
+  markContinuationForks,
+  NOT_SEED,
+} from './chat-session-continuations.js';
 import { Prisma } from '@prisma/client';
 import { callDbFunction, queryRestShapedRows, toDbFunctionError } from '../../lib/db.js';
 import { getDomainDb } from '../../lib/supabase.js';
@@ -53,6 +61,8 @@ export interface ChatSessionRow {
   branch_request_id?: string | null;
   /** 角色卡试聊会话（20261210 迁移）；普通对话入口、列表一律排除 */
   creator_test?: boolean;
+  /** 读取时算出：这段会话是接手续章得来的（分支来源是种子会话） */
+  continuation_fork?: boolean;
 }
 
 export interface ListSessionsOptions {
@@ -86,6 +96,7 @@ export class ChatSessionRepository {
     messageId: string;
     requestId: string;
   }): Promise<ChatSessionRow> {
+    await assertMessageNotHidden(input.messageId);
     // Inherited range and memory copy are decided inside the RPC from the source's
     // memory coverage, so the caller passes no window parameters.
     const { data, error } = await this.db
@@ -124,7 +135,14 @@ export class ChatSessionRepository {
     userId: string,
     characterId: string
   ): Promise<{ session: ChatSessionRow; messages: ChatMessage[] }> {
-    await grantCreatorCharacterAccess(userId, characterId);
+    // 授权对续章是空操作，和判断续章并行，不给普通卡多加一轮等待。
+    const [continuation] = await Promise.all([
+      isContinuationCard(characterId),
+      grantCreatorCharacterAccess(userId, characterId),
+    ]);
+    // 续章上的「新对话」就是重新接手：新开一段从公开的几轮接着聊（消息由调用方按会话读取）。
+    if (continuation)
+      return { session: await forkContinuationCard(userId, characterId), messages: [] };
     // 授权通过后，角色运行时与空会话复用查询互不依赖，并行执行压缩建会话尾延迟。
     const [character, emptySession] = await Promise.all([
       this.getCharacter(characterId, userId),
@@ -153,6 +171,7 @@ export class ChatSessionRepository {
             and creator_test = false
             and deleted_at is null
             and message_count = 0
+            and ${NOT_SEED}
           order by created_at desc
           limit 1
         `,
@@ -205,6 +224,7 @@ export class ChatSessionRepository {
       Prisma.sql`creator_test = false`,
       Prisma.sql`deleted_at is null`,
       Prisma.sql`message_count > 0`,
+      NOT_SEED,
     ];
     if (options.characterId) {
       conditions.push(Prisma.sql`character_id = ${options.characterId}::uuid`);
@@ -230,7 +250,7 @@ export class ChatSessionRepository {
         : Prisma.sql`order by last_message_at desc nulls last, created_at desc`;
       return queryRestShapedRows<ChatSessionRow & { _total_count?: number }>(
         Prisma.sql`
-          select *, count(*) over()::int as _total_count
+          select *, ${CONTINUATION_FORK}, count(*) over()::int as _total_count
           from experience.chat_sessions
           where ${whereClause}
           ${orderClause}
@@ -281,8 +301,9 @@ export class ChatSessionRepository {
     let session: ChatSessionRow | null;
     try {
       const rows = await queryRestShapedRows<ChatSessionRow>(
-        Prisma.sql`select * from experience.chat_sessions
-          where id = ${sessionId}::uuid and user_id = ${userId}::uuid and deleted_at is null`,
+        Prisma.sql`select *, ${CONTINUATION_FORK} from experience.chat_sessions
+          where id = ${sessionId}::uuid and user_id = ${userId}::uuid and deleted_at is null
+            and ${NOT_SEED}`,
         AbortSignal.timeout(5_000)
       );
       session = rows[0] ?? null;
@@ -346,7 +367,7 @@ export class ChatSessionRepository {
     if (!data) {
       throw new ConversationRepositoryError('session_not_found', `会话不存在：${sessionId}`);
     }
-    return data as ChatSessionRow;
+    return (await markContinuationForks([data as ChatSessionRow]))[0]!;
   }
 
   /** 软删（本轮决策 4）：不再出现在列表，chat_history 的关联行仍可查 */
@@ -417,7 +438,9 @@ export function toChatSession(row: ChatSessionRow): ChatSession {
     created_at: row.created_at,
     updated_at: row.updated_at,
     ...(row.creator_test ? { creator_test: true } : {}),
-    ...(row.branch_source_turn_index != null && (row.branch_inherited_turns ?? 0) > 0
+    ...(!row.continuation_fork &&
+    row.branch_source_turn_index != null &&
+    (row.branch_inherited_turns ?? 0) > 0
       ? {
           branch: {
             source_session_id: row.branch_source_session_id ?? null,

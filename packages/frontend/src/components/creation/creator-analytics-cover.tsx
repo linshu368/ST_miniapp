@@ -45,6 +45,8 @@ const REWARD_LABELS: Record<CreatorAnalyticsReward['kind'], string> = {
   credit: '使用奖励',
   reversal: '奖励调整',
   bounty: '心愿悬赏',
+  share: '续章奖励',
+  share_reversal: '续章奖励调整',
 };
 
 export function renderAnalyticsRewardRows(rows: CreatorAnalyticsReward[]) {

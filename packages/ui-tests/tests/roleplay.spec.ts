@@ -814,7 +814,7 @@ test('@startup 原生 ready 不等待 Next 启动 JS，恢复下载后仍能进�
       )
     ).toBe(1);
     await preview.screenshot('启动JS阻塞时框架已展示');
-    await page.getByRole('link', { name: '剧场', exact: true }).click();
+    await page.getByRole('link', { name: '小说', exact: true }).click();
     await expect(page).toHaveURL(
       `${previewAppUrl}/characters#tgWebAppVersion=9.6&tgWebAppPlatform=android`
     );
@@ -832,9 +832,9 @@ test('@startup 原生 ready 不等待 Next 启动 JS，恢复下载后仍能进�
       () => (window as Window & { __readyNotifications?: number }).__readyNotifications
     )
   ).toBe(1);
-  await page.getByRole('link', { name: '剧场', exact: true }).click();
-  await expect(page).toHaveURL(`${previewAppUrl}/dramas`);
-  await expect(page.getByRole('status')).toContainText('好戏筹备中，敬请期待');
+  await page.getByRole('link', { name: '小说', exact: true }).click();
+  await expect(page).toHaveURL(`${previewAppUrl}/novels`);
+  await expect(page.getByRole('searchbox', { name: '搜索小说', exact: true })).toBeVisible();
 });
 
 test('@startup @navigation 冷启动 / 落到角色大厅，Telegram 启动参数随跳转保留', async ({

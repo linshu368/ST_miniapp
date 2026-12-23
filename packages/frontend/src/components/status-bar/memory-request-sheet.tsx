@@ -7,6 +7,7 @@
  */
 import { useState } from 'react';
 import { MEMORY_BAR_REQUEST_MAX_CHARS } from '@miniapp/shared';
+import { useFillPlayerName } from '@/components/continuations/continuation-text';
 import { useSaveMemoryRequestMutation } from '@/lib/api/status-bar';
 import { useTelegramBackButton } from '@/lib/telegram';
 
@@ -19,7 +20,8 @@ export function MemoryRequestSheet({
   initial: string | null;
   onClose: () => void;
 }) {
-  const [value, setValue] = useState(initial ?? '');
+  const fillName = useFillPlayerName();
+  const [value, setValue] = useState(() => fillName(initial ?? ''));
   const save = useSaveMemoryRequestMutation(sessionId);
   useTelegramBackButton(onClose, 'dialog');
   const submit = (request: string | null) =>

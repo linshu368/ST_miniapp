@@ -26,6 +26,7 @@ import {
   type ChatFolderRepository,
 } from '../infrastructure/repositories/ChatFolderRepository.js';
 import { toChatSession } from '../infrastructure/repositories/ChatSessionRepository.js';
+import { markContinuationForks } from '../infrastructure/repositories/chat-session-continuations.js';
 import { requestLogger } from '../lib/logger.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { requireProductAuth } from '../middleware/product-auth.js';
@@ -136,8 +137,10 @@ export function registerConversationGroups(
             ? readFolderSummary(folders, dbUser.id, request.log)
             : null,
         ]);
-        const baseSessions = groups.map((group) =>
-          applyUserPlaceholderToSession(toChatSession(group.session), displayName)
+        // 分组函数直接给会话行：接手续章得来的会话要先标出来，不显示成「分支」。
+        const marked = await markContinuationForks(groups.map((group) => group.session));
+        const baseSessions = marked.map((session) =>
+          applyUserPlaceholderToSession(toChatSession(session), displayName)
         );
         const enriched = await enrichSessionsWithCharacterSummary(baseSessions, request.log);
         return reply.send(
