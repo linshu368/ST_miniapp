@@ -1,10 +1,12 @@
 import {
   ADMIN_MENU_GROUPS,
+  CHAT_IMAGE_CONFIG_KEYS,
   configMetadata,
   IMAGE_PLAZA_CONFIG_KEYS,
   INVITE_PROGRAM_CONFIG_KEYS,
   managedConfigKeys,
   PLATFORM_INSTRUCTION_CONFIG_KEYS,
+  type ChatImageConfigKey,
   type ImagePlazaConfigKey,
   type InviteProgramConfigKey,
   type ManagedConfigKey,
@@ -17,6 +19,7 @@ export type AdminViewKey =
   | 'fallback_config'
   | 'invite_program'
   | 'image_plaza'
+  | 'chat_image'
   | 'platform_instructions'
   | 'reply_style_options'
   | 'vip_strategy'
@@ -28,6 +31,7 @@ export type AdminViewKey =
 export { VIP_STRATEGY_CONFIG_KEYS, type VipStrategyConfigKey };
 
 export {
+  CHAT_IMAGE_CONFIG_KEYS,
   IMAGE_PLAZA_CONFIG_KEYS,
   INVITE_PROGRAM_CONFIG_KEYS,
   PLATFORM_INSTRUCTION_CONFIG_KEYS,
@@ -41,6 +45,10 @@ export type InviteProgramTabKey = InviteProgramConfigKey | 'records';
 
 export function isImagePlazaConfigKey(key: ManagedConfigKey): key is ImagePlazaConfigKey {
   return (IMAGE_PLAZA_CONFIG_KEYS as readonly string[]).includes(key);
+}
+
+export function isChatImageConfigKey(key: ManagedConfigKey): key is ChatImageConfigKey {
+  return (CHAT_IMAGE_CONFIG_KEYS as readonly string[]).includes(key);
 }
 
 export function isPlatformInstructionConfigKey(
@@ -77,6 +85,7 @@ export function resolveAdminMenuSelection(key: string): {
       // invite 三个 config 的编辑入口在「裂变邀请管理」的 tab 里，不再落到通用 configs 视图
       if (isInviteProgramConfigKey(configKey)) return { view: 'invite_program', configKey };
       if (isImagePlazaConfigKey(configKey)) return { view: 'image_plaza', configKey };
+      if (isChatImageConfigKey(configKey)) return { view: 'chat_image', configKey };
       if (isPlatformInstructionConfigKey(configKey)) {
         return { view: 'platform_instructions', configKey };
       }
@@ -84,6 +93,8 @@ export function resolveAdminMenuSelection(key: string): {
       return { view: 'configs', configKey };
     }
   }
+  // 这一页没有单独记页签，固定从参数页签进
+  if (key === 'chat_image') return { view: 'chat_image', configKey: CHAT_IMAGE_CONFIG_KEYS[0] };
   if (
     key === 'invite_program' ||
     key === 'image_plaza' ||

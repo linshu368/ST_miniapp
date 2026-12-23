@@ -28,7 +28,7 @@
 
 **已经判为不能画的回复**直接返回 422，不能靠反复点过关；只因「改画面」那句话被拒的可以换一句再试一次。
 
-**运营平台**：`chat_image_config`（开关、价格、出图参数）、`chat_image_gate_prompt`、`chat_image_writer_prompt`。提示词没发布时功能等于关着。输出格式、屏蔽词和防未成年负面词固定在代码里，运营改不掉。
+**运营平台**（「图片 › 对话生图」一页三个页签）：`chat_image_config`（开关、价格、出图参数）、`chat_image_gate_prompt`、`chat_image_writer_prompt`。提示词没发布时功能等于关着。输出格式、屏蔽词和防未成年负面词固定在代码里，运营改不掉。
 
 **计费**：免费次数用 `basic_image`，用完扣充值星尘，VIP 折扣同语音；流水类型沿用 `image_generation`。游客与作者试聊没有这个功能，各端入口由 `chat.image` 控制。
 

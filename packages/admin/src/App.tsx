@@ -17,7 +17,6 @@ import {
   Space,
   Spin,
   Table,
-  Tabs,
   Tag,
   Typography,
   type MenuProps,
@@ -34,6 +33,7 @@ import {
 } from '@miniapp/shared';
 import { LoginPage } from './components/LoginPage';
 import { AdminApiProvider } from './lib/adminApiContext';
+import { ConfigTabsCard } from './components/ConfigTabsCard';
 import { ConfigValueEditor } from './components/ConfigValueEditor';
 import { findDuplicateOpenRouterAssignments } from './components/ModelCatalogEditor';
 import { AnnouncementsView } from './components/AnnouncementsView';
@@ -87,10 +87,12 @@ import {
   releasePreviewValue,
 } from './lib/configReleaseDiff';
 import {
+  CHAT_IMAGE_CONFIG_KEYS,
   configMenuKey,
   IMAGE_PLAZA_CONFIG_KEYS,
   PLATFORM_INSTRUCTION_CONFIG_KEYS,
   INVITE_PROGRAM_CONFIG_KEYS,
+  isChatImageConfigKey,
   isInviteProgramConfigKey,
   isImagePlazaConfigKey,
   isPlatformInstructionConfigKey,
@@ -1098,46 +1100,41 @@ function AdminWorkspace(props: {
             />
           ) : view === 'image_plaza' ? (
             <Space direction="vertical" size="middle" className="editor-stack">
-              <Card title="图片广场">
-                <Typography.Paragraph type="secondary">
-                  模型、首次分享弹窗、内容标签均复用现有草稿 → 发布 →
-                  回滚链路；未发布草稿不会影响用户端。
-                </Typography.Paragraph>
-                <Tabs
-                  activeKey={imagePlazaTab}
-                  items={IMAGE_PLAZA_CONFIG_KEYS.map((key) => ({
-                    key,
-                    label: configMetadata[key].label,
-                  }))}
-                  onChange={(key) => {
-                    const nextKey = key as ImagePlazaConfigKey;
-                    setImagePlazaTab(nextKey);
-                    setSelectedKey(nextKey);
-                  }}
-                />
-              </Card>
+              <ConfigTabsCard
+                title="图片广场"
+                description="模型、首次分享弹窗、内容标签均复用现有草稿 → 发布 → 回滚链路；未发布草稿不会影响用户端。"
+                keys={IMAGE_PLAZA_CONFIG_KEYS}
+                activeKey={imagePlazaTab}
+                onChange={(key) => {
+                  setImagePlazaTab(key);
+                  setSelectedKey(key);
+                }}
+              />
+              {configEditorCard}
+            </Space>
+          ) : view === 'chat_image' ? (
+            <Space direction="vertical" size="middle" className="editor-stack">
+              <ConfigTabsCard
+                title="对话生图"
+                description="聊天页回复下面的图片按钮。三个页签各自发布，缺一个就不出按钮。"
+                keys={CHAT_IMAGE_CONFIG_KEYS}
+                activeKey={isChatImageConfigKey(selectedKey) ? selectedKey : 'chat_image_config'}
+                onChange={setSelectedKey}
+              />
               {configEditorCard}
             </Space>
           ) : view === 'platform_instructions' ? (
             <Space direction="vertical" size="middle" className="editor-stack">
-              <Card title="平台规则">
-                <Typography.Paragraph type="secondary">
-                  两个区域共享当前环境的 managed-config
-                  草稿、发布、历史和回滚链路；选项规则位于主体模板之前，彼此独立发布。
-                </Typography.Paragraph>
-                <Tabs
-                  activeKey={platformInstructionTab}
-                  items={PLATFORM_INSTRUCTION_CONFIG_KEYS.map((key) => ({
-                    key,
-                    label: configMetadata[key].label,
-                  }))}
-                  onChange={(key) => {
-                    const nextKey = key as PlatformInstructionConfigKey;
-                    setPlatformInstructionTab(nextKey);
-                    setSelectedKey(nextKey);
-                  }}
-                />
-              </Card>
+              <ConfigTabsCard
+                title="平台规则"
+                description="两个区域共享当前环境的 managed-config 草稿、发布、历史和回滚链路；选项规则位于主体模板之前，彼此独立发布。"
+                keys={PLATFORM_INSTRUCTION_CONFIG_KEYS}
+                activeKey={platformInstructionTab}
+                onChange={(key) => {
+                  setPlatformInstructionTab(key);
+                  setSelectedKey(key);
+                }}
+              />
               {configEditorCard}
             </Space>
           ) : view === 'configs' || view === 'fallback_config' || view === 'reply_style_options' ? (
