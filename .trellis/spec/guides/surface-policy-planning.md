@@ -72,7 +72,8 @@ python .trellis/scripts/surface_policy_gate.py --base origin/dev
 - **服务端单一真源**：`GET /api/client-policy?surface=...` 经 `packages/backend/src/features/client-policy/resolve-policy.ts` 装配：
   1. `config/base.ts` + `config/<surface>.ts`（仓库配置文件）
   2. `plugins/index.ts` 插件管线（当前包含 `envCapabilitiesPlugin`；后续接 Admin / `app_core.runtime_config` 只需追加一个 `runtimeConfigPlugin`，前端零改动）
-  3. 公开接口不读 Cookie/initData，保留 `ETag` 与 `Cache-Control: public`；登录态约束（如邮箱登录 vs Telegram 登录）由前端 `useEffectivePolicy()` 叠层收敛。
+  3. 新增功能开关（`FEATURE_IDS`）：契约里给 `.default({ state: 'hidden' })`，并在 `routes/client-policy.ts` 的版本 2 响应里剔除。版本 2 的旧前端（已打开的网页、安卓旧包）对开关列表严格校验，多一个就整份解析失败，Web / Android 会拿不到登录方式和支付开关
+  4. 公开接口不读 Cookie/initData，保留 `ETag` 与 `Cache-Control: public`；登录态约束（如邮箱登录 vs Telegram 登录）由前端 `useEffectivePolicy()` 叠层收敛。
 
 ## 4. 新增客户端（如未来 `android` / `ios`）4 步接入清单
 
