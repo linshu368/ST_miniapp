@@ -121,8 +121,8 @@ export function ImageVersionStrip({
             onClick={() => onPick(item.id)}
             className={cn(
               box,
-              'relative mb-0.5 mt-0.5 bg-white/10 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              active ? 'ring-2 ring-white' : 'opacity-60'
+              'relative mb-0.5 mt-0.5 bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              active && 'ring-2 ring-white'
             )}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -131,7 +131,10 @@ export function ImageVersionStrip({
               alt=""
               draggable={false}
               decoding="async"
-              className="sentry-block size-full rounded-lg object-cover"
+              className={cn(
+                'sentry-block size-full rounded-lg object-cover transition-opacity',
+                active ? '' : 'opacity-60'
+              )}
             />
             {item.id === unseenId ? (
               <span
