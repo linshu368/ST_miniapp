@@ -44,7 +44,8 @@ async function polishLeg(
   const upstream = resolveProviderUpstream(provider, model);
   if (!upstream.apiKey) return null;
   // 两路都关思考：润色不靠思考，关掉少等首字；exclude 不让思考回传，showThinking 只剩标题行。
-  // gemini-4 不许关（enabled:false 会 400），同一函数会改发强度；hydrogen 发 low 且回传思考。
+  // gemini-4 / helium 不许关（enabled:false 会 400），同一函数会改发强度：hydrogen 发 low 且回传思考，
+  // helium 发 minimal、不回传（与旗舰档同一处判断）。
   const target = { provider, providerModelId: model };
   const reasoning = openRouterReasoning(target, false);
   // hydrogen 照付费旗舰档的方式调：思考先到就不急着起兜底，上游走运营配置的路由（AI Studio 优先）。

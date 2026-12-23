@@ -51,6 +51,7 @@ import { safeLogRecord } from '../../../platform/observability/safe-log.js';
 const PRIMARY = 'x-ai/grok-4.20';
 const FALLBACK = 'deepseek/deepseek-v4-flash';
 const HYDROGEN = 'google/gemini-4-hydrogen';
+const HELIUM = 'google/gemini-helium';
 
 const input = {
   target: 'opening' as const,
@@ -141,17 +142,18 @@ async function run(signal = new AbortController().signal, showThinking = false) 
   return { result, events, text: visibleText(events) };
 }
 
-/** 背景润色落进 hydrogen 桶的一次 */
-function runHydrogen() {
+/** 背景润色落进某个桶的一次：random 0 是 hydrogen 桶，0.99 是 helium 桶 */
+function runBackground(draw: number) {
   const events: CreatorPolishEvent[] = [];
   const pending = streamCreatorPolish(
     { ...input, target: 'background' },
     new AbortController().signal,
     (event) => events.push(event),
-    { models: planPolishModels('background', () => 0).models }
+    { models: planPolishModels('background', () => draw).models }
   );
   return { pending, events };
 }
+const runHydrogen = () => runBackground(0);
 
 /** 按前端的处理方式拼出用户最终看到的文字（reset 清空） */
 function visibleText(events: CreatorPolishEvent[]) {
@@ -240,11 +242,11 @@ describe('creator polish transport and contracts', () => {
     expect(models()).toEqual([PRIMARY]);
   });
 
-  it('splits only background polishing between grok and hydrogen, opening stays on grok', () => {
+  it('splits only background polishing between hydrogen and helium, opening stays on grok', () => {
     expect(planPolishModels('opening', () => 0)).toEqual({ models: POLISH_MODELS, bucket: null });
     expect(planPolishModels('background', () => 0.5)).toEqual({
-      models: POLISH_MODELS,
-      bucket: 'grok',
+      models: { ...POLISH_MODELS, primary: { provider: 'openrouter', model: HELIUM } },
+      bucket: 'helium',
     });
     expect(planPolishModels('background', () => 0.49)).toEqual({
       models: { ...POLISH_MODELS, primary: { provider: 'openrouter', model: HYDROGEN } },
@@ -276,6 +278,17 @@ describe('creator polish transport and contracts', () => {
     await run();
     expect(JSON.parse(transport.forward.mock.calls[1]![0].body)).not.toHaveProperty('provider');
     expect(routing.get).toHaveBeenCalledOnce();
+  });
+
+  it('calls helium like the flagship tier: minimal, hidden thinking, default routing', async () => {
+    route({ [HELIUM]: sse('背景正文。', 'stop') });
+    const result = await runBackground(0.99).pending;
+    expect(result).toMatchObject({ completed: true, winner: 'primary' });
+    const request = JSON.parse(transport.forward.mock.calls[0]![0].body);
+    expect(request.model).toBe(HELIUM);
+    expect(request.reasoning).toEqual({ effort: 'minimal', exclude: true });
+    expect(request).not.toHaveProperty('provider');
+    expect(routing.get).not.toHaveBeenCalled();
   });
 
   it('uses separate module instructions and rejects empty input or preset polishing', () => {

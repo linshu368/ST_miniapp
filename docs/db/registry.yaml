@@ -1001,7 +1001,7 @@ tables:
     owner: migration:20261218_creator_polish_llm_calls.sql（视图）
     status: active
     reads: [ops.llm_calls]
-    note: Grafana 读：角色卡润色每次（task_run_id）一行，target、primary_model（首发；背景润色 12-18 起按它分桶：grok / argon，12-21 起 grok / hydrogen）、各路调用数、总成本与首发 / 兜底拆分（只加已知和估算的调用）、待补 / 查不到 / 估算调用数；只授 service_role 与 first_token_metrics_reader；看板 st-creator-polish
+    note: Grafana 读：角色卡润色每次（task_run_id）一行，target、primary_model（首发；背景润色 12-18 起按它分桶：grok / argon，12-21 起 grok / hydrogen，12-23 起 hydrogen / helium）、各路调用数、总成本与首发 / 兜底拆分（只加已知和估算的调用）、待补 / 查不到 / 估算调用数；只授 service_role 与 first_token_metrics_reader；看板 st-creator-polish
   analytics.bio_link_daily:
     nature: D
     owner: migration:20261211_bio_link_vault.sql（视图）
