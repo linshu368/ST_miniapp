@@ -55,13 +55,7 @@ async function placeholderManifest() {
       h3: { at: 0, d: Array.from({ length: 30 }, () => [0.4, 0.4, 0.45, 0.4, 0.4, 0.38]) },
     },
     wordmark: { k: [[square, 0.1]], star: [652, 782, 185], x: 0, y: 0, w: 2200, h: 900 },
-    music: {
-      loopStart: 0.1,
-      loopEnd: 0.3,
-      rideAt: 0.1,
-      landingAt: 2.1,
-      chords: [[0, [74, 76, 81]]],
-    },
+    music: { loopStart: 0.1, loopEnd: 0.3, chords: [[0, [74, 76, 81]]] },
   };
 }
 

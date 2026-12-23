@@ -5,7 +5,10 @@ import type { YearReviewManifest } from './manifest';
  * 后半首从收星到「秘境」是完整的一条，和画面对着拍子走。
  */
 const LAYER_BY_SCENE = [0.3, 0.55, 0.8, 0.95, 0.75, 1];
-/** 收尾画面开始后，星默认第几秒落下 */
+/** 后半首里：收星、动画段、收尾分别从第几秒开始 */
+const FINALE_CUES = [0, 9.83, 64.42];
+/** 星落进「秘」的那一拍 */
+const LANDING_AT = 66.497;
 const DEFAULT_LANDING = 2.08;
 
 type Stem = keyof YearReviewManifest['audio'];
@@ -77,8 +80,7 @@ export class YearReviewScore {
       else this.play('loop', 0, 0.6, 1.2, layer);
       return;
     }
-    const { rideAt, landingAt } = this.music;
-    const cue = [0, rideAt, landingAt - DEFAULT_LANDING][index - 6] ?? 0;
+    const cue = FINALE_CUES[index - 6] ?? 0;
     if (this.playing?.kind === 'finale' && Math.abs(this.position() - cue) <= 0.8) return;
     const fromLoop = index === 6 && this.playing?.kind === 'loop';
     this.play('finale', cue, index === 6 ? 0.05 : 0.4, fromLoop ? 1.7 : 0.5, 1);
@@ -87,7 +89,7 @@ export class YearReviewScore {
   /** 收尾画面开始后，几秒时星该落下，正好踩在音乐那一拍上。 */
   landing(): number {
     if (this.playing?.kind !== 'finale') return DEFAULT_LANDING;
-    return Math.min(2.7, Math.max(1.75, this.music.landingAt - this.position()));
+    return Math.min(2.7, Math.max(1.75, LANDING_AT - this.position()));
   }
 
   /** 点击的一声：取当下和弦里的音，怎么点都在调上。 */

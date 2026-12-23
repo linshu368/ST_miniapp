@@ -77,8 +77,7 @@ export function YearReviewPlayer({
   callbacks.current = { onEntered, onFinished };
   const inTelegram = isTMA();
   useTelegramBackButton(inTelegram ? onClose : null, 'dialog');
-  // 画面出来后才压历史：开发模式会把组件挂载两次，一挂就压会被上一次的退历史关掉
-  useBackCloses(!inTelegram && stage !== null, onClose, 'st-year-review');
+  useBackCloses(!inTelegram, onClose, 'st-year-review');
   useEffect(() => suspendTelegramVerticalSwipes(), []);
 
   useEffect(() => {
