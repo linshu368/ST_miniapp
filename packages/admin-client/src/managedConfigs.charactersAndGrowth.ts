@@ -35,7 +35,6 @@ import {
   DEFAULT_VIP_CHECKIN_BONUS_CONFIG,
   DEFAULT_VIP_PLANS_CONFIG,
   DEFAULT_VIP_TEXT_DISCOUNT_RATE,
-  DEFAULT_YEAR_REVIEW_CONFIG,
   FeatureFreeTrialLimitsSchema,
   GROWTH_EXPERIMENTS_CONFIG_KEY,
   GrowthExperimentsConfigSchema,
@@ -54,8 +53,6 @@ import {
   VipRenewalConfigSchema,
   VIP_RENEWAL_CONFIG_KEY,
   VipTextDiscountRateSchema,
-  YEAR_REVIEW_CONFIG_KEY,
-  YearReviewConfigSchema,
 } from '@miniapp/shared';
 import {
   DEFAULT_BIO_LINK_CONFIG,
@@ -312,16 +309,6 @@ export const CHARACTERS_MONETIZATION_GROWTH_CONFIGS = [
       'TG 简介挂上本人邀请链接（只认链接不认文字），每天第一次检测到挂着发 daily_credits 星尘；monthly_credits 只用于话术「每月白给 N 星尘」。intro_text 是一键复制时链接前那句话，整段（话术 + 空格 + 链接）不要超过 70 字。prompt 控制聊天里的弹窗：只弹注册满 min_account_age_days 天的老用户、最多 max_shows 次、间隔 min_interval_hours 小时。tutorial 是截图教程图片 URL（按系统，空则只显示文字步骤）。enabled 关掉全部入口隐藏。',
     defaultValue: DEFAULT_BIO_LINK_CONFIG,
     menu: { group: 'growth', label: '简介挂链接' },
-  }),
-  defineManagedConfig({
-    key: YEAR_REVIEW_CONFIG_KEY,
-    kind: 'json',
-    schema: YearReviewConfigSchema,
-    label: '2026 年终回顾',
-    description:
-      '给付费过或聊过 100 轮以上的用户放一支年终片。preload_at 起在后台悄悄下载素材，open_at 起进入 App 自动浮现一次、「我的」页出现入口，close_at 起全部关闭。stats_cutoff_at 是数字统计到哪一刻，改了会自动重算。preview_user_ids 里的账号不看时间，用来提前验收。enabled 关掉立即停用。',
-    defaultValue: DEFAULT_YEAR_REVIEW_CONFIG,
-    menu: { group: 'growth', label: '年终回顾' },
   }),
 
   // ── 客户端发布 ──────────────────────────────────────────────────────────

@@ -21,7 +21,6 @@ import {
 } from '@miniapp/shared';
 import { BIO_LINK_SCENARIOS } from './bio-link.js';
 import { VIP_RENEWAL_SCENARIOS } from './vip-renewal.js';
-import { YEAR_REVIEW_SCENARIOS } from './year-review.js';
 import { CONTINUATION_SCENARIOS } from './continuations.js';
 import { CHAT_IMAGE_SCENARIOS } from './chat-image.js';
 import { CREATOR_TEST_IDS, CREATOR_TEST_SCENARIOS } from './creator-test-chat.js';
@@ -281,7 +280,6 @@ export const scenarios = {
   },
   ...BIO_LINK_SCENARIOS,
   ...VIP_RENEWAL_SCENARIOS,
-  ...YEAR_REVIEW_SCENARIOS,
   ...CONTINUATION_SCENARIOS,
   'community-joined': {
     label: '社群奖励已领取',

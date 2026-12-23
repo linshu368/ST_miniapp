@@ -64,19 +64,6 @@ const EntryNotificationHost = dynamic(
       }),
   { ssr: false }
 );
-// 2026 年终回顾：入口后台阶段之后才加载，不占首屏。
-const YearReviewHost = dynamic(
-  () =>
-    import('@/components/year-review/year-review-host')
-      .then((module) => module.YearReviewHost)
-      .catch(() => {
-        console.warn('[Startup] Year review module unavailable');
-        return function YearReviewHostUnavailable() {
-          return null;
-        };
-      }),
-  { ssr: false }
-);
 // 进群 / VIP 增长弹窗：入口后台阶段之后才加载，不占首屏。
 const GrowthPromptHost = dynamic(
   () =>
@@ -243,7 +230,6 @@ export function Providers({ children }: { children: React.ReactNode }) {
             ) : null}
             {businessReady ? <AgeGateHost /> : null}
             {businessReady && backgroundReady ? <EntryNotificationHost /> : null}
-            {businessReady && backgroundReady ? <YearReviewHost /> : null}
             {businessReady && backgroundReady ? <GrowthPromptHost /> : null}
             {businessReady && backgroundReady ? <BackgroundReplyHost /> : null}
           </ProductAuthGate>
