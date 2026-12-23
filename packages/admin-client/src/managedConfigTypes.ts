@@ -20,7 +20,8 @@ export type AdminMenuViewId =
   | 'vip_strategy'
   | 'invite_program'
   | 'announcements'
-  | 'image_plaza';
+  | 'image_plaza'
+  | 'chat_image';
 
 /**
  * 配置在运营台菜单中的归属：

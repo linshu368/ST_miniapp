@@ -95,6 +95,7 @@ import usageTimeRoutes from './routes/usage-time.js';
 import textPostprocessRoutes from './routes/text-postprocess.js';
 import vipRoutes from './routes/vip.js';
 import voiceRoutes from './routes/voice.js';
+import chatImageRoutes from './routes/chat-image.js';
 import walletRoutes from './routes/wallet.js';
 import productAuthRoutes from './routes/product-auth.js';
 import clientPolicyRoutes from './routes/client-policy.js';
@@ -279,6 +280,7 @@ const APPLICATION_ROUTES: readonly ((app: FastifyInstance) => Promise<void>)[] =
   customReplyStyleRoutes,
   chatFeedbackRoutes,
   voiceRoutes,
+  chatImageRoutes,
   botRoutes,
   growthRoutes,
   growthPromptRoutes,

@@ -9,6 +9,7 @@
 import { describe, expect, it } from 'vitest';
 import { CREATOR_REVIEW_PROMPT_KEY } from '@miniapp/shared';
 import {
+  CHAT_IMAGE_CONFIG_KEYS,
   configMenuKey,
   INVITE_PROGRAM_CONFIG_KEYS,
   PLATFORM_INSTRUCTION_CONFIG_KEYS,
@@ -44,6 +45,19 @@ describe('admin navigation', () => {
     expect(resolveAdminMenuSelection('invite_program')).toEqual({
       view: 'invite_program',
     });
+  });
+
+  it('对话生图的三个配置都进同一页，从菜单进默认是参数页签', () => {
+    for (const configKey of CHAT_IMAGE_CONFIG_KEYS)
+      expect(resolveAdminMenuSelection(configMenuKey(configKey))).toEqual({
+        view: 'chat_image',
+        configKey,
+      });
+    expect(resolveAdminMenuSelection('chat_image')).toEqual({
+      view: 'chat_image',
+      configKey: 'chat_image_config',
+    });
+    expect(menuGroupKeyFor('chat_image')).toBe('group:image');
   });
 
   it('routes invite managed configs to the invite program view tabs', () => {
