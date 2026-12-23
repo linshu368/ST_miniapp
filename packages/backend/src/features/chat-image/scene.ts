@@ -32,15 +32,34 @@ export function splitCardSettings(systemPrompt: string): { background: string; p
   };
 }
 
-export function previousImage(drawn: DrawnImageRow[]): PreviousImage | null {
-  const last = drawn.at(-1);
-  const rating = RatingSchema.safeParse(last?.rating);
-  if (!last?.prompt || !rating.success) return null;
+/** 沿着「从哪张改来的」往回走，只收这一支上写过的要求；别的分支改的东西不在这张图里。 */
+function editsAlong(drawn: DrawnImageRow[], from: number): string[] {
+  const edits: string[] = [];
+  let at = from;
+  for (let row = drawn[at]; row; row = drawn[at]) {
+    if (row.custom_text) edits.unshift(row.custom_text);
+    const baseId = row.base_image_id;
+    const base = baseId ? drawn.findIndex((item) => item.id === baseId) : at - 1;
+    // 只会从更早的图改来；万一数据不对也不会绕圈
+    at = base < at ? base : -1;
+  }
+  return edits;
+}
+
+/** 玩家挑的那张；没挑就是最新一张。 */
+export function previousImage(
+  drawn: DrawnImageRow[],
+  baseImageId: string | null
+): PreviousImage | null {
+  const at = baseImageId ? drawn.findIndex((row) => row.id === baseImageId) : drawn.length - 1;
+  const base = drawn[at];
+  const rating = RatingSchema.safeParse(base?.rating);
+  if (!base?.prompt || !rating.success) return null;
   return {
-    tags: promptTags(last.prompt, rating.data),
+    tags: promptTags(base.prompt, rating.data),
     rating: rating.data,
-    seed: last.seed,
-    edits: drawn.flatMap((row) => row.custom_text ?? []),
+    seed: base.seed,
+    edits: editsAlong(drawn, at),
   };
 }
 
@@ -53,6 +72,7 @@ export async function loadChatImageScene(input: {
   userInput: string;
   reply: string;
   customText: string | null;
+  baseImageId: string | null;
 }): Promise<ChatImageScene> {
   const repo = new ChatReplyImageRepository();
   const [card, settings, history, drawn] = await Promise.all([
@@ -85,6 +105,6 @@ export async function loadChatImageScene(input: {
     user: asPlayer(input.userInput),
     reply: asPlayer(storyText(input.reply)),
     customText: input.customText,
-    previous: previousImage(drawn),
+    previous: previousImage(drawn, input.baseImageId),
   };
 }

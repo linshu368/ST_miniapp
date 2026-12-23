@@ -25,6 +25,7 @@ export interface ChatImageJob {
   userInput: string;
   reply: string;
   customText: string | null;
+  baseImageId: string | null;
   runtime: ChatImageRuntime;
   log: RequestLogger;
 }

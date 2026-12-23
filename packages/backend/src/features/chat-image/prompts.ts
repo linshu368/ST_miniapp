@@ -28,7 +28,7 @@ export interface PreviousImage {
   tags: string[];
   rating: WriterOutput['rating'];
   seed: number | null;
-  /** 玩家在这条回复上写过的要求，按先后 */
+  /** 一路改到这张图写过的要求，按先后 */
   edits: string[];
 }
 

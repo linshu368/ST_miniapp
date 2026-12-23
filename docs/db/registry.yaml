@@ -459,9 +459,9 @@ tables:
 
   experience.chat_reply_images:
     nature: E
-    owner: rpc:billing.open_chat_image / settle_chat_image / fail_chat_image（写）；backend/src/infrastructure/repositories/ChatReplyImageRepository.ts（读）
+    owner: rpc:billing.open_chat_image / settle_chat_image / fail_chat_image（写）；backend/src/infrastructure/repositories/ChatReplyImageRepository.ts（读，另写 shown_at）
     status: active
-    note: 对话页画图，每画一次一行，追加写，旧图不删（20261222_chat_reply_images.sql）。id 同时是 billing.usage_charges.id（kind=chat_image）与 basic_image 免费次数的 reference_id；同一条回复最多一张 pending（部分唯一索引）。draw_count 是这张图画了几次（1 或 2），随终态一次写入，不是任务重试计数。图在私有桶 chat-reply-images，随消息 / 会话删除
+    note: 对话页画图，每画一次一行，追加写，旧图不删（20261222_chat_reply_images.sql）。id 同时是 billing.usage_charges.id（kind=chat_image）与 basic_image 免费次数的 reference_id；同一条回复最多一张 pending（部分唯一索引）。draw_count 是这张图画了几次（1 或 2），随终态一次写入，不是任务重试计数。图在私有桶 chat-reply-images，随消息 / 会话删除。base_image_id = 从哪张改来的，受理时写入；shown_at = 玩家选中它的时间（主人可改的展示属性），回复下显示画好或选中时间最晚的一张（20261223_chat_image_versions.sql）
     # prompt / rating / seed 也是下一次「改画面」的底稿（features/chat-image/scene.ts previousImage），改格式要兼容旧行
     keys: { prompt_snapshot: [moment, prompt, negative, rating, seed, model] }
 

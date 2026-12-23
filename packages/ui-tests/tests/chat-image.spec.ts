@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { chatPath, expect, expectMobileLayout, sendChat, test } from './fixtures.js';
 
 const replyAt = (page: Page, turn: number) =>
@@ -47,6 +47,21 @@ async function waitDrawn(page: Page) {
   await page.waitForTimeout(400);
 }
 
+const imageId = (n: number) => `53000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const bigPicture = (viewer: Locator) => viewer.getByRole('img', { name: '这一幕的画面' });
+
+/** 手指在大图中间拖一段距离。 */
+async function drag(page: Page, viewer: Locator, dx: number, dy: number) {
+  const box = (await bigPicture(viewer).boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx / 2, y + dy / 2, { steps: 4 });
+  await page.mouse.move(x + dx, y + dy, { steps: 4 });
+  await page.mouse.up();
+}
+
 test('@chat @chat-image @layout 边画边聊，图加在那条回复下面，看大图可一句话重画', async ({
   page,
   preview,
@@ -86,15 +101,91 @@ test('@chat @chat-image @layout 边画边聊，图加在那条回复下面，看
     (item) => item.method() === 'POST' && item.url().endsWith('/reply-images')
   );
   await viewer.getByRole('button', { name: '重画', exact: true }).click();
-  expect((await request).postDataJSON()).toEqual({ custom_text: '换正面特写' });
-  await expect(viewer).toHaveCount(0);
-  await expect(replyAt(page, 20).getByTitle('正在画')).toBeAttached();
-  await expect(picture(page, 20).locator('img')).toHaveAttribute('src', /drawn=1$/);
-  await expect(picture(page, 20).locator('img')).toHaveAttribute('src', /drawn=2$/, {
-    timeout: 10_000,
+  expect((await request).postDataJSON()).toEqual({
+    custom_text: '换正面特写',
+    base_image_id: imageId(1),
   });
+  // 留在大图页等：旧图还在，小图最后一格转圈，画好自动切过去
+  await expect(bigPicture(viewer)).toHaveAttribute('src', /drawn=1$/);
+  await expect(viewer.getByRole('group', { name: '画过的图' }).getByRole('status')).toBeVisible();
+  await expect(bigPicture(viewer)).toHaveAttribute('src', /drawn=2$/, { timeout: 10_000 });
+  await expect(viewer.getByRole('textbox', { name: '改画面' })).toHaveValue('');
+  await page.keyboard.press('Escape');
+  await expect(viewer).toHaveCount(0);
+  await expect(picture(page, 20).locator('img')).toHaveAttribute('src', /drawn=2$/);
   // 第二张是付费的：画完不提扣了多少
   await expect(replyAt(page, 20).getByText(/星尘|免费/)).toHaveCount(0);
+});
+
+test('@chat @chat-image @layout 翻回任意一张接着改，关掉时停在哪张就显示哪张', async ({
+  page,
+  preview,
+}) => {
+  test.setTimeout(90_000);
+  await preview.scenario('chat-image');
+  await page.goto(chatPath);
+  await drawButton(page, 20).click();
+  await expect(picture(page, 20)).toBeAttached({ timeout: 10_000 });
+  await picture(page, 20).click();
+  const viewer = page.getByRole('dialog', { name: '看大图' });
+  const thumb = (n: number) => viewer.getByRole('button', { name: `第 ${n} 张`, exact: true });
+  const redraw = viewer.getByRole('button', { name: '重画', exact: true });
+  // 记下大图换过哪些：画好后只切一次，不能新旧来回闪
+  const seen = await viewer.evaluateHandle((node) => {
+    const list: string[] = [];
+    const record = () => {
+      const src = node.querySelector('img[alt="这一幕的画面"]')?.getAttribute('src') ?? '';
+      if (src !== list.at(-1)) list.push(src);
+    };
+    record();
+    new MutationObserver(record).observe(node, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['src', 'alt'],
+    });
+    return list;
+  });
+  await redraw.click();
+  await expect(bigPicture(viewer)).toHaveAttribute('src', /drawn=2$/, { timeout: 10_000 });
+  await expect(thumb(2)).toBeVisible();
+  expect((await seen.jsonValue()).map((src) => src.slice(-1))).toEqual(['1', '2']);
+
+  // 左右滑翻图，滑到头弹回来、不关
+  await drag(page, viewer, 150, 0);
+  await expect(bigPicture(viewer)).toHaveAttribute('src', /drawn=1$/);
+  await expect(thumb(1)).toHaveAttribute('aria-current', 'true');
+  await drag(page, viewer, 150, 0);
+  await expect(bigPicture(viewer)).toHaveAttribute('src', /drawn=1$/);
+
+  // 从第 1 张接着改；画的时候翻走，画好只点红点、不抢画面
+  await viewer.getByRole('textbox', { name: '改画面' }).fill('在窗边');
+  const request = page.waitForRequest(
+    (item) => item.method() === 'POST' && item.url().endsWith('/reply-images')
+  );
+  await redraw.click();
+  expect((await request).postDataJSON()).toEqual({
+    custom_text: '在窗边',
+    base_image_id: imageId(1),
+  });
+  await thumb(2).click();
+  await expect(viewer.getByTitle('刚画好')).toBeVisible({ timeout: 10_000 });
+  await expect(bigPicture(viewer)).toHaveAttribute('src', /drawn=2$/);
+  await expectMobileLayout(page);
+  await preview.screenshot('chat-image-versions', { fullPage: false });
+  await thumb(3).click();
+  await expect(viewer.getByTitle('刚画好')).toHaveCount(0);
+
+  // 停在第 1 张，下滑关掉：回复下面换成第 1 张，刷新后还是它
+  await thumb(1).click();
+  await drag(page, viewer, 0, 180);
+  await expect(viewer).toHaveCount(0);
+  await expect(picture(page, 20).locator('img')).toHaveAttribute('src', /drawn=1$/);
+  await expect(replyAt(page, 20).getByText(/星尘|免费/)).toHaveCount(0);
+  await page.reload();
+  await expect(picture(page, 20).locator('img')).toHaveAttribute('src', /drawn=1$/, {
+    timeout: 10_000,
+  });
 });
 
 test('@chat @chat-image 翻看历史时画好了，正在读的字不动', async ({ page, preview }) => {

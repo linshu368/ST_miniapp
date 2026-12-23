@@ -152,21 +152,29 @@ describe('改画面：在上一张的画面词上改', () => {
     expect(EditOutputSchema.safeParse({ request: [], remove: [] }).success).toBe(false);
   });
 
-  it('底稿是最后一张画好的，之前写过的要求按先后都带上', () => {
-    const row = (custom_text: string | null, prompt: string, seed: number) => ({
+  it('底稿是挑中的那张；没挑就是最新一张，旧图没记从哪来的按先后接上', () => {
+    const row = (id: string, custom_text: string | null, base_image_id: string | null = null) => ({
+      id,
+      base_image_id,
       custom_text,
-      prompt,
+      prompt: `${id}, general, best`,
       rating: 'general',
-      seed,
+      seed: id.charCodeAt(0),
     });
-    const drawn = [row(null, 'a, general', 1), row('在海边', 'b, general', 2)];
-    expect(previousImage([...drawn, row('撑伞', 'c, general, best', 3)])).toEqual({
+    const drawn = [row('a', null), row('b', '在海边'), row('c', '撑伞')];
+    expect(previousImage(drawn, null)).toEqual({
       tags: ['c'],
       rating: 'general',
-      seed: 3,
+      seed: 99,
       edits: ['在海边', '撑伞'],
     });
-    expect(previousImage([])).toBeNull();
+    // 退回 a 另开一支：海边和伞都不在这张图里
+    const branched = [...drawn, row('d', '在雪地里', 'a'), row('e', '笑一下', 'd')];
+    expect(previousImage(branched, 'e')?.edits).toEqual(['在雪地里', '笑一下']);
+    expect(previousImage(branched, 'a')).toMatchObject({ tags: ['a'], edits: [] });
+    expect(previousImage(branched, 'b')?.edits).toEqual(['在海边']);
+    expect(previousImage([], null)).toBeNull();
+    expect(previousImage(drawn, 'gone')).toBeNull();
   });
 });
 
