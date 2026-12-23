@@ -44,6 +44,16 @@ export interface CapacitorAndroidPaymentPlugin {
   closePayment?: () => Promise<void>;
 }
 
+export interface CapacitorAndroidTelegramAuthResult {
+  status: 'completed' | 'error' | 'closed' | 'use_email' | 'fallback_browser' | 'replaced';
+  launchedTelegram?: boolean;
+}
+
+export interface CapacitorAndroidTelegramAuthPlugin {
+  openAuth?: (options: { url: string }) => Promise<CapacitorAndroidTelegramAuthResult>;
+  closeAuth?: () => Promise<void>;
+}
+
 export interface CapacitorSplashScreenPlugin {
   hide?: (options?: { fadeOutDuration?: number }) => Promise<void>;
 }
@@ -81,6 +91,7 @@ export interface CapacitorUpdaterPlugin {
 interface CapacitorPluginsMap {
   App?: CapacitorAppPlugin;
   AndroidPayment?: CapacitorAndroidPaymentPlugin;
+  AndroidTelegramAuth?: CapacitorAndroidTelegramAuthPlugin;
   Browser?: CapacitorBrowserPlugin;
   SplashScreen?: CapacitorSplashScreenPlugin;
   Filesystem?: CapacitorFilesystemPlugin;
@@ -140,6 +151,81 @@ export async function openAndroidInAppPayment(
 export async function closeAndroidInAppPayment(): Promise<void> {
   try {
     await getCapacitorPlugins().AndroidPayment?.closePayment?.();
+  } catch {
+    /* ignore */
+  }
+}
+
+export type AndroidInAppTelegramAuthOutcome =
+  | {
+      status: 'completed' | 'error' | 'closed' | 'use_email' | 'fallback_browser' | 'replaced';
+      launchedTelegram: boolean;
+    }
+  | { status: 'invalid'; launchedTelegram: false };
+
+export function hasAndroidInAppTelegramAuth(): boolean {
+  return Boolean(getCapacitorPlugins().AndroidTelegramAuth?.openAuth);
+}
+
+/**
+ * Android 应用内 Telegram OIDC 授权：
+ * 优先使用原生 AndroidTelegramAuthPlugin 弹窗 WebView（支持 ERR_NETWORK_CHANGED 自动重试、
+ * 拉起 Telegram 后保活轮询及随时一键返回邮箱登录）；老 APK 未注册插件或用户主动切外部浏览器时
+ * 无缝降级到 @capacitor/browser。
+ */
+export async function openAndroidInAppTelegramAuth(
+  url: string
+): Promise<AndroidInAppTelegramAuthOutcome> {
+  try {
+    const parsed = new URL(url);
+    if (
+      parsed.protocol !== 'https:' ||
+      parsed.username ||
+      parsed.password ||
+      parsed.pathname !== '/api/auth/telegram/bridge' ||
+      !parsed.search
+    ) {
+      return { status: 'invalid', launchedTelegram: false };
+    }
+  } catch {
+    return { status: 'invalid', launchedTelegram: false };
+  }
+
+  const authPlugin = getCapacitorPlugins().AndroidTelegramAuth;
+  if (authPlugin?.openAuth) {
+    try {
+      const result = await authPlugin.openAuth({ url });
+      const launchedTelegram = Boolean(result?.launchedTelegram);
+      if (result?.status === 'fallback_browser') {
+        const opened = await openAndroidExternalUrl(url);
+        return opened
+          ? { status: 'fallback_browser', launchedTelegram }
+          : { status: 'invalid', launchedTelegram: false };
+      }
+      if (
+        result?.status === 'completed' ||
+        result?.status === 'error' ||
+        result?.status === 'use_email' ||
+        result?.status === 'replaced' ||
+        result?.status === 'closed'
+      ) {
+        return { status: result.status, launchedTelegram };
+      }
+      return { status: 'closed', launchedTelegram };
+    } catch {
+      // 原生桥异常时安全降级外部浏览器，避免卡死登录。
+    }
+  }
+
+  const opened = await openAndroidExternalUrl(url);
+  return opened
+    ? { status: 'fallback_browser', launchedTelegram: false }
+    : { status: 'invalid', launchedTelegram: false };
+}
+
+export async function closeAndroidInAppTelegramAuth(): Promise<void> {
+  try {
+    await getCapacitorPlugins().AndroidTelegramAuth?.closeAuth?.();
   } catch {
     /* ignore */
   }

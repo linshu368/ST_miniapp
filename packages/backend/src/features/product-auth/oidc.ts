@@ -12,6 +12,7 @@ import { currentOriginSurface } from '../../platform/observability/context.js';
 
 const fetch = clientFetch('auth.oidc.token', 'telegram');
 export const OIDC_COOKIE = '__Host-st_oidc';
+export const OIDC_HANDOFF_COOKIE = '__Host-st_oidc_handoff';
 export const OIDC_MODE_COOKIE = '__Host-st_oidc_mode';
 
 const BASE64URL_43_RE = /^[A-Za-z0-9_-]{43}$/;
@@ -158,6 +159,11 @@ function parseStoredVerifier(plaintext: string):
 
 export function oidcCookie(value: string, clear = false) {
   return `${OIDC_COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${clear ? 0 : 300}`;
+}
+
+/** Android App 主 WebView 独占的交接绑定 Cookie，与授权容器侧 __Host-st_oidc 拆名以防同域同进程 WebView 相互覆盖。 */
+export function oidcHandoffCookie(value: string, clear = false) {
+  return `${OIDC_HANDOFF_COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${clear ? 0 : 300}`;
 }
 
 export function oidcModeCookie(clear = false) {
