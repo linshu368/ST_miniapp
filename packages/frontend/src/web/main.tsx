@@ -38,6 +38,11 @@ const EntryNotificationHost = lazy(() =>
     default: module.EntryNotificationHost,
   }))
 );
+const YearReviewHost = lazy(() =>
+  import('@/components/year-review/year-review-host').then((module) => ({
+    default: module.YearReviewHost,
+  }))
+);
 const GrowthPrompts = lazy(() =>
   import('@/components/growth/growth-prompt-host').then((module) => ({
     default: module.GrowthPromptHost,
@@ -90,6 +95,7 @@ function BusinessEffects() {
         <>
           <DeferredEntryEffects startParam="" />
           <EntryNotificationHost />
+          <YearReviewHost />
           <GrowthPrompts />
           <BackgroundReplyHost />
           <CreatorAssistantHost />
