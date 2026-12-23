@@ -748,19 +748,13 @@ tables:
     nature: S
     owner: backend/src/infrastructure/repositories/UserMarksRepository.ts
     status: active
-    note: (user_id, mark_key) 主键，mark_key = <功能>.<事件>，新标记不改表、在 USER_MARK_KEYS 登记。写只经 touch_user_mark / record_growth_prompt_event。现有 growth_prompt.<community|vip|bio_link|vip_renewal>、vip_entry.seen、characters_latest.seen（3b-1）、continuation_share.badge_tap（点满 3 次不再显示「15%」角标）、year_review_2026.shown（年终回顾自动浮现过）
+    note: (user_id, mark_key) 主键，mark_key = <功能>.<事件>，新标记不改表、在 USER_MARK_KEYS 登记。写只经 touch_user_mark / record_growth_prompt_event。现有 growth_prompt.<community|vip|bio_link|vip_renewal>、vip_entry.seen、characters_latest.seen（3b-1）、continuation_share.badge_tap（点满 3 次不再显示「15%」角标）
 
   features.bio_link_states:
     nature: S
     owner: backend/src/features/bio-link
     status: active
     note: TG 简介挂链接状态（2026-12-11），仅记录已挂过链接用户的最新状态（linked/removed/unreadable）与最近检测北京日期，供每日后台巡检筛选与增长弹窗屏蔽
-
-  features.year_review_snapshots:
-    nature: D
-    owner: backend/src/features/year-review/repository.ts
-    status: active
-    note: 2026 年终回顾每人一行的计数与日期（截至 cutoff_at），后台任务逐人写入，产品只按主键读一行；不存角色、会话或内容。限时活动，2027-01 关闭后可整表删除（20261223_year_review.sql）
 
   features.free_zone_models:
     nature: S
