@@ -1,9 +1,13 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  ChatReplyImage,
+  ChooseReplyImageData,
   CreateReplyImageData,
+  CreateReplyImageRequest,
   GetChatImageConfigData,
+  GetReplyImageVersionsData,
   GetSessionReplyImagesData,
   ReplyImageState,
 } from '@miniapp/shared';
@@ -15,7 +19,12 @@ const POLL_MS = 2_500;
 const chatImageKeys = {
   config: ['chat-image-config'] as const,
   session: (sessionId: string) => ['chat-image', 'session', sessionId] as const,
+  versions: (sessionId: string, messageId: string, count: number) =>
+    ['chat-image', 'versions', sessionId, messageId, count] as const,
 };
+
+const messagePath = (sessionId: string, messageId: string) =>
+  `/api/v1/conversations/${encodeURIComponent(sessionId)}/messages/${encodeURIComponent(messageId)}`;
 
 /** 能不能画，以及下一张怎么收。 */
 export function useChatImageConfigQuery(enabled: boolean) {
@@ -61,22 +70,76 @@ export function useSessionImagesQuery(sessionId: string | null, enabled: boolean
   });
 }
 
+/** 一条回复画过的全部图，打开大图才取；只有一张时不用取。多画了一张就按新的张数重取，期间先用旧的。 */
+export function useReplyImageVersionsQuery(
+  sessionId: string | null,
+  messageId: string,
+  count: number
+) {
+  return useQuery<GetReplyImageVersionsData>({
+    queryKey: chatImageKeys.versions(sessionId ?? '', messageId, count),
+    enabled: Boolean(sessionId) && count > 1,
+    queryFn: async ({ signal }) =>
+      apiClient<GetReplyImageVersionsData>(
+        `${messagePath(sessionId ?? '', messageId)}/reply-images`,
+        { signal, timeoutMs: 10_000, totalTimeoutMs: 10_000 }
+      ),
+    placeholderData: keepPreviousData,
+    staleTime: 0,
+  });
+}
+
+/** 回复下面换成选中的那张：先换上，没存成再按服务端的来。 */
+export function useChooseReplyImageMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { sessionId: string; messageId: string; image: ChatReplyImage }) =>
+      apiClient<ChooseReplyImageData>(
+        `${messagePath(input.sessionId, input.messageId)}/shown-image`,
+        {
+          method: 'PUT',
+          timeoutMs: 10_000,
+          totalTimeoutMs: 10_000,
+          body: JSON.stringify({ image_id: input.image.id }),
+        }
+      ),
+    onMutate: async ({ sessionId, messageId, image }) => {
+      const queryKey = chatImageKeys.session(sessionId);
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData<GetSessionReplyImagesData>(queryKey, (current) =>
+        current
+          ? {
+              images: current.images.map((item) =>
+                item.message_id === messageId ? { ...item, image } : item
+              ),
+            }
+          : current
+      );
+    },
+    onSettled: (_data, _error, { sessionId }) => {
+      void queryClient.invalidateQueries({ queryKey: chatImageKeys.session(sessionId) });
+    },
+  });
+}
+
 /** 受理后先把这条标成在画，之后交给轮询。会扣星尘，所以不自动重发。 */
 export function useDrawReplyImageMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     retry: false,
-    mutationFn: async (input: { sessionId: string; messageId: string; customText?: string }) =>
+    mutationFn: async (input: {
+      sessionId: string;
+      messageId: string;
+      request: CreateReplyImageRequest;
+    }) =>
       apiClient<CreateReplyImageData>(
-        `/api/v1/conversations/${encodeURIComponent(input.sessionId)}/messages/${encodeURIComponent(
-          input.messageId
-        )}/reply-images`,
+        `${messagePath(input.sessionId, input.messageId)}/reply-images`,
         {
           method: 'POST',
           timeoutMs: 15_000,
           totalTimeoutMs: 15_000,
           transportRetry: false,
-          body: JSON.stringify(input.customText ? { custom_text: input.customText } : {}),
+          body: JSON.stringify(input.request),
         }
       ),
     onSuccess: async (_data, { sessionId, messageId }) => {
@@ -89,6 +152,7 @@ export function useDrawReplyImageMutation() {
         const next: ReplyImageState = {
           message_id: messageId,
           image: previous?.image ?? null,
+          drawn_count: previous?.drawn_count ?? 0,
           pending: true,
           error_code: null,
         };

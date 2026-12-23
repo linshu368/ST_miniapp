@@ -37,8 +37,8 @@ export async function callDeepSeekJson(input: {
         max_tokens: MAX_TOKENS,
         reasoning: { enabled: false },
         response_format: { type: 'json_object' },
-        // 只派给认得关思考和 JSON 输出的供应商
-        provider: { require_parameters: true },
+        // 只派给认得关思考和 JSON 输出的供应商；默认先挑便宜的，偶尔会等十几秒，改成挑首字快的
+        provider: { require_parameters: true, sort: 'latency' },
       }),
       signal: AbortSignal.timeout(input.timeoutMs),
     });

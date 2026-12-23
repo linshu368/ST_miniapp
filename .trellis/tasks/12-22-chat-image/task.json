@@ -41,8 +41,10 @@
       "pages": ["/chat/:characterId"],
       "apis": [
         "GET /api/v1/chat-image/config",
-        "GET /api/v1/conversations/:sessionId/images",
-        "POST /api/v1/conversations/:sessionId/messages/:messageId/images"
+        "GET /api/v1/conversations/:sessionId/reply-images",
+        "POST /api/v1/conversations/:sessionId/messages/:messageId/reply-images",
+        "GET /api/v1/conversations/:sessionId/messages/:messageId/reply-images",
+        "PUT /api/v1/conversations/:sessionId/messages/:messageId/shown-image"
       ],
       "android": {
         "page_p95_baseline_ms": null,
@@ -61,7 +63,7 @@
       "api": {
         "p95_baseline_ms": null,
         "p95_target_ms": 600,
-        "endpoint": "POST /api/v1/conversations/:sessionId/messages/:messageId/images",
+        "endpoint": "POST /api/v1/conversations/:sessionId/messages/:messageId/reply-images",
         "baseline_platform": "all",
         "reason": "新接口，没有基线；受理只做几次数据库往返，目标参考语音受理接口。两个 GET 目标 300 毫秒"
       },
@@ -85,7 +87,7 @@
           "operation": "chat_image.accept",
           "levels": ["info"],
           "outcomes": ["succeeded"],
-          "fields": ["imageId", "billingMode", "quotedCredits", "hasCustomText"]
+          "fields": ["imageId", "billingMode", "quotedCredits", "hasCustomText", "hasBase"]
         },
         {
           "event": "chat_image.gate",
@@ -114,6 +116,13 @@
           "levels": ["info", "error"],
           "outcomes": ["failed"],
           "fields": ["imageId", "errorCode", "attempts", "latencyMs", "err"]
+        },
+        {
+          "event": "chat_image.shown_changed",
+          "operation": "chat_image.choose",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": ["imageId"]
         }
       ],
       "failure_paths": [

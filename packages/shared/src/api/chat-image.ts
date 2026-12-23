@@ -2,7 +2,8 @@
  * 对话页生图：角色回复下面的图片按钮。
  *
  * 点一下就在后台画，不影响继续聊天；画好后出现在那条回复下面。每次画都是新的一张，
- * 前端只拿「这条回复现在该显示什么」：最新一张画好的图 + 是否还在画 + 上次为什么没画出来。
+ * 列表只给「这条回复现在该显示什么」：选中的或最新画好的一张 + 是否还在画 + 上次为什么没画出来；
+ * 画过的全部图等打开大图再取。
  */
 import { z } from 'zod';
 import type { FeatureFreeTrialQuotaView } from './feature-free-trials.js';
@@ -39,8 +40,10 @@ export interface ChatReplyImage {
 /** 一条回复的画图状态 */
 export interface ReplyImageState {
   message_id: string;
-  /** 最新一张画好的；重画期间和重画失败后旧图都还在 */
+  /** 玩家在大图页选中的那张，之后又画了新的就是新的；重画期间和重画失败后都还在 */
   image: ChatReplyImage | null;
+  /** 这条回复一共画好过几张 */
+  drawn_count: number;
   pending: boolean;
   /** 最近一次没画出来的原因；画好或正在画时为 null */
   error_code: string | null;
@@ -48,6 +51,17 @@ export interface ReplyImageState {
 
 export interface GetSessionReplyImagesData {
   images: ReplyImageState[];
+}
+
+/** 一条回复画好过的全部图，先画的在前 */
+export interface GetReplyImageVersionsData {
+  images: ChatReplyImage[];
+}
+
+export const ChooseReplyImageRequestSchema = z.object({ image_id: z.string().uuid() });
+export type ChooseReplyImageRequest = z.infer<typeof ChooseReplyImageRequestSchema>;
+export interface ChooseReplyImageData {
+  image_id: string;
 }
 
 export interface GetChatImageConfigData {
@@ -59,6 +73,8 @@ export interface GetChatImageConfigData {
 
 export const CreateReplyImageRequestSchema = z.object({
   custom_text: z.string().trim().max(CHAT_IMAGE_CUSTOM_TEXT_MAX_CHARS).optional(),
+  /** 从这条回复的哪张图接着改；不传就用最新一张 */
+  base_image_id: z.string().uuid().optional(),
 });
 export type CreateReplyImageRequest = z.infer<typeof CreateReplyImageRequestSchema>;
 
@@ -112,7 +128,7 @@ export type ChatImageConfig = z.infer<typeof ChatImageConfigSchema>;
 export const DEFAULT_CHAT_IMAGE_CONFIG: ChatImageConfig = {
   enabled: false,
   price_credits: 40,
-  text_model: 'deepseek-v4-flash',
+  text_model: 'deepseek/deepseek-v4.1-flash-1017',
   writer_temperature: 0.7,
   image: {
     model: 'wai-Illustrious',

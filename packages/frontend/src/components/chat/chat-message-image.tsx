@@ -6,12 +6,12 @@ import type { MediaBillingPreview, ReplyImageState } from '@miniapp/shared';
 import { formatDrawnImageNote } from './media-billing-label';
 
 /** 上次没画出来的原因。图还在时说的是「这次改的没成」，旧图照常显示。 */
-function imageNote(state: ReplyImageState | undefined): string | null {
+export function imageNote(state: ReplyImageState | undefined): string | null {
   if (!state?.error_code || state.pending) return null;
   if (state.error_code === 'chat_image_refused')
     return state.image ? '这样改画不了，换一句试试' : '这条回复画不了';
   if (state.error_code === 'chat_image_insufficient_balance') return '星尘不够，这张没画出来';
-  return '没画出来，没有扣星尘，可以再点一次';
+  return '没画出来，这张不算，再点一次';
 }
 
 export function ChatDrawButton({
@@ -71,7 +71,11 @@ export function ChatReplyImageSlot({
 }) {
   const image = state?.image ?? null;
   const note = imageOnly ? null : imageNote(state);
-  const billingLabel = image && !imageOnly ? formatDrawnImageNote(image, nextBilling) : null;
+  // 画过第二张就知道怎么收了，翻回免费那张时不再提
+  const billingLabel =
+    image && !imageOnly && state?.drawn_count === 1
+      ? formatDrawnImageNote(image, nextBilling)
+      : null;
   // 人在看着的时候才画好的，列表据此不把正在读的字顶走（use-chat-virtualizer）
   const startedEmpty = useRef(!image);
   if (!image && !note) return null;
