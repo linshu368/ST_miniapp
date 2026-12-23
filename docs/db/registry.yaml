@@ -457,6 +457,13 @@ tables:
           note: 本表改存 charge_id,
         }
 
+  experience.chat_reply_images:
+    nature: E
+    owner: rpc:billing.open_chat_image / settle_chat_image / fail_chat_image（写）；backend/src/infrastructure/repositories/ChatReplyImageRepository.ts（读）
+    status: active
+    note: 对话页画图，每画一次一行，追加写，旧图不删（20261222_chat_reply_images.sql）。id 同时是 billing.usage_charges.id（kind=chat_image）与 basic_image 免费次数的 reference_id；同一条回复最多一张 pending（部分唯一索引）。draw_count 是这张图画了几次（1 或 2），随终态一次写入，不是任务重试计数。图在私有桶 chat-reply-images，随消息 / 会话删除
+    keys: { prompt_snapshot: [moment, prompt, negative, rating, seed, model] }
+
   experience.chat_message_images:
     nature: E
     owner: 无（已删除）
@@ -631,7 +638,7 @@ tables:
 
   billing.usage_charges:
     nature: M
-    owner: 文本：rpc:billing.charge_llm_usage / reconcile_llm_usage / refund_llm_usage_charge（扣费）、billing.record_chat_turn_charge / save_chat_turn_quote（轮次结算结果与报价），开轮与交付函数写报价快照；状态面板立即更新：rpc:billing.charge_status_refresh（kind=status_refresh，subject_id=会话，后端 features/generation/status-refresh-billing.ts 调用，20261126）；小说单本解锁：rpc:billing.charge_novel_unlock（kind=novel_unlock，subject_id=小说 soft ref → app_core.novels，charged 行即永久解锁事实，后端 features/novels/paywall.ts 经 NovelUnlockRepository 调用与读取，20261201）；语音 / 广场计费尚未并入
+    owner: 文本：rpc:billing.charge_llm_usage / reconcile_llm_usage / refund_llm_usage_charge（扣费）、billing.record_chat_turn_charge / save_chat_turn_quote（轮次结算结果与报价），开轮与交付函数写报价快照；状态面板立即更新：rpc:billing.charge_status_refresh（kind=status_refresh，subject_id=会话，后端 features/generation/status-refresh-billing.ts 调用，20261126）；小说单本解锁：rpc:billing.charge_novel_unlock（kind=novel_unlock，subject_id=小说 soft ref → app_core.novels，charged 行即永久解锁事实，后端 features/novels/paywall.ts 经 NovelUnlockRepository 调用与读取，20261201）；对话页画图：rpc:billing.open_chat_image / settle_chat_image / fail_chat_image（kind=chat_image，id=experience.chat_reply_images.id，subject_id=会话，经 ChatReplyImageRepository 调用与读取，20261222）；语音 / 广场计费尚未并入
     status: active
     phase: 6
     reservation: 20261123候选reserved_main_credits/reserved_bonus_credits；开轮原子预留，终账/明确失败归零。余额不足永久failed且实扣0，不因充值重开。

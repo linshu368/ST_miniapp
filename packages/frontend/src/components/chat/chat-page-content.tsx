@@ -38,6 +38,10 @@ const ChatStatusPanel = dynamic(
   () => import('@/components/status-bar/chat-status-panel').then((m) => m.ChatStatusPanel),
   { ssr: false }
 );
+const ChatImageViewer = dynamic(
+  () => import('./chat-image-viewer').then((m) => m.ChatImageViewer),
+  { ssr: false }
+);
 const ChatSessionDrawer = dynamic(
   () => import('./chat-session-drawer').then((m) => m.ChatSessionDrawer),
   { ssr: false }
@@ -324,6 +328,7 @@ function ChatPagePanels({ model: m }: Props) {
           creating={session.createConversation.isPending}
         />
       ) : null}
+      {m.image.viewing ? <ChatImageViewer image={m.image} messageId={m.image.viewing} /> : null}
       {e.enrichReady ? (
         <ChatStatusPanel
           sessionId={e.activeSessionId}
