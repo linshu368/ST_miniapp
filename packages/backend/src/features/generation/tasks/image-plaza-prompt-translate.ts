@@ -17,7 +17,7 @@ const TRANSLATE_SYSTEM =
 
 /**
  * 将英文图片提示词译为中文。
- * 优先 Venice（广场 tagging 同通道）；本机 Venice 不可达时回退 DeepSeek 直连（复用 config.deepseek）。
+ * 优先 Venice（广场 tagging 同通道）；本机 Venice 不可达时回退 OpenRouter 上的 DeepSeek（config.deepseek）。
  */
 export async function translateImagePlazaPromptToZh(input: {
   prompt: string;
@@ -108,12 +108,8 @@ async function chatTranslate(input: {
     ],
     temperature: 0,
     max_tokens: 2_400,
-    ...(input.viaVenice
-      ? {
-          venice_parameters: { include_venice_system_prompt: false },
-          reasoning: { enabled: false },
-        }
-      : {}),
+    reasoning: { enabled: false },
+    ...(input.viaVenice ? { venice_parameters: { include_venice_system_prompt: false } } : {}),
   };
 
   try {

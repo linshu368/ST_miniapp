@@ -1,13 +1,15 @@
 /**
  * 判断和写画面词共用的 DeepSeek 调用：关思考、要 JSON。
- * 和语音写稿一样直连官方接口，不走聊天生成那条链路：不碰聊天历史和聊天计费，成本由平台承担。
+ * 和语音写稿一样走 OpenRouter（config.deepseek），不走聊天生成那条链路：不碰聊天历史和聊天计费，成本由平台承担。
  */
 import { config } from '../../platform/config.js';
 import { clientFetch } from '../../platform/observability/fetch.js';
 import { transportDetail } from './errors.js';
 
-const fetch = clientFetch('chat_image.text', 'deepseek');
+const fetch = clientFetch('chat_image.text', 'openrouter');
 const MAX_TOKENS = 2_000;
+/** 运营平台里填的可以是官方短名，OpenRouter 要带前缀 */
+const openRouterModel = (model: string) => (model.includes('/') ? model : `deepseek/${model}`);
 
 export type DeepSeekJsonResult = { ok: true; value: unknown } | { ok: false; detail: string };
 
@@ -26,15 +28,17 @@ export async function callDeepSeekJson(input: {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: input.model,
+        model: openRouterModel(input.model),
         messages: [
           { role: 'system', content: input.system },
           { role: 'user', content: input.user },
         ],
         temperature: input.temperature,
         max_tokens: MAX_TOKENS,
-        thinking: { type: 'disabled' },
+        reasoning: { enabled: false },
         response_format: { type: 'json_object' },
+        // 只派给认得关思考和 JSON 输出的供应商
+        provider: { require_parameters: true },
       }),
       signal: AbortSignal.timeout(input.timeoutMs),
     });
