@@ -1,6 +1,15 @@
 import type { FastifyInstance } from 'fastify';
-import { fail, PaymentClientTelemetryRequestSchema } from '@miniapp/shared';
+import {
+  fail,
+  PaymentClientTelemetryRequestSchema,
+  type PaymentBridgeClientStage,
+} from '@miniapp/shared';
 import type { PaymentCheckoutBridge } from '../infrastructure/payment/payment-checkout-bridge.js';
+import {
+  decodeReturnTelemetryToken,
+  isReturnTelemetryToken,
+  returnTelemetrySecret,
+} from '../infrastructure/payment/payment-return-telemetry-token.js';
 import {
   classifyPaymentOs,
   observePaymentDegrade,
@@ -106,6 +115,14 @@ export function createBridgeTelemetryHooks(): BridgeRouteHooks {
 }
 
 const DEDUPE_TTL_MS = 20 * 60 * 1_000;
+/**
+ * 回跳页票据只能报回跳页阶段；中转页票据不能报 return_load（中转页确认已付后跳回应用时会报 return_launch），
+ * 避免一类票据冒充另一页的数据。
+ */
+const RETURN_PAGE_STAGES: ReadonlySet<PaymentBridgeClientStage> = new Set([
+  'return_load',
+  'return_launch',
+]);
 const MAX_DEDUPE_ENTRIES = 20_000;
 
 export function registerPaymentTelemetryRoute(app: FastifyInstance, bridge: PaymentCheckoutBridge) {
@@ -148,8 +165,14 @@ export function registerPaymentTelemetryRoute(app: FastifyInstance, bridge: Paym
       return reply.status(400).send(fail('BAD_REQUEST', 'Invalid telemetry payload'));
     }
 
-    const { t, stage, duration_ms, outcome, launch_mode } = parsed.data;
-    const inspected = bridge.inspectToken(t);
+    const { t, stage, duration_ms, outcome, launch_mode, timing } = parsed.data;
+    const isReturnToken = isReturnTelemetryToken(t);
+    if (isReturnToken ? !RETURN_PAGE_STAGES.has(stage) : stage === 'return_load') {
+      return reply.status(400).send(fail('BAD_REQUEST', 'Stage not allowed for this page'));
+    }
+    const inspected = isReturnToken
+      ? decodeReturnTelemetryToken(t, returnTelemetrySecret())
+      : bridge.inspectToken(t);
     if (!inspected || !inspected.paymentType) {
       return reply.status(410).send(fail('BRIDGE_TOKEN_EXPIRED', '支付链接已失效'));
     }
@@ -175,6 +198,8 @@ export function registerPaymentTelemetryRoute(app: FastifyInstance, bridge: Paym
       durationMs: duration_ms,
       orderId: inspected.orderId,
       launchMode: launch_mode,
+      page: isReturnToken ? 'return' : 'bridge',
+      timing,
     });
 
     if (

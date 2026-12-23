@@ -152,6 +152,7 @@ export function bindAndroidShellLifecycle(options: AndroidShellBindOptions): () 
       warmApiConnection();
       refreshPaymentQueries(options.queryClient);
       notifyPendingTelegramHandoff();
+      window.dispatchEvent(new Event('st_app_resumed'));
     })
   );
 
@@ -166,12 +167,14 @@ export function bindAndroidShellLifecycle(options: AndroidShellBindOptions): () 
     refreshPaymentQueries(options.queryClient);
   };
   window.addEventListener('st_android_payment_returned', onInAppPaymentReturned);
+  window.addEventListener('st_android_payment_closed', onInAppPaymentReturned);
 
   return () => {
     disposed = true;
     window.cancelAnimationFrame(rafId);
     window.clearTimeout(fallbackTimer);
     window.removeEventListener('st_android_payment_returned', onInAppPaymentReturned);
+    window.removeEventListener('st_android_payment_closed', onInAppPaymentReturned);
     for (const handle of handles) {
       void Promise.resolve(handle.remove()).catch(() => undefined);
     }

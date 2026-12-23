@@ -593,8 +593,13 @@ export function createPreviewServer(apiPort: number, appPort: number) {
     requests.length = 0;
     preflights.length = 0;
     unhandled.length = 0;
-    paymentFlow.reset();
-    if (next === 'recharge' || next === 'recharge-unavailable' || next === 'recharge-checkout') {
+    paymentFlow.reset({ autoComplete: next !== 'recharge-retry' });
+    if (
+      next === 'recharge' ||
+      next === 'recharge-unavailable' ||
+      next === 'recharge-checkout' ||
+      next === 'recharge-retry'
+    ) {
       const basePlan = data.plans.plans[0]!;
       data.plans.plans = [
         { ...basePlan, variant: 'entry', badge_text: null, highlight_text: null },
@@ -639,7 +644,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         wxpay_enabled: false,
         default_payment_type: 'alipay',
       };
-    if (next === 'recharge-checkout') {
+    if (next === 'recharge-checkout' || next === 'recharge-retry') {
       data.plans.payment_channels = {
         alipay_enabled: true,
         wxpay_enabled: true,
@@ -1093,13 +1098,16 @@ export function createPreviewServer(apiPort: number, appPort: number) {
       }
       if (path === '/api/payment/orders' && method === 'GET') {
         ok(res, {
-          items: scenario === 'recharge-checkout' ? paymentFlow.listOrders() : [],
+          items:
+            scenario === 'recharge-checkout' || scenario === 'recharge-retry'
+              ? paymentFlow.listOrders()
+              : [],
           next_cursor: null,
         });
         return;
       }
       if (path === '/api/payment/orders' && method === 'POST') {
-        if (scenario === 'recharge-checkout') {
+        if (scenario === 'recharge-checkout' || scenario === 'recharge-retry') {
           try {
             ok(res, paymentFlow.createOrder(body, data.plans));
           } catch (error) {

@@ -3,10 +3,9 @@
 import { Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { AlertCircle, ChevronLeft, ChevronRight, Receipt, Check } from 'lucide-react';
+import { AlertCircle, ChevronLeft, Receipt } from 'lucide-react';
 import { RECHARGE_PAGE_DISPLAY } from '@miniapp/shared';
 
-import { AlipayIcon, WeChatPayIcon } from '@/components/icons';
 import { VipEntryCard } from '@/components/vip/vip-entry-card';
 import { Button } from '@/components/ui/button';
 import { InsufficientCreditsDialog } from '@/components/payment/insufficient-credits-dialog';
@@ -18,9 +17,16 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { FirstRechargeCard } from '@/components/payment/first-recharge-card';
 import { PlanCard } from '@/components/payment/plan-card';
-import { RecommendBadge } from '@/components/payment/recommend-badge';
+import { RechargePaymentTypePicker } from '@/components/payment/recharge-payment-type-picker';
+import { ContinuePaymentDialog } from '@/components/payment/continue-payment-dialog';
+import { PaymentSupportHint } from '@/components/payment/payment-support-hint';
 import { ApiClientError } from '@/lib/api/client';
-import { useCheckoutPaymentType } from '@/hooks/use-checkout-payment-type';
+import {
+  parsePreferredPaymentType,
+  useCheckoutPaymentType,
+} from '@/hooks/use-checkout-payment-type';
+import { useIsGuest } from '@/lib/auth/session';
+import { usePaymentRetryGuard } from '@/lib/payment/use-payment-retry-guard';
 import { useInviteEntryStatusQuery } from '@/lib/api/invite';
 import {
   useCreatePaymentOrderMutation,
@@ -29,12 +35,7 @@ import {
 } from '@/lib/api/payment';
 import { useVipStatusQuery } from '@/lib/api/vip';
 import { openCreatedPayment } from '@/lib/payment/open-created-payment';
-import {
-  formatNumber,
-  paymentTypeLabel,
-  safePaymentReturnTo,
-  totalCredits,
-} from '@/lib/utils/payment';
+import { formatNumber, safePaymentReturnTo, totalCredits } from '@/lib/utils/payment';
 import { feedbackAfterPaint, startAction } from '@/lib/perf/action-tracker';
 import { usePageReady } from '@/lib/perf/page-ready';
 import { trackPaymentOrderCreate } from '@/lib/perf/payment-timing';
@@ -75,7 +76,10 @@ function RechargePageContent() {
     router.push('/profile/invite');
   }, [router]);
 
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [selectedKey, setSelectedKey] = useState<string | null>(() => {
+    const planParam = searchParams.get('plan');
+    return planParam ? selectionKey('credits', planParam) : null;
+  });
   const [noticeDismissed, setNoticeDismissed] = useState(false);
   const [vpnNoticeOpen, setVpnNoticeOpen] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
@@ -99,7 +103,10 @@ function RechargePageContent() {
     hasMorePaymentTypes,
     showAllPaymentTypes,
     recommendAlipay,
-  } = useCheckoutPaymentType(paymentChannels);
+  } = useCheckoutPaymentType(
+    paymentChannels,
+    parsePreferredPaymentType(searchParams.get('payment_type'))
+  );
   const showInsufficientCreditsNotice =
     searchParams.get('reason') === 'insufficient_credits' && !!data && !noticeDismissed;
   const selection = useMemo(
@@ -114,6 +121,15 @@ function RechargePageContent() {
 
   const selectedPlan = allCreditPlans.find((plan) => plan.id === selection?.id);
   const paymentAvailable = paymentTypes.includes(paymentType);
+  const isGuest = useIsGuest();
+  const retryGuard = usePaymentRetryGuard({
+    enabled: !isGuest,
+    productType: 'credits',
+    productId: selection?.kind === 'credits' ? selection.id : undefined,
+    paymentType,
+    returnTo,
+  });
+  const { guardPay } = retryGuard;
 
   const handleSelectCredits = useCallback(
     (id: string) => {
@@ -191,13 +207,12 @@ function RechargePageContent() {
 
   const handlePayClick = useCallback(() => {
     if (!selection?.available || !paymentAvailable || isError || createOrder.isPending) return;
-    if (currentClientSurface() === 'telegram') {
+    guardPay(() => {
+      if (currentClientSurface() !== 'telegram') return void handleSubmit();
       impact('light');
       setVpnNoticeOpen(true);
-      return;
-    }
-    void handleSubmit();
-  }, [selection, paymentAvailable, isError, createOrder.isPending, impact, handleSubmit]);
+    });
+  }, [selection, paymentAvailable, isError, createOrder.isPending, guardPay, impact, handleSubmit]);
 
   return (
     <main
@@ -329,70 +344,25 @@ function RechargePageContent() {
             {checkoutError}
           </p>
         ) : null}
-        <div className="mb-2.5 flex min-h-11 items-center justify-between gap-2">
-          <span className="shrink-0 text-[11px] text-muted-foreground dark:text-[#b2a5a4]">
-            支付方式
-          </span>
-          <div role="radiogroup" aria-label="支付方式" className="flex flex-wrap justify-end gap-2">
-            {visiblePaymentTypes.map((t) => {
-              const active = paymentType === t;
-              const Icon = t === 'alipay' ? AlipayIcon : WeChatPayIcon;
-              return (
-                <button
-                  key={t}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  disabled={createOrder.isPending}
-                  onClick={() => {
-                    whisper();
-                    setPaymentType(t);
-                  }}
-                  className={cn(
-                    'relative flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs transition-colors disabled:opacity-60',
-                    active
-                      ? 'border-border dark:border-white/15 bg-secondary dark:bg-white/[0.04] text-foreground dark:text-[#f2ece5]'
-                      : 'border-transparent text-muted-foreground dark:text-[#a99b9b] hover:bg-border/70 dark:hover:bg-white/5'
-                  )}
-                >
-                  <Icon
-                    className={cn(
-                      'size-4',
-                      t === 'alipay'
-                        ? 'text-[#1677ff] dark:text-[#409cff]'
-                        : 'text-[#1d8a4c] dark:text-[#51bb7b]'
-                    )}
-                    aria-hidden
-                  />
-                  {paymentTypeLabel(t)}
-                  {t === 'alipay' && recommendAlipay ? <RecommendBadge /> : null}
-                  {active ? (
-                    <Check className="ml-0.5 size-3 text-primary dark:text-[#d8c1a2]" aria-hidden />
-                  ) : null}
-                </button>
-              );
-            })}
-            {hasMorePaymentTypes ? (
-              <button
-                type="button"
-                disabled={createOrder.isPending}
-                onClick={() => {
-                  whisper();
-                  showAllPaymentTypes();
-                }}
-                className="flex min-h-11 items-center gap-0.5 px-1 text-[11px] text-muted-foreground disabled:opacity-60 dark:text-[#a99b9b]"
-              >
-                更多支付方式
-                <ChevronRight className="size-3" aria-hidden />
-              </button>
-            ) : null}
-            {paymentTypes.length === 0 ? (
-              <span className="text-xs text-muted-foreground dark:text-[#b2a5a4]">
-                暂时用不了，稍后再试
-              </span>
-            ) : null}
-          </div>
-        </div>
+        {retryGuard.supportHintVisible ? (
+          <PaymentSupportHint productType="credits" trigger="checkout" />
+        ) : null}
+        <RechargePaymentTypePicker
+          paymentType={paymentType}
+          paymentTypes={paymentTypes}
+          visiblePaymentTypes={visiblePaymentTypes}
+          hasMorePaymentTypes={hasMorePaymentTypes}
+          recommendAlipay={recommendAlipay}
+          disabled={createOrder.isPending}
+          onSelect={(t) => {
+            whisper();
+            setPaymentType(t);
+          }}
+          onShowAll={() => {
+            whisper();
+            showAllPaymentTypes();
+          }}
+        />
         <div className="flex items-center gap-3">
           <div role="status" aria-live="polite" aria-atomic="true" className="min-w-0 flex-1">
             {selectedPlan && !isError ? (
@@ -452,6 +422,7 @@ function RechargePageContent() {
         notice={data?.insufficient_credits_notice}
         onDismiss={() => setNoticeDismissed(true)}
       />
+      <ContinuePaymentDialog prompt={retryGuard.prompt} />
       <TelegramVpnNoticeDialog
         open={vpnNoticeOpen}
         paymentType={paymentType}

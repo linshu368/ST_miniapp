@@ -45,7 +45,8 @@ const POLICIES: Record<MobilePlatformGroup, MobilePerformancePolicy> = {
     platform: 'android',
     // 80%+ 老用户落地 /chats；设为 2 以便空闲时同时预热 /characters 与 /profile，压降 /profile Android 4.57s 导航尾延迟。
     backgroundRoutePrefetchLimit: 2,
-    lobbyRequestTimeoutMs: 4_000,
+    // 截止时间含排队等关键槽；最新/分类/搜索要下载全量目录，弱网或开 VPN 时常超过数秒，过短会直接报错。
+    lobbyRequestTimeoutMs: 20_000,
     characters: {
       initialRenderCount: 4,
       renderBatchSize: 4,
