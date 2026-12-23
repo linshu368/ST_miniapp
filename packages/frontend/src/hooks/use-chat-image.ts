@@ -90,7 +90,6 @@ export function useChatImage(options: {
     billing: config.data?.next_billing,
     billingRefreshing: config.isFetching,
     billingFailed: config.isError,
-    freeTrialLimit: config.data?.next_billing.free_trial_limit ?? null,
     byMessage,
     submitting,
     draw,

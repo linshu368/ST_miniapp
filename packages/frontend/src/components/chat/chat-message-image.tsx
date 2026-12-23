@@ -2,8 +2,8 @@
 
 import { useRef } from 'react';
 import { ImagePlus, Loader2 } from 'lucide-react';
-import type { ReplyImageState } from '@miniapp/shared';
-import { formatMediaAttemptBillingLabel } from './media-billing-label';
+import type { MediaBillingPreview, ReplyImageState } from '@miniapp/shared';
+import { formatDrawnImageNote } from './media-billing-label';
 
 /** 上次没画出来的原因。图还在时说的是「这次改的没成」，旧图照常显示。 */
 function imageNote(state: ReplyImageState | undefined): string | null {
@@ -56,14 +56,14 @@ export function ChatDrawButton({
 export function ChatReplyImageSlot({
   messageId,
   state,
-  freeTrialLimit = null,
+  nextBilling,
   imageOnly = false,
   onView,
   onReload,
 }: {
   messageId: string;
   state: ReplyImageState | undefined;
-  freeTrialLimit?: number | null;
+  nextBilling?: MediaBillingPreview;
   /** 纯净模式：只要图，不要小字 */
   imageOnly?: boolean;
   onView: (messageId: string) => void;
@@ -71,8 +71,7 @@ export function ChatReplyImageSlot({
 }) {
   const image = state?.image ?? null;
   const note = imageOnly ? null : imageNote(state);
-  const billingLabel =
-    image && !imageOnly ? formatMediaAttemptBillingLabel(image, freeTrialLimit) : null;
+  const billingLabel = image && !imageOnly ? formatDrawnImageNote(image, nextBilling) : null;
   // 人在看着的时候才画好的，列表据此不把正在读的字顶走（use-chat-virtualizer）
   const startedEmpty = useRef(!image);
   if (!image && !note) return null;

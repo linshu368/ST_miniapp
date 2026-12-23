@@ -1,5 +1,5 @@
 /**
- * 送给 DeepSeek 的两段消息。可调的部分在运营平台（chat_image_gate_prompt / chat_image_writer_prompt），
+ * 送给 DeepSeek 的两段消息。可调的部分在运营平台（chat_image_gate_prompt / chat_image_writer_prompt / chat_image_redraw_prompt），
  * 这里固定输出格式和材料的拼法：格式要和解析代码一一对应，运营改坏了会全部画不出来。
  */
 
@@ -41,7 +41,15 @@ const WRITER_OUTPUT = `## 输出
 {"moment": "月光下她红着脸垂眼，问主人要不要她多陪一会儿", "people": ["1girl"], "pov": true, "appearance": ["silver hair", "long hair", "red eyes", "pointy ears", "vampire", "tall female", "pale skin", "medium breasts"], "outfit": ["maid", "maid headdress", "black dress", "white apron", "frills"], "expression": ["blush", "averting eyes", "half-closed eyes", "parted lips"], "action": ["standing", "clutching clothes", "head tilt", "floating hair"], "scene": ["balcony", "night", "teacup", "table", "curtains"], "camera": ["portrait", "from above", "pov"], "light": ["moonlight", "backlighting", "light particles", "depth of field"], "rating": "general"}`;
 
 export const gateSystemPrompt = (editable: string) => `${editable}\n\n${GATE_OUTPUT}`;
-export const writerSystemPrompt = (editable: string) => `${editable}\n\n${WRITER_OUTPUT}`;
+/** 只有「改画面」时才加：多一栏 request，拼装时排在最前面（assemble.ts） */
+const REDRAW_OUTPUT = `## 改画面时的输出
+在上面的 JSON 里，"moment" 后面加两栏：
+"intent": "一句中文，说玩家想看到什么",
+"request": [...]，5–10 个标签，把玩家这句话画出来要用的词。`;
+
+/** redraw 是「改画面」专用的一段，没写画面要求、或运营还没发布时不加 */
+export const writerSystemPrompt = (editable: string, redraw: string | null = null) =>
+  [editable, redraw, WRITER_OUTPUT, redraw && REDRAW_OUTPUT].filter(Boolean).join('\n\n');
 
 /** 判断要看全：聊天模型读到的设定这里都要有，截断放得比写画面词宽。 */
 export function gateMessage(scene: ChatImageScene): string {
@@ -75,7 +83,11 @@ export function gateMessage(scene: ChatImageScene): string {
   ].join('\n');
 }
 
-export function writerMessage(scene: ChatImageScene): string {
+/**
+ * redraw：按「改画面」来写。原来那段回复降成参考，不然它会照着回复画，
+ * 把灶台、梯子这些旧场景一起搬到玩家要的新地点去。
+ */
+export function writerMessage(scene: ChatImageScene, redraw = false): string {
   const previous = scene.history.at(-1)?.reply ?? '';
   return [
     '【角色卡】',
@@ -92,10 +104,12 @@ export function writerMessage(scene: ChatImageScene): string {
     '【玩家刚说的话】',
     scene.user.slice(0, 500) || '无',
     '',
-    '【要画的回复】',
+    redraw
+      ? '【原来那一幕】（只用来了解人物和两人的情绪；地点、动作、衣服、道具以玩家的改法为准）'
+      : '【要画的回复】',
     scene.reply.slice(0, 3000),
     '',
-    '【玩家要求】',
+    redraw ? '【玩家看过图，要你改成】' : '【玩家要求】',
     scene.customText ?? '无',
   ].join('\n');
 }

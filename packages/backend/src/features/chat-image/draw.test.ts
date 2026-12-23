@@ -15,7 +15,8 @@ const runtime = {
   config: { ...DEFAULT_CHAT_IMAGE_CONFIG, enabled: true },
   gatePrompt: '判断',
   writerPrompt: '写词',
-  versions: { config: 1, gate: 1, writer: 1 },
+  redrawPrompt: '改画面专用',
+  versions: { config: 1, gate: 1, writer: 1, redraw: 1 },
 };
 const scene: ChatImageScene = {
   characterName: '林间旅人',
@@ -69,6 +70,23 @@ describe('runGate', () => {
 
 describe('drawWithRetry', () => {
   const progress = () => ({ attempts: 0, promptSnapshot: null });
+
+  it('写了画面要求才用「改画面」提示词；没发布这份时照普通写法画', async () => {
+    callDeepSeekJson.mockResolvedValue(written);
+    drawImage.mockResolvedValue(picture);
+    const asked = { ...scene, customText: '在海边' };
+    await drawWithRetry(scene, runtime, progress(), log, 'i');
+    await drawWithRetry(asked, runtime, progress(), log, 'i');
+    await drawWithRetry(asked, { ...runtime, redrawPrompt: null }, progress(), log, 'i');
+    const [plain, redraw, unpublished] = callDeepSeekJson.mock.calls.map(([call]) => call);
+    expect(plain.system).not.toContain('改画面专用');
+    expect(plain.user).toContain('【要画的回复】');
+    expect(redraw.system).toContain('改画面专用');
+    expect(redraw.system).toContain('"request"');
+    expect(redraw.user).toMatch(/【原来那一幕】[\s\S]*【玩家看过图，要你改成】\n在海边$/);
+    expect(unpublished.system).not.toContain('"request"');
+    expect(unpublished.user).toMatch(/【要画的回复】[\s\S]*【玩家要求】\n在海边$/);
+  });
 
   it('第一次被拦就重新写词再画，成功后不再继续', async () => {
     callDeepSeekJson.mockResolvedValue(written);

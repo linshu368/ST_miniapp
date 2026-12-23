@@ -8,7 +8,7 @@ import { useSwipeToClose } from '@/components/status-bar/use-status-gestures';
 import type { ChatImageModel } from '@/hooks/use-chat-image';
 import { useTelegramBackButton } from '@/lib/telegram';
 import { useVisualViewportHeight } from '@/lib/use-visual-viewport-height';
-import { formatMediaBillingPreview } from './media-billing-label';
+import { formatImagePriceTag } from './media-billing-label';
 
 const EXAMPLES = ['换正面特写', '换身衣服', '在窗边'];
 
@@ -118,11 +118,7 @@ export function ChatImageViewer({
                 ))}
               </div>
               <p className="mt-2 text-[11px] text-muted-foreground">
-                {formatMediaBillingPreview(
-                  model.billing,
-                  model.billingRefreshing,
-                  model.billingFailed
-                )}
+                {formatImagePriceTag(model.billing, model.billingRefreshing, model.billingFailed)}
               </p>
             </form>
           ) : null}
