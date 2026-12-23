@@ -29,14 +29,19 @@ export const POLISH_MODELS: PolishModels = {
 };
 
 /**
- * 背景润色首发分桶实验：每次请求独立随机，hydrogen 桶占这个比例，其余走 POLISH_MODELS 的 grok。
- * 按次而不按用户分：个别用户一天几十次，按用户分会让他整个落进一个桶。停实验把比例改成 0。
- * 12-18 起对比 argon；argon 首发成功率 56%（grok 87%）、每千次成本约 3.7 倍，用户 12-21 定换成 hydrogen 继续。
- * 两桶兜底、总时限相同；hydrogen 关不掉思考，首字规则和上游路由另按旗舰档来，见 creator-polish.ts 的 polishLeg。
+ * 背景润色首发分桶实验：每次请求独立随机，hydrogen 桶占这个比例，其余走 helium（都是 OpenRouter）。
+ * 按次而不按用户分：个别用户一天几十次，按用户分会让他整个落进一个桶。
+ * 停实验把 BACKGROUND_SPLIT_ENABLED 改成 false：背景回到 POLISH_MODELS 的 grok（桶名 grok）。
+ * 历史：12-18 grok 对 argon（argon 首发成功率 56%、每千次成本约 3.7 倍）；12-21 grok 对 hydrogen（首发成功率持平）；
+ * 12-23 用户定 grok 换成 helium，对比两个 Gemini 做首发。
+ * 两桶兜底、总时限相同。hydrogen 关不掉思考，首字规则和上游路由另按旗舰档来；helium 与旗舰档一样发 minimal、
+ * 不回传思考、走 OpenRouter 默认路由，8 秒内要出正文。见 creator-polish.ts 的 polishLeg。
  * 开场白和状态栏不参与。
  */
+export const BACKGROUND_SPLIT_ENABLED = true;
 export const BACKGROUND_HYDROGEN_SHARE = 0.5;
 export const POLISH_HYDROGEN_MODEL_ID = 'google/gemini-4-hydrogen';
+export const POLISH_HELIUM_MODEL_ID = 'google/gemini-helium';
 
 export interface PolishPlan {
   models: PolishModels;
@@ -49,13 +54,17 @@ export function planPolishModels(
   random: () => number = Math.random
 ): PolishPlan {
   if (target !== 'background') return { models: POLISH_MODELS, bucket: null };
-  if (random() >= BACKGROUND_HYDROGEN_SHARE) return { models: POLISH_MODELS, bucket: 'grok' };
+  if (!BACKGROUND_SPLIT_ENABLED) return { models: POLISH_MODELS, bucket: 'grok' };
+  const hydrogen = random() < BACKGROUND_HYDROGEN_SHARE;
   return {
     models: {
       ...POLISH_MODELS,
-      primary: { provider: 'openrouter', model: POLISH_HYDROGEN_MODEL_ID },
+      primary: {
+        provider: 'openrouter',
+        model: hydrogen ? POLISH_HYDROGEN_MODEL_ID : POLISH_HELIUM_MODEL_ID,
+      },
     },
-    bucket: 'hydrogen',
+    bucket: hydrogen ? 'hydrogen' : 'helium',
   };
 }
 
