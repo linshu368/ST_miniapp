@@ -16,6 +16,7 @@ import {
 } from '@/lib/auth/telegram-handoff';
 import { isAndroidNativeHost } from '@/lib/policy/runtime-surface';
 import {
+  closeAndroidInAppTelegramAuth,
   closeCapacitorBrowser,
   getCapacitorPlugins,
   type CapacitorListenerHandle,
@@ -59,6 +60,7 @@ function notifyPendingTelegramHandoff(): void {
 function handleAndroidOpenUrl(rawUrl: string, options: AndroidShellBindOptions): void {
   const authReturn = parseAndroidAuthReturn(rawUrl);
   if (authReturn) {
+    void closeAndroidInAppTelegramAuth();
     void closeCapacitorBrowser();
     if (authReturn.status === 'ok') {
       notifyPendingTelegramHandoff();

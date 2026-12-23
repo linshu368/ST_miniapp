@@ -4,6 +4,11 @@
     <queries>
         <package android:name="com.eg.android.AlipayGphone" />
         <package android:name="com.tencent.mm" />
+        <package android:name="org.telegram.messenger" />
+        <package android:name="org.telegram.messenger.web" />
+        <package android:name="org.telegram.plus" />
+        <package android:name="org.thunderdog.challegram" />
+        <package android:name="tw.nekomimi.nekogram" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="alipays" />
@@ -19,6 +24,10 @@
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="weixin" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="tg" />
         </intent>
     </queries>
 

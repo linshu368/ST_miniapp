@@ -11,7 +11,11 @@ import {
   exchangePendingTelegramHandoff,
   savePendingTelegramHandoff,
 } from '@/lib/auth/telegram-handoff';
-import { openAndroidExternalUrl } from '@/lib/native/capacitor-bridge';
+import {
+  hasAndroidInAppTelegramAuth,
+  openAndroidExternalUrl,
+  openAndroidInAppTelegramAuth,
+} from '@/lib/native/capacitor-bridge';
 import { isAndroidNativeHost } from '@/lib/policy/runtime-surface';
 
 const PENDING_RETRY_DELAYS_MS = [1_200, 2_000, 3_000] as const;
@@ -40,23 +44,29 @@ function validateAndroidBridgeUrl(rawUrl: string): URL | null {
 }
 
 function TelegramHandoffWaitingContent({
+  inAppAuth,
   checking,
   error,
   onContinue,
   onReopen,
+  onOpenBrowser,
   onCancel,
 }: {
+  inAppAuth: boolean;
   checking: boolean;
   error: string;
   onContinue: () => void;
   onReopen: () => void;
+  onOpenBrowser: () => void;
   onCancel: () => void;
 }) {
   return (
     <>
       <DialogTitle className="text-center text-lg font-bold">等待 Telegram 授权</DialogTitle>
       <DialogDescription className="mt-3 text-center text-sm leading-relaxed text-muted-foreground">
-        在浏览器和 Telegram 确认授权后，关闭浏览器或直接切回秘境 APP，这里会自动完成登录。
+        {inAppAuth
+          ? '在授权页和 Telegram 确认后会自动完成登录；如未自动刷新，可点下方继续，或随时改用邮箱登录。'
+          : '在浏览器和 Telegram 确认授权后，关闭浏览器或直接切回秘境 APP，这里会自动完成登录。'}
       </DialogDescription>
       {error ? (
         <p role="alert" className="mt-3 text-center text-[13px] text-destructive">
@@ -71,12 +81,17 @@ function TelegramHandoffWaitingContent({
       >
         {checking ? '正在确认登录状态…' : '我已完成授权，继续登录'}
       </Button>
-      <div className="mt-3 flex items-center justify-center gap-5 text-[13px] text-muted-foreground">
+      <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[13px] text-muted-foreground">
         <button type="button" onClick={onReopen}>
-          重新打开浏览器
+          {inAppAuth ? '重新打开授权页' : '重新打开浏览器'}
         </button>
+        {inAppAuth ? (
+          <button type="button" onClick={onOpenBrowser}>
+            用外部浏览器打开
+          </button>
+        ) : null}
         <button type="button" onClick={onCancel}>
-          取消
+          改用邮箱登录
         </button>
       </div>
     </>
@@ -85,11 +100,13 @@ function TelegramHandoffWaitingContent({
 
 function TelegramLoginHintContent({
   isAndroid,
+  inAppAuth,
   pending,
   onStart,
   onUseEmail,
 }: {
   isAndroid: boolean;
+  inAppAuth: boolean;
   pending: boolean;
   onStart: () => void;
   onUseEmail: () => void;
@@ -97,7 +114,9 @@ function TelegramLoginHintContent({
   const steps = isAndroid
     ? [
         '打开你的 Telegram 网络环境（VPN / 加速器）',
-        '点「前往登录」，在浏览器和 Telegram 里确认授权后切回秘境 APP',
+        inAppAuth
+          ? '点「前往登录」，在应用内授权页和 Telegram 里确认后将自动完成登录'
+          : '点「前往登录」，在浏览器和 Telegram 里确认授权后切回秘境 APP',
         '登录成功后可关掉 VPN，APP 正常使用',
       ]
     : [
@@ -136,6 +155,52 @@ function TelegramLoginHintContent({
       </button>
     </>
   );
+}
+
+async function runAndroidAuthLaunch(
+  active: ActiveAndroidHandoff,
+  forceExternal: boolean,
+  callbacks: {
+    setError: (message: string) => void;
+    clearActive: () => void;
+    cancelHandoff: () => void;
+    checkHandoff: (
+      target: ActiveAndroidHandoff,
+      attempt?: number,
+      manual?: boolean
+    ) => Promise<void>;
+  }
+) {
+  callbacks.setError('');
+  if (forceExternal) {
+    const opened = await openAndroidExternalUrl(active.bridgeUrl);
+    if (!opened) callbacks.setError('无法打开外部浏览器，请稍后再试或改用邮箱登录');
+    return;
+  }
+  const outcome = await openAndroidInAppTelegramAuth(active.bridgeUrl);
+  if (outcome.status === 'invalid') {
+    clearPendingTelegramHandoff();
+    callbacks.clearActive();
+    callbacks.setError('无法打开 Telegram 授权页，请稍后再试或改用邮箱登录');
+    return;
+  }
+  if (outcome.status === 'completed') {
+    void callbacks.checkHandoff(active, 0, false);
+    return;
+  }
+  if (outcome.status === 'use_email') {
+    callbacks.cancelHandoff();
+    return;
+  }
+  if (outcome.status === 'closed') {
+    // 未曾拉起 Telegram 即主动关闭 WebView，直接回到原登录页使用邮箱登录，无需二次取消。
+    if (!outcome.launchedTelegram) callbacks.cancelHandoff();
+    else void callbacks.checkHandoff(active, 0, false);
+    return;
+  }
+  if (outcome.status === 'error') {
+    callbacks.setError('Telegram 授权未完成，可重新打开重试、改用外部浏览器或改用邮箱登录');
+  }
 }
 
 function useAndroidTelegramHandoff(
@@ -215,13 +280,33 @@ function useAndroidTelegramHandoff(
     setError('');
   }, [clearRetryTimer, setError, setHintOpen]);
 
-  return { handoff, setHandoff, checking, checkHandoff, cancelHandoff, clearRetryTimer };
+  const launchAndroidAuth = useCallback(
+    (active: ActiveAndroidHandoff, forceExternal = false) =>
+      runAndroidAuthLaunch(active, forceExternal, {
+        setError,
+        clearActive: () => setHandoff(null),
+        cancelHandoff,
+        checkHandoff,
+      }),
+    [cancelHandoff, checkHandoff, setError]
+  );
+
+  return {
+    handoff,
+    setHandoff,
+    checking,
+    checkHandoff,
+    cancelHandoff,
+    launchAndroidAuth,
+    clearRetryTimer,
+  };
 }
 
 /**
  * Web / Android 端 Telegram OIDC 登录入口：
  * - Web 端复用 /api/auth/telegram/start（redirect 模式），校验跳转目标严格为 https://oauth.telegram.org/auth；
- * - Android 原生壳走 handoff 模式：经 @capacitor/browser 打开回调同源 /bridge，切回 APP 后自动换票写入会话。
+ * - Android 新 APK 优先经应用内 WebView 插件完成 /bridge -> Telegram 授权闭环，支持随时关闭或失败回退邮箱登录；
+ *   老 APK 或用户主动切外部浏览器时自动降级到 @capacitor/browser。
  */
 export function TelegramLoginOption({ returnTo }: { returnTo: string }) {
   const capabilities = useAuthCapabilities();
@@ -229,8 +314,16 @@ export function TelegramLoginOption({ returnTo }: { returnTo: string }) {
   const [error, setError] = useState('');
   const [hintOpen, setHintOpen] = useState(false);
   const isAndroid = isAndroidNativeHost();
-  const { handoff, setHandoff, checking, checkHandoff, cancelHandoff, clearRetryTimer } =
-    useAndroidTelegramHandoff(setError, setHintOpen);
+  const inAppAuth = isAndroid && hasAndroidInAppTelegramAuth();
+  const {
+    handoff,
+    setHandoff,
+    checking,
+    checkHandoff,
+    cancelHandoff,
+    launchAndroidAuth,
+    clearRetryTimer,
+  } = useAndroidTelegramHandoff(setError, setHintOpen);
 
   if (!capabilities.data?.telegram) return null;
 
@@ -252,12 +345,7 @@ export function TelegramLoginOption({ returnTo }: { returnTo: string }) {
         };
         savePendingTelegramHandoff({ handoffId: active.handoffId, returnTo });
         setHandoff(active);
-        const opened = await openAndroidExternalUrl(active.bridgeUrl);
-        if (!opened) {
-          clearPendingTelegramHandoff();
-          setHandoff(null);
-          setError('无法打开浏览器完成 Telegram 登录，请稍后再试');
-        }
+        await launchAndroidAuth(active);
         return;
       }
 
@@ -307,15 +395,18 @@ export function TelegramLoginOption({ returnTo }: { returnTo: string }) {
         >
           {handoff ? (
             <TelegramHandoffWaitingContent
+              inAppAuth={inAppAuth}
               checking={checking}
               error={error}
               onContinue={() => void checkHandoff(handoff, 0, true)}
-              onReopen={() => void openAndroidExternalUrl(handoff.bridgeUrl)}
+              onReopen={() => void launchAndroidAuth(handoff)}
+              onOpenBrowser={() => void launchAndroidAuth(handoff, true)}
               onCancel={cancelHandoff}
             />
           ) : (
             <TelegramLoginHintContent
               isAndroid={isAndroid}
+              inAppAuth={inAppAuth}
               pending={telegramLogin.isPending}
               onStart={() => void start()}
               onUseEmail={() => setHintOpen(false)}
