@@ -116,11 +116,13 @@ export const config = {
   /** 大厅推荐排序分的每日刷新。关掉后读路径退回运营顺序，不影响其它功能 */
   lobbyRankingRefreshEnabled: process.env.LOBBY_RANKING_REFRESH_ENABLED !== 'false',
 
-  // ── DeepSeek 官方直连（辅助任务共用：语音写稿、状态栏格式 AI、广场提示词翻译回退） ──
+  // ── DeepSeek 模型（辅助任务共用：语音写稿、对话生图、广场提示词翻译回退） ──
+  // 走聊天同一条 OpenRouter，变量同 runtime-config 的 openrouter。不再直连官方：
+  // 官方账户要单独充值，2026-12-23 余额用完，生图和语音一起停了。
   deepseek: {
-    apiKey: process.env.DEEPSEEK_API_KEY || '',
-    url: process.env.DEEPSEEK_URL || 'https://api.deepseek.com/chat/completions',
-    model: process.env.DEEPSEEK_MODEL || 'deepseek-v4-flash',
+    apiKey: process.env.LLM_API_KEY || process.env.OPENAI_API_KEY || '',
+    url: `${(process.env.LLM_UPSTREAM_URL || 'https://openrouter.ai/api/v1').replace(/\/+$/, '')}/chat/completions`,
+    model: 'deepseek/deepseek-v4-flash',
   },
 
   // ── 角色语音 ───────────────────────────────────────────────────────────────

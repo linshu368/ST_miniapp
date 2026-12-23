@@ -1,7 +1,7 @@
 /**
  * 写稿阶段：把角色回复改写成台词。对齐语音管道 0821 版的 step_llm_convert。
  *
- * 供应商是 DeepSeek 的 deepseek-v4-flash，OpenAI 兼容格式。有两个上游行为必须知道：
+ * 模型是 deepseek-v4-flash，走 OpenRouter（config.deepseek）。有两个上游行为必须知道：
  *
  * 1. 思考模式默认是开的、默认强度 high，思考 token 按输出价计费。
  * 2. 思考开启时 temperature / top_p 一律不生效，只有关思考时才吃得到。
@@ -24,7 +24,7 @@ import { extractQuotedLines, normalizeConvertedText } from './voice-text.js';
 import { stageCode, toTransportError, VoiceUpstreamError } from './voice-upstream.js';
 import { clientFetch } from '../../platform/observability/fetch.js';
 
-const fetch = clientFetch('voice.draft', 'deepseek');
+const fetch = clientFetch('voice.draft', 'openrouter');
 
 /** 给足思考空间。写稿便宜，宁可多留 token 也别让思考把正文挤掉 */
 const MAX_TOKENS = 20000;
@@ -100,7 +100,7 @@ async function callDeepSeek(
     );
   }
 
-  // 思考过程在 reasoning_content，正文在 content。思考把 token 预算吃光时
+  // 思考过程在 reasoning，正文在 content。思考把 token 预算吃光时
   // 会出现 HTTP 200 但 content 为空——交给下一闸处理，不在这里报错。
   return (body.choices?.[0]?.message?.content ?? '').trim();
 }
@@ -115,13 +115,13 @@ export async function draftSpokenText(
 ): Promise<DraftResult> {
   // 闸 1：不思考，直接写。绝大多数回复到这里就结束了
   const off = normalizeConvertedText(
-    await callDeepSeek(sourceText, { thinking: { type: 'disabled' } }, mode)
+    await callDeepSeek(sourceText, { reasoning: { enabled: false } }, mode)
   );
   if (isUsable(off)) return { text: off, gate: 'thinking_off' };
 
   // 闸 2：给它想一会儿再来一次
   const low = normalizeConvertedText(
-    await callDeepSeek(sourceText, { reasoning_effort: 'low' }, mode)
+    await callDeepSeek(sourceText, { reasoning: { effort: 'low' } }, mode)
   );
   if (isUsable(low)) return { text: low, gate: 'thinking_low' };
 

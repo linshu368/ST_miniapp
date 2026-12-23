@@ -90,7 +90,7 @@ export const ChatImageConfigSchema = z
   .object({
     enabled: z.boolean(),
     price_credits: z.number().int().min(1).max(500),
-    /** 判断与写画面词共用；走 DeepSeek 官方接口 */
+    /** 判断与写画面词共用；走 OpenRouter，短名会自动补 deepseek/ 前缀 */
     text_model: z.string().trim().min(1).max(80),
     writer_temperature: z.number().min(0).max(1.5),
     image: z
