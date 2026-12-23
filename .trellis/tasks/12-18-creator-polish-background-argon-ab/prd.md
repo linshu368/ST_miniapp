@@ -49,3 +49,13 @@
 依据（12-21 本机，8 张成年草稿 × 线上背景提示词，24 次）：24/24 写完；思考首包最慢 7.1 秒；正文首字 P50 10.0 秒、最慢 15.1 秒，8 秒内出正文的只有 7 次；每次约 $0.044（grok $0.018）。没覆盖：之前在其他平台被内容拦截的卡。
 
 验收：hydrogen 首发没有 400；两桶约 1:1；能按 model / bucket 分开看 P0、P1 指标与每次成本。回滚：`BACKGROUND_HYDROGEN_SHARE` 改 0。
+
+## 变更（2026-12-23，用户定）
+
+hydrogen 对 grok 首发成功率持平。1:1 分桶保留，grok 桶换成 OpenRouter `google/gemini-helium`，对比两个 Gemini 做首发；hydrogen 桶不变。
+
+- helium 按旗舰档的方式调：关思考发 `effort: minimal`、不回传思考（`openRouterReasoning` 同一处判断），运营路由配置里没有 helium 的规则，走 OpenRouter 默认路由（与旗舰档一致）；首字照旧 8 秒内要出正文。旗舰档 12-22 实测首字 P50 1.5s、P90 5.0s。
+- 开场白、建卡页状态栏仍是 grok；兜底、总时限不变。
+- 停实验：`BACKGROUND_SPLIT_ENABLED` 改 false，背景回到 grok（桶名 grok，所以桶枚举保留 grok）。
+
+验收：helium 首发没有 400；两桶约 1:1；能按 model / bucket 分开看 P0、P1 指标与每次成本。不做内容质量对比（润色正文服务端不留存）。

@@ -185,7 +185,7 @@ function registerCreatorPolishRoute(app: FastifyInstance) {
             event: 'creator.polish.finished',
             runId,
             target: parsed.data.target,
-            // 背景润色首发分桶（grok / hydrogen）；开场白为 null
+            // 背景润色首发分桶（12-23 起 hydrogen / helium，停实验后为 grok）；开场白为 null
             bucket: plan.bucket,
             completed: result.completed,
             characters: result.characters,
