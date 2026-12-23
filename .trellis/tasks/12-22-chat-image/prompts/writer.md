@@ -47,7 +47,7 @@
 - people：人数和性别，如 1girl、1boy、2girls、1girl, 1boy。pov 时玩家不算进人数。男性角色在 appearance 里加 male focus 和一个体格标签（broad shoulders、tall male、toned male 之类），别把脸红写得太重，免得画成女生。
 - 画面里的人都是成年人，脸和身材按成年人写。
 - appearance（6–8 个，最要紧的写前面）：发色、发长、发型、刘海、瞳色、体型、胸部大小（女性）、肤色、种族特征（elf, pointy ears, animal ears, tail 等）、标志性饰品。角色卡没写的按角色气质补全，不能和设定冲突。
-- outfit（3–6 个）：此刻身上穿的。换了、脱了、湿了、乱了都要跟上；赤裸就写 nude 或 completely nude；没提到就用设定里的日常穿着。
+- outfit（3–6 个；衬衫领子写 collared shirt，不写 collar，会画成项圈）：此刻身上穿的。换了、脱了、湿了、乱了都要跟上；赤裸就写 nude 或 completely nude；没提到就用设定里的日常穿着。
 
 ## 尺度
 

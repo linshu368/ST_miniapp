@@ -58,6 +58,25 @@ describe('assemblePrompt', () => {
     expect(prompt.endsWith('sensitive, masterpiece, best quality, amazing quality')).toBe(true);
   });
 
+  it('特写只留脸和上半身，不然镜头会被拉远', () => {
+    const slots = {
+      outfit: ['blue jeans', 'white shirt', 'apron', 'scarf'],
+      action: ['standing', 'head tilt', 'holding book'],
+      scene: ['bakery', 'counter', 'bread'],
+    };
+    const tagsOf = (camera: string[]) =>
+      assemblePrompt(output({ ...slots, camera }), DEFAULT_CHAT_IMAGE_CONFIG).prompt.split(', ');
+    const close = tagsOf(['close-up', 'upper body', 'straight-on']);
+    expect(close).toEqual(
+      expect.arrayContaining(['close-up', 'straight-on', 'white shirt', 'head tilt', 'bakery'])
+    );
+    for (const tag of ['upper body', 'blue jeans', 'standing', 'holding book', 'counter'])
+      expect(close).not.toContain(tag);
+    expect(tagsOf(['upper body'])).toEqual(
+      expect.arrayContaining(['blue jeans', 'standing', 'counter'])
+    );
+  });
+
   it('标签总数有上限，每一栏都还在', () => {
     const many = (name: string) => Array.from({ length: 12 }, (_, i) => `${name}${i}`);
     const slots = ['appearance', 'outfit', 'expression', 'action', 'scene', 'camera', 'light'];
