@@ -20,6 +20,8 @@ Web/H5 复用本目录的场景与真实业务页面：`pnpm preview:ui:web` 启
 
 聊天读取与虚拟滚动优化继续复用 `@chat` / `@roleplay`：`@chat-history` 在禁用 `Array.findLast` 的页面中连续翻完 200 轮，核对单帧挂载行数有界、步进扫完全部 200 轮无遗漏/重复并保留草稿；`@chat-virtual`（覆盖 390/320px）复用 `chat-branch` 场景验证首屏贴底、DOM 行数与单份 `ReplySharedStyles` 有界、上翻历史阅读锚点保持、`ChatScrollRail` 虚拟进度条拖选跳轮、切换正文字号重测无行重叠、滚离视口编辑行钉住及贴底流式跟随。数据库投影、真实首字与 Android/iOS P95 另由 PG17/正式环境验收，页面 fixture 不替代这些证据。
 
+支付没付成功的引导复用 `pnpm test:ui --grep @payment-retry`：`recharge-retry` 场景关闭自动到账，订单停在等待支付，验证订单页引导卡（网络建议、换渠道带套餐、两笔未付后联系客服）、同套餐同渠道再点支付的「继续支付 / 重新下单」弹窗（继续不新建订单）、Android `st_android_payment_closed` 信号触发引导与过期单客服入口；覆盖 390/320px。真实收银台、Telegram 外链回切与 Android 原生弹层关闭仍需真机核对。
+
 日常页面修改先复用本环境。真实 Next.js 页面、React Query 和 SSE consumer 照常运行，API 由本机虚构数据提供；无需数据库、Telegram 登录、支付或模型密钥。不是生产联调环境。
 
 ## 快速开始
