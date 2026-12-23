@@ -1,22 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CHAT_IMAGE_CONFIG } from '@miniapp/shared';
 import type { RequestLogger } from '../../lib/logger.js';
-import { gateMessage, type ChatImageScene } from './prompts.js';
+import type { ChatImageScene } from './prompts.js';
 
 const callDeepSeekJson = vi.hoisted(() => vi.fn());
 const drawImage = vi.hoisted(() => vi.fn());
 vi.mock('./deepseek.js', () => ({ callDeepSeekJson }));
 vi.mock('./venice.js', () => ({ drawImage }));
 
-const { drawWithRetry, runGate } = await import('./draw.js');
+const { drawWithRetry } = await import('./draw.js');
 
 const log = { biz: { info: vi.fn(), warn: vi.fn() } } as unknown as RequestLogger;
 const runtime = {
   config: { ...DEFAULT_CHAT_IMAGE_CONFIG, enabled: true },
-  gatePrompt: '判断',
   writerPrompt: '写词',
   redrawPrompt: '改画面专用',
-  versions: { config: 1, gate: 1, writer: 1, redraw: 1 },
+  versions: { config: 1, writer: 1, redraw: 1 },
 };
 const scene: ChatImageScene = {
   characterName: '林间旅人',
@@ -38,35 +37,6 @@ const picture = { ok: true, bytes: Buffer.from('x') };
 beforeEach(() => {
   callDeepSeekJson.mockReset();
   drawImage.mockReset();
-});
-
-describe('runGate', () => {
-  it('只有明确 minor=false 才放行', async () => {
-    callDeepSeekJson.mockResolvedValueOnce(verdict({ minor: false }));
-    await expect(runGate(scene, runtime, log, 'i')).resolves.toBeUndefined();
-    expect(callDeepSeekJson).toHaveBeenCalledTimes(1);
-  });
-
-  it('判为涉及未成年就停，不再问第二次', async () => {
-    callDeepSeekJson.mockResolvedValue(verdict({ minor: true }));
-    await expect(runGate(scene, runtime, log, 'i')).rejects.toMatchObject({
-      code: 'chat_image_refused',
-    });
-    expect(callDeepSeekJson).toHaveBeenCalledTimes(1);
-  });
-
-  it.each([
-    ['超时', { ok: false, detail: 'text_timeout' }],
-    ['缺字段', verdict({})],
-    ['字符串 false', verdict({ minor: 'false' })],
-    ['空结果', verdict(null)],
-  ])('%s 不算通过：再问一次，还不行就不画', async (_name, result) => {
-    callDeepSeekJson.mockResolvedValue(result);
-    await expect(runGate(scene, runtime, log, 'i')).rejects.toMatchObject({
-      code: 'chat_image_gate_failed',
-    });
-    expect(callDeepSeekJson).toHaveBeenCalledTimes(2);
-  });
 });
 
 describe('drawWithRetry', () => {
@@ -121,11 +91,6 @@ describe('drawWithRetry', () => {
     const call = callDeepSeekJson.mock.calls[0]?.[0];
     expect(call.system).not.toContain('"remove"');
     expect(call.user).toMatch(/【要画的回复】[\s\S]*【玩家要求】\n在海边$/);
-  });
-
-  it('画之前的判断看得到之前改过的每一句', () => {
-    expect(gateMessage(asked)).toMatch(/【玩家对画面的要求】\n换身衣服\n在海边$/);
-    expect(gateMessage(scene)).toMatch(/【玩家对画面的要求】\n无$/);
   });
 
   it('第一次被拦就重新写词再画，成功后不再继续', async () => {
