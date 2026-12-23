@@ -104,20 +104,22 @@ export const NavigationPolicySchema = z
   .strict();
 export type NavigationPolicy = z.infer<typeof NavigationPolicySchema>;
 
-export const ClientPolicyFeaturesSchema = z
-  .object({
-    'auth.email': FeatureDecisionSchema,
-    'auth.telegram': FeatureDecisionSchema,
-    'payment.checkout': FeatureDecisionSchema,
-    'profile.account_switch': FeatureDecisionSchema,
-    'profile.community': FeatureDecisionSchema,
-    'profile.invite': FeatureDecisionSchema,
-    'novels.entry': FeatureDecisionSchema,
-    'drama.entry': FeatureDecisionSchema,
-    'chat.continuation_share': FeatureDecisionSchema,
-    'chat.image': FeatureDecisionSchema,
-  })
-  .strict();
+/**
+ * 不加 .strict()：后端多下发一个开关时，旧前端应忽略它，而不是整份策略解析失败
+ * （失败后 Web / Android 会拿不到登录方式和支付开关）。新增的开关给 default，兼容还没下发它的后端。
+ */
+export const ClientPolicyFeaturesSchema = z.object({
+  'auth.email': FeatureDecisionSchema,
+  'auth.telegram': FeatureDecisionSchema,
+  'payment.checkout': FeatureDecisionSchema,
+  'profile.account_switch': FeatureDecisionSchema,
+  'profile.community': FeatureDecisionSchema,
+  'profile.invite': FeatureDecisionSchema,
+  'novels.entry': FeatureDecisionSchema,
+  'drama.entry': FeatureDecisionSchema,
+  'chat.continuation_share': FeatureDecisionSchema.default({ state: 'hidden' }),
+  'chat.image': FeatureDecisionSchema.default({ state: 'hidden' }),
+});
 export type ClientPolicyFeatures = z.infer<typeof ClientPolicyFeaturesSchema>;
 
 export const ClientPolicyRoutesSchema = z.record(RouteIdSchema, RoutePolicySchema);
@@ -138,7 +140,7 @@ export const LegacyClientPolicySchema = z.object({
 export type LegacyClientPolicy = z.infer<typeof LegacyClientPolicySchema>;
 
 export const ClientPolicySchema = z.object({
-  schema_version: z.union([z.literal(1), z.literal(2)]),
+  schema_version: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   revision: z.string().max(64),
   surface: ClientSurfaceSchema,
   authentication: z.object({ email: z.boolean(), telegram: z.boolean() }),
