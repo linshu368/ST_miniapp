@@ -20,6 +20,7 @@ const runtime = {
 const scene: ChatImageScene = {
   characterName: '林间旅人',
   card: '三十岁的旅行画家',
+  presets: '',
   opening: '',
   notes: '',
   persona: '',

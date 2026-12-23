@@ -39,20 +39,26 @@ const BLOCK_WHEN_NSFW = new Set([
   'kindergarten uniform',
 ]);
 const SAFETY_NEGATIVE = 'loli, shota, child, underage';
+/** 出图模型偏女性：只写 1boy 时，短发、脸红、戴眼镜的男性常被画成女生（实测 6 张里 4 张） */
+const MALE_ONLY_NEGATIVE = '1girl, female, breasts, feminine, androgynous, long eyelashes';
 const MAX_PROMPT_CHARS = 1500;
 
-/** 每一栏最多收几个标签，多了画面会乱 */
+/**
+ * 每一栏最多收几个标签，合计不超过 24。Venice 的改写模型碰到长词串会写到一半就停：
+ * 实测 35 个词时镜头词多半丢掉，22 个词时一次没丢。要加某一栏就得从别的栏减。
+ */
 const SLOT_LIMITS = {
-  people: 3,
-  appearance: 12,
-  outfit: 8,
-  expression: 4,
-  action: 5,
-  scene: 6,
-  camera: 3,
-  light: 4,
+  people: 2,
+  appearance: 5,
+  outfit: 4,
+  expression: 3,
+  action: 3,
+  scene: 3,
+  camera: 2,
+  light: 2,
 } as const;
 type Slot = keyof typeof SLOT_LIMITS;
+/** 镜头别挪到前面：紧跟在 pov 后面时，改写模型会把它们整段删掉（实测 8 张丢 6 张）。 */
 const DETAIL_SLOTS: Slot[] = [
   'appearance',
   'outfit',
@@ -115,12 +121,33 @@ export function assemblePrompt(output: WriterOutput, config: ChatImageConfig): A
   while ([...unique, ...tail].join(', ').length > MAX_PROMPT_CHARS && unique.length > 8)
     unique.pop();
 
-  const negative = [config.negative_prompt, SAFETY_NEGATIVE, ...(nsfw ? [] : ['nsfw, explicit'])];
+  const maleOnly =
+    people.length > 0 &&
+    people.every((tag) => /\b(boys?|man|men|male)\b/.test(tag.replace(/\d+/g, '')));
+  const negative = [
+    config.negative_prompt,
+    SAFETY_NEGATIVE,
+    ...(maleOnly ? [MALE_ONLY_NEGATIVE] : []),
+    ...(nsfw ? [] : ['nsfw, explicit']),
+  ];
   return {
     prompt: [...unique, ...tail].join(', '),
     negative: negative.filter(Boolean).join(', '),
     rating,
   };
+}
+
+const plainWords = (value: string) =>
+  ` ${value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()} `;
+
+/** 改写后还留着多少我们写的标签（0–1），记进日志，改写模型变差时能看出来。 */
+export function keptTagRatio(prompt: string, enhanced: string): number {
+  const tags = prompt.split(', ').map(plainWords);
+  const text = plainWords(enhanced);
+  return Math.round((tags.filter((tag) => text.includes(tag)).length / tags.length) * 100) / 100;
 }
 
 /** 按整词查，标签和 Venice 改写后的整段提示词共用。改写后冒出指向未成年的词，这张不能用。 */

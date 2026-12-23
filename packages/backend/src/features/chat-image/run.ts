@@ -77,6 +77,7 @@ export async function runChatImage(job: ChatImageJob): Promise<void> {
         imageId,
         attempts: progress.attempts,
         rating: drawn.rating,
+        keptTags: drawn.keptTags,
         chargeStatus: status,
         writerVersion: job.runtime.versions.writer,
         latencyMs: Date.now() - startedAt,

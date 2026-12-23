@@ -4,7 +4,12 @@
  */
 import { randomInt } from 'node:crypto';
 import type { RequestLogger } from '../../lib/logger.js';
-import { assemblePrompt, containsBlockedWord, WriterOutputSchema } from './assemble.js';
+import {
+  assemblePrompt,
+  containsBlockedWord,
+  keptTagRatio,
+  WriterOutputSchema,
+} from './assemble.js';
 import type { ChatImageRuntime } from './config.js';
 import { callDeepSeekJson } from './deepseek.js';
 import { ChatImageError } from './errors.js';
@@ -32,6 +37,8 @@ export interface DrawProgress {
 export interface DrawnImage {
   image: Extract<DrawResult, { ok: true }>;
   rating: string;
+  /** 改写后留下的标签比例；没改写为 null */
+  keptTags: number | null;
 }
 
 /**
@@ -109,7 +116,10 @@ async function drawOnce(
   progress.promptSnapshot.enhanced_prompt = image.enhancedPrompt;
   if (image.enhancedPrompt && containsBlockedWord(image.enhancedPrompt))
     return { ok: false, detail: 'enhanced_prompt_blocked' };
-  return { ok: true, value: { image, rating: assembled.rating } };
+  const keptTags = image.enhancedPrompt
+    ? keptTagRatio(assembled.prompt, image.enhancedPrompt)
+    : null;
+  return { ok: true, value: { image, rating: assembled.rating, keptTags } };
 }
 
 /** 第一次没成就重新写词再画一次；两次都不行抛 chat_image_not_drawn。 */

@@ -59,6 +59,8 @@ export interface ChatImageCard {
   personality: string;
   scenario: string;
   personaAndStyle: string;
+  /** 玩家自建卡的完整设定写在这一栏，description 只是一句简介 */
+  systemPrompt: string;
   firstMes: string;
 }
 
@@ -210,6 +212,7 @@ export class ChatReplyImageRepository {
       personality: text(data.personality).trim(),
       scenario: text(data.scenario).trim(),
       personaAndStyle: text(data.character_persona_and_style).trim(),
+      systemPrompt: text(data.system_prompt).trim(),
       firstMes: text(data.first_mes).trim(),
     };
   }

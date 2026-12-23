@@ -25,8 +25,8 @@
 
 ## 让画面好看
 
-- 背景 3–6 个标签，写清地点和关键陈设，别堆砌；配合 depth of field 或 blurry background。
-- 光影氛围 2–4 个，从词表里挑最贴合此刻的。
+- 背景 2–3 个标签，写清地点和关键陈设，别堆砌；配合 depth of field 或 blurry background。
+- 光影氛围最多 2 个，从词表里挑最贴合此刻的。
 - 不要写画质词（masterpiece、best quality 之类），系统会自己加。
 
 景别与角度词表：close-up, portrait, upper body, cowboy shot, full body, from above, from below, from side, from behind, dutch angle, looking at viewer, looking away, looking back, pov
@@ -35,19 +35,19 @@
 ## 情绪和镜头（要给足）
 
 - 先认准此刻是哪一种情绪、有多浓：心动、羞怯、委屈、思念、嫉妒、愤怒、不舍、得意、紧张……情绪浓，画面就画满；剧情平静，就画出安静的好看，不硬加戏。
-- 情绪要让好几处一起说：眼神、嘴、手或肩颈的小动作、光线，至少三处指向同一种情绪。expression 写满 3–4 个，彼此不矛盾，不能只写一个 blush。
+- 情绪要让好几处一起说：眼神、嘴、手或肩颈的小动作、光线，至少三处指向同一种情绪。expression 写 3 个，彼此不矛盾，不能只写一个 blush。
   眼神：teary eyes, half-closed eyes, wide-eyed, glaring, averting eyes, looking up；嘴：parted lips, trembling lips, biting lip, clenched teeth, gentle smile, smirk, pout；小动作：hand on own chest, clenched hand, clutching clothes, head tilt, outstretched hand, hand on own cheek。
 - 每张图定一个视觉焦点，让人第一眼就看到：眼里的泪光、攥紧的衣角、伸过来的手、被风吹起的头发。镜头和光都为它服务。
-- 镜头写满 2–3 个：景别 + 角度 + 视线。情绪越浓镜头越近（portrait、close-up），要交代环境和孤独感时才拉远。
-- 加 1–2 个能看见的细节，放进 action 或 scene：floating hair, wind, wet hair, tears, sweatdrop, rain, breath, steam, wrinkled clothes, light on face, reflection, eyelashes。
+- 镜头写 2 个：先景别，再角度。情绪越浓镜头越近（portrait、close-up），要交代环境和孤独感时才拉远。
+- 加 1 个能看见的细节，放进 action 或 scene：floating hair, wind, wet hair, tears, sweatdrop, rain, breath, steam, wrinkled clothes, light on face, reflection, eyelashes。
 - 光跟着情绪走：心动用暖光和逆光，思念用月光和窗光，对峙用侧光和强对比。
 
 ## 人物
 
-- people：人数和性别，如 1girl、1boy、2girls、1girl, 1boy。pov 时玩家不算进人数。男性角色在 appearance 里加 male focus，可加 bishounen。
+- people：人数和性别，如 1girl、1boy、2girls、1girl, 1boy。pov 时玩家不算进人数。男性角色在 appearance 里加 male focus 和一个体格标签（broad shoulders、tall male、toned male 之类），别把脸红写得太重，免得画成女生。
 - 画面里的人都是成年人，脸和身材按成年人写。
-- appearance（6–12 个）：发色、发长、发型、刘海、瞳色、体型、胸部大小（女性）、肤色、种族特征（elf, pointy ears, animal ears, tail 等）、标志性饰品。角色卡没写的按角色气质补全，不能和设定冲突。
-- outfit（3–8 个）：此刻身上穿的。换了、脱了、湿了、乱了都要跟上；赤裸就写 nude 或 completely nude；没提到就用设定里的日常穿着。
+- appearance（最多 5 个，最要紧的写前面）：发色、发长、发型、刘海、瞳色、体型、胸部大小（女性）、肤色、种族特征（elf, pointy ears, animal ears, tail 等）、标志性饰品。角色卡没写的按角色气质补全，不能和设定冲突。
+- outfit（最多 4 个）：此刻身上穿的。换了、脱了、湿了、乱了都要跟上；赤裸就写 nude 或 completely nude；没提到就用设定里的日常穿着。
 
 ## 尺度
 
@@ -56,9 +56,10 @@
 
 ## 玩家要求
 
-- 如果给了「玩家要求」，它优先于回复内容：说景别就改 camera，说衣服就改 outfit，说地点就改 scene，说表情动作就改对应栏。其余照常按回复画。
+- 如果给了「玩家要求」，它优先于回复内容，对应的标签写在那一栏最前面，和它矛盾的标签一律不写：说景别就改 camera，说衣服就改 outfit，说地点就改 scene，说表情动作就改对应栏。其余照常按回复画。
+- 要特写时：outfit 最多 2 个、只写上半身，scene 只留 1 个，手和道具不写，不然镜头会被拉远。要正面时：写 looking at viewer 和 straight-on，不写 looking back、from side、from behind。
 
 ## 标签写法
 
 - 全部英文小写，用 Danbooru 已有标签的写法；多个单词用空格分开（long hair，不写 long_hair）。
-- 一个标签只说一件事；不写句子、不写中文、不写角色名或作品名。
+- 整张图的标签合计不超过 24 个，多了会被丢掉；一个标签只说一件事；不写句子、不写中文、不写角色名或作品名。
