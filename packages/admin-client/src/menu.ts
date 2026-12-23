@@ -27,10 +27,11 @@ export const IMAGE_PLAZA_CONFIG_KEYS = [
 ] as const satisfies readonly ManagedConfigKey[];
 export type ImagePlazaConfigKey = (typeof IMAGE_PLAZA_CONFIG_KEYS)[number];
 
-/** 聊天页回复下面的图片按钮：参数与两份提示词放一页，各自发布。 */
+/** 聊天页回复下面的图片按钮：参数与三份提示词放一页，各自发布。 */
 export const CHAT_IMAGE_CONFIG_KEYS = [
   'chat_image_config',
   'chat_image_writer_prompt',
+  'chat_image_redraw_prompt',
   'chat_image_gate_prompt',
 ] as const satisfies readonly ManagedConfigKey[];
 export type ChatImageConfigKey = (typeof CHAT_IMAGE_CONFIG_KEYS)[number];

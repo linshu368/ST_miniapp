@@ -66,14 +66,14 @@ test('@chat @chat-image @layout 边画边聊，图加在那条回复下面，看
   expect(image.y).toBeGreaterThan(text.y + text.height);
   expect(image.height / image.width).toBeCloseTo(4 / 3, 1);
   await expect(
-    replyAt(page, 20).getByText('免费体验 第 1/3 次 · 本次不消耗星尘', { exact: true })
+    replyAt(page, 20).getByText('这张免费，之后每张 40 星尘', { exact: true })
   ).toBeVisible();
   await expectMobileLayout(page);
   await preview.screenshot('chat-image-reply', { fullPage: false });
 
   await picture(page, 20).click();
   const viewer = page.getByRole('dialog', { name: '看大图' });
-  await expect(viewer.getByText('免费体验 第 2/3 次 · 本次不消耗星尘')).toBeVisible();
+  await expect(viewer.getByText('40 星尘一张', { exact: true })).toBeVisible();
   await expectMobileLayout(page);
   await preview.screenshot('chat-image-viewer', { fullPage: false });
   await page.keyboard.press('Escape');
@@ -93,6 +93,8 @@ test('@chat @chat-image @layout 边画边聊，图加在那条回复下面，看
   await expect(picture(page, 20).locator('img')).toHaveAttribute('src', /drawn=2$/, {
     timeout: 10_000,
   });
+  // 第二张是付费的：画完不提扣了多少
+  await expect(replyAt(page, 20).getByText(/星尘|免费/)).toHaveCount(0);
 });
 
 test('@chat @chat-image 翻看历史时画好了，正在读的字不动', async ({ page, preview }) => {

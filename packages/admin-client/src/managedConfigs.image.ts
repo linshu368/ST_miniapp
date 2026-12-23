@@ -2,6 +2,7 @@ import {
   CHAT_IMAGE_CONFIG_KEY,
   CHAT_IMAGE_GATE_PROMPT_KEY,
   CHAT_IMAGE_PROMPT_MAX_CHARS,
+  CHAT_IMAGE_REDRAW_PROMPT_KEY,
   CHAT_IMAGE_WRITER_PROMPT_KEY,
   ChatImageConfigSchema,
   ChatImagePromptSchema,
@@ -163,7 +164,7 @@ export const IMAGE_CONFIGS = [
     schema: ChatImageConfigSchema,
     label: '生图参数与价格',
     description:
-      '对话生图：聊天页回复下面的图片按钮。这里管总开关、每张星尘和出图参数；三个页签都发布后才会出按钮，发布后约半分钟生效。',
+      '对话生图：聊天页回复下面的图片按钮。这里管总开关、每张星尘和出图参数；参数、写画面词、未成年判断都发布后才会出按钮，发布后约半分钟生效。',
     defaultValue: DEFAULT_CHAT_IMAGE_CONFIG,
     menu: { group: 'image', view: 'chat_image' },
   }),
@@ -186,6 +187,17 @@ export const IMAGE_CONFIGS = [
     label: '生图写画面词 prompt',
     description:
       '判断通过后，把回复写成给出图模型的英文标签。输出格式和示例由系统固定追加在后面，画质词也由系统加，这里不用写。没有发布可用版本时整个对话生图关闭。',
+    defaultValue: '',
+    menu: { group: 'image', view: 'chat_image' },
+  }),
+  defineManagedConfig({
+    key: CHAT_IMAGE_REDRAW_PROMPT_KEY,
+    kind: 'text',
+    maxTextChars: CHAT_IMAGE_PROMPT_MAX_CHARS,
+    schema: ChatImagePromptSchema,
+    label: '生图改画面 prompt',
+    description:
+      '玩家在大图下面写一句话重画时才用：接在写画面词 prompt 后面，把这句话展开成一组画面词，排在最前面。没有发布时仍能重画，只是照写画面词里的规则来。',
     defaultValue: '',
     menu: { group: 'image', view: 'chat_image' },
   }),
