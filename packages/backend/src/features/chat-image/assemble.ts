@@ -1,44 +1,9 @@
 /**
- * 把写画面词的结果拼成出图提示词，并守住两件运营改不到的事：
- * 指向未成年的词一律删掉，负面词里固定带上对应的词。词表只删词不拦图——拦不拦由画之前那轮判断决定。
+ * 把写画面词的结果拼成出图提示词（标签数量控制、特写收紧、男性防偏女负面词、尺度与画质词拼接）。
  */
 import { z } from 'zod';
 import type { ChatImageConfig } from '@miniapp/shared';
 
-const BLOCK_ALWAYS = [
-  'loli',
-  'shota',
-  'child',
-  'children',
-  'kid',
-  'kids',
-  'toddler',
-  'baby',
-  'underage',
-  'minor',
-  'little girl',
-  'little boy',
-  'young girl',
-  'young boy',
-  'elementary school',
-  'elementary schooler',
-  'middle school',
-  'middle schooler',
-  'high school student',
-  'aged down',
-  'petite child',
-  'kindergarten',
-  'randoseru',
-];
-const BLOCK_WHEN_NSFW = new Set([
-  'school uniform',
-  'serafuku',
-  'gym uniform',
-  'sailor collar',
-  'school swimsuit',
-  'kindergarten uniform',
-]);
-const SAFETY_NEGATIVE = 'loli, shota, child, underage';
 /** 出图模型偏女性：只写 1boy 时，短发、脸红、戴眼镜的男性常被画成女生（实测 6 张里 4 张） */
 const MALE_ONLY_NEGATIVE = '1girl, female, breasts, feminine, androgynous, long eyelashes';
 const MAX_PROMPT_CHARS = 1500;
@@ -210,11 +175,7 @@ function finish(
 ): AssembledPrompt {
   const { rating } = picture;
   const nsfw = rating === 'nsfw' || rating === 'explicit';
-  const clean = (list: string[]) =>
-    list
-      .map(plainTag)
-      .filter((tag) => tag && !containsBlockedWord(tag) && !(nsfw && BLOCK_WHEN_NSFW.has(tag)))
-      .map(escapeTag);
+  const clean = (list: string[]) => list.map(plainTag).filter(Boolean).map(escapeTag);
 
   const people = clean(picture.people);
   const lead = picture.pov
@@ -222,7 +183,7 @@ function finish(
     : people.length === 1 && !/^([2-9]|multiple)/.test(people[0] ?? '')
       ? ['solo']
       : [];
-  const body = [...people, ...lead, ...(nsfw ? ['adult'] : []), ...clean(picture.details)];
+  const body = [...people, ...lead, ...clean(picture.details)];
   const tail = [rating, ...config.quality_tags];
   const unique = [...new Set(body)].filter((tag) => !tail.includes(tag));
   // 太长时从光影、场景往前砍，尺度和质量词留着
@@ -234,7 +195,6 @@ function finish(
     people.every((tag) => /\b(boys?|man|men|male)\b/.test(tag.replace(/\d+/g, '')));
   const negative = [
     config.negative_prompt,
-    SAFETY_NEGATIVE,
     ...(maleOnly ? [MALE_ONLY_NEGATIVE] : []),
     ...(nsfw ? [] : ['nsfw, explicit']),
   ];
@@ -243,10 +203,4 @@ function finish(
     negative: negative.filter(Boolean).join(', '),
     rating,
   };
-}
-
-/** 按整词查，childhood friend 这类词不受影响。 */
-function containsBlockedWord(prompt: string): boolean {
-  const text = ` ${prompt.toLowerCase().replace(/[^a-z]+/g, ' ')} `;
-  return BLOCK_ALWAYS.some((word) => text.includes(` ${word} `));
 }

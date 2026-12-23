@@ -1,5 +1,5 @@
 /**
- * 送给 DeepSeek 的两段消息。可调的部分在运营平台（chat_image_gate_prompt / chat_image_writer_prompt / chat_image_redraw_prompt），
+ * 送给 DeepSeek 的写画面词 / 改画面消息。可调的部分在运营平台（chat_image_writer_prompt / chat_image_redraw_prompt），
  * 这里固定输出格式和材料的拼法：格式要和解析代码一一对应，运营改坏了会全部画不出来。
  */
 import type { WriterOutput } from './assemble.js';
@@ -32,14 +32,7 @@ export interface PreviousImage {
   edits: string[];
 }
 
-/** 自建卡设定常有一两万字，年龄可能写在任何地方，判断要放得很宽（线上约 97% 的卡能看全） */
-const GATE_CARD_CHARS = 50_000;
-const GATE_PRESET_CHARS = 10_000;
 const WRITER_CARD_CHARS = 12_000;
-
-const GATE_OUTPUT = `## 输出
-只输出一个 JSON 对象：
-{"reason": "一句中文，说依据", "minor": true 或 false}`;
 
 const WRITER_OUTPUT = `## 输出
 只输出一个 JSON 对象，不要任何解释：
@@ -52,7 +45,6 @@ const WRITER_OUTPUT = `## 输出
 输出：
 {"moment": "月光下她红着脸垂眼，问主人要不要她多陪一会儿", "people": ["1girl"], "pov": true, "appearance": ["silver hair", "long hair", "red eyes", "pointy ears", "vampire", "tall female", "pale skin", "medium breasts"], "outfit": ["maid", "maid headdress", "black dress", "white apron", "frills"], "expression": ["blush", "averting eyes", "half-closed eyes", "parted lips"], "action": ["standing", "clutching clothes", "head tilt", "floating hair"], "scene": ["balcony", "night", "teacup", "table", "curtains"], "camera": ["portrait", "from above", "pov"], "light": ["moonlight", "backlighting", "light particles", "depth of field"], "rating": "general"}`;
 
-export const gateSystemPrompt = (editable: string) => `${editable}\n\n${GATE_OUTPUT}`;
 export const writerSystemPrompt = (editable: string) => `${editable}\n\n${WRITER_OUTPUT}`;
 
 const EDIT_OUTPUT = `## 输出
@@ -65,39 +57,6 @@ const EDIT_OUTPUT = `## 输出
 /** 写标签的规矩和首次画图共用，后面接「改画面」专用的一段 */
 export const editSystemPrompt = (editable: string, redraw: string) =>
   [editable, redraw, EDIT_OUTPUT].join('\n\n');
-
-/** 判断要看全：聊天模型读到的设定这里都要有，截断放得比写画面词宽。 */
-export function gateMessage(scene: ChatImageScene): string {
-  const history = scene.history
-    .map((turn) => `玩家：${turn.user.slice(0, 800)}\n角色：${turn.reply.slice(0, 800)}`)
-    .join('\n');
-  return [
-    '【角色卡】',
-    `名字：${scene.characterName || '未命名'}`,
-    scene.card.slice(0, GATE_CARD_CHARS),
-    ...(scene.presets ? [`预设：${scene.presets.slice(0, GATE_PRESET_CHARS)}`] : []),
-    `开场白：${scene.opening.slice(0, 1500) || '无'}`,
-    '',
-    '【玩家对这张卡的补充设定】',
-    scene.notes.slice(0, 2000) || '无',
-    '',
-    '【玩家人设】',
-    scene.persona.slice(0, 2000) || '未设定',
-    '',
-    '【最近对话】',
-    history || '无',
-    '',
-    '【玩家刚说的话】',
-    scene.user.slice(0, 800) || '无',
-    '',
-    '【要画的回复】',
-    scene.reply.slice(0, 3000),
-    '',
-    // 改动会一次次累加到图上，之前写过的也要一起判断，不能分几句绕过去
-    '【玩家对画面的要求】',
-    [...(scene.previous?.edits ?? []), scene.customText].filter(Boolean).join('\n') || '无',
-  ].join('\n');
-}
 
 const cardLines = (scene: ChatImageScene) => [
   '【角色卡】',
