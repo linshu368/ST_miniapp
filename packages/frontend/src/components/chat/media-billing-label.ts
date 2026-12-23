@@ -51,15 +51,16 @@ export function formatMediaAttemptBillingLabel(
 
 /**
  * 画图只在点之前标价，画完不再提扣了多少（用户定：避免损失感）。
- * 这句放在「重画」旁边，说的是下一张。
+ * 这句放在「重画」旁边，说的是下一张。每画一张都会重查一次，期间沿用原来的价格，
+ * 不闪「正在更新费用」；免费次数可能刚用掉，没查清之前先空着，不沿用。
  */
 export function formatImagePriceTag(
   billing: MediaBillingPreview | undefined,
   refreshing: boolean,
   failed: boolean
 ): string {
-  if (refreshing || failed || !billing)
-    return formatMediaBillingPreview(billing, refreshing, failed);
+  if (refreshing && billing?.billing_mode !== 'paid') return '';
+  if (failed || !billing) return formatMediaBillingPreview(billing, false, failed);
   return billing.billing_mode === 'free_trial' ? '这次免费' : `${billing.price_credits} 星尘一张`;
 }
 

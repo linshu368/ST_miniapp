@@ -4,7 +4,7 @@ import type { ChatImageRow } from '../../infrastructure/repositories/ChatReplyIm
 const signChatImages = vi.hoisted(() => vi.fn());
 vi.mock('./storage.js', () => ({ signChatImages }));
 
-const { toReplyImageStates } = await import('./state.js');
+const { toReplyImages, toReplyImageStates } = await import('./state.js');
 
 const row = (id: string, value: Partial<ChatImageRow>): ChatImageRow => ({
   id,
@@ -15,6 +15,8 @@ const row = (id: string, value: Partial<ChatImageRow>): ChatImageRow => ({
   height: null,
   error_code: null,
   created_at: new Date().toISOString(),
+  updated_at: new Date().toISOString(),
+  shown_at: null,
   ...value,
 });
 const ready = (id: string, value: Partial<ChatImageRow> = {}) =>
@@ -59,6 +61,34 @@ describe('toReplyImageStates', () => {
       price_label: '30 星尘',
     });
     expect(readCharges).toHaveBeenCalledWith(['b']);
+  });
+
+  it('玩家选了旧图就显示旧图；之后又画了新的，显示新的', async () => {
+    const at = (minute: number) => new Date(Date.UTC(2026, 11, 23, 4, minute)).toISOString();
+    const rows = [
+      ready('a', { updated_at: at(1), shown_at: at(5) }),
+      ready('b', { updated_at: at(2) }),
+    ];
+    const [chosen] = await toReplyImageStates(rows, { readCharges });
+    expect(chosen).toMatchObject({ image: { id: 'a' }, drawn_count: 2 });
+    const [redrawn] = await toReplyImageStates([...rows, ready('c', { updated_at: at(6) })], {
+      readCharges,
+    });
+    expect(redrawn).toMatchObject({ image: { id: 'c' }, drawn_count: 3 });
+  });
+
+  it('全部图按先后给，没画好的和签不出地址的不在里面', async () => {
+    signChatImages.mockResolvedValue(
+      new Map([
+        ['u/a.png', 'https://x/a'],
+        ['u/c.png', 'https://x/c'],
+      ])
+    );
+    const images = await toReplyImages(
+      [ready('a'), row('x', { status: 'failed' }), ready('b'), ready('c'), row('d', {})],
+      { readCharges }
+    );
+    expect(images.map((image) => image.id)).toEqual(['a', 'c']);
   });
 
   it('免费的带第几次，不带价格', async () => {

@@ -1,5 +1,5 @@
 /**
- * 一次画图的后台流程：凑材料 → 判断 → 画 → 存 → 结算。
+ * 一次画图的后台流程：凑材料 → 画 → 存 → 结算。
  *
  * 受理接口不等它（用户接着聊天），所以这里吞掉所有异常并写回记录，没有别人接得住。
  * 只有图已经存好才扣费；任何一步失败都不扣，占住的免费次数一并退回。
@@ -10,7 +10,7 @@ import {
   type SettleChatImageStatus,
 } from '../../infrastructure/repositories/ChatReplyImageRepository.js';
 import type { ChatImageRuntime } from './config.js';
-import { drawWithRetry, runGate, type DrawProgress } from './draw.js';
+import { drawWithRetry, type DrawProgress } from './draw.js';
 import { ChatImageError } from './errors.js';
 import { loadChatImageScene } from './scene.js';
 import { deleteChatImage, storeChatImage } from './storage.js';
@@ -19,11 +19,13 @@ export interface ChatImageJob {
   imageId: string;
   userId: string;
   sessionId: string;
+  messageId: string;
   characterId: string;
   turnIndex: number;
   userInput: string;
   reply: string;
   customText: string | null;
+  baseImageId: string | null;
   runtime: ChatImageRuntime;
   log: RequestLogger;
 }
@@ -39,7 +41,6 @@ export async function runChatImage(job: ChatImageJob): Promise<void> {
 
   try {
     const scene = await loadChatImageScene(job);
-    await runGate(scene, job.runtime, log, imageId);
     const drawn = await drawWithRetry(scene, job.runtime, progress, log, imageId);
     storedPath = await storeChatImage({ userId, imageId, ...drawn.image });
 

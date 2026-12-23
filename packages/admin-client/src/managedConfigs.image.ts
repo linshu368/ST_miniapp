@@ -197,7 +197,7 @@ export const IMAGE_CONFIGS = [
     schema: ChatImagePromptSchema,
     label: '生图改画面 prompt',
     description:
-      '玩家在大图下面写一句话重画时才用：接在写画面词 prompt 后面，把这句话展开成一组画面词，排在最前面。没有发布时仍能重画，只是照写画面词里的规则来。',
+      '玩家在大图下面写一句话重画时才用：接在写画面词 prompt 后面，在他正在看的那张图的画面词上改，决定加哪些（request）、拿掉哪些（remove），没提到的原样保留。没有发布时仍能重画，但会从那条回复重新写起。',
     defaultValue: '',
     menu: { group: 'image', view: 'chat_image' },
   }),
