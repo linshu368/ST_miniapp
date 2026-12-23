@@ -1,15 +1,22 @@
 /**
- * 对话页生图：配置、整段对话的图、受理一张。
+ * 对话页生图：配置、整段对话的图、一条回复画过的全部图、选哪张显示、受理一张。
  *
  * 受理只做校验、报价和落一条「在画」，立刻返回；画图在进程内后台跑，前端轮询列表拿结果，
  * 用户照常聊天。扣费在图存好之后（features/chat-image/run.ts）。
  */
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { CreateReplyImageRequestSchema, fail, ok } from '@miniapp/shared';
+import {
+  ChooseReplyImageRequestSchema,
+  CreateReplyImageRequestSchema,
+  fail,
+  ok,
+} from '@miniapp/shared';
 import type {
+  ChooseReplyImageData,
   CreateReplyImageData,
   GetChatImageConfigData,
+  GetReplyImageVersionsData,
   GetSessionReplyImagesData,
   InsufficientBalanceErrorResponse,
 } from '@miniapp/shared';
@@ -30,7 +37,7 @@ import { readChatImageRuntime } from '../features/chat-image/config.js';
 import { priceChatImage, type ChatImagePrice } from '../features/chat-image/pricing.js';
 import { runChatImage } from '../features/chat-image/run.js';
 import { storyText } from '../features/chat-image/scene.js';
-import { toReplyImageStates } from '../features/chat-image/state.js';
+import { toReplyImages, toReplyImageStates } from '../features/chat-image/state.js';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -65,6 +72,8 @@ function replyNotOpened(reply: FastifyReply, result: OpenRefusal) {
       return reply.status(409).send(fail('CONFLICT', '这条回复正在画'));
     case 'too_many':
       return reply.status(409).send(fail('CHAT_IMAGE_BUSY', '已经有几张在画了，等画好再来'));
+    case 'bad_base':
+      return reply.status(400).send(fail('BAD_REQUEST', '那张图已经不在了'));
     case 'insufficient': {
       const response: InsufficientBalanceErrorResponse = {
         error: {
@@ -77,6 +86,49 @@ function replyNotOpened(reply: FastifyReply, result: OpenRefusal) {
       return reply.status(402).send(response);
     }
   }
+}
+
+/** 已登录、编号合法、会话是本人的才返回会话；否则已经回了错误，调用方直接结束。 */
+async function ownedSession(request: FastifyRequest, reply: FastifyReply) {
+  if (!request.user) {
+    await reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
+    return null;
+  }
+  const { sessionId, messageId } = request.params as { sessionId: string; messageId?: string };
+  // 开场白（opening:<id>）和玩家消息（<id>:user）不是合法 UUID，在这里就挡掉
+  if (![sessionId, messageId ?? sessionId].every((id) => UUID_PATTERN.test(id))) {
+    await reply.status(400).send(fail('BAD_REQUEST', '会话或消息 ID 无效'));
+    return null;
+  }
+  const dbUser = await getOrCreateDbUser(request.user);
+  const session = await sessions.getSession(sessionId, dbUser.id);
+  if (!session) await reply.status(404).send(fail('NOT_FOUND', '这段对话不存在'));
+  return session;
+}
+
+/** 大图页打开时才取：一条回复画好过的全部图，先画的在前。 */
+async function listVersions(request: FastifyRequest, reply: FastifyReply) {
+  if (!(await ownedSession(request, reply))) return reply;
+  const { sessionId, messageId } = request.params as { sessionId: string; messageId: string };
+  const rows = (await images.listBySession(sessionId)).filter(
+    (row) => row.message_id === messageId
+  );
+  return reply.send(ok<GetReplyImageVersionsData>({ images: await toReplyImages(rows, images) }));
+}
+
+async function chooseShown(request: FastifyRequest, reply: FastifyReply) {
+  const body = ChooseReplyImageRequestSchema.safeParse(request.body ?? {});
+  if (!body.success) return reply.status(400).send(fail('BAD_REQUEST', '图片 ID 无效'));
+  if (!(await ownedSession(request, reply))) return reply;
+  const { sessionId, messageId } = request.params as { sessionId: string; messageId: string };
+  const imageId = body.data.image_id;
+  if (!(await images.choose({ sessionId, messageId, imageId })))
+    return reply.status(404).send(fail('NOT_FOUND', '那张图已经不在了'));
+  requestLogger(request.log, 'chat_image').biz.info(
+    { event: 'chat_image.shown_changed', imageId },
+    '玩家换了回复下面显示的图'
+  );
+  return reply.send(ok<ChooseReplyImageData>({ image_id: imageId }));
 }
 
 async function acceptChatImage(request: FastifyRequest, reply: FastifyReply) {
@@ -109,12 +161,14 @@ async function acceptChatImage(request: FastifyRequest, reply: FastifyReply) {
 
   const imageId = randomUUID();
   const customText = body.data.custom_text || null;
+  const baseImageId = body.data.base_image_id ?? null;
   const opened = await images.open({
     imageId,
     userId: dbUser.id,
     sessionId,
     messageId,
     customText,
+    baseImageId,
     price: price.quote.payableCredits,
     priceSnapshot: price.snapshot,
   });
@@ -126,6 +180,7 @@ async function acceptChatImage(request: FastifyRequest, reply: FastifyReply) {
       billingMode: opened.billingMode,
       quotedCredits: opened.billingMode === 'paid' ? price.quote.payableCredits : 0,
       hasCustomText: customText !== null,
+      hasBase: baseImageId !== null,
     },
     '受理对话画图'
   );
@@ -135,11 +190,13 @@ async function acceptChatImage(request: FastifyRequest, reply: FastifyReply) {
     imageId,
     userId: dbUser.id,
     sessionId,
+    messageId,
     characterId: session.character_id,
     turnIndex: turn.turn_index,
     userInput: turn.user_input ?? '',
     reply: replyText,
     customText,
+    baseImageId,
     runtime,
     log,
   });
@@ -201,13 +258,8 @@ export default async function chatImageRoutes(app: FastifyInstance) {
     '/api/v1/conversations/:sessionId/reply-images',
     { preHandler: [requireProductAuth] },
     async (request, reply) => {
-      if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
+      if (!(await ownedSession(request, reply))) return reply;
       const { sessionId } = request.params as { sessionId: string };
-      if (!UUID_PATTERN.test(sessionId))
-        return reply.status(400).send(fail('BAD_REQUEST', '会话 ID 无效'));
-      const dbUser = await getOrCreateDbUser(request.user);
-      const session = await sessions.getSession(sessionId, dbUser.id);
-      if (!session) return reply.status(404).send(fail('NOT_FOUND', '这段对话不存在'));
       const rows = await images.listBySession(sessionId);
       return reply.send(
         ok<GetSessionReplyImagesData>({
@@ -221,5 +273,15 @@ export default async function chatImageRoutes(app: FastifyInstance) {
     '/api/v1/conversations/:sessionId/messages/:messageId/reply-images',
     { preHandler: [requireProductAuth] },
     acceptChatImage
+  );
+  app.get(
+    '/api/v1/conversations/:sessionId/messages/:messageId/reply-images',
+    { preHandler: [requireProductAuth] },
+    listVersions
+  );
+  app.put(
+    '/api/v1/conversations/:sessionId/messages/:messageId/shown-image',
+    { preHandler: [requireProductAuth] },
+    chooseShown
   );
 }

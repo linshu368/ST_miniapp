@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CHAT_IMAGE_CONFIG } from '@miniapp/shared';
-import { assemblePrompt, WriterOutputSchema } from './assemble.js';
+import {
+  assembleEdit,
+  assemblePrompt,
+  EditOutputSchema,
+  promptTags,
+  WriterOutputSchema,
+} from './assemble.js';
 import { gateMessage, writerMessage, type ChatImageScene } from './prompts.js';
-import { splitCardSettings } from './scene.js';
+import { previousImage, splitCardSettings } from './scene.js';
 
 const output = (value: Record<string, unknown>) =>
   WriterOutputSchema.parse({ people: ['1girl'], ...value });
@@ -58,30 +64,6 @@ describe('assemblePrompt', () => {
     expect(prompt.endsWith('sensitive, masterpiece, best quality, amazing quality')).toBe(true);
   });
 
-  it('改画面：玩家要的排在剧情前面，同样过删词，总数不变多', () => {
-    const many = (name: string) => Array.from({ length: 12 }, (_, i) => `${name} ${i}`);
-    const slots = ['appearance', 'outfit', 'expression', 'action', 'scene', 'camera', 'light'];
-    const tags = assemblePrompt(
-      output({
-        ...Object.fromEntries(slots.map((slot) => [slot, many(slot)])),
-        request: ['beach', 'little girl', ...many('wave')],
-      }),
-      DEFAULT_CHAT_IMAGE_CONFIG
-    ).prompt.split(', ');
-    expect(tags.slice(0, 3)).toEqual(['1girl', 'solo', 'beach']);
-    expect(tags).not.toContain('little girl');
-    expect(tags.indexOf('wave 0')).toBeLessThan(tags.indexOf('camera 0'));
-    expect(tags.length).toBeLessThanOrEqual(40);
-
-    const close = assemblePrompt(
-      output({ request: ['close-up', 'upper body'], outfit: ['jeans', 'shirt'] }),
-      DEFAULT_CHAT_IMAGE_CONFIG
-    ).prompt.split(', ');
-    expect(close).toEqual(expect.arrayContaining(['close-up', 'shirt']));
-    expect(close).not.toContain('upper body');
-    expect(close).not.toContain('jeans');
-  });
-
   it('特写只留脸和上半身，不然镜头会被拉远', () => {
     const slots = {
       outfit: ['blue jeans', 'white shirt', 'apron', 'scarf'],
@@ -114,12 +96,96 @@ describe('assemblePrompt', () => {
   });
 });
 
+describe('改画面：在上一张的画面词上改', () => {
+  const first = assemblePrompt(
+    output({
+      pov: true,
+      appearance: ['black hair', 'adult'],
+      outfit: ['white shirt', 'blue jeans'],
+      action: ['sitting', 'holding bowl'],
+      scene: ['kitchen', 'table (wood)'],
+      camera: ['cowboy shot'],
+      rating: 'general',
+    }),
+    DEFAULT_CHAT_IMAGE_CONFIG
+  );
+  const previous = { tags: promptTags(first.prompt, 'general'), rating: 'general' as const };
+  const change = (value: Record<string, unknown>, from: typeof previous = previous) =>
+    assembleEdit(from, EditOutputSchema.parse(value), DEFAULT_CHAT_IMAGE_CONFIG).prompt.split(', ');
+
+  it('同样的内容再画一张时，提示词一字不差', () => {
+    const again = assembleEdit(previous, null, DEFAULT_CHAT_IMAGE_CONFIG);
+    expect(new Set(again.prompt.split(', '))).toEqual(new Set(first.prompt.split(', ')));
+    expect(again.negative).toBe(first.negative);
+  });
+
+  it('只动点名的词：新的排最前，拿掉的不见，没提到的都还在', () => {
+    const tags = change({ request: ['beach', 'little girl'], remove: ['Kitchen', 'table_(wood)'] });
+    expect(tags.slice(0, 3)).toEqual(['1girl', 'pov', 'beach']);
+    expect(tags).toEqual(
+      expect.arrayContaining(['black hair', 'adult', 'white shirt', 'blue jeans', 'holding bowl'])
+    );
+    expect(tags.join()).not.toMatch(/kitchen|table|little girl/);
+  });
+
+  it('改很多次以后总数不涨，长相不会被挤掉', () => {
+    let from = previous;
+    for (let round = 0; round < 8; round += 1) {
+      const request = Array.from({ length: 10 }, (_, i) => `thing ${round} ${i}`);
+      from = { ...from, tags: promptTags(change({ request }, from).join(', '), 'general') };
+    }
+    expect(from.tags.length).toBeLessThanOrEqual(40);
+    expect(from.tags).toEqual(expect.arrayContaining(['1girl', 'black hair', 'thing 7 0']));
+  });
+
+  it('景别只留一个；换特写去掉下半身和姿势，上衣留着', () => {
+    const full = change({ request: ['full body', 'cowboy shot'] });
+    expect(full).toContain('full body');
+    expect(full).not.toContain('cowboy shot');
+    const close = change({ request: ['close-up'], remove: ['white shirt'] });
+    expect(close).toContain('white shirt');
+    for (const tag of ['cowboy shot', 'blue jeans', 'sitting', 'holding bowl'])
+      expect(close).not.toContain(tag);
+  });
+
+  it('什么都没改的结果不算数', () => {
+    expect(EditOutputSchema.safeParse({ request: [], remove: [] }).success).toBe(false);
+  });
+
+  it('底稿是挑中的那张；没挑就是最新一张，旧图没记从哪来的按先后接上', () => {
+    const row = (id: string, custom_text: string | null, base_image_id: string | null = null) => ({
+      id,
+      base_image_id,
+      custom_text,
+      prompt: `${id}, general, best`,
+      rating: 'general',
+      seed: id.charCodeAt(0),
+    });
+    const drawn = [row('a', null), row('b', '在海边'), row('c', '撑伞')];
+    expect(previousImage(drawn, null)).toEqual({
+      tags: ['c'],
+      rating: 'general',
+      seed: 99,
+      edits: ['在海边', '撑伞'],
+    });
+    // 退回 a 另开一支：海边和伞都不在这张图里
+    const branched = [...drawn, row('d', '在雪地里', 'a'), row('e', '笑一下', 'd')];
+    expect(previousImage(branched, 'e')?.edits).toEqual(['在雪地里', '笑一下']);
+    expect(previousImage(branched, 'a')).toMatchObject({ tags: ['a'], edits: [] });
+    expect(previousImage(branched, 'b')?.edits).toEqual(['在海边']);
+    expect(previousImage([], null)).toBeNull();
+    expect(previousImage(drawn, 'gone')).toBeNull();
+  });
+});
+
 describe('自建卡的完整设定', () => {
   const scene = (systemPrompt: string): ChatImageScene => {
     const { background, presets } = splitCardSettings(systemPrompt);
-    const empty = { opening: '', notes: '', persona: '', history: [], user: '', customText: null };
+    const empty = { opening: '', notes: '', persona: '', history: [], user: '' };
     return {
       ...empty,
+      customText: null,
+      previous: null,
       characterName: '甲',
       card: `背景：${background}`,
       presets,

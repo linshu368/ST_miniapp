@@ -97,6 +97,10 @@ describe('画图的小字', () => {
     expect(formatImagePriceTag({ ...next, billing_mode: 'free_trial' }, false, false)).toBe(
       '这次免费'
     );
-    expect(formatImagePriceTag(next, true, false)).toBe('正在更新费用…');
+    // 重查期间：价格照旧不闪；免费可能刚用掉，先空着
+    expect(formatImagePriceTag(next, true, false)).toBe('38 星尘一张');
+    expect(formatImagePriceTag({ ...next, billing_mode: 'free_trial' }, true, false)).toBe('');
+    expect(formatImagePriceTag(undefined, true, false)).toBe('');
+    expect(formatImagePriceTag(next, false, true)).toBe('费用没查到，稍后再试');
   });
 });

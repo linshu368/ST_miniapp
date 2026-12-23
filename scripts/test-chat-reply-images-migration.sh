@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 20261222_chat_reply_images.sql on disposable PG17 (--network none). No remote URI, user data or real billing calls.
+# 20261222_chat_reply_images.sql + 20261223_chat_image_versions.sql on disposable PG17 (--network none). No remote URI, user data or real billing calls.
 # 底座：fixtures/creator_reward_no_secondary_baseline.sql（12-16 前的生产 billing 结构与函数原文）＋20261216 迁移＋仓库里的免费次数函数、
 # 运营配置分发函数；先逐个核对 8 个函数的 md5 与 2026-12-22 生产一致，再应用迁移两次并跑每条受理 / 结算 / 失败路径。
 set -euo pipefail
@@ -10,6 +10,7 @@ cleanup() { docker rm -f "$task_container" >/dev/null 2>&1 || true; rm -rf "$tas
 trap cleanup EXIT
 mig="$task_root/packages/shared/migrations"
 migration="$mig/20261222_chat_reply_images.sql"
+versions="$mig/20261223_chat_image_versions.sql"
 
 docker run -d --rm --name "$task_container" --network none -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17 >/dev/null
 for _ in $(seq 1 30); do
@@ -85,6 +86,10 @@ diff "$task_temp/production.txt" "$task_temp/md5.txt" || { echo "FAIL: baseline 
 "${task_psql[@]}" <"$migration" >/dev/null
 "${task_psql[@]}" -At -c "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname='usage_charges_kind_check'" >"$task_temp/kind2.txt"
 cmp -s "$task_temp/kind1.txt" "$task_temp/kind2.txt" || { echo "FAIL: replay changed the kind constraint" >&2; exit 1; }
+# 下面的用例全部按旧后端的 9 个参数调用，跑在新函数上
+"${task_psql[@]}" <"$versions" >/dev/null
+"${task_psql[@]}" <"$versions" >/dev/null
+[[ "$("${task_psql[@]}" -At -c "SELECT count(*) FROM pg_proc WHERE proname='open_chat_image'")" == "1" ]] || { echo "FAIL: two versions of open_chat_image" >&2; exit 1; }
 
 "${task_psql[@]}" <<'SQL'
 -- a 新用户只有免费次数；b 免费次数用完有余额；c 用完没余额；d 余额被聊天占住；e 归属校验
@@ -195,6 +200,19 @@ BEGIN
     INSERT INTO billing.usage_charges(id, user_id, kind, status) VALUES (gen_random_uuid(), 'e0000000-0000-4000-8000-000000000001', 'bogus', 'quoted');
     RAISE EXCEPTION 'bogus kind accepted';
   EXCEPTION WHEN check_violation THEN NULL; END;
+
+  -- 从哪张改：同一条回复里画好的才行；别条回复的、没画好的都不受理，也不留行、不占免费次数
+  SELECT count(*) INTO n FROM experience.chat_reply_images;
+  FOREACH r IN ARRAY ARRAY[
+    billing.open_chat_image(gen_random_uuid(), 'b0000000-0000-4000-8000-000000000001', 'b1000000-0000-4000-8000-000000000001', 'b2000003-0000-4000-8000-000000000001', '换全身', 30, '{}', 3, 260, 'b3000001-0000-4000-8000-000000000001'),
+    billing.open_chat_image(gen_random_uuid(), 'b0000000-0000-4000-8000-000000000001', 'b1000000-0000-4000-8000-000000000001', 'b2000002-0000-4000-8000-000000000001', '换全身', 30, '{}', 3, 260, 'b3000002-0000-4000-8000-000000000001')
+  ] LOOP
+    IF r->>'status' <> 'bad_base' THEN RAISE EXCEPTION 'bad base accepted %', r; END IF;
+  END LOOP;
+  IF n <> (SELECT count(*) FROM experience.chat_reply_images) THEN RAISE EXCEPTION 'bad base wrote a row'; END IF;
+  UPDATE billing.user_wallets SET main_credits=100 WHERE user_id='b0000000-0000-4000-8000-000000000001';
+  r := billing.open_chat_image('b3000008-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', 'b1000000-0000-4000-8000-000000000001', 'b2000001-0000-4000-8000-000000000001', '换全身', 30, '{}', 3, 260, 'b3000001-0000-4000-8000-000000000001');
+  IF r->>'status' <> 'opened' OR r #>> '{image,base_image_id}' <> 'b3000001-0000-4000-8000-000000000001' THEN RAISE EXCEPTION 'base %', r; END IF;
 
   -- 删消息带走图片行，计费记录留着
   DELETE FROM experience.chat_history WHERE id='b2000001-0000-4000-8000-000000000001';

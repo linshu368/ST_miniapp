@@ -19,11 +19,13 @@ export interface ChatImageJob {
   imageId: string;
   userId: string;
   sessionId: string;
+  messageId: string;
   characterId: string;
   turnIndex: number;
   userInput: string;
   reply: string;
   customText: string | null;
+  baseImageId: string | null;
   runtime: ChatImageRuntime;
   log: RequestLogger;
 }

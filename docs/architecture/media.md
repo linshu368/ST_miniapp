@@ -18,17 +18,23 @@
 
 角色回复下面的图标，点一下在后台画，不影响继续聊天；画好后加在那条回复下面。
 
-| 接口                                                                     | 说明                                                                |
-| ------------------------------------------------------------------------ | ------------------------------------------------------------------- |
-| `GET /api/v1/chat-image/config`                                          | 能不能画、下一张怎么收                                              |
-| `GET /api/v1/conversations/:sessionId/reply-images`                      | 每条回复的状态；有在画的时前端 2.5 秒轮询。功能关了也返回已画好的图 |
-| `POST /api/v1/conversations/:sessionId/messages/:messageId/reply-images` | 202 受理；可带 `custom_text`（「改画面」，≤40 字）                  |
+| 接口                                                                     | 说明                                                                            |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| `GET /api/v1/chat-image/config`                                          | 能不能画、下一张怎么收                                                          |
+| `GET /api/v1/conversations/:sessionId/reply-images`                      | 每条回复的状态；有在画的时前端 2.5 秒轮询。功能关了也返回已画好的图             |
+| `POST /api/v1/conversations/:sessionId/messages/:messageId/reply-images` | 202 受理；可带 `custom_text`（「改画面」，≤40 字）、`base_image_id`（从哪张改） |
+| `GET /api/v1/conversations/:sessionId/messages/:messageId/reply-images`  | 这条回复画好过的全部图，打开大图才取                                            |
+| `PUT /api/v1/conversations/:sessionId/messages/:messageId/shown-image`   | 换回复下面显示的那张                                                            |
 
 **流程**：受理（`billing.open_chat_image`：每人最多同时 3 张、占免费次数或预检余额、冻结报价）→ DeepSeek 判断是否涉及未成年，只有明确 `minor=false` 才往下走 → DeepSeek 写画面词 → Venice 出图 → 存私有桶 → `billing.settle_chat_image`（同一事务扣费或用掉免费次数、置 ready）。没画出来就重写词再画一次，两次都不行走 `billing.fail_chat_image`，不扣费并退回免费次数。最坏约 200 秒，超过 260 秒仍在画的按丢失处理。
 
 **已经判为不能画的回复**直接返回 422，不能靠反复点过关；只因「改画面」那句话被拒的可以换一句再试一次。
 
-**运营平台**（「图片 › 对话生图」一页四个页签）：`chat_image_config`（开关、价格、出图参数）、`chat_image_gate_prompt`、`chat_image_writer_prompt`、`chat_image_redraw_prompt`（只在玩家写了画面要求时用，展开出的词排最前）。前三项没发布时功能等于关着，最后一项没发布只是退回普通写法。输出格式、屏蔽词和防未成年负面词固定在代码里，运营改不掉。
+**改画面**以玩家正在看的那张图（`base_image_id`，不传就是最新一张）为底，仍是文生图：DeepSeek 只交「加什么、拿掉什么」，由代码合并进上一张 `prompt_snapshot` 的画面词，没提到的词逐字保留，并沿用上一张的种子，所以连续改会累加。改过之后不写字直接重画，是同样的内容换种子再画一张；从没改过的，从回复重新写。画之前的判断会读到一路改到这张图写过的全部要求。
+
+**翻回旧图**：旧图都留着，大图页能翻到任意一张，从那张接着改会另开一支，只带这一支写过的要求（沿 `base_image_id` 往回收；2026-12-23 前的图没记来源，按先后接上）。关掉大图时停在哪张，回复下面就显示哪张：显示的是「画好时间与 `shown_at`」最晚的一张，所以之后又画了新的会换成新的。
+
+**运营平台**（「图片 › 对话生图」一页四个页签）：`chat_image_config`（开关、价格、出图参数）、`chat_image_gate_prompt`、`chat_image_writer_prompt`、`chat_image_redraw_prompt`（只在玩家写了画面要求时用）。前三项没发布时功能等于关着，最后一项没发布只是退回普通写法。输出格式、屏蔽词和防未成年负面词固定在代码里，运营改不掉。
 
 **计费**：免费次数用 `basic_image`，用完扣充值星尘，VIP 折扣同语音；流水类型沿用 `image_generation`。游客与作者试聊没有这个功能，各端入口由 `chat.image` 控制。
 
