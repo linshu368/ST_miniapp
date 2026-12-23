@@ -5,8 +5,14 @@ import { EpayPaymentGateway } from '../infrastructure/payment/EpayPaymentGateway
 import type { MiniappPaymentOrderRepository } from '../infrastructure/repositories/MiniappPaymentOrderRepository.js';
 import { reconcileWithGateway } from '../features/payment/usecases/PaymentSettlement.js';
 import { recordPaymentOperationEvent } from '../features/payment/usecases/PaymentOperationEvents.js';
-import { observePaymentReturn } from '../lib/payment-telemetry.js';
+import { lookupPaymentOrderMeta, observePaymentReturn } from '../lib/payment-telemetry.js';
 import { getAndroidPaymentConfig, getProductAuthConfig } from '../platform/runtime-config.js';
+import type { BridgeReturnSurface } from '../infrastructure/payment/payment-checkout-bridge-token.js';
+import {
+  issueReturnTelemetryToken,
+  returnTelemetrySecret,
+} from '../infrastructure/payment/payment-return-telemetry-token.js';
+import type { ReturnPageTelemetry } from './payment-return-telemetry-script.js';
 import {
   androidReturnTargets,
   externalPaymentReturnUrl,
@@ -28,6 +34,34 @@ export function walletBrowser(userAgent: string): 'alipay' | 'wechat' | null {
   if (/AlipayClient|AliApp\(AP/i.test(userAgent)) return 'alipay';
   if (/MicroMessenger/i.test(userAgent)) return 'wechat';
   return null;
+}
+
+/**
+ * 回跳页埋点票据。渠道只在订单或本机下单记录可得时签发；两者都没有（对账超时且跨实例）就不埋点，
+ * 宁可缺样本也不把未知渠道记成默认值。
+ */
+export function returnPageTelemetry(input: {
+  orderId: string | null;
+  order: BudgetedReconcileResult['order'];
+  surface: BridgeReturnSurface;
+  launchMode: ReturnPageTelemetry['launchMode'];
+}): ReturnPageTelemetry | undefined {
+  if (!input.orderId) return undefined;
+  const meta = lookupPaymentOrderMeta(input.orderId);
+  const paymentType = input.order?.payment_type ?? meta?.paymentType;
+  if (!paymentType) return undefined;
+  const orderCreatedAt = input.order?.created_at ? Date.parse(input.order.created_at) : NaN;
+  const token = issueReturnTelemetryToken(
+    {
+      orderId: input.orderId,
+      paymentType,
+      productType: input.order?.product_type ?? meta?.productType ?? 'credits',
+      returnSurface: input.surface,
+      createdAt: Number.isFinite(orderCreatedAt) ? orderCreatedAt : meta?.createdAt,
+    },
+    returnTelemetrySecret()
+  );
+  return token ? { token, launchMode: input.launchMode } : undefined;
 }
 
 export function isSafePaymentOrderId(value: string | undefined): value is string {
@@ -202,9 +236,15 @@ export function registerWebReturnRoute(
       },
       'Web 钱包内置浏览器支付回跳页访问'
     );
+    const telemetry = returnPageTelemetry({
+      orderId,
+      order: reconciled.order,
+      surface: 'web',
+      launchMode: 'wallet_handoff',
+    });
     return reply
       .type('text/html; charset=utf-8')
-      .send(renderWebWalletReturnPage({ targetUrl, wallet, paid: reconciled.paid }));
+      .send(renderWebWalletReturnPage({ targetUrl, wallet, paid: reconciled.paid, telemetry }));
   });
 }
 
@@ -220,7 +260,7 @@ export function registerAndroidPaymentReturn(
     reply.header('Referrer-Policy', 'no-referrer');
     reply.header(
       'Content-Security-Policy',
-      "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
+      "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'"
     );
     const query = request.query as {
       order_id?: unknown;
@@ -283,7 +323,14 @@ export function registerAndroidPaymentReturn(
       'Android 支付回跳页访问'
     );
     const targets = androidReturnTargets(safeOrderId);
-    if (wallet && !isExternal) {
+    const inWallet = Boolean(wallet && !isExternal);
+    const telemetry = returnPageTelemetry({
+      orderId: safeOrderId,
+      order: reconciled.order,
+      surface: 'android',
+      launchMode: inWallet ? 'wallet_handoff' : 'return_android',
+    });
+    if (wallet && inWallet) {
       const baseReturnUrl =
         getAndroidPaymentConfig()?.returnUrl ||
         deriveAndroidReturnUrlFromNotify(config.payment.notifyUrl);
@@ -292,10 +339,10 @@ export function registerAndroidPaymentReturn(
         targets.deepLink;
       return reply
         .type('text/html; charset=utf-8')
-        .send(renderAndroidWalletHandoffPage({ externalUrl, wallet, paid }));
+        .send(renderAndroidWalletHandoffPage({ externalUrl, wallet, paid, telemetry }));
     }
     return reply
       .type('text/html; charset=utf-8')
-      .send(renderAndroidReturnPage({ ...targets, paid }));
+      .send(renderAndroidReturnPage({ ...targets, paid, telemetry }));
   });
 }

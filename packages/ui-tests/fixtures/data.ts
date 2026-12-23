@@ -228,6 +228,11 @@ export const scenarios = {
     description: '本地虚构下单、跳转桥接、回跳轮询确认到账与过期重试（含支付宝/微信双渠道）',
     path: '/profile/recharge',
   },
+  'recharge-retry': {
+    label: '支付没付成功（引导/继续支付）',
+    description: '订单停在等待支付：回到订单页的引导、换渠道、继续支付旧单与多次失败联系客服',
+    path: '/profile/recharge',
+  },
   'recharge-error': {
     label: '充值加载失败',
     description: '重试、订单和客服仍可访问',

@@ -51,7 +51,12 @@ function makeEl(id: string, textContent = ''): MockElement {
   };
 }
 
-function createDomEnv(options: { ua: string; payData: Record<string, unknown> }) {
+function createDomEnv(options: {
+  ua: string;
+  payData: Record<string, unknown>;
+  search?: string;
+  performance?: Record<string, unknown>;
+}) {
   const elements: Record<string, MockElement> = {
     'pay-data': makeEl('pay-data', JSON.stringify(options.payData)),
     title: makeEl('title'),
@@ -70,6 +75,7 @@ function createDomEnv(options: { ua: string; payData: Record<string, unknown> })
   const winListeners: Record<string, Array<(event?: unknown) => void>> = {};
   const location = {
     href: 'https://api.example.com/api/payment/bridge?t=tok',
+    search: options.search ?? '?t=tok',
     replace: vi.fn(),
   };
   const document = {
@@ -84,6 +90,7 @@ function createDomEnv(options: { ua: string; payData: Record<string, unknown> })
   };
   const window = {
     location,
+    performance: options.performance,
     addEventListener: (event: string, fn: (event?: unknown) => void) => {
       (winListeners[event] ??= []).push(fn);
     },
@@ -214,9 +221,15 @@ describe('payment-bridge inline scripts', () => {
     leftEnv.document.visibilityState = 'hidden';
     leftEnv.document.hidden = true;
     leftEnv.emitDoc('visibilitychange');
-    expect(leftEnv.sendBeacon).toHaveBeenCalledTimes(1);
-    expect(leftEnv.sendBeacon.mock.calls[0]![0]).toBe('/api/payment/telemetry');
+    expect(leftEnv.sendBeacon).toHaveBeenCalledTimes(2);
     expect(JSON.parse(String(leftEnv.sendBeacon.mock.calls[0]![1]))).toMatchObject({
+      t: token,
+      stage: 'bridge_load',
+      outcome: 'succeeded',
+      launch_mode: 'wap',
+    });
+    expect(leftEnv.sendBeacon.mock.calls[1]![0]).toBe('/api/payment/telemetry');
+    expect(JSON.parse(String(leftEnv.sendBeacon.mock.calls[1]![1]))).toMatchObject({
       t: token,
       stage: 'bridge_to_cashier',
       outcome: 'succeeded',
@@ -237,12 +250,45 @@ describe('payment-bridge inline scripts', () => {
     });
     vm.runInContext(renderAlipayLaunchScript(), stuckEnv.context);
     vi.advanceTimersByTime(3000);
-    expect(stuckEnv.sendBeacon).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(String(stuckEnv.sendBeacon.mock.calls[0]![1]))).toMatchObject({
+    expect(stuckEnv.sendBeacon).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(String(stuckEnv.sendBeacon.mock.calls[1]![1]))).toMatchObject({
       t: token,
       stage: 'bridge_to_cashier',
       outcome: 'stalled',
       launch_mode: 'form_submit',
+    });
+  });
+
+  it('bridge_load carries navigation timing and open gap from the client ot stamp', () => {
+    const timeOrigin = Date.now();
+    const env = createDomEnv({
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148 Safari/604.1',
+      payData: {
+        wapPayUrl: 'https://openapi.alipay.com/gateway.do?a=1',
+        telemetryUrl: '/api/payment/telemetry',
+        telemetryToken: 't1_' + 'C'.repeat(40),
+      },
+      search: `?t=tok&ot=${timeOrigin - 7_400}`,
+      performance: {
+        timeOrigin,
+        now: () => 850.4,
+        getEntriesByType: () => [
+          {
+            domainLookupStart: 10,
+            domainLookupEnd: 40,
+            connectStart: 40,
+            connectEnd: 160,
+            requestStart: 160,
+            responseStart: 360,
+          },
+        ],
+      },
+    });
+    vm.runInContext(renderAlipayLaunchScript(), env.context);
+    expect(JSON.parse(String(env.sendBeacon.mock.calls[0]![1]))).toMatchObject({
+      stage: 'bridge_load',
+      duration_ms: 850,
+      timing: { open_gap_ms: 7_400, dns_ms: 30, connect_ms: 120, ttfb_ms: 200, ready_ms: 850 },
     });
   });
 

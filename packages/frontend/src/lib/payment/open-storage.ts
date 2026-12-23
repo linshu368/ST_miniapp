@@ -17,6 +17,7 @@ type StoredPaymentOpen = {
   created_at: number;
   clicked_at?: number;
   order_created_at?: number;
+  reopened_at?: number;
   payment_type?: PaymentType;
   product_type?: PaymentProductType;
 };
@@ -37,6 +38,7 @@ export type PaymentOpenMeta = {
   createdAt: number;
   clickedAt?: number;
   orderCreatedAt?: number;
+  reopenedAt?: number;
   paymentType?: PaymentType;
   productType?: PaymentProductType;
 };
@@ -78,6 +80,7 @@ function parseRecord(orderId: string, now: number): StoredPaymentOpen | null {
     ...(typeof stored.order_created_at === 'number'
       ? { order_created_at: stored.order_created_at }
       : {}),
+    ...(typeof stored.reopened_at === 'number' ? { reopened_at: stored.reopened_at } : {}),
     ...(stored.payment_type === 'alipay' || stored.payment_type === 'wxpay'
       ? { payment_type: stored.payment_type }
       : {}),
@@ -122,9 +125,26 @@ export function readPaymentOpenMeta(
     createdAt: stored.created_at,
     ...(stored.clicked_at !== undefined ? { clickedAt: stored.clicked_at } : {}),
     ...(stored.order_created_at !== undefined ? { orderCreatedAt: stored.order_created_at } : {}),
+    ...(stored.reopened_at !== undefined ? { reopenedAt: stored.reopened_at } : {}),
     ...(stored.payment_type ? { paymentType: stored.payment_type } : {}),
     ...(stored.product_type ? { productType: stored.product_type } : {}),
   };
+}
+
+/** 继续支付旧单时记下重开时间，订单页据此区分"刚重新去付款"和"已经付完回来"。 */
+export function markPaymentReopened(orderId: string, now: number = Date.now()): void {
+  const stored = parseRecord(orderId, now);
+  if (!stored) return;
+  writeSessionJson(storageKey(orderId), {
+    ...stored,
+    reopened_at: now,
+  } satisfies StoredPaymentOpen);
+}
+
+/** 本单最近一次去收银台的时间：重开 > 点击 > 写入记录。 */
+export function paymentOpenStartedAt(meta: PaymentOpenMeta | null): number | null {
+  if (!meta) return null;
+  return meta.reopenedAt ?? meta.clickedAt ?? meta.createdAt;
 }
 
 export function clearPaymentOpen(orderId: string): void {

@@ -35,6 +35,7 @@ export const paymentKeys = {
   ordersList: (status: PaymentOrderStatus | 'all') =>
     [...paymentKeys.orders(), 'list', status] as const,
   order: (id: string) => [...paymentKeys.orders(), 'detail', id] as const,
+  recentOrders: () => [...paymentKeys.orders(), 'recent'] as const,
   wallet: () => [...paymentKeys.all, 'wallet'] as const,
   spending: () => [...paymentKeys.wallet(), 'spending'] as const,
   checkin: () => [...paymentKeys.wallet(), 'checkin'] as const,
@@ -149,6 +150,20 @@ export function usePaymentOrderQuery(orderId: string | undefined) {
     },
     // 支付中页可见时保持轮询，避免返回再进跳失准
     refetchIntervalInBackground: false,
+  });
+}
+
+/**
+ * 最近 5 笔订单，供充值/VIP 页判断"继续支付旧单"和"多次失败联系客服"。
+ * 走 background 队列且不参与页面 ready；挂在 orders() 下，下单成功与回前台的失效会一并刷新。
+ */
+export function useRecentPaymentOrdersQuery({ enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery<GetPaymentOrdersData>({
+    queryKey: paymentKeys.recentOrders(),
+    queryFn: () => fetchOrders({ limit: 5 }, 'background'),
+    enabled,
+    staleTime: 15_000,
+    retry: false,
   });
 }
 
