@@ -40,6 +40,10 @@ import {
   startBioLinkDailyScanJob,
   stopBioLinkDailyScanJob,
 } from './features/bio-link/daily-scan-job.js';
+import {
+  startYearReviewBuildJob,
+  stopYearReviewBuildJob,
+} from './features/year-review/build-job.js';
 import { fastifyLoggerOptions } from './lib/logger.js';
 import { registerRequestPerf, startRuntimeMetrics } from './lib/perf-metrics.js';
 import { bindRequestSentryContext } from './lib/sentry.js';
@@ -90,6 +94,7 @@ import paymentRoutes from './routes/payment.js';
 import publicCreatorRoutes from './routes/public-creators.js';
 import settingsRoutes from './routes/settings.js';
 import ageGateRoutes from './routes/age-gate.js';
+import yearReviewRoutes from './routes/year-review.js';
 import supportRoutes from './routes/support.js';
 import usageTimeRoutes from './routes/usage-time.js';
 import textPostprocessRoutes from './routes/text-postprocess.js';
@@ -221,6 +226,11 @@ const BACKGROUND_JOBS: readonly BackgroundJobDescriptor[] = [
     stop: stopBioLinkDailyScanJob,
   },
   {
+    name: 'year-review-build',
+    start: startYearReviewBuildJob,
+    stop: stopYearReviewBuildJob,
+  },
+  {
     name: 'runtime-metrics',
     start: () => startRuntimeMetrics(),
   },
@@ -274,6 +284,7 @@ const APPLICATION_ROUTES: readonly ((app: FastifyInstance) => Promise<void>)[] =
   vipRoutes,
   settingsRoutes,
   ageGateRoutes,
+  yearReviewRoutes,
   modelsRoutes,
   adminModelProviderRoutes,
   conversationRoutes,

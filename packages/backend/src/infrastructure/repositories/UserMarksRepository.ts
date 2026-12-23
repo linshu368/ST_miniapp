@@ -19,6 +19,8 @@ export const USER_MARK_KEYS = {
   ageGateConfirmedV1: 'age_gate.confirmed_v1',
   /** 点了聊天页的续章分享图标（点满 CONTINUATION_BADGE_TAP_LIMIT 次后不再显示「15%」角标） */
   continuationShareBadgeTap: 'continuation_share.badge_tap',
+  /** 2026 年终回顾自动浮现过一次 */
+  yearReview2026Shown: 'year_review_2026.shown',
 } as const;
 
 export type UserMarkKey = (typeof USER_MARK_KEYS)[keyof typeof USER_MARK_KEYS];

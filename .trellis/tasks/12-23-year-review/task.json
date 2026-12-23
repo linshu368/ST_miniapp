@@ -1,0 +1,139 @@
+{
+  "id": "year-review",
+  "name": "year-review",
+  "title": "2026 年终回顾",
+  "description": "给付费或聊过 100 轮以上的用户放一支 2026 年终回顾片，进入 App 自动浮现一次",
+  "status": "in_progress",
+  "dev_type": "fullstack",
+  "scope": null,
+  "package": "frontend,backend,shared,admin-client",
+  "priority": "P2",
+  "creator": "qianpeijia",
+  "assignee": "qianpeijia",
+  "createdAt": "2026-12-23",
+  "completedAt": null,
+  "branch": "codex/year-review",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "12-23 用户确认：12-30 20:00 上线、三端都上、进入 App 自动浮现一次、不写玩法助手；角色名一律不出现。",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "backend.business.engagement-support",
+        "frontend.business.engagement-support",
+        "shared.business.engagement-support-contracts",
+        "admin.business.operations"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/characters", "/chats", "/novels", "/create", "/creation", "/profile"],
+      "apis": ["GET /api/notifications/entry-digest", "POST /api/year-review/event"],
+      "android": {
+        "page_p95_baseline_ms": 1428,
+        "page_p95_target_ms": 1499,
+        "baseline_route": "/characters",
+        "baseline_measurement": "sentry metrics page.ready.duration",
+        "note": "基线取自 12-22-feedback-campaign-popup 同口径（12-15 至 12-22，n=2678）；目标为基线 +5% 上限。不新增进场请求，下载在后台阶段之后"
+      },
+      "ios": {
+        "page_p95_baseline_ms": 1519,
+        "page_p95_target_ms": 1595,
+        "baseline_route": "/characters",
+        "baseline_measurement": "sentry metrics page.ready.duration",
+        "note": "同上（n=616）"
+      },
+      "api": {
+        "p95_baseline_ms": 1566,
+        "p95_target_ms": 1722,
+        "endpoint": "GET /api/notifications/entry-digest",
+        "baseline_platform": "all",
+        "reason": "Sentry http.client span P95 1566ms（n=1735，12-15 至 12-22）；新增查询并行执行且 800ms 独立降级"
+      },
+      "measurement": {
+        "source": "Sentry metrics page.ready.duration；Sentry http.client span（entry-digest）",
+        "window": "基线：2026-12-15 至 2026-12-22；复查：发布后与 12-30 开放后各 24 小时",
+        "post_release_check": "入场页 P95 不超过 +5%、摘要 P95 不超过 +10%，超出即关 year_review_config.enabled；无样本不补零"
+      },
+      "notes": "播放器与宿主按需 import；未命中资格的用户不下载任何素材。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "GET /api/notifications/entry-digest 内的年终回顾读取",
+        "POST /api/year-review/event",
+        "后台计算任务 year_review_build"
+      ],
+      "integration_points": [
+        "复用 platform/observability/http.ts 的 HTTP 终态",
+        "features/year-review/service.ts 降级时一条 warn",
+        "routes/year-review.ts 每次事件一条业务日志",
+        "features/year-review/build-job.ts 复用 runObservedJob，每批一条汇总"
+      ],
+      "events": [
+        {
+          "event": "year_review.event",
+          "operation": "year_review.event",
+          "levels": ["info", "error"],
+          "outcomes": ["succeeded", "failed"],
+          "fields": ["action"]
+        },
+        {
+          "event": "year_review.degraded",
+          "operation": "year_review.read",
+          "levels": ["warn"],
+          "outcomes": ["degraded"],
+          "fields": ["duration_ms"]
+        },
+        {
+          "event": "year_review.build",
+          "operation": "year_review.build",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "failed"],
+          "fields": ["built", "failed", "duration_ms"]
+        }
+      ],
+      "failure_paths": [
+        "摘要内读取超时或异常 → warn degraded，摘要照常返回",
+        "单人计算超时或异常 → warn，本批继续，下一轮重试",
+        "看过标记写入失败 → 500，前端忽略，下次打开可能再出现一次"
+      ],
+      "correlation": "沿用请求 ALS 的 request_id/trace_id；计算日志只带批次计数",
+      "redaction": "不记任何个人数字、角色、用户标识；只记计数与耗时",
+      "alerting": "不新增告警；开放当晚人工核对 build 失败数与 degraded 数",
+      "verification": ["pnpm lint:backend-logging"]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled",
+        "android": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": ["profile"],
+      "affected_routes": ["/characters", "/chats", "/novels", "/create", "/creation", "/profile"],
+      "affected_features": ["year_review.film"],
+      "identity_constraints": "仅已登录账号；游客不出现。按账号跨端只自动出现一次。",
+      "notes": "12-23 用户确认三端都上，内容一致。"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "12-23 用户确认不写入 AI 玩法助手：限时活动，用户不需要查怎么用。"
+    }
+  }
+}
