@@ -29,19 +29,19 @@ export function parseClientPolicyResponse(raw: unknown, surface: ClientSurface):
 
 export function useClientPolicy(surface: ClientSurface) {
   return useQuery({
-    queryKey: ['client-policy', 2, surface],
+    queryKey: ['client-policy', 3, surface],
     queryFn: async ({ signal }) => {
       try {
-        const raw = await apiClient(`/api/client-policy?surface=${surface}&schema_version=2`, {
+        const raw = await apiClient(`/api/client-policy?surface=${surface}&schema_version=3`, {
           signal,
           auth: 'public',
           queuePriority: 'background',
         });
         return parseClientPolicyResponse(raw, surface);
       } catch (error) {
-        // 滚动发布期间若前端早于后端上线，回落到 schema_version=1 兼容旧后端。
+        // 滚动发布期间若前端早于后端上线，回落到 schema_version=2 兼容旧后端（没有的开关按契约默认隐藏）。
         if (error instanceof ApiClientError && error.status === 400) {
-          const raw = await apiClient(`/api/client-policy?surface=${surface}&schema_version=1`, {
+          const raw = await apiClient(`/api/client-policy?surface=${surface}&schema_version=2`, {
             signal,
             auth: 'public',
             queuePriority: 'background',
