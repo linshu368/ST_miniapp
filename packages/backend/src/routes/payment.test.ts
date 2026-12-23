@@ -785,6 +785,59 @@ describe('POST /api/payment/telemetry', () => {
         },
       });
       expect(invalidToken.statusCode).toBe(410);
+
+      const bridgeLoad = await app.inject({
+        method: 'POST',
+        url: '/api/payment/telemetry',
+        payload: {
+          t: token,
+          stage: 'bridge_load',
+          duration_ms: 900,
+          outcome: 'succeeded',
+          launch_mode: 'wap',
+          timing: { open_gap_ms: 7_400, dns_ms: 30, connect_ms: 120, ttfb_ms: 200, ready_ms: 900 },
+        },
+      });
+      expect(bridgeLoad.statusCode).toBe(204);
+
+      const bridgeReturnLoad = await app.inject({
+        method: 'POST',
+        url: '/api/payment/telemetry',
+        payload: { t: token, stage: 'return_load', duration_ms: 100, outcome: 'succeeded' },
+      });
+      expect(bridgeReturnLoad.statusCode).toBe(400);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('accepts signed return-page tickets only for return stages and rejects forged or expired ones', async () => {
+    const { issueReturnTelemetryToken } =
+      await import('../infrastructure/payment/payment-return-telemetry-token.js');
+    const ticket = {
+      orderId: ORDER_ID,
+      paymentType: 'alipay' as const,
+      productType: 'credits' as const,
+      returnSurface: 'telegram' as const,
+      createdAt: Date.now() - 60_000,
+    };
+    const token = issueReturnTelemetryToken(ticket, APP_KEY);
+    const expired = issueReturnTelemetryToken(ticket, APP_KEY, Date.now() - 31 * 60_000);
+    const forged = issueReturnTelemetryToken(ticket, 'wrong-secret');
+    expect(token).toMatch(/^r1_/);
+    const app = await buildPaymentApp();
+    const send = (t: string | null, stage: string, outcome = 'succeeded') =>
+      app.inject({
+        method: 'POST',
+        url: '/api/payment/telemetry',
+        payload: { t, stage, duration_ms: 300, outcome, launch_mode: 'return_tg' },
+      });
+    try {
+      expect((await send(token, 'return_load')).statusCode).toBe(204);
+      expect((await send(token, 'return_launch', 'stalled')).statusCode).toBe(204);
+      expect((await send(token, 'bridge_to_cashier')).statusCode).toBe(400);
+      expect((await send(expired, 'return_launch')).statusCode).toBe(410);
+      expect((await send(forged, 'return_launch')).statusCode).toBe(410);
     } finally {
       await app.close();
     }

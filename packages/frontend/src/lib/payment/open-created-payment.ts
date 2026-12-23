@@ -50,6 +50,23 @@ export function openCreatedPayment(input: {
   });
 }
 
+const OWN_BRIDGE_PATH = /^\/api\/payment\/bridge(?:\/[A-Za-z0-9_-]+)?$/;
+
+/**
+ * 给自有支付中转页追加打开时刻 ot，中转页用同一设备时钟算出「openLink → 浏览器开始导航」的间隔。
+ * 第三方收银台 URL 可能带签名，不能改，原样返回。
+ */
+export function withOpenTimestamp(payUrl: string, now: number = Date.now()): string {
+  try {
+    const url = new URL(payUrl);
+    if (url.protocol !== 'https:' || !OWN_BRIDGE_PATH.test(url.pathname)) return payUrl;
+    url.searchParams.set('ot', String(now));
+    return url.toString();
+  } catch {
+    return payUrl;
+  }
+}
+
 /** 先让订单等待页进栈，再按宿主打开收银台；payUrl 为空时只进订单页。 */
 function launchPayment(input: {
   router: PaymentRouter;
@@ -57,20 +74,21 @@ function launchPayment(input: {
   payUrl: string | null;
   orderPath: string;
 }): void {
+  const payUrl = input.payUrl ? withOpenTimestamp(input.payUrl) : null;
   if (isAndroidNativeHost() || isCapacitorNativeHost()) {
     // Capacitor 原生壳先让 WebView 原地进入订单等待页（自带 2s 轮询），再在 App 内 WebView 弹窗打开支付桥接页
     // 直接唤起支付宝/微信客户端，避免跳转系统浏览器；旧壳缺少原生插件时自动降级外部浏览器。
     input.router.push(input.orderPath);
-    if (input.payUrl) void openCapacitorPaymentBrowser(input.payUrl, input.orderId);
+    if (payUrl) void openCapacitorPaymentBrowser(payUrl, input.orderId);
     return;
   }
-  if (!isTelegramHost() && input.payUrl) {
+  if (!isTelegramHost() && payUrl) {
     // Browser Back returns to the owned order, even when the provider loses its return redirect.
     window.history.pushState(null, '', input.orderPath);
-    window.location.assign(input.payUrl);
+    window.location.assign(payUrl);
     return;
   }
-  if (input.payUrl) openPaymentUrl(input.payUrl);
+  if (payUrl) openPaymentUrl(payUrl);
   input.router.push(input.orderPath);
 }
 
@@ -100,8 +118,9 @@ export function continueStoredPayment(input: {
 
 /** 订单页"继续支付"复用已保存的外链。 */
 export function reopenStoredPayment(input: { orderId: string }): boolean {
-  const payUrl = readPaymentOpenUrl(input.orderId);
-  if (!payUrl) return false;
+  const storedUrl = readPaymentOpenUrl(input.orderId);
+  if (!storedUrl) return false;
+  const payUrl = withOpenTimestamp(storedUrl);
   markPaymentReopened(input.orderId);
   if (isAndroidNativeHost() || isCapacitorNativeHost()) {
     void openCapacitorPaymentBrowser(payUrl, input.orderId);

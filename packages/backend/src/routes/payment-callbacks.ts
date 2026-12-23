@@ -25,6 +25,7 @@ import {
   isSafePaymentOrderId,
   reconcileWithinBudget,
   registerAndroidPaymentReturn,
+  returnPageTelemetry,
   registerWebReturnRoute,
   walletBrowser,
 } from './payment-return-helpers.js';
@@ -128,6 +129,12 @@ function registerTelegramReturnRoute(
 
     reply.header('Cache-Control', 'no-store');
     reply.header('Referrer-Policy', 'no-referrer');
+    const telemetry = returnPageTelemetry({
+      orderId,
+      order: reconciled.order,
+      surface: 'telegram',
+      launchMode: wallet ? 'wallet_handoff' : 'return_tg',
+    });
     if (botUsername && wallet) {
       const targets = telegramReturnTargets({
         botUsername,
@@ -142,6 +149,7 @@ function registerTelegramReturnRoute(
           wallet,
           paid,
           telegramUrl: targets.webUrl,
+          telemetry,
         })
       );
     }
@@ -154,6 +162,7 @@ function registerTelegramReturnRoute(
             orderId,
           }),
           paid,
+          telemetry,
         })
       );
     }

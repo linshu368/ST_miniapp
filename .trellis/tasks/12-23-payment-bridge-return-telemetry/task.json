@@ -1,0 +1,150 @@
+{
+  "id": "payment-bridge-return-telemetry",
+  "name": "payment-bridge-return-telemetry",
+  "title": "支付中转页与回跳页浏览器端埋点",
+  "description": "",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": "backend",
+  "priority": "P2",
+  "creator": "cline",
+  "assignee": "cline",
+  "createdAt": "2026-12-23",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "backend.business.wallet-payment",
+        "frontend.business.wallet-payment",
+        "shared.business.wallet-payment-contracts"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": [
+        "/api/payment/bridge",
+        "/api/payment/return",
+        "/api/payment/return/android",
+        "/api/payment/return/web"
+      ],
+      "apis": ["POST /api/payment/telemetry"],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 3000,
+        "baseline_route": "/api/payment/bridge",
+        "baseline_measurement": "Loki payment.stage bridge_load duration_ms（本任务新增）",
+        "note": "中转页与回跳页为服务端渲染 HTML，当前无浏览器端加载样本，本任务即建立基线；目标为脚本增量不引入同步请求、不回退"
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 3000,
+        "baseline_route": "/api/payment/bridge",
+        "baseline_measurement": "Loki payment.stage bridge_load duration_ms（本任务新增）",
+        "note": "同 Android；iOS 支付样本少，发布后低样本只做单笔核对"
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 300,
+        "endpoint": "POST /api/payment/telemetry",
+        "baseline_platform": "all",
+        "reason": "接口无 DB 访问、异步 sendBeacon 上报，不在用户等待路径；现无独立耗时样本，发布后按 HTTP operation.terminal 日志核对"
+      },
+      "measurement": {
+        "source": "Loki payment.stage（bridge_load/return_load duration_ms 与 timing 分段）；后端 HTTP operation.terminal",
+        "window": "发布后 7 天",
+        "post_release_check": "样本 ≥ 20 后给出 P95 基线；跳转成功率（bridge_to_cashier succeeded 占比）不下降"
+      },
+      "notes": "无历史样本故基线为 null；不补零不推测。上报为 fire-and-forget，失败不影响跳转"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "支付中转页加载分段与 openLink 间隔",
+        "中转页确认已付后的回跳结果",
+        "支付回跳页加载分段与唤起结果"
+      ],
+      "integration_points": [
+        "复用 POST /api/payment/telemetry 与 lib/payment-telemetry.ts observePaymentStage（OTLP Loki payment.stage + Prometheus st_payment_stage）",
+        "新增回跳埋点票据，由 payment-callbacks / payment-return-helpers 渲染回跳页时签发",
+        "前端 launchPayment 为自有中转页 URL 追加 ot 时间戳"
+      ],
+      "events": [
+        {
+          "event": "payment.stage",
+          "operation": "payment.bridge.client_telemetry",
+          "levels": ["info"],
+          "outcomes": ["succeeded", "degraded", "timed_out"],
+          "fields": [
+            "stage",
+            "outcome",
+            "payment_type",
+            "product_type",
+            "surface",
+            "os",
+            "launch_mode",
+            "page",
+            "duration_ms",
+            "open_gap_ms",
+            "dns_ms",
+            "connect_ms",
+            "ttfb_ms",
+            "ready_ms",
+            "order_key"
+          ]
+        }
+      ],
+      "failure_paths": [
+        "票据伪造或过期 → 410 不写埋点",
+        "阶段与票据类型不匹配或 timing 越界 → 400 不写埋点",
+        "sendBeacon 与 fetch 都失败 → 静默丢弃，不影响跳转",
+        "performance API 不可用或 ot 缺失越界 → 不带对应 timing 字段"
+      ],
+      "correlation": "order_key（sha256 订单号前 12 位）与现有 payment.stage / payment.bridge.degrade 及订单表串联",
+      "redaction": "不上报订单号原文、用户 ID、tg_id、支付链接、金额；timing 仅数值；stalled 映射为日志 outcome timed_out、manual_tap 映射为 degraded 以符合日志枚举",
+      "alerting": "不新增告警，发布后在支付看板人工观察",
+      "verification": [
+        "shared schema 单测覆盖新阶段与 timing 越界",
+        "backend 单测覆盖回跳票据签发/伪造/过期与接收口阶段校验",
+        "frontend 单测覆盖 ot 只追加到自有中转页",
+        "TEST 环境 Telegram Android 支付宝单笔在 Loki 检索新阶段"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled",
+        "android": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": ["api_payment_bridge", "api_payment_return"],
+      "affected_features": ["payment.bridge.telemetry", "payment.return.telemetry"],
+      "identity_constraints": "中转页与回跳页不依赖登录态，仅凭服务端签发的短期票据上报埋点；三端共用同一套埋点，按 surface 维度区分",
+      "notes": "12-23 已与用户确认三端都加同一套埋点；本任务不改变支付宝拉起方式与回跳跳转逻辑"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "12-23 已与用户确认本次只补支付中转页与回跳页的后台埋点，玩家可见的支付流程、入口与操作说明均无变化"
+    }
+  }
+}

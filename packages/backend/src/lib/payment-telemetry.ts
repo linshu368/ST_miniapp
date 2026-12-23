@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import * as Sentry from '@sentry/node';
 import type {
+  PaymentClientTiming,
   PaymentLaunchMode,
   PaymentProductType,
   PaymentTelemetryOutcome,
@@ -90,6 +91,10 @@ export interface ObservePaymentStageInput {
   orderId?: string | null;
   launchMode?: PaymentLaunchMode;
   cacheHit?: boolean;
+  /** 浏览器端上报来源页；只进 Loki 事件属性，不进指标标签。 */
+  page?: 'bridge' | 'return';
+  /** 浏览器端页面加载分段；数值高基数，只进 Loki 事件属性。 */
+  timing?: PaymentClientTiming;
 }
 
 /**
@@ -119,6 +124,8 @@ export function observePaymentStage(input: ObservePaymentStageInput): void {
     ...(input.launchMode ? { launch_mode: input.launchMode } : {}),
     ...(input.cacheHit !== undefined ? { cache_hit: input.cacheHit } : {}),
     ...(orderKey ? { order_key: orderKey } : {}),
+    ...(input.page ? { page: input.page } : {}),
+    ...timingAttrs(input.timing),
   };
   eventEngineering('payment.stage', eventAttrs);
 
@@ -176,6 +183,16 @@ export function observePaymentDegrade(input: ObservePaymentDegradeInput): void {
 function normalizeSurface(surface: string | undefined): PaymentTelemetrySurface {
   if (surface === 'telegram' || surface === 'web' || surface === 'android') return surface;
   return 'unknown';
+}
+
+function timingAttrs(timing: PaymentClientTiming | undefined): Record<string, number> {
+  const attrs: Record<string, number> = {};
+  if (!timing) return attrs;
+  for (const [key, value] of Object.entries(timing)) {
+    const ms = sanitizeDurationMs(value);
+    if (ms !== undefined) attrs[key] = Math.round(ms);
+  }
+  return attrs;
 }
 
 function sanitizeDurationMs(value: number | undefined): number | undefined {
