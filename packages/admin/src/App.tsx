@@ -1116,7 +1116,7 @@ function AdminWorkspace(props: {
             <Space direction="vertical" size="middle" className="editor-stack">
               <ConfigTabsCard
                 title="对话生图"
-                description="聊天页回复下面的图片按钮。三个页签各自发布，缺一个就不出按钮。"
+                description="聊天页回复下面的图片按钮。各页签各自发布；除「改画面」外，缺一个就不出按钮。"
                 keys={CHAT_IMAGE_CONFIG_KEYS}
                 activeKey={isChatImageConfigKey(selectedKey) ? selectedKey : 'chat_image_config'}
                 onChange={setSelectedKey}

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatDrawnImageNote,
+  formatImagePriceTag,
   formatFreeTrialBillingLabel,
   formatMediaAttemptBillingLabel,
   formatMediaBillingPreview,
@@ -66,5 +68,35 @@ describe('formatMediaAttemptBillingLabel', () => {
         3
       )
     ).toBe('15 星尘 · 从充值星尘扣除');
+  });
+});
+
+describe('画图的小字', () => {
+  const next = {
+    billing_mode: 'paid' as const,
+    wallet_policy: 'main_only' as const,
+    price_credits: 38,
+    price_label: 'VIP · 95折 · 实扣 38 星尘',
+    free_trial_limit: 1,
+    free_trial_ordinal: null,
+    free_trials_remaining: 0,
+  };
+
+  it('付费的图下面不写扣了多少，免费那张先说清楚之后的价格', () => {
+    expect(formatDrawnImageNote({ billing_mode: 'paid' }, next)).toBeNull();
+    expect(formatDrawnImageNote({ billing_mode: 'free_trial' }, next)).toBe(
+      '这张免费，之后每张 38 星尘'
+    );
+    expect(
+      formatDrawnImageNote({ billing_mode: 'free_trial' }, { ...next, billing_mode: 'free_trial' })
+    ).toBe('这张免费');
+  });
+
+  it('重画旁边只标价，不写实扣', () => {
+    expect(formatImagePriceTag(next, false, false)).toBe('38 星尘一张');
+    expect(formatImagePriceTag({ ...next, billing_mode: 'free_trial' }, false, false)).toBe(
+      '这次免费'
+    );
+    expect(formatImagePriceTag(next, true, false)).toBe('正在更新费用…');
   });
 });

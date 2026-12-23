@@ -38,7 +38,7 @@ export class ChatImageFailure {
 }
 
 const DRAW_MS = 3_000;
-const FREE_LIMIT = 3;
+const FREE_LIMIT = 1;
 
 export function createChatImageFixture(imageUrl: string) {
   let scenario = '';
@@ -72,7 +72,7 @@ export function createChatImageFixture(imageUrl: string) {
           height: 1280,
           billing_mode: free ? 'free_trial' : 'paid',
           free_trial_ordinal: free ? used : null,
-          price_label: free ? '' : '30 星尘',
+          price_label: free ? '' : '40 星尘',
         },
         pending: false,
         error_code: null,
@@ -96,8 +96,8 @@ export function createChatImageFixture(imageUrl: string) {
       next_billing: {
         billing_mode: remaining > 0 ? 'free_trial' : 'paid',
         wallet_policy: 'main_only',
-        price_credits: 30,
-        price_label: '30 星尘',
+        price_credits: 40,
+        price_label: '40 星尘',
         free_trial_limit: FREE_LIMIT,
         free_trial_ordinal: ordinal,
         free_trials_remaining: remaining,

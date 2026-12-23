@@ -73,6 +73,8 @@ export interface CreateReplyImageData {
 export const CHAT_IMAGE_CONFIG_KEY = 'chat_image_config';
 export const CHAT_IMAGE_GATE_PROMPT_KEY = 'chat_image_gate_prompt';
 export const CHAT_IMAGE_WRITER_PROMPT_KEY = 'chat_image_writer_prompt';
+/** 「改画面」专用，接在写画面词后面；没发布时照写画面词里的规则重画 */
+export const CHAT_IMAGE_REDRAW_PROMPT_KEY = 'chat_image_redraw_prompt';
 export const CHAT_IMAGE_PROMPT_MAX_CHARS = 12_000;
 
 export const ChatImagePromptSchema = z
@@ -109,7 +111,7 @@ export type ChatImageConfig = z.infer<typeof ChatImageConfigSchema>;
 
 export const DEFAULT_CHAT_IMAGE_CONFIG: ChatImageConfig = {
   enabled: false,
-  price_credits: 36,
+  price_credits: 40,
   text_model: 'deepseek-v4-flash',
   writer_temperature: 0.7,
   image: {

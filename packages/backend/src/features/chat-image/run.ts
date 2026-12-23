@@ -79,6 +79,7 @@ export async function runChatImage(job: ChatImageJob): Promise<void> {
         rating: drawn.rating,
         chargeStatus: status,
         writerVersion: job.runtime.versions.writer,
+        redrawVersion: job.runtime.versions.redraw,
         latencyMs: Date.now() - startedAt,
       },
       '对话图片画好了'

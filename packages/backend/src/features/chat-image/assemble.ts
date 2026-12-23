@@ -57,6 +57,18 @@ const SLOT_LIMITS = {
   light: 3,
 } as const;
 type Slot = keyof typeof SLOT_LIMITS;
+/** 改画面：玩家那句话展开成的词排最前，其他栏让出名额，总数不变，不然会被剧情里的词淹掉 */
+const REDRAW_LIMITS: Record<Slot, number> = {
+  people: 2,
+  appearance: 7,
+  outfit: 4,
+  expression: 3,
+  action: 3,
+  scene: 3,
+  camera: 2,
+  light: 2,
+};
+const REQUEST_LIMIT = 10;
 /** 镜头决定构图，放最前 */
 const DETAIL_SLOTS: Slot[] = [
   'camera',
@@ -71,6 +83,7 @@ const DETAIL_SLOTS: Slot[] = [
 const tags = z.array(z.string()).catch([]);
 export const WriterOutputSchema = z.object({
   moment: z.string().catch(''),
+  request: tags,
   people: z.array(z.string()).min(1),
   pov: z.boolean().catch(false),
   appearance: tags,
@@ -103,18 +116,16 @@ const FACE_ACTION = /\b(head|face|cheek|chin|lips|mouth|looking|breath|steam|tea
  * （实测 6 张里只有 3 张够近）。写词提示词里也这么要求，但它不是每次都听。
  */
 function tightenCloseUp(output: WriterOutput): WriterOutput {
-  if (!output.camera.some((tag) => /^close[- ]?up$/.test(plainTag(tag)))) return output;
+  const isCloseUp = (tag: string) => /^close[- ]?up$/.test(plainTag(tag));
+  if (!output.camera.some(isCloseUp) && !output.request.some(isCloseUp)) return output;
+  const notWider = (tag: string) => !/^(upper body|cowboy shot|full body)$/.test(plainTag(tag));
   return {
     ...output,
+    request: output.request.filter(notWider),
     outfit: output.outfit.filter((tag) => !LOWER_BODY.test(plainTag(tag))).slice(0, 2),
     action: output.action.filter((tag) => FACE_ACTION.test(plainTag(tag))),
     scene: output.scene.slice(0, 1),
-    camera: [
-      'close-up',
-      ...output.camera.filter(
-        (tag) => !/^(close[- ]?up|upper body|cowboy shot|full body)$/.test(plainTag(tag))
-      ),
-    ],
+    camera: ['close-up', ...output.camera.filter((tag) => !isCloseUp(tag) && notWider(tag))],
   };
 }
 
@@ -125,12 +136,14 @@ export function assemblePrompt(written: WriterOutput, config: ChatImageConfig): 
   const output = tightenCloseUp(written);
   const { rating } = output;
   const nsfw = rating === 'nsfw' || rating === 'explicit';
-  const take = (slot: Slot) =>
-    output[slot]
-      .slice(0, SLOT_LIMITS[slot])
+  const limits = output.request.length > 0 ? REDRAW_LIMITS : SLOT_LIMITS;
+  const clean = (list: string[], limit: number) =>
+    list
+      .slice(0, limit)
       .map(plainTag)
       .filter((tag) => tag && !containsBlockedWord(tag) && !(nsfw && BLOCK_WHEN_NSFW.has(tag)))
       .map(escapeTag);
+  const take = (slot: Slot) => clean(output[slot], limits[slot]);
 
   const people = take('people');
   const lead = output.pov
@@ -138,7 +151,13 @@ export function assemblePrompt(written: WriterOutput, config: ChatImageConfig): 
     : people.length === 1 && !/^[2-9]/.test(people[0] ?? '')
       ? ['solo']
       : [];
-  const body = [...people, ...lead, ...(nsfw ? ['adult'] : []), ...DETAIL_SLOTS.flatMap(take)];
+  const body = [
+    ...people,
+    ...lead,
+    ...(nsfw ? ['adult'] : []),
+    ...clean(output.request, REQUEST_LIMIT),
+    ...DETAIL_SLOTS.flatMap(take),
+  ];
   const tail = [rating, ...config.quality_tags];
   const unique = [...new Set(body)].filter((tag) => !tail.includes(tag));
   // 太长时从光影、场景往前砍，尺度和质量词留着
