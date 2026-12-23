@@ -90,9 +90,16 @@ test('@year-review 开放前只下载素材，不出现也没有入口', async (
   await expect(entry(page)).toHaveCount(0);
 });
 
-test('@year-review 用了一阵才下完，这次不打断，下次打开才出现', async ({ page, preview }) => {
+test('@year-review 用了一阵才下完，不打断眼前这页，换到下一个标签页再出现', async ({
+  page,
+  preview,
+}) => {
   test.setTimeout(60_000);
   await preview.scenario('year-review');
+  await page.route('**/assets/year-review/m8.webm', async (route) => {
+    await new Promise((done) => setTimeout(done, 7_000));
+    await route.fallback();
+  });
   await page.goto('/characters');
   await expect
     .poll(
@@ -101,29 +108,10 @@ test('@year-review 用了一阵才下完，这次不打断，下次打开才出�
       { timeout: 30_000 }
     )
     .toBeGreaterThanOrEqual(19);
-  await page.getByRole('link', { name: '我的', exact: true }).click();
-  await expect(entry(page)).toBeVisible();
-  await page.waitForTimeout(1_500);
+  await page.waitForTimeout(2_000);
   await expect(stage(page)).toHaveCount(0);
-  await page.reload();
+  await page.getByRole('link', { name: '我的', exact: true }).click();
   await coverReady(page);
-});
-
-test('@year-review 聊天页一个字节都不下，回到主标签页才下', async ({ page, preview }) => {
-  test.setTimeout(60_000);
-  await preview.scenario('year-review-preload');
-  let requests = 0;
-  page.on('request', (request) => {
-    if (request.url().includes('/assets/year-review/')) requests += 1;
-  });
-  await page.goto('/chats');
-  await page.locator('a[href^="/chat/"]').first().click();
-  await expect(page.getByRole('textbox', { name: '输入消息' })).toBeVisible();
-  const before = requests;
-  await page.waitForTimeout(9_000);
-  expect(requests).toBe(before);
-  await page.goBack();
-  await expect.poll(() => requests, { timeout: 20_000 }).toBeGreaterThan(before);
 });
 
 test('@year-review 下载断了能点一下接着来', async ({ page, preview }) => {

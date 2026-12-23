@@ -43,16 +43,11 @@ export async function readYearReviewRow(
 }
 
 /**
- * 还没按当前截止时间算过的人。everyone=false 时只看验收账号；
+ * 还没按当前截止时间算过的人。截止时刻之前只算验收账号；
  * 验收账号提前算出的数字，过了截止时刻会再算一次。
  */
 export async function listYearReviewPending(
-  input: {
-    cutoffAt: string;
-    everyone: boolean;
-    previewUserIds: readonly string[];
-    limit: number;
-  },
+  input: { cutoffAt: string; previewUserIds: readonly string[]; limit: number },
   signal: AbortSignal
 ): Promise<string[]> {
   const rows = await queryRestShapedRows<{ id: string }>(
@@ -63,7 +58,7 @@ export async function listYearReviewPending(
       left join billing.user_wallets w on w.user_id = u.id
       left join features.year_review_snapshots s on s.user_id = u.id
       where ${ELIGIBLE}
-        and (${input.everyone}::boolean or u.id = any(${[...input.previewUserIds]}::uuid[]))
+        and (now() >= ${input.cutoffAt}::timestamptz or u.id = any(${[...input.previewUserIds]}::uuid[]))
         and (s.user_id is null or s.cutoff_at <> ${input.cutoffAt}::timestamptz
              or (now() >= ${input.cutoffAt}::timestamptz and s.built_at < ${input.cutoffAt}::timestamptz))
       order by u.id

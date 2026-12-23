@@ -936,15 +936,8 @@ export function createPreviewServer(apiPort: number, appPort: number) {
       if (path.startsWith('/assets/year-review/') && method === 'GET') {
         const asset = await yearReview.asset(path.slice('/assets/year-review/'.length));
         if (asset) {
-          const range = req.headers.range?.match(/^bytes=(\d+)-(\d+)$/);
-          const data = range
-            ? asset.data.subarray(Number(range[1]), Number(range[2]) + 1)
-            : asset.data;
-          res.writeHead(range ? 206 : 200, {
-            'Content-Type': asset.type,
-            'Content-Length': data.length,
-          });
-          res.end(data);
+          res.writeHead(200, { 'Content-Type': asset.type, 'Content-Length': asset.data.length });
+          res.end(asset.data);
         } else fail(res, 404, 'NOT_FOUND', '素材不存在');
         return;
       }

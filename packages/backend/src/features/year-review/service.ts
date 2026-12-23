@@ -10,8 +10,7 @@ import { fetchRuntimeConfigEntry } from '../../platform/runtime-config.js';
 import { yearReviewBook } from './book.js';
 import { readYearReviewRow, type YearReviewRow } from './repository.js';
 
-/** 摘要里还有公告，这一段不许拖慢它：到点没读出来就当没有，下次打开再说 */
-const READ_TIMEOUT_MS = 400;
+const READ_TIMEOUT_MS = 800;
 
 export type YearReviewPhase = 'off' | 'preload' | 'open';
 

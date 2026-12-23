@@ -68,7 +68,7 @@ export class YearReviewFilm {
 
   /** 失败可以再调一次，已经下好的不会重来。 */
   async load(): Promise<void> {
-    this.store.setUrgent(true);
+    this.store.hurry();
     const manifest = await this.store.manifest();
     const [regular, black, poster] = await Promise.all([
       this.store.read(manifest.fonts.regular),
@@ -158,7 +158,6 @@ export class YearReviewFilm {
 
   close(): void {
     this.closed = true;
-    this.store.setUrgent(false);
     cancelAnimationFrame(this.raf);
     this.score?.close();
     this.clips.forEach((clip) => clip.dispose());
