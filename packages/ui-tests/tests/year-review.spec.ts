@@ -124,15 +124,15 @@ test('@year-review 下载断了能点一下接着来', async ({ page, preview })
   await page.clock.install();
   await page.goto('/profile');
   await entry(page).click();
-  // 快进重试之间的等待
+  // 快进重试之间的等待；只触发到期的定时器，不逐帧重放画面
   await expect(async () => {
-    await page.clock.runFor(9_000);
+    await page.clock.fastForward(9_000);
     await expect(page.getByText('没加载完，点一下重试')).toBeVisible({ timeout: 500 });
   }).toPass({ timeout: 40_000 });
   broken = false;
   await next(page).click();
   await expect(async () => {
-    await page.clock.runFor(2_000);
+    await page.clock.fastForward(2_000);
     await expect(stage(page)).toHaveAttribute('data-ready', 'true', { timeout: 500 });
   }).toPass({ timeout: 30_000 });
 });
