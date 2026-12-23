@@ -1,6 +1,9 @@
 import {
+  ChooseReplyImageRequestSchema,
   CreateReplyImageRequestSchema,
+  type ChatReplyImage,
   type GetChatImageConfigData,
+  type GetReplyImageVersionsData,
   type GetSessionReplyImagesData,
   type ReplyImageState,
 } from '@miniapp/shared';
@@ -9,7 +12,7 @@ import {
 export const CHAT_IMAGE_SCENARIOS = {
   'chat-image': {
     label: '对话页画图',
-    description: '20 轮对话；点图标 3 秒后图加在回复下面，可看大图、一句话重画',
+    description: '20 轮对话；点图标 3 秒后图加在回复下面，可看大图、一句话重画、翻回任意一张接着改',
   },
   'chat-image-retry': {
     label: '画图失败再试',
@@ -44,41 +47,47 @@ export function createChatImageFixture(imageUrl: string) {
   let scenario = '';
   let drawn = 0;
   let used = 0;
-  const states = new Map<string, ReplyImageState>();
+  /** 每条回复画过的图，先画的在前；shown 是回复下面显示的那张 */
+  const replies = new Map<
+    string,
+    { images: ChatReplyImage[]; shown: string; error: string | null }
+  >();
   const jobs = new Map<string, { readyAt: number; outcome: 'ready' | string }>();
+  const replyOf = (messageId: string) => {
+    const reply = replies.get(messageId) ?? { images: [], shown: '', error: null };
+    replies.set(messageId, reply);
+    return reply;
+  };
 
   const settle = () => {
     for (const [messageId, job] of jobs) {
       if (Date.now() < job.readyAt) continue;
       jobs.delete(messageId);
-      const previous = states.get(messageId)?.image ?? null;
-      if (job.outcome !== 'ready') {
-        states.set(messageId, {
-          message_id: messageId,
-          image: previous,
-          pending: false,
-          error_code: job.outcome,
-        });
-        continue;
-      }
+      const reply = replyOf(messageId);
+      reply.error = job.outcome === 'ready' ? null : job.outcome;
+      if (job.outcome !== 'ready') continue;
       used += 1;
       const free = used <= FREE_LIMIT;
-      states.set(messageId, {
-        message_id: messageId,
-        image: {
-          id: `image-${used}`,
-          url: `${imageUrl}?drawn=${used}`,
-          width: 960,
-          height: 1280,
-          billing_mode: free ? 'free_trial' : 'paid',
-          free_trial_ordinal: free ? used : null,
-          price_label: free ? '' : '40 星尘',
-        },
-        pending: false,
-        error_code: null,
+      reply.shown = `53000000-0000-4000-8000-${String(used).padStart(12, '0')}`;
+      reply.images.push({
+        id: reply.shown,
+        url: `${imageUrl}?drawn=${used}`,
+        width: 960,
+        height: 1280,
+        billing_mode: free ? 'free_trial' : 'paid',
+        free_trial_ordinal: free ? used : null,
+        price_label: free ? '' : '40 星尘',
       });
     }
   };
+  const states = (): ReplyImageState[] =>
+    [...replies].map(([messageId, reply]) => ({
+      message_id: messageId,
+      image: reply.images.find((image) => image.id === reply.shown) ?? null,
+      drawn_count: reply.images.length,
+      pending: jobs.has(messageId),
+      error_code: jobs.has(messageId) ? null : reply.error,
+    }));
 
   const config = (): GetChatImageConfigData => {
     const remaining = scenario === 'chat-image-low' ? 0 : Math.max(0, FREE_LIMIT - used);
@@ -110,22 +119,36 @@ export function createChatImageFixture(imageUrl: string) {
       scenario = next;
       drawn = 0;
       used = 0;
-      states.clear();
+      replies.clear();
       jobs.clear();
     },
     handle(method: string, path: string, body: unknown) {
       if (path === '/api/v1/chat-image/config' && method === 'GET') return config();
       if (/^\/api\/v1\/conversations\/[^/]+\/reply-images$/.test(path) && method === 'GET') {
         settle();
-        return { images: [...states.values()] } satisfies GetSessionReplyImagesData;
+        return { images: states() } satisfies GetSessionReplyImagesData;
       }
       const match = path.match(
-        /^\/api\/v1\/conversations\/[^/]+\/messages\/([^/]+)\/reply-images$/
+        /^\/api\/v1\/conversations\/[^/]+\/messages\/([^/]+)\/(reply-images|shown-image)$/
       );
-      if (!match || method !== 'POST') return undefined;
+      if (!match) return undefined;
       const messageId = match[1]!;
-      if (!CreateReplyImageRequestSchema.safeParse(body ?? {}).success)
+      const reply = replyOf(messageId);
+      const drawnHere = (id: string | undefined) => reply.images.some((image) => image.id === id);
+      if (match[2] === 'shown-image') {
+        const chosen = ChooseReplyImageRequestSchema.safeParse(body);
+        if (method !== 'PUT' || !chosen.success || !drawnHere(chosen.data.image_id))
+          return new ChatImageFailure(404, 'NOT_FOUND', '那张图已经不在了');
+        reply.shown = chosen.data.image_id;
+        return chosen.data;
+      }
+      if (method === 'GET') return { images: reply.images } satisfies GetReplyImageVersionsData;
+      if (method !== 'POST') return undefined;
+      const request = CreateReplyImageRequestSchema.safeParse(body ?? {});
+      if (!request.success)
         return new ChatImageFailure(400, 'BAD_REQUEST', '画面要求太长，一句话就好');
+      if (request.data.base_image_id && !drawnHere(request.data.base_image_id))
+        return new ChatImageFailure(400, 'BAD_REQUEST', '那张图已经不在了');
       if (scenario === 'chat-image-low')
         return new ChatImageFailure(402, 'insufficient_balance', '星尘余额不足');
       if (jobs.has(messageId)) return new ChatImageFailure(409, 'CONFLICT', '这条回复正在画');
@@ -137,12 +160,6 @@ export function createChatImageFixture(imageUrl: string) {
             ? 'chat_image_not_drawn'
             : 'ready';
       jobs.set(messageId, { readyAt: Date.now() + DRAW_MS, outcome });
-      states.set(messageId, {
-        message_id: messageId,
-        image: states.get(messageId)?.image ?? null,
-        pending: true,
-        error_code: null,
-      });
       return { image_id: `image-job-${drawn}`, message_id: messageId };
     },
   };

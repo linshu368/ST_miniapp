@@ -2,9 +2,11 @@
 
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import type { ChatReplyImage } from '@miniapp/shared';
 import {
   toReplyImageMap,
   useChatImageConfigQuery,
+  useChooseReplyImageMutation,
   useDrawReplyImageMutation,
   useSessionImagesQuery,
 } from '@/lib/api/chat-image';
@@ -38,6 +40,7 @@ export function useChatImage(options: {
   // 功能关了也读：已经画好的图还要看得到
   const records = useSessionImagesQuery(sessionId, enabled);
   const { mutateAsync } = useDrawReplyImageMutation();
+  const { mutate: choose } = useChooseReplyImageMutation();
   const [submitting, setSubmitting] = useState<ReadonlySet<string>>(() => new Set());
   const inFlight = useRef(new Set<string>());
   const [viewing, setViewing] = useState<string | null>(null);
@@ -48,21 +51,37 @@ export function useChatImage(options: {
   latest.current = { ...options, byMessage, router };
 
   const draw = useCallback(
-    (messageId: string, customText?: string) => {
+    (
+      messageId: string,
+      /** 大图页里画：从正在看的那张改，出错也显示在大图页里（对话页的提示被盖住了） */
+      edit?: { baseImageId: string; customText?: string; onError: (message: string) => void }
+    ) => {
       const { sessionId: sid, byMessage: states } = latest.current;
-      if (!sid || inFlight.current.has(messageId) || states.get(messageId)?.pending) return;
+      const state = states.get(messageId);
+      if (!sid || inFlight.current.has(messageId) || state?.pending) return;
+      const baseImageId = edit?.baseImageId ?? state?.image?.id;
       inFlight.current.add(messageId);
       setSubmitting(new Set(inFlight.current));
       // 几条回复可以同时画；mutate 的单次回调只认最后一次调用，所以用各自的 Promise
-      mutateAsync({ sessionId: sid, messageId, customText })
+      mutateAsync({
+        sessionId: sid,
+        messageId,
+        request: {
+          ...(edit?.customText ? { custom_text: edit.customText } : {}),
+          ...(baseImageId ? { base_image_id: baseImageId } : {}),
+        },
+      })
         .catch((error: unknown) => {
           const now = latest.current;
           if (now.sessionId !== sid) return;
-          if (redirectToRechargeFromError(now.router, error, now.returnTo)) return;
+          if (redirectToRechargeFromError(now.router, error, now.returnTo)) {
+            setViewing(null);
+            return;
+          }
           const code = (error as { code?: string }).code ?? '';
           // 不能画的原因会跟着列表显示在那条回复下面，不再另外弹一句
           if (code !== 'CHAT_IMAGE_REFUSED')
-            now.onError(START_ERRORS[code] ?? '没能开始画，请再试一次');
+            (edit?.onError ?? now.onError)(START_ERRORS[code] ?? '没能开始画，请再试一次');
         })
         .finally(() => {
           inFlight.current.delete(messageId);
@@ -70,6 +89,15 @@ export function useChatImage(options: {
         });
     },
     [mutateAsync]
+  );
+
+  /** 回复下面改成显示这一张 */
+  const show = useCallback(
+    (messageId: string, image: ChatReplyImage) => {
+      const { sessionId: sid } = latest.current;
+      if (sid) choose({ sessionId: sid, messageId, image });
+    },
+    [choose]
   );
 
   const { refetch } = records;
@@ -92,7 +120,9 @@ export function useChatImage(options: {
     billingFailed: config.isError,
     byMessage,
     submitting,
+    sessionId,
     draw,
+    show,
     reload,
     viewing,
     view: setViewing,

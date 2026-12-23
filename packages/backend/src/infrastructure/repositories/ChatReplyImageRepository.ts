@@ -1,4 +1,4 @@
-// 对话页生图的读写。存储见 migration 20261222_chat_reply_images.sql：
+// 对话页生图的读写。存储见 migration 20261222_chat_reply_images.sql、20261223_chat_image_versions.sql：
 // 图片行、计费记录和免费次数只经 billing.open / settle / fail_chat_image 写，三者在同一事务里保持一致；
 // 图片 id 同时是计费记录 id，重复结算不会重复扣费。所有调用 5 秒超时。
 
@@ -21,6 +21,19 @@ export interface ChatImageRow {
   height: number | null;
   error_code: string | null;
   created_at: string;
+  updated_at: string;
+  /** 玩家上次在大图页选中它的时间 */
+  shown_at: string | null;
+}
+
+export interface DrawnImageRow {
+  id: string;
+  /** 从哪张改来的；旧图没记，当作从前一张改来 */
+  base_image_id: string | null;
+  custom_text: string | null;
+  prompt: string | null;
+  rating: string | null;
+  seed: number | null;
 }
 
 /** 画好的一张图实际怎么收的；id 就是图片 id */
@@ -35,6 +48,7 @@ export type OpenChatImageResult =
   | { status: 'opened'; billingMode: MediaBillingMode }
   | { status: 'already_generating' }
   | { status: 'too_many' }
+  | { status: 'bad_base' }
   | { status: 'insufficient'; required: number; available: number };
 
 export type SettleChatImageStatus =
@@ -70,7 +84,8 @@ export class ChatReplyImageRepository {
   /** 会话归属由调用方先校验。按时间先后返回，最后一行就是最近一次。 */
   async listBySession(sessionId: string): Promise<ChatImageRow[]> {
     const rows = await queryRestShapedRows<ChatImageRow>(
-      Prisma.sql`select id, message_id, status, storage_path, width, height, error_code, created_at
+      Prisma.sql`select id, message_id, status, storage_path, width, height, error_code, created_at,
+          updated_at, shown_at
         from experience.chat_reply_images where session_id = ${sessionId}::uuid`,
       timeout()
     ).catch((error: unknown) => {
@@ -106,12 +121,39 @@ export class ChatReplyImageRepository {
     return rows[0]?.refused === true;
   }
 
+  /** 这条回复画好过的图，按先后返回。 */
+  async readDrawn(messageId: string): Promise<DrawnImageRow[]> {
+    return queryRestShapedRows<DrawnImageRow>(
+      Prisma.sql`select id, base_image_id, custom_text, prompt_snapshot->>'prompt' as prompt,
+          prompt_snapshot->>'rating' as rating, (prompt_snapshot->>'seed')::int as seed
+        from experience.chat_reply_images
+        where message_id = ${messageId}::uuid and status = 'ready' order by created_at`,
+      timeout()
+    ).catch((error: unknown) => {
+      throw new Error('读取上一张图的画面词失败', { cause: error });
+    });
+  }
+
+  /** 玩家选了哪张显示在回复下面。图不是这条回复画好的就不改，返回 false。会话归属由调用方先校验。 */
+  async choose(input: { sessionId: string; messageId: string; imageId: string }): Promise<boolean> {
+    const rows = await queryRestShapedRows<{ id: string }>(
+      Prisma.sql`update experience.chat_reply_images set shown_at = now()
+        where id = ${input.imageId}::uuid and message_id = ${input.messageId}::uuid
+          and session_id = ${input.sessionId}::uuid and status = 'ready' returning id`,
+      timeout()
+    ).catch((error: unknown) => {
+      throw new Error('保存选中的图片失败', { cause: error });
+    });
+    return rows.length > 0;
+  }
+
   async open(input: {
     imageId: string;
     userId: string;
     sessionId: string;
     messageId: string;
     customText: string | null;
+    baseImageId: string | null;
     price: number;
     priceSnapshot: Record<string, string | number | null>;
   }): Promise<OpenChatImageResult> {
@@ -125,7 +167,7 @@ export class ChatReplyImageRepository {
         ${input.imageId}::uuid, ${input.userId}::uuid, ${input.sessionId}::uuid,
         ${input.messageId}::uuid, ${input.customText}::text, ${input.price}::numeric,
         ${JSON.stringify(input.priceSnapshot)}::jsonb, ${MAX_PENDING_PER_USER}::int,
-        ${CHAT_IMAGE_STALE_SECONDS}::int)`,
+        ${CHAT_IMAGE_STALE_SECONDS}::int, ${input.baseImageId}::uuid)`,
       timeout()
     );
     if (error)
@@ -138,6 +180,7 @@ export class ChatReplyImageRepository {
         };
       case 'already_generating':
       case 'too_many':
+      case 'bad_base':
         return { status: data.status };
       case 'insufficient':
         return {
