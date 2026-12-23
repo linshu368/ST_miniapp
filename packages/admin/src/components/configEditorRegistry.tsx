@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 import { Alert, Input, InputNumber, Space, Switch, Typography } from 'antd';
 import {
   BIO_LINK_CONFIG_KEY,
+  CHAT_IMAGE_CONFIG_KEY,
   CHAT_RECOVERY_CONFIG_KEY,
   CREATOR_ASSISTANT_PROMPT_KEY,
   CREATOR_ASSISTANT_PROMPT_MAX_CHARS,
@@ -37,6 +38,7 @@ import {
   type ManagedConfigKey,
 } from '@miniapp/admin-client';
 import { BioLinkConfigEditor } from './BioLinkConfigEditor';
+import { ChatImageConfigEditor } from './ChatImageConfigEditor';
 import { ChatRecoveryConfigEditor } from './ChatRecoveryConfigEditor';
 import {
   asBioLinkConfig,
@@ -381,6 +383,14 @@ export const CUSTOM_CONFIG_EDITORS: Partial<
       disabled={props.disabled}
       onChange={props.onChange}
       onUploadImage={props.onUploadInvitePoster}
+    />
+  ),
+
+  [CHAT_IMAGE_CONFIG_KEY]: (props) => (
+    <ChatImageConfigEditor
+      value={props.value}
+      disabled={props.disabled}
+      onChange={props.onChange}
     />
   ),
 

@@ -29,6 +29,7 @@ export const BASE_FEATURES: ClientPolicyFeatures = {
   'novels.entry': { state: 'enabled' },
   'drama.entry': { state: 'enabled' },
   'chat.continuation_share': { state: 'enabled' },
+  'chat.image': { state: 'enabled' },
 };
 
 export const BASE_TELEGRAM_IDENTITY_REQUIRED: ClientPolicy['telegram_identity_required'] = [

@@ -28,7 +28,6 @@ import {
   DEFAULT_CREATOR_REVIEW_PROMPT,
   DEFAULT_CREATOR_STATUS_BAR_PROMPT,
   DEFAULT_FEATURE_FREE_TRIAL_LIMITS,
-  DEFAULT_IMAGE_PLAZA_PRICING_FACTORS,
   DEFAULT_LOBBY_RANKING_PARAMS,
   DEFAULT_NOVEL_FEED_CONFIG,
   DEFAULT_NOVEL_PAYWALL_CONFIG,
@@ -39,9 +38,6 @@ import {
   FeatureFreeTrialLimitsSchema,
   GROWTH_EXPERIMENTS_CONFIG_KEY,
   GrowthExperimentsConfigSchema,
-  ImagePlazaModelCatalogSchema,
-  ImagePlazaShareTipConfigSchema,
-  ImagePlazaTagConfigSchema,
   INITIAL_GROWTH_EXPERIMENTS_CONFIG,
   LobbyRankingParamsSchema,
   NOVEL_FEED_CONFIG_KEY,
@@ -51,7 +47,6 @@ import {
   PaymentPlansRuntimeConfigSchema,
   PLAYER_ASSISTANT_MANUAL_BUNDLE_KEY,
   PlayerAssistantManualBundleSchema,
-  VideoPlazaModelCatalogSchema,
   VipCheckinBonusConfigSchema,
   VipFeatureSwitchSchema,
   VipPlansConfigSchema,
@@ -71,74 +66,8 @@ import {
   nonnegativeIntegerConfigSchema,
 } from './configValidationSchemas';
 import { defineManagedConfig } from './managedConfigTypes';
-import { createDefaultVideoCatalog, normalizeVideoPlazaCatalogOptions } from './videoPlazaConfig';
 
-const DEFAULT_IMAGE_PLAZA_MODEL_CATALOG = {
-  default_model_id: 'seedream-v5-pro',
-  pricing_factors: { ...DEFAULT_IMAGE_PLAZA_PRICING_FACTORS },
-  models: (
-    [
-      ['qwen-image-3', 'Qwen Image 3', 60],
-      ['qwen-image-3-pro', 'Qwen Image 3 Pro', 80],
-      ['seedream-v5-pro', 'Seedream V5 Pro', 90],
-      ['krea-2-turbo', 'Krea 2 Turbo', 60],
-      ['lustify-v8', 'Lustify v8', 20],
-      ['seedream-v5-lite', 'Seedream V5 Lite', 80],
-      ['chroma', 'Chroma', 20],
-      ['lustify-sdxl', 'Lustify SDXL', 20],
-      ['anime-wai', 'Anime (WAI)', 20],
-      ['venice-sd35', 'Venice SD35', 20],
-    ] as const
-  ).map(([id, name, credits], sortOrder) => {
-    const supportsRefs = [
-      'qwen-image-3',
-      'qwen-image-3-pro',
-      'seedream-v5-pro',
-      'seedream-v5-lite',
-    ].includes(id);
-    const editMap: Record<string, string> = {
-      'qwen-image-3': 'qwen-image-3-edit',
-      'qwen-image-3-pro': 'qwen-image-3-pro-edit',
-      'seedream-v5-pro': 'seedream-v5-pro-edit',
-      'seedream-v5-lite': 'seedream-v5-lite-edit',
-    };
-    const isFixedRes = [
-      'lustify-v8',
-      'seedream-v5-lite',
-      'chroma',
-      'lustify-sdxl',
-      'anime-wai',
-      'venice-sd35',
-    ].includes(id);
-    const sizingMode = [
-      'qwen-image-3',
-      'qwen-image-3-pro',
-      'seedream-v5-pro',
-      'krea-2-turbo',
-    ].includes(id)
-      ? 'resolution'
-      : id === 'seedream-v5-lite'
-        ? 'aspect_ratio'
-        : 'pixels';
-    return {
-      id,
-      provider_model_id: id === 'anime-wai' ? 'wai-Illustrious' : id,
-      edit_provider_model_id: editMap[id] ?? null,
-      sizing_mode: sizingMode,
-      name,
-      description: '适合多种图片创作场景',
-      supports_i2i: supportsRefs,
-      supports_edit: supportsRefs,
-      aspect_ratios: ['1:1', '2:3', '3:2', '3:4', '4:3', '9:16', '16:9'],
-      resolutions: [{ id: isFixedRes ? 'fixed' : '1K', label: '标准', credits }],
-      enabled: true,
-      sort_order: sortOrder,
-      internal_tags: [],
-    };
-  }),
-};
-
-export const CHARACTERS_MONETIZATION_GROWTH_IMAGE_CONFIGS = [
+export const CHARACTERS_MONETIZATION_GROWTH_CONFIGS = [
   // ── 角色与大厅 ──────────────────────────────────────────────────────────
   defineManagedConfig({
     key: CREATOR_REVIEW_PROMPT_KEY,
@@ -380,84 +309,6 @@ export const CHARACTERS_MONETIZATION_GROWTH_IMAGE_CONFIGS = [
       'TG 简介挂上本人邀请链接（只认链接不认文字），每天第一次检测到挂着发 daily_credits 星尘；monthly_credits 只用于话术「每月白给 N 星尘」。intro_text 是一键复制时链接前那句话，整段（话术 + 空格 + 链接）不要超过 70 字。prompt 控制聊天里的弹窗：只弹注册满 min_account_age_days 天的老用户、最多 max_shows 次、间隔 min_interval_hours 小时。tutorial 是截图教程图片 URL（按系统，空则只显示文字步骤）。enabled 关掉全部入口隐藏。',
     defaultValue: DEFAULT_BIO_LINK_CONFIG,
     menu: { group: 'growth', label: '简介挂链接' },
-  }),
-
-  // ── 图片 ────────────────────────────────────────────────────────────────
-  defineManagedConfig({
-    key: 'image_plaza_model_catalog',
-    kind: 'json',
-    schema: ImagePlazaModelCatalogSchema,
-    label: '模型管理',
-    description: '管理图片广场模型、能力、画幅和各分辨率上架星尘价；用户端只读取已发布版本。',
-    defaultValue: DEFAULT_IMAGE_PLAZA_MODEL_CATALOG,
-    menu: { group: 'image', view: 'image_plaza' },
-  }),
-  defineManagedConfig({
-    key: 'image_plaza_video_model_catalog',
-    kind: 'json',
-    schema: VideoPlazaModelCatalogSchema.transform(normalizeVideoPlazaCatalogOptions),
-    label: '视频模型管理',
-    description:
-      '管理视频模型能力、Provider ID 与时长×清晰度×声音价格矩阵；发布前必须用真实参考价替换占位价格。',
-    defaultValue: createDefaultVideoCatalog(),
-    menu: { group: 'image', view: 'image_plaza' },
-  }),
-  defineManagedConfig({
-    key: 'image_plaza_share_tip',
-    kind: 'json',
-    schema: ImagePlazaShareTipConfigSchema,
-    label: '弹窗配置',
-    description:
-      '配置首次分享确认弹窗的中部文案与开关；顶图始终使用用户作品。仅支持 {rate} 与 {model}。',
-    defaultValue: {
-      enabled: true,
-      title: '分享返还 {rate}',
-      description: '让更多人看到你的 {model} 作品。',
-      reference_note: '如使用参考图，参考图也会同时公开。',
-      button_label: '分享至广场',
-    },
-    menu: { group: 'image', view: 'image_plaza' },
-  }),
-  defineManagedConfig({
-    key: 'image_plaza_tags',
-    kind: 'json',
-    schema: ImagePlazaTagConfigSchema,
-    label: '内容标签',
-    description:
-      '管理图片/视频共用的广场筛选标签与分组；“全部”为系统固定项，删除标签不会删除历史作品。',
-    defaultValue: [
-      {
-        id: 'portrait',
-        label: '人像',
-        enabled: true,
-        sort_order: 0,
-        group_id: 'style',
-        group_label: '风格',
-        group_sort_order: 0,
-        group_layout: 'chips',
-      },
-      {
-        id: 'anime',
-        label: '动漫',
-        enabled: true,
-        sort_order: 1,
-        group_id: 'style',
-        group_label: '风格',
-        group_sort_order: 0,
-        group_layout: 'chips',
-      },
-      {
-        id: 'poster',
-        label: '海报',
-        enabled: true,
-        sort_order: 2,
-        group_id: 'style',
-        group_label: '风格',
-        group_sort_order: 0,
-        group_layout: 'chips',
-      },
-    ],
-    menu: { group: 'image', view: 'image_plaza' },
   }),
 
   // ── 客户端发布 ──────────────────────────────────────────────────────────

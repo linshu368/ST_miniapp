@@ -33,6 +33,7 @@ export * from './api/conversations';
 export * from './api/conversation-folders';
 export * from './api/generation-observations';
 export * from './api/voice';
+export * from './api/chat-image';
 export * from './api/image-plaza';
 export * from './api/video-plaza';
 export * from './api/growth';

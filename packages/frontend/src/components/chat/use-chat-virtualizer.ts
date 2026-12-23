@@ -184,7 +184,10 @@ export function useChatVirtualizer({
   // 贴底流式跟随时交由 useChatMessageScroll 统一贴底，不互相打架。
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) => {
     if (stickToBottomRef.current) return false;
-    return item.start < (instance.scrollOffset ?? 0);
+    const offset = instance.scrollOffset ?? 0;
+    // 刚画好的图加在这条回复最下面：正在读这条时上面的字不能动，整条都滚过去了才补偿。
+    const imageAdded = instance.elementsCache.get(item.key)?.querySelector('[data-image-added]');
+    return imageAdded ? item.end <= offset : item.start < offset;
   };
 
   useRemeasureOnLayoutChange(scrollRef, replySizeLevel, virtualizer.measure);

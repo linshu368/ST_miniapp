@@ -1,6 +1,7 @@
 import { LlmPricingConfigSchema } from '@miniapp/shared';
 import type { z } from 'zod';
-import { CHARACTERS_MONETIZATION_GROWTH_IMAGE_CONFIGS } from './managedConfigs.charactersAndGrowth';
+import { CHARACTERS_MONETIZATION_GROWTH_CONFIGS } from './managedConfigs.charactersAndGrowth';
+import { IMAGE_CONFIGS } from './managedConfigs.image';
 import { MODELS_AND_DIALOGUE_CONFIGS } from './managedConfigs.modelsAndDialogue';
 
 export {
@@ -43,7 +44,8 @@ export { LlmPricingConfigSchema };
  */
 export const MANAGED_CONFIG_DEFINITIONS = [
   ...MODELS_AND_DIALOGUE_CONFIGS,
-  ...CHARACTERS_MONETIZATION_GROWTH_IMAGE_CONFIGS,
+  ...CHARACTERS_MONETIZATION_GROWTH_CONFIGS,
+  ...IMAGE_CONFIGS,
 ] as const;
 
 export type ManagedConfigEntry = (typeof MANAGED_CONFIG_DEFINITIONS)[number];
