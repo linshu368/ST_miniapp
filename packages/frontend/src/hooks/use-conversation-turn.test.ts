@@ -50,6 +50,7 @@ const voiceRuntime = vi.hoisted(() => {
   });
   return { config: query(), records: query(), enabled: vi.fn(), mutate: vi.fn() };
 });
+vi.mock('@/lib/policy/use-feature', () => ({ useFeature: () => ({ enabled: true }) }));
 vi.mock('@/lib/api/voice', () => ({
   toVoiceMap: (data: GetSessionVoiceData | undefined) =>
     new Map((data?.audio ?? []).map((row) => [row.message_id, row])),

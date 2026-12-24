@@ -202,6 +202,7 @@ export function productAuthFixture(input: {
         'drama.entry': { state: isCustomPolicy ? 'hidden' : 'enabled' },
         'chat.continuation_share': { state: 'enabled' },
         'chat.image': { state: 'enabled' },
+        'chat.voice': { state: 'hidden' },
       },
     });
     return true;

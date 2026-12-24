@@ -9,6 +9,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { useCharacterMySettingsQuery } from '@/lib/api/character-persona';
 import { requireAccount } from '@/lib/auth/login-sheet';
 import { useHasGuestChat } from '@/lib/auth/session';
+import { useFeature } from '@/lib/policy/use-feature';
 import { useTelegramBackButton } from '@/lib/telegram';
 import { cn } from '@/lib/utils';
 import { usePlayerAssistantStore } from '@/stores/player-assistant-store';
@@ -189,16 +190,18 @@ function ToolsHeader({
           <ChevronRight className="size-3.5 opacity-75" aria-hidden />
         </button>
       </div>
-      <SheetDescription className="sr-only">角色设定、玩法和语音</SheetDescription>
+      <SheetDescription className="sr-only">角色设定和玩法</SheetDescription>
       <ToolsTabs tab={tab} onChange={onTabChange} />
     </div>
   );
 }
 
 function ToolsTabs({ tab, onChange }: { tab: ToolsTab; onChange: (tab: ToolsTab) => void }) {
+  const voice = useFeature('chat.voice').enabled;
+  const tabs = TABS.filter((item) => item.key !== 'voice' || voice);
   return (
     <div className="my-4 flex gap-1 rounded-full bg-muted p-1">
-      {TABS.map((item) => (
+      {tabs.map((item) => (
         <button
           key={item.key}
           type="button"

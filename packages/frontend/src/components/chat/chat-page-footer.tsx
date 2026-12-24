@@ -5,7 +5,8 @@ import { memo, useCallback, useMemo, type ReactNode } from 'react';
 import type { ChatMessage, MediaBillingPreview, ReplyImageState } from '@miniapp/shared';
 import type { ChatPageModel } from '@/hooks/use-chat-page';
 import { customVoicePath } from '@/lib/chat-entry';
-import { ChatDrawButton, ChatReplyImageSlot } from './chat-message-image';
+import { useImageIntro } from '@/hooks/use-chat-image-intro';
+import { ChatDrawButton, ChatDrawInvite, ChatReplyImageSlot } from './chat-message-image';
 import { ChatMessageLikeButton } from './chat-message-like-button';
 import {
   canBranchFromMessage,
@@ -40,7 +41,7 @@ export function useChatMessageRenderFooter(
   pure: boolean,
   onRegenerate: () => void
 ) {
-  const { entry: e, branch, voice, image, likes } = m;
+  const { entry: e, branch, voice, image, likes, characterAvatarUrl } = m;
 
   return useCallback(
     (
@@ -74,6 +75,7 @@ export function useChatMessageRenderFooter(
           canDraw={image.canDraw}
           drawSubmitting={image.submitting.has(message.id)}
           onDraw={image.draw}
+          coverUrl={characterAvatarUrl}
           message={message}
           tools={tools}
           editAction={editAction}
@@ -83,6 +85,7 @@ export function useChatMessageRenderFooter(
           showRegenerate={showRegenerate}
           regenerateDisabled={regenerateDisabled}
           onRegenerate={onRegenerate}
+          canGenerateVoice={voice.canGenerate}
           voiceRecord={voice.byMessage.get(message.id)}
           voiceReadState={voice.readState}
           voiceLoad={voice.load}
@@ -107,6 +110,7 @@ export function useChatMessageRenderFooter(
       e.activeSessionId,
       e.characterId,
       e.session.returnTo,
+      voice.canGenerate,
       voice.byMessage,
       voice.readState,
       voice.load,
@@ -120,6 +124,7 @@ export function useChatMessageRenderFooter(
       image.canDraw,
       image.submitting,
       image.draw,
+      characterAvatarUrl,
       likes.likeFeedback,
       likes.handleLikeConfirmed,
       likes.handleLikeFeedback,
@@ -176,6 +181,7 @@ const ChatPagePureFooter = memo(function ChatPagePureFooter({
 
 function useVoiceFooterProps({
   showVoice,
+  canGenerateVoice,
   voiceRecord,
   voiceReadState,
   voiceLoad,
@@ -188,6 +194,7 @@ function useVoiceFooterProps({
   returnTo,
 }: {
   showVoice: boolean;
+  canGenerateVoice: boolean;
   voiceRecord: ReturnType<ChatPageModel['voice']['byMessage']['get']>;
   voiceReadState: ChatPageModel['voice']['readState'];
   voiceLoad: ChatPageModel['voice']['load'];
@@ -212,13 +219,14 @@ function useVoiceFooterProps({
             onLoad: voiceLoad,
             playbackRate: voiceConfig?.config.playback_rate ?? 1,
             submitting: voiceSubmitting,
-            onGenerate: handleGenerateVoice,
-            customHref: activeSessionId
-              ? customVoicePath(characterId, messageId, {
-                  sessionId: activeSessionId,
-                  returnTo,
-                })
-              : null,
+            onGenerate: canGenerateVoice ? handleGenerateVoice : null,
+            customHref:
+              canGenerateVoice && activeSessionId
+                ? customVoicePath(characterId, messageId, {
+                    sessionId: activeSessionId,
+                    returnTo,
+                  })
+                : null,
             freeTrialLimit: voiceConfig?.next_billing.free_trial_limit ?? null,
             hints: {
               overLimit: voiceConfig?.hints?.over_limit ?? '',
@@ -229,6 +237,7 @@ function useVoiceFooterProps({
         : null,
     [
       showVoice,
+      canGenerateVoice,
       voiceRecord,
       voiceReadState,
       voiceLoad,
@@ -260,6 +269,86 @@ function FooterNotices({ like, branchError }: { like?: string; branchError?: str
   );
 }
 
+type DrawProps = {
+  message: ChatMessage;
+  imageState: ReplyImageState | undefined;
+  drawSubmitting: boolean;
+  onDraw: (messageId: string) => void;
+};
+
+function LatestDrawButton({ message, imageState, drawSubmitting, onDraw }: DrawProps) {
+  return (
+    <ChatDrawButton
+      messageId={message.id}
+      state={imageState}
+      submitting={drawSubmitting}
+      labelled={useImageIntro(message).labelled}
+      onDraw={onDraw}
+    />
+  );
+}
+
+/** 只有最新一条回复会在引导期间带字；历史回复固定是小图标，也不订阅引导状态。 */
+function DrawAction({ latest, ...props }: DrawProps & { latest: boolean }) {
+  if (latest) return <LatestDrawButton {...props} />;
+  return (
+    <ChatDrawButton
+      messageId={props.message.id}
+      state={props.imageState}
+      submitting={props.drawSubmitting}
+      onDraw={props.onDraw}
+    />
+  );
+}
+
+function LatestDrawInvite({
+  message,
+  imageState,
+  drawSubmitting,
+  onDraw,
+  coverUrl,
+}: DrawProps & { coverUrl: string | null }) {
+  const { card, hideCard, dismiss } = useImageIntro(message);
+  if (!card || drawSubmitting || imageState?.pending || imageState?.image) return null;
+  return (
+    <ChatDrawInvite
+      coverUrl={coverUrl}
+      onDraw={() => {
+        hideCard();
+        onDraw(message.id);
+      }}
+      onDismiss={dismiss}
+    />
+  );
+}
+
+type ChatPageFooterProps = ImageSlotProps & {
+  canDraw: boolean;
+  drawSubmitting: boolean;
+  onDraw: (messageId: string) => void;
+  coverUrl: string | null;
+  message: ChatMessage;
+  tools: ReactNode;
+  editAction: ReactNode;
+  activeSessionId: string | null;
+  characterId: string;
+  returnTo: string;
+  showRegenerate: boolean;
+  regenerateDisabled: boolean;
+  onRegenerate: () => void;
+  canGenerateVoice: boolean;
+  voiceRecord: ReturnType<ChatPageModel['voice']['byMessage']['get']>;
+  voiceReadState: ChatPageModel['voice']['readState'];
+  voiceLoad: ChatPageModel['voice']['load'];
+  voiceConfig: ChatPageModel['voice']['config'];
+  voiceSubmitting: boolean;
+  onGenerateVoice: ChatPageModel['voice']['generate'];
+  likeFeedbackText?: string;
+  onLikeConfirmed: ChatPageModel['likes']['handleLikeConfirmed'];
+  onLikeFeedback: ChatPageModel['likes']['handleLikeFeedback'];
+  branchErrorText?: string;
+};
+
 const ChatPageFooter = memo(function ChatPageFooter({
   message,
   tools,
@@ -270,6 +359,7 @@ const ChatPageFooter = memo(function ChatPageFooter({
   showRegenerate,
   regenerateDisabled,
   onRegenerate,
+  canGenerateVoice,
   voiceRecord,
   voiceReadState,
   voiceLoad,
@@ -285,39 +375,22 @@ const ChatPageFooter = memo(function ChatPageFooter({
   canDraw,
   drawSubmitting,
   onDraw,
+  coverUrl,
   onViewImage,
   onReloadImage,
-}: ImageSlotProps & {
-  canDraw: boolean;
-  drawSubmitting: boolean;
-  onDraw: (messageId: string) => void;
-  message: ChatMessage;
-  tools: ReactNode;
-  editAction: ReactNode;
-  activeSessionId: string | null;
-  characterId: string;
-  returnTo: string;
-  showRegenerate: boolean;
-  regenerateDisabled: boolean;
-  onRegenerate: () => void;
-  voiceRecord: ReturnType<ChatPageModel['voice']['byMessage']['get']>;
-  voiceReadState: ChatPageModel['voice']['readState'];
-  voiceLoad: ChatPageModel['voice']['load'];
-  voiceConfig: ChatPageModel['voice']['config'];
-  voiceSubmitting: boolean;
-  onGenerateVoice: ChatPageModel['voice']['generate'];
-  likeFeedbackText?: string;
-  onLikeConfirmed: ChatPageModel['likes']['handleLikeConfirmed'];
-  onLikeFeedback: ChatPageModel['likes']['handleLikeFeedback'];
-  branchErrorText?: string;
-}) {
-  const showVoice =
+}: ChatPageFooterProps) {
+  const showMedia =
     !message.inherited &&
     getChatReplyPresentation(message) === 'complete' &&
     message.turn_index > 0;
+  // 语音下线后，以前生成的还能播，只是不能再生成
+  const showVoice = showMedia && (canGenerateVoice || voiceRecord?.status === 'ready');
+  const showDraw = showMedia && canDraw;
+  const drawProps = { message, imageState, drawSubmitting, onDraw };
   const showLike = canLikeMessage(message);
   const voiceProps = useVoiceFooterProps({
     showVoice,
+    canGenerateVoice,
     voiceRecord,
     voiceReadState,
     voiceLoad,
@@ -329,7 +402,7 @@ const ChatPageFooter = memo(function ChatPageFooter({
     messageId: message.id,
     returnTo,
   });
-  if (!showVoice && !showRegenerate && !canBranchFromMessage(message) && !showLike) return null;
+  if (!showMedia && !showRegenerate && !canBranchFromMessage(message) && !showLike) return null;
   return (
     <div>
       <ChatMessageVoiceFooter
@@ -345,14 +418,7 @@ const ChatPageFooter = memo(function ChatPageFooter({
         }
         toolsAction={
           <>
-            {showVoice && canDraw ? (
-              <ChatDrawButton
-                messageId={message.id}
-                state={imageState}
-                submitting={drawSubmitting}
-                onDraw={onDraw}
-              />
-            ) : null}
+            {showDraw ? <DrawAction {...drawProps} latest={showRegenerate} /> : null}
             {tools}
           </>
         }
@@ -376,6 +442,7 @@ const ChatPageFooter = memo(function ChatPageFooter({
         onView={onViewImage}
         onReload={onReloadImage}
       />
+      {showDraw && showRegenerate ? <LatestDrawInvite {...drawProps} coverUrl={coverUrl} /> : null}
       <FooterNotices like={likeFeedbackText} branchError={branchErrorText} />
     </div>
   );
