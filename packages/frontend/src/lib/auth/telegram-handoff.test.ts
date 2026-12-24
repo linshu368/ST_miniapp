@@ -24,6 +24,10 @@ import {
   readPendingTelegramHandoff,
   savePendingTelegramHandoff,
 } from './telegram-handoff';
+import {
+  hasAndroidInAppTelegramAuth,
+  openAndroidInAppTelegramAuth,
+} from '@/lib/native/capacitor-bridge';
 
 function createMemoryStorage() {
   const store = new Map<string, string>();
@@ -115,5 +119,92 @@ describe('telegram-handoff helpers', () => {
     const res = await exchangePendingTelegramHandoff();
     expect(res).toEqual({ status: 'expired', message: '登录流程已失效' });
     expect(readPendingTelegramHandoff()).toBeNull();
+  });
+});
+
+describe('openAndroidInAppTelegramAuth bridge', () => {
+  const BRIDGE_URL = 'https://api.stmini.new.tg/api/auth/telegram/bridge?t=ticket-123';
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('rejects non-bridge or non-https URLs without invoking native plugins', async () => {
+    const openAuth = vi.fn();
+    vi.stubGlobal('window', {
+      Capacitor: { Plugins: { AndroidTelegramAuth: { openAuth } } },
+    });
+
+    await expect(
+      openAndroidInAppTelegramAuth('http://api.stmini.new.tg/api/auth/telegram/bridge?t=1')
+    ).resolves.toEqual({
+      status: 'invalid',
+      launchedTelegram: false,
+    });
+    await expect(openAndroidInAppTelegramAuth('https://evil.example/login?t=1')).resolves.toEqual({
+      status: 'invalid',
+      launchedTelegram: false,
+    });
+    expect(openAuth).not.toHaveBeenCalled();
+  });
+
+  it('uses AndroidTelegramAuth plugin when available and returns completed / use_email / closed outcomes', async () => {
+    const openAuth = vi
+      .fn()
+      .mockResolvedValueOnce({ status: 'completed', launchedTelegram: true })
+      .mockResolvedValueOnce({ status: 'use_email', launchedTelegram: false })
+      .mockResolvedValueOnce({ status: 'closed', launchedTelegram: false });
+    vi.stubGlobal('window', {
+      Capacitor: { Plugins: { AndroidTelegramAuth: { openAuth } } },
+    });
+
+    expect(hasAndroidInAppTelegramAuth()).toBe(true);
+    await expect(openAndroidInAppTelegramAuth(BRIDGE_URL)).resolves.toEqual({
+      status: 'completed',
+      launchedTelegram: true,
+    });
+    await expect(openAndroidInAppTelegramAuth(BRIDGE_URL)).resolves.toEqual({
+      status: 'use_email',
+      launchedTelegram: false,
+    });
+    await expect(openAndroidInAppTelegramAuth(BRIDGE_URL)).resolves.toEqual({
+      status: 'closed',
+      launchedTelegram: false,
+    });
+  });
+
+  it('falls back to external browser when user picks fallback_browser or on old APK without plugin', async () => {
+    const browserOpen = vi.fn().mockResolvedValue(undefined);
+    const openAuth = vi
+      .fn()
+      .mockResolvedValueOnce({ status: 'fallback_browser', launchedTelegram: false });
+    vi.stubGlobal('window', {
+      Capacitor: {
+        Plugins: {
+          AndroidTelegramAuth: { openAuth },
+          Browser: { open: browserOpen },
+        },
+      },
+    });
+
+    await expect(openAndroidInAppTelegramAuth(BRIDGE_URL)).resolves.toEqual({
+      status: 'fallback_browser',
+      launchedTelegram: false,
+    });
+    expect(browserOpen).toHaveBeenCalledWith({
+      url: BRIDGE_URL,
+      presentationStyle: 'fullscreen',
+    });
+
+    browserOpen.mockClear();
+    vi.stubGlobal('window', {
+      Capacitor: { Plugins: { Browser: { open: browserOpen } } },
+    });
+    expect(hasAndroidInAppTelegramAuth()).toBe(false);
+    await expect(openAndroidInAppTelegramAuth(BRIDGE_URL)).resolves.toEqual({
+      status: 'fallback_browser',
+      launchedTelegram: false,
+    });
+    expect(browserOpen).toHaveBeenCalledOnce();
   });
 });

@@ -136,7 +136,7 @@ beforeEach(() => {
 
 describe('Android Telegram OIDC handoff flow', () => {
   it('completes start -> bridge -> callback -> exchange with isolated WebView and browser cookies', async () => {
-    // 1. Android WebView 发起 handoff，获得回调同源 bridge URL 与 handoffId，WebView 侧持有 __Host-st_oidc
+    // 1. Android WebView 发起 handoff，获得回调同源 bridge URL 与 handoffId，WebView 侧持有专用 __Host-st_oidc_handoff
     const startRes = await app.inject({
       method: 'POST',
       url: '/api/auth/telegram/start',
@@ -149,8 +149,9 @@ describe('Android Telegram OIDC handoff flow', () => {
     const bridgeUrl = new URL(startData.authorizationUrl);
     expect(bridgeUrl.origin).toBe('https://api.stmini.new.tg');
     expect(bridgeUrl.pathname).toBe('/api/auth/telegram/bridge');
-    const appBinding = extractCookieValue(startRes.headers['set-cookie'], '__Host-st_oidc');
+    const appBinding = extractCookieValue(startRes.headers['set-cookie'], '__Host-st_oidc_handoff');
     expect(appBinding).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(extractCookieValue(startRes.headers['set-cookie'], '__Host-st_oidc')).toBe('');
     // 确认绑定密钥不出现在浏览器 URL 中
     expect(startData.authorizationUrl).not.toContain(appBinding);
 
@@ -160,7 +161,7 @@ describe('Android Telegram OIDC handoff flow', () => {
       url: '/api/auth/telegram/exchange',
       headers: {
         origin: 'https://android.themijing.com',
-        cookie: `__Host-st_oidc=${appBinding}`,
+        cookie: `__Host-st_oidc_handoff=${appBinding}`,
       },
       payload: { handoffId: startData.handoffId },
     });
@@ -168,7 +169,7 @@ describe('Android Telegram OIDC handoff flow', () => {
     expect(pendingRes.json().data).toEqual({ status: 'pending' });
     expect(pendingRes.headers['set-cookie']).toBeUndefined();
 
-    // 2. 外部浏览器打开 /bridge，获得浏览器侧独立 Cookie 并重定向到 oauth.telegram.org
+    // 2. 应用内 WebView 或外部浏览器打开 /bridge，获得独立 __Host-st_oidc（与 __Host-st_oidc_handoff 互不覆盖）并重定向到 oauth.telegram.org
     const bridgeRes = await app.inject({
       method: 'GET',
       url: `${bridgeUrl.pathname}${bridgeUrl.search}`,
@@ -183,12 +184,12 @@ describe('Android Telegram OIDC handoff flow', () => {
     expect(browserBinding).not.toBe(appBinding);
     expect(modeCookie).toBe('handoff');
 
-    // 3. Telegram 回调外部浏览器：不发浏览器 __Host-st_session、不跳 stmini.new.tg，返回 Android 完成页
+    // 3. Telegram 回调授权容器：不发 __Host-st_session、不跳 stmini.new.tg，返回 Android 完成页
     const callbackRes = await app.inject({
       method: 'GET',
       url: `/api/auth/telegram/callback?code=tg-code-1&state=${tgAuthUrl.searchParams.get('state')}`,
       headers: {
-        cookie: `__Host-st_oidc=${browserBinding}; __Host-st_oidc_mode=handoff`,
+        cookie: `__Host-st_oidc_handoff=${appBinding}; __Host-st_oidc=${browserBinding}; __Host-st_oidc_mode=handoff`,
       },
     });
     expect(callbackRes.statusCode).toBe(200);
@@ -197,13 +198,13 @@ describe('Android Telegram OIDC handoff flow', () => {
     expect(callbackRes.body).toContain('mijing://auth-return?status=ok');
     expect(extractCookieValue(callbackRes.headers['set-cookie'], '__Host-st_session')).toBe('');
 
-    // 4. App 切回前台换票：原子认领并在 App WebView 侧签发 __Host-st_session
+    // 4. App 切回前台换票（即使同域同时携带两个 Cookie，仍精准使用 __Host-st_oidc_handoff 认领）
     const exchangeRes = await app.inject({
       method: 'POST',
       url: '/api/auth/telegram/exchange',
       headers: {
         origin: 'https://android.themijing.com',
-        cookie: `__Host-st_oidc=${appBinding}`,
+        cookie: `__Host-st_oidc_handoff=${appBinding}; __Host-st_oidc=${browserBinding}`,
       },
       payload: { handoffId: startData.handoffId },
     });
@@ -227,13 +228,53 @@ describe('Android Telegram OIDC handoff flow', () => {
       url: '/api/auth/telegram/exchange',
       headers: {
         origin: 'https://android.themijing.com',
-        cookie: `__Host-st_oidc=${appBinding}`,
+        cookie: `__Host-st_oidc_handoff=${appBinding}`,
       },
       payload: { handoffId: startData.handoffId },
     });
     expect(replayRes.statusCode).toBe(200);
     expect(replayRes.json().data).toEqual({ status: 'pending' });
     expect(replayRes.headers['set-cookie']).toBeUndefined();
+  });
+
+  it('keeps backward compatibility when rolling-deploy client only sends legacy __Host-st_oidc to exchange', async () => {
+    const startRes = await app.inject({
+      method: 'POST',
+      url: '/api/auth/telegram/start',
+      headers: { origin: 'https://android.themijing.com' },
+      payload: { returnTo: '/characters', mode: 'handoff' },
+    });
+    const startData = startRes.json().data as { authorizationUrl: string; handoffId: string };
+    const appBinding = extractCookieValue(startRes.headers['set-cookie'], '__Host-st_oidc_handoff');
+    const bridgeUrl = new URL(startData.authorizationUrl);
+
+    const bridgeRes = await app.inject({
+      method: 'GET',
+      url: `${bridgeUrl.pathname}${bridgeUrl.search}`,
+    });
+    const tgAuthUrl = new URL(bridgeRes.headers.location as string);
+    const browserBinding = extractCookieValue(bridgeRes.headers['set-cookie'], '__Host-st_oidc');
+
+    await app.inject({
+      method: 'GET',
+      url: `/api/auth/telegram/callback?code=tg-code-legacy&state=${tgAuthUrl.searchParams.get('state')}`,
+      headers: { cookie: `__Host-st_oidc=${browserBinding}; __Host-st_oidc_mode=handoff` },
+    });
+
+    const legacyExchange = await app.inject({
+      method: 'POST',
+      url: '/api/auth/telegram/exchange',
+      headers: {
+        origin: 'https://android.themijing.com',
+        cookie: `__Host-st_oidc=${appBinding}`,
+      },
+      payload: { handoffId: startData.handoffId },
+    });
+    expect(legacyExchange.statusCode).toBe(200);
+    expect(legacyExchange.json().data).toMatchObject({
+      status: 'completed',
+      returnTo: '/characters',
+    });
   });
 
   it('renders Android error HTML page instead of redirecting to web when handoff callback or bridge fails', async () => {

@@ -21,8 +21,10 @@ import {
   completeTelegramLogin,
   exchangeTelegramHandoff,
   OIDC_COOKIE,
+  OIDC_HANDOFF_COOKIE,
   OIDC_MODE_COOKIE,
   oidcCookie,
+  oidcHandoffCookie,
   oidcModeCookie,
   startTelegramBridgeFromTicket,
   startTelegramHandoff,
@@ -105,7 +107,7 @@ function registerOidcHandoffRoutes(app: FastifyInstance) {
     if (!parsed.success) return reply.status(400).send(fail('BAD_REQUEST', '登录返回地址无效'));
     if (parsed.data.mode === 'handoff') {
       const result = startTelegramHandoff(request.headers.origin ?? '', parsed.data.returnTo);
-      reply.header('Set-Cookie', oidcCookie(result.binding));
+      reply.header('Set-Cookie', oidcHandoffCookie(result.binding));
       return ok<TelegramLoginStartData>({
         authorizationUrl: result.authorizationUrl,
         handoffId: result.handoffId,
@@ -152,10 +154,10 @@ function registerOidcHandoffRoutes(app: FastifyInstance) {
       return reply.status(400).send(fail('BAD_REQUEST', '登录交接凭据无效'));
     }
     try {
-      const result = await exchangeTelegramHandoff(
-        parsed.data.handoffId,
-        readProductCookie(request, OIDC_COOKIE)
-      );
+      // 优先读专用 __Host-st_oidc_handoff，滚动发布期间兼容在途旧版 __Host-st_oidc。
+      const handoffBinding =
+        readProductCookie(request, OIDC_HANDOFF_COOKIE) ?? readProductCookie(request, OIDC_COOKIE);
+      const result = await exchangeTelegramHandoff(parsed.data.handoffId, handoffBinding);
       if (result.status === 'pending') {
         observation.emit('auth.oidc.exchange', 'auth.telegram_oidc', {
           outcome: 'succeeded',
@@ -164,7 +166,11 @@ function registerOidcHandoffRoutes(app: FastifyInstance) {
         });
         return ok<TelegramHandoffExchangeData>({ status: 'pending' });
       }
-      reply.header('Set-Cookie', [sessionCookie(result.value), oidcCookie('', true)]);
+      reply.header('Set-Cookie', [
+        sessionCookie(result.value),
+        oidcHandoffCookie('', true),
+        oidcCookie('', true),
+      ]);
       observation.emit('auth.oidc.exchange', 'auth.telegram_oidc', {
         outcome: 'succeeded',
         stage: 'completed',
