@@ -8,6 +8,7 @@ import {
   useSessionVoiceQuery,
   useVoiceConfigQuery,
 } from '@/lib/api/voice';
+import { useFeature } from '@/lib/policy/use-feature';
 import { redirectToRechargeFromError } from '@/lib/recharge-redirect';
 
 export type ChatVoiceReadState = 'deferred' | 'loading' | 'error' | 'ready';
@@ -22,8 +23,12 @@ export function useChatVoice(
   const router = useRouter();
   const [requestedFor, setRequestedFor] = useState<string | null>(null);
   const enabled = backgroundReady || Boolean(sessionId && requestedFor === sessionId);
-  const config = useVoiceConfigQuery(enabled);
+  const { enabled: canGenerate } = useFeature('chat.voice');
   const records = useSessionVoiceQuery(sessionId ?? undefined, { enabled });
+  // 下线后只有还留着旧语音的对话才需要播放倍速
+  const config = useVoiceConfigQuery(
+    enabled && (canGenerate || Boolean(records.data?.audio.length))
+  );
   const generation = useGenerateVoiceMutation(sessionId ?? undefined);
   const activeSession = useRef(sessionId);
   activeSession.current = sessionId;
@@ -114,6 +119,8 @@ export function useChatVoice(
     [load]
   );
   return {
+    /** 能不能生成新的；false 时只播以前生成好的 */
+    canGenerate,
     config: config.data,
     byMessage,
     readState,

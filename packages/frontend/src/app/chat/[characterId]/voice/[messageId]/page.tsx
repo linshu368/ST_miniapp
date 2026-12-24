@@ -2,7 +2,7 @@
 
 import { startAction } from '@/lib/perf/action-tracker';
 import { usePageReady } from '@/lib/perf/page-ready';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { ChevronLeft, Loader2 } from 'lucide-react';
 import { MAX_CUSTOM_VOICE_CHARS } from '@miniapp/shared';
@@ -16,8 +16,18 @@ import {
 } from '@/lib/api/voice';
 import { formatMediaBillingPreview } from '@/components/chat/media-billing-label';
 import { chatEntryPath } from '@/lib/chat-entry';
+import { useFeature } from '@/lib/policy/use-feature';
 import { redirectToRechargeFromError } from '@/lib/recharge-redirect';
 import { useTelegramBackButton } from '@/lib/telegram';
+
+/** 返回键回对话；语音下线时从旧链接进来的也直接送回对话。 */
+function useVoicePageExit(goBack: () => void) {
+  const { enabled, isLoading } = useFeature('chat.voice');
+  useTelegramBackButton(goBack);
+  useEffect(() => {
+    if (!enabled && !isLoading) goBack();
+  }, [enabled, isLoading, goBack]);
+}
 
 /**
  * 自定义本次语音。
@@ -44,7 +54,7 @@ export default function CustomVoicePage() {
       : chatEntryPath(characterId, { sessionId: sessionId ?? undefined });
 
   const goBack = useCallback(() => router.replace(backTo), [router, backTo]);
-  useTelegramBackButton(goBack);
+  useVoicePageExit(goBack);
 
   const sessionVoice = useSessionVoiceQuery(sessionId ?? undefined);
   const generateVoice = useGenerateVoiceMutation(sessionId ?? undefined);

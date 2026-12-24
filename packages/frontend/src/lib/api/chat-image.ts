@@ -1,6 +1,8 @@
 'use client';
 
+import { useCallback } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { CHAT_IMAGE_INTRO_MAX_REPLIES } from '@miniapp/shared';
 import type {
   ChatReplyImage,
   ChooseReplyImageData,
@@ -9,6 +11,8 @@ import type {
   GetChatImageConfigData,
   GetReplyImageVersionsData,
   GetSessionReplyImagesData,
+  RecordChatImageIntroData,
+  RecordChatImageIntroRequest,
   ReplyImageState,
 } from '@miniapp/shared';
 import { apiClient } from './client';
@@ -40,6 +44,34 @@ export function useChatImageConfigQuery(enabled: boolean) {
       }),
     staleTime: 30_000,
   });
+}
+
+/** 记一次入口引导：先改本地，再告诉服务端。没记上只是多引导一次，不提示也不重试。 */
+export function useRecordImageIntro() {
+  const queryClient = useQueryClient();
+  const { mutate } = useMutation({
+    retry: false,
+    mutationFn: async (event: RecordChatImageIntroRequest['event']) =>
+      apiClient<RecordChatImageIntroData>('/api/v1/chat-image/intro-events', {
+        method: 'POST',
+        timeoutMs: 10_000,
+        totalTimeoutMs: 10_000,
+        queuePriority: 'background',
+        body: JSON.stringify({ event } satisfies RecordChatImageIntroRequest),
+      }),
+  });
+  return useCallback(
+    (event: RecordChatImageIntroRequest['event']) => {
+      queryClient.setQueryData<GetChatImageConfigData>(chatImageKeys.config, (current) => {
+        if (!current?.intro) return current;
+        const seen = current.intro.seen_replies + 1;
+        const over = event === 'dismissed' || seen >= CHAT_IMAGE_INTRO_MAX_REPLIES;
+        return { ...current, intro: over ? null : { seen_replies: seen } };
+      });
+      mutate(event);
+    },
+    [mutate, queryClient]
+  );
 }
 
 /** 整段对话的图。有在画的才轮询，都有结果就停。 */

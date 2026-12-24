@@ -4,6 +4,8 @@
 
 ## 语音消息（`features/voice`）
 
+> 2026-12-24 起对用户下线：`chat.voice` 为 hidden，入口全部隐藏、生成接口返回 503；以前生成的语音照常能播。恢复时把 `client-policy/config/base.ts` 与前端 `lib/policy/defaults.ts` 改回 enabled。
+
 | 方法 / 路径                                                       | 职责                                                          |
 | ----------------------------------------------------------------- | ------------------------------------------------------------- |
 | `GET` · `PATCH /api/v1/voice/config`                              | 用户语音偏好（音色 `pref_voice_id`、倍速）                    |
@@ -37,6 +39,8 @@
 **运营平台**（「图片 › 对话生图」一页四个页签）：`chat_image_config`（开关、价格、出图参数）、`chat_image_gate_prompt`、`chat_image_writer_prompt`、`chat_image_redraw_prompt`（只在玩家写了画面要求时用）。前三项没发布时功能等于关着，最后一项没发布只是退回普通写法。输出格式、屏蔽词和防未成年负面词固定在代码里，运营改不掉。
 
 **计费**：免费次数用 `basic_image`，用完扣充值星尘，VIP 折扣同语音；流水类型沿用 `image_generation`。游客与作者试聊没有这个功能，各端入口由 `chat.image` 控制。
+
+**入口引导**：免费张还没用掉的人，写完第 3 轮及以后的回复时递一张卡（只一次），最新回复的按钮带字；画成过、关掉卡片或写完 30 条后变回小图标。状态在 `features.user_marks`（`features/chat-image/intro.ts`），随 `chat-image/config` 返回。
 
 ## 图片与视频创作广场
 

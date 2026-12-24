@@ -1,6 +1,8 @@
 import {
+  CHAT_IMAGE_INTRO_MAX_REPLIES,
   ChooseReplyImageRequestSchema,
   CreateReplyImageRequestSchema,
+  RecordChatImageIntroRequestSchema,
   type ChatReplyImage,
   type GetChatImageConfigData,
   type GetReplyImageVersionsData,
@@ -26,6 +28,14 @@ export const CHAT_IMAGE_SCENARIOS = {
     label: '画图余额不足',
     description: '免费次数用完、星尘不够，点图标跳充值页',
   },
+  'chat-image-intro': {
+    label: '画图入口引导',
+    description: '再写完一条回复：递一张卡、按钮带字；关掉或画过就变回小图标',
+  },
+  'chat-image-intro-last': {
+    label: '画图引导退场',
+    description: '已经看过 29 条：下一条还带字，再下一条变回小图标',
+  },
 } as const;
 
 export type ChatImageScenario = keyof typeof CHAT_IMAGE_SCENARIOS;
@@ -47,6 +57,8 @@ export function createChatImageFixture(imageUrl: string) {
   let scenario = '';
   let drawn = 0;
   let used = 0;
+  /** 引导期间写完的回复数；null = 不引导 */
+  let introSeen: number | null = null;
   /** 每条回复画过的图，先画的在前；shown 是回复下面显示的那张 */
   const replies = new Map<
     string,
@@ -111,6 +123,10 @@ export function createChatImageFixture(imageUrl: string) {
         free_trial_ordinal: ordinal,
         free_trials_remaining: remaining,
       },
+      intro:
+        introSeen === null || remaining === 0 || introSeen >= CHAT_IMAGE_INTRO_MAX_REPLIES
+          ? null
+          : { seen_replies: introSeen },
     };
   };
 
@@ -119,11 +135,24 @@ export function createChatImageFixture(imageUrl: string) {
       scenario = next;
       drawn = 0;
       used = 0;
+      introSeen =
+        next === 'chat-image-intro'
+          ? 0
+          : next === 'chat-image-intro-last'
+            ? CHAT_IMAGE_INTRO_MAX_REPLIES - 1
+            : null;
       replies.clear();
       jobs.clear();
     },
     handle(method: string, path: string, body: unknown) {
       if (path === '/api/v1/chat-image/config' && method === 'GET') return config();
+      if (path === '/api/v1/chat-image/intro-events' && method === 'POST') {
+        const input = RecordChatImageIntroRequestSchema.safeParse(body);
+        if (!input.success) return new ChatImageFailure(400, 'BAD_REQUEST', '参数不正确');
+        if (input.data.event === 'dismissed') introSeen = null;
+        else if (introSeen !== null) introSeen += 1;
+        return { recorded: true };
+      }
       if (/^\/api\/v1\/conversations\/[^/]+\/reply-images$/.test(path) && method === 'GET') {
         settle();
         return { images: states() } satisfies GetSessionReplyImagesData;

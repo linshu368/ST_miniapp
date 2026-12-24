@@ -30,6 +30,8 @@ export const BASE_FEATURES: ClientPolicyFeatures = {
   'drama.entry': { state: 'enabled' },
   'chat.continuation_share': { state: 'enabled' },
   'chat.image': { state: 'enabled' },
+  // 2026-12-24 起先下线，恢复时改成 enabled（前端 lib/policy/defaults.ts 同步）
+  'chat.voice': { state: 'hidden' },
 };
 
 export const BASE_TELEGRAM_IDENTITY_REQUIRED: ClientPolicy['telegram_identity_required'] = [

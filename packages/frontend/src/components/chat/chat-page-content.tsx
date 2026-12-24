@@ -5,6 +5,7 @@ import { useCallback, useRef } from 'react';
 import { AlertCircle, X } from 'lucide-react';
 import { FIRST_TOKEN_RETRY_MESSAGE, type ChatMessage } from '@miniapp/shared';
 import type { ChatPageModel } from '@/hooks/use-chat-page';
+import { useTrackImageIntro } from '@/hooks/use-chat-image-intro';
 import { useMemoryDraft } from '@/hooks/use-memory-draft';
 import {
   CONVERSATION_RECOVERING_MESSAGE,
@@ -159,6 +160,13 @@ function ChatPageMessages({ model: m, pure }: PureProps) {
     void quickSendRef.current.runTurn({ mode: 'regenerate' });
   }, []);
   const renderFooter = useChatMessageRenderFooter(m, pure, handleRegenerate);
+  useTrackImageIntro({
+    canDraw: m.image.canDraw,
+    sessionId: e.activeSessionId,
+    generating: t.generating,
+    lastMessage: t.lastMessage,
+    pure,
+  });
 
   return (
     <ChatMessageList

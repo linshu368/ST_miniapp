@@ -748,7 +748,7 @@ tables:
     nature: S
     owner: backend/src/infrastructure/repositories/UserMarksRepository.ts
     status: active
-    note: (user_id, mark_key) 主键，mark_key = <功能>.<事件>，新标记不改表、在 USER_MARK_KEYS 登记。写只经 touch_user_mark / record_growth_prompt_event。现有 growth_prompt.<community|vip|bio_link|vip_renewal>、vip_entry.seen、characters_latest.seen（3b-1）、continuation_share.badge_tap（点满 3 次不再显示「15%」角标）
+    note: (user_id, mark_key) 主键，mark_key = <功能>.<事件>，新标记不改表、在 USER_MARK_KEYS 登记。写只经 touch_user_mark / record_growth_prompt_event。现有 growth_prompt.<community|vip|bio_link|vip_renewal>、vip_entry.seen、characters_latest.seen（3b-1）、continuation_share.badge_tap（点满 3 次不再显示「15%」角标）、chat_image_intro.seen / .dismissed（画图入口引导写完的回复数 / 关掉了卡片）
 
   features.bio_link_states:
     nature: S
