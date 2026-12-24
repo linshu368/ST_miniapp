@@ -43,6 +43,7 @@ import {
 } from '../infrastructure/repositories/FeatureFreeTrialRepository.js';
 import { MiniappUserSettingsRepository } from '../infrastructure/repositories/MiniappUserSettingsRepository.js';
 import { ConversationRepositoryError } from '../infrastructure/repositories/conversation-errors.js';
+import { BASE_FEATURES } from '../features/client-policy/config/base.js';
 import { runVoiceGeneration } from '../features/voice/generate.js';
 import { precheckVoiceCredits } from '../features/voice/billing.js';
 import { getVoiceBillingConfig } from '../features/voice/voice-billing-config.js';
@@ -68,6 +69,11 @@ const MAX_SOURCE_CHARS = 4000;
 const VOICE_FREE_TRIAL_RESERVATION_TTL_SECONDS = Math.ceil(
   (config.voice.timeoutMs * 3 + 60_000) / 1000
 );
+
+/** 功能开着，且写稿与合成两个供应商的 key 都在；缺任何一样都不受理。已生成的语音照常返回。 */
+const canGenerateVoice = () =>
+  BASE_FEATURES['chat.voice'].state === 'enabled' &&
+  Boolean(config.deepseek.apiKey && config.voice.apiKey);
 
 async function loadVoiceConfigBatch(
   userId: string,
@@ -297,8 +303,7 @@ export default async function voiceRoutes(app: FastifyInstance) {
       if (!UUID_PATTERN.test(sessionId) || !UUID_PATTERN.test(messageId)) {
         return reply.status(400).send(fail('BAD_REQUEST', '这条内容不支持生成语音'));
       }
-      // 写稿与合成是两个供应商两把 key，缺任何一把都走不完整条链路
-      if (!config.deepseek.apiKey || !config.voice.apiKey) {
+      if (!canGenerateVoice()) {
         return reply.status(503).send(fail('VOICE_UNAVAILABLE', '语音暂时用不了'));
       }
 

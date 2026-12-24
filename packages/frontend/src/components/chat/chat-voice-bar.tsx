@@ -10,7 +10,8 @@ interface VoiceBarProps {
   ownerId?: string;
   durationMs: number | null;
   playbackRate: number;
-  onRegenerate: () => void;
+  /** null = 只能播，不出重新生成 */
+  onRegenerate: (() => void) | null;
   regenerateDisabled?: boolean;
 }
 
@@ -102,15 +103,17 @@ export function VoiceBar({
         <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">
           {formatClock(position > 0 ? position : duration)}
         </span>
-        <button
-          type="button"
-          onClick={onRegenerate}
-          disabled={regenerateDisabled}
-          aria-label="重新生成语音"
-          className="flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground/70 transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-40"
-        >
-          <RefreshCw className="size-3" aria-hidden />
-        </button>
+        {onRegenerate ? (
+          <button
+            type="button"
+            onClick={onRegenerate}
+            disabled={regenerateDisabled}
+            aria-label="重新生成语音"
+            className="flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground/70 transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-40"
+          >
+            <RefreshCw className="size-3" aria-hidden />
+          </button>
+        ) : null}
       </div>
       {failure ? (
         <p role="status" className="text-[11px] leading-snug text-muted-foreground">

@@ -16,7 +16,8 @@ export interface MessageVoiceState {
   playbackRate: number;
   /** 生成请求在途。与 voice.status === 'pending' 一起构成「生成中」 */
   submitting: boolean;
-  onGenerate: () => void;
+  /** null = 不能再生成，只播已有的语音 */
+  onGenerate: (() => void) | null;
   /** 「自定义本次语音」页的地址；会话还没落库时为 null，此时入口不出现 */
   customHref: string | null;
   /** 已发布的语音免费体验上限，用于格式化本次 attempt 快照。 */
@@ -175,6 +176,7 @@ function SpokenTextPanel({ text, customHref }: { text: string; customHref: strin
 
 function VoiceAction(props: MessageVoiceState) {
   const { voice, submitting, onGenerate } = props;
+  if (!onGenerate) return null;
   if (props.readState !== 'ready') return <VoiceReadinessAction {...props} />;
   const generating = submitting || voice?.status === 'pending';
 

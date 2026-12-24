@@ -64,11 +64,34 @@ export interface ChooseReplyImageData {
   image_id: string;
 }
 
+/**
+ * 入口的前期引导：聊到第几轮开始、最多跟着几条新回复。只给还没用掉免费张的人；
+ * 画成过、关掉卡片或看够条数就退场，之后一直是普通小图标。
+ */
+export const CHAT_IMAGE_INTRO_FROM_TURN = 3;
+export const CHAT_IMAGE_INTRO_MAX_REPLIES = 30;
+
+export interface ChatImageIntro {
+  /** 引导开始后写完过几条回复；0 = 还没递过卡片 */
+  seen_replies: number;
+}
+
+export const RecordChatImageIntroRequestSchema = z.object({
+  /** seen：又写完一条带引导的回复；dismissed：玩家关掉了卡片 */
+  event: z.enum(['seen', 'dismissed']),
+});
+export type RecordChatImageIntroRequest = z.infer<typeof RecordChatImageIntroRequestSchema>;
+export interface RecordChatImageIntroData {
+  recorded: true;
+}
+
 export interface GetChatImageConfigData {
   /** 开关关着、提示词没发布或上游没配置时为 false，前端不出按钮；已经画好的图照常显示 */
   enabled: boolean;
   free_trial: FeatureFreeTrialQuotaView;
   next_billing: MediaBillingPreview;
+  /** null 或旧后端没返回 = 不引导 */
+  intro?: ChatImageIntro | null;
 }
 
 export const CreateReplyImageRequestSchema = z.object({

@@ -11,14 +11,17 @@ import {
   CreateReplyImageRequestSchema,
   fail,
   ok,
+  RecordChatImageIntroRequestSchema,
 } from '@miniapp/shared';
 import type {
+  ChatImageIntro,
   ChooseReplyImageData,
   CreateReplyImageData,
   GetChatImageConfigData,
   GetReplyImageVersionsData,
   GetSessionReplyImagesData,
   InsufficientBalanceErrorResponse,
+  RecordChatImageIntroData,
 } from '@miniapp/shared';
 import { requireProductAuth } from '../middleware/product-auth.js';
 import { getOrCreateDbUser } from '../lib/user.js';
@@ -34,6 +37,7 @@ import {
   FeatureFreeTrialRepository,
 } from '../infrastructure/repositories/FeatureFreeTrialRepository.js';
 import { readChatImageRuntime } from '../features/chat-image/config.js';
+import { readChatImageIntro, recordChatImageIntro } from '../features/chat-image/intro.js';
 import { priceChatImage, type ChatImagePrice } from '../features/chat-image/pricing.js';
 import { runChatImage } from '../features/chat-image/run.js';
 import { storyText } from '../features/chat-image/scene.js';
@@ -55,6 +59,36 @@ async function priceOrNull(
     );
     return null;
   }
+}
+
+/** 引导只是附加项，读不到就按不引导处理，不拖垮报价。 */
+async function introOrNull(
+  request: FastifyRequest,
+  userId: string,
+  freeTrialsRemaining: number
+): Promise<ChatImageIntro | null> {
+  try {
+    return await readChatImageIntro(userId, freeTrialsRemaining);
+  } catch (err) {
+    requestLogger(request.log, 'chat_image').sys.warn(
+      { err, event: 'chat_image.intro.read_failed' },
+      '读取画图引导状态失败，这次不引导'
+    );
+    return null;
+  }
+}
+
+async function recordIntroEvent(request: FastifyRequest, reply: FastifyReply) {
+  if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
+  const body = RecordChatImageIntroRequestSchema.safeParse(request.body);
+  if (!body.success) return reply.status(400).send(fail('BAD_REQUEST', '参数不正确'));
+  const dbUser = await getOrCreateDbUser(request.user);
+  await recordChatImageIntro(dbUser.id, body.data.event);
+  requestLogger(request.log, 'chat_image').biz.info(
+    { event: 'chat_image.intro.recorded', action: body.data.event },
+    '画图入口引导'
+  );
+  return reply.send(ok<RecordChatImageIntroData>({ recorded: true }));
 }
 
 const VIP_UNAVAILABLE = fail('VIP_STATUS_UNAVAILABLE', 'VIP 状态暂时无法确认，请稍后重试');
@@ -248,9 +282,16 @@ export default async function chatImageRoutes(app: FastifyInstance) {
             free_trial_ordinal: quota.next_trial_ordinal,
             free_trials_remaining: quota.free_trials_remaining,
           },
+          intro: await introOrNull(request, dbUser.id, quota.free_trials_remaining),
         })
       );
     }
+  );
+
+  app.post(
+    '/api/v1/chat-image/intro-events',
+    { preHandler: [requireProductAuth] },
+    recordIntroEvent
   );
 
   /** 进对话时拉一次，有图在画时前端轮询；功能关了也照常返回已经画好的图。 */

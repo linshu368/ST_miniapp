@@ -68,6 +68,8 @@ export const FEATURE_IDS = [
   'chat.continuation_share',
   /** 角色回复下面的画图按钮。开价、提示词等在运营平台 chat_image_config，这里只管各端出不出 */
   'chat.image',
+  /** 角色语音：回复下面的按钮、工具箱「语音设置」、自定义语音页，后端受理也看它。关着时以前的语音照常能播 */
+  'chat.voice',
 ] as const;
 export const FeatureIdSchema = z.enum(FEATURE_IDS);
 export type FeatureId = z.infer<typeof FeatureIdSchema>;
@@ -119,6 +121,7 @@ export const ClientPolicyFeaturesSchema = z.object({
   'drama.entry': FeatureDecisionSchema,
   'chat.continuation_share': FeatureDecisionSchema.default({ state: 'hidden' }),
   'chat.image': FeatureDecisionSchema.default({ state: 'hidden' }),
+  'chat.voice': FeatureDecisionSchema.default({ state: 'hidden' }),
 });
 export type ClientPolicyFeatures = z.infer<typeof ClientPolicyFeaturesSchema>;
 

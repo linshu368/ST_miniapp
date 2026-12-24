@@ -37,6 +37,7 @@ export const SURFACE_DEFAULT_POLICIES: Record<ClientSurface, ClientPolicy> = {
       'drama.entry': { state: 'enabled' },
       'chat.continuation_share': { state: 'enabled' },
       'chat.image': { state: 'enabled' },
+      'chat.voice': { state: 'hidden' },
     },
   },
   web: {
@@ -59,6 +60,7 @@ export const SURFACE_DEFAULT_POLICIES: Record<ClientSurface, ClientPolicy> = {
       'drama.entry': { state: 'enabled' },
       'chat.continuation_share': { state: 'enabled' },
       'chat.image': { state: 'enabled' },
+      'chat.voice': { state: 'hidden' },
     },
   },
   android: {
@@ -81,6 +83,7 @@ export const SURFACE_DEFAULT_POLICIES: Record<ClientSurface, ClientPolicy> = {
       'drama.entry': { state: 'enabled' },
       'chat.continuation_share': { state: 'enabled' },
       'chat.image': { state: 'enabled' },
+      'chat.voice': { state: 'hidden' },
     },
   },
 };
