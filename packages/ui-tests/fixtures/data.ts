@@ -400,6 +400,14 @@ export const scenarios = {
     ...CHAT_IMAGE_SCENARIOS['chat-image-low'],
     path: `/chat/${IDS.character}?session=${IDS.session}&from=discover`,
   },
+  'chat-image-intro': {
+    ...CHAT_IMAGE_SCENARIOS['chat-image-intro'],
+    path: `/chat/${IDS.character}?session=${IDS.session}&from=discover`,
+  },
+  'chat-image-intro-last': {
+    ...CHAT_IMAGE_SCENARIOS['chat-image-intro-last'],
+    path: `/chat/${IDS.character}?session=${IDS.session}&from=discover`,
+  },
   'chat-like-error': {
     label: '回复点赞失败',
     description: '即时点亮、保存失败恢复与再次点赞，不打断输入',

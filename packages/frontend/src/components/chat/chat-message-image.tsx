@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef } from 'react';
-import { ImagePlus, Loader2 } from 'lucide-react';
+import { ImagePlus, Loader2, X } from 'lucide-react';
 import type { MediaBillingPreview, ReplyImageState } from '@miniapp/shared';
 import { formatDrawnImageNote } from './media-billing-label';
 
@@ -18,11 +18,14 @@ export function ChatDrawButton({
   messageId,
   state,
   submitting,
+  labelled = false,
   onDraw,
 }: {
   messageId: string;
   state: ReplyImageState | undefined;
   submitting: boolean;
+  /** 前期引导：按钮带字，标明第一张免费 */
+  labelled?: boolean;
   onDraw: (messageId: string) => void;
 }) {
   if (submitting || state?.pending) {
@@ -39,6 +42,23 @@ export function ChatDrawButton({
   }
   // 整条被判为不能画（不是因为「改画面」那句话）：再点也没用，按钮收起来
   if (state?.error_code === 'chat_image_refused' && !state.image) return null;
+  if (labelled) {
+    return (
+      <button
+        type="button"
+        onClick={() => onDraw(messageId)}
+        className="group inline-flex min-h-11 shrink-0 items-center px-1 focus-visible:outline-none"
+      >
+        <span className="inline-flex h-[30px] items-center gap-1.5 rounded-full border border-primary/45 bg-primary/10 px-2.5 text-[12.5px] font-semibold text-primary transition-colors group-hover:bg-primary/15 group-active:bg-primary/20 group-focus-visible:ring-2 group-focus-visible:ring-ring">
+          <ImagePlus className="size-4" strokeWidth={1.7} aria-hidden />
+          画这一幕
+          <span className="rounded-[5px] bg-primary px-[5px] text-[10.5px] leading-4 text-primary-foreground">
+            免费
+          </span>
+        </span>
+      </button>
+    );
+  }
   return (
     <button
       type="button"
@@ -49,6 +69,51 @@ export function ChatDrawButton({
     >
       <ImagePlus className="size-4" strokeWidth={1.7} aria-hidden />
     </button>
+  );
+}
+
+/** 第一次引导时递的卡：底图是模糊的角色封面（聊天页已经加载过），不是真的画面。 */
+export function ChatDrawInvite({
+  coverUrl,
+  onDraw,
+  onDismiss,
+}: {
+  coverUrl: string | null;
+  onDraw: () => void;
+  onDismiss: () => void;
+}) {
+  return (
+    <div
+      data-image-added=""
+      className="relative mt-1.5 h-[150px] w-full max-w-[420px] overflow-hidden rounded-[14px] bg-neutral-800 text-white motion-safe:animate-in motion-safe:fade-in-0"
+    >
+      {coverUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={coverUrl}
+          alt=""
+          className="absolute inset-0 size-full scale-125 object-cover blur-[14px] brightness-[.65]"
+        />
+      ) : null}
+      <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
+        <p className="text-[15px] font-semibold">这一幕，画出来看看</p>
+        <button
+          type="button"
+          onClick={onDraw}
+          className="min-h-11 rounded-full bg-gradient-to-b from-[#f0d494] to-[#d1a061] px-6 text-[15px] font-bold text-[#28201a] transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+        >
+          免费画一张
+        </button>
+      </div>
+      <button
+        type="button"
+        onClick={onDismiss}
+        aria-label="关掉"
+        className="absolute right-0 top-0 flex size-11 items-center justify-center text-white/75 hover:text-white"
+      >
+        <X className="size-4" aria-hidden />
+      </button>
+    </div>
   );
 }
 
