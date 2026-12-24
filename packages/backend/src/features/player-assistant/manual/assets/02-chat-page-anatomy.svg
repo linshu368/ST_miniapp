@@ -58,7 +58,7 @@
   <text x="44" y="454" class="desc">• 换一个：让角色重写最新一条回复（只支持最新一轮）</text>
   <text x="44" y="478" class="desc">• 点「···」：编辑（最近 10 轮内你和 TA 都能改）｜开「分支」另开线</text>
   <text x="44" y="502" class="desc">• 听 TA 说（小喇叭）：语音朗读，支持自己改要念的词</text>
-  <text x="44" y="524" class="desc">• 看看 TA（最新完整回复）：按眼下剧情画一张图，没画出来不扣星尘</text>
+  <text x="44" y="524" class="desc">• 画这一幕：后台画图不打断聊天，支持多版本翻页并从任意一张改画面</text>
 
   <!-- Zone 4: Above Composer (Custom Drawer) -->
   <g filter="url(#sh2)">
