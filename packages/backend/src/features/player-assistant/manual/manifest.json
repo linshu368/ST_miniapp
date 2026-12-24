@@ -2,7 +2,7 @@
   "schema_version": 1,
   "doc_id": "player-manual",
   "title": "秘境玩家游玩手册",
-  "updated_at": "2026-12-23",
+  "updated_at": "2026-12-24",
   "source_ref": "origin/dev",
   "assistant_policy": {
     "name": "AI玩法助手",
@@ -114,7 +114,7 @@
         },
         {
           "id": "chat-persona-notes",
-          "title": "【工具箱】我的人设（最多10套）与单卡补充设定攻略",
+          "title": "【工具箱】我的人设（最多50套）与单卡补充设定攻略",
           "path": "02-chat-experience/persona-and-notes.md"
         },
         {
@@ -124,7 +124,7 @@
         },
         {
           "id": "chat-voice-image-look",
-          "title": "【工具箱】语音设置、界面设置、听 TA 说、看看 TA 与纯净模式",
+          "title": "【工具箱】语音设置、界面设置、听 TA 说、画这一幕与纯净模式",
           "path": "02-chat-experience/voice-image-and-appearance.md"
         },
         {
