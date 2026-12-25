@@ -6,6 +6,7 @@ import {
   type CharacterPolishSession,
   type CharacterPolishTarget,
 } from './character-editor-dialogs';
+import type { PolishRepeatGuard } from './character-editor-polish';
 
 import { type TextField } from './character-editor-fields';
 export function useEditorInteraction(draft: CharacterDraft) {
@@ -29,6 +30,8 @@ export function useEditorInteraction(draft: CharacterDraft) {
   const fileInput = useRef<HTMLInputElement>(null);
   const active = useRef<AbortController | null>(null);
   const polishSnapshot = useRef(draft);
+  // 只放内存：刷新或重新进入页面后重新计数
+  const polishRepeat = useRef<PolishRepeatGuard>({});
   const busyRef = useRef(false);
   const mounted = useRef(true);
   const adoptedCover = useRef<string | null>(null);
@@ -63,6 +66,7 @@ export function useEditorInteraction(draft: CharacterDraft) {
     fileInput,
     active,
     polishSnapshot,
+    polishRepeat,
     busyRef,
     mounted,
     adoptedCover,

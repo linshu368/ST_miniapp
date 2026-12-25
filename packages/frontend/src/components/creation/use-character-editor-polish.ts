@@ -5,6 +5,7 @@ import {
   type CharacterPolishSession,
   type CharacterPolishTarget,
 } from './character-editor-dialogs';
+import { POLISH_REPEAT_MESSAGE, registerPolishAttempt } from './character-editor-polish';
 
 import type { EditorState } from './use-character-editor-state';
 export function usePolishRetention(model: EditorState) {
@@ -67,10 +68,20 @@ export function useEditorPolish(model: EditorState) {
     setPolishFeedback,
     active,
     polishSnapshot,
+    polishRepeat,
     mounted,
   } = model;
   const retention = usePolishRetention(model);
   const { keepPolish, showPolish } = retention;
+  /** 采用 / 恢复润色结果不算手动修改：把"未被手动改过"的基准同步成当前内容，次数保留。 */
+  function syncPolishBaseline(target: CharacterPolishTarget, text: string) {
+    const entry = polishRepeat.current[target];
+    if (entry) polishRepeat.current[target] = { ...entry, known: text };
+  }
+  /** 在弹窗里手动改润色结果，等同于手动修改内容：次数清零。 */
+  function resetPolishRepeat(target: CharacterPolishTarget) {
+    delete polishRepeat.current[target];
+  }
   async function polish(target: CharacterPolishTarget, retry = false) {
     if (!retry) {
       const candidate =
@@ -95,6 +106,15 @@ export function useEditorPolish(model: EditorState) {
       }));
       return;
     }
+    const attempt = registerPolishAttempt(polishRepeat.current[target], context[target]);
+    if (attempt.blocked) {
+      // 重试时润色弹窗盖住了字段下方的提示，要写进弹窗里才看得到
+      if (retry && sessionRef.current)
+        showPolish({ ...sessionRef.current, error: POLISH_REPEAT_MESSAGE });
+      else setPolishFeedback((current) => ({ ...current, [target]: POLISH_REPEAT_MESSAGE }));
+      return;
+    }
+    polishRepeat.current[target] = attempt.entry;
     active.current?.abort();
     const controller = new AbortController();
     active.current = controller;
@@ -141,5 +161,5 @@ export function useEditorPolish(model: EditorState) {
     }
   }
 
-  return { ...retention, polish };
+  return { ...retention, polish, syncPolishBaseline, resetPolishRepeat };
 }
