@@ -107,15 +107,15 @@ Feed/config 始终返回图片与视频共用的启用标签目录及分组元�
 
 ### 2. Signatures
 
-`GenerationRequest.thinkingEnabled?:boolean`、`GenerationHooks.onReasoningDelta`、`createSseTap.onReasoningDelta`；route传递本轮值，HTTP缺字段按false兼容旧客户端，新UI默认显式true。OpenRouter 的 `google/gemini-4-*` 不许关思考（`enabled:false` 返回 400），`openRouterReasoning` 改发强度：关 = `minimal`，开 = `medium`。例外 `google/gemini-4-hydrogen`：关 = `low`，且不论开关一律回传并显示思考（`alwaysRevealsReasoning`，思考摘要算首字；隐藏时正文首字 12～15 秒，赶不上旗舰档 5 秒窗口）。
+`GenerationRequest.thinkingEnabled?:boolean`、`GenerationHooks.onReasoningDelta`、`createSseTap.onReasoningDelta`；route传递本轮值，HTTP缺字段按false兼容旧客户端，新UI默认显式true。OpenRouter 的 `google/gemini-4-*` 不许关思考（`enabled:false` 返回 400），`openRouterReasoning` 改发强度：关 = `minimal`，开 = `medium`。例外 `google/gemini-4-hydrogen`：关 = `low`（`alwaysRevealsReasoning`）。对话不论开关、不分模型，收到思考一律显示并算首字（`revealReasoning: true`，2026-12-25）；开关只决定要不要模型思考。
 
 ### 3. Contracts
 
-OpenRouter：`reasoning:{enabled,exclude:!enabled}`；Venice：`reasoning:{enabled}`与`venice_parameters:{include_venice_system_prompt:false,disable_thinking:!enabled,strip_thinking_response:!enabled}`，stream继续请求usage。不开新模型目录/特殊重试。SSE读取reasoning_content/reasoning或可读details，忽略encrypted/signature及官方加密占位；同轮出现结构化思考后不重复转发旧标签内容。只识别正文前导think区，跨chunk标签/UTF8可拆分，正文中的后续字面标签保留。
+OpenRouter：`reasoning:{enabled,exclude:!reveal}`（对话 reveal 恒为 true）；Venice：`reasoning:{enabled}`与`venice_parameters:{include_venice_system_prompt:false,disable_thinking:!enabled,strip_thinking_response:!reveal}`，stream继续请求usage。不开新模型目录/特殊重试。SSE读取reasoning_content/reasoning或可读details，忽略encrypted/signature及官方加密占位；同轮出现结构化思考后不重复转发旧标签内容。只识别正文前导think区，跨chunk标签/UTF8可拆分，正文中的后续字面标签保留。
 
 ### 4. Validation & Error Matrix
 
-非法bool开轮前400；上游非2xx保留既有拒绝/释放预留，不传原始错误正文给hook；首次provider ID仍先持久化再转发。关闭不发送思考；每轮思考最多64Ki字符，不保存到snapshot.content/DB/日志。普通模式保留4秒单次兜底，深度思考模式不启动快速兜底；两种模式的6秒阈值都只记录首字SLA超时，不主动取消或中断上游，并受110/120秒绝对期限和显式取消约束。只读准备使用独立20秒有限预算。取消、绝对超时与身份写失败不重放生成；只有思考不得触发完成结算或消费免费额度；首字选择/放行独立于最终有效正文判定。
+非法bool开轮前400；上游非2xx保留既有拒绝/释放预留，不传原始错误正文给hook；首次provider ID仍先持久化再转发。不论开关，收到思考都发送；每轮思考最多64Ki字符，不保存到snapshot.content/DB/日志。普通模式保留4秒单次兜底，深度思考模式不启动快速兜底；两种模式的6秒阈值都只记录首字SLA超时，不主动取消或中断上游，并受110/120秒绝对期限和显式取消约束。只读准备使用独立20秒有限预算。取消、绝对超时与身份写失败不重放生成；只有思考不得触发完成结算或消费免费额度；首字选择/放行独立于最终有效正文判定。
 
 ### 5. Good / Base / Bad Cases
 
@@ -129,7 +129,7 @@ Good：思考→正文→DONE/stop，按原正文交付结算。Base：只正文
 
 Wrong：`replyChunks.push(reasoning)`。Correct：思考只进`onReasoningDelta`，`content/deltaCount`只统计正文，原`[DONE]+可见正文+stop`计费条件保持。
 
-首字统一口径：开启深度思考时，真实思考文本首字与正文首字等效并完成首字观测；静默思考跨过快速SLA时只记超时事实，不触发fallback或取消。关闭只算正文并保留4秒单次fallback，但6秒同样只观测、不终止。等待提示、thinking标题、密文占位不计；只有思考无有效正文仍不得扣费。
+首字统一口径：真实思考文本首字与正文首字等效并完成首字观测（2026-12-25 起不论开关）；静默思考跨过快速SLA时只记超时事实，不触发fallback或取消。关闭时同样如此，并保留4秒单次fallback，但6秒同样只观测、不终止。等待提示、thinking标题、密文占位不计；只有思考无有效正文仍不得扣费。
 
 ## 可运营回复风格
 

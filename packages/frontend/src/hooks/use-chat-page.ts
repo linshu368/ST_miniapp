@@ -146,7 +146,7 @@ export function useChatPage(characterId: string) {
   const catalog = useModelCatalogQuery({ enabled: entry.enrichReady && !guestChat, characterId });
   const selectedModelId = catalog.data?.selected_model_id ?? null;
   const thinking = useModelThinking(entry.userScope, catalog.data, preferences);
-  const thinkingNotice = useThinkingNotice(selectedModelId);
+  const thinkingNotice = useThinkingNotice(selectedModelId, !guestChat && thinking.turnedOff);
   const characterQuery = useCharacterQuery(characterId, {
     sessionId: activeSessionId,
     enabled: entry.enrichReady || Boolean(entry.characterPanel),

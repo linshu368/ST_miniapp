@@ -117,16 +117,18 @@ const modelThinkingKey = (userScope: string, modelId: string) =>
 /**
  * 默认关思考的模型（目录 thinking_default_off）单独记开关，不看全局偏好：
  * 全局默认就是开，看不出是不是用户自己点的。只有专门为这个模型点开过才算开。
+ * 没碰过返回 null，和自己点关（false）区分开：只有后者需要提示「关不掉」。
  */
 export function readModelThinkingPreference(
   userScope: string,
   modelId: string,
   storage: PreferenceStorage | null = browserStorage()
-): boolean {
+): boolean | null {
   try {
-    return storage?.getItem(modelThinkingKey(userScope, modelId)) === 'on';
+    const value = storage?.getItem(modelThinkingKey(userScope, modelId));
+    return value === 'on' ? true : value === 'off' ? false : null;
   } catch {
-    return false;
+    return null;
   }
 }
 

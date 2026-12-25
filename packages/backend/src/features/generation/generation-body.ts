@@ -4,7 +4,7 @@ import {
   type OpenRouterProviderPreferences,
 } from '@miniapp/shared';
 import { applyPromptCaching, type UpstreamMessage } from './prompt-caching.js';
-import { alwaysRevealsReasoning } from './reasoning-display.js';
+import { alwaysRevealsReasoning, revealsReasoning } from './reasoning-display.js';
 import type { GenerationRequest, ResolvedModel } from './types.js';
 
 /**
@@ -22,22 +22,27 @@ function packyGrokReasoningEffort(request: GenerationRequest): 'low' | 'medium' 
  * OpenRouter 的 gemini-4 系列不许关思考：enabled=false / effort=none 一律 400「Reasoning is mandatory」
  * （2026-12-17 实测四个型号），所以不能走下面通用的 enabled 开关，改发强度：默认 minimal，用户手动点开才给 medium。
  * 不给 high：argon 到 high 才真的思考，正文首字 30 秒以上，必被兜底抢先；medium 实测思考 token 为 0。
- * hydrogen 关着时发 low（实测比 minimal 略快），且一律回传思考（见 alwaysRevealsReasoning）。
+ * hydrogen 关着时发 low（实测比 minimal 略快，见 alwaysRevealsReasoning）。
  * gemini-helium（hydrogen 的继任，型号名不带 gemini-4）同样不许关思考，走同一套强度参数；
- * 关着时发 minimal 且不回传：实测正文首字最慢 4.2 秒，不靠思考摘要也赶得上首字窗口（2026-12-21）。
+ * 关着时发 minimal。
+ * reveal = 要不要上游回传思考：对话恒为 true（见 reasoning-display.ts）；不传（润色）时只有开着或 hydrogen 才回传。
  */
 export function openRouterReasoning(
   model: Pick<ResolvedModel, 'provider' | 'providerModelId'>,
-  thinkingEnabled: boolean | undefined
+  thinkingEnabled: boolean | undefined,
+  reveal?: boolean
 ): Record<string, unknown> {
   if (/^google\/gemini-(4-|helium)/.test(model.providerModelId.toLowerCase())) {
     const enabled = thinkingEnabled === true;
     const alwaysReveal = alwaysRevealsReasoning(model);
     const offEffort = alwaysReveal ? 'low' : 'minimal';
-    return { effort: enabled ? 'medium' : offEffort, exclude: !(enabled || alwaysReveal) };
+    return {
+      effort: enabled ? 'medium' : offEffort,
+      exclude: !(reveal ?? (enabled || alwaysReveal)),
+    };
   }
   const enabled = thinkingEnabled ?? true;
-  return { enabled, exclude: !enabled };
+  return { enabled, exclude: !(reveal ?? enabled) };
 }
 
 export function buildUpstreamBody(
@@ -68,14 +73,18 @@ export function buildUpstreamBody(
           venice_parameters: {
             include_venice_system_prompt: false,
             disable_thinking: !thinkingEnabled,
-            strip_thinking_response: !thinkingEnabled,
+            strip_thinking_response: !revealsReasoning(request),
           },
           reasoning: { enabled: thinkingEnabled },
           ...(request.stream ? { stream_options: { include_usage: true } } : {}),
         }
       : request.model.provider === 'openrouter'
         ? {
-            reasoning: openRouterReasoning(request.model, request.thinkingEnabled),
+            reasoning: openRouterReasoning(
+              request.model,
+              request.thinkingEnabled,
+              request.revealReasoning
+            ),
           }
         : (request.model.provider === 'surplus' || isRelayProvider(request.model.provider)) &&
             request.stream
