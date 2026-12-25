@@ -79,6 +79,7 @@ const DEDICATED_VIEW_LABELS: Record<AdminMenuViewId, string> = {
   vip_strategy: 'VIP 策略',
   invite_program: '裂变邀请管理',
   announcements: '公告管理',
+  feedback_campaigns: '反馈收集',
   image_plaza: '图片广场',
   chat_image: '对话生图',
 };
@@ -125,6 +126,15 @@ const ANCHORED_VIEWS: ReadonlyArray<{
       kind: 'view',
       view: 'announcements',
       label: DEDICATED_VIEW_LABELS.announcements,
+      configKeys: [],
+    },
+  },
+  {
+    group: 'growth',
+    item: {
+      kind: 'view',
+      view: 'feedback_campaigns',
+      label: DEDICATED_VIEW_LABELS.feedback_campaigns,
       configKeys: [],
     },
   },

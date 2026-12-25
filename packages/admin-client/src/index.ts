@@ -11,3 +11,4 @@ export * from './statusBarApi';
 export * from './continuationsApi';
 export * from './modelProvidersApi';
 export * from './characterEliminationApi';
+export * from './feedbackCampaignsApi';

@@ -681,7 +681,7 @@ tables:
   billing.wallet_ledger:
     {
       nature: M,
-      owner: rpc:billing.grant_bonus_credits / apply_wallet_debit（entry_type 含 status_refresh：状态面板立即更新，经 charge_status_refresh；novel_unlock：小说单本解锁，经 charge_novel_unlock；continuation_share_reward / continuation_share_reward_reversal：续章分享奖励与退款追回，计入分成池）,
+      owner: rpc:billing.grant_bonus_credits / apply_wallet_debit（entry_type 含 status_refresh：状态面板立即更新，经 charge_status_refresh；novel_unlock：小说单本解锁，经 charge_novel_unlock；continuation_share_reward / continuation_share_reward_reversal：续章分享奖励与退款追回，计入分成池；survey_reward：定向反馈收集奖励，经 features.respond_feedback_campaigns → billing.grant_bonus_credits，reference_type=feedback_campaign）,
       status: active,
       note: creator_reward_delta 记录本笔流水对 user_wallets.creator_reward_credits 的有符号变动，供作者分成计提剔除及退款原路恢复（20261216_creator_reward_no_secondary.sql）,
       keys: { metadata: [存量冻结，不加新键] },
@@ -872,6 +872,27 @@ tables:
     }
   features.notification_reads:
     { nature: S, owner: backend/src/routes/notifications.ts, status: active }
+  features.feedback_campaigns:
+    {
+      nature: E,
+      owner: backend/src/features/feedback-campaigns + rpc:features.publish_feedback_campaign / end_feedback_campaign,
+      status: active,
+      note: 定向反馈问卷配置与状态（draft/published/ended）；发布后冻结文案、字数、奖励、投放端与名单，仅允许改 name/ends_at（20261223_feedback_campaigns.sql）,
+    }
+  features.feedback_campaign_deliveries:
+    {
+      nature: S,
+      owner: rpc:features.publish_feedback_campaign / respond_feedback_campaigns + backend/src/features/feedback-campaigns,
+      status: active,
+      note: 问卷×账号投递状态机（pending/shown/dismissed/submitted），按账号跨端去重；部分索引 (user_id) WHERE status='pending'（20261223_feedback_campaigns.sql）,
+    }
+  features.feedback_campaign_responses:
+    {
+      nature: E,
+      owner: rpc:features.respond_feedback_campaigns,
+      status: active,
+      note: 玩家文字回复与 wallet_ledger_id 引用；发奖统一走 billing.grant_bonus_credits（entry_type=survey_reward，reference_type=feedback_campaign），资金真相只在 billing.wallet_ledger（20261223_feedback_campaigns.sql）,
+    }
   features.community_reward_claims:
     {
       nature: E,

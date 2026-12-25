@@ -17,7 +17,7 @@ export class AdminHttpError extends Error {
 export async function callAdminApi<T>(
   client: SupabaseClient,
   url: string,
-  init: { method: 'GET' | 'POST' | 'PUT'; body?: unknown; timeoutMs: number },
+  init: { method: 'GET' | 'POST' | 'PUT' | 'DELETE'; body?: unknown; timeoutMs: number },
   schema: ZodType<T, ZodTypeDef, unknown>
 ): Promise<T> {
   const token = await readAdminAccessToken(client);
