@@ -380,6 +380,18 @@ describe('relay terminal observation', () => {
       exclude: false,
     });
   });
+  it('openrouter conversation turns ask for reasoning back even with the switch off', () => {
+    const build = (providerModelId: string) => {
+      const input = request();
+      input.model.provider = 'openrouter';
+      input.model.providerModelId = providerModelId;
+      input.thinkingEnabled = false;
+      input.revealReasoning = true;
+      return buildUpstreamBody(input, null).reasoning;
+    };
+    expect(build('google/gemini-helium')).toEqual({ effort: 'minimal', exclude: false });
+    expect(build('z-ai/glm-5.2')).toEqual({ enabled: false, exclude: false });
+  });
   it('apipaths: reads the platform request id from x-oneapi-request-id, never the generic x-request-id', async () => {
     const input = request();
     input.model.provider = 'apipaths';

@@ -24,7 +24,7 @@ export function useModelThinking(
   const modelId = thinkingDefaultOffModelId(catalog);
   const key = modelId ? `${userScope}:${modelId}` : null;
   const stored = useMemo(
-    () => (modelId ? readModelThinkingPreference(userScope, modelId) : false),
+    () => (modelId ? readModelThinkingPreference(userScope, modelId) : null),
     [userScope, modelId]
   );
   // 本页刚点的优先：存不进 localStorage 时开关也要照样生效
@@ -38,8 +38,11 @@ export function useModelThinking(
     },
     [userScope, modelId, key, changeThinkingEnabled]
   );
+  const choice = key ? (changed[key] ?? stored) : shared.thinkingEnabled;
   return {
-    enabled: key ? (changed[key] ?? stored) : shared.thinkingEnabled,
+    enabled: choice ?? false,
+    /** 用户自己点关的；默认关、没碰过开关的不算（全局开关默认开，关着就是点过） */
+    turnedOff: choice === false,
     changeEnabled,
   };
 }

@@ -64,7 +64,7 @@ export function buildGenerationRequest(
       },
     },
     thinkingEnabled,
-    revealReasoning: scope.revealReasoning,
+    revealReasoning: true,
     signal: control.signal,
     // Anthropic prompt cache 的 cache_control 断点，配合双水位线泄洪制造稳定前缀
     promptCaching: true,
@@ -147,7 +147,7 @@ export function createExecutionHooks(
   preparation: ConversationPreparationTiming
 ): GenerationHooks {
   const { control, observations, observationInput, chargeId, turn } = scope;
-  const { emitStart, revealReasoning } = scope;
+  const { emitStart } = scope;
   const emitVisibleDelta = createDeltaEmitter(scope);
   return {
     onBeforeDispatch: async (snapshot) => {
@@ -194,9 +194,7 @@ export function createExecutionHooks(
       resetActiveDelivery(turn.historyId);
       scope.sink.send({ type: 'reset' });
     },
-    onReasoningDelta: (text) => {
-      if (revealReasoning) emitVisibleDelta('reasoning', text);
-    },
+    onReasoningDelta: (text) => emitVisibleDelta('reasoning', text),
   };
 }
 
