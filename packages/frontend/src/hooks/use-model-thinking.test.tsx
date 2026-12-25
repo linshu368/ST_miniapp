@@ -67,6 +67,22 @@ describe('useModelThinking', () => {
     expect(current.enabled).toBe(false);
   });
 
+  it('turnedOff 只认用户自己点关：默认关、没碰过的不算', () => {
+    show(catalog('slow'));
+    expect(current).toMatchObject({ enabled: false, turnedOff: false });
+    act(() => current.changeEnabled(true));
+    expect(current.turnedOff).toBe(false);
+    act(() => current.changeEnabled(false));
+    expect(current.turnedOff).toBe(true);
+    reopen();
+    show(catalog('slow'));
+    expect(current.turnedOff).toBe(true);
+    show(catalog('usual'));
+    expect(current.turnedOff).toBe(false);
+    show(catalog('usual'), false);
+    expect(current.turnedOff).toBe(true);
+  });
+
   it('其他模型、目录还没回来时沿用全局开关', () => {
     show(catalog('usual'));
     expect(current.enabled).toBe(true);
