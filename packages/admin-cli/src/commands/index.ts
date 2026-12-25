@@ -5,6 +5,7 @@ import { characterCommands } from './characters';
 import { configCommands } from './config';
 import { contentCommands } from './content';
 import { continuationCommands } from './continuations';
+import { feedbackCommands } from './feedback';
 import { freeZoneCommands } from './free-zone';
 import { statusBarCommands } from './status-bar';
 import { toolCommands } from './tools';
@@ -19,6 +20,7 @@ export const COMMANDS: CommandSpec[] = [
   ...contentCommands,
   ...toolCommands,
   ...freeZoneCommands,
+  ...feedbackCommands,
   ...statusBarCommands,
   ...continuationCommands,
   ...modelProviderCommands,

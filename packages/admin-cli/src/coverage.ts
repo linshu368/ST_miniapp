@@ -16,6 +16,7 @@ export const VIEW_CLI_COMMANDS: Record<AdminMenuViewId, readonly string[]> = {
   vip_strategy: ['config'],
   invite_program: ['config', 'invite'],
   announcements: ['announcement'],
+  feedback_campaigns: ['feedback'],
   image_plaza: ['config'],
   chat_image: ['config'],
 };

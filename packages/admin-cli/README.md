@@ -122,6 +122,21 @@ pnpm admin continuation restore <续章id>              # 恢复并重新公开�
 pnpm admin continuation restore <续章id> --withdrawn  # 恢复成分享者已撤回：已接手的能聊，不重新公开
 ```
 
+### 定向反馈问卷
+
+```bash
+pnpm admin feedback list                                           # 问卷列表与回收漏斗
+pnpm admin feedback show <问卷id>                                   # 查看详情
+pnpm admin feedback save --file survey.json --yes                  # 新建草稿（写操作，需确认）
+pnpm admin feedback save --id <问卷id> --file survey.json --yes    # 更新草稿（已发布仅更新 name/ends_at）
+pnpm admin feedback delete <草稿id> --yes                           # 删除未发布草稿
+pnpm admin feedback preview <问卷id>                                # 预览命中人数、未匹配项、最大星尘成本与 fingerprint
+pnpm admin feedback publish <问卷id> --yes                          # 预览并发布（冻结内容与名单）
+pnpm admin feedback end <问卷id> --yes                              # 手动结束进行中问卷
+pnpm admin feedback responses <问卷id> --status submitted           # 查看回复明细
+pnpm admin feedback responses <问卷id> --format csv > out.csv       # 自动翻页全量导出 CSV
+```
+
 ### 给存量卡生成状态栏
 
 ```bash

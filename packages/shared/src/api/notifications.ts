@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import type { FeedbackCampaignPrompt } from './feedback-campaigns.js';
 import { VIP_EXPIRY_NOTIFICATION_KIND } from './vip.js';
 
 export type NotificationScope = 'official' | 'personal';
@@ -127,4 +128,6 @@ export interface EntryNotificationDigestData {
   history: NotificationItem[];
   /** 14 天窗口内的总未读条数（官方 + 个人）。 */
   total_unread: number;
+  /** 适用于当前端的待弹一次性反馈问卷（最多 5 份；未传 surface 或降级时省略/为空）。 */
+  feedback_campaigns?: FeedbackCampaignPrompt[];
 }

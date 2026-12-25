@@ -26,6 +26,7 @@ export type AdminViewKey =
   | 'text_postprocess'
   | 'character_elimination'
   | 'announcements'
+  | 'feedback_campaigns'
   | 'releases';
 
 export { VIP_STRATEGY_CONFIG_KEYS, type VipStrategyConfigKey };
@@ -103,6 +104,7 @@ export function resolveAdminMenuSelection(key: string): {
     key === 'text_postprocess' ||
     key === 'character_elimination' ||
     key === 'announcements' ||
+    key === 'feedback_campaigns' ||
     key === 'releases'
   ) {
     return { view: key };

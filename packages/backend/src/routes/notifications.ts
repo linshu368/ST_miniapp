@@ -5,6 +5,7 @@ import {
   isOutsideNotificationUnreadWindow,
   NOTIFICATION_UNREAD_WINDOW_MS,
   ok,
+  parseClientSurface,
   VipExpiryNotificationMetadataSchema,
   CharacterWishBountyNotificationMetadataSchema,
   CharacterWishNotificationMetadataSchema,
@@ -22,6 +23,7 @@ import { prisma, queryRestShapedRows } from '../lib/db.js';
 import { buildEntryNotificationDigest } from '../lib/notification-entry-digest.js';
 import { isNotificationVisibleToUser, parseNotificationScope } from '../lib/notification-scope.js';
 import { getOrCreateDbUser } from '../lib/user.js';
+import { fetchEntryFeedbackCampaigns } from '../features/feedback-campaigns/user-service.js';
 import { requireProductAuth } from '../middleware/product-auth.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -191,10 +193,15 @@ function registerNotificationEntryDigest(app: FastifyInstance) {
     { preHandler: [requireProductAuth] },
     async (request, reply) => {
       if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
+      const query = (request.query ?? {}) as { surface?: string };
+      const surface = parseClientSurface(query.surface);
       const user = await getOrCreateDbUser(request.user);
-      const [officialRows, personalRows] = await Promise.all([
+      const [officialRows, personalRows, feedbackCampaigns] = await Promise.all([
         fetchRecentScopeRows(user.id, 'official'),
         fetchRecentScopeRows(user.id, 'personal'),
+        surface
+          ? fetchEntryFeedbackCampaigns(user.id, surface, request.log)
+          : Promise.resolve(undefined),
       ]).catch((err) => {
         request.log.error(
           { err, event: 'notification.entry_digest_failed' },
@@ -206,9 +213,13 @@ function registerNotificationEntryDigest(app: FastifyInstance) {
       const now = Date.now();
       const mapped = combined.map((item) => mapNotification(item, isRowRead(item, now)));
       const digest = buildEntryNotificationDigest(mapped, user.created_at);
+      const payload: EntryNotificationDigestData =
+        feedbackCampaigns !== undefined
+          ? { ...digest, feedback_campaigns: feedbackCampaigns }
+          : digest;
       return reply
         .header('Cache-Control', 'private, no-store')
-        .send(ok<EntryNotificationDigestData>(digest));
+        .send(ok<EntryNotificationDigestData>(payload));
     }
   );
 }
