@@ -135,6 +135,7 @@ function CharacterEditorFieldExtras({
   field: (typeof FIELDS)[number];
 }) {
   const { local, draft, busy, session, polishFeedback, setPolishFeedback, polish } = model;
+  const { syncPolishBaseline } = model;
   const isPreset = field.key === 'preset';
   const canPolish = field.key === 'opening' || field.key === 'background';
   return (
@@ -175,6 +176,7 @@ function CharacterEditorFieldExtras({
                 disabled={busy}
                 onClick={() => {
                   const target = field.key as CharacterPolishTarget;
+                  const restored = local.value.undo[target] ?? draft[target];
                   local.update((current) => {
                     const undo = { ...current.undo };
                     const original = undo[target];
@@ -188,6 +190,7 @@ function CharacterEditorFieldExtras({
                       },
                     };
                   });
+                  syncPolishBaseline(target, restored);
                   setPolishFeedback((current) => ({ ...current, [target]: '已恢复上一版' }));
                 }}
               >
