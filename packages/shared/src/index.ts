@@ -47,6 +47,7 @@ export * from './api/free-zone.js';
 export * from './api/free-zone-admin.js';
 export * from './api/provider-routing';
 export * from './api/notifications';
+export * from './api/feedback-campaigns';
 export * from './api/support';
 export * from './api/novels';
 export * from './api/text-postprocess';

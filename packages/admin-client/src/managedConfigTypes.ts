@@ -20,6 +20,7 @@ export type AdminMenuViewId =
   | 'vip_strategy'
   | 'invite_program'
   | 'announcements'
+  | 'feedback_campaigns'
   | 'image_plaza'
   | 'chat_image';
 

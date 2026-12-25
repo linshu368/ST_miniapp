@@ -36,8 +36,7 @@ import { AdminApiProvider } from './lib/adminApiContext';
 import { ConfigTabsCard } from './components/ConfigTabsCard';
 import { ConfigValueEditor } from './components/ConfigValueEditor';
 import { findDuplicateOpenRouterAssignments } from './components/ModelCatalogEditor';
-import { AnnouncementsView } from './components/AnnouncementsView';
-import { CharacterEliminationView } from './components/CharacterEliminationView';
+import { renderStandaloneAdminView } from './components/StandaloneAdminViews';
 import { InviteProgramView } from './components/InviteProgramView';
 import { ReleasesHistoryCard } from './components/ReleasesHistoryCard';
 import { VipStrategyView } from './components/VipStrategyView';
@@ -1051,18 +1050,15 @@ function AdminWorkspace(props: {
             <div className="content-loading">
               <Spin />
             </div>
-          ) : view === 'announcements' ? (
-            <AnnouncementsView
-              client={props.client}
-              environment={props.environment}
-              canWrite={canWrite}
-            />
-          ) : view === 'character_elimination' ? (
-            <CharacterEliminationView
-              client={props.client}
-              environment={props.environment}
-              canWrite={canWrite}
-            />
+          ) : view === 'announcements' ||
+            view === 'feedback_campaigns' ||
+            view === 'character_elimination' ? (
+            renderStandaloneAdminView({
+              view,
+              client: props.client,
+              environment: props.environment,
+              canWrite,
+            })
           ) : view === 'text_postprocess' ? (
             <TextPostprocessView
               client={props.client}

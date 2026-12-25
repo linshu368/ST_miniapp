@@ -16,6 +16,7 @@ import { createGrowthPromptFixture } from './growth-prompts.js';
 import { createPaymentFlowFixture, PaymentFlowFailure } from './payment-flow.js';
 import { isVipRenewalScenario, vipRenewalFixture } from './vip-renewal.js';
 import { createMessageCenterFixture } from './message-center.js';
+import { createFeedbackCampaignFixture } from './feedback-campaigns.js';
 import { createNovelFixture, NOVEL_LOCKED, NOVEL_NOT_FOUND } from './novels.js';
 import { ChatImageFailure, createChatImageFixture, isChatImageScenario } from './chat-image.js';
 import { createChatToolsFixture } from './chat-tools.js';
@@ -323,6 +324,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
   const bioLink = createBioLinkFixture();
   const growthPrompts = createGrowthPromptFixture();
   const messageCenter = createMessageCenterFixture();
+  const feedbackCampaigns = createFeedbackCampaignFixture();
   const novels = createNovelFixture();
   const memoryPanel = createMemoryPanelFixture();
   const chatTools = createChatToolsFixture();
@@ -559,6 +561,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
     bioLink.reset(next);
     growthPrompts.reset();
     messageCenter.reset();
+    feedbackCampaigns.reset(next);
     novels.reset(next);
     memoryPanel.reset(next);
     chatTools.reset();
@@ -1214,6 +1217,25 @@ export function createPreviewServer(apiPort: number, appPort: number) {
       const messageResult = messageCenter.handle(method, path, url, body, scenario);
       if (messageResult !== undefined) {
         ok(res, messageResult);
+        return;
+      }
+      const feedbackResult = feedbackCampaigns.handle(method, path, body, (amount) => {
+        data.wallet.bonus_credits += amount;
+        data.wallet.credits += amount;
+      });
+      if (feedbackResult !== undefined) {
+        ok(res, feedbackResult);
+        return;
+      }
+      if (path === '/api/notifications/entry-digest' && method === 'GET') {
+        const surface = url.searchParams.get('surface');
+        ok(res, {
+          account_created_at: new Date(Date.now() - 86_400_000 * 30).toISOString(),
+          unread_count: 0,
+          unread: [],
+          history: [],
+          ...(surface ? { feedback_campaigns: feedbackCampaigns.pendingPrompts() } : {}),
+        });
         return;
       }
       if (path === '/api/community/entry' && method === 'GET') {

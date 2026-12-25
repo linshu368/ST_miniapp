@@ -3,7 +3,7 @@
   "name": "feedback-campaign-popup",
   "title": "定向反馈收集弹窗",
   "description": "运营按 tg_id/邮箱定向配置一次性文本反馈问卷（可选投放端、可配返星尘），用户首次进入 App 时合并成一个弹窗回答，按账号跨端只出现一次；运营平台与 CLI 管理问卷并查看回答明细。",
-  "status": "planning",
+  "status": "in_progress",
   "dev_type": "fullstack",
   "scope": null,
   "package": "frontend,backend,shared,admin,admin-client,admin-cli",

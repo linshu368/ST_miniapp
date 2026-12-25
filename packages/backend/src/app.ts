@@ -50,6 +50,7 @@ import { registerHttpObservation } from './platform/observability/http.js';
 import { observation } from './platform/observability/runtime.js';
 import { getProductAuthConfig } from './platform/runtime-config.js';
 import adminCliSessionRoutes from './routes/admin-cli-session.js';
+import adminFeedbackCampaignRoutes from './routes/admin-feedback-campaigns.js';
 import adminFreeZoneRoutes from './routes/admin-free-zone.js';
 import adminContinuationRoutes from './routes/admin-continuations.js';
 import adminStatusBarRoutes from './routes/admin-status-bar.js';
@@ -86,6 +87,7 @@ import inviteRoutes from './routes/invite.js';
 import lobbyRecommendationRoutes from './routes/lobby-recommendation.js';
 import modelsRoutes from './routes/models.js';
 import notificationRoutes from './routes/notifications.js';
+import feedbackCampaignRoutes from './routes/feedback-campaigns.js';
 import paymentRoutes from './routes/payment.js';
 import publicCreatorRoutes from './routes/public-creators.js';
 import settingsRoutes from './routes/settings.js';
@@ -292,7 +294,9 @@ const APPLICATION_ROUTES: readonly ((app: FastifyInstance) => Promise<void>)[] =
   adminContinuationRoutes,
   adminStatusBarRoutes,
   adminCliSessionRoutes,
+  adminFeedbackCampaignRoutes,
   notificationRoutes,
+  feedbackCampaignRoutes,
   supportRoutes,
   alertRoutes,
   textPostprocessRoutes,

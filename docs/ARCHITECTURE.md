@@ -208,6 +208,7 @@ experience.chat_sessions  1 ─── N  experience.chat_history
 - **计费记录**：`billing.usage_charges`（每次可计费动作一行，永久保留）
 - **签到、收藏、排序分、一次性标记**：`features.daily_checkins` / `character_favorites` / `lobby_ranking_scores` / `user_marks`（一次性 UI 标记写 `user_marks`，不加列）
 - **消息中心**：`features.notifications` / `notification_reads`
+- **定向反馈问卷**：`features.feedback_campaigns` / `feedback_campaign_deliveries` / `feedback_campaign_responses`（发奖走 `billing.grant_bonus_credits`，`entry_type=survey_reward`）
 - **平台运行时配置**：`app_core.runtime_config`（托管 key 经运营台草稿/发布/回滚）
 - **渠道归因**：`traffic.*`（Bot `/start` 与 Mini App 进入上报）
 - **模型调用与成本**：`ops.llm_calls`（每次上游调用一行，只观测、不进扣费）
@@ -234,9 +235,9 @@ experience.chat_sessions  1 ─── N  experience.chat_history
 - **用户**：`/api/users/*`、`/api/telemetry/usage-time`、`/api/client-policy`。文件：`settings.ts`、`user-onboarding.ts`、`age-gate.ts`、`usage-time.ts`、`client-policy.ts`
 - **登录（Web）**：`/api/auth/*`（邮箱验证码、游客、Telegram 登录、会话）。文件：`product-auth*.ts`、`product-telegram-auth.ts`
 - **增长与归因**：`/api/growth/*`、`/api/invite/*`、`/api/bio-link/*`、`/api/community/*`、`/api/telegram/community-webhook`。文件：`growth.ts`、`growth-prompts.ts`、`invite.ts`、`bio-link.ts`、`community.ts`
-- **消息与客服**：`/api/notifications*`、`/api/support/*`。文件：`notifications.ts`、`support.ts`
+- **消息与客服**：`/api/notifications*`（含 `entry-digest` 并行返回待弹问卷）、`/api/feedback-campaigns/*`、`/api/support/*`。文件：`notifications.ts`、`feedback-campaigns.ts`、`support.ts`
 - **Bot 与内部**：`/api/telegram/webhook`、`/api/internal/*`、`/api/alerts/sentry`。文件：`bot.ts`、`alerts.ts`、`character-report-takedown.ts`
-- **运营台**：`/api/admin/*`。文件：`admin-supabase-proxy.ts`、`admin-cli-session.ts`、`admin-free-zone.ts`、`admin-status-bar.ts`、`text-postprocess.ts`
+- **运营台**：`/api/admin/*`。文件：`admin-supabase-proxy.ts`、`admin-cli-session.ts`、`admin-free-zone.ts`、`admin-feedback-campaigns.ts`、`admin-status-bar.ts`、`text-postprocess.ts`
 - **健康检查**：`GET /health`。文件：`app.ts`
 
 **鉴权**：Mini App 请求由 `middleware/auth.ts` 的 `requireTelegramAuth` 校验 `X-Init-Data`（HMAC-SHA256）；Web 请求由 `middleware/product-auth.ts` 读产品会话 Cookie，只认 Telegram 身份的接口用 `requireTelegramIdentity`。非生产可用 `MOCK_AUTH=1` / `DEV_AUTH_BYPASS=1` 旁路。运营台用 Supabase 会话；客服服务、Bot 与 Telegram webhook 各用共享密钥。

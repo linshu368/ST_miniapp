@@ -12,6 +12,7 @@ import type {
   NotificationUnreadCountData,
 } from '@miniapp/shared';
 import { applyReadToNotifications, subtractUnread } from '@/lib/notifications/read-state';
+import { currentClientSurface } from '@/lib/policy/defaults';
 import { apiClient } from './client';
 import type { RequestPriority } from './request-concurrency';
 import { useRefetchOnForeground } from './use-refetch-on-foreground';
@@ -99,11 +100,16 @@ export function useEntryNotificationDigestQuery(enabled: boolean) {
   return useQuery({
     queryKey: notificationKeys.entryDigest,
     enabled,
-    queryFn: ({ signal }) =>
-      apiClient<EntryNotificationDigestData>('/api/notifications/entry-digest', {
-        signal,
-        queuePriority: 'background',
-      }),
+    queryFn: ({ signal }) => {
+      const surface = currentClientSurface();
+      return apiClient<EntryNotificationDigestData>(
+        `/api/notifications/entry-digest?surface=${encodeURIComponent(surface)}`,
+        {
+          signal,
+          queuePriority: 'background',
+        }
+      );
+    },
     staleTime: 60_000,
     retry: false,
     refetchOnWindowFocus: false,
