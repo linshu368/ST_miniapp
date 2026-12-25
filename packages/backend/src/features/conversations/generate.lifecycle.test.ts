@@ -432,25 +432,23 @@ describe('turn lifecycle recovery', () => {
     );
   });
 
-  it('legacy missing flag is off and cannot emit unexpected reasoning', async () => {
+  it('missing flag asks for no thinking but still shows reasoning that arrives', async () => {
     const turnInput = input({ kind: 'send', content: 'original' });
     await runConversationTurn(turnInput);
     const [request, hooks] = mocks.execute.mock.calls[0]!;
     expect(request.thinkingEnabled).toBe(false);
     hooks.onStreamOpen();
-    hooks.onReasoningDelta('hidden');
+    hooks.onReasoningDelta('still thinking');
     expect(turnInput.sink.send).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'start',
-        thinking_enabled: false,
+        thinking_enabled: true,
         first_token_deadline_ms: 6000,
         requested_model_id: 'model',
         fallback_trigger_ms: 4000,
       })
     );
-    expect(turnInput.sink.send).not.toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'reasoning' })
-    );
+    expect(turnInput.sink.send).toHaveBeenCalledWith({ type: 'reasoning', text: 'still thinking' });
   });
 
   it('first reasoning at 3s clears the 6s deadline without an extra monitoring DB write', async () => {
@@ -547,7 +545,7 @@ describe('turn lifecycle recovery', () => {
   );
 
   it.each(['send', 'regenerate'] as const)(
-    'explicit off is respected for %s, including unexpected reasoning hooks',
+    'explicit off for %s still shows reasoning the model could not turn off',
     async (kind) => {
       const turnInput = {
         ...input(kind === 'send' ? { kind, content: 'original' } : { kind }),
@@ -557,16 +555,17 @@ describe('turn lifecycle recovery', () => {
       const [request, hooks] = mocks.execute.mock.calls[0]!;
       expect(request.thinkingEnabled).toBe(false);
       hooks.onStreamOpen();
-      hooks.onReasoningDelta('do not expose');
+      hooks.onReasoningDelta('still thinking');
       expect(turnInput.sink.send).toHaveBeenCalledWith(
         expect.objectContaining({
           type: 'start',
-          thinking_enabled: false,
+          thinking_enabled: true,
         })
       );
-      expect(turnInput.sink.send).not.toHaveBeenCalledWith(
-        expect.objectContaining({ type: 'reasoning' })
-      );
+      expect(turnInput.sink.send).toHaveBeenCalledWith({
+        type: 'reasoning',
+        text: 'still thinking',
+      });
     }
   );
 
