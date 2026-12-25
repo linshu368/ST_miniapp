@@ -246,3 +246,128 @@ test('@chat @chat-image 没画出来可再点，不能画就收起按钮，星�
   await drawButton(page, 20).click();
   await expect(page).toHaveURL(/\/profile\/recharge\?reason=insufficient_credits&returnTo=/);
 });
+
+const labelled = (page: Page) => page.getByRole('button', { name: '画这一幕 免费' });
+const invite = (page: Page) => page.getByRole('button', { name: '免费画一张', exact: true });
+const icon = (page: Page) => page.getByRole('button', { name: '画这一幕', exact: true });
+
+/** 发一句并等这条回复写完（footer 出来）。 */
+async function nextReply(page: Page) {
+  const done = page.getByRole('button', { name: '换一个回复', exact: true });
+  await sendChat(page);
+  await expect(page.getByRole('button', { name: '取消本次回复' })).toHaveCount(0);
+  await expect(done).toBeVisible({ timeout: 20_000 });
+}
+
+test('@chat @chat-image @layout 引导：新回复下递一张卡，画完按钮变回小图标', async ({
+  page,
+  preview,
+}) => {
+  await preview.scenario('chat-image-intro');
+  await page.goto(chatPath);
+  // 进来看旧对话只有按钮带字，不弹卡
+  await expect(labelled(page)).toHaveCount(1);
+  await expect(invite(page)).toHaveCount(0);
+
+  const seen = page.waitForRequest((item) => item.url().endsWith('/chat-image/intro-events'));
+  await nextReply(page);
+  expect((await seen).postDataJSON()).toEqual({ event: 'seen' });
+  await expect(invite(page)).toBeInViewport({ ratio: 1 });
+  await expect(labelled(page)).toHaveCount(1);
+  await expectMobileLayout(page);
+  await preview.screenshot('chat-image-intro-card', { fullPage: false });
+
+  await invite(page).click();
+  await expect(invite(page)).toHaveCount(0);
+  await expect(page.getByTitle('正在画')).toBeVisible();
+  await expect(page.getByRole('button', { name: '看大图', exact: true })).toBeAttached({
+    timeout: 10_000,
+  });
+  await expect(labelled(page)).toHaveCount(0);
+  await nextReply(page);
+  await expect(labelled(page)).toHaveCount(0);
+  await expect(invite(page)).toHaveCount(0);
+  await expect(icon(page).last()).toBeVisible();
+});
+
+test('@chat @chat-image 引导：卡片只递一次，关掉就退场，重进也不再出现', async ({
+  page,
+  preview,
+}) => {
+  await preview.scenario('chat-image-intro');
+  await page.goto(chatPath);
+  await expect(labelled(page)).toHaveCount(1);
+  await nextReply(page);
+  await expect(invite(page)).toBeVisible();
+  // 没理它接着聊：卡片不跟过来，按钮还带字
+  await nextReply(page);
+  await expect(invite(page)).toHaveCount(0);
+  await expect(labelled(page)).toHaveCount(1);
+  await preview.screenshot('chat-image-intro-label', { fullPage: false });
+
+  await preview.scenario('chat-image-intro');
+  await page.goto(chatPath);
+  await expect(labelled(page)).toHaveCount(1);
+  await nextReply(page);
+  const dismissed = page.waitForResponse((item) => item.url().endsWith('/chat-image/intro-events'));
+  await page.getByRole('button', { name: '关掉', exact: true }).click();
+  await dismissed;
+  await expect(invite(page)).toHaveCount(0);
+  await expect(labelled(page)).toHaveCount(0);
+  await expect(icon(page).last()).toBeVisible();
+  await page.reload();
+  await expect(icon(page).last()).toBeVisible();
+  await expect(labelled(page)).toHaveCount(0);
+});
+
+test('@chat @chat-image 引导：第 30 条还带字，下一条变回小图标', async ({ page, preview }) => {
+  await preview.scenario('chat-image-intro-last');
+  await page.goto(chatPath);
+  await expect(labelled(page)).toHaveCount(1);
+  await nextReply(page);
+  await expect(labelled(page)).toHaveCount(1);
+  await expect(invite(page)).toHaveCount(0);
+  await nextReply(page);
+  await expect(icon(page).last()).toBeVisible();
+  await expect(labelled(page)).toHaveCount(0);
+});
+
+/** 极短的静音，页面测试不连外部地址 */
+const SILENT_WAV =
+  'data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
+
+test('@chat @chat-image @layout 语音下线：旧语音还能播，不能再生成', async ({ page, preview }) => {
+  await preview.scenario('chat-image');
+  await page.route(/\/conversations\/[^/]+\/voice$/, (route) =>
+    route.fulfill({
+      json: {
+        success: true,
+        data: {
+          audio: [
+            {
+              message_id: '52000000-0000-4000-8000-000000000020',
+              status: 'ready',
+              audio_url: SILENT_WAV,
+              duration_ms: 4000,
+              spoken_text: '「那就出发吧。」',
+              error_code: null,
+              last_error_code: null,
+              billing_mode: 'legacy_free',
+              free_trial_ordinal: null,
+              price_label: '',
+              created_at: '2026-12-01T00:00:00.000Z',
+            },
+          ],
+        },
+      },
+    })
+  );
+  await page.goto(chatPath);
+  await expect(page.getByRole('button', { name: '播放', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /生成语音|加载语音/ })).toHaveCount(0);
+  await expect(page.getByText('自定义本次语音')).toHaveCount(0);
+  await page.getByRole('button', { name: '工具箱', exact: true }).click();
+  await expect(page.getByRole('button', { name: '界面设置' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '语音设置' })).toHaveCount(0);
+  await expectMobileLayout(page);
+});

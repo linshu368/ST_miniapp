@@ -1,0 +1,139 @@
+{
+  "id": "chat-image-discovery",
+  "name": "chat-image-discovery",
+  "title": "对话页画图入口引导与语音下线",
+  "description": "画图入口前期引导（递卡+带字按钮，自动退场），语音先对用户下线",
+  "status": "in_progress",
+  "dev_type": "fullstack",
+  "scope": null,
+  "package": "frontend,backend,shared",
+  "priority": "P2",
+  "creator": "qianpeijia",
+  "assignee": "qianpeijia",
+  "createdAt": "2026-12-24",
+  "completedAt": null,
+  "branch": "feat/chat-image-discovery",
+  "base_branch": "main",
+  "worktree_path": "worktrees/chat-image-discovery",
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "backend.business.conversation-generation",
+        "frontend.business.conversation-ui",
+        "shared.business.conversation-contracts"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/chat/:characterId"],
+      "apis": ["GET /api/v1/chat-image/config", "POST /api/v1/chat-image/intro-events"],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 3000,
+        "baseline_route": "/chat/:characterId",
+        "baseline_measurement": "sentry metrics page.ready.duration",
+        "note": "本会话连不上 Sentry，基线记 null；引导在首屏之后才读，不进页面就绪判定"
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 3000,
+        "baseline_route": "/chat/:characterId",
+        "baseline_measurement": "sentry metrics page.ready.duration",
+        "note": "同 Android；iOS 样本较少"
+      },
+      "api": {
+        "p95_baseline_ms": 232,
+        "p95_target_ms": 300,
+        "endpoint": "GET /api/v1/chat-image/config",
+        "baseline_platform": "all",
+        "reason": "生产 20 小时 st_http_server_duration_seconds（无平台标签）；只多一次按主键读标记。intro-events 为新接口，目标 ≤300"
+      },
+      "measurement": {
+        "source": "接口：Grafana grafanacloud-prom st_http_server_duration_seconds（environment=production）；页面：Sentry page.ready.duration",
+        "window": "基线：发布前 20 小时；复查：发布后 24 小时同口径"
+      },
+      "notes": "接口指标没有平台维度，Android/iOS 合并看。没有旧语音的对话少读一次 voice/config（P95 212ms）。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "GET /api/v1/chat-image/config 的引导状态",
+        "POST /api/v1/chat-image/intro-events",
+        "语音生成停止受理"
+      ],
+      "integration_points": [
+        "routes/chat-image.ts 复用 requestLogger(chat_image)",
+        "HTTP 终态复用 platform/observability/http.ts"
+      ],
+      "events": [
+        {
+          "event": "chat_image.intro.recorded",
+          "operation": "chat_image.intro",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": ["action"]
+        },
+        {
+          "event": "chat_image.intro.read_failed",
+          "operation": "chat_image.config",
+          "levels": ["warn"],
+          "outcomes": ["degraded"],
+          "fields": ["err"]
+        },
+        {
+          "event": "operation.terminal",
+          "operation": "http.request",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed"],
+          "fields": ["http_status", "public_error_code", "duration_ms", "request_id"]
+        }
+      ],
+      "failure_paths": [
+        "读标记失败 → warn，按不引导返回",
+        "记录失败 → 500 由 HTTP 终态记录，前端不重试",
+        "语音生成 → 503 VOICE_UNAVAILABLE，由 HTTP 终态记录",
+        "参数不正确 → 400"
+      ],
+      "correlation": "沿用请求 ALS 的 request_id/trace_id",
+      "redaction": "只记动作与错误，不记正文、名字、图片地址",
+      "alerting": "不新增告警",
+      "verification": [
+        "pnpm lint:backend-logging",
+        "发布后在 Railway 日志核对 chat_image.intro.recorded"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled",
+        "android": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": ["/chat/:characterId"],
+      "affected_features": ["chat.image", "chat.voice"],
+      "identity_constraints": "游客没有画图，也没有引导；其余登录身份三端一致",
+      "notes": "画图三端都开是用户 12-22 定的，引导跟着入口走；语音按用户 12-24「mock 掉」三端一起隐藏，未单独逐端询问"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "12-24 已告知用户手册里还写着语音、需要用户更新，用户确认方案其余不变；手册一直由用户自己维护（codex/player-manual-sync-20261224）"
+    }
+  }
+}

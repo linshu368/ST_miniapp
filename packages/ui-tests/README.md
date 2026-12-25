@@ -16,7 +16,7 @@ Web/H5 复用本目录的场景与真实业务页面：`pnpm preview:ui:web` 启
 
 续章复用 `pnpm test:ui --grep '@continuation'`（`fixtures/continuations.ts`）：`continuation` 是和「林间旅人」聊了 44 轮的会话，`continuation-short` 只有 37 轮，`continuation-publish-error` 第一次发布失败。覆盖不换封面不能发布、公开轮数与带上的设定、「15%」角标点满 3 次消失、失败重试用同一请求号、底卡详情进续章再接着玩、「TA 还这样玩」点上与换回、搜索混排与作者空间、链接直接打开、我的创作改名与撤回、文风偏好多套。快照、名字替换、隐藏轮和 15% 入账都在数据库函数里，模拟接口证明不了，看 `scripts/test-continuations-migration.sh` 和 TEST 实测；AI 生成封面不在模拟范围。
 
-对话页画图复用 `pnpm test:ui --grep '@chat-image'`（`fixtures/chat-image.ts`）：`chat-image` 点图标后 3 秒出图，覆盖边画边发消息、图加在回复下面、正在读的字不被顶走、看大图与一句话重画；`chat-image-retry` 第一次没画出来、再点成功；`chat-image-refused` 判为不能画后按钮收起；`chat-image-low` 余额不足跳充值。真实判断、出图、扣费与免费次数看 `scripts/test-chat-reply-images-migration.sh` 和 TEST 实测。
+对话页画图复用 `pnpm test:ui --grep '@chat-image'`（`fixtures/chat-image.ts`）：`chat-image-intro` 入口引导的卡片与带字按钮、`chat-image-intro-last` 看够 30 条退场；`chat-image` 点图标后 3 秒出图，覆盖边画边发消息、图加在回复下面、正在读的字不被顶走、看大图与一句话重画；`chat-image-retry` 第一次没画出来、再点成功；`chat-image-refused` 判为不能画后按钮收起；`chat-image-low` 余额不足跳充值。真实判断、出图、扣费与免费次数看 `scripts/test-chat-reply-images-migration.sh` 和 TEST 实测。
 
 昼夜复用 `pnpm test:ui --grep '@theme'`：「我的」页头图标一点即切、重开仍在、冷启动最早几帧不闪黑、进出剧场始终深色、存储不可用仍能切；覆盖 390/320px。Telegram 顶栏与底栏颜色需真机核对。
 

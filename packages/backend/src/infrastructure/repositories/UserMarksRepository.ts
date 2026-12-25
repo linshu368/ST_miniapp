@@ -19,6 +19,10 @@ export const USER_MARK_KEYS = {
   ageGateConfirmedV1: 'age_gate.confirmed_v1',
   /** 点了聊天页的续章分享图标（点满 CONTINUATION_BADGE_TAP_LIMIT 次后不再显示「15%」角标） */
   continuationShareBadgeTap: 'continuation_share.badge_tap',
+  /** 画图入口引导期间写完的回复数（到 CHAT_IMAGE_INTRO_MAX_REPLIES 条后引导退场） */
+  chatImageIntroSeen: 'chat_image_intro.seen',
+  /** 关掉了画图邀请卡（count>0 即不再引导） */
+  chatImageIntroDismissed: 'chat_image_intro.dismissed',
 } as const;
 
 export type UserMarkKey = (typeof USER_MARK_KEYS)[keyof typeof USER_MARK_KEYS];

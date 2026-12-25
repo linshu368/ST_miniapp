@@ -4,6 +4,7 @@ import { useTelegramBackButton } from '@/lib/telegram/hooks';
 import { type CharacterDraft } from '@miniapp/shared';
 import { useCallback } from 'react';
 import { dismissTopCharacterEditorModal } from './character-editor-dialogs';
+import { POLISH_REPEAT_MESSAGE } from './character-editor-polish';
 
 import { useEditorCoverActions } from './use-character-editor-cover';
 import { useEditorPolish } from './use-character-editor-polish';
@@ -12,7 +13,8 @@ import { useCharacterEditorState, type EditorProps } from './use-character-edito
 import { useEditorRecovery, useEditorSubmit } from './use-character-editor-submit';
 import { useEditorValidation } from './use-character-editor-validation';
 export function useEditorNavigation(model: EditorState) {
-  const { router, local, flushLocal, draft, sourceWishId, setNotice, busyRef } = model;
+  const { router, local, flushLocal, draft, sourceWishId, setNotice, busyRef, setPolishFeedback } =
+    model;
   const goBack = useCallback(async () => {
     if (dismissTopCharacterEditorModal() || busyRef.current) return;
     if (!(await flushLocal())) {
@@ -25,7 +27,14 @@ export function useEditorNavigation(model: EditorState) {
   const change = (
     key: keyof Pick<CharacterDraft, 'name' | 'description' | 'opening' | 'background' | 'preset'>,
     value: string
-  ) => local.update((current) => ({ ...current, draft: { ...current.draft, [key]: value } }));
+  ) => {
+    local.update((current) => ({ ...current, draft: { ...current.draft, [key]: value } }));
+    // 用户已经动手改了内容，之前"先改内容再润色"的拦截提示不再适用
+    if (key === 'opening' || key === 'background')
+      setPolishFeedback((current) =>
+        current[key] === POLISH_REPEAT_MESSAGE ? { ...current, [key]: '' } : current
+      );
+  };
 
   return { goBack, change };
 }

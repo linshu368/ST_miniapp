@@ -74,9 +74,12 @@ const SURPLUS_REASONING_FORCED_OFF = new Set(['glm-5.3']);
  * gemini-4-hydrogen 关不掉思考（Surplus 标 mandatory，最低档 low）：发 none 照样想约 260 token，
  * 只是不回传思考摘要，正文要 10 秒以后才出来、必输给兜底；发 low 则思考摘要分段流出，
  * 配合 alwaysRevealsReasoning 算首字（2026-12-22 锁定 venice 用真实对话回放 37 次实测）。
+ * gemini-helium 同样关不掉，最低档 minimal：发 none 会被 venice、openrouter 卖家直接 400
+ * （request_rejected）；发 minimal 约 3/4 的调用不思考，正文首字 P50 4.4 秒（2026-12-25 回放 52 次）。
  */
 const SURPLUS_REASONING_OFF_EFFORT: Readonly<Record<string, string>> = {
   'gemini-4-hydrogen': 'low',
+  'gemini-helium': 'minimal',
 };
 
 /** 这次发给 Surplus 的思考开关：用户开关，被 SURPLUS_REASONING_FORCED_OFF 覆盖 */

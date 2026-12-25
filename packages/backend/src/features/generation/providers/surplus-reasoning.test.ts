@@ -130,8 +130,15 @@ describe('surplusReasoningBody', () => {
     expect(surplusReasoningBody(resolution, true, 'venice', 'gemini-4-hydrogen')).toEqual({
       reasoning: { effort: 'medium' },
     });
-    expect(surplusReasoningBody(resolution, false, undefined, 'gemini-helium')).toEqual({
-      reasoning: { effort: 'none' },
+  });
+
+  it('sends minimal instead of none for gemini-helium, whose sellers reject none with 400', () => {
+    const resolution = { ...base, supportedParameters: ['reasoning'] };
+    expect(surplusReasoningBody(resolution, false, 'venice', 'gemini-helium')).toEqual({
+      reasoning: { effort: 'minimal' },
+    });
+    expect(surplusReasoningBody(resolution, true, 'venice', 'gemini-helium')).toEqual({
+      reasoning: { effort: 'medium' },
     });
   });
 
