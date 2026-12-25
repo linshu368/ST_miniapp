@@ -14,6 +14,26 @@ export type CharacterPolishCandidates = Partial<
   Record<CharacterPolishTarget, CharacterPolishSession>
 >;
 
+/** 连续润色（含"再润色一次"）达到这个次数且没手动改过内容，下一次就要先改内容。 */
+export const POLISH_REPEAT_LIMIT = 3;
+export const POLISH_REPEAT_MESSAGE = '需要先动手改几处，再继续使用润色哦';
+
+/**
+ * known：上一次润色时（或采用/恢复润色结果后）的内容，视为"还没被用户手动改过"；
+ * 当前内容与它不一致，说明用户手动改过，连续次数从头算。
+ */
+export type PolishRepeatEntry = { count: number; known: string };
+export type PolishRepeatGuard = Partial<Record<CharacterPolishTarget, PolishRepeatEntry>>;
+
+export function registerPolishAttempt(
+  prev: PolishRepeatEntry | undefined,
+  text: string
+): { blocked: true } | { blocked: false; entry: PolishRepeatEntry } {
+  const count = prev && prev.known === text ? prev.count : 0;
+  if (count >= POLISH_REPEAT_LIMIT) return { blocked: true };
+  return { blocked: false, entry: { count: count + 1, known: text } };
+}
+
 /** Restoring text never restarts a provider request or treats an interrupted stream as complete. */
 export function parseCharacterPolishCandidates(value: unknown): CharacterPolishCandidates {
   const candidates: CharacterPolishCandidates = {};

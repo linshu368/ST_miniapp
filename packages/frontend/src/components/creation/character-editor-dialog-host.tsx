@@ -8,6 +8,7 @@ import {
 } from './character-editor-dialogs';
 
 import { FIELDS } from './character-editor-fields';
+import { POLISH_REPEAT_MESSAGE } from './character-editor-polish';
 import type { EditorModel } from './use-character-editor';
 export function CharacterEditorDialogHost({ model }: { model: EditorModel }) {
   const {
@@ -31,6 +32,7 @@ export function CharacterEditorDialogHost({ model }: { model: EditorModel }) {
     discardPolish,
     stopPolish,
     polish,
+    resetPolishRepeat,
     loadLatestKeepingBackup,
   } = model;
   return (
@@ -105,7 +107,14 @@ export function CharacterEditorDialogHost({ model }: { model: EditorModel }) {
           onDiscard={discardPolish}
           onRetry={() => void polish(session.target, true)}
           onEdit={(result) => {
-            if (sessionRef.current) keepPolish({ ...sessionRef.current, result });
+            const current = sessionRef.current;
+            if (!current) return;
+            resetPolishRepeat(current.target);
+            keepPolish({
+              ...current,
+              result,
+              error: current.error === POLISH_REPEAT_MESSAGE ? '' : current.error,
+            });
           }}
           onApply={() => applyPolish(model)}
         />
@@ -116,6 +125,7 @@ export function CharacterEditorDialogHost({ model }: { model: EditorModel }) {
 
 function applyPolish(model: EditorModel) {
   const { session, local, setPolishFeedback, sessionRef, setSession, closePolish } = model;
+  const { syncPolishBaseline } = model;
   if (!session) return;
 
   if (session.state === 'loading' || !session.result.trim()) return;
@@ -130,6 +140,7 @@ function applyPolish(model: EditorModel) {
       polishCandidates: candidates,
     };
   });
+  syncPolishBaseline(target, result);
   setPolishFeedback((current) => ({ ...current, [target]: '已采用润色内容' }));
   sessionRef.current = null;
   setSession(null);
