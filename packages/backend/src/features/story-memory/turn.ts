@@ -91,14 +91,19 @@ export function applyStoryMemoryWindow(input: {
   log: RequestLogger;
 }): WindowedTurns {
   const { sessionId, config, log, currentStart } = input;
+  const turnSizes = input.turns.map((turn) => ({
+    turnIndex: turn.turnIndex,
+    chars: turnBodyChars(turn),
+  }));
   const plan = planContextWindow({
-    turns: input.turns.map((turn) => ({ turnIndex: turn.turnIndex, chars: turnBodyChars(turn) })),
+    turns: turnSizes,
     currentInputChars: countChars(input.userInput),
     currentStart,
     limits: config,
   });
   const decision = decideContextWindow({
     plan,
+    turns: turnSizes,
     currentStart,
     coverage: input.memory.coveredEndTurn,
     memoryEnabled: config.enabled,
