@@ -90,12 +90,15 @@ export function buildPaymentCallbackReport(
     completed: 0,
     expired: 0,
     failed: 0,
+    superseded: 0,
   };
   for (const row of rows) {
     statusCounts[row.status] += 1;
   }
-  // creating 属于未确认建单的内部尝试态，不计入当天商户受理建单基数。
-  const acceptedRows = rows.filter((row) => row.status !== 'creating');
+  // creating（未确认建单）与 superseded（已被续付/换渠道新单替代）均不计入有效建单分母。
+  const acceptedRows = rows.filter(
+    (row) => row.status !== 'creating' && row.status !== 'superseded'
+  );
 
   const completed = acceptedRows.filter((row) => row.status === 'completed');
   const buckets = new Map<string, ReportOrderRow[]>();
@@ -163,7 +166,7 @@ export function formatPaymentCallbackReport(report: PaymentCallbackReport): stri
     `当天建单 ${report.createdOrders} 笔｜已入账 ${report.completedOrders} 笔` +
       `（${percent(report.completionRate)}）｜金额 ${yuan(report.completedAmountCents)} 元`,
     `订单状态 pending=${statusCounts.pending} completed=${statusCounts.completed} ` +
-      `expired=${statusCounts.expired} failed=${statusCounts.failed}`,
+      `expired=${statusCounts.expired} failed=${statusCounts.failed} superseded=${statusCounts.superseded}`,
     '',
     // 表头是中文，占两个显示宽度，不能和下面的数据列用同一套 padStart 宽度。
     '入账路径' +

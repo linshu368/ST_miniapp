@@ -132,15 +132,7 @@ async function settlePaidOrderObserved(
     return 'failed';
   }
 
-  // 确认迟于过期任务时订单已是 expired，但钱是真收了：先放回 pending 再履约。
-  // VIP 已履约订单的 credits_added 仍是 false，必须同时看 fulfillment_applied。
-  if (order.status === 'expired' && !isOrderFulfilled(order)) {
-    await orders.reopenExpired(order.id);
-    log.sys.warn(
-      { event: 'payment.settle.expired_order_reopened', orderId: order.id, source },
-      '已超时订单确认支付成功，恢复入账'
-    );
-  }
+  await prepareLateOrderForSettlement(order, orders, log, source);
 
   const started = Date.now();
   try {
@@ -202,10 +194,14 @@ export async function reconcileWithGateway(
   orders: SettlementOrders,
   log: SettlementLogger,
   source: SettlementSource = 'query',
-  events?: PaymentEventRecorder
+  events?: PaymentEventRecorder,
+  options?: { force?: boolean }
 ): Promise<boolean> {
   const settleable =
-    order.status === 'creating' || order.status === 'pending' || order.status === 'expired';
+    order.status === 'creating' ||
+    order.status === 'pending' ||
+    order.status === 'expired' ||
+    order.status === 'superseded';
   if (!settleable) {
     recordPaymentOperationEvent(events, log, queryEvent(order, source, 'skipped', null));
     return false;
@@ -215,7 +211,7 @@ export async function reconcileWithGateway(
 
   const now = Date.now();
   const previous = lastQueryAt.get(order.id);
-  if (previous !== undefined && now - previous < QUERY_MIN_INTERVAL_MS) {
+  if (!options?.force && previous !== undefined && now - previous < QUERY_MIN_INTERVAL_MS) {
     recordPaymentOperationEvent(events, log, queryEvent(order, source, 'skipped', 'rate_limited'));
     return false;
   }
@@ -322,6 +318,38 @@ export function parseAmountCents(amount: string | undefined): number {
   return epayAmountCents(amount);
 }
 
+async function prepareLateOrderForSettlement(
+  order: MiniappPaymentOrderRow,
+  orders: SettlementOrders,
+  log: SettlementLogger,
+  source: SettlementSource
+): Promise<void> {
+  if (isOrderFulfilled(order)) return;
+  // 确认迟于过期任务时订单已是 expired，但钱是真收了：先放回 pending 再履约。
+  if (order.status === 'expired') {
+    await orders.reopenExpired(order.id);
+    log.sys.warn(
+      { event: 'payment.settle.expired_order_reopened', orderId: order.id, source },
+      '已超时订单确认支付成功，恢复入账'
+    );
+    return;
+  }
+  // 已被续付替代的旧单仍可能被用户在钱包历史账单里手动付款：绝不吞钱，由 complete_payment_order 直接履约，
+  // 同时打高优错误日志提醒人工核查是否与新单发生双付。
+  if (order.status === 'superseded') {
+    log.sys.error(
+      {
+        event: 'payment.settle.superseded_order_paid',
+        orderId: order.id,
+        supersededByOrderId: order.superseded_by_order_id ?? null,
+        source,
+        amountCents: order.amount_cents,
+      },
+      '已被替代的旧支付订单收到确认付款，已恢复入账，请核查是否重复支付'
+    );
+  }
+}
+
 async function bindProviderReference(
   order: MiniappPaymentOrderRow,
   transactionId: string | null,
@@ -338,6 +366,7 @@ function observeOrderPaidE2e(order: MiniappPaymentOrderRow): void {
   const ctxSurface = currentContext()?.business?.client_surface;
   const surface: PaymentTelemetrySurface =
     meta?.surface ??
+    order.client_surface ??
     (ctxSurface === 'telegram' || ctxSurface === 'web' || ctxSurface === 'android'
       ? ctxSurface
       : 'unknown');

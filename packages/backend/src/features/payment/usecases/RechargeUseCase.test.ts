@@ -501,3 +501,192 @@ describe('RechargeUseCase product snapshots', () => {
     expect(orders.markFailed).not.toHaveBeenCalled();
   });
 });
+
+describe('RechargeUseCase.retryOrder (superseded flow)', () => {
+  function pendingEpayOrder(
+    overrides: Partial<MiniappPaymentOrderRow> = {}
+  ): MiniappPaymentOrderRow {
+    return {
+      ...createOrder(),
+      id: 'EPaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      status: 'pending',
+      payment_type: 'alipay',
+      product_type: 'credits',
+      product_id: 'plan-entry',
+      amount_cents: 1580,
+      credits_amount: 1580,
+      bonus_credits: 100,
+      provider_transaction_id: 'TTZF-OLD-1',
+      created_at: new Date(Date.now() - 60_000).toISOString(),
+      expires_at: new Date(Date.now() + 14 * 60_000).toISOString(),
+      ...overrides,
+    };
+  }
+
+  it('creates a new upstream order with inherited snapshot and supersedes the old pending order', async () => {
+    const oldOrder = pendingEpayOrder();
+    const store = new Map<string, MiniappPaymentOrderRow>([[oldOrder.id, oldOrder]]);
+    const orders = {
+      create: vi.fn(async (input: Record<string, unknown>) => {
+        const created = { ...oldOrder, ...input, id: String(input.id) } as MiniappPaymentOrderRow;
+        store.set(created.id, created);
+        return created;
+      }),
+      markFailed: vi.fn(async () => undefined),
+      attachProviderTransaction: vi.fn(async () => true),
+      acceptGatewayOrder: vi.fn(async () => true),
+      findByIdForUser: vi.fn(async (id: string, userId: string) => {
+        const row = store.get(id);
+        return row && row.user_id === userId ? row : null;
+      }),
+      findById: vi.fn(async (id: string) => store.get(id) ?? null),
+      complete: vi.fn(),
+      reopenExpired: vi.fn(),
+      supersedeOrder: vi.fn(async () => true),
+    };
+    const gateway = {
+      merchantPid: '1001',
+      queryOrder: vi.fn(async () => ({ success: true, paid: false, status: 'pending' as const })),
+      createPayment: vi.fn(async () => ({
+        success: true,
+        paymentUrl: 'https://pay.example/new',
+        providerTransactionId: 'TTZF-NEW-2',
+      })),
+    };
+    const usecase = new RechargeUseCase(orders as never, gateway as never);
+
+    const res = await usecase.retryOrder({
+      orderId: oldOrder.id,
+      userId: oldOrder.user_id,
+      paymentType: 'wxpay',
+      clientIp: '203.0.113.10',
+      clientSurface: 'android',
+    });
+
+    expect(res.already_paid).toBe(false);
+    expect(res.pay_url).toBe('https://pay.example/new');
+    expect(res.superseded_order_id).toBe(oldOrder.id);
+    expect(res.order.id).not.toBe(oldOrder.id);
+    expect(res.order.payment_type).toBe('wxpay');
+    expect(res.order.client_surface).toBe('android');
+    expect(res.order.amount_cents).toBe(1580);
+    expect(orders.create).toHaveBeenCalledWith(
+      expect.objectContaining({ client_surface: 'android' })
+    );
+    expect(orders.supersedeOrder).toHaveBeenCalledWith(oldOrder.id, res.order.id);
+    expect(gateway.queryOrder).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns already_paid without creating a new order when live query settles the old order', async () => {
+    const oldOrder = pendingEpayOrder();
+    const completedOrder: MiniappPaymentOrderRow = {
+      ...oldOrder,
+      status: 'completed',
+      credits_added: true,
+      fulfillment_applied: true,
+      paid_at: new Date().toISOString(),
+      settled_by: 'query',
+    };
+    let settled = false;
+    const orders = {
+      create: vi.fn(),
+      markFailed: vi.fn(),
+      attachProviderTransaction: vi.fn(async () => true),
+      findByIdForUser: vi.fn(async () => (settled ? completedOrder : oldOrder)),
+      findById: vi.fn(async () => (settled ? completedOrder : oldOrder)),
+      complete: vi.fn(async () => {
+        settled = true;
+        return completedOrder;
+      }),
+      reopenExpired: vi.fn(),
+      supersedeOrder: vi.fn(),
+    };
+    const gateway = {
+      queryOrder: vi.fn(async () => ({
+        success: true,
+        paid: true,
+        amount: '15.80',
+        tradeNo: 'TTZF-OLD-1',
+        status: 'completed' as const,
+      })),
+      createPayment: vi.fn(),
+    };
+    const usecase = new RechargeUseCase(orders as never, gateway as never);
+
+    const res = await usecase.retryOrder({
+      orderId: oldOrder.id,
+      userId: oldOrder.user_id,
+      clientIp: '203.0.113.10',
+    });
+
+    expect(res).toEqual({
+      already_paid: true,
+      order: expect.objectContaining({ id: oldOrder.id, status: 'completed' }),
+      pay_url: null,
+    });
+    expect(gateway.createPayment).not.toHaveBeenCalled();
+    expect(orders.supersedeOrder).not.toHaveBeenCalled();
+  });
+
+  it('does not supersede the old pending order when upstream gateway creation fails', async () => {
+    const oldOrder = pendingEpayOrder();
+    const orders = {
+      create: vi.fn(async (input: Record<string, unknown>) => ({ ...oldOrder, ...input })),
+      markFailed: vi.fn(async () => undefined),
+      attachProviderTransaction: vi.fn(async () => true),
+      findByIdForUser: vi.fn(async () => oldOrder),
+      findById: vi.fn(async () => oldOrder),
+      complete: vi.fn(),
+      reopenExpired: vi.fn(),
+      supersedeOrder: vi.fn(),
+    };
+    const gateway = {
+      queryOrder: vi.fn(async () => ({ success: true, paid: false, status: 'pending' as const })),
+      createPayment: vi.fn(async () => ({
+        success: false,
+        errorClass: 'provider_unavailable' as const,
+        outcomeUnknown: false,
+      })),
+    };
+    const usecase = new RechargeUseCase(orders as never, gateway as never);
+
+    await expect(
+      usecase.retryOrder({
+        orderId: oldOrder.id,
+        userId: oldOrder.user_id,
+        clientIp: '203.0.113.10',
+      })
+    ).rejects.toMatchObject({ code: 'PAYMENT_PROVIDER_UNAVAILABLE', statusCode: 503 });
+    expect(orders.supersedeOrder).not.toHaveBeenCalled();
+  });
+
+  it('rejects expired orders with PAYMENT_ORDER_NOT_RETRYABLE (409)', async () => {
+    const expiredOrder = pendingEpayOrder({
+      status: 'expired',
+      expires_at: new Date(Date.now() - 60_000).toISOString(),
+    });
+    const orders = {
+      create: vi.fn(),
+      markFailed: vi.fn(),
+      attachProviderTransaction: vi.fn(),
+      findByIdForUser: vi.fn(async () => expiredOrder),
+      findById: vi.fn(async () => expiredOrder),
+      complete: vi.fn(),
+      reopenExpired: vi.fn(),
+      supersedeOrder: vi.fn(),
+    };
+    const gateway = {
+      queryOrder: vi.fn(async () => ({ success: true, paid: false, status: 'pending' as const })),
+      createPayment: vi.fn(),
+    };
+    const usecase = new RechargeUseCase(orders as never, gateway as never);
+
+    await expect(
+      usecase.retryOrder({
+        orderId: expiredOrder.id,
+        userId: expiredOrder.user_id,
+        clientIp: '203.0.113.10',
+      })
+    ).rejects.toMatchObject({ code: 'PAYMENT_ORDER_NOT_RETRYABLE', statusCode: 409 });
+  });
+});

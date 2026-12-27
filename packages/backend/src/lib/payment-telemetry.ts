@@ -89,6 +89,8 @@ export interface ObservePaymentStageInput {
   outcome: PaymentTelemetryOutcome;
   durationMs?: number;
   orderId?: string | null;
+  /** 续付新单关联的原订单号；仅脱敏为 retry_of_order_key 进 Loki，严禁进入 Prometheus 标签。 */
+  retryOfOrderId?: string | null;
   launchMode?: PaymentLaunchMode;
   cacheHit?: boolean;
   /** 浏览器端上报来源页；只进 Loki 事件属性，不进指标标签。 */
@@ -118,12 +120,14 @@ export function observePaymentStage(input: ObservePaymentStageInput): void {
   }
 
   const orderKey = hashPaymentOrderKey(input.orderId);
+  const retryOfOrderKey = hashPaymentOrderKey(input.retryOfOrderId);
   const eventAttrs: Record<string, string | number | boolean> = {
     ...metricAttrs,
     ...(durationMs !== undefined ? { duration_ms: Math.round(durationMs) } : {}),
     ...(input.launchMode ? { launch_mode: input.launchMode } : {}),
     ...(input.cacheHit !== undefined ? { cache_hit: input.cacheHit } : {}),
     ...(orderKey ? { order_key: orderKey } : {}),
+    ...(retryOfOrderKey ? { retry_of_order_key: retryOfOrderKey } : {}),
     ...(input.page ? { page: input.page } : {}),
     ...timingAttrs(input.timing),
   };

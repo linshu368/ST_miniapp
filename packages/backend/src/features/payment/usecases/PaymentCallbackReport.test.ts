@@ -106,6 +106,7 @@ describe('buildPaymentCallbackReport', () => {
       [
         row({ settled_by: 'return' }),
         row({ status: 'creating', paid_at: null, settled_by: null }),
+        row({ status: 'superseded', paid_at: null, settled_by: null }),
         row({ status: 'pending', paid_at: null, settled_by: null }),
         row({ status: 'expired', paid_at: null, settled_by: null }),
       ],
@@ -121,6 +122,7 @@ describe('buildPaymentCallbackReport', () => {
       completed: 1,
       expired: 1,
       failed: 0,
+      superseded: 1,
     });
     expect(report.sources.reduce((total, stat) => total + stat.orders, 0)).toBe(1);
   });

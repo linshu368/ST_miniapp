@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, Loader2, XCircle } from 'lucide-react';
-import { RECHARGE_PAGE_DISPLAY, type PaymentOrder } from '@miniapp/shared';
+import { RECHARGE_PAGE_DISPLAY, type PaymentOrder, type PaymentType } from '@miniapp/shared';
 
 import { Button } from '@/components/ui/button';
 import { CompletedView, PendingView, TerminalView } from '@/components/payment/order-status-views';
@@ -14,14 +14,19 @@ import {
   PaymentReturnGuidance,
   switchChannelPath,
 } from '@/components/payment/payment-return-guidance';
-import { paymentKeys, usePaymentOrderQuery, usePaymentPlansQuery } from '@/lib/api/payment';
+import {
+  paymentKeys,
+  usePaymentOrderQuery,
+  usePaymentPlansQuery,
+  useRetryPaymentOrderMutation,
+} from '@/lib/api/payment';
 import { otherPaymentType } from '@/lib/payment/retry-policy';
-import { paymentTypeLabel } from '@/lib/utils/payment';
+import { paymentTypeLabel, resolveCheckoutCreateError } from '@/lib/utils/payment';
 import {
   adoptPayUrlQueryIntoStorage,
   clearPaymentOpenIfTerminal,
-  hasPaymentOpenUrl,
   paymentOpenStartedAt,
+  paymentOrderPagePath,
   readPaymentOpenMeta,
 } from '@/lib/payment/open-storage';
 import {
@@ -29,7 +34,7 @@ import {
   type PaymentReturnTrigger,
 } from '@/lib/payment/use-payment-return-signal';
 import { recordPaymentGuidance } from '@/lib/perf/payment-guidance-events';
-import { reopenStoredPayment } from '@/lib/payment/open-created-payment';
+import { openCreatedPayment } from '@/lib/payment/open-created-payment';
 import { closeCapacitorPaymentBrowser } from '@/lib/payment/capacitor-host';
 import { isAndroidNativeHost } from '@/lib/policy/runtime-surface';
 import { remainingSeconds, safePaymentReturnTo } from '@/lib/utils/payment';
@@ -46,13 +51,12 @@ export default function PaymentPendingPage() {
   const { data, isLoading, isError } = usePaymentOrderQuery(orderId);
   const channels = usePaymentPlansQuery().data?.payment_channels;
   const order = data?.order;
-  const { storedReturnTo, canReopenPayment, setCanReopenPayment, paymentStartedAt } =
-    useStoredPaymentOpen({
-      orderId,
-      order,
-      payUrlFromQuery: search?.get('pay_url') ?? null,
-      returnToFromQuery,
-    });
+  const { storedReturnTo, paymentStartedAt } = useStoredPaymentOpen({
+    orderId,
+    order,
+    payUrlFromQuery: search?.get('pay_url') ?? null,
+    returnToFromQuery,
+  });
   const returnTo = returnToFromQuery ?? storedReturnTo;
 
   const router = useRouter();
@@ -87,14 +91,16 @@ export default function PaymentPendingPage() {
     paymentReturned: search?.get('payment') === 'returned',
   });
   usePaymentCompletedEffects({ order, queryClient });
+  useSupersededRedirect({ order, paymentStarted, returnTo, router });
   const remaining = usePendingOrderCountdown(order);
   const returnTrigger = usePaymentReturnSignal({
     active: order?.status === 'pending',
     startedAt: paymentStartedAt,
     paymentReturnedParam: search?.get('payment') === 'returned',
   });
+  const retry = useOrderPageRetry({ order, returnTrigger, returnTo, router });
 
-  if (isLoading || !orderId) {
+  if (isLoading || !orderId || (order?.status === 'superseded' && order.superseded_by_order_id)) {
     return (
       <Screen>
         <LoadingView />
@@ -117,15 +123,21 @@ export default function PaymentPendingPage() {
           <PendingView
             order={order}
             remaining={remaining}
-            canReopenPayment={canReopenPayment}
-            onReopenPayment={() => {
-              if (!reopenPaymentFromOrderPage(order, returnTrigger)) setCanReopenPayment(false);
-            }}
+            canReopenPayment={remaining > 0}
+            retrying={retry.isPending}
+            retryError={retry.error}
+            onReopenPayment={() => retry.run()}
             onBack={goBack}
             arrivalHint={pendingArrivalHint}
             guidance={
               returnTrigger ? (
-                <PaymentReturnGuidance order={order} trigger={returnTrigger} returnTo={returnTo} />
+                <PaymentReturnGuidance
+                  order={order}
+                  trigger={returnTrigger}
+                  returnTo={returnTo}
+                  onSwitchChannel={(target) => retry.run(target)}
+                  switching={retry.isPending}
+                />
               ) : null
             }
           />
@@ -177,22 +189,80 @@ function buildTerminalSwitchProps(
   };
 }
 
-function reopenPaymentFromOrderPage(
-  order: PaymentOrder,
-  trigger: PaymentReturnTrigger | null
-): boolean {
-  if (trigger) {
-    recordPaymentGuidance({
-      action: 'reopen_payment',
-      trigger,
-      paymentType: order.payment_type,
-      productType: order.product_type ?? 'credits',
-    });
-  }
-  return reopenStoredPayment({ orderId: order.id });
+/** 访问已被续付替代的旧单链接时自动跳到接替新单，避免停留在失效页。 */
+function useSupersededRedirect(input: {
+  order: PaymentOrder | undefined;
+  paymentStarted: boolean;
+  returnTo: string | null;
+  router: ReturnType<typeof useRouter>;
+}) {
+  const { order, paymentStarted, returnTo, router } = input;
+  useEffect(() => {
+    if (order?.status === 'superseded' && order.superseded_by_order_id) {
+      router.replace(
+        paymentOrderPagePath(order.superseded_by_order_id, {
+          paymentStarted,
+          returnTo,
+        })
+      );
+    }
+  }, [order, paymentStarted, returnTo, router]);
 }
 
-/** 本机保存的收银台记录：能否重开、回流地址、最近一次去付款的时间；订单终态后清掉。 */
+/** 订单等待页续付/换渠道：调用 /retry 刷新上游单号并替代旧单，彻底避免支付宝/微信报「订单已存在」。 */
+function useOrderPageRetry(input: {
+  order: PaymentOrder | undefined;
+  returnTrigger: PaymentReturnTrigger | null;
+  returnTo: string | null;
+  router: ReturnType<typeof useRouter>;
+}) {
+  const { order, returnTrigger, returnTo, router } = input;
+  const mutation = useRetryPaymentOrderMutation();
+  const [error, setError] = useState<string | null>(null);
+
+  const run = useCallback(
+    (targetPaymentType?: PaymentType) => {
+      if (!order || mutation.isPending) return;
+      setError(null);
+      if (!targetPaymentType && returnTrigger) {
+        recordPaymentGuidance({
+          action: 'reopen_payment',
+          trigger: returnTrigger,
+          paymentType: order.payment_type,
+          productType: order.product_type ?? 'credits',
+        });
+      }
+      void mutation
+        .mutateAsync({ orderId: order.id, paymentType: targetPaymentType })
+        .then((res) => {
+          if (res.already_paid || !res.pay_url) {
+            if (res.order.id !== order.id) {
+              router.replace(paymentOrderPagePath(res.order.id, { returnTo }));
+            }
+            return;
+          }
+          openCreatedPayment({
+            router: { push: (href) => router.replace(href) },
+            result: { order: res.order, pay_url: res.pay_url },
+            returnTo,
+          });
+        })
+        .catch((err) => {
+          const code = (err as { code?: string } | null)?.code;
+          if (code === 'PAYMENT_ORDER_NOT_RETRYABLE') {
+            setError('该订单已过期，请返回商品页重新下单。');
+            return;
+          }
+          setError(resolveCheckoutCreateError(err as { code?: string; message?: string }).message);
+        });
+    },
+    [mutation, order, returnTo, returnTrigger, router]
+  );
+
+  return { run, isPending: mutation.isPending, error };
+}
+
+/** 本机保存的收银台记录：回流地址、最近一次去付款的时间；订单终态后清掉。 */
 function useStoredPaymentOpen(input: {
   orderId: string | undefined;
   order: PaymentOrder | undefined;
@@ -201,13 +271,11 @@ function useStoredPaymentOpen(input: {
 }) {
   const { orderId, order, payUrlFromQuery, returnToFromQuery } = input;
   const [storedReturnTo, setStoredReturnTo] = useState<string | null>(null);
-  const [canReopenPayment, setCanReopenPayment] = useState(false);
   const [paymentStartedAt, setPaymentStartedAt] = useState<number | null>(null);
 
   useEffect(() => {
     if (!orderId) return;
     adoptPayUrlQueryIntoStorage(orderId, payUrlFromQuery, returnToFromQuery);
-    setCanReopenPayment(hasPaymentOpenUrl(orderId));
     const meta = readPaymentOpenMeta(orderId);
     setStoredReturnTo(meta?.returnTo ?? null);
     setPaymentStartedAt(paymentOpenStartedAt(meta));
@@ -216,10 +284,9 @@ function useStoredPaymentOpen(input: {
   useEffect(() => {
     if (!order || !orderId) return;
     clearPaymentOpenIfTerminal(orderId, order.status);
-    if (order.status !== 'pending') setCanReopenPayment(false);
   }, [order, orderId]);
 
-  return { storedReturnTo, canReopenPayment, setCanReopenPayment, paymentStartedAt };
+  return { storedReturnTo, paymentStartedAt };
 }
 
 function usePendingOrderCountdown(order: PaymentOrder | undefined): number {

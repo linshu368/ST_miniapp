@@ -57,6 +57,7 @@ import {
   rememberPaymentOrderMeta,
 } from '../lib/payment-telemetry.js';
 import { registerPaymentCallbacks } from './payment-callbacks.js';
+import { registerRetryOrder } from './payment-retry-route.js';
 import { getAndroidPaymentConfig, getWebPaymentConfig } from '../platform/runtime-config.js';
 import { isProductSessionUser } from '../features/product-auth/types.js';
 import { resolveRequestClientSurface } from '../platform/observability/http-business.js';
@@ -83,6 +84,18 @@ export default async function paymentRoutes(app: FastifyInstance) {
   const bridgeHooks = createBridgeTelemetryHooks();
   registerPlans(app, orders);
   registerCreate(app, recharge, orders, bridge, bridgeHooks);
+  registerRetryOrder(app, {
+    recharge,
+    orders,
+    bridge,
+    bridgeHooks,
+    isPaymentType,
+    paymentClientIp,
+    resolveSurfaceCheckout,
+    resolveBridgeReturnSurface,
+    sendCreateOrderError,
+    describeUrlHost,
+  });
   registerBridgePage(app, bridge, orders, gateway, bridgeHooks);
   registerPaymentTelemetryRoute(app, bridge);
   registerOrderDetail(app, orders, gateway, recharge);
@@ -182,6 +195,7 @@ function registerCreate(
         paymentType: body.payment_type,
         log,
         clientIp: paymentClientIp(request),
+        clientSurface: returnSurface,
         preloadedPlans: plansConfig.plans,
         preloadedVipStrategy: vipStrategy,
         resolveExtraPlan: (planId) => resolveExtraFirstRechargePlan(planId, dbUser, orders),

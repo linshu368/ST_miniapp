@@ -4,6 +4,7 @@
 
 import { z } from 'zod';
 
+import type { ClientSurface } from './client-policy.js';
 import { isVipPlanId, type VipPlan } from './vip.js';
 
 export type PaymentType = 'alipay' | 'wxpay';
@@ -85,14 +86,21 @@ export const PaymentChannelsConfigSchema: z.ZodType<PaymentChannelsConfig> = z
     }
   });
 
-/** 支付订单状态机：creating（预占单号/建单结果未知）→ pending（商户已受理）→ completed / expired / failed */
-export type PaymentOrderStatus = 'creating' | 'pending' | 'completed' | 'expired' | 'failed';
+/** 支付订单状态机：creating（预占单号/建单结果未知）→ pending（商户已受理）→ completed / expired / failed / superseded（续付已由新单替代） */
+export type PaymentOrderStatus =
+  | 'creating'
+  | 'pending'
+  | 'completed'
+  | 'expired'
+  | 'failed'
+  | 'superseded';
 export const PaymentOrderStatusSchema = z.enum([
   'creating',
   'pending',
   'completed',
   'expired',
   'failed',
+  'superseded',
 ]);
 
 /**
@@ -228,6 +236,12 @@ export interface PaymentOrder {
   vip_bonus_credits?: number | null;
   vip_bonus_main_credits?: number | null;
   vip_valid_until?: string | null;
+  /** 续付/换渠道刷新上游单号时，被替代的旧单指向接替它的新订单号。 */
+  superseded_by_order_id?: string | null;
+  /** 旧单被新订单替代为 superseded 的 ISO 时间戳。 */
+  superseded_at?: string | null;
+  /** 下单时的实际客户端来源端（telegram / web / android）；历史订单为 null 或省略。 */
+  client_surface?: ClientSurface | null;
 }
 
 /** 新人限时首充破冰包（限购 1 次，由服务端按实验资格与历史付费单判定下发） */
@@ -259,6 +273,21 @@ export interface CreatePaymentOrderData {
   order: PaymentOrder;
   /** 支付平台托管收银台地址（https） */
   pay_url: string;
+}
+
+// ==== POST /api/payment/orders/:id/retry ====
+export interface RetryPaymentOrderRequest {
+  /** 可选切换支付渠道；省略时沿用原订单支付方式 */
+  payment_type?: PaymentType;
+}
+export interface RetryPaymentOrderData {
+  /** 续付前实查上游发现原单已付成时为 true，直接返回已完成的原单，不再建新单 */
+  already_paid: boolean;
+  order: PaymentOrder;
+  /** already_paid=false 时为全新上游单号对应的收银台地址；already_paid=true 时为 null */
+  pay_url: string | null;
+  /** already_paid=false 时记录被原子替代为 superseded 的原订单号 */
+  superseded_order_id?: string | null;
 }
 
 // ==== GET /api/payment/bridge/status?t=<token> ====

@@ -11,6 +11,11 @@ import {
   type PaymentProductSnapshot,
   type VipRenewalTerms,
 } from '../domain/rechargeRules.js';
+import {
+  markOrderSuperseded,
+  resolveLatestOrderInChain,
+  snapshotFromExistingOrder,
+} from './payment-order-retry-helpers.js';
 import { readVipRenewalTermsForOrder } from '../../vip/renewal-order.js';
 import { readVipStrategy, type VipStrategy } from '../../../platform/vip-strategy.js';
 import {
@@ -23,13 +28,15 @@ import {
   type MiniappPaymentOrderRow,
 } from '../../../infrastructure/repositories/MiniappPaymentOrderRepository.js';
 import type {
+  ClientSurface,
   CreatePaymentOrderData,
   PaymentOrder,
   PaymentPlan,
   PaymentType,
+  RetryPaymentOrderData,
 } from '@miniapp/shared';
 import { createLogger } from '../../../lib/logger.js';
-import type { SettlementLogger } from './PaymentSettlement.js';
+import { reconcileWithGateway, type SettlementLogger } from './PaymentSettlement.js';
 import {
   recordPaymentOperationEvent,
   type PaymentEventRecorder,
@@ -39,7 +46,17 @@ type RechargeOrders = Pick<
   MiniappPaymentOrderRepository,
   'create' | 'markFailed' | 'attachProviderTransaction' | 'findByIdForUser'
 > &
-  Partial<Pick<MiniappPaymentOrderRepository, 'acceptGatewayOrder' | 'enqueueReconciliation'>>;
+  Partial<
+    Pick<
+      MiniappPaymentOrderRepository,
+      | 'acceptGatewayOrder'
+      | 'enqueueReconciliation'
+      | 'supersedeOrder'
+      | 'findById'
+      | 'complete'
+      | 'reopenExpired'
+    >
+  >;
 
 /** 读会员到期与续费配置，窗口内返回续费条款；读失败抛出（不能把续费价降级成原价） */
 export type VipRenewalTermsReader = (
@@ -52,10 +69,22 @@ interface CreateOrderInput {
   planId: string;
   paymentType: PaymentType;
   clientIp: string;
+  clientSurface?: ClientSurface;
   log?: SettlementLogger;
   preloadedPlans?: PaymentPlan[];
   preloadedVipStrategy?: VipStrategy;
   resolveExtraPlan?: (planId: string) => Promise<PaymentPlan | undefined>;
+}
+
+interface RetryOrderInput {
+  orderId: string;
+  userId: string;
+  paymentType?: PaymentType;
+  clientIp: string;
+  clientSurface?: ClientSurface;
+  log?: SettlementLogger;
+  /** 可选渠道可用性守卫：解析出最终渠道（含继承旧单渠道）后、调上游前校验。 */
+  assertChannelEnabled?: (paymentType: PaymentType) => void;
 }
 
 function logVipPricing(
@@ -116,6 +145,110 @@ export class RechargeUseCase {
 
     const now = Date.now();
     const product = await this.priceProduct(input, now);
+    return this.createOrderFromSnapshot({
+      userId: input.userId,
+      paymentType: input.paymentType,
+      clientIp: input.clientIp,
+      clientSurface: input.clientSurface,
+      product,
+      now,
+      log: input.log,
+    });
+  }
+
+  /**
+   * 续付/换渠道刷新上游单号：
+   * 1. 沿 superseded_by_order_id 追踪最新单（防连点/旧标签页重复发起）；
+   * 2. 先强制向网关实时查单，已付款直接返回 already_paid=true 避免重复扣款；
+   * 3. 继承原单商品与价格快照申请全新上游单号，建单成功后原子将旧单标记为 superseded。
+   */
+  async retryOrder(input: RetryOrderInput): Promise<RetryPaymentOrderData> {
+    if (!config.payment.enabled) {
+      throw new CheckoutError('PAYMENT_DISABLED', '支付功能未开启');
+    }
+
+    const log = input.log ?? createLogger('payment');
+    const target = await resolveLatestOrderInChain(
+      this.orders.findByIdForUser.bind(this.orders),
+      input.orderId,
+      input.userId
+    );
+    if (!target) {
+      throw new CheckoutError('PAYMENT_ORDER_NOT_FOUND', '支付订单不存在');
+    }
+    if (target.status === 'completed') {
+      return { already_paid: true, order: toPaymentOrder(target), pay_url: null };
+    }
+
+    // 续付前先强制查一次上游，防止用户已在支付宝/微信扣款但回调尚未送达时重复下单。
+    if (this.orders.findById && this.orders.complete && this.orders.reopenExpired) {
+      const settled = await reconcileWithGateway(
+        target,
+        this.gateway,
+        {
+          findById: this.orders.findById.bind(this.orders),
+          complete: this.orders.complete.bind(this.orders),
+          reopenExpired: this.orders.reopenExpired.bind(this.orders),
+          attachProviderTransaction: this.orders.attachProviderTransaction.bind(this.orders),
+        },
+        log,
+        'query',
+        this.events,
+        { force: true }
+      );
+      if (settled) {
+        const refreshed = (await this.orders.findByIdForUser(target.id, input.userId)) ?? target;
+        if (refreshed.status === 'completed') {
+          return { already_paid: true, order: toPaymentOrder(refreshed), pay_url: null };
+        }
+      }
+    }
+
+    const now = Date.now();
+    const expiresAtMs = Date.parse(target.expires_at);
+    if (target.status !== 'pending' || (Number.isFinite(expiresAtMs) && expiresAtMs <= now)) {
+      throw new CheckoutError('PAYMENT_ORDER_NOT_RETRYABLE', '该订单已结束或过期，请重新下单');
+    }
+
+    const nextPaymentType = input.paymentType ?? target.payment_type;
+    input.assertChannelEnabled?.(nextPaymentType);
+    const snapshot = snapshotFromExistingOrder(target);
+    const created = await this.createOrderFromSnapshot({
+      userId: input.userId,
+      paymentType: nextPaymentType,
+      clientIp: input.clientIp,
+      clientSurface: input.clientSurface ?? target.client_surface ?? undefined,
+      product: snapshot,
+      now,
+      log,
+    });
+
+    await markOrderSuperseded({
+      supersedeOrder: this.orders.supersedeOrder?.bind(this.orders),
+      oldOrder: target,
+      newOrderId: created.order.id,
+      newPaymentType: nextPaymentType,
+      events: this.events,
+      log,
+    });
+    return {
+      already_paid: false,
+      order: created.order,
+      pay_url: created.pay_url,
+      superseded_order_id: target.id,
+    };
+  }
+
+  private async createOrderFromSnapshot(input: {
+    userId: string;
+    paymentType: PaymentType;
+    clientIp: string;
+    clientSurface?: ClientSurface;
+    product: PaymentProductSnapshot;
+    now: number;
+    log?: SettlementLogger;
+  }): Promise<CreatePaymentOrderData> {
+    const { now, product } = input;
     const orderStartedAt = now;
     const orderId = createEpayOrderId();
     const row = await this.orders.create({
@@ -124,6 +257,7 @@ export class RechargeUseCase {
       // 先以 creating 预占单号，仅在网关受理成功并回填平台单号后才进入 pending，避免失败建单污染待付口径。
       status: 'creating',
       ...(this.gateway.merchantPid ? { merchant_pid: this.gateway.merchantPid } : {}),
+      ...(input.clientSurface ? { client_surface: input.clientSurface } : {}),
       payment_type: input.paymentType,
       amount_cents: product.amount_cents,
       credits_amount: product.credits_amount,
