@@ -142,7 +142,9 @@ function renderAlipayCopyHelper(): string {
 
 function renderAlipayMobileScript(): string {
   return `      var isAndroid = /Android/i.test(ua);
-      var androidDirectUrl = data.returnSurface === 'android' ? (data.appIntentUrl || data.appDeeplink) : null;
+      // Android 客户端优先直出 alipays://（不强绑 CATEGORY_BROWSABLE 与单一包名，且国产外部浏览器也能直接拉起），
+      // 仅在缺失 appDeeplink 时回落 intent://。
+      var androidDirectUrl = data.returnSurface === 'android' ? (data.appDeeplink || data.appIntentUrl) : null;
       var autoFallbackTried = false;
       function openAppDirect() {
         var target = androidDirectUrl || data.appDeeplink;

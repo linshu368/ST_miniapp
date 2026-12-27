@@ -213,16 +213,18 @@ function buildWechatRedirectUrl(
   returnSurface: BridgeReturnSurface | undefined,
   deps: Pick<UnwrapDeps, 'notifyUrl' | 'returnUrl' | 'webReturnUrl' | 'androidReturnUrl'>
 ): string | null {
+  // Android 独立 App 内置 WebView 拉起微信 H5 时，不强拼 redirect_url：
+  // 微信付完点「完成」会直接退回拉起它的秘境 App（由 AndroidPaymentPlugin.handleOnResume 自动关窗并刷新订单），
+  // 避免微信额外拉起系统浏览器访问回跳页。
+  if (returnSurface === 'android') return null;
   const rawBase =
     returnSurface === 'web'
       ? deps.webReturnUrl
-      : returnSurface === 'android'
-        ? deps.androidReturnUrl
-        : deps.returnUrl || deriveReturnUrlFromNotify(deps.notifyUrl);
+      : deps.returnUrl || deriveReturnUrlFromNotify(deps.notifyUrl);
   const parsed = httpsPaymentUrl(rawBase);
   if (!parsed) return null;
   parsed.searchParams.set('order_id', orderId);
-  if (returnSurface !== 'web' && returnSurface !== 'android') {
+  if (returnSurface !== 'web') {
     parsed.searchParams.set('external', '1');
   }
   return parsed.toString();

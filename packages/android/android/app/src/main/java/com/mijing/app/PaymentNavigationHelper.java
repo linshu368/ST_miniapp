@@ -138,7 +138,26 @@ final class PaymentNavigationHelper {
 
         Intent intent = new Intent(Intent.ACTION_VIEW, uri);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        return startPaymentIntent(activity, intent, "weixin".equals(scheme));
+        boolean isWechat = "weixin".equals(scheme);
+        String embeddedWapUrl = !isWechat && view != null ? extractAlipayEmbeddedWapUrl(uri) : null;
+        LaunchOutcome outcome = startPaymentIntent(
+            activity,
+            intent,
+            isWechat,
+            embeddedWapUrl == null
+        );
+        if (outcome == LaunchOutcome.NOT_INSTALLED && embeddedWapUrl != null) {
+            // 未安装支付宝客户端时，直接提取 alipays:// 内嵌的官方 WAP 链接在弹窗 WebView 内完成付款，不跳系统浏览器。
+            view.loadUrl(embeddedWapUrl);
+            return LaunchOutcome.FALLBACK_LOADED;
+        }
+        return outcome;
+    }
+
+    private static String extractAlipayEmbeddedWapUrl(Uri uri) {
+        if (uri == null) return null;
+        String candidate = uri.getQueryParameter("url");
+        return isAllowedHttpsUrl(candidate) ? candidate.trim() : null;
     }
 
     private static LaunchOutcome launchPaymentIntentUri(
@@ -164,8 +183,22 @@ final class PaymentNavigationHelper {
 
         boolean isWechat = isWechatIntent(intent);
         String fallbackUrl = intent.getStringExtra("browser_fallback_url");
-        LaunchOutcome outcome = startPaymentIntent(activity, intent, isWechat);
-        if (outcome == LaunchOutcome.NOT_INSTALLED && view != null && isAllowedHttpsUrl(fallbackUrl)) {
+        boolean hasFallback = view != null && isAllowedHttpsUrl(fallbackUrl);
+        boolean canRelaxRetry =
+            intent.getData() != null && isPaymentScheme(intent.getData().getScheme());
+        LaunchOutcome outcome = startPaymentIntent(
+            activity,
+            intent,
+            isWechat,
+            !canRelaxRetry && !hasFallback
+        );
+        // 部分国产 ROM 双开或国际版支付宝不匹配硬锁 package + CATEGORY_BROWSABLE，退回纯 scheme ACTION_VIEW 重试一次。
+        if (outcome == LaunchOutcome.NOT_INSTALLED && canRelaxRetry) {
+            Intent relaxed = new Intent(Intent.ACTION_VIEW, intent.getData());
+            relaxed.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            outcome = startPaymentIntent(activity, relaxed, isWechat, !hasFallback);
+        }
+        if (outcome == LaunchOutcome.NOT_INSTALLED && hasFallback) {
             view.loadUrl(fallbackUrl);
             return LaunchOutcome.FALLBACK_LOADED;
         }
@@ -175,18 +208,21 @@ final class PaymentNavigationHelper {
     private static LaunchOutcome startPaymentIntent(
         Activity activity,
         Intent intent,
-        boolean isWechat
+        boolean isWechat,
+        boolean showNotInstalledToast
     ) {
         try {
             activity.startActivity(intent);
             return LaunchOutcome.LAUNCHED;
         } catch (ActivityNotFoundException ignored) {
-            String appName = isWechat ? "微信" : "支付宝";
-            Toast.makeText(
-                activity,
-                "未检测到" + appName + "客户端，请安装后重试",
-                Toast.LENGTH_SHORT
-            ).show();
+            if (showNotInstalledToast) {
+                String appName = isWechat ? "微信" : "支付宝";
+                Toast.makeText(
+                    activity,
+                    "未检测到" + appName + "客户端，请安装后重试",
+                    Toast.LENGTH_SHORT
+                ).show();
+            }
             return LaunchOutcome.NOT_INSTALLED;
         } catch (Exception ignored) {
             Toast.makeText(activity, "拉起支付失败，请稍后重试", Toast.LENGTH_SHORT).show();

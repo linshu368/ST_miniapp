@@ -218,6 +218,36 @@ describe('PaymentCheckoutBridge', () => {
     expect(html).toContain('[hidden]{display:none !important}');
   });
 
+  it('skips WeChat redirect_url override for Android native app so WeChat returns directly to the app', async () => {
+    const fetchUpstream = vi.fn<typeof fetch>().mockResolvedValue(htmlResponse(WECHAT_SAMPLE_HTML));
+    const fetchWechat = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(htmlResponse(CHECKMWEB_SUCCESS_HTML));
+    const bridge = new PaymentCheckoutBridge({
+      enabled: true,
+      baseUrl: 'https://stmini.new.tg/pay-bridge',
+      returnUrl: 'https://api.example.com/api/payment/return',
+      androidReturnUrl: 'https://api.example.com/api/payment/return/android',
+      epayBaseUrl: 'https://ttzf8.com/api',
+      upstreamHosts: ['payment.kyren.io'],
+      fetchUpstream,
+      fetchWechat,
+    });
+
+    const result = await bridge.wrapPaymentUrl({
+      orderId: 'EP' + 'a'.repeat(30),
+      paymentType: 'wxpay',
+      payUrl: 'https://payment.kyren.io/epay/redirect/order_android_wx/wechat-h5',
+      amountCents: 1580,
+      returnSurface: 'android',
+    });
+
+    expect(result.bridged).toBe(true);
+    expect(fetchWechat).toHaveBeenCalledTimes(1);
+    const [firstUrl] = fetchWechat.mock.calls[0]!;
+    expect(String(firstUrl)).not.toContain('redirect_url=');
+  });
+
   it('falls back safely when WeChat checkmweb returns no deeplink or host is not allowed', async () => {
     const fetchUpstream = vi.fn<typeof fetch>().mockResolvedValue(htmlResponse(WECHAT_SAMPLE_HTML));
     const fetchWechat = vi

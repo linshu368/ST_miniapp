@@ -148,7 +148,7 @@ export function renderAndroidReturnPage(targets: {
   });
 }
 
-/** 支付宝/微信内置浏览器拦截自定义 Scheme：先展示明确状态并通过手势/自动 JSBridge 拉起系统浏览器，同时引导直接切回秘境 App。 */
+/** 支付宝/微信内置浏览器拦截自定义 Scheme：明确展示到账状态，主按钮直接调用 closeWebview/closeWindow，避免失效的 openInBrowser 误导用户。 */
 export function renderAndroidWalletHandoffPage(input: {
   externalUrl: string;
   wallet: 'alipay' | 'wechat';
@@ -159,15 +159,15 @@ export function renderAndroidWalletHandoffPage(input: {
     badge: input.paid ? '✓ 支付成功' : undefined,
     title: input.paid ? '支付成功，已到账' : '支付已提交',
     body: input.paid
-      ? '星尘/会员已确认到账！请点击下方按钮在浏览器中返回秘境 App，也可以直接切换回秘境 App 查看。'
-      : '支付已提交。支付宝/微信内置页面限制直接唤起秘境 App，请点击下方按钮在浏览器中打开，也可以直接切换回秘境 App 查看。',
+      ? '星尘/会员已确认到账！请点击下方按钮关闭本页，直接切换回秘境 App 即可继续使用。'
+      : '支付已提交！可直接切换回秘境 App 查看自动到账进度，或点击下方按钮关闭本页。',
     primaryLabel: '',
     primaryHref: '',
-    extraButtons: `<button id="external-btn" type="button" class="btn primary">在浏览器中返回秘境 App</button>
+    extraButtons: `<button id="close-btn" type="button" class="btn primary">关闭本页，返回秘境 App</button>
+  <button id="external-btn" type="button" class="btn secondary">在浏览器中返回秘境 App</button>
   <button id="copy-btn" type="button" class="btn secondary" data-copy="${escapeHtml(input.externalUrl)}">复制返回链接</button>
-  <button id="close-btn" type="button" class="btn secondary">关闭当前页面</button>
   <p class="sub" id="feedback"></p>`,
-    script: walletUtilityScript(input.wallet, input.externalUrl),
+    script: walletUtilityScript(input.wallet, input.externalUrl, { autoOpenOutside: false }),
     telemetry: input.telemetry,
   });
 }
@@ -257,7 +257,12 @@ ${renderReturnTelemetryScript(input.telemetry)}
  * 新版支付宝/微信对未加白第三方域名会静默拒绝 openInBrowser/openUrlByExtBrowser：
  * 绝不调用 event.preventDefault() 吞掉用户点击，仅在页面加载时尝试一次外跳，同时确保复制与关闭按钮 100% 可用。
  */
-function walletUtilityScript(wallet: 'alipay' | 'wechat', externalUrl: string): string {
+function walletUtilityScript(
+  wallet: 'alipay' | 'wechat',
+  externalUrl: string,
+  options: { autoOpenOutside?: boolean } = {}
+): string {
+  const autoOpenOutside = options.autoOpenOutside !== false;
   const safeExternal = JSON.stringify(externalUrl).replaceAll('<', '\\u003c');
   const tryExternal =
     wallet === 'alipay'
@@ -316,8 +321,14 @@ function walletUtilityScript(wallet: 'alipay' | 'wechat', externalUrl: string): 
   }
   if (closeBtn) {
     closeBtn.addEventListener('click', function () {
-      ${closeAction}
-      window.history.back();
+      try {
+        ${closeAction}
+      } catch (e) {}
+      setTimeout(function () {
+        if (document.visibilityState === 'visible') {
+          setFeedback('请直接从手机多任务切换回秘境 App，余额与会员会自动刷新。');
+        }
+      }, 300);
     });
   }
   function tryOpenOutside() {
@@ -330,7 +341,7 @@ function walletUtilityScript(wallet: 'alipay' | 'wechat', externalUrl: string): 
       }
     });
   }
-  if (!tryOpenOutside()) document.addEventListener('${ready}', tryOpenOutside, false);
+  ${autoOpenOutside ? `if (!tryOpenOutside()) document.addEventListener('${ready}', tryOpenOutside, false);` : ''}
 })();`;
 }
 

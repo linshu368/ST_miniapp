@@ -659,6 +659,58 @@ describe('GET /api/payment/return/web', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('renders close-first Android wallet handoff inside Alipay webview without silent auto openInBrowser', async () => {
+    routeOrders.findById.mockResolvedValueOnce(
+      createOrder({ id: ORDER_ID, status: 'completed', paid_at: '2026-12-27T10:00:00.000Z' })
+    );
+    const app = await buildPaymentApp();
+
+    try {
+      const response = await app.inject({
+        method: 'GET',
+        url: `/api/payment/return/android?order_id=${ORDER_ID}`,
+        headers: { 'user-agent': 'AlipayClient' },
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.body).toContain('支付成功，已到账');
+      expect(response.body).toContain('id="close-btn"');
+      expect(response.body).toContain('关闭本页，返回秘境 App');
+      expect(response.body).toContain('closeWebview');
+      expect(response.body).not.toContain('setTimeout(tryOpenExternal, 250)');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('serves Android Digital Asset Links only when valid SHA-256 cert fingerprints are configured', async () => {
+    const app = await buildPaymentApp();
+    try {
+      vi.stubEnv('ANDROID_APP_LINKS_SHA256_CERT_FINGERPRINTS', '');
+      const unset = await app.inject({ method: 'GET', url: '/.well-known/assetlinks.json' });
+      expect(unset.statusCode).toBe(404);
+      expect(unset.json()).toEqual([]);
+
+      const fp =
+        'AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99';
+      vi.stubEnv('ANDROID_APP_LINKS_SHA256_CERT_FINGERPRINTS', ` ${fp.toLowerCase()} , invalid `);
+      const configured = await app.inject({ method: 'GET', url: '/.well-known/assetlinks.json' });
+      expect(configured.statusCode).toBe(200);
+      expect(configured.json()).toEqual([
+        {
+          relation: ['delegate_permission/common.handle_all_urls'],
+          target: {
+            namespace: 'android_app',
+            package_name: 'com.mijing.app',
+            sha256_cert_fingerprints: [fp],
+          },
+        },
+      ]);
+    } finally {
+      await app.close();
+    }
+  });
 });
 
 describe('GET /api/payment/bridge/status', () => {
