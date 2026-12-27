@@ -213,18 +213,19 @@ function buildWechatRedirectUrl(
   returnSurface: BridgeReturnSurface | undefined,
   deps: Pick<UnwrapDeps, 'notifyUrl' | 'returnUrl' | 'webReturnUrl' | 'androidReturnUrl'>
 ): string | null {
-  // Android 独立 App 内置 WebView 拉起微信 H5 时，不强拼 redirect_url：
-  // 微信付完点「完成」会直接退回拉起它的秘境 App（由 AndroidPaymentPlugin.handleOnResume 自动关窗并刷新订单），
-  // 避免微信额外拉起系统浏览器访问回跳页。
-  if (returnSurface === 'android') return null;
+  // Android 端必须携带自有域名的 /api/payment/return/android 作为 redirect_url：
+  // 微信 H5 若省略 redirect_url，会把 Referer（payment.kyren.io）作为默认回跳地址并用外部浏览器打开；
+  // 显式指向自有域名后，支持 App Links 的设备会直接拉回秘境 App，其余机型也会进入自有回跳页一键拉回。
   const rawBase =
     returnSurface === 'web'
       ? deps.webReturnUrl
-      : deps.returnUrl || deriveReturnUrlFromNotify(deps.notifyUrl);
+      : returnSurface === 'android'
+        ? deps.androidReturnUrl || deriveAndroidReturnUrlFromNotify(deps.notifyUrl)
+        : deps.returnUrl || deriveReturnUrlFromNotify(deps.notifyUrl);
   const parsed = httpsPaymentUrl(rawBase);
   if (!parsed) return null;
   parsed.searchParams.set('order_id', orderId);
-  if (returnSurface !== 'web') {
+  if (returnSurface !== 'web' && returnSurface !== 'android') {
     parsed.searchParams.set('external', '1');
   }
   return parsed.toString();
@@ -239,4 +240,9 @@ function appendWechatRedirectUrl(checkmwebUrl: string, redirectUrl: string): str
 function deriveReturnUrlFromNotify(notifyUrl: string): string {
   const parsed = httpsPaymentUrl(notifyUrl);
   return parsed ? `${parsed.origin}/api/payment/return` : '';
+}
+
+function deriveAndroidReturnUrlFromNotify(notifyUrl: string): string {
+  const base = deriveReturnUrlFromNotify(notifyUrl);
+  return base ? `${base}/android` : '';
 }
