@@ -21,6 +21,8 @@ export function PendingView({
   order,
   remaining,
   canReopenPayment,
+  retrying = false,
+  retryError = null,
   onReopenPayment,
   onBack,
   arrivalHint,
@@ -29,6 +31,8 @@ export function PendingView({
   order: PaymentOrder;
   remaining: number;
   canReopenPayment: boolean;
+  retrying?: boolean;
+  retryError?: string | null;
   onReopenPayment: () => void;
   onBack: () => void;
   arrivalHint: string;
@@ -73,12 +77,19 @@ export function PendingView({
         </div>
       </div>
 
+      {retryError ? (
+        <div className="w-full rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-center text-xs text-destructive">
+          {retryError}
+        </div>
+      ) : null}
+
       {canReopenPayment ? (
         <Button
+          disabled={retrying}
           onClick={onReopenPayment}
-          className="h-12 w-full rounded-xl bg-primary font-bold text-primary-foreground shadow-lg shadow-[0_10px_30px_hsl(var(--glow)/0.4)] hover:opacity-90 border-0"
+          className="h-12 w-full rounded-xl bg-primary font-bold text-primary-foreground shadow-lg shadow-[0_10px_30px_hsl(var(--glow)/0.4)] hover:opacity-90 border-0 disabled:opacity-60"
         >
-          重新打开支付页
+          {retrying ? '正在获取新支付页…' : '继续支付'}
         </Button>
       ) : null}
 

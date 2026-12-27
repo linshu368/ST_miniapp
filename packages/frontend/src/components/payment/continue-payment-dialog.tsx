@@ -31,23 +31,39 @@ export function ContinuePaymentDialog({ prompt }: { prompt: ContinuePaymentPromp
         </DialogTitle>
         <DialogDescription className="mt-2.5 text-[13px] leading-[1.65] text-muted-foreground dark:text-[#a89e9d]">
           {order
-            ? `${paymentTypeLabel(order.payment_type)} ¥${formatYuanShort(order.amount_cents)}，可以直接接着付，不用重新下单。`
+            ? `${paymentTypeLabel(order.payment_type)} ¥${formatYuanShort(order.amount_cents)}，点「继续支付」会为你刷新支付链接接着付，并自动归档旧单。`
             : null}
-          如果刚才已经在支付宝/微信里付过款，请选继续支付，等待自动到账。
+          如果刚才已经在支付宝/微信里扣过款，请点「查看原订单」等待自动到账，避免重复付款。
         </DialogDescription>
+        {prompt?.retryError ? (
+          <p className="mt-3 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            {prompt.retryError}
+          </p>
+        ) : null}
         <Button
           type="button"
+          disabled={prompt?.retrying}
           onClick={() => prompt?.onContinue()}
-          className="mt-5 h-[52px] w-full rounded-[16px] text-[15px] font-semibold text-[#292119] shadow-none hover:brightness-105"
+          className="mt-5 h-[52px] w-full rounded-[16px] text-[15px] font-semibold text-[#292119] shadow-none hover:brightness-105 disabled:opacity-60"
           style={{ backgroundColor: RECHARGE_PAGE_DISPLAY.buttonColor }}
         >
-          继续支付
+          {prompt?.retrying ? '正在获取新支付页…' : '继续支付'}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={prompt?.retrying}
+          onClick={() => prompt?.onViewOrder()}
+          className="mt-2 h-11 w-full rounded-[16px] border-border text-[13px] text-foreground"
+        >
+          查看原订单（如已扣款点此）
         </Button>
         <Button
           type="button"
           variant="ghost"
+          disabled={prompt?.retrying}
           onClick={() => prompt?.onCreateNew()}
-          className="mt-2 h-11 w-full rounded-[16px] text-[13px] text-muted-foreground"
+          className="mt-1 h-10 w-full rounded-[16px] text-[13px] text-muted-foreground"
         >
           重新下单
         </Button>

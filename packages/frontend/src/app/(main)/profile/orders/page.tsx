@@ -273,6 +273,12 @@ function statusVisual(status: PaymentOrderStatus): {
         tone: 'text-destructive',
         badge: 'bg-destructive/10 text-destructive',
       };
+    case 'superseded':
+      return {
+        Icon: Clock,
+        tone: 'text-muted-foreground',
+        badge: 'bg-muted text-muted-foreground',
+      };
   }
 }
 

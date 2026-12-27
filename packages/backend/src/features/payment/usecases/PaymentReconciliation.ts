@@ -267,7 +267,10 @@ async function reconcileOrder(
   ) {
     if (await input.orders.expirePendingById(order.id)) result.closed += 1;
   }
-  if (!signal.aborted && Date.parse(order.expires_at) <= now) {
+  if (
+    !signal.aborted &&
+    (effectiveStatus === 'superseded' || Date.parse(order.expires_at) <= now)
+  ) {
     const confirmation = await input.orders.recordReconcileUnpaid({
       orderId: order.id,
       claimedAt: new Date(now).toISOString(),

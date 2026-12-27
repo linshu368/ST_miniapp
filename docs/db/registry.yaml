@@ -628,7 +628,7 @@ tables:
     nature: M
     owner: backend/src/infrastructure/repositories/MiniappPaymentOrderRepository.ts（入账只走 PaymentSettlement.settlePaidOrder）
     status: active
-    note: 4a 起只留订单与履约事实：对账调度在 payment_reconcile_jobs；结账确认只记 ops.payment_events。20261214_payment_order_creating_and_4h_reconcile.sql（本地候选，待 TEST/生产执行）新增 creating 状态与 merchant_pid 列：建单前预占单号写 creating，网关受理并写 provider_transaction_id 后推进 pending，避免网关 500/超时尝试污染 pending 口径；merchant_pid 用于按商户隔离对账与财务核数。20261218_vip_renewal_discount.sql 加订单快照 vip_renewal / vip_free_chat_days（临期续费按续费价成交、送几天畅聊；只在月卡续费单上为 true/1–31），畅聊计算经 vip_purchase_grants.order_id join 读取，履约函数不读
+    note: 4a 起只留订单与履约事实：对账调度在 payment_reconcile_jobs；结账确认只记 ops.payment_events。20261214_payment_order_creating_and_4h_reconcile.sql 新增 creating 状态与 merchant_pid 列：建单前预占单号写 creating，网关受理并写 provider_transaction_id 后推进 pending，避免网关 500/超时尝试污染 pending 口径；merchant_pid 用于按商户隔离对账与财务核数。20261218_vip_renewal_discount.sql 加订单快照 vip_renewal / vip_free_chat_days（临期续费按续费价成交、送几天畅聊；只在月卡续费单上为 true/1–31），畅聊计算经 vip_purchase_grants.order_id join 读取，履约函数不读。20261227_payment_order_retry_superseded.sql 新增 superseded 状态、superseded_by_order_id / superseded_at（续付或换渠道刷新上游单号时原子替代旧单并允许迟到付款继续入账）；20261227_payment_order_client_surface.sql（独立增量迁移）新增 client_surface（telegram / web / android 下单实际来源端，采用 ^[a-z][a-z0-9_]{1,31}$ 约束，历史行为 NULL）
 
   billing.payment_reconcile_jobs:
     nature: J
@@ -1035,7 +1035,7 @@ tables:
         app_core.email_identities,
         auth.users,
       ]
-    note: Grafana 支付运维看板 st-payment-ops：每笔订单一行，含 origin_surface / tg_id / email、gateway_create_ms、pay_latency_ms；day_cn 为建单北京日。只授 service_role 与 first_token_metrics_reader；含联系方式字段，仅运维反馈用
+    note: Grafana 支付运维看板 st-payment-ops：每笔订单一行，含注册来源端 origin_surface、下单来源端 client_surface（20261227_payment_order_client_surface.sql 追加）、tg_id / email、gateway_create_ms、pay_latency_ms 及续付替代列 superseded_by_order_id / superseded_at / is_superseded（20261227_payment_order_retry_superseded.sql 追加）；day_cn 为建单北京日。只授 service_role 与 first_token_metrics_reader；含联系方式字段，仅运维反馈用
   analytics.payment_event_latency:
     nature: D
     owner: migration:20261214_analytics_payment_ops.sql（视图）
