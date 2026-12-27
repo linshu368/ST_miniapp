@@ -189,10 +189,14 @@ export function CompletedView({
 export function TerminalView({
   order,
   onRetry,
+  onSwitchChannel,
+  switchChannelLabel,
   onBack,
 }: {
   order: PaymentOrder;
   onRetry: () => void;
+  onSwitchChannel?: () => void;
+  switchChannelLabel?: string;
   onBack: () => void;
 }) {
   const isExpired = order.status === 'expired';
@@ -221,6 +225,15 @@ export function TerminalView({
       >
         重新下单
       </Button>
+      {onSwitchChannel && switchChannelLabel ? (
+        <Button
+          variant="outline"
+          onClick={onSwitchChannel}
+          className="h-11 w-full rounded-xl border-border text-foreground hover:bg-secondary"
+        >
+          {switchChannelLabel}
+        </Button>
+      ) : null}
       <Button
         variant="outline"
         onClick={onBack}

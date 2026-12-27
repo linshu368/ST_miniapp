@@ -3,6 +3,8 @@ import type { BridgeReturnSurface } from './payment-checkout-bridge-token.js';
 
 const MAX_STORE_ENTRIES = 10_000;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{24,1024}$/;
+// 解包降级（fallback 或支付宝缺失 wapPayUrl）只短缓存 15s：既挡住瞬时并发刷新，又不把偶发超时锁死 15 分钟。
+export const DEGRADED_BRIDGE_CACHE_TTL_MS = 15_000;
 
 export type PaymentBridgePayload =
   | {
@@ -15,6 +17,7 @@ export type PaymentBridgePayload =
       fields: Record<string, string>;
       wapPayUrl?: string;
       appDeeplink?: string;
+      appIntentUrl?: string;
       returnSurface?: BridgeReturnSurface;
       expiresAt: number;
     }
@@ -54,17 +57,22 @@ export class PaymentBridgeStore {
     void promise.then((resolved) => {
       if (!this.entries.has(token)) return;
       if (resolved.status === 'ready') {
+        const degradedAlipay =
+          resolved.payload.kind === 'alipay_form' && !resolved.payload.wapPayUrl;
+        const entryExpiresAt = degradedAlipay
+          ? Math.min(resolved.payload.expiresAt, this.now() + DEGRADED_BRIDGE_CACHE_TTL_MS)
+          : resolved.payload.expiresAt;
         this.entries.set(token, {
           status: 'ready',
           payload: resolved.payload,
-          expiresAt: resolved.payload.expiresAt,
+          expiresAt: entryExpiresAt,
         });
       } else {
         this.entries.set(token, {
           status: 'fallback',
           fallbackUrl: resolved.fallbackUrl,
           reason: resolved.reason,
-          expiresAt,
+          expiresAt: Math.min(expiresAt, this.now() + DEGRADED_BRIDGE_CACHE_TTL_MS),
         });
       }
     });

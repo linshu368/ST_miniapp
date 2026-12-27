@@ -7,6 +7,25 @@
 export function renderBridgeTelemetryHelper(): string {
   return `    var pageStart = Date.now();
     var sentKeys = {};
+    var preferKeepaliveFetch = /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    function sendKeepalive(payload) {
+      try {
+        if (typeof fetch !== 'function') return false;
+        var req = fetch(data.telemetryUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+          body: payload,
+          keepalive: true
+        });
+        if (req && typeof req.catch === 'function') req.catch(function () {});
+        return true;
+      } catch (e) { return false; }
+    }
+    function sendViaBeacon(payload) {
+      try {
+        return Boolean(navigator.sendBeacon && navigator.sendBeacon(data.telemetryUrl, payload));
+      } catch (e) { return false; }
+    }
     function reportStage(stage, outcome, durationMs, launchMode, timing) {
       if (!data.telemetryUrl || !data.telemetryToken) return;
       var key = stage + ':' + outcome;
@@ -21,19 +40,14 @@ export function renderBridgeTelemetryHelper(): string {
       };
       if (timing) body.timing = timing;
       var payload = JSON.stringify(body);
-      try {
-        if (navigator.sendBeacon && navigator.sendBeacon(data.telemetryUrl, payload)) return;
-      } catch (e) {}
-      try {
-        if (typeof fetch === 'function') {
-          fetch(data.telemetryUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-            body: payload,
-            keepalive: true
-          }).catch(function () {});
-        }
-      } catch (e) {}
+      // iOS Safari 在紧跟自定义协议/外链跳转时容易丢弃 sendBeacon，优先走 keepalive fetch 保活。
+      if (preferKeepaliveFetch) {
+        if (sendKeepalive(payload)) return;
+        sendViaBeacon(payload);
+        return;
+      }
+      if (sendViaBeacon(payload)) return;
+      sendKeepalive(payload);
     }`;
 }
 
@@ -126,6 +140,76 @@ function renderAlipayCopyHelper(): string {
     }`;
 }
 
+function renderAlipayMobileScript(): string {
+  return `      var isAndroid = /Android/i.test(ua);
+      var androidDirectUrl = data.returnSurface === 'android' ? (data.appIntentUrl || data.appDeeplink) : null;
+      var autoFallbackTried = false;
+      function openAppDirect() {
+        var target = androidDirectUrl || data.appDeeplink;
+        if (!target) { openOfficialWap(); return; }
+        launchMode = 'deeplink';
+        window.location.href = target;
+      }
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'hidden') markCashierLeft();
+      });
+      window.addEventListener('pagehide', markCashierLeft);
+      if (btn) {
+        btn.addEventListener('click', function () {
+          // Android 外部浏览器若已发起过慢 WAP，再点主按钮优先直唤支付宝 App，避免打断半途跳转后重跑慢 H5。
+          if (isAndroid && (androidDirectUrl || (data.appDeeplink && !autoFallbackTried))) {
+            reportStage('bridge_to_cashier', 'manual_tap', Date.now() - pageStart, 'deeplink');
+            openAppDirect();
+            return;
+          }
+          reportStage('bridge_to_cashier', 'manual_tap', Date.now() - pageStart, launchMode);
+          openOfficialWap();
+        });
+      }
+      if (appBtn) {
+        appBtn.addEventListener('click', function () {
+          launchMode = 'deeplink';
+          reportStage('bridge_to_cashier', 'manual_tap', Date.now() - pageStart, 'deeplink');
+        });
+      }
+      if (isAndroid && androidDirectUrl) {
+        if (hint) hint.textContent = '正在直唤支付宝 App，如未自动弹出请点击下方按钮。';
+        openAppDirect();
+      } else {
+        if (hint) {
+          hint.textContent = data.wapPayUrl
+            ? '正在前往支付宝官方收银台，如未自动跳转请点击下方按钮。'
+            : '正在通过支付宝网关跳转，如超过 3 秒无响应请点击下方按钮重试。';
+        }
+        openOfficialWap();
+      }
+      setTimeout(function () {
+        if (leftPage || document.hidden || !appBtn || appBtn.hidden) return;
+        appBtn.classList.add('ready');
+        if (hint) hint.textContent = '如未自动弹出支付宝，请点击蓝色按钮「直接唤起支付宝 App」付款。';
+      }, isAndroid ? 1200 : 1800);
+      // Android 外部浏览器若官方 WAP 超过 2.2s 仍卡在本页，自动切 alipays:// 直唤救回，减少 3s 卡顿弃单。
+      if (isAndroid && !androidDirectUrl && data.wapPayUrl && data.appDeeplink) {
+        setTimeout(function () {
+          if (leftPage || document.hidden || autoFallbackTried) return;
+          autoFallbackTried = true;
+          openAppDirect();
+        }, 2200);
+      }
+      if (!data.wapPayUrl) {
+        setTimeout(function () {
+          if (document.hidden || !btn || btn.hidden) return;
+          btn.classList.add('ready');
+          if (hint) hint.textContent = '跳转较慢，请点击上方按钮重试打开支付宝。';
+        }, 2500);
+      }
+      setTimeout(function () {
+        if (!leftPage && !document.hidden) {
+          reportStage('bridge_to_cashier', 'stalled', Date.now() - pageStart, launchMode);
+        }
+      }, 3000);`;
+}
+
 export function renderAlipayLaunchScript(): string {
   return `(function () {
     var raw = document.getElementById('pay-data');
@@ -174,47 +258,7 @@ ${renderAlipayCopyHelper()}
     }
 
     if (isMobile) {
-      document.addEventListener('visibilitychange', function () {
-        if (document.visibilityState === 'hidden') markCashierLeft();
-      });
-      window.addEventListener('pagehide', markCashierLeft);
-      if (btn) {
-        btn.addEventListener('click', function () {
-          reportStage('bridge_to_cashier', 'manual_tap', Date.now() - pageStart, launchMode);
-          openOfficialWap();
-        });
-      }
-      if (appBtn) {
-        appBtn.addEventListener('click', function () {
-          launchMode = 'deeplink';
-          reportStage('bridge_to_cashier', 'manual_tap', Date.now() - pageStart, 'deeplink');
-        });
-      }
-      if (hint) {
-        hint.textContent = data.wapPayUrl
-          ? '正在前往支付宝官方收银台，如未自动跳转请点击下方按钮。'
-          : '正在通过支付宝网关跳转，如超过 3 秒无响应请点击下方按钮重试。';
-      }
-      openOfficialWap();
-      // 若浏览器拦截了自动跳或用户切回仍停留在桥接页，提权原生 App 直唤按钮减少犹豫与重试耗时。
-      setTimeout(function () {
-        if (document.hidden || !appBtn || appBtn.hidden) return;
-        appBtn.classList.add('ready');
-        if (hint) hint.textContent = '如未自动弹出支付宝，请点击蓝色按钮「直接唤起支付宝 App」付款。';
-      }, 1800);
-      // 仅在降级为表单提交（无 app-btn）且 2.5s 后仍停留在前台时高亮重试按钮，不打断正常拉起。
-      if (!data.wapPayUrl) {
-        setTimeout(function () {
-          if (document.hidden || !btn || btn.hidden) return;
-          btn.classList.add('ready');
-          if (hint) hint.textContent = '跳转较慢，请点击上方按钮重试打开支付宝。';
-        }, 2500);
-      }
-      setTimeout(function () {
-        if (!leftPage && !document.hidden) {
-          reportStage('bridge_to_cashier', 'stalled', Date.now() - pageStart, launchMode);
-        }
-      }, 3000);
+${renderAlipayMobileScript()}
       return;
     }
 
@@ -315,162 +359,16 @@ ${renderBridgeLoadReport("'wechat_deeplink'")}
       });
     }
     if (data.deeplink) window.location.href = data.deeplink;
+    // 部分 Android 浏览器会拦截无手势自动 scheme 跳转；1.2s 仍在前台时立刻高亮手动直唤按钮。
+    setTimeout(function () {
+      if (leftPage || document.hidden || !openBtn) return;
+      openBtn.classList.add('ready');
+      if (hint) hint.textContent = '如未自动弹出微信，请点击上方按钮「立即打开微信支付」继续付款。';
+    }, 1200);
     setTimeout(function () {
       if (!leftPage && !document.hidden) {
         reportStage('bridge_to_cashier', 'stalled', Date.now() - pageStart, 'wechat_deeplink');
       }
     }, 3000);
-  })();`;
-}
-
-function renderReturnPaidHelpers(): string {
-  return `    var returnMode = data.returnSurface === 'android' ? 'return_android' : data.returnSurface === 'web' ? 'return_web' : 'return_tg';
-    var paidAt = 0;
-    function reportReturnLaunch(outcome) {
-      reportStage('return_launch', outcome, paidAt ? Date.now() - paidAt : 0, returnMode);
-    }
-    // 自动跳回后 3 秒内页面被切走算成功，仍停在前台记 stalled；两者可先后出现（慢成功）。
-    function trackAutoReturn() {
-      document.addEventListener('visibilitychange', function () {
-        if (document.visibilityState === 'hidden') reportReturnLaunch('succeeded');
-      });
-      window.addEventListener('pagehide', function () { reportReturnLaunch('succeeded'); });
-      setTimeout(function () { if (!document.hidden) reportReturnLaunch('stalled'); }, 3000);
-    }
-    function showPaidForManualTap() {
-      if (titleEl) titleEl.textContent = '支付成功，已到账';
-      if (hintEl) hintEl.textContent = '星尘/会员已确认到账！请点击下方蓝色按钮返回 Telegram。';
-      ['open-btn', 'app-btn', 'copy-btn'].forEach(function (id) {
-        var el = document.getElementById(id);
-        if (el) el.hidden = true;
-      });
-      if (returnBtn) {
-        returnBtn.textContent = '点击返回 Telegram';
-        returnBtn.classList.add('ready');
-        returnBtn.addEventListener('click', function () { reportReturnLaunch('manual_tap'); });
-      }
-      setStatus('如使用第三方 Telegram 客户端，可直接手动切换回 Telegram 查看。');
-    }
-    function handlePaid() {
-      redirected = true;
-      paidAt = Date.now();
-      stopPoll();
-      // iOS Safari 通过 JS location.replace 跳 https://t.me 不会触发 Universal Link，交由用户手势点击。
-      if (isIOS && data.returnSurface === 'telegram') { showPaidForManualTap(); return; }
-      trackAutoReturn();
-      setStatus('支付成功，正在返回…');
-      if (data.returnSurface === 'android') {
-        if (titleEl) titleEl.textContent = '支付成功，已到账';
-        if (hintEl) hintEl.textContent = '星尘/会员已确认到账！正在返回秘境 App，如未自动跳转请点击下方按钮。';
-        if (returnBtn) { returnBtn.textContent = '返回秘境 App'; returnBtn.classList.add('ready'); }
-        window.location.replace(data.returnUrl);
-        if (isPureChrome && data.androidIntentUrl) {
-          setTimeout(function () { if (!document.hidden) window.location.replace(data.androidIntentUrl); }, 900);
-        }
-        return;
-      }
-      window.location.replace(data.returnUrl);
-    }`;
-}
-
-export function renderReturnWatcherScript(): string {
-  return `(function () {
-    var raw = document.getElementById('pay-data');
-    if (!raw) return;
-    var data = JSON.parse(raw.textContent || '{}');
-    if (!data.statusUrl || !data.returnUrl) return;
-    var ua = navigator.userAgent || '';
-    var isMobile = /Mobile|iPhone|iPod|Android|Windows Phone|BlackBerry/i.test(ua);
-    var isIOS = /iPhone|iPad|iPod/i.test(ua);
-    var isPureChrome = /Android/i.test(ua) && /Chrome\\//i.test(ua) && !/MiuiBrowser|XiaoMi|HuaweiBrowser|HeyTapBrowser|VivoBrowser|MQQBrowser|QQBrowser|UCBrowser|Quark|BaiduBoxApp|baidubrowser|SamsungBrowser|EdgA|OPR|MicroMessenger|AlipayClient|AliApp\\(AP/i.test(ua);
-    var titleEl = document.getElementById('title');
-    var hintEl = document.getElementById('hint');
-    var statusEl = document.getElementById('status');
-    var returnBtn = document.getElementById('return-btn');
-    if (returnBtn && data.returnSurface === 'android' && isPureChrome && data.androidIntentUrl) {
-      returnBtn.addEventListener('click', function () { returnBtn.setAttribute('href', data.androidIntentUrl); });
-    }
-    var launchedAt = Date.now();
-    var hiddenAt = 0;
-    var wasHidden = false;
-    var polling = false;
-    var inFlight = false;
-    var needsImmediate = false;
-    var redirected = false;
-    var timer = null;
-    var remaining = 0;
-    var fastChecks = 0;
-${renderBridgeTelemetryHelper()}
-
-    function nextDelay(fallbackMs) {
-      if (fastChecks > 0) { fastChecks -= 1; return 1000; }
-      return fallbackMs;
-    }
-    function setStatus(text) { if (statusEl) statusEl.textContent = text; }
-    function highlightReturn() { if (returnBtn) returnBtn.classList.add('ready'); }
-    function stopPoll() { polling = false; needsImmediate = false; if (timer) { clearTimeout(timer); timer = null; } }
-    function scheduleNext(delayMs) {
-      if (redirected || !polling || remaining <= 0) { stopPoll(); return; }
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(function () { timer = null; runPoll(); }, delayMs);
-    }
-${renderReturnPaidHelpers()}
-    function runPoll() {
-      if (redirected || remaining <= 0) { stopPoll(); return; }
-      if (document.visibilityState === 'hidden') { scheduleNext(2000); return; }
-      if (inFlight) { needsImmediate = true; return; }
-      inFlight = true;
-      remaining -= 1;
-      fetch(data.statusUrl, { cache: 'no-store' })
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (body) {
-          inFlight = false;
-          var st = body && body.success && body.data ? body.data : null;
-          if (st && st.paid) { handlePaid(); return; }
-          if (st && (st.status === 'expired' || st.status === 'failed')) {
-            stopPoll();
-            setStatus('订单已关闭，可点击上方按钮返回查看。');
-            return;
-          }
-          if (needsImmediate) { needsImmediate = false; runPoll(); return; }
-          scheduleNext(nextDelay(isMobile ? 2000 : 3000));
-        })
-        .catch(function () {
-          inFlight = false;
-          if (needsImmediate) { needsImmediate = false; runPoll(); return; }
-          scheduleNext(nextDelay(isMobile ? 2000 : 3000));
-        });
-    }
-    function resumePolling(maxTries, burstCount, announce) {
-      if (redirected || document.visibilityState === 'hidden') return;
-      polling = true;
-      remaining = Math.max(remaining, maxTries);
-      if (burstCount > fastChecks) fastChecks = burstCount;
-      if (announce) { highlightReturn(); setStatus('正在确认支付结果，确认到账后将自动提示或跳转…'); }
-      if (timer) { clearTimeout(timer); timer = null; }
-      runPoll();
-    }
-
-    if (isMobile) {
-      document.addEventListener('visibilitychange', function () {
-        if (document.visibilityState === 'hidden') { wasHidden = true; if (!hiddenAt) hiddenAt = Date.now(); return; }
-        if (wasHidden) {
-          reportStage('bridge_resume', 'succeeded', hiddenAt ? Date.now() - hiddenAt : 0, data.wapPayUrl ? 'wap' : data.deeplink ? 'wechat_deeplink' : 'form_submit');
-          resumePolling(22, 6, true);
-        }
-      });
-      window.addEventListener('pageshow', function (event) {
-        if (event && event.persisted) resumePolling(22, 6, true);
-      });
-      window.addEventListener('focus', function () {
-        if (wasHidden || Date.now() - launchedAt >= 1500) resumePolling(22, 6, true);
-      });
-      // 兜底：若 Safari 返回时重建页面未触发 visibilitychange，3.5s 后启动低频查单；切回时会立即打断并提速。
-      setTimeout(function () { if (!polling) resumePolling(20, 0, false); }, 3500);
-    } else if (data.watchOnDesktop) {
-      polling = true;
-      remaining = 100;
-      timer = setTimeout(function () { timer = null; runPoll(); }, 3000);
-    }
   })();`;
 }

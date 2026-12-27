@@ -1,4 +1,9 @@
-import type { PaymentOrderStatus, PaymentPlan, PaymentType } from '@miniapp/shared';
+import type {
+  PaymentChannelsConfig,
+  PaymentOrderStatus,
+  PaymentPlan,
+  PaymentType,
+} from '@miniapp/shared';
 
 /** 分转元，保留 2 位小数（示例：600 → "6.00"） */
 export function formatYuan(cents: number): string {
@@ -21,8 +26,38 @@ export function paymentTypeLabel(type: PaymentType): string {
 }
 
 /**
- * 收银台默认露出的支付方式。微信通道不稳定，不鼓励使用：支付宝可用时收进「更多支付方式」，
- * 给没有支付宝的用户留入口。支付宝关闭，或运营把默认渠道设为微信时，微信直接露出。
+ * 按运营配置的默认渠道排序已启用支付方式：默认渠道排第一，确保「微信优先」时微信出现在首位。
+ */
+export function orderedPaymentTypes(channels: PaymentChannelsConfig | undefined): PaymentType[] {
+  if (!channels) return [];
+  const order: readonly PaymentType[] =
+    channels.default_payment_type === 'wxpay' ? ['wxpay', 'alipay'] : ['alipay', 'wxpay'];
+  return order.filter((type) =>
+    type === 'alipay' ? channels.alipay_enabled : channels.wxpay_enabled
+  );
+}
+
+/**
+ * 派生收银台当前选中的支付方式：
+ * - 配置未到达前保留外部传入偏好或兜底默认；
+ * - 配置到达后，仅在用户主动点选/URL 偏好且该渠道仍启用时保留手选，否则始终跟随运营配置的默认渠道。
+ */
+export function resolveEffectivePaymentType(input: {
+  selectedType: PaymentType | null;
+  paymentTypes: PaymentType[];
+  defaultPaymentType: PaymentType;
+  loaded: boolean;
+}): PaymentType {
+  if (!input.loaded) return input.selectedType ?? input.defaultPaymentType;
+  if (input.selectedType && input.paymentTypes.includes(input.selectedType)) {
+    return input.selectedType;
+  }
+  return input.paymentTypes[0] ?? input.defaultPaymentType;
+}
+
+/**
+ * 收银台默认露出的支付方式。
+ * 支付宝优先时把微信收进「更多支付方式」；支付宝关闭或运营把默认渠道设为微信时，全部可用渠道直接露出（默认渠道排首位）。
  */
 export function collapsedPaymentTypes(
   enabled: PaymentType[],
@@ -65,6 +100,21 @@ export function savingsCents(
 /** 显示总到账数（主积分 + 赠送） */
 export function totalCredits(plan: Pick<PaymentPlan, 'credits_amount' | 'bonus_credits'>): number {
   return plan.credits_amount + plan.bonus_credits;
+}
+
+/** 下单失败时筛选可安全直接展示给用户的服务端文案（渠道禁用/表面未开放/首充失效）。 */
+export function resolveCheckoutCreateError(
+  error: { code?: string; message?: string } | null | undefined,
+  allowFirstRechargeCode = false
+): { message: string; resetFirstRecharge: boolean } {
+  const code = error?.code;
+  if (allowFirstRechargeCode && code === 'FIRST_RECHARGE_INELIGIBLE' && error?.message) {
+    return { message: error.message, resetFirstRecharge: true };
+  }
+  if ((code === 'PAYMENT_CHANNEL_DISABLED' || code === 'PAYMENT_DISABLED') && error?.message) {
+    return { message: error.message, resetFirstRecharge: false };
+  }
+  return { message: '订单没创建成功，再试一次吧。', resetFirstRecharge: false };
 }
 
 /** 仅允许站内回跳地址，避免 returnTo 查询参数形成开放重定向。 */

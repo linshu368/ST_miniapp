@@ -2,6 +2,7 @@ import type { PaymentType } from '@miniapp/shared';
 import { httpsPaymentUrl } from './epay-protocol.js';
 import {
   WECHAT_CHECKMWEB_HOST,
+  buildAlipayAndroidIntentUrl,
   buildAlipayAppDeeplink,
   parseAlipayBridgeHtml,
   parseWechatCheckmwebUrl,
@@ -11,10 +12,11 @@ import { fetchBoundedHtml, resolveAlipayWapRedirect } from './payment-checkout-b
 import type { BridgeReturnSurface } from './payment-checkout-bridge-token.js';
 import type { PaymentBridgePayload } from './payment-checkout-bridge-store.js';
 
-// 跨境解包链路（Railway -> Kyren / Alipay Global）实测偶发 >2.2s，放宽窗口避免静默降级丢弃 wapPayUrl / appDeeplink。
-const UPSTREAM_TIMEOUT_MS = 5_000;
-const ALIPAY_REDIRECT_TIMEOUT_MS = 4_500;
-const WECHAT_STEP_TIMEOUT_MS = 2_800;
+// 跨境解包链路（Railway -> Kyren / Alipay Global / WeChat checkmweb）实测偶发 4.5s~6.5s 尾延迟；
+// Android 切外部浏览器通常需 4~6s，放宽异步解包窗口可与切端耗时重叠，减少 wap_timeout 降级丢弃 appDeeplink。
+const UPSTREAM_TIMEOUT_MS = 6_000;
+const ALIPAY_REDIRECT_TIMEOUT_MS = 8_000;
+const WECHAT_STEP_TIMEOUT_MS = 4_000;
 export const ALIPAY_BRIDGE_TTL_MS = 15 * 60 * 1_000;
 export const WECHAT_BRIDGE_TTL_MS = 10 * 60 * 1_000;
 
@@ -93,6 +95,7 @@ async function unwrapAlipay(
       : null;
   const wapPayUrl = redirect?.ok ? redirect.url : undefined;
   const appDeeplink = wapPayUrl ? buildAlipayAppDeeplink(wapPayUrl) : undefined;
+  const appIntentUrl = wapPayUrl ? buildAlipayAndroidIntentUrl(wapPayUrl) : undefined;
   const wapRedirectReason = redirect
     ? redirect.ok
       ? undefined
@@ -116,7 +119,7 @@ async function unwrapAlipay(
       method: parsed.method,
       charset: parsed.charset,
       fields: parsed.fields,
-      ...(wapPayUrl ? { wapPayUrl, appDeeplink } : {}),
+      ...(wapPayUrl ? { wapPayUrl, appDeeplink, ...(appIntentUrl ? { appIntentUrl } : {}) } : {}),
       ...(input.returnSurface ? { returnSurface: input.returnSurface } : {}),
       expiresAt: deps.now() + ALIPAY_BRIDGE_TTL_MS,
     },

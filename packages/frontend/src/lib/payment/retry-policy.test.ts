@@ -4,6 +4,7 @@ import type { PaymentOrder } from '@miniapp/shared';
 import {
   countRecentUnpaidOrders,
   findReusablePendingOrder,
+  hasRecentCompletedOrder,
   otherPaymentType,
   shouldSuggestSupport,
 } from './retry-policy';
@@ -113,5 +114,15 @@ describe('otherPaymentType', () => {
   it('swaps channels', () => {
     expect(otherPaymentType('alipay')).toBe('wxpay');
     expect(otherPaymentType('wxpay')).toBe('alipay');
+  });
+});
+
+describe('hasRecentCompletedOrder', () => {
+  it('returns true only when recent orders include a completed order', () => {
+    expect(hasRecentCompletedOrder(undefined)).toBe(false);
+    expect(hasRecentCompletedOrder([order({ status: 'expired' })])).toBe(false);
+    expect(
+      hasRecentCompletedOrder([order({ status: 'expired' }), order({ status: 'completed' })])
+    ).toBe(true);
   });
 });

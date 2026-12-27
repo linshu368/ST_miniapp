@@ -10,8 +10,13 @@ import { RECHARGE_PAGE_DISPLAY, type PaymentOrder } from '@miniapp/shared';
 
 import { Button } from '@/components/ui/button';
 import { CompletedView, PendingView, TerminalView } from '@/components/payment/order-status-views';
-import { PaymentReturnGuidance } from '@/components/payment/payment-return-guidance';
-import { paymentKeys, usePaymentOrderQuery } from '@/lib/api/payment';
+import {
+  PaymentReturnGuidance,
+  switchChannelPath,
+} from '@/components/payment/payment-return-guidance';
+import { paymentKeys, usePaymentOrderQuery, usePaymentPlansQuery } from '@/lib/api/payment';
+import { otherPaymentType } from '@/lib/payment/retry-policy';
+import { paymentTypeLabel } from '@/lib/utils/payment';
 import {
   adoptPayUrlQueryIntoStorage,
   clearPaymentOpenIfTerminal,
@@ -39,6 +44,7 @@ export default function PaymentPendingPage() {
   const paymentStarted = search?.get('payment_started') === '1';
   const returnToFromQuery = safePaymentReturnTo(search?.get('returnTo') ?? null);
   const { data, isLoading, isError } = usePaymentOrderQuery(orderId);
+  const channels = usePaymentPlansQuery().data?.payment_channels;
   const order = data?.order;
   const { storedReturnTo, canReopenPayment, setCanReopenPayment, paymentStartedAt } =
     useStoredPaymentOpen({
@@ -105,18 +111,7 @@ export default function PaymentPendingPage() {
 
   return (
     <Screen>
-      <div className="flex items-center px-5 pt-4">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={goBack}
-          className="-ml-2 rounded-full text-muted-foreground hover:text-foreground"
-          aria-label="返回"
-        >
-          <ChevronLeft className="h-5 w-5" aria-hidden />
-        </Button>
-      </div>
-
+      <OrderHeader onBack={goBack} />
       <div className="flex flex-1 flex-col px-5 pb-10 pt-4">
         {order.status === 'pending' ? (
           <PendingView
@@ -142,12 +137,44 @@ export default function PaymentPendingPage() {
             onOrders={() => router.push('/profile/orders')}
           />
         ) : (
-          // 重新下单就是回到星尘商店，走 goBack 的分流逻辑，别再往栈里加一格。
-          <TerminalView order={order} onRetry={goBack} onBack={goBack} />
+          // 重新下单就是回到星尘商店，走 goBack 的分流逻辑；若另一支付渠道可用，提供快捷换渠道直达。
+          <TerminalView
+            order={order}
+            onRetry={goBack}
+            {...buildTerminalSwitchProps(order, channels, returnTo, router)}
+            onBack={goBack}
+          />
         )}
       </div>
     </Screen>
   );
+}
+
+function buildTerminalSwitchProps(
+  order: PaymentOrder,
+  channels: { alipay_enabled: boolean; wxpay_enabled: boolean } | undefined,
+  returnTo: string | null,
+  router: ReturnType<typeof useRouter>
+) {
+  const other = otherPaymentType(order.payment_type);
+  const enabled = channels
+    ? other === 'alipay'
+      ? channels.alipay_enabled
+      : channels.wxpay_enabled
+    : false;
+  if (!enabled) return {};
+  return {
+    switchChannelLabel: `改用${paymentTypeLabel(other)}支付`,
+    onSwitchChannel: () => {
+      recordPaymentGuidance({
+        action: 'switch_channel',
+        trigger: 'terminal',
+        paymentType: other,
+        productType: order.product_type ?? 'credits',
+      });
+      router.replace(switchChannelPath(order, other, returnTo));
+    },
+  };
 }
 
 function reopenPaymentFromOrderPage(
@@ -245,6 +272,22 @@ function usePaymentCompletedEffects(input: {
     // 订单确认到账后主动收起可能仍停留在前台的 Chrome Custom Tabs，与 Web 端一样留在订单成功页展示到账结果。
     void closeCapacitorPaymentBrowser();
   }, [order?.status]);
+}
+
+function OrderHeader({ onBack }: { onBack: () => void }) {
+  return (
+    <div className="flex items-center px-5 pt-4">
+      <Button
+        variant="ghost"
+        size="icon"
+        onClick={onBack}
+        className="-ml-2 rounded-full text-muted-foreground hover:text-foreground"
+        aria-label="返回"
+      >
+        <ChevronLeft className="h-5 w-5" aria-hidden />
+      </Button>
+    </div>
+  );
 }
 
 function Screen({ children }: { children: React.ReactNode }) {
