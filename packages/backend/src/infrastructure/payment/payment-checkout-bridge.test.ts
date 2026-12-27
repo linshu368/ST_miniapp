@@ -218,7 +218,7 @@ describe('PaymentCheckoutBridge', () => {
     expect(html).toContain('[hidden]{display:none !important}');
   });
 
-  it('skips WeChat redirect_url override for Android native app so WeChat returns directly to the app', async () => {
+  it('sets Android App Links return URL as WeChat redirect_url so WeChat never falls back to upstream Referer', async () => {
     const fetchUpstream = vi.fn<typeof fetch>().mockResolvedValue(htmlResponse(WECHAT_SAMPLE_HTML));
     const fetchWechat = vi
       .fn<typeof fetch>()
@@ -245,7 +245,10 @@ describe('PaymentCheckoutBridge', () => {
     expect(result.bridged).toBe(true);
     expect(fetchWechat).toHaveBeenCalledTimes(1);
     const [firstUrl] = fetchWechat.mock.calls[0]!;
-    expect(String(firstUrl)).not.toContain('redirect_url=');
+    expect(decodeURIComponent(String(firstUrl))).toContain(
+      `redirect_url=https://api.example.com/api/payment/return/android?order_id=EP${'a'.repeat(30)}`
+    );
+    expect(decodeURIComponent(String(firstUrl))).not.toContain('external=1');
   });
 
   it('falls back safely when WeChat checkmweb returns no deeplink or host is not allowed', async () => {
