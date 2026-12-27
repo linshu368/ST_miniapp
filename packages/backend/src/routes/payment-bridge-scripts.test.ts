@@ -1,10 +1,7 @@
 import vm from 'node:vm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  renderAlipayLaunchScript,
-  renderReturnWatcherScript,
-  renderWechatLaunchScript,
-} from './payment-bridge-scripts.js';
+import { renderReturnWatcherScript } from './payment-bridge-return-script.js';
+import { renderAlipayLaunchScript, renderWechatLaunchScript } from './payment-bridge-scripts.js';
 
 interface MockElement {
   id: string;
@@ -168,6 +165,66 @@ describe('payment-bridge inline scripts', () => {
     vi.advanceTimersByTime(1800);
     expect(env.elements['app-btn']!.classList.contains('ready')).toBe(true);
     expect(env.elements.hint!.textContent).toContain('直接唤起支付宝 App');
+    // iOS Safari 绝不自动强切 alipays://，避免弹窗报错或离开拦截页。
+    vi.advanceTimersByTime(1000);
+    expect(env.location.href).toBe('https://openapi.alipay.com/gateway.do?a=1');
+  });
+
+  it('Android external browser Alipay promotes app-btn at 1.2s and auto-rescues with alipays:// at 2.2s', () => {
+    const token = 't1_' + 'D'.repeat(40);
+    const env = createDomEnv({
+      ua: 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36',
+      payData: {
+        wapPayUrl: 'https://openapi.alipay.com/gateway.do?a=1',
+        appDeeplink: 'alipays://platformapi/startapp?appId=20000067&url=x',
+        returnSurface: 'telegram',
+        telemetryUrl: '/api/payment/telemetry',
+        telemetryToken: token,
+      },
+    });
+    vm.runInContext(renderAlipayLaunchScript(), env.context);
+    expect(env.location.href).toBe('https://openapi.alipay.com/gateway.do?a=1');
+
+    vi.advanceTimersByTime(1200);
+    expect(env.elements['app-btn']!.classList.contains('ready')).toBe(true);
+    expect(env.location.href).toBe('https://openapi.alipay.com/gateway.do?a=1');
+
+    vi.advanceTimersByTime(1000);
+    expect(env.location.href).toBe('alipays://platformapi/startapp?appId=20000067&url=x');
+  });
+
+  it('Android native app WebView launches Alipay via appIntentUrl directly', () => {
+    const intentUrl =
+      'intent://platformapi/startapp?appId=20000067&url=x#Intent;scheme=alipays;package=com.eg.android.AlipayGphone;S.browser_fallback_url=https%3A%2F%2Fopenapi.alipay.com%2Fgateway.do;end';
+    const env = createDomEnv({
+      ua: 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36',
+      payData: {
+        wapPayUrl: 'https://openapi.alipay.com/gateway.do?a=1',
+        appDeeplink: 'alipays://platformapi/startapp?appId=20000067&url=x',
+        appIntentUrl: intentUrl,
+        returnSurface: 'android',
+      },
+    });
+    vm.runInContext(renderAlipayLaunchScript(), env.context);
+    expect(env.location.href).toBe(intentUrl);
+    expect(env.elements.hint!.textContent).toContain('直唤支付宝 App');
+  });
+
+  it('Android WeChat script highlights open-btn at 1.2s when browser blocks auto scheme launch', () => {
+    const env = createDomEnv({
+      ua: 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36',
+      payData: {
+        deeplink: 'weixin://wap/pay?prepayid=wx123',
+        returnSurface: 'telegram',
+      },
+    });
+    vm.runInContext(renderWechatLaunchScript(), env.context);
+    expect(env.location.href).toBe('weixin://wap/pay?prepayid=wx123');
+    expect(env.elements['open-btn']!.classList.contains('ready')).toBe(false);
+
+    vi.advanceTimersByTime(1200);
+    expect(env.elements['open-btn']!.classList.contains('ready')).toBe(true);
+    expect(env.elements.hint!.textContent).toContain('立即打开微信支付');
   });
 
   it('Alipay script does not mutate hint when user already switched out to Alipay app', () => {

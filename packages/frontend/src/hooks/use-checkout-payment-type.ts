@@ -1,7 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { PaymentChannelsConfig, PaymentType } from '@miniapp/shared';
 
-import { collapsedPaymentTypes } from '@/lib/utils/payment';
+import {
+  collapsedPaymentTypes,
+  orderedPaymentTypes,
+  resolveEffectivePaymentType,
+} from '@/lib/utils/payment';
 
 /** 解析 `?payment_type=`；订单页"换个支付方式"跳回商品页时带上，其他值一律忽略。 */
 export function parsePreferredPaymentType(value: string | null | undefined): PaymentType | null {
@@ -10,39 +14,39 @@ export function parsePreferredPaymentType(value: string | null | undefined): Pay
 
 /**
  * 充值页与 VIP 页共用的支付方式选择状态。展开不持久化，每次进页面重新收起；
- * 带了偏好渠道时直接展开，否则折叠视图可能把被选中的微信藏起来。
+ * 带了偏好渠道时直接展开，否则折叠视图可能把被选中的渠道藏起来。
+ * 未手动切换前完全派生自运营配置的 default_payment_type，避免首帧占位值盖过微信优先配置。
  */
 export function useCheckoutPaymentType(
   channels: PaymentChannelsConfig | undefined,
   preferred: PaymentType | null = null
 ) {
-  const [paymentType, setPaymentType] = useState<PaymentType>(preferred ?? 'alipay');
+  const [selectedType, setSelectedType] = useState<PaymentType | null>(preferred);
   const [showAll, setShowAll] = useState(preferred !== null);
-  const paymentTypes = useMemo<PaymentType[]>(() => {
-    if (!channels) return ['alipay'];
-    return (['alipay', 'wxpay'] as const).filter((type) =>
-      type === 'alipay' ? channels.alipay_enabled : channels.wxpay_enabled
-    );
-  }, [channels]);
   const defaultPaymentType = channels?.default_payment_type ?? 'alipay';
+  const paymentTypes = useMemo<PaymentType[]>(() => orderedPaymentTypes(channels), [channels]);
 
-  useEffect(() => {
-    // 渠道配置到达前列表只有占位的支付宝，不能据此把偏好的微信改掉。
-    if (!channels) return;
-    if (!paymentTypes.includes(paymentType)) setPaymentType(defaultPaymentType);
-  }, [channels, defaultPaymentType, paymentType, paymentTypes]);
+  const paymentType = resolveEffectivePaymentType({
+    selectedType,
+    paymentTypes,
+    defaultPaymentType,
+    loaded: Boolean(channels),
+  });
 
   const visiblePaymentTypes = showAll
     ? paymentTypes
     : collapsedPaymentTypes(paymentTypes, defaultPaymentType);
+  const recommendedPaymentType =
+    channels && paymentTypes.includes(defaultPaymentType) ? defaultPaymentType : null;
 
   return {
     paymentType,
-    setPaymentType,
+    setPaymentType: (type: PaymentType) => setSelectedType(type),
     paymentTypes,
     visiblePaymentTypes,
     hasMorePaymentTypes: visiblePaymentTypes.length < paymentTypes.length,
     showAllPaymentTypes: () => setShowAll(true),
-    recommendAlipay: defaultPaymentType === 'alipay',
+    recommendedPaymentType,
+    channelsLoaded: Boolean(channels),
   };
 }

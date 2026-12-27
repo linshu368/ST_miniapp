@@ -22,7 +22,11 @@ import {
 import { useIsGuest } from '@/lib/auth/session';
 import { usePaymentRetryGuard } from '@/lib/payment/use-payment-retry-guard';
 import { ApiClientError } from '@/lib/api/client';
-import { formatYuanShort, safePaymentReturnTo } from '@/lib/utils/payment';
+import {
+  formatYuanShort,
+  resolveCheckoutCreateError,
+  safePaymentReturnTo,
+} from '@/lib/utils/payment';
 import { useCreatePaymentOrderMutation, usePaymentPlansQuery } from '@/lib/api/payment';
 import { useVipStatusQuery } from '@/lib/api/vip';
 import type { LiveRenewal } from '@/lib/vip/renewal';
@@ -78,18 +82,11 @@ function VipPageContent() {
   // VIP 只有月卡：商品展示与下单都只认发布中的月卡。
   const monthlyPlan = plansQuery.data?.vip_plans?.find((plan) => plan.id === 'month');
   const paymentChannels = plansQuery.data?.payment_channels;
-  const {
-    paymentType,
-    setPaymentType,
-    paymentTypes,
-    visiblePaymentTypes,
-    hasMorePaymentTypes,
-    showAllPaymentTypes,
-    recommendAlipay,
-  } = useCheckoutPaymentType(
+  const checkout = useCheckoutPaymentType(
     paymentChannels,
     parsePreferredPaymentType(searchParams.get('payment_type'))
   );
+  const { paymentType, setPaymentType, paymentTypes, showAllPaymentTypes } = checkout;
   const paymentAvailable = paymentTypes.includes(paymentType);
   const isGuest = useIsGuest();
   const retryGuard = usePaymentRetryGuard({
@@ -150,11 +147,9 @@ function VipPageContent() {
       openCreatedPayment({ router, result, returnTo, clickedAt });
     } catch (error) {
       notification('error');
-      if (error instanceof ApiClientError && error.code === 'PAYMENT_CHANNEL_DISABLED') {
-        setCheckoutError(error.message);
-      } else {
-        setCheckoutError('订单没创建成功，再试一次吧。');
-      }
+      setCheckoutError(
+        resolveCheckoutCreateError(error instanceof ApiClientError ? error : null).message
+      );
     } finally {
       submitLock.current = false;
     }
@@ -227,9 +222,10 @@ function VipPageContent() {
         }
         paymentType={paymentType}
         paymentTypes={paymentTypes}
-        visiblePaymentTypes={visiblePaymentTypes}
-        hasMorePaymentTypes={hasMorePaymentTypes}
-        recommendAlipay={recommendAlipay}
+        visiblePaymentTypes={checkout.visiblePaymentTypes}
+        hasMorePaymentTypes={checkout.hasMorePaymentTypes}
+        recommendedPaymentType={checkout.recommendedPaymentType}
+        channelsLoaded={checkout.channelsLoaded}
         pending={createOrder.isPending}
         payDisabled={payDisabled}
         payHighlighted={Boolean(selection?.available && paymentAvailable && !createOrder.isPending)}

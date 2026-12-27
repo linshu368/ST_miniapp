@@ -17,7 +17,8 @@ export function VipCheckoutFooter({
   paymentTypes,
   visiblePaymentTypes,
   hasMorePaymentTypes,
-  recommendAlipay,
+  recommendedPaymentType,
+  channelsLoaded = true,
   pending,
   payDisabled,
   payHighlighted,
@@ -32,7 +33,8 @@ export function VipCheckoutFooter({
   paymentTypes: PaymentType[];
   visiblePaymentTypes: PaymentType[];
   hasMorePaymentTypes: boolean;
-  recommendAlipay: boolean;
+  recommendedPaymentType: PaymentType | null;
+  channelsLoaded?: boolean;
   pending: boolean;
   payDisabled: boolean;
   payHighlighted: boolean;
@@ -79,7 +81,7 @@ export function VipCheckoutFooter({
               >
                 <Icon className="h-4 w-4" aria-hidden />
                 {paymentTypeLabel(type)}
-                {isAlipay && recommendAlipay ? <RecommendBadge /> : null}
+                {type === recommendedPaymentType ? <RecommendBadge /> : null}
               </button>
             );
           })}
@@ -94,7 +96,7 @@ export function VipCheckoutFooter({
               <ChevronRight className="size-3" aria-hidden />
             </button>
           ) : null}
-          {paymentTypes.length === 0 ? (
+          {channelsLoaded && paymentTypes.length === 0 ? (
             <span className="text-xs text-muted-foreground">暂时用不了，稍后再试</span>
           ) : null}
         </div>

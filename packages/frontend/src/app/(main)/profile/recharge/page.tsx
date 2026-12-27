@@ -35,7 +35,12 @@ import {
 } from '@/lib/api/payment';
 import { useVipStatusQuery } from '@/lib/api/vip';
 import { openCreatedPayment } from '@/lib/payment/open-created-payment';
-import { formatNumber, safePaymentReturnTo, totalCredits } from '@/lib/utils/payment';
+import {
+  formatNumber,
+  resolveCheckoutCreateError,
+  safePaymentReturnTo,
+  totalCredits,
+} from '@/lib/utils/payment';
 import { feedbackAfterPaint, startAction } from '@/lib/perf/action-tracker';
 import { usePageReady } from '@/lib/perf/page-ready';
 import { trackPaymentOrderCreate } from '@/lib/perf/payment-timing';
@@ -95,18 +100,11 @@ function RechargePageContent() {
     selectedKey ??
     (firstRechargeOffer ? selectionKey('credits', firstRechargeOffer.plan.id) : null);
   const paymentChannels = data?.payment_channels;
-  const {
-    paymentType,
-    setPaymentType,
-    paymentTypes,
-    visiblePaymentTypes,
-    hasMorePaymentTypes,
-    showAllPaymentTypes,
-    recommendAlipay,
-  } = useCheckoutPaymentType(
+  const checkout = useCheckoutPaymentType(
     paymentChannels,
     parsePreferredPaymentType(searchParams.get('payment_type'))
   );
+  const { paymentType, setPaymentType, paymentTypes, showAllPaymentTypes } = checkout;
   const showInsufficientCreditsNotice =
     searchParams.get('reason') === 'insufficient_credits' && !!data && !noticeDismissed;
   const selection = useMemo(
@@ -177,17 +175,14 @@ function RechargePageContent() {
       openCreatedPayment({ router, result, returnTo, clickedAt });
     } catch (error) {
       notification('error');
-      if (
-        error instanceof ApiClientError &&
-        (error.code === 'FIRST_RECHARGE_INELIGIBLE' || error.code === 'PAYMENT_CHANNEL_DISABLED')
-      ) {
-        setCheckoutError(error.message);
-        if (error.code === 'FIRST_RECHARGE_INELIGIBLE') {
-          setSelectedKey(null);
-          void refetch();
-        }
-      } else {
-        setCheckoutError('订单没创建成功，再试一次吧。');
+      const resolved = resolveCheckoutCreateError(
+        error instanceof ApiClientError ? error : null,
+        true
+      );
+      setCheckoutError(resolved.message);
+      if (resolved.resetFirstRecharge) {
+        setSelectedKey(null);
+        void refetch();
       }
     } finally {
       submitLock.current = false;
@@ -350,9 +345,10 @@ function RechargePageContent() {
         <RechargePaymentTypePicker
           paymentType={paymentType}
           paymentTypes={paymentTypes}
-          visiblePaymentTypes={visiblePaymentTypes}
-          hasMorePaymentTypes={hasMorePaymentTypes}
-          recommendAlipay={recommendAlipay}
+          visiblePaymentTypes={checkout.visiblePaymentTypes}
+          hasMorePaymentTypes={checkout.hasMorePaymentTypes}
+          recommendedPaymentType={checkout.recommendedPaymentType}
+          channelsLoaded={checkout.channelsLoaded}
           disabled={createOrder.isPending}
           onSelect={(t) => {
             whisper();
