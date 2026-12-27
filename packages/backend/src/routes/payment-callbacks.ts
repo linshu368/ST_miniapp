@@ -41,6 +41,7 @@ export function registerPaymentCallbacks(
   }
 ) {
   const { orders, gateway } = deps;
+  registerAndroidAppLinksRoute(app);
   registerWebReturnRoute(app, orders, gateway);
   registerAndroidPaymentReturn(app, { orders, gateway });
   // provider GET callback; no user session, verified MD5 and order identity.
@@ -56,6 +57,41 @@ export function registerPaymentCallbacks(
     return reply.status(result.status).type('text/plain').send(result.body);
   });
   registerTelegramReturnRoute(app, orders, gateway);
+}
+
+const ANDROID_APP_PACKAGE = 'com.mijing.app';
+const SHA256_FINGERPRINT_RE = /^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$/i;
+
+function parseAndroidAppLinkFingerprints(raw: string | undefined): string[] {
+  if (!raw) return [];
+  return raw
+    .split(/[\s,]+/)
+    .map((item) => item.trim().toUpperCase())
+    .filter((item) => SHA256_FINGERPRINT_RE.test(item));
+}
+
+/** Android App Links 数字资产声明：让支持 autoVerify 的设备直接把 /api/payment/return/android 拉回秘境 App。 */
+function registerAndroidAppLinksRoute(app: FastifyInstance): void {
+  app.get('/.well-known/assetlinks.json', async (_request, reply) => {
+    const fingerprints = parseAndroidAppLinkFingerprints(
+      process.env.ANDROID_APP_LINKS_SHA256_CERT_FINGERPRINTS
+    );
+    if (fingerprints.length === 0) {
+      reply.header('Cache-Control', 'no-store');
+      return reply.status(404).send([]);
+    }
+    reply.header('Cache-Control', 'public, max-age=3600');
+    return reply.type('application/json; charset=utf-8').send([
+      {
+        relation: ['delegate_permission/common.handle_all_urls'],
+        target: {
+          namespace: 'android_app',
+          package_name: ANDROID_APP_PACKAGE,
+          sha256_cert_fingerprints: fingerprints,
+        },
+      },
+    ]);
+  });
 }
 
 function registerTelegramReturnRoute(

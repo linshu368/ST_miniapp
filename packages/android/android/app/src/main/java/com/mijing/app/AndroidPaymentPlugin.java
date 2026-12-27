@@ -46,7 +46,6 @@ import java.util.Locale;
 public class AndroidPaymentPlugin extends Plugin {
 
     private static final long PAGE_LOAD_TIMEOUT_MS = 15_000L;
-    private static final long DISMISS_AFTER_LAUNCH_MS = 200L;
     private static final int BG_COLOR = Color.parseColor("#1d181c");
     private static final int BAR_COLOR = Color.parseColor("#251f24");
     private static final int ACCENT_COLOR = Color.parseColor("#e55a8f");
@@ -59,6 +58,8 @@ public class AndroidPaymentPlugin extends Plugin {
     private PluginCall pendingCall;
     private Runnable timeoutTask;
     private boolean launchedPaymentApp;
+    private boolean leftAppAfterLaunch;
+    private String launchedPaymentScheme;
     private String lastUpstreamRefererOrigin = PaymentNavigationHelper.DEFAULT_WECHAT_REFERER;
 
     @PluginMethod
@@ -91,6 +92,36 @@ public class AndroidPaymentPlugin extends Plugin {
     }
 
     @Override
+    protected void handleOnPause() {
+        if (launchedPaymentApp && activeDialog != null && activeDialog.isShowing()) {
+            leftAppAfterLaunch = true;
+        }
+        super.handleOnPause();
+    }
+
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        if (
+            launchedPaymentApp &&
+            leftAppAfterLaunch &&
+            activeDialog != null &&
+            activeDialog.isShowing()
+        ) {
+            Activity activity = getActivity();
+            if (activity != null && !activity.isFinishing()) {
+                String scheme = launchedPaymentScheme;
+                activity.runOnUiThread(() -> {
+                    if (activeDialog != null && activeDialog.isShowing()) {
+                        settlePendingCall("returned", scheme, null);
+                        dismissActiveDialog();
+                    }
+                });
+            }
+        }
+    }
+
+    @Override
     protected void handleOnDestroy() {
         settlePendingCall("closed", null, null);
         dismissActiveDialog();
@@ -103,6 +134,8 @@ public class AndroidPaymentPlugin extends Plugin {
         dismissActiveDialog();
         pendingCall = call;
         launchedPaymentApp = false;
+        leftAppAfterLaunch = false;
+        launchedPaymentScheme = null;
         lastUpstreamRefererOrigin = PaymentNavigationHelper.DEFAULT_WECHAT_REFERER;
 
         Dialog dialog = new Dialog(activity, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
@@ -166,6 +199,9 @@ public class AndroidPaymentPlugin extends Plugin {
 
         dialog.setOnDismissListener(d -> {
             cancelLoadTimeout();
+            launchedPaymentApp = false;
+            leftAppAfterLaunch = false;
+            launchedPaymentScheme = null;
             settlePendingCall("closed", null, null);
             cleanupWebView();
             activeDialog = null;
@@ -420,15 +456,12 @@ public class AndroidPaymentPlugin extends Plugin {
             PaymentNavigationHelper.LaunchOutcome outcome =
                 PaymentNavigationHelper.launchExternalPayment(activity, view, uri);
             if (outcome == PaymentNavigationHelper.LaunchOutcome.LAUNCHED) {
+                // 不再拉起后 200ms 强关弹窗（避免打断国产 ROM 的「允许打开支付宝/微信」确认框），
+                // 改为等用户离开应用再切回前台 handleOnResume() 或收到回跳 Deep Link 时自动关窗并刷新订单。
                 launchedPaymentApp = true;
+                leftAppAfterLaunch = false;
+                launchedPaymentScheme = scheme;
                 cancelLoadTimeout();
-                settlePendingCall("launched_app", scheme, null);
-                mainHandler.postDelayed(
-                    () -> {
-                        if (dialog.isShowing()) dialog.dismiss();
-                    },
-                    DISMISS_AFTER_LAUNCH_MS
-                );
             }
             // 无论本机是否装有支付宝/微信，都拦截自定义协议，杜绝 WebView 报 ERR_UNKNOWN_URL_SCHEME。
             return true;
