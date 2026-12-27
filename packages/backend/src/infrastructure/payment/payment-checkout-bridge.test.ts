@@ -115,10 +115,18 @@ describe('PaymentCheckoutBridge', () => {
         'https://openapi.alipay.com/gateway.do?app_id=2021&method=alipay.trade.wap.pay'
       )}`
     );
+    expect(payload.appIntentUrl).toBe(
+      `intent://platformapi/startapp?appId=20000067&url=${encodeURIComponent(
+        'https://openapi.alipay.com/gateway.do?app_id=2021&method=alipay.trade.wap.pay'
+      )}#Intent;scheme=alipays;package=com.eg.android.AlipayGphone;S.browser_fallback_url=${encodeURIComponent(
+        'https://openapi.alipay.com/gateway.do?app_id=2021&method=alipay.trade.wap.pay'
+      )};end`
+    );
     const html = renderPaymentBridgePage(payload, {
       scanUrl: payload.wapPayUrl ?? 'https://api.example/api/payment/bridge?t=demo',
     });
     expect(html).toContain('alipays://platformapi/startapp?appId=20000067');
+    expect(html).toContain('<link rel="preconnect" href="https://openapi.alipay.com" crossorigin>');
     expect(html).not.toContain('googletagmanager.com');
     expect(html).toContain('¥15.80');
     // PC 扫码必须是真实二维码 SVG，不能再嵌手机 WAP iframe。
@@ -330,6 +338,63 @@ describe('PaymentCheckoutBridge', () => {
         alipayRedirectMs: expect.any(Number),
       })
     );
+  });
+
+  it('expires degraded Alipay unwrap quickly so revisit can recover wapPayUrl via stateless ticket', async () => {
+    let now = 1_700_000_000_000;
+    const fetchUpstream = vi
+      .fn<typeof fetch>()
+      .mockImplementation(async () => htmlResponse(ALIPAY_SAMPLE_HTML));
+    const fetchAlipay = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(htmlResponse('<html>slow</html>', 502))
+      .mockResolvedValueOnce(
+        new Response(null, {
+          status: 302,
+          headers: {
+            location:
+              'https://openapi.alipay.com/gateway.do?app_id=2021&method=alipay.trade.wap.pay',
+          },
+        })
+      );
+    const bridge = new PaymentCheckoutBridge({
+      enabled: true,
+      baseUrl: 'https://stmini.new.tg/pay-bridge',
+      secret: 'shared-test-app-key',
+      returnUrl: 'https://api.example.com/api/payment/return',
+      epayBaseUrl: 'https://ttzf8.com/api',
+      upstreamHosts: ['payment.kyren.io'],
+      fetchUpstream,
+      fetchAlipay,
+      now: () => now,
+    });
+
+    const prepared = bridge.preparePaymentUrl({
+      orderId: 'EP' + '8'.repeat(30),
+      paymentType: 'alipay',
+      payUrl: 'https://payment.kyren.io/epay/redirect/order_recover',
+      amountCents: 1580,
+      returnSurface: 'telegram',
+    });
+    expect(prepared.prepared).toBe(true);
+    if (!prepared.prepared) return;
+
+    const first = await bridge.resolveToken(prepared.token);
+    expect(first?.status).toBe('ready');
+    if (first?.status === 'ready' && first.payload.kind === 'alipay_form') {
+      expect(first.payload.wapPayUrl).toBeUndefined();
+    }
+
+    now += 16_000;
+    const recovered = await bridge.resolveToken(prepared.token);
+    expect(recovered?.status).toBe('ready');
+    expect(recovered?.cacheHit).toBe(false);
+    if (recovered?.status === 'ready' && recovered.payload.kind === 'alipay_form') {
+      expect(recovered.payload.wapPayUrl).toBe(
+        'https://openapi.alipay.com/gateway.do?app_id=2021&method=alipay.trade.wap.pay'
+      );
+      expect(recovered.payload.appDeeplink).toContain('alipays://');
+    }
   });
 
   it('resolves stateless encrypted token across separate backend instances without 410', async () => {

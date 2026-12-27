@@ -20,9 +20,14 @@ import {
   useCheckoutPaymentType,
 } from '@/hooks/use-checkout-payment-type';
 import { useIsGuest } from '@/lib/auth/session';
-import { usePaymentRetryGuard } from '@/lib/payment/use-payment-retry-guard';
+import { usePaymentRetryGuard, useSlowPendingHint } from '@/lib/payment/use-payment-retry-guard';
+import { markTelegramVpnNoticeConfirmed } from '@/lib/payment/open-storage';
 import { ApiClientError } from '@/lib/api/client';
-import { formatYuanShort, safePaymentReturnTo } from '@/lib/utils/payment';
+import {
+  formatYuanShort,
+  resolveCheckoutCreateError,
+  safePaymentReturnTo,
+} from '@/lib/utils/payment';
 import { useCreatePaymentOrderMutation, usePaymentPlansQuery } from '@/lib/api/payment';
 import { useVipStatusQuery } from '@/lib/api/vip';
 import type { LiveRenewal } from '@/lib/vip/renewal';
@@ -78,18 +83,11 @@ function VipPageContent() {
   // VIP 只有月卡：商品展示与下单都只认发布中的月卡。
   const monthlyPlan = plansQuery.data?.vip_plans?.find((plan) => plan.id === 'month');
   const paymentChannels = plansQuery.data?.payment_channels;
-  const {
-    paymentType,
-    setPaymentType,
-    paymentTypes,
-    visiblePaymentTypes,
-    hasMorePaymentTypes,
-    showAllPaymentTypes,
-    recommendAlipay,
-  } = useCheckoutPaymentType(
+  const checkout = useCheckoutPaymentType(
     paymentChannels,
     parsePreferredPaymentType(searchParams.get('payment_type'))
   );
+  const { paymentType, setPaymentType, paymentTypes, showAllPaymentTypes } = checkout;
   const paymentAvailable = paymentTypes.includes(paymentType);
   const isGuest = useIsGuest();
   const retryGuard = usePaymentRetryGuard({
@@ -99,7 +97,8 @@ function VipPageContent() {
     paymentType,
     returnTo,
   });
-  const { guardPay } = retryGuard;
+  const { guardPay, skipVpnNotice } = retryGuard;
+  const slowCreating = useSlowPendingHint(createOrder.isPending);
   const selection = resolveCheckoutSelection({
     selectedKey: monthlyPlan ? selectionKey('vip', monthlyPlan.id) : null,
     creditPlans: [],
@@ -150,11 +149,9 @@ function VipPageContent() {
       openCreatedPayment({ router, result, returnTo, clickedAt });
     } catch (error) {
       notification('error');
-      if (error instanceof ApiClientError && error.code === 'PAYMENT_CHANNEL_DISABLED') {
-        setCheckoutError(error.message);
-      } else {
-        setCheckoutError('订单没创建成功，再试一次吧。');
-      }
+      setCheckoutError(
+        resolveCheckoutCreateError(error instanceof ApiClientError ? error : null).message
+      );
     } finally {
       submitLock.current = false;
     }
@@ -174,7 +171,7 @@ function VipPageContent() {
     if (!selection?.available || !paymentAvailable || plansQuery.isError || createOrder.isPending)
       return;
     guardPay(() => {
-      if (currentClientSurface() !== 'telegram') return void handleSubmit();
+      if (currentClientSurface() !== 'telegram' || skipVpnNotice) return void handleSubmit();
       impact('light');
       setVpnNoticeOpen(true);
     });
@@ -184,6 +181,7 @@ function VipPageContent() {
     plansQuery.isError,
     createOrder.isPending,
     guardPay,
+    skipVpnNotice,
     impact,
     handleSubmit,
   ]);
@@ -219,7 +217,9 @@ function VipPageContent() {
       </div>
 
       <VipCheckoutFooter
-        checkoutError={checkoutError}
+        checkoutError={
+          slowCreating ? '正在连接支付通道，请稍候片刻，勿关闭或重复点击…' : checkoutError
+        }
         supportHint={
           retryGuard.supportHintVisible ? (
             <PaymentSupportHint productType="vip" trigger="checkout" className="mb-1" />
@@ -227,9 +227,10 @@ function VipPageContent() {
         }
         paymentType={paymentType}
         paymentTypes={paymentTypes}
-        visiblePaymentTypes={visiblePaymentTypes}
-        hasMorePaymentTypes={hasMorePaymentTypes}
-        recommendAlipay={recommendAlipay}
+        visiblePaymentTypes={checkout.visiblePaymentTypes}
+        hasMorePaymentTypes={checkout.hasMorePaymentTypes}
+        recommendedPaymentType={checkout.recommendedPaymentType}
+        channelsLoaded={checkout.channelsLoaded}
         pending={createOrder.isPending}
         payDisabled={payDisabled}
         payHighlighted={Boolean(selection?.available && paymentAvailable && !createOrder.isPending)}
@@ -254,6 +255,7 @@ function VipPageContent() {
         arrivalText="付完返回本页，会员自动生效"
         onDismiss={() => setVpnNoticeOpen(false)}
         onConfirm={() => {
+          markTelegramVpnNoticeConfirmed();
           setVpnNoticeOpen(false);
           void handleSubmit();
         }}

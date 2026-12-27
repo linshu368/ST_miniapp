@@ -26,7 +26,8 @@ import {
   useCheckoutPaymentType,
 } from '@/hooks/use-checkout-payment-type';
 import { useIsGuest } from '@/lib/auth/session';
-import { usePaymentRetryGuard } from '@/lib/payment/use-payment-retry-guard';
+import { usePaymentRetryGuard, useSlowPendingHint } from '@/lib/payment/use-payment-retry-guard';
+import { markTelegramVpnNoticeConfirmed } from '@/lib/payment/open-storage';
 import { useInviteEntryStatusQuery } from '@/lib/api/invite';
 import {
   useCreatePaymentOrderMutation,
@@ -35,7 +36,12 @@ import {
 } from '@/lib/api/payment';
 import { useVipStatusQuery } from '@/lib/api/vip';
 import { openCreatedPayment } from '@/lib/payment/open-created-payment';
-import { formatNumber, safePaymentReturnTo, totalCredits } from '@/lib/utils/payment';
+import {
+  formatNumber,
+  resolveCheckoutCreateError,
+  safePaymentReturnTo,
+  totalCredits,
+} from '@/lib/utils/payment';
 import { feedbackAfterPaint, startAction } from '@/lib/perf/action-tracker';
 import { usePageReady } from '@/lib/perf/page-ready';
 import { trackPaymentOrderCreate } from '@/lib/perf/payment-timing';
@@ -95,18 +101,11 @@ function RechargePageContent() {
     selectedKey ??
     (firstRechargeOffer ? selectionKey('credits', firstRechargeOffer.plan.id) : null);
   const paymentChannels = data?.payment_channels;
-  const {
-    paymentType,
-    setPaymentType,
-    paymentTypes,
-    visiblePaymentTypes,
-    hasMorePaymentTypes,
-    showAllPaymentTypes,
-    recommendAlipay,
-  } = useCheckoutPaymentType(
+  const checkout = useCheckoutPaymentType(
     paymentChannels,
     parsePreferredPaymentType(searchParams.get('payment_type'))
   );
+  const { paymentType, setPaymentType, paymentTypes, showAllPaymentTypes } = checkout;
   const showInsufficientCreditsNotice =
     searchParams.get('reason') === 'insufficient_credits' && !!data && !noticeDismissed;
   const selection = useMemo(
@@ -129,7 +128,8 @@ function RechargePageContent() {
     paymentType,
     returnTo,
   });
-  const { guardPay } = retryGuard;
+  const { guardPay, skipVpnNotice } = retryGuard;
+  const slowCreating = useSlowPendingHint(createOrder.isPending);
 
   const handleSelectCredits = useCallback(
     (id: string) => {
@@ -177,17 +177,14 @@ function RechargePageContent() {
       openCreatedPayment({ router, result, returnTo, clickedAt });
     } catch (error) {
       notification('error');
-      if (
-        error instanceof ApiClientError &&
-        (error.code === 'FIRST_RECHARGE_INELIGIBLE' || error.code === 'PAYMENT_CHANNEL_DISABLED')
-      ) {
-        setCheckoutError(error.message);
-        if (error.code === 'FIRST_RECHARGE_INELIGIBLE') {
-          setSelectedKey(null);
-          void refetch();
-        }
-      } else {
-        setCheckoutError('订单没创建成功，再试一次吧。');
+      const resolved = resolveCheckoutCreateError(
+        error instanceof ApiClientError ? error : null,
+        true
+      );
+      setCheckoutError(resolved.message);
+      if (resolved.resetFirstRecharge) {
+        setSelectedKey(null);
+        void refetch();
       }
     } finally {
       submitLock.current = false;
@@ -208,11 +205,20 @@ function RechargePageContent() {
   const handlePayClick = useCallback(() => {
     if (!selection?.available || !paymentAvailable || isError || createOrder.isPending) return;
     guardPay(() => {
-      if (currentClientSurface() !== 'telegram') return void handleSubmit();
+      if (currentClientSurface() !== 'telegram' || skipVpnNotice) return void handleSubmit();
       impact('light');
       setVpnNoticeOpen(true);
     });
-  }, [selection, paymentAvailable, isError, createOrder.isPending, guardPay, impact, handleSubmit]);
+  }, [
+    selection,
+    paymentAvailable,
+    isError,
+    createOrder.isPending,
+    guardPay,
+    skipVpnNotice,
+    impact,
+    handleSubmit,
+  ]);
 
   return (
     <main
@@ -336,23 +342,17 @@ function RechargePageContent() {
         aria-label="充值确认"
         className="z-10 shrink-0 border-t border-border dark:border-white/[0.08] bg-card dark:bg-[#211d21] px-5 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-2.5 shadow-[0_-8px_24px_#00000012]"
       >
-        {checkoutError ? (
-          <p
-            role="alert"
-            className="pb-2 text-[12px] leading-5 text-destructive dark:text-[#e9a9a3]"
-          >
-            {checkoutError}
-          </p>
-        ) : null}
+        <CheckoutStatusNotice slowCreating={slowCreating} error={checkoutError} />
         {retryGuard.supportHintVisible ? (
           <PaymentSupportHint productType="credits" trigger="checkout" />
         ) : null}
         <RechargePaymentTypePicker
           paymentType={paymentType}
           paymentTypes={paymentTypes}
-          visiblePaymentTypes={visiblePaymentTypes}
-          hasMorePaymentTypes={hasMorePaymentTypes}
-          recommendAlipay={recommendAlipay}
+          visiblePaymentTypes={checkout.visiblePaymentTypes}
+          hasMorePaymentTypes={checkout.hasMorePaymentTypes}
+          recommendedPaymentType={checkout.recommendedPaymentType}
+          channelsLoaded={checkout.channelsLoaded}
           disabled={createOrder.isPending}
           onSelect={(t) => {
             whisper();
@@ -430,11 +430,34 @@ function RechargePageContent() {
         pending={createOrder.isPending}
         onDismiss={() => setVpnNoticeOpen(false)}
         onConfirm={() => {
+          markTelegramVpnNoticeConfirmed();
           setVpnNoticeOpen(false);
           void handleSubmit();
         }}
       />
     </main>
+  );
+}
+
+function CheckoutStatusNotice({
+  slowCreating,
+  error,
+}: {
+  slowCreating: boolean;
+  error: string | null;
+}) {
+  if (slowCreating) {
+    return (
+      <p role="status" className="pb-2 text-[12px] leading-5 text-muted-foreground">
+        正在连接支付通道，请稍候片刻，勿关闭或重复点击…
+      </p>
+    );
+  }
+  if (!error) return null;
+  return (
+    <p role="alert" className="pb-2 text-[12px] leading-5 text-destructive dark:text-[#e9a9a3]">
+      {error}
+    </p>
   );
 }
 

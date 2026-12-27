@@ -82,13 +82,14 @@ describe('planContextWindow', () => {
 
 describe('decideContextWindow (compress first, then truncate)', () => {
   // 29 × 40 + 20 = 1180: over U (1000), under the hard cap (1200) → desired start 20, target 19.
+  const windowTurns = turns(29, 40, 5);
   const plan = planContextWindow({
-    turns: turns(29, 40, 5),
+    turns: windowTurns,
     currentInputChars: 20,
     currentStart: 5,
     limits,
   });
-  const base = { plan, currentStart: 5, memoryEnabled: true, limits };
+  const base = { plan, turns: windowTurns, currentStart: 5, memoryEnabled: true, limits };
 
   it('waits without moving the window until memory covers the removed turns', () => {
     expect(decideContextWindow({ ...base, coverage: 4 })).toEqual({
@@ -104,25 +105,96 @@ describe('decideContextWindow (compress first, then truncate)', () => {
       startTurn: 20,
     });
     expect(decideContextWindow({ ...base, coverage: 30 })).toMatchObject({ startTurn: 20 });
-    expect(decideContextWindow({ ...base, coverage: 12 })).toMatchObject({
-      action: 'advance',
-      startTurn: 13,
+  });
+
+  it('keeps the prefix still when memory only covers a turn or two of the planned cut', () => {
+    // 线上实例：记忆只多覆盖一轮，旧规则先移一轮、记忆落地后再移一次，缓存连续失效两轮
+    expect(decideContextWindow({ ...base, coverage: 5 })).toEqual({
+      action: 'wait',
+      startTurn: 5,
       targetEnd: 19,
     });
   });
 
-  it('forces truncation past the hard cap, and truncates directly when memory is off', () => {
-    expect(hardCapChars(limits)).toBe(1200);
-    const big = planContextWindow({
-      turns: turns(40, 40, 5),
+  it('cuts once when the plan has moved on since the request, without asking for a top-up', () => {
+    // 请求时终点是 18，等待期间计划后移到 19：直接裁到 18，剩下一轮留到下次
+    expect(decideContextWindow({ ...base, coverage: 18 })).toEqual({
+      action: 'advance',
+      startTurn: 19,
+      targetEnd: 18,
+    });
+  });
+
+  it('measures coverage by characters, not by number of turns', () => {
+    // 覆盖 10/15 轮，但字数只占一小部分
+    const uneven = turns(30, 40, 5).map((turn) => ({
+      ...turn,
+      chars: turn.turnIndex <= 14 ? 1 : 55,
+    }));
+    const plan = planContextWindow({
+      turns: uneven,
       currentInputChars: 0,
       currentStart: 5,
       limits,
     });
-    expect(decideContextWindow({ ...base, plan: big, coverage: null })).toMatchObject({
-      action: 'forced',
-      startTurn: big.startTurn,
+    expect(plan.removedTurns).toBeLessThan(20);
+    expect(decideContextWindow({ ...base, plan, turns: uneven, coverage: 14 })).toMatchObject({
+      action: 'wait',
+      startTurn: 5,
     });
+  });
+
+  it('changes the prefix exactly once per cut when memory lands before the next turn', () => {
+    const all = turns(300, 40);
+    let start = 1;
+    let coverage = 1; // 历史遗留：上一周期多补压了一轮
+    let requested = 0;
+    let cuts = 0;
+    let changes = 0;
+    for (let current = 2; current <= 300; current += 1) {
+      const landed = requested > coverage;
+      coverage = Math.max(coverage, requested);
+      const window = all.filter((t) => t.turnIndex >= start && t.turnIndex < current);
+      const decision = decideContextWindow({
+        plan: planContextWindow({
+          turns: window,
+          currentInputChars: 20,
+          currentStart: start,
+          limits,
+        }),
+        turns: window,
+        currentStart: start,
+        coverage,
+        memoryEnabled: true,
+        limits,
+      });
+      expect(decision.action).not.toBe('forced');
+      const cut = decision.startTurn > start;
+      if (cut) cuts += 1;
+      if (cut || landed) changes += 1;
+      start = decision.startTurn;
+      // 与 advance_story_memory_window 一致：目标只升不降，升高才会产生新任务
+      requested = Math.max(requested, decision.targetEnd ?? 0);
+    }
+    expect(cuts).toBeGreaterThan(10);
+    expect(changes).toBe(cuts);
+  });
+
+  it('forces truncation past the hard cap, and truncates directly when memory is off', () => {
+    expect(hardCapChars(limits)).toBe(1200);
+    const bigTurns = turns(40, 40, 5);
+    const big = planContextWindow({
+      turns: bigTurns,
+      currentInputChars: 0,
+      currentStart: 5,
+      limits,
+    });
+    for (const coverage of [null, 5]) {
+      expect(decideContextWindow({ ...base, plan: big, turns: bigTurns, coverage })).toMatchObject({
+        action: 'forced',
+        startTurn: big.startTurn,
+      });
+    }
     expect(decideContextWindow({ ...base, coverage: null })).toMatchObject({ action: 'wait' });
     expect(decideContextWindow({ ...base, memoryEnabled: false, coverage: 0 })).toMatchObject({
       action: 'advance',

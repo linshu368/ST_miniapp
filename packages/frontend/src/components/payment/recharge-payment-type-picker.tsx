@@ -14,7 +14,8 @@ export function RechargePaymentTypePicker({
   paymentTypes,
   visiblePaymentTypes,
   hasMorePaymentTypes,
-  recommendAlipay,
+  recommendedPaymentType,
+  channelsLoaded = true,
   disabled,
   onSelect,
   onShowAll,
@@ -23,7 +24,8 @@ export function RechargePaymentTypePicker({
   paymentTypes: PaymentType[];
   visiblePaymentTypes: PaymentType[];
   hasMorePaymentTypes: boolean;
-  recommendAlipay: boolean;
+  recommendedPaymentType: PaymentType | null;
+  channelsLoaded?: boolean;
   disabled: boolean;
   onSelect: (type: PaymentType) => void;
   onShowAll: () => void;
@@ -62,7 +64,7 @@ export function RechargePaymentTypePicker({
                 aria-hidden
               />
               {paymentTypeLabel(t)}
-              {t === 'alipay' && recommendAlipay ? <RecommendBadge /> : null}
+              {t === recommendedPaymentType ? <RecommendBadge /> : null}
               {active ? (
                 <Check className="ml-0.5 size-3 text-primary dark:text-[#d8c1a2]" aria-hidden />
               ) : null}
@@ -80,7 +82,7 @@ export function RechargePaymentTypePicker({
             <ChevronRight className="size-3" aria-hidden />
           </button>
         ) : null}
-        {paymentTypes.length === 0 ? (
+        {channelsLoaded && paymentTypes.length === 0 ? (
           <span className="text-xs text-muted-foreground dark:text-[#b2a5a4]">
             暂时用不了，稍后再试
           </span>

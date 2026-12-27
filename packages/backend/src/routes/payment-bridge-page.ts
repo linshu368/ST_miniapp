@@ -5,11 +5,8 @@
 
 import type { PaymentBridgePayload } from '../infrastructure/payment/payment-checkout-bridge.js';
 import { renderPaymentQrSvg } from './payment-bridge-qr.js';
-import {
-  renderAlipayLaunchScript,
-  renderReturnWatcherScript,
-  renderWechatLaunchScript,
-} from './payment-bridge-scripts.js';
+import { renderReturnWatcherScript } from './payment-bridge-return-script.js';
+import { renderAlipayLaunchScript, renderWechatLaunchScript } from './payment-bridge-scripts.js';
 
 type AlipayFormPayload = Extract<PaymentBridgePayload, { kind: 'alipay_form' }>;
 type WechatDeeplinkPayload = Extract<PaymentBridgePayload, { kind: 'wechat_deeplink' }>;
@@ -114,6 +111,7 @@ function renderAlipayBridgePage(
     fields: payload.fields,
     wapPayUrl: payload.wapPayUrl ?? null,
     appDeeplink: payload.appDeeplink ?? null,
+    appIntentUrl: payload.appIntentUrl ?? null,
     scanUrl,
     statusUrl: returnCtx.statusUrl ?? null,
     returnUrl: returnCtx.returnUrl ?? null,
@@ -149,7 +147,11 @@ function renderAlipayBridgePage(
   <script>${renderAlipayLaunchScript()}</script>
   <script>${renderReturnWatcherScript()}</script>`;
 
-  return renderShell({ title: '正在前往支付宝', body });
+  return renderShell({
+    title: '正在前往支付宝',
+    body,
+    preconnectOrigin: safeHttpsOrigin(payload.wapPayUrl ?? payload.action),
+  });
 }
 
 function renderWechatBridgePage(
@@ -200,13 +202,20 @@ function renderReturnButton(returnCtx: BridgeReturnContext): string {
   return `<a id="return-btn" class="btn secondary" href="${escapeHtml(returnCtx.returnUrl)}"${intentAttr}>我已完成支付，${escapeHtml(label)}</a>`;
 }
 
-function renderShell(input: { title: string; body: string }): string {
+function renderShell(input: {
+  title: string;
+  body: string;
+  preconnectOrigin?: string | null;
+}): string {
+  const preconnect = input.preconnectOrigin
+    ? `\n<link rel="dns-prefetch" href="${escapeHtml(input.preconnectOrigin)}">\n<link rel="preconnect" href="${escapeHtml(input.preconnectOrigin)}" crossorigin>`
+    : '';
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="referrer" content="no-referrer">
+<meta name="referrer" content="no-referrer">${preconnect}
 <title>${escapeHtml(input.title)}</title>
 <style>
   body{margin:0;font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#121014;color:#f3ede6}
@@ -246,6 +255,16 @@ function safeJsonForScript(value: unknown): string {
     .replaceAll('&', '\\u0026')
     .replaceAll('\u2028', '\\u2028')
     .replaceAll('\u2029', '\\u2029');
+}
+
+function safeHttpsOrigin(rawUrl: string | undefined): string | null {
+  if (!rawUrl) return null;
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === 'https:' ? parsed.origin : null;
+  } catch {
+    return null;
+  }
 }
 
 function escapeHtml(value: string): string {

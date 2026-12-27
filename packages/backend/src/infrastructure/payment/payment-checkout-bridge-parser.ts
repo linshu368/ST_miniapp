@@ -143,6 +143,17 @@ export function buildAlipayAppDeeplink(wapPayUrl: string): string {
   return `alipays://platformapi/startapp?appId=20000067&url=${encodeURIComponent(wapPayUrl)}`;
 }
 
+const MAX_ANDROID_INTENT_URL_LENGTH = 3_500;
+
+/**
+ * 为 Android App 内置支付 WebView（PaymentNavigationHelper）构造带官方 WAP 回落的支付宝 intent://：
+ * 已装支付宝时毫秒级直唤客户端，未装时自动回落 wapPayUrl，无需等待支付宝 H5 中转页加载。
+ */
+export function buildAlipayAndroidIntentUrl(wapPayUrl: string): string | undefined {
+  const intentUrl = `intent://platformapi/startapp?appId=20000067&url=${encodeURIComponent(wapPayUrl)}#Intent;scheme=alipays;package=com.eg.android.AlipayGphone;S.browser_fallback_url=${encodeURIComponent(wapPayUrl)};end`;
+  return intentUrl.length <= MAX_ANDROID_INTENT_URL_LENGTH ? intentUrl : undefined;
+}
+
 function extractJsStringAssignment(html: string, varName: string): string | null {
   const pattern = new RegExp(`\\bvar\\s+${varName}\\s*=\\s*(['"])`);
   const match = pattern.exec(html);

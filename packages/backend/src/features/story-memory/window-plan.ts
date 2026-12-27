@@ -69,9 +69,11 @@ export function planContextWindow(input: {
 }
 
 /**
+ * 目标：一次裁剪只让 prompt 前缀变一次（前缀一变，prompt cache 从那里起全部失效）。
+ *
  * keep：未超高水位。
- * advance：记忆已覆盖要移出的轮次，窗口前移与新记忆在同一轮生效（prompt 前缀只变一次，无空窗）。
- * wait：记忆还没覆盖，先请求后台压缩到 targetEnd，本轮窗口不动（前缀不变，缓存照常命中）。
+ * advance：记忆已覆盖大部分要移出的正文，窗口前移与新记忆在同一轮生效，且不再请求压缩。
+ * wait：记忆还没覆盖够，先请求后台压缩到 targetEnd，本轮窗口不动（前缀不变，缓存照常命中）。
  * forced：等待期间窗口超过硬上限（压缩迟迟不成功），不再等，直接前移。
  */
 export type WindowAction = 'keep' | 'advance' | 'wait' | 'forced';
@@ -79,7 +81,7 @@ export type WindowAction = 'keep' | 'advance' | 'wait' | 'forced';
 export interface WindowDecision {
   action: WindowAction;
   startTurn: number;
-  /** 需要压缩到的轮次（含）；keep 时为 null */
+  /** 记忆需要覆盖到的轮次（含）；advance 时已经覆盖，不会触发新的压缩；keep 时为 null */
   targetEnd: number | null;
 }
 
@@ -93,8 +95,28 @@ export function hardCapChars(
   );
 }
 
+/**
+ * 记忆覆盖到的轮次是否够这次裁剪：至少覆盖计划移出字数的一半。
+ * - 不能"覆盖多少移多少"：记忆只多覆盖一轮时会先移一轮，新记忆落地后再移一次，缓存连续失效两轮。
+ * - 也不能要求全部覆盖：等待期间每来一轮计划就后移，请求时的终点永远差一轮。
+ * 总字数在硬上限内时，移出一半就足以回到高水位以下，不会下一轮又裁剪（保底轮数顶住时除外）。
+ */
+function coversEnough(input: {
+  plan: ContextWindowPlan;
+  turns: WindowTurnSize[];
+  coverage: number;
+}): boolean {
+  const { plan, coverage } = input;
+  const coveredChars = input.turns
+    .filter((turn) => turn.turnIndex < plan.startTurn && turn.turnIndex <= coverage)
+    .reduce((sum, turn) => sum + turn.chars, 0);
+  return coveredChars * 2 >= plan.removedChars;
+}
+
 export function decideContextWindow(input: {
   plan: ContextWindowPlan;
+  /** 与 planContextWindow 相同的窗口内轮次 */
+  turns: WindowTurnSize[];
   currentStart: number;
   /** 最新记忆覆盖到的轮次；没有记忆为 0，读取失败或超时为 null */
   coverage: number | null;
@@ -106,9 +128,15 @@ export function decideContextWindow(input: {
   const targetEnd = plan.startTurn - 1;
   if (!input.memoryEnabled) return { action: 'advance', startTurn: plan.startTurn, targetEnd };
   if (input.coverage !== null) {
-    // Advance only as far as memory already covers; a partially landed job still helps.
-    const reachable = Math.min(plan.startTurn, input.coverage + 1);
-    if (reachable > currentStart) return { action: 'advance', startTurn: reachable, targetEnd };
+    const startTurn = Math.min(plan.startTurn, input.coverage + 1);
+    if (
+      startTurn > currentStart &&
+      coversEnough({ plan, turns: input.turns, coverage: input.coverage })
+    ) {
+      // 计划比请求压缩时多出的一两轮原文留在窗口里，下次超高水位时一起压缩；
+      // 现在补压会再产生一版记忆，前缀又变一次。
+      return { action: 'advance', startTurn, targetEnd: startTurn - 1 };
+    }
   }
   if (plan.totalChars > hardCapChars(input.limits)) {
     return { action: 'forced', startTurn: plan.startTurn, targetEnd };
