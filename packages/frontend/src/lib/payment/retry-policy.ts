@@ -67,6 +67,11 @@ export function shouldSuggestSupport(
   return countRecentUnpaidOrders(orders, now) >= SUPPORT_MIN_UNPAID;
 }
 
+/** 近期已有成功支付记录的老客已熟悉支付流程，免重复弹三步 VPN 弹窗。 */
+export function hasRecentCompletedOrder(orders: readonly PaymentOrder[] | undefined): boolean {
+  return Boolean(orders?.some((order) => order.status === 'completed'));
+}
+
 export function otherPaymentType(type: PaymentType): PaymentType {
   return type === 'alipay' ? 'wxpay' : 'alipay';
 }

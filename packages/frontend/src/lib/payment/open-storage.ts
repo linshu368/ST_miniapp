@@ -8,8 +8,10 @@ import { readSessionJson, removeSessionKey, writeSessionJson } from './session-s
 export type PaymentOpenFailureKind = 'invalid_url' | 'storage_unavailable';
 
 export const PAYMENT_OPEN_TTL_MS = 30 * 60 * 1000;
+const VPN_NOTICE_CONFIRMED_TTL_MS = 12 * 60 * 60 * 1000;
 // key 前缀沿用旧名，避免上线时正在支付的用户丢失已保存的收银台链接。
 const STORAGE_KEY_PREFIX = 'st.replay.payment_open:';
+const VPN_CONFIRMED_KEY_PREFIX = 'st.payment.vpn_notice_confirmed:';
 
 type StoredPaymentOpen = {
   pay_url: string;
@@ -154,6 +156,22 @@ export function clearPaymentOpen(orderId: string): void {
 export function clearPaymentOpenIfTerminal(orderId: string, status: PaymentOrderStatus): void {
   if (status === 'creating' || status === 'pending') return;
   clearPaymentOpen(orderId);
+}
+
+/** 同一会话内已确认过 TG VPN 提醒时记住 12 小时，避免换渠道或重试时反复打断下单。 */
+export function hasConfirmedTelegramVpnNotice(now: number = Date.now()): boolean {
+  const key = `${VPN_CONFIRMED_KEY_PREFIX}${accountScope()}`;
+  const stored = readSessionJson<{ confirmed_at?: number }>(key);
+  if (!stored || typeof stored.confirmed_at !== 'number') return false;
+  if (now - stored.confirmed_at > VPN_NOTICE_CONFIRMED_TTL_MS) {
+    removeSessionKey(key);
+    return false;
+  }
+  return true;
+}
+
+export function markTelegramVpnNoticeConfirmed(now: number = Date.now()): void {
+  writeSessionJson(`${VPN_CONFIRMED_KEY_PREFIX}${accountScope()}`, { confirmed_at: now });
 }
 
 export function paymentOrderPagePath(

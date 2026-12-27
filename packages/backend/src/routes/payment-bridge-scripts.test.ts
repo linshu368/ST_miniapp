@@ -278,15 +278,21 @@ describe('payment-bridge inline scripts', () => {
     leftEnv.document.visibilityState = 'hidden';
     leftEnv.document.hidden = true;
     leftEnv.emitDoc('visibilitychange');
-    expect(leftEnv.sendBeacon).toHaveBeenCalledTimes(2);
-    expect(JSON.parse(String(leftEnv.sendBeacon.mock.calls[0]![1]))).toMatchObject({
+    // iOS Safari 优先走 keepalive fetch，避免紧跟跳转丢弃 sendBeacon。
+    expect(leftEnv.fetch).toHaveBeenCalledTimes(2);
+    expect(leftEnv.fetch.mock.calls[0]![0]).toBe('/api/payment/telemetry');
+    expect(
+      JSON.parse(String((leftEnv.fetch.mock.calls[0]![1] as { body: string }).body))
+    ).toMatchObject({
       t: token,
       stage: 'bridge_load',
       outcome: 'succeeded',
       launch_mode: 'wap',
     });
-    expect(leftEnv.sendBeacon.mock.calls[1]![0]).toBe('/api/payment/telemetry');
-    expect(JSON.parse(String(leftEnv.sendBeacon.mock.calls[1]![1]))).toMatchObject({
+    expect(leftEnv.fetch.mock.calls[1]![0]).toBe('/api/payment/telemetry');
+    expect(
+      JSON.parse(String((leftEnv.fetch.mock.calls[1]![1] as { body: string }).body))
+    ).toMatchObject({
       t: token,
       stage: 'bridge_to_cashier',
       outcome: 'succeeded',
@@ -342,7 +348,9 @@ describe('payment-bridge inline scripts', () => {
       },
     });
     vm.runInContext(renderAlipayLaunchScript(), env.context);
-    expect(JSON.parse(String(env.sendBeacon.mock.calls[0]![1]))).toMatchObject({
+    expect(
+      JSON.parse(String((env.fetch.mock.calls[0]![1] as { body: string }).body))
+    ).toMatchObject({
       stage: 'bridge_load',
       duration_ms: 850,
       timing: { open_gap_ms: 7_400, dns_ms: 30, connect_ms: 120, ttfb_ms: 200, ready_ms: 850 },

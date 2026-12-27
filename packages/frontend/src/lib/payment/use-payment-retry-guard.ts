@@ -7,8 +7,12 @@ import type { PaymentOrder, PaymentProductType, PaymentType } from '@miniapp/sha
 import { useRecentPaymentOrdersQuery } from '@/lib/api/payment';
 import { recordPaymentGuidance } from '@/lib/perf/payment-guidance-events';
 import { continueStoredPayment } from './open-created-payment';
-import { hasPaymentOpenUrl } from './open-storage';
-import { findReusablePendingOrder, shouldSuggestSupport } from './retry-policy';
+import { hasConfirmedTelegramVpnNotice, hasPaymentOpenUrl } from './open-storage';
+import {
+  findReusablePendingOrder,
+  hasRecentCompletedOrder,
+  shouldSuggestSupport,
+} from './retry-policy';
 
 export interface ContinuePaymentPrompt {
   order: PaymentOrder;
@@ -37,6 +41,10 @@ export function usePaymentRetryGuard(input: {
   const supportHintVisible = useMemo(
     () => enabled && shouldSuggestSupport(orders, Date.now()),
     [enabled, orders]
+  );
+  const skipVpnNotice = useMemo(
+    () => hasConfirmedTelegramVpnNotice() || hasRecentCompletedOrder(orders),
+    [orders]
   );
   const reportedSupportRef = useRef(false);
   useEffect(() => {
@@ -102,5 +110,19 @@ export function usePaymentRetryGuard(input: {
       }
     : null;
 
-  return { supportHintVisible, guardPay, prompt };
+  return { supportHintVisible, skipVpnNotice, guardPay, prompt };
+}
+
+/** 建单接口超过 delayMs 未返回时显示安抚提示，降低网关偶发慢单导致的等待流失。 */
+export function useSlowPendingHint(pending: boolean, delayMs = 3_500): boolean {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!pending) {
+      setSlow(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setSlow(true), delayMs);
+    return () => window.clearTimeout(timer);
+  }, [delayMs, pending]);
+  return slow;
 }

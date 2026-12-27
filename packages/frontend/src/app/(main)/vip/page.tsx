@@ -20,7 +20,8 @@ import {
   useCheckoutPaymentType,
 } from '@/hooks/use-checkout-payment-type';
 import { useIsGuest } from '@/lib/auth/session';
-import { usePaymentRetryGuard } from '@/lib/payment/use-payment-retry-guard';
+import { usePaymentRetryGuard, useSlowPendingHint } from '@/lib/payment/use-payment-retry-guard';
+import { markTelegramVpnNoticeConfirmed } from '@/lib/payment/open-storage';
 import { ApiClientError } from '@/lib/api/client';
 import {
   formatYuanShort,
@@ -96,7 +97,8 @@ function VipPageContent() {
     paymentType,
     returnTo,
   });
-  const { guardPay } = retryGuard;
+  const { guardPay, skipVpnNotice } = retryGuard;
+  const slowCreating = useSlowPendingHint(createOrder.isPending);
   const selection = resolveCheckoutSelection({
     selectedKey: monthlyPlan ? selectionKey('vip', monthlyPlan.id) : null,
     creditPlans: [],
@@ -169,7 +171,7 @@ function VipPageContent() {
     if (!selection?.available || !paymentAvailable || plansQuery.isError || createOrder.isPending)
       return;
     guardPay(() => {
-      if (currentClientSurface() !== 'telegram') return void handleSubmit();
+      if (currentClientSurface() !== 'telegram' || skipVpnNotice) return void handleSubmit();
       impact('light');
       setVpnNoticeOpen(true);
     });
@@ -179,6 +181,7 @@ function VipPageContent() {
     plansQuery.isError,
     createOrder.isPending,
     guardPay,
+    skipVpnNotice,
     impact,
     handleSubmit,
   ]);
@@ -214,7 +217,9 @@ function VipPageContent() {
       </div>
 
       <VipCheckoutFooter
-        checkoutError={checkoutError}
+        checkoutError={
+          slowCreating ? '正在连接支付通道，请稍候片刻，勿关闭或重复点击…' : checkoutError
+        }
         supportHint={
           retryGuard.supportHintVisible ? (
             <PaymentSupportHint productType="vip" trigger="checkout" className="mb-1" />
@@ -250,6 +255,7 @@ function VipPageContent() {
         arrivalText="付完返回本页，会员自动生效"
         onDismiss={() => setVpnNoticeOpen(false)}
         onConfirm={() => {
+          markTelegramVpnNoticeConfirmed();
           setVpnNoticeOpen(false);
           void handleSubmit();
         }}

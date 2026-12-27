@@ -120,7 +120,7 @@ export function usePaymentPlansQuery({
   });
 }
 
-/** 下单：成功后把订单塞进 cache 供详情页秒开，并 invalidate 列表 */
+/** 下单：成功后把订单塞进详情与最近订单缓存（让返回重试立刻识别旧单），并 invalidate 列表 */
 export function useCreatePaymentOrderMutation() {
   const qc = useQueryClient();
   return useMutation<CreatePaymentOrderData, Error, CreatePaymentOrderRequest>({
@@ -128,6 +128,10 @@ export function useCreatePaymentOrderMutation() {
     onSuccess: (data) => {
       qc.setQueryData<GetPaymentOrderData>(paymentKeys.order(data.order.id), {
         order: data.order,
+      });
+      qc.setQueryData<GetPaymentOrdersData>(paymentKeys.recentOrders(), (prev) => {
+        const rest = (prev?.items ?? []).filter((item) => item.id !== data.order.id);
+        return { items: [data.order, ...rest].slice(0, 5), next_cursor: prev?.next_cursor ?? null };
       });
       void qc.invalidateQueries({ queryKey: paymentKeys.orders() });
     },

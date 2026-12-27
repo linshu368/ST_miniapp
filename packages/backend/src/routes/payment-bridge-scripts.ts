@@ -7,6 +7,25 @@
 export function renderBridgeTelemetryHelper(): string {
   return `    var pageStart = Date.now();
     var sentKeys = {};
+    var preferKeepaliveFetch = /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    function sendKeepalive(payload) {
+      try {
+        if (typeof fetch !== 'function') return false;
+        var req = fetch(data.telemetryUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+          body: payload,
+          keepalive: true
+        });
+        if (req && typeof req.catch === 'function') req.catch(function () {});
+        return true;
+      } catch (e) { return false; }
+    }
+    function sendViaBeacon(payload) {
+      try {
+        return Boolean(navigator.sendBeacon && navigator.sendBeacon(data.telemetryUrl, payload));
+      } catch (e) { return false; }
+    }
     function reportStage(stage, outcome, durationMs, launchMode, timing) {
       if (!data.telemetryUrl || !data.telemetryToken) return;
       var key = stage + ':' + outcome;
@@ -21,19 +40,14 @@ export function renderBridgeTelemetryHelper(): string {
       };
       if (timing) body.timing = timing;
       var payload = JSON.stringify(body);
-      try {
-        if (navigator.sendBeacon && navigator.sendBeacon(data.telemetryUrl, payload)) return;
-      } catch (e) {}
-      try {
-        if (typeof fetch === 'function') {
-          fetch(data.telemetryUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-            body: payload,
-            keepalive: true
-          }).catch(function () {});
-        }
-      } catch (e) {}
+      // iOS Safari 在紧跟自定义协议/外链跳转时容易丢弃 sendBeacon，优先走 keepalive fetch 保活。
+      if (preferKeepaliveFetch) {
+        if (sendKeepalive(payload)) return;
+        sendViaBeacon(payload);
+        return;
+      }
+      if (sendViaBeacon(payload)) return;
+      sendKeepalive(payload);
     }`;
 }
 

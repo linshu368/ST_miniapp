@@ -13,7 +13,11 @@ import { recordPaymentGuidance } from '@/lib/perf/payment-guidance-events';
 import { paymentTypeLabel } from '@/lib/utils/payment';
 import { PaymentSupportHint } from './payment-support-hint';
 
-function switchChannelPath(order: PaymentOrder, target: PaymentType, returnTo: string | null) {
+export function switchChannelPath(
+  order: PaymentOrder,
+  target: PaymentType,
+  returnTo: string | null
+) {
   const search = new URLSearchParams({ payment_type: target });
   if (returnTo) search.set('returnTo', returnTo);
   if (order.product_type === 'vip') return `/vip?${search}`;
@@ -24,7 +28,7 @@ function switchChannelPath(order: PaymentOrder, target: PaymentType, returnTo: s
 
 /**
  * 订单页 pending 引导：用户去过收银台又回来（或停留 20 秒）仍未到账时出现。
- * 给出网络建议、换支付方式和多次失败时的客服入口；订单到账后由父组件切到成功态自然消失。
+ * 将「换另一种支付方式」前置为首屏主挽回动作，避免长文案把切换入口压到视野外。
  */
 export function PaymentReturnGuidance({
   order,
@@ -46,6 +50,7 @@ export function PaymentReturnGuidance({
       ? channels.alipay_enabled
       : channels.wxpay_enabled
     : false;
+  const preferSwitch = other === (channels?.default_payment_type ?? 'wxpay');
 
   const reportedRef = useRef(false);
   useEffect(() => {
@@ -66,19 +71,11 @@ export function PaymentReturnGuidance({
     >
       <h2 className="flex items-center gap-1.5 font-semibold text-foreground">
         <Lightbulb className="size-4 text-primary" aria-hidden />
-        还没付成功？可以这样试试
+        还没付成功？试试换一种方式
       </h2>
-      <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
-        <li>
-          收银台打不开或一直转圈：若开着
-          VPN，请关闭全局模式（规则分流）或切换至亚洲节点（香港/新加坡/日本），仍不行可临时关闭
-          VPN，再点上方「重新打开支付页」。
-        </li>
-        <li>已经在支付宝/微信里付过款：留在本页稍等，到账后会自动跳转，不要重复下单。</li>
-      </ul>
       {otherEnabled ? (
         <Button
-          variant="outline"
+          variant={preferSwitch ? 'default' : 'outline'}
           onClick={() => {
             recordPaymentGuidance({
               action: 'switch_channel',
@@ -88,11 +85,21 @@ export function PaymentReturnGuidance({
             });
             router.replace(switchChannelPath(order, other, returnTo));
           }}
-          className="mt-3 h-11 w-full rounded-xl border-border"
+          className={
+            preferSwitch
+              ? 'mt-3 h-11 w-full rounded-xl bg-primary font-semibold text-primary-foreground hover:opacity-90 border-0'
+              : 'mt-3 h-11 w-full rounded-xl border-border'
+          }
         >
-          换{paymentTypeLabel(other)}支付
+          {other === 'wxpay' ? '改用微信支付（更快更稳）' : `改用${paymentTypeLabel(other)}支付`}
         </Button>
       ) : null}
+      <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+        <li>
+          收银台打不开或转圈：请关闭 VPN 全局模式（改规则分流或亚洲节点），再点「重新打开支付页」。
+        </li>
+        <li>若已完成扣款请留在本页稍候，到账后会自动跳转，无需重复下单。</li>
+      </ul>
       {supportVisible ? (
         <PaymentSupportHint productType={productType} trigger={trigger} className="mt-2" />
       ) : null}
