@@ -17,8 +17,9 @@ function newestFirst(orders: readonly PaymentOrder[]): PaymentOrder[] {
 }
 
 /**
- * 找同商品、同渠道、仍可付款的最新 pending 单。
- * 服务端不下发支付链接，所以还要求本机保存过该单链接，否则"继续支付"打不开。
+ * 找同商品、同渠道、仍可继续支付的最新 pending 单。
+ * 续付改由服务端 POST /api/payment/orders/:id/retry 刷新上游单号，不再强依赖本机残留旧链接；
+ * hasStoredUrl 保留为可选过滤器以兼容既有调用与单测。
  */
 export function findReusablePendingOrder(
   orders: readonly PaymentOrder[] | undefined,
@@ -27,7 +28,7 @@ export function findReusablePendingOrder(
     productId: string;
     paymentType: PaymentType;
     now: number;
-    hasStoredUrl: (orderId: string) => boolean;
+    hasStoredUrl?: (orderId: string) => boolean;
   }
 ): PaymentOrder | null {
   if (!orders?.length) return null;
@@ -39,7 +40,7 @@ export function findReusablePendingOrder(
     if (input.now - createdMs(order) > REUSE_WINDOW_MS) continue;
     const expiresMs = Date.parse(order.expires_at);
     if (!Number.isFinite(expiresMs) || expiresMs - input.now < REUSE_MIN_REMAINING_MS) continue;
-    if (!input.hasStoredUrl(order.id)) continue;
+    if (input.hasStoredUrl && !input.hasStoredUrl(order.id)) continue;
     return order;
   }
   return null;
@@ -54,6 +55,7 @@ export function countRecentUnpaidOrders(
   let count = 0;
   for (const order of newestFirst(orders)) {
     if (order.status === 'completed') break;
+    if (order.status === 'creating' || order.status === 'superseded') continue;
     if (now - createdMs(order) > SUPPORT_WINDOW_MS) break;
     count += 1;
   }

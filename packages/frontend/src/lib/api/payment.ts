@@ -20,7 +20,10 @@ import type {
   GetWalletBalanceData,
   GetWalletSpendingData,
   PaymentOrderStatus,
+  PaymentType,
   PostDailyCheckinData,
+  RetryPaymentOrderData,
+  RetryPaymentOrderRequest,
 } from '@miniapp/shared';
 
 import { apiClient } from './client';
@@ -80,6 +83,25 @@ async function postCreateOrder(body: CreatePaymentOrderRequest): Promise<CreateP
   });
 }
 
+async function postRetryOrder(input: {
+  orderId: string;
+  paymentType?: PaymentType;
+}): Promise<RetryPaymentOrderData> {
+  const body: RetryPaymentOrderRequest = input.paymentType
+    ? { payment_type: input.paymentType }
+    : {};
+  // 包含 1 次实时查单（5s 上限）+ 1 次上游建单（15s 上限），留足余量并走 critical 队列。
+  return apiClient<RetryPaymentOrderData>(
+    `/api/payment/orders/${encodeURIComponent(input.orderId)}/retry`,
+    {
+      method: 'POST',
+      body: JSON.stringify(body),
+      queuePriority: 'critical',
+      timeoutMs: 25_000,
+    }
+  );
+}
+
 async function fetchWalletBalance(signal?: AbortSignal): Promise<GetWalletBalanceData> {
   // Profile shell 不等待余额，但余额卡仍是首屏唯一立即读取的数据；保留 critical 槽，
   // 避免签到、VIP、社区等次级读取先占满连接后让金额长时间停在占位态。
@@ -131,6 +153,28 @@ export function useCreatePaymentOrderMutation() {
       });
       qc.setQueryData<GetPaymentOrdersData>(paymentKeys.recentOrders(), (prev) => {
         const rest = (prev?.items ?? []).filter((item) => item.id !== data.order.id);
+        return { items: [data.order, ...rest].slice(0, 5), next_cursor: prev?.next_cursor ?? null };
+      });
+      void qc.invalidateQueries({ queryKey: paymentKeys.orders() });
+    },
+  });
+}
+
+/** 续付/换渠道：服务端先查旧单防重付，未付时刷新上游单号并替代旧单；前端同步更新缓存。 */
+export function useRetryPaymentOrderMutation() {
+  const qc = useQueryClient();
+  return useMutation<RetryPaymentOrderData, Error, { orderId: string; paymentType?: PaymentType }>({
+    mutationFn: postRetryOrder,
+    onSuccess: (data, variables) => {
+      qc.setQueryData<GetPaymentOrderData>(paymentKeys.order(data.order.id), {
+        order: data.order,
+      });
+      const supersededId =
+        data.superseded_order_id ?? (data.already_paid ? null : variables.orderId);
+      qc.setQueryData<GetPaymentOrdersData>(paymentKeys.recentOrders(), (prev) => {
+        const rest = (prev?.items ?? []).filter(
+          (item) => item.id !== data.order.id && item.id !== supersededId
+        );
         return { items: [data.order, ...rest].slice(0, 5), next_cursor: prev?.next_cursor ?? null };
       });
       void qc.invalidateQueries({ queryKey: paymentKeys.orders() });

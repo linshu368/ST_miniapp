@@ -1,0 +1,186 @@
+{
+  "id": "payment-retry-supersede",
+  "name": "payment-retry-supersede",
+  "title": "支付续付刷新上游单号与旧单替代管理",
+  "description": "解决支付宝/微信继续支付报订单已存在问题：续付前先实查旧单状态，未付时刷新上游单号并将旧单原子标记为 superseded，同步更新对账、日报、日志告警、Grafana 看板与 AI 玩法助手说明。",
+  "status": "in_progress",
+  "dev_type": "feature",
+  "scope": "fullstack",
+  "package": "backend",
+  "priority": "P1",
+  "creator": "whc",
+  "assignee": "whc",
+  "createdAt": "2026-12-27",
+  "completedAt": null,
+  "branch": "fix/payment-wxpay-default-android-bridge",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/migrations/20261227_payment_order_retry_superseded.sql",
+    "packages/shared/migrations/20261227_payment_order_client_surface.sql",
+    "docs/db/registry.yaml",
+    "packages/shared/src/api/payment.ts",
+    "packages/backend/src/routes/payment.ts",
+    "packages/backend/src/features/payment/usecases/RechargeUseCase.ts",
+    "packages/backend/src/features/payment/usecases/PaymentSettlement.ts",
+    "packages/backend/src/features/payment/usecases/PaymentCallbackReport.ts",
+    "packages/backend/src/infrastructure/repositories/MiniappPaymentOrderRepository.ts",
+    "packages/frontend/src/lib/api/payment.ts",
+    "packages/frontend/src/lib/payment/use-payment-retry-guard.ts",
+    "packages/frontend/src/app/(main)/profile/recharge/[orderId]/page.tsx",
+    "docs/grafana/st-payment-ops.json",
+    "packages/backend/src/features/player-assistant/manual/05-faq-and-support/index.md"
+  ],
+  "notes": "按方案 B 落地，与当前分支支付全链路优化一起在 TEST 验收迁移后再发布生产。",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "shared.business.wallet-payment-contracts",
+        "database.business.billing-payment",
+        "backend.business.wallet-payment",
+        "frontend.business.wallet-payment"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": [
+        "/profile/recharge",
+        "/profile/vip",
+        "/profile/recharge/[orderId]",
+        "/profile/orders"
+      ],
+      "apis": [
+        "POST /api/payment/orders/:id/retry",
+        "GET /api/payment/orders",
+        "GET /api/payment/orders/:id"
+      ],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 2000
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 2000
+      },
+      "api": {
+        "p95_baseline_ms": 4963,
+        "p95_target_ms": 6000
+      },
+      "measurement": {
+        "source": "Grafana 生产 analytics.payment_order_ops 近 30 天建单网关 P95（wxpay 4963ms / alipay 3058ms）与 Loki payment.stage；Android/iOS 页面 P95 基线因 Faro 支付页样本不足记 null",
+        "window": "发布后 7 天按 Android / iOS 分别复查 POST /api/payment/orders/:id/retry 耗时与支付页加载耗时"
+      },
+      "notes": "retry 接口包含 1 次有界查单（5s 上限，通常 200-500ms）+ 1 次上游建单（与新建单同级），总体目标 P95<=6000ms；GET /api/payment/orders 与单笔查询无新增联表。Android/iOS 页面无新增首屏串行请求，样本不足时按样本数与区间复盘，不补零。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "POST /api/payment/orders/:id/retry 续付接口（查单防重付、建新单、原子替代旧单）",
+        "PaymentSettlement 对 superseded 订单迟到付款的恢复入账与高优告警",
+        "Loki payment.stage 埋点补充 retry_of_order_key 关联"
+      ],
+      "integration_points": [
+        "复用 routes/payment.ts 的 requestLogger(request.log, 'payment') 与 platform/observability/http.ts HTTP 终态",
+        "复用 MiniappPaymentOrderRepository.recordOperationEvent 写入 ops.payment_events（新增 order_superseded 事件）",
+        "复用 lib/payment-telemetry.ts observePaymentStage 写入 Prometheus 与 Loki payment.stage",
+        "复用 PaymentSettlement.ts settlePaidOrder 统一入账出口与 Sentry 错误日志"
+      ],
+      "events": [
+        {
+          "event": "recharge.order.retry",
+          "operation": "payment.order.retry",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed"],
+          "fields": [
+            "orderId",
+            "supersededOrderId",
+            "userId",
+            "paymentType",
+            "previousPaymentType",
+            "alreadyPaid",
+            "durationMs",
+            "public_error_code"
+          ]
+        },
+        {
+          "event": "payment.order.superseded",
+          "operation": "payment.order.supersede",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "skipped"],
+          "fields": [
+            "orderId",
+            "supersededByOrderId",
+            "userId",
+            "previousPaymentType",
+            "newPaymentType"
+          ]
+        },
+        {
+          "event": "payment.settle.superseded_order_paid",
+          "operation": "payment.settlement",
+          "levels": ["error"],
+          "outcomes": ["succeeded", "failed"],
+          "fields": ["orderId", "supersededByOrderId", "source", "amountCents"]
+        }
+      ],
+      "failure_paths": [
+        "订单不存在或非本人返回 404 rejected",
+        "订单已处于 expired/failed/creating 不可续付返回 409 rejected ORDER_NOT_RETRYABLE",
+        "目标支付渠道已关闭返回 400 rejected PAYMENT_CHANNEL_DISABLED；所属端支付未开放返回 503 failed PAYMENT_DISABLED",
+        "实时查单发现旧单已付直接入账并返回 200 already_paid=true，不新建上游订单",
+        "上游建单失败返回既有网关错误码，旧单维持 pending 不被误标 superseded",
+        "并发续付或状态竞态导致 CAS 替代返回 false 时记录 payment.order.supersede_race warn，不中断新单返回",
+        "已被替代的旧单收到迟到已验签支付回调时照常入账并输出 payment.settle.superseded_order_paid error 级日志"
+      ],
+      "correlation": "复用请求 ALS request_id/trace_id/span_id；新旧订单通过 orderId/supersededOrderId/supersededByOrderId 及脱敏 retry_of_order_key 关联",
+      "redaction": "仅输出订单号、用户内部 ID、金额分、渠道枚举、耗时与错误码；严禁输出 TTZF 密钥、签名、完整支付链接、initData、cookie 或邮箱等敏感字段；原始错误仅经 { err } 安全投影",
+      "alerting": "不新增自动飞书规则；payment.settle.superseded_order_paid 走 sys.error 进入既有错误日志与 Sentry 监控用于双付排查；确认 PaymentAlertRules 不被 order_superseded 误触发",
+      "verification": [
+        "pnpm lint:backend-logging",
+        "backend 单测验证 retry 成功/已付/409/并发竞态/迟到入账日志事件与字段",
+        "上线 TEST 后查 Railway 日志确认 recharge.order.retry 与 payment.order.superseded 真实输出"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled",
+        "android": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": [
+        "profile_recharge",
+        "profile_vip",
+        "profile_recharge_order",
+        "profile_orders"
+      ],
+      "affected_features": ["payment.checkout"],
+      "identity_constraints": "沿用既有支付鉴权（requireProductAuth），不新增 Telegram 专属身份限制；各端仍受既有支付总开关（WEB_PAYMENT_ENABLED / ANDROID_PAYMENT_ENABLED）控制",
+      "notes": "已与用户确认 Telegram、Web、Android 三端统一接入续付刷新上游单号与旧单替代能力"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "required",
+      "confirmed_with_user": true,
+      "target_docs": [
+        "packages/backend/src/features/player-assistant/manual/05-faq-and-support/index.md",
+        "packages/backend/src/features/player-assistant/manual/manifest.json"
+      ],
+      "update_summary": "更新 FAQ Q18：说明未付返回点「继续支付」会自动先核查旧单是否已扣款，确认未付后生成新支付链接继续付款（避免支付宝/微信提示订单已存在），旧单自动归档替代且不会产生多余废单；并同步 manifest.json 的 updated_at。",
+      "notes": "已与用户确认随本次代码同步更新 AI 玩法助手知识库"
+    }
+  }
+}

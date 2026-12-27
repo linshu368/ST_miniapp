@@ -34,10 +34,14 @@ export function PaymentReturnGuidance({
   order,
   trigger,
   returnTo,
+  onSwitchChannel,
+  switching = false,
 }: {
   order: PaymentOrder;
   trigger: PaymentReturnTrigger;
   returnTo: string | null;
+  onSwitchChannel?: (target: PaymentType) => void;
+  switching?: boolean;
 }) {
   const router = useRouter();
   const productType = order.product_type ?? 'credits';
@@ -76,6 +80,7 @@ export function PaymentReturnGuidance({
       {otherEnabled ? (
         <Button
           variant={preferSwitch ? 'default' : 'outline'}
+          disabled={switching}
           onClick={() => {
             recordPaymentGuidance({
               action: 'switch_channel',
@@ -83,20 +88,29 @@ export function PaymentReturnGuidance({
               paymentType: other,
               productType,
             });
+            if (onSwitchChannel) {
+              onSwitchChannel(other);
+              return;
+            }
             router.replace(switchChannelPath(order, other, returnTo));
           }}
           className={
             preferSwitch
-              ? 'mt-3 h-11 w-full rounded-xl bg-primary font-semibold text-primary-foreground hover:opacity-90 border-0'
-              : 'mt-3 h-11 w-full rounded-xl border-border'
+              ? 'mt-3 h-11 w-full rounded-xl bg-primary font-semibold text-primary-foreground hover:opacity-90 border-0 disabled:opacity-60'
+              : 'mt-3 h-11 w-full rounded-xl border-border disabled:opacity-60'
           }
         >
-          {other === 'wxpay' ? '改用微信支付（更快更稳）' : `改用${paymentTypeLabel(other)}支付`}
+          {switching
+            ? '正在切换支付方式…'
+            : other === 'wxpay'
+              ? '改用微信支付（更快更稳）'
+              : `改用${paymentTypeLabel(other)}支付`}
         </Button>
       ) : null}
       <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
         <li>
-          收银台打不开或转圈：请关闭 VPN 全局模式（改规则分流或亚洲节点），再点「重新打开支付页」。
+          收银台打不开或转圈：请关闭 VPN
+          全局模式（改规则分流或亚洲节点），再点「继续支付」刷新支付页。
         </li>
         <li>若已完成扣款请留在本页稍候，到账后会自动跳转，无需重复下单。</li>
       </ul>

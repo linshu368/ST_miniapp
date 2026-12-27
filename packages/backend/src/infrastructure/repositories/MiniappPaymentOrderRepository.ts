@@ -1,5 +1,6 @@
 import { getDomainDb } from '../../lib/supabase.js';
 import type {
+  ClientSurface,
   PaymentOrder,
   PaymentOrderStatus,
   PaymentProductType,
@@ -34,6 +35,10 @@ export interface MiniappPaymentOrderRow {
   vip_free_chat_days?: number | null;
   fulfillment_applied: boolean;
   vip_valid_until: string | null;
+  superseded_by_order_id?: string | null;
+  superseded_at?: string | null;
+  /** 下单时的实际客户端来源端（telegram / web / android），历史行为 null */
+  client_surface?: ClientSurface | null;
 }
 
 export interface CreateMiniappPaymentOrderInput {
@@ -41,6 +46,7 @@ export interface CreateMiniappPaymentOrderInput {
   user_id: string;
   status?: PaymentOrderStatus;
   merchant_pid?: string | null;
+  client_surface?: ClientSurface | null;
   payment_type: PaymentType;
   amount_cents: number;
   credits_amount: number;
@@ -62,6 +68,7 @@ export interface PaymentOperationEventInput {
   event_kind:
     | 'checkout_confirmation'
     | 'order_creation'
+    | 'order_superseded'
     | 'gateway_create'
     | 'webhook'
     | 'return'
@@ -75,6 +82,7 @@ export interface PaymentOperationEventInput {
   trigger:
     | 'initial_open'
     | 'reopen'
+    | 'retry_order'
     | 'webhook'
     | 'return'
     | 'user_poll'
@@ -171,8 +179,8 @@ export class MiniappPaymentOrderRepository {
     if (input.status) {
       query = query.eq('status', input.status);
     } else {
-      // creating 是建单中/建单结果未知的内部预占态，不向用户订单列表暴露。
-      query = query.neq('status', 'creating');
+      // creating（预占态）与 superseded（已被续付新单替代）均属内部过程态，不向用户订单列表暴露。
+      query = query.not('status', 'in', '(creating,superseded)');
     }
     if (input.cursor) {
       query = query.lt('created_at', input.cursor);
@@ -357,13 +365,25 @@ export class MiniappPaymentOrderRepository {
     return this.attachProviderTransaction(id, providerTransactionId);
   }
 
+  /** 原子将待付旧单推进为 superseded 并绑定接替新单 ID；防并发双替或覆盖已履约单。 */
+  async supersedeOrder(oldOrderId: string, newOrderId: string): Promise<boolean> {
+    const { data, error } = await this.db
+      .rpc('supersede_payment_order', {
+        p_old_order_id: oldOrderId,
+        p_new_order_id: newOrderId,
+      })
+      .abortSignal(AbortSignal.timeout(5_000));
+    if (error) throw new Error(`替代旧支付订单失败：${error.message}`, { cause: error });
+    return data === true;
+  }
+
   /** 以 CAS 固定首次交易号，允许通知先到/重复关联，永远不覆盖其他交易号。 */
   async attachProviderTransaction(id: string, providerTransactionId: string): Promise<boolean> {
     const { data, error } = await this.db
       .from('payment_orders')
       .update({ provider_transaction_id: providerTransactionId })
       .eq('id', id)
-      .in('status', ['creating', 'pending', 'expired'])
+      .in('status', ['creating', 'pending', 'expired', 'superseded'])
       .is('provider_transaction_id', null)
       .select('id')
       .maybeSingle();
@@ -418,5 +438,10 @@ export function toPaymentOrder(row: MiniappPaymentOrderRow): PaymentOrder {
     vip_bonus_credits: row.vip_bonus_credits,
     vip_bonus_main_credits: row.vip_bonus_main_credits ?? 0,
     vip_valid_until: row.vip_valid_until,
+    ...(row.superseded_by_order_id !== undefined
+      ? { superseded_by_order_id: row.superseded_by_order_id }
+      : {}),
+    ...(row.superseded_at !== undefined ? { superseded_at: row.superseded_at } : {}),
+    ...(row.client_surface !== undefined ? { client_surface: row.client_surface } : {}),
   };
 }

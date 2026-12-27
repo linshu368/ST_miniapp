@@ -79,6 +79,8 @@ export function orderStatusLabel(status: PaymentOrderStatus): string {
       return '已过期';
     case 'failed':
       return '已失败';
+    case 'superseded':
+      return '已重新发起';
   }
 }
 
