@@ -67,14 +67,19 @@ export async function closeCapacitorPaymentBrowser(): Promise<void> {
 }
 
 /**
- * 严格解析 mijing://payment-return?order_id=... 回跳链接：
- * 仅放行固定 scheme/host 与白名单格式订单号，禁止透传任意外部跳转地址。
+ * 严格解析 Android 支付回跳链接（兼容自定义协议 mijing://payment-return 与 App Links HTTPS 回跳）：
+ * 仅放行固定 scheme/host/path 与白名单格式订单号，禁止透传任意外部跳转地址。
  */
 export function parseAndroidPaymentReturn(rawUrl: string): ParsedAndroidPaymentReturn | null {
   try {
     const parsed = new URL(rawUrl);
-    if (parsed.protocol !== 'mijing:' || parsed.hostname !== 'payment-return') return null;
-    const orderId = parsed.searchParams.get('order_id');
+    const isCustomScheme = parsed.protocol === 'mijing:' && parsed.hostname === 'payment-return';
+    const isAppLinkReturn =
+      parsed.protocol === 'https:' &&
+      parsed.hostname === 'api.themijing.com' &&
+      parsed.pathname === '/api/payment/return/android';
+    if (!isCustomScheme && !isAppLinkReturn) return null;
+    const orderId = parsed.searchParams.get('order_id') ?? parsed.searchParams.get('out_trade_no');
     if (orderId && SAFE_PAYMENT_ORDER_ID_RE.test(orderId)) {
       const storedReturnTo = readPaymentOpenMeta(orderId)?.returnTo ?? null;
       return {

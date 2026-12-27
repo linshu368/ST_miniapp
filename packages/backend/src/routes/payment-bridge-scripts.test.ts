@@ -193,21 +193,33 @@ describe('payment-bridge inline scripts', () => {
     expect(env.location.href).toBe('alipays://platformapi/startapp?appId=20000067&url=x');
   });
 
-  it('Android native app WebView launches Alipay via appIntentUrl directly', () => {
+  it('Android native app WebView prefers alipays:// appDeeplink and falls back to appIntentUrl', () => {
+    const deeplink = 'alipays://platformapi/startapp?appId=20000067&url=x';
     const intentUrl =
       'intent://platformapi/startapp?appId=20000067&url=x#Intent;scheme=alipays;package=com.eg.android.AlipayGphone;S.browser_fallback_url=https%3A%2F%2Fopenapi.alipay.com%2Fgateway.do;end';
     const env = createDomEnv({
       ua: 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36',
       payData: {
         wapPayUrl: 'https://openapi.alipay.com/gateway.do?a=1',
-        appDeeplink: 'alipays://platformapi/startapp?appId=20000067&url=x',
+        appDeeplink: deeplink,
         appIntentUrl: intentUrl,
         returnSurface: 'android',
       },
     });
     vm.runInContext(renderAlipayLaunchScript(), env.context);
-    expect(env.location.href).toBe(intentUrl);
+    expect(env.location.href).toBe(deeplink);
     expect(env.elements.hint!.textContent).toContain('直唤支付宝 App');
+
+    const fallbackEnv = createDomEnv({
+      ua: 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36',
+      payData: {
+        wapPayUrl: 'https://openapi.alipay.com/gateway.do?a=1',
+        appIntentUrl: intentUrl,
+        returnSurface: 'android',
+      },
+    });
+    vm.runInContext(renderAlipayLaunchScript(), fallbackEnv.context);
+    expect(fallbackEnv.location.href).toBe(intentUrl);
   });
 
   it('Android WeChat script highlights open-btn at 1.2s when browser blocks auto scheme launch', () => {
