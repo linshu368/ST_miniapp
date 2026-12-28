@@ -109,8 +109,12 @@ function replaceUnknownTags(document: Document): void {
 function rename(document: Document, node: Element): void {
   const box = document.createElement('div');
   box.setAttribute('data-custom-tag', node.localName);
-  for (const { name, value } of [...node.attributes])
-    box.setAttribute(/^(?:value|min|max)$/.test(name) ? `data-${name}` : name, value);
+  for (const attribute of [...node.attributes]) {
+    if (/^(?:value|min|max)$/.test(attribute.name))
+      box.setAttribute(`data-${attribute.name}`, attribute.value);
+    // 模型会写出 `<status "平静">` 这种属性，setAttribute 遇到不合法的名字会报错
+    else box.setAttributeNode(node.removeAttributeNode(attribute));
+  }
   box.append(...node.childNodes);
   node.replaceWith(box);
 }

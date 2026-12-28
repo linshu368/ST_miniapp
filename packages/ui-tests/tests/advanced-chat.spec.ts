@@ -106,7 +106,7 @@ test('@advanced @advanced-chat @layout 面板、表格、样式照作者的显�
   await expect(page.getByText('没有开场白，直接说第一句')).toBeVisible();
   await say(
     page,
-    '照着回复：灯塔里**很暖**。\n\n<details open class="panel" id="bag"><summary>行囊</summary>\n\n- 地图\n- 提灯\n\n<img src=x onerror="window.__pwned=1"><script>window.__pwned=1</script><form><input type="text"><input type="checkbox" checked></form></details>\n\n| 物品 | 数量 |\n|---|---|\n| 船票 | 1 |\n\n## 船舱\n\n<status>**平静**</status>\n\n<my-panel class="panel">**雾**</my-panel>\n\n<a href="#bag">回到行囊</a>'
+    '照着回复：灯塔里**很暖**。\n\n<details open class="panel" id="bag"><summary>行囊</summary>\n\n- 地图\n- 提灯\n\n<img src=x onerror="window.__pwned=1"><script>window.__pwned=1</script><form><input type="text"><input type="checkbox" checked></form></details>\n\n| 物品 | 数量 |\n|---|---|\n| 船票 | 1 |\n\n## 船舱\n\n<status "雾" =1>**平静**</status>\n\n<my-panel class="panel">**雾**</my-panel>\n\n<a href="#bag">回到行囊</a>'
   );
   await replied(page);
   const reply = lastReply(page);
