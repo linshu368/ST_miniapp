@@ -108,6 +108,7 @@ export function ChatMessageInlineEditor({
   wholeReply = false,
   onValidationError,
   onSave,
+  onRegenerate,
   onCancel,
 }: {
   message: ChatMessage;
@@ -120,6 +121,8 @@ export function ChatMessageInlineEditor({
   wholeReply?: boolean;
   onValidationError: (message: string) => void;
   onSave: (content: string, expectedVersion: number) => void;
+  /** 高级卡最后一轮：改完我的话，直接让对方重新回 */
+  onRegenerate?: (content: string, expectedVersion: number) => void;
   onCancel: () => void;
 }) {
   const editableBody = useMemo(
@@ -136,6 +139,7 @@ export function ChatMessageInlineEditor({
   const maximum = message.role === 'user' ? 8000 : 65_536;
   useInlineEditorLayout(input, draft, viewportHeight, error);
 
+  const blocked = disabled || !enabled || pending || !draft.trim() || draft.length > maximum;
   const handleSave = () => {
     if (pending || disabled || !enabled) return;
     if (message.role === 'assistant' && !wholeReply && splitEditableReply(draft).protectedTail) {
@@ -172,41 +176,73 @@ export function ChatMessageInlineEditor({
           {error}
         </p>
       ) : null}
-      <div className="mt-2 flex items-center justify-between gap-2 border-t border-border dark:border-white/5 pt-2">
-        <span className="text-[11px] text-muted-foreground">
-          {message.role === 'assistant' && !wholeReply ? '仅编辑正文' : '只修改这一条'}
-        </span>
-        <div className="flex gap-1">
+      <InlineEditorFooter
+        hint={message.role === 'assistant' && !wholeReply ? '仅编辑正文' : '只修改这一条'}
+        pending={pending}
+        blocked={blocked}
+        changed={draft !== editableBody}
+        onCancel={onCancel}
+        onSave={handleSave}
+        onRegenerate={onRegenerate && (() => onRegenerate(draft, baseVersion))}
+      />
+    </div>
+  );
+}
+
+function InlineEditorFooter({
+  hint,
+  pending,
+  blocked,
+  changed,
+  onCancel,
+  onSave,
+  onRegenerate,
+}: {
+  hint: string;
+  pending: boolean;
+  blocked: boolean;
+  changed: boolean;
+  onCancel: () => void;
+  onSave: () => void;
+  onRegenerate?: () => void;
+}) {
+  return (
+    <div className="mt-2 flex items-center justify-between gap-2 border-t border-border dark:border-white/5 pt-2">
+      <span className="text-[11px] text-muted-foreground">{onRegenerate ? null : hint}</span>
+      <div className="flex gap-1">
+        <Button
+          type="button"
+          variant="ghost"
+          className="min-h-11 px-3"
+          disabled={pending}
+          onClick={onCancel}
+        >
+          取消
+        </Button>
+        <Button
+          type="button"
+          variant={onRegenerate ? 'secondary' : 'default'}
+          className="min-h-11 gap-1 rounded-xl px-4"
+          disabled={blocked || !changed}
+          onClick={onSave}
+        >
+          {pending ? (
+            <Loader2 className="size-3.5 animate-spin" aria-hidden />
+          ) : (
+            <Check className="size-3.5" aria-hidden />
+          )}
+          {pending ? '保存中' : '保存'}
+        </Button>
+        {onRegenerate ? (
           <Button
             type="button"
-            variant="ghost"
-            className="min-h-11 px-3"
-            disabled={pending}
-            onClick={onCancel}
+            className="min-h-11 rounded-xl px-4"
+            disabled={blocked}
+            onClick={onRegenerate}
           >
-            取消
+            重新生成
           </Button>
-          <Button
-            type="button"
-            className="min-h-11 gap-1 rounded-xl px-4"
-            disabled={
-              disabled ||
-              !enabled ||
-              pending ||
-              !draft.trim() ||
-              draft === editableBody ||
-              draft.length > maximum
-            }
-            onClick={handleSave}
-          >
-            {pending ? (
-              <Loader2 className="size-3.5 animate-spin" aria-hidden />
-            ) : (
-              <Check className="size-3.5" aria-hidden />
-            )}
-            {pending ? '保存中' : '保存'}
-          </Button>
-        </div>
+        ) : null}
       </div>
     </div>
   );

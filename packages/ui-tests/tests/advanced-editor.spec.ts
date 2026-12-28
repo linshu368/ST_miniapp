@@ -336,6 +336,10 @@ test('@advanced @advanced-editor @advanced-chat 试聊用的是刚改的内容�
   await button(page, '添加指令').click();
   await field(page, '指令名称 1').fill('看看四周');
   await field(page, '提示词 1').fill('描写一下四周的环境');
+  await page.getByRole('slider', { name: 'Temperature' }).fill('0.9');
+  await page.getByRole('slider', { name: 'Top P' }).fill('0.6');
+  await button(page, 'Top P恢复默认').click();
+  await expect(page.getByText('平台默认')).toHaveCount(3);
   await preview.screenshot('高级编辑-设置');
   await section(page, '试聊').click();
   await expect(page).toHaveURL(new RegExp(`/chat/${id}`));
@@ -348,6 +352,10 @@ test('@advanced @advanced-editor @advanced-chat 试聊用的是刚改的内容�
   await expect(input).toHaveValue('这里是哪里？\n描写一下四周的环境');
   await expectMobileLayout(page);
   await preview.screenshot('高级对话-快捷指令');
+  await button(page, '设置').click();
+  await page.getByRole('dialog').getByRole('tab', { name: '模型', exact: true }).click();
+  await expect(page.getByText('作者 0.90')).toBeVisible();
+  await page.keyboard.press('Escape');
   await button(page, '返回编辑').click();
   await expect(section(page, '设置')).toHaveAttribute('aria-selected', 'true');
   await field(page, '开场白 1 用户消息').fill('我敲了敲灯塔的门');

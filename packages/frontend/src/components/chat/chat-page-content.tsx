@@ -253,7 +253,7 @@ export function ChatPageNotice({ model: m }: Props) {
       {t.streamError === FIRST_TOKEN_RETRY_MESSAGE && t.canRegenerate ? (
         <button
           type="button"
-          onClick={() => void m.guard.runTurn({ mode: 'regenerate' })}
+          onClick={() => void m.guard.retry()}
           disabled={t.generating || t.serverBusy || m.branch.creating}
           className="shrink-0 text-[12px] underline decoration-current/30 underline-offset-4 hover:text-foreground disabled:opacity-50"
         >

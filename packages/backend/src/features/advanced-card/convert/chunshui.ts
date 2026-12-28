@@ -1,5 +1,7 @@
 import {
+  AdvancedModelParamsSchema,
   emptyAdvancedCardContent,
+  type AdvancedModelParams,
   type AdvancedOpening,
   type AdvancedShortcut,
   type AdvancedTextRule,
@@ -49,6 +51,7 @@ const KNOWN = new Set([
   'textRules',
   // 只有我们自己导出的文件才有
   'historyRounds',
+  'modelParams',
 ]);
 
 export function isChunshui(raw: Json): boolean {
@@ -120,6 +123,18 @@ const chunshuiShortcut = (value: Json): AdvancedShortcut => ({
   command: textOf(value.command),
 });
 
+/** 一项超出范围就当没设，不影响其他项 */
+function modelParams(value: unknown): AdvancedModelParams {
+  const source = objectOf(value);
+  const { shape } = AdvancedModelParamsSchema;
+  return {
+    temperature: shape.temperature.catch(null).parse(source.temperature),
+    top_p: shape.top_p.catch(null).parse(source.top_p),
+    frequency_penalty: shape.frequency_penalty.catch(null).parse(source.frequency_penalty),
+    presence_penalty: shape.presence_penalty.catch(null).parse(source.presence_penalty),
+  };
+}
+
 export function convertChunshui(raw: Json): ConvertedCard {
   const card = objectOf(raw.braindance);
   const assets = objectOf(card.assets);
@@ -147,6 +162,7 @@ export function convertChunshui(raw: Json): ConvertedCard {
       'historyRounds' in card
         ? intIn(card.historyRounds, 0, 50, content.prompt.history_rounds)
         : content.prompt.history_rounds,
+    model_params: modelParams(card.modelParams),
     world_book: listOf(card.embeddedWorldBook).filter(isObject).map(chunshuiEntry),
     world_book_groups: listOf(card.embeddedWorldBookCategories).filter(isObject).map(chunshuiGroup),
     text_rules: listOf(card.textRules).filter(isObject).map(chunshuiRule),

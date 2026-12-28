@@ -87,6 +87,10 @@ export type AdvancedTextRule = z.infer<typeof AdvancedTextRuleSchema>;
 export const AdvancedOpeningSchema = z.object({ user: LongText, ai: LongText }).strict();
 export type AdvancedOpening = z.infer<typeof AdvancedOpeningSchema>;
 
+/** 点这条开场白后替玩家发出的话；只写了 AI 回复的，就发那段文字（春水实测）。空串 = 这条不能用 */
+export const advancedOpeningText = ({ user, ai }: AdvancedOpening): string =>
+  user.trim() ? user : ai.trim() ? ai : '';
+
 /** 点了只把 command 填进输入框，不发送（春水实测）。 */
 export const AdvancedShortcutSchema = z.object({ label: ShortText, command: LongText }).strict();
 export type AdvancedShortcut = z.infer<typeof AdvancedShortcutSchema>;
@@ -96,6 +100,23 @@ export const ADVANCED_CONTENT_RATINGS = [
   { value: 2, label: 'R-18' },
   { value: 3, label: 'R-18G' },
 ] as const;
+
+/** 作者、玩家（全局）、本对话三处都用这一套；null = 没调过。都没调就不传给模型，用平台默认。 */
+export const AdvancedModelParamsSchema = z
+  .object({
+    temperature: z.number().min(0).max(2).nullable(),
+    top_p: z.number().min(0).max(1).nullable(),
+    frequency_penalty: z.number().min(-2).max(2).nullable(),
+    presence_penalty: z.number().min(-2).max(2).nullable(),
+  })
+  .strict();
+export type AdvancedModelParams = z.infer<typeof AdvancedModelParamsSchema>;
+export const emptyAdvancedModelParams = (): AdvancedModelParams => ({
+  temperature: null,
+  top_p: null,
+  frequency_penalty: null,
+  presence_penalty: null,
+});
 
 /** 空、`asset:<图片编号>`（已转存到我们这里）或原来的外链（还没转存）。绝不存带时效的签名地址。 */
 const ImageRef = z.string().max(4_000);
@@ -138,6 +159,7 @@ export const AdvancedCardContentSchema = z
         text_rules: z.array(AdvancedTextRuleSchema).max(ADVANCED_CARD_LIMITS.textRules),
         /** 默认带几轮历史，玩家可在对话里改 */
         history_rounds: z.number().int().min(0).max(50),
+        model_params: AdvancedModelParamsSchema,
       })
       .strict(),
     display: z
@@ -185,6 +207,7 @@ export function emptyAdvancedCardContent(): AdvancedCardContent {
       world_book_groups: [],
       text_rules: [],
       history_rounds: ADVANCED_DEFAULT_HISTORY_ROUNDS,
+      model_params: emptyAdvancedModelParams(),
     },
     display: {
       guide_html: '',

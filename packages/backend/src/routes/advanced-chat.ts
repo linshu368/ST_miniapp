@@ -1,13 +1,16 @@
 import {
+  PatchAdvancedChatPreferencesSchema,
   PatchAdvancedChatSettingsSchema,
   fail,
   ok,
   type GetAdvancedChatViewData,
+  type PatchAdvancedChatPreferencesData,
   type PatchAdvancedChatSettingsData,
 } from '@miniapp/shared';
 import type { FastifyInstance } from 'fastify';
 import {
   readAdvancedChatView,
+  saveAdvancedChatPreferences,
   saveAdvancedChatSettings,
 } from '../features/advanced-chat/repository.js';
 import { sendConversationError } from '../features/conversations/index.js';
@@ -15,7 +18,7 @@ import { getOrCreateDbUser } from '../lib/user.js';
 import { requireProductAuth } from '../middleware/product-auth.js';
 import { UUID_PATTERN } from './conversation-route-shared.js';
 
-/** 高级卡对话页独有的两个接口；其余都沿用 conversations。游客能聊公开卡，所以也能用。 */
+/** 高级卡对话页独有的接口；其余都沿用 conversations。游客能聊公开卡，所以也能用。 */
 export default async function advancedChatRoutes(app: FastifyInstance) {
   const options = { preHandler: [requireProductAuth], config: { guestChat: true } };
 
@@ -42,12 +45,26 @@ export default async function advancedChatRoutes(app: FastifyInstance) {
       return reply.status(400).send(fail('BAD_REQUEST', '对话设置无效'));
     try {
       const user = await getOrCreateDbUser(request.user);
-      const saved = await saveAdvancedChatSettings({
+      const settings = await saveAdvancedChatSettings({
         sessionId,
         userId: user.id,
-        historyRounds: body.data.history_rounds,
+        patch: body.data,
       });
-      return reply.send(ok<PatchAdvancedChatSettingsData>(saved));
+      return reply.send(ok<PatchAdvancedChatSettingsData>({ settings }));
+    } catch (error) {
+      if (sendConversationError(reply, error)) return;
+      throw error;
+    }
+  });
+
+  app.patch('/api/v1/advanced-chat-preferences', options, async (request, reply) => {
+    if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
+    const body = PatchAdvancedChatPreferencesSchema.safeParse(request.body);
+    if (!body.success) return reply.status(400).send(fail('BAD_REQUEST', '模型参数无效'));
+    try {
+      const user = await getOrCreateDbUser(request.user);
+      const player_params = await saveAdvancedChatPreferences(user.id, body.data);
+      return reply.send(ok<PatchAdvancedChatPreferencesData>({ player_params }));
     } catch (error) {
       if (sendConversationError(reply, error)) return;
       throw error;

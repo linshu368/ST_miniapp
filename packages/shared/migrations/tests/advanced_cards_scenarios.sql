@@ -95,15 +95,33 @@ SELECT t.ok((SELECT cv.runtime->>'system_prompt' = '提' AND NOT EXISTS (SELECT 
   FROM experience.chat_sessions s JOIN app_core.character_versions cv ON cv.id = s.character_version_id WHERE s.id = 'd0000000-0000-4000-8000-000000000004'), '简洁卡绑定逻辑不变');
 -- 对话设置：没有行＝默认；只能改自己的高级卡对话
 SET ROLE service_role;
-SELECT experience.save_advanced_chat_settings(:o, 'd0000000-0000-4000-8000-000000000001', 7);
-SELECT experience.save_advanced_chat_settings(:o, 'd0000000-0000-4000-8000-000000000001', 12);
-SELECT t.ok((SELECT count(*) = 1 AND max(history_rounds) = 12 FROM experience.advanced_chat_settings), '记忆轮数可改，一段对话一行');
-SELECT experience.save_advanced_chat_settings(:o, 'd0000000-0000-4000-8000-000000000001', NULL);
-SELECT t.ok((SELECT history_rounds IS NULL FROM experience.advanced_chat_settings), '可以恢复成卡里的默认值');
-SELECT t.fails(format('SELECT experience.save_advanced_chat_settings(%L,''d0000000-0000-4000-8000-000000000001'',3)', :p), 'P0002', '不能改别人的对话设置');
-SELECT t.fails(format('SELECT experience.save_advanced_chat_settings(%L,''d0000000-0000-4000-8000-000000000004'',3)', :o), 'P0002', '简洁卡没有这项设置');
-SELECT t.fails(format('SELECT experience.save_advanced_chat_settings(%L,''d0000000-0000-4000-8000-000000000001'',51)', :o), '22023', '轮数超范围被拒');
+\set s1 'd0000000-0000-4000-8000-000000000001'
+SELECT experience.save_advanced_chat_settings(:o, :'s1', '{"history_rounds":7,"system_prompt":"本对话"}');
+SELECT experience.save_advanced_chat_settings(:o, :'s1', '{"history_rounds":12,"temperature":1.05}');
+SELECT t.ok((SELECT count(*) = 1 AND max(history_rounds) = 12 AND max(system_prompt) = '本对话' AND max(temperature) = 1.05 FROM experience.advanced_chat_settings), '一段对话一行，没带的项不动');
+SELECT t.ok((SELECT experience.save_advanced_chat_settings(:o, :'s1', '{"history_rounds":null,"system_prompt":null}') = '{"history_rounds":null,"system_prompt":"","pre_prompt":"","post_prompt":"","temperature":1.05,"top_p":null,"frequency_penalty":null,"presence_penalty":null}'), 'null 恢复默认，返回保存后的全部设置');
+SELECT t.fails(format('SELECT experience.save_advanced_chat_settings(%L,%L,''{"history_rounds":3}'')', :p, :'s1'), 'P0002', '不能改别人的对话设置');
+SELECT t.fails(format('SELECT experience.save_advanced_chat_settings(%L,''d0000000-0000-4000-8000-000000000004'',''{"history_rounds":3}'')', :o), 'P0002', '简洁卡没有这项设置');
+SELECT t.fails(format('SELECT experience.save_advanced_chat_settings(%L,%L,''{"history_rounds":51}'')', :o, :'s1'), '23514', '轮数超范围被拒');
+SELECT t.fails(format('SELECT experience.save_advanced_chat_settings(%L,%L,''{"session_id":null}'')', :o, :'s1'), '22023', '不认识的项被拒');
 SELECT t.fails('INSERT INTO experience.advanced_chat_settings(session_id) VALUES (''d0000000-0000-4000-8000-000000000002'')', '42501', '应用角色不能直接写设置');
+SELECT app_core.save_user_advanced_chat_preferences(:o, '{"top_p":0.8}');
+SELECT t.ok((SELECT app_core.save_user_advanced_chat_preferences(:o, '{"temperature":0.7}') = '{"temperature":0.70,"top_p":0.80,"frequency_penalty":null,"presence_penalty":null}'), '玩家的全局模型参数按补丁改');
+RESET ROLE;
+INSERT INTO experience.chat_sessions(id, user_id, character_id, branch_source_session_id) VALUES ('d0000000-0000-4000-8000-000000000005', :o, :a, :'s1');
+SELECT t.ok((SELECT temperature = 1.05 FROM experience.advanced_chat_settings WHERE session_id = 'd0000000-0000-4000-8000-000000000005'), '开分支带上设置');
+-- 继续剧情：只有高级卡能不带玩家的话开新一轮
+SELECT experience.start_chat_history_turn(:'s1', '', 'm');
+SELECT t.ok((SELECT count(*) = 1 FROM experience.chat_history WHERE session_id = :'s1' AND user_input = '' AND status = 'streaming'), '高级卡可以继续剧情');
+SELECT t.ok((SELECT experience.start_chat_history_turn('d0000000-0000-4000-8000-000000000004', '你好', 'm')->>'turn_index' = '1'), '简洁卡照常开轮');
+SELECT t.fails('SELECT experience.start_chat_history_turn(''d0000000-0000-4000-8000-000000000004'','' '',''m'')', '22023', '简洁卡仍然拒绝空话');
+SELECT t.fails(format('SELECT experience.start_chat_history_turn(%L,NULL,''m'')', :'s1'), '22023', '没传内容仍然拒绝');
+SELECT experience.start_chat_history_regeneration(:'s1', NULL, 'm');
+SELECT t.ok((SELECT max(revision) = 1 FROM experience.chat_history WHERE session_id = :'s1'), '继续剧情的那一轮可以重新生成');
+UPDATE experience.chat_history SET test_user_deleted = true WHERE session_id = :'s1';
+SELECT t.fails(format('SELECT experience.start_chat_history_regeneration(%L,NULL,''m'')', :'s1'), '55000', '玩家删掉的话不能重新生成');
+UPDATE experience.chat_history SET user_input = '' WHERE session_id = 'd0000000-0000-4000-8000-000000000004';
+SELECT t.fails('SELECT experience.start_chat_history_regeneration(''d0000000-0000-4000-8000-000000000004'',NULL,''m'')', '55000', '简洁卡空话仍然不能重新生成');
 RESET ROLE;
 -- 不可变与权限
 SELECT t.fails('UPDATE app_core.advanced_card_versions SET prompt_snapshot = ''{}''', '55000', '版本不可改');

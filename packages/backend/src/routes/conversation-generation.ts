@@ -106,8 +106,11 @@ export function registerConversationSend(
       ) {
         return reply.status(400).send(fail('BAD_REQUEST', '开场白无效'));
       }
-      const content = typeof body.content === 'string' ? body.content.trim() : '';
-      if (!content && openingIndex === undefined) {
+      const continueStory = body.continue_story === true;
+      if (continueStory && openingIndex !== undefined)
+        return reply.status(400).send(fail('BAD_REQUEST', '继续剧情不能带开场白'));
+      const content = !continueStory && typeof body.content === 'string' ? body.content.trim() : '';
+      if (!content && openingIndex === undefined && !continueStory) {
         return reply.status(400).send(fail('BAD_REQUEST', '消息内容不能为空'));
       }
       if (content.length > MAX_USER_INPUT_LENGTH) {
@@ -165,7 +168,10 @@ export function registerConversationRegenerate(
       return await streamTurn(sessions, {
         reply,
         sessionId,
-        mode: { kind: 'regenerate' },
+        mode: {
+          kind: 'regenerate',
+          ...(body.continue_reply === true ? { continueReply: true } : {}),
+        },
         requestId: body.request_id,
         firstTokenMeasurement: body.first_token_measurement,
         thinkingEnabled: body.thinking_enabled ?? false,

@@ -2528,9 +2528,17 @@ export function createPreviewServer(apiPort: number, appPort: number) {
           if (opening) parsed.content = opening;
           if (
             action === 'messages' &&
-            (typeof parsed.content !== 'string' || !parsed.content.trim())
+            (typeof parsed.content !== 'string' || !parsed.content.trim()) &&
+            !(parsed.continue_story === true && advancedCards.owns(session.id, data.sessions))
           )
             throw new Error('empty message');
+          // 高级卡续写：新内容接在最后一条回复后面，存成新版本
+          const continued =
+            parsed.continue_reply === true
+              ? (currentConversationMessages(session.id)
+                  .filter((item) => item.role === 'assistant')
+                  .at(-1)?.content ?? '')
+              : '';
           const turn =
             Math.max(
               0,
@@ -2552,8 +2560,16 @@ export function createPreviewServer(apiPort: number, appPort: number) {
             id: randomUUID(),
             session_id: session.id,
             turn_index: turn,
-            revision: action === 'regenerate' ? 2 : 1,
-            content: '',
+            revision:
+              action === 'regenerate'
+                ? Math.max(
+                    1,
+                    ...data.messages
+                      .filter((item) => item.session_id === id && item.turn_index === turn)
+                      .map((item) => item.revision)
+                  ) + 1
+                : 1,
+            content: continued,
             status: 'streaming',
             finish_reason: null,
             model_id:
@@ -2584,6 +2600,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
             assistant_message_id: message.id,
             // 畅聊免费模型的思考过程一律显示；关不掉思考的那个，开关关着也照样吐思考
             thinking_enabled: parsed.thinking_enabled !== false || keepsThinking,
+            ...(continued ? { continued_reply: continued } : {}),
             // A short frozen budget reaches the browser deadline without a slow test.
             ...(scenario === 'chat-late-first-token' ? { first_token_deadline_ms: 1_000 } : {}),
           });
@@ -2617,7 +2634,8 @@ export function createPreviewServer(apiPort: number, appPort: number) {
               session,
               currentConversationMessages(session.id)
                 .filter((item) => item.role === 'user')
-                .at(-1)?.content ?? ''
+                .at(-1)?.content ?? '',
+              Boolean(continued)
             );
             for (const text of scripted ?? [
               '「那就出发吧。」',

@@ -173,6 +173,27 @@ export class ConversationHistoryRepository {
     return mapStartedTurn(result, result.user_content);
   }
 
+  /** 会话最后一轮当前显示的回复（玩家改过的以改后为准）。 */
+  async readLastReply(sessionId: string): Promise<{ turnIndex: number; reply: string } | null> {
+    const rows = await queryRestShapedRows<{ turn_index: number; assistant_reply: string | null }>(
+      Prisma.sql`select turn_index, assistant_reply from experience.session_chat_history
+        where session_id = ${sessionId}::uuid order by turn_index desc limit 1`,
+      AbortSignal.timeout(5_000)
+    );
+    const row = rows[0];
+    return row ? { turnIndex: row.turn_index, reply: row.assistant_reply ?? '' } : null;
+  }
+
+  /** 续写开轮后先留住原来的文字；之后收口会用整条回复覆盖它。 */
+  async keepReply(historyId: string, reply: string): Promise<void> {
+    const rows = await queryRestShapedRows<{ id: string }>(
+      Prisma.sql`update experience.chat_history set assistant_reply = ${reply}
+        where id = ${historyId}::uuid and status = 'streaming' returning id`,
+      AbortSignal.timeout(5_000)
+    );
+    if (!rows.length) throw new Error('续写的回复已被取消或结束');
+  }
+
   /**
    * 新 Backend 只调用事务内解析正式版本的 RPC；缺 migration 或配置异常必须拒绝开轮。
    * 直连而不走 REST：开轮在每轮的关键路径上，REST 经 Cloudflare，链路劣化时整轮变慢。

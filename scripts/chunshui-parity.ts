@@ -71,6 +71,10 @@ interface PromptCase {
   card: Record<string, unknown>;
   turns: Array<{ user: string; assistant: string }>;
   input: string;
+  /** 玩家给这段对话单独加的提示词 */
+  chat?: { system_prompt: string; pre_prompt: string; post_prompt: string };
+  /** 续写时已经写出来的回复 */
+  continues?: string;
   /** 让模型逐个抄出来的【编号】，按出现先后 */
   expected: string[];
   /** 模型列清单时漏抄的编号，不参与比对 */
@@ -80,12 +84,14 @@ interface PromptCase {
 /** 每轮发给模型的内容：卡里到处埋了【编号】，出现的先后应当和春水实测的一样。 */
 function promptAssembly(): void {
   const cases = JSON.parse(readFileSync(new URL('prompt-cases.json', DIR), 'utf8')) as PromptCase[];
-  for (const { name, card, turns, input, expected, ignore } of cases) {
+  for (const { name, card, turns, input, chat, continues, expected, ignore } of cases) {
     const { prompt, info } = convertCard(card).content;
     const { messages } = assembleAdvancedPrompt({
       prompt: { ...prompt, title: info.title },
       turns,
       userInput: input,
+      chat,
+      continues,
       historyRounds: prompt.history_rounds,
       now: new Date(),
       regex: directRegexRunner,

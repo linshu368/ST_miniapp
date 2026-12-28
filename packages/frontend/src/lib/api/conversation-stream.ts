@@ -57,6 +57,10 @@ export interface ConversationTurnInput {
   content?: string;
   /** 高级卡点了第几条开场白；原文由服务端取，content 只用来先显示 */
   openingIndex?: number;
+  /** 高级卡「继续剧情」：玩家没说话，content 为空串 */
+  continueStory?: boolean;
+  /** 高级卡「续写」：mode 为 regenerate，新写的接在最后一条回复后面 */
+  continueReply?: boolean;
 }
 
 export interface StreamTurnOptions {
@@ -68,6 +72,8 @@ export interface StreamTurnOptions {
   /** 有值 = 发消息；省略 = 重生成（后端自行判定轮次，无入参） */
   content?: string;
   openingIndex?: number;
+  continueStory?: boolean;
+  continueReply?: boolean;
   /** 角色卡试聊：模型和「自定义」随这一轮带上；试聊不算新人引导和增长弹窗的轮数 */
   creatorTest?: CreatorTestTurnOptions;
   signal?: AbortSignal;
@@ -222,6 +228,8 @@ async function fetchConversationResponse(options: StreamTurnOptions) {
     body: JSON.stringify({
       ...(content === undefined ? {} : { content }),
       ...(options.openingIndex === undefined ? {} : { opening_index: options.openingIndex }),
+      ...(options.continueStory ? { continue_story: true } : {}),
+      ...(options.continueReply ? { continue_reply: true } : {}),
       ...(options.requestId ? { request_id: options.requestId } : {}),
       thinking_enabled: options.thinkingEnabled ?? true,
       first_token_measurement: 'client_committed_v4',

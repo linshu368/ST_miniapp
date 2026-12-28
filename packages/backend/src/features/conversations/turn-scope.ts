@@ -72,6 +72,7 @@ function createStartEmitter(input: {
       thinking_enabled: thinkingEnabled,
       postprocess_version: turn.postprocessVersion,
       ...(model.freeZoneSwitch ? { free_zone_switch: model.freeZoneSwitch } : {}),
+      ...(turn.continues ? { continued_reply: turn.continues } : {}),
     });
   };
   return emitStart;

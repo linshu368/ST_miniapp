@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { ChevronLeft, Loader2 } from 'lucide-react';
 import type { AdvancedChatView } from '@miniapp/shared';
 import { ChatSecondaryReadyProvider } from '@/components/chat/chat-entry-readiness';
@@ -10,7 +10,9 @@ import { copyText } from '@/components/continuations/continuation-share-link';
 import type { ChatPageModel } from '@/hooks/use-chat-page';
 import { useAdvancedChatViewQuery } from '@/lib/api/advanced-chat';
 import { scopeAdvancedCss } from '@/lib/advanced-chat/scope-css';
-import { replyScale, useReplySizeStore } from '@/stores/reply-size-store';
+import { playDoneSound, unlockDoneSound } from '@/lib/advanced-chat/done-sound';
+import { useSelectedEngine } from '@/hooks/use-selected-engine';
+import { useAdvancedChatStore } from '@/stores/advanced-chat-store';
 import { AdvancedChatHeader } from './advanced-chat-header';
 import {
   AdvancedEngineSheet,
@@ -25,6 +27,9 @@ import {
 } from './advanced-chat-start';
 import { AdvancedComposer, fillAdvancedDraft } from './advanced-composer';
 import { AdvancedMessageList } from './advanced-message-list';
+import { AdvancedChatSettingsSheet } from './advanced-chat-settings';
+import { DeleteConversationDialog } from './delete-conversation-dialog';
+import { useSpendConfirm, type AskBeforeSpend } from './spend-confirm';
 
 /**
  * 高级卡的对话页。会话、发送、停止、重新生成都沿用简洁模式的 useChatPage，
@@ -34,7 +39,14 @@ export function AdvancedChatPage({ model: m }: { model: ChatPageModel }) {
   const e = m.entry;
   const query = useAdvancedChatViewQuery(e.activeSessionId);
   const view = query.data?.view;
-  const [sheet, setSheet] = useState<'engine' | 'memory' | 'shortcuts' | null>(null);
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  const engine = useSelectedEngine({
+    characterId: e.characterId,
+    guestChat: m.guestChat,
+    enabled: e.enrichReady,
+  });
+  const spend = useSpendConfirm(engine.credits);
+  const unlockSound = useDoneSound(m);
   const start = useConversationStart(m, Boolean(view?.guide_html));
   const css = useMemo(
     () => scopeAdvancedCss(view?.custom_css ?? '', { scope: '#advanced-chat' }),
@@ -42,7 +54,6 @@ export function AdvancedChatPage({ model: m }: { model: ChatPageModel }) {
   );
   const style = useRootStyle(m.viewportHeight, view?.background_url ?? null);
 
-  const shortcuts = view?.shortcut_commands ?? [];
   const showQuestions = !start.guideOpen && m.turn.messages.length < 3;
 
   const newConversation = () => {
@@ -53,7 +64,11 @@ export function AdvancedChatPage({ model: m }: { model: ChatPageModel }) {
 
   return (
     <ChatSecondaryReadyProvider value={e.enrichReady}>
-      <div className="relative overflow-hidden bg-background text-foreground" style={style}>
+      <div
+        className="relative overflow-hidden bg-background text-foreground"
+        style={style}
+        onClickCapture={unlockSound}
+      >
         {/* 单独一层：作者的内容层级再高也盖不住返回键和我们的弹窗 */}
         <div className="absolute inset-0 isolate z-0">
           {css ? <style>{css}</style> : null}
@@ -65,20 +80,24 @@ export function AdvancedChatPage({ model: m }: { model: ChatPageModel }) {
               <AdvancedChatHeader
                 model={m}
                 title={view?.title || m.title}
+                engineLabel={engine.label}
                 leftSlot={
                   start.guideOpen ? <CollapseGuideButton onCollapse={start.collapse} /> : null
                 }
                 onOpenEngine={() => setSheet('engine')}
                 onNewConversation={newConversation}
               />
-              <ContentArea model={m} view={view} start={start} />
+              <ContentArea model={m} view={view} start={start} ask={spend.ask} />
             </div>
             <ChatPageNotice model={m} />
             <AdvancedComposer
               model={m}
+              credits={engine.credits}
+              ask={spend.ask}
               questions={showQuestions ? (view?.suggested_questions ?? []) : []}
+              onOpenSettings={() => view && setSheet('settings')}
               onOpenMemory={() => setSheet('memory')}
-              onOpenShortcuts={shortcuts.length ? () => setSheet('shortcuts') : null}
+              onOpenShortcuts={view?.shortcut_commands.length ? () => setSheet('shortcuts') : null}
             />
           </div>
         </div>
@@ -112,30 +131,76 @@ export function AdvancedChatPage({ model: m }: { model: ChatPageModel }) {
           }}
         />
       </div>
+      <AdvancedChatSheets
+        model={m}
+        view={view}
+        sheet={sheet}
+        onSheetChange={setSheet}
+        onNewConversation={newConversation}
+      />
+      {spend.dialog}
+      <ChatPageDrawers model={m} />
+    </ChatSecondaryReadyProvider>
+  );
+}
+
+type Sheet = 'engine' | 'settings' | 'memory' | 'shortcuts' | 'delete';
+function AdvancedChatSheets({
+  model: m,
+  view,
+  sheet,
+  onSheetChange,
+  onNewConversation,
+}: {
+  model: ChatPageModel;
+  view: AdvancedChatView | undefined;
+  sheet: Sheet | null;
+  onSheetChange: (sheet: Sheet | null) => void;
+  onNewConversation: () => void;
+}) {
+  const { entry: e } = m;
+  const close = () => onSheetChange(null);
+  return (
+    <>
       <AdvancedEngineSheet
         open={sheet === 'engine'}
-        onClose={() => setSheet(null)}
+        onClose={close}
         characterId={e.characterId}
         returnTo={e.session.returnTo}
         generating={m.turn.generating}
       />
+      {view ? (
+        <AdvancedChatSettingsSheet
+          open={sheet === 'settings'}
+          onClose={close}
+          model={m}
+          view={view}
+          onNewConversation={onNewConversation}
+          onDeleteConversation={() => onSheetChange('delete')}
+        />
+      ) : null}
+      <DeleteConversationDialog
+        open={sheet === 'delete'}
+        sessionId={e.activeSessionId}
+        onClose={close}
+        onDeleted={onNewConversation}
+      />
       <AdvancedMemorySheet
         open={sheet === 'memory' && Boolean(view)}
-        onClose={() => setSheet(null)}
+        onClose={close}
         sessionId={e.activeSessionId}
         rounds={view?.history_rounds ?? 0}
       />
       <AdvancedShortcutSheet
         open={sheet === 'shortcuts'}
-        onClose={() => setSheet(null)}
-        shortcuts={shortcuts}
+        onClose={close}
+        shortcuts={view?.shortcut_commands ?? []}
         onPick={(command) => {
-          setSheet(null);
+          close();
           fillAdvancedDraft(e.draftKey, command);
         }}
       />
-      <ChatPageDrawers model={m} />
-    </ChatSecondaryReadyProvider>
+    </>
   );
 }
 
@@ -143,10 +208,12 @@ function ContentArea({
   model: m,
   view,
   start,
+  ask,
 }: {
   model: ChatPageModel;
   view: AdvancedChatView | undefined;
   start: ReturnType<typeof useConversationStart>;
+  ask: AskBeforeSpend;
 }) {
   const sessionId = m.entry.activeSessionId;
   const started = m.turn.messages.length > 0;
@@ -161,6 +228,7 @@ function ContentArea({
           key={`list:${sessionId}`}
           model={m}
           view={view}
+          ask={ask}
           onCopy={start.copyFromMessage}
         />
       );
@@ -194,18 +262,39 @@ function ContentArea({
 }
 
 function useRootStyle(viewportHeight: number | null, backgroundUrl: string | null) {
-  const hydrate = useReplySizeStore((state) => state.hydrate);
+  const hydrate = useAdvancedChatStore((state) => state.hydrate);
   useEffect(() => hydrate(), [hydrate]);
-  const scale = replyScale(useReplySizeStore((state) => state.level));
+  const look = useAdvancedChatStore((state) => state.prefs.look);
   return useMemo(() => {
+    // 底色盖在图上，盖得越实背景越淡
+    const veil = `hsl(var(--background) / ${1 - look.background / 100})`;
     const style: CSSProperties & Record<`--${string}`, string | number> = {
       // 跟着可视区域走：iOS 弹键盘时 100dvh 不变，整页会被顶上去
       height: viewportHeight ? `${viewportHeight}px` : '100dvh',
-      '--reply-scale': scale,
-      '--advanced-background': backgroundUrl ? `url(${JSON.stringify(backgroundUrl)})` : 'none',
+      '--reply-scale': look.font / 100,
+      '--advanced-line': look.line,
+      '--advanced-bubble': look.bubble / 100,
+      '--advanced-background': backgroundUrl
+        ? `linear-gradient(${veil}, ${veil}), url(${JSON.stringify(backgroundUrl)})`
+        : 'none',
     };
     return style;
-  }, [viewportHeight, scale, backgroundUrl]);
+  }, [viewportHeight, look, backgroundUrl]);
+}
+
+/** 回复写完响一声。返回的函数挂在整页的点击上：手机只在点击时允许打开声音。 */
+function useDoneSound({ turn }: ChatPageModel): () => void {
+  const enabled = useAdvancedChatStore((state) => state.prefs.doneSound);
+  const wasGenerating = useRef(false);
+  const completed =
+    turn.lastMessage?.role === 'assistant' && turn.lastMessage.status === 'complete';
+  useEffect(() => {
+    if (wasGenerating.current && !turn.generating && completed && enabled) playDoneSound();
+    wasGenerating.current = turn.generating;
+  }, [turn.generating, completed, enabled]);
+  return useCallback(() => {
+    if (enabled) void unlockDoneSound();
+  }, [enabled]);
 }
 
 /** 第一句怎么开始：引导页展开还是收起、复制到的开始信息、点开场白。换一段对话就重来。 */

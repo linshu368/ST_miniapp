@@ -268,6 +268,8 @@ export interface SendMessageRequest {
   content: string;
   /** 高级卡：点了第几条开场白。带了就由服务端取原文当玩家的话，忽略 content、不受输入长度限制 */
   opening_index?: number;
+  /** 高级卡「继续剧情」：玩家没说话，让对方接着往下写；忽略 content */
+  continue_story?: boolean;
   /** New UI defaults to true; omission keeps older clients on the content-only path. */
   thinking_enabled?: boolean;
   /** 只用于试聊会话：试聊里选的畅聊模型和改过的「自定义」 */
@@ -276,6 +278,8 @@ export interface SendMessageRequest {
 
 /** 重生成只作用于最后一轮，轮次由后端判定，无需入参 */
 export interface RegenerateRequest {
+  /** 高级卡「续写」：保留现有回复，把新写的接在后面，存成新版本 */
+  continue_reply?: boolean;
   first_token_measurement?: 'client_committed_v4';
   request_id?: string;
   thinking_enabled?: boolean;
@@ -318,6 +322,8 @@ export interface ConversationStreamStartEvent {
   postprocess_version?: number | null;
   /** 选中的畅聊模型今天用满、本轮自动换了模型；回复下轻提示一句 */
   free_zone_switch?: FreeZoneLimitSwitch;
+  /** 高级卡续写：这条回复原来的文字，后面的 delta 都接在它后面；reset 也退回到它 */
+  continued_reply?: string;
 }
 
 /** 增量：text 是本次新增的片段，不是累积全文 */

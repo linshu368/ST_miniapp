@@ -83,7 +83,12 @@ export function exportAdvancedCard(
     version: 2,
     ns: 'taberna',
     exportedAt: options.now.toISOString(),
-    // historyRounds 春水没有，只有导回我们这里才用得上；0 轮也要写出来
-    braindance: { ...card, historyRounds: prompt.history_rounds, assets },
+    // 这两项春水的文件里没有（模型参数它另存），只有导回我们这里才用得上；0 也要写出来
+    braindance: {
+      ...card,
+      historyRounds: prompt.history_rounds,
+      modelParams: prompt.model_params,
+      assets,
+    },
   };
 }

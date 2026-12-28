@@ -37,9 +37,6 @@
 
 **完成情况（2026-12-28）**：后端和聊天页已写完，界面流程由 `ui-tests/tests/advanced-chat.spec.ts` 覆盖。真机、真实模型出字还没验，放第 5 步。
 
-- 深度思考开关暂放在输入框上方，第 4 步移进「设置」。
-- 「续写」没做：春水发送键空着时会变成续写，实际发给模型什么还没测，第 4 步先测。
-
 ## 第 3 步：编辑器
 
 1. 六个栏目，按交互稿第三版。
@@ -67,6 +64,9 @@
 **进度**
 
 - 文本规则已对齐（还原报告第 14 节）：两种正则写法、只替换第一处、改写存储、映射规则的隐藏原文、执行顺序、酒馆卡转换、导出。改写存储不改库里的原文，读的时候再做，结果相同。
+- 继续剧情、续写、聊天设置三页、玩家和作者的模型参数、花星尘前的提醒已写完（design 5.3、5.4），界面流程由 `ui-tests/tests/advanced-chat-settings.spec.ts` 覆盖。深度思考开关已移进「设置」。
+- 最后一句玩家的话，改完可以只保存，也可以直接重新生成；春水只有后一种。
+- 没做：自动摘要（design 5.5），等用户定收费；聊天记录导入导出、对话备注。
 
 ## 第 5 步：发布和三端验收
 
@@ -95,6 +95,7 @@
 | `backend/src/features/advanced-chat/prompt-source.test.ts` | 分流、版本缺失、正则超时、不触发状态栏和记忆 |
 | `ui-tests/tests/advanced-card.spec.ts`                     | 导入、坏文件、图片存不下来                   |
 | `ui-tests/tests/advanced-chat.spec.ts`                     | 开局、显示、编辑、重新生成、删除、记忆轮数   |
+| `ui-tests/tests/advanced-chat-settings.spec.ts`            | 继续剧情、续写、聊天设置、花星尘提醒         |
 | `ui-tests/tests/advanced-frame.spec.ts`                    | 24 种绕法碰不到原生接口                      |
 | `ui-tests/tests/advanced-editor.spec.ts`                   | 新建、发布、原样保留、冲突、往返、导出       |
 | `frontend/src/lib/advanced-card/*.test.ts`                 | 自动保存、触发词互转、世界书文件             |

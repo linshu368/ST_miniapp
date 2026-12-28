@@ -18,12 +18,14 @@ import type { ChatPageModel } from '@/hooks/use-chat-page';
 import { displayRuleSteps, DisplayRuleRunner } from '@/lib/advanced-chat/display-rules';
 import { messageThinkingKey } from '@/lib/chat-thinking';
 import { openExternalUrl } from '@/lib/telegram/hooks';
+import { useAdvancedChatStore } from '@/stores/advanced-chat-store';
 import {
   AdvancedMessage,
   type AdvancedDisplayContext,
   type AdvancedMessageActions,
 } from './advanced-message';
 import { AdvancedMessageRow } from './advanced-message-row';
+import type { AskBeforeSpend } from './spend-confirm';
 
 /** 最后几条不卸载，出字和重新生成时不会闪 */
 const PINNED_MESSAGES = 2;
@@ -34,16 +36,18 @@ const PINNED_MESSAGES = 2;
 export function AdvancedMessageList({
   model: m,
   view,
+  ask,
   onCopy,
 }: {
   model: ChatPageModel;
   view: AdvancedChatView;
+  ask: AskBeforeSpend;
   onCopy: (text: string) => void;
 }) {
   const { entry: e, turn: t, history: h, branch, guard } = m;
-  const messages = useMemo(() => t.messages.filter((message) => !message.deleted), [t.messages]);
+  const messages = useMemo(() => t.messages.filter(isShown), [t.messages]);
   const latestTurn = messages.at(-1)?.turn_index ?? 0;
-  const { blocked, waiting } = turnState(m, messages.at(-1));
+  const { blocked, waiting } = turnState(m);
   const actions = useChatMessageActions({
     messages: t.messages,
     editDisabled: blocked,
@@ -69,7 +73,13 @@ export function AdvancedMessageList({
   });
 
   const context = useDisplayContext(view, onCopy);
-  const messageActions = useMessageActions(actions, guard);
+  const messageActions = useMessageActions(actions, guard, ask);
+  const editAndRegenerate: RegenerateEdited = (...edited) =>
+    ask('edit', () => {
+      void saveEdit(actions, ...edited).then((saved) => {
+        if (saved) void guard.runTurn({ mode: 'regenerate' });
+      });
+    });
   const timer = <ReplyTimer turn={t.streaming?.requestId ?? 'server'} />;
 
   return (
@@ -104,6 +114,11 @@ export function AdvancedMessageList({
                   disabled={blocked}
                   viewportHeight={m.viewportHeight}
                   actions={actions}
+                  onRegenerate={
+                    message.role === 'user' && message.turn_index === latestTurn
+                      ? editAndRegenerate
+                      : undefined
+                  }
                 />
               ) : (
                 <AdvancedMessage
@@ -124,6 +139,7 @@ export function AdvancedMessageList({
             </AdvancedMessageRow>
           ))}
           {waiting ? <div className="bd-ai-msg py-2.5">{timer}</div> : null}
+          <RefusalTip last={messages.at(-1)} />
         </div>
       </div>
       {scroll.showLatestJump && !actions.editing ? (
@@ -133,38 +149,72 @@ export function AdvancedMessageList({
           onClick={scroll.returnToLatest}
         />
       ) : null}
-      <ChatMessageActionDialog
-        target={menuTarget}
-        mode={actions.menuState?.mode ?? null}
-        disabled={blocked}
-        pending={actions.pending}
-        error={actions.error}
-        editing={actions.editing}
-        onClose={actions.closeMenu}
-        onModeChange={actions.setMenuMode}
-        onStartEdit={actions.startInlineEdit}
-        onBranch={actions.triggerBranch}
-        onConfirmDelete={(message) => void actions.confirmDelete(message)}
-      />
+      <MessageMenu actions={actions} target={menuTarget} disabled={blocked} />
     </>
   );
 }
 
-/** blocked：正在出字或切分支，消息不能改；waiting：已经发出去，回复还没挂上来 */
-function turnState({ entry, turn, branch }: ChatPageModel, last: ChatMessage | undefined) {
+/** blocked：正在出字或切分支，消息不能改；waiting：已经发出去，新内容还没来（续写时原回复还在上面） */
+function turnState({ entry, turn, branch }: ChatPageModel) {
+  const { streaming } = turn;
   return {
     blocked: turn.generating || turn.serverBusy || branch.creating || !entry.session.ready,
     waiting:
-      turn.generating && turn.streaming?.assistantMessageId === null && last?.role === 'user',
+      streaming !== null &&
+      (streaming.assistantMessageId === null ||
+        (streaming.prefix !== undefined && streaming.text === streaming.prefix)),
   };
 }
 
+const REFUSED = new Set(['content_filter', 'refusal']);
+function RefusalTip({ last }: { last: ChatMessage | undefined }) {
+  const enabled = useAdvancedChatStore((state) => state.prefs.refusalTip);
+  if (!enabled || !REFUSED.has(last?.finish_reason ?? '')) return null;
+  return (
+    <p role="status" className="py-2 text-[12.5px] text-muted-foreground">
+      模型拒答了这一轮，可以重新生成或换个引擎
+    </p>
+  );
+}
+
+/** 「继续剧情」那一轮玩家没说话，不显示空气泡 */
+const isShown = ({ deleted, role, content }: ChatMessage) =>
+  !deleted && (role === 'assistant' || Boolean(content.trim()));
+
 type ListActions = ReturnType<typeof useChatMessageActions>;
+type RegenerateEdited = (message: ChatMessage, content: string, version: number) => void;
+
+function MessageMenu({
+  actions,
+  target,
+  disabled,
+}: {
+  actions: ListActions;
+  target: ReturnType<typeof useMessageListMenuTarget>;
+  disabled: boolean;
+}) {
+  return (
+    <ChatMessageActionDialog
+      target={target}
+      mode={actions.menuState?.mode ?? null}
+      disabled={disabled}
+      pending={actions.pending}
+      error={actions.error}
+      editing={actions.editing}
+      onClose={actions.closeMenu}
+      onModeChange={actions.setMenuMode}
+      onStartEdit={actions.startInlineEdit}
+      onBranch={actions.triggerBranch}
+      onConfirmDelete={(message) => void actions.confirmDelete(message)}
+    />
+  );
+}
 
 /** 引用保持不变，历史消息不会跟着每次出字重画 */
 function useMessageActions(
   { openMenu, setMenuMode, startInlineEdit }: ListActions,
-  { runTurn }: ChatPageModel['guard']
+  { runTurn }: ChatPageModel['guard'],
+  ask: AskBeforeSpend
 ): AdvancedMessageActions {
   return useMemo(
     () => ({
@@ -174,10 +224,24 @@ function useMessageActions(
         openMenu(message);
         setMenuMode('delete');
       },
-      onRegenerate: () => void runTurn({ mode: 'regenerate' }),
+      onRegenerate: () => ask('regenerate', () => void runTurn({ mode: 'regenerate' })),
+      onContinue: () =>
+        ask('continue_reply', () => void runTurn({ mode: 'regenerate', continueReply: true })),
     }),
-    [openMenu, setMenuMode, startInlineEdit, runTurn]
+    [openMenu, setMenuMode, startInlineEdit, runTurn, ask]
   );
+}
+
+/** 内容没变就不存，直接当作存好了 */
+async function saveEdit(
+  actions: ListActions,
+  message: ChatMessage,
+  content: string,
+  version: number
+): Promise<boolean> {
+  if (content !== message.content) return actions.submitEdit(message, content, version);
+  actions.cancelInlineEdit();
+  return true;
 }
 
 function WholeReplyEditor({
@@ -185,11 +249,13 @@ function WholeReplyEditor({
   disabled,
   viewportHeight,
   actions,
+  onRegenerate,
 }: {
   message: ChatMessage;
   disabled: boolean;
   viewportHeight: number | null;
   actions: ListActions;
+  onRegenerate?: RegenerateEdited;
 }) {
   return (
     <ChatMessageInlineEditor
@@ -202,6 +268,7 @@ function WholeReplyEditor({
       error={actions.error}
       onValidationError={actions.setError}
       onSave={(content, version) => void actions.submitEdit(message, content, version)}
+      onRegenerate={onRegenerate && ((content, version) => onRegenerate(message, content, version))}
       onCancel={actions.cancelInlineEdit}
     />
   );

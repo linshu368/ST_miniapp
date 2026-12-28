@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { X } from 'lucide-react';
-import { applyAdvancedMacros, type AdvancedChatView } from '@miniapp/shared';
+import { advancedOpeningText, applyAdvancedMacros, type AdvancedChatView } from '@miniapp/shared';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
@@ -129,8 +129,8 @@ export function AdvancedOpenings({
   const fill = (text: string) =>
     applyAdvancedMacros(text, { title: view.title, now: new Date() }).trim();
   const openings = view.openings
-    .map((opening, index) => ({ ...opening, index }))
-    .filter(({ user }) => user.trim());
+    .map((opening, index) => ({ index, sent: advancedOpeningText(opening), ...opening }))
+    .filter(({ sent }) => sent);
   if (!openings.length) {
     return (
       <p className="m-auto px-6 text-center text-[13px] text-muted-foreground">
@@ -141,16 +141,16 @@ export function AdvancedOpenings({
   return (
     <div className="chat-scroll chat-scroll-area min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-6">
       <h2 className="mb-3 text-center text-[17px] font-semibold">选择开场白</h2>
-      {openings.map(({ user, ai, index }) => (
+      {openings.map(({ sent, user, ai, index }) => (
         <button
           key={index}
           type="button"
           disabled={disabled}
-          onClick={() => onSelect(user, index)}
+          onClick={() => onSelect(sent, index)}
           className="bd-opening mt-2.5 block w-full rounded-2xl border border-border bg-card px-4 py-3.5 text-left text-[14.5px] leading-relaxed active:border-primary/50 disabled:opacity-60"
         >
-          <span className="line-clamp-6 whitespace-pre-wrap break-words">{fill(user)}</span>
-          {ai.trim() ? (
+          <span className="line-clamp-6 whitespace-pre-wrap break-words">{fill(sent)}</span>
+          {user.trim() && ai.trim() ? (
             <span className="mt-1.5 line-clamp-3 whitespace-pre-wrap break-words text-[12.5px] text-muted-foreground">
               {fill(ai)}
             </span>

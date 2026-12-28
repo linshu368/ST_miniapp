@@ -6,6 +6,8 @@ import {
   assembleAdvancedPrompt,
   directRegexRunner,
   emptyAdvancedCardContent,
+  emptyAdvancedModelParams,
+  resolveAdvancedModelParams,
   runAdvancedRules,
   splitAdvancedReply,
   visibleStreamingReply,
@@ -80,6 +82,64 @@ describe('高级卡提示词拼装', () => {
       entry({ triggerExpression, content: triggerExpression })
     );
     expect(assemble({ world_book }).messages[0]).toEqual({ role: 'system', content: '你好' });
+  });
+
+  it('玩家给本对话加的提示词接在卡的同名内容后面，变量照样替换', () => {
+    const { messages } = assemble(
+      {
+        title: '灯塔',
+        system_prompt: '设定',
+        output_format: '格式',
+        pre_prompt: '前',
+        post_prompt: '后',
+      },
+      { chat: { system_prompt: '{{char}}里', pre_prompt: '前2', post_prompt: '后2' } }
+    );
+    expect(messages).toEqual([
+      { role: 'system', content: '设定\n格式\n灯塔里' },
+      { role: 'user', content: '前\n前2\n你好\n后\n后2' },
+    ]);
+  });
+
+  it('世界书不扫玩家给本对话加的提示词，也不扫正在续写的回复；下一轮才扫得到', () => {
+    const world_book = [
+      entry({ keys: ['翡翠'], triggerAreas: [2], content: '乙' }),
+      entry({ keys: ['琥珀'], triggerAreas: [4], content: '甲' }),
+    ];
+    const chat = { system_prompt: '翡翠', pre_prompt: '翡翠', post_prompt: '' };
+    expect(assemble({ world_book }, { chat, continues: '琥珀' }).worldBookHits).toBe(0);
+    const turns = [{ user: '你好', assistant: '琥珀' }];
+    expect(assemble({ world_book, system_prompt: '翡翠' }, { turns }).worldBookHits).toBe(2);
+  });
+
+  it('继续剧情只发前后置词；什么都没有时也不发空消息', () => {
+    const story = (prompt: Parameters<typeof assemble>[0]) =>
+      assemble(prompt, { userInput: '' }).messages.at(-1)!;
+    expect(story({ pre_prompt: '前', post_prompt: '后' }).content).toBe('前\n后');
+    expect(story({}).content.trim()).not.toBe('');
+  });
+
+  it('续写：原来那一轮照旧，后面接已写的回复和一条不带前后置词的要求', () => {
+    const { messages } = assemble(
+      { pre_prompt: '前', post_prompt: '后' },
+      { continues: '她推开门' }
+    );
+    expect(messages.map(({ role }) => role)).toEqual(['user', 'assistant', 'user']);
+    expect(messages[0]!.content).toBe('前\n你好\n后');
+    expect(messages[1]!.content).toBe('她推开门');
+    expect(messages[2]!.content).not.toMatch(/前|后/);
+  });
+
+  it('模型参数：本对话先于全局，全局先于作者，都没调就不传', () => {
+    const params = emptyAdvancedModelParams();
+    expect(resolveAdvancedModelParams(params, params, params)).toEqual({});
+    expect(
+      resolveAdvancedModelParams(
+        { ...params, temperature: 0 },
+        { ...params, temperature: 1, top_p: 0.5 },
+        { ...params, top_p: 0.9, presence_penalty: -1 }
+      )
+    ).toEqual({ temperature: 0, top_p: 0.5, presence_penalty: -1 });
   });
 
   it('作品名里的 $ 不会被当成替换符号', () => {

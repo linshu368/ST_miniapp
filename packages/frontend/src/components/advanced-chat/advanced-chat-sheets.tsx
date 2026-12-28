@@ -1,28 +1,30 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { AdvancedShortcut } from '@miniapp/shared';
 import { ChatModelSwitcher } from '@/components/chat/chat-model-switcher';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
-import { useSaveHistoryRoundsMutation } from '@/lib/api/advanced-chat';
+import { useSaveAdvancedChatSettings } from '@/lib/api/advanced-chat';
 import { useTelegramBackButton } from '@/lib/telegram';
 import { usePullDownToClose } from '@/components/chat/use-pull-down-close';
+import { SavedSlider } from './saved-slider';
 
 const MAX_ROUNDS = 50;
-/** 拖动停下这么久才存一次 */
-const SAVE_DELAY_MS = 400;
 
-function BottomSheet({
+export function BottomSheet({
   open,
   title,
   description,
   onClose,
+  seeThrough,
   children,
 }: {
   open: boolean;
   title: string;
   description: string;
   onClose: () => void;
+  /** 调外观时要看得清后面的对话 */
+  seeThrough?: boolean;
   children: ReactNode;
 }) {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
@@ -33,6 +35,7 @@ function BottomSheet({
       <SheetContent
         ref={setScroller}
         side="bottom"
+        overlayClassName={seeThrough ? 'bg-transparent backdrop-blur-none' : undefined}
         className="chat-scroll-area max-h-[82vh] overflow-y-auto rounded-t-3xl border-border bg-background px-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-5"
         onInteractOutside={(event) => {
           // VIP 说明是单独弹出来的，在里面操作不应该关掉引擎面板
@@ -116,6 +119,7 @@ export function AdvancedMemorySheet({
   sessionId: string | null;
   rounds: number;
 }) {
+  const { mutate, isError } = useSaveAdvancedChatSettings(sessionId);
   return (
     <BottomSheet
       open={open}
@@ -123,61 +127,30 @@ export function AdvancedMemorySheet({
       description="设置每次回复带上最近几轮对话"
       onClose={onClose}
     >
-      <HistoryRounds sessionId={sessionId} rounds={rounds} />
+      <div className="rounded-2xl border border-border bg-card p-4">
+        <SavedSlider
+          label="基础记忆轮数"
+          min={0}
+          max={MAX_ROUNDS}
+          step={1}
+          saved={rounds}
+          display={(value) => `${value} 轮`}
+          onSave={(history_rounds) => mutate({ history_rounds })}
+        />
+        <div className="flex justify-between text-[12px] text-muted-foreground" aria-hidden>
+          <span>0</span>
+          <span>{MAX_ROUNDS}</span>
+        </div>
+        <SaveFailed show={isError} />
+      </div>
     </BottomSheet>
   );
 }
 
-function HistoryRounds({ sessionId, rounds }: { sessionId: string | null; rounds: number }) {
-  const { mutate, isError } = useSaveHistoryRoundsMutation(sessionId);
-  const [value, setValue] = useState(rounds);
-  const pending = useRef<number | null>(null);
-  const save = useRef(mutate);
-  save.current = mutate;
-  // 存失败会退回原值，滑杆跟着回去
-  useEffect(() => setValue(rounds), [rounds]);
-  useEffect(() => {
-    if (value === rounds) return;
-    pending.current = value;
-    const timer = window.setTimeout(() => {
-      pending.current = null;
-      save.current(value);
-    }, SAVE_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, [value, rounds]);
-  // 刚拖完就关面板也要存上
-  useEffect(
-    () => () => {
-      if (pending.current !== null) save.current(pending.current);
-    },
-    []
-  );
-  return (
-    <div className="rounded-2xl border border-border bg-card p-4">
-      <div className="flex items-center justify-between text-[14px]">
-        <span className="font-semibold">基础记忆轮数</span>
-        <span className="font-semibold tabular-nums">{value} 轮</span>
-      </div>
-      <input
-        type="range"
-        min={0}
-        max={MAX_ROUNDS}
-        step={1}
-        value={value}
-        aria-label="基础记忆轮数"
-        aria-valuetext={`${value} 轮`}
-        onChange={(event) => setValue(Number(event.currentTarget.value))}
-        className="mt-3 h-10 w-full accent-primary"
-      />
-      <div className="flex justify-between text-[12px] text-muted-foreground" aria-hidden>
-        <span>0</span>
-        <span>{MAX_ROUNDS}</span>
-      </div>
-      {isError ? (
-        <p role="alert" className="mt-2 text-[12px] text-destructive">
-          没保存上，请重试
-        </p>
-      ) : null}
-    </div>
-  );
+export function SaveFailed({ show }: { show: boolean }) {
+  return show ? (
+    <p role="alert" className="mt-2 text-[12px] text-destructive">
+      没保存上，请重试
+    </p>
+  ) : null;
 }

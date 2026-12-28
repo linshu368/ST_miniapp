@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { Page } from '@playwright/test';
-import { test, expect, expectMobileLayout, previewApiUrl } from './fixtures.js';
+import { lastReply, openCard, replied, say } from './advanced-chat.js';
+import { test, expect, expectMobileLayout } from './fixtures.js';
 
 const GUIDE = `<!DOCTYPE html><html><head><style>body{margin:0;padding:24px;font:16px sans-serif;background:#223;color:#fff}input,button{font:inherit;display:block;margin:12px 0;padding:10px;width:100%;box-sizing:border-box}</style></head>
 <body><h1>雾港灯塔</h1><input id="who" placeholder="你的称呼"><button onclick="navigator.clipboard.writeText('照着回复：你好，'+document.getElementById('who').value)">复制开始</button><p style="height:1200px">往下还有内容</p></body></html>`;
@@ -15,26 +15,6 @@ test.beforeEach(({ page }) => {
   });
 });
 test.afterEach(() => expect(reactWarnings).toEqual([]));
-
-/** 直接用接口导入一张卡，打开它的对话。每次一张新卡，互不影响。 */
-async function openCard(page: Page, card: object): Promise<void> {
-  const id = randomUUID();
-  const raw = { version: 2, ns: 'taberna', braindance: { title: '雾港灯塔', ...card } };
-  const response = await page.request.post(`${previewApiUrl}/api/advanced-cards/import`, {
-    data: { id, raw },
-  });
-  expect(response.ok()).toBe(true);
-  await page.goto(`/chat/${id}`);
-}
-const input = (page: Page) => page.getByRole('textbox', { name: '输入消息' });
-async function say(page: Page, text: string): Promise<void> {
-  await input(page).fill(text);
-  await page.getByRole('button', { name: '发送', exact: true }).click();
-}
-const lastReply = (page: Page) => page.locator('.bd-ai-msg').last();
-async function replied(page: Page): Promise<void> {
-  await expect(page.getByRole('button', { name: '重新生成' })).toBeEnabled();
-}
 
 test('@advanced @advanced-chat @layout 引导页填写、复制、开局，只发一次', async ({
   page,
@@ -94,6 +74,7 @@ test('@advanced @advanced-chat @layout 选开场白开局，按编号发送，�
     openings: [
       { user: '我推开{{char}}的门。', ai: '灯亮了。' },
       { user: '我在码头等船。', ai: '' },
+      { user: '', ai: '只写了回复的开场。' },
     ],
   });
   await expect(page.getByRole('heading', { name: '选择开场白' })).toBeVisible();
@@ -104,6 +85,12 @@ test('@advanced @advanced-chat @layout 选开场白开局，按编号发送，�
   expect((await request).postDataJSON()).toMatchObject({ opening_index: 0 });
   await replied(page);
   await expect(page.locator('.bd-user-msg')).toContainText('我推开雾港灯塔的门。');
+
+  // 只写了 AI 回复的，点了就把那段当作玩家的话发出去
+  await openCard(page, { openings: [{ user: '', ai: '只写了回复的开场。' }] });
+  await page.getByRole('button', { name: '只写了回复的开场。' }).click();
+  await replied(page);
+  await expect(page.locator('.bd-user-msg')).toContainText('只写了回复的开场。');
 });
 
 test('@advanced @advanced-chat @layout 面板、表格、样式照作者的显示，脚本和表单不生效', async ({
@@ -212,6 +199,7 @@ test('@advanced @advanced-chat @layout 编辑整条原文、重新生成、删�
   await expect(lastReply(page).locator('details')).toHaveText('面板新内容');
 
   await page.getByRole('button', { name: '重新生成' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '继续' }).click();
   await expect(lastReply(page).locator('details')).toHaveText('面板旧内容');
   await replied(page);
 

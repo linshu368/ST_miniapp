@@ -2,6 +2,12 @@
 
 import type { AdvancedCardContent } from '@miniapp/shared';
 import {
+  MODEL_PARAM_FIELDS,
+  MODEL_PARAM_STEP,
+  ModelParamValue,
+} from '@/components/advanced-chat/model-param-fields';
+import { Slider } from '@/components/advanced-chat/saved-slider';
+import {
   AddButton,
   moveUp,
   Panel,
@@ -136,6 +142,38 @@ export function SettingsSection({ editor }: { editor: AdvancedEditorModel }) {
           </div>
         ))}
       </Panel>
+      <ModelParamsPanel editor={editor} />
     </div>
+  );
+}
+
+function ModelParamsPanel({ editor }: { editor: AdvancedEditorModel }) {
+  const params = editor.content.prompt.model_params;
+  const change = (patch: Partial<typeof params>) =>
+    editor.patchPrompt({ model_params: { ...params, ...patch } });
+  return (
+    <Panel title="模型参数">
+      <div className="space-y-2 pt-1">
+        {MODEL_PARAM_FIELDS.map(({ key, authorLabel, min, max, fallback }) => (
+          <Slider
+            key={key}
+            label={authorLabel}
+            min={min}
+            max={max}
+            step={MODEL_PARAM_STEP}
+            value={params[key] ?? fallback}
+            onChange={(value) => change({ [key]: value })}
+            display={
+              <ModelParamValue
+                label={authorLabel}
+                value={params[key]}
+                inheritedText="平台默认"
+                onReset={() => change({ [key]: null })}
+              />
+            }
+          />
+        ))}
+      </div>
+    </Panel>
   );
 }

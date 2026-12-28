@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_STORY_MEMORY_CONFIG,
   emptyAdvancedCardContent,
+  emptyAdvancedModelParams,
+  type AdvancedChatSettings,
   type AdvancedPromptSnapshot,
   type CardFormat,
 } from '@miniapp/shared';
@@ -13,6 +15,9 @@ const mocks = vi.hoisted(() => ({
   format: vi.fn(),
   content: vi.fn(),
   startTurn: vi.fn(),
+  regenerate: vi.fn(),
+  lastReply: vi.fn(),
+  keepReply: vi.fn(),
   context: vi.fn(),
   finalize: vi.fn(),
   execute: vi.fn(),
@@ -42,6 +47,9 @@ vi.mock('../../infrastructure/repositories/GenerationObservationRepository.js', 
 vi.mock('../../infrastructure/repositories/ConversationHistoryRepository.js', () => ({
   ConversationHistoryRepository: class {
     startTurn = mocks.startTurn;
+    startRegeneration = mocks.regenerate;
+    readLastReply = mocks.lastReply;
+    keepReply = mocks.keepReply;
     recoverStaleStreaming = vi.fn();
     getContextBeforeTurn = mocks.context;
     finalizeTurn = mocks.finalize;
@@ -88,13 +96,33 @@ vi.mock('../story-memory/turn.js', async (importOriginal) => ({
   }),
 }));
 
-import { runConversationTurn } from '../conversations/generate.js';
+import { runConversationTurn, type ConversationTurnMode } from '../conversations/generate.js';
 
 const biz = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 function snapshot(over: Partial<AdvancedPromptSnapshot> = {}): AdvancedPromptSnapshot {
   return { ...emptyAdvancedCardContent().prompt, title: '雾港', system_prompt: '设定', ...over };
 }
-async function turn(format: CardFormat) {
+function content(
+  over: Partial<AdvancedPromptSnapshot> = {},
+  chat: Partial<AdvancedChatSettings> = {}
+) {
+  return {
+    prompt: snapshot(over),
+    settings: {
+      history_rounds: 2,
+      system_prompt: '',
+      pre_prompt: '',
+      post_prompt: '',
+      ...emptyAdvancedModelParams(),
+      ...chat,
+    },
+    playerParams: emptyAdvancedModelParams(),
+  };
+}
+async function turn(
+  format: CardFormat,
+  mode: ConversationTurnMode = { kind: 'send', content: '本轮' }
+) {
   mocks.format.mockResolvedValue(format);
   const events: unknown[] = [];
   const outcome = await runConversationTurn({
@@ -104,7 +132,7 @@ async function turn(format: CardFormat) {
       character_id: 'character',
       character_version_id: 'version',
     } as ChatSessionRow,
-    mode: { kind: 'send', content: '本轮' },
+    mode,
     sink: {
       opened: true,
       clientGone: false,
@@ -114,7 +142,8 @@ async function turn(format: CardFormat) {
     } as unknown as ConversationStreamSink,
     log: { biz, sys: biz } as unknown as RequestLogger,
   });
-  return { outcome, messages: mocks.execute.mock.calls[0]?.[0].messages as unknown };
+  const request = mocks.execute.mock.calls[0]?.[0];
+  return { outcome, events, request, messages: request?.messages as unknown };
 }
 
 beforeEach(() => {
@@ -129,7 +158,7 @@ beforeEach(() => {
     postprocessVersion: 1,
     slotModes: { choice: 'full' },
   });
-  mocks.content.mockResolvedValue({ prompt: snapshot(), historyRounds: 2 });
+  mocks.content.mockResolvedValue(content());
   mocks.context.mockResolvedValue({
     turns: [4, 5].map((turnIndex) => ({
       turnIndex,
@@ -197,7 +226,7 @@ describe('高级卡的一轮对话', () => {
       ...(await mocks.startTurn()),
       userContent: `本轮${'1,'.repeat(300)}`,
     });
-    mocks.content.mockResolvedValue({ prompt: snapshot({ text_rules }), historyRounds: 0 });
+    mocks.content.mockResolvedValue(content({ text_rules }, { history_rounds: 0 }));
     const { outcome, messages } = await turn('advanced');
     expect(outcome).toEqual({ kind: 'streamed', status: 'complete' });
     expect((messages as Array<{ content: string }>).at(-1)!.content).toMatch(/^改过1,/);
@@ -214,5 +243,84 @@ describe('高级卡的一轮对话', () => {
     expect(mocks.finalize).toHaveBeenCalledWith(
       expect.objectContaining({ historyId: 'reply', status: 'upstream_error' })
     );
+  });
+
+  it('本对话的提示词接在卡的后面，模型参数按本对话、玩家全局、作者的顺序取', async () => {
+    const params = emptyAdvancedModelParams();
+    mocks.content.mockResolvedValue({
+      ...content(
+        {
+          output_format: '格式',
+          pre_prompt: '前',
+          post_prompt: '后',
+          model_params: { ...params, temperature: 0.1, top_p: 0.1, presence_penalty: 0 },
+        },
+        { system_prompt: '本系统', pre_prompt: '本前', post_prompt: '本后', temperature: 0 }
+      ),
+      playerParams: { ...params, temperature: 1, top_p: 0.5 },
+    });
+    const { messages, request } = await turn('advanced');
+    expect((messages as unknown[])[0]).toEqual({ role: 'system', content: '设定\n格式\n本系统' });
+    expect((messages as unknown[]).at(-1)).toEqual({
+      role: 'user',
+      content: '前\n本前\n本轮\n后\n本后',
+    });
+    expect(request.sampling).toEqual({ temperature: 0, top_p: 0.5, presence_penalty: 0 });
+  });
+
+  it('继续剧情：不带玩家的话，也不发空消息', async () => {
+    mocks.startTurn.mockResolvedValue({ ...(await mocks.startTurn()), userContent: '' });
+    const { outcome, messages } = await turn('advanced', { kind: 'send', content: '' });
+    expect(outcome).toEqual({ kind: 'streamed', status: 'complete' });
+    expect(messages).toHaveLength(6);
+    expect((messages as Array<{ content: string }>).every(({ content: text }) => text)).toBe(true);
+  });
+
+  describe('续写', () => {
+    const mode: ConversationTurnMode = { kind: 'regenerate', continueReply: true };
+    beforeEach(async () => {
+      mocks.lastReply.mockResolvedValue({ turnIndex: 6, reply: '原来的。' });
+      mocks.regenerate.mockResolvedValue({ ...(await mocks.startTurn()), revision: 1 });
+    });
+
+    it('把已写的回复给模型，存成原文加新内容，并先留住原文', async () => {
+      const { messages } = await turn('advanced', mode);
+      expect((messages as unknown[]).slice(-3)).toEqual([
+        { role: 'user', content: '本轮' },
+        { role: 'assistant', content: '原来的。' },
+        { role: 'user', content: expect.stringContaining('接着写') },
+      ]);
+      expect(mocks.regenerate).toHaveBeenCalledWith(expect.objectContaining({ turnIndex: 6 }));
+      expect(mocks.keepReply).toHaveBeenCalledWith('reply', '原来的。');
+      expect(mocks.finalize).toHaveBeenCalledWith(
+        expect.objectContaining({ content: '原来的。回复', status: 'success' })
+      );
+    });
+
+    it('没写成也不丢原文', async () => {
+      mocks.execute.mockRejectedValue(new Error('断了'));
+      await expect(turn('advanced', mode)).rejects.toThrow('断了');
+      expect(mocks.finalize).toHaveBeenCalledWith(
+        expect.objectContaining({ content: '原来的。', status: 'upstream_error' })
+      );
+    });
+
+    it('最后一条回复是空的不能续写，不开新版本', async () => {
+      mocks.lastReply.mockResolvedValue({ turnIndex: 6, reply: '' });
+      await expect(turn('advanced', mode)).rejects.toMatchObject({
+        code: 'regenerate_not_allowed',
+      });
+      expect(mocks.regenerate).not.toHaveBeenCalled();
+    });
+  });
+
+  it('简洁卡不能继续剧情和续写', async () => {
+    for (const mode of [
+      { kind: 'send', content: '' },
+      { kind: 'regenerate', continueReply: true },
+    ] as const)
+      await expect(turn('simple', mode)).rejects.toMatchObject({ code: 'regenerate_not_allowed' });
+    expect(mocks.startTurn).not.toHaveBeenCalled();
+    expect(mocks.regenerate).not.toHaveBeenCalled();
   });
 });

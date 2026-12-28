@@ -267,6 +267,8 @@ export function ComposerActionButton({
   canSend,
   onSend,
   onStop,
+  sendLabel = '发送',
+  sendIcon,
 }: {
   className?: string;
   buttonClassName?: string;
@@ -276,6 +278,8 @@ export function ComposerActionButton({
   canSend: boolean;
   onSend: () => void;
   onStop: () => void;
+  sendLabel?: string;
+  sendIcon?: ReactNode;
 }) {
   return (
     <div className={className}>
@@ -303,13 +307,17 @@ export function ComposerActionButton({
           type="button"
           onClick={onSend}
           disabled={!canSend}
-          aria-label="发送"
+          aria-label={sendLabel}
           className={cn(
             'flex size-10 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[0_5px_14px_hsl(var(--primary)/0.28)] transition-opacity disabled:opacity-45 disabled:shadow-none',
             buttonClassName
           )}
         >
-          {disabled ? <Loader2 className="size-5 animate-spin" aria-hidden /> : <SendArrowIcon />}
+          {disabled ? (
+            <Loader2 className="size-5 animate-spin" aria-hidden />
+          ) : (
+            (sendIcon ?? <SendArrowIcon />)
+          )}
         </button>
       )}
     </div>

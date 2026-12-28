@@ -154,6 +154,9 @@ function useChatCharacter(characterId: string, entry: ReturnType<typeof useChatE
   return { character: characterQuery.data?.character ?? summary, advanced };
 }
 
+/** 高级卡：玩家不说话，让对方接着往下写 */
+const CONTINUE_STORY = { mode: 'send', content: '', continueStory: true } as const;
+
 export function useChatPage(characterId: string) {
   const entry = useChatEntry(characterId);
   const { session, activeSessionId, preferences } = entry;
@@ -238,6 +241,9 @@ export function useChatPage(characterId: string) {
       content.trim(),
       openingIndex
     );
+  const continueStory = () => {
+    if (!branch.creating && !guestLimit.interceptSend('')) void guard.runTurn(CONTINUE_STORY);
+  };
   const handleSend = () => {
     if (sendContent(entry.readDraft())) entry.setDraft('');
   };
@@ -262,6 +268,7 @@ export function useChatPage(characterId: string) {
     viewportHeight,
     handleSend,
     sendContent,
+    continueStory,
     advanced,
     guestChat,
     title: resolveSessionTitle(session.conversationQuery.data?.session.title, character?.name),

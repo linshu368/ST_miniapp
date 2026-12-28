@@ -59,8 +59,13 @@ export { withConversationPreparationDeadline } from './turn-preparation.js';
 export { normalizePersistedOutcome } from './turn-execution.js';
 export { toEngineCharacter } from './simple-prompt.js';
 
-/** 重生成不带入参：轮次由服务端取最后一轮（本轮决策 5） */
-export type ConversationTurnMode = { kind: 'send'; content: string } | { kind: 'regenerate' };
+/**
+ * 重生成不带入参：轮次由服务端取最后一轮（本轮决策 5）。
+ * 只有高级卡能用的两种：content 为空串 = 继续剧情；continueReply = 续写最后一条回复。
+ */
+export type ConversationTurnMode =
+  | { kind: 'send'; content: string }
+  | { kind: 'regenerate'; continueReply?: boolean };
 
 /** 一轮生成的收口状态。streaming 是过程态，收口时不可能停在这里 */
 export type SettledMessageStatus = Exclude<ChatMessageStatus, 'streaming'>;
@@ -195,6 +200,8 @@ export async function runConversationTurn(
   // regenerate_not_allowed 由它们以 SQLSTATE 抛出，仓库层已翻成业务错误码。
   preparationSignal.throwIfAborted();
   preparation.enter('turn_open', model);
+  if (cardFormat !== 'advanced' && isAdvancedOnly(mode))
+    throw new ConversationRepositoryError('regenerate_not_allowed', '这张卡不支持继续剧情和续写');
   const turn = await startTurn(session.id, mode, model.openRouterModelId);
   preparation.enter('context');
   const { driveMode, narrativePerson } = resolveTurnOptions(
@@ -242,6 +249,8 @@ export async function runConversationTurn(
   });
 
   try {
+    // 先把原来的文字写进新版本，之后无论在哪一步中断，玩家都不会丢掉已有的内容
+    if (turn.continues) await historyRecords().keepReply(turn.historyId, turn.continues);
     // ── 组 prompt ─────────────────────────────────────────────────────────────
     const { prompt, truncatedTurns } = await loadPromptByFormat(scope, {
       session,
@@ -274,6 +283,8 @@ export interface StartedTurn {
   historyId: string;
   revision: number;
   userInput: string;
+  /** 续写：这一轮已有的回复，新写的都接在它后面 */
+  continues?: string;
   /** 开轮 RPC 返回的当前窗口起点；本轮可能再按正文字数前移，组上下文时直接用，不再回读会话 */
   contextWindowStartTurn: number;
   postprocessVersion: number;
@@ -305,8 +316,11 @@ async function startTurn(
     };
   }
 
+  const current = mode.continueReply ? await readContinuedReply(sessionId) : undefined;
   const started = await historyRecords().startRegeneration({
     sessionId,
+    // 读完原文又开了新的一轮时，库里会拒绝，不会把旧文字接到别的轮次上
+    turnIndex: current?.turnIndex,
     model,
     staleAfterSeconds: 24 * 60 * 60,
   });
@@ -315,10 +329,21 @@ async function startTurn(
     historyId: started.historyId,
     revision: started.revision,
     userInput: started.userContent,
+    ...(current ? { continues: current.reply } : {}),
     contextWindowStartTurn: started.contextWindowStartTurn,
     postprocessVersion: started.postprocessVersion,
     slotModes: started.slotModes,
   };
+}
+
+const isAdvancedOnly = (mode: ConversationTurnMode) =>
+  mode.kind === 'send' ? !mode.content : mode.continueReply === true;
+
+async function readContinuedReply(sessionId: string) {
+  const last = await historyRecords().readLastReply(sessionId);
+  if (!last?.reply.trim())
+    throw new ConversationRepositoryError('regenerate_not_allowed', '最后一条回复是空的，不能续写');
+  return last;
 }
 
 /**

@@ -46,6 +46,8 @@ export function useSelectedEngine({
 
   return {
     free,
+    /** 下一轮要花的星尘；目录还没到时为 null */
+    credits: free ? 0 : (selectedTier?.payable_credits ?? null),
     label: free
       ? '畅聊引擎'
       : selectedTier

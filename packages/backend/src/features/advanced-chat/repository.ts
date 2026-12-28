@@ -1,11 +1,19 @@
 import { Prisma } from '@prisma/client';
 import {
   AdvancedCardContentSchema,
+  AdvancedChatSettingsSchema,
+  AdvancedModelParamsSchema,
   AdvancedOpeningSchema,
+  advancedOpeningText,
   advancedImageAssetId,
+  emptyAdvancedModelParams,
+  type AdvancedChatSettings,
   type AdvancedChatView,
+  type AdvancedModelParams,
   type AdvancedPromptSnapshot,
   type CardFormat,
+  type PatchAdvancedChatPreferencesRequest,
+  type PatchAdvancedChatSettingsRequest,
 } from '@miniapp/shared';
 import { z } from 'zod';
 import {
@@ -50,10 +58,35 @@ export async function readCardFormat(characterId: string): Promise<CardFormat> {
 const prompts = new RecentMap<AdvancedPromptSnapshot>(100);
 const MAX_CACHED_CHARS = 300_000;
 
-interface TurnContentRow {
+const settingsOf = (row: unknown): AdvancedChatSettings =>
+  row === null || row === undefined
+    ? {
+        history_rounds: null,
+        system_prompt: '',
+        pre_prompt: '',
+        post_prompt: '',
+        ...emptyAdvancedModelParams(),
+      }
+    : AdvancedChatSettingsSchema.parse(row);
+const paramsOf = (row: unknown): AdvancedModelParams =>
+  row === null || row === undefined
+    ? emptyAdvancedModelParams()
+    : AdvancedModelParamsSchema.parse(row);
+/** 与两个保存函数返回的形状一致；没有行时是 null */
+const SETTINGS_COLUMNS = Prisma.sql`
+  to_jsonb(settings) - array['session_id', 'updated_at'] as settings,
+  to_jsonb(prefs) - array['user_id', 'updated_at'] as player_params`;
+const SETTINGS_JOINS = Prisma.sql`
+  left join experience.advanced_chat_settings settings on settings.session_id = s.id
+  left join app_core.user_advanced_chat_preferences prefs on prefs.user_id = s.user_id`;
+
+interface SettingsRow {
+  settings: unknown;
+  player_params: unknown;
+}
+interface TurnContentRow extends SettingsRow {
   version_id: string | null;
   usable: boolean;
-  history_rounds: number | null;
   prompt: unknown;
   prompt_chars: number | null;
 }
@@ -68,18 +101,22 @@ export async function readAdvancedTurnContent(input: {
   characterId: string;
   /** 会话行里已知的版本；命中缓存就不再传整份正文 */
   knownVersionId?: string | null;
-}): Promise<{ prompt: AdvancedPromptSnapshot; historyRounds: number }> {
+}): Promise<{
+  prompt: AdvancedPromptSnapshot;
+  settings: AdvancedChatSettings;
+  playerParams: AdvancedModelParams;
+}> {
   const known = input.knownVersionId ? prompts.get(input.knownVersionId) : undefined;
   const cachedVersionId = known ? input.knownVersionId! : null;
   const rows = await queryRestShapedRows<TurnContentRow>(
-    Prisma.sql`select v.version_id, settings.history_rounds,
+    Prisma.sql`select v.version_id, ${SETTINGS_COLUMNS},
         app_core.can_use_character(s.user_id, s.character_id) as usable,
         case when v.version_id = ${cachedVersionId}::uuid then null else v.prompt_snapshot end as prompt,
         case when v.version_id = ${cachedVersionId}::uuid then null
           else length(v.prompt_snapshot::text) end as prompt_chars
       from experience.chat_sessions s
       left join app_core.advanced_card_versions v on v.version_id = s.character_version_id
-      left join experience.advanced_chat_settings settings on settings.session_id = s.id
+      ${SETTINGS_JOINS}
       where s.id = ${input.sessionId}::uuid and s.user_id = ${input.userId}::uuid
         and s.character_id = ${input.characterId}::uuid and s.deleted_at is null`,
     AbortSignal.timeout(TIMEOUT_MS)
@@ -92,7 +129,11 @@ export async function readAdvancedTurnContent(input: {
     prompt = PromptSnapshotSchema.parse(row.prompt);
     if ((row.prompt_chars ?? Infinity) <= MAX_CACHED_CHARS) prompts.set(row.version_id, prompt);
   }
-  return { prompt, historyRounds: row.history_rounds ?? prompt.history_rounds };
+  return {
+    prompt,
+    settings: settingsOf(row.settings),
+    playerParams: paramsOf(row.player_params),
+  };
 }
 
 const DisplaySnapshotSchema = AdvancedCardContentSchema.shape.display.extend({ title: z.string() });
@@ -114,15 +155,16 @@ const SESSION_CONTENT = (sessionId: string, userId: string) => Prisma.sql`
   left join app_core.advanced_card_drafts d
     on s.character_version_id is null and cr.owner_user_id = s.user_id
       and d.character_id = s.character_id
-  left join experience.advanced_chat_settings settings on settings.session_id = s.id
+  ${SETTINGS_JOINS}
   where s.id = ${sessionId}::uuid and s.user_id = ${userId}::uuid and s.deleted_at is null
     and app_core.can_use_character(s.user_id, s.character_id)`;
 
-interface ViewRow {
+interface ViewRow extends SettingsRow {
   started: boolean;
   display: unknown;
   text_rules: unknown;
-  history_rounds: number;
+  card_rounds: number;
+  card_params: unknown;
 }
 
 export async function readAdvancedChatView(
@@ -134,14 +176,16 @@ export async function readAdvancedChatView(
         coalesce(v.display_snapshot, (d.content_detail->'display')
           || jsonb_build_object('title', coalesce(d.content_detail->'info'->>'title', ''))) as display,
         coalesce(v.prompt_snapshot, d.content_detail->'prompt')->'text_rules' as text_rules,
-        coalesce(settings.history_rounds,
-          (coalesce(v.prompt_snapshot, d.content_detail->'prompt')->>'history_rounds')::int) as history_rounds
+        (coalesce(v.prompt_snapshot, d.content_detail->'prompt')->>'history_rounds')::int as card_rounds,
+        coalesce(v.prompt_snapshot, d.content_detail->'prompt')->'model_params' as card_params,
+        ${SETTINGS_COLUMNS}
       ${SESSION_CONTENT(sessionId, userId)}`,
     AbortSignal.timeout(TIMEOUT_MS)
   );
   const row = rows[0];
   if (!row?.display) throw new ConversationRepositoryError('character_not_found', '角色已不可用');
   const display = DisplaySnapshotSchema.parse(row.display);
+  const settings = settingsOf(row.settings);
   const rules = PromptSnapshotSchema.shape.text_rules.parse(row.text_rules);
   return {
     title: display.title,
@@ -152,7 +196,10 @@ export async function readAdvancedChatView(
     custom_css: display.custom_css,
     background_url: await backgroundUrl(display.background_mobile || display.background_desktop),
     display_rules: rules.filter(({ enabled, layer }) => enabled && layer !== 'prompt'),
-    history_rounds: row.history_rounds,
+    history_rounds: settings.history_rounds ?? row.card_rounds,
+    settings,
+    player_params: paramsOf(row.player_params),
+    card_params: paramsOf(row.card_params),
   };
 }
 
@@ -178,24 +225,39 @@ export async function readAdvancedOpening(
   if (!rows.length) throw new ConversationRepositoryError('character_not_found', '角色已不可用');
   const opening = AdvancedOpeningSchema.safeParse(rows[0]!.opening);
   // 作者刚改过草稿，页面上的那条已经不在了
-  if (!opening.success || !opening.data.user.trim())
-    throw new ConversationRepositoryError('message_change_conflict', '开场白已更新');
-  return opening.data.user;
+  const content = opening.success ? advancedOpeningText(opening.data) : '';
+  if (!content) throw new ConversationRepositoryError('message_change_conflict', '开场白已更新');
+  return content;
 }
 
 export async function saveAdvancedChatSettings(input: {
   sessionId: string;
   userId: string;
-  historyRounds: number | null;
-}): Promise<{ history_rounds: number | null }> {
-  const { data, error } = await callDbFunction<{ history_rounds: number | null }>(
+  patch: PatchAdvancedChatSettingsRequest;
+}): Promise<AdvancedChatSettings> {
+  const { data, error } = await callDbFunction<unknown>(
     Prisma.sql`experience.save_advanced_chat_settings(
       p_user_id => ${input.userId}::uuid,
       p_session_id => ${input.sessionId}::uuid,
-      p_history_rounds => ${input.historyRounds}::int
+      p_patch => ${JSON.stringify(input.patch)}::jsonb
     )`,
     AbortSignal.timeout(TIMEOUT_MS)
   );
   if (error) throwConversationRpcError(error, '保存对话设置失败');
-  return data ?? { history_rounds: input.historyRounds };
+  return AdvancedChatSettingsSchema.parse(data);
+}
+
+export async function saveAdvancedChatPreferences(
+  userId: string,
+  patch: PatchAdvancedChatPreferencesRequest
+): Promise<AdvancedModelParams> {
+  const { data, error } = await callDbFunction<unknown>(
+    Prisma.sql`app_core.save_user_advanced_chat_preferences(
+      p_user_id => ${userId}::uuid,
+      p_patch => ${JSON.stringify(patch)}::jsonb
+    )`,
+    AbortSignal.timeout(TIMEOUT_MS)
+  );
+  if (error) throwConversationRpcError(error, '保存模型参数失败');
+  return AdvancedModelParamsSchema.parse(data);
 }

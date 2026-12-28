@@ -1,7 +1,15 @@
 'use client';
 
 import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Copy, MoreHorizontal, Pencil, RefreshCw, Trash2, type LucideIcon } from 'lucide-react';
+import {
+  ChevronsRight,
+  Copy,
+  MoreHorizontal,
+  Pencil,
+  RefreshCw,
+  Trash2,
+  type LucideIcon,
+} from 'lucide-react';
 import {
   applyAdvancedMacros,
   splitAdvancedReply,
@@ -29,6 +37,7 @@ export interface AdvancedMessageActions {
   onDelete: (message: ChatMessage) => void;
   onMore: (message: ChatMessage) => void;
   onRegenerate: () => void;
+  onContinue: () => void;
 }
 
 interface AdvancedMessageProps {
@@ -59,7 +68,7 @@ function UserMessage({ message, editable, context, actions }: AdvancedMessagePro
   );
   const text = useDisplayText(message.id, source, userSteps, runner);
   return (
-    <div className="bd-user-msg ml-auto w-fit max-w-[86%] rounded-[20px_20px_6px_20px] border border-primary/[0.18] bg-bubble-user px-3.5 py-[11px]">
+    <div className="bd-user-msg ml-auto w-fit max-w-[86%] rounded-[20px_20px_6px_20px] border border-primary/[calc(0.18*var(--advanced-bubble,1))] bg-bubble-user/[var(--advanced-bubble,1)] px-3.5 py-[11px]">
       <div
         className={cn(ADVANCED_PROSE_CLASS, 'whitespace-pre-wrap')}
         data-msg-scope={scopeOf(message)}
@@ -118,6 +127,14 @@ function AiMessage({
               label="重新生成"
               disabled={!canRegenerate}
               onClick={actions.onRegenerate}
+            />
+          )}
+          {canRegenerate === null || !message.content.trim() ? null : (
+            <Action
+              icon={ChevronsRight}
+              label="续写"
+              disabled={!canRegenerate}
+              onClick={actions.onContinue}
             />
           )}
           {editable ? (

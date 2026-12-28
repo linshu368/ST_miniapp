@@ -51,8 +51,10 @@ CREATE FUNCTION app_core.can_discover_character(p_character_id uuid) RETURNS boo
 CREATE TABLE experience.chat_sessions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid NOT NULL, character_id uuid NOT NULL,
   deleted_at timestamptz, branch_source_session_id uuid, character_version_id uuid, creator_test boolean NOT NULL DEFAULT false,
+  branch_inherited_turns integer NOT NULL DEFAULT 0, context_window_start_turn integer NOT NULL DEFAULT 1,
   FOREIGN KEY (character_version_id, character_id) REFERENCES app_core.character_versions(id, character_id) ON DELETE RESTRICT);
-CREATE TABLE experience.chat_history (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), session_id uuid REFERENCES experience.chat_sessions(id));
+CREATE TABLE experience.chat_history (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), session_id uuid REFERENCES experience.chat_sessions(id),
+  user_id uuid, model text, user_input text, assistant_reply text, character_id uuid, status text, turn_index integer, revision integer);
 
 CREATE OR REPLACE FUNCTION app_core.can_use_character(p_user_id uuid, p_character_id uuid)
  RETURNS boolean
@@ -256,6 +258,141 @@ BEGIN
  END IF;
  RETURN NEW;
 END $function$;
+
+CREATE FUNCTION experience.guard_chat_session_idle(p_session_id uuid, p_stale_after_seconds integer) RETURNS void LANGUAGE sql AS $$ $$;
+CREATE OR REPLACE FUNCTION experience.start_chat_history_turn(p_session_id uuid, p_user_content text, p_model text, p_stale_after_seconds integer DEFAULT 120, p_max_context_turns integer DEFAULT 75, p_retain_context_turns integer DEFAULT 50)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog'
+AS $function$
+DECLARE
+  v_session experience.chat_sessions%ROWTYPE;
+  v_turn_index INTEGER;
+  v_history_id UUID;
+  v_window_start INTEGER;
+BEGIN
+  IF p_session_id IS NULL
+     OR btrim(COALESCE(p_user_content, '')) = ''
+     OR btrim(COALESCE(p_model, '')) = '' THEN
+    RAISE EXCEPTION 'invalid start_chat_history_turn input' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO v_session
+  FROM experience.chat_sessions
+  WHERE id = p_session_id AND deleted_at IS NULL
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'chat session not found: %', p_session_id USING ERRCODE = 'P0002';
+  END IF;
+
+  PERFORM experience.guard_chat_session_idle(p_session_id, p_stale_after_seconds);
+
+  SELECT COALESCE(max(turn_index), 0) + 1 INTO v_turn_index
+  FROM experience.chat_history
+  WHERE session_id = p_session_id AND turn_index IS NOT NULL;
+
+  v_turn_index := GREATEST(v_turn_index, v_session.branch_inherited_turns + 1);
+
+  v_window_start := GREATEST(COALESCE(v_session.context_window_start_turn, 1), 1);
+
+  INSERT INTO experience.chat_history (
+    user_id, model, user_input, assistant_reply, character_id,
+    status, session_id, turn_index, revision
+  ) VALUES (
+    v_session.user_id, p_model, p_user_content, NULL, v_session.character_id,
+    'streaming', p_session_id, v_turn_index, 0
+  )
+  RETURNING id INTO v_history_id;
+
+  RETURN jsonb_build_object(
+    'turn_index', v_turn_index,
+    'history_id', v_history_id,
+    'revision', 0,
+    'context_window_start_turn', v_window_start
+  );
+END;
+$function$;
+
+-- 真实视图还叠加了改写、删除和分支继承；这里只留重新生成函数要读的列
+ALTER TABLE experience.chat_history ADD COLUMN test_user_deleted boolean NOT NULL DEFAULT false;
+CREATE VIEW experience.session_chat_history AS
+  SELECT DISTINCT ON (session_id, turn_index) id, session_id, turn_index, revision, assistant_reply,
+    CASE WHEN test_user_deleted THEN '' ELSE user_input END AS user_input, test_user_deleted AS user_deleted
+  FROM experience.chat_history ORDER BY session_id, turn_index, revision DESC;
+CREATE OR REPLACE FUNCTION experience.start_chat_history_regeneration(p_session_id uuid, p_turn_index integer DEFAULT NULL::integer, p_model text DEFAULT NULL::text, p_stale_after_seconds integer DEFAULT 120, p_max_context_turns integer DEFAULT 75, p_retain_context_turns integer DEFAULT 50)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog'
+AS $function$
+DECLARE
+  v_session experience.chat_sessions%ROWTYPE;
+  v_last_turn INTEGER;
+  v_user_content TEXT;
+  v_revision INTEGER;
+  v_history_id UUID;
+  v_window_start INTEGER;
+BEGIN
+  IF p_session_id IS NULL OR btrim(COALESCE(p_model, '')) = '' THEN
+    RAISE EXCEPTION 'invalid start_chat_history_regeneration input' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO v_session
+  FROM experience.chat_sessions
+  WHERE id = p_session_id AND deleted_at IS NULL
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'chat session not found: %', p_session_id USING ERRCODE = 'P0002';
+  END IF;
+
+  PERFORM experience.guard_chat_session_idle(p_session_id, p_stale_after_seconds);
+
+  SELECT GREATEST(COALESCE(max(turn_index), 0), v_session.branch_inherited_turns) INTO v_last_turn
+  FROM experience.chat_history
+  WHERE session_id = p_session_id AND turn_index IS NOT NULL;
+
+  IF v_last_turn < 1 OR (p_turn_index IS NOT NULL AND p_turn_index <> v_last_turn) THEN
+    RAISE EXCEPTION 'only the last turn can be regenerated' USING ERRCODE = '55000';
+  END IF;
+
+  SELECT user_input, revision INTO v_user_content, v_revision
+  FROM experience.session_chat_history
+  WHERE session_id = p_session_id AND turn_index = v_last_turn
+  ORDER BY revision DESC
+  LIMIT 1;
+
+  IF NOT FOUND OR btrim(COALESCE(v_user_content, '')) = '' THEN
+    RAISE EXCEPTION 'turn % has no user input to regenerate from', v_last_turn
+      USING ERRCODE = '55000';
+  END IF;
+
+  v_window_start := GREATEST(COALESCE(v_session.context_window_start_turn, 1), 1);
+
+  SELECT GREATEST(COALESCE(max(revision), -1), v_revision) + 1 INTO v_revision
+  FROM experience.chat_history
+  WHERE session_id = p_session_id AND turn_index = v_last_turn;
+
+  INSERT INTO experience.chat_history (
+    user_id, model, user_input, assistant_reply, character_id,
+    status, session_id, turn_index, revision
+  ) VALUES (
+    v_session.user_id, p_model, v_user_content, NULL, v_session.character_id,
+    'streaming', p_session_id, v_last_turn, v_revision
+  )
+  RETURNING id INTO v_history_id;
+
+  RETURN jsonb_build_object(
+    'turn_index', v_last_turn,
+    'history_id', v_history_id,
+    'revision', v_revision,
+    'user_content', v_user_content,
+    'context_window_start_turn', v_window_start
+  );
+END;
+$function$;
 
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA app_core TO service_role;
 GRANT SELECT ON ALL TABLES IN SCHEMA app_core TO service_role;

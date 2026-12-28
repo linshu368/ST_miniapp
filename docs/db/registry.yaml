@@ -177,6 +177,13 @@ tables:
       ]
     note: 用户级生成与语音偏好（每用户一行，无行=全部默认）。由 miniapp_user_settings 改名（3b-2）；回复风格、三个指令槽开关只经各自 RPC 原子更新；pref_narrative_person（叙述人称，NULL=不注入）与 pref_story_name（故事里称呼玩家的名字，全局，NULL=用 TG 名）为普通单列写（20261202_narrative_person.sql）
 
+  app_core.user_advanced_chat_preferences:
+    nature: S
+    owner: rpc:app_core.save_user_advanced_chat_preferences（backend/src/features/advanced-chat）
+    status: active
+    keep: [user_id, temperature, top_p, frequency_penalty, presence_penalty, updated_at]
+    note: 玩家对所有高级卡对话生效的模型参数，每人最多一行；NULL = 没调过，优先级低于本对话设置、高于作者设置（20261228_advanced_chat_settings.sql）
+
   app_core.user_personas:
     nature: E
     owner: backend/src/infrastructure/repositories/UserPersonaRepository.ts
@@ -513,8 +520,20 @@ tables:
     nature: S
     owner: rpc:experience.save_advanced_chat_settings（backend/src/features/advanced-chat）
     status: active
-    keep: [session_id, history_rounds, updated_at]
-    note: 高级卡对话里玩家自己调的设置，一段对话最多一行；history_rounds NULL 或没有行 = 用卡里的默认值（20261228_advanced_chat_settings.sql）
+    keep:
+      [
+        session_id,
+        history_rounds,
+        system_prompt,
+        pre_prompt,
+        post_prompt,
+        temperature,
+        top_p,
+        frequency_penalty,
+        presence_penalty,
+        updated_at,
+      ]
+    note: 高级卡对话里玩家给这段对话做的设置，最多一行；没有行、NULL 或空串 = 用卡里的。开分支由触发器 inherit_advanced_chat_settings 复制（20261228_advanced_chat_settings.sql）
   experience.chat_branch_turns:
     { nature: S, owner: rpc:experience.fork_chat_session, status: active }
   experience.chat_folders:

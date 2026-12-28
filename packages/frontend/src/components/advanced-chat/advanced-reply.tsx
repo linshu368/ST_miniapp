@@ -9,7 +9,7 @@ import { AdvancedFrame } from './advanced-frame';
 
 /** 春水同名的部件类放在最前，后面是默认样式；作者 CSS 的优先级更高，都能改。 */
 export const ADVANCED_PROSE_CLASS = cn(
-  'prose chat-prose markdown-body min-w-0 max-w-none break-words text-[length:calc(16px*var(--reply-scale,1))] leading-[1.8] [overflow-wrap:anywhere]',
+  'prose chat-prose markdown-body min-w-0 max-w-none break-words text-[length:calc(16px*var(--reply-scale,1))] leading-[var(--advanced-line,1.8)] [overflow-wrap:anywhere]',
   '[&_p]:my-3 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0 [&_strong]:font-semibold',
   '[&_h1]:my-3 [&_h1]:text-[1.35em] [&_h1]:font-semibold [&_h2]:my-3 [&_h2]:text-[1.25em] [&_h2]:font-semibold [&_h3]:my-3 [&_h3]:text-[1.15em] [&_h3]:font-semibold [&_h4]:my-2 [&_h4]:font-semibold',
   '[&_ul]:my-3 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:pl-6 [&_li]:my-1',

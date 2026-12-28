@@ -1,23 +1,32 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { ChevronsRight } from 'lucide-react';
 import { ComposerActionButton, MAX_USER_INPUT_LENGTH } from '@/components/chat/chat-composer';
-import { ChatThinkingToggle } from '@/components/chat/chat-thinking';
 import { composerViewportLimits, isComposerSubmitKey } from '@/components/chat/composer-layout';
 import { useMemoryDraft, writeMemoryDraft } from '@/hooks/use-memory-draft';
 import type { ChatPageModel } from '@/hooks/use-chat-page';
 import { cn } from '@/lib/utils';
+import { useAdvancedChatStore } from '@/stores/advanced-chat-store';
+import type { AskBeforeSpend } from './spend-confirm';
 
 /** 高级卡的输入区：部件名和春水一致，作者 CSS 能改到；不带回复偏好、工具箱、状态栏和记忆栏。 */
 export function AdvancedComposer({
   model: m,
+  credits,
+  ask,
   questions,
+  onOpenSettings,
   onOpenMemory,
   onOpenShortcuts,
 }: {
   model: ChatPageModel;
+  /** 下一轮要花的星尘，还不知道时是 null */
+  credits: number | null;
+  ask: AskBeforeSpend;
   /** 推荐问题，刚开始聊时才有 */
   questions: string[];
+  onOpenSettings: () => void;
   onOpenMemory: () => void;
   /** 作者没写快捷指令时是 null */
   onOpenShortcuts: (() => void) | null;
@@ -29,18 +38,12 @@ export function AdvancedComposer({
   const [focused, setFocused] = useState(false);
   const disabled = !e.session.ready || t.serverBusy || m.branch.creating;
   const overLimit = value.length > MAX_USER_INPUT_LENGTH;
-  const canSend = Boolean(value.trim()) && !overLimit && !t.generating && !disabled;
-  const maxHeight = composerViewportLimits(
-    m.viewportHeight,
-    typeof window === 'undefined' ? 640 : window.innerHeight
-  ).textarea;
-
-  useEffect(() => {
-    const node = input.current;
-    if (!node) return;
-    node.style.height = 'auto';
-    node.style.height = `${Math.min(node.scrollHeight, maxHeight)}px`;
-  }, [value, maxHeight]);
+  const idle = !t.generating && !disabled;
+  const canSend = Boolean(value.trim()) && !overLimit && idle;
+  const started = t.messages.length > 0;
+  /** 输入框空着点发送 = 继续剧情 */
+  const continues = started && !value.trim();
+  useGrowingInput(input, value, m.viewportHeight);
 
   const send = () => {
     if (!canSend) return;
@@ -57,18 +60,13 @@ export function AdvancedComposer({
         focused ? 'pb-2' : 'pb-[var(--composer-bottom-space)]'
       )}
     >
-      {questions.length ? (
-        <div role="group" aria-label="推荐问题" className="flex flex-wrap gap-1.5 px-0.5 pb-2">
-          {questions.map((question, index) => (
-            <ToolButton key={index} onClick={() => fillAdvancedDraft(e.draftKey, question)}>
-              {question}
-            </ToolButton>
-          ))}
-        </div>
-      ) : null}
+      <SuggestedQuestions
+        questions={questions}
+        onPick={(question) => fillAdvancedDraft(e.draftKey, question)}
+      />
       <ComposerTools
         model={m}
-        disabled={t.generating || disabled}
+        onOpenSettings={onOpenSettings}
         onOpenMemory={onOpenMemory}
         onOpenShortcuts={onOpenShortcuts}
       />
@@ -114,16 +112,76 @@ export function AdvancedComposer({
           generating={t.generating}
           cancelling={t.cancelling}
           disabled={disabled}
-          canSend={canSend}
-          onSend={send}
+          canSend={canSend || (continues && idle)}
+          onSend={continues ? () => ask('continue_story', m.continueStory) : send}
+          sendLabel={continues ? '继续剧情' : '发送'}
+          sendIcon={continues ? <ChevronsRight className="size-5" aria-hidden /> : undefined}
           onStop={() => void t.abort()}
         />
       </div>
-      {overLimit ? (
-        <p className="mt-1.5 pr-1 text-right text-[11px] text-destructive">
-          {value.length} / {MAX_USER_INPUT_LENGTH}
-        </p>
-      ) : null}
+      <ComposerFootnote length={value.length} started={started} credits={credits} />
+    </div>
+  );
+}
+
+/** 输入框跟着内容长高，到上限后自己滚动 */
+function useGrowingInput(
+  input: RefObject<HTMLTextAreaElement>,
+  value: string,
+  viewportHeight: number | null
+): void {
+  const maxHeight = composerViewportLimits(
+    viewportHeight,
+    typeof window === 'undefined' ? 640 : window.innerHeight
+  ).textarea;
+  useEffect(() => {
+    const node = input.current;
+    if (!node) return;
+    node.style.height = 'auto';
+    node.style.height = `${Math.min(node.scrollHeight, maxHeight)}px`;
+  }, [input, value, maxHeight]);
+}
+
+function SuggestedQuestions({
+  questions,
+  onPick,
+}: {
+  questions: string[];
+  onPick: (question: string) => void;
+}) {
+  if (!questions.length) return null;
+  return (
+    <div role="group" aria-label="推荐问题" className="flex flex-wrap gap-1.5 px-0.5 pb-2">
+      {questions.map((question, index) => (
+        <ToolButton key={index} onClick={() => onPick(question)}>
+          {question}
+        </ToolButton>
+      ))}
+    </div>
+  );
+}
+
+function ComposerFootnote({
+  length,
+  started,
+  credits,
+}: {
+  length: number;
+  started: boolean;
+  credits: number | null;
+}) {
+  const showCost = useAdvancedChatStore((state) => state.prefs.showCost);
+  if (length > MAX_USER_INPUT_LENGTH)
+    return (
+      <p className="mt-1.5 pr-1 text-right text-[11px] text-destructive">
+        {length} / {MAX_USER_INPUT_LENGTH}
+      </p>
+    );
+  if (!started) return null;
+  return (
+    <div className="flex justify-between gap-3 px-2 pt-1.5 text-[11px] text-muted-foreground">
+      <span>空着发送是继续剧情</span>
+      {showCost && credits !== null ? <span>{credits} 星尘</span> : null}
     </div>
   );
 }
@@ -135,12 +193,12 @@ export function fillAdvancedDraft(draftKey: string | null, text: string): void {
 
 function ComposerTools({
   model: m,
-  disabled,
+  onOpenSettings,
   onOpenMemory,
   onOpenShortcuts,
 }: {
   model: ChatPageModel;
-  disabled: boolean;
+  onOpenSettings: () => void;
   onOpenMemory: () => void;
   onOpenShortcuts: (() => void) | null;
 }) {
@@ -153,16 +211,7 @@ function ComposerTools({
         </p>
       ) : null}
       <div className="flex flex-wrap gap-1.5 px-0.5 pb-2">
-        {m.guestChat ? null : (
-          <ChatThinkingToggle
-            enabled={m.thinking.enabled}
-            disabled={disabled}
-            onChange={(enabled) => {
-              m.thinking.changeEnabled(enabled);
-              m.thinkingNotice.onThinkingToggled(enabled);
-            }}
-          />
-        )}
+        <ToolButton onClick={onOpenSettings}>设置</ToolButton>
         <ToolButton onClick={onOpenMemory}>记忆</ToolButton>
         {onOpenShortcuts ? <ToolButton onClick={onOpenShortcuts}>快捷指令</ToolButton> : null}
         <ToolButton

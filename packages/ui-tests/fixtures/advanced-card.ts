@@ -4,15 +4,19 @@ import {
   ADVANCED_IMPORT_UNRECOGNIZED,
   CreateAdvancedCardSchema,
   ImportAdvancedCardSchema,
+  PatchAdvancedChatPreferencesSchema,
   PatchAdvancedChatSettingsSchema,
   PublishAdvancedCardSchema,
   SaveAdvancedCardSchema,
   TransferAdvancedImageSchema,
   advancedImageAssetId,
+  advancedOpeningText,
   advancedPublishMissingFields,
   emptyAdvancedCardContent,
+  emptyAdvancedModelParams,
   emptyCharacterDraft,
   type AdvancedCard,
+  type AdvancedChatSettings,
   type AdvancedChatView,
   type AdvancedImportNote,
   type ChatSession,
@@ -41,7 +45,8 @@ export function createAdvancedCardFixture(api: string, ownerId: string) {
   const cards = new Map<string, AdvancedCard>();
   /** 每次导入请求的编号；断言重试没有换编号 */
   const imports: string[] = [];
-  const rounds = new Map<string, number | null>();
+  const settings = new Map<string, AdvancedChatSettings>();
+  let playerParams = emptyAdvancedModelParams();
   const stamp = () => new Date().toISOString();
 
   function touch(card: AdvancedCard, creatorCards: Map<string, CreatorCharacter>): AdvancedCard {
@@ -209,16 +214,33 @@ export function createAdvancedCardFixture(api: string, ownerId: string) {
     };
   }
 
+  const settingsOf = (sessionId: string): AdvancedChatSettings =>
+    settings.get(sessionId) ?? {
+      ...emptyAdvancedModelParams(),
+      history_rounds: null,
+      system_prompt: '',
+      pre_prompt: '',
+      post_prompt: '',
+    };
+
   function handleChat(method: string, path: string, body: unknown, sessions: ChatSession[]) {
+    if (path === '/api/v1/advanced-chat-preferences' && method === 'PATCH') {
+      playerParams = { ...playerParams, ...PatchAdvancedChatPreferencesSchema.parse(body) };
+      return { player_params: playerParams };
+    }
     const match = path.match(/^\/api\/v1\/conversations\/([^/]+)\/advanced-(view|settings)$/);
     const card = sessionCard(sessions.find((session) => session.id === match?.[1]));
     if (!match || !card) return undefined;
     if (match[2] === 'settings' && method === 'PATCH') {
-      const { history_rounds } = PatchAdvancedChatSettingsSchema.parse(body);
-      rounds.set(match[1]!, history_rounds);
-      return { history_rounds };
+      const saved = {
+        ...settingsOf(match[1]!),
+        ...PatchAdvancedChatSettingsSchema.parse(body),
+      };
+      settings.set(match[1]!, saved);
+      return { settings: saved };
     }
     const { display, prompt, info } = card.content;
+    const chat = settingsOf(match[1]!);
     const view: AdvancedChatView = {
       title: info.title,
       guide_html: display.guide_html,
@@ -228,15 +250,21 @@ export function createAdvancedCardFixture(api: string, ownerId: string) {
       custom_css: display.custom_css,
       background_url: display.background_mobile ? `${api}/assets/scene.svg?tone=1` : null,
       display_rules: prompt.text_rules,
-      history_rounds: rounds.get(match[1]!) ?? prompt.history_rounds,
+      history_rounds: chat.history_rounds ?? prompt.history_rounds,
+      settings: chat,
+      player_params: playerParams,
+      card_params: prompt.model_params,
     };
     return { view };
   }
 
   /** 「照着回复：」后面的内容原样当作回复，按小段发出来，用来验证边写边显示。 */
-  function reply(session: ChatSession, input: string): string[] | undefined {
+  function reply(session: ChatSession, input: string, continues: boolean): string[] | undefined {
     if (!sessionCard(session)) return undefined;
-    const content = input.split('照着回复：')[1] ?? `收到第一句：${input.slice(0, 30)}`;
+    const content = continues
+      ? '接着写的新内容。'
+      : (input.split('照着回复：')[1] ??
+        (input ? `收到第一句：${input.slice(0, 30)}` : '雨停了，剧情继续。'));
     return content.match(/[\s\S]{1,14}/g) ?? [content];
   }
 
@@ -248,14 +276,18 @@ export function createAdvancedCardFixture(api: string, ownerId: string) {
     reply,
     owns: (sessionId: string, sessions: ChatSession[]) =>
       Boolean(sessionCard(sessions.find((session) => session.id === sessionId))),
-    opening: (session: ChatSession, index: unknown) =>
-      typeof index === 'number'
-        ? sessionCard(session)?.content.display.openings[index]?.user
-        : undefined,
+    opening: (session: ChatSession, index: unknown) => {
+      const opening =
+        typeof index === 'number'
+          ? sessionCard(session)?.content.display.openings[index]
+          : undefined;
+      return opening && advancedOpeningText(opening);
+    },
     imports,
     reset: () => {
       cards.clear();
-      rounds.clear();
+      settings.clear();
+      playerParams = emptyAdvancedModelParams();
       imports.length = 0;
     },
   };
