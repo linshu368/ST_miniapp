@@ -6,9 +6,10 @@ import { readModelThinkingPreference, writeModelThinkingPreference } from '@/lib
 
 /** 当前选中的模型默认关思考时返回它的 id，否则 null（沿用全局开关） */
 export function thinkingDefaultOffModelId(catalog: GetModelCatalogData | undefined): string | null {
-  const selected = catalog?.catalog.tiers
-    .flatMap((tier) => tier.models)
-    .find((model) => model.id === catalog.selected_model_id);
+  const selected = [
+    ...(catalog?.catalog.tiers.flatMap((tier) => tier.models) ?? []),
+    ...(catalog?.free_zone?.models ?? []),
+  ].find((model) => model.id === catalog?.selected_model_id);
   return selected?.thinking_default_off ? selected.id : null;
 }
 
