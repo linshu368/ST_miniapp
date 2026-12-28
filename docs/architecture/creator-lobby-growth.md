@@ -6,6 +6,16 @@
 
 `app_core.character_creations` 保存作者草稿、可见性和审核revision，`character_access_grants` 固定历史收藏/使用资格，`character_cover_assets` 保存私有持久封面身份。作者更新只改变卡片；`app_core.character_versions` 持有不可变内容，`experience.chat_sessions.character_version_id` 在第一条真实用户轮次写入事务内绑定，空会话不固定，分支继承。生成、换回复、角色附图和已聊详情读取相同版本，官方卡原行为保持。保存草稿不会覆盖已发布runtime。11-02 AI审核通过服务端已存draft_runtime后，以固定approved/reason结果及expected_revision提交CAS发布；拒绝/格式异常均不替换卡级已发布内容。审核正文由managed text key creator_character_review_prompt维护，JSON schema、严格解析、权限和结果字段由代码固定；固定验收使用模拟结果；Admin一级「角色卡审核」维护规则，独立试审API复用相同模型和硬编码协议，可使用未发布正文且不改配置或卡；旧人工待审页面、列表/详情/人工决定HTTP入口已退场，不再由运营逐卡审批。当前仅审核文字资料。本人创作、封面和润色通过独立鉴权API；展示DTO不包含私有system prompt。润色复用generation既有provider transport，独立于用户收费聊天，不写聊天历史；预设与背景由shared固定Markdown组合。
 
+## 高级创作（导入现成的卡）
+
+和上面的简洁卡是两套，靠 `character_creations.card_format`（`simple` / `advanced`）分开，创建后不变。归属、可见性、大厅、收藏、评论共用同一行外壳；正文只在 `app_core.advanced_card_drafts`，发布后写成不可变的 `advanced_card_versions`。
+
+- 入口：创作页「高级创作」导入（春水、风月、酒馆的 JSON / PNG，酒馆另有 CHARX）或新建，编辑页 `/creation/advanced/:id`。识别和转换都在服务端 `features/advanced-card/convert/`，原文件整份留在 `raw_import`，不返回前端。
+- 写入只走 `app_core.mutate_advanced_card`：同一事务里先写外壳、再写正文。外壳请求必须带正文的 `content_hash`，否则只改正文的保存会被外壳函数当成重复请求丢掉。
+- 简洁接口改不动高级卡，反过来也一样：类型不一致按「不存在」处理。
+- 编辑页每次存完整的一份，只替换改到的部分，所以界面上没有的字段会原样保留。
+- 外链图片由 `lib/remote-image.ts` 转存：只允许公网 https，按解析到的地址连接，每次跳转都重查。
+
 ## 创作者数据
 
 Frontend `/creation/data` → `lib/api/creator-analytics.ts`（用户隔离React Query）→ Telegram鉴权 `/api/creator/analytics` → creator analytics repository。一个只读接口按 section 返回 overview / works / rewards / feedback / characters，严格shared schema及服务端分页。首页每类3条，列表默认4条，选卡8条；page_size上限20。北京时间自然日、as_of分页截止时间、同一角色与周期过滤贯穿总览和明细。当前获赞/收藏独立于期间；评论按期间读取。

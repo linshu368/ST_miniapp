@@ -50,18 +50,18 @@
         "POST /api/v1/conversations/:id/messages"
       ],
       "android": {
-        "page_p95_baseline_ms": null,
+        "page_p95_baseline_ms": 1435,
         "page_p95_target_ms": 3000,
         "baseline_route": "/chat/:characterId",
-        "baseline_measurement": "sentry metrics page.ready.duration",
-        "note": "规划时本会话连不上 Sentry，基线记 null，发布前补采；简洁卡聊天页不多发请求、不加载新代码，发布后不得比补采基线高 5%"
+        "baseline_measurement": "grafana loki st_page_ready",
+        "note": "生产近 7 天 3097 次，前台、就绪成功。同期 /creation 785（1092 次）。简洁卡聊天页不多发请求、不加载新代码，发布后不得比基线高 5%"
       },
       "ios": {
-        "page_p95_baseline_ms": null,
+        "page_p95_baseline_ms": 1837,
         "page_p95_target_ms": 3000,
         "baseline_route": "/chat/:characterId",
-        "baseline_measurement": "sentry metrics page.ready.duration",
-        "note": "同 Android；iOS 样本较少，另做真机复测"
+        "baseline_measurement": "grafana loki st_page_ready",
+        "note": "生产近 7 天 832 次，口径同 Android。同期 /creation 711（329 次）；另做真机复测"
       },
       "api": {
         "p95_baseline_ms": 484,
@@ -71,8 +71,8 @@
         "reason": "生产近 7 天 st_http_server_duration_seconds（无平台标签，约 1.2 万次）；只多返回一个类型字段。参照：GET /api/creator/characters/:id 222、PATCH 同路径 671、POST /api/creator/characters 490。新接口目标：导入 ≤1500、读草稿 ≤500、保存 ≤900、显示内容 ≤500；图片转存受外站影响，只设 8 秒单次上限"
       },
       "measurement": {
-        "source": "Grafana st_http_server_duration_seconds 按 route、method；Sentry metrics page.ready.duration 按 route × tg_platform",
-        "window": "接口基线：2026-12-21 至 2026-12-28；复查：发布后 24–48 小时同口径",
+        "source": "Grafana st_http_server_duration_seconds 按 route、method；Grafana 日志 st_page_ready 按 context_route × context_tg_platform",
+        "window": "接口与页面基线：2026-12-21 至 2026-12-28；复查：发布后 24–48 小时同口径",
         "post_release_check": "简洁卡对话页就绪与首字 P95 不超过发布前 +5%，超出即回退分流改动；高级卡样本少时人工复测，不补零不推测"
       },
       "notes": "新聊天页和编辑器按需加载；引导页只在没有消息时下发；每轮用一次版本查询替换原来的读卡查询，不增加往返"
