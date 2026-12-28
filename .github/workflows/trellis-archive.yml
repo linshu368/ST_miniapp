@@ -51,13 +51,13 @@ jobs:
             exit 0
           fi
           # 不认 rename，旧路径和新路径都要在 .trellis/tasks/ 下。
-          outside=$(git diff --cached --name-only --no-renames | grep -v '^\.trellis/tasks/' || true)
+          outside=$(git -c core.quotePath=false diff --cached --name-only --no-renames | grep -v '^\.trellis/tasks/' || true)
           if [ -n "$outside" ]; then
             echo "::error::归档改到了 .trellis/tasks/ 以外的文件，本次作废、不提交："
             echo "$outside"
             exit 1
           fi
-          tasks=$(git diff --cached --name-only --no-renames --diff-filter=A \
+          tasks=$(git -c core.quotePath=false diff --cached --name-only --no-renames --diff-filter=A \
             | sed -nE 's#^\.trellis/tasks/archive/[0-9-]+/([^/]+)/.*#\1#p' | sort -u)
           count=$(printf '%s\n' "$tasks" | grep -c . || true)
           git config user.name 'github-actions[bot]'
