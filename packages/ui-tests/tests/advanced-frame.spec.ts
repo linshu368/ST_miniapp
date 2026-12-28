@@ -90,7 +90,7 @@ test('@advanced @advanced-frame 作者脚本用已知的绕法都碰不到原生
   expect(
     await run(
       page,
-      pages.map((html) => advancedFrameDocument(html, false))
+      pages.map((html) => advancedFrameDocument(html, null))
     )
   ).toEqual([]);
 });

@@ -6,7 +6,7 @@
 export interface ScopeCssOptions {
   /** 作用域选择器，例如 `#advanced-chat` */
   scope: string;
-  /** 本条消息里元素 id 加过的前缀；给了就把选择器里的 #id 一起改 */
+  /** 本条消息里元素 id 加过的前缀，#id 按它改；作品 CSS 管所有消息，不给就按结尾认（春水同样） */
   idPrefix?: string;
 }
 
@@ -105,22 +105,19 @@ function scopeSelector(selector: string, { scope, idPrefix }: ScopeCssOptions): 
     rest = end < 0 ? '' : rest.slice(end).trim();
     if (/^>\s*(?::root|html|body)(?![\w-])/i.test(rest)) rest = rest.slice(1).trim();
   }
-  if (idPrefix) rest = prefixIds(rest, idPrefix);
+  rest = rewriteIds(rest, idPrefix);
   if (!rooted) return `${scope} ${rest}`;
   return `${scope}${qualifiers}${rest ? ` ${rest}` : ''}`;
 }
 
-function prefixIds(selector: string, prefix: string): string {
+function rewriteIds(selector: string, prefix?: string): string {
   let result = '';
   for (let index = 0; index < selector.length; ) {
-    const next = skipToken(selector, index);
-    if (next > index) {
-      result += selector.slice(index, next);
-      index = next;
-      continue;
-    }
-    result += selector[index] === '#' ? `#${prefix}` : selector[index];
-    index += 1;
+    const id = /^#((?:\\.|[\w-]|[^\0-\x7f])+)/.exec(selector.slice(index))?.[1];
+    const next = id ? index + id.length + 1 : Math.max(skipToken(selector, index), index + 1);
+    if (!id) result += selector.slice(index, next);
+    else result += prefix ? `#${prefix}${id}` : `[id$="-${id}" i]`;
+    index = next;
   }
   return result;
 }
@@ -129,7 +126,7 @@ function prefixIds(selector: string, prefix: string): string {
  * 嵌套规则本来就只对外层选中的元素生效，唯一的例外是把 `&` 藏进函数里（`body:has(&) .x`），
  * 那样能选到作用域外面，比如藏掉返回键，所以去掉。
  */
-function nestedBody(body: string): string {
+function nestedBody(body: string, idPrefix?: string): string {
   let result = '';
   for (let index = 0; index < body.length; ) {
     const stop = findOutside(body, index, '{;');
@@ -142,16 +139,16 @@ function nestedBody(body: string): string {
     }
     const end = closingBrace(body, stop);
     const prelude = body.slice(index, stop).trim();
-    const inner = nestedBody(body.slice(stop + 1, end));
+    const inner = nestedBody(body.slice(stop + 1, end), idPrefix);
     index = end + 1;
     const atRule = /^@([\w-]+)/.exec(prelude)?.[1]?.toLowerCase();
     if (atRule) {
       if (GROUP_RULES.has(atRule)) result += `${prelude} {${inner}}`;
       continue;
     }
-    const selectors = splitSelectors(prelude).filter(
-      (part) => !part.includes('&') || findOutside(part, 0, '&') >= 0
-    );
+    const selectors = splitSelectors(prelude)
+      .filter((part) => !part.includes('&') || findOutside(part, 0, '&') >= 0)
+      .map((part) => rewriteIds(part, idPrefix));
     if (selectors.length) result += `${selectors.join(', ')} {${inner}}`;
   }
   return result;
@@ -179,7 +176,8 @@ export function scopeAdvancedCss(css: string, options: ScopeCssOptions): string 
     const atRule = /^@([\w-]+)/.exec(prelude)?.[1]?.toLowerCase();
     if (!atRule) {
       const selectors = splitSelectors(prelude).map((part) => scopeSelector(part, options));
-      if (selectors.length) rules.push(`${selectors.join(', ')} {${nestedBody(body)}}`);
+      if (selectors.length)
+        rules.push(`${selectors.join(', ')} {${nestedBody(body, options.idPrefix)}}`);
     } else if (GROUP_RULES.has(atRule)) {
       rules.push(`${prelude} {${scopeAdvancedCss(body, options)}}`);
     } else if (PLAIN_RULES.has(atRule)) rules.push(`${prelude} {${body}}`);

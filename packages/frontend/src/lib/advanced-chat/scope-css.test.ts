@@ -50,7 +50,12 @@ describe('作者 CSS 限定范围', () => {
     expect(scope('.a{@media print{:is(html:has(&)) .back{x:1}}}')).toBe('#s .a {@media print {}}');
   });
 
-  it('单条消息里的 #id 跟着加前缀', () => {
-    expect(scope('#t:is(#u) .a{color:#fff}', 'm1-')).toBe('#s #m1-t:is(#m1-u) .a {color:#fff}');
+  it('单条消息里的 #id 跟着加前缀，作品 CSS 里的按结尾认', () => {
+    expect(scope('#t:is(#u) .a{color:#fff;& #v{x:1}}', 'm1-')).toBe(
+      '#s #m1-t:is(#m1-u) .a {color:#fff;& #m1-v {x:1}}'
+    );
+    expect(scope('#状态:has([href="#x"]) .a{color:#fff}')).toBe(
+      '#s [id$="-状态" i]:has([href="#x"]) .a {color:#fff}'
+    );
   });
 });

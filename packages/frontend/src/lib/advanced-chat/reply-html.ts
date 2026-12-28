@@ -20,7 +20,9 @@ const converter = new Converter({
 
 /** 去掉标签、留下里面的字（春水实测）；脚本和子窗口连内容一起删，是 DOMPurify 的默认行为 */
 const UNWRAPPED_TAGS =
-  'form select option optgroup textarea font center ruby rt rp kbd canvas math dialog'.split(' ');
+  'form select option optgroup textarea font center ruby rt rp kbd canvas'.split(' ');
+/** 春水也换成 div 的浏览器自带标签；进度条的数值留在 data- 上 */
+const BOXED_TAGS = new Set('marquee progress meter dialog math'.split(' '));
 const SANITIZE_OPTIONS: SanitizeConfig = {
   FORBID_TAGS: ['style', 'link', 'meta', 'base', 'object', 'embed', ...UNWRAPPED_TAGS],
   FORBID_ATTR: ['srcset', 'ping', 'formaction', 'popovertarget', 'commandfor'],
@@ -50,7 +52,7 @@ function getPurifier(): DOMPurify {
   purifier = createDOMPurify(window);
   purifier.addHook('uponSanitizeElement', (node) => {
     if (!(node instanceof Element) || node.tagName !== 'INPUT') return;
-    if (!/^(?:checkbox|radio)$/i.test(node.getAttribute('type') ?? '')) node.remove();
+    if (!/^(?:checkbox|radio|text)$/i.test(node.getAttribute('type') ?? '')) node.remove();
   });
   purifier.addHook('afterSanitizeAttributes', (node) => {
     for (const key of ['id', 'name', 'for', 'aria-labelledby', 'aria-describedby']) {
@@ -82,21 +84,33 @@ function getPurifier(): DOMPurify {
 const parse = (html: string) => new DOMParser().parseFromString(`<body>${html}`, 'text/html');
 
 function markdownToHtml(text: string): string {
-  // showdown 放过了 `</自定义>` 这种结束标签，浏览器会把它吃掉
-  return converter.makeHtml(text).replace(/<(\/?)(?=[^a-z/!])/gi, '&lt;$1');
+  return (
+    converter
+      .makeHtml(text)
+      // `#`、`##` 降成 h3、h4，作者的 CSS 是照春水这样写的
+      .replace(
+        /<(\/?)h([12])(?=[\s>])/g,
+        (_, slash: string, level: string) => `<${slash}h${Number(level) + 2}`
+      )
+      // showdown 放过了 `</自定义>` 这种结束标签，浏览器会把它吃掉
+      .replace(/<(\/?)(?=[^a-z/!])/gi, '&lt;$1')
+  );
 }
 
-/** 作者自造的标签（<status> 之类）换成 div，留下名字，里面照常排版 */
+/** 作者自造的标签（<status>、<my-panel> 之类）换成 div，留下名字，里面照常排版 */
 function replaceUnknownTags(document: Document): void {
   for (const node of [...document.body.querySelectorAll('*')]) {
-    if (node instanceof HTMLUnknownElement) rename(document, node);
+    const isCustom = node instanceof HTMLUnknownElement || /^[^:]+-/.test(node.localName);
+    if ((isCustom && node instanceof HTMLElement) || BOXED_TAGS.has(node.localName))
+      rename(document, node);
   }
 }
 
 function rename(document: Document, node: Element): void {
   const box = document.createElement('div');
   box.setAttribute('data-custom-tag', node.localName);
-  for (const { name, value } of [...node.attributes]) box.setAttribute(name, value);
+  for (const { name, value } of [...node.attributes])
+    box.setAttribute(/^(?:value|min|max)$/.test(name) ? `data-${name}` : name, value);
   box.append(...node.childNodes);
   node.replaceWith(box);
 }
@@ -119,8 +133,9 @@ function formatText(container: Element): void {
     // 从 innerHTML 读出来的引用符号是转义过的
     const html = markdownToHtml(text.replace(/^&gt;/gm, '>'));
     const parsed = parse(html).body;
-    const only = parsed.children.length === 1 ? parsed.firstElementChild : null;
-    box.replaceWith(...(only?.tagName === 'P' ? only.childNodes : parsed.childNodes));
+    const paragraphs = [...parsed.children].filter((node) => node.tagName === 'P');
+    if (paragraphs.length === 1) paragraphs[0]!.replaceWith(...paragraphs[0]!.childNodes);
+    box.replaceWith(...parsed.childNodes);
   };
   for (const node of [...container.childNodes]) {
     const isInline =

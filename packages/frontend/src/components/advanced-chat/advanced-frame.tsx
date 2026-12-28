@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ADVANCED_FRAME_SANDBOX, advancedFrameDocument } from '@/lib/advanced-chat/frame-script';
 import { cn } from '@/lib/utils';
+import { useAdvancedChatStore } from '@/stores/advanced-chat-store';
 
 const MIN_HEIGHT = 200;
 const MAX_HEIGHT = 20_000;
@@ -39,7 +40,13 @@ export function AdvancedFrame({
 }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(() => knownHeights.get(frameKey) ?? MIN_HEIGHT);
-  const srcDoc = useMemo(() => advancedFrameDocument(html, fit), [html, fit]);
+  const zoom = useAdvancedChatStore((state) => state.prefs.look.font) / 100;
+  // 只在打开时写进网页；之后改字号发消息进去，重新加载会丢掉里面填到一半的东西
+  const openingZoom = useRef(zoom);
+  const srcDoc = useMemo(
+    () => advancedFrameDocument(html, fit ? openingZoom.current : null),
+    [html, fit]
+  );
   const copyRef = useRef(onCopy);
   copyRef.current = onCopy;
 
@@ -59,6 +66,11 @@ export function AdvancedFrame({
     return () => window.removeEventListener('message', receive);
   }, [fit, frameKey]);
 
+  const sendZoom = useCallback(() => {
+    if (fit) ref.current?.contentWindow?.postMessage({ type: 'zoom', value: zoom }, '*');
+  }, [fit, zoom]);
+  useEffect(sendZoom, [sendZoom]);
+
   if (!canRunAuthorScripts()) {
     return (
       <p className="rounded-xl border border-border bg-card px-4 py-6 text-center text-[13px] text-muted-foreground">
@@ -71,6 +83,7 @@ export function AdvancedFrame({
       ref={ref}
       title={title}
       srcDoc={srcDoc}
+      onLoad={sendZoom}
       sandbox={ADVANCED_FRAME_SANDBOX}
       allow="autoplay"
       referrerPolicy="no-referrer"

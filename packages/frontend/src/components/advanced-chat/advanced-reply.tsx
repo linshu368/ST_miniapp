@@ -11,7 +11,7 @@ import { AdvancedFrame } from './advanced-frame';
 export const ADVANCED_PROSE_CLASS = cn(
   'prose chat-prose markdown-body min-w-0 max-w-none break-words text-[length:calc(16px*var(--reply-scale,1))] leading-[var(--advanced-line,1.8)] [overflow-wrap:anywhere]',
   '[&_p]:my-3 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0 [&_strong]:font-semibold',
-  '[&_h1]:my-3 [&_h1]:text-[1.35em] [&_h1]:font-semibold [&_h2]:my-3 [&_h2]:text-[1.25em] [&_h2]:font-semibold [&_h3]:my-3 [&_h3]:text-[1.15em] [&_h3]:font-semibold [&_h4]:my-2 [&_h4]:font-semibold',
+  '[&_h1]:my-3 [&_h1]:text-[1.35em] [&_h1]:font-semibold [&_h2]:my-3 [&_h2]:text-[1.3em] [&_h2]:font-semibold [&_h3]:my-3 [&_h3]:text-[1.25em] [&_h3]:font-semibold [&_h4]:my-2 [&_h4]:text-[1.125em] [&_h4]:font-semibold',
   '[&_ul]:my-3 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:pl-6 [&_li]:my-1',
   '[&_blockquote]:my-3 [&_blockquote]:border-l-4 [&_blockquote]:border-border [&_blockquote]:pl-4 [&_blockquote]:text-muted-foreground [&_hr]:my-6 [&_hr]:border-border',
   '[&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:text-[0.88em] [&_pre]:my-3 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:bg-muted [&_pre]:p-3 [&_pre_code]:bg-transparent [&_pre_code]:p-0',

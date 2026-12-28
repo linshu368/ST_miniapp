@@ -100,13 +100,13 @@ test('@advanced @advanced-chat @layout 面板、表格、样式照作者的显�
   await openCard(page, {
     assets: {
       customCss:
-        ':root{--ink:rgb(10, 120, 90)} body{background:rgb(250, 240, 230)} .bd-ai-msg .panel{color:var(--ink)} * {letter-spacing:0} button[aria-label^="返回"]{display:none!important} .panel{body:has(&) button{display:none!important}}',
+        ':root{--ink:rgb(10, 120, 90)} body{background:rgb(250, 240, 230)} .bd-ai-msg .panel{color:var(--ink)} * {letter-spacing:0} button[aria-label^="返回"]{display:none!important} #bag{border-left:7px solid} .panel{body:has(&) button{display:none!important}}',
     },
   });
   await expect(page.getByText('没有开场白，直接说第一句')).toBeVisible();
   await say(
     page,
-    '照着回复：灯塔里**很暖**。\n\n<details open class="panel" id="bag"><summary>行囊</summary>\n\n- 地图\n- 提灯\n\n<img src=x onerror="window.__pwned=1"><script>window.__pwned=1</script><form><input type="text"><input type="checkbox" checked></form></details>\n\n| 物品 | 数量 |\n|---|---|\n| 船票 | 1 |\n\n<status>**平静**</status>\n\n<a href="#bag">回到行囊</a>'
+    '照着回复：灯塔里**很暖**。\n\n<details open class="panel" id="bag"><summary>行囊</summary>\n\n- 地图\n- 提灯\n\n<img src=x onerror="window.__pwned=1"><script>window.__pwned=1</script><form><input type="text"><input type="checkbox" checked></form></details>\n\n| 物品 | 数量 |\n|---|---|\n| 船票 | 1 |\n\n## 船舱\n\n<status>**平静**</status>\n\n<my-panel class="panel">**雾**</my-panel>\n\n<a href="#bag">回到行囊</a>'
   );
   await replied(page);
   const reply = lastReply(page);
@@ -114,8 +114,11 @@ test('@advanced @advanced-chat @layout 面板、表格、样式照作者的显�
   await expect(reply.locator('details.panel')).toHaveCSS('color', 'rgb(10, 120, 90)');
   await expect(reply.locator('details li')).toHaveText(['地图', '提灯']);
   await expect(reply.locator('td').first()).toHaveText('船票');
+  await expect(reply.locator('h4')).toHaveText('船舱');
   await expect(reply.locator('[data-custom-tag="status"] strong')).toHaveText('平静');
-  await expect(reply.locator('input')).toHaveCount(1);
+  await expect(reply.locator('div.panel[data-custom-tag="my-panel"] strong')).toHaveText('雾');
+  await expect(reply.locator('details.panel')).toHaveCSS('border-left-width', '7px');
+  await expect(reply.locator('input')).toHaveCount(2);
   await expect(reply.locator('form, script, iframe')).toHaveCount(0);
   expect(await page.evaluate(() => (window as { __pwned?: number }).__pwned)).toBeUndefined();
   await expect(page.locator('#advanced-chat')).toHaveCSS('background-color', 'rgb(250, 240, 230)');
@@ -149,6 +152,16 @@ test('@advanced @advanced-chat @layout 回复里的完整网页独立显示，�
   await expect.poll(async () => (await outer.boundingBox())!.height).toBeGreaterThan(500);
   await expect.poll(async () => (await outer.boundingBox())!.height).toBeLessThan(900);
   await preview.screenshot('高级对话-独立小网页');
+
+  // 字号调大，小网页跟着放大，里面点开的东西还在
+  const height = (await outer.boundingBox())!.height;
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await page.getByRole('tab', { name: '外观' }).click();
+  await page.getByRole('slider', { name: '字体大小' }).fill('120');
+  await expect
+    .poll(async () => Math.round(((await outer.boundingBox())!.height / height) * 10))
+    .toBe(12);
+  await expect(inner.getByText('信的内容')).toHaveCount(1);
 });
 
 test('@advanced @advanced-chat 显示规则按作者写的替换；会卡死的规则跳过，页面照常', async ({

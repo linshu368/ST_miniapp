@@ -141,13 +141,14 @@ const BRIDGE = `(function () {
       return copied(field.value.slice(field.selectionStart, field.selectionEnd));
     return copied(window.getSelection());
   };
-  if (!window.__ADVANCED_FIT__) return;
-  delete window.__ADVANCED_FIT__;
+  var zoom = window.__ADVANCED_ZOOM__;
+  if (!zoom) return;
+  delete window.__ADVANCED_ZOOM__;
   var last = 0, chased = 0;
   function measure() {
     var body = document.body;
     if (!body) return;
-    var height = Math.ceil(Math.max(body.getBoundingClientRect().bottom, body.scrollHeight));
+    var height = Math.ceil(Math.max(body.getBoundingClientRect().bottom, body.scrollHeight * zoom));
     if (height === last) return;
     // 按「一屏高」写的内容会和窗口互相追着变高，连着几次就改成按内容算
     chased = last && height > last && Math.abs(window.innerHeight - last) <= 1 ? chased + 1 : 0;
@@ -155,8 +156,15 @@ const BRIDGE = `(function () {
     last = height;
     post('height', height);
   }
+  function resize() { document.body.style.zoom = zoom; measure(); }
   function start() {
-    measure();
+    resize();
+    window.addEventListener('message', function (event) {
+      var data = event.data;
+      if (event.source !== window.parent || !data || data.type !== 'zoom' || !(data.value > 0)) return;
+      zoom = data.value;
+      resize();
+    });
     if (window.ResizeObserver) new ResizeObserver(measure).observe(document.body);
     new MutationObserver(measure).observe(document.body, { childList: true, subtree: true, attributes: true });
     window.addEventListener('load', measure);
@@ -174,15 +182,16 @@ const FIT_STYLE =
 
 const script = (code: string) => `<script>${code}</script>`;
 
-export function advancedInnerPage(html: string, fit: boolean): string {
+/** zoom 是玩家字号的倍数，只有高度跟着内容走的小网页才有；引导页传 null */
+export function advancedInnerPage(html: string, zoom: number | null): string {
   const head = [
     '<meta charset="utf-8">',
     VIEWPORT,
     INNER_POLICY,
     script(MASK),
     script(GUARD),
-    script(`${fit ? 'window.__ADVANCED_FIT__=1;' : ''}${BRIDGE}`),
-    fit ? FIT_STYLE : '',
+    script(`${zoom ? `window.__ADVANCED_ZOOM__=${zoom};` : ''}${BRIDGE}`),
+    zoom ? FIT_STYLE : '',
   ].join('');
   // 作者自己的 <!DOCTYPE> 去掉换成我们的，后面的 <html>、<head>、<body> 浏览器会并进来
   return `<!DOCTYPE html>${head}${html.replace(/^\s*<!doctype[^>]*>/i, '')}`;
@@ -191,9 +200,9 @@ export function advancedInnerPage(html: string, fit: boolean): string {
 export const ADVANCED_FRAME_SANDBOX = 'allow-scripts allow-forms allow-modals allow-pointer-lock';
 
 /** 我们自己的外壳：真正装作者网页的窗口在它里面，跳转和外链子窗口由外壳的 CSP 拦住。 */
-export function advancedFrameDocument(html: string, fit: boolean): string {
-  const inner = JSON.stringify(advancedInnerPage(html, fit)).replace(/</g, '\\u003c');
+export function advancedFrameDocument(html: string, zoom: number | null): string {
+  const inner = JSON.stringify(advancedInnerPage(html, zoom)).replace(/</g, '\\u003c');
   return `<!DOCTYPE html><html><head><meta charset="utf-8">${VIEWPORT}<meta http-equiv="Content-Security-Policy" content="frame-src 'none'"><style>html,body,iframe{margin:0;width:100%;height:100%;border:0;display:block;overflow:hidden}</style></head><body>${script(
-    `var frame=document.createElement('iframe');frame.setAttribute('sandbox','${ADVANCED_FRAME_SANDBOX}');frame.setAttribute('allow','autoplay');window.addEventListener('message',function(event){if(event.source===frame.contentWindow)window.parent.postMessage(event.data,'*')});frame.srcdoc=${inner};document.body.appendChild(frame)`
+    `var frame=document.createElement('iframe');frame.setAttribute('sandbox','${ADVANCED_FRAME_SANDBOX}');frame.setAttribute('allow','autoplay');window.addEventListener('message',function(event){if(event.source===frame.contentWindow)window.parent.postMessage(event.data,'*');else if(event.source===window.parent)frame.contentWindow.postMessage(event.data,'*')});frame.srcdoc=${inner};document.body.appendChild(frame)`
   )}</body></html>`;
 }
