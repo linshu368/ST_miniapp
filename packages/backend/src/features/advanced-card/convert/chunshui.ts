@@ -1,8 +1,10 @@
 import {
   emptyAdvancedCardContent,
   type AdvancedOpening,
+  type AdvancedShortcut,
   type AdvancedTextRule,
   type AdvancedWorldBookEntry,
+  type AdvancedWorldBookGroup,
 } from '@miniapp/shared';
 import { importNotes, unknownFieldCount, type ConvertedCard } from './notes.js';
 import { intIn, intsIn, isObject, listOf, numberOf, objectOf, textOf, textsOf } from './read.js';
@@ -18,6 +20,7 @@ const KNOWN = new Set([
   'description',
   'language',
   'targetAudience',
+  'contentRating',
   'contentWarnings',
   'systemPrompt',
   'jailbreakPrompt',
@@ -27,10 +30,15 @@ const KNOWN = new Set([
   'outputFormat',
   'cssCompatMode',
   'openings',
+  'suggestedQuestions',
+  'shortcutCommands',
   'tags',
   'assets',
   'embeddedWorldBook',
+  'embeddedWorldBookCategories',
   'textRules',
+  // 只有我们自己导出的文件才有
+  'historyRounds',
 ]);
 
 export function isChunshui(raw: Json): boolean {
@@ -91,6 +99,16 @@ export function chunshuiRule(value: Json): AdvancedTextRule {
   };
 }
 
+const chunshuiGroup = (value: Json): AdvancedWorldBookGroup => ({
+  ...value,
+  id: textOf(value.id),
+  name: textOf(value.name),
+});
+const chunshuiShortcut = (value: Json): AdvancedShortcut => ({
+  label: textOf(value.label),
+  command: textOf(value.command),
+});
+
 export function convertChunshui(raw: Json): ConvertedCard {
   const card = objectOf(raw.braindance);
   const assets = objectOf(card.assets);
@@ -103,6 +121,7 @@ export function convertChunshui(raw: Json): ConvertedCard {
     tags: textsOf(card.tags),
     language: textOf(card.language) || content.info.language,
     target_audience: Number.isInteger(card.targetAudience) ? Number(card.targetAudience) : null,
+    content_rating: intsIn([card.contentRating], 1, 3)[0] ?? null,
     content_warnings: textsOf(card.contentWarnings),
   };
   content.prompt = {
@@ -113,7 +132,12 @@ export function convertChunshui(raw: Json): ConvertedCard {
     output_format: textOf(card.outputFormat),
     pre_prompt: textOf(card.prePrompt),
     post_prompt: textOf(card.postPrompt),
+    history_rounds:
+      'historyRounds' in card
+        ? intIn(card.historyRounds, 0, 50, content.prompt.history_rounds)
+        : content.prompt.history_rounds,
     world_book: listOf(card.embeddedWorldBook).filter(isObject).map(chunshuiEntry),
+    world_book_groups: listOf(card.embeddedWorldBookCategories).filter(isObject).map(chunshuiGroup),
     text_rules: listOf(card.textRules).filter(isObject).map(chunshuiRule),
   };
   content.display = {
@@ -124,6 +148,8 @@ export function convertChunshui(raw: Json): ConvertedCard {
     background_desktop: textOf(background.desktop),
     background_mobile: textOf(background.mobile),
     openings: textsOf(card.openings).map(chunshuiOpening),
+    suggested_questions: textsOf(card.suggestedQuestions),
+    shortcut_commands: listOf(card.shortcutCommands).filter(isObject).map(chunshuiShortcut),
   };
   return {
     source: 'chunshui',

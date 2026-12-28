@@ -19,6 +19,9 @@ export const ADVANCED_CARD_LIMITS = {
   textRules: 500,
   patternChars: 5_000,
   openings: 50,
+  worldBookGroups: 200,
+  suggestedQuestions: 50,
+  shortcutCommands: 100,
   tags: 100,
 } as const;
 
@@ -54,6 +57,12 @@ export const AdvancedWorldBookEntrySchema = z
   .passthrough();
 export type AdvancedWorldBookEntry = z.infer<typeof AdvancedWorldBookEntrySchema>;
 
+/** 世界书分组只用来整理条目，不影响触发；条目上用 categoryId 指过来（春水原名）。 */
+export const AdvancedWorldBookGroupSchema = z
+  .object({ id: z.string().max(100), name: ShortText })
+  .passthrough();
+export type AdvancedWorldBookGroup = z.infer<typeof AdvancedWorldBookGroupSchema>;
+
 export const AdvancedTextRuleSchema = z
   .object({
     id: z.string().max(100),
@@ -74,6 +83,16 @@ export type AdvancedTextRule = z.infer<typeof AdvancedTextRuleSchema>;
 export const AdvancedOpeningSchema = z.object({ user: LongText, ai: LongText }).strict();
 export type AdvancedOpening = z.infer<typeof AdvancedOpeningSchema>;
 
+/** 点了只把 command 填进输入框，不发送（春水实测）。 */
+export const AdvancedShortcutSchema = z.object({ label: ShortText, command: LongText }).strict();
+export type AdvancedShortcut = z.infer<typeof AdvancedShortcutSchema>;
+
+export const ADVANCED_CONTENT_RATINGS = [
+  { value: 1, label: '全年龄' },
+  { value: 2, label: 'R-18' },
+  { value: 3, label: 'R-18G' },
+] as const;
+
 /** 空、`asset:<图片编号>`（已转存到我们这里）或原来的外链（还没转存）。绝不存带时效的签名地址。 */
 const ImageRef = z.string().max(4_000);
 export const ADVANCED_IMAGE_ASSET_PREFIX = 'asset:';
@@ -92,8 +111,10 @@ export const AdvancedCardContentSchema = z
         summary: LongText,
         tags: z.array(ShortText).max(ADVANCED_CARD_LIMITS.tags),
         language: z.string().max(40),
-        /** 内容分级（春水的 targetAudience 原值）；没有为 null */
+        /** 受众定位（春水 targetAudience 原值）；界面不显示，只照原样保存 */
         target_audience: z.number().int().nullable(),
+        /** 内容分级（春水 contentRating 原值），取值见 ADVANCED_CONTENT_RATINGS；没选为 null */
+        content_rating: z.number().int().min(1).max(3).nullable(),
         content_warnings: z.array(ShortText).max(50),
       })
       .strict(),
@@ -106,6 +127,9 @@ export const AdvancedCardContentSchema = z
         pre_prompt: LongText,
         post_prompt: LongText,
         world_book: z.array(AdvancedWorldBookEntrySchema).max(ADVANCED_CARD_LIMITS.worldBook),
+        world_book_groups: z
+          .array(AdvancedWorldBookGroupSchema)
+          .max(ADVANCED_CARD_LIMITS.worldBookGroups),
         /** 只改显示的规则也在这里，显示时一并读取，不存两份 */
         text_rules: z.array(AdvancedTextRuleSchema).max(ADVANCED_CARD_LIMITS.textRules),
         /** 默认带几轮历史，玩家可在对话里改 */
@@ -121,6 +145,12 @@ export const AdvancedCardContentSchema = z
         background_desktop: ImageRef,
         background_mobile: ImageRef,
         openings: z.array(AdvancedOpeningSchema).max(ADVANCED_CARD_LIMITS.openings),
+        suggested_questions: z
+          .array(z.string().max(5_000))
+          .max(ADVANCED_CARD_LIMITS.suggestedQuestions),
+        shortcut_commands: z
+          .array(AdvancedShortcutSchema)
+          .max(ADVANCED_CARD_LIMITS.shortcutCommands),
       })
       .strict(),
   })
@@ -137,16 +167,18 @@ export function emptyAdvancedCardContent(): AdvancedCardContent {
       tags: [],
       language: 'zh-CN',
       target_audience: null,
+      content_rating: null,
       content_warnings: [],
     },
     prompt: {
-      jailbreak_enabled: false,
+      jailbreak_enabled: true,
       jailbreak_prompt: '',
       system_prompt: '',
       output_format: '',
       pre_prompt: '',
       post_prompt: '',
       world_book: [],
+      world_book_groups: [],
       text_rules: [],
       history_rounds: ADVANCED_DEFAULT_HISTORY_ROUNDS,
     },
@@ -158,6 +190,8 @@ export function emptyAdvancedCardContent(): AdvancedCardContent {
       background_desktop: '',
       background_mobile: '',
       openings: [],
+      suggested_questions: [],
+      shortcut_commands: [],
     },
   };
 }
@@ -247,9 +281,10 @@ export const ADVANCED_IMAGE_UNAVAILABLE = 'ADVANCED_IMAGE_UNAVAILABLE';
 export function advancedPublishMissingFields(content: AdvancedCardContent): string[] {
   return [
     ...(content.info.title.trim() ? [] : ['作品名称']),
-    ...(content.info.summary.trim() ? [] : ['作品简介']),
+    ...(content.info.summary.trim() ? [] : ['简介']),
     ...(content.info.tags.length ? [] : ['标签']),
     ...(content.prompt.system_prompt.trim() ? [] : ['人设与规则']),
-    ...(advancedImageAssetId(content.display.cover) ? [] : ['封面']),
+    ...(advancedImageAssetId(content.display.cover) ? [] : ['封面图']),
+    ...(content.info.content_rating ? [] : ['内容分级']),
   ];
 }

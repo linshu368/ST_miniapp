@@ -14,15 +14,16 @@ const log = createLogger('advanced-chat');
 /** 单条消息的时限。老手机第一次启动 Worker 就要几百毫秒，不能卡得和服务端一样紧。 */
 const TIMEOUT_MS = 2_000;
 
-/** 哪些规则对谁生效、先后顺序都由 shared 决定，这里只把要执行的几步取出来。 */
+/** 哪些规则对谁生效、先后顺序都由 shared 决定，这里只把要执行的几步取出来。surface 选 prompt 是编辑页的测试台用。 */
 export function displayRuleSteps(
   rules: AdvancedTextRule[],
-  subject: 'user' | 'ai'
+  subject: 'user' | 'ai',
+  surface: 'display' | 'prompt' = 'display'
 ): DisplayRuleStep[] {
   const steps: DisplayRuleStep[] = [];
   applyAdvancedTextRules('', rules, {
     subject,
-    surface: 'display',
+    surface,
     regex: {
       test: () => false,
       replace: (pattern, flags, text, replacement) => {

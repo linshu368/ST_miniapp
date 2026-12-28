@@ -1,4 +1,4 @@
-import { ADVANCED_CARD_LIMITS } from '@miniapp/shared';
+import { ADVANCED_CARD_LIMITS, exportAdvancedCard } from '@miniapp/shared';
 import { describe, expect, it } from 'vitest';
 import { convertCard, storableJson } from './convert/index.js';
 import { splitRegex } from './convert/tavern.js';
@@ -78,6 +78,32 @@ describe('春水', () => {
     expect(notes).toEqual([{ kind: 'unknown_fields', count: 1 }]);
   });
 
+  it('内容分级读 contentRating，受众定位不能当成分级；没填或超出范围为空', () => {
+    const rating = (extra: Record<string, unknown>) =>
+      convertCard(chunshui(extra)).content.info.content_rating;
+    expect([rating({ contentRating: 3 }), rating({ targetAudience: 2 })]).toEqual([3, null]);
+    expect(rating({ contentRating: 9 })).toBeNull();
+  });
+
+  it('带入世界书分组、推荐问题和快捷指令', () => {
+    const group = { id: 'g1', name: '地点', color: '#5B8DEF' };
+    const { content, notes } = convertCard(
+      chunshui({
+        embeddedWorldBook: [{ name: '灯室', categoryId: 'g1' }],
+        embeddedWorldBookCategories: [group],
+        suggestedQuestions: ['灯为什么不能灭？'],
+        shortcutCommands: [{ label: '过一夜', command: '跳到第二天清晨' }],
+      })
+    );
+    expect(content.prompt.world_book_groups).toEqual([group]);
+    expect(content.prompt.world_book[0]).toMatchObject({ categoryId: 'g1' });
+    expect(content.display.suggested_questions).toEqual(['灯为什么不能灭？']);
+    expect(content.display.shortcut_commands).toEqual([
+      { label: '过一夜', command: '跳到第二天清晨' },
+    ]);
+    expect(notes).toEqual([]);
+  });
+
   it('区分成对开场白和普通开场白', () => {
     const { content } = convertCard(
       chunshui({ openings: ['开始', '{"id":"1","user":"你好","ai":"欢迎"}', '{随便写的}'] })
@@ -94,6 +120,70 @@ describe('春水', () => {
     const { content } = convertCard(chunshui({ systemPrompt: text, description: text }));
     expect(content.prompt.system_prompt).toBe(text);
     expect(content.display.guide_html).toBe(text);
+  });
+});
+
+describe('导出再导入', () => {
+  it('每一项都逐字相同，包括常驻、副关键词、多个触发区域和不认识的键', () => {
+    const { content } = convertCard(
+      chunshui({
+        summary: '简介\n第二行 ',
+        description: '<!DOCTYPE html><p>引导</p>',
+        contentRating: 2,
+        targetAudience: 1,
+        contentWarnings: ['暴力'],
+        tags: ['海边', '夜'],
+        jailbreakPrompt: '破',
+        prePrompt: '前',
+        postPrompt: '后',
+        outputFormat: '格式',
+        cssCompatMode: 'author-wins',
+        openings: ['开始', '{"id":"9","user":"","ai":"欢迎"}', '{"id":"9","user":"{a}","ai":""}'],
+        suggestedQuestions: ['问'],
+        shortcutCommands: [{ label: '名', command: '词' }],
+        embeddedWorldBookCategories: [{ id: 'g1', name: '地点', color: '#5B8DEF' }],
+        embeddedWorldBook: [
+          {
+            name: '灯',
+            content: 'x',
+            enabled: true,
+            constant: true,
+            keys: ['a'],
+            secondaryKeys: ['b'],
+            triggerAreas: [2, 4],
+            insertionPositions: [1, 3],
+            scanDepth: 5,
+            probability: 30,
+            insertionOrder: 7,
+            categoryId: 'g1',
+            futureKey: { a: 0 },
+          },
+          { name: '关', triggerExpression: 'NOT (甲)' },
+        ],
+        textRules: [
+          { id: '1', name: '第一处', enabled: true, pattern: 'a', replacement: '', flags: '' },
+          { id: '2', name: '全部', layer: 'prompt', target: ['user', 'ai'], pattern: 'b' },
+          { id: '3', kind: 'map', pattern: 'c', map: { event_type: 'say', scope: 'line' } },
+        ],
+        historyRounds: 9,
+        assets: {
+          customCss: '.a{}',
+          cover: { desktop: 'https://img.example/c.png' },
+          background: { mobile: 'https://img.example/b.png' },
+        },
+      })
+    );
+    const now = new Date('2026-12-28T00:00:00Z');
+    const file = exportAdvancedCard(content, { imageUrl: (ref) => ref, now });
+    const again = convertCard(JSON.parse(JSON.stringify(file)) as Record<string, unknown>);
+    expect(again).toMatchObject({ source: 'chunshui', notes: [] });
+    expect(again.content).toEqual(content);
+  });
+
+  it('空白卡也能导出再导入', () => {
+    const { content } = convertCard({ braindance: { title: '空' } });
+    const file = exportAdvancedCard(content, { imageUrl: (ref) => ref, now: new Date() });
+    expect(convertCard(file).content).toEqual(content);
   });
 });
 

@@ -1,6 +1,6 @@
 /** 高级卡对话页：显示内容与对话设置。发消息、重新生成、停止、删除沿用 conversations 的接口。 */
 import { z } from 'zod';
-import type { AdvancedOpening, AdvancedTextRule } from './advanced-cards';
+import type { AdvancedOpening, AdvancedShortcut, AdvancedTextRule } from './advanced-cards';
 
 /** GET /api/v1/conversations/:id/advanced-view；已有对话固定在当时的版本，还没开始的取最新可用内容。 */
 export interface AdvancedChatView {
@@ -8,6 +8,8 @@ export interface AdvancedChatView {
   /** 引导页（完整网页）；对话已经开始就不再下发 */
   guide_html: string;
   openings: AdvancedOpening[];
+  suggested_questions: string[];
+  shortcut_commands: AdvancedShortcut[];
   custom_css: string;
   /** 约 30～60 分钟后失效，不要存 */
   background_url: string | null;

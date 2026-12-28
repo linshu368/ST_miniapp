@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { AdvancedShortcut } from '@miniapp/shared';
 import { ChatModelSwitcher } from '@/components/chat/chat-model-switcher';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { useSaveHistoryRoundsMutation } from '@/lib/api/advanced-chat';
@@ -73,6 +74,33 @@ export function AdvancedEngineSheet({
         generating={generating}
         onSwitched={onClose}
       />
+    </BottomSheet>
+  );
+}
+
+export function AdvancedShortcutSheet({
+  open,
+  onClose,
+  shortcuts,
+  onPick,
+}: {
+  open: boolean;
+  onClose: () => void;
+  shortcuts: AdvancedShortcut[];
+  onPick: (command: string) => void;
+}) {
+  return (
+    <BottomSheet open={open} title="快捷指令" description="选一条填进输入框" onClose={onClose}>
+      {shortcuts.map(({ label, command }, index) => (
+        <button
+          key={index}
+          type="button"
+          onClick={() => onPick(command)}
+          className="block min-h-[52px] w-full truncate border-b border-border/60 text-left text-[15px] last:border-b-0"
+        >
+          {label || command}
+        </button>
+      ))}
     </BottomSheet>
   );
 }

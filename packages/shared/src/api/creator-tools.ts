@@ -85,9 +85,16 @@ export type CreatorPolishEvent = z.infer<typeof CreatorPolishEventSchema>;
  * Only internal editor routes may receive a generated cover. No arbitrary redirect URLs.
  * 续章分享抽屉也能「生成」封面：回到原来的聊天页（带 session 和 share=continuation）。
  */
+/** 高级卡的三个图位；生图页带回来时用 slot 说明填到哪一个。 */
+export const ADVANCED_IMAGE_SLOTS = ['cover', 'background_desktop', 'background_mobile'] as const;
+export type AdvancedImageSlot = (typeof ADVANCED_IMAGE_SLOTS)[number];
+export function advancedImageSlot(value: string | null | undefined): AdvancedImageSlot | null {
+  return ADVANCED_IMAGE_SLOTS.find((slot) => slot === value) ?? null;
+}
+
 export function parseCreatorCoverReturn(value: string | null | undefined): string | null {
   if (!value || value.length > 240) return null;
-  if (!value.startsWith('/creation/characters/') && !value.startsWith('/chat/')) return null;
+  if (!/^\/(creation\/(characters|advanced)|chat)\//.test(value)) return null;
   try {
     const url = new URL(value, 'https://creator.invalid');
     if (url.origin !== 'https://creator.invalid' || url.hash) return null;
@@ -104,6 +111,13 @@ export function parseCreatorCoverReturn(value: string | null | undefined): strin
       !url.search
     )
       return url.pathname;
+    if (
+      /^\/creation\/advanced\/[0-9a-f-]{36}$/.test(url.pathname) &&
+      uuid.test(url.pathname.split('/')[3] ?? '') &&
+      advancedImageSlot(url.searchParams.get('slot')) &&
+      [...url.searchParams.keys()].every((key) => key === 'slot')
+    )
+      return url.pathname + url.search;
     if (
       /^\/chat\/[0-9a-f-]{36}$/.test(url.pathname) &&
       uuid.test(url.pathname.split('/')[2] ?? '') &&

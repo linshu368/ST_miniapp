@@ -3,10 +3,13 @@
 import { FileUp, Layers } from 'lucide-react';
 import Link from 'next/link';
 import { useFeature } from '@/lib/policy/use-feature';
-import { ADVANCED_IMPORT_PATH } from './paths';
+import { useRouter } from 'next/navigation';
+import { createUuid } from '@/lib/uuid';
+import { ADVANCED_IMPORT_PATH, newAdvancedPath } from './paths';
 
 /** 创作页的「高级创作」入口；开关没开时整块不出现。 */
 export function AdvancedEntryCard() {
+  const router = useRouter();
   if (!useFeature('creation.advanced').enabled) return null;
   return (
     <article className="rounded-[22px] border border-primary/25 bg-gradient-to-br from-accent via-card to-card p-5">
@@ -25,6 +28,13 @@ export function AdvancedEntryCard() {
         <FileUp className="size-4" strokeWidth={1.8} aria-hidden />
         导入现成的卡
       </Link>
+      <button
+        type="button"
+        onClick={() => router.push(newAdvancedPath(createUuid()))}
+        className="mt-2 min-h-12 w-full rounded-xl border border-border bg-card px-4 text-sm font-semibold transition-colors active:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        新建
+      </button>
     </article>
   );
 }

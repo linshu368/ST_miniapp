@@ -6,6 +6,7 @@ import {
   type AdvancedCardContent,
   type GetAdvancedCardData,
   type ImportAdvancedCardData,
+  type PublishAdvancedCardRequest,
   type SetAdvancedVisibilityRequest,
   type TransferAdvancedImageData,
 } from '@miniapp/shared';
@@ -48,6 +49,20 @@ export function saveAdvancedCard(id: string, revision: number, content: Advanced
   });
 }
 
+/** 同一个 id 重放得到同一张卡。 */
+export function createAdvancedCard(id: string) {
+  return apiClient<GetAdvancedCardData>('/api/advanced-cards', {
+    method: 'POST',
+    body: JSON.stringify({ id }),
+    timeoutMs: 30_000,
+    idempotent: true,
+  });
+}
+
+export function fetchAdvancedCard(id: string) {
+  return apiClient<GetAdvancedCardData>(cardPath(id), { queuePriority: 'critical' });
+}
+
 export function useAdvancedCardQuery(id: string) {
   return useQuery({
     queryKey: advancedCardKeys.detail(id),
@@ -57,8 +72,32 @@ export function useAdvancedCardQuery(id: string) {
   });
 }
 
-export function useSetAdvancedVisibilityMutation() {
+function useAdvancedCardChanged() {
   const client = useQueryClient();
+  return (data: GetAdvancedCardData) => {
+    client.setQueryData(advancedCardKeys.detail(data.card.id), data);
+    void client.invalidateQueries({ queryKey: creatorCharacterKeys.list() });
+    void client.invalidateQueries({ queryKey: ['characters'] });
+    void client.invalidateQueries({ queryKey: favoriteKeys.all });
+  };
+}
+
+export function usePublishAdvancedCardMutation() {
+  const onSuccess = useAdvancedCardChanged();
+  return useMutation({
+    retry: false,
+    mutationFn: ({ id, body }: { id: string; body: PublishAdvancedCardRequest }) =>
+      apiClient<GetAdvancedCardData>(`${cardPath(id)}/publish`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+        timeoutMs: 75_000,
+      }),
+    onSuccess,
+  });
+}
+
+export function useSetAdvancedVisibilityMutation() {
+  const onSuccess = useAdvancedCardChanged();
   return useMutation({
     retry: false,
     mutationFn: ({ id, body }: { id: string; body: SetAdvancedVisibilityRequest }) =>
@@ -67,11 +106,6 @@ export function useSetAdvancedVisibilityMutation() {
         body: JSON.stringify(SetAdvancedVisibilitySchema.parse(body)),
         timeoutMs: 75_000,
       }),
-    onSuccess: (data) => {
-      client.setQueryData(advancedCardKeys.detail(data.card.id), data);
-      void client.invalidateQueries({ queryKey: creatorCharacterKeys.list() });
-      void client.invalidateQueries({ queryKey: ['characters'] });
-      void client.invalidateQueries({ queryKey: favoriteKeys.all });
-    },
+    onSuccess,
   });
 }

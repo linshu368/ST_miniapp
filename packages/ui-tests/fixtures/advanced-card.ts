@@ -2,12 +2,14 @@ import { randomUUID } from 'node:crypto';
 import {
   ADVANCED_IMAGE_UNAVAILABLE,
   ADVANCED_IMPORT_UNRECOGNIZED,
+  CreateAdvancedCardSchema,
   ImportAdvancedCardSchema,
   PatchAdvancedChatSettingsSchema,
   PublishAdvancedCardSchema,
   SaveAdvancedCardSchema,
   TransferAdvancedImageSchema,
   advancedImageAssetId,
+  advancedPublishMissingFields,
   emptyAdvancedCardContent,
   emptyCharacterDraft,
   type AdvancedCard,
@@ -18,7 +20,8 @@ import {
 } from '@miniapp/shared';
 
 /**
- * 高级创作的本地预览：只认最简单的作品文件，字段取标题、引导页、图片和开场白。
+ * 高级创作的本地预览：只认最简单的作品文件，字段取标题、引导页、图片和开场白；
+ * 要测别的字段，直接在作品文件里放 content.info / content.prompt / content.display。
  * 真实的识别与转换在后端，由 backend 的 convert.test.ts 覆盖，这里只验证界面流程。
  */
 export class AdvancedCardFailure {
@@ -96,24 +99,38 @@ export function createAdvancedCardFixture(api: string, ownerId: string) {
     content.display.openings = (Array.isArray(source.openings) ? source.openings : []).map(
       (item) => ({ user: text(object(item).user), ai: text(object(item).ai) })
     );
+    const given = object(source.content);
+    Object.assign(content.info, object(given.info));
+    Object.assign(content.prompt, object(given.prompt));
+    Object.assign(content.display, object(given.display));
     if (Array.isArray(source.text_rules))
       content.prompt.text_rules = source.text_rules as typeof content.prompt.text_rules;
     const notes: AdvancedImportNote[] = Array.isArray(source.cg)
       ? [{ kind: 'cg', count: source.cg.length }]
       : [];
-    const card = cards.get(id) ?? {
+    return { card: open(id, content, 'chunshui', creatorCards), notes };
+  }
+
+  /** 同一个编号重复请求得到同一张卡 */
+  function open(
+    id: string,
+    content: AdvancedCard['content'],
+    import_source: AdvancedCard['import_source'],
+    creatorCards: Map<string, CreatorCharacter>
+  ): AdvancedCard {
+    const card: AdvancedCard = cards.get(id) ?? {
       id,
       revision: 1,
-      state: 'draft' as const,
-      visibility: 'private' as const,
-      import_source: 'chunshui' as const,
+      state: 'draft',
+      visibility: 'private',
+      import_source,
       content,
       image_urls: {},
       created_at: stamp(),
       updated_at: stamp(),
     };
     cards.set(id, card);
-    return { card: touch(card, creatorCards), notes };
+    return touch(card, creatorCards);
   }
 
   /** 不是高级创作的接口返回 undefined。 */
@@ -126,7 +143,13 @@ export function createAdvancedCardFixture(api: string, ownerId: string) {
     if (!path.startsWith('/api/advanced-cards')) return undefined;
     if (path === '/api/advanced-cards/import' && method === 'POST')
       return importCard(body, creatorCards);
-    const match = path.match(/^\/api\/advanced-cards\/([^/]+)(?:\/(image-transfers|visibility))?$/);
+    if (path === '/api/advanced-cards' && method === 'POST') {
+      const { id } = CreateAdvancedCardSchema.parse(body);
+      return { card: open(id, emptyAdvancedCardContent(), 'blank', creatorCards) };
+    }
+    const match = path.match(
+      /^\/api\/advanced-cards\/([^/]+)(?:\/(image-transfers|visibility|publish))?$/
+    );
     const card = match ? cards.get(match[1]!) : undefined;
     if (!match || !card) return new AdvancedCardFailure(404, 'NOT_FOUND', '角色或图片已不可用');
     if (match[2] === 'image-transfers') {
@@ -143,13 +166,18 @@ export function createAdvancedCardFixture(api: string, ownerId: string) {
     }
     if (method === 'GET') return { card };
     const revision =
-      match[2] === 'visibility'
+      match[2] === 'visibility' || match[2] === 'publish'
         ? PublishAdvancedCardSchema.parse(body)
         : SaveAdvancedCardSchema.parse(body);
     if (revision.expected_revision !== card.revision)
       return new AdvancedCardFailure(409, 'CONFLICT', '这份角色已更新，请重新加载后再操作');
     if ('content' in revision) card.content = revision.content;
     else card.visibility = revision.visibility;
+    if (match[2] === 'publish') {
+      if (advancedPublishMissingFields(card.content).length)
+        return new AdvancedCardFailure(400, 'BAD_REQUEST', '还有必填项没填');
+      card.state = 'ready';
+    }
     card.revision += 1;
     return { card: touch(card, creatorCards) };
   }
@@ -195,6 +223,8 @@ export function createAdvancedCardFixture(api: string, ownerId: string) {
       title: info.title,
       guide_html: display.guide_html,
       openings: display.openings,
+      suggested_questions: display.suggested_questions,
+      shortcut_commands: display.shortcut_commands,
       custom_css: display.custom_css,
       background_url: display.background_mobile ? `${api}/assets/scene.svg?tone=1` : null,
       display_rules: prompt.text_rules,

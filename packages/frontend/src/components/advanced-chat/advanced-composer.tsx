@@ -4,17 +4,23 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ComposerActionButton, MAX_USER_INPUT_LENGTH } from '@/components/chat/chat-composer';
 import { ChatThinkingToggle } from '@/components/chat/chat-thinking';
 import { composerViewportLimits, isComposerSubmitKey } from '@/components/chat/composer-layout';
-import { useMemoryDraft } from '@/hooks/use-memory-draft';
+import { useMemoryDraft, writeMemoryDraft } from '@/hooks/use-memory-draft';
 import type { ChatPageModel } from '@/hooks/use-chat-page';
 import { cn } from '@/lib/utils';
 
 /** 高级卡的输入区：部件名和春水一致，作者 CSS 能改到；不带回复偏好、工具箱、状态栏和记忆栏。 */
 export function AdvancedComposer({
   model: m,
+  questions,
   onOpenMemory,
+  onOpenShortcuts,
 }: {
   model: ChatPageModel;
+  /** 推荐问题，刚开始聊时才有 */
+  questions: string[];
   onOpenMemory: () => void;
+  /** 作者没写快捷指令时是 null */
+  onOpenShortcuts: (() => void) | null;
 }) {
   const { entry: e, turn: t } = m;
   const { value, setValue } = useMemoryDraft(e.draftKey);
@@ -51,7 +57,21 @@ export function AdvancedComposer({
         focused ? 'pb-2' : 'pb-[var(--composer-bottom-space)]'
       )}
     >
-      <ComposerTools model={m} disabled={t.generating || disabled} onOpenMemory={onOpenMemory} />
+      {questions.length ? (
+        <div role="group" aria-label="推荐问题" className="flex flex-wrap gap-1.5 px-0.5 pb-2">
+          {questions.map((question, index) => (
+            <ToolButton key={index} onClick={() => fillAdvancedDraft(e.draftKey, question)}>
+              {question}
+            </ToolButton>
+          ))}
+        </div>
+      ) : null}
+      <ComposerTools
+        model={m}
+        disabled={t.generating || disabled}
+        onOpenMemory={onOpenMemory}
+        onOpenShortcuts={onOpenShortcuts}
+      />
       <div
         className={cn(
           'flex min-h-[50px] items-end rounded-[22px] border bg-card p-1 transition-colors',
@@ -108,14 +128,21 @@ export function AdvancedComposer({
   );
 }
 
+/** 只填进输入框，由玩家自己发；已经打了字就接在后面，不冲掉。 */
+export function fillAdvancedDraft(draftKey: string | null, text: string): void {
+  writeMemoryDraft(draftKey, (current) => (current.trim() ? `${current}\n${text}` : text));
+}
+
 function ComposerTools({
   model: m,
   disabled,
   onOpenMemory,
+  onOpenShortcuts,
 }: {
   model: ChatPageModel;
   disabled: boolean;
   onOpenMemory: () => void;
+  onOpenShortcuts: (() => void) | null;
 }) {
   const { entry: e } = m;
   return (
@@ -137,6 +164,7 @@ function ComposerTools({
           />
         )}
         <ToolButton onClick={onOpenMemory}>记忆</ToolButton>
+        {onOpenShortcuts ? <ToolButton onClick={onOpenShortcuts}>快捷指令</ToolButton> : null}
         <ToolButton
           onClick={() => {
             e.setCharacterPanelLoaded(true);
@@ -155,7 +183,7 @@ function ToolButton({ onClick, children }: { onClick: () => void; children: Reac
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex min-h-10 items-center rounded-full border border-border bg-card px-3.5 text-[12.5px] active:border-primary/50"
+      className="inline-flex min-h-10 max-w-full items-center rounded-full border border-border bg-card px-3.5 text-left text-[12.5px] active:border-primary/50"
     >
       {children}
     </button>

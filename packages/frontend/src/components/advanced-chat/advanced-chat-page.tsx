@@ -12,14 +12,18 @@ import { useAdvancedChatViewQuery } from '@/lib/api/advanced-chat';
 import { scopeAdvancedCss } from '@/lib/advanced-chat/scope-css';
 import { replyScale, useReplySizeStore } from '@/stores/reply-size-store';
 import { AdvancedChatHeader } from './advanced-chat-header';
-import { AdvancedEngineSheet, AdvancedMemorySheet } from './advanced-chat-sheets';
+import {
+  AdvancedEngineSheet,
+  AdvancedMemorySheet,
+  AdvancedShortcutSheet,
+} from './advanced-chat-sheets';
 import {
   AdvancedGuide,
   AdvancedOpenings,
   CollapseGuideButton,
   GuideCollapsed,
 } from './advanced-chat-start';
-import { AdvancedComposer } from './advanced-composer';
+import { AdvancedComposer, fillAdvancedDraft } from './advanced-composer';
 import { AdvancedMessageList } from './advanced-message-list';
 
 /**
@@ -30,13 +34,16 @@ export function AdvancedChatPage({ model: m }: { model: ChatPageModel }) {
   const e = m.entry;
   const query = useAdvancedChatViewQuery(e.activeSessionId);
   const view = query.data?.view;
-  const [sheet, setSheet] = useState<'engine' | 'memory' | null>(null);
+  const [sheet, setSheet] = useState<'engine' | 'memory' | 'shortcuts' | null>(null);
   const start = useConversationStart(m, Boolean(view?.guide_html));
   const css = useMemo(
     () => scopeAdvancedCss(view?.custom_css ?? '', { scope: '#advanced-chat' }),
     [view?.custom_css]
   );
   const style = useRootStyle(m.viewportHeight, view?.background_url ?? null);
+
+  const shortcuts = view?.shortcut_commands ?? [];
+  const showQuestions = !start.guideOpen && m.turn.messages.length < 3;
 
   const newConversation = () => {
     m.branch.leaveView();
@@ -67,7 +74,12 @@ export function AdvancedChatPage({ model: m }: { model: ChatPageModel }) {
               <ContentArea model={m} view={view} start={start} />
             </div>
             <ChatPageNotice model={m} />
-            <AdvancedComposer model={m} onOpenMemory={() => setSheet('memory')} />
+            <AdvancedComposer
+              model={m}
+              questions={showQuestions ? (view?.suggested_questions ?? []) : []}
+              onOpenMemory={() => setSheet('memory')}
+              onOpenShortcuts={shortcuts.length ? () => setSheet('shortcuts') : null}
+            />
           </div>
         </div>
         <button
@@ -112,6 +124,15 @@ export function AdvancedChatPage({ model: m }: { model: ChatPageModel }) {
         onClose={() => setSheet(null)}
         sessionId={e.activeSessionId}
         rounds={view?.history_rounds ?? 0}
+      />
+      <AdvancedShortcutSheet
+        open={sheet === 'shortcuts'}
+        onClose={() => setSheet(null)}
+        shortcuts={shortcuts}
+        onPick={(command) => {
+          setSheet(null);
+          fillAdvancedDraft(e.draftKey, command);
+        }}
       />
       <ChatPageDrawers model={m} />
     </ChatSecondaryReadyProvider>

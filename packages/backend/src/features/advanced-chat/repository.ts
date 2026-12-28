@@ -147,6 +147,8 @@ export async function readAdvancedChatView(
     title: display.title,
     guide_html: row.started ? '' : display.guide_html,
     openings: display.openings,
+    suggested_questions: display.suggested_questions,
+    shortcut_commands: display.shortcut_commands,
     custom_css: display.custom_css,
     background_url: await backgroundUrl(display.background_mobile || display.background_desktop),
     display_rules: rules.filter(({ enabled, layer }) => enabled && layer.startsWith('display')),

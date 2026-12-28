@@ -64,7 +64,7 @@
 `mutate_creator_character` 要改两处（沿用仓库「读现行定义、只替换恰好一处、对不上就拒绝」的写法）：
 
 - 传入的卡类型与这一行不一致时按「不存在」处理，防止简洁接口覆盖高级卡。可见性和删除两类共用。
-- 高级卡不检查「开场白、角色背景必填」；必填项由上面的函数自己检查：封面、作品名、简介、标签、人设与规则。
+- 高级卡不检查「开场白、角色背景必填」；必填项由上面的函数自己检查：封面、作品名、简介、标签、人设与规则、内容分级。
 
 坑：该函数用「上次请求与这次相同」判断重复提交，而外壳里看不出正文变化。所以外壳请求要带 `content_hash`，否则只改正文的保存会被当成重复而丢掉。
 
@@ -88,7 +88,8 @@
 | `GET /api/advanced-cards/:id`                       | 作者读草稿、修订号、图片地址                                                     |
 | `PATCH /api/advanced-cards/:id`                     | `{expected_revision, content}`                                                   |
 | `POST /api/advanced-cards/:id/image-transfers`      | `{url}`，转存一张外链图片，同一链接重复调用返回同一结果                          |
-| `PUT /api/advanced-cards/:id/visibility`            | `{expected_revision, visibility}`，公开直接通过，不审核                          |
+| `POST /api/advanced-cards/:id/publish`              | `{expected_revision, visibility}`，发布当前内容；公开直接通过，不审核            |
+| `PUT /api/advanced-cards/:id/visibility`            | 同样的参数，已发布的卡在公开和私密之间切换，不改内容                             |
 | `DELETE /api/creator/characters/:id`                | 沿用                                                                             |
 | `GET /api/v1/conversations/:id/advanced-view`       | 聊天页要的显示内容；已有消息时不带引导页                                         |
 | `PATCH /api/v1/conversations/:id/advanced-settings` | 记忆轮数等                                                                       |
@@ -163,7 +164,11 @@
 
 ## 7. 编辑器
 
-- 路由 `/creation/advanced/new`、`/creation/advanced/:id`；六栏按需加载。
+- 路由只有 `/creation/advanced/:id`。新建时编号由前端生成、地址带 `?new=1`：读不到就给空白页，第一次要存时才在服务端建出来，点进来看看不会多出空草稿。
+- 保存逻辑在 `lib/advanced-card/editor-session.ts`（不依赖 React，可单测）：内容始终是完整的一份，每次只替换改到的部分，所以界面上没有的字段会原样存回去。
+- 世界书的触发词、与或、排除词在界面上分三项，存的时候：没有排除词存 `keys` + `logic`，有排除词存成春水的表达式写法；拆不了的表达式原样给作者改。
+- 去生图页时返回地址带 `?slot=<图位>`，选好图后回来填进对应图位。
+- 「导出 JSON」用春水的文件格式（`shared/advanced-card/export.ts`），再导回来逐字一致；图片写当时可访问的地址。Telegram 和安卓里不能直接下载文件，改走系统分享，再不行就复制到剪贴板。
 - 停手后自动存草稿；修订号冲突时提示并保留本地内容，不覆盖。
 - 保存时以服务端返回的完整内容为底，只改动编辑过的字段。
 - 生图回填复用 `use-character-editor-cover.ts` 的往返方式，每个图位各记一份生图会话。

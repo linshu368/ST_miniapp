@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type {
   GetAdvancedChatViewData,
   PatchAdvancedChatSettingsData,
@@ -9,6 +9,11 @@ import type {
 import { apiClient } from './client';
 
 const viewKey = (sessionId: string) => ['conversations', 'advanced-view', sessionId] as const;
+
+/** 作者改过草稿后再进试聊：还没开始的对话要按新内容显示。 */
+export function forgetAdvancedChatViews(client: QueryClient): void {
+  client.removeQueries({ queryKey: ['conversations', 'advanced-view'] });
+}
 
 /** 作者的引导页、开场白、CSS、背景和显示规则。对话开始后内容固定，不必反复拉。 */
 export function useAdvancedChatViewQuery(sessionId: string | null) {

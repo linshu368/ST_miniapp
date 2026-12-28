@@ -90,6 +90,7 @@ export function backLabel(href: string) {
   if (href === '/chats') return '返回对话';
   if (href === '/creation?tab=created') return '返回我的创作';
   if (href === '/creation?tab=favorites') return '返回收藏';
+  if (href.startsWith('/creation/advanced/')) return '返回编辑';
   return href.startsWith('/creators/') ? '返回作者空间' : '返回发现';
 }
 

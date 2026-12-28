@@ -24,6 +24,11 @@ export function CreatorDescriptionShortcut({
     queryFn: async () => {
       if (!ownerId) return '';
       const url = new URL(returnPath, window.location.origin);
+      const [, , editor, cardId] = url.pathname.split('/');
+      if (editor === 'advanced' && cardId) {
+        const { fetchAdvancedCard } = await import('@/lib/api/advanced-cards');
+        return (await fetchAdvancedCard(cardId)).card.content.info.summary.trim();
+      }
       const characterId = url.pathname.endsWith('/edit') ? url.pathname.split('/')[3] : undefined;
       const draftId = characterId ?? url.searchParams.get('draft');
       if (!draftId) return '';
