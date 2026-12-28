@@ -1,0 +1,185 @@
+{
+  "id": "advanced-card",
+  "name": "advanced-card",
+  "title": "高级创作：导入现成角色卡并按春水方式对话",
+  "description": "新开一条独立的高级创作通道：导入春水/风月/酒馆卡，按春水规则拼提示词和显示画面，编辑、试聊、公开发布，三端可用",
+  "status": "in_progress",
+  "dev_type": "fullstack",
+  "scope": null,
+  "package": "shared,backend,frontend",
+  "priority": "P1",
+  "creator": "qianpeijia",
+  "assignee": "qianpeijia",
+  "createdAt": "2026-12-28",
+  "completedAt": null,
+  "branch": "codex/advanced-card",
+  "base_branch": "dev",
+  "worktree_path": "worktrees/advanced-card",
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "backend.business.conversation-generation",
+        "backend.business.character-lobby",
+        "frontend.business.conversation-ui",
+        "frontend.business.character-lobby",
+        "shared.business.conversation-contracts",
+        "shared.business.character-lobby-contracts",
+        "database.business.conversation-storage"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/creation", "/creation/advanced/:id", "/chat/:characterId"],
+      "apis": [
+        "POST /api/advanced-cards/import",
+        "GET /api/advanced-cards/:id",
+        "PATCH /api/advanced-cards/:id",
+        "POST /api/advanced-cards/:id/images",
+        "GET /api/v1/conversations/:id/advanced-view",
+        "GET /api/characters/:id",
+        "POST /api/v1/conversations/:id/messages"
+      ],
+      "android": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 3000,
+        "baseline_route": "/chat/:characterId",
+        "baseline_measurement": "sentry metrics page.ready.duration",
+        "note": "规划时本会话连不上 Sentry，基线记 null，发布前补采；简洁卡聊天页不多发请求、不加载新代码，发布后不得比补采基线高 5%"
+      },
+      "ios": {
+        "page_p95_baseline_ms": null,
+        "page_p95_target_ms": 3000,
+        "baseline_route": "/chat/:characterId",
+        "baseline_measurement": "sentry metrics page.ready.duration",
+        "note": "同 Android；iOS 样本较少，另做真机复测"
+      },
+      "api": {
+        "p95_baseline_ms": 484,
+        "p95_target_ms": 510,
+        "endpoint": "GET /api/characters/:id",
+        "baseline_platform": "all",
+        "reason": "生产近 7 天 st_http_server_duration_seconds（无平台标签，约 1.2 万次）；只多返回一个类型字段。参照：GET /api/creator/characters/:id 222、PATCH 同路径 671、POST /api/creator/characters 490。新接口目标：导入 ≤1500、读草稿 ≤500、保存 ≤900、显示内容 ≤500；图片转存受外站影响，只设 8 秒单次上限"
+      },
+      "measurement": {
+        "source": "Grafana st_http_server_duration_seconds 按 route、method；Sentry metrics page.ready.duration 按 route × tg_platform",
+        "window": "接口基线：2026-12-21 至 2026-12-28；复查：发布后 24–48 小时同口径",
+        "post_release_check": "简洁卡对话页就绪与首字 P95 不超过发布前 +5%，超出即回退分流改动；高级卡样本少时人工复测，不补零不推测"
+      },
+      "notes": "新聊天页和编辑器按需加载；引导页只在没有消息时下发；每轮用一次版本查询替换原来的读卡查询，不增加往返"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "/api/advanced-cards 系列接口",
+        "高级卡对话的提示词来源与作者正则执行",
+        "外链图片转存"
+      ],
+      "integration_points": [
+        "复用 platform/observability/http.ts 的 HTTP 终态，不重复打印请求日志",
+        "routes/advanced-cards.ts 每次写操作一条业务摘要",
+        "features/advanced-chat/prompt-source.ts 每轮一条拼装摘要",
+        "lib/remote-image.ts 沿用 clientFetch 的依赖观测"
+      ],
+      "events": [
+        {
+          "event": "advanced_card.import.finished",
+          "operation": "advanced_card.import",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed"],
+          "fields": [
+            "source_format",
+            "content_bytes",
+            "unknown_field_count",
+            "image_count",
+            "duration_ms",
+            "public_error_code"
+          ]
+        },
+        {
+          "event": "advanced_card.image.transferred",
+          "operation": "advanced_card.image",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "failed", "timed_out"],
+          "fields": ["byte_size", "reason", "duration_ms"]
+        },
+        {
+          "event": "advanced_card.write.finished",
+          "operation": "advanced_card.write",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed"],
+          "fields": ["action", "character_id", "revision", "duration_ms", "public_error_code"]
+        },
+        {
+          "event": "advanced_chat.prompt.assembled",
+          "operation": "advanced_chat.prompt",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "degraded"],
+          "fields": [
+            "session_id",
+            "history_rounds",
+            "world_book_hits",
+            "rules_applied",
+            "rules_timed_out",
+            "prompt_chars",
+            "duration_ms"
+          ]
+        },
+        {
+          "event": "operation.terminal",
+          "operation": "http.request",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "interrupted"],
+          "fields": ["http_status", "public_error_code", "duration_ms", "request_id", "trace_id"]
+        }
+      ],
+      "failure_paths": [
+        "文件认不出或超限 → 400，info rejected，不建卡",
+        "修订号冲突 → 409，info rejected，前端保留本地内容",
+        "图片转存失败或超时 → warn，卡照常可用，可重试",
+        "版本快照缺失 → error，本轮失败并释放会话，不用外壳内容替代",
+        "作者正则超时 → warn degraded，跳过该条继续生成"
+      ],
+      "correlation": "沿用请求 ALS 的 request_id / trace_id；对话用 session_id 与 history_id 关联；写操作带 character_id",
+      "redaction": "不记卡名、正文、提示词、文件名、图片链接、作者正则原文；只记格式、长度、条数、编号、耗时和状态",
+      "alerting": "不新增告警规则，沿用 HTTP 与上游既有告警；发布后人工核对导入失败数、版本缺失和正则超时",
+      "verification": [
+        "pnpm lint:backend-logging",
+        "路由检查覆盖 400、404、409 与日志字段，确认没有正文",
+        "测试环境导入一张坏文件，确认日志只有格式和长度"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled",
+        "android": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": ["/creation", "/creation/advanced/:id", "/chat/:characterId"],
+      "affected_features": ["creation.advanced"],
+      "identity_constraints": "建卡沿用现有创作的登录要求；游客能否聊高级卡沿用现有游客对话规则",
+      "notes": "用户 2026-12-28 明确三端都上，只做手机版界面；开发期间开关默认隐藏，三端一起打开"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "用户 2026-12-28 确认：手册由用户在上线以后自己补，本任务不改 AI玩法助手手册"
+    }
+  }
+}

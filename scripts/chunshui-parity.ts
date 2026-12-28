@@ -1,0 +1,79 @@
+/**
+ * 和春水实测结果的比对：只做提醒，不报错、不拦合并（用户 2026-12-28 定）。
+ * 我们以后会有自己的逻辑，到时整份删掉，做法见 packages/shared/src/advanced-card/parity/README.md。
+ */
+import { readFileSync } from 'node:fs';
+import { convertCard } from '../packages/backend/src/features/advanced-card/convert/index.js';
+
+const DIR = new URL('../packages/shared/src/advanced-card/parity/', import.meta.url);
+const read = (name: string) =>
+  JSON.parse(readFileSync(new URL(name, DIR), 'utf8')) as Record<string, unknown>;
+
+let checked = 0;
+const reminders: string[] = [];
+function same(label: string, ours: unknown, theirs: unknown): void {
+  checked += 1;
+  if (JSON.stringify(ours) !== JSON.stringify(theirs)) reminders.push(label);
+}
+
+/** 酒馆卡：我们转出来的，和春水导入后再导出的，应当是同一份内容。 */
+function tavernConversion(): void {
+  const ours = convertCard(read('tavern-card.json')).content;
+  const theirs = convertCard(read('tavern-card.chunshui.json')).content;
+  same('酒馆卡转换：基本信息', { ...ours.info }, { ...theirs.info });
+  for (const key of ['system_prompt', 'output_format', 'pre_prompt', 'post_prompt'] as const)
+    same(`酒馆卡转换：${key}`, ours.prompt[key], theirs.prompt[key]);
+  same('酒馆卡转换：开场白', ours.display.openings, theirs.display.openings);
+  same('酒馆卡转换：世界书条数', ours.prompt.world_book.length, theirs.prompt.world_book.length);
+  ours.prompt.world_book.forEach((entry, index) => {
+    const other = theirs.prompt.world_book[index];
+    const fields = [
+      'name',
+      'content',
+      'enabled',
+      'constant',
+      'keys',
+      'secondaryKeys',
+      'logic',
+      'useRegex',
+      'triggerAreas',
+      'scanDepth',
+      'probability',
+      'insertionOrder',
+      'insertionPositions',
+    ] as const;
+    for (const field of fields)
+      same(`酒馆卡转换：世界书第 ${index + 1} 条的 ${field}`, entry[field], other?.[field]);
+  });
+  same('酒馆卡转换：文本规则条数', ours.prompt.text_rules.length, theirs.prompt.text_rules.length);
+  ours.prompt.text_rules.forEach((rule, index) => {
+    const other = theirs.prompt.text_rules[index];
+    const fields = [
+      'name',
+      'enabled',
+      'target',
+      'layer',
+      'pattern',
+      'replacement',
+      'flags',
+    ] as const;
+    for (const field of fields)
+      same(`酒馆卡转换：文本规则第 ${index + 1} 条的 ${field}`, rule[field], other?.[field]);
+  });
+}
+
+function report(message: string): void {
+  console.log(
+    process.env.GITHUB_ACTIONS ? `::notice title=和春水的比对::${message}` : `提醒：${message}`
+  );
+}
+
+for (const check of [tavernConversion]) {
+  try {
+    check();
+  } catch (error) {
+    report(`${check.name} 没能运行：${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+for (const label of reminders) report(`${label} 和春水不一样`);
+console.log(`和春水的比对：${checked} 项，${reminders.length} 项不一样（只提醒，不影响合并）。`);

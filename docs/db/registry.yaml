@@ -258,6 +258,20 @@ tables:
       status: active,
       note: 不可变卡内容版本；会话按版本绑定；runtime.status_bar 为作者的状态栏（shared StatusBarTemplate，可缺省）；runtime.reply_guide 为作者的回复要求（text，可缺省/null，20261221_card_reply_guide.sql）,
     }
+  app_core.advanced_card_drafts:
+    nature: S
+    owner: rpc:app_core.mutate_advanced_card（backend/src/features/advanced-card）
+    status: active
+    keep: [character_id, content_detail, import_source, raw_import, created_at, updated_at]
+    keys:
+      content_detail: [schema_version, info, prompt, display]
+    note: 高级创作（导入现成角色卡）的当前草稿，一张卡一行；修订号、归属、可见性在 character_creations（card_format='advanced'）。content_detail 结构见 shared AdvancedCardContentSchema；raw_import = 导入文件原文，只写一次、不返回前端（20261228_advanced_cards.sql）
+  app_core.advanced_card_versions:
+    nature: E
+    owner: rpc:app_core.ensure_advanced_card_version（发布时、作者首条消息时）
+    status: active
+    keep: [version_id, prompt_snapshot, display_snapshot, created_at]
+    note: 高级卡的不可变内容，与 character_versions 一对一（同 id）；会话仍绑 chat_sessions.character_version_id。prompt_snapshot 每轮读，display_snapshot 进聊天页才读（20261228_advanced_cards.sql）
   app_core.character_cover_assets:
     { nature: E, owner: backend/src/features/creator, status: active }
   app_core.character_creations:
@@ -265,7 +279,7 @@ tables:
       nature: S,
       owner: backend/src/features/creator,
       status: active,
-      note: 作者草稿与审核状态；发布 CAS 同事务写 characters/versions，故留在 app_core。deleted_at = 作者删除（同事务转私密，已有使用权的玩家照用；后端从作者列表过滤；20261124_creator_character_delete.sql）,
+      note: 作者草稿与审核状态；发布 CAS 同事务写 characters/versions，故留在 app_core。card_format = 卡的类型（simple / advanced），创建后不变，高级卡本行只作外壳、正文在 advanced_card_drafts（20261228_advanced_cards.sql）。deleted_at = 作者删除（同事务转私密，已有使用权的玩家照用；后端从作者列表过滤；20261124_creator_character_delete.sql）,
     }
   app_core.character_access_grants:
     { nature: S, owner: backend/src/features/creator, status: active }

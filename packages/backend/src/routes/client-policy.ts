@@ -23,6 +23,7 @@ export default async function clientPolicyRoutes(app: FastifyInstance) {
       'chat.continuation_share': _continuationShare,
       'chat.image': _chatImage,
       'chat.voice': _chatVoice,
+      'creation.advanced': _creationAdvanced,
       ...featuresV2
     } = fullPolicy.features;
     const policy =

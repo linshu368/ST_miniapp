@@ -70,6 +70,10 @@ async function findAsset(id: string): Promise<{
   }
 }
 
+export async function hasCreatorCoverAsset(assetId: string, userId: string): Promise<boolean> {
+  return (await findAsset(assetId))?.owner_user_id === userId;
+}
+
 export async function assertCreatorCoverAssetOwned(assetId: string, userId: string): Promise<void> {
   const asset = await findAsset(assetId);
   if (!asset || asset.owner_user_id !== userId) throw new Error('creator_cover_not_found');
@@ -288,13 +292,25 @@ export async function createCreatorCoverAsset(
     input.source === 'artifact'
       ? await artifactBytes(input.artifact_id, userId)
       : Buffer.from(input.image_base64.replace(/^data:image\/[a-z+]+;base64,/, ''), 'base64');
-  const validated = validatePlazaImage(
+  return storeCreatorCoverBytes(
+    input.id,
+    userId,
     bytes,
     input.source === 'upload' ? input.mime_type : undefined
   );
+}
+
+/** 同一个编号只存一次；已存在时直接返回原来那张（别人的编号按不存在处理）。 */
+export async function storeCreatorCoverBytes(
+  id: string,
+  userId: string,
+  bytes: Buffer,
+  declaredMimeType?: string
+): Promise<CreatorCoverAsset> {
+  const validated = validatePlazaImage(bytes, declaredMimeType);
   const ext = validated.mimeType === 'image/jpeg' ? 'jpg' : validated.mimeType.split('/')[1];
   // Independent immutable object for concurrent/retried uploads; cleanup never touches the winner.
-  const storagePath = `${userId}/${input.id}/${randomUUID()}.${ext}`;
+  const storagePath = `${userId}/${id}/${randomUUID()}.${ext}`;
   const storage = getSupabaseClient().storage.from(BUCKET);
   const { error: uploadError } = await bounded(
     storage.upload(storagePath, bytes, {
@@ -307,7 +323,7 @@ export async function createCreatorCoverAsset(
   const { error } = await getDomainDb('app_core')
     .from('character_cover_assets')
     .insert({
-      id: input.id,
+      id,
       owner_user_id: userId,
       storage_path: storagePath,
       mime_type: validated.mimeType,
@@ -318,10 +334,10 @@ export async function createCreatorCoverAsset(
     .abortSignal(AbortSignal.timeout(10_000));
   if (error) {
     // A timeout may have committed. Re-read before compensating, retaining the file if ambiguous.
-    const committed = await findAsset(input.id);
+    const committed = await findAsset(id);
     if (!committed || committed.storage_path !== storagePath)
       await bounded(storage.remove([storagePath])).catch(() => undefined);
     if (!committed) throw new Error('creator_cover_save_failed', { cause: error });
   }
-  return getCreatorCoverAsset(input.id, userId);
+  return getCreatorCoverAsset(id, userId);
 }

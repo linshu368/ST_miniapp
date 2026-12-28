@@ -7,6 +7,7 @@ import {
   useDeleteCreatorCharacterMutation,
   useSetCreatorVisibilityMutation,
 } from '@/lib/api/creator-characters';
+import { useSetAdvancedVisibilityMutation } from '@/lib/api/advanced-cards';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 
 export function createdCharacterStatusLabel(
@@ -96,7 +97,10 @@ export function VisibilityCreatedCharacterSheet({
   card: CreatorCharacterSummary | null;
   onClose: () => void;
 }) {
-  const visibility = useSetCreatorVisibilityMutation();
+  const simple = useSetCreatorVisibilityMutation();
+  const advanced = useSetAdvancedVisibilityMutation();
+  // 两类卡各有自己的写入口，互相改不动
+  const visibility = card?.card_format === 'advanced' ? advanced : simple;
   const [error, setError] = useState('');
   const close = () => {
     setError('');

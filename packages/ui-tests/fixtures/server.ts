@@ -35,6 +35,7 @@ import {
   CreatorTestFailure,
   isCreatorTestScenario,
 } from './creator-test-chat.js';
+import { AdvancedCardFailure, createAdvancedCardFixture } from './advanced-card.js';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -340,6 +341,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
   const playerAssistant = createPlayerAssistantFixture();
   const paymentFlow = createPaymentFlowFixture();
   const creatorTest = createCreatorTestFixture();
+  const advancedCards = createAdvancedCardFixture(api, creatorOwner);
   // 试聊会话照常放在 data.sessions / data.messages 里，发消息、删消息走已有会话接口
   const creatorTestContext = () => ({
     sessions: data.sessions,
@@ -455,6 +457,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
     deletedCreatorCards.clear();
     creatorCovers.clear();
     creatorTest.reset(next);
+    advancedCards.reset();
     creatorTest.seedCard(creatorCards, data.characters, creatorOwner, stamp);
     wishes.clear();
     wishCards.clear();
@@ -818,7 +821,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
       let raw = '';
       for await (const chunk of req) {
         raw += chunk.toString();
-        if (raw.length > (path.startsWith('/api/creator/') ? 29_000_000 : 65_536)) {
+        if (raw.length > (/^\/api\/(creator|advanced-cards)\//.test(path) ? 29_000_000 : 65_536)) {
           fail(res, 413, 'body_too_large', '预览请求过大');
           return;
         }
@@ -1580,6 +1583,15 @@ export function createPreviewServer(apiPort: number, appPort: number) {
           }
         }
         fail(res, 405, 'METHOD_NOT_ALLOWED', '方法不支持');
+        return;
+      }
+      const advancedCard = advancedCards.handle(method, path, body, creatorCards);
+      if (advancedCard instanceof AdvancedCardFailure) {
+        fail(res, advancedCard.status, advancedCard.code, advancedCard.message);
+        return;
+      }
+      if (advancedCard) {
+        ok(res, advancedCard);
         return;
       }
       const creatorTestOpen = creatorTest.handleOpen(
