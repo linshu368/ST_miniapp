@@ -388,7 +388,10 @@ export const ChangeChatMessageRequestSchema = z
         action: z.literal('edit'),
         role: z.enum(['user', 'assistant']),
         expected_version: z.number().int().nonnegative(),
-        /** Assistant edits contain prose only; the server preserves its auxiliary panels. */
+        /**
+         * 简洁模式改角色回复只交正文，尾部面板由服务端接回，正文里不能带面板；
+         * 高级卡交整条原文。卡片类型只有服务端知道，所以这条由服务端判断。
+         */
         content: z.string().min(1).max(65_536),
       })
       .strict(),
@@ -406,12 +409,6 @@ export const ChangeChatMessageRequestSchema = z
       (!value.content.trim() || (value.role === 'user' && value.content.length > 8000))
     )
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: '消息为空或超过长度限制' });
-    if (
-      value.action === 'edit' &&
-      value.role === 'assistant' &&
-      splitEditableReply(value.content).protectedTail
-    )
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: '角色回复只能编辑正文' });
   });
 export type ChangeChatMessageRequest = z.infer<typeof ChangeChatMessageRequestSchema>;
 export interface ChangeChatMessageData {

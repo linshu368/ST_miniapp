@@ -74,7 +74,7 @@
 
 ### 2.5 迁移三（第 2 步）、迁移四（第 4 步）
 
-- `experience.advanced_chat_settings`（S）：`session_id` PK、`history_rounds`（0–50，默认 3）、`settings_detail jsonb`、`updated_at`。没有行就是默认值。
+- `experience.advanced_chat_settings`（S）：`session_id` PK、`history_rounds`（0–50）、`updated_at`。没有行就用作者设的轮数。第 4 步的设置按需要再加列。
 - `experience.advanced_chat_summaries`（S）与 `experience.advanced_chat_summary_jobs`：照 `story_memory_jobs` 的样子做；调用记 `ops.llm_calls`，新增一个 `lane`。具体列在第 4 步实测后补进本文件再写。
 
 不往 `chat_history`、`users` 加列。
@@ -88,7 +88,7 @@
 | `GET /api/advanced-cards/:id`                       | 作者读草稿、修订号、图片地址                                                     |
 | `PATCH /api/advanced-cards/:id`                     | `{expected_revision, content}`                                                   |
 | `POST /api/advanced-cards/:id/image-transfers`      | `{url}`，转存一张外链图片，同一链接重复调用返回同一结果                          |
-| `POST /api/advanced-cards/:id/publish`              | `{expected_revision, visibility}`，公开直接通过，不审核                          |
+| `PUT /api/advanced-cards/:id/visibility`            | `{expected_revision, visibility}`，公开直接通过，不审核                          |
 | `DELETE /api/creator/characters/:id`                | 沿用                                                                             |
 | `GET /api/v1/conversations/:id/advanced-view`       | 聊天页要的显示内容；已有消息时不带引导页                                         |
 | `PATCH /api/v1/conversations/:id/advanced-settings` | 记忆轮数等                                                                       |
@@ -133,7 +133,7 @@
 
 ### 5.3 作者写的正则
 
-- 服务端：在 Node 的 `vm` 里执行，单条 50 毫秒、每轮总计 200 毫秒，超时跳过这一条并记日志。已在本机验证：会卡死的正则能在 51 毫秒时被中断；正常规则 100 次约 11 毫秒。生产是 Node 22，第 2 步先复测。
+- 服务端：在 Node 的 `vm` 里执行，单条 50 毫秒、每轮总计 200 毫秒，超时跳过这一条并记日志。已在本机验证：会卡死的正则能在 51 毫秒时被中断；正常规则 100 次约 11 毫秒。Node 24、25 都能中断；生产是 Node 22，本机没有，由 CI（Node 22）跑 `regex-runner.test.ts` 确认，没过不合并。
 - 前端：放进 Worker，超时就终止重建并显示原文。
 
 ## 6. 聊天页
@@ -146,16 +146,20 @@
 
 - 判断规则按报告第 10 节。气泡内直接显示的部分用现有依赖 DOMPurify 按实测的保留清单过滤。
 - 作者 CSS 限定在聊天页根节点内，部件名和层级与春水手机版一致。返回键和安卓返回手势放在作者 CSS 影响不到的地方，保证任何卡都退得出去。
-- 小网页：`iframe srcdoc` + `sandbox`，不给 `allow-same-origin`。只接收自己创建的窗口发来的消息，只认高度、输入框改动、复制三种。只保留屏幕附近的几个。
+- 小网页：`iframe srcdoc` + `sandbox`，不给 `allow-same-origin`。只接收自己创建的窗口发来的消息，只认高度和复制两种。离屏幕远的消息整条卸载，留同样高的空白。
+- 边写边显示：内容截到第一个没闭合的标签，面板一闭合就出现；完整网页写完才出现。
+- 改回复按整条原文改；简洁模式「尾部面板由服务端接回」的规则由服务端按卡片类型判断，契约层不拦。
 - 引导页单独一层，页面重画不重载，否则玩家填的内容会丢。
 
 ### 6.3 作者脚本的隔离
 
 沙箱里读不到登录信息。但 Telegram 和安卓壳会把原生接口注入到所有子窗口，不受沙箱限制，要单独处理：
 
-- 小网页最先执行一段脚本，遮住 `TelegramWebviewProxy`、`webkit.messageHandlers`、`androidBridge`。
+- 每个小网页是两层沙箱窗口：外层是我们自己的壳，用内容安全策略禁止再开任何外部或 data 网页；内层才放作者内容，同样禁止子窗口、object 和表单跳转。
+- 内层最先执行两段脚本：一段遮住 `TelegramWebviewProxy`、`webkit.messageHandlers`、`androidBridge`；一段盯着新增的节点（含影子节点），出现子窗口就立刻移除，防止作者从没遮过的空白子窗口里拿到接口。
+- Chromium、WebKit、Firefox 各试 24 种绕法，全部碰不到；去掉防护时同样的绕法能碰到。Chromium 版放在 `ui-tests/tests/advanced-frame.spec.ts`。
 - 安卓壳（Capacitor 7）默认只允许主窗口调用插件；系统 WebView 太旧时会退回老接口，子窗口也能调。前端检测到老接口时不运行作者脚本，提示更新系统 WebView。
-- 遮挡脚本能否被绕过、能调到什么，第 2 步用真机探测。如果遮不住且能造成实际损害，这一项先停下来找用户商量。
+- 还没在 Telegram 和安卓真机上验证，放在第 5 步，真机不过不发布。
 
 ## 7. 编辑器
 

@@ -2021,6 +2021,11 @@ export function createPreviewServer(apiPort: number, appPort: number) {
       }
       if (path.startsWith('/api/characters/') && method === 'GET') {
         const id = path.split('/').pop()!;
+        const advancedDetail = advancedCards.detailOf(id, data.characters[0]!);
+        if (advancedDetail) {
+          ok(res, { character: advancedDetail });
+          return;
+        }
         const continuation = continuations.detailOf(id, continuationContext());
         if (continuation) {
           ok(res, { character: continuation });
@@ -2127,6 +2132,15 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         if (method === 'POST') {
           if (typeof body !== 'object' || body === null || !('character_id' in body))
             throw new Error('invalid character');
+          const advanced = advancedCards.openConversation(
+            String(body.character_id),
+            makeData(api).sessions[0]!
+          );
+          if (advanced) {
+            data.sessions.push(advanced);
+            ok(res, { session: advanced, messages: [] });
+            return;
+          }
           const continuation = continuations.detailOf(
             String(body.character_id),
             continuationContext()
@@ -2241,16 +2255,17 @@ export function createPreviewServer(apiPort: number, appPort: number) {
           fail(res, 503, 'INTERNAL_ERROR', '保存失败，内容已保留，请重试');
           return;
         }
-        const saved = data.messages.find(
-          (item) =>
-            item.session_id === sessionId &&
-            item.id === message.id &&
-            item.revision === message.revision
-        )!;
+        // 重新生成后，用户消息显示的是新版本号，存的还是原来那条
+        const stored = data.messages.filter(
+          (item) => item.session_id === sessionId && item.id === message.id
+        );
+        const saved = stored.find((item) => item.revision === message.revision) ?? stored.at(-1)!;
         saved.content =
           parsed.data.action === 'edit'
             ? parsed.data.content +
-              (saved.role === 'assistant' ? splitEditableReply(saved.content).protectedTail : '')
+              (saved.role === 'assistant' && !advancedCards.owns(sessionId!, data.sessions)
+                ? splitEditableReply(saved.content).protectedTail
+                : '')
             : '';
         saved.deleted = parsed.data.action === 'delete';
         saved.edit_version = (saved.edit_version ?? 0) + 1;
@@ -2329,6 +2344,11 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         if (parsed.data.liked) messageLikes.add(key);
         else messageLikes.delete(key);
         ok(res, { session_id: sessionId, message_id: messageId, liked: parsed.data.liked });
+        return;
+      }
+      const advancedChat = advancedCards.handleChat(method, path, body, data.sessions);
+      if (advancedChat) {
+        ok(res, advancedChat);
         return;
       }
       const conversationMatch = path.match(
@@ -2503,6 +2523,9 @@ export function createPreviewServer(apiPort: number, appPort: number) {
           }
           const parsed =
             typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
+          // 高级卡点开场白：只认编号，原文由服务端取
+          const opening = advancedCards.opening(session, parsed.opening_index);
+          if (opening) parsed.content = opening;
           if (
             action === 'messages' &&
             (typeof parsed.content !== 'string' || !parsed.content.trim())
@@ -2590,7 +2613,13 @@ export function createPreviewServer(apiPort: number, appPort: number) {
             message.error_code = 'upstream_error';
             write({ type: 'error', code: 'upstream_error', message: '本次回复暂未完成，请重试' });
           } else {
-            for (const text of [
+            const scripted = advancedCards.reply(
+              session,
+              currentConversationMessages(session.id)
+                .filter((item) => item.role === 'user')
+                .at(-1)?.content ?? ''
+            );
+            for (const text of scripted ?? [
               '「那就出发吧。」',
               '旅人轻轻合上地图，',
               '把下一步的选择留给你。',
@@ -2598,7 +2627,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
               if (currentEpoch !== epoch || message.status !== 'streaming') break;
               message.content += text;
               write({ type: 'delta', text });
-              await delay(170);
+              await delay(scripted ? 25 : 170);
             }
             if (message.status === 'streaming') {
               message.status = 'complete';

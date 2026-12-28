@@ -3,7 +3,11 @@
  * 我们以后会有自己的逻辑，到时整份删掉，做法见 packages/shared/src/advanced-card/parity/README.md。
  */
 import { readFileSync } from 'node:fs';
-import { assembleAdvancedPrompt, directRegexRunner } from '../packages/shared/src/index.js';
+import {
+  assembleAdvancedPrompt,
+  directRegexRunner,
+  splitAdvancedReply,
+} from '../packages/shared/src/index.js';
 import { convertCard } from '../packages/backend/src/features/advanced-card/convert/index.js';
 
 const DIR = new URL('../packages/shared/src/advanced-card/parity/', import.meta.url);
@@ -86,6 +90,7 @@ function promptAssembly(): void {
       historyRounds: prompt.history_rounds,
       now: new Date(),
       regex: directRegexRunner,
+      splitAdvancedReply,
       // 实测时概率低于 100 的条目都没抽中
       random: () => 0.999999,
     });
@@ -100,13 +105,28 @@ function promptAssembly(): void {
   }
 }
 
+/** 一条回复分成哪几段显示。 */
+function replyDisplay(): void {
+  const cases = JSON.parse(readFileSync(new URL('display-cases.json', DIR), 'utf8')) as Array<{
+    name: string;
+    reply: string;
+    kinds: string[];
+  }>;
+  for (const { name, reply, kinds } of cases)
+    same(
+      `回复分段：${name}`,
+      splitAdvancedReply(reply).map(({ kind }) => kind),
+      kinds
+    );
+}
+
 function report(message: string): void {
   console.log(
     process.env.GITHUB_ACTIONS ? `::notice title=和春水的比对::${message}` : `提醒：${message}`
   );
 }
 
-for (const check of [tavernConversion, promptAssembly]) {
+for (const check of [tavernConversion, promptAssembly, replyDisplay]) {
   try {
     check();
   } catch (error) {

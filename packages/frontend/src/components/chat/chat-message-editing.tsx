@@ -105,6 +105,7 @@ export function ChatMessageInlineEditor({
   viewportHeight,
   pending,
   error,
+  wholeReply = false,
   onValidationError,
   onSave,
   onCancel,
@@ -115,14 +116,18 @@ export function ChatMessageInlineEditor({
   viewportHeight?: number | null;
   pending: boolean;
   error: string;
+  /** 高级卡：回复里没有我们的状态区，整条原文都能改 */
+  wholeReply?: boolean;
   onValidationError: (message: string) => void;
   onSave: (content: string, expectedVersion: number) => void;
   onCancel: () => void;
 }) {
   const editableBody = useMemo(
     () =>
-      message.role === 'assistant' ? splitEditableReply(message.content).body : message.content,
-    [message.content, message.role]
+      message.role === 'assistant' && !wholeReply
+        ? splitEditableReply(message.content).body
+        : message.content,
+    [message.content, message.role, wholeReply]
   );
   const [draft, setDraft] = useState(editableBody);
   const [baseVersion] = useState(message.edit_version ?? 0);
@@ -133,7 +138,7 @@ export function ChatMessageInlineEditor({
 
   const handleSave = () => {
     if (pending || disabled || !enabled) return;
-    if (message.role === 'assistant' && splitEditableReply(draft).protectedTail) {
+    if (message.role === 'assistant' && !wholeReply && splitEditableReply(draft).protectedTail) {
       onValidationError('这里只需填写正文，下面的选项、状态和记忆会自动保留。');
       return;
     }
@@ -169,7 +174,7 @@ export function ChatMessageInlineEditor({
       ) : null}
       <div className="mt-2 flex items-center justify-between gap-2 border-t border-border dark:border-white/5 pt-2">
         <span className="text-[11px] text-muted-foreground">
-          {message.role === 'assistant' ? '仅编辑正文' : '只修改这一条'}
+          {message.role === 'assistant' && !wholeReply ? '仅编辑正文' : '只修改这一条'}
         </span>
         <div className="flex gap-1">
           <Button

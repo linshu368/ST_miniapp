@@ -107,6 +107,16 @@ test('@advanced @layout 从创作页导入作品文件，图片存好，回到�
   expect(paths.filter((path) => path.startsWith('PATCH /api/advanced-cards/'))).toHaveLength(1);
 });
 
+test('@advanced 导入完成直接预览作品，返回回到我的创作', async ({ page }) => {
+  await page.goto('/creation/advanced/import');
+  await choose(page, json('作品.json', work()));
+  await page.getByRole('button', { name: '预览作品' }).click();
+  await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}\?session=/);
+  await expect(page.locator('iframe[title="引导页"]')).toBeVisible();
+  await page.getByRole('button', { name: '返回我的创作' }).click();
+  await expect(page.getByRole('article').filter({ hasText: '雾港灯塔' })).toBeVisible();
+});
+
 test('@advanced 图片存不下来不算导入失败，没带进来的内容会说明', async ({ page }) => {
   await page.goto('/creation/advanced/import');
   const assets = { cover: { desktop: 'https://img.example/broken.png' } };

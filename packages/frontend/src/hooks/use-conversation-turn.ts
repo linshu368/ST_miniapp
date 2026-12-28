@@ -19,6 +19,7 @@ import {
   CONVERSATION_SLOW_NETWORK_MESSAGE,
   createConversationRequestId,
   streamConversationTurn,
+  type ConversationTurnInput,
 } from '@/lib/api/conversation-stream';
 import { ApiClientError } from '@/lib/api/client';
 import { connectionVerifiedAgeMs } from '@/lib/api/connection-warmth';
@@ -352,9 +353,8 @@ export function useConversationTurn({
     );
 
   const restoreDraft = useCallback(
-    (input: { mode: 'send' | 'regenerate'; content?: string }) => {
-      if (input.mode !== 'send' || !input.content) return;
-      onRestoreSendContent(input.content);
+    (input: ConversationTurnInput) => {
+      if (input.content && input.openingIndex === undefined) onRestoreSendContent(input.content);
     },
     [onRestoreSendContent]
   );
@@ -362,7 +362,7 @@ export function useConversationTurn({
   const handleTurnFailure = useCallback(
     async (
       error: unknown,
-      input: { mode: 'send' | 'regenerate'; content?: string },
+      input: ConversationTurnInput,
       isCurrent: () => boolean,
       preservePartial = false
     ): Promise<void> => {
@@ -476,7 +476,7 @@ export function useConversationTurn({
   );
 
   const runTurn = useCallback(
-    async (input: { mode: 'send' | 'regenerate'; content?: string }) => {
+    async (input: ConversationTurnInput) => {
       if (!sessionId || requestRef.current || cancelRef.current || serverBusy) return;
       const requestId = createConversationRequestId();
       replyTimingRef.current?.finish('superseded');
@@ -573,7 +573,7 @@ export function useConversationTurn({
           sessionId,
           requestId,
           thinkingEnabled,
-          content: input.content,
+          ...input,
           creatorTest: creatorTestRef.current?.(),
           signal: controller.signal,
           onDispatched: (url) => observation.dispatched(url, connectionVerifiedAgeMs()),

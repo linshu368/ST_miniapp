@@ -50,13 +50,15 @@ export class ConversationHistoryRepository {
     sessionId: string;
     messageId: string;
     body: ChangeChatMessageRequest;
+    /** 高级卡回复里的面板是作者自己的内容，按整条原文改，不保护尾部 */
+    editsWholeReply?: (characterId: string) => Promise<boolean>;
   }): Promise<ChangeChatMessageData> {
     await assertMessageNotHidden(input.messageId);
     let content = input.body.action === 'edit' ? input.body.content : null;
     if (input.body.action === 'edit' && input.body.role === 'assistant') {
       const { data: current, error: readError } = await this.db
         .from('session_chat_history')
-        .select('assistant_reply')
+        .select('assistant_reply,character_id')
         .eq('session_id', input.sessionId)
         .eq('user_id', input.userId)
         .eq('id', input.messageId)
@@ -67,9 +69,15 @@ export class ConversationHistoryRepository {
         throw new ConversationRepositoryError('message_change_not_allowed', '这条消息暂时无法修改');
       // The RPC rechecks the same version under its session lock, so a concurrent
       // edit/delete can never make us attach panels from a different revision.
-      const tail = splitEditableReply(current.assistant_reply ?? '').protectedTail;
-      content = input.body.content + tail;
-      if (content.length > 65_536)
+      if (!(await input.editsWholeReply?.(current.character_id))) {
+        if (splitEditableReply(content!).protectedTail)
+          throw new ConversationRepositoryError(
+            'message_change_not_allowed',
+            '角色回复只能编辑正文'
+          );
+        content += splitEditableReply(current.assistant_reply ?? '').protectedTail;
+      }
+      if (content!.length > 65_536)
         throw new ConversationRepositoryError('message_change_not_allowed', '正文过长，请适当缩短');
     }
     const { data, error } = await this.db

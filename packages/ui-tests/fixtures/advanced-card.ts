@@ -1,7 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import {
   ADVANCED_IMAGE_UNAVAILABLE,
   ADVANCED_IMPORT_UNRECOGNIZED,
   ImportAdvancedCardSchema,
+  PatchAdvancedChatSettingsSchema,
   PublishAdvancedCardSchema,
   SaveAdvancedCardSchema,
   TransferAdvancedImageSchema,
@@ -9,7 +11,9 @@ import {
   emptyAdvancedCardContent,
   emptyCharacterDraft,
   type AdvancedCard,
+  type AdvancedChatView,
   type AdvancedImportNote,
+  type ChatSession,
   type CreatorCharacter,
 } from '@miniapp/shared';
 
@@ -34,6 +38,7 @@ export function createAdvancedCardFixture(api: string, ownerId: string) {
   const cards = new Map<string, AdvancedCard>();
   /** 每次导入请求的编号；断言重试没有换编号 */
   const imports: string[] = [];
+  const rounds = new Map<string, number | null>();
   const stamp = () => new Date().toISOString();
 
   function touch(card: AdvancedCard, creatorCards: Map<string, CreatorCharacter>): AdvancedCard {
@@ -87,6 +92,12 @@ export function createAdvancedCardFixture(api: string, ownerId: string) {
     content.display.guide_html = text(source.description);
     content.display.cover = text(object(assets.cover).desktop);
     content.display.background_mobile = text(object(assets.background).mobile);
+    content.display.custom_css = text(assets.customCss);
+    content.display.openings = (Array.isArray(source.openings) ? source.openings : []).map(
+      (item) => ({ user: text(object(item).user), ai: text(object(item).ai) })
+    );
+    if (Array.isArray(source.text_rules))
+      content.prompt.text_rules = source.text_rules as typeof content.prompt.text_rules;
     const notes: AdvancedImportNote[] = Array.isArray(source.cg)
       ? [{ kind: 'cg', count: source.cg.length }]
       : [];
@@ -143,11 +154,78 @@ export function createAdvancedCardFixture(api: string, ownerId: string) {
     return { card: touch(card, creatorCards) };
   }
 
+  /** 外壳资料：没有开场白，头像用封面 */
+  function detailOf<T extends { id: string; name: string; description: string; greeting: string }>(
+    id: string,
+    base: T
+  ): T | undefined {
+    const info = cards.get(id)?.content.info;
+    return info && { ...base, id, name: info.title, description: info.summary, greeting: '' };
+  }
+
+  const sessionCard = (session: ChatSession | undefined) =>
+    session?.card_format === 'advanced' ? cards.get(session.character_id) : undefined;
+
+  /** 高级卡的新对话没有角色先说的话；不是高级卡返回 undefined。 */
+  function openConversation(characterId: string, base: ChatSession): ChatSession | undefined {
+    const card = cards.get(characterId);
+    if (!card) return undefined;
+    return {
+      ...base,
+      id: randomUUID(),
+      character_id: characterId,
+      title: card.content.info.title,
+      card_format: 'advanced',
+      message_count: 0,
+      last_message_preview: null,
+    };
+  }
+
+  function handleChat(method: string, path: string, body: unknown, sessions: ChatSession[]) {
+    const match = path.match(/^\/api\/v1\/conversations\/([^/]+)\/advanced-(view|settings)$/);
+    const card = sessionCard(sessions.find((session) => session.id === match?.[1]));
+    if (!match || !card) return undefined;
+    if (match[2] === 'settings' && method === 'PATCH') {
+      const { history_rounds } = PatchAdvancedChatSettingsSchema.parse(body);
+      rounds.set(match[1]!, history_rounds);
+      return { history_rounds };
+    }
+    const { display, prompt, info } = card.content;
+    const view: AdvancedChatView = {
+      title: info.title,
+      guide_html: display.guide_html,
+      openings: display.openings,
+      custom_css: display.custom_css,
+      background_url: display.background_mobile ? `${api}/assets/scene.svg?tone=1` : null,
+      display_rules: prompt.text_rules,
+      history_rounds: rounds.get(match[1]!) ?? prompt.history_rounds,
+    };
+    return { view };
+  }
+
+  /** 「照着回复：」后面的内容原样当作回复，按小段发出来，用来验证边写边显示。 */
+  function reply(session: ChatSession, input: string): string[] | undefined {
+    if (!sessionCard(session)) return undefined;
+    const content = input.split('照着回复：')[1] ?? `收到第一句：${input.slice(0, 30)}`;
+    return content.match(/[\s\S]{1,14}/g) ?? [content];
+  }
+
   return {
     handle,
+    handleChat,
+    detailOf,
+    openConversation,
+    reply,
+    owns: (sessionId: string, sessions: ChatSession[]) =>
+      Boolean(sessionCard(sessions.find((session) => session.id === sessionId))),
+    opening: (session: ChatSession, index: unknown) =>
+      typeof index === 'number'
+        ? sessionCard(session)?.content.display.openings[index]?.user
+        : undefined,
     imports,
     reset: () => {
       cards.clear();
+      rounds.clear();
       imports.length = 0;
     },
   };

@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { advancedImageAssetId, type AdvancedImportNote } from '@miniapp/shared';
 import { advancedCardKeys } from '@/lib/api/advanced-cards';
 import { creatorCharacterKeys } from '@/lib/api/creator-characters';
+import { chatEntryPath } from '@/lib/chat-entry';
 import { CARD_FILE_ACCEPT } from '@/lib/advanced-card/read-card-file';
 import { usePageReady } from '@/lib/perf/page-ready';
 import { useTelegramBackButton } from '@/lib/telegram';
@@ -187,11 +188,18 @@ function ImportDone({ result }: { result: ImportResult }) {
           </p>
         ) : null}
       </div>
-      <footer className="border-t border-border/60 px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3">
+      <footer className="flex gap-3 border-t border-border/60 px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3">
+        <button
+          type="button"
+          onClick={() => router.push(chatEntryPath(card.id, { source: 'created' }))}
+          className="min-h-12 flex-1 rounded-xl border border-border bg-card text-sm font-semibold active:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          预览作品
+        </button>
         <button
           type="button"
           onClick={() => router.push(advancedEditorPath(card.id))}
-          className="min-h-12 w-full rounded-xl bg-primary text-sm font-semibold text-primary-foreground active:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="min-h-12 flex-1 rounded-xl bg-primary text-sm font-semibold text-primary-foreground active:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           编辑详情
         </button>

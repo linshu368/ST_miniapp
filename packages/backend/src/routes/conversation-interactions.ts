@@ -25,6 +25,7 @@ import {
   SetMessageLikeRequestSchema,
 } from '@miniapp/shared';
 import type { FastifyInstance } from 'fastify';
+import { readCardFormat } from '../features/advanced-chat/repository.js';
 import {
   applyUserPlaceholderToMessages,
   applyUserPlaceholderToSession,
@@ -287,6 +288,7 @@ export function registerConversationEditMessage(
           sessionId,
           messageId,
           body: parsed.data,
+          editsWholeReply: async (id) => (await readCardFormat(id)) === 'advanced',
         });
         request.log.info(
           {

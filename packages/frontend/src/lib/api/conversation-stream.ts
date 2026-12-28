@@ -52,6 +52,13 @@ export class ConversationStreamError extends Error {
   }
 }
 
+export interface ConversationTurnInput {
+  mode: 'send' | 'regenerate';
+  content?: string;
+  /** 高级卡点了第几条开场白；原文由服务端取，content 只用来先显示 */
+  openingIndex?: number;
+}
+
 export interface StreamTurnOptions {
   sessionId: string;
   /** 本次提交的 UUID，持久化后用于 start 前安全定位本请求。 */
@@ -60,6 +67,7 @@ export interface StreamTurnOptions {
   thinkingEnabled?: boolean;
   /** 有值 = 发消息；省略 = 重生成（后端自行判定轮次，无入参） */
   content?: string;
+  openingIndex?: number;
   /** 角色卡试聊：模型和「自定义」随这一轮带上；试聊不算新人引导和增长弹窗的轮数 */
   creatorTest?: CreatorTestTurnOptions;
   signal?: AbortSignal;
@@ -213,6 +221,7 @@ async function fetchConversationResponse(options: StreamTurnOptions) {
     headers,
     body: JSON.stringify({
       ...(content === undefined ? {} : { content }),
+      ...(options.openingIndex === undefined ? {} : { opening_index: options.openingIndex }),
       ...(options.requestId ? { request_id: options.requestId } : {}),
       thinking_enabled: options.thinkingEnabled ?? true,
       first_token_measurement: 'client_committed_v4',

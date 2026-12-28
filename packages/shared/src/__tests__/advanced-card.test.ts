@@ -5,6 +5,8 @@ import {
   assembleAdvancedPrompt,
   directRegexRunner,
   emptyAdvancedCardContent,
+  splitAdvancedReply,
+  visibleStreamingReply,
   type AdvancedAssembleInput,
   type AdvancedTextRule,
   type AdvancedWorldBookEntry,
@@ -93,5 +95,42 @@ describe('高级卡提示词拼装', () => {
       expect(
         applyAdvancedTextRules('甲', rules, { subject: 'ai', surface, regex: directRegexRunner })
       ).toBe('甲');
+  });
+});
+
+describe('边写边显示', () => {
+  const steps = (text: string) =>
+    [...text].map((_, index) => visibleStreamingReply(text.slice(0, index + 1)));
+
+  it('标签没闭合时停在它前面，闭合后整块出现，之后不再倒退', () => {
+    const panel = '<details open><summary>面板</summary><div>行</div></details>';
+    const shown = steps(`正文。\n\n${panel}\n\n后面 3 < 5 一句。`);
+    expect(new Set(shown.filter((text) => text.includes('<') && !text.includes(panel)))).toEqual(
+      new Set()
+    );
+    shown.reduce((previous, text) => {
+      expect(text.startsWith(previous.trimEnd())).toBe(true);
+      return text;
+    }, '');
+    expect(shown.at(-1)).toBe(`正文。\n\n${panel}\n\n后面 3 < 5 一句。`);
+  });
+
+  it('完整网页写完之前只显示前面的正文', () => {
+    const shown = steps('正文。\n\n<!DOCTYPE html><html><body><p>块</p></body></html>');
+    expect(shown.at(-1)).toBe('正文。\n\n');
+    expect(shown.some((text) => text.includes('<'))).toBe(false);
+  });
+
+  it('代码块里的标签照常显示，不会把后面的正文藏住', () => {
+    const text = '```html\n<div>没闭合\n```\n后面';
+    expect(visibleStreamingReply(text)).toBe(text);
+  });
+
+  it('漏写结束标签、引号没配对都能切完，长文本不会变慢', () => {
+    const startedAt = performance.now();
+    expect(splitAdvancedReply('<div>'.repeat(3_000)).length).toBe(1);
+    splitAdvancedReply(`<div a="${"'".repeat(20_000)}`);
+    visibleStreamingReply('<b>粗</b>正文'.repeat(4_000));
+    expect(performance.now() - startedAt).toBeLessThan(500);
   });
 });

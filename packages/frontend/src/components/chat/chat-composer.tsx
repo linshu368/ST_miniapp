@@ -258,8 +258,9 @@ function ComposerNotice({ notice, alignLeft }: { notice: string; alignLeft: bool
   );
 }
 
-function ComposerActionButton({
+export function ComposerActionButton({
   className,
+  buttonClassName,
   generating,
   cancelling,
   disabled,
@@ -268,6 +269,7 @@ function ComposerActionButton({
   onStop,
 }: {
   className?: string;
+  buttonClassName?: string;
   generating: boolean;
   cancelling: boolean;
   disabled: boolean;
@@ -285,7 +287,10 @@ function ComposerActionButton({
           aria-label={cancelling ? '正在取消' : '取消本次回复'}
           title={cancelling ? '正在取消' : '取消本次回复'}
           disabled={cancelling}
-          className="flex size-10 items-center justify-center rounded-full bg-secondary text-primary shadow-[inset_0_0_0_1px_hsl(var(--border))]"
+          className={cn(
+            'flex size-10 items-center justify-center rounded-full bg-secondary text-primary shadow-[inset_0_0_0_1px_hsl(var(--border))]',
+            buttonClassName
+          )}
         >
           {cancelling ? (
             <Loader2 className="size-5 animate-spin" aria-hidden />
@@ -299,7 +304,10 @@ function ComposerActionButton({
           onClick={onSend}
           disabled={!canSend}
           aria-label="发送"
-          className="flex size-10 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[0_5px_14px_hsl(var(--primary)/0.28)] transition-opacity disabled:opacity-45 disabled:shadow-none"
+          className={cn(
+            'flex size-10 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[0_5px_14px_hsl(var(--primary)/0.28)] transition-opacity disabled:opacity-45 disabled:shadow-none',
+            buttonClassName
+          )}
         >
           {disabled ? <Loader2 className="size-5 animate-spin" aria-hidden /> : <SendArrowIcon />}
         </button>

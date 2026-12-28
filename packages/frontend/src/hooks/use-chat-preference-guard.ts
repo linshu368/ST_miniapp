@@ -2,6 +2,7 @@
 
 import { useCallback } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
+import type { ConversationTurnInput } from '@/lib/api/conversation-stream';
 import { modelCatalogKeys } from '@/lib/api/models';
 
 export interface PendingPreferenceDraftFlusher {
@@ -53,12 +54,10 @@ export function waitForModelSelection(client: QueryClient): Promise<void> {
   });
 }
 
-type TurnInput = { mode: 'send' | 'regenerate'; content?: string };
-
-export function useChatPreferenceGuard(dispatch: (input: TurnInput) => Promise<void>) {
+export function useChatPreferenceGuard(dispatch: (input: ConversationTurnInput) => Promise<void>) {
   const client = useQueryClient();
   const runTurn = useCallback(
-    async (input: TurnInput) => {
+    async (input: ConversationTurnInput) => {
       if (hasDirtyPreferenceDrafts()) {
         // 顺手触发未满防抖时间的草稿后台落库，不 await，保证当轮发消息 0 等待
         void flushPendingPreferenceDrafts();

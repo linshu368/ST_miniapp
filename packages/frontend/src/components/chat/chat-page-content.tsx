@@ -86,7 +86,7 @@ export function ChatPageContent({ model }: Props) {
   );
 }
 
-function backLabel(href: string) {
+export function backLabel(href: string) {
   if (href === '/chats') return '返回对话';
   if (href === '/creation?tab=created') return '返回我的创作';
   if (href === '/creation?tab=favorites') return '返回收藏';
@@ -234,7 +234,7 @@ function softNotice(message: string): boolean {
   ].includes(message);
 }
 
-function ChatPageNotice({ model: m }: Props) {
+export function ChatPageNotice({ model: m }: Props) {
   const { turn: t } = m;
   if (!t.streamError) return null;
   return (
@@ -303,6 +303,25 @@ function ChatPageComposer({ model: m }: Props) {
 
 function ChatPagePanels({ model: m }: Props) {
   const e = m.entry;
+  return (
+    <>
+      <ChatPageDrawers model={m} />
+      {m.image.viewing ? <ChatImageViewer image={m.image} messageId={m.image.viewing} /> : null}
+      {e.enrichReady ? (
+        <ChatStatusPanel
+          sessionId={e.activeSessionId}
+          characterName={m.character?.name ?? ''}
+          generating={m.turn.generating}
+          returnTo={e.session.returnTo}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** 角色资料和对话记录，高级卡的对话页也用这两个。 */
+export function ChatPageDrawers({ model: m }: Props) {
+  const e = m.entry;
   const session = e.session;
   return (
     <>
@@ -334,15 +353,6 @@ function ChatPagePanels({ model: m }: Props) {
             session.openNewConversation();
           }}
           creating={session.createConversation.isPending}
-        />
-      ) : null}
-      {m.image.viewing ? <ChatImageViewer image={m.image} messageId={m.image.viewing} /> : null}
-      {e.enrichReady ? (
-        <ChatStatusPanel
-          sessionId={e.activeSessionId}
-          characterName={m.character?.name ?? ''}
-          generating={m.turn.generating}
-          returnTo={e.session.returnTo}
         />
       ) : null}
     </>

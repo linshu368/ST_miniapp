@@ -36,6 +36,11 @@
 
 验收：AC3、AC4、AC5、AC8、AC9、AC10。
 
+**完成情况（2026-12-28）**：后端和聊天页已写完，界面流程由 `ui-tests/tests/advanced-chat.spec.ts` 覆盖。真机、真实模型出字还没验，放第 5 步。
+
+- 深度思考开关暂放在输入框上方，第 4 步移进「设置」。
+- 「续写」没做：春水发送键空着时会变成续写，实际发给模型什么还没测，第 4 步先测。
+
 ## 第 3 步：编辑器
 
 1. 六个栏目，按交互稿第三版。
@@ -73,12 +78,14 @@
 
 ### 普通测试（防我们自己出故障，与春水无关）
 
-| 文件                                                       | 查什么                                           |
-| ---------------------------------------------------------- | ------------------------------------------------ |
-| `backend/src/features/advanced-card/convert.test.ts`       | 认不出的文件会拒绝、字段不丢、超限有提示         |
-| `backend/src/lib/remote-image.test.ts`                     | 内网地址、跳转、超大、假图片                     |
-| `backend/src/features/advanced-chat/prompt-source.test.ts` | 分流、版本缺失、正则超时、不触发状态栏和记忆     |
-| `ui-tests/tests/advanced-card.spec.ts`                     | 导入 → 引导页开局 → 收到回复；简洁卡对话不受影响 |
+| 文件                                                       | 查什么                                       |
+| ---------------------------------------------------------- | -------------------------------------------- |
+| `backend/src/features/advanced-card/convert.test.ts`       | 认不出的文件会拒绝、字段不丢、超限有提示     |
+| `backend/src/lib/remote-image.test.ts`                     | 内网地址、跳转、超大、假图片                 |
+| `backend/src/features/advanced-chat/prompt-source.test.ts` | 分流、版本缺失、正则超时、不触发状态栏和记忆 |
+| `ui-tests/tests/advanced-card.spec.ts`                     | 导入、坏文件、图片存不下来                   |
+| `ui-tests/tests/advanced-chat.spec.ts`                     | 开局、显示、编辑、重新生成、删除、记忆轮数   |
+| `ui-tests/tests/advanced-frame.spec.ts`                    | 24 种绕法碰不到原生接口                      |
 
 仓库里的样例只用我自己写的中性探测卡。真卡不入库，用实验目录的脚本在本机核对，只报长度、条数和指纹。
 
