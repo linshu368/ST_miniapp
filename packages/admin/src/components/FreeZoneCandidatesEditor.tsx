@@ -27,6 +27,7 @@ type TextField = Exclude<
   | 'min_discount_pct'
   | 'turns_per_24h'
   | 'non_vip_turns_per_24h'
+  | 'thinking_default_off'
   | 'route_objective'
   | 'preferred_provider'
 >;

@@ -385,6 +385,8 @@ const RULES = [
       // 告警 foundation 仅在迁移 preflight 中确认既有履约出口仍存在，
       // 不调用、替换或新增任何应用侧结算路径。
       'packages/shared/migrations/20261010_payment_alerting_foundation.sql',
+      // 同一履约出口支持 superseded 旧单的迟到付款直接入账（续付换新单），不新增应用侧入账路径。
+      'packages/shared/migrations/20261227_payment_order_retry_superseded.sql',
     ],
   },
   {

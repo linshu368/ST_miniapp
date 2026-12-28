@@ -70,6 +70,8 @@ export const FreeZoneCandidateSchema = z.object({
    * 留空同 turns_per_24h 的规则。会员按 turns_per_24h。
    */
   non_vip_turns_per_24h: FreeZoneTurnLimitSchema.default(null),
+  /** 这个模型默认关深度思考，语义同模型目录；用户单独为它点开才思考。只有 CLI / 草稿能写 */
+  thinking_default_off: z.boolean().optional(),
   /**
    * 首发怎么挑卖家：留空 = 便宜的先上（比最便宜的合格报价贵 20% 以内按首字快慢排）；
    * reliability = 同一价格带里按近期成功率排。价格上限都是折扣底线。
@@ -324,6 +326,7 @@ export const PublicFreeZoneModelSchema = z.object({
   limited: z.boolean().optional(),
   /** 这个用户已用满上限：什么时候恢复；没用满为 null */
   limit_resets_at: IsoTimeSchema.nullable().optional(),
+  thinking_default_off: z.boolean().optional(),
 });
 
 export const FREE_ZONE_ACCESS_VIA = [

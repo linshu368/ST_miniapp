@@ -123,6 +123,7 @@ const FIELD_LABELS: Record<string, string> = {
   min_discount_pct: '折扣底线',
   turns_per_24h: '每人每天上限',
   non_vip_turns_per_24h: '非VIP每人每天上限',
+  thinking_default_off: '默认关思考',
   route_objective: '派单',
   preferred_provider: '优先供应商',
   blocked_providers: '屏蔽渠道',
