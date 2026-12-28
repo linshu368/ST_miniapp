@@ -8,6 +8,7 @@ import type { ConversationContinuationShare } from './continuations';
 import { splitEditableReply } from '../rich-reply-protocol';
 import type { FreeZoneLimitSwitch } from './free-zone';
 import type { CreatorTestTurnOptions } from './creator-test-chat';
+import type { CardFormat } from './creator-characters';
 
 // 用户级生成偏好（GET/PATCH /api/v1/generation-config）拆在 generation-config.ts，从这里一并导出。
 export * from './generation-config';
@@ -85,6 +86,8 @@ export interface ChatSession {
   folder_id?: string | null;
   /** 角色卡试聊（作者调试）会话；缺省 = 普通会话。见 creator-test-chat.ts */
   creator_test?: boolean;
+  /** 卡的类型；只在新建和打开会话时返回，缺省 = simple。advanced 用高级卡对话页 */
+  card_format?: CardFormat;
   created_at: string;
   updated_at: string;
 }
@@ -263,6 +266,8 @@ export interface SendMessageRequest {
   /** Correlation only; not an idempotency key or a billing identifier. */
   request_id?: string;
   content: string;
+  /** 高级卡：点了第几条开场白。带了就由服务端取原文当玩家的话，忽略 content、不受输入长度限制 */
+  opening_index?: number;
   /** New UI defaults to true; omission keeps older clients on the content-only path. */
   thinking_enabled?: boolean;
   /** 只用于试聊会话：试聊里选的畅聊模型和改过的「自定义」 */

@@ -7,6 +7,7 @@ import {
 /**
  * 高级卡在 character_creations 里的外壳：大厅、详情、作者列表只读这几项，正文在 advanced_card_drafts。
  * 外壳有自己的长度上限，超出的部分只影响这些列表的展示，正文不受影响。
+ * 开场白留空：高级卡的开场白是玩家说的第一句，写进外壳会被现有链路当成角色先开口。
  */
 export function advancedCardShell(content: AdvancedCardContent): {
   draft: CharacterDraft;
@@ -17,7 +18,6 @@ export function advancedCardShell(content: AdvancedCardContent): {
     ...emptyCharacterDraft(),
     name: content.info.title.slice(0, 120),
     description: content.info.summary.slice(0, 20_000),
-    opening: (content.display.openings[0]?.user ?? '').slice(0, 20_000),
     tags: [...new Set(tags)].slice(0, 10),
   };
   return {
@@ -26,7 +26,7 @@ export function advancedCardShell(content: AdvancedCardContent): {
     runtime: {
       name: draft.name,
       description: draft.description,
-      first_mes: draft.opening,
+      first_mes: '',
       system_prompt: '',
       status_bar: null,
       reply_guide: null,

@@ -57,6 +57,7 @@ import {
   USER_MARK_KEYS,
   UserMarksRepository,
 } from '../infrastructure/repositories/UserMarksRepository.js';
+import { readCardFormat } from '../features/advanced-chat/repository.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { optionalProductAuth, requireProductAuth } from '../middleware/product-auth.js';
 import { resolveCharacterDisplayAvatarUrl } from './characters.js';
@@ -106,6 +107,8 @@ function registerShareRoutes(app: FastifyInstance, sessions: ChatSessionReposito
     return runContinuationOperation(request, reply, 'publish', async () => {
       const userId = await currentUserId(request);
       const session = await sessions.requireSession(id, userId);
+      if ((await readCardFormat(session.character_id)) === 'advanced')
+        throw new ContinuationError('CONTINUATION_UNAVAILABLE');
       const sharer = await readSharerSettings(userId, session.character_id);
       const published = await publishContinuation({
         userId,

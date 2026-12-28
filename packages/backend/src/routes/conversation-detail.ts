@@ -1,6 +1,7 @@
 import type { GetConversationData } from '@miniapp/shared';
 import { fail, ok } from '@miniapp/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { readCardFormat } from '../features/advanced-chat/repository.js';
 import { recoverActiveDelivery } from '../features/conversations/active-delivery.js';
 import {
   applyUserPlaceholderToMessages,
@@ -65,7 +66,7 @@ async function readConversationDetail(
       query.before_turn_index === undefined
         ? readShareView(request, user.id, sessionId)
         : Promise.resolve(null);
-    const { session, page, displayName } = await readOwnedDetail(
+    const { session, page, displayName, cardFormat } = await readOwnedDetail(
       repos,
       sessionId,
       user.id,
@@ -78,7 +79,10 @@ async function readConversationDetail(
     const data = await diagnostic.measure(
       'map',
       async (): Promise<GetConversationData> => ({
-        session: applyUserPlaceholderToSession(toChatSession(session), displayName),
+        session: {
+          ...applyUserPlaceholderToSession(toChatSession(session), displayName),
+          card_format: cardFormat,
+        },
         messages: applyUserPlaceholderToMessages(
           recoverActiveDelivery(page.messages, user.id, sessionId),
           displayName
@@ -130,8 +134,12 @@ async function readOwnedDetail(
       })
     );
     // History can read while role access resolves, but permission still gates the response.
-    const [result] = await Promise.all([page, opening]);
-    return { session, page: result };
+    const [result, , cardFormat] = await Promise.all([
+      page,
+      opening,
+      readCardFormat(session.character_id),
+    ]);
+    return { session, page: result, cardFormat };
   });
   const [result, displayName] = await Promise.all([content, names]);
   return { ...result, displayName };

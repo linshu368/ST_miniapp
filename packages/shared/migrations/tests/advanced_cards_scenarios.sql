@@ -93,6 +93,18 @@ INSERT INTO experience.chat_sessions(id, user_id, character_id) VALUES ('d000000
 INSERT INTO experience.chat_history(session_id) VALUES ('d0000000-0000-4000-8000-000000000004');
 SELECT t.ok((SELECT cv.runtime->>'system_prompt' = '提' AND NOT EXISTS (SELECT 1 FROM app_core.advanced_card_versions v WHERE v.version_id = cv.id)
   FROM experience.chat_sessions s JOIN app_core.character_versions cv ON cv.id = s.character_version_id WHERE s.id = 'd0000000-0000-4000-8000-000000000004'), '简洁卡绑定逻辑不变');
+-- 对话设置：没有行＝默认；只能改自己的高级卡对话
+SET ROLE service_role;
+SELECT experience.save_advanced_chat_settings(:o, 'd0000000-0000-4000-8000-000000000001', 7);
+SELECT experience.save_advanced_chat_settings(:o, 'd0000000-0000-4000-8000-000000000001', 12);
+SELECT t.ok((SELECT count(*) = 1 AND max(history_rounds) = 12 FROM experience.advanced_chat_settings), '记忆轮数可改，一段对话一行');
+SELECT experience.save_advanced_chat_settings(:o, 'd0000000-0000-4000-8000-000000000001', NULL);
+SELECT t.ok((SELECT history_rounds IS NULL FROM experience.advanced_chat_settings), '可以恢复成卡里的默认值');
+SELECT t.fails(format('SELECT experience.save_advanced_chat_settings(%L,''d0000000-0000-4000-8000-000000000001'',3)', :p), 'P0002', '不能改别人的对话设置');
+SELECT t.fails(format('SELECT experience.save_advanced_chat_settings(%L,''d0000000-0000-4000-8000-000000000004'',3)', :o), 'P0002', '简洁卡没有这项设置');
+SELECT t.fails(format('SELECT experience.save_advanced_chat_settings(%L,''d0000000-0000-4000-8000-000000000001'',51)', :o), '22023', '轮数超范围被拒');
+SELECT t.fails('INSERT INTO experience.advanced_chat_settings(session_id) VALUES (''d0000000-0000-4000-8000-000000000002'')', '42501', '应用角色不能直接写设置');
+RESET ROLE;
 -- 不可变与权限
 SELECT t.fails('UPDATE app_core.advanced_card_versions SET prompt_snapshot = ''{}''', '55000', '版本不可改');
 SET ROLE service_role;

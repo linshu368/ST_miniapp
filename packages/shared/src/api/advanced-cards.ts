@@ -70,7 +70,7 @@ export const AdvancedTextRuleSchema = z
   .passthrough();
 export type AdvancedTextRule = z.infer<typeof AdvancedTextRuleSchema>;
 
-/** 点开场白 = 玩家说出 user；ai 有内容时，那条回复直接用它、不再请求模型。 */
+/** 点开场白 = 玩家说出 user，模型照常回一轮；ai 只在选择开场白的页面展示，不进提示词（春水实测）。 */
 export const AdvancedOpeningSchema = z.object({ user: LongText, ai: LongText }).strict();
 export type AdvancedOpening = z.infer<typeof AdvancedOpeningSchema>;
 

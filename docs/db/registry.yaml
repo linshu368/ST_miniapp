@@ -509,6 +509,12 @@ tables:
     status: active
     note: 接手时给接手者建的隐藏种子会话，可见会话是它的普通分支；hidden_through_turn 之前的轮次只给 AI 看。种子会话不进对话列表和任何统计（读者 NOT EXISTS 排除，同 creator_test）。随会话级联
 
+  experience.advanced_chat_settings:
+    nature: S
+    owner: rpc:experience.save_advanced_chat_settings（backend/src/features/advanced-chat）
+    status: active
+    keep: [session_id, history_rounds, updated_at]
+    note: 高级卡对话里玩家自己调的设置，一段对话最多一行；history_rounds NULL 或没有行 = 用卡里的默认值（20261228_advanced_chat_settings.sql）
   experience.chat_branch_turns:
     { nature: S, owner: rpc:experience.fork_chat_session, status: active }
   experience.chat_folders:

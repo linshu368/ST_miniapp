@@ -1,0 +1,56 @@
+import {
+  PatchAdvancedChatSettingsSchema,
+  fail,
+  ok,
+  type GetAdvancedChatViewData,
+  type PatchAdvancedChatSettingsData,
+} from '@miniapp/shared';
+import type { FastifyInstance } from 'fastify';
+import {
+  readAdvancedChatView,
+  saveAdvancedChatSettings,
+} from '../features/advanced-chat/repository.js';
+import { sendConversationError } from '../features/conversations/index.js';
+import { getOrCreateDbUser } from '../lib/user.js';
+import { requireProductAuth } from '../middleware/product-auth.js';
+import { UUID_PATTERN } from './conversation-route-shared.js';
+
+/** 高级卡对话页独有的两个接口；其余都沿用 conversations。游客能聊公开卡，所以也能用。 */
+export default async function advancedChatRoutes(app: FastifyInstance) {
+  const options = { preHandler: [requireProductAuth], config: { guestChat: true } };
+
+  app.get('/api/v1/conversations/:id/advanced-view', options, async (request, reply) => {
+    if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
+    const sessionId = (request.params as { id?: string }).id;
+    if (!sessionId || !UUID_PATTERN.test(sessionId))
+      return reply.status(400).send(fail('BAD_REQUEST', '会话 ID 无效'));
+    try {
+      const user = await getOrCreateDbUser(request.user);
+      const view = await readAdvancedChatView(sessionId, user.id);
+      return reply.send(ok<GetAdvancedChatViewData>({ view }));
+    } catch (error) {
+      if (sendConversationError(reply, error)) return;
+      throw error;
+    }
+  });
+
+  app.patch('/api/v1/conversations/:id/advanced-settings', options, async (request, reply) => {
+    if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
+    const sessionId = (request.params as { id?: string }).id;
+    const body = PatchAdvancedChatSettingsSchema.safeParse(request.body);
+    if (!sessionId || !UUID_PATTERN.test(sessionId) || !body.success)
+      return reply.status(400).send(fail('BAD_REQUEST', '对话设置无效'));
+    try {
+      const user = await getOrCreateDbUser(request.user);
+      const saved = await saveAdvancedChatSettings({
+        sessionId,
+        userId: user.id,
+        historyRounds: body.data.history_rounds,
+      });
+      return reply.send(ok<PatchAdvancedChatSettingsData>(saved));
+    } catch (error) {
+      if (sendConversationError(reply, error)) return;
+      throw error;
+    }
+  });
+}

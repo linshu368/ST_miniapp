@@ -255,7 +255,7 @@ export async function settleExecutedTurn(
   });
   sink.close();
 
-  if (persisted.status === 'success') {
+  if (persisted.status === 'success' && scope.cardFormat === 'simple') {
     // 每 3 轮自动更新状态面板（独立模型、不扣星尘）；不 await，不拖慢已关闭的 SSE。
     maybeAutoUpdateStatus({ userId, sessionId: session.id, log, latestTurn: turn.turnIndex });
     // 记忆栏同样由独立模型记录：每 3 轮检查一次，有进展才记。

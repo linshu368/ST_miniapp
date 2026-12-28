@@ -3,6 +3,7 @@
  * 我们以后会有自己的逻辑，到时整份删掉，做法见 packages/shared/src/advanced-card/parity/README.md。
  */
 import { readFileSync } from 'node:fs';
+import { assembleAdvancedPrompt, directRegexRunner } from '../packages/shared/src/index.js';
 import { convertCard } from '../packages/backend/src/features/advanced-card/convert/index.js';
 
 const DIR = new URL('../packages/shared/src/advanced-card/parity/', import.meta.url);
@@ -62,13 +63,50 @@ function tavernConversion(): void {
   });
 }
 
+interface PromptCase {
+  name: string;
+  card: Record<string, unknown>;
+  turns: Array<{ user: string; assistant: string }>;
+  input: string;
+  /** 让模型逐个抄出来的【编号】，按出现先后 */
+  expected: string[];
+  /** 模型列清单时漏抄的编号，不参与比对 */
+  ignore: string[];
+}
+
+/** 每轮发给模型的内容：卡里到处埋了【编号】，出现的先后应当和春水实测的一样。 */
+function promptAssembly(): void {
+  const cases = JSON.parse(readFileSync(new URL('prompt-cases.json', DIR), 'utf8')) as PromptCase[];
+  for (const { name, card, turns, input, expected, ignore } of cases) {
+    const { prompt, info } = convertCard(card).content;
+    const { messages } = assembleAdvancedPrompt({
+      prompt: { ...prompt, title: info.title },
+      turns,
+      userInput: input,
+      historyRounds: prompt.history_rounds,
+      now: new Date(),
+      regex: directRegexRunner,
+      // 实测时概率低于 100 的条目都没抽中
+      random: () => 0.999999,
+    });
+    const markers = messages.flatMap(({ content }) =>
+      [...content.matchAll(/【([^】]+)】/g)].flatMap(([, mark]) => mark!.trim().split(/\s+/)[0]!)
+    );
+    same(
+      `提示词拼装：${name}`,
+      markers.filter((mark) => mark && !ignore.includes(mark)),
+      expected
+    );
+  }
+}
+
 function report(message: string): void {
   console.log(
     process.env.GITHUB_ACTIONS ? `::notice title=和春水的比对::${message}` : `提醒：${message}`
   );
 }
 
-for (const check of [tavernConversion]) {
+for (const check of [tavernConversion, promptAssembly]) {
   try {
     check();
   } catch (error) {
