@@ -9,6 +9,7 @@ const { chain, results } = vi.hoisted(() => {
     'update',
     'eq',
     'neq',
+    'not',
     'in',
     'is',
     'select',
@@ -39,7 +40,12 @@ describe('payment order compare-and-set persistence', () => {
     ).toBe(true);
     expect(chain.update).toHaveBeenCalledWith({ provider_transaction_id: 'transaction' });
     expect(chain.is).toHaveBeenCalledWith('provider_transaction_id', null);
-    expect(chain.in).toHaveBeenCalledWith('status', ['creating', 'pending', 'expired']);
+    expect(chain.in).toHaveBeenCalledWith('status', [
+      'creating',
+      'pending',
+      'expired',
+      'superseded',
+    ]);
   });
   it('promotes creating order to pending when accepting gateway order', async () => {
     results.push({ data: { id: 'order' }, error: null });
@@ -60,10 +66,10 @@ describe('payment order compare-and-set persistence', () => {
       p_order_id: 'EP1',
     });
   });
-  it('excludes internal creating rows when listing user orders without status filter', async () => {
+  it('excludes internal creating and superseded rows when listing user orders without status filter', async () => {
     results.push({ data: [], error: null });
     await new MiniappPaymentOrderRepository().listByUser({ userId: 'u1', limit: 20 });
-    expect(chain.neq).toHaveBeenCalledWith('status', 'creating');
+    expect(chain.not).toHaveBeenCalledWith('status', 'in', '(creating,superseded)');
   });
   it.each([
     ['transaction', true],
