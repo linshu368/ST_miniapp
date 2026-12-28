@@ -62,7 +62,10 @@ export function resolveFreeZoneView(input: {
 
   const base = {
     rules: config.rules_text,
-    models: listed.map(({ candidate }) => ({
+    models: listed.map(({ source, candidate }) => ({
+      ...(source === 'surplus' && candidate.thinking_default_off
+        ? { thinking_default_off: true }
+        : {}),
       id: candidate.id,
       display_name: candidate.display_name,
       tagline: candidate.tagline,
