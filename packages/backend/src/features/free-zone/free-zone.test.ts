@@ -64,6 +64,12 @@ describe('resolveFreeZoneView', () => {
     expect(open?.access).toMatchObject({ via: 'welfare', audience: 'everyone' });
     expect(open?.models[0]?.original_credits).toBe(55);
   });
+
+  it('passes thinking_default_off through only for candidates that set it', () => {
+    expect(view()?.models[0]).not.toHaveProperty('thinking_default_off');
+    const off = [{ ...listed[0]!, candidate: { ...candidate, thinking_default_off: true } }];
+    expect(view({ listed: off })?.models[0]).toHaveProperty('thinking_default_off', true);
+  });
 });
 
 describe('chooseReplacement', () => {
