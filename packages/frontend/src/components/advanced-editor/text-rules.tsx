@@ -2,7 +2,13 @@
 
 import { memo, useEffect, useMemo, useState } from 'react';
 import { ArrowUp, ChevronDown } from 'lucide-react';
-import { applyAdvancedMacros, type AdvancedTextRule } from '@miniapp/shared';
+import {
+  ADVANCED_CARD_LIMITS,
+  advancedRuleBroken,
+  applyAdvancedMacros,
+  plainRulePattern,
+  type AdvancedTextRule,
+} from '@miniapp/shared';
 import { Button } from '@/components/ui/button';
 import { DisplayRuleRunner, displayRuleSteps } from '@/lib/advanced-chat/display-rules';
 import { cn } from '@/lib/utils';
@@ -22,7 +28,6 @@ import {
 } from './fields';
 import type { AdvancedEditorModel } from './use-advanced-editor';
 
-const MAX_RULES = 500;
 const TARGETS = [
   { value: 'ai', label: 'AI 回复' },
   { value: 'user', label: '玩家输入' },
@@ -32,19 +37,10 @@ const LAYERS = [
   { value: 'display', label: '显示' },
   { value: 'prompt', label: '发给模型' },
   { value: 'display_and_prompt', label: '显示并发给模型' },
+  { value: 'persist', label: '改写存储' },
 ];
 const targetOf = ({ target }: AdvancedTextRule) =>
   target.length > 1 ? 'both' : (target[0] ?? 'ai');
-
-/** 只用来提示写错了；真正执行在 Worker 里，写错的规则会被跳过。 */
-function patternError({ pattern, flags }: AdvancedTextRule): boolean {
-  try {
-    new RegExp(pattern, flags);
-    return false;
-  } catch {
-    return true;
-  }
-}
 
 export function TextRules({ editor }: { editor: AdvancedEditorModel }) {
   const rules = editor.content.prompt.text_rules;
@@ -77,7 +73,9 @@ export function TextRules({ editor }: { editor: AdvancedEditorModel }) {
           layer: 'display',
           pattern: '',
           replacement: '',
-          flags: 'g',
+          dialect: '',
+          flags: '',
+          first_only: false,
         },
       ],
     });
@@ -86,11 +84,11 @@ export function TextRules({ editor }: { editor: AdvancedEditorModel }) {
   return (
     <div>
       <div className="flex items-center justify-between">
-        <AddButton disabled={rules.length >= MAX_RULES} onClick={add}>
+        <AddButton disabled={rules.length >= ADVANCED_CARD_LIMITS.textRules} onClick={add}>
           新建规则
         </AddButton>
         <span className="text-xs text-muted-foreground">
-          {rules.length} / {MAX_RULES}
+          {rules.length} / {ADVANCED_CARD_LIMITS.textRules}
         </span>
       </div>
       {rules.length ? (
@@ -141,10 +139,11 @@ const RuleRow = memo(function RuleRow({
   const name = rule.name || '未命名规则';
   const who = TARGETS.find(({ value }) => value === targetOf(rule))?.label;
   const layer = LAYERS.find(({ value }) => value === rule.layer)?.label ?? rule.layer;
-  const broken = patternError(rule);
-  // 映射规则还没有对应的编辑和执行，只原样留着
+  const broken = advancedRuleBroken(rule);
+  // 映射规则在对话页只起「隐藏原文」的作用，这里原样留着，不给改
   const mapped = rule.kind === 'map';
-  const note = mapped ? '映射规则' : [who, layer].filter(Boolean).join(' · ');
+  const where = rule.dialect === 'js' ? '浏览器执行' : '';
+  const note = mapped ? '映射规则' : [who, layer, where].filter(Boolean).join(' · ');
   return (
     <li
       className={cn(
@@ -221,7 +220,9 @@ function RuleForm({
   const layers = LAYERS.some(({ value }) => value === rule.layer)
     ? LAYERS
     : [...LAYERS, { value: rule.layer, label: rule.layer || '未设置' }];
-  const firstOnly = !rule.flags.includes('g');
+  // 两种写法记「只替换第一处」的地方不一样
+  const js = rule.dialect === 'js';
+  const firstOnly = js ? !rule.flags.includes('g') : rule.first_only;
   return (
     <div className="space-y-3 border-t border-border/60 px-3 pb-2 pt-2">
       <TextField label="名称" value={rule.name} onChange={(name) => onChange({ ...rule, name })} />
@@ -240,7 +241,14 @@ function RuleForm({
         label="作用层"
         options={layers}
         value={[rule.layer]}
-        onChange={([layer]) => onChange({ ...rule, layer: layer ?? rule.layer })}
+        onChange={([layer = rule.layer]) =>
+          onChange({
+            ...rule,
+            // js 写法只能用来改显示，换到别的层就改成默认写法
+            ...(js && layer !== 'display' ? plainRulePattern(rule.pattern, rule.flags) : {}),
+            layer,
+          })
+        }
       />
       <TextArea
         label="匹配"
@@ -264,7 +272,11 @@ function RuleForm({
             label="只替换第一处"
             on={firstOnly}
             onChange={(on) =>
-              onChange({ ...rule, flags: rule.flags.replace(/g/g, '') + (on ? '' : 'g') })
+              onChange(
+                js
+                  ? { ...rule, flags: rule.flags.replace(/g/g, '') + (on ? '' : 'g') }
+                  : { ...rule, first_only: on }
+              )
             }
           />
           只替换第一处

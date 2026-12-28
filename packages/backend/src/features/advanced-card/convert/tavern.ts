@@ -1,10 +1,20 @@
 import {
   emptyAdvancedCardContent,
+  plainRulePattern,
   type AdvancedTextRule,
   type AdvancedWorldBookEntry,
 } from '@miniapp/shared';
 import { importNotes, type ConvertedCard } from './notes.js';
-import { hasContent, isObject, listOf, numberOf, objectOf, textOf, textsOf } from './read.js';
+import {
+  hasContent,
+  isObject,
+  listOf,
+  numberOf,
+  objectOf,
+  textOf,
+  textsOf,
+  uuidOf,
+} from './read.js';
 import type { Json } from './read.js';
 
 /**
@@ -41,30 +51,39 @@ function tavernEntry(value: Json, index: number): AdvancedWorldBookEntry {
   };
 }
 
-/** `/正文/修饰符` 拆开；没有斜杠包裹的整段当正文。 */
+/** `/正文/修饰符` 拆开；没有斜杠包裹的整段当正文，按全部替换算（春水实测）。 */
 export function splitRegex(source: string): { pattern: string; flags: string } {
   const match = /^\/([\s\S]+)\/([a-z]*)$/.exec(source);
-  return match ? { pattern: match[1]!, flags: match[2]! } : { pattern: source, flags: '' };
+  return match ? { pattern: match[1]!, flags: match[2]! } : { pattern: source, flags: 'g' };
 }
 
+/**
+ * 和春水一样分两种写法存（实测）：只改显示的留浏览器写法；会改到模型内容的转成默认写法，
+ * 修饰符写到开头，没有 g 记成只替换第一处。带前后断言的春水会停用，我们跑得了，照常启用。
+ */
 function tavernRule(value: Json): AdvancedTextRule {
   const placement = listOf(value.placement);
+  // 1 = 玩家输入，2 = AI 回复；斜杠命令、世界书等其他作用点春水没有，转成停用
+  const target = [
+    ...(placement.includes(2) ? (['ai'] as const) : []),
+    ...(placement.includes(1) ? (['user'] as const) : []),
+  ];
   const display = value.markdownOnly === true;
   const prompt = value.promptOnly === true;
+  const layer = display === prompt ? 'display_and_prompt' : display ? 'display' : 'prompt';
+  const { pattern, flags } = splitRegex(textOf(value.findRegex));
+  const replacement = textOf(value.replaceString).replaceAll('{{match}}', () => '$&');
   return {
-    id: textOf(value.id),
+    id: uuidOf(value.id),
     name: textOf(value.scriptName),
-    enabled: value.disabled !== true,
+    enabled: value.disabled !== true && target.length > 0,
     kind: 'replace',
-    dialect: 'js',
-    // 1 = 玩家输入，2 = AI 回复；斜杠命令、世界书等其他作用点春水没有
-    target: [
-      ...(placement.includes(2) ? (['ai'] as const) : []),
-      ...(placement.includes(1) ? (['user'] as const) : []),
-    ],
-    layer: display === prompt ? 'display_and_prompt' : display ? 'display' : 'prompt',
-    ...splitRegex(textOf(value.findRegex)),
-    replacement: textOf(value.replaceString),
+    target: target.length ? target : ['ai'],
+    layer,
+    replacement,
+    ...(layer === 'display'
+      ? { pattern, flags, dialect: 'js', first_only: false }
+      : plainRulePattern(pattern, flags)),
   };
 }
 

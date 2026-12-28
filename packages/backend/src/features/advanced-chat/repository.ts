@@ -151,7 +151,7 @@ export async function readAdvancedChatView(
     shortcut_commands: display.shortcut_commands,
     custom_css: display.custom_css,
     background_url: await backgroundUrl(display.background_mobile || display.background_desktop),
-    display_rules: rules.filter(({ enabled, layer }) => enabled && layer.startsWith('display')),
+    display_rules: rules.filter(({ enabled, layer }) => enabled && layer !== 'prompt'),
     history_rounds: row.history_rounds,
   };
 }

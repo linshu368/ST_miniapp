@@ -175,7 +175,9 @@ test('@advanced @advanced-chat 显示规则按作者写的替换；会卡死的�
     target,
     layer: 'display',
     pattern,
-    flags: 'g',
+    dialect: '',
+    flags: '',
+    first_only: false,
     replacement,
   });
   await openCard(page, {

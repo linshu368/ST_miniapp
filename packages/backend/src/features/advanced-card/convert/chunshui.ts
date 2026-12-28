@@ -7,7 +7,17 @@ import {
   type AdvancedWorldBookGroup,
 } from '@miniapp/shared';
 import { importNotes, unknownFieldCount, type ConvertedCard } from './notes.js';
-import { intIn, intsIn, isObject, listOf, numberOf, objectOf, textOf, textsOf } from './read.js';
+import {
+  intIn,
+  intsIn,
+  isObject,
+  listOf,
+  numberOf,
+  objectOf,
+  textOf,
+  textsOf,
+  uuidOf,
+} from './read.js';
 import type { Json } from './read.js';
 
 /**
@@ -86,7 +96,7 @@ export function chunshuiEntry(value: Json): AdvancedWorldBookEntry {
 export function chunshuiRule(value: Json): AdvancedTextRule {
   return {
     ...value,
-    id: textOf(value.id),
+    id: uuidOf(value.id),
     name: textOf(value.name),
     enabled: value.enabled === true,
     kind: textOf(value.kind) || 'replace',
@@ -94,8 +104,9 @@ export function chunshuiRule(value: Json): AdvancedTextRule {
     layer: textOf(value.layer),
     pattern: textOf(value.pattern),
     replacement: textOf(value.replacement),
-    // 没写 flags 时春水按「全部替换」处理；写了就按写的来
-    flags: typeof value.flags === 'string' ? value.flags : 'g',
+    dialect: textOf(value.dialect),
+    flags: textOf(value.flags),
+    first_only: value.first_only === true,
   };
 }
 

@@ -16,7 +16,7 @@ export const ADVANCED_CARD_LIMITS = {
   contentChars: 2_000_000,
   textChars: 500_000,
   worldBook: 2_000,
-  textRules: 500,
+  textRules: 1_000,
   patternChars: 5_000,
   openings: 50,
   worldBookGroups: 200,
@@ -70,11 +70,15 @@ export const AdvancedTextRuleSchema = z
     enabled: z.boolean(),
     kind: z.string().max(40),
     target: z.array(z.enum(['ai', 'user'])).max(2),
-    /** display 只改显示、prompt 只改发给模型、display_and_prompt 两者；其余取值先存着不执行 */
+    /** display 只改显示、prompt 只改发给模型、display_and_prompt 两者、persist 改写存储；映射规则没有 */
     layer: z.string().max(40),
     pattern: z.string().max(ADVANCED_CARD_LIMITS.patternChars),
     replacement: LongText,
+    /** js = 浏览器的正则，修饰符在 flags；空 = 默认写法，见 rule-pattern.ts */
+    dialect: z.string().max(20),
     flags: z.string().max(20),
+    /** 只替换第一处；只用于默认写法 */
+    first_only: z.boolean(),
   })
   .passthrough();
 export type AdvancedTextRule = z.infer<typeof AdvancedTextRuleSchema>;

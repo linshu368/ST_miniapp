@@ -1,0 +1,616 @@
+[
+  {
+    "name": "默认写法：全部替换、只替换第一处、开头标记、跨行、引用分组",
+    "rules": [
+      {
+        "name": "D1",
+        "enabled": true,
+        "kind": "replace",
+        "target": ["ai", "user"],
+        "layer": "display_and_prompt",
+        "pattern": "aa",
+        "replacement": "x"
+      },
+      {
+        "name": "D2",
+        "enabled": true,
+        "kind": "replace",
+        "target": ["ai", "user"],
+        "layer": "display_and_prompt",
+        "pattern": "ab",
+        "replacement": "x",
+        "first_only": true
+      },
+      {
+        "name": "D3",
+        "enabled": true,
+        "kind": "replace",
+        "target": ["ai", "user"],
+        "layer": "display_and_prompt",
+        "pattern": "(?i)ac",
+        "replacement": "x"
+      },
+      {
+        "name": "D4",
+        "enabled": true,
+        "kind": "replace",
+        "target": ["ai", "user"],
+        "layer": "display_and_prompt",
+        "pattern": "^ad",
+        "replacement": "x"
+      },
+      {
+        "name": "D5",
+        "enabled": true,
+        "kind": "replace",
+        "target": ["ai", "user"],
+        "layer": "display_and_prompt",
+        "pattern": "ae.ae",
+        "replacement": "x"
+      },
+      {
+        "name": "D6",
+        "enabled": true,
+        "kind": "replace",
+        "target": ["ai", "user"],
+        "layer": "display_and_prompt",
+        "pattern": "(?s)af.af",
+        "replacement": "x"
+      },
+      {
+        "name": "D7",
+        "enabled": true,
+        "kind": "replace",
+        "target": ["ai", "user"],
+        "layer": "display_and_prompt",
+        "pattern": "(?P<n>ag)(ah)",
+        "replacement": "[${n}|$2|$0|$n|$2a|$$|$&|$9]"
+      }
+    ],
+    "subject": "ai",
+    "input": "D1=aaaa=\nD2=abab=\nD3=acAC=\nD4=ad\nad=\nD5=ae\nae=\nD6=af\naf=\nD7=agah=",
+    "display": "D1=xx=\nD2=xab=\nD3=xx=\nD4=ad\nad=\nD5=ae\nae=\nD6=x=\nD7=[ag|ah|$0|$n|aha|$|agah|]=",
+    "prompt": "D1=xx=\nD2=xab=\nD3=xx=\nD4=ad\nad=\nD5=ae\nae=\nD6=x=\nD7=[ag|ah|$0|$n|aha|$|agah|]="
+  },
+  {
+    "name": "默认写法：名称分组、没参与的分组、(?m)",
+    "rules": [
+      {
+        "name": "D8",
+        "enabled": true,
+        "kind": "replace",
+        "target": ["ai", "user"],
+        "layer": "display_and_prompt",
+        "pattern": "(?<m>ai)",
+        "replacement": "<${m}>"
+      },
+      {
+        "name": "D9",
+        "enabled": true,
+        "kind": "replace",
+        "target": ["ai", "user"],
+        "layer": "display_and_prompt",
+        "pattern": "aj(ak)?",
+        "replacement": "{$1}"
+      },
+      {
+        "name": "D10",
+        "enabled": true,
+        "kind": "replace",
+        "target": ["ai", "user"],
+        "layer": "display_and_prompt",
+        "pattern": "al$",
+        "replacement": "x"
+      },
+      {
+        "name": "D11",
+        "enabled": true,
+        "kind": "replace",
+        "target": ["ai", "user"],
+        "layer": "display_and_prompt",
+        "pattern": "(?m)^am",
+        "replacement": "x"
+      }
+    ],
+    "subject": "ai",
+    "input": "D8=aiai=\nD9=ajajak=\nD10=al=\nD11=\nam\nam=",
+    "prompt": "D8=<ai><ai>=\nD9={}{ak}=\nD10=al=\nD11=\nx\nx="
+  },
+  {
+    "name": "默认写法：局部不分大小写、\\w 与 \\s 只认半角",
+    "rules": [
+      {
+        "name": "D12",
+        "enabled": true,
+        "kind": "replace",
+        "target": ["ai", "user"],
+        "layer": "display_and_prompt",
+        "pattern": "(?i:an)ao",
+        "replacement": "x"
+      },
+      {
+        "name": "D13",
+        "enabled": true,
+        "kind": "replace",
+        "target": ["ai", "user"],
+        "layer": "display_and_prompt",
+        "pattern": "ap\\w+",
+        "replacement": "x"
+      },
+      {
+        "name": "D14",
+        "enabled": true,
+        "kind": "replace",
+        "target": ["ai", "user"],
+        "layer": "display_and_prompt",
+        "pattern": "aq\\s",
+        "replacement": "x"
+      },
+      {
+        "name": "D15",
+        "enabled": true,
+        "kind": "replace",
+        "target": ["ai", "user"],
+        "layer": "display_and_prompt",
+        "pattern": "ar",
+        "replacement": "$<n>\\n\\1"
+      }
+    ],
+    "subject": "ai",
+    "input": "D12=ANaoANAO=\nD13=ap中文 apq_1=\nD14=aq　aq =\nD15=ar=",
+    "prompt": "D12=xANAO=\nD13=ap中文 x=\nD14=aq　x=\nD15=$<n>\\n\\1="
+  },
+  {
+    "name": "js 写法：没有 g 只换第一处，不影响模型",
+    "rules": [
+      {
+        "name": "J2",
+        "enabled": true,
+        "kind": "replace",
+        "target": ["ai", "user"],
+        "layer": "display",
+        "pattern": "bb",
+        "replacement": "x",
+        "flags": "",
+        "dialect": "js"
+      },
+      {
+        "name": "J5",
+        "enabled": true,
+        "kind": "replace",
+        "target": ["ai", "user"],
+        "layer": "display",
+        "pattern": "be",
+        "replacement": "x",
+        "dialect": "js"
+      }
+    ],
+    "subject": "ai",
+    "input": "J2=bbbb=\nJ5=bebe=",
+    "display": "J2=xbb=\nJ5=xbe=",
+    "prompt": "J2=bbbb=\nJ5=bebe="
+  },
+  {
+    "name": "js 写法：修饰符与前面断言",
+    "rules": [
+      {
+        "name": "J6",
+        "enabled": true,
+        "kind": "replace",
+        "target": ["ai", "user"],
+        "layer": "display",
+        "pattern": "bf.bf",
+        "replacement": "x",
+        "flags": "gs",
+        "dialect": "js"
+      },
+      {
+        "name": "J8",
+        "enabled": true,
+        "kind": "replace",
+        "target": ["ai", "user"],
+        "layer": "display",
+        "pattern": "(?<=bi)bj",
+        "replacement": "x",
+        "flags": "g",
+        "dialect": "js"
+      },
+      {
+        "name": "J9",
+        "enabled": true,
+        "kind": "replace",
+        "target": ["ai", "user"],
+        "layer": "display",
+        "pattern": "^bk",
+        "replacement": "x",
+        "flags": "gm",
+        "dialect": "js"
+      }
+    ],
+    "subject": "ai",
+    "input": "J6=bf\nbf=\nJ8=bibj=\nJ9=\nbk\nbk=",
+    "display": "J6=x=\nJ8=bix=\nJ9=\nx\nx=",
+    "prompt": "J6=bf\nbf=\nJ8=bibj=\nJ9=\nbk\nbk="
+  },
+  {
+    "name": "js 写法：引用分组按浏览器规则",
+    "rules": [
+      {
+        "name": "J7",
+        "enabled": true,
+        "kind": "replace",
+        "target": ["ai", "user"],
+        "layer": "display",
+        "pattern": "(?<n>bg)(bh)",
+        "replacement": "[$<n>|$2|$&|${n}|$$|$9|$0]",
+        "flags": "g",
+        "dialect": "js"
+      }
+    ],
+    "subject": "ai",
+    "input": "J7=bgbh=",
+    "display": "J7=[bg|bh|bgbh|${n}|$|$9|$0]="
+  },
+  {
+    "name": "改写存储最先执行，之后显示和发给模型各算各的",
+    "rules": [
+      {
+        "name": "O1",
+        "enabled": true,
+        "pattern": "ca",
+        "kind": "replace",
+        "target": ["ai", "user"],
+        "layer": "display",
+        "replacement": "cb"
+      },
+      {
+        "name": "O2",
+        "enabled": true,
+        "pattern": "cb",
+        "kind": "replace",
+        "target": ["ai", "user"],
+        "layer": "persist",
+        "replacement": "cc"
+      },
+      {
+        "name": "O3",
+        "enabled": true,
+        "pattern": "cd",
+        "kind": "replace",
+        "target": ["ai", "user"],
+        "layer": "persist",
+        "replacement": "ce"
+      },
+      {
+        "name": "O4",
+        "enabled": true,
+        "pattern": "ce",
+        "kind": "replace",
+        "target": ["ai", "user"],
+        "layer": "display",
+        "replacement": "cf"
+      },
+      {
+        "name": "O5",
+        "enabled": true,
+        "pattern": "ce",
+        "kind": "replace",
+        "target": ["ai", "user"],
+        "layer": "prompt",
+        "replacement": "cg"
+      },
+      {
+        "name": "U1",
+        "enabled": true,
+        "pattern": "da",
+        "kind": "replace",
+        "target": ["user"],
+        "layer": "persist",
+        "replacement": "db"
+      },
+      {
+        "name": "U2",
+        "enabled": true,
+        "pattern": "db",
+        "kind": "replace",
+        "target": ["user"],
+        "layer": "display",
+        "replacement": "dc"
+      }
+    ],
+    "subject": "ai",
+    "input": "ca cb cd ce",
+    "saved": "ca cc ce ce",
+    "display": "cb cc cf cf",
+    "prompt": "ca cc cg cg"
+  },
+  {
+    "name": "改写存储：玩家输入",
+    "rules": [
+      {
+        "name": "O1",
+        "enabled": true,
+        "pattern": "ca",
+        "kind": "replace",
+        "target": ["ai", "user"],
+        "layer": "display",
+        "replacement": "cb"
+      },
+      {
+        "name": "O2",
+        "enabled": true,
+        "pattern": "cb",
+        "kind": "replace",
+        "target": ["ai", "user"],
+        "layer": "persist",
+        "replacement": "cc"
+      },
+      {
+        "name": "O3",
+        "enabled": true,
+        "pattern": "cd",
+        "kind": "replace",
+        "target": ["ai", "user"],
+        "layer": "persist",
+        "replacement": "ce"
+      },
+      {
+        "name": "O4",
+        "enabled": true,
+        "pattern": "ce",
+        "kind": "replace",
+        "target": ["ai", "user"],
+        "layer": "display",
+        "replacement": "cf"
+      },
+      {
+        "name": "O5",
+        "enabled": true,
+        "pattern": "ce",
+        "kind": "replace",
+        "target": ["ai", "user"],
+        "layer": "prompt",
+        "replacement": "cg"
+      },
+      {
+        "name": "U1",
+        "enabled": true,
+        "pattern": "da",
+        "kind": "replace",
+        "target": ["user"],
+        "layer": "persist",
+        "replacement": "db"
+      },
+      {
+        "name": "U2",
+        "enabled": true,
+        "pattern": "db",
+        "kind": "replace",
+        "target": ["user"],
+        "layer": "display",
+        "replacement": "dc"
+      }
+    ],
+    "subject": "user",
+    "input": "ca cb cd ce da db",
+    "saved": "ca cc ce ce db db",
+    "display": "cb cc cf cf dc dc",
+    "prompt": "ca cc cg cg db db"
+  },
+  {
+    "name": "映射规则只隐藏勾了「不显示命中的原文」的，不影响模型",
+    "rules": [
+      {
+        "name": "M1",
+        "enabled": true,
+        "pattern": "^@(.+?)：(.+)$",
+        "kind": "map",
+        "target": ["ai"],
+        "map": {
+          "event_type": "say",
+          "fields": {
+            "speaker": "$1",
+            "text": "$2"
+          },
+          "scope": "line",
+          "hide_match": true
+        }
+      },
+      {
+        "name": "M2",
+        "enabled": true,
+        "pattern": "^#(.+)$",
+        "kind": "map",
+        "target": ["ai"],
+        "map": {
+          "event_type": "narrate",
+          "fields": {
+            "text": "$1"
+          },
+          "scope": "line"
+        }
+      },
+      {
+        "name": "M3",
+        "enabled": true,
+        "pattern": "<好感>(\\d+)</好感>",
+        "kind": "map",
+        "target": ["ai"],
+        "map": {
+          "event_type": "gauge",
+          "fields": {
+            "name": "好感",
+            "value": "$1"
+          },
+          "scope": "turn",
+          "hide_match": true
+        }
+      },
+      {
+        "name": "M4",
+        "enabled": true,
+        "pattern": "<地点>(.+?)</地点>",
+        "kind": "map",
+        "target": ["ai"],
+        "map": {
+          "event_type": "scene",
+          "fields": {
+            "name": "$1"
+          },
+          "scope": "turn"
+        }
+      },
+      {
+        "name": "M5",
+        "enabled": true,
+        "pattern": "<面板>([\\s\\S]*?)</面板>",
+        "kind": "map",
+        "target": ["ai"],
+        "map": {
+          "event_type": "panel",
+          "fields": {
+            "title": "面板",
+            "content": "$1"
+          },
+          "scope": "turn",
+          "hide_match": true
+        }
+      },
+      {
+        "name": "M6",
+        "enabled": true,
+        "pattern": "<表情>(.+?)</表情>",
+        "kind": "map",
+        "target": ["ai"],
+        "map": {
+          "event_type": "expression",
+          "fields": {
+            "character": "甲",
+            "name": "$1"
+          },
+          "scope": "line",
+          "value_map": {
+            "name": {
+              "笑": "smile"
+            }
+          }
+        }
+      }
+    ],
+    "subject": "ai",
+    "input": "开头\n@甲：你好呀\n#天黑了\n<好感>80</好感>\n<地点>灯塔</地点>\n<面板>一\n二</面板>\n<表情>笑</表情>结尾",
+    "display": "开头\n\n#天黑了\n\n<地点>灯塔</地点>\n\n<表情>笑</表情>结尾",
+    "prompt": "开头\n@甲：你好呀\n#天黑了\n<好感>80</好感>\n<地点>灯塔</地点>\n<面板>一\n二</面板>\n<表情>笑</表情>结尾"
+  },
+  {
+    "name": "先隐藏映射命中的原文，再替换",
+    "rules": [
+      {
+        "name": "H1",
+        "enabled": true,
+        "pattern": "ay",
+        "kind": "replace",
+        "target": ["ai"],
+        "layer": "display",
+        "replacement": "az"
+      },
+      {
+        "name": "H2",
+        "enabled": true,
+        "kind": "map",
+        "target": ["ai"],
+        "pattern": "az",
+        "map": {
+          "event_type": "var",
+          "fields": {
+            "k": "1"
+          },
+          "scope": "turn",
+          "hide_match": true
+        }
+      }
+    ],
+    "subject": "ai",
+    "input": "ay az",
+    "display": "az "
+  },
+  {
+    "name": "引用不存在的分组为空，数字紧跟分组",
+    "rules": [
+      {
+        "name": "E1",
+        "enabled": true,
+        "pattern": "(ax)",
+        "kind": "replace",
+        "target": ["ai"],
+        "layer": "display",
+        "replacement": "[${foo}|${1}|$10|$50|$<zz>|${1}2]"
+      }
+    ],
+    "subject": "ai",
+    "input": "ax",
+    "display": "[|ax|ax0|0|$<zz>|ax2]"
+  },
+  {
+    "name": "不用转义的括号、多余的反斜杠、\\z、\\p{Han}",
+    "rules": [
+      {
+        "name": "E2",
+        "enabled": true,
+        "pattern": "bx{y",
+        "kind": "replace",
+        "target": ["ai"],
+        "layer": "display",
+        "replacement": "ok"
+      },
+      {
+        "name": "E3",
+        "enabled": true,
+        "pattern": "b\\_c\\-d\\:e",
+        "kind": "replace",
+        "target": ["ai"],
+        "layer": "display",
+        "replacement": "ok"
+      },
+      {
+        "name": "E4",
+        "enabled": true,
+        "pattern": "[\\s\\S]q\\z",
+        "kind": "replace",
+        "target": ["ai"],
+        "layer": "display",
+        "replacement": "END"
+      },
+      {
+        "name": "E5",
+        "enabled": true,
+        "pattern": "\\p{Han}w",
+        "kind": "replace",
+        "target": ["ai"],
+        "layer": "display",
+        "replacement": "汉"
+      },
+      {
+        "name": "E6",
+        "enabled": true,
+        "pattern": "c.d",
+        "kind": "replace",
+        "target": ["ai"],
+        "layer": "display",
+        "replacement": "ok"
+      },
+      {
+        "name": "E7",
+        "enabled": true,
+        "pattern": "(?-i)ez",
+        "kind": "replace",
+        "target": ["ai"],
+        "layer": "display",
+        "replacement": "ok"
+      }
+    ],
+    "subject": "ai",
+    "input": "bx{y b_c-d:e 中w c\nd c😀d EZez 完q",
+    "display": "ok ok 汉 c\nd ok EZok END"
+  }
+]

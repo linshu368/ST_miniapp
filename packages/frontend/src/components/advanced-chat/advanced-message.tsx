@@ -6,20 +6,20 @@ import {
   applyAdvancedMacros,
   splitAdvancedReply,
   visibleStreamingReply,
+  type AdvancedRuleStep,
   type ChatMessage,
 } from '@miniapp/shared';
 import { ChatThinking } from '@/components/chat/chat-thinking';
 import { copyText } from '@/components/continuations/continuation-share-link';
 import { useDisplayText, type DisplayRuleRunner } from '@/lib/advanced-chat/display-rules';
-import type { DisplayRuleStep } from '@/lib/advanced-chat/display-rules.worker';
 import { cn } from '@/lib/utils';
 import { ADVANCED_PROSE_CLASS, AdvancedReply } from './advanced-reply';
 
 /** 整段对话共用、不随消息变化的东西 */
 export interface AdvancedDisplayContext {
   title: string;
-  userSteps: DisplayRuleStep[];
-  aiSteps: DisplayRuleStep[];
+  userSteps: AdvancedRuleStep[];
+  aiSteps: AdvancedRuleStep[];
   runner: DisplayRuleRunner;
   onCopy: (text: string) => void;
 }

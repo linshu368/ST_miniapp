@@ -1,4 +1,4 @@
-import type { AdvancedCardContent, AdvancedOpening } from '../api/advanced-cards';
+import type { AdvancedCardContent, AdvancedOpening, AdvancedTextRule } from '../api/advanced-cards';
 
 type Json = Record<string, unknown>;
 
@@ -23,6 +23,12 @@ function exportOpening({ user, ai }: AdvancedOpening, index: number): string {
     ? JSON.stringify({ id: String(index + 1), user, ai })
     : user;
 }
+
+/** 默认写法带着 js 写法才有的字段会被春水整份拒收，所以没用上的就不写。 */
+const exportRule = ({ dialect, flags, first_only, layer, ...rule }: AdvancedTextRule): Json => ({
+  ...rule,
+  ...omitEmpty(dialect === 'js' ? { layer, dialect, flags } : { layer, first_only }),
+});
 
 /**
  * 导出成春水的作品文件：能再导回来，也能带去认这种文件的平台。
@@ -63,8 +69,7 @@ export function exportAdvancedCard(
       })
     ),
     embeddedWorldBookCategories: prompt.world_book_groups,
-    // 规则的 flags 为空表示只替换第一处，省略会被当成全部替换，所以不走省略
-    textRules: prompt.text_rules,
+    textRules: prompt.text_rules.map(exportRule),
   });
   const assets = omitEmpty({
     customCss: display.custom_css,

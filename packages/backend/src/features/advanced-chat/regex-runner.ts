@@ -55,7 +55,8 @@ export function createBoundedRegexRunner(): BoundedRegexRunner {
   return {
     skipped,
     test: (pattern, flags, text) => run(TEST, { pattern, flags, text }, false),
-    replace: (pattern, flags, text, replacement) =>
+    // 逐行匹配只用于隐藏显示的原文，服务端用不到
+    replace: ({ pattern, flags, replacement }, text) =>
       run(REPLACE, { pattern, flags, text, replacement }, text),
   };
 }

@@ -1,39 +1,24 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { applyAdvancedTextRules, type AdvancedTextRule } from '@miniapp/shared';
+import { advancedRuleSteps, type AdvancedRuleStep, type AdvancedTextRule } from '@miniapp/shared';
 import { createLogger } from '@/lib/logger';
-import type {
-  DisplayRuleRequest,
-  DisplayRuleResponse,
-  DisplayRuleStep,
-} from './display-rules.worker';
+import type { DisplayRuleRequest, DisplayRuleResponse } from './display-rules.worker';
 
 const log = createLogger('advanced-chat');
 
 /** 单条消息的时限。老手机第一次启动 Worker 就要几百毫秒，不能卡得和服务端一样紧。 */
 const TIMEOUT_MS = 2_000;
 
-/** 哪些规则对谁生效、先后顺序都由 shared 决定，这里只把要执行的几步取出来。surface 选 prompt 是编辑页的测试台用。 */
-export function displayRuleSteps(
+/** 从原文到玩家看到的要做哪几步替换。surface 选 prompt 是编辑页的测试台用。 */
+export const displayRuleSteps = (
   rules: AdvancedTextRule[],
   subject: 'user' | 'ai',
   surface: 'display' | 'prompt' = 'display'
-): DisplayRuleStep[] {
-  const steps: DisplayRuleStep[] = [];
-  applyAdvancedTextRules('', rules, {
-    subject,
-    surface,
-    regex: {
-      test: () => false,
-      replace: (pattern, flags, text, replacement) => {
-        steps.push({ pattern, flags, replacement });
-        return text;
-      },
-    },
-  });
-  return steps;
-}
+): AdvancedRuleStep[] => [
+  ...advancedRuleSteps(rules, subject, 'persist'),
+  ...advancedRuleSteps(rules, subject, surface),
+];
 
 interface Job extends DisplayRuleRequest {
   key: string;
@@ -51,7 +36,7 @@ export class DisplayRuleRunner {
   private nextId = 0;
 
   /** 同一个 key 还没轮到的旧任务直接作废：边写边显示时只有最新的内容有用。 */
-  run(key: string, text: string, steps: DisplayRuleStep[], done: (text: string) => void): void {
+  run(key: string, text: string, steps: AdvancedRuleStep[], done: (text: string) => void): void {
     const job = { id: (this.nextId += 1), key, text, steps, done };
     const waiting = this.queue.findIndex((item) => item.key === key);
     if (waiting >= 0) this.queue[waiting] = job;
@@ -108,7 +93,7 @@ export class DisplayRuleRunner {
 export function useDisplayText(
   key: string,
   text: string,
-  steps: DisplayRuleStep[],
+  steps: AdvancedRuleStep[],
   runner: DisplayRuleRunner
 ): string | null {
   const [shown, setShown] = useState<{ source: string; text: string } | null>(null);

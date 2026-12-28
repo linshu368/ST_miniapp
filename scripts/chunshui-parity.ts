@@ -4,8 +4,11 @@
  */
 import { readFileSync } from 'node:fs';
 import {
+  advancedRuleStep,
+  advancedRuleSteps,
   assembleAdvancedPrompt,
   directRegexRunner,
+  runAdvancedRules,
   splitAdvancedReply,
 } from '../packages/shared/src/index.js';
 import { convertCard } from '../packages/backend/src/features/advanced-card/convert/index.js';
@@ -53,17 +56,13 @@ function tavernConversion(): void {
   same('酒馆卡转换：文本规则条数', ours.prompt.text_rules.length, theirs.prompt.text_rules.length);
   ours.prompt.text_rules.forEach((rule, index) => {
     const other = theirs.prompt.text_rules[index];
-    const fields = [
-      'name',
-      'enabled',
-      'target',
-      'layer',
-      'pattern',
-      'replacement',
-      'flags',
-    ] as const;
+    const fields = ['name', 'enabled', 'target', 'layer', 'pattern', 'replacement'] as const;
     for (const field of fields)
       same(`酒馆卡转换：文本规则第 ${index + 1} 条的 ${field}`, rule[field], other?.[field]);
+    // 两边写法可以不同（我们一律按浏览器正则存），只看替换全部还是第一处
+    const all = (item: typeof rule | undefined) =>
+      item && advancedRuleStep(item).flags.includes('g');
+    same(`酒馆卡转换：文本规则第 ${index + 1} 条替换几处`, all(rule), all(other));
   });
 }
 
@@ -105,6 +104,32 @@ function promptAssembly(): void {
   }
 }
 
+interface RuleCase {
+  name: string;
+  rules: unknown[];
+  subject: 'ai' | 'user';
+  input: string;
+  saved?: string;
+  display?: string;
+  prompt?: string;
+}
+
+/** 文本规则：和春水编辑页测试台的三种结果比。 */
+function textRules(): void {
+  const cases = JSON.parse(readFileSync(new URL('rule-cases.json', DIR), 'utf8')) as RuleCase[];
+  for (const { name, rules, subject, input, ...expected } of cases) {
+    const card = { braindance: { title: '规则', textRules: rules } };
+    const { text_rules } = convertCard(card).content.prompt;
+    const run = (text: string, surface: 'persist' | 'display' | 'prompt') =>
+      runAdvancedRules(text, advancedRuleSteps(text_rules, subject, surface), directRegexRunner);
+    const saved = run(input, 'persist');
+    const actual = { saved, display: run(saved, 'display'), prompt: run(saved, 'prompt') };
+    for (const key of ['saved', 'display', 'prompt'] as const)
+      if (expected[key] !== undefined)
+        same(`文本规则：${name}（${key}）`, actual[key], expected[key]);
+  }
+}
+
 /** 一条回复分成哪几段显示。 */
 function replyDisplay(): void {
   const cases = JSON.parse(readFileSync(new URL('display-cases.json', DIR), 'utf8')) as Array<{
@@ -126,7 +151,7 @@ function report(message: string): void {
   );
 }
 
-for (const check of [tavernConversion, promptAssembly, replyDisplay]) {
+for (const check of [tavernConversion, promptAssembly, textRules, replyDisplay]) {
   try {
     check();
   } catch (error) {

@@ -13,7 +13,7 @@ export interface AdvancedChatView {
   custom_css: string;
   /** 约 30～60 分钟后失效，不要存 */
   background_url: string | null;
-  /** 只含启用的、会改显示的规则 */
+  /** 启用的规则，去掉只改发给模型的；改写存储和映射隐藏也会影响显示 */
   display_rules: AdvancedTextRule[];
   /** 当前生效的基础记忆轮数 */
   history_rounds: number;

@@ -1,6 +1,6 @@
 import { applyAdvancedMacros } from './macros';
 import type { AdvancedRegexRunner } from './regex-runner';
-import { applyAdvancedTextRules } from './text-rules';
+import { advancedRuleSteps, runAdvancedRules, type AdvancedRuleSubject } from './text-rules';
 import {
   ADVANCED_INSERT_POSITION,
   matchAdvancedWorldBook,
@@ -46,11 +46,23 @@ export interface AdvancedAssembled {
  *   本轮：前置词 → 前置位世界书 → 玩家输入 → 后置词 → 后置位世界书，合成一整条
  */
 export function assembleAdvancedPrompt(input: AdvancedAssembleInput): AdvancedAssembled {
-  const { prompt, turns, regex } = input;
+  const { prompt, regex } = input;
   const macro = { title: prompt.title, now: input.now };
   const expand = (text: string) => applyAdvancedMacros(text, macro);
-  const rules = (text: string, subject: 'user' | 'ai' | 'system') =>
-    applyAdvancedTextRules(text, prompt.text_rules, { subject, surface: 'prompt', regex });
+  const runner = (surface: 'persist' | 'prompt') => {
+    const steps = (subject: AdvancedRuleSubject) =>
+      advancedRuleSteps(prompt.text_rules, subject, surface);
+    const bySubject = { user: steps('user'), ai: steps('ai'), system: steps('system') };
+    return (text: string, subject: AdvancedRuleSubject) =>
+      runAdvancedRules(text, bySubject[subject], regex);
+  };
+  const persist = runner('persist');
+  const rules = runner('prompt');
+  const turns = input.turns.map(({ user, assistant }) => ({
+    user: persist(user, 'user'),
+    assistant: persist(assistant, 'ai'),
+  }));
+  const userInput = persist(input.userInput, 'user');
 
   const system = [
     prompt.jailbreak_enabled ? expand(prompt.jailbreak_prompt) : '',
@@ -59,7 +71,7 @@ export function assembleAdvancedPrompt(input: AdvancedAssembleInput): AdvancedAs
   ];
   const before = expand(prompt.pre_prompt);
   const hits = matchAdvancedWorldBook(prompt.world_book, {
-    messages: [...toMessages(turns), { role: 'user', content: input.userInput }],
+    messages: [...toMessages(turns), { role: 'user', content: userInput }],
     systemText: system.join('\n'),
     beforeText: before,
     regex,
@@ -82,7 +94,7 @@ export function assembleAdvancedPrompt(input: AdvancedAssembleInput): AdvancedAs
   const userMessage = joinParts([
     before,
     ...at(ADVANCED_INSERT_POSITION.before),
-    rules(input.userInput, 'user'),
+    rules(userInput, 'user'),
     expand(prompt.post_prompt),
     ...at(ADVANCED_INSERT_POSITION.after),
   ]);

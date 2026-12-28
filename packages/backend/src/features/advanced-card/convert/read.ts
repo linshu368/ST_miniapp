@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 /** 从不可信的导入 JSON 里取值：类型不对一律当作没有，不抛错；文字原样返回，不裁剪、不改写。 */
 export type Json = Record<string, unknown>;
 
@@ -42,3 +44,8 @@ export function storableJson(value: unknown, depth = 0): unknown {
     Object.entries(value).map(([key, item]) => [storableText(key), storableJson(item, depth + 1)])
   );
 }
+
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+/** 春水只认 uuid 编号的规则；原文件没有或写成别的，换一个新的，导出去才不会被整份拒收。 */
+export const uuidOf = (value: unknown): string =>
+  typeof value === 'string' && UUID.test(value) ? value : randomUUID();

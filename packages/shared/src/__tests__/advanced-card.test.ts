@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   advancedScanDepth,
-  applyAdvancedTextRules,
+  advancedRuleBroken,
+  advancedRuleSteps,
   assembleAdvancedPrompt,
   directRegexRunner,
   emptyAdvancedCardContent,
+  runAdvancedRules,
   splitAdvancedReply,
   visibleStreamingReply,
   type AdvancedAssembleInput,
@@ -38,7 +40,9 @@ const rule = (over: Partial<AdvancedTextRule>): AdvancedTextRule => ({
   layer: 'display',
   pattern: '',
   replacement: '',
-  flags: 'g',
+  dialect: '',
+  flags: '',
+  first_only: false,
   ...over,
 });
 function assemble(
@@ -88,13 +92,61 @@ describe('高级卡提示词拼装', () => {
     expect(advancedScanDepth([entry({ keys: ['a'], scanDepth: 6 })])).toBe(6);
     expect(advancedScanDepth([entry({ keys: ['a'] })])).toBe(200);
   });
+});
 
-  it('改写存储等还没支持的作用层先不执行', () => {
+describe('文本规则', () => {
+  const run = (
+    text: string,
+    rules: AdvancedTextRule[],
+    surface: 'persist' | 'display' | 'prompt' = 'display'
+  ) => runAdvancedRules(text, advancedRuleSteps(rules, 'ai', surface), directRegexRunner);
+
+  it('不认识的作用层不执行', () => {
     const rules = [rule({ layer: 'storage', pattern: '甲', replacement: '乙' })];
-    for (const surface of ['display', 'prompt'] as const)
-      expect(
-        applyAdvancedTextRules('甲', rules, { subject: 'ai', surface, regex: directRegexRunner })
-      ).toBe('甲');
+    for (const surface of ['persist', 'display', 'prompt'] as const)
+      expect(run('甲', rules, surface)).toBe('甲');
+  });
+
+  it('默认写法全部替换，勾了只替换第一处才换一处；js 写法看有没有 g', () => {
+    const text = 'aa';
+    const swap = { pattern: 'a', replacement: 'b' };
+    expect(run(text, [rule(swap)])).toBe('bb');
+    expect(run(text, [rule({ ...swap, first_only: true })])).toBe('ba');
+    expect(run(text, [rule({ ...swap, dialect: 'js' })])).toBe('ba');
+    expect(run(text, [rule({ ...swap, dialect: 'js', flags: 'g' })])).toBe('bb');
+  });
+
+  it('普通写法先于 js 写法执行，与列表顺序无关', () => {
+    const rules = [
+      rule({ dialect: 'js', flags: 'g', pattern: '乙', replacement: '丙' }),
+      rule({ pattern: '甲', replacement: '乙' }),
+    ];
+    expect(run('甲', rules)).toBe('丙');
+  });
+
+  it('改写存储影响之后每一轮发给模型的历史和世界书扫描', () => {
+    const { messages } = assemble(
+      {
+        text_rules: [rule({ layer: 'persist', pattern: '旧词', replacement: '新词' })],
+        world_book: [entry({ keys: ['新词'], content: '命中' })],
+      },
+      { turns: [{ user: '旧词', assistant: '旧词' }] }
+    );
+    expect(messages.map(({ content }) => content)).toEqual(['命中', '旧词', '新词', '你好']);
+  });
+
+  it('映射规则只隐藏显示，不改发给模型的', () => {
+    const map = { event_type: 'say', scope: 'line', hide_match: true };
+    const rules = [rule({ kind: 'map', layer: '', pattern: '^@.*$', map })];
+    expect(run('一\n@二\n三', rules)).toBe('一\n\n三');
+    expect(run('一\n@二\n三', rules, 'prompt')).toBe('一\n@二\n三');
+  });
+
+  it('写错的表达式能提示出来，执行时原样保留', () => {
+    const broken = rule({ pattern: '(甲' });
+    expect(advancedRuleBroken(broken)).toBe(true);
+    expect(advancedRuleBroken(rule({ pattern: '(?i)甲{' }))).toBe(false);
+    expect(run('甲', [broken])).toBe('甲');
   });
 });
 

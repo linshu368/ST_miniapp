@@ -143,7 +143,9 @@ test('@advanced @advanced-editor 只改名称，其余内容连不认识的字�
         layer: '',
         pattern: '(',
         replacement: '',
+        dialect: '',
         flags: '',
+        first_only: false,
         map: { event_type: 'say', scope: 'line' },
       },
     ],
@@ -272,6 +274,15 @@ test('@advanced @advanced-editor @layout 平台美化：资源库、预览、文
     .click();
   await button(page, '运行').click();
   await expect(page.getByLabel('玩家看到')).toHaveText('<状态>晴</状态>天亮了');
+  await page
+    .getByRole('group', { name: '作用层' })
+    .getByRole('button', { name: '改写存储', exact: true })
+    .click();
+  await page.getByRole('switch', { name: '只替换第一处' }).click();
+  await field(page, '样本文本').fill('<状态>晴</状态><状态>雨</状态>');
+  await button(page, '运行').click();
+  await expect(page.getByLabel('玩家看到')).toHaveText('【晴】<状态>雨</状态>');
+  await expect(page.getByLabel('发给模型')).toHaveText('【晴】<状态>雨</状态>');
   await expectMobileLayout(page);
   await preview.screenshot('高级编辑-文本规则');
   await field(page, '匹配').fill('(');

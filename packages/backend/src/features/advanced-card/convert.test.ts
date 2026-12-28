@@ -39,6 +39,8 @@ describe('识别来源', () => {
   });
 });
 
+const ruleId = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
 describe('春水', () => {
   it('缺少 enabled 的条目和规则是停用的，不能被当成启用', () => {
     const { content } = convertCard(
@@ -161,9 +163,11 @@ describe('导出再导入', () => {
           { name: '关', triggerExpression: 'NOT (甲)' },
         ],
         textRules: [
-          { id: '1', name: '第一处', enabled: true, pattern: 'a', replacement: '', flags: '' },
-          { id: '2', name: '全部', layer: 'prompt', target: ['user', 'ai'], pattern: 'b' },
-          { id: '3', kind: 'map', pattern: 'c', map: { event_type: 'say', scope: 'line' } },
+          { id: ruleId(1), name: '第一处', enabled: true, pattern: 'a', first_only: true },
+          { id: ruleId(2), name: '全部', layer: 'prompt', target: ['user', 'ai'], pattern: 'b' },
+          { id: ruleId(3), kind: 'map', pattern: 'c', map: { event_type: 'say', scope: 'line' } },
+          { id: ruleId(4), layer: 'display', pattern: 'd', dialect: 'js', flags: 'gi' },
+          { id: ruleId(5), layer: 'display', pattern: 'e', dialect: 'js' },
         ],
         historyRounds: 9,
         assets: {
@@ -218,7 +222,37 @@ describe('酒馆', () => {
 
   it('拆开正则的修饰符，正文里的斜杠不受影响', () => {
     expect(splitRegex('/<a>(.*?)<\\/a>/gs')).toEqual({ pattern: '<a>(.*?)<\\/a>', flags: 'gs' });
-    expect(splitRegex('a/b')).toEqual({ pattern: 'a/b', flags: '' });
+    expect(splitRegex('a/b')).toEqual({ pattern: 'a/b', flags: 'g' });
+  });
+
+  it('只改显示的规则留浏览器写法，会改到模型内容的转成默认写法', () => {
+    const script = (findRegex: string, over: Record<string, unknown>) => ({
+      findRegex,
+      replaceString: '[{{match}}]',
+      placement: [1, 2],
+      ...over,
+    });
+    const { content } = convertCard({
+      spec: 'chara_card_v2',
+      data: {
+        name: '灯塔',
+        first_mes: '来了',
+        extensions: {
+          regex_scripts: [
+            script('/a.b/gis', { markdownOnly: true }),
+            script('/a.b/gis', { promptOnly: true }),
+            script('/ab/', {}),
+            script('ab', { placement: [5] }),
+          ],
+        },
+      },
+    });
+    const [shown, sent, once, elsewhere] = content.prompt.text_rules;
+    expect(shown).toMatchObject({ pattern: 'a.b', dialect: 'js', flags: 'gis', layer: 'display' });
+    expect(sent).toMatchObject({ pattern: '(?is)a.b', dialect: '', flags: '', layer: 'prompt' });
+    expect(sent).toMatchObject({ replacement: '[$&]', target: ['ai', 'user'], first_only: false });
+    expect(once).toMatchObject({ layer: 'display_and_prompt', enabled: true, first_only: true });
+    expect(elsewhere).toMatchObject({ enabled: false });
   });
 });
 

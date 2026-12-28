@@ -6,6 +6,7 @@
 
 - `tavern-card*.json`：酒馆卡，和春水导入后再导出的同一张卡。
 - `display-cases.json`：一条回复分成哪几段显示（正文、片段、独立小网页）。
+- `rule-cases.json`：文本规则在春水编辑页测试台里的三种结果（保存的、显示的、发给模型的）。
 - `prompt-cases.json`：卡里到处埋【编号】，让模型照实抄出收到的编号，得到每轮提示词的真实顺序。
 
 我们有了自己的规则、不再需要这份比对时，删掉本目录、`scripts/chunshui-parity.ts`、根 `package.json` 里的 `check:chunshui-parity` 和 `ci.yml` 里对应的一步即可，别处没有引用。

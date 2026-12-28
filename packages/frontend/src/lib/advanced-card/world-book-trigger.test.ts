@@ -15,7 +15,7 @@ const hits = (value: AdvancedWorldBookEntry, content: string) =>
     random: () => 0,
     regex: {
       test: (pattern, flags, text) => new RegExp(pattern, flags).test(text),
-      replace: (_pattern, _flags, text) => text,
+      replace: (_step, text) => text,
     },
   }).length > 0;
 

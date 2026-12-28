@@ -188,7 +188,9 @@ describe('高级卡的一轮对话', () => {
       layer: 'prompt',
       pattern: '(.*?,){25}P',
       replacement: 'x',
+      dialect: 'js',
       flags: 'g',
+      first_only: false,
     };
     const text_rules = [bad, { ...bad, pattern: '本轮', replacement: '改过' }];
     mocks.startTurn.mockResolvedValue({
