@@ -54,21 +54,6 @@ export interface FreeZoneAccessFacts {
   communityFreeChat?: CommunityFreeChatFact | null;
   /** 运营手动延长的畅聊（可能多段）；没有或没读（缺省）都按没有 */
   manualFreeChat?: readonly ManualFreeChatFact[] | null;
-  /** 按用户覆盖的新人试用小时数（A/B 实验用）；缺省沿用 config.access.trial_hours */
-  trialHoursOverride?: number | null;
-}
-
-function effectiveTrialHours(
-  access: FreeZoneConfig['access'],
-  facts: FreeZoneAccessFacts | null
-): number {
-  const override = facts?.trialHoursOverride;
-  return typeof override === 'number' &&
-    Number.isInteger(override) &&
-    override >= 1 &&
-    override <= 720
-    ? override
-    : access.trial_hours;
 }
 
 export interface TimeWindow {
@@ -175,7 +160,6 @@ function readTimeline(
         endsAt: parseTime(raw.endsAt),
       }
     : null;
-  const trialHours = effectiveTrialHours(access, facts);
   const manual = (facts?.manualFreeChat ?? []).flatMap((item) => {
     const grantedAt = parseTime(item.grantedAt);
     const startsAt = parseTime(item.startsAt);
@@ -187,7 +171,7 @@ function readTimeline(
   return {
     createdAt,
     manual,
-    trialEnd: trialEligible ? createdAt + trialHours * HOUR_MS : null,
+    trialEnd: trialEligible ? createdAt + access.trial_hours * HOUR_MS : null,
     community:
       community &&
       community.grantedAt !== null &&
@@ -343,7 +327,7 @@ export function evaluateFreeZoneAccess(input: {
     publicAccess: {
       via: state.kind === 'open' ? state.via : null,
       audience,
-      trial_hours: effectiveTrialHours(access, facts),
+      trial_hours: access.trial_hours,
       vip_welcome_days: access.vip_welcome_days,
       vip_weekly: { ...access.vip_weekly },
     },

@@ -22,11 +22,6 @@ import {
   type RecommendationCandidate,
 } from './recommendation-ranking.js';
 import {
-  applyNewUserHeadSlate,
-  clearNewUserHeadExperimentCache,
-  resolveNewUserHeadCardsExperiment,
-} from './new-user-head-experiment.js';
-import {
   readReusableRecommendation,
   recordRecommendationExposures,
   updateRecommendation,
@@ -43,7 +38,6 @@ export function clearLobbyRecommendationCache() {
   catalogCache = null;
   configInflight = null;
   catalogInflight = null;
-  clearNewUserHeadExperimentCache();
 }
 
 export async function loadLobbyRotationConfig(
@@ -142,16 +136,10 @@ export async function getLobbyRecommendation(
   const seed = recommendationHash(request.request_id);
   // 固定种子：冷启动卡的插入位置也不随请求变化，新用户头部才真正稳定。
   const rankingSeed = fixedForNewUser ? 0 : seed;
-  const [config, { candidates, snapshot, ordered, fallbackOrder }, headExperiment] =
-    await Promise.all([
-      loadLobbyRotationConfig(log),
-      prepareRanking(rankingSeed),
-      fixedForNewUser ? resolveNewUserHeadCardsExperiment(userId, log) : Promise.resolve(null),
-    ]);
-  const newUserOrderInput =
-    fixedForNewUser && headExperiment
-      ? applyNewUserHeadSlate(candidates, fallbackOrder, headExperiment.params)
-      : fallbackOrder;
+  const [config, { candidates, snapshot, ordered, fallbackOrder }] = await Promise.all([
+    loadLobbyRotationConfig(log),
+    prepareRanking(rankingSeed),
+  ]);
   const generated: Array<{ headCount: number; repeatCount: number; degraded: boolean }> = [];
   const result = await updateRecommendation(prisma, userId, request, {
     now,
@@ -160,7 +148,7 @@ export async function getLobbyRecommendation(
     skipHistory: fixedForNewUser,
     build: (exposures, recent, history) => {
       const order = fixedForNewUser
-        ? buildNewUserOrder(candidates, newUserOrderInput)
+        ? buildNewUserOrder(candidates, fallbackOrder)
         : buildRecommendationOrder({
             candidates: ordered,
             fallbackOrder,
@@ -192,13 +180,6 @@ export async function getLobbyRecommendation(
         ...generatedSummary,
         action: request.action,
         newUserFixed: fixedForNewUser,
-        ...(headExperiment
-          ? {
-              headExperimentKey: headExperiment.experimentKey,
-              headExperimentVariant: headExperiment.variant,
-              headSlateLabel: headExperiment.params.slate_label,
-            }
-          : {}),
       },
       '推荐新批次已保存'
     );
