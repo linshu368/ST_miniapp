@@ -133,6 +133,10 @@ export function findPendingTurnMessage(
   );
 }
 
+const FIRST_TOKEN_TIMEOUTS = ['', 'fallback_', 'primary_'].map((by) => `${by}first_token_timeout`);
+const isFirstTokenTimeout = ({ code }: ConversationStreamError) =>
+  FIRST_TOKEN_TIMEOUTS.includes(code ?? '');
+
 /**
  * 一轮对话的发送 / 重生成 / 停止。流式临时态、卡顿提示、402 与流内失败都在这里。
  * 会话身份不在这里，见 use-chat-session。
@@ -185,6 +189,8 @@ export function useConversationTurn({
   const abortRef = useRef<AbortController | null>(null);
   const pendingRef = useRef<PendingTurn | null>(null);
   const requestRef = useRef<symbol | null>(null);
+  /** 本轮已写完、只剩等落库态取回来：界面这时已经能发送，不能再拦下一轮，否则玩家的话会丢 */
+  const settledRef = useRef(false);
   const recoveryProbeRef = useRef<string | null>(null);
   const cancelRef = useRef<symbol | null>(null);
   /** 续写时回复原来的字数：超过它才算这一轮出了字 */
@@ -480,7 +486,8 @@ export function useConversationTurn({
 
   const runTurn = useCallback(
     async (input: ConversationTurnInput) => {
-      if (!sessionId || requestRef.current || cancelRef.current || serverBusy) return;
+      const running = requestRef.current && !settledRef.current;
+      if (!sessionId || running || cancelRef.current || serverBusy) return;
       const requestId = createConversationRequestId();
       replyTimingRef.current?.finish('superseded');
       const replyTiming = new RoleplayReplyTiming(requestId, input.mode, (durationMs, outcome) => {
@@ -511,6 +518,7 @@ export function useConversationTurn({
       observationRef.current = observation;
       const request = Symbol('turn');
       requestRef.current = request;
+      settledRef.current = false;
       const isCurrent = () => requestRef.current === request && sessionRef.current === sessionId;
       const last = messagesRef.current.at(-1);
       pendingRef.current = {
@@ -636,6 +644,7 @@ export function useConversationTurn({
             if (!isCurrent()) return;
             assistantMessageId = event.assistant_message_id;
             settledStatus = event.status;
+            settledRef.current = event.status !== 'streaming';
             setStreaming((current) =>
               current
                 ? { ...current, status: event.status === 'streaming' ? undefined : event.status }
@@ -665,11 +674,7 @@ export function useConversationTurn({
             !error.recoverable &&
             !observation.hasReceivedToken
           ) {
-            const timedOut = [
-              'first_token_timeout',
-              'fallback_first_token_timeout',
-              'primary_first_token_timeout',
-            ].includes(error.code ?? '');
+            const timedOut = isFirstTokenTimeout(error);
             replyTiming.finish(
               timedOut
                 ? 'timed_out'
@@ -706,15 +711,7 @@ export function useConversationTurn({
         }
         await handleTurnFailure(error, input, isCurrent, !aborted && observation.hasReceivedToken);
         // Keep rolling-deploy compatibility with an old backend that may still hard-timeout.
-        if (
-          error instanceof ConversationStreamError &&
-          [
-            'first_token_timeout',
-            'fallback_first_token_timeout',
-            'primary_first_token_timeout',
-          ].includes(error.code ?? '') &&
-          isCurrent()
-        )
+        if (error instanceof ConversationStreamError && isFirstTokenTimeout(error) && isCurrent())
           setStreamError(FIRST_TOKEN_RETRY_MESSAGE);
       } finally {
         // Resource timing appears only after the response has fully ended.
