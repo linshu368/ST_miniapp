@@ -76,7 +76,7 @@ export function CreationHub() {
             <button
               type="button"
               onClick={() => setBenefitsOpen(true)}
-              className="-mr-2 -mt-2 inline-flex min-h-11 shrink-0 items-center gap-0.5 rounded-lg px-2 text-[11px] text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="-mr-2 -mt-2 inline-flex min-h-11 shrink-0 items-center gap-0.5 rounded-lg px-2 text-xs text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               创作权益
               <ChevronRight className="size-3" aria-hidden />
@@ -85,21 +85,21 @@ export function CreationHub() {
 
           <div className="relative my-5 grid grid-cols-2 divide-x divide-primary/15">
             <div className="pr-3">
-              <p className="text-[11px] leading-relaxed text-muted-foreground">他人使用消耗星尘</p>
+              <p className="text-xs leading-relaxed text-muted-foreground">他人使用消耗星尘</p>
               <p className="mt-1 flex items-baseline gap-1.5 text-primary">
                 <strong className="text-[30px] font-semibold leading-tight tracking-[-0.045em] min-[360px]:text-[34px]">
                   40<span className="ml-0.5 text-xl">%</span>
                 </strong>
-                <span className="whitespace-nowrap text-[11px]">奖励给你</span>
+                <span className="whitespace-nowrap text-xs">奖励给你</span>
               </p>
             </div>
             <div className="pl-4">
-              <p className="text-[11px] leading-relaxed text-muted-foreground">公开后自己用</p>
+              <p className="text-xs leading-relaxed text-muted-foreground">公开后自己用</p>
               <p className="mt-1 flex items-baseline gap-1.5 text-primary">
                 <strong className="text-[30px] font-semibold leading-tight tracking-[-0.045em] min-[360px]:text-[34px]">
                   6<span className="ml-1 text-xl">折</span>
                 </strong>
-                <span className="whitespace-nowrap text-[11px]">全部模型</span>
+                <span className="whitespace-nowrap text-xs">全部模型</span>
               </p>
             </div>
           </div>

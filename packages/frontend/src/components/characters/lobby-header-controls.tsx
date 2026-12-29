@@ -210,7 +210,7 @@ export function LobbyFilteredEmpty({
             ? `「${categoryLabel}」下暂时没有角色`
             : '暂时没有匹配的角色'}
       </p>
-      <p className="text-center text-[11px] text-muted-foreground/80">换个名字或标签，或者许个愿</p>
+      <p className="text-center text-xs text-muted-foreground">换个名字或标签，或者许个愿</p>
       <div className="mt-2 flex flex-wrap items-center justify-center gap-2.5">
         {!trimmed && categoryLabel ? (
           <button
