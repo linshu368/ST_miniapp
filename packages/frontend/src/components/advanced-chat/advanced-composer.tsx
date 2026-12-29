@@ -15,19 +15,14 @@ export function AdvancedComposer({
   model: m,
   credits,
   ask,
-  questions,
   onOpenSettings,
-  onOpenMemory,
   onOpenShortcuts,
 }: {
   model: ChatPageModel;
   /** 下一轮要花的星尘，还不知道时是 null */
   credits: number | null;
   ask: AskBeforeSpend;
-  /** 推荐问题，刚开始聊时才有 */
-  questions: string[];
   onOpenSettings: () => void;
-  onOpenMemory: () => void;
   /** 作者没写快捷指令时是 null */
   onOpenShortcuts: (() => void) | null;
 }) {
@@ -60,16 +55,7 @@ export function AdvancedComposer({
         focused ? 'pb-2' : 'pb-[var(--composer-bottom-space)]'
       )}
     >
-      <SuggestedQuestions
-        questions={questions}
-        onPick={(question) => fillAdvancedDraft(e.draftKey, question)}
-      />
-      <ComposerTools
-        model={m}
-        onOpenSettings={onOpenSettings}
-        onOpenMemory={onOpenMemory}
-        onOpenShortcuts={onOpenShortcuts}
-      />
+      <ComposerTools model={m} onOpenSettings={onOpenSettings} onOpenShortcuts={onOpenShortcuts} />
       <div
         className={cn(
           'flex min-h-[50px] items-end rounded-[22px] border bg-card p-1 transition-colors',
@@ -142,25 +128,6 @@ function useGrowingInput(
   }, [input, value, maxHeight]);
 }
 
-function SuggestedQuestions({
-  questions,
-  onPick,
-}: {
-  questions: string[];
-  onPick: (question: string) => void;
-}) {
-  if (!questions.length) return null;
-  return (
-    <div role="group" aria-label="推荐问题" className="flex flex-wrap gap-1.5 px-0.5 pb-2">
-      {questions.map((question, index) => (
-        <ToolButton key={index} onClick={() => onPick(question)}>
-          {question}
-        </ToolButton>
-      ))}
-    </div>
-  );
-}
-
 function ComposerFootnote({
   length,
   started,
@@ -194,12 +161,10 @@ export function fillAdvancedDraft(draftKey: string | null, text: string): void {
 function ComposerTools({
   model: m,
   onOpenSettings,
-  onOpenMemory,
   onOpenShortcuts,
 }: {
   model: ChatPageModel;
   onOpenSettings: () => void;
-  onOpenMemory: () => void;
   onOpenShortcuts: (() => void) | null;
 }) {
   const { entry: e } = m;
@@ -212,7 +177,6 @@ function ComposerTools({
       ) : null}
       <div className="flex flex-wrap gap-1.5 px-0.5 pb-2">
         <ToolButton onClick={onOpenSettings}>设置</ToolButton>
-        <ToolButton onClick={onOpenMemory}>记忆</ToolButton>
         {onOpenShortcuts ? <ToolButton onClick={onOpenShortcuts}>快捷指令</ToolButton> : null}
         <ToolButton
           onClick={() => {

@@ -3,6 +3,7 @@
 import type { AdvancedCardContent } from '@miniapp/shared';
 import { Segmented, Toggle } from './choice-fields';
 import { TextArea } from './fields';
+import { PromptPresets } from './prompt-presets';
 import type { AdvancedEditorModel } from './use-advanced-editor';
 
 export const PROMPT_TABS = [
@@ -43,13 +44,19 @@ export function PromptSection({
         />
       ) : null}
       {tab === '人设与规则' ? (
-        <TextArea
-          label="人设与规则"
-          required
-          rows={16}
-          value={prompt.system_prompt}
-          onChange={(system_prompt) => editor.patchPrompt({ system_prompt })}
-        />
+        <>
+          <TextArea
+            label="人设与规则"
+            required
+            rows={16}
+            value={prompt.system_prompt}
+            onChange={(system_prompt) => editor.patchPrompt({ system_prompt })}
+          />
+          <PromptPresets
+            value={prompt.system_prompt}
+            onLoad={(system_prompt) => editor.patchPrompt({ system_prompt })}
+          />
+        </>
       ) : null}
       {tab === '输出格式 + CSS' ? (
         <TextArea
@@ -92,8 +99,9 @@ function OrderPreview({ prompt }: { prompt: AdvancedCardContent['prompt'] }) {
     ['破甲词', prompt.jailbreak_enabled ? prompt.jailbreak_prompt : ''],
     ['人设与规则', prompt.system_prompt],
     ['输出格式', prompt.output_format],
+    ['前情提要', '聊久了自动整理更早的剧情'],
     ['世界书 · 系统提示词', book(1)],
-    ['对话历史', `最近 ${prompt.history_rounds} 轮原话`],
+    ['对话历史', '最近的原话'],
     ['前置提示词', prompt.pre_prompt],
     ['世界书 · 前置提示词', book(2)],
     ['玩家输入', '本轮'],

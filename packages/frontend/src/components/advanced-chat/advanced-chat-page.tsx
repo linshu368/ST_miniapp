@@ -14,11 +14,7 @@ import { playDoneSound, unlockDoneSound } from '@/lib/advanced-chat/done-sound';
 import { useSelectedEngine } from '@/hooks/use-selected-engine';
 import { useAdvancedChatStore } from '@/stores/advanced-chat-store';
 import { AdvancedChatHeader } from './advanced-chat-header';
-import {
-  AdvancedEngineSheet,
-  AdvancedMemorySheet,
-  AdvancedShortcutSheet,
-} from './advanced-chat-sheets';
+import { AdvancedEngineSheet, AdvancedShortcutSheet } from './advanced-chat-sheets';
 import {
   AdvancedGuide,
   AdvancedOpenings,
@@ -29,6 +25,7 @@ import { AdvancedComposer, fillAdvancedDraft } from './advanced-composer';
 import { AdvancedMessageList } from './advanced-message-list';
 import { AdvancedChatSettingsSheet } from './advanced-chat-settings';
 import { DeleteConversationDialog } from './delete-conversation-dialog';
+import { RecommendedModelTip } from './recommended-model-tip';
 import { useSpendConfirm, type AskBeforeSpend } from './spend-confirm';
 
 /**
@@ -53,8 +50,6 @@ export function AdvancedChatPage({ model: m }: { model: ChatPageModel }) {
     [view?.custom_css]
   );
   const style = useRootStyle(m.viewportHeight, view?.background_url ?? null);
-
-  const showQuestions = !start.guideOpen && m.turn.messages.length < 3;
 
   const newConversation = () => {
     m.branch.leaveView();
@@ -90,13 +85,18 @@ export function AdvancedChatPage({ model: m }: { model: ChatPageModel }) {
               <ContentArea model={m} view={view} start={start} ask={spend.ask} />
             </div>
             <ChatPageNotice model={m} />
+            {view?.recommended_model && !m.turn.messages.length && !m.guestChat ? (
+              <RecommendedModelTip
+                characterId={e.characterId}
+                modelId={view.recommended_model}
+                onOpenEngine={() => setSheet('engine')}
+              />
+            ) : null}
             <AdvancedComposer
               model={m}
               credits={engine.credits}
               ask={spend.ask}
-              questions={showQuestions ? (view?.suggested_questions ?? []) : []}
               onOpenSettings={() => view && setSheet('settings')}
-              onOpenMemory={() => setSheet('memory')}
               onOpenShortcuts={view?.shortcut_commands.length ? () => setSheet('shortcuts') : null}
             />
           </div>
@@ -144,7 +144,7 @@ export function AdvancedChatPage({ model: m }: { model: ChatPageModel }) {
   );
 }
 
-type Sheet = 'engine' | 'settings' | 'memory' | 'shortcuts' | 'delete';
+type Sheet = 'engine' | 'settings' | 'shortcuts' | 'delete';
 function AdvancedChatSheets({
   model: m,
   view,
@@ -168,6 +168,7 @@ function AdvancedChatSheets({
         characterId={e.characterId}
         returnTo={e.session.returnTo}
         generating={m.turn.generating}
+        recommendedId={view?.recommended_model ?? ''}
       />
       {view ? (
         <AdvancedChatSettingsSheet
@@ -184,12 +185,6 @@ function AdvancedChatSheets({
         sessionId={e.activeSessionId}
         onClose={close}
         onDeleted={onNewConversation}
-      />
-      <AdvancedMemorySheet
-        open={sheet === 'memory' && Boolean(view)}
-        onClose={close}
-        sessionId={e.activeSessionId}
-        rounds={view?.history_rounds ?? 0}
       />
       <AdvancedShortcutSheet
         open={sheet === 'shortcuts'}

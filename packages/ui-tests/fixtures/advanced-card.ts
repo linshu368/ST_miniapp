@@ -217,7 +217,6 @@ export function createAdvancedCardFixture(api: string, ownerId: string) {
   const settingsOf = (sessionId: string): AdvancedChatSettings =>
     settings.get(sessionId) ?? {
       ...emptyAdvancedModelParams(),
-      history_rounds: null,
       system_prompt: '',
       pre_prompt: '',
       post_prompt: '',
@@ -245,12 +244,11 @@ export function createAdvancedCardFixture(api: string, ownerId: string) {
       title: info.title,
       guide_html: display.guide_html,
       openings: display.openings,
-      suggested_questions: display.suggested_questions,
       shortcut_commands: display.shortcut_commands,
       custom_css: display.custom_css,
       background_url: display.background_mobile ? `${api}/assets/scene.svg?tone=1` : null,
       display_rules: prompt.text_rules,
-      history_rounds: chat.history_rounds ?? prompt.history_rounds,
+      recommended_model: display.recommended_model,
       settings: chat,
       player_params: playerParams,
       card_params: prompt.model_params,

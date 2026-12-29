@@ -18,6 +18,7 @@ import type { ChatPageModel } from '@/hooks/use-chat-page';
 import { displayRuleSteps, DisplayRuleRunner } from '@/lib/advanced-chat/display-rules';
 import { messageThinkingKey } from '@/lib/chat-thinking';
 import { openExternalUrl } from '@/lib/telegram/hooks';
+import { cn } from '@/lib/utils';
 import { useAdvancedChatStore } from '@/stores/advanced-chat-store';
 import {
   AdvancedMessage,
@@ -25,6 +26,7 @@ import {
   type AdvancedMessageActions,
 } from './advanced-message';
 import { AdvancedMessageRow } from './advanced-message-row';
+import { AI_BUBBLE_CLASS } from './bubble-style';
 import type { AskBeforeSpend } from './spend-confirm';
 
 /** 最后几条不卸载，出字和重新生成时不会闪 */
@@ -91,7 +93,7 @@ export function AdvancedMessageList({
         onTouchStart={scroll.handleTouchStart}
         onTouchMove={scroll.handleTouchMove}
         onClick={openMessageLink}
-        className="chat-scroll chat-readable chat-font-scaled chat-scroll-area min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-3 pt-1 [overflow-anchor:none]"
+        className="chat-scroll chat-readable chat-font-scaled chat-scroll-area min-h-0 flex-1 overflow-y-auto overscroll-contain px-[18px] pb-3 pt-1 [overflow-anchor:none]"
       >
         <div ref={scroll.contentRef}>
           {h.hasMoreEarlier ? (
@@ -138,7 +140,7 @@ export function AdvancedMessageList({
               )}
             </AdvancedMessageRow>
           ))}
-          {waiting ? <div className="bd-ai-msg py-2.5">{timer}</div> : null}
+          {waiting ? <div className={cn('bd-ai-msg', AI_BUBBLE_CLASS)}>{timer}</div> : null}
           <RefusalTip last={messages.at(-1)} />
         </div>
       </div>

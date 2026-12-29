@@ -33,7 +33,7 @@ export function AdvancedChatHeader({
             if (m.guestChat && !requireAccount('feature')) return;
             onOpenEngine();
           }}
-          className="bd-model-selector mt-0.5 inline-flex min-h-7 max-w-full items-center gap-1 rounded-full border border-border bg-card px-2.5 text-[11.5px]"
+          className="bd-model-selector mt-0.5 inline-flex min-h-7 max-w-full items-center gap-1 rounded-full border border-border bg-card px-2.5 text-[11.5px] text-foreground"
         >
           <span className="size-1.5 shrink-0 rounded-full bg-emerald-500" aria-hidden />
           <span className="truncate">{engineLabel}</span>

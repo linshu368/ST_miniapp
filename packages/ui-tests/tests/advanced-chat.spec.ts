@@ -197,7 +197,7 @@ test('@advanced @advanced-chat 显示规则按作者写的替换；会卡死的�
   await expect(lastReply(page)).toContainText('a'.repeat(40));
 });
 
-test('@advanced @advanced-chat @layout 编辑整条原文、重新生成、删除、记忆轮数、换引擎', async ({
+test('@advanced @advanced-chat @layout 编辑整条原文、重新生成、删除、换引擎', async ({
   page,
   preview,
 }) => {
@@ -215,15 +215,6 @@ test('@advanced @advanced-chat @layout 编辑整条原文、重新生成、删�
   await page.getByRole('dialog').getByRole('button', { name: '继续' }).click();
   await expect(lastReply(page).locator('details')).toHaveText('面板旧内容');
   await replied(page);
-
-  await page.getByRole('button', { name: '记忆', exact: true }).click();
-  const rounds = page.getByRole('slider', { name: '基础记忆轮数' });
-  const saved = page.waitForRequest((item) => item.url().endsWith('/advanced-settings'));
-  await rounds.fill('12');
-  expect((await saved).postDataJSON()).toEqual({ history_rounds: 12 });
-  await expect(page.getByText('12 轮')).toBeVisible();
-  await preview.screenshot('高级对话-记忆');
-  await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: /展开引擎选择/ }).click();
   await expect(page.getByRole('dialog', { name: '引擎选择' })).toBeVisible();

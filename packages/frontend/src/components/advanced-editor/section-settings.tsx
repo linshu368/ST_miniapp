@@ -21,7 +21,7 @@ import type { AdvancedEditorModel } from './use-advanced-editor';
 
 const MAX_OPENINGS = 40;
 type Display = AdvancedCardContent['display'];
-type ListKey = 'openings' | 'suggested_questions' | 'shortcut_commands';
+type ListKey = 'openings' | 'shortcut_commands';
 
 function listActions<K extends ListKey>(editor: AdvancedEditorModel, key: K) {
   type Item = Display[K][number];
@@ -36,9 +36,8 @@ function listActions<K extends ListKey>(editor: AdvancedEditorModel, key: K) {
 }
 
 export function SettingsSection({ editor }: { editor: AdvancedEditorModel }) {
-  const { openings, suggested_questions, shortcut_commands } = editor.content.display;
+  const { openings, shortcut_commands } = editor.content.display;
   const opening = listActions(editor, 'openings');
-  const question = listActions(editor, 'suggested_questions');
   const shortcut = listActions(editor, 'shortcut_commands');
   return (
     <div className="-mt-4">
@@ -82,27 +81,6 @@ export function SettingsSection({ editor }: { editor: AdvancedEditorModel }) {
                 onChange={(ai) => opening.change(index, { ...item, ai })}
               />
             </div>
-          </div>
-        ))}
-      </Panel>
-      <Panel
-        title="推荐问题"
-        action={<AddButton onClick={() => question.add('')}>添加问题</AddButton>}
-      >
-        {suggested_questions.map((item, index) => (
-          <div key={index} className="mt-2 flex items-center gap-1">
-            <TextField
-              label={`推荐问题 ${index + 1}`}
-              hideLabel
-              value={item}
-              onChange={(value) => question.change(index, value)}
-            />
-            <RowActions
-              name={`推荐问题 ${index + 1}`}
-              first={index === 0}
-              onUp={() => question.up(index)}
-              onRemove={() => question.remove(index)}
-            />
           </div>
         ))}
       </Panel>

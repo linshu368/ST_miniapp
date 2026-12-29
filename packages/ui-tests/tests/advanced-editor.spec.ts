@@ -75,7 +75,7 @@ test('@advanced @advanced-editor @layout 新建一张卡，填完必填项发布
 
   await button(page, '发布作品').click();
   const sheet = page.getByRole('dialog');
-  await expect(sheet.getByRole('button', { name: '还差 5 项' })).toBeDisabled();
+  await expect(sheet.getByRole('button', { name: '还差 4 项' })).toBeDisabled();
   await expectMobileLayout(page);
   await preview.screenshot('高级编辑-缺项');
   await sheet.getByRole('button', { name: /人设与规则/ }).click();
@@ -86,7 +86,6 @@ test('@advanced @advanced-editor @layout 新建一张卡，填完必填项发布
   await field(page, '简介').fill('一座没有船来的灯塔');
   await field(page, '自定义标签').fill('海边');
   await field(page, '自定义标签').press('Enter');
-  await button(page, '全年龄').click();
   await page
     .getByRole('group', { name: '封面图' })
     .locator('input[type=file]')
@@ -195,11 +194,13 @@ test('@advanced @advanced-editor @layout 世界书：触发条件、分组、批
   });
   await field(page, '添加排除词').fill('旧(版)');
   await field(page, '添加排除词').press('Enter');
-  await expect(page.getByText('词里有括号或 AND / OR / NOT 时，不能和排除词一起用')).toBeVisible();
-  await expect(field(page, '添加排除词')).toHaveValue('旧(版)');
-  await field(page, '添加排除词').fill('');
+  // 带括号的词会被表达式拆开，存的时候自动加引号
+  await expect(button(page, '删除排除词 旧(版)')).toBeVisible();
+  await saved(page);
+  entry = (await stored(page, id)).content.prompt.world_book[0]!;
+  expect(entry.triggerExpression).toBe('(灯塔 OR 雨伞) AND NOT (白天 OR "旧(版)")');
+  await button(page, '删除排除词 旧(版)').click();
   await button(page, '删除排除词 白天').click();
-  await expect(page.getByText(/不能和排除词一起用/)).toHaveCount(0);
   await saved(page);
   entry = (await stored(page, id)).content.prompt.world_book[0]!;
   expect(entry).toMatchObject({ keys: ['灯塔', '雨伞'], logic: 2, triggerExpression: '' });
@@ -256,6 +257,11 @@ test('@advanced @advanced-editor @layout 平台美化：资源库、预览、文
   await expect(page.locator('#advanced-chat .bd-immersive')).toHaveCSS(
     'background-color',
     'rgb(243, 234, 216)'
+  );
+  // 气泡自己定字色，模板不写的话夜间会是浅字压在浅底上
+  await expect(page.locator('#advanced-chat .bd-ai-msg .chat-prose p').first()).toHaveCSS(
+    'color',
+    'rgb(58, 47, 35)'
   );
   await expectMobileLayout(page);
   await preview.screenshot('高级编辑-美化预览');
@@ -331,8 +337,6 @@ test('@advanced @advanced-editor @advanced-chat 试聊用的是刚改的内容�
     .getByRole('button', { name: '添加' })
     .click();
   await field(page, '开场白 1 用户消息').fill('我推开灯塔的门');
-  await button(page, '添加问题').click();
-  await field(page, '推荐问题 1').fill('这里是哪里？');
   await button(page, '添加指令').click();
   await field(page, '指令名称 1').fill('看看四周');
   await field(page, '提示词 1').fill('描写一下四周的环境');
@@ -345,8 +349,7 @@ test('@advanced @advanced-editor @advanced-chat 试聊用的是刚改的内容�
   await expect(page).toHaveURL(new RegExp(`/chat/${id}`));
   await expect(page.getByRole('button', { name: /我推开灯塔的门/ })).toBeVisible();
   const input = field(page, '输入消息');
-  await button(page, '这里是哪里？').click();
-  await expect(input).toHaveValue('这里是哪里？');
+  await input.fill('这里是哪里？');
   await button(page, '快捷指令').click();
   await page.getByRole('dialog').getByRole('button', { name: '看看四周' }).click();
   await expect(input).toHaveValue('这里是哪里？\n描写一下四周的环境');
@@ -417,4 +420,60 @@ test('@advanced @advanced-editor 关掉自动保存后离开会先问；导出�
   await dialog.getByRole('button', { name: '保存草稿' }).click();
   await expect(page).toHaveURL(/\/creation\?tab=created$/);
   expect((await stored(page, id)).content.info.title).toBe('保存的名字');
+});
+
+test('@advanced @advanced-editor @layout 人设存成预设，换一张卡能取出来；推荐模型默认不推荐', async ({
+  page,
+  preview,
+}) => {
+  await openEditor(page, { prompt: { system_prompt: '你是守塔人。' } });
+  await section(page, '主提示词').click();
+  await section(page, '人设与规则').click();
+  await button(page, '保存预设').click();
+  await field(page, '预设名称').fill('守塔人');
+  await button(page, '保存').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  const id = await openEditor(page);
+  await button(page, '推荐模型：不推荐').click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /林间引擎/ })
+    .click();
+  await expect(button(page, '推荐模型：林间引擎')).toBeVisible();
+  await expectMobileLayout(page);
+  await preview.screenshot('高级编辑-推荐模型');
+  await section(page, '主提示词').click();
+  await section(page, '人设与规则').click();
+  // 还没写内容时点一下就用上；已经写了的要再确认一次
+  await button(page, '加载预设').click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /守塔人/ })
+    .click();
+  await expect(field(page, '人设与规则')).toHaveValue('你是守塔人。');
+  await field(page, '人设与规则').fill('我自己写的');
+  await button(page, '加载预设').click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /守塔人/ })
+    .click();
+  // 弹层开着时后面的输入框对读屏隐藏，要带上 includeHidden 才找得到
+  await expect(
+    page.getByRole('textbox', { name: '人设与规则', exact: true, includeHidden: true })
+  ).toHaveValue('我自己写的');
+  await expectMobileLayout(page);
+  await preview.screenshot('高级编辑-加载预设');
+  await button(page, '替换现在的 5 字').click();
+  await expect(field(page, '人设与规则')).toHaveValue('你是守塔人。');
+  await saved(page);
+  const { prompt, display } = (await stored(page, id)).content;
+  expect([prompt.system_prompt, display.recommended_model]).toEqual([
+    '你是守塔人。',
+    'preview-light',
+  ]);
+  await button(page, '加载预设').click();
+  await button(page, '删除').click();
+  await button(page, '确认删除').click();
+  await expect(page.getByText('暂无保存的预设')).toBeVisible();
 });

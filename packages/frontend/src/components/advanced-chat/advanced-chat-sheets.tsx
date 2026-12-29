@@ -4,12 +4,8 @@ import { useState, type ReactNode } from 'react';
 import type { AdvancedShortcut } from '@miniapp/shared';
 import { ChatModelSwitcher } from '@/components/chat/chat-model-switcher';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
-import { useSaveAdvancedChatSettings } from '@/lib/api/advanced-chat';
 import { useTelegramBackButton } from '@/lib/telegram';
 import { usePullDownToClose } from '@/components/chat/use-pull-down-close';
-import { SavedSlider } from './saved-slider';
-
-const MAX_ROUNDS = 50;
 
 export function BottomSheet({
   open,
@@ -57,10 +53,13 @@ export function AdvancedEngineSheet({
   characterId,
   returnTo,
   generating,
+  recommendedId,
 }: {
   open: boolean;
   onClose: () => void;
   characterId: string;
+  /** 作者推荐的模型，空串 = 没推荐 */
+  recommendedId: string;
   returnTo: string;
   generating: boolean;
 }) {
@@ -75,6 +74,7 @@ export function AdvancedEngineSheet({
         characterId={characterId}
         returnTo={returnTo}
         generating={generating}
+        recommendedId={recommendedId}
         onSwitched={onClose}
       />
     </BottomSheet>
@@ -104,45 +104,6 @@ export function AdvancedShortcutSheet({
           {label || command}
         </button>
       ))}
-    </BottomSheet>
-  );
-}
-
-export function AdvancedMemorySheet({
-  open,
-  onClose,
-  sessionId,
-  rounds,
-}: {
-  open: boolean;
-  onClose: () => void;
-  sessionId: string | null;
-  rounds: number;
-}) {
-  const { mutate, isError } = useSaveAdvancedChatSettings(sessionId);
-  return (
-    <BottomSheet
-      open={open}
-      title="记忆"
-      description="设置每次回复带上最近几轮对话"
-      onClose={onClose}
-    >
-      <div className="rounded-2xl border border-border bg-card p-4">
-        <SavedSlider
-          label="基础记忆轮数"
-          min={0}
-          max={MAX_ROUNDS}
-          step={1}
-          saved={rounds}
-          display={(value) => `${value} 轮`}
-          onSave={(history_rounds) => mutate({ history_rounds })}
-        />
-        <div className="flex justify-between text-[12px] text-muted-foreground" aria-hidden>
-          <span>0</span>
-          <span>{MAX_ROUNDS}</span>
-        </div>
-        <SaveFailed show={isError} />
-      </div>
     </BottomSheet>
   );
 }

@@ -7,6 +7,7 @@ import { TAG_SEPARATOR } from '@/components/creation/character-editor-tags';
 import { Chip, ChipGroup } from './choice-fields';
 import { Label, QuickAdd, TextArea, TextField } from './fields';
 import { VisualResources } from './image-slots';
+import { RecommendedModelField } from './recommended-model-field';
 import type { AdvancedEditorModel } from './use-advanced-editor';
 
 const TAG_LIMIT = 16;
@@ -37,7 +38,6 @@ export function InfoSection({ editor }: { editor: AdvancedEditorModel }) {
       <TagField value={info.tags} onChange={(tags) => editor.patchInfo({ tags })} />
       <ChipGroup
         label="内容分级"
-        required
         options={ADVANCED_CONTENT_RATINGS}
         value={info.content_rating ? [info.content_rating as 1 | 2 | 3] : []}
         onChange={([rating]) => editor.patchInfo({ content_rating: rating ?? null })}
@@ -48,6 +48,10 @@ export function InfoSection({ editor }: { editor: AdvancedEditorModel }) {
         options={warnings.map((value) => ({ value, label: value }))}
         value={info.content_warnings}
         onChange={(content_warnings) => editor.patchInfo({ content_warnings })}
+      />
+      <RecommendedModelField
+        value={editor.content.display.recommended_model}
+        onChange={(recommended_model) => editor.patchDisplay({ recommended_model })}
       />
     </div>
   );

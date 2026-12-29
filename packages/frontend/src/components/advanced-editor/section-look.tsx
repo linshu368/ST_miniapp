@@ -3,12 +3,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { splitAdvancedReply } from '@miniapp/shared';
 import { AdvancedReply } from '@/components/advanced-chat/advanced-reply';
+import { AI_BUBBLE_CLASS, USER_BUBBLE_CLASS } from '@/components/advanced-chat/bubble-style';
 import {
   DisplayRuleRunner,
   displayRuleSteps,
   useDisplayText,
 } from '@/lib/advanced-chat/display-rules';
 import { scopeAdvancedCss } from '@/lib/advanced-chat/scope-css';
+import { cn } from '@/lib/utils';
 import { CSS_LIBRARY } from './css-library';
 import { EditorSheet, SheetRow } from './editor-sheet';
 import { Segmented } from './choice-fields';
@@ -98,13 +100,9 @@ function LookPreview({ editor }: { editor: AdvancedEditorModel }) {
             {info.title || '未命名'}
           </div>
           <div className="bd-content-area flex min-h-0 flex-1 flex-col" data-bd-w="sm">
-            <div className="chat-scroll chat-scroll-area min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-5">
-              <div className="flex justify-end">
-                <div className="bd-user-msg max-w-[85%] rounded-2xl border border-border bg-card px-4 py-2.5 text-[15px]">
-                  你好
-                </div>
-              </div>
-              <div className="bd-ai-msg">
+            <div className="chat-scroll chat-scroll-area min-h-0 flex-1 space-y-5 overflow-y-auto px-[18px] py-5">
+              <div className={cn('bd-user-msg text-[15px]', USER_BUBBLE_CLASS)}>你好</div>
+              <div className={cn('bd-ai-msg', AI_BUBBLE_CLASS)}>
                 {shown === null ? null : (
                   <AdvancedReply
                     segments={splitAdvancedReply(shown)}

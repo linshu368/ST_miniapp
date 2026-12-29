@@ -60,7 +60,6 @@ export function useSaveAdvancedChatSettings(sessionId: string | null) {
     patchViews(client, key, (view) => ({
       ...view,
       settings: { ...view.settings, ...patch },
-      history_rounds: patch.history_rounds ?? view.history_rounds,
     }));
   return useMutation({
     retry: false,
@@ -72,13 +71,10 @@ export function useSaveAdvancedChatSettings(sessionId: string | null) {
     onMutate: (patch) => {
       const view = client.getQueryData<GetAdvancedChatViewData>(key)?.view;
       apply(patch);
-      return { settings: previousOf(view?.settings, patch), rounds: view?.history_rounds };
+      return previousOf(view?.settings, patch);
     },
-    onError: (_error, patch, previous) => {
-      if (!previous) return;
-      apply(previous.settings);
-      if (patch.history_rounds !== undefined && previous.rounds !== undefined)
-        patchViews(client, key, (view) => ({ ...view, history_rounds: previous.rounds! }));
+    onError: (_error, _patch, previous) => {
+      if (previous) apply(previous);
     },
   });
 }

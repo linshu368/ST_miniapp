@@ -1,0 +1,109 @@
+import type { Page } from '@playwright/test';
+import { lastReply, openCard, replied, say } from './advanced-chat.js';
+import { expect, expectMobileLayout, test } from './fixtures.js';
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+
+/** 本地预览的目录里只有一个模型，这里多放一个，才有「推荐的不是正在用的」 */
+async function withSecondModel(page: Page): Promise<void> {
+  await page.route(/\/api\/v1\/models\/config/, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as {
+      data: { catalog: { tiers: Array<{ models: object[] }> } };
+    };
+    body.data.catalog.tiers[0]!.models.push({
+      id: 'preview-second',
+      display_name: '溪流引擎',
+      tagline: '另一个模型',
+      sort_order: 1,
+    });
+    await route.fulfill({ response, json: body });
+  });
+}
+
+test('@advanced @advanced-chat @layout 作者推荐的模型只提示：点开能看到标记，关掉就不再提', async ({
+  page,
+  preview,
+}) => {
+  await withSecondModel(page);
+  await openCard(page, { content: { display: { recommended_model: 'preview-second' } } });
+  const tip = page.getByRole('button', { name: '作者推荐用 溪流引擎' });
+  await expect(tip).toBeVisible();
+  await expectMobileLayout(page);
+  await preview.screenshot('高级对话-推荐模型');
+  await tip.click();
+  const sheet = page.getByRole('dialog', { name: '引擎选择' });
+  await expect(sheet.getByRole('button', { name: /溪流引擎.*作者推荐/ })).toHaveAttribute(
+    'aria-pressed',
+    'false'
+  );
+  await page.keyboard.press('Escape');
+  await button(page, '关闭推荐').click();
+  await expect(tip).toBeHidden();
+  await page.reload();
+  await expect(button(page, '设置')).toBeVisible();
+  await expect(page.getByRole('textbox', { name: '输入消息' })).toBeEnabled();
+  await expect(tip).toBeHidden();
+
+  // 推荐的正好在用、或者已经下架，都不提示
+  for (const recommended_model of ['preview-light', 'gone']) {
+    await openCard(page, { content: { display: { recommended_model } } });
+    await expect(page.getByRole('textbox', { name: '输入消息' })).toBeEnabled();
+    await expect(page.getByText(/作者推荐/)).toHaveCount(0);
+  }
+});
+
+test('@advanced @advanced-chat @layout 气泡的颜色和尺寸与春水一致，作者的样式能改掉', async ({
+  page,
+  preview,
+}) => {
+  const look = (selector: string) =>
+    page
+      .locator(selector)
+      .last()
+      .evaluate((node) => {
+        const style = getComputedStyle(node);
+        return [style.backgroundColor, style.color, style.borderColor, style.borderRadius];
+      });
+  const night = (on: boolean) =>
+    page.evaluate((dark) => document.documentElement.classList.toggle('dark', dark), on);
+  await openCard(page, {});
+  await say(page, '照着回复：他抬起头，看了你一眼。');
+  await replied(page);
+  await night(false);
+  expect(await look('.bd-ai-msg')).toEqual([
+    'rgb(255, 255, 255)',
+    'rgb(50, 36, 27)',
+    'rgba(224, 216, 204, 0.3)',
+    '14px',
+  ]);
+  expect(await look('.bd-user-msg')).toEqual([
+    'rgb(251, 234, 230)',
+    'rgb(74, 45, 45)',
+    'rgba(217, 163, 157, 0.45)',
+    '18px 18px 7.25px',
+  ]);
+  // 正文的字也要跟着气泡走，不能还是我们原来的颜色
+  expect((await look('.bd-ai-msg .chat-prose p'))[1]).toBe('rgb(50, 36, 27)');
+  await expectMobileLayout(page);
+  await preview.screenshot('高级对话-气泡日间');
+  await night(true);
+  expect((await look('.bd-ai-msg')).slice(0, 3)).toEqual([
+    'rgb(46, 43, 41)',
+    'rgb(235, 230, 224)',
+    'rgba(88, 77, 65, 0.3)',
+  ]);
+  expect((await look('.bd-user-msg')).slice(0, 3)).toEqual([
+    'rgb(70, 42, 42)',
+    'rgb(245, 234, 229)',
+    'rgba(172, 83, 83, 0.6)',
+  ]);
+  expect((await look('.bd-ai-msg .chat-prose p'))[1]).toBe('rgb(235, 230, 224)');
+  await preview.screenshot('高级对话-气泡夜间');
+
+  await openCard(page, { assets: { customCss: '.bd-ai-msg{background:rgb(1,2,3);color:red}' } });
+  await say(page, '照着回复：好。');
+  await replied(page);
+  await expect(lastReply(page)).toHaveCSS('background-color', 'rgb(1, 2, 3)');
+  await expect(lastReply(page)).toHaveCSS('color', 'rgb(255, 0, 0)');
+});
