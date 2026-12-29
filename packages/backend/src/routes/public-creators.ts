@@ -6,6 +6,7 @@ import {
   type PublicCreatorSpaceData,
 } from '@miniapp/shared';
 import { prisma } from '../lib/db.js';
+import { cardFormatMark } from '../features/advanced-card/card-format.js';
 import {
   buildPublicCreatorPageQuery,
   publicAuthorName,
@@ -46,6 +47,7 @@ export default async function publicCreatorRoutes(app: FastifyInstance) {
           : [],
         author_name: name,
         is_featured: false,
+        ...cardFormatMark(card.card_format),
         like_count: card.like_count,
         favorite_count: card.favorite_count,
       }));

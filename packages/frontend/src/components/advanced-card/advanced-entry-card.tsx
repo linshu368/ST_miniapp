@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import { createUuid } from '@/lib/uuid';
 import { ADVANCED_IMPORT_PATH, newAdvancedPath } from './paths';
 
-/** 创作页的「高级创作」入口；开关没开时整块不出现。 */
+/** 创作页的「大世界卡」入口；开关没开时整块不出现。 */
 export function AdvancedEntryCard() {
   const router = useRouter();
   if (!useFeature('creation.advanced').enabled) return null;
@@ -15,7 +15,7 @@ export function AdvancedEntryCard() {
     <article className="rounded-[22px] border border-primary/25 bg-gradient-to-br from-accent via-card to-card p-5">
       <h2 className="flex items-center gap-2 text-xl font-semibold tracking-tight text-foreground">
         <Layers className="size-5 text-primary" strokeWidth={1.5} aria-hidden />
-        高级创作
+        大世界卡
       </h2>
       <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
         世界书、文本规则、自定义界面，现成的卡可以直接导入

@@ -23,6 +23,7 @@ export type PublicAuthorPageRow = {
     description: string;
     avatar_url: string;
     tags: unknown;
+    card_format: string;
     like_count: number;
     favorite_count: number;
   }[];
@@ -41,7 +42,7 @@ export function buildPublicCreatorPageQuery(publicId: string, page: number): Pri
       WHERE ${publicCreatorIdSql(Prisma.sql`cr.owner_user_id`)} = ${publicId}::uuid AND ${listed}
       LIMIT 1
     ), probe AS MATERIALIZED (
-      SELECT c.id, l.last_listed_at, c.created_at
+      SELECT c.id, cr.card_format, l.last_listed_at, c.created_at
       FROM author a JOIN app_core.character_creations cr ON cr.owner_user_id = a.owner_user_id
       JOIN app_core.characters c ON c.id = cr.character_id
       JOIN app_core.character_listings l ON l.character_id = c.id
@@ -61,6 +62,7 @@ export function buildPublicCreatorPageQuery(publicId: string, page: number): Pri
       coalesce((
         SELECT jsonb_agg(jsonb_build_object(
           'id', c.id, 'name', c.name, 'description', left(c.description,120), 'avatar_url', c.avatar_url, 'tags', c.tags,
+          'card_format', w.card_format,
           'like_count', (SELECT count(*) FROM features.character_likes l WHERE l.character_id = c.id)
             + coalesce(r.reply_like_count, 0),
           'favorite_count', (SELECT count(*) FROM features.character_favorites f WHERE f.character_id = c.id)
