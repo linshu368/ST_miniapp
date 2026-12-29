@@ -29,6 +29,7 @@ import {
 import { ChatSplash } from './chat-splash';
 import { ChatSecondaryReadyProvider } from './chat-entry-readiness';
 import { ChatPureModeHint, useChatPureMode } from './chat-pure-mode';
+import { InChatCheckoutHost } from '@/components/payment/in-chat-checkout-host';
 import { useSyncChatPlayerAssistantContext } from '@/components/player-assistant/use-player-assistant-chat-context';
 
 const CharacterDetailSheet = dynamic(
@@ -369,6 +370,12 @@ function ChatPagePanels({ model: m }: Props) {
         />
       ) : null}
       <ExitCardRelayHost model={m} />
+      {!m.guestChat ? (
+        <InChatCheckoutHost
+          characterName={m.character?.name}
+          characterAvatarUrl={m.character?.avatar_url ?? null}
+        />
+      ) : null}
     </>
   );
 }

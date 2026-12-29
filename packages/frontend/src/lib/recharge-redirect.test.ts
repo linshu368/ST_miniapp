@@ -7,6 +7,7 @@ import {
   rechargePath,
   redirectToRecharge,
   redirectToRechargeFromError,
+  registerInChatRechargeInterceptor,
   requiredCreditsFromError,
 } from './recharge-redirect';
 
@@ -98,5 +99,29 @@ describe('rechargePath / redirectToRecharge', () => {
     expect(router.push).toHaveBeenCalledWith(
       '/profile/recharge?reason=insufficient_credits&returnTo=%2Fchat%2Fc1&required=8'
     );
+  });
+
+  it('聊天页注册原位拦截器时仅拦截 /chat/ 回跳请求，卸载后恢复默认跳转', () => {
+    const router = { push: vi.fn() };
+    const interceptor = vi.fn();
+    const unregister = registerInChatRechargeInterceptor(interceptor);
+
+    try {
+      redirectToRecharge(router, { returnTo: '/chat/c1?session=s1', requiredCredits: 12 });
+      expect(interceptor).toHaveBeenCalledTimes(1);
+      expect(interceptor).toHaveBeenCalledWith(router, {
+        returnTo: '/chat/c1?session=s1',
+        requiredCredits: 12,
+      });
+      expect(router.push).not.toHaveBeenCalled();
+
+      redirectToRecharge(router, { returnTo: '/novels/n1', requiredCredits: 12 });
+      expect(router.push).toHaveBeenCalledTimes(1);
+    } finally {
+      unregister();
+    }
+
+    redirectToRecharge(router, { returnTo: '/chat/c1', requiredCredits: 8 });
+    expect(router.push).toHaveBeenCalledTimes(2);
   });
 });
