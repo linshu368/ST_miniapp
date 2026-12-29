@@ -46,7 +46,7 @@ const ERRORS: Record<string, { status: number; code: string; message: string }> 
     code: ADVANCED_IMAGE_UNAVAILABLE,
     message: '这张图片没能存下来，请换一张',
   },
-  FEATURE_UNAVAILABLE: { status: 403, code: 'FORBIDDEN', message: '高级创作暂未开放' },
+  FEATURE_UNAVAILABLE: { status: 403, code: 'FORBIDDEN', message: '大世界卡暂未开放' },
   P0404: { status: 404, code: 'NOT_FOUND', message: '角色或图片已不可用' },
   P0409: { status: 409, code: 'CONFLICT', message: '这份角色已更新，请重新加载后再操作' },
   P0429: { status: 429, code: 'RATE_LIMITED', message: '创作有点频繁，请稍后再试' },

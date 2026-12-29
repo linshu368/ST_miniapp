@@ -54,8 +54,8 @@ export function CreationModeSwitch({
       aria-label="建卡方式"
       className="flex rounded-full border border-border bg-background p-[3px]"
     >
-      {tab('simple', '简洁模式', toSimple)}
-      {tab('advanced', '高级创作', toAdvanced)}
+      {tab('simple', '纯文本卡', toSimple)}
+      {tab('advanced', '大世界卡', toAdvanced)}
     </div>
   );
 }

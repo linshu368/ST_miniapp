@@ -13,6 +13,7 @@ import {
 } from '@/components/continuations/continuation-badge';
 import { CharacterCoverImage } from './character-cover-image';
 import { socialCount } from './character-social-bar';
+import { WorldCardBadge } from './world-card-badge';
 
 interface LobbyPosterCardProps {
   character: CharacterSummary;
@@ -73,6 +74,7 @@ export const LobbyPosterCard = memo(function LobbyPosterCard({
             </span>
           ) : null}
           <ContinuationBadge character={character} />
+          <WorldCardBadge character={character} />
           <span className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-1 px-3 pb-3">
             <span className="line-clamp-2 font-serif text-[16.5px] font-semibold leading-[1.36] tracking-[0.03em] text-white">
               {character.name}

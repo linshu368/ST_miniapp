@@ -7,6 +7,7 @@ import type { CreatorCharacterSummary } from '@miniapp/shared';
 import { useCreatorCharactersQuery } from '@/lib/api/creator-characters';
 import { chatEntryPath } from '@/lib/chat-entry';
 import { advancedEditorPath } from '@/components/advanced-card/paths';
+import { WorldCardBadge } from '@/components/characters/world-card-badge';
 import { creatorTestPath } from '@/components/creator-test/creator-test-paths';
 import {
   getCharacterDraftChangeState,
@@ -250,11 +251,7 @@ function CreatedCharacterCard({
           <span className="absolute bottom-2 left-2 rounded-md bg-black/60 px-2 py-1 text-[10px] text-white/85 backdrop-blur-sm">
             {createdCharacterStatusLabel(card)}
           </span>
-          {advanced ? (
-            <span className="absolute left-2 top-2 rounded-md bg-black/60 px-2 py-1 text-[10px] text-white/85 backdrop-blur-sm">
-              高级
-            </span>
-          ) : null}
+          <WorldCardBadge character={card} />
         </div>
         <h3 className="truncate px-3 pt-3 text-sm font-medium text-foreground">
           {card.name || '未命名角色'}
