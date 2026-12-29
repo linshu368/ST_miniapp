@@ -21,7 +21,7 @@ const PARTS = [
   '.bd-msg-actions',
   '.bd-user-actions',
   '.bd-send-btn',
-  '.bd-chat-input-wrap textarea',
+  '.bd-chat-input-box',
   '.bd-chat-input-wrap',
   '.bd-topbar',
   '.bd-ai-msg',

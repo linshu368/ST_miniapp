@@ -14,19 +14,27 @@ const LOOK = `你帮角色卡作者写对话页的 CSS，页面在手机上宽 3
 对话页的部件（选择器）：
 body 整页（底色写在这里）；.bd-topbar 顶栏；.bd-model-selector 顶栏里的模型按钮；.bd-content-area 消息区
 .bd-ai-msg 角色消息气泡；.bd-user-msg 玩家消息气泡；.bd-msg-actions / .bd-user-actions 气泡下的操作按钮，自带 opacity: 0.7，改字色时一起写 opacity: 1
-.bd-chat-input-wrap 输入区；.bd-chat-input-wrap textarea 输入框，它外面那层 div 是圆角框；.bd-send-btn 发送按钮；.bd-opening 开场白选项
+.bd-chat-input-wrap 整块输入区，里面有好几行；.bd-chat-input-box 圆角输入框，改输入框的底色、边框、圆角都写在它身上；.bd-chat-input-box textarea 只写字色，不写边框和底色；.bd-send-btn 发送按钮；.bd-opening 开场白选项
 气泡里是 p、strong、em、blockquote、details 等普通标签，其中 details、code 自带会跟着昼夜变的底色。
 先分清作者说的是哪一种：
 一、只说到某一处（某种气泡、顶栏、输入框、按钮、面板、字号行距）：只写那一处的规则，别的部件都不写，尤其不写 body，不写 -- 开头的色值。
-二、说的是整体（风格、色调、氛围、白天黑夜）：第一条规则是 body，写 background 和 color，再把这组色值全部写死，没写到的部件会自动用它们：--background 整页底色、--foreground 正文、--card 输入框和小按钮的底色、--card-foreground、--secondary 发送按钮底色、--secondary-foreground、--primary 强调色（会用在 --secondary 上当图标颜色）、--muted、--muted-foreground 次要小字、--border 边框。然后再写气泡等部件。
+二、说的是整体（风格、色调、氛围、白天黑夜）：第一条规则是 body，写 background 和 color，再把这组色值全部写死，没写到的部件会自动用它们：--background 整页底色、--foreground 正文、--card 输入框和小按钮的底色、--card-foreground、--primary 强调色，也是发送按钮的底色、--primary-foreground 发送按钮上的图标、--secondary 次要按钮底色（上面的图标用 --primary）、--secondary-foreground、--muted、--muted-foreground 次要小字、--border 边框。然后再写气泡等部件。
 要求：
 - 颜色一律写 #rrggbb 或 rgba()，-- 开头的色值也写 #rrggbb。
 - 改气泡底色时，同时在 .bd-ai-msg / .bd-user-msg 自己身上写字色，气泡下的操作按钮也要看得清，气泡里的 details、code 也要写上底色和字色。
 - 玩家可能在白天也可能在夜间看，两种都要看得清：自己写了底色的地方，字色也要自己写。
 - 盖在页面上的装饰要写 pointer-events: none。
+- 回复里的标签（details、状态面板这些）作者没提到时只配颜色，不改大小、对齐和排列。
 - 正文字号不小于 15px，文字和底色对比清楚。
 - 不引用外部文件和字体；作者已经在用的图片链接保留。
 - 不隐藏按钮；不要改部件的定位和显示隐藏；不能让页面左右滑动。`;
+
+/** 从头写时才加：不说的话模型会给一张黑底灰框的普通表单 */
+const GUIDE_SCENE = `这一页是玩家对作品的第一印象，要有画面，不要做成普通表单：
+- 先从作者的话和简介里定一个场景和一种材质，用渐变、CSS 图案、内联 SVG、光影把整页背景铺满，别用纯黑纯灰。
+- 标题做成主角：字号拉开，按气质选字体（宋体 "Songti SC","STSong",serif；楷体 "Kaiti SC","STKaiti",serif；黑体用系统默认），可以配一点装饰线或图形。
+- 输入框、选项、按钮都跟着场景做样子。三五个选项做成能点的卡片或标签，选中的一眼能看出来，不用下拉框。
+- 可以有一两处很轻的动效。文字压在画面上时垫一层底，保证看得清。`;
 
 const ONLY = '只按作者这次说的做，不做没要求的改动。';
 
@@ -83,7 +91,14 @@ export function assistMessages(
       `这句要求已经改过一遍，在手机上量出下面这些问题，只修这些问题，别的不动：\n${issues.map((line) => `- ${line}`).join('\n')}`,
   ];
   return {
-    system: [target === 'guide' ? GUIDE : LOOK, ONLY, editing ? EDIT : whole(kind)].join('\n'),
+    system: [
+      target === 'guide' ? GUIDE : LOOK,
+      target === 'guide' && !editing && GUIDE_SCENE,
+      ONLY,
+      editing ? EDIT : whole(kind),
+    ]
+      .filter(Boolean)
+      .join('\n'),
     user: parts.filter(Boolean).join('\n\n'),
   };
 }

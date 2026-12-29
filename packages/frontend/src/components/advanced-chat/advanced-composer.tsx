@@ -156,7 +156,7 @@ export function AdvancedComposerView({
       </div>
       <div
         className={cn(
-          'flex min-h-[50px] items-end rounded-[22px] border bg-card p-1 transition-colors',
+          'bd-chat-input-box flex min-h-[50px] items-end rounded-[22px] border bg-card p-1 transition-colors',
           overLimit ? 'border-destructive' : 'border-border focus-within:border-primary/50'
         )}
       >
