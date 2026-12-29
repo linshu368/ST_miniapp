@@ -9,12 +9,13 @@
 # 退出码按 Vercel 约定：0 = 跳过本次构建，1 = 继续构建。
 #
 # 规则：
-#   main / dev：本项目依赖目录相对「上次成功构建」有变化才构建；没有基准就构建。
+#   main：本项目依赖目录相对「上次成功构建」有变化才构建；没有基准就构建。
 #   sync/*：不构建（只是把 main 同步回 dev，内容已构建过）。
-#   其他分支（feat/fix/codex/release 等）：默认不构建。本次 push 的最后一个提交信息带
+#   其他分支（dev、feat/fix/codex/release 等）：默认不构建。本次 push 的最后一个提交信息带
 #     [preview] 时两个项目都构建，带 [preview:frontend] / [preview:admin] 时只构建对应项目
 #     （不区分大小写）。带标记时不看目录变化，只改后端的 PR 也能拿到前端预览。
 #     已 push 后想补预览：pnpm vercel:preview [frontend|admin]。
+#     dev 有分支保护，要更新 dev 站点就在合入 dev 的 PR 标题里加标记（合并提交会带上 PR 标题）。
 #
 # 依赖目录要和各包 package.json 的 workspace 依赖保持一致；
 # 新增 workspace 依赖时同步改下面的 WATCH。
@@ -41,7 +42,7 @@ cd "$(git rev-parse --show-toplevel)" || {
   exit 1
 }
 
-# main / dev：和该分支上次成功部署的提交比较。只有 diff 明确「无差异」(0) 才跳过；
+# main：和该分支上次成功部署的提交比较。只有 diff 明确「无差异」(0) 才跳过；
 # 有差异(1)、git 出错(其他码)、没有基准都构建。
 build_if_watched_changed() {
   local base="${VERCEL_GIT_PREVIOUS_SHA:-}"
@@ -58,7 +59,7 @@ build_if_watched_changed() {
 }
 
 case "$REF" in
-  main | dev) build_if_watched_changed ;;
+  main) build_if_watched_changed ;;
   sync/*)
     log "sync branch -> skip"
     exit 0
