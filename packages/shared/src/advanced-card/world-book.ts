@@ -108,9 +108,10 @@ function scanText(
   const roles = new Set<AdvancedScanMessage['role']>();
   if (areas.has(AREA.chat) || areas.has(AREA.user)) roles.add('user');
   if (areas.has(AREA.chat) || areas.has(AREA.assistant)) roles.add('assistant');
+  // 深度只数要扫的那类消息：只看玩家、深度 3 = 玩家最近 3 条（含本轮），不是最近 3 条里的玩家消息（实测）
   const parts = messages
-    .slice(-(depth || ADVANCED_SCAN_ALL_MESSAGES))
     .filter(({ role }) => roles.has(role))
+    .slice(-(depth || ADVANCED_SCAN_ALL_MESSAGES))
     .map(({ content }) => content);
   if (areas.has(AREA.system)) parts.push(systemText);
   // 前置词只有「不限深度」的条目扫得到（实测）
