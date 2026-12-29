@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { engineeringRoute, toRouteTemplate } from './route-template';
+import { engineeringRoute, resolvePageRoute, toRouteTemplate } from './route-template';
 
 describe('toRouteTemplate', () => {
   it('replaces uuids and numeric ids so metric dimensions stay low-cardinality', () => {
@@ -31,8 +31,10 @@ describe('toRouteTemplate', () => {
       '/wishes',
       '/wishes/:id',
       '/wishes/:id/allocate',
+      '/chat/:id/test',
     ]) {
       expect(engineeringRoute(route)).toBe(route);
     }
+    expect(resolvePageRoute('/chat/char-abc-123/test')).toBe('/chat/:id/test');
   });
 });

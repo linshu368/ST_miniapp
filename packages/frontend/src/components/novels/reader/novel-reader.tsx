@@ -8,6 +8,7 @@ import type { NovelDetail } from '@miniapp/shared';
 import { prefetchNovelChapter, useNovelDetailQuery, useNovelProgressSaver } from '@/lib/api/novels';
 import { markCriticalSettled } from '@/lib/entry-phase';
 import { usePageReady } from '@/lib/perf/page-ready';
+import { trackInstantInteraction } from '@/lib/perf/action-tracker';
 import { useTelegramBackButton } from '@/lib/telegram';
 import { READER_THEMES, useNovelReaderStore } from '@/stores/novel-reader-store';
 import { useThemeStore } from '@/stores/theme-store';
@@ -200,6 +201,13 @@ export function NovelReader({
   const onReading = useCallback(() => setChrome(false), []);
   const onTapCenter = useCallback(() => setChrome((v) => !v), []);
   const { jump, onUnlocked } = useGatedJump(gate, novel, jumpTo, () => setPanel(null), notice);
+  const trackedJump = useCallback(
+    (chapterNo: number) => {
+      trackInstantInteraction('novel_chapter_switch', '/novels/:id/read');
+      jump(chapterNo);
+    },
+    [jump]
+  );
 
   // 昼夜跟 App 走，背景在当前昼夜的两种里选
   const theme = READER_THEMES[appearance === 'night' ? settings.nightBg : settings.dayBg];
@@ -246,25 +254,18 @@ export function NovelReader({
             chapterCount={novel.chapter_count}
             visible={chrome}
             background={theme.bg}
-            onJump={jump}
+            onJump={trackedJump}
             onToc={() => setPanel('toc')}
             onSettings={() => setPanel('settings')}
           />
-          <NovelSheet open={panel === 'toc'} onClose={() => setPanel(null)} label="目录">
-            {panel === 'toc' ? (
-              <NovelToc
-                chapterCount={novel.chapter_count}
-                current={location.chapter}
-                lockedFrom={gate.locked ? 2 : null}
-                onPick={jump}
-              />
-            ) : null}
-          </NovelSheet>
-          <ReaderSettingsSheet
-            open={panel === 'settings'}
+          <ReaderPanels
+            panel={panel}
+            chapterCount={novel.chapter_count}
+            current={location.chapter}
+            locked={gate.locked}
             settings={settings}
             appearance={appearance}
-            onChange={settings.update}
+            onJump={trackedJump}
             onClose={() => setPanel(null)}
           />
           {/* 解锁成功后权限先刷新（不再锁定）再回调：弹窗保持挂载，否则成功回调会随卸载丢失 */}
@@ -282,6 +283,55 @@ export function NovelReader({
       )}
       <NovelToast />
     </div>
+  );
+}
+
+function ReaderPanels({
+  panel,
+  chapterCount,
+  current,
+  locked,
+  settings,
+  appearance,
+  onJump,
+  onClose,
+}: {
+  panel: 'toc' | 'settings' | null;
+  chapterCount: number;
+  current: number;
+  locked: boolean;
+  settings: ReturnType<typeof useNovelReaderStore.getState>;
+  appearance: 'day' | 'night';
+  onJump: (chapterNo: number) => void;
+  onClose: () => void;
+}) {
+  const onSettingsChange = useCallback(
+    (patch: Parameters<typeof settings.update>[0]) => {
+      trackInstantInteraction('novel_reader_setting', '/novels/:id/read');
+      settings.update(patch);
+    },
+    [settings]
+  );
+  return (
+    <>
+      <NovelSheet open={panel === 'toc'} onClose={onClose} label="目录">
+        {panel === 'toc' ? (
+          <NovelToc
+            chapterCount={chapterCount}
+            current={current}
+            lockedFrom={locked ? 2 : null}
+            onPick={onJump}
+          />
+        ) : null}
+      </NovelSheet>
+      <ReaderSettingsSheet
+        open={panel === 'settings'}
+        settings={settings}
+        appearance={appearance}
+        onChange={onSettingsChange}
+        onClose={onClose}
+      />
+    </>
   );
 }
 

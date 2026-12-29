@@ -5,6 +5,7 @@ import {
   useCharacterWishQuery,
 } from '@/lib/api/character-wishes';
 import { usePageReady } from '@/lib/perf/page-ready';
+import { startAction } from '@/lib/perf/action-tracker';
 import { useTelegramBackButton } from '@/lib/telegram/hooks';
 import { cn } from '@/lib/utils';
 import { createUuid } from '@/lib/uuid';
@@ -76,6 +77,7 @@ function useAllocation(id: string) {
   };
   async function submit() {
     if (mutation.isPending || left !== 0) return;
+    const action = startAction('wish_allocate_submit', { route: '/wishes/:id/allocate' });
     try {
       await mutation.mutateAsync({
         id,
@@ -87,8 +89,10 @@ function useAllocation(id: string) {
             .map((card) => ({ character_id: card.id, text: notes[card.id]!.trim() })),
         },
       });
+      action.feedback();
       router.replace(detailHref);
     } catch {
+      action.fail();
       /* 确认抽屉里显示错误，可以直接重试。 */
     }
   }

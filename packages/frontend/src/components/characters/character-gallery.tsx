@@ -23,7 +23,11 @@ import {
   rememberRoleplayScroll,
   restoreRoleplayScroll,
 } from '@/lib/roleplay-navigation';
-import { discardPendingAction, startPendingAction } from '@/lib/perf/action-tracker';
+import {
+  discardPendingAction,
+  startPendingAction,
+  trackInstantInteraction,
+} from '@/lib/perf/action-tracker';
 import { useFreshAfterFetch, usePageReady } from '@/lib/perf/page-ready';
 import { markPageCriticalVisual } from '@/lib/perf/page-tracker';
 import { useMobilePerformancePolicy } from '@/lib/mobile-performance';
@@ -295,10 +299,10 @@ function CharacterGalleryView() {
   // 引用必须稳定，LobbyPosterCard 的 memo 才有意义：打开弹层不再重渲染整页卡片。
   const handleSelectCharacter = useCallback(
     (id: string) => {
-      if (!enteringId) {
-        setDetailLoaded(true);
-        setPreviewId(id);
-      }
+      if (enteringId) return;
+      trackInstantInteraction('lobby_open_detail', '/characters');
+      setDetailLoaded(true);
+      setPreviewId(id);
     },
     [enteringId]
   );
@@ -687,6 +691,7 @@ function CharacterGalleryView() {
       sort={sort}
       showLatestBadge={showLatestBadge}
       onSelect={(value) => {
+        trackInstantInteraction('lobby_filter_change', '/characters');
         cancelRestore();
         setRestoreSnapshot(null);
         resetVisit();
@@ -711,6 +716,7 @@ function CharacterGalleryView() {
 
   const handleCategoryChange = useCallback(
     (nextCategory: string | null) => {
+      trackInstantInteraction('lobby_filter_change', '/characters');
       cancelRestore();
       setRestoreSnapshot(null);
       setRenderLimit(listBudget.initialRenderCount);

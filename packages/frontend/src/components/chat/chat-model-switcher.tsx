@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { ApiClientError } from '@/lib/api/client';
 import { useModelCatalogQuery, useSelectModelMutation } from '@/lib/api/models';
 import { redirectToRecharge } from '@/lib/recharge-redirect';
+import { feedbackAfterPaint, startAction } from '@/lib/perf/action-tracker';
 import { cn } from '@/lib/utils';
 import { freeZoneClosedHint, freeZoneLimitHint, selectedFreeZoneModel } from '@/lib/free-zone';
 import {
@@ -228,9 +229,12 @@ function useModelSelectAction({
     setError(null);
     setFeedback(modelSwitchFeedback(generating));
     if (onSwitched) closeTimerRef.current = setTimeout(onSwitched, generating ? 1600 : 250);
+    const switchAction = startAction('chat_model_switch', { route: '/chat/:id' });
     try {
       await selectModel.mutateAsync({ model_id: modelId });
+      feedbackAfterPaint(switchAction);
     } catch (err) {
+      switchAction.fail();
       if (latestSelectRef.current !== modelId) return;
       if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
       setFeedback(null);

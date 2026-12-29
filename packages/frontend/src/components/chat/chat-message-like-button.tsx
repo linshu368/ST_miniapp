@@ -5,6 +5,7 @@ import { ThumbsUp } from 'lucide-react';
 import type { ChatMessage, SetMessageLikeData } from '@miniapp/shared';
 import { useSetMessageLikeMutation } from '@/lib/api/conversations';
 import { useHaptic } from '@/lib/telegram/hooks';
+import { feedbackAfterPaint, startAction } from '@/lib/perf/action-tracker';
 import { cn } from '@/lib/utils';
 import { ChatMessageDislikeButton } from './chat-message-dislike-button';
 
@@ -45,11 +46,14 @@ export function ChatMessageLikeButton({
     setPending(true);
     onFeedback({ ...identity, text: null });
     selection();
+    const action = startAction('chat_message_action', { route: '/chat/:id' });
     try {
       const data = await mutation.mutateAsync({ ...identity, liked: next });
       onConfirmed(data);
       setOptimisticLiked(data.liked);
+      feedbackAfterPaint(action);
     } catch {
+      action.fail();
       setOptimisticLiked(null);
       onFeedback({ ...identity, text: '点赞没能保存，请再试一次。' });
     } finally {

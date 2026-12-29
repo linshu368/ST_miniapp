@@ -1,5 +1,6 @@
 import { recordEngineeringEvent } from './grafana';
 import { visitAttributes, visitElapsed } from './page-readiness';
+import { ENGINEERING_PAGE_ROUTES } from './route-template';
 
 export function recordNavigationBreakdown(
   current: Parameters<typeof visitElapsed>[0] &
@@ -9,7 +10,7 @@ export function recordNavigationBreakdown(
   if (
     outcome !== 'ready' ||
     current.navigationType !== 'spa' ||
-    !['/chat/:id', '/chats'].includes(current.route) ||
+    !ENGINEERING_PAGE_ROUTES.has(current.route) ||
     current.mountedElapsedMs === null
   )
     return;

@@ -21,7 +21,11 @@ import {
 } from '@/lib/image-plaza-return';
 import { useMobilePerformancePolicy } from '@/lib/mobile-performance';
 import { markCriticalSettled } from '@/lib/entry-phase';
-import { discardPendingAction, startPendingAction } from '@/lib/perf/action-tracker';
+import {
+  discardPendingAction,
+  failPendingAction,
+  startPendingAction,
+} from '@/lib/perf/action-tracker';
 import { usePageReady } from '@/lib/perf/page-ready';
 import { markPageCriticalVisual } from '@/lib/perf/page-tracker';
 import { usePlazaPosterTiming } from './use-plaza-poster-timing';
@@ -217,7 +221,7 @@ function useGalleryActions(q: GalleryQueries) {
     createConversation.mutate(sourceWorkId ? { source_work_id: sourceWorkId } : {}, {
       onSuccess: ({ conversation }) => router.push(`/create/studio/${conversation.id}`),
       onError: () => {
-        discardPendingAction('create_conversation');
+        failPendingAction('create_conversation');
         clearImagePlazaReturn();
         setPendingSourceWorkId(null);
       },

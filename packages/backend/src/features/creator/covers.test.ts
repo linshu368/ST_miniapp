@@ -90,42 +90,49 @@ describe('private creator cover authorization', () => {
   });
 });
 
-it('signs uncached public covers as 360x480 24h thumbnails, reuses 12h cache, and isolates detail original cache', async () => {
+it('batch-signs uncached public covers using static thumb_storage_path (or original fallback) without transform, reuses 12h cache, and isolates detail original cache', async () => {
   const ids = Array.from(
     { length: 12 },
     (_, i) => '70000000-0000-4000-8000-' + String(i + 1).padStart(12, '0')
   );
-  const assets = ids.map((id, i) => ({ id, storage_path: 'p/' + i }));
+  const assets = ids.map((id, i) => ({
+    id,
+    storage_path: 'p/' + i + '.png',
+    thumb_storage_path: i === 0 ? 'thumbs/p/0.webp' : null,
+  }));
   mocks.queryRestShapedRows.mockResolvedValueOnce(assets);
-  const createSignedUrl = vi.fn(
-    async (path: string, _ttl: number, opts?: { transform?: unknown }) => ({
-      error: null,
-      data: {
-        signedUrl: opts?.transform ? 'thumb/' + path : 'orig/' + path,
-      },
-    })
-  );
-  mocks.storage.mockReturnValue({ createSignedUrl });
+  const createSignedUrls = vi.fn(async (paths: string[]) => ({
+    error: null,
+    data: paths.map((path) => ({ path, signedUrl: 'signed/' + path, error: null })),
+  }));
+  const createSignedUrl = vi.fn(async (path: string) => ({
+    error: null,
+    data: { signedUrl: 'orig/' + path },
+  }));
+  mocks.storage.mockReturnValue({ createSignedUrls, createSignedUrl });
   const log = { warn: vi.fn() } as unknown as FastifyBaseLogger;
 
   const cold = await resolvePublicCreatorCoverUrls([...ids, ids[0]!], log);
   const hot = await resolvePublicCreatorCoverUrls(ids, log);
 
-  expect([...cold].sort()).toEqual(ids.map((id, i) => [id, 'thumb/p/' + i]));
+  expect(cold.get(ids[0]!)).toBe('signed/thumbs/p/0.webp');
+  expect(cold.get(ids[1]!)).toBe('signed/p/1.png');
   expect([...hot].sort()).toEqual([...cold].sort());
   expect(mocks.queryRestShapedRows).toHaveBeenCalledTimes(1);
-  expect(createSignedUrl).toHaveBeenCalledTimes(12);
-  expect(createSignedUrl).toHaveBeenCalledWith('p/0', 86_400, {
-    transform: { width: 360, height: 480, resize: 'cover', quality: 68 },
-  });
+  expect(createSignedUrls).toHaveBeenCalledTimes(1);
+  expect(createSignedUrls).toHaveBeenCalledWith(
+    ['thumbs/p/0.webp', ...ids.slice(1).map((_, idx) => 'p/' + (idx + 1) + '.png')],
+    86_400
+  );
+  expect(createSignedUrl).not.toHaveBeenCalled();
 
-  // Detail cover stays original (no transform) and does not collide with lobby thumbnail cache.
+  // Detail cover stays original (60m TTL) and does not collide with lobby thumbnail cache.
   mocks.queryRestShapedRows.mockResolvedValueOnce([
-    { id: ids[0], owner_user_id: 'author', storage_path: 'p/0', width: 1024, height: 1024 },
+    { id: ids[0], owner_user_id: 'author', storage_path: 'p/0.png', width: 1024, height: 1024 },
   ]);
   const detailUrl = await resolveCreatorCoverUrl(ids[0]!);
-  expect(detailUrl).toBe('orig/p/0');
-  expect(createSignedUrl).toHaveBeenLastCalledWith('p/0', 3600);
+  expect(detailUrl).toBe('orig/p/0.png');
+  expect(createSignedUrl).toHaveBeenLastCalledWith('p/0.png', 3600);
 
   // DB failure on an uncached asset keeps already cached thumbnails intact.
   mocks.queryRestShapedRows.mockRejectedValueOnce(new Error('unavailable'));
@@ -133,59 +140,65 @@ it('signs uncached public covers as 360x480 24h thumbnails, reuses 12h cache, an
     [ids[0]!, '70000000-0000-4000-8000-000000000099'],
     log
   );
-  expect([...mixed]).toEqual([[ids[0], 'thumb/p/0']]);
+  expect([...mixed]).toEqual([[ids[0], 'signed/thumbs/p/0.webp']]);
   expect(log.warn).toHaveBeenCalledWith(
     expect.objectContaining({
       event: 'creator_cover.public_sign_degraded',
-      mode: 'thumb',
+      mode: 'batch_static_thumb',
     }),
     expect.any(String)
   );
 });
 
-it('dedupes concurrent thumbnail signing and degrades partial failures without failing the batch', async () => {
+it('degrades partial batch signing failures without failing the whole response', async () => {
   const idA = '70000000-0000-4000-8000-0000000000a1';
   const idB = '70000000-0000-4000-8000-0000000000b2';
-  mocks.queryRestShapedRows.mockResolvedValue([
-    { id: idA, storage_path: 'p/a' },
-    { id: idB, storage_path: 'p/b' },
+  mocks.queryRestShapedRows.mockResolvedValueOnce([
+    { id: idA, storage_path: 'p/a.png', thumb_storage_path: 'thumbs/p/a.webp' },
+    { id: idB, storage_path: 'p/b.png', thumb_storage_path: 'thumbs/p/b.webp' },
   ]);
-  const createSignedUrl = vi.fn(async (path: string) => {
-    if (path === 'p/b') return { data: null, error: new Error('storage_500') };
-    return { data: { signedUrl: 'thumb/' + path }, error: null };
-  });
-  mocks.storage.mockReturnValue({ createSignedUrl });
+  const createSignedUrls = vi.fn(async () => ({
+    error: null,
+    data: [
+      { path: 'thumbs/p/a.webp', signedUrl: 'signed/thumbs/p/a.webp', error: null },
+      { path: 'thumbs/p/b.webp', signedUrl: null, error: 'Object not found' },
+    ],
+  }));
+  mocks.storage.mockReturnValue({ createSignedUrls });
   const log = { warn: vi.fn() } as unknown as FastifyBaseLogger;
 
-  const [first, second] = await Promise.all([
-    resolvePublicCreatorCoverUrls([idA, idB], log),
-    resolvePublicCreatorCoverUrls([idA], log),
-  ]);
-  expect(first.get(idA)).toBe('thumb/p/a');
-  expect(first.has(idB)).toBe(false);
-  expect(second.get(idA)).toBe('thumb/p/a');
-  expect(createSignedUrl.mock.calls.filter((call) => call[0] === 'p/a')).toHaveLength(1);
+  const result = await resolvePublicCreatorCoverUrls([idA, idB], log);
+  expect(result.get(idA)).toBe('signed/thumbs/p/a.webp');
+  expect(result.has(idB)).toBe(false);
   expect(log.warn).toHaveBeenCalledWith(
     expect.objectContaining({
       event: 'creator_cover.public_sign_degraded',
       cover_count: 2,
       signed_count: 1,
-      mode: 'thumb',
+      mode: 'batch_static_thumb',
     }),
     expect.any(String)
   );
 });
 
-it('falls back to 24h batch signing when cold misses exceed the thumbnail threshold', async () => {
+it('batch-signs large cold misses in a single chunk without degrading to warning logs', async () => {
   const ids = Array.from(
     { length: 26 },
     (_, i) => '70000000-0000-4000-8000-' + String(i + 101).padStart(12, '0')
   );
-  const assets = ids.map((id, i) => ({ id, storage_path: 'bulk/' + i }));
+  const assets = ids.map((id, i) => ({
+    id,
+    storage_path: 'bulk/' + i + '.png',
+    thumb_storage_path: 'thumbs/bulk/' + i + '.webp',
+  }));
   mocks.queryRestShapedRows.mockResolvedValueOnce(assets);
   const createSignedUrls = vi.fn().mockResolvedValue({
     error: null,
-    data: assets.map((a) => ({ path: a.storage_path, signedUrl: 'batch/' + a.id, error: null })),
+    data: assets.map((a) => ({
+      path: a.thumb_storage_path,
+      signedUrl: 'batch/' + a.id,
+      error: null,
+    })),
   });
   const createSignedUrl = vi.fn();
   mocks.storage.mockReturnValue({ createSignedUrls, createSignedUrl });
@@ -195,17 +208,9 @@ it('falls back to 24h batch signing when cold misses exceed the thumbnail thresh
   expect(result.size).toBe(26);
   expect(result.get(ids[0]!)).toBe('batch/' + ids[0]);
   expect(createSignedUrls).toHaveBeenCalledWith(
-    assets.map((a) => a.storage_path),
+    assets.map((a) => a.thumb_storage_path),
     86_400
   );
   expect(createSignedUrl).not.toHaveBeenCalled();
-  expect(log.warn).toHaveBeenCalledWith(
-    expect.objectContaining({
-      event: 'creator_cover.public_sign_degraded',
-      cover_count: 26,
-      signed_count: 26,
-      mode: 'batch_fallback',
-    }),
-    expect.any(String)
-  );
+  expect(log.warn).not.toHaveBeenCalled();
 });

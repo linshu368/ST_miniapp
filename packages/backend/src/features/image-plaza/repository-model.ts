@@ -99,6 +99,7 @@ export interface ArtifactRow {
   attempt_id: string;
   position: number;
   storage_path: string;
+  thumb_storage_path?: string | null;
   width: number;
   height: number;
 }

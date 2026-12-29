@@ -42,7 +42,11 @@ import {
   safePaymentReturnTo,
   totalCredits,
 } from '@/lib/utils/payment';
-import { feedbackAfterPaint, startAction } from '@/lib/perf/action-tracker';
+import {
+  feedbackAfterPaint,
+  startAction,
+  trackInstantInteraction,
+} from '@/lib/perf/action-tracker';
 import { usePageReady } from '@/lib/perf/page-ready';
 import { trackPaymentOrderCreate } from '@/lib/perf/payment-timing';
 import { useHaptic, useTelegramBackButton } from '@/lib/telegram';
@@ -133,6 +137,7 @@ function RechargePageContent() {
 
   const handleSelectCredits = useCallback(
     (id: string) => {
+      trackInstantInteraction('recharge_select_plan', '/profile/recharge');
       whisper();
       setCheckoutError(null);
       setSelectedKey(selectionKey('credits', id));

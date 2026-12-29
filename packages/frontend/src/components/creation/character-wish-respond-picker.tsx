@@ -1,6 +1,7 @@
 'use client';
 
 import { useRespondCharacterWishMutation } from '@/lib/api/character-wishes';
+import { trackAsyncAction } from '@/lib/perf/action-tracker';
 import { useCreatorCharactersQuery } from '@/lib/api/creator-characters';
 import { cn } from '@/lib/utils';
 import { ArrowRight, Check, LoaderCircle } from 'lucide-react';
@@ -113,25 +114,52 @@ export function RespondPicker({
         </p>
       ) : null}
       {cards.length ? (
-        <button
-          type="button"
-          disabled={!selected || response.isPending}
-          onClick={() => {
-            if (selected)
-              response.mutate({ id: wishId, characterId: selected }, { onSuccess: onDone });
-          }}
-          className={`${PRIMARY} mt-4 w-full shrink-0`}
-        >
-          {response.isPending ? (
-            <>
-              <LoaderCircle className="size-4 animate-spin" />
-              正在回应…
-            </>
-          ) : (
-            '确认回应'
-          )}
-        </button>
+        <RespondSubmitButton
+          wishId={wishId}
+          selected={selected}
+          response={response}
+          onDone={onDone}
+        />
       ) : null}
     </WishSheet>
+  );
+}
+
+function RespondSubmitButton({
+  wishId,
+  selected,
+  response,
+  onDone,
+}: {
+  wishId: string;
+  selected: string | null;
+  response: ReturnType<typeof useRespondCharacterWishMutation>;
+  onDone: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={!selected || response.isPending}
+      onClick={() => {
+        if (!selected) return;
+        void trackAsyncAction(
+          'wish_submit_work',
+          () => response.mutateAsync({ id: wishId, characterId: selected }),
+          { route: '/wishes/:id' }
+        )
+          .then(onDone)
+          .catch(() => undefined);
+      }}
+      className={`${PRIMARY} mt-4 w-full shrink-0`}
+    >
+      {response.isPending ? (
+        <>
+          <LoaderCircle className="size-4 animate-spin" />
+          正在回应…
+        </>
+      ) : (
+        '确认回应'
+      )}
+    </button>
   );
 }

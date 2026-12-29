@@ -1,5 +1,8 @@
 import { Buffer } from 'node:buffer';
+import { createLogger } from '../../lib/logger.js';
 import { getDomainDb } from '../../lib/supabase.js';
+
+const workerLog = createLogger('image-plaza-worker').sys;
 import {
   deletePlazaImage,
   downloadPlazaImage,
@@ -180,10 +183,39 @@ export class ImagePlazaWorkerRepository {
       result.data && typeof result.data === 'object'
         ? String((result.data as Record<string, unknown>).status ?? '')
         : '';
-    if (status === 'settled' || status === 'already_settled') return;
+    if (status === 'settled' || status === 'already_settled') {
+      if (stored.thumbStoragePath) {
+        // 结算 RPC 提交后单独回写静态缩略图路径，不改计费 RPC；失败仅记 warn，读路径自动回落原图。
+        try {
+          const { error: thumbUpdateError } = await this.mediaPlaza
+            .from('image_plaza_artifacts')
+            .update({ thumb_storage_path: stored.thumbStoragePath })
+            .eq('attempt_id', input.attempt.id)
+            .eq('position', 0);
+          if (thumbUpdateError) {
+            workerLog.warn(
+              {
+                err: thumbUpdateError,
+                event: 'image_plaza.thumb_generate_degraded',
+                storage_path: stored.storagePath,
+              },
+              'Failed to persist image plaza static thumbnail path after settlement'
+            );
+          }
+        } catch (err) {
+          workerLog.warn(
+            { err, event: 'image_plaza.thumb_generate_degraded', storage_path: stored.storagePath },
+            'Failed to persist image plaza static thumbnail path after settlement'
+          );
+        }
+      }
+      return;
+    }
     if (status === 'insufficient_balance') {
       try {
-        await deletePlazaImage(stored.storagePath);
+        await (stored.thumbStoragePath
+          ? deletePlazaImage(stored.storagePath, stored.thumbStoragePath)
+          : deletePlazaImage(stored.storagePath));
       } catch (cause) {
         throw new ImagePlazaSettlementError('image_plaza_insufficient_balance', { cause });
       }
