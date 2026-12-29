@@ -27,7 +27,10 @@ export const SHADOW_PRIMARY_ENABLED: boolean = false;
 /** 从首发派发起算，影子最多跑 60 秒 */
 export const SHADOW_CAP_MS = 60_000;
 
-/** refused_minor：拒答涉及未成年人话题，分析失败原因时按用户口径排除 */
+/**
+ * refused_minor：拒答 / 内容过滤的文本涉及未成年人，分析失败原因时按用户口径排除。
+ * 2026-12-29 起只影响指标口径，不再代表「没重写」（交付那一路一律重写）。
+ */
 export type ShadowOutcome =
   | 'success'
   | 'interrupted'

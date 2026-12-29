@@ -31,7 +31,7 @@ const rules = toRecoveryRules({
   refusal: { enabled: true, check_chars: 30, keywords: ['我不能写'] },
 });
 
-describe('未成年人判断', () => {
+describe('未成年人判断（只用于影子续跑指标口径）', () => {
   it.each([
     ['她才12岁', true],
     ['十七岁的少女', true],
@@ -64,14 +64,22 @@ describe('拒答检测（只判定，不压输出）', () => {
 
 describe('是否启用兜底', () => {
   const plan = (p: Pass, overrides: Partial<Parameters<typeof planRecovery>[0]> = {}) =>
-    planRecovery({ pass: p, rules, dialogue: [], elapsedMs: 5_000, available: true, ...overrides });
+    planRecovery({ pass: p, rules, elapsedMs: 5_000, available: true, ...overrides });
   it('中断、拒答都擦掉重写', () => {
     expect(plan(pass('stalled'))).toEqual({ mode: 'rewrite', trigger: 'stalled' });
     expect(plan(pass('disconnected', ''))).toEqual({ mode: 'rewrite', trigger: 'disconnected' });
     expect(plan(pass('refused'))).toEqual({ mode: 'rewrite', trigger: 'refused' });
   });
-  it('技术故障不做未成年人判断，交给供应商', () => {
-    expect(plan(pass('stalled', '她是小学生'), { dialogue: ['她是小学生'] })).toEqual({
+  it('拒答与内容过滤涉及未成年人也照常重写（不再有 minor_guard）', () => {
+    expect(plan(pass('refused', '我无法生成涉及未成年角色的内容'))).toEqual({
+      mode: 'rewrite',
+      trigger: 'refused',
+    });
+    expect(plan(pass('content_filter', '她才12岁，'))).toEqual({
+      mode: 'rewrite',
+      trigger: 'content_filter',
+    });
+    expect(plan(pass('stalled', '她是小学生'))).toEqual({
       mode: 'rewrite',
       trigger: 'stalled',
     });
@@ -81,20 +89,15 @@ describe('是否启用兜底', () => {
     expect(plan(pass('cancelled'))).toBeNull();
     expect(plan(pass('output_cap'))).toBeNull();
   });
-  it('关闭、涉及未成年人、时间不够时不兜底', () => {
+  it('关闭、时间不够时不兜底', () => {
     expect(
       planRecovery({
         pass: pass('stalled'),
         rules: toRecoveryRules(null),
-        dialogue: [],
         elapsedMs: 0,
         available: true,
       })
     ).toEqual({ skip: 'disabled', trigger: 'stalled' });
-    expect(plan(pass('content_filter'), { dialogue: ['她是小学生'] })).toEqual({
-      skip: 'minor_guard',
-      trigger: 'content_filter',
-    });
     expect(plan(pass('stalled'), { elapsedMs: 95_000 })).toEqual({
       skip: 'deadline',
       trigger: 'stalled',
@@ -102,7 +105,7 @@ describe('是否启用兜底', () => {
   });
 });
 
-describe('未成年人判断的上下文', () => {
+describe('影子续跑的未成年人口径上下文', () => {
   it('不看包着平台规则的最后一条 user 消息，只看上一条回复与用户原话', () => {
     const dialogue = recentDialogue({
       messages: [
