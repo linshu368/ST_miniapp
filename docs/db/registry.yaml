@@ -259,7 +259,12 @@ tables:
       note: 不可变卡内容版本；会话按版本绑定；runtime.status_bar 为作者的状态栏（shared StatusBarTemplate，可缺省）；runtime.reply_guide 为作者的回复要求（text，可缺省/null，20261221_card_reply_guide.sql）,
     }
   app_core.character_cover_assets:
-    { nature: E, owner: backend/src/features/creator, status: active }
+    {
+      nature: E,
+      owner: backend/src/features/creator,
+      status: active,
+      note: 创作者私有封面资产；thumb_storage_path 存静态 360x480 WebP 缩略图路径（可空，回落 storage_path；20261229_static_image_thumbnails.sql）,
+    }
   app_core.character_creations:
     {
       nature: S,
@@ -603,7 +608,12 @@ tables:
       note: content 共享存储上限5000的前向迁移为本地候选，视频请求5000/图片请求2000；不改权限与历史正文,
     }
   media_plaza.image_plaza_artifacts:
-    { nature: E, owner: backend/src/features/image-plaza, status: active }
+    {
+      nature: E,
+      owner: backend/src/features/image-plaza,
+      status: active,
+      note: 图片广场产物原图元数据；thumb_storage_path 存静态 <=720w WebP 列表缩略图路径（可空，回落 storage_path；20261229_static_image_thumbnails.sql）,
+    }
   media_plaza.image_plaza_reference_assets:
     { nature: E, owner: backend/src/features/image-plaza, status: active }
   media_plaza.image_plaza_works:

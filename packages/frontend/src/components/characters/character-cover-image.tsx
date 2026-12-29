@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { characterRoomGradient } from '@/lib/utils/character-hue';
-import { supabasePublicImageUrl } from '@/lib/supabase-image';
+import { fallbackOriginalPublicImageUrl, supabasePublicImageUrl } from '@/lib/supabase-image';
 
 export function lobbyImageUrl(source: string): string {
   return supabasePublicImageUrl(source, { width: 360, height: 480, quality: 68 });
@@ -28,6 +28,7 @@ export function CharacterCoverImage({
   onImageSettled,
 }: CharacterCoverImageProps) {
   const [prevAvatarUrl, setPrevAvatarUrl] = useState(avatarUrl);
+  const [useOriginalFallback, setUseOriginalFallback] = useState(false);
   const [imageLoaded, setImageLoaded] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
   const imageSettled = useRef(false);
@@ -36,12 +37,15 @@ export function CharacterCoverImage({
   // 缓存里的签名封面过期 400 后，新鲜目录返回新签名 URL 时必须重置失败态重新加载。
   if (prevAvatarUrl !== avatarUrl) {
     setPrevAvatarUrl(avatarUrl);
+    setUseOriginalFallback(false);
     setImageLoaded(false);
     setImageFailed(false);
   }
+  const fallbackUrl = fallbackOriginalPublicImageUrl(avatarUrl);
+  const resolvedSrc = useOriginalFallback && fallbackUrl ? fallbackUrl : lobbyImageUrl(avatarUrl);
   useEffect(() => {
     imageSettled.current = false;
-  }, [avatarUrl]);
+  }, [resolvedSrc]);
   const settleImage = useCallback(
     (outcome: 'loaded' | 'error') => {
       if (imageSettled.current) return;
@@ -59,7 +63,7 @@ export function CharacterCoverImage({
       setImageLoaded(true);
       settleImage('loaded');
     }
-  }, [avatarUrl, settleImage]);
+  }, [resolvedSrc, settleImage]);
 
   return (
     <>
@@ -72,7 +76,7 @@ export function CharacterCoverImage({
         // eslint-disable-next-line @next/next/no-img-element
         <img
           ref={imgRef}
-          src={lobbyImageUrl(avatarUrl)}
+          src={resolvedSrc}
           alt={name}
           width={360}
           height={480}
@@ -84,6 +88,11 @@ export function CharacterCoverImage({
             settleImage('loaded');
           }}
           onError={() => {
+            if (!useOriginalFallback && fallbackUrl && fallbackUrl !== resolvedSrc) {
+              setUseOriginalFallback(true);
+              setImageLoaded(false);
+              return;
+            }
             setImageFailed(true);
             settleImage('error');
           }}

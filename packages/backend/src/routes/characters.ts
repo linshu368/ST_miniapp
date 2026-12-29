@@ -11,6 +11,7 @@ import {
 import { CharacterDraftSchema } from '@miniapp/shared';
 import { CreatorCharacterIdSchema } from '@miniapp/shared';
 import { callDbFunction, prisma } from '../lib/db.js';
+import { toPublicBucketThumbUrl } from '../lib/image-thumbnail.js';
 import { config } from '../platform/config.js';
 import {
   LOBBY_FEATURED_POSITION_COUNT,
@@ -139,12 +140,18 @@ export async function resolvePublicCharacterAvatarUrls(
     .map((c) => c.avatar_url.slice(prefix.length));
   const signed = await resolvePublicCreatorCoverUrls(coverIds, log);
   return new Map(
-    cards.map((c) => [
-      c.id,
-      c.avatar_url.startsWith(prefix)
-        ? (signed.get(c.avatar_url.slice(prefix.length)) ?? '')
-        : resolveCharacterAvatarUrl(c.id, c.avatar_url),
-    ])
+    cards.map((c) => {
+      if (c.avatar_url.startsWith(prefix)) {
+        return [c.id, signed.get(c.avatar_url.slice(prefix.length)) ?? ''];
+      }
+      const resolved = resolveCharacterAvatarUrl(c.id, c.avatar_url);
+      return [
+        c.id,
+        config.supabase.characterAssetsStaticThumbsEnabled
+          ? toPublicBucketThumbUrl(resolved, CHARACTER_STORAGE_BUCKET)
+          : resolved,
+      ];
+    })
   );
 }
 

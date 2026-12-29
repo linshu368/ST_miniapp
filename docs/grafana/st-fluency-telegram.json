@@ -433,24 +433,32 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "点击打开 P50"
+              "options": "Value #A"
             },
             "properties": [
               {
+                "id": "displayName",
+                "value": "点击打开 P50"
+              },
+              {
                 "id": "unit",
-                "value": "ms"
+                "value": "suffix: ms"
               }
             ]
           },
           {
             "matcher": {
               "id": "byName",
-              "options": "点击打开 P95"
+              "options": "Value #B"
             },
             "properties": [
               {
+                "id": "displayName",
+                "value": "点击打开 P95"
+              },
+              {
                 "id": "unit",
-                "value": "ms"
+                "value": "suffix: ms"
               },
               {
                 "id": "thresholds",
@@ -483,12 +491,32 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "挂载可用 P95(非首开)"
+              "options": "Value #C"
             },
             "properties": [
               {
+                "id": "displayName",
+                "value": "挂载可用 P95(非首开)"
+              },
+              {
                 "id": "unit",
-                "value": "ms"
+                "value": "suffix: ms"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Value #D"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "样本 N"
+              },
+              {
+                "id": "unit",
+                "value": "short"
               }
             ]
           }
@@ -521,11 +549,7 @@
             },
             "renameByName": {
               "context_route": "页面路由",
-              "context_os": "系统",
-              "Value #A": "点击打开 P50",
-              "Value #B": "点击打开 P95",
-              "Value #C": "挂载可用 P95(非首开)",
-              "Value #D": "样本 N"
+              "context_os": "系统"
             }
           }
         }
@@ -575,24 +599,32 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "反馈 P50"
+              "options": "Value #A"
             },
             "properties": [
               {
+                "id": "displayName",
+                "value": "反馈 P50"
+              },
+              {
                 "id": "unit",
-                "value": "ms"
+                "value": "suffix: ms"
               }
             ]
           },
           {
             "matcher": {
               "id": "byName",
-              "options": "反馈 P95"
+              "options": "Value #B"
             },
             "properties": [
               {
+                "id": "displayName",
+                "value": "反馈 P95"
+              },
+              {
                 "id": "unit",
-                "value": "ms"
+                "value": "suffix: ms"
               },
               {
                 "id": "thresholds",
@@ -619,6 +651,22 @@
                 "value": {
                   "type": "color-background"
                 }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Value #C"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "样本 N"
+              },
+              {
+                "id": "unit",
+                "value": "short"
               }
             ]
           }
@@ -653,9 +701,6 @@
               "context_route": "所属页面",
               "context_action": "按钮动作",
               "context_interaction_kind": "类型",
-              "Value #A": "反馈 P50",
-              "Value #B": "反馈 P95",
-              "Value #C": "样本 N",
               "context_os": "系统"
             }
           }
@@ -836,24 +881,32 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "点击打开 P50"
+                  "options": "Value #A"
                 },
                 "properties": [
                   {
+                    "id": "displayName",
+                    "value": "点击打开 P50"
+                  },
+                  {
                     "id": "unit",
-                    "value": "ms"
+                    "value": "suffix: ms"
                   }
                 ]
               },
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "点击打开 P95"
+                  "options": "Value #B"
                 },
                 "properties": [
                   {
+                    "id": "displayName",
+                    "value": "点击打开 P95"
+                  },
+                  {
                     "id": "unit",
-                    "value": "ms"
+                    "value": "suffix: ms"
                   },
                   {
                     "id": "thresholds",
@@ -886,24 +939,48 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "挂载可用 P95(非首开)"
+                  "options": "Value #C"
                 },
                 "properties": [
                   {
+                    "id": "displayName",
+                    "value": "挂载可用 P95(非首开)"
+                  },
+                  {
                     "id": "unit",
-                    "value": "ms"
+                    "value": "suffix: ms"
                   }
                 ]
               },
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "关键视觉 P95"
+                  "options": "Value #D"
                 },
                 "properties": [
                   {
+                    "id": "displayName",
+                    "value": "样本 N"
+                  },
+                  {
                     "id": "unit",
-                    "value": "ms"
+                    "value": "short"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #E"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "关键视觉 P95"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
                   }
                 ]
               }
@@ -936,12 +1013,7 @@
                 },
                 "renameByName": {
                   "context_route": "页面路由",
-                  "context_os": "系统",
-                  "Value #A": "点击打开 P50",
-                  "Value #B": "点击打开 P95",
-                  "Value #C": "挂载可用 P95(非首开)",
-                  "Value #D": "样本 N",
-                  "Value #E": "关键视觉 P95"
+                  "context_os": "系统"
                 }
               }
             }
@@ -1055,24 +1127,32 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "反馈 P50"
+                  "options": "Value #A"
                 },
                 "properties": [
                   {
+                    "id": "displayName",
+                    "value": "反馈 P50"
+                  },
+                  {
                     "id": "unit",
-                    "value": "ms"
+                    "value": "suffix: ms"
                   }
                 ]
               },
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "反馈 P95"
+                  "options": "Value #B"
                 },
                 "properties": [
                   {
+                    "id": "displayName",
+                    "value": "反馈 P95"
+                  },
+                  {
                     "id": "unit",
-                    "value": "ms"
+                    "value": "suffix: ms"
                   },
                   {
                     "id": "thresholds",
@@ -1099,6 +1179,22 @@
                     "value": {
                       "type": "color-background"
                     }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #C"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "样本 N"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "short"
                   }
                 ]
               }
@@ -1137,9 +1233,6 @@
                   "context_route": "所属页面",
                   "context_action": "按钮动作",
                   "context_interaction_kind": "类型",
-                  "Value #A": "反馈 P50",
-                  "Value #B": "反馈 P95",
-                  "Value #C": "样本 N",
                   "context_os": "系统"
                 }
               }
@@ -1261,24 +1354,32 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "点击打开 P50"
+                  "options": "Value #A"
                 },
                 "properties": [
                   {
+                    "id": "displayName",
+                    "value": "点击打开 P50"
+                  },
+                  {
                     "id": "unit",
-                    "value": "ms"
+                    "value": "suffix: ms"
                   }
                 ]
               },
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "点击打开 P95"
+                  "options": "Value #B"
                 },
                 "properties": [
                   {
+                    "id": "displayName",
+                    "value": "点击打开 P95"
+                  },
+                  {
                     "id": "unit",
-                    "value": "ms"
+                    "value": "suffix: ms"
                   },
                   {
                     "id": "thresholds",
@@ -1311,24 +1412,48 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "挂载可用 P95(非首开)"
+                  "options": "Value #C"
                 },
                 "properties": [
                   {
+                    "id": "displayName",
+                    "value": "挂载可用 P95(非首开)"
+                  },
+                  {
                     "id": "unit",
-                    "value": "ms"
+                    "value": "suffix: ms"
                   }
                 ]
               },
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "关键视觉 P95"
+                  "options": "Value #D"
                 },
                 "properties": [
                   {
+                    "id": "displayName",
+                    "value": "样本 N"
+                  },
+                  {
                     "id": "unit",
-                    "value": "ms"
+                    "value": "short"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #E"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "关键视觉 P95"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
                   }
                 ]
               }
@@ -1361,12 +1486,7 @@
                 },
                 "renameByName": {
                   "context_route": "页面路由",
-                  "context_os": "系统",
-                  "Value #A": "点击打开 P50",
-                  "Value #B": "点击打开 P95",
-                  "Value #C": "挂载可用 P95(非首开)",
-                  "Value #D": "样本 N",
-                  "Value #E": "关键视觉 P95"
+                  "context_os": "系统"
                 }
               }
             }
@@ -1480,24 +1600,32 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "反馈 P50"
+                  "options": "Value #A"
                 },
                 "properties": [
                   {
+                    "id": "displayName",
+                    "value": "反馈 P50"
+                  },
+                  {
                     "id": "unit",
-                    "value": "ms"
+                    "value": "suffix: ms"
                   }
                 ]
               },
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "反馈 P95"
+                  "options": "Value #B"
                 },
                 "properties": [
                   {
+                    "id": "displayName",
+                    "value": "反馈 P95"
+                  },
+                  {
                     "id": "unit",
-                    "value": "ms"
+                    "value": "suffix: ms"
                   },
                   {
                     "id": "thresholds",
@@ -1524,6 +1652,22 @@
                     "value": {
                       "type": "color-background"
                     }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #C"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "样本 N"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "short"
                   }
                 ]
               }
@@ -1562,9 +1706,6 @@
                   "context_route": "所属页面",
                   "context_action": "按钮动作",
                   "context_interaction_kind": "类型",
-                  "Value #A": "反馈 P50",
-                  "Value #B": "反馈 P95",
-                  "Value #C": "样本 N",
                   "context_os": "系统"
                 }
               }
@@ -1686,24 +1827,32 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "点击打开 P50"
+                  "options": "Value #A"
                 },
                 "properties": [
                   {
+                    "id": "displayName",
+                    "value": "点击打开 P50"
+                  },
+                  {
                     "id": "unit",
-                    "value": "ms"
+                    "value": "suffix: ms"
                   }
                 ]
               },
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "点击打开 P95"
+                  "options": "Value #B"
                 },
                 "properties": [
                   {
+                    "id": "displayName",
+                    "value": "点击打开 P95"
+                  },
+                  {
                     "id": "unit",
-                    "value": "ms"
+                    "value": "suffix: ms"
                   },
                   {
                     "id": "thresholds",
@@ -1736,24 +1885,48 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "挂载可用 P95(非首开)"
+                  "options": "Value #C"
                 },
                 "properties": [
                   {
+                    "id": "displayName",
+                    "value": "挂载可用 P95(非首开)"
+                  },
+                  {
                     "id": "unit",
-                    "value": "ms"
+                    "value": "suffix: ms"
                   }
                 ]
               },
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "关键视觉 P95"
+                  "options": "Value #D"
                 },
                 "properties": [
                   {
+                    "id": "displayName",
+                    "value": "样本 N"
+                  },
+                  {
                     "id": "unit",
-                    "value": "ms"
+                    "value": "short"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #E"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "关键视觉 P95"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
                   }
                 ]
               }
@@ -1786,12 +1959,7 @@
                 },
                 "renameByName": {
                   "context_route": "页面路由",
-                  "context_os": "系统",
-                  "Value #A": "点击打开 P50",
-                  "Value #B": "点击打开 P95",
-                  "Value #C": "挂载可用 P95(非首开)",
-                  "Value #D": "样本 N",
-                  "Value #E": "关键视觉 P95"
+                  "context_os": "系统"
                 }
               }
             }
@@ -1905,24 +2073,32 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "反馈 P50"
+                  "options": "Value #A"
                 },
                 "properties": [
                   {
+                    "id": "displayName",
+                    "value": "反馈 P50"
+                  },
+                  {
                     "id": "unit",
-                    "value": "ms"
+                    "value": "suffix: ms"
                   }
                 ]
               },
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "反馈 P95"
+                  "options": "Value #B"
                 },
                 "properties": [
                   {
+                    "id": "displayName",
+                    "value": "反馈 P95"
+                  },
+                  {
                     "id": "unit",
-                    "value": "ms"
+                    "value": "suffix: ms"
                   },
                   {
                     "id": "thresholds",
@@ -1949,6 +2125,22 @@
                     "value": {
                       "type": "color-background"
                     }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #C"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "样本 N"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "short"
                   }
                 ]
               }
@@ -1987,9 +2179,6 @@
                   "context_route": "所属页面",
                   "context_action": "按钮动作",
                   "context_interaction_kind": "类型",
-                  "Value #A": "反馈 P50",
-                  "Value #B": "反馈 P95",
-                  "Value #C": "样本 N",
                   "context_os": "系统"
                 }
               }
@@ -2111,24 +2300,32 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "点击打开 P50"
+                  "options": "Value #A"
                 },
                 "properties": [
                   {
+                    "id": "displayName",
+                    "value": "点击打开 P50"
+                  },
+                  {
                     "id": "unit",
-                    "value": "ms"
+                    "value": "suffix: ms"
                   }
                 ]
               },
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "点击打开 P95"
+                  "options": "Value #B"
                 },
                 "properties": [
                   {
+                    "id": "displayName",
+                    "value": "点击打开 P95"
+                  },
+                  {
                     "id": "unit",
-                    "value": "ms"
+                    "value": "suffix: ms"
                   },
                   {
                     "id": "thresholds",
@@ -2161,24 +2358,48 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "挂载可用 P95(非首开)"
+                  "options": "Value #C"
                 },
                 "properties": [
                   {
+                    "id": "displayName",
+                    "value": "挂载可用 P95(非首开)"
+                  },
+                  {
                     "id": "unit",
-                    "value": "ms"
+                    "value": "suffix: ms"
                   }
                 ]
               },
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "关键视觉 P95"
+                  "options": "Value #D"
                 },
                 "properties": [
                   {
+                    "id": "displayName",
+                    "value": "样本 N"
+                  },
+                  {
                     "id": "unit",
-                    "value": "ms"
+                    "value": "short"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #E"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "关键视觉 P95"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
                   }
                 ]
               }
@@ -2211,12 +2432,7 @@
                 },
                 "renameByName": {
                   "context_route": "页面路由",
-                  "context_os": "系统",
-                  "Value #A": "点击打开 P50",
-                  "Value #B": "点击打开 P95",
-                  "Value #C": "挂载可用 P95(非首开)",
-                  "Value #D": "样本 N",
-                  "Value #E": "关键视觉 P95"
+                  "context_os": "系统"
                 }
               }
             }
@@ -2330,24 +2546,32 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "反馈 P50"
+                  "options": "Value #A"
                 },
                 "properties": [
                   {
+                    "id": "displayName",
+                    "value": "反馈 P50"
+                  },
+                  {
                     "id": "unit",
-                    "value": "ms"
+                    "value": "suffix: ms"
                   }
                 ]
               },
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "反馈 P95"
+                  "options": "Value #B"
                 },
                 "properties": [
                   {
+                    "id": "displayName",
+                    "value": "反馈 P95"
+                  },
+                  {
                     "id": "unit",
-                    "value": "ms"
+                    "value": "suffix: ms"
                   },
                   {
                     "id": "thresholds",
@@ -2374,6 +2598,22 @@
                     "value": {
                       "type": "color-background"
                     }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #C"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "样本 N"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "short"
                   }
                 ]
               }
@@ -2412,9 +2652,6 @@
                   "context_route": "所属页面",
                   "context_action": "按钮动作",
                   "context_interaction_kind": "类型",
-                  "Value #A": "反馈 P50",
-                  "Value #B": "反馈 P95",
-                  "Value #C": "样本 N",
                   "context_os": "系统"
                 }
               }
@@ -2536,24 +2773,32 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "点击打开 P50"
+                  "options": "Value #A"
                 },
                 "properties": [
                   {
+                    "id": "displayName",
+                    "value": "点击打开 P50"
+                  },
+                  {
                     "id": "unit",
-                    "value": "ms"
+                    "value": "suffix: ms"
                   }
                 ]
               },
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "点击打开 P95"
+                  "options": "Value #B"
                 },
                 "properties": [
                   {
+                    "id": "displayName",
+                    "value": "点击打开 P95"
+                  },
+                  {
                     "id": "unit",
-                    "value": "ms"
+                    "value": "suffix: ms"
                   },
                   {
                     "id": "thresholds",
@@ -2586,24 +2831,48 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "挂载可用 P95(非首开)"
+                  "options": "Value #C"
                 },
                 "properties": [
                   {
+                    "id": "displayName",
+                    "value": "挂载可用 P95(非首开)"
+                  },
+                  {
                     "id": "unit",
-                    "value": "ms"
+                    "value": "suffix: ms"
                   }
                 ]
               },
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "关键视觉 P95"
+                  "options": "Value #D"
                 },
                 "properties": [
                   {
+                    "id": "displayName",
+                    "value": "样本 N"
+                  },
+                  {
                     "id": "unit",
-                    "value": "ms"
+                    "value": "short"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #E"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "关键视觉 P95"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
                   }
                 ]
               }
@@ -2636,12 +2905,7 @@
                 },
                 "renameByName": {
                   "context_route": "页面路由",
-                  "context_os": "系统",
-                  "Value #A": "点击打开 P50",
-                  "Value #B": "点击打开 P95",
-                  "Value #C": "挂载可用 P95(非首开)",
-                  "Value #D": "样本 N",
-                  "Value #E": "关键视觉 P95"
+                  "context_os": "系统"
                 }
               }
             }
@@ -2755,24 +3019,32 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "反馈 P50"
+                  "options": "Value #A"
                 },
                 "properties": [
                   {
+                    "id": "displayName",
+                    "value": "反馈 P50"
+                  },
+                  {
                     "id": "unit",
-                    "value": "ms"
+                    "value": "suffix: ms"
                   }
                 ]
               },
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "反馈 P95"
+                  "options": "Value #B"
                 },
                 "properties": [
                   {
+                    "id": "displayName",
+                    "value": "反馈 P95"
+                  },
+                  {
                     "id": "unit",
-                    "value": "ms"
+                    "value": "suffix: ms"
                   },
                   {
                     "id": "thresholds",
@@ -2799,6 +3071,22 @@
                     "value": {
                       "type": "color-background"
                     }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #C"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "样本 N"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "short"
                   }
                 ]
               }
@@ -2837,9 +3125,6 @@
                   "context_route": "所属页面",
                   "context_action": "按钮动作",
                   "context_interaction_kind": "类型",
-                  "Value #A": "反馈 P50",
-                  "Value #B": "反馈 P95",
-                  "Value #C": "样本 N",
                   "context_os": "系统"
                 }
               }
@@ -2957,7 +3242,40 @@
               "unit": "ms",
               "decimals": 0
             },
-            "overrides": []
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #A"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "路由/拆包 P95"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #B"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "数据/渲染 P95"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  }
+                ]
+              }
+            ]
           },
           "options": {
             "sortBy": [
@@ -2986,9 +3304,7 @@
                 },
                 "renameByName": {
                   "event_data_route": "页面路由",
-                  "event_data_os": "系统",
-                  "Value #A": "路由/拆包 P95",
-                  "Value #B": "数据/渲染 P95"
+                  "event_data_os": "系统"
                 }
               }
             }
@@ -3028,24 +3344,48 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "API P50"
+                  "options": "Value #A"
                 },
                 "properties": [
                   {
+                    "id": "displayName",
+                    "value": "API P50"
+                  },
+                  {
                     "id": "unit",
-                    "value": "ms"
+                    "value": "suffix: ms"
                   }
                 ]
               },
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "API P95"
+                  "options": "Value #B"
                 },
                 "properties": [
                   {
+                    "id": "displayName",
+                    "value": "API P95"
+                  },
+                  {
                     "id": "unit",
-                    "value": "ms"
+                    "value": "suffix: ms"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #C"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "样本 N"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "short"
                   }
                 ]
               }
@@ -3078,10 +3418,7 @@
                 },
                 "renameByName": {
                   "context_api_route": "API 分组",
-                  "context_os": "系统",
-                  "Value #A": "API P50",
-                  "Value #B": "API P95",
-                  "Value #C": "样本 N"
+                  "context_os": "系统"
                 }
               }
             }
