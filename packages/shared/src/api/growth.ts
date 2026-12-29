@@ -22,3 +22,37 @@ export interface RecordTelegramPmPermissionData {
   recorded: boolean;
   allows_write_to_pm: boolean;
 }
+
+export interface ExitRelayCardSummary {
+  id: string;
+  name: string;
+  avatar_url: string;
+  tags: string[];
+}
+
+export const PrepareExitCardRelayQuerySchema = z.object({
+  current_character_id: z.string().uuid(),
+});
+export type PrepareExitCardRelayQuery = z.infer<typeof PrepareExitCardRelayQuerySchema>;
+
+export interface PrepareExitCardRelayData {
+  eligible: boolean;
+  variant: 'control' | 'treatment' | null;
+  min_turns: number;
+  max_turns: number;
+  cards: ExitRelayCardSummary[];
+}
+
+export const ExitCardRelayEventActionSchema = z.enum(['triggered', 'clicked_card', 'dismissed']);
+export type ExitCardRelayEventAction = z.infer<typeof ExitCardRelayEventActionSchema>;
+
+export const RecordExitCardRelayEventBodySchema = z.object({
+  action: ExitCardRelayEventActionSchema,
+  target_character_id: z.string().uuid().optional(),
+});
+export type RecordExitCardRelayEventBody = z.infer<typeof RecordExitCardRelayEventBodySchema>;
+
+export interface RecordExitCardRelayEventData {
+  recorded: boolean;
+  variant: 'control' | 'treatment' | null;
+}
