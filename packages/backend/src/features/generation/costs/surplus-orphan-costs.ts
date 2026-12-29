@@ -154,7 +154,8 @@ interface CallRow {
 
 /**
  * 窗口前后派发的全部 Surplus 调用：有请求号 / 已认领的用来排除账单，没请求号也没金额的待配对。
- * 对话与面板各走一个 dispatched_at 部分索引（llm_calls_chat / panel_dispatched_idx，合起来是全部 lane）；
+ * 对话、面板、大世界卡各走一个 dispatched_at 部分索引（llm_calls_chat / panel / card_dispatched_idx，
+ * 合起来是全部走 Surplus 的 lane，漏一个就会把它的账单配给别人）；
  * 合成一个条件会变成全表扫（12-10 生产实测 2.9s）。
  */
 async function loadCalls(sinceMs: number): Promise<CallRow[]> {
@@ -170,6 +171,9 @@ async function loadCalls(sinceMs: number): Promise<CallRow[]> {
       UNION ALL
       SELECT * FROM ops.llm_calls
       WHERE lane IN ('status_bar', 'memory_bar') AND provider = 'surplus' AND dispatched_at >= ${since}
+      UNION ALL
+      SELECT * FROM ops.llm_calls
+      WHERE lane IN ('card_guide', 'card_look') AND provider = 'surplus' AND dispatched_at >= ${since}
     ) calls`;
 }
 
