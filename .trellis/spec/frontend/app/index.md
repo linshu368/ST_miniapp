@@ -23,7 +23,7 @@
 3. 对外 DTO 来自 `@miniapp/shared`；不得使用数据库行类型或 import 其他应用包。
 4. 状态职责：局部交互 `useState/useReducer`；跨组件客户端状态 Zustand；服务器缓存 React Query；URL 可分享状态放路由/search params。
 5. 样式用 Tailwind 和现有 shadcn/Radix；除 `app/globals.css` 等既有全局入口外不新增 CSS/SCSS。先复用已有组件，不引入 Redux/MUI/AntD/styled-components/GraphQL/Socket.io 等替代栈。
-6. ST bridge 已退场。不得新增 iframe、`postMessage`、`platformAction`、`useSTEvent` 或 `@repo/bridge-protocol`。
+6. 运行创作者写的网页和脚本，只用 `lib/advanced-chat/frame-script.ts` 的双层沙箱窗口，从里面收的消息只有高度和复制两种；改它必须跑 `ui-tests/tests/advanced-frame.spec.ts`。我们自己的页面和业务数据不走 iframe。旧的 ST bridge（`platformAction`、`useSTEvent`、`@repo/bridge-protocol`）已删除，不再使用。
 7. 未经需求明确，不重做 UX、文案、布局或视觉。关键交互必须覆盖 loading/error/empty/disabled/success 和移动端安全区。
 8. 功能规划须完成 [日志接入声明](../../backend/app/logging-integration-planning.md)：明确关联的 Backend 事件及响应 X-Request-Id/X-Trace-Id；不把浏览器日志视为服务端证据，不把用户/业务 ID 自动加入 Sentry/Faro 标签。正文与 Replay 边界继续按专题规范执行。
 

@@ -53,7 +53,10 @@ export interface ShareStatusRow {
   badge_taps: number;
 }
 
-/** 聊天页打开时读一次：轮数按整条分支链算（数据库 session_story_turns），只看本人的会话。 */
+/**
+ * 聊天页打开时读一次：轮数按整条分支链算（数据库 session_story_turns），只看本人的会话。
+ * 续章按简洁卡的内容接着写，高级卡的对话没有分享入口，返回空。
+ */
 export async function readShareStatus(
   userId: string,
   sessionId: string
@@ -69,7 +72,9 @@ export async function readShareStatus(
       left join app_core.character_continuations cc on cc.character_id = s.character_id
       join app_core.characters b on b.id = coalesce(cc.base_character_id, s.character_id)
       left join features.user_marks m on m.user_id = s.user_id and m.mark_key = ${CONTINUATION_BADGE_MARK_KEY}
-      where s.id = ${sessionId}::uuid and s.user_id = ${userId}::uuid and s.deleted_at is null`,
+      where s.id = ${sessionId}::uuid and s.user_id = ${userId}::uuid and s.deleted_at is null
+        and not exists (select 1 from app_core.character_creations cr
+          where cr.character_id = s.character_id and cr.card_format = 'advanced')`,
     '读取分享条件'
   );
   return row ?? null;

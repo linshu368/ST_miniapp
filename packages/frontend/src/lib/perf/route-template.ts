@@ -24,6 +24,8 @@ export const ENGINEERING_PAGE_ROUTES = new Set([
   '/creation',
   '/creation/characters/new',
   '/creation/characters/:id/edit',
+  '/creation/advanced/import',
+  '/creation/advanced/:id',
   '/creation/data',
   '/creators/:id',
   '/dramas',

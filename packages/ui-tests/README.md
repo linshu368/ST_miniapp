@@ -20,6 +20,8 @@ Web/H5 复用本目录的场景与真实业务页面：`pnpm preview:ui:web` 启
 
 昼夜复用 `pnpm test:ui --grep '@theme'`：「我的」页头图标一点即切、重开仍在、冷启动最早几帧不闪黑、进出剧场始终深色、存储不可用仍能切；覆盖 390/320px。Telegram 顶栏与底栏颜色需真机核对。
 
+高级创作复用 `pnpm test:ui --grep '@advanced'`（`fixtures/advanced-card.ts`）：导入、编辑、发布、引导页开局、作者的样式和网页、继续剧情、续写与聊天设置；发「照着回复：……」会原样作为回复，用来验证各种 HTML。`@advanced-frame` 用已知的绕法验证作者脚本碰不到原生接口，改 `frame-script.ts` 必须跑。Telegram 和安卓壳注入的真实接口仍需真机核对。
+
 聊天外观复用 `pnpm test:ui --grep '@chat-look'`：工具箱「界面设置」里的背景、采光、适用范围与字号即时生效，重开仍在，坏图只提示一句；覆盖 390/320px。真实相册（HEIC、超大图）、Telegram 键盘与跨域封面取样需真机核对。
 
 聊天读取与虚拟滚动优化继续复用 `@chat` / `@roleplay`：`@chat-history` 在禁用 `Array.findLast` 的页面中连续翻完 200 轮，核对单帧挂载行数有界、步进扫完全部 200 轮无遗漏/重复并保留草稿；`@chat-virtual`（覆盖 390/320px）复用 `chat-branch` 场景验证首屏贴底、DOM 行数与单份 `ReplySharedStyles` 有界、上翻历史阅读锚点保持、`ChatScrollRail` 虚拟进度条拖选跳轮、切换正文字号重测无行重叠、滚离视口编辑行钉住及贴底流式跟随。数据库投影、真实首字与 Android/iOS P95 另由 PG17/正式环境验收，页面 fixture 不替代这些证据。

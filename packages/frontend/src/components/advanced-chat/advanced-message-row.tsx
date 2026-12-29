@@ -1,0 +1,82 @@
+'use client';
+
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+
+/** 屏幕上下各留这么多，提前把内容准备好 */
+const NEARBY = '700px 0px';
+const knownHeights = new Map<string, number>();
+
+/**
+ * 离屏幕远的消息只留一块同样高的空白（春水也会卸载）：作者的常驻面板不会叠在一起，也不会同时开着几十个小网页。
+ * 行本身不能用 transform、contain、filter，否则作者 position:fixed 的面板贴不到屏幕上。
+ */
+export function AdvancedMessageRow({
+  id,
+  pinned,
+  estimatedHeight,
+  scrollRef,
+  children,
+}: {
+  id: string;
+  /** 最新的几条和正在编辑的，始终保留 */
+  pinned: boolean;
+  estimatedHeight: number;
+  scrollRef: RefObject<HTMLDivElement>;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [nearby, setNearby] = useState(pinned);
+  const mounted = nearby || pinned;
+
+  useEffect(() => {
+    const row = ref.current;
+    if (!row) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries.at(-1);
+        if (entry) setNearby(entry.isIntersecting);
+      },
+      { root: scrollRef.current, rootMargin: NEARBY }
+    );
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [scrollRef]);
+
+  // 上方的消息变高变矮时补回差值，正在看的内容不动（Safari 没有自带的滚动锚定）
+  const height = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const row = ref.current;
+    if (!row) return;
+    const settle = () => {
+      const next = row.offsetHeight;
+      const delta = next - (height.current ?? next);
+      height.current = next;
+      if (mounted) knownHeights.set(id, next);
+      const viewport = scrollRef.current;
+      if (!delta || !viewport) return;
+      const bottomBefore = row.getBoundingClientRect().bottom - delta;
+      if (bottomBefore <= viewport.getBoundingClientRect().top) viewport.scrollTop += delta;
+    };
+    settle();
+    const observer = new ResizeObserver(settle);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [id, mounted, scrollRef]);
+
+  return (
+    <div
+      ref={ref}
+      className="py-2.5"
+      style={mounted ? undefined : { height: knownHeights.get(id) ?? estimatedHeight }}
+    >
+      {mounted ? children : null}
+    </div>
+  );
+}

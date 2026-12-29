@@ -9,6 +9,8 @@ const active = new Map<
     sessionId: string;
     revision: number;
     expiresAt: number;
+    /** 续写：这条回复原来的文字，重写时退回到它 */
+    prefix: string;
     content: string;
     reasoning: string;
   }
@@ -22,7 +24,8 @@ export function beginActiveDelivery(
   id: string,
   userId: string,
   sessionId: string,
-  revision: number
+  revision: number,
+  prefix = ''
 ): void {
   sweep();
   if (active.size >= MAX_ACTIVE) active.delete(active.keys().next().value!);
@@ -31,7 +34,8 @@ export function beginActiveDelivery(
     sessionId,
     revision,
     expiresAt: Date.now() + 125_000,
-    content: '',
+    prefix,
+    content: prefix,
     reasoning: '',
   });
 }
@@ -45,7 +49,7 @@ export function appendActiveDelivery(id: string, kind: 'delta' | 'reasoning', te
 export function resetActiveDelivery(id: string): void {
   const value = active.get(id);
   if (!value) return;
-  value.content = '';
+  value.content = value.prefix;
   value.reasoning = '';
 }
 export function endActiveDelivery(id: string): void {

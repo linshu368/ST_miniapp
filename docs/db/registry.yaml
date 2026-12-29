@@ -177,6 +177,13 @@ tables:
       ]
     note: 用户级生成与语音偏好（每用户一行，无行=全部默认）。由 miniapp_user_settings 改名（3b-2）；回复风格、三个指令槽开关只经各自 RPC 原子更新；pref_narrative_person（叙述人称，NULL=不注入）与 pref_story_name（故事里称呼玩家的名字，全局，NULL=用 TG 名）为普通单列写（20261202_narrative_person.sql）
 
+  app_core.user_advanced_chat_preferences:
+    nature: S
+    owner: rpc:app_core.save_user_advanced_chat_preferences（backend/src/features/advanced-chat）
+    status: active
+    keep: [user_id, temperature, top_p, frequency_penalty, presence_penalty, updated_at]
+    note: 玩家对所有高级卡对话生效的模型参数，每人最多一行；NULL = 没调过，优先级低于本对话设置、高于作者设置（20261228_advanced_chat_settings.sql）
+
   app_core.user_personas:
     nature: E
     owner: backend/src/infrastructure/repositories/UserPersonaRepository.ts
@@ -258,6 +265,20 @@ tables:
       status: active,
       note: 不可变卡内容版本；会话按版本绑定；runtime.status_bar 为作者的状态栏（shared StatusBarTemplate，可缺省）；runtime.reply_guide 为作者的回复要求（text，可缺省/null，20261221_card_reply_guide.sql）,
     }
+  app_core.advanced_card_drafts:
+    nature: S
+    owner: rpc:app_core.mutate_advanced_card（backend/src/features/advanced-card）
+    status: active
+    keep: [character_id, content_detail, import_source, raw_import, created_at, updated_at]
+    keys:
+      content_detail: [schema_version, info, prompt, display]
+    note: 高级创作（导入现成角色卡）的当前草稿，一张卡一行；修订号、归属、可见性在 character_creations（card_format='advanced'）。content_detail 结构见 shared AdvancedCardContentSchema；raw_import = 导入文件原文，只写一次、不返回前端（20261228_advanced_cards.sql）
+  app_core.advanced_card_versions:
+    nature: E
+    owner: rpc:app_core.ensure_advanced_card_version（发布时、作者首条消息时）
+    status: active
+    keep: [version_id, prompt_snapshot, display_snapshot, created_at]
+    note: 高级卡的不可变内容，与 character_versions 一对一（同 id）；会话仍绑 chat_sessions.character_version_id。prompt_snapshot 每轮读，display_snapshot 进聊天页才读（20261228_advanced_cards.sql）
   app_core.character_cover_assets:
     { nature: E, owner: backend/src/features/creator, status: active }
   app_core.character_creations:
@@ -265,7 +286,7 @@ tables:
       nature: S,
       owner: backend/src/features/creator,
       status: active,
-      note: 作者草稿与审核状态；发布 CAS 同事务写 characters/versions，故留在 app_core。deleted_at = 作者删除（同事务转私密，已有使用权的玩家照用；后端从作者列表过滤；20261124_creator_character_delete.sql）,
+      note: 作者草稿与审核状态；发布 CAS 同事务写 characters/versions，故留在 app_core。card_format = 卡的类型（simple / advanced），创建后不变，高级卡本行只作外壳、正文在 advanced_card_drafts（20261228_advanced_cards.sql）。deleted_at = 作者删除（同事务转私密，已有使用权的玩家照用；后端从作者列表过滤；20261124_creator_character_delete.sql）,
     }
   app_core.character_access_grants:
     { nature: S, owner: backend/src/features/creator, status: active }
@@ -495,6 +516,23 @@ tables:
     status: active
     note: 接手时给接手者建的隐藏种子会话，可见会话是它的普通分支；hidden_through_turn 之前的轮次只给 AI 看。种子会话不进对话列表和任何统计（读者 NOT EXISTS 排除，同 creator_test）。随会话级联
 
+  experience.advanced_chat_settings:
+    nature: S
+    owner: rpc:experience.save_advanced_chat_settings（backend/src/features/advanced-chat）
+    status: active
+    keep:
+      [
+        session_id,
+        system_prompt,
+        pre_prompt,
+        post_prompt,
+        temperature,
+        top_p,
+        frequency_penalty,
+        presence_penalty,
+        updated_at,
+      ]
+    note: 高级卡对话里玩家给这段对话做的设置，最多一行；没有行、NULL 或空串 = 用卡里的。开分支由触发器 inherit_advanced_chat_settings 复制（20261228_advanced_chat_settings.sql）
   experience.chat_branch_turns:
     { nature: S, owner: rpc:experience.fork_chat_session, status: active }
   experience.chat_folders:

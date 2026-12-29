@@ -18,6 +18,7 @@ import { CharacterEditorStatusBar } from './character-editor-status-bar';
 import { CharacterEditorReplyGuide } from './character-editor-reply-guide';
 import { CharacterEditorTextFields } from './character-editor-text-fields';
 import { useCharacterEditor } from './use-character-editor';
+import { CreationModeSwitch } from '@/components/advanced-card/creation-mode-switch';
 import { useEditorTestEntry } from '@/components/creator-test/use-editor-test-entry';
 import { useSyncEditorAssistantContext } from '@/components/creator-assistant/use-creator-assistant-page-context';
 import type { EditorProps } from './use-character-editor-state';
@@ -122,6 +123,11 @@ function CharacterEditor(props: EditorProps) {
         onBack={() => void model.goBack()}
         test={{ onOpen: () => void test.openTest(), dimmed: test.dimmed, hint: test.hint }}
       />
+      {props.character ? null : (
+        <div className="mt-3 empty:hidden">
+          <CreationModeSwitch mode="simple" simpleDraftId={props.draftId} />
+        </div>
+      )}
       <CharacterEditorStatus model={model} />
       <CharacterEditorCover model={model} />
       <CharacterEditorName model={model} />

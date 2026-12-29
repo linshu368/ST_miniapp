@@ -16,6 +16,10 @@ export interface StreamingTurn {
   assistantMessageId: string | null;
   turnIndex: number;
   revision: number;
+  /** 高级卡续写：旧回复一直留着，直到换成接着它写的新版本 */
+  continuing?: boolean;
+  /** 续写时这条回复原来的文字，text 从它开始往后加 */
+  prefix?: string;
   text: string;
   /** Retain flushed text after the local stream ends until this revision is durable. */
   status?: Exclude<ChatMessageStatus, 'streaming'>;
@@ -28,6 +32,23 @@ export interface StreamingTurn {
   postprocessVersion: number | null;
 }
 
+/** 发送后先显示的玩家气泡 */
+export function optimisticUserMessage(sessionId: string, content: string): ChatMessage {
+  return {
+    id: `local:${Date.now()}`,
+    session_id: sessionId,
+    turn_index: Number.MAX_SAFE_INTEGER,
+    role: 'user',
+    revision: 0,
+    content,
+    status: 'complete',
+    error_code: null,
+    finish_reason: null,
+    model_id: null,
+    created_at: new Date().toISOString(),
+  };
+}
+
 export function applyStreamStart(
   turn: StreamingTurn,
   event: ConversationStreamStartEvent
@@ -38,6 +59,9 @@ export function applyStreamStart(
     turnIndex: event.turn_index,
     revision: event.revision,
     postprocessVersion: readPostprocessVersion(event.postprocess_version),
+    ...(event.continued_reply
+      ? { prefix: event.continued_reply, text: event.continued_reply }
+      : {}),
     userMessage: turn.userMessage
       ? {
           ...turn.userMessage,
@@ -54,9 +78,9 @@ export function appendStreamText(turn: StreamingTurn, text: string): StreamingTu
   return { ...turn, text: turn.text + text };
 }
 
-/** 出字后兜底重写：清掉已显示的正文，版本不变（同一条回复） */
+/** 出字后兜底重写：清掉这次已显示的正文，版本不变（同一条回复）；续写退回到原来的文字 */
 export function resetStreamText(turn: StreamingTurn): StreamingTurn {
-  return { ...turn, text: '' };
+  return { ...turn, text: turn.prefix ?? '' };
 }
 
 /** A newer server revision supersedes old local text; the same revision must retain it. */
@@ -119,6 +143,7 @@ export function mergeStreamingMessages(
   // 重生成写的是同一轮的新版本，落库的旧版本要让位，否则会并排出现两条 assistant
   const base =
     streaming.mode === 'regenerate' &&
+    !(streaming.continuing && !streaming.assistantMessageId) &&
     persisted.at(-1)?.role === 'assistant' &&
     (persisted.at(-1)!.revision < streaming.revision ||
       persisted.at(-1)!.id === streaming.assistantMessageId ||

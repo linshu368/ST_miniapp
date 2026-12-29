@@ -19,9 +19,12 @@ export interface PreparedCoverUpload {
  * 不像客服截图有 3MB 硬上限会直接拒绝，这里到了画质地板仍超限也继续传，只是不再降质——
  * 封面可以稍大，但不能传不上去，也不能糊。
  */
-export async function prepareCoverImage(file: File): Promise<PreparedCoverUpload> {
+export async function prepareCoverImage(
+  file: File,
+  maxEdge = MAX_EDGE
+): Promise<PreparedCoverUpload> {
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(bitmap.width * scale));
   canvas.height = Math.max(1, Math.round(bitmap.height * scale));

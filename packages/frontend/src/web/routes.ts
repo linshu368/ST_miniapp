@@ -8,8 +8,13 @@ type ScreenModule = { default: ComponentType<ScreenProps> };
 // One route inventory is shared by navigation, direct entry and chunk preloading.
 const screens = import.meta.glob<ScreenModule>('../app/**/page.tsx');
 const prefetchedPaths = new Set<string>();
+/** 与 Next 一致：同一级里固定路径先于 `[参数]`，否则 `/x/import` 会被 `/x/[id]` 抢走 */
+const precedence = (file: string) => file.replace(/\[/g, '\uffff');
+const orderedScreens = Object.entries(screens).sort(([a], [b]) =>
+  precedence(a) < precedence(b) ? -1 : 1
+);
 
-export const webRoutes = Object.entries(screens).map(([file, load]) => {
+export const webRoutes = orderedScreens.map(([file, load]) => {
   const path = file.replace('../app', '').replace('/(main)', '').replace('/page.tsx', '');
   const names: string[] = [];
   const pattern = path

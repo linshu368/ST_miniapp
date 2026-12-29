@@ -46,6 +46,19 @@ v1 是旧 bot `SimplePromptEngine` 的忠实移植，最终形状：
 
 故事里的 `{{user}}`（生成、长期记忆压缩、会话详情/列表/新建/分支的占位替换、前端 markdown 兜底）统一按 **`user_preferences.pref_story_name`（回复偏好里的「名字」，全局） > TG first_name > TG username > 「你」** 解析（`resolveStoryName` / `getStoryName`）。「我的」页公开昵称 `users.display_name` 同时是作者署名，不再进入故事。迁移 `20261202_narrative_person.sql` 把昵称与 TG 名不同的用户的昵称回填为故事名字，保持其称呼不变。
 
+## 高级卡的对话（`features/advanced-chat`）
+
+高级卡不走上面的组装。`generate.ts` 按 `card_format` 选提示词来源：简洁卡 `simple-prompt.ts`，高级卡 `advanced-chat/prompt-source.ts`（拼装器在 `packages/shared/src/advanced-card/`）。准入、扣费、首字兜底、断流恢复和收口是同一套。
+
+- 只发作者写的内容、玩家给这段对话的设定、历史原话和会话长期记忆；不加平台规则、人设、状态栏，也不做选项格式检查和回复改写。
+- 会话长期记忆与简洁卡是同一套，有三处不同：窗口按整条回复计字（HTML 也算）；固定保底 11 轮；整理前先套作者的文本规则、只留看得见的字，称呼玩家为「玩家」。玩家没有相关设置。
+- 作者自己聊用当前草稿，其他玩家用发布时的版本；第一条消息时绑定，之后不变。
+- 继续剧情：玩家的话存空串（只有高级卡允许）。续写：写成同一轮的新版本，开始时先把原文存进去，中断或失败都不会丢。
+- 模型参数按「这段对话 → 玩家全局 → 作者」取第一个调过的，都没调就不传；换到兜底模型时不带。
+- 作者写的正则限时执行（单条 50ms、每轮合计 200ms），超时只跳过那一条；页面上放在 Web Worker 里跑，同样会中断。
+- 页面在 `components/advanced-chat`，作者的 CSS 和网页脚本的隔离方式见 [前端规则](../../.trellis/spec/frontend/app/frontend-rules.md)。
+- 拼装规则最初对照春水实测，比对脚本 `pnpm check:chunshui-parity` 只提醒，不阻断合并。
+
 ## AI 回复后处理与展示
 
 后处理不改变模型输入、生成计费或原始回复正文。模型输出协议以 `packages/shared/src/rich-reply-protocol.ts` 为唯一版本化事实源：固定 choices/status/memory 与中文引号对白先由 shared 解析为可信结构化 slot；原始回复不回写，已识别的畸形模块安全降级，边界不明确时保留原文；运营规则只处理其余文本。Admin 编辑的是版本化 source；Backend 发布时在可终止 Worker 中编译，并把 source 与 compiled artifact 原子写入 `app_core.text_postprocess_versions`。Frontend 与 Admin 的最终展示都复用 `@miniapp/reply-renderer`，renderer 只消费已校验 artifact 和原文，不接触发布 API、数据库或 source compiler。

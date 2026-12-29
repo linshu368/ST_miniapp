@@ -650,6 +650,7 @@ export function makeData(api: string, characterCount = 18) {
           color: '#a78bfa',
           cost_hint: '免费体验',
           sort_order: 0,
+          payable_credits: 15,
           models: [
             {
               id: 'preview-light',
