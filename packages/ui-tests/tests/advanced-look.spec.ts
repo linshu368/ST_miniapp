@@ -107,3 +107,46 @@ test('@advanced @advanced-chat @layout 气泡的颜色和尺寸与春水一致�
   await expect(lastReply(page)).toHaveCSS('background-color', 'rgb(1, 2, 3)');
   await expect(lastReply(page)).toHaveCSS('color', 'rgb(255, 0, 0)');
 });
+
+test('@advanced @layout 大世界卡在大厅、角色资料和收藏里带标记，纯文本卡不带', async ({
+  page,
+  preview,
+}) => {
+  // 第二张当作大世界卡，同时是热门：收藏页右上角还有火苗，两个标记不能叠在一起
+  type Card = { id: string; card_format?: string; is_featured?: boolean };
+  let worldId = '';
+  await page.route(
+    /\/api\/((?:lobby-)?characters|favorites)(\?|\/recommendation$|\/[0-9a-f-]{36}|$)/,
+    async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as {
+        data?: { characters?: Card[]; head_cards?: Card[]; character?: Card };
+      };
+      const lists = [body.data?.characters, body.data?.head_cards].filter((list) => list?.length);
+      worldId ||= lists[0]?.[1]?.id ?? '';
+      for (const card of [...lists.flat(), body.data?.character])
+        if (card?.id === worldId)
+          Object.assign(card, { card_format: 'advanced', is_featured: true });
+      await route.fulfill({ response, json: body });
+    }
+  );
+  await page.goto('/characters');
+  const posters = page.locator('[data-lobby-character-id]');
+  await expect(posters.getByText('大世界', { exact: true })).toHaveCount(1);
+  await expectMobileLayout(page);
+  await preview.screenshot('大世界-大厅');
+
+  await page.locator(`[data-lobby-character-id="${worldId}"] article > button`).first().click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByRole('heading').getByText('大世界', { exact: true })).toBeVisible();
+  await preview.screenshot('大世界-角色资料');
+  await sheet.getByRole('button', { name: /^收藏/ }).click();
+
+  await page.goto('/creation');
+  const saved = page.getByRole('button', { name: /^查看 .+ 的详情$/ });
+  const mark = saved.getByText('大世界', { exact: true });
+  await mark.scrollIntoViewIfNeeded();
+  const [a, b] = [await mark.boundingBox(), await saved.getByTitle('热门角色').boundingBox()];
+  expect(a!.y).toBeGreaterThanOrEqual(b!.y + b!.height);
+  await preview.screenshot('大世界-收藏');
+});

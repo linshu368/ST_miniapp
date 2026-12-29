@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { ContinuationDetail } from './continuations';
+import { CardFormatSchema } from './creator-characters';
 
 /** 卡片格子上的续章标记（大厅以外混排的地方：搜索、收藏、作者空间、我的创作） */
 export const ContinuationMarkSchema = z.object({
@@ -21,6 +22,8 @@ export const CharacterSummarySchema = z.object({
   /** 缺省 = 角色卡（旧后端不返回）。续章带 continuation 标记 */
   kind: z.enum(['card', 'continuation']).optional(),
   continuation: ContinuationMarkSchema.optional(),
+  /** advanced = 大世界卡；缺省 = 纯文本卡 */
+  card_format: CardFormatSchema.optional(),
 });
 export type CharacterSummary = z.infer<typeof CharacterSummarySchema>;
 

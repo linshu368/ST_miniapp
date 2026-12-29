@@ -76,7 +76,7 @@ test('@advanced @layout 从创作页导入作品文件，图片存好，回到�
   preview,
 }) => {
   await page.goto('/creation');
-  await expect(page.getByRole('heading', { name: '高级创作' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '大世界卡' })).toBeVisible();
   await preview.screenshot('高级创作-创作页');
   await page.getByRole('link', { name: '导入现成的卡' }).click();
   await expect(page.getByRole('heading', { name: '导入', exact: true })).toBeVisible();
@@ -96,7 +96,7 @@ test('@advanced @layout 从创作页导入作品文件，图片存好，回到�
   await preview.screenshot('高级创作-导入完成');
   await page.getByRole('button', { name: '返回' }).click();
   const card = page.getByRole('article').filter({ hasText: '雾港灯塔' });
-  await expect(card.getByText('高级', { exact: true })).toBeVisible();
+  await expect(card.getByText('大世界', { exact: true })).toBeVisible();
   await expect(card.getByRole('link', { name: /试聊/ })).toHaveCount(0);
   await expect(card.getByRole('link', { name: '继续编辑', exact: true })).toHaveAttribute(
     'href',

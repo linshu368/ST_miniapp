@@ -48,7 +48,7 @@ test('@advanced @advanced-editor @layout 新建一张卡，填完必填项发布
   await page.goto('/creation');
   await page
     .getByRole('article')
-    .filter({ hasText: '高级创作' })
+    .filter({ hasText: '大世界卡' })
     .getByRole('button', { name: '新建', exact: true })
     .click();
   await expect(page).toHaveURL(/\/creation\/advanced\/[0-9a-f-]{36}\?new=1$/);
@@ -61,18 +61,18 @@ test('@advanced @advanced-editor @layout 新建一张卡，填完必填项发布
     ).length;
 
   // 还没写东西时切走再切回来，不会多出空草稿
-  await section(page, '简洁模式').click();
+  await section(page, '纯文本卡').click();
   await expect(field(page, '名称')).toBeVisible();
   await preview.screenshot('简洁模式-带切换');
-  await section(page, '高级创作').click();
+  await section(page, '大世界卡').click();
   await expect(field(page, '作品名称')).toBeVisible();
   expect(await creates()).toBe(0);
 
   await field(page, '作品名称').fill('雾港灯塔');
   await saved(page);
   expect(await creates()).toBe(1);
-  await section(page, '简洁模式').click();
-  await section(page, '高级创作').click();
+  await section(page, '纯文本卡').click();
+  await section(page, '大世界卡').click();
   await expect(field(page, '作品名称')).toHaveValue('雾港灯塔');
 
   await button(page, '发布作品').click();
@@ -104,7 +104,7 @@ test('@advanced @advanced-editor @layout 新建一张卡，填完必填项发布
 
   await card.getByRole('link', { name: /编辑/ }).click();
   await expect(button(page, '更新')).toBeVisible();
-  await expect(section(page, '简洁模式')).toHaveCount(0);
+  await expect(section(page, '纯文本卡')).toHaveCount(0);
   await button(page, '可见性：公开').click();
   await page.getByRole('dialog').getByRole('button', { name: /私密/ }).click();
   await expect(button(page, '可见性：私密')).toBeVisible();
