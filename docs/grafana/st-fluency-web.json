@@ -1,0 +1,3486 @@
+{
+  "uid": "st-fluency-web",
+  "title": "流畅度｜02 Web 全站页面与交互（Android / iOS）",
+  "description": "Web（stmini.new.tg）站内流畅度看板（排除首开），区分 Android 与 iOS：按五大入口 L1→L2→L3 监测页面打开耗时与各页核心按钮反馈耗时。",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "tags": ["ST", "fluency", "frontend", "web", "production"],
+  "timezone": "Asia/Shanghai",
+  "refresh": "5m",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "links": [
+    {
+      "title": "01 Android App",
+      "type": "link",
+      "url": "/d/st-fluency-android",
+      "keepTime": true,
+      "includeVars": false,
+      "targetBlank": false
+    },
+    {
+      "title": "02 Web (Android/iOS)",
+      "type": "link",
+      "url": "/d/st-fluency-web",
+      "keepTime": true,
+      "includeVars": false,
+      "targetBlank": false
+    },
+    {
+      "title": "03 Telegram (Android/iOS)",
+      "type": "link",
+      "url": "/d/st-fluency-telegram",
+      "keepTime": true,
+      "includeVars": false,
+      "targetBlank": false
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "environment",
+        "label": "环境",
+        "type": "custom",
+        "query": "production,test",
+        "current": {
+          "text": "production",
+          "value": "production"
+        },
+        "options": [
+          {
+            "text": "production",
+            "value": "production",
+            "selected": true
+          },
+          {
+            "text": "test",
+            "value": "test",
+            "selected": false
+          }
+        ]
+      },
+      {
+        "name": "release",
+        "label": "版本（正则）",
+        "type": "textbox",
+        "query": ".*",
+        "current": {
+          "text": ".*",
+          "value": ".*"
+        }
+      },
+      {
+        "name": "os",
+        "label": "系统（Android / iOS）",
+        "type": "custom",
+        "query": "Android + iOS : android|ios,仅 Android : android,仅 iOS : ios,全部含桌面 : android|ios|desktop|unknown",
+        "current": {
+          "text": "Android + iOS",
+          "value": "android|ios"
+        },
+        "options": [
+          {
+            "text": "Android + iOS",
+            "value": "android|ios",
+            "selected": true
+          },
+          {
+            "text": "仅 Android",
+            "value": "android",
+            "selected": false
+          },
+          {
+            "text": "仅 iOS",
+            "value": "ios",
+            "selected": false
+          },
+          {
+            "text": "全部含桌面",
+            "value": "android|ios|desktop|unknown",
+            "selected": false
+          }
+        ]
+      },
+      {
+        "name": "net_type",
+        "label": "网络",
+        "type": "custom",
+        "query": "全部 : .*,4g : 4g,3g : 3g,2g/弱网 : 2g|slow-2g,unknown : unknown",
+        "current": {
+          "text": "全部",
+          "value": ".*"
+        },
+        "options": [
+          {
+            "text": "全部",
+            "value": ".*",
+            "selected": true
+          },
+          {
+            "text": "4g",
+            "value": "4g",
+            "selected": false
+          },
+          {
+            "text": "3g",
+            "value": "3g",
+            "selected": false
+          },
+          {
+            "text": "2g/弱网",
+            "value": "2g|slow-2g",
+            "selected": false
+          },
+          {
+            "text": "unknown",
+            "value": "unknown",
+            "selected": false
+          }
+        ]
+      },
+      {
+        "name": "browser_selector",
+        "label": "Loki selector",
+        "type": "constant",
+        "query": "{service_name=\"st-miniapp\"}",
+        "current": {
+          "text": "{service_name=\"st-miniapp\"}",
+          "value": "{service_name=\"st-miniapp\"}"
+        },
+        "hide": 2
+      }
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "全站流畅度总览（排除首开）",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 2,
+      "type": "text",
+      "title": "口径说明与使用指引",
+      "gridPos": {
+        "h": 3,
+        "w": 24,
+        "x": 0,
+        "y": 1
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**口径**：本看板固定过滤 `surface=\"web\"`，**明确排除首开冷启动**（不含 `st_page_launch` 与 `navigation_type=\"document\"`）。\n- **页面打开**：主指标 `st_page_navigation`（点击入口 → 核心内容可用，绿 ≤1s / 黄 1–2s / 红 >2s），辅以 `st_page_ready{navigation_type!=\"document\"}` 兜底。\n- **按钮反馈**：`st_ui_interaction`（点击 → 界面反馈，自动扣除切后台冻结时长），按 `instant`（≤150ms）/ `navigate`（≤300ms）/ `async`（≤800ms，>2500ms 卡顿）分层。下方五大入口默认折叠，点开按需查询以节省 Loki 配额；**单路由/按钮样本 N < 100 仅作观察**。"
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "站内页面打开 P95（目标 ≤2000ms）",
+      "description": "排除首开，仅前台成功 SPA 切页（st_page_navigation）。",
+      "datasource": {
+        "type": "loki",
+        "uid": "grafanacloud-logs"
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 0,
+        "y": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 1000
+              },
+              {
+                "color": "red",
+                "value": 2000
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_page_navigation\" | logfmt | kind=\"measurement\" | type=\"st_page_navigation\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_os)",
+          "queryType": "instant",
+          "legendFormat": "{{context_os}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "2 秒内打开达标率",
+      "description": "同一条 st_page_navigation 中 duration_ms ≤ 2000ms 的占比。",
+      "datasource": {
+        "type": "loki",
+        "uid": "grafanacloud-logs"
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 6,
+        "y": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 0.9
+              },
+              {
+                "color": "green",
+                "value": 0.95
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (context_os) (count_over_time(${browser_selector:raw} |= \"st_page_navigation\" | logfmt | kind=\"measurement\" | type=\"st_page_navigation\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | duration_ms <= 2000 [$__range])) / sum by (context_os) (count_over_time(${browser_selector:raw} |= \"st_page_navigation\" | logfmt | kind=\"measurement\" | type=\"st_page_navigation\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ready\" | context_visibility=\"foreground\" [$__range]))",
+          "queryType": "instant",
+          "legendFormat": "{{context_os}}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "按钮点击反馈 P95（st_ui_interaction）",
+      "description": "全站核心按钮从点击到可感知反馈的 P95（排除切后台冻结时间）。",
+      "datasource": {
+        "type": "loki",
+        "uid": "grafanacloud-logs"
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 12,
+        "y": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 800
+              },
+              {
+                "color": "red",
+                "value": 2500
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_ui_interaction\" | logfmt | kind=\"measurement\" | type=\"st_ui_interaction\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"feedback\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_os)",
+          "queryType": "instant",
+          "legendFormat": "{{context_os}}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "站内切页成功样本量 N（N<100 低样本）",
+      "datasource": {
+        "type": "loki",
+        "uid": "grafanacloud-logs"
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 18,
+        "y": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 100
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (context_os) (count_over_time(${browser_selector:raw} |= \"st_page_navigation\" | logfmt | kind=\"measurement\" | type=\"st_page_navigation\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ready\" | context_visibility=\"foreground\" [$__range]))",
+          "queryType": "instant",
+          "legendFormat": "{{context_os}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "全站页面打开速度总榜（按 P95 降序 · 排除首开）",
+      "datasource": {
+        "type": "loki",
+        "uid": "grafanacloud-logs"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Value #A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "点击打开 P50"
+              },
+              {
+                "id": "unit",
+                "value": "suffix: ms"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Value #B"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "点击打开 P95"
+              },
+              {
+                "id": "unit",
+                "value": "suffix: ms"
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 1000
+                    },
+                    {
+                      "color": "red",
+                      "value": 2000
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Value #C"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "挂载可用 P95(非首开)"
+              },
+              {
+                "id": "unit",
+                "value": "suffix: ms"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Value #D"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "样本 N"
+              },
+              {
+                "id": "unit",
+                "value": "short"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "sortBy": [
+          {
+            "displayName": "点击打开 P95",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "labelsToFields",
+          "options": {
+            "mode": "columns"
+          }
+        },
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "context_route": "页面路由",
+              "context_os": "系统"
+            }
+          }
+        }
+      ],
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "quantile_over_time(0.50, ${browser_selector:raw} |= \"st_page_navigation\" | logfmt | kind=\"measurement\" | type=\"st_page_navigation\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_os)",
+          "queryType": "instant"
+        },
+        {
+          "refId": "B",
+          "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_page_navigation\" | logfmt | kind=\"measurement\" | type=\"st_page_navigation\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_os)",
+          "queryType": "instant"
+        },
+        {
+          "refId": "C",
+          "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_page_ready\" | logfmt | kind=\"measurement\" | type=\"st_page_ready\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_navigation_type!=\"document\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_os)",
+          "queryType": "instant"
+        },
+        {
+          "refId": "D",
+          "expr": "sum by (context_route, context_os) (count_over_time(${browser_selector:raw} |= \"st_page_navigation\" | logfmt | kind=\"measurement\" | type=\"st_page_navigation\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ready\" | context_visibility=\"foreground\" [$__range]))",
+          "queryType": "instant"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "全站按钮点击反馈总榜（按 P95 降序）",
+      "datasource": {
+        "type": "loki",
+        "uid": "grafanacloud-logs"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Value #A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "反馈 P50"
+              },
+              {
+                "id": "unit",
+                "value": "suffix: ms"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Value #B"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "反馈 P95"
+              },
+              {
+                "id": "unit",
+                "value": "suffix: ms"
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 800
+                    },
+                    {
+                      "color": "red",
+                      "value": 2500
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Value #C"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "样本 N"
+              },
+              {
+                "id": "unit",
+                "value": "short"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "sortBy": [
+          {
+            "displayName": "反馈 P95",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "labelsToFields",
+          "options": {
+            "mode": "columns"
+          }
+        },
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "context_route": "所属页面",
+              "context_action": "按钮动作",
+              "context_interaction_kind": "类型",
+              "context_os": "系统"
+            }
+          }
+        }
+      ],
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "quantile_over_time(0.50, ${browser_selector:raw} |= \"st_ui_interaction\" | logfmt | kind=\"measurement\" | type=\"st_ui_interaction\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"feedback\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_action, context_interaction_kind, context_os)",
+          "queryType": "instant"
+        },
+        {
+          "refId": "B",
+          "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_ui_interaction\" | logfmt | kind=\"measurement\" | type=\"st_ui_interaction\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"feedback\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_action, context_interaction_kind, context_os)",
+          "queryType": "instant"
+        },
+        {
+          "refId": "C",
+          "expr": "sum by (context_route, context_action, context_interaction_kind, context_os) (count_over_time(${browser_selector:raw} |= \"st_ui_interaction\" | logfmt | kind=\"measurement\" | type=\"st_ui_interaction\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"feedback\" [$__range]))",
+          "queryType": "instant"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "全站站内打开 P95 趋势（排除首开）",
+      "datasource": {
+        "type": "loki",
+        "uid": "grafanacloud-logs"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 0,
+        "y": 18
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 2000
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": ["lastNotNull", "max"]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_page_navigation\" | logfmt | kind=\"measurement\" | type=\"st_page_navigation\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | unwrap duration_ms | __error__=\"\" [$__auto]) by (context_os)",
+          "legendFormat": "点击打开 P95 · {{context_os}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "全站按钮点击反馈 P95 趋势（按交互类型）",
+      "datasource": {
+        "type": "loki",
+        "uid": "grafanacloud-logs"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 12,
+        "y": 18
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 800
+              },
+              {
+                "color": "red",
+                "value": 2500
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": ["lastNotNull", "max"]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_ui_interaction\" | logfmt | kind=\"measurement\" | type=\"st_ui_interaction\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"feedback\" | unwrap duration_ms | __error__=\"\" [$__auto]) by (context_interaction_kind, context_os)",
+          "legendFormat": "{{context_interaction_kind}} · {{context_os}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "type": "row",
+      "title": "入口一｜秘境（L1 /characters → L2 /creators/:id · /wishes → L3 /wishes/:id · /wishes/:id/allocate）",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 25
+      },
+      "collapsed": true,
+      "panels": [
+        {
+          "id": 11,
+          "type": "table",
+          "title": "页面打开速度明细（L1 /characters · L2 /creators/:id, /wishes · L3 /wishes/:id, /wishes/:id/allocate）",
+          "description": "严格排除首开（document）；同时对照点击打开 P50/P95、挂载 P95、关键视觉 P95 与样本 N。",
+          "datasource": {
+            "type": "loki",
+            "uid": "grafanacloud-logs"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 14,
+            "x": 0,
+            "y": 26
+          },
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #A"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "点击打开 P50"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #B"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "点击打开 P95"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        },
+                        {
+                          "color": "yellow",
+                          "value": 1000
+                        },
+                        {
+                          "color": "red",
+                          "value": 2000
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #C"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "挂载可用 P95(非首开)"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #D"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "样本 N"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #E"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "关键视觉 P95"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "sortBy": [
+              {
+                "displayName": "页面路由",
+                "desc": false
+              }
+            ]
+          },
+          "transformations": [
+            {
+              "id": "labelsToFields",
+              "options": {
+                "mode": "columns"
+              }
+            },
+            {
+              "id": "merge",
+              "options": {}
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true
+                },
+                "renameByName": {
+                  "context_route": "页面路由",
+                  "context_os": "系统"
+                }
+              }
+            }
+          ],
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "quantile_over_time(0.50, ${browser_selector:raw} |= \"st_page_navigation\" | logfmt | kind=\"measurement\" | type=\"st_page_navigation\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | context_route=~\"^(/characters|/creators/:id|/wishes|/wishes/:id|/wishes/:id/allocate)$\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_os)",
+              "queryType": "instant"
+            },
+            {
+              "refId": "B",
+              "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_page_navigation\" | logfmt | kind=\"measurement\" | type=\"st_page_navigation\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | context_route=~\"^(/characters|/creators/:id|/wishes|/wishes/:id|/wishes/:id/allocate)$\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_os)",
+              "queryType": "instant"
+            },
+            {
+              "refId": "C",
+              "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_page_ready\" | logfmt | kind=\"measurement\" | type=\"st_page_ready\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_navigation_type!=\"document\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | context_route=~\"^(/characters|/creators/:id|/wishes|/wishes/:id|/wishes/:id/allocate)$\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_os)",
+              "queryType": "instant"
+            },
+            {
+              "refId": "D",
+              "expr": "sum by (context_route, context_os) (count_over_time(${browser_selector:raw} |= \"st_page_navigation\" | logfmt | kind=\"measurement\" | type=\"st_page_navigation\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | context_route=~\"^(/characters|/creators/:id|/wishes|/wishes/:id|/wishes/:id/allocate)$\" [$__range]))",
+              "queryType": "instant"
+            },
+            {
+              "refId": "E",
+              "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_page_critical_visual\" | logfmt | kind=\"measurement\" | type=\"st_page_critical_visual\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_navigation_type!=\"document\" | context_outcome=\"loaded\" | context_route=~\"^(/characters|/creators/:id|/wishes|/wishes/:id|/wishes/:id/allocate)$\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_os)",
+              "queryType": "instant"
+            }
+          ]
+        },
+        {
+          "id": 12,
+          "type": "timeseries",
+          "title": "页面点击打开 P95 趋势（L1 / L2 / L3）",
+          "datasource": {
+            "type": "loki",
+            "uid": "grafanacloud-logs"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 10,
+            "x": 14,
+            "y": 26
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ms",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "red",
+                    "value": 2000
+                  }
+                ]
+              },
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 6,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": ["lastNotNull", "max"]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_page_navigation\" | logfmt | kind=\"measurement\" | type=\"st_page_navigation\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | context_route=~\"^(/characters|/creators/:id|/wishes|/wishes/:id|/wishes/:id/allocate)$\" | unwrap duration_ms | __error__=\"\" [$__auto]) by (context_route, context_os)",
+              "legendFormat": "{{context_route}} · {{context_os}}",
+              "queryType": "range"
+            }
+          ]
+        },
+        {
+          "id": 13,
+          "type": "table",
+          "title": "本入口各页面按钮点击反馈明细（按页面 × 按钮）",
+          "datasource": {
+            "type": "loki",
+            "uid": "grafanacloud-logs"
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 14,
+            "x": 0,
+            "y": 34
+          },
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #A"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "反馈 P50"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #B"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "反馈 P95"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        },
+                        {
+                          "color": "yellow",
+                          "value": 800
+                        },
+                        {
+                          "color": "red",
+                          "value": 2500
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #C"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "样本 N"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "sortBy": [
+              {
+                "displayName": "所属页面",
+                "desc": false
+              },
+              {
+                "displayName": "反馈 P95",
+                "desc": true
+              }
+            ]
+          },
+          "transformations": [
+            {
+              "id": "labelsToFields",
+              "options": {
+                "mode": "columns"
+              }
+            },
+            {
+              "id": "merge",
+              "options": {}
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true
+                },
+                "renameByName": {
+                  "context_route": "所属页面",
+                  "context_action": "按钮动作",
+                  "context_interaction_kind": "类型",
+                  "context_os": "系统"
+                }
+              }
+            }
+          ],
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "quantile_over_time(0.50, ${browser_selector:raw} |= \"st_ui_interaction\" | logfmt | kind=\"measurement\" | type=\"st_ui_interaction\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"feedback\" | context_route=~\"^(/characters|/creators/:id|/wishes|/wishes/:id|/wishes/:id/allocate)$\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_action, context_interaction_kind, context_os)",
+              "queryType": "instant"
+            },
+            {
+              "refId": "B",
+              "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_ui_interaction\" | logfmt | kind=\"measurement\" | type=\"st_ui_interaction\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"feedback\" | context_route=~\"^(/characters|/creators/:id|/wishes|/wishes/:id|/wishes/:id/allocate)$\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_action, context_interaction_kind, context_os)",
+              "queryType": "instant"
+            },
+            {
+              "refId": "C",
+              "expr": "sum by (context_route, context_action, context_interaction_kind, context_os) (count_over_time(${browser_selector:raw} |= \"st_ui_interaction\" | logfmt | kind=\"measurement\" | type=\"st_ui_interaction\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"feedback\" | context_route=~\"^(/characters|/creators/:id|/wishes|/wishes/:id|/wishes/:id/allocate)$\" [$__range]))",
+              "queryType": "instant"
+            }
+          ]
+        },
+        {
+          "id": 14,
+          "type": "timeseries",
+          "title": "异常终态与卡顿（页面 error/left/stall & 按钮 stalled/error）",
+          "description": "防止慢页面/慢按钮因用户提前退出或报错被幸存者偏差隐藏。",
+          "datasource": {
+            "type": "loki",
+            "uid": "grafanacloud-logs"
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 10,
+            "x": 14,
+            "y": 34
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 40,
+                "stacking": {
+                  "mode": "normal",
+                  "group": "A"
+                }
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": ["sum"]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (event_data_route, event_data_outcome, event_data_os) (count_over_time(${browser_selector:raw} |= \"st_page_terminal\" | logfmt | kind=\"event\" | event_name=\"st_page_terminal\" | app_environment=\"$environment\" | app_version=~\"$release\" | event_data_measurement_version=\"engineering_v1\" | event_data_surface=\"web\" | event_data_os=~\"^($os)$\" | event_data_net_type=~\"^($net_type)$\" | event_data_navigation_type!=\"document\" | event_data_outcome=~\"error|page_left\" | event_data_route=~\"^(/characters|/creators/:id|/wishes|/wishes/:id|/wishes/:id/allocate)$\" [$__auto]))",
+              "legendFormat": "页面 · {{event_data_route}} · {{event_data_outcome}} · {{event_data_os}}",
+              "queryType": "range"
+            },
+            {
+              "refId": "B",
+              "expr": "sum by (event_data_route, event_data_os) (count_over_time(${browser_selector:raw} |= \"st_page_stall\" | logfmt | kind=\"event\" | event_name=\"st_page_stall\" | app_environment=\"$environment\" | app_version=~\"$release\" | event_data_measurement_version=\"engineering_v1\" | event_data_surface=\"web\" | event_data_os=~\"^($os)$\" | event_data_net_type=~\"^($net_type)$\" | event_data_navigation_type!=\"document\" | event_data_route=~\"^(/characters|/creators/:id|/wishes|/wishes/:id|/wishes/:id/allocate)$\" [$__auto]))",
+              "legendFormat": "页面卡死(>4s) · {{event_data_route}} · {{event_data_os}}",
+              "queryType": "range"
+            },
+            {
+              "refId": "C",
+              "expr": "sum by (event_data_route, event_data_action, event_data_outcome, event_data_os) (count_over_time(${browser_selector:raw} |= \"st_ui_interaction_terminal\" | logfmt | kind=\"event\" | event_name=\"st_ui_interaction_terminal\" | app_environment=\"$environment\" | app_version=~\"$release\" | event_data_measurement_version=\"engineering_v1\" | event_data_surface=\"web\" | event_data_os=~\"^($os)$\" | event_data_net_type=~\"^($net_type)$\" | event_data_outcome=~\"stalled|error\" | event_data_route=~\"^(/characters|/creators/:id|/wishes|/wishes/:id|/wishes/:id/allocate)$\" [$__auto]))",
+              "legendFormat": "按钮 · {{event_data_route}} · {{event_data_action}} · {{event_data_outcome}} · {{event_data_os}}",
+              "queryType": "range"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "type": "row",
+      "title": "入口二｜对话（L1 /chats → L2 /chat/:id → L3 /chat/:id/voice/:id）",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 26
+      },
+      "collapsed": true,
+      "panels": [
+        {
+          "id": 16,
+          "type": "table",
+          "title": "页面打开速度明细（L1 /chats · L2 /chat/:id · L3 /chat/:id/voice/:id）",
+          "description": "严格排除首开（document）；同时对照点击打开 P50/P95、挂载 P95、关键视觉 P95 与样本 N。",
+          "datasource": {
+            "type": "loki",
+            "uid": "grafanacloud-logs"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 14,
+            "x": 0,
+            "y": 27
+          },
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #A"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "点击打开 P50"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #B"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "点击打开 P95"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        },
+                        {
+                          "color": "yellow",
+                          "value": 1000
+                        },
+                        {
+                          "color": "red",
+                          "value": 2000
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #C"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "挂载可用 P95(非首开)"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #D"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "样本 N"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #E"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "关键视觉 P95"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "sortBy": [
+              {
+                "displayName": "页面路由",
+                "desc": false
+              }
+            ]
+          },
+          "transformations": [
+            {
+              "id": "labelsToFields",
+              "options": {
+                "mode": "columns"
+              }
+            },
+            {
+              "id": "merge",
+              "options": {}
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true
+                },
+                "renameByName": {
+                  "context_route": "页面路由",
+                  "context_os": "系统"
+                }
+              }
+            }
+          ],
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "quantile_over_time(0.50, ${browser_selector:raw} |= \"st_page_navigation\" | logfmt | kind=\"measurement\" | type=\"st_page_navigation\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | context_route=~\"^(/chats|/chat/:id|/chat/:id/voice/:id)$\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_os)",
+              "queryType": "instant"
+            },
+            {
+              "refId": "B",
+              "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_page_navigation\" | logfmt | kind=\"measurement\" | type=\"st_page_navigation\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | context_route=~\"^(/chats|/chat/:id|/chat/:id/voice/:id)$\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_os)",
+              "queryType": "instant"
+            },
+            {
+              "refId": "C",
+              "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_page_ready\" | logfmt | kind=\"measurement\" | type=\"st_page_ready\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_navigation_type!=\"document\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | context_route=~\"^(/chats|/chat/:id|/chat/:id/voice/:id)$\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_os)",
+              "queryType": "instant"
+            },
+            {
+              "refId": "D",
+              "expr": "sum by (context_route, context_os) (count_over_time(${browser_selector:raw} |= \"st_page_navigation\" | logfmt | kind=\"measurement\" | type=\"st_page_navigation\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | context_route=~\"^(/chats|/chat/:id|/chat/:id/voice/:id)$\" [$__range]))",
+              "queryType": "instant"
+            },
+            {
+              "refId": "E",
+              "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_page_critical_visual\" | logfmt | kind=\"measurement\" | type=\"st_page_critical_visual\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_navigation_type!=\"document\" | context_outcome=\"loaded\" | context_route=~\"^(/chats|/chat/:id|/chat/:id/voice/:id)$\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_os)",
+              "queryType": "instant"
+            }
+          ]
+        },
+        {
+          "id": 17,
+          "type": "timeseries",
+          "title": "页面点击打开 P95 趋势（L1 / L2 / L3）",
+          "datasource": {
+            "type": "loki",
+            "uid": "grafanacloud-logs"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 10,
+            "x": 14,
+            "y": 27
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ms",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "red",
+                    "value": 2000
+                  }
+                ]
+              },
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 6,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": ["lastNotNull", "max"]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_page_navigation\" | logfmt | kind=\"measurement\" | type=\"st_page_navigation\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | context_route=~\"^(/chats|/chat/:id|/chat/:id/voice/:id)$\" | unwrap duration_ms | __error__=\"\" [$__auto]) by (context_route, context_os)",
+              "legendFormat": "{{context_route}} · {{context_os}}",
+              "queryType": "range"
+            }
+          ]
+        },
+        {
+          "id": 18,
+          "type": "table",
+          "title": "本入口各页面按钮点击反馈明细（按页面 × 按钮）",
+          "datasource": {
+            "type": "loki",
+            "uid": "grafanacloud-logs"
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 14,
+            "x": 0,
+            "y": 35
+          },
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #A"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "反馈 P50"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #B"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "反馈 P95"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        },
+                        {
+                          "color": "yellow",
+                          "value": 800
+                        },
+                        {
+                          "color": "red",
+                          "value": 2500
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #C"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "样本 N"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "sortBy": [
+              {
+                "displayName": "所属页面",
+                "desc": false
+              },
+              {
+                "displayName": "反馈 P95",
+                "desc": true
+              }
+            ]
+          },
+          "transformations": [
+            {
+              "id": "labelsToFields",
+              "options": {
+                "mode": "columns"
+              }
+            },
+            {
+              "id": "merge",
+              "options": {}
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true
+                },
+                "renameByName": {
+                  "context_route": "所属页面",
+                  "context_action": "按钮动作",
+                  "context_interaction_kind": "类型",
+                  "context_os": "系统"
+                }
+              }
+            }
+          ],
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "quantile_over_time(0.50, ${browser_selector:raw} |= \"st_ui_interaction\" | logfmt | kind=\"measurement\" | type=\"st_ui_interaction\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"feedback\" | context_route=~\"^(/chats|/chat/:id|/chat/:id/voice/:id)$\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_action, context_interaction_kind, context_os)",
+              "queryType": "instant"
+            },
+            {
+              "refId": "B",
+              "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_ui_interaction\" | logfmt | kind=\"measurement\" | type=\"st_ui_interaction\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"feedback\" | context_route=~\"^(/chats|/chat/:id|/chat/:id/voice/:id)$\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_action, context_interaction_kind, context_os)",
+              "queryType": "instant"
+            },
+            {
+              "refId": "C",
+              "expr": "sum by (context_route, context_action, context_interaction_kind, context_os) (count_over_time(${browser_selector:raw} |= \"st_ui_interaction\" | logfmt | kind=\"measurement\" | type=\"st_ui_interaction\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"feedback\" | context_route=~\"^(/chats|/chat/:id|/chat/:id/voice/:id)$\" [$__range]))",
+              "queryType": "instant"
+            }
+          ]
+        },
+        {
+          "id": 19,
+          "type": "timeseries",
+          "title": "异常终态与卡顿（页面 error/left/stall & 按钮 stalled/error）",
+          "description": "防止慢页面/慢按钮因用户提前退出或报错被幸存者偏差隐藏。",
+          "datasource": {
+            "type": "loki",
+            "uid": "grafanacloud-logs"
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 10,
+            "x": 14,
+            "y": 35
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 40,
+                "stacking": {
+                  "mode": "normal",
+                  "group": "A"
+                }
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": ["sum"]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (event_data_route, event_data_outcome, event_data_os) (count_over_time(${browser_selector:raw} |= \"st_page_terminal\" | logfmt | kind=\"event\" | event_name=\"st_page_terminal\" | app_environment=\"$environment\" | app_version=~\"$release\" | event_data_measurement_version=\"engineering_v1\" | event_data_surface=\"web\" | event_data_os=~\"^($os)$\" | event_data_net_type=~\"^($net_type)$\" | event_data_navigation_type!=\"document\" | event_data_outcome=~\"error|page_left\" | event_data_route=~\"^(/chats|/chat/:id|/chat/:id/voice/:id)$\" [$__auto]))",
+              "legendFormat": "页面 · {{event_data_route}} · {{event_data_outcome}} · {{event_data_os}}",
+              "queryType": "range"
+            },
+            {
+              "refId": "B",
+              "expr": "sum by (event_data_route, event_data_os) (count_over_time(${browser_selector:raw} |= \"st_page_stall\" | logfmt | kind=\"event\" | event_name=\"st_page_stall\" | app_environment=\"$environment\" | app_version=~\"$release\" | event_data_measurement_version=\"engineering_v1\" | event_data_surface=\"web\" | event_data_os=~\"^($os)$\" | event_data_net_type=~\"^($net_type)$\" | event_data_navigation_type!=\"document\" | event_data_route=~\"^(/chats|/chat/:id|/chat/:id/voice/:id)$\" [$__auto]))",
+              "legendFormat": "页面卡死(>4s) · {{event_data_route}} · {{event_data_os}}",
+              "queryType": "range"
+            },
+            {
+              "refId": "C",
+              "expr": "sum by (event_data_route, event_data_action, event_data_outcome, event_data_os) (count_over_time(${browser_selector:raw} |= \"st_ui_interaction_terminal\" | logfmt | kind=\"event\" | event_name=\"st_ui_interaction_terminal\" | app_environment=\"$environment\" | app_version=~\"$release\" | event_data_measurement_version=\"engineering_v1\" | event_data_surface=\"web\" | event_data_os=~\"^($os)$\" | event_data_net_type=~\"^($net_type)$\" | event_data_outcome=~\"stalled|error\" | event_data_route=~\"^(/chats|/chat/:id|/chat/:id/voice/:id)$\" [$__auto]))",
+              "legendFormat": "按钮 · {{event_data_route}} · {{event_data_action}} · {{event_data_outcome}} · {{event_data_os}}",
+              "queryType": "range"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 25,
+      "type": "row",
+      "title": "入口三｜小说与影像（L1 /novels → L2 /novels/:id/read · /create → L3 /create/work/:id · /create/studio/:id）",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 27
+      },
+      "collapsed": true,
+      "panels": [
+        {
+          "id": 21,
+          "type": "table",
+          "title": "页面打开速度明细（L1 /novels · L2 /novels/:id/read, /create · L3 /create/work/:id, /create/studio/:id）",
+          "description": "严格排除首开（document）；同时对照点击打开 P50/P95、挂载 P95、关键视觉 P95 与样本 N。",
+          "datasource": {
+            "type": "loki",
+            "uid": "grafanacloud-logs"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 14,
+            "x": 0,
+            "y": 28
+          },
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #A"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "点击打开 P50"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #B"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "点击打开 P95"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        },
+                        {
+                          "color": "yellow",
+                          "value": 1000
+                        },
+                        {
+                          "color": "red",
+                          "value": 2000
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #C"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "挂载可用 P95(非首开)"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #D"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "样本 N"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #E"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "关键视觉 P95"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "sortBy": [
+              {
+                "displayName": "页面路由",
+                "desc": false
+              }
+            ]
+          },
+          "transformations": [
+            {
+              "id": "labelsToFields",
+              "options": {
+                "mode": "columns"
+              }
+            },
+            {
+              "id": "merge",
+              "options": {}
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true
+                },
+                "renameByName": {
+                  "context_route": "页面路由",
+                  "context_os": "系统"
+                }
+              }
+            }
+          ],
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "quantile_over_time(0.50, ${browser_selector:raw} |= \"st_page_navigation\" | logfmt | kind=\"measurement\" | type=\"st_page_navigation\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | context_route=~\"^(/novels|/novels/:id/read|/create|/create/work/:id|/create/studio/:id)$\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_os)",
+              "queryType": "instant"
+            },
+            {
+              "refId": "B",
+              "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_page_navigation\" | logfmt | kind=\"measurement\" | type=\"st_page_navigation\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | context_route=~\"^(/novels|/novels/:id/read|/create|/create/work/:id|/create/studio/:id)$\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_os)",
+              "queryType": "instant"
+            },
+            {
+              "refId": "C",
+              "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_page_ready\" | logfmt | kind=\"measurement\" | type=\"st_page_ready\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_navigation_type!=\"document\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | context_route=~\"^(/novels|/novels/:id/read|/create|/create/work/:id|/create/studio/:id)$\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_os)",
+              "queryType": "instant"
+            },
+            {
+              "refId": "D",
+              "expr": "sum by (context_route, context_os) (count_over_time(${browser_selector:raw} |= \"st_page_navigation\" | logfmt | kind=\"measurement\" | type=\"st_page_navigation\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | context_route=~\"^(/novels|/novels/:id/read|/create|/create/work/:id|/create/studio/:id)$\" [$__range]))",
+              "queryType": "instant"
+            },
+            {
+              "refId": "E",
+              "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_page_critical_visual\" | logfmt | kind=\"measurement\" | type=\"st_page_critical_visual\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_navigation_type!=\"document\" | context_outcome=\"loaded\" | context_route=~\"^(/novels|/novels/:id/read|/create|/create/work/:id|/create/studio/:id)$\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_os)",
+              "queryType": "instant"
+            }
+          ]
+        },
+        {
+          "id": 22,
+          "type": "timeseries",
+          "title": "页面点击打开 P95 趋势（L1 / L2 / L3）",
+          "datasource": {
+            "type": "loki",
+            "uid": "grafanacloud-logs"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 10,
+            "x": 14,
+            "y": 28
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ms",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "red",
+                    "value": 2000
+                  }
+                ]
+              },
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 6,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": ["lastNotNull", "max"]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_page_navigation\" | logfmt | kind=\"measurement\" | type=\"st_page_navigation\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | context_route=~\"^(/novels|/novels/:id/read|/create|/create/work/:id|/create/studio/:id)$\" | unwrap duration_ms | __error__=\"\" [$__auto]) by (context_route, context_os)",
+              "legendFormat": "{{context_route}} · {{context_os}}",
+              "queryType": "range"
+            }
+          ]
+        },
+        {
+          "id": 23,
+          "type": "table",
+          "title": "本入口各页面按钮点击反馈明细（按页面 × 按钮）",
+          "datasource": {
+            "type": "loki",
+            "uid": "grafanacloud-logs"
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 14,
+            "x": 0,
+            "y": 36
+          },
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #A"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "反馈 P50"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #B"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "反馈 P95"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        },
+                        {
+                          "color": "yellow",
+                          "value": 800
+                        },
+                        {
+                          "color": "red",
+                          "value": 2500
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #C"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "样本 N"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "sortBy": [
+              {
+                "displayName": "所属页面",
+                "desc": false
+              },
+              {
+                "displayName": "反馈 P95",
+                "desc": true
+              }
+            ]
+          },
+          "transformations": [
+            {
+              "id": "labelsToFields",
+              "options": {
+                "mode": "columns"
+              }
+            },
+            {
+              "id": "merge",
+              "options": {}
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true
+                },
+                "renameByName": {
+                  "context_route": "所属页面",
+                  "context_action": "按钮动作",
+                  "context_interaction_kind": "类型",
+                  "context_os": "系统"
+                }
+              }
+            }
+          ],
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "quantile_over_time(0.50, ${browser_selector:raw} |= \"st_ui_interaction\" | logfmt | kind=\"measurement\" | type=\"st_ui_interaction\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"feedback\" | context_route=~\"^(/novels|/novels/:id/read|/create|/create/work/:id|/create/studio/:id)$\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_action, context_interaction_kind, context_os)",
+              "queryType": "instant"
+            },
+            {
+              "refId": "B",
+              "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_ui_interaction\" | logfmt | kind=\"measurement\" | type=\"st_ui_interaction\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"feedback\" | context_route=~\"^(/novels|/novels/:id/read|/create|/create/work/:id|/create/studio/:id)$\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_action, context_interaction_kind, context_os)",
+              "queryType": "instant"
+            },
+            {
+              "refId": "C",
+              "expr": "sum by (context_route, context_action, context_interaction_kind, context_os) (count_over_time(${browser_selector:raw} |= \"st_ui_interaction\" | logfmt | kind=\"measurement\" | type=\"st_ui_interaction\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"feedback\" | context_route=~\"^(/novels|/novels/:id/read|/create|/create/work/:id|/create/studio/:id)$\" [$__range]))",
+              "queryType": "instant"
+            }
+          ]
+        },
+        {
+          "id": 24,
+          "type": "timeseries",
+          "title": "异常终态与卡顿（页面 error/left/stall & 按钮 stalled/error）",
+          "description": "防止慢页面/慢按钮因用户提前退出或报错被幸存者偏差隐藏。",
+          "datasource": {
+            "type": "loki",
+            "uid": "grafanacloud-logs"
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 10,
+            "x": 14,
+            "y": 36
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 40,
+                "stacking": {
+                  "mode": "normal",
+                  "group": "A"
+                }
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": ["sum"]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (event_data_route, event_data_outcome, event_data_os) (count_over_time(${browser_selector:raw} |= \"st_page_terminal\" | logfmt | kind=\"event\" | event_name=\"st_page_terminal\" | app_environment=\"$environment\" | app_version=~\"$release\" | event_data_measurement_version=\"engineering_v1\" | event_data_surface=\"web\" | event_data_os=~\"^($os)$\" | event_data_net_type=~\"^($net_type)$\" | event_data_navigation_type!=\"document\" | event_data_outcome=~\"error|page_left\" | event_data_route=~\"^(/novels|/novels/:id/read|/create|/create/work/:id|/create/studio/:id)$\" [$__auto]))",
+              "legendFormat": "页面 · {{event_data_route}} · {{event_data_outcome}} · {{event_data_os}}",
+              "queryType": "range"
+            },
+            {
+              "refId": "B",
+              "expr": "sum by (event_data_route, event_data_os) (count_over_time(${browser_selector:raw} |= \"st_page_stall\" | logfmt | kind=\"event\" | event_name=\"st_page_stall\" | app_environment=\"$environment\" | app_version=~\"$release\" | event_data_measurement_version=\"engineering_v1\" | event_data_surface=\"web\" | event_data_os=~\"^($os)$\" | event_data_net_type=~\"^($net_type)$\" | event_data_navigation_type!=\"document\" | event_data_route=~\"^(/novels|/novels/:id/read|/create|/create/work/:id|/create/studio/:id)$\" [$__auto]))",
+              "legendFormat": "页面卡死(>4s) · {{event_data_route}} · {{event_data_os}}",
+              "queryType": "range"
+            },
+            {
+              "refId": "C",
+              "expr": "sum by (event_data_route, event_data_action, event_data_outcome, event_data_os) (count_over_time(${browser_selector:raw} |= \"st_ui_interaction_terminal\" | logfmt | kind=\"event\" | event_name=\"st_ui_interaction_terminal\" | app_environment=\"$environment\" | app_version=~\"$release\" | event_data_measurement_version=\"engineering_v1\" | event_data_surface=\"web\" | event_data_os=~\"^($os)$\" | event_data_net_type=~\"^($net_type)$\" | event_data_outcome=~\"stalled|error\" | event_data_route=~\"^(/novels|/novels/:id/read|/create|/create/work/:id|/create/studio/:id)$\" [$__auto]))",
+              "legendFormat": "按钮 · {{event_data_route}} · {{event_data_action}} · {{event_data_outcome}} · {{event_data_os}}",
+              "queryType": "range"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 30,
+      "type": "row",
+      "title": "入口四｜创作（L1 /creation → L2 /creation/characters/new · /edit · /creation/data · /chat/:id/test）",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 28
+      },
+      "collapsed": true,
+      "panels": [
+        {
+          "id": 26,
+          "type": "table",
+          "title": "页面打开速度明细（L1 /creation · L2 /creation/characters/new, /creation/characters/:id/edit, /creation/data, /chat/:id/test）",
+          "description": "严格排除首开（document）；同时对照点击打开 P50/P95、挂载 P95、关键视觉 P95 与样本 N。",
+          "datasource": {
+            "type": "loki",
+            "uid": "grafanacloud-logs"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 14,
+            "x": 0,
+            "y": 29
+          },
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #A"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "点击打开 P50"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #B"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "点击打开 P95"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        },
+                        {
+                          "color": "yellow",
+                          "value": 1000
+                        },
+                        {
+                          "color": "red",
+                          "value": 2000
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #C"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "挂载可用 P95(非首开)"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #D"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "样本 N"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #E"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "关键视觉 P95"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "sortBy": [
+              {
+                "displayName": "页面路由",
+                "desc": false
+              }
+            ]
+          },
+          "transformations": [
+            {
+              "id": "labelsToFields",
+              "options": {
+                "mode": "columns"
+              }
+            },
+            {
+              "id": "merge",
+              "options": {}
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true
+                },
+                "renameByName": {
+                  "context_route": "页面路由",
+                  "context_os": "系统"
+                }
+              }
+            }
+          ],
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "quantile_over_time(0.50, ${browser_selector:raw} |= \"st_page_navigation\" | logfmt | kind=\"measurement\" | type=\"st_page_navigation\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | context_route=~\"^(/creation|/creation/characters/new|/creation/characters/:id/edit|/creation/data|/chat/:id/test)$\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_os)",
+              "queryType": "instant"
+            },
+            {
+              "refId": "B",
+              "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_page_navigation\" | logfmt | kind=\"measurement\" | type=\"st_page_navigation\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | context_route=~\"^(/creation|/creation/characters/new|/creation/characters/:id/edit|/creation/data|/chat/:id/test)$\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_os)",
+              "queryType": "instant"
+            },
+            {
+              "refId": "C",
+              "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_page_ready\" | logfmt | kind=\"measurement\" | type=\"st_page_ready\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_navigation_type!=\"document\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | context_route=~\"^(/creation|/creation/characters/new|/creation/characters/:id/edit|/creation/data|/chat/:id/test)$\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_os)",
+              "queryType": "instant"
+            },
+            {
+              "refId": "D",
+              "expr": "sum by (context_route, context_os) (count_over_time(${browser_selector:raw} |= \"st_page_navigation\" | logfmt | kind=\"measurement\" | type=\"st_page_navigation\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | context_route=~\"^(/creation|/creation/characters/new|/creation/characters/:id/edit|/creation/data|/chat/:id/test)$\" [$__range]))",
+              "queryType": "instant"
+            },
+            {
+              "refId": "E",
+              "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_page_critical_visual\" | logfmt | kind=\"measurement\" | type=\"st_page_critical_visual\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_navigation_type!=\"document\" | context_outcome=\"loaded\" | context_route=~\"^(/creation|/creation/characters/new|/creation/characters/:id/edit|/creation/data|/chat/:id/test)$\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_os)",
+              "queryType": "instant"
+            }
+          ]
+        },
+        {
+          "id": 27,
+          "type": "timeseries",
+          "title": "页面点击打开 P95 趋势（L1 / L2 / L3）",
+          "datasource": {
+            "type": "loki",
+            "uid": "grafanacloud-logs"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 10,
+            "x": 14,
+            "y": 29
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ms",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "red",
+                    "value": 2000
+                  }
+                ]
+              },
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 6,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": ["lastNotNull", "max"]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_page_navigation\" | logfmt | kind=\"measurement\" | type=\"st_page_navigation\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | context_route=~\"^(/creation|/creation/characters/new|/creation/characters/:id/edit|/creation/data|/chat/:id/test)$\" | unwrap duration_ms | __error__=\"\" [$__auto]) by (context_route, context_os)",
+              "legendFormat": "{{context_route}} · {{context_os}}",
+              "queryType": "range"
+            }
+          ]
+        },
+        {
+          "id": 28,
+          "type": "table",
+          "title": "本入口各页面按钮点击反馈明细（按页面 × 按钮）",
+          "datasource": {
+            "type": "loki",
+            "uid": "grafanacloud-logs"
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 14,
+            "x": 0,
+            "y": 37
+          },
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #A"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "反馈 P50"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #B"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "反馈 P95"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        },
+                        {
+                          "color": "yellow",
+                          "value": 800
+                        },
+                        {
+                          "color": "red",
+                          "value": 2500
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #C"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "样本 N"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "sortBy": [
+              {
+                "displayName": "所属页面",
+                "desc": false
+              },
+              {
+                "displayName": "反馈 P95",
+                "desc": true
+              }
+            ]
+          },
+          "transformations": [
+            {
+              "id": "labelsToFields",
+              "options": {
+                "mode": "columns"
+              }
+            },
+            {
+              "id": "merge",
+              "options": {}
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true
+                },
+                "renameByName": {
+                  "context_route": "所属页面",
+                  "context_action": "按钮动作",
+                  "context_interaction_kind": "类型",
+                  "context_os": "系统"
+                }
+              }
+            }
+          ],
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "quantile_over_time(0.50, ${browser_selector:raw} |= \"st_ui_interaction\" | logfmt | kind=\"measurement\" | type=\"st_ui_interaction\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"feedback\" | context_route=~\"^(/creation|/creation/characters/new|/creation/characters/:id/edit|/creation/data|/chat/:id/test)$\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_action, context_interaction_kind, context_os)",
+              "queryType": "instant"
+            },
+            {
+              "refId": "B",
+              "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_ui_interaction\" | logfmt | kind=\"measurement\" | type=\"st_ui_interaction\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"feedback\" | context_route=~\"^(/creation|/creation/characters/new|/creation/characters/:id/edit|/creation/data|/chat/:id/test)$\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_action, context_interaction_kind, context_os)",
+              "queryType": "instant"
+            },
+            {
+              "refId": "C",
+              "expr": "sum by (context_route, context_action, context_interaction_kind, context_os) (count_over_time(${browser_selector:raw} |= \"st_ui_interaction\" | logfmt | kind=\"measurement\" | type=\"st_ui_interaction\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"feedback\" | context_route=~\"^(/creation|/creation/characters/new|/creation/characters/:id/edit|/creation/data|/chat/:id/test)$\" [$__range]))",
+              "queryType": "instant"
+            }
+          ]
+        },
+        {
+          "id": 29,
+          "type": "timeseries",
+          "title": "异常终态与卡顿（页面 error/left/stall & 按钮 stalled/error）",
+          "description": "防止慢页面/慢按钮因用户提前退出或报错被幸存者偏差隐藏。",
+          "datasource": {
+            "type": "loki",
+            "uid": "grafanacloud-logs"
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 10,
+            "x": 14,
+            "y": 37
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 40,
+                "stacking": {
+                  "mode": "normal",
+                  "group": "A"
+                }
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": ["sum"]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (event_data_route, event_data_outcome, event_data_os) (count_over_time(${browser_selector:raw} |= \"st_page_terminal\" | logfmt | kind=\"event\" | event_name=\"st_page_terminal\" | app_environment=\"$environment\" | app_version=~\"$release\" | event_data_measurement_version=\"engineering_v1\" | event_data_surface=\"web\" | event_data_os=~\"^($os)$\" | event_data_net_type=~\"^($net_type)$\" | event_data_navigation_type!=\"document\" | event_data_outcome=~\"error|page_left\" | event_data_route=~\"^(/creation|/creation/characters/new|/creation/characters/:id/edit|/creation/data|/chat/:id/test)$\" [$__auto]))",
+              "legendFormat": "页面 · {{event_data_route}} · {{event_data_outcome}} · {{event_data_os}}",
+              "queryType": "range"
+            },
+            {
+              "refId": "B",
+              "expr": "sum by (event_data_route, event_data_os) (count_over_time(${browser_selector:raw} |= \"st_page_stall\" | logfmt | kind=\"event\" | event_name=\"st_page_stall\" | app_environment=\"$environment\" | app_version=~\"$release\" | event_data_measurement_version=\"engineering_v1\" | event_data_surface=\"web\" | event_data_os=~\"^($os)$\" | event_data_net_type=~\"^($net_type)$\" | event_data_navigation_type!=\"document\" | event_data_route=~\"^(/creation|/creation/characters/new|/creation/characters/:id/edit|/creation/data|/chat/:id/test)$\" [$__auto]))",
+              "legendFormat": "页面卡死(>4s) · {{event_data_route}} · {{event_data_os}}",
+              "queryType": "range"
+            },
+            {
+              "refId": "C",
+              "expr": "sum by (event_data_route, event_data_action, event_data_outcome, event_data_os) (count_over_time(${browser_selector:raw} |= \"st_ui_interaction_terminal\" | logfmt | kind=\"event\" | event_name=\"st_ui_interaction_terminal\" | app_environment=\"$environment\" | app_version=~\"$release\" | event_data_measurement_version=\"engineering_v1\" | event_data_surface=\"web\" | event_data_os=~\"^($os)$\" | event_data_net_type=~\"^($net_type)$\" | event_data_outcome=~\"stalled|error\" | event_data_route=~\"^(/creation|/creation/characters/new|/creation/characters/:id/edit|/creation/data|/chat/:id/test)$\" [$__auto]))",
+              "legendFormat": "按钮 · {{event_data_route}} · {{event_data_action}} · {{event_data_outcome}} · {{event_data_os}}",
+              "queryType": "range"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 35,
+      "type": "row",
+      "title": "入口五｜我的（L1 /profile → L2 /profile/recharge · /vip · /spending · /orders · /messages · /invite · /support → L3 /recharge/:id · /messages/:id）",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 29
+      },
+      "collapsed": true,
+      "panels": [
+        {
+          "id": 31,
+          "type": "table",
+          "title": "页面打开速度明细（L1 /profile · L2 /profile/recharge, /vip, /spending, /orders, /messages, /invite, /support · L3 /recharge/:id, /messages/:id）",
+          "description": "严格排除首开（document）；同时对照点击打开 P50/P95、挂载 P95、关键视觉 P95 与样本 N。",
+          "datasource": {
+            "type": "loki",
+            "uid": "grafanacloud-logs"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 14,
+            "x": 0,
+            "y": 30
+          },
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #A"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "点击打开 P50"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #B"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "点击打开 P95"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        },
+                        {
+                          "color": "yellow",
+                          "value": 1000
+                        },
+                        {
+                          "color": "red",
+                          "value": 2000
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #C"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "挂载可用 P95(非首开)"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #D"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "样本 N"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #E"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "关键视觉 P95"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "sortBy": [
+              {
+                "displayName": "页面路由",
+                "desc": false
+              }
+            ]
+          },
+          "transformations": [
+            {
+              "id": "labelsToFields",
+              "options": {
+                "mode": "columns"
+              }
+            },
+            {
+              "id": "merge",
+              "options": {}
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true
+                },
+                "renameByName": {
+                  "context_route": "页面路由",
+                  "context_os": "系统"
+                }
+              }
+            }
+          ],
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "quantile_over_time(0.50, ${browser_selector:raw} |= \"st_page_navigation\" | logfmt | kind=\"measurement\" | type=\"st_page_navigation\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | context_route=~\"^(/profile|/profile/recharge|/profile/recharge/:id|/vip|/profile/spending|/profile/orders|/profile/messages|/profile/messages/:id|/profile/invite|/profile/support)$\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_os)",
+              "queryType": "instant"
+            },
+            {
+              "refId": "B",
+              "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_page_navigation\" | logfmt | kind=\"measurement\" | type=\"st_page_navigation\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | context_route=~\"^(/profile|/profile/recharge|/profile/recharge/:id|/vip|/profile/spending|/profile/orders|/profile/messages|/profile/messages/:id|/profile/invite|/profile/support)$\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_os)",
+              "queryType": "instant"
+            },
+            {
+              "refId": "C",
+              "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_page_ready\" | logfmt | kind=\"measurement\" | type=\"st_page_ready\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_navigation_type!=\"document\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | context_route=~\"^(/profile|/profile/recharge|/profile/recharge/:id|/vip|/profile/spending|/profile/orders|/profile/messages|/profile/messages/:id|/profile/invite|/profile/support)$\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_os)",
+              "queryType": "instant"
+            },
+            {
+              "refId": "D",
+              "expr": "sum by (context_route, context_os) (count_over_time(${browser_selector:raw} |= \"st_page_navigation\" | logfmt | kind=\"measurement\" | type=\"st_page_navigation\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | context_route=~\"^(/profile|/profile/recharge|/profile/recharge/:id|/vip|/profile/spending|/profile/orders|/profile/messages|/profile/messages/:id|/profile/invite|/profile/support)$\" [$__range]))",
+              "queryType": "instant"
+            },
+            {
+              "refId": "E",
+              "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_page_critical_visual\" | logfmt | kind=\"measurement\" | type=\"st_page_critical_visual\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_navigation_type!=\"document\" | context_outcome=\"loaded\" | context_route=~\"^(/profile|/profile/recharge|/profile/recharge/:id|/vip|/profile/spending|/profile/orders|/profile/messages|/profile/messages/:id|/profile/invite|/profile/support)$\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_os)",
+              "queryType": "instant"
+            }
+          ]
+        },
+        {
+          "id": 32,
+          "type": "timeseries",
+          "title": "页面点击打开 P95 趋势（L1 / L2 / L3）",
+          "datasource": {
+            "type": "loki",
+            "uid": "grafanacloud-logs"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 10,
+            "x": 14,
+            "y": 30
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ms",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "red",
+                    "value": 2000
+                  }
+                ]
+              },
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 6,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": ["lastNotNull", "max"]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_page_navigation\" | logfmt | kind=\"measurement\" | type=\"st_page_navigation\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | context_route=~\"^(/profile|/profile/recharge|/profile/recharge/:id|/vip|/profile/spending|/profile/orders|/profile/messages|/profile/messages/:id|/profile/invite|/profile/support)$\" | unwrap duration_ms | __error__=\"\" [$__auto]) by (context_route, context_os)",
+              "legendFormat": "{{context_route}} · {{context_os}}",
+              "queryType": "range"
+            }
+          ]
+        },
+        {
+          "id": 33,
+          "type": "table",
+          "title": "本入口各页面按钮点击反馈明细（按页面 × 按钮）",
+          "datasource": {
+            "type": "loki",
+            "uid": "grafanacloud-logs"
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 14,
+            "x": 0,
+            "y": 38
+          },
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #A"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "反馈 P50"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #B"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "反馈 P95"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "green",
+                          "value": null
+                        },
+                        {
+                          "color": "yellow",
+                          "value": 800
+                        },
+                        {
+                          "color": "red",
+                          "value": 2500
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "color-background"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #C"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "样本 N"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "sortBy": [
+              {
+                "displayName": "所属页面",
+                "desc": false
+              },
+              {
+                "displayName": "反馈 P95",
+                "desc": true
+              }
+            ]
+          },
+          "transformations": [
+            {
+              "id": "labelsToFields",
+              "options": {
+                "mode": "columns"
+              }
+            },
+            {
+              "id": "merge",
+              "options": {}
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true
+                },
+                "renameByName": {
+                  "context_route": "所属页面",
+                  "context_action": "按钮动作",
+                  "context_interaction_kind": "类型",
+                  "context_os": "系统"
+                }
+              }
+            }
+          ],
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "quantile_over_time(0.50, ${browser_selector:raw} |= \"st_ui_interaction\" | logfmt | kind=\"measurement\" | type=\"st_ui_interaction\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"feedback\" | context_route=~\"^(/profile|/profile/recharge|/profile/recharge/:id|/vip|/profile/spending|/profile/orders|/profile/messages|/profile/messages/:id|/profile/invite|/profile/support)$\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_action, context_interaction_kind, context_os)",
+              "queryType": "instant"
+            },
+            {
+              "refId": "B",
+              "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_ui_interaction\" | logfmt | kind=\"measurement\" | type=\"st_ui_interaction\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"feedback\" | context_route=~\"^(/profile|/profile/recharge|/profile/recharge/:id|/vip|/profile/spending|/profile/orders|/profile/messages|/profile/messages/:id|/profile/invite|/profile/support)$\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_route, context_action, context_interaction_kind, context_os)",
+              "queryType": "instant"
+            },
+            {
+              "refId": "C",
+              "expr": "sum by (context_route, context_action, context_interaction_kind, context_os) (count_over_time(${browser_selector:raw} |= \"st_ui_interaction\" | logfmt | kind=\"measurement\" | type=\"st_ui_interaction\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"feedback\" | context_route=~\"^(/profile|/profile/recharge|/profile/recharge/:id|/vip|/profile/spending|/profile/orders|/profile/messages|/profile/messages/:id|/profile/invite|/profile/support)$\" [$__range]))",
+              "queryType": "instant"
+            }
+          ]
+        },
+        {
+          "id": 34,
+          "type": "timeseries",
+          "title": "异常终态与卡顿（页面 error/left/stall & 按钮 stalled/error）",
+          "description": "防止慢页面/慢按钮因用户提前退出或报错被幸存者偏差隐藏。",
+          "datasource": {
+            "type": "loki",
+            "uid": "grafanacloud-logs"
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 10,
+            "x": 14,
+            "y": 38
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 40,
+                "stacking": {
+                  "mode": "normal",
+                  "group": "A"
+                }
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": ["sum"]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (event_data_route, event_data_outcome, event_data_os) (count_over_time(${browser_selector:raw} |= \"st_page_terminal\" | logfmt | kind=\"event\" | event_name=\"st_page_terminal\" | app_environment=\"$environment\" | app_version=~\"$release\" | event_data_measurement_version=\"engineering_v1\" | event_data_surface=\"web\" | event_data_os=~\"^($os)$\" | event_data_net_type=~\"^($net_type)$\" | event_data_navigation_type!=\"document\" | event_data_outcome=~\"error|page_left\" | event_data_route=~\"^(/profile|/profile/recharge|/profile/recharge/:id|/vip|/profile/spending|/profile/orders|/profile/messages|/profile/messages/:id|/profile/invite|/profile/support)$\" [$__auto]))",
+              "legendFormat": "页面 · {{event_data_route}} · {{event_data_outcome}} · {{event_data_os}}",
+              "queryType": "range"
+            },
+            {
+              "refId": "B",
+              "expr": "sum by (event_data_route, event_data_os) (count_over_time(${browser_selector:raw} |= \"st_page_stall\" | logfmt | kind=\"event\" | event_name=\"st_page_stall\" | app_environment=\"$environment\" | app_version=~\"$release\" | event_data_measurement_version=\"engineering_v1\" | event_data_surface=\"web\" | event_data_os=~\"^($os)$\" | event_data_net_type=~\"^($net_type)$\" | event_data_navigation_type!=\"document\" | event_data_route=~\"^(/profile|/profile/recharge|/profile/recharge/:id|/vip|/profile/spending|/profile/orders|/profile/messages|/profile/messages/:id|/profile/invite|/profile/support)$\" [$__auto]))",
+              "legendFormat": "页面卡死(>4s) · {{event_data_route}} · {{event_data_os}}",
+              "queryType": "range"
+            },
+            {
+              "refId": "C",
+              "expr": "sum by (event_data_route, event_data_action, event_data_outcome, event_data_os) (count_over_time(${browser_selector:raw} |= \"st_ui_interaction_terminal\" | logfmt | kind=\"event\" | event_name=\"st_ui_interaction_terminal\" | app_environment=\"$environment\" | app_version=~\"$release\" | event_data_measurement_version=\"engineering_v1\" | event_data_surface=\"web\" | event_data_os=~\"^($os)$\" | event_data_net_type=~\"^($net_type)$\" | event_data_outcome=~\"stalled|error\" | event_data_route=~\"^(/profile|/profile/recharge|/profile/recharge/:id|/vip|/profile/spending|/profile/orders|/profile/messages|/profile/messages/:id|/profile/invite|/profile/support)$\" [$__auto]))",
+              "legendFormat": "按钮 · {{event_data_route}} · {{event_data_action}} · {{event_data_outcome}} · {{event_data_os}}",
+              "queryType": "range"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 36,
+      "type": "row",
+      "title": "根因下钻（切页拆解 · API 耗时 · 采集健康）",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 30
+      },
+      "collapsed": true,
+      "panels": [
+        {
+          "id": 37,
+          "type": "table",
+          "title": "切页耗时分段拆解（路由/拆包 nav→mount vs 数据/渲染 mount→ready P95）",
+          "datasource": {
+            "type": "loki",
+            "uid": "grafanacloud-logs"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 31
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ms",
+              "decimals": 0
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #A"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "路由/拆包 P95"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #B"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "数据/渲染 P95"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "sortBy": [
+              {
+                "displayName": "数据/渲染 P95",
+                "desc": true
+              }
+            ]
+          },
+          "transformations": [
+            {
+              "id": "labelsToFields",
+              "options": {
+                "mode": "columns"
+              }
+            },
+            {
+              "id": "merge",
+              "options": {}
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true
+                },
+                "renameByName": {
+                  "event_data_route": "页面路由",
+                  "event_data_os": "系统"
+                }
+              }
+            }
+          ],
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_page_navigation_breakdown\" | logfmt | kind=\"event\" | event_name=\"st_page_navigation_breakdown\" | app_environment=\"$environment\" | app_version=~\"$release\" | event_data_measurement_version=\"engineering_v1\" | event_data_surface=\"web\" | event_data_os=~\"^($os)$\" | event_data_net_type=~\"^($net_type)$\" | event_data_outcome=\"ready\" | event_data_visibility=\"foreground\" | unwrap event_data_navigation_to_mount_ms | __error__=\"\" [$__range]) by (event_data_route, event_data_os)",
+              "queryType": "instant"
+            },
+            {
+              "refId": "B",
+              "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_page_navigation_breakdown\" | logfmt | kind=\"event\" | event_name=\"st_page_navigation_breakdown\" | app_environment=\"$environment\" | app_version=~\"$release\" | event_data_measurement_version=\"engineering_v1\" | event_data_surface=\"web\" | event_data_os=~\"^($os)$\" | event_data_net_type=~\"^($net_type)$\" | event_data_outcome=\"ready\" | event_data_visibility=\"foreground\" | unwrap event_data_mount_to_ready_ms | __error__=\"\" [$__range]) by (event_data_route, event_data_os)",
+              "queryType": "instant"
+            }
+          ]
+        },
+        {
+          "id": 38,
+          "type": "table",
+          "title": "前端 API 耗时排行（st_api_total · 按接口组）",
+          "datasource": {
+            "type": "loki",
+            "uid": "grafanacloud-logs"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 31
+          },
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #A"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "API P50"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #B"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "API P95"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "suffix: ms"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Value #C"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "样本 N"
+                  },
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "sortBy": [
+              {
+                "displayName": "API P95",
+                "desc": true
+              }
+            ]
+          },
+          "transformations": [
+            {
+              "id": "labelsToFields",
+              "options": {
+                "mode": "columns"
+              }
+            },
+            {
+              "id": "merge",
+              "options": {}
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true
+                },
+                "renameByName": {
+                  "context_api_route": "API 分组",
+                  "context_os": "系统"
+                }
+              }
+            }
+          ],
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "quantile_over_time(0.50, ${browser_selector:raw} |= \"st_api_total\" | logfmt | kind=\"measurement\" | type=\"st_api_total\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ok\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_api_route, context_os)",
+              "queryType": "instant"
+            },
+            {
+              "refId": "B",
+              "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_api_total\" | logfmt | kind=\"measurement\" | type=\"st_api_total\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ok\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_api_route, context_os)",
+              "queryType": "instant"
+            },
+            {
+              "refId": "C",
+              "expr": "sum by (context_api_route, context_os) (count_over_time(${browser_selector:raw} |= \"st_api_total\" | logfmt | kind=\"measurement\" | type=\"st_api_total\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"web\" | context_os=~\"^($os)$\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ok\" [$__range]))",
+              "queryType": "instant"
+            }
+          ]
+        },
+        {
+          "id": 39,
+          "type": "timeseries",
+          "title": "Faro 采集健康（单生命周期累计丢弃 / 发送失败峰值）",
+          "datasource": {
+            "type": "loki",
+            "uid": "grafanacloud-logs"
+          },
+          "gridPos": {
+            "h": 6,
+            "w": 24,
+            "x": 0,
+            "y": 39
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "max_over_time(${browser_selector:raw} |= \"st_telemetry_health\" | logfmt | kind=\"event\" | event_name=\"st_telemetry_health\" | app_environment=\"$environment\" | app_version=~\"$release\" | event_data_measurement_version=\"engineering_v1\" | event_data_surface=\"web\" | event_data_os=~\"^($os)$\" | event_data_net_type=~\"^($net_type)$\" | unwrap event_data_source_dropped | __error__=\"\" [$__auto]) by (event_data_os)",
+              "legendFormat": "dropped · {{event_data_os}}",
+              "queryType": "range"
+            },
+            {
+              "refId": "B",
+              "expr": "max_over_time(${browser_selector:raw} |= \"st_telemetry_health\" | logfmt | kind=\"event\" | event_name=\"st_telemetry_health\" | app_environment=\"$environment\" | app_version=~\"$release\" | event_data_measurement_version=\"engineering_v1\" | event_data_surface=\"web\" | event_data_os=~\"^($os)$\" | event_data_net_type=~\"^($net_type)$\" | unwrap event_data_source_transport_failures | __error__=\"\" [$__auto]) by (event_data_os)",
+              "legendFormat": "transport_failures · {{event_data_os}}",
+              "queryType": "range"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

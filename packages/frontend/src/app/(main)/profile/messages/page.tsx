@@ -1,6 +1,7 @@
 'use client';
 
 import { usePageReady } from '@/lib/perf/page-ready';
+import { trackAsyncAction } from '@/lib/perf/action-tracker';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -137,17 +138,7 @@ export default function MessageCenterPage() {
               </button>
             );
           })}
-          {hasUnread ? (
-            <button
-              type="button"
-              onClick={() => markAllRead.mutate({ scope, all: true })}
-              disabled={markAllRead.isPending}
-              className="mb-1.5 ml-auto inline-flex h-7 items-center gap-1 rounded-full px-2 text-[12px] font-semibold text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-60"
-            >
-              <CheckCheck className="h-3.5 w-3.5" aria-hidden />
-              全部已读
-            </button>
-          ) : null}
+          {hasUnread ? <MarkAllReadButton scope={scope} markAllRead={markAllRead} /> : null}
         </div>
       </header>
 
@@ -194,6 +185,32 @@ export default function MessageCenterPage() {
         )}
       </section>
     </main>
+  );
+}
+
+function MarkAllReadButton({
+  scope,
+  markAllRead,
+}: {
+  scope: NotificationScope;
+  markAllRead: ReturnType<typeof useMarkNotificationsReadMutation>;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() =>
+        void trackAsyncAction(
+          'messages_mark_all_read',
+          () => markAllRead.mutateAsync({ scope, all: true }),
+          { route: '/profile/messages' }
+        ).catch(() => undefined)
+      }
+      disabled={markAllRead.isPending}
+      className="mb-1.5 ml-auto inline-flex h-7 items-center gap-1 rounded-full px-2 text-[12px] font-semibold text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-60"
+    >
+      <CheckCheck className="h-3.5 w-3.5" aria-hidden />
+      全部已读
+    </button>
   );
 }
 

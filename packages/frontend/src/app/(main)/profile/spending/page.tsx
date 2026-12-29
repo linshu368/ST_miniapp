@@ -1,6 +1,7 @@
 'use client';
 
 import { usePageReady } from '@/lib/perf/page-ready';
+import { feedbackAfterPaint, startAction } from '@/lib/perf/action-tracker';
 import { useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { ChevronLeft, Gift, Loader2, ReceiptText, RefreshCw, Sparkles } from 'lucide-react';
@@ -63,7 +64,13 @@ export default function SpendingPage() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => void query.refetch()}
+              onClick={() => {
+                const action = startAction('spending_retry', { route: '/profile/spending' });
+                void query
+                  .refetch()
+                  .then((res) => (res.isError ? action.fail() : feedbackAfterPaint(action)))
+                  .catch(() => action.fail());
+              }}
               className="rounded-full border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground"
             >
               重新加载

@@ -1,6 +1,7 @@
 'use client';
 
 import { usePageReady } from '@/lib/perf/page-ready';
+import { trackInstantInteraction } from '@/lib/perf/action-tracker';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -117,6 +118,7 @@ function OrdersPageContent() {
               variant="ghost"
               size="sm"
               onClick={() => {
+                trackInstantInteraction('order_continue_pay', '/profile/orders');
                 whisper();
                 setTab(t.key);
               }}

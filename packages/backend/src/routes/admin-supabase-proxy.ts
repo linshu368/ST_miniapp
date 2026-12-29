@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { authorizeAdminOperator } from '../features/admin-access/session.js';
 import { config } from '../platform/config.js';
+import { generateCoverThumbnail, toStaticThumbPath } from '../lib/image-thumbnail.js';
 import { getSupabaseClient } from '../lib/supabase.js';
 import { clientFetch } from '../platform/observability/fetch.js';
 
@@ -191,6 +192,24 @@ function registerCharacterAsset(app: FastifyInstance): void {
         return reply
           .status(502)
           .send({ code: 'STORAGE_UPLOAD_FAILED', message: 'Character avatar upload failed' });
+      }
+
+      // 同步上传公开桶静态 WebP 缩略图，失败只记 warn 不阻断原图保存（前端有 404 回退原图）。
+      try {
+        const thumb = await generateCoverThumbnail(png);
+        const { error: thumbError } = await supabase.storage
+          .from(bucket)
+          .upload(toStaticThumbPath(storagePath), thumb.bytes, {
+            contentType: thumb.mimeType,
+            cacheControl: '31536000',
+            upsert: true,
+          });
+        if (thumbError) throw thumbError;
+      } catch (err) {
+        request.log.warn(
+          { err, event: 'character_asset.thumb_generate_degraded', characterId },
+          'Admin character avatar static thumbnail upload degraded'
+        );
       }
 
       const avatarUrl = `${config.supabase.url}/storage/v1/object/public/${bucket}/${storagePath}`;

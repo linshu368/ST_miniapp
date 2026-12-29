@@ -21,6 +21,10 @@ import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { config as loadDotenv } from 'dotenv';
 import { createClient } from '@supabase/supabase-js';
+import {
+  generateCoverThumbnail,
+  toStaticThumbPath,
+} from '../packages/backend/src/lib/image-thumbnail.js';
 
 const PROJECT_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const PNG_SIGNATURE = Buffer.from('89504e470d0a1a0a', 'hex');
@@ -473,6 +477,26 @@ async function importOneCharacter(params: {
   await uploadPngWithRetry({ supabase, bucket, storagePath, pngBuffer });
   console.log('   ✅ 上传成功');
 
+  const thumbPath = toStaticThumbPath(storagePath);
+  let thumbUploaded = false;
+  try {
+    const thumb = await generateCoverThumbnail(pngBuffer);
+    const { error: thumbError } = await supabase.storage
+      .from(bucket)
+      .upload(thumbPath, thumb.bytes, {
+        contentType: thumb.mimeType,
+        cacheControl: '31536000',
+        upsert: true,
+      });
+    if (thumbError) throw thumbError;
+    thumbUploaded = true;
+    console.log(`   ✅ 静态缩略图上传成功：${bucket}/${thumbPath}`);
+  } catch (err) {
+    console.warn(
+      `   ⚠️  静态缩略图生成/上传失败（不影响原图上架）：${err instanceof Error ? err.message : String(err)}`
+    );
+  }
+
   console.log('\n📝 写入 app_core.characters 表...');
   const d = card.data;
 
@@ -504,7 +528,9 @@ async function importOneCharacter(params: {
   });
 
   if (insertError?.code === '23505') {
-    await supabase.storage.from(bucket).remove([storagePath]);
+    await supabase.storage
+      .from(bucket)
+      .remove(thumbUploaded ? [storagePath, thumbPath] : [storagePath]);
     const { data: racedExisting, error: racedExistingError } = await schemaClient
       .from('characters')
       .select('id,name,is_test')
@@ -534,7 +560,9 @@ async function importOneCharacter(params: {
   if (insertError) {
     // 回滚：删除已上传的 Storage 文件
     console.log('   ⚠️  DB 写入失败，回滚 Storage 文件...');
-    await supabase.storage.from(bucket).remove([storagePath]);
+    await supabase.storage
+      .from(bucket)
+      .remove(thumbUploaded ? [storagePath, thumbPath] : [storagePath]);
     fatal(`DB 写入失败：${insertError.message}`);
   }
 
@@ -546,7 +574,9 @@ async function importOneCharacter(params: {
   if (listingError) {
     console.log('   ⚠️  上架状态写入失败，回滚角色与 Storage 文件...');
     await schemaClient.from('characters').delete().eq('id', uuid);
-    await supabase.storage.from(bucket).remove([storagePath]);
+    await supabase.storage
+      .from(bucket)
+      .remove(thumbUploaded ? [storagePath, thumbPath] : [storagePath]);
     fatal(`上架状态写入失败：${listingError.message}`);
   }
   console.log('   ✅ DB 写入成功');

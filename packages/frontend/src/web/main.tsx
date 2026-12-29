@@ -70,7 +70,6 @@ function BusinessEffects() {
     void afterFirstScreen()
       .then(() => {
         if (cancelled) return;
-        void initializeEngineeringTelemetry();
         return import('@/lib/api/first-token-reports').then(({ bindFirstTokenReportRecovery }) => {
           if (!cancelled) cleanup = bindFirstTokenReportRecovery();
         });
@@ -156,6 +155,16 @@ function App() {
   const pathname = usePathname();
   const shellPathname = pathname === '/' ? readBrowserLandingPath() : pathname;
   useEffect(() => bindNavigationQuietWindow(), []);
+  // 放在根级初始化工程遥测，避免登录门禁（ProductAuthGate）或游客态阻塞 Web 端上报队列冲洗。
+  useEffect(() => {
+    let cancelled = false;
+    void afterFirstScreen().then(() => {
+      if (!cancelled) void initializeEngineeringTelemetry();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   return (
     <QueryClientProvider client={getQueryClient()}>
       <AppearanceSync telegramReady={false} />

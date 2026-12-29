@@ -539,8 +539,8 @@ export function useConversationTurn({
           ? optimisticUserMessage(sessionId, input.content)
           : null;
 
-      // 发送动作的反馈是「用户消息出现在列表」；这里测的是界面是否被卡住，网络耗时另有请求指标。
-      const sendAction = input.mode === 'send' ? startAction('send_message') : null;
+      // 发送/重生成反馈是「乐观消息或占位出现在列表」；网络与首字耗时另有专用指标。
+      const sendAction = startAction(input.mode === 'send' ? 'send_message' : 'regenerate_reply');
       const pendingTurn = pendingRef.current;
       setStreaming((current) => ({
         retained: [
@@ -557,7 +557,7 @@ export function useConversationTurn({
         text: '',
         postprocessVersion: null,
       }));
-      if (sendAction) feedbackAfterPaint(sendAction);
+      feedbackAfterPaint(sendAction);
 
       let assistantMessageId: string | null = null;
       let assistantRevision = pendingRef.current.revision;

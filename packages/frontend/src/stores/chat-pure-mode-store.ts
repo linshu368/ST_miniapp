@@ -2,6 +2,7 @@
 
 import { create } from 'zustand';
 import { recordEngineeringEvent } from '@/lib/perf/grafana';
+import { trackInstantInteraction } from '@/lib/perf/action-tracker';
 
 const STORAGE_KEY = 'st_miniapp_chat_pure_mode';
 const HINT_KEY = 'st_miniapp_chat_pure_mode_hint_seen';
@@ -51,6 +52,7 @@ export const useChatPureModeStore = create<ChatPureModeState>((set, get) => ({
     set({ enabled, summoned: false, hintPending });
     writeFlag(STORAGE_KEY, enabled);
     recordEngineeringEvent('chat.pure_mode', { pure_mode: enabled ? 'on' : 'off' });
+    trackInstantInteraction('chat_pure_mode_toggle', '/chat/:id');
   },
   setSummoned: (summoned) => {
     if (summoned !== get().summoned) set({ summoned });

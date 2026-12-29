@@ -1,6 +1,7 @@
 'use client';
 
 import { CreatorPolishRequestSchema } from '@miniapp/shared';
+import { feedbackAfterPaint, startAction } from '@/lib/perf/action-tracker';
 import {
   type CharacterPolishSession,
   type CharacterPolishTarget,
@@ -128,22 +129,35 @@ export function useEditorPolish(model: EditorState) {
       thinking: '',
     });
     setPolishOpen(true);
+    const action = startAction('creator_ai_polish');
+    let firstFeedbackSent = false;
     try {
       await polishMutation.mutateAsync({
         body: parsed.data,
         signal: controller.signal,
         onText: (text) => {
+          if (!firstFeedbackSent && text) {
+            firstFeedbackSent = true;
+            feedbackAfterPaint(action);
+          }
           if (mounted.current && active.current === controller && sessionRef.current)
             keepPolish({ ...sessionRef.current, result: text });
         },
         onThinking: (thinking) => {
+          if (!firstFeedbackSent && thinking) {
+            firstFeedbackSent = true;
+            feedbackAfterPaint(action);
+          }
           if (mounted.current && active.current === controller && sessionRef.current)
             showPolish({ ...sessionRef.current, thinking });
         },
       });
+      if (!firstFeedbackSent) feedbackAfterPaint(action);
       if (mounted.current && active.current === controller && sessionRef.current)
         keepPolish({ ...sessionRef.current, state: 'ready' });
     } catch (error) {
+      if (controller.signal.aborted) action.discard();
+      else action.fail();
       if (
         mounted.current &&
         active.current === controller &&

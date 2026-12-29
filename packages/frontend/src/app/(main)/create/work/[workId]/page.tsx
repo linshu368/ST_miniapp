@@ -5,6 +5,11 @@ import { markPageCriticalVisual } from '@/lib/perf/page-tracker';
 import { usePlazaPosterTiming } from '@/components/image-plaza/use-plaza-poster-timing';
 import { PlazaVideoPlayer } from '@/components/image-plaza/plaza-video-player';
 import { usePageReady } from '@/lib/perf/page-ready';
+import {
+  failPendingAction,
+  startPendingAction,
+  trackInstantInteraction,
+} from '@/lib/perf/action-tracker';
 import { ArrowLeft, Heart, LoaderCircle, RotateCcw, WandSparkles } from 'lucide-react';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -254,7 +259,10 @@ function PlazaWorkActions({
         <button
           type="button"
           disabled={like.isPending || interactionDisabled}
-          onClick={() => like.mutate(!work.liked)}
+          onClick={() => {
+            trackInstantInteraction('plaza_work_like', '/create/work/:id');
+            like.mutate(!work.liked);
+          }}
           className={`grid size-12 shrink-0 place-items-center rounded-2xl ${work.liked ? 'bg-primary text-primary-foreground' : 'bg-background text-foreground'}`}
           aria-label={work.liked ? '取消点赞' : '点赞'}
         >
@@ -263,12 +271,16 @@ function PlazaWorkActions({
         <button
           type="button"
           disabled={createConversation.isPending}
-          onClick={() =>
+          onClick={() => {
+            startPendingAction('plaza_remake', { route: '/create/work/:id' });
             createConversation.mutate(
               { source_work_id: work.id },
-              { onSuccess: ({ conversation }) => router.push(`/create/studio/${conversation.id}`) }
-            )
-          }
+              {
+                onSuccess: ({ conversation }) => router.push(`/create/studio/${conversation.id}`),
+                onError: () => failPendingAction('plaza_remake'),
+              }
+            );
+          }}
           className="flex h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-primary text-sm font-black text-primary-foreground disabled:opacity-60"
         >
           {createConversation.isPending ? (

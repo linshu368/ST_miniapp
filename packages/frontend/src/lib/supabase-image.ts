@@ -9,6 +9,8 @@ const PUBLIC_OBJECT_PATH = '/storage/v1/object/public/';
 const PUBLIC_RENDER_PATH = '/storage/v1/render/image/public/';
 const SIGNED_OBJECT_PATH = '/storage/v1/object/sign/';
 const SIGNED_RENDER_PATH = '/storage/v1/render/image/sign/';
+const SIGNED_COVER_THUMB_PATH = '/storage/v1/object/sign/character-covers/thumbs/';
+const PUBLIC_CHARACTER_ASSETS_THUMB_PATH = '/storage/v1/object/public/character-assets/thumbs/';
 
 /** 旧版 60 分钟原图签名 URL 的前端保守安全窗口（45 分钟）。 */
 export const LEGACY_SIGNED_AVATAR_MAX_AGE_MS = 45 * 60_000;
@@ -25,7 +27,9 @@ export function isSignedSupabaseImageUrl(url: string | null | undefined): boolea
 /** 按签名 URL 类型判断是否超出前端安全窗口，避免复用过期签名向 Storage 发必 400 请求。 */
 export function isExpiredSignedAvatarUrl(url: string | null | undefined, ageMs: number): boolean {
   if (!url || !Number.isFinite(ageMs) || ageMs < 0) return false;
-  if (url.includes(SIGNED_RENDER_PATH)) return ageMs > THUMB_SIGNED_AVATAR_MAX_AGE_MS;
+  if (url.includes(SIGNED_COVER_THUMB_PATH) || url.includes(SIGNED_RENDER_PATH)) {
+    return ageMs > THUMB_SIGNED_AVATAR_MAX_AGE_MS;
+  }
   if (url.includes(SIGNED_OBJECT_PATH)) return ageMs > LEGACY_SIGNED_AVATAR_MAX_AGE_MS;
   return false;
 }
@@ -39,46 +43,36 @@ export function classifyCoverUrlKind(url: string | null | undefined): CoverUrlKi
 }
 
 /**
- * Supabase public Storage 图片直接走其边缘 transformation URL，避免经过 Next 图片代理。
- * 非 Supabase public URL 原样返回，上传端或外部 CDN 的地址不会被错误改写。
+ * 已全面切换为上传时预生成的静态 WebP 缩略图，不再改写为 Supabase `/render/image/` 计费端点。
+ * 保留同名函数以兼容各处调用方，原样返回服务端下发的地址。
  */
-export function supabasePublicImageUrl(
-  source: string,
-  { width, height, quality = 68, resize = 'cover' }: SupabaseImageOptions
-): string {
-  try {
-    const url = new URL(source);
-    if (url.pathname.includes(PUBLIC_OBJECT_PATH)) {
-      url.pathname = url.pathname.replace(PUBLIC_OBJECT_PATH, PUBLIC_RENDER_PATH);
-    } else if (!url.pathname.includes(PUBLIC_RENDER_PATH)) {
-      return source;
-    }
-    url.searchParams.set('width', String(width));
-    url.searchParams.set('height', String(height));
-    url.searchParams.set('resize', resize);
-    url.searchParams.set('quality', String(quality));
-    return url.toString();
-  } catch {
-    return source;
-  }
+export function supabasePublicImageUrl(source: string, _options?: SupabaseImageOptions): string {
+  return source;
 }
 
-/** 固定少量规格让浏览器选尺寸，同时避免制造过多 CDN cache key。 */
+/** 已停用 Supabase 实时多尺寸变换，不再生成 `/render/image/` srcSet。 */
 export function supabasePublicImageSrcSet(
-  source: string,
-  widths: readonly number[],
-  ratio: { width: number; height: number },
-  options: Pick<SupabaseImageOptions, 'quality' | 'resize'> = {}
+  _source: string,
+  _widths: readonly number[],
+  _ratio: { width: number; height: number },
+  _options: Pick<SupabaseImageOptions, 'quality' | 'resize'> = {}
 ): string | undefined {
-  const candidates = widths.map((width) => {
-    const transformed = supabasePublicImageUrl(source, {
-      ...options,
-      width,
-      height: Math.round((width * ratio.height) / ratio.width),
-    });
-    return transformed === source ? null : `${transformed} ${width}w`;
-  });
-  return candidates.every((candidate) => candidate === null)
-    ? undefined
-    : candidates.filter((candidate): candidate is string => candidate !== null).join(', ');
+  return undefined;
+}
+
+/** 公开桶静态缩略图 404 时回退到原图 PNG（仅用于未及时回填的兜底，避免裂图）。 */
+export function fallbackOriginalPublicImageUrl(source: string | null | undefined): string | null {
+  const trimmed = source?.trim();
+  if (!trimmed) return null;
+  try {
+    const url = new URL(trimmed);
+    const idx = url.pathname.indexOf(PUBLIC_CHARACTER_ASSETS_THUMB_PATH);
+    if (idx === -1 || !url.pathname.endsWith('.webp')) return null;
+    const relPath = url.pathname.slice(idx + PUBLIC_CHARACTER_ASSETS_THUMB_PATH.length);
+    if (!relPath) return null;
+    url.pathname = `${url.pathname.slice(0, idx)}${PUBLIC_OBJECT_PATH}character-assets/${relPath.replace(/\.webp$/i, '.png')}`;
+    return url.toString();
+  } catch {
+    return null;
+  }
 }

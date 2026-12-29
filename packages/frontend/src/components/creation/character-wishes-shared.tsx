@@ -2,6 +2,7 @@
 
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { useSupportCharacterWishMutation } from '@/lib/api/character-wishes';
+import { feedbackAfterPaint, startAction } from '@/lib/perf/action-tracker';
 import { cn } from '@/lib/utils';
 import { type CharacterWish, type CharacterWishCard } from '@miniapp/shared';
 import { ArrowLeft, ChevronRight, Heart, LoaderCircle, Sparkles, X } from 'lucide-react';
@@ -148,7 +149,16 @@ export function SupportButton({ wish }: { wish: CharacterWish }) {
           wish.is_mine ? `${wish.wanted_count} 人想玩` : wish.supported ? '取消期待' : '我也想玩'
         }
         disabled={wish.is_mine || mutation.isPending}
-        onClick={() => mutation.mutate({ id: wish.id, supported: !wish.supported })}
+        onClick={() => {
+          const action = startAction('wish_upvote');
+          mutation.mutate(
+            { id: wish.id, supported: !wish.supported },
+            {
+              onSuccess: () => feedbackAfterPaint(action),
+              onError: () => action.fail(),
+            }
+          );
+        }}
         className={cn(
           'inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-xs transition-colors disabled:cursor-default',
           FOCUS,

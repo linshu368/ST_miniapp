@@ -6,7 +6,7 @@ import { createLogger } from '@/lib/logger';
 
 import { pageReadinessVersion, visitAttributes, visitElapsed } from './page-readiness';
 import { recordNavigationBreakdown } from './page-navigation-breakdown';
-import { completePendingAction } from './action-tracker';
+import { completePendingRouteActions } from './action-tracker';
 import { getMetricDimensions, getNetworkTags } from './env-tags';
 import {
   isEngineeringTelemetryEnabled,
@@ -14,7 +14,7 @@ import {
   recordEngineeringMeasurement,
 } from './grafana';
 import { observeSettledRequests, snapshotInflight } from './inflight';
-import { ENGINEERING_PAGE_ROUTES, toRouteTemplate } from './route-template';
+import { ENGINEERING_PAGE_ROUTES, resolvePageRoute } from './route-template';
 
 const log = createLogger('perf');
 
@@ -239,12 +239,7 @@ export function markPageFailed(route: string, pathname?: string): void {
 }
 
 export function routeOf(pathname: string): string {
-  // 与请求侧同一套归一规则，保证看板上 route 维度一致。
-  // characterId 不一定是 uuid/数字，通用归一规则认不出来，单独处理。
-  if (/^\/chat\/[^/]+\/?$/.test(pathname)) return '/chat/:id';
-  if (/^\/chat\/[^/]+\/voice\/[^/]+\/?$/.test(pathname)) return '/chat/:id/voice/:id';
-  if (/^\/dramas\/[^/]+\/?$/.test(pathname)) return '/dramas/:id';
-  return toRouteTemplate(pathname.replace(/(.)\/$/, '$1')) || '/';
+  return resolvePageRoute(pathname);
 }
 
 function elapsed(page: ActivePage, now: number): number {
@@ -354,9 +349,7 @@ export function beginPage(pathname: string): void {
     if (visit && visit.mountedElapsedMs === null) visit.mountedElapsedMs = visitElapsed(visit);
 
     const route = routeOf(pathname);
-    // 选角色的「反馈」就是进入会话页：路由已切换，用户不再对着大厅发呆。
-    if (route === '/chat/:id') completePendingAction('select_character');
-    if (route === '/create/studio/:id') completePendingAction('create_conversation');
+    completePendingRouteActions(route);
     const page: ActivePage = {
       pathname,
       cache: 'unknown',
