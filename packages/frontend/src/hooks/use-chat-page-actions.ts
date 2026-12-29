@@ -7,6 +7,7 @@ import type { ReplyChoicePayload } from '@miniapp/reply-renderer';
 import { MAX_USER_INPUT_LENGTH } from '@/components/chat/chat-composer';
 import { useTelegramBackButton } from '@/lib/telegram';
 import { useBackgroundReplyStore } from '@/stores/background-reply-store';
+import { tryInterceptChatBack } from './use-exit-card-relay';
 import {
   emptyChoiceLock,
   markChoiceAwaitingConfirmation,
@@ -30,10 +31,14 @@ export function useChatBack(
       setCharacterPanel(null);
       return;
     }
-    leaveView();
-    // 后台回复胶囊按"按返回那一刻"判断是否还在写（新页面加载期间回复可能刚好写完）
-    if (activeSessionId) useBackgroundReplyStore.getState().noteLeaving(activeSessionId);
-    router.push(session.backHref, { scroll: false });
+    const proceedBack = () => {
+      leaveView();
+      // 后台回复胶囊按"按返回那一刻"判断是否还在写（新页面加载期间回复可能刚好写完）
+      if (activeSessionId) useBackgroundReplyStore.getState().noteLeaving(activeSessionId);
+      router.push(session.backHref, { scroll: false });
+    };
+    if (tryInterceptChatBack(proceedBack)) return;
+    proceedBack();
   }, [activeSessionId, characterPanel, setCharacterPanel, leaveView, router, session.backHref]);
   useTelegramBackButton(goBack);
   return goBack;

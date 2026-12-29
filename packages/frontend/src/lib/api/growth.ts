@@ -1,4 +1,8 @@
-﻿import type {
+﻿import { useQuery } from '@tanstack/react-query';
+import type {
+  PrepareExitCardRelayData,
+  RecordExitCardRelayEventBody,
+  RecordExitCardRelayEventData,
   RecordMiniappEntryData,
   RecordTelegramPmPermissionData,
   TelegramPmPromptStatus,
@@ -16,5 +20,28 @@ export function recordTelegramPmPermission(status: TelegramPmPromptStatus) {
   return apiClient<RecordTelegramPmPermissionData>('/api/growth/telegram-pm-permission', {
     method: 'POST',
     body: JSON.stringify({ status }),
+  });
+}
+
+export function prepareExitCardRelay(currentCharacterId: string) {
+  const qs = new URLSearchParams({ current_character_id: currentCharacterId }).toString();
+  return apiClient<PrepareExitCardRelayData>(`/api/growth/exit-card-relay?${qs}`);
+}
+
+export function usePrepareExitCardRelayQuery(currentCharacterId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['growth', 'exit-card-relay', currentCharacterId] as const,
+    queryFn: () => prepareExitCardRelay(currentCharacterId),
+    enabled: Boolean(enabled && currentCharacterId),
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+}
+
+export function recordExitCardRelayEvent(body: RecordExitCardRelayEventBody) {
+  return apiClient<RecordExitCardRelayEventData>('/api/growth/exit-card-relay/events', {
+    method: 'POST',
+    body: JSON.stringify(body),
+    keepalive: true,
   });
 }
