@@ -37,7 +37,7 @@ function buildVeteranHistoryCtes(config: LobbyQualityV2Config): Prisma.Sql {
     card_versions AS (
       SELECT character_id, MAX(created_at) AS latest_public_version_at
       FROM app_core.character_versions
-      WHERE audience = 'public'
+      WHERE audience = 'published'
       GROUP BY character_id
       HAVING COUNT(*) > 1
     ),

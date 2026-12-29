@@ -189,6 +189,7 @@ export async function runLobbyRankingRefresh(log: FastifyBaseLogger): Promise<vo
     const rules = JSON.stringify({
       algorithm: QUALIFIED_V2_QUALITY_VERSION,
       variance_model: 'bounded-unit-v2',
+      version_audience: 'published',
       quality_v2: v2Config,
     });
     const [state] = await dedicated.$queryRaw<Array<{ fresh: boolean }>>`
