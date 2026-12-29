@@ -608,8 +608,11 @@ test('@chat @chat-branch 最新轮分支仅继承50轮，分支再分支与重�
   expect(branch.session.branch?.inherited_turns).toBe(50);
   expect(branch.session.message_count).toBe(100);
   expect(branch.has_more).toBe(true);
-  await loadBranchTurn(page, 1);
-  await expect(page.getByText(/这是第 151 轮的故事/)).toBeAttached();
+  // 加载更早的消息后视线会停回原来那条，最上面的轮次可能马上被虚拟列表收走，所以没看到就再滚上去
+  await expect(async () => {
+    await loadBranchTurn(page, 1);
+    await expect(page.getByText(/这是第 151 轮的故事/)).toBeAttached({ timeout: 1000 });
+  }).toPass({ timeout: 20_000 });
   await expect(page.getByText(/这是第 150 轮的故事/)).toHaveCount(0);
   const nested = await openBranch(page, 50);
   expect(nested.session.branch?.source_session_id).toBe(branch.session.id);
