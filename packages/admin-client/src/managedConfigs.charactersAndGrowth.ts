@@ -266,7 +266,7 @@ export const CHARACTERS_MONETIZATION_GROWTH_CONFIGS = [
     schema: GrowthExperimentsConfigSchema,
     label: 'A/B 实验分流',
     description:
-      '通用增长 A/B 实验配置（按 experiment_key 管理开关、新用户起算时间 eligible_since、万分比 split_bps、白名单 overrides 与分组 params）。关闭 enabled 立即回退默认逻辑；白名单不写 analytics.experiment_assignments、不污染 Grafana 看板。SOP 见 docs/ab-experiments-sop.md。',
+      '通用增长 A/B 实验配置（按 experiment_key 管理开关、新用户起算时间 eligible_since、万分比 split_bps、白名单 overrides 与分组 params）。关闭 enabled 立即回退默认逻辑；白名单不写 analytics.experiment_assignments、不污染 Grafana 看板。规则见 docs/experiments/README.md。',
     defaultValue: INITIAL_GROWTH_EXPERIMENTS_CONFIG,
     menu: { group: 'growth' },
   }),
