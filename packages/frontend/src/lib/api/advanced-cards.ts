@@ -2,8 +2,11 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  ADVANCED_ASSIST_TIMEOUT_MS,
   SetAdvancedVisibilitySchema,
   type AdvancedCardContent,
+  type AssistAdvancedCardData,
+  type AssistAdvancedCardRequest,
   type GetAdvancedCardData,
   type ImportAdvancedCardData,
   type PublishAdvancedCardRequest,
@@ -46,6 +49,20 @@ export function saveAdvancedCard(id: string, revision: number, content: Advanced
     body: JSON.stringify({ expected_revision: revision, content }),
     timeoutMs: 60_000,
     idempotent: true,
+  });
+}
+
+/** 只返回改好的内容，存不存由编辑页决定。每次都要重新生成，断了不自动重试。 */
+export function assistAdvancedCard(
+  id: string,
+  body: AssistAdvancedCardRequest,
+  signal: AbortSignal
+) {
+  return apiClient<AssistAdvancedCardData>(`${cardPath(id)}/assist`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+    timeoutMs: ADVANCED_ASSIST_TIMEOUT_MS,
+    signal,
   });
 }
 

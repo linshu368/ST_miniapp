@@ -13,6 +13,11 @@ import {
 const NEARBY = '700px 0px';
 const knownHeights = new Map<string, number>();
 
+/** 编辑页的预览也用，间距才一样 */
+export const MESSAGE_LIST_CLASS =
+  'chat-scroll chat-readable chat-font-scaled chat-scroll-area min-h-0 flex-1 overflow-y-auto overscroll-contain px-[18px] pb-3 pt-1 [overflow-anchor:none]';
+export const MESSAGE_ROW_CLASS = 'py-2.5';
+
 /**
  * 离屏幕远的消息只留一块同样高的空白（春水也会卸载）：作者的常驻面板不会叠在一起，也不会同时开着几十个小网页。
  * 行本身不能用 transform、contain、filter，否则作者 position:fixed 的面板贴不到屏幕上。
@@ -73,7 +78,7 @@ export function AdvancedMessageRow({
   return (
     <div
       ref={ref}
-      className="py-2.5"
+      className={MESSAGE_ROW_CLASS}
       style={mounted ? undefined : { height: knownHeights.get(id) ?? estimatedHeight }}
     >
       {mounted ? children : null}
