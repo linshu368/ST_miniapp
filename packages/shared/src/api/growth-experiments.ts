@@ -19,6 +19,15 @@ export const ExperimentKeySchema = z
 
 export const ExperimentVariantSchema = z.enum(EXPERIMENT_VARIANTS);
 
+/** 从 experiment_key 前缀（stage2- / stage3- / stage4-）提取可读阶段标签，供运营后台展示。 */
+export function resolveExperimentStageLabel(
+  experimentKey: string
+): '阶段2' | '阶段3' | '阶段4' | null {
+  const match = /^stage([234])[-_]/.exec(experimentKey);
+  if (!match) return null;
+  return `阶段${match[1]}` as '阶段2' | '阶段3' | '阶段4';
+}
+
 const ParamsRecordSchema = z.record(z.string(), z.unknown());
 
 export const GrowthExperimentRuleSchema = z
@@ -144,6 +153,28 @@ export type BotSilenceRecallExperimentParams = z.infer<
 >;
 
 // ============================================================================
+// stage3-2026-12-29-exit-card-relay：阶段 3 首卡退出轻换卡接力实验
+// ============================================================================
+export const EXP_STAGE3_EXIT_CARD_RELAY_20261229_KEY = 'stage3-2026-12-29-exit-card-relay';
+
+export const DEFAULT_EXIT_CARD_RELAY_CHARACTER_IDS = [
+  '3adb9ee5-8380-4b19-ad2e-f73ae23df60a',
+  '73deb475-142f-415e-8fe7-0c53b64a51b9',
+  'e324e65f-9f56-4e55-a17d-bc57566d9879',
+  '3881336f-d409-4aba-bf41-e98be0d1e752',
+] as const;
+
+export const ExitCardRelayExperimentParamsSchema = z.object({
+  enabled: z.boolean().optional(),
+  min_turns: z.number().int().min(1).max(25).optional(),
+  max_turns: z.number().int().min(3).max(40).optional(),
+  display_count: z.number().int().min(1).max(4).optional(),
+  character_ids: z.array(z.string().uuid()).min(1).max(12).optional(),
+});
+
+export type ExitCardRelayExperimentParams = z.infer<typeof ExitCardRelayExperimentParamsSchema>;
+
+// ============================================================================
 // 持久 A/B 赛道（零代码切轮次）：新用户首屏角色卡组合赛马（Champion vs Challenger）
 // ============================================================================
 export const NEW_USER_HEAD_CARDS_TRACK = 'new_user_head_cards' as const;
@@ -258,6 +289,25 @@ export const INITIAL_GROWTH_EXPERIMENTS_CONFIG: GrowthExperimentsConfig = {
           '62662313-6475-47f5-b30f-229a9995d772',
           '774e928c-ac8d-42d0-9fc2-d1bba6bae301',
         ],
+      },
+    },
+  },
+  [EXP_STAGE3_EXIT_CARD_RELAY_20261229_KEY]: {
+    enabled: false,
+    eligible_since: null,
+    split_bps: 5000,
+    salt: 'v1',
+    overrides: {},
+    params: {
+      control: {
+        enabled: false,
+      },
+      treatment: {
+        enabled: true,
+        min_turns: 3,
+        max_turns: 25,
+        display_count: 3,
+        character_ids: [...DEFAULT_EXIT_CARD_RELAY_CHARACTER_IDS],
       },
     },
   },

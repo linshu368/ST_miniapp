@@ -80,6 +80,7 @@ import prosePresetRoutes from './routes/prose-presets.js';
 import statusBarRoutes from './routes/status-bar.js';
 import creatorStatusBarRoutes from './routes/creator-status-bar.js';
 import growthRoutes from './routes/growth.js';
+import exitCardRelayRoutes from './routes/exit-card-relay.js';
 import growthPromptRoutes from './routes/growth-prompts.js';
 import bioLinkRoutes from './routes/bio-link.js';
 import imagePlazaRoutes from './routes/image-plaza.js';
@@ -285,6 +286,7 @@ const APPLICATION_ROUTES: readonly ((app: FastifyInstance) => Promise<void>)[] =
   chatImageRoutes,
   botRoutes,
   growthRoutes,
+  exitCardRelayRoutes,
   growthPromptRoutes,
   inviteRoutes,
   bioLinkRoutes,
