@@ -21,6 +21,7 @@ const STAGE_TEXT: Record<ImportStage, string> = {
   images: '正在保存图片…',
 };
 const NOTE_TEXT: Record<AdvancedImportNote['kind'], string> = {
+  images: '封面和背景图',
   cg: 'CG',
   bgm: '背景音乐',
   shortcuts: '快捷指令',

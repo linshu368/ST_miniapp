@@ -2,7 +2,7 @@
 -- 设计：.trellis/tasks/12-28-advanced-card/design.md §2.5。
 --
 -- 做什么：
---   1. 新表 experience.advanced_chat_settings：一段高级卡对话最多一行，记忆轮数、本对话的设定、本对话的模型参数。
+--   1. 新表 experience.advanced_chat_settings：一段高级卡对话最多一行，本对话的设定、本对话的模型参数。
 --   2. 新表 app_core.user_advanced_chat_preferences：每个玩家最多一行，对所有高级卡对话生效的模型参数。
 --   没有行、或某一项为 NULL / 空串，就用卡里的设定。各自只有一个写入函数。
 --   3. 开分支时把设置一起带过去（与春水一致）。
@@ -21,7 +21,6 @@ SET LOCAL statement_timeout = '30s';
 
 CREATE TABLE experience.advanced_chat_settings (
   session_id uuid NOT NULL,
-  history_rounds integer,
   system_prompt text NOT NULL DEFAULT '',
   pre_prompt text NOT NULL DEFAULT '',
   post_prompt text NOT NULL DEFAULT '',
@@ -33,7 +32,6 @@ CREATE TABLE experience.advanced_chat_settings (
   CONSTRAINT advanced_chat_settings_pkey PRIMARY KEY (session_id),
   CONSTRAINT advanced_chat_settings_session_fkey FOREIGN KEY (session_id)
     REFERENCES experience.chat_sessions(id) ON DELETE CASCADE,
-  CONSTRAINT advanced_chat_settings_rounds_check CHECK (history_rounds BETWEEN 0 AND 50),
   CONSTRAINT advanced_chat_settings_prompts_check CHECK (
     char_length(system_prompt) <= 20000 AND char_length(pre_prompt) <= 20000 AND char_length(post_prompt) <= 20000),
   CONSTRAINT advanced_chat_settings_sampling_check CHECK (
@@ -42,8 +40,6 @@ CREATE TABLE experience.advanced_chat_settings (
 );
 COMMENT ON TABLE experience.advanced_chat_settings IS
   '高级卡对话里玩家给这段对话做的设置，最多一行；没有行就全用卡里的。只由 experience.save_advanced_chat_settings 写，开分支时一起复制。';
-COMMENT ON COLUMN experience.advanced_chat_settings.history_rounds IS
-  '基础记忆轮数：每轮带几轮原话给模型（0–50）。NULL = 用卡里的默认值。';
 COMMENT ON COLUMN experience.advanced_chat_settings.system_prompt IS
   '本对话的系统提示词，接在卡的输出格式后面。空串 = 没有。pre_prompt、post_prompt 分别接在卡的前置词、后置词后面。';
 COMMENT ON COLUMN experience.advanced_chat_settings.temperature IS
@@ -81,8 +77,8 @@ AS $fn$
 DECLARE
   v_row experience.advanced_chat_settings;
 BEGIN
-  IF jsonb_typeof(p_patch) IS DISTINCT FROM 'object' OR p_patch - ARRAY['history_rounds','system_prompt','pre_prompt',
-      'post_prompt','temperature','top_p','frequency_penalty','presence_penalty'] <> '{}'::jsonb THEN
+  IF jsonb_typeof(p_patch) IS DISTINCT FROM 'object' OR p_patch - ARRAY['system_prompt','pre_prompt','post_prompt',
+      'temperature','top_p','frequency_penalty','presence_penalty'] <> '{}'::jsonb THEN
     RAISE EXCEPTION 'invalid advanced chat settings' USING ERRCODE = '22023';
   END IF;
   -- 锁会话行：同一段对话的两次保存排队，后一次在前一次的结果上改
@@ -98,8 +94,7 @@ BEGIN
   -- 补丁里没带的项保持原样；带了 null 就是恢复默认，文字恢复成空串
   v_row := jsonb_populate_record(v_row, p_patch);
   UPDATE experience.advanced_chat_settings
-     SET history_rounds = v_row.history_rounds,
-         system_prompt = coalesce(v_row.system_prompt, ''), pre_prompt = coalesce(v_row.pre_prompt, ''),
+     SET system_prompt = coalesce(v_row.system_prompt, ''), pre_prompt = coalesce(v_row.pre_prompt, ''),
          post_prompt = coalesce(v_row.post_prompt, ''),
          temperature = v_row.temperature, top_p = v_row.top_p,
          frequency_penalty = v_row.frequency_penalty, presence_penalty = v_row.presence_penalty, updated_at = now()

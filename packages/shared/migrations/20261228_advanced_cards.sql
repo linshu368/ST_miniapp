@@ -60,7 +60,7 @@ CREATE TABLE app_core.advanced_card_drafts (
     jsonb_typeof(content_detail) = 'object'
     AND coalesce(jsonb_typeof(content_detail->'prompt') = 'object', false)
     AND coalesce(jsonb_typeof(content_detail->'display') = 'object', false)),
-  CONSTRAINT advanced_card_drafts_source_check CHECK (import_source IN ('chunshui', 'fengyue', 'tavern', 'blank'))
+  CONSTRAINT advanced_card_drafts_source_check CHECK (import_source IN ('chunshui', 'fengyue', 'other', 'tavern', 'blank'))
 );
 COMMENT ON TABLE app_core.advanced_card_drafts IS
   '高级创作的当前草稿，一张卡一行；修订号、归属、可见性在 character_creations。只由 app_core.mutate_advanced_card 写。';

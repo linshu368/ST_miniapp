@@ -26,14 +26,27 @@ import { resolveCreatorCoverUrl } from '../creator/covers.js';
 const TIMEOUT_MS = 5_000;
 const PromptSnapshotSchema = AdvancedCardContentSchema.shape.prompt.extend({ title: z.string() });
 
-/** 有界缓存：满了先丢最早放进去的。 */
-class RecentMap<V> extends Map<string, V> {
-  constructor(private readonly limit: number) {
-    super();
+/** 有界缓存：总大小满了先丢最早放进去的。 */
+class RecentMap<V> {
+  private readonly items = new Map<string, { value: V; size: number }>();
+  private total = 0;
+  constructor(private readonly limit: number) {}
+  get(key: string): V | undefined {
+    return this.items.get(key)?.value;
   }
-  override set(key: string, value: V): this {
-    if (!this.has(key) && this.size >= this.limit) this.delete(this.keys().next().value!);
-    return super.set(key, value);
+  set(key: string, value: V, size = 1): void {
+    this.delete(key);
+    if (size > this.limit) return;
+    for (const oldest of this.items.keys()) {
+      if (this.total + size <= this.limit) break;
+      this.delete(oldest);
+    }
+    this.items.set(key, { value, size });
+    this.total += size;
+  }
+  private delete(key: string): void {
+    this.total -= this.items.get(key)?.size ?? 0;
+    this.items.delete(key);
   }
 }
 
@@ -54,14 +67,15 @@ export async function readCardFormat(characterId: string): Promise<CardFormat> {
   return format;
 }
 
-/** 版本不可变，一次对话里反复用同一份，按版本编号缓存；特别大的卡不缓存。 */
-const prompts = new RecentMap<AdvancedPromptSnapshot>(100);
-const MAX_CACHED_CHARS = 300_000;
+/**
+ * 版本不可变，一次对话里反复用同一份，按版本编号缓存。最大的真卡一份约 120 万字，
+ * 每轮重读重解析要多花一两百毫秒，所以按总字数设上限，不按张数。
+ */
+const prompts = new RecentMap<AdvancedPromptSnapshot>(20_000_000);
 
 const settingsOf = (row: unknown): AdvancedChatSettings =>
   row === null || row === undefined
     ? {
-        history_rounds: null,
         system_prompt: '',
         pre_prompt: '',
         post_prompt: '',
@@ -127,7 +141,7 @@ export async function readAdvancedTurnContent(input: {
   let prompt = row.version_id === cachedVersionId ? known : undefined;
   if (!prompt) {
     prompt = PromptSnapshotSchema.parse(row.prompt);
-    if ((row.prompt_chars ?? Infinity) <= MAX_CACHED_CHARS) prompts.set(row.version_id, prompt);
+    prompts.set(row.version_id, prompt, row.prompt_chars ?? Infinity);
   }
   return {
     prompt,
@@ -163,7 +177,6 @@ interface ViewRow extends SettingsRow {
   started: boolean;
   display: unknown;
   text_rules: unknown;
-  card_rounds: number;
   card_params: unknown;
 }
 
@@ -176,7 +189,6 @@ export async function readAdvancedChatView(
         coalesce(v.display_snapshot, (d.content_detail->'display')
           || jsonb_build_object('title', coalesce(d.content_detail->'info'->>'title', ''))) as display,
         coalesce(v.prompt_snapshot, d.content_detail->'prompt')->'text_rules' as text_rules,
-        (coalesce(v.prompt_snapshot, d.content_detail->'prompt')->>'history_rounds')::int as card_rounds,
         coalesce(v.prompt_snapshot, d.content_detail->'prompt')->'model_params' as card_params,
         ${SETTINGS_COLUMNS}
       ${SESSION_CONTENT(sessionId, userId)}`,
@@ -191,12 +203,11 @@ export async function readAdvancedChatView(
     title: display.title,
     guide_html: row.started ? '' : display.guide_html,
     openings: display.openings,
-    suggested_questions: display.suggested_questions,
     shortcut_commands: display.shortcut_commands,
     custom_css: display.custom_css,
+    recommended_model: display.recommended_model,
     background_url: await backgroundUrl(display.background_mobile || display.background_desktop),
     display_rules: rules.filter(({ enabled, layer }) => enabled && layer !== 'prompt'),
-    history_rounds: settings.history_rounds ?? row.card_rounds,
     settings,
     player_params: paramsOf(row.player_params),
     card_params: paramsOf(row.card_params),

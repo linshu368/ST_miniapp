@@ -141,7 +141,7 @@ export function resolveFirstTokenPolicy(
   };
 }
 
-/** 高级卡只用作者写的内容和最近几轮，不读平台规则、玩家设定与会话记忆。 */
+/** 高级卡只用作者写的内容、历史和会话记忆，不读平台规则与玩家设定。 */
 function loadPromptByFormat(
   { cardFormat, observations, observationInput, control }: TurnScope,
   context: Omit<Parameters<typeof loadTurnPrompt>[0], 'registerObservation' | 'signal'>
@@ -170,7 +170,7 @@ export async function runConversationTurn(
   const preparation =
     input.preparationTiming ?? createConversationPreparationTiming(requestStartedAt);
   preparation.enter('settings');
-  // 其余字段（昵称、记忆配置与读取、用户角色设定）只给简洁卡组 prompt 用，原样交给 loadTurnPrompt。
+  // 其余字段（昵称、记忆配置与读取、用户角色设定）只在组 prompt 时用，原样传下去。
   const {
     chargeId,
     model,

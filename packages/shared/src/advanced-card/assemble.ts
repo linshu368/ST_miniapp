@@ -28,6 +28,8 @@ export interface AdvancedAssembleInput {
   chat?: Pick<AdvancedChatSettings, 'system_prompt' | 'pre_prompt' | 'post_prompt'>;
   /** 带几轮原话给模型 */
   historyRounds: number;
+  /** 更早剧情的摘要；放在提示词之后、世界书之前（春水自动摘要的位置，实测） */
+  storyMemory?: string;
   now: Date;
   regex: AdvancedRegexRunner;
   random?: () => number;
@@ -47,7 +49,7 @@ export interface AdvancedAssembled {
 
 /**
  * 春水每一轮发给模型的内容（报告第 1 节，两个模型实测一致）：
- *   系统段：破甲词 → 人设与规则 → 输出格式 → 系统位世界书
+ *   系统段：破甲词 → 人设与规则 → 输出格式 → 更早剧情的摘要 → 系统位世界书
  *   历史：最近几轮原话，不带当时的前后置词
  *   本轮：前置词 → 前置位世界书 → 玩家输入 → 后置词 → 后置位世界书，合成一整条
  * 续写：在后面再接上已写的回复和一条不带前后置词的续写要求。
@@ -99,6 +101,7 @@ export function assembleAdvancedPrompt(input: AdvancedAssembleInput): AdvancedAs
     joinParts([
       ...system,
       expand(input.chat?.system_prompt ?? ''),
+      input.storyMemory ?? '',
       ...at(ADVANCED_INSERT_POSITION.system),
     ]),
     'system'

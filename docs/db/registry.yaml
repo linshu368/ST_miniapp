@@ -523,7 +523,6 @@ tables:
     keep:
       [
         session_id,
-        history_rounds,
         system_prompt,
         pre_prompt,
         post_prompt,

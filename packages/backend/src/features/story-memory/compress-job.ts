@@ -9,6 +9,8 @@ import type {
   StoryMemoryRepository,
 } from '../../infrastructure/repositories/StoryMemoryRepository.js';
 import { StoryMemoryCompressError } from '../generation/tasks/story-memory-compress.js';
+import { readAdvancedTurnContent, readCardFormat } from '../advanced-chat/repository.js';
+import { advancedStoryTurns } from '../advanced-chat/story-text.js';
 import { characters, userSettings } from '../conversations/turn-repositories.js';
 import { countChars, renderTurnsForCompression, type StoryTurn, turnBodyChars } from './text.js';
 import { compressChunk, StoryMemoryJobError } from './compress-chunk.js';
@@ -53,8 +55,11 @@ export function chunkTurns(turns: StoryTurn[], chunkChars: number): StoryTurn[][
   return chunks;
 }
 
+/** 高级卡不读玩家设定，整理时统一这样称呼 */
+const ADVANCED_USER_NAME = '玩家';
+
 /**
- * 只取名字。角色卡 system prompt 与开场白始终在聊天 prompt 最前面、从不被截断，
+ * 只取名字，和把一轮原文变成整理材料的做法。角色卡 system prompt 与开场白始终在聊天 prompt 最前面、从不被截断，
  * 不需要压缩，也不送进压缩输入。
  */
 export async function loadStoryContext(job: {
@@ -62,11 +67,19 @@ export async function loadStoryContext(job: {
   userId: string;
   characterId: string;
 }) {
-  const [card, displayName] = await Promise.all([
+  const [card, displayName, format] = await Promise.all([
     characters().requireCard(job.characterId, job.userId, job.sessionId),
     userSettings().getStoryName(job.userId),
+    readCardFormat(job.characterId),
   ]);
-  return { userName: displayName, charName: card.name };
+  if (format !== 'advanced')
+    return { userName: displayName, charName: card.name, toMaterial: (turn: StoryTurn) => turn };
+  const { prompt } = await readAdvancedTurnContent(job);
+  return {
+    userName: ADVANCED_USER_NAME,
+    charName: card.name,
+    toMaterial: advancedStoryTurns(prompt.text_rules),
+  };
 }
 
 export async function runStoryMemoryJob(
@@ -85,7 +98,7 @@ export async function runStoryMemoryJob(
   };
   if (rangeEnd < rangeStart) return result;
 
-  const [turns, recent, story] = await Promise.all([
+  const [rawTurns, recent, story] = await Promise.all([
     ctx.repository.readTurns({
       sessionId: job.sessionId,
       fromTurn: rangeStart,
@@ -99,12 +112,14 @@ export async function runStoryMemoryJob(
     }),
     loadStoryContext(job),
   ]);
-  if (turns.length === 0) throw new StoryMemoryJobError('empty_range');
+  if (rawTurns.length === 0) throw new StoryMemoryJobError('empty_range');
+  const turns = rawTurns.map(story.toMaterial);
   // A short read covered the whole range, including turns with no stored row.
   const coverTarget = turns.length < MAX_TURNS_PER_RUN ? rangeEnd : turns.at(-1)!.turnIndex;
 
   const sections = extractStoryMemorySections(ctx.prompt.template);
-  const recentText = renderTurnsForCompression(recent, story.userName) || '（无）';
+  const recentText =
+    renderTurnsForCompression(recent.map(story.toMaterial), story.userName) || '（无）';
   let memory = job.memoryContent;
   let covered = job.coveredEndTurn;
   const chunks = chunkTurns(turns, ctx.config.chunk_chars);

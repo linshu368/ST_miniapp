@@ -96,13 +96,13 @@ SELECT t.ok((SELECT cv.runtime->>'system_prompt' = '提' AND NOT EXISTS (SELECT 
 -- 对话设置：没有行＝默认；只能改自己的高级卡对话
 SET ROLE service_role;
 \set s1 'd0000000-0000-4000-8000-000000000001'
-SELECT experience.save_advanced_chat_settings(:o, :'s1', '{"history_rounds":7,"system_prompt":"本对话"}');
-SELECT experience.save_advanced_chat_settings(:o, :'s1', '{"history_rounds":12,"temperature":1.05}');
-SELECT t.ok((SELECT count(*) = 1 AND max(history_rounds) = 12 AND max(system_prompt) = '本对话' AND max(temperature) = 1.05 FROM experience.advanced_chat_settings), '一段对话一行，没带的项不动');
-SELECT t.ok((SELECT experience.save_advanced_chat_settings(:o, :'s1', '{"history_rounds":null,"system_prompt":null}') = '{"history_rounds":null,"system_prompt":"","pre_prompt":"","post_prompt":"","temperature":1.05,"top_p":null,"frequency_penalty":null,"presence_penalty":null}'), 'null 恢复默认，返回保存后的全部设置');
-SELECT t.fails(format('SELECT experience.save_advanced_chat_settings(%L,%L,''{"history_rounds":3}'')', :p, :'s1'), 'P0002', '不能改别人的对话设置');
-SELECT t.fails(format('SELECT experience.save_advanced_chat_settings(%L,''d0000000-0000-4000-8000-000000000004'',''{"history_rounds":3}'')', :o), 'P0002', '简洁卡没有这项设置');
-SELECT t.fails(format('SELECT experience.save_advanced_chat_settings(%L,%L,''{"history_rounds":51}'')', :o, :'s1'), '23514', '轮数超范围被拒');
+SELECT experience.save_advanced_chat_settings(:o, :'s1', '{"top_p":0.5,"system_prompt":"本对话"}');
+SELECT experience.save_advanced_chat_settings(:o, :'s1', '{"top_p":0.6,"temperature":1.05}');
+SELECT t.ok((SELECT count(*) = 1 AND max(top_p) = 0.6 AND max(system_prompt) = '本对话' AND max(temperature) = 1.05 FROM experience.advanced_chat_settings), '一段对话一行，没带的项不动');
+SELECT t.ok((SELECT experience.save_advanced_chat_settings(:o, :'s1', '{"top_p":null,"system_prompt":null}') = '{"system_prompt":"","pre_prompt":"","post_prompt":"","temperature":1.05,"top_p":null,"frequency_penalty":null,"presence_penalty":null}'), 'null 恢复默认，返回保存后的全部设置');
+SELECT t.fails(format('SELECT experience.save_advanced_chat_settings(%L,%L,''{"top_p":0.3}'')', :p, :'s1'), 'P0002', '不能改别人的对话设置');
+SELECT t.fails(format('SELECT experience.save_advanced_chat_settings(%L,''d0000000-0000-4000-8000-000000000004'',''{"top_p":0.3}'')', :o), 'P0002', '简洁卡没有这项设置');
+SELECT t.fails(format('SELECT experience.save_advanced_chat_settings(%L,%L,''{"top_p":1.5}'')', :o, :'s1'), '23514', '模型参数超范围被拒');
 SELECT t.fails(format('SELECT experience.save_advanced_chat_settings(%L,%L,''{"session_id":null}'')', :o, :'s1'), '22023', '不认识的项被拒');
 SELECT t.fails('INSERT INTO experience.advanced_chat_settings(session_id) VALUES (''d0000000-0000-4000-8000-000000000002'')', '42501', '应用角色不能直接写设置');
 SELECT app_core.save_user_advanced_chat_preferences(:o, '{"top_p":0.8}');

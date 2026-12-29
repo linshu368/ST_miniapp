@@ -26,10 +26,9 @@ const ALIASES = {
   suggestedQuestions: ['suggest_q', 'sq', 'suggested_questions'],
   cg: ['cgb', 'image_bk', 'cg_bk'],
   bgm: ['msc', 'music', 'bgm'],
-  messageCount: ['default_sent_message_count', 'default_msg_count'],
   language: ['lang', 'locale'],
 } as const;
-/** 平台自己的设置，不是作者内容，不提示。摘要设置第 4 步从原文件里取。 */
+/** 平台自己的设置，不是作者内容，不提示。带几条历史、怎么摘要由我们的会话记忆统一处理。 */
 const PLATFORM_FIELDS = [
   'sug_q_aa',
   'suggested_questions_after_answer',
@@ -40,6 +39,8 @@ const PLATFORM_FIELDS = [
   'cvr_tiny',
   'ai_s_config',
   'ai_summary_config',
+  'default_sent_message_count',
+  'default_msg_count',
 ];
 const KNOWN = new Set<string>([...Object.values(ALIASES).flat(), ...PLATFORM_FIELDS]);
 
@@ -61,7 +62,6 @@ export function convertFengyue(raw: Json): ConvertedCard {
   const text = (names: readonly string[]) => textOf(pick(raw, names));
   const count = (names: readonly string[]) => listOf(pick(raw, names)).length;
   const content = emptyAdvancedCardContent();
-  const messages = pick(raw, ALIASES.messageCount);
   const opening = text(ALIASES.opening);
   content.info = {
     ...content.info,
@@ -77,11 +77,6 @@ export function convertFengyue(raw: Json): ConvertedCard {
     system_prompt: text(ALIASES.persona),
     pre_prompt: text(ALIASES.pre),
     post_prompt: text(ALIASES.post),
-    // 风月按消息条数算，春水按轮算：一问一答是一轮
-    history_rounds:
-      typeof messages === 'number'
-        ? intIn(Math.ceil(messages / 2), 0, 50, content.prompt.history_rounds)
-        : content.prompt.history_rounds,
   };
   content.display = {
     ...content.display,

@@ -1,4 +1,10 @@
-import { ADVANCED_CARD_LIMITS, exportAdvancedCard } from '@miniapp/shared';
+import {
+  ADVANCED_CARD_LIMITS,
+  directRegexRunner,
+  exportAdvancedCard,
+  matchAdvancedWorldBook,
+  type AdvancedWorldBookEntry,
+} from '@miniapp/shared';
 import { describe, expect, it } from 'vitest';
 import { convertCard, storableJson } from './convert/index.js';
 import { splitRegex } from './convert/tavern.js';
@@ -125,6 +131,115 @@ describe('春水', () => {
   });
 });
 
+describe('另一家平台的导出文件', () => {
+  const item = (over: Record<string, unknown>) => ({
+    enabled: true,
+    triggerWords: ['灯塔'],
+    triggerWordsType: 'OR',
+    blackListWords: [],
+    blackListWordsType: 'OR',
+    folder: '',
+    priority: 0,
+    probability: 100,
+    scanDepth: 4,
+    triggerRange: ['user', 'assistant'],
+    impactRange: ['system'],
+    contentMethod: 'single',
+    content: '正文',
+    ...over,
+  });
+  const other = (lorebook: unknown[] = [], over: Record<string, unknown> = {}) => ({
+    id: '0d1a7f7e-0000-4000-8000-000000000001',
+    title: '雾港',
+    description: '简介',
+    cover: 'abc.webp',
+    background: 'https://img.example/b.png',
+    introPage: '<!DOCTYPE html><p>引导</p>',
+    injectStyles: '.a{color:red}',
+    language: 'zh',
+    containsNSFW: false,
+    totalConversations: 9,
+    cardsTags: [{ tag: { name: '海边', cardsCount: 3 } }],
+    prompt: { systemPrompt: '设定', headPrompt: '前', rearPrompt: '后', lorebook },
+    ...over,
+  });
+  const entries = (...items: Record<string, unknown>[]) =>
+    convertCard(other(items.map(item))).content.prompt.world_book;
+
+  it('各项对应到春水的栏目；只有平台内部编号的图片取不到，要告诉作者', () => {
+    const { source, content, notes } = convertCard(other());
+    expect(source).toBe('other');
+    expect(content.info).toMatchObject({
+      title: '雾港',
+      summary: '简介',
+      tags: ['海边'],
+      language: 'zh-CN',
+      content_rating: 1,
+    });
+    expect(content.prompt).toMatchObject({
+      system_prompt: '设定',
+      pre_prompt: '前',
+      post_prompt: '后',
+    });
+    expect(content.display).toMatchObject({
+      guide_html: '<!DOCTYPE html><p>引导</p>',
+      custom_css: '.a{color:red}',
+      cover: '',
+      background_desktop: 'https://img.example/b.png',
+    });
+    expect(notes).toEqual([{ kind: 'images', count: 1 }]);
+  });
+
+  it('世界书的换算和春水导入后再导出的一致', () => {
+    const [plain, all, system, user, before, off] = entries(
+      { folder: '地点', scanDepth: 0, priority: 9 },
+      { triggerWords: ['甲', '乙'], triggerWordsType: 'AND' },
+      { triggerRange: ['system'] },
+      { triggerRange: ['user'] },
+      { impactRange: ['system', 'user'] },
+      { enabled: false }
+    );
+    expect(plain).toMatchObject({
+      name: '地点',
+      keys: ['灯塔'],
+      logic: 2,
+      triggerAreas: [3, 4],
+      insertionPositions: [1],
+      scanDepth: 5,
+      priority: 9,
+      insertionOrder: 0,
+    });
+    expect(all).toMatchObject({ keys: ['甲', '乙'], logic: 1 });
+    expect([system!.triggerAreas, user!.triggerAreas]).toEqual([[2], [3]]);
+    expect(before!.insertionPositions).toEqual([1, 2]);
+    expect(off!.enabled).toBe(false);
+  });
+
+  it('正则不被逗号切断，每轮都带的转成常驻，排除词照样生效', () => {
+    const [comma, always, bare, exclude, regexExclude] = entries(
+      { triggerWords: ['(?:灯.{0,5}塔|雨伞)'] },
+      { triggerWords: ['(?s).*'] },
+      { triggerWords: ['灯.{0,5}塔'] },
+      { triggerWords: ['灯塔'], blackListWords: ['夜', '雨'] },
+      { triggerWords: ['(?:灯|塔)'], blackListWords: ['(?:夜|雨)'], blackListWordsType: 'AND' }
+    );
+    const hit = (value: AdvancedWorldBookEntry | undefined, content: string) =>
+      matchAdvancedWorldBook([value!], {
+        messages: [{ role: 'user', content }],
+        systemText: '',
+        beforeText: '',
+        regex: directRegexRunner,
+        random: () => 0,
+      }).length > 0;
+    expect(comma!.keys).toEqual(['(?:灯.{0,5}塔|雨伞)']);
+    expect([hit(comma, '灯火塔'), hit(comma, '伞')]).toEqual([true, false]);
+    expect(always!.constant).toBe(true);
+    expect([hit(bare, '灯火塔'), hit(bare, '灯')]).toEqual([true, false]);
+    expect([hit(exclude, '灯塔'), hit(exclude, '灯塔夜')]).toEqual([true, false]);
+    expect([hit(regexExclude, '灯'), hit(regexExclude, '灯雨')]).toEqual([true, false]);
+  });
+});
+
 describe('导出再导入', () => {
   it('每一项都逐字相同，包括常驻、副关键词、多个触发区域和不认识的键', () => {
     const { content } = convertCard(
@@ -169,7 +284,7 @@ describe('导出再导入', () => {
           { id: ruleId(4), layer: 'display', pattern: 'd', dialect: 'js', flags: 'gi' },
           { id: ruleId(5), layer: 'display', pattern: 'e', dialect: 'js' },
         ],
-        historyRounds: 9,
+        recommendedModel: 'model-x',
         assets: {
           customCss: '.a{}',
           cover: { desktop: 'https://img.example/c.png' },
@@ -197,10 +312,8 @@ describe('风月', () => {
     expect(content.display.openings).toEqual([{ user: '开始', ai: '' }]);
   });
 
-  it('携带消息数按一问一答换算成轮数', () => {
-    const rounds = (count: number) =>
-      convertCard(fengyue({ default_msg_count: count })).content.prompt.history_rounds;
-    expect([rounds(6), rounds(5), rounds(0), rounds(999)]).toEqual([3, 3, 0, 50]);
+  it('带几条历史由我们的会话记忆决定，原来的设置不带也不提示', () => {
+    expect(convertCard(fengyue({ default_msg_count: 6 })).notes).toEqual([]);
   });
 
   it('还没确认写法的内容只报条数，不猜着转', () => {

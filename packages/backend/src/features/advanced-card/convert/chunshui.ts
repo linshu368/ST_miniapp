@@ -50,7 +50,7 @@ const KNOWN = new Set([
   'embeddedWorldBookCategories',
   'textRules',
   // 只有我们自己导出的文件才有
-  'historyRounds',
+  'recommendedModel',
   'modelParams',
 ]);
 
@@ -158,10 +158,6 @@ export function convertChunshui(raw: Json): ConvertedCard {
     output_format: textOf(card.outputFormat),
     pre_prompt: textOf(card.prePrompt),
     post_prompt: textOf(card.postPrompt),
-    history_rounds:
-      'historyRounds' in card
-        ? intIn(card.historyRounds, 0, 50, content.prompt.history_rounds)
-        : content.prompt.history_rounds,
     model_params: modelParams(card.modelParams),
     world_book: listOf(card.embeddedWorldBook).filter(isObject).map(chunshuiEntry),
     world_book_groups: listOf(card.embeddedWorldBookCategories).filter(isObject).map(chunshuiGroup),
@@ -175,6 +171,7 @@ export function convertChunshui(raw: Json): ConvertedCard {
     background_desktop: textOf(background.desktop),
     background_mobile: textOf(background.mobile),
     openings: textsOf(card.openings).map(chunshuiOpening),
+    recommended_model: textOf(card.recommendedModel),
     suggested_questions: textsOf(card.suggestedQuestions),
     shortcut_commands: listOf(card.shortcutCommands).filter(isObject).map(chunshuiShortcut),
   };

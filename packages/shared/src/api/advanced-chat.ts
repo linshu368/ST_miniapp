@@ -9,9 +9,8 @@ import {
 } from './advanced-cards';
 
 const ChatPrompt = z.string().max(20_000);
-/** 玩家给这段对话做的设置；history_rounds 与四项模型参数的 null = 没调过，用全局或卡里的。 */
+/** 玩家给这段对话做的设置；四项模型参数的 null = 没调过，用全局或卡里的。 */
 export const AdvancedChatSettingsSchema = AdvancedModelParamsSchema.extend({
-  history_rounds: z.number().int().min(0).max(50).nullable(),
   /** 接在卡的输出格式后面 */
   system_prompt: ChatPrompt,
   /** 接在卡的前置词、后置词后面 */
@@ -26,15 +25,14 @@ export interface AdvancedChatView {
   /** 引导页（完整网页）；对话已经开始就不再下发 */
   guide_html: string;
   openings: AdvancedOpening[];
-  suggested_questions: string[];
   shortcut_commands: AdvancedShortcut[];
   custom_css: string;
   /** 约 30～60 分钟后失效，不要存 */
   background_url: string | null;
   /** 启用的规则，去掉只改发给模型的；改写存储和映射隐藏也会影响显示 */
   display_rules: AdvancedTextRule[];
-  /** 当前生效的基础记忆轮数 */
-  history_rounds: number;
+  /** 作者推荐的模型；没推荐是空串。只提示，不替玩家切换 */
+  recommended_model: string;
   settings: AdvancedChatSettings;
   /** 玩家对所有高级卡对话生效的模型参数 */
   player_params: AdvancedModelParams;

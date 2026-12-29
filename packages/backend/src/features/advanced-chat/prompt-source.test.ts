@@ -26,6 +26,8 @@ const mocks = vi.hoisted(() => ({
   status: vi.fn(),
   memory: vi.fn(),
   snapshots: vi.fn(),
+  storyMemory: vi.fn(),
+  advanceWindow: vi.fn(),
 }));
 vi.mock('./repository.js', () => ({
   readCardFormat: mocks.format,
@@ -86,14 +88,14 @@ vi.mock('../engine/index.js', () => ({
 vi.mock('../story-memory/config.js', () => ({
   fetchStoryMemoryConfig: async () => DEFAULT_STORY_MEMORY_CONFIG,
 }));
+vi.mock('../../infrastructure/repositories/StoryMemoryRepository.js', () => ({
+  StoryMemoryRepository: class {
+    advanceWindow = mocks.advanceWindow;
+  },
+}));
 vi.mock('../story-memory/turn.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../story-memory/turn.js')>()),
-  readStoryMemoryForTurn: async () => ({
-    content: '会话记忆',
-    coveredEndTurn: 0,
-    outcome: 'hit',
-    readMs: 0,
-  }),
+  readStoryMemoryForTurn: mocks.storyMemory,
 }));
 
 import { runConversationTurn, type ConversationTurnMode } from '../conversations/generate.js';
@@ -109,7 +111,6 @@ function content(
   return {
     prompt: snapshot(over),
     settings: {
-      history_rounds: 2,
       system_prompt: '',
       pre_prompt: '',
       post_prompt: '',
@@ -119,6 +120,19 @@ function content(
     playerParams: emptyAdvancedModelParams(),
   };
 }
+const memory = (text: string | null, coveredEndTurn: number | null) => ({
+  content: text,
+  coveredEndTurn,
+  outcome: text ? 'hit' : 'none',
+  readMs: 0,
+});
+const pastTurns = (from: number, to: number, reply = (index: number) => `答${index}`) =>
+  Array.from({ length: to - from + 1 }, (_, offset) => ({
+    turnIndex: from + offset,
+    userInput: `问${from + offset}`,
+    assistantReply: reply(from + offset),
+    status: 'success',
+  }));
 async function turn(
   format: CardFormat,
   mode: ConversationTurnMode = { kind: 'send', content: '本轮' }
@@ -176,10 +190,12 @@ beforeEach(() => {
     sampling: {},
   });
   mocks.snapshots.mockResolvedValue({ found: [], missing: [] });
+  mocks.storyMemory.mockResolvedValue(memory(null, null));
+  mocks.advanceWindow.mockResolvedValue(true);
 });
 
 describe('高级卡的一轮对话', () => {
-  it('只发作者写的内容和最近几轮，不带平台规则、记忆和玩家人设', async () => {
+  it('只发作者写的内容和历史，不带平台规则和玩家人设', async () => {
     const { outcome, messages } = await turn('advanced');
     expect(outcome).toEqual({ kind: 'streamed', status: 'complete' });
     expect(messages).toEqual([
@@ -192,7 +208,56 @@ describe('高级卡的一轮对话', () => {
     ]);
     expect(mocks.buildPrompt).not.toHaveBeenCalled();
     expect(mocks.requireCard).not.toHaveBeenCalled();
-    expect(mocks.context).toHaveBeenCalledWith('session', 6, 4);
+    expect(mocks.context).toHaveBeenCalledWith('session', 6, 1);
+  });
+
+  it('更早的剧情用会话记忆，排在提示词之后、世界书之前；移出去的轮次只给世界书扫描', async () => {
+    const [entry] = [
+      {
+        name: '',
+        content: '灯塔设定',
+        enabled: true,
+        constant: false,
+        keys: ['问3'],
+        secondaryKeys: [],
+        logic: 2,
+        useRegex: false,
+        triggerExpression: '',
+        triggerAreas: [3],
+        scanDepth: 8,
+        probability: 100,
+        insertionOrder: 0,
+        insertionPositions: [1],
+      },
+    ];
+    mocks.content.mockResolvedValue(content({ world_book: [entry!] }, { system_prompt: '本系统' }));
+    mocks.storyMemory.mockResolvedValue(memory('前三轮的事', 3));
+    mocks.startTurn.mockResolvedValue({ ...(await mocks.startTurn()), contextWindowStartTurn: 4 });
+    mocks.context.mockResolvedValue({ turns: pastTurns(2, 5), openingMessage: null });
+    const { messages } = await turn('advanced');
+    const [system, ...rest] = messages as Array<{ content: string }>;
+    expect(system!.content).toMatch(/^设定\n本系统\n前情提要：[\s\S]*前三轮的事\n灯塔设定$/);
+    expect(rest.map(({ content: text }) => text)).toEqual(['问4', '答4', '问5', '答5', '本轮']);
+    expect(mocks.context).toHaveBeenCalledWith('session', 6, expect.any(Number));
+    expect(mocks.context.mock.calls[0]![2]).toBeLessThan(4);
+  });
+
+  it('字数按整条回复算，HTML 也算：超了先请求整理、窗口不动，整理好才移出；玩家还能改的 10 轮一直在', async () => {
+    const long = () => `<div>${'字'.repeat(4_500)}</div>`;
+    mocks.startTurn.mockResolvedValue({ ...(await mocks.startTurn()), turnIndex: 15 });
+    mocks.context.mockResolvedValue({ turns: pastTurns(1, 14, long), openingMessage: null });
+    const waiting = (await turn('advanced')).messages as unknown[];
+    expect(waiting).toHaveLength(1 + 14 * 2 + 1);
+    expect(mocks.advanceWindow).toHaveBeenLastCalledWith('session', 1, 1, 3);
+    mocks.execute.mockClear();
+    mocks.storyMemory.mockResolvedValue(memory('前三轮的事', 3));
+    const moved = (await turn('advanced')).messages as Array<{ content: string }>;
+    expect(moved).toHaveLength(1 + 11 * 2 + 1);
+    expect([moved[0]!.content, moved[1]!.content]).toEqual([
+      expect.stringContaining('前三轮的事'),
+      '问4',
+    ]);
+    expect(mocks.advanceWindow).toHaveBeenLastCalledWith('session', 1, 4, 3);
   });
 
   it('回复完不更新状态栏和记忆栏，简洁卡照常更新', async () => {
@@ -226,7 +291,7 @@ describe('高级卡的一轮对话', () => {
       ...(await mocks.startTurn()),
       userContent: `本轮${'1,'.repeat(300)}`,
     });
-    mocks.content.mockResolvedValue(content({ text_rules }, { history_rounds: 0 }));
+    mocks.content.mockResolvedValue(content({ text_rules }));
     const { outcome, messages } = await turn('advanced');
     expect(outcome).toEqual({ kind: 'streamed', status: 'complete' });
     expect((messages as Array<{ content: string }>).at(-1)!.content).toMatch(/^改过1,/);

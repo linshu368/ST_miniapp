@@ -7,6 +7,7 @@ import {
 import { convertChunshui, isChunshui } from './chunshui.js';
 import { convertFengyue, isFengyue } from './fengyue.js';
 import type { ConvertedCard } from './notes.js';
+import { convertOtherPlatform, isOtherPlatform } from './other.js';
 import type { Json } from './read.js';
 import { convertTavern, isTavern } from './tavern.js';
 
@@ -21,9 +22,11 @@ export function convertCard(raw: Json): ConvertedCard {
     ? convertChunshui(raw)
     : isFengyue(raw)
       ? convertFengyue(raw)
-      : isTavern(raw)
-        ? convertTavern(raw)
-        : null;
+      : isOtherPlatform(raw)
+        ? convertOtherPlatform(raw)
+        : isTavern(raw)
+          ? convertTavern(raw)
+          : null;
   if (!converted) throw importError(ADVANCED_IMPORT_UNRECOGNIZED, 'unrecognized card file');
   assertContentSize(converted.content);
   const checked = AdvancedCardContentSchema.safeParse(converted.content);

@@ -9,12 +9,11 @@ import type { CharacterPromptSettingsRow } from '../../infrastructure/repositori
 import type { RequestLogger } from '../../lib/logger.js';
 import { buildPrompt, type EngineCharacter } from '../engine/index.js';
 import { resolveCardReplyGuide } from '../engine/card-reply-guide.js';
-import { renderStoryMemoryBlock } from '../story-memory/text.js';
 import {
   applyStoryMemoryWindow,
   awaitStoryMemory,
+  storyMemoryBlock,
   type StoryMemoryRead,
-  type WindowedTurns,
 } from '../story-memory/turn.js';
 import type { StartedTurn } from './generate.js';
 import { buildEngineHistory, turnsToPromptMessages } from './history.js';
@@ -127,27 +126,4 @@ function logCardReplyGuide(
     },
     guide.state === 'on' ? '本轮带上作者回复要求' : '玩家关掉了作者回复要求'
   );
-}
-
-/** 渲染注入块，并记一条观测（读取耗时/结果、窗口动作），用于统计空窗率与额外等待。 */
-function storyMemoryBlock(
-  sessionId: string,
-  windowed: WindowedTurns,
-  memory: StoryMemoryRead,
-  input: { storyMemoryConfig: StoryMemoryConfig; log: RequestLogger }
-): string | undefined {
-  const injected = input.storyMemoryConfig.enabled && memory.content !== null;
-  input.log.biz.info(
-    {
-      event: 'story_memory.turn',
-      sessionId,
-      windowStart: windowed.startTurn,
-      windowAction: windowed.action,
-      injected,
-      readOutcome: memory.outcome,
-      readMs: memory.readMs,
-    },
-    injected ? '已注入会话记忆' : '未注入会话记忆'
-  );
-  return injected && memory.content ? renderStoryMemoryBlock(memory.content) : undefined;
 }

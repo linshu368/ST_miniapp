@@ -92,7 +92,8 @@ function promptAssembly(): void {
       userInput: input,
       chat,
       continues,
-      historyRounds: prompt.history_rounds,
+      // 春水默认带 3 轮；我们自己带多少由会话记忆决定，不在比对范围
+      historyRounds: 3,
       now: new Date(),
       regex: directRegexRunner,
       splitAdvancedReply,

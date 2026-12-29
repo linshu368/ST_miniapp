@@ -83,10 +83,10 @@ export function exportAdvancedCard(
     version: 2,
     ns: 'taberna',
     exportedAt: options.now.toISOString(),
-    // 这两项春水的文件里没有（模型参数它另存），只有导回我们这里才用得上；0 也要写出来
+    // 这两项春水的文件里没有（模型参数它另存），只有导回我们这里才用得上；参数为 0 也要写出来
     braindance: {
       ...card,
-      historyRounds: prompt.history_rounds,
+      ...omitEmpty({ recommendedModel: display.recommended_model }),
       modelParams: prompt.model_params,
       assets,
     },

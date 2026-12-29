@@ -3,6 +3,7 @@ import { extractStoryMemorySections } from '@miniapp/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const compress = vi.hoisted(() => vi.fn());
+const cardFormat = vi.hoisted(() => vi.fn(async () => 'simple'));
 vi.mock('../generation/tasks/story-memory-compress.js', () => ({
   compressStoryMemory: compress,
   StoryMemoryCompressError: class extends Error {
@@ -14,6 +15,10 @@ vi.mock('../generation/tasks/story-memory-compress.js', () => ({
 vi.mock('../conversations/turn-repositories.js', () => ({
   characters: () => ({ requireCard: async () => ({ name: 'character' }) }),
   userSettings: () => ({ getStoryName: async () => 'user' }),
+}));
+vi.mock('../advanced-chat/repository.js', () => ({
+  readCardFormat: cardFormat,
+  readAdvancedTurnContent: async () => ({ prompt: { text_rules: [] } }),
 }));
 
 import { compressChunk, runStoryMemoryJob, StoryMemoryJobError } from './compress-job.js';
@@ -440,5 +445,42 @@ describe('partial archive commits', () => {
       })
     );
     expect(resumed).toMatchObject({ rangeStart: 2, rangeEnd: 2, chunks: 1 });
+  });
+
+  it('高级卡：称呼玩家为「玩家」，送去整理的只有看得见的字', async () => {
+    cardFormat.mockResolvedValueOnce('advanced');
+    compress.mockReset().mockResolvedValueOnce(reply(archive(2)));
+    const html = '<style>.a{}</style><div class="a">到了灯塔</div>';
+    const repository = {
+      readTurns: async () => [{ turnIndex: 1, userInput: '出发', assistantReply: html }],
+      readRecentTurns: async () => [{ turnIndex: 2, userInput: '', assistantReply: html }],
+      commitVersion: vi.fn().mockResolvedValue(1),
+    };
+    await runStoryMemoryJob(
+      {
+        sessionId: 'session',
+        userId: 'user',
+        characterId: 'character',
+        windowStart: 1,
+        targetEnd: 1,
+        attempts: 0,
+        coveredEndTurn: 0,
+        memoryContent: null,
+      },
+      {
+        repository: repository as unknown as StoryMemoryRepository,
+        workerId: 'worker',
+        leaseSeconds: 900,
+        config,
+        model: 'm',
+        prompt: { template: DEFAULT_STORY_MEMORY_PROMPT, version: 'v1' },
+        onRejected: vi.fn(),
+        onProgress: vi.fn(),
+      }
+    );
+    const prompt = compress.mock.calls[0]![0].prompt as string;
+    expect(prompt).toContain('[T1]\n【玩家的输入】\n出发\n【故事正文】\n到了灯塔');
+    expect(prompt).toContain('[T2]\n【故事正文】\n到了灯塔');
+    expect(prompt).not.toContain('class="a"');
   });
 });

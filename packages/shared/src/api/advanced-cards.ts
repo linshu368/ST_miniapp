@@ -25,7 +25,8 @@ export const ADVANCED_CARD_LIMITS = {
   tags: 100,
 } as const;
 
-export const ADVANCED_IMPORT_SOURCES = ['chunshui', 'fengyue', 'tavern', 'blank'] as const;
+/** other = 春水也能导入的另一家平台的格式，平台名待确认，见后端 convert/other.ts */
+export const ADVANCED_IMPORT_SOURCES = ['chunshui', 'fengyue', 'other', 'tavern', 'blank'] as const;
 export const AdvancedImportSourceSchema = z.enum(ADVANCED_IMPORT_SOURCES);
 export type AdvancedImportSource = z.infer<typeof AdvancedImportSourceSchema>;
 
@@ -157,8 +158,6 @@ export const AdvancedCardContentSchema = z
           .max(ADVANCED_CARD_LIMITS.worldBookGroups),
         /** 只改显示的规则也在这里，显示时一并读取，不存两份 */
         text_rules: z.array(AdvancedTextRuleSchema).max(ADVANCED_CARD_LIMITS.textRules),
-        /** 默认带几轮历史，玩家可在对话里改 */
-        history_rounds: z.number().int().min(0).max(50),
         model_params: AdvancedModelParamsSchema,
       })
       .strict(),
@@ -171,6 +170,9 @@ export const AdvancedCardContentSchema = z
         background_desktop: ImageRef,
         background_mobile: ImageRef,
         openings: z.array(AdvancedOpeningSchema).max(ADVANCED_CARD_LIMITS.openings),
+        /** 作者推荐的模型编号（我们自己的目录）；空串 = 没推荐。聊天页只提示，不替玩家切换 */
+        recommended_model: z.string().max(200),
+        /** 春水编辑页有这一栏，但对话里不显示（实测）；只照原样保存和导出，界面不出现 */
         suggested_questions: z
           .array(z.string().max(5_000))
           .max(ADVANCED_CARD_LIMITS.suggestedQuestions),
@@ -183,7 +185,6 @@ export const AdvancedCardContentSchema = z
   .strict();
 export type AdvancedCardContent = z.infer<typeof AdvancedCardContentSchema>;
 
-export const ADVANCED_DEFAULT_HISTORY_ROUNDS = 3;
 export function emptyAdvancedCardContent(): AdvancedCardContent {
   return {
     schema_version: 1,
@@ -206,7 +207,6 @@ export function emptyAdvancedCardContent(): AdvancedCardContent {
       world_book: [],
       world_book_groups: [],
       text_rules: [],
-      history_rounds: ADVANCED_DEFAULT_HISTORY_ROUNDS,
       model_params: emptyAdvancedModelParams(),
     },
     display: {
@@ -217,6 +217,7 @@ export function emptyAdvancedCardContent(): AdvancedCardContent {
       background_desktop: '',
       background_mobile: '',
       openings: [],
+      recommended_model: '',
       suggested_questions: [],
       shortcut_commands: [],
     },
@@ -225,6 +226,7 @@ export function emptyAdvancedCardContent(): AdvancedCardContent {
 
 /** 原文件里有、但这一版没有带进来生效的内容；只给条数，原文件整份留底。 */
 export const ADVANCED_IMPORT_NOTE_KINDS = [
+  'images',
   'cg',
   'bgm',
   'shortcuts',
@@ -312,6 +314,5 @@ export function advancedPublishMissingFields(content: AdvancedCardContent): stri
     ...(content.info.tags.length ? [] : ['标签']),
     ...(content.prompt.system_prompt.trim() ? [] : ['人设与规则']),
     ...(advancedImageAssetId(content.display.cover) ? [] : ['封面图']),
-    ...(content.info.content_rating ? [] : ['内容分级']),
   ];
 }

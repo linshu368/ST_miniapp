@@ -9,7 +9,7 @@
 import type { StoryMemoryConfig } from '@miniapp/shared';
 import { StoryMemoryRepository } from '../../infrastructure/repositories/StoryMemoryRepository.js';
 import type { RequestLogger } from '../../lib/logger.js';
-import { countChars, type StoryTurn, turnBodyChars } from './text.js';
+import { countChars, renderStoryMemoryBlock, type StoryTurn, turnBodyChars } from './text.js';
 import { decideContextWindow, planContextWindow, type WindowAction } from './window-plan.js';
 
 /** 用到记忆时最多额外等待的时间（总预算 100ms，留出窗口计算等其他余量） */
@@ -88,12 +88,14 @@ export function applyStoryMemoryWindow(input: {
   userInput: string;
   config: StoryMemoryConfig;
   memory: StoryMemoryRead;
+  /** 一轮算多少字；简洁卡只算剧情正文，高级卡原样发给模型，标签也算 */
+  turnChars?: (turn: StoryTurn) => number;
   log: RequestLogger;
 }): WindowedTurns {
-  const { sessionId, config, log, currentStart } = input;
+  const { sessionId, config, log, currentStart, turnChars = turnBodyChars } = input;
   const turnSizes = input.turns.map((turn) => ({
     turnIndex: turn.turnIndex,
-    chars: turnBodyChars(turn),
+    chars: turnChars(turn),
   }));
   const plan = planContextWindow({
     turns: turnSizes,
@@ -153,4 +155,27 @@ export function applyStoryMemoryWindow(input: {
     startTurn: decision.startTurn,
     action: decision.action,
   };
+}
+
+/** 渲染注入块，并记一条观测（读取耗时/结果、窗口动作），用于统计空窗率与额外等待。 */
+export function storyMemoryBlock(
+  sessionId: string,
+  windowed: WindowedTurns,
+  memory: StoryMemoryRead,
+  input: { storyMemoryConfig: StoryMemoryConfig; log: RequestLogger }
+): string | undefined {
+  const injected = input.storyMemoryConfig.enabled && memory.content !== null;
+  input.log.biz.info(
+    {
+      event: 'story_memory.turn',
+      sessionId,
+      windowStart: windowed.startTurn,
+      windowAction: windowed.action,
+      injected,
+      readOutcome: memory.outcome,
+      readMs: memory.readMs,
+    },
+    injected ? '已注入会话记忆' : '未注入会话记忆'
+  );
+  return injected && memory.content ? renderStoryMemoryBlock(memory.content) : undefined;
 }
