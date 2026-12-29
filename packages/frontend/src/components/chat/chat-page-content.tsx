@@ -5,6 +5,7 @@ import { useCallback, useRef } from 'react';
 import { AlertCircle, X } from 'lucide-react';
 import { FIRST_TOKEN_RETRY_MESSAGE, type ChatMessage } from '@miniapp/shared';
 import type { ChatPageModel } from '@/hooks/use-chat-page';
+import { useExitCardRelay } from '@/hooks/use-exit-card-relay';
 import { useTrackImageIntro } from '@/hooks/use-chat-image-intro';
 import { useMemoryDraft } from '@/hooks/use-memory-draft';
 import {
@@ -28,6 +29,7 @@ import {
 import { ChatSplash } from './chat-splash';
 import { ChatSecondaryReadyProvider } from './chat-entry-readiness';
 import { ChatPureModeHint, useChatPureMode } from './chat-pure-mode';
+import { InChatCheckoutHost } from '@/components/payment/in-chat-checkout-host';
 import { useSyncChatPlayerAssistantContext } from '@/components/player-assistant/use-player-assistant-chat-context';
 
 const CharacterDetailSheet = dynamic(
@@ -45,6 +47,10 @@ const ChatImageViewer = dynamic(
 );
 const ChatSessionDrawer = dynamic(
   () => import('./chat-session-drawer').then((m) => m.ChatSessionDrawer),
+  { ssr: false }
+);
+const ExitCardRelaySheet = dynamic(
+  () => import('@/components/growth/exit-card-relay-sheet').then((m) => m.ExitCardRelaySheet),
   { ssr: false }
 );
 type Props = { model: ChatPageModel };
@@ -302,6 +308,24 @@ function ChatPageComposer({ model: m }: Props) {
   );
 }
 
+function ExitCardRelayHost({ model: m }: Props) {
+  const relay = useExitCardRelay({
+    characterId: m.entry.characterId,
+    messages: m.turn.messages,
+    guestChat: m.guestChat,
+  });
+  if (!relay.open) return null;
+  return (
+    <ExitCardRelaySheet
+      open={relay.open}
+      cards={relay.cards}
+      onOpenChange={relay.onOpenChange}
+      onSelectCard={relay.onSelectCard}
+      onLeaveToLobby={relay.onLeaveToLobby}
+    />
+  );
+}
+
 function ChatPagePanels({ model: m }: Props) {
   const e = m.entry;
   return (
@@ -314,6 +338,13 @@ function ChatPagePanels({ model: m }: Props) {
           characterName={m.character?.name ?? ''}
           generating={m.turn.generating}
           returnTo={e.session.returnTo}
+        />
+      ) : null}
+      <ExitCardRelayHost model={m} />
+      {!m.guestChat ? (
+        <InChatCheckoutHost
+          characterName={m.character?.name}
+          characterAvatarUrl={m.character?.avatar_url ?? null}
         />
       ) : null}
     </>

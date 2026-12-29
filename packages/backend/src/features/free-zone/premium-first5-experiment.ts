@@ -14,6 +14,8 @@ import {
   DEFAULT_FIRST_TOKEN_DEADLINE_MS,
   DEFAULT_FIRST_TOKEN_TIMEOUT_MS,
   DEFAULT_FIRST_TOKEN_TIMEOUT_RATE_TARGET,
+  EXP_PREMIUM_FIRST20_20261229_KEY,
+  EXP_PREMIUM_FIRST20_CANDIDATE_ID,
   EXP_PREMIUM_FIRST5_20261210_KEY,
   EXP_PREMIUM_FIRST5_CANDIDATE_ID,
   FIRST_TOKEN_FALLBACK_MODEL_ID,
@@ -96,12 +98,19 @@ export async function applyPremiumFirst5Experiment(input: {
   countSuccessfulTurns?: SuccessfulTurnCounter;
 }): Promise<ResolvedModel> {
   const resolver = input.resolver ?? resolveExperiment;
-  const resolved = await resolver(
-    input.userId,
-    EXP_PREMIUM_FIRST5_20261210_KEY,
-    PremiumFirst5ExperimentParamsSchema,
-    { persist: true }
-  );
+  const resolved =
+    (await resolver(
+      input.userId,
+      EXP_PREMIUM_FIRST20_20261229_KEY,
+      PremiumFirst5ExperimentParamsSchema,
+      { persist: true }
+    )) ??
+    (await resolver(
+      input.userId,
+      EXP_PREMIUM_FIRST5_20261210_KEY,
+      PremiumFirst5ExperimentParamsSchema,
+      { persist: true }
+    ));
   if (!resolved || resolved.params.enabled !== true) return input.baseModel;
 
   const paidModelId = resolved.params.paid_model_id;
@@ -160,7 +169,11 @@ export async function applyPremiumFirst5Experiment(input: {
       modelTier: null,
       catalogVersion: version,
       freeZone: {
-        candidateId: EXP_PREMIUM_FIRST5_CANDIDATE_ID,
+        candidateId:
+          resolved.experimentKey === EXP_PREMIUM_FIRST20_20261229_KEY &&
+          resolved.variant === 'treatment'
+            ? EXP_PREMIUM_FIRST20_CANDIDATE_ID
+            : EXP_PREMIUM_FIRST5_CANDIDATE_ID,
         originalCredits: baseBilling?.freeZone?.originalCredits ?? 0,
       },
     },

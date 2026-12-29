@@ -1,9 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  EXP_PREMIUM_FIRST20_20261229_KEY,
+  EXP_PREMIUM_FIRST20_CANDIDATE_ID,
   EXP_PREMIUM_FIRST5_20261210_KEY,
   EXP_PREMIUM_FIRST5_CANDIDATE_ID,
   type ModelCatalog,
 } from '@miniapp/shared';
+
+vi.mock('../../lib/db.js', () => ({ prisma: {} }));
 import type { ResolvedModel } from '../generation/types.js';
 import { applyPremiumFirst5Experiment } from './premium-first5-experiment.js';
 
@@ -111,12 +115,16 @@ describe('applyPremiumFirst5Experiment (2026-12-10-premium-first5)', () => {
 
   it('silently upgrades treatment user on turns 1-5 while keeping 0 credits, free display name, and free fallback', async () => {
     const base = makeBaseModel();
-    const resolver = vi.fn().mockResolvedValue({
-      experimentKey: EXP_PREMIUM_FIRST5_20261210_KEY,
-      variant: 'treatment',
-      params: { enabled: true, max_turns: 5, paid_model_id: 'model-1795058193548-6' },
-      overridden: false,
-    });
+    const resolver = vi.fn().mockImplementation(async (_uid: string, key: string) =>
+      key === EXP_PREMIUM_FIRST5_20261210_KEY
+        ? {
+            experimentKey: EXP_PREMIUM_FIRST5_20261210_KEY,
+            variant: 'treatment',
+            params: { enabled: true, max_turns: 5, paid_model_id: 'model-1795058193548-6' },
+            overridden: false,
+          }
+        : null
+    );
     const countTurns = vi.fn().mockResolvedValue(4); // 5th turn (0..4 completed)
 
     const upgraded = await applyPremiumFirst5Experiment({
@@ -207,5 +215,39 @@ describe('applyPremiumFirst5Experiment (2026-12-10-premium-first5)', () => {
     });
 
     expect(result).toBe(base);
+  });
+
+  it('prefers 2026-12-29-premium-first20 (5 vs 20 turns) and tags treatment with exp-premium-first20', async () => {
+    const base = makeBaseModel();
+    const resolver = vi.fn().mockImplementation(async (_uid: string, key: string) =>
+      key === EXP_PREMIUM_FIRST20_20261229_KEY
+        ? {
+            experimentKey: EXP_PREMIUM_FIRST20_20261229_KEY,
+            variant: 'treatment',
+            params: { enabled: true, max_turns: 20, paid_model_id: 'model-1795058193548-6' },
+            overridden: false,
+          }
+        : null
+    );
+
+    const turn12 = await applyPremiumFirst5Experiment({
+      userId: 'u-20',
+      baseModel: base,
+      catalogSnapshot: makeCatalogSnapshot(),
+      resolver,
+      countSuccessfulTurns: vi.fn().mockResolvedValue(11),
+    });
+    expect(turn12.modelId).toBe('model-1795058193548-6');
+    expect(turn12.billingContext?.freeZone?.candidateId).toBe(EXP_PREMIUM_FIRST20_CANDIDATE_ID);
+    expect(resolver).toHaveBeenCalledTimes(1);
+
+    const turn21 = await applyPremiumFirst5Experiment({
+      userId: 'u-20',
+      baseModel: base,
+      catalogSnapshot: makeCatalogSnapshot(),
+      resolver,
+      countSuccessfulTurns: vi.fn().mockResolvedValue(20),
+    });
+    expect(turn21).toBe(base);
   });
 });

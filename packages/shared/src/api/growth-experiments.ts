@@ -19,6 +19,15 @@ export const ExperimentKeySchema = z
 
 export const ExperimentVariantSchema = z.enum(EXPERIMENT_VARIANTS);
 
+/** 从 experiment_key 前缀（stage2- / stage3- / stage4-）提取可读阶段标签，供运营后台展示。 */
+export function resolveExperimentStageLabel(
+  experimentKey: string
+): '阶段2' | '阶段3' | '阶段4' | null {
+  const match = /^stage([234])[-_]/.exec(experimentKey);
+  if (!match) return null;
+  return `阶段${match[1]}` as '阶段2' | '阶段3' | '阶段4';
+}
+
 const ParamsRecordSchema = z.record(z.string(), z.unknown());
 
 export const GrowthExperimentRuleSchema = z
@@ -92,18 +101,34 @@ export const FirstRechargeExperimentParamsSchema = z.object({
 export type FirstRechargeExperimentParams = z.infer<typeof FirstRechargeExperimentParamsSchema>;
 
 // ============================================================================
-// 2026-12-10-premium-first5：新用户前 5 轮静默升级强模型（Gemini 3 Flash vs 免费 DeepSeek）
+// 2026-12-10-premium-first5（全量 5 轮基线）& 2026-12-29-premium-first20（5 轮 vs 20 轮）
 // ============================================================================
 export const EXP_PREMIUM_FIRST5_20261210_KEY = '2026-12-10-premium-first5';
 export const EXP_PREMIUM_FIRST5_CANDIDATE_ID = 'exp-premium-first5';
 
+export const EXP_PREMIUM_FIRST20_20261229_KEY = '2026-12-29-premium-first20';
+export const EXP_PREMIUM_FIRST20_CANDIDATE_ID = 'exp-premium-first20';
+
 export const PremiumFirst5ExperimentParamsSchema = z.object({
   enabled: z.boolean().optional(),
-  max_turns: z.number().int().min(1).max(20).optional(),
+  max_turns: z.number().int().min(1).max(30).optional(),
   paid_model_id: z.string().trim().min(1).max(120).optional(),
 });
 
 export type PremiumFirst5ExperimentParams = z.infer<typeof PremiumFirst5ExperimentParamsSchema>;
+
+// ============================================================================
+// 2026-12-29-direct-room：阶段 2 新用户首次打开跳过广场，直接进入高转化角色卡对话页
+// ============================================================================
+export const EXP_DIRECT_ROOM_20261229_KEY = '2026-12-29-direct-room';
+
+export const DirectRoomExperimentParamsSchema = z.object({
+  enabled: z.boolean().optional(),
+  /** 落地卡池（1–5 张）：按用户 ID 确定性分配，来自 head-cards 22 天赛马的高转化卡 */
+  character_ids: z.array(z.string().uuid()).min(1).max(5).optional(),
+});
+
+export type DirectRoomExperimentParams = z.infer<typeof DirectRoomExperimentParamsSchema>;
 
 // ============================================================================
 // 2026-12-10-bot-silence-recall：阶段 3 Bot 沉默召回实验（5–29 轮沉默 ≥4h）
@@ -128,6 +153,28 @@ export type BotSilenceRecallExperimentParams = z.infer<
 >;
 
 // ============================================================================
+// stage3-2026-12-29-exit-card-relay：阶段 3 首卡退出轻换卡接力实验
+// ============================================================================
+export const EXP_STAGE3_EXIT_CARD_RELAY_20261229_KEY = 'stage3-2026-12-29-exit-card-relay';
+
+export const DEFAULT_EXIT_CARD_RELAY_CHARACTER_IDS = [
+  '3adb9ee5-8380-4b19-ad2e-f73ae23df60a',
+  '73deb475-142f-415e-8fe7-0c53b64a51b9',
+  'e324e65f-9f56-4e55-a17d-bc57566d9879',
+  '3881336f-d409-4aba-bf41-e98be0d1e752',
+] as const;
+
+export const ExitCardRelayExperimentParamsSchema = z.object({
+  enabled: z.boolean().optional(),
+  min_turns: z.number().int().min(1).max(25).optional(),
+  max_turns: z.number().int().min(3).max(40).optional(),
+  display_count: z.number().int().min(1).max(4).optional(),
+  character_ids: z.array(z.string().uuid()).min(1).max(12).optional(),
+});
+
+export type ExitCardRelayExperimentParams = z.infer<typeof ExitCardRelayExperimentParamsSchema>;
+
+// ============================================================================
 // 持久 A/B 赛道（零代码切轮次）：新用户首屏角色卡组合赛马（Champion vs Challenger）
 // ============================================================================
 export const NEW_USER_HEAD_CARDS_TRACK = 'new_user_head_cards' as const;
@@ -150,6 +197,17 @@ export const NewUserHeadCardsExperimentParamsSchema = z.object({
 export type NewUserHeadCardsExperimentParams = z.infer<
   typeof NewUserHeadCardsExperimentParamsSchema
 >;
+
+// ============================================================================
+// stage4-2026-12-29-in-chat-checkout：第4阶段 聊天室内原位一键续聊抽屉实验
+// ============================================================================
+export const EXP_STAGE4_IN_CHAT_CHECKOUT_20261229_KEY = 'stage4-2026-12-29-in-chat-checkout';
+
+export const InChatCheckoutExperimentParamsSchema = z.object({
+  enabled: z.boolean().optional(),
+});
+
+export type InChatCheckoutExperimentParams = z.infer<typeof InChatCheckoutExperimentParamsSchema>;
 
 /** 运营平台新建这项配置时的初始模板（默认关闭，发布开启前零影响）。 */
 export const INITIAL_GROWTH_EXPERIMENTS_CONFIG: GrowthExperimentsConfig = {
@@ -203,6 +261,79 @@ export const INITIAL_GROWTH_EXPERIMENTS_CONFIG: GrowthExperimentsConfig = {
         enabled: true,
         max_turns: 5,
         paid_model_id: 'model-1795058193548-6',
+      },
+    },
+  },
+  [EXP_PREMIUM_FIRST20_20261229_KEY]: {
+    enabled: false,
+    eligible_since: null,
+    split_bps: 5000,
+    salt: 'v1',
+    overrides: {},
+    params: {
+      control: {
+        enabled: true,
+        max_turns: 5,
+        paid_model_id: 'model-1795058193548-6',
+      },
+      treatment: {
+        enabled: true,
+        max_turns: 20,
+        paid_model_id: 'model-1795058193548-6',
+      },
+    },
+  },
+  [EXP_DIRECT_ROOM_20261229_KEY]: {
+    enabled: false,
+    eligible_since: null,
+    split_bps: 5000,
+    salt: 'v1',
+    overrides: {},
+    params: {
+      control: {
+        enabled: false,
+      },
+      treatment: {
+        enabled: true,
+        character_ids: [
+          '73deb475-142f-415e-8fe7-0c53b64a51b9',
+          '62662313-6475-47f5-b30f-229a9995d772',
+          '774e928c-ac8d-42d0-9fc2-d1bba6bae301',
+        ],
+      },
+    },
+  },
+  [EXP_STAGE3_EXIT_CARD_RELAY_20261229_KEY]: {
+    enabled: false,
+    eligible_since: null,
+    split_bps: 5000,
+    salt: 'v1',
+    overrides: {},
+    params: {
+      control: {
+        enabled: false,
+      },
+      treatment: {
+        enabled: true,
+        min_turns: 3,
+        max_turns: 25,
+        display_count: 3,
+        character_ids: [...DEFAULT_EXIT_CARD_RELAY_CHARACTER_IDS],
+      },
+    },
+  },
+  [EXP_STAGE4_IN_CHAT_CHECKOUT_20261229_KEY]: {
+    enabled: false,
+    eligible_since: null,
+    split_bps: 5000,
+    salt: 'v1',
+    overrides: {},
+    params: {
+      control: {
+        enabled: false,
+      },
+      treatment: {
+        enabled: true,
       },
     },
   },

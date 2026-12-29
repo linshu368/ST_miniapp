@@ -3,6 +3,7 @@ import { Alert, Card, Input, InputNumber, Space, Switch, Tag, Typography } from 
 import {
   GrowthExperimentsConfigSchema,
   INITIAL_GROWTH_EXPERIMENTS_CONFIG,
+  resolveExperimentStageLabel,
   type GrowthExperimentRule,
   type GrowthExperimentsConfig,
 } from '@miniapp/shared';
@@ -61,6 +62,9 @@ export function GrowthExperimentsConfigEditor(props: {
           size="small"
           title={
             <Space>
+              {resolveExperimentStageLabel(key) ? (
+                <Tag color="blue">{resolveExperimentStageLabel(key)}</Tag>
+              ) : null}
               <Typography.Text code>{key}</Typography.Text>
               <Tag color={rule.enabled ? 'green' : 'default'}>
                 {rule.enabled ? '进行中' : '已关闭'}

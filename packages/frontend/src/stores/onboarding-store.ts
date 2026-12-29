@@ -16,6 +16,9 @@ export interface GuideProgress {
   completedTurns?: string[];
   firstChatMode?: FirstChatMode;
   maxStarterTurns?: number;
+  /** [EXP: 2026-12-29-direct-room] 实验组：首次进入广场时直接跳转的落地卡；跳过一次后 done = true */
+  directRoomId?: string;
+  directRoomDone?: boolean;
 }
 export const guideStorageKey = (scope: string) => `miniapp:guide:v1:${scope}`;
 export function parseGuideProgress(raw: string | null): GuideProgress | undefined {
@@ -59,6 +62,12 @@ export function parseGuideProgress(raw: string | null): GuideProgress | undefine
     ) {
       delete progress.maxStarterTurns;
     }
+    if (progress.directRoomId !== undefined && typeof progress.directRoomId !== 'string') {
+      delete progress.directRoomId;
+    }
+    if (progress.directRoomDone !== undefined && typeof progress.directRoomDone !== 'boolean') {
+      delete progress.directRoomDone;
+    }
     return progress;
   } catch {
     return;
@@ -84,6 +93,7 @@ export type GuideUpdate = Partial<
     | 'creatorInvite'
     | 'creatorStarted'
     | 'creatorIntroSeen'
+    | 'directRoomDone'
   >
 >;
 export function isGuideActive(progress: GuideProgress | undefined, now = Date.now()): boolean {
@@ -173,6 +183,7 @@ export const useOnboardingStore = create<GuideStore>((set, get) => ({
       returned: false,
       ...(data.first_chat_mode ? { firstChatMode: data.first_chat_mode } : {}),
       ...(data.max_starter_turns ? { maxStarterTurns: data.max_starter_turns } : {}),
+      ...(data.direct_room ? { directRoomId: data.direct_room.character_id } : {}),
     };
     persist(scope, value);
     set((state) => ({ accounts: { ...state.accounts, [scope]: value } }));
