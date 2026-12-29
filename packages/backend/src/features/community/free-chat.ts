@@ -12,7 +12,6 @@ import { MiniappVipRepository } from '../../infrastructure/repositories/MiniappV
 import { freeZoneCoveredUntil } from '../free-zone/access.js';
 import { fetchFreeZoneConfig } from '../free-zone/config.js';
 import { readManualFreeChat } from '../free-zone/manual-grants.js';
-import { resolveTrialHoursOverride } from '../free-zone/trial-hours-experiment.js';
 
 export interface CommunityFreeChatGrant {
   status: Extract<
@@ -57,9 +56,6 @@ export async function grantCommunityFreeChat(input: {
     vip().readLatestGrant(input.userId),
     readManualFreeChat(input.userId, now.getTime()),
   ]);
-  const trialHoursOverride = await resolveTrialHoursOverride(input.userId, createdAt, {
-    nowMs: now.getTime(),
-  });
   const days = config.access.community_days;
   const extendFrom = freeZoneCoveredUntil({
     config,
@@ -72,7 +68,6 @@ export async function grantCommunityFreeChat(input: {
       lastVipGrantRenewal: lastVipGrant?.renewal ?? null,
       communityFreeChat: null,
       manualFreeChat,
-      trialHoursOverride,
     },
   });
   const { data, error } = await getDomainDb('features').rpc('grant_community_join_free_chat', {

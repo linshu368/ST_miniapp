@@ -21,6 +21,7 @@
     "lint:db-contract": "node scripts/db-contract-lint.mjs",
     "lint:raw-sql": "node scripts/check-raw-sql-guard.mjs",
     "lint:complexity": "node scripts/complexity-budget.mjs check",
+    "exp:check": "node scripts/experiments.mjs check --live",
     "lint:backend-logging": "node scripts/check-backend-logging.mjs",
     "complexity:report": "node scripts/complexity-budget.mjs report",
     "test:migration-ledger": "bash scripts/apply-repo-migration.test.sh",

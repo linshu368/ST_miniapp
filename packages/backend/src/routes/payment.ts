@@ -29,7 +29,7 @@ import {
   FirstRechargeIneligibleError,
   isFirstRechargePlanId,
   resolveFirstRechargeOffer,
-} from '../features/payment/domain/first-recharge-experiment.js';
+} from '../features/payment/domain/first-recharge-offer.js';
 import { resolveInChatCheckoutEnabled } from '../features/payment/domain/in-chat-checkout-experiment.js';
 import { readVipStrategy } from '../platform/vip-strategy.js';
 import { RechargeUseCase } from '../features/payment/usecases/RechargeUseCase.js';
@@ -122,7 +122,6 @@ function registerPlans(app: FastifyInstance, orders: MiniappPaymentOrderReposito
           if (dbUser.id && dbUser.created_at) {
             const [offer, inChatEnabled] = await Promise.all([
               resolveFirstRechargeOffer({
-                userId: dbUser.id,
                 createdAt: dbUser.created_at,
                 hasCompletedOrder: () => orders.hasCompletedOrderForUser(dbUser.id),
               }),
@@ -385,7 +384,6 @@ async function resolveExtraFirstRechargePlan(
 ) {
   if (!isFirstRechargePlanId(planId)) return undefined;
   const offer = await resolveFirstRechargeOffer({
-    userId: dbUser.id,
     createdAt: dbUser.created_at,
     hasCompletedOrder: () => orders.hasCompletedOrderForUser(dbUser.id),
   });

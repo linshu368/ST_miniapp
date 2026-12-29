@@ -38,10 +38,9 @@ import {
 import { evaluateFreeZoneAccess, type FreeZoneAccessResult } from '../features/free-zone/access.js';
 import { readManualFreeChat } from '../features/free-zone/manual-grants.js';
 import { fetchFreeZoneConfig } from '../features/free-zone/config.js';
-import { resolveTrialHoursOverride } from '../features/free-zone/trial-hours-experiment.js';
 import type { FreeZoneConfig } from '@miniapp/shared';
 import { readVipStrategy } from '../platform/vip-strategy.js';
-import { resolveFirstRechargeOffer } from '../features/payment/domain/first-recharge-experiment.js';
+import { resolveFirstRechargeOffer } from '../features/payment/domain/first-recharge-offer.js';
 import { MiniappPaymentOrderRepository } from '../infrastructure/repositories/MiniappPaymentOrderRepository.js';
 import { GrowthPromptRepository } from '../infrastructure/repositories/GrowthPromptRepository.js';
 import {
@@ -131,18 +130,13 @@ async function readPromptFacts(input: {
   ]);
   const configured = isCommunityConfigured(community) && Boolean(input.telegramUserId);
   const accessActive = config.enabled && config.access.enabled;
-  const [[claim, inGroup], trialHoursOverride, manualFreeChat] = await Promise.all([
+  const [[claim, inGroup], manualFreeChat] = await Promise.all([
     configured
       ? Promise.all([
           readCommunityClaimFacts(input.user.id, input.telegramUserId!, community.chatId),
           isInCommunityByReceipts(input.telegramUserId!, community.chatId),
         ])
       : Promise.resolve<[CommunityClaimFacts | null, boolean]>([null, false]),
-    accessActive
-      ? resolveTrialHoursOverride(input.user.id, input.user.created_at, {
-          nowMs: input.now.getTime(),
-        })
-      : Promise.resolve(null),
     // 运营手动延长的畅聊只影响弹窗时机，读不到按没有处理，不拖垮弹窗接口。
     accessActive
       ? readManualFreeChat(input.user.id, input.now.getTime()).catch(() => [])
@@ -158,7 +152,6 @@ async function readPromptFacts(input: {
           lastVipGrantAt: null,
           communityFreeChat: claim?.freeChat ?? null,
           manualFreeChat,
-          trialHoursOverride,
         },
       })
     : null;
@@ -219,7 +212,6 @@ async function buildVipPrompt(input: {
   if (picked.context === 'trial_ended' && input.user.id && input.user.created_at) {
     try {
       const offer = await resolveFirstRechargeOffer({
-        userId: input.user.id,
         createdAt: input.user.created_at,
         hasCompletedOrder: () => paymentOrders.hasCompletedOrderForUser(input.user.id),
         nowMs: input.nowMs,
