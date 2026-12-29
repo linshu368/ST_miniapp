@@ -7,3 +7,4 @@ export * from './rule-pattern';
 export * from './text-rules';
 export * from './reply-view';
 export * from './world-book';
+export * from './world-book-trigger';

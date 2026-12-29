@@ -1,6 +1,10 @@
-import { matchAdvancedWorldBook, type AdvancedWorldBookEntry } from '@miniapp/shared';
+import {
+  directRegexRunner,
+  matchAdvancedWorldBook,
+  type AdvancedWorldBookEntry,
+} from '@miniapp/shared';
 import { describe, expect, it } from 'vitest';
-import { excludeBroken, newWorldBookEntry, readTrigger, writeTrigger } from './world-book-trigger';
+import { newWorldBookEntry, readTrigger, writeTrigger } from './world-book-trigger';
 
 const entry = (patch: Partial<AdvancedWorldBookEntry>): AdvancedWorldBookEntry => ({
   ...newWorldBookEntry('条目'),
@@ -13,10 +17,7 @@ const hits = (value: AdvancedWorldBookEntry, content: string) =>
     systemText: '',
     beforeText: '',
     random: () => 0,
-    regex: {
-      test: (pattern, flags, text) => new RegExp(pattern, flags).test(text),
-      replace: (_step, text) => text,
-    },
+    regex: directRegexRunner,
   }).length > 0;
 
 describe('春水存下来的表达式还原成触发词、与或、排除词', () => {
@@ -48,7 +49,6 @@ describe('改完存回去', () => {
     expect(next).toMatchObject({
       keys: ['/编号\\d{3}/', '灯塔(旧)'],
       logic: 2,
-      useRegex: true,
       triggerExpression: '',
     });
     expect([hits(next, '编号123'), hits(next, '灯塔(旧)'), hits(next, '灯塔')]).toEqual([
@@ -82,10 +82,20 @@ describe('改完存回去', () => {
     ]);
   });
 
-  it('写不进表达式的词能提前发现', () => {
-    const base = { all: false, expression: null };
-    expect(excludeBroken({ ...base, keys: ['灯塔(旧)'], exclude: ['甲'] })).toBe(true);
-    expect(excludeBroken({ ...base, keys: ['灯塔(旧)'], exclude: [] })).toBe(false);
-    expect(excludeBroken({ ...base, keys: ['ORANGE'], exclude: ['ANDY'] })).toBe(false);
+  it('带括号、运算符的词和正则也能和排除词一起用', () => {
+    const trigger = {
+      keys: ['灯塔(旧)', '/(?:甲|乙) 丙/'],
+      all: false,
+      exclude: ['雨 AND 伞', '/关(灯|门)/'],
+    };
+    const next = writeTrigger(entry({}), trigger);
+    expect(readTrigger(next)).toEqual({ ...trigger, expression: null });
+    expect(
+      ['灯塔(旧)', '乙 丙', '灯塔', '灯塔(旧)雨 AND 伞', '乙 丙关门'].map((text) =>
+        hits(next, text)
+      )
+    ).toEqual([true, true, false, false, false]);
+    const bare = writeTrigger(entry({}), { keys: ['(?:甲|乙)'], all: false, exclude: ['丙'] });
+    expect(['甲', '乙丙', '丁'].map((text) => hits(bare, text))).toEqual([true, false, false]);
   });
 });

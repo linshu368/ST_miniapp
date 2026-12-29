@@ -10,7 +10,7 @@ describe('作者正则的执行器', () => {
         '<b>甲</b>乙<b>丙</b>'
       )
     ).toBe('[甲]乙[丙]');
-    expect(regex.test('灯.', 'i', '看见灯塔')).toBe(true);
+    expect(regex.testAll([{ pattern: '灯.', flags: 'i' }], '看见灯塔')).toEqual([true]);
     expect(regex.skipped).toEqual({ invalid: 0, timeout: 0 });
   });
 
@@ -19,7 +19,15 @@ describe('作者正则的执行器', () => {
     expect(regex.replace({ pattern: '(未闭合', flags: 'g', replacement: 'x' }, '原文')).toBe(
       '原文'
     );
-    expect(regex.test('a', '不是标志', 'a')).toBe(false);
+    expect(
+      regex.testAll(
+        [
+          { pattern: 'a', flags: '不是标志' },
+          { pattern: 'a', flags: '' },
+        ],
+        'a'
+      )
+    ).toEqual([false, true]);
     expect(regex.skipped.invalid).toBe(2);
   });
 
@@ -34,6 +42,22 @@ describe('作者正则的执行器', () => {
     expect(regex.skipped.timeout).toBe(20);
   });
 
+  it('上千条一起试：都跑得完；其中一条卡死只丢那一条，前后的照常有结果', () => {
+    const text = `${'a'.repeat(40)}b灯塔`;
+    const normal = Array.from({ length: 1_200 }, (_, index) => ({
+      pattern: index % 100 ? `(?:没有${index}|也没有.{0,56}${index})` : '灯.',
+      flags: 'iu',
+    }));
+    const all = createBoundedRegexRunner();
+    expect(all.testAll(normal, text).filter(Boolean)).toHaveLength(12);
+    expect(all.skipped).toEqual({ invalid: 0, timeout: 0 });
+    const regex = createBoundedRegexRunner();
+    const stuck = { pattern: '(a+)+$', flags: '' };
+    const hits = regex.testAll([normal[0]!, stuck, normal[0]!, normal[1]!], text);
+    expect(hits).toEqual([true, false, true, false]);
+    expect(regex.skipped).toEqual({ invalid: 0, timeout: 1 });
+  });
+
   it('替换结果过长时跳过，不撑爆内存', () => {
     const regex = createBoundedRegexRunner();
     const text = '字'.repeat(100_000);
@@ -46,6 +70,11 @@ describe('作者正则的执行器', () => {
   it('拿不到宿主环境，也不会在两轮之间留下东西', () => {
     const regex = createBoundedRegexRunner();
     expect(regex.replace({ pattern: 'x', flags: 'g', replacement: '$&$&' }, 'x')).toBe('xx');
-    expect(createBoundedRegexRunner().test('process|require', '', typeof process)).toBe(false);
+    expect(
+      createBoundedRegexRunner().testAll(
+        [{ pattern: 'process|require', flags: '' }],
+        typeof process
+      )
+    ).toEqual([false]);
   });
 });

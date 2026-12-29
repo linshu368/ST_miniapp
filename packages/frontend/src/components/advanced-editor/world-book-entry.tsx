@@ -1,14 +1,9 @@
 'use client';
 
-import { memo, useState } from 'react';
+import { memo } from 'react';
 import { ChevronDown, X } from 'lucide-react';
 import type { AdvancedWorldBookEntry, AdvancedWorldBookGroup } from '@miniapp/shared';
-import {
-  excludeBroken,
-  readTrigger,
-  triggerSummary,
-  writeTrigger,
-} from '@/lib/advanced-card/world-book-trigger';
+import { readTrigger, triggerSummary, writeTrigger } from '@/lib/advanced-card/world-book-trigger';
 import { cn } from '@/lib/utils';
 import { Chip, ChipGroup, Toggle } from './choice-fields';
 import { DeleteText, Label, NumberField, QuickAdd, TextArea, TextField } from './fields';
@@ -199,14 +194,9 @@ function TriggerFields({
   onChange: (entry: AdvancedWorldBookEntry) => void;
 }) {
   const trigger = readTrigger(entry);
-  const [refused, setRefused] = useState(false);
-  // 写不进表达式的词不收：存进去就再也拆不回这几项了
   const save = (patch: Partial<typeof trigger>): boolean => {
-    const next = { ...trigger, ...patch };
-    const broken = excludeBroken(next);
-    setRefused(broken);
-    if (!broken) onChange(writeTrigger(entry, next));
-    return !broken;
+    onChange(writeTrigger(entry, { ...trigger, ...patch }));
+    return true;
   };
   if (trigger.expression !== null)
     return (
@@ -253,11 +243,6 @@ function TriggerFields({
         value={trigger.exclude}
         onChange={(exclude) => save({ exclude })}
       />
-      {refused ? (
-        <p role="alert" className="text-xs leading-5 text-destructive">
-          词里有括号或 AND / OR / NOT 时，不能和排除词一起用
-        </p>
-      ) : null}
       <AreaField entry={entry} onChange={onChange} />
     </>
   );

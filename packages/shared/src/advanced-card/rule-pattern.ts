@@ -39,7 +39,8 @@ function translateEscape(source: string, at: number, inClass: boolean): [string,
   return [SYNTAX.test(next) || (inClass && next === '-') ? `\\${next}` : next, 2];
 }
 
-function translate(source: string): Translated {
+/** RE2 写法翻成 JS 写法。世界书的触发词也是 RE2。 */
+export function translateRulePattern(source: string): Translated {
   const lead = /^\(\?([a-zA-Z]*)(?:-[a-zA-Z]+)?\)/.exec(source);
   const flags = [...(lead?.[1] ?? '')].filter((flag) => 'ims'.includes(flag)).join('');
   const body = lead ? source.slice(lead[0].length) : source;
@@ -123,7 +124,7 @@ export function advancedRuleStep(rule: AdvancedTextRule): AdvancedRuleStep {
   if (rule.dialect === 'js') {
     step = { pattern: rule.pattern, flags: rule.flags, replacement: rule.replacement };
   } else {
-    const translated = translate(rule.pattern);
+    const translated = translateRulePattern(rule.pattern);
     step = {
       pattern: translated.pattern,
       flags: translated.flags + (rule.first_only ? '' : 'g'),
