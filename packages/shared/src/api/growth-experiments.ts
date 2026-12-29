@@ -106,6 +106,19 @@ export const PremiumFirst5ExperimentParamsSchema = z.object({
 export type PremiumFirst5ExperimentParams = z.infer<typeof PremiumFirst5ExperimentParamsSchema>;
 
 // ============================================================================
+// 2026-12-29-direct-room：阶段 2 新用户首次打开跳过广场，直接进入高转化角色卡对话页
+// ============================================================================
+export const EXP_DIRECT_ROOM_20261229_KEY = '2026-12-29-direct-room';
+
+export const DirectRoomExperimentParamsSchema = z.object({
+  enabled: z.boolean().optional(),
+  /** 落地卡池（1–5 张）：按用户 ID 确定性分配，来自 head-cards 22 天赛马的高转化卡 */
+  character_ids: z.array(z.string().uuid()).min(1).max(5).optional(),
+});
+
+export type DirectRoomExperimentParams = z.infer<typeof DirectRoomExperimentParamsSchema>;
+
+// ============================================================================
 // 2026-12-10-bot-silence-recall：阶段 3 Bot 沉默召回实验（5–29 轮沉默 ≥4h）
 // ============================================================================
 export const EXP_BOT_SILENCE_RECALL_20261210_KEY = '2026-12-10-bot-silence-recall';
@@ -203,6 +216,26 @@ export const INITIAL_GROWTH_EXPERIMENTS_CONFIG: GrowthExperimentsConfig = {
         enabled: true,
         max_turns: 5,
         paid_model_id: 'model-1795058193548-6',
+      },
+    },
+  },
+  [EXP_DIRECT_ROOM_20261229_KEY]: {
+    enabled: false,
+    eligible_since: null,
+    split_bps: 5000,
+    salt: 'v1',
+    overrides: {},
+    params: {
+      control: {
+        enabled: false,
+      },
+      treatment: {
+        enabled: true,
+        character_ids: [
+          '73deb475-142f-415e-8fe7-0c53b64a51b9',
+          '62662313-6475-47f5-b30f-229a9995d772',
+          '774e928c-ac8d-42d0-9fc2-d1bba6bae301',
+        ],
       },
     },
   },

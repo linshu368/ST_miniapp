@@ -109,4 +109,28 @@ describe('newcomer guide persistence', () => {
     expect(restored?.firstChatMode).toBe('icebreaker');
     expect(restored?.maxStarterTurns).toBe(10);
   });
+
+  it('persists direct_room landing card and one-shot directRoomDone flag', () => {
+    const values = new Map<string, string>();
+    vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (k: string) => values.get(k) ?? null,
+        setItem: (k: string, v: string) => values.set(k, v),
+      },
+    });
+    const store = useOnboardingStore.getState();
+    store.enroll('direct', {
+      eligible: true,
+      expires_at: new Date(Date.now() + 60_000).toISOString(),
+      direct_room: { character_id: '73deb475-142f-415e-8fe7-0c53b64a51b9' },
+    });
+    expect(useOnboardingStore.getState().accounts.direct?.directRoomId).toBe(
+      '73deb475-142f-415e-8fe7-0c53b64a51b9'
+    );
+    expect(useOnboardingStore.getState().accounts.direct?.directRoomDone).toBeUndefined();
+    store.update('direct', { directRoomDone: true });
+    const restored = parseGuideProgress(values.get(guideStorageKey('direct'))!);
+    expect(restored?.directRoomId).toBe('73deb475-142f-415e-8fe7-0c53b64a51b9');
+    expect(restored?.directRoomDone).toBe(true);
+  });
 });

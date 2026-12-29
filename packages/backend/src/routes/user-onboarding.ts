@@ -15,7 +15,9 @@ const starterChipsLimiter = createFixedWindowLimiter({
   windowMs: 60_000,
 });
 import { getOrCreateDbUserRecord } from '../lib/user.js';
+import { isProductSessionUser } from '../features/product-auth/types.js';
 import { generateStarterChips, STARTER_CHIP_TURNS } from '../features/growth/starter-chips.js';
+import { resolveDirectRoom } from '../features/growth/direct-room-experiment.js';
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -38,9 +40,19 @@ export function registerUserOnboardingRoute(app: FastifyInstance): void {
     try {
       const user = await getOrCreateDbUserRecord(request.user);
       const base = onboardingEligibility(user.created_at, Number(user.total_round));
+      // [EXP: 2026-12-29-direct-room] 仅 Telegram MiniApp 原生新用户（非 Web/Android 会话、0 轮）入组
+      const directRoom =
+        base.eligible && user.id && !isProductSessionUser(request.user)
+          ? await resolveDirectRoom(user.id, Number(user.total_round))
+          : null;
       const data: UserOnboardingData =
         base.eligible && user.id
-          ? { ...base, first_chat_mode: 'icebreaker', max_starter_turns: STARTER_CHIP_TURNS }
+          ? {
+              ...base,
+              first_chat_mode: 'icebreaker',
+              max_starter_turns: STARTER_CHIP_TURNS,
+              ...(directRoom ? { direct_room: directRoom } : {}),
+            }
           : base;
       request.log.debug(
         {
