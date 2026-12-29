@@ -119,6 +119,25 @@ export function hexTokens(css: string): string {
   });
 }
 
+const OUTSIDE = String.raw`((?:https?:)?\/\/[^"'\s)>]+)`;
+const IMPORTS = new RegExp(String.raw`@import\s+(?:url\()?\s*["']?${OUTSIDE}[^;\n]*;?`, 'gi');
+const LOADERS = new RegExp(
+  String.raw`<(link|script|img|iframe|source|audio|video)\b[^>]*?\s(?:src|href)\s*=\s*["']?${OUTSIDE}[^>]*>(?:\s*<\/(?:script|iframe|audio|video)\s*>)?`,
+  'gi'
+);
+const URLS = new RegExp(String.raw`url\(\s*["']?${OUTSIDE}["']?\s*\)`, 'gi');
+
+/**
+ * 模型会凭空编图片和字体的地址：多半打不开，打得开也是让玩家的手机去连陌生网站。
+ * 作者自己给过的（原内容里有，或这次说的话里带着）才留。只用在模型新写的部分。
+ */
+export function dropNewLinks(added: string, known: string): string {
+  return added
+    .replace(IMPORTS, (whole, url: string) => (known.includes(url) ? whole : ''))
+    .replace(LOADERS, (whole, _tag, url: string) => (known.includes(url) ? whole : ''))
+    .replace(URLS, (whole, url: string) => (known.includes(url) ? whole : 'none'));
+}
+
 function bracesBalanced(css: string): boolean {
   let depth = 0;
   for (const [token] of css.matchAll(

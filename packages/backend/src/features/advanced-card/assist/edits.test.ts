@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { applyEdits, assertUsable, AssistOutputError, hexTokens, readWhole } from './edits.js';
+import {
+  applyEdits,
+  assertUsable,
+  AssistOutputError,
+  dropNewLinks,
+  hexTokens,
+  readWhole,
+} from './edits.js';
 
 const edit = (from: string, to: string) => `<<<<<<< 原文\n${from}\n=======\n${to}\n>>>>>>> 完`;
 const reason = (run: () => unknown): string => {
@@ -77,6 +84,28 @@ describe('整页色值换算', () => {
     );
     expect(hexTokens('a { --primary: #336699 }')).toBe('a { --primary: 210 50% 40% }');
     expect(hexTokens('a { --my-card: #336699; }')).toBe('a { --my-card: #336699; }');
+  });
+});
+
+describe('模型自己编的外部地址', () => {
+  it('作者没给过的去掉，给过的留着，内联的图不动', () => {
+    const inline = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E")`;
+    expect(
+      dropNewLinks(
+        `@import url('https://fonts.example/a.css');\nbody { background: url("https://made.up/paper.png") repeat, ${inline}; }\n.a { background-image: url(https://mine.example/b.png) }`,
+        '背景用 https://mine.example/b.png'
+      )
+    ).toBe(
+      `\nbody { background: none repeat, ${inline}; }\n.a { background-image: url(https://mine.example/b.png) }`
+    );
+    expect(
+      dropNewLinks(
+        '<link rel="stylesheet" href="//cdn.example/x.css"><script src="https://cdn.example/x.js"></script><img src="https://mine.example/b.png"><script>go()</script><svg xmlns="http://www.w3.org/2000/svg"></svg>',
+        '<img src="https://mine.example/b.png">'
+      )
+    ).toBe(
+      '<img src="https://mine.example/b.png"><script>go()</script><svg xmlns="http://www.w3.org/2000/svg"></svg>'
+    );
   });
 });
 
