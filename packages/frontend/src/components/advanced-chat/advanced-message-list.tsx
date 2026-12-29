@@ -1,6 +1,14 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+} from 'react';
 import { CHAT_MESSAGE_EDIT_ROUNDS, type AdvancedChatView, type ChatMessage } from '@miniapp/shared';
 import {
   ChatMessageActionDialog,
@@ -58,7 +66,7 @@ export function AdvancedMessageList({
       if (!blocked) void branch.fork(message);
     },
   });
-  const scroll = useChatMessageScroll({
+  const scroll = useFollowingScroll(t.streaming?.requestId, {
     messages,
     hasMore: h.hasMoreEarlier,
     loadingEarlier: h.loadingEarlier,
@@ -154,6 +162,21 @@ export function AdvancedMessageList({
       <MessageMenu actions={actions} target={menuTarget} disabled={blocked} />
     </>
   );
+}
+
+/** 玩家自己发起的每一轮（发送、继续剧情、续写、重新生成）都回到最新，之后没往上翻就一直跟着 */
+function useFollowingScroll(
+  requestId: string | undefined,
+  options: Parameters<typeof useChatMessageScroll>[0]
+) {
+  const scroll = useChatMessageScroll(options);
+  useLayoutEffect(() => scroll.absorbShrink());
+  const toLatest = useRef(scroll.returnToLatest);
+  toLatest.current = scroll.returnToLatest;
+  useEffect(() => {
+    if (requestId) toLatest.current();
+  }, [requestId]);
+  return scroll;
 }
 
 /** blocked：正在出字或切分支，消息不能改；waiting：已经发出去，新内容还没来（续写时原回复还在上面） */

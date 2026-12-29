@@ -33,8 +33,8 @@ export const BASE_FEATURES: ClientPolicyFeatures = {
   'chat.image': { state: 'enabled' },
   // 2026-12-24 起先下线，恢复时改成 enabled（前端 lib/policy/defaults.ts 同步）
   'chat.voice': { state: 'hidden' },
-  // 开发期间只在测试环境打开；上线时改成 enabled（前端 lib/policy/defaults.ts 同步）
-  'creation.advanced': { state: config.database.target === 'production' ? 'hidden' : 'enabled' },
+  // 只管建卡入口和导入；关掉时改成 hidden（前端 lib/policy/defaults.ts 同步），已有的高级卡不受影响
+  'creation.advanced': { state: 'enabled' },
 };
 
 export const BASE_TELEGRAM_IDENTITY_REQUIRED: ClientPolicy['telegram_identity_required'] = [

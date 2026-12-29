@@ -134,7 +134,26 @@ export function useChatMessageScroll({
     showLatestJump,
     hasUnseenReply,
     returnToLatest,
+    absorbShrink: useAbsorbShrink(scrollRef, stickToBottomRef, lastScrollTopRef),
   };
+}
+
+/**
+ * 内容瞬间变矮（等待气泡撤掉、新回复还没画出来）时浏览器会把滚动位置往回收，紧接着内容又变高。
+ * 收完仍在最底部，说明不是玩家往上翻：记下新位置，随后的滚动事件就不会误判。要在提交后、绘制前调用。
+ */
+function useAbsorbShrink(
+  scrollRef: RefObject<HTMLDivElement>,
+  stickToBottomRef: MutableRefObject<boolean>,
+  lastScrollTopRef: MutableRefObject<number>
+) {
+  return useCallback(() => {
+    const node = scrollRef.current;
+    if (!node || !stickToBottomRef.current) return;
+    const bottom = node.scrollHeight - node.clientHeight;
+    if (node.scrollTop < lastScrollTopRef.current && bottom - node.scrollTop < 2)
+      lastScrollTopRef.current = node.scrollTop;
+  }, [scrollRef, stickToBottomRef, lastScrollTopRef]);
 }
 
 /** 统一根据 scrollTop 变化与在途滚底 rAF 同步贴底状态，避免内容刚增高时误判用户手动上翻。 */
