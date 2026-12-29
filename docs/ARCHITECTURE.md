@@ -229,7 +229,7 @@ experience.chat_sessions  1 ─── N  experience.chat_history
 - **模型**：`/api/v1/models/*`、`/api/platform/*/models`、`/api/admin/model-providers/*`。文件：`models.ts`、`admin-model-providers.ts`
 - **语音与影像**：`/api/v1/voice/*`、`/api/v1/chat-image/config`、`/api/v1/conversations/:id/reply-images`、`/api/image-plaza/*`。文件：`voice.ts`、`chat-image.ts`、`image-plaza*.ts`、`video-plaza*.ts`
 - **角色与大厅**：`/api/characters*`、`/api/favorites*`、`/api/personas*`、`/api/creators/:id/characters`。文件：`characters.ts`、`lobby-recommendation.ts`、`character-social.ts`、`character-persona.ts`、`character-report*.ts`、`favorites.ts`、`public-creators.ts`
-- **创作**：`/api/creator/*`、`/api/character-wishes*`。文件：`creator-characters.ts`、`creator-tools.ts`、`creator-assistant.ts`、`creator-status-bar.ts`、`creator-analytics.ts`、`character-wishes.ts`
+- **创作**：`/api/creator/*`、`/api/advanced-cards*`、`/api/character-wishes*`。文件：`creator-characters.ts`、`advanced-cards.ts`、`advanced-card-assist.ts`、`creator-tools.ts`、`creator-assistant.ts`、`creator-status-bar.ts`、`creator-analytics.ts`、`character-wishes.ts`
 - **小说**：`/api/novels*`。文件：`novels.ts`
 - **钱包与支付**：`/api/wallet/*`、`/api/payment/*`（含 `/notify/ttzf`）、`/api/vip/*`。文件：`wallet.ts`、`payment.ts`、`payment-callbacks.ts`、`vip.ts`
 - **用户**：`/api/users/*`、`/api/telemetry/usage-time`、`/api/client-policy`。文件：`settings.ts`、`user-onboarding.ts`、`age-gate.ts`、`usage-time.ts`、`client-policy.ts`
