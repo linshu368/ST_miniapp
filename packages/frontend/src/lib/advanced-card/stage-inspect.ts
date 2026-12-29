@@ -66,17 +66,20 @@ const over = (top: Rgba, bottom: Rgba): Rgba => {
   return [mix(0), mix(1), mix(2), alpha];
 };
 
-/** 字背后实际看到的颜色；中间隔着图片就算不出来，返回 null */
-function backgroundOf(element: Element): Rgba | null {
+/** 字背后实际看到的颜色，和铺出这个颜色的元素；中间隔着图片就算不出来，返回 null */
+function backgroundOf(element: Element): { color: Rgba; owner: Element } | null {
   let seen: Rgba = [0, 0, 0, 0];
+  let owner = document.documentElement as Element;
   for (let node: Element | null = element; node && seen[3] < 0.98; node = node.parentElement) {
     const style = getComputedStyle(node);
     const image = imageColor(style.backgroundImage);
+    const before = seen[3];
     if (image === 'unknown') return null;
     if (image) seen = over(seen, image);
     seen = over(seen, parseColor(style.backgroundColor) ?? [0, 0, 0, 0]);
+    if (before < 0.5 && seen[3] >= 0.5) owner = node;
   }
-  return over(seen, [255, 255, 255, 1]);
+  return { color: over(seen, [255, 255, 255, 1]), owner };
 }
 
 function luminance([r, g, b]: Rgba): number {
@@ -145,8 +148,9 @@ function contrastIssues(stage: Element, [mode, name]: (typeof MODES)[number]): S
   for (const { element, color, faint, what } of inks(stage)) {
     if (!visible(element)) continue;
     const ink = parseColor(color);
-    const back = ink && backgroundOf(element);
-    if (!ink || !back) continue;
+    const under = ink && backgroundOf(element);
+    if (!ink || !under) continue;
+    const back = under.color;
     const opacity = opacityOf(element, stage);
     // 完全透明的是还没轮到出现的东西，比如「已复制」
     if (opacity < 0.05) continue;
@@ -156,7 +160,10 @@ function contrastIssues(stage: Element, [mode, name]: (typeof MODES)[number]): S
     const where = describe(element);
     const key = `${mode} ${where} ${what}`;
     if ((found.get(key)?.ratio ?? Infinity) <= ratio) continue;
-    const text = `${name}：${where} 的${what}看不清，颜色 ${rgbText(shown)}，底色 ${rgbText(back)}，对比 ${ratio.toFixed(1)}，至少要 4.5`;
+    // 只说颜色模型会改错地方：字淡可能是自带的透明度，底色可能是里层元素自己的
+    const faded = opacity < 0.95 ? `（自带 ${opacity.toFixed(1)} 透明度）` : '';
+    const from = describe(under.owner);
+    const text = `${name}：${where} 的${what}看不清，看到的颜色 ${rgbText(shown)}${faded}，底色 ${rgbText(back)}${from === where ? '' : `来自 ${from}`}，对比 ${ratio.toFixed(1)}，至少要 4.5`;
     found.set(key, { key, kind: mode, text, ratio });
   }
   return [...found.values()]
