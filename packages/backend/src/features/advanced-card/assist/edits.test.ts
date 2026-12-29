@@ -87,6 +87,18 @@ describe('整页色值换算', () => {
   });
 });
 
+describe('引用整页色值', () => {
+  it('直接当颜色用的包上 hsl()；已经包好的、互相赋值的、别的变量不动', () => {
+    expect(
+      hexTokens(
+        'body { --card: var(--background); background: var(--background); color: var(--foreground, #333); border: 1px solid hsl(var(--border) / 0.5); fill: var(--mine) }'
+      )
+    ).toBe(
+      'body { --card: var(--background); background: hsl(var(--background)); color: hsl(var(--foreground)); border: 1px solid hsl(var(--border) / 0.5); fill: var(--mine) }'
+    );
+  });
+});
+
 describe('模型自己编的外部地址', () => {
   it('作者没给过的去掉，给过的留着，内联的图不动', () => {
     const inline = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E")`;

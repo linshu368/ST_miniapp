@@ -98,12 +98,25 @@ export function readWhole(target: AdvancedAssistTarget, output: string): string 
   return text;
 }
 
-const TOKENS =
-  /(--(?:background|foreground|card|card-foreground|secondary|secondary-foreground|primary|primary-foreground|muted|muted-foreground|border|accent|accent-foreground)\s*:\s*)#([\da-f]{6}|[\da-f]{3})(?=\s*(?:!important\s*)?(?:[;}\n]|$))/gi;
+const TOKEN =
+  '(?:background|foreground|card|card-foreground|secondary|secondary-foreground|primary|primary-foreground|muted|muted-foreground|border|accent|accent-foreground)';
+const TOKENS = new RegExp(
+  String.raw`(--${TOKEN}\s*:\s*)#([\da-f]{6}|[\da-f]{3})(?=\s*(?:!important\s*)?(?:[;}\n]|$))`,
+  'gi'
+);
+/** 直接当颜色引用的地方；已经包在 hsl() 里的、互相赋值的不算 */
+const TOKEN_USES = new RegExp(
+  String.raw`(?<!hsla?\(\s*)(?<!--${TOKEN}\s*:\s*)var\(\s*(--${TOKEN})\s*(?:,[^()]*)?\)`,
+  'gi'
+);
 
-/** 对话页的这组色值存的是「色相 饱和度% 亮度%」。模型写这种格式常出错，让它写 #rrggbb，这里换算。只用在模型新写的部分。 */
+/**
+ * 对话页的这组色值存的是「色相 饱和度% 亮度%」。模型写这种格式常出错，让它写 #rrggbb，这里换算。
+ * 它还会写 background: var(--background)，这种格式直接当颜色用整条作废，页面退回我们的底色，
+ * 白天看着凑合、夜间字就没了，所以引用处一并包上 hsl()。只用在模型新写的部分。
+ */
 export function hexTokens(css: string): string {
-  return css.replace(TOKENS, (_, name: string, hex: string) => {
+  return css.replace(TOKEN_USES, 'hsl(var($1))').replace(TOKENS, (_, name: string, hex: string) => {
     const full = hex.length === 3 ? [...hex].map((digit) => digit + digit).join('') : hex;
     const [r = 0, g = 0, b = 0] = [0, 2, 4].map((at) => parseInt(full.slice(at, at + 2), 16) / 255);
     const max = Math.max(r, g, b);

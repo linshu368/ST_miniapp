@@ -18,7 +18,7 @@ body 整页（底色写在这里）；.bd-topbar 顶栏；.bd-model-selector 顶
 气泡里是 p、strong、em、blockquote、details 等普通标签，其中 details、code 自带会跟着昼夜变的底色。
 先分清作者说的是哪一种：
 一、只说到某一处（某种气泡、顶栏、输入框、按钮、面板、字号行距）：只写那一处的规则，别的部件都不写，尤其不写 body，不写 -- 开头的色值。
-二、说的是整体（风格、色调、氛围、白天黑夜）：第一条规则是 body，写 background 和 color，再把这组色值全部写死，没写到的部件会自动用它们：--background 整页底色、--foreground 正文、--card 输入框和小按钮的底色、--card-foreground、--primary 强调色，也是发送按钮的底色、--primary-foreground 发送按钮上的图标、--secondary 次要按钮底色（上面的图标用 --primary）、--secondary-foreground、--muted、--muted-foreground 次要小字、--border 边框。然后再写气泡等部件。
+二、说的是整体（风格、色调、氛围、白天黑夜）：第一条规则是 body，background 和 color 直接写颜色，再把这组色值全部写死，没写到的部件会自动用它们：--background 整页底色、--foreground 正文、--card 输入框和小按钮的底色、--card-foreground、--primary 强调色，也是发送按钮的底色、--primary-foreground 发送按钮上的图标、--secondary 次要按钮底色（上面的图标用 --primary）、--secondary-foreground、--muted、--muted-foreground 次要小字（在整页底色上也要看得清）、--border 边框。然后再写气泡等部件。
 要求：
 - 颜色一律写 #rrggbb 或 rgba()，-- 开头的色值也写 #rrggbb。
 - 改气泡底色时，同时在 .bd-ai-msg / .bd-user-msg 自己身上写字色，气泡下的操作按钮也要看得清，气泡里的 details、code 也要写上底色和字色。

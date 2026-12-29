@@ -45,9 +45,13 @@ function parseColor(text: string): Rgba | null {
   return rgb ? [Number(rgb[1]), Number(rgb[2]), Number(rgb[3]), Number(rgb[4] ?? 1)] : null;
 }
 
+/** 写在样式里的小图（data:）都是淡淡的纹理，按没有算；网上的图片可能是一整张照片，算不出来 */
+const TEXTURE = /url\("data:(?:\\.|[^"\\])*"\)/g;
+
 /** 渐变取各个颜色的平均；带图片的算不出来 */
-function imageColor(image: string): Rgba | 'unknown' | null {
-  if (image === 'none') return null;
+function imageColor(source: string): Rgba | 'unknown' | null {
+  const image = source.replace(TEXTURE, 'none');
+  if (/^(?:none[,\s]*)+$/.test(image)) return null;
   if (/url\(|image-set\(/.test(image)) return 'unknown';
   const colors = (image.match(/rgba?\([^)]*\)|color\(srgb[^)]*\)/g) ?? []).flatMap((part) =>
     [parseColor(part)].filter((color) => color !== null)
