@@ -1,0 +1,118 @@
+{
+  "id": "stage3-exit-card-relay-20261229",
+  "name": "stage3-exit-card-relay-20261229",
+  "title": "【阶段3】stage3-2026-12-29-exit-card-relay：首卡退出轻换卡接力实验",
+  "description": "阶段 3 正式实验：Telegram 新用户仅聊过 1 张卡且在 3–25 轮点返回离开时，按 50/50 触发池对称入组，实验组 0ms 弹出 3 张差异化高沉浸角色卡底部轻半屏一键直达新房间；同时为 stage2-/stage3-/stage4- 实验在后台补中文阶段标签。",
+  "status": "in_progress",
+  "dev_type": "feature",
+  "scope": "growth",
+  "package": "fullstack",
+  "priority": "P2",
+  "creator": "antigravity",
+  "assignee": "antigravity",
+  "createdAt": "2026-12-29",
+  "completedAt": null,
+  "branch": "codex/stage3-exit-card-relay-20261229",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/src/api/growth-experiments.ts",
+    "packages/shared/src/api/growth.ts",
+    "packages/admin/src/components/GrowthExperimentsConfigEditor.tsx",
+    "packages/backend/src/infrastructure/repositories/UserMarksRepository.ts",
+    "packages/backend/src/features/growth/exit-card-relay-experiment.ts",
+    "packages/backend/src/features/growth/exit-card-relay-experiment.test.ts",
+    "packages/backend/src/routes/exit-card-relay.ts",
+    "packages/backend/src/app.ts",
+    "packages/frontend/src/lib/api/growth.ts",
+    "packages/frontend/src/hooks/use-exit-card-relay.ts",
+    "packages/frontend/src/hooks/use-chat-page-actions.ts",
+    "packages/frontend/src/lib/telegram/hooks.ts",
+    "packages/frontend/src/components/growth/exit-card-relay-sheet.tsx",
+    "packages/frontend/src/components/chat/chat-page-content.tsx"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "shared.business.engagement-support-contracts",
+        "backend.business.engagement-support",
+        "frontend.business.conversation-ui",
+        "admin.business.config-management"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "首屏进房与前 2 轮对话 0 额外请求；第 3 轮完成后后台静默预取 1 次候选卡，点击返回时 0ms 本地同步响应；半屏组件使用 dynamic 懒加载不进聊天页首包。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "GET /api/growth/exit-card-relay 静默预检资格与候选卡",
+        "POST /api/growth/exit-card-relay/events 记录返回触发入组、选卡点击与关闭返回"
+      ],
+      "integration_points": [
+        "routes/exit-card-relay.ts 使用 request.log 记录 growth.exit_card_relay.prepared 与 growth.exit_card_relay.event，字段严格复用 safe-log 白名单（assigned_group、count、action、recorded、duration_ms）",
+        "实验落库复用 platform/experiments.ts（growth.experiment.* 与 analytics.experiment_assignments）"
+      ],
+      "events": [
+        {
+          "event": "growth.exit_card_relay.prepared",
+          "operation": "growth.exit_card_relay.prepare",
+          "levels": ["debug", "warn"],
+          "outcomes": ["succeeded", "failed"],
+          "fields": ["enabled", "assigned_group", "count", "duration_ms"]
+        },
+        {
+          "event": "growth.exit_card_relay.event",
+          "operation": "growth.exit_card_relay.event",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "rejected", "failed"],
+          "fields": ["action", "assigned_group", "recorded", "duration_ms"]
+        }
+      ],
+      "failure_paths": [
+        "预检超时或失败 → 返回 503 并记 warn，前端 fail-open 照常直接返回大厅，零阻断",
+        "事件上报参数非法 → 400 rejected；落库失败 → 503 warn，前端 keepalive 不阻塞路由跳转"
+      ],
+      "correlation": "沿用 request_id 与已绑定 user_id；按 action（triggered → clicked_card / dismissed）串联单次触发漏斗",
+      "redaction": "仅记录枚举状态、卡片数量与耗时，不记录聊天正文、token 或 initData",
+      "alerting": "不新增告警；上线 24h 人工核对 analytics.experiment_assignments 分流平衡与 growth.exit_card_relay.event 点击率",
+      "verification": [
+        "pnpm lint:backend-logging",
+        "packages/backend/src/features/growth/exit-card-relay-experiment.test.ts"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "single_surface",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "disabled",
+        "android": "disabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": ["chats", "discover"],
+      "affected_routes": ["/chat/:characterId"],
+      "affected_features": ["growth.exit_card_relay"],
+      "identity_constraints": "后端通过 !isProductSessionUser(request.user) 严格限定仅 Telegram MiniApp 原生用户参与，前端同步校验 isTMA() && !guestChat；Web/Android 游客与产品会话直接跳过。",
+      "notes": "用户明确当前阶段 3 新用户实验仅在 Telegram MiniApp 进行。"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "属于一次性 50/50 增长 A/B 实验（每人最多触发 1 次返回换卡推荐），不改变常规产品功能或玩家手册规则。"
+    }
+  }
+}

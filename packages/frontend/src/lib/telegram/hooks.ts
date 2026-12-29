@@ -270,6 +270,16 @@ export function openPaymentUrl(url: string): void {
   openExternalUrl(url);
 }
 
+/** 判断当前是否运行于 Telegram MiniApp WebView 环境。 */
+export function isTelegramRuntime(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return isTMA();
+  } catch {
+    return false;
+  }
+}
+
 /** 读取当前 Telegram 会话 initData 中是否已具备主 Bot 私信权限。非 TG 环境返回 false。 */
 export function hasTelegramWriteAccess(): boolean {
   if (typeof window === 'undefined') return false;
