@@ -134,12 +134,12 @@ export function ModuleCard({
           <span className="flex items-center gap-1.5 text-[14px] font-semibold text-foreground">
             {title}
             {tag ? (
-              <span className={cn('rounded-full px-2 py-px text-[10px] font-medium', t.tag)}>
+              <span className={cn('rounded-full px-2 py-px text-xs font-medium', t.tag)}>
                 {tag}
               </span>
             ) : null}
           </span>
-          <span className="mt-0.5 block truncate text-[11px] leading-snug text-muted-foreground">
+          <span className="mt-0.5 block truncate text-xs leading-snug text-muted-foreground">
             {summary}
           </span>
         </span>

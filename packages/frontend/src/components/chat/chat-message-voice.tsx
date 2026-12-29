@@ -57,7 +57,7 @@ export function ChatMessageVoiceFooter({
     return regenerate || toolsAction || editAction || likeAction ? (
       <div className="flex items-end gap-x-2">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1 gap-y-1">
-          <span className="text-[11px] text-muted-foreground/70">{charCount} 字</span>
+          <span className="text-xs text-muted-foreground">{charCount} 字</span>
           {toolsAction}
         </div>
         {editAction || regenerate || likeAction ? (
@@ -94,7 +94,7 @@ export function ChatMessageVoiceFooter({
     <div className="space-y-1.5">
       <div className="flex items-end gap-x-2">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1 gap-y-1">
-          <span className="text-[11px] text-muted-foreground/70">{charCount} 字</span>
+          <span className="text-xs text-muted-foreground">{charCount} 字</span>
           {audioUrl ? null : <VoiceAction {...voice} />}
           {toolsAction}
         </div>
@@ -107,9 +107,9 @@ export function ChatMessageVoiceFooter({
         ) : null}
       </div>
       {overLimit ? (
-        <p className="text-[11px] leading-snug text-destructive">{overLimit}</p>
+        <p className="text-xs leading-snug text-destructive">{overLimit}</p>
       ) : otherFailedHint ? (
-        <p className="text-[11px] leading-snug text-muted-foreground/80">{otherFailedHint}</p>
+        <p className="text-xs leading-snug text-muted-foreground">{otherFailedHint}</p>
       ) : null}
       {audioUrl ? (
         <>
@@ -124,7 +124,7 @@ export function ChatMessageVoiceFooter({
           />
           {voice.readState !== 'ready' ? <VoiceReadinessAction {...voice} /> : null}
           {attemptPriceLabel ? (
-            <p className="text-[10px] leading-snug text-muted-foreground">{attemptPriceLabel}</p>
+            <p className="text-xs leading-snug text-muted-foreground">{attemptPriceLabel}</p>
           ) : null}
           <SpokenTextPanel text={current?.spoken_text ?? ''} customHref={voice.customHref} />
         </>
@@ -153,18 +153,18 @@ function SpokenTextPanel({ text, customHref }: { text: string; customHref: strin
 
   return (
     <div className="w-full max-w-[300px] space-y-1.5 rounded-xl border border-border bg-card/60 px-2.5 py-2">
-      <p className="text-[10px] font-medium text-muted-foreground/70">本次语音文字</p>
+      <p className="text-xs font-medium text-muted-foreground">本次语音文字</p>
       {hasText ? (
         <p className="whitespace-pre-wrap break-words text-[12px] leading-relaxed text-foreground/90">
           {text}
         </p>
       ) : (
-        <p className="text-[12px] text-muted-foreground/70">这条语音生成时还没有记录文字</p>
+        <p className="text-[12px] text-muted-foreground">这条语音生成时还没有记录文字</p>
       )}
       {customHref ? (
         <Link
           href={customHref}
-          className="flex items-center gap-1 pt-0.5 text-[11px] font-medium text-primary transition-opacity hover:opacity-80"
+          className="flex items-center gap-1 pt-0.5 text-xs font-medium text-primary transition-opacity hover:opacity-80"
         >
           <Pencil className="size-3" aria-hidden />
           自定义本次语音
@@ -219,7 +219,7 @@ function VoiceReadinessAction({ readState, onLoad }: MessageVoiceState) {
       disabled={loading}
       aria-label={label}
       title={label}
-      className="inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-[11px] text-muted-foreground hover:bg-secondary disabled:opacity-60"
+      className="inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-xs text-muted-foreground hover:bg-secondary disabled:opacity-60"
     >
       {loading ? (
         <Loader2 className="size-4 animate-spin" aria-hidden />

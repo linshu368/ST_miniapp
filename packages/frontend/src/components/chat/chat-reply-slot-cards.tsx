@@ -48,7 +48,7 @@ export function ChatReplySlotCards({
               <SlotPreview kind={slot.key} dim={!enabled} />
               <div
                 className={cn(
-                  'flex items-center justify-between text-[11px] text-muted-foreground',
+                  'flex items-center justify-between text-xs text-muted-foreground',
                   !enabled && 'pointer-events-none opacity-35'
                 )}
               >
@@ -142,7 +142,7 @@ function DefaultOpenSeg({
           disabled={disabled}
           onClick={() => onChange(option.open)}
           className={cn(
-            'relative z-10 h-6 px-2 text-[11px]',
+            'relative z-10 h-6 px-2 text-xs',
             value === option.open
               ? 'font-semibold text-primary'
               : 'font-medium text-muted-foreground'

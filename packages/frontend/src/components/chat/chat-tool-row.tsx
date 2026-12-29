@@ -33,7 +33,7 @@ export function ToolRow({
       <span className="min-w-0 flex-1">
         <span className="block text-[14px] font-semibold text-foreground">{title}</span>
         {hint ? (
-          <span className="mt-0.5 block truncate text-[11px] leading-snug text-muted-foreground">
+          <span className="mt-0.5 block truncate text-xs leading-snug text-muted-foreground">
             {hint}
           </span>
         ) : null}

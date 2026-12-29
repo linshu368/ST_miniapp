@@ -22,14 +22,14 @@ export function ChatReplyLengthPicker({ model }: { model: Model }) {
       <h3 className="shrink-0 text-[13px] font-semibold text-foreground">回复长度</h3>
       {query.isPending && !config ? (
         <p
-          className="flex min-h-[34px] items-center gap-1.5 text-[11px] text-muted-foreground"
+          className="flex min-h-[34px] items-center gap-1.5 text-xs text-muted-foreground"
           role="status"
         >
           <Loader2 className="size-3.5 animate-spin" aria-hidden />
           加载偏好中
         </p>
       ) : !config || !wordCountTiers ? (
-        <div className="flex min-h-[34px] flex-1 items-center justify-between gap-2 text-[11px]">
+        <div className="flex min-h-[34px] flex-1 items-center justify-between gap-2 text-xs">
           <p className="text-muted-foreground" role="alert">
             偏好加载失败
           </p>
@@ -43,7 +43,7 @@ export function ChatReplyLengthPicker({ model }: { model: Model }) {
           </button>
         </div>
       ) : lengthOptions.length === 0 ? (
-        <p className="text-[11px] text-muted-foreground">这里暂时没有可选的档位</p>
+        <p className="text-xs text-muted-foreground">这里暂时没有可选的档位</p>
       ) : (
         <div
           className="grid min-w-0 flex-1 gap-1.5"

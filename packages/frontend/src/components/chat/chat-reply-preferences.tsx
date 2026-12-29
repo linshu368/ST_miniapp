@@ -96,15 +96,15 @@ function PreferenceHeader({
         className="relative grid min-h-10 min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1.5 px-2.5 pb-1 pt-2 text-left touch-pan-x"
       >
         <span className="absolute left-1/2 top-0.5 h-0.5 w-8 -translate-x-1/2 rounded-full bg-muted-foreground/35" />
-        <span className="text-[11px] font-semibold text-primary">自定义</span>
+        <span className="text-xs font-semibold text-foreground">自定义</span>
         {testOnly ? (
-          <span className="justify-self-start rounded-full bg-primary/10 px-1.5 py-px text-[10px] font-medium text-primary">
+          <span className="justify-self-start rounded-full bg-primary/10 px-1.5 py-px text-xs font-medium text-primary">
             仅试聊
           </span>
         ) : (
           <span
             className={cn(
-              'pointer-events-none min-w-0 truncate text-[10px] font-medium text-primary',
+              'pointer-events-none min-w-0 truncate text-xs text-muted-foreground',
               !guideVisible && 'invisible'
             )}
             aria-hidden={!guideVisible}
@@ -173,13 +173,13 @@ function CreatorTestNote() {
   const override = useGenerationConfigOverride();
   if (!override) return null;
   return (
-    <div className="flex min-h-11 items-center gap-2 pb-1 text-[11px] text-muted-foreground">
+    <div className="flex min-h-11 items-center gap-2 pb-1 text-xs text-muted-foreground">
       <span className="min-w-0 flex-1">这里改的只在试聊里生效，不影响你平时聊天</span>
       {override.customized ? (
         <button
           type="button"
           onClick={override.reset}
-          className="min-h-11 shrink-0 text-[11px] font-medium text-primary"
+          className="min-h-11 shrink-0 text-xs font-medium text-primary"
         >
           恢复成平时的
         </button>
@@ -231,7 +231,7 @@ function PreferenceInstructions({ model }: ModelProps) {
     <section aria-label="文风偏好" className="py-3 first:pt-1">
       <div className="mb-2 flex min-h-[22px] items-center gap-2">
         <h3 className="text-[13px] font-semibold text-foreground">文风偏好</h3>
-        <span className="rounded-full bg-primary/10 px-2 py-px text-[10px] font-medium text-primary">
+        <span className="rounded-full bg-primary/10 px-2 py-px text-xs font-medium text-primary">
           所有角色
         </span>
       </div>
@@ -257,11 +257,11 @@ function PreferenceInstructions({ model }: ModelProps) {
         />
       </div>
       {failed ? (
-        <p className="mt-1.5 text-[10px] text-destructive" role="alert">
+        <p className="mt-1.5 text-xs text-destructive" role="alert">
           保存失败，请重试
         </p>
       ) : status ? (
-        <p className="mt-1.5 text-right text-[10px] text-muted-foreground" role="status">
+        <p className="mt-1.5 text-right text-xs text-muted-foreground" role="status">
           {status}
         </p>
       ) : null}

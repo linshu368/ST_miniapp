@@ -96,7 +96,7 @@ export function ChatVoicePicker({ onPicked }: { onPicked: () => void }) {
     <div className="space-y-4">
       {groups.map(([group, voices]) => (
         <section key={group}>
-          <h3 className="mb-2 text-[11px] font-medium text-muted-foreground">{group}</h3>
+          <h3 className="mb-2 text-xs font-medium text-muted-foreground">{group}</h3>
           <div className="space-y-1.5">
             {voices.map((voice) => {
               const active = voice.id === selectedVoiceId;

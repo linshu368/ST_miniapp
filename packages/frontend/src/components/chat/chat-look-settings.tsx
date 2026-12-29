@@ -175,7 +175,7 @@ function ImagePicker({
           selected={selected === NO_IMAGE}
           onSelect={() => pick(characterId, NO_IMAGE)}
         >
-          <span className="grid justify-items-center gap-1.5 text-[11px]">
+          <span className="grid justify-items-center gap-1.5 text-xs">
             <Ban className="size-5" aria-hidden />无
           </span>
         </Tile>

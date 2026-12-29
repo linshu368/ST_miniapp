@@ -59,7 +59,7 @@ export function ChatDriveModePicker({
       <div className="mb-2 flex min-h-[22px] items-center gap-2">
         <h3 className="text-[13px] font-semibold text-foreground">剧情模式</h3>
         <span className="flex-1" />
-        <span className="flex items-center gap-1.5 text-[10.5px] font-medium" aria-hidden>
+        <span className="flex items-center gap-1.5 text-xs font-medium" aria-hidden>
           <span style={{ color: youColor }}>你来带</span>
           <i
             className="block h-0.5 w-[22px] rounded-sm opacity-80"
@@ -103,7 +103,7 @@ export function ChatDriveModePicker({
         </p>
       ) : null}
       {failed ? (
-        <p className="mt-1.5 text-[10px] text-destructive" role="alert">
+        <p className="mt-1.5 text-xs text-destructive" role="alert">
           未保存，请重试
         </p>
       ) : null}

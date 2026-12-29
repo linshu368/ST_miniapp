@@ -59,7 +59,7 @@ export function ChatReplyStylePicker(props: ChatReplyStylePickerProps) {
     <section aria-label="回复风格" className="py-3 first:pt-1">
       <div className="mb-2 flex min-h-[22px] items-center gap-2">
         <h3 className="text-[13px] font-semibold text-foreground">回复风格</h3>
-        <span className="text-[11px] text-muted-foreground">可多选</span>
+        <span className="text-xs text-muted-foreground">可多选</span>
         <span className="flex-1" />
         <button
           type="button"
@@ -78,7 +78,7 @@ export function ChatReplyStylePicker(props: ChatReplyStylePickerProps) {
       </div>
       <StyleChips {...props} custom={custom} onOpenEditor={openEditor} />
       {failedNames.length > 0 ? (
-        <p className="mt-1.5 text-[10px] text-destructive" role="alert">
+        <p className="mt-1.5 text-xs text-destructive" role="alert">
           {failedNames.map((name) => `「${name}」`).join('')}未保存，请重试
         </p>
       ) : null}
@@ -247,7 +247,7 @@ function StyleExplain({
         <p key={style.id} className={cn(ITEM, 'break-words')}>
           <b className="mb-px block font-semibold text-reply-style">
             {style.name}
-            <span className="ml-1.5 inline-block rounded-full bg-reply-style/15 px-1.5 align-[1px] text-[10px] font-medium">
+            <span className="ml-1.5 inline-block rounded-full bg-reply-style/15 px-1.5 align-[1px] text-xs font-medium">
               你加的
             </span>
           </b>

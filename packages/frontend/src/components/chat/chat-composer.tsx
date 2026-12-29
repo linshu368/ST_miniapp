@@ -232,7 +232,7 @@ export function ChatComposer({
       {value.length >= COUNTER_REVEAL_AT ? (
         <p
           className={cn(
-            'mt-1.5 shrink-0 pr-1 text-right text-[11px]',
+            'mt-1.5 shrink-0 pr-1 text-right text-xs',
             overLimit ? 'text-destructive' : 'text-muted-foreground'
           )}
         >

@@ -80,9 +80,7 @@ export function AppDownloadCard() {
         <AppIcon className="size-[46px] shrink-0 rounded-[22%] shadow-[0_0_0_1px_rgb(242_212_167/0.25)]" />
         <span className="min-w-0 flex-1">
           <span className="block text-[15px] font-bold tracking-[0.04em]">秘境 APP</span>
-          <span className="mt-0.5 block text-[11.5px] text-muted-foreground">
-            不用 VPN，打开就能聊
-          </span>
+          <span className="mt-0.5 block text-xs text-muted-foreground">不用 VPN，打开就能聊</span>
         </span>
         <span className="inline-flex h-8 shrink-0 items-center rounded-full bg-[linear-gradient(180deg,#eee2c7,#d0bc94)] px-4 text-[13px] font-bold tracking-[0.06em] text-[#33291b] shadow-[inset_0_1px_0_rgb(255_255_255/0.55),0_6px_16px_-6px_rgb(217_179_130/0.5)]">
           下载

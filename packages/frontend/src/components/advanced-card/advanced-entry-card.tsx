@@ -23,9 +23,9 @@ export function AdvancedEntryCard() {
       <Link
         href={ADVANCED_IMPORT_PATH}
         prefetch={false}
-        className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-primary/30 bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors active:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-primary/35 px-4 text-sm font-semibold text-foreground transition-colors active:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <FileUp className="size-4" strokeWidth={1.8} aria-hidden />
+        <FileUp className="size-4 text-primary" strokeWidth={1.8} aria-hidden />
         导入现成的卡
       </Link>
       <button

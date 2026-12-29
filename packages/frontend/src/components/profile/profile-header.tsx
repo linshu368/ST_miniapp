@@ -54,7 +54,7 @@ export function ProfileHeader({
               VIP
             </span>
           ) : null}
-          <p className="truncate text-[11px] tabular-nums text-muted-foreground">
+          <p className="truncate text-xs tabular-nums text-muted-foreground">
             ID · {userId ?? account?.userId ?? '未连接'}
           </p>
         </div>
