@@ -77,6 +77,16 @@ describe('说一句就改', () => {
     expect(call).toHaveBeenCalledTimes(1);
   });
 
+  it('新写的整页色值换算成对话页的格式；作者自己用十六进制写的卡照原样', async () => {
+    const answer = '<<<<<<< 原文\ncolor: red\n=======\n--card: #ffffff\n>>>>>>> 完';
+    call.mockResolvedValue(reply(answer, 'primary'));
+    expect((await run()).content).toBe('p { --card: 0 0% 100%; }');
+    const own = 'a { --primary: #cc0000; } p { color: red; }';
+    expect((await run({ current: own })).content).toBe(
+      'a { --primary: #cc0000; } p { --card: #ffffff; }'
+    );
+  });
+
   it('发给模型的内容：不带人设、破甲词，只带回复里的标签名', () => {
     const withTags = {
       ...card,

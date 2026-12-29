@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyEdits, assertUsable, AssistOutputError, readWhole } from './edits.js';
+import { applyEdits, assertUsable, AssistOutputError, hexTokens, readWhole } from './edits.js';
 
 const edit = (from: string, to: string) => `<<<<<<< 原文\n${from}\n=======\n${to}\n>>>>>>> 完`;
 const reason = (run: () => unknown): string => {
@@ -63,6 +63,20 @@ describe('从头写', () => {
   it('取代码块里的内容；没有代码块不算', () => {
     expect(readWhole('css', '说明\n```css\nbody {}\n```\n')).toBe('body {}');
     expect(reason(() => readWhole('guide', '```css\nbody {}\n```'))).toBe('no_block');
+  });
+});
+
+describe('整页色值换算', () => {
+  it('只换那组色值，别处的十六进制颜色、已经写对的不动', () => {
+    expect(
+      hexTokens(
+        'body { background: #f4ead2; --background: #ff0000; --card:#fff; --border: 40 30% 50% }'
+      )
+    ).toBe(
+      'body { background: #f4ead2; --background: 0 100% 50%; --card:0 0% 100%; --border: 40 30% 50% }'
+    );
+    expect(hexTokens('a { --primary: #336699 }')).toBe('a { --primary: 210 50% 40% }');
+    expect(hexTokens('a { --my-card: #336699; }')).toBe('a { --my-card: #336699; }');
   });
 });
 

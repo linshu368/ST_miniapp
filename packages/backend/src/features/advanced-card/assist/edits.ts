@@ -58,13 +58,17 @@ function locate(content: string, original: string): Omit<Span, 'text'> {
  * 把「原文 → 改成」逐段套回去。所有位置都按改之前的内容找，全部对得上才算数：
  * 宁可说没改成，也不能给作者一份改了一半的网页。
  */
-export function applyEdits(current: string, output: string): { content: string; edits: number } {
+export function applyEdits(
+  current: string,
+  output: string,
+  rewrite: (added: string) => string = (added) => added
+): { content: string; edits: number } {
   const content = lf(current);
   const spans: Span[] = [];
   for (const [, original = '', replacement = ''] of lf(output).matchAll(EDIT)) {
     if (MARKER.test(original) || MARKER.test(replacement))
       throw new AssistOutputError('edit_malformed');
-    const text = replacement.replace(/\n$/, '');
+    const text = rewrite(replacement.replace(/\n$/, ''));
     spans.push({ ...locate(content, original.replace(/\n$/, '')), text });
   }
   if (!spans.length) throw new AssistOutputError('no_edits');
@@ -92,6 +96,27 @@ export function readWhole(target: AdvancedAssistTarget, output: string): string 
     ?.trim();
   if (!text) throw new AssistOutputError('no_block');
   return text;
+}
+
+const TOKENS =
+  /(--(?:background|foreground|card|card-foreground|secondary|secondary-foreground|primary|primary-foreground|muted|muted-foreground|border|accent|accent-foreground)\s*:\s*)#([\da-f]{6}|[\da-f]{3})(?=\s*(?:!important\s*)?(?:[;}\n]|$))/gi;
+
+/** 对话页的这组色值存的是「色相 饱和度% 亮度%」。模型写这种格式常出错，让它写 #rrggbb，这里换算。只用在模型新写的部分。 */
+export function hexTokens(css: string): string {
+  return css.replace(TOKENS, (_, name: string, hex: string) => {
+    const full = hex.length === 3 ? [...hex].map((digit) => digit + digit).join('') : hex;
+    const [r = 0, g = 0, b = 0] = [0, 2, 4].map((at) => parseInt(full.slice(at, at + 2), 16) / 255);
+    const max = Math.max(r, g, b);
+    const spread = max - Math.min(r, g, b);
+    const light = max - spread / 2;
+    const saturation = spread ? spread / (1 - Math.abs(2 * light - 1)) : 0;
+    let hue = 0;
+    if (spread && max === r) hue = ((g - b) / spread + 6) % 6;
+    else if (spread && max === g) hue = (b - r) / spread + 2;
+    else if (spread) hue = (r - g) / spread + 4;
+    const tenth = (value: number) => Math.round(value * 10) / 10;
+    return `${name}${tenth(hue * 60)} ${tenth(saturation * 100)}% ${tenth(light * 100)}%`;
+  });
 }
 
 function bracesBalanced(css: string): boolean {

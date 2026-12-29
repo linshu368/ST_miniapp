@@ -16,9 +16,14 @@ body 整页（底色写在这里）；.bd-topbar 顶栏；.bd-model-selector 顶
 .bd-ai-msg 角色消息气泡；.bd-user-msg 玩家消息气泡；.bd-msg-actions / .bd-user-actions 气泡下的操作按钮
 .bd-chat-input-wrap 输入区；.bd-chat-input-wrap textarea 输入框，它外面那层 div 是圆角框；.bd-send-btn 发送按钮；.bd-opening 开场白选项
 气泡里是 p、strong、em、blockquote、details 等普通标签。
+先分清作者说的是哪一种：
+一、只说到某一处（某种气泡、顶栏、输入框、按钮、面板、字号行距）：只写那一处的规则，别的部件都不写，尤其不写 body，不写 -- 开头的色值。
+二、说的是整体（风格、色调、氛围、白天黑夜）：第一条规则是 body，写 background 和 color，再把这组色值全部写死，没写到的部件会自动用它们：--background 整页底色、--foreground 正文、--card 输入框和小按钮的底色、--card-foreground、--secondary 发送按钮底色、--secondary-foreground、--primary 强调色（会用在 --secondary 上当图标颜色）、--muted、--muted-foreground 次要小字、--border 边框。然后再写气泡等部件。
 要求：
-- 改到整页底色时，第一条规则必须是 body，并在里面把这组色值全部写死（写成「色相 饱和度% 亮度%」，不带 hsl()），没写到的部件会自动用它们：--background 整页底色、--foreground 正文、--card 输入框和小按钮的底色、--card-foreground、--secondary 发送按钮底色、--secondary-foreground、--primary 强调色（会用在 --secondary 上当图标颜色）、--muted、--muted-foreground 次要小字、--border 边框。这些字色和对应底色都要对比清楚。只改某一个部件时不写这组色值。
+- 颜色一律写 #rrggbb 或 rgba()，-- 开头的色值也写 #rrggbb。
 - 改气泡底色时，同时在 .bd-ai-msg / .bd-user-msg 自己身上写字色，气泡下的操作按钮也要看得清。
+- 玩家可能在白天也可能在夜间看，两种都要看得清：自己写了底色的地方，字色也要自己写。
+- 盖在页面上的装饰要写 pointer-events: none。
 - 正文字号不小于 15px，文字和底色对比清楚。
 - 不引用外部文件和字体；作者已经在用的图片链接保留。
 - 不隐藏按钮；不要改部件的定位和显示隐藏；不能让页面左右滑动。`;

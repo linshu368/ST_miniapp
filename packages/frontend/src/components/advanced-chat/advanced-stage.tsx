@@ -40,7 +40,7 @@ export function AdvancedStage({
   children?: ReactNode;
 }) {
   const css = useMemo(() => scopeAdvancedCss(customCss, { scope: '#advanced-chat' }), [customCss]);
-  const style = useStageStyle(height, backgroundUrl);
+  const { style, background } = useStageStyle(height, backgroundUrl);
   return (
     <div
       className="relative overflow-hidden bg-background text-foreground"
@@ -52,7 +52,9 @@ export function AdvancedStage({
         {css ? <style>{css}</style> : null}
         <div
           id="advanced-chat"
-          className="flex h-full flex-col bg-[image:var(--advanced-background)] bg-cover bg-center"
+          // 底色、字色在这一层再取一次：作者改了 body 里的 --background、--foreground，整页要跟着变
+          className="flex h-full flex-col bg-background bg-[image:var(--advanced-background)] bg-cover bg-center text-foreground"
+          style={background}
         >
           <div className="bd-immersive bd-immersive-active relative flex min-h-0 flex-1 flex-col">
             {header}
@@ -83,17 +85,19 @@ function useStageStyle(height: string, backgroundUrl: string | null) {
   useEffect(() => hydrate(), [hydrate]);
   const look = useAdvancedChatStore((state) => state.prefs.look);
   return useMemo(() => {
-    // 底色盖在图上，盖得越实背景越淡
+    // 底色盖在图上，盖得越实背景越淡；写在作者能改的那一层，盖的才是作者定的底色
     const veil = `hsl(var(--background) / ${1 - look.background / 100})`;
     const style: CSSProperties & Record<`--${string}`, string | number> = {
       height,
       '--reply-scale': look.font / 100,
       '--advanced-line': look.line,
       '--advanced-bubble': look.bubble / 100,
+    };
+    const background: CSSProperties & Record<`--${string}`, string> = {
       '--advanced-background': backgroundUrl
         ? `linear-gradient(${veil}, ${veil}), url(${JSON.stringify(backgroundUrl)})`
         : 'none',
     };
-    return style;
+    return { style, background };
   }, [height, look, backgroundUrl]);
 }

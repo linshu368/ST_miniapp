@@ -147,7 +147,10 @@ function contrastIssues(stage: Element, [mode, name]: (typeof MODES)[number]): S
     const ink = parseColor(color);
     const back = ink && backgroundOf(element);
     if (!ink || !back) continue;
-    const shown = over([ink[0], ink[1], ink[2], ink[3] * opacityOf(element, stage)], back);
+    const opacity = opacityOf(element, stage);
+    // 完全透明的是还没轮到出现的东西，比如「已复制」
+    if (opacity < 0.05) continue;
+    const shown = over([ink[0], ink[1], ink[2], ink[3] * opacity], back);
     const ratio = contrast(shown, back);
     if (ratio >= (faint ? MIN_FAINT : MIN_TEXT)) continue;
     const where = describe(element);

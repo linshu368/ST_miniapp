@@ -10,7 +10,7 @@ import {
   StatusModelError,
   type StatusModelChannel,
 } from '../../generation/tasks/status-bar-model.js';
-import { applyEdits, assertUsable, AssistOutputError, readWhole } from './edits.js';
+import { applyEdits, assertUsable, AssistOutputError, hexTokens, readWhole } from './edits.js';
 import { assistMessages } from './prompt.js';
 
 /** 首发最多占这么久，剩下的留给兜底；整次要赶在网关掐断长请求（约 100 秒）之前结束 */
@@ -44,9 +44,12 @@ export const assistTooLong = (current: string) =>
 
 function readOutput(request: AssistAdvancedCardRequest, output: string) {
   const { target, current } = request;
+  // 作者自己就用十六进制写这组色值的，多半在别处直接引用，换算了反而失效
+  const rewrite =
+    target === 'css' && hexTokens(current) === current ? hexTokens : (added: string) => added;
   const result = current.trim()
-    ? applyEdits(current, output)
-    : { content: readWhole(target, output), edits: 0 };
+    ? applyEdits(current, output, rewrite)
+    : { content: rewrite(readWhole(target, output)), edits: 0 };
   assertUsable(target, current, result.content);
   if (result.content.length > ADVANCED_CARD_LIMITS.textChars)
     throw new AssistOutputError('too_long');
