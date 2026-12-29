@@ -7,8 +7,8 @@
  *   兜底没出字就失败时不擦，用户已看到的保持不变、按中断结算；擦掉后只出了思考就失败，屏幕只剩思考，同样按中断。
  * - 兜底 fallback_first_token_ms 内没出字就放弃；兜底不再兜底（用户定）。
  * - 兜底这一路不再做拒答检测（兜底不再兜底），写出什么就交付什么。
- * - 未成年人：卡顿、断开、报错这类技术故障不做任何判断，交给供应商。只有供应商自己拒绝或内容过滤
- *   （refused、content_filter）且涉及未成年人时，不自动换模型重试——那等于专门绕开供应商对未成年人内容的拒绝。
+ * - 未成年人不做任何拦截：拒答词池命中、供应商内容过滤（content_filter）一律擦掉重写（2026-12-29 定：
+ *   不能让首发把拒答原话或写了一半的半成品直接交给用户）。兜底接管后仍然拒答或被过滤，就按中断收尾。
  *
  * 救回来的轮次按正常一轮扣费（用户定）；没救回来的与原来的中断一样免扣。
  */
@@ -20,7 +20,10 @@ import { insertLlmCall, recordStreamEnd, type StreamEnd } from './costs/call-led
 import type { GenerationLogger, GenerationRequest } from './types.js';
 import type { SseTapResult } from './upstream.js';
 
-/** 未成年人：明确词 + 1–17 岁（阿拉伯数字或中文数字；前面带数字的不算，避免「二十岁」「27岁」误中） */
+/**
+ * 未成年人：明确词 + 1–17 岁（阿拉伯数字或中文数字；前面带数字的不算，避免「二十岁」「27岁」误中）。
+ * 只用于影子续跑（shadow-primary.ts）的指标口径，不参与任何重写决策（2026-12-29 起）。
+ */
 const MINOR_PATTERN =
   /未成年|小学生|初中生|幼女|幼童|女童|男童|萝莉|正太|(?<![0-9])(?:1[0-7]|[1-9])岁|(?<![一二三四五六七八九十百])(?:十[一二三四五六七]?|[一二三四五六七八九])岁/;
 
@@ -59,7 +62,7 @@ export function toRecoveryRules(config: ChatRecoveryConfig | null): RecoveryRule
 }
 
 /**
- * 最近一来一回（上一条回复与本轮用户原话）：未成年人判断的上下文。
+ * 最近一来一回（上一条回复与本轮用户原话）：影子续跑（shadow-primary.ts）判「拒答涉及未成年」指标口径的上下文。
  * 不看最后一条 user 消息：平台规则（含未成年人限制的文字）被包在里面（engine wrapUserInput），一看必中。
  */
 export function recentDialogue(request: Pick<GenerationRequest, 'messages' | 'userInput'>) {
@@ -69,12 +72,11 @@ export function recentDialogue(request: Pick<GenerationRequest, 'messages' | 'us
 
 export type RecoveryPlan =
   | { mode: 'rewrite'; trigger: StreamEnd }
-  | { skip: 'disabled' | 'minor_guard' | 'deadline' | 'unavailable'; trigger: StreamEnd };
+  | { skip: 'disabled' | 'deadline' | 'unavailable'; trigger: StreamEnd };
 
 export function planRecovery(input: {
   pass: StreamPass;
   rules: RecoveryRules;
-  dialogue: string[];
   elapsedMs: number;
   available: boolean;
 }): RecoveryPlan | null {
@@ -85,9 +87,7 @@ export function planRecovery(input: {
     return { skip: 'disabled', trigger };
   if (!input.available) return { skip: 'unavailable', trigger };
   if (EXECUTION_LIMIT_MS - input.elapsedMs < MIN_REMAINING_MS) return { skip: 'deadline', trigger };
-  // 拒答在命中时已判过（stream-pass keepOnRefusal）；内容过滤在这里判。其余技术故障不判。
-  if (trigger === 'content_filter' && involvesMinor([input.pass.result.content, ...input.dialogue]))
-    return { skip: 'minor_guard', trigger };
+  // 拒答与内容过滤一律重写：不做未成年人判断，否则拒答原话和半成品会直接交给用户（2026-12-29 定）。
   return { mode: 'rewrite', trigger };
 }
 
