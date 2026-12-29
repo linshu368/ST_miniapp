@@ -6,6 +6,8 @@ import { BookOpen, LoaderCircle, MessageCircle, MoreHorizontal, Pencil, Plus } f
 import type { CreatorCharacterSummary } from '@miniapp/shared';
 import { useCreatorCharactersQuery } from '@/lib/api/creator-characters';
 import { chatEntryPath } from '@/lib/chat-entry';
+import { advancedEditorPath } from '@/components/advanced-card/paths';
+import { WorldCardBadge } from '@/components/characters/world-card-badge';
 import { creatorTestPath } from '@/components/creator-test/creator-test-paths';
 import {
   getCharacterDraftChangeState,
@@ -227,9 +229,12 @@ function CreatedCharacterCard({
   draftFilter: boolean;
   onManage: () => void;
 }) {
-  const editingPath = localDraft
-    ? draftEditPath(localDraft)
-    : `/creation/characters/${card.id}/edit`;
+  const advanced = card.card_format === 'advanced';
+  const editingPath = advanced
+    ? advancedEditorPath(card.id)
+    : localDraft
+      ? draftEditPath(localDraft)
+      : `/creation/characters/${card.id}/edit`;
   const openEditor = card.state === 'draft' || (draftFilter && Boolean(localDraft));
   return (
     <article className="relative overflow-hidden rounded-2xl border border-border/70 bg-card">
@@ -247,38 +252,41 @@ function CreatedCharacterCard({
           <span className="absolute bottom-2 left-2 rounded-md bg-black/60 px-2 py-1 text-[10px] text-white/85 backdrop-blur-sm">
             {createdCharacterStatusLabel(card)}
           </span>
+          <WorldCardBadge character={card} />
         </div>
         <h3 className="truncate px-3 pt-3 text-sm font-medium text-foreground">
           {card.name || '未命名角色'}
         </h3>
       </Link>
-      {/* 点封面是正式聊天；试聊（不计数据、只开畅聊）从右上角进，用编辑页还没提交的内容 */}
-      <Link
-        href={creatorTestPath(card.id)}
-        aria-label={`试聊${card.name || '角色'}`}
-        className="absolute right-0 top-0 flex min-h-11 min-w-11 items-start justify-end p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-      >
-        <span className="inline-flex items-center gap-1 rounded-md bg-black/60 px-2 py-1 text-[10px] text-white/90 backdrop-blur-sm">
-          <MessageCircle className="size-3" aria-hidden />
-          试聊
-        </span>
-      </Link>
+      {/* 点封面是正式聊天；试聊（不计数据、只开畅聊）从右上角进，用编辑页还没提交的内容；高级卡没有这种试聊 */}
+      {advanced ? null : (
+        <Link
+          href={creatorTestPath(card.id)}
+          aria-label={`试聊${card.name || '角色'}`}
+          className="absolute right-0 top-0 flex min-h-11 min-w-11 items-start justify-end p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          <span className="inline-flex items-center gap-1 rounded-md bg-black/60 px-2 py-1 text-[10px] text-white/90 backdrop-blur-sm">
+            <MessageCircle className="size-3" aria-hidden />
+            试聊
+          </span>
+        </Link>
+      )}
       {localDraft ? (
-        <p className="mt-1 px-3 text-[11px] leading-5 text-primary">
+        <p className="mt-1 px-3 text-xs leading-5 text-primary">
           {getCharacterDraftChangeState(localDraft) === 'changed'
             ? '有未提交修改'
             : '本地内容待确认'}
         </p>
       ) : null}
       {card.review_status === 'rejected' && card.review_message ? (
-        <p className="mt-1 line-clamp-2 px-3 text-[11px] leading-5 text-destructive">
+        <p className="mt-1 line-clamp-2 px-3 text-xs leading-5 text-destructive">
           {card.review_message}
         </p>
       ) : null}
       <div className="flex items-center justify-between gap-1 px-2">
         <Link
           href={editingPath}
-          className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap text-[11px] text-muted-foreground"
+          className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap text-xs text-muted-foreground"
         >
           <Pencil className="size-3.5" />
           {localDraft || card.state === 'draft' ? '继续编辑' : '编辑'}

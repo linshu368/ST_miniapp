@@ -44,7 +44,7 @@ export function FolderTabs({
       )}
     >
       <span className="max-w-[7rem] truncate">{label}</span>
-      <span className="text-[11px] font-normal opacity-70">{count}</span>
+      <span className="text-xs font-normal opacity-70">{count}</span>
     </button>
   );
 

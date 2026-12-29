@@ -504,5 +504,20 @@ describe('body-only message editing', () => {
       args: { p_message_id: 'reply' },
     });
     expect(rpcCalls[1]?.args).toMatchObject({ p_content: '新正文' + tail, p_expected_version: 1 });
+
+    const edit = (content: string, wholeReply: boolean) =>
+      history.changeMessage({
+        userId: 'owner',
+        sessionId: 'session',
+        messageId: 'reply',
+        body: { action: 'edit', role: 'assistant', expected_version: 1, content },
+        editsWholeReply: async () => wholeReply,
+      });
+    const panel = '新正文\n\n<details><summary>近况</summary>新面板</details>';
+    // 简洁模式：正文里带面板会和接回的尾部重复，拒绝
+    await expect(edit(panel, false)).rejects.toMatchObject({ code: 'message_change_not_allowed' });
+    // 高级卡的面板是作者自己写的，整条原文照存，不把旧面板接回去
+    expect((await edit('新正文', true)).content).toBe('新正文');
+    expect((await edit(panel, true)).content).toBe(panel);
   });
 });

@@ -6,7 +6,7 @@ category: business
 status: active
 owners: [backend]
 last_verified_task: .trellis/tasks/12-10-lobby-quality-score-v2/
-last_verified_at: 2026-12-16
+last_verified_at: 2026-12-29
 ---
 
 # 角色卡、大厅与收藏
@@ -103,7 +103,7 @@ recommendation/featured 原缓存 owner 与2秒周期不变，catalog-read 在�
 
 ## 角色质量评分 v2 与周度置信淘汰
 
-`quality-stats-v2.ts` + `quality-score-v2.ts` 彻底替换旧 `qualified-v1` 及 `trusted_*` 吃老本逻辑为 `qualified-v2`：仅统计首触前平台首次有效对话满 24h 且完成第 10 个有效逻辑轮次的老用户，剔除作者自玩（`character_creations.owner_user_id`）、测试会话（`creator_test`）、分支继承轮次（`branch_inherited_turns`）与测试卡（`is_test`）；90 天窗口、45 天半衰期指数衰减，多公开版本卡在最新 `public` 版本前的旧证据权重 `×0.5`。
+`quality-stats-v2.ts` + `quality-score-v2.ts` 彻底替换旧 `qualified-v1` 及 `trusted_*` 吃老本逻辑为 `qualified-v2`：仅统计首触前平台首次有效对话满 24h 且完成第 10 个有效逻辑轮次的老用户，剔除作者自玩（`character_creations.owner_user_id`）、测试会话（`creator_test`）、分支继承轮次（`branch_inherited_turns`）与测试卡（`is_test`）；90 天窗口、45 天半衰期指数衰减，多公开版本卡在最新 `published` 公开版本（`app_core.character_versions.audience = 'published'`）前的旧证据权重 `×0.5`。
 
 三阶段 8 指标经全站均值 Beta 后验平滑后按冻结物理标尺（`anchor_version = '2026-12-10-v2'`）映射为 0–100 分（留存优先权重）：① 吸睛与防秒退 10%（曝光开聊率 5% + 进房开口率 5%）、② 对话深度与回访 65%（5 轮留存、20 轮深聊、120 轮对数深度、满 7 天观察期的跨上海自然日回访）、③ 收藏与星尘价值 25%（收藏率、`>=3` 轮实扣星尘率），进房后的留存与内容价值合计占 90%。后验标准差 `score_sd` 按用户级线性化合成分实测加权方差融合平台池化方差计算。
 

@@ -23,6 +23,12 @@ import {
 import { ChatFreeZoneSection } from './chat-free-zone-section';
 import { ModelVendorIcon } from './model-vendor-icon';
 
+function toggled(set: ReadonlySet<string>, key: string): Set<string> {
+  const next = new Set(set);
+  if (!next.delete(key)) next.add(key);
+  return next;
+}
+
 function modelSelectErrorMessage(err: unknown): string {
   if (err instanceof ApiClientError && err.status >= 500) return '切换模型失败，请稍后重试';
   if (err instanceof ApiClientError && err.status === 409 && err.message) return err.message;
@@ -42,12 +48,15 @@ export function ChatModelSwitcher({
   returnTo,
   onSwitched,
   generating = false,
+  recommendedId,
 }: {
   characterId?: string;
   returnTo: string;
   /** 切换成功后通知外层收起面板 */
   onSwitched?: () => void;
   generating?: boolean;
+  /** 高级卡作者推荐的模型，只标出来 */
+  recommendedId?: string;
 }) {
   const router = useRouter();
   // This component mounts inside the opened panel: explicit intent bypasses entry deferral.
@@ -159,15 +168,9 @@ export function ChatModelSwitcher({
             tier={tier}
             collapsed={collapsed.has(tier.key)}
             selectedId={selectedId}
+            recommendedId={recommendedId}
             vipActive={data.vip_status?.active === true}
-            onToggle={() =>
-              setCollapsed((current) => {
-                const next = new Set(current);
-                if (next.has(tier.key)) next.delete(tier.key);
-                else next.add(tier.key);
-                return next;
-              })
-            }
+            onToggle={() => setCollapsed((current) => toggled(current, tier.key))}
             onSelect={(modelId) => void handleSelect(modelId)}
           />
         ))}
@@ -311,6 +314,7 @@ function TierSection({
   tier,
   collapsed,
   selectedId,
+  recommendedId,
   vipActive,
   onToggle,
   onSelect,
@@ -318,6 +322,7 @@ function TierSection({
   tier: PublicModelCatalogTier;
   collapsed: boolean;
   selectedId: string;
+  recommendedId?: string;
   vipActive: boolean;
   onToggle: () => void;
   onSelect: (modelId: string) => void;
@@ -382,6 +387,11 @@ function TierSection({
                         {model.display_name}
                       </span>
                     </span>
+                    {model.id === recommendedId ? (
+                      <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
+                        作者推荐
+                      </span>
+                    ) : null}
                   </span>
                   {model.tagline ? (
                     <span className="mt-1 line-clamp-2 block text-[11px] leading-snug text-muted-foreground">

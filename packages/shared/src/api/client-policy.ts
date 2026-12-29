@@ -70,6 +70,8 @@ export const FEATURE_IDS = [
   'chat.image',
   /** 角色语音：回复下面的按钮、工具箱「语音设置」、自定义语音页，后端受理也看它。关着时以前的语音照常能播 */
   'chat.voice',
+  /** 高级创作入口：导入现成角色卡、新建高级卡。只管入口，已有的高级卡照常能改、能聊 */
+  'creation.advanced',
 ] as const;
 export const FeatureIdSchema = z.enum(FEATURE_IDS);
 export type FeatureId = z.infer<typeof FeatureIdSchema>;
@@ -122,6 +124,7 @@ export const ClientPolicyFeaturesSchema = z.object({
   'chat.continuation_share': FeatureDecisionSchema.default({ state: 'hidden' }),
   'chat.image': FeatureDecisionSchema.default({ state: 'hidden' }),
   'chat.voice': FeatureDecisionSchema.default({ state: 'hidden' }),
+  'creation.advanced': FeatureDecisionSchema.default({ state: 'hidden' }),
 });
 export type ClientPolicyFeatures = z.infer<typeof ClientPolicyFeaturesSchema>;
 

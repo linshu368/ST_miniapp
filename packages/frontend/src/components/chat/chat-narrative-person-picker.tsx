@@ -70,7 +70,7 @@ export function ChatNarrativePersonPicker({
         <label className="block min-w-0">
           <span className="mb-2 flex min-h-[22px] items-center gap-2">
             <span className="text-[13px] font-semibold text-foreground">名字</span>
-            <span className="rounded-full bg-primary/10 px-2 py-px text-[10px] font-medium text-primary">
+            <span className="rounded-full bg-primary/10 px-2 py-px text-xs font-medium text-primary">
               所有角色
             </span>
           </span>
@@ -97,7 +97,7 @@ export function ChatNarrativePersonPicker({
         </label>
       </div>
       {personSaver.failed.person || storyNameDraft.failed ? (
-        <p className="mt-1.5 text-[10px] text-destructive" role="alert">
+        <p className="mt-1.5 text-xs text-destructive" role="alert">
           未保存，请重试
         </p>
       ) : null}

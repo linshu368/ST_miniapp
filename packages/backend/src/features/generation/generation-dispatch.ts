@@ -109,6 +109,8 @@ function createForward(input: DispatchInput) {
     const isFallback = attempt?.role === 'fallback';
     const actualRequest = {
       ...request,
+      // 采样参数是为首发模型调的，兜底不带：万一首发是因为它被拒，兜底不能再被拒一次
+      ...(isFallback ? { sampling: {} } : {}),
       model: {
         ...request.model,
         ...model,

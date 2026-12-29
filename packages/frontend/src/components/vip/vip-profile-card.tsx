@@ -52,11 +52,11 @@ export function VipProfileCard(props: VipProfileCardProps) {
       <span className="relative flex items-center justify-between gap-3">
         <span className="inline-flex items-center gap-2">
           <Crown className="size-4" strokeWidth={1.5} aria-hidden />
-          <span className="text-[11px] font-medium tracking-[0.12em]">
+          <span className="text-xs font-medium tracking-[0.12em]">
             {active ? '秘境 · VIP' : 'VIP 月卡'}
           </span>
         </span>
-        <span className="text-[10px] text-[#bda99c]">{active ? '权益生效中' : '会员开通礼'}</span>
+        <span className="text-xs text-[#cbb8a8]">{active ? '权益生效中' : '会员开通礼'}</span>
       </span>
       {tickets ? (
         <OfferTickets freeChat={freeChat} bonus={bonus} />
@@ -71,7 +71,7 @@ export function VipProfileCard(props: VipProfileCardProps) {
         </span>
       )}
       {renewal ? <VipRenewalRow live={renewal} /> : null}
-      <span className="relative mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-[#eed7bf]/10 pt-3 text-[11px] leading-5 text-[#c9b5a6]">
+      <span className="relative mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-[#eed7bf]/10 pt-3 text-xs leading-5 text-[#c9b5a6]">
         {typeof benefits?.checkin_vip_credits === 'number' && benefits.checkin_vip_credits > 0 ? (
           <Benefit label="每日签到">{vipCheckinRewardLabel(benefits)}</Benefit>
         ) : null}
@@ -86,7 +86,7 @@ export function VipProfileCard(props: VipProfileCardProps) {
         {!benefits ? <span>{loading ? '正在读取会员权益…' : '查看完整月卡权益'}</span> : null}
       </span>
       {!active ? (
-        <span className="relative mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px] leading-4 text-[#ad9a91]">
+        <span className="relative mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs leading-4 text-[#cbb8a8]">
           {tickets ? null : (
             <span>
               {bonus > 0 && monthlyPlan
@@ -119,7 +119,7 @@ function Headline({
     return (
       <span className="min-w-0">
         <span className="block text-[24px] font-medium tracking-[0.08em]">尊享会员</span>
-        <span className="mt-1 block text-[11px] leading-5 text-[#bda99c]">
+        <span className="mt-1 block text-xs leading-5 text-[#cbb8a8]">
           {vipEntryExpiryLabel(status ?? null) ?? '你的专属权益已开启'}
         </span>
       </span>
@@ -127,7 +127,7 @@ function Headline({
   if (bonus > 0)
     return (
       <span className="min-w-0">
-        <span className="block text-[11px] text-[#c9b5a6]">开通即赠星尘</span>
+        <span className="block text-xs text-[#c9b5a6]">开通即赠星尘</span>
         <span className="mt-0.5 block text-[38px] font-medium leading-[44px] tabular-nums tracking-[-0.04em]">
           {formatNumber(bonus)}
         </span>
@@ -175,9 +175,7 @@ function Ticket(props: {
         chat ? 'border-free-zone/35 bg-free-zone/[0.07]' : 'border-[#d8bca0]/30 bg-[#ead0b6]/[0.06]'
       )}
     >
-      <span
-        className={cn('block text-[11px] font-medium', chat ? 'text-free-zone' : 'text-[#e2c6a8]')}
-      >
+      <span className={cn('block text-xs font-medium', chat ? 'text-free-zone' : 'text-[#e2c6a8]')}>
         {props.label}
       </span>
       <span className="mt-1 flex items-baseline gap-0.5">
@@ -197,7 +195,7 @@ function Ticket(props: {
           </span>
         ) : null}
       </span>
-      <span className="mt-1 block text-[10.5px] leading-4 text-[#c9b5a6]">
+      <span className="mt-1 block text-xs leading-4 text-[#c9b5a6]">
         {props.caption.map((line) => (
           <span key={line} className="block truncate">
             {line}

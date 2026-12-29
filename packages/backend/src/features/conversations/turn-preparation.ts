@@ -13,6 +13,7 @@ import type { UserPersonaRepository } from '../../infrastructure/repositories/Us
 import { untilAborted } from '../../lib/abort.js';
 import type { RequestLogger } from '../../lib/logger.js';
 import { fetchModelCatalogSnapshot } from '../../platform/model-tiers.js';
+import { readCardFormat } from '../advanced-chat/repository.js';
 import { fetchPlatformInstructions } from '../engine/index.js';
 import { FirstTokenDeadlineError } from '../generation/first-token-fallback.js';
 import { prepareGeneration, resolveModelForUser } from '../generation/index.js';
@@ -120,29 +121,38 @@ export async function prepareTurnInputs(input: {
   });
   void executionPreparation.catch(() => undefined);
   const storyMemory = readStoryMemoryForTurn(input.sessionId);
-  const [model, generationContext, instructions, storyMemoryConfig, characterSettings, , rounds] =
-    await withConversationPreparationDeadline(
-      Promise.all([
-        modelPromise,
-        generationContextPromise,
-        instructionsPromise,
-        creatorTest
-          ? fetchStoryMemoryConfig().then(creatorTestStoryMemoryConfig)
-          : fetchStoryMemoryConfig(),
-        // 试聊不带人设和补充设定：作者要的效果应写在卡里，不靠自己的玩家设定。
-        // 不吞错：静默丢掉用户设定违背"一直生效"，失败与同批读取一样使本轮失败（开轮前，无孤儿行）。
-        creatorTest
-          ? Promise.resolve(NO_CHARACTER_SETTINGS)
-          : input.personas.readPromptSettings(userId, input.characterId),
-        // Ownership is already established. Recover stale writes concurrently
-        // with independent reads, but always finish recovery before startTurn.
-        input.history.recoverStaleStreaming(input.sessionId),
-        creatorTest?.checkRoundLimit
-          ? input.history.countGeneratedRounds(input.sessionId, preparationSignal)
-          : Promise.resolve(0),
-      ]),
-      preparationSignal
-    );
+  const [
+    model,
+    cardFormat,
+    generationContext,
+    instructions,
+    storyMemoryConfig,
+    characterSettings,
+    ,
+    rounds,
+  ] = await withConversationPreparationDeadline(
+    Promise.all([
+      modelPromise,
+      readCardFormat(input.characterId),
+      generationContextPromise,
+      instructionsPromise,
+      creatorTest
+        ? fetchStoryMemoryConfig().then(creatorTestStoryMemoryConfig)
+        : fetchStoryMemoryConfig(),
+      // 试聊不带人设和补充设定：作者要的效果应写在卡里，不靠自己的玩家设定。
+      // 不吞错：静默丢掉用户设定违背"一直生效"，失败与同批读取一样使本轮失败（开轮前，无孤儿行）。
+      creatorTest
+        ? Promise.resolve(NO_CHARACTER_SETTINGS)
+        : input.personas.readPromptSettings(userId, input.characterId),
+      // Ownership is already established. Recover stale writes concurrently
+      // with independent reads, but always finish recovery before startTurn.
+      input.history.recoverStaleStreaming(input.sessionId),
+      creatorTest?.checkRoundLimit
+        ? input.history.countGeneratedRounds(input.sessionId, preparationSignal)
+        : Promise.resolve(0),
+    ]),
+    preparationSignal
+  );
   if (rounds >= CREATOR_TEST_MAX_ROUNDS) {
     log.biz.info(
       {
@@ -167,6 +177,7 @@ export async function prepareTurnInputs(input: {
   return {
     chargeId,
     model,
+    cardFormat,
     userConfig: generationContext.config,
     displayName: generationContext.displayName,
     instructions,

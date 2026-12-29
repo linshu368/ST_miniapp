@@ -521,7 +521,11 @@ test('@profile @recharge @payment-flow @layout 充值下单→桥接跳转→回
   expect(createdOrder.payment_type).toBe('alipay');
   expect(createdOrder.product_type).toBe('credits');
   const expectedBridgeUrl = `https://preview-pay.local/api/payment/bridge?t=t1_preview_${createdOrder.id}`;
-  expect(bridgeUrls[0]).toBe(expectedBridgeUrl);
+  // 实际打开的链接会多带 ot（点击时间，供中转页算加载耗时），其余必须与下单返回的一致。
+  const openedUrl = new URL(bridgeUrls[0]!);
+  expect(openedUrl.searchParams.get('ot')).toMatch(/^\d+$/);
+  openedUrl.searchParams.delete('ot');
+  expect(openedUrl.toString()).toBe(expectedBridgeUrl);
 
   // 模拟支付完成后经 /api/payment/return/web 302 回到系统订单页。
   await page.goto(`/profile/recharge/${encodeURIComponent(createdOrder.id)}?payment=returned`);
@@ -540,7 +544,7 @@ test('@profile @recharge @payment-flow @layout 充值下单→桥接跳转→回
   expect(typeof storedMeta.order_created_at).toBe('number');
 
   await expect(page.getByRole('heading', { name: '正在等待支付' })).toBeVisible();
-  await expect(page.getByRole('button', { name: '重新打开支付页', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '继续支付', exact: true })).toBeVisible();
   await expectMobileLayout(page);
   await preview.screenshot('支付全链路-订单等待确认', { fullPage: false });
 
@@ -548,7 +552,7 @@ test('@profile @recharge @payment-flow @layout 充值下单→桥接跳转→回
   await expect(page.getByRole('heading', { name: '支付成功' })).toBeVisible({ timeout: 8_000 });
   await expect(page.getByText('星尘已到账', { exact: true })).toBeVisible();
   await expect(page.getByText('+21,600', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: '重新打开支付页', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '继续支付', exact: true })).toHaveCount(0);
   const cleared = await page.evaluate((orderId) => {
     return Object.keys(sessionStorage).some(
       (k) => k.startsWith('st.replay.payment_open:') && k.endsWith(`:${orderId}`)

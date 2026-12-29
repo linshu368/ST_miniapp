@@ -18,6 +18,9 @@ vi.mock('../middleware/auth.js', () => ({
   },
 }));
 vi.mock('../lib/user.js', () => ({ getOrCreateDbUser: mocks.user }));
+vi.mock('../features/advanced-chat/repository.js', () => ({
+  readCardFormat: async () => 'simple',
+}));
 vi.mock('../features/conversations/index.js', async () => ({
   ...(await import('../features/conversations/errors.js')),
   ...(await import('../features/conversations/user-placeholder.js')),

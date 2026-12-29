@@ -453,7 +453,7 @@ function useStayOnScreen(
 function ReplyNotice({ children }: { children: ReactNode }) {
   return (
     <p
-      className="mt-2 border-l-2 border-border/80 pl-2 text-[11px] leading-relaxed text-muted-foreground"
+      className="mt-2 border-l-2 border-border/80 pl-2 text-xs leading-relaxed text-muted-foreground"
       aria-live="polite"
     >
       {children}

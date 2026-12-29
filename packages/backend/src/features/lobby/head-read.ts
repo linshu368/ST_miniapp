@@ -11,6 +11,7 @@ const cardSchema = z.object({
   avatar_url: z.string(),
   tags: z.unknown(),
   creator: z.string(),
+  card_format: z.string().nullish(),
 });
 export type LobbyHeadRow = z.infer<typeof cardSchema>;
 const responseSchema = z.array(
@@ -64,7 +65,8 @@ export async function readLobbyHeadRows(db: Reader, orderedIds: string[]): Promi
   const rows = await readWithinBudget(db.$queryRaw<unknown[]>`
     WITH heads AS MATERIALIZED (
       SELECT c.id,b.position,jsonb_build_object('id',c.id,'name',c.name,'description',c.description,
-        'avatar_url',c.avatar_url,'tags',c.tags,'creator',c.creator) AS payload
+        'avatar_url',c.avatar_url,'tags',c.tags,'creator',c.creator,
+        'card_format',cr.card_format) AS payload
       FROM jsonb_array_elements_text(${JSON.stringify(orderedIds)}::jsonb) WITH ORDINALITY AS b(id,position)
       JOIN app_core.characters c ON c.id=b.id::uuid
       JOIN app_core.character_listings l ON l.character_id=c.id

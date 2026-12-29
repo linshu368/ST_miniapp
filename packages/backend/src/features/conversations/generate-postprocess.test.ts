@@ -48,6 +48,7 @@ vi.mock('../../infrastructure/repositories/ConversationHistoryRepository.js', ()
   },
 }));
 
+vi.mock('../advanced-chat/repository.js', () => ({ readCardFormat: async () => 'simple' }));
 vi.mock('../../infrastructure/repositories/CharacterCardRepository.js', () => ({
   CharacterCardRepository: class {
     requireCard = mocks.requireCard;

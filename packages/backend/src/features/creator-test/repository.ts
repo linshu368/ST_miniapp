@@ -7,6 +7,7 @@
 import type { CharacterDraft } from '@miniapp/shared';
 import { getDomainDb } from '../../lib/supabase.js';
 import type { ChatSessionRow } from '../../infrastructure/repositories/ChatSessionRepository.js';
+import { readCardFormat } from '../advanced-chat/repository.js';
 import { creatorRuntime } from '../creator/repository.js';
 
 const RPC_TIMEOUT_MS = 8_000;
@@ -17,6 +18,9 @@ export async function openCreatorTestSession(input: {
   draft: CharacterDraft;
   restart: boolean;
 }): Promise<{ session: ChatSessionRow; created: boolean }> {
+  // 试聊按简洁卡的内容做快照；高级卡用「预览作品」开一段普通对话
+  if ((await readCardFormat(input.characterId)) === 'advanced')
+    throw Object.assign(new Error('advanced card has no creator test'), { code: 'P0404' });
   const runtime = await creatorRuntime(input.draft);
   const { data, error } = await getDomainDb('experience')
     .rpc('open_creator_test_session', {

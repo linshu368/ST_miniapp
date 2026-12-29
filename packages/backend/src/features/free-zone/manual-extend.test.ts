@@ -9,7 +9,6 @@ const mocks = vi.hoisted(() => ({
   community: vi.fn(),
   manual: vi.fn(),
   config: vi.fn(),
-  trial: vi.fn(),
   eqCalls: [] as Array<[string, string]>,
 }));
 
@@ -36,7 +35,6 @@ vi.mock('../../infrastructure/repositories/MiniappVipRepository.js', () => ({
 vi.mock('../community/facts.js', () => ({ readCommunityFreeChat: mocks.community }));
 vi.mock('./config.js', () => ({ fetchFreeZoneConfig: mocks.config }));
 vi.mock('./manual-grants.js', () => ({ readManualFreeChat: mocks.manual }));
-vi.mock('./trial-hours-experiment.js', () => ({ resolveTrialHoursOverride: mocks.trial }));
 
 const { extendFreeChat, FreeChatExtendError } = await import('./manual-extend.js');
 
@@ -65,7 +63,6 @@ beforeEach(() => {
     endsAt: '2026-12-05T22:49:10+08:00',
   });
   mocks.manual.mockResolvedValue([]);
-  mocks.trial.mockResolvedValue(null);
   mocks.rpc.mockResolvedValue({
     data: [{ starts_at: '2026-12-05T14:49:10+00:00', ends_at: '2026-12-07T14:49:10+00:00' }],
     error: null,

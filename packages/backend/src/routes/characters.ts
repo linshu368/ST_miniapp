@@ -44,6 +44,7 @@ import { optionalProductAuth, requireProductAuth } from '../middleware/product-a
 import { Prisma } from '@prisma/client';
 import { publicAuthorName, publicCreatorIdSql } from '../features/creator/public-author.js';
 import { readContinuationCharacterDetail } from '../features/continuations/detail.js';
+import { cardFormatMark } from '../features/advanced-card/card-format.js';
 
 const CHARACTER_STORAGE_BUCKET = process.env.CHARACTER_STORAGE_BUCKET || 'character-assets';
 const BASE_LIST_CACHE_TTL_MS = 8_000;
@@ -57,6 +58,7 @@ interface DiscoverableCharacterRow {
   creator: string;
   created_at: Date;
   listing: { last_listed_at: Date | null } | null;
+  creation: { card_format: string } | null;
 }
 
 const baseListCache = new Map<string, { expiresAt: number; rows: DiscoverableCharacterRow[] }>();
@@ -95,6 +97,7 @@ async function loadDiscoverableCharacters(
         creator: true,
         created_at: true,
         listing: { select: { last_listed_at: true } },
+        creation: { select: { card_format: true } },
       },
     })
     .then((rows) => {
@@ -177,16 +180,19 @@ export async function loadLobbyHeadCards(
       : [],
     author_name: row.creator,
     is_featured: featured.has(row.id),
+    ...cardFormatMark(row.card_format),
   }));
 }
 
-/** Detail-only credit: do not fan author-profile lookups out over the lobby list. */
+/** Detail-only credit (author and card type): do not fan author-profile lookups out over the lobby list. */
 async function resolveCharacterDetailCredit(
   characterId: string,
   originalCreator: string,
   viewerId: string | null,
   log: FastifyBaseLogger
-): Promise<Pick<CharacterDetail, 'author_name' | 'public_creator_id' | 'is_owner'>> {
+): Promise<
+  Pick<CharacterDetail, 'author_name' | 'public_creator_id' | 'is_owner' | 'card_format'>
+> {
   try {
     const [profile] = await prisma.$queryRaw<
       Array<{
@@ -194,10 +200,11 @@ async function resolveCharacterDetailCredit(
         display_name: string | null;
         tg_first_name: string | null;
         public_creator_id: string | null;
+        card_format?: string;
       }>
     >`
       SELECT creation.owner_user_id::text AS owner_user_id, settings.display_name, settings.tg_first_name,
-        CASE WHEN EXISTS (
+        creation.card_format, CASE WHEN EXISTS (
           SELECT 1 FROM app_core.character_creations work
           JOIN app_core.characters card ON card.id = work.character_id
           WHERE work.owner_user_id = creation.owner_user_id AND NOT card.is_test
@@ -212,6 +219,7 @@ async function resolveCharacterDetailCredit(
         author_name: publicAuthorName(profile),
         ...(profile.public_creator_id ? { public_creator_id: profile.public_creator_id } : {}),
         ...(viewerId && profile.owner_user_id === viewerId ? { is_owner: true } : {}),
+        ...cardFormatMark(profile.card_format),
       };
   } catch (err) {
     log.warn(
@@ -299,6 +307,7 @@ function registerCharacterList(app: FastifyInstance): void {
       author_name: c.creator,
       // 「最新」页不残留热门金框。
       is_featured: featuredIds.has(c.id),
+      ...cardFormatMark(c.creation?.card_format),
     }));
 
     // 推荐页的冷启动卡每次请求重排，缓存会把随机结果钉死；「最新」页是确定顺序，保留 60 秒。

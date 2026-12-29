@@ -2,11 +2,11 @@
 
 适用于 `packages/frontend`。
 
-规则来源为根 `AGENTS.md`、`docs/ARCHITECTURE.md` 和本目录专题规范；包级 `CLAUDE.md` 已删除，ST iframe/bridge 只作为禁止恢复的历史边界。
+规则来源为根 `AGENTS.md`、`docs/ARCHITECTURE.md` 和本目录专题规范；包级 `CLAUDE.md` 已删除。
 
 ## 开发前检查
 
-- 阅读根 `AGENTS.md`、本目录入口及相关专题；不得恢复已退场的 ST iframe/bridge。
+- 阅读根 `AGENTS.md`、本目录入口及相关专题。
 - 阅读 `docs/ARCHITECTURE.md` 的第 1、3、4、7 节，改到哪块业务再读 `docs/architecture/` 下对应文档。
 - 搜索现有 `packages/frontend/src/lib/api`、`components`、`stores`、`app` 实现。
 - 若改动跨越 backend / API / database，同步阅读 `.trellis/spec/guides/cross-layer-thinking-guide.md`。
@@ -25,11 +25,11 @@
 - 未经 PRD 或需求明确要求，不修改 UX、文案、布局、视觉风格或页面交互结构。
 - 不新增 `any`。
 
-## 已退场架构保护
+## 创作者内容与旧架构
 
-- SillyTavern、ST iframe、postMessage bridge 和对应协议包已退场。
-- 不得新增 `lib/bridge`、ST mirror、`platformAction`、`useSTEvent`、业务 iframe 或兼容层。
-- 聊天能力使用当前自研页面、Backend REST/SSE 与 `src/lib/api/` 数据层。
+- 创作者写的 HTML、CSS、脚本只在高级卡对话页（`components/advanced-chat`、`lib/advanced-chat`）里显示：片段经 DOMPurify 过滤，CSS 限定在 `#advanced-chat` 内，完整网页进双层沙箱窗口。
+- Telegram 和安卓壳会把原生接口注入所有子窗口，沙箱管不到，靠 `frame-script.ts` 的遮挡和禁止再开子窗口来隔离。新增能让创作者脚本运行的地方必须复用它，不另写一套。
+- SillyTavern、ST mirror、`platformAction`、`useSTEvent` 和对应协议包已删除。聊天能力使用当前自研页面、Backend REST/SSE 与 `src/lib/api/` 数据层。
 
 ## 架构与实现要求
 
@@ -57,7 +57,7 @@
 - 视觉或页面交互改动需要检查桌面端与移动端状态。
 - 检查组件中是否仍存在直接 `fetch` / `axios` 调用。
 - 检查是否误用 `useEffect` 做数据获取。
-- 检查是否误增了已退场的 ST iframe/bridge 或第二套 SSE/HTTP client。
+- 检查是否误增了第二套 SSE/HTTP client，或绕开 `frame-script.ts` 运行创作者脚本。
 - 检查是否直接使用了数据库行类型。
 - 检查实现是否复用现有组件与功能结构，且没有明显无用代码或过度设计。
 - 检查复杂逻辑的必要注释和相关文档；记录测试必要性判断，并确认适用验证已执行。

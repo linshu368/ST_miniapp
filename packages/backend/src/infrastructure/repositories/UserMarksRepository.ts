@@ -23,6 +23,8 @@ export const USER_MARK_KEYS = {
   chatImageIntroSeen: 'chat_image_intro.seen',
   /** 关掉了画图邀请卡（count>0 即不再引导） */
   chatImageIntroDismissed: 'chat_image_intro.dismissed',
+  /** 阶段 3 首卡退出轻换卡接力已触发过（每人终身最多 1 次） */
+  exitCardRelayTriggered: 'exit_card_relay.triggered',
 } as const;
 
 export type UserMarkKey = (typeof USER_MARK_KEYS)[keyof typeof USER_MARK_KEYS];

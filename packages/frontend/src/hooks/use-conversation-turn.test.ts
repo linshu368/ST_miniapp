@@ -1539,6 +1539,46 @@ describe('terminal SSE batches retain delivered text until persistence catches u
     expect(runtime.reportFirstToken).toHaveBeenCalledOnce();
   });
 
+  it('上一轮写完、落库态还没取回来时发送，照样发出去，不丢玩家的话', async () => {
+    const streams: Parameters<
+      typeof import('@/lib/api/conversation-stream').streamConversationTurn
+    >[0][] = [];
+    runtime.stream.mockImplementation(async (options) => {
+      streams.push(options);
+      const id = `a${streams.length}`;
+      options.onStart({
+        type: 'start',
+        assistant_message_id: id,
+        user_message_id: `u${streams.length}`,
+        turn_index: streams.length,
+        revision: 0,
+      });
+      options.onDelta(`reply ${id}`);
+      options.onDone({
+        type: 'done',
+        assistant_message_id: id,
+        status: 'complete',
+        finish_reason: 'stop',
+      });
+    });
+    let refreshed!: () => void;
+    runtime.client.invalidateQueries.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (refreshed = resolve))
+    );
+    const first = RenderTurn().runTurn({ mode: 'send', content: 'first' });
+    await vi.waitFor(() => expect(refreshed).toBeTypeOf('function'));
+    expect(RenderTurn().generating).toBe(false);
+    await RenderTurn().runTurn({ mode: 'send', content: 'second' });
+    expect(streams.map(({ content }) => content)).toEqual(['first', 'second']);
+    refreshed();
+    await first;
+    expect(
+      RenderTurn()
+        .messages.filter(({ role }) => role === 'assistant')
+        .map(({ content }) => content)
+    ).toEqual(['reply a1', 'reply a2']);
+  });
+
   it('keeps an unacknowledged terminal reply when the next turn starts from an old server snapshot', async () => {
     const streams: {
       options: Parameters<typeof import('@/lib/api/conversation-stream').streamConversationTurn>[0];

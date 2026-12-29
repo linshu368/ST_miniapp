@@ -44,7 +44,7 @@ export function ChatCustomReplyStyleEditor({
     <div className="mt-2.5 flex flex-col gap-2 rounded-xl border border-reply-style/30 bg-reply-style/[0.06] p-2.5">
       <div className="flex items-baseline justify-between px-0.5 text-xs font-medium text-reply-style">
         <span>写得越详细，效果越好</span>
-        <span className="text-[10.5px] font-normal tabular-nums text-muted-foreground">
+        <span className="text-xs font-normal tabular-nums text-muted-foreground">
           {length}/{CUSTOM_REPLY_STYLE_INSTRUCTIONS_MAX}
         </span>
       </div>
@@ -79,7 +79,7 @@ export function ChatCustomReplyStyleEditor({
         className="h-8 w-full min-w-0 rounded-[10px] border border-transparent bg-foreground/[0.065] px-3 text-[12.5px] text-foreground placeholder:text-muted-foreground focus-visible:border-reply-style/55 focus-visible:outline-none disabled:opacity-60"
       />
       {error ? (
-        <p className="px-0.5 text-[11px] text-destructive" role="alert">
+        <p className="px-0.5 text-xs text-destructive" role="alert">
           {error}
         </p>
       ) : null}

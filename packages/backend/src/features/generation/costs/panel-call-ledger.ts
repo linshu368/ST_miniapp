@@ -1,5 +1,6 @@
 /**
- * 状态栏 / 记忆栏每次模型调用的台账（表 ops.llm_calls，lane = status_bar / memory_bar，见 20261126_panel_llm_calls.sql）。
+ * 状态栏通道每次模型调用的台账（表 ops.llm_calls）：状态栏 / 记忆栏（lane = status_bar / memory_bar，见
+ * 20261126_panel_llm_calls.sql），和借用这条通道的大世界卡改引导页 / 美化（card_guide / card_look）。
  *
  * 首发、兜底、成功、失败、被丢弃的都记：成本看板要的是「花了多少」，不管结果有没有被采用。
  * 面板调用不属于任何聊天轮次（chat_history_id 为空），所以不会被经营核心算进聊天成本。
@@ -32,15 +33,23 @@ export interface PanelCallFacts {
   completionTokens: number | null;
 }
 
-export interface PanelLlmCall extends PanelCallFacts {
-  panel: StatusMemoryPanel;
+/** 大世界卡「说一句就改」的一次请求；runId 把首发和兜底串起来，和日志里的是同一个 */
+export interface CardAssistCall {
+  lane: 'card_guide' | 'card_look';
+  runId: string;
+}
+
+type PanelCallPurpose =
+  | { panel: StatusMemoryPanel; trigger: 'auto' | 'manual'; task?: undefined }
+  | { task: CardAssistCall; panel?: undefined; trigger?: undefined };
+
+export type PanelLlmCall = PanelCallFacts & {
   role: 'primary' | 'fallback';
-  trigger: 'auto' | 'manual';
   /** completed，或 StatusModelError 的错误码（first_token_timeout、http_429、truncated…） */
   endReason: string;
   /** 可选显式透传来源端；缺省时从当前 ALS 上下文读取，非法值降级为 null */
   clientSurface?: string | null;
-}
+} & PanelCallPurpose;
 
 const bounded = (value: string | null, max: number) =>
   value && value.length <= max ? value : null;
@@ -51,15 +60,17 @@ const status = (value: number | null) =>
 
 async function insertPanelLlmCall(call: PanelLlmCall, clientSurface: string | null): Promise<void> {
   if (!call.dispatchedAt) return;
+  const lane = call.task?.lane ?? (call.panel === 'memory' ? 'memory_bar' : 'status_bar');
   await prisma.$executeRaw`
     INSERT INTO ops.llm_calls (
       id, chat_history_id, provider, model, generation_id, request_id, http_status,
-      prompt_tokens, completion_tokens, lane, role, panel_trigger, dispatched_at, end_reason, client_surface)
+      prompt_tokens, completion_tokens, lane, role, panel_trigger, task_run_id, dispatched_at, end_reason,
+      client_surface)
     VALUES (
       ${randomUUID()}::uuid, NULL, ${call.provider}, ${bounded(call.model, 256)},
       ${bounded(call.generationId, 512)}, ${bounded(call.requestId, 512)}, ${status(call.httpStatus)}::integer,
       ${tokens(call.promptTokens)}::bigint, ${tokens(call.completionTokens)}::bigint,
-      ${call.panel === 'memory' ? 'memory_bar' : 'status_bar'}, ${call.role}, ${call.trigger},
+      ${lane}, ${call.role}, ${call.trigger ?? null}, ${call.task?.runId ?? null}::uuid,
       ${call.dispatchedAt}::timestamptz, ${call.endReason.slice(0, 32) || 'unknown'}, ${clientSurface})`;
 }
 

@@ -95,7 +95,7 @@ function turnsKeyOf(messages: readonly ChatMessage[]): string {
  * 回到最新：平时是无字圆钮；回复有结果了（出完了，或确定不会再出）伸成胶囊、露出她的头像。
  * 看得见的部分 40px，点击区向外各扩 4px。
  */
-function LatestJumpButton({
+export function LatestJumpButton({
   unseen,
   avatarUrl,
   onClick,

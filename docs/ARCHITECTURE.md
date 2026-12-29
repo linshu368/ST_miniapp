@@ -229,7 +229,7 @@ experience.chat_sessions  1 ─── N  experience.chat_history
 - **模型**：`/api/v1/models/*`、`/api/platform/*/models`、`/api/admin/model-providers/*`。文件：`models.ts`、`admin-model-providers.ts`
 - **语音与影像**：`/api/v1/voice/*`、`/api/v1/chat-image/config`、`/api/v1/conversations/:id/reply-images`、`/api/image-plaza/*`。文件：`voice.ts`、`chat-image.ts`、`image-plaza*.ts`、`video-plaza*.ts`
 - **角色与大厅**：`/api/characters*`、`/api/favorites*`、`/api/personas*`、`/api/creators/:id/characters`。文件：`characters.ts`、`lobby-recommendation.ts`、`character-social.ts`、`character-persona.ts`、`character-report*.ts`、`favorites.ts`、`public-creators.ts`
-- **创作**：`/api/creator/*`、`/api/character-wishes*`。文件：`creator-characters.ts`、`creator-tools.ts`、`creator-assistant.ts`、`creator-status-bar.ts`、`creator-analytics.ts`、`character-wishes.ts`
+- **创作**：`/api/creator/*`、`/api/advanced-cards*`、`/api/character-wishes*`。文件：`creator-characters.ts`、`advanced-cards.ts`、`advanced-card-assist.ts`、`creator-tools.ts`、`creator-assistant.ts`、`creator-status-bar.ts`、`creator-analytics.ts`、`character-wishes.ts`
 - **小说**：`/api/novels*`。文件：`novels.ts`
 - **钱包与支付**：`/api/wallet/*`、`/api/payment/*`（含 `/notify/ttzf`）、`/api/vip/*`。文件：`wallet.ts`、`payment.ts`、`payment-callbacks.ts`、`vip.ts`
 - **用户**：`/api/users/*`、`/api/telemetry/usage-time`、`/api/client-policy`。文件：`settings.ts`、`user-onboarding.ts`、`age-gate.ts`、`usage-time.ts`、`client-policy.ts`
@@ -314,7 +314,7 @@ packages/backend/src/
 - **发布**：`main` 自动部署生产（Railway 各服务 trigger 为 `branch=main`，Vercel 生产跟 `main`）；`dev` 部署 Railway development（连 test 库）。数据库迁移不随部署执行，需要的话在合并前后按 §7.4 单独跑。
 - **流量路径**：浏览器直接把 `/api/*` 发往 backend 公网域名，中间没有反代。前端的 `NEXT_PUBLIC_API_URL`（build 期固化）与后端的 CORS 来源必须成对配好。
 - **Railway IaC**：`.railway/railway.ts` 声明 `development`（跟 `dev`）与 `production`（跟 `main`）；改动走 `railway config plan/apply`，渲染 production 必须显式 `RAILWAY_CONFIG_ENV=production`，见 [Railway 运维](../ops/railway/README.md)。对 `dev` 的 PR 打 `preview` 标签后由 `railway-pr-env.yml` 拉起 `pr-{N}` 临时环境（连 test 库，删掉 VIP 提醒 Cron）。
-- **Vercel 预览按需构建**：三个项目共用 `scripts/vercel-ignore-build.sh`，`main` / `dev` 只在本项目依赖目录变化时构建，其他分支默认不出预览（规则见 `AGENTS.md`）。
+- **Vercel 预览按需构建**：三个项目共用 `scripts/vercel-ignore-build.sh`，`main` 只在本项目依赖目录变化时构建，其他分支（包括 `dev`）默认不构建（规则见 `AGENTS.md`）。
 - **CI**（`.github/workflows/`）：`ci.yml`（PR 触发：typecheck / lint / import guard / legacy guard / 测试；前端与 admin build 只在进 `main` 的 PR 上跑；`sync/*` PR 跳过）、`docker-build.yml`（改到镜像相关文件才构建）、`db-migrate.yml`（手动迁移）、`railway-pr-env.yml`（PR 临时环境）、`trellis-archive.yml`（每天归档旧任务）。
 - **可观测性**：后端 Pino 日志进 Railway；Sentry（project `st-miniapp`，前后端共用，`service` 标签区分）收异常、性能指标与 Replay；Grafana 看板读 `analytics` 视图与 `ops` 表。见 [后端日志运行说明](backend-observability-runtime.md)、[Grafana](grafana/README.md)、[Sentry](observability/sentry/README.md)。
 

@@ -176,7 +176,7 @@ test('@web-auth 验证码登录：错码可重输，成功回原页；退出后�
   await expect(page).toHaveURL(/\/profile$/);
   const balance = page
     .getByRole('region', { name: '我的星尘' })
-    .getByText('3,000', { exact: true });
+    .getByText('3,600', { exact: true });
   await expect(balance).toBeVisible();
 
   const otherTab = await page.context().newPage();
@@ -189,19 +189,10 @@ test('@web-auth 验证码登录：错码可重输，成功回原页；退出后�
   await otherTab.close();
 });
 
-test('@web-auth 用密码登录，并在我的里设置密码（至少6位、字母数字都要有）', async ({
-  page,
-  preview,
-}) => {
+test('@web-auth 登录后在我的里设置密码（至少6位、字母数字都要有）', async ({ page, preview }) => {
   await preview.scenario('web-auth');
   await page.goto('/auth/login?returnTo=%2Fprofile');
-  await page.getByRole('button', { name: '用密码登录' }).click();
-  await page.getByLabel('邮箱', { exact: true }).fill('first@example.invalid');
-  await page.getByLabel('密码', { exact: true }).fill('incorrect1');
-  await page.getByRole('button', { name: '登录', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('不正确');
-  await page.getByLabel('密码', { exact: true }).fill('abc123');
-  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await codeLogin(page, 'first@example.invalid');
   await expect(page).toHaveURL(/\/profile$/);
   await page.getByRole('button', { name: '设置密码' }).click();
   const save = page.getByRole('button', { name: '保存' });

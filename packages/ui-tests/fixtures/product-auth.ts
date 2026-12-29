@@ -203,6 +203,7 @@ export function productAuthFixture(input: {
         'chat.continuation_share': { state: 'enabled' },
         'chat.image': { state: 'enabled' },
         'chat.voice': { state: 'hidden' },
+        'creation.advanced': { state: 'enabled' },
       },
     });
     return true;

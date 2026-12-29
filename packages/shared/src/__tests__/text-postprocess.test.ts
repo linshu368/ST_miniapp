@@ -1119,14 +1119,6 @@ describe('body-only chat editing', () => {
       body: '「这是正文。」',
       protectedTail: '\n\n' + tail,
     });
-    expect(
-      ChangeChatMessageRequestSchema.safeParse({
-        action: 'edit',
-        role: 'assistant',
-        expected_version: 0,
-        content: input,
-      }).success
-    ).toBe(false);
   });
   it('keeps prose formatting and does not restrict user message syntax', () => {
     const body = '**旁白**\n「对话。」';

@@ -1,13 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ChevronLeft, CircleHelp, PanelLeft, Scan } from 'lucide-react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 
-import { growthPromptKeys } from '@/lib/api/growth-prompts';
-import { modelCatalogKeys, useModelCatalogQuery } from '@/lib/api/models';
-import { freeZoneBoundaryDelay, isFreeZoneOpen, selectedFreeZoneModel } from '@/lib/free-zone';
+import { useSelectedEngine } from '@/hooks/use-selected-engine';
 import { requireAccount } from '@/lib/auth/login-sheet';
 import { useHasGuestChat } from '@/lib/auth/session';
 import { useChatEnrichReady } from './chat-entry-readiness';
@@ -17,15 +14,9 @@ import { usePlayerAssistantStore } from '@/stores/player-assistant-store';
 
 import { ChatModelSwitcher } from './chat-model-switcher';
 
-const engineLabels: Record<string, string> = {
-  light: '轻量引擎',
-  standard: '标准引擎',
-  premium: '旗舰引擎',
-};
-
 interface ChatTopBarProps {
   onBack: () => void;
-  backLabel?: '返回发现' | '返回对话' | '返回收藏' | '返回我的创作' | '返回作者空间';
+  backLabel?: '返回发现' | '返回对话' | '返回收藏' | '返回我的创作' | '返回编辑' | '返回作者空间';
   characterId: string;
   title: string;
   characterName?: string;
@@ -69,37 +60,7 @@ export function ChatTopBar({
   }, [hidden]);
   // 与聊天页同波：P0 会话优先；有 last-good 占位时可先展示标签。
   const enrichReady = useChatEnrichReady();
-  const catalog = useModelCatalogQuery({
-    enabled: !guestChat && (enrichReady || modelOpen),
-    characterId,
-  });
-  const selectedId = catalog.data?.selected_model_id ?? catalog.data?.catalog.default_model_id;
-  const selectedTier = catalog.data?.catalog.tiers.find((tier) =>
-    tier.models.some((model) => model.id === selectedId)
-  );
-  const freeSelected = selectedFreeZoneModel(catalog.data);
-  const freeZone = catalog.data?.free_zone ?? null;
-  // 栏目开放、但用户还没在用免费模型时，胶囊挂一个小角标把人引进面板。
-  const showFreeBadge = isFreeZoneOpen(freeZone) && !freeSelected;
-  const modelLabel =
-    guestChat || freeSelected
-      ? '畅聊引擎'
-      : selectedTier
-        ? (engineLabels[selectedTier.key] ?? '选择引擎')
-        : '选择引擎';
-
-  // 到了栏目开始/结束的时间点重新拉一次目录，面板关着时角标和选择也会跟着更新。
-  const queryClient = useQueryClient();
-  const boundaryDelay = freeZoneBoundaryDelay(freeZone);
-  useEffect(() => {
-    if (boundaryDelay === null) return;
-    const timer = setTimeout(() => {
-      void queryClient.invalidateQueries({ queryKey: modelCatalogKeys.detail });
-      // 试用到点、畅聊日开始/结束时 VIP 弹窗的资格也跟着变，不必等下次打开小程序。
-      void queryClient.invalidateQueries({ queryKey: growthPromptKeys.all });
-    }, boundaryDelay + 1000);
-    return () => clearTimeout(timer);
-  }, [boundaryDelay, queryClient]);
+  const engine = useSelectedEngine({ characterId, guestChat, enabled: enrichReady || modelOpen });
 
   return (
     <DialogPrimitive.Root open={modelOpen} onOpenChange={openModel} modal={false}>
@@ -132,10 +93,10 @@ export function ChatTopBar({
               <ChevronDown className="size-3 shrink-0 text-muted-foreground/60" aria-hidden />
             </button>
             <ModelTrigger
-              modelLabel={modelLabel}
+              modelLabel={engine.label}
               modelOpen={modelOpen}
-              freeSelected={guestChat || Boolean(freeSelected)}
-              showFreeBadge={showFreeBadge}
+              freeSelected={engine.free}
+              showFreeBadge={engine.showFreeBadge}
             />
           </div>
 

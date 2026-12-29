@@ -146,7 +146,7 @@ export function BioLinkRow({ enabled }: { enabled: boolean }) {
               {view.pill ? (
                 <span
                   className={cn(
-                    'shrink-0 rounded-full px-1.5 py-px text-[10px] font-semibold tabular-nums',
+                    'shrink-0 rounded-full px-1.5 py-px text-xs font-semibold tabular-nums',
                     view.pillTone === 'full'
                       ? 'bg-amber-500/20 text-amber-700 dark:bg-[#d9b48a]/25 dark:text-[#f6dcb2]'
                       : view.pillTone === 'warn'
@@ -165,7 +165,7 @@ export function BioLinkRow({ enabled }: { enabled: boolean }) {
                   ? 'text-[#b0703f] dark:text-[#e2b08a]'
                   : view.subTone === 'gold'
                     ? 'text-amber-700 dark:text-[#e8c793]'
-                    : 'text-muted-foreground dark:text-[#a79da6]'
+                    : 'text-muted-foreground'
               )}
             >
               {view.sub}

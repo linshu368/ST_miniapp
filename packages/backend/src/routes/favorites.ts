@@ -22,6 +22,7 @@ import { prisma } from '../lib/db.js';
 import { requestLogger } from '../lib/logger.js';
 import { resolveCharacterDisplayAvatarUrl } from './characters.js';
 import { loadLobbyFeaturedIdSet } from '../features/lobby/featured-snapshot.js';
+import { cardFormatMark } from '../features/advanced-card/card-format.js';
 import { listedCharacterWhere } from '../features/creator/access.js';
 import { MiniappCharacterFavoriteRepository } from '../infrastructure/repositories/MiniappCharacterFavoriteRepository.js';
 import {
@@ -53,6 +54,7 @@ async function readFavoriteSummaries(
         avatar_url: true,
         tags: true,
         creator: true,
+        creation: { select: { card_format: true } },
       },
     }),
     loadLobbyFeaturedIdSet(log),
@@ -79,6 +81,7 @@ async function readFavoriteSummaries(
         personality_tags: Array.isArray(character.tags) ? (character.tags as string[]) : [],
         author_name: character.creator,
         is_featured: featuredIds.has(character.id),
+        ...cardFormatMark(character.creation?.card_format),
       };
     })
   );

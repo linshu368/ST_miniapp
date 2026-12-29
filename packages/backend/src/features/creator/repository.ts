@@ -5,6 +5,7 @@ import {
   type CreatorAiReviewResult,
   composeCharacterSystemPrompt,
   emptyCharacterDraft,
+  type CardFormat,
   type CharacterDraft,
   type CreatorCharacter,
   type CreatorCharacterSummary,
@@ -30,6 +31,7 @@ interface CreationRow {
   submitted_revision: number | null;
   published_revision: number | null;
   approved_revision: number | null;
+  card_format: CardFormat;
   created_at: string;
   updated_at: string;
 }
@@ -39,7 +41,7 @@ interface SummaryRow extends Omit<CreationRow, 'draft'> {
   tags: string[];
 }
 const SUMMARY_COLUMNS =
-  'character_id,owner_user_id,name:draft->>name,description:draft->>description,tags:draft->tags,cover_asset_id,state,visibility,review_status,review_message,revision,submitted_revision,published_revision,approved_revision,created_at,updated_at';
+  'character_id,owner_user_id,name:draft->>name,description:draft->>description,tags:draft->tags,cover_asset_id,state,visibility,review_status,review_message,revision,submitted_revision,published_revision,approved_revision,card_format,created_at,updated_at';
 
 export async function creatorRuntime(draft: CharacterDraft) {
   const selected = await resolveCreatorPresets(draft.selectedPresetIds);
@@ -74,6 +76,7 @@ async function summary(row: SummaryRow): Promise<CreatorCharacterSummary> {
     submitted_revision: row.submitted_revision,
     published_revision: row.published_revision,
     approved_revision: row.approved_revision,
+    card_format: row.card_format,
     created_at: row.created_at,
     updated_at: row.updated_at,
   };
