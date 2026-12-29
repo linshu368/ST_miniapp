@@ -1,9 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { AdvancedFrame } from '@/components/advanced-chat/advanced-frame';
 import { Segmented } from './choice-fields';
 import { Empty, TextArea } from './fields';
+import { StagePreview } from './stage-preview';
 import type { AdvancedEditorModel } from './use-advanced-editor';
 
 const VIEWS = ['表单', '预览'] as const;
@@ -23,14 +23,7 @@ export function GuideSection({ editor }: { editor: AdvancedEditorModel }) {
           onChange={(guide_html) => editor.patchDisplay({ guide_html })}
         />
       ) : html.trim() ? (
-        <AdvancedFrame
-          fit={false}
-          html={html}
-          title="引导页预览"
-          frameKey={`editor-guide-${editor.id}`}
-          onCopy={() => undefined}
-          className="h-[68svh] overflow-hidden rounded-2xl border border-border"
-        />
+        <StagePreview editor={editor} show="guide" />
       ) : (
         <Empty>还没有内容</Empty>
       )}

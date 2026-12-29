@@ -1,6 +1,14 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ComponentPropsWithoutRef,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { ChevronsRight } from 'lucide-react';
 import { ComposerActionButton, MAX_USER_INPUT_LENGTH } from '@/components/chat/chat-composer';
 import { composerViewportLimits, isComposerSubmitKey } from '@/components/chat/composer-layout';
@@ -49,13 +57,103 @@ export function AdvancedComposer({
 
   if (e.editingMessage) return null;
   return (
+    <AdvancedComposerView
+      notice={m.thinkingNotice.notice}
+      focused={focused}
+      overLimit={overLimit}
+      onOpenSettings={onOpenSettings}
+      onOpenShortcuts={onOpenShortcuts}
+      onOpenIntro={() => {
+        e.setCharacterPanelLoaded(true);
+        e.setCharacterPanel('intro');
+      }}
+      inputRef={input}
+      input={{
+        value,
+        disabled,
+        placeholder: t.generating ? '对方正在回复…' : undefined,
+        onChange: (event) => setValue(event.target.value),
+        onFocus: () => setFocused(true),
+        onBlur: () => setFocused(false),
+        onCompositionStart: () => {
+          composing.current = true;
+        },
+        onCompositionEnd: () => {
+          composing.current = false;
+        },
+        onKeyDown: (event) => {
+          const key = {
+            key: event.key,
+            shiftKey: event.shiftKey,
+            isComposing: event.nativeEvent.isComposing,
+            keyCode: event.nativeEvent.keyCode,
+          };
+          if (!isComposerSubmitKey(key, composing.current)) return;
+          event.preventDefault();
+          send();
+        },
+      }}
+      action={{
+        generating: t.generating,
+        cancelling: t.cancelling,
+        disabled,
+        canSend: canSend || (continues && idle),
+        onSend: continues ? () => ask('continue_story', m.continueStory) : send,
+        onStop: () => void t.abort(),
+      }}
+      continues={continues}
+      footnote={<ComposerFootnote length={value.length} started={started} credits={credits} />}
+    />
+  );
+}
+
+/** 只有画面、不带逻辑：对话页和编辑页的预览共用。 */
+export function AdvancedComposerView({
+  notice,
+  focused = false,
+  overLimit = false,
+  continues,
+  onOpenSettings,
+  onOpenShortcuts,
+  onOpenIntro,
+  inputRef,
+  input,
+  action,
+  footnote,
+}: {
+  notice?: string | null;
+  focused?: boolean;
+  overLimit?: boolean;
+  /** 输入框空着，点发送就是继续剧情 */
+  continues: boolean;
+  onOpenSettings: () => void;
+  onOpenShortcuts: (() => void) | null;
+  onOpenIntro: () => void;
+  inputRef?: RefObject<HTMLTextAreaElement>;
+  input: ComponentPropsWithoutRef<'textarea'>;
+  action: Pick<
+    ComponentProps<typeof ComposerActionButton>,
+    'generating' | 'cancelling' | 'disabled' | 'canSend' | 'onSend' | 'onStop'
+  >;
+  footnote: ReactNode;
+}) {
+  return (
     <div
       className={cn(
         'bd-chat-input-wrap shrink-0 px-2.5 pt-1.5',
         focused ? 'pb-2' : 'pb-[var(--composer-bottom-space)]'
       )}
     >
-      <ComposerTools model={m} onOpenSettings={onOpenSettings} onOpenShortcuts={onOpenShortcuts} />
+      {notice ? (
+        <p role="status" className="px-1 pb-1.5 text-[12px] text-muted-foreground">
+          {notice}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-1.5 px-0.5 pb-2">
+        <ToolButton onClick={onOpenSettings}>设置</ToolButton>
+        {onOpenShortcuts ? <ToolButton onClick={onOpenShortcuts}>快捷指令</ToolButton> : null}
+        <ToolButton onClick={onOpenIntro}>资料</ToolButton>
+      </div>
       <div
         className={cn(
           'flex min-h-[50px] items-end rounded-[22px] border bg-card p-1 transition-colors',
@@ -63,49 +161,23 @@ export function AdvancedComposer({
         )}
       >
         <textarea
-          ref={input}
+          ref={inputRef}
           id="bd-chat-input"
           rows={1}
-          value={value}
-          disabled={disabled}
           aria-label="输入消息"
-          placeholder={t.generating ? '对方正在回复…' : '说点什么…'}
-          onChange={(event) => setValue(event.target.value)}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          onCompositionStart={() => {
-            composing.current = true;
-          }}
-          onCompositionEnd={() => {
-            composing.current = false;
-          }}
-          onKeyDown={(event) => {
-            const key = {
-              key: event.key,
-              shiftKey: event.shiftKey,
-              isComposing: event.nativeEvent.isComposing,
-              keyCode: event.nativeEvent.keyCode,
-            };
-            if (!isComposerSubmitKey(key, composing.current)) return;
-            event.preventDefault();
-            send();
-          }}
+          {...input}
+          placeholder={input.placeholder ?? '说点什么…'}
           className="chat-scroll-area min-h-10 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-3 pb-2 pt-2.5 text-[15px] leading-[22px] caret-primary placeholder:text-muted-foreground focus-visible:outline-none disabled:opacity-60"
         />
         <ComposerActionButton
           className="shrink-0"
           buttonClassName="bd-send-btn"
-          generating={t.generating}
-          cancelling={t.cancelling}
-          disabled={disabled}
-          canSend={canSend || (continues && idle)}
-          onSend={continues ? () => ask('continue_story', m.continueStory) : send}
+          {...action}
           sendLabel={continues ? '继续剧情' : '发送'}
           sendIcon={continues ? <ChevronsRight className="size-5" aria-hidden /> : undefined}
-          onStop={() => void t.abort()}
         />
       </div>
-      <ComposerFootnote length={value.length} started={started} credits={credits} />
+      {footnote}
     </div>
   );
 }
@@ -128,7 +200,7 @@ function useGrowingInput(
   }, [input, value, maxHeight]);
 }
 
-function ComposerFootnote({
+export function ComposerFootnote({
   length,
   started,
   credits,
@@ -156,39 +228,6 @@ function ComposerFootnote({
 /** 只填进输入框，由玩家自己发；已经打了字就接在后面，不冲掉。 */
 export function fillAdvancedDraft(draftKey: string | null, text: string): void {
   writeMemoryDraft(draftKey, (current) => (current.trim() ? `${current}\n${text}` : text));
-}
-
-function ComposerTools({
-  model: m,
-  onOpenSettings,
-  onOpenShortcuts,
-}: {
-  model: ChatPageModel;
-  onOpenSettings: () => void;
-  onOpenShortcuts: (() => void) | null;
-}) {
-  const { entry: e } = m;
-  return (
-    <>
-      {m.thinkingNotice.notice ? (
-        <p role="status" className="px-1 pb-1.5 text-[12px] text-muted-foreground">
-          {m.thinkingNotice.notice}
-        </p>
-      ) : null}
-      <div className="flex flex-wrap gap-1.5 px-0.5 pb-2">
-        <ToolButton onClick={onOpenSettings}>设置</ToolButton>
-        {onOpenShortcuts ? <ToolButton onClick={onOpenShortcuts}>快捷指令</ToolButton> : null}
-        <ToolButton
-          onClick={() => {
-            e.setCharacterPanelLoaded(true);
-            e.setCharacterPanel('intro');
-          }}
-        >
-          资料
-        </ToolButton>
-      </div>
-    </>
-  );
 }
 
 function ToolButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {

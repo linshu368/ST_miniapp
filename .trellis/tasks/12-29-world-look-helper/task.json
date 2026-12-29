@@ -1,0 +1,142 @@
+{
+  "id": "world-look-helper",
+  "name": "world-look-helper",
+  "title": "大世界卡：说一句就改引导页和美化，预览与对话页同一套画面",
+  "description": "引导页和平台美化各加一个「说一句就改」的输入框；两处预览改用对话页同一套组件，改完自动查白天夜间",
+  "status": "in_progress",
+  "dev_type": "fullstack",
+  "scope": null,
+  "package": "shared,backend,frontend",
+  "priority": "P1",
+  "creator": "qianpeijia",
+  "assignee": "qianpeijia",
+  "createdAt": "2026-12-29",
+  "completedAt": null,
+  "branch": "codex/world-look-helper",
+  "base_branch": "main",
+  "worktree_path": "worktrees/advanced-card",
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "backend.business.conversation-generation",
+        "frontend.business.conversation-ui",
+        "shared.business.conversation-contracts",
+        "database.business.conversation-storage"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/creation/advanced/:id", "/chat/:characterId"],
+      "apis": ["POST /api/advanced-cards/:id/assist"],
+      "android": {
+        "page_p95_baseline_ms": 1435,
+        "page_p95_target_ms": 3000,
+        "baseline_route": "/chat/:characterId",
+        "baseline_measurement": "grafana loki st_page_ready",
+        "note": "2026-12-21 至 12-28 生产 3097 次。对话页只拆组件，不多发请求，发布后不得比基线高 5%。编辑页：新页面 2026-12-29 刚上线，生产样本不足，不补零不推测"
+      },
+      "ios": {
+        "page_p95_baseline_ms": 1837,
+        "page_p95_target_ms": 3000,
+        "baseline_route": "/chat/:characterId",
+        "baseline_measurement": "grafana loki st_page_ready",
+        "note": "同期 832 次，口径同 Android"
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 60000,
+        "endpoint": "POST /api/advanced-cards/:id/assist",
+        "baseline_platform": "all",
+        "reason": "新接口没有基线；耗时由模型写多少字决定，规划阶段实测改一处约 4 秒、从零写约 11–15 秒"
+      },
+      "measurement": {
+        "source": "Grafana st_http_server_duration_seconds 按 route；日志 advanced_card.assist.finished 的 durationMs；st_page_ready 按 context_route × 平台",
+        "window": "页面基线 2026-12-21 至 12-28；发布后 24–48 小时同口径",
+        "post_release_check": "对话页就绪 P95 不超过基线 +5%；辅助接口看成功率、兜底比例和 P95"
+      },
+      "notes": "POST /api/advanced-cards/:id/assist 是新接口，没有样本，基线填 null；预览组件随编辑页加载，对话页代码体积不增加"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": ["POST /api/advanced-cards/:id/assist", "引导页与平台美化的模型调用"],
+      "integration_points": [
+        "routes/advanced-card-assist.ts 每次一条结果摘要",
+        "复用 platform/observability/http.ts 的 HTTP 终态",
+        "复用 generation/costs/panel-call-ledger.ts 的台账写入与失败事件"
+      ],
+      "events": [
+        {
+          "event": "advanced_card.assist.finished",
+          "operation": "advanced_card.assist",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "failed", "timed_out", "interrupted"],
+          "fields": [
+            "target",
+            "mode",
+            "channel",
+            "model",
+            "ask_chars",
+            "current_chars",
+            "edit_count",
+            "failure_reason",
+            "duration_ms",
+            "character_id"
+          ]
+        },
+        {
+          "event": "operation.terminal",
+          "operation": "http.request",
+          "levels": ["info", "warn", "error"],
+          "outcomes": ["succeeded", "rejected", "failed", "interrupted"],
+          "fields": ["http_status", "public_error_code", "duration_ms", "request_id", "trace_id"]
+        }
+      ],
+      "failure_paths": [
+        "没登录 401、不是作者 404、内容不合规 400、上一次还没完 429：不调用模型",
+        "首发报错、超时、没写完或对不上 → 换兜底；都不行 → warn failed，原内容不动",
+        "作者离开页面 → 中止上游调用，记 interrupted"
+      ],
+      "correlation": "沿用请求 ALS 的 request_id / trace_id；character_id 绑定业务上下文；台账 task_run_id 与日志 run_id 相同",
+      "redaction": "不记作者说的话、HTML、CSS、作品名和简介；只记长度、条数、模型、耗时和失败原因",
+      "alerting": "不新增告警，沿用 HTTP 与上游既有告警；发布后人工看成功率和兜底比例",
+      "verification": [
+        "pnpm lint:backend-logging",
+        "单测断言日志字段里没有正文",
+        "TEST 上跑一次成功和一次失败，核对日志与台账"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled",
+        "android": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": ["/creation/advanced/:id"],
+      "affected_features": ["creation.advanced"],
+      "identity_constraints": "沿用编辑大世界卡的登录与作者本人校验",
+      "notes": "用户 2026-12-29 确认三端一起上"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "用户 2026-12-29 确认：手册由用户自己补，本任务不改 AI玩法助手手册"
+    }
+  }
+}
