@@ -6,15 +6,16 @@ import { useEntryBackgroundReady } from '@/lib/entry-phase';
 import { lobbyViewerScope } from '@/lib/lobby-recommendation-state';
 import { isGuideActive, useOnboardingStore, type GuideUpdate } from '@/stores/onboarding-store';
 
-export function useOnboarding() {
+export function useOnboarding(options?: { immediate?: boolean }) {
   const scope = lobbyViewerScope();
   const progress = useOnboardingStore((state) => state.accounts[scope]);
   const hydrated = useOnboardingStore((state) => state.hydrated[scope]);
-  const ready = useEntryBackgroundReady();
+  const backgroundReady = useEntryBackgroundReady();
+  const ready = options?.immediate ? true : backgroundReady;
   useEffect(() => {
     useOnboardingStore.getState().hydrate(scope);
   }, [scope]);
-  const query = useOnboardingQuery(scope, ready && Boolean(hydrated) && !progress);
+  const query = useOnboardingQuery(scope, ready && Boolean(hydrated) && !progress, options);
   useEffect(() => {
     if (query.data) useOnboardingStore.getState().enroll(scope, query.data);
   }, [scope, query.data]);
