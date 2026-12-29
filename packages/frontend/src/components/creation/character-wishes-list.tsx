@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/sheet';
 import { useCharacterWishesQuery } from '@/lib/api/character-wishes';
 import { usePageReady } from '@/lib/perf/page-ready';
+import { trackInstantInteraction } from '@/lib/perf/action-tracker';
 import { useTelegramBackButton } from '@/lib/telegram/hooks';
 import { cn } from '@/lib/utils';
 import { type CharacterWish, type CharacterWishQuery } from '@miniapp/shared';
@@ -66,6 +67,7 @@ function useWishesList() {
   }, [sortOpen, compose, router, backHref]);
   useTelegramBackButton(goBack);
   function updateQuery(values: Record<string, string>) {
+    trackInstantInteraction('wish_filter_change', '/wishes');
     const next = listParams(search);
     for (const [key, value] of Object.entries(values)) {
       if (key === 'filter' && value === 'all') next.delete(key);

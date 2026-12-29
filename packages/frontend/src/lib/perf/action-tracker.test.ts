@@ -68,14 +68,47 @@ describe('action tracker', () => {
     expect(distribution.mock.calls[0]?.[2]).toMatchObject({
       attributes: { action: 'send_message', stalled: 'false' },
     });
-    expect(engineering.event.mock.calls.map(([, attrs]) => attrs.outcome)).toEqual([
-      'waiting',
-      'feedback',
-    ]);
+    expect(
+      engineering.event.mock.calls
+        .filter(([name]) => name === 'roleplay.action')
+        .map(([, attrs]) => attrs.outcome)
+    ).toEqual(['waiting', 'feedback']);
+    expect(
+      engineering.event.mock.calls.filter(([name]) => name === 'ui.interaction_terminal')
+    ).toHaveLength(0);
+    expect(engineering.measurement).toHaveBeenCalledWith(
+      'ui.interaction',
+      expect.any(Number),
+      expect.objectContaining({
+        action: 'send_message',
+        interaction_kind: 'async',
+        outcome: 'feedback',
+      })
+    );
     expect(engineering.measurement).toHaveBeenCalledWith(
       'roleplay.action',
       expect.any(Number),
       expect.objectContaining({ action: 'send_message', stage: 'feedback', outcome: 'feedback' })
+    );
+  });
+
+  it('records error terminal via fail() without polluting success duration or raising stall', () => {
+    const action = startAction('daily_checkin', { route: '/profile' });
+    vi.advanceTimersByTime(400);
+    action.fail();
+    vi.advanceTimersByTime(ACTION_STALL_MS * 2);
+
+    expect(captureMessage).not.toHaveBeenCalled();
+    expect(distribution).not.toHaveBeenCalled();
+    expect(engineering.measurement).not.toHaveBeenCalled();
+    expect(engineering.event).toHaveBeenCalledWith(
+      'ui.interaction_terminal',
+      expect.objectContaining({
+        route: '/profile',
+        action: 'daily_checkin',
+        interaction_kind: 'async',
+        outcome: 'error',
+      })
     );
   });
 
@@ -105,12 +138,11 @@ describe('action tracker', () => {
     completePendingAction('select_character');
     vi.advanceTimersByTime(ACTION_STALL_MS * 2);
     expect(captureMessage).not.toHaveBeenCalled();
-    expect(engineering.event.mock.calls.map(([, attrs]) => attrs.outcome)).toEqual([
-      'waiting',
-      'discarded',
-      'waiting',
-      'feedback',
-    ]);
+    expect(
+      engineering.event.mock.calls
+        .filter(([name]) => name === 'roleplay.action')
+        .map(([, attrs]) => attrs.outcome)
+    ).toEqual(['waiting', 'discarded', 'waiting', 'feedback']);
   });
 
   it('retains original feedback when the engineering mirror fails', () => {
@@ -190,7 +222,14 @@ describe('action tracker background handling', () => {
     setVisibility('visible');
     vi.advanceTimersByTime(1);
     expect(
-      engineering.event.mock.calls.filter(([, attrs]) => attrs.outcome === 'stalled')
+      engineering.event.mock.calls.filter(
+        ([name, attrs]) => name === 'roleplay.action' && attrs.outcome === 'stalled'
+      )
+    ).toHaveLength(1);
+    expect(
+      engineering.event.mock.calls.filter(
+        ([name, attrs]) => name === 'ui.interaction_terminal' && attrs.outcome === 'stalled'
+      )
     ).toHaveLength(1);
 
     action.feedback();

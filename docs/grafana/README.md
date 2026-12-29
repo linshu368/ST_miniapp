@@ -2,6 +2,24 @@
 
 页面体验和角色扮演工程性能的独立遥测实施见 [工程性能验收](engineering-performance.md)。
 
+## 三端流畅度与按钮交互耗时（2026-12-29）
+
+按三端拆分放入 Grafana 文件夹 **「主要页面耗时」**（`folderUid: fpbtm7`，数据源 `grafanacloud-logs`），顶部互配跳转链接：
+
+| 文件 / UID                                          | 覆盖端与 OS 区分                                                                      |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `st-fluency-android.json`（`st-fluency-android`）   | Android App 原生壳（`surface="android"`，纳管全部样本含平板 UA）                      |
+| `st-fluency-web.json`（`st-fluency-web`）           | Web `stmini.new.tg`（`surface="web"`，默认按 `context_os` 并列区分 Android / iOS）    |
+| `st-fluency-telegram.json`（`st-fluency-telegram`） | Telegram Mini App（`surface="telegram"`，默认按 `context_os` 并列区分 Android / iOS） |
+
+**口径与结构**
+
+- **明确排除首开**：页面打开主看 `st_page_navigation`（天然仅 `spa`），兜底看 `st_page_ready{context_navigation_type!="document"}`，终态/卡死同样过滤 `navigation_type!="document"`；不包含 `st_page_launch` 冷启动首开。
+- **五大入口折叠结构（防 Loki 限流）**：Row 0 默认展开全站总览与最慢页面/按钮排行；Row 1~5 按当前 5 个底部入口（秘境 `/characters`、对话 `/chats`、小说与影像 `/novels`、创作 `/creation`、我的 `/profile`）及下属 L2/L3 页面与各页按钮折叠下钻；Row 6 为全站切页拆解（`st_page_navigation_breakdown`）、前端 API 耗时（`st_api_total`）与采集健康（`st_telemetry_health`）。
+- **按钮点击反馈**：读取 `st_ui_interaction` / `st_ui_interaction_terminal`（`action-tracker.ts` 统一上报，扣除切后台冻结时间），按 `interaction_kind` 分三档：`instant`（≤150ms）、`navigate`（≤300ms）、`async`（≤800ms，>2500ms 记 `stalled`）。原有 `st_roleplay_action` 保留兼容。
+- **Web 端线上启用核对**：代码侧已在 `vite.web.config.ts` / `src/web/main.tsx` / `src/web/navigation.ts` 补齐根级初始化、环境变量推导与编程式跳转起点；线上出数前需确认 Vercel `st-miniapp-web` 项目已配置 `NEXT_PUBLIC_GRAFANA_COLLECTOR_URL`，且 Grafana Cloud Faro `st-miniapp` 应用的 CORS Allowed Origins 包含 `https://stmini.new.tg`。
+- **回滚**：前端设 `NEXT_PUBLIC_GRAFANA_ENABLED=false` 重新构建即关闭上报；Grafana 删除上述 3 张看板不影响既有看板与业务。
+
 运营入口是 `st-model-overview`（经营核心）；首字与兜底监控在 `st-engineering-roleplay`。`chat-first-token-manual` 只剩迁移指引，原 4 个"已合并"看板和 TextBot 系列已于 2026-11-04 删除。旧表和历史缓存保留，11个旧全历史cron退出。不要再整体启用旧缓存任务。
 
 ## 支付｜失败 / pending 与建单耗时（2026-12-14）

@@ -1,6 +1,7 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import { matchWebRoute } from './routes';
 import { readBrowserLandingPath } from '@/lib/landing-route';
+import { markPageNavigationStart } from '@/lib/perf/page-tracker';
 
 const CHANGE = 'st-web-navigation';
 function subscribe(listener: () => void) {
@@ -34,6 +35,11 @@ function navigate(href: string, replace: boolean, options?: { scroll?: boolean }
   if (url.origin !== window.location.origin || !['http:', 'https:'].includes(url.protocol))
     throw new Error('Navigation must remain on this site');
   const path = url.pathname === '/' ? readBrowserLandingPath() : url.pathname;
+  // 与 Next.js instrumentation-client 对齐：编程式 router.push/replace 也标记点击起点，
+  // 避免 Web 与 Android App 端切页回落到 mount 而漏计 st_page_navigation。
+  if (path !== window.location.pathname) {
+    markPageNavigationStart(path + url.search + url.hash);
+  }
   window.history[replace ? 'replaceState' : 'pushState'](null, '', path + url.search + url.hash);
   window.dispatchEvent(new Event(CHANGE));
   if (options?.scroll !== false) window.scrollTo(0, 0);

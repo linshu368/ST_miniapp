@@ -110,8 +110,8 @@ export default function ProfilePage() {
       feedbackAfterPaint(action);
     } catch {
       // Mutation state already carries the error; keep the click handler quiet.
-      // 但看门狗必须在这清掉，否则 2.5 秒后还会补发一条过期的 action_stall。
-      action.feedback();
+      // 明确失败走 fail() 记入 error 终态并停止 2.5s 看门狗，避免混入成功反馈耗时。
+      action.fail();
     }
   };
 

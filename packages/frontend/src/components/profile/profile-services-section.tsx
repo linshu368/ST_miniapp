@@ -15,6 +15,7 @@ import { useSupportUnreadQuery } from '@/lib/api/support';
 import { useProfileServiceEntriesReady } from './profile-readiness';
 import { useFeature } from '@/lib/policy/use-feature';
 import { AppDownloadCard } from '@/components/app-download/app-download-entry';
+import { trackInstantInteraction } from '@/lib/perf/action-tracker';
 
 const CommunitySheet = dynamic(
   () => import('./community-sheet').then((module) => module.CommunitySheet),
@@ -104,6 +105,7 @@ export function ProfileServicesSection() {
                 {showCommunity && communityEntry.data ? (
                   <ProfileRow
                     onClick={() => {
+                      trackInstantInteraction('profile_open_community', '/profile');
                       setCommunitySheetMounted(true);
                       setCommunityOpen(true);
                     }}

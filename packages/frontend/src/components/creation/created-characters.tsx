@@ -13,6 +13,7 @@ import {
   type StoredCharacterDraft,
 } from './character-editor-draft';
 import { cn } from '@/lib/utils';
+import { trackInstantInteraction } from '@/lib/perf/action-tracker';
 import { useFeature } from '@/lib/policy/use-feature';
 import { MyContinuations } from '@/components/continuations/my-continuations';
 import {
@@ -311,7 +312,10 @@ function CreatedFilterBar({
           key={item}
           type="button"
           aria-pressed={filter === item}
-          onClick={() => onChange(item)}
+          onClick={() => {
+            trackInstantInteraction('creation_filter_change', '/creation');
+            onChange(item);
+          }}
           className={cn(
             'min-h-11 rounded-xl px-3 text-xs',
             filter === item ? 'bg-primary/10 text-primary' : 'text-muted-foreground'

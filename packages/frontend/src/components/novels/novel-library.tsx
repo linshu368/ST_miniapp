@@ -7,6 +7,7 @@ import type { NovelFeedZone, NovelSummary } from '@miniapp/shared';
 import { useNovelFeedQuery } from '@/lib/api/novels';
 import { markCriticalSettled } from '@/lib/entry-phase';
 import { usePageReady } from '@/lib/perf/page-ready';
+import { startPendingAction, trackInstantInteraction } from '@/lib/perf/action-tracker';
 import { useTelegramBackButton } from '@/lib/telegram';
 import { cn } from '@/lib/utils';
 import { NovelDetailSheet } from './novel-detail-sheet';
@@ -69,11 +70,14 @@ export function NovelLibrary() {
   useTelegramBackButton(text ? () => setText('') : null, 'page');
 
   const read = useCallback(
-    (id: string, chapterNo?: number) =>
-      router.push(`/novels/${id}/read${chapterNo ? `?chapter=${chapterNo}` : ''}`),
+    (id: string, chapterNo?: number) => {
+      startPendingAction('novel_start_read', { route: '/novels' });
+      router.push(`/novels/${id}/read${chapterNo ? `?chapter=${chapterNo}` : ''}`);
+    },
     [router]
   );
   const pickTag = (next: string | null) => {
+    trackInstantInteraction('novel_filter_change', '/novels');
     setTag(next);
     setTagSheet(false);
   };
@@ -90,7 +94,13 @@ export function NovelLibrary() {
         {q ? (
           <h2 className="mt-1 text-[15px] font-semibold">搜索结果</h2>
         ) : (
-          <NovelZoneSwitch zone={zone} onChange={setZone} />
+          <NovelZoneSwitch
+            zone={zone}
+            onChange={(next) => {
+              trackInstantInteraction('novel_filter_change', '/novels');
+              setZone(next);
+            }}
+          />
         )}
       </div>
       {!q ? (
@@ -110,7 +120,10 @@ export function NovelLibrary() {
         q={q}
         zone={zone}
         tag={tag}
-        onOpen={setOpened}
+        onOpen={(item) => {
+          trackInstantInteraction('novel_open_detail', '/novels');
+          setOpened(item);
+        }}
         onClearSearch={() => setText('')}
         onClearTag={() => pickTag(null)}
       />

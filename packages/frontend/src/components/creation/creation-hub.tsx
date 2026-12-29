@@ -21,6 +21,7 @@ import { useCharacterSocialsQuery } from '@/lib/api/character-social';
 import { useFavoritesQuery } from '@/lib/api/favorites';
 import { chatEntryPath } from '@/lib/chat-entry';
 import { useFreshAfterFetch, usePageReady } from '@/lib/perf/page-ready';
+import { startPendingAction, trackInstantInteraction } from '@/lib/perf/action-tracker';
 import { cn } from '@/lib/utils';
 import { CreatedCharacters } from './created-characters';
 import { ImageStudioEntry } from './image-studio-entry';
@@ -105,7 +106,10 @@ export function CreationHub() {
 
           <button
             type="button"
-            onClick={() => router.push('/creation/characters/new')}
+            onClick={() => {
+              startPendingAction('creation_new_character', { route: '/creation' });
+              router.push('/creation/characters/new');
+            }}
             className="relative flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-primary/30 bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors active:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
           >
             开始创作角色
@@ -136,6 +140,7 @@ export function CreationHub() {
               replace
               scroll={false}
               prefetch={false}
+              onClick={() => trackInstantInteraction('creation_tab_switch', '/creation')}
               aria-current={tab === item.key ? 'page' : undefined}
               className={cn(
                 'relative flex min-h-12 items-center py-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',

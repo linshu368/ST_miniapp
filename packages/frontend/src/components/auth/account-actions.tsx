@@ -5,6 +5,7 @@ import { useLogout } from '@/lib/api/auth';
 import { useFeature } from '@/lib/policy/use-feature';
 import { useProductAuth } from '@/lib/auth/session';
 import { Button } from '@/components/ui/button';
+import { startAction } from '@/lib/perf/action-tracker';
 import { SetPasswordSheet } from './set-password-sheet';
 
 export function AccountActions() {
@@ -29,9 +30,11 @@ export function AccountActions() {
         className="w-full"
         disabled={logout.isPending}
         onClick={() => {
+          const action = startAction('account_switch', { route: '/profile' });
           void logout
             .mutateAsync()
             .then(() => {
+              action.feedback();
               try {
                 localStorage.setItem('st_auth_changed', String(Date.now()));
               } catch {
@@ -40,7 +43,9 @@ export function AccountActions() {
               // 退出后留在「我的」，变成游客版，想再登录就在这里点。
               window.location.replace('/profile');
             })
-            .catch(() => {});
+            .catch(() => {
+              action.fail();
+            });
         }}
       >
         {logout.isPending ? '正在退出…' : '退出登录 / 切换账号'}

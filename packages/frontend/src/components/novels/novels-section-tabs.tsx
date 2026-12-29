@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 import { cn } from '@/lib/utils';
+import { startPendingAction } from '@/lib/perf/action-tracker';
 import { NOVELS_SECTION_HREF, type NovelsSection } from './library-navigation';
 
 const SECTIONS: { id: NovelsSection; label: string }[] = [
@@ -49,6 +50,7 @@ export function NovelsSectionTabs({
                 return;
               }
               onLeave?.();
+              startPendingAction('novels_section_switch');
             }}
             className={cn(
               'relative flex min-h-11 min-w-16 items-center justify-center px-4 pb-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',

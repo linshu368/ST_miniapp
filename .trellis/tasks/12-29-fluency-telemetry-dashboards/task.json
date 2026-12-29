@@ -1,0 +1,193 @@
+{
+  "id": "fluency-telemetry-dashboards",
+  "name": "fluency-telemetry-dashboards",
+  "title": "三端流畅度埋点补齐、Web上报修复与Grafana三看板上线",
+  "description": "补齐 Telegram/Web/Android 三端页面打开与五大入口全量核心按钮点击反馈埋点，修复 Web 端遥测上报与编程式跳转计时，并产出导入 3 张排除首开的 Grafana 流畅度监控看板。",
+  "status": "in_progress",
+  "dev_type": "frontend",
+  "scope": "frontend,docs",
+  "package": "frontend",
+  "priority": "P2",
+  "creator": "cline",
+  "assignee": "cline",
+  "createdAt": "2026-12-29",
+  "completedAt": null,
+  "branch": "feat_web_android",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": ["frontend.infrastructure.client-ui-foundation"]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": [
+        "/characters",
+        "/creators/:id",
+        "/wishes",
+        "/wishes/:id",
+        "/wishes/:id/allocate",
+        "/chats",
+        "/chat/:id",
+        "/chat/:id/voice/:id",
+        "/chat/:id/test",
+        "/novels",
+        "/novels/:id/read",
+        "/create",
+        "/create/work/:id",
+        "/create/studio/:id",
+        "/creation",
+        "/creation/characters/new",
+        "/creation/characters/:id/edit",
+        "/creation/data",
+        "/profile",
+        "/profile/recharge",
+        "/profile/recharge/:id",
+        "/vip",
+        "/profile/spending",
+        "/profile/orders",
+        "/profile/messages",
+        "/profile/messages/:id",
+        "/profile/invite",
+        "/profile/support"
+      ],
+      "apis": ["无业务接口改动（前端 st_api_total 仅作既有观测参考）"],
+      "android": {
+        "page_p95_baseline_ms": 2184,
+        "page_p95_target_ms": 2000,
+        "baseline_route": "all_routes_spa_navigation",
+        "baseline_measurement": "grafanacloud-logs st_page_navigation (surface=telegram os=android: 2184ms N=1655; surface=android os=android: 1120ms N=996; surface=web: null)",
+        "note": "纯非阻塞埋点观测，不引入首屏额外请求或阻塞；发布后核对三端 Android 页面 P95 不劣化，并持续追踪至 <=2000ms"
+      },
+      "ios": {
+        "page_p95_baseline_ms": 2036,
+        "page_p95_target_ms": 2000,
+        "baseline_route": "all_routes_spa_navigation",
+        "baseline_measurement": "grafanacloud-logs st_page_navigation (surface=telegram os=ios: 2036ms N=749; surface=web os=ios: null)",
+        "note": "Web iOS 当前无可见样本记 null；发布并核对 Vercel Web 环境变量后观察首个 24h 窗口，确认 P95 不劣化"
+      },
+      "api": {
+        "p95_baseline_ms": 2496,
+        "p95_target_ms": 2500,
+        "endpoint": "frontend st_api_total (ok)",
+        "baseline_platform": "telegram_android",
+        "reason": "本次不修改任何后端业务接口；记录当前前端观测到的 st_api_total P95（android app 1740ms / tg android 2496ms / tg ios 2734ms / web null）作为发版对照"
+      },
+      "measurement": {
+        "source": "Grafana Cloud Loki grafanacloud-logs (service_name=st-miniapp, app_environment=production)",
+        "window": "基线：2026-12-28T06:45Z~2026-12-29T06:45Z（24h）；发布后复查：上线后 24h 同口径对比（单路由 N<100 标低样本）"
+      },
+      "notes": "所有新增埋点均走既有 Faro 有界异步队列且延后至 afterFirstScreen() 加载，不增加首屏包体或同步阻塞。Web 端需在发布时同步核对 Vercel 环境变量与 Grafana Faro Allowed Origins。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "前端三端（Telegram / Web / Android）页面打开（st_page_navigation / st_page_navigation_breakdown）与全站五大入口核心按钮交互反馈（st_ui_interaction / st_ui_interaction_terminal）",
+        "Web 端 Faro SDK 根级初始化与编程式路由跳转计时修复"
+      ],
+      "integration_points": [
+        "复用 packages/frontend/src/lib/perf/grafana.ts 统一 Faro 出口（有界队列、3s 超时、beforeSend 白名单）",
+        "扩展 packages/frontend/src/lib/perf/grafana-schema.ts 有限测量与事件枚举白名单",
+        "扩展 packages/frontend/src/lib/perf/action-tracker.ts 前台可见时钟与 2.5s 卡顿看门狗，统一输出 ui.interaction 并兼容保留既有 roleplay.action",
+        "扩展 packages/frontend/src/web/navigation.ts 与 page-navigation-breakdown.ts 补齐编程式切页与全路由拆解；不改动后端 Pino 日志与 HTTP 终态"
+      ],
+      "events": [
+        {
+          "event": "st_ui_interaction",
+          "operation": "frontend.ui.interaction",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": [
+            "duration_ms",
+            "surface",
+            "os",
+            "tg_platform",
+            "net_type",
+            "route",
+            "action",
+            "interaction_kind",
+            "outcome"
+          ]
+        },
+        {
+          "event": "st_ui_interaction_terminal",
+          "operation": "frontend.ui.interaction",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "failed", "timed_out", "cancelled"],
+          "fields": [
+            "surface",
+            "os",
+            "tg_platform",
+            "net_type",
+            "route",
+            "action",
+            "interaction_kind",
+            "outcome"
+          ]
+        },
+        {
+          "event": "st_page_navigation_breakdown",
+          "operation": "frontend.page.navigation",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": [
+            "surface",
+            "os",
+            "route",
+            "navigation_to_mount_ms",
+            "mount_to_ready_ms",
+            "visibility"
+          ]
+        }
+      ],
+      "failure_paths": [
+        "按钮交互超 2.5s 无反馈输出 stalled 终态与 Sentry action_stall，迟到反馈仍补记实际耗时",
+        "按钮触发的接口或操作失败通过 fail() 输出 error 终态并立即停止看门狗，不误记为成功反馈或卡顿",
+        "重复点击或页面离开通过 discard() 输出 discarded 终态，不污染 P95",
+        "Faro SDK 加载超时（3s）、队列满（128）或上报失败仅计入 telemetry.health 自监控计数，绝不抛异常影响业务流程"
+      ],
+      "correlation": "复用前端低基数维度 surface/os/route/action 与既有后端 X-Request-Id/X-Trace-Id 链路隔离；不向 Faro/Sentry 注入个体用户 ID 或会话 ID，后端 API 排障仍以 Railway Pino 为准",
+      "redaction": "经 grafana.ts safeAttributes 与 beforeSend 双重白名单投影，仅放行有限枚举与非负耗时数值；严禁输出 userId、telegram_user_id、sessionId、搜索词、聊天正文、token、initData、完整 URL 或原始 Error.message",
+      "alerting": "不新增自动告警规则，避免与现有 Sentry 告警重复；仅通过 Grafana 3 张流畅度看板与 st_telemetry_health 观测",
+      "verification": [
+        "pnpm --filter @miniapp/frontend test -- src/lib/perf/（验证新 schema、白名单脱敏、error/stalled/discarded 终态、切后台扣除、编程式导航起点）",
+        "pnpm --filter @miniapp/frontend typecheck && pnpm --filter @miniapp/frontend lint && pnpm lint:complexity",
+        "pnpm --filter @miniapp/frontend build:web",
+        "Grafana Cloud 导入 3 张看板后在生产 Loki 实测 LogQL 无语法错误且 Android App 与 TG 页面指标直接出数"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled",
+        "android": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": [],
+      "affected_features": [],
+      "identity_constraints": "纯前端非阻塞性能埋点与 Grafana 监控看板，不改动任何端路由、TabBar、功能开关、认证或支付权限；沿用各端既有身份与策略",
+      "notes": "已与用户确认 Telegram、Web、Android 三端共同启用统一页面与核心按钮流畅度埋点"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "已与用户确认本次仅补齐三端性能遥测埋点与 Grafana 监控看板，不涉及任何玩家可见玩法、功能入口或操作说明变更"
+    }
+  }
+}

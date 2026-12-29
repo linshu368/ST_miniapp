@@ -34,6 +34,7 @@ import {
   type PaymentReturnTrigger,
 } from '@/lib/payment/use-payment-return-signal';
 import { recordPaymentGuidance } from '@/lib/perf/payment-guidance-events';
+import { feedbackAfterPaint, startAction } from '@/lib/perf/action-tracker';
 import { openCreatedPayment } from '@/lib/payment/open-created-payment';
 import { closeCapacitorPaymentBrowser } from '@/lib/payment/capacitor-host';
 import { isAndroidNativeHost } from '@/lib/policy/runtime-surface';
@@ -232,9 +233,13 @@ function useOrderPageRetry(input: {
           productType: order.product_type ?? 'credits',
         });
       }
+      const action = startAction(targetPaymentType ? 'order_switch_channel' : 'order_reopen_pay', {
+        route: '/profile/recharge/:id',
+      });
       void mutation
         .mutateAsync({ orderId: order.id, paymentType: targetPaymentType })
         .then((res) => {
+          feedbackAfterPaint(action);
           if (res.already_paid || !res.pay_url) {
             if (res.order.id !== order.id) {
               router.replace(paymentOrderPagePath(res.order.id, { returnTo }));
@@ -248,6 +253,7 @@ function useOrderPageRetry(input: {
           });
         })
         .catch((err) => {
+          action.fail();
           const code = (err as { code?: string } | null)?.code;
           if (code === 'PAYMENT_ORDER_NOT_RETRYABLE') {
             setError('该订单已过期，请返回商品页重新下单。');

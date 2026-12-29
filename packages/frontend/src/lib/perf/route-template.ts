@@ -17,6 +17,7 @@ export const ENGINEERING_PAGE_ROUTES = new Set([
   '/characters',
   '/chats',
   '/chat/:id',
+  '/chat/:id/test',
   '/chat/:id/voice/:id',
   '/create',
   '/create/studio/:id',
@@ -57,4 +58,13 @@ export function toRouteTemplate(pathWithQuery: string): string {
       UUID.test(segment) || NUMERIC.test(segment) || LONG_TOKEN.test(segment) ? ':id' : segment
     )
     .join('/');
+}
+
+/** 统一路径归一：处理非 UUID 角色 ID 等动态段，供 page-tracker 与 action-tracker 共享且避免环依赖。 */
+export function resolvePageRoute(pathname: string): string {
+  if (/^\/chat\/[^/]+\/?$/.test(pathname)) return '/chat/:id';
+  if (/^\/chat\/[^/]+\/test\/?$/.test(pathname)) return '/chat/:id/test';
+  if (/^\/chat\/[^/]+\/voice\/[^/]+\/?$/.test(pathname)) return '/chat/:id/voice/:id';
+  if (/^\/dramas\/[^/]+\/?$/.test(pathname)) return '/dramas/:id';
+  return toRouteTemplate(pathname.replace(/(.)\/$/, '$1')) || '/';
 }

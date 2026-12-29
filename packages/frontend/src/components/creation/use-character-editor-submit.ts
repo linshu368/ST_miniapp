@@ -2,6 +2,7 @@
 
 import { ApiClientError } from '@/lib/api/client';
 import { createUuid } from '@/lib/uuid';
+import { startAction } from '@/lib/perf/action-tracker';
 import { CharacterDraftSchema, CREATOR_REVIEW_REJECTED_CODE } from '@miniapp/shared';
 import { initialCharacterEditorDraft, saveCharacterDraft } from './character-editor-draft';
 
@@ -106,6 +107,7 @@ export function useEditorSubmit(model: EditorState, focusMissing: (label: string
     }
     busyRef.current = true;
     setWorking(true);
+    const action = startAction('creator_publish');
     try {
       let publishedDestination = '/creation?tab=created';
       if (sameContent && character?.state === 'ready' && character.visibility !== visibility) {
@@ -165,8 +167,10 @@ export function useEditorSubmit(model: EditorState, focusMissing: (label: string
         }
       }
       await local.clear();
+      action.feedback();
       router.replace(publishedDestination);
     } catch (error) {
+      action.fail();
       if (error instanceof ApiClientError && error.status === 409) {
         local.setConflict(true);
         setNotice('这张角色卡已有更新，请载入最新版本后继续。当前内容已保留在本地。');
