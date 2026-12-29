@@ -18,7 +18,8 @@
 - **恒等式**：`支付成功 + 正常失败 + pending + creating = 提交次数`；无在途单时即 `成功 + 正常失败 = 提交`。
 - **pending**：按订单**当前** `status` 统计；按建单北京日分组时，历史日的 pending 会随完结变少。另有「当前 pending 存量」表不限时间窗。
 - **失败用户数**：`status IN (failed, expired)` 的 `count(distinct user_id)`。
-- **来源端**：`app_core.users.origin_surface`（注册来源，跨端登录不覆盖）。
+- **下单端与注册来源端**：`client_surface`（下单实际客户端，`telegram` / `web` / `android`，2026-12-27 迁移前历史单为 `legacy`）与 `origin_surface`（`app_core.users.origin_surface`，注册来源，跨端登录不覆盖），均支持顶部多选筛选。
+- **订单金额口径**：顶部默认 `排除测试单 (¥≥1)`（`amount_cents >= 100`），避免 ¥0.10 验收单干扰成功/失败统计；需要核查测试单时可切为 `全部含测试单 (¥≥0)`。
 - **联系方式**：`tg_id`；邮箱经 `email_identities → auth.users.email`。仅运维反馈用，勿外传。
 - **建单耗时**：
   - 本地预占单：`order_creation.duration_ms`（2026-12-14 起写入；历史为空）。

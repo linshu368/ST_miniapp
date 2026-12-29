@@ -28,6 +28,26 @@
   "templating": {
     "list": [
       {
+        "name": "client_surface",
+        "label": "下单端",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "fg1oltvmm56v4b"
+        },
+        "query": "SELECT DISTINCT coalesce(client_surface, 'legacy') FROM analytics.payment_order_ops WHERE created_at >= now() - interval '30 days' ORDER BY 1",
+        "definition": "SELECT DISTINCT coalesce(client_surface, 'legacy') FROM analytics.payment_order_ops WHERE created_at >= now() - interval '30 days' ORDER BY 1",
+        "multi": true,
+        "includeAll": true,
+        "refresh": 2,
+        "sort": 1,
+        "current": {
+          "text": ["All"],
+          "value": ["$__all"]
+        },
+        "hide": 0
+      },
+      {
         "name": "origin_surface",
         "label": "注册来源端",
         "type": "query",
@@ -63,6 +83,24 @@
           { "text": "微信", "value": "wxpay", "selected": false }
         ],
         "hide": 0
+      },
+      {
+        "name": "min_amount_cents",
+        "label": "订单金额口径",
+        "type": "custom",
+        "multi": false,
+        "includeAll": false,
+        "query": "排除测试单 (¥≥1) : 100, 全部含测试单 (¥≥0) : 0",
+        "current": {
+          "text": "排除测试单 (¥≥1)",
+          "value": "100",
+          "selected": true
+        },
+        "options": [
+          { "text": "排除测试单 (¥≥1)", "value": "100", "selected": true },
+          { "text": "全部含测试单 (¥≥0)", "value": "0", "selected": false }
+        ],
+        "hide": 0
       }
     ]
   },
@@ -75,7 +113,7 @@
       "gridPos": { "h": 4, "w": 24, "x": 0, "y": 0 },
       "options": {
         "mode": "markdown",
-        "content": "**有效提交** = 时间窗内剔除 `creating`（内部预占）与 `superseded`（续付/换渠道刷新上游单号时被替代的旧单）后的净订单数。**支付成功** = `completed`；**正常失败** = `failed` + `expired`。恒等式：`支付成功 + 正常失败 + pending = 有效提交`；续付替代单在趋势图中单列为 `续付替代`，不计入失败分母。\n\n状态按订单**当前** `status` 统计；按建单日分组时，历史日的 pending 会随完结变少。\n\n**耗时：** 本地预占单 = `order_creation.duration_ms`；建单网关 = `gateway_create_ms`；支付完成 = `pay_latency_ms`（仅 completed）；pending 滞留 = `now−created_at`。\n\n**来源端与联系方式：** `下单端`（`client_surface`）为本次下单的实际客户端（`telegram` / `web` / `android`，迁移前历史单为 `legacy`）；`注册端`（`origin_surface`）为用户首次注册来源端；`tg_id` / `email` 仅供运维回访，勿外传。"
+        "content": "**有效提交** = 时间窗内剔除 `creating`（内部预占）与 `superseded`（续付/换渠道刷新上游单号时被替代的旧单）后的净订单数。**支付成功** = `completed`；**正常失败** = `failed` + `expired`。恒等式：`支付成功 + 正常失败 + pending = 有效提交`；续付替代单在趋势图中单列为 `续付替代`，不计入失败分母。\n\n**筛选变量：** 顶部默认「订单金额口径 = 排除测试单 (`¥≥1`，即 `amount_cents >= 100`)」，可切换为「全部含测试单 (`¥≥0`)」核查 ¥0.10 验收单；「下单端」（`client_surface`）为本次下单的实际客户端（`telegram` / `web` / `android`，2026-12-27 迁移前历史单为 `legacy`）；「注册来源端」（`origin_surface`）为用户首次注册来源端。\n\n状态按订单**当前** `status` 统计；按建单日分组时，历史日的 pending 会随完结变少。**耗时：** 本地预占单 = `order_creation.duration_ms`；建单网关 = `gateway_create_ms`；支付完成 = `pay_latency_ms`（仅 completed）；pending 滞留 = `now−created_at`。`tg_id` / `email` 仅供运维回访，勿外传。"
       }
     },
     {
@@ -106,7 +144,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT count(DISTINCT user_id) AS \"失败用户\"\nFROM analytics.payment_order_ops\nWHERE $__timeFilter(created_at)\n  AND status IN ('failed', 'expired')\n  AND coalesce(origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND payment_type IN (${payment_type:sqlstring})"
+          "rawSql": "SELECT count(DISTINCT user_id) AS \"失败用户\"\nFROM analytics.payment_order_ops\nWHERE $__timeFilter(created_at)\n  AND status IN ('failed', 'expired')\n  AND coalesce(client_surface, 'legacy') IN (${client_surface:sqlstring})\n  AND coalesce(origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND payment_type IN (${payment_type:sqlstring})\n  AND amount_cents >= (${min_amount_cents:sqlstring})::integer"
         }
       ]
     },
@@ -137,7 +175,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT count(*) AS \"正常失败\"\nFROM analytics.payment_order_ops\nWHERE $__timeFilter(created_at)\n  AND status IN ('failed', 'expired')\n  AND coalesce(origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND payment_type IN (${payment_type:sqlstring})"
+          "rawSql": "SELECT count(*) AS \"正常失败\"\nFROM analytics.payment_order_ops\nWHERE $__timeFilter(created_at)\n  AND status IN ('failed', 'expired')\n  AND coalesce(client_surface, 'legacy') IN (${client_surface:sqlstring})\n  AND coalesce(origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND payment_type IN (${payment_type:sqlstring})\n  AND amount_cents >= (${min_amount_cents:sqlstring})::integer"
         }
       ]
     },
@@ -168,7 +206,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT count(*) AS \"pending订单\"\nFROM analytics.payment_order_ops\nWHERE $__timeFilter(created_at)\n  AND status = 'pending'\n  AND coalesce(origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND payment_type IN (${payment_type:sqlstring})"
+          "rawSql": "SELECT count(*) AS \"pending订单\"\nFROM analytics.payment_order_ops\nWHERE $__timeFilter(created_at)\n  AND status = 'pending'\n  AND coalesce(client_surface, 'legacy') IN (${client_surface:sqlstring})\n  AND coalesce(origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND payment_type IN (${payment_type:sqlstring})\n  AND amount_cents >= (${min_amount_cents:sqlstring})::integer"
         }
       ]
     },
@@ -199,7 +237,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT count(*) AS \"支付成功\"\nFROM analytics.payment_order_ops\nWHERE $__timeFilter(created_at)\n  AND status = 'completed'\n  AND coalesce(origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND payment_type IN (${payment_type:sqlstring})"
+          "rawSql": "SELECT count(*) AS \"支付成功\"\nFROM analytics.payment_order_ops\nWHERE $__timeFilter(created_at)\n  AND status = 'completed'\n  AND coalesce(client_surface, 'legacy') IN (${client_surface:sqlstring})\n  AND coalesce(origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND payment_type IN (${payment_type:sqlstring})\n  AND amount_cents >= (${min_amount_cents:sqlstring})::integer"
         }
       ]
     },
@@ -230,7 +268,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT count(*) AS \"有效提交\"\nFROM analytics.payment_order_ops\nWHERE $__timeFilter(created_at)\n  AND status NOT IN ('creating', 'superseded')\n  AND coalesce(origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND payment_type IN (${payment_type:sqlstring})"
+          "rawSql": "SELECT count(*) AS \"有效提交\"\nFROM analytics.payment_order_ops\nWHERE $__timeFilter(created_at)\n  AND status NOT IN ('creating', 'superseded')\n  AND coalesce(client_surface, 'legacy') IN (${client_surface:sqlstring})\n  AND coalesce(origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND payment_type IN (${payment_type:sqlstring})\n  AND amount_cents >= (${min_amount_cents:sqlstring})::integer"
         }
       ]
     },
@@ -261,7 +299,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY gateway_create_ms) AS \"建单P50\"\nFROM analytics.payment_order_ops\nWHERE $__timeFilter(created_at)\n  AND gateway_create_ms IS NOT NULL\n  AND coalesce(origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND payment_type IN (${payment_type:sqlstring})"
+          "rawSql": "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY gateway_create_ms) AS \"建单P50\"\nFROM analytics.payment_order_ops\nWHERE $__timeFilter(created_at)\n  AND gateway_create_ms IS NOT NULL\n  AND coalesce(client_surface, 'legacy') IN (${client_surface:sqlstring})\n  AND coalesce(origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND payment_type IN (${payment_type:sqlstring})\n  AND amount_cents >= (${min_amount_cents:sqlstring})::integer"
         }
       ]
     },
@@ -291,7 +329,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT percentile_cont(0.9) WITHIN GROUP (ORDER BY gateway_create_ms) AS \"建单P90\"\nFROM analytics.payment_order_ops\nWHERE $__timeFilter(created_at)\n  AND gateway_create_ms IS NOT NULL\n  AND coalesce(origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND payment_type IN (${payment_type:sqlstring})"
+          "rawSql": "SELECT percentile_cont(0.9) WITHIN GROUP (ORDER BY gateway_create_ms) AS \"建单P90\"\nFROM analytics.payment_order_ops\nWHERE $__timeFilter(created_at)\n  AND gateway_create_ms IS NOT NULL\n  AND coalesce(client_surface, 'legacy') IN (${client_surface:sqlstring})\n  AND coalesce(origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND payment_type IN (${payment_type:sqlstring})\n  AND amount_cents >= (${min_amount_cents:sqlstring})::integer"
         }
       ]
     },
@@ -326,7 +364,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT\n  day_cn::timestamp AT TIME ZONE 'Asia/Shanghai' AS time,\n  count(*) FILTER (WHERE status NOT IN ('creating', 'superseded')) AS \"有效提交\",\n  count(*) FILTER (WHERE status = 'completed') AS \"支付成功\",\n  count(*) FILTER (WHERE status IN ('failed', 'expired')) AS \"正常失败\",\n  count(*) FILTER (WHERE status = 'pending') AS \"pending\",\n  count(*) FILTER (WHERE status = 'superseded') AS \"续付替代\",\n  count(DISTINCT user_id) FILTER (WHERE status IN ('failed', 'expired')) AS \"失败用户\"\nFROM analytics.payment_order_ops\nWHERE $__timeFilter(created_at)\n  AND coalesce(origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND payment_type IN (${payment_type:sqlstring})\nGROUP BY day_cn\nORDER BY 1"
+          "rawSql": "SELECT\n  day_cn::timestamp AT TIME ZONE 'Asia/Shanghai' AS time,\n  count(*) FILTER (WHERE status NOT IN ('creating', 'superseded')) AS \"有效提交\",\n  count(*) FILTER (WHERE status = 'completed') AS \"支付成功\",\n  count(*) FILTER (WHERE status IN ('failed', 'expired')) AS \"正常失败\",\n  count(*) FILTER (WHERE status = 'pending') AS \"pending\",\n  count(*) FILTER (WHERE status = 'superseded') AS \"续付替代\",\n  count(DISTINCT user_id) FILTER (WHERE status IN ('failed', 'expired')) AS \"失败用户\"\nFROM analytics.payment_order_ops\nWHERE $__timeFilter(created_at)\n  AND coalesce(client_surface, 'legacy') IN (${client_surface:sqlstring})\n  AND coalesce(origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND payment_type IN (${payment_type:sqlstring})\n  AND amount_cents >= (${min_amount_cents:sqlstring})::integer\nGROUP BY day_cn\nORDER BY 1"
         }
       ]
     },
@@ -355,7 +393,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT\n  day_cn::timestamp AT TIME ZONE 'Asia/Shanghai' AS time,\n  percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms) AS \"P50\",\n  percentile_cont(0.9) WITHIN GROUP (ORDER BY duration_ms) AS \"P90\",\n  percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms) FILTER (WHERE outcome = 'failed') AS \"失败P50\",\n  percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms) FILTER (WHERE outcome = 'succeeded') AS \"成功P50\"\nFROM analytics.payment_event_latency\nWHERE $__timeFilter(occurred_at)\n  AND event_kind = 'gateway_create'\n  AND coalesce(origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND coalesce(payment_type, 'alipay') IN (${payment_type:sqlstring})\nGROUP BY day_cn\nORDER BY 1"
+          "rawSql": "SELECT\n  e.day_cn::timestamp AT TIME ZONE 'Asia/Shanghai' AS time,\n  percentile_cont(0.5) WITHIN GROUP (ORDER BY e.duration_ms) AS \"P50\",\n  percentile_cont(0.9) WITHIN GROUP (ORDER BY e.duration_ms) AS \"P90\",\n  percentile_cont(0.5) WITHIN GROUP (ORDER BY e.duration_ms) FILTER (WHERE e.outcome = 'failed') AS \"失败P50\",\n  percentile_cont(0.5) WITHIN GROUP (ORDER BY e.duration_ms) FILTER (WHERE e.outcome = 'succeeded') AS \"成功P50\"\nFROM analytics.payment_event_latency e\nLEFT JOIN analytics.payment_order_ops o ON o.order_id = e.order_id\nWHERE $__timeFilter(e.occurred_at)\n  AND e.event_kind = 'gateway_create'\n  AND coalesce(o.client_surface, 'legacy') IN (${client_surface:sqlstring})\n  AND coalesce(e.origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND coalesce(e.payment_type, 'alipay') IN (${payment_type:sqlstring})\n  AND (o.order_id IS NULL OR o.amount_cents >= (${min_amount_cents:sqlstring})::integer)\nGROUP BY e.day_cn\nORDER BY 1"
         }
       ]
     },
@@ -395,7 +433,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT\n  created_at AS \"建单时间\",\n  status AS \"状态\",\n  coalesce(client_surface, 'legacy') AS \"下单端\",\n  coalesce(origin_surface, 'unknown') AS \"注册端\",\n  tg_id AS \"TG ID\",\n  email AS \"邮箱\",\n  CASE payment_type WHEN 'alipay' THEN '支付宝' WHEN 'wxpay' THEN '微信' ELSE payment_type END AS \"渠道\",\n  CASE product_type WHEN 'vip' THEN 'VIP' ELSE '星尘' END AS \"商品\",\n  amount_yuan AS \"金额¥\",\n  order_id AS \"订单号\",\n  gateway_create_ms AS \"建单网关ms\",\n  gateway_create_outcome AS \"网关结果\",\n  gateway_create_error_class AS \"错误类\",\n  CASE WHEN status = 'pending'\n    THEN round(extract(epoch FROM (now() - created_at)) / 60.0, 1)\n    ELSE NULL\n  END AS \"pending滞留分钟\",\n  pay_latency_ms AS \"支付完成ms\",\n  display_name AS \"昵称\"\nFROM analytics.payment_order_ops\nWHERE $__timeFilter(created_at)\n  AND status IN ('failed', 'expired', 'pending')\n  AND coalesce(origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND payment_type IN (${payment_type:sqlstring})\nORDER BY created_at DESC\nLIMIT 500"
+          "rawSql": "SELECT\n  created_at AS \"建单时间\",\n  status AS \"状态\",\n  coalesce(client_surface, 'legacy') AS \"下单端\",\n  coalesce(origin_surface, 'unknown') AS \"注册端\",\n  tg_id AS \"TG ID\",\n  email AS \"邮箱\",\n  CASE payment_type WHEN 'alipay' THEN '支付宝' WHEN 'wxpay' THEN '微信' ELSE payment_type END AS \"渠道\",\n  CASE product_type WHEN 'vip' THEN 'VIP' ELSE '星尘' END AS \"商品\",\n  amount_yuan AS \"金额¥\",\n  order_id AS \"订单号\",\n  gateway_create_ms AS \"建单网关ms\",\n  gateway_create_outcome AS \"网关结果\",\n  gateway_create_error_class AS \"错误类\",\n  CASE WHEN status = 'pending'\n    THEN round(extract(epoch FROM (now() - created_at)) / 60.0, 1)\n    ELSE NULL\n  END AS \"pending滞留分钟\",\n  pay_latency_ms AS \"支付完成ms\",\n  display_name AS \"昵称\"\nFROM analytics.payment_order_ops\nWHERE $__timeFilter(created_at)\n  AND status IN ('failed', 'expired', 'pending')\n  AND coalesce(client_surface, 'legacy') IN (${client_surface:sqlstring})\n  AND coalesce(origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND payment_type IN (${payment_type:sqlstring})\n  AND amount_cents >= (${min_amount_cents:sqlstring})::integer\nORDER BY created_at DESC\nLIMIT 500"
         }
       ]
     },
@@ -418,7 +456,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT\n  round(extract(epoch FROM (now() - created_at)) / 60.0, 1) AS \"滞留分钟\",\n  created_at AS \"建单时间\",\n  expires_at AS \"过期时间\",\n  coalesce(client_surface, 'legacy') AS \"下单端\",\n  coalesce(origin_surface, 'unknown') AS \"注册端\",\n  tg_id AS \"TG ID\",\n  email AS \"邮箱\",\n  CASE payment_type WHEN 'alipay' THEN '支付宝' WHEN 'wxpay' THEN '微信' ELSE payment_type END AS \"渠道\",\n  CASE product_type WHEN 'vip' THEN 'VIP' ELSE '星尘' END AS \"商品\",\n  amount_yuan AS \"金额¥\",\n  gateway_create_ms AS \"建单网关ms\",\n  gateway_create_outcome AS \"网关结果\",\n  order_id AS \"订单号\"\nFROM analytics.payment_order_ops\nWHERE status = 'pending'\n  AND coalesce(origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND payment_type IN (${payment_type:sqlstring})\nORDER BY created_at ASC\nLIMIT 300"
+          "rawSql": "SELECT\n  round(extract(epoch FROM (now() - created_at)) / 60.0, 1) AS \"滞留分钟\",\n  created_at AS \"建单时间\",\n  expires_at AS \"过期时间\",\n  coalesce(client_surface, 'legacy') AS \"下单端\",\n  coalesce(origin_surface, 'unknown') AS \"注册端\",\n  tg_id AS \"TG ID\",\n  email AS \"邮箱\",\n  CASE payment_type WHEN 'alipay' THEN '支付宝' WHEN 'wxpay' THEN '微信' ELSE payment_type END AS \"渠道\",\n  CASE product_type WHEN 'vip' THEN 'VIP' ELSE '星尘' END AS \"商品\",\n  amount_yuan AS \"金额¥\",\n  gateway_create_ms AS \"建单网关ms\",\n  gateway_create_outcome AS \"网关结果\",\n  order_id AS \"订单号\"\nFROM analytics.payment_order_ops\nWHERE status = 'pending'\n  AND coalesce(client_surface, 'legacy') IN (${client_surface:sqlstring})\n  AND coalesce(origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND payment_type IN (${payment_type:sqlstring})\n  AND amount_cents >= (${min_amount_cents:sqlstring})::integer\nORDER BY created_at ASC\nLIMIT 300"
         }
       ]
     },
@@ -445,7 +483,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT\n  occurred_at AS \"时间\",\n  event_kind AS \"事件\",\n  outcome AS \"结果\",\n  error_class AS \"错误类\",\n  duration_ms AS \"耗时ms\",\n  order_status AS \"订单状态\",\n  coalesce(origin_surface, 'unknown') AS \"来源端\",\n  tg_id AS \"TG ID\",\n  CASE payment_type WHEN 'alipay' THEN '支付宝' WHEN 'wxpay' THEN '微信' ELSE payment_type END AS \"渠道\",\n  order_id AS \"订单号\"\nFROM analytics.payment_event_latency\nWHERE $__timeFilter(occurred_at)\n  AND event_kind IN ('gateway_create', 'payment_query', 'fast_reconcile', 'expiry_reconcile', 'order_creation')\n  AND (\n    outcome = 'failed'\n    OR order_status IN ('failed', 'pending')\n    OR event_kind IN ('gateway_create', 'order_creation')\n  )\n  AND coalesce(origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND coalesce(payment_type, 'alipay') IN (${payment_type:sqlstring})\nORDER BY occurred_at DESC\nLIMIT 500"
+          "rawSql": "SELECT\n  e.occurred_at AS \"时间\",\n  e.event_kind AS \"事件\",\n  e.outcome AS \"结果\",\n  e.error_class AS \"错误类\",\n  e.duration_ms AS \"耗时ms\",\n  e.order_status AS \"订单状态\",\n  coalesce(o.client_surface, 'legacy') AS \"下单端\",\n  coalesce(e.origin_surface, 'unknown') AS \"注册端\",\n  e.tg_id AS \"TG ID\",\n  CASE e.payment_type WHEN 'alipay' THEN '支付宝' WHEN 'wxpay' THEN '微信' ELSE e.payment_type END AS \"渠道\",\n  e.order_id AS \"订单号\"\nFROM analytics.payment_event_latency e\nLEFT JOIN analytics.payment_order_ops o ON o.order_id = e.order_id\nWHERE $__timeFilter(e.occurred_at)\n  AND e.event_kind IN ('gateway_create', 'payment_query', 'fast_reconcile', 'expiry_reconcile', 'order_creation')\n  AND (\n    e.outcome = 'failed'\n    OR e.order_status IN ('failed', 'pending')\n    OR e.event_kind IN ('gateway_create', 'order_creation')\n  )\n  AND coalesce(o.client_surface, 'legacy') IN (${client_surface:sqlstring})\n  AND coalesce(e.origin_surface, 'unknown') IN (${origin_surface:sqlstring})\n  AND coalesce(e.payment_type, 'alipay') IN (${payment_type:sqlstring})\n  AND (o.order_id IS NULL OR o.amount_cents >= (${min_amount_cents:sqlstring})::integer)\nORDER BY e.occurred_at DESC\nLIMIT 500"
         }
       ]
     }
