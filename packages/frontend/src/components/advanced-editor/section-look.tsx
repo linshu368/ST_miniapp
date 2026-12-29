@@ -1,6 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import { cn } from '@/lib/utils';
+import { AssistBox } from './assist-box';
 import { CSS_LIBRARY } from './css-library';
 import { EditorSheet, SheetRow } from './editor-sheet';
 import { Segmented } from './choice-fields';
@@ -8,21 +10,22 @@ import { SmallButton, TextArea } from './fields';
 import { StagePreview } from './stage-preview';
 import { TextRules } from './text-rules';
 import type { AdvancedEditorModel } from './use-advanced-editor';
+import { EDIT_VIEWS, type CardAssist } from './use-card-assist';
 
 export const LOOK_TABS = ['CSS', '文本规则'] as const;
 export type LookTab = (typeof LOOK_TABS)[number];
-const VIEWS = ['表单', '预览'] as const;
 
 export function LookSection({
   editor,
+  assist,
   tab,
   onTab,
 }: {
   editor: AdvancedEditorModel;
+  assist: CardAssist;
   tab: LookTab;
   onTab: (tab: LookTab) => void;
 }) {
-  const [view, setView] = useState<(typeof VIEWS)[number]>('表单');
   const [library, setLibrary] = useState(false);
   const css = editor.content.display.custom_css;
   return (
@@ -32,19 +35,30 @@ export function LookSection({
       {tab === 'CSS' ? (
         <>
           <div className="flex items-center justify-between gap-2">
-            <Segmented label="CSS" options={VIEWS} value={view} onChange={setView} />
-            <SmallButton onClick={() => setLibrary(true)}>CSS 资源库</SmallButton>
+            <Segmented
+              label="CSS"
+              options={EDIT_VIEWS}
+              value={assist.view}
+              onChange={assist.setView}
+            />
+            <SmallButton disabled={assist.busy} onClick={() => setLibrary(true)}>
+              CSS 资源库
+            </SmallButton>
           </div>
-          {view === '表单' ? (
+          <AssistBox assist={assist} />
+          {assist.view === '表单' ? (
             <TextArea
               label="内置 CSS"
               code
               rows={20}
+              readOnly={assist.busy}
               value={css}
               onChange={(custom_css) => editor.patchDisplay({ custom_css })}
             />
           ) : (
-            <StagePreview editor={editor} show="chat" />
+            <div className={cn(assist.busy && 'pointer-events-none opacity-45 transition-opacity')}>
+              <StagePreview editor={editor} show="chat" />
+            </div>
           )}
         </>
       ) : null}

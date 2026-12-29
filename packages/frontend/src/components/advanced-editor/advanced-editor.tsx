@@ -45,7 +45,9 @@ import { LookSection, type LookTab } from './section-look';
 import { PromptSection, type PromptTab } from './section-prompt';
 import { SettingsSection } from './section-settings';
 import { WorldBookSection } from './section-world-book';
+import { StageChecker } from './stage-checker';
 import { useAdvancedEditor, type AdvancedEditorModel } from './use-advanced-editor';
+import { useCardAssist, type CardAssist } from './use-card-assist';
 
 const ROUTE = '/creation/advanced/:id';
 const TABS: ReadonlyArray<{ name: EditorTab; icon: LucideIcon }> = [
@@ -369,17 +371,39 @@ function EditorHeader({
   );
 }
 
-function EditorBody({
-  editor,
-  place,
-  onPlace,
-  notify,
-}: {
+interface BodyProps {
   editor: AdvancedEditorModel;
   place: Place;
   onPlace: (patch: Partial<Place>) => void;
   notify: (text: string) => void;
-}) {
+}
+
+/** 换栏目时这一层不卸载，「说一句就改」等结果的时候可以去别处看看。 */
+function EditorBody(props: BodyProps) {
+  const { guide, look, inspection } = useCardAssist(props.editor);
+  return (
+    <>
+      <EditorSection {...props} guide={guide} look={look} />
+      {inspection ? (
+        <StageChecker
+          key={inspection.id}
+          editor={props.editor}
+          css={inspection.css}
+          onDone={inspection.done}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function EditorSection({
+  editor,
+  guide,
+  look,
+  place,
+  onPlace,
+  notify,
+}: BodyProps & { guide: CardAssist; look: CardAssist }) {
   switch (place.tab) {
     case '基础信息':
       return <InfoSection editor={editor} />;
@@ -388,11 +412,18 @@ function EditorBody({
         <PromptSection editor={editor} tab={place.prompt} onTab={(prompt) => onPlace({ prompt })} />
       );
     case '引导页 HTML':
-      return <GuideSection editor={editor} />;
+      return <GuideSection editor={editor} assist={guide} />;
     case '世界书':
       return <WorldBookSection editor={editor} notify={notify} />;
     case '平台美化':
-      return <LookSection editor={editor} tab={place.look} onTab={(look) => onPlace({ look })} />;
+      return (
+        <LookSection
+          editor={editor}
+          assist={look}
+          tab={place.look}
+          onTab={(tab) => onPlace({ look: tab })}
+        />
+      );
     case '设置':
       return <SettingsSection editor={editor} />;
   }

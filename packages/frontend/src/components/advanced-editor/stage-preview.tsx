@@ -56,7 +56,16 @@ function ignoreDead(event: MouseEvent): void {
  * 和玩家看到的是同一套组件、同样大小的一屏，画好以后整体缩小放进编辑页。
  * 不能直接画成小一圈：按屏幕宽度换样式、按屏高排版的内容会和玩家那边不一样。
  */
-export function StagePreview({ editor, show }: { editor: AdvancedEditorModel; show: Shown }) {
+export function StagePreview({
+  editor,
+  show,
+  css = editor.content.display.custom_css,
+}: {
+  editor: AdvancedEditorModel;
+  show: Shown;
+  /** 还没换上的美化，先画出来检查 */
+  css?: string;
+}) {
   const { info, display } = editor.content;
   const phone = usePhoneSize();
   const { box, width } = useBoxWidth();
@@ -81,7 +90,7 @@ export function StagePreview({ editor, show }: { editor: AdvancedEditorModel; sh
         >
           <AdvancedStage
             height={`${phone.height}px`}
-            customCss={display.custom_css}
+            customCss={css}
             backgroundUrl={assetId ? (editor.imageUrls[assetId] ?? null) : background || null}
             backLabel="预览里的返回"
             onBack={nothing}

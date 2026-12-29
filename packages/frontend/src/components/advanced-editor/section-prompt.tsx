@@ -6,6 +6,8 @@ import { TextArea } from './fields';
 import { PromptPresets } from './prompt-presets';
 import type { AdvancedEditorModel } from './use-advanced-editor';
 
+const WRITE_YOURSELF = '这里最影响玩家的体验，建议自己写';
+
 export const PROMPT_TABS = [
   '破甲词',
   '人设与规则',
@@ -32,6 +34,7 @@ export function PromptSection({
         <TextArea
           label="破甲词"
           rows={14}
+          placeholder={WRITE_YOURSELF}
           value={prompt.jailbreak_prompt}
           extra={
             <Toggle
@@ -49,6 +52,7 @@ export function PromptSection({
             label="人设与规则"
             required
             rows={16}
+            placeholder={WRITE_YOURSELF}
             value={prompt.system_prompt}
             onChange={(system_prompt) => editor.patchPrompt({ system_prompt })}
           />

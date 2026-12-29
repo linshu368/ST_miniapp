@@ -1,8 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import {
+  ADVANCED_ASSIST_FAILED,
   ADVANCED_IMAGE_UNAVAILABLE,
   ADVANCED_IMPORT_UNRECOGNIZED,
+  type AdvancedCard,
+  type AdvancedChatSettings,
+  type AdvancedChatView,
+  type AdvancedImportNote,
+  type AssistAdvancedCardRequest,
+  AssistAdvancedCardSchema,
+  type ChatSession,
   CreateAdvancedCardSchema,
+  type CreatorCharacter,
   ImportAdvancedCardSchema,
   PatchAdvancedChatPreferencesSchema,
   PatchAdvancedChatSettingsSchema,
@@ -15,12 +24,6 @@ import {
   emptyAdvancedCardContent,
   emptyAdvancedModelParams,
   emptyCharacterDraft,
-  type AdvancedCard,
-  type AdvancedChatSettings,
-  type AdvancedChatView,
-  type AdvancedImportNote,
-  type ChatSession,
-  type CreatorCharacter,
 } from '@miniapp/shared';
 
 /**
@@ -138,6 +141,23 @@ export function createAdvancedCardFixture(api: string, ownerId: string) {
     return touch(card, creatorCards);
   }
 
+  /** 说一句就改：把这句话写进内容里，方便断言；几个关键词用来演示失败、没配好字色。 */
+  function assist({ target, ask, current, issues }: AssistAdvancedCardRequest) {
+    if (ask.includes('改不成'))
+      return new AdvancedCardFailure(
+        502,
+        ADVANCED_ASSIST_FAILED,
+        '这次没改成，原内容没动，换个说法再试一次'
+      );
+    if (target === 'guide')
+      return { content: current ? `${current}\n<p>${ask}</p>` : `<h1>${ask}</h1>` };
+    const color = issues.length && !ask.includes('修不好') ? '#222222' : '#f4ead2';
+    const bubble = `.bd-ai-msg { background: #fffaf0; color: ${ask.includes('浅底') ? color : '#3a2f23'}; }`;
+    return {
+      content: `${current.replace(/\.bd-ai-msg .*\n?/g, '')}\n${bubble} /* ${ask} */`.trim(),
+    };
+  }
+
   /** 不是高级创作的接口返回 undefined。 */
   function handle(
     method: string,
@@ -153,7 +173,7 @@ export function createAdvancedCardFixture(api: string, ownerId: string) {
       return { card: open(id, emptyAdvancedCardContent(), 'blank', creatorCards) };
     }
     const match = path.match(
-      /^\/api\/advanced-cards\/([^/]+)(?:\/(image-transfers|visibility|publish))?$/
+      /^\/api\/advanced-cards\/([^/]+)(?:\/(image-transfers|visibility|publish|assist))?$/
     );
     const card = match ? cards.get(match[1]!) : undefined;
     if (!match || !card) return new AdvancedCardFailure(404, 'NOT_FOUND', '角色或图片已不可用');
@@ -169,6 +189,7 @@ export function createAdvancedCardFixture(api: string, ownerId: string) {
       const asset_id = `40000000-0000-4000-8000-${last.toString(16).padStart(12, '0')}`;
       return { asset_id, image_url: `${api}/assets/scene.svg?tone=1` };
     }
+    if (match[2] === 'assist') return assist(AssistAdvancedCardSchema.parse(body));
     if (method === 'GET') return { card };
     const revision =
       match[2] === 'visibility' || match[2] === 'publish'

@@ -94,12 +94,20 @@ export function TextArea({
   code,
   extra,
   hideLabel,
-}: TextProps & { rows?: number; code?: boolean; extra?: ReactNode; hideLabel?: boolean }) {
+  readOnly,
+}: TextProps & {
+  rows?: number;
+  code?: boolean;
+  extra?: ReactNode;
+  hideLabel?: boolean;
+  readOnly?: boolean;
+}) {
   const id = useId();
   const [full, setFull] = useState(false);
   const input = {
     value,
     placeholder,
+    readOnly,
     'aria-label': label,
     spellCheck: !code,
     onChange: (event: { target: { value: string } }) => onChange(event.target.value),
