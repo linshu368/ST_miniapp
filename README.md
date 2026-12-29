@@ -94,6 +94,6 @@ pnpm test:ui --grep @chat                 # 按分组跑（@profile / @creator /
 | [docs/web-h5-release.md](docs/web-h5-release.md)                                | Web 版登录、游客与部署                                       |
 | [docs/first-token-fallback.md](docs/first-token-fallback.md)                    | 首字兜底与数据口径                                           |
 | [docs/grafana/README.md](docs/grafana/README.md)                                | Grafana 看板                                                 |
-| [docs/ab-experiments-sop.md](docs/ab-experiments-sop.md)                        | A/B 实验操作                                                 |
+| [docs/experiments/README.md](docs/experiments/README.md)                        | A/B 实验：状态、上新、收口、台账                             |
 | [docs/archive/drama.md](docs/archive/drama.md)                                  | 短剧下线归档与恢复                                           |
 | [.trellis/workflow.md](.trellis/workflow.md) / [.trellis/spec/](.trellis/spec/) | Trellis 工作流与各包规范                                     |

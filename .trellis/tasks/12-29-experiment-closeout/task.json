@@ -1,0 +1,56 @@
+{
+  "id": "experiment-closeout",
+  "name": "experiment-closeout",
+  "title": "实验收口：删两个已结束实验、首充包转正、经验卡与子 agent",
+  "description": "删除两个已结束的增长实验代码，首充包转正，建立一页台账、只读子 agent 与检查脚本。",
+  "status": "in_progress",
+  "dev_type": "refactor",
+  "scope": "growth",
+  "package": "fullstack",
+  "priority": "P2",
+  "creator": "claude",
+  "assignee": "claude",
+  "createdAt": "2026-12-29",
+  "completedAt": null,
+  "branch": "refactor/experiment-closeout-20261229",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "spec 里没有这几个实验的记录；行为不变的清理，规则与台账写在 docs/experiments"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "不改页面和加载路径；后端少一到两次分组查询，不新增请求"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "不新增功能；只随首屏卡赛马删掉它专属的日志字段，其余日志不变"
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "不增改页面、入口、认证或支付规则；首充包各端展示条件与转正前一致"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "required",
+      "confirmed_with_user": true,
+      "target_docs": [
+        "packages/backend/src/features/player-assistant/manual/03-stardust-vip-and-free/"
+      ],
+      "update_summary": "新人免费畅聊体验由 36 小时改为线上实际的 24 小时"
+    }
+  }
+}
