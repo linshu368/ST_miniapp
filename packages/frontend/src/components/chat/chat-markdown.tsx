@@ -54,7 +54,7 @@ function renderMarkdownHtml(text: string, storyName: string): string {
  * 按空行（\n\n）切分流式正文，同时跟踪未闭合的围栏代码块（``` / ~~~），
  * 确保不会在代码块内部错误切断；前置已完成段落可独立 memo，流式复杂度由 O(L^2) 降至 O(L)。
  */
-function splitStreamingBlocks(text: string): string[] {
+export function splitStreamingBlocks(text: string): string[] {
   const lines = text.split('\n');
   const blocks: string[] = [];
   let current: string[] = [];

@@ -1,0 +1,9 @@
+/**
+ * 消息气泡和春水手机版一致（颜色、圆角、阴影都是量出来的），作者的 CSS 是照着它写的。
+ * 底色和边框跟着玩家调的「气泡不透明度」走；作者的样式优先级更高，可以整个改掉。
+ */
+export const AI_BUBBLE_CLASS =
+  'rounded-[14px] border p-[18px] border-[rgb(224_216_204/calc(0.3*var(--advanced-bubble,1)))] bg-[rgb(255_255_255/var(--advanced-bubble,1))] text-[rgb(50_36_27)] shadow-[0_1px_3px_rgb(50_36_27/calc(0.05*var(--advanced-bubble,1))),0_8px_24px_-14px_rgb(50_36_27/calc(0.15*var(--advanced-bubble,1)))] dark:border-[rgb(88_77_65/calc(0.3*var(--advanced-bubble,1)))] dark:bg-[rgb(46_43_41/var(--advanced-bubble,1))] dark:text-[rgb(235_230_224)] dark:shadow-[inset_0_1px_0_rgb(240_231_219/calc(0.04*var(--advanced-bubble,1))),0_8px_24px_-14px_rgb(0_0_0/calc(0.5*var(--advanced-bubble,1)))]';
+
+export const USER_BUBBLE_CLASS =
+  'ml-auto w-fit max-w-[86%] rounded-[18px_18px_7.25px_18px] border p-[13.5px] border-[rgb(217_163_157/calc(0.45*var(--advanced-bubble,1)))] bg-[rgb(251_234_230/var(--advanced-bubble,1))] text-[rgb(74_45_45)] dark:border-[rgb(172_83_83/calc(0.6*var(--advanced-bubble,1)))] dark:bg-[rgb(70_42_42/var(--advanced-bubble,1))] dark:text-[rgb(245_234_229)]';

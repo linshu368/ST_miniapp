@@ -21,27 +21,22 @@ import {
   DEFAULT_FIRST_TOKEN_TIMEOUT_MS,
   DEFAULT_FIRST_TOKEN_TIMEOUT_RATE_TARGET,
   FIRST_TOKEN_FALLBACK_MODEL_ID,
+  type CardFormat,
   type ChatMessageStatus,
   type CreatorTestTurnOptions,
-  type StoryMemoryConfig,
   type UserGenerationConfig,
 } from '@miniapp/shared';
 import type { ChatSessionRow } from '../../infrastructure/repositories/ChatSessionRepository.js';
 import { ConversationRepositoryError } from '../../infrastructure/repositories/conversation-errors.js';
-import type { CharacterCardRow } from '../../infrastructure/repositories/CharacterCardRepository.js';
-import type { CharacterPromptSettingsRow } from '../../infrastructure/repositories/UserPersonaRepository.js';
 import { observeChatFirstToken } from '../../lib/engineering-observability.js';
 import type { RequestLogger } from '../../lib/logger.js';
 import type { fetchModelCatalogSnapshot } from '../../platform/model-tiers.js';
 import {
-  buildPrompt,
   countEnabledCustomReplyStyles,
   selectDriveRules,
   selectNarrativePerson,
-  type EngineCharacter,
 } from '../engine/index.js';
 import type { EnginePlatformInstructions, InstructionSlotModes } from '../engine/types.js';
-import { resolveCardReplyGuide } from '../engine/card-reply-guide.js';
 import { execute, type GenerationStatus, type ResolvedModel } from '../generation/index.js';
 import {
   buildGenerationRequest,
@@ -49,28 +44,28 @@ import {
   failTurn,
   settleExecutedTurn,
 } from './turn-execution.js';
-import { buildEngineHistory, turnsToPromptMessages } from './history.js';
-import { renderStoryMemoryBlock } from '../story-memory/text.js';
-import {
-  applyStoryMemoryWindow,
-  awaitStoryMemory,
-  type StoryMemoryRead,
-  type WindowedTurns,
-} from '../story-memory/turn.js';
+import { loadAdvancedTurnPrompt } from '../advanced-chat/prompt-source.js';
+import { loadTurnPrompt } from './simple-prompt.js';
 import {
   createConversationPreparationTiming,
   type ConversationPreparationTiming,
 } from './preparation-timing.js';
 import type { ConversationStreamSink } from './sse.js';
 import { prepareTurnInputs } from './turn-preparation.js';
-import { createTurnScope } from './turn-scope.js';
-import { characters, historyRecords, userPersonas, userSettings } from './turn-repositories.js';
+import { createTurnScope, type TurnScope } from './turn-scope.js';
+import { historyRecords, userPersonas, userSettings } from './turn-repositories.js';
 
 export { withConversationPreparationDeadline } from './turn-preparation.js';
 export { normalizePersistedOutcome } from './turn-execution.js';
+export { toEngineCharacter } from './simple-prompt.js';
 
-/** 重生成不带入参：轮次由服务端取最后一轮（本轮决策 5） */
-export type ConversationTurnMode = { kind: 'send'; content: string } | { kind: 'regenerate' };
+/**
+ * 重生成不带入参：轮次由服务端取最后一轮（本轮决策 5）。
+ * 只有高级卡能用的两种：content 为空串 = 继续剧情；continueReply = 续写最后一条回复。
+ */
+export type ConversationTurnMode =
+  | { kind: 'send'; content: string }
+  | { kind: 'regenerate'; continueReply?: boolean };
 
 /** 一轮生成的收口状态。streaming 是过程态，收口时不可能停在这里 */
 export type SettledMessageStatus = Exclude<ChatMessageStatus, 'streaming'>;
@@ -120,20 +115,6 @@ export function toMessageStatus(status: GenerationStatus): SettledMessageStatus 
   }
 }
 
-export function toEngineCharacter(card: CharacterCardRow): EngineCharacter {
-  return {
-    name: card.name,
-    description: card.description,
-    personality: card.personality,
-    scenario: card.scenario,
-    first_mes: card.first_mes,
-    mes_example: card.mes_example,
-    system_prompt: card.system_prompt,
-    post_history_instructions: card.post_history_instructions,
-    reply_guide: card.reply_guide,
-  };
-}
-
 type CatalogFirstTokenPolicy = NonNullable<ResolvedModel['firstTokenPolicy']>;
 export type FirstTokenPolicy = CatalogFirstTokenPolicy & {
   fallbackModelId: string;
@@ -160,6 +141,22 @@ export function resolveFirstTokenPolicy(
   };
 }
 
+/** 高级卡只用作者写的内容、历史和会话记忆，不读平台规则与玩家设定。 */
+function loadPromptByFormat(
+  { cardFormat, observations, observationInput, control }: TurnScope,
+  context: Omit<Parameters<typeof loadTurnPrompt>[0], 'registerObservation' | 'signal'>
+) {
+  const input = {
+    ...context,
+    signal: control.signal,
+    registerObservation: async () => {
+      await observations.begin({ ...observationInput, history: [] });
+      control.markObservationBegun();
+    },
+  };
+  return cardFormat === 'advanced' ? loadAdvancedTurnPrompt(input) : loadTurnPrompt(input);
+}
+
 export async function runConversationTurn(
   input: RunConversationTurnInput
 ): Promise<ConversationTurnOutcome> {
@@ -173,7 +170,7 @@ export async function runConversationTurn(
   const preparation =
     input.preparationTiming ?? createConversationPreparationTiming(requestStartedAt);
   preparation.enter('settings');
-  // 其余字段（昵称、记忆配置与读取、用户角色设定）只用于组 prompt，原样交给 loadTurnPrompt。
+  // 其余字段（昵称、记忆配置与读取、用户角色设定）只在组 prompt 时用，原样传下去。
   const {
     chargeId,
     model,
@@ -181,6 +178,7 @@ export async function runConversationTurn(
     instructions,
     executionPreparation,
     preparationSignal,
+    cardFormat,
     ...promptContext
   } = await prepareTurnInputs({
     sessionId: session.id,
@@ -202,15 +200,22 @@ export async function runConversationTurn(
   // regenerate_not_allowed 由它们以 SQLSTATE 抛出，仓库层已翻成业务错误码。
   preparationSignal.throwIfAborted();
   preparation.enter('turn_open', model);
+  if (cardFormat !== 'advanced' && isAdvancedOnly(mode))
+    throw new ConversationRepositoryError('regenerate_not_allowed', '这张卡不支持继续剧情和续写');
   const turn = await startTurn(session.id, mode, model.openRouterModelId);
   preparation.enter('context');
-  const { driveMode, narrativePerson } = resolveTurnOptions(instructions.instructions, userConfig);
+  const { driveMode, narrativePerson } = resolveTurnOptions(
+    cardFormat,
+    instructions.instructions,
+    userConfig
+  );
   log.biz.info(
     {
       event: 'conversation.instruction_slots.resolved',
       sessionId: session.id,
       turnIndex: turn.turnIndex,
       revision: turn.revision,
+      cardFormat,
       slotModes: turn.slotModes,
       driveMode,
       narrativePerson,
@@ -240,24 +245,21 @@ export async function runConversationTurn(
     policy,
     chargeId,
     driveMode,
+    cardFormat,
   });
-  const { observations, observationInput, control } = scope;
 
   try {
+    // 先把原来的文字写进新版本，之后无论在哪一步中断，玩家都不会丢掉已有的内容
+    if (turn.continues) await historyRecords().keepReply(turn.historyId, turn.continues);
     // ── 组 prompt ─────────────────────────────────────────────────────────────
-    const { prompt, truncatedTurns } = await loadTurnPrompt({
-      registerObservation: async () => {
-        await observations.begin({ ...observationInput, history: [] });
-        control.markObservationBegun();
-      },
+    const { prompt, truncatedTurns } = await loadPromptByFormat(scope, {
       session,
       userId,
       turn,
-      signal: control.signal,
+      log,
       userConfig,
       instructions: instructions.instructions,
       ...promptContext,
-      log,
     });
 
     preparation.enter('dispatch_gate');
@@ -272,126 +274,8 @@ export async function runConversationTurn(
     preparation.incomplete();
     return await failTurn(scope, err);
   } finally {
-    control.dispose();
+    scope.control.dispose();
   }
-}
-
-type PromptInput = Parameters<typeof buildPrompt>[0];
-
-/**
- * 观测登记、上下文读取和角色卡读取并行，三者都落定后再组 prompt。
- * 登记必须先于失败收口完成：快速失败的上下文读取不能和迟到的身份写入竞争。
- */
-async function loadTurnPrompt(input: {
-  registerObservation: () => Promise<void>;
-  session: ChatSessionRow;
-  userId: string;
-  turn: StartedTurn;
-  signal: AbortSignal;
-  userConfig: PromptInput['userConfig'];
-  displayName: string;
-  instructions: PromptInput['instructions'];
-  storyMemoryConfig: StoryMemoryConfig;
-  storyMemory: Promise<StoryMemoryRead>;
-  characterSettings: CharacterPromptSettingsRow;
-  log: RequestLogger;
-}) {
-  const { session, turn } = input;
-  // Context reads can overlap the one atomic admission write. Join both before
-  // cleanup so a late admission cannot race a failed context's terminal state.
-  const [registration, contextRead, cardRead] = await Promise.allSettled([
-    input.registerObservation(),
-    historyRecords().getContextBeforeTurn(session.id, turn.turnIndex, turn.contextWindowStartTurn),
-    // startTurn has atomically bound the creator card version; never prefetch latest draft.
-    characters().requireCard(session.character_id, input.userId, session.id),
-  ]);
-  // Finish registration before failure cleanup too. A fast context rejection
-  // must not race a late identity write or omit the failed request's facts.
-  if (registration.status === 'rejected') throw registration.reason;
-  if (contextRead.status === 'rejected') throw contextRead.reason;
-  if (cardRead.status === 'rejected') throw cardRead.reason;
-  const card = cardRead.value;
-  const context = contextRead.value;
-  input.signal.throwIfAborted();
-  // Issued during preparation; by now it has almost always settled. Extra wait is capped.
-  const memory = await awaitStoryMemory(input.storyMemory);
-  const windowed = applyStoryMemoryWindow({
-    sessionId: session.id,
-    turns: context.turns,
-    currentStart: turn.contextWindowStartTurn,
-    userInput: turn.userInput,
-    config: input.storyMemoryConfig,
-    memory,
-    log: input.log,
-  });
-  const history = buildEngineHistory(
-    turnsToPromptMessages(windowed.turns),
-    context.openingMessage ?? card.first_mes
-  );
-  const storyMemory = storyMemoryBlock(session.id, windowed, memory, input);
-  const truncatedTurns = windowed.startTurn - 1;
-  logCardReplyGuide(input, card);
-
-  const prompt = buildPrompt({
-    character: toEngineCharacter(card),
-    history,
-    storyMemory,
-    userSettings: input.characterSettings,
-    truncatedTurns,
-    userInput: turn.userInput,
-    userConfig: input.userConfig,
-    slotModes: turn.slotModes,
-    persona: { displayName: input.displayName },
-    instructions: input.instructions,
-  });
-  return { prompt, truncatedTurns };
-}
-
-/** 只有作者写了回复要求的卡才记：本轮是否注入、多少字（不记正文）。 */
-function logCardReplyGuide(
-  input: {
-    session: ChatSessionRow;
-    turn: StartedTurn;
-    characterSettings: CharacterPromptSettingsRow;
-    log: RequestLogger;
-  },
-  card: CharacterCardRow
-) {
-  const guide = resolveCardReplyGuide(card.reply_guide, input.characterSettings.replyGuideOff);
-  if (guide.state === 'none') return;
-  input.log.biz.info(
-    {
-      event: 'conversation.card_reply_guide.applied',
-      sessionId: input.session.id,
-      turnIndex: input.turn.turnIndex,
-      cardReplyGuide: guide.state,
-      cardReplyGuideCharCount: card.reply_guide?.trim().length ?? 0,
-    },
-    guide.state === 'on' ? '本轮带上作者回复要求' : '玩家关掉了作者回复要求'
-  );
-}
-
-/** 渲染注入块，并记一条观测（读取耗时/结果、窗口动作），用于统计空窗率与额外等待。 */
-function storyMemoryBlock(
-  sessionId: string,
-  windowed: WindowedTurns,
-  memory: StoryMemoryRead,
-  input: { storyMemoryConfig: StoryMemoryConfig; log: RequestLogger }
-): string | undefined {
-  const injected = input.storyMemoryConfig.enabled && memory.content !== null;
-  input.log.biz.info(
-    {
-      event: 'story_memory.turn',
-      sessionId,
-      windowStart: windowed.startTurn,
-      windowAction: windowed.action,
-      injected,
-      readOutcome: memory.outcome,
-      readMs: memory.readMs,
-    },
-    injected ? '已注入会话记忆' : '未注入会话记忆'
-  );
-  return injected && memory.content ? renderStoryMemoryBlock(memory.content) : undefined;
 }
 
 export interface StartedTurn {
@@ -399,6 +283,8 @@ export interface StartedTurn {
   historyId: string;
   revision: number;
   userInput: string;
+  /** 续写：这一轮已有的回复，新写的都接在它后面 */
+  continues?: string;
   /** 开轮 RPC 返回的当前窗口起点；本轮可能再按正文字数前移，组上下文时直接用，不再回读会话 */
   contextWindowStartTurn: number;
   postprocessVersion: number;
@@ -430,8 +316,11 @@ async function startTurn(
     };
   }
 
+  const current = mode.continueReply ? await readContinuedReply(sessionId) : undefined;
   const started = await historyRecords().startRegeneration({
     sessionId,
+    // 读完原文又开了新的一轮时，库里会拒绝，不会把旧文字接到别的轮次上
+    turnIndex: current?.turnIndex,
     model,
     staleAfterSeconds: 24 * 60 * 60,
   });
@@ -440,17 +329,33 @@ async function startTurn(
     historyId: started.historyId,
     revision: started.revision,
     userInput: started.userContent,
+    ...(current ? { continues: current.reply } : {}),
     contextWindowStartTurn: started.contextWindowStartTurn,
     postprocessVersion: started.postprocessVersion,
     slotModes: started.slotModes,
   };
 }
 
-/** 与 prompt 渲染同一来源、同一解析口径，记录本轮实际注入的剧情模式与叙述人称。 */
+const isAdvancedOnly = (mode: ConversationTurnMode) =>
+  mode.kind === 'send' ? !mode.content : mode.continueReply === true;
+
+async function readContinuedReply(sessionId: string) {
+  const last = await historyRecords().readLastReply(sessionId);
+  if (!last?.reply.trim())
+    throw new ConversationRepositoryError('regenerate_not_allowed', '最后一条回复是空的，不能续写');
+  return last;
+}
+
+/**
+ * 与 prompt 渲染同一来源、同一解析口径，记录本轮实际注入的剧情模式与叙述人称。
+ * 这些只作用于简洁卡；高级卡完全按作者写的来。
+ */
 function resolveTurnOptions(
+  cardFormat: CardFormat,
   instructions: EnginePlatformInstructions,
   userConfig: UserGenerationConfig
 ): { driveMode: string | null; narrativePerson: string | null } {
+  if (cardFormat === 'advanced') return { driveMode: null, narrativePerson: null };
   return {
     driveMode: selectDriveRules(instructions.driveModes, userConfig.pref_drive_mode).modeId,
     narrativePerson: selectNarrativePerson(

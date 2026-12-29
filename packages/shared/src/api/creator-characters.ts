@@ -178,6 +178,11 @@ export const CreatorReviewStatusSchema = z.enum([
 ]);
 export type CreatorReviewStatus = z.infer<typeof CreatorReviewStatusSchema>;
 export const CreatorCharacterIdSchema = z.string().uuid();
+/** 简洁模式建的卡 / 高级创作（导入）的卡：两套内容、两套编辑页，创建后不变。 */
+export const CARD_FORMATS = ['simple', 'advanced'] as const;
+export const CardFormatSchema = z.enum(CARD_FORMATS);
+/** 卡的类型；接口缺省该字段时按 simple。 */
+export type CardFormat = z.infer<typeof CardFormatSchema>;
 export interface CreatorCharacterSummary {
   id: string;
   owner_user_id: string;
@@ -195,6 +200,7 @@ export interface CreatorCharacterSummary {
   published_revision: number | null;
   /** Effective public runtime approved for discovery; null while first submission awaits review. */
   approved_revision: number | null;
+  card_format?: CardFormat;
   created_at: string;
   updated_at: string;
 }

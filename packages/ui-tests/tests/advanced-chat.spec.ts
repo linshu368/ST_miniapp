@@ -1,0 +1,250 @@
+import { randomUUID } from 'node:crypto';
+import { lastReply, openCard, replied, say } from './advanced-chat.js';
+import { test, expect, expectMobileLayout } from './fixtures.js';
+
+const GUIDE = `<!DOCTYPE html><html><head><style>body{margin:0;padding:24px;font:16px sans-serif;background:#223;color:#fff}input,button{font:inherit;display:block;margin:12px 0;padding:10px;width:100%;box-sizing:border-box}</style></head>
+<body><h1>雾港灯塔</h1><input id="who" placeholder="你的称呼"><button onclick="navigator.clipboard.writeText('照着回复：你好，'+document.getElementById('who').value)">复制开始</button><p style="height:1200px">往下还有内容</p></body></html>`;
+
+/** 作者的内容会让控制台有报错，但 React 自己的警告（重复标识等）说明是我们写错了 */
+const reactWarnings: string[] = [];
+test.beforeEach(({ page }) => {
+  reactWarnings.length = 0;
+  page.on('console', (message) => {
+    // 网页版用 React 18，开发模式不认识共用开场图上的 fetchPriority；线上不会有这条
+    if (message.text().includes('fetchPriority')) return;
+    if (message.type() === 'error' && message.text().startsWith('Warning:'))
+      reactWarnings.push(message.text().slice(0, 300));
+  });
+});
+test.afterEach(() => expect(reactWarnings).toEqual([]));
+
+test('@advanced @advanced-chat @layout 引导页填写、复制、开局，只发一次', async ({
+  page,
+  preview,
+}) => {
+  await openCard(page, { description: GUIDE });
+  const guide = page.frameLocator('iframe[title="引导页"]').frameLocator('iframe');
+  await guide.locator('#who').fill('旅人');
+  await expect(page.getByText('选择开场白')).toHaveCount(0);
+  await expectMobileLayout(page);
+  await preview.screenshot('高级对话-引导页');
+  await guide.getByRole('button', { name: '复制开始' }).click();
+  await expect(page.getByText('已复制开始信息')).toBeVisible();
+  await preview.screenshot('高级对话-引导页复制后');
+  await page.getByRole('button', { name: '发送并开始游戏' }).click();
+  await replied(page);
+  await expect(page.locator('.bd-user-msg')).toContainText('你好，旅人');
+  await expect(lastReply(page)).toContainText('你好，旅人');
+  await expect(page.locator('iframe[title="引导页"]')).toHaveCount(0);
+  const sent = (await preview.state()).requests.filter((item) => item.path.endsWith('/messages'));
+  expect(sent).toHaveLength(1);
+});
+
+test('@advanced @advanced-chat 开局没发出去，引导页填的内容还在，可以再发', async ({ page }) => {
+  await openCard(page, { description: GUIDE });
+  const guide = page.frameLocator('iframe[title="引导页"]').frameLocator('iframe');
+  await guide.locator('#who').fill('旅人');
+  await guide.getByRole('button', { name: '复制开始' }).click();
+  await page.route('**/messages', (route) => route.abort(), { times: 1 });
+  await page.getByRole('button', { name: '发送并开始游戏' }).click();
+  // 失败后消息收回，引导页原样回来
+  await expect(page.locator('.bd-user-msg')).toHaveCount(0);
+  await expect(page.locator('iframe[title="引导页"]')).toBeVisible();
+  await expect(guide.locator('#who')).toHaveValue('旅人');
+  await page.getByRole('button', { name: '发送并开始游戏' }).click();
+  await replied(page);
+  await expect(page.locator('.bd-user-msg')).toHaveCount(1);
+});
+
+test('@advanced @advanced-chat 收起引导页后直接打字开始，也能再展开', async ({ page }) => {
+  await openCard(page, { description: GUIDE });
+  await page.getByRole('button', { name: '收起', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '收起', exact: true }).click();
+  await expect(page.getByText('引导页已收起，直接在下方输入即可开始对话')).toBeVisible();
+  await page.getByRole('button', { name: '展开引导' }).click();
+  await expect(page.locator('iframe[title="引导页"]')).toBeVisible();
+  await say(page, '我直接说第一句');
+  await replied(page);
+  await expect(lastReply(page)).toContainText('收到第一句：我直接说第一句');
+});
+
+test('@advanced @advanced-chat @layout 选开场白开局，按编号发送，角色名换成作品名', async ({
+  page,
+  preview,
+}) => {
+  await openCard(page, {
+    openings: [
+      { user: '我推开{{char}}的门。', ai: '灯亮了。' },
+      { user: '我在码头等船。', ai: '' },
+      { user: '', ai: '只写了回复的开场。' },
+    ],
+  });
+  await expect(page.getByRole('heading', { name: '选择开场白' })).toBeVisible();
+  await expectMobileLayout(page);
+  await preview.screenshot('高级对话-选择开场白');
+  const request = page.waitForRequest((item) => item.url().endsWith('/messages'));
+  await page.getByRole('button', { name: /我推开雾港灯塔的门/ }).click();
+  expect((await request).postDataJSON()).toMatchObject({ opening_index: 0 });
+  await replied(page);
+  await expect(page.locator('.bd-user-msg')).toContainText('我推开雾港灯塔的门。');
+
+  // 只写了 AI 回复的，点了就把那段当作玩家的话发出去
+  await openCard(page, { openings: [{ user: '', ai: '只写了回复的开场。' }] });
+  await page.getByRole('button', { name: '只写了回复的开场。' }).click();
+  await replied(page);
+  await expect(page.locator('.bd-user-msg')).toContainText('只写了回复的开场。');
+});
+
+test('@advanced @advanced-chat @layout 面板、表格、样式照作者的显示，脚本和表单不生效', async ({
+  page,
+  preview,
+}) => {
+  await openCard(page, {
+    assets: {
+      customCss:
+        ':root{--ink:rgb(10, 120, 90)} body{background:rgb(250, 240, 230)} .bd-ai-msg .panel{color:var(--ink)} * {letter-spacing:0} button[aria-label^="返回"]{display:none!important} #bag{border-left:7px solid} .panel{body:has(&) button{display:none!important}}',
+    },
+  });
+  await expect(page.getByText('没有开场白，直接说第一句')).toBeVisible();
+  await say(
+    page,
+    '照着回复：灯塔里**很暖**。\n\n<details open class="panel" id="bag"><summary>行囊</summary>\n\n- 地图\n- 提灯\n\n<img src=x onerror="window.__pwned=1"><script>window.__pwned=1</script><form><input type="text"><input type="checkbox" checked></form></details>\n\n| 物品 | 数量 |\n|---|---|\n| 船票 | 1 |\n\n## 船舱\n\n<status "雾" =1>**平静**</status>\n\n<my-panel class="panel">**雾**</my-panel>\n\n<a href="#bag">回到行囊</a>'
+  );
+  await replied(page);
+  const reply = lastReply(page);
+  await expect(reply.locator('strong').first()).toHaveText('很暖');
+  await expect(reply.locator('details.panel')).toHaveCSS('color', 'rgb(10, 120, 90)');
+  await expect(reply.locator('details li')).toHaveText(['地图', '提灯']);
+  await expect(reply.locator('td').first()).toHaveText('船票');
+  await expect(reply.locator('h4')).toHaveText('船舱');
+  await expect(reply.locator('[data-custom-tag="status"] strong')).toHaveText('平静');
+  await expect(reply.locator('div.panel[data-custom-tag="my-panel"] strong')).toHaveText('雾');
+  await expect(reply.locator('details.panel')).toHaveCSS('border-left-width', '7px');
+  await expect(reply.locator('input')).toHaveCount(2);
+  await expect(reply.locator('form, script, iframe')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as { __pwned?: number }).__pwned)).toBeUndefined();
+  await expect(page.locator('#advanced-chat')).toHaveCSS('background-color', 'rgb(250, 240, 230)');
+  // 作者的 CSS 藏不掉返回键
+  await expect(page.getByRole('button', { name: /^返回/ })).toBeVisible();
+  const url = page.url();
+  await reply.getByRole('link', { name: '回到行囊' }).click();
+  expect(page.url()).toBe(url);
+  await expectMobileLayout(page);
+  await preview.screenshot('高级对话-作者样式');
+});
+
+test('@advanced @advanced-chat @layout 回复里的完整网页独立显示，高度跟着内容走', async ({
+  page,
+  preview,
+}) => {
+  await openCard(page, {});
+  await say(
+    page,
+    '照着回复：窗外起雾了。\n\n<!DOCTYPE html><html><head><style>body{background:#234;color:#fff;padding:20px}main{height:50vh}</style></head><body><main id="m">雾中的信</main><button onclick="this.remove();document.getElementById(\'m\').insertAdjacentHTML(\'afterend\',\'<p style=height:500px>信的内容</p>\')">拆开</button><script>localStorage.setItem("k","能存");document.getElementById("m").textContent+=localStorage.getItem("k")</script></body></html>'
+  );
+  const outer = page.locator('.bd-ai-msg iframe');
+  // 网页写完之前只看得到前面的正文，看不到半截代码
+  await expect(lastReply(page)).toContainText('窗外起雾了。');
+  await expect(page.getByText('<!DOCTYPE')).toHaveCount(1);
+  await replied(page);
+  const inner = page.frameLocator('.bd-ai-msg iframe').frameLocator('iframe');
+  await expect(inner.locator('#m')).toHaveText('雾中的信能存');
+  await expect.poll(async () => (await outer.boundingBox())!.height).toBeLessThan(400);
+  await inner.getByRole('button', { name: '拆开' }).click();
+  await expect.poll(async () => (await outer.boundingBox())!.height).toBeGreaterThan(500);
+  await expect.poll(async () => (await outer.boundingBox())!.height).toBeLessThan(900);
+  await preview.screenshot('高级对话-独立小网页');
+
+  // 字号调大，小网页跟着放大，里面点开的东西还在
+  const height = (await outer.boundingBox())!.height;
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await page.getByRole('tab', { name: '外观' }).click();
+  await page.getByRole('slider', { name: '字体大小' }).fill('120');
+  await expect
+    .poll(async () => Math.round(((await outer.boundingBox())!.height / height) * 10))
+    .toBe(12);
+  await expect(inner.getByText('信的内容')).toHaveCount(1);
+});
+
+test('@advanced @advanced-chat 显示规则按作者写的替换；会卡死的规则跳过，页面照常', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const rule = (pattern: string, replacement: string, target = ['ai']) => ({
+    id: randomUUID(),
+    name: '',
+    enabled: true,
+    target,
+    layer: 'display',
+    pattern,
+    dialect: '',
+    flags: '',
+    first_only: false,
+    replacement,
+  });
+  await openCard(page, {
+    text_rules: [
+      rule('<心情>([\\s\\S]*?)</心情>', '<div class="mood">心情：$1</div>'),
+      rule('^我', '旅人', ['user']),
+    ],
+  });
+  await say(page, '我来了。照着回复：她笑了。\n\n<心情>**开心**</心情>');
+  await replied(page);
+  await expect(lastReply(page).locator('.mood')).toHaveText('心情：开心');
+  await expect(page.locator('.bd-user-msg .chat-prose')).toContainText('旅人来了。');
+
+  await openCard(page, { text_rules: [rule('(a+)+$', 'x')] });
+  await say(page, `照着回复：${'a'.repeat(40)}!`);
+  await replied(page);
+  await expect(lastReply(page)).toContainText('a'.repeat(40));
+});
+
+test('@advanced @advanced-chat @layout 编辑整条原文、重新生成、删除、换引擎', async ({
+  page,
+  preview,
+}) => {
+  await openCard(page, {});
+  await say(page, '照着回复：开头。\n\n<details open><summary>面板</summary>旧内容</details>');
+  await replied(page);
+  await lastReply(page).getByRole('button', { name: '编辑' }).click();
+  const editor = page.getByRole('textbox', { name: '编辑角色回复' });
+  await expect(editor).toHaveValue(/<details open><summary>面板<\/summary>旧内容<\/details>/);
+  await editor.fill('开头。\n\n<details open><summary>面板</summary>新内容</details>');
+  await page.getByRole('button', { name: '保存' }).click();
+  await expect(lastReply(page).locator('details')).toHaveText('面板新内容');
+
+  await page.getByRole('button', { name: '重新生成' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '继续' }).click();
+  await expect(lastReply(page).locator('details')).toHaveText('面板旧内容');
+  await replied(page);
+
+  await page.getByRole('button', { name: /展开引擎选择/ }).click();
+  await expect(page.getByRole('dialog', { name: '引擎选择' })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await page.locator('.bd-user-msg').getByRole('button', { name: '删除' }).click();
+  await page.getByRole('button', { name: '确认删除' }).click();
+  await expect(page.locator('.bd-user-msg')).toHaveCount(0);
+  await expect(page.locator('.bd-ai-msg')).toHaveCount(1);
+});
+
+test('@advanced @advanced-chat 贴屏面板能盖住顶栏；聊久了只留屏幕附近的消息', async ({ page }) => {
+  test.setTimeout(90_000);
+  await openCard(page, {});
+  for (let turn = 1; turn <= 5; turn += 1) {
+    await say(
+      page,
+      `照着回复：第${turn}段。\n\n<div class="hud" style="position:fixed;top:0;right:0;width:40px;height:40px;background:red">${turn}</div>\n\n<div style="height:900px">高内容</div>`
+    );
+    await replied(page);
+  }
+  const box = await page.locator('.hud').last().boundingBox();
+  expect(box).toMatchObject({ y: 0, width: 40 });
+  // 早先几轮的面板跟着消息一起卸载，不会全叠在屏幕上
+  await expect.poll(() => page.locator('.hud').count()).toBeLessThanOrEqual(3);
+  const list = page.locator('.chat-scroll');
+  await list.evaluate((node) => node.scrollTo({ top: 0 }));
+  await expect(page.getByText('第1段。').last()).toBeInViewport();
+  await page.getByRole('button', { name: '回到最新' }).click();
+  await expect(page.getByText('第5段。').last()).toBeAttached();
+});

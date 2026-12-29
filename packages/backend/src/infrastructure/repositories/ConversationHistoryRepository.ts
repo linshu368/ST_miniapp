@@ -50,13 +50,15 @@ export class ConversationHistoryRepository {
     sessionId: string;
     messageId: string;
     body: ChangeChatMessageRequest;
+    /** 高级卡回复里的面板是作者自己的内容，按整条原文改，不保护尾部 */
+    editsWholeReply?: (characterId: string) => Promise<boolean>;
   }): Promise<ChangeChatMessageData> {
     await assertMessageNotHidden(input.messageId);
     let content = input.body.action === 'edit' ? input.body.content : null;
     if (input.body.action === 'edit' && input.body.role === 'assistant') {
       const { data: current, error: readError } = await this.db
         .from('session_chat_history')
-        .select('assistant_reply')
+        .select('assistant_reply,character_id')
         .eq('session_id', input.sessionId)
         .eq('user_id', input.userId)
         .eq('id', input.messageId)
@@ -67,9 +69,15 @@ export class ConversationHistoryRepository {
         throw new ConversationRepositoryError('message_change_not_allowed', '这条消息暂时无法修改');
       // The RPC rechecks the same version under its session lock, so a concurrent
       // edit/delete can never make us attach panels from a different revision.
-      const tail = splitEditableReply(current.assistant_reply ?? '').protectedTail;
-      content = input.body.content + tail;
-      if (content.length > 65_536)
+      if (!(await input.editsWholeReply?.(current.character_id))) {
+        if (splitEditableReply(content!).protectedTail)
+          throw new ConversationRepositoryError(
+            'message_change_not_allowed',
+            '角色回复只能编辑正文'
+          );
+        content += splitEditableReply(current.assistant_reply ?? '').protectedTail;
+      }
+      if (content!.length > 65_536)
         throw new ConversationRepositoryError('message_change_not_allowed', '正文过长，请适当缩短');
     }
     const { data, error } = await this.db
@@ -163,6 +171,27 @@ export class ConversationHistoryRepository {
       throw new Error('发起重生成结果字段不完整');
     }
     return mapStartedTurn(result, result.user_content);
+  }
+
+  /** 会话最后一轮当前显示的回复（玩家改过的以改后为准）。 */
+  async readLastReply(sessionId: string): Promise<{ turnIndex: number; reply: string } | null> {
+    const rows = await queryRestShapedRows<{ turn_index: number; assistant_reply: string | null }>(
+      Prisma.sql`select turn_index, assistant_reply from experience.session_chat_history
+        where session_id = ${sessionId}::uuid order by turn_index desc limit 1`,
+      AbortSignal.timeout(5_000)
+    );
+    const row = rows[0];
+    return row ? { turnIndex: row.turn_index, reply: row.assistant_reply ?? '' } : null;
+  }
+
+  /** 续写开轮后先留住原来的文字；之后收口会用整条回复覆盖它。 */
+  async keepReply(historyId: string, reply: string): Promise<void> {
+    const rows = await queryRestShapedRows<{ id: string }>(
+      Prisma.sql`update experience.chat_history set assistant_reply = ${reply}
+        where id = ${historyId}::uuid and status = 'streaming' returning id`,
+      AbortSignal.timeout(5_000)
+    );
+    if (!rows.length) throw new Error('续写的回复已被取消或结束');
   }
 
   /**

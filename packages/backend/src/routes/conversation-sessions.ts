@@ -18,6 +18,7 @@ import type {
   UpdateConversationData,
   UpdateConversationRequest,
 } from '@miniapp/shared';
+import { readCardFormat } from '../features/advanced-chat/repository.js';
 import { fail, ok } from '@miniapp/shared';
 import type { FastifyInstance } from 'fastify';
 import { bindBusinessContext } from '../platform/observability/context.js';
@@ -69,9 +70,10 @@ export function registerConversationCreate(
         return reply.status(403).send(fail('ACCOUNT_REQUIRED', '注册后就能接着玩'));
       const dbUser = await getOrCreateDbUser(request.user);
       try {
-        const [created, displayName] = await Promise.all([
+        const [created, displayName, cardFormat] = await Promise.all([
           sessions.createSession(dbUser.id, characterId),
           settings.getStoryName(dbUser.id),
+          readCardFormat(characterId),
         ]);
         bindBusinessContext({ session_id: created.session.id });
         // 续章上新开对话 = 重新接手：消息是公开的那几轮，按会话读出来（和打开会话看到的一致）。
@@ -96,7 +98,10 @@ export function registerConversationCreate(
         );
         return reply.send(
           ok<CreateConversationData>({
-            session: applyUserPlaceholderToSession(toChatSession(created.session), displayName),
+            session: {
+              ...applyUserPlaceholderToSession(toChatSession(created.session), displayName),
+              card_format: cardFormat,
+            },
             messages: applyUserPlaceholderToMessages(messages, displayName),
             ...(share ? { continuation_share: share } : {}),
           })

@@ -19,6 +19,7 @@ import {
   CONVERSATION_SLOW_NETWORK_MESSAGE,
   createConversationRequestId,
   streamConversationTurn,
+  type ConversationTurnInput,
 } from '@/lib/api/conversation-stream';
 import { ApiClientError } from '@/lib/api/client';
 import { connectionVerifiedAgeMs } from '@/lib/api/connection-warmth';
@@ -39,6 +40,7 @@ import {
   dropCurrentStreamingTurn,
   prunePersistedStreamingTurns,
   mergeStreamingMessages,
+  optimisticUserMessage,
   type StreamingTurn,
 } from '@/lib/merge-streaming-messages';
 import {
@@ -185,6 +187,8 @@ export function useConversationTurn({
   const requestRef = useRef<symbol | null>(null);
   const recoveryProbeRef = useRef<string | null>(null);
   const cancelRef = useRef<symbol | null>(null);
+  /** 续写时回复原来的字数：超过它才算这一轮出了字 */
+  const continuedCharsRef = useRef(0);
   const sessionRef = useRef(sessionId);
   sessionRef.current = sessionId;
   const [cancelling, setCancelling] = useState(false);
@@ -281,7 +285,7 @@ export function useConversationTurn({
     if (!committed) return;
     observation.identify(committed.id, committed.revision);
     const hasToken = Boolean(
-      committed.content.trim() ||
+      committed.content.slice(continuedCharsRef.current).trim() ||
       (observation.thinkingEnabled && thinkingByMessage[messageThinkingKey(committed)]?.trim())
     );
     if (hasToken) {
@@ -352,9 +356,8 @@ export function useConversationTurn({
     );
 
   const restoreDraft = useCallback(
-    (input: { mode: 'send' | 'regenerate'; content?: string }) => {
-      if (input.mode !== 'send' || !input.content) return;
-      onRestoreSendContent(input.content);
+    (input: ConversationTurnInput) => {
+      if (input.content && input.openingIndex === undefined) onRestoreSendContent(input.content);
     },
     [onRestoreSendContent]
   );
@@ -362,7 +365,7 @@ export function useConversationTurn({
   const handleTurnFailure = useCallback(
     async (
       error: unknown,
-      input: { mode: 'send' | 'regenerate'; content?: string },
+      input: ConversationTurnInput,
       isCurrent: () => boolean,
       preservePartial = false
     ): Promise<void> => {
@@ -476,7 +479,7 @@ export function useConversationTurn({
   );
 
   const runTurn = useCallback(
-    async (input: { mode: 'send' | 'regenerate'; content?: string }) => {
+    async (input: ConversationTurnInput) => {
       if (!sessionId || requestRef.current || cancelRef.current || serverBusy) return;
       const requestId = createConversationRequestId();
       replyTimingRef.current?.finish('superseded');
@@ -520,23 +523,12 @@ export function useConversationTurn({
 
       const controller = new AbortController();
       abortRef.current = controller;
+      continuedCharsRef.current = 0;
       setStreamError(null);
 
-      const optimisticUser: ChatMessage | null =
+      const optimisticUser =
         input.mode === 'send' && input.content !== undefined
-          ? {
-              id: `local:${Date.now()}`,
-              session_id: sessionId,
-              turn_index: Number.MAX_SAFE_INTEGER,
-              role: 'user',
-              revision: 0,
-              content: input.content,
-              status: 'complete',
-              error_code: null,
-              finish_reason: null,
-              model_id: null,
-              created_at: new Date().toISOString(),
-            }
+          ? optimisticUserMessage(sessionId, input.content)
           : null;
 
       // 发送动作的反馈是「用户消息出现在列表」；这里测的是界面是否被卡住，网络耗时另有请求指标。
@@ -553,6 +545,7 @@ export function useConversationTurn({
         assistantMessageId: null,
         turnIndex: pendingTurn.turnIndex,
         revision: pendingTurn.revision,
+        continuing: input.continueReply,
         text: '',
         postprocessVersion: null,
       }));
@@ -573,7 +566,7 @@ export function useConversationTurn({
           sessionId,
           requestId,
           thinkingEnabled,
-          content: input.content,
+          ...input,
           creatorTest: creatorTestRef.current?.(),
           signal: controller.signal,
           onDispatched: (url) => observation.dispatched(url, connectionVerifiedAgeMs()),
@@ -590,6 +583,7 @@ export function useConversationTurn({
               requestId,
             };
             assistantMessageId = event.assistant_message_id;
+            continuedCharsRef.current = event.continued_reply?.length ?? 0;
             turnModelId = event.requested_model_id ?? turnModelId;
             if (event.thinking_enabled === true) {
               revealThisTurn = true;

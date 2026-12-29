@@ -11,6 +11,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useState } from 'react';
 
+import { AdvancedEntryCard } from '@/components/advanced-card/advanced-entry-card';
 import { CharacterCard } from '@/components/characters/character-card';
 import {
   CharacterDetailSheet,
@@ -112,7 +113,7 @@ export function CreationHub() {
             <ArrowUpRight className="size-4" strokeWidth={1.8} aria-hidden />
           </button>
         </article>
-
+        <AdvancedEntryCard />
         <ImageStudioEntry />
       </section>
 

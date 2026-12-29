@@ -14,7 +14,7 @@ import type { GenerationHooks, GenerationRequest, GenerationResult } from '../ge
 import type { SseTapResult } from '../generation/upstream.js';
 import { TextPostprocessRepository } from '../text-postprocess/repository.js';
 import { appendActiveDelivery, resetActiveDelivery } from './active-delivery.js';
-import type { ConversationTurnOutcome } from './generate.js';
+import type { ConversationTurnOutcome, StartedTurn } from './generate.js';
 import type { ConversationPreparationTiming } from './preparation-timing.js';
 import { historyRecords } from './turn-repositories.js';
 import type { TurnScope } from './turn-scope.js';
@@ -25,6 +25,9 @@ function isExternallyInterrupted(finishReason: string | null): boolean {
     finishReason === 'cancelled' || finishReason === 'user_cancelled' || finishReason === 'timeout'
   );
 }
+
+/** 续写存的是整条回复：原来的文字加上新写的；失败时至少留住原来的。 */
+const withContinued = (turn: StartedTurn, text: string) => (turn.continues ?? '') + text;
 
 export function buildGenerationRequest(
   scope: TurnScope,
@@ -172,7 +175,7 @@ export function createExecutionHooks(
         (observed.finishReason === 'stop' || observed.finishReason === null);
       let row = await historyRecords().finalizeTurn({
         historyId: turn.historyId,
-        content: observed.content,
+        content: withContinued(turn, observed.content),
         status: success ? 'success' : 'stream_interrupted',
         finishReason: observed.finishReason,
       });
@@ -181,7 +184,7 @@ export function createExecutionHooks(
         // A cancel marker won the completion CAS; settle as interrupted before terminal acknowledgement.
         row = await historyRecords().finalizeTurn({
           historyId: turn.historyId,
-          content: observed.content,
+          content: withContinued(turn, observed.content),
           status: 'stream_interrupted',
           finishReason: row.llm_finish_reason ?? 'timeout',
         });
@@ -212,7 +215,7 @@ export async function settleExecutedTurn(
   const current = await historyRecords().requireTurnById(turn.historyId);
   const persisted = await historyRecords().finalizeTurn({
     historyId: turn.historyId,
-    content: result.content,
+    content: withContinued(turn, result.content),
     status: isExternallyInterrupted(current.llm_finish_reason)
       ? 'stream_interrupted'
       : result.status,
@@ -255,7 +258,7 @@ export async function settleExecutedTurn(
   });
   sink.close();
 
-  if (persisted.status === 'success') {
+  if (persisted.status === 'success' && scope.cardFormat === 'simple') {
     // 每 3 轮自动更新状态面板（独立模型、不扣星尘）；不 await，不拖慢已关闭的 SSE。
     maybeAutoUpdateStatus({ userId, sessionId: session.id, log, latestTurn: turn.turnIndex });
     // 记忆栏同样由独立模型记录：每 3 轮检查一次，有进展才记。
@@ -281,6 +284,8 @@ export async function settleExecutedTurn(
       revision: turn.revision,
       postprocessVersion: turn.postprocessVersion,
       mode: mode.kind,
+      continueStory: mode.kind === 'send' && !mode.content,
+      continueReply: turn.continues !== undefined,
       status,
       model: model.openRouterModelId,
       truncatedTurns,
@@ -319,7 +324,7 @@ export async function failTurn(scope: TurnScope, err: unknown): Promise<never> {
   const current = await historyRecords().requireTurnById(turn.historyId);
   await historyRecords().finalizeTurn({
     historyId: turn.historyId,
-    content: '',
+    content: withContinued(turn, ''),
     status:
       control.signal.aborted || isExternallyInterrupted(current.llm_finish_reason)
         ? 'stream_interrupted'

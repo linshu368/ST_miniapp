@@ -1,0 +1,215 @@
+{
+  "version": 2,
+  "ns": "taberna",
+  "exportedAt": "2026-12-28T07:28:07Z",
+  "braindance": {
+    "title": "探测卡",
+    "summary": "探测卡",
+    "language": "zh-CN",
+    "systemPrompt": "标记 PB-SYS。{{original}}\n\n## 角色设定\n标记 PB-DESC。{{char}}是一名资料员，负责逐条核对标记。\n\n## 性格特点\n标记 PB-PERS。严谨。\n\n## 情景设定\n标记 PB-SCEN。在一间资料室里。\n\n## 对话示例\n<START>\n{{user}}: 你好\n{{char}}: 标记 PB-EXAMPLE",
+    "postPrompt": "标记 PB-PHI。{{original}}",
+    "cssCompatMode": "author-wins",
+    "openings": ["资料室的灯亮着。PB-RAW-IN-CHAT\n\n<pbstatus>状态行A</pbstatus>\n\n标记 PB-FIRST"],
+    "tags": ["测试"],
+    "embeddedWorldBook": [
+      {
+        "name": "常驻-角色前",
+        "content": "标记 PB-WB-CONST-BEFORE",
+        "enabled": true,
+        "useRegex": true,
+        "selective": true,
+        "insertionOrder": 100,
+        "probability": 100,
+        "constant": true
+      },
+      {
+        "name": "常驻-角色后",
+        "content": "标记 PB-WB-CONST-AFTER",
+        "enabled": true,
+        "useRegex": true,
+        "selective": true,
+        "insertionOrder": 100,
+        "probability": 100,
+        "constant": true,
+        "displayIndex": 1
+      },
+      {
+        "name": "常驻-深度4-system",
+        "content": "标记 PB-WB-DEPTH4",
+        "enabled": true,
+        "useRegex": true,
+        "selective": true,
+        "insertionOrder": 100,
+        "probability": 100,
+        "constant": true,
+        "displayIndex": 2
+      },
+      {
+        "name": "常驻-深度0-user",
+        "content": "标记 PB-WB-DEPTH0-USER",
+        "enabled": true,
+        "useRegex": true,
+        "selective": true,
+        "insertionOrder": 100,
+        "probability": 100,
+        "constant": true,
+        "displayIndex": 3
+      },
+      {
+        "name": "关键词-灯塔",
+        "keys": ["灯塔"],
+        "content": "标记 PB-WB-KEY。灯塔旁边有一口古井。",
+        "enabled": true,
+        "useRegex": true,
+        "selective": true,
+        "insertionOrder": 100,
+        "probability": 100,
+        "displayIndex": 4
+      },
+      {
+        "name": "递归-古井",
+        "keys": ["古井"],
+        "content": "标记 PB-WB-RECURSE",
+        "enabled": true,
+        "useRegex": true,
+        "selective": true,
+        "insertionOrder": 100,
+        "probability": 100,
+        "displayIndex": 5
+      },
+      {
+        "name": "副关键词AND-灯塔+雨伞",
+        "keys": ["灯塔"],
+        "secondaryKeys": ["雨伞"],
+        "content": "标记 PB-WB-SECOND",
+        "enabled": true,
+        "useRegex": true,
+        "selective": true,
+        "insertionOrder": 100,
+        "probability": 100,
+        "displayIndex": 6
+      },
+      {
+        "name": "正则关键词-编号三位数",
+        "keys": ["/编号\\d{3}/"],
+        "content": "标记 PB-WB-REGEXKEY",
+        "enabled": true,
+        "useRegex": true,
+        "selective": true,
+        "insertionOrder": 100,
+        "probability": 100,
+        "displayIndex": 7
+      },
+      {
+        "name": "已停用(不应出现)",
+        "content": "标记 PB-WB-DISABLED",
+        "useRegex": true,
+        "selective": true,
+        "insertionOrder": 100,
+        "probability": 100,
+        "constant": true,
+        "displayIndex": 8
+      },
+      {
+        "name": "概率0(不应出现)",
+        "keys": ["灯塔"],
+        "content": "标记 PB-WB-PROB0",
+        "enabled": true,
+        "useRegex": true,
+        "selective": true,
+        "insertionOrder": 100,
+        "probability": 100,
+        "displayIndex": 9
+      },
+      {
+        "name": "排序靠前",
+        "content": "标记 PB-WB-ORDER-010",
+        "enabled": true,
+        "useRegex": true,
+        "selective": true,
+        "insertionOrder": 10,
+        "probability": 100,
+        "constant": true,
+        "displayIndex": 10
+      },
+      {
+        "name": "排序靠后",
+        "content": "标记 PB-WB-ORDER-900",
+        "enabled": true,
+        "useRegex": true,
+        "selective": true,
+        "insertionOrder": 900,
+        "probability": 100,
+        "constant": true,
+        "displayIndex": 11
+      },
+      {
+        "name": "模板语法",
+        "content": "标记 PB-EJS-<%= 1+1 %>",
+        "enabled": true,
+        "useRegex": true,
+        "selective": true,
+        "insertionOrder": 100,
+        "probability": 100,
+        "constant": true,
+        "displayIndex": 12
+      },
+      {
+        "name": "宏",
+        "content": "标记 PB-MACRO-{{char}}-{{user}}",
+        "enabled": true,
+        "useRegex": true,
+        "selective": true,
+        "insertionOrder": 100,
+        "probability": 100,
+        "constant": true,
+        "displayIndex": 13
+      },
+      {
+        "name": "粘滞3轮-风铃",
+        "keys": ["风铃"],
+        "content": "标记 PB-WB-STICKY",
+        "enabled": true,
+        "useRegex": true,
+        "selective": true,
+        "insertionOrder": 100,
+        "probability": 100,
+        "displayIndex": 14
+      }
+    ],
+    "textRules": [
+      {
+        "id": "84bfbcd3-05d9-4217-880a-c94921263256",
+        "name": "仅显示-状态面板",
+        "enabled": true,
+        "kind": "replace",
+        "target": ["ai"],
+        "layer": "display",
+        "pattern": "<pbstatus>([\\s\\S]*?)<\\/pbstatus>",
+        "replacement": "<div style=\"border:2px solid #c55;border-radius:10px;padding:10px\"><b>面板已渲染 $1</b><details><summary>折叠区</summary>可以展开</details><p class=\"pb-js\">脚本未执行</p><script>document.querySelectorAll(\".pb-js\").forEach(function(n){n.textContent=\"脚本已执行\"})</script></div>",
+        "dialect": "js",
+        "flags": "g"
+      },
+      {
+        "id": "aa25e7ba-a0c1-4018-875d-fd3ad32dda92",
+        "name": "仅提示词-替换",
+        "enabled": true,
+        "kind": "replace",
+        "target": ["ai"],
+        "layer": "prompt",
+        "pattern": "PB-RAW-IN-CHAT",
+        "replacement": "PB-REGEX-PROMPTONLY"
+      },
+      {
+        "id": "b053c8f7-6e19-49af-8d0b-ccc3db336c7a",
+        "name": "改写用户输入",
+        "enabled": true,
+        "kind": "replace",
+        "target": ["user"],
+        "layer": "display_and_prompt",
+        "pattern": "暗号甲",
+        "replacement": "PB-REGEX-USERINPUT"
+      }
+    ]
+  }
+}

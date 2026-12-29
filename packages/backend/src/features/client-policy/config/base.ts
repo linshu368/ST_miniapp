@@ -5,6 +5,7 @@ import {
   type ClientPolicyRoutes,
   type NavigationPolicy,
 } from '@miniapp/shared';
+import { config } from '../../../platform/config.js';
 
 export interface SurfacePolicyOverride {
   revision: string;
@@ -32,6 +33,8 @@ export const BASE_FEATURES: ClientPolicyFeatures = {
   'chat.image': { state: 'enabled' },
   // 2026-12-24 起先下线，恢复时改成 enabled（前端 lib/policy/defaults.ts 同步）
   'chat.voice': { state: 'hidden' },
+  // 开发期间只在测试环境打开；上线时改成 enabled（前端 lib/policy/defaults.ts 同步）
+  'creation.advanced': { state: config.database.target === 'production' ? 'hidden' : 'enabled' },
 };
 
 export const BASE_TELEGRAM_IDENTITY_REQUIRED: ClientPolicy['telegram_identity_required'] = [

@@ -433,6 +433,7 @@ describe('single message edits and deletes', () => {
         sessionId: SOURCE,
         messageId: MESSAGE,
         body,
+        editsWholeReply: expect.any(Function),
       });
       for (const code of [
         'message_change_not_allowed',

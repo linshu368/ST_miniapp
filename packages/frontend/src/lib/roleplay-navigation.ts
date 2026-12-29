@@ -8,7 +8,8 @@ export type RoleplaySource =
   | 'conversations'
   | 'space'
   | 'created'
-  | `creator.${string}`;
+  | `creator.${string}`
+  | `advanced.${string}`;
 
 const UUID = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
 let creatorOpener: { id: string; path: string; scroll?: number } | null = null;
@@ -70,14 +71,22 @@ function write(key: string, value: string): void {
 export function resolveRoleplaySource(value: string | null | undefined): RoleplaySource {
   if (value?.startsWith('creator.') && UUID.test(value.slice(8)))
     return `creator.${value.slice(8)}`;
+  if (value?.startsWith('advanced.') && UUID.test(value.slice(9)))
+    return `advanced.${value.slice(9)}`;
   return value === 'conversations' || value === 'space' || value === 'created' ? value : 'discover';
 }
 
 export function roleplayReturnPath(
   source: string | null | undefined
-): RoleplayView | '/creation?tab=favorites' | '/creation?tab=created' | `/creators/${string}` {
+):
+  | RoleplayView
+  | '/creation?tab=favorites'
+  | '/creation?tab=created'
+  | `/creation/advanced/${string}`
+  | `/creators/${string}` {
   const origin = resolveRoleplaySource(source);
   if (origin.startsWith('creator.')) return `/creators/${origin.slice(8)}`;
+  if (origin.startsWith('advanced.')) return `/creation/advanced/${origin.slice(9)}`;
   if (origin === 'created') return '/creation?tab=created';
   if (origin === 'space') return '/creation?tab=favorites';
   return origin === 'conversations' ? '/chats' : '/characters';

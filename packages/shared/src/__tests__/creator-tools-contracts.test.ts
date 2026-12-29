@@ -14,6 +14,12 @@ describe('creator cover return boundaries', () => {
     const back = `/chat/${id}?session=${id}&share=continuation`;
     expect(parseCreatorCoverReturn(back)).toBe(back);
     expect(parseCreatorCoverReturn(`/chat/${id}?session=${id}`)).toBeNull();
+    const advanced = `/creation/advanced/${id}`;
+    expect(parseCreatorCoverReturn(`${advanced}?slot=background_mobile`)).toBe(
+      `${advanced}?slot=background_mobile`
+    );
+    expect(parseCreatorCoverReturn(`${advanced}?slot=other`)).toBeNull();
+    expect(parseCreatorCoverReturn(`${advanced}?slot=cover&next=/`)).toBeNull();
     expect(parseCreatorCoverReturn(`${back}&next=https://evil.invalid`)).toBeNull();
     expect(parseCreatorCoverReturn(`/chat/${id}/test?session=${id}&share=continuation`)).toBeNull();
   });
