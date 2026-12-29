@@ -24,8 +24,12 @@ case "$BRANCH" in
     echo "当前不在任何分支上（detached HEAD），先切到要预览的分支" >&2
     exit 1
     ;;
-  main | dev | sync/*)
-    echo "${BRANCH} 不用预览标记：main/dev 按目录变化自动构建，sync/* 不构建" >&2
+  main | sync/*)
+    echo "${BRANCH} 不用预览标记：main 按目录变化自动构建，sync/* 不构建" >&2
+    exit 1
+    ;;
+  dev)
+    echo "dev 不直接推空提交：在合入 dev 的 PR 标题里加 ${MARK}，或从 dev 切一个分支再运行本命令" >&2
     exit 1
     ;;
 esac
