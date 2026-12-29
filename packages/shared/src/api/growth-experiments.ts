@@ -92,14 +92,17 @@ export const FirstRechargeExperimentParamsSchema = z.object({
 export type FirstRechargeExperimentParams = z.infer<typeof FirstRechargeExperimentParamsSchema>;
 
 // ============================================================================
-// 2026-12-10-premium-first5：新用户前 5 轮静默升级强模型（Gemini 3 Flash vs 免费 DeepSeek）
+// 2026-12-10-premium-first5（全量 5 轮基线）& 2026-12-29-premium-first20（5 轮 vs 20 轮）
 // ============================================================================
 export const EXP_PREMIUM_FIRST5_20261210_KEY = '2026-12-10-premium-first5';
 export const EXP_PREMIUM_FIRST5_CANDIDATE_ID = 'exp-premium-first5';
 
+export const EXP_PREMIUM_FIRST20_20261229_KEY = '2026-12-29-premium-first20';
+export const EXP_PREMIUM_FIRST20_CANDIDATE_ID = 'exp-premium-first20';
+
 export const PremiumFirst5ExperimentParamsSchema = z.object({
   enabled: z.boolean().optional(),
-  max_turns: z.number().int().min(1).max(20).optional(),
+  max_turns: z.number().int().min(1).max(30).optional(),
   paid_model_id: z.string().trim().min(1).max(120).optional(),
 });
 
@@ -215,6 +218,25 @@ export const INITIAL_GROWTH_EXPERIMENTS_CONFIG: GrowthExperimentsConfig = {
       treatment: {
         enabled: true,
         max_turns: 5,
+        paid_model_id: 'model-1795058193548-6',
+      },
+    },
+  },
+  [EXP_PREMIUM_FIRST20_20261229_KEY]: {
+    enabled: false,
+    eligible_since: null,
+    split_bps: 5000,
+    salt: 'v1',
+    overrides: {},
+    params: {
+      control: {
+        enabled: true,
+        max_turns: 5,
+        paid_model_id: 'model-1795058193548-6',
+      },
+      treatment: {
+        enabled: true,
+        max_turns: 20,
         paid_model_id: 'model-1795058193548-6',
       },
     },
