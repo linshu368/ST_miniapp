@@ -101,6 +101,22 @@ describe('高级卡提示词拼装', () => {
     ]);
   });
 
+  it('扫描深度只数要扫的那类消息，含本轮', () => {
+    const turns = ['甲', '乙', '丙'].map((word) => ({
+      user: `玩家${word}`,
+      assistant: `回复${word}`,
+    }));
+    const hits = (triggerAreas: number[], scanDepth: number, key: string) =>
+      assemble({ world_book: [entry({ keys: [key], triggerAreas, scanDepth })] }, { turns })
+        .worldBookHits;
+    expect(hits([3], 3, '玩家乙')).toBe(1);
+    expect(hits([3], 3, '玩家甲')).toBe(0);
+    expect(hits([4], 2, '回复乙')).toBe(1);
+    expect(hits([4], 2, '回复甲')).toBe(0);
+    expect(hits([3, 4], 3, '玩家丙')).toBe(1);
+    expect(hits([3, 4], 3, '回复乙')).toBe(0);
+  });
+
   it('世界书不扫玩家给本对话加的提示词，也不扫正在续写的回复；下一轮才扫得到', () => {
     const world_book = [
       entry({ keys: ['翡翠'], triggerAreas: [2], content: '乙' }),
@@ -112,11 +128,13 @@ describe('高级卡提示词拼装', () => {
     expect(assemble({ world_book, system_prompt: '翡翠' }, { turns }).worldBookHits).toBe(2);
   });
 
-  it('继续剧情只发前后置词；什么都没有时也不发空消息', () => {
+  it('继续剧情：前后置词之间放一段让对方接着写的话，历史里只留回复', () => {
     const story = (prompt: Parameters<typeof assemble>[0]) =>
-      assemble(prompt, { userInput: '' }).messages.at(-1)!;
-    expect(story({ pre_prompt: '前', post_prompt: '后' }).content).toBe('前\n后');
-    expect(story({}).content.trim()).not.toBe('');
+      assemble(prompt, { userInput: '' }).messages.at(-1)!.content;
+    expect(story({})).toContain('接着当前剧情');
+    expect(story({ pre_prompt: '前', post_prompt: '后' })).toBe(`前\n${story({})}\n后`);
+    const { messages } = assemble({}, { turns: [{ user: '', assistant: '她推开门' }] });
+    expect(messages.map(({ role }) => role)).toEqual(['assistant', 'user']);
   });
 
   it('续写：原来那一轮照旧，后面接已写的回复和一条不带前后置词的要求', () => {
