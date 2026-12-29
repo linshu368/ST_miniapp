@@ -166,22 +166,24 @@ test('@advanced @advanced-chat @layout 回复里的完整网页独立显示，�
   await expect(inner.getByText('信的内容')).toHaveCount(1);
 });
 
+/** 一条只改显示的文本规则 */
+const rule = (pattern: string, replacement: string, target = ['ai']) => ({
+  id: randomUUID(),
+  name: '',
+  enabled: true,
+  target,
+  layer: 'display',
+  pattern,
+  dialect: '',
+  flags: '',
+  first_only: false,
+  replacement,
+});
+
 test('@advanced @advanced-chat 显示规则按作者写的替换；会卡死的规则跳过，页面照常', async ({
   page,
 }) => {
   test.setTimeout(60_000);
-  const rule = (pattern: string, replacement: string, target = ['ai']) => ({
-    id: randomUUID(),
-    name: '',
-    enabled: true,
-    target,
-    layer: 'display',
-    pattern,
-    dialect: '',
-    flags: '',
-    first_only: false,
-    replacement,
-  });
   await openCard(page, {
     text_rules: [
       rule('<心情>([\\s\\S]*?)</心情>', '<div class="mood">心情：$1</div>'),
@@ -247,4 +249,29 @@ test('@advanced @advanced-chat 贴屏面板能盖住顶栏；聊久了只留屏�
   await expect(page.getByText('第1段。').last()).toBeInViewport();
   await page.getByRole('button', { name: '回到最新' }).click();
   await expect(page.getByText('第5段。').last()).toBeAttached();
+});
+
+test('@advanced @advanced-chat @layout 没往上翻就一直跟到最新；往上翻过，继续剧情也回到最新', async ({
+  page,
+}) => {
+  // 首字一出来就是一大块：等待气泡撤掉的瞬间页面变矮，浏览器会把滚动位置往回收，不能当成玩家往上翻
+  const list = page.locator('.chat-scroll');
+  const toBottom = () =>
+    list.evaluate((node) => Math.round(node.scrollHeight - node.scrollTop - node.clientHeight));
+  await openCard(page, {
+    text_rules: [rule('#', '<div style="height:700px">画面</div>')],
+  });
+  for (let turn = 1; turn <= 3; turn += 1) {
+    await say(page, `照着回复：#第${turn}段。`);
+    await replied(page);
+    await expect(lastReply(page)).toContainText(`第${turn}段。`);
+    await expect.poll(toBottom).toBeLessThanOrEqual(2);
+  }
+  await list.evaluate((node) => node.scrollTo({ top: 0 }));
+  await expect(page.getByRole('button', { name: '回到最新' })).toBeVisible();
+  await page.getByRole('button', { name: '继续剧情' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '继续' }).click();
+  await expect(lastReply(page)).toContainText('雨停了，剧情继续。');
+  await replied(page);
+  await expect.poll(toBottom).toBeLessThanOrEqual(2);
 });
