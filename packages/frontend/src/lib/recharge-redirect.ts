@@ -13,8 +13,30 @@ export interface RechargeRedirectInput {
   requiredCredits?: number;
 }
 
-interface RechargeRouter {
+export interface RechargeRouter {
   push: (href: string) => void;
+}
+
+export type InChatRechargeInterceptor = (
+  router: RechargeRouter,
+  input: RechargeRedirectInput
+) => void;
+
+let activeInChatInterceptor: InChatRechargeInterceptor | null = null;
+
+/**
+ * [EXP: stage4-2026-12-29-in-chat-checkout] 由当前挂载的已登录聊天页注册原位续聊拦截器；
+ * 页面卸载时自动清理，非聊天页或游客模式保持同步跳转原充值页。
+ */
+export function registerInChatRechargeInterceptor(
+  interceptor: InChatRechargeInterceptor
+): () => void {
+  activeInChatInterceptor = interceptor;
+  return () => {
+    if (activeInChatInterceptor === interceptor) {
+      activeInChatInterceptor = null;
+    }
+  };
 }
 
 function readErrorCode(error: unknown): string | undefined {
@@ -46,6 +68,10 @@ export function rechargePath(input: RechargeRedirectInput): string {
 }
 
 export function redirectToRecharge(router: RechargeRouter, input: RechargeRedirectInput): void {
+  if (activeInChatInterceptor && input.returnTo.startsWith('/chat/')) {
+    activeInChatInterceptor(router, input);
+    return;
+  }
   router.push(rechargePath(input));
 }
 

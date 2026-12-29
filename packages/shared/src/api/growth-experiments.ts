@@ -198,6 +198,17 @@ export type NewUserHeadCardsExperimentParams = z.infer<
   typeof NewUserHeadCardsExperimentParamsSchema
 >;
 
+// ============================================================================
+// stage4-2026-12-29-in-chat-checkout：第4阶段 聊天室内原位一键续聊抽屉实验
+// ============================================================================
+export const EXP_STAGE4_IN_CHAT_CHECKOUT_20261229_KEY = 'stage4-2026-12-29-in-chat-checkout';
+
+export const InChatCheckoutExperimentParamsSchema = z.object({
+  enabled: z.boolean().optional(),
+});
+
+export type InChatCheckoutExperimentParams = z.infer<typeof InChatCheckoutExperimentParamsSchema>;
+
 /** 运营平台新建这项配置时的初始模板（默认关闭，发布开启前零影响）。 */
 export const INITIAL_GROWTH_EXPERIMENTS_CONFIG: GrowthExperimentsConfig = {
   [EXP_TRIAL_HOURS_20261211_KEY]: {
@@ -308,6 +319,21 @@ export const INITIAL_GROWTH_EXPERIMENTS_CONFIG: GrowthExperimentsConfig = {
         max_turns: 25,
         display_count: 3,
         character_ids: [...DEFAULT_EXIT_CARD_RELAY_CHARACTER_IDS],
+      },
+    },
+  },
+  [EXP_STAGE4_IN_CHAT_CHECKOUT_20261229_KEY]: {
+    enabled: false,
+    eligible_since: null,
+    split_bps: 5000,
+    salt: 'v1',
+    overrides: {},
+    params: {
+      control: {
+        enabled: false,
+      },
+      treatment: {
+        enabled: true,
       },
     },
   },
