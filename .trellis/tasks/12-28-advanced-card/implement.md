@@ -107,6 +107,12 @@
 | `ui-tests/tests/advanced-editor.spec.ts`                   | 新建、发布、原样保留、冲突、往返、导出         |
 | `frontend/src/lib/advanced-card/*.test.ts`                 | 自动保存、触发词互转、世界书文件               |
 
+网页版和安卓共用另一套打包（Vite）与路由表，要单独跑一遍（在 `packages/ui-tests`）：
+
+`ST_WEB_REGRESSION=true pnpm exec playwright test --config playwright.web.config.ts --project web-android --grep @advanced`
+
+2026-12-29 第一次跑出两个 Telegram 版看不到的问题，已修：「导入」页被 `[id]` 路由抢走；文本规则的线程在开发模式加载不了。
+
 仓库里的样例只用我自己写的中性探测卡。真卡不入库，用实验目录的脚本在本机核对，只报长度、条数和指纹。
 
 ## 每步都跑

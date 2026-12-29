@@ -16,7 +16,7 @@ export default defineConfig({
   ...base,
   grep:
     process.env.ST_WEB_REGRESSION === 'true'
-      ? /@web-auth|@roleplay|@chat|@profile|@recharge|@image|@navigation|@creator|@onboarding/
+      ? /@web-auth|@roleplay|@chat|@profile|@recharge|@image|@navigation|@creator|@onboarding|@advanced/
       : /@web-auth/,
   // Next's no-JS document shell and the native TG bridge have separate Mini App coverage.
   grepInvert: /Telegram原生返回|@startup/,

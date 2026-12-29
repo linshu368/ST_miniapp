@@ -10,6 +10,8 @@ const reactWarnings: string[] = [];
 test.beforeEach(({ page }) => {
   reactWarnings.length = 0;
   page.on('console', (message) => {
+    // 网页版用 React 18，开发模式不认识共用开场图上的 fetchPriority；线上不会有这条
+    if (message.text().includes('fetchPriority')) return;
     if (message.type() === 'error' && message.text().startsWith('Warning:'))
       reactWarnings.push(message.text().slice(0, 300));
   });

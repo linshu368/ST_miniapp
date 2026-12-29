@@ -77,7 +77,10 @@ export class DisplayRuleRunner {
     };
     this.current = { job, timer: window.setTimeout(() => giveUp('timeout'), TIMEOUT_MS) };
     try {
-      this.worker ??= new Worker(new URL('./display-rules.worker.ts', import.meta.url));
+      this.worker ??= new Worker(new URL('./display-rules.worker.ts', import.meta.url), {
+        // 编译后的文件带 `export {}`，网页版按普通脚本加载会报错，规则就都不生效
+        type: 'module',
+      });
     } catch {
       giveUp('unsupported');
       return;
