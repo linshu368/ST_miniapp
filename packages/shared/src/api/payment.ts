@@ -252,6 +252,8 @@ export interface FirstRechargeOffer {
 }
 
 // ==== GET /api/payment/plans ====
+export type PaymentPlansTrigger = 'in_chat_insufficient';
+
 export interface GetPaymentPlansData {
   plans: PaymentPlan[];
   /** Channels visible for creating new orders; all historical order types remain displayable. */
@@ -260,6 +262,8 @@ export interface GetPaymentPlansData {
   vip_plans?: VipPlan[];
   /** 命中首充实验且满足未付费/有效期内条件时返回；否则为 null 或省略。 */
   first_recharge_offer?: FirstRechargeOffer | null;
+  /** 聊天室内触发余额不足（trigger=in_chat_insufficient）时返回第4阶段原位续聊抽屉命中结果。 */
+  in_chat_checkout?: { enabled: boolean } | null;
   /** 因余额不足进入充值页时展示的运营提示语 */
   insufficient_credits_notice: string;
 }
