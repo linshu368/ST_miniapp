@@ -69,4 +69,4 @@ Frontend `/creation/data` → `lib/api/creator-analytics.ts`（用户隔离React
 
 **拉新与社群**：裂变邀请在 `routes/invite.ts`，2026-12-10 起拉新奖励改送邀请人免费畅聊（`features/growth/invite-rewards.ts` 两段式：`traffic.check_*` 只读判定 → 后端算顺延起点 → `traffic.grant_invite_reward` 锁关系复判、记台账、发畅聊），挂点在每轮结算后、支付入账后和 `/api/invite/bind` 成功后。官方社群入群奖励在 `routes/community.ts`（webhook 自动 + 既有成员手动校验），现在送畅聊天数（见 [VIP 与畅聊](../architecture/vip-free-zone.md)）。TG 简介挂链接每日星尘在 `features/bio-link/`（`billing.grant_bio_link_reward`）。
 
-**增长弹窗与实验**：`GET /api/growth/prompts` 返回当下满足条件的弹窗（进群、VIP、简介挂链接），展示上限由 `features.record_growth_prompt_event` 原子判定。A/B 实验配置在运营配置 `growth_experiments`，分流与操作见 [A/B 实验 SOP](../ab-experiments-sop.md)。
+**增长弹窗与实验**：`GET /api/growth/prompts` 返回当下满足条件的弹窗（进群、VIP、简介挂链接），展示上限由 `features.record_growth_prompt_event` 原子判定。A/B 实验配置在运营配置 `growth_experiments`，规则与台账见 [docs/experiments](../experiments/README.md)。

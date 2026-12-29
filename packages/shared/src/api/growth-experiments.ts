@@ -3,8 +3,8 @@
  *
  * 设计原则：
  * - 底子长期复用：任何新实验只需要新增一个 experiment_key 条目，无需改 schema、DB 校验函数或后台结构；
- * - 业务逻辑与底子解耦：单次实验的参数 schema（例如 TrialHoursExperimentParamsSchema）独立声明，
- *   实验结束后可直接删除，不影响底子。
+ * - 业务逻辑与底子解耦：单次实验的参数 schema 独立声明，收口时整段删除，不影响底子；
+ * - 这里只放还没收口的实验。转正的改成普通功能，下线的删干净，结论写进 docs/experiments/ledger.md。
  */
 import { z } from 'zod';
 
@@ -70,35 +70,6 @@ export type GrowthExperimentsConfig = z.infer<typeof GrowthExperimentsConfigSche
 // 畅聊默认模型：新用户试用期没有自选模型时默认进这个畅聊模型
 // ============================================================================
 export const DEFAULT_FREE_ZONE_MODEL_ID = 'free-deepseek-v4-1-flash-1017';
-
-// ============================================================================
-// 2026-12-11-trial-24h：新用户畅聊试用时长对比实验
-// ============================================================================
-/** 2026-12-11 阶段 3 非劣效实验：新用户畅聊试用 36h vs 24h */
-export const EXP_TRIAL_HOURS_20261211_KEY = '2026-12-11-trial-24h';
-
-export const TrialHoursExperimentParamsSchema = z.object({
-  trial_hours: z.number().int().min(1).max(720).optional(),
-});
-
-export type TrialHoursExperimentParams = z.infer<typeof TrialHoursExperimentParamsSchema>;
-
-// ============================================================================
-// 2026-12-07-first-recharge：新人首充破冰包实验（¥6.80 = 1,000 星尘，限购 1 次，7 天有效）
-// ============================================================================
-export const EXP_FIRST_RECHARGE_20261207_KEY = '2026-12-07-first-recharge';
-
-export const FirstRechargeExperimentParamsSchema = z.object({
-  enabled: z.boolean().optional(),
-  plan_id: z.string().trim().min(1).max(64).optional(),
-  price_cents: z.number().int().min(100).max(100_000).optional(),
-  original_price_cents: z.number().int().min(100).max(200_000).optional(),
-  credits_amount: z.number().int().min(1).max(1_000_000).optional(),
-  bonus_credits: z.number().int().min(0).max(1_000_000).optional(),
-  valid_days: z.number().int().min(1).max(30).optional(),
-});
-
-export type FirstRechargeExperimentParams = z.infer<typeof FirstRechargeExperimentParamsSchema>;
 
 // ============================================================================
 // 2026-12-10-premium-first5（全量 5 轮基线）& 2026-12-29-premium-first20（5 轮 vs 20 轮）
@@ -175,30 +146,6 @@ export const ExitCardRelayExperimentParamsSchema = z.object({
 export type ExitCardRelayExperimentParams = z.infer<typeof ExitCardRelayExperimentParamsSchema>;
 
 // ============================================================================
-// 持久 A/B 赛道（零代码切轮次）：新用户首屏角色卡组合赛马（Champion vs Challenger）
-// ============================================================================
-export const NEW_USER_HEAD_CARDS_TRACK = 'new_user_head_cards' as const;
-
-export const NewUserHeadCardsExperimentParamsSchema = z.object({
-  /** 持久赛道标识；后端自动发现当前 enabled=true 且带此标识的日期实验 key */
-  track: z.literal(NEW_USER_HEAD_CARDS_TRACK),
-  /** 组合可读标签（如 native_top6 / diverse_r1），用于日志与复盘追踪 */
-  slate_label: z.string().trim().min(1).max(64).optional(),
-  /** 有序前置角色卡 ID（最多 12 张），未占满位置由原保护质量排序去重补齐 */
-  pinned_character_ids: z.array(z.string().trim().min(1).max(128)).max(12).optional(),
-  /** 按 1-based 坑位（"1".."12"）精确替换，被替换卡顺延不丢失 */
-  slot_overrides: z
-    .record(z.string().regex(/^([1-9]|1[0-2])$/), z.string().trim().min(1).max(128))
-    .optional(),
-  /** 从新用户前 12 位中移出的角色 ID（顺延到头部之后，不隐藏目录） */
-  exclude_character_ids: z.array(z.string().trim().min(1).max(128)).max(30).optional(),
-});
-
-export type NewUserHeadCardsExperimentParams = z.infer<
-  typeof NewUserHeadCardsExperimentParamsSchema
->;
-
-// ============================================================================
 // stage4-2026-12-29-in-chat-checkout：第4阶段 聊天室内原位一键续聊抽屉实验
 // ============================================================================
 export const EXP_STAGE4_IN_CHAT_CHECKOUT_20261229_KEY = 'stage4-2026-12-29-in-chat-checkout';
@@ -211,42 +158,6 @@ export type InChatCheckoutExperimentParams = z.infer<typeof InChatCheckoutExperi
 
 /** 运营平台新建这项配置时的初始模板（默认关闭，发布开启前零影响）。 */
 export const INITIAL_GROWTH_EXPERIMENTS_CONFIG: GrowthExperimentsConfig = {
-  [EXP_TRIAL_HOURS_20261211_KEY]: {
-    enabled: false,
-    eligible_since: null,
-    split_bps: 5000,
-    salt: 'v1',
-    overrides: {},
-    params: {
-      control: {
-        trial_hours: 36,
-      },
-      treatment: {
-        trial_hours: 24,
-      },
-    },
-  },
-  [EXP_FIRST_RECHARGE_20261207_KEY]: {
-    enabled: false,
-    eligible_since: null,
-    split_bps: 5000,
-    salt: 'v1',
-    overrides: {},
-    params: {
-      control: {
-        enabled: false,
-      },
-      treatment: {
-        enabled: true,
-        plan_id: 'first-recharge-680',
-        price_cents: 680,
-        original_price_cents: 1000,
-        credits_amount: 680,
-        bonus_credits: 320,
-        valid_days: 7,
-      },
-    },
-  },
   [EXP_PREMIUM_FIRST5_20261210_KEY]: {
     enabled: false,
     eligible_since: null,

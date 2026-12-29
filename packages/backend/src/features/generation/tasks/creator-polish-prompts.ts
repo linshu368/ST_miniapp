@@ -29,7 +29,7 @@ export const POLISH_MODELS: PolishModels = {
 };
 
 /**
- * 背景润色首发分桶实验：每次请求独立随机，hydrogen 桶占这个比例，其余走 helium（都是 OpenRouter）。
+ * [EXP: polish-2026-12-23-hydrogen-helium] 背景润色首发分桶实验：每次请求独立随机，hydrogen 桶占这个比例，其余走 helium（都是 OpenRouter）。
  * 按次而不按用户分：个别用户一天几十次，按用户分会让他整个落进一个桶。
  * 停实验把 BACKGROUND_SPLIT_ENABLED 改成 false：背景回到 POLISH_MODELS 的 grok（桶名 grok）。
  * 历史：12-18 grok 对 argon（argon 首发成功率 56%、每千次成本约 3.7 倍）；12-21 grok 对 hydrogen（首发成功率持平）；
