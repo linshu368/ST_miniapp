@@ -30,6 +30,7 @@ import {
   isFirstRechargePlanId,
   resolveFirstRechargeOffer,
 } from '../features/payment/domain/first-recharge-experiment.js';
+import { resolveInChatCheckoutEnabled } from '../features/payment/domain/in-chat-checkout-experiment.js';
 import { readVipStrategy } from '../platform/vip-strategy.js';
 import { RechargeUseCase } from '../features/payment/usecases/RechargeUseCase.js';
 import { reconcileWithGateway } from '../features/payment/usecases/PaymentSettlement.js';
@@ -110,17 +111,30 @@ function registerPlans(app: FastifyInstance, orders: MiniappPaymentOrderReposito
         getPaymentPageRuntimeConfig(),
         readVipStrategy(),
       ]);
+      const trigger = (request.query as { trigger?: unknown } | undefined)?.trigger;
+      const isInChatTrigger = trigger === 'in_chat_insufficient';
       let firstRechargeOffer = null;
+      let inChatCheckoutEnabled: boolean | null = isInChatTrigger ? false : null;
       if (request.user) {
         reply.header('Cache-Control', 'private, no-store');
         try {
           const dbUser = await getOrCreateDbUserRecord(request.user);
           if (dbUser.id && dbUser.created_at) {
-            firstRechargeOffer = await resolveFirstRechargeOffer({
-              userId: dbUser.id,
-              createdAt: dbUser.created_at,
-              hasCompletedOrder: () => orders.hasCompletedOrderForUser(dbUser.id),
-            });
+            const [offer, inChatEnabled] = await Promise.all([
+              resolveFirstRechargeOffer({
+                userId: dbUser.id,
+                createdAt: dbUser.created_at,
+                hasCompletedOrder: () => orders.hasCompletedOrderForUser(dbUser.id),
+              }),
+              isInChatTrigger
+                ? resolveInChatCheckoutEnabled({
+                    userId: dbUser.id,
+                    createdAt: dbUser.created_at,
+                  })
+                : Promise.resolve(null),
+            ]);
+            firstRechargeOffer = offer;
+            inChatCheckoutEnabled = inChatEnabled;
           }
         } catch {
           firstRechargeOffer = null;
@@ -132,6 +146,9 @@ function registerPlans(app: FastifyInstance, orders: MiniappPaymentOrderReposito
           payment_channels: pageRuntime.paymentChannels,
           vip_plans: buildVipPlans(strategy.purchaseEnabled, strategy.plans),
           first_recharge_offer: firstRechargeOffer,
+          ...(inChatCheckoutEnabled !== null
+            ? { in_chat_checkout: { enabled: inChatCheckoutEnabled } }
+            : {}),
           insufficient_credits_notice: pageRuntime.insufficientCreditsNotice,
         })
       );
