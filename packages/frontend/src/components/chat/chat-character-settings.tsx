@@ -124,7 +124,7 @@ function libraryOf(data: GetCharacterMySettingsData): UserPersona[] {
 function ScopedPersonaRow({ persona, full }: { persona: UserPersona; full: boolean }) {
   const promote = usePromotePersonaMutation();
   return (
-    <div className="mt-1.5 flex min-h-9 items-center justify-between gap-2 px-1 text-[11px]">
+    <div className="mt-1.5 flex min-h-9 items-center justify-between gap-2 px-1 text-xs">
       <span className="text-muted-foreground">
         {promote.isError ? '没存上，再试一次' : '只在这张卡 · 不占人设库'}
       </span>
@@ -180,9 +180,7 @@ function PersonaPicker({
             persona.scoped ? (
               <>
                 {persona.name}
-                <span className="ml-1 rounded bg-primary/15 px-1 text-[10px] text-primary">
-                  续章
-                </span>
+                <span className="ml-1 rounded bg-primary/15 px-1 text-xs text-primary">续章</span>
               </>
             ) : (
               persona.name
@@ -204,11 +202,11 @@ function PersonaPicker({
         ) : null}
       </div>
       <PersonaDetail data={data} onEditPersona={onEditPersona} />
-      <p className="mt-2 text-center text-[11px] text-muted-foreground">
+      <p className="mt-2 text-center text-xs text-muted-foreground">
         人设库 {library.length} / {PERSONA_MAX_COUNT}
       </p>
       {failed ? (
-        <p className="mt-2 text-[11px] text-destructive" role="alert">
+        <p className="mt-2 text-xs text-destructive" role="alert">
           没保存上，请再选一次
         </p>
       ) : null}
@@ -262,7 +260,7 @@ function NotesField({
       />
       <p
         className={cn(
-          'mt-1.5 text-right text-[10px]',
+          'mt-1.5 text-right text-xs',
           isFailed ? 'text-destructive' : 'text-muted-foreground'
         )}
         role={isFailed ? 'alert' : 'status'}

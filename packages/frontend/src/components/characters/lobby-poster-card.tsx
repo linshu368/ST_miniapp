@@ -81,7 +81,7 @@ export const LobbyPosterCard = memo(function LobbyPosterCard({
             </span>
             {/* pr-12 与 truncate 分层，避免同节点 padding-right + overflow:hidden 在部分 WebView 无省略号硬截断。 */}
             <span className="min-w-0 pr-12">
-              <span className="block min-h-4 truncate text-[11px] leading-4 tracking-[0.06em] text-white/65">
+              <span className="block min-h-4 truncate text-xs leading-4 tracking-[0.05em] text-white/[0.78]">
                 {tagLine}
               </span>
             </span>
@@ -108,8 +108,8 @@ function PosterLikeButton({ characterId, name }: { characterId: string; name: st
         disabled={like.pending || !social.data}
         onClick={like.toggle}
         className={cn(
-          'absolute bottom-0 right-0 flex min-h-11 min-w-11 items-center justify-end gap-1 pb-1 pl-2 pr-2.5 text-[11px] tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary disabled:opacity-60',
-          like.liked ? 'text-[#e8b4bd]' : 'text-white/70'
+          'absolute bottom-0 right-0 flex min-h-11 min-w-11 items-center justify-end gap-1 pb-1 pl-2 pr-2.5 text-xs tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary disabled:opacity-60',
+          like.liked ? 'text-[#e8b4bd]' : 'text-white/[0.78]'
         )}
       >
         <Heart
@@ -126,7 +126,7 @@ function PosterLikeButton({ characterId, name }: { characterId: string; name: st
       {like.error ? (
         <p
           role="alert"
-          className="absolute inset-x-2 top-2 rounded-lg bg-[rgb(14_10_13/0.78)] px-2 py-1.5 text-center text-[11px] leading-4 text-[#f0c4cc]"
+          className="absolute inset-x-2 top-2 rounded-lg bg-[rgb(14_10_13/0.78)] px-2 py-1.5 text-center text-xs leading-4 text-[#f0c4cc]"
         >
           {like.error}
         </p>

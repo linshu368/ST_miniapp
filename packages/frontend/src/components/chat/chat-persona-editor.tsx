@@ -50,11 +50,11 @@ function PersonaFields({
           className="h-11 rounded-xl border-transparent bg-secondary/60 px-3 text-[14px]"
         />
         {helpOpen ? (
-          <span className="mt-1 block text-[11px] text-muted-foreground">
+          <span className="mt-1 block text-xs text-muted-foreground">
             给自己区分用，TA 还是按你的昵称叫你
           </span>
         ) : null}
-        <span className="mt-1 block text-right text-[10px] text-muted-foreground">
+        <span className="mt-1 block text-right text-xs text-muted-foreground">
           {name.length} / {PERSONA_NAME_MAX_LENGTH}
         </span>
       </label>
@@ -69,7 +69,7 @@ function PersonaFields({
           placeholder="年龄、身份、性格、说话方式……例如：二十六岁，夜班调酒师，嘴甜手快最会撩，喝多了就爱贴着人说话。"
           className="block min-h-[112px] w-full resize-none rounded-xl border border-transparent bg-secondary/60 px-3 py-2 text-[13px] leading-5 text-foreground placeholder:text-muted-foreground focus-visible:border-primary/50 focus-visible:outline-none"
         />
-        <span className="mt-1 block text-right text-[10px] text-muted-foreground">
+        <span className="mt-1 block text-right text-xs text-muted-foreground">
           {description.length} / {PERSONA_DESCRIPTION_MAX_LENGTH}
         </span>
       </label>

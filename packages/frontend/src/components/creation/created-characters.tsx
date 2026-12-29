@@ -271,21 +271,21 @@ function CreatedCharacterCard({
         </Link>
       )}
       {localDraft ? (
-        <p className="mt-1 px-3 text-[11px] leading-5 text-primary">
+        <p className="mt-1 px-3 text-xs leading-5 text-primary">
           {getCharacterDraftChangeState(localDraft) === 'changed'
             ? '有未提交修改'
             : '本地内容待确认'}
         </p>
       ) : null}
       {card.review_status === 'rejected' && card.review_message ? (
-        <p className="mt-1 line-clamp-2 px-3 text-[11px] leading-5 text-destructive">
+        <p className="mt-1 line-clamp-2 px-3 text-xs leading-5 text-destructive">
           {card.review_message}
         </p>
       ) : null}
       <div className="flex items-center justify-between gap-1 px-2">
         <Link
           href={editingPath}
-          className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap text-[11px] text-muted-foreground"
+          className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap text-xs text-muted-foreground"
         >
           <Pencil className="size-3.5" />
           {localDraft || card.state === 'draft' ? '继续编辑' : '编辑'}

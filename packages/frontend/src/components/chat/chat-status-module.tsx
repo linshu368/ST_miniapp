@@ -107,7 +107,7 @@ function PlayerStatusAi({
                 ? 'AI 按我说的生成'
                 : 'AI 按这张卡生成'}
         </button>
-        {pending ? <span className="text-[11.5px] text-muted-foreground">约 1 分钟</span> : null}
+        {pending ? <span className="text-xs text-muted-foreground">约 1 分钟</span> : null}
       </div>
     </div>
   );
@@ -184,7 +184,7 @@ function StatusFooter({
 }) {
   const link = 'min-h-9 text-primary underline underline-offset-4';
   return (
-    <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-3 text-[11.5px]">
+    <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-3 text-xs">
       <span role="status" className="text-muted-foreground">
         {message}
       </span>
