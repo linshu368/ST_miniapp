@@ -1,7 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { ChevronLeft, Loader2 } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import type { AdvancedChatView } from '@miniapp/shared';
 import { ChatSecondaryReadyProvider } from '@/components/chat/chat-entry-readiness';
 import { backLabel, ChatPageDrawers, ChatPageNotice } from '@/components/chat/chat-page-content';
@@ -9,7 +9,7 @@ import { ChatSplash } from '@/components/chat/chat-splash';
 import { copyText } from '@/components/continuations/continuation-share-link';
 import type { ChatPageModel } from '@/hooks/use-chat-page';
 import { useAdvancedChatViewQuery } from '@/lib/api/advanced-chat';
-import { scopeAdvancedCss } from '@/lib/advanced-chat/scope-css';
+import { requireAccount } from '@/lib/auth/login-sheet';
 import { playDoneSound, unlockDoneSound } from '@/lib/advanced-chat/done-sound';
 import { useSelectedEngine } from '@/hooks/use-selected-engine';
 import { useAdvancedChatStore } from '@/stores/advanced-chat-store';
@@ -24,6 +24,7 @@ import {
 import { AdvancedComposer, fillAdvancedDraft } from './advanced-composer';
 import { AdvancedMessageList } from './advanced-message-list';
 import { AdvancedChatSettingsSheet } from './advanced-chat-settings';
+import { AdvancedStage } from './advanced-stage';
 import { DeleteConversationDialog } from './delete-conversation-dialog';
 import { RecommendedModelTip } from './recommended-model-tip';
 import { useSpendConfirm, type AskBeforeSpend } from './spend-confirm';
@@ -45,11 +46,6 @@ export function AdvancedChatPage({ model: m }: { model: ChatPageModel }) {
   const spend = useSpendConfirm(engine.credits);
   const unlockSound = useDoneSound(m);
   const start = useConversationStart(m, Boolean(view?.guide_html));
-  const css = useMemo(
-    () => scopeAdvancedCss(view?.custom_css ?? '', { scope: '#advanced-chat' }),
-    [view?.custom_css]
-  );
-  const style = useRootStyle(m.viewportHeight, view?.background_url ?? null);
 
   const newConversation = () => {
     m.branch.leaveView();
@@ -59,31 +55,34 @@ export function AdvancedChatPage({ model: m }: { model: ChatPageModel }) {
 
   return (
     <ChatSecondaryReadyProvider value={e.enrichReady}>
-      <div
-        className="relative overflow-hidden bg-background text-foreground"
-        style={style}
+      <AdvancedStage
+        // 跟着可视区域走：iOS 弹键盘时 100dvh 不变，整页会被顶上去
+        height={m.viewportHeight ? `${m.viewportHeight}px` : '100dvh'}
+        customCss={view?.custom_css ?? ''}
+        backgroundUrl={view?.background_url ?? null}
+        backLabel={backLabel(e.session.backHref)}
+        onBack={m.goBack}
         onClickCapture={unlockSound}
-      >
-        {/* 单独一层：作者的内容层级再高也盖不住返回键和我们的弹窗 */}
-        <div className="absolute inset-0 isolate z-0">
-          {css ? <style>{css}</style> : null}
-          <div
-            id="advanced-chat"
-            className="flex h-full flex-col bg-[image:var(--advanced-background)] bg-cover bg-center"
-          >
-            <div className="bd-immersive bd-immersive-active relative flex min-h-0 flex-1 flex-col">
-              <AdvancedChatHeader
-                model={m}
-                title={view?.title || m.title}
-                engineLabel={engine.label}
-                leftSlot={
-                  start.guideOpen ? <CollapseGuideButton onCollapse={start.collapse} /> : null
-                }
-                onOpenEngine={() => setSheet('engine')}
-                onNewConversation={newConversation}
-              />
-              <ContentArea model={m} view={view} start={start} ask={spend.ask} />
-            </div>
+        header={
+          <AdvancedChatHeader
+            title={view?.title || m.title}
+            engineLabel={engine.label}
+            leftSlot={start.guideOpen ? <CollapseGuideButton onCollapse={start.collapse} /> : null}
+            creating={e.session.createConversation.isPending}
+            onOpenEngine={() => {
+              if (m.guestChat && !requireAccount('feature')) return;
+              setSheet('engine');
+            }}
+            onNewConversation={newConversation}
+            onOpenHistory={() => {
+              e.setSessionsLoaded(true);
+              e.setSessionsOpen(true);
+            }}
+          />
+        }
+        content={<ContentArea model={m} view={view} start={start} ask={spend.ask} />}
+        footer={
+          <>
             <ChatPageNotice model={m} />
             {view?.recommended_model && !m.turn.messages.length && !m.guestChat ? (
               <RecommendedModelTip
@@ -99,18 +98,9 @@ export function AdvancedChatPage({ model: m }: { model: ChatPageModel }) {
               onOpenSettings={() => view && setSheet('settings')}
               onOpenShortcuts={view?.shortcut_commands.length ? () => setSheet('shortcuts') : null}
             />
-          </div>
-        </div>
-        <button
-          type="button"
-          aria-label={backLabel(e.session.backHref)}
-          onClick={m.goBack}
-          className="absolute left-1 top-[calc(env(safe-area-inset-top)+0.375rem)] z-10 flex size-11 items-center justify-center rounded-full active:scale-95"
-        >
-          <span className="flex size-9 items-center justify-center rounded-full bg-background/60">
-            <ChevronLeft className="size-5" strokeWidth={2.2} aria-hidden />
-          </span>
-        </button>
+          </>
+        }
+      >
         {start.toast ? (
           <p
             role="status"
@@ -130,7 +120,7 @@ export function AdvancedChatPage({ model: m }: { model: ChatPageModel }) {
             void query.refetch();
           }}
         />
-      </div>
+      </AdvancedStage>
       <AdvancedChatSheets
         model={m}
         view={view}
@@ -237,7 +227,7 @@ function ContentArea({
     );
   };
   return (
-    <div className="bd-content-area relative flex min-h-0 flex-1 flex-col" data-bd-w="sm">
+    <>
       {body()}
       {view && start.guideMounted ? (
         <AdvancedGuide
@@ -252,29 +242,8 @@ function ContentArea({
           onStart={(text) => m.sendContent(text)}
         />
       ) : null}
-    </div>
+    </>
   );
-}
-
-function useRootStyle(viewportHeight: number | null, backgroundUrl: string | null) {
-  const hydrate = useAdvancedChatStore((state) => state.hydrate);
-  useEffect(() => hydrate(), [hydrate]);
-  const look = useAdvancedChatStore((state) => state.prefs.look);
-  return useMemo(() => {
-    // 底色盖在图上，盖得越实背景越淡
-    const veil = `hsl(var(--background) / ${1 - look.background / 100})`;
-    const style: CSSProperties & Record<`--${string}`, string | number> = {
-      // 跟着可视区域走：iOS 弹键盘时 100dvh 不变，整页会被顶上去
-      height: viewportHeight ? `${viewportHeight}px` : '100dvh',
-      '--reply-scale': look.font / 100,
-      '--advanced-line': look.line,
-      '--advanced-bubble': look.bubble / 100,
-      '--advanced-background': backgroundUrl
-        ? `linear-gradient(${veil}, ${veil}), url(${JSON.stringify(backgroundUrl)})`
-        : 'none',
-    };
-    return style;
-  }, [viewportHeight, look, backgroundUrl]);
 }
 
 /** 回复写完响一声。返回的函数挂在整页的点击上：手机只在点击时允许打开声音。 */

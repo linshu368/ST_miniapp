@@ -33,7 +33,7 @@ import {
   type AdvancedDisplayContext,
   type AdvancedMessageActions,
 } from './advanced-message';
-import { AdvancedMessageRow } from './advanced-message-row';
+import { AdvancedMessageRow, MESSAGE_LIST_CLASS } from './advanced-message-row';
 import { AI_BUBBLE_CLASS } from './bubble-style';
 import type { AskBeforeSpend } from './spend-confirm';
 
@@ -101,7 +101,7 @@ export function AdvancedMessageList({
         onTouchStart={scroll.handleTouchStart}
         onTouchMove={scroll.handleTouchMove}
         onClick={openMessageLink}
-        className="chat-scroll chat-readable chat-font-scaled chat-scroll-area min-h-0 flex-1 overflow-y-auto overscroll-contain px-[18px] pb-3 pt-1 [overflow-anchor:none]"
+        className={MESSAGE_LIST_CLASS}
       >
         <div ref={scroll.contentRef}>
           {h.hasMoreEarlier ? (

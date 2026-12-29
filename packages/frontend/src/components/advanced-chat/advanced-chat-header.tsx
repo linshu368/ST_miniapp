@@ -2,24 +2,25 @@
 
 import { ChevronDown, History, Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { requireAccount } from '@/lib/auth/login-sheet';
-import type { ChatPageModel } from '@/hooks/use-chat-page';
 
 /** 顶栏在作者 CSS 的范围里；最左边空出的位置留给范围外的返回键。 */
 export function AdvancedChatHeader({
-  model: m,
   title,
   engineLabel,
   leftSlot,
+  creating = false,
   onOpenEngine,
   onNewConversation,
+  onOpenHistory,
 }: {
-  model: ChatPageModel;
   title: string;
   engineLabel: string;
   leftSlot?: ReactNode;
+  /** 正在建新对话 */
+  creating?: boolean;
   onOpenEngine: () => void;
   onNewConversation: () => void;
+  onOpenHistory: () => void;
 }) {
   return (
     <header className="bd-topbar grid shrink-0 grid-cols-[92px_minmax(0,1fr)_92px] items-center border-b border-border/60 px-1 pb-1.5 pt-[calc(env(safe-area-inset-top)+0.375rem)]">
@@ -29,10 +30,7 @@ export function AdvancedChatHeader({
         <button
           type="button"
           aria-label={`当前${engineLabel}，展开引擎选择`}
-          onClick={() => {
-            if (m.guestChat && !requireAccount('feature')) return;
-            onOpenEngine();
-          }}
+          onClick={onOpenEngine}
           className="bd-model-selector mt-0.5 inline-flex min-h-7 max-w-full items-center gap-1 rounded-full border border-border bg-card px-2.5 text-[11.5px] text-foreground"
         >
           <span className="size-1.5 shrink-0 rounded-full bg-emerald-500" aria-hidden />
@@ -41,20 +39,10 @@ export function AdvancedChatHeader({
         </button>
       </div>
       <div className="flex justify-end">
-        <IconButton
-          label="新对话"
-          disabled={m.entry.session.createConversation.isPending}
-          onClick={onNewConversation}
-        >
+        <IconButton label="新对话" disabled={creating} onClick={onNewConversation}>
           <Plus className="size-5" aria-hidden />
         </IconButton>
-        <IconButton
-          label="对话记录"
-          onClick={() => {
-            m.entry.setSessionsLoaded(true);
-            m.entry.setSessionsOpen(true);
-          }}
-        >
+        <IconButton label="对话记录" onClick={onOpenHistory}>
           <History className="size-[19px]" aria-hidden />
         </IconButton>
       </div>

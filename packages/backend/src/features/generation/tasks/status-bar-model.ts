@@ -37,7 +37,11 @@ import { fetchModelCatalogSnapshot } from '../../../platform/model-tiers.js';
 import { fetchFreeZoneConfig } from '../../free-zone/config.js';
 import { observation } from '../../../platform/observability/runtime.js';
 import { fetchRuntimeConfigEntry } from '../../../platform/runtime-config.js';
-import { recordPanelLlmCall, type PanelCallFacts } from '../costs/panel-call-ledger.js';
+import {
+  recordPanelLlmCall,
+  type CardAssistCall,
+  type PanelCallFacts,
+} from '../costs/panel-call-ledger.js';
 import {
   freeZoneFallbackRoute,
   sendWithSurplusFloor,
@@ -46,6 +50,19 @@ import {
   type SurplusRoute,
 } from '../providers/surplus-route.js';
 import { createSseTap, forwardToUpstream, resolveProviderUpstream } from '../upstream.js';
+import {
+  StatusModelError,
+  unfinishedCode,
+  type StatusModelChannel,
+  type UnfinishedSignals,
+} from './status-model-error.js';
+
+export {
+  StatusModelError,
+  unfinishedCode,
+  type StatusModelChannel,
+  type UnfinishedSignals,
+} from './status-model-error.js';
 
 /** 运营没配模型时的主通道模型（Surplus 上的名字）。 */
 export const STATUS_MODEL_PRIMARY = DEFAULT_STATUS_MEMORY_MODEL_CONFIG.primary_model;
@@ -55,11 +72,23 @@ const MODEL_CONFIG_READ_MS = 2_000;
 export const STATUS_MODEL_TIMEOUT_MS = 30_000;
 /** 主通道首字时限：从发请求起算，过了还没出第一个正文字就转兜底。 */
 export const STATUS_PRIMARY_FIRST_TOKEN_MS = 4_000;
-const MAX_RESPONSE_BYTES = 131_072;
-/** 流式多了每个分片的外壳，上限放宽。 */
-const MAX_STREAM_BYTES = 1_000_000;
-const MAX_OUTPUT_TOKENS = 6_000;
 const TEMPERATURE = 0.3;
+
+export interface StatusModelLimits {
+  timeoutMs: number;
+  firstTokenMs: number;
+  maxOutputTokens: number;
+  maxResponseBytes: number;
+  /** 流式多了每个分片的外壳，上限放宽 */
+  maxStreamBytes: number;
+}
+const PANEL_LIMITS: StatusModelLimits = {
+  timeoutMs: STATUS_MODEL_TIMEOUT_MS,
+  firstTokenMs: STATUS_PRIMARY_FIRST_TOKEN_MS,
+  maxOutputTokens: 6_000,
+  maxResponseBytes: 131_072,
+  maxStreamBytes: 1_000_000,
+};
 
 /**
  * 记忆栏首发按模型优先一家供应商（provider_order：只排序、不限定）。
@@ -69,54 +98,6 @@ const TEMPERATURE = 0.3;
 const SURPLUS_PROVIDER_ORDER: Readonly<Record<string, readonly string[]>> = {
   'deepseek-v4.1-flash-1017': ['deepseek'],
 };
-
-export type StatusModelChannel = 'primary' | 'fallback';
-
-/** 没完整结束时的原始信号，只进日志用于核对归类（不含正文）。 */
-export interface UnfinishedSignals {
-  /** 见到结束标记 [DONE]（非流式回复按已收全处理） */
-  completed: boolean;
-  finishReason: string | null;
-  /** 供应商原始结束原因，如 Gemini 的 SAFETY / PROHIBITED_CONTENT */
-  nativeFinishReason?: string | null;
-  /** 流里错误块的错误码，如 Surplus 断流时的 stream_incomplete */
-  streamError?: string | null;
-}
-
-export class StatusModelError extends Error {
-  constructor(
-    readonly code: string,
-    readonly channel: StatusModelChannel,
-    readonly signals?: UnfinishedSignals
-  ) {
-    super(`status_bar_model_${channel}_${code}`);
-  }
-}
-
-/** 供应商原始结束原因里表示"内容审核拦截"的写法（Gemini / OpenAI 系）。 */
-const BLOCKED_NATIVE = /SAFETY|PROHIBITED|BLOCKLIST|SPII|RECITATION|content_filter/i;
-/** 流里错误块表示"流断了"的写法（Surplus 断流先发 stream_incomplete 再发 [DONE]）。 */
-const INTERRUPTED_STREAM_ERROR = /incomplete|interrupt|disconnect|terminated/i;
-
-/**
- * 没完整结束（不是"收到 [DONE] 且 finish_reason=stop"）时细分原因，按优先级取第一个命中：
- * - truncated：写满 max_tokens 被截断（finish_reason=length）
- * - content_filtered：被内容审核拦截（content_filter，或原始结束原因是 SAFETY 等；finish_reason=error 时靠它区分）
- * - stream_interrupted：流中断（错误块是 stream_incomplete 这类，或既没有结束原因也没有 [DONE]）
- * - stream_error：上游中途报错（finish_reason=error 或其他错误块）
- * - missing_done：finish_reason=stop 但没收到 [DONE]（内容可能其实是完整的）
- * - unfinished_other：其他结束原因
- */
-export function unfinishedCode(s: UnfinishedSignals): string {
-  if (s.finishReason === 'length') return 'truncated';
-  if (s.finishReason === 'content_filter' || BLOCKED_NATIVE.test(s.nativeFinishReason ?? ''))
-    return 'content_filtered';
-  if (s.streamError && INTERRUPTED_STREAM_ERROR.test(s.streamError)) return 'stream_interrupted';
-  if (s.finishReason === 'error' || s.streamError) return 'stream_error';
-  if (!s.finishReason && !s.completed) return 'stream_interrupted';
-  if (s.finishReason === 'stop' && !s.completed) return 'missing_done';
-  return 'unfinished_other';
-}
 
 const readString = (value: unknown) => (typeof value === 'string' ? value.slice(0, 64) : null);
 
@@ -157,7 +138,8 @@ function captureHeaders(facts: PanelCallFacts, response: Response): void {
 async function readJson(
   response: Response,
   signal: AbortSignal,
-  channel: StatusModelChannel
+  channel: StatusModelChannel,
+  maxBytes: number
 ): Promise<unknown> {
   if (!response.body) throw new StatusModelError('empty_response', channel);
   const reader = response.body.getReader();
@@ -169,7 +151,7 @@ async function readJson(
       const { done, value } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > MAX_RESPONSE_BYTES) throw new StatusModelError('response_too_large', channel);
+      if (size > maxBytes) throw new StatusModelError('response_too_large', channel);
       chunks.push(value);
     }
     return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
@@ -208,7 +190,7 @@ function chatMessages(messages: StatusModelMessages) {
 }
 
 /** 逐块读上游流，超过上限就中止（防供应商异常回超大内容）。 */
-async function* boundedStream(body: ReadableStream<Uint8Array>) {
+async function* boundedStream(body: ReadableStream<Uint8Array>, maxBytes: number) {
   const reader = body.getReader();
   let bytes = 0;
   try {
@@ -216,7 +198,7 @@ async function* boundedStream(body: ReadableStream<Uint8Array>) {
       const chunk = await reader.read();
       if (chunk.done) break;
       bytes += chunk.value.byteLength;
-      if (bytes > MAX_STREAM_BYTES) throw new StatusModelError('response_too_large', 'primary');
+      if (bytes > maxBytes) throw new StatusModelError('response_too_large', 'primary');
       yield chunk.value;
     }
   } finally {
@@ -274,7 +256,8 @@ async function callPrimary(
   model: string,
   messages: StatusModelMessages,
   signal: AbortSignal,
-  facts: PanelCallFacts
+  facts: PanelCallFacts,
+  limits: StatusModelLimits
 ): Promise<StatusModelResult> {
   facts.model = model;
   const upstream = resolveProviderUpstream('surplus', model);
@@ -282,7 +265,7 @@ async function callPrimary(
   const route = await surplusPrimaryRoute(model);
   // 首字计时：第一个正文字到了就停表；到点还没字就中止这次请求。
   const firstToken = new AbortController();
-  const timer = setTimeout(() => firstToken.abort(), STATUS_PRIMARY_FIRST_TOKEN_MS);
+  const timer = setTimeout(() => firstToken.abort(), limits.firstTokenMs);
   const attempt = AbortSignal.any([signal, firstToken.signal]);
   let gotToken = false;
   const abortCode = (fallback: string) =>
@@ -305,7 +288,7 @@ async function callPrimary(
             model,
             stream: true,
             temperature: TEMPERATURE,
-            max_tokens: MAX_OUTPUT_TOKENS,
+            max_tokens: limits.maxOutputTokens,
             reasoning: { effort: 'none' },
             ...surplusRouteBody(active),
             messages: chatMessages(messages),
@@ -331,7 +314,7 @@ async function callPrimary(
     });
     try {
       await pipeline(
-        Readable.from(boundedStream(response.body)),
+        Readable.from(boundedStream(response.body, limits.maxStreamBytes)),
         tap,
         new Writable({ write: (_chunk, _encoding, next) => next() }),
         { signal: attempt }
@@ -377,7 +360,8 @@ async function callFallback(
   config: StatusMemoryModelConfig,
   messages: StatusModelMessages,
   signal: AbortSignal,
-  facts: PanelCallFacts
+  facts: PanelCallFacts,
+  limits: StatusModelLimits
 ): Promise<StatusModelResult> {
   const model = config.fallback_model;
   const provider = statusMemoryFallbackProvider(config);
@@ -415,7 +399,7 @@ async function callFallback(
           model,
           stream: false,
           temperature: TEMPERATURE,
-          max_tokens: MAX_OUTPUT_TOKENS,
+          max_tokens: limits.maxOutputTokens,
           ...extraBody,
           ...surplusRouteBody(active),
           messages: chatMessages(messages),
@@ -430,7 +414,7 @@ async function callFallback(
     await response.body?.cancel();
     throw new StatusModelError('http_' + response.status, 'fallback');
   }
-  const payload = await readJson(response, signal, 'fallback');
+  const payload = await readJson(response, signal, 'fallback', limits.maxResponseBytes);
   // 先记编号和用量再校验：被截断、被拦的回复一样花了钱
   if (isRecord(payload)) {
     if (typeof payload.id === 'string' && payload.id) facts.generationId = payload.id;
@@ -439,19 +423,33 @@ async function callFallback(
   return { content: readContent(payload, 'fallback'), channel: 'fallback', model };
 }
 
+type StatusModelOptions = {
+  signal?: AbortSignal;
+  /** 默认是状态栏 / 记忆栏的数；写网页这类长输出由调用方放宽 */
+  limits?: Partial<StatusModelLimits>;
+} & (
+  | { panel?: StatusMemoryPanel; trigger: 'auto' | 'manual' }
+  /** 借用这条通道的其他任务，台账记到自己的 lane */
+  | { task: CardAssistCall }
+);
+
 /**
- * 调一次指定通道；超时 30 秒，外部信号（请求取消）一并生效。
- * panel 只影响首发选哪个模型（记忆栏可单独配），兜底两者共用。
+ * 调一次指定通道；默认超时 30 秒，外部信号（请求取消）一并生效。
+ * panel 只影响首发选哪个模型（记忆栏可单独配），兜底两者共用；其他任务跟状态栏用同一个首发。
  * trigger 只进成本台账（自动 / 玩家立即更新分开算成本）。
  */
 export async function callStatusModel(
   channel: StatusModelChannel,
   messages: StatusModelMessages,
-  options: { panel?: StatusMemoryPanel; trigger: 'auto' | 'manual'; signal?: AbortSignal }
+  options: StatusModelOptions
 ): Promise<StatusModelResult> {
-  const timeout = AbortSignal.timeout(STATUS_MODEL_TIMEOUT_MS);
+  const limits = { ...PANEL_LIMITS, ...options.limits };
+  const timeout = AbortSignal.timeout(limits.timeoutMs);
   const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
-  const panel = options.panel ?? 'status';
+  const purpose =
+    'task' in options
+      ? { task: options.task }
+      : { panel: options.panel ?? 'status', trigger: options.trigger };
   const facts: PanelCallFacts = {
     provider: channel === 'primary' ? 'surplus' : 'openrouter',
     model: '',
@@ -465,9 +463,10 @@ export async function callStatusModel(
   let endReason = 'completed';
   try {
     const models = await readModels(signal);
+    const model = statusMemoryPrimaryModel(models, purpose.panel ?? 'status');
     return channel === 'primary'
-      ? await callPrimary(statusMemoryPrimaryModel(models, panel), messages, signal, facts)
-      : await callFallback(models, messages, signal, facts);
+      ? await callPrimary(model, messages, signal, facts, limits)
+      : await callFallback(models, messages, signal, facts, limits);
   } catch (error) {
     const failure =
       error instanceof StatusModelError
@@ -476,6 +475,6 @@ export async function callStatusModel(
     endReason = failure.code;
     throw failure;
   } finally {
-    recordPanelLlmCall({ ...facts, panel, role: channel, trigger: options.trigger, endReason });
+    recordPanelLlmCall({ ...facts, ...purpose, role: channel, endReason });
   }
 }

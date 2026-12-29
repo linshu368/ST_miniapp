@@ -14,6 +14,9 @@
 - 写入只走 `app_core.mutate_advanced_card`：同一事务里先写外壳、再写正文。外壳请求必须带正文的 `content_hash`，否则只改正文的保存会被外壳函数当成重复请求丢掉。
 - 简洁接口改不动高级卡，反过来也一样：类型不一致按「不存在」处理。
 - 编辑页每次存完整的一份，只替换改到的部分，所以界面上没有的字段会原样保留。
+- 编辑页的预览和对话页共用 `components/advanced-chat/advanced-stage.tsx` 及同一批部件，按手机真实大小画好再整体缩小。改对话页的层级、底色或部件名只改这一份，预览自动跟着变；对比用例是 `packages/ui-tests/tests/advanced-preview-match.spec.ts`。
+- 引导页和平台美化可以说一句话来改（`POST /api/advanced-cards/:id/assist`，免费，只返回改好的内容、不保存）。模型走状态栏那条通道，台账 lane 是 `card_guide` / `card_look`。已有内容只收改动片段，每段都要对得上原文（`features/advanced-card/assist/edits.ts`）；模型自己编的外部图片、字体地址会去掉。整页色值存的是「色相 饱和度% 亮度%」，模型写 `#rrggbb` 由服务端换算，引用处包上 `hsl()`。
+- 美化改完，编辑页在看不见的地方按白天、夜间各量一遍（`lib/advanced-card/stage-inspect.ts`），只把这次新带来的问题交回去再改一次，还剩的直接告诉作者。人设、世界书、破甲词不提供代写，鼓励作者自己写。
 - 大厅、作者主页、收藏、角色资料和「我的作品」的封面右上角带「大世界」标记，纯文本卡不带。列表接口只在大世界卡上返回 `card_format`，缺省就是纯文本卡。
 - 外链图片由 `lib/remote-image.ts` 转存：只允许公网 https，按解析到的地址连接，每次跳转都重查。
 
