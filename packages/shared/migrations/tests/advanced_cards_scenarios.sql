@@ -135,3 +135,16 @@ RESET ROLE; SET ROLE service_role;
 SELECT app_core.mutate_creator_character(:o, :a, 'delete', NULL, '{}');
 SELECT t.ok((SELECT deleted_at IS NOT NULL AND visibility = 'private' FROM app_core.character_creations WHERE character_id = :a), '删除沿用现有入口');
 SELECT t.fails(format('SELECT app_core.mutate_advanced_card(%L,%L,''save'',8,t.shell(''x'',NULL,''h'',''x''))', :o, :a), 'P0404', '删除后不能再改');
+-- 每小时上限：两类卡一起数，满 50 张再建就拒，一小时前建的不算
+RESET ROLE;
+\set q '''00000000-0000-4000-8000-000000000003'''
+INSERT INTO app_core.users VALUES (:q);
+SET ROLE service_role;
+SELECT count(app_core.mutate_advanced_card(:q, gen_random_uuid(), 'create', NULL, t.shell('高', NULL, 'h' || n, '一'))) FROM generate_series(1, 50) n;
+SELECT t.ok((SELECT count(*) = 50 FROM app_core.character_creations WHERE owner_user_id = :q), '一小时内可以建满 50 张');
+SELECT t.fails(format('SELECT app_core.mutate_advanced_card(%L,gen_random_uuid(),''create'',NULL,t.shell(''高'',NULL,''h51'',''一''))', :q), 'P0429', '每小时第 51 张被拒');
+RESET ROLE;
+UPDATE app_core.character_creations SET created_at = now() - interval '61 minutes' WHERE owner_user_id = :q;
+SET ROLE service_role;
+SELECT app_core.mutate_advanced_card(:q, gen_random_uuid(), 'create', NULL, t.shell('高', NULL, 'h52', '一'));
+SELECT t.ok((SELECT count(*) = 51 FROM app_core.character_creations WHERE owner_user_id = :q), '过了一小时可以接着建');

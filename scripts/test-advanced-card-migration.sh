@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 高级创作四份迁移（20261228_advanced_cards / _session_binding / _chat_settings / _chat_continue_story）本地隔离验证：
+# 高级创作五份迁移（20261228_advanced_cards / _session_binding / _chat_settings / _chat_continue_story、20261229_creator_hourly_limit）本地隔离验证：
 # 生产现行结构与函数原文搭底（核对 md5）→ 依次执行 → 全链路场景 → 重跑行为 → 原文漂移时整份回滚。
 # 只用一次性、无网络的本地 Postgres 17 容器，不连 TEST 或生产。
 set -euo pipefail
@@ -23,12 +23,14 @@ run main <"$MIG/20261228_advanced_cards.sql" >/dev/null
 run main <"$MIG/20261228_advanced_cards_session_binding.sql" >/dev/null
 run main <"$MIG/20261228_advanced_chat_settings.sql" >/dev/null
 run main <"$MIG/20261228_advanced_chat_continue_story.sql" >/dev/null
+run main <"$MIG/20261229_creator_hourly_limit.sql" >/dev/null
 # 场景用 RAISE NOTICE 报告；任何一条不符 psql 即非零退出，末条场景必须出现，避免中途停下还算通过。
 if ! report="$(run main <"$MIG/tests/advanced_cards_scenarios.sql" 2>&1 >/dev/null)"; then echo "$report"; echo "FAIL: 场景未通过"; exit 1; fi
 grep -o 'ok: .*' <<<"$report"
-grep -q '删除后不能再改' <<<"$report" || { echo "FAIL: 场景没有跑完"; exit 1; }
+grep -q '过了一小时可以接着建' <<<"$report" || { echo "FAIL: 场景没有跑完"; exit 1; }
 run main <"$MIG/20261228_advanced_cards_session_binding.sql" >/dev/null
 run main <"$MIG/20261228_advanced_chat_continue_story.sql" >/dev/null
+run main <"$MIG/20261229_creator_hourly_limit.sql" >/dev/null
 if run main <"$MIG/20261228_advanced_cards.sql" >/dev/null 2>&1; then echo "FAIL: 重跑应明确拒绝"; exit 1; fi
 
 baseline drift
