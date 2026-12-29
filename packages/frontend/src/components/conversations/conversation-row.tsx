@@ -25,6 +25,7 @@ import {
 import { resolveSessionTitle } from '@/lib/api/conversations';
 import { chatEntryPath } from '@/lib/chat-entry';
 import { useChatRouteIntent } from '@/lib/chat-route-warmup';
+import { startPendingAction } from '@/lib/perf/action-tracker';
 import { rememberRoleplayScroll } from '@/lib/roleplay-navigation';
 import { cn } from '@/lib/utils';
 import { useDismissableMenu } from './use-dismissable-menu';
@@ -125,12 +126,12 @@ export const ConversationRow = memo(function ConversationRow({
           ) : null}
           <span className="truncate text-sm font-semibold">{name}</span>
           {folderLabel ? (
-            <span className="max-w-[5.5rem] shrink-0 truncate rounded-md bg-secondary px-1.5 py-px text-[10px] font-medium text-muted-foreground">
+            <span className="max-w-[5.5rem] shrink-0 truncate rounded-md bg-secondary px-1.5 py-px text-xs font-medium text-muted-foreground">
               {folderLabel}
             </span>
           ) : null}
         </span>
-        <span className="mt-0.5 flex items-center gap-2 text-[10px] text-muted-foreground">
+        <span className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
           {nested ? null : <span className="truncate">{character?.name ?? '角色对话'}</span>}
           <time className="shrink-0">
             {formatActivityTime(session.last_message_at ?? session.created_at)}
@@ -177,6 +178,7 @@ export const ConversationRow = memo(function ConversationRow({
             onPointerDown={warmRoute}
             onFocus={warmRoute}
             onClick={() => {
+              startPendingAction('chat_list_open', { route: '/chats' });
               rememberRoleplayScroll('/chats');
               onOpen?.(session.id);
             }}

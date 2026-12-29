@@ -18,6 +18,7 @@ import {
 import { characterRoomGradient } from '@/lib/utils/character-hue';
 import { supabasePublicImageUrl } from '@/lib/supabase-image';
 import { usePageReady } from '@/lib/perf/page-ready';
+import { startPendingAction } from '@/lib/perf/action-tracker';
 import {
   CreatorContinuations,
   CreatorSpaceTabs,
@@ -155,6 +156,7 @@ function PublicCreatorSpace({ id }: { id: string }) {
           summary={selected ?? undefined}
           onClose={() => setSelected(null)}
           onEnter={(characterId, sessionId) => {
+            startPendingAction('creator_select_character', { route: '/creators/:id' });
             rememberCreatorWorksScroll(id);
             router.push(chatEntryPath(characterId, { sessionId, source: `creator.${id}` }));
           }}

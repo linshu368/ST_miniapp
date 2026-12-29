@@ -22,7 +22,7 @@ const ChatMessageVoiceFooter = dynamic(
     loading: () => (
       <span
         role="status"
-        className="inline-flex min-h-11 items-center text-[11px] text-muted-foreground"
+        className="inline-flex min-h-11 items-center text-xs text-muted-foreground"
       >
         回复工具加载中
       </span>
@@ -256,12 +256,12 @@ function FooterNotices({ like, branchError }: { like?: string; branchError?: str
   return (
     <>
       {like ? (
-        <p role="status" className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+        <p role="status" className="mt-1 text-xs leading-relaxed text-muted-foreground">
           {like}
         </p>
       ) : null}
       {branchError ? (
-        <p role="alert" className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+        <p role="alert" className="mt-1 text-xs leading-relaxed text-muted-foreground">
           {branchError}
         </p>
       ) : null}

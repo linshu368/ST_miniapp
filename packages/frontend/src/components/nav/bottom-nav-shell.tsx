@@ -41,6 +41,7 @@ const HIDDEN_PREFIXES = [
   '/profile/support',
   '/create/studio',
   '/creation/characters',
+  '/creation/advanced',
   '/creators',
   '/creation/data',
   '/wishes',
@@ -88,7 +89,7 @@ function NavItemContent({
   const labelNode = (
     <span
       className={cn(
-        'shrink-0 whitespace-nowrap text-[10.5px] leading-none tracking-[0.06em] transition-colors duration-200',
+        'shrink-0 whitespace-nowrap text-xs leading-none tracking-[0.02em] transition-colors duration-200',
         active ? 'font-semibold text-primary dark:text-[#f1dfc3]' : 'font-medium'
       )}
     >
@@ -173,7 +174,7 @@ export function BottomNavShell({
       <nav aria-label="主导航" className="relative h-[var(--app-nav-height)] w-full max-w-lg">
         {/* 有底部安全区时岛下沉一点，避免 iOS 上离 Home 条过远；没有时保留 10px 悬浮间距。 */}
         <div
-          className="pointer-events-auto absolute inset-x-3 grid h-14 grid-rows-[3.5rem] rounded-[22px] bg-[linear-gradient(180deg,#ffffff,#fdfbfc)] text-muted-foreground shadow-[inset_0_0_0_1px_hsl(var(--border)),0_10px_26px_rgba(60,40,55,0.14)] dark:bg-[linear-gradient(180deg,#221f22,#181618)] dark:text-[#8f878c] dark:shadow-[inset_0_0.5px_0_rgba(241,223,195,0.16),0_12px_28px_rgba(0,0,0,0.55)]"
+          className="pointer-events-auto absolute inset-x-3 grid h-14 grid-rows-[3.5rem] rounded-[22px] bg-[linear-gradient(180deg,#ffffff,#fdfbfc)] text-muted-foreground shadow-[inset_0_0_0_1px_hsl(var(--border)),0_10px_26px_rgba(60,40,55,0.14)] dark:bg-[linear-gradient(180deg,#221f22,#181618)] dark:text-[#b3a8ae] dark:shadow-[inset_0_0.5px_0_rgba(241,223,195,0.16),0_12px_28px_rgba(0,0,0,0.55)]"
           style={{
             bottom: 'calc(0.625rem - min(env(safe-area-inset-bottom), 1rem))',
             gridTemplateColumns: `repeat(${visibleItems.length}, minmax(0, 1fr))`,

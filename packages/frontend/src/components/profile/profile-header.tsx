@@ -7,6 +7,7 @@ import { ProfileAvatar } from '@/components/profile/profile-avatar';
 import { useThemeStore } from '@/stores/theme-store';
 import { useUserProfileStore } from '@/stores/user-profile-store';
 import { useProductAuth } from '@/lib/auth/session';
+import { trackInstantInteraction } from '@/lib/perf/action-tracker';
 
 const ICON_BUTTON =
   'relative grid size-11 shrink-0 place-items-center rounded-full bg-secondary text-muted-foreground transition hover:bg-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:bg-white/[0.04] dark:text-[#bcb2bb] dark:hover:bg-white/[0.08]';
@@ -20,7 +21,10 @@ function ThemeToggle() {
     <button
       type="button"
       aria-label={theme === 'night' ? '切换到白天' : '切换到夜间'}
-      onClick={toggle}
+      onClick={() => {
+        trackInstantInteraction('theme_toggle', '/profile');
+        toggle();
+      }}
       className={ICON_BUTTON}
     >
       <Icon className="size-[18px]" aria-hidden />
@@ -54,7 +58,7 @@ export function ProfileHeader({
               VIP
             </span>
           ) : null}
-          <p className="truncate text-[11px] tabular-nums text-muted-foreground">
+          <p className="truncate text-xs tabular-nums text-muted-foreground">
             ID · {userId ?? account?.userId ?? '未连接'}
           </p>
         </div>

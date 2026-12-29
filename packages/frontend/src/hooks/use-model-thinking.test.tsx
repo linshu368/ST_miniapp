@@ -67,6 +67,18 @@ describe('useModelThinking', () => {
     expect(current.enabled).toBe(false);
   });
 
+  it('畅聊模型标了默认关思考时同样默认关', () => {
+    const free = {
+      ...catalog('free-lite'),
+      free_zone: { models: [{ id: 'free-lite', thinking_default_off: true }] },
+    } as unknown as GetModelCatalogData;
+    show(free);
+    expect(current.enabled).toBe(false);
+    act(() => current.changeEnabled(true));
+    expect(current.enabled).toBe(true);
+    expect(changeShared).not.toHaveBeenCalled();
+  });
+
   it('turnedOff 只认用户自己点关：默认关、没碰过的不算', () => {
     show(catalog('slow'));
     expect(current).toMatchObject({ enabled: false, turnedOff: false });

@@ -146,13 +146,15 @@ function useMessageChangeSubmit({
       body: Parameters<typeof mutation.mutateAsync>[0]['body'],
       onDone: () => void
     ) => {
-      if (refs.current.pending || refs.current.editDisabled) return;
+      if (refs.current.pending || refs.current.editDisabled) return false;
       setError('');
       try {
         await mutation.mutateAsync({ message, body });
         onDone();
+        return true;
       } catch (failure) {
         setError(failure instanceof Error ? failure.message : SAVE_FAILED_FALLBACK);
+        return false;
       }
     },
     [mutation, refs, setError]

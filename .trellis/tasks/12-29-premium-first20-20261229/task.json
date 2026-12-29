@@ -1,0 +1,60 @@
+{
+  "id": "premium-first20-20261229",
+  "name": "premium-first20-20261229",
+  "title": "2026-12-29-premium-first20：阶段 3 静默强模型延长至前 20 轮实验",
+  "description": "阶段 3 正式实验：新用户畅聊期静默强模型护航对比前 5 轮（Control）vs 前 20 轮（Treatment），独立实验 key 2026-12-29-premium-first20 与记账标识 exp-premium-first20，未入组存量用户平滑回退原 5 轮全量基线。",
+  "status": "in_progress",
+  "dev_type": "feature",
+  "scope": "growth",
+  "package": "backend",
+  "priority": "P2",
+  "creator": "antigravity",
+  "assignee": "antigravity",
+  "createdAt": "2026-12-29",
+  "completedAt": null,
+  "branch": "codex/premium-first20-20261229",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/src/api/growth-experiments.ts",
+    "packages/backend/src/features/free-zone/premium-first5-experiment.ts",
+    "packages/backend/src/features/free-zone/premium-first5-experiment.test.ts"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "shared.business.engagement-support-contracts",
+        "backend.business.conversation-generation"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "纯后端模型解析分支，复用既有 LIMIT 20 索引计数与 1.5s 超时保护，不改动前端包体或页面渲染链路。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "完全复用既有 growth.experiment.*、growth.premium_first5.* 结构化日志与 ops.llm_calls.candidate_id 独立成本记账。"
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "纯后端畅聊轮次模型路由实验，对客户端完全静默透明，无任何 UI、路由或身份入口变更。"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "纯后端静默 A/B 实验，前端与用户感知规则不变，不涉及玩家手册说明更新。"
+    }
+  }
+}

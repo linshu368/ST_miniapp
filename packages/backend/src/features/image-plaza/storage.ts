@@ -1,14 +1,18 @@
 import { config } from '../../platform/config.js';
 import { Buffer } from 'node:buffer';
+import { generatePlazaFeedThumbnail, toStaticThumbPath } from '../../lib/image-thumbnail.js';
+import { createLogger } from '../../lib/logger.js';
 import { getSupabaseClient } from '../../lib/supabase.js';
 import { clientFetch } from '../../platform/observability/fetch.js';
 
 const fetch = clientFetch('storage.image_plaza', 'http');
+const log = createLogger('image-plaza-storage').sys;
 
 const BUCKET = 'image-plaza';
 const VIDEO_BUCKET = 'media-plaza-video';
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 const MAX_SEED_IMAGE_BYTES = 50 * 1024 * 1024;
+const SHARED_SIGN_BATCH_CHUNK_SIZE = 100;
 
 /**
  * 私有资产的短 TTL：上传后的参考图、生成产物在用户分享之前只有本人能看到，
@@ -29,6 +33,7 @@ export type PlazaMimeType = 'image/png' | 'image/jpeg' | 'image/webp';
 
 export interface StoredPlazaImage {
   storagePath: string;
+  thumbStoragePath?: string | null;
   mimeType: PlazaMimeType;
   byteSize: number;
   width: number;
@@ -67,6 +72,30 @@ function validatePlazaImageWithLimit(
   return { mimeType: detected, ...dimensions };
 }
 
+async function uploadStaticPlazaThumb(storagePath: string, bytes: Buffer): Promise<string | null> {
+  try {
+    const thumb = await generatePlazaFeedThumbnail(bytes);
+    const thumbPath = toStaticThumbPath(storagePath);
+    const { error } = await withTimeout(
+      getSupabaseClient().storage.from(BUCKET).upload(thumbPath, thumb.bytes, {
+        contentType: thumb.mimeType,
+        cacheControl: '31536000',
+        upsert: true,
+      }),
+      15_000,
+      'image_plaza_thumb_upload_timeout'
+    );
+    if (error) throw error;
+    return thumbPath;
+  } catch (err) {
+    log.warn(
+      { err, event: 'image_plaza.thumb_generate_degraded', storage_path: storagePath },
+      'Image plaza static thumbnail generation degraded to original'
+    );
+    return null;
+  }
+}
+
 export async function uploadPlazaImage(input: {
   userId: string;
   namespace: 'references' | 'attempts';
@@ -86,8 +115,12 @@ export async function uploadPlazaImage(input: {
       upsert: false,
     });
   if (error) throw new Error('image_plaza_storage_upload_failed', { cause: error });
+  // 参考图不进入广场公开列表，只为生成产物 attempts 预生成列表缩略图。
+  const thumbStoragePath =
+    input.namespace === 'attempts' ? await uploadStaticPlazaThumb(storagePath, input.bytes) : null;
   return {
     storagePath,
+    thumbStoragePath,
     mimeType: validated.mimeType,
     byteSize: input.bytes.byteLength,
     width: validated.width,
@@ -118,8 +151,10 @@ export async function uploadSeedPlazaImage(input: {
       upsert: false,
     });
   if (error) throw new Error('image_plaza_storage_upload_failed', { cause: error });
+  const thumbStoragePath = await uploadStaticPlazaThumb(storagePath, input.bytes);
   return {
     storagePath,
+    thumbStoragePath,
     mimeType: validated.mimeType,
     byteSize: input.bytes.byteLength,
     width: validated.width,
@@ -154,16 +189,8 @@ const signedUrlInflight = new Map<string, Promise<string>>();
 /** 提前 5 分钟失效，避免把即将过期的 URL 发给客户端。 */
 const SIGNED_URL_REFRESH_MARGIN_MS = 5 * 60 * 1000;
 
-function signedUrlCacheKey(
-  bucket: string,
-  path: string,
-  expiresInSeconds: number,
-  transform?: { width: number; quality: number }
-): string {
-  // transform 会改变产物内容，必须进缓存键，否则缩略图和原图会互相覆盖。
-  return transform
-    ? `${bucket}|${path}|${expiresInSeconds}|${transform.width}x${transform.quality}`
-    : `${bucket}|${path}|${expiresInSeconds}|`;
+function signedUrlCacheKey(bucket: string, path: string, expiresInSeconds: number): string {
+  return `${bucket}|${path}|${expiresInSeconds}|`;
 }
 
 /** 缓存表按插入顺序淘汰最旧条目：Map 迭代顺序即插入顺序。 */
@@ -192,11 +219,10 @@ function writeSignedUrlCache(key: string, url: string, expiresInSeconds: number)
 
 export async function signPlazaImagePath(
   path: string,
-  expiresInSeconds = PRIVATE_IMAGE_URL_TTL_SECONDS,
-  transform?: { width: number; quality: number }
+  expiresInSeconds = PRIVATE_IMAGE_URL_TTL_SECONDS
 ): Promise<string> {
   assertPlazaPath(path);
-  const cacheKey = signedUrlCacheKey(BUCKET, path, expiresInSeconds, transform);
+  const cacheKey = signedUrlCacheKey(BUCKET, path, expiresInSeconds);
   const cached = readSignedUrlCache(cacheKey);
   if (cached) return cached;
   const inflight = signedUrlInflight.get(cacheKey);
@@ -207,11 +233,7 @@ export async function signPlazaImagePath(
   // 超时后放弃等待不会留下半成品。
   const operation = (async () => {
     const { data, error } = await withTimeout(
-      getSupabaseClient()
-        .storage.from(BUCKET)
-        .createSignedUrl(path, expiresInSeconds, {
-          ...(transform ? { transform } : {}),
-        }),
+      getSupabaseClient().storage.from(BUCKET).createSignedUrl(path, expiresInSeconds),
       10_000,
       'image_plaza_storage_sign_timeout'
     );
@@ -240,14 +262,46 @@ function withTimeout<T>(operation: Promise<T>, timeoutMs: number, message: strin
 }
 
 /**
- * 已发布作品图的签名入口。与 `signPlazaImagePath` 的唯一差别是 TTL 取 24 小时，
- * 让 URL 在用户一整个浏览周期里保持不变，从而吃到 CDN 与浏览器缓存。
+ * 已发布作品图的签名入口。TTL 取 24 小时，让 URL 在浏览周期内保持不变以命中 CDN 与浏览器缓存。
+ * 不再传 Supabase Image Transformations 参数，列表缩略图通过静态 WebP 路径直接签名。
  */
-export async function signSharedWorkImagePath(
-  path: string,
-  transform?: { width: number; quality: number }
-): Promise<string> {
-  return signPlazaImagePath(path, SHARED_WORK_IMAGE_URL_TTL_SECONDS, transform);
+export async function signSharedWorkImagePath(path: string): Promise<string> {
+  return signPlazaImagePath(path, SHARED_WORK_IMAGE_URL_TTL_SECONDS);
+}
+
+/** 批量签发已发布作品图（24h 静态对象 URL），减少广场分页签名往返。 */
+export async function signSharedWorkImagePaths(
+  paths: readonly string[]
+): Promise<Map<string, string>> {
+  const result = new Map<string, string>();
+  const missing: string[] = [];
+  for (const path of new Set(paths)) {
+    assertPlazaPath(path);
+    const cacheKey = signedUrlCacheKey(BUCKET, path, SHARED_WORK_IMAGE_URL_TTL_SECONDS);
+    const cached = readSignedUrlCache(cacheKey);
+    if (cached) result.set(path, cached);
+    else missing.push(path);
+  }
+  if (!missing.length) return result;
+  const storage = getSupabaseClient().storage.from(BUCKET);
+  for (let offset = 0; offset < missing.length; offset += SHARED_SIGN_BATCH_CHUNK_SIZE) {
+    const chunk = missing.slice(offset, offset + SHARED_SIGN_BATCH_CHUNK_SIZE);
+    const { data, error } = await withTimeout(
+      storage.createSignedUrls(chunk, SHARED_WORK_IMAGE_URL_TTL_SECONDS),
+      10_000,
+      'image_plaza_storage_sign_timeout'
+    );
+    if (error || !data) throw new Error('image_plaza_storage_sign_failed', { cause: error });
+    for (const item of data) {
+      if (!item.path || item.error || !item.signedUrl) {
+        throw new Error('image_plaza_storage_sign_failed', { cause: item.error });
+      }
+      const cacheKey = signedUrlCacheKey(BUCKET, item.path, SHARED_WORK_IMAGE_URL_TTL_SECONDS);
+      writeSignedUrlCache(cacheKey, item.signedUrl, SHARED_WORK_IMAGE_URL_TTL_SECONDS);
+      result.set(item.path, item.signedUrl);
+    }
+  }
+  return result;
 }
 
 export async function uploadPlazaVideoAsset(input: {
@@ -344,18 +398,23 @@ export async function downloadPlazaImage(path: string): Promise<Buffer> {
   return bytes;
 }
 
-export async function deletePlazaImage(path: string): Promise<void> {
+export async function deletePlazaImage(path: string, thumbPath?: string | null): Promise<void> {
   assertPlazaPath(path);
-  const { error } = await getSupabaseClient().storage.from(BUCKET).remove([path]);
+  const paths = [path];
+  if (thumbPath) {
+    assertPlazaPath(thumbPath);
+    paths.push(thumbPath);
+  }
+  const { error } = await getSupabaseClient().storage.from(BUCKET).remove(paths);
   if (error) throw new Error('image_plaza_storage_delete_failed', { cause: error });
 }
 
 function assertPlazaPath(path: string): void {
   if (
-    !/^image-plaza\/[0-9a-f-]+\/(?:references|attempts)\/[0-9a-f-]+\/\d+\.(?:png|jpg|webp)$/i.test(
+    !/^(?:thumbs\/)?image-plaza\/[0-9a-f-]+\/(?:references|attempts)\/[0-9a-f-]+\/\d+\.(?:png|jpg|webp)$/i.test(
       path
     ) &&
-    !/^image-plaza\/imports\/civitai\/\d+\.(?:png|jpg|webp)$/i.test(path)
+    !/^(?:thumbs\/)?image-plaza\/imports\/civitai\/\d+\.(?:png|jpg|webp)$/i.test(path)
   ) {
     throw new Error('image_plaza_storage_path_rejected');
   }

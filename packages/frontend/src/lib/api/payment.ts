@@ -52,6 +52,24 @@ async function fetchPlans(priority: RequestPriority = 'background'): Promise<Get
   return apiClient<GetPaymentPlansData>('/api/payment/plans', { queuePriority: priority });
 }
 
+/**
+ * [EXP: stage4-2026-12-29-in-chat-checkout] 聊天室内触发余额不足时同点分桶并预取套餐。
+ * 带 2.5s 有界超时并回写 paymentKeys.plans() 缓存，使抽屉秒开、Control 跳充值页也免二次拉取。
+ */
+export async function fetchPaymentPlansForInChatCheckout(
+  queryClient: QueryClient
+): Promise<GetPaymentPlansData> {
+  const data = await apiClient<GetPaymentPlansData>(
+    '/api/payment/plans?trigger=in_chat_insufficient',
+    {
+      queuePriority: 'critical',
+      timeoutMs: 2_500,
+    }
+  );
+  queryClient.setQueryData<GetPaymentPlansData>(paymentKeys.plans(), data);
+  return data;
+}
+
 async function fetchOrder(id: string): Promise<GetPaymentOrderData> {
   // 支付回跳进订单页时立即插队查单，避免被侧边/个人页次级请求阻塞。
   return apiClient<GetPaymentOrderData>(`/api/payment/orders/${encodeURIComponent(id)}`, {

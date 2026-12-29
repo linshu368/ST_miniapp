@@ -2,6 +2,7 @@
 
 import { useRef } from 'react';
 import { ImagePlus, Loader2, X } from 'lucide-react';
+import { trackInstantInteraction } from '@/lib/perf/action-tracker';
 import type { MediaBillingPreview, ReplyImageState } from '@miniapp/shared';
 import { formatDrawnImageNote } from './media-billing-label';
 
@@ -46,13 +47,16 @@ export function ChatDrawButton({
     return (
       <button
         type="button"
-        onClick={() => onDraw(messageId)}
+        onClick={() => {
+          trackInstantInteraction('chat_image_generate', '/chat/:id');
+          onDraw(messageId);
+        }}
         className="group inline-flex min-h-11 shrink-0 items-center px-1 focus-visible:outline-none"
       >
         <span className="inline-flex h-[30px] items-center gap-1.5 rounded-full border border-primary/45 bg-primary/10 px-2.5 text-[12.5px] font-semibold text-primary transition-colors group-hover:bg-primary/15 group-active:bg-primary/20 group-focus-visible:ring-2 group-focus-visible:ring-ring">
           <ImagePlus className="size-4" strokeWidth={1.7} aria-hidden />
           画这一幕
-          <span className="rounded-[5px] bg-primary px-[5px] text-[10.5px] leading-4 text-primary-foreground">
+          <span className="rounded-[5px] bg-primary px-[5px] text-xs leading-4 text-primary-foreground">
             免费
           </span>
         </span>
@@ -168,11 +172,11 @@ export function ChatReplyImageSlot({
         </button>
       ) : null}
       {note ? (
-        <p role="status" className="mt-1 text-[11px] leading-snug text-muted-foreground/80">
+        <p role="status" className="mt-1 text-xs leading-snug text-muted-foreground">
           {note}
         </p>
       ) : billingLabel ? (
-        <p className="mt-1 text-[10px] leading-snug text-muted-foreground">{billingLabel}</p>
+        <p className="mt-1 text-xs leading-snug text-muted-foreground">{billingLabel}</p>
       ) : null}
     </div>
   );

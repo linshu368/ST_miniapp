@@ -195,6 +195,8 @@ beforeAll(async () => {
     );
     CREATE TABLE app_core.character_listings(
       character_id uuid PRIMARY KEY REFERENCES app_core.characters(id) ON DELETE CASCADE,
+      enabled boolean NOT NULL DEFAULT true,
+      archived_at timestamptz,
       sort_order integer NOT NULL DEFAULT 0
     );
     CREATE TABLE app_core.character_creations(
@@ -207,7 +209,7 @@ beforeAll(async () => {
     CREATE TABLE app_core.character_versions(
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
       character_id uuid NOT NULL REFERENCES app_core.characters(id) ON DELETE CASCADE,
-      audience text NOT NULL,
+      audience text NOT NULL CHECK (audience IN ('owner', 'published')),
       created_at timestamptz NOT NULL DEFAULT now()
     );
     CREATE FUNCTION admin.validate_managed_config_value(p_config_key text, p_value jsonb, p_text_value text DEFAULT NULL)
@@ -232,6 +234,8 @@ beforeAll(async () => {
       user_id uuid,
       character_id uuid,
       created_at timestamptz NOT NULL DEFAULT now(),
+      deleted_at timestamptz,
+      message_count integer NOT NULL DEFAULT 0,
       branch_inherited_turns integer,
       creator_test boolean NOT NULL DEFAULT false
     );
@@ -891,8 +895,15 @@ describe('推荐批次真实PG迁移、权限和并发', () => {
   it('首屏按批次顺序补满12张；私密、下架、未审核和测试卡连摘要也不传', async () => {
     const ids = Array.from({ length: 18 }, () => randomUUID());
     await client.query('INSERT INTO app_core.characters(id) SELECT unnest($1::uuid[])', [ids]);
+    await client.query(
+      'INSERT INTO app_core.character_listings(character_id, sort_order) SELECT id, ord::int FROM unnest($1::uuid[]) WITH ORDINALITY AS u(id, ord)',
+      [ids]
+    );
     await client.query('UPDATE app_core.characters SET is_test=true WHERE id=$1', [ids[0]]);
-    await client.query('UPDATE app_core.characters SET archived_at=now() WHERE id=$1', [ids[1]]);
+    await client.query(
+      'UPDATE app_core.character_listings SET archived_at=now() WHERE character_id=$1',
+      [ids[1]]
+    );
     await client.query(
       `INSERT INTO app_core.character_creations(character_id,state,visibility,approved_revision) VALUES
       ($1,'ready','private',1),($2,'ready','public',NULL),($3,'ready','public',1)`,
@@ -1171,11 +1182,13 @@ describe('推荐批次真实PG迁移、权限和并发', () => {
        VALUES ($1, $2, 'ready', 'public', 1), ($3, $4, 'ready', 'public', 1)`,
       [poorCard, author, goodCard, randomUUID()]
     );
-    // Multiple public versions on goodCard -> turns prior to latest version get 0.5x weight
+    // Multiple published versions on goodCard (plus a later owner-only draft that must NOT discount published turns)
     await client.query(
       `INSERT INTO app_core.character_versions(character_id, audience, created_at)
-       VALUES ($1, 'public', to_timestamp($2 / 1000.0)), ($1, 'public', to_timestamp($3 / 1000.0))`,
-      [goodCard, now - 40 * 24 * hour, now - 5 * 24 * hour]
+       VALUES ($1, 'published', to_timestamp($2 / 1000.0)),
+              ($1, 'published', to_timestamp($3 / 1000.0)),
+              ($1, 'owner', to_timestamp($4 / 1000.0))`,
+      [goodCard, now - 40 * 24 * hour, now - 5 * 24 * hour, now - 1 * 24 * hour]
     );
     // Legacy trusted_score on poorCard must be completely wiped to NULL on v2 persist
     await client.query(
@@ -1294,6 +1307,20 @@ describe('推荐批次真实PG迁移、权限和并发', () => {
     expect(goodRaw.rawTalkUsers).toBe(16);
     expect(goodRaw.deep20K).toBeGreaterThan(14);
     expect(goodRaw.stardustK).toBeGreaterThan(14);
+
+    // Publishing a second 'published' version on poorCard halves prior-version veteran talkN (0.5x discount)
+    await client.query('SAVEPOINT ver_discount');
+    await client.query(
+      `INSERT INTO app_core.character_versions(character_id, audience, created_at)
+       VALUES ($1, 'published', to_timestamp($2 / 1000.0)),
+              ($1, 'published', to_timestamp($3 / 1000.0))`,
+      [poorCard, now - 30 * 24 * hour, now - 1 * 24 * hour]
+    );
+    const discountedRaw = (
+      await computeRawCardQualityV2Stats(db, DEFAULT_LOBBY_QUALITY_V2_CONFIG)
+    ).find((r) => r.characterId === poorCard)!;
+    expect(discountedRaw.talkN).toBeCloseTo(poorRaw.talkN * 0.5, 4);
+    await client.query('ROLLBACK TO SAVEPOINT ver_discount');
 
     const v2Scores = computeQualityV2Scores(rawV2, DEFAULT_LOBBY_QUALITY_V2_CONFIG);
     await persistQualityV2Scores(db, v2Scores, DEFAULT_LOBBY_QUALITY_V2_CONFIG);

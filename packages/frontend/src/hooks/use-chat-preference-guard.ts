@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
+import type { ConversationTurnInput } from '@/lib/api/conversation-stream';
 import { modelCatalogKeys } from '@/lib/api/models';
 
 export interface PendingPreferenceDraftFlusher {
@@ -53,12 +54,12 @@ export function waitForModelSelection(client: QueryClient): Promise<void> {
   });
 }
 
-type TurnInput = { mode: 'send' | 'regenerate'; content?: string };
-
-export function useChatPreferenceGuard(dispatch: (input: TurnInput) => Promise<void>) {
+export function useChatPreferenceGuard(dispatch: (input: ConversationTurnInput) => Promise<void>) {
   const client = useQueryClient();
+  const lastContinued = useRef(false);
   const runTurn = useCallback(
-    async (input: TurnInput) => {
+    async (input: ConversationTurnInput) => {
+      lastContinued.current = Boolean(input.continueReply);
       if (hasDirtyPreferenceDrafts()) {
         // 顺手触发未满防抖时间的草稿后台落库，不 await，保证当轮发消息 0 等待
         void flushPendingPreferenceDrafts();
@@ -68,5 +69,11 @@ export function useChatPreferenceGuard(dispatch: (input: TurnInput) => Promise<v
     },
     [client, dispatch]
   );
-  return { runTurn };
+  /** 「再试一次」：上一次是续写就接着续写，不把已有的回复重写掉；其余都是重新生成这一轮 */
+  const retry = useCallback(
+    () =>
+      runTurn({ mode: 'regenerate', ...(lastContinued.current ? { continueReply: true } : {}) }),
+    [runTurn]
+  );
+  return { runTurn, retry };
 }

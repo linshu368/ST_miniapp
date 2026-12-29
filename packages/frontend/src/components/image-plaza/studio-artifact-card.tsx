@@ -1,10 +1,11 @@
 'use client';
 
-import { Check, Copy, Download, LoaderCircle, RefreshCcw, Share2, Video } from 'lucide-react';
+import { Copy, Download, LoaderCircle, RefreshCcw, Share2, Video } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ImagePlazaArtifact } from '@miniapp/shared';
 import { requestTelegramFileDownload } from '@/lib/telegram/hooks';
 import { useMobilePerformancePolicy } from '@/lib/mobile-performance';
+import { UseAsCoverButton } from './use-as-cover-button';
 import { supabasePublicImageSrcSet, supabasePublicImageUrl } from '@/lib/supabase-image';
 
 interface StudioArtifactCardProps {
@@ -162,19 +163,10 @@ export function StudioArtifactCard(props: StudioArtifactCardProps) {
         ) : null}
       </div>
       {props.onUseAsCover ? (
-        <button
-          type="button"
-          disabled={props.selectingCover}
+        <UseAsCoverButton
+          busy={props.selectingCover}
           onClick={() => props.onUseAsCover?.(props.artifact)}
-          className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-60"
-        >
-          {props.selectingCover ? (
-            <LoaderCircle className="size-4 animate-spin" />
-          ) : (
-            <Check className="size-4" />
-          )}
-          {props.selectingCover ? '正在保存封面…' : '用作角色封面'}
-        </button>
+        />
       ) : null}
       <button
         type="button"

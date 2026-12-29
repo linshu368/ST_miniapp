@@ -44,6 +44,7 @@ vi.mock('../../infrastructure/repositories/ConversationHistoryRepository.js', ()
     requireTurnState = mocks.find;
   },
 }));
+vi.mock('../advanced-chat/repository.js', () => ({ readCardFormat: async () => 'simple' }));
 vi.mock('../../infrastructure/repositories/CharacterCardRepository.js', () => ({
   CharacterCardRepository: class {
     requireCard = mocks.card;

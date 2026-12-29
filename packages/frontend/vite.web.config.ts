@@ -29,14 +29,24 @@ export default defineConfig(({ command, mode }) => {
   if (targetSurface === 'android' && process.env.NEXT_PUBLIC_APP_BUNDLE_VERSION) {
     environment.NEXT_PUBLIC_APP_BUNDLE_VERSION = process.env.NEXT_PUBLIC_APP_BUNDLE_VERSION;
   }
-  // 与 next.config.mjs 对齐：Vercel Web 构建未显式配置 NEXT_PUBLIC_GRAFANA_RELEASE 时回退提交号，
-  // 避免 grafana.ts 因缺 release 静默关闭 Web/Android 工程性能上报。
+  // 与 next.config.mjs / android-apk-build.yml 对齐：只要配置了合法 collector URL 且未显式关闭，
+  // 自动补齐开关、环境与 release 回退，避免 Vercel Web 构建因漏配非敏感开关而静默不上报。
+  const hasGrafanaCollectorUrl = Boolean(environment.NEXT_PUBLIC_GRAFANA_COLLECTOR_URL?.trim());
+  if (hasGrafanaCollectorUrl && environment.NEXT_PUBLIC_GRAFANA_ENABLED === undefined) {
+    environment.NEXT_PUBLIC_GRAFANA_ENABLED = 'true';
+  }
+  if (hasGrafanaCollectorUrl && !environment.NEXT_PUBLIC_GRAFANA_ENVIRONMENT) {
+    environment.NEXT_PUBLIC_GRAFANA_ENVIRONMENT =
+      process.env.VERCEL_ENV === 'production' || (command === 'build' && mode !== 'development')
+        ? 'production'
+        : 'test';
+  }
   if (!environment.NEXT_PUBLIC_GRAFANA_RELEASE) {
     const inferredRelease =
       process.env.VERCEL_GIT_COMMIT_SHA ||
       process.env.SENTRY_RELEASE ||
       environment.NEXT_PUBLIC_APP_BUNDLE_VERSION ||
-      '';
+      (hasGrafanaCollectorUrl ? `${targetSurface}-unknown` : '');
     if (inferredRelease) environment.NEXT_PUBLIC_GRAFANA_RELEASE = inferredRelease;
   }
   const apiOrigin = (() => {

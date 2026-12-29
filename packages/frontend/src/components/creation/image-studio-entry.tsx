@@ -55,11 +55,11 @@ export function ImageStudioEntry() {
       <span className="min-w-0 flex-1">
         <strong className="block text-[13px] font-medium text-foreground">图片与视频</strong>
         {create.isError ? (
-          <span role="alert" className="mt-0.5 block text-[11px] text-destructive">
+          <span role="alert" className="mt-0.5 block text-xs text-destructive">
             没能打开，再点一次
           </span>
         ) : (
-          <span className="mt-0.5 block text-[11px] text-muted-foreground">AI 生成</span>
+          <span className="mt-0.5 block text-xs text-muted-foreground">AI 生成</span>
         )}
       </span>
       <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />

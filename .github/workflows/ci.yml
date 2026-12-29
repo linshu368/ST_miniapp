@@ -151,6 +151,12 @@ jobs:
       - name: Test database contract lint
         run: node --test scripts/db-contract-lint.test.mjs
 
+      # 高级创作：和春水实测结果的比对，只提醒、不阻断。不再需要时整份删，见
+      # packages/shared/src/advanced-card/parity/README.md。
+      - name: Compare with chunshui (notice only)
+        continue-on-error: true
+        run: pnpm check:chunshui-parity
+
       # 运行时代码的文件/函数长度预算（棘轮）：新增超标与存量继续变长均阻断。
       # 上限与基线在 scripts/complexity-budget.mjs / scripts/complexity-baseline.json。
       - name: Check complexity budget

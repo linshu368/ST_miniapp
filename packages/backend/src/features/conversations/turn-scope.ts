@@ -3,6 +3,7 @@
  * 观测登记参数和 turn control。执行阶段见 turn-execution.ts。
  */
 import { randomUUID } from 'node:crypto';
+import type { CardFormat } from '@miniapp/shared';
 import type { GenerationObservationRepository } from '../../infrastructure/repositories/GenerationObservationRepository.js';
 import type { ChatSessionRow } from '../../infrastructure/repositories/ChatSessionRepository.js';
 import type { RequestLogger } from '../../lib/logger.js';
@@ -38,6 +39,8 @@ export interface TurnScope {
   primaryAttemptId: string;
   /** 本轮注入的剧情模式 id；未配置剧情模式时为 null。只用于诊断记录。 */
   driveMode: string | null;
+  /** 高级卡收口后不更新状态栏、记忆栏，也不做选项格式诊断：这些只属于简洁卡。 */
+  cardFormat: CardFormat;
 }
 
 /** SSE start 只发一次。正常路径在派发门禁完成后发送。 */
@@ -69,6 +72,7 @@ function createStartEmitter(input: {
       thinking_enabled: thinkingEnabled,
       postprocess_version: turn.postprocessVersion,
       ...(model.freeZoneSwitch ? { free_zone_switch: model.freeZoneSwitch } : {}),
+      ...(turn.continues ? { continued_reply: turn.continues } : {}),
     });
   };
   return emitStart;
@@ -125,6 +129,7 @@ export function createTurnScope(input: {
   policy: FirstTokenPolicy;
   chargeId: string;
   driveMode: string | null;
+  cardFormat: CardFormat;
 }): TurnScope {
   const { turnInput, userId, thinkingEnabled, requestStartedAt, turn, model, policy } = input;
   const { session, mode, sink, log } = turnInput;
@@ -181,5 +186,6 @@ export function createTurnScope(input: {
     emitStart,
     primaryAttemptId,
     driveMode: input.driveMode,
+    cardFormat: input.cardFormat,
   };
 }

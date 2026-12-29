@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/frontend/app/index.md", "reason": "预览组件、编辑器输入框和请求封装按前端规范落位"}
+{"file": ".trellis/spec/backend/app/index.md", "reason": "新接口、日志与模型调用按后端规范落位"}
+{"file": ".trellis/spec/shared/contracts/index.md", "reason": "请求与返回契约先进 shared"}
+{"file": ".trellis/spec/backend/app/surplusintelligence-calls.md", "reason": "复用 Surplus 通道的路由与台账规则"}
+{"file": ".trellis/spec/database/supabase/index.md", "reason": "ops.llm_calls 放宽 lane 约束的迁移"}

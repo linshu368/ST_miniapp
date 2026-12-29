@@ -6,6 +6,20 @@
 
 `app_core.character_creations` 保存作者草稿、可见性和审核revision，`character_access_grants` 固定历史收藏/使用资格，`character_cover_assets` 保存私有持久封面身份。作者更新只改变卡片；`app_core.character_versions` 持有不可变内容，`experience.chat_sessions.character_version_id` 在第一条真实用户轮次写入事务内绑定，空会话不固定，分支继承。生成、换回复、角色附图和已聊详情读取相同版本，官方卡原行为保持。保存草稿不会覆盖已发布runtime。11-02 AI审核通过服务端已存draft_runtime后，以固定approved/reason结果及expected_revision提交CAS发布；拒绝/格式异常均不替换卡级已发布内容。审核正文由managed text key creator_character_review_prompt维护，JSON schema、严格解析、权限和结果字段由代码固定；固定验收使用模拟结果；Admin一级「角色卡审核」维护规则，独立试审API复用相同模型和硬编码协议，可使用未发布正文且不改配置或卡；旧人工待审页面、列表/详情/人工决定HTTP入口已退场，不再由运营逐卡审批。当前仅审核文字资料。本人创作、封面和润色通过独立鉴权API；展示DTO不包含私有system prompt。润色复用generation既有provider transport，独立于用户收费聊天，不写聊天历史；预设与背景由shared固定Markdown组合。
 
+## 大世界卡（导入现成的卡）
+
+界面上叫「大世界卡」，上面那种叫「纯文本卡」；代码和表里沿用 `advanced` / `simple`。和纯文本卡是两套，靠 `character_creations.card_format`（`simple` / `advanced`）分开，创建后不变。归属、可见性、大厅、收藏、评论共用同一行外壳；正文只在 `app_core.advanced_card_drafts`，发布后写成不可变的 `advanced_card_versions`。
+
+- 入口：创作页「大世界卡」导入（春水、风月、酒馆的 JSON / PNG，酒馆另有 CHARX）或新建，编辑页 `/creation/advanced/:id`。识别和转换都在服务端 `features/advanced-card/convert/`，原文件整份留在 `raw_import`，不返回前端。
+- 写入只走 `app_core.mutate_advanced_card`：同一事务里先写外壳、再写正文。外壳请求必须带正文的 `content_hash`，否则只改正文的保存会被外壳函数当成重复请求丢掉。
+- 简洁接口改不动高级卡，反过来也一样：类型不一致按「不存在」处理。
+- 编辑页每次存完整的一份，只替换改到的部分，所以界面上没有的字段会原样保留。
+- 编辑页的预览和对话页共用 `components/advanced-chat/advanced-stage.tsx` 及同一批部件，按手机真实大小画好再整体缩小。改对话页的层级、底色或部件名只改这一份，预览自动跟着变；对比用例是 `packages/ui-tests/tests/advanced-preview-match.spec.ts`。
+- 引导页和平台美化可以说一句话来改（`POST /api/advanced-cards/:id/assist`，免费，只返回改好的内容、不保存）。模型走状态栏那条通道，台账 lane 是 `card_guide` / `card_look`。已有内容只收改动片段，每段都要对得上原文（`features/advanced-card/assist/edits.ts`）；模型自己编的外部图片、字体地址会去掉。整页色值存的是「色相 饱和度% 亮度%」，模型写 `#rrggbb` 由服务端换算，引用处包上 `hsl()`。
+- 美化改完，编辑页在看不见的地方按白天、夜间各量一遍（`lib/advanced-card/stage-inspect.ts`），只把这次新带来的问题交回去再改一次，还剩的直接告诉作者。人设、世界书、破甲词不提供代写，鼓励作者自己写。
+- 大厅、作者主页、收藏、角色资料和「我的作品」的封面右上角带「大世界」标记，纯文本卡不带。列表接口只在大世界卡上返回 `card_format`，缺省就是纯文本卡。
+- 外链图片由 `lib/remote-image.ts` 转存：只允许公网 https，按解析到的地址连接，每次跳转都重查。
+
 ## 创作者数据
 
 Frontend `/creation/data` → `lib/api/creator-analytics.ts`（用户隔离React Query）→ Telegram鉴权 `/api/creator/analytics` → creator analytics repository。一个只读接口按 section 返回 overview / works / rewards / feedback / characters，严格shared schema及服务端分页。首页每类3条，列表默认4条，选卡8条；page_size上限20。北京时间自然日、as_of分页截止时间、同一角色与周期过滤贯穿总览和明细。当前获赞/收藏独立于期间；评论按期间读取。
@@ -69,4 +83,4 @@ Frontend `/creation/data` → `lib/api/creator-analytics.ts`（用户隔离React
 
 **拉新与社群**：裂变邀请在 `routes/invite.ts`，2026-12-10 起拉新奖励改送邀请人免费畅聊（`features/growth/invite-rewards.ts` 两段式：`traffic.check_*` 只读判定 → 后端算顺延起点 → `traffic.grant_invite_reward` 锁关系复判、记台账、发畅聊），挂点在每轮结算后、支付入账后和 `/api/invite/bind` 成功后。官方社群入群奖励在 `routes/community.ts`（webhook 自动 + 既有成员手动校验），现在送畅聊天数（见 [VIP 与畅聊](../architecture/vip-free-zone.md)）。TG 简介挂链接每日星尘在 `features/bio-link/`（`billing.grant_bio_link_reward`）。
 
-**增长弹窗与实验**：`GET /api/growth/prompts` 返回当下满足条件的弹窗（进群、VIP、简介挂链接），展示上限由 `features.record_growth_prompt_event` 原子判定。A/B 实验配置在运营配置 `growth_experiments`，分流与操作见 [A/B 实验 SOP](../ab-experiments-sop.md)。
+**增长弹窗与实验**：`GET /api/growth/prompts` 返回当下满足条件的弹窗（进群、VIP、简介挂链接），展示上限由 `features.record_growth_prompt_event` 原子判定。A/B 实验配置在运营配置 `growth_experiments`，规则与台账见 [docs/experiments](../experiments/README.md)。

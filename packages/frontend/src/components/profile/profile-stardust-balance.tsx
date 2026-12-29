@@ -21,7 +21,7 @@ export function ProfileStardustBalance(props: {
     <section aria-label="我的星尘" className="relative px-5 pb-1 pt-5">
       <div className="relative flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground dark:text-[#b7aeb5]">
+          <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground dark:text-[#b7aeb5]">
             <Gem className="size-3.5" aria-hidden />
             星尘
           </p>
@@ -46,18 +46,18 @@ export function ProfileStardustBalance(props: {
             type="button"
             onClick={props.onRetry}
             disabled={props.isFetching}
-            className="min-h-11 text-left text-[11px] text-destructive disabled:opacity-60"
+            className="min-h-11 text-left text-xs text-destructive disabled:opacity-60"
           >
             {props.isFetching ? '正在重试…' : '余额加载失败，重试'}
           </button>
         ) : (
-          <p className="min-w-0 truncate text-[11px] text-muted-foreground">
+          <p className="min-w-0 truncate text-xs text-muted-foreground">
             {loaded ? '' : '正在读取余额…'}
           </p>
         )}
         <Link
           href="/profile/spending"
-          className="inline-flex min-h-11 shrink-0 items-center gap-0.5 text-[11px] text-muted-foreground/80 transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="inline-flex min-h-11 shrink-0 items-center gap-0.5 text-xs text-muted-foreground transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           星尘明细
           <ChevronRight className="size-3" aria-hidden />

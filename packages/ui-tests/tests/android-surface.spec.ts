@@ -89,14 +89,12 @@ test('@web-auth @android-surface Android 壳宿主识别、策略消费、游客
   ).toBeVisible();
   await expectMobileLayout(page);
 
-  // 验证策略请求带 surface=android 与 X-Client-Surface: android；更新接口 500 时静默降级不阻塞业务。
+  // 验证策略请求带 surface=android（读接口不带自定义头，免去跨域预检）；更新接口 500 时静默降级不阻塞业务。
   const policyResponse = await policyResponsePromise;
   expect(new URL(policyResponse.url()).searchParams.get('surface')).toBe('android');
-  expect(policyResponse.request().headers()['x-client-surface']).toBe('android');
 
   const updateResponse = await updateResponsePromise;
   expect(updateResponse.status()).toBe(500);
-  expect(updateResponse.request().headers()['x-client-surface']).toBe('android');
   await expect(page.getByRole('dialog', { name: /升级|新版本|更新/ })).toHaveCount(0);
 
   const mockCalls = await page.evaluate(
@@ -229,7 +227,8 @@ test('@web-auth @android-surface @android-payment-flow Android 壳下单打开�
             .__androidMock.calls.openedUrls
       )
     )
-    .toContain(created.pay_url);
+    // 打开时会在链接后面补一个打开时间
+    .toContainEqual(expect.stringContaining(created.pay_url));
 
   // 模拟支付完成后经 mijing://payment-return Deep Link 唤回 App 并确认到账。
   await page.evaluate((orderId) => {

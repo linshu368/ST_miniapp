@@ -3,6 +3,7 @@
 import { validateImagePlazaReference } from '@/lib/api/image-plaza';
 import { prepareCoverImage } from '@/lib/utils/cover-image';
 import { createUuid } from '@/lib/uuid';
+import { feedbackAfterPaint, startAction } from '@/lib/perf/action-tracker';
 
 import type { EditorState } from './use-character-editor-state';
 export function useEditorCoverActions(model: EditorState) {
@@ -24,6 +25,7 @@ export function useEditorCoverActions(model: EditorState) {
     busyRef.current = true;
     setWorking(true);
     setCoverError('');
+    const action = startAction('creator_upload_cover');
     try {
       validateImagePlazaReference(file);
       const payload = await prepareCoverImage(file);
@@ -32,13 +34,18 @@ export function useEditorCoverActions(model: EditorState) {
         source: 'upload',
         ...payload,
       });
-      if (!mounted.current) return;
+      if (!mounted.current) {
+        action.discard();
+        return;
+      }
       local.update((current) => ({
         ...current,
         coverAssetId: asset.id,
         coverUrl: asset.image_url,
       }));
+      feedbackAfterPaint(action);
     } catch (error) {
+      action.fail();
       if (mounted.current)
         setCoverError(error instanceof Error ? error.message : '封面上传失败，请重试。');
     } finally {

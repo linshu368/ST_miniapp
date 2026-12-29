@@ -1,0 +1,83 @@
+{
+  "id": "stage4-in-chat-checkout-20261229",
+  "name": "stage4-in-chat-checkout-20261229",
+  "title": "第4阶段｜stage4-2026-12-29-in-chat-checkout 聊天室内原位一键续聊抽屉实验",
+  "description": "上线第4阶段（留存→付费）正式假设实验 stage4-2026-12-29-in-chat-checkout：已登录用户在聊天室内触发星尘不足时同点分桶，Treatment 不离开聊天室、保留未发草稿，原位弹出半屏续聊抽屉提供 ¥6.80 首充破冰包（或入门包）与 ¥58.88 VIP 月卡一键直付；Control 与异常分支保持原跳转充值页。",
+  "status": "in_progress",
+  "dev_type": "feature",
+  "scope": "growth",
+  "package": "fullstack",
+  "priority": "P1",
+  "creator": "antigravity",
+  "assignee": "antigravity",
+  "createdAt": "2026-12-29",
+  "completedAt": null,
+  "branch": "codex/stage4-in-chat-checkout-20261229",
+  "base_branch": "dev",
+  "worktree_path": "/Users/qianpeijia/PycharmProjects/pythonProject/ST_miniapp/worktrees/stage4-in-chat-checkout-20261229",
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/src/api/growth-experiments.ts",
+    "packages/shared/src/api/payment.ts",
+    "packages/backend/src/features/payment/domain/in-chat-checkout-experiment.ts",
+    "packages/backend/src/features/payment/domain/in-chat-checkout-experiment.test.ts",
+    "packages/backend/src/routes/payment.ts",
+    "packages/frontend/src/stores/in-chat-checkout-store.ts",
+    "packages/frontend/src/lib/recharge-redirect.ts",
+    "packages/frontend/src/lib/recharge-redirect.test.ts",
+    "packages/frontend/src/lib/api/payment.ts",
+    "packages/frontend/src/components/payment/in-chat-checkout-host.tsx",
+    "packages/frontend/src/components/payment/in-chat-checkout-cards.tsx",
+    "packages/frontend/src/components/payment/in-chat-checkout-sheet.tsx",
+    "packages/frontend/src/components/chat/chat-page-content.tsx"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "shared.business.wallet-payment-contracts",
+        "backend.business.wallet-payment",
+        "frontend.business.wallet-payment",
+        "frontend.business.conversation-ui"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "聊天页首屏零新增网络请求，原位收银抽屉通过 dynamic 懒加载不增加首屏包体积；仅在真实触发 402 星尘不足错误分支时复用既有 GET /api/payment/plans 并与首充判定 Promise.all 并行执行 1 次 1.5s 超时保护的分桶 RPC，前端带 2.5s 超时自动回退。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "完全复用既有 platform/experiments.ts（growth.experiment.* 结构化日志与 analytics.experiment_assignments 落库）以及 routes/payment.ts 的套餐读取与建单链路日志，不新增独立日志通道或敏感字段。"
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled",
+        "android": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": ["/chat/:characterId", "/profile/recharge"],
+      "affected_features": ["payment.in_chat_checkout"],
+      "identity_constraints": "仅已登录正式用户（!guestChat 且服务端存在 request.user）在聊天室内触发余额不足时可入组并展示原位续聊抽屉；游客身份继续走既有 guest_turn_limit 注册引导，不入组。",
+      "notes": "与上一轮阶段4全量实验 2026-12-07-first-recharge 保持一致，面向所有已登录端内会话复用统一 openCreatedPayment 支付桥接能力。"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "属于 50/50 增长 A/B 临时实验（仅简化余额不足时的快捷下单界面，星尘计费标准、套餐权益与支付规则完全不变），不涉及固定玩法说明变更。"
+    }
+  }
+}

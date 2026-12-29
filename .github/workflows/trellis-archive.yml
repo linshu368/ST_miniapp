@@ -3,7 +3,9 @@ name: Trellis 自动归档
 # 单独的一条线（12-08 定）：只把最后一次提交超过 14 天的 Trellis 任务挪进
 # .trellis/tasks/archive/，直接提交到 dev。不开 PR、不跑日常 CI，也不写回 spec。
 #
-# 它自己的规则只有一条：改动必须全部在 .trellis/tasks/ 下，有一个不在就作废、不提交。
+# 顺带把结束满 3 个月的 A/B 实验经验卡缩成一行（docs/experiments/ledger.md，只删行、不改写）。
+#
+# 它自己的规则只有一条：改动必须全部在 .trellis/tasks/ 下或就是 ledger.md，有一个不在就作废、不提交。
 # dev 要求每个提交带「Quality Gate」通过标记；日常代码由 CI 给，归档提交在上面的核对
 # 通过后由本任务自己打（GITHUB_TOKEN 开的 PR / push 不会触发 CI，没法走日常那套）。
 #
@@ -42,30 +44,37 @@ jobs:
       - name: Move stale tasks
         run: python3 .trellis/scripts/archive_stale.py --days "$DAYS" --move-only --apply
 
+      - name: Compact old experiment cards
+        run: node scripts/experiments.mjs compact --apply
+
       - name: Check scope and commit
         id: commit
         run: |
           git add -A
           if git diff --cached --quiet; then
-            echo "没有超过 ${DAYS} 天的任务，空跑结束"
+            echo "没有超过 ${DAYS} 天的任务，也没有要压缩的经验卡，空跑结束"
             exit 0
           fi
-          # 不认 rename，旧路径和新路径都要在 .trellis/tasks/ 下。
-          outside=$(git diff --cached --name-only --no-renames | grep -v '^\.trellis/tasks/' || true)
+          # 不认 rename，旧路径和新路径都要在允许范围内。
+          outside=$(git -c core.quotePath=false diff --cached --name-only --no-renames | grep -vE '^(\.trellis/tasks/|docs/experiments/ledger\.md$)' || true)
           if [ -n "$outside" ]; then
-            echo "::error::归档改到了 .trellis/tasks/ 以外的文件，本次作废、不提交："
+            echo "::error::归档改到了 .trellis/tasks/ 和经验台账以外的文件，本次作废、不提交："
             echo "$outside"
             exit 1
           fi
-          tasks=$(git diff --cached --name-only --no-renames --diff-filter=A \
+          tasks=$(git -c core.quotePath=false diff --cached --name-only --no-renames --diff-filter=A \
             | sed -nE 's#^\.trellis/tasks/archive/[0-9-]+/([^/]+)/.*#\1#p' | sort -u)
           count=$(printf '%s\n' "$tasks" | grep -c . || true)
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          title="chore(trellis): 自动归档 ${count} 个超过 ${DAYS} 天的任务"
+          if ! git diff --cached --quiet -- docs/experiments/ledger.md; then
+            [ "$count" -gt 0 ] && title="${title}，压缩旧实验卡" || title='docs(experiments): 压缩旧实验卡'
+          fi
           git commit -q -F - <<EOF
-          chore(trellis): 自动归档 ${count} 个超过 ${DAYS} 天的任务
+          ${title}
 
-          $(printf '%s\n' "$tasks" | sed 's/^/- /')
+          $(printf '%s\n' "$tasks" | sed -n 's/^./- &/p')
           EOF
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "branch=trellis-archive/${GITHUB_RUN_ID}" >> "$GITHUB_OUTPUT"
@@ -86,7 +95,7 @@ jobs:
             -f name='Quality Gate' -f head_sha="$SHA" \
             -f status=completed -f conclusion=success \
             -f 'output[title]=Trellis 自动归档核对通过' \
-            -f 'output[summary]=只挪 .trellis/tasks/ 下的任务目录，由 trellis-archive 工作流核对；不是日常代码检查。'
+            -f 'output[summary]=只挪 .trellis/tasks/ 下的任务目录、压缩旧实验卡，由 trellis-archive 工作流核对；不是日常代码检查。'
           # 只快进：期间 dev 有新提交就失败，第二天重跑。
           git push origin "HEAD:refs/heads/dev"
 

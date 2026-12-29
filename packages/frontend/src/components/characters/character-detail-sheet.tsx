@@ -23,6 +23,7 @@ import { CharacterDetailTabRow } from './character-detail-tab-row';
 import { CharacterReportDialog } from './character-report-dialog';
 import { useChatEntry } from './character-chat-entry';
 import { CharacterDetailIntro } from './character-detail-intro';
+import { CardNameMark } from './world-card-badge';
 
 export type CharacterDetailTab = 'intro' | 'comments';
 interface CharacterDetailSheetProps {
@@ -271,11 +272,7 @@ function CharacterDetailContent({
           <div className="min-w-0 flex-1">
             <SheetTitle className="flex items-center gap-1.5 text-[17px] font-semibold tracking-tight">
               <span className="truncate">{character?.name ?? '角色详情'}</span>
-              {isContinuation ? (
-                <span className="shrink-0 rounded-md bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
-                  续章
-                </span>
-              ) : null}
+              <CardNameMark character={character} />
             </SheetTitle>
             <SheetDescription
               className={

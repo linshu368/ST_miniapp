@@ -11,6 +11,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useState } from 'react';
 
+import { AdvancedEntryCard } from '@/components/advanced-card/advanced-entry-card';
 import { CharacterCard } from '@/components/characters/character-card';
 import {
   CharacterDetailSheet,
@@ -21,6 +22,7 @@ import { useCharacterSocialsQuery } from '@/lib/api/character-social';
 import { useFavoritesQuery } from '@/lib/api/favorites';
 import { chatEntryPath } from '@/lib/chat-entry';
 import { useFreshAfterFetch, usePageReady } from '@/lib/perf/page-ready';
+import { startPendingAction, trackInstantInteraction } from '@/lib/perf/action-tracker';
 import { cn } from '@/lib/utils';
 import { CreatedCharacters } from './created-characters';
 import { ImageStudioEntry } from './image-studio-entry';
@@ -75,7 +77,7 @@ export function CreationHub() {
             <button
               type="button"
               onClick={() => setBenefitsOpen(true)}
-              className="-mr-2 -mt-2 inline-flex min-h-11 shrink-0 items-center gap-0.5 rounded-lg px-2 text-[11px] text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="-mr-2 -mt-2 inline-flex min-h-11 shrink-0 items-center gap-0.5 rounded-lg px-2 text-xs text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               创作权益
               <ChevronRight className="size-3" aria-hidden />
@@ -84,35 +86,38 @@ export function CreationHub() {
 
           <div className="relative my-5 grid grid-cols-2 divide-x divide-primary/15">
             <div className="pr-3">
-              <p className="text-[11px] leading-relaxed text-muted-foreground">他人使用消耗星尘</p>
+              <p className="text-xs leading-relaxed text-muted-foreground">他人使用消耗星尘</p>
               <p className="mt-1 flex items-baseline gap-1.5 text-primary">
                 <strong className="text-[30px] font-semibold leading-tight tracking-[-0.045em] min-[360px]:text-[34px]">
                   40<span className="ml-0.5 text-xl">%</span>
                 </strong>
-                <span className="whitespace-nowrap text-[11px]">奖励给你</span>
+                <span className="whitespace-nowrap text-xs">奖励给你</span>
               </p>
             </div>
             <div className="pl-4">
-              <p className="text-[11px] leading-relaxed text-muted-foreground">公开后自己用</p>
+              <p className="text-xs leading-relaxed text-muted-foreground">公开后自己用</p>
               <p className="mt-1 flex items-baseline gap-1.5 text-primary">
                 <strong className="text-[30px] font-semibold leading-tight tracking-[-0.045em] min-[360px]:text-[34px]">
                   6<span className="ml-1 text-xl">折</span>
                 </strong>
-                <span className="whitespace-nowrap text-[11px]">全部模型</span>
+                <span className="whitespace-nowrap text-xs">全部模型</span>
               </p>
             </div>
           </div>
 
           <button
             type="button"
-            onClick={() => router.push('/creation/characters/new')}
+            onClick={() => {
+              startPendingAction('creation_new_character', { route: '/creation' });
+              router.push('/creation/characters/new');
+            }}
             className="relative flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-primary/30 bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors active:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
           >
             开始创作角色
             <ArrowUpRight className="size-4" strokeWidth={1.8} aria-hidden />
           </button>
         </article>
-
+        <AdvancedEntryCard />
         <ImageStudioEntry />
       </section>
 
@@ -136,6 +141,7 @@ export function CreationHub() {
               replace
               scroll={false}
               prefetch={false}
+              onClick={() => trackInstantInteraction('creation_tab_switch', '/creation')}
               aria-current={tab === item.key ? 'page' : undefined}
               className={cn(
                 'relative flex min-h-12 items-center py-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',

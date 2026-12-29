@@ -150,6 +150,10 @@ vi.mock('./storage.js', () => ({
   downloadPlazaImage: vi.fn(),
   signPlazaImagePath: vi.fn(async () => 'https://example.com/image.png'),
   signSharedWorkImagePath: vi.fn(async () => 'https://example.com/image.png'),
+  signSharedWorkImagePaths: vi.fn(
+    async (paths: readonly string[]) =>
+      new Map(paths.map((path) => [path, `https://example.com/${path}`]))
+  ),
   uploadPlazaImage: vi.fn(),
 }));
 

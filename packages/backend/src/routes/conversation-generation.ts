@@ -23,6 +23,7 @@ import type {
   SendMessageRequest,
 } from '@miniapp/shared';
 import {
+  ADVANCED_CARD_LIMITS,
   CreatorTestTurnOptionsSchema,
   fail,
   ok,
@@ -39,6 +40,7 @@ import {
   type ConversationTurnMode,
   type ConversationTurnOutcome,
 } from '../features/conversations/index.js';
+import { readAdvancedOpening } from '../features/advanced-chat/repository.js';
 import { createConversationPreparationTiming } from '../features/conversations/preparation-timing.js';
 import { fetchPublicReplyStyleOptions } from '../features/conversations/reply-style-options.js';
 import { prepareConversationAdmission } from '../features/conversations/turn-preparation.js';
@@ -93,8 +95,22 @@ export function registerConversationSend(
       }
       const creatorTest = parseCreatorTest(body.creator_test);
       if (!creatorTest.ok) return reply.status(400).send(fail('BAD_REQUEST', '试聊参数无效'));
-      const content = typeof body.content === 'string' ? body.content.trim() : '';
-      if (!content) {
+      const openingIndex = body.opening_index;
+      if (
+        openingIndex !== undefined &&
+        !(
+          Number.isInteger(openingIndex) &&
+          openingIndex >= 0 &&
+          openingIndex < ADVANCED_CARD_LIMITS.openings
+        )
+      ) {
+        return reply.status(400).send(fail('BAD_REQUEST', '开场白无效'));
+      }
+      const continueStory = body.continue_story === true;
+      if (continueStory && openingIndex !== undefined)
+        return reply.status(400).send(fail('BAD_REQUEST', '继续剧情不能带开场白'));
+      const content = !continueStory && typeof body.content === 'string' ? body.content.trim() : '';
+      if (!content && openingIndex === undefined && !continueStory) {
         return reply.status(400).send(fail('BAD_REQUEST', '消息内容不能为空'));
       }
       if (content.length > MAX_USER_INPUT_LENGTH) {
@@ -107,6 +123,7 @@ export function registerConversationSend(
         reply,
         sessionId,
         mode: { kind: 'send', content },
+        openingIndex,
         requestId: body.request_id,
         firstTokenMeasurement: body.first_token_measurement,
         thinkingEnabled: body.thinking_enabled ?? false,
@@ -151,7 +168,10 @@ export function registerConversationRegenerate(
       return await streamTurn(sessions, {
         reply,
         sessionId,
-        mode: { kind: 'regenerate' },
+        mode: {
+          kind: 'regenerate',
+          ...(body.continue_reply === true ? { continueReply: true } : {}),
+        },
         requestId: body.request_id,
         firstTokenMeasurement: body.first_token_measurement,
         thinkingEnabled: body.thinking_enabled ?? false,
@@ -286,6 +306,7 @@ async function streamTurn(
     reply: FastifyReply;
     sessionId: string;
     mode: ConversationTurnMode;
+    openingIndex?: number;
     tgUser: ProductUser;
     baseLog: FastifyBaseLogger;
     requestId?: string;
@@ -325,7 +346,13 @@ async function streamTurn(
     ]);
     const outcome = await runConversationTurn({
       session,
-      mode,
+      mode:
+        input.openingIndex === undefined
+          ? mode
+          : {
+              kind: 'send',
+              content: await readAdvancedOpening(session.id, session.user_id, input.openingIndex),
+            },
       sink,
       log,
       receivedAt,

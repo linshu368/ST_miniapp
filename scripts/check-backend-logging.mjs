@@ -157,6 +157,7 @@ const offlineScripts = new Set([
   'process-video-plaza-seed-assets.ts',
   'upload-video-plaza-seed-assets.ts',
   'validate-video-plaza-seed-playback.ts',
+  'backfill-image-thumbnails.ts',
 ]);
 export function isRuntimeLogFile(path) {
   // New scripts are checked by default; human/JSON CLI exceptions require an explicit review.

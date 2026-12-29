@@ -10,7 +10,7 @@ import {
 import { queryRestShapedRows } from '../../lib/db.js';
 import { getDomainDb } from '../../lib/supabase.js';
 import type { ArtifactRow, VideoArtifactRow, WorkRow } from './repository-model.js';
-import { signPlazaImagePath, signSharedVideoPath, signSharedWorkImagePath } from './storage.js';
+import { signPlazaImagePath, signSharedVideoPath, signSharedWorkImagePaths } from './storage.js';
 
 export class ImagePlazaWorkRepository {
   protected readonly mediaPlaza: ReturnType<typeof getDomainDb> = getDomainDb('media_plaza');
@@ -46,7 +46,7 @@ export class ImagePlazaWorkRepository {
       [imageRows, videoRows, likeRows] = await Promise.all([
         artifactIds.length > 0
           ? queryRestShapedRows<ArtifactRow>(
-              Prisma.sql`select id, storage_path from media_plaza.image_plaza_artifacts where id = any(${artifactIds}::uuid[])`,
+              Prisma.sql`select id, storage_path, thumb_storage_path from media_plaza.image_plaza_artifacts where id = any(${artifactIds}::uuid[])`,
               signal
             )
           : Promise.resolve([]),
@@ -69,8 +69,7 @@ export class ImagePlazaWorkRepository {
     const artifacts = new Map(imageRows.map((row) => [String(row.id), row]));
     const videoArtifacts = new Map(videoRows.map((row) => [String(row.id), row]));
     const liked = new Set(likeRows.map((row) => String(row.work_id)));
-    // Feed transformations stay parallel; per-key single-flight removes duplicate concurrent
-    // signing calls without changing the 720px/quality-72 media shape.
+    // 列表页优先使用静态 WebP 缩略图并批量签名，避免 Supabase Image Transformations 计费；详情页保持原图。
     const imagePrepared = rows
       .filter((row) => row.media_type !== 'video')
       .map((row) => {
@@ -79,21 +78,13 @@ export class ImagePlazaWorkRepository {
         if (!artifact || !snapshot.success) throw new Error('image_plaza_work_shape_invalid');
         const publishedAt = new Date(row.published_at);
         if (Number.isNaN(publishedAt.getTime())) throw new Error('image_plaza_work_shape_invalid');
-        return { row, artifact, snapshot: snapshot.data, publishedAt };
+        const targetPath = options.feedImages
+          ? artifact.thumb_storage_path?.trim() || artifact.storage_path
+          : artifact.storage_path;
+        return { row, artifact, targetPath, snapshot: snapshot.data, publishedAt };
       });
     const imagePreparedById = new Map(imagePrepared.map((item) => [item.row.id, item]));
-    const imageUrlsPromise = Promise.all(
-      imagePrepared.map(
-        async ({ artifact }) =>
-          [
-            artifact.storage_path,
-            await signSharedWorkImagePath(
-              artifact.storage_path,
-              options.feedImages ? { width: 720, quality: 72 } : undefined
-            ),
-          ] as const
-      )
-    ).then((entries) => new Map(entries));
+    const imageUrlsPromise = signSharedWorkImagePaths(imagePrepared.map((item) => item.targetPath));
     const works = await Promise.all(
       rows.map(async (row) => {
         const publishedAt = new Date(row.published_at);
@@ -103,12 +94,12 @@ export class ImagePlazaWorkRepository {
         }
         const prepared = imagePreparedById.get(row.id);
         if (!prepared) throw new Error('image_plaza_work_shape_invalid');
-        const { artifact, snapshot } = prepared;
+        const { targetPath, snapshot } = prepared;
         const [imageUrls, referenceImageUrl] = await Promise.all([
           imageUrlsPromise,
           this.resolveReferenceImageUrl(snapshot.reference_artifact_id, options),
         ]);
-        const imageUrl = imageUrls.get(artifact.storage_path);
+        const imageUrl = imageUrls.get(targetPath);
         if (!imageUrl) throw new Error('image_plaza_storage_sign_failed');
         const detail: ImagePlazaWork = {
           id: row.id,

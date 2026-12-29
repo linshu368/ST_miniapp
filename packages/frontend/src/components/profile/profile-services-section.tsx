@@ -15,6 +15,7 @@ import { useSupportUnreadQuery } from '@/lib/api/support';
 import { useProfileServiceEntriesReady } from './profile-readiness';
 import { useFeature } from '@/lib/policy/use-feature';
 import { AppDownloadCard } from '@/components/app-download/app-download-entry';
+import { trackInstantInteraction } from '@/lib/perf/action-tracker';
 
 const CommunitySheet = dynamic(
   () => import('./community-sheet').then((module) => module.CommunitySheet),
@@ -58,7 +59,7 @@ export function ProfileServicesSection() {
         {telegramRequiredNotice ? (
           <p className="mb-4 text-xs leading-5 text-muted-foreground">{telegramRequiredNotice}</p>
         ) : null}
-        <h2 className="mb-2.5 px-1 text-[11px] font-medium tracking-wider text-muted-foreground dark:text-[#a79da6]">
+        <h2 className="mb-2.5 px-1 text-xs font-medium tracking-wider text-muted-foreground">
           服务与帮助
         </h2>
         <div className="overflow-hidden rounded-[20px] bg-surface-2">
@@ -70,7 +71,7 @@ export function ProfileServicesSection() {
             <SupportMascot />
             <span className="min-w-0 flex-1">
               <span className="block text-[13px] font-medium">人工支持</span>
-              <span className="mt-1 block text-[11px] leading-5 text-muted-foreground dark:text-[#a89fa7]">
+              <span className="mt-1 block text-xs leading-5 text-muted-foreground">
                 {supportUnread.data?.has_unread
                   ? '有新回复，点这里查看'
                   : '承接建议、优化方向与 Bug 解决；日常玩法疑惑请联系「AI玩法助手」'}
@@ -96,7 +97,7 @@ export function ProfileServicesSection() {
                     subtitle="和朋友一起探索秘境"
                     trailing={
                       !inviteEntry.data.center_entered ? (
-                        <span className="text-[11px] font-medium text-primary">送畅聊</span>
+                        <span className="text-xs font-medium text-primary">送畅聊</span>
                       ) : undefined
                     }
                   />
@@ -104,6 +105,7 @@ export function ProfileServicesSection() {
                 {showCommunity && communityEntry.data ? (
                   <ProfileRow
                     onClick={() => {
+                      trackInstantInteraction('profile_open_community', '/profile');
                       setCommunitySheetMounted(true);
                       setCommunityOpen(true);
                     }}
@@ -113,7 +115,7 @@ export function ProfileServicesSection() {
                     trailing={
                       communityEntry.data.claim_status === 'unclaimed' ||
                       communityEntry.data.claim_status === 'existing_member' ? (
-                        <span className="text-[11px] font-medium tabular-nums text-primary">
+                        <span className="text-xs font-medium tabular-nums text-primary">
                           {/* 前后端部署间隙旧后端还没有 reward_days */}
                           {communityEntry.data.reward_days ?? 3} 天畅聊
                         </span>
@@ -216,7 +218,7 @@ function ProfileRow({
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[13px] font-medium text-foreground">{title}</span>
-        <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{subtitle}</span>
+        <span className="mt-0.5 block truncate text-xs text-muted-foreground">{subtitle}</span>
       </span>
       <span className="flex shrink-0 items-center gap-2">
         {trailing}

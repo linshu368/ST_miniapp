@@ -6,6 +6,7 @@ import { CHAT_FOLDER_LIMIT } from '@miniapp/shared';
 
 import type { FolderFilter } from '@/lib/api/conversation-folders';
 import { cn } from '@/lib/utils';
+import { trackInstantInteraction } from '@/lib/perf/action-tracker';
 import { useDismissableMenu } from './use-dismissable-menu';
 
 const CHIP =
@@ -31,7 +32,10 @@ export function FolderTabs({
       key={id}
       type="button"
       aria-pressed={active === id}
-      onClick={() => onSelect(id)}
+      onClick={() => {
+        trackInstantInteraction('chat_folder_switch', '/chats');
+        onSelect(id);
+      }}
       className={cn(
         CHIP,
         active === id
@@ -40,7 +44,7 @@ export function FolderTabs({
       )}
     >
       <span className="max-w-[7rem] truncate">{label}</span>
-      <span className="text-[11px] font-normal opacity-70">{count}</span>
+      <span className="text-xs font-normal opacity-70">{count}</span>
     </button>
   );
 

@@ -63,7 +63,7 @@ function createFirstTokenDeadline(
 }
 
 export function createTurnControl(input: {
-  turn: { historyId: string; revision: number };
+  turn: { historyId: string; revision: number; continues?: string };
   sessionId: string;
   userId: string;
   requestedModelId: string;
@@ -140,7 +140,7 @@ export function createTurnControl(input: {
       pollTimer = setTimeout(() => void pollCancellation(), 1_000);
   };
   pollTimer = setTimeout(() => void pollCancellation(), 1_000);
-  beginActiveDelivery(turn.historyId, input.userId, sessionId, turn.revision);
+  beginActiveDelivery(turn.historyId, input.userId, sessionId, turn.revision, turn.continues);
 
   return {
     signal: controller.signal,

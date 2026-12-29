@@ -5,6 +5,7 @@ import { Fragment } from 'react';
 import { formatNovelLikeCount, type NovelSummary } from '@miniapp/shared';
 
 import { useNovelLike } from '@/lib/api/novels';
+import { trackInstantInteraction } from '@/lib/perf/action-tracker';
 import { cn } from '@/lib/utils';
 
 /** 喜欢按钮（= 收藏）：热区 48px，点它不会打开详情；列表、详情、阅读页共用 */
@@ -28,6 +29,7 @@ export function NovelLikeButton({
       aria-pressed={novel.liked}
       onClick={(event) => {
         event.stopPropagation();
+        trackInstantInteraction('novel_like');
         toggle(novel);
       }}
       className={cn(

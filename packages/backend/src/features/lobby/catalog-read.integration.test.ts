@@ -39,7 +39,8 @@ describe.skipIf(process.env.ST_LOBBY_PG_PORT !== '55439')(
       CREATE TABLE app_core.character_listings(character_id uuid PRIMARY KEY REFERENCES app_core.characters,
         enabled boolean NOT NULL DEFAULT true,sort_order integer NOT NULL,archived_at timestamp,
         last_listed_at timestamptz);
-      CREATE TABLE app_core.character_creations(character_id uuid PRIMARY KEY,owner_user_id uuid,state text,visibility text,approved_revision integer);
+      CREATE TABLE app_core.character_creations(character_id uuid PRIMARY KEY,owner_user_id uuid,state text,visibility text,approved_revision integer,
+        card_format text NOT NULL DEFAULT 'simple');
       INSERT INTO app_core.characters(id,name,description,tags)
       SELECT ('10000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'Synthetic',repeat('complete ',1000),
         ARRAY['one','two','three'] FROM generate_series(1,14) n;

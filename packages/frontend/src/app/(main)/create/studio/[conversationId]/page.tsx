@@ -8,6 +8,7 @@ import {
   referenceCapableModel,
 } from '@/components/image-plaza/studio-reference-picker';
 import { CreatorDescriptionShortcut } from '@/components/image-plaza/creator-description-shortcut';
+import { studioDefaultRatio, studioReturnCopy } from '@/lib/utils/studio-return';
 import { StudioGenerateButton } from '@/components/image-plaza/studio-generate-button';
 import { StudioVideoCard } from '@/components/image-plaza/studio-video-card';
 import { StudioPromptInput } from '@/components/image-plaza/studio-prompt-input';
@@ -110,6 +111,7 @@ function ImagePlazaStudio({ conversationId }: { conversationId: string }) {
   const router = useRouter();
   const search = useSearchParams();
   const creatorReturn = parseCreatorCoverReturn(search.get('creator_return'));
+  const returnCopy = creatorReturn ? studioReturnCopy(creatorReturn) : null;
   // 从创作页卡片进来的回创作页，其余回影像广场；封面流程的 creator_return 优先
   const [studioReturn] = useState(readStudioReturn);
   const cover = useCreateCreatorCoverMutation();
@@ -316,7 +318,7 @@ function ImagePlazaStudio({ conversationId }: { conversationId: string }) {
     setAspectRatio(
       imageSnapshot && target.aspect_ratios.includes(imageSnapshot.aspect_ratio)
         ? imageSnapshot.aspect_ratio
-        : (target.aspect_ratios[0] ?? '1:1')
+        : studioDefaultRatio(creatorReturn, target.aspect_ratios)
     );
     setResolution(
       imageSnapshot && target.resolutions.some((item) => item.id === imageSnapshot.resolution)
@@ -411,7 +413,7 @@ function ImagePlazaStudio({ conversationId }: { conversationId: string }) {
 
   const resetSettings = () => {
     if (!model) return;
-    setAspectRatio(model.aspect_ratios.includes('2:3') ? '2:3' : (model.aspect_ratios[0] ?? '1:1'));
+    setAspectRatio(studioDefaultRatio(creatorReturn, model.aspect_ratios, '2:3'));
     setResolution(
       model.resolutions.some((item) => item.id === '1K')
         ? '1K'
@@ -830,7 +832,7 @@ function ImagePlazaStudio({ conversationId }: { conversationId: string }) {
           <button
             type="button"
             onClick={returnToGallery}
-            aria-label={creatorReturn ? '返回角色编辑' : studioReturn ? '返回创作' : '返回影像广场'}
+            aria-label={returnCopy?.back ?? (studioReturn ? '返回创作' : '返回影像广场')}
             className="grid size-11 shrink-0 place-items-center rounded-full bg-card ring-1 ring-border"
           >
             <ArrowLeft className="size-5" aria-hidden />
@@ -905,9 +907,7 @@ function ImagePlazaStudio({ conversationId }: { conversationId: string }) {
               <div className="mx-auto grid size-16 place-items-center rounded-[1.5rem] bg-primary/10 text-primary">
                 <ImagePlus className="size-7" />
               </div>
-              <h2 className="mt-5 text-xl font-black">
-                {creatorReturn ? '为角色创作封面' : '描述你想要的画面'}
-              </h2>
+              <h2 className="mt-5 text-xl font-black">{returnCopy?.title ?? '描述你想要的画面'}</h2>
             </div>
           ) : (
             data.messages.map((message, messageIndex) => (

@@ -1,6 +1,7 @@
 'use client';
 
 import { usePageReady } from '@/lib/perf/page-ready';
+import { startPendingAction } from '@/lib/perf/action-tracker';
 import { useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { ChevronLeft, Loader2, RefreshCw } from 'lucide-react';
@@ -163,7 +164,10 @@ function DetailFooter({
     >
       <Button
         className="h-11 w-full rounded-xl bg-primary font-bold text-primary-foreground"
-        onClick={onGo}
+        onClick={() => {
+          startPendingAction('message_action_jump', { route: '/profile/messages/:id' });
+          onGo();
+        }}
       >
         {wishPath ? '去看看回应的角色' : renewal ? `${renewal.label}续费` : '立即续费'}
       </Button>

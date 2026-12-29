@@ -8,6 +8,7 @@ import type { ConversationContinuationShare } from './continuations';
 import { splitEditableReply } from '../rich-reply-protocol';
 import type { FreeZoneLimitSwitch } from './free-zone';
 import type { CreatorTestTurnOptions } from './creator-test-chat';
+import type { CardFormat } from './creator-characters';
 
 // 用户级生成偏好（GET/PATCH /api/v1/generation-config）拆在 generation-config.ts，从这里一并导出。
 export * from './generation-config';
@@ -85,6 +86,8 @@ export interface ChatSession {
   folder_id?: string | null;
   /** 角色卡试聊（作者调试）会话；缺省 = 普通会话。见 creator-test-chat.ts */
   creator_test?: boolean;
+  /** 卡的类型；只在新建和打开会话时返回，缺省 = simple。advanced 用高级卡对话页 */
+  card_format?: CardFormat;
   created_at: string;
   updated_at: string;
 }
@@ -263,6 +266,10 @@ export interface SendMessageRequest {
   /** Correlation only; not an idempotency key or a billing identifier. */
   request_id?: string;
   content: string;
+  /** 高级卡：点了第几条开场白。带了就由服务端取原文当玩家的话，忽略 content、不受输入长度限制 */
+  opening_index?: number;
+  /** 高级卡「继续剧情」：玩家没说话，让对方接着往下写；忽略 content */
+  continue_story?: boolean;
   /** New UI defaults to true; omission keeps older clients on the content-only path. */
   thinking_enabled?: boolean;
   /** 只用于试聊会话：试聊里选的畅聊模型和改过的「自定义」 */
@@ -271,6 +278,8 @@ export interface SendMessageRequest {
 
 /** 重生成只作用于最后一轮，轮次由后端判定，无需入参 */
 export interface RegenerateRequest {
+  /** 高级卡「续写」：保留现有回复，把新写的接在后面，存成新版本 */
+  continue_reply?: boolean;
   first_token_measurement?: 'client_committed_v4';
   request_id?: string;
   thinking_enabled?: boolean;
@@ -313,6 +322,8 @@ export interface ConversationStreamStartEvent {
   postprocess_version?: number | null;
   /** 选中的畅聊模型今天用满、本轮自动换了模型；回复下轻提示一句 */
   free_zone_switch?: FreeZoneLimitSwitch;
+  /** 高级卡续写：这条回复原来的文字，后面的 delta 都接在它后面；reset 也退回到它 */
+  continued_reply?: string;
 }
 
 /** 增量：text 是本次新增的片段，不是累积全文 */
@@ -383,7 +394,10 @@ export const ChangeChatMessageRequestSchema = z
         action: z.literal('edit'),
         role: z.enum(['user', 'assistant']),
         expected_version: z.number().int().nonnegative(),
-        /** Assistant edits contain prose only; the server preserves its auxiliary panels. */
+        /**
+         * 简洁模式改角色回复只交正文，尾部面板由服务端接回，正文里不能带面板；
+         * 高级卡交整条原文。卡片类型只有服务端知道，所以这条由服务端判断。
+         */
         content: z.string().min(1).max(65_536),
       })
       .strict(),
@@ -401,12 +415,6 @@ export const ChangeChatMessageRequestSchema = z
       (!value.content.trim() || (value.role === 'user' && value.content.length > 8000))
     )
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: '消息为空或超过长度限制' });
-    if (
-      value.action === 'edit' &&
-      value.role === 'assistant' &&
-      splitEditableReply(value.content).protectedTail
-    )
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: '角色回复只能编辑正文' });
   });
 export type ChangeChatMessageRequest = z.infer<typeof ChangeChatMessageRequestSchema>;
 export interface ChangeChatMessageData {

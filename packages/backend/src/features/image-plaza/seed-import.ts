@@ -243,7 +243,7 @@ export async function importSeedRow(
   const aspectRatio = nearestAspectRatio(stored.width, stored.height, model.aspect_ratios);
   const resolution = model.resolutions[0]?.id;
   if (!resolution) {
-    await deletePlazaImage(stored.storagePath).catch(() => undefined);
+    await deletePlazaImage(stored.storagePath, stored.thumbStoragePath).catch(() => undefined);
     throw new Error('image_plaza_seed_model_resolution_missing');
   }
   const snapshot = {
@@ -279,13 +279,21 @@ export async function importSeedRow(
         `image_plaza_seed_database_insert_failed:${error?.message ?? 'invalid result'}`
       );
     }
+    if (stored.thumbStoragePath) {
+      await getDomainDb('media_plaza')
+        .from('image_plaza_artifacts')
+        .update({ thumb_storage_path: stored.thumbStoragePath })
+        .eq('source_platform', 'civitai')
+        .eq('source_image_id', row.sourceImageId)
+        .then(undefined, () => undefined);
+    }
     return {
       status: data.already_imported === true ? 'already_imported' : 'imported',
       sourceImageId: row.sourceImageId,
     };
   } catch (error) {
     if (!(await isStoragePathReferenced(stored.storagePath))) {
-      await deletePlazaImage(stored.storagePath).catch(() => undefined);
+      await deletePlazaImage(stored.storagePath, stored.thumbStoragePath).catch(() => undefined);
     }
     throw error;
   }

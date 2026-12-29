@@ -107,6 +107,10 @@ export const config = {
   supabase: {
     url: process.env.SUPABASE_URL || '',
     serviceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY || '',
+    /** 公开桶 character-assets 大厅封面是否下发静态 WebP 缩略图 URL（灰度/回滚开关）。 */
+    characterAssetsStaticThumbsEnabled:
+      process.env.CHARACTER_ASSETS_STATIC_THUMBS_ENABLED !== '0' &&
+      process.env.CHARACTER_ASSETS_STATIC_THUMBS_ENABLED !== 'false',
   },
 
   /** 平台默认头像。生产须指向生产 Supabase，未配置时回退到测试环境地址。 */

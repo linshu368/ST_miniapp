@@ -14,6 +14,8 @@ export const UserOnboardingSchema = z
     expires_at: z.string().datetime().nullable(),
     first_chat_mode: FirstChatModeSchema.optional(),
     max_starter_turns: z.number().int().min(1).max(20).optional(),
+    /** 2026-12-29-direct-room 实验组：首次打开直接进入这张角色卡的对话页 */
+    direct_room: z.object({ character_id: z.string().uuid() }).strict().optional(),
   })
   .strict();
 export type UserOnboardingData = z.infer<typeof UserOnboardingSchema>;

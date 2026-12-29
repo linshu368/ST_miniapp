@@ -1,0 +1,49 @@
+[
+  {
+    "name": "整条以 style 开头",
+    "reply": "<style>.x{color:red}</style><div>块</div><script>1</script>",
+    "kinds": ["page"]
+  },
+  {
+    "name": "正文后面跟 style 和片段",
+    "reply": "正文开头。\n\n<style>.x{color:red}</style><div>块</div>",
+    "kinds": ["text", "html", "html"]
+  },
+  {
+    "name": "整条是完整网页",
+    "reply": "<!DOCTYPE html><html><body><p>块</p></body></html>",
+    "kinds": ["page"]
+  },
+  {
+    "name": "正文夹着放在代码块里的网页",
+    "reply": "正文开头。\n\n```html\n<!DOCTYPE html><html><body>块</body></html>\n```\n\n正文结尾。",
+    "kinds": ["text"]
+  },
+  {
+    "name": "正文加代码块片段",
+    "reply": "正文开头。\n\n```html\n<div>块</div>\n```",
+    "kinds": ["text"]
+  },
+  {
+    "name": "正文后面是完整网页，网页后面的字也算进网页",
+    "reply": "正文开头。\n\n<!DOCTYPE html><html><body>块</body></html>\n\n正文结尾。",
+    "kinds": ["text", "page"]
+  },
+  { "name": "只有片段", "reply": "<div>块</div>", "kinds": ["html"] },
+  {
+    "name": "整条是一个代码块，里面是网页",
+    "reply": "```\n<!DOCTYPE html><html><body>块</body></html>\n```",
+    "kinds": ["page"]
+  },
+  {
+    "name": "两块中间夹正文",
+    "reply": "<div class=\"qa\">一</div>\n\n中间**粗**一段。\n\n<div class=\"qb\">二</div>\n\n后面**粗**一段。",
+    "kinds": ["html", "text", "html", "text"]
+  },
+  {
+    "name": "行内标签不单独成段",
+    "reply": "正文第一段，<span style=\"color:red\">红字</span>在中间。\n\n第二段，<b>粗</b>。",
+    "kinds": ["text"]
+  },
+  { "name": "中文标记按文字显示", "reply": "<自定义>内容</自定义>", "kinds": ["text"] }
+]

@@ -104,7 +104,7 @@ export function ConversationGroupRow({
                 ) : null}
                 <span className="truncate text-sm font-semibold">{characterName}</span>
               </span>
-              <span className="mt-0.5 flex items-center gap-2 text-[10px] text-muted-foreground">
+              <span className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
                 <span className="truncate">{latest}</span>
                 <time className="shrink-0">
                   {formatActivityTime(lead.last_message_at ?? lead.created_at)}

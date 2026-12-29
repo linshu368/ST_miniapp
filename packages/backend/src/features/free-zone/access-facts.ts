@@ -14,7 +14,6 @@ import {
 import { readCommunityFreeChat } from '../community/facts.js';
 import type { CommunityFreeChatFact, FreeZoneAccessFacts, ManualFreeChatFact } from './access.js';
 import { readManualFreeChat } from './manual-grants.js';
-import { resolveTrialHoursOverride } from './trial-hours-experiment.js';
 
 const log = createLogger('free-zone');
 // 仓库构造时就建数据库客户端，延迟到第一次用，避免 import 本模块就连库。
@@ -34,10 +33,6 @@ export function createAccessFactsLoader(input: {
     readLatestGrant?: (userId: string) => Promise<LatestVipGrant | null>;
     readCommunityFreeChat?: (userId: string) => Promise<CommunityFreeChatFact | null>;
     readManualFreeChat?: (userId: string) => Promise<ManualFreeChatFact[]>;
-    resolveTrialHours?: (
-      userId: string,
-      createdAt: string | null | undefined
-    ) => Promise<number | null>;
   };
 }): AccessFactsLoader {
   const findCreatedAt = input.deps?.findCreatedAt ?? findUserCreatedAt;
@@ -45,12 +40,6 @@ export function createAccessFactsLoader(input: {
     input.deps?.readLatestGrant ?? ((userId: string) => vip().readLatestGrant(userId));
   const readCommunity = input.deps?.readCommunityFreeChat ?? readCommunityFreeChat;
   const readManual = input.deps?.readManualFreeChat ?? readManualFreeChat;
-  const resolveTrialHours =
-    input.deps?.resolveTrialHours ??
-    ((userId: string, createdAt: string | null | undefined) =>
-      resolveTrialHoursOverride(userId, createdAt, {
-        nowMs: (input.now ?? (() => new Date()))().getTime(),
-      }));
   let pending: Promise<FreeZoneAccessFacts | null> | null = null;
 
   const load = async (): Promise<FreeZoneAccessFacts | null> => {
@@ -60,18 +49,12 @@ export function createAccessFactsLoader(input: {
     // 开通礼只对有效会员有意义，非会员不必读开通记录。
     const vipActive = Number.isFinite(vipUntil) && vipUntil > now;
     try {
-      const [createdAt, lastVipGrant, communityFreeChat, manualFreeChat, preTrialHours] =
-        await Promise.all([
-          input.createdAt !== undefined ? input.createdAt : findCreatedAt(input.userId),
-          vipActive ? readLatestGrant(input.userId) : null,
-          readCommunity(input.userId),
-          readManual(input.userId),
-          input.createdAt !== undefined ? resolveTrialHours(input.userId, input.createdAt) : null,
-        ]);
-      const trialHoursOverride =
-        input.createdAt !== undefined
-          ? preTrialHours
-          : await resolveTrialHours(input.userId, createdAt);
+      const [createdAt, lastVipGrant, communityFreeChat, manualFreeChat] = await Promise.all([
+        input.createdAt !== undefined ? input.createdAt : findCreatedAt(input.userId),
+        vipActive ? readLatestGrant(input.userId) : null,
+        readCommunity(input.userId),
+        readManual(input.userId),
+      ]);
       return {
         createdAt,
         vipValidUntil: input.vipValidUntil,
@@ -79,7 +62,6 @@ export function createAccessFactsLoader(input: {
         lastVipGrantRenewal: lastVipGrant?.renewal ?? null,
         communityFreeChat,
         manualFreeChat,
-        trialHoursOverride,
       };
     } catch (err) {
       log.sys.warn(

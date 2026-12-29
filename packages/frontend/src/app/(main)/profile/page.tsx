@@ -110,8 +110,8 @@ export default function ProfilePage() {
       feedbackAfterPaint(action);
     } catch {
       // Mutation state already carries the error; keep the click handler quiet.
-      // 但看门狗必须在这清掉，否则 2.5 秒后还会补发一条过期的 action_stall。
-      action.feedback();
+      // 明确失败走 fail() 记入 error 终态并停止 2.5s 看门狗，避免混入成功反馈耗时。
+      action.fail();
     }
   };
 
@@ -162,7 +162,7 @@ export default function ProfilePage() {
         >
           <div className="flex items-center gap-3">
             <span
-              className={`grid size-9 shrink-0 place-items-center rounded-xl ${hasClaimed ? 'bg-secondary dark:bg-white/[0.03] text-muted-foreground dark:text-[#a79da6]' : 'bg-mauve/10 dark:bg-[#d7b4bf]/10 text-mauve dark:text-[#dcc0ca]'}`}
+              className={`grid size-9 shrink-0 place-items-center rounded-xl ${hasClaimed ? 'bg-secondary dark:bg-white/[0.03] text-muted-foreground' : 'bg-mauve/10 dark:bg-[#d7b4bf]/10 text-mauve dark:text-[#dcc0ca]'}`}
             >
               {hasClaimed ? (
                 <Check className="size-5" aria-hidden />
@@ -175,7 +175,7 @@ export default function ProfilePage() {
                 <h2 className="text-[13px] font-medium text-foreground dark:text-[#eee7e5]">
                   每日签到
                 </h2>
-                <span className="text-[10px] text-muted-foreground dark:text-[#8d838d]">
+                <span className="text-xs text-muted-foreground dark:text-[#9f929a]">
                   每天 00:00 更新
                 </span>
               </div>
@@ -196,7 +196,7 @@ export default function ProfilePage() {
                 checkinReadFailed ? void checkinQ.refetch() : void claimDailyCheckin()
               }
               aria-label={checkinReadFailed ? '重试加载签到' : '每日签到'}
-              className={`min-h-11 shrink-0 rounded-full px-4 text-xs font-medium shadow-none ${hasClaimed ? 'bg-secondary dark:bg-white/[0.04] text-muted-foreground dark:text-[#a79da6] disabled:opacity-100' : 'bg-mauve/15 dark:bg-[#d7b4bf]/15 text-mauve dark:text-[#ecd2dc] hover:bg-mauve/25 dark:hover:bg-[#d7b4bf]/25'}`}
+              className={`min-h-11 shrink-0 rounded-full px-4 text-xs font-medium shadow-none ${hasClaimed ? 'bg-secondary dark:bg-white/[0.04] text-muted-foreground disabled:opacity-100' : 'bg-mauve/15 dark:bg-[#d7b4bf]/15 text-mauve dark:text-[#ecd2dc] hover:bg-mauve/25 dark:hover:bg-[#d7b4bf]/25'}`}
             >
               {claimCheckin.isPending ? (
                 <Loader2 className="size-3.5 animate-spin" aria-hidden />
@@ -246,7 +246,7 @@ export default function ProfilePage() {
           <ProfileVipPlaceholder />
         )}
         {vipStatus.isError ? (
-          <p className="px-4 pt-2 text-[11px] text-muted-foreground">会员状态没查到，稍后再看看</p>
+          <p className="px-4 pt-2 text-xs text-muted-foreground">会员状态没查到，稍后再看看</p>
         ) : null}
         {vipError ? (
           <p role="alert" className="px-4 pt-2 text-xs text-destructive">
@@ -324,7 +324,7 @@ function ProfileVipPlaceholder() {
 function ProfileServicesFallback() {
   return (
     <section aria-label="服务与帮助" className="relative mt-6">
-      <h2 className="mb-2.5 px-1 text-[11px] font-medium tracking-wider text-muted-foreground dark:text-[#a79da6]">
+      <h2 className="mb-2.5 px-1 text-xs font-medium tracking-wider text-muted-foreground">
         服务与帮助
       </h2>
       <Link
@@ -334,7 +334,7 @@ function ProfileServicesFallback() {
         <span className="size-11 shrink-0 animate-pulse rounded-2xl bg-secondary dark:bg-white/[0.04] motion-reduce:animate-none" />
         <span className="min-w-0 flex-1">
           <span className="block text-[13px] font-medium">人工支持</span>
-          <span className="mt-1 block text-[11px] leading-5 text-muted-foreground dark:text-[#a89fa7]">
+          <span className="mt-1 block text-xs leading-5 text-muted-foreground">
             承接建议、优化方向与 Bug 解决；日常玩法疑惑请联系「AI玩法助手」
           </span>
         </span>

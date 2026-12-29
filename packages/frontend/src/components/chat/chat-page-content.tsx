@@ -5,6 +5,7 @@ import { useCallback, useRef } from 'react';
 import { AlertCircle, X } from 'lucide-react';
 import { FIRST_TOKEN_RETRY_MESSAGE, type ChatMessage } from '@miniapp/shared';
 import type { ChatPageModel } from '@/hooks/use-chat-page';
+import { useExitCardRelay } from '@/hooks/use-exit-card-relay';
 import { useTrackImageIntro } from '@/hooks/use-chat-image-intro';
 import { useMemoryDraft } from '@/hooks/use-memory-draft';
 import {
@@ -28,6 +29,7 @@ import {
 import { ChatSplash } from './chat-splash';
 import { ChatSecondaryReadyProvider } from './chat-entry-readiness';
 import { ChatPureModeHint, useChatPureMode } from './chat-pure-mode';
+import { InChatCheckoutHost } from '@/components/payment/in-chat-checkout-host';
 import { useSyncChatPlayerAssistantContext } from '@/components/player-assistant/use-player-assistant-chat-context';
 
 const CharacterDetailSheet = dynamic(
@@ -45,6 +47,10 @@ const ChatImageViewer = dynamic(
 );
 const ChatSessionDrawer = dynamic(
   () => import('./chat-session-drawer').then((m) => m.ChatSessionDrawer),
+  { ssr: false }
+);
+const ExitCardRelaySheet = dynamic(
+  () => import('@/components/growth/exit-card-relay-sheet').then((m) => m.ExitCardRelaySheet),
   { ssr: false }
 );
 type Props = { model: ChatPageModel };
@@ -86,10 +92,11 @@ export function ChatPageContent({ model }: Props) {
   );
 }
 
-function backLabel(href: string) {
+export function backLabel(href: string) {
   if (href === '/chats') return '返回对话';
   if (href === '/creation?tab=created') return '返回我的创作';
   if (href === '/creation?tab=favorites') return '返回收藏';
+  if (href.startsWith('/creation/advanced/')) return '返回编辑';
   return href.startsWith('/creators/') ? '返回作者空间' : '返回发现';
 }
 
@@ -234,7 +241,7 @@ function softNotice(message: string): boolean {
   ].includes(message);
 }
 
-function ChatPageNotice({ model: m }: Props) {
+export function ChatPageNotice({ model: m }: Props) {
   const { turn: t } = m;
   if (!t.streamError) return null;
   return (
@@ -252,7 +259,7 @@ function ChatPageNotice({ model: m }: Props) {
       {t.streamError === FIRST_TOKEN_RETRY_MESSAGE && t.canRegenerate ? (
         <button
           type="button"
-          onClick={() => void m.guard.runTurn({ mode: 'regenerate' })}
+          onClick={() => void m.guard.retry()}
           disabled={t.generating || t.serverBusy || m.branch.creating}
           className="shrink-0 text-[12px] underline decoration-current/30 underline-offset-4 hover:text-foreground disabled:opacity-50"
         >
@@ -301,7 +308,51 @@ function ChatPageComposer({ model: m }: Props) {
   );
 }
 
+function ExitCardRelayHost({ model: m }: Props) {
+  const relay = useExitCardRelay({
+    characterId: m.entry.characterId,
+    messages: m.turn.messages,
+    guestChat: m.guestChat,
+  });
+  if (!relay.open) return null;
+  return (
+    <ExitCardRelaySheet
+      open={relay.open}
+      cards={relay.cards}
+      onOpenChange={relay.onOpenChange}
+      onSelectCard={relay.onSelectCard}
+      onLeaveToLobby={relay.onLeaveToLobby}
+    />
+  );
+}
+
 function ChatPagePanels({ model: m }: Props) {
+  const e = m.entry;
+  return (
+    <>
+      <ChatPageDrawers model={m} />
+      {m.image.viewing ? <ChatImageViewer image={m.image} messageId={m.image.viewing} /> : null}
+      {e.enrichReady ? (
+        <ChatStatusPanel
+          sessionId={e.activeSessionId}
+          characterName={m.character?.name ?? ''}
+          generating={m.turn.generating}
+          returnTo={e.session.returnTo}
+        />
+      ) : null}
+      <ExitCardRelayHost model={m} />
+      {!m.guestChat ? (
+        <InChatCheckoutHost
+          characterName={m.character?.name}
+          characterAvatarUrl={m.character?.avatar_url ?? null}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** 角色资料和对话记录，高级卡的对话页也用这两个。 */
+export function ChatPageDrawers({ model: m }: Props) {
   const e = m.entry;
   const session = e.session;
   return (
@@ -334,15 +385,6 @@ function ChatPagePanels({ model: m }: Props) {
             session.openNewConversation();
           }}
           creating={session.createConversation.isPending}
-        />
-      ) : null}
-      {m.image.viewing ? <ChatImageViewer image={m.image} messageId={m.image.viewing} /> : null}
-      {e.enrichReady ? (
-        <ChatStatusPanel
-          sessionId={e.activeSessionId}
-          characterName={m.character?.name ?? ''}
-          generating={m.turn.generating}
-          returnTo={e.session.returnTo}
         />
       ) : null}
     </>

@@ -96,7 +96,7 @@ export function buildUpstreamBody(
     request.sessionId
       ? { prompt_cache_key: `session:${request.sessionId}` }
       : {}),
-    // v1 恒为空对象（引擎不消费预设、不传采样参数），留着是为了后续接入预设采样参数时不改这里
+    // 简洁卡恒为空对象；高级卡是玩家或作者调过的模型参数，没调过的不传
     ...request.sampling,
   };
 }

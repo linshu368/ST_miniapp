@@ -1,6 +1,7 @@
 'use client';
 
 import { usePageReady } from '@/lib/perf/page-ready';
+import { trackInstantInteraction } from '@/lib/perf/action-tracker';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -169,7 +170,7 @@ function InviteTabPanel({ center }: { center: ReturnType<typeof useInviteCenterQ
   }, [templates, renderTemplate, whisper]);
 
   const handleCopy = useCallback(() => {
-    // 硬约束（阶段二计划 §10）：writeText 必须在点击同步栈内调用，前面不得插任何 await。
+    trackInstantInteraction('invite_copy_link', '/profile/invite');
     navigator.clipboard
       .writeText(draft)
       .then(() => {
