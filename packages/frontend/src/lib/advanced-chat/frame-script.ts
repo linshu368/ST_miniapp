@@ -137,9 +137,11 @@ const BRIDGE = `(function () {
     if (String(command).toLowerCase() !== 'copy')
       return execCommand ? execCommand.apply(this, arguments) : false;
     var field = document.activeElement;
-    if (field && typeof field.value === 'string' && typeof field.selectionStart === 'number')
-      return copied(field.value.slice(field.selectionStart, field.selectionEnd));
-    return copied(window.getSelection());
+    var text = field && typeof field.value === 'string' && typeof field.selectionStart === 'number'
+      ? field.value.slice(field.selectionStart, field.selectionEnd)
+      : String(window.getSelection() || '');
+    // 没选中文字时交回浏览器：靠 copy 事件自己写内容的卡能拿到成功，不弹开局条（春水实测如此）
+    return copied(text) || (execCommand ? execCommand.apply(this, arguments) : false);
   };
   var zoom = window.__ADVANCED_ZOOM__;
   if (!zoom) return;

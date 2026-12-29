@@ -52,6 +52,7 @@ export interface AdvancedAssembled {
  *   系统段：破甲词 → 人设与规则 → 输出格式 → 更早剧情的摘要 → 系统位世界书
  *   历史：最近几轮原话，不带当时的前后置词
  *   本轮：前置词 → 前置位世界书 → 玩家输入 → 后置词 → 后置位世界书，合成一整条
+ *   继续剧情：玩家输入换成一段让对方接着写的话；这一轮成了历史后只剩回复，没有玩家消息
  * 续写：在后面再接上已写的回复和一条不带前后置词的续写要求。
  */
 export function assembleAdvancedPrompt(input: AdvancedAssembleInput): AdvancedAssembled {
@@ -110,15 +111,13 @@ export function assembleAdvancedPrompt(input: AdvancedAssembleInput): AdvancedAs
     before,
     expand(input.chat?.pre_prompt ?? ''),
     ...at(ADVANCED_INSERT_POSITION.before),
-    rules(userInput, 'user'),
+    // 继续剧情：玩家那句的位置放一段让对方接着写的话，有没有前后置词都放（春水实测如此）
+    rules(userInput, 'user') || CONTINUE_STORY,
     expand(prompt.post_prompt),
     expand(input.chat?.post_prompt ?? ''),
     ...at(ADVANCED_INSERT_POSITION.after),
   ]);
-  const current: AdvancedPromptMessage[] = [
-    // 继续剧情又没有前后置词时，这一条会是空的，模型不收空消息
-    { role: 'user', content: userMessage || CONTINUE_STORY },
-  ];
+  const current: AdvancedPromptMessage[] = [{ role: 'user', content: userMessage }];
   if (input.continues)
     current.push(
       { role: 'assistant', content: rules(persist(input.continues, 'ai'), 'ai') },
@@ -146,7 +145,8 @@ export function assembleAdvancedPrompt(input: AdvancedAssembleInput): AdvancedAs
   };
 }
 
-const CONTINUE_STORY = '（请继续）';
+const CONTINUE_STORY =
+  '（玩家这一轮没有输入。请接着当前剧情往下写一轮，和收到一条新消息时一样按设定回复；不要重复已经写过的内容，也不要提到这条说明。）';
 const CONTINUE_REPLY =
   '请从你上一条回复停下的地方直接接着写。只写新增的内容，不要重复已经写过的文字，也不要解释。';
 

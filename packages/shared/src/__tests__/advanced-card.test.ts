@@ -112,11 +112,13 @@ describe('高级卡提示词拼装', () => {
     expect(assemble({ world_book, system_prompt: '翡翠' }, { turns }).worldBookHits).toBe(2);
   });
 
-  it('继续剧情只发前后置词；什么都没有时也不发空消息', () => {
+  it('继续剧情：前后置词之间放一段让对方接着写的话，历史里只留回复', () => {
     const story = (prompt: Parameters<typeof assemble>[0]) =>
-      assemble(prompt, { userInput: '' }).messages.at(-1)!;
-    expect(story({ pre_prompt: '前', post_prompt: '后' }).content).toBe('前\n后');
-    expect(story({}).content.trim()).not.toBe('');
+      assemble(prompt, { userInput: '' }).messages.at(-1)!.content;
+    expect(story({})).toContain('接着当前剧情');
+    expect(story({ pre_prompt: '前', post_prompt: '后' })).toBe(`前\n${story({})}\n后`);
+    const { messages } = assemble({}, { turns: [{ user: '', assistant: '她推开门' }] });
+    expect(messages.map(({ role }) => role)).toEqual(['assistant', 'user']);
   });
 
   it('续写：原来那一轮照旧，后面接已写的回复和一条不带前后置词的要求', () => {
