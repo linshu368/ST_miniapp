@@ -1,0 +1,80 @@
+{
+  "id": "direct-room-20261229",
+  "name": "direct-room-20261229",
+  "title": "2026-12-29-direct-room：阶段 2 新用户首次打开跳过广场直进高转化卡实验",
+  "description": "归档 2026-12-07-head-cards 22 天结果并提取 Top-3 高转化在架卡，上线阶段 2 正式实验 2026-12-29-direct-room：Telegram MiniApp 0 轮新用户首次打开单次直进落地卡对话页（保留返回发现、破冰词与前 5 轮强模型）。",
+  "status": "in_progress",
+  "dev_type": "feature",
+  "scope": "growth",
+  "package": "fullstack",
+  "priority": "P2",
+  "creator": "antigravity",
+  "assignee": "antigravity",
+  "createdAt": "2026-12-29",
+  "completedAt": null,
+  "branch": "codex/direct-room-20261229",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/src/api/growth-experiments.ts",
+    "packages/shared/src/api/settings.ts",
+    "packages/backend/src/features/growth/direct-room-experiment.ts",
+    "packages/backend/src/features/growth/direct-room-experiment.test.ts",
+    "packages/backend/src/routes/user-onboarding.ts",
+    "packages/frontend/src/stores/onboarding-store.ts",
+    "packages/frontend/src/stores/onboarding-store.test.ts",
+    "packages/frontend/src/lib/api/onboarding.ts",
+    "packages/frontend/src/hooks/use-onboarding.ts",
+    "packages/frontend/src/components/onboarding/direct-room-redirect.tsx",
+    "packages/frontend/src/app/(main)/characters/page.tsx"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "shared.business.engagement-support-contracts",
+        "backend.business.engagement-support",
+        "frontend.business.conversation-ui"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "老用户与二次打开均直接命中 localStorage 引导缓存（0 网络请求）；仅全新设备首次打开并行复用既有 GET /api/users/onboarding（1 次 1.5s 超时保护的分桶 RPC），不阻塞首屏渲染。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "复用既有 platform/experiments.ts（growth.experiment.* 结构化日志与 analytics.experiment_assignments 落库）以及 routes/user-onboarding.ts HTTP 终态日志，不新增独立日志通道或敏感字段。"
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "single_surface",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "disabled",
+        "android": "disabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": ["discover"],
+      "affected_routes": ["/characters", "/chat/:characterId"],
+      "affected_features": ["onboarding.direct_room"],
+      "identity_constraints": "后端通过 !isProductSessionUser(request.user) 严格限定仅 Telegram MiniApp 原生 initData 身份且 0 轮新用户可入组；Web/Android 游客与邮箱/Web 会话一律不入组、不返回 direct_room。",
+      "notes": "用户已明确新用户阶段实验先从 Telegram MiniApp 入手（Web 存在游客与注册分离），本实验仅对 Telegram 原生新用户开启。"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "属于 50/50 增长 A/B 临时实验（首次打开自动进房一次，界面功能与操作规则完全不变），不涉及固定产品功能或玩家手册说明变更。"
+    }
+  }
+}

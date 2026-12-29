@@ -8,7 +8,11 @@ import {
 } from '@miniapp/shared';
 import { apiClient } from './client';
 
-export function useOnboardingQuery(scope: string, enabled: boolean) {
+export function useOnboardingQuery(
+  scope: string,
+  enabled: boolean,
+  options?: { immediate?: boolean }
+) {
   return useQuery({
     queryKey: ['onboarding', scope],
     enabled,
@@ -18,7 +22,7 @@ export function useOnboardingQuery(scope: string, enabled: boolean) {
           signal,
           timeoutMs: 5000,
           transportRetry: false,
-          queuePriority: 'background',
+          ...(options?.immediate ? {} : { queuePriority: 'background' as const }),
         })
       ),
     staleTime: Infinity,
