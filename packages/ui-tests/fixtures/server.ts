@@ -1459,7 +1459,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
       }
       if (path === '/api/characters/social' && method === 'GET') {
         const ids = (url.searchParams.get('ids') ?? '').split(',').filter(Boolean);
-        const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+        const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
         if (!ids.length || ids.length > 40 || ids.some((id) => !uuid.test(id))) {
           fail(res, 400, 'BAD_REQUEST', '角色查询参数无效');
           return;
