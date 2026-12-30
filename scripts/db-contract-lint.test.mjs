@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { parse } from 'yaml';
 import { lintSql, loadRegistry } from './db-contract-lint.mjs';
 import { lookup, renderDigest } from './db-registry.mjs';
 
@@ -141,7 +143,9 @@ test('repository registry parses and every move target is registered', () => {
 
 test('精简版覆盖每张在用的表，和 registry 保持一致', async () => {
   const digest = await renderDigest();
-  for (const [name, entry] of Object.entries(loadRegistry().tables)) {
+  // loadRegistry 会补上改名前的旧表名，这里要对照登记原文。
+  const source = readFileSync(new URL('../docs/db/registry.yaml', import.meta.url), 'utf8');
+  for (const [name, entry] of Object.entries(parse(source).tables)) {
     const [schema, table] = name.split('.');
     const section = digest.split(`\n## ${schema}\n`)[1]?.split('\n## ')[0] ?? '';
     if (entry.status === 'drop') assert.ok(digest.includes(`- \`${name}\``), name);
