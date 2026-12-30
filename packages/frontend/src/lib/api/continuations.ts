@@ -1,20 +1,21 @@
 'use client';
 
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type {
-  AdoptContinuationSettingData,
-  ContinuationBadgeTapData,
-  ContinuationPlaySettingKey,
-  ContinuationSharePreviewData,
-  GetConversationData,
-  ListCharacterContinuationsData,
-  ListMyContinuationsData,
-  PublicCreatorContinuationsData,
-  PublishContinuationData,
-  PublishContinuationRequest,
-  SearchContinuationsData,
-  UpdateContinuationData,
-  UpdateContinuationRequest,
+import {
+  CONTINUATION_LOBBY_LIMIT,
+  type AdoptContinuationSettingData,
+  type ContinuationBadgeTapData,
+  type ContinuationPlaySettingKey,
+  type ContinuationSharePreviewData,
+  type GetConversationData,
+  type ListCharacterContinuationsData,
+  type ListMyContinuationsData,
+  type PublicCreatorContinuationsData,
+  type PublishContinuationData,
+  type PublishContinuationRequest,
+  type SearchContinuationsData,
+  type UpdateContinuationData,
+  type UpdateContinuationRequest,
 } from '@miniapp/shared';
 import { apiClient } from './client';
 import { characterKeys } from './characters';
@@ -31,6 +32,7 @@ export const continuationKeys = {
   ofCharacter: (characterId: string, sort: 'hot' | 'new') =>
     [...continuationKeys.all, 'of-character', characterId, sort] as const,
   search: (q: string) => [...continuationKeys.all, 'search', q] as const,
+  lobby: (sort: 'hot' | 'new') => [...continuationKeys.all, 'lobby', sort] as const,
   creator: (publicCreatorId: string) =>
     [...continuationKeys.all, 'creator', publicCreatorId] as const,
   mine: () => [...continuationKeys.all, 'mine'] as const,
@@ -128,6 +130,20 @@ export function useSearchContinuationsQuery(q: string, enabled: boolean) {
       ),
     staleTime: 60_000,
     placeholderData: (previous) => previous,
+  });
+}
+
+/** 大厅分类条「续章」：和角色卡一样一次取全，列表滚动时再分批画。 */
+export function useLobbyContinuationsQuery(sort: 'hot' | 'new', enabled: boolean) {
+  return useQuery({
+    queryKey: continuationKeys.lobby(sort),
+    enabled,
+    queryFn: ({ signal }) =>
+      apiClient<SearchContinuationsData>(
+        `/api/continuations?sort=${sort}&limit=${CONTINUATION_LOBBY_LIMIT}`,
+        { signal }
+      ),
+    staleTime: 60_000,
   });
 }
 
