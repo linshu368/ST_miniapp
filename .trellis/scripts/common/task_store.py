@@ -206,51 +206,10 @@ def _default_prd_content(title: str, description: str | None = None) -> str:
 
 - [ ] TBD
 
-## Android/iOS 性能 P95 门禁
-
-- 受影响页面：TBD（不涉及时填“无”）
-- 受影响接口：TBD（不涉及时填“无”）
-- Android 页面加载 P95：基线 TBD ms / 目标 TBD ms
-- iOS 页面加载 P95：基线 TBD ms / 目标 TBD ms
-- 接口 P95：基线 TBD ms / 目标 TBD ms
-- 数据来源与观测窗口：TBD
-- 发布后验证、无可见样本/低样本及不适用说明：TBD
-
-规划完成后同步填写 `task.json.meta.mobile_performance`：有影响使用 `required`，确实不影响移动端页面加载和接口性能时使用 `not_applicable` 并填写具体理由。门禁未完成时 `task.py start` 会阻断。
-
 ## Notes
 
-- Keep `prd.md` focused on requirements, constraints, and acceptance criteria.
-- Lightweight tasks can remain PRD-only.
-- 日志接入验收：新增或修改功能必须评估现有日志的复用/补充，覆盖成功、失败、超时/中断和脱敏；不新增日志存储，告警默认关闭。
-- 规划完成后填写 `task.json.meta.logging_integration`（事件、等级、字段、链路、失败路径、告警、验证）；纯文档/静态样式可 `not_applicable` 并写具体理由。缺失或 pending 时 start/CI 阻断。完整格式见 `.trellis/spec/backend/app/logging-integration-planning.md`。
-- 多端策略归属门禁：凡涉及页面、功能入口、TabBar、认证或支付等用户可见功能，AI 规划阶段必须先向用户明确确认 **Telegram、Web、Android 三端**的归属（三端共有 `shared_all`、各端差异化 `per_surface_diff` 或单端独立 `single_surface`，包含是否涉及 Android 端及差异表现），并同步填写 `task.json.meta.surface_policy`（`surfaces` 覆盖 `telegram`/`web`/`android` 且 `confirmed_with_user: true`）。纯后端/文档/工具任务可填 `not_applicable` 并写具体理由；未完成时 `task.py start` 与 CI 阻断。完整格式见 `.trellis/spec/guides/surface-policy-planning.md`。
-- AI玩法助手说明同步门禁：开工前必须向用户确认本次任务是否需要补充或更新相关功能说明到 AI玩法助手（`packages/backend/src/features/player-assistant/manual/`），并同步填写 `task.json.meta.player_assistant_docs`（`required` 或 `not_applicable`，且 `confirmed_with_user: true`）；未完成或仍为 `pending` 时 `task.py start` 与 CI 阻断。完整格式见 `.trellis/spec/guides/player-assistant-docs-planning.md`。
-- For complex tasks, add `design.md` for technical design, `implement.md` for execution planning, and `task.md` for the executable task breakdown before `task.py start`.
-"""
-
-
-def _default_task_md_content() -> str:
-    """Return the default task breakdown skeleton created with every task."""
-    return """# Task Breakdown
-
-## Status Legend
-
-- Todo: not started
-- Doing: currently in progress
-- Done: completed and verified
-- Blocked: waiting on external input
-- Skipped: intentionally skipped with a recorded reason
-
-## Tasks
-
-| ID | Status | Task | Files / Scope | Depends On | Verification |
-| -- | ------ | ---- | ------------- | ---------- | ------------ |
-| T1 | Todo | TBD | TBD | - | TBD |
-
-## Execution Log
-
-- TBD
+- `prd.md` 只写需求、约束和验收标准；小任务只要这一份。
+- 复杂任务再加 `design.md`（为什么这样设计、放弃了什么）和 `implement.md`（步骤与验证，含本地测试和端到端场景）。
 """
 
 
@@ -393,27 +352,6 @@ def cmd_create(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
 
-    meta.setdefault(
-        "module_impact",
-        {"schema_version": 1, "mode": "pending"},
-    )
-    meta.setdefault(
-        "mobile_performance",
-        {"schema_version": 1, "mode": "pending"},
-    )
-    meta.setdefault(
-        "logging_integration",
-        {"schema_version": 1, "mode": "pending"},
-    )
-    meta.setdefault(
-        "surface_policy",
-        {"schema_version": 1, "mode": "pending"},
-    )
-    meta.setdefault(
-        "player_assistant_docs",
-        {"schema_version": 1, "mode": "pending"},
-    )
-
     task_data = {
         "id": slug,
         "name": slug,
@@ -447,13 +385,6 @@ def cmd_create(args: argparse.Namespace) -> int:
     if not prd_path.exists():
         prd_path.write_text(
             _default_prd_content(args.title, description),
-            encoding="utf-8",
-        )
-
-    task_md_path = task_dir / "task.md"
-    if not task_md_path.exists():
-        task_md_path.write_text(
-            _default_task_md_content(),
             encoding="utf-8",
         )
 
@@ -553,7 +484,7 @@ def cmd_create(args: argparse.Namespace) -> int:
     print(colored("Next steps:", Colors.BLUE), file=sys.stderr)
     print("  - Fill prd.md with requirements and acceptance criteria", file=sys.stderr)
     print("  - Lightweight task: PRD-only is valid", file=sys.stderr)
-    print("  - Complex task: add design.md, implement.md, and task.md before task.py start", file=sys.stderr)
+    print("  - Complex task: add design.md and implement.md before task.py start", file=sys.stderr)
     if seeded_jsonl:
         print(
             "  - Curate implement.jsonl / check.jsonl as spec/research manifests when sub-agents need context",
@@ -609,33 +540,8 @@ def cmd_archive(args: argparse.Namespace) -> int:
 
     dir_name = task_dir.name
     task_json_path = task_dir / FILE_TASK_JSON
-    rollback_manifest: Path | None = None
     original_task_data: dict | None = None
     child_restore_data: dict[str, dict] = {}
-
-    # 项目级阻断式归档前门禁：先校验并把经审核的模块载荷应用到工作区。
-    # 此工具不执行任何 Git 操作。失败时 task 状态和目录均保持不变。
-    try:
-        scripts_dir = Path(__file__).resolve().parents[1]
-        if str(scripts_dir) not in sys.path:
-            sys.path.insert(0, str(scripts_dir))
-        from module_knowledge import KnowledgeError, apply_for_archive, rollback
-
-        rollback_manifest = apply_for_archive(task_dir, repo_root)
-        if rollback_manifest:
-            print(
-                colored(
-                    f"Module knowledge applied to working tree; rollback: {rollback_manifest}",
-                    Colors.GREEN,
-                ),
-                file=sys.stderr,
-            )
-    except (KnowledgeError, OSError, ValueError, json.JSONDecodeError) as exc:
-        print(
-            colored(f"Error: module knowledge pre-archive check failed: {exc}", Colors.RED),
-            file=sys.stderr,
-        )
-        return 1
 
     # Update status before archiving
     today = datetime.now().strftime("%Y-%m-%d")
@@ -710,24 +616,13 @@ def cmd_archive(args: argparse.Namespace) -> int:
         run_task_hooks("after_archive", archived_json, repo_root)
         return 0
 
-    # move 失败时恢复本命令已修改的状态与模块内容；不触碰用户其他改动。
+    # move 失败时恢复本命令已修改的状态；不触碰用户其他改动。
     if original_task_data is not None:
         write_json(task_json_path, original_task_data)
     for child_name, child_data in child_restore_data.items():
         child_path = find_task_by_name(child_name, tasks_dir)
         if child_path:
             write_json(child_path / FILE_TASK_JSON, child_data)
-    if rollback_manifest:
-        try:
-            rollback(repo_root, rollback_manifest)
-        except (KnowledgeError, OSError, ValueError, json.JSONDecodeError) as exc:
-            print(
-                colored(
-                    f"Error: archive failed and module rollback also failed: {exc}; manifest={rollback_manifest}",
-                    Colors.RED,
-                ),
-                file=sys.stderr,
-            )
     return 1
 
 

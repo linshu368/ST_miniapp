@@ -1,7 +1,7 @@
 name: Trellis 自动归档
 
 # 单独的一条线（12-08 定）：只把最后一次提交超过 14 天的 Trellis 任务挪进
-# .trellis/tasks/archive/，直接提交到 dev。不开 PR、不跑日常 CI，也不写回 spec。
+# .trellis/tasks/archive/，直接提交到 dev。不开 PR、不跑日常 CI。
 #
 # 顺带把结束满 3 个月的 A/B 实验经验卡缩成一行（docs/experiments/cards.md，只删行、不改写）。
 #
@@ -42,7 +42,7 @@ jobs:
           fetch-depth: 0
 
       - name: Move stale tasks
-        run: python3 .trellis/scripts/archive_stale.py --days "$DAYS" --move-only --apply
+        run: python3 .trellis/scripts/archive_stale.py --days "$DAYS" --apply
 
       - name: Compact old experiment cards
         run: node scripts/experiments.mjs compact --apply
