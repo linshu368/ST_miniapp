@@ -1,7 +1,5 @@
 # Packy / OneXModel 文本平台接入
 
-2026-11-24 本地候选，未部署、未发布运营配置、未执行远端迁移。供应商账户与真实付费生成验收分别记录，不能由单元测试替代。
-
 沿用 `model-providers` registry → runtime config → provider directory → 已有模型草稿/发布 → generation transport → `ops.llm_calls` / `ops.llm_cost_jobs`。平台标识为 `packy`、`onexmodel`，应用稳定模型 ID 和用户星尘计费规则沿用现有契约。原 OpenRouter/Venice/Surplus、Surplus 候选池与独立图片/视频/语音任务不切换。
 
 ## 凭证与本地连通性

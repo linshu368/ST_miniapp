@@ -146,7 +146,7 @@ Railway pr-1273 日志：北京时间 18:40:59、18:44:27 的 provider 请求返
 
 ## 邮箱三入口流程（2026-11-29）
 
-当前本地候选保留登录、注册、忘记密码三个入口。注册为邮箱/密码/邮箱验证码，找回为邮箱/新密码/邮箱验证码；点击获取验证码后，成功受理倒计时60秒，验证码通过后才完成注册或修改密码。旧verify-email/reset链接兼容到对应表单，独立验证入口移除。
+页面保留登录、注册、忘记密码三个入口。注册为邮箱/密码/邮箱验证码，找回为邮箱/新密码/邮箱验证码；点击获取验证码后，成功受理倒计时60秒，验证码通过后才完成注册或修改密码。旧verify-email/reset链接兼容到对应表单，独立验证入口移除。
 
 新增POST /api/auth/email/code接收email和purpose(register/recovery)，成功返回accepted与retryAfterSeconds；POST /api/auth/email/register/confirm接收email/password/token。原login和recovery/confirm及旧API保留。后端创建的暂存身份密码随机，最终密码只在所有权验证后设置；版本栅栏复用既有恢复RPC，未知更新结果需支持核实，不自动解除。无迁移、新增环境变量或Railway变量写入。
 
