@@ -42,24 +42,24 @@ function readActive(text) {
   }));
 }
 
-/** 代码里还挂着的实验：契约里登记的 key，加上所有 [EXP: key] 注释 */
+/** 代码里还挂着的实验：contract 是契约里登记的 key，tagged 是打了 [EXP: key] 注释的 */
 function readCodeKeys() {
-  const keys = new Set();
+  const contract = new Set();
   for (const m of readFileSync(CONTRACT, 'utf8').matchAll(/EXP_\w+_KEY\s*=\s*'([^']+)'/g))
-    keys.add(m[1]);
-  let tagged = '';
+    contract.add(m[1]);
+  let found = '';
   try {
     // 执行过的迁移不许改，里面的旧标记不算残留
     const scope = ['packages', ':!packages/shared/migrations'];
-    tagged = execFileSync('git', ['grep', '-hoE', '\\[EXP: [^]]+\\]', '--', ...scope], {
+    found = execFileSync('git', ['grep', '-hoE', '\\[EXP: [^]]+\\]', '--', ...scope], {
       cwd: ROOT,
       encoding: 'utf8',
     });
   } catch (err) {
     if (err.status !== 1) throw err; // 1 = 没有匹配
   }
-  for (const m of tagged.matchAll(/\[EXP: ([^\]]+)\]/g)) keys.add(m[1].trim());
-  return keys;
+  const tagged = new Set([...found.matchAll(/\[EXP: ([^\]]+)\]/g)].map((m) => m[1].trim()));
+  return { code: new Set([...contract, ...tagged]), tagged };
 }
 
 function readLiveConfig() {
@@ -79,7 +79,7 @@ function readLiveConfig() {
 function check(live) {
   const active = readActive(readFileSync(LEDGER, 'utf8'));
   const byKey = new Map(active.map((row) => [row.key, row]));
-  const code = readCodeKeys();
+  const { code, tagged } = readCodeKeys();
   const notes = [];
 
   for (const { key, status, start, end } of active) {
@@ -93,6 +93,7 @@ function check(live) {
     if (status === '准备中' && today > shift(start, { days: CLOSE_DAYS }))
       notes.push(`${key}：准备了超过 ${CLOSE_DAYS} 天还没开，开或删`);
     if (!code.has(key)) notes.push(`${key}：代码里已经没有了，台账该写成经验卡`);
+    else if (!tagged.has(key)) notes.push(`${key}：代码里没打 [EXP: ${key}] 标记，收口时容易删漏`);
   }
   for (const key of code) if (!byKey.has(key)) notes.push(`${key}：代码里有，台账没登记`);
 

@@ -1,5 +1,5 @@
 /**
- * 阶段 3 Bot 沉默召回后台轮询任务：每 15 分钟扫描一次可触达的沉默新用户。
+ * [EXP: 2026-12-10-bot-silence-recall] Bot 沉默召回后台轮询任务：每 15 分钟扫描一次可触达的沉默新用户。
  * 多副本安全由 features.bot_silence_recall_deliveries 主键占坑保证。
  */
 import type { FastifyBaseLogger } from 'fastify';
