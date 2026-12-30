@@ -20,6 +20,8 @@ Web/H5 复用本目录的场景与真实业务页面：`pnpm preview:ui:web` 启
 
 昼夜复用 `pnpm test:ui --grep '@theme'`：「我的」页头图标一点即切、重开仍在、冷启动最早几帧不闪黑、进出剧场始终深色、存储不可用仍能切；覆盖 390/320px。Telegram 顶栏与底栏颜色需真机核对。
 
+大厅两个分区复用 `pnpm test:ui --grep '@lobby-zones'`（`fixtures/lobby-worlds.ts`，场景 `lobby-rotation-worlds`）：示例大世界卡的名字按真实长度（多是一整句话），改卡片排版要用它看，别用短名；覆盖切换不挪字、各自记住位置、重开与聊完返回、搜索混排、390/320px。
+
 高级创作复用 `pnpm test:ui --grep '@advanced'`（`fixtures/advanced-card.ts`）：导入、编辑、发布、引导页开局、作者的样式和网页、继续剧情、续写与聊天设置；发「照着回复：……」会原样作为回复，用来验证各种 HTML。`@advanced-frame` 用已知的绕法验证作者脚本碰不到原生接口，改 `frame-script.ts` 必须跑。Telegram 和安卓壳注入的真实接口仍需真机核对。
 
 聊天外观复用 `pnpm test:ui --grep '@chat-look'`：工具箱「界面设置」里的背景、采光、适用范围与字号即时生效，重开仍在，坏图只提示一句；覆盖 390/320px。真实相册（HEIC、超大图）、Telegram 键盘与跨域封面取样需真机核对。

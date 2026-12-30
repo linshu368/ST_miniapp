@@ -30,7 +30,8 @@ export function LobbyLikeButton({
         disabled={like.pending || !social.data}
         onClick={like.toggle}
         className={cn(
-          'absolute bottom-0 right-0 flex min-h-11 min-w-11 items-center justify-end gap-1 pb-1 pl-2 pr-2.5 text-xs tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary disabled:opacity-60',
+          'absolute bottom-0 right-0 flex min-h-11 min-w-11 items-center justify-end gap-1 pl-2 pr-2.5 text-xs tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary disabled:opacity-60',
+          onCover && 'pb-1',
           like.liked
             ? onCover
               ? 'text-[#e8b4bd]'

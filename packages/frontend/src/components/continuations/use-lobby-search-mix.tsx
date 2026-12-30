@@ -40,7 +40,7 @@ export function useLobbySearchMix(cards: CharacterSummary[], query: string) {
 
   const filterBar = q ? (
     <div
-      className="mx-auto flex w-full max-w-screen-xl gap-1 px-3 pb-2 sm:px-6 lg:px-8"
+      className="mx-auto flex w-full max-w-screen-xl gap-1 px-3 py-2 sm:px-6 lg:px-8"
       role="radiogroup"
     >
       {TYPES.filter(([key]) => key !== 'continuation' || feature.enabled).map(([key, label]) => (

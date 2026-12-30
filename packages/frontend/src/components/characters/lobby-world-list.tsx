@@ -91,7 +91,7 @@ const LobbyWorldCard = memo(function LobbyWorldCard({
             </span>
           ) : null}
         </span>
-        <span className="flex min-w-0 flex-1 flex-col px-3.5 pb-3 pt-[11px]">
+        <span className="flex min-w-0 flex-1 flex-col px-3.5 pb-3.5 pt-[11px]">
           <span className="line-clamp-2 break-words font-serif text-base font-semibold leading-[22px] tracking-[0.02em] text-foreground">
             {character.name}
           </span>
