@@ -21,7 +21,7 @@ import { copyText } from '@/components/continuations/continuation-share-link';
 import { useDisplayText, type DisplayRuleRunner } from '@/lib/advanced-chat/display-rules';
 import { cn } from '@/lib/utils';
 import { ADVANCED_PROSE_CLASS, AdvancedReply } from './advanced-reply';
-import { AdvancedThinking } from './advanced-thinking';
+import { AdvancedWaiting } from './advanced-waiting';
 import { AI_BUBBLE_CLASS, USER_BUBBLE_CLASS } from './bubble-style';
 
 /** 整段对话共用、不随消息变化的东西 */
@@ -43,7 +43,6 @@ export interface AdvancedMessageActions {
 
 interface AdvancedMessageProps {
   message: ChatMessage;
-  thinking?: string;
   /** 正在写的是哪一轮，还没出正文时用来计时 */
   turn?: string;
   editable: boolean;
@@ -92,7 +91,6 @@ function UserMessage({ message, editable, context, actions }: AdvancedMessagePro
 
 function AiMessage({
   message,
-  thinking,
   turn,
   editable,
   canBranch,
@@ -109,9 +107,7 @@ function AiMessage({
   const pending = streaming && !segments.length;
   return (
     <div className={cn('bd-ai-msg min-w-0', AI_BUBBLE_CLASS)}>
-      {thinking || pending ? (
-        <AdvancedThinking text={thinking} turn={pending ? (turn ?? message.id) : undefined} />
-      ) : null}
+      {pending ? <AdvancedWaiting turn={turn ?? message.id} /> : null}
       {segments.length ? (
         <AdvancedReply
           segments={segments}

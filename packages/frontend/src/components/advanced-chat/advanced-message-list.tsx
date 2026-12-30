@@ -15,7 +15,6 @@ import {
 import { canBranchFromMessage } from '@/components/chat/chat-reply-presentation';
 import type { ChatPageModel } from '@/hooks/use-chat-page';
 import { displayRuleSteps, DisplayRuleRunner } from '@/lib/advanced-chat/display-rules';
-import { messageThinkingKey } from '@/lib/chat-thinking';
 import { openExternalUrl } from '@/lib/telegram/hooks';
 import { cn } from '@/lib/utils';
 import { useAdvancedChatStore } from '@/stores/advanced-chat-store';
@@ -26,7 +25,7 @@ import {
 } from './advanced-message';
 import { AdvancedMessageRow, MESSAGE_LIST_CLASS } from './advanced-message-row';
 import { fillAdvancedDraft } from './advanced-composer';
-import { AdvancedThinking } from './advanced-thinking';
+import { AdvancedWaiting } from './advanced-waiting';
 import { AI_BUBBLE_CLASS } from './bubble-style';
 import type { AskBeforeSpend } from './spend-confirm';
 import { useFollowingScroll } from './use-following-scroll';
@@ -66,7 +65,6 @@ export function AdvancedMessageList({
     loadingEarlier: h.loadingEarlier,
     onLoadEarlier: () => void h.handleLoadEarlier(),
     awaitingFirstToken: waiting,
-    thinkingByMessage: t.thinkingByMessage,
   });
   const menuTarget = useMessageListMenuTarget({
     menuMessageId: actions.menuState?.messageId ?? null,
@@ -127,7 +125,6 @@ export function AdvancedMessageList({
               ) : (
                 <AdvancedMessage
                   message={message}
-                  thinking={t.thinkingByMessage[messageThinkingKey(message)]}
                   turn={index === messages.length - 1 ? turnKey : undefined}
                   editable={isEditable(message, latestTurn)}
                   canBranch={canBranchFromMessage(message)}
@@ -160,7 +157,7 @@ export function AdvancedMessageList({
 
 const WaitingBubble = ({ turn }: { turn: string }) => (
   <div className={cn('bd-ai-msg', AI_BUBBLE_CLASS)}>
-    <AdvancedThinking turn={turn} />
+    <AdvancedWaiting turn={turn} />
   </div>
 );
 

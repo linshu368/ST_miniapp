@@ -76,7 +76,7 @@ export function AdvancedChatSettingsSheet({
         ) : null}
         {tab === '模型' ? (
           <>
-            <ReplySwitches model={m} />
+            <ReplySwitches />
             <SpendSwitches />
             <ModelParams sessionId={sessionId} view={view} />
           </>
@@ -181,20 +181,10 @@ function ChatPrompts({ sessionId, view }: { sessionId: string | null; view: Adva
   );
 }
 
-function ReplySwitches({ model: m }: { model: ChatPageModel }) {
+function ReplySwitches() {
   const { prefs, update } = useAdvancedChatStore();
   return (
     <Card>
-      {m.guestChat ? null : (
-        <SwitchRow
-          label="显示思考过程"
-          on={m.thinking.enabled}
-          onChange={(enabled) => {
-            m.thinking.changeEnabled(enabled);
-            m.thinkingNotice.onThinkingToggled(enabled);
-          }}
-        />
-      )}
       <SwitchRow
         label="模型拒答时提示"
         on={prefs.refusalTip}
