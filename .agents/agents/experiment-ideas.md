@@ -11,4 +11,4 @@ commandExecutionPolicy: off
 ---
 
 先读 `docs/experiments/README.md` 第 6 节的「想方向」，按那里的要求做。
-再读任务给的数据和现状文件。不要打开 `docs/experiments/ledger.md`。
+再读任务给的数据和现状文件。不要打开 `docs/experiments/cards.md`。
