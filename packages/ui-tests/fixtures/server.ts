@@ -126,6 +126,7 @@ import {
   FREE_ZONE_KEEPS_THINKING_ID,
   selectFreeZonePreviewModel,
 } from './free-zone.js';
+import { lobbyWorldCards } from './lobby-worlds.js';
 
 const HOST = '127.0.0.1';
 export const PREVIEW_PROTOCOL = 'st-miniapp-ui-v1';
@@ -416,14 +417,15 @@ export function createPreviewServer(apiPort: number, appPort: number) {
             creation.approved_revision !== null)
         );
       })
-      .map(({ id, name, description, avatar_url, personality_tags, author_name, is_featured }) => ({
-        id,
-        name,
-        description,
-        avatar_url,
-        personality_tags,
-        author_name,
-        is_featured,
+      .map((card) => ({
+        id: card.id,
+        name: card.name,
+        description: card.description,
+        avatar_url: card.avatar_url,
+        personality_tags: card.personality_tags,
+        author_name: card.author_name,
+        is_featured: card.is_featured,
+        ...(card.card_format ? { card_format: card.card_format } : {}),
       }));
   }
 
@@ -443,6 +445,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
     for (const stream of streams) stream.end();
     streams.clear();
     data = makeData(api, next.startsWith('lobby-rotation') ? lobbyCardCount : 18);
+    if (next === 'lobby-rotation-worlds') data.characters.push(...lobbyWorldCards(api));
     if (next === 'chat-surplus' || next === 'chat-surplus-fallback') useSurplusPreviewCatalog(data);
     // 试聊只用畅聊模型：试聊场景按畅聊开放准备模型目录
     applyFreeZoneScenario(data, isCreatorTestScenario(next) ? 'free-zone' : next);
@@ -1921,7 +1924,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
           !lobbyCurrent ||
           (lobbyCurrent.batch_id !== input.request_id && (canRefresh || expired))
         ) {
-          const ids = data.characters.map((card) => card.id);
+          const ids = data.characters.filter((card) => !card.card_format).map((card) => card.id);
           // Deliberately deterministic UI fixture; production weighted selection has separate real tests.
           const offset = (lobbyBatchCount * 12) % Math.max(ids.length, 1);
           const ordered = [...ids.slice(offset), ...ids.slice(0, offset)];
@@ -1980,9 +1983,12 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         return;
       }
       if (path === '/api/characters' && method === 'GET') {
-        const cards = visibleLobbyCards();
         const sort = url.searchParams.get('sort');
         const head = sort === 'recommended' && url.searchParams.get('limit') === '12';
+        const worldOnly = url.searchParams.get('format') === 'advanced';
+        const cards = visibleLobbyCards().filter((card) =>
+          worldOnly ? card.card_format : !head || !card.card_format
+        );
         if (url.searchParams.has('ids')) {
           const ids = PublicLobbyHeadIdsSchema.safeParse(url.searchParams.get('ids'));
           if (!head || url.searchParams.getAll('ids').length !== 1 || !ids.success) {

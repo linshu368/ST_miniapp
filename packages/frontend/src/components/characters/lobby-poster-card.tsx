@@ -2,17 +2,13 @@
 
 import { memo } from 'react';
 import type { CharacterSummary } from '@miniapp/shared';
-import { Heart } from 'lucide-react';
-
-import { cn } from '@/lib/utils';
-import { useCharacterLikeToggle, useCharacterSocialQuery } from '@/lib/api/character-social';
 
 import {
   ContinuationBadge,
   continuationTagLine,
 } from '@/components/continuations/continuation-badge';
 import { CharacterCoverImage } from './character-cover-image';
-import { socialCount } from './character-social-bar';
+import { LobbyLikeButton } from './lobby-like-button';
 import { WorldCardBadge } from './world-card-badge';
 
 interface LobbyPosterCardProps {
@@ -87,50 +83,8 @@ export const LobbyPosterCard = memo(function LobbyPosterCard({
             </span>
           </span>
         </button>
-        <PosterLikeButton characterId={character.id} name={character.name} />
+        <LobbyLikeButton characterId={character.id} name={character.name} />
       </article>
     </div>
   );
 });
-
-/** 卡片只订阅批量预热的缓存；不能每张卡各发一笔计数请求。 */
-function PosterLikeButton({ characterId, name }: { characterId: string; name: string }) {
-  const social = useCharacterSocialQuery(characterId, false);
-  const like = useCharacterLikeToggle(characterId);
-  const count = social.data?.like_count;
-  return (
-    <>
-      <button
-        type="button"
-        aria-label={`${like.liked ? '取消点赞' : '点赞'} ${name}`}
-        aria-pressed={like.liked}
-        aria-busy={like.pending}
-        disabled={like.pending || !social.data}
-        onClick={like.toggle}
-        className={cn(
-          'absolute bottom-0 right-0 flex min-h-11 min-w-11 items-center justify-end gap-1 pb-1 pl-2 pr-2.5 text-xs tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary disabled:opacity-60',
-          like.liked ? 'text-[#e8b4bd]' : 'text-white/[0.78]'
-        )}
-      >
-        <Heart
-          aria-hidden
-          strokeWidth={1.9}
-          className={cn(
-            'size-3.5 shrink-0 transition-transform motion-reduce:transition-none',
-            like.liked && 'fill-current',
-            like.pending && 'scale-90'
-          )}
-        />
-        {count ? <span>{socialCount(count, '')}</span> : null}
-      </button>
-      {like.error ? (
-        <p
-          role="alert"
-          className="absolute inset-x-2 top-2 rounded-lg bg-[rgb(14_10_13/0.78)] px-2 py-1.5 text-center text-xs leading-4 text-[#f0c4cc]"
-        >
-          {like.error}
-        </p>
-      ) : null}
-    </>
-  );
-}
