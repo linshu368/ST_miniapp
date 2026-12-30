@@ -29,6 +29,7 @@ export function useChatMessageScroll({
   awaitingFirstToken,
   thinkingByMessage,
   onEditingChange,
+  followLimit,
 }: {
   messages: ChatMessage[];
   hasMore: boolean;
@@ -37,6 +38,8 @@ export function useChatMessageScroll({
   awaitingFirstToken: boolean;
   thinkingByMessage?: MessageThinkingMap;
   onEditingChange?: (editing: boolean) => void;
+  /** 自动往下跟最多跟到哪里；null 或不传 = 跟到最底。只拦往下，不会往回拉 */
+  followLimit?: (viewport: HTMLElement) => number | null;
 }) {
   const editingRef = useRef(false);
   const [editing, setEditing] = useState(false);
@@ -47,12 +50,13 @@ export function useChatMessageScroll({
   const programmaticScrollRef = useRef(false);
   const [showLatestJump, setShowLatestJump] = useState(false);
   const [hasUnseenReply, setHasUnseenReply] = useState(false);
-
   const bottomScroll = useScrollToBottomScheduler(
     scrollRef,
     stickToBottomRef,
     lastScrollTopRef,
-    programmaticScrollRef
+    programmaticScrollRef,
+    setShowLatestJump,
+    followLimit
   );
 
   const syncScrollPosition = useScrollPositionSync({
@@ -216,13 +220,18 @@ function useScrollToBottomScheduler(
   scrollRef: RefObject<HTMLDivElement>,
   stickToBottomRef: MutableRefObject<boolean>,
   lastScrollTopRef: MutableRefObject<number>,
-  programmaticScrollRef: MutableRefObject<boolean>
+  programmaticScrollRef: MutableRefObject<boolean>,
+  setShowLatestJump: (show: boolean) => void,
+  followLimit?: (viewport: HTMLElement) => number | null
 ) {
   const scrollFrameRef = useRef<number | null>(null);
   const scrollNow = useCallback(() => {
     const node = scrollRef.current;
     if (!node) return;
-    const maxScrollTop = Math.max(0, node.scrollHeight - node.clientHeight);
+    const bottom = Math.max(0, node.scrollHeight - node.clientHeight);
+    const limit = followLimit?.(node) ?? bottom;
+    const maxScrollTop = limit < bottom ? Math.max(limit, node.scrollTop) : bottom;
+    if (bottom - maxScrollTop > STICK_TO_BOTTOM_THRESHOLD_PX) setShowLatestJump(true);
     if (Math.abs(node.scrollTop - maxScrollTop) < 1) {
       lastScrollTopRef.current = node.scrollTop;
       return;
@@ -230,7 +239,7 @@ function useScrollToBottomScheduler(
     programmaticScrollRef.current = true;
     node.scrollTop = maxScrollTop;
     lastScrollTopRef.current = node.scrollTop;
-  }, [scrollRef, lastScrollTopRef, programmaticScrollRef]);
+  }, [scrollRef, lastScrollTopRef, programmaticScrollRef, setShowLatestJump, followLimit]);
 
   const schedule = useCallback(() => {
     if (!stickToBottomRef.current || scrollFrameRef.current !== null) return;

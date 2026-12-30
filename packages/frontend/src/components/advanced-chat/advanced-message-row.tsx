@@ -78,6 +78,7 @@ export function AdvancedMessageRow({
   return (
     <div
       ref={ref}
+      data-message-row
       className={MESSAGE_ROW_CLASS}
       style={mounted ? undefined : { height: knownHeights.get(id) ?? estimatedHeight }}
     >

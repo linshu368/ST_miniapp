@@ -1,3 +1,4 @@
+import { ADVANCED_CHAT_TURN_LIMIT_MS, type CardFormat } from '@miniapp/shared';
 import { observeChatFirstToken } from '../../lib/engineering-observability.js';
 import type { RequestLogger } from '../../lib/logger.js';
 import type { ConversationHistoryRepository } from '../../infrastructure/repositories/ConversationHistoryRepository.js';
@@ -62,6 +63,9 @@ function createFirstTokenDeadline(
   };
 }
 
+/** 普通聊天一轮最多写多久 */
+const CHAT_TURN_LIMIT_MS = 110_000;
+
 export function createTurnControl(input: {
   turn: { historyId: string; revision: number; continues?: string };
   sessionId: string;
@@ -70,11 +74,14 @@ export function createTurnControl(input: {
   deadlineMs: number;
   requestStartedAt: number;
   turnStartedAt: number;
+  cardFormat: CardFormat;
   history: ConversationHistoryRepository;
   observations: GenerationObservationRepository;
   log: RequestLogger;
 }): TurnControl {
   const { turn, sessionId, log, observations } = input;
+  const limitMs =
+    input.cardFormat === 'advanced' ? ADVANCED_CHAT_TURN_LIMIT_MS : CHAT_TURN_LIMIT_MS;
   let observationBegun = false;
   let readyMs: number | null = null;
   let firstTokenDeadlineElapsed = false;
@@ -111,7 +118,7 @@ export function createTurnControl(input: {
   const stopFirstTokenTimer = firstTokenDeadline.stop;
   const timeout = setTimeout(
     () => controller.abort(new GenerationAbortReason('EXECUTION_DEADLINE')),
-    Math.max(1, 110_000 - (Date.now() - input.turnStartedAt))
+    Math.max(1, limitMs - (Date.now() - input.turnStartedAt))
   );
   let stopped = false;
   let pollTimer: NodeJS.Timeout | undefined;
@@ -140,7 +147,10 @@ export function createTurnControl(input: {
       pollTimer = setTimeout(() => void pollCancellation(), 1_000);
   };
   pollTimer = setTimeout(() => void pollCancellation(), 1_000);
-  beginActiveDelivery(turn.historyId, input.userId, sessionId, turn.revision, turn.continues);
+  beginActiveDelivery(turn.historyId, input.userId, sessionId, turn.revision, {
+    prefix: turn.continues,
+    keepMs: limitMs + 15_000,
+  });
 
   return {
     signal: controller.signal,

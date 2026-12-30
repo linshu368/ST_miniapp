@@ -9,6 +9,12 @@ import type { CreatorVisibility } from './creator-characters';
 import { CreatorVisibilitySchema } from './creator-characters';
 
 /** 只防误传和撑爆服务，远高于真卡（引导页约 14 万字）；超限明确拒绝，绝不截断作者内容。 */
+/**
+ * 大世界卡一轮最多写多久（含思考）。世界书多的卡，思考就可能超过普通聊天的 110 秒，到点一个字都没有。
+ * 前端断流、后端总时限和残留回收都要比它晚，见各处用到它的地方。
+ */
+export const ADVANCED_CHAT_TURN_LIMIT_MS = 180_000;
+
 export const ADVANCED_CARD_LIMITS = {
   /** 请求体（原始 JSON，不含 PNG 像素） */
   bodyBytes: 8 * 1024 * 1024,
