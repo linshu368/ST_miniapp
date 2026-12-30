@@ -159,8 +159,7 @@ export function inspectStage(stage: Element): StageIssue[] {
   // 页面自己要等下一拍才配字色，这里当场配好，量到的才是玩家看到的
   const show = (dark: boolean) => {
     root.classList.toggle('dark', dark);
-    // 内嵌窗口里的元素不是这个窗口的 HTMLElement，不能用 instanceof 判断
-    applyReadableInk(stage as HTMLElement);
+    applyReadableInk(stage);
   };
   // 开着过渡动画时，刚切过去读到的还是原来的颜色
   const still = page.createElement('style');

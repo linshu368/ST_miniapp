@@ -11,7 +11,7 @@ const AI_BUBBLE_CLASS = `${AI_DAY_CLASS} dark:border-[rgb(88_77_65/calc(0.3*var(
 const AI_DAY_BUBBLE_CLASS = `advanced-day-bubble ${AI_DAY_CLASS}`;
 
 export const USER_BUBBLE_CLASS =
-  'ml-auto w-fit max-w-[86%] rounded-[18px_18px_7.25px_18px] border p-[13.5px] border-[rgb(217_163_157/calc(0.45*var(--advanced-bubble,1)))] bg-[rgb(251_234_230/var(--advanced-bubble,1))] text-[rgb(74_45_45)] dark:border-[rgb(172_83_83/calc(0.6*var(--advanced-bubble,1)))] dark:bg-[rgb(70_42_42/var(--advanced-bubble,1))] dark:text-[rgb(245_234_229)]';
+  'ml-auto w-fit max-w-[90%] rounded-[18px_18px_7.25px_18px] border p-[13.5px] border-[rgb(217_163_157/calc(0.45*var(--advanced-bubble,1)))] bg-[rgb(251_234_230/var(--advanced-bubble,1))] text-[rgb(74_45_45)] dark:border-[rgb(172_83_83/calc(0.6*var(--advanced-bubble,1)))] dark:bg-[rgb(70_42_42/var(--advanced-bubble,1))] dark:text-[rgb(245_234_229)]';
 
 export interface ReplyLook {
   /** 按风月的习惯排版：留着 `<font color>` */

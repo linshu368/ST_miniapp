@@ -1,11 +1,15 @@
 import { useLayoutEffect, type RefObject } from 'react';
 import { applyReadableInk } from '@/lib/advanced-card/stage-color';
 
-/** 作者的样式换了、昼夜切了，都重新配一次整页字色 */
-export function useReadableInk(page: RefObject<HTMLElement>, css: string): void {
+/** 作者的样式或背景图换了、昼夜切了，都重新配一次内容区的字色 */
+export function useReadableInk(
+  stage: RefObject<HTMLElement>,
+  css: string,
+  backgroundUrl: string | null
+): void {
   useLayoutEffect(() => {
-    const node = page.current;
-    if (!css || !node) return;
+    const node = stage.current;
+    if (!node) return;
     const apply = () => applyReadableInk(node);
     apply();
     // 昼夜切换只改根节点的类名，不会重新渲染这里
@@ -14,9 +18,6 @@ export function useReadableInk(page: RefObject<HTMLElement>, css: string): void 
       attributes: true,
       attributeFilter: ['class'],
     });
-    return () => {
-      observer.disconnect();
-      node.style.color = '';
-    };
-  }, [page, css]);
+    return () => observer.disconnect();
+  }, [stage, css, backgroundUrl]);
 }

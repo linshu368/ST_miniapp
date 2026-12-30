@@ -9,7 +9,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { ChevronsRight } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpToLine, ChevronsRight, type LucideIcon } from 'lucide-react';
 import { ComposerActionButton, MAX_USER_INPUT_LENGTH } from '@/components/chat/chat-composer';
 import { composerViewportLimits, isComposerSubmitKey } from '@/components/chat/composer-layout';
 import { useMemoryDraft, writeMemoryDraft } from '@/hooks/use-memory-draft';
@@ -18,13 +18,15 @@ import { cn } from '@/lib/utils';
 import { useAdvancedChatStore } from '@/stores/advanced-chat-store';
 import type { AskBeforeSpend } from './spend-confirm';
 
-/** 高级卡的输入区：部件名和春水一致，作者 CSS 能改到；不带回复偏好、工具箱、状态栏和记忆栏。 */
+/** 大世界卡的输入区：部件名和春水一致，作者点名才改得到；不带回复偏好、工具箱、状态栏和记忆栏。 */
 export function AdvancedComposer({
   model: m,
   credits,
   ask,
   onOpenSettings,
   onOpenShortcuts,
+  onJump,
+  onSearch,
 }: {
   model: ChatPageModel;
   /** 下一轮要花的星尘，还不知道时是 null */
@@ -33,6 +35,8 @@ export function AdvancedComposer({
   onOpenSettings: () => void;
   /** 作者没写快捷指令时是 null */
   onOpenShortcuts: (() => void) | null;
+  onJump: (to: ReadingJump) => void;
+  onSearch: () => void;
 }) {
   const { entry: e, turn: t } = m;
   const { value, setValue } = useMemoryDraft(e.draftKey);
@@ -62,6 +66,8 @@ export function AdvancedComposer({
       overLimit={overLimit}
       onOpenSettings={onOpenSettings}
       onOpenShortcuts={onOpenShortcuts}
+      onJump={started ? onJump : null}
+      onSearch={started ? onSearch : null}
       onOpenIntro={() => {
         e.setCharacterPanelLoaded(true);
         e.setCharacterPanel('intro');
@@ -114,6 +120,8 @@ export function AdvancedComposerView({
   onOpenSettings,
   onOpenShortcuts,
   onOpenIntro,
+  onJump,
+  onSearch,
   inputRef,
   input,
   action,
@@ -126,6 +134,9 @@ export function AdvancedComposerView({
   onOpenSettings: () => void;
   onOpenShortcuts: (() => void) | null;
   onOpenIntro: () => void;
+  /** 还没开始对话时是 null */
+  onJump: ((to: ReadingJump) => void) | null;
+  onSearch: (() => void) | null;
   inputRef?: RefObject<HTMLTextAreaElement>;
   input: ComponentPropsWithoutRef<'textarea'>;
   action: Pick<
@@ -141,14 +152,22 @@ export function AdvancedComposerView({
         focused ? 'pb-2' : 'pb-[var(--composer-bottom-space)]'
       )}
     >
-      <div className="flex flex-wrap gap-1.5 px-0.5 pb-2">
+      {/* 弹出键盘后屏幕只剩一半，打字时先收起这一行，多留两行正文 */}
+      <div className={cn('flex flex-wrap gap-1.5 px-0.5 pb-2', focused && 'hidden pc:flex')}>
         <ToolButton onClick={onOpenSettings}>设置</ToolButton>
         {onOpenShortcuts ? <ToolButton onClick={onOpenShortcuts}>快捷指令</ToolButton> : null}
         <ToolButton onClick={onOpenIntro}>资料</ToolButton>
+        {onSearch ? <ToolButton onClick={onSearch}>搜索</ToolButton> : null}
+        {onJump ? (
+          <div className="ml-auto flex gap-1.5">
+            <JumpButton icon={ArrowUpToLine} label="回到这条开头" onClick={() => onJump('start')} />
+            <JumpButton icon={ArrowDownToLine} label="回到底部" onClick={() => onJump('end')} />
+          </div>
+        ) : null}
       </div>
       <div
         className={cn(
-          // 自己有底色的部件都要自己定字色：作者常只改整页的字色，跟着走会和这里的底色撞上，看不见字
+          // 自己有底色的部件都要自己定字色：作者只改输入栏的字色时，跟着走会和这里的底色撞上，看不见字
           'bd-chat-input-box flex min-h-[50px] items-end rounded-[22px] border bg-card p-1 text-foreground transition-colors',
           overLimit ? 'border-destructive' : 'border-border focus-within:border-primary/50'
         )}
@@ -211,7 +230,7 @@ export function ComposerFootnote({
     );
   if (!started) return null;
   return (
-    // 没有自己的底色，字色跟着作者的整页走
+    // 没有自己的底色，字色跟着作者的输入栏走
     <div className="flex justify-between gap-3 px-2 pt-1.5 text-[11px] opacity-60">
       <span>空着发送是继续剧情</span>
       {showCost && credits !== null ? <span>{credits} 星尘</span> : null}
@@ -222,6 +241,30 @@ export function ComposerFootnote({
 /** 只填进输入框，由玩家自己发；已经打了字就接在后面，不冲掉。 */
 export function fillAdvancedDraft(draftKey: string | null, text: string): void {
   writeMemoryDraft(draftKey, (current) => (current.trim() ? `${current}\n${text}` : text));
+}
+
+/** 回复动辄十几屏：往上一条一条退，往下直接到底 */
+export type ReadingJump = 'start' | 'end';
+
+function JumpButton({
+  icon: Icon,
+  label,
+  onClick,
+}: {
+  icon: LucideIcon;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className="flex size-10 items-center justify-center rounded-full border border-border bg-card text-foreground active:border-primary/50"
+    >
+      <Icon className="size-4" aria-hidden />
+    </button>
+  );
 }
 
 function ToolButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {

@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronsRight,
   Copy,
@@ -19,10 +19,12 @@ import {
 } from '@miniapp/shared';
 import { copyText } from '@/components/continuations/continuation-share-link';
 import { useDisplayText, type DisplayRuleRunner } from '@/lib/advanced-chat/display-rules';
+import { hasVisibleContent } from '@/lib/advanced-chat/plain-text';
 import { cn } from '@/lib/utils';
 import { ADVANCED_PROSE_CLASS, AdvancedReply } from './advanced-reply';
 import { AdvancedWaiting } from './advanced-waiting';
 import { aiBubbleClass, USER_BUBBLE_CLASS, type ReplyLook } from './bubble-style';
+import { ReplyVersions } from './reply-versions';
 
 /** 整段对话共用、不随消息变化的东西 */
 export interface AdvancedDisplayContext {
@@ -40,6 +42,8 @@ export interface AdvancedMessageActions {
   onMore: (message: ChatMessage) => void;
   onRegenerate: () => void;
   onContinue: () => void;
+  /** 换成同一轮的另一版；没换成返回 false */
+  onPickVersion: (message: ChatMessage, content: string) => Promise<boolean>;
 }
 
 interface AdvancedMessageProps {
@@ -77,7 +81,7 @@ function UserMessage({ message, editable, context, actions }: AdvancedMessagePro
       >
         {text}
       </div>
-      <div className="bd-user-actions mt-1 flex flex-wrap gap-x-4 text-[12px] opacity-70">
+      <div className="bd-user-actions mt-1 flex flex-wrap gap-x-[13.5px] gap-y-1 text-[13.5px]">
         <CopyAction text={message.content} />
         {editable ? (
           <>
@@ -105,11 +109,14 @@ function AiMessage({
     : message.content;
   const text = useDisplayText(message.id, source, context.aiSteps, context.runner);
   const segments = useMemo(() => splitAdvancedReply(text ?? ''), [text]);
-  const pending = streaming && !segments.length;
+  // 写出来以后不再逐字检查
+  const written = useRef(false);
+  written.current ||= hasVisibleContent(text ?? '');
+  const pending = streaming && !written.current;
   return (
     <div className={cn('bd-ai-msg min-w-0', aiBubbleClass(context.look))}>
       {pending ? <AdvancedWaiting turn={turn ?? message.id} /> : null}
-      {segments.length ? (
+      {segments.length && !pending ? (
         <AdvancedReply
           segments={segments}
           streaming={streaming}
@@ -121,7 +128,14 @@ function AiMessage({
         <EmptyReplyNotice message={message} />
       )}
       {streaming ? null : (
-        <div className="bd-msg-actions mt-1.5 flex flex-wrap gap-x-4 text-[12px] opacity-70">
+        <div className="bd-msg-actions mt-1.5 flex flex-wrap gap-x-[13.5px] gap-y-1 text-[13.5px]">
+          {editable && message.revision > 0 ? (
+            <ReplyVersions
+              message={message}
+              disabled={canRegenerate === false}
+              onPick={actions.onPickVersion}
+            />
+          ) : null}
           <CopyAction text={message.content} />
           {canRegenerate === null ? null : (
             <Action
@@ -181,10 +195,13 @@ function Action({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="inline-flex min-h-10 items-center gap-1 active:text-foreground disabled:opacity-40"
+      className="inline-flex min-h-9 items-center active:text-foreground disabled:opacity-40"
     >
-      <Icon className="size-3.5" aria-hidden />
-      {label}
+      {/* 淡一点只淡字和图标：作者把按钮做成实色的，整颗变淡会像不能点 */}
+      <span className="inline-flex items-center gap-1 opacity-75">
+        <Icon className="size-3.5" aria-hidden />
+        {label}
+      </span>
     </button>
   );
 }

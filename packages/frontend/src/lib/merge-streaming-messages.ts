@@ -93,14 +93,18 @@ export function hasPersistedStreamReplacement(
     (message) =>
       message.role === 'assistant' &&
       message.session_id === sessionId &&
-      message.id === streaming.assistantMessageId &&
-      ((message.edit_version ?? 0) > 0 ||
-        message.deleted ||
-        message.revision > streaming.revision ||
-        (message.revision === streaming.revision &&
-          message.request_id === streaming.requestId &&
-          message.status !== 'streaming' &&
-          message.content.length >= streaming.text.length))
+      // 每次重新生成都是新编号，写完的旧版只能按「同一轮、更新的一版」认
+      ((Boolean(streaming.status) &&
+        message.turn_index === streaming.turnIndex &&
+        message.revision > streaming.revision) ||
+        (message.id === streaming.assistantMessageId &&
+          ((message.edit_version ?? 0) > 0 ||
+            message.deleted ||
+            message.revision > streaming.revision ||
+            (message.revision === streaming.revision &&
+              message.request_id === streaming.requestId &&
+              message.status !== 'streaming' &&
+              message.content.length >= streaming.text.length))))
   );
 }
 

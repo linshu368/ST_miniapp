@@ -35,7 +35,7 @@ export const DEFAULT_ADVANCED_CHAT_PREFS: AdvancedChatPrefs = {
   confirmSpend: true,
   confirm: { regenerate: true, edit: true, continue_story: true, continue_reply: true },
   snoozedUntil: {},
-  look: { background: 100, bubble: 100, font: 100, line: 1.8 },
+  look: { background: 100, bubble: 100, font: 100, line: 1.6 },
 };
 
 function record(value: unknown): Record<string, unknown> {

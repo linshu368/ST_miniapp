@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   runTurn: vi.fn(),
   setLike: vi.fn(),
   changeMessage: vi.fn(),
+  versions: vi.fn(),
 }));
 
 vi.mock('../middleware/auth.js', () => ({
@@ -41,6 +42,7 @@ vi.mock('../infrastructure/repositories/ConversationHistoryRepository.js', () =>
     listMessages = mocks.list;
     setMessageLike = mocks.setLike;
     changeMessage = mocks.changeMessage;
+    listReplyVersions = mocks.versions;
   },
   toChatMessages: () => [],
 }));
@@ -447,6 +449,36 @@ describe('single message edits and deletes', () => {
         expect(denied.statusCode).toBe(409);
         expect(denied.body).not.toContain('private detail');
       }
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe('各版回复', () => {
+  const url = `/api/v1/conversations/${SOURCE}/messages/${MESSAGE}/versions`;
+
+  it('只按登录的人自己的对话读，编号不对或没登录不查库', async () => {
+    const app = await buildApp();
+    try {
+      mocks.versions.mockResolvedValue(['第一版', '第二版']);
+      const response = await app.inject({ method: 'GET', url });
+      expect(response.json().data).toEqual({ versions: ['第一版', '第二版'] });
+      expect(mocks.versions).toHaveBeenCalledWith({
+        userId: USER,
+        sessionId: SOURCE,
+        messageId: MESSAGE,
+      });
+      mocks.versions.mockClear();
+      const denied = await app.inject({
+        method: 'GET',
+        url,
+        headers: { 'x-test-auth': 'missing' },
+      });
+      expect(denied.statusCode).toBe(401);
+      const invalid = await app.inject({ method: 'GET', url: url.replace(MESSAGE, 'x') });
+      expect(invalid.statusCode).toBe(400);
+      expect(mocks.versions).not.toHaveBeenCalled();
     } finally {
       await app.close();
     }

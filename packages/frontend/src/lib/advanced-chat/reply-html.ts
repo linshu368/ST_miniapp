@@ -2,7 +2,7 @@
 
 import createDOMPurify, { type Config as SanitizeConfig, type DOMPurify } from 'dompurify';
 import { Converter } from 'showdown';
-import { scopeAdvancedCss } from './scope-css';
+import { CHUNSHUI_REM_PX, remToPx, scopeAdvancedCss } from './scope-css';
 
 /**
  * 气泡里的正文和 HTML 片段：排版 → 整理 → 过滤，过滤永远是最后一步。
@@ -53,6 +53,7 @@ const MARKDOWN_HINT = /[*_~`#>|]|^\s*(?:[-+]|\d+\.)\s|\n/m;
 
 let purifier: DOMPurify | null = null;
 let currentPrefix = '';
+let currentRemPx: number | undefined;
 
 function getPurifier(): DOMPurify {
   if (purifier) return purifier;
@@ -70,6 +71,8 @@ function getPurifier(): DOMPurify {
       if (/url\(\s*['"]?#/i.test(value))
         node.setAttribute(name, value.replace(/(url\(\s*['"]?#)/gi, `$1${currentPrefix}`));
     }
+    const style = node.getAttribute('style');
+    if (style?.includes('rem')) node.setAttribute('style', remToPx(style, currentRemPx));
     for (const key of ['href', 'xlink:href']) {
       const href = node.getAttribute(key);
       if (href?.startsWith('#')) node.setAttribute(key, `#${currentPrefix}${href.slice(1)}`);
@@ -157,6 +160,22 @@ function formatText(container: Element, keepFont: boolean): void {
   flush();
 }
 
+/** 风月的样式给面板里的「块」留边距，模型却常把字直接写在 `<details>` 里，会贴着边框：包一层 div */
+function boxPanelText(panel: Element): void {
+  let box: HTMLElement | null = null;
+  for (const node of [...panel.childNodes]) {
+    const tag = node.nodeType === 1 ? (node as Element).tagName.toLowerCase() : '';
+    const loose = node.nodeType === 3 || INLINE_TAGS.has(tag) || tag === 'font';
+    if (!loose) box = null;
+    else if (box) box.append(node);
+    else if (node.textContent?.trim()) {
+      box = panel.ownerDocument.createElement('div');
+      node.before(box);
+      box.append(node);
+    }
+  }
+}
+
 export interface AdvancedSegmentHtml {
   html: string;
   /** 这一段自带的 <style>，已限定在本条消息里 */
@@ -183,14 +202,17 @@ export function renderAdvancedSegment(
     );
     for (const container of containers) formatText(container, keepFont);
   }
+  if (keepFont) for (const panel of document.querySelectorAll('details')) boxPanelText(panel);
   for (const table of [...document.querySelectorAll('table')]) wrapTable(document, table);
   currentPrefix = message.idPrefix;
+  // 风月自己的 1rem 是多少还不知道，先跟着我们的页面走
+  currentRemPx = keepFont ? undefined : CHUNSHUI_REM_PX;
   return {
     html: getPurifier().sanitize(
       document.body.innerHTML,
       keepFont ? KEEP_FONT_OPTIONS : SANITIZE_OPTIONS
     ),
-    css: scopeAdvancedCss(styles.join('\n'), message),
+    css: scopeAdvancedCss(styles.join('\n'), { ...message, remPx: currentRemPx }),
   };
 }
 

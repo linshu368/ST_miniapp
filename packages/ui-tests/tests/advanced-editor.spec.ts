@@ -352,6 +352,8 @@ test('@advanced @advanced-editor @advanced-chat @phone 试聊用的是刚改的�
   await expect(page.getByRole('button', { name: /我推开灯塔的门/ })).toBeVisible();
   const input = field(page, '输入消息');
   await input.fill('这里是哪里？');
+  // 打字时工具行收着，点开别处才回来
+  await input.blur();
   await button(page, '快捷指令').click();
   await page.getByRole('dialog').getByRole('button', { name: '看看四周' }).click();
   await expect(input).toHaveValue('这里是哪里？\n描写一下四周的环境');
