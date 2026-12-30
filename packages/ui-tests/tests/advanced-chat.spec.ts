@@ -349,32 +349,29 @@ test('@advanced @advanced-chat 还在写的时候自己往下翻，不会被拽�
   );
 });
 
-test('@advanced @advanced-chat @layout 思考默认收起，但看得出正在想；想看可以点开', async ({
+test('@advanced @advanced-chat @layout 不开放思考：发出去的是关，也不显示思考；等的时候有计时', async ({
   page,
   preview,
 }) => {
   const hold = (value: boolean) =>
     page.request.post(`${previewApiUrl}/__preview/reply`, { data: { hold: value } });
-  const thought = '沿着当前故事线，准备一个自然的回应。';
   await openCard(page, {});
   await hold(true);
+  const sent = page.waitForRequest((request) => /\/messages$/.test(request.url()));
   await say(page, '照着回复：灯亮了。');
-  const thinking = lastReply(page).getByRole('button', { name: /正在思考/ });
-  await expect(thinking).toHaveAttribute('aria-expanded', 'false');
-  await expect(thinking).toContainText(/[1-9]\d* 秒/);
-  await expect(page.getByText(thought)).toHaveCount(0);
+  expect((await sent).postDataJSON()).toMatchObject({ thinking_enabled: false });
+  await expect(lastReply(page)).toContainText(/正在回复 · [1-9]\d* 秒/);
   await expectMobileLayout(page);
-  await preview.screenshot('高级对话-正在思考');
-  await thinking.click();
-  await expect(page.getByText(thought)).toBeVisible();
-  await thinking.click();
+  await preview.screenshot('高级对话-等待回复');
   await hold(false);
   await replied(page);
-  const done = lastReply(page).getByRole('button', { name: '思考过程' });
-  await expect(done).toHaveAttribute('aria-expanded', 'false');
-  await expect(lastReply(page)).not.toContainText('正在思考');
-  await done.click();
-  await expect(page.getByText(thought)).toBeVisible();
+  await expect(lastReply(page)).toContainText('灯亮了。');
+  await expect(lastReply(page)).not.toContainText('正在回复');
+  await expect(page.locator('.chat-scroll')).not.toContainText(/思考|准备一个自然的回应/);
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await page.getByRole('tab', { name: '模型', exact: true }).click();
+  await expect(page.getByRole('switch', { name: '回复完成提示音' })).toBeVisible();
+  await expect(page.getByRole('switch', { name: /思考/ })).toHaveCount(0);
 });
 
 test('@advanced @advanced-chat @layout 正文包在容器里也边写边出来；草稿不露，点开的面板不会自己合上', async ({
