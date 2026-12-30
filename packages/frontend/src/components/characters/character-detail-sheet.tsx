@@ -12,7 +12,7 @@ import { chatEntryPath } from '@/lib/chat-entry';
 import { rememberPublicCreatorOpener } from '@/lib/roleplay-navigation';
 import { useCharacterSocialQuery } from '@/lib/api/character-social';
 import { characterRoomGradient } from '@/lib/utils/character-hue';
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetDescription } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { lobbyImageUrl } from './character-card';
 import { useTelegramBackButton } from '@/lib/telegram/hooks';
@@ -23,7 +23,7 @@ import { CharacterDetailTabRow } from './character-detail-tab-row';
 import { CharacterReportDialog } from './character-report-dialog';
 import { useChatEntry } from './character-chat-entry';
 import { CharacterDetailIntro } from './character-detail-intro';
-import { CardNameMark } from './world-card-badge';
+import { CharacterDetailTitle } from './character-detail-title';
 
 export type CharacterDetailTab = 'intro' | 'comments';
 interface CharacterDetailSheetProps {
@@ -95,6 +95,7 @@ function CharacterDetailContent({
 }) {
   const detailQuery = useCharacterQuery(characterId, { enabled: open });
   const character = detailQuery.data?.character ?? summary;
+  const [nameCutOff, setNameCutOff] = useState(false);
   const authorName = detailQuery.data?.character.author_name?.trim();
   const publicCreatorId = detailQuery.data?.character.public_creator_id;
   const authorHref = publicCreatorId ? `/creators/${encodeURIComponent(publicCreatorId)}` : null;
@@ -270,10 +271,7 @@ function CharacterDetailContent({
             ) : null}
           </div>
           <div className="min-w-0 flex-1">
-            <SheetTitle className="flex items-center gap-1.5 text-[17px] font-semibold tracking-tight">
-              <span className="truncate">{character?.name ?? '角色详情'}</span>
-              <CardNameMark character={character} />
-            </SheetTitle>
+            <CharacterDetailTitle character={character} onCutOff={setNameCutOff} />
             <SheetDescription
               className={
                 authorName
@@ -368,6 +366,7 @@ function CharacterDetailContent({
           <CharacterDetailIntro
             character={character}
             detail={detailQuery.data?.character}
+            fullName={nameCutOff}
             coverUrl={coverUrl}
             onShowCover={showCover}
             onCoverError={setFailedCover}

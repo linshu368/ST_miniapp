@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 export function CharacterDetailIntro({
   character,
   detail,
+  fullName,
   coverUrl,
   onShowCover,
   onCoverError,
@@ -24,6 +25,8 @@ export function CharacterDetailIntro({
 }: {
   character: CharacterSummary | CharacterDetail | undefined;
   detail: CharacterDetail | undefined;
+  /** 顶栏那一行放不下名字，在这里写出全名 */
+  fullName: boolean;
   coverUrl: string | undefined;
   onShowCover: (button: HTMLButtonElement) => void;
   onCoverError: (url: string) => void;
@@ -67,7 +70,11 @@ export function CharacterDetailIntro({
             alt={character.name}
             width={640}
             height={800}
-            className="block h-auto max-h-[min(46dvh,25rem)] w-full object-cover object-[center_25%]"
+            className={cn(
+              'block h-auto w-full object-cover object-[center_25%]',
+              // 下面还要写全名：封面让出两三行，一打开就看得见
+              fullName ? 'max-h-[min(36dvh,20rem)]' : 'max-h-[min(46dvh,25rem)]'
+            )}
             onError={() => onCoverError(coverUrl)}
           />
           <span
@@ -78,8 +85,17 @@ export function CharacterDetailIntro({
           </span>
         </button>
       ) : null}
+      {fullName && !isContinuation ? (
+        // 读屏已经在标题里念过全名
+        <p
+          aria-hidden
+          className="mb-3 text-pretty break-words font-serif text-[17px] font-semibold leading-[26px] tracking-[0.02em] text-foreground"
+        >
+          {character.name}
+        </p>
+      ) : null}
       {!isContinuation && character.personality_tags.length ? (
-        <div className="-mt-1 mb-4 flex flex-wrap gap-1.5">
+        <div className={cn('mb-4 flex flex-wrap gap-1.5', !fullName && '-mt-1')}>
           {character.personality_tags.slice(0, 6).map((tag) => (
             <span
               key={tag}
