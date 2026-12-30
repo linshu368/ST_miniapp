@@ -135,7 +135,7 @@ admin, admin-cli ──► admin-client ──► shared
 
 ### 5.1 数据库分区
 
-各 schema 管什么、新功能怎么落，见 [CONTRACT.md](db/CONTRACT.md) §1–§2；每张表的现状见 [registry.yaml](db/registry.yaml)。
+各 schema 管什么、新功能怎么落，见 [CONTRACT.md](db/CONTRACT.md) §1–§2；有哪些表见 [精简版](db/registry-digest.md)，单张表的完整登记见 [registry.yaml](db/registry.yaml)。
 
 钱的口径：**支付金额以订单为准，星尘变动以流水为准，钱包余额只是可重建的当前状态；每次可计费动作的报价与实扣在 `billing.usage_charges`。**
 

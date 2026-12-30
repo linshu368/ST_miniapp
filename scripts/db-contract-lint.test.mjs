@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { parse } from 'yaml';
 import { lintSql, loadRegistry } from './db-contract-lint.mjs';
+import { lookup, renderDigest } from './db-registry.mjs';
 
 const registry = {
   schemas: { ops: {}, billing: {}, experience: {}, app_core: {} },
@@ -136,4 +139,36 @@ test('repository registry parses and every move target is registered', () => {
       assert.ok(real.tables[move.to], `${table} → ${move.to} 未登记`);
     }
   }
+});
+
+test('精简版覆盖每张在用的表，和 registry 保持一致', async () => {
+  const digest = await renderDigest();
+  // loadRegistry 会补上改名前的旧表名，这里要对照登记原文。
+  const source = readFileSync(new URL('../docs/db/registry.yaml', import.meta.url), 'utf8');
+  for (const [name, entry] of Object.entries(parse(source).tables)) {
+    const [schema, table] = name.split('.');
+    const section = digest.split(`\n## ${schema}\n`)[1]?.split('\n## ')[0] ?? '';
+    if (entry.status === 'drop') assert.ok(digest.includes(`- \`${name}\``), name);
+    else assert.ok(section.includes(`- \`${table}\` ${entry.nature}`), name);
+  }
+});
+
+test('查详细登记返回原文，并列出提到它的表', () => {
+  const source = [
+    'tables:',
+    '  billing.a:',
+    '    nature: M',
+    '    note: 甲',
+    '  # ── 分组 ──',
+    '  ops.b:',
+    '    nature: O',
+    '    note: 引用 billing.a',
+    '  ops.c: { nature: O }',
+    'runtime_config_keys: {}',
+  ].join('\n');
+  const one = lookup(source, ['billing.a', 'none']);
+  assert.deepEqual(one.entries, ['  billing.a:\n    nature: M\n    note: 甲']);
+  assert.deepEqual(one.mentions, ['ops.b']);
+  assert.deepEqual(one.missing, ['none']);
+  assert.equal(lookup(source, ['ops']).entries.length, 2);
 });
