@@ -3,9 +3,9 @@ name: Trellis 自动归档
 # 单独的一条线（12-08 定）：只把最后一次提交超过 14 天的 Trellis 任务挪进
 # .trellis/tasks/archive/，直接提交到 dev。不开 PR、不跑日常 CI，也不写回 spec。
 #
-# 顺带把结束满 3 个月的 A/B 实验经验卡缩成一行（docs/experiments/ledger.md，只删行、不改写）。
+# 顺带把结束满 3 个月的 A/B 实验经验卡缩成一行（docs/experiments/cards.md，只删行、不改写）。
 #
-# 它自己的规则只有一条：改动必须全部在 .trellis/tasks/ 下或就是 ledger.md，有一个不在就作废、不提交。
+# 它自己的规则只有一条：改动必须全部在 .trellis/tasks/ 下或就是 cards.md，有一个不在就作废、不提交。
 # dev 要求每个提交带「Quality Gate」通过标记；日常代码由 CI 给，归档提交在上面的核对
 # 通过后由本任务自己打（GITHUB_TOKEN 开的 PR / push 不会触发 CI，没法走日常那套）。
 #
@@ -56,9 +56,9 @@ jobs:
             exit 0
           fi
           # 不认 rename，旧路径和新路径都要在允许范围内。
-          outside=$(git -c core.quotePath=false diff --cached --name-only --no-renames | grep -vE '^(\.trellis/tasks/|docs/experiments/ledger\.md$)' || true)
+          outside=$(git -c core.quotePath=false diff --cached --name-only --no-renames | grep -vE '^(\.trellis/tasks/|docs/experiments/cards\.md$)' || true)
           if [ -n "$outside" ]; then
-            echo "::error::归档改到了 .trellis/tasks/ 和经验台账以外的文件，本次作废、不提交："
+            echo "::error::归档改到了 .trellis/tasks/ 和经验卡以外的文件，本次作废、不提交："
             echo "$outside"
             exit 1
           fi
@@ -68,7 +68,7 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           title="chore(trellis): 自动归档 ${count} 个超过 ${DAYS} 天的任务"
-          if ! git diff --cached --quiet -- docs/experiments/ledger.md; then
+          if ! git diff --cached --quiet -- docs/experiments/cards.md; then
             [ "$count" -gt 0 ] && title="${title}，压缩旧实验卡" || title='docs(experiments): 压缩旧实验卡'
           fi
           git commit -q -F - <<EOF

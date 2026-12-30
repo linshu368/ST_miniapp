@@ -308,6 +308,7 @@ function ChatPageComposer({ model: m }: Props) {
   );
 }
 
+// [EXP: stage3-2026-12-29-exit-card-relay]
 function ExitCardRelayHost({ model: m }: Props) {
   const relay = useExitCardRelay({
     characterId: m.entry.characterId,

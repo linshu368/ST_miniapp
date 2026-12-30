@@ -121,7 +121,9 @@ vi.mock('@/lib/perf/grafana', () => ({
 
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.stubGlobal('window', Object.assign(new EventTarget(), { setTimeout, clearTimeout }));
+  // 交互耗时打点会读当前路由，桩里要带上 location。
+  const location = { pathname: '/chat/s1' };
+  vi.stubGlobal('window', Object.assign(new EventTarget(), { setTimeout, clearTimeout, location }));
   vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }));
   runtime.slots = [];
   runtime.index = 0;

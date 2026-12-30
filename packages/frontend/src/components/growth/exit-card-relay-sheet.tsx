@@ -15,6 +15,7 @@ export interface ExitCardRelaySheetProps {
   onLeaveToLobby: () => void;
 }
 
+// [EXP: stage3-2026-12-29-exit-card-relay]
 export function ExitCardRelaySheet({
   open,
   cards,

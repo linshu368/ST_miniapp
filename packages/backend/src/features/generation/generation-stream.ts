@@ -17,9 +17,7 @@ import type {
 import type { ExecutionObservation, RecoveryForward } from './generation-dispatch.js';
 import { runStreamPass, type StreamPass } from './stream-pass.js';
 import {
-  involvesMinor,
   planRecovery,
-  recentDialogue,
   recoveredResult,
   runRecovery,
   toRecoveryRules,
@@ -197,8 +195,7 @@ async function resolveDelivered(
   input: StreamInput,
   primary: StreamPass,
   rules: RecoveryRules,
-  emit: ReturnType<typeof createEmitters>,
-  dialogue: string[]
+  emit: ReturnType<typeof createEmitters>
 ): Promise<{ result: SseTapResult; recovered: boolean }> {
   const { request, log, signal } = input;
   if (primary.end === 'output_cap')
@@ -209,7 +206,6 @@ async function resolveDelivered(
   const plan = planRecovery({
     pass: primary,
     rules,
-    dialogue,
     elapsedMs: request.firstToken ? performance.now() - request.firstToken.requestStartedAt : 0,
     available: Boolean(input.recover && request.firstToken),
   });
@@ -295,7 +291,6 @@ export async function consumeStream(input: StreamInput): Promise<GenerationResul
   const settleOnce = createSettleOnce(input, state);
   const emit = createEmitters(input, state);
   const rules = toRecoveryRules(input.recover ? await readChatRecoveryConfig() : null);
-  const dialogue = recentDialogue(request);
   const primary = await runStreamPass({
     body: upstreamRes.body as ReadableStream<Uint8Array>,
     signal,
@@ -306,12 +301,10 @@ export async function consumeStream(input: StreamInput): Promise<GenerationResul
     onReasoning: emit.reasoning,
     stallMs: rules.interruption?.stallMs ?? null,
     refusal: rules.refusal,
-    // 拒答原文或最近对话涉及未成年人：不掐断、不重写，原样交付（不绕开供应商对未成年人内容的拒绝）。
-    keepOnRefusal: (seen) => involvesMinor([seen, ...dialogue]),
     truncated: billing.provider === 'surplus' && upstreamRes.headers.get('x-si-truncated') === '1',
   });
   logPrimaryEnd(input, primary, emit.visibleChars);
-  const delivered = await resolveDelivered(input, primary, rules, emit, dialogue);
+  const delivered = await resolveDelivered(input, primary, rules, emit);
   if (input.observation.turn) {
     input.observation.turn.deliveredEnd = primary.end;
     input.observation.turn.recovered = delivered.recovered;

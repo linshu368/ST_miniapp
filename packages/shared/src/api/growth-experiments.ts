@@ -4,7 +4,7 @@
  * 设计原则：
  * - 底子长期复用：任何新实验只需要新增一个 experiment_key 条目，无需改 schema、DB 校验函数或后台结构；
  * - 业务逻辑与底子解耦：单次实验的参数 schema 独立声明，收口时整段删除，不影响底子；
- * - 这里只放还没收口的实验。转正的改成普通功能，下线的删干净，结论写进 docs/experiments/ledger.md。
+ * - 这里只放还没收口的实验。转正的改成普通功能，下线的删干净，结论写进 docs/experiments/cards.md。
  */
 import { z } from 'zod';
 
