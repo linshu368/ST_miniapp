@@ -88,11 +88,14 @@ export class AdvancedCardRepository {
     content: AdvancedCardContent;
     source: AdvancedImportSource;
     raw?: unknown;
+    /** 采购批次；只有运营批量导入会带 */
+    batch?: string;
   }): Promise<AdvancedCard> {
     await this.write(input.ownerId, input.id, 'create', null, {
       ...(await this.contentPayload(input.content, input.ownerId)),
       import_source: input.source,
       raw_import: input.raw ?? null,
+      ...(input.batch ? { purchase_batch: input.batch } : {}),
     });
     return this.get(input.id, input.ownerId);
   }

@@ -53,6 +53,7 @@ import { getProductAuthConfig } from './platform/runtime-config.js';
 import adminCliSessionRoutes from './routes/admin-cli-session.js';
 import adminFeedbackCampaignRoutes from './routes/admin-feedback-campaigns.js';
 import adminFreeZoneRoutes from './routes/admin-free-zone.js';
+import adminAdvancedCardRoutes from './routes/admin-advanced-cards.js';
 import adminContinuationRoutes from './routes/admin-continuations.js';
 import adminStatusBarRoutes from './routes/admin-status-bar.js';
 import adminSupabaseProxyRoutes from './routes/admin-supabase-proxy.js';
@@ -301,6 +302,7 @@ const APPLICATION_ROUTES: readonly ((app: FastifyInstance) => Promise<void>)[] =
   communityRoutes,
   adminSupabaseProxyRoutes,
   adminFreeZoneRoutes,
+  adminAdvancedCardRoutes,
   adminContinuationRoutes,
   adminStatusBarRoutes,
   adminCliSessionRoutes,

@@ -311,7 +311,6 @@ export function advancedPublishMissingFields(content: AdvancedCardContent): stri
   return [
     ...(content.info.title.trim() ? [] : ['作品名称']),
     ...(content.info.summary.trim() ? [] : ['简介']),
-    ...(content.info.tags.length ? [] : ['标签']),
     ...(content.prompt.system_prompt.trim() ? [] : ['人设与规则']),
     ...(advancedImageAssetId(content.display.cover) ? [] : ['封面图']),
   ];

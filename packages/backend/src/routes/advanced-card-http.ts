@@ -3,6 +3,7 @@ import {
   ADVANCED_ASSIST_BUSY,
   ADVANCED_ASSIST_FAILED,
   ADVANCED_ASSIST_TOO_LONG,
+  ADVANCED_COVER_USED,
   ADVANCED_IMAGE_UNAVAILABLE,
   ADVANCED_IMPORT_TOO_LARGE,
   ADVANCED_IMPORT_UNRECOGNIZED,
@@ -29,6 +30,12 @@ const ERRORS: Record<string, { status: number; code: string; message: string }> 
     code: ADVANCED_IMAGE_UNAVAILABLE,
     message: '这张图片没能存下来，请换一张',
   },
+  [ADVANCED_COVER_USED]: {
+    status: 409,
+    code: ADVANCED_COVER_USED,
+    message: '这张图已经是别的卡的封面，请换一张',
+  },
+  OWNER_NOT_FOUND: { status: 404, code: 'NOT_FOUND', message: '没有这个用户' },
   FEATURE_UNAVAILABLE: { status: 403, code: 'FORBIDDEN', message: '大世界卡暂未开放' },
   [ADVANCED_ASSIST_BUSY]: {
     status: 429,
@@ -54,7 +61,12 @@ const ERRORS: Record<string, { status: number; code: string; message: string }> 
 const errorCode = (err: unknown): string =>
   err instanceof Error && 'code' in err && typeof err.code === 'string' ? err.code : 'UNKNOWN';
 
-function sendFailure(request: FastifyRequest, reply: FastifyReply, action: string, err: unknown) {
+export function sendAdvancedCardFailure(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  action: string,
+  err: unknown
+) {
   if (err instanceof Error && err.name === 'ZodError')
     return reply.code(400).send(fail('BAD_REQUEST', '填写内容有误或超过上限，请检查后重试'));
   const code = errorCode(err);
@@ -99,7 +111,7 @@ export const handleAdvancedCard =
       if (!request.user) return reply.code(401).send(fail('UNAUTHORIZED', '请先登录'));
       return reply.send(ok(await run(request, (await getOrCreateDbUser(request.user)).id, reply)));
     } catch (err) {
-      return sendFailure(request, reply, action, err);
+      return sendAdvancedCardFailure(request, reply, action, err);
     }
   };
 
