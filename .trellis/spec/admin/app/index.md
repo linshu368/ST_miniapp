@@ -5,5 +5,4 @@
 - 发布、回滚、赠送、删除、上下架要防重复点击并二次确认。
 - 没有 React Router 和 React Query，Refine 只用在最外层；沿用现有的 helper 和页面切换方式，不为一个页面引入新栈。
 - 富文本规则里 source 是可编辑的真相，artifact 是发布产物，不要反向编辑。
-- 加配置、页面或管理接口时，调用代码放 `packages/admin-client`，并同步 CLI，见 `AGENTS.md` §5。
-- `VITE_*` 会打进浏览器包，不放密钥。
+- 加配置、页面或管理接口时，调用代码放 `packages/admin-client` 并同步 CLI，做法见 `packages/admin-cli/README.md` 的「维护」一节。

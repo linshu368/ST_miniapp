@@ -87,11 +87,11 @@ pnpm test:ui --grep @chat                 # 按分组跑（@profile / @creator /
 
 | 文档                                                                            | 内容                                                                   |
 | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)                                    | 架构铁律、对话主链路、数据归属、路由、部署                             |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)                                    | 架构铁律、对话主链路、数据归属、鉴权、部署                             |
 | [docs/architecture/](docs/architecture/)                                        | 各业务的设计背景与坑（对话、计费、VIP 与畅聊、影像、创作与增长、支付） |
 | [docs/db/CONTRACT.md](docs/db/CONTRACT.md)                                      | 数据库落位规则                                                         |
 | [packages/shared/migrations/README.md](packages/shared/migrations/README.md)    | 迁移写法与执行                                                         |
-| [docs/web-h5-release.md](docs/web-h5-release.md)                                | Web 版登录、游客与部署                                                 |
+| [docs/architecture/web.md](docs/architecture/web.md)                            | Web 版登录、游客与部署                                                 |
 | [docs/first-token-fallback.md](docs/first-token-fallback.md)                    | 首字兜底与数据口径                                                     |
 | [docs/grafana/README.md](docs/grafana/README.md)                                | Grafana 看板                                                           |
 | [docs/experiments/README.md](docs/experiments/README.md)                        | A/B 实验：状态、上新、收口、台账                                       |
