@@ -88,6 +88,30 @@ export function surplusThinkingEnabled(modelId: string, userEnabled: boolean): b
 }
 
 /**
+ * 思考关着时，在最后一条用户消息末尾补一句「别先想」的模型（Surplus 模型 id）。只进发给上游的请求，不落库。
+ * gemini-helium 的最低档 minimal 仍有近一半调用在后台想几百到上千 token，venice 又不回传思考：用户干等，
+ * 首字 P50 从 3.8 秒拖到 6.8 秒，六成会触发兜底（2026-12-30 查 7 天线上数据）。旗舰档不放长窗口
+ * （用户定），改 low 则正文首字要 8 秒，思考预算设 0 / 128 反而想得更多。
+ * 补这句话后，同一批真实对话的后台思考从 21/44 降到 1/44，回复长度不变（锁定 venice 回放）。
+ */
+const SURPLUS_DIRECT_OUTPUT_HINT: Readonly<Record<string, string>> = {
+  'gemini-helium': '直接输出正文，不要预先分析、规划或推理。',
+};
+
+export function withDirectOutputHint<T extends { role: string; content: string }>(
+  messages: T[],
+  modelId: string,
+  userThinkingEnabled: boolean
+): T[] {
+  const hint = SURPLUS_DIRECT_OUTPUT_HINT[modelId];
+  if (!hint || surplusThinkingEnabled(modelId, userThinkingEnabled)) return messages;
+  const last = messages.map((message) => message.role).lastIndexOf('user');
+  return messages.map((message, index) =>
+    index === last ? { ...message, content: `${message.content}\n\n${hint}` } : message
+  );
+}
+
+/**
  * 深度思考开关 → Surplus 的思考强度（官方 Reasoning Controls：按 supported_parameters 选写法，
  * `reasoning` 是 `{ effort }` 对象，`reasoning_effort` 是顶层字符串；没声明的由 Surplus 自动去掉）。
  *
