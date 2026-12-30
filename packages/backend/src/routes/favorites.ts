@@ -31,7 +31,7 @@ import {
 } from '../features/continuations/queries.js';
 
 const CHARACTER_ID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 /** 按收藏时间倒序的摘要：普通卡要在架，续章另取摘要（收藏函数已按 can_use_character 过滤）。 */
 async function readFavoriteSummaries(
