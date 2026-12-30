@@ -256,6 +256,37 @@ describe('边写边显示', () => {
     expect(visibleStreamingReply(text)).toBe(text);
   });
 
+  it('整篇正文包在容器里时写一段显示一段；面板仍等写完，卡里有文本规则时等整块', () => {
+    const text =
+      '<div class="story">\n第一段。\n\n第二段。\n<details><summary>面板</summary>行</details>\n</div>\n结尾';
+    const shown = steps(text);
+    expect(shown).toContain('<div class="story">\n第一段。\n');
+    expect(shown.some((step) => step.includes('<details') && !step.includes('</details>'))).toBe(
+      false
+    );
+    expect(shown.at(-1)).toBe(text);
+    shown.reduce((previous, step) => {
+      expect(step.startsWith(previous.trimEnd())).toBe(true);
+      return step;
+    }, '');
+    expect(visibleStreamingReply(text.slice(0, 40), false)).toBe('');
+  });
+
+  it('草稿注释从头到尾都不露出来，也不拆散紧跟着的面板', () => {
+    const panel = '<div class="banner">\n<div class="time">傍晚</div>\n</div>';
+    const text = `<!--<think>\n1. 先想。\n\n<div>再想 a < b。\n</think>\n-->${panel}\n\n正文。`;
+    for (const step of steps(text))
+      expect(JSON.stringify(splitAdvancedReply(step))).not.toMatch(/想|--/);
+    expect(splitAdvancedReply(text)).toEqual([
+      { kind: 'html', source: panel },
+      { kind: 'text', source: '正文。' },
+    ]);
+    expect(splitAdvancedReply('<!-- 只写了草稿就断了\n\n第二段')).toEqual([]);
+    const code = '```html\n<!-- 照常显示 -->\n```';
+    expect(splitAdvancedReply(code)).toEqual([{ kind: 'text', source: code }]);
+    expect(splitAdvancedReply('符号 `<!--` 是注释')).toHaveLength(1);
+  });
+
   it('漏写结束标签、引号没配对都能切完，长文本不会变慢', () => {
     const startedAt = performance.now();
     expect(splitAdvancedReply('<div>'.repeat(3_000)).length).toBe(1);
