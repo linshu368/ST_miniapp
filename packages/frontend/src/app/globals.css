@@ -3,7 +3,9 @@
 @tailwind utilities;
 
 @layer base {
-  :root {
+  /* 只有浅色样式的大世界卡，回复气泡在夜间也用这一套，见 advanced-chat/bubble-style.ts */
+  :root,
+  .advanced-day-bubble {
     /*
       白天色板：浅暖紫底 + 深琥珀强调，与夜间同一色相。
       对比度（sRGB 相对亮度实测）：正文 13.8:1，次要文字 6.8:1，主色 6.0:1，对白 5.5:1。

@@ -267,6 +267,7 @@ export function createAdvancedCardFixture(api: string, ownerId: string) {
       openings: display.openings,
       shortcut_commands: display.shortcut_commands,
       custom_css: display.custom_css,
+      origin: display.origin ?? null,
       background_url: display.background_mobile ? `${api}/assets/scene.svg?tone=1` : null,
       display_rules: prompt.text_rules,
       recommended_model: display.recommended_model,

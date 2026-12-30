@@ -174,6 +174,8 @@ export const AdvancedCardContentSchema = z
         guide_html: LongText,
         custom_css: LongText,
         css_compat_mode: z.string().max(40),
+        /** 按哪家平台的习惯显示回复；没写 = 春水。风月留着 `<font color>`，样式多半只按浅色底设计 */
+        origin: z.literal('fengyue').optional(),
         cover: ImageRef,
         background_desktop: ImageRef,
         background_mobile: ImageRef,

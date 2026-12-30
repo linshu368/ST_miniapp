@@ -36,11 +36,15 @@ function shuffled<T>(items: T[]): T[] {
 export const worldCardCommands: CommandSpec[] = [
   {
     name: 'world-card import',
-    summary: '大世界卡：批量导入买来的卡，打上批次日期，封面从图片文件夹里随机取、不重复',
+    summary:
+      '大世界卡：批量导入买来的卡，打上批次日期，封面用卡自带的，或从图片文件夹里随机取、不重复',
     write: true,
     positionals: [{ name: 'folder', description: '导出文件（.json）所在文件夹', required: true }],
     options: {
-      covers: { type: 'string', description: '封面图片文件夹（png / jpg / webp）' },
+      covers: {
+        type: 'string',
+        description: '卡没有自带封面时用：封面图片文件夹（png / jpg / webp）',
+      },
       batch: {
         type: 'string',
         description: '批次，默认今天的日期；同一天有第二批写成 2026-12-30-2',
@@ -51,25 +55,24 @@ export const worldCardCommands: CommandSpec[] = [
       },
     },
     examples: [
-      'pnpm admin world-card import ./卡 --covers ./图',
+      'pnpm admin world-card import ./卡',
       'pnpm admin world-card import ./卡 --covers ./图 --public --yes',
     ],
     async run(ctx, input) {
       const covers = stringOption(input, 'covers');
       const batch = stringOption(input, 'batch') ?? todayBatch();
-      if (!covers) throw new CliError('usage', '需要 --covers');
       if (!PURCHASE_BATCH_PATTERN.test(batch))
         throw new CliError('usage', `批次要写成日期，如 2026-12-30：${batch}`);
       const files = filesIn(ctx, requiredPositional(input, 'folder'), ['.json']);
-      const images = shuffled(filesIn(ctx, covers, IMAGES));
+      const images = covers ? shuffled(filesIn(ctx, covers, IMAGES)) : null;
       const publish = input.options.public === true;
       if (!files.length) throw new CliError('usage', '文件夹里没有 .json 文件');
-      if (images.length < files.length)
+      if (images && images.length < files.length)
         throw new CliError('usage', `图片不够：${files.length} 张卡，只有 ${images.length} 张图`);
-      const preview = { cards: files.length, images: images.length, batch, publish };
+      const preview = { cards: files.length, images: images?.length ?? 0, batch, publish };
       await ctx.confirm({
         action: `导入 ${files.length} 张大世界卡（批次 ${batch}，${publish ? '直接公开' : '先留作草稿'}）`,
-        human: `由官方发布、不写作者；可选封面 ${images.length} 张`,
+        human: `由官方发布、不写作者；${images ? `可选封面 ${images.length} 张` : '封面用卡自带的'}`,
         preview,
       });
       const { client, config } = await ctx.auth();
@@ -80,7 +83,7 @@ export const worldCardCommands: CommandSpec[] = [
           importPurchasedCard(client, config.apiUrl, {
             batch,
             raw: ctx.readJsonFile(file) as Record<string, unknown>,
-            cover_base64: ctx.readBytes(image).toString('base64'),
+            ...(image ? { cover_base64: ctx.readBytes(image).toString('base64') } : {}),
             publish,
           }),
         ({ data, error }) =>

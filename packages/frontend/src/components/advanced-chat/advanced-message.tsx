@@ -22,11 +22,12 @@ import { useDisplayText, type DisplayRuleRunner } from '@/lib/advanced-chat/disp
 import { cn } from '@/lib/utils';
 import { ADVANCED_PROSE_CLASS, AdvancedReply } from './advanced-reply';
 import { AdvancedWaiting } from './advanced-waiting';
-import { AI_BUBBLE_CLASS, USER_BUBBLE_CLASS } from './bubble-style';
+import { aiBubbleClass, USER_BUBBLE_CLASS, type ReplyLook } from './bubble-style';
 
 /** 整段对话共用、不随消息变化的东西 */
 export interface AdvancedDisplayContext {
   title: string;
+  look: ReplyLook;
   userSteps: AdvancedRuleStep[];
   aiSteps: AdvancedRuleStep[];
   runner: DisplayRuleRunner;
@@ -106,13 +107,14 @@ function AiMessage({
   const segments = useMemo(() => splitAdvancedReply(text ?? ''), [text]);
   const pending = streaming && !segments.length;
   return (
-    <div className={cn('bd-ai-msg min-w-0', AI_BUBBLE_CLASS)}>
+    <div className={cn('bd-ai-msg min-w-0', aiBubbleClass(context.look))}>
       {pending ? <AdvancedWaiting turn={turn ?? message.id} /> : null}
       {segments.length ? (
         <AdvancedReply
           segments={segments}
           streaming={streaming}
           scope={scopeOf(message)}
+          look={context.look}
           onCopy={context.onCopy}
         />
       ) : streaming ? null : (

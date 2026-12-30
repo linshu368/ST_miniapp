@@ -90,4 +90,21 @@ describe('导入买来的卡', () => {
     for (const spy of [mocks.create, mocks.publish, mocks.storeCover])
       expect(spy).not.toHaveBeenCalled();
   });
+
+  it('没给备用封面时用卡自带的；取不到就算失败，不留下半张卡', async () => {
+    const { cover_base64: _unused, ...own } = input({ cover: 'https://img.example/a.png' });
+    mocks.transfer.mockRejectedValueOnce(new Error('断了一下')).mockResolvedValue({
+      asset_id: '00000000-0000-4000-8000-000000000009',
+    });
+    expect(await importPurchasedCard({ ...own, publish: false })).toMatchObject({
+      created: true,
+      cover_used: false,
+    });
+    mocks.create.mockClear();
+    mocks.transfer.mockRejectedValue(new Error('失效'));
+    await expect(importPurchasedCard(own)).rejects.toMatchObject({
+      code: 'ADVANCED_IMAGE_UNAVAILABLE',
+    });
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
 });

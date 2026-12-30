@@ -21,6 +21,19 @@ const INLINE_TAGS = new Set(
   )
 );
 
+/** 浏览器和我们都原样留着的标签；不在里面的，显示时都换成了 div */
+export const KNOWN_HTML_TAGS = new Set(
+  (
+    'a abbr address article aside audio b bdi bdo big blockquote body br button canvas caption center cite code col ' +
+    'colgroup data dd del details dfn div dl dt em fieldset figcaption figure font footer form h1 h2 h3 h4 h5 h6 ' +
+    'header hr html i iframe img input ins kbd label legend li link main mark menu nav ol optgroup option output p ' +
+    'picture pre q rp rt ruby s samp script section select small source span strike strong style sub summary sup ' +
+    'svg table tbody td template textarea tfoot th thead time title tr track tt u ul var video wbr ' +
+    'circle clippath defs ellipse filter foreignobject g image line lineargradient mask path pattern polygon ' +
+    'polyline radialgradient rect stop symbol text textpath tspan use'
+  ).split(' ')
+);
+
 interface Tag {
   name: string;
   start: number;
@@ -179,9 +192,17 @@ function splitBlocks(text: string, fences: Array<[number, number]>): AdvancedRep
 const LIVE_CONTAINERS = new Set('div section article main'.split(' '));
 const MAX_LIVE_DEPTH = 6;
 
+/** 包住整篇回复的自造标签：前面没有别的内容。思考草稿不算，写完再说。 */
+const isShell = (text: string, tag: Tag): boolean =>
+  /^[a-z][\w:-]*$/.test(tag.name) &&
+  !KNOWN_HTML_TAGS.has(tag.name) &&
+  !/^think/.test(tag.name) &&
+  !withoutComments(text.slice(0, tag.start)).trim();
+
 /**
  * 还在写的时候先显示到哪里：停在第一个没闭合的标签前，闭合了再整块出现；完整网页等全部写完。
- * 没闭合的容器例外，里面写完一段就显示一段。卡里有文本规则时（live = false）不这样，规则要拿到整块才能替换。
+ * 没闭合的容器例外，里面写完一段就显示一段；一开头就是作者自造的标签（风月的 `<ai>`）也算，那是整篇的外壳。
+ * 卡里有文本规则时（live = false）不这样，规则要拿到整块才能替换。
  * 中文名的标记也先藏住，它们多半要等文本规则整体替换；注释玩家看不到，写到一半也不能露出来。
  */
 export function visibleStreamingReply(text: string, live = true): string {
@@ -217,7 +238,8 @@ export function visibleStreamingReply(text: string, live = true): string {
       cursor = end;
       continue;
     }
-    const enter = live && tag.end > 0 && LIVE_CONTAINERS.has(tag.name) && depth < MAX_LIVE_DEPTH;
+    const container = LIVE_CONTAINERS.has(tag.name) || isShell(visible, tag);
+    const enter = live && tag.end > 0 && container && depth < MAX_LIVE_DEPTH;
     if (!enter) return visible.slice(0, tag.start);
     depth += 1;
     cursor = tag.end;

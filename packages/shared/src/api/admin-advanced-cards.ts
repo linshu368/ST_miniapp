@@ -13,8 +13,8 @@ export const AdminImportAdvancedCardRequestSchema = z
     batch: z.string().regex(PURCHASE_BATCH_PATTERN),
     /** 导出文件的 JSON 原文 */
     raw: z.record(z.unknown()),
-    /** 原文件没有能用的封面时用它 */
-    cover_base64: z.string().min(1),
+    /** 原文件没有能用的封面时用它；不给就必须用原文件自带的，取不到算失败，重跑会再取 */
+    cover_base64: z.string().min(1).optional(),
     publish: z.boolean(),
   })
   .strict();
