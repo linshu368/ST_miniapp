@@ -3,6 +3,9 @@
  * 报错 = 出字前失败；中断 = 出字后没写完，含被截断（reason=length）；拒答 = 词池命中或供应商内容过滤；
  * 超时 = 没按时出字。两个指标：
  *
+ * 拒答按 reason 分三种，互斥：refusal_minor = 原话提到未成年（只有背景润色分）；refusal_words = 其余文字拒答，
+ * 含没说原因的；content_filter = 供应商拦截、不给原因，不猜是否涉及未成年。
+ *
  * 标签 kind 是润色的模块（开场白 / 背景），看板按它分开统计，不合算。
  *
  * - st_creator_polish_turns：每次润色一条，用户最终拿到的结果；platform/model 是首发。
@@ -47,7 +50,10 @@ function callVerdict(report: PolishAttemptReport, timedOut: boolean): Verdict | 
       if (!timedOut) return null;
       return { outcome: started ? 'interrupted' : 'timeout', reason: 'total_deadline' };
     case 'refused':
-      return { outcome: 'refused', reason: 'refusal_words' };
+      return {
+        outcome: 'refused',
+        reason: report.refusedMinor ? 'refusal_minor' : 'refusal_words',
+      };
     case 'content_filter':
       return { outcome: 'refused', reason: 'content_filter' };
     case 'http_error': {
