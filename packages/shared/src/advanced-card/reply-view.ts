@@ -111,12 +111,37 @@ export function splitAdvancedReply(raw: string): AdvancedReplySegment[] {
   if (inFence && inFence.search(PAGE_START) === 0) return [{ kind: 'page', source: inFence }];
   const fences = fencedRanges(text);
   const page = pageStart(text, fences);
-  if (page < 0) return splitBlocks(text, fences);
-  const before = text.slice(0, page);
-  return [
-    ...splitBlocks(before, fencedRanges(before)),
-    { kind: 'page', source: text.slice(page).trim() },
-  ];
+  const body = withoutComments(page < 0 ? text : text.slice(0, page));
+  const segments = splitBlocks(body, fencedRanges(body));
+  if (page >= 0) segments.push({ kind: 'page', source: text.slice(page).trim() });
+  return segments;
+}
+
+/**
+ * 去掉注释：作者常让模型先在里面打草稿，玩家本来就看不到。要赶在切段之前，
+ * 否则草稿里的空行和标签会把它切开，后半截当成正文露出来，紧跟着的面板也被拆散。
+ */
+function withoutComments(source: string): string {
+  let text = source;
+  let cursor = 0;
+  const hasFence = /`{3}|~{3}/.test(source);
+  for (;;) {
+    const start = text.indexOf('<!--', cursor);
+    if (start < 0) return text;
+    const fence = hasFence ? fenceAt(fencedRanges(text), start) : undefined;
+    if (fence) {
+      cursor = fence[1];
+      continue;
+    }
+    const end = text.indexOf('-->', start + 2);
+    if (end < 0) {
+      // 没写完的注释浏览器会一直藏到结尾；夹在一行中间的多半只是提到这个符号，照常显示
+      const lineStart = text.lastIndexOf('\n', start) + 1;
+      return text.slice(lineStart, start).trim() ? text : text.slice(0, start);
+    }
+    text = text.slice(0, start) + text.slice(end + 3);
+    cursor = start;
+  }
 }
 
 function splitBlocks(text: string, fences: Array<[number, number]>): AdvancedReplySegment[] {
@@ -150,18 +175,33 @@ function splitBlocks(text: string, fences: Array<[number, number]>): AdvancedRep
   return segments;
 }
 
+/** 作者常把整篇正文包在这几种容器里，等它闭合才显示就要对着空白等到写完 */
+const LIVE_CONTAINERS = new Set('div section article main'.split(' '));
+const MAX_LIVE_DEPTH = 6;
+
 /**
  * 还在写的时候先显示到哪里：停在第一个没闭合的标签前，闭合了再整块出现；完整网页等全部写完。
- * 中文名的标记也先藏住，它们多半要等文本规则整体替换。
+ * 没闭合的容器例外，里面写完一段就显示一段。卡里有文本规则时（live = false）不这样，规则要拿到整块才能替换。
+ * 中文名的标记也先藏住，它们多半要等文本规则整体替换；注释玩家看不到，写到一半也不能露出来。
  */
-export function visibleStreamingReply(text: string): string {
+export function visibleStreamingReply(text: string, live = true): string {
   if (LEADING_STYLE.test(text)) return '';
   const fences = fencedRanges(text);
   if (/^\s*(`{3,}|~{3,})/.test(text) && PAGE_START.test(text)) return '';
   const page = pageStart(text, fences);
   const visible = page < 0 ? text : text.slice(0, page);
   let cursor = 0;
-  for (let tag = nextTag(visible, 0); tag; tag = nextTag(visible, cursor)) {
+  let depth = 0;
+  for (;;) {
+    const tag = nextTag(visible, cursor);
+    const comment = visible.indexOf('<!--', cursor);
+    if (comment >= 0 && (!tag || comment < tag.start) && !fenceAt(fences, comment)) {
+      const end = visible.indexOf('-->', comment);
+      if (end < 0) return visible.slice(0, comment);
+      cursor = end + 3;
+      continue;
+    }
+    if (!tag) break;
     const fence = fenceAt(fences, tag.start);
     if (fence) {
       cursor = fence[1];
@@ -173,9 +213,17 @@ export function visibleStreamingReply(text: string): string {
       continue;
     }
     const end = closeOf(visible, tag);
-    if (end < 0) return visible.slice(0, tag.start);
-    cursor = end;
+    if (end >= 0) {
+      cursor = end;
+      continue;
+    }
+    const enter = live && tag.end > 0 && LIVE_CONTAINERS.has(tag.name) && depth < MAX_LIVE_DEPTH;
+    if (!enter) return visible.slice(0, tag.start);
+    depth += 1;
+    cursor = tag.end;
   }
+  // 容器里的字按行出现：整块要重新排版，逐字重排在慢手机上会卡
+  if (depth) return visible.slice(0, Math.max(cursor, visible.lastIndexOf('\n') + 1));
   // 刚写出「<」或「<!DOC」，还不知道是什么
   return visible.replace(/<(?:[/!][^<>]*)?$/, '');
 }
