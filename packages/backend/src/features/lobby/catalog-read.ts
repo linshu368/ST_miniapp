@@ -1,6 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
-import { isOfficialCreator } from '../creator/official.js';
 import type { RecommendationCandidate } from './recommendation-ranking.js';
 
 type Reader = Pick<PrismaClient, '$queryRaw'>;
@@ -55,7 +54,8 @@ function readSnapshot<T>(
   return { fingerprint: row.fingerprint, value: decode(row.payload) };
 }
 
-/** Revalidate the exact projection in PostgreSQL; transfer it only when it changed.
+/** 个性化推荐和公共首屏只排角色分区的卡；大世界卡另成一区，占了名额玩家也看不到。
+ * Revalidate the exact projection in PostgreSQL; transfer it only when it changed.
  * The caller retains its existing TTL/single-flight and owns this snapshot. No updated_at assumption.
  */
 export async function readRecommendationCatalog(
@@ -74,6 +74,7 @@ export async function readRecommendationCatalog(
       WHERE NOT c.is_test
         AND l.enabled AND l.archived_at IS NULL
         AND (cr.character_id IS NULL OR (cr.state='ready' AND cr.visibility='public' AND cr.approved_revision IS NOT NULL))
+        AND cr.card_format IS DISTINCT FROM 'advanced'
       ORDER BY l.sort_order ASC,c.created_at DESC LIMIT 10000
     ), document AS MATERIALIZED (
       SELECT coalesce(jsonb_agg(jsonb_build_object(
@@ -92,10 +93,7 @@ export async function readRecommendationCatalog(
         : [],
       canExplore: row.can_explore === true,
       ...(typeof row.listed_at_ms === 'number' ? { listedAtMs: row.listed_at_ms } : {}),
-      // 官方发布的不算同一个作者，否则推荐里最多只出一两张
-      ...(row.creator_id && !isOfficialCreator(row.creator_id)
-        ? { creatorId: row.creator_id }
-        : {}),
+      ...(typeof row.creator_id === 'string' ? { creatorId: row.creator_id } : {}),
     }))
   );
 }

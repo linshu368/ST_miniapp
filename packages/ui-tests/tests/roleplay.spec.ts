@@ -94,9 +94,9 @@ test('@roleplay @layout 浏览角色时栏目固定，进聊天后可返回', as
       (request) => request.method === 'GET' && request.path === `/api/characters/${IDS.character}`
     )
   ).toHaveLength(0);
-  const discover = page.getByRole('heading', { name: '发现', exact: true });
+  const zones = page.getByRole('tablist', { name: '大厅分区' });
   await page.evaluate(() => window.scrollTo(0, 700));
-  await expect(discover).toBeInViewport();
+  await expect(zones).toBeInViewport();
   await expect(page.getByRole('textbox', { name: '搜索角色', exact: true })).toBeInViewport();
   await expect(page.getByRole('tablist', { name: '角色排序' })).not.toBeInViewport();
   await preview.screenshot('角色下滑保留栏目与搜索', { fullPage: false });

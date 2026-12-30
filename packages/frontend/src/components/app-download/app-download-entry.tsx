@@ -60,8 +60,11 @@ export function AppDownloadPill() {
       className="group inline-flex min-h-11 shrink-0 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <span className="inline-flex h-[34px] items-center gap-1.5 whitespace-nowrap rounded-full border border-primary/45 bg-primary/[0.08] pl-[5px] pr-3 text-[12.5px] font-bold tracking-[0.04em] text-primary transition-opacity group-active:opacity-80 dark:border-[#f1dfc3]/40 dark:bg-[#d9b88a]/[0.08] dark:text-[#f1dfc3]">
-        <AppIcon className="size-6 rounded-full" />
-        下载 APP
+        {/* 标题位放了两个分区，常见的 360 宽安卓放不下整句 */}
+        <AppIcon className="size-6 rounded-full max-[359px]:hidden" />
+        <span className="max-[359px]:pl-1.5">
+          下载<span className="max-[389px]:hidden"> APP</span>
+        </span>
       </span>
     </button>
   );

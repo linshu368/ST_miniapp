@@ -108,7 +108,7 @@ test('@advanced @advanced-chat @layout 气泡的颜色和尺寸与春水一致�
   await expect(lastReply(page)).toHaveCSS('color', 'rgb(255, 0, 0)');
 });
 
-test('@advanced @layout 大世界卡在大厅、角色资料和收藏里带标记，纯文本卡不带', async ({
+test('@advanced @layout 大世界卡在搜索、角色资料和收藏里带标记，纯文本卡不带', async ({
   page,
   preview,
 }) => {
@@ -132,9 +132,13 @@ test('@advanced @layout 大世界卡在大厅、角色资料和收藏里带标�
   );
   await page.goto('/characters');
   const posters = page.locator('[data-lobby-character-id]');
+  await expect(posters.first()).toBeVisible();
+  // 「角色」分区里没有它，搜索才会和角色卡混着出
+  await expect(page.locator(`[data-lobby-character-id="${worldId}"]`)).toHaveCount(0);
+  await page.getByRole('textbox', { name: '搜索角色', exact: true }).fill('旅人');
   await expect(posters.getByText('大世界', { exact: true })).toHaveCount(1);
   await expectMobileLayout(page);
-  await preview.screenshot('大世界-大厅');
+  await preview.screenshot('大世界-搜索');
 
   await page.locator(`[data-lobby-character-id="${worldId}"] article > button`).first().click();
   const sheet = page.getByRole('dialog');

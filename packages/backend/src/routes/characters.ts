@@ -189,7 +189,12 @@ async function findLatestListedAt(log: FastifyBaseLogger): Promise<Date | null> 
   try {
     const listed = await prisma.character.findFirst({
       where: {
-        AND: [discoverableCharacterWhere, { listing: { is: { last_listed_at: { not: null } } } }],
+        AND: [
+          discoverableCharacterWhere,
+          { listing: { is: { last_listed_at: { not: null } } } },
+          // 「最新」在角色分区里，大世界卡上新不该点亮它
+          { NOT: { creation: { is: { card_format: 'advanced' } } } },
+        ],
       },
       orderBy: { listing: { last_listed_at: 'desc' } },
       select: { listing: { select: { last_listed_at: true } } },
@@ -204,7 +209,7 @@ async function findLatestListedAt(log: FastifyBaseLogger): Promise<Date | null> 
 
 function registerCharacterList(app: FastifyInstance): void {
   app.get('/api/characters', async (request, reply) => {
-    const query = request.query as { sort?: unknown; limit?: unknown; ids?: unknown };
+    const query = request.query as Record<'sort' | 'limit' | 'ids' | 'format', unknown>;
     const sort = parseLobbySort(query.sort);
     const headOnly = sort === 'recommended' && query.limit === String(LOBBY_ROTATION_HEAD_SIZE);
     const requestedIds =
@@ -249,6 +254,9 @@ function registerCharacterList(app: FastifyInstance): void {
         snapshot,
       });
     }
+
+    if (query.format === 'advanced')
+      ordered = ordered.filter((c) => c.creation?.card_format === 'advanced');
 
     // A cover is optional public presentation: one storage failure must not reject the directory.
     const avatarUrls = await resolvePublicCharacterAvatarUrls(ordered, request.log);
