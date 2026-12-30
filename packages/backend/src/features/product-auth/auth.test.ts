@@ -25,6 +25,7 @@ vi.mock('../../platform/runtime-config.js', () => ({
 }));
 import { ProductAuthError } from './types.js';
 import {
+  isTelegramMiniappRequest,
   requireProductAuth,
   optionalProductAuth,
   requireTelegramIdentity,
@@ -194,6 +195,40 @@ describe('product identity guard', () => {
       expect((await app.inject({ url: '/telegram-only', headers: { cookie } })).statusCode).toBe(
         200
       );
+    } finally {
+      await app.close();
+    }
+  });
+  it('recognises the Telegram mini app on cookie reads, but not Telegram login on the web', async () => {
+    const app = Fastify();
+    app.get('/surface', { preHandler: [requireProductAuth] }, async (request) => ({
+      miniapp: isTelegramMiniappRequest(request),
+    }));
+    const telegram = {
+      businessUserId: '10000000-0000-4000-8000-000000000001',
+      createdAt: '2026-11-29T00:00:00Z',
+      method: 'telegram',
+      id: 123,
+      first_name: 'Fixture',
+    };
+    const read = async (origin?: string) =>
+      (
+        await app.inject({ url: '/surface', headers: { cookie, ...(origin ? { origin } : {}) } })
+      ).json().miniapp;
+    try {
+      mocks.read.mockResolvedValue(telegram);
+      expect(await read('https://app.themijing.com')).toBe(true);
+      expect(await read('https://android.themijing.com')).toBe(false);
+      expect(await read()).toBe(false);
+      mocks.read.mockResolvedValue({ ...telegram, method: 'email', id: undefined });
+      expect(await read('https://app.themijing.com')).toBe(false);
+      mocks.telegram.mockImplementation(async (request) => {
+        request.user = { id: 123, first_name: 'Fixture' };
+      });
+      expect(
+        (await app.inject({ url: '/surface', headers: { 'x-init-data': 'synthetic' } })).json()
+          .miniapp
+      ).toBe(true);
     } finally {
       await app.close();
     }

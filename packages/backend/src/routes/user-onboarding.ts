@@ -7,7 +7,7 @@ import {
   type UserOnboardingData,
 } from '@miniapp/shared';
 import { createFixedWindowLimiter, rateLimitUserKey } from '../lib/rate-limit.js';
-import { requireProductAuth } from '../middleware/product-auth.js';
+import { isTelegramMiniappRequest, requireProductAuth } from '../middleware/product-auth.js';
 
 const starterChipsLimiter = createFixedWindowLimiter({
   name: 'starter_chips',
@@ -15,7 +15,6 @@ const starterChipsLimiter = createFixedWindowLimiter({
   windowMs: 60_000,
 });
 import { getOrCreateDbUserRecord } from '../lib/user.js';
-import { isProductSessionUser } from '../features/product-auth/types.js';
 import { generateStarterChips, STARTER_CHIP_TURNS } from '../features/growth/starter-chips.js';
 import { resolveDirectRoom } from '../features/growth/direct-room-experiment.js';
 
@@ -40,9 +39,9 @@ export function registerUserOnboardingRoute(app: FastifyInstance): void {
     try {
       const user = await getOrCreateDbUserRecord(request.user);
       const base = onboardingEligibility(user.created_at, Number(user.total_round));
-      // [EXP: 2026-12-29-direct-room] 仅 Telegram MiniApp 原生新用户（非 Web/Android 会话、0 轮）入组
+      // [EXP: 2026-12-29-direct-room] 仅 Telegram 小程序里的新用户（不含 Web/Android、0 轮）入组
       const directRoom =
-        base.eligible && user.id && !isProductSessionUser(request.user)
+        base.eligible && user.id && isTelegramMiniappRequest(request)
           ? await resolveDirectRoom(user.id, Number(user.total_round))
           : null;
       const data: UserOnboardingData =

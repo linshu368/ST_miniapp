@@ -23,6 +23,7 @@ export function recordTelegramPmPermission(status: TelegramPmPromptStatus) {
   });
 }
 
+// [EXP: stage3-2026-12-29-exit-card-relay]
 export function prepareExitCardRelay(currentCharacterId: string) {
   const qs = new URLSearchParams({ current_character_id: currentCharacterId }).toString();
   return apiClient<PrepareExitCardRelayData>(`/api/growth/exit-card-relay?${qs}`);

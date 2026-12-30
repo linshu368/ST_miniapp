@@ -1,7 +1,7 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { fail, type AuthMethod } from '@miniapp/shared';
 import { optionalTelegramAuth, requireTelegramAuth } from './auth.js';
-import { ProductAuthError } from '../features/product-auth/types.js';
+import { isProductSessionUser, ProductAuthError } from '../features/product-auth/types.js';
 import { bindBusinessContext } from '../platform/observability/context.js';
 import { resolveRequestClientSurface } from '../platform/observability/http-business.js';
 import { bindBackendUserContext } from '../platform/observability/sentry.js';
@@ -84,6 +84,16 @@ async function authenticate(request: FastifyRequest, reply: FastifyReply, option
     if (!(error instanceof ProductAuthError)) throw error;
     return reply.status(error.status).send(fail(error.code, error.message));
   }
+}
+
+/**
+ * 是不是从 Telegram 小程序里打开的。小程序的 GET 为省一次预检改用会话 Cookie，不带 X-Init-Data，
+ * 所以不能拿「没有产品会话」当小程序；网页版用 Telegram 登录的人身份相同，要靠来源端区分。
+ */
+export function isTelegramMiniappRequest(request: FastifyRequest): boolean {
+  if (!request.user) return false;
+  if (!isProductSessionUser(request.user)) return true;
+  return request.user.method === 'telegram' && resolveRequestClientSurface(request) === 'telegram';
 }
 
 /** Telegram evidence endpoints also accept an OIDC session, but never an email identity. */

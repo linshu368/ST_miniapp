@@ -1,5 +1,5 @@
 /**
- * [EXP: 2026-12-10-premium-first5] 新用户前 N 轮（默认 5 轮）静默升级强模型实验：
+ * [EXP: 2026-12-10-premium-first5] [EXP: 2026-12-29-premium-first20] 新用户前 N 轮（默认 5 轮）静默升级强模型实验：
  *
  * - 仅在畅聊轮次（resolveFreeZoneTurn 确认畅聊可用后）触发分桶，Control 与 Treatment 在同一触发点入组；
  * - Control（params.enabled !== true）零额外查询，直接返回原畅聊模型；
