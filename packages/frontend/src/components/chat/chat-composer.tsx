@@ -132,7 +132,7 @@ export function ChatComposer({
   return (
     <div
       className={cn(
-        'relative flex min-h-0 max-h-full shrink flex-col bg-background px-2.5 pt-2 group-data-[bg=on]/chat:bg-transparent group-data-[bg=on]/chat:bg-gradient-to-b group-data-[bg=on]/chat:from-transparent group-data-[bg=on]/chat:to-background/70 group-data-[bg=on]/chat:to-40%',
+        'relative flex min-h-0 max-h-full shrink flex-col bg-background px-2.5 pt-2 group-data-[bg=on]/chat:bg-transparent group-data-[bg=on]/chat:bg-gradient-to-b group-data-[bg=on]/chat:from-transparent group-data-[bg=on]/chat:to-background/70 group-data-[bg=on]/chat:to-40% pc:mx-auto pc:w-full pc:max-w-[50rem] pc:!bg-transparent pc:!bg-none',
         focused ? 'pb-2' : 'pb-[var(--composer-bottom-space)]'
       )}
     >

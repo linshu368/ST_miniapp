@@ -28,7 +28,8 @@ export function PromptSection({
 }) {
   const { prompt } = editor.content;
   return (
-    <div className="space-y-4">
+    // 长文本：电脑上占满剩下的高度，行宽收在好读的范围
+    <div className="space-y-4 pc:mx-auto pc:max-w-[54rem] pc:[&_textarea]:min-h-[calc(100dvh-13.5rem)]">
       <Segmented label="主提示词" options={PROMPT_TABS} value={tab} onChange={onTab} />
       {tab === '破甲词' ? (
         <TextArea
@@ -71,7 +72,7 @@ export function PromptSection({
         />
       ) : null}
       {tab === '前后置词' ? (
-        <>
+        <div className="space-y-4 pc:[&_textarea]:!min-h-[calc(50dvh-9.5rem)]">
           <TextArea
             label="前置提示词"
             placeholder="包裹在用户消息之前发送"
@@ -84,7 +85,7 @@ export function PromptSection({
             value={prompt.post_prompt}
             onChange={(post_prompt) => editor.patchPrompt({ post_prompt })}
           />
-        </>
+        </div>
       ) : null}
       {tab === '拼接预览' ? <OrderPreview prompt={prompt} /> : null}
     </div>

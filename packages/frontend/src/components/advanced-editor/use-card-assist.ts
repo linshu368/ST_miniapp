@@ -17,6 +17,8 @@ const NOTES: Record<StageIssue['kind'], string> = {
   covered: '有按钮可能点不到',
 };
 const KEEP_CHANGES = 20;
+/** 停手这么久再替作者量一遍 */
+const CHECK_DELAY_MS = 1_200;
 
 interface Change {
   ask: string;
@@ -30,9 +32,19 @@ interface Slot {
   error: string;
   /** 改好了但还有没解决的地方 */
   note: string;
+  /** 作者自己手写之后量出来的问题 */
+  warning: string;
   changes: Change[];
 }
-const EMPTY: Slot = { view: '表单', text: '', busy: false, error: '', note: '', changes: [] };
+const EMPTY: Slot = {
+  view: '表单',
+  text: '',
+  busy: false,
+  error: '',
+  note: '',
+  warning: '',
+  changes: [],
+};
 
 export interface CardAssist extends Omit<Slot, 'changes'> {
   /** 当前内容就是上一句改出来的，可以撤回；作者自己动过以后就不能了，免得把手改的也撤掉 */
@@ -53,7 +65,7 @@ interface Inspection {
  * 「说一句就改」：引导页和美化各记各的。放在编辑页最外层，等的时候去别的栏目看看也不会断；
  * 离开编辑页就取消。美化改完先自己量一遍，有新问题带回去再改一次，最后一次性换上。
  */
-export function useCardAssist(editor: AdvancedEditorModel) {
+export function useCardAssist(editor: AdvancedEditorModel, checkHandWritten: boolean) {
   const [slots, setSlots] = useState<Record<AdvancedAssistTarget, Slot>>({
     guide: EMPTY,
     css: EMPTY,
@@ -89,6 +101,20 @@ export function useCardAssist(editor: AdvancedEditorModel) {
   );
 
   const content = editor.content.display;
+  // 自己手写美化时，字看不清、撑破这些也提醒一声；刚打开时不查
+  const css = content.custom_css;
+  const checked = useRef(css);
+  const { busy } = slots.css;
+  useEffect(() => {
+    if (!checkHandWritten || busy || checked.current === css) return;
+    const timer = window.setTimeout(() => {
+      checked.current = css;
+      void inspect(css).then(([issue]) =>
+        patch('css', { warning: issue ? NOTES[issue.kind] : '' })
+      );
+    }, CHECK_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [checkHandWritten, busy, css, inspect, patch]);
   const lastChange = (target: AdvancedAssistTarget) => {
     const change = slots[target].changes.at(-1);
     return change?.after === content[FIELD[target]] ? change : undefined;
@@ -108,6 +134,7 @@ export function useCardAssist(editor: AdvancedEditorModel) {
       text: '',
       error: '',
       note: '',
+      warning: '',
       ...(before.trim() ? { view: '预览' } : {}),
     });
     const request = async (current: string, issues: string[]) =>
@@ -124,6 +151,8 @@ export function useCardAssist(editor: AdvancedEditorModel) {
       if (editor.session.getState().content.display[FIELD[target]] !== before)
         throw new Error('内容刚换过，没有改上，再说一次');
       editor.patchDisplay({ [FIELD[target]]: after });
+      // 这份刚量过，别再量一次把结论冲掉
+      if (target === 'css') checked.current = after;
       patch(target, {
         busy: false,
         note,
@@ -154,6 +183,8 @@ export function useCardAssist(editor: AdvancedEditorModel) {
   });
   return { guide: assist('guide'), look: assist('css'), inspection };
 }
+
+export type CardAssists = ReturnType<typeof useCardAssist>;
 
 /** 只管这次改动新带来的问题；作者原来就这样的地方不动。 */
 async function checkLook(

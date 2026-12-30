@@ -139,7 +139,7 @@ function layoutIssues(stage: Element): StageIssue[] {
   for (const control of stage.querySelectorAll(CONTROLS)) {
     if (!visible(control)) continue;
     const { left, top, width, height } = control.getBoundingClientRect();
-    const top1 = document
+    const top1 = stage.ownerDocument
       .elementsFromPoint(left + width / 2, top + height / 2)
       .find((element) => stage.contains(element));
     if (top1 && !control.contains(top1) && !top1.closest('button')) {
@@ -152,17 +152,20 @@ function layoutIssues(stage: Element): StageIssue[] {
 
 /** 两种昼夜在同一帧里量完再切回来，屏幕上不会闪。 */
 export function inspectStage(stage: Element): StageIssue[] {
-  const root = document.documentElement;
+  // 电脑上画面在内嵌的手机窗口里，要量的是那个窗口
+  const page = stage.ownerDocument;
+  const root = page.documentElement;
   const night = root.classList.contains('dark');
   // 页面自己要等下一拍才配字色，这里当场配好，量到的才是玩家看到的
   const show = (dark: boolean) => {
     root.classList.toggle('dark', dark);
-    if (stage instanceof HTMLElement) applyReadableInk(stage);
+    // 内嵌窗口里的元素不是这个窗口的 HTMLElement，不能用 instanceof 判断
+    applyReadableInk(stage as HTMLElement);
   };
   // 开着过渡动画时，刚切过去读到的还是原来的颜色
-  const still = document.createElement('style');
+  const still = page.createElement('style');
   still.textContent = '*,*::before,*::after{transition:none!important}';
-  document.head.append(still);
+  page.head.append(still);
   try {
     return [
       ...layoutIssues(stage),

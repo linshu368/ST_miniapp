@@ -140,7 +140,7 @@ export function AdvancedComposerView({
   return (
     <div
       className={cn(
-        'bd-chat-input-wrap shrink-0 px-2.5 pt-1.5',
+        'bd-chat-input-wrap shrink-0 px-2.5 pt-1.5 pc:px-[max(0.625rem,calc(50%-26rem))]',
         focused ? 'pb-2' : 'pb-[var(--composer-bottom-space)]'
       )}
     >

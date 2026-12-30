@@ -15,7 +15,7 @@ const knownHeights = new Map<string, number>();
 
 /** 编辑页的预览也用，间距才一样 */
 export const MESSAGE_LIST_CLASS =
-  'chat-scroll chat-readable chat-font-scaled chat-scroll-area min-h-0 flex-1 overflow-y-auto overscroll-contain px-[18px] pb-3 pt-1 [overflow-anchor:none]';
+  'chat-scroll chat-readable chat-font-scaled chat-scroll-area min-h-0 flex-1 overflow-y-auto overscroll-contain px-[18px] pc:px-[max(18px,calc(50%-26rem))] pb-3 pt-1 [overflow-anchor:none]';
 export const MESSAGE_ROW_CLASS = 'py-2.5';
 
 /**
