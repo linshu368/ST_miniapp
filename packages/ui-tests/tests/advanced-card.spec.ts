@@ -166,7 +166,7 @@ test('@advanced 坏文件、普通图片、认不出的文件都有明确提示�
   });
   await expect(alert).toHaveText('文件不完整，请改用 PNG 或 JSON');
   await choose(page, json('别的.json', { items: [] }));
-  await expect(alert).toHaveText('没认出这个文件，请选春水、风月或酒馆导出的角色卡');
+  await expect(alert).toHaveText('没认出这个文件，请选春水、日历、风月或酒馆导出的角色卡');
   await page.goto('/creation?tab=created');
   await expect(page.getByText('还没有创作的角色')).toBeVisible();
 });

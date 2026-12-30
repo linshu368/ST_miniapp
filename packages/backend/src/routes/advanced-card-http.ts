@@ -17,7 +17,7 @@ const ERRORS: Record<string, { status: number; code: string; message: string }> 
   [ADVANCED_IMPORT_UNRECOGNIZED]: {
     status: 422,
     code: ADVANCED_IMPORT_UNRECOGNIZED,
-    message: '没认出这个文件，请选春水、风月或酒馆导出的角色卡',
+    message: '没认出这个文件，请选春水、日历、风月或酒馆导出的角色卡',
   },
   [ADVANCED_IMPORT_TOO_LARGE]: {
     status: 413,
@@ -63,7 +63,12 @@ function sendFailure(request: FastifyRequest, reply: FastifyReply, action: strin
   const known = ERRORS[code];
   if (known) {
     request.log.info(
-      { event: 'advanced_card.request.rejected', action, code },
+      {
+        event: 'advanced_card.request.rejected',
+        action,
+        code,
+        ...(err instanceof Error && 'fields' in err ? { fields: err.fields } : {}),
+      },
       'advanced card request rejected'
     );
     return reply.code(known.status).send(fail(known.code, known.message));

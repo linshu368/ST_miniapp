@@ -19,11 +19,13 @@ import {
   textsOf,
   type Json,
 } from './read.js';
+import { riliCss } from './rili-css.js';
+import { isTriggerPattern, splitTriggerWords } from './trigger-words.js';
 
 /**
- * 另一家平台导出的 JSON（平台名还没确认）：{title, introPage, prompt:{systemPrompt, headPrompt, rearPrompt, lorebook}, injectStyles}。
+ * 日历（RiliAI）导出的 JSON：{title, introPage, prompt:{systemPrompt, headPrompt, rearPrompt, lorebook}, injectStyles}。
  * 春水也能导入它，字段对应照春水（探测卡逐项对过），只有三处不照搬，因为春水那样会让原卡失效：
- *   1. 春水把触发词按逗号切开，`.{0,56}` 这种正则会断成两截；我们整个保留。
+ *   1. 春水不管是不是正则都按逗号切开，`.{0,56}` 会断成两截；我们只拆普通词，见 trigger-words.ts。
  *   2. 春水丢掉排除词；我们写进触发表达式。
  *   3. `(?s).*` 是作者用来「每轮都带」的写法，春水当成普通文字、永远不触发；我们转成常驻。
  */
@@ -37,6 +39,8 @@ const KNOWN = new Set([
   'injectStyles',
   'language',
   'cardsTags',
+  // 作者写给老玩家看的更新说明，不影响玩
+  'changelog',
   // 平台自己的编号、时间和统计，不是作者写的内容
   'id',
   'authorId',
@@ -53,8 +57,10 @@ const POSITIONS: Record<string, number> = { system: 1, user: 2 };
 /** 0 表示没设置；春水换成 5，照它来 */
 const DEFAULT_SCAN_DEPTH = 5;
 
+/** 提示词里没写的那几项，文件里连字段都没有，所以有任意一项就认 */
 export function isOtherPlatform(raw: Json): boolean {
-  return isObject(raw.prompt) && 'introPage' in raw && 'headPrompt' in raw.prompt;
+  const { prompt } = raw;
+  return 'introPage' in raw && isObject(prompt) && [...KNOWN_PROMPT].some((name) => name in prompt);
 }
 
 export function convertOtherPlatform(raw: Json): ConvertedCard {
@@ -86,7 +92,7 @@ export function convertOtherPlatform(raw: Json): ConvertedCard {
   content.display = {
     ...content.display,
     guide_html: textOf(raw.introPage),
-    custom_css: textOf(raw.injectStyles),
+    custom_css: riliCss(textOf(raw.injectStyles)),
     css_compat_mode: 'author-wins',
     cover: cover!,
     background_desktop: background!,
@@ -121,11 +127,15 @@ function convertEntry(
 ): AdvancedWorldBookEntry {
   const folder = textOf(value.folder);
   const group = groups.get(folder);
-  const words = textsOf(value.triggerWords);
+  const words = splitTriggerWords(textsOf(value.triggerWords));
   const all = value.triggerWordsType === 'AND';
-  // 对方平台的词本来就是正则；含 | 和带斜杠的不用标，其余带正则符号的要标上才会按正则
+  // 含 | 和带斜杠的不用标，其余写成正则的要标上才会按正则
   const useRegex = words.some(
-    (word) => !word.includes('|') && !word.trim().startsWith('/') && advancedWordIsRegex(word)
+    (word) =>
+      !word.includes('|') &&
+      !word.trim().startsWith('/') &&
+      isTriggerPattern(word) &&
+      advancedWordIsRegex(word)
   );
   const always = all
     ? words.length > 0 && words.every(advancedWordMatchesAll)
@@ -164,7 +174,7 @@ function excludeExpression(
 ): string {
   const clean = (list: string[]) =>
     list.filter((word) => word.trim()).map((word) => advancedExpressionWord(word.trim(), useRegex));
-  const exclude = clean(textsOf(value.blackListWords));
+  const exclude = clean(splitTriggerWords(textsOf(value.blackListWords)));
   if (!exclude.length) return '';
   const join = (list: string[], every: boolean) => `(${list.join(every ? ' AND ' : ' OR ')})`;
   const keys = clean(words);
