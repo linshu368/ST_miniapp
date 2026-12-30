@@ -11,6 +11,7 @@ import type { ChatPageModel } from '@/hooks/use-chat-page';
 import { useAdvancedChatViewQuery } from '@/lib/api/advanced-chat';
 import { requireAccount } from '@/lib/auth/login-sheet';
 import { playDoneSound, unlockDoneSound } from '@/lib/advanced-chat/done-sound';
+import { isEmbeddedTest } from '@/lib/embedded-test';
 import { useSelectedEngine } from '@/hooks/use-selected-engine';
 import { useAdvancedChatStore } from '@/stores/advanced-chat-store';
 import { AdvancedChatHeader } from './advanced-chat-header';
@@ -61,7 +62,7 @@ export function AdvancedChatPage({ model: m }: { model: ChatPageModel }) {
         customCss={view?.custom_css ?? ''}
         backgroundUrl={view?.background_url ?? null}
         backLabel={backLabel(e.session.backHref)}
-        onBack={m.goBack}
+        onBack={isEmbeddedTest() ? null : m.goBack}
         onClickCapture={unlockSound}
         header={
           <AdvancedChatHeader

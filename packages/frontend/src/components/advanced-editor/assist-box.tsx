@@ -9,7 +9,7 @@ const MAX_HEIGHT = 110;
 
 /** 说一句就改：打字、等、看结果都在这一处，不满意接着说或撤回。 */
 export function AssistBox({ assist }: { assist: CardAssist }) {
-  const { text, busy, error, note, canUndo } = assist;
+  const { text, busy, error, note, warning, canUndo } = assist;
   const input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const node = input.current;
@@ -78,6 +78,10 @@ export function AssistBox({ assist }: { assist: CardAssist }) {
             撤回
           </button>
         </div>
+      ) : warning ? (
+        <p role="status" className="px-1 pt-2 text-[12.5px] text-warn">
+          {warning}
+        </p>
       ) : null}
     </div>
   );

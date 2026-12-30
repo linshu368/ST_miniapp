@@ -1,14 +1,6 @@
 'use client';
 
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type MouseEvent,
-  type ReactNode,
-} from 'react';
+import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { advancedImageAssetId, type ChatMessage } from '@miniapp/shared';
 import { AdvancedChatHeader } from '@/components/advanced-chat/advanced-chat-header';
@@ -30,7 +22,10 @@ import { AdvancedStage } from '@/components/advanced-chat/advanced-stage';
 import { useSelectedEngine } from '@/hooks/use-selected-engine';
 import { conversationDetailQueryOptions, useConversationsQuery } from '@/lib/api/conversations';
 import { DisplayRuleRunner, displayRuleSteps } from '@/lib/advanced-chat/display-rules';
+import { useBoxSize } from '@/lib/use-box-size';
+import { useWide } from '@/lib/use-wide';
 import { cn } from '@/lib/utils';
+import { DeviceFrame } from './device-frame';
 import type { AdvancedEditorModel } from './use-advanced-editor';
 
 const nothing = () => undefined;
@@ -47,39 +42,43 @@ const SAMPLE = '他抬起头，看了你一眼。\n\n*灯芯轻轻跳了一下�
 const DEAD =
   '.bd-topbar button, .bd-chat-input-wrap, .bd-msg-actions, .bd-user-actions, [data-msg-scope] a';
 function ignoreDead(event: MouseEvent): void {
-  if (!(event.target instanceof Element) || !event.target.closest(DEAD)) return;
+  // 电脑上画在内嵌窗口里，那里的元素不是这个窗口的 Element，不能用 instanceof
+  if (!(event.target as Partial<Element>).closest?.(DEAD)) return;
   event.preventDefault();
   event.stopPropagation();
 }
+
+/** 电脑上预览用的两种屏幕；手机是最常见的 390 宽 */
+const SCREENS = { phone: { width: 390, height: 780 }, desktop: { width: 1440, height: 900 } };
+export type Device = keyof typeof SCREENS;
+
+interface PreviewProps {
+  editor: AdvancedEditorModel;
+  show: Shown;
+  /** 还没换上的美化，先画出来检查 */
+  css?: string;
+}
+
+/** 手机上编辑：按这台手机的大小画。电脑上编辑：默认按手机画，可以换成电脑。 */
+export function StagePreview({ device = 'phone', ...props }: PreviewProps & { device?: Device }) {
+  return useWide() ? <FramedPreview {...props} device={device} /> : <ScaledPreview {...props} />;
+}
+
+const previewName = (show: Shown) => (show === 'guide' ? '引导页预览' : '对话页预览');
 
 /**
  * 和玩家看到的是同一套组件、同样大小的一屏，画好以后整体缩小放进编辑页。
  * 不能直接画成小一圈：按屏幕宽度换样式、按屏高排版的内容会和玩家那边不一样。
  */
-export function StagePreview({
-  editor,
-  show,
-  css = editor.content.display.custom_css,
-}: {
-  editor: AdvancedEditorModel;
-  show: Shown;
-  /** 还没换上的美化，先画出来检查 */
-  css?: string;
-}) {
-  const { info, display } = editor.content;
+function ScaledPreview(props: PreviewProps) {
   const phone = usePhoneSize();
-  const { box, width } = useBoxWidth();
-  const [copied, setCopied] = useState<string | null>(null);
-  const engine = useSelectedEngine({ characterId: editor.id, guestChat: false, enabled: true });
-  const background = display.background_mobile || display.background_desktop;
-  const assetId = advancedImageAssetId(background);
+  const { box, width } = useBoxSize();
   const scale = phone.width ? width / phone.width : 0;
-  const guide = show === 'guide';
   return (
     <div
       ref={box}
       role="group"
-      aria-label={guide ? '引导页预览' : '对话页预览'}
+      aria-label={previewName(props.show)}
       className="overflow-hidden rounded-2xl border border-border"
       style={{ height: phone.height * scale }}
     >
@@ -88,61 +87,100 @@ export function StagePreview({
           className="origin-top-left"
           style={{ width: phone.width, height: phone.height, transform: `scale(${scale})` }}
         >
-          <AdvancedStage
-            height={`${phone.height}px`}
-            customCss={css}
-            backgroundUrl={assetId ? (editor.imageUrls[assetId] ?? null) : background || null}
-            backLabel="预览里的返回"
-            onBack={nothing}
-            onClickCapture={ignoreDead}
-            header={
-              <AdvancedChatHeader
-                title={info.title || '未命名'}
-                engineLabel={engine.label}
-                leftSlot={guide ? <CollapseGuideButton onCollapse={nothing} /> : null}
-                onOpenEngine={nothing}
-                onNewConversation={nothing}
-                onOpenHistory={nothing}
-              />
-            }
-            content={
-              guide ? (
-                <AdvancedGuide
-                  html={display.guide_html}
-                  sessionId={`editor-${editor.id}`}
-                  hidden={false}
-                  copied={copied}
-                  sending={false}
-                  onCopy={setCopied}
-                  onDismiss={() => setCopied(null)}
-                  onStart={() => setCopied(null)}
-                />
-              ) : (
-                <PreviewMessages editor={editor} />
-              )
-            }
-            footer={
-              <AdvancedComposerView
-                continues={!guide}
-                onOpenSettings={nothing}
-                onOpenShortcuts={display.shortcut_commands.length ? nothing : null}
-                onOpenIntro={nothing}
-                input={{ value: '', readOnly: true, tabIndex: -1 }}
-                action={{
-                  generating: false,
-                  cancelling: false,
-                  disabled: false,
-                  canSend: !guide,
-                  onSend: nothing,
-                  onStop: nothing,
-                }}
-                footnote={<ComposerFootnote length={0} started={!guide} credits={engine.credits} />}
-              />
-            }
-          />
+          <PreviewStage {...props} height={phone.height} />
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** 占满给它的地方，放不下就等比缩小，放得下不放大。 */
+function FramedPreview({ device, ...props }: PreviewProps & { device: Device }) {
+  const { box, width, height } = useBoxSize();
+  const screen = SCREENS[device];
+  const scale = width && height ? Math.min(1, width / screen.width, height / screen.height) : 0;
+  return (
+    <div ref={box} className="grid size-full min-h-0 place-items-center overflow-hidden">
+      {scale ? (
+        <div
+          role="group"
+          aria-label={previewName(props.show)}
+          className="overflow-hidden rounded-[1.25rem] shadow-[0_0_0_1px_hsl(var(--border)),0_18px_50px_rgb(0_0_0/0.35)]"
+        >
+          <DeviceFrame title={previewName(props.show)} {...screen} scale={scale}>
+            <PreviewStage {...props} height={screen.height} />
+          </DeviceFrame>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function PreviewStage({
+  editor,
+  show,
+  css = editor.content.display.custom_css,
+  height,
+}: PreviewProps & { height: number }) {
+  const { info, display } = editor.content;
+  const [copied, setCopied] = useState<string | null>(null);
+  const engine = useSelectedEngine({ characterId: editor.id, guestChat: false, enabled: true });
+  const background = display.background_mobile || display.background_desktop;
+  const assetId = advancedImageAssetId(background);
+  const guide = show === 'guide';
+  return (
+    <AdvancedStage
+      height={`${height}px`}
+      customCss={css}
+      backgroundUrl={assetId ? (editor.imageUrls[assetId] ?? null) : background || null}
+      backLabel="预览里的返回"
+      onBack={nothing}
+      onClickCapture={ignoreDead}
+      header={
+        <AdvancedChatHeader
+          title={info.title || '未命名'}
+          engineLabel={engine.label}
+          leftSlot={guide ? <CollapseGuideButton onCollapse={nothing} /> : null}
+          onOpenEngine={nothing}
+          onNewConversation={nothing}
+          onOpenHistory={nothing}
+        />
+      }
+      content={
+        guide ? (
+          <AdvancedGuide
+            html={display.guide_html}
+            sessionId={`editor-${editor.id}`}
+            hidden={false}
+            copied={copied}
+            sending={false}
+            onCopy={setCopied}
+            onDismiss={() => setCopied(null)}
+            onStart={() => setCopied(null)}
+          />
+        ) : (
+          <PreviewMessages editor={editor} />
+        )
+      }
+      footer={
+        <AdvancedComposerView
+          continues={!guide}
+          onOpenSettings={nothing}
+          onOpenShortcuts={display.shortcut_commands.length ? nothing : null}
+          onOpenIntro={nothing}
+          input={{ value: '', readOnly: true, tabIndex: -1 }}
+          action={{
+            generating: false,
+            cancelling: false,
+            disabled: false,
+            canSend: !guide,
+            onSend: nothing,
+            onStop: nothing,
+          }}
+          footnote={<ComposerFootnote length={0} started={!guide} credits={engine.credits} />}
+        />
+      }
+    />
   );
 }
 type Shown = 'guide' | 'chat';
@@ -230,16 +268,4 @@ function usePhoneSize() {
     return () => window.removeEventListener('resize', read);
   }, []);
   return size;
-}
-
-function useBoxWidth() {
-  const [width, setWidth] = useState(0);
-  const observer = useRef<ResizeObserver | null>(null);
-  const box = useCallback((node: HTMLDivElement | null) => {
-    observer.current?.disconnect();
-    if (!node) return;
-    observer.current = new ResizeObserver(() => setWidth(node.clientWidth));
-    observer.current.observe(node);
-  }, []);
-  return { box, width };
 }

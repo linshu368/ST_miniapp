@@ -1,5 +1,7 @@
 import type { Config } from 'tailwindcss';
 import animate from 'tailwindcss-animate';
+import plugin from 'tailwindcss/plugin';
+import { PC_MEDIA } from './src/lib/pc-media';
 
 const config: Config = {
   darkMode: ['class'],
@@ -71,6 +73,13 @@ const config: Config = {
         'surface-2': 'var(--surface-2)',
         overlay: 'var(--overlay)',
       },
+      // 文字用的强调色和铺底用的分开：电脑端铺底是深红，拿来写字看不清
+      backgroundColor: {
+        primary: {
+          DEFAULT: 'hsl(var(--primary-fill))',
+          foreground: 'hsl(var(--primary-foreground))',
+        },
+      },
       borderRadius: {
         lg: 'var(--radius)',
         md: 'calc(var(--radius) - 2px)',
@@ -92,7 +101,15 @@ const config: Config = {
       },
     },
   },
-  plugins: [animate],
+  plugins: [
+    animate,
+    plugin(({ addVariant }) => {
+      // 用 addVariant 而不是 screens：screens 里混进这种写法后，现有的 `max-[350px]:` 会失效
+      addVariant('pc', `@media ${PC_MEDIA}`);
+      // 按所在那一栏（.room）的实际宽度，不按窗口：旁边开着预览时，窗口宽不等于地方宽
+      addVariant('roomy', '@container (min-width: 720px)');
+    }),
+  ],
 };
 
 export default config;

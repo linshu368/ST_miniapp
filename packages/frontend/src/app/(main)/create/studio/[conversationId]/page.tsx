@@ -1301,7 +1301,7 @@ function ImagePlazaStudio({ conversationId }: { conversationId: string }) {
 
       {shareTipOpen && shareArtifact ? (
         <div
-          className="fixed inset-0 z-50 grid place-items-end bg-black/65"
+          className="fixed inset-0 z-50 grid place-items-end bg-black/65 pc:place-items-center"
           onClick={() => setShareTipOpen(false)}
         >
           <div
@@ -1309,7 +1309,7 @@ function ImagePlazaStudio({ conversationId }: { conversationId: string }) {
             aria-modal="true"
             aria-label="分享作品"
             onClick={(event) => event.stopPropagation()}
-            className="mx-auto w-full max-w-3xl overflow-hidden rounded-t-[1.75rem] bg-card shadow-[0_-18px_42px_rgba(0,0,0,0.3)]"
+            className="mx-auto w-full max-w-3xl overflow-hidden rounded-t-[1.75rem] bg-card pc:max-w-lg pc:rounded-[1.125rem] shadow-[0_-18px_42px_rgba(0,0,0,0.3)]"
           >
             <div className="relative aspect-[4/3] bg-black">
               <img

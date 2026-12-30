@@ -61,6 +61,8 @@ const SheetContent = React.forwardRef<
     <SheetOverlay className={overlayClassName} />
     <DialogPrimitive.Content
       ref={ref}
+      // 电脑宽屏上底部抽屉改成居中弹窗，见 desktop.css
+      data-sheet={side}
       className={cn(sheetVariants({ side }), className)}
       {...props}
     >

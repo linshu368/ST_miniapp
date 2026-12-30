@@ -111,7 +111,7 @@ function CharacterEditor(props: EditorProps) {
     );
   return (
     <main
-      className="mx-auto w-full max-w-lg px-6 pb-[max(24px,env(safe-area-inset-bottom))] pt-[max(20px,env(safe-area-inset-top))]"
+      className="mx-auto w-full max-w-lg px-6 pb-[max(24px,env(safe-area-inset-bottom))] pt-[max(20px,env(safe-area-inset-top))] pc:max-w-[62rem]"
       onBlur={() => {
         void model.local.flush();
       }}
@@ -124,18 +124,25 @@ function CharacterEditor(props: EditorProps) {
         test={{ onOpen: () => void test.openTest(), dimmed: test.dimmed, hint: test.hint }}
       />
       {props.character ? null : (
-        <div className="mt-3 empty:hidden">
+        <div className="mt-3 empty:hidden pc:mx-auto pc:max-w-[26rem]">
           <CreationModeSwitch mode="simple" simpleDraftId={props.draftId} />
         </div>
       )}
       <CharacterEditorStatus model={model} />
-      <CharacterEditorCover model={model} />
-      <CharacterEditorName model={model} />
-      <CharacterEditorTextFields model={model} />
-      <CharacterEditorReplyGuide model={model} />
-      <CharacterEditorStatusBar model={model} />
-      <CharacterEditorOptions model={model} />
-      <CharacterEditorSubmit model={model} />
+      {/* 电脑上形象固定在左边，右边往下写 */}
+      <div className="pc:grid pc:grid-cols-[17rem_minmax(0,1fr)] pc:gap-x-14">
+        <div className="pc:sticky pc:top-4 pc:self-start">
+          <CharacterEditorCover model={model} />
+        </div>
+        <div className="min-w-0">
+          <CharacterEditorName model={model} />
+          <CharacterEditorTextFields model={model} />
+          <CharacterEditorReplyGuide model={model} />
+          <CharacterEditorStatusBar model={model} />
+          <CharacterEditorOptions model={model} />
+          <CharacterEditorSubmit model={model} />
+        </div>
+      </div>
       <CharacterEditorDialogHost model={model} />
     </main>
   );

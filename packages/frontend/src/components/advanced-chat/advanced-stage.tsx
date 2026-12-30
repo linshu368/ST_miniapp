@@ -36,7 +36,8 @@ export function AdvancedStage({
   content: ReactNode;
   footer: ReactNode;
   backLabel: string;
-  onBack: () => void;
+  /** null = 不显示返回键：内嵌在编辑页里试聊时没有地方可返回 */
+  onBack: (() => void) | null;
   onClickCapture?: MouseEventHandler;
   /** 盖在画面上、作者的 CSS 管不到的东西 */
   children?: ReactNode;
@@ -71,16 +72,18 @@ export function AdvancedStage({
           {footer}
         </div>
       </div>
-      <button
-        type="button"
-        aria-label={backLabel}
-        onClick={onBack}
-        className="absolute left-1 top-[calc(env(safe-area-inset-top)+0.375rem)] z-10 flex size-11 items-center justify-center rounded-full active:scale-95"
-      >
-        <span className="flex size-9 items-center justify-center rounded-full bg-background/60">
-          <ChevronLeft className="size-5" strokeWidth={2.2} aria-hidden />
-        </span>
-      </button>
+      {onBack ? (
+        <button
+          type="button"
+          aria-label={backLabel}
+          onClick={onBack}
+          className="absolute left-1 top-[calc(env(safe-area-inset-top)+0.375rem)] z-10 flex size-11 items-center justify-center rounded-full active:scale-95"
+        >
+          <span className="flex size-9 items-center justify-center rounded-full bg-background/60">
+            <ChevronLeft className="size-5" strokeWidth={2.2} aria-hidden />
+          </span>
+        </button>
+      ) : null}
       {children}
     </div>
   );

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { GalleryController } from './use-plaza-gallery';
 import { PlazaCard } from './plaza-card';
 
-import { placePlazaItems, type Placement } from './plaza-masonry-layout';
+import { PLAZA_GAP, placePlazaItems, plazaColumns, type Placement } from './plaza-masonry-layout';
 
 function canPrefetch() {
   const connection = (
@@ -83,12 +83,14 @@ export function PlazaMasonry({ view }: { view: GalleryController }) {
   const [limit, setLimit] = useState(() =>
     view.restoring.current ? Infinity : budget.initialRenderCount
   );
-  const [width, setWidth] = useState(160);
+  const [{ width, count }, setGrid] = useState({ width: 160, count: 2 });
   const container = useRef<HTMLDivElement>(null);
-  const assigned = useRef<Placement[]>([]);
+  const assigned = useRef<{ count: number; placements: Placement[] }>({ count, placements: [] });
   const rendered = useMemo(() => items.slice(0, limit), [items, limit]);
-  const layout = placePlazaItems(rendered, width, assigned.current);
-  assigned.current = layout.placements;
+  // 列数变了才重新排，否则已经排好的不挪位置
+  const previous = assigned.current.count === count ? assigned.current.placements : [];
+  const layout = placePlazaItems(rendered, width, previous, count);
+  assigned.current = { count, placements: layout.placements };
   const reveal = useMemo(
     () => () => setLimit((value) => value + budget.renderBatchSize),
     [budget.renderBatchSize]
@@ -98,7 +100,11 @@ export function PlazaMasonry({ view }: { view: GalleryController }) {
     if (typeof IntersectionObserver === 'undefined') setLimit(Infinity);
     const node = container.current;
     if (!node) return;
-    const measure = () => setWidth(Math.max(1, (node.clientWidth - 12) / 2));
+    const measure = () => {
+      const total = node.clientWidth;
+      const count = plazaColumns(total);
+      setGrid({ count, width: Math.max(1, (total - PLAZA_GAP * (count - 1)) / count) });
+    };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
@@ -110,7 +116,8 @@ export function PlazaMasonry({ view }: { view: GalleryController }) {
       <div
         ref={container}
         data-plaza-masonry
-        className={`grid grid-cols-2 items-start gap-3 ${feed.isPlaceholderData ? 'opacity-70' : ''}`}
+        style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}
+        className={`grid items-start gap-3 ${feed.isPlaceholderData ? 'opacity-70' : ''}`}
       >
         {layout.columns.map((column, columnIndex) => (
           <div key={columnIndex} data-plaza-column className="flex min-w-0 flex-col gap-3">

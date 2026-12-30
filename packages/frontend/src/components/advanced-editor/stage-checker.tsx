@@ -25,7 +25,9 @@ export function StageChecker({
     const started = Date.now();
     let ready = 0;
     const timer = window.setInterval(() => {
-      const stage = box.current?.querySelector('#advanced-chat') ?? null;
+      const inner = box.current?.querySelector<HTMLIFrameElement>('iframe[title$="预览"]');
+      const stage =
+        (inner?.contentDocument ?? box.current)?.querySelector('#advanced-chat') ?? null;
       if (!ready && stage?.querySelector('.bd-ai-msg .chat-prose')) ready = Date.now();
       const settled = ready > 0 && Date.now() - ready >= SETTLE_MS;
       if (!settled && Date.now() - started < GIVE_UP_MS) return;
@@ -44,7 +46,7 @@ export function StageChecker({
     <div
       ref={box}
       aria-hidden
-      className="fixed left-0 top-0 -z-10 w-screen opacity-0"
+      className="fixed left-0 top-0 -z-10 w-screen opacity-0 pc:h-[780px] pc:w-[390px]"
       onClickCapture={(event) => {
         event.preventDefault();
         event.stopPropagation();

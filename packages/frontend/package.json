@@ -15,7 +15,13 @@
     "preview:web": "vite preview --config vite.web.config.ts --host 127.0.0.1 --port 3004"
   },
   "dependencies": {
+    "@codemirror/lang-css": "6.3.1",
+    "@codemirror/lang-html": "6.4.12",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.5",
     "@grafana/faro-web-sdk": "2.13.0",
+    "@lezer/highlight": "^1.2.5",
     "@miniapp/reply-renderer": "workspace:*",
     "@miniapp/shared": "workspace:*",
     "@radix-ui/react-avatar": "^1.2.0",
@@ -28,6 +34,7 @@
     "@telegram-apps/sdk-react": "^3.3.9",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "codemirror": "6.0.2",
     "dompurify": "^3.4.1",
     "hls.js": "^1.7.4",
     "lucide-react": "^1.8.0",
