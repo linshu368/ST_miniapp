@@ -5,10 +5,18 @@
  * - 「出字」= 正文攒够拒答检查的字数且没命中词池（或流正常结束）。攒字期间不推给前端，拒答不会被用户看到。
  * - 首发 8 秒内没出字就启动兜底，首发不取消、两路谁先出字用谁；首发出字前报错、被拒单、拒答，立刻兜底。
  *   关不掉思考的首发（thinkingHoldsFallback）例外：8 秒内开始思考就先不起兜底，正文最迟等到 23 秒。
+ * - splitRefusals（只有背景润色开）：命中拒答词池后兜底照样立刻启动，被拒的那一路在后台再读一小段原话，
+ *   只用来给拒答分类（creator-polish-refusal.ts），不展示、不影响谁交付。
  * - 首发出字后卡顿、报错、断开：通知前端清空，兜底从头重写。兜底自己出问题不再兜底，按未完成处理。
  */
 import { createRefusalDetector, runStreamPass, type RefusalRule } from '../stream-pass.js';
 import type { StreamEnd } from '../costs/call-ledger.js';
+import {
+  REFUSAL_TAIL_MS,
+  REFUSAL_TEXT_CHARS,
+  refusalExcerpt,
+  refusalMentionsMinor,
+} from './creator-polish-refusal.js';
 
 /**
  * 首发多久没出正文就启动兜底。12-10 首发换 Surplus glm-5.3 时从 23 秒收到 8 秒（当时出字 P90 约 6.2 秒）；
@@ -19,8 +27,6 @@ export const POLISH_PRIMARY_FIRST_TOKEN_MS = 8_000;
 /** 兜底从启动起多久没出字就放弃；首发的出字总时限 = 8 + 15 秒 */
 export const POLISH_FALLBACK_FIRST_TOKEN_MS = 15_000;
 export const POLISH_STALL_MS = 5_000;
-/** 拒答排障：日志里记正文开头多少字（用户 12-15 定）。只进后端日志，不进指标 */
-const REFUSAL_OPENING_CHARS = 60;
 /** 防止上游异常时无限写：远大于背景润色的正常篇幅 */
 const POLISH_OUTPUT_CAP_CHARS = 100_000;
 
@@ -61,9 +67,11 @@ export interface PolishAttemptReport {
   thinkingChars: number;
   end: PolishAttemptEnd | null;
   refused: boolean;
-  /** 拒答时命中的词池关键词，和当时已收到的正文开头（命中即掐断，常常不足 60 字）；用来分辨真拒答和误判 */
+  /** 拒答时命中的词池关键词，和已收到的正文开头（没开 splitRefusals 时命中即掐断，往往很短）；只进日志，用来抽查 */
   refusalKeyword: string | null;
   refusalOpening: string | null;
+  /** 拒答原话提到未成年；只在开了 splitRefusals 时判，否则恒为 false */
+  refusedMinor: boolean;
   maxGapMs: number | null;
   /** OpenRouter generation id（流里第一包就有）：按它查这一路的实际花费，落败、被取消的也扣钱；没收到流为 null */
   generationId: string | null;
@@ -90,6 +98,8 @@ interface Attempt {
   /** 出字时限：出字后撤掉 */
   deadline: AbortController;
   deadlineTimer?: ReturnType<typeof setTimeout>;
+  /** 拒答后继续读原话的时限 */
+  tailTimer?: ReturnType<typeof setTimeout>;
   startedAt: number;
   detector: ReturnType<typeof createRefusalDetector> | null;
   buffer: string;
@@ -100,12 +110,15 @@ interface Attempt {
 
 interface RaceContext {
   refusal: RefusalRule | null;
+  splitRefusals: boolean;
   signal: AbortSignal;
   deliver(text: string): void;
   /** 某一路收到思考：记到这一路的报告里，正文开始前转发给前端 */
   onThinking(attempt: Attempt, text: string): void;
   /** 某一路过了拒答检查、可以交付 */
   onClaim(attempt: Attempt): boolean;
+  /** 某一路已判拒答、但还在后台读原话：不等它读完就往下走 */
+  onRefused?(attempt: Attempt): void;
 }
 
 function startAttempt(leg: PolishLeg, firstTokenMs: number, ctx: RaceContext): Attempt {
@@ -124,6 +137,7 @@ function startAttempt(leg: PolishLeg, firstTokenMs: number, ctx: RaceContext): A
       refused: false,
       refusalKeyword: null,
       refusalOpening: null,
+      refusedMinor: false,
       maxGapMs: null,
       generationId: null,
       dispatchedAt: Date.now(),
@@ -137,7 +151,10 @@ function startAttempt(leg: PolishLeg, firstTokenMs: number, ctx: RaceContext): A
     claimed: false,
     done: Promise.resolve(null),
   };
-  attempt.done = readAttempt(attempt, ctx).finally(() => clearTimeout(attempt.deadlineTimer));
+  attempt.done = readAttempt(attempt, ctx).finally(() => {
+    clearTimeout(attempt.deadlineTimer);
+    clearTimeout(attempt.tailTimer);
+  });
   return attempt;
 }
 
@@ -154,25 +171,42 @@ function markRefused(attempt: Attempt, ctx: RaceContext): void {
   attempt.report.refused = true;
   attempt.report.refusalKeyword =
     ctx.refusal?.keywords.find((word) => word && seen.includes(word.toLowerCase())) ?? null;
-  // 换行压成空格：safe-log 会丢掉带换行的字符串
-  attempt.report.refusalOpening = attempt.buffer
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, REFUSAL_OPENING_CHARS);
+  recordRefusalText(attempt, ctx);
+}
+
+function recordRefusalText(attempt: Attempt, ctx: RaceContext): void {
+  attempt.report.refusalOpening = refusalExcerpt(attempt.buffer);
+  if (ctx.splitRefusals) attempt.report.refusedMinor = refusalMentionsMinor(attempt.buffer);
+}
+
+/** 流里命中词池：要分类就留着这一路读原话（结局先记下，兜底立刻启动），否则当场掐断。 */
+function refuseMidStream(attempt: Attempt, ctx: RaceContext): void {
+  markRefused(attempt, ctx);
+  if (!ctx.splitRefusals || attempt.buffer.length >= REFUSAL_TEXT_CHARS) {
+    attempt.abort.abort();
+    return;
+  }
+  attempt.report.end ??= 'refused';
+  attempt.tailTimer = setTimeout(() => attempt.abort.abort(), REFUSAL_TAIL_MS);
+  ctx.onRefused?.(attempt);
 }
 
 function onAttemptContent(attempt: Attempt, text: string, ctx: RaceContext) {
-  if (attempt.report.refused || attempt.abort.signal.aborted) return;
+  if (attempt.abort.signal.aborted) return;
+  if (attempt.report.refused) {
+    attempt.buffer += text;
+    recordRefusalText(attempt, ctx);
+    if (attempt.buffer.length >= REFUSAL_TEXT_CHARS) attempt.abort.abort();
+    return;
+  }
   if (attempt.claimed) {
     ctx.deliver(text);
     return;
   }
   attempt.buffer += text;
   const state = attempt.detector ? attempt.detector.push(text) : text.trim() ? 'clear' : 'checking';
-  if (state === 'refused') {
-    markRefused(attempt, ctx);
-    attempt.abort.abort();
-  } else if (state === 'clear') claim(attempt, ctx);
+  if (state === 'refused') refuseMidStream(attempt, ctx);
+  else if (state === 'clear') claim(attempt, ctx);
 }
 
 async function readAttempt(attempt: Attempt, ctx: RaceContext): Promise<StreamEnd | null> {
@@ -237,7 +271,7 @@ async function readAttempt(attempt: Attempt, ctx: RaceContext): Promise<StreamEn
 /** 首发与兜底竞速到有一路出字（或全部失败）。返回出字那一路。 */
 async function raceFirstToken(
   input: { primary: PolishLeg; fallback: PolishLeg },
-  ctx: Omit<RaceContext, 'onClaim'>,
+  ctx: Omit<RaceContext, 'onClaim' | 'onRefused'>,
   state: { trigger: PolishFallbackTrigger | null; attempts: Attempt[] }
 ): Promise<Attempt | null> {
   let winner: Attempt | null = null;
@@ -265,6 +299,7 @@ async function raceFirstToken(
       resolveWinner(attempt);
       return true;
     },
+    onRefused: () => settleIfAllFailed(),
   };
   const startFallback = (trigger: PolishFallbackTrigger) => {
     if (fallback || winner || ctx.signal.aborted) return;
@@ -297,6 +332,8 @@ export async function runPolishRace(input: {
   primary: PolishLeg;
   fallback: PolishLeg;
   refusal: RefusalRule | null;
+  /** 拒答后多读一段原话，把「未成年拒答」单独分出来；不传 = 命中即掐断、不分类 */
+  splitRefusals?: boolean;
   signal: AbortSignal;
   onDelta(text: string): void;
   onReset(): void;
@@ -308,6 +345,7 @@ export async function runPolishRace(input: {
   let contentStarted = false;
   const ctx = {
     refusal: input.refusal,
+    splitRefusals: input.splitRefusals ?? false,
     signal: input.signal,
     deliver: (text: string) => {
       if (!text) return;
@@ -316,7 +354,7 @@ export async function runPolishRace(input: {
       input.onDelta(text);
     },
     onThinking: (attempt: Attempt, text: string) => {
-      if (!text) return;
+      if (!text || attempt.report.refused) return;
       attempt.report.firstThinkingMs ??= Math.round(performance.now() - attempt.startedAt);
       attempt.report.thinkingChars += text.length;
       if (!contentStarted && !attempt.abort.signal.aborted && !input.signal.aborted)
@@ -402,6 +440,7 @@ export function polishAttemptLogFields(
     if (report.refused) {
       fields[`${slot}RefusalKeyword`] = report.refusalKeyword;
       fields[`${slot}RefusalOpening`] = report.refusalOpening;
+      fields[`${slot}RefusedMinor`] = report.refusedMinor;
     }
   }
   return fields;

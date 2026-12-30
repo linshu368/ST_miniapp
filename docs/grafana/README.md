@@ -69,7 +69,8 @@
 - 失败四类与对话同口径：报错（出字前失败）/ 中断（出字后没写完，含截断，`reason=length`）/ 拒答（词池命中或供应商内容过滤）/ 超时（首发 8 秒、兜底 15 秒没出字，或撞 180 秒总时限 `total_deadline`）。竞速前就失败（读预设、没配 key）只记 turns，`reason=setup_failed`。
 - 两个用户失败率并列：后端分不清用户停止和掉线，两种都不计，限流（4xx）也不经过润色，所以「模型原因」偏低；前端「实际看到的」=（error + timeout）÷ 非 aborted，包含全部，但有少量用户上报不到。
 - 起了兜底但首发先出字的，那次兜底不计。与对话不同：用户中途离开前首发已有结局的，首发那一条照记。
-- 拒答命中的词和正文开头（最多 60 字）只进 Railway 日志 `creator.polish.finished`（`primaryRefusalKeyword` / `primaryRefusalOpening`，兜底同名换前缀），不进指标。命中即掐断，所以开头常常不足 60 字。
+- 拒答按 `reason` 分三种，互斥，加起来就是 `outcome="refused"`：`refusal_minor`（模型的拒答原话明确提到未成年、低龄或学生身份）、`refusal_words`（其余文字拒答，含没说原因的）、`content_filter`（供应商拦截、不给原因，不猜是否涉及未成年）。只有背景润色分 `refusal_minor`；开场白首发 Grok 只有供应商拦截，没有原话可判。不按用户草稿的关键词判：正常写完的草稿里也常有年龄、校园词。Google 的 403 内容拦截不在拒答里，出字前记报错、出字后记中断。
+- 为了判原话，背景润色命中词池后会在后台再读一段（最多 200 字或 3 秒），兜底照样立刻启动。拒答命中的词、原话（最多 200 字）和分类只进 Railway 日志 `creator.polish.finished`（`primaryRefusalKeyword` / `primaryRefusalOpening` / `primaryRefusedMinor`，兜底同名换前缀），不进指标；开场白命中即掐断，原话会很短。
 - 计数公式用 `increase(… anchored)` + 新序列首值，进程重启不会少算。走势是 24 小时滚动比例，润色每天只有一两百次，按小时看没有意义。
 - 背景首发分桶实验（2026-12-18 起）：背景润色每次随机 1:1 分两个首发模型，兜底相同。12-18 起 `x-ai/grok-4.20` 对 `google/gemini-4-argon`，12-21 起 grok 对 `google/gemini-4-hydrogen`，12-23 起 hydrogen 对 `google/gemini-helium`（grok 退出背景，开场白、状态栏仍是 grok）；看新实验时，时间范围从换模型的部署时间起选。hydrogen 关不掉思考：8 秒内开始思考就先不起兜底，正文最迟等 23 秒；grok、helium 是 8 秒内要出正文。背景组的「用户失败率 · 模型原因」「首发成功率」和两张失败原因表按 `model`（首发模型）分开；「实际看到的」按前端标签 `polish_bucket`（hydrogen / helium，旧实验为 grok、argon，来自后端响应头 `X-Creator-Polish-Bucket`）分开，发版前的记录这个标签为空。兜底那一路两桶是同一个模型，兜底成功率不分桶。每一路的 OpenRouter generation id 在 Railway `creator.polish.finished` 的 `primaryGenerationId` / `fallbackGenerationId` / `rewriteGenerationId`，日志里还有 `bucket`。
 - 每次成本（2026-12-18 起）：润色每一路调用记进 `ops.llm_calls`（lane `polish_opening` / `polish_background`，同一次润色共用 `task_run_id`，等于日志里的 `runId`），现有补成本任务按 generation id 补实际花费。面板「润色：每次成本」读 `analytics.creator_polish_run_costs`（每次润色一行，Postgres 数据源），按模块 · 首发模型分行；每次成本只算各路都已补齐的润色，约 20 分钟后才有。
