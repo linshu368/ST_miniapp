@@ -20,6 +20,8 @@ const mocks = vi.hoisted(() => ({
   checkpoint: vi.fn(),
   begin: vi.fn(),
   promptSnapshot: vi.fn(),
+  cardFormat: vi.fn(),
+  advancedPrompt: vi.fn(),
 }));
 vi.mock('../../infrastructure/repositories/GenerationObservationRepository.js', () => ({
   GenerationObservationRepository: class {
@@ -44,7 +46,10 @@ vi.mock('../../infrastructure/repositories/ConversationHistoryRepository.js', ()
     requireTurnState = mocks.find;
   },
 }));
-vi.mock('../advanced-chat/repository.js', () => ({ readCardFormat: async () => 'simple' }));
+vi.mock('../advanced-chat/repository.js', () => ({ readCardFormat: mocks.cardFormat }));
+vi.mock('../advanced-chat/prompt-source.js', () => ({
+  loadAdvancedTurnPrompt: mocks.advancedPrompt,
+}));
 vi.mock('../../infrastructure/repositories/CharacterCardRepository.js', () => ({
   CharacterCardRepository: class {
     requireCard = mocks.card;
@@ -116,6 +121,7 @@ function input(mode: { kind: 'send'; content: string } | { kind: 'regenerate' })
 beforeEach(() => {
   Object.values(mocks).forEach((mock) => mock.mockReset());
   mocks.prepare.mockResolvedValue({});
+  mocks.cardFormat.mockResolvedValue('simple');
   mocks.card.mockResolvedValue({ name: 'role', first_mes: 'hello' });
   mocks.buildPrompt.mockReturnValue({ messages: [], sampling: {} });
   mocks.checkpoint.mockResolvedValue(undefined);
@@ -544,6 +550,20 @@ describe('turn lifecycle recovery', () => {
       ).toBe(true);
     }
   );
+
+  it('大世界卡不开放思考：玩家开着也按关发', async () => {
+    mocks.cardFormat.mockResolvedValue('advanced');
+    mocks.advancedPrompt.mockResolvedValue({
+      prompt: { messages: [], sampling: {} },
+      truncatedTurns: 0,
+    });
+    await runConversationTurn({
+      ...input({ kind: 'send', content: 'original' }),
+      thinkingEnabled: true,
+    });
+    expect(mocks.advancedPrompt).toHaveBeenCalledTimes(1);
+    expect(mocks.execute.mock.calls[0]![0].thinkingEnabled).toBe(false);
+  });
 
   it.each(['send', 'regenerate'] as const)(
     'explicit off for %s still shows reasoning the model could not turn off',

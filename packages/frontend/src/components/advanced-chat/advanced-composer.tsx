@@ -58,7 +58,6 @@ export function AdvancedComposer({
   if (e.editingMessage) return null;
   return (
     <AdvancedComposerView
-      notice={m.thinkingNotice.notice}
       focused={focused}
       overLimit={overLimit}
       onOpenSettings={onOpenSettings}
@@ -109,7 +108,6 @@ export function AdvancedComposer({
 
 /** 只有画面、不带逻辑：对话页和编辑页的预览共用。 */
 export function AdvancedComposerView({
-  notice,
   focused = false,
   overLimit = false,
   continues,
@@ -121,7 +119,6 @@ export function AdvancedComposerView({
   action,
   footnote,
 }: {
-  notice?: string | null;
   focused?: boolean;
   overLimit?: boolean;
   /** 输入框空着，点发送就是继续剧情 */
@@ -144,11 +141,6 @@ export function AdvancedComposerView({
         focused ? 'pb-2' : 'pb-[var(--composer-bottom-space)]'
       )}
     >
-      {notice ? (
-        <p role="status" className="px-1 pb-1.5 text-[12px] text-muted-foreground">
-          {notice}
-        </p>
-      ) : null}
       <div className="flex flex-wrap gap-1.5 px-0.5 pb-2">
         <ToolButton onClick={onOpenSettings}>设置</ToolButton>
         {onOpenShortcuts ? <ToolButton onClick={onOpenShortcuts}>快捷指令</ToolButton> : null}

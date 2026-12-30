@@ -157,12 +157,16 @@ function loadPromptByFormat(
   return cardFormat === 'advanced' ? loadAdvancedTurnPrompt(input) : loadTurnPrompt(input);
 }
 
+/** 大世界卡不开放思考：世界书多，想几十秒才出正文，太影响节奏（2026-12-30 用户定）。 */
+function resolveThinking(cardFormat: CardFormat, requested: boolean | undefined): boolean {
+  // Old clients cannot display reasoning or cancel their legacy first-answer timer.
+  return cardFormat !== 'advanced' && (requested ?? false);
+}
+
 export async function runConversationTurn(
   input: RunConversationTurnInput
 ): Promise<ConversationTurnOutcome> {
   const { session, mode, log } = input;
-  // Old clients cannot display reasoning or cancel their legacy first-answer timer.
-  const thinkingEnabled = input.thinkingEnabled ?? false;
   const userId = session.user_id;
   const turnStartedAt = input.receivedAt ?? Date.now();
   const requestStartedAt =
@@ -236,7 +240,7 @@ export async function runConversationTurn(
   const scope = createTurnScope({
     turnInput: input,
     userId,
-    thinkingEnabled,
+    thinkingEnabled: resolveThinking(cardFormat, input.thinkingEnabled),
     requestStartedAt,
     diagnosticStartedAt: preparation.startedAt,
     turnStartedAt,
