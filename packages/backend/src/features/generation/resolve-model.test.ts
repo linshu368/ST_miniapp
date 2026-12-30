@@ -78,6 +78,44 @@ describe('one conversation preparation snapshot', () => {
   });
 });
 
+describe('大世界卡里不给用的引擎', () => {
+  const light = DEFAULT_CATALOG.tiers[0]!;
+  const add = (id: string, upstream: string) => ({
+    ...light.models[0]!,
+    id,
+    provider_model_id: upstream,
+    openrouter_model_id: upstream,
+  });
+  const catalog = {
+    ...DEFAULT_CATALOG,
+    tiers: [
+      {
+        ...light,
+        models: [add('neon', 'google/gemini-helium'), add('slow', 'google/gemini-4-hydrogen')],
+      },
+      ...DEFAULT_CATALOG.tiers,
+    ],
+  };
+  const resolve = (cardFormat: 'simple' | 'advanced') =>
+    resolveModelForUser('user', {
+      selectedModelId: 'slow',
+      catalogSnapshot: { catalog, version: 5 },
+      cardFormat: Promise.resolve(cardFormat),
+    });
+
+  it('这一轮换成同档的 Gemini，不改玩家存着的选择；纯文本卡照用', async () => {
+    await expect(resolve('advanced')).resolves.toMatchObject({
+      providerModelId: 'google/gemini-helium',
+      billingContext: { modelId: 'neon' },
+    });
+    await expect(resolve('simple')).resolves.toMatchObject({
+      providerModelId: 'google/gemini-4-hydrogen',
+      billingContext: { modelId: 'slow' },
+    });
+    expect(mocks.correctSelected).not.toHaveBeenCalled();
+  });
+});
+
 describe('paid model fallback target', () => {
   const surplusFallback = CatalogSurplusFallbackSchema.parse({
     surplus_model: 'deepseek-v4.1-flash-1017',

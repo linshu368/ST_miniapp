@@ -22,6 +22,7 @@ import {
   resolveEffectiveSelectedModelId,
   resolveFallbackProviders,
   resolveEnabledCatalogModel,
+  type CardFormat,
   type FreeZoneLimitSwitch,
   type LlmModelProvider,
   type ModelCatalog,
@@ -46,6 +47,7 @@ import { createLogger } from '../../lib/logger.js';
 import { VipStatusService } from '../vip/vip-status.js';
 import { resolveTextModelSelection } from './billing/text-billing.js';
 import { freeZoneFallbackRoute } from './providers/surplus-route.js';
+import { modelsForCard } from './world-card-models.js';
 import type { ResolvedModel } from './types.js';
 import { ConversationRepositoryError } from '../../infrastructure/repositories/conversation-errors.js';
 
@@ -99,6 +101,8 @@ export async function resolveModelForUser(
     catalogSnapshot?: Awaited<ReturnType<typeof fetchModelCatalogSnapshot>>;
     /** 畅聊范围限自创卡时要判断这张卡是不是用户自己的 */
     characterId?: string | null;
+    /** 大世界卡里有的引擎不给用，见 world-card-models.ts；缺省按纯文本卡 */
+    cardFormat?: CardFormat | Promise<CardFormat>;
     /** Web 游客：固定免费模型，不看设置、不进实验、不写回 */
     guest?: boolean;
     /** 角色卡试聊：只用畅聊模型（试聊里选的），不看设置、不进实验、不写回 */
@@ -115,11 +119,15 @@ export async function resolveModelForUser(
       preparation.creatorTest.modelId,
       preparation.catalogSnapshot
     );
-  const [storedModelId, snapshot, entitlement] = await Promise.all([
+  const [selectedModelId, fullSnapshot, entitlement, cardFormat] = await Promise.all([
     preparation ? preparation.selectedModelId : userSettings().getSelectedModelId(userId),
     preparation?.catalogSnapshot ?? fetchModelCatalogSnapshot(),
     vipStatus().getStatus(userId, log),
+    preparation?.cardFormat ?? 'simple',
   ]);
+  const forCard = modelsForCard(fullSnapshot.catalog, cardFormat, selectedModelId);
+  const storedModelId = forCard.selectedModelId;
+  const snapshot = { ...fullSnapshot, catalog: forCard.catalog };
   const freeZone = await resolveFreeZoneTurn({
     userId,
     persistedModelId: storedModelId,
