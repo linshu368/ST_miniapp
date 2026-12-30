@@ -5,7 +5,7 @@ import { getOrCreateDbUser } from '../lib/user.js';
 import { requestLogger } from '../lib/logger.js';
 import { ChatFeedbackError, ChatFeedbackRepository } from '../features/chat-feedback/repository.js';
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export default async function chatFeedbackRoutes(app: FastifyInstance) {
   const repository = new ChatFeedbackRepository();
   async function handle(request: FastifyRequest, reply: FastifyReply) {
