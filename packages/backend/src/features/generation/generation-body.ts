@@ -4,6 +4,7 @@ import {
   type OpenRouterProviderPreferences,
 } from '@miniapp/shared';
 import { applyPromptCaching, type UpstreamMessage } from './prompt-caching.js';
+import { withDirectOutputHint } from './providers/surplus-reasoning.js';
 import { alwaysRevealsReasoning, revealsReasoning } from './reasoning-display.js';
 import type { GenerationRequest, ResolvedModel } from './types.js';
 
@@ -45,6 +46,13 @@ export function openRouterReasoning(
   return { enabled, exclude: !(reveal ?? enabled) };
 }
 
+function plainMessages(request: GenerationRequest, thinkingEnabled: boolean): UpstreamMessage[] {
+  const messages = request.messages.map(({ role, content }) => ({ role, content }));
+  return request.model.provider === 'surplus'
+    ? withDirectOutputHint(messages, request.model.providerModelId, thinkingEnabled)
+    : messages;
+}
+
 export function buildUpstreamBody(
   request: GenerationRequest,
   providerPreferences: OpenRouterProviderPreferences | null
@@ -54,7 +62,7 @@ export function buildUpstreamBody(
   const messages: UpstreamMessage[] =
     request.promptCaching && capability.promptCachingMode === 'openrouter_anthropic_cache_control'
       ? applyPromptCaching(request.messages, request.model.openRouterModelId)
-      : request.messages.map((message) => ({ role: message.role, content: message.content }));
+      : plainMessages(request, thinkingEnabled);
 
   const packyEffort = packyGrokReasoningEffort(request);
 
