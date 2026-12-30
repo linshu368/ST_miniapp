@@ -20,7 +20,7 @@ export default defineConfig({
   ...base,
   grep:
     process.env.ST_WEB_REGRESSION === 'true'
-      ? /@web-auth|@roleplay|@chat|@profile|@recharge|@image|@navigation|@creator|@onboarding|@advanced|@desktop/
+      ? /@web-auth|@roleplay|@chat|@profile|@recharge|@image|@navigation|@creator|@onboarding|@advanced|@lobby-zones|@desktop/
       : /@web-auth|@desktop/,
   use: { ...base.use, storageState: ageGateConfirmed },
   projects: [

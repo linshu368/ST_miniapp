@@ -44,8 +44,13 @@ test('@lobby-zones @layout 两个分区各看各的卡，切换只标亮，切�
     return [Math.round(x), Math.round(width)];
   };
   const before = [await box('角色'), await box('大世界')];
-  await page.evaluate(() => window.scrollTo(0, 500));
-  await expect.poll(() => scrollY(page)).toBeGreaterThan(400);
+  // 宽屏一屏放得多，后面的卡出来之前页面不够长，滚到位为止
+  await expect
+    .poll(async () => {
+      await page.evaluate(() => window.scrollTo(0, 500));
+      return scrollY(page);
+    })
+    .toBeGreaterThan(400);
   const left = await scrollY(page);
 
   await zone(page, '大世界').click();
