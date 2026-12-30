@@ -36,11 +36,7 @@ function writeLocal(record: LocalRecord): void {
   }
 }
 
-const PROMISES = [
-  '我已年满 18 周岁',
-  '角色和故事由 AI 生成，纯属虚构',
-  '不创作、不传播涉及未成年人或违法的内容',
-];
+const PROMISES = ['我已年满 18 周岁', '角色和故事由 AI 生成，纯属虚构'];
 
 /** 年龄确认：新用户第一次打开时弹（老用户由服务端按注册时间放过），协议页本身不弹。 */
 export function AgeGateHost() {
