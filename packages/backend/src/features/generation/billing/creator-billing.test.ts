@@ -9,6 +9,7 @@ import {
   readContinuationShareRewardSnapshot,
   readCreatorRewardSnapshot,
 } from './creator-billing.js';
+import { officialCreatorId } from '../../creator/official.js';
 import { frozenLlmChargeMetadata } from './text-billing.js';
 
 const { queryRestShapedRows } = vi.hoisted(() => ({ queryRestShapedRows: vi.fn() }));
@@ -87,6 +88,11 @@ describe('creator billing identity', () => {
       expect(isCreatorSelfDiscount(creator, '90000000-0000-4000-8000-000000000003')).toBe(false);
     }
   );
+  it('官方发布的大世界卡没有作者分成', async () => {
+    queryRestShapedRows.mockResolvedValue([{ ...row(), owner_user_id: officialCreatorId() }]);
+    expect(await getCharacterCreator(characterId)).toBeNull();
+  });
+
   it('does not silently skip rewards or discounts when the schema/database lookup fails', async () => {
     queryRestShapedRows.mockRejectedValue(
       Object.assign(new Error('missing relation'), { code: '42P01' })

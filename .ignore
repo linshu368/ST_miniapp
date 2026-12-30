@@ -5,5 +5,5 @@
 # 已过时的一次性文档（规划、复盘、分析、上线清单）；取回或查阅用 rg -u。
 docs/archive/
 
-# A/B 实验台账：旧结论不该影响平时写代码；判结果、写卡时按路径直接打开。
-docs/experiments/ledger.md
+# A/B 实验经验卡：旧结论不该影响平时写代码；判结果、写卡时按路径直接打开。
+docs/experiments/cards.md

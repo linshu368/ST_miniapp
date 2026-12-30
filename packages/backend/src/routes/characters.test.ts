@@ -56,6 +56,7 @@ vi.mock('../middleware/auth.js', () => ({
 vi.mock('../platform/config.js', () => ({
   config: { supabase: { url: 'https://storage.example.invalid' } },
 }));
+import { officialCreatorId } from '../features/creator/official.js';
 import characterRoutes, { clearDiscoverableCharactersCache } from './characters.js';
 
 const cardId = '70000000-0000-4000-8000-000000000011';
@@ -139,6 +140,21 @@ describe('character detail creator credit', () => {
       public_creator_id: cardId,
     });
     expect(result.json().data.character).not.toHaveProperty('owner_user_id');
+  });
+
+  it('官方发布的卡不显示作者，也没有作者主页', async () => {
+    mocks.author.mockResolvedValue([
+      {
+        owner_user_id: officialCreatorId(),
+        display_name: null,
+        tg_first_name: null,
+        public_creator_id: cardId,
+        card_format: 'advanced',
+      },
+    ]);
+    const { character: detail } = (await app.inject('/api/characters/' + cardId)).json().data;
+    expect(detail).toMatchObject({ author_name: '', card_format: 'advanced' });
+    expect(detail).not.toHaveProperty('public_creator_id');
   });
 
   it('preserves the original credit when no creator ownership row exists', async () => {

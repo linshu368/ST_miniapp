@@ -430,6 +430,7 @@ async function resolveFreeZoneTurn(input: {
     pricing: await getPricingConfig(),
     entitlement: input.entitlement,
   });
+  // [EXP: 2026-12-10-premium-first5] [EXP: 2026-12-29-premium-first20]
   const effectiveModel = await applyPremiumFirst5Experiment({
     userId: input.userId,
     baseModel: model,

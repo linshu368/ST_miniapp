@@ -1,45 +1,26 @@
-# Supabase 与数据库迁移规范
+# 数据库与迁移：坑与边界
 
-> 当前数据业务域与数据库基建见 [功能模块现状索引](./modules/index.md)；模块文件描述当前事实，本目录其他文件继续承载迁移与安全规范。
+落位规则看 `docs/db/CONTRACT.md`，找表看精简版 `docs/db/registry-digest.md`，单张表的完整登记用 `node scripts/db-registry.mjs show <表名>` 查，迁移写法和执行方法看 `packages/shared/migrations/README.md`。
 
-适用于 `packages/shared/migrations/*.sql`、Supabase/PostgREST 配置、Prisma 映射、运行时数据库访问和结构文档。
+## 执行
 
-## 专题规范
+- 远端只走 `db-migrate.yml`。结果未知时先核对账本和实际结构，不要直接 `force_rerun`。
+- test 的数据量小，锁、耗时和执行计划的结论不能推到生产。
+- 生产不跑没有边界的 `EXPLAIN ANALYZE`。
+- 并发问题要用多个连接在真实 PostgreSQL 上验，PGlite 只有一个连接，证明不了。
+- 隔离测试脚本在对应迁移执行满 7 天后可以删，用 `pnpm migrations:stale-tests` 查。
 
-影像广场D类排名旁表、原子重建、版本游标和恢复契约见[运行说明](../../../../docs/media-plaza-feed-ranking.md)。
+## 函数与权限
 
-- **[数据库契约](../../../../docs/db/CONTRACT.md) + [登记表](../../../../docs/db/registry.yaml)：新表、新列、jsonb 键、配置 key、函数、外部读者的落位权威，动手前必读**
-- [Schema 对象书写约定](./schema-and-object-conventions.md)：约束命名、类型、注释等对象级约定
-- [迁移、发布与回滚](./migrations-and-rollbacks.md)
-- [安全、RLS 与授权](./security-rls-and-grants.md)
-- [MCP 采集与文档维护](./introspection-and-documentation.md)
-- [测试库结构参考](./test-database-reference.md)（当前等待 Supabase MCP 连接）
+- 函数改名会保留 OID，`CHECK` 约束和触发器可能还绑着旧函数。改之前在目标库查 `pg_depend`，不只搜代码。
+- 重建钱包函数或配置校验函数时，先从目标库取现行定义，核对全部调用方。拿仓库里的旧版本覆盖，会丢掉后来加进白名单的类型。
+- 改一个值的形态，要查完用到它的函数、约束和唯一索引，再用生产的函数原文把整条链路跑一遍。部分唯一索引最容易漏。
+- `SECURITY DEFINER` 函数固定 `search_path`，撤销 PUBLIC 的执行权再显式授权。
+- 外键检查用的 `SELECT … FOR KEY SHARE` 除了 SELECT，还需要至少一列的 UPDATE 权限。用超级用户测不出来。
+- 托管 Supabase 的定时任务只能用 `cron.schedule` / `alter_job` / `unschedule`，不能直接改 `cron.job`。
+- 用文本替换给线上函数打补丁时留意 CRLF，换行不一致会匹配不上。
 
-## 证据标签
+## 边界
 
-- `TEST-DB`：已确认指向测试项目的 MCP 只读实况；
-- `MIGRATION`：`packages/shared/migrations` 声明，不等于已执行；
-- `CONFIG`：`supabase/config.toml`/运维配置，不等于远端已生效；
-- `DOC`：有日期的历史文档；
-- `GAP`：来源冲突或无法解释。
-
-## Pre-Development Checklist
-
-1. 阅读 `docs/ARCHITECTURE.md` 数据库章节、`ops/schema-split/inventory.sql` 和相关 migration；已清理的历史专项文档用 git 历史取回（`git log --all -- docs/<文件名>`），不引用不存在的工作区路径。
-2. 搜索 `.from()`、`.rpc()`、`.schema()`、raw SQL、Prisma model、repository、函数/view/trigger/FK/cron 引用。
-3. 按数据库契约 §1–§3 确定坐标（业务域 × 数据性质）并更新 registry，再明确锁与容量、事务、幂等、RLS/grant、发布顺序、验证和回滚。
-4. test 与 production 不保证同构；不得将一方结果冒充另一方。
-
-## Required Rules
-
-- `packages/shared/migrations/` 是唯一 migration 源；禁止建立 `supabase/migrations` 平行来源或改写历史文件。
-- 新建表、视图、物化视图或函数必须先在任务 PRD/design 中声明目标 schema、业务不变量、权威写入方、生命周期、运行时消费者和跨 schema 依赖；归属未完成不得创建 migration。
-- 新 migration 使用 `YYYYMMDD_描述.sql`，三位编号只作为冻结历史；远端执行通过手工 workflow、`psql` 和 `supabase_migrations.repo_migrations` 账本治理。
-- 每次只执行并验证一个 migration；测试库验证后才规划生产执行，生产必须附回滚/恢复说明。
-- `public` 和旧 `analytics` 属旧 bot 边界；无已批准 PRD 不得修改/引用。
-- 删除/瘦身必须同时获得应用无引用、数据库内部无引用、生产无读写证据三类负信号。
-- 禁止将数据导出、业务行、JWT、连接串、service-role key 或敏感归档提交 Git。
-
-## Quality Check
-
-验证 SQL 语法、幂等性、事务与锁、权限/RLS、跨 schema 依赖、测试库执行前后 shape、回滚与观察。将环境、命令、结果和差异记录到任务，禁止只写“执行成功”。
+- `public` 里是旧 bot 体系的残留，不往里加东西，也不引用。
+- Storage 文件用 Storage API 搬，不直接写 `storage.objects`；目录里有记录不代表文件存在。离线搬运见 `ops/image-plaza-seed-migration.md`。

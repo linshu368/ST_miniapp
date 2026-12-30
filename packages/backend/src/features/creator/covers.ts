@@ -291,7 +291,7 @@ export async function storeCreatorCoverBytes(
     thumbStoragePath = candidateThumbPath;
   } catch (err) {
     log.warn(
-      { err, event: 'creator_cover.thumb_generate_degraded', asset_id: input.id },
+      { err, event: 'creator_cover.thumb_generate_degraded', asset_id: id },
       'Creator cover static thumbnail generation degraded to original'
     );
   }
@@ -311,7 +311,7 @@ export async function storeCreatorCoverBytes(
     .abortSignal(AbortSignal.timeout(10_000));
   if (error) {
     // A timeout may have committed. Re-read before compensating, retaining the file if ambiguous.
-    const committed = await findAsset(input.id);
+    const committed = await findAsset(id);
     if (!committed || committed.storage_path !== storagePath) {
       const cleanupPaths = thumbStoragePath ? [storagePath, thumbStoragePath] : [storagePath];
       await bounded(storage.remove(cleanupPaths)).catch(() => undefined);

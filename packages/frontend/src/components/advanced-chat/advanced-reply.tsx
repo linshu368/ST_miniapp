@@ -17,7 +17,8 @@ export const ADVANCED_PROSE_CLASS = cn(
   '[&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:text-[0.88em] [&_pre]:my-3 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:bg-muted [&_pre]:p-3 [&_pre_code]:bg-transparent [&_pre_code]:p-0',
   '[&_details]:my-3 [&_details]:rounded-xl [&_details]:border [&_details]:border-border [&_details]:bg-card [&_summary]:cursor-pointer [&_summary]:px-3.5 [&_summary]:py-2.5 [&_summary]:font-semibold',
   '[&_.advanced-table-scroll]:my-3 [&_.advanced-table-scroll]:overflow-x-auto [&_table]:w-full [&_td]:border [&_td]:border-border [&_td]:px-2.5 [&_td]:py-1.5 [&_th]:border [&_th]:border-border [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:text-left',
-  '[&_a]:text-primary [&_a]:underline [&_a]:underline-offset-2 [&_audio]:max-w-full [&_img]:inline-block [&_img]:max-w-full [&_svg]:inline-block [&_svg]:max-w-full [&_video]:max-w-full'
+  '[&_a]:text-primary [&_a]:underline [&_a]:underline-offset-2 [&_audio]:max-w-full [&_img]:inline-block [&_img]:max-w-full [&_svg]:inline-block [&_svg]:max-w-full [&_video]:max-w-full',
+  '[&_[data-action=append-textinput]]:cursor-pointer'
 );
 
 const Segment = memo(function Segment({

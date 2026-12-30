@@ -1,39 +1,45 @@
-# Frontend 应用规范
+# Frontend：坑与边界
 
-> 当前业务、基础设施和公共能力的实现位置与调用链见 [功能模块现状索引](./modules/index.md)；模块文件描述当前事实，本目录其他文件继续承载编码规范。
+只记代码里看不出、照直觉写会出错的地方。Mini App 用 Next.js，Web 用同一套页面的 Vite 装配，两边都要能跑。
 
-适用于 `packages/frontend`。Mini App 保留 Next.js 14 App Router；Web 版用同包 Vite 装配，复用现有 Page/业务组件，以 `src/web/` 注入浏览器导航和能力，不携带 Next 服务端运行时或 Telegram SDK。边界、默认关闭的认证和发布门禁见 [Web/H5 说明](../../../../docs/web-h5-release.md)。`docs/ARCHITECTURE.md` 明确 SillyTavern、iframe、postMessage bridge 已退场；不得恢复 `lib/bridge`、ST mirror 或平行规则来源。
+## 安全边界
 
-## 专题导航
+- 创作者写的脚本只能跑在 `lib/advanced-chat/frame-script.ts` 的双层沙箱里，改它要跑 `packages/ui-tests/tests/advanced-frame.spec.ts`。作者的 CSS 限定在 `#advanced-chat` 里，HTML 片段先过 DOMPurify。
+- Session Replay 的画面可以有聊天正文（隐私负责人批准过的例外），事件、日志、URL 和标签不可以。`pay_url` 只短期放 sessionStorage，且只接受 https。
 
-影像广场推荐/固定两列/视频P95的契约见[运行说明](../../../../docs/media-plaza-feed-ranking.md)。
+## 旧 WebView 与移动端
 
-| 文档                                                          | 必读场景                                                           |
-| ------------------------------------------------------------- | ------------------------------------------------------------------ |
-| [架构、路由与文件职责](./architecture-routes-and-files.md)    | 所有 Frontend 任务                                                 |
-| [页面、组件与使用规范](./pages-components-and-ui.md)          | 页面、聊天、大厅、支付、个人中心、UI                               |
-| [API、数据流与状态管理](./api-dataflow-and-state.md)          | React Query、SSE、Zustand、Telegram、表单、Session Replay 敏感边界 |
-| [测试、质量、性能与部署](./testing-quality-and-deployment.md) | 测试、可访问性、性能、Sentry、Vercel                               |
-| [规范约定](./frontend-rules.md)                               | 工程相关约束                                                       |
+- 旧 WebView 没有 `crypto.randomUUID`、`Array.findLast`、`AbortSignal.timeout`。生成 id 用 `createUuid`，请求超时用 API client 的 `timeoutMs`。
+- 存储被禁用时，光是读 `window.localStorage` 这个属性就会抛错，要放进 `try`。
+- iOS 上靠 `onBlur` 关菜单会吞掉菜单项的点击，Chrome 里测不出来。
+- 键盘压缩可视高度时，即使没有新输入也要重算输入框高度。`fieldset` 默认会撑宽整页，加 `min-w-0`。
+- 输入法组字期间不提交。异步提交成功后只清提交时那一版草稿，不清用户后来写的。
 
-## 不可谈判规则
+## 聊天流式
 
-1. React 18 函数组件 + TypeScript strict；Mini App 使用 Next.js App Router，Web 只在已批准的同包 Vite 装配边界复用页面。禁止 class、Pages Router 和 `any`。
-2. 服务端数据通过 `src/lib/api/` 的 React Query query/mutation；业务组件不得直接 `fetch/axios`，不得用 `useEffect` 取服务端数据。
-3. 对外 DTO 来自 `@miniapp/shared`；不得使用数据库行类型或 import 其他应用包。
-4. 状态职责：局部交互 `useState/useReducer`；跨组件客户端状态 Zustand；服务器缓存 React Query；URL 可分享状态放路由/search params。
-5. 样式用 Tailwind 和现有 shadcn/Radix；除 `app/globals.css` 等既有全局入口外不新增 CSS/SCSS。先复用已有组件，不引入 Redux/MUI/AntD/styled-components/GraphQL/Socket.io 等替代栈。
-6. 运行创作者写的网页和脚本，只用 `lib/advanced-chat/frame-script.ts` 的双层沙箱窗口，从里面收的消息只有高度和复制两种；改它必须跑 `ui-tests/tests/advanced-frame.spec.ts`。我们自己的页面和业务数据不走 iframe。旧的 ST bridge（`platformAction`、`useSTEvent`、`@repo/bridge-protocol`）已删除，不再使用。
-7. 未经需求明确，不重做 UX、文案、布局或视觉。关键交互必须覆盖 loading/error/empty/disabled/success 和移动端安全区。
-8. 功能规划须完成 [日志接入声明](../../backend/app/logging-integration-planning.md)：明确关联的 Backend 事件及响应 X-Request-Id/X-Trace-Id；不把浏览器日志视为服务端证据，不把用户/业务 ID 自动加入 Sentry/Faro 标签。正文与 Replay 边界继续按专题规范执行。
+- 流式过程中不跑后处理，终态一次性交给 `ReplyRenderer`。
+- 每个 SSE 回调都要核对请求和会话身份，否则切走会话后旧回复会写进新会话。
+- 本地没有在途请求不代表会话空闲，另一台设备可能正在生成，要看服务端状态。
 
-## 最低质量检查
+## 数据与缓存
 
-```bash
-pnpm --filter @miniapp/frontend typecheck
-pnpm --filter @miniapp/frontend test
-pnpm --filter @miniapp/frontend lint
-pnpm --filter @miniapp/frontend build
-```
+- 缓存 key 带上当前用户和会话；预取要用和正式请求一样的 key，不然白取。私人推荐和错误响应不进公共缓存。
+- 预热不要调用会写库的 GET。
+- 大厅列表 `GET /api/lobby-characters` 由 Next 服务端代理，日志在 Vercel，只看 Railway 会漏。
 
-按改动规模运行；跨 shared 契约需同时运行 shared tests 和 Backend/其他消费者 typecheck。视觉变更必须人工验证 Telegram WebView、常规移动浏览器、窄屏、软键盘与 reduced motion。
+## 入口与导航
+
+- 根入口用 rewrite，不用重定向。
+- 不 reload 已经去掉身份参数的 URL，身份会丢。
+- Telegram 的 ready 在 HTML 阶段由内联脚本发出，不等 JS 下载完。
+
+## 支付
+
+- 打开外部支付前先记下 pending。用户回来的信号靠 visibility / focus / pageshow，不能只等 URL 参数。
+- 安卓的支付页在原生弹层里，网页的 visibility 不变，要听 `st_android_payment_*` 和 `st_app_resumed`。
+- pending 和用户离开都不是失败，不要提示支付失败。
+
+## 测试与部署
+
+- 页面测试第一个用例常因冷编译超时，预热后再跑一次再判断。
+- Web 的 Vercel 项目路由规则在 Vercel 上单独登记，用 API 发布不会自动读 `vercel.web.json`。

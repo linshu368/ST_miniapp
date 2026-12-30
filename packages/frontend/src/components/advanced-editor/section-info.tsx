@@ -73,9 +73,7 @@ function TagField({ value, onChange }: { value: string[]; onChange: (tags: strin
   };
   return (
     <div role="group" aria-label="标签">
-      <Label required extra={`${value.length}/${TAG_LIMIT}`}>
-        标签
-      </Label>
+      <Label extra={`${value.length}/${TAG_LIMIT}`}>标签</Label>
       <div className="flex flex-wrap gap-2">
         {value.map((tag) => (
           <Chip

@@ -1,6 +1,6 @@
 # 移动端预览与固定验收
 
-Web/H5 复用本目录的场景与真实业务页面：`pnpm preview:ui:web` 启动 Vite 3120/3121，`pnpm test:ui:web` 在 3130/3131 验证登录、游客先聊 5 轮（`--grep 游客先聊`：选游客进对话、第 6 句本地拦下、注册后原对话自动发出；游客身份用 Cookie `preview_guest`）、失效 Telegram 启动、跨标签退出与多端策略（`@surface-policy` / `web-policy-custom`：按身份收敛入群/邀请入口、动态 TabBar 裁剪、`redirect`/`placeholder` 路由守卫）以及 Android 原生壳与更新弹窗（`@android-surface` / `android-shell-required` / `android-shell-optional` / `android-update-error`：模拟 Capacitor 桥验证 `surface=android` 宿主识别、游客入口、强更不可关闭弹窗与 R2 链接打开、弱更 24h 冷却、更新接口 500 静默降级、根路径返回键双击提示与 `mijing://payment-return` 回跳），覆盖 390px、320px 与 1440px。真机网络下载、APK 签名覆盖安装、支付宝/微信拉起、10s 坏包自动回滚与真实 P95 仍以真机验收为准。PowerShell 扩大既有业务回归：`$env:ST_WEB_REGRESSION='true'; pnpm test:ui:web --project web-android`，也可选择 `web-narrow` / `web-desktop`。Next 无 JS 文档和原生 TG 返回仍用原 `@startup` / `Telegram原生返回` 分组。认证数据均为虚构，不能证明真实邮件、支付、供应商、系统键盘或 P95；完整发布门禁见 [Web/H5 接入](../../docs/web-h5-release.md)。
+Web/H5 复用本目录的场景与真实业务页面：`pnpm preview:ui:web` 启动 Vite 3120/3121，`pnpm test:ui:web` 在 3130/3131 验证登录、游客先聊 5 轮（`--grep 游客先聊`：选游客进对话、第 6 句本地拦下、注册后原对话自动发出；游客身份用 Cookie `preview_guest`）、失效 Telegram 启动、跨标签退出与多端策略（`@surface-policy` / `web-policy-custom`：按身份收敛入群/邀请入口、动态 TabBar 裁剪、`redirect`/`placeholder` 路由守卫）以及 Android 原生壳与更新弹窗（`@android-surface` / `android-shell-required` / `android-shell-optional` / `android-update-error`：模拟 Capacitor 桥验证 `surface=android` 宿主识别、游客入口、强更不可关闭弹窗与 R2 链接打开、弱更 24h 冷却、更新接口 500 静默降级、根路径返回键双击提示与 `mijing://payment-return` 回跳），覆盖 390px、320px 与 1440px。真机网络下载、APK 签名覆盖安装、支付宝/微信拉起、10s 坏包自动回滚与真实 P95 仍以真机验收为准。PowerShell 扩大既有业务回归：`$env:ST_WEB_REGRESSION='true'; pnpm test:ui:web --project web-android`，也可选择 `web-narrow` / `web-desktop`。Next 无 JS 文档和原生 TG 返回仍用原 `@startup` / `Telegram原生返回` 分组。认证数据均为虚构，不能证明真实邮件、支付、供应商、系统键盘或 P95；发布注意事项见 [Web 版设计](../../docs/architecture/web.md)。
 
 视频消费明细复用 `spending-video` 场景和 `@profile @wallet-spending`：虚构的同任务预扣/退款分别显示 `-40.5`/`+40.5`，读取前后模拟余额不变。可用 `pnpm test:ui --grep '@wallet-spending'` 后续复验；2026-11-18本轮用户免本地UI，已停止已启动的验收，未记录通过，不替代真实扣费核账。
 
@@ -181,7 +181,7 @@ fixture 不连接 `api.surplusintelligence.ai` 或其他供应商，模型ID与�
 
 角色卡AI审核（本地开发，未部署）：`pnpm test:ui --grep @creator-review` 复用固定手机验收。公开/更新通过后静默返回我的创作；`creator-review-rejected` 用固定的未通过结论展示原因并保留原稿，修改重试可通过，已公开角色更新被拒绝时大厅仍保留旧版；`creator-review-unavailable` 模拟模型返回类型错误，严格解析失败不放行，用户可重试。私密保存跳过公开审核。结果始终使用shared的`approved:boolean + reason:string`严格结构，不通过用户输入中的关键词触发结果。模拟不调用真实模型、不修改生产角色或原有待审记录。
 
-## 最近十轮消息编辑与删除（本地候选）
+## 最近十轮消息编辑与删除
 
 场景 `chat-edit` / `chat-edit-error`，运行 `pnpm test:ui --grep @chat-edit`。一问一答计一轮，覆盖最近十轮边界、双方就地编辑、取消、单条删除保留后续、刷新持久化、保存失败草稿恢复、390/320宽度与340px可用高度。测试不接真实模型或账单；数据库权限/分支冻结/并发复用 `bash scripts/test-conversation-branches-migration.sh`。删除返回不带正文的轮次占位用于边界计算，UI不展示它，不移动上下文窗口。
 
@@ -193,7 +193,7 @@ fixture 不连接 `api.surplusintelligence.ai` 或其他供应商，模型ID与�
 
 场景 `chat-sessions` 复用 `chat.spec.ts`，定向运行 `pnpm test:ui --grep @chat-sessions`。包含两个同名默认会话、长自定义名、默认分支、继承自定义名的分支，以及置顶和当前状态。390/320尺寸验证创建日期区分且不回写标题、自定义名称完整保留、来源轮次、更多菜单不跳转、重命名取消/保存、置顶、删除取消及切换当前会话，并保留两张截图。PATCH/DELETE 仅操作本机虚构会话；此场景不更改生产接口、排序或分支逻辑。
 
-## 角色评分口径（本地候选）
+## 角色评分口径
 
 `pnpm test:lobby-ranking` 复用现有Vitest评分/排序/参数测试，并在自动创建且自动删除的本机PG17容器中执行真实统计SQL。需要Docker；不读取项目env、不连接远端数据库、不使用真实用户。覆盖首次接触前满24小时且10个有效轮次、边界、失败/空白/重生成去重、历史资格不追溯、跨窗口与R48观察期、零合格样本覆盖旧分。容量复验用 `ST_LOBBY_SCORE_BENCHMARK=1 pnpm test:lobby-ranking`，自动生成40万虚构轮次并报告EXPLAIN耗时。
 
@@ -219,7 +219,7 @@ UI fixture轮换用确定顺序方便验证，不代表生产随机算法；`pnp
 
 本地验收不等于已连接或核验生产创作者数据；本轮不改扣费和奖励发放。
 
-## 角色心愿墙（本地候选）
+## 角色心愿墙
 
 场景 `wishes` / `wishes-bounty` / `wishes-error` / `wishes-response-error`，从 `/wishes` 进入；`pnpm test:ui --grep @wishes` 复用既有手机验收。固定内容全部虚构，覆盖默认匿名发布（可切署名）、心愿悬赏（悬赏中筛选、悬赏最高排序、问号里的规则、托管发布、待分配红点、分悬赏后公开金额与评价）、我的心愿筛选、支持/取消、创作数据入口、已有作品回应、通知回到心愿、失败保留原稿、从心愿新建角色的来源恢复，以及已发布但回应失败时只重试关联和窄屏布局。卡片后续改私密时，公共墙隐藏回应入口。
 
@@ -229,7 +229,7 @@ UI fixture轮换用确定顺序方便验证，不代表生产随机算法；`pnp
 
 VIP 两项配置奖励复用 `@profile`：`vip-mixed` 场景每日签到按 120＋30、月卡按 2000＋1000 两项配置，页面只显示合计（150、3,000 星尘）；检查到账提示和窄屏布局（2026-12-09 起专项并入通用）。数据库原子发放由 `scripts/test-vip-billing-migrations.sh` 覆盖，页面模拟不代表真实支付验收。
 
-## 新人主线引导（2026-11-06，本地候选）
+## 新人主线引导
 
 固定场景 `new-user` 从发现页开始，`new-user-replied` 直接查看第一轮后的编辑/分支提示，`onboarding-error` 验证资格读取失败仍可聊天；`standard` 是旧用户，无自动引导。`@onboarding` 覆盖390/320宽度、首次默认推荐、一键展开回复偏好、真实编辑/更多菜单衔接、无自动写入、跳过刷新、返场找对话。原 `@chat-edit`/`@chat-branch` 继续验证实际修改与分支行为。
 

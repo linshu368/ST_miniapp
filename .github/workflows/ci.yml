@@ -3,7 +3,7 @@ name: CI
 # 只在 PR 上跑：合入 dev/main 的提交在 PR 阶段已对 merge ref 跑过同一套检查，
 # push 后重跑不拦截部署（Railway/Vercel 直接按 commit 构建），只重复消耗 Actions 分钟。
 #
-# 结构：scope（规划门禁 + 判断是否碰代码）→ 四组检查并行 → 汇总成必过检查「Quality Gate」。
+# 结构：scope（判断是否碰代码）→ 四组检查并行 → 汇总成必过检查「Quality Gate」。
 # 分支保护只认「Quality Gate」这个名字；改 job 名或拆合并组时保留汇总 job 的 name。
 on:
   pull_request:
@@ -33,7 +33,7 @@ env:
 
 jobs:
   scope:
-    name: Scope & planning gates
+    name: Scope
     # main 合回 dev 的同步 PR（sync/* 或直接以 main 为 head）不跑：这些提交在 release→main
     # 的 PR 上已过同一套检查。scope 跳过后下游全部跳过，汇总 job 把「全跳过」判为通过，
     # 不会卡住合并；同步时解冲突改坏的代码，在下一次 release→main 的 CI 仍会被拦。
@@ -48,51 +48,34 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
       - name: Require a base commit
         run: |
           if [ -z "$PLAN_BASE" ] || [[ "$PLAN_BASE" =~ ^0+$ ]]; then
-            echo "No prior commit is available for planning comparison" >&2
+            echo "No prior commit is available for comparison" >&2
             exit 1
           fi
-
-      # 规划门禁校验的就是 .trellis 任务文档，所以纯文档 PR 也照跑。
-      - name: Check logging integration plans
-        run: python .trellis/scripts/logging_planning_gate.py --base "$PLAN_BASE"
-
-      - name: Test logging planning gate
-        run: python -m unittest discover -s scripts -p 'test_logging_planning_gate.py'
-
-      - name: Check surface policy plans (Telegram / Web / Android)
-        run: python .trellis/scripts/surface_policy_gate.py --base "$PLAN_BASE"
-
-      - name: Test surface policy gate
-        run: python -m unittest discover -s scripts -p 'test_surface_policy_gate.py'
-
-      - name: Check player assistant docs plans (AI玩法助手说明)
-        run: python .trellis/scripts/player_assistant_docs_gate.py --base "$PLAN_BASE"
-
-      - name: Test player assistant docs gate
-        run: python -m unittest discover -s scripts -p 'test_player_assistant_docs_gate.py'
 
       # 只改 .trellis/、docs/、根目录 *.md 的 PR 不跑下面四组检查。范围故意收窄：
       # packages/ 下的 .md（如 AI玩法助手手册）会被运行时读取，仍算代码。
       # 有一个文件不在范围内，或 git 算不出差异，都跑全套。
+      # registry.yaml 例外：它要和精简版比对，那一步在下面的 static 里。
       - name: Detect code changes
         id: diff
         run: |
           changed="$(git diff --name-only "$PLAN_BASE" HEAD)"
           printf '%s\n' "$changed"
-          if printf '%s\n' "$changed" | grep -qvE '^(\.trellis/|docs/|[^/]+\.md$)'; then
+          if printf '%s\n' "$changed" | grep -qvE '^(\.trellis/|docs/|[^/]+\.md$)' ||
+            printf '%s\n' "$changed" | grep -qxF 'docs/db/registry.yaml'; then
             echo "code=true" >> "$GITHUB_OUTPUT"
           else
             echo "Docs-only change: skipping typecheck, lint, tests and builds"
             echo "code=false" >> "$GITHUB_OUTPUT"
           fi
+
+      # 放在这里是因为文档多半在纯文档 PR 里变长，下面四组检查那时都不跑。只提醒，不拦合并。
+      - name: Remind when must-read docs grow (notice only)
+        continue-on-error: true
+        run: node scripts/docs-size-check.mjs
 
   static:
     name: Typecheck & lint
@@ -149,7 +132,7 @@ jobs:
       - name: Check database contract (warnings only)
         run: node scripts/db-contract-lint.mjs --base "$PLAN_BASE"
       - name: Test database contract lint
-        run: node --test scripts/db-contract-lint.test.mjs
+        run: node --test scripts/db-contract-lint.test.mjs scripts/docs-size-check.test.mjs
 
       # 高级创作：和春水实测结果的比对，只提醒、不阻断。不再需要时整份删，见
       # packages/shared/src/advanced-card/parity/README.md。

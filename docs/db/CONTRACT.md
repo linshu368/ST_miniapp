@@ -10,15 +10,13 @@
 >
 > - **本文件**：东西放哪里、怎么建、怎么改。
 > - **`registry.yaml`**：每张表现在是什么、谁写、有什么限制。
-> - **`.trellis/spec/database/supabase/`**：迁移执行、RLS、回滚的细节。
+> - **`.trellis/spec/database/supabase/`**：迁移和权限上踩过的坑。
 >
 > `docs/ARCHITECTURE.md` 等处与本文冲突的旧描述，一律以本文为准。
 
 ---
 
 ## 0. 落位卡（最短版本，必须记住）
-
-2026-11-29 Web/H5 候选：Telegram 根用户仍由 `app_core.ensure_user` 写入；邮箱主体只由受限的 `app_core.issue_email_session` 在同一事务中建立根 UUID、身份和会话。邮箱根用户允许 `tg_id = null`，不伪造 Telegram ID、不领取 Telegram 注册赠送。对应的两份 `20261129_product_*_auth.sql` 尚未在 TEST/生产执行；远端现状以目标环境 shape 采集为准。表的落位与生命周期见 registry，发布门禁见 `docs/web-h5-release.md`。
 
 1. 每张表有且只有一组坐标：**业务域（schema）× 数据性质（M/O/J/D/C/S/E）**，登记在 `registry.yaml`。
 2. 新字段先判性质（§1.2），再找同域、同性质、同写入模块的表。性质、写入模块、写入时机、生命周期有一项不同，就**不进这张表**，改建旁表或子表。

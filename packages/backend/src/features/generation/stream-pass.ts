@@ -4,7 +4,8 @@
  * - 卡顿：连续 stallMs 没有新的可见增量（正文或已显示的思考）就掐断，记 stalled。用户定的规则：
  *   卡住的当下分不清「断了」还是「很慢」，一律按中断处理，接受误判。
  * - 拒答：正文照常实时输出（用户定：允许用户看到拒答内容），只在前 checkChars 个字里找词池关键词，
- *   命中当场判拒答、掐断这一路；之后由兜底擦掉重写。
+ *   命中当场判拒答、掐断这一路；之后由兜底擦掉重写。词池命中一律掐断重写，不看是否涉及未成年
+ *   （2026-12-29 定：词池里的「未成年」要和别的词条一样生效，不能让首发拒答原话直接成为最终回复）。
  * - 上游报错（错误块、content_filter / error 结束原因）：收到就当场掐断，不等上游关流
  *   （用户定：有报错就别让用户白等）。其他非正常结束、没有 [DONE] 就断开，等流结束时判。谁先到算谁。
  * - 已经正常写完（stop 或 [DONE]）只是上游迟迟不关流：到 stallMs 按写完处理，不当卡顿擦掉完整回复。
@@ -30,7 +31,7 @@ export interface StreamPass {
   maxGapMs: number;
   /** 最后一次可见增量到判定结束的间隔：上游断在哪、用户白等了多久 */
   tailGapMs: number;
-  /** 拒答关键词命中过（含命中后因未成年人而不掐断的情况） */
+  /** 拒答关键词命中过 */
   refusalHit: boolean;
 }
 
@@ -56,9 +57,6 @@ export function createRefusalDetector(rule: RefusalRule) {
     settle(): typeof state {
       if (state === 'checking') decide(true);
       return state;
-    },
-    get seen(): string {
-      return seen;
     },
   };
 }
@@ -171,8 +169,6 @@ export interface StreamPassInput {
   /** null：不做卡顿判定（只记最大间隔），上游报错也不提前掐断 */
   stallMs: number | null;
   refusal: RefusalRule | null;
-  /** 拒答命中时：true 不掐断、照常输出（例如涉及未成年人），缺省掐断 */
-  keepOnRefusal?: (seen: string) => boolean;
   /**
    * 兜底那一路：signal 触发时还没出字就放弃；第一次出字时调用 onFirstOutput 撤掉时限。首发已出过字，不传。
    * 「出字」与首发同口径：正文，或要显示给用户的思考（传了 onReasoning、且 reasoningCountsAsOutput 不为 false 才算）。
@@ -206,7 +202,7 @@ export async function runStreamPass(input: StreamPassInput): Promise<StreamPass>
   if (!input.firstToken) watchdog.start();
   const onRefused = () => {
     refusalHit = true;
-    if (!input.keepOnRefusal?.(detector?.seen ?? '')) refusal.abort();
+    refusal.abort();
   };
   const tap = createSseTap({
     generationId: input.generationId,

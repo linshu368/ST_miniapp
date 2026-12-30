@@ -49,4 +49,4 @@ Vercel 配置可能来自包内 `vercel.json` 或根 `vercel.admin.json`，取�
 
 ## 首 token 兜底配置
 
-“运营配置 → 兜底配置”统一管理 OpenRouter 兜底型号、各型号首发等待、全局首 token 上限与超时率目标，默认 DeepSeek V4.1 Flash / 4秒 / 6秒 / 1%。使用现有 key，与模型目录共用同一份草稿、发布历史和回滚；自动保存草稿不会直接生效。发布时包含同一草稿的模型目录改动；viewer沿用只读权限。使用与发布顺序见 [运行说明](../../docs/first-token-fallback.md)。
+“运营配置 → 兜底配置”统一管理 OpenRouter 兜底型号、各型号首发等待、全局首 token 上限与超时率目标。使用现有 key，与模型目录共用同一份草稿、发布历史和回滚；自动保存草稿不会直接生效。发布时包含同一草稿的模型目录改动；viewer沿用只读权限。设计原因见 [首字兜底](../../docs/first-token-fallback.md)。

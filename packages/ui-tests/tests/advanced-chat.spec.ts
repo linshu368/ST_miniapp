@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { lastReply, openCard, replied, say } from './advanced-chat.js';
+import { input, lastReply, openCard, replied, say } from './advanced-chat.js';
 import { test, expect, expectMobileLayout } from './fixtures.js';
 
 const GUIDE = `<!DOCTYPE html><html><head><style>body{margin:0;padding:24px;font:16px sans-serif;background:#223;color:#fff}input,button{font:inherit;display:block;margin:12px 0;padding:10px;width:100%;box-sizing:border-box}</style></head>
@@ -133,6 +133,42 @@ test('@advanced @advanced-chat @layout 面板、表格、样式照作者的显�
   await preview.screenshot('高级对话-作者样式');
 });
 
+test('@advanced @advanced-chat 作者只写深色底、给所有按钮加内边距，标题和图标照样看得见', async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem('st_miniapp_theme', 'day'));
+  await openCard(page, {
+    assets: { customCss: 'body{background:#120c10} button{padding:8px 20px;background:#c55}' },
+  });
+  await say(page, '照着回复：你好');
+  await replied(page);
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
+  await expect(page.locator('.bd-topbar')).toHaveCSS('color', 'rgb(235, 230, 224)');
+  // 输入框和小按钮有自己的底色，字色不跟着整页变
+  await expect(page.locator('.bd-chat-input-box')).not.toHaveCSS('color', 'rgb(235, 230, 224)');
+  for (const name of ['新对话', '对话记录', '继续剧情']) {
+    const icon = await page.getByRole('button', { name, exact: true }).locator('svg').boundingBox();
+    expect(icon!.width).toBeGreaterThan(15);
+  }
+  await page.evaluate(() => document.documentElement.classList.add('dark'));
+  await expect(page.locator('#advanced-chat')).not.toHaveAttribute('style', /235/);
+});
+
+test('@advanced @advanced-chat 点回复里的选项，文字填进输入框，由玩家自己发', async ({ page }) => {
+  await openCard(page, {});
+  await say(
+    page,
+    '照着回复：<details open><summary>选项</summary><div data-action="append-textinput" data-value="去码头"><span>1</span><b>码头</b></div><div data-action="append-textinput">回灯塔</div></details>'
+  );
+  await replied(page);
+  await lastReply(page).getByText('码头', { exact: true }).click();
+  await expect(input(page)).toHaveValue('去码头');
+  // 没写 data-value 的用显示的文字；已经填了的接在后面
+  await lastReply(page).getByText('回灯塔').click();
+  await expect(input(page)).toHaveValue('去码头\n回灯塔');
+  await expect(page.locator('.bd-user-msg')).toHaveCount(1);
+});
+
 test('@advanced @advanced-chat @layout 回复里的完整网页独立显示，高度跟着内容走', async ({
   page,
   preview,
@@ -246,7 +282,9 @@ test('@advanced @advanced-chat 贴屏面板能盖住顶栏；聊久了只留屏�
   await expect.poll(() => page.locator('.hud').count()).toBeLessThanOrEqual(3);
   const list = page.locator('.chat-scroll');
   await list.evaluate((node) => node.scrollTo({ top: 0 }));
-  await expect(page.getByText('第1段。').last()).toBeInViewport();
+  // 窄屏上玩家那句就占满一屏，回复在屏幕下面，所以看的是第一条
+  await expect(page.getByText('第1段。').first()).toBeInViewport();
+  await expect(page.getByText('第1段。').last()).toBeAttached();
   await page.getByRole('button', { name: '回到最新' }).click();
   await expect(page.getByText('第5段。').last()).toBeAttached();
 });

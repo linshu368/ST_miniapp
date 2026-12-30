@@ -30,6 +30,7 @@ export interface ExitRelayCardSummary {
   tags: string[];
 }
 
+// [EXP: stage3-2026-12-29-exit-card-relay]
 export const PrepareExitCardRelayQuerySchema = z.object({
   current_character_id: z.string().uuid(),
 });

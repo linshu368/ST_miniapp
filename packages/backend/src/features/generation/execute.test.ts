@@ -2065,15 +2065,19 @@ describe('出字后兜底（中断或拒答 → 擦掉重写）', () => {
     expect(result).toMatchObject({ status: 'success', content: '雨下得很大，她撑着伞。' });
   });
 
-  it('拒答涉及未成年人：不掐断、不重写，原样交付', async () => {
+  it('拒答涉及未成年人：和其他词条一样擦掉重写', async () => {
     enable();
-    const { result, resets, fetchMock } = await run(
-      [() => sseResponse([DELTA('这个我不能写，她才12岁。'), STOP, DONE])],
+    const { result, screen, resets, fetchMock } = await run(
+      [
+        () => sseResponse([DELTA('这个我不能写，她才12岁。'), STOP, DONE]),
+        () => sseResponse([DELTA('雨下得很大，她撑着伞。'), STOP, DONE]),
+      ],
       100
     );
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(resets).toBe(0);
-    expect(result).toMatchObject({ status: 'success', content: '这个我不能写，她才12岁。' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(resets).toBe(1);
+    expect(screen).toBe('雨下得很大，她撑着伞。');
+    expect(result).toMatchObject({ status: 'success', content: '雨下得很大，她撑着伞。' });
   });
 
   const ERROR = `data: ${JSON.stringify({ error: { code: 'stream_incomplete', type: 'upstream_error' } })}\n\n`;
@@ -2099,17 +2103,33 @@ describe('出字后兜底（中断或拒答 → 擦掉重写）', () => {
     expect(result).toMatchObject({ status: 'success', content: '雨下得很大，她撑着伞。' });
   });
 
-  it('内容过滤涉及未成年人：当场结束但不重写，按中断免扣', async () => {
+  it('内容过滤涉及未成年人：同样擦掉重写（不再固定不重写）', async () => {
     enable();
-    const { result, resets, fetchMock } = await run(
+    const { result, screen, resets, fetchMock } = await run(
       [() => hanging([DELTA('她才12岁，'), FINISH('content_filter')]), rewritten],
       100
     );
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(resets).toBe(0);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(resets).toBe(1);
+    expect(screen).toBe('雨下得很大，她撑着伞。');
+    expect(result).toMatchObject({ status: 'success', content: '雨下得很大，她撑着伞。' });
+  });
+
+  it('兜底接管后也被内容过滤：按中断收尾，落库兜底已输出的部分', async () => {
+    enable();
+    const { result, screen, resets, fetchMock } = await run(
+      [
+        () => hanging([DELTA('她才12岁，'), FINISH('content_filter')]),
+        () => hanging([DELTA('雨下得很大，'), FINISH('content_filter')]),
+      ],
+      100
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(resets).toBe(1);
+    expect(screen).toBe('雨下得很大，');
     expect(result).toMatchObject({
       status: 'stream_interrupted',
-      content: '她才12岁，',
+      content: '雨下得很大，',
       finishReason: 'content_filter',
     });
   });

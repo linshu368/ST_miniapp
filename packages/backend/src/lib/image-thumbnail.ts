@@ -22,6 +22,16 @@ export interface GeneratedThumbnail {
   height: number;
 }
 
+/** 和用户自己传封面时的处理一致（前端 prepareCoverImage）：长边 1024，转 JPEG，透明处垫白 */
+export async function compressCover(bytes: Buffer): Promise<Buffer> {
+  return sharp(bytes, { failOn: 'none', limitInputPixels: MAX_INPUT_PIXELS })
+    .rotate()
+    .resize(1024, 1024, { fit: 'inside', withoutEnlargement: true })
+    .flatten({ background: '#fff' })
+    .jpeg({ quality: 90 })
+    .toBuffer();
+}
+
 export async function generateCoverThumbnail(bytes: Buffer): Promise<GeneratedThumbnail> {
   const { data, info } = await sharp(bytes, {
     failOn: 'none',

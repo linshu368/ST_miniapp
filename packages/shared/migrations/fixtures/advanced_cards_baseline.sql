@@ -8,7 +8,7 @@ END $$;
 CREATE SCHEMA app_core;
 CREATE SCHEMA experience;
 GRANT USAGE ON SCHEMA app_core, experience TO service_role, authenticated;
-CREATE TABLE app_core.users (id uuid PRIMARY KEY);
+CREATE TABLE app_core.users (id uuid PRIMARY KEY, origin_surface text NOT NULL DEFAULT 'telegram', created_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE app_core.characters (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text NOT NULL, description text NOT NULL DEFAULT '',
   avatar_url text NOT NULL DEFAULT '', creator_notes text NOT NULL DEFAULT '',
