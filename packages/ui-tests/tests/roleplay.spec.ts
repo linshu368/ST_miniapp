@@ -128,9 +128,13 @@ test('@roleplay @character-cover @layout 角色封面全屏放大、还原并回
   await page.getByRole('button', { name: '查看 林间旅人 的详情', exact: true }).click();
   const detail = page.getByRole('dialog', { name: '林间旅人', exact: true });
   await expect(detail).toBeVisible();
-  await expect
-    .poll(() => detail.evaluate((el) => Math.abs(el.getBoundingClientRect().bottom - innerHeight)))
-    .toBeLessThanOrEqual(1);
+  // 手机上贴着底边升起，电脑上是居中弹窗
+  if ((page.viewportSize()?.width ?? 0) < 900)
+    await expect
+      .poll(() =>
+        detail.evaluate((el) => Math.abs(el.getBoundingClientRect().bottom - innerHeight))
+      )
+      .toBeLessThanOrEqual(1);
   const openCover = detail.getByRole('button', { name: '全屏查看角色封面', exact: true });
   const thumb = openCover.locator('img');
   await expect(thumb).toHaveCSS('object-fit', 'cover');
@@ -272,7 +276,7 @@ test('@roleplay 空对话列表有清晰入口', async ({ page, preview }) => {
   await expectMobileLayout(page);
 });
 
-test('@navigation @layout 五入口跨模块保持统一，末项与操作条不被遮挡，深层页不留空位', async ({
+test('@navigation @phone @layout 五入口跨模块保持统一，末项与操作条不被遮挡，深层页不留空位', async ({
   page,
   preview,
 }) => {
@@ -1539,7 +1543,9 @@ test('@roleplay @public-author-space @layout 浏览作者的公开作品、翻�
   const spacePath = '/creators/' + publicCreatorFixture.id;
   await expect(page).toHaveURL(new RegExp(spacePath + '$'));
   await expect(page.getByRole('heading', { name: '预览创作者' })).toBeVisible();
-  await expect(page.getByRole('navigation', { name: '主导航' })).toHaveCount(0);
+  // 电脑上左侧导航一直在
+  const wide = (page.viewportSize()?.width ?? 0) >= 900;
+  await expect(page.getByRole('navigation', { name: '主导航' })).toHaveCount(wide ? 1 : 0);
   const first = page.getByRole('button', { name: '查看 林间旅人 的详情', exact: true });
   await expect(first).toHaveAccessibleDescription('128 个赞，86 次收藏');
   await expect(first.getByText('128', { exact: true })).toBeVisible();

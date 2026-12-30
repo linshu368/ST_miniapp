@@ -201,9 +201,11 @@ function LibraryList({
       aria-label={q ? '搜索结果' : ZONE_LABEL[zone] + '列表'}
       aria-busy={stale}
     >
-      {items.map((novel) => (
-        <NovelRow key={novel.id} novel={novel} highlightTag={q ? null : tag} onOpen={onOpen} />
-      ))}
+      <div className="pc:grid pc:grid-cols-2 pc:gap-x-8">
+        {items.map((novel) => (
+          <NovelRow key={novel.id} novel={novel} highlightTag={q ? null : tag} onOpen={onOpen} />
+        ))}
+      </div>
       <LoadMore onVisible={loadMore} active={Boolean(list.hasNextPage) && !stale} />
       {list.isFetchingNextPage ? (
         <p className="py-4 text-center text-xs text-muted-foreground">加载中…</p>

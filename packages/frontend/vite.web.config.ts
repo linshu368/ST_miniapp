@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
+import { SIDE_NAV_SCRIPT } from './src/lib/appearance/side-nav';
 import { THEME_SCRIPT } from './src/lib/appearance/theme';
 
 const source = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -115,7 +116,7 @@ export default defineConfig(({ command, mode }) => {
             {
               tag: 'script',
               attrs: { id: 'web-theme' },
-              children: THEME_SCRIPT,
+              children: `${THEME_SCRIPT};${SIDE_NAV_SCRIPT}`,
               injectTo: 'head-prepend' as const,
             },
           ],

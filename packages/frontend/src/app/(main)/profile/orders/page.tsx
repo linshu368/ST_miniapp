@@ -108,7 +108,7 @@ function OrdersPageContent() {
       <div
         role="tablist"
         aria-label="订单筛选"
-        className="flex gap-2 border-b border-border px-4 py-3 bg-background/60 backdrop-blur-md"
+        className="flex gap-2 border-b border-border px-4 py-3 bg-background/60 backdrop-blur-md pc:border-transparent pc:bg-transparent pc:backdrop-blur-none"
       >
         {TABS.map((t) => {
           const active = tab === t.key;

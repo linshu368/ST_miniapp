@@ -100,7 +100,10 @@ function bootstrapStartupShell(notify: () => 'sent' | 'unavailable' | 'failed'):
       visible(document.querySelector('[data-startup-content] main')) &&
       visible(document.querySelector('[data-startup-content]')) &&
       (document.querySelector('[data-startup-content][data-startup-fullscreen]') !== null ||
-        visible(document.querySelector('[data-startup-shell] nav[aria-label="主导航"]')))
+        Array.prototype.some.call(
+          document.querySelectorAll('[data-startup-shell] nav[aria-label="主导航"]'),
+          visible
+        ))
     );
   };
   const check = () => {

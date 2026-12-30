@@ -24,7 +24,11 @@ test('@creator @creator-data @layout 创作数据支持多角色总览、单卡�
   await page.goto('/creation?tab=created');
   await page.getByRole('link', { name: '创作数据', exact: true }).click();
   await expect(page.getByRole('heading', { name: '创作数据', exact: true })).toBeVisible();
-  await expect(page.getByRole('navigation', { name: '主导航', exact: true })).toHaveCount(0);
+  // 电脑上左侧导航一直在，手机上进了这页才收起底栏
+  const wide = (page.viewportSize()?.width ?? 0) >= 900;
+  await expect(page.getByRole('navigation', { name: '主导航', exact: true })).toHaveCount(
+    wide ? 1 : 0
+  );
   await expect(page.getByLabel('获得星尘', { exact: true })).toHaveText('4,286');
   await expect(page.getByLabel('使用人数', { exact: true })).toHaveText('130人');
   await expectMobileLayout(page);
@@ -589,6 +593,7 @@ test('@creator @creator-continuity @layout 润色收起和刷新保留候选，�
   ).toHaveLength(1);
   await expectMobileLayout(page);
   await page.getByRole('button', { name: '暂不采用', exact: true }).click();
+  await expect(page.getByText('草稿已保存到本地', { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('button', { name: 'AI 润色开场白', exact: true })).toHaveText(
     'AI 润色'

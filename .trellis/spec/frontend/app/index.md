@@ -15,6 +15,13 @@
 - 键盘压缩可视高度时，即使没有新输入也要重算输入框高度。`fieldset` 默认会撑宽整页，加 `min-w-0`。
 - 输入法组字期间不提交。异步提交成功后只清提交时那一版草稿，不清用户后来写的。
 
+## 电脑宽屏
+
+- 照手机写就行。电脑端（窗口宽 900 以上）只做加法：新页面自动得到左侧导航、居中内容、居中弹窗，见 `app/desktop.css`。想让某页在电脑上排得更好，再加 `pc:`；`pc:max-w-*` 会顶掉自动限宽。
+- `pc:` 用插件变体定义，不能挪进 Tailwind 的 `screens`，否则现有的 `max-[350px]:` 会失效。
+- 编辑页的手机预览画在内嵌窗口里（`device-frame.tsx`）。预览会用到的组件不能写死 `window`、`document`，也不能用 `instanceof HTMLElement`，要从元素的 `ownerDocument` 取。
+- 电脑端平时不测，改了外壳或编辑页跑一次 `pnpm test:ui:web --project web-desktop --grep @desktop`。
+
 ## 聊天流式
 
 - 流式过程中不跑后处理，终态一次性交给 `ReplyRenderer`。

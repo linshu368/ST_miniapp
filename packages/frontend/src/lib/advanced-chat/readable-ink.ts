@@ -10,7 +10,10 @@ export function useReadableInk(page: RefObject<HTMLElement>, css: string): void 
     apply();
     // 昼夜切换只改根节点的类名，不会重新渲染这里
     const observer = new MutationObserver(apply);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    observer.observe(node.ownerDocument.documentElement, {
+      attributes: true,
+      attributeFilter: ['class'],
+    });
     return () => {
       observer.disconnect();
       node.style.color = '';
