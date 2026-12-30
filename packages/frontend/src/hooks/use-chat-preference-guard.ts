@@ -2,7 +2,10 @@
 
 import { useCallback, useRef } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
-import type { ConversationTurnInput } from '@/lib/api/conversation-stream';
+import {
+  ADVANCED_STREAM_DEADLINE_MS,
+  type ConversationTurnInput,
+} from '@/lib/api/conversation-stream';
 import { modelCatalogKeys } from '@/lib/api/models';
 
 export interface PendingPreferenceDraftFlusher {
@@ -54,7 +57,11 @@ export function waitForModelSelection(client: QueryClient): Promise<void> {
   });
 }
 
-export function useChatPreferenceGuard(dispatch: (input: ConversationTurnInput) => Promise<void>) {
+/** advanced = 大世界卡：一轮写得更久，前端跟着多等 */
+export function useChatPreferenceGuard(
+  dispatch: (input: ConversationTurnInput) => Promise<void>,
+  advanced = false
+) {
   const client = useQueryClient();
   const lastContinued = useRef(false);
   const runTurn = useCallback(
@@ -65,9 +72,9 @@ export function useChatPreferenceGuard(dispatch: (input: ConversationTurnInput) 
         void flushPendingPreferenceDrafts();
       }
       await waitForModelSelection(client);
-      await dispatch(input);
+      await dispatch(advanced ? { ...input, deadlineMs: ADVANCED_STREAM_DEADLINE_MS } : input);
     },
-    [client, dispatch]
+    [client, dispatch, advanced]
   );
   /** 「再试一次」：上一次是续写就接着续写，不把已有的回复重写掉；其余都是重新生成这一轮 */
   const retry = useCallback(

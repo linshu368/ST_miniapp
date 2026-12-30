@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import type { Page } from '@playwright/test';
 import { input, lastReply, openCard, replied, say } from './advanced-chat.js';
-import { test, expect, expectMobileLayout } from './fixtures.js';
+import { test, expect, expectMobileLayout, previewApiUrl } from './fixtures.js';
 
 const GUIDE = `<!DOCTYPE html><html><head><style>body{margin:0;padding:24px;font:16px sans-serif;background:#223;color:#fff}input,button{font:inherit;display:block;margin:12px 0;padding:10px;width:100%;box-sizing:border-box}</style></head>
 <body><h1>雾港灯塔</h1><input id="who" placeholder="你的称呼"><button onclick="navigator.clipboard.writeText('照着回复：你好，'+document.getElementById('who').value)">复制开始</button><p style="height:1200px">往下还有内容</p></body></html>`;
@@ -289,29 +290,91 @@ test('@advanced @advanced-chat 贴屏面板能盖住顶栏；聊久了只留屏�
   await expect(page.getByText('第5段。').last()).toBeAttached();
 });
 
-test('@advanced @advanced-chat @layout 没往上翻就一直跟到最新；往上翻过，继续剧情也回到最新', async ({
+/** 消息区里：离最底还有多远、最后一条回复的开头离上沿多远 */
+const place = (page: Page) =>
+  page.locator('.chat-scroll').evaluate((node) => ({
+    below: Math.round(node.scrollHeight - node.scrollTop - node.clientHeight),
+    start: Math.round(
+      Array.from(node.querySelectorAll('.bd-ai-msg')).at(-1)!.getBoundingClientRect().top -
+        node.getBoundingClientRect().top
+    ),
+  }));
+
+test('@advanced @advanced-chat @layout 长回复停在开头，从头往下读；短的照旧跟到最底', async ({
   page,
 }) => {
   // 首字一出来就是一大块：等待气泡撤掉的瞬间页面变矮，浏览器会把滚动位置往回收，不能当成玩家往上翻
-  const list = page.locator('.chat-scroll');
-  const toBottom = () =>
-    list.evaluate((node) => Math.round(node.scrollHeight - node.scrollTop - node.clientHeight));
   await openCard(page, {
-    text_rules: [rule('#', '<div style="height:700px">画面</div>')],
+    text_rules: [rule('#', '<div style="height:1500px">画面</div>')],
   });
-  for (let turn = 1; turn <= 3; turn += 1) {
+  for (let turn = 1; turn <= 2; turn += 1) {
     await say(page, `照着回复：#第${turn}段。`);
     await replied(page);
     await expect(lastReply(page)).toContainText(`第${turn}段。`);
-    await expect.poll(toBottom).toBeLessThanOrEqual(2);
+    await expect.poll(async () => (await place(page)).start).toBeLessThanOrEqual(24);
+    expect((await place(page)).start).toBeGreaterThanOrEqual(0);
   }
-  await list.evaluate((node) => node.scrollTo({ top: 0 }));
+  // 已经在读这一条，箭头就去末尾
+  await page.getByRole('button', { name: '回到最新' }).click();
+  await expect.poll(async () => (await place(page)).below).toBeLessThanOrEqual(2);
+  // 续写的新内容接在末尾，不会跳回这一条的开头
+  await page.getByRole('button', { name: '续写' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '继续' }).click();
+  await expect(page.getByText('接着写的新内容。')).toBeInViewport();
+  await replied(page);
+  await expect(page.getByText('接着写的新内容。')).toBeInViewport();
+
+  await page.locator('.chat-scroll').evaluate((node) => node.scrollTo({ top: 0 }));
   await expect(page.getByRole('button', { name: '回到最新' })).toBeVisible();
   await page.getByRole('button', { name: '继续剧情' }).click();
   await page.getByRole('dialog').getByRole('button', { name: '继续' }).click();
   await expect(lastReply(page)).toContainText('雨停了，剧情继续。');
   await replied(page);
-  await expect.poll(toBottom).toBeLessThanOrEqual(2);
+  await expect.poll(async () => (await place(page)).below).toBeLessThanOrEqual(2);
+});
+
+test('@advanced @advanced-chat 还在写的时候自己往下翻，不会被拽着走', async ({ page }) => {
+  await openCard(page, {});
+  const list = page.locator('.chat-scroll');
+  const long = Array.from({ length: 90 }, (_, i) => `第${i}夜，雾从海面漫上来，灯还亮着。`);
+  await say(page, `照着回复：${long.join('\n\n')}`);
+  await expect(lastReply(page)).toContainText('第25夜');
+  expect((await place(page)).start).toBeLessThanOrEqual(24);
+  await list.evaluate((node) => node.scrollBy({ top: 200 }));
+  const reading = await list.evaluate((node) => node.scrollTop);
+  await expect(page.getByPlaceholder('对方正在回复')).toBeVisible();
+  await replied(page);
+  expect(Math.abs((await list.evaluate((node) => node.scrollTop)) - reading)).toBeLessThanOrEqual(
+    2
+  );
+});
+
+test('@advanced @advanced-chat @layout 思考默认收起，但看得出正在想；想看可以点开', async ({
+  page,
+  preview,
+}) => {
+  const hold = (value: boolean) =>
+    page.request.post(`${previewApiUrl}/__preview/reply`, { data: { hold: value } });
+  const thought = '沿着当前故事线，准备一个自然的回应。';
+  await openCard(page, {});
+  await hold(true);
+  await say(page, '照着回复：灯亮了。');
+  const thinking = lastReply(page).getByRole('button', { name: /正在思考/ });
+  await expect(thinking).toHaveAttribute('aria-expanded', 'false');
+  await expect(thinking).toContainText(/[1-9]\d* 秒/);
+  await expect(page.getByText(thought)).toHaveCount(0);
+  await expectMobileLayout(page);
+  await preview.screenshot('高级对话-正在思考');
+  await thinking.click();
+  await expect(page.getByText(thought)).toBeVisible();
+  await thinking.click();
+  await hold(false);
+  await replied(page);
+  const done = lastReply(page).getByRole('button', { name: '思考过程' });
+  await expect(done).toHaveAttribute('aria-expanded', 'false');
+  await expect(lastReply(page)).not.toContainText('正在思考');
+  await done.click();
+  await expect(page.getByText(thought)).toBeVisible();
 });
 
 test('@advanced @advanced-chat @layout 正文包在容器里也边写边出来；草稿不露，点开的面板不会自己合上', async ({

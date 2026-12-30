@@ -82,9 +82,8 @@ async function prepareExecution(
   log: GenerationLogger,
   observation: ExecutionObservation
 ): Promise<Execution> {
-  const signal = request.signal
-    ? AbortSignal.any([request.signal, AbortSignal.timeout(GENERATION_TIMEOUT_MS)])
-    : AbortSignal.timeout(GENERATION_TIMEOUT_MS);
+  const deadline = AbortSignal.timeout(request.timeoutMs ?? GENERATION_TIMEOUT_MS);
+  const signal = request.signal ? AbortSignal.any([request.signal, deadline]) : deadline;
   const chargeId = request.plannedChargeId ?? randomUUID();
   const prepared = await withAbort(
     request.preparation ??

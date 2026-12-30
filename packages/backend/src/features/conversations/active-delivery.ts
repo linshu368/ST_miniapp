@@ -25,7 +25,7 @@ export function beginActiveDelivery(
   userId: string,
   sessionId: string,
   revision: number,
-  prefix = ''
+  { prefix = '', keepMs = 125_000 }: { prefix?: string; keepMs?: number } = {}
 ): void {
   sweep();
   if (active.size >= MAX_ACTIVE) active.delete(active.keys().next().value!);
@@ -33,7 +33,7 @@ export function beginActiveDelivery(
     userId,
     sessionId,
     revision,
-    expiresAt: Date.now() + 125_000,
+    expiresAt: Date.now() + keepMs,
     prefix,
     content: prefix,
     reasoning: '',

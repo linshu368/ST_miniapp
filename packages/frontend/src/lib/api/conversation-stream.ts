@@ -16,6 +16,7 @@ import type {
   ConversationStreamStartEvent,
   CreatorTestTurnOptions,
 } from '@miniapp/shared';
+import { ADVANCED_CHAT_TURN_LIMIT_MS } from '@miniapp/shared';
 import { flushSync } from 'react-dom';
 import { getRawInitData, INIT_DATA_HEADER } from '@/lib/telegram/auth';
 import { currentClientSurface } from '@/lib/policy/defaults';
@@ -61,6 +62,8 @@ export interface ConversationTurnInput {
   continueStory?: boolean;
   /** 高级卡「续写」：mode 为 regenerate，新写的接在最后一条回复后面 */
   continueReply?: boolean;
+  /** 整轮最多等多久，缺省 CONVERSATION_STREAM_DEADLINE_MS */
+  deadlineMs?: number;
 }
 
 export interface StreamTurnOptions {
@@ -69,6 +72,8 @@ export interface StreamTurnOptions {
   requestId?: string;
   /** Captured when submitting; toggling later never changes an in-flight turn. */
   thinkingEnabled?: boolean;
+  /** 整轮最多等多久，缺省 CONVERSATION_STREAM_DEADLINE_MS */
+  deadlineMs?: number;
   /** 有值 = 发消息；省略 = 重生成（后端自行判定轮次，无入参） */
   content?: string;
   openingIndex?: number;
@@ -380,6 +385,8 @@ async function readConversationStream(options: StreamTurnOptions): Promise<void>
 // 后端 110 秒内终止活跃生成、120 秒回收残留；前端留出收口余量，心跳不延长无正文等待。
 export const CONVERSATION_STREAM_IDLE_TIMEOUT_MS = 130_000;
 export const CONVERSATION_STREAM_DEADLINE_MS = 150_000;
+/** 大世界卡后端写得更久，前端跟着多等，同样留出收口余量 */
+export const ADVANCED_STREAM_DEADLINE_MS = ADVANCED_CHAT_TURN_LIMIT_MS + 40_000;
 
 export async function streamConversationTurn(options: StreamTurnOptions): Promise<void> {
   if (options.signal?.aborted) throw new DOMException('Stream disconnected', 'AbortError');
@@ -413,7 +420,7 @@ export async function streamConversationTurn(options: StreamTurnOptions): Promis
   };
   options.signal?.addEventListener('abort', abort, { once: true });
   resetIdle();
-  deadlineTimer = setTimeout(timeout, CONVERSATION_STREAM_DEADLINE_MS);
+  deadlineTimer = setTimeout(timeout, options.deadlineMs ?? CONVERSATION_STREAM_DEADLINE_MS);
   if (options.signal?.aborted) abort();
   try {
     await Promise.race([

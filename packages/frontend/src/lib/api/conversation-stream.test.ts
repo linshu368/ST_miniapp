@@ -9,6 +9,7 @@ import {
   streamConversationTurn,
   createConversationRequestId,
   CONVERSATION_STREAM_IDLE_TIMEOUT_MS,
+  ADVANCED_STREAM_DEADLINE_MS,
   CONVERSATION_STREAM_DEADLINE_MS,
 } from './conversation-stream';
 
@@ -586,6 +587,33 @@ describe('streamConversationTurn — 有界恢复', () => {
     expect(await result).toMatchObject({ status: 408 });
     expect(sink.deltas.join('')).toBe('继续写');
     expect(sink.done).toHaveLength(0);
+  });
+
+  it('大世界卡写到 150 秒以后还接着收，到自己的时限才断', async () => {
+    vi.useFakeTimers();
+    let source!: ReadableStreamDefaultController<Uint8Array>;
+    fetchMock.mockResolvedValue(
+      new Response(new ReadableStream<Uint8Array>({ start: (value) => void (source = value) }), {
+        headers: { 'Content-Type': 'text/event-stream' },
+      })
+    );
+    const sink = collector();
+    const result = streamConversationTurn({
+      sessionId: 's1',
+      deadlineMs: ADVANCED_STREAM_DEADLINE_MS,
+      ...sink.options,
+    }).catch((error: unknown) => error);
+    const text = (value: string) =>
+      source.enqueue(new TextEncoder().encode(frame({ type: 'delta', text: value })));
+    await vi.advanceTimersByTimeAsync(100_000);
+    source.enqueue(new TextEncoder().encode(frame(START)));
+    text('前半');
+    await vi.advanceTimersByTimeAsync(75_000);
+    text('后半');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(sink.deltas.join('')).toBe('前半后半');
+    await vi.advanceTimersByTimeAsync(ADVANCED_STREAM_DEADLINE_MS - 176_000);
+    expect(await result).toMatchObject({ status: 408 });
   });
 });
 

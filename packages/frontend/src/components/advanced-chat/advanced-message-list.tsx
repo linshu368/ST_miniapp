@@ -1,14 +1,6 @@
 'use client';
 
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type MouseEvent,
-} from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { CHAT_MESSAGE_EDIT_ROUNDS, type AdvancedChatView, type ChatMessage } from '@miniapp/shared';
 import {
   ChatMessageActionDialog,
@@ -21,7 +13,6 @@ import {
   LatestJumpButton,
 } from '@/components/chat/chat-message-list-overlays';
 import { canBranchFromMessage } from '@/components/chat/chat-reply-presentation';
-import { useChatMessageScroll } from '@/components/chat/use-chat-message-scroll';
 import type { ChatPageModel } from '@/hooks/use-chat-page';
 import { displayRuleSteps, DisplayRuleRunner } from '@/lib/advanced-chat/display-rules';
 import { messageThinkingKey } from '@/lib/chat-thinking';
@@ -35,8 +26,10 @@ import {
 } from './advanced-message';
 import { AdvancedMessageRow, MESSAGE_LIST_CLASS } from './advanced-message-row';
 import { fillAdvancedDraft } from './advanced-composer';
+import { AdvancedThinking } from './advanced-thinking';
 import { AI_BUBBLE_CLASS } from './bubble-style';
 import type { AskBeforeSpend } from './spend-confirm';
+import { useFollowingScroll } from './use-following-scroll';
 
 /** 最后几条不卸载，出字和重新生成时不会闪 */
 const PINNED_MESSAGES = 2;
@@ -67,7 +60,7 @@ export function AdvancedMessageList({
       if (!blocked) void branch.fork(message);
     },
   });
-  const scroll = useFollowingScroll(t.streaming?.requestId, {
+  const scroll = useFollowingScroll(t.streaming, {
     messages,
     hasMore: h.hasMoreEarlier,
     loadingEarlier: h.loadingEarlier,
@@ -91,7 +84,7 @@ export function AdvancedMessageList({
         if (saved) void guard.runTurn({ mode: 'regenerate' });
       });
     });
-  const timer = <ReplyTimer turn={t.streaming?.requestId ?? 'server'} />;
+  const turnKey = t.streaming?.requestId ?? 'server';
 
   return (
     <>
@@ -135,7 +128,7 @@ export function AdvancedMessageList({
                 <AdvancedMessage
                   message={message}
                   thinking={t.thinkingByMessage[messageThinkingKey(message)]}
-                  waiting={index === messages.length - 1 ? timer : undefined}
+                  turn={index === messages.length - 1 ? turnKey : undefined}
                   editable={isEditable(message, latestTurn)}
                   canBranch={canBranchFromMessage(message)}
                   canRegenerate={
@@ -149,7 +142,7 @@ export function AdvancedMessageList({
               )}
             </AdvancedMessageRow>
           ))}
-          {waiting ? <div className={cn('bd-ai-msg', AI_BUBBLE_CLASS)}>{timer}</div> : null}
+          {waiting ? <WaitingBubble turn={turnKey} /> : null}
           <RefusalTip last={messages.at(-1)} />
         </div>
       </div>
@@ -157,7 +150,7 @@ export function AdvancedMessageList({
         <LatestJumpButton
           unseen={scroll.hasUnseenReply}
           avatarUrl={m.characterAvatarUrl}
-          onClick={scroll.returnToLatest}
+          onClick={scroll.jumpToLatest}
         />
       ) : null}
       <MessageMenu actions={actions} target={menuTarget} disabled={blocked} />
@@ -165,20 +158,11 @@ export function AdvancedMessageList({
   );
 }
 
-/** 玩家自己发起的每一轮（发送、继续剧情、续写、重新生成）都回到最新，之后没往上翻就一直跟着 */
-function useFollowingScroll(
-  requestId: string | undefined,
-  options: Parameters<typeof useChatMessageScroll>[0]
-) {
-  const scroll = useChatMessageScroll(options);
-  useLayoutEffect(() => scroll.absorbShrink());
-  const toLatest = useRef(scroll.returnToLatest);
-  toLatest.current = scroll.returnToLatest;
-  useEffect(() => {
-    if (requestId) toLatest.current();
-  }, [requestId]);
-  return scroll;
-}
+const WaitingBubble = ({ turn }: { turn: string }) => (
+  <div className={cn('bd-ai-msg', AI_BUBBLE_CLASS)}>
+    <AdvancedThinking turn={turn} />
+  </div>
+);
 
 /** blocked：正在出字或切分支，消息不能改；waiting：已经发出去，新内容还没来（续写时原回复还在上面） */
 function turnState({ entry, turn, branch }: ChatPageModel) {
@@ -355,21 +339,4 @@ function openMessageLink(event: MouseEvent<HTMLElement>): void {
   const href = link.getAttribute('href')!;
   if (href.startsWith('#')) document.getElementById(href.slice(1))?.scrollIntoView();
   else if (/^https?:/i.test(link.href)) openExternalUrl(link.href);
-}
-
-/** 回复开始前的计时，和春水一样从 0s 往上数；同一轮里换位置不重新计。 */
-const startedTurns = { turn: '', at: 0 };
-function ReplyTimer({ turn }: { turn: string }) {
-  if (startedTurns.turn !== turn) Object.assign(startedTurns, { turn, at: Date.now() });
-  const elapsed = () => Math.max(0, Math.floor((Date.now() - startedTurns.at) / 1000));
-  const [seconds, setSeconds] = useState(elapsed);
-  useEffect(() => {
-    const timer = window.setInterval(() => setSeconds(elapsed()), 1000);
-    return () => window.clearInterval(timer);
-  });
-  return (
-    <span role="status" aria-label="正在回复" className="text-[13px] text-muted-foreground">
-      {seconds}s
-    </span>
-  );
 }

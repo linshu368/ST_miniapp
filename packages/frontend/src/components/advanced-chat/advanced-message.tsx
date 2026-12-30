@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import {
   ChevronsRight,
   Copy,
@@ -17,11 +17,11 @@ import {
   type AdvancedRuleStep,
   type ChatMessage,
 } from '@miniapp/shared';
-import { ChatThinking } from '@/components/chat/chat-thinking';
 import { copyText } from '@/components/continuations/continuation-share-link';
 import { useDisplayText, type DisplayRuleRunner } from '@/lib/advanced-chat/display-rules';
 import { cn } from '@/lib/utils';
 import { ADVANCED_PROSE_CLASS, AdvancedReply } from './advanced-reply';
+import { AdvancedThinking } from './advanced-thinking';
 import { AI_BUBBLE_CLASS, USER_BUBBLE_CLASS } from './bubble-style';
 
 /** 整段对话共用、不随消息变化的东西 */
@@ -44,8 +44,8 @@ export interface AdvancedMessageActions {
 interface AdvancedMessageProps {
   message: ChatMessage;
   thinking?: string;
-  /** 还没出字时显示的等待计时 */
-  waiting?: ReactNode;
+  /** 正在写的是哪一轮，还没出正文时用来计时 */
+  turn?: string;
   editable: boolean;
   canBranch: boolean;
   /** null = 不是最后一条，不出现；false = 出现但暂时不能点 */
@@ -93,7 +93,7 @@ function UserMessage({ message, editable, context, actions }: AdvancedMessagePro
 function AiMessage({
   message,
   thinking,
-  waiting,
+  turn,
   editable,
   canBranch,
   canRegenerate,
@@ -106,13 +106,11 @@ function AiMessage({
     : message.content;
   const text = useDisplayText(message.id, source, context.aiSteps, context.runner);
   const segments = useMemo(() => splitAdvancedReply(text ?? ''), [text]);
+  const pending = streaming && !segments.length;
   return (
     <div className={cn('bd-ai-msg min-w-0', AI_BUBBLE_CLASS)}>
-      {thinking ? (
-        // 气泡底色可能是作者定的，次要文字跟着气泡的字色走才看得清
-        <div className="opacity-70 [&_.text-muted-foreground]:text-inherit">
-          <ChatThinking text={thinking} streaming={streaming} content={message.content} />
-        </div>
+      {thinking || pending ? (
+        <AdvancedThinking text={thinking} turn={pending ? (turn ?? message.id) : undefined} />
       ) : null}
       {segments.length ? (
         <AdvancedReply
@@ -121,9 +119,7 @@ function AiMessage({
           scope={scopeOf(message)}
           onCopy={context.onCopy}
         />
-      ) : streaming ? (
-        waiting
-      ) : (
+      ) : streaming ? null : (
         <EmptyReplyNotice message={message} />
       )}
       {streaming ? null : (
