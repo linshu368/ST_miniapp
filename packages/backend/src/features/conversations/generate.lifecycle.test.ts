@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   promptSnapshot: vi.fn(),
   cardFormat: vi.fn(),
   advancedPrompt: vi.fn(),
+  modelOptions: vi.fn(),
 }));
 vi.mock('../../infrastructure/repositories/GenerationObservationRepository.js', () => ({
   GenerationObservationRepository: class {
@@ -79,14 +80,17 @@ vi.mock('../engine/index.js', () => ({
 vi.mock('../generation/index.js', () => ({
   execute: mocks.execute,
   prepareGeneration: mocks.prepare,
-  resolveModelForUser: async () => ({
-    modelId: 'model',
-    provider: 'openrouter',
-    providerModelId: 'model',
-    openRouterModelId: 'model',
-    tier: 'light',
-    entitlement: { active: false, validUntil: null },
-  }),
+  resolveModelForUser: async (_userId: string, options: unknown) => {
+    mocks.modelOptions(options);
+    return {
+      modelId: 'model',
+      provider: 'openrouter',
+      providerModelId: 'model',
+      openRouterModelId: 'model',
+      tier: 'light',
+      entitlement: { active: false, validUntil: null },
+    };
+  },
 }));
 vi.mock('../story-memory/config.js', async () => {
   const { DEFAULT_STORY_MEMORY_CONFIG } = await import('@miniapp/shared');
@@ -562,6 +566,8 @@ describe('turn lifecycle recovery', () => {
       thinkingEnabled: true,
     });
     expect(mocks.advancedPrompt).toHaveBeenCalledTimes(1);
+    // 选引擎时要知道是大世界卡，有的引擎不给用
+    await expect(mocks.modelOptions.mock.calls[0]![0].cardFormat).resolves.toBe('advanced');
     expect(mocks.execute.mock.calls[0]![0].thinkingEnabled).toBe(false);
   });
 
