@@ -26,7 +26,7 @@ import {
 import { AdvancedMessageRow, MESSAGE_LIST_CLASS } from './advanced-message-row';
 import { fillAdvancedDraft } from './advanced-composer';
 import { AdvancedWaiting } from './advanced-waiting';
-import { AI_BUBBLE_CLASS } from './bubble-style';
+import { aiBubbleClass, replyLook, type ReplyLook } from './bubble-style';
 import type { AskBeforeSpend } from './spend-confirm';
 import { useFollowingScroll } from './use-following-scroll';
 
@@ -139,7 +139,7 @@ export function AdvancedMessageList({
               )}
             </AdvancedMessageRow>
           ))}
-          {waiting ? <WaitingBubble turn={turnKey} /> : null}
+          {waiting ? <WaitingBubble turn={turnKey} look={context.look} /> : null}
           <RefusalTip last={messages.at(-1)} />
         </div>
       </div>
@@ -155,8 +155,8 @@ export function AdvancedMessageList({
   );
 }
 
-const WaitingBubble = ({ turn }: { turn: string }) => (
-  <div className={cn('bd-ai-msg', AI_BUBBLE_CLASS)}>
+const WaitingBubble = ({ turn, look }: { turn: string; look: ReplyLook }) => (
+  <div className={cn('bd-ai-msg', aiBubbleClass(look))}>
     <AdvancedWaiting turn={turn} />
   </div>
 );
@@ -299,16 +299,17 @@ function useDisplayContext(
   const copyRef = useRef(onCopy);
   copyRef.current = onCopy;
   const stableCopy = useCallback((text: string) => copyRef.current(text), []);
-  const { display_rules: rules, title } = view;
+  const { display_rules: rules, title, origin, custom_css: css } = view;
   return useMemo(
     () => ({
       title,
+      look: replyLook(origin, css),
       userSteps: displayRuleSteps(rules, 'user'),
       aiSteps: displayRuleSteps(rules, 'ai'),
       runner,
       onCopy: stableCopy,
     }),
-    [rules, title, runner, stableCopy]
+    [rules, title, origin, css, runner, stableCopy]
   );
 }
 
