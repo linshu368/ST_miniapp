@@ -7,6 +7,7 @@ import { patchHtml } from '@/lib/advanced-chat/patch-html';
 import { renderAdvancedSegment } from '@/lib/advanced-chat/reply-html';
 import { cn } from '@/lib/utils';
 import { AdvancedFrame } from './advanced-frame';
+import type { ReplyLook } from './bubble-style';
 
 /** 春水同名的部件类放在最前，后面是默认样式；作者 CSS 的优先级更高，都能改。 */
 export const ADVANCED_PROSE_CLASS = cn(
@@ -25,22 +26,27 @@ export const ADVANCED_PROSE_CLASS = cn(
   '[&_[data-action=append-textinput]]:cursor-pointer'
 );
 
+/** 风月的面板排在作者自己的弹性盒里，外边距不会合并；上边距去掉，两块面板才不会隔得太开 */
+const FENGYUE_PROSE_CLASS = '[&_[data-custom-tag]>details]:mt-0';
+
 const Segment = memo(function Segment({
   kind,
   source,
   scope,
+  keepFont,
 }: {
   kind: 'text' | 'html';
   source: string;
   scope: string;
+  keepFont: boolean;
 }) {
   const { html, css } = useMemo(
     () =>
       renderAdvancedSegment(
         { kind, source },
-        { idPrefix: `${scope}-`, scope: `#advanced-chat [data-msg-scope="${scope}"]` }
+        { idPrefix: `${scope}-`, scope: `#advanced-chat [data-msg-scope="${scope}"]`, keepFont }
       ),
-    [kind, source, scope]
+    [kind, source, scope, keepFont]
   );
   return (
     <>
@@ -63,15 +69,21 @@ export function AdvancedReply({
   segments,
   streaming,
   scope,
+  look,
   onCopy,
 }: {
   segments: AdvancedReplySegment[];
   streaming: boolean;
   scope: string;
+  look: ReplyLook;
   onCopy: (text: string) => void;
 }) {
   return (
-    <div className={ADVANCED_PROSE_CLASS} data-msg-scope={scope} data-role="assistant">
+    <div
+      className={cn(ADVANCED_PROSE_CLASS, look.fengyue && FENGYUE_PROSE_CLASS)}
+      data-msg-scope={scope}
+      data-role="assistant"
+    >
       {segments.map(({ kind, source }, index) => {
         if (kind === 'page')
           return (
@@ -87,7 +99,13 @@ export function AdvancedReply({
         // 写的过程中按段落分开，写好的段落不用重新排版；面板的 key 不变，写完那一刻不会收起重来
         const blocks = streaming && kind === 'text' ? splitStreamingBlocks(source) : [source];
         return blocks.map((block, order) => (
-          <Segment key={`${index}-${order}`} kind={kind} source={block} scope={scope} />
+          <Segment
+            key={`${index}-${order}`}
+            kind={kind}
+            source={block}
+            scope={scope}
+            keepFont={look.fengyue}
+          />
         ));
       })}
     </div>

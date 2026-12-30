@@ -23,12 +23,19 @@ const UNWRAPPED_TAGS =
   'form select option optgroup textarea font center ruby rt rp kbd canvas'.split(' ');
 /** 春水也换成 div 的浏览器自带标签；进度条的数值留在 data- 上 */
 const BOXED_TAGS = new Set('marquee progress meter dialog math'.split(' '));
+const FORBID_TAGS = ['style', 'link', 'meta', 'base', 'object', 'embed', ...UNWRAPPED_TAGS];
 const SANITIZE_OPTIONS: SanitizeConfig = {
-  FORBID_TAGS: ['style', 'link', 'meta', 'base', 'object', 'embed', ...UNWRAPPED_TAGS],
+  FORBID_TAGS,
   FORBID_ATTR: ['srcset', 'ping', 'formaction', 'popovertarget', 'commandfor'],
   ADD_ATTR: ['target', 'open', 'name', 'controls', 'loop', 'muted', 'autoplay', 'playsinline'],
   // id、name 全部加了前缀，盖不住页面自己的变量
   SANITIZE_DOM: false,
+};
+
+/** 风月的卡靠 `<font color>` 给对白上色，要留着 */
+const KEEP_FONT_OPTIONS: SanitizeConfig = {
+  ...SANITIZE_OPTIONS,
+  FORBID_TAGS: FORBID_TAGS.filter((tag) => tag !== 'font'),
 };
 
 /** 作者的字可能写在这些容器里，里面的 **加粗**、换行、列表也要排版 */
@@ -120,7 +127,7 @@ function rename(document: Document, node: Element): void {
 }
 
 /** 块里连续的文字和行内标签当成一段来排版；只有一段时不多包一层 <p>，和春水一样 */
-function formatText(container: Element): void {
+function formatText(container: Element, keepFont: boolean): void {
   let run: ChildNode[] = [];
   const flush = () => {
     const nodes = run;
@@ -142,9 +149,8 @@ function formatText(container: Element): void {
     box.replaceWith(...parsed.childNodes);
   };
   for (const node of [...container.childNodes]) {
-    const isInline =
-      node.nodeType === 3 ||
-      (node.nodeType === 1 && INLINE_TAGS.has((node as Element).tagName.toLowerCase()));
+    const tag = node.nodeType === 1 ? (node as Element).tagName.toLowerCase() : '';
+    const isInline = node.nodeType === 3 || INLINE_TAGS.has(tag) || (keepFont && tag === 'font');
     if (isInline) run.push(node);
     else flush();
   }
@@ -159,9 +165,10 @@ export interface AdvancedSegmentHtml {
 
 export function renderAdvancedSegment(
   segment: { kind: 'text' | 'html'; source: string },
-  message: { idPrefix: string; scope: string }
+  message: { idPrefix: string; scope: string; keepFont?: boolean }
 ): AdvancedSegmentHtml {
   if (typeof window === 'undefined') return { html: '', css: '' };
+  const keepFont = message.keepFont === true;
   const escaped = segment.source.replace(/<(\/?)(?=[^a-z/!])/gi, '&lt;$1');
   const document = parse(segment.kind === 'text' ? markdownToHtml(segment.source) : escaped);
   const styles: string[] = [];
@@ -174,12 +181,15 @@ export function renderAdvancedSegment(
     const containers = [document.body, ...document.body.querySelectorAll('*')].filter(
       (node) => TEXT_CONTAINERS.has(node.localName) && !node.closest('pre, code, svg, button')
     );
-    for (const container of containers) formatText(container);
+    for (const container of containers) formatText(container, keepFont);
   }
   for (const table of [...document.querySelectorAll('table')]) wrapTable(document, table);
   currentPrefix = message.idPrefix;
   return {
-    html: getPurifier().sanitize(document.body.innerHTML, SANITIZE_OPTIONS),
+    html: getPurifier().sanitize(
+      document.body.innerHTML,
+      keepFont ? KEEP_FONT_OPTIONS : SANITIZE_OPTIONS
+    ),
     css: scopeAdvancedCss(styles.join('\n'), message),
   };
 }

@@ -1,4 +1,5 @@
 export * from './assemble';
+export * from './css-scan';
 export * from './export';
 export * from './macros';
 export * from './model-params';

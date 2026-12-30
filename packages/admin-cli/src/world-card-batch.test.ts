@@ -41,6 +41,16 @@ describe('批量导入买来的卡', () => {
       expect(await run(status)).toEqual({ results: [], stopped: '不行' });
   });
 
+  it('用卡自带的封面时不需要图片', async () => {
+    const sent: (string | null)[] = [];
+    const run = await importBatch(['甲', '乙'], null, async (_file, image) => {
+      sent.push(image);
+      return data(false);
+    });
+    expect(sent).toEqual([null, null]);
+    expect(run).toMatchObject({ stopped: null, results: [{ file: '甲' }, { file: '乙' }] });
+  });
+
   it('批次默认是北京时间的今天', () => {
     expect(todayBatch(new Date('2026-12-30T17:00:00Z'))).toBe('2026-12-31');
   });

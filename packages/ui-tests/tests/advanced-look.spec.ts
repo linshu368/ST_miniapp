@@ -154,3 +154,58 @@ test('@advanced @layout 大世界卡在搜索、角色资料和收藏里带标�
   expect(a!.y).toBeGreaterThanOrEqual(b!.y + b!.height);
   await preview.screenshot('大世界-收藏');
 });
+
+test('@advanced @advanced-chat @layout 风月来的卡：文字颜色留着，作者的外层标签和面板都有样式，夜间也用浅色气泡', async ({
+  page,
+  preview,
+}) => {
+  const ai = 'div:where([data-custom-tag="ai"])';
+  const custom_css = `${ai}{display:flex;flex-direction:column;gap:6px;color:rgb(61,47,53)}
+    ${ai} .main-text{padding:10px 12px;border-radius:18px;background:rgba(255,240,243,.7)}
+    ${ai} font[color="#C71585"]{color:rgb(219,39,119)}
+    ${ai} details{border-radius:12px;background:rgba(255,255,255,.7)}`;
+  const reply = `<ai>
+<div class="main-text">
+雨停了，灯一盏盏亮起来。
+
+<font color="#00008B">“进来坐。”</font>他把门推开。
+
+<font color="#C71585">“好。”</font>她抖了抖伞。
+</div>
+
+<details open><summary>状态</summary>茶馆</details>
+<details><summary>记录</summary>傍晚</details>
+</ai>`;
+  const color = (selector: string) =>
+    lastReply(page)
+      .locator(selector)
+      .first()
+      .evaluate((node) => getComputedStyle(node).color);
+  const background = () =>
+    lastReply(page).evaluate((node) => getComputedStyle(node).backgroundColor);
+
+  await openCard(page, { content: { display: { custom_css, origin: 'fengyue' } } });
+  await say(page, `照着回复：${reply}`);
+  await replied(page);
+  expect(await color('font[color="#00008B"]')).toBe('rgb(0, 0, 139)');
+  expect(await color('font[color="#C71585"]')).toBe('rgb(219, 39, 119)');
+  expect(await color('.main-text')).toBe('rgb(61, 47, 53)');
+  expect(await background()).toBe('rgb(255, 255, 255)');
+  await expectMobileLayout(page);
+  await preview.screenshot('高级对话-风月的卡');
+
+  // 作者写了深色样式的，跟着昼夜走
+  const dark = `${custom_css} .main-text:is(.dark *){color:rgb(230,224,216)}`;
+  await openCard(page, { content: { display: { custom_css: dark, origin: 'fengyue' } } });
+  await say(page, `照着回复：${reply}`);
+  await replied(page);
+  expect(await background()).toBe('rgb(46, 43, 41)');
+  expect(await color('.main-text')).toBe('rgb(230, 224, 216)');
+
+  // 别家的卡照春水：去掉 font，只留字
+  await openCard(page, { content: { display: { custom_css } } });
+  await say(page, `照着回复：${reply}`);
+  await replied(page);
+  await expect(lastReply(page).locator('font')).toHaveCount(0);
+  await expect(lastReply(page).getByText('“进来坐。”')).toBeVisible();
+});
