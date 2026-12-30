@@ -5,7 +5,7 @@
  * POST /api/v1/conversations/:id/continuations         — 发布（幂等键 request_id）
  * POST /api/continuations/badge-tap                     — 点了分享图标（「15%」角标点满 3 次不再显示）
  * GET  /api/characters/:id/continuations                — 底卡详情「玩家的续章」
- * GET  /api/continuations?q=                            — 大厅搜索里的续章
+ * GET  /api/continuations                               — 大厅里的续章（带 q 是搜索，不带是全部公开的）
  * GET  /api/creators/:id/continuations                  — 作者空间「续章」一栏
  * POST /api/continuations/:id/adopt                     — 「TA 还这样玩」用上一项
  *
@@ -36,8 +36,8 @@ import {
   continuationTelegramLink,
   listContinuationsForBase,
   listCreatorSpaceContinuations,
+  listLobbyContinuations,
   readContinuationSummaryRows,
-  searchContinuations,
   toContinuationSummaries,
 } from '../features/continuations/queries.js';
 import {
@@ -189,10 +189,10 @@ function registerListRoutes(app: FastifyInstance) {
 
   app.get('/api/continuations', { preHandler: [optionalProductAuth] }, async (request, reply) => {
     const query = SearchContinuationsQuerySchema.safeParse(request.query ?? {});
-    if (!query.success) return reply.status(400).send(fail('BAD_REQUEST', '搜索词无效'));
+    if (!query.success) return reply.status(400).send(fail('BAD_REQUEST', '查询参数无效'));
     reply.header('Cache-Control', 'private, no-store');
     return runContinuationOperation(request, reply, 'list', async () => {
-      const rows = await searchContinuations(query.data.q, query.data.limit);
+      const rows = await listLobbyContinuations(query.data);
       const data: SearchContinuationsData = {
         continuations: await toContinuationSummaries(rows, request.log),
       };

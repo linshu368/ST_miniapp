@@ -6,13 +6,17 @@ import { useRouter } from 'next/navigation';
 
 import type { LobbySort } from '@miniapp/shared';
 
-import { getLobbyCategory, matchesLobbyCategory } from '@/lib/lobby-categories';
+import {
+  getLobbyCategory,
+  LOBBY_CONTINUATION_CATEGORY,
+  matchesLobbyCategory,
+} from '@/lib/lobby-categories';
 import { classifyCoverUrlKind, type CoverUrlKind } from '@/lib/supabase-image';
 import { isWorldCard, type LobbyZone } from '@/lib/lobby-zone';
+import { useFeature } from '@/lib/policy/use-feature';
 import { cn } from '@/lib/utils';
 
 import { useLobbyLatestBadgeQuery, useMarkLobbyLatestSeenMutation } from '@/lib/api/characters';
-import { useLobbyDiscoveryFeed } from '@/lib/api/lobby-recommendations';
 import { lobbyViewerScope } from '@/lib/lobby-recommendation-state';
 import { markCriticalSettled, useEntryEnrichReady } from '@/lib/entry-phase';
 import { chatEntryPath } from '@/lib/chat-entry';
@@ -60,6 +64,7 @@ import {
 import { LobbyWorldList, LobbyWorldListSkeleton } from './lobby-world-list';
 import { LobbyCreateButton, LobbyZoneTabs } from './lobby-zone-tabs';
 import { useLobbyExposures } from './use-lobby-exposures';
+import { useLobbyListFeed } from './use-lobby-list-feed';
 import { useLobbyRestore } from './use-lobby-restore';
 import { useLobbyZone } from './use-lobby-zone';
 import { RoleplayHeader } from '@/components/roleplay/roleplay-header';
@@ -126,6 +131,9 @@ function CharacterGalleryView() {
   );
   const hasQuery = Boolean(query.trim());
   const hasCategory = !hasQuery && category !== null;
+  const continuationsEnabled = useFeature('chat.continuation_share').enabled;
+  const inContinuations =
+    hasCategory && continuationsEnabled && category === LOBBY_CONTINUATION_CATEGORY.id;
   const isUnfilteredRecommended = !inWorld && sort === 'recommended' && !hasQuery && !hasCategory;
   const [manualBatchChanged, setManualBatchChanged] = useState(false);
   const [tailRequested, setTailRequested] = useState(false);
@@ -143,9 +151,10 @@ function CharacterGalleryView() {
     publicCheckedAt,
     hasUnloadedTail,
     tailFailed,
-  } = useLobbyDiscoveryFeed({
+  } = useLobbyListFeed({
+    continuations: inContinuations,
     sort,
-    search: hasQuery || hasCategory,
+    search: hasQuery || (hasCategory && !inContinuations),
     worldOnly: inWorld && !hasQuery,
     restore: restoreSnapshot,
     manualChange: manualBatchChanged,
@@ -276,10 +285,11 @@ function CharacterGalleryView() {
         .sort((a, b) => b.s - a.s)
         .map(({ c }) => c);
     }
+    if (inContinuations) return characters;
     return characters.filter(
       (c) => isWorldCard(c) === inWorld && matchesLobbyCategory(c.personality_tags, category)
     );
-  }, [characters, query, category, inWorld]);
+  }, [characters, query, category, inContinuations, inWorld]);
 
   useLayoutEffect(() => {
     if (generalScrollRestored.current || restoreSnapshot || !data || isLoading) return;
@@ -660,7 +670,7 @@ function CharacterGalleryView() {
             hiddenWhileRestoring
           )}
         >
-          角色没加载出来，稍后再来
+          {inContinuations ? '续章' : '角色'}没加载出来，稍后再来
         </p>
       </>
     );
@@ -676,7 +686,7 @@ function CharacterGalleryView() {
             hiddenWhileRestoring
           )}
         >
-          {inWorld ? '还没有大世界' : '还没有角色'}
+          {inContinuations ? '还没有人分享续章' : inWorld ? '还没有大世界' : '还没有角色'}
         </p>
       </>
     );
