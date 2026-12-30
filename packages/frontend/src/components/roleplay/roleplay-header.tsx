@@ -73,12 +73,12 @@ export function RoleplayHeader({
             )}
           >
             {discover ? (
-              <span className="inline-flex h-[34px] items-center gap-1.5 rounded-full bg-[linear-gradient(180deg,#eee2c7,#d0bc94)] px-3.5 text-[13px] font-semibold tracking-[0.06em] text-[#33291b] shadow-[inset_0_1px_0_rgb(255_255_255/0.55),inset_0_-1px_0_rgb(120_92_48/0.25),0_6px_18px_-6px_rgb(217_179_130/0.5)] transition-opacity group-active:opacity-85">
+              <span className="create-pill inline-flex h-[34px] items-center gap-1.5 rounded-full bg-[linear-gradient(180deg,#eee2c7,#d0bc94)] px-3.5 text-[13px] font-semibold tracking-[0.06em] text-[#33291b] shadow-[inset_0_1px_0_rgb(255_255_255/0.55),inset_0_-1px_0_rgb(120_92_48/0.25),0_6px_18px_-6px_rgb(217_179_130/0.5)] transition-opacity group-active:opacity-85">
                 <PenLine className="size-3.5" strokeWidth={1.9} aria-hidden />
                 创作角色
               </span>
             ) : (
-              <span className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#f3e6c9]/35 bg-[linear-gradient(110deg,#e3d5b8,#cdbb95)] px-3 text-[13px] font-semibold text-[#382f20] shadow-[0_3px_12px_rgba(190,164,108,0.14)] transition-colors group-active:bg-[#c3af86] group-active:bg-none">
+              <span className="create-pill inline-flex h-9 items-center gap-1.5 rounded-full border border-[#f3e6c9]/35 bg-[linear-gradient(110deg,#e3d5b8,#cdbb95)] px-3 text-[13px] font-semibold text-[#382f20] shadow-[0_3px_12px_rgba(190,164,108,0.14)] transition-colors group-active:bg-[#c3af86] group-active:bg-none">
                 <PenLine className="size-3.5" strokeWidth={1.8} aria-hidden />
                 创作角色
               </span>

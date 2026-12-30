@@ -16,6 +16,7 @@
     --popover: 0 0% 100%;
     --popover-foreground: 320 12% 16%;
     --primary: 32 58% 32%;
+    --primary-fill: var(--primary);
     --primary-foreground: 36 60% 97%;
     --secondary: 318 12% 92%;
     --secondary-foreground: 320 12% 16%;
@@ -30,6 +31,8 @@
     --ring: 32 58% 40%;
     --radius: 0.875rem;
     --app-nav-height: 4.125rem;
+    /* 左侧导航占的宽度：只有电脑宽屏有，见 desktop.css */
+    --side-nav: 0px;
     --app-nav-space: calc(var(--app-nav-height) + env(safe-area-inset-bottom));
     /* 聊天输入区离屏幕底的留白：Telegram WebView 里 env() 常为 0，取它和 Telegram 报告的安全区中较大的；
        安卓手势导航两者都可能是 0，再保底 1rem，免得输入框压在手势条上。 */
@@ -83,6 +86,7 @@
     --popover: 310 8.3% 14.1%;
     --popover-foreground: 333 18.4% 90.4%;
     --primary: 34 53.4% 68%;
+    --primary-fill: var(--primary);
     --primary-foreground: 27 31.3% 12.5%;
     --secondary: 308 8.5% 18.4%;
     --secondary-foreground: 333 18.4% 90.4%;

@@ -142,6 +142,8 @@ export const AdvancedCardContentSchema = z
         /** 内容分级（春水 contentRating 原值），取值见 ADVANCED_CONTENT_RATINGS；没选为 null */
         content_rating: z.number().int().min(1).max(3).nullable(),
         content_warnings: z.array(ShortText).max(50),
+        /** 作者写给自己看的：不发给模型，玩家看不到，导出也不带 */
+        author_notes: LongText.optional(),
       })
       .strict(),
     prompt: z

@@ -1,0 +1,99 @@
+{
+  "id": "pc-web",
+  "name": "pc-web",
+  "title": "网页版电脑端：创作页大改，其他页面自适应",
+  "description": "电脑宽屏下左写右看、试聊同屏、侧栏导航、tipsy 式暗色；窄了自动退回手机版",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": "frontend",
+  "priority": "P1",
+  "creator": "qianpeijia",
+  "assignee": "qianpeijia",
+  "createdAt": "2026-12-30",
+  "completedAt": null,
+  "branch": "codex/pc-web",
+  "base_branch": "main",
+  "worktree_path": "worktrees/pc-web",
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": ["frontend.business.conversation-ui"]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled",
+        "android": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": ["novels", "chats", "characters", "creation", "profile"],
+      "affected_routes": [
+        "/creation/advanced/:id",
+        "/characters",
+        "/chats",
+        "/chat/:characterId",
+        "/creation",
+        "/novels",
+        "/create",
+        "/profile"
+      ],
+      "affected_features": ["creation.advanced", "navigation.shell"],
+      "identity_constraints": "无身份差异；登录、作者本人校验和游客限制都不变",
+      "notes": "用户 2026-12-30 确认三端同一规则：只按窗口宽度（约 900 以上）切换，手机三端不变；Telegram 里试聊仍跳转，不内嵌"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "用户 2026-12-30 确认这次不改：玩法和规则没变，只是电脑上的排版变了"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "只改页面布局和编辑器交互，沿用编辑页已有的保存、发布、辅助修改和前端错误日志；作者笔记随原有保存接口写入，日志本来就不记内容"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/creation/advanced/:id", "/chat/:characterId", "/characters"],
+      "apis": [],
+      "android": {
+        "page_p95_baseline_ms": 1435,
+        "page_p95_target_ms": 3000,
+        "baseline_route": "/chat/:characterId",
+        "baseline_measurement": "grafana loki st_page_ready",
+        "note": "沿用 12-29 world-look-helper 的取数（2026-12-21 至 12-28 生产）。手机不加载电脑端的代码编辑器，发布后不得比基线高 5%"
+      },
+      "ios": {
+        "page_p95_baseline_ms": 1837,
+        "page_p95_target_ms": 3000,
+        "baseline_route": "/chat/:characterId",
+        "baseline_measurement": "grafana loki st_page_ready",
+        "note": "同 Android 口径"
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": null,
+        "reason": "不新增接口；作者笔记随原有保存接口写入，不改变请求次数"
+      },
+      "measurement": {
+        "source": "st_page_ready 按 context_route × 平台",
+        "window": "基线 2026-12-21 至 12-28；发布后 24–48 小时同口径",
+        "post_release_check": "对话页和大厅就绪 P95 不超过基线 +5%"
+      },
+      "notes": "电脑端代码按需加载，手机首包只多出导航和样式"
+    }
+  }
+}

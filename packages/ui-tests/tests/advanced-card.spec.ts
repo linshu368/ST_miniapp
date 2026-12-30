@@ -71,7 +71,7 @@ async function choose(page: Page, file: { name: string; mimeType: string; buffer
   await page.getByLabel('选择角色卡文件').setInputFiles(file);
 }
 
-test('@advanced @layout 从创作页导入作品文件，图片存好，回到我的创作能看到', async ({
+test('@advanced @layout @phone 从创作页导入作品文件，图片存好，回到我的创作能看到', async ({
   page,
   preview,
 }) => {

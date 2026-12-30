@@ -28,6 +28,77 @@ import { CreatedCharacters } from './created-characters';
 import { ImageStudioEntry } from './image-studio-entry';
 import { LikedNovels } from '@/components/novels/liked-novels';
 
+function CreationEntries({ onBenefits }: { onBenefits: () => void }) {
+  const router = useRouter();
+  return (
+    <section
+      aria-label="创作入口"
+      className="space-y-3 pc:grid pc:grid-cols-[1.15fr_1fr] pc:gap-4 pc:space-y-0 pc:[&>article:first-child]:row-span-2"
+    >
+      <article className="relative overflow-hidden rounded-[22px] border border-primary/25 bg-gradient-to-br from-accent via-card to-card p-5">
+        <div
+          className="pointer-events-none absolute -right-10 -top-16 size-48 rounded-full bg-primary/5"
+          aria-hidden
+        />
+        <div className="relative flex items-start justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 text-xl font-semibold tracking-tight text-foreground">
+              <UserRoundPen className="size-5 text-primary" strokeWidth={1.5} aria-hidden />
+              创作角色卡
+            </h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+              写下想法，AI 帮你完善角色
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onBenefits}
+            className="-mr-2 -mt-2 inline-flex min-h-11 shrink-0 items-center gap-0.5 rounded-lg px-2 text-xs text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            创作权益
+            <ChevronRight className="size-3" aria-hidden />
+          </button>
+        </div>
+
+        <div className="relative my-5 grid grid-cols-2 divide-x divide-primary/15">
+          <div className="pr-3">
+            <p className="text-xs leading-relaxed text-muted-foreground">他人使用消耗星尘</p>
+            <p className="mt-1 flex items-baseline gap-1.5 text-primary">
+              <strong className="text-[30px] font-semibold leading-tight tracking-[-0.045em] min-[360px]:text-[34px]">
+                40<span className="ml-0.5 text-xl">%</span>
+              </strong>
+              <span className="whitespace-nowrap text-xs">奖励给你</span>
+            </p>
+          </div>
+          <div className="pl-4">
+            <p className="text-xs leading-relaxed text-muted-foreground">公开后自己用</p>
+            <p className="mt-1 flex items-baseline gap-1.5 text-primary">
+              <strong className="text-[30px] font-semibold leading-tight tracking-[-0.045em] min-[360px]:text-[34px]">
+                6<span className="ml-1 text-xl">折</span>
+              </strong>
+              <span className="whitespace-nowrap text-xs">全部模型</span>
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            startPendingAction('creation_new_character', { route: '/creation' });
+            router.push('/creation/characters/new');
+          }}
+          className="relative flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-primary/30 bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors active:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
+        >
+          开始创作角色
+          <ArrowUpRight className="size-4" strokeWidth={1.8} aria-hidden />
+        </button>
+      </article>
+      <AdvancedEntryCard />
+      <ImageStudioEntry />
+    </section>
+  );
+}
+
 export function CreationHub() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -53,73 +124,12 @@ export function CreationHub() {
   const openComments = useCallback((id: string) => setPreview({ id, tab: 'comments' }), []);
 
   return (
-    <main className="mx-auto min-h-[70svh] w-full max-w-lg px-4 pb-7 pt-[calc(1.25rem+env(safe-area-inset-top))] sm:px-5">
+    <main className="mx-auto min-h-[70svh] w-full max-w-lg px-4 pb-7 pt-[calc(1.25rem+env(safe-area-inset-top))] sm:px-5 pc:max-w-[64rem] pc:px-8">
       <header className="mb-5 flex items-center justify-between">
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">创作</h1>
       </header>
 
-      <section aria-label="创作入口" className="space-y-3">
-        <article className="relative overflow-hidden rounded-[22px] border border-primary/25 bg-gradient-to-br from-accent via-card to-card p-5">
-          <div
-            className="pointer-events-none absolute -right-10 -top-16 size-48 rounded-full bg-primary/5"
-            aria-hidden
-          />
-          <div className="relative flex items-start justify-between gap-3">
-            <div>
-              <h2 className="flex items-center gap-2 text-xl font-semibold tracking-tight text-foreground">
-                <UserRoundPen className="size-5 text-primary" strokeWidth={1.5} aria-hidden />
-                创作角色卡
-              </h2>
-              <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-                写下想法，AI 帮你完善角色
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setBenefitsOpen(true)}
-              className="-mr-2 -mt-2 inline-flex min-h-11 shrink-0 items-center gap-0.5 rounded-lg px-2 text-xs text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              创作权益
-              <ChevronRight className="size-3" aria-hidden />
-            </button>
-          </div>
-
-          <div className="relative my-5 grid grid-cols-2 divide-x divide-primary/15">
-            <div className="pr-3">
-              <p className="text-xs leading-relaxed text-muted-foreground">他人使用消耗星尘</p>
-              <p className="mt-1 flex items-baseline gap-1.5 text-primary">
-                <strong className="text-[30px] font-semibold leading-tight tracking-[-0.045em] min-[360px]:text-[34px]">
-                  40<span className="ml-0.5 text-xl">%</span>
-                </strong>
-                <span className="whitespace-nowrap text-xs">奖励给你</span>
-              </p>
-            </div>
-            <div className="pl-4">
-              <p className="text-xs leading-relaxed text-muted-foreground">公开后自己用</p>
-              <p className="mt-1 flex items-baseline gap-1.5 text-primary">
-                <strong className="text-[30px] font-semibold leading-tight tracking-[-0.045em] min-[360px]:text-[34px]">
-                  6<span className="ml-1 text-xl">折</span>
-                </strong>
-                <span className="whitespace-nowrap text-xs">全部模型</span>
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              startPendingAction('creation_new_character', { route: '/creation' });
-              router.push('/creation/characters/new');
-            }}
-            className="relative flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-primary/30 bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors active:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
-          >
-            开始创作角色
-            <ArrowUpRight className="size-4" strokeWidth={1.8} aria-hidden />
-          </button>
-        </article>
-        <AdvancedEntryCard />
-        <ImageStudioEntry />
-      </section>
+      <CreationEntries onBenefits={() => setBenefitsOpen(true)} />
 
       <section aria-labelledby="creation-space-title" className="mt-7">
         <h2
@@ -191,7 +201,11 @@ export function CreationHub() {
         ) : tab === 'favorites' ? (
           <div aria-label="收藏的角色">
             {favorites.isPending ? (
-              <div className="grid grid-cols-2 gap-3" role="status" aria-label="正在读取收藏">
+              <div
+                className="grid grid-cols-2 gap-3 pc:grid-cols-4"
+                role="status"
+                aria-label="正在读取收藏"
+              >
                 {[0, 1, 2, 3].map((key) => (
                   <div
                     key={key}
@@ -214,7 +228,7 @@ export function CreationHub() {
                 </button>
               </div>
             ) : cards.length ? (
-              <div className="grid grid-cols-2 items-start gap-3">
+              <div className="grid grid-cols-2 items-start gap-3 pc:grid-cols-4">
                 {cards.map((character, index) => (
                   <CharacterCard
                     key={character.id}

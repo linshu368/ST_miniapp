@@ -45,7 +45,7 @@ export function VipCheckoutFooter({
 }) {
   return (
     <div
-      className="shrink-0 border-t border-border bg-background/95 px-4 py-3 backdrop-blur-md"
+      className="shrink-0 border-t border-border bg-background/95 px-4 py-3 backdrop-blur-md pc:bg-transparent pc:backdrop-blur-none"
       style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 0.75rem)' }}
     >
       {checkoutError ? (

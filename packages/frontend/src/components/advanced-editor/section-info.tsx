@@ -19,7 +19,7 @@ export function InfoSection({ editor }: { editor: AdvancedEditorModel }) {
   const { info } = editor.content;
   const warnings = [...new Set([...WARNINGS, ...info.content_warnings])];
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 pc:mx-auto pc:max-w-[54rem]">
       <TextField
         label="作品名称"
         required

@@ -246,7 +246,7 @@ test('@advanced @advanced-editor @layout 世界书：触发条件、分组、批
   await expect(page.getByText('文件内容不完整，请重新导出后再试')).toBeVisible();
 });
 
-test('@advanced @advanced-editor @layout 平台美化：资源库、预览、文本规则和测试台', async ({
+test('@advanced @advanced-editor @layout @phone 平台美化：资源库、预览、文本规则和测试台', async ({
   page,
   preview,
 }) => {
@@ -328,7 +328,7 @@ test('@advanced @advanced-editor 去生图页给背景图生成一张，回来�
   await expect(button(page, '查看移动端背景图')).toBeVisible();
 });
 
-test('@advanced @advanced-editor @advanced-chat 试聊用的是刚改的内容，返回停在原来的栏目', async ({
+test('@advanced @advanced-editor @advanced-chat @phone 试聊用的是刚改的内容，返回停在原来的栏目', async ({
   page,
   preview,
 }) => {
