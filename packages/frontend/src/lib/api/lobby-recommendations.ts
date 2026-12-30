@@ -232,21 +232,26 @@ export function useLobbyRecommendation({
   };
 }
 
+interface LobbyFeedInput {
+  sort: LobbySort;
+  search: boolean;
+  /** 大世界分区：数量少，不走个性化推荐，直接取整区 */
+  worldOnly: boolean;
+  restore: LobbyReturnSnapshot | null;
+  manualChange: boolean;
+  tailRequested: boolean;
+}
+
 /** The first complete head wins this visit. A late personal batch is cached for the next visit. */
 export function useLobbyDiscoveryFeed({
   sort,
   search,
+  worldOnly,
   restore,
   manualChange,
   tailRequested,
-}: {
-  sort: LobbySort;
-  search: boolean;
-  restore: LobbyReturnSnapshot | null;
-  manualChange: boolean;
-  tailRequested: boolean;
-}) {
-  const recommended = sort === 'recommended' && !search;
+}: LobbyFeedInput) {
+  const recommended = sort === 'recommended' && !search && !worldOnly;
   const restoringRecommended = recommended && !manualChange && restore?.sort === 'recommended';
   const restoringPublic = Boolean(
     restoringRecommended && !restore?.query && !restore?.recommendationBatchId
@@ -262,7 +267,7 @@ export function useLobbyDiscoveryFeed({
   );
   const usesDirectory =
     !recommended || tailRequested || deepReturn || Boolean(recommendation.frame?.hasMissingCovers);
-  const directory = useCharactersQuery(sort, usesDirectory);
+  const directory = useCharactersQuery(sort, usesDirectory, worldOnly);
   const batch =
     recommendation.ready && recommendation.data?.enabled ? recommendation.data : undefined;
   const privateHeadReady =

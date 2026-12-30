@@ -204,7 +204,8 @@ beforeAll(async () => {
       owner_user_id uuid,
       state text,
       visibility text,
-      approved_revision int
+      approved_revision int,
+      card_format text NOT NULL DEFAULT 'simple'
     );
     CREATE TABLE app_core.character_versions(
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

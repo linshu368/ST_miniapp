@@ -110,6 +110,15 @@ describe.skipIf(process.env.ST_LOBBY_PG_PORT !== '55439')(
         [cardId(1)]
       );
       expect((await readLobbyHeadRows(db, ids))[0]?.id).toBe(cardId(1));
+      // 大世界卡在自己的分区里，不占推荐名额
+      const listed = async () =>
+        (await readRecommendationCatalog(db, null)).value.some((c) => c.id === cardId(1));
+      expect(await listed()).toBe(true);
+      await client!.query(
+        `UPDATE app_core.character_creations SET card_format='advanced' WHERE character_id=$1`,
+        [cardId(1)]
+      );
+      expect(await listed()).toBe(false);
       await client!.query(
         'UPDATE app_core.character_listings SET enabled=false WHERE character_id=$1',
         [cardId(2)]
