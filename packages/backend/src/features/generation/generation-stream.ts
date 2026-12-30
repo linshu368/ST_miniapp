@@ -34,6 +34,13 @@ import { recordStreamEnd } from './costs/call-ledger.js';
  * 触顶按中断处理：finish_reason=length，不扣费，已生成的部分保留。
  */
 export const CHAT_MAX_VISIBLE_CHARS = 5_400;
+/**
+ * 大世界卡的回复带作者写的整页排版代码，代码也算字数，按 5400 常常刚排到一半就断。
+ * 上限只用来拦模型失控；最慢的一成调用也有约 150 token/秒，写满不会撞上 120 秒总时限。
+ */
+export const ADVANCED_CHAT_MAX_VISIBLE_CHARS = 20_000;
+export const visibleCharLimit = (request: GenerationRequest): number =>
+  request.maxVisibleChars ?? CHAT_MAX_VISIBLE_CHARS;
 
 type StreamInput = {
   request: GenerationRequest;
@@ -102,10 +109,11 @@ function createSettleOnce(input: StreamInput, state: SettlementState) {
   };
 }
 
-/** 用户可见的输出口：首发与出字后兜底共用，统一记首字时间与 5400 字上限。 */
+/** 用户可见的输出口：首发与出字后兜底共用，统一记首字时间与正文字数上限。 */
 function createEmitters(input: StreamInput, state: SettlementState) {
   const { request, hooks, observation } = input;
   const outputCap = new AbortController();
+  const limit = visibleCharLimit(request);
   let visibleChars = 0;
   let firstTokenSeen = false;
   const noteFirstToken = (text: string): void => {
@@ -122,7 +130,7 @@ function createEmitters(input: StreamInput, state: SettlementState) {
     get visibleChars() {
       return visibleChars;
     },
-    /** 出字后兜底重写：用户看到的是一条新回复，5400 字上限重新计 */
+    /** 出字后兜底重写：用户看到的是一条新回复，字数上限重新计 */
     reset: (): void => {
       visibleChars = 0;
     },
@@ -131,7 +139,7 @@ function createEmitters(input: StreamInput, state: SettlementState) {
       noteFirstToken(delta);
       hooks?.onDelta?.(delta);
       visibleChars += delta.length;
-      if (visibleChars > CHAT_MAX_VISIBLE_CHARS && !outputCap.signal.aborted) outputCap.abort();
+      if (visibleChars > limit && !outputCap.signal.aborted) outputCap.abort();
     },
     reasoning: !revealsReasoning(request)
       ? undefined
@@ -170,7 +178,7 @@ function logPrimaryEnd(input: StreamInput, pass: StreamPass, visibleChars: numbe
         sessionId: request.sessionId ?? null,
         generationId: pass.result.generationId,
         visibleChars,
-        limit: CHAT_MAX_VISIBLE_CHARS,
+        limit: visibleCharLimit(request),
       },
       '可见正文超过上限，已中止上游'
     );

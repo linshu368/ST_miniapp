@@ -136,6 +136,8 @@ export interface GenerationRequest {
    */
   historyId?: string | null;
   stream: boolean;
+  /** 可见正文的字数上限；不传按普通聊天的上限 */
+  maxVisibleChars?: number;
   /** Defaults on; exposed reasoning is progress and never saved as reply content. */
   thinkingEnabled?: boolean;
   /** 思考过程是否显示给用户并算作出字；对话恒为 true，缺省跟 thinkingEnabled（见 reasoning-display.ts） */

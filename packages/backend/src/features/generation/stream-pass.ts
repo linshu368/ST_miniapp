@@ -154,7 +154,7 @@ export interface StreamPassInput {
   body: ReadableStream<Uint8Array>;
   /** 本轮的中止信号（用户停止、执行截止） */
   signal: AbortSignal;
-  /** 我方 5400 字上限 */
+  /** 我方的正文字数上限 */
   outputCap: AbortSignal;
   generationId: string | null;
   onGenerationId?: (generationId: string) => Promise<void>;

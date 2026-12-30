@@ -104,6 +104,37 @@ test('@lobby-zones 名字长短不一时卡片也一样高，聊完返回还在�
   await preview.screenshot('分区-返回大世界', { fullPage: false });
 });
 
+test('@lobby-zones @layout 顶栏放不下的长名字，在封面下面写出全名；放得下的不重复', async ({
+  page,
+  preview,
+}) => {
+  test.setTimeout(120_000);
+  await open(page);
+  await zone(page, '大世界').click();
+  const sheet = page.getByRole('dialog');
+  for (const [name, times] of [
+    ['云海列岛', 2],
+    ['雾港侦探社', 1],
+  ] as const) {
+    await cards(page)
+      .filter({ hasText: name })
+      .first()
+      .getByRole('button', { name: /^查看/ })
+      .click();
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByText(name)).toHaveCount(times);
+    if (times === 2) {
+      const full = sheet.locator('p').filter({ hasText: name });
+      expect(await full.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+      await expect(full).toContainText('先去哪座岛由你决定');
+      await sheet.evaluate(() => new Promise((done) => setTimeout(done, 500)));
+    }
+    await preview.screenshot(`详情-${times === 2 ? '长名字' : '短名字'}`, { fullPage: false });
+    await sheet.getByRole('button', { name: '关闭角色详情' }).click();
+    await expect(sheet).toHaveCount(0);
+  }
+});
+
 test('@lobby-zones 搜索不分区，可以只看一种；在大世界点创作就建大世界卡', async ({
   page,
   preview,
