@@ -6,7 +6,8 @@
  *   首发出字前报错、由兜底交付的算报错。
  *
  * 只统计有首字竞速的聊天轮次；余额/VIP 拒绝、用户停止不计入。
- * 拒答按运营词池判正文开头（与出字后兜底同一份词池，开关关着也判），不读、不记正文。
+ * 拒答按运营词池判正文开头（与出字后兜底同一份词池，开关关着也判），不记正文。
+ * 首发拒答另按原因分三类（refusal-kind.ts）；词池没认出来的未成年拒答也补记为拒答，否则会混在成功里。
  *
  * 另记兜底那一路自己的结果 st_chat_fallbacks_total（看板「兜底模型」视图）：只记兜底真正决定用户结果的调用——
  * 首字兜底只在首发没交付时记（兜底发出后首发先出字 = 没用上，不记），出字后重写每次真正发出都记。
@@ -16,6 +17,7 @@ import {
   observeChatTurn,
   type ChatFallbackRecord,
   type ChatPrimaryOutcome,
+  type ChatRefusalReason,
   type ChatTurnOutcome,
 } from '../../lib/engineering-observability.js';
 import { isUnroutableStatus } from '../free-zone/unroutable-guard.js';
@@ -24,6 +26,7 @@ import type { SettledCall } from './first-token-fallback.js';
 import type { RecoveryCallEnd } from './stream-recovery.js';
 import { readChatRecoveryConfig } from './chat-recovery-config.js';
 import { createRefusalDetector, type RefusalRule } from './stream-pass.js';
+import { isUnlistedMinorRefusal, textRefusalKind } from './refusal-kind.js';
 import type { GenerationRequest, GenerationResult } from './types.js';
 
 /** 生成过程中陆续记下的事实；execute 出口统一判定 */
@@ -40,6 +43,8 @@ export interface TurnFacts {
   fallbackCall: FallbackCallFact | null;
   /** 真正发出过的出字后重写；没发出为 null */
   rewrite: RewriteFact | null;
+  /** 交付那一路命中词池时的拒答原文；没命中为 null */
+  refusalText: Promise<string> | null;
 }
 
 export interface FallbackCallFact {
@@ -71,6 +76,7 @@ export function createTurnFacts(): TurnFacts {
     recovered: false,
     fallbackCall: null,
     rewrite: null,
+    refusalText: null,
   };
 }
 
@@ -189,6 +195,25 @@ export function classifyTurn(input: {
     primaryOutcome,
     rescue: facts.recovered ? 'rewrite' : role === 'fallback' ? 'fallback' : 'none',
   };
+}
+
+/**
+ * 首发拒答的原因。首发写完、词池没命中、但开头其实是未成年拒答的，改记拒答：
+ * 用户看到的就是拒答原话，所以用户结果一起改。
+ */
+export function withRefusalReason(
+  turn: TurnClassification,
+  deliveredEnd: StreamEnd | null,
+  text: string
+): TurnClassification & { reason: ChatRefusalReason } {
+  if (turn.primaryOutcome === 'refused')
+    return {
+      ...turn,
+      reason: deliveredEnd === 'content_filter' ? 'content_filter' : textRefusalKind(text),
+    };
+  if (turn.primaryOutcome === 'success' && isUnlistedMinorRefusal(text))
+    return { ...turn, outcome: 'refused', primaryOutcome: 'refused', reason: 'minor' };
+  return { ...turn, reason: 'none' };
 }
 
 /** 出字前失败的细分：上游状态码（4xx 原样、5xx 合并），流内报错 / 内容过滤 / 撞长度，网络错误 */
@@ -316,6 +341,7 @@ export async function recordChatTurn(input: {
     const finalRefused = refusalHit(input.result?.content ?? '', rule);
     const classified = classifyTurn({ ...input, finalRefused });
     if (!classified) return;
+    const text = (await input.facts.refusalText) ?? input.result?.content ?? '';
     const { model } = input.request;
     const lane = model.billingContext?.freeZone?.candidateId ? 'free_zone' : 'chat';
     observeChatTurn({
@@ -323,7 +349,7 @@ export async function recordChatTurn(input: {
       model: model.providerModelId,
       lane,
       keySlot: model.keySlot ?? 'default',
-      ...classified,
+      ...withRefusalReason(classified, input.facts.deliveredEnd, text),
     });
     for (const record of classifyFallbacks({ ...input, finalRefused }))
       observeChatFallback({ ...record, lane });
