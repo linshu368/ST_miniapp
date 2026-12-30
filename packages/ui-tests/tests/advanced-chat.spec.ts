@@ -282,7 +282,9 @@ test('@advanced @advanced-chat 贴屏面板能盖住顶栏；聊久了只留屏�
   await expect.poll(() => page.locator('.hud').count()).toBeLessThanOrEqual(3);
   const list = page.locator('.chat-scroll');
   await list.evaluate((node) => node.scrollTo({ top: 0 }));
-  await expect(page.getByText('第1段。').last()).toBeInViewport();
+  // 窄屏上玩家那句就占满一屏，回复在屏幕下面，所以看的是第一条
+  await expect(page.getByText('第1段。').first()).toBeInViewport();
+  await expect(page.getByText('第1段。').last()).toBeAttached();
   await page.getByRole('button', { name: '回到最新' }).click();
   await expect(page.getByText('第5段。').last()).toBeAttached();
 });
