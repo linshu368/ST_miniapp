@@ -205,6 +205,7 @@ export async function readAdvancedChatView(
     openings: display.openings,
     shortcut_commands: display.shortcut_commands,
     custom_css: display.custom_css,
+    origin: display.origin ?? null,
     recommended_model: display.recommended_model,
     background_url: await backgroundUrl(display.background_mobile || display.background_desktop),
     display_rules: rules.filter(({ enabled, layer }) => enabled && layer !== 'prompt'),

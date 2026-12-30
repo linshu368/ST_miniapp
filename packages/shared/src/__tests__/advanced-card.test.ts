@@ -272,6 +272,24 @@ describe('边写边显示', () => {
     expect(visibleStreamingReply(text.slice(0, 40), false)).toBe('');
   });
 
+  it('整篇包在作者自造的标签里也写一段显示一段；中间的自造面板和思考草稿仍等写完', () => {
+    const text =
+      '<ai>\n<div class="main-text">\n第一段。\n\n<font color="#00008B">“话。”</font>第二段。\n</div>\n<status>\n一行\n</status>\n</ai>';
+    const shown = steps(text);
+    expect(shown).toContain('<ai>\n<div class="main-text">\n第一段。\n');
+    expect(shown.some((step) => /<font/.test(step) && !/<\/font>/.test(step))).toBe(false);
+    expect(shown.some((step) => /<status>/.test(step) && !/<\/status>/.test(step))).toBe(false);
+    expect(shown.at(-1)).toBe(text);
+    shown.reduce((previous, step) => {
+      expect(step.startsWith(previous.trimEnd())).toBe(true);
+      return step;
+    }, '');
+    expect(visibleStreamingReply('<!-- 草稿 --><ai>\n一段。\n')).toContain('一段');
+    expect(visibleStreamingReply(text.slice(0, 40), false)).toBe('');
+    expect(visibleStreamingReply('正文\n<status>\n一行\n')).toBe('正文\n');
+    expect(visibleStreamingReply('<think>\n先想\n')).toBe('');
+  });
+
   it('草稿注释从头到尾都不露出来，也不拆散紧跟着的面板', () => {
     const panel = '<div class="banner">\n<div class="time">傍晚</div>\n</div>';
     const text = `<!--<think>\n1. 先想。\n\n<div>再想 a < b。\n</think>\n-->${panel}\n\n正文。`;

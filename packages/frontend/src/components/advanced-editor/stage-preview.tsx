@@ -19,6 +19,7 @@ import {
   MESSAGE_ROW_CLASS,
 } from '@/components/advanced-chat/advanced-message-row';
 import { AdvancedStage } from '@/components/advanced-chat/advanced-stage';
+import { replyLook } from '@/components/advanced-chat/bubble-style';
 import { useSelectedEngine } from '@/hooks/use-selected-engine';
 import { conversationDetailQueryOptions, useConversationsQuery } from '@/lib/api/conversations';
 import { DisplayRuleRunner, displayRuleSteps } from '@/lib/advanced-chat/display-rules';
@@ -186,18 +187,19 @@ function PreviewStage({
 type Shown = 'guide' | 'chat';
 
 function PreviewMessages({ editor }: { editor: AdvancedEditorModel }) {
-  const { info, prompt } = editor.content;
+  const { info, prompt, display } = editor.content;
   const [runner] = useState(() => new DisplayRuleRunner());
   useEffect(() => () => runner.close(), [runner]);
   const context = useMemo<AdvancedDisplayContext>(
     () => ({
       title: info.title,
+      look: replyLook(display.origin ?? null, display.custom_css),
       userSteps: displayRuleSteps(prompt.text_rules, 'user'),
       aiSteps: displayRuleSteps(prompt.text_rules, 'ai'),
       runner,
       onCopy: nothing,
     }),
-    [info.title, prompt.text_rules, runner]
+    [info.title, display.origin, display.custom_css, prompt.text_rules, runner]
   );
   const [user, reply] = usePreviewTurn(editor);
   const row = (children: ReactNode) => <div className={MESSAGE_ROW_CLASS}>{children}</div>;
