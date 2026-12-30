@@ -101,7 +101,9 @@ function AiMessage({
   actions,
 }: AdvancedMessageProps) {
   const streaming = message.status === 'streaming';
-  const source = streaming ? visibleStreamingReply(message.content) : message.content;
+  const source = streaming
+    ? visibleStreamingReply(message.content, !context.aiSteps.length)
+    : message.content;
   const text = useDisplayText(message.id, source, context.aiSteps, context.runner);
   const segments = useMemo(() => splitAdvancedReply(text ?? ''), [text]);
   return (
@@ -121,7 +123,9 @@ function AiMessage({
         />
       ) : streaming ? (
         waiting
-      ) : null}
+      ) : (
+        <EmptyReplyNotice message={message} />
+      )}
       {streaming ? null : (
         <div className="bd-msg-actions mt-1.5 flex flex-wrap gap-x-4 text-[12px] opacity-70">
           <CopyAction text={message.content} />
@@ -150,6 +154,20 @@ function AiMessage({
         </div>
       )}
     </div>
+  );
+}
+
+/** 超时、断线时一个字都没有，不说一声玩家会对着空气泡发愣；拒答另有提示，可以关 */
+function EmptyReplyNotice({ message }: { message: ChatMessage }) {
+  if (/^(?:content_filter|refusal)$/.test(message.finish_reason ?? '')) return null;
+  const stopped = message.finish_reason === 'user_cancelled';
+  // 有内容却没东西可看：只写了草稿就断了，这种不一定没扣
+  const free = !stopped && !message.content.trim();
+  return (
+    <p role="status" className="py-1 text-[13px] opacity-80">
+      {stopped ? '已停止，这一轮还没写出内容。' : '这一轮没写出来，可以重新生成。'}
+      {free ? '本次未扣星尘。' : null}
+    </p>
   );
 }
 

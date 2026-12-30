@@ -86,7 +86,7 @@ export interface ChatSession {
   folder_id?: string | null;
   /** 角色卡试聊（作者调试）会话；缺省 = 普通会话。见 creator-test-chat.ts */
   creator_test?: boolean;
-  /** 卡的类型；只在新建和打开会话时返回，缺省 = simple。advanced 用高级卡对话页 */
+  /** 卡的类型；缺省 = simple。advanced 用大世界卡对话页，对话列表里显示完整名字 */
   card_format?: CardFormat;
   created_at: string;
   updated_at: string;
