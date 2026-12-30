@@ -3,6 +3,7 @@ import {
   ADVANCED_ASSIST_BUSY,
   ADVANCED_ASSIST_FAILED,
   ADVANCED_ASSIST_TOO_LONG,
+  ADVANCED_COVER_USED,
   ADVANCED_IMAGE_UNAVAILABLE,
   ADVANCED_IMPORT_TOO_LARGE,
   ADVANCED_IMPORT_UNRECOGNIZED,
@@ -17,7 +18,7 @@ const ERRORS: Record<string, { status: number; code: string; message: string }> 
   [ADVANCED_IMPORT_UNRECOGNIZED]: {
     status: 422,
     code: ADVANCED_IMPORT_UNRECOGNIZED,
-    message: '没认出这个文件，请选春水、风月或酒馆导出的角色卡',
+    message: '没认出这个文件，请选春水、日历、风月或酒馆导出的角色卡',
   },
   [ADVANCED_IMPORT_TOO_LARGE]: {
     status: 413,
@@ -28,6 +29,11 @@ const ERRORS: Record<string, { status: number; code: string; message: string }> 
     status: 422,
     code: ADVANCED_IMAGE_UNAVAILABLE,
     message: '这张图片没能存下来，请换一张',
+  },
+  [ADVANCED_COVER_USED]: {
+    status: 409,
+    code: ADVANCED_COVER_USED,
+    message: '这张图已经是别的卡的封面，请换一张',
   },
   FEATURE_UNAVAILABLE: { status: 403, code: 'FORBIDDEN', message: '大世界卡暂未开放' },
   [ADVANCED_ASSIST_BUSY]: {
@@ -54,7 +60,12 @@ const ERRORS: Record<string, { status: number; code: string; message: string }> 
 const errorCode = (err: unknown): string =>
   err instanceof Error && 'code' in err && typeof err.code === 'string' ? err.code : 'UNKNOWN';
 
-function sendFailure(request: FastifyRequest, reply: FastifyReply, action: string, err: unknown) {
+export function sendAdvancedCardFailure(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  action: string,
+  err: unknown
+) {
   if (err instanceof Error && err.name === 'ZodError')
     return reply.code(400).send(fail('BAD_REQUEST', '填写内容有误或超过上限，请检查后重试'));
   const code = errorCode(err);
@@ -63,7 +74,12 @@ function sendFailure(request: FastifyRequest, reply: FastifyReply, action: strin
   const known = ERRORS[code];
   if (known) {
     request.log.info(
-      { event: 'advanced_card.request.rejected', action, code },
+      {
+        event: 'advanced_card.request.rejected',
+        action,
+        code,
+        ...(err instanceof Error && 'fields' in err ? { fields: err.fields } : {}),
+      },
       'advanced card request rejected'
     );
     return reply.code(known.status).send(fail(known.code, known.message));
@@ -94,7 +110,7 @@ export const handleAdvancedCard =
       if (!request.user) return reply.code(401).send(fail('UNAUTHORIZED', '请先登录'));
       return reply.send(ok(await run(request, (await getOrCreateDbUser(request.user)).id, reply)));
     } catch (err) {
-      return sendFailure(request, reply, action, err);
+      return sendAdvancedCardFailure(request, reply, action, err);
     }
   };
 

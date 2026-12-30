@@ -156,7 +156,8 @@ export function AdvancedComposerView({
       </div>
       <div
         className={cn(
-          'bd-chat-input-box flex min-h-[50px] items-end rounded-[22px] border bg-card p-1 transition-colors',
+          // 自己有底色的部件都要自己定字色：作者常只改整页的字色，跟着走会和这里的底色撞上，看不见字
+          'bd-chat-input-box flex min-h-[50px] items-end rounded-[22px] border bg-card p-1 text-foreground transition-colors',
           overLimit ? 'border-destructive' : 'border-border focus-within:border-primary/50'
         )}
       >
@@ -218,7 +219,8 @@ export function ComposerFootnote({
     );
   if (!started) return null;
   return (
-    <div className="flex justify-between gap-3 px-2 pt-1.5 text-[11px] text-muted-foreground">
+    // 没有自己的底色，字色跟着作者的整页走
+    <div className="flex justify-between gap-3 px-2 pt-1.5 text-[11px] opacity-60">
       <span>空着发送是继续剧情</span>
       {showCost && credits !== null ? <span>{credits} 星尘</span> : null}
     </div>
@@ -235,7 +237,7 @@ function ToolButton({ onClick, children }: { onClick: () => void; children: Reac
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex min-h-10 max-w-full items-center rounded-full border border-border bg-card px-3.5 text-left text-[12.5px] active:border-primary/50"
+      className="inline-flex min-h-10 max-w-full items-center rounded-full border border-border bg-card px-3.5 text-left text-[12.5px] text-foreground active:border-primary/50"
     >
       {children}
     </button>

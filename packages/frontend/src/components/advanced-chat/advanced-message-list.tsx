@@ -34,6 +34,7 @@ import {
   type AdvancedMessageActions,
 } from './advanced-message';
 import { AdvancedMessageRow, MESSAGE_LIST_CLASS } from './advanced-message-row';
+import { fillAdvancedDraft } from './advanced-composer';
 import { AI_BUBBLE_CLASS } from './bubble-style';
 import type { AskBeforeSpend } from './spend-confirm';
 
@@ -100,7 +101,7 @@ export function AdvancedMessageList({
         onWheel={scroll.handleWheel}
         onTouchStart={scroll.handleTouchStart}
         onTouchMove={scroll.handleTouchMove}
-        onClick={openMessageLink}
+        onClick={(event) => pickOption(event, e.draftKey) || openMessageLink(event)}
         className={MESSAGE_LIST_CLASS}
       >
         <div ref={scroll.contentRef}>
@@ -328,6 +329,21 @@ function useDisplayContext(
     }),
     [rules, title, runner, stableCopy]
   );
+}
+
+/**
+ * 日历的卡让模型写出可点的选项：`<div data-action="append-textinput" data-value="…">`，点了把文字填进输入框，由玩家自己发。
+ */
+function pickOption(event: MouseEvent<HTMLElement>, draftKey: string | null): boolean {
+  if (!(event.target instanceof Element)) return false;
+  const option = event.target.closest<HTMLElement>(
+    '[data-msg-scope][data-role="assistant"] [data-action="append-textinput"]'
+  );
+  const text = (option?.dataset.value || option?.textContent || '').trim();
+  if (!text) return false;
+  event.preventDefault();
+  fillAdvancedDraft(draftKey, text);
+  return true;
 }
 
 /** 作者内容里的链接：外链交给系统浏览器，站内 # 锚点只滚动，不改地址（否则要多按一次返回）。 */

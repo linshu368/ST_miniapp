@@ -9,12 +9,16 @@ import {
 
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 
-/** 同一作者的同一链接固定得到同一个编号，重试和两张卡用同一张图都不会存出第二份。 */
-export function transferredImageId(ownerId: string, url: string): string {
-  const hex = createHash('sha256').update(`advanced-card-image:${ownerId}:${url}`).digest('hex');
+/** 内容相同固定得到同一个编号 */
+export function hashedUuid(text: string): string {
+  const hex = createHash('sha256').update(text).digest('hex');
   const variant = ((parseInt(hex[16]!, 16) & 0x3) | 0x8).toString(16);
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
+
+/** 同一作者的同一链接固定得到同一个编号，重试和两张卡用同一张图都不会存出第二份。 */
+export const transferredImageId = (ownerId: string, url: string): string =>
+  hashedUuid(`advanced-card-image:${ownerId}:${url}`);
 
 export async function transferCardImage(
   ownerId: string,

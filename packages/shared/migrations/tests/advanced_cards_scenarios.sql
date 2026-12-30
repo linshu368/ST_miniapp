@@ -135,6 +135,22 @@ RESET ROLE; SET ROLE service_role;
 SELECT app_core.mutate_creator_character(:o, :a, 'delete', NULL, '{}');
 SELECT t.ok((SELECT deleted_at IS NOT NULL AND visibility = 'private' FROM app_core.character_creations WHERE character_id = :a), '删除沿用现有入口');
 SELECT t.fails(format('SELECT app_core.mutate_advanced_card(%L,%L,''save'',8,t.shell(''x'',NULL,''h'',''x''))', :o, :a), 'P0404', '删除后不能再改');
+-- 官方发布的卡归系统用户
+SELECT app_core.mutate_advanced_card('c0f1c1a1-1230-4000-8000-000000000000', gen_random_uuid(), 'create', NULL, t.shell('官', NULL, 'g1', '一'));
+SELECT t.ok((SELECT count(*) = 1 FROM app_core.character_creations WHERE owner_user_id = 'c0f1c1a1-1230-4000-8000-000000000000'), '系统用户名下可以建卡');
+-- 采购批次与没写标签的卡
+\set b '''aaaaaaaa-0000-4000-8000-0000000000b1'''
+SELECT app_core.mutate_advanced_card(:o, :b, 'create', NULL, t.shell('批', :c, 'b1', '一') || '{"purchase_batch":"2026-12-30"}' || jsonb_build_object('draft', (t.shell('批', :c, 'b1', '一')->'draft') || '{"tags":[]}'));
+SELECT app_core.mutate_advanced_card(:o, :b, 'publish', 1, '{"visibility":"public","review":{"approved":true,"reason":"直接发布"}}');
+SELECT t.ok((SELECT state = 'ready' AND visibility = 'public' FROM app_core.character_creations WHERE character_id = :b), '大世界卡没标签也能公开');
+SELECT app_core.mutate_advanced_card(:o, :b, 'save', 2, t.shell('批', :c, 'b2', '二'));
+RESET ROLE;
+SELECT t.ok((SELECT purchase_batch = '2026-12-30' FROM app_core.advanced_card_drafts WHERE character_id = :b), '批次建卡时写入，之后保存不会丢');
+SELECT t.ok((SELECT purchase_batch IS NULL FROM app_core.advanced_card_drafts WHERE character_id = :a), '自己导入的卡没有批次');
+SET ROLE service_role;
+SELECT t.fails(format('SELECT app_core.mutate_advanced_card(%L,gen_random_uuid(),''create'',NULL,t.shell(''批'',NULL,''b3'',''一'')||''{"purchase_batch":"第一批"}'')', :o), '23514', '批次必须是日期');
+SELECT app_core.mutate_creator_character(:o, 'bbbbbbbb-0000-4000-8000-0000000000b2', 'create', NULL, '{"draft":{"name":"简","description":"介","opening":"开","background":"背","tags":[],"backgroundFiles":[]},"runtime":{"name":"简","description":"介","first_mes":"开","system_prompt":"提"},"cover_asset_id":"00000000-0000-4000-8000-0000000000c1"}');
+SELECT t.fails(format('SELECT app_core.mutate_creator_character(%L,''bbbbbbbb-0000-4000-8000-0000000000b2'',''publish'',1,''{"visibility":"public","review":{"approved":true,"reason":"直接发布"}}'')', :o), '22023', '纯文本卡照旧要标签');
 -- 每小时上限：两类卡一起数，满 50 张再建就拒，一小时前建的不算
 RESET ROLE;
 \set q '''00000000-0000-4000-8000-000000000003'''

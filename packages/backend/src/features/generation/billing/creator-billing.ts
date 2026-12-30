@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { queryRestShapedRows } from '../../../lib/db.js';
+import { isOfficialCreator } from '../../creator/official.js';
 import type {
   ContinuationShareRewardSnapshot,
   CreatorRewardSnapshot,
@@ -63,7 +64,7 @@ export async function getCharacterBillingParties(
   const row = rows[0];
   if (!row) return { creator: null, sharer: null };
   const creator: CharacterCreator | null =
-    row.creation_character_id && row.owner_user_id
+    row.creation_character_id && row.owner_user_id && !isOfficialCreator(row.owner_user_id)
       ? {
           ownerUserId: row.owner_user_id,
           discoverable:

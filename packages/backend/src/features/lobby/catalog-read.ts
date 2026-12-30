@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
+import { isOfficialCreator } from '../creator/official.js';
 import type { RecommendationCandidate } from './recommendation-ranking.js';
 
 type Reader = Pick<PrismaClient, '$queryRaw'>;
@@ -91,7 +92,10 @@ export async function readRecommendationCatalog(
         : [],
       canExplore: row.can_explore === true,
       ...(typeof row.listed_at_ms === 'number' ? { listedAtMs: row.listed_at_ms } : {}),
-      ...(typeof row.creator_id === 'string' ? { creatorId: row.creator_id } : {}),
+      // 官方发布的不算同一个作者，否则推荐里最多只出一两张
+      ...(row.creator_id && !isOfficialCreator(row.creator_id)
+        ? { creatorId: row.creator_id }
+        : {}),
     }))
   );
 }

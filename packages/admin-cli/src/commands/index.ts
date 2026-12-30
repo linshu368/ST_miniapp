@@ -9,6 +9,7 @@ import { feedbackCommands } from './feedback';
 import { freeZoneCommands } from './free-zone';
 import { statusBarCommands } from './status-bar';
 import { toolCommands } from './tools';
+import { worldCardCommands } from './world-cards';
 import { modelProviderCommands } from './model-providers';
 import { creatorManualCommands, playerManualCommands } from './player-manual';
 
@@ -19,6 +20,7 @@ export const COMMANDS: CommandSpec[] = [
   ...characterEliminationCommands,
   ...contentCommands,
   ...toolCommands,
+  ...worldCardCommands,
   ...freeZoneCommands,
   ...feedbackCommands,
   ...statusBarCommands,

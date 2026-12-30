@@ -6,7 +6,7 @@ import {
   type AdvancedWorldBookEntry,
 } from '@miniapp/shared';
 import { describe, expect, it } from 'vitest';
-import { convertCard, storableJson } from './convert/index.js';
+import { convertCard, fieldNames, storableJson } from './convert/index.js';
 import { splitRegex } from './convert/tavern.js';
 
 const chunshui = (braindance: Record<string, unknown>) => ({
@@ -42,6 +42,16 @@ describe('识别来源', () => {
   it('同时像风月和酒馆的文件按风月处理', () => {
     const raw = fengyue({ name: '灯塔', scenario: '' });
     expect(convertCard(raw).source).toBe('fengyue');
+  });
+
+  it('认不出的文件只留字段名，不留作者写的内容', () => {
+    const raw = {
+      cardName: '灯塔',
+      守夜人: '正文',
+      setting: { intro: '正文', 'sea side': 1 },
+      list: [{ a: 1 }],
+    };
+    expect(fieldNames(raw)).toEqual(['cardName', 'setting', 'setting.intro', 'list']);
   });
 });
 
@@ -131,7 +141,7 @@ describe('春水', () => {
   });
 });
 
-describe('另一家平台的导出文件', () => {
+describe('日历的导出文件', () => {
   const item = (over: Record<string, unknown>) => ({
     enabled: true,
     triggerWords: ['灯塔'],
@@ -215,13 +225,52 @@ describe('另一家平台的导出文件', () => {
     expect(off!.enabled).toBe(false);
   });
 
+  it('没写前置词的文件里没有这个字段，照样认得；更新说明不算没带进来', () => {
+    const prompt = { systemPrompt: '设定', rearPrompt: '后', lorebook: [] };
+    const { source, content, notes } = convertCard(other([], { prompt, changelog: '修了错字' }));
+    expect(source).toBe('other');
+    expect(content.prompt).toMatchObject({ pre_prompt: '', post_prompt: '后' });
+    expect(notes).toEqual([{ kind: 'images', count: 1 }]);
+  });
+
+  it('样式里日历的部件名换成我们的，作者自己的类名和酒馆的部件名不动', () => {
+    const css = (injectStyles: string) =>
+      convertCard(other([], { injectStyles })).content.display.custom_css;
+    expect(css('.group.is-assistant > div:first-child,.group.is-user>div:first-child{}')).toBe(
+      '.bd-ai-msg,.bd-user-msg{}'
+    );
+    expect(css('.rili-markdown-renderer p{}')).toBe('.markdown-body p{}');
+    expect(
+      css('form:has(textarea),form:has(textarea) textarea,form button[type="submit"]:disabled{}')
+    ).toBe('.bd-chat-input-wrap,.bd-chat-input-box,.bd-send-btn:disabled{}');
+    expect(css('form:has(textarea) textarea::placeholder{}')).toBe(
+      '.bd-chat-input-wrap textarea::placeholder{}'
+    );
+    const own = '.panel.is-user{} .mes_text p{} .platform-form button{}';
+    expect(css(own)).toBe(own);
+  });
+
+  it('写在同一格里的几个触发词拆开，说到任意一个都会触发', () => {
+    const keys = (...triggerWords: string[]) => entries({ triggerWords })[0]!.keys;
+    expect(keys('灯塔, 码头，雾港', '船')).toEqual(['灯塔', '码头', '雾港', '船']);
+    expect(keys('灯塔、码头;雾港\n灯塔')).toEqual(['灯塔', '码头', '雾港']);
+    expect(keys('["灯塔", "码头"]')).toEqual(['灯塔', '码头']);
+    expect(keys('灯塔 / 码头')).toEqual(['灯塔', '码头']);
+    expect(keys('灯塔 雾 码头')).toEqual(['灯塔', '雾', '码头']);
+    // 本来就是一个词的不拆，名字里的符号也不当正则
+    expect(keys('New York, 李 明')).toEqual(['New York', '李 明']);
+    const [plus] = entries({ triggerWords: ['C+级, 老王(店主)'] });
+    expect(plus).toMatchObject({ keys: ['C+级', '老王(店主)'], useRegex: false });
+  });
+
   it('正则不被逗号切断，每轮都带的转成常驻，排除词照样生效', () => {
-    const [comma, always, bare, exclude, regexExclude] = entries(
+    const [comma, always, bare, exclude, regexExclude, listExclude] = entries(
       { triggerWords: ['(?:灯.{0,5}塔|雨伞)'] },
       { triggerWords: ['(?s).*'] },
       { triggerWords: ['灯.{0,5}塔'] },
       { triggerWords: ['灯塔'], blackListWords: ['夜', '雨'] },
-      { triggerWords: ['(?:灯|塔)'], blackListWords: ['(?:夜|雨)'], blackListWordsType: 'AND' }
+      { triggerWords: ['(?:灯|塔)'], blackListWords: ['(?:夜|雨)'], blackListWordsType: 'AND' },
+      { triggerWords: ['灯塔, 码头'], blackListWords: ['夜, 雨'] }
     );
     const hit = (value: AdvancedWorldBookEntry | undefined, content: string) =>
       matchAdvancedWorldBook([value!], {
@@ -237,6 +286,7 @@ describe('另一家平台的导出文件', () => {
     expect([hit(bare, '灯火塔'), hit(bare, '灯')]).toEqual([true, false]);
     expect([hit(exclude, '灯塔'), hit(exclude, '灯塔夜')]).toEqual([true, false]);
     expect([hit(regexExclude, '灯'), hit(regexExclude, '灯雨')]).toEqual([true, false]);
+    expect(['码头', '码头有雨'].map((text) => hit(listExclude, text))).toEqual([true, false]);
   });
 });
 

@@ -77,14 +77,14 @@ test('@advanced @advanced-editor @layout 新建一张卡，填完必填项发布
 
   await button(page, '发布作品').click();
   const sheet = page.getByRole('dialog');
-  await expect(sheet.getByRole('button', { name: '还差 4 项' })).toBeDisabled();
+  await expect(sheet.getByRole('button', { name: '还差 3 项' })).toBeDisabled();
   await expectMobileLayout(page);
   await preview.screenshot('高级编辑-缺项');
   await sheet.getByRole('button', { name: /人设与规则/ }).click();
   await expect(section(page, '主提示词')).toHaveAttribute('aria-selected', 'true');
   await field(page, '人设与规则').fill('你是守塔人。');
   await button(page, '发布作品').click();
-  await page.getByRole('dialog').getByRole('button', { name: /标签/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /简介/ }).click();
   await field(page, '简介').fill('一座没有船来的灯塔');
   await field(page, '自定义标签').fill('海边');
   await field(page, '自定义标签').press('Enter');
