@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronDown, X } from 'lucide-react';
+import { ChevronDown, MessagesSquare, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
@@ -24,13 +24,19 @@ const CHIP_BASE =
 const CHIP_ACTIVE = 'border-primary/40 bg-primary/15 font-semibold text-primary';
 const CHIP_IDLE =
   'border-transparent bg-foreground/[0.045] text-muted-foreground hover:text-foreground active:bg-foreground/[0.08] dark:bg-white/[0.04]';
+const PANEL_CHIP_BASE =
+  'flex h-8 items-center justify-center gap-1 rounded-full border text-[12.5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+const PANEL_CHIP_IDLE =
+  'border-border/60 bg-foreground/[0.045] text-foreground/85 hover:text-foreground dark:border-white/[0.07] dark:bg-white/[0.05]';
 
-/** 常驻的那一行；续章功能关掉时不出「续章」。 */
-function usePrimaryCategories() {
-  const continuations = useFeature('chat.continuation_share').enabled;
-  return continuations
-    ? [LOBBY_CONTINUATION_CATEGORY, ...LOBBY_PRIMARY_CATEGORIES]
-    : LOBBY_PRIMARY_CATEGORIES;
+/** 「续章」不是题材标签：带图标，收起时和后面的标签隔一条细线。 */
+function ContinuationLabel() {
+  return (
+    <>
+      <MessagesSquare className="size-3.5 shrink-0" strokeWidth={1.8} aria-hidden />
+      {LOBBY_CONTINUATION_CATEGORY.label}
+    </>
+  );
 }
 
 export function LobbyCategoryBar({ category, onChange, className }: LobbyCategoryBarProps) {
@@ -82,7 +88,7 @@ function LobbyCollapsedCategoryRow({
   onExpand: () => void;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const primaryCategories = usePrimaryCategories();
+  const showContinuations = useFeature('chat.continuation_share').enabled;
 
   useEffect(() => {
     const bar = scrollRef.current;
@@ -122,6 +128,23 @@ function LobbyCollapsedCategoryRow({
         >
           全部
         </button>
+        {showContinuations ? (
+          <>
+            <button
+              type="button"
+              aria-pressed={category === LOBBY_CONTINUATION_CATEGORY.id}
+              data-active={category === LOBBY_CONTINUATION_CATEGORY.id}
+              onClick={() => onPick(LOBBY_CONTINUATION_CATEGORY.id)}
+              className={cn(
+                CHIP_BASE,
+                category === LOBBY_CONTINUATION_CATEGORY.id ? CHIP_ACTIVE : CHIP_IDLE
+              )}
+            >
+              <ContinuationLabel />
+            </button>
+            <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-foreground/15" />
+          </>
+        ) : null}
         {pinnedSecondary ? (
           <button
             type="button"
@@ -135,7 +158,7 @@ function LobbyCollapsedCategoryRow({
             <X className="size-3 opacity-80" aria-hidden />
           </button>
         ) : null}
-        {primaryCategories.map((item) => {
+        {LOBBY_PRIMARY_CATEGORIES.map((item) => {
           const active = category === item.id;
           return (
             <button
@@ -173,7 +196,7 @@ function LobbyExpandedCategoryPanel({
   onPick: (categoryId: string | null) => void;
   onClose: () => void;
 }) {
-  const primaryCategories = usePrimaryCategories();
+  const showContinuations = useFeature('chat.continuation_share').enabled;
   return (
     <div
       role="region"
@@ -198,16 +221,24 @@ function LobbyExpandedCategoryPanel({
           type="button"
           aria-pressed={category === null}
           onClick={() => onPick(null)}
-          className={cn(
-            'flex h-8 items-center justify-center rounded-full border text-[12.5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-            category === null
-              ? CHIP_ACTIVE
-              : 'border-border/60 bg-foreground/[0.045] text-foreground/85 hover:text-foreground dark:border-white/[0.07] dark:bg-white/[0.05]'
-          )}
+          className={cn(PANEL_CHIP_BASE, category === null ? CHIP_ACTIVE : PANEL_CHIP_IDLE)}
         >
           全部
         </button>
-        {primaryCategories.map((item) => {
+        {showContinuations ? (
+          <button
+            type="button"
+            aria-pressed={category === LOBBY_CONTINUATION_CATEGORY.id}
+            onClick={() => onPick(LOBBY_CONTINUATION_CATEGORY.id)}
+            className={cn(
+              PANEL_CHIP_BASE,
+              category === LOBBY_CONTINUATION_CATEGORY.id ? CHIP_ACTIVE : PANEL_CHIP_IDLE
+            )}
+          >
+            <ContinuationLabel />
+          </button>
+        ) : null}
+        {LOBBY_PRIMARY_CATEGORIES.map((item) => {
           const active = category === item.id;
           return (
             <button
@@ -215,12 +246,7 @@ function LobbyExpandedCategoryPanel({
               type="button"
               aria-pressed={active}
               onClick={() => onPick(item.id)}
-              className={cn(
-                'flex h-8 items-center justify-center rounded-full border text-[12.5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                active
-                  ? CHIP_ACTIVE
-                  : 'border-border/60 bg-foreground/[0.045] text-foreground/85 hover:text-foreground dark:border-white/[0.07] dark:bg-white/[0.05]'
-              )}
+              className={cn(PANEL_CHIP_BASE, active ? CHIP_ACTIVE : PANEL_CHIP_IDLE)}
             >
               {item.label}
             </button>
