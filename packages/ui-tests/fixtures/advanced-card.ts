@@ -95,7 +95,7 @@ export function createAdvancedCardFixture(api: string, ownerId: string) {
       return new AdvancedCardFailure(
         422,
         ADVANCED_IMPORT_UNRECOGNIZED,
-        '没认出这个文件，请选春水、风月或酒馆导出的角色卡'
+        '没认出这个文件，请选春水、日历、风月或酒馆导出的角色卡'
       );
     const assets = object(source.assets);
     const content = emptyAdvancedCardContent();

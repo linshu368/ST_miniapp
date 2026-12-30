@@ -3,11 +3,13 @@
 import {
   useEffect,
   useMemo,
+  useRef,
   type CSSProperties,
   type MouseEventHandler,
   type ReactNode,
 } from 'react';
 import { ChevronLeft } from 'lucide-react';
+import { useReadableInk } from '@/lib/advanced-chat/readable-ink';
 import { scopeAdvancedCss } from '@/lib/advanced-chat/scope-css';
 import { useAdvancedChatStore } from '@/stores/advanced-chat-store';
 
@@ -41,6 +43,8 @@ export function AdvancedStage({
 }) {
   const css = useMemo(() => scopeAdvancedCss(customCss, { scope: '#advanced-chat' }), [customCss]);
   const { style, background } = useStageStyle(height, backgroundUrl);
+  const page = useRef<HTMLDivElement>(null);
+  useReadableInk(page, css);
   return (
     <div
       className="relative overflow-hidden bg-background text-foreground"
@@ -51,9 +55,11 @@ export function AdvancedStage({
       <div className="absolute inset-0 isolate z-0">
         {css ? <style>{css}</style> : null}
         <div
+          ref={page}
           id="advanced-chat"
+          // 作者常给所有按钮加内边距，图标不许缩，不然顶栏和发送按钮只剩一个色块
           // 底色、字色在这一层再取一次：作者改了 body 里的 --background、--foreground，整页要跟着变
-          className="flex h-full flex-col bg-background bg-[image:var(--advanced-background)] bg-cover bg-center text-foreground"
+          className="flex h-full flex-col bg-background bg-[image:var(--advanced-background)] bg-cover bg-center text-foreground [&_.bd-chat-input-wrap_svg]:shrink-0 [&_.bd-topbar_svg]:shrink-0"
           style={background}
         >
           <div className="bd-immersive bd-immersive-active relative flex min-h-0 flex-1 flex-col">

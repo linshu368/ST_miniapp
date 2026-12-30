@@ -8,6 +8,7 @@ export * from './menu';
 export * from './freeZoneApi';
 export * from './adminHttp';
 export * from './statusBarApi';
+export * from './advancedCardsApi';
 export * from './continuationsApi';
 export * from './modelProvidersApi';
 export * from './characterEliminationApi';

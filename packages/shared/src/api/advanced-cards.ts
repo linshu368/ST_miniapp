@@ -25,7 +25,7 @@ export const ADVANCED_CARD_LIMITS = {
   tags: 100,
 } as const;
 
-/** other = 春水也能导入的另一家平台的格式，平台名待确认，见后端 convert/other.ts */
+/** other = 日历（RiliAI）的格式，见后端 convert/other.ts */
 export const ADVANCED_IMPORT_SOURCES = ['chunshui', 'fengyue', 'other', 'tavern', 'blank'] as const;
 export const AdvancedImportSourceSchema = z.enum(ADVANCED_IMPORT_SOURCES);
 export type AdvancedImportSource = z.infer<typeof AdvancedImportSourceSchema>;
@@ -311,7 +311,6 @@ export function advancedPublishMissingFields(content: AdvancedCardContent): stri
   return [
     ...(content.info.title.trim() ? [] : ['作品名称']),
     ...(content.info.summary.trim() ? [] : ['简介']),
-    ...(content.info.tags.length ? [] : ['标签']),
     ...(content.prompt.system_prompt.trim() ? [] : ['人设与规则']),
     ...(advancedImageAssetId(content.display.cover) ? [] : ['封面图']),
   ];

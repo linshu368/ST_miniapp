@@ -12,6 +12,7 @@ import {
   type SubmitCharacterReportData,
 } from '@miniapp/shared';
 import { canUseCharacter } from '../features/creator/access.js';
+import { isOfficialCreator } from '../features/creator/official.js';
 import { publicAuthorName } from '../features/creator/public-author.js';
 import { callCsService, CS_SERVICE_IMAGE_TIMEOUT_MS } from '../lib/cs-service.js';
 import { prisma } from '../lib/db.js';
@@ -125,14 +126,19 @@ async function lookupReportedCharacter(
   if (!card) return { kind: 'not_found' };
   const creation = creationRows[0];
   if (creation?.owner_user_id === reporterId) return { kind: 'self_report' };
-  const authorName = creation ? publicAuthorName(creation) : card.creator || '未知作者';
+  const official = isOfficialCreator(creation?.owner_user_id);
+  const authorName = official
+    ? '官方'
+    : creation
+      ? publicAuthorName(creation)
+      : card.creator || '未知作者';
   return {
     kind: 'ok',
     target: {
       id: card.id,
       name: card.name,
       authorName,
-      ownerUserId: creation?.owner_user_id ?? null,
+      ownerUserId: official ? null : (creation?.owner_user_id ?? null),
       createdAt: creation?.created_at ?? card.created_at ?? null,
       listedAt: card.listing?.last_listed_at ?? null,
     },

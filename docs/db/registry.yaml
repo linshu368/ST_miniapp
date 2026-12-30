@@ -269,10 +269,19 @@ tables:
     nature: S
     owner: rpc:app_core.mutate_advanced_card（backend/src/features/advanced-card）
     status: active
-    keep: [character_id, content_detail, import_source, raw_import, created_at, updated_at]
+    keep:
+      [
+        character_id,
+        content_detail,
+        import_source,
+        raw_import,
+        purchase_batch,
+        created_at,
+        updated_at,
+      ]
     keys:
       content_detail: [schema_version, info, prompt, display]
-    note: 高级创作（导入现成角色卡）的当前草稿，一张卡一行；修订号、归属、可见性在 character_creations（card_format='advanced'）。content_detail 结构见 shared AdvancedCardContentSchema；raw_import = 导入文件原文，只写一次、不返回前端（20261228_advanced_cards.sql）
+    note: 高级创作（导入现成角色卡）的当前草稿，一张卡一行；修订号、归属、可见性在 character_creations（card_format='advanced'）。content_detail 结构见 shared AdvancedCardContentSchema；raw_import = 导入文件原文，只写一次、不返回前端（20261228_advanced_cards.sql）；purchase_batch = 采购批次（买卡日期），按它看每批卡的效果，空 = 不是买来的（20261230_advanced_card_purchase_batch.sql）
   app_core.advanced_card_versions:
     nature: E
     owner: rpc:app_core.ensure_advanced_card_version（发布时、作者首条消息时）

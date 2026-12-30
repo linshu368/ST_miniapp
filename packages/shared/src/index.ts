@@ -103,6 +103,7 @@ export * from './api/chat-feedback';
 export * from './api/backend-errors';
 export * from './api/character-persona';
 export * from './api/continuations';
+export * from './api/admin-advanced-cards';
 export * from './api/admin-continuations';
 export * from './api/status-bar';
 export * from './api/chat-recovery';

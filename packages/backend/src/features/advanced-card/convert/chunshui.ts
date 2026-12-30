@@ -49,6 +49,8 @@ const KNOWN = new Set([
   'embeddedWorldBook',
   'embeddedWorldBookCategories',
   'textRules',
+  // 平台自己的作品分类，不影响玩
+  'experienceType',
   // 只有我们自己导出的文件才有
   'recommendedModel',
   'modelParams',
