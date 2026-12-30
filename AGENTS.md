@@ -28,7 +28,7 @@
 - 改了玩家能感知的规则（价格、入口、次数、玩法），收尾时提一句玩法助手手册要不要跟着改。手册在 `packages/backend/src/features/player-assistant/manual/`，改文档时同步 `manifest.json`。
 - 性能任务写清基线、目标和上线后怎么看；其他任务不用写。没有样本就说没有，不补零、不推测。
 
-**文档写什么**：只写有用、而且读代码看不出来的，比如用户拍板的取舍、否掉的方案、查了很久的根因、外部平台的怪行为。定下来的当时就按 `.trellis/spec/docs/process/index.md` 的模板记一条，和代码放同一个 PR；多数改动没有这种内容，就不用写。不写代码现状、会变的业务参数、日期流水和 PR 号。改代码让某句话不成立了，直接改掉或删掉，不留说明。
+**文档写什么**：只写有用、而且读代码看不出来的，比如用户拍板的取舍、否掉的方案、查了很久的根因、外部平台的怪行为。定下来的当时就按 `.trellis/spec/docs/process/index.md` 的模板记一条，和代码放同一个 PR；多数改动没有这种内容，就不用写。不写代码现状、会变的业务参数、日期流水和 PR 号。改代码让某句话不成立了，直接改掉或删掉，不留说明。加了内容就跑 `node scripts/docs-size-check.mjs`，有超过提醒线的告诉用户，由用户决定，不自己删减。
 
 ### 3. 代码约定
 
@@ -47,29 +47,19 @@
 ### 4. 数据库
 
 - test 和 production 不保证同构，先确认当前连的是哪个环境；测试库的结论不能直接当生产事实。
-- **落位**（细则在 `docs/db/CONTRACT.md`：§2 常见需求怎么落，§3.2 坐标怎么定，§7 改已有结构）：
-  1. 每张表一组坐标：业务域（schema）× 数据性质。性质按顺序判定：M 钱 → O 观测 → J 任务 → D 派生 → C 配置 → S 状态 → E 实体。坐标没定不写迁移，也不暂放 `public`。
-  2. 新字段只有在性质、写入模块、写入时机、生命周期都相同且有读者时才加进现有表，否则建旁表（同主键）或子表。不往 `chat_history`、`users` 这类热表加附属列。
-  3. 钱只进 `billing`：可计费动作在 `billing.usage_charges` 记一行，星尘变动在 `billing.wallet_ledger` 记一行，业务表只存 `*_charge_id` / `*_ledger_id`。
-  4. 上游模型调用统一记 `ops.llm_calls`（新场景加 `lane` 值）。测速、事件、告警只进 `ops`，且只在要 SQL 聚合时建表；只为排障的写日志。租约、重试、退避只进 `*_jobs` 表。
-  5. registry 里 `frozen` / `moving` 的表不加列。一次性 UI 标记写 `features.user_marks`，功能配置是一个 `<feature>_config` 托管 key。
-  6. jsonb 只用于 `*_snapshot`、`raw_*`、`*_detail`；要过滤、计费、分支判断的值必须是真列。新列不叫 `metadata`/`extra`/`data`，表名不带供应商名，函数不套 `*_before_*` 包装层。
-  7. 外部系统只读 `cs_feed` / `analytics` 视图；产品请求路径不读 `ops` / `analytics`。
-  8. 删列、删表、改名按"扩展 → 后端发布 → 收缩"三步走；碰钱的改动前后跑按日对账。
-  9. 建表、删表、搬表、加 jsonb 键，同一个 PR 更新 `registry.yaml`，再跑 `node scripts/db-registry.mjs digest` 更新精简版。`pnpm lint:db-contract` 只给警告，违反时 PR 里写理由。
+- **改表结构、jsonb 键、配置 key、函数或视图，先读 `docs/db/CONTRACT.md`**，§0 是最短版。新数据归哪个业务域、属于什么性质没定，就不写迁移。最容易放错的三处：钱只进 `billing`，观测只进 `ops`，不往 `chat_history`、`users` 这类热表加附属列。
+- 建表、删表、搬表、加 jsonb 键，同一个 PR 更新 `registry.yaml`，再跑 `node scripts/db-registry.mjs digest` 更新精简版。`pnpm lint:db-contract` 只给警告，违反时 PR 里写理由。
+- 碰钱的改动前后各跑一次按日对账。
 - `packages/shared/migrations/` 是唯一的迁移来源，一次执行一个文件，手动执行，先 test 后 production，写明怎么回滚。迁移文件在任何环境执行过就不再修改。
 - 新代码直连数据库，走 `packages/backend/src/lib/db.ts`；supabase-js 只用于 Storage，存量调用改到哪迁到哪。改了直连 SQL 跑 `pnpm lint:raw-sql`，并在真实 PostgreSQL 上执行一次，mock 单测证明不了 SQL 是对的。
 - Supabase MCP 只做只读的结构查询，不读业务行，敏感导出不进 Git。
 
 ### 5. 运营平台操作（mijing-admin CLI）
 
-- 生产运营平台（运营配置、角色卡与上架布局、公告、邀请、富文本规则）一律用仓库里的 CLI，不操作浏览器。说明见 `packages/admin-cli/README.md`，命令目录 `pnpm -s admin help --json`。
-- 固定用 `pnpm -s admin <命令> --json`（子目录里用 `pnpm -s -w admin`），按 `error.code` 与退出码处理结果。
-- 先 `whoami`；改之前用 `config describe` / `config get` 看现值，写入走 `draft set → diff → publish`，发布后再 `get` 复核。
+- 生产运营平台（运营配置、角色卡上架、公告、邀请、富文本规则）一律用仓库里的 CLI，不操作浏览器。动手前读 `.claude/skills/mijing-admin/SKILL.md`，完整说明在 `packages/admin-cli/README.md`。
 - 写命令不带 `--yes` 只返回差异。**生产写操作先把差异给用户看，得到明确同意后才带 `--yes`**；一次同意只对应这一次改动。
-- 登录免密：`pnpm -s admin login --email <白名单邮箱> --name <操作人> --json`。遇到 `auth_required` 可直接重新登录；`setup_required` 需用户提供后端地址与 anon key。
 - 遇到 `draft_exists`（别人有未发布草稿）、`conflict`（线上已变化）先告诉用户，不自行加 `--replace-draft` 或重试。
-- 给运营平台加功能时同步 CLI：managed config 只在 `packages/admin-client` 用 `defineManagedConfig` 登记一处；新页面或新的管理接口，调用代码放 `admin-client`，在 `packages/admin-cli/src/commands/` 补命令（写操作走 `ctx.confirm`）并在 `coverage.ts` 登记。漏登记会让 admin-cli 的检查失败。
+- 给运营平台加功能时同步 CLI，做法见 README 的「维护」一节。
 
 ### 6. 验证
 

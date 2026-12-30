@@ -1,17 +1,18 @@
 # ST_miniapp 架构说明
 
-> 写整体结构、边界和为什么这样分。具体字段、接口、参数和默认值看代码与运营配置，这里不记。
+> 写整体结构、边界和为什么这样分。目录、接口、字段和默认值看代码与运营配置，这里不记。
+> 代码注释和已执行的迁移按编号引用这里的铁律和章节，删节后编号不重排，所以会有跳号。
 > 业务设计在 [`docs/architecture/`](architecture/)（索引见 §4.6），数据库落位以 [`docs/db/CONTRACT.md`](db/CONTRACT.md) 与 [`registry.yaml`](db/registry.yaml) 为准。
 
 ---
 
 ## 1. 架构铁律
 
-1. **对外数据形状先定义在 `packages/shared/`**，再写 handler。
+1. **对外数据形状先定义在 `packages/shared/`。**
 2. **新代码直连数据库，supabase-js 只管 Storage。** 走 `backend/src/lib/db.ts`：有 Prisma model 的用 `prisma`，其余用 `queryRestShapedRows` 或 `callDbFunction`。原因：`*.supabase.co` 的 REST 经过 Cloudflare，Railway 到 Cloudflare 的链路变差时每次往返都会明显变慢；Prisma 连的 Supavisor 不经过它。存量 `getDomainDb(域)` 改到哪迁到哪，不做专项大迁移。
 3. **应用包互不 import**：`frontend` / `backend` / `admin` 之间一律 HTTP。
-4. **数据库行类型不进前端**：前端、运营台只消费 `shared/api/*` 契约。
-5. **前端不在组件里 fetch**：服务端数据走 `frontend/src/lib/api/` 的 React Query hooks。
+4. **数据库行类型不进前端。**
+5. **前端不在组件里 fetch。**
 6. **生成与计费只有一个出口**：`backend/src/features/generation/`。刻意例外是不碰聊天历史和聊天计费的辅助调用：语音写稿、图片广场的翻译与打标、对话页画图的判断与写画面词，理由写在各自文件头。
    同类的单一路径由 legacy guard 拦（§7.5）：`chat_history` 只由 `ConversationHistoryRepository` 读写，支付到账只由 `PaymentSettlement` 入账。
    **星尘发放只发生在数据库函数里**，加值和记账收口在 `billing.grant_bonus_credits`；应用层只调函数，不手动加减余额。
@@ -55,15 +56,7 @@
 
 ## 3. 包清单
 
-- `shared`：对外契约、富回复协议、文本后处理纯工具，以及全部 SQL 迁移
-- `frontend`：Mini App（Next.js App Router）与 Web（Vite）共用页面
-- `android`：应用壳与自托管 OTA，见 [`packages/android/README.md`](../packages/android/README.md)
-- `backend`：API、对话与生成、计费、支付、Bot webhook、运营台接口
-- `admin`：运营后台网页
-- `admin-client`：运营后台网页与 CLI 共用的配置注册表、校验和接口调用
-- `admin-cli`：生产运营平台命令行，见 [说明](../packages/admin-cli/README.md)
-- `reply-renderer`：Frontend / Admin 共用的安全回复渲染，不读 API 和数据库
-- `ui-tests`：本地页面验收，见 [说明](../packages/ui-tests/README.md)
+各包做什么看包名和各自的 README。不明显的两点：`frontend` 一套页面有 Next.js 和 Vite 两种装配，`admin-client` 由运营后台网页和 CLI 共用。
 
 ```
 shared ◄── 所有包
@@ -76,17 +69,9 @@ admin, admin-cli ──► admin-client ──► shared
 
 ## 4. 对话链路（核心）
 
-### 4.1 分层
-
-- **路由与鉴权** `routes/conversation*.ts`：鉴权中间件取身份，归属校验在仓储层
-- **编排** `features/conversations/`：一轮生成、历史、SSE、错误；记忆与字数水位在 `features/story-memory/`
-- **Prompt 组装** `features/engine/`：纯函数，唯一有 IO 的是读平台规则
-- **生成与计费** `features/generation/`
-- **持久化**：`experience` 域的仓储；开轮等原子操作在数据库函数里
-
 ### 4.2 接口
 
-契约在 `shared/src/api/conversations.ts`，路由在 `routes/conversation*.ts`。SSE 依次是 `start` → `delta` → `done`；`reset` 表示出字后要擦掉重写，旧前端会忽略它，等 `done` 之后按落库内容恢复；流开始后的错误走 `error` 事件。
+SSE 依次是 `start` → `delta` → `done`；`reset` 表示出字后要擦掉重写，旧前端会忽略它，等 `done` 之后按落库内容恢复；流开始后的错误走 `error` 事件。
 
 ### 4.3 一轮生成的顺序
 
@@ -110,8 +95,6 @@ admin, admin-cli ──► admin-client ──► shared
 
 ### 4.5 生成与计费出口
 
-`features/generation/` 按职责分子目录：`billing/` 预检、扣费、回捞，`providers/` 上游传输与元数据，`costs/` 调用台账与成本，`alerts/` 供应商告警，`tasks/` 辅助调用。
-
 - 定档扣费，幂等键是 `charge_id`；报价快照和结算结果在 `billing.usage_charges`，轮次表只存编号。
 - 只为自然写完、有正文的回复收费；空回复、截断、系统中断、上游错误、首字超时都免扣；用户主动停止按原报价结算。
 - 每次上游调用都记 `ops.llm_calls`，只观测，不参与扣费。
@@ -126,7 +109,7 @@ admin, admin-cli ──► admin-client ──► shared
 - 语音、对话页画图、影像广场：[media.md](architecture/media.md)
 - 创作、心愿悬赏、大厅推荐、增长：[creator-lobby-growth.md](architecture/creator-lobby-growth.md)
 - 支付：[payment.md](architecture/payment.md)
-- Web 版登录、游客与部署：[web-h5-release.md](web-h5-release.md)
+- Web 版登录、游客与部署：[web.md](architecture/web.md)
 - 日志、告警与看板：[后端日志运行说明](backend-observability-runtime.md)、[Grafana](grafana/README.md)
 
 ---
@@ -154,37 +137,24 @@ admin, admin-cli ──► admin-client ──► shared
 - VIP、折扣、续费等已受理的快照不随后来的配置改写。
 - `ops.*` 只观测，任何业务判断都不读它。
 
-### 5.4 访问方式
-
-Prisma 只映射一部分表，其余用 `lib/db.ts` 的直连工具，表名写全限定名。Storage 只用 supabase-js。
-
 ---
 
-## 6. 路由与后台任务
+## 6. 鉴权
 
-`src/app.ts` 注册全部路由（完整路径字面量，不用 prefix），并启动进程内任务。
-
-鉴权有四种：Mini App 校验 `X-Init-Data`；Web 读产品会话 Cookie；运营台用 Supabase 会话；客服、Bot、Telegram webhook 各用共享密钥。只认 Telegram 身份的接口用 `requireTelegramIdentity`。开发旁路 `MOCK_AUTH` / `DEV_AUTH_BYPASS` 不能在生产打开。
-
-支付对账、过期、探测和 VIP 提醒是独立的 Railway 服务（§8），不在主进程里。
+Mini App 校验 `X-Init-Data`，Web 读产品会话 Cookie，运营台用 Supabase 会话，客服、Bot、Telegram webhook 各用共享密钥。只认 Telegram 身份的接口用 `requireTelegramIdentity`。开发旁路 `MOCK_AUTH` / `DEV_AUTH_BYPASS` 不能在生产打开。
 
 ---
 
 ## 7. 工程约定
 
-### 7.1 前端
-
-React Query 管服务端数据，Zustand 管跨组件状态，`lib/api/client.ts` 是唯一 REST 客户端。流式阶段用安全 Markdown，终态交给 `reply-renderer`。UI 用 Tailwind 与 shadcn/ui。坑见 [前端 index](../.trellis/spec/frontend/app/index.md)。
-
 ### 7.2 后端目录
 
-`routes/` 路由，`features/` 业务，`infrastructure/` 仓储与支付网关，`platform/` 配置、模型目录与观测，`lib/` 跨业务的技术设施，`scripts/` 独立进程。**带业务决策的代码一律进 `features/`**，尤其是花钱、扣费、落业务表的。
+**带业务决策的代码一律进 `features/`**，尤其是花钱、扣费、落业务表的。`lib/` 只放跨业务的技术设施，`scripts/` 是独立进程。
 
 ### 7.3 测试
 
-- 单元测试 Vitest，无凭证；`*.integration.test.ts` 单独跑，缺凭证时跳过，跳过不算通过。
+- `*.integration.test.ts` 缺凭证时会跳过，跳过不算通过。
 - `scripts/test-*.sh` 在一次性 PostgreSQL 里用生产表结构与函数原文跑迁移前后对照。
-- 页面验收用 `packages/ui-tests`。真实上游的流式时序、SSE 缓冲和系统键盘仍要真机验。
 
 ### 7.4 迁移
 

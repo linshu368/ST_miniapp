@@ -6,7 +6,7 @@
 
 - 远端只走 `db-migrate.yml`。结果未知时先核对账本和实际结构，不要直接 `force_rerun`。
 - test 的数据量小，锁、耗时和执行计划的结论不能推到生产。
-- `CONCURRENTLY` 不能放在事务里。大表加非空列、加约束要先处理旧数据，避免长时间锁表。
+- 生产不跑没有边界的 `EXPLAIN ANALYZE`。
 - 并发问题要用多个连接在真实 PostgreSQL 上验，PGlite 只有一个连接，证明不了。
 - 隔离测试脚本在对应迁移执行满 7 天后可以删，用 `pnpm migrations:stale-tests` 查。
 
@@ -23,6 +23,4 @@
 ## 边界
 
 - `public` 里是旧 bot 体系的残留，不往里加东西，也不引用。
-- 删表删列前要三样证据：代码无引用、数据库内部无引用、生产没有读写。
 - Storage 文件用 Storage API 搬，不直接写 `storage.objects`；目录里有记录不代表文件存在。离线搬运见 `ops/image-plaza-seed-migration.md`。
-- 登录邮件的 SMTP 和模板是 Supabase 项目配置，不是迁移，工具在 `ops/auth-email`。

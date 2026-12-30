@@ -58,17 +58,24 @@ jobs:
       # 只改 .trellis/、docs/、根目录 *.md 的 PR 不跑下面四组检查。范围故意收窄：
       # packages/ 下的 .md（如 AI玩法助手手册）会被运行时读取，仍算代码。
       # 有一个文件不在范围内，或 git 算不出差异，都跑全套。
+      # registry.yaml 例外：它要和精简版比对，那一步在下面的 static 里。
       - name: Detect code changes
         id: diff
         run: |
           changed="$(git diff --name-only "$PLAN_BASE" HEAD)"
           printf '%s\n' "$changed"
-          if printf '%s\n' "$changed" | grep -qvE '^(\.trellis/|docs/|[^/]+\.md$)'; then
+          if printf '%s\n' "$changed" | grep -qvE '^(\.trellis/|docs/|[^/]+\.md$)' ||
+            printf '%s\n' "$changed" | grep -qxF 'docs/db/registry.yaml'; then
             echo "code=true" >> "$GITHUB_OUTPUT"
           else
             echo "Docs-only change: skipping typecheck, lint, tests and builds"
             echo "code=false" >> "$GITHUB_OUTPUT"
           fi
+
+      # 放在这里是因为文档多半在纯文档 PR 里变长，下面四组检查那时都不跑。只提醒，不拦合并。
+      - name: Remind when must-read docs grow (notice only)
+        continue-on-error: true
+        run: node scripts/docs-size-check.mjs
 
   static:
     name: Typecheck & lint
@@ -125,7 +132,7 @@ jobs:
       - name: Check database contract (warnings only)
         run: node scripts/db-contract-lint.mjs --base "$PLAN_BASE"
       - name: Test database contract lint
-        run: node --test scripts/db-contract-lint.test.mjs
+        run: node --test scripts/db-contract-lint.test.mjs scripts/docs-size-check.test.mjs
 
       # 高级创作：和春水实测结果的比对，只提醒、不阻断。不再需要时整份删，见
       # packages/shared/src/advanced-card/parity/README.md。
