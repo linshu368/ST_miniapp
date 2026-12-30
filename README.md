@@ -76,7 +76,7 @@ pnpm test:ui --grep @chat                 # 按分组跑（@profile / @creator /
 ## 5. 数据库
 
 - `packages/shared/migrations/` 是唯一 schema 变更源，远端执行只走 GitHub Actions `Database Migration`（先 TEST 后生产），见 [迁移说明](packages/shared/migrations/README.md)。
-- 新表、新列、jsonb 键、配置 key 落在哪，先读 [`docs/db/CONTRACT.md`](docs/db/CONTRACT.md) 与 [`docs/db/registry.yaml`](docs/db/registry.yaml)。
+- 新表、新列、jsonb 键、配置 key 落在哪，先读 [`docs/db/CONTRACT.md`](docs/db/CONTRACT.md)，再从 [精简版](docs/db/registry-digest.md) 找相关的表；完整登记在 [`registry.yaml`](docs/db/registry.yaml)。
 - test 与 production 不保证同构，结构结论要标明环境。本地 Supabase（`pnpm supabase:start` / `supabase:link:test`）不会自动重放 shared migrations。
 
 ## 6. 部署
