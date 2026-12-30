@@ -5,9 +5,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   getLobbyCategory,
+  LOBBY_CONTINUATION_CATEGORY,
   LOBBY_PRIMARY_CATEGORIES,
   LOBBY_SECONDARY_CATEGORIES,
 } from '@/lib/lobby-categories';
+import { useFeature } from '@/lib/policy/use-feature';
 import { useTelegramBackButton } from '@/lib/telegram';
 import { cn } from '@/lib/utils';
 
@@ -22,6 +24,14 @@ const CHIP_BASE =
 const CHIP_ACTIVE = 'border-primary/40 bg-primary/15 font-semibold text-primary';
 const CHIP_IDLE =
   'border-transparent bg-foreground/[0.045] text-muted-foreground hover:text-foreground active:bg-foreground/[0.08] dark:bg-white/[0.04]';
+
+/** 常驻的那一行；续章功能关掉时不出「续章」。 */
+function usePrimaryCategories() {
+  const continuations = useFeature('chat.continuation_share').enabled;
+  return continuations
+    ? [LOBBY_CONTINUATION_CATEGORY, ...LOBBY_PRIMARY_CATEGORIES]
+    : LOBBY_PRIMARY_CATEGORIES;
+}
 
 export function LobbyCategoryBar({ category, onChange, className }: LobbyCategoryBarProps) {
   const [expanded, setExpanded] = useState(false);
@@ -72,6 +82,7 @@ function LobbyCollapsedCategoryRow({
   onExpand: () => void;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const primaryCategories = usePrimaryCategories();
 
   useEffect(() => {
     const bar = scrollRef.current;
@@ -124,7 +135,7 @@ function LobbyCollapsedCategoryRow({
             <X className="size-3 opacity-80" aria-hidden />
           </button>
         ) : null}
-        {LOBBY_PRIMARY_CATEGORIES.map((item) => {
+        {primaryCategories.map((item) => {
           const active = category === item.id;
           return (
             <button
@@ -162,6 +173,7 @@ function LobbyExpandedCategoryPanel({
   onPick: (categoryId: string | null) => void;
   onClose: () => void;
 }) {
+  const primaryCategories = usePrimaryCategories();
   return (
     <div
       role="region"
@@ -195,7 +207,7 @@ function LobbyExpandedCategoryPanel({
         >
           全部
         </button>
-        {LOBBY_PRIMARY_CATEGORIES.map((item) => {
+        {primaryCategories.map((item) => {
           const active = category === item.id;
           return (
             <button

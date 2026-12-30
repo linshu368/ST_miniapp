@@ -424,11 +424,11 @@ export function createContinuationFixture() {
       }
       if (path === '/api/continuations' && method === 'GET') {
         const q = url.searchParams.get('q') ?? '';
-        return {
-          continuations: all(context).filter((item) =>
-            `${item.name}${item.continuation.base_character_name}${item.author_name}`.includes(q)
-          ),
-        };
+        const items = all(context).filter((item) =>
+          `${item.name}${item.continuation.base_character_name}${item.author_name}`.includes(q)
+        );
+        if (url.searchParams.get('sort') === 'new') items.reverse();
+        return { continuations: items };
       }
       const list = /^\/api\/characters\/([^/]+)\/continuations$/.exec(path);
       if (list && method === 'GET') {
