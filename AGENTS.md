@@ -14,7 +14,7 @@
 
 - 整体结构与边界：`docs/ARCHITECTURE.md`；某块业务当时为什么这样设计：`docs/architecture/<业务>.md`
 - 各包踩过的坑：`.trellis/spec/` 下的 `frontend/app`、`backend/app`、`admin/app`、`shared/contracts`、`database/supabase`；跨端、跨层的改动看 `guides`
-- 新表、新列、jsonb 键、配置 key、数据库函数、给外部读的视图：动手前读 `docs/db/CONTRACT.md` 和 `docs/db/registry.yaml`
+- 新表、新列、jsonb 键、配置 key、数据库函数、给外部读的视图：动手前读 `docs/db/CONTRACT.md`；再从精简版 `docs/db/registry-digest.md` 找到相关的表，用 `node scripts/db-registry.mjs show <表名或 schema> …` 看完整登记。数据库出错代价大，拿不准就多看几张，碰钱的把 `billing` 整个看一遍；`registry.yaml` 不用整份读
 - A/B 实验：`docs/experiments/README.md`；动实验前先跑 `pnpm exp:check`，有待收口的先告诉用户
 - 客服平台在独立仓库 `linshu368/ST_cs_platform`，这里只有 Bot 转发和 `/api/support/*` 代理
 
@@ -56,7 +56,7 @@
   6. jsonb 只用于 `*_snapshot`、`raw_*`、`*_detail`；要过滤、计费、分支判断的值必须是真列。新列不叫 `metadata`/`extra`/`data`，表名不带供应商名，函数不套 `*_before_*` 包装层。
   7. 外部系统只读 `cs_feed` / `analytics` 视图；产品请求路径不读 `ops` / `analytics`。
   8. 删列、删表、改名按"扩展 → 后端发布 → 收缩"三步走；碰钱的改动前后跑按日对账。
-  9. 建表、删表、搬表、加 jsonb 键，同一个 PR 更新 `registry.yaml`。`pnpm lint:db-contract` 只给警告，违反时 PR 里写理由。
+  9. 建表、删表、搬表、加 jsonb 键，同一个 PR 更新 `registry.yaml`，再跑 `node scripts/db-registry.mjs digest` 更新精简版。`pnpm lint:db-contract` 只给警告，违反时 PR 里写理由。
 - `packages/shared/migrations/` 是唯一的迁移来源，一次执行一个文件，手动执行，先 test 后 production，写明怎么回滚。迁移文件在任何环境执行过就不再修改。
 - 新代码直连数据库，走 `packages/backend/src/lib/db.ts`；supabase-js 只用于 Storage，存量调用改到哪迁到哪。改了直连 SQL 跑 `pnpm lint:raw-sql`，并在真实 PostgreSQL 上执行一次，mock 单测证明不了 SQL 是对的。
 - Supabase MCP 只做只读的结构查询，不读业务行，敏感导出不进 Git。

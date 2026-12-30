@@ -17,6 +17,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
+import { isDigestStale } from './db-registry.mjs';
 
 const repoRoot = join(fileURLToPath(import.meta.url), '..', '..');
 const migrationsDir = join(repoRoot, 'packages', 'shared', 'migrations');
@@ -311,7 +312,7 @@ function report(file, warning) {
   else console.log(`⚠ ${path}:${warning.line} ${message}`);
 }
 
-function main() {
+async function main() {
   const registry = loadRegistry();
   const files = selectFiles(process.argv.slice(2)).filter((file) => existsSync(file));
   let count = 0;
@@ -321,12 +322,19 @@ function main() {
       count += 1;
     }
   }
+  if (await isDigestStale()) {
+    const message = '精简版和 registry.yaml 不一致，跑 node scripts/db-registry.mjs digest 更新';
+    if (process.env.GITHUB_ACTIONS)
+      console.log(`::warning file=docs/db/registry-digest.md,title=数据库契约::${message}`);
+    else console.log(`⚠ docs/db/registry-digest.md ${message}`);
+    count += 1;
+  }
   console.log(`数据库契约检查：${files.length} 个 migration，${count} 条警告（只提示，不阻断）。`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
-    main();
+    await main();
   } catch (error) {
     // 契约检查只提示：registry 损坏、base 不可用等自身故障也不能阻断合并。
     console.log(`::warning title=数据库契约::契约检查未能运行：${error.message}`);
