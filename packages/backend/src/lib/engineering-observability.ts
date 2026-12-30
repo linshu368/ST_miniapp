@@ -284,6 +284,8 @@ export function observeGenerationTerminal(input: {
 export type ChatTurnOutcome = 'success' | 'error' | 'timeout' | 'interrupted' | 'refused';
 /** 首发自己的结果另有 declined：Surplus 按折扣底线 / 无可用卖家拒单（404/503），和上游报错分开 */
 export type ChatPrimaryOutcome = ChatTurnOutcome | 'declined';
+/** 首发拒答的原因（口径见 refusal-kind.ts）；首发没拒答为 none */
+export type ChatRefusalReason = 'none' | 'minor' | 'other' | 'content_filter';
 /** 每轮聊天一条：用户最终结果 + 首发自己的结果，按首发平台 + 模型分组（口径见 turn-outcome.ts）。 */
 export function observeChatTurn(input: {
   provider: string;
@@ -292,6 +294,7 @@ export function observeChatTurn(input: {
   outcome: ChatTurnOutcome;
   primaryOutcome: ChatPrimaryOutcome;
   rescue: 'none' | 'fallback' | 'rewrite';
+  reason: ChatRefusalReason;
   /** 首发用的是平台的哪把 key（多 key 分桶对照用）；没配槽位为 default */
   keySlot: LlmKeySlot;
 }) {
@@ -303,6 +306,7 @@ export function observeChatTurn(input: {
     outcome: input.outcome,
     primary_outcome: input.primaryOutcome,
     rescue: input.rescue,
+    reason: input.reason,
   });
 }
 
