@@ -108,12 +108,14 @@ function AgeGateCard({ onConfirm, onMinor }: { onConfirm: () => void; onMinor: (
           className={cn(
             'dark fixed left-1/2 top-1/2 z-[10051] w-[calc(100%-40px)] max-w-[360px] -translate-x-1/2 -translate-y-1/2 rounded-[26px] px-5 pb-3.5 pt-7 text-center',
             'border border-[#d9b48a]/30 bg-[linear-gradient(180deg,#2c252b,#211c20)] shadow-[0_24px_60px_rgba(0,0,0,0.55)]',
+            // 电脑上跟着宽屏配色走，手机保持暖金
+            'pc:border-[#f3a295]/25',
             'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95'
           )}
         >
           <span
             aria-hidden
-            className="mx-auto grid size-[62px] place-items-center rounded-full border border-[#d9b48a]/60 bg-[radial-gradient(circle_at_50%_30%,#4a3a28,#1f1a1e)] text-[19px] font-bold text-[#f0dcb8] shadow-[0_0_0_6px_rgba(217,180,138,0.07)]"
+            className="mx-auto grid size-[62px] place-items-center rounded-full border border-[#d9b48a]/60 bg-[radial-gradient(circle_at_50%_30%,#4a3a28,#1f1a1e)] text-[19px] font-bold text-[#f0dcb8] shadow-[0_0_0_6px_rgba(217,180,138,0.07)] pc:border-[#f3a295]/50 pc:bg-[radial-gradient(circle_at_50%_30%,#4d2a2c,#1f1a1e)] pc:text-[#f7cfc7] pc:shadow-[0_0_0_6px_rgba(243,162,149,0.07)]"
           >
             18+
           </span>
@@ -126,7 +128,7 @@ function AgeGateCard({ onConfirm, onMinor }: { onConfirm: () => void; onMinor: (
                 key={text}
                 className="flex items-start gap-2.5 text-sm leading-[1.55] text-[#ece3e7]"
               >
-                <span className="mt-0.5 grid size-[18px] shrink-0 place-items-center rounded-full bg-[#d9b48a]/15 text-[#d9b48a]">
+                <span className="mt-0.5 grid size-[18px] shrink-0 place-items-center rounded-full bg-[#d9b48a]/15 text-[#d9b48a] pc:bg-[#f3a295]/15 pc:text-[#f3a295]">
                   <Check className="size-3" strokeWidth={3} aria-hidden />
                 </span>
                 {text}
@@ -139,18 +141,19 @@ function AgeGateCard({ onConfirm, onMinor }: { onConfirm: () => void; onMinor: (
             className={cn(
               'h-[50px] w-full rounded-full text-[15.5px] font-bold tracking-[0.08em] text-[#2b2119] transition-transform active:scale-[0.98]',
               'bg-[linear-gradient(180deg,#f0dfbf,#d4b78b)] shadow-[0_10px_28px_rgba(217,165,105,0.25)]',
-              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f0dfbf] focus-visible:ring-offset-2 focus-visible:ring-offset-[#211c20]'
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f0dfbf] focus-visible:ring-offset-2 focus-visible:ring-offset-[#211c20]',
+              'pc:bg-[#b1433e] pc:bg-none pc:text-[#fcf9f7] pc:shadow-none pc:hover:bg-[#bd4d48] pc:focus-visible:ring-[#f3a295]'
             )}
           >
             我已满 18 岁，进入
           </button>
           <p className="mt-3 text-[11.5px] leading-[1.7] text-[#a5959e]">
             进入即表示同意
-            <Link href="/legal/terms" className="text-[#e6cfa6]">
+            <Link href="/legal/terms" className="text-[#e6cfa6] pc:text-[#f3a295]">
               《用户协议》
             </Link>
             和
-            <Link href="/legal/privacy" className="text-[#e6cfa6]">
+            <Link href="/legal/privacy" className="text-[#e6cfa6] pc:text-[#f3a295]">
               《隐私政策》
             </Link>
           </p>
