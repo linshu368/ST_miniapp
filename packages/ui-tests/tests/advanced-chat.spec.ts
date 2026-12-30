@@ -313,3 +313,58 @@ test('@advanced @advanced-chat @layout 没往上翻就一直跟到最新；往�
   await replied(page);
   await expect.poll(toBottom).toBeLessThanOrEqual(2);
 });
+
+test('@advanced @advanced-chat @layout 正文包在容器里也边写边出来；草稿不露，点开的面板不会自己合上', async ({
+  page,
+  preview,
+}) => {
+  await openCard(page, {});
+  const filler = Array.from(
+    { length: 60 },
+    (_, i) => `<p>灯塔第${i}夜，雾从海面漫上来，码头没有人说话。</p>`
+  );
+  const reply = [
+    '<!--<think>草稿甲',
+    '<div>草稿乙</div></think>--><div class="story">',
+    '<p>第一段写好了。</p>',
+    '<details><summary>随身物品</summary>一盏灯</details>',
+    ...filler,
+    '</div>',
+  ].join('\n\n');
+  await say(page, `照着回复：${reply}`);
+  const story = lastReply(page).locator('.story');
+  await expect(story.getByText('第一段写好了。')).toBeVisible();
+  await story.getByText('随身物品').click();
+  await expect(page.getByPlaceholder('对方正在回复')).toBeVisible();
+  await expect(lastReply(page)).not.toContainText('草稿');
+  await expect(story.getByText('一盏灯')).toBeVisible();
+  await replied(page);
+  await expect(story.getByText('一盏灯')).toBeVisible();
+  await expect(story).toContainText('灯塔第59夜');
+  await expect(lastReply(page)).not.toContainText('草稿');
+  // 面板里的裸文字不贴着左边框；模型每段写成 <p> 时段与段之间留得出空
+  const inset = await story.locator('details').evaluate((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node.lastChild!);
+    return range.getBoundingClientRect().left - node.getBoundingClientRect().left;
+  });
+  expect(inset).toBeGreaterThanOrEqual(12);
+  await story.getByText('第一段写好了。').scrollIntoViewIfNeeded();
+  await expectMobileLayout(page);
+  await preview.screenshot('高级对话-边写边显示');
+
+  await say(page, '照着回复：<p>前一段。</p>\n<p>后一段。</p>');
+  await replied(page);
+  const boxes = await Promise.all(
+    ['前一段。', '后一段。'].map((text) => lastReply(page).getByText(text).boundingBox())
+  );
+  expect(boxes[1]!.y - boxes[0]!.y - boxes[0]!.height).toBeGreaterThanOrEqual(10);
+});
+
+test('@advanced @advanced-chat 这一轮没写出来时说清楚，可以重新生成', async ({ page, preview }) => {
+  await preview.scenario('chat-error');
+  await openCard(page, {});
+  await say(page, '你好');
+  await expect(lastReply(page)).toContainText('这一轮没写出来，可以重新生成。本次未扣星尘。');
+  await expect(page.getByRole('button', { name: '重新生成' })).toBeEnabled();
+});

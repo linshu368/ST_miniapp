@@ -197,3 +197,27 @@ test('@chats @layout 从分组里点开一段再返回：分组、展开都还�
   await expectMobileLayout(page);
   await preview.screenshot('返回停在刚才那一行');
 });
+
+test('@chats @layout 大世界卡的长名字在列表里整句交给省略号，纯文本卡照旧', async ({
+  page,
+  preview,
+}) => {
+  const long = '【雾港本纪】【灯塔模拟器】从第一盏灯开始的漫长故事';
+  await page.route(/\/api\/v1\/conversations\/groups\?/, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as {
+      data: { groups: { session: object; session_count: number }[] };
+    };
+    const [world, plain] = body.data.groups;
+    Object.assign(world!, { session_count: 1 });
+    Object.assign(world!.session, { title: long, card_format: 'advanced' });
+    Object.assign(plain!, { session_count: 1 });
+    Object.assign(plain!.session, { title: long });
+    await route.fulfill({ response, json: body });
+  });
+  await openFolderScenario(page, preview);
+  await expect(page.getByText(long, { exact: true })).toHaveCount(1);
+  await expect(page.getByText('【雾港本纪】【', { exact: true })).toHaveCount(1);
+  await expectMobileLayout(page);
+  await preview.screenshot('对话列表-大世界卡长名字');
+});

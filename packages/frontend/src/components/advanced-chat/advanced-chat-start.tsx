@@ -29,19 +29,23 @@ export function AdvancedGuide({
   onStart: (text: string) => void;
 }) {
   return (
-    <div className={cn('absolute inset-0 z-10', hidden && 'hidden')} data-testid="advanced-guide">
+    <div
+      className={cn('absolute inset-0 z-10 flex flex-col', hidden && 'hidden')}
+      data-testid="advanced-guide"
+    >
       <AdvancedFrame
         fit={false}
         html={html}
         title="引导页"
         frameKey={`guide-${sessionId}`}
         onCopy={onCopy}
-        className="h-full"
+        className="min-h-0 flex-1"
       />
       {copied ? (
+        // 排在引导页下面，不盖住它：作者自己的「已复制」提示也多半贴着底
         <div
           role="status"
-          className="absolute inset-x-2.5 bottom-2.5 flex items-center gap-2 rounded-2xl border border-primary/30 bg-card py-2 pl-3.5 pr-1.5 text-[13px] shadow-[0_10px_30px_rgb(0_0_0/0.35)]"
+          className="mx-2.5 my-2 flex shrink-0 items-center gap-2 rounded-2xl border border-primary/30 bg-card py-2 pl-3.5 pr-1.5 text-[13px] text-card-foreground"
         >
           <span className="min-w-0 flex-1">已复制开始信息</span>
           <Button
@@ -85,7 +89,8 @@ export function CollapseGuideButton({ onCollapse }: { onCollapse: () => void }) 
       <button
         type="button"
         onClick={() => setAsking(true)}
-        className="min-h-11 whitespace-nowrap px-1.5 text-[13px] text-primary"
+        // 顶栏底色可能是作者定的，字色跟着顶栏走才看得清
+        className="min-h-11 whitespace-nowrap px-1.5 text-[13px] opacity-80"
       >
         收起
       </button>
