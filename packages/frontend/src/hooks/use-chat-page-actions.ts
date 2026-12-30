@@ -37,7 +37,7 @@ export function useChatBack(
       if (activeSessionId) useBackgroundReplyStore.getState().noteLeaving(activeSessionId);
       router.push(session.backHref, { scroll: false });
     };
-    if (tryInterceptChatBack(proceedBack)) return;
+    if (tryInterceptChatBack(proceedBack)) return; // [EXP: stage3-2026-12-29-exit-card-relay]
     proceedBack();
   }, [activeSessionId, characterPanel, setCharacterPanel, leaveView, router, session.backHref]);
   useTelegramBackButton(goBack);

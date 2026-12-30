@@ -35,6 +35,7 @@ function markLocalRelayDone(): void {
   }
 }
 
+// [EXP: stage3-2026-12-29-exit-card-relay]
 export function useExitCardRelay(input: {
   characterId: string;
   messages: readonly ChatMessage[];

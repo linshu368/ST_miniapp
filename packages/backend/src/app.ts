@@ -31,6 +31,7 @@ import {
   startLobbyRankingRefreshJob,
   stopLobbyRankingRefreshJob,
 } from './lib/lobby-ranking-refresh-job.js';
+// [EXP: 2026-12-10-bot-silence-recall]
 import {
   startBotSilenceRecallJob,
   stopBotSilenceRecallJob,
@@ -83,6 +84,7 @@ import prosePresetRoutes from './routes/prose-presets.js';
 import statusBarRoutes from './routes/status-bar.js';
 import creatorStatusBarRoutes from './routes/creator-status-bar.js';
 import growthRoutes from './routes/growth.js';
+// [EXP: stage3-2026-12-29-exit-card-relay]
 import exitCardRelayRoutes from './routes/exit-card-relay.js';
 import growthPromptRoutes from './routes/growth-prompts.js';
 import bioLinkRoutes from './routes/bio-link.js';
@@ -212,7 +214,7 @@ const BACKGROUND_JOBS: readonly BackgroundJobDescriptor[] = [
     stop: stopGenerationBackgroundJobs,
   },
   {
-    name: 'bot-silence-recall',
+    name: 'bot-silence-recall', // [EXP: 2026-12-10-bot-silence-recall]
     start: startBotSilenceRecallJob,
     stop: stopBotSilenceRecallJob,
   },
@@ -292,7 +294,7 @@ const APPLICATION_ROUTES: readonly ((app: FastifyInstance) => Promise<void>)[] =
   chatImageRoutes,
   botRoutes,
   growthRoutes,
-  exitCardRelayRoutes,
+  exitCardRelayRoutes, // [EXP: stage3-2026-12-29-exit-card-relay]
   growthPromptRoutes,
   inviteRoutes,
   bioLinkRoutes,

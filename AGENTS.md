@@ -33,7 +33,7 @@
 - Supabase/migrations：`.trellis/spec/database/supabase/index.md`
 - **数据库落位（新表/新列/jsonb 键/配置 key/函数/外部读者）：`docs/db/CONTRACT.md` + `docs/db/registry.yaml`，动手前必读**
 - 跨层设计：`.trellis/spec/guides/cross-layer-thinking-guide.md`
-- A/B 实验（开、放量、判结果、收口）：`docs/experiments/README.md`
+- A/B 实验（开、放量、判结果、收口）：`docs/experiments/README.md`；动实验前先跑一次 `pnpm exp:check`，有待收口的先告诉用户
 
 若文档与实现冲突，先记录来源和差异，不得把推断写成当前事实。
 

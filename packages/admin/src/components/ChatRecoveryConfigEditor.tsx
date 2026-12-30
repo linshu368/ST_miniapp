@@ -40,7 +40,7 @@ export function ChatRecoveryConfigEditor(props: {
         <Alert type="error" showIcon message={parsed.error.issues[0]?.message ?? '配置不合法'} />
       ) : null}
       <Typography.Text type="secondary">
-        回复已经开始出字后出问题时，擦掉这条回复已显示的内容（含思考过程），用首字兜底同一个模型从头重写一次（兜底不再兜底）。救回来的轮次正常扣费，没救回来的按中断免扣。涉及未成年人时系统固定不兜底，这里不能改。
+        回复已经开始出字后出问题时，擦掉这条回复已显示的内容（含思考过程），用首字兜底同一个模型从头重写一次（兜底不再兜底）。救回来的轮次正常扣费，没救回来的按中断免扣。拒答与内容过滤一律擦掉重写，不做未成年人例外，这里不能改。
       </Typography.Text>
 
       <label className="field-full">
