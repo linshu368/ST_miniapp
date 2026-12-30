@@ -428,6 +428,8 @@ test('@advanced @advanced-editor @layout 人设存成预设，换一张卡能取
   page,
   preview,
 }) => {
+  // 只列大世界卡里能选的引擎
+  const catalog = page.waitForRequest(/\/models\/config\?card_format=advanced$/);
   await openEditor(page, { prompt: { system_prompt: '你是守塔人。' } });
   await section(page, '主提示词').click();
   await section(page, '人设与规则').click();
@@ -438,6 +440,7 @@ test('@advanced @advanced-editor @layout 人设存成预设，换一张卡能取
 
   const id = await openEditor(page);
   await button(page, '推荐模型：不推荐').click();
+  await catalog;
   await page
     .getByRole('dialog')
     .getByRole('button', { name: /林间引擎/ })

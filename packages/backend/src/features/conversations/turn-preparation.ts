@@ -104,10 +104,12 @@ export async function prepareTurnInputs(input: {
     instructionsPromise,
     creatorTest ? creatorTestAdjust(creatorTest.options, instructionsPromise, log) : undefined
   );
+  const cardFormatPromise = readCardFormat(input.characterId);
   const modelPromise = resolveModelForUser(userId, {
     selectedModelId: generationContextPromise.then(({ config }) => config.selected_model_id),
     catalogSnapshot: input.catalogSnapshot,
     characterId: input.characterId,
+    cardFormat: cardFormatPromise,
     guest: input.guest,
     ...(creatorTest ? { creatorTest: { modelId: creatorTest.options.model_id ?? null } } : {}),
   });
@@ -133,7 +135,7 @@ export async function prepareTurnInputs(input: {
   ] = await withConversationPreparationDeadline(
     Promise.all([
       modelPromise,
-      readCardFormat(input.characterId),
+      cardFormatPromise,
       generationContextPromise,
       instructionsPromise,
       creatorTest

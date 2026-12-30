@@ -15,7 +15,7 @@ export function RecommendedModelField({
   onChange: (modelId: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const catalog = useModelCatalogQuery();
+  const catalog = useModelCatalogQuery({ worldCard: true });
   const known = findModelName(catalog.data?.catalog, value || null);
   const name = !value ? '不推荐' : (known ?? (catalog.data ? '已下架的模型' : '…'));
   const pick = (modelId: string) => {
