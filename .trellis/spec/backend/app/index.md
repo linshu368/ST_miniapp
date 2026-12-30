@@ -1,56 +1,59 @@
-# Backend 应用规范
+# Backend：坑与边界
 
-适用于 `packages/backend`。本文是入口；实现前必须按改动范围继续阅读专题规范。事实基线以当前源码、根 `AGENTS.md` 和 `docs/ARCHITECTURE.md` 为准；包级 `CLAUDE.md` 已删除，不得恢复平行规则来源。
+只记代码里看不出、照直觉写会出错的地方。整体结构看 `docs/ARCHITECTURE.md`，业务设计看 `docs/architecture/`。
 
-## 专题导航
+## 数据库访问
 
-影像广场推荐v2、排名维护/权限/游标与日志的契约见[运行说明](../../../../docs/media-plaza-feed-ranking.md)，新迁移须先TEST验证。
+- `queryRestShapedRows` 会把语句包进顶层 `with q as (…)`，所以末尾分号、没有 `RETURNING` 的写、嵌套 `WITH` 里的写都会报错；不需要返回行就用 `prisma.$executeRaw`。`callDbFunction` 外层已经带 `select`，不要再写一个。表名写全限定名。
+- mock 单测只能证明调用了什么，证明不了 SQL 语法、权限和行锁是对的，改完要在真实 PostgreSQL 上跑一次。
+- 路由里的 `try/catch` 只包住业务校验那一句。包太宽会把数据库 5xx 吞成 409，用户看到的是"不能操作"，其实重试就好。
+- 高频查询先看目标环境的索引和执行计划；轮询只取状态列。生产不跑没有边界的 `EXPLAIN ANALYZE`。
+- 出字前的读取能并行就并行；关键写入不能发出去就不管。
 
-| 文档                                                                                         | 必读场景                                   |
-| -------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| [架构、入口与文件职责](./architecture-and-files.md)                                          | 所有 Backend 任务                          |
-| [路由、功能域与调用链](./routes-and-features.md)                                             | API、业务流程、LLM、支付、语音、增长       |
-| [数据、可靠性、安全与可观测性](./data-reliability-and-security.md)                           | DB、外部调用、鉴权、并发、任务、日志、配置 |
-| [测试、脚本、构建与部署](./testing-scripts-and-deployment.md)                                | 测试、验收、Railway、定时任务、迁移        |
-| [规范约定](./backend-rules.md)                                                               | 工程相关约束                               |
-| [日志接入规划门禁](./logging-integration-planning.md)                                        | 所有新增/修改功能、问题修复的任务规划      |
-| [集中日志模块与 SDK 边界](../../../../packages/backend/src/platform/observability/README.md) | 文件规则配置、SDK 候选入口、项目适配与迁移 |
-| [支付上游探测与策略扩展](./payment-availability-probe.md)                                    | 主动支付探测、新策略、告警过滤与独立 Cron  |
+## 生成与流式
 
-## 功能模块现状
+- 上游确认 2xx 之后才写 SSE 响应头。头一旦发出，余额不足、会话忙这些错误就没法再用状态码表达。
+- 客户端断开不等于取消，后端会继续生成完。取消要由服务端确认终态，并用条件更新和自然完成竞争，只能有一个赢家。
+- 只有能证明是当前请求发起的取消，才按"用户中断"处理；看到 abort 就当中断会吞掉真实错误。
+- 只有思考、没有正文的回复不扣费；思考内容不进正文，也不进后续 prompt。
+- 一轮只用一个 `charge_id`，首发和兜底竞争时只有赢家结算。
+- 开轮在事务里绑定回复后处理版本。版本缺失或产物非法时显示完整原文，不拿最新版本顶替。
+- 剧情记忆压缩返回 200 不代表内容可用，要先校验再提交。任务逐条领取再执行，一次领一批会在排队时耗光租约。
 
-Packy / OneXModel / apipaths 接入须遵循[Relay 平台契约](./relay-providers.md)，沿既有适配入口扩展，区分 Key 授权、管理凭证、原生额度与真实 USD；本地证据不代表已部署。
+## 钱
 
-Surplus Intelligence 调用记录、受控字段与恢复契约见 [Surplus 调用规范](./surplusintelligence-calls.md)。涉及该平台时同时核对新迁移和各环境执行证据。
+- 结算结果未知时（图片、视频、支付），先按原来的键回读，不重扣、不重发上游，也不丢掉已经做好的成果。只有明确没扣的才清理。
+- 支付回调、用户主动查单、后台对账都汇到 `PaymentSettlement`，不另开入账路径。回跳参数不能当付款凭证。
+- 支付探测会在上游真实建单，但不进用户订单，也不参与对账。扩展见 `docs/payment-availability-probe.md`。
+- 上游成本拿不到就留 `NULL`，不填 0，否则看板会把未知当成免费。
 
-当前业务、基础设施和公共能力的实现位置与调用链见 [模块索引](./modules/index.md)。模块文件描述当前事实，本文及专题文件继续承载编码规范。
+## 模型供应商
 
-## 架构定位
+- 接入和排障见 `docs/relay-providers.md`。中转平台的推理 Key 和管理凭证是两套；平台额度不是真实美元。
+- 目录里的 `supported_parameters` 按模型给，不分供应商。严格的供应商收到多余字段会直接 400。
+- Surplus 的屏蔽和路由统一在 `forwardToUpstream` 合并，新调用不要绕开。屏蔽供应商要写它的域名，写编号不生效。
+- apipaths 的请求号在响应头 `x-oneapi-request-id`，对账只认它；日志行 id 会随位置变，不能用。
+- 配置里缺了某个供应商的 key，要按默认处理，不能让其他供应商一起读失败。
+- 手动检测供应商会走真实告警，测试前想清楚会不会打扰人。
 
-- Fastify 5 + TypeScript ESM 服务，开发/生产均由 `tsx` 启动；Node.js `>=22`。
-- 应用包之间不得 import；Backend 通过 HTTP/SSE 为 Frontend、Admin、CS Platform 提供能力，只依赖 `@miniapp/shared` 契约。
-- Prisma 只覆盖 `app_core`、`features`、`billing` 的映射；其余域通过 Supabase schema client/RPC/repository 访问。
-- LLM 生成与计费唯一出口是 `src/features/generation/`；运行时配置唯一读取入口是 `src/platform/runtime-config.ts`。
+## 视频
 
-## 开发前硬门禁
+- 创建视频是非幂等操作，结果未知时不盲目重建。断点续传先用 `HEAD` 问进度。
+- `readyToStream` 只表示能播，不表示各档清晰度都转完了。停任务时不提前清租约，否则另一个进程会接着跑。
+- 播放签名变量沿用 `DRAMA_STREAM*` 旧名。操作见 `docs/video-plaza-stream.md`。
 
-1. 阅读本入口、对应专题、根 `AGENTS.md` 和 `docs/ARCHITECTURE.md`；日志任务再读 [数据、可靠性、安全与可观测性](./data-reliability-and-security.md)。
-2. 涉及数据库落位（新表、新列、jsonb 键、配置 key、数据库函数），或接入计费、模型调用、后台任务时，先读 [数据库契约](../../../../docs/db/CONTRACT.md) 的 §0 落位卡与 §2 现有骨架、常见需求，并在 [registry.yaml](../../../../docs/db/registry.yaml) 查相关表；改已有结构按契约 §7（扩展 → 发布 → 收缩）。
-3. 搜索现有 route、feature、repository、helper、shared contract 和测试，说明复用/扩展决策。
-4. 对外数据形状必须先定义于 `packages/shared/src/api/*`，再写 handler；不得暴露 Prisma/Supabase 行类型。
-5. 外部调用必须明确超时；只对安全可重试操作做有限退避重试。关键写入必须评估幂等、并发、事务、补偿和重复回调。
-6. 不新增 `any`；不读取散落的 `process.env` 替代 `platform/config.ts`；不另建生成、计费、runtime config 或日志体系。
-7. 不改动受保护的 `DEV_SEED_*` UUID 或对应 `prisma/seed.ts` upsert，除非同步核验所有消费者。
-8. 日志接入不仅运行 AST 门禁：按 [日志接入规划](./logging-integration-planning.md) 核对可信用户/对象来源、路由参数名、实际 Pino JSON 白名单、批量作用域和 HTTP/业务结果；新入口及合并上游同样适用。
+## 日志与告警
 
-## 最低质量检查
+- HTTP 200、函数正常返回、`payload.ok=false` 都可能是业务失败，日志要记业务结果。
+- Pino 的子 logger 会重置 formatter，已在 `onChild` 里重建；改日志字段后看真实输出的 JSON，不只看测试。
+- 业务 ID 只进 Railway 日志，不进 Sentry、指标和告警标签。上游错误对象可能带正文，不直接写原始 message。
+- 转换错误时保留 `cause`。共享的在途请求，每个等待者各自绑定自己的身份。
+- 后台任务用 `runObservedJob` 时，把处理结果的回调也包进去，否则回调里的错误没有上下文。
+- 告警规则只在 `src/platform/observability/alert-rules.json`，运行说明见 `docs/backend-observability-runtime.md`。
 
-```bash
-pnpm --filter @miniapp/shared test
-pnpm --filter @miniapp/backend typecheck
-pnpm --filter @miniapp/backend test
-```
+## 部署与登录
 
-契约变更必须追加所有消费者 typecheck；对话/生成链路运行现有 backend 测试并记录真实上游/SSE 人工回归，已删除的阶段 `mvp:regression` 不再是验证入口。数据库迁移不随部署自动执行，只能按 Supabase spec 的单文件流程操作。
-
-广场视频Stream交付的配置、RPC/鉴权、故障恢复、迁移与日志遵循[具体契约](./video-plaza-stream.md)。
+- 数据库迁移不随部署执行。新增环境变量要同步 Railway、`.railway/railway.ts` 的 preserve 和环境示例，漏了 preserve 会在下次应用配置时被清掉。
+- Web 登录邮件由 Supabase Auth 的 SMTP 发出，Railway 上的 RESEND 变量只是镜像，改它不影响发信。邮件回跳要显式传可信 Origin。
+- 远端验收登录前，先确认匿名访问 `/api/auth/session` 返回 401。开发环境的免登录会让验收看起来一切正常。
+- Railway 域名解析对了不代表证书已经签好。Web 发布细节见 `docs/web-h5-release.md`。

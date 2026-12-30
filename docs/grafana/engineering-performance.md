@@ -1,7 +1,5 @@
 # 页面与角色扮演：工程性能验收
 
-2026-11-18 广场本地候选新增plaza_v1：封面/准备/真实首帧/seek/卡顿及完整终态，同源镜像Sentry与Faro，初次与恢复/换源分组，名单及窗口模板见[广场运行说明](../media-plaza-feed-ranking.md)。未部署、无本任务线上基线；不能与drama或旧onPlaying口径拼接。
-
 ## 当前交付状态
 
 2026-10-29：经用户明确授权，生产前后端、私网采集器和四张工程看板已上线。Cloud 已实收页面/API、角色首字/完整回复/渲染，以及生成与短剧服务端分段。独立 SDK 测试与生产数据按 environment/release 分开；首帧/播放成功、真实恢复和卡顿恢复仍须各自有生产样本，不能用合成样本或空图宣布全部验收。
@@ -21,7 +19,7 @@
 
 五入口专项固定覆盖 `/`、`/dramas`、`/characters`、`/creation`、`/profile`。P95 和 2 秒达标率都读取同一条 `page.navigation` 的 `duration_ms`；页面测量另带低基数 `readiness_budget=within_2s|over_2s` 供发布后核对。看板必须同时查看成功样本量、`page.terminal` 和 `page.stall`，单个 route/platform 少于 100 个成功终态只标低样本，无数据不能解释成达标。
 
-## 派发前卡顿诊断（本地候选，尚未发布）
+## 派发前卡顿诊断
 
 `lib/preparation-diagnostics.ts` 补充两类非权威观测，不改变首字上限、路由、重试或计费：
 
