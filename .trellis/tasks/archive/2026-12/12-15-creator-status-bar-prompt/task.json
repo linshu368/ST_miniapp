@@ -3,7 +3,7 @@
   "name": "creator-status-bar-prompt",
   "title": "状态栏 AI 生成提示词接入运营平台并强化纯虚构创作声明",
   "description": "将状态栏 AI 生成（创作者建卡、玩家工具箱、运营批量共用）的 System Prompt 接入运营平台托管配置 creator_status_bar_prompt，强化纯虚构作品创作环境声明以减少误拒答，并将状态栏硬上限提升至最多 25 项、整套定义最多 5000 字（提示词建议 5-12 项且以创作者/玩家意愿为准）。",
-  "status": "in_progress",
+  "status": "completed",
   "dev_type": null,
   "scope": "status-bar",
   "package": "backend",
@@ -11,7 +11,7 @@
   "creator": "antigravity",
   "assignee": "antigravity",
   "createdAt": "2026-12-15",
-  "completedAt": null,
+  "completedAt": "2026-12-30",
   "branch": "codex/creator-prompts-admin-config",
   "base_branch": "dev",
   "worktree_path": null,
@@ -31,7 +31,7 @@
     "packages/backend/src/features/generation/tasks/creator-status-bar.ts",
     "packages/backend/src/features/generation/tasks/creator-status-bar.test.ts"
   ],
-  "notes": "",
+  "notes": "2026-12-30 archive_stale：最后一次提交 2026-12-15，超过 14 天自动归档，未写回 spec",
   "meta": {
     "module_impact": {
       "schema_version": 1,
@@ -60,23 +60,56 @@
         {
           "event": "creator_status_bar.ai.finished",
           "operation": "creator_status_bar.ai",
-          "levels": ["info", "warn"],
-          "outcomes": ["succeeded", "failed"],
-          "fields": ["mode", "itemCount", "durationMs", "outcome", "code"]
+          "levels": [
+            "info",
+            "warn"
+          ],
+          "outcomes": [
+            "succeeded",
+            "failed"
+          ],
+          "fields": [
+            "mode",
+            "itemCount",
+            "durationMs",
+            "outcome",
+            "code"
+          ]
         },
         {
           "event": "status_bar.player_ai.finished",
           "operation": "status_bar.player_ai",
-          "levels": ["info", "warn"],
-          "outcomes": ["succeeded", "failed"],
-          "fields": ["characterId", "action", "durationMs", "outcome", "code"]
+          "levels": [
+            "info",
+            "warn"
+          ],
+          "outcomes": [
+            "succeeded",
+            "failed"
+          ],
+          "fields": [
+            "characterId",
+            "action",
+            "durationMs",
+            "outcome",
+            "code"
+          ]
         },
         {
           "event": "creator_status_bar.prompt.degraded",
           "operation": "creator_status_bar.prompt",
-          "levels": ["warn"],
-          "outcomes": ["degraded"],
-          "fields": ["outcome", "outcome_known", "code", "config_version"]
+          "levels": [
+            "warn"
+          ],
+          "outcomes": [
+            "degraded"
+          ],
+          "fields": [
+            "outcome",
+            "outcome_known",
+            "code",
+            "config_version"
+          ]
         }
       ],
       "failure_paths": [

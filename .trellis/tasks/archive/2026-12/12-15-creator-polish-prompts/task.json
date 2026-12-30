@@ -3,7 +3,7 @@
   "name": "creator-polish-prompts",
   "title": "角色卡背景与开场白润色提示词接入运营平台并强化纯虚构声明",
   "description": "将角色卡润色（背景与开场白）的完整 System Prompt 分别接入运营平台托管配置 creator_polish_background_prompt 与 creator_polish_opening_prompt，并强化纯虚构作品创作环境声明以减少成熟/冲突题材下的误拒答。",
-  "status": "in_progress",
+  "status": "completed",
   "dev_type": null,
   "scope": "creation",
   "package": "backend",
@@ -11,7 +11,7 @@
   "creator": "antigravity",
   "assignee": "antigravity",
   "createdAt": "2026-12-15",
-  "completedAt": null,
+  "completedAt": "2026-12-30",
   "branch": "codex/creator-prompts-admin-config",
   "base_branch": "dev",
   "worktree_path": null,
@@ -29,7 +29,7 @@
     "packages/backend/src/features/generation/tasks/creator-polish.ts",
     "packages/backend/src/features/generation/tasks/creator-polish.test.ts"
   ],
-  "notes": "",
+  "notes": "2026-12-30 archive_stale：最后一次提交 2026-12-15，超过 14 天自动归档，未写回 spec",
   "meta": {
     "module_impact": {
       "schema_version": 1,
@@ -55,8 +55,15 @@
         {
           "event": "creator.polish.finished",
           "operation": "creator.polish",
-          "levels": ["info"],
-          "outcomes": ["succeeded", "failed", "interrupted", "cancelled"],
+          "levels": [
+            "info"
+          ],
+          "outcomes": [
+            "succeeded",
+            "failed",
+            "interrupted",
+            "cancelled"
+          ],
           "fields": [
             "target",
             "completed",
@@ -70,9 +77,19 @@
         {
           "event": "creator_polish.prompt.degraded",
           "operation": "creator_polish.prompt",
-          "levels": ["warn"],
-          "outcomes": ["degraded"],
-          "fields": ["outcome", "outcome_known", "code", "resource", "config_version"]
+          "levels": [
+            "warn"
+          ],
+          "outcomes": [
+            "degraded"
+          ],
+          "fields": [
+            "outcome",
+            "outcome_known",
+            "code",
+            "resource",
+            "config_version"
+          ]
         }
       ],
       "failure_paths": [

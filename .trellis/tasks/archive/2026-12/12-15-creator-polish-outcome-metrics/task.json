@@ -3,7 +3,7 @@
   "name": "creator-polish-outcome-metrics",
   "title": "润色成功率与失败原因监控",
   "description": "润色用户失败率、首发与兜底成功率及失败原因：后端两个计数指标 + Grafana 看板 + 拒答日志",
-  "status": "planning",
+  "status": "completed",
   "dev_type": null,
   "scope": "creation",
   "package": "backend",
@@ -11,7 +11,7 @@
   "creator": "claude",
   "assignee": "claude",
   "createdAt": "2026-12-15",
-  "completedAt": null,
+  "completedAt": "2026-12-30",
   "branch": "feat/creator-polish-outcome-metrics",
   "base_branch": "main",
   "worktree_path": null,
@@ -21,7 +21,7 @@
   "children": [],
   "parent": null,
   "relatedFiles": [],
-  "notes": "",
+  "notes": "2026-12-30 archive_stale：最后一次提交 2026-12-15，超过 14 天自动归档，未写回 spec",
   "meta": {
     "module_impact": {
       "schema_version": 1,
@@ -36,7 +36,9 @@
     "logging_integration": {
       "schema_version": 1,
       "mode": "required",
-      "scope": ["POST /api/creator/polish 的结果计数与拒答日志"],
+      "scope": [
+        "POST /api/creator/polish 的结果计数与拒答日志"
+      ],
       "integration_points": [
         "复用 creator-tools.ts 的 creator.polish.finished（polishAttemptLogFields），新增拒答两个字段",
         "复用 engineering-observability 的 countEngineering 上报 st_creator_polish_turns / st_creator_polish_calls"
@@ -45,8 +47,16 @@
         {
           "event": "creator.polish.finished",
           "operation": "creator.polish",
-          "levels": ["info"],
-          "outcomes": ["succeeded", "failed", "interrupted", "cancelled", "timed_out"],
+          "levels": [
+            "info"
+          ],
+          "outcomes": [
+            "succeeded",
+            "failed",
+            "interrupted",
+            "cancelled",
+            "timed_out"
+          ],
           "fields": [
             "target",
             "completed",

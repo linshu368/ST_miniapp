@@ -3,7 +3,7 @@
   "name": "widen-status-bar-limits",
   "title": "放宽状态栏 25 项上限配套的数据库字节约束与状态模型输出上限",
   "description": "同步放宽 characters / user_character_preferences 的 status_bar_detail 字节上限（16KB -> 64KB）、chat_status_snapshots.status_text 字符上限（8000 -> 16000）、状态记录员模型 max_tokens（3000 -> 6000）及行解析上限（160 -> 240），与状态栏 25 项 / 5000 字上限完全对齐。",
-  "status": "in_progress",
+  "status": "completed",
   "dev_type": null,
   "scope": "status-bar",
   "package": "backend",
@@ -11,7 +11,7 @@
   "creator": "antigravity",
   "assignee": "antigravity",
   "createdAt": "2026-12-15",
-  "completedAt": null,
+  "completedAt": "2026-12-30",
   "branch": "codex/widen-status-bar-limits",
   "base_branch": "dev",
   "worktree_path": null,
@@ -27,7 +27,7 @@
     "packages/backend/src/features/generation/tasks/status-bar-model.ts",
     "packages/backend/src/features/generation/tasks/status-bar-model.test.ts"
   ],
-  "notes": "",
+  "notes": "2026-12-30 archive_stale：最后一次提交 2026-12-15，超过 14 天自动归档，未写回 spec",
   "meta": {
     "module_impact": {
       "schema_version": 1,
@@ -55,8 +55,15 @@
         {
           "event": "status_bar.update",
           "operation": "status_bar.update",
-          "levels": ["info", "warn"],
-          "outcomes": ["succeeded", "degraded", "failed"],
+          "levels": [
+            "info",
+            "warn"
+          ],
+          "outcomes": [
+            "succeeded",
+            "degraded",
+            "failed"
+          ],
           "fields": [
             "sessionId",
             "trigger",
@@ -73,9 +80,18 @@
         {
           "event": "status_bar.primary.failed",
           "operation": "status_bar.primary",
-          "levels": ["warn"],
-          "outcomes": ["failed"],
-          "fields": ["errorCode", "finishReason", "nativeFinishReason", "durationMs"]
+          "levels": [
+            "warn"
+          ],
+          "outcomes": [
+            "failed"
+          ],
+          "fields": [
+            "errorCode",
+            "finishReason",
+            "nativeFinishReason",
+            "durationMs"
+          ]
         }
       ],
       "failure_paths": [
