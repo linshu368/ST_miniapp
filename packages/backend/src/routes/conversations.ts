@@ -21,6 +21,7 @@ import {
   registerConversationEditMessage,
   registerConversationFirstToken,
   registerConversationLike,
+  registerConversationReplyVersions,
 } from './conversation-interactions.js';
 import {
   registerConversationCreate,
@@ -42,6 +43,7 @@ export default async function conversationRoutes(app: FastifyInstance) {
   registerConversationLike(app, repositories);
   registerConversationBranch(app, repositories);
   registerConversationEditMessage(app, repositories);
+  registerConversationReplyVersions(app, repositories);
   registerConversationCreate(app, repositories);
   registerConversationList(app, repositories);
   // 静态段 /groups、/batch 与 /:id 并存：find-my-way 优先匹配静态路由。

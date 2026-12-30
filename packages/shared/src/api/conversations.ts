@@ -425,3 +425,11 @@ export interface ChangeChatMessageData {
   deleted: boolean;
   edit_version: number;
 }
+
+/**
+ * 同一轮写过的各版回复，从早到晚，内容相同的只留一条。换一版 = 把当前这条改成那一版的原文（走改消息的接口），
+ * 所以当前显示的是哪一版按内容对；对不上就是玩家自己改过。
+ */
+export interface GetReplyVersionsData {
+  versions: string[];
+}

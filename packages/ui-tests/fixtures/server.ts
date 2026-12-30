@@ -315,6 +315,8 @@ export function createPreviewServer(apiPort: number, appPort: number) {
   const requests: { method: string; path: string; thinking_enabled?: boolean }[] = [];
   const preflights: string[] = [];
   const unhandled: string[] = [];
+  /** 玩家改过的回复，改之前的原文 */
+  const originalReplies = new Map<string, string>();
   const branchRequests = new Map<
     string,
     { sourceSessionId: string; messageId: string; sessionId: string }
@@ -560,6 +562,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
     creatorFailureDelivered = false;
     creatorReviewFailureDelivered = false;
     branchRequests.clear();
+    originalReplies.clear();
     branchFailureDelivered = false;
     messageLikes.clear();
     replyFeedback.reset();
@@ -2266,6 +2269,9 @@ export function createPreviewServer(apiPort: number, appPort: number) {
           (item) => item.session_id === sessionId && item.id === message.id
         );
         const saved = stored.find((item) => item.revision === message.revision) ?? stored.at(-1)!;
+        const version = `${saved.id}:${saved.revision}`;
+        if (saved.role === 'assistant' && !originalReplies.has(version))
+          originalReplies.set(version, saved.content);
         saved.content =
           parsed.data.action === 'edit'
             ? parsed.data.content +
@@ -2283,6 +2289,25 @@ export function createPreviewServer(apiPort: number, appPort: number) {
           deleted: saved.deleted,
           edit_version: saved.edit_version,
         });
+        return;
+      }
+      const versionsMatch = path.match(
+        /^\/api\/v1\/conversations\/([^/]+)\/messages\/([^/]+)\/versions$/
+      );
+      if (versionsMatch && method === 'GET') {
+        const [, sessionId, messageId] = versionsMatch;
+        const replies = data.messages.filter(
+          (item) => item.session_id === sessionId && item.role === 'assistant'
+        );
+        const shown = replies.filter((item) => item.id === messageId).at(-1);
+        const written = replies
+          .filter((item) => item.turn_index === shown?.turn_index && item.status !== 'streaming')
+          .sort((a, b) => a.revision - b.revision)
+          .flatMap((item) => [
+            originalReplies.get(`${item.id}:${item.revision}`) ?? item.content,
+            ...(item === shown || item.deleted ? [] : [item.content]),
+          ]);
+        ok(res, { versions: [...new Set(written.filter((text) => text.trim()))] });
         return;
       }
       const feedbackMatch = path.match(
@@ -2627,7 +2652,13 @@ export function createPreviewServer(apiPort: number, appPort: number) {
             if (!res.writableEnded) res.end();
             return;
           }
-          if (scenario === 'chat-error' || scenario === 'chat-partial-error') {
+          const asked =
+            currentConversationMessages(session.id)
+              .filter((item) => item.role === 'user')
+              .at(-1)?.content ?? '';
+          // 切场景会清掉整段对话；要先写成几版再失败一次的，用这句话触发
+          const failsOnce = asked === '这一轮写不出来';
+          if (scenario === 'chat-error' || scenario === 'chat-partial-error' || failsOnce) {
             if (scenario === 'chat-partial-error') {
               message.content = '旅人已经说出口的话会留在这里。';
               write({ type: 'delta', text: message.content });
@@ -2636,13 +2667,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
             message.error_code = 'upstream_error';
             write({ type: 'error', code: 'upstream_error', message: '本次回复暂未完成，请重试' });
           } else {
-            const scripted = advancedCards.reply(
-              session,
-              currentConversationMessages(session.id)
-                .filter((item) => item.role === 'user')
-                .at(-1)?.content ?? '',
-              Boolean(continued)
-            );
+            const scripted = advancedCards.reply(session, asked, Boolean(continued));
             for (const text of scripted ?? [
               '「那就出发吧。」',
               '旅人轻轻合上地图，',

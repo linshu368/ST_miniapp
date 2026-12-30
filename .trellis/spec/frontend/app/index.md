@@ -4,7 +4,7 @@
 
 ## 安全边界
 
-- 创作者写的脚本只能跑在 `lib/advanced-chat/frame-script.ts` 的双层沙箱里，改它要跑 `packages/ui-tests/tests/advanced-frame.spec.ts`。作者的 CSS 限定在 `#advanced-chat` 里，HTML 片段先过 DOMPurify。
+- 创作者写的脚本只能跑在 `lib/advanced-chat/frame-script.ts` 的双层沙箱里，改它要跑 `packages/ui-tests/tests/advanced-frame.spec.ts`。作者的 CSS 管到哪里、1rem 多大都照春水实测（`stage-css.ts`、`scope-css.ts`），别凭感觉改；HTML 片段先过 DOMPurify。
 - Session Replay 的画面可以有聊天正文（隐私负责人批准过的例外），事件、日志、URL 和标签不可以。`pay_url` 只短期放 sessionStorage，且只接受 https。
 
 ## 旧 WebView 与移动端

@@ -10,6 +10,31 @@ export interface ScopeCssOptions {
   scope: string;
   /** 本条消息里元素 id 加过的前缀，#id 按它改；作品 CSS 管所有消息，不给就按结尾认（春水同样） */
   idPrefix?: string;
+  /** 整张卡的样式才给，见 stage-css.ts */
+  stage?: StageScope;
+  /** 作者写的 1rem 是多少像素；不给就跟着我们的页面走 */
+  remPx?: number;
+}
+
+/** 春水全站的 1rem 是 18px，不是浏览器默认的 16px，作者的面板是照它排的 */
+export const CHUNSHUI_REM_PX = 18;
+
+export const remToPx = (declarations: string, remPx: number | undefined): string =>
+  remPx === undefined
+    ? declarations
+    : declarations.replace(
+        /(^|[^\w.#-])(-?(?:\d+(?:\.\d+)?|\.\d+))rem(?![\w-])/gi,
+        (_, before: string, value: string) =>
+          `${before}${Number((Number(value) * remPx).toFixed(3))}px`
+      );
+
+export interface StageScope {
+  /** 没点名部件的规则（`button`、`.x`）只管这一块 */
+  area: string;
+  /** `body::before`、`body.x` 这类带条件的整页写法落在这里 */
+  page: string;
+  /** 光写给 `body`、`:root` 的规则 */
+  pageRule: (body: string) => string;
 }
 
 /** 里面还是普通规则，继续往里改 */
@@ -18,11 +43,15 @@ const GROUP_RULES = new Set(['media', 'supports', 'layer', 'starting-style']);
 const PLAIN_RULES = new Set(['keyframes', '-webkit-keyframes', 'font-face', 'property']);
 
 const ROOT = /^(?::root|html|body)(?![\w-])/i;
+const ONLY_ROOT = /^(?:(?::root|html|body)(?![\w-])[\s>]*)+$/i;
+/** 点名了对话页的部件；输入框的 id 是我们定的，不加前缀 */
+const PART = /^(?:\.bd-|#bd-chat-input(?![\w-]))/;
 
-function scopeSelector(selector: string, { scope, idPrefix }: ScopeCssOptions): string {
+function scopeSelector(selector: string, { scope, idPrefix, stage }: ScopeCssOptions): string {
   // 清零一类的通配规则不抬高优先级，否则顶栏和输入框的间距会一起没掉
   if (/^\*(?:::?[\w-]+)?$/.test(selector)) {
-    return `:where(${scope}) ${selector}${selector === '*' ? `, :where(${scope})` : ''}`;
+    const within = stage?.area ?? scope;
+    return `:where(${within}) ${selector}${selector === '*' ? `, :where(${within})` : ''}`;
   }
   let rest = selector;
   let qualifiers = '';
@@ -35,9 +64,11 @@ function scopeSelector(selector: string, { scope, idPrefix }: ScopeCssOptions): 
     rest = end < 0 ? '' : rest.slice(end).trim();
     if (/^>\s*(?::root|html|body)(?![\w-])/i.test(rest)) rest = rest.slice(1).trim();
   }
+  const home =
+    !stage || PART.test(rest) ? scope : rooted && (qualifiers || !rest) ? stage.page : stage.area;
   rest = rewriteIds(rest, idPrefix);
-  if (!rooted) return `${scope} ${rest}`;
-  return `${scope}${qualifiers}${rest ? ` ${rest}` : ''}`;
+  if (!rooted) return `${home} ${rest}`;
+  return `${home}${qualifiers}${rest ? ` ${rest}` : ''}`;
 }
 
 function rewriteIds(selector: string, prefix?: string): string {
@@ -45,7 +76,7 @@ function rewriteIds(selector: string, prefix?: string): string {
   for (let index = 0; index < selector.length; ) {
     const id = /^#((?:\\.|[\w-]|[^\0-\x7f])+)/.exec(selector.slice(index))?.[1];
     const next = id ? index + id.length + 1 : Math.max(skipToken(selector, index), index + 1);
-    if (!id) result += selector.slice(index, next);
+    if (!id || id === 'bd-chat-input') result += selector.slice(index, next);
     else result += prefix ? `#${prefix}${id}` : `[id$="-${id}" i]`;
     index = next;
   }
@@ -101,11 +132,19 @@ export function scopeAdvancedCss(css: string, options: ScopeCssOptions): string 
       continue;
     }
     const end = closingBrace(css, stop);
-    const body = css.slice(stop + 1, end);
-    index = end + 1;
     const atRule = /^@([\w-]+)/.exec(prelude)?.[1]?.toLowerCase();
+    const inner = css.slice(stop + 1, end);
+    // 里面还是规则的留到下一层再换，`@media` 的条件不跟着换
+    const body = atRule && GROUP_RULES.has(atRule) ? inner : remToPx(inner, options.remPx);
+    index = end + 1;
     if (!atRule) {
-      const selectors = splitSelectors(prelude).map((part) => scopeSelector(part, options));
+      const written = splitSelectors(prelude);
+      const { stage } = options;
+      const isPage = (part: string) => stage !== undefined && ONLY_ROOT.test(part);
+      if (stage && written.some(isPage)) rules.push(stage.pageRule(body));
+      const selectors = written
+        .filter((part) => !isPage(part))
+        .map((part) => scopeSelector(part, options));
       if (selectors.length)
         rules.push(`${selectors.join(', ')} {${nestedBody(body, options.idPrefix)}}`);
     } else if (GROUP_RULES.has(atRule)) {

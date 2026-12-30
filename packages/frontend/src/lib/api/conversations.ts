@@ -19,6 +19,7 @@ import type {
   ForkConversationData,
   ForkConversationRequest,
   GetConversationData,
+  GetReplyVersionsData,
   ListConversationsData,
   SetMessageLikeData,
   SetMessageLikeRequest,
@@ -397,6 +398,21 @@ export function resolveSessionTitle(
   const chars = Array.from(source);
   if (chars.length <= SESSION_TITLE_DISPLAY_LENGTH) return source;
   return chars.slice(0, SESSION_TITLE_DISPLAY_LENGTH).join('');
+}
+
+/** 只有重新生成过的回复才有别的版本；换一次重新生成就是新的一条，读到的不会过期 */
+export function useReplyVersionsQuery(message: ChatMessage) {
+  const { id, session_id: sessionId, revision, status, inherited } = message;
+  return useQuery({
+    queryKey: ['conversations', 'versions', sessionId, id] as const,
+    queryFn: ({ signal }) =>
+      apiClient<GetReplyVersionsData>(
+        `/api/v1/conversations/${encodeURIComponent(sessionId)}/messages/${encodeURIComponent(id)}/versions`,
+        { signal, timeoutMs: 10_000 }
+      ),
+    enabled: revision > 0 && status !== 'streaming' && !inherited && !id.startsWith('local:'),
+    staleTime: Infinity,
+  });
 }
 
 /** Targeted update preserves loaded history and scroll position; no eager detail refetch. */

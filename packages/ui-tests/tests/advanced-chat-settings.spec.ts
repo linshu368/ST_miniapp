@@ -138,12 +138,12 @@ test('@advanced @advanced-chat @layout 设置：本对话的设定、模型参�
   await dialog(page).getByRole('slider', { name: '气泡不透明度' }).fill('0');
   await preview.screenshot('高级对话-设置外观');
   await page.keyboard.press('Escape');
-  await expect(lastReply(page).locator('.chat-prose').first()).toHaveCSS('font-size', '19.2px');
-  await expect(lastReply(page).locator('.chat-prose').first()).toHaveCSS('line-height', '42.24px');
+  await expect(lastReply(page).locator('.chat-prose').first()).toHaveCSS('font-size', '18.9px');
+  await expect(lastReply(page).locator('.chat-prose').first()).toHaveCSS('line-height', '41.58px');
   await expectMobileLayout(page);
 
   await page.reload();
-  await expect(lastReply(page).locator('.chat-prose').first()).toHaveCSS('font-size', '19.2px');
+  await expect(lastReply(page).locator('.chat-prose').first()).toHaveCSS('font-size', '18.9px');
   await openSettings(page, '对话');
   await expect(dialog(page).getByLabel('系统提示词')).toHaveValue('多写环境');
   await expect(dialog(page).getByLabel('后置提示词')).toHaveValue('结尾留一句话');
