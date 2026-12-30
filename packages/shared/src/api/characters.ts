@@ -63,6 +63,8 @@ export interface GetCharactersQuery {
   /** Public recommended head; ids is an optional CSV to revalidate an existing head in place. */
   limit?: 12;
   ids?: string;
+  /** 只要大世界卡：大厅「大世界」分区用，不必为几十张卡拉整份目录 */
+  format?: 'advanced';
 }
 
 // GET /api/characters 的响应体

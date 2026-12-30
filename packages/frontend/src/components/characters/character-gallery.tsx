@@ -8,6 +8,7 @@ import type { LobbySort } from '@miniapp/shared';
 
 import { getLobbyCategory, matchesLobbyCategory } from '@/lib/lobby-categories';
 import { classifyCoverUrlKind, type CoverUrlKind } from '@/lib/supabase-image';
+import { isWorldCard, type LobbyZone } from '@/lib/lobby-zone';
 import { cn } from '@/lib/utils';
 
 import { useLobbyLatestBadgeQuery, useMarkLobbyLatestSeenMutation } from '@/lib/api/characters';
@@ -39,7 +40,7 @@ import {
 } from '@/lib/lobby-return';
 import { readLobbyWishSeed } from '@/lib/lobby-wish-slots';
 
-import { LobbyBackToTop } from './lobby-back-to-top';
+import { LobbyBackToTop, scrollLobbyToTop } from './lobby-back-to-top';
 import { LobbyCategoryBar } from './lobby-category-bar';
 import { LobbyGrid, LobbyGridSkeleton } from './lobby-grid';
 import { useLobbySearchMix } from '@/components/continuations/use-lobby-search-mix';
@@ -50,7 +51,17 @@ import {
   LobbySortTabs,
   type LobbyBatchNoticeState,
 } from './lobby-header-controls';
+import {
+  experiencedCharacterIds,
+  findLobbyCardElement,
+  neighborIds,
+  scoreMatch,
+} from './lobby-gallery-utils';
+import { LobbyWorldList, LobbyWorldListSkeleton } from './lobby-world-list';
+import { LobbyCreateButton, LobbyZoneTabs } from './lobby-zone-tabs';
 import { useLobbyExposures } from './use-lobby-exposures';
+import { useLobbyRestore } from './use-lobby-restore';
+import { useLobbyZone } from './use-lobby-zone';
 import { RoleplayHeader } from '@/components/roleplay/roleplay-header';
 
 const CharacterDetailSheet = dynamic(
@@ -66,71 +77,11 @@ const CharacterDetailSheet = dynamic(
 // 返回大厅时锚点之后额外挂的卡数：两列约 4 行再留余量，其余随滚动补齐。
 const RESTORE_TAIL_COUNT = 12;
 
-const RESTORE_DEADLINE_MS = 1600;
-const NEIGHBOR_WINDOW = 4;
 const CACHE_REVALIDATE_FALLBACK_MS = {
   android: 3000,
   ios: 2500,
   other: 1500,
 } as const;
-
-// 命中打分:数字越大越精确,0 = 不命中
-// 顺序:name 完整匹配 > name 开头 > name 包含 > tag 完整 > tag 包含 > author > description
-function scoreMatch(
-  c: { name: string; personality_tags: string[]; author_name: string; description: string },
-  needle: string
-): number {
-  // 防御:任一字段在真后端可能为空 / undefined
-  const name = (c.name ?? '').toLowerCase();
-  const author = (c.author_name ?? '').toLowerCase();
-  const desc = (c.description ?? '').toLowerCase();
-  const tags = (c.personality_tags ?? []).map((t) => (t ?? '').toLowerCase());
-
-  if (name && name === needle) return 100;
-  if (name && name.startsWith(needle)) return 80;
-  if (name && name.includes(needle)) return 60;
-  if (tags.some((t) => t && t === needle)) return 50;
-  if (tags.some((t) => t && t.includes(needle))) return 40;
-  if (author && author.includes(needle)) return 30;
-  if (desc && desc.includes(needle)) return 20;
-  return 0;
-}
-
-function findLobbyCardElement(characterId: string): HTMLElement | null {
-  if (typeof document === 'undefined') return null;
-  const cards = document.querySelectorAll<HTMLElement>('[data-lobby-character-id]');
-  for (const card of cards) {
-    if (card.dataset.lobbyCharacterId === characterId) return card;
-  }
-  return null;
-}
-
-function clampScrollY(scrollY: number): number {
-  if (typeof window === 'undefined') return scrollY;
-  const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-  return Math.min(Math.max(0, scrollY), maxScroll);
-}
-
-function neighborIds(ids: string[], anchorId: string): string[] {
-  const index = ids.indexOf(anchorId);
-  if (index < 0) return [];
-  const neighbors: string[] = [];
-  for (let offset = 1; offset <= NEIGHBOR_WINDOW; offset += 1) {
-    const before = ids[index - offset];
-    const after = ids[index + offset];
-    if (before) neighbors.push(before);
-    if (after) neighbors.push(after);
-  }
-  return neighbors;
-}
-
-function experiencedCharacterIds(
-  sessions: readonly { message_count: number; character_id: string }[]
-) {
-  return new Set(
-    sessions.filter((item) => item.message_count > 0).map((item) => item.character_id)
-  );
-}
 
 function markLobbyVisual(
   outcome: 'loaded' | 'error' | 'absent' | 'timeout',
@@ -168,12 +119,14 @@ function CharacterGalleryView() {
   const [isRestoring, setIsRestoring] = useState(() => restoreSnapshot !== null);
   const [sort, setSort] = useState<LobbySort>(restoreSnapshot?.sort ?? savedDiscovery.sort);
   const [query, setQuery] = useState(restoreSnapshot?.query ?? savedDiscovery.query);
+  const zones = useLobbyZone();
+  const inWorld = zones.zone === 'world';
   const [category, setCategory] = useState<string | null>(
-    restoreSnapshot?.category ?? savedDiscovery.category ?? null
+    inWorld ? null : (restoreSnapshot?.category ?? savedDiscovery.category ?? null)
   );
   const hasQuery = Boolean(query.trim());
   const hasCategory = !hasQuery && category !== null;
-  const isUnfilteredRecommended = sort === 'recommended' && !hasQuery && !hasCategory;
+  const isUnfilteredRecommended = !inWorld && sort === 'recommended' && !hasQuery && !hasCategory;
   const [manualBatchChanged, setManualBatchChanged] = useState(false);
   const [tailRequested, setTailRequested] = useState(false);
   const {
@@ -193,6 +146,7 @@ function CharacterGalleryView() {
   } = useLobbyDiscoveryFeed({
     sort,
     search: hasQuery || hasCategory,
+    worldOnly: inWorld && !hasQuery,
     restore: restoreSnapshot,
     manualChange: manualBatchChanged,
     tailRequested,
@@ -221,7 +175,7 @@ function CharacterGalleryView() {
   ]);
   useEffect(() => {
     setCriticalVisualSettled(false);
-  }, [sort]);
+  }, [sort, inWorld]);
   const criticalCoverKindRef = useRef<CoverUrlKind>('none');
   useEffect(() => {
     if (data === undefined || criticalVisualSettled) return;
@@ -250,7 +204,6 @@ function CharacterGalleryView() {
   const [detailLoaded, setDetailLoaded] = useState(false);
   const [enteringId, setEnteringId] = useState<string | null>(null);
   const enteringRef = useRef(false);
-  const restoredAnchorIdRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
   const changingBatchRef = useRef(false);
   const [batchNotice, setBatchNotice] = useState<LobbyBatchNoticeState | null>(null);
@@ -274,14 +227,14 @@ function CharacterGalleryView() {
   const { mutate: markLatestSeen } = useMarkLobbyLatestSeenMutation();
   const markedLatestRef = useRef(false);
   // 点「最新」当场收起，不等标记已看的请求回来；点推荐、搜索、卡片都不影响。
-  const showLatestBadge = sort !== 'latest' && latestBadge.data?.has_new === true;
+  const showLatestBadge = !inWorld && sort !== 'latest' && latestBadge.data?.has_new === true;
 
   // 进过「最新」就推进水位线，列表为空也算看过；每次挂载只写一次。
   useEffect(() => {
-    if (sort !== 'latest' || markedLatestRef.current) return;
+    if (inWorld || sort !== 'latest' || markedLatestRef.current) return;
     markedLatestRef.current = true;
     markLatestSeen();
-  }, [sort, markLatestSeen]);
+  }, [inWorld, sort, markLatestSeen]);
 
   // 用户阅读角色详情时同步预取动态路由，减少点击进入后偶发等待路由资源的时间。
   useEffect(() => {
@@ -323,11 +276,10 @@ function CharacterGalleryView() {
         .sort((a, b) => b.s - a.s)
         .map(({ c }) => c);
     }
-    if (category) {
-      return characters.filter((c) => matchesLobbyCategory(c.personality_tags, category));
-    }
-    return characters;
-  }, [characters, query, category]);
+    return characters.filter(
+      (c) => isWorldCard(c) === inWorld && matchesLobbyCategory(c.personality_tags, category)
+    );
+  }, [characters, query, category, inWorld]);
 
   useLayoutEffect(() => {
     if (generalScrollRestored.current || restoreSnapshot || !data || isLoading) return;
@@ -501,113 +453,15 @@ function CharacterGalleryView() {
     return () => observer.disconnect();
   }, [hasMoreToRender, hasUnloadedTail, effectiveLimit, filtered.length, listBudget, restoreFloor]);
 
-  const finishRestore = useCallback(() => {
-    clearLobbyReturnSnapshot();
-    setIsRestoring(false);
-  }, []);
-
-  const restoreFromSnapshot = useCallback(
-    (allowScrollFallback: boolean): boolean => {
-      if (!restoreSnapshot || typeof window === 'undefined') return false;
-
-      const candidateIds = [
-        restoreSnapshot.anchorCharacterId,
-        ...restoreSnapshot.neighborCharacterIds,
-      ];
-      for (const id of candidateIds) {
-        const element = findLobbyCardElement(id);
-        // The selected ID may already be in the resolved list before its card is mounted.
-        // Give the real anchor a chance before falling back to a neighbour or a scroll offset.
-        if (!element) {
-          if (!allowScrollFallback && filtered.some((card) => card.id === id)) return false;
-          continue;
-        }
-        const rect = element.getBoundingClientRect();
-        window.scrollTo({
-          top: clampScrollY(window.scrollY + rect.top - restoreSnapshot.anchorViewportTop),
-          left: 0,
-          behavior: 'auto',
-        });
-        restoredAnchorIdRef.current = id;
-        finishRestore();
-        return true;
-      }
-
-      if (allowScrollFallback || filtered.length > 0 || isError) {
-        window.scrollTo({ top: clampScrollY(restoreSnapshot.scrollY), left: 0, behavior: 'auto' });
-        finishRestore();
-        return true;
-      }
-
-      return false;
-    },
-    [filtered, finishRestore, isError, restoreSnapshot]
-  );
-
-  useLayoutEffect(() => {
-    if (!isRestoring || isLoading) return;
-    restoreFromSnapshot(false);
-  }, [isLoading, isRestoring, restoreFromSnapshot]);
-
-  useEffect(() => {
-    if (!isRestoring || isLoading) return;
-    const timer = window.setTimeout(() => {
-      restoreFromSnapshot(true);
-    }, RESTORE_DEADLINE_MS);
-    return () => window.clearTimeout(timer);
-  }, [isRestoring, isLoading, restoreFromSnapshot]);
-
-  // The card can move *after* the first correct scroll: offscreen rows replace their
-  // intrinsic estimates or Next restores the document scroll.
-  // Keep the already visible anchor steady through those layout changes, never through user input.
-  useLayoutEffect(() => {
-    const id = restoredAnchorIdRef.current;
-    if (!restoreSnapshot || isRestoring || manualBatchChanged || !id) return;
-    const anchor = findLobbyCardElement(id);
-    if (!anchor) return;
-    let frame = 0;
-    let stopped = false;
-    const align = () => {
-      frame = 0;
-      if (stopped || !anchor.isConnected) return;
-      const top = clampScrollY(
-        window.scrollY + anchor.getBoundingClientRect().top - restoreSnapshot.anchorViewportTop
-      );
-      if (Math.abs(top - window.scrollY) > 1) window.scrollTo({ top, behavior: 'instant' });
-    };
-    const schedule = () => {
-      if (!stopped && !frame) frame = window.requestAnimationFrame(align);
-    };
-    const observer =
-      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(schedule) : undefined;
-    observer?.observe(document.body);
-    if (anchor.parentElement) observer?.observe(anchor.parentElement);
-    const inputEvents = ['pointerdown', 'touchstart', 'wheel', 'keydown'] as const;
-    const stop = () => {
-      if (stopped) return;
-      stopped = true;
-      observer?.disconnect();
-      window.cancelAnimationFrame(frame);
-      window.clearTimeout(deadline);
-      window.removeEventListener('scroll', schedule);
-      document.removeEventListener('load', schedule, true);
-      document.removeEventListener('contentvisibilityautostatechange', schedule, true);
-      for (const type of inputEvents) window.removeEventListener(type, stop, true);
-    };
-    const deadline = window.setTimeout(stop, RESTORE_DEADLINE_MS);
-    for (const type of inputEvents)
-      window.addEventListener(type, stop, { capture: true, passive: true });
-    window.addEventListener('scroll', schedule, { passive: true });
-    document.addEventListener('load', schedule, true);
-    document.addEventListener('contentvisibilityautostatechange', schedule, true);
-    schedule();
-    return stop;
-  }, [isRestoring, restoreSnapshot, manualBatchChanged]);
-
-  const cancelRestore = useCallback(() => {
-    if (!isRestoring) return;
-    finishRestore();
-  }, [finishRestore, isRestoring]);
+  const cancelRestore = useLobbyRestore({
+    restoreSnapshot,
+    isRestoring,
+    setIsRestoring,
+    filtered,
+    isLoading,
+    isError,
+    manualBatchChanged,
+  });
 
   const captureReturnSnapshot = useCallback(
     (characterId: string) => {
@@ -726,20 +580,52 @@ function CharacterGalleryView() {
     [cancelRestore, listBudget.initialRenderCount]
   );
 
+  const handleZoneChange = (next: LobbyZone) => {
+    if (next === zones.zone && !hasQuery) return scrollLobbyToTop();
+    trackInstantInteraction('lobby_filter_change', '/characters');
+    cancelRestore();
+    setRestoreSnapshot(null);
+    setBatchNotice(null);
+    setQuery('');
+    if (next === zones.zone) return;
+    const leaving = { sort, category, tailRequested, manualBatchChanged };
+    const view = zones.enter(next, {
+      ...leaving,
+      renderLimit: effectiveLimit,
+      scrollY: hasQuery ? 0 : window.scrollY,
+    });
+    setSort(view?.sort ?? 'recommended');
+    setCategory(view?.category ?? null);
+    setTailRequested(view?.tailRequested ?? false);
+    setManualBatchChanged(view?.manualBatchChanged ?? false);
+    setRenderLimit(view?.renderLimit ?? listBudget.initialRenderCount);
+  };
+
   const listHeader = (
     <>
-      <RoleplayHeader active="discover" recommended={isUnfilteredRecommended}>
+      <RoleplayHeader
+        active="discover"
+        recommended={isUnfilteredRecommended}
+        title={
+          <LobbyZoneTabs
+            zone={zones.zone}
+            showWorldNew={zones.showWorldNew}
+            onSelect={handleZoneChange}
+          />
+        }
+        create={<LobbyCreateButton zone={zones.zone} />}
+      >
         {searchBar}
       </RoleplayHeader>
       {sortTabs}
-      {!hasQuery ? (
+      {hasQuery ? (
+        search.filterBar
+      ) : inWorld ? null : (
         <LobbyCategoryBar
           className={hiddenWhileRestoring}
           category={category}
           onChange={handleCategoryChange}
         />
-      ) : (
-        search.filterBar
       )}
       {batchNotice && isUnfilteredRecommended ? (
         <LobbyBatchNotice
@@ -755,7 +641,11 @@ function CharacterGalleryView() {
     return (
       <>
         {listHeader}
-        <LobbyGridSkeleton className={hiddenWhileRestoring} />
+        {inWorld && !hasQuery ? (
+          <LobbyWorldListSkeleton className={hiddenWhileRestoring} />
+        ) : (
+          <LobbyGridSkeleton className={hiddenWhileRestoring} />
+        )}
       </>
     );
   }
@@ -786,11 +676,21 @@ function CharacterGalleryView() {
             hiddenWhileRestoring
           )}
         >
-          还没有角色
+          {inWorld ? '还没有大世界' : '还没有角色'}
         </p>
       </>
     );
   }
+
+  const listProps = {
+    className: hiddenWhileRestoring,
+    characters: visibleCharacters,
+    experiencedIds,
+    eagerImageCount: listBudget.eagerImageCount,
+    highPriorityImageCount: listBudget.highPriorityImageCount,
+    onImageSettled: handleImageSettled,
+    onSelect: handleSelectCharacter,
+  };
 
   return (
     <>
@@ -802,18 +702,10 @@ function CharacterGalleryView() {
           categoryLabel={getLobbyCategory(category)?.label ?? null}
           onClearCategory={() => handleCategoryChange(null)}
         />
+      ) : inWorld && !hasQuery ? (
+        <LobbyWorldList {...listProps} />
       ) : (
-        <LobbyGrid
-          className={hiddenWhileRestoring}
-          characters={visibleCharacters}
-          experiencedIds={experiencedIds}
-          eagerImageCount={listBudget.eagerImageCount}
-          highPriorityImageCount={listBudget.highPriorityImageCount}
-          wishSeed={wishSeed}
-          sort={sort}
-          onImageSettled={handleImageSettled}
-          onSelect={handleSelectCharacter}
-        />
+        <LobbyGrid {...listProps} wishSeed={wishSeed} sort={sort} />
       )}
       {/* 渲染哨兵放在网格外：恢复滚动期间网格带 invisible，哨兵不受影响。 */}
       {hasMoreToRender ? (

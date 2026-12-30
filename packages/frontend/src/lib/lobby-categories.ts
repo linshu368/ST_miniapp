@@ -88,7 +88,8 @@ export const LOBBY_PRIMARY_CATEGORIES: readonly LobbyCategoryDefinition[] = [
   },
   {
     id: 'world',
-    label: '大世界',
+    // 不叫「大世界」：那是大厅另一个分区的名字，这里收的是玩法偏冒险的纯文本卡
+    label: '冒险',
     tier: 'primary',
     matchTags: [
       '大世界',
