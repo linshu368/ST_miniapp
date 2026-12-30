@@ -10,6 +10,7 @@ import { maybeAutoCheckMemory } from '../memory-bar/update.js';
 import type { buildPrompt } from '../engine/index.js';
 import type { InstructionSlotModes } from '../engine/types.js';
 import { FirstTokenDeadlineError } from '../generation/first-token-fallback.js';
+import { ADVANCED_CHAT_MAX_VISIBLE_CHARS } from '../generation/generation-stream.js';
 import type { GenerationHooks, GenerationRequest, GenerationResult } from '../generation/index.js';
 import type { SseTapResult } from '../generation/upstream.js';
 import { TextPostprocessRepository } from '../text-postprocess/repository.js';
@@ -50,6 +51,9 @@ export function buildGenerationRequest(
     // 作者试聊自己的卡不算用户累计轮数（增长提示、邀请奖励都看它）
     countsTowardUserRounds: session.creator_test !== true,
     stream: true,
+    ...(scope.cardFormat === 'advanced'
+      ? { maxVisibleChars: ADVANCED_CHAT_MAX_VISIBLE_CHARS }
+      : {}),
     firstToken: {
       primaryAttemptId,
       requestStartedAt,
