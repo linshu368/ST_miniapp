@@ -209,3 +209,23 @@ test('@advanced @advanced-chat @layout 风月来的卡：文字颜色留着，�
   await expect(lastReply(page).locator('font')).toHaveCount(0);
   await expect(lastReply(page).getByText('“进来坐。”')).toBeVisible();
 });
+
+test('@advanced @advanced-chat 风月来的卡：外层标签还没写完，正文就边写边出来', async ({
+  page,
+}) => {
+  await openCard(page, { content: { display: { origin: 'fengyue' } } });
+  const story = Array.from(
+    { length: 60 },
+    (_, i) => `<font color="#00008B">“第${i}夜。”</font>雾从海面漫上来。\n`
+  ).join('\n');
+  await say(
+    page,
+    `照着回复：<ai>\n<div class="main-text">\n${story}\n</div>\n<details><summary>状态</summary>茶馆</details>\n</ai>`
+  );
+  await expect(lastReply(page).getByText('“第1夜。”')).toBeVisible();
+  await expect(page.getByPlaceholder('对方正在回复')).toBeVisible();
+  await expect(lastReply(page).getByText('状态')).toHaveCount(0);
+  await replied(page);
+  await expect(lastReply(page).getByText('“第59夜。”')).toBeVisible();
+  await expect(lastReply(page).locator('summary')).toHaveText('状态');
+});
