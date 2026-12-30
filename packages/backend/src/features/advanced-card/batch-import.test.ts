@@ -28,9 +28,9 @@ vi.mock('./images.js', async (original) => ({
   transferCardImage: mocks.transfer,
 }));
 
+import { officialCreatorId } from '../creator/official.js';
 import { importPurchasedCard } from './batch-import.js';
 
-const owner = '00000000-0000-4000-8000-000000000001';
 const raw = (extra: Record<string, unknown> = {}) => ({
   title: '灯塔',
   description: '一座没有船来的灯塔',
@@ -39,7 +39,6 @@ const raw = (extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 const input = (extra: Record<string, unknown> = {}) => ({
-  owner_user_id: owner,
   batch: '2026-12-30',
   raw: raw(extra),
   cover_base64: Buffer.from('图').toString('base64'),
@@ -60,24 +59,24 @@ describe('导入买来的卡', () => {
     mocks.get.mockRejectedValue(Object.assign(new Error(), { code: 'P0404' }));
     mocks.create.mockImplementation(async (card) => stored(card));
     mocks.publish.mockImplementation(async () => stored({ state: 'ready', visibility: 'public' }));
-    // 第一次查用户在不在，第二次查图有没有用过
-    mocks.query.mockResolvedValueOnce([{ id: owner }]).mockResolvedValue([]);
+    mocks.query.mockResolvedValue([]);
   });
 
   it('记下批次、补上封面；没写标签也直接公开', async () => {
     const result = await importPurchasedCard(input());
     const card = mocks.create.mock.calls[0]![0];
-    expect(card).toMatchObject({ ownerId: owner, batch: '2026-12-30', source: 'other' });
+    expect(card).toMatchObject({
+      ownerId: officialCreatorId(),
+      batch: '2026-12-30',
+      source: 'other',
+    });
     expect(card.content.info.tags).toEqual([]);
     expect(card.content.display.cover).toBe(`asset:${mocks.storeCover.mock.calls[0]![0]}`);
     expect(result).toMatchObject({ created: true, public: true, cover_used: true, missing: [] });
   });
 
   it('别的卡用过的图不收，也不建卡', async () => {
-    mocks.query
-      .mockReset()
-      .mockResolvedValueOnce([{ id: owner }])
-      .mockResolvedValue([{ id: 'x' }]);
+    mocks.query.mockResolvedValue([{ id: 'x' }]);
     await expect(importPurchasedCard(input())).rejects.toMatchObject({
       code: 'ADVANCED_COVER_USED',
     });

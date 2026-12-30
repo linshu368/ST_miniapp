@@ -35,7 +35,6 @@ const ERRORS: Record<string, { status: number; code: string; message: string }> 
     code: ADVANCED_COVER_USED,
     message: '这张图已经是别的卡的封面，请换一张',
   },
-  OWNER_NOT_FOUND: { status: 404, code: 'NOT_FOUND', message: '没有这个用户' },
   FEATURE_UNAVAILABLE: { status: 403, code: 'FORBIDDEN', message: '大世界卡暂未开放' },
   [ADVANCED_ASSIST_BUSY]: {
     status: 429,

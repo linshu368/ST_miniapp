@@ -135,6 +135,9 @@ RESET ROLE; SET ROLE service_role;
 SELECT app_core.mutate_creator_character(:o, :a, 'delete', NULL, '{}');
 SELECT t.ok((SELECT deleted_at IS NOT NULL AND visibility = 'private' FROM app_core.character_creations WHERE character_id = :a), '删除沿用现有入口');
 SELECT t.fails(format('SELECT app_core.mutate_advanced_card(%L,%L,''save'',8,t.shell(''x'',NULL,''h'',''x''))', :o, :a), 'P0404', '删除后不能再改');
+-- 官方发布的卡归系统用户
+SELECT app_core.mutate_advanced_card('c0f1c1a1-1230-4000-8000-000000000000', gen_random_uuid(), 'create', NULL, t.shell('官', NULL, 'g1', '一'));
+SELECT t.ok((SELECT count(*) = 1 FROM app_core.character_creations WHERE owner_user_id = 'c0f1c1a1-1230-4000-8000-000000000000'), '系统用户名下可以建卡');
 -- 采购批次与没写标签的卡
 \set b '''aaaaaaaa-0000-4000-8000-0000000000b1'''
 SELECT app_core.mutate_advanced_card(:o, :b, 'create', NULL, t.shell('批', :c, 'b1', '一') || '{"purchase_batch":"2026-12-30"}' || jsonb_build_object('draft', (t.shell('批', :c, 'b1', '一')->'draft') || '{"tags":[]}'));

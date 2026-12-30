@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { AdvancedImportNoteSchema, AdvancedImportSourceSchema } from './advanced-cards';
 
-/** 运营 CLI `world-card import`：把买来的卡一张张导进来，记下是哪一批。 */
+/** 运营 CLI `world-card import`：把买来的卡一张张导进来，由官方发布、不写作者，记下是哪一批。 */
 
 /** 后端收到的图片不是一张新图：别的卡已经用它当封面，换一张再试 */
 export const ADVANCED_COVER_USED = 'ADVANCED_COVER_USED';
@@ -10,7 +10,6 @@ export const PURCHASE_BATCH_PATTERN = /^\d{4}-\d{2}-\d{2}(-\d{1,2})?$/;
 
 export const AdminImportAdvancedCardRequestSchema = z
   .object({
-    owner_user_id: z.string().uuid(),
     batch: z.string().regex(PURCHASE_BATCH_PATTERN),
     /** 导出文件的 JSON 原文 */
     raw: z.record(z.unknown()),

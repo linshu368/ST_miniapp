@@ -42,6 +42,7 @@ import {
 import { getOrCreateDbUser } from '../lib/user.js';
 import { optionalProductAuth, requireProductAuth } from '../middleware/product-auth.js';
 import { Prisma } from '@prisma/client';
+import { isOfficialCreator } from '../features/creator/official.js';
 import { publicAuthorName, publicCreatorIdSql } from '../features/creator/public-author.js';
 import { readContinuationCharacterDetail } from '../features/continuations/detail.js';
 import { cardFormatMark } from '../features/advanced-card/card-format.js';
@@ -214,6 +215,8 @@ async function resolveCharacterDetailCredit(
       LEFT JOIN app_core.users settings ON settings.id = creation.owner_user_id
       WHERE creation.character_id = ${characterId}::uuid
     `;
+    if (isOfficialCreator(profile?.owner_user_id))
+      return { author_name: '', ...cardFormatMark(profile?.card_format) };
     if (profile)
       return {
         author_name: publicAuthorName(profile),

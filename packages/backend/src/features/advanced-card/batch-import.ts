@@ -12,6 +12,7 @@ import {
 import { queryRestShapedRows } from '../../lib/db.js';
 import { compressCover } from '../../lib/image-thumbnail.js';
 import { hasCreatorCoverAsset, storeCreatorCoverBytes } from '../creator/covers.js';
+import { officialCreatorId } from '../creator/official.js';
 import { convertCard, storableJson } from './convert/index.js';
 import { hashedUuid, transferCardImage } from './images.js';
 import { AdvancedCardRepository } from './repository.js';
@@ -20,13 +21,13 @@ const failure = (code: string, message: string) => Object.assign(new Error(messa
 const IMAGE_SLOTS = ['cover', 'background_desktop', 'background_mobile'] as const;
 
 /**
- * 导入一张买来的卡。走的是和用户一键导入同一套转换，多做三件事：记批次、补封面、按需直接公开。
+ * 导入一张买来的卡。走的是和用户一键导入同一套转换，多做几件事：由官方发布、记批次、补封面、按需直接公开。
  * 同一份文件重复导入得到同一张卡，不改已有内容，所以中途断了可以整批重跑。
  */
 export async function importPurchasedCard(
   input: AdminImportAdvancedCardRequest
 ): Promise<AdminImportAdvancedCardData> {
-  const { owner_user_id: ownerId, batch } = input;
+  const ownerId = officialCreatorId();
   const raw = storableJson(input.raw) as Record<string, unknown>;
   const id = hashedUuid(`purchased-card:${ownerId}:${JSON.stringify(raw)}`);
   const repo = new AdvancedCardRepository();
@@ -35,14 +36,20 @@ export async function importPurchasedCard(
   let card = existing;
   let coverUsed = false;
   if (!card) {
-    await assertUserExists(ownerId);
     const display = await storeOwnImages(converted.content.display, ownerId);
     if (!advancedImageAssetId(display.cover)) {
       display.cover = `asset:${await storeCover(id, ownerId, Buffer.from(input.cover_base64, 'base64'))}`;
       coverUsed = true;
     }
     const content = { ...converted.content, display };
-    card = await repo.create({ id, ownerId, content, source: converted.source, raw, batch });
+    card = await repo.create({
+      id,
+      ownerId,
+      content,
+      source: converted.source,
+      raw,
+      batch: input.batch,
+    });
   }
   const missing = advancedPublishMissingFields(card.content);
   if (input.publish && !missing.length && !isPublic(card))
@@ -75,14 +82,6 @@ async function findCard(repo: AdvancedCardRepository, id: string, ownerId: strin
   }
 }
 
-async function assertUserExists(id: string): Promise<void> {
-  const rows = await queryRestShapedRows<{ id: string }>(
-    Prisma.sql`select id from app_core.users where id = ${id}::uuid`,
-    AbortSignal.timeout(5_000)
-  );
-  if (!rows.length) throw failure('OWNER_NOT_FOUND', 'card owner not found');
-}
-
 /** 文件里带的图片链接先存到我们这里；取不到的原样留着，和用户自己导入时一样 */
 async function storeOwnImages(display: AdvancedCardContent['display'], ownerId: string) {
   const stored = { ...display };
@@ -94,7 +93,7 @@ async function storeOwnImages(display: AdvancedCardContent['display'], ownerId: 
   return stored;
 }
 
-/** 编号只看图片内容、不分作者：换一个号上架下一批，也认得出这张图用过了 */
+/** 编号由图片内容决定，下一批再拿到同一张图也认得出来 */
 async function storeCover(cardId: string, ownerId: string, original: Buffer): Promise<string> {
   const id = hashedUuid(`purchased-cover:${createHash('sha256').update(original).digest('hex')}`);
   const taken = await queryRestShapedRows<{ id: string }>(
