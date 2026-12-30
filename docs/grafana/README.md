@@ -49,10 +49,11 @@
 
 ## 聊天｜01 成功率与首发失败（2026-11-24）· 聊天｜02 兜底成功率与失败原因（2026-11-26）
 
-`st-chat-success.json`（uid `st-chat-success`，Prometheus `grafanacloud-prom`）。按模型的视图（视图 1、视图 2/3、按小时总览、每模型小图）都按「栏目 · 平台 · 模型」分行，同一模型在付费和畅聊都在架时（如 Surplus deepseek-v4.1-flash-1017，2026-11-27 起）分两行；栏目值在查询里改名为 付费 / 畅聊，「模型」变量的取值带原始 lane 供小图选择器用。数据是后端每轮聊天结束时上报的 `st_chat_turns_total{platform, model, lane, outcome, primary_outcome, rescue}`，口径实现在 `packages/backend/src/features/generation/turn-outcome.ts`，不经 Supabase，没有 2026-11-24 发布前的历史。
+`st-chat-success.json`（uid `st-chat-success`，Prometheus `grafanacloud-prom`）。按模型的视图（视图 1、视图 2/3、按小时总览、每模型小图）都按「栏目 · 平台 · 模型」分行，同一模型在付费和畅聊都在架时（如 Surplus deepseek-v4.1-flash-1017，2026-11-27 起）分两行；栏目值在查询里改名为 付费 / 畅聊，「模型」变量的取值带原始 lane 供小图选择器用。数据是后端每轮聊天结束时上报的 `st_chat_turns_total{platform, model, lane, outcome, primary_outcome, rescue, reason}`，口径实现在 `packages/backend/src/features/generation/turn-outcome.ts`，不经 Supabase，没有 2026-11-24 发布前的历史。
 
 - 用户失败（`outcome`）：首发 + 首字兜底 + 出字后重写之后，用户最终仍是报错 / 中断 / 拒答 / 超时。
 - 首发失败（`primary_outcome`）：报错＝出字前失败（含由兜底交付）；中断＝出字后卡住、流内错误、断开、被截断；拒答＝正文开头命中运营词池（`chat_recovery_config`，开关关着也判）或供应商内容过滤；超时＝首字兜底真正替它交付，或谁都没出字。
+- 首发拒答的原因（`reason`，首发没拒答为 none）：`minor`＝模型在拒答文字里自己提到未成年、低龄或学生身份；`other`＝其余文字拒答，包括没说原因的；`content_filter`＝供应商内容过滤，Surplus 只回传这一个词、看不到原因，所以单列不猜。`minor` 是下限。规则在 `refusal-kind.ts`，只认拒答原文：看用户输入几乎都漏，看角色卡会把大量无关轮次算进来。命中词池时用户那边立刻掐断重写，后台最多再旁听 3 秒 / 300 字用来判断原因，原文不落库、不进日志。词池没认出来的未成年拒答也记成拒答（用户结果和首发结果一起改）；这些句式不要加进词池，加了会被换模型重写。
 - 余额/VIP 拒绝、用户停止不计。`rescue`：none / fallback（首字兜底交付）/ rewrite（出字后重写成功）。
 - 只看在架模型（2026-11-26）：后端每次导出（15 秒）上报 `st_chat_model_listed{platform, model, lane}=1`，名单 = 模型目录里启用的（lane=chat）+ 畅聊快照在架的（lane=free_zone，上游按 `freeModelUpstream`），实现在 `features/generation/listed-chat-models.ts`，标签与 `st_chat_turns_total` 同走 `identity()`。看板每个计数子式（含「模型」变量）在聚合前 `and on (platform, model, lane) (… @ end())`，按时间范围终点那一刻的名单过滤；下架模型的历史不再显示。名单指标 2026-11-26 发版后才有，时间范围终点早于发版时看板为空。后端没上报名单（进程刚起、遥测关闭）时整张看板为空，属预期。
 - 计数用「区间末值 − 区间起点值（区间内新出现的组合按 0）」，不用 `increase`：每个标签组合第一次出现时起始值已是 1，`increase` 会丢这一条，发版后标签带新版本号也会重新出现，少见的失败类型会被系统性少算。
@@ -68,7 +69,8 @@
 - 失败四类与对话同口径：报错（出字前失败）/ 中断（出字后没写完，含截断，`reason=length`）/ 拒答（词池命中或供应商内容过滤）/ 超时（首发 8 秒、兜底 15 秒没出字，或撞 180 秒总时限 `total_deadline`）。竞速前就失败（读预设、没配 key）只记 turns，`reason=setup_failed`。
 - 两个用户失败率并列：后端分不清用户停止和掉线，两种都不计，限流（4xx）也不经过润色，所以「模型原因」偏低；前端「实际看到的」=（error + timeout）÷ 非 aborted，包含全部，但有少量用户上报不到。
 - 起了兜底但首发先出字的，那次兜底不计。与对话不同：用户中途离开前首发已有结局的，首发那一条照记。
-- 拒答命中的词和正文开头（最多 60 字）只进 Railway 日志 `creator.polish.finished`（`primaryRefusalKeyword` / `primaryRefusalOpening`，兜底同名换前缀），不进指标。命中即掐断，所以开头常常不足 60 字。
+- 拒答按 `reason` 分三种，互斥，加起来就是 `outcome="refused"`：`refusal_minor`（模型的拒答原话明确提到未成年、低龄或学生身份）、`refusal_words`（其余文字拒答，含没说原因的）、`content_filter`（供应商拦截、不给原因，不猜是否涉及未成年）。只有背景润色分 `refusal_minor`；开场白首发 Grok 只有供应商拦截，没有原话可判。不按用户草稿的关键词判：正常写完的草稿里也常有年龄、校园词。Google 的 403 内容拦截不在拒答里，出字前记报错、出字后记中断。
+- 为了判原话，背景润色命中词池后会在后台再读一段（最多 200 字或 3 秒），兜底照样立刻启动。拒答命中的词、原话（最多 200 字）和分类只进 Railway 日志 `creator.polish.finished`（`primaryRefusalKeyword` / `primaryRefusalOpening` / `primaryRefusedMinor`，兜底同名换前缀），不进指标；开场白命中即掐断，原话会很短。
 - 计数公式用 `increase(… anchored)` + 新序列首值，进程重启不会少算。走势是 24 小时滚动比例，润色每天只有一两百次，按小时看没有意义。
 - 背景首发分桶实验（2026-12-18 起）：背景润色每次随机 1:1 分两个首发模型，兜底相同。12-18 起 `x-ai/grok-4.20` 对 `google/gemini-4-argon`，12-21 起 grok 对 `google/gemini-4-hydrogen`，12-23 起 hydrogen 对 `google/gemini-helium`（grok 退出背景，开场白、状态栏仍是 grok）；看新实验时，时间范围从换模型的部署时间起选。hydrogen 关不掉思考：8 秒内开始思考就先不起兜底，正文最迟等 23 秒；grok、helium 是 8 秒内要出正文。背景组的「用户失败率 · 模型原因」「首发成功率」和两张失败原因表按 `model`（首发模型）分开；「实际看到的」按前端标签 `polish_bucket`（hydrogen / helium，旧实验为 grok、argon，来自后端响应头 `X-Creator-Polish-Bucket`）分开，发版前的记录这个标签为空。兜底那一路两桶是同一个模型，兜底成功率不分桶。每一路的 OpenRouter generation id 在 Railway `creator.polish.finished` 的 `primaryGenerationId` / `fallbackGenerationId` / `rewriteGenerationId`，日志里还有 `bucket`。
 - 每次成本（2026-12-18 起）：润色每一路调用记进 `ops.llm_calls`（lane `polish_opening` / `polish_background`，同一次润色共用 `task_run_id`，等于日志里的 `runId`），现有补成本任务按 generation id 补实际花费。面板「润色：每次成本」读 `analytics.creator_polish_run_costs`（每次润色一行，Postgres 数据源），按模块 · 首发模型分行；每次成本只算各路都已补齐的润色，约 20 分钟后才有。

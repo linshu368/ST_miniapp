@@ -26,6 +26,7 @@ import {
 } from './stream-recovery.js';
 import { readChatRecoveryConfig } from './chat-recovery-config.js';
 import { recordStreamEnd } from './costs/call-ledger.js';
+import { REFUSAL_TEXT_CHARS } from './refusal-kind.js';
 /**
  * 单次聊天回复的可见正文上限（字符）。只数用户看得到的正文，不含推理。
  * 对应约 3300 token（实测 1.65 字符/可见 token）。这是产品上有意收紧的长度：近 7 天约 1.4%
@@ -41,6 +42,9 @@ export const CHAT_MAX_VISIBLE_CHARS = 5_400;
 export const ADVANCED_CHAT_MAX_VISIBLE_CHARS = 20_000;
 export const visibleCharLimit = (request: GenerationRequest): number =>
   request.maxVisibleChars ?? CHAT_MAX_VISIBLE_CHARS;
+
+/** 命中拒答后为判断原因最多再旁听多久；重写在此期间已经开始，不受影响 */
+const REFUSAL_TAIL_MS = 3_000;
 
 type StreamInput = {
   request: GenerationRequest;
@@ -309,6 +313,9 @@ export async function consumeStream(input: StreamInput): Promise<GenerationResul
     onReasoning: emit.reasoning,
     stallMs: rules.interruption?.stallMs ?? null,
     refusal: rules.refusal,
+    refusalTail: input.observation.turn
+      ? { maxChars: REFUSAL_TEXT_CHARS, maxMs: REFUSAL_TAIL_MS }
+      : undefined,
     truncated: billing.provider === 'surplus' && upstreamRes.headers.get('x-si-truncated') === '1',
   });
   logPrimaryEnd(input, primary, emit.visibleChars);
@@ -316,6 +323,7 @@ export async function consumeStream(input: StreamInput): Promise<GenerationResul
   if (input.observation.turn) {
     input.observation.turn.deliveredEnd = primary.end;
     input.observation.turn.recovered = delivered.recovered;
+    input.observation.turn.refusalText = primary.refusalText ?? null;
   }
   await settleOnce(delivered.result);
   if (primary.error && !delivered.recovered && primary.end !== 'output_cap')

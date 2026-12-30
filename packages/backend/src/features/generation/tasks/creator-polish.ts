@@ -121,6 +121,8 @@ export async function streamCreatorPolish(
     refusal: recovery
       ? { checkChars: recovery.refusal.check_chars, keywords: recovery.refusal.keywords }
       : null,
+    // 开场白首发 Grok 只有供应商拦截、没有拒答原话，分不出来（用户 12-30 定先不拆）
+    splitRefusals: input.target === 'background',
     signal,
     onDelta: (text) => send({ type: 'delta', text }),
     onReset: () => send({ type: 'reset' }),
