@@ -95,63 +95,6 @@ def cmd_start(args: argparse.Namespace) -> int:
 
     task_json_path = full_path / FILE_TASK_JSON
 
-    # 在 active pointer 和状态写入前阻断未完成的模块影响声明。
-    try:
-        from module_knowledge import KnowledgeError, validate_module_impact
-
-        task_data = read_json(task_json_path) if task_json_path.is_file() else None
-        if not task_data:
-            raise KnowledgeError("任务缺少可读 task.json")
-        validate_module_impact(task_data)
-    except (KnowledgeError, OSError, ValueError, json.JSONDecodeError) as exc:
-        print(colored(f"Error: module impact declaration invalid: {exc}", Colors.RED))
-        return 1
-
-    # 新任务必须在任何活动指针或状态写入前完成 Android/iOS 性能评估。
-    # 旧任务没有该字段时保持兼容，避免流程升级阻断在途工作。
-    try:
-        from mobile_performance_gate import (
-            MobilePerformanceGateError,
-            validate_mobile_performance,
-        )
-
-        validate_mobile_performance(task_data)
-    except (MobilePerformanceGateError, OSError, ValueError, json.JSONDecodeError) as exc:
-        print(colored(f"Error: mobile performance declaration invalid: {exc}", Colors.RED))
-        return 1
-
-    # Also applies to old tasks resumed after the policy change; never write state first.
-    try:
-        from logging_planning_gate import LoggingPlanningGateError, validate_logging_integration
-
-        validate_logging_integration(task_data)
-    except (LoggingPlanningGateError, OSError, ValueError) as exc:
-        print(colored(f"Error: logging integration declaration invalid: {exc}", Colors.RED))
-        return 1
-
-    # 新任务必须在任何活动指针或状态写入前完成多端策略归属确认。
-    # 旧任务没有该字段时保持兼容，避免流程升级阻断在途工作。
-    try:
-        from surface_policy_gate import SurfacePolicyGateError, validate_surface_policy
-
-        validate_surface_policy(task_data)
-    except (SurfacePolicyGateError, OSError, ValueError) as exc:
-        print(colored(f"Error: surface policy declaration invalid: {exc}", Colors.RED))
-        return 1
-
-    # 新任务必须在任何活动指针或状态写入前确认是否需要补充功能说明到 AI玩法助手。
-    # 旧任务没有该字段时保持兼容，避免流程升级阻断在途工作。
-    try:
-        from player_assistant_docs_gate import (
-            PlayerAssistantDocsGateError,
-            validate_player_assistant_docs,
-        )
-
-        validate_player_assistant_docs(task_data)
-    except (PlayerAssistantDocsGateError, OSError, ValueError) as exc:
-        print(colored(f"Error: player assistant docs declaration invalid: {exc}", Colors.RED))
-        return 1
-
     if not resolve_context_key():
         # Degraded mode: no session identity available.
         # Hook didn't inject TRELLIS_CONTEXT_ID (common on Windows + Claude Code,
@@ -468,7 +411,7 @@ Examples:
   python task.py create "Add login feature" --slug add-login --package cli
   python task.py create "Add login feature" --meta linear=ENG-123 --meta epic=auth
   python task.py create "Child task" --slug child --parent .trellis/tasks/01-21-parent
-  python task.py add-context <dir> implement .trellis/spec/cli/backend/auth.md "Auth guidelines"
+  python task.py add-context <dir> implement .trellis/spec/backend/app/index.md "Backend guidelines"
   python task.py set-branch <dir> task/add-login
   python task.py start .trellis/tasks/01-21-add-login
   python task.py current --source

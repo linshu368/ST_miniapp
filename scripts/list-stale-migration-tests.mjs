@@ -182,7 +182,7 @@ function main() {
       `删除时同步 package.json 里引用它们的命令：${withScripts.map((i) => basename(i.path)).join(', ')}`
     );
   console.log(
-    '删除时同步：scripts/check-legacy-references.mjs 里指向这些文件的放行；spec/docs 里的引用注明已删。'
+    '删除时同步：scripts/check-legacy-references.mjs 里指向这些文件的放行，以及文档里对它们的引用。'
   );
   console.log(`保留 ${kept.length} 个（--json 查看逐个原因）`);
 }

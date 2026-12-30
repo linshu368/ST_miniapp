@@ -1,14 +1,10 @@
 # Backend 运行时日志与告警
 
-2026-11-20 剧情记忆本地候选：新增压缩阶段终态、真实非空白输出字数、提示词目标/实际校验线/硬上限、usage与结束原因，并通过Pino白名单保留。任务摘要记录已提交范围，收尾未知不报成功；不记录档案或对话正文。字段与查询见[剧情记忆运行说明](story-memory-compression.md)。
-
-状态：2026-11-16 补齐异常边界、数据库 cause、warn 告警、对账轮次、代理关联与门禁，本地实现，尚未部署。以本文和 `11-12-backend-observability` 任务为准；旧 logging/error-code design 中的持久化、补传和窗口告警不属于本次实现。
-
-实现和测试已集中到 [日志模块目录](../packages/backend/src/platform/observability/README.md)，包含规则文件与无启动副作用的 SDK 候选入口。规则唯一来源为该目录的 `alert-rules.json`，不再读取 LOG_ALERT_RULES 环境变量；模块及精确 HTTP/上游状态筛选已实现。
+实现和测试已集中到 [日志模块目录](../packages/backend/src/platform/observability/README.md)，包含规则文件与无启动副作用的 SDK 候选入口。规则唯一来源为该目录的 `alert-rules.json`。
 
 ## 输出与查询
 
-### 中文摘要（2026-11-16，本地未部署）
+### 中文摘要
 
 首行 msg 显示“中文模块·技术模块 / 调用场景 / 真实结果 / 安全错误说明 / 状态及耗时”，新增 module_name、scenario、result、error_message。call_scene 将已注册 HTTP 路由模板或定时任务名传给 DB/供应商子日志；原始 URL、查询及正文不进入该字段。未知模块/场景保留机器码，没有结果的 info 不自动视作成功。展示词表集中在日志目录 labels.zh-CN.ts，SDK 只导出可注入展示工厂；示例和字段边界见 [模块说明](../packages/backend/src/platform/observability/README.md#8-railway-中文首行与场景)。
 
@@ -136,26 +132,6 @@ Sentry 的异常、日志、breadcrumb、span 各自经过出口投影；自动�
 
 通知直接复用 Feishu HTTP adapter，最多 4 个并发，2.5 秒超时，不重试、不落库、不积压、不补发。过载丢弃通知并记录 `observability.alert.capacity_exceeded`，发送失败记录 `observability.alert.delivery_failed`，这些内部事件不再次触发告警。关闭进程时仅有界等待正在发送的通知。这个开关不控制原支付 outbox/余额告警。
 
-## 错误契约迁移矩阵
-
-| 评审差异                         | 本批处理与消费者                                                                                                                                                                                                                 |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 支付建单 400 兜底                | 已知套餐/购买开关业务拒绝保留 PAYMENT_CREATE_FAILED/400；typed CheckoutError 按配置500、上游502/503、限流429、超时504、写入未知500分类。未知异常500，禁止返回 raw message。Frontend 以通用 envelope/message 处理，不自动重发建单 |
-| upstream_error 502/504           | 总超时改 upstream_timeout/504；流内同码。前端接受新旧码、保留已收到文本；首字超时专有码不变                                                                                                                                      |
-| MODEL_UNAVAILABLE 400/409        | 模型切换改409，与广场一致；保留原 code，前端通用失败分支                                                                                                                                                                         |
-| 广场余额不足409/402              | 改402，保留 INSUFFICIENT_BALANCE；消费方不依赖409作为余额判断                                                                                                                                                                    |
-| Telegram 鉴权                    | 缺失/非法身份401增加 UNAUTHORIZED；缺服务配置500/CONFIGURATION_ERROR。删除 URL/initData console                                                                                                                                  |
-| Admin 身份依赖                   | 无身份401、无权限403；身份服务5xx/网络和角色查询故障503/AUTH_DEPENDENCY_UNAVAILABLE。Admin、文本后处理、Creator 和 CLI 的对应 catch 同步；不再误触发重新登录                                                                     |
-| 素材/代理 message-only           | 保留顶层 message，兼容增加 code；代理响应继续原样透传，只有本地失败分类。代理新增30秒明确截止                                                                                                                                    |
-| 运营模型测试超时                 | 504/MODEL_TEST_TIMEOUT；网络仍502/MODEL_TEST_NETWORK_ERROR；Admin 显示安全服务消息                                                                                                                                               |
-| 图片描述422兜底                  | 本批保留公开协议；底层 transport 和 image.description.failed 的 errorCode 记录技术原因。持久化 ImageErrorCode 涉及任务状态消费者，不能仅凭现有字符串统一改状态                                                                   |
-| 支付交易号冲突409/500            | 保留已验签业务拒绝与结算持久化失败的不同边界；不把未知数据库失败自动转成可重试冲突；既有幂等/回调测试验证                                                                                                                        |
-| FEATURE_FREE_TRIAL_INVALID_STATE | 保留公开码和现有失败闭合。非法限额/ordinal/status 与 RPC 预留失效证据来源不同，不按同名码猜测重试资格；需在独立业务状态迁移中拆分                                                                                                |
-| 通用 INTERNAL/UPSTREAM 等        | 保留未完成消费者迁移的旧公开码；HTTP 实际状态、DB/供应商操作与安全原始异常上下文用于排障，不全局重写业务结果                                                                                                                     |
-| 设计目录第2—11节候选码           | 目录是评审词汇，不代表每个码都有真实生产者；仅 shared 与已验证的生产者接入项成为当前公开契约                                                                                                                                     |
-
-兼容发布：Backend 兼容增加字段/码 → 对应消费者验证。旧客户端保留通用错误显示。无数据库迁移和历史状态回填。公共码的三个保留范围（媒体描述、免费试用、其余兜底）仍需后续业务契约迁移，不把本批日志整改当作全部错误目录落地。
-
 ## 验证与发布
 
 本地：`pnpm lint:backend-logging`、`pnpm lint:complexity`、backend 相关测试与全量无凭证测试、shared 测试、`pnpm -r typecheck`、Frontend/Admin build。安全测试覆盖私密输入、并发上下文、一次终态、socket 断开、响应身份、通知关闭/超时/失败/容量。静态 guard 检查运行时代码的 console、未登记直接 fetch 和全局 fetch 替换；不声称覆盖所有第三方 SDK 内部实现。
@@ -163,9 +139,5 @@ Sentry 的异常、日志、breadcrumb、span 各自经过出口投影；自动�
 日志 guard 使用 TypeScript AST 检查 fetch 值引用，覆盖别名、默认参数、globalThis 属性和 undici 导入；局部 fetch 注册不能豁免其他块或被遮蔽的参数。还检查 Prisma 包装、Supabase 实际 global.fetch、pg 创建入口，以及 undici.request/stream/pipeline/connect 和 Node HTTP request/get 的观测边界。每个周期回调及带 sleep 的轮询循环分别检查 runObservedJob，不依赖文件名；新 scripts 默认纳入，离线 CLI 需显式登记。包装 Error.message 时必须保留 cause。
 
 CI 运行 `node --test scripts/check-backend-logging.test.mjs`。例外集中登记：日志 fetch 底座、避免通知递归的飞书 adapter、离线种子导入/翻译 helper 及人工 CLI、perf-metrics 采样；pg lease owner 额外核对 connect/lock/unlock/close 四个观测。generateZImage 是已有 deadline 内的供应商状态轮询，由其调用方业务操作及每次 transport 记录，不能套成后台调度。检查仍不是全程序数据流证明，动态 import/反射或其他 SDK 入口需评审确认。畅聊行情/评估、模型/余额/恢复客户端的原截止、缓存、并发与重试不变。
-
-发布后：先保持通知关闭，检查普通成功/401/404/500、SSE 断开、支付 ACK/结算、定时任务的 Railway 链路；再按真实业务需要配置规则和 secret。对照发布前后各24小时的 Android/iOS 页面与 API P95，基线未见样本保持 null，N<100 延长窗口。当前未执行生产部署、真实支付/供应商调用或发送飞书通知。
-
-建议本地长期验收复用 `packages/ui-tests` 的 @chat/@profile/@image，补充超时显示、半截流保留、余额不足及支付未知状态查看原订单；现有模拟不能替代真实计费、系统键盘及生产 P95。
 
 回滚：关闭 LOG_ALERTING_ENABLED 并重启即可停止新通知；按模块回滚应用提交，不改数据。出现敏感字段、异常通知量或性能劣化时停止发布并定位 event/operation。

@@ -3,7 +3,7 @@ name: CI
 # 只在 PR 上跑：合入 dev/main 的提交在 PR 阶段已对 merge ref 跑过同一套检查，
 # push 后重跑不拦截部署（Railway/Vercel 直接按 commit 构建），只重复消耗 Actions 分钟。
 #
-# 结构：scope（规划门禁 + 判断是否碰代码）→ 四组检查并行 → 汇总成必过检查「Quality Gate」。
+# 结构：scope（判断是否碰代码）→ 四组检查并行 → 汇总成必过检查「Quality Gate」。
 # 分支保护只认「Quality Gate」这个名字；改 job 名或拆合并组时保留汇总 job 的 name。
 on:
   pull_request:
@@ -33,7 +33,7 @@ env:
 
 jobs:
   scope:
-    name: Scope & planning gates
+    name: Scope
     # main 合回 dev 的同步 PR（sync/* 或直接以 main 为 head）不跑：这些提交在 release→main
     # 的 PR 上已过同一套检查。scope 跳过后下游全部跳过，汇总 job 把「全跳过」判为通过，
     # 不会卡住合并；同步时解冲突改坏的代码，在下一次 release→main 的 CI 仍会被拦。
@@ -48,36 +48,12 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
       - name: Require a base commit
         run: |
           if [ -z "$PLAN_BASE" ] || [[ "$PLAN_BASE" =~ ^0+$ ]]; then
-            echo "No prior commit is available for planning comparison" >&2
+            echo "No prior commit is available for comparison" >&2
             exit 1
           fi
-
-      # 规划门禁校验的就是 .trellis 任务文档，所以纯文档 PR 也照跑。
-      - name: Check logging integration plans
-        run: python .trellis/scripts/logging_planning_gate.py --base "$PLAN_BASE"
-
-      - name: Test logging planning gate
-        run: python -m unittest discover -s scripts -p 'test_logging_planning_gate.py'
-
-      - name: Check surface policy plans (Telegram / Web / Android)
-        run: python .trellis/scripts/surface_policy_gate.py --base "$PLAN_BASE"
-
-      - name: Test surface policy gate
-        run: python -m unittest discover -s scripts -p 'test_surface_policy_gate.py'
-
-      - name: Check player assistant docs plans (AI玩法助手说明)
-        run: python .trellis/scripts/player_assistant_docs_gate.py --base "$PLAN_BASE"
-
-      - name: Test player assistant docs gate
-        run: python -m unittest discover -s scripts -p 'test_player_assistant_docs_gate.py'
 
       # 只改 .trellis/、docs/、根目录 *.md 的 PR 不跑下面四组检查。范围故意收窄：
       # packages/ 下的 .md（如 AI玩法助手手册）会被运行时读取，仍算代码。

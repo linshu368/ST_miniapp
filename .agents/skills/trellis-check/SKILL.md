@@ -1,98 +1,15 @@
 ---
 name: trellis-check
-description: 'Comprehensive quality verification: spec compliance, lint, type-check, tests, cross-layer data flow, code reuse, and consistency checks. Use when code is written and needs quality verification, before committing changes, or to catch context drift during long sessions.'
+description: '写完代码后的检查：需求是否满足、失败路径、受影响的检查，复杂任务的本地端到端验证。用于提交前。'
 ---
 
-# Code Quality Check
+# 写完检查
 
-Comprehensive quality verification for recently written code. Combines spec compliance, cross-layer safety, and pre-commit checks.
+1. **看实际 diff。** `git status` 和 `git diff`，确认只有本次改动，没有漏改的调用方、调试代码和密钥。
+2. **对照需求。** 有 `prd.md` 就逐条核对验收标准。重点看照直觉容易漏的：失败和超时、重复提交、并发、空数据、旧客户端、权限和扣费。
+3. **跑受影响的检查。** 相关包的 typecheck、测试和 lint。改了 shared 契约，要跑所有消费者的 typecheck；改了直连 SQL，跑 `pnpm lint:raw-sql` 并在真实 PostgreSQL 上执行一次。
+4. **复杂任务在本地跑通完整链路。** 跨页面或接口、状态与失败恢复、钱、并发、迁移，用 `packages/ui-tests` 走主流程和主要失败路径，没有合适的场景就补一个。
+5. **补测试。** 修 bug 优先留一个能复现它的回归测试；其他由你判断，不凑数。
+6. **文档。** 这次改动让哪句文档不成立了，改掉或删掉。
 
----
-
-## Step 1: Identify What Changed
-
-```bash
-git diff --name-only HEAD
-git status
-```
-
-## Step 2: Read Task Artifacts and Applicable Specs
-
-Read the current task artifacts in order:
-
-- `prd.md`
-- `design.md` if present
-- `implement.md` if present
-
-```bash
-python ./.trellis/scripts/get_context.py --mode packages
-```
-
-For each changed package/layer, read the spec index and follow its **Quality Check** section:
-
-```bash
-cat .trellis/spec/<package>/<layer>/index.md
-```
-
-Read the specific guideline files referenced — the index is a pointer, not the goal.
-
-## Step 3: Run Project Checks
-
-Run the project's lint, type-check, and test commands. Fix any failures before proceeding.
-
-## Step 4: Review Against Checklist
-
-### Code Quality
-
-- [ ] Linter passes?
-- [ ] Type checker passes (if applicable)?
-- [ ] Tests pass?
-- [ ] No debug logging left in?
-- [ ] No suppressed warnings or type-safety bypasses?
-
-### Test Coverage
-
-- [ ] Test-file creation was explicitly requested or confirmed by reviewed acceptance criteria/risk assessment? If not, no new test file was created.
-- [ ] Applicable existing tests, type-checks, lint/build/static checks, and manual scenarios were run regardless of whether a test file was created?
-- [ ] Bug fixes and high-risk behavior have a recorded regression-test necessity decision and remaining-risk note?
-
-### Spec Sync
-
-- [ ] Does `.trellis/spec/` need updates? (new patterns, conventions, lessons learned)
-
-> "If I fixed a bug or discovered something non-obvious, should I document it so future me won't hit the same issue?" → If YES, update the relevant spec doc.
-
-## Step 5: Cross-Layer Dimensions (if applicable)
-
-Skip this step if your change is confined to a single layer.
-
-### A. Data Flow (changes touch 3+ layers)
-
-- [ ] Read flow traces correctly: Storage → Service → API → UI
-- [ ] Write flow traces correctly: UI → API → Service → Storage
-- [ ] Types/schemas correctly passed between layers?
-- [ ] Errors properly propagated to caller?
-
-### B. Code Reuse (modifying constants, creating utilities)
-
-- [ ] Searched for existing similar code before creating new?
-  ```bash
-  grep -r "pattern" src/
-  ```
-- [ ] If 2+ places define same value → extracted to shared constant?
-- [ ] After batch modification, all occurrences updated?
-
-### C. Import/Dependency (creating new files)
-
-- [ ] Correct import paths (relative vs absolute)?
-- [ ] No circular dependencies?
-
-### D. Same-Layer Consistency
-
-- [ ] Other places using the same concept are consistent?
-
----
-
-## Step 6: Report and Fix
-
-Report violations found and fix them directly. Re-run project checks after fixes.
+发现问题直接修，修完重跑受影响的检查。最后说清验证了什么、什么没验证和原因。

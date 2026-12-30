@@ -10,7 +10,7 @@
 >
 > - **本文件**：东西放哪里、怎么建、怎么改。
 > - **`registry.yaml`**：每张表现在是什么、谁写、有什么限制。
-> - **`.trellis/spec/database/supabase/`**：迁移执行、RLS、回滚的细节。
+> - **`.trellis/spec/database/supabase/`**：迁移和权限上踩过的坑。
 >
 > `docs/ARCHITECTURE.md` 等处与本文冲突的旧描述，一律以本文为准。
 
