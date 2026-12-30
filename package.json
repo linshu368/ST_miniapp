@@ -22,6 +22,7 @@
     "lint:raw-sql": "node scripts/check-raw-sql-guard.mjs",
     "lint:complexity": "node scripts/complexity-budget.mjs check",
     "exp:check": "node scripts/experiments.mjs check --live",
+    "exp:compact": "node scripts/experiments.mjs compact --apply && prettier --write docs/experiments/cards.md",
     "lint:backend-logging": "node scripts/check-backend-logging.mjs",
     "check:chunshui-parity": "pnpm --filter @miniapp/backend exec tsx ../../scripts/chunshui-parity.ts",
     "complexity:report": "node scripts/complexity-budget.mjs report",
