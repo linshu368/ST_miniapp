@@ -38,10 +38,11 @@ export function LobbyGrid({
     [wishSeed, characters.length]
   );
   let wishOrdinal = 0;
+  // auto-fill：宽屏上卡片不满一行时保持正常大小，不被拉宽。
   return (
     <div
       className={cn(
-        'mx-auto grid w-full max-w-screen-xl grid-cols-2 gap-2.5 px-3 pb-10 pt-3 sm:grid-cols-[repeat(auto-fit,minmax(10.5rem,1fr))] sm:gap-4 sm:px-6 lg:grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] lg:px-8',
+        'mx-auto grid w-full max-w-screen-xl grid-cols-2 gap-2.5 px-3 pb-10 pt-3 sm:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] sm:gap-4 sm:px-6 lg:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] lg:px-8',
         className
       )}
     >

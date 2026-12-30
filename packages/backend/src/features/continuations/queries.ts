@@ -84,6 +84,13 @@ export async function toContinuationSummaries(
   }));
 }
 
+/** hot 按接手人数，new 按发布时间。 */
+function orderBy(sort: 'hot' | 'new'): Prisma.Sql {
+  return sort === 'hot'
+    ? Prisma.sql`order by forks desc, cc.created_at desc, c.id`
+    : Prisma.sql`order by cc.created_at desc, c.id`;
+}
+
 /** 底卡详情「玩家的续章」：hot 按接手人数，new 按发布时间。底卡不可发现时整排不出。 */
 export async function listContinuationsForBase(input: {
   baseCharacterId: string;
@@ -91,15 +98,11 @@ export async function listContinuationsForBase(input: {
   page: number;
   limit: number;
 }): Promise<{ total: number; rows: ContinuationSummaryRow[] }> {
-  const order =
-    input.sort === 'hot'
-      ? Prisma.sql`order by forks desc, cc.created_at desc, c.id`
-      : Prisma.sql`order by cc.created_at desc, c.id`;
   const rows = await query<ContinuationSummaryRow & { total: number }>(
     Prisma.sql`select ${SUMMARY_COLUMNS}, ${FORK_COUNT} as forks, count(*) over()::int as total
       from ${SUMMARY_FROM}
       where cc.base_character_id = ${input.baseCharacterId}::uuid and ${DISCOVERABLE}
-      ${order}
+      ${orderBy(input.sort)}
       limit ${input.limit} offset ${(input.page - 1) * input.limit}`,
     '读取续章列表'
   );
@@ -111,23 +114,28 @@ function likePattern(text: string): string {
   return `%${text.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
 }
 
-/** 大厅搜索里的续章：标题、简介、底卡名、分享者昵称。 */
-export async function searchContinuations(
-  q: string,
-  limit: number
-): Promise<ContinuationSummaryRow[]> {
-  const pattern = likePattern(q);
+/** 大厅里的续章：有词时搜标题、简介、底卡名、分享者昵称，没词就是全部公开的。 */
+export async function listLobbyContinuations(input: {
+  q?: string;
+  sort: 'hot' | 'new';
+  limit: number;
+}): Promise<ContinuationSummaryRow[]> {
   return query<ContinuationSummaryRow>(
     Prisma.sql`select ${SUMMARY_COLUMNS}, ${FORK_COUNT} as forks
       from ${SUMMARY_FROM}
-      where ${DISCOVERABLE} and (c.name ilike ${pattern} escape '\\' or c.description ilike ${pattern} escape '\\'
+      where ${DISCOVERABLE} ${input.q ? matchesText(input.q) : Prisma.empty}
+      ${orderBy(input.sort)}
+      limit ${input.limit}`,
+    '读取大厅续章'
+  );
+}
+
+function matchesText(q: string): Prisma.Sql {
+  const pattern = likePattern(q);
+  return Prisma.sql`and (c.name ilike ${pattern} escape '\\' or c.description ilike ${pattern} escape '\\'
         or b.name ilike ${pattern} escape '\\'
         -- 署名和卡上显示的一致：有公开昵称用公开昵称，否则用 TG 名
-        or coalesce(nullif(btrim(u.display_name), ''), u.tg_first_name) ilike ${pattern} escape '\\')
-      order by forks desc, cc.created_at desc, c.id
-      limit ${limit}`,
-    '搜索续章'
-  );
+        or coalesce(nullif(btrim(u.display_name), ''), u.tg_first_name) ilike ${pattern} escape '\\')`;
 }
 
 /** 收藏里的续章：按 id 取摘要（收藏函数已按 can_use_character 过滤过）。 */

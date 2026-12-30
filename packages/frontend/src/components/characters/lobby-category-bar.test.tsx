@@ -12,6 +12,11 @@ vi.mock('@/lib/telegram', () => ({
   useTelegramBackButton: () => {},
 }));
 
+const policy = vi.hoisted(() => ({ continuations: true }));
+vi.mock('@/lib/policy/use-feature', () => ({
+  useFeature: () => ({ enabled: policy.continuations }),
+}));
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let root: Root | null = null;
@@ -38,6 +43,7 @@ afterEach(() => {
     container = null;
   }
   document.body.innerHTML = '';
+  policy.continuations = true;
   vi.restoreAllMocks();
 });
 
@@ -51,6 +57,23 @@ function findButtonByTextOrLabel(target: string): HTMLButtonElement {
 }
 
 describe('LobbyCategoryBar & LobbyBackToTop', () => {
+  it('「续章」紧跟在「全部」后面，收起和展开都有；功能关掉时不出现', () => {
+    const changes: Array<string | null> = [];
+    const bar = <LobbyCategoryBar category={null} onChange={(id) => changes.push(id)} />;
+    const labels = () =>
+      [...document.body.querySelectorAll('button')].map((button) => button.textContent?.trim());
+    mount(bar);
+    expect(labels().slice(0, 2)).toEqual(['全部', '续章']);
+    act(() => findButtonByTextOrLabel('展开全部分类').click());
+    expect(labels().slice(1, 3)).toEqual(['全部', '续章']);
+    act(() => findButtonByTextOrLabel('续章').click());
+    expect(changes).toEqual(['continuation']);
+
+    policy.continuations = false;
+    act(() => root!.render(<LobbyCategoryBar category={null} onChange={() => {}} />));
+    expect(labels()).not.toContain('续章');
+  });
+
   it('expands in place to wrap all primary tags without horizontal scroll and pins selected secondary tag', () => {
     const changes: Array<string | null> = [];
     function Harness() {

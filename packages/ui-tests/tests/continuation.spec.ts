@@ -231,6 +231,45 @@ test('@continuation @layout 搜索混排能筛选；作者空间有续章一栏�
   await expect(page).toHaveURL(/\/characters$/);
 });
 
+test('@continuation @layout 大厅分类「续章」只看续章：能按最新排，聊完返回还在续章，点全部换回来', async ({
+  page,
+  preview,
+}) => {
+  test.setTimeout(120_000);
+  await preview.scenario('continuation');
+  await page.goto('/characters');
+  const chip = (name: string) =>
+    page.getByRole('group', { name: '角色分类' }).getByRole('button', { name, exact: true });
+  const cards = page.locator('[data-lobby-character-id]');
+  const ids = () =>
+    cards.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-lobby-character-id')));
+  const base = page.getByRole('button', { name: '查看 林间旅人 的详情', exact: true });
+  await expect(base).toBeVisible();
+
+  await expect(chip('续章')).toBeInViewport({ ratio: 1 });
+  await chip('续章').click();
+  await expect(base).toHaveCount(0);
+  await expect.poll(ids).toEqual([CONTINUATION_IDS.shared, CONTINUATION_IDS.second]);
+  await expectMobileLayout(page);
+  await preview.screenshot('大厅-只看续章', { fullPage: false });
+  await page.getByRole('tab', { name: '最新', exact: true }).click();
+  await expect.poll(ids).toEqual([CONTINUATION_IDS.second, CONTINUATION_IDS.shared]);
+
+  await page.getByRole('button', { name: `查看 ${SHARED} 的详情`, exact: true }).click();
+  await page
+    .getByRole('dialog', { name: SHARED })
+    .getByRole('button', { name: '接着玩', exact: true })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`/chat/${CONTINUATION_IDS.shared}`));
+  await page.goBack();
+  await expect(chip('续章')).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(ids).toEqual([CONTINUATION_IDS.second, CONTINUATION_IDS.shared]);
+
+  await chip('全部').click();
+  await expect(cards.filter({ hasText: '故事旅人 18' })).toBeVisible();
+  await expect(page.getByRole('button', { name: `查看 ${SHARED} 的详情` })).toHaveCount(0);
+});
+
 test('@continuation @layout 我的创作管理续章：标题超长时只改简介、改标题、撤回、重新公开', async ({
   page,
   preview,
