@@ -5,14 +5,13 @@ import {
   fail,
   ok,
 } from '@miniapp/shared';
-import { isProductSessionUser } from '../features/product-auth/types.js';
 import {
   prepareExitCardRelay,
   recordExitCardRelayEvent,
 } from '../features/growth/exit-card-relay-experiment.js';
 import { createFixedWindowLimiter, rateLimitUserKey } from '../lib/rate-limit.js';
 import { getOrCreateDbUser } from '../lib/user.js';
-import { requireProductAuth } from '../middleware/product-auth.js';
+import { isTelegramMiniappRequest, requireProductAuth } from '../middleware/product-auth.js';
 
 const exitRelayLimiter = createFixedWindowLimiter({
   name: 'exit_card_relay',
@@ -20,6 +19,7 @@ const exitRelayLimiter = createFixedWindowLimiter({
   windowMs: 60_000,
 });
 
+// [EXP: stage3-2026-12-29-exit-card-relay]
 export default async function exitCardRelayRoutes(app: FastifyInstance) {
   // @frontend-ready: true — prefetches stage 3 exit-card-relay eligibility and candidate cards.
   app.get(
@@ -40,7 +40,7 @@ export default async function exitCardRelayRoutes(app: FastifyInstance) {
         const data = await prepareExitCardRelay({
           userId: dbUser.id,
           currentCharacterId: parsed.data.current_character_id,
-          isTelegramNative: !isProductSessionUser(request.user),
+          isTelegramNative: isTelegramMiniappRequest(request),
           log: request.log,
         });
         request.log.debug(
@@ -86,7 +86,7 @@ export default async function exitCardRelayRoutes(app: FastifyInstance) {
         const dbUser = await getOrCreateDbUser(request.user);
         const data = await recordExitCardRelayEvent({
           userId: dbUser.id,
-          isTelegramNative: !isProductSessionUser(request.user),
+          isTelegramNative: isTelegramMiniappRequest(request),
           action: parsed.data.action,
         });
         request.log.info(
