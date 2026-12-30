@@ -52,7 +52,7 @@ Do not write vague descriptions such as "helpful project skill"; they can trigge
 
 The same directory shape is used by two very different ownership models:
 
-| Aspect                     | Bundled (`trellis-meta`, `trellis-session-insight`, `trellis-channel`)                                                                 | Project-local                                          |
+| Aspect                     | Bundled (`trellis-meta`, `trellis-session-insight`, `trellis-channel`)                                                                                           | Project-local                                          |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
 | Source of truth            | `packages/cli/src/templates/common/bundled-skills/<name>/` in Trellis CLI repo                                                                                   | Inside the user project itself                         |
 | Dispatch                   | Auto-dispatched to every platform skill root by `getBundledSkillTemplates()` (`packages/cli/src/templates/common/index.ts`) on `trellis init` / `trellis update` | Created by the user (or another skill) and never moved |
