@@ -119,4 +119,4 @@ P95附有效样本数、指标定义、来源和窗口；无样本写“无可�
 
 未来若接入调度：仅先自动生成只读草稿，再由工程师执行和审核修复。调度需显式配置 `Asia/Shanghai` 的周二/周五15:00，或UTC `0 7 * * 2,5`，并处理执行失败、重复运行及截止后补报。当前没有安装、创建或启用任何调度。
 
-约束来源：[根规则](../../../AGENTS.md)、[Trellis流程](../../../.trellis/workflow.md)、[文档规范](../../../.trellis/spec/docs/process/index.md)、[日志规划](../../../.trellis/spec/backend/app/logging-integration-planning.md)。原有Sentry-Grafana性能日报周报模板继续使用，本流程只补充错误修复治理。
+约束来源：[根规则](../../../AGENTS.md)、[后端的坑与边界](../../../.trellis/spec/backend/app/index.md)。原有Sentry-Grafana性能日报周报模板继续使用，本流程只补充错误修复治理。

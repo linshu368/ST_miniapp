@@ -52,7 +52,7 @@
 
 ## 事件字段与安全
 
-全局错误码、默认日志等级和操作结果以 [全局错误码评审清单](../backend-error-code-review.md) 为设计依据，契约与迁移见 [错误码技术设计](../backend-error-code-design.md)。采用清单的 outcome 枚举并独立记录 outcome_known；状态/等级的场景例外按清单处理，不能由 HTTP 状态推断结果。ERROR/FATAL 的异常捕获与告警动作独立，清单中的通知建议仍受 LOG_ALERTING_ENABLED 默认 false 约束。
+全局错误码、默认日志等级和操作结果以 全局错误码评审清单 为设计依据，契约与迁移见 错误码技术设计。采用清单的 outcome 枚举并独立记录 outcome_known；状态/等级的场景例外按清单处理，不能由 HTTP 状态推断结果。ERROR/FATAL 的异常捕获与告警动作独立，清单中的通知建议仍受 LOG_ALERTING_ENABLED 默认 false 约束。
 
 固定字段包括版本、事件名、级别、模块、kind、时间、部署版本/环境、关联 ID、操作名、终态、耗时。HTTP 包含路由模板、方法、来源类别、认证类别、安全 Origin/客户端平台枚举、实际状态和响应类别。请求与响应扩展字段按事件定义类型和提取函数，例如分页大小、是否流式、结果数量、响应大小、错误码、provider 和 attempt；默认不取整包。敏感字段包括完整 initData、token、Cookie、签名、支付密钥、用户 IP/私密资料、对话和 prompt、完整 URL/query、签名链接、SQL/绑定值、二进制。业务标识需单独白名单或使用带密钥的稳定摘要，动态值不得成为指标标签。
 

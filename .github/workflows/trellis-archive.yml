@@ -1,7 +1,7 @@
 name: Trellis 自动归档
 
 # 单独的一条线（12-08 定）：只把最后一次提交超过 14 天的 Trellis 任务挪进
-# .trellis/tasks/archive/，直接提交到 dev。不开 PR、不跑日常 CI，也不写回 spec。
+# .trellis/tasks/archive/，直接提交到 dev。不开 PR、不跑日常 CI。
 #
 # 它自己的规则只有一条：改动必须全部在 .trellis/tasks/ 下，有一个不在就作废、不提交。
 # dev 要求每个提交带「Quality Gate」通过标记；日常代码由 CI 给，归档提交在上面的核对
@@ -40,7 +40,7 @@ jobs:
           fetch-depth: 0
 
       - name: Move stale tasks
-        run: python3 .trellis/scripts/archive_stale.py --days "$DAYS" --move-only --apply
+        run: python3 .trellis/scripts/archive_stale.py --days "$DAYS" --apply
 
       - name: Check scope and commit
         id: commit
