@@ -164,6 +164,7 @@ export function createTurnScope(input: {
     deadlineMs: policy.deadlineMs,
     requestStartedAt,
     turnStartedAt: input.turnStartedAt,
+    cardFormat: input.cardFormat,
     history: historyRecords(),
     observations,
     log,

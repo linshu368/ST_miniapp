@@ -1,7 +1,10 @@
-export const STREAMING_STALE_SECONDS = 120;
-import type { LlmModelProvider } from '@miniapp/shared';
+import { ADVANCED_CHAT_TURN_LIMIT_MS, type LlmModelProvider } from '@miniapp/shared';
 import type { InstructionSlotModes } from '../../features/engine/types.js';
 import type { StoryTurn } from '../../features/story-memory/text.js';
+
+export const STREAMING_STALE_SECONDS = 120;
+/** 大世界卡一轮写得更久，要等它自己的时限过了才算残留 */
+export const ADVANCED_STREAMING_STALE_SECONDS = ADVANCED_CHAT_TURN_LIMIT_MS / 1000 + 20;
 
 export interface ConversationHistoryRow {
   user_deleted?: boolean;

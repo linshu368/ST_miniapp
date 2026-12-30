@@ -201,7 +201,7 @@ export function useChatPage(characterId: string) {
     streaming: turn.streaming,
     readDraft: entry.readDraft,
   });
-  const guard = useChatPreferenceGuard(turn.runTurn);
+  const guard = useChatPreferenceGuard(turn.runTurn, advanced);
   const settings = useUserSettingsQuery({ enabled: entry.backgroundReady && !guestChat });
   const guestLimit = useGuestChatLimit({
     characterId,

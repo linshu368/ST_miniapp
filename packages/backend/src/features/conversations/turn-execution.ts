@@ -3,7 +3,7 @@
  * 编排顺序见 generate.ts 的 runConversationTurn；共享状态见 turn-scope.ts。
  * 本文件只拆出各阶段，不改变 await 与副作用顺序。
  */
-import { diagnoseRichReplyProtocol } from '@miniapp/shared';
+import { ADVANCED_CHAT_TURN_LIMIT_MS, diagnoseRichReplyProtocol } from '@miniapp/shared';
 import type { RequestLogger } from '../../lib/logger.js';
 import { maybeAutoUpdateStatus } from '../status-bar/update.js';
 import { maybeAutoCheckMemory } from '../memory-bar/update.js';
@@ -52,7 +52,10 @@ export function buildGenerationRequest(
     countsTowardUserRounds: session.creator_test !== true,
     stream: true,
     ...(scope.cardFormat === 'advanced'
-      ? { maxVisibleChars: ADVANCED_CHAT_MAX_VISIBLE_CHARS }
+      ? {
+          maxVisibleChars: ADVANCED_CHAT_MAX_VISIBLE_CHARS,
+          timeoutMs: ADVANCED_CHAT_TURN_LIMIT_MS + 10_000,
+        }
       : {}),
     firstToken: {
       primaryAttemptId,
