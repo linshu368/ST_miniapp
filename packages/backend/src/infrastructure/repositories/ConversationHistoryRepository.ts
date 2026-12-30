@@ -458,6 +458,10 @@ export class ConversationHistoryRepository {
     return this.reads.findCurrentTurnById(...args);
   }
 
+  listReplyVersions(...args: Parameters<ConversationHistoryReads['listReplyVersions']>) {
+    return this.reads.listReplyVersions(...args);
+  }
+
   countGeneratedRounds(...args: Parameters<ConversationHistoryReads['countGeneratedRounds']>) {
     return this.reads.countGeneratedRounds(...args);
   }

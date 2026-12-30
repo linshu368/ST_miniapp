@@ -1,6 +1,15 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type RefObject,
+} from 'react';
 import { CHAT_MESSAGE_EDIT_ROUNDS, type AdvancedChatView, type ChatMessage } from '@miniapp/shared';
 import {
   ChatMessageActionDialog,
@@ -24,7 +33,9 @@ import {
   type AdvancedMessageActions,
 } from './advanced-message';
 import { AdvancedMessageRow, MESSAGE_LIST_CLASS } from './advanced-message-row';
-import { fillAdvancedDraft } from './advanced-composer';
+import { fillAdvancedDraft, type ReadingJump } from './advanced-composer';
+import { OutsideContent } from './advanced-stage';
+import { ConversationSearch } from './conversation-search';
 import { AdvancedWaiting } from './advanced-waiting';
 import { aiBubbleClass, replyLook, type ReplyLook } from './bubble-style';
 import type { AskBeforeSpend } from './spend-confirm';
@@ -33,19 +44,27 @@ import { useFollowingScroll } from './use-following-scroll';
 /** 最后几条不卸载，出字和重新生成时不会闪 */
 const PINNED_MESSAGES = 2;
 
+export interface JumpHandle {
+  jump: (to: ReadingJump) => void;
+  search: () => void;
+}
+
 /**
- * 高级卡的消息列表。不用简洁模式的虚拟列表：那边靠 transform 定位，会困住作者贴屏幕的面板。
+ * 大世界卡的消息列表。不用简洁模式的虚拟列表：那边靠 transform 定位，会困住作者贴屏幕的面板。
  */
 export function AdvancedMessageList({
   model: m,
   view,
   ask,
   onCopy,
+  jumpRef,
 }: {
   model: ChatPageModel;
   view: AdvancedChatView;
   ask: AskBeforeSpend;
   onCopy: (text: string) => void;
+  /** 输入栏上的搜索和上下箭头用 */
+  jumpRef: RefObject<JumpHandle>;
 }) {
   const { entry: e, turn: t, history: h, branch, guard } = m;
   const messages = useMemo(() => t.messages.filter(isShown), [t.messages]);
@@ -66,6 +85,7 @@ export function AdvancedMessageList({
     onLoadEarlier: () => void h.handleLoadEarlier(),
     awaitingFirstToken: waiting,
   });
+  const { searching, closeSearch } = useComposerButtons(jumpRef, scroll);
   const menuTarget = useMessageListMenuTarget({
     menuMessageId: actions.menuState?.messageId ?? null,
     visibleMessages: messages,
@@ -75,13 +95,8 @@ export function AdvancedMessageList({
   });
 
   const context = useDisplayContext(view, onCopy);
-  const messageActions = useMessageActions(actions, guard, ask);
-  const editAndRegenerate: RegenerateEdited = (...edited) =>
-    ask('edit', () => {
-      void saveEdit(actions, ...edited).then((saved) => {
-        if (saved) void guard.runTurn({ mode: 'regenerate' });
-      });
-    });
+  const messageActions = useMessageActions(actions, guard, ask, scroll.showMessage);
+  const editAndRegenerate = regenerateEdited(actions, guard, ask);
   const turnKey = t.streaming?.requestId ?? 'server';
 
   return (
@@ -143,15 +158,57 @@ export function AdvancedMessageList({
           <RefusalTip last={messages.at(-1)} />
         </div>
       </div>
-      {scroll.showLatestJump && !actions.editing ? (
+      <FloatingBars
+        model={m}
+        messages={messages}
+        scroll={scroll}
+        editing={actions.editing}
+        searching={searching}
+        onCloseSearch={closeSearch}
+      />
+      <MessageMenu actions={actions} target={menuTarget} disabled={blocked} />
+    </>
+  );
+}
+
+/** 浮在消息上面、不归作者的样式管的两样：搜索条、有新回复时的提醒 */
+function FloatingBars({
+  model: { history, turn, characterAvatarUrl },
+  messages,
+  scroll,
+  editing,
+  searching,
+  onCloseSearch,
+}: {
+  model: ChatPageModel;
+  messages: ChatMessage[];
+  scroll: ReturnType<typeof useFollowingScroll>;
+  editing: boolean;
+  searching: boolean;
+  onCloseSearch: () => void;
+}) {
+  // 平时用输入栏上的箭头，不挡正文；有新回复时才浮出来提醒
+  const remind = scroll.showLatestJump && (scroll.hasUnseenReply || turn.generating) && !editing;
+  return (
+    <OutsideContent place="overlay">
+      {remind ? (
         <LatestJumpButton
           unseen={scroll.hasUnseenReply}
-          avatarUrl={m.characterAvatarUrl}
+          avatarUrl={characterAvatarUrl}
           onClick={scroll.jumpToLatest}
         />
       ) : null}
-      <MessageMenu actions={actions} target={menuTarget} disabled={blocked} />
-    </>
+      {searching ? (
+        <ConversationSearch
+          messages={messages}
+          hasMore={history.hasMoreEarlier}
+          loading={history.loadingEarlier}
+          onLoadEarlier={scroll.loadEarlier}
+          onShow={scroll.showMessage}
+          onClose={onCloseSearch}
+        />
+      ) : null}
+    </OutsideContent>
   );
 }
 
@@ -176,7 +233,8 @@ function turnState({ entry, turn, branch }: ChatPageModel) {
 const REFUSED = new Set(['content_filter', 'refusal']);
 function RefusalTip({ last }: { last: ChatMessage | undefined }) {
   const enabled = useAdvancedChatStore((state) => state.prefs.refusalTip);
-  if (!enabled || !REFUSED.has(last?.finish_reason ?? '')) return null;
+  // 改过或切回了别的版本，显示的已经不是拒答那一版
+  if (!enabled || last?.edit_version || !REFUSED.has(last?.finish_reason ?? '')) return null;
   return (
     <p role="status" className="py-2 text-[12.5px] text-muted-foreground">
       模型拒答了这一轮，可以重新生成或换个引擎
@@ -219,10 +277,13 @@ function MessageMenu({
 
 /** 引用保持不变，历史消息不会跟着每次出字重画 */
 function useMessageActions(
-  { openMenu, setMenuMode, startInlineEdit }: ListActions,
+  { openMenu, setMenuMode, startInlineEdit, submitEdit }: ListActions,
   { runTurn }: ChatPageModel['guard'],
-  ask: AskBeforeSpend
+  ask: AskBeforeSpend,
+  showMessage: (id: string) => void
 ): AdvancedMessageActions {
+  const latest = useRef({ submitEdit, showMessage });
+  latest.current = { submitEdit, showMessage };
   return useMemo(
     () => ({
       onEdit: startInlineEdit,
@@ -234,10 +295,38 @@ function useMessageActions(
       onRegenerate: () => ask('regenerate', () => void runTurn({ mode: 'regenerate' })),
       onContinue: () =>
         ask('continue_reply', () => void runTurn({ mode: 'regenerate', continueReply: true })),
+      onPickVersion: async (message, content) => {
+        const done = await latest.current.submitEdit(message, content, message.edit_version ?? 0);
+        // 各版长短不一，从头看起
+        if (done) window.requestAnimationFrame(() => latest.current.showMessage(message.id));
+        return done;
+      },
     }),
     [openMenu, setMenuMode, startInlineEdit, runTurn, ask]
   );
 }
+
+/** 输入栏上的「搜索」和上下箭头，动的是这里的列表 */
+function useComposerButtons(
+  ref: RefObject<JumpHandle>,
+  { jumpToStart, jumpToLatest }: ReturnType<typeof useFollowingScroll>
+) {
+  const [searching, setSearching] = useState(false);
+  useImperativeHandle(ref, () => ({
+    jump: (to) => (to === 'start' ? jumpToStart() : jumpToLatest()),
+    search: () => setSearching(true),
+  }));
+  return { searching, closeSearch: () => setSearching(false) };
+}
+
+const regenerateEdited =
+  (actions: ListActions, guard: ChatPageModel['guard'], ask: AskBeforeSpend): RegenerateEdited =>
+  (...edited) =>
+    ask('edit', () => {
+      void saveEdit(actions, ...edited).then((saved) => {
+        if (saved) void guard.runTurn({ mode: 'regenerate' });
+      });
+    });
 
 /** 内容没变就不存，直接当作存好了 */
 async function saveEdit(
@@ -265,19 +354,24 @@ function WholeReplyEditor({
   onRegenerate?: RegenerateEdited;
 }) {
   return (
-    <ChatMessageInlineEditor
-      message={message}
-      wholeReply
-      enabled
-      disabled={disabled}
-      viewportHeight={viewportHeight}
-      pending={actions.pending}
-      error={actions.error}
-      onValidationError={actions.setError}
-      onSave={(content, version) => void actions.submitEdit(message, content, version)}
-      onRegenerate={onRegenerate && ((content, version) => onRegenerate(message, content, version))}
-      onCancel={actions.cancelInlineEdit}
-    />
+    // 编辑框本身半透明，垫一层底色，不然字压在作者的背景图上看不清
+    <div className="rounded-2xl bg-background text-foreground">
+      <ChatMessageInlineEditor
+        message={message}
+        wholeReply
+        enabled
+        disabled={disabled}
+        viewportHeight={viewportHeight}
+        pending={actions.pending}
+        error={actions.error}
+        onValidationError={actions.setError}
+        onSave={(content, version) => void actions.submitEdit(message, content, version)}
+        onRegenerate={
+          onRegenerate && ((content, version) => onRegenerate(message, content, version))
+        }
+        onCancel={actions.cancelInlineEdit}
+      />
+    </div>
   );
 }
 

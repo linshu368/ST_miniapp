@@ -44,6 +44,8 @@ export function backgroundOf(element: Element): { color: Rgba; owner: Element } 
   let seen: Rgba = [0, 0, 0, 0];
   let owner = document.documentElement as Element;
   for (let node: Element | null = element; node && seen[3] < 0.98; node = node.parentElement) {
+    // 作品的背景图单独一层，垫在内容下面
+    if (node.querySelector(':scope > [data-stage-image]')) return null;
     const style = getComputedStyle(node);
     const image = imageColor(style.backgroundImage);
     const before = seen[3];
@@ -75,7 +77,9 @@ const DARK_INK = 'rgb(50 36 27)';
  * 很多卡只写整页底色、不写字色，因为原平台只有一种明暗；我们有白天和夜间，字色会和它的底色撞上，标题就看不见。
  * 撞上了才换成看得清的那种，看得清的一律不动。背景是照片的算不出来，也不动。
  */
-export function applyReadableInk(page: HTMLElement): void {
+export function applyReadableInk(stage: Element): void {
+  const page = stage.querySelector<HTMLElement>('.bd-immersive');
+  if (!page) return;
   page.style.color = '';
   const ink = parseColor(getComputedStyle(page).color);
   const back = backgroundOf(page)?.color;

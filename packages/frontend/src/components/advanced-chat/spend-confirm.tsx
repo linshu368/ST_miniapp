@@ -72,6 +72,7 @@ function SpendDialog({
         <DialogTitle className="text-[16px]">{action ? SPEND_LABELS[action] : ''}</DialogTitle>
         <DialogDescription className="text-[14px] text-muted-foreground">
           会消耗{credits === null ? '' : ` ${credits} `}星尘
+          {action === 'regenerate' ? '，现在这版会留着，可以切回来' : null}
         </DialogDescription>
         <label className="flex min-h-10 items-center gap-2 text-[13px] text-muted-foreground">
           <input

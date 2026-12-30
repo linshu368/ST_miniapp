@@ -124,7 +124,7 @@ test('@advanced @advanced-chat @layout 面板、表格、样式照作者的显�
   await expect(reply.locator('input')).toHaveCount(2);
   await expect(reply.locator('form, script, iframe')).toHaveCount(0);
   expect(await page.evaluate(() => (window as { __pwned?: number }).__pwned)).toBeUndefined();
-  await expect(page.locator('#advanced-chat')).toHaveCSS('background-color', 'rgb(250, 240, 230)');
+  await expect(page.locator('.bd-immersive')).toHaveCSS('background-color', 'rgb(250, 240, 230)');
   // 作者的 CSS 藏不掉返回键
   await expect(page.getByRole('button', { name: /^返回/ })).toBeVisible();
   const url = page.url();
@@ -134,7 +134,7 @@ test('@advanced @advanced-chat @layout 面板、表格、样式照作者的显�
   await preview.screenshot('高级对话-作者样式');
 });
 
-test('@advanced @advanced-chat 作者只写深色底、给所有按钮加内边距，标题和图标照样看得见', async ({
+test('@advanced @advanced-chat 作者只写深色底、给所有按钮加内边距，只影响中间，顶栏和输入栏不变', async ({
   page,
 }) => {
   await page.addInitScript(() => localStorage.setItem('st_miniapp_theme', 'day'));
@@ -144,15 +144,24 @@ test('@advanced @advanced-chat 作者只写深色底、给所有按钮加内边�
   await say(page, '照着回复：你好');
   await replied(page);
   await expect(page.locator('html')).not.toHaveClass(/dark/);
-  await expect(page.locator('.bd-topbar')).toHaveCSS('color', 'rgb(235, 230, 224)');
-  // 输入框和小按钮有自己的底色，字色不跟着整页变
-  await expect(page.locator('.bd-chat-input-box')).not.toHaveCSS('color', 'rgb(235, 230, 224)');
-  for (const name of ['新对话', '对话记录', '继续剧情']) {
-    const icon = await page.getByRole('button', { name, exact: true }).locator('svg').boundingBox();
-    expect(icon!.width).toBeGreaterThan(15);
+  const painted = {
+    page: 'rgb(18, 12, 16)',
+    light: 'rgb(235, 230, 224)',
+    button: 'rgb(204, 85, 85)',
+  };
+  await expect(page.locator('.bd-immersive')).toHaveCSS('background-color', painted.page);
+  await expect(page.locator('.bd-immersive')).toHaveCSS('color', painted.light);
+  await expect(lastReply(page).getByRole('button', { name: '复制' })).toHaveCSS(
+    'background-color',
+    painted.button
+  );
+  for (const name of ['新对话', '对话记录', '设置', '继续剧情']) {
+    const button = page.getByRole('button', { name, exact: true });
+    await expect(button).not.toHaveCSS('background-color', painted.button);
+    await expect(button).not.toHaveCSS('color', painted.light);
   }
   await page.evaluate(() => document.documentElement.classList.add('dark'));
-  await expect(page.locator('#advanced-chat')).not.toHaveAttribute('style', /235/);
+  await expect(page.locator('.bd-immersive')).not.toHaveAttribute('style', /235/);
 });
 
 test('@advanced @advanced-chat 点回复里的选项，文字填进输入框，由玩家自己发', async ({ page }) => {
@@ -286,7 +295,7 @@ test('@advanced @advanced-chat 贴屏面板能盖住顶栏；聊久了只留屏�
   // 窄屏上玩家那句就占满一屏，回复在屏幕下面，所以看的是第一条
   await expect(page.getByText('第1段。').first()).toBeInViewport();
   await expect(page.getByText('第1段。').last()).toBeAttached();
-  await page.getByRole('button', { name: '回到最新' }).click();
+  await page.getByRole('button', { name: '回到底部' }).click();
   await expect(page.getByText('第5段。').last()).toBeAttached();
 });
 
@@ -314,8 +323,15 @@ test('@advanced @advanced-chat @layout 长回复停在开头，从头往下读�
     await expect.poll(async () => (await place(page)).start).toBeLessThanOrEqual(24);
     expect((await place(page)).start).toBeGreaterThanOrEqual(0);
   }
-  // 已经在读这一条，箭头就去末尾
-  await page.getByRole('button', { name: '回到最新' }).click();
+  // 输入栏上的箭头：往下到底；往上先回这一条的开头，再点去上一条
+  const up = page.getByRole('button', { name: '回到这条开头' });
+  await page.getByRole('button', { name: '回到底部' }).click();
+  await expect.poll(async () => (await place(page)).below).toBeLessThanOrEqual(2);
+  await up.click();
+  await expect.poll(async () => Math.abs((await place(page)).start)).toBeLessThanOrEqual(24);
+  await up.click();
+  await expect.poll(async () => (await place(page)).start).toBeGreaterThan(24);
+  await page.getByRole('button', { name: '回到底部' }).click();
   await expect.poll(async () => (await place(page)).below).toBeLessThanOrEqual(2);
   // 续写的新内容接在末尾，不会跳回这一条的开头
   await page.getByRole('button', { name: '续写' }).click();
@@ -325,7 +341,6 @@ test('@advanced @advanced-chat @layout 长回复停在开头，从头往下读�
   await expect(page.getByText('接着写的新内容。')).toBeInViewport();
 
   await page.locator('.chat-scroll').evaluate((node) => node.scrollTo({ top: 0 }));
-  await expect(page.getByRole('button', { name: '回到最新' })).toBeVisible();
   await page.getByRole('button', { name: '继续剧情' }).click();
   await page.getByRole('dialog').getByRole('button', { name: '继续' }).click();
   await expect(lastReply(page)).toContainText('雨停了，剧情继续。');
@@ -413,12 +428,19 @@ test('@advanced @advanced-chat @layout 正文包在容器里也边写边出来�
   await expectMobileLayout(page);
   await preview.screenshot('高级对话-边写边显示');
 
-  await say(page, '照着回复：<p>前一段。</p>\n<p>后一段。</p>');
+  // 春水实测：最外层只有 <div> 紧挨着排，其余都像正文一样隔开一大段
+  await say(
+    page,
+    '照着回复：正文一。\n\n正文二。\n\n<p>前一段。</p>\n<p>后一段。</p>\n<section>小节。</section>\n<div>画面甲。</div>\n<div>画面乙。</div>'
+  );
   await replied(page);
   const boxes = await Promise.all(
-    ['前一段。', '后一段。'].map((text) => lastReply(page).getByText(text).boundingBox())
+    ['正文一。', '正文二。', '前一段。', '后一段。', '小节。', '画面甲。', '画面乙。'].map((text) =>
+      lastReply(page).getByText(text).boundingBox()
+    )
   );
-  expect(boxes[1]!.y - boxes[0]!.y - boxes[0]!.height).toBeGreaterThanOrEqual(10);
+  const gaps = boxes.slice(1).map((box, i) => box!.y - boxes[i]!.y - boxes[i]!.height);
+  [18, 18, 18, 18, 0, 0].forEach((gap, i) => expect(gaps[i]).toBeCloseTo(gap, 0));
 });
 
 test('@advanced @advanced-chat 这一轮没写出来时说清楚，可以重新生成', async ({ page, preview }) => {
@@ -427,4 +449,95 @@ test('@advanced @advanced-chat 这一轮没写出来时说清楚，可以重新�
   await say(page, '你好');
   await expect(lastReply(page)).toContainText('这一轮没写出来，可以重新生成。本次未扣星尘。');
   await expect(page.getByRole('button', { name: '重新生成' })).toBeEnabled();
+});
+
+test('@advanced @advanced-chat @layout 重新生成后旧的一版还在，左右切换，刷新后停在选的那版', async ({
+  page,
+  preview,
+}) => {
+  await openCard(page, {});
+  await say(page, '照着回复：第一版。');
+  await replied(page);
+  await expect(page.getByRole('button', { name: '上一版' })).toHaveCount(0);
+  await page.locator('.bd-user-msg').getByRole('button', { name: '编辑' }).click();
+  await page.getByRole('textbox', { name: /编辑/ }).fill('照着回复：第二版。');
+  // 编辑时回复下面那个「重新生成」点不了，用编辑框里的
+  const again = page.getByRole('button', { name: '重新生成' });
+  await expect(again.last()).toBeDisabled();
+  await again.first().click();
+  await page.getByRole('dialog').getByRole('button', { name: '继续' }).click();
+  await expect(lastReply(page)).toContainText('第二版。');
+  await replied(page);
+  await expect(lastReply(page)).toContainText('2/2');
+  await expect(page.getByRole('button', { name: '下一版' })).toBeDisabled();
+  await expectMobileLayout(page);
+  await preview.screenshot('高级对话-切换版本');
+
+  await page.getByRole('button', { name: '上一版' }).click();
+  await expect(lastReply(page)).toContainText('第一版。');
+  await expect(lastReply(page)).toContainText('1/2');
+  await page.reload();
+  await expect(lastReply(page)).toContainText('第一版。');
+  await page.getByRole('button', { name: '下一版' }).click();
+  await expect(lastReply(page)).toContainText('第二版。');
+
+  // 这次没写出来，之前写好的也能找回来
+  await page.locator('.bd-user-msg').getByRole('button', { name: '编辑' }).click();
+  await page.getByRole('textbox', { name: /编辑/ }).fill('这一轮写不出来');
+  await expect(again.last()).toBeDisabled();
+  await again.first().click();
+  await page.getByRole('dialog').getByRole('button', { name: '继续' }).click();
+  await expect(lastReply(page)).toContainText('这一轮没写出来');
+  await expect(lastReply(page)).toContainText('3/3');
+  await page.getByRole('button', { name: '上一版' }).click();
+  await expect(lastReply(page)).toContainText('第二版。');
+});
+
+test('@advanced @advanced-chat @layout 搜索这段对话：逐处跳转，收起的面板会打开', async ({
+  page,
+  preview,
+}) => {
+  await openCard(page, {});
+  await say(
+    page,
+    '照着回复：码头的**灯**塔亮了。\n\n<div style="height:900px">海</div>\n\n没有别的。'
+  );
+  await replied(page);
+  await say(
+    page,
+    '照着回复：雾散了。\n\n<details><summary>航海日志</summary>灯塔第三夜</details>\n\n<div style="height:900px">海</div>'
+  );
+  await replied(page);
+  await page.getByRole('button', { name: '搜索', exact: true }).click();
+  const search = page.getByRole('search');
+  await search.getByRole('textbox').fill('灯塔第三夜');
+  // 玩家那句原样写着同样的字，所以是两处；先看最近的
+  await expect(search).toContainText('2/2');
+  await expect(lastReply(page).getByText('灯塔第三夜')).toBeInViewport();
+  await expectMobileLayout(page);
+  await preview.screenshot('高级对话-搜索');
+  // 加粗拆成几段的词也找得到
+  await search.getByRole('textbox').fill('码头的灯塔亮了');
+  await expect(search).toContainText('2/2');
+  await expect(page.locator('.bd-ai-msg').first().locator('strong')).toBeInViewport();
+  await search.getByRole('button', { name: '上一处' }).click();
+  await expect(search).toContainText('1/2');
+  await expect(page.locator('.bd-user-msg').first()).toBeInViewport();
+  await expect(search.getByRole('button', { name: '上一处' })).toBeDisabled();
+  await search.getByRole('textbox').fill('没写过');
+  await expect(search).toContainText('没找到');
+  await search.getByRole('button', { name: '关闭搜索' }).click();
+  await expect(search).toHaveCount(0);
+});
+
+test('@advanced @advanced-chat @phone 打字时收起工具行，给正文多留两行', async ({ page }) => {
+  await openCard(page, {});
+  await say(page, '照着回复：好。');
+  await replied(page);
+  const settings = page.getByRole('button', { name: '设置', exact: true });
+  await expect(settings).toBeVisible();
+  await input(page).focus();
+  await expect(settings).toBeHidden();
+  await input(page).blur();
+  await expect(settings).toBeVisible();
 });

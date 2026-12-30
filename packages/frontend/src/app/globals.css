@@ -939,3 +939,9 @@ html[data-surface='web'] [data-main-content] {
     transition: none;
   }
 }
+
+/* 大世界卡「搜索这段对话」找到的那个词 */
+::highlight(advanced-search) {
+  background-color: #ffd84d;
+  color: #2b1d00;
+}

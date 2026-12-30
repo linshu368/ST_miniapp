@@ -36,6 +36,7 @@ const ACTIONS: AdvancedMessageActions = {
   onMore: nothing,
   onRegenerate: nothing,
   onContinue: nothing,
+  onPickVersion: async () => false,
 };
 const SAMPLE = '他抬起头，看了你一眼。\n\n*灯芯轻轻跳了一下。*\n\n“坐吧。”';
 
@@ -133,6 +134,7 @@ function PreviewStage({
     <AdvancedStage
       height={`${height}px`}
       customCss={css}
+      origin={display.origin ?? null}
       backgroundUrl={assetId ? (editor.imageUrls[assetId] ?? null) : background || null}
       backLabel="预览里的返回"
       onBack={nothing}
@@ -169,6 +171,8 @@ function PreviewStage({
           onOpenSettings={nothing}
           onOpenShortcuts={display.shortcut_commands.length ? nothing : null}
           onOpenIntro={nothing}
+          onJump={guide ? null : nothing}
+          onSearch={guide ? null : nothing}
           input={{ value: '', readOnly: true, tabIndex: -1 }}
           action={{
             generating: false,
@@ -239,7 +243,7 @@ function usePreviewTurn(editor: AdvancedEditorModel): [ChatMessage, ChatMessage]
       session_id: '',
       turn_index: 1,
       role,
-      revision: 1,
+      revision: 0,
       content,
       status: 'complete',
       error_code: null,

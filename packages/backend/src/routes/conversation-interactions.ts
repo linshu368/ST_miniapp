@@ -14,6 +14,7 @@ import type {
   CancelConversationTurnData,
   CancelConversationTurnRequest,
   ForkConversationData,
+  GetReplyVersionsData,
   SetMessageLikeData,
 } from '@miniapp/shared';
 import {
@@ -315,6 +316,38 @@ export function registerConversationEditMessage(
           '消息修改失败'
         );
         return reply.status(500).send(fail('INTERNAL_ERROR', '保存失败，内容已保留，请重试'));
+      }
+    }
+  );
+}
+
+/** 重新生成后旧回复还在，玩家左右切换时才读 */
+export function registerConversationReplyVersions(
+  app: FastifyInstance,
+  { history }: ConversationRouteRepositories
+) {
+  app.get(
+    '/api/v1/conversations/:id/messages/:messageId/versions',
+    { preHandler: [requireProductAuth] },
+    async (request, reply) => {
+      if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
+      const { id: sessionId, messageId } = request.params as { id: string; messageId: string };
+      if (!UUID_PATTERN.test(sessionId) || !UUID_PATTERN.test(messageId))
+        return reply.status(400).send(fail('BAD_REQUEST', '会话或回复 ID 无效'));
+      const dbUser = await getOrCreateDbUser(request.user);
+      try {
+        const versions = await history.listReplyVersions({
+          userId: dbUser.id,
+          sessionId,
+          messageId,
+        });
+        return reply.send(ok<GetReplyVersionsData>({ versions }));
+      } catch (err) {
+        requestLogger(request.log, 'conversations').sys.error(
+          { event: 'conversation.reply.versions_failed', err, sessionId, messageId },
+          '读取各版回复失败'
+        );
+        return reply.status(500).send(fail('INTERNAL_ERROR', '读取失败，请重试'));
       }
     }
   );

@@ -78,13 +78,39 @@ export function useFollowingScroll(
     scroll.returnToLatest();
   };
 
-  return { ...scroll, handleScroll, jumpToLatest };
+  /** 先回到正在读的这一条的开头，已经在开头就去上一条 */
+  const jumpToStart = () => {
+    const viewport = scrollRef.current;
+    if (!viewport) return;
+    const above = rowsOf(viewport)
+      .map((row) => startOf(viewport, row))
+      .filter((top) => top < viewport.scrollTop - 8);
+    hold.current = null;
+    reading.current = latest.current.writing;
+    stickToBottomRef.current = false;
+    viewport.scrollTop = above.at(-1) ?? 0;
+  };
+
+  /** 滚到某一条的开头，等玩家自己往下读 */
+  const showMessage = (id: string): HTMLElement | null => {
+    const viewport = scrollRef.current;
+    const row = viewport && rowsOf(viewport).find((item) => item.dataset.messageRow === id);
+    if (!viewport || !row) return null;
+    hold.current = null;
+    reading.current = latest.current.writing;
+    stickToBottomRef.current = false;
+    viewport.scrollTop = startOf(viewport, row);
+    return row;
+  };
+
+  return { ...scroll, handleScroll, jumpToLatest, jumpToStart, showMessage };
 }
 
-function lastRow(viewport: HTMLElement): HTMLElement | null {
-  const rows = viewport.querySelectorAll<HTMLElement>(':scope > div > [data-message-row]');
-  return rows[rows.length - 1] ?? null;
-}
+const rowsOf = (viewport: HTMLElement): HTMLElement[] => [
+  ...viewport.querySelectorAll<HTMLElement>(':scope > div > [data-message-row]'),
+];
+
+const lastRow = (viewport: HTMLElement): HTMLElement | null => rowsOf(viewport).at(-1) ?? null;
 
 const startOf = (viewport: HTMLElement, row: HTMLElement): number =>
   viewport.scrollTop + row.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
