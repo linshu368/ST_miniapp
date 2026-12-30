@@ -1,6 +1,6 @@
 # 数据库与迁移：坑与边界
 
-落位规则看 `docs/db/CONTRACT.md`，每张表的现状看 `docs/db/registry.yaml`，迁移写法和执行方法看 `packages/shared/migrations/README.md`。
+落位规则看 `docs/db/CONTRACT.md`，找表看精简版 `docs/db/registry-digest.md`，单张表的完整登记用 `node scripts/db-registry.mjs show <表名>` 查，迁移写法和执行方法看 `packages/shared/migrations/README.md`。
 
 ## 执行
 
