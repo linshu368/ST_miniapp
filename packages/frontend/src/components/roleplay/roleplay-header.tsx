@@ -10,17 +10,21 @@ import { CreatorInvitation } from '@/components/onboarding/creator-invitation';
 import { VipRenewalStrip } from '@/components/vip/vip-renewal-strip';
 import { AppDownloadPill } from '@/components/app-download/app-download-entry';
 
-// 发现与对话已分别是底栏一级入口，顶部只标出当前栏目，不再互相切换。
-const VIEW_LABELS = { discover: '发现', conversations: '对话' } as const;
+// 发现与对话已分别是底栏一级入口，顶部不再互相切换；大厅的标题位放两个分区。
 
 export function RoleplayHeader({
   active,
   children,
   recommended = false,
+  title,
+  create,
 }: {
   active: 'discover' | 'conversations';
   children?: ReactNode;
   recommended?: boolean;
+  /** 大厅的分区标签和创作按钮，由大厅给 */
+  title?: ReactNode;
+  create?: ReactNode;
 }) {
   // 发现页（大厅）2026-12 换成宋体题签 + 立体创作按钮；对话页顶部保持原样。
   const discover = active === 'discover';
@@ -47,43 +51,34 @@ export function RoleplayHeader({
           )}
         >
           {discover ? (
-            <h1 className="font-serif text-[26px] font-semibold leading-none tracking-[0.12em] text-foreground">
-              {VIEW_LABELS[active]}
-            </h1>
+            <>
+              {title}
+              <span className="ml-auto flex">
+                <AppDownloadPill />
+              </span>
+              {create}
+            </>
           ) : (
-            <h1 className="relative flex min-h-11 min-w-20 items-center justify-center px-4 pb-2 text-sm font-semibold text-primary">
-              {VIEW_LABELS[active]}
-              <span
-                className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-primary"
-                aria-hidden
-              />
-            </h1>
+            <>
+              <h1 className="relative flex min-h-11 min-w-20 items-center justify-center px-4 pb-2 text-sm font-semibold text-primary">
+                对话
+                <span
+                  className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-primary"
+                  aria-hidden
+                />
+              </h1>
+              <Link
+                href="/creation/characters/new"
+                aria-label="创作角色卡"
+                className="group ml-auto inline-flex min-h-11 shrink-0 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4d5b6] focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              >
+                <span className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#f3e6c9]/35 bg-[linear-gradient(110deg,#e3d5b8,#cdbb95)] px-3 text-[13px] font-semibold text-[#382f20] shadow-[0_3px_12px_rgba(190,164,108,0.14)] transition-colors group-active:bg-[#c3af86] group-active:bg-none">
+                  <PenLine className="size-3.5" strokeWidth={1.8} aria-hidden />
+                  创作角色
+                </span>
+              </Link>
+            </>
           )}
-          {discover ? (
-            <span className="ml-auto flex">
-              <AppDownloadPill />
-            </span>
-          ) : null}
-          <Link
-            href="/creation/characters/new"
-            aria-label="创作角色卡"
-            className={cn(
-              'group inline-flex min-h-11 shrink-0 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4d5b6] focus-visible:ring-offset-2 focus-visible:ring-offset-background',
-              !discover && 'ml-auto'
-            )}
-          >
-            {discover ? (
-              <span className="inline-flex h-[34px] items-center gap-1.5 rounded-full bg-[linear-gradient(180deg,#eee2c7,#d0bc94)] px-3.5 text-[13px] font-semibold tracking-[0.06em] text-[#33291b] shadow-[inset_0_1px_0_rgb(255_255_255/0.55),inset_0_-1px_0_rgb(120_92_48/0.25),0_6px_18px_-6px_rgb(217_179_130/0.5)] transition-opacity group-active:opacity-85">
-                <PenLine className="size-3.5" strokeWidth={1.9} aria-hidden />
-                创作角色
-              </span>
-            ) : (
-              <span className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#f3e6c9]/35 bg-[linear-gradient(110deg,#e3d5b8,#cdbb95)] px-3 text-[13px] font-semibold text-[#382f20] shadow-[0_3px_12px_rgba(190,164,108,0.14)] transition-colors group-active:bg-[#c3af86] group-active:bg-none">
-                <PenLine className="size-3.5" strokeWidth={1.8} aria-hidden />
-                创作角色
-              </span>
-            )}
-          </Link>
         </div>
         {children}
       </header>
