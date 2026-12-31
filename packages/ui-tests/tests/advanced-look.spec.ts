@@ -229,3 +229,44 @@ test('@advanced @advanced-chat 风月来的卡：外层标签还没写完，正�
   await expect(lastReply(page).getByText('“第59夜。”')).toBeVisible();
   await expect(lastReply(page).locator('summary')).toHaveText('状态');
 });
+
+test('@advanced @advanced-chat @layout 作者只铺了底色没写字色也看得清；写了字色的不动；宽表格能左右滑', async ({
+  page,
+  preview,
+}) => {
+  // 平台给作者的部件加过渡很常见，切昼夜时不能读到过渡到一半的颜色
+  const customCss = `*{transition:color .3s}
+.bd-user-msg{background:rgb(255,240,245)!important}
+details{background:rgb(255,240,245)}
+details .night{background:rgb(20,20,30)}
+.hide{background:rgb(20,20,30);color:rgb(20,20,30)}
+table{display:block;overflow:hidden;white-space:nowrap}`;
+  await openCard(page, { assets: { customCss } });
+  await say(
+    page,
+    `照着回复：<details open><summary>行囊</summary>一盏灯 <span class="hide">谜底</span><div class="night">夜航日志</div>\n\n> 潮水正午退去\n\n| 时间 | 事情 |\n|---|---|\n| 清晨 | ${'灯塔的光扫过海面'.repeat(6)} |\n\n</details>`
+  );
+  await replied(page);
+  const DARK = 'rgb(50, 36, 27)';
+  const LIGHT = 'rgb(235, 230, 224)';
+  const reply = lastReply(page);
+  for (const night of [true, false, true]) {
+    await page.evaluate((on) => document.documentElement.classList.toggle('dark', on), night);
+    await expect(reply.locator('details')).toHaveCSS('color', DARK);
+    await expect(reply.locator('.night')).toHaveCSS('color', LIGHT);
+    await expect(reply.locator('.hide')).toHaveCSS('color', 'rgb(20, 20, 30)');
+    const seen = await reply.locator('blockquote').evaluate((node) => getComputedStyle(node).color);
+    expect(seen).not.toBe(LIGHT);
+    // 气泡里的「复制、编辑」跟着气泡走
+    await expect(page.locator('.bd-user-msg')).not.toHaveCSS('color', 'rgb(245, 234, 229)');
+    // 正文还在深色气泡里，不跟着面板变
+    await expect(reply).toHaveCSS('color', night ? LIGHT : DARK);
+  }
+  const slid = await reply.locator('table').evaluate((node) => {
+    node.scrollLeft = 80;
+    return node.scrollLeft;
+  });
+  expect(slid).toBe(80);
+  await expectMobileLayout(page);
+  await preview.screenshot('高级对话-浅色面板夜间');
+});

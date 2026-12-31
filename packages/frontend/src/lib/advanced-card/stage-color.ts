@@ -57,7 +57,7 @@ export function backgroundOf(element: Element): { color: Rgba; owner: Element } 
   return { color: over(seen, [255, 255, 255, 1]), owner };
 }
 
-function luminance([r, g, b]: Rgba): number {
+export function luminance([r, g, b]: Rgba): number {
   const part = (value: number) => {
     const share = value / 255;
     return share <= 0.03928 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
@@ -68,21 +68,4 @@ function luminance([r, g, b]: Rgba): number {
 export function contrast(a: Rgba, b: Rgba): number {
   const [low = 0, high = 0] = [luminance(a), luminance(b)].sort((x, y) => x - y);
   return (high + 0.05) / (low + 0.05);
-}
-
-const LIGHT_INK = 'rgb(235 230 224)';
-const DARK_INK = 'rgb(50 36 27)';
-
-/**
- * 很多卡只写整页底色、不写字色，因为原平台只有一种明暗；我们有白天和夜间，字色会和它的底色撞上，标题就看不见。
- * 撞上了才换成看得清的那种，看得清的一律不动。背景是照片的算不出来，也不动。
- */
-export function applyReadableInk(stage: Element): void {
-  const page = stage.querySelector<HTMLElement>('.bd-immersive');
-  if (!page) return;
-  page.style.color = '';
-  const ink = parseColor(getComputedStyle(page).color);
-  const back = backgroundOf(page)?.color;
-  if (!ink || !back || contrast(ink, back) >= 3) return;
-  page.style.color = luminance(back) < 0.18 ? LIGHT_INK : DARK_INK;
 }
