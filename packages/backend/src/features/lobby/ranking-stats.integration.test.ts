@@ -15,6 +15,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 // This suite owns a disposable local database. Never load app configuration or a remote URL.
 vi.mock('../../lib/db.js', () => ({ prisma: {} }));
 vi.mock('./ranking-params.js', () => ({ resolveLobbyRankingParams: vi.fn() }));
+// 榜单有自己的集成测试
+vi.mock('./board-refresh.js', () => ({ refreshLobbyBoards: vi.fn() }));
 import { resolveLobbyRankingParams } from './ranking-params.js';
 import { runLobbyRankingRefresh } from '../../lib/lobby-ranking-refresh-job.js';
 import {

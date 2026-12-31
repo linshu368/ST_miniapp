@@ -137,6 +137,23 @@ describe('lobby characters route', () => {
     expect(failed.headers.get('Cache-Control')).toBe('no-store, no-cache, must-revalidate');
   });
 
+  it.each(['daily', 'weekly', 'monthly'])(
+    '榜单 %s 原样转给后端，并和「最新」一样缓存',
+    async (sort) => {
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValue(new Response('{"success":true,"data":{"characters":[]}}'));
+      vi.stubGlobal('fetch', fetchMock);
+
+      const response = await GET(new Request(`http://localhost/api/lobby-characters?sort=${sort}`));
+
+      expect(fetchMock.mock.calls[0]?.[0]).toContain(`sort=${sort}`);
+      expect(response.headers.get('Cache-Control')).toBe(
+        'public, max-age=60, s-maxage=60, stale-while-revalidate=60'
+      );
+    }
+  );
+
   it('只透传白名单内的排序值', async () => {
     // 每次调用都要新的 Response：body 只能被读取一次。
     const fetchMock = vi.fn().mockImplementation(

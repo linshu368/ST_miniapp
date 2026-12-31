@@ -41,20 +41,34 @@ export interface CharacterDetail extends CharacterSummary {
   continuation_detail?: ContinuationDetail;
 }
 
+/** 大厅榜单：日榜看近 3 天、周榜近 7 天、月榜近 30 天。只决定排序，列表里的卡和「推荐」一样全。 */
+export type LobbyBoard = 'daily' | 'weekly' | 'monthly';
+
+export const LOBBY_BOARDS: readonly LobbyBoard[] = ['daily', 'weekly', 'monthly'];
+
 /**
- * 首页角色列表排序页签。
+ * 首页角色列表排序页签，按显示顺序排列。
  * recommended：公共质量目录；启用个人轮换的客户端另按鉴权批次投影顺序。
+ * daily / weekly / monthly：上榜的排前面，后面接推荐顺序的其余全部卡。
  * latest：仅按角色最后上架时间倒序，不保留运营固定位。
  */
-export type LobbySort = 'recommended' | 'latest';
+export type LobbySort = 'recommended' | LobbyBoard | 'latest';
 
-export const LOBBY_SORTS: readonly LobbySort[] = ['recommended', 'latest'];
+export const LOBBY_SORTS: readonly LobbySort[] = ['recommended', ...LOBBY_BOARDS, 'latest'];
+
+export function isLobbySort(value: unknown): value is LobbySort {
+  return LOBBY_SORTS.includes(value as LobbySort);
+}
+
+export function isLobbyBoard(value: unknown): value is LobbyBoard {
+  return LOBBY_BOARDS.includes(value as LobbyBoard);
+}
 
 export const DEFAULT_LOBBY_SORT: LobbySort = 'recommended';
 
 /** 非法或缺省的 sort 一律落回「推荐」，保持旧调用方行为不变 */
 export function parseLobbySort(value: unknown): LobbySort {
-  return LOBBY_SORTS.includes(value as LobbySort) ? (value as LobbySort) : DEFAULT_LOBBY_SORT;
+  return isLobbySort(value) ? value : DEFAULT_LOBBY_SORT;
 }
 
 // GET /api/characters 的查询参数
