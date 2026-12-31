@@ -8,6 +8,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import type { AdvancedCard, CreatorVisibility } from '@miniapp/shared';
 import { CreationModeSwitch } from '@/components/advanced-card/creation-mode-switch';
 import { ADVANCED_IMPORT_PATH } from '@/components/advanced-card/paths';
+import { rememberCardKind } from '@/components/creation/card-kind';
 import { useAdvancedCardQuery } from '@/lib/api/advanced-cards';
 import { forgetAdvancedChatViews } from '@/lib/api/advanced-chat';
 import { ApiClientError } from '@/lib/api/client';
@@ -46,6 +47,8 @@ export function AdvancedEditorPage({ id }: { id: string }) {
   // 新建的卡要到第一次保存才在服务端建出来，之前读不到是正常的
   const blank = fresh && query.error instanceof ApiClientError && query.error.code === 'NOT_FOUND';
   const card = query.data?.card ?? null;
+  // 发布或返回都回到「我的创作」，要能看到刚才这张
+  useEffect(() => rememberCardKind('created', 'world'), []);
   usePageReady(ROUTE, Boolean(card) || blank, false, query.isError && !blank);
   if (card || blank) return <AdvancedEditor id={id} card={card} fresh={fresh} />;
   return <EditorOpening error={query.error} onRetry={() => void query.refetch()} />;
