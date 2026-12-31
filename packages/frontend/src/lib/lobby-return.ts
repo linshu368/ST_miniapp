@@ -7,7 +7,7 @@ import {
   type CharacterSummary,
   type LobbySort,
 } from '@miniapp/shared';
-import { normalizeLobbyCategoryId } from './lobby-categories';
+import { normalizeLobbyCategoryId } from '@miniapp/shared';
 import { lobbyViewerScope } from './lobby-recommendation-state';
 
 const SNAPSHOT_VERSION = 2;

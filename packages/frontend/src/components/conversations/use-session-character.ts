@@ -2,7 +2,8 @@
 
 import { useMemo } from 'react';
 import type { CharacterSummary, ChatSession } from '@miniapp/shared';
-import { useCharacterQuery, useCachedLobbyCharacters } from '@/lib/api/characters';
+import { useCharacterQuery } from '@/lib/api/characters';
+import { useCachedLobbyCards } from '@/lib/api/lobby-cards';
 import { useEntryEnrichReady } from '@/lib/entry-phase';
 
 export type LobbySummaryLookup =
@@ -15,13 +16,12 @@ export type LobbySummaryLookup =
  * 缺失摘要在P0结算后走normal补齐，避免重现N个critical详情请求（ST-MINIAPP-1Y）。
  */
 export function useLobbySummaryLookup(): LobbySummaryLookup {
-  const characters = useCachedLobbyCharacters()?.characters;
+  const byId = useCachedLobbyCards();
   const canFetchDetails = useEntryEnrichReady();
   return useMemo<LobbySummaryLookup>(() => {
-    if (characters)
-      return { status: 'ready', byId: new Map(characters.map((c) => [c.id, c])), canFetchDetails };
+    if (byId) return { status: 'ready', byId, canFetchDetails };
     return canFetchDetails ? { status: 'unavailable' } : { status: 'pending' };
-  }, [characters, canFetchDetails]);
+  }, [byId, canFetchDetails]);
 }
 
 export function useSessionCharacter(session: ChatSession, lookup: LobbySummaryLookup) {

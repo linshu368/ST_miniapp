@@ -13,7 +13,7 @@ export function useLobbyRestore({
   restoreSnapshot,
   isRestoring,
   setIsRestoring,
-  filtered,
+  characters,
   isLoading,
   isError,
   manualBatchChanged,
@@ -21,7 +21,7 @@ export function useLobbyRestore({
   restoreSnapshot: LobbyReturnSnapshot | null;
   isRestoring: boolean;
   setIsRestoring: (value: boolean) => void;
-  filtered: readonly CharacterSummary[];
+  characters: readonly CharacterSummary[];
   isLoading: boolean;
   isError: boolean;
   manualBatchChanged: boolean;
@@ -45,7 +45,7 @@ export function useLobbyRestore({
         // The selected ID may already be in the resolved list before its card is mounted.
         // Give the real anchor a chance before falling back to a neighbour or a scroll offset.
         if (!element) {
-          if (!allowScrollFallback && filtered.some((card) => card.id === id)) return false;
+          if (!allowScrollFallback && characters.some((card) => card.id === id)) return false;
           continue;
         }
         const rect = element.getBoundingClientRect();
@@ -59,7 +59,7 @@ export function useLobbyRestore({
         return true;
       }
 
-      if (allowScrollFallback || filtered.length > 0 || isError) {
+      if (allowScrollFallback || characters.length > 0 || isError) {
         window.scrollTo({ top: clampScrollY(restoreSnapshot.scrollY), left: 0, behavior: 'auto' });
         finishRestore();
         return true;
@@ -67,7 +67,7 @@ export function useLobbyRestore({
 
       return false;
     },
-    [filtered, finishRestore, isError, restoreSnapshot]
+    [characters, finishRestore, isError, restoreSnapshot]
   );
 
   useLayoutEffect(() => {

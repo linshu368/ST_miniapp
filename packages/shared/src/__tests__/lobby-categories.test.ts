@@ -8,7 +8,7 @@ import {
   LOBBY_SECONDARY_CATEGORIES,
   matchesLobbyCategory,
   normalizeLobbyCategoryId,
-} from './lobby-categories';
+} from '../lobby-categories';
 
 describe('lobby-categories', () => {
   it('keeps primary categories concise (2-3 chars) and distinct from secondary labels', () => {
