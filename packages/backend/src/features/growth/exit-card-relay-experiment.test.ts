@@ -28,7 +28,7 @@ describe('resolveExperimentStageLabel', () => {
     expect(resolveExperimentStageLabel('stage3-2026-12-29-exit-card-relay')).toBe('阶段3');
     expect(resolveExperimentStageLabel('stage2-foo')).toBe('阶段2');
     expect(resolveExperimentStageLabel('stage4_bar')).toBe('阶段4');
-    expect(resolveExperimentStageLabel('2026-12-29-premium-first20')).toBeNull();
+    expect(resolveExperimentStageLabel('2026-12-29-direct-room')).toBeNull();
   });
 });
 
