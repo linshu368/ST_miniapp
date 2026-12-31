@@ -2,16 +2,21 @@
 const MAX_EDGE = 1024;
 /** 压缩目标体积。原图最大放宽到 20MB，手机原图动辄几 MB~十几 MB，体积越大，
  * 弱网/WebView 下传输中途被断开的概率越高（生产排查：约一半上传在开始后 0.8~1s 内中断）。 */
-const TARGET_BYTES = 2 * 1024 * 1024;
+const TARGET_BYTES = 600 * 1024;
 /** JPEG 画质阶梯，从高到低依次尝试，命中目标体积就停。75~85 是 JPEG 常见的"拐点"区间——
  * 往上加画质肉眼几乎看不出差别，往下掉这个区间开始能看出块状纹路/边缘振纹，角色封面多是
- * 插画风格（大片纯色+清晰线条），比真实照片更容易在低画质下露出压缩痕迹。地板定在拐点上沿，
- * 不再往下试：宁可体积大一点，也不用更糊的画质换体积。 */
-const QUALITY_STEPS = [0.92, 0.85, 0.8];
+ * 插画风格（大片纯色+清晰线条），比真实照片更容易在低画质下露出压缩痕迹。从 0.85 起压既保留
+ * 细节又跳过 0.92 的大体积编码，地板维持 0.80 不再降质。 */
+const QUALITY_STEPS = [0.85, 0.8];
 
 export interface PreparedCoverUpload {
   image_base64: string;
   mime_type: 'image/jpeg';
+}
+
+export interface PreparedCoverUploadWithPreview {
+  upload: PreparedCoverUpload;
+  previewBlob: Blob;
 }
 
 /**
@@ -19,10 +24,10 @@ export interface PreparedCoverUpload {
  * 不像客服截图有 3MB 硬上限会直接拒绝，这里到了画质地板仍超限也继续传，只是不再降质——
  * 封面可以稍大，但不能传不上去，也不能糊。
  */
-export async function prepareCoverImage(
+export async function prepareCoverImageWithPreview(
   file: File,
   maxEdge = MAX_EDGE
-): Promise<PreparedCoverUpload> {
+): Promise<PreparedCoverUploadWithPreview> {
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
@@ -46,7 +51,17 @@ export async function prepareCoverImage(
     if (blob.size <= TARGET_BYTES) break;
   }
   if (!best) throw new Error('图片处理失败，请重试');
-  return { image_base64: await toBase64(best), mime_type: 'image/jpeg' };
+  return {
+    upload: { image_base64: await toBase64(best), mime_type: 'image/jpeg' },
+    previewBlob: best,
+  };
+}
+
+export async function prepareCoverImage(
+  file: File,
+  maxEdge = MAX_EDGE
+): Promise<PreparedCoverUpload> {
+  return (await prepareCoverImageWithPreview(file, maxEdge)).upload;
 }
 
 function toBase64(blob: Blob): Promise<string> {

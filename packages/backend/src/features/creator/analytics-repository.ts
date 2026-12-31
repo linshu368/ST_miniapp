@@ -143,8 +143,11 @@ export async function getCreatorAnalytics(
   const cached = analyticsCache.get(key);
   if (cached && cached.expiresAt > now) return cached.data;
 
+  // All-character views cannot fail ownership checks (selected IS NULL => allowed=true),
+  // so stale hits within 5min can return immediately while refreshing once in the background.
+  const canServeSwr = !query.character_id && cached !== undefined && cached.staleUntil > now;
   const existing = analyticsInflight.get(key);
-  if (existing) return existing;
+  if (existing) return canServeSwr ? cached.data : existing;
 
   const log = createLogger('creator').sys;
   const startedAt = performance.now();
@@ -159,7 +162,12 @@ export async function getCreatorAnalytics(
       const durationMs = Math.round(performance.now() - startedAt);
       if (durationMs >= ANALYTICS_SLOW_QUERY_MS) {
         log.warn(
-          { event: 'creator.analytics.query_slow', ...logFields, durationMs, cacheState: 'miss' },
+          {
+            event: 'creator.analytics.query_slow',
+            ...logFields,
+            durationMs,
+            cacheState: canServeSwr ? 'swr_refresh' : 'miss',
+          },
           'Creator analytics query slow'
         );
       }
@@ -212,5 +220,10 @@ export async function getCreatorAnalytics(
       if (analyticsInflight.get(key) === task) analyticsInflight.delete(key);
     });
   analyticsInflight.set(key, task);
+  if (canServeSwr) {
+    // Background refresh errors are already logged above; absorb rejection to avoid unhandled errors.
+    void task.catch(() => undefined);
+    return cached.data;
+  }
   return task;
 }

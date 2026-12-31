@@ -44,6 +44,20 @@ const STORE = 'drafts';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 let database: IDBDatabase | undefined;
 let opening: Promise<IDBDatabase> | undefined;
+/** 本次会话刚生成的新建 draftId：本地 IDB 必然没有历史记录，可跳过首次读取阻塞。 */
+const freshDraftIds = new Set<string>();
+
+export function markFreshDraftId(draftId: string): void {
+  if (freshDraftIds.size >= 32) {
+    const oldest = freshDraftIds.values().next().value;
+    if (oldest) freshDraftIds.delete(oldest);
+  }
+  freshDraftIds.add(draftId);
+}
+
+export function consumeFreshDraftId(draftId: string): boolean {
+  return freshDraftIds.delete(draftId);
+}
 
 export function characterDraftKey(scope: CharacterDraftScope): string {
   return `${scope.ownerId}:${scope.characterId ? 'edit' : 'new'}:${scope.characterId ?? scope.draftId}`;

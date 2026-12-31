@@ -26,6 +26,7 @@ export type PaymentBridgePayload =
       orderId: string;
       amountCents: number;
       deeplink: string;
+      intentUrl?: string;
       returnSurface?: BridgeReturnSurface;
       expiresAt: number;
     };

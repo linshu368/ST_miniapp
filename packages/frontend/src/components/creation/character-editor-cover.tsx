@@ -6,6 +6,52 @@ import Image from 'next/image';
 
 import { requiredMark } from './character-editor-fields';
 import type { EditorModel } from './use-character-editor';
+function CoverPreviewBox({
+  coverUrl,
+  name,
+  uploading,
+  onExpand,
+}: {
+  coverUrl: string | null;
+  name: string;
+  uploading: boolean;
+  onExpand: () => void;
+}) {
+  if (!coverUrl) {
+    return (
+      <div className="flex size-full flex-col items-center justify-center gap-3 rounded-[14px] border border-dashed border-border bg-card text-xs text-muted-foreground">
+        <ImagePlus className="size-9 text-primary" strokeWidth={1.2} />
+        建立角色形象
+      </div>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className="relative block size-full overflow-hidden rounded-[14px]"
+      aria-label="全屏查看角色形象"
+      onClick={onExpand}
+    >
+      <Image
+        src={coverUrl}
+        alt={name ? `${name}的角色形象` : '角色形象'}
+        className="size-full object-cover object-top"
+        fill
+        sizes="224px"
+        unoptimized
+      />
+      {uploading ? (
+        <span className="absolute inset-0 flex items-center justify-center gap-1.5 bg-black/45 text-xs font-medium text-white">
+          <LoaderCircle className="size-4 animate-spin" aria-hidden />
+          上传中…
+        </span>
+      ) : (
+        <Expand className="absolute bottom-2 right-2 size-8 rounded-lg bg-black/50 p-2 text-white" />
+      )}
+    </button>
+  );
+}
+
 export function CharacterEditorCover({ model }: { model: EditorModel }) {
   const {
     draft,
@@ -36,29 +82,12 @@ export function CharacterEditorCover({ model }: { model: EditorModel }) {
               showRequired && !coverAssetId && 'border-destructive/60'
             )}
           >
-            {coverUrl ? (
-              <button
-                type="button"
-                className="relative block size-full overflow-hidden rounded-[14px]"
-                aria-label="全屏查看角色形象"
-                onClick={() => setFullCover(true)}
-              >
-                <Image
-                  src={coverUrl}
-                  alt={draft.name ? `${draft.name}的角色形象` : '角色形象'}
-                  className="size-full object-cover object-top"
-                  fill
-                  sizes="224px"
-                  unoptimized
-                />
-                <Expand className="absolute bottom-2 right-2 size-8 rounded-lg bg-black/50 p-2 text-white" />
-              </button>
-            ) : (
-              <div className="flex size-full flex-col items-center justify-center gap-3 rounded-[14px] border border-dashed border-border bg-card text-xs text-muted-foreground">
-                <ImagePlus className="size-9 text-primary" strokeWidth={1.2} />
-                建立角色形象
-              </div>
-            )}
+            <CoverPreviewBox
+              coverUrl={coverUrl}
+              name={draft.name}
+              uploading={upload.isPending}
+              onExpand={() => setFullCover(true)}
+            />
           </div>
           <div className="mt-3 grid w-[min(61vw,224px)] grid-cols-2 gap-2.5">
             <button

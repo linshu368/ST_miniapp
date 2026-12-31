@@ -1,0 +1,195 @@
+{
+  "id": "creation-fluency-p95-phase1",
+  "name": "creation-fluency-p95-phase1",
+  "title": "创作板块页面与按钮P95优化（一期）",
+  "description": "在不影响其他模块与项目首开（st_page_launch）的前提下，治理创作板块核心页面与按钮 P95：消除 /creation/characters/new 伪列表依赖、并行化 /edit 恢复、拆包 /creation 与编辑页低频组件、补齐 /chat/:id/test usePageReady、解耦 creator_ai_polish UI 反馈口径、后端 CreatorCharacterRepository/creator-test 迁直连 DB、covers 并行上传与修复 input.id Bug、analytics 升级 SWR 并去冗余物化。",
+  "status": "in_progress",
+  "dev_type": "fullstack",
+  "scope": "frontend,backend",
+  "package": "frontend",
+  "priority": "P1",
+  "creator": "cline",
+  "assignee": "cline",
+  "createdAt": "2026-12-30",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/frontend/src/components/creation/creation-hub.tsx",
+    "packages/frontend/src/components/creation/created-characters.tsx",
+    "packages/frontend/src/components/creation/character-editor.tsx",
+    "packages/frontend/src/components/creation/use-character-editor-state.ts",
+    "packages/frontend/src/components/creation/use-character-editor-draft.ts",
+    "packages/frontend/src/components/creation/use-character-editor-polish.ts",
+    "packages/frontend/src/components/creation/use-character-editor-cover.ts",
+    "packages/frontend/src/components/creation/use-character-editor-submit.ts",
+    "packages/frontend/src/components/creation/image-studio-entry.tsx",
+    "packages/frontend/src/components/creator-test/creator-test-chat.tsx",
+    "packages/frontend/src/components/creator-test/use-creator-test-chat.ts",
+    "packages/frontend/src/lib/utils/cover-image.ts",
+    "packages/backend/src/features/creator/repository.ts",
+    "packages/backend/src/features/creator/covers.ts",
+    "packages/backend/src/features/creator/analytics-query.ts",
+    "packages/backend/src/features/creator/analytics-repository.ts",
+    "packages/backend/src/routes/creator-characters.ts",
+    "packages/backend/src/features/creator-test/repository.ts"
+  ],
+  "notes": "基于 2026-12-30 三端看板（st-fluency-android / st-fluency-web / st-fluency-telegram）72h 实测与后端 Prometheus 24h 实测创建。严格隔离在创作板块，不触碰项目首开（st_page_launch）与其他模块。一期零新 API 契约、零 DB 迁移；二期见 12-30-creation-fluency-p95-phase2。",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "no_module_change",
+      "reason": "仅优化既有创作板块页面/组件、创作后端仓储实现与缓存策略，不改动模块边界、数据库 Schema 或对外 API 契约。"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": [
+        "/creation",
+        "/creation/characters/new",
+        "/creation/characters/:id/edit",
+        "/creation/data",
+        "/chat/:id/test"
+      ],
+      "apis": [
+        "/api/creator/characters",
+        "/api/creator/characters/:id",
+        "/api/creator/characters/:id/publish",
+        "/api/creator/characters/:id/test-session",
+        "/api/creator/covers",
+        "/api/creator/analytics"
+      ],
+      "android": {
+        "page_p95_baseline_ms": 2929,
+        "page_p95_target_ms": 1500,
+        "baseline_route": "/creation/characters/:id/edit (TG Android 2929ms N=41; Android App 1411ms N=18; /creation/data TG 5393ms / App 7339ms)"
+      },
+      "ios": {
+        "page_p95_baseline_ms": 3386,
+        "page_p95_target_ms": 1800,
+        "baseline_route": "/creation/characters/:id/edit (TG iOS 3386ms N=16; /creation/characters/new TG iOS 2615ms N=26; /creation/data TG iOS 6438ms N=12)"
+      },
+      "api": {
+        "p95_baseline_ms": 2356,
+        "p95_target_ms": 900,
+        "endpoint": "POST /api/creator/covers (2356ms), POST /api/creator/characters/:id/test-session (1883ms), GET /api/creator/analytics (1849ms), PATCH /api/creator/characters/:id (1400ms)"
+      },
+      "measurement": {
+        "source": "Grafana Cloud Loki (grafanacloud-logs, st-fluency-android / st-fluency-web / st-fluency-telegram) + Prometheus (grafanacloud-prom, st_http_server_duration_seconds_bucket / st_prisma_operation_duration_seconds_bucket)",
+        "window": "基线：2026-12-27 14:15 - 2026-12-30 14:15 CST（Loki 72h；Prometheus 24h）；发布后观测连续 24-48h 同口径对比，同时核验非创作核心路由（/characters、/chats、/chat/:id、/profile）st_page_launch 与 st_page_navigation P95 无劣化，且 Prisma pool_timeout 保持 0",
+        "post_release_check": "分层对比 Android App / TG Android / TG iOS / Web 四组样本的 st_page_navigation、st_page_navigation_breakdown、st_ui_interaction、st_ui_interaction_terminal 与后端 HTTP/Prisma P95"
+      },
+      "notes": "Web 端近 72h 创作板块为 0 样本（不补零、不推测）。共享 Prisma 池当前 24h/7d pool_timeout=0，创作迁直连增量约 443 次/天（占全站 67.1 万次/天的 0.066%，峰值占池 ~0.01 连接），且 analytics SWR 将净减少重查询占池。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "前端创作板块 st_page_navigation / st_page_ready / st_ui_interaction（含补齐 /chat/:id/test usePageReady 与解耦 creator_ai_polish UI 反馈口径）",
+        "后端 CreatorCharacterRepository、covers.ts、analytics-repository.ts、creator-test/repository.ts 既有 Pino 日志与 Prisma 耗时观测"
+      ],
+      "integration_points": [
+        "复用 packages/frontend/src/lib/perf/page-ready.ts 与 action-tracker.ts，不新增埋点通道",
+        "保留既有 creator.polish.headers / creator.polish.first_text / creator.polish.full 模型级耗时埋点",
+        "复用 packages/backend/src/lib/db.ts 的 Prisma 观测（st_prisma_operation_duration_seconds，含 pool_timeout 识别）与 createLogger('creator') / createLogger('creator-covers')"
+      ],
+      "events": [
+        {
+          "event": "st_page_navigation",
+          "operation": "frontend.creation.navigation",
+          "levels": ["info"],
+          "outcomes": ["succeeded", "failed"],
+          "fields": [
+            "duration_ms",
+            "context_surface",
+            "context_os",
+            "context_route",
+            "context_outcome"
+          ]
+        },
+        {
+          "event": "st_ui_interaction",
+          "operation": "frontend.creation.interaction",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": [
+            "duration_ms",
+            "context_surface",
+            "context_os",
+            "context_route",
+            "context_action",
+            "context_interaction_kind"
+          ]
+        },
+        {
+          "event": "creator.analytics.query_slow",
+          "operation": "creator.analytics.load",
+          "levels": ["warn"],
+          "outcomes": ["succeeded"],
+          "fields": ["section", "period", "hasCharacterFilter", "durationMs", "cacheState"]
+        },
+        {
+          "event": "creator_cover.thumb_generate_degraded",
+          "operation": "creator.cover.upload",
+          "levels": ["warn"],
+          "outcomes": ["degraded"],
+          "fields": ["err", "asset_id"]
+        }
+      ],
+      "failure_paths": [
+        "covers.ts 修复 catch/error 分支中未定义变量 input.id -> id，防止降级日志与补偿清理抛 ReferenceError",
+        "analytics SWR 后台刷新失败保留日志告警且不影响当前已返回的 stale 数据，不缓存错误结果",
+        "前端交互预取（router.prefetch / prefetchQuery）失败静默吸收，绝不阻断点击或产生未捕获 Promise 拒绝",
+        "直连 DB 报错通过 toDbFunctionError 保持原 PostgREST SQLSTATE（P0404/P0409/P0429/22023/42501/55006）映射不变"
+      ],
+      "correlation": "沿用既有 X-Request-Id / X-Trace-Id / X-Client-Surface 与前端低基数枚举维度。",
+      "redaction": "严禁记录角色正文、草稿内容、评论正文、token、initData 或完整签名 URL；后端异常统一记 { err }。",
+      "alerting": "沿用既有 Grafana 三端流畅度看板、st-creator-polish 与 Prisma/HTTP 5xx 监控，不新增告警规则。",
+      "verification": [
+        "pnpm --filter @miniapp/backend test && pnpm lint:raw-sql && pnpm lint:backend-logging",
+        "pnpm --filter @miniapp/frontend typecheck && pnpm --filter @miniapp/frontend test && pnpm --filter @miniapp/frontend build && pnpm --filter @miniapp/frontend build:web",
+        "pnpm lint:complexity",
+        "真实 PostgreSQL 上验证直连 SQL（CreatorCharacterRepository、covers INSERT、analytics-query、openCreatorTestSession）"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled",
+        "android": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": ["creation"],
+      "affected_routes": [
+        "/creation",
+        "/creation/characters/new",
+        "/creation/characters/:id/edit",
+        "/creation/data",
+        "/chat/:id/test"
+      ],
+      "affected_features": [
+        "creation.hub",
+        "creation.character_editor",
+        "creation.analytics",
+        "creation.test_chat"
+      ],
+      "identity_constraints": "严格保持既有三端鉴权与隔离边界：新建页复用已登录会话 DB userId（未就绪时安全回退），所有预取仅在进入创作板块后由用户交互触发，绝不在首开或未鉴权态触发私有请求。",
+      "notes": "用户明确要求基于 Android App / Web / Telegram 三端看板设计优化，且不得影响其他模块与项目首开 P95。"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": false,
+      "reason": "纯性能优化与埋点/Bug 修复，不改变任何玩家可见规则、入口或玩法；开始实现前与用户二次确认。"
+    }
+  }
+}

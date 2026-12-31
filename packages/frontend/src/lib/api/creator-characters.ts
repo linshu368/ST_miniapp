@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import * as Sentry from '@sentry/nextjs';
 import {
   CreateCreatorCharacterSchema,
@@ -80,6 +80,20 @@ export function useCreatorCharactersQuery(enabled = true) {
       apiClient<ListCreatorCharactersData>('/api/creator/characters', { signal }),
     staleTime: 30_000,
   });
+}
+
+export function prefetchCreatorCharacterDetail(client: QueryClient, id: string): Promise<void> {
+  return client
+    .prefetchQuery({
+      queryKey: creatorCharacterKeys.detail(id),
+      queryFn: ({ signal }) =>
+        apiClient<GetCreatorCharacterData>(`/api/creator/characters/${encodeURIComponent(id)}`, {
+          signal,
+          queuePriority: 'critical',
+        }),
+      staleTime: 30_000,
+    })
+    .catch(() => undefined);
 }
 
 export function useCreatorCharacterQuery(id: string | undefined) {

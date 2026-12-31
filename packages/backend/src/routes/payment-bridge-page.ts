@@ -163,6 +163,7 @@ function renderWechatBridgePage(
   const qrSvg = scanUrl ? renderPaymentQrSvg(scanUrl) : null;
   const embedded = safeJsonForScript({
     deeplink: payload.deeplink,
+    intentUrl: payload.intentUrl ?? null,
     scanUrl,
     statusUrl: returnCtx.statusUrl ?? null,
     returnUrl: returnCtx.returnUrl ?? null,

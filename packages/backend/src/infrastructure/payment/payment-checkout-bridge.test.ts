@@ -7,6 +7,7 @@ import {
   parseWechatDeeplink,
   resolveBridgeBaseUrl,
 } from './payment-checkout-bridge.js';
+import { buildWechatAndroidIntentUrl } from './payment-checkout-bridge-parser.js';
 import {
   renderBridgeExpiredPage,
   renderPaymentBridgePage,
@@ -320,6 +321,15 @@ describe('PaymentCheckoutBridge', () => {
     expect(resolved?.cacheHit).toBe(true);
     if (resolved?.status === 'ready') {
       expect(resolved.payload.kind).toBe('wechat_deeplink');
+      if (resolved.payload.kind === 'wechat_deeplink') {
+        expect(resolved.payload.intentUrl).toBe(
+          buildWechatAndroidIntentUrl(resolved.payload.deeplink)
+        );
+        expect(resolved.payload.intentUrl).toMatch(
+          /^intent:\/\/wap\/pay\?.*#Intent;scheme=weixin;package=com\.tencent\.mm;end$/
+        );
+        expect(renderPaymentBridgePage(resolved.payload)).toContain('intent://wap/pay?');
+      }
     }
     expect(onSettled).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -569,5 +579,15 @@ describe('PaymentCheckoutBridge', () => {
     now += 6_000;
     expect(store.get(token)).toBeNull();
     expect(renderBridgeExpiredPage()).toContain('支付链接已失效');
+  });
+
+  it('builds safe Android intent:// URLs only for valid weixin://wap/pay deeplinks', () => {
+    expect(
+      buildWechatAndroidIntentUrl('weixin://wap/pay?prepayid%3Dwx123&package=12345&sign=abc')
+    ).toBe(
+      'intent://wap/pay?prepayid%3Dwx123&package=12345&sign=abc#Intent;scheme=weixin;package=com.tencent.mm;end'
+    );
+    expect(buildWechatAndroidIntentUrl('https://evil.example.com/wap/pay?a=1')).toBeUndefined();
+    expect(buildWechatAndroidIntentUrl('weixin://wap/pay?bad="quote"')).toBeUndefined();
   });
 });

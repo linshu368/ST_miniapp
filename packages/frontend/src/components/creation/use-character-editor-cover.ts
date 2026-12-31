@@ -1,7 +1,7 @@
 'use client';
 
 import { validateImagePlazaReference } from '@/lib/api/image-plaza';
-import { prepareCoverImage } from '@/lib/utils/cover-image';
+import { prepareCoverImageWithPreview } from '@/lib/utils/cover-image';
 import { createUuid } from '@/lib/uuid';
 import { feedbackAfterPaint, startAction } from '@/lib/perf/action-tracker';
 
@@ -10,16 +10,23 @@ export function useEditorCoverActions(model: EditorState) {
   const {
     router,
     local,
-    coverAssetId,
     editorPath,
-    coverUrl,
     upload,
     createStudio,
     setCoverError,
     setWorking,
+    setPreviewCoverUrl,
+    previewCoverUrlRef,
     busyRef,
     mounted,
   } = model;
+  function clearPreviewUrl() {
+    if (previewCoverUrlRef.current) {
+      URL.revokeObjectURL(previewCoverUrlRef.current);
+      previewCoverUrlRef.current = null;
+    }
+    if (mounted.current) setPreviewCoverUrl(null);
+  }
   async function uploadCover(file: File) {
     if (busyRef.current) return;
     busyRef.current = true;
@@ -28,13 +35,20 @@ export function useEditorCoverActions(model: EditorState) {
     const action = startAction('creator_upload_cover');
     try {
       validateImagePlazaReference(file);
-      const payload = await prepareCoverImage(file);
+      const { upload: payload, previewBlob } = await prepareCoverImageWithPreview(file);
+      if (mounted.current && typeof URL.createObjectURL === 'function') {
+        clearPreviewUrl();
+        const objectUrl = URL.createObjectURL(previewBlob);
+        previewCoverUrlRef.current = objectUrl;
+        setPreviewCoverUrl(objectUrl);
+      }
       const { asset } = await upload.mutateAsync({
         id: createUuid(),
         source: 'upload',
         ...payload,
       });
       if (!mounted.current) {
+        clearPreviewUrl();
         action.discard();
         return;
       }
@@ -43,8 +57,10 @@ export function useEditorCoverActions(model: EditorState) {
         coverAssetId: asset.id,
         coverUrl: asset.image_url,
       }));
+      clearPreviewUrl();
       feedbackAfterPaint(action);
     } catch (error) {
+      clearPreviewUrl();
       action.fail();
       if (mounted.current)
         setCoverError(error instanceof Error ? error.message : '封面上传失败，请重试。');
