@@ -60,6 +60,7 @@ export function useLobbyRestore({
       }
 
       if (allowScrollFallback || characters.length > 0 || isError) {
+        restoredAnchorIdRef.current = null;
         window.scrollTo({ top: clampScrollY(restoreSnapshot.scrollY), left: 0, behavior: 'auto' });
         finishRestore();
         return true;

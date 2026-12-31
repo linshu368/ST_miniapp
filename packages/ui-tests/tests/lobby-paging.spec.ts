@@ -164,6 +164,60 @@ test('@lobby-paging 在榜单深处聊完返回，还是那张卡、那个位置
   await expect(target).toBeInViewport();
 });
 
+test('@lobby-paging 每个标签各记自己翻到哪：看一眼别的榜再回来接着看，没翻过的从头看', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  const reads = await open(page, request);
+  const toTop = async () => {
+    // 换标签前得先回到顶部，标签跟着列表滚走了
+    await page.getByRole('button', { name: '回到顶部' }).click();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  };
+  const readTo = async (index: number) => {
+    await expect(async () => {
+      await toBottom(page);
+      expect((await shownIds(page)).length).toBeGreaterThan(index);
+    }).toPass({ timeout: 30_000 });
+    return page.evaluate(() => window.scrollY);
+  };
+  const landsAt = async (name: string, furthest: number) => {
+    const first = (await shownIds(page))[0];
+    await sortTab(page, name).click();
+    await expect(sortTab(page, name)).toHaveAttribute('aria-selected', 'true');
+    await expect.poll(async () => (await shownIds(page))[0]).not.toBe(first);
+    await expect
+      .poll(async () => Math.abs((await page.evaluate(() => window.scrollY)) - furthest))
+      .toBeLessThanOrEqual(2);
+  };
+
+  const recommended = await readTo(30);
+  await toTop();
+  await landsAt('日榜', 0);
+  const daily = await readTo(50);
+  await toTop();
+  await landsAt('周榜', 0);
+
+  const before = reads.length;
+  await landsAt('日榜', daily);
+  await expect(page.locator('[data-lobby-pending]')).toHaveCount(0);
+  await toTop();
+  await landsAt('推荐', recommended);
+  await page.waitForTimeout(500);
+  // 翻过的卡都在手里，回来不重新下载，最多往后接一页
+  expect(reads.slice(before).filter((read) => read.path === '/cards').length).toBeLessThanOrEqual(
+    2
+  );
+
+  // 换了题材是另一份列表，从头看
+  await toTop();
+  await page.getByRole('group', { name: '角色分类' }).getByText('冒险').click();
+  await sortTab(page, '日榜').click();
+  await expect(cards(page).first()).toBeInViewport();
+  expect(await page.evaluate(() => window.scrollY)).toBeLessThan(200);
+});
+
 test('@lobby-paging 分类和搜索由服务端筛：结果从头排，改词时不闪空，清空后回到原来的位置', async ({
   page,
   request,
