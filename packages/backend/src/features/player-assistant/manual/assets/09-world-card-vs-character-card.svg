@@ -61,7 +61,7 @@
 
   <text x="42" y="462" class="rowLbl">专属能力</text>
   <text x="42" y="484" class="cell">✓ 深度思考　✓ 状态栏&amp;记忆栏</text>
-  <text x="42" y="504" class="cell">✓ 听 TA 说　✓ 画这一幕</text>
+  <text x="42" y="504" class="cell">✓ 画这一幕（含免费引导）</text>
   <text x="42" y="524" class="cell">✓ 分享续章（15% 奖励）</text>
   <line x1="42" y1="538" x2="274" y2="538" stroke="#E2E8F0"/>
 
@@ -91,7 +91,7 @@
   <text x="326" y="462" class="rowLbl">专属能力</text>
   <text x="326" y="484" class="cell">✓ 快捷指令　✓ 对话全文搜索</text>
   <text x="326" y="504" class="cell">✓ 多版本回复　✓ 续写 / 正则替换</text>
-  <text x="326" y="524" class="cellMuted">暂不开放思考/语音/画图/续章</text>
+  <text x="326" y="524" class="cellMuted">暂不开放思考/画图/续章</text>
   <line x1="326" y1="538" x2="558" y2="538" stroke="#E2E8F0"/>
 
   <text x="326" y="562" class="rowLbl">扩展系统</text>
