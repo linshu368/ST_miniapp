@@ -11,6 +11,7 @@ import {
   CREATOR_ASSISTANT_MAX_MESSAGE_CHARS,
   type CreatorAssistantChatMessage,
   type CreatorAssistantPageContext,
+  type CreatorAssistantPageKind,
 } from '@miniapp/shared';
 import { streamCreatorAssistantChat } from '@/lib/api/creator-assistant';
 import { useCreatorAssistantContextStore } from '@/stores/creator-assistant-context-store';
@@ -58,6 +59,24 @@ const QUICK_PROMPTS_GENERAL = [
   { label: '状态栏怎么配最快', text: '新手怎么最快配好一个不会报错的状态栏？' },
   { label: '免费试聊怎么用', text: '角色卡试聊免费吗？8 轮满了我还能继续试吗？' },
 ];
+
+/** 大世界卡和 MOD 页：助手只知道在哪一页，不读内容 */
+const WORLD_QUESTIONS = [
+  { label: '大世界卡和纯文本卡区别', text: '大世界卡和纯文本卡有什么区别？' },
+  { label: '能导入哪些文件', text: '能导入哪些格式的现成角色卡？' },
+  { label: '世界书怎么用', text: '世界书是什么？关键词触发是怎么回事？' },
+  { label: '发布还缺什么', text: '大世界卡发布前必须填哪几项？' },
+];
+const MOD_QUESTIONS = [
+  { label: 'MOD 是什么', text: 'MOD 是什么？会改掉原来的角色卡吗？' },
+  { label: '三个提示词框的区别', text: '系统提示词、前置提示词、后置提示词有什么区别？' },
+  { label: '私有和公开', text: 'MOD 的私有和公开有什么区别？' },
+  { label: '字数上限', text: 'MOD 最多能写多少字？' },
+];
+export function assistantPageTopic(page: CreatorAssistantPageKind): 'world' | 'mod' | null {
+  if (page === 'advanced_editor' || page === 'advanced_import') return 'world';
+  return page === 'mod_market' || page === 'mod_editor' ? 'mod' : null;
+}
 
 interface UiMessage {
   id: string;
@@ -199,6 +218,7 @@ function AssistantMessageList({
 }
 
 function AssistantChatComposer({
+  placeholder,
   escalationNotice,
   input,
   streaming,
@@ -209,6 +229,7 @@ function AssistantChatComposer({
   onClear,
   onCloseDrawer,
 }: {
+  placeholder: string;
   escalationNotice?: string;
   input: string;
   streaming: boolean;
@@ -250,7 +271,7 @@ function AssistantChatComposer({
           value={input}
           onChange={(e) => onInputChange(e.target.value)}
           maxLength={2000}
-          placeholder="直接问写卡、状态栏、收益或试聊问题…"
+          placeholder={placeholder}
           className="min-h-11 min-w-0 flex-1 rounded-xl border border-input bg-background px-3.5 text-[14px] text-foreground outline-none placeholder:text-xs placeholder:text-muted-foreground focus:border-primary/60"
         />
         {streaming ? (
@@ -386,11 +407,19 @@ export function CreatorAssistantChat({
   const setSyncEnabled = useCreatorAssistantContextStore((s) => s.setSyncEnabled);
   const chat = useAssistantChatSession(syncEnabled, effectiveContext);
   const hasDraftContext = Boolean(effectiveContext?.draft);
-  const chips = hasDraftContext ? QUICK_PROMPTS_EDITOR : QUICK_PROMPTS_GENERAL;
+  const topic = effectiveContext ? assistantPageTopic(effectiveContext.page) : null;
+  const chips =
+    topic === 'world'
+      ? WORLD_QUESTIONS
+      : topic === 'mod'
+        ? MOD_QUESTIONS
+        : hasDraftContext
+          ? QUICK_PROMPTS_EDITOR
+          : QUICK_PROMPTS_GENERAL;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {effectiveContext ? (
+      {effectiveContext && !topic ? (
         <AssistantContextBanner
           syncEnabled={syncEnabled}
           hasDraftContext={hasDraftContext}
@@ -410,6 +439,13 @@ export function CreatorAssistantChat({
       />
 
       <AssistantChatComposer
+        placeholder={
+          topic === 'world'
+            ? '直接问大世界卡的问题…'
+            : topic === 'mod'
+              ? '直接问 MOD 的问题…'
+              : '直接问写卡、状态栏、收益或试聊问题…'
+        }
         escalationNotice={escalationNotice}
         input={chat.input}
         streaming={chat.streaming}

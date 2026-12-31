@@ -7,7 +7,8 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import type { AdvancedCard, CreatorVisibility } from '@miniapp/shared';
 import { CreationModeSwitch } from '@/components/advanced-card/creation-mode-switch';
-import { ADVANCED_IMPORT_PATH } from '@/components/advanced-card/paths';
+import { EditorOpeningShell } from '@/components/advanced-card/editor-opening-shell';
+import { ADVANCED_IMPORT_PATH, isUnsavedCard } from '@/components/advanced-card/paths';
 import { rememberCardKind } from '@/components/creation/card-kind';
 import { useAdvancedCardQuery } from '@/lib/api/advanced-cards';
 import { forgetAdvancedChatViews } from '@/lib/api/advanced-chat';
@@ -50,7 +51,9 @@ export function AdvancedEditorPage({ id }: { id: string }) {
   // 发布或返回都回到「我的创作」，要能看到刚才这张
   useEffect(() => rememberCardKind('created', 'world'), []);
   usePageReady(ROUTE, Boolean(card) || blank, false, query.isError && !blank);
-  if (card || blank) return <AdvancedEditor id={id} card={card} fresh={fresh} />;
+  if (card || blank || (fresh && isUnsavedCard(id)))
+    return <AdvancedEditor id={id} card={card} fresh={fresh} />;
+  if (fresh && !query.error) return <EditorOpeningShell mode="advanced" />;
   return <EditorOpening error={query.error} onRetry={() => void query.refetch()} />;
 }
 
@@ -130,14 +133,16 @@ function AdvancedEditor({
       ) : (
         <EditorHeader {...bars} fresh={drafting} cardId={id} onTest={() => void preview()} />
       )}
+      {/* 放在左右分栏外面、整页居中：和纯文本卡页在同一处，预览栏出来也不挪 */}
+      {wide && drafting && place.tab === '基础信息' ? (
+        <div className="mx-auto w-full max-w-[26rem] shrink-0 pt-5">
+          <CreationModeSwitch mode="advanced" advancedId={id} />
+        </div>
+      ) : null}
       <div ref={box} className="flex flex-1 flex-col pc:min-h-0 pc:flex-row">
         <div ref={form} className="room min-w-0 flex-1 px-4 py-4 pc:overflow-y-auto pc:px-5">
           {place.tab === '基础信息' ? (
-            <FreshCardLinks
-              id={id}
-              modeSwitch={wide && drafting}
-              importLink={fresh && editor.status === 'idle'}
-            />
+            <ImportLink show={fresh && editor.status === 'idle'} />
           ) : null}
           <EditorBody
             editor={editor}
@@ -173,35 +178,18 @@ function AdvancedEditor({
   );
 }
 
-/** 刚新建的卡：换成纯文本卡，或者导入现成的。手机上切换卡种在顶栏里。 */
-function FreshCardLinks({
-  id,
-  modeSwitch,
-  importLink,
-}: {
-  id: string;
-  modeSwitch: boolean;
-  importLink: boolean;
-}) {
-  return (
-    <>
-      {modeSwitch ? (
-        <div className="mx-auto mb-4 max-w-[26rem]">
-          <CreationModeSwitch mode="advanced" advancedId={id} />
-        </div>
-      ) : null}
-      {importLink ? (
-        <Link
-          href={ADVANCED_IMPORT_PATH}
-          prefetch={false}
-          className="mb-4 flex min-h-12 items-center justify-center gap-2 rounded-xl border border-border bg-card text-sm text-primary pc:mx-auto pc:max-w-[54rem]"
-        >
-          <FileUp className="size-4" aria-hidden />
-          导入现成的卡
-        </Link>
-      ) : null}
-    </>
-  );
+/** 刚新建的卡还可以改用导入现成的 */
+function ImportLink({ show }: { show: boolean }) {
+  return show ? (
+    <Link
+      href={ADVANCED_IMPORT_PATH}
+      prefetch={false}
+      className="mb-4 flex min-h-12 items-center justify-center gap-2 rounded-xl border border-border bg-card text-sm text-primary pc:mx-auto pc:max-w-[54rem]"
+    >
+      <FileUp className="size-4" aria-hidden />
+      导入现成的卡
+    </Link>
+  ) : null;
 }
 
 /** 等面板收起、栏目换好再滚过去 */

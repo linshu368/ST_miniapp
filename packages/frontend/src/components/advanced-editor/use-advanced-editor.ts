@@ -1,5 +1,6 @@
 'use client';
 
+import { forgetUnsavedCard } from '@/components/advanced-card/paths';
 import { useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -31,6 +32,7 @@ export function useAdvancedEditor(id: string, latest: AdvancedCard | null) {
     api: API,
     blank: emptyAdvancedCardContent,
     onSaved: (card) => {
+      forgetUnsavedCard(id);
       client.setQueryData(advancedCardKeys.detail(id), { card });
       void client.invalidateQueries({ queryKey: creatorCharacterKeys.list(), refetchType: 'none' });
     },

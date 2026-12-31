@@ -1,10 +1,11 @@
 'use client';
 
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useEffect } from 'react';
 import { useFeature } from '@/lib/policy/use-feature';
 import { cn } from '@/lib/utils';
 import { createUuid } from '@/lib/uuid';
-import { newAdvancedPath } from './paths';
+import { markUnsavedCard, newAdvancedPath } from './paths';
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -20,7 +21,17 @@ export function CreationModeSwitch({
 }) {
   const router = useRouter();
   const search = useSearchParams();
-  if (!useFeature('creation.advanced').enabled) return null;
+  const enabled = useFeature('creation.advanced').enabled;
+  // 另一边的编辑器单独成包，提前取回来，点下去不用等
+  useEffect(() => {
+    if (!enabled) return;
+    void (
+      mode === 'simple'
+        ? import('@/components/advanced-editor/advanced-editor')
+        : import('@/components/creation/character-editor')
+    ).catch(() => {});
+  }, [enabled, mode]);
+  if (!enabled) return null;
   const other = (key: string) => {
     const value = search.get(key);
     return value && UUID.test(value) ? value : null;
@@ -31,8 +42,14 @@ export function CreationModeSwitch({
     if (draft) params.set('draft', draft);
     router.replace(`/creation/characters/new?${params}`);
   };
-  const toAdvanced = () =>
-    router.replace(newAdvancedPath(other('advanced') ?? createUuid(), simpleDraftId));
+  const toAdvanced = () => {
+    let id = other('advanced');
+    if (!id) {
+      id = createUuid();
+      markUnsavedCard(id);
+    }
+    router.replace(newAdvancedPath(id, simpleDraftId));
+  };
   const tab = (key: typeof mode, label: string, onClick: () => void) => (
     <button
       type="button"

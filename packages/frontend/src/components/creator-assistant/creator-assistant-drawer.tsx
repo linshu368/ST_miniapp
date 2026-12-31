@@ -6,7 +6,7 @@ import type { CreatorAssistantPageContext, CreatorAssistantPageKind } from '@min
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { useCreatorAssistantManualQuery } from '@/lib/api/creator-assistant';
 import { useCreatorAssistantContextStore } from '@/stores/creator-assistant-context-store';
-import { CreatorAssistantChat } from './creator-assistant-chat';
+import { assistantPageTopic, CreatorAssistantChat } from './creator-assistant-chat';
 import { CreatorAssistantDocViewer } from './creator-assistant-doc-viewer';
 import { CreatorAssistantManualTree } from './creator-assistant-manual-tree';
 
@@ -63,7 +63,11 @@ export function CreatorAssistantDrawer({
                   {manualQuery.data?.assistant_name || '写卡助手'}
                 </SheetTitle>
                 <SheetDescription className="text-[11.5px] text-muted-foreground">
-                  写卡规则、状态栏、试聊、创作者权益随时问
+                  {assistantPageTopic(pageKind) === 'world'
+                    ? '大世界卡怎么做、怎么发布，随时问'
+                    : assistantPageTopic(pageKind) === 'mod'
+                      ? 'MOD 是什么、怎么用，随时问'
+                      : '写卡规则、状态栏、试聊、创作者权益随时问'}
                 </SheetDescription>
               </div>
               <button
