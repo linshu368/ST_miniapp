@@ -30,8 +30,14 @@ const COST_LIMIT_OVERRIDES_USD = new Map([
 
 const FREE_ZONE_FLASH_PREVIEW = modelKey('free_zone', 'surplus', 'gemini-3-flash-preview');
 
-/** 畅聊 preview 预备下架，首发失败率和成本都不看；大盘用户成功率照旧含它，才和看板对得上。 */
-const PRIMARY_FAILURE_EXCLUDED = new Set([FREE_ZONE_FLASH_PREVIEW]);
+/**
+ * 畅聊 preview 预备下架，首发失败率和成本都不看；付费 3.1-flash-lite 是用户决定先不看失败率。
+ * 大盘用户成功率照旧含它们，才和看板对得上。
+ */
+const PRIMARY_FAILURE_EXCLUDED = new Set([
+  FREE_ZONE_FLASH_PREVIEW,
+  modelKey('chat', 'surplus', 'gemini-3.1-flash-lite'),
+]);
 /**
  * 付费这三个是已知超线、用户决定先不告警成本，失败率照看。
  * 新用户实验（exp-premium-*）不用列：它们不在畅聊在架名单里，本来就取不到。

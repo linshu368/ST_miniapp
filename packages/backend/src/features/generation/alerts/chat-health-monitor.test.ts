@@ -5,7 +5,12 @@ import type { AlertPersistence } from '../../alerting/repository.js';
 import type { SafeAlertCard } from '../../alerting/safe-card.js';
 import { isNewer, transitionFor, type IncidentRow } from '../../alerting/semantics.js';
 import type { ListedFreeModel } from '../../free-zone/zone-view.js';
-import { ChatHealthMonitor, loadTurnCounts, type ChatHealthDeps } from './chat-health-monitor.js';
+import {
+  ChatHealthMonitor,
+  isProductionDeployment,
+  loadTurnCounts,
+  type ChatHealthDeps,
+} from './chat-health-monitor.js';
 import {
   buildCard,
   buildCostTargets,
@@ -19,7 +24,7 @@ import {
 const turns = (input: Partial<ChatTurnCount> & { calls: number }): ChatTurnCount => ({
   lane: 'chat',
   platform: 'surplus',
-  model: 'gemini-3.1-flash-lite',
+  model: 'deepseek-v4.1-flash-1017',
   outcome: 'success',
   primaryOutcome: 'success',
   reason: 'none',
@@ -43,7 +48,7 @@ describe('evaluateStability', () => {
       row.reason === 'minor' ? { ...row, reason: 'content_filter' } : row
     );
     expect(linesOf(filtered, '付费模型失败率异常')).toEqual([
-      'Surplus gemini-3.1-flash-lite：40.0%（100 次）',
+      'Surplus deepseek-v4.1-flash-1017：40.0%（100 次）',
     ]);
   });
 
@@ -78,6 +83,13 @@ describe('evaluateStability', () => {
     ];
     expect(titles(atThreshold)).toEqual([]);
     expect(titles([turns({ calls: 29, outcome: 'error', primaryOutcome: 'error' })])).toEqual([]);
+  });
+
+  it('skips flash-lite primary failures in the paid lane but not in the free zone', () => {
+    const lite = { model: 'gemini-3.1-flash-lite', calls: 50, primaryOutcome: 'error' };
+    expect(titles([turns(lite), turns({ ...lite, lane: 'free_zone' })])).toEqual([
+      '畅聊模型失败率异常',
+    ]);
   });
 
   it('skips free-zone preview only for primary failures and keeps the cost-only exclusions', () => {
@@ -358,6 +370,16 @@ describe('ChatHealthMonitor', () => {
     expect(sent.map((card) => card.title)).toEqual(['P1 模型成本异常升高']);
   });
 
+  it.each([
+    [{ NODE_ENV: 'production', RAILWAY_ENVIRONMENT_NAME: 'production' }, true],
+    [{ NODE_ENV: 'production', RAILWAY_ENVIRONMENT_NAME: 'pr-1939' }, false],
+    [{ NODE_ENV: 'production', RAILWAY_ENVIRONMENT_NAME: 'observability-test' }, false],
+    [{ NODE_ENV: 'development', RAILWAY_ENVIRONMENT_NAME: 'development' }, false],
+    [{ NODE_ENV: 'production' }, false],
+  ])('treats %o as production: %s', (env, expected) => {
+    expect(isProductionDeployment(env)).toBe(expected);
+  });
+
   it('does nothing outside production', async () => {
     const { deps, create } = setup();
     await create(false).runOnce(at('04:05'));
@@ -374,7 +396,7 @@ describe('loadTurnCounts', () => {
     const metric = {
       lane: 'chat',
       platform: 'surplus',
-      model: 'gemini-3.1-flash-lite',
+      model: 'deepseek-v4.1-flash-1017',
       outcome: 'success',
       primary_outcome: 'timeout',
       reason: 'none',

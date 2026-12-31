@@ -39,6 +39,14 @@ const QUERY_TIMEOUT_MS = 20_000;
 /** 有一项一直查不出来时最多等这么久，再用查到的部分发卡，不让一边的故障拖住另一边的告警。 */
 const RETRY_WINDOW_MS = 30 * 60 * 1000;
 
+/**
+ * 只有生产发告警。后端镜像默认 NODE_ENV=production，没单独设变量的 PR / 临时环境也会带着它，
+ * 所以必须再认 Railway 注入的环境名；本地和其他环境都没有这个值。
+ */
+export function isProductionDeployment(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.NODE_ENV === 'production' && env.RAILWAY_ENVIRONMENT_NAME === 'production';
+}
+
 type Loaded<T> = { kind: 'ok'; data: T } | { kind: 'skipped'; reason: string };
 type Publisher = Pick<AlertPublisher, 'publish'>;
 
@@ -200,7 +208,7 @@ export class ChatHealthMonitor {
     private readonly publisher: Publisher,
     private readonly log: Pick<Logger, 'biz' | 'sys'>,
     private readonly deps: ChatHealthDeps = { loadTurnCounts, loadCostProblems },
-    private readonly enabled = config.nodeEnv === 'production'
+    private readonly enabled = isProductionDeployment()
   ) {}
 
   /** 每轮监控都会调；没到新的检查点就直接返回。查询失败下一轮重试，不当成正常。 */
