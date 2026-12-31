@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { visibilityLabel } from './editor-panels';
 import { EDITOR_TABS, type EditorTab, type TabCounts } from './editor-places';
+import { BarButton, WideTabs } from './editor-tabs';
 import { SAVE_TEXT } from './save-text';
 import type { AdvancedEditorModel } from './use-advanced-editor';
 
@@ -52,34 +53,7 @@ export function EditorTopBar({
       <h1 className="hidden max-w-[11rem] truncate pr-3 text-[15px] font-semibold min-[1240px]:block">
         {editor.content.info.title || '未命名'}
       </h1>
-      <nav
-        role="tablist"
-        aria-label="编辑栏目"
-        className="flex h-full min-w-0 items-center overflow-x-auto [scrollbar-width:none]"
-      >
-        {EDITOR_TABS.map(({ name }) => (
-          <button
-            key={name}
-            type="button"
-            role="tab"
-            aria-selected={name === tab}
-            aria-label={name}
-            onClick={() => onTab(name)}
-            className={cn(
-              'relative flex h-full items-center shrink-0 gap-1 whitespace-nowrap px-2 text-[13px] text-muted-foreground transition-colors hover:text-foreground min-[1000px]:px-2.5 min-[1000px]:text-sm min-[1100px]:px-3',
-              name === tab &&
-                'font-semibold text-foreground after:absolute after:inset-x-2.5 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary'
-            )}
-          >
-            {name}
-            {counts[name] ? (
-              <span className="rounded-full bg-foreground/10 px-1.5 text-[11px] font-normal leading-[18px]">
-                {counts[name]}
-              </span>
-            ) : null}
-          </button>
-        ))}
-      </nav>
+      <WideTabs tabs={EDITOR_TABS} tab={tab} counts={counts} onTab={onTab} />
       <div className="ml-auto flex shrink-0 items-center gap-2 pl-2">
         {status === 'error' ? (
           <p
@@ -120,32 +94,5 @@ export function EditorTopBar({
         </button>
       </div>
     </header>
-  );
-}
-
-function BarButton({
-  label,
-  title,
-  disabled,
-  onClick,
-  children,
-}: {
-  label?: string;
-  title?: string;
-  disabled?: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={title}
-      disabled={disabled}
-      onClick={onClick}
-      className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-foreground/[0.06] px-3 text-[13px] hover:bg-foreground/[0.12] disabled:opacity-50"
-    >
-      {children}
-    </button>
   );
 }

@@ -14,6 +14,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useState } from 'react';
 
 import { AdvancedEntryCard } from '@/components/advanced-card/advanced-entry-card';
+import { ModEntryCard } from '@/components/card-mods/mod-entry-card';
+import { CREATED_CARD_MODS_PATH } from '@/components/card-mods/paths';
 import { CharacterCard } from '@/components/characters/character-card';
 import type { CharacterDetailTab } from '@/components/characters/character-detail-sheet';
 import { useCharacterSocialsQuery } from '@/lib/api/character-social';
@@ -22,6 +24,7 @@ import { useFavoritesQuery } from '@/lib/api/favorites';
 import { chatEntryPath } from '@/lib/chat-entry';
 import { useFreshAfterFetch, usePageReady } from '@/lib/perf/page-ready';
 import { startPendingAction, trackInstantInteraction } from '@/lib/perf/action-tracker';
+import { useFeature } from '@/lib/policy/use-feature';
 import { cn } from '@/lib/utils';
 import { createUuid } from '@/lib/uuid';
 import { markFreshDraftId } from './character-editor-draft';
@@ -37,6 +40,10 @@ const CreatedCharacters = dynamic(
       </div>
     ),
   }
+);
+const CreatedMods = dynamic(
+  () => import('@/components/card-mods/created-mods').then((m) => m.CreatedMods),
+  { ssr: false }
 );
 const LikedNovels = dynamic(
   () => import('@/components/novels/liked-novels').then((m) => m.LikedNovels),
@@ -142,7 +149,7 @@ function CreationEntries({
   return (
     <section
       aria-label="创作入口"
-      className="space-y-3 pc:grid pc:grid-cols-[1.15fr_1fr] pc:gap-4 pc:space-y-0 pc:[&>article:first-child]:row-span-2"
+      className="space-y-3 pc:grid pc:grid-cols-[1.15fr_1fr] pc:gap-4 pc:space-y-0 pc:[&>article:first-child]:row-span-2 pc:[&>button]:col-span-2"
     >
       <CreationHeroCard
         onOpenBenefits={onBenefits}
@@ -150,8 +157,43 @@ function CreationEntries({
         onStartNewCharacter={onStartNewCharacter}
       />
       <AdvancedEntryCard />
+      <ModEntryCard />
       <ImageStudioEntry />
     </section>
+  );
+}
+
+/** 收藏、我的创作各自再分的小类 */
+function SpaceKinds<T extends string>({
+  label,
+  current,
+  items,
+}: {
+  label: string;
+  current: T;
+  items: ReadonlyArray<{ key: T; label: string; href: string }>;
+}) {
+  return (
+    <nav aria-label={label} className="-mt-1 mb-4 flex gap-2">
+      {items.map((item) => (
+        <Link
+          key={item.key}
+          href={item.href}
+          replace
+          scroll={false}
+          prefetch={false}
+          aria-current={current === item.key ? 'page' : undefined}
+          className={cn(
+            'flex min-h-9 items-center rounded-full border px-4 text-[13px] transition-colors',
+            current === item.key
+              ? 'border-primary/30 bg-primary/10 text-primary'
+              : 'border-transparent text-muted-foreground'
+          )}
+        >
+          {item.label}
+        </Link>
+      ))}
+    </nav>
   );
 }
 
@@ -162,6 +204,9 @@ export function CreationHub() {
   const tab = searchParams.get('tab') === 'created' ? 'created' : 'favorites';
   // 收藏里再分「角色 / 小说」；放在 URL 里，从阅读页返回仍停在原小栏
   const favoriteKind = searchParams.get('fav') === 'novels' ? 'novels' : 'characters';
+  const modsOpen = useFeature('creation.advanced').enabled;
+  // 我的创作里再分「角色 / MOD」，同样放在 URL 里
+  const createdKind = searchParams.get('made') === 'mods' ? 'mods' : 'characters';
   const [benefitsOpen, setBenefitsOpen] = useState(false);
   const [preview, setPreview] = useState<{ id: string; tab: CharacterDetailTab } | null>(null);
   const warmNewCharacter = useCallback(() => {
@@ -244,31 +289,23 @@ export function CreationHub() {
         </nav>
 
         {tab === 'favorites' ? (
-          <nav aria-label="收藏分类" className="-mt-1 mb-4 flex gap-2">
-            {(
-              [
-                { key: 'characters', label: '角色', href: '/creation?tab=favorites' },
-                { key: 'novels', label: '小说', href: '/creation?tab=favorites&fav=novels' },
-              ] as const
-            ).map((item) => (
-              <Link
-                key={item.key}
-                href={item.href}
-                replace
-                scroll={false}
-                prefetch={false}
-                aria-current={favoriteKind === item.key ? 'page' : undefined}
-                className={cn(
-                  'flex min-h-9 items-center rounded-full border px-4 text-[13px] transition-colors',
-                  favoriteKind === item.key
-                    ? 'border-primary/30 bg-primary/10 text-primary'
-                    : 'border-transparent text-muted-foreground'
-                )}
-              >
-                {item.label}
-              </Link>
-            ))}
-          </nav>
+          <SpaceKinds
+            label="收藏分类"
+            current={favoriteKind}
+            items={[
+              { key: 'characters', label: '角色', href: '/creation?tab=favorites' },
+              { key: 'novels', label: '小说', href: '/creation?tab=favorites&fav=novels' },
+            ]}
+          />
+        ) : modsOpen ? (
+          <SpaceKinds
+            label="创作分类"
+            current={createdKind}
+            items={[
+              { key: 'characters', label: '角色', href: '/creation?tab=created' },
+              { key: 'mods', label: 'MOD', href: CREATED_CARD_MODS_PATH },
+            ]}
+          />
         ) : null}
         {tab === 'favorites' && favoriteKind === 'novels' ? (
           <LikedNovels />
@@ -333,6 +370,8 @@ export function CreationHub() {
               </div>
             )}
           </div>
+        ) : createdKind === 'mods' ? (
+          <CreatedMods />
         ) : (
           <>
             <div className="mb-3 flex items-center justify-between">

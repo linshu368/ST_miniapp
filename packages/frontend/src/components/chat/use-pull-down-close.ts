@@ -45,7 +45,8 @@ export function usePullDownToClose(scroller: HTMLElement | null, onClose: () => 
     const start = (event: TouchEvent) => {
       const touch = event.touches[0];
       const inField =
-        event.target instanceof Element && event.target.closest('textarea, input, select');
+        event.target instanceof Element &&
+        event.target.closest('textarea, input, select, [data-drag-handle]');
       if (event.touches.length !== 1 || !touch || inField) {
         if (pull) paint(0, true);
         reset();

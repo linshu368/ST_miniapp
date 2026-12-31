@@ -26,7 +26,7 @@ import {
   TextArea,
   TextField,
 } from './fields';
-import type { AdvancedEditorModel } from './use-advanced-editor';
+import type { ContentEditor } from './use-editor-session';
 
 const TARGETS = [
   { value: 'ai', label: 'AI 回复' },
@@ -42,23 +42,20 @@ const LAYERS = [
 const targetOf = ({ target }: AdvancedTextRule) =>
   target.length > 1 ? 'both' : (target[0] ?? 'ai');
 
-export function TextRules({ editor }: { editor: AdvancedEditorModel }) {
+export function TextRules({ editor }: { editor: ContentEditor }) {
   const rules = editor.content.prompt.text_rules;
-  const { update } = editor;
+  const { changePrompt } = editor;
   const [open, setOpen] = useState<string | null>(null);
   const actions = useMemo<RuleActions>(() => {
     const change = (recipe: (list: AdvancedTextRule[]) => AdvancedTextRule[]) =>
-      update((content) => ({
-        ...content,
-        prompt: { ...content.prompt, text_rules: recipe(content.prompt.text_rules) },
-      }));
+      changePrompt(({ text_rules }) => ({ text_rules: recipe(text_rules) }));
     return {
       onToggleOpen: (key) => setOpen((current) => (current === key ? null : key)),
       onChange: (index, rule) => change((list) => replaceAt(list, index, rule)),
       onUp: (index) => change((list) => moveUp(list, index)),
       onRemove: (index) => change((list) => removeAt(list, index)),
     };
-  }, [update]);
+  }, [changePrompt]);
   const add = () => {
     const id = createUuid();
     editor.patchPrompt({

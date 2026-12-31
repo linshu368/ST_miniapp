@@ -18,6 +18,7 @@ import {
   TextField,
 } from './fields';
 import type { AdvancedEditorModel } from './use-advanced-editor';
+import type { ContentEditor } from './use-editor-session';
 
 const MAX_OPENINGS = 40;
 type Display = AdvancedCardContent['display'];
@@ -127,7 +128,14 @@ export function SettingsSection({ editor }: { editor: AdvancedEditorModel }) {
   );
 }
 
-function ModelParamsPanel({ editor }: { editor: AdvancedEditorModel }) {
+export function ModelParamsPanel({
+  editor,
+  unset = '平台默认',
+}: {
+  editor: ContentEditor;
+  /** 没调过的那几项显示什么 */
+  unset?: string;
+}) {
   const params = editor.content.prompt.model_params;
   const change = (patch: Partial<typeof params>) =>
     editor.patchPrompt({ model_params: { ...params, ...patch } });
@@ -147,7 +155,7 @@ function ModelParamsPanel({ editor }: { editor: AdvancedEditorModel }) {
               <ModelParamValue
                 label={authorLabel}
                 value={params[key]}
-                inheritedText="平台默认"
+                inheritedText={unset}
                 onReset={() => change({ [key]: null })}
               />
             }

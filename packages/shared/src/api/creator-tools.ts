@@ -94,7 +94,7 @@ export function advancedImageSlot(value: string | null | undefined): AdvancedIma
 
 export function parseCreatorCoverReturn(value: string | null | undefined): string | null {
   if (!value || value.length > 240) return null;
-  if (!/^\/(creation\/(characters|advanced)|chat)\//.test(value)) return null;
+  if (!/^\/(creation\/(characters|advanced|mods)|chat)\//.test(value)) return null;
   try {
     const url = new URL(value, 'https://creator.invalid');
     if (url.origin !== 'https://creator.invalid' || url.hash) return null;
@@ -116,6 +116,18 @@ export function parseCreatorCoverReturn(value: string | null | undefined): strin
       uuid.test(url.pathname.split('/')[3] ?? '') &&
       advancedImageSlot(url.searchParams.get('slot')) &&
       [...url.searchParams.keys()].every((key) => key === 'slot')
+    )
+      return url.pathname + url.search;
+    if (
+      /^\/creation\/mods\/[0-9a-f-]{36}$/.test(url.pathname) &&
+      uuid.test(url.pathname.split('/')[3] ?? '') &&
+      advancedImageSlot(url.searchParams.get('slot')) &&
+      [...url.searchParams].every(
+        ([key, param]) =>
+          key === 'slot' ||
+          ((key === 'session' || key === 'character') && uuid.test(param)) ||
+          (key === 'only' && param === '1')
+      )
     )
       return url.pathname + url.search;
     if (

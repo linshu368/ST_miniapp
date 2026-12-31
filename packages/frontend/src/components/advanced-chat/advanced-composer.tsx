@@ -23,12 +23,14 @@ export function AdvancedComposer({
   model: m,
   credits,
   ask,
+  mods,
   onOpenSettings,
   onOpenShortcuts,
   onJump,
   onSearch,
 }: {
   model: ChatPageModel;
+  mods: ModsButton;
   /** 下一轮要花的星尘，还不知道时是 null */
   credits: number | null;
   ask: AskBeforeSpend;
@@ -63,6 +65,7 @@ export function AdvancedComposer({
     <AdvancedComposerView
       focused={focused}
       overLimit={overLimit}
+      mods={mods}
       onOpenSettings={onOpenSettings}
       onOpenShortcuts={onOpenShortcuts}
       onJump={started ? onJump : null}
@@ -111,11 +114,20 @@ export function AdvancedComposer({
   );
 }
 
+export interface ModsButton {
+  /** 这段对话里开着几个 */
+  count: number;
+  /** 从没点开过，带个小红点 */
+  isNew?: boolean;
+  onOpen: () => void;
+}
+
 /** 只有画面、不带逻辑：对话页和编辑页的预览共用。 */
 export function AdvancedComposerView({
   focused = false,
   overLimit = false,
   continues,
+  mods,
   onOpenSettings,
   onOpenShortcuts,
   onOpenIntro,
@@ -130,6 +142,7 @@ export function AdvancedComposerView({
   overLimit?: boolean;
   /** 输入框空着，点发送就是继续剧情 */
   continues: boolean;
+  mods: ModsButton;
   onOpenSettings: () => void;
   onOpenShortcuts: (() => void) | null;
   onOpenIntro: () => void;
@@ -154,6 +167,16 @@ export function AdvancedComposerView({
       {/* 弹出键盘后屏幕只剩一半，打字时先收起这一行，多留两行正文 */}
       <div className={cn('flex flex-wrap gap-1.5 px-0.5 pb-2', focused && 'hidden pc:flex')}>
         <ToolButton onClick={onOpenSettings}>设置</ToolButton>
+        <ToolButton onClick={mods.onOpen}>
+          MOD
+          {mods.count ? (
+            <span className="-mr-1.5 ml-1.5 min-w-[18px] rounded-full bg-primary px-1 text-center text-[11px] font-semibold leading-[18px] text-primary-foreground">
+              {mods.count}
+            </span>
+          ) : mods.isNew ? (
+            <span aria-hidden className="-mr-1 ml-1.5 size-[7px] rounded-full bg-destructive" />
+          ) : null}
+        </ToolButton>
         {onOpenShortcuts ? <ToolButton onClick={onOpenShortcuts}>快捷指令</ToolButton> : null}
         <ToolButton onClick={onOpenIntro}>资料</ToolButton>
         {onSearch ? <ToolButton onClick={onSearch}>搜索</ToolButton> : null}
@@ -271,7 +294,7 @@ function ToolButton({ onClick, children }: { onClick: () => void; children: Reac
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex min-h-10 max-w-full items-center rounded-full border border-border bg-card px-3.5 text-left text-[12.5px] text-foreground active:border-primary/50"
+      className="inline-flex min-h-10 max-w-full items-center rounded-full border border-border bg-card px-3.5 text-left text-[12.5px] max-[379px]:px-2.5 text-foreground active:border-primary/50"
     >
       {children}
     </button>

@@ -6,14 +6,15 @@ import {
   AdvancedModelParamsSchema,
   AdvancedOpeningSchema,
   advancedOpeningText,
-  advancedImageAssetId,
   emptyAdvancedModelParams,
+  resolveAdvancedModelParams,
   type AdvancedChatSettings,
   type AdvancedChatView,
   type AdvancedModelParams,
   type AdvancedPromptSnapshot,
   type AdvancedWorldBookEntry,
   type CardFormat,
+  type CardModPromptLayer,
   type PatchAdvancedChatPreferencesRequest,
   type PatchAdvancedChatSettingsRequest,
 } from '@miniapp/shared';
@@ -23,34 +24,12 @@ import {
   throwConversationRpcError,
 } from '../../infrastructure/repositories/conversation-errors.js';
 import { callDbFunction, queryRestShapedRows } from '../../lib/db.js';
-import { resolveCreatorCoverUrl } from '../creator/covers.js';
+import { RecentMap } from '../../lib/recent-map.js';
+import { imageUrlOf } from '../advanced-card/image-refs.js';
+import { readCardModDisplay, readCardModPrompts } from '../card-mods/runtime.js';
 
 const TIMEOUT_MS = 5_000;
 const PromptSnapshotSchema = AdvancedCardContentSchema.shape.prompt.extend({ title: z.string() });
-
-/** 有界缓存：总大小满了先丢最早放进去的。 */
-class RecentMap<V> {
-  private readonly items = new Map<string, { value: V; size: number }>();
-  private total = 0;
-  constructor(private readonly limit: number) {}
-  get(key: string): V | undefined {
-    return this.items.get(key)?.value;
-  }
-  set(key: string, value: V, size = 1): void {
-    this.delete(key);
-    if (size > this.limit) return;
-    for (const oldest of this.items.keys()) {
-      if (this.total + size <= this.limit) break;
-      this.delete(oldest);
-    }
-    this.items.set(key, { value, size });
-    this.total += size;
-  }
-  private delete(key: string): void {
-    this.total -= this.items.get(key)?.size ?? 0;
-    this.items.delete(key);
-  }
-}
 
 /** 卡类型创建后不变，按卡缓存，简洁卡每个进程只多查一次。 */
 const formats = new RecentMap<CardFormat>(10_000);
@@ -128,11 +107,14 @@ export async function readAdvancedTurnContent(input: {
   settings: AdvancedChatSettings;
   worldBook: AdvancedWorldBookEntry[];
   playerParams: AdvancedModelParams;
+  mods: CardModPromptLayer;
+  modCount: number;
 }> {
   const known = input.knownVersionId ? prompts.get(input.knownVersionId) : undefined;
   const cachedVersionId = known ? input.knownVersionId! : null;
-  const rows = await queryRestShapedRows<TurnContentRow>(
-    Prisma.sql`select v.version_id, ${SETTINGS_COLUMNS},
+  const [rows, mods] = await Promise.all([
+    queryRestShapedRows<TurnContentRow>(
+      Prisma.sql`select v.version_id, ${SETTINGS_COLUMNS},
         app_core.can_use_character(s.user_id, s.character_id) as usable,
         case when v.version_id = ${cachedVersionId}::uuid then null else v.prompt_snapshot end as prompt,
         case when v.version_id = ${cachedVersionId}::uuid then null
@@ -142,8 +124,10 @@ export async function readAdvancedTurnContent(input: {
       ${SETTINGS_JOINS}
       where s.id = ${input.sessionId}::uuid and s.user_id = ${input.userId}::uuid
         and s.character_id = ${input.characterId}::uuid and s.deleted_at is null`,
-    AbortSignal.timeout(TIMEOUT_MS)
-  );
+      AbortSignal.timeout(TIMEOUT_MS)
+    ),
+    readCardModPrompts(input.sessionId, input.userId),
+  ]);
   const row = rows[0];
   if (!row?.usable) throw new ConversationRepositoryError('character_not_found', '角色已不可用');
   if (!row.version_id) throw new Error('高级卡缺少会话绑定的版本内容');
@@ -157,8 +141,16 @@ export async function readAdvancedTurnContent(input: {
     settings: settingsOf(row.settings),
     worldBook: worldBookOf(row.world_book),
     playerParams: paramsOf(row.player_params),
+    mods: mods.layer,
+    modCount: mods.count,
   };
 }
+
+/** 和 resolveAdvancedModelParams 同一个先后，只是没调过的留 null 给界面显示 */
+const overlayParams = (
+  top: AdvancedModelParams | null,
+  base: AdvancedModelParams
+): AdvancedModelParams => ({ ...base, ...(top ? resolveAdvancedModelParams(top) : {}) });
 
 const DisplaySnapshotSchema = AdvancedCardContentSchema.shape.display.extend({ title: z.string() });
 
@@ -194,43 +186,50 @@ export async function readAdvancedChatView(
   sessionId: string,
   userId: string
 ): Promise<AdvancedChatView> {
-  const rows = await queryRestShapedRows<ViewRow>(
-    Prisma.sql`select s.message_count > 0 as started,
+  const [rows, mods] = await Promise.all([
+    queryRestShapedRows<ViewRow>(
+      Prisma.sql`select s.message_count > 0 as started,
         coalesce(v.display_snapshot, (d.content_detail->'display')
           || jsonb_build_object('title', coalesce(d.content_detail->'info'->>'title', ''))) as display,
         coalesce(v.prompt_snapshot, d.content_detail->'prompt')->'text_rules' as text_rules,
         coalesce(v.prompt_snapshot, d.content_detail->'prompt')->'model_params' as card_params,
         ${SETTINGS_COLUMNS}
       ${SESSION_CONTENT(sessionId, userId)}`,
-    AbortSignal.timeout(TIMEOUT_MS)
-  );
+      AbortSignal.timeout(TIMEOUT_MS)
+    ),
+    readCardModDisplay(sessionId, userId),
+  ]);
   const row = rows[0];
   if (!row?.display) throw new ConversationRepositoryError('character_not_found', '角色已不可用');
   const display = DisplaySnapshotSchema.parse(row.display);
   const settings = settingsOf(row.settings);
-  const rules = PromptSnapshotSchema.shape.text_rules.parse(row.text_rules);
+  const rules = [
+    ...PromptSnapshotSchema.shape.text_rules.parse(row.text_rules),
+    ...mods.text_rules,
+  ];
   return {
     title: display.title,
     guide_html: row.started ? '' : display.guide_html,
     openings: display.openings,
     shortcut_commands: display.shortcut_commands,
     custom_css: display.custom_css,
+    mod_css: mods.custom_css,
+    mod_count: mods.count,
     origin: display.origin ?? null,
     recommended_model: display.recommended_model,
-    background_url: await backgroundUrl(display.background_mobile || display.background_desktop),
+    // 两张背景各自先看 MOD 再看卡，然后和只有卡时一样取一张
+    background_url: await imageUrlOf(
+      mods.background_mobile ||
+        display.background_mobile ||
+        mods.background_desktop ||
+        display.background_desktop
+    ),
     display_rules: rules.filter(({ enabled, layer }) => enabled && layer !== 'prompt'),
     settings,
     world_book: worldBookOf(row.world_book),
     player_params: paramsOf(row.player_params),
-    card_params: paramsOf(row.card_params),
+    card_params: overlayParams(mods.model_params, paramsOf(row.card_params)),
   };
-}
-
-/** 图片签不出来只少一张背景，不挡聊天；还没转存的外链照原样用。 */
-async function backgroundUrl(ref: string): Promise<string | null> {
-  const id = advancedImageAssetId(ref);
-  if (id) return resolveCreatorCoverUrl(id).catch(() => null);
-  return ref.startsWith('https://') ? ref : null;
 }
 
 /** 点开场白发出的那句话由服务端按序号取，和页面上显示的是同一份内容。 */

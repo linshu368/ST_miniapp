@@ -36,6 +36,7 @@ import {
   isCreatorTestScenario,
 } from './creator-test-chat.js';
 import { AdvancedCardFailure, createAdvancedCardFixture } from './advanced-card.js';
+import { createCardModFixture } from './card-mods.js';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -344,7 +345,8 @@ export function createPreviewServer(apiPort: number, appPort: number) {
   const playerAssistant = createPlayerAssistantFixture();
   const paymentFlow = createPaymentFlowFixture();
   const creatorTest = createCreatorTestFixture();
-  const advancedCards = createAdvancedCardFixture(api, creatorOwner);
+  const cardMods = createCardModFixture((id) => advancedCards.titleOf(id));
+  const advancedCards = createAdvancedCardFixture(api, creatorOwner, cardMods.displayIn);
   // 试聊会话照常放在 data.sessions / data.messages 里，发消息、删消息走已有会话接口
   const creatorTestContext = () => ({
     sessions: data.sessions,
@@ -463,6 +465,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
     creatorCovers.clear();
     creatorTest.reset(next);
     advancedCards.reset();
+    cardMods.reset();
     creatorTest.seedCard(creatorCards, data.characters, creatorOwner, stamp);
     wishes.clear();
     wishCards.clear();
@@ -1598,6 +1601,15 @@ export function createPreviewServer(apiPort: number, appPort: number) {
       }
       if (advancedCard) {
         ok(res, advancedCard);
+        return;
+      }
+      const cardMod = cardMods.handle(method, path, url.searchParams, body, data.sessions);
+      if (cardMod instanceof AdvancedCardFailure) {
+        fail(res, cardMod.status, cardMod.code, cardMod.message);
+        return;
+      }
+      if (cardMod) {
+        ok(res, cardMod);
         return;
       }
       const creatorTestOpen = creatorTest.handleOpen(

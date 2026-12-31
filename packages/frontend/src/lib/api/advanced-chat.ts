@@ -21,6 +21,11 @@ export function forgetAdvancedChatViews(client: QueryClient): void {
   client.removeQueries({ queryKey: viewsKey });
 }
 
+/** MOD 开关、取舍变了：正开着的对话马上换样子，别的下次打开再取。 */
+export function refreshAdvancedChatViews(client: QueryClient): void {
+  void client.invalidateQueries({ queryKey: viewsKey });
+}
+
 /** 作者的引导页、开场白、CSS、背景和显示规则。对话开始后内容固定，不必反复拉。 */
 export function useAdvancedChatViewQuery(sessionId: string | null) {
   return useQuery({

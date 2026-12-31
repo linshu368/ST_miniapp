@@ -86,6 +86,7 @@ export * from './api/creator-characters';
 export * from './api/advanced-cards';
 export * from './api/advanced-card-assist';
 export * from './api/advanced-chat';
+export * from './api/card-mods';
 export * from './advanced-card/index';
 export * from './api/creator-test-chat';
 export * from './api/creator-assistant.js';

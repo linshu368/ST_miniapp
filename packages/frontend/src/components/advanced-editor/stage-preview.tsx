@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { advancedImageAssetId, type ChatMessage } from '@miniapp/shared';
+import { advancedImageAssetId, type AdvancedCardContent, type ChatMessage } from '@miniapp/shared';
 import { AdvancedChatHeader } from '@/components/advanced-chat/advanced-chat-header';
 import { AdvancedGuide, CollapseGuideButton } from '@/components/advanced-chat/advanced-chat-start';
 import {
@@ -54,11 +54,42 @@ function ignoreDead(event: MouseEvent): void {
 const SCREENS = { phone: { width: 390, height: 780 }, desktop: { width: 1440, height: 900 } };
 export type Device = keyof typeof SCREENS;
 
+/** 画一屏预览要的内容；卡给自己的，MOD 只给它改得到的那几样，其余用示例。 */
+export interface StageSource extends Pick<
+  AdvancedCardContent['display'],
+  'custom_css' | 'guide_html' | 'openings' | 'shortcut_commands'
+> {
+  title: string;
+  mod_css: string;
+  origin: AdvancedCardContent['display']['origin'];
+  background: string;
+  text_rules: AdvancedCardContent['prompt']['text_rules'];
+  imageUrls: Record<string, string>;
+  id: string;
+  /** 卡存过之后用它最近一轮的真实对话来画，其余用开场白或示例 */
+  hasChats: boolean;
+}
+export function cardStage({ id, card, content, imageUrls }: AdvancedEditorModel): StageSource {
+  const { info, prompt, display } = content;
+  return {
+    custom_css: display.custom_css,
+    guide_html: display.guide_html,
+    openings: display.openings,
+    shortcut_commands: display.shortcut_commands,
+    title: info.title,
+    mod_css: '',
+    origin: display.origin,
+    background: display.background_mobile || display.background_desktop,
+    text_rules: prompt.text_rules,
+    imageUrls,
+    id,
+    hasChats: Boolean(card),
+  };
+}
+
 interface PreviewProps {
-  editor: AdvancedEditorModel;
+  stage: StageSource;
   show: Shown;
-  /** 还没换上的美化，先画出来检查 */
-  css?: string;
 }
 
 /** 手机上编辑：按这台手机的大小画。电脑上编辑：默认按手机画，可以换成电脑。 */
@@ -118,30 +149,24 @@ function FramedPreview({ device, ...props }: PreviewProps & { device: Device }) 
   );
 }
 
-function PreviewStage({
-  editor,
-  show,
-  css = editor.content.display.custom_css,
-  height,
-}: PreviewProps & { height: number }) {
-  const { info, display } = editor.content;
+function PreviewStage({ stage, show, height }: PreviewProps & { height: number }) {
   const [copied, setCopied] = useState<string | null>(null);
-  const engine = useSelectedEngine({ characterId: editor.id, guestChat: false, enabled: true });
-  const background = display.background_mobile || display.background_desktop;
-  const assetId = advancedImageAssetId(background);
+  const engine = useSelectedEngine({ worldCard: true, guestChat: false, enabled: true });
+  const assetId = advancedImageAssetId(stage.background);
   const guide = show === 'guide';
   return (
     <AdvancedStage
       height={`${height}px`}
-      customCss={css}
-      origin={display.origin ?? null}
-      backgroundUrl={assetId ? (editor.imageUrls[assetId] ?? null) : background || null}
+      customCss={stage.custom_css}
+      modCss={stage.mod_css}
+      origin={stage.origin ?? null}
+      backgroundUrl={assetId ? (stage.imageUrls[assetId] ?? null) : stage.background || null}
       backLabel="预览里的返回"
       onBack={nothing}
       onClickCapture={ignoreDead}
       header={
         <AdvancedChatHeader
-          title={info.title || '未命名'}
+          title={stage.title || '未命名'}
           engineLabel={engine.label}
           leftSlot={guide ? <CollapseGuideButton onCollapse={nothing} /> : null}
           onOpenEngine={nothing}
@@ -152,8 +177,8 @@ function PreviewStage({
       content={
         guide ? (
           <AdvancedGuide
-            html={display.guide_html}
-            sessionId={`editor-${editor.id}`}
+            html={stage.guide_html}
+            sessionId={`editor-${stage.id}`}
             hidden={false}
             copied={copied}
             sending={false}
@@ -162,14 +187,15 @@ function PreviewStage({
             onStart={() => setCopied(null)}
           />
         ) : (
-          <PreviewMessages editor={editor} />
+          <PreviewMessages stage={stage} />
         )
       }
       footer={
         <AdvancedComposerView
           continues={!guide}
+          mods={{ count: 0, onOpen: nothing }}
           onOpenSettings={nothing}
-          onOpenShortcuts={display.shortcut_commands.length ? nothing : null}
+          onOpenShortcuts={stage.shortcut_commands.length ? nothing : null}
           onOpenIntro={nothing}
           onJump={guide ? null : nothing}
           onSearch={guide ? null : nothing}
@@ -190,22 +216,22 @@ function PreviewStage({
 }
 type Shown = 'guide' | 'chat';
 
-function PreviewMessages({ editor }: { editor: AdvancedEditorModel }) {
-  const { info, prompt, display } = editor.content;
+function PreviewMessages({ stage }: { stage: StageSource }) {
+  const { title, origin, custom_css: css, text_rules: rules } = stage;
   const [runner] = useState(() => new DisplayRuleRunner());
   useEffect(() => () => runner.close(), [runner]);
   const context = useMemo<AdvancedDisplayContext>(
     () => ({
-      title: info.title,
-      look: replyLook(display.origin ?? null, display.custom_css),
-      userSteps: displayRuleSteps(prompt.text_rules, 'user'),
-      aiSteps: displayRuleSteps(prompt.text_rules, 'ai'),
+      title,
+      look: replyLook(origin ?? null, css),
+      userSteps: displayRuleSteps(rules, 'user'),
+      aiSteps: displayRuleSteps(rules, 'ai'),
       runner,
       onCopy: nothing,
     }),
-    [info.title, display.origin, display.custom_css, prompt.text_rules, runner]
+    [title, origin, css, rules, runner]
   );
-  const [user, reply] = usePreviewTurn(editor);
+  const [user, reply] = usePreviewTurn(stage);
   const row = (children: ReactNode) => <div className={MESSAGE_ROW_CLASS}>{children}</div>;
   const shared = { editable: true, context, actions: ACTIONS };
   return (
@@ -220,11 +246,11 @@ function PreviewMessages({ editor }: { editor: AdvancedEditorModel }) {
 }
 
 /** 有试聊就用最近一轮的真实对话，作者写的面板有没有出来一眼就知道；没有才用开场白和示例。 */
-function usePreviewTurn(editor: AdvancedEditorModel): [ChatMessage, ChatMessage] {
-  const sessions = useConversationsQuery(editor.id, Boolean(editor.card));
+function usePreviewTurn({ id, hasChats, openings }: StageSource): [ChatMessage, ChatMessage] {
+  const sessions = useConversationsQuery(id, hasChats);
   const session = sessions.data?.sessions.find(({ message_count }) => message_count > 0);
   const detail = useQuery(conversationDetailQueryOptions(session?.id));
-  const opening = editor.content.display.openings.find(({ user, ai }) => user.trim() || ai.trim());
+  const opening = openings.find(({ user, ai }) => user.trim() || ai.trim());
   const [openedAt] = useState(() => new Date().toISOString());
   return useMemo(() => {
     const messages = detail.data?.messages ?? [];

@@ -53,7 +53,8 @@ export function convertCard(raw: Json): ConvertedCard {
   return { ...converted, content: checked.data };
 }
 
-export function assertContentSize(content: ConvertedCard['content']): void {
+/** 卡和 MOD 共用 */
+export function assertContentSize(content: object): void {
   if (JSON.stringify(content).length > ADVANCED_CARD_LIMITS.contentChars)
     throw importError(ADVANCED_IMPORT_TOO_LARGE, 'card content over limit');
 }

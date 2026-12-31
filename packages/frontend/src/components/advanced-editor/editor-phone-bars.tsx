@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { visibilityLabel } from './editor-panels';
 import { EDITOR_TABS, type EditorTab, type TabCounts } from './editor-places';
+import { PhoneTabs } from './editor-tabs';
 import { SAVE_TEXT } from './save-text';
 import type { AdvancedEditorModel } from './use-advanced-editor';
 
@@ -52,43 +53,7 @@ export function EditorHeader({
           <CreationModeSwitch mode="advanced" advancedId={cardId} />
         </div>
       ) : null}
-      <nav role="tablist" aria-label="编辑栏目" className="flex px-1 pt-1">
-        {EDITOR_TABS.map(({ name, icon: Icon }) => {
-          const active = name === tab;
-          const count = counts[name];
-          return (
-            <button
-              key={name}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              aria-label={name}
-              onClick={() => onTab(name)}
-              className={cn(
-                'relative flex min-h-[60px] min-w-0 flex-auto flex-col items-center justify-center gap-1 whitespace-nowrap px-0.5 pb-1.5 text-[11px] text-muted-foreground max-[350px]:text-[10px]',
-                active &&
-                  'bg-gradient-to-b from-transparent to-primary/10 font-bold text-primary after:absolute after:inset-x-[14%] after:bottom-0 after:h-[3px] after:rounded-t after:bg-primary'
-              )}
-            >
-              <span className="relative">
-                <Icon className="size-[21px]" strokeWidth={1.7} aria-hidden />
-                {count ? (
-                  <em
-                    aria-hidden
-                    className={cn(
-                      'absolute left-[calc(100%-5px)] top-[-5px] min-w-[15px] rounded-full bg-secondary px-1 text-center text-[9.5px] font-semibold not-italic leading-[15px] text-foreground',
-                      active && 'bg-primary text-primary-foreground'
-                    )}
-                  >
-                    {count}
-                  </em>
-                ) : null}
-              </span>
-              {name}
-            </button>
-          );
-        })}
-      </nav>
+      <PhoneTabs tabs={EDITOR_TABS} tab={tab} counts={counts} onTab={onTab} />
     </div>
   );
 }
