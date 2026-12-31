@@ -1,7 +1,8 @@
 import { emptyCardModContent, type CardModContent } from '@miniapp/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const ask = vi.hoisted(() => vi.fn());
+const { ask, config } = vi.hoisted(() => ({ ask: vi.fn(), config: vi.fn() }));
+vi.mock('../../platform/runtime-config.js', () => ({ fetchRuntimeConfigEntry: config }));
 vi.mock('../generation/tasks/card-mod-review.js', () => ({ requestCardModReview: ask }));
 vi.mock('../../lib/db.js', () => ({}));
 vi.mock('../creator/covers.js', () => ({}));
@@ -15,9 +16,29 @@ function mod(system: string, change?: (draft: CardModContent) => void): CardModC
   change?.(draft);
   return draft;
 }
-beforeEach(() => ask.mockReset());
+beforeEach(() => {
+  ask.mockReset();
+  config.mockReset().mockResolvedValue(null);
+});
 
 describe('MOD 公开前的检查', () => {
+  it('运营平台关掉后不再检查', async () => {
+    config.mockResolvedValue({ value: { public_review_enabled: false } });
+    await expect(reviewCardMod(mod('禁止描写未成年人。'))).resolves.toBe('off');
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['没发布过', null],
+    ['开着', { value: { public_review_enabled: true } }],
+    ['值写错了', { value: { public_review_enabled: 'false' } }],
+    ['值是空的', { value: null }],
+  ])('%s就照常检查', async (_, entry) => {
+    config.mockResolvedValue(entry);
+    ask.mockResolvedValue(false);
+    await expect(reviewCardMod(mod('幼'))).rejects.toMatchObject({ code: 'CARD_MOD_BLOCKED' });
+  });
+
   it('没碰到相关字眼直接过，不问模型', async () => {
     await expect(reviewCardMod(mod('写得慢一点，28岁以后的故事。'))).resolves.toBe('skipped');
     expect(ask).not.toHaveBeenCalled();

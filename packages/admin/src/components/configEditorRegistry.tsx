@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 import { Alert, Input, InputNumber, Space, Switch, Typography } from 'antd';
 import {
   BIO_LINK_CONFIG_KEY,
+  CARD_MOD_CONFIG_KEY,
   CHAT_IMAGE_CONFIG_KEY,
   CHAT_RECOVERY_CONFIG_KEY,
   CREATOR_ASSISTANT_PROMPT_KEY,
@@ -38,6 +39,7 @@ import {
   type ManagedConfigKey,
 } from '@miniapp/admin-client';
 import { BioLinkConfigEditor } from './BioLinkConfigEditor';
+import { CardModConfigEditor } from './CardModConfigEditor';
 import { ChatImageConfigEditor } from './ChatImageConfigEditor';
 import { ChatRecoveryConfigEditor } from './ChatRecoveryConfigEditor';
 import {
@@ -291,6 +293,9 @@ export const CUSTOM_CONFIG_EDITORS: Partial<
       onChange={props.onChange}
       onTest={props.onTestCreatorReview}
     />
+  ),
+  [CARD_MOD_CONFIG_KEY]: (props) => (
+    <CardModConfigEditor value={props.value} disabled={props.disabled} onChange={props.onChange} />
   ),
   [CREATOR_ASSISTANT_PROMPT_KEY]: (props) => (
     <Space direction="vertical" size="small" className="editor-stack">
