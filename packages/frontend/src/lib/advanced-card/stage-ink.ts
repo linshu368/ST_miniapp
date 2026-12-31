@@ -34,13 +34,19 @@ function inkOne(element: HTMLElement): void {
   element.style.color = luminance(back) < 0.18 ? LIGHT_INK : DARK_INK;
 }
 
+const sameColor = (a: string, b: string) => String(parseColor(a)) === String(parseColor(b));
+
 /**
  * 气泡，和回复里字色跟着外面走的面板：作者只铺了底色、没写字色，就可能撞上（春水也会自动换）。
  * 作者自己写了字色的不算：有的就是要藏起来，点了才看得见。
  */
 function* followers(root: Element): Generator<HTMLElement> {
   const bubble = root.closest<HTMLElement>(BUBBLES);
-  if (bubble) yield bubble;
+  if (bubble) {
+    const style = getComputedStyle(bubble);
+    const ours = sameColor(style.color, style.getPropertyValue('--bubble-ink').trim());
+    if (ours || inked.has(bubble)) yield bubble;
+  }
   for (const element of root.querySelectorAll<HTMLElement>('*')) {
     if (!element.parentElement || element.closest('svg') || !element.textContent?.trim()) continue;
     // 引用和链接的字色是我们给的，不是作者写的
