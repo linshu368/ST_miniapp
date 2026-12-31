@@ -1,6 +1,7 @@
 /**
  * 状态栏通道每次模型调用的台账（表 ops.llm_calls）：状态栏 / 记忆栏（lane = status_bar / memory_bar，见
- * 20261126_panel_llm_calls.sql），和借用这条通道的大世界卡改引导页 / 美化（card_guide / card_look）。
+ * 20261126_panel_llm_calls.sql），和借用这条通道的大世界卡改引导页 / 美化、帮写 MOD
+ * （card_guide / card_look / card_mod）。
  *
  * 首发、兜底、成功、失败、被丢弃的都记：成本看板要的是「花了多少」，不管结果有没有被采用。
  * 面板调用不属于任何聊天轮次（chat_history_id 为空），所以不会被经营核心算进聊天成本。
@@ -33,9 +34,9 @@ export interface PanelCallFacts {
   completionTokens: number | null;
 }
 
-/** 大世界卡「说一句就改」的一次请求；runId 把首发和兜底串起来，和日志里的是同一个 */
+/** 大世界卡「说一句就改」、帮写 MOD 的一次请求；runId 把首发和兜底串起来，和日志里的是同一个 */
 export interface CardAssistCall {
-  lane: 'card_guide' | 'card_look';
+  lane: 'card_guide' | 'card_look' | 'card_mod';
   runId: string;
 }
 

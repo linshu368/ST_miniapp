@@ -52,6 +52,17 @@ export const CONTENT_NAME: Record<CardModContentFilter, string> = {
   text_rules: '文本规则',
 };
 
+/** 新建时先起好的名字，同一天做几个也分得开 */
+export function newModTitle(taken: string[], now = new Date()): string {
+  const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+    .map((part) => String(part).padStart(2, '0'))
+    .join('-');
+  const title = `自定义 MOD - ${day}`;
+  let at = 1;
+  while (taken.includes(at === 1 ? title : `${title} (${at})`)) at += 1;
+  return at === 1 ? title : `${title} (${at})`;
+}
+
 export const modTitle = (title: string) => title.trim() || '未命名';
 
 /** 一行说清这个 MOD 有多大、改哪里 */

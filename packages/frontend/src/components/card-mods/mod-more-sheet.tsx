@@ -12,12 +12,15 @@ import type { CardModEditorModel } from './use-card-mod-editor';
 export function ModMoreSheet({
   editor,
   notify,
+  onPublish,
   onCopied,
   onDelete,
   onClose,
 }: {
   editor: CardModEditorModel;
   notify: (text: string) => void;
+  /** 发布过的改可见性、给谁用 */
+  onPublish: () => void;
   /** 复制出来的新 MOD */
   onCopied: (id: string) => void;
   onDelete: () => void;
@@ -64,6 +67,7 @@ export function ModMoreSheet({
   };
   return (
     <EditorSheet title="更多" onClose={onClose}>
+      {editor.item?.state === 'ready' ? <SheetRow onClick={onPublish}>发布设置</SheetRow> : null}
       <SheetRow onClick={() => void exportMod()}>导出 JSON</SheetRow>
       <SheetRow disabled={copying} onClick={() => void copy()}>
         {copying ? '正在复制…' : '复制一份'}

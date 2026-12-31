@@ -1,6 +1,9 @@
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
+  ADVANCED_ASSIST_BUSY,
+  ADVANCED_ASSIST_FAILED,
   ADVANCED_CARD_LIMITS,
+  AssistCardModSchema,
   CardModActiveQuerySchema,
   CardModMarketQuerySchema,
   CreateCardModSchema,
@@ -10,6 +13,7 @@ import {
   SaveCardModSchema,
   SetCardModScopeSchema,
   TransferAdvancedImageSchema,
+  type AssistCardModData,
   type CardModActiveData,
   type CardModLibraryData,
   type CardModMarketData,
@@ -23,6 +27,7 @@ import {
   imageUnavailable,
   transferCardImage,
 } from '../features/advanced-card/images.js';
+import { runModAssist } from '../features/card-mods/assist.js';
 import {
   dropCardMod,
   readActiveCardMods,
@@ -32,6 +37,7 @@ import {
   setCardModScope,
 } from '../features/card-mods/catalog.js';
 import {
+  cardModFailure,
   createCardMod,
   deleteCardMod,
   getCardMod,
@@ -41,6 +47,7 @@ import {
 } from '../features/card-mods/repository.js';
 import { reviewCardMod } from '../features/card-mods/review.js';
 import { requireProductAuth } from '../middleware/product-auth.js';
+import { withAssistSlot } from './assist-slot.js';
 import { handleCardMod, uuidParam } from './card-mod-http.js';
 
 /** 大世界卡的可选 MOD。都要登录：游客点 MOD 时前端先请他登录。 */
@@ -154,6 +161,7 @@ function registerAuthorRoutes(app: FastifyInstance): void {
     })
   );
   app.post('/api/card-mods/:id/publish', options, handleCardMod('publish', publish));
+  app.post('/api/card-mods/assist', options, handleCardMod('assist', assist));
   app.post(
     '/api/card-mods/image-transfers',
     options,
@@ -168,6 +176,32 @@ function registerAuthorRoutes(app: FastifyInstance): void {
       }
     })
   );
+}
+
+/** 说一句帮写：只返回写好的，不保存。 */
+async function assist(
+  request: FastifyRequest,
+  userId: string,
+  reply: FastifyReply
+): Promise<AssistCardModData> {
+  const body = AssistCardModSchema.parse(storableJson(request.body));
+  const busy = () => cardModFailure(ADVANCED_ASSIST_BUSY);
+  return withAssistSlot(reply, userId, busy, async (signal) => {
+    const started = performance.now();
+    const { data, report } = await runModAssist(body, signal);
+    request.log[data || report.cancelled ? 'info' : 'warn'](
+      {
+        event: 'card_mod.assist.finished',
+        outcome: data ? 'succeeded' : report.cancelled ? 'cancelled' : 'failed',
+        ...report,
+        askChars: body.ask.length,
+        elapsedMs: Math.round(performance.now() - started),
+      },
+      'card mod assist finished'
+    );
+    if (!data) throw cardModFailure(ADVANCED_ASSIST_FAILED);
+    return data;
+  });
 }
 
 async function publish(request: FastifyRequest, ownerId: string): Promise<GetCardModData> {
