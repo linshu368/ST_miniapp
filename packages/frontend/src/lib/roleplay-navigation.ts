@@ -1,4 +1,4 @@
-import type { LobbySort } from '@miniapp/shared';
+import { isLobbySort, type LobbySort } from '@miniapp/shared';
 import { normalizeLobbyCategoryId } from './lobby-categories';
 import { lobbyViewerScope } from './lobby-recommendation-state';
 
@@ -130,7 +130,7 @@ export function readRoleplayDiscovery(
     if (!parsed || typeof parsed !== 'object') return fallback;
     const value = parsed as Partial<Record<keyof RoleplayDiscoveryState, unknown>>;
     return {
-      sort: value.sort === 'latest' || value.sort === 'recommended' ? value.sort : defaultSort,
+      sort: isLobbySort(value.sort) ? value.sort : defaultSort,
       query: typeof value.query === 'string' ? value.query.slice(0, 500) : '',
       category: normalizeLobbyCategoryId(value.category),
       favoritesOnly: value.favoritesOnly === true,

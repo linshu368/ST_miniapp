@@ -8,6 +8,9 @@ import { cn } from '@/lib/utils';
 
 const LOBBY_TABS: ReadonlyArray<{ value: LobbySort; label: string }> = [
   { value: 'recommended', label: '推荐' },
+  { value: 'daily', label: '日榜' },
+  { value: 'weekly', label: '周榜' },
+  { value: 'monthly', label: '月榜' },
   { value: 'latest', label: '最新' },
 ];
 
@@ -73,9 +76,19 @@ export function LobbySortTabs({
   className?: string;
 }) {
   return (
-    <div className={cn('mx-auto w-full max-w-screen-xl px-5 sm:px-6 lg:px-8', className)}>
+    <div
+      className={cn(
+        'mx-auto w-full max-w-screen-xl px-4 min-[360px]:px-5 sm:px-6 lg:px-8',
+        className
+      )}
+    >
       <div className="flex items-center">
-        <div role="tablist" aria-label="角色排序" className="flex items-center gap-[26px]">
+        {/* 五个标签加「换一批」要在 320 宽放下，间距随屏宽收；间距算进按钮里，标签挨近了也不容易点错。 */}
+        <div
+          role="tablist"
+          aria-label="角色排序"
+          className="-mx-[calc(var(--tab-gap)/2)] flex items-center [--tab-gap:clamp(8px,calc(14.3vw_-_38px),26px)]"
+        >
           {LOBBY_TABS.map((tab) => {
             const active = sort === tab.value;
             return (
@@ -88,27 +101,29 @@ export function LobbySortTabs({
                   if (!active) onSelect(tab.value);
                 }}
                 className={cn(
-                  'relative flex min-h-11 flex-col items-center justify-center gap-1.5 text-base tracking-[0.08em] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  'flex min-h-11 shrink-0 flex-col items-center justify-center gap-1.5 whitespace-nowrap px-[calc(var(--tab-gap)/2)] text-base min-[360px]:tracking-[0.08em] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                   active
                     ? 'font-semibold text-foreground'
                     : 'font-medium text-muted-foreground hover:text-foreground'
                 )}
               >
-                {tab.label}
+                <span className="relative">
+                  {tab.label}
+                  {/* 角标浮在文字右上外侧，不压文字；pointer-events-none 保证点击区域完整。 */}
+                  {tab.value === 'latest' && showLatestBadge ? (
+                    <span
+                      role="status"
+                      aria-label="有新角色卡"
+                      className="pointer-events-none absolute -top-1 left-full ml-0.5 text-[8.5px] font-bold leading-none tracking-[0.12em] text-primary"
+                    >
+                      NEW
+                    </span>
+                  ) : null}
+                </span>
                 <span
                   aria-hidden
                   className={cn('h-0.5 w-4 rounded-full', active ? 'bg-primary' : 'bg-transparent')}
                 />
-                {/* 角标浮在文字右上外侧，不压文字；pointer-events-none 保证点击区域完整。 */}
-                {tab.value === 'latest' && showLatestBadge ? (
-                  <span
-                    role="status"
-                    aria-label="有新角色卡"
-                    className="pointer-events-none absolute left-full top-1.5 ml-0.5 text-[8.5px] font-bold leading-none tracking-[0.12em] text-primary"
-                  >
-                    NEW
-                  </span>
-                ) : null}
               </button>
             );
           })}

@@ -2015,6 +2015,14 @@ export function createPreviewServer(apiPort: number, appPort: number) {
           return;
         }
         if (sort === 'latest') cards.reverse();
+        // 榜单：两个分区各有几张上榜的排前面，后面还是整份目录
+        const ranked = { daily: 3, weekly: 5, monthly: 7 }[sort ?? ''];
+        if (ranked) {
+          const lead = [false, true].flatMap((world) =>
+            cards.filter((card) => Boolean(card.card_format) === world).slice(-ranked)
+          );
+          cards.splice(0, cards.length, ...lead, ...cards.filter((card) => !lead.includes(card)));
+        }
         ok(res, { characters: head ? cards.slice(0, 12) : cards });
         return;
       }

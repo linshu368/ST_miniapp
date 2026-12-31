@@ -920,6 +920,20 @@ tables:
     status: active
     retention_days: 180
     note: 按上海自然周（周一 week_start_date × character_id）记录角色质量分 v2 快照与全历史累计老用户证据数 cumulative_vet_evidence（20261210_lobby_quality_score_v2.sql），供周度连续两周低分淘汰候选核对；刷新任务自动清理 >180 天快照；RLS 开，只授 service_role
+  features.lobby_board_scores:
+    nature: D
+    owner: backend/src/features/lobby/board-stats.ts
+    status: active
+    reads:
+      [
+        experience.chat_history（离线聚合，存量豁免）,
+        experience.chat_sessions,
+        app_core.users,
+        app_core.character_creations,
+        app_core.character_versions,
+        app_core.character_listings,
+      ]
+    note: 大厅日榜（近 3 天）、周榜、月榜的排序分，只存上榜的卡，每小时整份重算；没上榜的卡读路径接推荐顺序，表为空也不影响大厅
   features.character_deep_experience_stats:
     {
       nature: D,
