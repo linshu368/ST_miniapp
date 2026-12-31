@@ -2,7 +2,8 @@
 
 import { useTelegramBackButton } from '@/lib/telegram/hooks';
 import { type CharacterDraft } from '@miniapp/shared';
-import { useCallback } from 'react';
+import { useCallback, useEffect } from 'react';
+import { rememberCardKind } from './card-kind';
 import { dismissTopCharacterEditorModal } from './character-editor-dialogs';
 import { POLISH_REPEAT_MESSAGE } from './character-editor-polish';
 
@@ -15,6 +16,8 @@ import { useEditorValidation } from './use-character-editor-validation';
 export function useEditorNavigation(model: EditorState) {
   const { router, local, flushLocal, draft, sourceWishId, setNotice, busyRef, setPolishFeedback } =
     model;
+  // 发布或返回都回到「我的创作」，要能看到刚才这张
+  useEffect(() => rememberCardKind('created', 'characters'), []);
   const goBack = useCallback(async () => {
     if (dismissTopCharacterEditorModal() || busyRef.current) return;
     if (!(await flushLocal())) {
