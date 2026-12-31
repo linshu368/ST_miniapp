@@ -5,6 +5,7 @@ import {
   emptyAdvancedModelParams,
   type AdvancedChatSettings,
   type AdvancedPromptSnapshot,
+  type AdvancedWorldBookEntry,
   type CardFormat,
 } from '@miniapp/shared';
 import type { ChatSessionRow } from '../../infrastructure/repositories/ChatSessionRepository.js';
@@ -117,6 +118,7 @@ function content(
       ...emptyAdvancedModelParams(),
       ...chat,
     },
+    worldBook: [] as AdvancedWorldBookEntry[],
     playerParams: emptyAdvancedModelParams(),
   };
 }
@@ -240,6 +242,31 @@ describe('高级卡的一轮对话', () => {
     expect(rest.map(({ content: text }) => text)).toEqual(['问4', '答4', '问5', '答5', '本轮']);
     expect(mocks.context).toHaveBeenCalledWith('session', 6, expect.any(Number));
     expect(mocks.context.mock.calls[0]![2]).toBeLessThan(4);
+  });
+
+  it('这段对话自己的世界书也生效，扫描要的旧消息也按它备', async () => {
+    const own = {
+      name: '',
+      content: '码头设定',
+      enabled: true,
+      constant: false,
+      keys: ['问3'],
+      secondaryKeys: [],
+      logic: 2,
+      useRegex: false,
+      triggerExpression: '',
+      triggerAreas: [3],
+      scanDepth: 4,
+      probability: 100,
+      insertionOrder: 10,
+      insertionPositions: [1],
+    };
+    mocks.content.mockResolvedValue({ ...content(), worldBook: [own] });
+    mocks.startTurn.mockResolvedValue({ ...(await mocks.startTurn()), contextWindowStartTurn: 5 });
+    mocks.context.mockResolvedValue({ turns: pastTurns(2, 5), openingMessage: null });
+    const { messages } = await turn('advanced');
+    expect((messages as Array<{ content: string }>)[0]!.content).toBe('设定\n码头设定');
+    expect(mocks.context).toHaveBeenCalledWith('session', 6, 2);
   });
 
   it('字数按整条回复算，HTML 也算：超了先请求整理、窗口不动，整理好才移出；玩家还能改的 10 轮一直在', async () => {

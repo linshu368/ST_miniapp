@@ -63,7 +63,7 @@ export const AdvancedMessage = memo(function AdvancedMessage(props: AdvancedMess
 });
 
 /** 选择器和 id 前缀都要用，换成一定合法的写法 */
-const scopeOf = (message: ChatMessage) => `m${message.id.replace(/[^a-z0-9]/gi, '')}`;
+export const scopeOf = (message: ChatMessage) => `m${message.id.replace(/[^a-z0-9]/gi, '')}`;
 
 function UserMessage({ message, editable, context, actions }: AdvancedMessageProps) {
   const { title, userSteps, runner } = context;

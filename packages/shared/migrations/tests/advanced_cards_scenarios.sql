@@ -105,11 +105,26 @@ SELECT t.fails(format('SELECT experience.save_advanced_chat_settings(%L,''d00000
 SELECT t.fails(format('SELECT experience.save_advanced_chat_settings(%L,%L,''{"top_p":1.5}'')', :o, :'s1'), '23514', '模型参数超范围被拒');
 SELECT t.fails(format('SELECT experience.save_advanced_chat_settings(%L,%L,''{"session_id":null}'')', :o, :'s1'), '22023', '不认识的项被拒');
 SELECT t.fails('INSERT INTO experience.advanced_chat_settings(session_id) VALUES (''d0000000-0000-4000-8000-000000000002'')', '42501', '应用角色不能直接写设置');
+-- 这段对话单独的世界书：整份替换，空数组就是没有
+SELECT experience.save_advanced_chat_world_book(:o, :'s1', '[{"name":"旧"}]');
+SELECT t.ok((SELECT experience.save_advanced_chat_world_book(:o, :'s1', '[{"name":"甲"},{"name":"乙"}]') = '[{"name":"甲"},{"name":"乙"}]'), '返回保存后的条目，顺序不变');
+SELECT t.ok((SELECT count(*) = 1 AND max(entries_detail->1->>'name') = '乙' FROM experience.advanced_chat_world_books), '一段对话一行，后存的替换前面的');
+SELECT t.fails(format('SELECT experience.save_advanced_chat_world_book(%L,%L,''[]'')', :p, :'s1'), 'P0002', '不能改别人对话的世界书');
+SELECT t.fails(format('SELECT experience.save_advanced_chat_world_book(%L,''d0000000-0000-4000-8000-000000000004'',''[]'')', :o), 'P0002', '简洁卡没有对话世界书');
+SELECT t.fails(format('SELECT experience.save_advanced_chat_world_book(%L,%L,''{}'')', :o, :'s1'), '22023', '条目必须是数组');
+SELECT t.fails(format('SELECT experience.save_advanced_chat_world_book(%L,%L,NULL)', :o, :'s1'), '22023', '没传条目被拒');
+SELECT t.fails(format('SELECT experience.save_advanced_chat_world_book(%L,%L,jsonb_build_array(repeat(''字'',300000)))', :o, :'s1'), '23514', '条目总量超限被拒');
+SELECT t.fails('INSERT INTO experience.advanced_chat_world_books(session_id, entries_detail) VALUES (''d0000000-0000-4000-8000-000000000002'', ''[]'')', '42501', '应用角色不能直接写对话世界书');
 SELECT app_core.save_user_advanced_chat_preferences(:o, '{"top_p":0.8}');
 SELECT t.ok((SELECT app_core.save_user_advanced_chat_preferences(:o, '{"temperature":0.7}') = '{"temperature":0.70,"top_p":0.80,"frequency_penalty":null,"presence_penalty":null}'), '玩家的全局模型参数按补丁改');
 RESET ROLE;
 INSERT INTO experience.chat_sessions(id, user_id, character_id, branch_source_session_id) VALUES ('d0000000-0000-4000-8000-000000000005', :o, :a, :'s1');
 SELECT t.ok((SELECT temperature = 1.05 FROM experience.advanced_chat_settings WHERE session_id = 'd0000000-0000-4000-8000-000000000005'), '开分支带上设置');
+SELECT t.ok((SELECT entries_detail->0->>'name' = '甲' FROM experience.advanced_chat_world_books WHERE session_id = 'd0000000-0000-4000-8000-000000000005'), '开分支带上对话世界书');
+SET ROLE service_role;
+SELECT experience.save_advanced_chat_world_book(:o, 'd0000000-0000-4000-8000-000000000005', '[]');
+RESET ROLE;
+SELECT t.ok((SELECT count(*) = 1 AND bool_and(session_id = :'s1') FROM experience.advanced_chat_world_books), '清空分支的，原对话不受影响');
 -- 继续剧情：只有高级卡能不带玩家的话开新一轮
 SELECT experience.start_chat_history_turn(:'s1', '', 'm');
 SELECT t.ok((SELECT count(*) = 1 FROM experience.chat_history WHERE session_id = :'s1' AND user_input = '' AND status = 'streaming'), '高级卡可以继续剧情');

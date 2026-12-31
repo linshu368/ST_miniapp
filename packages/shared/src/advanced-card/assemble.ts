@@ -6,7 +6,7 @@ import {
   matchAdvancedWorldBook,
   type AdvancedScanMessage,
 } from './world-book';
-import type { AdvancedCardContent } from '../api/advanced-cards';
+import type { AdvancedCardContent, AdvancedWorldBookEntry } from '../api/advanced-cards';
 import type { AdvancedChatSettings } from '../api/advanced-chat';
 
 /** 版本里存的提示词快照：草稿的 prompt 外加作品名。 */
@@ -26,6 +26,8 @@ export interface AdvancedAssembleInput {
   continues?: string;
   /** 玩家给这段对话单独加的提示词，接在卡的同名内容后面（实测顺序） */
   chat?: Pick<AdvancedChatSettings, 'system_prompt' | 'pre_prompt' | 'post_prompt'>;
+  /** 玩家给这段对话单独加的世界书：和卡的一起按优先级排，数字相同时在卡的后面（实测） */
+  chatWorldBook?: AdvancedWorldBookEntry[];
   /** 带几轮原话给模型 */
   historyRounds: number;
   /** 更早剧情的摘要；放在提示词之后、世界书之前（春水自动摘要的位置，实测） */
@@ -81,7 +83,7 @@ export function assembleAdvancedPrompt(input: AdvancedAssembleInput): AdvancedAs
   ];
   const before = expand(prompt.pre_prompt);
   // 世界书只扫卡自己的提示词：玩家给本对话加的不算，续写时也不扫正在续写的那条回复（都是实测）
-  const hits = matchAdvancedWorldBook(prompt.world_book, {
+  const hits = matchAdvancedWorldBook([...prompt.world_book, ...(input.chatWorldBook ?? [])], {
     messages: toMessages([...turns, { user: userInput, assistant: '' }]),
     systemText: joinParts(system),
     beforeText: before,

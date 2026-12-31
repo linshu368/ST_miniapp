@@ -461,10 +461,7 @@ test('@advanced @advanced-chat @layout 重新生成后旧的一版还在，左�
   await expect(page.getByRole('button', { name: '上一版' })).toHaveCount(0);
   await page.locator('.bd-user-msg').getByRole('button', { name: '编辑' }).click();
   await page.getByRole('textbox', { name: /编辑/ }).fill('照着回复：第二版。');
-  // 编辑时回复下面那个「重新生成」点不了，用编辑框里的
-  const again = page.getByRole('button', { name: '重新生成' });
-  await expect(again.last()).toBeDisabled();
-  await again.first().click();
+  await page.getByRole('dialog').getByRole('button', { name: '重新生成' }).click();
   await page.getByRole('dialog').getByRole('button', { name: '继续' }).click();
   await expect(lastReply(page)).toContainText('第二版。');
   await replied(page);
@@ -484,8 +481,7 @@ test('@advanced @advanced-chat @layout 重新生成后旧的一版还在，左�
   // 这次没写出来，之前写好的也能找回来
   await page.locator('.bd-user-msg').getByRole('button', { name: '编辑' }).click();
   await page.getByRole('textbox', { name: /编辑/ }).fill('这一轮写不出来');
-  await expect(again.last()).toBeDisabled();
-  await again.first().click();
+  await page.getByRole('dialog').getByRole('button', { name: '重新生成' }).click();
   await page.getByRole('dialog').getByRole('button', { name: '继续' }).click();
   await expect(lastReply(page)).toContainText('这一轮没写出来');
   await expect(lastReply(page)).toContainText('3/3');

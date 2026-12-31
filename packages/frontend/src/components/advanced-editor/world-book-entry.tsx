@@ -1,7 +1,7 @@
 'use client';
 
-import { memo, type DragEvent } from 'react';
-import { ChevronDown, GripVertical, X } from 'lucide-react';
+import { memo, type DragEvent, type ReactNode } from 'react';
+import { ArrowDown, ArrowUp, ChevronDown, GripVertical, X } from 'lucide-react';
 import type { AdvancedWorldBookEntry, AdvancedWorldBookGroup } from '@miniapp/shared';
 import { readTrigger, triggerSummary, writeTrigger } from '@/lib/advanced-card/world-book-trigger';
 import { cn } from '@/lib/utils';
@@ -18,11 +18,14 @@ export interface WorldBookRowActions {
   onToggleOpen: (index: number) => void;
   onChange: (index: number, entry: AdvancedWorldBookEntry) => void;
   onRemove: (index: number) => void;
-  onPickGroup: (index: number) => void;
-  onSelect: (index: number) => void;
-  onDragStart: (index: number, event: DragEvent) => void;
+  /** 下面几样只有卡的编辑页有 */
+  onPickGroup?: (index: number) => void;
+  onSelect?: (index: number) => void;
+  onDragStart?: (index: number, event: DragEvent) => void;
   /** 放到这一条的前面 */
-  onDropBefore: (index: number, event: DragEvent) => void;
+  onDropBefore?: (index: number, event: DragEvent) => void;
+  /** 对话里的世界书条目少，用按钮上下移 */
+  onMove?: (index: number, step: -1 | 1) => void;
 }
 
 /** 条目可能上千条，只有改到的那一行重新渲染。 */
@@ -31,18 +34,21 @@ export const WorldBookRow = memo(function WorldBookRow({
   index,
   open,
   selected,
-  group,
+  group = null,
+  count = 0,
   actions,
-  beside,
+  beside = false,
 }: {
   entry: AdvancedWorldBookEntry;
   index: number;
+  /** 一共几条，能上下移时才用到 */
+  count?: number;
   open: boolean;
   /** 电脑上内容开在右边，这一行只是列表，能拖动 */
-  beside: boolean;
+  beside?: boolean;
   /** null = 不在多选 */
   selected: boolean | null;
-  group: AdvancedWorldBookGroup | null;
+  group?: AdvancedWorldBookGroup | null;
   actions: WorldBookRowActions;
 }) {
   const name = entry.name || `条目 ${index + 1}`;
@@ -51,7 +57,7 @@ export const WorldBookRow = memo(function WorldBookRow({
   return (
     <li
       onDragOver={beside ? (event) => event.preventDefault() : undefined}
-      onDrop={beside ? (event) => actions.onDropBefore(index, event) : undefined}
+      onDrop={beside ? (event) => actions.onDropBefore?.(index, event) : undefined}
       className={cn(
         'group/row mt-2 overflow-hidden rounded-2xl border border-border/70 bg-card [contain-intrinsic-size:auto_52px] [content-visibility:auto]',
         beside && 'mt-1 rounded-xl border-transparent bg-transparent hover:bg-foreground/[0.05]',
@@ -65,7 +71,7 @@ export const WorldBookRow = memo(function WorldBookRow({
             draggable
             aria-hidden
             title="拖动排序"
-            onDragStart={(event) => actions.onDragStart(index, event)}
+            onDragStart={(event) => actions.onDragStart?.(index, event)}
             className="grid h-8 w-4 shrink-0 cursor-grab place-items-center text-muted-foreground opacity-0 group-hover/row:opacity-100"
           >
             <GripVertical className="size-4" />
@@ -76,7 +82,7 @@ export const WorldBookRow = memo(function WorldBookRow({
             type="checkbox"
             aria-label={`选择${name}`}
             checked={selected}
-            onChange={() => actions.onSelect(index)}
+            onChange={() => actions.onSelect?.(index)}
             className="size-5 shrink-0 accent-[hsl(var(--primary))] dark:[color-scheme:dark]"
           />
         )}
@@ -84,7 +90,7 @@ export const WorldBookRow = memo(function WorldBookRow({
           type="button"
           aria-expanded={selected === null ? open : undefined}
           onClick={() =>
-            selected === null ? actions.onToggleOpen(index) : actions.onSelect(index)
+            selected === null ? actions.onToggleOpen(index) : actions.onSelect?.(index)
           }
           className="flex min-h-[52px] min-w-0 flex-1 items-center gap-2 text-left"
         >
@@ -120,8 +126,17 @@ export const WorldBookRow = memo(function WorldBookRow({
           entry={entry}
           group={group}
           onChange={(next) => actions.onChange(index, next)}
-          onPickGroup={() => actions.onPickGroup(index)}
+          onPickGroup={actions.onPickGroup && (() => actions.onPickGroup?.(index))}
           onRemove={() => actions.onRemove(index)}
+          move={
+            actions.onMove && (
+              <MoveButtons
+                index={index}
+                count={count}
+                onMove={(step) => actions.onMove?.(index, step)}
+              />
+            )
+          }
         />
       ) : null}
     </li>
@@ -135,12 +150,15 @@ export function EntryForm({
   onChange,
   onPickGroup,
   onRemove,
+  move,
 }: {
   entry: AdvancedWorldBookEntry;
   group: AdvancedWorldBookGroup | null;
   onChange: (entry: AdvancedWorldBookEntry) => void;
-  onPickGroup: () => void;
+  /** 不传 = 没有分组 */
+  onPickGroup?: () => void;
   onRemove: () => void;
+  move?: ReactNode;
 }) {
   return (
     <div className="space-y-3 border-t border-border/60 px-3 pb-2 pt-2 pc:border-0 pc:p-0 roomy:grid roomy:grid-cols-2 roomy:gap-x-5 roomy:gap-y-4 roomy:space-y-0">
@@ -149,12 +167,14 @@ export function EntryForm({
         value={entry.name}
         onChange={(name) => onChange({ ...entry, name })}
       />
-      <div className="flex items-center justify-between roomy:items-end roomy:pb-1">
-        <span className="text-[13px] font-semibold roomy:pb-3">分组</span>
-        <button type="button" onClick={onPickGroup} className="min-h-11 text-[13px] text-primary">
-          {group?.name || '未分组'}
-        </button>
-      </div>
+      {onPickGroup ? (
+        <div className="flex items-center justify-between roomy:items-end roomy:pb-1">
+          <span className="text-[13px] font-semibold roomy:pb-3">分组</span>
+          <button type="button" onClick={onPickGroup} className="min-h-11 text-[13px] text-primary">
+            {group?.name || '未分组'}
+          </button>
+        </div>
+      ) : null}
       {entry.constant ? (
         <p className="text-xs leading-5 text-muted-foreground">
           这条在原卡里是常驻，不用触发词，每轮都生效
@@ -203,10 +223,45 @@ export function EntryForm({
           onChange={(content) => onChange({ ...entry, content })}
         />
       </div>
-      <div className="flex justify-end roomy:col-span-2">
+      <div className="flex items-center justify-end roomy:col-span-2">
+        {move}
         <DeleteText onClick={onRemove} />
       </div>
     </div>
+  );
+}
+
+function MoveButtons({
+  index,
+  count,
+  onMove,
+}: {
+  index: number;
+  count: number;
+  onMove: (step: -1 | 1) => void;
+}) {
+  const button = 'grid size-11 place-items-center text-muted-foreground disabled:opacity-30';
+  return (
+    <span className="mr-auto flex">
+      <button
+        type="button"
+        aria-label="上移"
+        disabled={index === 0}
+        onClick={() => onMove(-1)}
+        className={button}
+      >
+        <ArrowUp className="size-4" aria-hidden />
+      </button>
+      <button
+        type="button"
+        aria-label="下移"
+        disabled={index === count - 1}
+        onClick={() => onMove(1)}
+        className={button}
+      >
+        <ArrowDown className="size-4" aria-hidden />
+      </button>
+    </span>
   );
 }
 

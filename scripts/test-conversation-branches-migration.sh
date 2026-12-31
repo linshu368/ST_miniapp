@@ -105,6 +105,9 @@ done
 "${task_psql[@]}" -f - < "$task_root/packages/shared/migrations/20261102_chat_message_overrides.sql" >/dev/null
 "${task_psql[@]}" -f - < "$task_root/packages/shared/migrations/20261102_chat_message_overrides.sql" >/dev/null
 "${task_psql[@]}" -f - < "$task_root/packages/shared/migrations/tests/chat_message_overrides.sql"
+"${task_psql[@]}" -f - < "$task_root/packages/shared/migrations/20261231_chat_trim_following.sql" >/dev/null
+"${task_psql[@]}" -f - < "$task_root/packages/shared/migrations/20261231_chat_trim_following.sql" >/dev/null
+"${task_psql[@]}" -f - < "$task_root/packages/shared/migrations/tests/chat_trim_following.sql"
 "${task_psql[@]}" -f - < "$task_root/packages/shared/migrations/20261110_chat_reply_feedback.sql" >/dev/null
 "${task_psql[@]}" -f - < "$task_root/packages/shared/migrations/20261110_chat_reply_feedback.sql" >/dev/null
 "${task_psql[@]}" -f - < "$task_root/packages/shared/migrations/tests/chat_reply_feedback.sql"

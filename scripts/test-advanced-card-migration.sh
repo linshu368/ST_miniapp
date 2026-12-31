@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 高级创作八份迁移（20261228_advanced_cards / _session_binding / _chat_settings / _chat_continue_story、20261229_creator_hourly_limit、20261230_advanced_card_purchase_batch / _tags_optional、20261230_creator_hourly_limit_official）本地隔离验证：
+# 高级创作十份迁移（20261228_advanced_cards / _session_binding / _chat_settings / _chat_continue_story、20261229_creator_hourly_limit、20261230_advanced_card_purchase_batch / _tags_optional、20261230_creator_hourly_limit_official、20261231_chat_trim_following、20261231_advanced_chat_world_book）本地隔离验证：
 # 生产现行结构与函数原文搭底（核对 md5）→ 依次执行 → 全链路场景 → 重跑行为 → 原文漂移时整份回滚。
 # 只用一次性、无网络的本地 Postgres 17 容器，不连 TEST 或生产。
 set -euo pipefail
@@ -27,6 +27,8 @@ run main <"$MIG/20261229_creator_hourly_limit.sql" >/dev/null
 run main <"$MIG/20261230_advanced_card_purchase_batch.sql" >/dev/null
 run main <"$MIG/20261230_advanced_card_tags_optional.sql" >/dev/null
 run main <"$MIG/20261230_creator_hourly_limit_official.sql" >/dev/null
+run main <"$MIG/20261231_chat_trim_following.sql" >/dev/null
+run main <"$MIG/20261231_advanced_chat_world_book.sql" >/dev/null
 # 场景用 RAISE NOTICE 报告；任何一条不符 psql 即非零退出，末条场景必须出现，避免中途停下还算通过。
 if ! report="$(run main <"$MIG/tests/advanced_cards_scenarios.sql" 2>&1 >/dev/null)"; then echo "$report"; echo "FAIL: 场景未通过"; exit 1; fi
 grep -o 'ok: .*' <<<"$report"
@@ -37,7 +39,10 @@ run main <"$MIG/20261229_creator_hourly_limit.sql" >/dev/null
 run main <"$MIG/20261230_advanced_card_purchase_batch.sql" >/dev/null
 run main <"$MIG/20261230_advanced_card_tags_optional.sql" >/dev/null
 run main <"$MIG/20261230_creator_hourly_limit_official.sql" >/dev/null
-if run main <"$MIG/20261228_advanced_cards.sql" >/dev/null 2>&1; then echo "FAIL: 重跑应明确拒绝"; exit 1; fi
+run main <"$MIG/20261231_chat_trim_following.sql" >/dev/null
+for f in 20261228_advanced_cards 20261231_advanced_chat_world_book; do
+  if run main <"$MIG/$f.sql" >/dev/null 2>&1; then echo "FAIL: 重跑应明确拒绝 $f"; exit 1; fi
+done
 
 baseline drift
 run drift -c "DO \$\$ BEGIN EXECUTE replace(pg_get_functiondef('app_core.mutate_creator_character(uuid,uuid,text,integer,jsonb)'::regprocedure),'cover uuid; mutation jsonb;','cover uuid; mutation  jsonb;'); END \$\$" >/dev/null

@@ -65,7 +65,7 @@ function EntryPane({
           entry={entry}
           group={group}
           onChange={(next) => actions.onChange(index, next)}
-          onPickGroup={() => actions.onPickGroup(index)}
+          onPickGroup={() => actions.onPickGroup?.(index)}
           onRemove={() => actions.onRemove(index)}
         />
       ) : empty ? null : (

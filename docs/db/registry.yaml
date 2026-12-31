@@ -547,6 +547,12 @@ tables:
         updated_at,
       ]
     note: 高级卡对话里玩家给这段对话做的设置，最多一行；没有行、NULL 或空串 = 用卡里的。开分支由触发器 inherit_advanced_chat_settings 复制（20261228_advanced_chat_settings.sql）
+  experience.advanced_chat_world_books:
+    nature: S
+    owner: rpc:experience.save_advanced_chat_world_book（backend/src/features/advanced-chat）
+    status: active
+    keep: [session_id, entries_detail, updated_at]
+    note: 玩家给一段大世界卡对话单独加的世界书，最多一行，没有行 = 没加；和卡里的条目按优先级一起排，相同时排在卡的后面。只整份替换。开分支由触发器 inherit_advanced_chat_settings 复制（20261231_advanced_chat_world_book.sql）
   experience.chat_branch_turns:
     { nature: S, owner: rpc:experience.fork_chat_session, status: active }
   experience.chat_folders:

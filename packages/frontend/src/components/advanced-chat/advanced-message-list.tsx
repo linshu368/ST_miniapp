@@ -16,7 +16,6 @@ import {
   useChatMessageActions,
   useMessageListMenuTarget,
 } from '@/components/chat/chat-message-action-dialog';
-import { ChatMessageInlineEditor } from '@/components/chat/chat-message-editing';
 import {
   EarlierMessagesButton,
   LatestJumpButton,
@@ -29,13 +28,16 @@ import { cn } from '@/lib/utils';
 import { useAdvancedChatStore } from '@/stores/advanced-chat-store';
 import {
   AdvancedMessage,
+  scopeOf,
   type AdvancedDisplayContext,
   type AdvancedMessageActions,
 } from './advanced-message';
 import { AdvancedMessageRow, MESSAGE_LIST_CLASS } from './advanced-message-row';
-import { fillAdvancedDraft, type ReadingJump } from './advanced-composer';
+import type { ReadingJump } from './advanced-composer';
 import { OutsideContent } from './advanced-stage';
 import { ConversationSearch } from './conversation-search';
+import { EditMessageSheet, type MessageEdit } from './edit-message-sheet';
+import { pickOption } from './option-click';
 import { AdvancedWaiting } from './advanced-waiting';
 import { aiBubbleClass, replyLook, type ReplyLook } from './bubble-style';
 import type { AskBeforeSpend } from './spend-confirm';
@@ -68,7 +70,8 @@ export function AdvancedMessageList({
 }) {
   const { entry: e, turn: t, history: h, branch, guard } = m;
   const messages = useMemo(() => t.messages.filter(isShown), [t.messages]);
-  const latestTurn = messages.at(-1)?.turn_index ?? 0;
+  // 删掉的轮次也占编号：能改的是最近十轮，不因为删了后面的就往前挪
+  const latestTurn = t.messages.reduce((max, { turn_index }) => Math.max(max, turn_index), 0);
   const { blocked, waiting } = turnState(m);
   const actions = useChatMessageActions({
     messages: t.messages,
@@ -96,8 +99,9 @@ export function AdvancedMessageList({
 
   const context = useDisplayContext(view, onCopy);
   const messageActions = useMessageActions(actions, guard, ask, scroll.showMessage);
-  const editAndRegenerate = regenerateEdited(actions, guard, ask);
   const turnKey = t.streaming?.requestId ?? 'server';
+  const last = messages.at(-1);
+  const latestScope = last?.role === 'assistant' && !t.generating ? scopeOf(last) : null;
 
   return (
     <>
@@ -107,7 +111,7 @@ export function AdvancedMessageList({
         onWheel={scroll.handleWheel}
         onTouchStart={scroll.handleTouchStart}
         onTouchMove={scroll.handleTouchMove}
-        onClick={(event) => pickOption(event, e.draftKey) || openMessageLink(event)}
+        onClick={(event) => pickOption(event, e.draftKey, latestScope) || openMessageLink(event)}
         className={MESSAGE_LIST_CLASS}
       >
         <div ref={scroll.contentRef}>
@@ -118,44 +122,27 @@ export function AdvancedMessageList({
             <AdvancedMessageRow
               key={message.id}
               id={message.id}
-              pinned={
-                index >= messages.length - PINNED_MESSAGES ||
-                actions.editingMessageId === message.id
-              }
+              pinned={index >= messages.length - PINNED_MESSAGES}
               estimatedHeight={message.role === 'user' ? 110 : 360}
               scrollRef={scroll.scrollRef}
             >
-              {actions.editingMessageId === message.id ? (
-                <WholeReplyEditor
-                  message={message}
-                  disabled={blocked}
-                  viewportHeight={m.viewportHeight}
-                  actions={actions}
-                  onRegenerate={
-                    message.role === 'user' && message.turn_index === latestTurn
-                      ? editAndRegenerate
-                      : undefined
-                  }
-                />
-              ) : (
-                <AdvancedMessage
-                  message={message}
-                  turn={index === messages.length - 1 ? turnKey : undefined}
-                  editable={isEditable(message, latestTurn)}
-                  canBranch={canBranchFromMessage(message)}
-                  canRegenerate={
-                    index === messages.length - 1 && message.role === 'assistant'
-                      ? t.canRegenerate && !blocked && !e.editingMessage
-                      : null
-                  }
-                  context={context}
-                  actions={messageActions}
-                />
-              )}
+              <AdvancedMessage
+                message={message}
+                turn={index === messages.length - 1 ? turnKey : undefined}
+                editable={isEditable(message, latestTurn)}
+                canBranch={canBranchFromMessage(message)}
+                canRegenerate={
+                  index === messages.length - 1 && message.role === 'assistant'
+                    ? t.canRegenerate && !blocked && !e.editingMessage
+                    : null
+                }
+                context={context}
+                actions={messageActions}
+              />
             </AdvancedMessageRow>
           ))}
           {waiting ? <WaitingBubble turn={turnKey} look={context.look} /> : null}
-          <RefusalTip last={messages.at(-1)} />
+          <RefusalTip last={last} />
         </div>
       </div>
       <FloatingBars
@@ -167,6 +154,15 @@ export function AdvancedMessageList({
         onCloseSearch={closeSearch}
       />
       <MessageMenu actions={actions} target={menuTarget} disabled={blocked} />
+      <MessageEditor
+        messages={messages}
+        disabled={blocked}
+        viewportHeight={m.viewportHeight}
+        runner={context.runner}
+        actions={actions}
+        guard={guard}
+        ask={ask}
+      />
     </>
   );
 }
@@ -247,7 +243,6 @@ const isShown = ({ deleted, role, content }: ChatMessage) =>
   !deleted && (role === 'assistant' || Boolean(content.trim()));
 
 type ListActions = ReturnType<typeof useChatMessageActions>;
-type RegenerateEdited = (message: ChatMessage, content: string, version: number) => void;
 
 function MessageMenu({
   actions,
@@ -319,59 +314,57 @@ function useComposerButtons(
   return { searching, closeSearch: () => setSearching(false) };
 }
 
-const regenerateEdited =
-  (actions: ListActions, guard: ChatPageModel['guard'], ask: AskBeforeSpend): RegenerateEdited =>
-  (...edited) =>
-    ask('edit', () => {
-      void saveEdit(actions, ...edited).then((saved) => {
-        if (saved) void guard.runTurn({ mode: 'regenerate' });
-      });
-    });
-
-/** 内容没变就不存，直接当作存好了 */
-async function saveEdit(
-  actions: ListActions,
-  message: ChatMessage,
-  content: string,
-  version: number
-): Promise<boolean> {
-  if (content !== message.content) return actions.submitEdit(message, content, version);
-  actions.cancelInlineEdit();
-  return true;
-}
-
-function WholeReplyEditor({
-  message,
+/** 正在编辑的那一条。存好了才重新生成；内容没变、也不删后面的，就不用存 */
+function MessageEditor({
+  messages,
   disabled,
   viewportHeight,
+  runner,
   actions,
-  onRegenerate,
+  guard,
+  ask,
 }: {
-  message: ChatMessage;
+  messages: ChatMessage[];
   disabled: boolean;
   viewportHeight: number | null;
+  runner: DisplayRuleRunner;
   actions: ListActions;
-  onRegenerate?: RegenerateEdited;
+  guard: ChatPageModel['guard'];
+  ask: AskBeforeSpend;
 }) {
+  const runTurn = useRef(guard.runTurn);
+  runTurn.current = guard.runTurn;
+  const message = messages.find(({ id }) => id === actions.editingMessageId);
+  if (!message) return null;
+  const following = messages.filter(({ turn_index }) => turn_index > message.turn_index).length;
+  const save = async ({ content, version, deleteFollowing }: MessageEdit): Promise<boolean> => {
+    if (content !== message.content || deleteFollowing)
+      return actions.submitEdit(message, content, version, deleteFollowing);
+    actions.cancelInlineEdit();
+    return true;
+  };
   return (
-    // 编辑框本身半透明，垫一层底色，不然字压在作者的背景图上看不清
-    <div className="rounded-2xl bg-background text-foreground">
-      <ChatMessageInlineEditor
-        message={message}
-        wholeReply
-        enabled
-        disabled={disabled}
-        viewportHeight={viewportHeight}
-        pending={actions.pending}
-        error={actions.error}
-        onValidationError={actions.setError}
-        onSave={(content, version) => void actions.submitEdit(message, content, version)}
-        onRegenerate={
-          onRegenerate && ((content, version) => onRegenerate(message, content, version))
-        }
-        onCancel={actions.cancelInlineEdit}
-      />
-    </div>
+    <EditMessageSheet
+      key={message.id}
+      message={message}
+      following={following}
+      last={!following}
+      disabled={disabled}
+      pending={actions.pending}
+      error={actions.error}
+      viewportHeight={viewportHeight}
+      runner={runner}
+      onSave={(edit) => void save(edit)}
+      onRegenerate={(edit) =>
+        ask('edit', () => {
+          void save(edit).then((saved) => {
+            // 等页面用上改过、删过的列表再开始，不然认的还是原来的最后一轮
+            if (saved) window.setTimeout(() => void runTurn.current({ mode: 'regenerate' }));
+          });
+        })
+      }
+      onClose={actions.cancelInlineEdit}
+    />
   );
 }
 
@@ -405,21 +398,6 @@ function useDisplayContext(
     }),
     [rules, title, origin, css, runner, stableCopy]
   );
-}
-
-/**
- * 日历的卡让模型写出可点的选项：`<div data-action="append-textinput" data-value="…">`，点了把文字填进输入框，由玩家自己发。
- */
-function pickOption(event: MouseEvent<HTMLElement>, draftKey: string | null): boolean {
-  if (!(event.target instanceof Element)) return false;
-  const option = event.target.closest<HTMLElement>(
-    '[data-msg-scope][data-role="assistant"] [data-action="append-textinput"]'
-  );
-  const text = (option?.dataset.value || option?.textContent || '').trim();
-  if (!text) return false;
-  event.preventDefault();
-  fillAdvancedDraft(draftKey, text);
-  return true;
 }
 
 /** 作者内容里的链接：外链交给系统浏览器，站内 # 锚点只滚动，不改地址（否则要多按一次返回）。 */

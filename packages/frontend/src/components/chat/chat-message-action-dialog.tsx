@@ -160,10 +160,16 @@ function useMessageChangeSubmit({
     [mutation, refs, setError]
   );
   const submitEdit = useCallback(
-    (message: ChatMessage, content: string, expectedVersion: number) =>
+    (message: ChatMessage, content: string, expectedVersion: number, deleteFollowing = false) =>
       runChange(
         message,
-        { action: 'edit', role: message.role, expected_version: expectedVersion, content },
+        {
+          action: 'edit',
+          role: message.role,
+          expected_version: expectedVersion,
+          content,
+          ...(deleteFollowing ? { delete_following: true } : {}),
+        },
         () => setEditingMessageId(null)
       ),
     [runChange, setEditingMessageId]

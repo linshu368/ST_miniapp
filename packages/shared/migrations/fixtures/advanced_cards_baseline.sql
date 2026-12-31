@@ -319,7 +319,8 @@ $function$;
 ALTER TABLE experience.chat_history ADD COLUMN test_user_deleted boolean NOT NULL DEFAULT false;
 CREATE VIEW experience.session_chat_history AS
   SELECT DISTINCT ON (session_id, turn_index) id, session_id, turn_index, revision, assistant_reply,
-    CASE WHEN test_user_deleted THEN '' ELSE user_input END AS user_input, test_user_deleted AS user_deleted
+    CASE WHEN test_user_deleted THEN '' ELSE user_input END AS user_input, test_user_deleted AS user_deleted,
+    false AS assistant_deleted
   FROM experience.chat_history ORDER BY session_id, turn_index, revision DESC;
 CREATE OR REPLACE FUNCTION experience.start_chat_history_regeneration(p_session_id uuid, p_turn_index integer DEFAULT NULL::integer, p_model text DEFAULT NULL::text, p_stale_after_seconds integer DEFAULT 120, p_max_context_turns integer DEFAULT 75, p_retain_context_turns integer DEFAULT 50)
  RETURNS jsonb

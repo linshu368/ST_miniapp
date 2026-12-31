@@ -3,11 +3,13 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type {
   AdvancedChatView,
+  AdvancedWorldBookEntry,
   GetAdvancedChatViewData,
   PatchAdvancedChatPreferencesData,
   PatchAdvancedChatPreferencesRequest,
   PatchAdvancedChatSettingsData,
   PatchAdvancedChatSettingsRequest,
+  PutAdvancedChatWorldBookData,
 } from '@miniapp/shared';
 import { apiClient } from './client';
 
@@ -74,6 +76,30 @@ export function useSaveAdvancedChatSettings(sessionId: string | null) {
       return previousOf(view?.settings, patch);
     },
     onError: (_error, _patch, previous) => {
+      if (previous) apply(previous);
+    },
+  });
+}
+
+/** 这段对话单独的世界书，整份替换，规则同上。 */
+export function useSaveAdvancedChatWorldBook(sessionId: string | null) {
+  const client = useQueryClient();
+  const key = viewKey(sessionId ?? '');
+  const apply = (world_book: AdvancedWorldBookEntry[]) =>
+    patchViews(client, key, (view) => ({ ...view, world_book }));
+  return useMutation({
+    retry: false,
+    mutationFn: (entries: AdvancedWorldBookEntry[]) =>
+      apiClient<PutAdvancedChatWorldBookData>(
+        `/api/v1/conversations/${encodeURIComponent(sessionId!)}/advanced-world-book`,
+        { method: 'PUT', body: JSON.stringify({ entries }) }
+      ),
+    onMutate: (entries) => {
+      const previous = client.getQueryData<GetAdvancedChatViewData>(key)?.view.world_book;
+      apply(entries);
+      return previous;
+    },
+    onError: (_error, _entries, previous) => {
       if (previous) apply(previous);
     },
   });
