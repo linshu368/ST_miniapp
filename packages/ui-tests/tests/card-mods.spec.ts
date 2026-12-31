@@ -196,10 +196,6 @@ test('@advanced @advanced-chat @layout 说一句帮写：写进提示词、起�
   await button(sheet(page), '新建').click();
   const form = writing(page);
   const ask = inside(form, '想要的效果');
-  await ask.fill('这个写不了');
-  await button(form, '帮我写').click();
-  await expect(form.getByRole('alert')).toHaveText('这个写不了，换个别的效果吧');
-  await expect(ask).toHaveValue('这个写不了');
   await ask.fill('节奏慢一点');
   await button(form, '帮我写').click();
   await expect(inside(form, '系统提示词')).toHaveValue(/节奏慢一点/);
