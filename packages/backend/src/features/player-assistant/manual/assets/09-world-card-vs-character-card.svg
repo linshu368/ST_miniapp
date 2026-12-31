@@ -66,7 +66,7 @@
   <line x1="42" y1="538" x2="274" y2="538" stroke="#E2E8F0"/>
 
   <text x="42" y="562" class="rowLbl">扩展系统</text>
-  <text x="42" y="584" class="cellMuted">不使用 MOD / 不导入酒馆世界书</text>
+  <text x="42" y="584" class="cellMuted">不使用 MOD / 不带世界书</text>
   <line x1="42" y1="598" x2="274" y2="598" stroke="#E2E8F0"/>
 
   <text x="42" y="622" class="rowLbl">AI玩法助手入口</text>
