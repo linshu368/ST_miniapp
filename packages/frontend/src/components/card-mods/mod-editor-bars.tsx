@@ -1,11 +1,12 @@
 'use client';
 
 import { ArrowLeft, PanelRight } from 'lucide-react';
-import { CARD_MOD_LIMITS, cardModChars, cardModFacts, type CardModContent } from '@miniapp/shared';
+import { cardModPublishProblem } from '@miniapp/shared';
 import { BarButton, PhoneTabs, WideTabs } from '@/components/advanced-editor/editor-tabs';
 import { SAVE_TEXT } from '@/components/advanced-editor/save-text';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { CharCount, excessText, modExcess } from './mod-chars';
 import { MOD_EDITOR_TABS, modTabCounts, type ModEditorTab } from './mod-editor-sections';
 import { modTitle } from './mod-text';
 import type { CardModEditorModel } from './use-card-mod-editor';
@@ -16,24 +17,46 @@ export interface ModBarProps {
   onTab: (tab: ModEditorTab) => void;
   onBack: () => void;
   onMore: () => void;
+  /** 打开发布设置 */
   onPublish: () => void;
+  /** 照原来的设置直接更新 */
+  onUpdate: () => void;
+  busy: boolean;
 }
 
-/** 超过上限多少字；没超是 0 */
-export const modExcess = (content: CardModContent) =>
-  Math.max(0, cardModChars(cardModFacts(content)) - CARD_MOD_LIMITS.chars);
-const isPublished = ({ item }: CardModEditorModel) => item?.state === 'ready';
-
-/** 会发给模型的字数。样式和文本规则不算，所以和各栏目自己的字数对不上是正常的。 */
-function CharCount({ content }: { content: CardModContent }) {
-  const chars = cardModChars(cardModFacts(content));
-  return (
-    <span className={cn('whitespace-nowrap', modExcess(content) > 0 && 'text-destructive')}>
-      {chars.toLocaleString('en-US')} / {CARD_MOD_LIMITS.chars.toLocaleString('en-US')} 字
-    </span>
-  );
+interface ModAction {
+  label: string;
+  run: () => void;
+  disabled?: boolean;
 }
-const excessText = (excess: number) => `超出 ${excess.toLocaleString('en-US')} 字，删短后才能发布`;
+
+/**
+ * 两个按钮和一句状态。私有的只有自己在用，存了就生效，所以主按钮就是保存；
+ * 公开的别人在用，要自己点更新，没点之前一直提醒。
+ */
+function modActions(props: ModBarProps): { side: ModAction; main: ModAction; note: string } {
+  const { editor, busy, onPublish, onUpdate } = props;
+  const { item, content, status } = editor;
+  const settled = status === 'saving' || status === 'saved';
+  const save = { run: () => void editor.flush(), disabled: settled };
+  const tooLong = modExcess(content) > 0;
+  const draft = { ...save, label: status === 'saved' ? '已存草稿' : SAVE_TEXT[status] };
+  if (item?.state !== 'ready')
+    return { side: draft, main: { label: '完成', run: onPublish, disabled: tooLong }, note: '' };
+  const pending = status !== 'saved' || item.unpublished_changes;
+  if (item.visibility === 'public')
+    return {
+      side: draft,
+      main: { label: '更新', run: onUpdate, disabled: tooLong || busy || !pending },
+      note: pending ? '有改动没更新' : '',
+    };
+  const missing = cardModPublishProblem(content);
+  return {
+    side: { label: '发布设置', run: onPublish, disabled: tooLong },
+    main: { ...save, label: status === 'dirty' ? '保存' : SAVE_TEXT[status] },
+    note: missing && missing !== '字数' ? `写上${missing}才能用` : pending ? '' : '改动已经生效',
+  };
+}
 
 export function ModEditorHeader({ editor, tab, onTab, onBack, onMore }: ModBarProps) {
   return (
@@ -64,9 +87,10 @@ export function ModEditorHeader({ editor, tab, onTab, onBack, onMore }: ModBarPr
   );
 }
 
-export function ModEditorFooter({ editor, onPublish }: ModBarProps) {
-  const { status, error, content } = editor;
+export function ModEditorFooter(props: ModBarProps) {
+  const { status, error, content } = props.editor;
   const excess = modExcess(content);
+  const { side, main, note } = modActions(props);
   return (
     <footer className="sticky bottom-0 z-20 border-t border-border bg-background px-4 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-2">
       {status === 'error' ? (
@@ -76,7 +100,7 @@ export function ModEditorFooter({ editor, onPublish }: ModBarProps) {
       ) : null}
       <p className="flex justify-between gap-3 pb-2 text-xs text-muted-foreground">
         <span role="status" className={cn(excess > 0 && 'text-destructive')}>
-          {excess ? excessText(excess) : ''}
+          {excess ? excessText(excess) : note}
         </span>
         <CharCount content={content} />
       </p>
@@ -84,22 +108,19 @@ export function ModEditorFooter({ editor, onPublish }: ModBarProps) {
         <Button
           type="button"
           variant="outline"
-          className={cn(
-            'min-h-12 flex-1 rounded-xl bg-card',
-            status === 'error' && 'border-destructive/60 text-destructive'
-          )}
-          disabled={status === 'saving' || status === 'saved'}
-          onClick={() => void editor.flush()}
+          className="min-h-12 flex-1 rounded-xl bg-card"
+          disabled={side.disabled}
+          onClick={side.run}
         >
-          {SAVE_TEXT[status]}
+          {side.label}
         </Button>
         <Button
           type="button"
           className="min-h-12 flex-[1.2] rounded-xl"
-          disabled={excess > 0}
-          onClick={onPublish}
+          disabled={main.disabled}
+          onClick={main.run}
         >
-          {isPublished(editor) ? '更新' : '发布'}
+          {main.label}
         </Button>
       </div>
     </footer>
@@ -108,16 +129,13 @@ export function ModEditorFooter({ editor, onPublish }: ModBarProps) {
 
 /** 电脑上所有操作收在一行，和大世界卡的编辑页一样。 */
 export function ModEditorTopBar({
-  editor,
-  tab,
   paneOpen,
-  onTab,
-  onBack,
-  onMore,
-  onPublish,
   onPane,
+  ...props
 }: ModBarProps & { paneOpen: boolean; onPane: () => void }) {
+  const { editor, tab, onTab, onBack, onMore } = props;
   const { status, error, content } = editor;
+  const { side, main, note } = modActions(props);
   const excess = modExcess(content);
   const problem = status === 'error' ? error : excess ? excessText(excess) : null;
   return (
@@ -139,23 +157,23 @@ export function ModEditorTopBar({
           <p role="alert" title={problem} className="max-w-[12rem] truncate text-destructive">
             {problem}
           </p>
+        ) : note ? (
+          <p role="status" className="whitespace-nowrap">
+            {note}
+          </p>
         ) : null}
         <CharCount content={content} />
         <BarButton onClick={onMore}>更多</BarButton>
-        <BarButton
-          disabled={status === 'saving' || status === 'saved'}
-          title="Ctrl / ⌘ + S"
-          onClick={() => void editor.flush()}
-        >
-          {SAVE_TEXT[status]}
+        <BarButton disabled={side.disabled} title="Ctrl / ⌘ + S 保存" onClick={side.run}>
+          {side.label}
         </BarButton>
         <Button
           type="button"
           className="h-9 rounded-lg px-4"
-          disabled={excess > 0}
-          onClick={onPublish}
+          disabled={main.disabled}
+          onClick={main.run}
         >
-          {isPublished(editor) ? '更新' : '发布'}
+          {main.label}
         </Button>
         <button
           type="button"

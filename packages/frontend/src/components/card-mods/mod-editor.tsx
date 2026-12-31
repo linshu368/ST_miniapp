@@ -24,6 +24,7 @@ import { DeleteModDialog, type DeleteTarget } from './delete-mod-dialog';
 import { ModEditorFooter, ModEditorHeader, ModEditorTopBar } from './mod-editor-bars';
 import { ModSection, modStage, type ModEditorTab } from './mod-editor-sections';
 import { ModMoreSheet } from './mod-more-sheet';
+import { usePublish } from './mod-publish-fields';
 import { ModPublishSheet } from './mod-publish-sheet';
 import {
   cardModEditorPath,
@@ -54,9 +55,11 @@ function ModEditor({ id, mod, entry }: { id: string; mod: CardMod | null; entry:
   const router = useRouter();
   const editor = useCardModEditor(id, mod, entry);
   useStudioImageReturn(editor);
-  const [tab, setTab] = useState<ModEditorTab>('基本信息');
+  // 名称已经起好了，直接从写内容开始
+  const [tab, setTab] = useState<ModEditorTab>('提示词');
   const [panel, setPanel] = useState<Panel>(null);
   const [toast, notify] = useToast();
+  const { publish: send, busy } = usePublish(editor, entry.chat?.sessionId ?? null);
   const { chat = null } = entry;
   const leave = useCallback(() => router.push(leaveModEditor(chat)), [router, chat]);
   const { session, autoSave, flush } = editor;
@@ -77,17 +80,23 @@ function ModEditor({ id, mod, entry }: { id: string; mod: CardMod | null; entry:
     window.scrollTo({ top: 0, behavior: 'instant' });
     form.current?.scrollTo({ top: 0, behavior: 'instant' });
   };
-  const publish = () => {
+  const ready = () => {
     const problem = cardModPublishProblem(editor.content);
-    if (problem === '名称') {
-      go('基本信息');
-      return notify('先写个名称');
-    }
-    if (problem === '内容') {
-      go('提示词');
-      return notify('至少写一项内容');
-    }
-    setPanel('publish');
+    if (problem === '名称') go('基本信息');
+    if (problem === '内容') go('提示词');
+    if (problem) notify(problem === '名称' ? '先写个名称' : '至少写一项内容');
+    return !problem;
+  };
+  const publish = () => {
+    if (ready()) setPanel('publish');
+  };
+  const update = async () => {
+    const { item } = editor;
+    if (!item || !ready()) return;
+    const { visibility, character } = item;
+    notify(
+      (await send({ visibility, characterId: character?.id ?? null, start: null })) ?? '已更新'
+    );
   };
   const bars = {
     editor,
@@ -96,6 +105,8 @@ function ModEditor({ id, mod, entry }: { id: string; mod: CardMod | null; entry:
     onBack: back,
     onMore: () => setPanel('more'),
     onPublish: publish,
+    onUpdate: () => void update(),
+    busy,
   };
   return (
     <main className="mx-auto flex min-h-[100svh] w-full max-w-lg flex-col bg-background text-foreground pc:h-dvh pc:min-h-0 pc:max-w-none pc:overflow-hidden">
@@ -106,7 +117,7 @@ function ModEditor({ id, mod, entry }: { id: string; mod: CardMod | null; entry:
       )}
       <div ref={box} className="flex flex-1 flex-col pc:min-h-0 pc:flex-row">
         <div ref={form} className="room min-w-0 flex-1 px-4 py-4 pc:overflow-y-auto pc:px-5">
-          <ModSection editor={editor} tab={tab} notify={notify} />
+          <ModSection editor={editor} tab={tab} notify={notify} previewBeside={wide} />
         </div>
         {wide ? (
           <SidePane label="预览" pane={pane} views={PANE_VIEWS} sized onChoose={pane.setView}>
@@ -140,6 +151,7 @@ function ModEditor({ id, mod, entry }: { id: string; mod: CardMod | null; entry:
         open={panel === 'more'}
         editor={editor}
         notify={notify}
+        onPublish={publish}
         onClose={() => setPanel(null)}
         onCopied={(copyId) => router.replace(cardModEditorPath(copyId, { chat }))}
         onDeleted={leave}
@@ -153,6 +165,7 @@ function MoreActions({
   open,
   editor,
   notify,
+  onPublish,
   onClose,
   onCopied,
   onDeleted,
@@ -160,6 +173,7 @@ function MoreActions({
   open: boolean;
   editor: ReturnType<typeof useCardModEditor>;
   notify: (text: string) => void;
+  onPublish: () => void;
   onClose: () => void;
   onCopied: (id: string) => void;
   onDeleted: () => void;
@@ -173,6 +187,7 @@ function MoreActions({
         <ModMoreSheet
           editor={editor}
           notify={notify}
+          onPublish={onPublish}
           onCopied={onCopied}
           onClose={onClose}
           onDelete={() => {

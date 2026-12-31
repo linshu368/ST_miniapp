@@ -248,8 +248,15 @@ describe('MOD 在真 PostgreSQL 上', () => {
     });
     const inChat = async () => (await readCardModPrompts(chat, player)).layer.system_prompt;
     expect(await inChat()).toEqual(['写得慢一点']);
+    // 作者自己看得到「有改动没更新」，别人看不到
+    const listed = async (userId: string) =>
+      (await readCardModLibrary(userId)).items.find(({ id: modId }) => modId === mist);
+    expect(saved.unpublished_changes).toBe(true);
+    expect(await listed(author)).toMatchObject({ unpublished_changes: true });
+    expect(await listed(player)).toMatchObject({ unpublished_changes: false });
     await publishCardMod({ mod: saved, ownerId: author, visibility: 'public', characterId: null });
     expect(await inChat()).toEqual(['写得快一点']);
+    expect(await listed(author)).toMatchObject({ unpublished_changes: false });
     expect((await market({ q: '海雾' })).items[0]).toMatchObject({
       owned: true,
       used_count: 1,
@@ -277,6 +284,61 @@ describe('MOD 在真 PostgreSQL 上', () => {
     await expect(getCardMod(mist, author)).rejects.toMatchObject({ code: 'P0404' });
     expect(titles(await readCardModLibrary(player))).toContain('海雾文风');
     expect(titles(await readCardModLibrary(author))).not.toContain('海雾文风');
+  });
+
+  it('私有的存了就生效；还不能用的先留在草稿里；专用的卡没了也不会变成通用', async () => {
+    const save = async (modId: string, system: string) => {
+      const { revision } = await getCardMod(modId, player);
+      return saveCardMod({
+        id: modId,
+        ownerId: player,
+        expectedRevision: revision,
+        content: content('自己用的', (draft) => {
+          draft.prompt.system_prompt = system;
+        }),
+      });
+    };
+    const own = async (modId: string) => {
+      const { revision } = await createCardMod(
+        modId,
+        player,
+        content('自己用的', (draft) => {
+          draft.prompt.system_prompt = '第一版';
+        })
+      );
+      // 还没发布过的只是草稿，存多少次都不生效
+      expect(await save(modId, '草稿')).toMatchObject({
+        state: 'draft',
+        unpublished_changes: false,
+      });
+      return readPublishableCardMod(modId, player, revision + 1);
+    };
+    const inChat = async () => (await readCardModPrompts(chat, player)).layer.system_prompt;
+    const before = await inChat();
+    await publishCardMod({
+      mod: await own(id(50)),
+      ownerId: player,
+      visibility: 'private',
+      characterId: null,
+    });
+    await enable(id(50), 'session');
+    expect(await inChat()).toEqual([...before, '草稿']);
+    expect(await save(id(50), '第二版')).toMatchObject({ unpublished_changes: false });
+    expect(await inChat()).toEqual([...before, '第二版']);
+    expect(await save(id(50), '字'.repeat(30_001))).toMatchObject({ unpublished_changes: true });
+    expect(await inChat()).toEqual([...before, '第二版']);
+    expect(await save(id(50), '第三版')).toMatchObject({ unpublished_changes: false });
+    expect(await inChat()).toEqual([...before, '第三版']);
+    await deleteCardMod(id(50), player);
+
+    await own(id(51));
+    await pg.db.exec(`
+      SET session_replication_role = replica;
+      UPDATE app_core.card_mods SET for_one_card = true, published_version_id =
+        (SELECT id FROM app_core.card_mod_versions LIMIT 1) WHERE id = '${id(51)}';
+      SET session_replication_role = origin;`);
+    expect(await save(id(51), '第二版')).toMatchObject({ unpublished_changes: true });
+    await deleteCardMod(id(51), player);
   });
 
   it('已拥有：自己做的带草稿，移出后各处一起停用', async () => {

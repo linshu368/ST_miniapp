@@ -26,6 +26,8 @@ interface ModRow {
   character_name: string | null;
   content_detail: unknown;
   published: boolean;
+  for_one_card: boolean;
+  unpublished_changes: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -35,21 +37,38 @@ const imageRefs = ({ display }: CardModContent): string[] => [
   display.background_mobile,
 ];
 
-export async function getCardMod(id: string, ownerId: string): Promise<CardMod> {
+/** 草稿和正在用的那一版对不对得上；外层要有 m（MOD）和 v（那一版）。取值和 mutate_card_mod 发布时一致。 */
+export const UNPUBLISHED_CHANGES = Prisma.sql`(
+  v.prompt_snapshot <> m.content_detail->'prompt'
+  or v.display_snapshot <> m.content_detail->'display'
+  or v.title <> btrim(m.content_detail->'info'->>'title')
+  or v.summary <> m.content_detail->'info'->>'summary'
+  or to_jsonb(v.tags) <> m.content_detail->'info'->'tags')`;
+
+async function readRow(id: string, ownerId: string): Promise<ModRow> {
   const rows = await queryRestShapedRows<ModRow>(
     Prisma.sql`select m.id, m.revision, m.visibility, m.character_id, c.name as character_name,
-        m.content_detail, m.published_version_id is not null as published, m.created_at, m.updated_at
+        m.content_detail, m.for_one_card, m.published_version_id is not null as published,
+        coalesce(${UNPUBLISHED_CHANGES}, false) as unpublished_changes, m.created_at, m.updated_at
       from app_core.card_mods m left join app_core.characters c on c.id = m.character_id
+      left join app_core.card_mod_versions v on v.id = m.published_version_id
       where m.id = ${id}::uuid and m.owner_user_id = ${ownerId}::uuid and m.deleted_at is null`,
     AbortSignal.timeout(TIMEOUT_MS)
   );
-  const row = rows[0];
-  if (!row) throw cardModFailure('P0404');
+  if (!rows[0]) throw cardModFailure('P0404');
+  return rows[0];
+}
+
+export const getCardMod = async (id: string, ownerId: string): Promise<CardMod> =>
+  toCardMod(await readRow(id, ownerId));
+
+async function toCardMod(row: ModRow): Promise<CardMod> {
   const content = CardModContentSchema.parse(row.content_detail);
   return {
     id: row.id,
     revision: row.revision,
     state: row.published ? 'ready' : 'draft',
+    unpublished_changes: row.unpublished_changes,
     visibility: row.visibility,
     character: row.character_id ? { id: row.character_id, name: row.character_name ?? '' } : null,
     content,
@@ -99,11 +118,37 @@ export async function saveCardMod(input: {
   content: CardModContent;
 }): Promise<CardMod> {
   await assertStorable(input.content, input.ownerId);
-  await mutate(input.ownerId, input.id, 'save', input.expectedRevision, { content: input.content });
-  return getCardMod(input.id, input.ownerId);
+  const { id, ownerId, content } = input;
+  await mutate(ownerId, id, 'save', input.expectedRevision, { content });
+  const row = await readRow(id, ownerId);
+  const mod = await toCardMod(row);
+  if (!goesLiveOnSave(row, content, ownerId)) return mod;
+  await mutate(ownerId, id, 'publish', mod.revision, {
+    visibility: 'private',
+    character_id: row.character_id,
+    facts: cardModFacts(content),
+  });
+  return { ...mod, unpublished_changes: false };
 }
 
-/** 发布前先在这里查：差什么、超没超字数。官方批量导入的不受字数限制。 */
+/**
+ * 私有的只有自己在用，存了就生效，不用再点一次更新；还差名称、内容，或者超了字数的先留在草稿里。
+ * 专用的那张卡没了时不动：重新发布会把它变成通用。
+ */
+const goesLiveOnSave = (row: ModRow, content: CardModContent, ownerId: string): boolean =>
+  row.published &&
+  row.visibility === 'private' &&
+  row.unpublished_changes &&
+  (!row.for_one_card || row.character_id !== null) &&
+  publishProblem(content, ownerId) === null;
+
+/** 官方批量导入的不受字数限制。 */
+function publishProblem(content: CardModContent, ownerId: string) {
+  const problem = cardModPublishProblem(content);
+  return problem === '字数' && isOfficialCreator(ownerId) ? null : problem;
+}
+
+/** 发布前先在这里查：差什么、超没超字数。 */
 export async function readPublishableCardMod(
   id: string,
   ownerId: string,
@@ -111,8 +156,7 @@ export async function readPublishableCardMod(
 ): Promise<CardMod> {
   const mod = await getCardMod(id, ownerId);
   if (mod.revision !== expectedRevision) throw cardModFailure('P0409');
-  const problem = cardModPublishProblem(mod.content);
-  if (problem === '字数' && isOfficialCreator(ownerId)) return mod;
+  const problem = publishProblem(mod.content, ownerId);
   if (problem === '字数') throw cardModFailure(CARD_MOD_TOO_LONG);
   if (problem) throw cardModFailure('MISSING_FIELDS', `请先填写${problem}`);
   return mod;

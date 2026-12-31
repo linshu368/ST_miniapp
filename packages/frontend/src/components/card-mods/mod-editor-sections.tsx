@@ -4,7 +4,6 @@ import { useState } from 'react';
 import {
   BookOpen,
   IdCard,
-  Info,
   Paintbrush,
   PenLine,
   Replace,
@@ -14,7 +13,6 @@ import {
 import { CARD_MOD_LIMITS, cardModFacts, type CardModContent } from '@miniapp/shared';
 import { Segmented } from '@/components/advanced-editor/choice-fields';
 import { CodeField } from '@/components/advanced-editor/code-field';
-import { EditorSheet } from '@/components/advanced-editor/editor-sheet';
 import { TextArea, TextField } from '@/components/advanced-editor/fields';
 import { VisualResources } from '@/components/advanced-editor/image-slots';
 import { RecommendedModelField } from '@/components/advanced-editor/recommended-model-field';
@@ -23,7 +21,7 @@ import { ModelParamsPanel } from '@/components/advanced-editor/section-settings'
 import { WorldBookSection } from '@/components/advanced-editor/section-world-book';
 import { StagePreview, type StageSource } from '@/components/advanced-editor/stage-preview';
 import { TextRules } from '@/components/advanced-editor/text-rules';
-import { useWide } from '@/lib/use-wide';
+import { ModPrompts } from './mod-prompts';
 import type { CardModEditorModel } from './use-card-mod-editor';
 
 export type ModEditorTab = '基本信息' | '提示词' | '视觉设置' | '文本规则' | '世界书' | '模型参数';
@@ -72,18 +70,25 @@ export function ModSection({
   editor,
   tab,
   notify,
+  previewBeside = false,
 }: {
   editor: CardModEditorModel;
   tab: ModEditorTab;
   notify: (text: string) => void;
+  /** 右边一直有预览，外观里就不用再切 */
+  previewBeside?: boolean;
 }) {
   switch (tab) {
     case '基本信息':
       return <InfoSection editor={editor} />;
     case '提示词':
-      return <PromptSection editor={editor} />;
+      return (
+        <div className="pc:mx-auto pc:max-w-[54rem]">
+          <ModPrompts editor={editor} />
+        </div>
+      );
     case '视觉设置':
-      return <LookSection editor={editor} />;
+      return <LookSection editor={editor} previewBeside={previewBeside} />;
     case '文本规则':
       return <TextRules editor={editor} />;
     case '世界书':
@@ -98,16 +103,25 @@ export function ModSection({
 }
 
 function InfoSection({ editor }: { editor: CardModEditorModel }) {
-  const { info, display } = editor.content;
   return (
     <div className="space-y-4 pc:mx-auto pc:max-w-[54rem]">
       <TextField
         label="名称"
         required
         maxLength={100}
-        value={info.title}
+        value={editor.content.info.title}
         onChange={(title) => editor.patchInfo({ title })}
       />
+      <ModExtraInfo editor={editor} />
+    </div>
+  );
+}
+
+/** 名称以外的基本信息，公开给别人用时才需要写 */
+export function ModExtraInfo({ editor }: { editor: CardModEditorModel }) {
+  const { info, display } = editor.content;
+  return (
+    <div className="space-y-4">
       <TextArea
         label="描述"
         rows={4}
@@ -133,68 +147,23 @@ function InfoSection({ editor }: { editor: CardModEditorModel }) {
   );
 }
 
-const PROMPTS = [
-  { key: 'system_prompt', label: '系统提示词', rows: 8 },
-  { key: 'pre_prompt', label: '前置提示词', rows: 5 },
-  { key: 'post_prompt', label: '后置提示词', rows: 5 },
-] as const;
-
-function PromptSection({ editor }: { editor: CardModEditorModel }) {
-  const [help, setHelp] = useState(false);
-  return (
-    <div className="space-y-4 pc:mx-auto pc:max-w-[54rem]">
-      <button
-        type="button"
-        onClick={() => setHelp(true)}
-        className="-my-1.5 inline-flex min-h-11 items-center gap-1 text-[13px] text-primary"
-      >
-        <Info className="size-3.5" aria-hidden />
-        三种提示词有什么不同
-      </button>
-      {PROMPTS.map(({ key, label, rows }) => (
-        <TextArea
-          key={key}
-          label={label}
-          rows={rows}
-          value={editor.content.prompt[key]}
-          onChange={(text) => editor.patchPrompt({ [key]: text })}
-        />
-      ))}
-      {help ? (
-        <EditorSheet title="三种提示词有什么不同" onClose={() => setHelp(false)}>
-          <dl className="space-y-3 text-[13px] leading-relaxed text-muted-foreground [&_dt]:text-sm [&_dt]:font-semibold [&_dt]:text-foreground">
-            <div>
-              <dt>系统提示词</dt>
-              <dd>放在最前面，一直有效。适合写文风、规则、设定。</dd>
-            </div>
-            <div>
-              <dt>前置提示词</dt>
-              <dd>贴在你每句话的前面。适合每轮都要提醒的事。</dd>
-            </div>
-            <div>
-              <dt>后置提示词</dt>
-              <dd>贴在你每句话的后面，离回复最近，最听话。适合字数、格式这类硬要求。</dd>
-            </div>
-          </dl>
-        </EditorSheet>
-      ) : null}
-    </div>
-  );
-}
-
 const LOOK_VIEWS = ['表单', '预览'] as const;
 type LookView = (typeof LOOK_VIEWS)[number];
 
-/** 电脑上预览一直在右边，不用来回切 */
-function LookSection({ editor }: { editor: CardModEditorModel }) {
-  const wide = useWide();
+function LookSection({
+  editor,
+  previewBeside,
+}: {
+  editor: CardModEditorModel;
+  previewBeside: boolean;
+}) {
   const [view, setView] = useState<LookView>('表单');
   const css = {
     label: '自定义 CSS',
     value: editor.content.display.custom_css,
     onChange: (custom_css: string) => editor.patchDisplay({ custom_css }),
   };
-  if (wide)
+  if (previewBeside)
     return (
       <div>
         <div className="flex h-[max(20rem,calc(100dvh-33rem))] flex-col">

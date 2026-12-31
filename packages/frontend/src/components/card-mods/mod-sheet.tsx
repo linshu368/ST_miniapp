@@ -52,7 +52,7 @@ function SheetBody({ chat, cardTitle, firstTab, returnTo }: ModSheetProps) {
   const [tab, setTab] = useState<ModTab>(firstTab);
   const [search, setSearch] = useState('');
   const [pick, setPick] = useState<MarketPick>(FIRST_PICK);
-  const desk = useModDesk({ chat, cardTitle, from: returnTo });
+  const desk = useModDesk({ chat, cardTitle, from: returnTo, onWritten: setTab });
   const library = useCardModLibraryQuery();
   const active = useActiveCardModsQuery(chat.sessionId);
   const change = (patch: Partial<MarketPick>) => setPick((now) => ({ ...now, ...patch }));

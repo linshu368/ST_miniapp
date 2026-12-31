@@ -65,6 +65,7 @@ export function ActiveMods({
                       open={open === item.id}
                       onToggle={() => setOpen((now) => (now === item.id ? null : item.id))}
                       onMove={() => desk.choose(item)}
+                      onEdit={item.mine ? () => desk.edit(item) : undefined}
                       onOff={() => change.mutate({ id: item.id, scope: null })}
                     />
                   ))}
@@ -100,12 +101,15 @@ function ActiveRow({
   open,
   onToggle,
   onMove,
+  onEdit,
   onOff,
 }: {
   item: ActiveCardMod;
   open: boolean;
   onToggle: () => void;
   onMove: () => void;
+  /** 自己做的才能改 */
+  onEdit?: () => void;
   onOff: () => void;
 }) {
   const title = modTitle(item.title);
@@ -123,14 +127,17 @@ function ActiveRow({
         >
           {title}
         </button>
-        <button
-          type="button"
-          onClick={onMove}
-          className="min-h-11 shrink-0 px-2 text-[13px] text-primary"
-        >
+        <Toggle label={`启用 ${title}`} on onChange={onOff} />
+      </div>
+      <div className="-mt-1.5 flex gap-5 text-[13px] text-primary">
+        {onEdit ? (
+          <button type="button" onClick={onEdit} className="min-h-10">
+            编辑
+          </button>
+        ) : null}
+        <button type="button" onClick={onMove} className="min-h-10">
           换范围
         </button>
-        <Toggle label={`启用 ${title}`} on onChange={onOff} />
       </div>
       {open ? (
         <div className="pb-2 pr-1.5">

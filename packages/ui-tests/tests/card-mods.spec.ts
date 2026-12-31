@@ -12,7 +12,7 @@ const sheet = (page: Page) => page.getByRole('dialog', { name: 'MOD', exact: tru
 const scopes = (page: Page) => page.getByRole('dialog', { name: /在哪里启用|换个范围/ });
 const mod = (at: Page | Locator, name: string) => at.getByRole('article', { name, exact: true });
 const modsButton = (page: Page) => page.getByRole('button', { name: /^MOD/ });
-const saved = (page: Page) => expect(button(page, '已保存')).toBeVisible();
+const saved = (page: Page) => expect(button(page, '已存草稿')).toBeVisible();
 
 async function use(page: Page, name: string, scope: '本对话' | '本作品' | '全局') {
   await button(mod(sheet(page), name), '启用').click();
@@ -139,7 +139,14 @@ test('@advanced @advanced-chat @layout 每一项用谁的：只能用一个的�
   await expect(button(sheet(page), /^CSS/)).toContainText('不用');
 });
 
-test('@advanced @advanced-chat @layout @phone 从对话里做一个 MOD：发布时就启用，回来停在「已拥有」', async ({
+const writing = (page: Page, name: '新建 MOD' | '编辑 MOD' = '新建 MOD') =>
+  page.getByRole('dialog', { name, exact: true });
+const inside = (at: Locator, name: string) => at.getByRole('textbox', { name, exact: true });
+/** 弹层里收起来的一栏 */
+const fold = (at: Locator, name: string) =>
+  at.getByRole('region', { name, exact: true }).getByRole('button').first();
+
+test('@advanced @advanced-chat @layout 在对话里写一个 MOD：点三下写一处就生效，改了存上也马上生效', async ({
   page,
   preview,
 }) => {
@@ -148,59 +155,186 @@ test('@advanced @advanced-chat @layout @phone 从对话里做一个 MOD：发布
   await replied(page);
   const chat = page.url();
   await modsButton(page).click();
+  await button(sheet(page), '新建').click();
+  await expect(inside(writing(page), '想要的效果')).not.toBeFocused(); // 不能把键盘带出来
+  await expect(inside(writing(page), '名称')).toHaveValue(/^自定义 MOD - \d{4}-\d\d-\d\d$/);
+  await expectMobileLayout(page);
+  await page.waitForTimeout(400); // 等弹层升到位再截图
+  await preview.screenshot('MOD-对话里新建', { fullPage: false });
+  await inside(writing(page), '后置提示词').fill('每段写到一种声音。');
+  await button(writing(page), '保存并启用').click();
+  await expect(writing(page)).toBeHidden();
+  await expect(page).toHaveURL(chat);
+  await expect(tab(sheet(page), '生效中 1')).toHaveAttribute('aria-selected', 'true');
+  const mine = sheet(page).getByRole('article', { name: /^自定义 MOD/ });
+  await expect(mine).toBeVisible();
+  await expectMobileLayout(page);
+  await preview.screenshot('MOD-写完就生效', { fullPage: false });
+
+  // 「生效中」直接能改；私有的存上就生效，不用再点更新
+  await button(mine, '编辑').click();
+  const editing = writing(page, '编辑 MOD');
+  await expect(inside(editing, '后置提示词')).toHaveValue('每段写到一种声音。');
+  await fold(editing, '更多设置').click();
+  await fold(editing, '视觉设置').click();
+  await inside(editing, '自定义 CSS').fill('.bd-ai-msg{background:rgb(30 60 40)}');
+  await preview.screenshot('MOD-对话里更多设置', { fullPage: false });
+  await button(editing, '保存修改').click();
+  await expect(editing).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect.poll(() => color(lastReply(page))).toBe('rgb(30, 60, 40)');
+});
+
+test('@advanced @advanced-chat @layout 说一句帮写：写进提示词、起好名字，能接着说能撤回', async ({
+  page,
+  preview,
+}) => {
+  await openCard(page, {});
+  await modsButton(page).click();
+  await button(sheet(page), '新建').click();
+  const form = writing(page);
+  const ask = inside(form, '想要的效果');
+  await ask.fill('这个写不了');
+  await button(form, '帮我写').click();
+  await expect(form.getByRole('alert')).toHaveText('这个写不了，换个别的效果吧');
+  await expect(ask).toHaveValue('这个写不了');
+  await ask.fill('节奏慢一点');
+  await button(form, '帮我写').click();
+  await expect(inside(form, '系统提示词')).toHaveValue(/节奏慢一点/);
+  await expect(inside(form, '名称')).toHaveValue('慢一点');
+  await expectMobileLayout(page);
+  await preview.screenshot('MOD-帮写', { fullPage: false });
+  await ask.fill('再短一点');
+  await button(form, '帮我写').click();
+  await expect(inside(form, '后置提示词')).toHaveValue('结尾停在角色的动作上。\n再短一点。');
+  await button(form, '撤回').click();
+  await expect(inside(form, '后置提示词')).toHaveValue('结尾停在角色的动作上。');
+  await button(form, '撤回').click();
+  await expect(inside(form, '系统提示词')).toHaveValue('');
+
+  await button(form, '怎么写').click();
+  await expect(page.getByRole('dialog', { name: '怎么写 MOD' })).toBeVisible();
+  await page.waitForTimeout(400);
+  await preview.screenshot('MOD-怎么写', { fullPage: false });
+  await page.keyboard.press('Escape');
+  // 没点保存就关掉：写好的留成草稿
+  await inside(form, '系统提示词').fill('多写环境。');
+  await page.keyboard.press('Escape');
+  await expect(form).toBeHidden();
+  await expect(tab(sheet(page), /已拥有/)).toHaveAttribute('aria-selected', 'true');
+  await expect(sheet(page).getByRole('article')).toContainText('草稿');
+});
+
+test('@advanced @advanced-chat @layout 从「本作品专用」新建并公开：默认只给这张卡；再改要点更新才算数', async ({
+  page,
+  preview,
+}) => {
+  await openCard(page, {});
+  await modsButton(page).click();
   await tab(sheet(page), /本作品专用/).click();
   await expect(sheet(page)).toContainText('还没有人发布，来做第一个');
   await button(sheet(page), '新建').click();
-  await expect(page).toHaveURL(/\/creation\/mods\/[0-9a-f-]{36}\?new=1/);
-  await expectMobileLayout(page);
-
-  await button(page, '发布').click();
-  await expect(page.getByText('先写个名称')).toBeVisible();
-  await field(page, '名称').fill('雾里的声音');
-  await field(page, '描述').fill('让环境里的声音多一点。');
-  await field(page, '自定义标签').fill('氛围');
-  await field(page, '自定义标签').press('Enter');
-  await saved(page);
-  await preview.screenshot('MOD-基本信息');
-  await button(page, '发布').click();
-  await expect(page.getByText('至少写一项内容')).toBeVisible();
-  await expect(tab(page, '提示词')).toHaveAttribute('aria-selected', 'true');
-  await field(page, '后置提示词').fill('每段写到一种声音。');
-  await expect(page.getByText('9 / 30,000 字')).toBeVisible();
-  await preview.screenshot('MOD-提示词');
-  await tab(page, '视觉设置').click();
-  await field(page, '自定义 CSS').fill('.bd-ai-msg{background:rgb(30 60 40)}');
-  await tab(page, '预览').click();
-  const shown = page.getByRole('group', { name: '对话页预览' }).locator('.bd-ai-msg');
-  await expect.poll(() => color(shown)).toBe('rgb(30, 60, 40)');
-  await preview.screenshot('MOD-预览');
-
-  await button(page, '发布').click();
-  const settings = page.getByRole('dialog', { name: '发布设置' });
-  // 从「本作品专用」点进来，默认就只给这张卡
-  await expect(settings.getByRole('radio', { name: '专用' })).toBeChecked();
-  await expect(settings).toContainText('只在《雾港灯塔》里能搜到');
-  await button(settings, '换一张卡').click();
+  const form = writing(page);
+  await button(form, '保存并启用').click();
+  await expect(form.getByRole('alert')).toHaveText('先写点内容');
+  await inside(form, '名称').fill('雾里的声音');
+  await expect(form.getByRole('alert')).toBeHidden();
+  await inside(form, '系统提示词').fill('多写环境里的声音。');
+  await expect(fold(form, '发布设置')).toContainText('私有 · 专用 · 本对话');
+  await fold(form, '发布设置').click();
+  await expect(form).toContainText('只在《雾港灯塔》里能搜到');
+  await button(form, '换一张卡').click();
   const picker = page.getByRole('dialog', { name: '专用于哪张卡' });
+  await expect(picker).toContainText('没有找到');
   await expect(button(picker, '雾港灯塔')).toBeHidden(); // 草稿不能选
   await page.keyboard.press('Escape');
-  await settings.getByRole('tab', { name: '本作品' }).click();
+  await form.getByRole('radio', { name: '公开' }).click();
+  await form.getByRole('tab', { name: '本作品' }).click();
   await expectMobileLayout(page);
-  await preview.screenshot('MOD-发布设置', { fullPage: false });
-  await button(settings, '发布为专用 MOD').click();
-
-  await expect(page).toHaveURL(chat);
-  await expect(tab(sheet(page), /已拥有/)).toHaveAttribute('aria-selected', 'true');
+  await preview.screenshot('MOD-对话里发布设置', { fullPage: false });
+  await button(form, '发布并启用').click();
+  await tab(sheet(page), /已拥有/).click();
   const made = mod(sheet(page), '雾里的声音');
   await expect(made).toContainText('公开');
   await expect(made).toContainText('专用 · 雾港灯塔');
   await expect(button(made, '本作品')).toBeVisible();
-  await preview.screenshot('MOD-已拥有', { fullPage: false });
   await tab(sheet(page), '市场').click();
   await tab(sheet(page), '本作品专用 1').click();
   await expect(mod(sheet(page), '雾里的声音')).toBeVisible();
+
+  await tab(sheet(page), /已拥有/).click();
+  await button(made, '编辑').click();
+  const editing = writing(page, '编辑 MOD');
+  await inside(editing, '系统提示词').fill('多写风声。');
+  await expect(button(editing, '更新')).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect.poll(() => color(lastReply(page))).toBe('rgb(30, 60, 40)');
+  await expect(made).toContainText('有改动没更新');
+  await expectMobileLayout(page);
+  await preview.screenshot('MOD-有改动没更新', { fullPage: false });
+  await button(made, '编辑').click();
+  await button(editing, '更新').click();
+  await tab(sheet(page), /已拥有/).click();
+  await expect(made).not.toContainText('有改动没更新');
+});
+
+test('@advanced @advanced-chat @layout 对话里写的设定能存成 MOD，存好后这里清空，不会发两遍', async ({
+  page,
+  preview,
+}) => {
+  await openCard(page, {});
+  await button(page, '设置').click();
+  const settings = page.getByRole('dialog', { name: '聊天设置' });
+  await settings.getByRole('tab', { name: '对话' }).click();
+  await expect(button(settings, '存成 MOD，别的对话也能用')).toBeHidden();
+  await settings.getByRole('textbox', { name: '系统提示词' }).fill('多写环境。');
+  await preview.screenshot('MOD-存成MOD', { fullPage: false });
+  await button(settings, '存成 MOD，别的对话也能用').click();
+  await expect(inside(writing(page), '系统提示词')).toHaveValue('多写环境。');
+  await button(writing(page), '保存并启用').click();
+  await expect(settings).toContainText('已存成 MOD，在这段对话里开着');
+  await expect(settings.getByRole('textbox', { name: '系统提示词' })).toHaveValue('');
+  await page.keyboard.press('Escape');
+  await expect(modsButton(page)).toHaveText('MOD1');
+});
+
+test('@advanced @creator @layout 编辑页：默认只给自己用，存了就生效；公开的改完提醒更新', async ({
+  page,
+  preview,
+}) => {
+  await page.goto('/creation');
+  await button(page, '新建 MOD').click();
+  await expect(tab(page, '提示词')).toHaveAttribute('aria-selected', 'true');
+  await button(page, '完成').click();
+  await expect(page.getByText('至少写一项内容')).toBeVisible();
+  await field(page, '系统提示词').fill('写得慢一点。');
+  await expect(button(page, '已存草稿')).toBeVisible();
+  await expectMobileLayout(page);
+  await preview.screenshot('MOD-编辑页');
+  await tab(page, '基本信息').click();
+  await field(page, '名称').fill('慢慢来');
+  await button(page, '完成').click();
+  const settings = page.getByRole('dialog', { name: '发布设置' });
+  await expect(settings.getByRole('radio', { name: '私有' })).toBeChecked();
+  await preview.screenshot('MOD-发布设置', { fullPage: false });
+  await button(settings, '保存').click();
+  await expect(page).toHaveURL(/made=mods$/);
+  await button(mod(page, '慢慢来'), '编辑').click();
+  await field(page, '系统提示词').fill('再慢一点。');
+  await expect(page.getByText('改动已经生效')).toBeVisible();
+  await preview.screenshot('MOD-编辑页-私有', { fullPage: false });
+
+  await button(page, '发布设置').click();
+  await settings.getByRole('radio', { name: '公开' }).click();
+  await button(settings, '发布').click();
+  await button(mod(page, '慢慢来'), '编辑').click();
+  await expect(button(page, '更新')).toBeDisabled();
+  await field(page, '系统提示词').fill('最慢。');
+  await expect(page.getByText('有改动没更新')).toBeVisible();
+  await expect(button(page, '已存草稿')).toBeVisible();
+  await preview.screenshot('MOD-编辑页-公开', { fullPage: false });
+  await button(page, '更新').click();
+  await expect(page.getByText('已更新')).toBeVisible();
+  await expect(page.getByText('有改动没更新')).toBeHidden();
 });
 
 test('@advanced @creator @layout 超过 3 万字能存草稿不能发布；复制一份、删除', async ({
@@ -209,19 +343,21 @@ test('@advanced @creator @layout 超过 3 万字能存草稿不能发布；复�
 }) => {
   await page.goto('/creation');
   await button(page, '新建 MOD').click();
+  await tab(page, '基本信息').click();
   await field(page, '名称').fill('很长的设定');
   await tab(page, '提示词').click();
   await field(page, '系统提示词').fill('字'.repeat(30_120));
-  await expect(page.getByText('超出 120 字，删短后才能发布')).toBeVisible();
-  await expect(button(page, '发布')).toBeDisabled();
+  await expect(page.getByText('超出 120 字，删短后才能用')).toBeVisible();
+  await expect(button(page, '完成')).toBeDisabled();
   await saved(page);
   await expectMobileLayout(page);
   await preview.screenshot('MOD-超出字数', { fullPage: false });
   await field(page, '系统提示词').fill('短一点。');
-  await expect(button(page, '发布')).toBeEnabled();
+  await expect(button(page, '完成')).toBeEnabled();
 
   await button(page, '更多').click();
   await button(page.getByRole('dialog'), '复制一份').click();
+  await tab(page, '基本信息').click();
   await expect(field(page, '名称')).toHaveValue('很长的设定 副本');
   await button(page, '返回').click();
   await expect(page).toHaveURL(/\/creation\?tab=created&made=mods$/);
@@ -275,6 +411,7 @@ test('@advanced @creator @desktop 电脑上写 MOD：左边写、右边一直看
 }) => {
   await page.goto('/creation');
   await button(page, '新建 MOD').click();
+  await tab(page, '基本信息').click();
   await field(page, '名称').fill('夜读');
   await preview.screenshot('电脑-MOD-基本信息', { fullPage: false });
   await tab(page, '提示词').click();
@@ -287,8 +424,10 @@ test('@advanced @creator @desktop 电脑上写 MOD：左边写、右边一直看
   await expect.poll(() => color(inner)).toBe('rgb(40, 30, 60)');
   await expect(page.getByText('6 / 30,000 字')).toBeVisible();
   await preview.screenshot('电脑-MOD-视觉设置', { fullPage: false });
-  await button(page, '发布').click();
-  await button(page.getByRole('dialog', { name: '发布设置' }), '发布为通用 MOD').click();
+  await button(page, '完成').click();
+  const settings = page.getByRole('dialog', { name: '发布设置' });
+  await settings.getByRole('radio', { name: '公开' }).click();
+  await button(settings, '发布').click();
   await expect(page).toHaveURL(/made=mods$/);
   await expect(mod(page, '夜读')).toContainText('公开');
   await preview.screenshot('电脑-MOD-我的创作');

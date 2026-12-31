@@ -84,6 +84,7 @@ export function ModCard({
         >
           <strong className="text-[15px] font-semibold [overflow-wrap:anywhere]">{title}</strong>
           {mine ? <Badge quiet>{modStateName(item)}</Badge> : null}
+          {item.unpublished_changes ? <Badge>有改动没更新</Badge> : null}
           {item.character ? <Badge>专用 · {item.character.name}</Badge> : null}
         </button>
         {canUse ? <UseButton item={item} desk={desk} /> : null}
@@ -122,9 +123,9 @@ export function ModCard({
             </div>
           ) : null}
           <ModParts facts={facts} />
-          <ModActions item={item} desk={desk} />
         </>
       ) : null}
+      <ModActions item={item} desk={desk} open={open} />
     </article>
   );
 }
@@ -150,25 +151,28 @@ function UseButton({ item, desk }: { item: CardModItem; desk: ModDesk }) {
   );
 }
 
-function ModActions({ item, desk }: { item: CardModItem; desk: ModDesk }) {
+/** 自己做的不用展开就能改；删除、移出收在展开以后 */
+function ModActions({ item, desk, open }: { item: CardModItem; desk: ModDesk; open: boolean }) {
   if (item.mine)
     return (
-      <div className="mt-1.5 flex gap-5">
+      <div className="-mb-1.5 mt-0.5 flex gap-5">
         <button type="button" className={LINK} onClick={() => desk.edit(item)}>
           <Pencil className="size-3.5" aria-hidden />
           编辑
         </button>
-        <button
-          type="button"
-          className={cn(LINK, 'text-destructive')}
-          onClick={() => desk.remove(item)}
-        >
-          <Trash2 className="size-3.5" aria-hidden />
-          删除
-        </button>
+        {open ? (
+          <button
+            type="button"
+            className={cn(LINK, 'text-destructive')}
+            onClick={() => desk.remove(item)}
+          >
+            <Trash2 className="size-3.5" aria-hidden />
+            删除
+          </button>
+        ) : null}
       </div>
     );
-  if (!item.owned) return null;
+  if (!item.owned || !open) return null;
   return (
     <button
       type="button"
