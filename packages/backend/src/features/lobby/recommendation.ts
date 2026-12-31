@@ -108,6 +108,12 @@ export async function getPublicLobbyHeadOrder(): Promise<string[]> {
   return fallbackOrder;
 }
 
+/** 注册 7 天内的用户首页看到的固定头部，与 getLobbyRecommendation 的新用户分支同一口径。 */
+export async function getNewUserFixedHeadIds(): Promise<string[]> {
+  const { candidates, fallbackOrder } = await prepareRanking(0);
+  return buildNewUserOrder(candidates, fallbackOrder).headIds;
+}
+
 async function filterVisibleBatch(
   batch: LobbyRecommendationData
 ): Promise<LobbyRecommendationData> {

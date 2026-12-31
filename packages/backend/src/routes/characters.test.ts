@@ -57,6 +57,7 @@ vi.mock('../platform/config.js', () => ({
   config: { supabase: { url: 'https://storage.example.invalid' } },
 }));
 import { officialCreatorId } from '../features/creator/official.js';
+import { clearLobbyBoardScoreCache } from '../features/lobby/board-stats.js';
 import characterRoutes, { clearDiscoverableCharactersCache } from './characters.js';
 
 const cardId = '70000000-0000-4000-8000-000000000011';
@@ -295,6 +296,56 @@ describe('character detail creator credit', () => {
     ]);
     expect(mocks.publicCovers).toHaveBeenCalledOnce();
     expect(mocks.cover).not.toHaveBeenCalled();
+  });
+});
+
+describe('大厅榜单', () => {
+  const ids = [cardId, sessionId, viewerId];
+  const list = async (query: string) => {
+    const response = await app.inject('/api/characters?' + query);
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['cache-control']).toContain('max-age=60');
+    return response.json().data.characters as Array<{ id: string; is_featured: boolean }>;
+  };
+  const boardRows = (rows: unknown[] | Error) =>
+    mocks.author.mockImplementation(async (sql: readonly string[]) => {
+      if (!sql.join('').includes('lobby_board_scores')) return [];
+      if (rows instanceof Error) throw rows;
+      return rows;
+    });
+
+  beforeEach(() => {
+    clearLobbyBoardScoreCache();
+    mocks.characters.mockResolvedValue(
+      ids.map((id) => ({
+        ...character,
+        id,
+        creation: { card_format: id === viewerId ? 'advanced' : 'simple' },
+      }))
+    );
+  });
+
+  it('上榜的按分数排前面，其余的卡都接在后面，各榜互不影响', async () => {
+    boardRows([
+      { board: 'daily', character_id: sessionId, score: '1.5' },
+      { board: 'daily', character_id: viewerId, score: '2.5' },
+      { board: 'weekly', character_id: sessionId, score: '0.5' },
+    ]);
+    const daily = await list('sort=daily');
+    expect(daily.map((row) => row.id)).toEqual([viewerId, sessionId, cardId]);
+    expect(daily.some((row) => row.is_featured)).toBe(false);
+    expect((await list('sort=weekly')).map((row) => row.id)).toEqual([sessionId, cardId, viewerId]);
+    expect((await list('sort=daily&format=advanced')).map((row) => row.id)).toEqual([viewerId]);
+    expect(mocks.characters.mock.calls.at(-1)?.[0].where.is_test).toBe(false);
+  });
+
+  it.each([
+    ['没有卡上榜', []],
+    ['榜单表读不到', new Error('relation does not exist')],
+  ])('%s时照推荐顺序给出全部的卡', async (_label, rows) => {
+    boardRows(rows);
+    expect((await list('sort=monthly')).map((row) => row.id)).toEqual(ids);
+    expect((await list('sort=monthly&format=advanced')).map((row) => row.id)).toEqual([viewerId]);
   });
 });
 

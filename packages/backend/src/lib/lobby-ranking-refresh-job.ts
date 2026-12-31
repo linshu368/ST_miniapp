@@ -42,6 +42,7 @@ import {
   type DeepExperienceStat,
 } from '../features/lobby/deep-experience-stats.js';
 import { clearCharacterRankingScoreCache } from '../features/lobby/ranking-stats.js';
+import { refreshLobbyBoards } from '../features/lobby/board-refresh.js';
 import { observeBackgroundRun } from './background-observability.js';
 
 // Recheck the shared due time hourly. A restart shortly before expiry must not
@@ -183,6 +184,8 @@ export async function runLobbyRankingRefresh(log: FastifyBaseLogger): Promise<vo
       return;
     }
     lockHeld = true;
+    // 榜单有自己的刷新间隔，放在质量分的 24 小时判断之前；它失败不影响质量分。
+    await refreshLobbyBoards(dedicated, log);
 
     // Rotation and legacy v1 keys do not affect qualified-v2 scoring. jsonb equality is order-independent.
     const v2Config = resolveQualityV2Config(params);

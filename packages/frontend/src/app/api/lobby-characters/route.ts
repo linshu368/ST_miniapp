@@ -17,7 +17,9 @@ const BACKEND_URL = resolvePublicApiUrl();
 export const revalidate = 0;
 export const dynamic = 'force-dynamic';
 const UPSTREAM_TIMEOUT_MS = 5_000;
-const PUBLIC_LATEST_CACHE_CONTROL = 'public, max-age=60, s-maxage=60, stale-while-revalidate=60';
+// 「推荐」每次重排，不能缓存；榜单和「最新」顺序固定。
+const PUBLIC_FIXED_ORDER_CACHE_CONTROL =
+  'public, max-age=60, s-maxage=60, stale-while-revalidate=60';
 
 function recordProxyDuration(startedAt: number, outcome: string, status: number): void {
   try {
@@ -96,8 +98,8 @@ export async function GET(request: Request) {
     const upstreamMs = performance.now() - upstreamStartedAt;
     recordProxyDuration(startedAt, upstream.ok ? 'ok' : 'http_error', upstream.status);
     const cacheControl =
-      upstream.ok && sort === 'latest' && !limit && !selection
-        ? PUBLIC_LATEST_CACHE_CONTROL
+      upstream.ok && sort !== 'recommended'
+        ? PUBLIC_FIXED_ORDER_CACHE_CONTROL
         : 'no-store, no-cache, must-revalidate';
 
     const response = new Response(body, {

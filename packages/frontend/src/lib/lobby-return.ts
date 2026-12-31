@@ -2,6 +2,7 @@
 
 import {
   CharacterSummarySchema,
+  isLobbySort,
   LOBBY_ROTATION_HEAD_SIZE,
   type CharacterSummary,
   type LobbySort,
@@ -57,10 +58,6 @@ function getDocumentToken(): string | null {
     documentToken = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
   }
   return documentToken;
-}
-
-function isLobbySort(value: unknown): value is LobbySort {
-  return value === 'recommended' || value === 'latest';
 }
 
 function isStringArray(value: unknown): value is string[] {

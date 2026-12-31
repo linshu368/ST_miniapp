@@ -1,4 +1,4 @@
-import { CLIENT_SURFACES, CREATOR_POLISH_BUCKETS } from '@miniapp/shared';
+import { CLIENT_SURFACES, CREATOR_POLISH_BUCKETS, LOBBY_SORTS } from '@miniapp/shared';
 
 // Finite telemetry names and dimensions; no user-controlled labels.
 export const MEASUREMENTS = new Set([
@@ -140,7 +140,7 @@ export type InteractionKind = 'instant' | 'navigate' | 'async';
 export const ENUMS: Readonly<Record<string, readonly string[]>> = {
   pure_mode: ['on', 'off'],
   media: ['all', 'image', 'video'],
-  sort: ['recommended', 'latest'],
+  sort: LOBBY_SORTS,
   page_kind: ['first_page', 'next_page'],
   entry_kind: ['initial', 'continuation'],
   measurement: [
