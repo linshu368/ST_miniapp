@@ -41,6 +41,7 @@ import {
 } from '../free-zone/selection.js';
 import { createFreeZoneUsageLoader } from '../free-zone/usage-limit.js';
 import { buildFreeZoneResolvedModel } from '../free-zone/resolved-model.js';
+import { resolveDefaultFreeModelId } from '../free-zone/default-experiment.js';
 import { MiniappUserSettingsRepository } from '../../infrastructure/repositories/MiniappUserSettingsRepository.js';
 import { createLogger } from '../../lib/logger.js';
 import { VipStatusService } from '../vip/vip-status.js';
@@ -384,9 +385,14 @@ async function resolveFreeZoneTurn(input: {
           loadFacts,
         })
       : false;
+  // [EXP: stage2-2026-12-31-free-gemini] 首次默认畅聊按实验分组选 Gemini 3 vs Gemini 3.1
+  const defaultFreeModelId = await resolveDefaultFreeModelId(
+    input.userId,
+    input.persistedModelId,
+    openForDefault
+  );
   const settled = await settleFreeZoneSelection({
-    persistedModelId:
-      input.persistedModelId ?? (openForDefault ? DEFAULT_FREE_ZONE_MODEL_ID : null),
+    persistedModelId: input.persistedModelId ?? defaultFreeModelId,
     userId: input.userId,
     characterId: input.characterId,
     catalog: input.snapshot.catalog,
