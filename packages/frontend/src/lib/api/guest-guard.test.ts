@@ -61,6 +61,7 @@ describe('guest chat after choosing 先以游客身份聊聊', () => {
     ['/api/v1/conversations?character_id=x', 'GET'],
     ['/api/v1/conversations/groups?summary=1', 'GET'],
     [`/api/v1/conversations/${ID}`, 'GET'],
+    [`/api/v1/conversations/${ID}/advanced-view`, 'GET'],
     ['/api/v1/generation-config', 'GET'],
     ['/api/v1/conversations', 'POST'],
     [`/api/v1/conversations/${ID}/messages`, 'POST'],
