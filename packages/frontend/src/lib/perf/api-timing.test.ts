@@ -31,6 +31,8 @@ describe('API engineering timing projection', () => {
     );
     expect(apiRouteGroup('/api/v1/conversations/id/messages?secret=yes')).toBe('conversation_turn');
     expect(apiRouteGroup('/api/lobby-characters?sort=latest')).toBe('lobby_characters');
+    expect(apiRouteGroup('/api/lobby-characters/cards?ids=x')).toBe('lobby_characters');
+    expect(apiRouteGroup('/api/characters/directory?sort=daily')).toBe('lobby_characters');
     expect(apiRouteGroup('/api/v1/conversations/groups?offset=0&summary=1')).toBe(
       'conversation_groups'
     );

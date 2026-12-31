@@ -3,7 +3,8 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import type { ChatMessage } from '@miniapp/shared';
-import { useCharacterQuery, useCachedLobbyCharacters } from '@/lib/api/characters';
+import { useCharacterQuery } from '@/lib/api/characters';
+import { useCachedLobbyCards } from '@/lib/api/lobby-cards';
 import type { ConversationTurnInput } from '@/lib/api/conversation-stream';
 import { useModelCatalogQuery } from '@/lib/api/models';
 import { useUserSettingsQuery } from '@/lib/api/settings';
@@ -143,14 +144,14 @@ function useChatCharacter(characterId: string, entry: ReturnType<typeof useChatE
     queuePriority: 'normal',
     staleTime: 60_000,
   });
-  const cachedPublic = useCachedLobbyCharacters(false)?.characters;
+  const cachedPublic = useCachedLobbyCards();
   // Public names/covers may decorate the shell; frozen session versions must use their own key.
   const knownSession = session.conversationQuery.data?.session;
   // 高级卡用自己的对话页：没有语音、画图和回复后处理
   const advanced = knownSession?.card_format === 'advanced';
   const canUsePublic =
     !activeSessionId || Boolean(knownSession && !knownSession.character_version_id);
-  const summary = canUsePublic ? cachedPublic?.find((item) => item.id === characterId) : undefined;
+  const summary = canUsePublic ? cachedPublic?.get(characterId) : undefined;
   return { character: characterQuery.data?.character ?? summary, advanced };
 }
 

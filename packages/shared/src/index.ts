@@ -27,6 +27,8 @@ export * from './api/word-count-tiers';
 export * from './api/story-memory';
 export * from './api/lobby-ranking-params';
 export * from './api/lobby-recommendation';
+export * from './api/lobby-directory';
+export * from './lobby-categories';
 export * from './api/wallet';
 export * from './api/feature-free-trials';
 export * from './api/conversations';

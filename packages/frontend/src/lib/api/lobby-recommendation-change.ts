@@ -9,7 +9,7 @@ import {
   rememberLobbyRecommendation,
 } from '@/lib/lobby-recommendation-state';
 import { ApiClientError } from './client';
-import { readLegacyHeadCards } from './characters';
+import { rememberLobbyCards } from './lobby-cards';
 import { requestRecommendation } from './lobby-recommendation-request';
 
 /** Manual intents retain their 5s budget and UUID even when refresh falls back to open. */
@@ -38,15 +38,13 @@ export function useLobbyRecommendationChange(
           request_id: createLobbyRequestId(),
         });
       }
-      if (result.enabled && result.head_cards === undefined) {
-        return { ...result, ...(await readLegacyHeadCards(client, result.character_ids)) };
-      }
       return result;
     },
     onSuccess: (result) => {
       if (lobbyViewerScope() !== scope) return;
       onAccepted();
       rememberLobbyRecommendation(scope, result);
+      rememberLobbyCards(client, result.head_cards ?? []);
       client.setQueryData(key, result);
       failedIntent.current = null;
     },

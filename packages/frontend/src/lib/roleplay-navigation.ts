@@ -1,5 +1,5 @@
 import { isLobbySort, type LobbySort } from '@miniapp/shared';
-import { normalizeLobbyCategoryId } from './lobby-categories';
+import { normalizeLobbyCategoryId } from '@miniapp/shared';
 import { lobbyViewerScope } from './lobby-recommendation-state';
 
 export type RoleplayView = '/characters' | '/chats';

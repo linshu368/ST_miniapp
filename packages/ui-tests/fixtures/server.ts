@@ -127,6 +127,7 @@ import {
   FREE_ZONE_KEEPS_THINKING_ID,
   selectFreeZonePreviewModel,
 } from './free-zone.js';
+import { lobbyCardsById, lobbyDirectory } from './lobby-directory.js';
 import { lobbyWorldCards } from './lobby-worlds.js';
 
 const HOST = '127.0.0.1';
@@ -1997,6 +1998,17 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         ok(res, { has_new: false });
         return;
       }
+      const lobbyLists = /^\/api\/characters\/(directory|cards)$/.exec(path);
+      if (lobbyLists && method === 'GET') {
+        const query = Object.fromEntries(url.searchParams);
+        const result =
+          lobbyLists[1] === 'cards'
+            ? lobbyCardsById(visibleLobbyCards(), query.ids)
+            : lobbyDirectory(visibleLobbyCards(), query);
+        if (result) ok(res, result);
+        else fail(res, 400, 'BAD_REQUEST', '角色列表请求无效');
+        return;
+      }
       if (path === '/api/characters' && method === 'GET') {
         const sort = url.searchParams.get('sort');
         const head = sort === 'recommended' && url.searchParams.get('limit') === '12';
@@ -2013,15 +2025,6 @@ export function createPreviewServer(apiPort: number, appPort: number) {
           const byId = new Map(cards.map((card) => [card.id, card]));
           ok(res, { characters: ids.data.flatMap((id) => byId.get(id) ?? []) });
           return;
-        }
-        if (sort === 'latest') cards.reverse();
-        // 榜单：两个分区各有几张上榜的排前面，后面还是整份目录
-        const ranked = { daily: 3, weekly: 5, monthly: 7 }[sort ?? ''];
-        if (ranked) {
-          const lead = [false, true].flatMap((world) =>
-            cards.filter((card) => Boolean(card.card_format) === world).slice(-ranked)
-          );
-          cards.splice(0, cards.length, ...lead, ...cards.filter((card) => !lead.includes(card)));
         }
         ok(res, { characters: head ? cards.slice(0, 12) : cards });
         return;

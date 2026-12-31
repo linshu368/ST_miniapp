@@ -18,6 +18,7 @@ export function LobbyWorldList({
   highPriorityImageCount,
   onSelect,
   onImageSettled,
+  pendingCount,
   className,
 }: {
   characters: readonly CharacterSummary[];
@@ -26,6 +27,8 @@ export function LobbyWorldList({
   highPriorityImageCount: number;
   onSelect: (id: string) => void;
   onImageSettled: (id: string, outcome: 'loaded' | 'error') => void;
+  /** 已经翻到、内容还在路上的张数 */
+  pendingCount: number;
   className?: string;
 }) {
   return (
@@ -41,6 +44,7 @@ export function LobbyWorldList({
           onImageSettled={onImageSettled}
         />
       ))}
+      <PendingWorlds count={pendingCount} />
     </div>
   );
 }
@@ -113,9 +117,18 @@ const LobbyWorldCard = memo(function LobbyWorldCard({
 export function LobbyWorldListSkeleton({ className }: { className?: string }) {
   return (
     <div className={cn(LIST_CLASS, className)} aria-label="加载中">
-      {Array.from({ length: 4 }).map((_, i) => (
-        <div key={i} className="h-[156px] w-full animate-breath rounded-[16px] bg-card" />
-      ))}
+      <PendingWorlds count={4} />
     </div>
   );
+}
+
+function PendingWorlds({ count }: { count: number }) {
+  return Array.from({ length: count }, (_, i) => (
+    <div
+      key={i}
+      data-lobby-pending
+      aria-hidden
+      className="h-[156px] w-full animate-breath rounded-[16px] bg-card"
+    />
+  ));
 }

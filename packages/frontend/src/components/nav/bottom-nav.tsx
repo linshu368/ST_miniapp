@@ -6,12 +6,13 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 
 import { useNotificationUnreadCountQuery } from '@/lib/api/notifications';
 import { useSupportUnreadQuery } from '@/lib/api/support';
-import { prefetchCharactersQuery } from '@/lib/api/characters';
 import { prefetchFavoritesQuery } from '@/lib/api/favorites';
 import { prefetchImagePlazaFeed } from '@/lib/api/image-plaza';
+import { prefetchLobbyDirectory } from '@/lib/api/lobby-directory';
 import { prefetchWalletBalanceQuery } from '@/lib/api/payment';
 import { clearLobbyReturnSnapshot } from '@/lib/lobby-return';
 import { canPrefetchInBackground } from '@/lib/background-prefetch';
+import { readLobbyZone } from '@/lib/lobby-zone';
 import { afterEntryBackground } from '@/lib/entry-phase';
 import {
   afterNavigationQuietWindow,
@@ -76,7 +77,10 @@ function prefetchPrimaryRouteData(
   // with the route chunk. Characters remains because its list gates content-ready.
   if (platform === 'android' && href !== '/characters') return;
   if (href === '/characters') {
-    void prefetchCharactersQuery(queryClient, readRoleplayDiscovery('latest').sort);
+    void prefetchLobbyDirectory(queryClient, {
+      sort: readRoleplayDiscovery('latest').sort,
+      zone: readLobbyZone(),
+    });
   } else if (href === '/creation') {
     void prefetchFavoritesQuery(queryClient);
   } else if (href === '/create') {
