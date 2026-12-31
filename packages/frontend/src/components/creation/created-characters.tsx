@@ -4,12 +4,22 @@ import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { BookOpen, LoaderCircle, MessageCircle, MoreHorizontal, Pencil, Plus } from 'lucide-react';
+import {
+  BookOpen,
+  ChartNoAxesColumnIncreasing,
+  ChevronRight,
+  LoaderCircle,
+  MessageCircle,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+} from 'lucide-react';
 import type { CreatorCharacterSummary } from '@miniapp/shared';
 import {
   prefetchCreatorCharacterDetail,
   useCreatorCharactersQuery,
 } from '@/lib/api/creator-characters';
+import { prefetchCreatorAnalyticsOverview } from '@/lib/api/creator-analytics';
 import { chatEntryPath } from '@/lib/chat-entry';
 import { advancedEditorPath } from '@/components/advanced-card/paths';
 import { WorldCardBadge } from '@/components/characters/world-card-badge';
@@ -19,6 +29,7 @@ import {
   listCharacterDrafts,
   type StoredCharacterDraft,
 } from './character-editor-draft';
+import { ofCardKind, type CardKind } from './card-kind';
 import { cn } from '@/lib/utils';
 import { trackInstantInteraction } from '@/lib/perf/action-tracker';
 import { useFeature } from '@/lib/policy/use-feature';
@@ -68,7 +79,8 @@ function hasDraftContent({ draft, coverAssetId }: StoredCharacterDraft): boolean
   );
 }
 
-export function CreatedCharacters() {
+/** kind 为空时不分种类 */
+export function CreatedCharacters({ kind }: { kind: CardKind | null }) {
   const query = useCreatorCharactersQuery();
   const [filter, setFilter] = useState<CreatedFilter>('全部');
   const [drafts, setDrafts] = useState<StoredCharacterDraft[]>([]);
@@ -96,7 +108,8 @@ export function CreatedCharacters() {
       cancelled = true;
     };
   }, [owner]);
-  const cards = query.data?.characters ?? [];
+  const world = kind === 'world';
+  const cards = (query.data?.characters ?? []).filter(kind ? ofCardKind(kind) : () => true);
   const localByCharacter = new Map(
     cards.map((card) => [card.id, findCreatedCharacterDraft(card.id, drafts)])
   );
@@ -108,7 +121,7 @@ export function CreatedCharacters() {
         : card.state !== 'draft' && card.visibility === (filter === '私密' ? 'private' : 'public'))
   );
   const unsaved =
-    filter === '全部' || filter === '草稿'
+    !world && (filter === '全部' || filter === '草稿')
       ? drafts.filter(
           (draft) =>
             !draft.characterId &&
@@ -117,8 +130,8 @@ export function CreatedCharacters() {
         )
       : [];
   return (
-    <div aria-label="自己创作的角色">
-      <CreatedFilterBar filter={filter} onChange={setFilter} />
+    <div aria-label={world ? '自己创作的大世界卡' : '自己创作的角色'}>
+      <CreatedFilterBar filter={filter} onChange={setFilter} world={world} />
       {filter === '续章' ? (
         <MyContinuations />
       ) : query.isPending ? (
@@ -127,7 +140,7 @@ export function CreatedCharacters() {
           className="flex min-h-32 items-center justify-center gap-2 text-sm text-muted-foreground"
         >
           <LoaderCircle className="size-4 animate-spin" />
-          正在读取你的角色
+          正在读取你的创作
         </div>
       ) : query.isError ? (
         <div role="alert" className="py-10 text-center text-sm text-muted-foreground">
@@ -183,25 +196,7 @@ export function CreatedCharacters() {
               ))}
             </div>
           ) : (
-            <div className="flex min-h-[250px] flex-col items-center justify-center text-center">
-              <BookOpen className="mb-4 size-9 text-muted-foreground" strokeWidth={1.3} />
-              <h3 className="text-sm font-medium text-foreground">
-                {filter === '全部' ? '还没有创作的角色' : `这里还没有${filter}角色`}
-              </h3>
-              <Link
-                href="/creation/characters/new"
-                className="mt-5 inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border bg-secondary/50 px-5 text-xs text-primary"
-              >
-                <Plus className="size-4" />
-                创作角色卡
-              </Link>
-              <Link
-                href="/wishes?from=creation"
-                className="mt-2 inline-flex min-h-11 items-center text-xs text-muted-foreground active:text-primary"
-              >
-                还没想好题材？去心愿墙看看
-              </Link>
-            </div>
+            <NothingCreated filter={filter} world={world} />
           )}
         </>
       )}
@@ -219,6 +214,36 @@ export function CreatedCharacters() {
         }}
       />
       <DeleteCreatedCharacterSheet card={deleting} onClose={() => setDeleting(null)} />
+    </div>
+  );
+}
+
+function NothingCreated({ filter, world }: { filter: CreatedFilter; world: boolean }) {
+  const noun = world ? '大世界卡' : '角色';
+  return (
+    <div className="flex min-h-[220px] flex-col items-center justify-center text-center">
+      <BookOpen className="mb-4 size-9 text-muted-foreground" strokeWidth={1.3} />
+      <h3 className="text-sm font-medium text-foreground">
+        {filter === '全部' ? `还没有创作的${noun}` : `这里还没有${filter}${noun}`}
+      </h3>
+      {/* 大世界卡的导入和新建就在上面那张卡里，不重复放 */}
+      {world ? null : (
+        <>
+          <Link
+            href="/creation/characters/new"
+            className="mt-5 inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border bg-secondary/50 px-5 text-xs text-primary"
+          >
+            <Plus className="size-4" />
+            创作角色卡
+          </Link>
+          <Link
+            href="/wishes?from=creation"
+            className="mt-2 inline-flex min-h-11 items-center text-xs text-muted-foreground active:text-primary"
+          >
+            还没想好题材？去心愿墙看看
+          </Link>
+        </>
+      )}
     </div>
   );
 }
@@ -321,18 +346,46 @@ function CreatedCharacterCard({
   );
 }
 
-/** 作品状态筛选；「续章」只在续章功能开着时出现。 */
+function AnalyticsLink() {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const warm = useCallback(() => {
+    void Promise.resolve(router.prefetch('/creation/data')).catch(() => {});
+    void prefetchCreatorAnalyticsOverview(queryClient);
+  }, [queryClient, router]);
+  return (
+    <Link
+      href="/creation/data"
+      prefetch={false}
+      aria-label="创作数据"
+      onPointerEnter={warm}
+      onTouchStart={warm}
+      onFocus={warm}
+      className="ml-auto inline-flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap text-[13px] font-medium text-primary"
+    >
+      <ChartNoAxesColumnIncreasing className="size-4" strokeWidth={1.6} aria-hidden />
+      <span>
+        <span className="max-[359px]:hidden">创作</span>数据
+      </span>
+      <ChevronRight className="size-3.5" aria-hidden />
+    </Link>
+  );
+}
+
+/** 作品状态筛选；「续章」只在续章功能开着时出现，大世界卡没有续章。 */
 function CreatedFilterBar({
   filter,
   onChange,
+  world,
 }: {
   filter: CreatedFilter;
   onChange: (filter: CreatedFilter) => void;
+  world: boolean;
 }) {
   const continuations = useFeature('chat.continuation_share').enabled;
   return (
-    <div aria-label="作品状态" className="mb-4 flex gap-2">
-      {FILTERS.filter((item) => item !== '续章' || continuations).map((item) => (
+    <div aria-label="作品状态" className="-mt-1.5 mb-2 flex items-center">
+      {FILTERS.filter((item) => item !== '续章' || (continuations && !world)).map((item) => (
         <button
           key={item}
           type="button"
@@ -342,13 +395,14 @@ function CreatedFilterBar({
             onChange(item);
           }}
           className={cn(
-            'min-h-11 rounded-xl px-3 text-xs',
-            filter === item ? 'bg-primary/10 text-primary' : 'text-muted-foreground'
+            'min-h-11 shrink-0 px-2 text-[13px] first:-ml-2 min-[360px]:px-[9px] pc:px-3',
+            filter === item ? 'font-semibold text-primary' : 'text-muted-foreground'
           )}
         >
           {item}
         </button>
       ))}
+      <AnalyticsLink />
     </div>
   );
 }

@@ -116,7 +116,7 @@ test('@advanced @layout 大世界卡在搜索、角色资料和收藏里带标�
   type Card = { id: string; card_format?: string; is_featured?: boolean };
   let worldId = '';
   await page.route(
-    /\/api\/((?:lobby-)?characters|favorites)(\?|\/recommendation$|\/[0-9a-f-]{36}|$)/,
+    /\/api\/((?:lobby-)?characters|favorites)(\?|\/(?:recommendation|directory|cards)(?:\?|$)|\/[0-9a-f-]{36}|$)/,
     async (route) => {
       const response = await route.fetch();
       const body = (await response.json()) as {
@@ -124,6 +124,11 @@ test('@advanced @layout 大世界卡在搜索、角色资料和收藏里带标�
       };
       const lists = [body.data?.characters, body.data?.head_cards].filter((list) => list?.length);
       worldId ||= lists[0]?.[1]?.id ?? '';
+      // 分区由服务端筛：不搜索时，「角色」分区的列表里不会有大世界卡
+      const url = new URL(route.request().url());
+      if (url.pathname.includes('characters') && !url.searchParams.has('q'))
+        for (const list of lists)
+          list!.splice(0, list!.length, ...list!.filter((card) => card.id !== worldId));
       for (const card of [...lists.flat(), body.data?.character])
         if (card?.id === worldId)
           Object.assign(card, { card_format: 'advanced', is_featured: true });
