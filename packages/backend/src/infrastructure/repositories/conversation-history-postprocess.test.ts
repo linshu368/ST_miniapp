@@ -289,6 +289,36 @@ describe('postprocess history mapping', () => {
     ]);
   });
 
+  it('一次删掉一串以后，删掉的不占名额，前面还在的照样取得到；编号不断开', async () => {
+    const all = Array.from({ length: 12 }, (_, index) => ({
+      ...row,
+      id: `turn-${index + 1}`,
+      turn_index: index + 1,
+      ...(index >= 2 && index < 11 ? { user_deleted: true, assistant_deleted: true } : {}),
+    }));
+    const { calls, history } = repository((_name, args) => ({
+      data: all
+        .filter(({ turn_index }) => turn_index < Number(args.p_before_turn_index ?? 99))
+        .reverse()
+        .slice(0, Number(args.p_turn_limit) + 1),
+      error: null,
+    }));
+    const read = (limit: number) =>
+      history.listMessages(row.session_id, '', { userId: 'owner', limit });
+    const page = await read(4);
+    expect(page.hasMore).toBe(true);
+    expect(page.messages.filter(({ deleted }) => !deleted).map((item) => item.turn_index)).toEqual([
+      2, 2, 12, 12,
+    ]);
+    expect([...new Set(page.messages.map((item) => item.turn_index))]).toHaveLength(11);
+    expect(calls.map(({ args }) => args.p_before_turn_index)).toEqual([null, 10]);
+
+    // 没删的不够一页时一直取到头
+    const whole = await read(10);
+    expect(whole.hasMore).toBe(false);
+    expect(whole.messages[0]).toMatchObject({ turn_index: 1 });
+  });
+
   it('deletion tombstones retain round identity but never return removed text', () => {
     const [user, assistant] = toChatMessages({
       ...row,
