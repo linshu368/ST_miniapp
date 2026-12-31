@@ -97,8 +97,15 @@ async function release(
 const market = (over: Partial<CardModMarketQuery> = {}) =>
   readCardModMarket(player, { kind: 'general', q: '', sort: 'score', page: 1, ...over });
 const titles = (data: { items: { title: string }[] }) => data.items.map(({ title }) => title);
-const enable = (modId: string, scope: 'session' | 'character' | 'global' | null, userId = player) =>
-  setCardModScope({ userId, modId, scope, sessionId: chat });
+const enable = async (
+  modId: string,
+  scope: 'session' | 'character' | 'global' | null,
+  userId = player
+) => {
+  await setCardModScope({ userId, modId, scope, sessionId: chat });
+  // PGlite 的时钟只到毫秒，连着启用会撞在一起，先后就随机了
+  await new Promise((resolve) => setTimeout(resolve, 3));
+};
 
 beforeAll(async () => {
   pg.db = new PGlite();
@@ -335,7 +342,7 @@ describe('MOD 在真 PostgreSQL 上', () => {
     await pg.db.exec(`
       SET session_replication_role = replica;
       UPDATE app_core.card_mods SET for_one_card = true, published_version_id =
-        (SELECT id FROM app_core.card_mod_versions LIMIT 1) WHERE id = '${id(51)}';
+        (SELECT id FROM app_core.card_mod_versions WHERE title = '海雾文风' ORDER BY id LIMIT 1) WHERE id = '${id(51)}';
       SET session_replication_role = origin;`);
     expect(await save(id(51), '第二版')).toMatchObject({ unpublished_changes: true });
     await deleteCardMod(id(51), player);
