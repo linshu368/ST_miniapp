@@ -44,7 +44,6 @@ export function buildGenerationRequest(
     characterId: session.character_id,
     model,
     messages: prompt.messages,
-    sampling: prompt.sampling,
     userInput: turn.userInput,
     sessionId: session.id,
     historyId: turn.historyId,

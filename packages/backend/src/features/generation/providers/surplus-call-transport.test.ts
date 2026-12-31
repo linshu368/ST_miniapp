@@ -31,7 +31,6 @@ function request(patch: Partial<GenerationRequest> = {}): GenerationRequest {
       entitlement: { active: false, validUntil: null },
     },
     messages: [{ role: 'user', content: 'private prompt' }],
-    sampling: {},
     userInput: 'private prompt',
     stream: true,
     promptCaching: false,

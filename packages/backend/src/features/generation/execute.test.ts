@@ -205,7 +205,6 @@ function request(overrides: Partial<GenerationRequest> = {}): GenerationRequest 
       { role: 'assistant', content: '开场白' },
       { role: 'user', content: '平台规则 + 你好' },
     ],
-    sampling: {},
     userInput: '你好',
     sessionId: 'session-1',
     stream: true,

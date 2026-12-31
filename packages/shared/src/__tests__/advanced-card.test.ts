@@ -6,8 +6,6 @@ import {
   assembleAdvancedPrompt,
   directRegexRunner,
   emptyAdvancedCardContent,
-  emptyAdvancedModelParams,
-  resolveAdvancedModelParams,
   runAdvancedRules,
   splitAdvancedReply,
   visibleStreamingReply,
@@ -156,18 +154,6 @@ describe('高级卡提示词拼装', () => {
     expect(messages[0]!.content).toBe('前\n你好\n后');
     expect(messages[1]!.content).toBe('她推开门');
     expect(messages[2]!.content).not.toMatch(/前|后/);
-  });
-
-  it('模型参数：本对话先于全局，全局先于作者，都没调就不传', () => {
-    const params = emptyAdvancedModelParams();
-    expect(resolveAdvancedModelParams(params, params, params)).toEqual({});
-    expect(
-      resolveAdvancedModelParams(
-        { ...params, temperature: 0 },
-        { ...params, temperature: 1, top_p: 0.5 },
-        { ...params, top_p: 0.9, presence_penalty: -1 }
-      )
-    ).toEqual({ temperature: 0, top_p: 0.5, presence_penalty: -1 });
   });
 
   it('作品名里的 $ 不会被当成替换符号', () => {

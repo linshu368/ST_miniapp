@@ -1,18 +1,15 @@
 import {
-  PatchAdvancedChatPreferencesSchema,
   PatchAdvancedChatSettingsSchema,
   PutAdvancedChatWorldBookSchema,
   fail,
   ok,
   type GetAdvancedChatViewData,
-  type PatchAdvancedChatPreferencesData,
   type PatchAdvancedChatSettingsData,
   type PutAdvancedChatWorldBookData,
 } from '@miniapp/shared';
 import type { FastifyInstance } from 'fastify';
 import {
   readAdvancedChatView,
-  saveAdvancedChatPreferences,
   saveAdvancedChatSettings,
   saveAdvancedChatWorldBook,
 } from '../features/advanced-chat/repository.js';
@@ -74,20 +71,6 @@ export default async function advancedChatRoutes(app: FastifyInstance) {
         entries: body.data.entries,
       });
       return reply.send(ok<PutAdvancedChatWorldBookData>({ world_book }));
-    } catch (error) {
-      if (sendConversationError(reply, error)) return;
-      throw error;
-    }
-  });
-
-  app.patch('/api/v1/advanced-chat-preferences', options, async (request, reply) => {
-    if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
-    const body = PatchAdvancedChatPreferencesSchema.safeParse(request.body);
-    if (!body.success) return reply.status(400).send(fail('BAD_REQUEST', '模型参数无效'));
-    try {
-      const user = await getOrCreateDbUser(request.user);
-      const player_params = await saveAdvancedChatPreferences(user.id, body.data);
-      return reply.send(ok<PatchAdvancedChatPreferencesData>({ player_params }));
     } catch (error) {
       if (sendConversationError(reply, error)) return;
       throw error;

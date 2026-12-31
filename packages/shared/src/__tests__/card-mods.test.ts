@@ -213,6 +213,5 @@ describe('MOD 叠在卡上', () => {
     );
     expect(layer.system_prompt).toEqual([]);
     expect(layer.post_prompt).toEqual(['后置']);
-    expect(layer.model_params).toBeNull();
   });
 });

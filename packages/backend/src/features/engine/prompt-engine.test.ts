@@ -226,7 +226,6 @@ describe('buildPrompt', () => {
 
   it('默认不截断；传入 truncatedTurns 只回填不切片', () => {
     const output = buildPrompt(input());
-    expect(output.sampling).toEqual({});
     expect(output.truncatedTurns).toBe(0);
 
     const truncated = buildPrompt(input({ truncatedTurns: 26 }));

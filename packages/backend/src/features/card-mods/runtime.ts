@@ -7,7 +7,6 @@ import {
   emptyCardModChoices,
   emptyCardModPromptLayer,
   resolveCardMods,
-  type AdvancedModelParams,
   type AdvancedTextRule,
   type CardModChoices,
   type CardModContent,
@@ -149,7 +148,6 @@ export interface CardModDisplayLayer {
   background_desktop: string;
   background_mobile: string;
   text_rules: AdvancedTextRule[];
-  model_params: AdvancedModelParams | null;
 }
 
 export async function readCardModDisplay(
@@ -164,7 +162,7 @@ export async function readCardModDisplay(
       ...usedFor('background_desktop'),
       ...usedFor('background_mobile'),
     ]),
-    readParts('prompt', [...usedFor('text_rules'), ...usedFor('model_params')]),
+    readParts('prompt', usedFor('text_rules')),
   ]);
   const display = (field: 'custom_css' | 'background_desktop' | 'background_mobile') =>
     displays.get(usedFor(field)[0]?.versionId ?? '')?.[field] ?? '';
@@ -176,6 +174,5 @@ export async function readCardModDisplay(
     text_rules: usedFor('text_rules').flatMap(
       ({ versionId }) => prompts.get(versionId)?.text_rules ?? []
     ),
-    model_params: prompts.get(usedFor('model_params')[0]?.versionId ?? '')?.model_params ?? null,
   };
 }

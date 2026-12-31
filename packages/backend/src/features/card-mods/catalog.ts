@@ -99,7 +99,6 @@ const ORDER: Record<CardModSort, Prisma.Sql> = {
 };
 const HAS: Record<CardModContentFilter, Prisma.Sql> = {
   world_book: Prisma.sql`v.world_book_count > 0`,
-  model_params: Prisma.sql`v.has_model_params`,
   custom_css: Prisma.sql`v.has_css`,
   background: Prisma.sql`(v.has_background_desktop or v.has_background_mobile)`,
   text_rules: Prisma.sql`v.text_rule_count > 0`,

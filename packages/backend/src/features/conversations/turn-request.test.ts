@@ -16,7 +16,7 @@ const requestFor = (cardFormat: TurnScope['cardFormat']) =>
       turn: {},
       control: {},
     } as unknown as TurnScope,
-    { messages: [], sampling: {} } as unknown as Parameters<typeof buildGenerationRequest>[1],
+    { messages: [] } as unknown as Parameters<typeof buildGenerationRequest>[1],
     undefined
   );
 

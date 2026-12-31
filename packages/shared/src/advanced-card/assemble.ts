@@ -26,7 +26,7 @@ export interface AdvancedAssembleInput {
   /** 续写：这一轮已经写出来的回复，让模型接着写 */
   continues?: string;
   /** 启用的 MOD；同名内容排在卡的后面、本对话的前面（实测顺序） */
-  mods?: Omit<CardModPromptLayer, 'model_params'>;
+  mods?: CardModPromptLayer;
   /** 玩家给这段对话单独加的提示词，接在卡和 MOD 的同名内容后面（实测顺序） */
   chat?: Pick<AdvancedChatSettings, 'system_prompt' | 'pre_prompt' | 'post_prompt'>;
   /** 玩家给这段对话单独加的世界书：和卡的一起按优先级排，数字相同时排在最后（实测） */

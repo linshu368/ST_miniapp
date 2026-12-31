@@ -127,7 +127,7 @@ beforeEach(() => {
   mocks.prepare.mockResolvedValue({});
   mocks.cardFormat.mockResolvedValue('simple');
   mocks.card.mockResolvedValue({ name: 'role', first_mes: 'hello' });
-  mocks.buildPrompt.mockReturnValue({ messages: [], sampling: {} });
+  mocks.buildPrompt.mockReturnValue({ messages: [] });
   mocks.checkpoint.mockResolvedValue(undefined);
   mocks.recover.mockResolvedValue(undefined);
   mocks.start.mockResolvedValue({
@@ -167,7 +167,7 @@ describe('turn lifecycle recovery', () => {
       { role: 'system', content: 'sys' },
       { role: 'user', content: 'hi' },
     ];
-    mocks.buildPrompt.mockReturnValue({ messages: prompt, sampling: {} });
+    mocks.buildPrompt.mockReturnValue({ messages: prompt });
     mocks.begin.mockResolvedValue(undefined);
     mocks.promptSnapshot.mockRejectedValue(new Error('snapshot store unavailable'));
     let snapshotCallsWhenDispatched = -1;
@@ -558,7 +558,7 @@ describe('turn lifecycle recovery', () => {
   it('大世界卡不开放思考：玩家开着也按关发', async () => {
     mocks.cardFormat.mockResolvedValue('advanced');
     mocks.advancedPrompt.mockResolvedValue({
-      prompt: { messages: [], sampling: {} },
+      prompt: { messages: [] },
       truncatedTurns: 0,
     });
     await runConversationTurn({
