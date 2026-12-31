@@ -72,23 +72,6 @@ export type GrowthExperimentsConfig = z.infer<typeof GrowthExperimentsConfigSche
 export const DEFAULT_FREE_ZONE_MODEL_ID = 'free-deepseek-v4-1-flash-1017';
 
 // ============================================================================
-// 2026-12-10-premium-first5（全量 5 轮基线）& 2026-12-29-premium-first20（5 轮 vs 20 轮）
-// ============================================================================
-export const EXP_PREMIUM_FIRST5_20261210_KEY = '2026-12-10-premium-first5';
-export const EXP_PREMIUM_FIRST5_CANDIDATE_ID = 'exp-premium-first5';
-
-export const EXP_PREMIUM_FIRST20_20261229_KEY = '2026-12-29-premium-first20';
-export const EXP_PREMIUM_FIRST20_CANDIDATE_ID = 'exp-premium-first20';
-
-export const PremiumFirst5ExperimentParamsSchema = z.object({
-  enabled: z.boolean().optional(),
-  max_turns: z.number().int().min(1).max(30).optional(),
-  paid_model_id: z.string().trim().min(1).max(120).optional(),
-});
-
-export type PremiumFirst5ExperimentParams = z.infer<typeof PremiumFirst5ExperimentParamsSchema>;
-
-// ============================================================================
 // 2026-12-29-direct-room：阶段 2 新用户首次打开跳过广场，直接进入高转化角色卡对话页
 // ============================================================================
 export const EXP_DIRECT_ROOM_20261229_KEY = '2026-12-29-direct-room';
@@ -158,42 +141,6 @@ export type InChatCheckoutExperimentParams = z.infer<typeof InChatCheckoutExperi
 
 /** 运营平台新建这项配置时的初始模板（默认关闭，发布开启前零影响）。 */
 export const INITIAL_GROWTH_EXPERIMENTS_CONFIG: GrowthExperimentsConfig = {
-  [EXP_PREMIUM_FIRST5_20261210_KEY]: {
-    enabled: false,
-    eligible_since: null,
-    split_bps: 5000,
-    salt: 'v1',
-    overrides: {},
-    params: {
-      control: {
-        enabled: false,
-      },
-      treatment: {
-        enabled: true,
-        max_turns: 5,
-        paid_model_id: 'model-1795058193548-6',
-      },
-    },
-  },
-  [EXP_PREMIUM_FIRST20_20261229_KEY]: {
-    enabled: false,
-    eligible_since: null,
-    split_bps: 5000,
-    salt: 'v1',
-    overrides: {},
-    params: {
-      control: {
-        enabled: true,
-        max_turns: 5,
-        paid_model_id: 'model-1795058193548-6',
-      },
-      treatment: {
-        enabled: true,
-        max_turns: 20,
-        paid_model_id: 'model-1795058193548-6',
-      },
-    },
-  },
   [EXP_DIRECT_ROOM_20261229_KEY]: {
     enabled: false,
     eligible_since: null,

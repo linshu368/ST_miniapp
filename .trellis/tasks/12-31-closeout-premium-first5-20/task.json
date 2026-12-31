@@ -1,0 +1,65 @@
+{
+  "id": "closeout-premium-first5-20",
+  "name": "closeout-premium-first5-20",
+  "title": "实验收口：下线前 20 轮与前 5 轮强模型实验并归档经验卡",
+  "description": "按方案 B 一并下线 2026-12-29-premium-first20 与 2026-12-10-premium-first5 两项静默强模型兜底实验，清理实验代码与契约，从 running.md 移除并归档至 cards.md。",
+  "status": "todo",
+  "dev_type": "refactor",
+  "scope": "growth",
+  "package": "backend",
+  "priority": "P1",
+  "creator": "antigravity",
+  "assignee": "antigravity",
+  "createdAt": "2026-12-31",
+  "completedAt": null,
+  "branch": "codex/closeout-premium-first5-20-20261231",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/src/api/growth-experiments.ts",
+    "packages/backend/src/features/generation/resolve-model.ts",
+    "packages/backend/src/features/free-zone/premium-first5-experiment.ts",
+    "packages/backend/src/features/free-zone/premium-first5-experiment.test.ts",
+    "packages/backend/src/platform/experiments.test.ts",
+    "packages/backend/src/features/growth/exit-card-relay-experiment.test.ts",
+    "docs/experiments/running.md",
+    "docs/experiments/cards.md"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "shared.business.engagement-support-contracts",
+        "backend.business.conversation-generation"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "纯后端模型解析实验收口，删除每次免费畅聊轮次的分组查询与轮数计数查询，不改动前端页面或包体。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "实验下线清理，随实验文件一并移除专属 growth.premium_first5.* 兜底日志，主生成与计费日志不变。"
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "纯后端静默模型路由实验下线，对客户端无 UI、路由、身份或支付变更。"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "两项实验均为后台静默升级（前端仍显示免费模型名称，玩家手册从未提及该隐藏策略），下线后与玩家手册现有描述完全一致。"
+    }
+  }
+}
