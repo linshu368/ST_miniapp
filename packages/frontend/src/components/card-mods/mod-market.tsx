@@ -52,6 +52,7 @@ export function ModMarket({
   const pages = query.data?.pages;
   const first = pages?.[0];
   const counts = first?.counts;
+  const narrowed = Boolean(word || pick.has || pick.tag);
   return (
     <>
       {characterId ? (
@@ -90,7 +91,7 @@ export function ModMarket({
                   onTag={(tag) => onPick({ tag: pick.tag === tag ? null : tag })}
                 />
               ) : (
-                <Nothing>没有找到</Nothing>
+                <Nothing>{narrowed ? '没有找到' : '还没有人发布，来做第一个'}</Nothing>
               )}
               {query.hasNextPage ? (
                 <MoreOnScroll
