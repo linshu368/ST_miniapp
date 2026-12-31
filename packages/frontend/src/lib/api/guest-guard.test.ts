@@ -35,6 +35,7 @@ describe('guest request guard', () => {
 
   it.each([
     '/api/characters/recommendation',
+    '/api/characters/latest-seen',
     `/api/novels/${ID}/progress`,
     '/api/telemetry/usage-time',
     '/api/growth/prompts/events',

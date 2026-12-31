@@ -45,6 +45,12 @@ test('@web-auth 游客直接逛：公开内容能看，我的/对话是游客版
   await expectMobileLayout(page);
   await preview.screenshot('Web游客大厅', { fullPage: false });
 
+  // 「看过最新」是页面自己记的，游客没有账号就不记，不能弹注册
+  await page.getByRole('tab', { name: '最新' }).click();
+  await expect(page.locator('[data-lobby-character-id]').first()).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
   await nav.getByRole('link', { name: '我的', exact: true }).click();
   await expect(page.getByText('游客', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '退出登录 / 切换账号' })).toHaveCount(0);
