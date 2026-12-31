@@ -193,6 +193,7 @@ function PreviewStage({ stage, show, height }: PreviewProps & { height: number }
       footer={
         <AdvancedComposerView
           continues={!guide}
+          mods={{ count: 0, onOpen: nothing }}
           onOpenSettings={nothing}
           onOpenShortcuts={stage.shortcut_commands.length ? nothing : null}
           onOpenIntro={nothing}

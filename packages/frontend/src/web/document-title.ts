@@ -19,6 +19,8 @@ const PAGE_NAMES: Record<string, string> = {
   '/creation/characters/[id]/edit': '编辑角色',
   '/creation/advanced/import': '导入',
   '/creation/advanced/[id]': '大世界卡',
+  '/creation/mods': 'MOD',
+  '/creation/mods/[id]': 'MOD',
   '/creation/data': '创作数据',
   '/creators/[id]': '作者主页',
   '/wishes': '心愿墙',

@@ -32,6 +32,8 @@ export interface ContentEditor {
 export interface ImageEditor {
   id: string;
   images: Partial<Record<AdvancedImageSlot, string>>;
+  /** 不写就用卡的叫法 */
+  imageNames?: Partial<Record<AdvancedImageSlot, string>>;
   setImage: (slot: AdvancedImageSlot, ref: string) => void;
   imageUrls: Record<string, string>;
   addImageUrl: (assetId: string, url: string) => void;

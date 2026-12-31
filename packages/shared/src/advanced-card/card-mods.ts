@@ -72,7 +72,7 @@ export interface CardModSources<T> {
   used: T[];
 }
 
-const isSingle = (field: CardModField): field is CardModSingleField =>
+export const isSingleCardModField = (field: CardModField): field is CardModSingleField =>
   (CARD_MOD_SINGLE_FIELDS as readonly string[]).includes(field);
 const nearness = (scope: CardModScope) => CARD_MOD_SCOPES.indexOf(scope);
 
@@ -88,7 +88,7 @@ export function resolveCardMods<T extends EnabledMod>(
 ): CardModSources<T> {
   const having = enabled.filter(({ facts }) => cardModProvides(facts).includes(field));
   const sources = [...having].sort((a, b) => nearness(a.scope) - nearness(b.scope));
-  if (isSingle(field)) {
+  if (isSingleCardModField(field)) {
     const pick = choices.pick[field];
     if (pick === 'none') return { sources, used: [] };
     const used = sources.find(({ id }) => id === pick) ?? having[0];

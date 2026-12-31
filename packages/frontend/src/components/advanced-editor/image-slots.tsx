@@ -131,6 +131,8 @@ export function useStudioImageReturn(editor: ImageEditor) {
   }, [slot, assetId, asset, addImageUrl, setImage, returnPath, router]);
 }
 
+const nameOf = (editor: ImageEditor, slot: AdvancedImageSlot) =>
+  editor.imageNames?.[slot] ?? SLOT_TEXT[slot].name;
 const slotsOf = ({ images }: ImageEditor) => ADVANCED_IMAGE_SLOTS.filter((slot) => slot in images);
 
 /** 有封面的是卡；MOD 只有两张背景。 */
@@ -170,7 +172,7 @@ export function VisualResources({ editor }: { editor: ImageEditor }) {
       </div>
       {urlSlot ? (
         <UrlSheet
-          title={SLOT_TEXT[urlSlot].name}
+          title={nameOf(editor, urlSlot)}
           busy={actions.busy !== null}
           error={actions.failed?.slot === urlSlot ? actions.failed.message : ''}
           onClose={() => setUrlSlot(null)}
@@ -276,7 +278,8 @@ function ImageSlot({
 }) {
   const picker = useRef<HTMLInputElement>(null);
   const drop = useFileDrop((file) => void actions.upload(slot, file));
-  const { name, ratio } = SLOT_TEXT[slot];
+  const { ratio } = SLOT_TEXT[slot];
+  const name = nameOf(editor, slot);
   const ref = editor.images[slot] ?? '';
   const assetId = advancedImageAssetId(ref);
   const url = assetId ? editor.imageUrls[assetId] : ref;

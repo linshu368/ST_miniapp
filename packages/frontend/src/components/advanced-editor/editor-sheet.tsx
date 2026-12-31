@@ -9,10 +9,13 @@ import { useTelegramBackButton } from '@/lib/telegram';
 export function EditorSheet({
   title,
   onClose,
+  focusFirst = true,
   children,
 }: {
   title: string;
   onClose: () => void;
+  /** 第一个能点的是搜索框时关掉，手机上会一打开就弹键盘 */
+  focusFirst?: boolean;
   children: ReactNode;
 }) {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
@@ -23,6 +26,7 @@ export function EditorSheet({
       <SheetContent
         ref={setScroller}
         side="bottom"
+        onOpenAutoFocus={focusFirst ? undefined : (event) => event.preventDefault()}
         className="chat-scroll-area max-h-[82vh] overflow-y-auto rounded-t-3xl border-border bg-background px-4 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] pt-5"
       >
         <SheetTitle className="mb-3 text-[16px] font-bold">{title}</SheetTitle>

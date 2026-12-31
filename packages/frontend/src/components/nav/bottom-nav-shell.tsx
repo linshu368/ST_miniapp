@@ -44,6 +44,7 @@ const HIDDEN_PREFIXES = [
   '/create/studio',
   '/creation/characters',
   '/creation/advanced',
+  '/creation/mods',
   '/creators',
   '/creation/data',
   '/wishes',
