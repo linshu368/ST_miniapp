@@ -45,7 +45,6 @@ const request: GenerationRequest = {
     entitlement: { active: false, validUntil: null },
   },
   messages: [{ role: 'user', content: 'private prompt' }],
-  sampling: {},
   userInput: 'private prompt',
   stream: false,
   promptCaching: false,

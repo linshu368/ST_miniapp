@@ -3,7 +3,6 @@ import {
   CARD_MOD_TOO_LONG,
   CARD_MOD_TOO_MANY,
   type ActiveCardMod,
-  type AdvancedModelParams,
   type AdvancedTextRule,
   type CardMod,
   type CardModChoices,
@@ -145,9 +144,9 @@ export function createCardModFixture(cardName: (id: string) => string | undefine
     );
     seed(
       MOD_SEEDS.calm,
-      seedContent('稳一点', '调低随机性，长剧情不容易跑偏。', (draft) => {
-        draft.info.tags = ['参数'];
-        draft.prompt.model_params = { ...draft.prompt.model_params, temperature: 0.6 };
+      seedContent('稳一点', '长剧情不容易跑偏。', (draft) => {
+        draft.info.tags = ['剧情'];
+        draft.prompt.post_prompt = '前面定下的事不改口。';
       }),
       '',
       90,
@@ -212,8 +211,6 @@ export function createCardModFixture(cardName: (id: string) => string | undefine
       switch (query.has) {
         case 'world_book':
           return facts.world_book_count > 0;
-        case 'model_params':
-          return facts.has_model_params;
         case 'custom_css':
           return facts.has_css;
         case 'background':
@@ -419,14 +416,11 @@ export function createCardModFixture(cardName: (id: string) => string | undefine
     const saved = choices.get(place.id) ?? emptyCardModChoices();
     const usedFor = (field: CardModField): CardModContent[] =>
       resolveCardMods(active, saved, field).used.map(({ id }) => contentOf(mods.get(id)!));
-    const params: AdvancedModelParams | null =
-      usedFor('model_params')[0]?.prompt.model_params ?? null;
     return {
       count: active.length,
       css: usedFor('custom_css')[0]?.display.custom_css ?? '',
       background: Boolean(usedFor('background_mobile').length),
       rules: usedFor('text_rules').flatMap(({ prompt }) => prompt.text_rules),
-      params,
     };
   }
 

@@ -7,7 +7,6 @@ import {
   type AdvancedChatSettings,
   type AdvancedChatView,
   type AdvancedImportNote,
-  type AdvancedModelParams,
   type AdvancedTextRule,
   type AdvancedWorldBookEntry,
   type AssistAdvancedCardRequest,
@@ -16,7 +15,6 @@ import {
   CreateAdvancedCardSchema,
   type CreatorCharacter,
   ImportAdvancedCardSchema,
-  PatchAdvancedChatPreferencesSchema,
   PatchAdvancedChatSettingsSchema,
   PublishAdvancedCardSchema,
   PutAdvancedChatWorldBookSchema,
@@ -26,7 +24,6 @@ import {
   advancedOpeningText,
   advancedPublishMissingFields,
   emptyAdvancedCardContent,
-  emptyAdvancedModelParams,
   emptyCharacterDraft,
 } from '@miniapp/shared';
 
@@ -54,7 +51,6 @@ export interface ModDisplay {
   css: string;
   background: boolean;
   rules: AdvancedTextRule[];
-  params: AdvancedModelParams | null;
 }
 
 export function createAdvancedCardFixture(
@@ -67,7 +63,6 @@ export function createAdvancedCardFixture(
   const imports: string[] = [];
   const settings = new Map<string, AdvancedChatSettings>();
   const worldBooks = new Map<string, AdvancedWorldBookEntry[]>();
-  let playerParams = emptyAdvancedModelParams();
   const stamp = () => new Date().toISOString();
 
   function touch(card: AdvancedCard, creatorCards: Map<string, CreatorCharacter>): AdvancedCard {
@@ -255,17 +250,12 @@ export function createAdvancedCardFixture(
 
   const settingsOf = (sessionId: string): AdvancedChatSettings =>
     settings.get(sessionId) ?? {
-      ...emptyAdvancedModelParams(),
       system_prompt: '',
       pre_prompt: '',
       post_prompt: '',
     };
 
   function handleChat(method: string, path: string, body: unknown, sessions: ChatSession[]) {
-    if (path === '/api/v1/advanced-chat-preferences' && method === 'PATCH') {
-      playerParams = { ...playerParams, ...PatchAdvancedChatPreferencesSchema.parse(body) };
-      return { player_params: playerParams };
-    }
     const match = path.match(
       /^\/api\/v1\/conversations\/([^/]+)\/advanced-(view|settings|world-book)$/
     );
@@ -303,8 +293,6 @@ export function createAdvancedCardFixture(
       recommended_model: display.recommended_model,
       settings: chat,
       world_book: worldBooks.get(match[1]!) ?? [],
-      player_params: playerParams,
-      card_params: { ...prompt.model_params, ...mods.params },
     };
     return { view };
   }
@@ -340,7 +328,6 @@ export function createAdvancedCardFixture(
       cards.clear();
       settings.clear();
       worldBooks.clear();
-      playerParams = emptyAdvancedModelParams();
       imports.length = 0;
     },
   };

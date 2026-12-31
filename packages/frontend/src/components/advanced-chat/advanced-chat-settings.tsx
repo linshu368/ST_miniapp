@@ -2,14 +2,11 @@
 
 import { useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
-import type { AdvancedChatView, AdvancedModelParams } from '@miniapp/shared';
+import type { AdvancedChatView } from '@miniapp/shared';
 import { Segmented, Toggle } from '@/components/advanced-editor/choice-fields';
 import type { ChatPageModel } from '@/hooks/use-chat-page';
 import { playDoneSound, unlockDoneSound } from '@/lib/advanced-chat/done-sound';
-import {
-  useSaveAdvancedChatPreferences,
-  useSaveAdvancedChatSettings,
-} from '@/lib/api/advanced-chat';
+import { useSaveAdvancedChatSettings } from '@/lib/api/advanced-chat';
 import {
   ADVANCED_LOOK_RANGES,
   DEFAULT_ADVANCED_CHAT_PREFS,
@@ -19,8 +16,7 @@ import {
 } from '@/stores/advanced-chat-store';
 import { BottomSheet, SaveFailed } from './advanced-chat-sheets';
 import { ChatSetup } from './chat-setup';
-import { MODEL_PARAM_FIELDS, MODEL_PARAM_STEP, ModelParamValue } from './model-param-fields';
-import { SavedSlider, Slider } from './saved-slider';
+import { Slider } from './slider';
 import { SPEND_LABELS } from './spend-confirm';
 
 /** 外观放最前：新玩家先看到能随手调的，三个空白的提示词框放到最后 */
@@ -78,7 +74,6 @@ export function AdvancedChatSettingsSheet({
           <>
             <ReplySwitches />
             <SpendSwitches />
-            <ModelParams sessionId={sessionId} view={view} />
           </>
         ) : null}
         {tab === '外观' ? <LookSliders /> : null}
@@ -184,54 +179,6 @@ function SpendSwitches() {
             />
           ))
         : null}
-    </Card>
-  );
-}
-
-const SCOPES = ['全局', '当前对话'] as const;
-function ModelParams({ sessionId, view }: { sessionId: string | null; view: AdvancedChatView }) {
-  const [scope, setScope] = useState<(typeof SCOPES)[number]>('全局');
-  const chat = useSaveAdvancedChatSettings(sessionId);
-  const player = useSaveAdvancedChatPreferences(sessionId);
-  const local = scope === '当前对话';
-  const own: AdvancedModelParams = local ? view.settings : view.player_params;
-  const save = (local ? chat : player).mutate;
-  return (
-    <Card padded>
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <span className="text-[14px] font-semibold">模型参数</span>
-        <Segmented label="模型参数范围" options={SCOPES} value={scope} onChange={setScope} />
-      </div>
-      <div className="space-y-2">
-        {MODEL_PARAM_FIELDS.map(({ key, label, min, max, fallback }) => {
-          const inherited = local
-            ? (view.player_params[key] ?? view.card_params[key])
-            : view.card_params[key];
-          const from = local && view.player_params[key] !== null ? '全局' : '作者';
-          return (
-            <SavedSlider
-              key={`${scope}:${key}`}
-              label={label}
-              min={min}
-              max={max}
-              step={MODEL_PARAM_STEP}
-              saved={own[key] ?? inherited ?? fallback}
-              onSave={(value) => save({ [key]: value })}
-              display={(value, dirty) => (
-                <ModelParamValue
-                  label={label}
-                  value={own[key] !== null || dirty ? value : null}
-                  inheritedText={
-                    inherited === null ? '平台默认' : `${from} ${inherited.toFixed(2)}`
-                  }
-                  onReset={() => save({ [key]: null })}
-                />
-              )}
-            />
-          );
-        })}
-      </div>
-      <SaveFailed show={chat.isError || player.isError} />
     </Card>
   );
 }

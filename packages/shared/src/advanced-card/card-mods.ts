@@ -10,11 +10,7 @@ import {
   type CardModScope,
   type CardModSingleField,
 } from '../api/card-mods';
-import type {
-  AdvancedModelParams,
-  AdvancedTextRule,
-  AdvancedWorldBookEntry,
-} from '../api/advanced-cards';
+import type { AdvancedTextRule, AdvancedWorldBookEntry } from '../api/advanced-cards';
 
 export function cardModFacts({ prompt, display }: CardModContent): CardModFacts {
   return {
@@ -41,7 +37,6 @@ export function cardModProvides(facts: CardModFacts): CardModField[] {
     custom_css: facts.has_css,
     background_desktop: facts.has_background_desktop,
     background_mobile: facts.has_background_mobile,
-    model_params: facts.has_model_params,
     system_prompt: facts.system_chars > 0,
     pre_prompt: facts.pre_chars > 0,
     post_prompt: facts.post_chars > 0,
@@ -111,7 +106,6 @@ export interface CardModPromptLayer {
   post_prompt: string[];
   world_book: AdvancedWorldBookEntry[];
   text_rules: AdvancedTextRule[];
-  model_params: AdvancedModelParams | null;
 }
 export const emptyCardModPromptLayer = (): CardModPromptLayer => ({
   system_prompt: [],
@@ -119,7 +113,6 @@ export const emptyCardModPromptLayer = (): CardModPromptLayer => ({
   post_prompt: [],
   world_book: [],
   text_rules: [],
-  model_params: null,
 });
 
 /** promptOf 取一个 MOD 的提示词部分；拿不到的（刚好被删）跳过。 */
@@ -128,7 +121,7 @@ export function cardModPromptLayer<T extends EnabledMod>(
   choices: CardModChoices,
   promptOf: (mod: T) => CardModContent['prompt'] | undefined
 ): CardModPromptLayer {
-  const prompts = (field: CardModMultiField | 'model_params') =>
+  const prompts = (field: CardModMultiField) =>
     resolveCardMods(enabled, choices, field).used.flatMap((mod) => promptOf(mod) ?? []);
   return {
     system_prompt: prompts('system_prompt').map((prompt) => prompt.system_prompt),
@@ -136,6 +129,5 @@ export function cardModPromptLayer<T extends EnabledMod>(
     post_prompt: prompts('post_prompt').map((prompt) => prompt.post_prompt),
     world_book: prompts('world_book').flatMap((prompt) => prompt.world_book),
     text_rules: prompts('text_rules').flatMap((prompt) => prompt.text_rules),
-    model_params: prompts('model_params')[0]?.model_params ?? null,
   };
 }

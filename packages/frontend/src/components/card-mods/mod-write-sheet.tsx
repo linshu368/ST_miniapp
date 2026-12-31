@@ -195,7 +195,7 @@ function WriteForm({ target, chat, mod, onSaved, onClose }: WriteProps & { mod: 
   );
 }
 
-const MORE: ModEditorTab[] = ['世界书', '视觉设置', '文本规则', '模型参数'];
+const MORE: ModEditorTab[] = ['世界书', '视觉设置', '文本规则'];
 
 /** 多数人用不到的收在一起；有内容的写出条数，不点开也知道里面有东西。 */
 function MoreSettings({ editor }: { editor: ReturnType<typeof useCardModEditor> }) {

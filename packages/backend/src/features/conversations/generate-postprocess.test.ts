@@ -184,7 +184,6 @@ describe('runConversationTurn postprocess binding', () => {
     mocks.buildPrompt.mockImplementation(
       (input: { userInput: string; history: Array<{ role: string; content: string }> }) => ({
         messages: [...input.history, { role: 'user', content: input.userInput }],
-        sampling: {},
       })
     );
     mocks.execute.mockImplementation(

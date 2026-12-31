@@ -122,8 +122,6 @@ export interface GenerationRequest {
   characterId: string | null;
   model: ResolvedModel;
   messages: GenerationMessage[];
-  /** 引擎解析出的采样参数，透传给上游；空对象表示全用上游默认值 */
-  sampling: Record<string, number>;
   /** 落 chat_history.user_input 的原始用户输入 */
   userInput: string;
   /** 自研引擎传入；ST 链路传 null，落库为 NULL */

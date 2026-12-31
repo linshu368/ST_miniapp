@@ -279,7 +279,6 @@ describe('relay terminal observation', () => {
       entitlement: { active: false, validUntil: null },
     },
     messages: [],
-    sampling: {},
     userInput: 'synthetic',
     stream: true,
     promptCaching: false,

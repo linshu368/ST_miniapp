@@ -29,7 +29,6 @@ export const FIELD_NAME: Record<CardModField, string> = {
   custom_css: 'CSS',
   background_desktop: '桌面背景',
   background_mobile: '移动背景',
-  model_params: '模型参数',
   system_prompt: '系统提示词',
   pre_prompt: '前置提示词',
   post_prompt: '后置提示词',
@@ -46,7 +45,6 @@ export const SORT_NAME: Record<CardModSort, string> = {
 };
 export const CONTENT_NAME: Record<CardModContentFilter, string> = {
   world_book: '世界书',
-  model_params: '参数',
   custom_css: 'CSS',
   background: '背景',
   text_rules: '文本规则',
@@ -74,7 +72,6 @@ export function modMeta(facts: CardModFacts): string {
     facts.world_book_count ? `世界书 ${facts.world_book_count} 条` : '',
     facts.text_rule_count ? `规则 ${facts.text_rule_count} 条` : '',
     look ? '改外观' : '',
-    facts.has_model_params ? '改参数' : '',
   ]
     .filter(Boolean)
     .join(' · ');

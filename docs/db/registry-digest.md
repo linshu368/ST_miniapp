@@ -23,7 +23,6 @@ Supabase Auth 平台主体与受保护认证来源
 - `auth_login_states` S：OIDC 浏览器绑定和 PKCE 密文，五分钟有效、终态保留一天
 - `users` E：身份与资料；TG 建号走 app_core.ensure_user
 - `user_preferences` S：用户级生成与语音偏好；回复风格、三个指令槽开关只经各自 RPC 原子更新
-- `user_advanced_chat_preferences` S：玩家对所有高级卡对话生效的模型参数，每人最多一行
 - `user_personas` E：用户的主角人设库；写只经 rpc:app_core.save_user_persona / delete_user_persona / pr…
 - `user_character_preferences` S：用户 × 角色卡：补充设定+ 人设选择+ 玩家改过的状态栏 status_bar_detail+ 玩家对记忆栏的要求 memory_requ…
 - `user_prose_presets` E：文风偏好多套；每人最多 10 套、至多一套生效
@@ -222,6 +221,7 @@ Supabase Auth 平台主体与受保护认证来源
 ## 已删除或待删除，不要再用
 
 - `app_core.miniapp_user_settings`
+- `app_core.user_advanced_chat_preferences`
 - `experience.chat_message_images`
 - `billing.llm_usage_charges`
 - `billing.llm_usage_charge_dedup`

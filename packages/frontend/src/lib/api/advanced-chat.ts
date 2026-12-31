@@ -5,8 +5,6 @@ import type {
   AdvancedChatView,
   AdvancedWorldBookEntry,
   GetAdvancedChatViewData,
-  PatchAdvancedChatPreferencesData,
-  PatchAdvancedChatPreferencesRequest,
   PatchAdvancedChatSettingsData,
   PatchAdvancedChatSettingsRequest,
   PutAdvancedChatWorldBookData,
@@ -105,32 +103,6 @@ export function useSaveAdvancedChatWorldBook(sessionId: string | null) {
       return previous;
     },
     onError: (_error, _entries, previous) => {
-      if (previous) apply(previous);
-    },
-  });
-}
-
-/** 对所有高级卡对话生效的模型参数，规则同上。 */
-export function useSaveAdvancedChatPreferences(sessionId: string | null) {
-  const client = useQueryClient();
-  const apply = (patch: PatchAdvancedChatPreferencesRequest) =>
-    patchViews(client, viewsKey, (view) => ({
-      ...view,
-      player_params: { ...view.player_params, ...patch },
-    }));
-  return useMutation({
-    retry: false,
-    mutationFn: (patch: PatchAdvancedChatPreferencesRequest) =>
-      apiClient<PatchAdvancedChatPreferencesData>('/api/v1/advanced-chat-preferences', {
-        method: 'PATCH',
-        body: JSON.stringify(patch),
-      }),
-    onMutate: (patch) => {
-      const view = client.getQueryData<GetAdvancedChatViewData>(viewKey(sessionId ?? ''))?.view;
-      apply(patch);
-      return previousOf(view?.player_params, patch);
-    },
-    onError: (_error, _patch, previous) => {
       if (previous) apply(previous);
     },
   });

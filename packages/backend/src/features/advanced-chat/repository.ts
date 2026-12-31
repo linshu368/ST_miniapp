@@ -3,19 +3,14 @@ import {
   AdvancedCardContentSchema,
   AdvancedChatSettingsSchema,
   AdvancedChatWorldBookSchema,
-  AdvancedModelParamsSchema,
   AdvancedOpeningSchema,
   advancedOpeningText,
-  emptyAdvancedModelParams,
-  resolveAdvancedModelParams,
   type AdvancedChatSettings,
   type AdvancedChatView,
-  type AdvancedModelParams,
   type AdvancedPromptSnapshot,
   type AdvancedWorldBookEntry,
   type CardFormat,
   type CardModPromptLayer,
-  type PatchAdvancedChatPreferencesRequest,
   type PatchAdvancedChatSettingsRequest,
 } from '@miniapp/shared';
 import { z } from 'zod';
@@ -56,34 +51,22 @@ const prompts = new RecentMap<AdvancedPromptSnapshot>(20_000_000);
 
 const settingsOf = (row: unknown): AdvancedChatSettings =>
   row === null || row === undefined
-    ? {
-        system_prompt: '',
-        pre_prompt: '',
-        post_prompt: '',
-        ...emptyAdvancedModelParams(),
-      }
+    ? { system_prompt: '', pre_prompt: '', post_prompt: '' }
     : AdvancedChatSettingsSchema.parse(row);
 /** 没加过就没有行 */
 const worldBookOf = (entries: unknown): AdvancedWorldBookEntry[] =>
   AdvancedChatWorldBookSchema.parse(entries ?? []);
-const paramsOf = (row: unknown): AdvancedModelParams =>
-  row === null || row === undefined
-    ? emptyAdvancedModelParams()
-    : AdvancedModelParamsSchema.parse(row);
 /** 与两个保存函数返回的形状一致；没有行时是 null */
 const SETTINGS_COLUMNS = Prisma.sql`
   to_jsonb(settings) - array['session_id', 'updated_at'] as settings,
-  chat_book.entries_detail as world_book,
-  to_jsonb(prefs) - array['user_id', 'updated_at'] as player_params`;
+  chat_book.entries_detail as world_book`;
 const SETTINGS_JOINS = Prisma.sql`
   left join experience.advanced_chat_settings settings on settings.session_id = s.id
-  left join experience.advanced_chat_world_books chat_book on chat_book.session_id = s.id
-  left join app_core.user_advanced_chat_preferences prefs on prefs.user_id = s.user_id`;
+  left join experience.advanced_chat_world_books chat_book on chat_book.session_id = s.id`;
 
 interface SettingsRow {
   settings: unknown;
   world_book: unknown;
-  player_params: unknown;
 }
 interface TurnContentRow extends SettingsRow {
   version_id: string | null;
@@ -106,7 +89,6 @@ export async function readAdvancedTurnContent(input: {
   prompt: AdvancedPromptSnapshot;
   settings: AdvancedChatSettings;
   worldBook: AdvancedWorldBookEntry[];
-  playerParams: AdvancedModelParams;
   mods: CardModPromptLayer;
   modCount: number;
 }> {
@@ -140,17 +122,10 @@ export async function readAdvancedTurnContent(input: {
     prompt,
     settings: settingsOf(row.settings),
     worldBook: worldBookOf(row.world_book),
-    playerParams: paramsOf(row.player_params),
     mods: mods.layer,
     modCount: mods.count,
   };
 }
-
-/** 和 resolveAdvancedModelParams 同一个先后，只是没调过的留 null 给界面显示 */
-const overlayParams = (
-  top: AdvancedModelParams | null,
-  base: AdvancedModelParams
-): AdvancedModelParams => ({ ...base, ...(top ? resolveAdvancedModelParams(top) : {}) });
 
 const DisplaySnapshotSchema = AdvancedCardContentSchema.shape.display.extend({ title: z.string() });
 
@@ -179,7 +154,6 @@ interface ViewRow extends SettingsRow {
   started: boolean;
   display: unknown;
   text_rules: unknown;
-  card_params: unknown;
 }
 
 export async function readAdvancedChatView(
@@ -192,7 +166,6 @@ export async function readAdvancedChatView(
         coalesce(v.display_snapshot, (d.content_detail->'display')
           || jsonb_build_object('title', coalesce(d.content_detail->'info'->>'title', ''))) as display,
         coalesce(v.prompt_snapshot, d.content_detail->'prompt')->'text_rules' as text_rules,
-        coalesce(v.prompt_snapshot, d.content_detail->'prompt')->'model_params' as card_params,
         ${SETTINGS_COLUMNS}
       ${SESSION_CONTENT(sessionId, userId)}`,
       AbortSignal.timeout(TIMEOUT_MS)
@@ -227,8 +200,6 @@ export async function readAdvancedChatView(
     display_rules: rules.filter(({ enabled, layer }) => enabled && layer !== 'prompt'),
     settings,
     world_book: worldBookOf(row.world_book),
-    player_params: paramsOf(row.player_params),
-    card_params: overlayParams(mods.model_params, paramsOf(row.card_params)),
   };
 }
 
@@ -284,19 +255,4 @@ export async function saveAdvancedChatWorldBook(input: {
   );
   if (error) throwConversationRpcError(error, '保存对话世界书失败');
   return worldBookOf(data);
-}
-
-export async function saveAdvancedChatPreferences(
-  userId: string,
-  patch: PatchAdvancedChatPreferencesRequest
-): Promise<AdvancedModelParams> {
-  const { data, error } = await callDbFunction<unknown>(
-    Prisma.sql`app_core.save_user_advanced_chat_preferences(
-      p_user_id => ${userId}::uuid,
-      p_patch => ${JSON.stringify(patch)}::jsonb
-    )`,
-    AbortSignal.timeout(TIMEOUT_MS)
-  );
-  if (error) throwConversationRpcError(error, '保存模型参数失败');
-  return AdvancedModelParamsSchema.parse(data);
 }

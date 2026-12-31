@@ -132,12 +132,6 @@ export interface EngineMessage {
 export interface EngineOutput {
   messages: EngineMessage[];
   /**
-   * 从预设解析出的采样参数，透传给上游。
-   * v1 恒为空对象——旧 bot 的请求体只有 model / messages / stream，采样一律用上游默认值。
-   * 保留该字段是为了后续接入 preset_payload 顶层采样参数时不必改动 M3a 的入参形状。
-   */
-  sampling: Record<string, number>;
-  /**
    * 被窗口截掉的早期轮数，用于观测。引擎原样回填 input.truncatedTurns，不再二次裁剪。
    */
   truncatedTurns: number;

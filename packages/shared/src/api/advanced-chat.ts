@@ -1,9 +1,7 @@
 /** 高级卡对话页：显示内容与对话设置。发消息、重新生成、停止、删除沿用 conversations 的接口。 */
 import { z } from 'zod';
 import {
-  AdvancedModelParamsSchema,
   AdvancedWorldBookEntrySchema,
-  type AdvancedModelParams,
   type AdvancedOpening,
   type AdvancedShortcut,
   type AdvancedTextRule,
@@ -11,14 +9,14 @@ import {
 } from './advanced-cards';
 
 const ChatPrompt = z.string().max(20_000);
-/** 玩家给这段对话做的设置；四项模型参数的 null = 没调过，用全局或卡里的。 */
-export const AdvancedChatSettingsSchema = AdvancedModelParamsSchema.extend({
+/** 玩家给这段对话做的设置。 */
+export const AdvancedChatSettingsSchema = z.object({
   /** 接在卡的输出格式后面 */
   system_prompt: ChatPrompt,
   /** 接在卡的前置词、后置词后面 */
   pre_prompt: ChatPrompt,
   post_prompt: ChatPrompt,
-}).strict();
+});
 export type AdvancedChatSettings = z.infer<typeof AdvancedChatSettingsSchema>;
 
 /** 玩家给一段对话加的世界书：手写的，远用不到卡的规模；数据库另有总字数上限。 */
@@ -54,16 +52,12 @@ export interface AdvancedChatView {
   settings: AdvancedChatSettings;
   /** 只属于这段对话的世界书，和卡里的一起生效；开分支时带过去 */
   world_book: AdvancedWorldBookEntry[];
-  /** 玩家对所有高级卡对话生效的模型参数 */
-  player_params: AdvancedModelParams;
-  /** 玩家没调时用的模型参数：选用的 MOD 的优先，其余是卡作者设的 */
-  card_params: AdvancedModelParams;
 }
 export interface GetAdvancedChatViewData {
   view: AdvancedChatView;
 }
 
-/** PATCH /api/v1/conversations/:id/advanced-settings：没带的项不动，null 恢复默认；返回保存后的全部设置。 */
+/** PATCH /api/v1/conversations/:id/advanced-settings：没带的项不动；返回保存后的全部设置。 */
 export const PatchAdvancedChatSettingsSchema = AdvancedChatSettingsSchema.partial().strict();
 export type PatchAdvancedChatSettingsRequest = z.infer<typeof PatchAdvancedChatSettingsSchema>;
 export interface PatchAdvancedChatSettingsData {
@@ -77,13 +71,4 @@ export const PutAdvancedChatWorldBookSchema = z
 export type PutAdvancedChatWorldBookRequest = z.infer<typeof PutAdvancedChatWorldBookSchema>;
 export interface PutAdvancedChatWorldBookData {
   world_book: AdvancedWorldBookEntry[];
-}
-
-/** PATCH /api/v1/advanced-chat-preferences：全局模型参数，规则同上。 */
-export const PatchAdvancedChatPreferencesSchema = AdvancedModelParamsSchema.partial().strict();
-export type PatchAdvancedChatPreferencesRequest = z.infer<
-  typeof PatchAdvancedChatPreferencesSchema
->;
-export interface PatchAdvancedChatPreferencesData {
-  player_params: AdvancedModelParams;
 }
