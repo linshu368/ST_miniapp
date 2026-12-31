@@ -101,6 +101,16 @@ describe('高级卡提示词拼装', () => {
     ]);
   });
 
+  it('这段对话单独的世界书和卡的一起按优先级排，数字相同时在卡的后面', () => {
+    const on = (content: string, insertionOrder: number) =>
+      entry({ keys: ['你好'], content, insertionOrder });
+    const { messages } = assemble(
+      { world_book: [on('卡一百', 100), on('卡五', 5), on('卡十', 10)] },
+      { chatWorldBook: [on('对话十', 10), on('对话一', 1), entry({ keys: ['没提到'] })] }
+    );
+    expect(messages[0]!.content).toBe('对话一\n卡五\n卡十\n对话十\n卡一百');
+  });
+
   it('扫描深度只数要扫的那类消息，含本轮', () => {
     const turns = ['甲', '乙', '丙'].map((word) => ({
       user: `玩家${word}`,

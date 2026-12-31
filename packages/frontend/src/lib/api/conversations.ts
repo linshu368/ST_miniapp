@@ -445,7 +445,8 @@ export function useChangeChatMessageMutation() {
       )
         void client.invalidateQueries({ queryKey: conversationKeys.detail(message.session_id) });
     },
-    onSuccess: (data, { message }) => {
+    onSuccess: (data, { message, body }) => {
+      const trims = body.action === 'edit' && body.delete_following;
       client.setQueryData<GetConversationData>(
         conversationKeys.detail(data.session_id),
         (current) =>
@@ -460,12 +461,17 @@ export function useChangeChatMessageMutation() {
                         deleted: data.deleted,
                         edit_version: data.edit_version,
                       }
-                    : item
+                    : trims && item.turn_index > message.turn_index
+                      ? { ...item, deleted: true }
+                      : item
                 ),
               }
             : current
       );
       void client.invalidateQueries({ queryKey: conversationKeys.lists });
+      // 刚写完、还没同步进缓存的那几条上面标不到，重新取一次
+      if (trims)
+        void client.invalidateQueries({ queryKey: conversationKeys.detail(data.session_id) });
     },
   });
 }

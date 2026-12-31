@@ -298,6 +298,7 @@ export function registerConversationEditMessage(
             messageId,
             role: parsed.data.role,
             action: parsed.data.action,
+            deleteFollowing: parsed.data.action === 'edit' && parsed.data.delete_following,
             elapsedMs: Date.now() - startedAt,
           },
           '消息已修改'

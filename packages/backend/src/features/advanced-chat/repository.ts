@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import {
   AdvancedCardContentSchema,
   AdvancedChatSettingsSchema,
+  AdvancedChatWorldBookSchema,
   AdvancedModelParamsSchema,
   AdvancedOpeningSchema,
   advancedOpeningText,
@@ -11,6 +12,7 @@ import {
   type AdvancedChatView,
   type AdvancedModelParams,
   type AdvancedPromptSnapshot,
+  type AdvancedWorldBookEntry,
   type CardFormat,
   type PatchAdvancedChatPreferencesRequest,
   type PatchAdvancedChatSettingsRequest,
@@ -82,6 +84,9 @@ const settingsOf = (row: unknown): AdvancedChatSettings =>
         ...emptyAdvancedModelParams(),
       }
     : AdvancedChatSettingsSchema.parse(row);
+/** 没加过就没有行 */
+const worldBookOf = (entries: unknown): AdvancedWorldBookEntry[] =>
+  AdvancedChatWorldBookSchema.parse(entries ?? []);
 const paramsOf = (row: unknown): AdvancedModelParams =>
   row === null || row === undefined
     ? emptyAdvancedModelParams()
@@ -89,13 +94,16 @@ const paramsOf = (row: unknown): AdvancedModelParams =>
 /** 与两个保存函数返回的形状一致；没有行时是 null */
 const SETTINGS_COLUMNS = Prisma.sql`
   to_jsonb(settings) - array['session_id', 'updated_at'] as settings,
+  chat_book.entries_detail as world_book,
   to_jsonb(prefs) - array['user_id', 'updated_at'] as player_params`;
 const SETTINGS_JOINS = Prisma.sql`
   left join experience.advanced_chat_settings settings on settings.session_id = s.id
+  left join experience.advanced_chat_world_books chat_book on chat_book.session_id = s.id
   left join app_core.user_advanced_chat_preferences prefs on prefs.user_id = s.user_id`;
 
 interface SettingsRow {
   settings: unknown;
+  world_book: unknown;
   player_params: unknown;
 }
 interface TurnContentRow extends SettingsRow {
@@ -118,6 +126,7 @@ export async function readAdvancedTurnContent(input: {
 }): Promise<{
   prompt: AdvancedPromptSnapshot;
   settings: AdvancedChatSettings;
+  worldBook: AdvancedWorldBookEntry[];
   playerParams: AdvancedModelParams;
 }> {
   const known = input.knownVersionId ? prompts.get(input.knownVersionId) : undefined;
@@ -146,6 +155,7 @@ export async function readAdvancedTurnContent(input: {
   return {
     prompt,
     settings: settingsOf(row.settings),
+    worldBook: worldBookOf(row.world_book),
     playerParams: paramsOf(row.player_params),
   };
 }
@@ -210,6 +220,7 @@ export async function readAdvancedChatView(
     background_url: await backgroundUrl(display.background_mobile || display.background_desktop),
     display_rules: rules.filter(({ enabled, layer }) => enabled && layer !== 'prompt'),
     settings,
+    world_book: worldBookOf(row.world_book),
     player_params: paramsOf(row.player_params),
     card_params: paramsOf(row.card_params),
   };
@@ -257,6 +268,23 @@ export async function saveAdvancedChatSettings(input: {
   );
   if (error) throwConversationRpcError(error, '保存对话设置失败');
   return AdvancedChatSettingsSchema.parse(data);
+}
+
+export async function saveAdvancedChatWorldBook(input: {
+  sessionId: string;
+  userId: string;
+  entries: AdvancedWorldBookEntry[];
+}): Promise<AdvancedWorldBookEntry[]> {
+  const { data, error } = await callDbFunction<unknown>(
+    Prisma.sql`experience.save_advanced_chat_world_book(
+      p_user_id => ${input.userId}::uuid,
+      p_session_id => ${input.sessionId}::uuid,
+      p_entries => ${JSON.stringify(input.entries)}::jsonb
+    )`,
+    AbortSignal.timeout(TIMEOUT_MS)
+  );
+  if (error) throwConversationRpcError(error, '保存对话世界书失败');
+  return worldBookOf(data);
 }
 
 export async function saveAdvancedChatPreferences(

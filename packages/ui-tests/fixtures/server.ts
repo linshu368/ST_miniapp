@@ -2281,6 +2281,12 @@ export function createPreviewServer(apiPort: number, appPort: number) {
             : '';
         saved.deleted = parsed.data.action === 'delete';
         saved.edit_version = (saved.edit_version ?? 0) + 1;
+        if (parsed.data.action === 'edit' && parsed.data.delete_following)
+          for (const item of data.messages)
+            if (item.session_id === sessionId && item.turn_index > saved.turn_index) {
+              item.deleted = true;
+              item.content = '';
+            }
         ok(res, {
           session_id: sessionId,
           message_id: messageId,
@@ -2564,19 +2570,17 @@ export function createPreviewServer(apiPort: number, appPort: number) {
           )
             throw new Error('empty message');
           // 高级卡续写：新内容接在最后一条回复后面，存成新版本
+          const existing = currentConversationMessages(session.id);
           const continued =
             parsed.continue_reply === true
-              ? (currentConversationMessages(session.id)
-                  .filter((item) => item.role === 'assistant')
-                  .at(-1)?.content ?? '')
+              ? (existing.filter((item) => item.role === 'assistant' && !item.deleted).at(-1)
+                  ?.content ?? '')
               : '';
+          // 与真实后端一致：新的一轮接着用过的编号往后编；重新生成的是没删掉的最后一轮
           const turn =
-            Math.max(
-              0,
-              ...data.messages
-                .filter((item) => item.session_id === id)
-                .map((item) => item.turn_index)
-            ) + (action === 'messages' ? 1 : 0);
+            action === 'messages'
+              ? Math.max(0, ...existing.map((item) => item.turn_index)) + 1
+              : (existing.filter((item) => !item.deleted).at(-1)?.turn_index ?? 0);
           const userId = action === 'messages' ? randomUUID() : null;
           if (userId)
             data.messages.push({
@@ -2654,7 +2658,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
           }
           const asked =
             currentConversationMessages(session.id)
-              .filter((item) => item.role === 'user')
+              .filter((item) => item.role === 'user' && item.turn_index <= turn)
               .at(-1)?.content ?? '';
           // 切场景会清掉整段对话；要先写成几版再失败一次的，用这句话触发
           const failsOnce = asked === '这一轮写不出来';

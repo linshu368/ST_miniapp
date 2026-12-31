@@ -403,6 +403,7 @@ describe('single message edits and deletes', () => {
         { action: 'edit', role: 'assistant', expected_version: 0, content: '   ' },
         { action: 'edit', role: 'user', expected_version: 0, content: 'x'.repeat(8001) },
         { action: 'delete', role: 'system', expected_version: 0 },
+        { action: 'delete', role: 'user', expected_version: 0, delete_following: true },
         { action: 'delete', role: 'user', expected_version: 0, user_id: USER },
       ])
         expect((await app.inject({ method: 'PATCH', url, payload })).statusCode).toBe(400);

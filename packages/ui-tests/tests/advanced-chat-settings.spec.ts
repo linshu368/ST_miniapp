@@ -149,6 +149,49 @@ test('@advanced @advanced-chat @layout 设置：本对话的设定、模型参�
   await expect(dialog(page).getByLabel('后置提示词')).toHaveValue('结尾留一句话');
 });
 
+test('@advanced @advanced-chat @layout 给这段对话单独加世界书：能排序、能删，刷新后还在', async ({
+  page,
+  preview,
+}) => {
+  await openCard(page, {});
+  await say(page, '照着回复：开头。');
+  await replied(page);
+  await openSettings(page, '对话');
+  const book = dialog(page).getByRole('group', { name: '世界书' });
+  await book.getByRole('button', { name: '添加条目' }).click();
+  await book.getByRole('textbox', { name: '名称' }).fill('灯塔');
+  await book.getByLabel('添加触发词').fill('灯塔');
+  await page.keyboard.press('Enter');
+  await book.getByRole('textbox', { name: '内容' }).fill('灯塔在雾港最高处。');
+  // 分组是给卡整理上百条用的，这里没有
+  await expect(book.getByText('分组')).toHaveCount(0);
+  await preview.screenshot('高级对话-对话世界书');
+  await book.getByRole('button', { name: '添加条目' }).click();
+  await book.getByRole('textbox', { name: '内容' }).fill('码头每晚起雾。');
+  await book.getByRole('button', { name: '上移' }).click();
+  await expect(book.getByRole('button', { name: '上移' })).toBeDisabled();
+  let saved = nextRequest(page, '/advanced-world-book');
+  await dialog(page).getByRole('button', { name: '保存', exact: true }).click();
+  expect((await saved).postDataJSON()).toMatchObject({
+    entries: [
+      { name: '条目 2', content: '码头每晚起雾。', triggerAreas: [3, 4], insertionOrder: 10 },
+      { name: '灯塔', content: '灯塔在雾港最高处。', keys: ['灯塔'], scanDepth: 2 },
+    ],
+  });
+  await expect(dialog(page).getByRole('button', { name: '已保存' })).toBeVisible();
+  await expectMobileLayout(page);
+
+  // 没点保存就关掉，删掉的也算数
+  await book.getByRole('button', { name: '删除' }).click();
+  saved = nextRequest(page, '/advanced-world-book');
+  await page.keyboard.press('Escape');
+  expect((await saved).postDataJSON().entries).toHaveLength(1);
+  await page.reload();
+  await openSettings(page, '对话');
+  await expect(book.getByRole('listitem')).toHaveCount(1);
+  await expect(book.getByRole('listitem')).toContainText('灯塔');
+});
+
 test('@advanced @advanced-chat 关掉消耗前提醒就直接做；存不上会说；能删掉这段对话', async ({
   page,
 }) => {

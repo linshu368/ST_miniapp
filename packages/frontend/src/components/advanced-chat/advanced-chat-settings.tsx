@@ -1,10 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import type { AdvancedChatView, AdvancedModelParams } from '@miniapp/shared';
 import { Segmented, Toggle } from '@/components/advanced-editor/choice-fields';
-import { Button } from '@/components/ui/button';
 import type { ChatPageModel } from '@/hooks/use-chat-page';
 import { playDoneSound, unlockDoneSound } from '@/lib/advanced-chat/done-sound';
 import {
@@ -19,6 +18,7 @@ import {
   type AdvancedLookKey,
 } from '@/stores/advanced-chat-store';
 import { BottomSheet, SaveFailed } from './advanced-chat-sheets';
+import { ChatSetup } from './chat-setup';
 import { MODEL_PARAM_FIELDS, MODEL_PARAM_STEP, ModelParamValue } from './model-param-fields';
 import { SavedSlider, Slider } from './saved-slider';
 import { SPEND_LABELS } from './spend-confirm';
@@ -71,7 +71,7 @@ export function AdvancedChatSettingsSheet({
               />
               <LinkRow label="删除对话" danger onClick={leave(onDeleteConversation)} />
             </Card>
-            <ChatPrompts sessionId={sessionId} view={view} />
+            <ChatSetup sessionId={sessionId} view={view} />
           </>
         ) : null}
         {tab === '模型' ? (
@@ -130,54 +130,6 @@ function SwitchRow({
       <span>{label}</span>
       <Toggle label={label} on={on} onChange={onChange} />
     </div>
-  );
-}
-
-const PROMPTS = [
-  ['system_prompt', '系统提示词', 3],
-  ['pre_prompt', '前置提示词', 2],
-  ['post_prompt', '后置提示词', 2],
-] as const;
-const MAX_PROMPT_CHARS = 20_000;
-
-function ChatPrompts({ sessionId, view }: { sessionId: string | null; view: AdvancedChatView }) {
-  const { mutate, isError, isPending, isSuccess } = useSaveAdvancedChatSettings(sessionId);
-  const { system_prompt, pre_prompt, post_prompt } = view.settings;
-  const saved = { system_prompt, pre_prompt, post_prompt };
-  const [draft, setDraft] = useState(saved);
-  const dirty = PROMPTS.some(([key]) => draft[key] !== saved[key]);
-  const flush = useRef(() => {});
-  flush.current = () => {
-    if (dirty && !isPending) mutate(draft);
-  };
-  // 没点保存就关掉面板，写好的也不丢
-  useEffect(() => () => flush.current(), []);
-  return (
-    <Card padded>
-      <p className="text-[14px] font-semibold">本对话的设定</p>
-      {PROMPTS.map(([key, label, rows]) => (
-        <label key={key} className="mt-3 block text-[13px] text-muted-foreground">
-          {label}
-          <textarea
-            rows={rows}
-            value={draft[key]}
-            maxLength={MAX_PROMPT_CHARS}
-            onChange={(event) => setDraft({ ...draft, [key]: event.target.value })}
-            className="chat-scroll-area mt-1.5 w-full resize-y rounded-xl border border-border bg-background px-3 py-2.5 text-[15px] leading-6 text-foreground outline-none focus:border-primary/60"
-          />
-        </label>
-      ))}
-      <Button
-        type="button"
-        variant="outline"
-        className="mt-3 min-h-11 w-full rounded-xl"
-        disabled={!dirty || isPending}
-        onClick={() => mutate(draft)}
-      >
-        {isPending ? '保存中' : !dirty && isSuccess ? '已保存' : '保存'}
-      </Button>
-      <SaveFailed show={isError} />
-    </Card>
   );
 }
 

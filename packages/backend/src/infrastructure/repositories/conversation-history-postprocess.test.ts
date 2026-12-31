@@ -519,5 +519,33 @@ describe('body-only message editing', () => {
     // 高级卡的面板是作者自己写的，整条原文照存，不把旧面板接回去
     expect((await edit('新正文', true)).content).toBe('新正文');
     expect((await edit(panel, true)).content).toBe(panel);
+    expect(rpcCalls.at(-1)).toMatchObject({
+      name: 'change_chat_message',
+      args: { p_action: 'edit' },
+    });
+    await history.changeMessage({
+      userId: 'owner',
+      sessionId: 'session',
+      messageId: 'reply',
+      body: {
+        action: 'edit',
+        role: 'assistant',
+        expected_version: 1,
+        content: panel,
+        delete_following: true,
+      },
+      editsWholeReply: async () => true,
+    });
+    expect(rpcCalls.at(-1)).toEqual({
+      name: 'edit_chat_message_and_trim',
+      args: {
+        p_user_id: 'owner',
+        p_session_id: 'session',
+        p_message_id: 'reply',
+        p_role: 'assistant',
+        p_expected_version: 1,
+        p_content: panel,
+      },
+    });
   });
 });

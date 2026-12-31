@@ -83,19 +83,21 @@ export class ConversationHistoryRepository {
       if (content!.length > 65_536)
         throw new ConversationRepositoryError('message_change_not_allowed', '正文过长，请适当缩短');
     }
-    const { data, error } = await this.db
-      .rpc('change_chat_message', {
-        p_user_id: input.userId,
-        p_session_id: input.sessionId,
-        p_message_id: input.messageId,
-        p_role: input.body.role,
-        p_action: input.body.action,
-        p_expected_version: input.body.expected_version,
-        p_content: content,
-      })
-      .abortSignal(AbortSignal.timeout(5_000));
+    const { body } = input;
+    const target = Prisma.sql`p_user_id => ${input.userId}::uuid,
+      p_session_id => ${input.sessionId}::uuid,
+      p_message_id => ${input.messageId}::uuid,
+      p_role => ${body.role}::text,
+      p_expected_version => ${body.expected_version}::integer,
+      p_content => ${content}::text`;
+    const { data, error } = await callDbFunction<ChangeChatMessageData>(
+      body.action === 'edit' && body.delete_following
+        ? Prisma.sql`experience.edit_chat_message_and_trim(${target})`
+        : Prisma.sql`experience.change_chat_message(${target}, p_action => ${body.action}::text)`,
+      AbortSignal.timeout(5_000)
+    );
     if (error) throwConversationRpcError(error, '修改消息失败');
-    const result = data as ChangeChatMessageData | null;
+    const result = data;
     if (
       result?.session_id !== input.sessionId ||
       result.message_id !== input.messageId ||
@@ -180,7 +182,8 @@ export class ConversationHistoryRepository {
   async readLastReply(sessionId: string): Promise<{ turnIndex: number; reply: string } | null> {
     const rows = await queryRestShapedRows<{ turn_index: number; assistant_reply: string | null }>(
       Prisma.sql`select turn_index, assistant_reply from experience.session_chat_history
-        where session_id = ${sessionId}::uuid order by turn_index desc limit 1`,
+        where session_id = ${sessionId}::uuid and not (user_deleted and assistant_deleted)
+        order by turn_index desc limit 1`,
       AbortSignal.timeout(5_000)
     );
     const row = rows[0];

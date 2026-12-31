@@ -105,10 +105,8 @@ export function ChatMessageInlineEditor({
   viewportHeight,
   pending,
   error,
-  wholeReply = false,
   onValidationError,
   onSave,
-  onRegenerate,
   onCancel,
 }: {
   message: ChatMessage;
@@ -117,20 +115,14 @@ export function ChatMessageInlineEditor({
   viewportHeight?: number | null;
   pending: boolean;
   error: string;
-  /** 高级卡：回复里没有我们的状态区，整条原文都能改 */
-  wholeReply?: boolean;
   onValidationError: (message: string) => void;
   onSave: (content: string, expectedVersion: number) => void;
-  /** 高级卡最后一轮：改完我的话，直接让对方重新回 */
-  onRegenerate?: (content: string, expectedVersion: number) => void;
   onCancel: () => void;
 }) {
   const editableBody = useMemo(
     () =>
-      message.role === 'assistant' && !wholeReply
-        ? splitEditableReply(message.content).body
-        : message.content,
-    [message.content, message.role, wholeReply]
+      message.role === 'assistant' ? splitEditableReply(message.content).body : message.content,
+    [message.content, message.role]
   );
   const [draft, setDraft] = useState(editableBody);
   const [baseVersion] = useState(message.edit_version ?? 0);
@@ -142,7 +134,7 @@ export function ChatMessageInlineEditor({
   const blocked = disabled || !enabled || pending || !draft.trim() || draft.length > maximum;
   const handleSave = () => {
     if (pending || disabled || !enabled) return;
-    if (message.role === 'assistant' && !wholeReply && splitEditableReply(draft).protectedTail) {
+    if (message.role === 'assistant' && splitEditableReply(draft).protectedTail) {
       onValidationError('这里只需填写正文，下面的选项、状态和记忆会自动保留。');
       return;
     }
@@ -177,13 +169,12 @@ export function ChatMessageInlineEditor({
         </p>
       ) : null}
       <InlineEditorFooter
-        hint={message.role === 'assistant' && !wholeReply ? '仅编辑正文' : '只修改这一条'}
+        hint={message.role === 'assistant' ? '仅编辑正文' : '只修改这一条'}
         pending={pending}
         blocked={blocked}
         changed={draft !== editableBody}
         onCancel={onCancel}
         onSave={handleSave}
-        onRegenerate={onRegenerate && (() => onRegenerate(draft, baseVersion))}
       />
     </div>
   );
@@ -196,7 +187,6 @@ function InlineEditorFooter({
   changed,
   onCancel,
   onSave,
-  onRegenerate,
 }: {
   hint: string;
   pending: boolean;
@@ -204,11 +194,10 @@ function InlineEditorFooter({
   changed: boolean;
   onCancel: () => void;
   onSave: () => void;
-  onRegenerate?: () => void;
 }) {
   return (
     <div className="mt-2 flex items-center justify-between gap-2 border-t border-border dark:border-white/5 pt-2">
-      <span className="text-[11px] text-muted-foreground">{onRegenerate ? null : hint}</span>
+      <span className="text-[11px] text-muted-foreground">{hint}</span>
       <div className="flex gap-1">
         <Button
           type="button"
@@ -221,7 +210,6 @@ function InlineEditorFooter({
         </Button>
         <Button
           type="button"
-          variant={onRegenerate ? 'secondary' : 'default'}
           className="min-h-11 gap-1 rounded-xl px-4"
           disabled={blocked || !changed}
           onClick={onSave}
@@ -233,16 +221,6 @@ function InlineEditorFooter({
           )}
           {pending ? '保存中' : '保存'}
         </Button>
-        {onRegenerate ? (
-          <Button
-            type="button"
-            className="min-h-11 rounded-xl px-4"
-            disabled={blocked}
-            onClick={onRegenerate}
-          >
-            重新生成
-          </Button>
-        ) : null}
       </div>
     </div>
   );

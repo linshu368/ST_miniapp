@@ -58,6 +58,7 @@ Supabase Auth 平台主体与受保护认证来源
 - `continuation_snapshot_turns` E：续章快照原文，记忆压缩点之后的轮次，不可变，随快照删除
 - `continuation_seed_sessions` S：接手时给接手者建的隐藏种子会话，可见会话是它的普通分支
 - `advanced_chat_settings` S：高级卡对话里玩家给这段对话做的设置，最多一行
+- `advanced_chat_world_books` S：玩家给一段大世界卡对话单独加的世界书，最多一行，没有行 = 没加
 - `chat_branch_turns` S
 - `chat_folders` E
 - `chat_history_display_metadata` E：每轮的 request_id 与首轮开场白

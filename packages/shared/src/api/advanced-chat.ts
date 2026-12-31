@@ -2,10 +2,12 @@
 import { z } from 'zod';
 import {
   AdvancedModelParamsSchema,
+  AdvancedWorldBookEntrySchema,
   type AdvancedModelParams,
   type AdvancedOpening,
   type AdvancedShortcut,
   type AdvancedTextRule,
+  type AdvancedWorldBookEntry,
 } from './advanced-cards';
 
 const ChatPrompt = z.string().max(20_000);
@@ -18,6 +20,16 @@ export const AdvancedChatSettingsSchema = AdvancedModelParamsSchema.extend({
   post_prompt: ChatPrompt,
 }).strict();
 export type AdvancedChatSettings = z.infer<typeof AdvancedChatSettingsSchema>;
+
+/** 玩家给一段对话加的世界书：手写的，远用不到卡的规模；数据库另有总字数上限。 */
+export const ADVANCED_CHAT_WORLD_BOOK_LIMITS = { entries: 100, totalChars: 200_000 } as const;
+export const AdvancedChatWorldBookSchema = z
+  .array(AdvancedWorldBookEntrySchema)
+  .max(ADVANCED_CHAT_WORLD_BOOK_LIMITS.entries)
+  .refine(
+    (entries) => JSON.stringify(entries).length <= ADVANCED_CHAT_WORLD_BOOK_LIMITS.totalChars,
+    '世界书内容太长'
+  );
 
 /** GET /api/v1/conversations/:id/advanced-view；已有对话固定在当时的版本，还没开始的取最新可用内容。 */
 export interface AdvancedChatView {
@@ -36,6 +48,8 @@ export interface AdvancedChatView {
   /** 作者推荐的模型；没推荐是空串。只提示，不替玩家切换 */
   recommended_model: string;
   settings: AdvancedChatSettings;
+  /** 只属于这段对话的世界书，和卡里的一起生效；开分支时带过去 */
+  world_book: AdvancedWorldBookEntry[];
   /** 玩家对所有高级卡对话生效的模型参数 */
   player_params: AdvancedModelParams;
   /** 作者在卡里设的模型参数 */
@@ -50,6 +64,15 @@ export const PatchAdvancedChatSettingsSchema = AdvancedChatSettingsSchema.partia
 export type PatchAdvancedChatSettingsRequest = z.infer<typeof PatchAdvancedChatSettingsSchema>;
 export interface PatchAdvancedChatSettingsData {
   settings: AdvancedChatSettings;
+}
+
+/** PUT /api/v1/conversations/:id/advanced-world-book：整份替换，空数组就是清空。 */
+export const PutAdvancedChatWorldBookSchema = z
+  .object({ entries: AdvancedChatWorldBookSchema })
+  .strict();
+export type PutAdvancedChatWorldBookRequest = z.infer<typeof PutAdvancedChatWorldBookSchema>;
+export interface PutAdvancedChatWorldBookData {
+  world_book: AdvancedWorldBookEntry[];
 }
 
 /** PATCH /api/v1/advanced-chat-preferences：全局模型参数，规则同上。 */
