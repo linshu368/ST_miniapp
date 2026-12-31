@@ -320,3 +320,9 @@ export const CARD_MOD_TOO_LONG = 'CARD_MOD_TOO_LONG';
 export const CARD_MOD_BLOCKED = 'CARD_MOD_BLOCKED';
 export const CARD_MOD_REVIEW_UNAVAILABLE = 'CARD_MOD_REVIEW_UNAVAILABLE';
 export const CARD_MOD_TOO_MANY = 'CARD_MOD_TOO_MANY';
+
+/** 运营平台「MOD 公开检查」：换成别的检查后才关。 */
+export const CARD_MOD_CONFIG_KEY = 'card_mod_config';
+export const CardModConfigSchema = z.object({ public_review_enabled: z.boolean() }).strict();
+export type CardModConfig = z.infer<typeof CardModConfigSchema>;
+export const DEFAULT_CARD_MOD_CONFIG: CardModConfig = { public_review_enabled: true };
