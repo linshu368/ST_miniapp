@@ -21,6 +21,24 @@ test('@creator @advanced @layout 切换卡种时切换条停在原处', async ({
 });
 
 test('@creator @advanced 大世界卡和 MOD 页也有写卡助手，问题跟着页面换', async ({ page }) => {
+  // 假后端没有手册接口，这里只给抽屉一份最小目录
+  await page.route('**/api/creator/assistant/manual', (route) =>
+    route.fulfill({
+      json: {
+        success: true,
+        data: {
+          doc_id: 'creator-manual',
+          title: '角色卡创作手册',
+          updated_at: '2026-12-31',
+          assistant_name: '写卡助手',
+          welcome_message: '有问题直接问我',
+          escalation_notice: 'Bug 请找客服',
+          entry: { id: 'overview', title: '总览', path: 'README.md' },
+          modules: [],
+        },
+      },
+    })
+  );
   for (const path of ['/creation/advanced/import', '/creation/mods']) {
     await page.goto(path);
     await expect(assistant(page)).toBeVisible({ timeout: 30_000 });
