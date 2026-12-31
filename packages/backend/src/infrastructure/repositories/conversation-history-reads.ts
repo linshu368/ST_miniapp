@@ -15,6 +15,18 @@ import { readConversationPage } from './conversation-page-retry.js';
 const MESSAGE_DISPLAY_COLUMNS =
   'id,user_id,model,user_input,assistant_reply,character_id,status,deduction_rate,created_at,llm_finish_reason,llm_charge_id,session_id,turn_index,revision,postprocess_version,first_token_preview,is_inherited,liked,user_deleted,assistant_deleted,user_edit_version,assistant_edit_version,display_request_id,display_opening_message';
 
+const REFILL_TURNS = 25;
+const MAX_PAGE_READS = 4;
+
+/** 第 n 个没整轮删掉的在第几行；不够 n 个是 -1 */
+function nthKeptTurn(rows: ConversationHistoryRow[], count: number): number {
+  let kept = 0;
+  return rows.findIndex((row) => {
+    if (!(row.user_deleted && row.assistant_deleted)) kept += 1;
+    return kept === count;
+  });
+}
+
 export class ConversationHistoryReads {
   constructor(private readonly db: DomainDb) {}
   /**
@@ -158,14 +170,54 @@ export class ConversationHistoryReads {
     diagnostics: { attempts: number; elapsedMs: number };
   }> {
     const turnLimit = Math.max(Math.ceil(clampLimit(options.limit, 50, 200) / 2), 1);
+    const rows: ConversationHistoryRow[] = [];
+    let attempts = 0;
+    let elapsedMs = 0;
+    let oldest = options.beforeTurnIndex;
+    let exhausted = false;
+    let end = -1;
+    // 整轮删掉的不占名额，否则一次删掉一串之后，打开对话会看不到前面还在的内容，甚至整页空白。
+    // 删掉的轮次照样带回去：前端靠连续的编号判断中间有没有漏页。
+    for (let reads = 0; end < 0 && !exhausted && reads < MAX_PAGE_READS; reads += 1) {
+      const limit = reads ? REFILL_TURNS : turnLimit;
+      const read = await this.readPage(sessionId, options, limit, oldest);
+      rows.push(...read.rows);
+      attempts += read.attempts;
+      elapsedMs += read.elapsedMs;
+      oldest = rows.at(-1)?.turn_index;
+      exhausted = read.rows.length <= limit;
+      end = nthKeptTurn(rows, turnLimit);
+    }
+    const page = (end < 0 ? rows : rows.slice(0, end + 1)).reverse();
+    const hasMore = !exhausted || page.length < rows.length;
+    const persistedOpening = page[0]?.display_opening_message ?? null;
+    const messages = page.flatMap(toChatMessages);
+    const opening = persistedOpening ?? (!hasMore ? await openingMessage : '');
+    if (!hasMore && opening.trim()) {
+      messages.unshift(toOpeningMessage(sessionId, opening));
+    }
+    return {
+      messages,
+      hasMore,
+      diagnostics: { attempts, elapsedMs },
+    };
+  }
+
+  /** 从新到旧，最多多带一轮，用来判断前面还有没有 */
+  private async readPage(
+    sessionId: string,
+    { userId, signal: external }: { userId: string; signal?: AbortSignal },
+    turnLimit: number,
+    beforeTurnIndex: number | undefined
+  ): Promise<{ rows: ConversationHistoryRow[]; attempts: number; elapsedMs: number }> {
     // 详情页每轮收口与向上翻页都在关键热路径上：直连 Postgres 调用函数，避免 supabase-js REST 经过 Cloudflare 引入抖动。
     const result = await readConversationPage<ConversationHistoryRow[]>(async (signal) => {
       try {
         const rows = await queryRestShapedRows<ConversationHistoryRow>(
           Prisma.sql`select * from experience.list_chat_message_page(
-              p_user_id => ${options.userId}::uuid,
+              p_user_id => ${userId}::uuid,
               p_session_id => ${sessionId}::uuid,
-              p_before_turn_index => ${options.beforeTurnIndex ?? null}::int,
+              p_before_turn_index => ${beforeTurnIndex ?? null}::int,
               p_turn_limit => ${turnLimit}::int
             )`,
           signal
@@ -182,38 +234,23 @@ export class ConversationHistoryReads {
           },
         };
       }
-    }, options.signal);
-    if (!Array.isArray(result.data) || result.data.length > turnLimit + 1) {
+    }, external);
+    const rows = result.data;
+    if (!Array.isArray(rows) || rows.length > turnLimit + 1) {
       throw new Error('Invalid conversation page result');
     }
-    const latest = result.data as ConversationHistoryRow[];
     if (
-      latest.some(
+      rows.some(
         (row) => row.session_id !== sessionId || !row.id || !Number.isInteger(row.turn_index)
       )
     ) {
       throw new Error('Invalid conversation page identity');
     }
     // Keep the transport's serialization order out of the cursor contract.
-    latest.sort((left, right) => right.turn_index - left.turn_index);
-    if (new Set(latest.map((row) => row.turn_index)).size !== latest.length) {
+    rows.sort((left, right) => right.turn_index - left.turn_index);
+    if (new Set(rows.map((row) => row.turn_index)).size !== rows.length) {
       throw new Error('Duplicate conversation page turn');
     }
-    const hasMore = latest.length > turnLimit;
-    const page = latest.slice(0, turnLimit).reverse();
-    const persistedOpening = page[0]?.display_opening_message ?? null;
-    const messages = page.flatMap(toChatMessages);
-    const opening = persistedOpening ?? (!hasMore ? await openingMessage : '');
-    if (!hasMore && opening.trim()) {
-      messages.unshift(toOpeningMessage(sessionId, opening));
-    }
-    return {
-      messages,
-      hasMore,
-      diagnostics: {
-        attempts: result.attempts,
-        elapsedMs: result.elapsedMs,
-      },
-    };
+    return { rows, attempts: result.attempts, elapsedMs: result.elapsedMs };
   }
 }
