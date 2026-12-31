@@ -4,6 +4,7 @@
  * 内容直接从卡的定义里取栏目，结构也一样，所以编辑组件、拼提示词、图片校验都和卡共用一份。
  */
 import { z } from 'zod';
+import { ADVANCED_ASSIST_LIMITS } from './advanced-card-assist';
 import type { CreatorVisibility } from './creator-characters';
 import { CreatorVisibilitySchema } from './creator-characters';
 import {
@@ -186,6 +187,8 @@ export interface CardMod {
   revision: number;
   /** ready = 至少发布过一次（公开或私有） */
   state: 'draft' | 'ready';
+  /** 草稿和正在用的不一样：公开的还没点更新，私有的字数超了没能生效 */
+  unpublished_changes: boolean;
   visibility: CreatorVisibility;
   /** 专用于哪张卡；null = 通用 */
   character: CardModCharacter | null;
@@ -218,6 +221,8 @@ export interface CardModItem {
   owned: boolean;
   /** 草稿只有作者自己看得到 */
   state: 'draft' | 'ready';
+  /** 只有自己做的才会是 true，同 CardMod */
+  unpublished_changes: boolean;
   visibility: CreatorVisibility;
   character: CardModCharacter | null;
   facts: CardModFacts;
@@ -301,7 +306,7 @@ export const CreateCardModSchema = z
   .object({ id: z.string().uuid(), content: CardModContentSchema.optional() })
   .strict();
 export type CreateCardModRequest = z.infer<typeof CreateCardModSchema>;
-/** PATCH /api/card-mods/:id：只存草稿，不影响正在用的人。 */
+/** PATCH /api/card-mods/:id：存草稿。公开的不影响正在用的人；私有的只有自己在用，存了就生效。 */
 export const SaveCardModSchema = z
   .object({ expected_revision: z.number().int().positive(), content: CardModContentSchema })
   .strict();
@@ -316,12 +321,33 @@ export const PublishCardModSchema = z
   .strict();
 export type PublishCardModRequest = z.infer<typeof PublishCardModSchema>;
 
+const AssistAsk = z.string().trim().min(1).max(ADVANCED_ASSIST_LIMITS.askChars);
+const AssistPrompt = z.string().max(CARD_MOD_LIMITS.chars);
+/** POST /api/card-mods/assist：说一句，帮玩家写成三种提示词；只返回，不保存。 */
+export const AssistCardModSchema = z
+  .object({
+    ask: AssistAsk,
+    earlier: z.array(AssistAsk).max(ADVANCED_ASSIST_LIMITS.earlierAsks),
+    /** 编辑器里此刻写着的 */
+    current: z
+      .object({ system_prompt: AssistPrompt, pre_prompt: AssistPrompt, post_prompt: AssistPrompt })
+      .strict(),
+  })
+  .strict();
+export type AssistCardModRequest = z.infer<typeof AssistCardModSchema>;
+export type CardModPrompts = AssistCardModRequest['current'];
+export interface AssistCardModData extends CardModPrompts {
+  /** 帮着起的名字；在已有内容上改时是空串 */
+  title: string;
+}
+
+export const CARD_MOD_ASSIST_REFUSED = 'CARD_MOD_ASSIST_REFUSED';
 export const CARD_MOD_TOO_LONG = 'CARD_MOD_TOO_LONG';
 export const CARD_MOD_BLOCKED = 'CARD_MOD_BLOCKED';
 export const CARD_MOD_REVIEW_UNAVAILABLE = 'CARD_MOD_REVIEW_UNAVAILABLE';
 export const CARD_MOD_TOO_MANY = 'CARD_MOD_TOO_MANY';
 
-/** 运营平台「MOD 公开检查」：换成别的检查后才关。 */
+/** 运营平台「MOD 未成年内容拦截」里的公开前检查：换成别的检查后才关。 */
 export const CARD_MOD_CONFIG_KEY = 'card_mod_config';
 export const CardModConfigSchema = z.object({ public_review_enabled: z.boolean() }).strict();
 export type CardModConfig = z.infer<typeof CardModConfigSchema>;

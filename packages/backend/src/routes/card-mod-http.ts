@@ -1,7 +1,10 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import {
+  ADVANCED_ASSIST_BUSY,
+  ADVANCED_ASSIST_FAILED,
   ADVANCED_IMAGE_UNAVAILABLE,
   ADVANCED_IMPORT_TOO_LARGE,
+  CARD_MOD_ASSIST_REFUSED,
   CARD_MOD_BLOCKED,
   CARD_MOD_REVIEW_UNAVAILABLE,
   CARD_MOD_TOO_LONG,
@@ -35,6 +38,21 @@ const ERRORS: Record<string, { status: number; code: string; message: string }> 
     status: 503,
     code: CARD_MOD_REVIEW_UNAVAILABLE,
     message: '暂时不能公开，稍后再试；可以先存成私有',
+  },
+  [ADVANCED_ASSIST_BUSY]: {
+    status: 429,
+    code: ADVANCED_ASSIST_BUSY,
+    message: '上一句还在写，请稍等',
+  },
+  [ADVANCED_ASSIST_FAILED]: {
+    status: 502,
+    code: ADVANCED_ASSIST_FAILED,
+    message: '这次没写成，原内容没动，换个说法再试一次',
+  },
+  [CARD_MOD_ASSIST_REFUSED]: {
+    status: 422,
+    code: CARD_MOD_ASSIST_REFUSED,
+    message: '这个写不了，换个别的效果吧',
   },
   [ADVANCED_IMPORT_TOO_LARGE]: {
     status: 413,
@@ -96,12 +114,15 @@ function sendCardModFailure(
 }
 
 export const handleCardMod =
-  (action: string, run: (request: FastifyRequest, userId: string) => Promise<unknown>) =>
+  (
+    action: string,
+    run: (request: FastifyRequest, userId: string, reply: FastifyReply) => Promise<unknown>
+  ) =>
   async (request: FastifyRequest, reply: FastifyReply) => {
     reply.header('Cache-Control', 'private, no-store');
     try {
       if (!request.user) return reply.code(401).send(fail('UNAUTHORIZED', '请先登录'));
-      return reply.send(ok(await run(request, (await getOrCreateDbUser(request.user)).id)));
+      return reply.send(ok(await run(request, (await getOrCreateDbUser(request.user)).id, reply)));
     } catch (err) {
       return sendCardModFailure(request, reply, action, err);
     }

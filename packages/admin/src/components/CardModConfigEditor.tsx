@@ -20,7 +20,7 @@ export function CardModConfigEditor(props: {
         <Typography.Text strong>公开前检查</Typography.Text>
       </Space>
       <Typography.Text type="secondary">
-        只拦一件事：涉及未成年人的色情内容不能公开。成人内容、私有的 MOD
+        玩家公开 MOD 时，涉及未成年人的色情内容不能公开。成人内容、私有的 MOD
         都不拦。检查时模型出错会让作者重试，不会放行。
       </Typography.Text>
       {on ? null : (
@@ -31,6 +31,10 @@ export function CardModConfigEditor(props: {
           description="目前没有别的检查兜底，请先确认自己的检查已经上线。"
         />
       )}
+      <Typography.Text strong>帮写时不写（固定开着）</Typography.Text>
+      <Typography.Text type="secondary">
+        玩家让「帮我写」把未成年人写进色情内容时，直接回「这个写不了」。只管帮写这一个功能，不影响公开前检查，也不影响玩家自己手写。
+      </Typography.Text>
     </Space>
   );
 }

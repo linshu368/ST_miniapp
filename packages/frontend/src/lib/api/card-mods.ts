@@ -8,18 +8,22 @@ import {
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query';
-import type {
-  CardModActiveData,
-  CardModChoices,
-  CardModContent,
-  CardModLibraryData,
-  CardModMarketData,
-  CardModMarketQuery,
-  CardModScope,
-  GetCardModData,
-  PublishCardModRequest,
-  PutCardModChoicesData,
-  TransferAdvancedImageData,
+import {
+  ADVANCED_ASSIST_TIMEOUT_MS,
+  type AssistCardModData,
+  type AssistCardModRequest,
+  type CardMod,
+  type CardModActiveData,
+  type CardModChoices,
+  type CardModContent,
+  type CardModLibraryData,
+  type CardModMarketData,
+  type CardModMarketQuery,
+  type CardModScope,
+  type GetCardModData,
+  type PublishCardModRequest,
+  type PutCardModChoicesData,
+  type TransferAdvancedImageData,
 } from '@miniapp/shared';
 import { accountScope } from '@/lib/auth/session';
 import { refreshAdvancedChatViews } from './advanced-chat';
@@ -57,6 +61,16 @@ export function saveCardMod(id: string, revision: number, content: CardModConten
   });
 }
 
+/** 说一句，帮忙写成三种提示词；只拿回来，不保存。 */
+export function assistCardMod(body: AssistCardModRequest, signal: AbortSignal) {
+  return apiClient<AssistCardModData>('/api/card-mods/assist', {
+    method: 'POST',
+    body: JSON.stringify(body),
+    timeoutMs: ADVANCED_ASSIST_TIMEOUT_MS,
+    signal,
+  });
+}
+
 export function fetchCardMod(id: string) {
   return apiClient<GetCardModData>(modPath(id), { queuePriority: 'critical' });
 }
@@ -70,9 +84,10 @@ export function transferCardModImage(url: string) {
   });
 }
 
-export function useCardModQuery(id: string) {
+export function useCardModQuery(id: string, enabled = true) {
   return useQuery({
     queryKey: cardModKeys.detail(id),
+    enabled,
     queryFn: ({ signal }) =>
       apiClient<GetCardModData>(modPath(id), { signal, queuePriority: 'critical' }),
     staleTime: 30_000,
@@ -130,6 +145,18 @@ function useActiveChanged() {
     });
     void client.invalidateQueries({ queryKey: cardModKeys.library() });
     refreshAdvancedChatViews(client);
+  };
+}
+
+/** 编辑器存上以后：列表跟着换；私有的存了就生效，开着它的对话也要换。 */
+export function useCardModSaved() {
+  const client = useQueryClient();
+  const changed = useActiveChanged();
+  return (mod: CardMod) => {
+    client.setQueryData<GetCardModData>(cardModKeys.detail(mod.id), { mod });
+    const live = mod.state === 'ready' && mod.visibility === 'private' && !mod.unpublished_changes;
+    if (live) changed(null);
+    else void client.invalidateQueries({ queryKey: cardModKeys.library() });
   };
 }
 

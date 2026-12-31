@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ADVANCED_ASSIST_LIMITS, type AdvancedAssistTarget } from '@miniapp/shared';
 import type { StageIssue } from '@/lib/advanced-card/stage-inspect';
 import { assistAdvancedCard } from '@/lib/api/advanced-cards';
+import type { Assist } from './assist-box';
 import type { AdvancedEditorModel } from './use-advanced-editor';
 
 export const EDIT_VIEWS = ['表单', '预览'] as const;
@@ -25,15 +26,8 @@ interface Change {
   before: string;
   after: string;
 }
-interface Slot {
+interface Slot extends Pick<Assist, 'text' | 'busy' | 'error' | 'note' | 'warning'> {
   view: EditView;
-  text: string;
-  busy: boolean;
-  error: string;
-  /** 改好了但还有没解决的地方 */
-  note: string;
-  /** 作者自己手写之后量出来的问题 */
-  warning: string;
   changes: Change[];
 }
 const EMPTY: Slot = {
@@ -46,13 +40,9 @@ const EMPTY: Slot = {
   changes: [],
 };
 
-export interface CardAssist extends Omit<Slot, 'changes'> {
-  /** 当前内容就是上一句改出来的，可以撤回；作者自己动过以后就不能了，免得把手改的也撤掉 */
-  canUndo: boolean;
+export interface CardAssist extends Assist {
+  view: EditView;
   setView: (view: EditView) => void;
-  setText: (text: string) => void;
-  say: () => void;
-  undo: () => void;
 }
 
 interface Inspection {
@@ -115,6 +105,7 @@ export function useCardAssist(editor: AdvancedEditorModel, checkHandWritten: boo
     }, CHECK_DELAY_MS);
     return () => window.clearTimeout(timer);
   }, [checkHandWritten, busy, css, inspect, patch]);
+  // 作者自己动过以后就不能撤回了，免得把手改的也撤掉
   const lastChange = (target: AdvancedAssistTarget) => {
     const change = slots[target].changes.at(-1);
     return change?.after === content[FIELD[target]] ? change : undefined;
