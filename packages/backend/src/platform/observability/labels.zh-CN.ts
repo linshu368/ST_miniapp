@@ -59,6 +59,8 @@ export const chineseLogCatalog: LogPresentationCatalog = {
     'GET:/api/v1/conversations/:id': '读取会话详情',
     'POST:/api/v1/conversations/:id/messages': '发送聊天消息',
     'GET:/api/characters': '读取角色大厅',
+    'GET:/api/characters/directory': '读取大厅列表',
+    'GET:/api/characters/cards': '读取大厅后续角色',
     'GET:/api/v1/models/config': '读取模型配置',
     'POST:/api/v1/models/select': '选择聊天模型',
     'POST:/api/v1/conversations/:sessionId/messages/:messageId/image': '提交聊天附图生成',

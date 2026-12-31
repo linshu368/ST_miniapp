@@ -18,6 +18,8 @@ interface LobbyGridProps {
   sort: LobbySort;
   onSelect: (id: string) => void;
   onImageSettled: (id: string, outcome: 'loaded' | 'error') => void;
+  /** 已经翻到、内容还在路上的张数：先占住位置，到了原地换成卡片 */
+  pendingCount: number;
   className?: string;
 }
 
@@ -31,6 +33,7 @@ export function LobbyGrid({
   sort,
   onSelect,
   onImageSettled,
+  pendingCount,
   className,
 }: LobbyGridProps) {
   const slots = useMemo(
@@ -59,6 +62,7 @@ export function LobbyGrid({
           />
         </Fragment>
       ))}
+      <PendingCards count={pendingCount} />
     </div>
   );
 }
@@ -73,9 +77,18 @@ export function LobbyGridSkeleton({ className }: { className?: string }) {
       )}
       aria-label="加载中"
     >
-      {Array.from({ length: 4 }).map((_, i) => (
-        <div key={i} className="aspect-[3/4] w-full animate-breath rounded-[14px] bg-card" />
-      ))}
+      <PendingCards count={4} />
     </div>
   );
+}
+
+function PendingCards({ count }: { count: number }) {
+  return Array.from({ length: count }, (_, i) => (
+    <div
+      key={i}
+      data-lobby-pending
+      aria-hidden
+      className="aspect-[3/4] w-full animate-breath rounded-[14px] bg-card"
+    />
+  ));
 }

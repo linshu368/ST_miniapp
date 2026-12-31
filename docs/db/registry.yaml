@@ -933,7 +933,7 @@ tables:
         app_core.character_versions,
         app_core.character_listings,
       ]
-    note: 大厅日榜（近 3 天）、周榜、月榜的排序分，只存上榜的卡，每小时整份重算；没上榜的卡读路径接推荐顺序，表为空也不影响大厅
+    note: 大厅日榜（近 3 天）、周榜、月榜的排序分，只存上榜的卡，每 3 小时整份重算；没上榜的卡读路径接推荐顺序，表为空也不影响大厅
   features.character_deep_experience_stats:
     {
       nature: D,

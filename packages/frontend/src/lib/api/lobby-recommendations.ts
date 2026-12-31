@@ -1,11 +1,9 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  LOBBY_ROTATION_HEAD_SIZE,
-  type GetCharactersData,
-  type LobbySort,
+  LOBBY_DIRECTORY_HEAD_SIZE,
   type LobbyRecommendationData,
   type LobbyRecommendationExposures,
   type LobbyRecommendationExposuresData,
@@ -17,7 +15,6 @@ import {
   lobbyViewerScope,
   markLobbyVisit,
   needsLobbyHeadCheck,
-  projectLobbyOrder,
   readLobbyRecommendation,
   rememberLobbyRecommendation,
 } from '@/lib/lobby-recommendation-state';
@@ -27,7 +24,9 @@ import {
   ENTRY_RECOMMENDATION_TIMEOUT_MS,
 } from './lobby-recommendation-request';
 import { useLobbyRecommendationChange } from './lobby-recommendation-change';
-import { characterKeys, useCharactersQuery, usePublicLobbyHead } from './characters';
+import { rememberLobbyCards, useLobbyCards } from './lobby-cards';
+import { isPersonalLobbyView, useLobbyDirectoryQuery, type LobbyView } from './lobby-directory';
+import { useLobbyPublicView } from './lobby-public-view';
 import type { LobbyReturnSnapshot } from '@/lib/lobby-return';
 
 type ReadFrame = ReturnType<typeof checkedLobbyReadFrame>;
@@ -37,19 +36,12 @@ export const lobbyRecommendationKeys = {
   viewer: (scope: string) => ['lobby-recommendation', scope] as const,
 };
 
-function hasHeadDetails(batch: LobbyRecommendationData, catalogue: GetCharactersData | undefined) {
-  if (!batch.enabled || batch.head_ids.length === 0) return true;
-  const available = new Set(catalogue?.characters.map((character) => character.id));
-  return batch.head_ids.every((id) => available.has(id));
+function hasHeadCards(batch: LobbyRecommendationData): boolean {
+  return !batch.enabled || batch.head_ids.length === 0 || batch.head_cards !== undefined;
 }
 
 /** Entry identity/cache decisions stay stable for a visit; manual intents are separate. */
-function useLobbyEntry(
-  enabled: boolean,
-  scope: string,
-  restoreBatchId: string | null | undefined,
-  client: ReturnType<typeof useQueryClient>
-) {
+function useLobbyEntry(enabled: boolean, scope: string, restoreBatchId: string | null | undefined) {
   // Re-entering the recommended tab is a new visit; expiry is not a timer on an open list.
   const returningFrame = useMemo(() => {
     const frame = lastReadFrames.get(scope);
@@ -62,10 +54,9 @@ function useLobbyEntry(
   const reuseCached = useMemo(
     () =>
       canReuseLobbyBatch(cachedAtEntry, restoreBatchId) &&
-      (cachedAtEntry?.head_cards !== undefined ||
-        (cachedAtEntry &&
-          hasHeadDetails(cachedAtEntry, client.getQueryData(characterKeys.list('recommended'))))),
-    [cachedAtEntry, restoreBatchId, client]
+      !!cachedAtEntry &&
+      hasHeadCards(cachedAtEntry),
+    [cachedAtEntry, restoreBatchId]
   );
   const visit = useMemo(
     () =>
@@ -103,11 +94,10 @@ function isAwaitingNewBatch(
   reuseCached: boolean | undefined,
   settled: boolean,
   cachedAtEntry: LobbyRecommendationData | undefined,
-  catalogue: GetCharactersData | undefined,
   entryAction?: LobbyRecommendationData['enabled'] | string
 ): boolean {
   if (!enabled || reuseCached || settled) return false;
-  if (cachedAtEntry === undefined || !hasHeadDetails(cachedAtEntry, catalogue)) return true;
+  if (cachedAtEntry === undefined || !hasHeadCards(cachedAtEntry)) return true;
   return (
     entryAction === 'open' &&
     cachedAtEntry.enabled &&
@@ -129,8 +119,7 @@ export function useLobbyRecommendation({
   const { returningFrame, cachedAtEntry, reuseCached, visit } = useLobbyEntry(
     enabled,
     scope,
-    restoreBatchId,
-    client
+    restoreBatchId
   );
   const recheck = visit?.recheck;
   const [rechecked, setRechecked] = useState<{ visit: typeof visit; frame: ReadFrame }>();
@@ -174,6 +163,7 @@ export function useLobbyRecommendation({
           setRechecked({ visit, frame });
         }
         rememberLobbyRecommendation(scope, result);
+        rememberLobbyCards(client, result.head_cards ?? []);
         completedEntry.current = entry.request_id;
       }
       return result;
@@ -201,7 +191,6 @@ export function useLobbyRecommendation({
     reuseCached,
     query.isFetchedAfterMount || query.isError,
     cachedAtEntry,
-    client.getQueryData<GetCharactersData>(characterKeys.list('recommended')),
     visit?.entry.action
   );
   const missingCovers = Boolean(
@@ -232,180 +221,116 @@ export function useLobbyRecommendation({
   };
 }
 
+// 返回时锚点之后再备的卡数：两列约 4 行再留余量，其余随滚动补齐。
+export const LOBBY_RESTORE_TAIL_COUNT = 12;
+
 interface LobbyFeedInput {
-  sort: LobbySort;
-  search: boolean;
-  /** 大世界分区：数量少，不走个性化推荐，直接取整区 */
-  worldOnly: boolean;
+  view: LobbyView;
   restore: LobbyReturnSnapshot | null;
   manualChange: boolean;
-  tailRequested: boolean;
+  /** 希望备好多少张；0 = 只要首屏，翻到哪再往后取 */
+  need: number;
+}
+
+/** 返回时要还原的那张卡（没了就用它旁边的）排在第几 */
+function anchorIndex(order: readonly string[] | undefined, restore: LobbyReturnSnapshot | null) {
+  if (!order || !restore) return -1;
+  for (const id of [restore.anchorCharacterId, ...restore.neighborCharacterIds]) {
+    const index = order.indexOf(id);
+    if (index >= 0) return index;
+  }
+  return -1;
 }
 
 /** The first complete head wins this visit. A late personal batch is cached for the next visit. */
-export function useLobbyDiscoveryFeed({
-  sort,
-  search,
-  worldOnly,
-  restore,
-  manualChange,
-  tailRequested,
-}: LobbyFeedInput) {
-  const recommended = sort === 'recommended' && !search && !worldOnly;
-  const restoringRecommended = recommended && !manualChange && restore?.sort === 'recommended';
-  const restoringPublic = Boolean(
-    restoringRecommended && !restore?.query && !restore?.recommendationBatchId
-  );
+export function useLobbyDiscoveryFeed({ view, restore, manualChange, need }: LobbyFeedInput) {
+  const recommended = isPersonalLobbyView(view);
+  const restoringPublic =
+    recommended &&
+    !manualChange &&
+    restore?.sort === 'recommended' &&
+    !restore.query &&
+    !restore.recommendationBatchId;
   const recommendation = useLobbyRecommendation({
     enabled: recommended && !restoringPublic,
     restoreBatchId: restore?.recommendationBatchId,
   });
-  const deepReturn = Boolean(
-    restoringRecommended &&
-    restore &&
-    restore.loadedCharacterIds.indexOf(restore.anchorCharacterId) >= LOBBY_ROTATION_HEAD_SIZE
-  );
-  const usesDirectory =
-    !recommended || tailRequested || deepReturn || Boolean(recommendation.frame?.hasMissingCovers);
-  const directory = useCharactersQuery(sort, usesDirectory, worldOnly);
   const batch =
     recommendation.ready && recommendation.data?.enabled ? recommendation.data : undefined;
-  const privateHeadReady =
-    !!batch &&
-    (batch.head_cards !== undefined || (!!directory.data && hasHeadDetails(batch, directory.data)));
-  const [hedge, setHedge] = useState(false);
-  const [frozenPublic, setFrozenPublic] = useState<{
-    data: GetCharactersData;
-    checkedAt: number;
-  }>();
-  useEffect(() => {
-    if (!recommended || privateHeadReady || frozenPublic) return;
-    const timer = window.setTimeout(() => setHedge(true), 450);
-    return () => window.clearTimeout(timer);
-  }, [recommended, privateHeadReady, frozenPublic]);
-  const needPublic =
-    recommended &&
-    !manualChange &&
-    (restoringPublic || (!privateHeadReady && (hedge || recommendation.settled)));
-  const restoredHead = restoringPublic ? restore?.publicHead : undefined;
-  const restoreIds = useMemo(
-    () =>
-      restoringPublic ? restore?.loadedCharacterIds.slice(0, LOBBY_ROTATION_HEAD_SIZE) : undefined,
-    [restoringPublic, restore]
-  );
-  const checkRestoredHead = useMemo(
-    () =>
-      !!restoringPublic && (!restoredHead || Date.now() - restoredHead.checkedAt >= 30 * 60_000),
-    [restoringPublic, restoredHead]
-  );
-  // Recheck the original IDs, not today's top 12. An empty verified head alone means the
-  // old anchor is no longer restorable; then fall forward to the current public head.
-  const returnQuery = usePublicLobbyHead(
-    needPublic && checkRestoredHead && !!restoreIds?.length,
-    restoreIds ?? []
-  );
-  const returnedCards =
-    restoringPublic && returnQuery.isFetchedAfterMount && !returnQuery.isError
-      ? returnQuery.data
-      : undefined;
-  const replacedPublic = returnedCards?.characters.length === 0;
-  const publicQuery = usePublicLobbyHead(
-    needPublic && (replacedPublic || (!restoringPublic && !frozenPublic)),
-    undefined,
-    replacedPublic
-  );
-  const restoredSource = useMemo(
-    () => (restoredHead ? { characters: restoredHead.cards } : undefined),
-    [restoredHead]
-  );
-  const source = restoringPublic ? (restoredSource ?? returnQuery.data) : publicQuery.data;
-  const publicView =
-    recommended && !manualChange
-      ? replacedPublic
-        ? publicQuery.isFetchedAfterMount
-          ? publicQuery.data
-          : undefined
-        : (returnedCards ?? frozenPublic?.data ?? (needPublic ? source : undefined))
-      : undefined;
-  const publicCheckedAt = replacedPublic
-    ? publicQuery.dataUpdatedAt
-    : returnedCards
-      ? returnQuery.dataUpdatedAt
-      : (frozenPublic?.checkedAt ?? restoredHead?.checkedAt ?? publicQuery.dataUpdatedAt);
-  useLayoutEffect(() => {
-    if (
-      publicView &&
-      (publicView !== frozenPublic?.data || publicCheckedAt !== frozenPublic.checkedAt)
-    )
-      setFrozenPublic({ data: publicView, checkedAt: publicCheckedAt });
-  }, [publicView, publicCheckedAt, frozenPublic]);
+  const privateBatch = batch && hasHeadCards(batch) && !restoringPublic ? batch : undefined;
+  const publicView = useLobbyPublicView({
+    active: recommended && !manualChange,
+    restore: restoringPublic ? restore : undefined,
+    privateHeadReady: !!batch && hasHeadCards(batch),
+    settled: recommendation.settled,
+  });
 
-  const data = useMemo(() => {
-    if (!recommended) return directory.data;
-    // When an authoritative full list is actually requested, it governs delisting; an older
-    // full-list cache must not suppress new head cards before that reconciliation.
-    const full = usesDirectory ? directory.data?.characters : undefined;
-    if (publicView) {
-      const headIds =
-        restoringPublic && !replacedPublic
-          ? restore!.loadedCharacterIds
-          : publicView.characters.map((c) => c.id);
-      const available = full ?? publicView.characters;
-      const order = full ? [...headIds, ...full.map((c) => c.id)] : headIds;
-      return { characters: projectLobbyOrder(available, order) };
+  // 个人批次自带完整顺序；公共首屏只有 12 张，往下翻时才需要公共目录接上。
+  const usesDirectory = !recommended || (!!publicView.ids && need > publicView.ids.length);
+  const directory = useLobbyDirectoryQuery(view, usesDirectory);
+  const listed = usesDirectory ? directory.data?.order : undefined;
+  const frame = recommendation.frame;
+  const order = useMemo(() => {
+    if (!recommended) return listed;
+    if (publicView.ids) {
+      if (!listed) return publicView.ids;
+      const available = new Set(listed);
+      return [...new Set([...publicView.ids, ...listed])].filter((id) => available.has(id));
     }
-    if (!batch || !privateHeadReady || restoringPublic) return undefined;
-    const available =
-      full ?? recommendation.frame?.cards ?? batch.head_cards ?? directory.data?.characters ?? [];
-    return {
-      characters: projectLobbyOrder(available, recommendation.frame?.order ?? batch.character_ids),
-    };
-  }, [
-    recommended,
-    directory.data,
-    usesDirectory,
-    publicView,
-    restoringPublic,
-    replacedPublic,
-    restore,
-    batch,
-    privateHeadReady,
-    recommendation.frame,
-  ]);
+    return privateBatch && (frame?.order ?? privateBatch.character_ids);
+  }, [recommended, listed, publicView.ids, privateBatch, frame]);
+  const heads = recommended
+    ? (publicView.view?.characters ?? frame?.cards ?? privateBatch?.head_cards)
+    : directory.data?.characters;
 
-  const resetVisit = () => {
-    setFrozenPublic(undefined);
-    setHedge(false);
-  };
+  const anchor = useMemo(
+    () =>
+      manualChange || restore?.query.trim() !== (view.q ?? '') ? -1 : anchorIndex(order, restore),
+    [manualChange, order, restore, view.q]
+  );
+  const cards = useLobbyCards(
+    order,
+    heads,
+    Math.max(
+      need,
+      anchor < 0 ? 0 : anchor + 1 + LOBBY_RESTORE_TAIL_COUNT,
+      frame?.hasMissingCovers ? LOBBY_DIRECTORY_HEAD_SIZE : 0
+    )
+  );
+  const waiting = cards.hasTail && !cards.failed && cards.characters.length <= Math.max(anchor, 0);
+  const data = useMemo(
+    () => (order && !waiting ? { characters: cards.characters } : undefined),
+    [order, waiting, cards.characters]
+  );
+  const directoryFailed = usesDirectory && directory.isError && !directory.data;
   const isError =
-    !data &&
-    ((usesDirectory && directory.isError) ||
-      (recommended &&
-        (publicQuery.isError || returnQuery.isError) &&
-        (restoringPublic || recommendation.settled)));
+    !data && (publicView.isError || (!recommended && directoryFailed) || (!!order && cards.failed));
   return {
     recommendation,
-    resetVisit,
+    resetVisit: publicView.reset,
     data,
-    usesDirectory,
-    publicView,
-    publicCheckedAt,
-    hasUnloadedTail:
-      recommended &&
-      !usesDirectory &&
-      (publicView
-        ? publicView.characters.length >= LOBBY_ROTATION_HEAD_SIZE ||
-          (restoringPublic &&
-            !replacedPublic &&
-            (restoredHead?.hasTail === true ||
-              (restore?.loadedCharacterIds.length ?? 0) >= LOBBY_ROTATION_HEAD_SIZE))
-        : !!batch && batch.character_ids.length > (data?.characters.length ?? 0)),
-    tailFailed: recommended && usesDirectory && directory.isError && !!data,
+    publicView: publicView.view,
+    publicCheckedAt: publicView.checkedAt,
+    /** 后面还有没取回来的卡 */
+    hasUnloadedTail: cards.hasTail || (!listed && publicView.mayHaveMore),
+    /** 下一批已经在路上 */
+    loadingTail:
+      cards.loading || (usesDirectory && !directory.data && directory.fetchStatus !== 'idle'),
+    tailFailed: !!data && (cards.failed || directoryFailed),
+    retry: () => void (cards.failed ? cards.retry() : directory.refetch()),
     isError,
-    isLoading: (!data || (deepReturn && !directory.data && !directory.isError)) && !isError,
-    isFetching: usesDirectory ? directory.isFetching : !publicView && recommendation.isFetching,
-    isFetchedAfterMount: directory.isFetchedAfterMount,
-    refetch: directory.refetch,
+    isLoading: !data && !isError,
+    isFetching: usesDirectory
+      ? directory.isFetching
+      : !publicView.view && recommendation.isFetching,
+    /** 手里这份是以前存的，首图出来后要去核对一次 */
+    needsRefresh:
+      usesDirectory &&
+      !!directory.data &&
+      !directory.isFetching &&
+      !directory.isFetchedAfterMount &&
+      Date.now() - directory.dataUpdatedAt > 30_000,
+    refresh: directory.refetch,
   };
 }
 

@@ -11,6 +11,8 @@ export function apiRouteGroup(path: string): string {
   if (pathname.startsWith('/api/auth/')) return 'auth';
   if (pathname === '/api/client-policy') return 'client_policy';
   if (pathname === '/api/characters') return 'characters';
+  if (/^\/api\/(?:lobby-characters|characters)\/(?:directory|cards)$/.test(pathname))
+    return 'lobby_characters';
   if (pathname === '/api/lobby-characters') return 'lobby_characters';
   if (pathname === '/api/characters/latest-badge' || pathname === '/api/characters/latest-seen')
     return 'character_activity';

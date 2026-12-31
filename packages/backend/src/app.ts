@@ -92,6 +92,7 @@ import growthPromptRoutes from './routes/growth-prompts.js';
 import bioLinkRoutes from './routes/bio-link.js';
 import imagePlazaRoutes from './routes/image-plaza.js';
 import inviteRoutes from './routes/invite.js';
+import lobbyDirectoryRoutes from './routes/lobby-directory.js';
 import lobbyRecommendationRoutes from './routes/lobby-recommendation.js';
 import modelsRoutes from './routes/models.js';
 import notificationRoutes from './routes/notifications.js';
@@ -265,6 +266,7 @@ const APPLICATION_ROUTES: readonly ((app: FastifyInstance) => Promise<void>)[] =
   clientUpdateRoutes,
   characterRoutes,
   publicCreatorRoutes,
+  lobbyDirectoryRoutes,
   lobbyRecommendationRoutes,
   creatorCharacterRoutes,
   advancedCardRoutes,

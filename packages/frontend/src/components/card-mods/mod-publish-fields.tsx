@@ -9,7 +9,7 @@ import {
   usePublishCardModMutation,
   useSetCardModScopeMutation,
 } from '@/lib/api/card-mods';
-import { useCharacterQuery, useCharactersQuery } from '@/lib/api/characters';
+import { useCharacterQuery, useWorldCharactersQuery } from '@/lib/api/characters';
 import { useCreatorCharactersQuery } from '@/lib/api/creator-characters';
 import { GroupTitle, Loaded, Nothing, SearchBox } from './mod-lists';
 import { SCOPE_NAME } from './mod-text';
@@ -210,7 +210,7 @@ function CardPicker({
 }) {
   const [search, setSearch] = useState('');
   const mine = useCreatorCharactersQuery();
-  const worlds = useCharactersQuery('recommended', true, true);
+  const worlds = useWorldCharactersQuery();
   const word = search.trim().toLowerCase();
   return (
     <EditorSheet title="专用于哪张卡" focusFirst={false} onClose={onClose}>

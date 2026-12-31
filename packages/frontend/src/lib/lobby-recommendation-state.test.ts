@@ -9,7 +9,6 @@ import {
   lobbyViewerScope,
   markLobbyVisit,
   needsLobbyHeadCheck,
-  projectLobbyOrder,
   readLobbyRecommendation,
   rememberLobbyRecommendation,
 } from './lobby-recommendation-state';
@@ -127,15 +126,6 @@ describe('private recommendation state', () => {
     markLobbyVisit('account-without-a-batch');
     expect(lobbyEntryRequest('account-without-a-batch').action).toBe('open');
     expect(lobbyEntryRequest('account-without-a-batch').expected_batch_id).toBeNull();
-  });
-
-  it('keeps stored order while refreshing details and removing delisted cards', () => {
-    const card = (id: string, name: string) => ({ id, name }) as CharacterSummary;
-    const cards = [card(firstId, '新版名字'), card('new', '新上架'), card(secondId, '第二张')];
-    const ordered = projectLobbyOrder(cards, [secondId, 'delisted', firstId, firstId]);
-    expect(ordered.map((item) => item.id)).toEqual([secondId, firstId]);
-    expect(ordered[1]?.name).toBe('新版名字');
-    expect(projectLobbyOrder(cards, undefined)).toBe(cards);
   });
 
   it('generates a valid request UUID in older WebViews too', () => {

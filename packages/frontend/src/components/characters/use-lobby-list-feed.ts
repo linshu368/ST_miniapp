@@ -17,8 +17,12 @@ export function useLobbyListFeed({
     ...input,
     // 快照里记的是续章，不能拿去还原推荐列表。
     restore: continuations ? null : input.restore,
+    need: continuations ? 0 : input.need,
   });
-  const list = useLobbyContinuationsQuery(input.sort === 'latest' ? 'new' : 'hot', continuations);
+  const list = useLobbyContinuationsQuery(
+    input.view.sort === 'latest' ? 'new' : 'hot',
+    continuations
+  );
   const data = useMemo(
     () => (list.data ? { characters: list.data.continuations } : undefined),
     [list.data]
@@ -27,7 +31,7 @@ export function useLobbyListFeed({
   return {
     ...feed,
     data,
-    usesDirectory: false,
+    needsRefresh: false,
     hasUnloadedTail: false,
     tailFailed: false,
     isError: list.isError && !data,

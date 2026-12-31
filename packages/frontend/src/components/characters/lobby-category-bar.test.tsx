@@ -3,7 +3,7 @@ import React, { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { LOBBY_PRIMARY_CATEGORIES } from '@/lib/lobby-categories';
+import { LOBBY_PRIMARY_CATEGORIES } from '@miniapp/shared';
 
 import { LobbyBackToTop, LOBBY_BACK_TO_TOP_THRESHOLD } from './lobby-back-to-top';
 import { LobbyCategoryBar } from './lobby-category-bar';
