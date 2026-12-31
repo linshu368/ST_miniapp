@@ -104,3 +104,22 @@ test('@advanced @advanced-frame 对照：不加防护时这些绕法确实能碰
     expect.arrayContaining(['直接调用', '套srcdoc', '自己跳data页', '写在网页里的srcdoc'])
   );
 });
+
+test('@advanced @advanced-frame 引导页里点目录是滚过去，点外链不会把整页弄没', async ({ page }) => {
+  const guide = `<a href="#sec-prelude">目录</a> <a href="#%E7%AC%AC%E4%BA%8C%E7%AB%A0">中文目录</a> <a href="${outside}">外链</a>
+    <a href="#sec-prelude" onclick="document.title='作者';return false">作者自己处理</a>
+    <div style="height:3000px"></div><h2 id="sec-prelude">序</h2>
+    <div style="height:3000px"></div><h2 id="第二章">第二章</h2><div style="height:3000px"></div><a href="#">回顶部</a>`;
+  await run(page, [advancedFrameDocument(guide, null)]);
+  const inside = page.frameLocator('iframe').frameLocator('iframe');
+  const link = (name: string) => inside.getByRole('link', { name, exact: true });
+  await link('作者自己处理').click();
+  await link('外链').click();
+  await expect(inside.getByRole('heading', { name: '序' })).not.toBeInViewport();
+  await link('目录').click();
+  await expect(inside.getByRole('heading', { name: '序' })).toBeInViewport();
+  await link('中文目录').click();
+  await expect(inside.getByRole('heading', { name: '第二章' })).toBeInViewport();
+  await link('回顶部').click();
+  await expect(link('目录')).toBeInViewport();
+});
