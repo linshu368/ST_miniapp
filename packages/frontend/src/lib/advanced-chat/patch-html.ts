@@ -1,3 +1,5 @@
+import { originalStyle } from '@/lib/advanced-card/stage-ink';
+
 /**
  * 把一块已经过滤好的 HTML 换成新内容，只动变了的节点。
  * 边写边显示时整块重写会让作者的入场动画反复播、图片闪、玩家点开的面板又合上。
@@ -25,6 +27,10 @@ function sameShell(old: Node, node: Node): boolean {
   if (old.nodeType !== 1 || node.nodeType !== 1) return false;
   const shells = [old, node].map((item) => {
     const shell = item.cloneNode(false) as Element;
+    // 我们为了看得清换过的字色不算变化
+    const style = originalStyle(item as Element);
+    if (style === null) shell.removeAttribute('style');
+    else shell.setAttribute('style', style);
     if (shell.localName === 'details') shell.removeAttribute('open');
     return shell;
   });

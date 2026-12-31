@@ -1,11 +1,5 @@
-import {
-  applyReadableInk,
-  backgroundOf,
-  contrast,
-  over,
-  parseColor,
-  type Rgba,
-} from './stage-color';
+import { backgroundOf, contrast, over, parseColor, type Rgba } from './stage-color';
+import { applyReadableInk, withoutTransitions } from './stage-ink';
 
 /**
  * 量一遍对话页画面：白天和夜间各看一次字看不看得清，再看有没有横向撑破、按钮被盖住。
@@ -153,29 +147,24 @@ function layoutIssues(stage: Element): StageIssue[] {
 /** 两种昼夜在同一帧里量完再切回来，屏幕上不会闪。 */
 export function inspectStage(stage: Element): StageIssue[] {
   // 电脑上画面在内嵌的手机窗口里，要量的是那个窗口
-  const page = stage.ownerDocument;
-  const root = page.documentElement;
+  const root = stage.ownerDocument.documentElement;
   const night = root.classList.contains('dark');
   // 页面自己要等下一拍才配字色，这里当场配好，量到的才是玩家看到的
   const show = (dark: boolean) => {
     root.classList.toggle('dark', dark);
     applyReadableInk(stage);
   };
-  // 开着过渡动画时，刚切过去读到的还是原来的颜色
-  const still = page.createElement('style');
-  still.textContent = '*,*::before,*::after{transition:none!important}';
-  page.head.append(still);
-  try {
-    return [
-      ...layoutIssues(stage),
-      ...MODES.flatMap((mode) => {
-        show(mode[0] === 'night');
-        return contrastIssues(stage, mode);
-      }),
-    ];
-  } finally {
-    show(night);
-    void getComputedStyle(root).color;
-    still.remove();
-  }
+  return withoutTransitions(stage, () => {
+    try {
+      return [
+        ...layoutIssues(stage),
+        ...MODES.flatMap((mode) => {
+          show(mode[0] === 'night');
+          return contrastIssues(stage, mode);
+        }),
+      ];
+    } finally {
+      show(night);
+    }
+  });
 }

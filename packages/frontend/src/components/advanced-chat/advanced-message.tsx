@@ -18,6 +18,7 @@ import {
   type ChatMessage,
 } from '@miniapp/shared';
 import { copyText } from '@/components/continuations/continuation-share-link';
+import { inkReply } from '@/lib/advanced-card/stage-ink';
 import { useDisplayText, type DisplayRuleRunner } from '@/lib/advanced-chat/display-rules';
 import { hasVisibleContent } from '@/lib/advanced-chat/plain-text';
 import { cn } from '@/lib/utils';
@@ -65,6 +66,11 @@ export const AdvancedMessage = memo(function AdvancedMessage(props: AdvancedMess
 /** 选择器和 id 前缀都要用，换成一定合法的写法 */
 export const scopeOf = (message: ChatMessage) => `m${message.id.replace(/[^a-z0-9]/gi, '')}`;
 
+/** 作者只换了气泡底色时，字色要跟着换 */
+const inkOnMount = (bubble: HTMLElement | null) => {
+  if (bubble) inkReply(bubble);
+};
+
 function UserMessage({ message, editable, context, actions }: AdvancedMessageProps) {
   const { title, userSteps, runner } = context;
   const source = useMemo(
@@ -73,7 +79,7 @@ function UserMessage({ message, editable, context, actions }: AdvancedMessagePro
   );
   const text = useDisplayText(message.id, source, userSteps, runner);
   return (
-    <div className={cn('bd-user-msg', USER_BUBBLE_CLASS)}>
+    <div ref={inkOnMount} className={cn('bd-user-msg', USER_BUBBLE_CLASS)}>
       <div
         className={cn(ADVANCED_PROSE_CLASS, 'whitespace-pre-wrap')}
         data-msg-scope={scopeOf(message)}
