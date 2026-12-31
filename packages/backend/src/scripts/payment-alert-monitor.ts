@@ -15,6 +15,7 @@ import {
 import { VeniceBalanceMonitor } from '../features/generation/alerts/venice-balance-alerts.js';
 import { SurplusBalanceMonitor } from '../features/generation/alerts/surplus-balance-alerts.js';
 import { RelayBalanceMonitor } from '../features/generation/alerts/relay-balance-alerts.js';
+import { ChatHealthMonitor } from '../features/generation/alerts/chat-health-monitor.js';
 import { runProviderBalanceMonitorRound } from '../features/generation/alerts/provider-balance-monitor-round.js';
 import {
   observeBackgroundRun,
@@ -28,6 +29,7 @@ const veniceBalanceMonitor = new VeniceBalanceMonitor(alertPublisher, log);
 const surplusBalanceMonitor = new SurplusBalanceMonitor(alertPublisher, log);
 const packyBalanceMonitor = new RelayBalanceMonitor('packy', alertPublisher, log);
 const onexmodelBalanceMonitor = new RelayBalanceMonitor('onexmodel', alertPublisher, log);
+const chatHealthMonitor = new ChatHealthMonitor(alertPublisher, log);
 const deliveryWorker = new AlertDeliveryWorker(
   new FeishuAlertSink(config.alerting.feishuWebhookUrl),
   log
@@ -57,6 +59,7 @@ while (!shutdown.signal.aborted) {
             log,
           });
           if (balanceOutcome === 'partial') outcome = 'partial';
+          if ((await chatHealthMonitor.runOnce()) === 'partial') outcome = 'partial';
           // Delivery is non-critical: a failed drain must not make an otherwise successful monitor run fail.
           try {
             await deliveryWorker.deliverBatch();

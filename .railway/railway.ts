@@ -223,6 +223,9 @@ export default defineRailway((ctx) => {
     ONEXM_API_SECRET_BASE: stminiapp.env.ONEXM_API_SECRET_BASE,
     ONEXM_API_SECRET_KEY: stminiapp.env.ONEXM_API_SECRET_KEY,
     ONEXM_API_SECRET_USERT_ID: stminiapp.env.ONEXM_API_SECRET_USERT_ID,
+    // 只有这个服务查 Grafana，直接配在它上面，不经 stminiapp 引用
+    GRAFANA_METRICS_QUERY_URL: preserve(),
+    GRAFANA_METRICS_QUERY_TOKEN: preserve(),
   };
 
   const paymentReconcileWorker = service('stminiapp-payment-reconcile-cron', {

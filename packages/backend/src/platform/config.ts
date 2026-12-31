@@ -213,6 +213,12 @@ export const config = {
       .filter(Boolean),
   },
 
+  // 只读查询生产指标（文本对话模型巡检用）。url 是 Prometheus 数据源的查询根地址，不含 /api/v1。
+  grafanaMetrics: {
+    url: process.env.GRAFANA_METRICS_QUERY_URL?.trim() || '',
+    token: process.env.GRAFANA_METRICS_QUERY_TOKEN?.trim() || '',
+  },
+
   // Webhook 是部署 secret；日志规则只读模块文件，原支付 outbox 的 DB 策略仍独立。
   alerting: {
     logs: loadLogAlertPolicy(process.env.LOG_ALERTING_ENABLED),
