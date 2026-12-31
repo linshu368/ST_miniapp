@@ -12,6 +12,8 @@ import { type TextField } from './character-editor-fields';
 export function useEditorInteraction(draft: CharacterDraft) {
   const [editing, setEditing] = useState<TextField | null>(null);
   const [fullCover, setFullCover] = useState(false);
+  const [previewCoverUrl, setPreviewCoverUrl] = useState<string | null>(null);
+  const previewCoverUrlRef = useRef<string | null>(null);
   const [correctionField, setCorrectionField] = useState('');
   const showRequired = Boolean(correctionField);
   const [coverError, setCoverError] = useState('');
@@ -40,6 +42,9 @@ export function useEditorInteraction(draft: CharacterDraft) {
     setEditing,
     fullCover,
     setFullCover,
+    previewCoverUrl,
+    setPreviewCoverUrl,
+    previewCoverUrlRef,
     correctionField,
     setCorrectionField,
     showRequired,

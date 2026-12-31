@@ -1,0 +1,162 @@
+{
+  "id": "creation-fluency-p95-phase2",
+  "name": "creation-fluency-p95-phase2",
+  "title": "创作板块页面与按钮P95优化（二期）",
+  "description": "在一期落地并回收 24-48h 三端生产数据后，通过向后兼容的轻量契约扩展进一步压低创作板块长尾 P95：合并保存并发布单次请求（creator_publish）、试聊 test-session 附带首屏会话消息、图片与视频入口乐观跳转 Studio（create_conversation）、封面二进制直传与创作数据冷查询索引/周期评估。",
+  "status": "planning",
+  "dev_type": "fullstack",
+  "scope": "shared,frontend,backend",
+  "package": "shared",
+  "priority": "P2",
+  "creator": "cline",
+  "assignee": "cline",
+  "createdAt": "2026-12-30",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/src/api/creator-characters.ts",
+    "packages/shared/src/api/creator-test.ts",
+    "packages/backend/src/routes/creator-characters.ts",
+    "packages/backend/src/features/creator/covers.ts",
+    "packages/backend/src/features/creator/analytics-query.ts",
+    "packages/backend/src/features/creator-test/repository.ts",
+    "packages/frontend/src/components/creation/use-character-editor-submit.ts",
+    "packages/frontend/src/components/creation/image-studio-entry.tsx",
+    "packages/frontend/src/components/creator-test/use-creator-test-chat.ts",
+    "packages/frontend/src/components/creator-test/use-creator-test-session.ts",
+    "packages/frontend/src/lib/api/creator-characters.ts",
+    "packages/frontend/src/lib/api/creator-test.ts"
+  ],
+  "notes": "依赖一期（12-30-creation-fluency-p95-phase1）上线并回收 24-48h 生产实测后再按实际长尾决定各项取舍。所有契约变更必须向后兼容旧版 Android APK / 未升级 OTA 客户端；如经 EXPLAIN ANALYZE 确认需加索引，须遵守 docs/db/CONTRACT.md 并在 packages/shared/migrations/ 单文件手工走 TEST -> PROD。",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": ["shared.contracts.creator", "backend.creator", "frontend.creation"],
+      "reason": "二期涉及向后兼容的创作共享 API 契约扩展（合并保存并发布、试聊接口附带首屏消息、可选 multipart 封面上传）与创作内 Studio 乐观跳转路由；不改动其他模块边界与首开链路。"
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/creation", "/creation/data", "/chat/:id/test", "/create/studio/:id"],
+      "apis": [
+        "/api/creator/characters/:id/publish",
+        "/api/creator/characters/:id/test-session",
+        "/api/creator/covers",
+        "/api/creator/analytics",
+        "/api/image-plaza/conversations"
+      ],
+      "android": {
+        "page_p95_baseline_ms": 1500,
+        "page_p95_target_ms": 1000,
+        "baseline_route": "以一期上线后 24-48h 生产实测回填；当前一期前基线：create_conversation TG Android 3666ms / App 963ms，creator_publish App 3225~4949ms / TG 2088ms，/creation/data 5393~7339ms"
+      },
+      "ios": {
+        "page_p95_baseline_ms": 1800,
+        "page_p95_target_ms": 1200,
+        "baseline_route": "以一期上线后 24-48h 生产实测回填；当前一期前基线：create_conversation TG iOS 2344ms，creator_publish TG iOS 3844ms，creator_upload_cover TG iOS 3894ms"
+      },
+      "api": {
+        "p95_baseline_ms": 900,
+        "p95_target_ms": 500,
+        "endpoint": "以一期上线后 24-48h Prometheus 实测回填"
+      },
+      "measurement": {
+        "source": "Grafana Cloud Loki (st-fluency-android / st-fluency-web / st-fluency-telegram) + Prometheus (st_http_server_duration_seconds_bucket / st_prisma_operation_duration_seconds_bucket)",
+        "window": "开工前先回填一期上线后 24-48h 生产基线；二期上线后观测连续 24-48h 同口径对比，并核验首开与其他模块零劣化",
+        "post_release_check": "核验 creator_publish <=900ms、create_conversation <=300ms、/chat/:id/test P95 <=1200ms、/creation/data 冷查询 P95 <=1000ms 且 Prisma pool_timeout=0"
+      },
+      "notes": "二期各项按一期实测残留瓶颈按需启用，不做无数据支撑的过度改造。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": [
+        "后端合并保存发布、试聊首屏消息返回、可选 multipart 封面上传的既有 Fastify HTTP 终态日志与 Pino 业务日志",
+        "前端 Studio 乐观跳转（create_conversation）与试聊页缓存水合后的既有 st_page_navigation / st_ui_interaction 观测"
+      ],
+      "integration_points": [
+        "复用既有 Fastify operation.terminal、creator operation、creator_test.session.opened 日志",
+        "复用既有前端 action-tracker.ts 与 page-ready.ts，不新增重复日志通道"
+      ],
+      "events": [
+        {
+          "event": "st_ui_interaction",
+          "operation": "frontend.creation.interaction",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": [
+            "duration_ms",
+            "context_surface",
+            "context_os",
+            "context_route",
+            "context_action",
+            "context_interaction_kind"
+          ]
+        },
+        {
+          "event": "creator_test.session.opened",
+          "operation": "creator_test.open",
+          "levels": ["info"],
+          "outcomes": ["succeeded"],
+          "fields": ["userId", "characterId", "sessionId", "restart", "created", "elapsedMs"]
+        }
+      ],
+      "failure_paths": [
+        "合并保存并发布遇到 revision 冲突返回 409、审核拒绝返回 422、悬赏关联失败不影响发布成功并记录 creator.wish_link.rejected warn",
+        "Studio 乐观跳转后后台创建会话失败时在 Studio 页内提供明确错误态与一键重试，不丢失用户已输入提示词",
+        "multipart 封面上传超限或格式非法返回 400 并记录脱敏错误码，绝不记录二进制内容"
+      ],
+      "correlation": "沿用既有 X-Request-Id / X-Trace-Id / X-Client-Surface 与前端低基数维度。",
+      "redaction": "严禁记录角色正文、图片二进制/Base64、token、initData 或签名 URL。",
+      "alerting": "沿用既有监控与看板，不新增告警规则。",
+      "verification": [
+        "pnpm --filter @miniapp/shared test && pnpm --filter @miniapp/backend typecheck && pnpm --filter @miniapp/frontend typecheck && pnpm --filter @miniapp/admin typecheck",
+        "pnpm --filter @miniapp/backend test && pnpm --filter @miniapp/frontend test && pnpm lint:raw-sql && pnpm lint:complexity",
+        "如涉及数据库索引迁移，遵循 docs/db/CONTRACT.md，在真实 PG 验证执行计划并走 TEST -> PROD 手工发布"
+      ]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled",
+        "android": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": ["creation"],
+      "affected_routes": [
+        "/creation",
+        "/creation/characters/new",
+        "/creation/characters/:id/edit",
+        "/creation/data",
+        "/chat/:id/test",
+        "/create/studio/:id"
+      ],
+      "affected_features": [
+        "creation.character_publish",
+        "creation.cover_upload",
+        "creation.test_chat",
+        "creation.image_studio_entry",
+        "creation.analytics"
+      ],
+      "identity_constraints": "严格保持三端身份与向后兼容契约：后端同时兼容旧版（拆分 save+publish、JSON base64 封面上传、不读初始消息）与新版客户端；不触碰首开与其他模块。",
+      "notes": "开工前需基于一期实测数据与用户确认二期具体启用子项（尤其是 /creation/data 默认周期或索引方案）。"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": false,
+      "reason": "若二期不改动玩家可见默认展示规则（如不改 /creation/data 默认周期），则无需更新 AI玩法助手手册；开工前与用户确认。"
+    }
+  }
+}

@@ -31,17 +31,28 @@ vi.mock('../image-plaza/storage.js', () => ({
   downloadPlazaImage: mocks.download,
   validatePlazaImage: vi.fn(),
 }));
+vi.mock('../../lib/image-thumbnail.js', () => ({
+  generateCoverThumbnail: vi.fn(async () => ({
+    bytes: Buffer.from('thumb-webp'),
+    mimeType: 'image/webp',
+  })),
+  toStaticThumbPath: (path: string) => `thumbs/${path}.webp`,
+}));
 import {
   assertCreatorCoverAssetOwned,
   clearCreatorCoverCache,
   createCreatorCoverAsset,
   getCreatorCoverAsset,
   resolveCreatorCoverUrl,
+  resolveCreatorCoverUrls,
   resolvePublicCreatorCoverUrls,
+  storeCreatorCoverBytes,
 } from './covers.js';
+import { validatePlazaImage } from '../image-plaza/storage.js';
 
 beforeEach(() => {
   clearCreatorCoverCache();
+  mocks.from.mockClear();
   mocks.query.maybeSingle.mockReset();
   mocks.query.eq.mockClear();
   mocks.queryRestShapedRows.mockReset();
@@ -213,4 +224,64 @@ it('batch-signs large cold misses in a single chunk without degrading to warning
   );
   expect(createSignedUrl).not.toHaveBeenCalled();
   expect(log.warn).not.toHaveBeenCalled();
+});
+
+it('batch-signs owner original covers and reuses the 30m cache', async () => {
+  const idA = '70000000-0000-4000-8000-000000000201';
+  const idB = '70000000-0000-4000-8000-000000000202';
+  mocks.queryRestShapedRows.mockResolvedValueOnce([
+    { id: idA, storage_path: 'owner/a.jpg' },
+    { id: idB, storage_path: 'owner/b.jpg' },
+  ]);
+  const createSignedUrls = vi.fn(async (paths: string[]) => ({
+    error: null,
+    data: paths.map((path) => ({ path, signedUrl: 'orig-batch/' + path, error: null })),
+  }));
+  mocks.storage.mockReturnValue({ createSignedUrls });
+
+  const cold = await resolveCreatorCoverUrls([idA, idB, idA]);
+  const hot = await resolveCreatorCoverUrls([idA, idB]);
+
+  expect(cold.get(idA)).toBe('orig-batch/owner/a.jpg');
+  expect(cold.get(idB)).toBe('orig-batch/owner/b.jpg');
+  expect([...hot].sort()).toEqual([...cold].sort());
+  expect(mocks.queryRestShapedRows).toHaveBeenCalledTimes(1);
+  expect(createSignedUrls).toHaveBeenCalledTimes(1);
+  expect(createSignedUrls).toHaveBeenCalledWith(['owner/a.jpg', 'owner/b.jpg'], 3600);
+});
+
+it('uploads original and thumbnail in parallel, inserts via direct DB, and signs without re-querying DB', async () => {
+  const id = '70000000-0000-4000-8000-000000000301';
+  const userId = '70000000-0000-4000-8000-000000000302';
+  vi.mocked(validatePlazaImage).mockReturnValueOnce({
+    mimeType: 'image/jpeg',
+    width: 800,
+    height: 1024,
+  });
+  const uploadOrder: string[] = [];
+  const upload = vi.fn(async (path: string) => {
+    uploadOrder.push(path);
+    return { error: null };
+  });
+  const createSignedUrl = vi.fn(async (path: string) => ({
+    error: null,
+    data: { signedUrl: 'signed-direct/' + path },
+  }));
+  mocks.storage.mockReturnValue({ upload, createSignedUrl });
+  mocks.queryRestShapedRows.mockResolvedValueOnce([{ id }]);
+
+  const asset = await storeCreatorCoverBytes(id, userId, Buffer.from('jpeg-bytes'), 'image/jpeg');
+
+  expect(upload).toHaveBeenCalledTimes(2);
+  expect(uploadOrder[0]).toMatch(new RegExp(`^${userId}/${id}/.+\\.jpg$`));
+  expect(uploadOrder[1]).toBe(`thumbs/${uploadOrder[0]}.webp`);
+  expect(mocks.from).not.toHaveBeenCalled();
+  expect(mocks.queryRestShapedRows).toHaveBeenCalledTimes(1);
+  expect(createSignedUrl).toHaveBeenCalledTimes(1);
+  expect(asset).toEqual({
+    id,
+    image_url: `signed-direct/${uploadOrder[0]}`,
+    width: 800,
+    height: 1024,
+  });
 });

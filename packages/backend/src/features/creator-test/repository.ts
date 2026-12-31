@@ -4,8 +4,9 @@
  * 不改服务端草稿、不动 revision / 审核 / 线上版本。
  */
 
+import { Prisma } from '@prisma/client';
 import type { CharacterDraft } from '@miniapp/shared';
-import { getDomainDb } from '../../lib/supabase.js';
+import { callDbFunction } from '../../lib/db.js';
 import type { ChatSessionRow } from '../../infrastructure/repositories/ChatSessionRepository.js';
 import { readCardFormat } from '../advanced-chat/repository.js';
 import { creatorRuntime } from '../creator/repository.js';
@@ -22,23 +23,26 @@ export async function openCreatorTestSession(input: {
   if ((await readCardFormat(input.characterId)) === 'advanced')
     throw Object.assign(new Error('advanced card has no creator test'), { code: 'P0404' });
   const runtime = await creatorRuntime(input.draft);
-  const { data, error } = await getDomainDb('experience')
-    .rpc('open_creator_test_session', {
-      p_user_id: input.ownerId,
-      p_character_id: input.characterId,
-      p_runtime: runtime,
-      p_presentation: {
-        name: input.draft.name,
-        description: input.draft.description,
-        tags: input.draft.tags,
-        first_mes: input.draft.opening,
-      },
-      p_restart: input.restart,
-    })
-    .abortSignal(AbortSignal.timeout(RPC_TIMEOUT_MS));
+  const presentation = {
+    name: input.draft.name,
+    description: input.draft.description,
+    tags: input.draft.tags,
+    first_mes: input.draft.opening,
+  };
+  const { data, error } = await callDbFunction<ChatSessionRow>(
+    Prisma.sql`experience.open_creator_test_session(
+      ${input.ownerId}::uuid,
+      ${input.characterId}::uuid,
+      ${JSON.stringify(runtime)}::jsonb,
+      ${JSON.stringify(presentation)}::jsonb,
+      ${input.restart}::boolean
+    )`,
+    AbortSignal.timeout(RPC_TIMEOUT_MS)
+  );
   // SQLSTATE 原样带出（P0404 卡不可用 / 55006 正在生成），由路由翻成 HTTP 状态
   if (error) throw error;
-  const session = data as ChatSessionRow;
+  if (!data) throw new Error('open_creator_test_session returned empty row');
+  const session = data;
   // 新建的一段 created_at 与 updated_at 同刻；续用时 updated_at 被刷新
   return { session, created: session.created_at === session.updated_at };
 }

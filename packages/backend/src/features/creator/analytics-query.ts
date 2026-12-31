@@ -62,12 +62,9 @@ function buildTurnCtes(ownerId: string, start: Date | null, end: Date) {
         AND h.turn_index>COALESCE(s.branch_inherited_turns,0) AND h.revision IS NOT NULL
       GROUP BY h.character_id,h.user_id,h.session_id,h.turn_index
     )`,
-    Prisma.sql`period_turns AS MATERIALIZED (
-      SELECT * FROM logical_turns
-    )`,
     Prisma.sql`player_card AS MATERIALIZED (
       SELECT character_id,user_id,count(*) AS rounds,count(DISTINCT (occurred_at AT TIME ZONE 'Asia/Shanghai')::date) AS days
-      FROM period_turns GROUP BY character_id,user_id
+      FROM logical_turns GROUP BY character_id,user_id
     )`,
   ];
 }
@@ -193,7 +190,7 @@ export function buildCreatorAnalyticsQuery(
       'selected', (SELECT to_jsonb(o) FROM owned o WHERE o.id=${selected}::uuid),
       'summary', jsonb_build_object(
         'players', (SELECT count(DISTINCT user_id) FROM player_card),
-        'rounds', (SELECT count(*) FROM period_turns),
+        'rounds', COALESCE((SELECT sum(rounds) FROM player_card),0),
         'deepPlayers', (SELECT count(DISTINCT user_id) FROM player_card WHERE rounds>=10),
         'returningPlayers', (SELECT count(DISTINCT user_id) FROM player_card WHERE days>=2),
         'earned', COALESCE((SELECT sum(amount) FROM period_rewards),0),

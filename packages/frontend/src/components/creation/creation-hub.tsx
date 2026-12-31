@@ -1,5 +1,6 @@
 'use client';
 
+import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowUpRight,
   ChartNoAxesColumnIncreasing,
@@ -7,35 +8,150 @@ import {
   Star,
   UserRoundPen,
 } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useState } from 'react';
 
 import { AdvancedEntryCard } from '@/components/advanced-card/advanced-entry-card';
 import { CharacterCard } from '@/components/characters/character-card';
-import {
-  CharacterDetailSheet,
-  type CharacterDetailTab,
-} from '@/components/characters/character-detail-sheet';
-import { CreationBenefitsSheet } from './creation-benefits-sheet';
+import type { CharacterDetailTab } from '@/components/characters/character-detail-sheet';
 import { useCharacterSocialsQuery } from '@/lib/api/character-social';
+import { prefetchCreatorAnalyticsOverview } from '@/lib/api/creator-analytics';
 import { useFavoritesQuery } from '@/lib/api/favorites';
 import { chatEntryPath } from '@/lib/chat-entry';
 import { useFreshAfterFetch, usePageReady } from '@/lib/perf/page-ready';
 import { startPendingAction, trackInstantInteraction } from '@/lib/perf/action-tracker';
 import { cn } from '@/lib/utils';
-import { CreatedCharacters } from './created-characters';
+import { createUuid } from '@/lib/uuid';
+import { markFreshDraftId } from './character-editor-draft';
 import { ImageStudioEntry } from './image-studio-entry';
-import { LikedNovels } from '@/components/novels/liked-novels';
+
+const CreatedCharacters = dynamic(
+  () => import('./created-characters').then((m) => m.CreatedCharacters),
+  {
+    ssr: false,
+    loading: () => (
+      <div role="status" className="py-12 text-center text-sm text-muted-foreground">
+        正在读取你的角色…
+      </div>
+    ),
+  }
+);
+const LikedNovels = dynamic(
+  () => import('@/components/novels/liked-novels').then((m) => m.LikedNovels),
+  {
+    ssr: false,
+    loading: () => (
+      <div role="status" className="py-12 text-center text-sm text-muted-foreground">
+        正在读取收藏的小说…
+      </div>
+    ),
+  }
+);
+const CharacterDetailSheet = dynamic(
+  () =>
+    import('@/components/characters/character-detail-sheet').then((m) => m.CharacterDetailSheet),
+  { ssr: false }
+);
+const CreationBenefitsSheet = dynamic(
+  () => import('./creation-benefits-sheet').then((m) => m.CreationBenefitsSheet),
+  { ssr: false }
+);
+
+function CreationHeroCard({
+  onOpenBenefits,
+  onWarmNewCharacter,
+  onStartNewCharacter,
+}: {
+  onOpenBenefits: () => void;
+  onWarmNewCharacter: () => void;
+  onStartNewCharacter: () => void;
+}) {
+  return (
+    <article className="relative overflow-hidden rounded-[22px] border border-primary/25 bg-gradient-to-br from-accent via-card to-card p-5">
+      <div
+        className="pointer-events-none absolute -right-10 -top-16 size-48 rounded-full bg-primary/5"
+        aria-hidden
+      />
+      <div className="relative flex items-start justify-between gap-3">
+        <div>
+          <h2 className="flex items-center gap-2 text-xl font-semibold tracking-tight text-foreground">
+            <UserRoundPen className="size-5 text-primary" strokeWidth={1.5} aria-hidden />
+            创作角色卡
+          </h2>
+          <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+            写下想法，AI 帮你完善角色
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onOpenBenefits}
+          className="-mr-2 -mt-2 inline-flex min-h-11 shrink-0 items-center gap-0.5 rounded-lg px-2 text-xs text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          创作权益
+          <ChevronRight className="size-3" aria-hidden />
+        </button>
+      </div>
+
+      <div className="relative my-5 grid grid-cols-2 divide-x divide-primary/15">
+        <div className="pr-3">
+          <p className="text-xs leading-relaxed text-muted-foreground">他人使用消耗星尘</p>
+          <p className="mt-1 flex items-baseline gap-1.5 text-primary">
+            <strong className="text-[30px] font-semibold leading-tight tracking-[-0.045em] min-[360px]:text-[34px]">
+              40<span className="ml-0.5 text-xl">%</span>
+            </strong>
+            <span className="whitespace-nowrap text-xs">奖励给你</span>
+          </p>
+        </div>
+        <div className="pl-4">
+          <p className="text-xs leading-relaxed text-muted-foreground">公开后自己用</p>
+          <p className="mt-1 flex items-baseline gap-1.5 text-primary">
+            <strong className="text-[30px] font-semibold leading-tight tracking-[-0.045em] min-[360px]:text-[34px]">
+              6<span className="ml-1 text-xl">折</span>
+            </strong>
+            <span className="whitespace-nowrap text-xs">全部模型</span>
+          </p>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onPointerEnter={onWarmNewCharacter}
+        onTouchStart={onWarmNewCharacter}
+        onFocus={onWarmNewCharacter}
+        onClick={onStartNewCharacter}
+        className="relative flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-primary/30 bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors active:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
+      >
+        开始创作角色
+        <ArrowUpRight className="size-4" strokeWidth={1.8} aria-hidden />
+      </button>
+    </article>
+  );
+}
 
 export function CreationHub() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const searchParams = useSearchParams();
   const tab = searchParams.get('tab') === 'created' ? 'created' : 'favorites';
   // 收藏里再分「角色 / 小说」；放在 URL 里，从阅读页返回仍停在原小栏
   const favoriteKind = searchParams.get('fav') === 'novels' ? 'novels' : 'characters';
   const [benefitsOpen, setBenefitsOpen] = useState(false);
   const [preview, setPreview] = useState<{ id: string; tab: CharacterDetailTab } | null>(null);
+  const warmNewCharacter = useCallback(() => {
+    void Promise.resolve(router.prefetch('/creation/characters/new')).catch(() => {});
+  }, [router]);
+  const startNewCharacter = useCallback(() => {
+    const draftId = createUuid();
+    markFreshDraftId(draftId);
+    startPendingAction('creation_new_character', { route: '/creation' });
+    router.push(`/creation/characters/new?draft=${draftId}`);
+  }, [router]);
+  const warmAnalytics = useCallback(() => {
+    void Promise.resolve(router.prefetch('/creation/data')).catch(() => {});
+    void prefetchCreatorAnalyticsOverview(queryClient);
+  }, [queryClient, router]);
   const favorites = useFavoritesQuery();
   const favoritesFresh = useFreshAfterFetch(
     favorites.isFetching,
@@ -59,64 +175,11 @@ export function CreationHub() {
       </header>
 
       <section aria-label="创作入口" className="space-y-3">
-        <article className="relative overflow-hidden rounded-[22px] border border-primary/25 bg-gradient-to-br from-accent via-card to-card p-5">
-          <div
-            className="pointer-events-none absolute -right-10 -top-16 size-48 rounded-full bg-primary/5"
-            aria-hidden
-          />
-          <div className="relative flex items-start justify-between gap-3">
-            <div>
-              <h2 className="flex items-center gap-2 text-xl font-semibold tracking-tight text-foreground">
-                <UserRoundPen className="size-5 text-primary" strokeWidth={1.5} aria-hidden />
-                创作角色卡
-              </h2>
-              <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-                写下想法，AI 帮你完善角色
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setBenefitsOpen(true)}
-              className="-mr-2 -mt-2 inline-flex min-h-11 shrink-0 items-center gap-0.5 rounded-lg px-2 text-xs text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              创作权益
-              <ChevronRight className="size-3" aria-hidden />
-            </button>
-          </div>
-
-          <div className="relative my-5 grid grid-cols-2 divide-x divide-primary/15">
-            <div className="pr-3">
-              <p className="text-xs leading-relaxed text-muted-foreground">他人使用消耗星尘</p>
-              <p className="mt-1 flex items-baseline gap-1.5 text-primary">
-                <strong className="text-[30px] font-semibold leading-tight tracking-[-0.045em] min-[360px]:text-[34px]">
-                  40<span className="ml-0.5 text-xl">%</span>
-                </strong>
-                <span className="whitespace-nowrap text-xs">奖励给你</span>
-              </p>
-            </div>
-            <div className="pl-4">
-              <p className="text-xs leading-relaxed text-muted-foreground">公开后自己用</p>
-              <p className="mt-1 flex items-baseline gap-1.5 text-primary">
-                <strong className="text-[30px] font-semibold leading-tight tracking-[-0.045em] min-[360px]:text-[34px]">
-                  6<span className="ml-1 text-xl">折</span>
-                </strong>
-                <span className="whitespace-nowrap text-xs">全部模型</span>
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              startPendingAction('creation_new_character', { route: '/creation' });
-              router.push('/creation/characters/new');
-            }}
-            className="relative flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-primary/30 bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors active:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
-          >
-            开始创作角色
-            <ArrowUpRight className="size-4" strokeWidth={1.8} aria-hidden />
-          </button>
-        </article>
+        <CreationHeroCard
+          onOpenBenefits={() => setBenefitsOpen(true)}
+          onWarmNewCharacter={warmNewCharacter}
+          onStartNewCharacter={startNewCharacter}
+        />
         <AdvancedEntryCard />
         <ImageStudioEntry />
       </section>
@@ -252,6 +315,9 @@ export function CreationHub() {
               <Link
                 href="/creation/data"
                 prefetch={false}
+                onPointerEnter={warmAnalytics}
+                onTouchStart={warmAnalytics}
+                onFocus={warmAnalytics}
                 className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-primary/25 bg-primary/10 px-3 text-[13px] font-medium text-primary transition-colors active:bg-primary/20"
               >
                 <ChartNoAxesColumnIncreasing className="size-4" strokeWidth={1.6} aria-hidden />
@@ -264,14 +330,20 @@ export function CreationHub() {
         )}
       </section>
 
-      <CharacterDetailSheet
-        characterId={preview?.id ?? null}
-        summary={cards.find((card) => card.id === preview?.id)}
-        initialTab={preview?.tab}
-        onClose={() => setPreview(null)}
-        onEnter={(id, sessionId) => router.push(chatEntryPath(id, { sessionId, source: 'space' }))}
-      />
-      <CreationBenefitsSheet open={benefitsOpen} onOpenChange={setBenefitsOpen} />
+      {preview ? (
+        <CharacterDetailSheet
+          characterId={preview.id}
+          summary={cards.find((card) => card.id === preview.id)}
+          initialTab={preview.tab}
+          onClose={() => setPreview(null)}
+          onEnter={(id, sessionId) =>
+            router.push(chatEntryPath(id, { sessionId, source: 'space' }))
+          }
+        />
+      ) : null}
+      {benefitsOpen ? (
+        <CreationBenefitsSheet open={benefitsOpen} onOpenChange={setBenefitsOpen} />
+      ) : null}
     </main>
   );
 }

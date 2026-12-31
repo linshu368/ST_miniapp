@@ -1,16 +1,18 @@
 'use client';
 
 import { useCreatorCharacterQuery, useCreatorCharactersQuery } from '@/lib/api/creator-characters';
+import { useProductAuth } from '@/lib/auth/session';
 import { usePageReady } from '@/lib/perf/page-ready';
 import { createUuid } from '@/lib/uuid';
 import { ArrowLeft } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CharacterEditorHeader } from './character-editor-header';
 
 import { CharacterEditorCover } from './character-editor-cover';
-import { CharacterEditorDialogHost } from './character-editor-dialog-host';
+import { loadCharacterDraft, markFreshDraftId } from './character-editor-draft';
 import { UUID } from './character-editor-fields';
 import { CharacterEditorName, CharacterEditorOptions } from './character-editor-options';
 import { CharacterEditorStatus, CharacterEditorSubmit } from './character-editor-status';
@@ -22,29 +24,53 @@ import { CreationModeSwitch } from '@/components/advanced-card/creation-mode-swi
 import { useEditorTestEntry } from '@/components/creator-test/use-editor-test-entry';
 import { useSyncEditorAssistantContext } from '@/components/creator-assistant/use-creator-assistant-page-context';
 import type { EditorProps } from './use-character-editor-state';
+
+const CharacterEditorDialogHost = dynamic(
+  () => import('./character-editor-dialog-host').then((m) => m.CharacterEditorDialogHost),
+  { ssr: false }
+);
+
 export function CharacterEditorPage({ characterId }: { characterId?: string }) {
   const router = useRouter();
   const search = useSearchParams();
+  const sessionUserId = useProductAuth((state) => state.session?.userId);
   const requestedDraft = search.get('draft');
-  const draftId =
-    characterId ?? (requestedDraft && UUID.test(requestedDraft) ? requestedDraft : null);
-  const list = useCreatorCharactersQuery(!characterId);
+  const validRequestedDraft = requestedDraft && UUID.test(requestedDraft) ? requestedDraft : null;
+  const [fallbackDraftId] = useState<string | null>(() => {
+    if (characterId || validRequestedDraft) return null;
+    const id = createUuid();
+    markFreshDraftId(id);
+    return id;
+  });
+  const draftId = characterId ?? validRequestedDraft ?? fallbackDraftId;
+  // 新建页直接复用已登录会话 DB userId，避免为拿 ownerId 阻塞请求整张角色列表。
+  const list = useCreatorCharactersQuery(!characterId && !sessionUserId);
   const detail = useCreatorCharacterQuery(characterId);
-  const ownerId = characterId ? detail.data?.character.owner_user_id : list.data?.owner_user_id;
+  const ownerId = characterId
+    ? detail.data?.character.owner_user_id
+    : (sessionUserId ?? list.data?.owner_user_id);
+  const preloadedDraft = useMemo(() => {
+    if (!characterId || !sessionUserId) return undefined;
+    return loadCharacterDraft({
+      ownerId: sessionUserId,
+      draftId: characterId,
+      characterId,
+    }).catch(() => null);
+  }, [characterId, sessionUserId]);
   const route = characterId ? '/creation/characters/:id/edit' : '/creation/characters/new';
-  usePageReady(route, false, false, characterId ? detail.isError : list.isError);
+  usePageReady(route, false, false, characterId ? detail.isError : !sessionUserId && list.isError);
   useEffect(() => {
-    if (!characterId && !draftId) {
+    if (!characterId && !validRequestedDraft && draftId) {
       const params = new URLSearchParams(search.toString());
-      params.set('draft', createUuid());
+      params.set('draft', draftId);
       router.replace(`/creation/characters/new?${params.toString()}`, { scroll: false });
     }
-  }, [characterId, draftId, router, search]);
+  }, [characterId, validRequestedDraft, draftId, router, search]);
   const retry = () => {
     if (characterId) void detail.refetch();
     else void list.refetch();
   };
-  if (characterId ? detail.isError : list.isError)
+  if (characterId ? detail.isError : !sessionUserId && list.isError)
     return (
       <main className="mx-auto max-w-lg px-6 py-10">
         <Link
@@ -78,6 +104,7 @@ export function CharacterEditorPage({ characterId }: { characterId?: string }) {
       ownerId={ownerId}
       draftId={draftId}
       character={detail.data?.character}
+      preloadedDraft={ownerId === sessionUserId ? preloadedDraft : undefined}
       reloadCharacter={async () => {
         const result = await detail.refetch();
         if (result.error || !result.data)
@@ -109,6 +136,11 @@ function CharacterEditor(props: EditorProps) {
         正在恢复草稿…
       </main>
     );
+  const dialogOpen =
+    model.recoveryOpen ||
+    Boolean(model.editing) ||
+    Boolean(model.fullCover && model.coverUrl) ||
+    Boolean(model.session && model.polishOpen);
   return (
     <main
       className="mx-auto w-full max-w-lg px-6 pb-[max(24px,env(safe-area-inset-bottom))] pt-[max(20px,env(safe-area-inset-top))]"
@@ -136,7 +168,7 @@ function CharacterEditor(props: EditorProps) {
       <CharacterEditorStatusBar model={model} />
       <CharacterEditorOptions model={model} />
       <CharacterEditorSubmit model={model} />
-      <CharacterEditorDialogHost model={model} />
+      {dialogOpen ? <CharacterEditorDialogHost model={model} /> : null}
     </main>
   );
 }

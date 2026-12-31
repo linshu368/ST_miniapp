@@ -205,7 +205,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_page_navigation\" | logfmt | kind=\"measurement\" | type=\"st_page_navigation\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"android\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | unwrap duration_ms | __error__=\"\" [$__range])",
+          "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_page_navigation\" | logfmt | kind=\"measurement\" | type=\"st_page_navigation\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"android\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_surface)",
           "queryType": "instant",
           "legendFormat": "android"
         }
@@ -321,7 +321,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_ui_interaction\" | logfmt | kind=\"measurement\" | type=\"st_ui_interaction\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"android\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"feedback\" | unwrap duration_ms | __error__=\"\" [$__range])",
+          "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_ui_interaction\" | logfmt | kind=\"measurement\" | type=\"st_ui_interaction\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"android\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"feedback\" | unwrap duration_ms | __error__=\"\" [$__range]) by (context_surface)",
           "queryType": "instant",
           "legendFormat": "android"
         }
@@ -743,7 +743,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_page_navigation\" | logfmt | kind=\"measurement\" | type=\"st_page_navigation\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"android\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | unwrap duration_ms | __error__=\"\" [$__auto])",
+          "expr": "quantile_over_time(0.95, ${browser_selector:raw} |= \"st_page_navigation\" | logfmt | kind=\"measurement\" | type=\"st_page_navigation\" | app_environment=\"$environment\" | app_version=~\"$release\" | context_measurement_version=\"engineering_v1\" | context_surface=\"android\" | context_net_type=~\"^($net_type)$\" | context_outcome=\"ready\" | context_visibility=\"foreground\" | unwrap duration_ms | __error__=\"\" [$__auto]) by (context_surface)",
           "legendFormat": "点击打开 P95 · android",
           "queryType": "range"
         }
@@ -3422,13 +3422,13 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "max_over_time(${browser_selector:raw} |= \"st_telemetry_health\" | logfmt | kind=\"event\" | event_name=\"st_telemetry_health\" | app_environment=\"$environment\" | app_version=~\"$release\" | event_data_measurement_version=\"engineering_v1\" | event_data_surface=\"android\" | event_data_net_type=~\"^($net_type)$\" | unwrap event_data_source_dropped | __error__=\"\" [$__auto])",
+              "expr": "max_over_time(${browser_selector:raw} |= \"st_telemetry_health\" | logfmt | kind=\"event\" | event_name=\"st_telemetry_health\" | app_environment=\"$environment\" | app_version=~\"$release\" | event_data_measurement_version=\"engineering_v1\" | event_data_surface=\"android\" | event_data_net_type=~\"^($net_type)$\" | unwrap event_data_source_dropped | __error__=\"\" [$__auto]) by (event_data_surface)",
               "legendFormat": "dropped",
               "queryType": "range"
             },
             {
               "refId": "B",
-              "expr": "max_over_time(${browser_selector:raw} |= \"st_telemetry_health\" | logfmt | kind=\"event\" | event_name=\"st_telemetry_health\" | app_environment=\"$environment\" | app_version=~\"$release\" | event_data_measurement_version=\"engineering_v1\" | event_data_surface=\"android\" | event_data_net_type=~\"^($net_type)$\" | unwrap event_data_source_transport_failures | __error__=\"\" [$__auto])",
+              "expr": "max_over_time(${browser_selector:raw} |= \"st_telemetry_health\" | logfmt | kind=\"event\" | event_name=\"st_telemetry_health\" | app_environment=\"$environment\" | app_version=~\"$release\" | event_data_measurement_version=\"engineering_v1\" | event_data_surface=\"android\" | event_data_net_type=~\"^($net_type)$\" | unwrap event_data_source_transport_failures | __error__=\"\" [$__auto]) by (event_data_surface)",
               "legendFormat": "transport_failures",
               "queryType": "range"
             }

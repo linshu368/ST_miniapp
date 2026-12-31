@@ -65,9 +65,11 @@ describe('buildCreatorAnalyticsQuery CTE pruning and window pushdown', () => {
     expect(q.text).toContain('AS allowed');
   });
 
-  it('period=all omits lower-bound filters and NOT EXISTS seek', () => {
+  it('period=all omits lower-bound filters, NOT EXISTS seek, and redundant period_turns materialization', () => {
     const q = sqlOf({ section: 'overview', period: 'all' });
     expect(q.text).not.toContain('NOT EXISTS');
+    expect(q.text).not.toContain('period_turns AS MATERIALIZED');
+    expect(q.text).toContain('sum(rounds) FROM player_card');
     expect(q.text).not.toMatch(/h\.created_at>=/);
     expect(q.text).not.toMatch(/r\.created_at>=/);
     expect(q.text).not.toMatch(/r\.reversed_at>=/);

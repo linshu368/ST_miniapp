@@ -19,7 +19,10 @@ export function ImageStudioEntry() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const create = useCreateImagePlazaConversationMutation();
-  const warm = () => void prefetchImagePlazaConfig(queryClient);
+  const warm = () => {
+    void Promise.resolve(router.prefetch('/create/studio/new')).catch(() => {});
+    void prefetchImagePlazaConfig(queryClient);
+  };
   const open = () => {
     if (create.isPending) return;
     warm();

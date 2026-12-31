@@ -17,6 +17,7 @@ import { useEffect, useMemo } from 'react';
 import {
   getCharacterDraftChangeState,
   initialCharacterEditorDraft,
+  type StoredCharacterDraft,
 } from './character-editor-draft';
 import { useCharacterEditorDraft } from './use-character-editor-draft';
 
@@ -26,18 +27,24 @@ export type EditorProps = {
   ownerId: string;
   draftId: string;
   character?: CreatorCharacter;
+  preloadedDraft?: Promise<StoredCharacterDraft | null>;
   reloadCharacter: () => Promise<CreatorCharacter>;
 };
 export function useCharacterEditorState({
   ownerId,
   draftId,
   character,
+  preloadedDraft,
   reloadCharacter,
 }: EditorProps) {
   const router = useRouter();
   const search = useSearchParams();
   const initial = useMemo(() => initialCharacterEditorDraft(character), [character]);
-  const local = useCharacterEditorDraft({ ownerId, draftId, characterId: character?.id }, initial);
+  const local = useCharacterEditorDraft(
+    { ownerId, draftId, characterId: character?.id },
+    initial,
+    preloadedDraft
+  );
   const { ready: localReady, update: updateLocal, flush: flushLocal } = local;
   usePageReady(
     character ? '/creation/characters/:id/edit' : '/creation/characters/new',
@@ -58,8 +65,6 @@ export function useCharacterEditorState({
   const returningId = search.get('cover_asset_id');
   const requestedCover = returningId && UUID.test(returningId) ? returningId : coverAssetId;
   const cover = useCreatorCoverQuery(requestedCover);
-  const coverUrl =
-    cover.data?.asset.id === coverAssetId ? cover.data.asset.image_url : local.value.coverUrl;
   const upload = useCreateCreatorCoverMutation();
   const createStudio = useCreateImagePlazaConversationMutation();
   const save = useSaveCreatorCharacterMutation();
@@ -67,7 +72,11 @@ export function useCharacterEditorState({
   const setVisibility = useSetCreatorVisibilityMutation();
   const polishMutation = useCreatorPolishMutation();
   const interaction = useEditorInteraction(draft);
-  const { working, active, mounted, adoptedCover } = interaction;
+  const { working, active, mounted, adoptedCover, previewCoverUrl, previewCoverUrlRef } =
+    interaction;
+  const coverUrl =
+    previewCoverUrl ??
+    (cover.data?.asset.id === coverAssetId ? cover.data.asset.image_url : local.value.coverUrl);
   const missingFields = creatorPublishMissingFields(draft, coverAssetId);
   const busy = working || upload.isPending || createStudio.isPending;
   const publishing = visibility === 'public' && (publish.isPending || setVisibility.isPending);
@@ -90,24 +99,17 @@ export function useCharacterEditorState({
         : '公开角色';
   useEffect(() => {
     mounted.current = true;
-    return () => {
-      stopCharacterEditor(active, mounted);
-    };
-  }, [active, mounted]);
-  useEffect(() => {
-    const asset = cover.data?.asset;
-    if (
-      !localReady ||
-      !returningId ||
-      !asset ||
-      asset.id !== returningId ||
-      adoptedCover.current === asset.id
-    )
-      return;
-    adoptedCover.current = asset.id;
-    updateLocal((current) => ({ ...current, coverAssetId: asset.id, coverUrl: asset.image_url }));
-    router.replace(editorPath, { scroll: false });
-  }, [cover.data, returningId, localReady, updateLocal, router, editorPath, adoptedCover]);
+    return () => stopCharacterEditor(active, mounted, previewCoverUrlRef);
+  }, [active, mounted, previewCoverUrlRef]);
+  useAdoptReturnedCover({
+    asset: cover.data?.asset,
+    returningId,
+    localReady,
+    adoptedCover,
+    updateLocal,
+    router,
+    editorPath,
+  });
 
   return {
     ...interaction,
@@ -145,10 +147,47 @@ export function useCharacterEditorState({
 }
 export type EditorState = ReturnType<typeof useCharacterEditorState>;
 
+function useAdoptReturnedCover({
+  asset,
+  returningId,
+  localReady,
+  adoptedCover,
+  updateLocal,
+  router,
+  editorPath,
+}: {
+  asset?: { id: string; image_url: string };
+  returningId: string | null;
+  localReady: boolean;
+  adoptedCover: { current: string | null };
+  updateLocal: ReturnType<typeof useCharacterEditorDraft>['update'];
+  router: ReturnType<typeof useRouter>;
+  editorPath: string;
+}) {
+  useEffect(() => {
+    if (
+      !localReady ||
+      !returningId ||
+      !asset ||
+      asset.id !== returningId ||
+      adoptedCover.current === asset.id
+    )
+      return;
+    adoptedCover.current = asset.id;
+    updateLocal((current) => ({ ...current, coverAssetId: asset.id, coverUrl: asset.image_url }));
+    router.replace(editorPath, { scroll: false });
+  }, [asset, returningId, localReady, updateLocal, router, editorPath, adoptedCover]);
+}
+
 function stopCharacterEditor(
   active: { current: AbortController | null },
-  mounted: { current: boolean }
+  mounted: { current: boolean },
+  previewCoverUrlRef: { current: string | null }
 ) {
   mounted.current = false;
   active.current?.abort();
+  if (previewCoverUrlRef.current) {
+    URL.revokeObjectURL(previewCoverUrlRef.current);
+    previewCoverUrlRef.current = null;
+  }
 }
