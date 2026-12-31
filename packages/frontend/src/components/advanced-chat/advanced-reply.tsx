@@ -3,6 +3,7 @@
 import { memo, useLayoutEffect, useMemo, useRef } from 'react';
 import type { AdvancedReplySegment } from '@miniapp/shared';
 import { splitStreamingBlocks } from '@/components/chat/chat-markdown';
+import { inkReply } from '@/lib/advanced-card/stage-ink';
 import { patchHtml } from '@/lib/advanced-chat/patch-html';
 import { renderAdvancedSegment } from '@/lib/advanced-chat/reply-html';
 import { cn } from '@/lib/utils';
@@ -24,7 +25,8 @@ export const ADVANCED_PROSE_CLASS = cn(
   '[&_details]:my-[0.5em] [&_details]:rounded-[6.75px] [&_details]:border [&_details]:border-border [&_details]:bg-muted/30 [&_summary]:cursor-pointer [&_summary]:px-[13.5px] [&_summary]:py-[9px] [&_summary]:font-medium',
   // 作者没起类名的面板，里面多半是裸文字，给它留出边距（春水没留，字会贴着边框）；起了类名的由作者的样式管
   '[&_details:not([class])]:px-[13.5px] [&_details:not([class])>summary]:-mx-[13.5px] [&_details[open]:not([class])]:pb-2.5',
-  '[&_.advanced-table-scroll]:my-[0.5em] [&_.advanced-table-scroll]:overflow-x-auto [&_table]:w-full [&_table]:leading-[1.5] [&_:is(td,th)]:border [&_:is(td,th)]:border-border [&_:is(td,th)]:px-3 [&_:is(td,th)]:py-1.5 [&_th]:bg-muted/60 [&_th]:text-left [&_th]:font-semibold',
+  // 作者常为了圆角把表格写成「超出就藏起来」，右边几列会看不到：放不下就能左右滑。表头用中性灰，压在什么颜色的面板上都是浅浅一层
+  '[&_.advanced-table-scroll]:my-[0.5em] [&_.advanced-table-scroll]:overflow-x-auto [&_table]:!overflow-x-auto [&_table]:w-full [&_table]:leading-[1.5] [&_:is(td,th)]:border [&_:is(td,th)]:border-border [&_:is(td,th)]:px-3 [&_:is(td,th)]:py-1.5 [&_th]:bg-[rgb(128_128_128/0.12)] [&_th]:text-left [&_th]:font-semibold',
   '[&_a]:font-medium [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-2 [&_audio]:max-w-full [&_img]:my-[9px] [&_img]:inline-block [&_img]:max-w-full [&_img]:rounded-[9px] [&_svg]:inline-block [&_svg]:max-w-full [&_video]:max-w-full',
   // 写在最外层的按大段隔开；出字时一段一块，隔法要和写完后一样。中间可能夹着这一段自带的 <style>
   '[&>div.advanced-text>*]:mb-0 [&>div.advanced-text>*:first-child]:mt-0 [&>div.advanced-text>*+*]:mt-[18px] [&>.advanced-text+.advanced-text]:mt-[18px] [&>.advanced-text+style+.advanced-text]:mt-[18px]',
@@ -67,7 +69,9 @@ const Segment = memo(function Segment({
 function HtmlBlock({ html, outer }: { html: string; outer: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (ref.current) patchHtml(ref.current, html);
+    if (!ref.current) return;
+    patchHtml(ref.current, html);
+    inkReply(ref.current);
   }, [html]);
   return <div ref={ref} className={outer ? 'advanced-text' : undefined} />;
 }

@@ -393,7 +393,8 @@ test('@advanced @advanced-chat @layout 正文包在容器里也边写边出来�
   page,
   preview,
 }) => {
-  await openCard(page, {});
+  // 浅色面板在夜间会换字色，换过的面板也不能当成变了重新画
+  await openCard(page, { assets: { customCss: 'details{background:rgb(255,240,245)}' } });
   const filler = Array.from(
     { length: 60 },
     (_, i) => `<p>灯塔第${i}夜，雾从海面漫上来，码头没有人说话。</p>`

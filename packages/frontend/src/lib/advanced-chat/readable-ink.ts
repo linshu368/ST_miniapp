@@ -1,5 +1,5 @@
 import { useLayoutEffect, type RefObject } from 'react';
-import { applyReadableInk } from '@/lib/advanced-card/stage-color';
+import { applyReadableInk } from '@/lib/advanced-card/stage-ink';
 
 /** 作者的样式或背景图换了、昼夜切了，都重新配一次内容区的字色 */
 export function useReadableInk(
