@@ -16,6 +16,9 @@ beforeAll(async () => {
   app.get('/busy', async () => {
     throw Object.assign(new Error('upstream key pool empty'), { statusCode: 503 });
   });
+  app.get('/gone', async () => {
+    throw Object.assign(new Error('续章不存在'), { status: 404 });
+  });
   app.post('/json', async () => 'ok');
   await app.ready();
 });
@@ -36,6 +39,12 @@ describe('路由没接住的错误', () => {
     const response = await app.inject('/busy');
     expect(response.statusCode).toBe(503);
     expect(response.body).not.toContain('key pool');
+  });
+
+  it('用 status 标的 4xx 也照旧', async () => {
+    const response = await app.inject('/gone');
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toMatchObject({ message: '续章不存在' });
   });
 
   it('请求本身的问题照旧回 4xx', async () => {

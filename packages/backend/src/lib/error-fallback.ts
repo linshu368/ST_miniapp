@@ -1,8 +1,10 @@
 import type { FastifyInstance } from 'fastify';
 import { fail } from '@miniapp/shared';
 
+/** 和 Fastify 默认的一样：statusCode、status 都认 */
 const statusOf = (error: unknown): number => {
-  const status = (error as { statusCode?: unknown } | null)?.statusCode;
+  const own = error as { statusCode?: unknown; status?: unknown } | null;
+  const status = own?.statusCode || own?.status;
   return typeof status === 'number' && status >= 400 ? status : 500;
 };
 
