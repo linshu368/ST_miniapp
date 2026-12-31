@@ -4,14 +4,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { PaymentOrder, PaymentProductType, PaymentType } from '@miniapp/shared';
 
-import { useRecentPaymentOrdersQuery, useRetryPaymentOrderMutation } from '@/lib/api/payment';
+import {
+  usePaymentPlansQuery,
+  useRecentPaymentOrdersQuery,
+  useRetryPaymentOrderMutation,
+} from '@/lib/api/payment';
 import { recordPaymentGuidance } from '@/lib/perf/payment-guidance-events';
-import { resolveCheckoutCreateError } from '@/lib/utils/payment';
+import { paymentTypeLabel, resolveCheckoutCreateError } from '@/lib/utils/payment';
 import { openCreatedPayment } from './open-created-payment';
 import { hasConfirmedTelegramVpnNotice, paymentOrderPagePath } from './open-storage';
 import {
   findReusablePendingOrder,
   hasRecentCompletedOrder,
+  otherPaymentType,
   shouldSuggestSupport,
 } from './retry-policy';
 
@@ -19,6 +24,13 @@ export interface ContinuePaymentPrompt {
   order: PaymentOrder;
   retrying: boolean;
   retryError: string | null;
+  /** 另一支付渠道可用时，在续付弹窗内直接提供换渠道逃生出口；多次重试失败时升格为主推荐按钮。 */
+  switchChannel?: {
+    target: PaymentType;
+    label: string;
+    emphasized: boolean;
+    onSwitch: () => void;
+  };
   onContinue: () => void;
   onViewOrder: () => void;
   onCreateNew: () => void;
@@ -39,8 +51,10 @@ export function usePaymentRetryGuard(input: {
   const { enabled, productType, productId, paymentType, returnTo } = input;
   const router = useRouter();
   const recent = useRecentPaymentOrdersQuery({ enabled });
+  const plans = usePaymentPlansQuery();
   const retryOrder = useRetryPaymentOrderMutation();
   const orders = recent.data?.items;
+  const channels = plans.data?.payment_channels;
   const [pending, setPending] = useState<{ order: PaymentOrder; proceed: () => void } | null>(null);
   const [retryError, setRetryError] = useState<string | null>(null);
 
@@ -86,55 +100,105 @@ export function usePaymentRetryGuard(input: {
     [enabled, orders, paymentType, productId, productType]
   );
 
-  const handleContinue = useCallback(async () => {
-    if (!pending || retryOrder.isPending) return;
-    await runGuardContinue({
-      pending,
-      paymentType,
-      productType,
-      returnTo,
-      router,
-      retryOrder: retryOrder.mutateAsync,
-      onClose: () => setPending(null),
-      onError: setRetryError,
-    });
-  }, [paymentType, pending, productType, retryOrder, returnTo, router]);
+  const handleContinue = useCallback(
+    async (targetPaymentType?: PaymentType) => {
+      if (!pending || retryOrder.isPending) return;
+      const isSwitch = Boolean(
+        targetPaymentType && targetPaymentType !== pending.order.payment_type
+      );
+      await runGuardContinue({
+        pending,
+        paymentType: targetPaymentType ?? paymentType,
+        productType,
+        returnTo,
+        router,
+        retryOrder: retryOrder.mutateAsync,
+        action: isSwitch ? 'switch_channel' : 'continue_old_order',
+        onClose: () => setPending(null),
+        onError: setRetryError,
+      });
+    },
+    [paymentType, pending, productType, retryOrder, returnTo, router]
+  );
 
-  const prompt: ContinuePaymentPrompt | null = pending
-    ? {
-        order: pending.order,
+  const prompt = pending
+    ? buildContinuePaymentPrompt({
+        pending,
         retrying: retryOrder.isPending,
         retryError,
-        onContinue: () => {
-          void handleContinue();
+        channels,
+        emphasizeSwitch: supportHintVisible,
+        paymentType,
+        productType,
+        returnTo,
+        router,
+        onContinue: (target) => {
+          void handleContinue(target);
         },
-        onViewOrder: () => {
-          const { order } = pending;
-          setPending(null);
-          setRetryError(null);
-          router.push(paymentOrderPagePath(order.id, { returnTo }));
-        },
-        onCreateNew: () => {
-          const { proceed } = pending;
-          setPending(null);
-          setRetryError(null);
-          recordPaymentGuidance({
-            action: 'create_new_order',
-            trigger: 'checkout',
-            paymentType,
-            productType,
-          });
-          proceed();
-        },
-        onDismiss: () => {
-          if (retryOrder.isPending) return;
+        onClear: () => {
           setPending(null);
           setRetryError(null);
         },
-      }
+      })
     : null;
 
   return { supportHintVisible, skipVpnNotice, guardPay, prompt };
+}
+
+function buildContinuePaymentPrompt(input: {
+  pending: { order: PaymentOrder; proceed: () => void };
+  retrying: boolean;
+  retryError: string | null;
+  channels: { alipay_enabled: boolean; wxpay_enabled: boolean } | undefined;
+  emphasizeSwitch: boolean;
+  paymentType: PaymentType;
+  productType: PaymentProductType;
+  returnTo: string | null;
+  router: ReturnType<typeof useRouter>;
+  onContinue: (target?: PaymentType) => void;
+  onClear: () => void;
+}): ContinuePaymentPrompt {
+  const { pending, channels, emphasizeSwitch, onContinue, onClear } = input;
+  const switchTarget = otherPaymentType(pending.order.payment_type);
+  const switchEnabled = Boolean(
+    channels && (switchTarget === 'alipay' ? channels.alipay_enabled : channels.wxpay_enabled)
+  );
+  return {
+    order: pending.order,
+    retrying: input.retrying,
+    retryError: input.retryError,
+    ...(switchEnabled
+      ? {
+          switchChannel: {
+            target: switchTarget,
+            label: `改用${paymentTypeLabel(switchTarget)}支付`,
+            emphasized: emphasizeSwitch,
+            onSwitch: () => onContinue(switchTarget),
+          },
+        }
+      : {}),
+    onContinue: () => onContinue(),
+    onViewOrder: () => {
+      const { order } = pending;
+      onClear();
+      input.router.push(paymentOrderPagePath(order.id, { returnTo: input.returnTo }));
+    },
+    onCreateNew: () => {
+      const { proceed } = pending;
+      onClear();
+      recordPaymentGuidance({
+        action: 'create_new_order',
+        trigger: 'checkout',
+        paymentType: input.paymentType,
+        productType: input.productType,
+      });
+      proceed();
+    },
+    onDismiss: () => {
+      if (input.retrying) return;
+      onClear();
+    },
+  };
 }
 
 async function runGuardContinue(input: {
@@ -144,13 +208,14 @@ async function runGuardContinue(input: {
   returnTo: string | null;
   router: ReturnType<typeof useRouter>;
   retryOrder: ReturnType<typeof useRetryPaymentOrderMutation>['mutateAsync'];
+  action: 'continue_old_order' | 'switch_channel';
   onClose: () => void;
   onError: (msg: string | null) => void;
 }): Promise<void> {
   const { order, proceed } = input.pending;
   input.onError(null);
   recordPaymentGuidance({
-    action: 'continue_old_order',
+    action: input.action,
     trigger: 'checkout',
     paymentType: input.paymentType,
     productType: input.productType,

@@ -166,7 +166,7 @@ export function useEditorSubmit(model: EditorState, focusMissing: (label: string
           publishedDestination = `/wishes/${response.wish_id}${response.status === 'not_linked' ? `?${retry}` : ''}`;
         }
       }
-      await local.clear();
+      void local.clear();
       action.feedback();
       router.replace(publishedDestination);
     } catch (error) {

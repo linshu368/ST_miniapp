@@ -129,35 +129,25 @@ export function useEditorPolish(model: EditorState) {
       thinking: '',
     });
     setPolishOpen(true);
+    // 润色弹窗打开并进入 loading 态即算 UI 交互已反馈；LLM 模型首字与全量耗时由 streamCreatorPolish 独立上报。
     const action = startAction('creator_ai_polish');
-    let firstFeedbackSent = false;
+    feedbackAfterPaint(action);
     try {
       await polishMutation.mutateAsync({
         body: parsed.data,
         signal: controller.signal,
         onText: (text) => {
-          if (!firstFeedbackSent && text) {
-            firstFeedbackSent = true;
-            feedbackAfterPaint(action);
-          }
           if (mounted.current && active.current === controller && sessionRef.current)
             keepPolish({ ...sessionRef.current, result: text });
         },
         onThinking: (thinking) => {
-          if (!firstFeedbackSent && thinking) {
-            firstFeedbackSent = true;
-            feedbackAfterPaint(action);
-          }
           if (mounted.current && active.current === controller && sessionRef.current)
             showPolish({ ...sessionRef.current, thinking });
         },
       });
-      if (!firstFeedbackSent) feedbackAfterPaint(action);
       if (mounted.current && active.current === controller && sessionRef.current)
         keepPolish({ ...sessionRef.current, state: 'ready' });
     } catch (error) {
-      if (controller.signal.aborted) action.discard();
-      else action.fail();
       if (
         mounted.current &&
         active.current === controller &&

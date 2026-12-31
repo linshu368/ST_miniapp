@@ -1,10 +1,15 @@
 'use client';
 
+import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useState } from 'react';
 import { BookOpen, LoaderCircle, MessageCircle, MoreHorizontal, Pencil, Plus } from 'lucide-react';
 import type { CreatorCharacterSummary } from '@miniapp/shared';
-import { useCreatorCharactersQuery } from '@/lib/api/creator-characters';
+import {
+  prefetchCreatorCharacterDetail,
+  useCreatorCharactersQuery,
+} from '@/lib/api/creator-characters';
 import { chatEntryPath } from '@/lib/chat-entry';
 import { advancedEditorPath } from '@/components/advanced-card/paths';
 import { WorldCardBadge } from '@/components/characters/world-card-badge';
@@ -229,6 +234,8 @@ function CreatedCharacterCard({
   draftFilter: boolean;
   onManage: () => void;
 }) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
   const advanced = card.card_format === 'advanced';
   const editingPath = advanced
     ? advancedEditorPath(card.id)
@@ -236,10 +243,17 @@ function CreatedCharacterCard({
       ? draftEditPath(localDraft)
       : `/creation/characters/${card.id}/edit`;
   const openEditor = card.state === 'draft' || (draftFilter && Boolean(localDraft));
+  const warmEditor = useCallback(() => {
+    void Promise.resolve(router.prefetch(editingPath)).catch(() => {});
+    if (!advanced) void prefetchCreatorCharacterDetail(queryClient, card.id);
+  }, [advanced, card.id, editingPath, queryClient, router]);
   return (
     <article className="relative overflow-hidden rounded-2xl border border-border/70 bg-card">
       <Link
         href={openEditor ? editingPath : chatEntryPath(card.id, { source: 'created' })}
+        onPointerEnter={openEditor ? warmEditor : undefined}
+        onTouchStart={openEditor ? warmEditor : undefined}
+        onFocus={openEditor ? warmEditor : undefined}
         aria-label={openEditor ? `继续编辑${card.name || '角色'}` : `与${card.name}聊天`}
         className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
@@ -286,6 +300,9 @@ function CreatedCharacterCard({
       <div className="flex items-center justify-between gap-1 px-2">
         <Link
           href={editingPath}
+          onPointerEnter={warmEditor}
+          onTouchStart={warmEditor}
+          onFocus={warmEditor}
           className="inline-flex min-h-11 items-center gap-1 whitespace-nowrap text-xs text-muted-foreground"
         >
           <Pencil className="size-3.5" />
