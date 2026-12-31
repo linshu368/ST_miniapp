@@ -1,0 +1,74 @@
+{
+  "id": "stage2-free-gemini-20261231",
+  "name": "stage2-free-gemini-20261231",
+  "title": "stage2-2026-12-31-free-gemini：阶段 2 免费畅聊 Gemini 3 vs Gemini 3.1 对照实验",
+  "description": "在 premium-first5/20 关停后，开启阶段 2 免费畅聊默认模型对比实验 stage2-2026-12-31-free-gemini，50/50 对比 free-gemini-3-flash-preview（Gemini 3 Flash Preview）与 free-gemini-3-1-flash-lite（Gemini 3.1 Flash）。",
+  "status": "in_progress",
+  "dev_type": "feature",
+  "scope": "growth",
+  "package": "backend",
+  "priority": "P2",
+  "creator": "antigravity",
+  "assignee": "antigravity",
+  "createdAt": "2026-12-31",
+  "completedAt": null,
+  "branch": "codex/stage2-gemini3-vs-31-20261231",
+  "base_branch": "dev",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "packages/shared/src/api/growth-experiments.ts",
+    "packages/backend/src/features/free-zone/default-experiment.ts",
+    "packages/backend/src/features/free-zone/default-experiment.test.ts",
+    "packages/backend/src/features/free-zone/selection.ts",
+    "packages/backend/src/features/generation/resolve-model.ts",
+    "docs/experiments/running.md"
+  ],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "shared.business.engagement-support-contracts",
+        "backend.business.conversation-generation"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "仅在用户首次未持久化模型选择（persistedModelId === null）且畅聊开放时执行 1 次 1.5s 超时保护的分组 RPC，写回 user_settings 后后续所有轮次 0 额外查询，不涉及前端改动。"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "reason": "复用既有 platform/experiments.ts（growth.experiment.*）与畅聊模型选择/生成日志，不新增日志通道或敏感字段。"
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled",
+        "android": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": ["/chat/:characterId"],
+      "affected_features": ["free_zone.default_model"],
+      "identity_constraints": "仅对享有新用户畅聊且未手动选过模型的已注册新用户生效；Web 游客（resolveGuestModel）与作者试聊（resolveCreatorTestModel）保持固定基准模型不入组。",
+      "notes": "与既有畅聊默认模型机制保持全端已注册新用户一致，零前端 UI 差异。"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "畅聊候选池本来就包含两款在架 Gemini 免费模型且允许用户自由切换，仅对比新用户初始默认选型，不改变任何产品规则或玩家手册描述。"
+    }
+  }
+}
