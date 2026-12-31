@@ -14,7 +14,6 @@ import { callDbFunction, prisma } from '../lib/db.js';
 import { toPublicBucketThumbUrl } from '../lib/image-thumbnail.js';
 import { config } from '../platform/config.js';
 import {
-  LOBBY_FEATURED_POSITION_COUNT,
   LOBBY_ROTATION_HEAD_SIZE,
   ok,
   fail,
@@ -30,9 +29,7 @@ import type {
 } from '@miniapp/shared';
 import { readLobbyHeadRows } from '../features/lobby/recommendation-repository.js';
 import { getPublicLobbyHeadOrder } from '../features/lobby/recommendation.js';
-import { loadCharacterRankingScores } from '../features/lobby/ranking-stats.js';
-import { buildRecommendedOrder } from '../features/lobby/recommended-ranking.js';
-import { resolveLobbyFeaturedIds } from '../features/lobby/featured.js';
+import { orderLobbyDirectory } from '../features/lobby/directory-order.js';
 import { loadLobbyFeaturedIdSet } from '../features/lobby/featured-snapshot.js';
 import { hasNewLobbyCharacters } from '../lib/lobby-latest-badge.js';
 import {
@@ -83,7 +80,7 @@ async function loadDiscoverableCharacters(
         sort === 'recommended'
           ? { ...discoverableCharacterWhere, is_test: false }
           : discoverableCharacterWhere,
-      // 「最新」只看最后上架时间；「推荐」先取运营顺序，再在内存里做动态排序。
+      // 「最新」只看最后上架时间；「推荐」和榜单先取运营顺序，再在内存里做动态排序。
       orderBy:
         sort === 'latest'
           ? [{ listing: { last_listed_at: 'desc' } }, { created_at: 'desc' }]
@@ -225,38 +222,20 @@ function registerCharacterList(app: FastifyInstance): void {
     }
 
     // 8s 短 TTL 单飞缓存底表，冷启动位洗牌仍按每次请求在内存中执行（<1ms），不钉死随机结果。
-    const characters = await loadDiscoverableCharacters(sort);
+    const characters = await loadDiscoverableCharacters(
+      sort === 'latest' ? 'latest' : 'recommended'
+    );
 
     const charactersWithListingTime = characters.map((c) => {
       const listedAt = c.listing?.last_listed_at ?? c.created_at;
       return listedAt instanceof Date ? { ...c, listedAtMs: listedAt.getTime() } : c;
     });
 
-    let ordered = charactersWithListingTime;
-    let featuredIds = new Set<string>();
-
-    if (sort === 'recommended') {
-      const snapshot = await loadCharacterRankingScores();
-      // 排序分不可用（job 还没跑过第一轮，或查询失败）时保持运营顺序。
-      // 不能把空结果当成「所有卡样本都是 0」——那会让整个大厅落进冷启动池被随机打乱。
-      ordered = snapshot
-        ? buildRecommendedOrder({
-            operatorOrdered: charactersWithListingTime,
-            scores: snapshot.scores,
-            minSample: snapshot.minSample,
-            protectedPrefix: LOBBY_FEATURED_POSITION_COUNT,
-            now: Date.now(),
-          })
-        : charactersWithListingTime;
-
-      featuredIds = resolveLobbyFeaturedIds({
-        operatorOrdered: charactersWithListingTime,
-        snapshot,
-      });
-    }
-
-    if (query.format === 'advanced')
-      ordered = ordered.filter((c) => c.creation?.card_format === 'advanced');
+    const directory = await orderLobbyDirectory(sort, charactersWithListingTime);
+    const ordered =
+      query.format === 'advanced'
+        ? directory.ordered.filter((c) => c.creation?.card_format === 'advanced')
+        : directory.ordered;
 
     // A cover is optional public presentation: one storage failure must not reject the directory.
     const avatarUrls = await resolvePublicCharacterAvatarUrls(ordered, request.log);
@@ -267,12 +246,11 @@ function registerCharacterList(app: FastifyInstance): void {
       avatar_url: avatarUrls.get(c.id) ?? '',
       personality_tags: Array.isArray(c.tags) ? (c.tags as string[]) : [],
       author_name: c.creator,
-      // 「最新」页不残留热门金框。
-      is_featured: featuredIds.has(c.id),
+      is_featured: directory.featuredIds.has(c.id),
       ...cardFormatMark(c.creation?.card_format),
     }));
 
-    // 推荐页的冷启动卡每次请求重排，缓存会把随机结果钉死；「最新」页是确定顺序，保留 60 秒。
+    // 推荐页的冷启动卡每次请求重排，缓存会把随机结果钉死；榜单和「最新」是确定顺序，保留 60 秒。
     reply.header(
       'Cache-Control',
       sort === 'recommended'

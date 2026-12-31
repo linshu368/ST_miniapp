@@ -10,6 +10,7 @@ import type {
 import {
   CharacterSummarySchema,
   DEFAULT_LOBBY_SORT,
+  isLobbyBoard,
   LOBBY_ROTATION_HEAD_SIZE,
 } from '@miniapp/shared';
 import { useMemo } from 'react';
@@ -45,7 +46,8 @@ async function fetchCharacters(
   { headOnly = false, ids, worldOnly = false }: CharactersFetchOptions = {}
 ): Promise<GetCharactersData> {
   // 大厅经 Vercel 同源代理，不走 apiClient；仍占 critical 槽，避免与直连 Railway 旁路齐射。
-  const publicLatest = sort === 'latest' && !headOnly && !ids?.length;
+  // 与后端、代理的缓存头一致：只有「推荐」每次重排，榜单和「最新」顺序固定。
+  const fixedOrder = sort !== 'recommended';
   const query = `?sort=${sort}${headOnly ? `&limit=${LOBBY_ROTATION_HEAD_SIZE}` : ''}${ids?.length ? `&ids=${ids.join(',')}` : ''}${worldOnly ? '&format=advanced' : ''}`;
   // Backend publishes the same public directory/cache headers; static Web/Android has no Next proxy.
   const endpoint = isStandaloneSpaSurface()
@@ -53,7 +55,7 @@ async function fetchCharacters(
     : `/api/lobby-characters${query}`;
   const data = await timedFetch(
     endpoint,
-    { ...(publicLatest ? {} : { cache: 'no-store' as const }), credentials: 'omit', signal },
+    { ...(fixedOrder ? {} : { cache: 'no-store' as const }), credentials: 'omit', signal },
     {
       requestId: createRequestId(),
       priority: 'critical',
@@ -88,7 +90,7 @@ async function fetchCharacters(
   // A late body must not overwrite cached cards after its total deadline expired.
   if (headOnly) {
     if (!ids?.length) persistPublicLobbyHead(data);
-  } else persistCharacters(cacheKey(sort, worldOnly), data);
+  } else if (!isLobbyBoard(sort)) persistCharacters(cacheKey(sort, worldOnly), data);
   return data;
 }
 
@@ -119,6 +121,7 @@ export const characterKeys = {
 };
 
 // v4 隔离「推荐 / 最新」两套顺序，并弃用只存单一顺序的 v3 快照。
+// 榜单不落本地：每份都是整个目录，再存三份会挤爆 localStorage 的 5MB，连推荐也存不下。
 const CHARACTER_CACHE_KEY_PREFIX = 'miniapp:lobby-characters:v4';
 const CHARACTER_CACHE_MAX_AGE_MS = 24 * 60 * 60_000;
 const PUBLIC_HEAD_CACHE_KEY = 'miniapp:lobby-public-head:v1';

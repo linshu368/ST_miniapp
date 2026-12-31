@@ -160,3 +160,83 @@ test('@lobby-zones 搜索不分区，可以只看一种；在大世界点创作�
   await page.getByRole('button', { name: '创作大世界卡', exact: true }).click();
   await expect(page).toHaveURL(/\/creation\/advanced\/[0-9a-f-]{36}\?new=1/, { timeout: 60_000 });
 });
+
+test('@lobby-zones @layout 日榜、周榜、月榜只换排序：题材照样能筛，往下一直有卡，聊完返回还在原来的榜', async ({
+  page,
+  preview,
+}) => {
+  test.setTimeout(180_000);
+  // 最挤的样子：「最新」亮着 NEW，右边还有「换一批」
+  await page.route('**/api/characters/latest-badge', (route) =>
+    route.fulfill({ json: { success: true, data: { has_new: true } } })
+  );
+  await open(page);
+  const tabs = page.getByRole('tablist', { name: '角色排序' });
+  const sortTab = (name: string) => tabs.getByRole('tab', { name });
+  const categories = page.getByRole('group', { name: '角色分类' });
+  const refresh = page.getByRole('button', { name: '换一批推荐角色' });
+  const badge = page.getByRole('status', { name: '有新角色卡' });
+  await expect(tabs.getByRole('tab')).toHaveText(['推荐', '日榜', '周榜', '月榜', /^最新/]);
+  await expect(badge).toBeVisible();
+  const width = page.viewportSize()!;
+  for (const size of [width, { width: 360, height: 740 }]) {
+    await page.setViewportSize(size);
+    await expectMobileLayout(page);
+    const [mark, button] = [(await badge.boundingBox())!, (await refresh.boundingBox())!];
+    expect(mark.x + mark.width).toBeLessThanOrEqual(button.x);
+    expect(button.x + button.width).toBeLessThanOrEqual(size.width);
+    await preview.screenshot(`榜单-推荐-${size.width}`, { fullPage: false });
+  }
+  await page.setViewportSize(width);
+
+  const firsts = [(await shownIds(page))[0]!];
+  for (const name of ['日榜', '周榜', '月榜']) {
+    await sortTab(name).click();
+    await expect(sortTab(name)).toHaveAttribute('aria-selected', 'true');
+    // 每个榜的第一张都不一样；还没加载出来时是空的，不算
+    await expect
+      .poll(async () => [undefined, ...firsts].includes((await shownIds(page))[0]))
+      .toBe(false);
+    firsts.push((await shownIds(page))[0]!);
+    await expect(refresh).toHaveCount(0);
+    await expect(categories.getByText('冒险')).toBeAttached();
+    await preview.screenshot(`榜单-${name}`, { fullPage: false });
+  }
+  expect((await shownIds(page)).some(isWorld)).toBe(false);
+  // 上榜的只有几张，后面照样接着整份目录
+  await expect(async () => {
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    expect((await shownIds(page)).length).toBeGreaterThan(30);
+  }).toPass();
+  expect(new Set(await shownIds(page)).size).toBe((await shownIds(page)).length);
+
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await categories.getByText('冒险').click();
+  await expect.poll(async () => (await shownIds(page)).length).toBeGreaterThan(0);
+  await expect(sortTab('月榜')).toHaveAttribute('aria-selected', 'true');
+  await categories.getByText('全部').click();
+
+  await sortTab('日榜').click();
+  await cards(page).first().getByRole('button', { name: /^查看/ }).click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /^(开始|继续)对话$/ })
+    .click();
+  await expect(page).toHaveURL(/\/chat\//, { timeout: 60_000 });
+  await page.goBack();
+  await expect(sortTab('日榜')).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(async () => (await shownIds(page))[0]).toBe(firsts[1]);
+
+  await zone(page, '大世界').click();
+  await expect(cards(page).first()).toContainText('云海列岛');
+  await sortTab('周榜').click();
+  await expect(cards(page).first()).not.toContainText('云海列岛');
+  expect((await shownIds(page)).every(isWorld)).toBe(true);
+  await expect(async () => {
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await expect(cards(page)).toHaveCount(16, { timeout: 500 });
+  }).toPass();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expectMobileLayout(page);
+  await preview.screenshot('榜单-大世界周榜', { fullPage: false });
+});
