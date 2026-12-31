@@ -537,6 +537,11 @@ test('@advanced @advanced-chat @phone 打字时收起工具行，给正文多留
   await expect(settings).toBeHidden();
   await input(page).blur();
   await expect(settings).toBeVisible();
+  // 安卓最常见的 360 宽也要排在一行里
+  await page.setViewportSize({ width: 360, height: 780 });
+  const top = async (name: string) =>
+    (await page.getByRole('button', { name, exact: true }).boundingBox())!.y;
+  await expect.poll(async () => (await top('回到底部')) - (await top('设置'))).toBe(0);
 });
 
 test('@web-auth 游客也能玩大世界卡：选开场白、发一句、收到回复', async ({ page, preview }) => {

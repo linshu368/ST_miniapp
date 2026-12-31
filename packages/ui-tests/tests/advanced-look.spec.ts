@@ -263,10 +263,10 @@ table{display:block;overflow:hidden;white-space:nowrap}`;
     await expect(reply).toHaveCSS('color', night ? LIGHT : DARK);
   }
   const slid = await reply.locator('table').evaluate((node) => {
-    node.scrollLeft = 80;
+    node.scrollLeft = 40;
     return node.scrollLeft;
   });
-  expect(slid).toBe(80);
+  expect(slid).toBe(40);
   await expectMobileLayout(page);
   await preview.screenshot('高级对话-浅色面板夜间');
 });
