@@ -43,7 +43,6 @@ import { useMobilePerformancePolicy } from '@/lib/mobile-performance';
 import {
   clearLobbyReturnSnapshot,
   readLobbyReturnSnapshot,
-  saveLobbyReturnSnapshot,
   type LobbyReturnSnapshot,
 } from '@/lib/lobby-return';
 import { readLobbyWishSeed } from '@/lib/lobby-wish-slots';
@@ -59,11 +58,12 @@ import {
   LobbySortTabs,
   type LobbyBatchNoticeState,
 } from './lobby-header-controls';
-import { experiencedCharacterIds, findLobbyCardElement, neighborIds } from './lobby-gallery-utils';
+import { experiencedCharacterIds } from './lobby-gallery-utils';
 import { LobbyWorldList, LobbyWorldListSkeleton } from './lobby-world-list';
 import { LobbyCreateButton, LobbyZoneTabs } from './lobby-zone-tabs';
 import { useLobbyExposures } from './use-lobby-exposures';
 import { useLobbyListFeed } from './use-lobby-list-feed';
+import { useLobbyPlaces } from './use-lobby-places';
 import { useLobbyRenderLimit } from './use-lobby-render-limit';
 import { useLobbyRestore } from './use-lobby-restore';
 import { useLobbySentinel } from './use-lobby-sentinel';
@@ -448,47 +448,23 @@ function CharacterGalleryView() {
     manualBatchChanged,
   });
 
-  const captureReturnSnapshot = useCallback(
-    (characterId: string) => {
-      if (typeof window === 'undefined') return;
-      const loadedCharacterIds = characters.map((character) => character.id);
-      const element = findLobbyCardElement(characterId);
-      const rect = element?.getBoundingClientRect();
-      saveLobbyReturnSnapshot({
-        sort,
-        query,
-        category,
-        favoritesOnly: false,
-        anchorCharacterId: characterId,
-        neighborCharacterIds: neighborIds(loadedCharacterIds, characterId),
-        loadedCharacterIds,
-        anchorViewportTop: rect?.top ?? 0,
-        scrollY: window.scrollY,
-        viewportWidth: window.innerWidth,
-        publicHead:
-          isUnfilteredRecommended && publicView
-            ? {
-                cards: characters.slice(0, 12),
-                checkedAt: publicCheckedAt,
-                hasTail: hasUnloadedTail || characters.length > 12,
-              }
-            : undefined,
-        recommendationBatchId:
-          isUnfilteredRecommended && !publicView ? recommendation.data?.batch_id : null,
-      });
-    },
-    [
-      characters,
-      query,
-      category,
-      isUnfilteredRecommended,
-      recommendation.data?.batch_id,
-      sort,
-      publicView,
-      publicCheckedAt,
-      hasUnloadedTail,
-    ]
-  );
+  const places = useLobbyPlaces({
+    zone: zones.zone,
+    sort,
+    category,
+    query,
+    characters,
+    publicHead:
+      isUnfilteredRecommended && publicView
+        ? {
+            cards: characters.slice(0, 12),
+            checkedAt: publicCheckedAt,
+            hasTail: hasUnloadedTail || characters.length > 12,
+          }
+        : undefined,
+    recommendationBatchId:
+      isUnfilteredRecommended && !publicView ? recommendation.data?.batch_id : null,
+  });
 
   const handleImageSettled = useCallback(
     (characterId: string, outcome: 'loaded' | 'error') => {
@@ -531,8 +507,10 @@ function CharacterGalleryView() {
       onPrepare={(value) => void prefetchLobbyDirectory(client, { ...view, sort: value })}
       onSelect={(value) => {
         trackInstantInteraction('lobby_filter_change', '/characters');
+        const place = places.switchTab(value);
         cancelRestore();
-        setRestoreSnapshot(null);
+        setRestoreSnapshot(place);
+        setIsRestoring(place !== null);
         resetVisit();
         setManualBatchChanged(false);
         setRenderLimit(listBudget.initialRenderCount);
@@ -730,7 +708,7 @@ function CharacterGalleryView() {
           onEnter={(id, sessionId) => {
             if (enteringRef.current) return;
             enteringRef.current = true;
-            captureReturnSnapshot(id);
+            places.rememberForReturn(id);
             setEnteringId(id);
             startPendingAction('select_character');
             rememberRoleplayScroll('/characters');

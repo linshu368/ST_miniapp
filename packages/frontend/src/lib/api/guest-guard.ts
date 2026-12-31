@@ -24,7 +24,7 @@ const PUBLIC_READS = [
 ];
 /** 页面自己发的后台写：游客没有账号，丢掉即可，不能因此弹登录。 */
 const SILENT_WRITES = [
-  /^\/api\/characters\/recommendation$/,
+  /^\/api\/characters\/(recommendation|latest-seen)$/,
   new RegExp(`^/api/novels/${ID}/progress$`),
   /^\/api\/image-plaza\/playback-observations$/,
   /^\/api\/telemetry\//,
