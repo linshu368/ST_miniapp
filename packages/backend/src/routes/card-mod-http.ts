@@ -4,7 +4,6 @@ import {
   ADVANCED_ASSIST_FAILED,
   ADVANCED_IMAGE_UNAVAILABLE,
   ADVANCED_IMPORT_TOO_LARGE,
-  CARD_MOD_ASSIST_REFUSED,
   CARD_MOD_BLOCKED,
   CARD_MOD_REVIEW_UNAVAILABLE,
   CARD_MOD_TOO_LONG,
@@ -48,11 +47,6 @@ const ERRORS: Record<string, { status: number; code: string; message: string }> 
     status: 502,
     code: ADVANCED_ASSIST_FAILED,
     message: '这次没写成，原内容没动，换个说法再试一次',
-  },
-  [CARD_MOD_ASSIST_REFUSED]: {
-    status: 422,
-    code: CARD_MOD_ASSIST_REFUSED,
-    message: '这个写不了，换个别的效果吧',
   },
   [ADVANCED_IMPORT_TOO_LARGE]: {
     status: 413,

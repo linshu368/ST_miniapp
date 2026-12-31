@@ -371,8 +371,6 @@ export function createCardModFixture(cardName: (id: string) => string | undefine
   /** 真的由模型写；这里从头写的放前后两处，接着说的加在后置里 */
   function assist(body: unknown) {
     const { ask, current } = AssistCardModSchema.parse(body);
-    if (ask.includes('写不了'))
-      return failure(422, 'CARD_MOD_ASSIST_REFUSED', '这个写不了，换个别的效果吧');
     if (Object.values(current).some((text) => text.trim()))
       return { title: '', ...current, post_prompt: `${current.post_prompt}\n${ask}。`.trim() };
     return {
