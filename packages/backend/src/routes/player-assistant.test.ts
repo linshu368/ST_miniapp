@@ -48,12 +48,12 @@ describe('playerAssistantRoutes', () => {
     await app.close();
   });
 
-  it('serves the 5-module player manual tree for authenticated users', async () => {
+  it('serves the 6-module player manual tree for authenticated users', async () => {
     const res = await app.inject({ method: 'GET', url: '/api/player/assistant/manual' });
     expect(res.statusCode).toBe(200);
     const body = res.json();
     expect(body.success).toBe(true);
-    expect(body.data.modules).toHaveLength(5);
+    expect(body.data.modules).toHaveLength(6);
     expect(body.data.assistant_name).toBe('AI玩法助手');
     expect(body.data.title).toBe('秘境玩家游玩手册');
   });

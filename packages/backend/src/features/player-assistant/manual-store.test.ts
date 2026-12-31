@@ -19,23 +19,27 @@ describe('player-assistant manual store & prompt builder', () => {
     resetPlayerManualCacheForTests();
   });
 
-  it('loads builtin 5-module player manual, 24 docs, 8 SVGs, and preserves secrecy rules', async () => {
+  it('loads builtin 6-module player manual, 28 docs, 10 SVGs, and preserves secrecy rules', async () => {
     const manual = await getPlayerManual();
     expect(manual.sourceKind).toBe('builtin');
     expect(manual.tree.assistant_name).toBe('AI玩法助手');
     expect(manual.tree.title).toBe('秘境玩家游玩手册');
-    expect(manual.tree.modules).toHaveLength(5);
-    expect(manual.docTitles.size).toBe(24);
-    expect(manual.assetPaths.size).toBe(8);
+    expect(manual.tree.modules).toHaveLength(6);
+    expect(manual.docTitles.size).toBe(28);
+    expect(manual.assetPaths.size).toBe(10);
     expect(manual.systemPromptTemplate).toContain('AI玩法助手');
     expect(manual.systemPromptTemplate).toContain('[[HANDOFF_AVAILABLE]]');
 
-    // 核心模块与关键概念均在 RAG 知识库中（含全部 8 张图解的文字版镜像）
+    // 核心模块与关键概念均在 RAG 知识库中（含全部 10 张图解的文字版镜像与大世界卡隔离）
     expect(manual.ragKnowledgeBase).toContain('极高优先级');
     expect(manual.ragKnowledgeBase).toContain('定期压缩');
     expect(manual.ragKnowledgeBase).toContain('数百轮');
     expect(manual.ragKnowledgeBase).toContain('数十轮');
     expect(manual.ragKnowledgeBase).toContain('定期时间段在线');
+    expect(manual.ragKnowledgeBase).toContain('大世界卡');
+    expect(manual.ragKnowledgeBase).toContain('完全隔离');
+    expect(manual.ragKnowledgeBase).toContain('MOD');
+    expect(manual.ragKnowledgeBase).toContain('本对话的设定');
 
     // 红线检查：不能在手册知识库里泄露内部长期记忆滚动字数参数或写死签到数值
     expect(manual.ragKnowledgeBase).not.toMatch(/12000\s*字|12,000\s*字|6000\s*字|6,000\s*字/);

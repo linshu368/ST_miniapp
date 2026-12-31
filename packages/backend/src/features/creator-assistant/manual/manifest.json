@@ -2,7 +2,7 @@
   "schema_version": 1,
   "doc_id": "creator-manual",
   "title": "角色卡创作手册",
-  "updated_at": "2026-12-10",
+  "updated_at": "2026-12-31",
   "source_ref": "origin/dev",
   "assistant_policy": {
     "name": "写卡助手",
@@ -248,6 +248,18 @@
       "title": "10 · 角色卡生态构建与定期质量评估",
       "path": "10-ecosystem/index.md",
       "children": []
+    },
+    {
+      "id": "11-world-card-creation",
+      "title": "11 · 大世界卡创作、导入与 MOD（与纯文本角色卡完全隔离）",
+      "path": "11-world-card-creation/index.md",
+      "children": [
+        {
+          "id": "creator-world-card-vs-simple",
+          "title": "纯文本角色卡 vs 大世界卡：创作者选型与隔离对照",
+          "path": "11-world-card-creation/world-card-vs-simple.md"
+        }
+      ]
     }
   ]
 }
