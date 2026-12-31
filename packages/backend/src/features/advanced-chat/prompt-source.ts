@@ -62,7 +62,7 @@ export async function loadAdvancedTurnPrompt(input: {
   if (read.status === 'rejected') throw read.reason;
   input.signal.throwIfAborted();
 
-  const { prompt, settings, worldBook, playerParams, turns } = read.value;
+  const { prompt, mods, settings, worldBook, playerParams, turns } = read.value;
   // 记忆在准备阶段就开始读，到这里基本已经读完；最多再等一小会儿
   const memory = await awaitStoryMemory(input.storyMemory);
   const windowed = applyStoryMemoryWindow({
@@ -76,13 +76,19 @@ export async function loadAdvancedTurnPrompt(input: {
     log: input.log,
   });
   const historyRounds = windowed.turns.length;
-  const sampling = resolveAdvancedModelParams(settings, playerParams, prompt.model_params);
+  const sampling = resolveAdvancedModelParams(
+    settings,
+    playerParams,
+    ...(mods.model_params ? [mods.model_params] : []),
+    prompt.model_params
+  );
   const regex = createBoundedRegexRunner();
   const assembled = assembleAdvancedPrompt({
     prompt,
     turns: turns.map(toAdvancedTurn),
     userInput: turn.userInput,
     continues: turn.continues,
+    mods,
     chat: settings,
     chatWorldBook: worldBook,
     historyRounds,
@@ -100,6 +106,7 @@ export async function loadAdvancedTurnPrompt(input: {
       historyRounds,
       droppedRounds: assembled.droppedRounds,
       worldBookHits: assembled.worldBookHits,
+      modCount: read.value.modCount,
       promptChars: assembled.messages.reduce((sum, { content }) => sum + content.length, 0),
       regexInvalid: regex.skipped.invalid,
       regexTimeout: regex.skipped.timeout,
@@ -130,7 +137,11 @@ async function readTurnInputs({
   });
   const scanTurns = Math.min(
     MAX_SCAN_TURNS,
-    advancedScanDepth([...content.prompt.world_book, ...content.worldBook])
+    advancedScanDepth([
+      ...content.prompt.world_book,
+      ...content.mods.world_book,
+      ...content.worldBook,
+    ])
   );
   const startTurn = Math.max(1, Math.min(turn.contextWindowStartTurn, turn.turnIndex - scanTurns));
   if (startTurn >= turn.turnIndex) return { ...content, turns: [] };

@@ -17,13 +17,14 @@ export const PANE = { width: 446, min: 340, editor: 560 };
 const SPLIT_FROM = PANE.editor + PANE.min + 100;
 
 /** 栏目换到引导页、美化时，右边跟着换到对应的画面；别的栏目保持原样，正在试聊就继续聊。 */
-const VIEW_OF: Partial<Record<EditorTab, PaneView>> = {
+export const PANE_VIEW_OF: Partial<Record<EditorTab, PaneView>> = {
   '引导页 HTML': '引导页',
   平台美化: '对话页',
 };
 
-export function useEditorPane(tab: EditorTab, room: number) {
-  const [view, setView] = useState<PaneView>(VIEW_OF[tab] ?? '对话页');
+/** suggested：现在这个栏目配哪个画面，没有就不动 */
+export function useEditorPane(suggested: PaneView | undefined, room: number) {
+  const [view, setView] = useState<PaneView>(suggested ?? '对话页');
   const [device, setDevice] = useState<Device>('phone');
   const [wanted, setWanted] = useState<Record<Device, number | null>>(() => ({
     phone: Number(readLocal(WIDTH_KEY.phone)) || null,
@@ -34,11 +35,10 @@ export function useEditorPane(tab: EditorTab, room: number) {
   const split = room >= SPLIT_FROM;
   const max = Math.max(PANE.min, room - PANE.editor);
 
-  const [lastTab, setLastTab] = useState(tab);
-  if (lastTab !== tab) {
-    setLastTab(tab);
-    const next = VIEW_OF[tab];
-    if (next && view !== '试聊') setView(next);
+  const [last, setLast] = useState(suggested);
+  if (last !== suggested) {
+    setLast(suggested);
+    if (suggested && view !== '试聊') setView(suggested);
   }
 
   // 电脑大小的预览要宽得多才看得清，两种大小各记各的宽度

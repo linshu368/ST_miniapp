@@ -3,6 +3,7 @@
 import { useRef } from 'react';
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { ADVANCED_IMPORT_PATH } from '@/components/advanced-card/paths';
+import { CARD_MODS_PATH } from '@/components/card-mods/paths';
 import { rememberSideNav } from '@/lib/appearance/side-nav';
 import { cn } from '@/lib/utils';
 import { NavLink, type NavBarProps } from './bottom-nav-shell';
@@ -14,10 +15,11 @@ const HIDDEN_PREFIXES = [
   '/create/studio',
   '/creation/characters',
   '/creation/advanced',
+  '/creation/mods',
 ];
 
 export function isSideNavHidden(pathname: string | null): boolean {
-  if (!pathname || pathname === ADVANCED_IMPORT_PATH) return false;
+  if (!pathname || pathname === ADVANCED_IMPORT_PATH || pathname === CARD_MODS_PATH) return false;
   return (
     HIDDEN_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)) ||
     /^\/novels\/[^/]+\/read/.test(pathname)

@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
 import { createUuid } from '@/lib/uuid';
 import { EditorSheet, SheetRow } from './editor-sheet';
 import { AddButton, Empty, SmallButton, TextField } from './fields';
-import type { AdvancedEditorModel } from './use-advanced-editor';
+import type { ContentEditor } from './use-editor-session';
 import { EntryForm, WorldBookRow, type WorldBookRowActions } from './world-book-entry';
 import { draggedRow, groupIdOf, moveEntry, useRowActions, type Panel } from './use-world-book-rows';
 
@@ -79,17 +79,17 @@ export function WorldBookSection({
   editor,
   notify,
 }: {
-  editor: AdvancedEditorModel;
+  editor: ContentEditor;
   notify: (text: string) => void;
 }) {
   const { world_book: entries, world_book_groups: groups } = editor.content.prompt;
-  const { update, patchPrompt } = editor;
+  const { changePrompt, patchPrompt } = editor;
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<number | null>(null);
   const [selection, setSelection] = useState<ReadonlySet<number> | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
   const wide = useWide();
-  const actions = useRowActions(update, wide, { setOpen, setSelection, setPanel });
+  const actions = useRowActions(changePrompt, wide, { setOpen, setSelection, setPanel });
   const dropInGroup = (group: AdvancedWorldBookGroup | null, event: DragEvent) => {
     const from = draggedRow(event);
     if (from === null) return;
@@ -251,7 +251,7 @@ function WorldBookToolbar({
   onAddGroup,
   onAddEntry,
 }: {
-  editor: AdvancedEditorModel;
+  editor: ContentEditor;
   notify: (text: string) => void;
   selecting: boolean;
   onSelect: () => void;
@@ -356,7 +356,7 @@ function GroupPanels({
   onMoved,
 }: {
   panel: Panel;
-  editor: AdvancedEditorModel;
+  editor: ContentEditor;
   onClose: () => void;
   onMoved: () => void;
 }) {

@@ -15,15 +15,18 @@ const engineLabels: Record<string, string> = {
 /** 顶栏胶囊要显示的当前引擎；到了畅聊开始/结束的时间点会自动刷新。 */
 export function useSelectedEngine({
   characterId,
+  worldCard,
   guestChat,
   enabled,
 }: {
-  characterId: string;
+  /** 编辑页的预览不属于哪张卡，用 worldCard */
+  characterId?: string;
+  worldCard?: boolean;
   /** Web 游客固定用免费模型：不读目录 */
   guestChat: boolean;
   enabled: boolean;
 }) {
-  const catalog = useModelCatalogQuery({ enabled: !guestChat && enabled, characterId });
+  const catalog = useModelCatalogQuery({ enabled: !guestChat && enabled, characterId, worldCard });
   const selectedId = catalog.data?.selected_model_id ?? catalog.data?.catalog.default_model_id;
   const selectedTier = catalog.data?.catalog.tiers.find((tier) =>
     tier.models.some((model) => model.id === selectedId)

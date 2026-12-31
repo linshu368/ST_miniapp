@@ -6,7 +6,7 @@ import { AssistBox } from './assist-box';
 import { Segmented } from './choice-fields';
 import { CodeField } from './code-field';
 import { Empty, TextArea } from './fields';
-import { StagePreview } from './stage-preview';
+import { cardStage, StagePreview } from './stage-preview';
 import type { AdvancedEditorModel } from './use-advanced-editor';
 import { EDIT_VIEWS, type CardAssist } from './use-card-assist';
 
@@ -54,7 +54,7 @@ export function GuideSection({
         />
       ) : html.trim() ? (
         <div className={cn(assist.busy && 'pointer-events-none opacity-45 transition-opacity')}>
-          <StagePreview editor={editor} show="guide" />
+          <StagePreview stage={cardStage(editor)} show="guide" />
         </div>
       ) : (
         <Empty>还没有内容</Empty>

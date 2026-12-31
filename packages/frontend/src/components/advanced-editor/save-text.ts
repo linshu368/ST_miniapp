@@ -1,6 +1,6 @@
-import type { AdvancedEditorModel } from './use-advanced-editor';
+import type { EditorStatus } from '@/lib/advanced-card/editor-session';
 
-export const SAVE_TEXT: Record<AdvancedEditorModel['status'], string> = {
+export const SAVE_TEXT: Record<EditorStatus, string> = {
   idle: '保存草稿',
   dirty: '保存草稿',
   saving: '保存中…',

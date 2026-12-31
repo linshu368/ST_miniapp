@@ -16,6 +16,7 @@ import {
   usePublishAdvancedCardMutation,
   useSetAdvancedVisibilityMutation,
 } from '@/lib/api/advanced-cards';
+import type { EditorStatus } from '@/lib/advanced-card/editor-session';
 import { EditorSheet, SheetRow } from './editor-sheet';
 import { Segmented, Toggle } from './choice-fields';
 import { saveJsonFile } from './save-file';
@@ -95,10 +96,10 @@ export function VisibilitySheet({
     setError('');
     try {
       if (!(await editor.flush())) throw new Error('草稿还没存上，稍后再试');
-      const { revision } = editor.session.getState().card!;
+      const { revision } = editor.session.getState().item!;
       const body = { expected_revision: revision, visibility: next };
       const { card } = await mutation.mutateAsync({ id: editor.id, body });
-      editor.session.acceptCard(card);
+      editor.session.accept(card);
       onChoose(next);
       onClose();
     } catch (cause) {
@@ -155,10 +156,10 @@ export function PublishSheet({
     setError('');
     try {
       if (!(await editor.flush())) throw new Error('草稿还没存上，稍后再试');
-      const { revision } = editor.session.getState().card!;
+      const { revision } = editor.session.getState().item!;
       const body = { expected_revision: revision, visibility };
       const { card } = await publish.mutateAsync({ id: editor.id, body });
-      editor.session.acceptCard(card);
+      editor.session.accept(card);
       router.replace('/creation?tab=created');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '没发布成功，再试一次吧');
@@ -231,8 +232,18 @@ export function PublishSheet({
   );
 }
 
-/** 别处改过这张卡：留哪一份由作者选，选之前不覆盖任何一边。 */
-export function ConflictDialog({ editor }: { editor: AdvancedEditorModel }) {
+/** 别处改过：留哪一份由作者选，选之前不覆盖任何一边。 */
+export function ConflictDialog({
+  what,
+  editor,
+}: {
+  /** 「这张卡」「这个 MOD」 */
+  what: string;
+  editor: {
+    status: EditorStatus;
+    session: { useLatest: () => Promise<void>; keepMine: () => Promise<boolean> };
+  };
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const run = async (task: () => Promise<unknown>) => {
@@ -249,7 +260,7 @@ export function ConflictDialog({ editor }: { editor: AdvancedEditorModel }) {
   return (
     <ChoiceDialog
       open={editor.status === 'conflict'}
-      title="这张卡在别处改过"
+      title={`${what}在别处改过`}
       detail={error || '留下哪一份？另一份会被覆盖。'}
       busy={busy}
       actions={[
@@ -285,7 +296,7 @@ export function LeaveDialog({
   );
 }
 
-function ChoiceDialog({
+export function ChoiceDialog({
   open,
   title,
   detail,

@@ -50,6 +50,8 @@ const GUEST_CHAT_READS = [
   /^\/api\/v1\/conversations$/,
   /^\/api\/v1\/conversations\/groups$/,
   new RegExp(`^/api/v1/conversations/${ID}$`),
+  // 大世界卡的对话页靠它才画得出来，少了就一直停在加载页
+  new RegExp(`^/api/v1/conversations/${ID}/advanced-view$`),
   /^\/api\/v1\/generation-config$/,
 ];
 const GUEST_CHAT_WRITES = [

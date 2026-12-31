@@ -1,7 +1,7 @@
 import { useMemo, useRef, type Dispatch, type DragEvent, type SetStateAction } from 'react';
 import type { AdvancedWorldBookEntry, AdvancedWorldBookGroup } from '@miniapp/shared';
 import { removeAt, replaceAt } from './fields';
-import type { AdvancedEditorModel } from './use-advanced-editor';
+import type { ContentEditor } from './use-editor-session';
 import type { WorldBookRowActions } from './world-book-entry';
 
 /** 拖动时带着原来的行号；别的东西拖进来不认 */
@@ -44,7 +44,7 @@ interface ListState {
 }
 
 export function useRowActions(
-  update: AdvancedEditorModel['update'],
+  changePrompt: ContentEditor['changePrompt'],
   wide: boolean,
   { setOpen, setSelection, setPanel }: ListState
 ): WorldBookRowActions {
@@ -53,10 +53,7 @@ export function useRowActions(
   // 传给每一行的回调不能变，否则改一个字整列重画；所以从最新内容里取，不用渲染时的值
   return useMemo<WorldBookRowActions>(() => {
     const change = (recipe: (list: AdvancedWorldBookEntry[]) => AdvancedWorldBookEntry[]) =>
-      update((content) => ({
-        ...content,
-        prompt: { ...content.prompt, world_book: recipe(content.prompt.world_book) },
-      }));
+      changePrompt(({ world_book }) => ({ world_book: recipe(world_book) }));
     return {
       // 电脑上内容固定开在右边，再点一次不收起
       onToggleOpen: (index) =>
@@ -86,5 +83,5 @@ export function useRowActions(
         setOpen(from < index ? index - 1 : index);
       },
     };
-  }, [update, setOpen, setSelection, setPanel]);
+  }, [changePrompt, setOpen, setSelection, setPanel]);
 }
