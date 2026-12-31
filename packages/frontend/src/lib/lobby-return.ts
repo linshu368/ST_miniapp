@@ -150,17 +150,23 @@ export function readLobbyReturnSnapshot(): LobbyReturnSnapshot | null {
   return readStoredSnapshot();
 }
 
-export function saveLobbyReturnSnapshot(input: LobbyReturnSnapshotInput): void {
+export function createLobbyReturnSnapshot(
+  input: LobbyReturnSnapshotInput
+): LobbyReturnSnapshot | null {
   const token = getDocumentToken();
-  if (!token) return;
-
-  const snapshot: LobbyReturnSnapshot = {
+  if (!token) return null;
+  return {
     version: SNAPSHOT_VERSION,
     viewerScope: lobbyViewerScope(),
     documentToken: token,
     createdAt: Date.now(),
     ...input,
   };
+}
+
+export function saveLobbyReturnSnapshot(input: LobbyReturnSnapshotInput): void {
+  const snapshot = createLobbyReturnSnapshot(input);
+  if (!snapshot) return;
   memorySnapshot = snapshot;
 
   try {
