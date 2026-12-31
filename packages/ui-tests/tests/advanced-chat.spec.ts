@@ -561,3 +561,21 @@ test('@web-auth 游客也能玩大世界卡：选开场白、发一句、收到�
   await page.reload();
   await expect(lastReply(page)).toContainText('门开了一条缝。');
 });
+
+test('@web-auth 游客也能玩大世界卡：选开场白、发一句、收到回复', async ({ page, preview }) => {
+  await preview.scenario('web-auth');
+  await openCard(page, { openings: [{ user: '照着回复：灯塔亮了。', ai: '' }] });
+  await page.getByRole('button', { name: '登录 / 注册' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '先以游客身份聊聊' }).click();
+  await page.getByRole('button', { name: '照着回复：灯塔亮了。' }).click();
+  await replied(page);
+  await expect(lastReply(page)).toContainText('灯塔亮了。');
+  await say(page, '照着回复：门开了一条缝。');
+  await replied(page);
+  await expect(lastReply(page)).toContainText('门开了一条缝。');
+  await expectMobileLayout(page);
+  await preview.screenshot('高级对话-游客');
+  // 刷新后还是这段对话
+  await page.reload();
+  await expect(lastReply(page)).toContainText('门开了一条缝。');
+});
