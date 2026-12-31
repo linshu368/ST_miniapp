@@ -72,6 +72,17 @@ export type GrowthExperimentsConfig = z.infer<typeof GrowthExperimentsConfigSche
 export const DEFAULT_FREE_ZONE_MODEL_ID = 'free-deepseek-v4-1-flash-1017';
 
 // ============================================================================
+// stage2-2026-12-31-free-gemini：阶段 2 免费畅聊默认 Gemini 模型对比（Gemini 3 vs Gemini 3.1）
+// ============================================================================
+export const EXP_STAGE2_FREE_GEMINI_20261231_KEY = 'stage2-2026-12-31-free-gemini';
+
+export const DefaultFreeZoneExperimentParamsSchema = z.object({
+  default_free_model_id: z.string().trim().min(1).max(120).optional(),
+});
+
+export type DefaultFreeZoneExperimentParams = z.infer<typeof DefaultFreeZoneExperimentParamsSchema>;
+
+// ============================================================================
 // 2026-12-29-direct-room：阶段 2 新用户首次打开跳过广场，直接进入高转化角色卡对话页
 // ============================================================================
 export const EXP_DIRECT_ROOM_20261229_KEY = '2026-12-29-direct-room';
@@ -141,6 +152,21 @@ export type InChatCheckoutExperimentParams = z.infer<typeof InChatCheckoutExperi
 
 /** 运营平台新建这项配置时的初始模板（默认关闭，发布开启前零影响）。 */
 export const INITIAL_GROWTH_EXPERIMENTS_CONFIG: GrowthExperimentsConfig = {
+  [EXP_STAGE2_FREE_GEMINI_20261231_KEY]: {
+    enabled: false,
+    eligible_since: null,
+    split_bps: 5000,
+    salt: 'v1',
+    overrides: {},
+    params: {
+      control: {
+        default_free_model_id: 'free-gemini-3-flash-preview',
+      },
+      treatment: {
+        default_free_model_id: 'free-gemini-3-1-flash-lite',
+      },
+    },
+  },
   [EXP_DIRECT_ROOM_20261229_KEY]: {
     enabled: false,
     eligible_since: null,
