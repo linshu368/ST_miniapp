@@ -133,7 +133,7 @@ Supabase Auth 平台主体与受保护认证来源
 - `character_wish_responses` S：review_comment_id soft ref → features.character_comments，悬赏分配时许愿人的公开评价
 - `lobby_ranking_scores` D：2026-12-10 升级 qualified-v2：纯老用户证据、45d 半衰期 + 跨公开版本 ×0.5、冻结物理锚点 20% 吸睛 /…
 - `lobby_quality_weekly_snapshots` D：按上海自然周记录角色质量分 v2 快照与全历史累计老用户证据数 cumulative_vet_evidence，供周度连续两周低分淘汰候选核…
-- `lobby_board_scores` D：大厅日榜、周榜、月榜的排序分，只存上榜的卡，每小时整份重算
+- `lobby_board_scores` D：大厅日榜、周榜、月榜的排序分，只存上榜的卡，每 3 小时整份重算
 - `character_deep_experience_stats` D：30分钟切session、超过20轮计一次，供角色社交RPC追加到like_count
 - `lobby_ranking_refresh_state` S：单行刷新水位
 - `lobby_recommendations` D

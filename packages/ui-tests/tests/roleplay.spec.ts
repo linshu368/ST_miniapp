@@ -1327,14 +1327,13 @@ test('@roleplay @lobby-rotation 冷推荐只取首12张，继续下滑再读取�
 }) => {
   await preview.scenario('lobby-rotation');
   await selectColdRecommendation(page);
-  let fullReads = 0;
+  const listReads: string[] = [];
+  const tailPages: number[] = [];
   page.on('request', (request) => {
     const u = new URL(request.url());
-    if (
-      ['/api/lobby-characters', '/api/characters'].includes(u.pathname) &&
-      !u.searchParams.has('limit')
-    )
-      fullReads++;
+    const path = /^\/api\/(?:lobby-)?characters(\/directory|\/cards)?$/.exec(u.pathname);
+    if (path?.[1] === '/cards') tailPages.push(u.searchParams.get('ids')!.split(',').length);
+    else if (path && !u.searchParams.has('limit')) listReads.push(u.pathname + u.search);
   });
   const firstBatch = page.waitForResponse(
     (r) =>
@@ -1349,12 +1348,15 @@ test('@roleplay @lobby-rotation 冷推荐只取首12张，继续下滑再读取�
     'data-lobby-character-id',
     data.head_ids[0]
   );
-  expect(fullReads).toBe(0);
+  expect(tailPages).toEqual([]);
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  await expect.poll(() => fullReads).toBe(1);
+  await expect.poll(() => tailPages.length).toBeGreaterThan(0);
   await expect(
     page.getByRole('button', { name: '查看 故事旅人 13 的详情', exact: true })
   ).toBeVisible();
+  // 个人批次自带完整顺序，按 id 一页页取就够了，不需要任何目录
+  expect(Math.max(...tailPages)).toBeLessThanOrEqual(24);
+  expect(listReads).toEqual([]);
   expect((await preview.state()).lobby.batches_created).toBe(1);
 });
 
@@ -1690,7 +1692,7 @@ test('@lobby-perf 冷推荐与试聊返回的可点时刻及传输量', async ({
     const url = new URL(request.url);
     if (request.method === 'OPTIONS' || !url.pathname.startsWith('/api/')) return;
     const rank =
-      ['/api/lobby-characters', '/api/characters'].includes(url.pathname) ||
+      /^\/api\/(lobby-)?characters(\/directory|\/cards)?$/.test(url.pathname) ||
       url.pathname === '/api/characters/recommendation';
     reads.set(requestId, {
       phase,

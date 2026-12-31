@@ -44,9 +44,11 @@ import { readContinuationCharacterDetail } from '../features/continuations/detai
 import { cardFormatMark } from '../features/advanced-card/card-format.js';
 
 const CHARACTER_STORAGE_BUCKET = process.env.CHARACTER_STORAGE_BUCKET || 'character-assets';
-const BASE_LIST_CACHE_TTL_MS = 8_000;
+const BASE_LIST_FRESH_MS = 8_000;
+// 与榜单、「最新」的 HTTP 缓存同宽，上下架本来就要这么久才全部看到
+const BASE_LIST_STALE_MS = 60_000;
 
-interface DiscoverableCharacterRow {
+export interface DiscoverableCharacterRow {
   id: string;
   name: string;
   description: string;
@@ -58,7 +60,7 @@ interface DiscoverableCharacterRow {
   creation: { card_format: string } | null;
 }
 
-const baseListCache = new Map<string, { expiresAt: number; rows: DiscoverableCharacterRow[] }>();
+const baseListCache = new Map<string, { at: number; rows: DiscoverableCharacterRow[] }>();
 const baseListInflight = new Map<string, Promise<DiscoverableCharacterRow[]>>();
 
 export function clearDiscoverableCharactersCache(): void {
@@ -66,15 +68,27 @@ export function clearDiscoverableCharactersCache(): void {
   baseListInflight.clear();
 }
 
-async function loadDiscoverableCharacters(
+/**
+ * 整张底表，「最新」按上架时间排好，其余是运营顺序。单飞；过了 8 秒先给手里的、后台再取，
+ * 大厅平均十几秒才来一个请求，每次都等整表查完会让人人多等半秒。
+ */
+export async function loadDiscoverableCharacters(
   sort: 'recommended' | 'latest'
 ): Promise<DiscoverableCharacterRow[]> {
   const cached = baseListCache.get(sort);
-  if (cached && cached.expiresAt > Date.now()) return cached.rows;
-  const existing = baseListInflight.get(sort);
-  if (existing) return existing;
+  const age = cached ? Date.now() - cached.at : Infinity;
+  if (cached && age < BASE_LIST_FRESH_MS) return cached.rows;
+  const task = baseListInflight.get(sort) ?? refreshDiscoverableCharacters(sort);
+  if (!cached || age >= BASE_LIST_STALE_MS) return task;
+  // 后台没取成就继续用手里的，超过 60 秒还不行才让请求报错
+  task.catch(() => undefined);
+  return cached.rows;
+}
 
-  const task = prisma.character
+function refreshDiscoverableCharacters(
+  sort: 'recommended' | 'latest'
+): Promise<DiscoverableCharacterRow[]> {
+  const task: Promise<DiscoverableCharacterRow[]> = prisma.character
     .findMany({
       where:
         sort === 'recommended'
@@ -98,7 +112,7 @@ async function loadDiscoverableCharacters(
       },
     })
     .then((rows) => {
-      baseListCache.set(sort, { expiresAt: Date.now() + BASE_LIST_CACHE_TTL_MS, rows });
+      baseListCache.set(sort, { at: Date.now(), rows });
       return rows;
     })
     .finally(() => {
@@ -153,6 +167,25 @@ export async function resolvePublicCharacterAvatarUrls(
       ];
     })
   );
+}
+
+export async function summarizeCharacters(
+  rows: readonly Omit<DiscoverableCharacterRow, 'created_at' | 'listing'>[],
+  featuredIds: ReadonlySet<string>,
+  log: FastifyBaseLogger
+): Promise<CharacterSummary[]> {
+  // A cover is optional public presentation: one storage failure must not reject the directory.
+  const avatarUrls = await resolvePublicCharacterAvatarUrls([...rows], log);
+  return rows.map((c) => ({
+    id: c.id,
+    name: c.name,
+    description: c.description,
+    avatar_url: avatarUrls.get(c.id) ?? '',
+    personality_tags: Array.isArray(c.tags) ? (c.tags as string[]) : [],
+    author_name: c.creator,
+    is_featured: featuredIds.has(c.id),
+    ...cardFormatMark(c.creation?.card_format),
+  }));
 }
 
 /** Fetch only the first currently visible cards in this saved order. Checking at read
@@ -221,34 +254,20 @@ function registerCharacterList(app: FastifyInstance): void {
       return reply.send(ok<GetCharactersData>({ characters: cards }));
     }
 
-    // 8s 短 TTL 单飞缓存底表，冷启动位洗牌仍按每次请求在内存中执行（<1ms），不钉死随机结果。
-    const characters = await loadDiscoverableCharacters(
-      sort === 'latest' ? 'latest' : 'recommended'
-    );
+    // 底表有缓存，冷启动位洗牌仍按每次请求在内存中执行（<1ms），不钉死随机结果。
+    const characters = loadDiscoverableCharacters(sort === 'latest' ? 'latest' : 'recommended');
 
-    const charactersWithListingTime = characters.map((c) => {
-      const listedAt = c.listing?.last_listed_at ?? c.created_at;
-      return listedAt instanceof Date ? { ...c, listedAtMs: listedAt.getTime() } : c;
-    });
-
-    const directory = await orderLobbyDirectory(sort, charactersWithListingTime);
+    const directory = await orderLobbyDirectory(sort, characters);
     const ordered =
       query.format === 'advanced'
         ? directory.ordered.filter((c) => c.creation?.card_format === 'advanced')
         : directory.ordered;
 
-    // A cover is optional public presentation: one storage failure must not reject the directory.
-    const avatarUrls = await resolvePublicCharacterAvatarUrls(ordered, request.log);
-    const charactersSummary: CharacterSummary[] = ordered.map((c) => ({
-      id: c.id,
-      name: c.name,
-      description: c.description,
-      avatar_url: avatarUrls.get(c.id) ?? '',
-      personality_tags: Array.isArray(c.tags) ? (c.tags as string[]) : [],
-      author_name: c.creator,
-      is_featured: directory.featuredIds.has(c.id),
-      ...cardFormatMark(c.creation?.card_format),
-    }));
+    const charactersSummary = await summarizeCharacters(
+      ordered,
+      directory.featuredIds,
+      request.log
+    );
 
     // 推荐页的冷启动卡每次请求重排，缓存会把随机结果钉死；榜单和「最新」是确定顺序，保留 60 秒。
     reply.header(

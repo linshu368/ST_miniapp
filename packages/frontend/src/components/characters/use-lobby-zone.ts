@@ -14,7 +14,6 @@ import {
 interface ZoneView {
   sort: LobbySort;
   category: string | null;
-  tailRequested: boolean;
   manualBatchChanged: boolean;
   renderLimit: number;
   scrollY: number;

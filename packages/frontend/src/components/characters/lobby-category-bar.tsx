@@ -8,7 +8,7 @@ import {
   LOBBY_CONTINUATION_CATEGORY,
   LOBBY_PRIMARY_CATEGORIES,
   LOBBY_SECONDARY_CATEGORIES,
-} from '@/lib/lobby-categories';
+} from '@miniapp/shared';
 import { useFeature } from '@/lib/policy/use-feature';
 import { useTelegramBackButton } from '@/lib/telegram';
 import { cn } from '@/lib/utils';

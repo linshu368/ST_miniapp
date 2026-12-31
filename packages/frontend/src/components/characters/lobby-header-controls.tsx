@@ -65,12 +65,15 @@ interface BatchControl {
 export function LobbySortTabs({
   sort,
   onSelect,
+  onPrepare,
   showLatestBadge,
   batch,
   className,
 }: {
   sort: LobbySort;
   onSelect: (value: LobbySort) => void;
+  /** 手指刚碰到、还没松开 */
+  onPrepare: (value: LobbySort) => void;
   showLatestBadge: boolean;
   batch: BatchControl | null;
   className?: string;
@@ -97,6 +100,7 @@ export function LobbySortTabs({
                 type="button"
                 role="tab"
                 aria-selected={active}
+                onPointerDown={active ? undefined : () => onPrepare(tab.value)}
                 onClick={() => {
                   if (!active) onSelect(tab.value);
                 }}

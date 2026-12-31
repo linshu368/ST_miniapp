@@ -4,7 +4,6 @@ import { createUuid as createLobbyRequestId } from '@/lib/uuid';
 
 import {
   LobbyRecommendationDataSchema,
-  type CharacterSummary,
   type LobbyRecommendationData,
   type LobbyRecommendationRequest,
 } from '@miniapp/shared';
@@ -159,25 +158,4 @@ export function checkedLobbyReadFrame(
     cards,
     hasMissingCovers,
   };
-}
-
-/** Delisted IDs disappear in place; fresh public scores never move the remaining cards. */
-export function projectLobbyOrder(
-  characters: CharacterSummary[],
-  orderedIds: readonly string[] | undefined
-): CharacterSummary[] {
-  if (!orderedIds) return characters;
-  const byId = new Map(characters.map((character) => [character.id, character]));
-  const ordered: CharacterSummary[] = [];
-  const seen = new Set<string>();
-  for (const id of orderedIds) {
-    const character = byId.get(id);
-    if (character && !seen.has(id)) {
-      seen.add(id);
-      ordered.push(character);
-    }
-  }
-  // The server supplies the complete batch, including its tail. Appending the public
-  // catalogue here could reintroduce ineligible cards and invent unowned exposures.
-  return ordered;
 }

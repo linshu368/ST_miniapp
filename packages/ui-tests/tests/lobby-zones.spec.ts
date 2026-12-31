@@ -28,7 +28,7 @@ test('@lobby-zones @layout 两个分区各看各的卡，切换只标亮，切�
   const reads: string[] = [];
   page.on('request', (request) => {
     const url = new URL(request.url());
-    if (/\/api\/(lobby-)?characters$/.test(url.pathname)) reads.push(url.search);
+    if (/\/api\/(lobby-)?characters\/directory$/.test(url.pathname)) reads.push(url.search);
   });
   await open(page);
   expect((await shownIds(page)).some(isWorld)).toBe(false);
@@ -59,8 +59,9 @@ test('@lobby-zones @layout 两个分区各看各的卡，切换只标亮，切�
   expect([await box('角色'), await box('大世界')]).toEqual(before);
   expect(await scrollY(page)).toBe(0);
   expect((await shownIds(page)).every(isWorld)).toBe(true);
-  // 只取大世界卡，不为它拉整份目录
-  expect(reads.some((search) => search.includes('format=advanced'))).toBe(true);
+  // 只取大世界这一区的
+  expect(reads.length).toBeGreaterThan(0);
+  expect(reads.every((search) => search.includes('zone=world'))).toBe(true);
   await expect(page.getByText('NEW', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('group', { name: '角色分类' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '换一批推荐角色' })).toHaveCount(0);
@@ -144,13 +145,23 @@ test('@lobby-zones 搜索不分区，可以只看一种；在大世界点创作�
   const search = page.getByRole('textbox', { name: '搜索角色', exact: true });
   await search.fill('冒险');
   await page.getByRole('radio', { name: '大世界', exact: true }).click();
-  await expect.poll(async () => (await shownIds(page)).length).toBeGreaterThan(0);
-  expect((await shownIds(page)).every(isWorld)).toBe(true);
+  await expect
+    .poll(async () => {
+      const ids = await shownIds(page);
+      return ids.length > 0 && ids.every(isWorld);
+    })
+    .toBe(true);
   await expect(cards(page).first().getByText('大世界', { exact: true })).toBeVisible();
   await page.getByRole('radio', { name: '角色', exact: true }).click();
   await expect.poll(async () => (await shownIds(page)).some(isWorld)).toBe(false);
   await page.getByRole('radio', { name: '全部', exact: true }).click();
-  await expect.poll(async () => (await shownIds(page)).some(isWorld)).toBe(true);
+  // 结果也是翻到哪取到哪，大世界卡排在后面
+  await expect
+    .poll(async () => {
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      return (await shownIds(page)).some(isWorld);
+    })
+    .toBe(true);
   expect((await shownIds(page)).every(isWorld)).toBe(false);
   await preview.screenshot('分区-搜索', { fullPage: false });
 

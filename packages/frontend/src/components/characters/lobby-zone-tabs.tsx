@@ -6,7 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { PenLine } from 'lucide-react';
 
 import { newAdvancedPath } from '@/components/advanced-card/paths';
-import { prefetchWorldCharacters } from '@/lib/api/characters';
+import { prefetchLobbyDirectory } from '@/lib/api/lobby-directory';
 import type { LobbyZone } from '@/lib/lobby-zone';
 import { useFeature } from '@/lib/policy/use-feature';
 import { cn } from '@/lib/utils';
@@ -43,7 +43,8 @@ export function LobbyZoneTabs({
               aria-selected={active}
               onPointerDown={
                 value === 'world' && !active
-                  ? () => void prefetchWorldCharacters(client)
+                  ? () =>
+                      void prefetchLobbyDirectory(client, { sort: 'recommended', zone: 'world' })
                   : undefined
               }
               onClick={() => onSelect(value)}

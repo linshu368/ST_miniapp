@@ -4,19 +4,23 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 
-import type { LobbySort } from '@miniapp/shared';
-
+import { useQueryClient } from '@tanstack/react-query';
 import {
   getLobbyCategory,
+  isLobbyBoard,
+  LOBBY_BOARDS,
   LOBBY_CONTINUATION_CATEGORY,
-  matchesLobbyCategory,
-} from '@/lib/lobby-categories';
+  type LobbySort,
+} from '@miniapp/shared';
 import { classifyCoverUrlKind, type CoverUrlKind } from '@/lib/supabase-image';
-import { isWorldCard, type LobbyZone } from '@/lib/lobby-zone';
+import type { LobbyZone } from '@/lib/lobby-zone';
+import { canPrefetchInBackground } from '@/lib/background-prefetch';
 import { useFeature } from '@/lib/policy/use-feature';
 import { cn } from '@/lib/utils';
 
 import { useLobbyLatestBadgeQuery, useMarkLobbyLatestSeenMutation } from '@/lib/api/characters';
+import { prefetchLobbyDirectory, type LobbyView } from '@/lib/api/lobby-directory';
+import { LOBBY_RESTORE_TAIL_COUNT } from '@/lib/api/lobby-recommendations';
 import { lobbyViewerScope } from '@/lib/lobby-recommendation-state';
 import { markCriticalSettled, useEntryEnrichReady } from '@/lib/entry-phase';
 import { chatEntryPath } from '@/lib/chat-entry';
@@ -47,7 +51,7 @@ import { readLobbyWishSeed } from '@/lib/lobby-wish-slots';
 import { LobbyBackToTop, scrollLobbyToTop } from './lobby-back-to-top';
 import { LobbyCategoryBar } from './lobby-category-bar';
 import { LobbyGrid, LobbyGridSkeleton } from './lobby-grid';
-import { useLobbySearchMix } from '@/components/continuations/use-lobby-search-mix';
+import { useLobbySearch } from '@/components/continuations/use-lobby-search';
 import {
   LobbyBatchNotice,
   LobbyFilteredEmpty,
@@ -55,17 +59,14 @@ import {
   LobbySortTabs,
   type LobbyBatchNoticeState,
 } from './lobby-header-controls';
-import {
-  experiencedCharacterIds,
-  findLobbyCardElement,
-  neighborIds,
-  scoreMatch,
-} from './lobby-gallery-utils';
+import { experiencedCharacterIds, findLobbyCardElement, neighborIds } from './lobby-gallery-utils';
 import { LobbyWorldList, LobbyWorldListSkeleton } from './lobby-world-list';
 import { LobbyCreateButton, LobbyZoneTabs } from './lobby-zone-tabs';
 import { useLobbyExposures } from './use-lobby-exposures';
 import { useLobbyListFeed } from './use-lobby-list-feed';
+import { useLobbyRenderLimit } from './use-lobby-render-limit';
 import { useLobbyRestore } from './use-lobby-restore';
+import { useLobbySentinel } from './use-lobby-sentinel';
 import { useLobbyZone } from './use-lobby-zone';
 import { RoleplayHeader } from '@/components/roleplay/roleplay-header';
 
@@ -76,11 +77,6 @@ const CharacterDetailSheet = dynamic(
     })),
   { ssr: false }
 );
-
-// 首帧只挂这么多张卡，其余滚动到接近底部时再分批补齐：每张卡带图片和点赞订阅，
-// 一次挂几十张会让底部 tab 切回大厅时主线程被占满、转场掉帧。
-// 返回大厅时锚点之后额外挂的卡数：两列约 4 行再留余量，其余随滚动补齐。
-const RESTORE_TAIL_COUNT = 12;
 
 const CACHE_REVALIDATE_FALLBACK_MS = {
   android: 3000,
@@ -136,7 +132,27 @@ function CharacterGalleryView() {
     hasCategory && continuationsEnabled && category === LOBBY_CONTINUATION_CATEGORY.id;
   const isUnfilteredRecommended = !inWorld && sort === 'recommended' && !hasQuery && !hasCategory;
   const [manualBatchChanged, setManualBatchChanged] = useState(false);
-  const [tailRequested, setTailRequested] = useState(false);
+  const search = useLobbySearch(query);
+  const view = useMemo<LobbyView>(
+    () =>
+      search.q
+        ? { sort, q: search.q, zone: search.zone }
+        : {
+            sort,
+            zone: zones.zone,
+            category: inContinuations ? undefined : (category ?? undefined),
+          },
+    [sort, search.q, search.zone, zones.zone, inContinuations, category]
+  );
+  // 首帧只挂这么多张卡，其余滚动到接近底部时再分批补齐：每张卡带图片和点赞订阅，
+  // 一次挂几十张会让底部 tab 切回大厅时主线程被占满、转场掉帧。
+  const {
+    limit: renderLimit,
+    need,
+    grow: growRenderLimit,
+    listLimit,
+    setListLimit: setRenderLimit,
+  } = useLobbyRenderLimit(listBudget.initialRenderCount, view);
   const {
     recommendation,
     resetVisit,
@@ -144,44 +160,36 @@ function CharacterGalleryView() {
     isLoading,
     isError,
     isFetching,
-    isFetchedAfterMount,
-    refetch,
-    usesDirectory,
+    needsRefresh,
+    refresh,
+    retry,
     publicView,
     publicCheckedAt,
     hasUnloadedTail,
+    loadingTail,
     tailFailed,
   } = useLobbyListFeed({
     continuations: inContinuations,
-    sort,
-    search: hasQuery || (hasCategory && !inContinuations),
-    worldOnly: inWorld && !hasQuery,
+    view,
     restore: restoreSnapshot,
     manualChange: manualBatchChanged,
-    tailRequested,
+    need,
   });
   useEffect(() => {
     if (data !== undefined || isError) markCriticalSettled();
   }, [data, isError]);
   useEffect(() => {
-    if (
-      usesDirectory &&
-      criticalVisualSettled &&
-      data !== undefined &&
-      !isRestoring &&
-      !isFetching &&
-      !isFetchedAfterMount
-    )
-      void refetch();
-  }, [
-    usesDirectory,
-    criticalVisualSettled,
-    data,
-    isFetchedAfterMount,
-    isFetching,
-    isRestoring,
-    refetch,
-  ]);
+    if (needsRefresh && criticalVisualSettled && !isRestoring) void refresh();
+  }, [needsRefresh, criticalVisualSettled, isRestoring, refresh]);
+  // 看着一个榜的人多半会接着点另外两个：首图出来后先备好它们的首屏，切过去就不用等。
+  const client = useQueryClient();
+  const onPlainBoard = isLobbyBoard(sort) && !hasQuery && !hasCategory;
+  useEffect(() => {
+    if (!onPlainBoard || !criticalVisualSettled || !canPrefetchInBackground()) return;
+    for (const board of LOBBY_BOARDS)
+      if (board !== sort)
+        void prefetchLobbyDirectory(client, { sort: board, zone: zones.zone }, 'background');
+  }, [onPlainBoard, criticalVisualSettled, client, sort, zones.zone]);
   useEffect(() => {
     setCriticalVisualSettled(false);
   }, [sort, inWorld]);
@@ -219,7 +227,6 @@ function CharacterGalleryView() {
   const noticeTimer = useRef<ReturnType<typeof setTimeout>>();
   const previousView = useRef<{
     public: boolean;
-    tail: boolean;
     scrollY: number;
     renderLimit: number;
   }>();
@@ -276,52 +283,37 @@ function CharacterGalleryView() {
     clearLobbyReturnSnapshot();
   }, [restoreSnapshot]);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (q) {
-      return characters
-        .map((c) => ({ c, s: scoreMatch(c, q) }))
-        .filter(({ s }) => s > 0)
-        .sort((a, b) => b.s - a.s)
-        .map(({ c }) => c);
-    }
-    if (inContinuations) return characters;
-    return characters.filter(
-      (c) => isWorldCard(c) === inWorld && matchesLobbyCategory(c.personality_tags, category)
-    );
-  }, [characters, query, category, inContinuations, inWorld]);
-
   useLayoutEffect(() => {
     if (generalScrollRestored.current || restoreSnapshot || !data || isLoading) return;
     generalScrollRestored.current = true;
     restoreRoleplayScroll('/characters');
   }, [data, isLoading, restoreSnapshot]);
 
-  const [renderLimit, setRenderLimit] = useState(listBudget.initialRenderCount);
   // 从详情返回靠锚点卡片还原滚动位置：锚点及其之前的卡必须已挂载，之后只需再多挂约一屏。
   // 不能整表一次挂全：整页在 invisible 状态下同步挂几十上百张卡，返回时就是“闪一下再卡一下”。
   // 该值只依赖挂载时持有的快照，恢复结束后不会回落，避免已显示的卡被卸载。
   const restoreFloor = useMemo(() => {
-    if (!restoreSnapshot || manualBatchChanged) return 0;
+    if (!restoreSnapshot || manualBatchChanged || restoreSnapshot.query.trim() !== search.q)
+      return 0;
     const candidateIds = [
       restoreSnapshot.anchorCharacterId,
       ...restoreSnapshot.neighborCharacterIds,
     ];
     for (const id of candidateIds) {
-      const index = filtered.findIndex((c) => c.id === id);
-      if (index >= 0) return index + RESTORE_TAIL_COUNT;
+      const index = characters.findIndex((c) => c.id === id);
+      if (index >= 0) return index + LOBBY_RESTORE_TAIL_COUNT;
     }
-    // 锚点和邻居都不在当前列表里（数据已变）：走 scrollY 兜底，需要足够高度，只能全量。
-    return filtered.length > 0 ? Number.POSITIVE_INFINITY : 0;
-  }, [filtered, manualBatchChanged, restoreSnapshot]);
+    // 锚点和邻居都不在当前列表里（数据已变）：走 scrollY 兜底，手里有多少就先画多少。
+    return characters.length;
+  }, [characters, manualBatchChanged, restoreSnapshot, search.q]);
   const effectiveLimit = Math.max(renderLimit, restoreFloor);
-  // 搜索时结果通常很少且用户在等结果，直接全量，不让命中的卡被分批延迟；续章混在角色卡后面。
-  const renderAll = query.trim() !== '';
-  const search = useLobbySearchMix(filtered, query);
-  const visibleCharacters = useMemo(
-    () => (renderAll ? search.items : filtered.slice(0, effectiveLimit)),
-    [filtered, renderAll, effectiveLimit, search.items]
-  );
+  const reachedEnd = !hasUnloadedTail && effectiveLimit >= characters.length;
+  // 搜索时续章混在角色卡后面，等卡都出完再接上，免得后到的卡把它们往下顶。
+  const visibleCharacters = useMemo(() => {
+    if (search.continuationsOnly) return search.continuations;
+    const shown = characters.slice(0, effectiveLimit);
+    return reachedEnd && search.continuations.length ? [...shown, ...search.continuations] : shown;
+  }, [characters, effectiveLimit, reachedEnd, search.continuations, search.continuationsOnly]);
   const criticalCharacterId = visibleCharacters[0]?.id;
   criticalCoverKindRef.current = classifyCoverUrlKind(visibleCharacters[0]?.avatar_url);
 
@@ -354,7 +346,6 @@ function CharacterGalleryView() {
     const before = recommendation.data;
     const view = {
       public: !!publicView,
-      tail: tailRequested,
       scrollY: window.scrollY,
       renderLimit: effectiveLimit,
     };
@@ -363,7 +354,6 @@ function CharacterGalleryView() {
       previousView.current = undefined;
       changingBatchRef.current = false;
       setManualBatchChanged(false);
-      setTailRequested(previous.tail);
       setRenderLimit(previous.renderLimit);
       window.requestAnimationFrame(() =>
         window.scrollTo({ top: previous.scrollY, behavior: 'auto' })
@@ -400,13 +390,11 @@ function CharacterGalleryView() {
     if (action === 'undo') {
       const previous = previousView.current;
       batchScroll.current = previous?.scrollY ?? 0;
-      setTailRequested(previous?.tail ?? false);
       setRenderLimit(previous?.renderLimit ?? listBudget.initialRenderCount);
       previousView.current = undefined;
       setBatchNotice({ message: '已回到上一批' });
     } else {
       previousView.current = view;
-      setTailRequested(false);
       batchScroll.current = 0;
       setRenderLimit(listBudget.initialRenderCount);
       setBatchNotice({
@@ -432,42 +420,29 @@ function CharacterGalleryView() {
     routeEnrichReady
   );
 
-  // 按滚动位置补齐，而不是在空闲帧定时补：定时补会在路由 transition 渲染让出主线程的间隙里
-  // 触发默认优先级的 setState，同步挂一批卡并打断导航，表现为底部 tab 高亮已变但页面不跳转。
-  // 哨兵只在用户接近列表底部时才触发；每批挂完 effectiveLimit 变化会重建观察器，
-  // 哨兵仍在范围内就继续补，直到它被推到范围之外。
-  const loadMoreRef = useRef<HTMLDivElement>(null);
-  const hasMoreToRender = !renderAll && (effectiveLimit < filtered.length || hasUnloadedTail);
-  useEffect(() => {
-    const node = loadMoreRef.current;
-    if (!hasMoreToRender || !node) return;
-    const grow = () => {
-      if (hasUnloadedTail && effectiveLimit >= filtered.length) setTailRequested(true);
-      setRenderLimit((limit) => Math.max(limit, restoreFloor) + listBudget.renderBatchSize);
-    };
-    if (typeof IntersectionObserver === 'undefined') {
-      // Even an older WebView waits for scroll demand before downloading the tail.
-      const onScroll = () => {
-        if (node.getBoundingClientRect().top <= window.innerHeight + 250) grow();
-      };
-      window.addEventListener('scroll', onScroll, { passive: true });
-      return () => window.removeEventListener('scroll', onScroll);
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) grow();
-      },
-      { rootMargin: listBudget.renderMoreRootMargin }
-    );
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [hasMoreToRender, hasUnloadedTail, effectiveLimit, filtered.length, listBudget, restoreFloor]);
+  // 下一批在路上时只往下多数一次，用占位格告诉用户还有；没人在取就继续往下数，数到了才会去取。
+  const canLoadTail = hasUnloadedTail && !tailFailed && !search.continuationsOnly;
+  const missingCount = effectiveLimit - characters.length;
+  const hasMoreToRender =
+    (missingCount < 0 && !search.continuationsOnly) ||
+    (canLoadTail && (missingCount === 0 || !loadingTail));
+  const pendingCount = canLoadTail
+    ? Math.min(Math.max(missingCount, 0), listBudget.renderBatchSize)
+    : 0;
+  const loadMoreRef = useLobbySentinel(
+    hasMoreToRender,
+    listBudget.renderMoreRootMargin,
+    useCallback(
+      () => growRenderLimit(effectiveLimit + listBudget.renderBatchSize),
+      [growRenderLimit, effectiveLimit, listBudget.renderBatchSize]
+    )
+  );
 
   const cancelRestore = useLobbyRestore({
     restoreSnapshot,
     isRestoring,
     setIsRestoring,
-    filtered,
+    characters,
     isLoading,
     isError,
     manualBatchChanged,
@@ -476,7 +451,7 @@ function CharacterGalleryView() {
   const captureReturnSnapshot = useCallback(
     (characterId: string) => {
       if (typeof window === 'undefined') return;
-      const loadedCharacterIds = filtered.map((character) => character.id);
+      const loadedCharacterIds = characters.map((character) => character.id);
       const element = findLobbyCardElement(characterId);
       const rect = element?.getBoundingClientRect();
       saveLobbyReturnSnapshot({
@@ -503,7 +478,7 @@ function CharacterGalleryView() {
       });
     },
     [
-      filtered,
+      characters,
       query,
       category,
       isUnfilteredRecommended,
@@ -511,7 +486,6 @@ function CharacterGalleryView() {
       sort,
       publicView,
       publicCheckedAt,
-      characters,
       hasUnloadedTail,
     ]
   );
@@ -554,12 +528,12 @@ function CharacterGalleryView() {
       className={hiddenWhileRestoring}
       sort={sort}
       showLatestBadge={showLatestBadge}
+      onPrepare={(value) => void prefetchLobbyDirectory(client, { ...view, sort: value })}
       onSelect={(value) => {
         trackInstantInteraction('lobby_filter_change', '/characters');
         cancelRestore();
         setRestoreSnapshot(null);
         resetVisit();
-        setTailRequested(false);
         setManualBatchChanged(false);
         setRenderLimit(listBudget.initialRenderCount);
         setBatchNotice(null);
@@ -587,7 +561,7 @@ function CharacterGalleryView() {
       setBatchNotice(null);
       setCategory(nextCategory);
     },
-    [cancelRestore, listBudget.initialRenderCount]
+    [cancelRestore, listBudget.initialRenderCount, setRenderLimit]
   );
 
   const handleZoneChange = (next: LobbyZone) => {
@@ -598,17 +572,17 @@ function CharacterGalleryView() {
     setBatchNotice(null);
     setQuery('');
     if (next === zones.zone) return;
-    const leaving = { sort, category, tailRequested, manualBatchChanged };
-    const view = zones.enter(next, {
-      ...leaving,
-      renderLimit: effectiveLimit,
+    const entered = zones.enter(next, {
+      sort,
+      category,
+      manualBatchChanged,
+      renderLimit: search.q ? listLimit : effectiveLimit,
       scrollY: hasQuery ? 0 : window.scrollY,
     });
-    setSort(view?.sort ?? 'recommended');
-    setCategory(view?.category ?? null);
-    setTailRequested(view?.tailRequested ?? false);
-    setManualBatchChanged(view?.manualBatchChanged ?? false);
-    setRenderLimit(view?.renderLimit ?? listBudget.initialRenderCount);
+    setSort(entered?.sort ?? 'recommended');
+    setCategory(entered?.category ?? null);
+    setManualBatchChanged(entered?.manualBatchChanged ?? false);
+    setRenderLimit(entered?.renderLimit ?? listBudget.initialRenderCount);
   };
 
   const listHeader = (
@@ -647,11 +621,11 @@ function CharacterGalleryView() {
     </>
   );
 
-  if (isLoading) {
+  if (isLoading && !search.continuationsOnly) {
     return (
       <>
         {listHeader}
-        {inWorld && !hasQuery ? (
+        {inWorld && !search.q ? (
           <LobbyWorldListSkeleton className={hiddenWhileRestoring} />
         ) : (
           <LobbyGridSkeleton className={hiddenWhileRestoring} />
@@ -660,7 +634,7 @@ function CharacterGalleryView() {
     );
   }
 
-  if (isError && !data) {
+  if (isError && !data && !search.continuationsOnly) {
     return (
       <>
         {listHeader}
@@ -676,7 +650,7 @@ function CharacterGalleryView() {
     );
   }
 
-  if (characters.length === 0) {
+  if (characters.length === 0 && !hasQuery && (!hasCategory || inContinuations)) {
     return (
       <>
         {listHeader}
@@ -696,6 +670,7 @@ function CharacterGalleryView() {
     className: hiddenWhileRestoring,
     characters: visibleCharacters,
     experiencedIds,
+    pendingCount,
     eagerImageCount: listBudget.eagerImageCount,
     highPriorityImageCount: listBudget.highPriorityImageCount,
     onImageSettled: handleImageSettled,
@@ -705,14 +680,14 @@ function CharacterGalleryView() {
   return (
     <>
       {listHeader}
-      {(renderAll ? search.items : filtered).length === 0 ? (
+      {visibleCharacters.length === 0 && pendingCount === 0 ? (
         <LobbyFilteredEmpty
           className={hiddenWhileRestoring}
           query={query}
           categoryLabel={getLobbyCategory(category)?.label ?? null}
           onClearCategory={() => handleCategoryChange(null)}
         />
-      ) : inWorld && !hasQuery ? (
+      ) : inWorld && !search.q ? (
         <LobbyWorldList {...listProps} />
       ) : (
         <LobbyGrid {...listProps} wishSeed={wishSeed} sort={sort} />
@@ -724,7 +699,7 @@ function CharacterGalleryView() {
       {tailFailed ? (
         <button
           type="button"
-          onClick={() => void refetch()}
+          onClick={retry}
           className="mx-auto block min-h-11 px-3 text-sm text-muted-foreground"
         >
           更多角色暂时没加载出来，点此重试
