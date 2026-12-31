@@ -21,13 +21,14 @@ interface MockElement {
 
 function makeEl(id: string, textContent = ''): MockElement {
   const classes = new Set<string>();
+  const attrs: Record<string, string> = {};
   const listeners: Record<string, Array<(event?: unknown) => void>> = {};
   return {
     id,
     textContent,
     hidden: false,
     style: {},
-    attrs: {},
+    attrs,
     classes,
     classList: {
       add: (name: string) => {
@@ -40,10 +41,7 @@ function makeEl(id: string, textContent = ''): MockElement {
       (listeners[event] ??= []).push(fn);
     },
     setAttribute: (name, value) => {
-      // eslint-disable-next-line @typescript-eslint/no-unused-expressions
-      name;
-      // eslint-disable-next-line @typescript-eslint/no-unused-expressions
-      value;
+      attrs[name] = value;
     },
   };
 }
@@ -222,21 +220,71 @@ describe('payment-bridge inline scripts', () => {
     expect(fallbackEnv.location.href).toBe(intentUrl);
   });
 
-  it('Android WeChat script highlights open-btn at 1.2s when browser blocks auto scheme launch', () => {
+  it('Android WeChat script highlights open-btn at 1.2s, upgrades Pure Chrome to intent://, and updates stalled CTA at 3s', () => {
+    const token = 't1_' + 'E'.repeat(40);
+    const intentUrl =
+      'intent://wap/pay?prepayid=wx123#Intent;scheme=weixin;package=com.tencent.mm;end';
     const env = createDomEnv({
       ua: 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36',
       payData: {
         deeplink: 'weixin://wap/pay?prepayid=wx123',
+        intentUrl,
         returnSurface: 'telegram',
+        telemetryUrl: '/api/payment/telemetry',
+        telemetryToken: token,
       },
     });
     vm.runInContext(renderWechatLaunchScript(), env.context);
     expect(env.location.href).toBe('weixin://wap/pay?prepayid=wx123');
     expect(env.elements['open-btn']!.classList.contains('ready')).toBe(false);
+    expect(env.elements['open-btn']!.attrs.href).toBeUndefined();
 
     vi.advanceTimersByTime(1200);
     expect(env.elements['open-btn']!.classList.contains('ready')).toBe(true);
+    expect(env.elements['open-btn']!.attrs.href).toBe(intentUrl);
     expect(env.elements.hint!.textContent).toContain('立即打开微信支付');
+
+    vi.advanceTimersByTime(1800);
+    expect(env.elements['return-btn']!.textContent).toBe('拉不起微信？返回改用支付宝');
+    expect(env.elements.hint!.textContent).toContain('支付宝');
+    expect(JSON.parse(String(env.sendBeacon.mock.calls[1]![1]))).toMatchObject({
+      t: token,
+      stage: 'bridge_to_cashier',
+      outcome: 'stalled',
+      launch_mode: 'wechat_intent',
+    });
+  });
+
+  it('Android domestic browser keeps weixin:// on 1.2s highlight and only switches to intent:// after stalled manual tap', () => {
+    const token = 't1_' + 'F'.repeat(40);
+    const intentUrl =
+      'intent://wap/pay?prepayid=wx456#Intent;scheme=weixin;package=com.tencent.mm;end';
+    const env = createDomEnv({
+      ua: 'Mozilla/5.0 (Linux; Android 14; 23049RAD8C) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36 XiaoMi/MiuiBrowser/18.2',
+      payData: {
+        deeplink: 'weixin://wap/pay?prepayid=wx456',
+        intentUrl,
+        returnSurface: 'telegram',
+        telemetryUrl: '/api/payment/telemetry',
+        telemetryToken: token,
+      },
+    });
+    vm.runInContext(renderWechatLaunchScript(), env.context);
+
+    vi.advanceTimersByTime(1200);
+    expect(env.elements['open-btn']!.classList.contains('ready')).toBe(true);
+    // 国产浏览器在 1.2s 高亮阶段保留裸 weixin:// 兼容微信双开。
+    expect(env.elements['open-btn']!.attrs.href).toBeUndefined();
+
+    (env.elements['open-btn']!.listeners.click ?? []).forEach((fn) => fn());
+    expect(JSON.parse(String(env.sendBeacon.mock.calls[1]![1]))).toMatchObject({
+      stage: 'bridge_to_cashier',
+      outcome: 'manual_tap',
+      launch_mode: 'wechat_deeplink',
+    });
+
+    vi.advanceTimersByTime(1500);
+    expect(env.elements['open-btn']!.attrs.href).toBe(intentUrl);
   });
 
   it('Alipay script does not mutate hint when user already switched out to Alipay app', () => {

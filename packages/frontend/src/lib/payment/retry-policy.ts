@@ -46,7 +46,11 @@ export function findReusablePendingOrder(
   return null;
 }
 
-/** 最近一次到账之后、30 分钟内没付成功的单数；到账即视为问题已解决，从头计数。 */
+/**
+ * 最近一次到账之后、30 分钟内没付成功的尝试次数；到账即视为问题已解决，从头计数。
+ * 计入 superseded（续付替代旧单）：用户反复点「继续支付」刷新链接时，说明唤起/支付持续受阻，
+ * 必须累加以便尽早露出换渠道主引导与客服兜底，不能因为旧单被归档就把失败计数永远卡在 1。
+ */
 export function countRecentUnpaidOrders(
   orders: readonly PaymentOrder[] | undefined,
   now: number
@@ -55,7 +59,7 @@ export function countRecentUnpaidOrders(
   let count = 0;
   for (const order of newestFirst(orders)) {
     if (order.status === 'completed') break;
-    if (order.status === 'creating' || order.status === 'superseded') continue;
+    if (order.status === 'creating') continue;
     if (now - createdMs(order) > SUPPORT_WINDOW_MS) break;
     count += 1;
   }

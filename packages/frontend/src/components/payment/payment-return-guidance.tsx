@@ -54,7 +54,10 @@ export function PaymentReturnGuidance({
       ? channels.alipay_enabled
       : channels.wxpay_enabled
     : false;
-  const preferSwitch = other === (channels?.default_payment_type ?? 'wxpay');
+  const heading =
+    order.payment_type === 'wxpay' && otherEnabled
+      ? '微信未弹出或没付成功？试试换一种方式'
+      : '还没付成功？试试换一种方式';
 
   const reportedRef = useRef(false);
   useEffect(() => {
@@ -75,11 +78,12 @@ export function PaymentReturnGuidance({
     >
       <h2 className="flex items-center gap-1.5 font-semibold text-foreground">
         <Lightbulb className="size-4 text-primary" aria-hidden />
-        还没付成功？试试换一种方式
+        {heading}
       </h2>
       {otherEnabled ? (
         <Button
-          variant={preferSwitch ? 'default' : 'outline'}
+          // 用户已从当前渠道受阻返回时，无论当前是微信还是支付宝，对侧渠道都作为首屏高亮主挽回按钮。
+          variant="default"
           disabled={switching}
           onClick={() => {
             recordPaymentGuidance({
@@ -94,11 +98,7 @@ export function PaymentReturnGuidance({
             }
             router.replace(switchChannelPath(order, other, returnTo));
           }}
-          className={
-            preferSwitch
-              ? 'mt-3 h-11 w-full rounded-xl bg-primary font-semibold text-primary-foreground hover:opacity-90 border-0 disabled:opacity-60'
-              : 'mt-3 h-11 w-full rounded-xl border-border disabled:opacity-60'
-          }
+          className="mt-3 h-11 w-full rounded-xl border-0 bg-primary font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-60"
         >
           {switching
             ? '正在切换支付方式…'
@@ -109,8 +109,8 @@ export function PaymentReturnGuidance({
       ) : null}
       <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
         <li>
-          收银台打不开或转圈：请关闭 VPN
-          全局模式（改规则分流或亚洲节点），再点「继续支付」刷新支付页。
+          微信/支付宝未自动弹出或转圈：请尝试点击浏览器里的手动打开按钮，或关闭 VPN
+          全局模式（改规则分流/直连）后重试。
         </li>
         <li>若已完成扣款请留在本页稍候，到账后会自动跳转，无需重复下单。</li>
       </ul>

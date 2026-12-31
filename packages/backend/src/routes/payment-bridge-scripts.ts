@@ -283,6 +283,61 @@ ${renderAlipayMobileScript()}
   })();`;
 }
 
+function renderWechatMobileLaunchTail(): string {
+  return `    var isAndroid = /Android/i.test(ua);
+    var isPureChrome = isAndroid && /Chrome\\//i.test(ua) && !/MiuiBrowser|XiaoMi|HuaweiBrowser|HeyTapBrowser|VivoBrowser|MQQBrowser|QQBrowser|UCBrowser|Quark|BaiduBoxApp|baidubrowser|SamsungBrowser|EdgA|OPR|MicroMessenger|AlipayClient|AliApp\\(AP/i.test(ua);
+    var returnBtn = document.getElementById('return-btn');
+    var intentApplied = false;
+    function applyIntentFallback() {
+      if (!isAndroid || !data.intentUrl || !openBtn || intentApplied) return;
+      intentApplied = true;
+      launchMode = 'wechat_intent';
+      openBtn.setAttribute('href', data.intentUrl);
+    }
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') markCashierLeft();
+    });
+    window.addEventListener('pagehide', markCashierLeft);
+    if (openBtn) {
+      openBtn.addEventListener('click', function () {
+        if (isPureChrome && data.intentUrl) applyIntentFallback();
+        reportStage('bridge_to_cashier', 'manual_tap', Date.now() - pageStart, launchMode);
+        if (isAndroid && data.intentUrl && !intentApplied) {
+          setTimeout(function () {
+            if (leftPage || document.hidden) return;
+            applyIntentFallback();
+            if (hint) hint.textContent = '如仍未弹出微信，请再次点击绿色按钮重试，或点击下方返回改用支付宝。';
+          }, 1500);
+        }
+      });
+    }
+    if (data.deeplink) window.location.href = data.deeplink;
+    // 部分 Android 浏览器会拦截无手势自动 scheme 跳转；1.2s 仍在前台时立刻高亮手动直唤按钮。
+    setTimeout(function () {
+      if (leftPage || document.hidden || !openBtn) return;
+      openBtn.classList.add('ready');
+      if (isPureChrome && data.intentUrl) applyIntentFallback();
+      if (hint) {
+        hint.textContent = isAndroid
+          ? '浏览器拦截了自动跳转，请点击上方按钮「立即打开微信支付」继续付款。'
+          : '如未自动弹出微信，请点击上方按钮「立即打开微信支付」继续付款。';
+      }
+    }, 1200);
+    setTimeout(function () {
+      if (leftPage || document.hidden) return;
+      reportStage('bridge_to_cashier', 'stalled', Date.now() - pageStart, launchMode);
+      if (isAndroid && data.intentUrl) applyIntentFallback();
+      if (hint) {
+        hint.textContent = isAndroid
+          ? '未能自动拉起微信：请点击上方按钮手动打开，或关闭 VPN 全局模式；也可返回改用支付宝支付。'
+          : '如仍未弹出微信，请点击上方按钮手动打开，或返回改用支付宝支付。';
+      }
+      if (returnBtn) {
+        returnBtn.textContent = '拉不起微信？返回改用支付宝';
+      }
+    }, 3000);`;
+}
+
 export function renderWechatLaunchScript(): string {
   return `(function () {
     var raw = document.getElementById('pay-data');
@@ -297,6 +352,7 @@ export function renderWechatLaunchScript(): string {
     var copyBtn = document.getElementById('copy-btn');
     var status = document.getElementById('status');
     var qrWrap = document.getElementById('qr-wrap');
+    var launchMode = 'wechat_deeplink';
     var leftPage = false;
 ${renderBridgeTelemetryHelper()}
 ${renderLoadTimingHelper()}
@@ -305,7 +361,7 @@ ${renderBridgeLoadReport("'wechat_deeplink'")}
     function markCashierLeft() {
       if (leftPage) return;
       leftPage = true;
-      reportStage('bridge_to_cashier', 'succeeded', Date.now() - pageStart, 'wechat_deeplink');
+      reportStage('bridge_to_cashier', 'succeeded', Date.now() - pageStart, launchMode);
     }
 
     function copyPageLink() {
@@ -351,26 +407,6 @@ ${renderBridgeLoadReport("'wechat_deeplink'")}
       enableCopyMode('请在手机浏览器中打开', '微信支付需要在手机端拉起微信 App，请复制此链接到手机浏览器打开。');
       return;
     }
-    document.addEventListener('visibilitychange', function () {
-      if (document.visibilityState === 'hidden') markCashierLeft();
-    });
-    window.addEventListener('pagehide', markCashierLeft);
-    if (openBtn) {
-      openBtn.addEventListener('click', function () {
-        reportStage('bridge_to_cashier', 'manual_tap', Date.now() - pageStart, 'wechat_deeplink');
-      });
-    }
-    if (data.deeplink) window.location.href = data.deeplink;
-    // 部分 Android 浏览器会拦截无手势自动 scheme 跳转；1.2s 仍在前台时立刻高亮手动直唤按钮。
-    setTimeout(function () {
-      if (leftPage || document.hidden || !openBtn) return;
-      openBtn.classList.add('ready');
-      if (hint) hint.textContent = '如未自动弹出微信，请点击上方按钮「立即打开微信支付」继续付款。';
-    }, 1200);
-    setTimeout(function () {
-      if (!leftPage && !document.hidden) {
-        reportStage('bridge_to_cashier', 'stalled', Date.now() - pageStart, 'wechat_deeplink');
-      }
-    }, 3000);
+${renderWechatMobileLaunchTail()}
   })();`;
 }
