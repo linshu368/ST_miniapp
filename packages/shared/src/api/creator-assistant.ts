@@ -187,6 +187,10 @@ export const CreatorAssistantPageKindSchema = z.enum([
   'analytics',
   'wishes',
   'cover_studio',
+  'advanced_editor',
+  'advanced_import',
+  'mod_market',
+  'mod_editor',
 ]);
 export type CreatorAssistantPageKind = z.infer<typeof CreatorAssistantPageKindSchema>;
 

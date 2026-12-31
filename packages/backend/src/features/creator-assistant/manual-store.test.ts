@@ -22,8 +22,8 @@ describe('creator-assistant manual-store & pageContext', () => {
     const manual = await getCreatorManual();
     expect(manual.sourceKind).toBe('builtin');
     expect(manual.tree.assistant_name).toBe('写卡助手');
-    expect(manual.tree.modules).toHaveLength(10);
-    expect(manual.docTitles.size).toBe(31);
+    expect(manual.tree.modules).toHaveLength(12);
+    expect(manual.docTitles.size).toBe(33);
     expect(manual.assetPaths.size).toBe(9);
     expect(manual.ragKnowledgeBase).toContain('40%');
     expect(manual.ragKnowledgeBase).toContain('角色卡生态构建与定期质量评估');

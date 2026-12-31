@@ -13,6 +13,10 @@ const PAGE_LABELS: Record<CreatorAssistantPageContext['page'], string> = {
   analytics: '创作数据看板页',
   wishes: '心愿墙页',
   cover_studio: '角色封面生图工坊页',
+  advanced_editor: '大世界卡编辑页',
+  advanced_import: '导入现成大世界卡页',
+  mod_market: 'MOD 市场页',
+  mod_editor: 'MOD 编辑页',
 };
 const PRESET_TITLES = new Map<string, string>(
   CREATOR_PRESET_CATALOG.map((item) => [item.id, item.title])
@@ -22,6 +26,10 @@ const PRESET_TITLES = new Map<string, string>(
 export function formatAssistantPageContext(ctx: CreatorAssistantPageContext | undefined): string {
   if (!ctx) return '（当前未同步页面草稿信息）';
   const lines: string[] = [`当前页面：${PAGE_LABELS[ctx.page]}（${ctx.pathname}）`];
+  // 运营平台上的提示词可能还是旧版，这条随代码走：帮写归编辑页里的工具，不归写卡助手
+  lines.push(
+    '你的职责：只解答疑问，不代写、不改写卡或 MOD 的内容；想要帮写或润色时，指引用户使用编辑页里的 AI 润色 / 帮写。'
+  );
   if (ctx.cardState) lines.push(`作品保存状态：${ctx.cardState}`);
   if (ctx.visibility)
     lines.push(`当前所选可见性：${ctx.visibility === 'public' ? '公开' : '私密'}`);

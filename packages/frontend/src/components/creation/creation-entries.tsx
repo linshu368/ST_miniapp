@@ -5,7 +5,11 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useState } from 'react';
 
-import { ADVANCED_IMPORT_PATH, newAdvancedPath } from '@/components/advanced-card/paths';
+import {
+  ADVANCED_IMPORT_PATH,
+  markUnsavedCard,
+  newAdvancedPath,
+} from '@/components/advanced-card/paths';
 import { CARD_MODS_PATH } from '@/components/card-mods/paths';
 import { requireAccount } from '@/lib/auth/login-sheet';
 import { hasTriedWorldCreation, rememberWorldCreationTried } from '@/lib/lobby-zone';
@@ -96,7 +100,9 @@ function StartWorld() {
           type="button"
           onClick={() => {
             tried();
-            router.push(newAdvancedPath(createUuid()));
+            const id = createUuid();
+            markUnsavedCard(id);
+            router.push(newAdvancedPath(id));
           }}
           className={WORLD_BUTTON}
         >

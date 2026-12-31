@@ -21,6 +21,7 @@ import { CharacterEditorReplyGuide } from './character-editor-reply-guide';
 import { CharacterEditorTextFields } from './character-editor-text-fields';
 import { useCharacterEditor } from './use-character-editor';
 import { CreationModeSwitch } from '@/components/advanced-card/creation-mode-switch';
+import { EditorOpeningShell } from '@/components/advanced-card/editor-opening-shell';
 import { useEditorTestEntry } from '@/components/creator-test/use-editor-test-entry';
 import { useSyncEditorAssistantContext } from '@/components/creator-assistant/use-creator-assistant-page-context';
 import type { EditorProps } from './use-character-editor-state';
@@ -92,6 +93,7 @@ export function CharacterEditorPage({ characterId }: { characterId?: string }) {
         </button>
       </main>
     );
+  if (!characterId && (!draftId || !ownerId)) return <EditorOpeningShell mode="simple" />;
   if (!draftId || !ownerId || (characterId && !detail.data))
     return (
       <main className="mx-auto max-w-lg px-6 py-10 text-sm text-muted-foreground" aria-busy>
@@ -130,6 +132,7 @@ function CharacterEditor(props: EditorProps) {
     hasUnsavedChanges: !model.unchanged,
   });
   const test = useEditorTestEntry(model);
+  if (!model.local.ready && !props.character) return <EditorOpeningShell mode="simple" />;
   if (!model.local.ready)
     return (
       <main className="mx-auto max-w-lg px-6 py-10 text-sm text-muted-foreground" role="status">

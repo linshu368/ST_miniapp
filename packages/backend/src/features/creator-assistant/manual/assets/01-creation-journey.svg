@@ -84,7 +84,7 @@
   <text x="136" y="569" class="ct">选择「公开角色」上架全站大厅</text>
   <text x="46" y="600" class="body">进大厅搜索曝光、入个人主页；私密卡仅自己空间可见</text>
   <rect x="46" y="610" width="236" height="20" rx="6" fill="#FFFBEB"/>
-  <text x="54" y="625" font-size="13.5" font-weight="700" fill="#B45309">公开即享本人聊天全模型 6 折</text>
+  <text x="54" y="625" font-size="13.5" font-weight="700" fill="#B45309">公开即享本人聊天 6 折（不含旗舰）</text>
 
   <line x1="300" y1="638" x2="300" y2="662" stroke="#10B981" stroke-width="2.5" marker-end="url(#arrGreen)"/>
 

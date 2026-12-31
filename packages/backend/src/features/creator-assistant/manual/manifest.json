@@ -2,12 +2,12 @@
   "schema_version": 1,
   "doc_id": "creator-manual",
   "title": "角色卡创作手册",
-  "updated_at": "2026-12-10",
+  "updated_at": "2026-12-31",
   "source_ref": "origin/dev",
   "assistant_policy": {
     "name": "写卡助手",
     "avatar_path": "design/avatar-cute-girl-2.jpg",
-    "welcome_message": "嗨～我是写卡助手！关于怎么写角色卡（背景、破甲预设、开场白、状态栏、文件导入）、免费试聊与发布管理，以及创作者权益（40% 星尘奖励、公开卡 6 折、数据看板），都可以直接问我哦～想自己看完整图文指南，点上面展开《角色卡创作手册》就行！",
+    "welcome_message": "嗨～我是写卡助手！关于怎么写角色卡（背景、破甲预设、开场白、状态栏、文件导入）、免费试聊与发布管理，以及大世界卡和 MOD、创作者权益（40% 星尘奖励、公开卡 6 折、数据看板），都可以直接问我哦～想自己看完整图文指南，点上面展开《角色卡创作手册》就行！",
     "role": "写卡助手（AI 小秘）仅负责解答业务规则、功能用法、创作者权益与角色卡创作疑惑。",
     "system_prompt_path": "assistant-system-prompt.md",
     "design_spec_path": "design/xiaomi-fab-spec.md",
@@ -247,6 +247,18 @@
       "id": "10-ecosystem",
       "title": "10 · 角色卡生态构建与定期质量评估",
       "path": "10-ecosystem/index.md",
+      "children": []
+    },
+    {
+      "id": "world-card",
+      "title": "大世界卡",
+      "path": "11-world-card/index.md",
+      "children": []
+    },
+    {
+      "id": "card-mod",
+      "title": "MOD",
+      "path": "12-mod/index.md",
       "children": []
     }
   ]
