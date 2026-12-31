@@ -130,6 +130,13 @@ describe('character detail creator credit', () => {
     expect(mocks.author).toHaveBeenCalledTimes(1);
   });
 
+  it('编号格式不对按不存在回，不拿去查库', async () => {
+    const response = await app.inject('/api/characters/undefined');
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toMatchObject({ error: { code: 'NOT_FOUND' } });
+    expect(mocks.canUse).not.toHaveBeenCalled();
+  });
+
   it('opens the public space of an existing creator card even if its stored author is blank', async () => {
     mocks.character.mockResolvedValue({ ...character, creator: '' });
     mocks.author.mockResolvedValue([
