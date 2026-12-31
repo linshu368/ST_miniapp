@@ -3,7 +3,7 @@
   "name": "creator-status-bar-grok-metrics",
   "title": "建卡页状态栏换模型并单独统计",
   "description": "建卡页状态栏首发与兜底换成和开场白、背景同一对模型，逐次调用单独计数，看板分开统计",
-  "status": "planning",
+  "status": "completed",
   "dev_type": null,
   "scope": "creation",
   "package": "backend",
@@ -11,7 +11,7 @@
   "creator": "claude",
   "assignee": "claude",
   "createdAt": "2026-12-15",
-  "completedAt": null,
+  "completedAt": "2026-12-31",
   "branch": "feat/creator-status-bar-grok-metrics",
   "base_branch": "main",
   "worktree_path": null,
@@ -21,7 +21,7 @@
   "children": [],
   "parent": null,
   "relatedFiles": [],
-  "notes": "",
+  "notes": "2026-12-31 archive_stale：最后一次提交 2026-12-16，超过 14 天自动归档",
   "meta": {
     "module_impact": {
       "schema_version": 1,
@@ -36,7 +36,9 @@
     "logging_integration": {
       "schema_version": 1,
       "mode": "required",
-      "scope": ["POST /api/creator/status-bar/{generate,edit,describe,complete} 的逐次调用结果"],
+      "scope": [
+        "POST /api/creator/status-bar/{generate,edit,describe,complete} 的逐次调用结果"
+      ],
       "integration_points": [
         "复用 routes/creator-status-bar.ts 的 creator_status_bar.ai.finished / failed，新增逐次调用字段",
         "复用 engineering-observability 的 countEngineering / durationEngineering，指标与开场白、背景共用，kind=status_bar"
@@ -45,8 +47,15 @@
         {
           "event": "creator_status_bar.ai.finished",
           "operation": "creator.status_bar_ai",
-          "levels": ["info", "warn"],
-          "outcomes": ["succeeded", "failed", "cancelled"],
+          "levels": [
+            "info",
+            "warn"
+          ],
+          "outcomes": [
+            "succeeded",
+            "failed",
+            "cancelled"
+          ],
           "fields": [
             "attemptCount",
             "primaryModel",
