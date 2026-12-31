@@ -104,7 +104,5 @@ export function buildUpstreamBody(
     request.sessionId
       ? { prompt_cache_key: `session:${request.sessionId}` }
       : {}),
-    // 简洁卡恒为空对象；高级卡是玩家或作者调过的模型参数，没调过的不传
-    ...request.sampling,
   };
 }

@@ -75,7 +75,6 @@ export function buildPrompt(input: EngineInput): EngineOutput {
       ...message,
       content: replaceUserPlaceholder(message.content, displayName),
     })),
-    sampling: {},
     truncatedTurns: input.truncatedTurns ?? 0,
   };
 }

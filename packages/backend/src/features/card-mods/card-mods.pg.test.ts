@@ -160,7 +160,6 @@ beforeAll(async () => {
       draft.info.tags = ['外观'];
       draft.display.custom_css = '.a{color:red}';
       draft.display.background_mobile = 'asset:00000000-0000-4000-8000-0000000000aa';
-      draft.prompt.model_params = { ...draft.prompt.model_params, temperature: 0.5 };
     })
   );
   await release(
@@ -198,7 +197,6 @@ describe('MOD 在真 PostgreSQL 上', () => {
     expect(titles(await market({ sort: 'size' }))[0]).toBe('海雾文风');
     const found = async (has: CardModMarketQuery['has']) => titles(await market({ has }));
     expect(await found('world_book')).toEqual(['海雾文风']);
-    expect(await found('model_params')).toEqual(['夜航外观']);
     expect(await found('custom_css')).toEqual(['夜航外观']);
     expect(await found('background')).toEqual(['夜航外观']);
     expect(await found('text_rules')).toEqual([]);
@@ -221,14 +219,12 @@ describe('MOD 在真 PostgreSQL 上', () => {
       system_prompt: ['写得慢一点'],
       post_prompt: ['收在海浪声里'],
       world_book: [{ content: '港口常年起雾' }],
-      model_params: { temperature: 0.5 },
     });
     expect(await readCardModDisplay(chat, player)).toMatchObject({
       count: 3,
       custom_css: '.a{color:red}',
       background_desktop: '',
       background_mobile: 'asset:00000000-0000-4000-8000-0000000000aa',
-      model_params: { temperature: 0.5 },
     });
 
     const choices = emptyCardModChoices();

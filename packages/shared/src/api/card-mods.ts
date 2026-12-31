@@ -111,12 +111,11 @@ export function emptyCardModContent(): CardModContent {
   };
 }
 
-/** 九项内容。前四项同时只能用一个 MOD 的，后五项可以都用。 */
+/** 八项内容。前三项同时只能用一个 MOD 的，后五项可以都用。 */
 export const CARD_MOD_SINGLE_FIELDS = [
   'custom_css',
   'background_desktop',
   'background_mobile',
-  'model_params',
 ] as const;
 export const CARD_MOD_MULTI_FIELDS = [
   'system_prompt',
@@ -160,15 +159,16 @@ const MultiChoice = z
   })
   .strict();
 const Picked = z.union([ModId, z.literal('none')]);
-/** 玩家在一段对话里对九项内容做的取舍；没写的项用默认规则，见 resolveCardMods。 */
+/** 玩家在一段对话里对八项内容做的取舍；没写的项用默认规则，见 resolveCardMods。 */
 export const CardModChoicesSchema = z
   .object({
-    /** 只能用一个的四项选了谁；none = 不用 */
+    /** 只能用一个的三项选了谁；none = 不用 */
     pick: z
       .object({
         custom_css: Picked.optional(),
         background_desktop: Picked.optional(),
         background_mobile: Picked.optional(),
+        /** 已经不用，以前存过的要读得出来 */
         model_params: Picked.optional(),
       })
       .strict(),
@@ -239,7 +239,6 @@ export const CARD_MOD_SORTS = ['score', 'newest', 'used', 'kept', 'size'] as con
 export type CardModSort = (typeof CARD_MOD_SORTS)[number];
 export const CARD_MOD_CONTENT_FILTERS = [
   'world_book',
-  'model_params',
   'custom_css',
   'background',
   'text_rules',

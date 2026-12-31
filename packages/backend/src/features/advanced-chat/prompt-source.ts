@@ -8,7 +8,6 @@ import {
   STORY_MEMORY_MIN_KEEP_TURNS_FLOOR,
   advancedScanDepth,
   assembleAdvancedPrompt,
-  resolveAdvancedModelParams,
   type AdvancedTurn,
   type StoryMemoryConfig,
 } from '@miniapp/shared';
@@ -62,7 +61,7 @@ export async function loadAdvancedTurnPrompt(input: {
   if (read.status === 'rejected') throw read.reason;
   input.signal.throwIfAborted();
 
-  const { prompt, mods, settings, worldBook, playerParams, turns } = read.value;
+  const { prompt, mods, settings, worldBook, turns } = read.value;
   // 记忆在准备阶段就开始读，到这里基本已经读完；最多再等一小会儿
   const memory = await awaitStoryMemory(input.storyMemory);
   const windowed = applyStoryMemoryWindow({
@@ -76,12 +75,6 @@ export async function loadAdvancedTurnPrompt(input: {
     log: input.log,
   });
   const historyRounds = windowed.turns.length;
-  const sampling = resolveAdvancedModelParams(
-    settings,
-    playerParams,
-    ...(mods.model_params ? [mods.model_params] : []),
-    prompt.model_params
-  );
   const regex = createBoundedRegexRunner();
   const assembled = assembleAdvancedPrompt({
     prompt,
@@ -110,12 +103,11 @@ export async function loadAdvancedTurnPrompt(input: {
       promptChars: assembled.messages.reduce((sum, { content }) => sum + content.length, 0),
       regexInvalid: regex.skipped.invalid,
       regexTimeout: regex.skipped.timeout,
-      sampling,
     },
     '高级卡提示词已拼好'
   );
   return {
-    prompt: { messages: assembled.messages, sampling, truncatedTurns },
+    prompt: { messages: assembled.messages, truncatedTurns },
     truncatedTurns,
   };
 }

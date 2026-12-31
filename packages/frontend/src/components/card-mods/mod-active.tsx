@@ -321,7 +321,7 @@ function OrderSheet({ onClose }: { onClose: () => void }) {
       </ol>
       <p className="mt-3.5 text-xs leading-relaxed text-muted-foreground">
         几个 MOD 一起开时，按 本对话 → 本作品 → 全局
-        排，也可以自己拖。世界书按「插入位置」放进上面三处。CSS、背景、模型参数只能用一个。
+        排，也可以自己拖。世界书按「插入位置」放进上面三处。CSS、背景只能用一个。
       </p>
     </EditorSheet>
   );

@@ -92,7 +92,7 @@ test('@advanced @advanced-chat 改最后一句我的话，可以只保存，也�
   await expect(page.getByRole('button', { name: '重新生成' })).toHaveCount(0);
 });
 
-test('@advanced @advanced-chat @layout 设置：本对话的设定、模型参数、外观都会存下来', async ({
+test('@advanced @advanced-chat @layout 设置：本对话的设定、外观都会存下来', async ({
   page,
   preview,
 }) => {
@@ -118,20 +118,10 @@ test('@advanced @advanced-chat @layout 设置：本对话的设定、模型参�
   expect((await saved).postDataJSON()).toMatchObject({ post_prompt: '结尾留一句话' });
 
   await openSettings(page, '模型');
-  await expect(dialog(page).getByText('平台默认')).toHaveCount(4);
   await preview.screenshot('高级对话-设置模型');
-  saved = nextRequest(page, '/advanced-chat-preferences');
-  await dialog(page).getByRole('slider', { name: '温度' }).fill('1.2');
-  expect((await saved).postDataJSON()).toEqual({ temperature: 1.2 });
-  await dialog(page).getByRole('tab', { name: '当前对话' }).click();
-  await expect(dialog(page).getByText('全局 1.20')).toBeVisible();
-  saved = nextRequest(page, '/advanced-settings');
-  await dialog(page).getByRole('slider', { name: 'Top_P' }).fill('0.5');
-  expect((await saved).postDataJSON()).toEqual({ top_p: 0.5 });
-  saved = nextRequest(page, '/advanced-settings');
-  await dialog(page).getByRole('button', { name: 'Top_P恢复默认' }).click();
-  expect((await saved).postDataJSON()).toEqual({ top_p: null });
-
+  // 玩家调高温度会出乱码，参数一律用官方默认，这里只剩开关
+  await expect(dialog(page).getByRole('switch', { name: '消耗前提醒' })).toBeVisible();
+  await expect(dialog(page).getByRole('slider')).toHaveCount(0);
   await dialog(page).getByRole('tab', { name: '外观' }).click();
   await dialog(page).getByRole('slider', { name: '字体大小' }).fill('120');
   await dialog(page).getByRole('slider', { name: '行距' }).fill('2.2');
@@ -204,10 +194,12 @@ test('@advanced @advanced-chat 关掉消耗前提醒就直接做；存不上会�
   await expect(dialog(page).getByRole('switch', { name: '续写前提醒' })).toHaveCount(0);
   await dialog(page).getByRole('switch', { name: '显示下一轮星尘预估' }).click();
 
-  await page.route('**/advanced-chat-preferences', (route) => route.abort());
-  await dialog(page).getByRole('slider', { name: '温度' }).fill('1.5');
+  await dialog(page).getByRole('tab', { name: '对话' }).click();
+  await page.route('**/advanced-settings', (route) => route.abort());
+  await dialog(page).getByLabel('系统提示词').fill('多写环境');
+  await dialog(page).getByRole('button', { name: '保存', exact: true }).click();
   await expect(dialog(page).getByRole('alert')).toHaveText('没保存上，请重试');
-  await expect(dialog(page).getByText('平台默认')).toHaveCount(4);
+  await page.unroute('**/advanced-settings');
   await page.keyboard.press('Escape');
   await expect(page.getByText(/^\d+ 星尘$/)).toHaveCount(0);
 

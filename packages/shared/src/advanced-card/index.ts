@@ -3,7 +3,6 @@ export * from './card-mods';
 export * from './css-scan';
 export * from './export';
 export * from './macros';
-export * from './model-params';
 export * from './regex-runner';
 export * from './rule-pattern';
 export * from './text-rules';
