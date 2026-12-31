@@ -3,10 +3,12 @@ import { parseCreatorCoverReturn, type CreatorAssistantPageKind } from '@miniapp
 const EDIT_CARD_RE = /^\/creation\/characters\/[^/]+\/edit\/?$/;
 const TEST_CHAT_RE = /^\/chat\/[^/]+\/test\/?$/;
 const WISH_DETAIL_RE = /^\/wishes\/[^/]+\/?$/;
+const ADVANCED_EDIT_RE = /^\/creation\/advanced\/[^/]+\/?$/;
+const MOD_EDIT_RE = /^\/creation\/mods\/[^/]+\/?$/;
 const COVER_STUDIO_RE = /^\/create\/studio\/[^/]+\/?$/;
 
 /**
- * 写卡助手仅在角色卡创作闭环相关页面显示；大厅、普通聊天、小说、短剧、VIP、个人中心等无关页面返回 null。
+ * 写卡助手仅在创作闭环相关页面（角色卡、大世界卡、MOD）显示；大厅、普通聊天、小说、短剧、VIP、个人中心等无关页面返回 null。
  */
 export function resolveCreatorAssistantPage(
   pathname: string | null | undefined,
@@ -18,6 +20,10 @@ export function resolveCreatorAssistantPage(
   if (clean === '/creation') return 'creation_hub';
   if (clean === '/creation/characters/new') return 'editor_new';
   if (EDIT_CARD_RE.test(clean)) return 'editor_edit';
+  if (clean === '/creation/advanced/import') return 'advanced_import';
+  if (ADVANCED_EDIT_RE.test(clean)) return 'advanced_editor';
+  if (clean === '/creation/mods') return 'mod_market';
+  if (MOD_EDIT_RE.test(clean)) return 'mod_editor';
   if (clean === '/creation/data') return 'analytics';
   if (TEST_CHAT_RE.test(clean)) return 'test_chat';
   if (clean === '/wishes' || WISH_DETAIL_RE.test(clean)) return 'wishes';

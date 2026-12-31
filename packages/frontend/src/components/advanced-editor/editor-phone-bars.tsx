@@ -34,7 +34,15 @@ export function EditorHeader({
 }) {
   return (
     <div className="sticky top-0 z-20 border-b border-border bg-card shadow-[0_6px_16px_rgb(0_0_0/0.12)]">
-      <header className="relative flex items-center justify-between px-2 pt-[calc(env(safe-area-inset-top)+0.375rem)]">
+      {/* 刚新建时顶部和纯文本卡页对齐，来回切换才不跳 */}
+      <header
+        className={cn(
+          'relative flex items-center justify-between',
+          fresh
+            ? 'px-4 pt-[max(20px,env(safe-area-inset-top))]'
+            : 'px-2 pt-[calc(env(safe-area-inset-top)+0.375rem)]'
+        )}
+      >
         <button
           type="button"
           aria-label="返回"
@@ -43,13 +51,17 @@ export function EditorHeader({
         >
           <ArrowLeft className="size-5" aria-hidden />
         </button>
-        <CreatorModeTabs active="edit" onTest={onTest} />
+        <CreatorModeTabs
+          active="edit"
+          onTest={onTest}
+          className={fresh ? 'absolute left-1/2 -translate-x-1/2' : undefined}
+        />
         <button type="button" onClick={onMore} className="min-h-11 px-2 text-[13px] text-primary">
           更多
         </button>
       </header>
       {fresh ? (
-        <div className="px-4 pt-1.5">
+        <div className="px-6 pt-3">
           <CreationModeSwitch mode="advanced" advancedId={cardId} />
         </div>
       ) : null}
