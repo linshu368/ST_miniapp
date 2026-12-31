@@ -176,6 +176,29 @@ const BRIDGE = `(function () {
   else document.addEventListener('DOMContentLoaded', start);
 })();`;
 
+/**
+ * 网页里的链接由这里接管。srcdoc 里的 `#目录` 会按外层网址拼成完整地址，浏览器当成跳转，
+ * 被 CSP 拦下后整页变成「网页无法打开」；外链同理。目录改成滚过去，其他的不跳。
+ * 挂在 window 的冒泡阶段：作者自己处理过的（preventDefault、return false）不再管。
+ */
+const LINKS = `(function () {
+  window.addEventListener('click', function (event) {
+    if (event.defaultPrevented) return;
+    var path = event.composedPath(), link = null;
+    for (var i = 0; i < path.length && !link; i++)
+      if (path[i].nodeType === 1 && path[i].matches('a[href], area[href]')) link = path[i];
+    var href = link && link.getAttribute('href').trim();
+    if (!link || /^javascript:/i.test(href)) return;
+    event.preventDefault();
+    if (href.charAt(0) !== '#') return;
+    var id = href.slice(1);
+    try { id = decodeURIComponent(id); } catch (e) {}
+    var target = id && (document.getElementById(id) || document.getElementsByName(id)[0]);
+    if (target) target.scrollIntoView();
+    else if (!id || id.toLowerCase() === 'top') window.scrollTo(0, 0);
+  });
+})();`;
+
 const INNER_POLICY = `<meta http-equiv="Content-Security-Policy" content="frame-src 'none'; object-src 'none'; form-action 'none'">`;
 const VIEWPORT = '<meta name="viewport" content="width=device-width,initial-scale=1">';
 /** 独立小网页的高度跟内容走：顶层块写死的高度改成自适应，超宽裁掉（春水如此） */
@@ -230,6 +253,7 @@ export function advancedInnerPage(html: string, zoom: number | null): string {
     INNER_POLICY,
     script(MASK),
     script(GUARD),
+    script(LINKS),
     script(`${zoom ? `window.__ADVANCED_ZOOM__=${zoom};` : ''}${BRIDGE}`),
     zoom ? FIT_STYLE : '',
     page.load,
