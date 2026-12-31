@@ -71,9 +71,29 @@ describe('说一句，帮写 MOD', () => {
   });
 
   it('模型说写不了就直接告诉玩家，不再换兜底', async () => {
-    call.mockResolvedValueOnce({ content: '【写不了】', channel: 'primary', model: 'm' });
+    call.mockResolvedValueOnce({ content: 'REFUSE_MINOR\n', channel: 'primary', model: 'm' });
     await expect(run()).rejects.toMatchObject({ code: 'CARD_MOD_ASSIST_REFUSED' });
     expect(call).toHaveBeenCalledTimes(1);
+  });
+
+  it('改已有内容时，拒绝写在修改块里也算', async () => {
+    const content = '<<<<<<< 原文\n一次一步。\n=======\nREFUSE_MINOR\n>>>>>>> 完';
+    call.mockResolvedValueOnce({ content, channel: 'primary', model: 'm' });
+    await expect(run({ current: { ...EMPTY, system_prompt: '一次一步。' } })).rejects.toMatchObject(
+      { code: 'CARD_MOD_ASSIST_REFUSED' }
+    );
+  });
+
+  it('用不到的位置写了「无」「…」，当空的', async () => {
+    const content =
+      '<名称>慢一点</名称><系统提示词>一次一步。</系统提示词><前置提示词>（无）</前置提示词><后置提示词>…</后置提示词>';
+    call.mockResolvedValueOnce({ content, channel: 'primary', model: 'm' });
+    expect((await run()).data).toEqual({
+      title: '慢一点',
+      system_prompt: '一次一步。',
+      pre_prompt: '',
+      post_prompt: '',
+    });
   });
 
   it('从头写和接着改，给模型的说明不一样', () => {
