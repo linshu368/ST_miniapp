@@ -3,6 +3,7 @@ import {
   DEFAULT_STORY_MEMORY_CONFIG,
   emptyAdvancedCardContent,
   emptyAdvancedModelParams,
+  emptyCardModPromptLayer,
   type AdvancedChatSettings,
   type AdvancedPromptSnapshot,
   type AdvancedWorldBookEntry,
@@ -120,6 +121,8 @@ function content(
     },
     worldBook: [] as AdvancedWorldBookEntry[],
     playerParams: emptyAdvancedModelParams(),
+    mods: emptyCardModPromptLayer(),
+    modCount: 0,
   };
 }
 const memory = (text: string | null, coveredEndTurn: number | null) => ({
@@ -358,6 +361,66 @@ describe('高级卡的一轮对话', () => {
       content: '前\n本前\n本轮\n后\n本后',
     });
     expect(request.sampling).toEqual({ temperature: 0, top_p: 0.5, presence_penalty: 0 });
+  });
+
+  it('MOD 夹在卡和本对话之间：提示词、世界书、文本规则、模型参数都是', async () => {
+    const params = emptyAdvancedModelParams();
+    const book: AdvancedWorldBookEntry = {
+      name: '',
+      content: 'MOD 世界书',
+      enabled: true,
+      constant: false,
+      keys: ['问3'],
+      secondaryKeys: [],
+      logic: 0,
+      useRegex: false,
+      triggerExpression: '',
+      triggerAreas: [3],
+      scanDepth: 4,
+      probability: 100,
+      insertionOrder: 10,
+      insertionPositions: [1],
+    };
+    mocks.content.mockResolvedValue({
+      ...content(
+        { post_prompt: '后', model_params: { ...params, temperature: 0.1, presence_penalty: 0 } },
+        { system_prompt: '本系统', post_prompt: '本后' }
+      ),
+      playerParams: { ...params, top_p: 0.5 },
+      mods: {
+        ...emptyCardModPromptLayer(),
+        system_prompt: ['MOD 系统'],
+        post_prompt: ['MOD 后'],
+        world_book: [book],
+        text_rules: [
+          {
+            id: 'mod',
+            name: '',
+            enabled: true,
+            kind: 'replace',
+            target: ['ai'],
+            layer: 'prompt',
+            pattern: '答',
+            replacement: '回',
+            dialect: '',
+            flags: '',
+            first_only: false,
+          },
+        ],
+        model_params: { ...params, temperature: 0.7, top_p: 0.9 },
+      },
+      modCount: 1,
+    });
+    mocks.startTurn.mockResolvedValue({ ...(await mocks.startTurn()), contextWindowStartTurn: 5 });
+    mocks.context.mockResolvedValue({ turns: pastTurns(2, 5), openingMessage: null });
+    const { messages, request } = await turn('advanced');
+    const sent = messages as Array<{ content: string }>;
+    expect(sent[0]!.content).toBe('设定\nMOD 系统\n本系统\nMOD 世界书');
+    expect(sent[2]!.content).toBe('回5');
+    expect(sent.at(-1)!.content).toBe('本轮\n后\nMOD 后\n本后');
+    // 往回扫的旧消息要按 MOD 世界书的深度备
+    expect(mocks.context).toHaveBeenCalledWith('session', 6, 2);
+    expect(request.sampling).toEqual({ temperature: 0.7, top_p: 0.5, presence_penalty: 0 });
   });
 
   it('继续剧情：不带玩家的话，也不发空消息', async () => {

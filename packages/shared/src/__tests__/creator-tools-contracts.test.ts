@@ -23,6 +23,19 @@ describe('creator cover return boundaries', () => {
     expect(parseCreatorCoverReturn(`${back}&next=https://evil.invalid`)).toBeNull();
     expect(parseCreatorCoverReturn(`/chat/${id}/test?session=${id}&share=continuation`)).toBeNull();
   });
+  it('brings a generated background back to the MOD editor, still knowing which chat it came from', () => {
+    const mod = `/creation/mods/${id}`;
+    const back = `${mod}?slot=background_desktop&session=${id}&character=${id}&only=1`;
+    expect(parseCreatorCoverReturn(back)).toBe(back);
+    expect(parseCreatorCoverReturn(`${mod}?slot=background_mobile`)).toBe(
+      `${mod}?slot=background_mobile`
+    );
+    expect(parseCreatorCoverReturn(mod)).toBeNull();
+    expect(parseCreatorCoverReturn(`${mod}?slot=cover&session=other`)).toBeNull();
+    expect(parseCreatorCoverReturn(`${mod}?slot=cover&only=2`)).toBeNull();
+    expect(parseCreatorCoverReturn(`${mod}?slot=cover&next=/`)).toBeNull();
+    expect(parseCreatorCoverReturn(`/creation/mods?slot=cover`)).toBeNull();
+  });
   it.each([
     'https://evil.invalid/',
     '//evil.invalid',

@@ -7,6 +7,8 @@ import {
   type AdvancedChatSettings,
   type AdvancedChatView,
   type AdvancedImportNote,
+  type AdvancedModelParams,
+  type AdvancedTextRule,
   type AdvancedWorldBookEntry,
   type AssistAdvancedCardRequest,
   AssistAdvancedCardSchema,
@@ -46,7 +48,20 @@ const object = (value: unknown): Json =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Json) : {};
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 
-export function createAdvancedCardFixture(api: string, ownerId: string) {
+/** 这段对话里开着的 MOD 要画出来的部分 */
+export interface ModDisplay {
+  count: number;
+  css: string;
+  background: boolean;
+  rules: AdvancedTextRule[];
+  params: AdvancedModelParams | null;
+}
+
+export function createAdvancedCardFixture(
+  api: string,
+  ownerId: string,
+  modsIn: (session: ChatSession) => ModDisplay
+) {
   const cards = new Map<string, AdvancedCard>();
   /** 每次导入请求的编号；断言重试没有换编号 */
   const imports: string[] = [];
@@ -254,8 +269,9 @@ export function createAdvancedCardFixture(api: string, ownerId: string) {
     const match = path.match(
       /^\/api\/v1\/conversations\/([^/]+)\/advanced-(view|settings|world-book)$/
     );
-    const card = sessionCard(sessions.find((session) => session.id === match?.[1]));
-    if (!match || !card) return undefined;
+    const session = sessions.find(({ id }) => id === match?.[1]);
+    const card = sessionCard(session);
+    if (!match || !session || !card) return undefined;
     if (match[2] === 'settings' && method === 'PATCH') {
       const saved = {
         ...settingsOf(match[1]!),
@@ -271,6 +287,7 @@ export function createAdvancedCardFixture(api: string, ownerId: string) {
     }
     const { display, prompt, info } = card.content;
     const chat = settingsOf(match[1]!);
+    const mods = modsIn(session);
     const view: AdvancedChatView = {
       title: info.title,
       guide_html: display.guide_html,
@@ -278,13 +295,16 @@ export function createAdvancedCardFixture(api: string, ownerId: string) {
       shortcut_commands: display.shortcut_commands,
       custom_css: display.custom_css,
       origin: display.origin ?? null,
-      background_url: display.background_mobile ? `${api}/assets/scene.svg?tone=1` : null,
-      display_rules: prompt.text_rules,
+      mod_css: mods.css,
+      mod_count: mods.count,
+      background_url:
+        mods.background || display.background_mobile ? `${api}/assets/scene.svg?tone=1` : null,
+      display_rules: [...prompt.text_rules, ...mods.rules],
       recommended_model: display.recommended_model,
       settings: chat,
       world_book: worldBooks.get(match[1]!) ?? [],
       player_params: playerParams,
-      card_params: prompt.model_params,
+      card_params: { ...prompt.model_params, ...mods.params },
     };
     return { view };
   }
@@ -302,6 +322,7 @@ export function createAdvancedCardFixture(api: string, ownerId: string) {
   return {
     handle,
     handleChat,
+    titleOf: (id: string) => cards.get(id)?.content.info.title,
     detailOf,
     openConversation,
     reply,

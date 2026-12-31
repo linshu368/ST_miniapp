@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { inspectStage, type StageIssue } from '@/lib/advanced-card/stage-inspect';
-import { StagePreview } from './stage-preview';
+import { cardStage, StagePreview } from './stage-preview';
 import type { AdvancedEditorModel } from './use-advanced-editor';
 
 /** 气泡出来以后再等一会儿：显示规则换出来的面板稍晚才到 */
@@ -16,6 +16,7 @@ export function StageChecker({
   onDone,
 }: {
   editor: AdvancedEditorModel;
+  /** 还没换上的美化，先画出来检查 */
   css: string;
   onDone: (issues: StageIssue[]) => void;
 }) {
@@ -52,7 +53,7 @@ export function StageChecker({
         event.stopPropagation();
       }}
     >
-      <StagePreview editor={editor} show="chat" css={css} />
+      <StagePreview stage={{ ...cardStage(editor), custom_css: css }} show="chat" />
     </div>
   );
 }

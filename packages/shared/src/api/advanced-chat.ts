@@ -39,11 +39,15 @@ export interface AdvancedChatView {
   openings: AdvancedOpening[];
   shortcut_commands: AdvancedShortcut[];
   custom_css: string;
+  /** 选用的 MOD 的样式，叠在 custom_css 后面；没有是空串 */
+  mod_css: string;
+  /** 这段对话里启用了几个 MOD */
+  mod_count: number;
   /** 按哪家平台的习惯显示回复，见 AdvancedCardContent；null = 春水 */
   origin: 'fengyue' | null;
-  /** 约 30～60 分钟后失效，不要存 */
+  /** 已经把 MOD 的背景算进来；约 30～60 分钟后失效，不要存 */
   background_url: string | null;
-  /** 启用的规则，去掉只改发给模型的；改写存储和映射隐藏也会影响显示 */
+  /** 卡和 MOD 启用的规则，去掉只改发给模型的；改写存储和映射隐藏也会影响显示 */
   display_rules: AdvancedTextRule[];
   /** 作者推荐的模型；没推荐是空串。只提示，不替玩家切换 */
   recommended_model: string;
@@ -52,7 +56,7 @@ export interface AdvancedChatView {
   world_book: AdvancedWorldBookEntry[];
   /** 玩家对所有高级卡对话生效的模型参数 */
   player_params: AdvancedModelParams;
-  /** 作者在卡里设的模型参数 */
+  /** 玩家没调时用的模型参数：选用的 MOD 的优先，其余是卡作者设的 */
   card_params: AdvancedModelParams;
 }
 export interface GetAdvancedChatViewData {

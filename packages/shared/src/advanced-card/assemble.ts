@@ -1,4 +1,5 @@
 import { applyAdvancedMacros } from './macros';
+import type { CardModPromptLayer } from './card-mods';
 import type { AdvancedRegexRunner } from './regex-runner';
 import { advancedRuleSteps, runAdvancedRules, type AdvancedRuleSubject } from './text-rules';
 import {
@@ -24,9 +25,11 @@ export interface AdvancedAssembleInput {
   userInput: string;
   /** 续写：这一轮已经写出来的回复，让模型接着写 */
   continues?: string;
-  /** 玩家给这段对话单独加的提示词，接在卡的同名内容后面（实测顺序） */
+  /** 启用的 MOD；同名内容排在卡的后面、本对话的前面（实测顺序） */
+  mods?: Omit<CardModPromptLayer, 'model_params'>;
+  /** 玩家给这段对话单独加的提示词，接在卡和 MOD 的同名内容后面（实测顺序） */
   chat?: Pick<AdvancedChatSettings, 'system_prompt' | 'pre_prompt' | 'post_prompt'>;
-  /** 玩家给这段对话单独加的世界书：和卡的一起按优先级排，数字相同时在卡的后面（实测） */
+  /** 玩家给这段对话单独加的世界书：和卡的一起按优先级排，数字相同时排在最后（实测） */
   chatWorldBook?: AdvancedWorldBookEntry[];
   /** 带几轮原话给模型 */
   historyRounds: number;
@@ -51,19 +54,19 @@ export interface AdvancedAssembled {
 
 /**
  * 春水每一轮发给模型的内容（报告第 1 节，两个模型实测一致）：
- *   系统段：破甲词 → 人设与规则 → 输出格式 → 更早剧情的摘要 → 系统位世界书
+ *   系统段：破甲词 → 人设与规则 → 输出格式 → MOD → 本对话 → 更早剧情的摘要 → 系统位世界书
  *   历史：最近几轮原话，不带当时的前后置词
  *   本轮：前置词 → 前置位世界书 → 玩家输入 → 后置词 → 后置位世界书，合成一整条
  *   继续剧情：玩家输入换成一段让对方接着写的话；这一轮成了历史后只剩回复，没有玩家消息
  * 续写：在后面再接上已写的回复和一条不带前后置词的续写要求。
  */
 export function assembleAdvancedPrompt(input: AdvancedAssembleInput): AdvancedAssembled {
-  const { prompt, regex } = input;
+  const { prompt, regex, mods } = input;
   const macro = { title: prompt.title, now: input.now };
   const expand = (text: string) => applyAdvancedMacros(text, macro);
+  const textRules = [...prompt.text_rules, ...(mods?.text_rules ?? [])];
   const runner = (surface: 'persist' | 'prompt') => {
-    const steps = (subject: AdvancedRuleSubject) =>
-      advancedRuleSteps(prompt.text_rules, subject, surface);
+    const steps = (subject: AdvancedRuleSubject) => advancedRuleSteps(textRules, subject, surface);
     const bySubject = { user: steps('user'), ai: steps('ai'), system: steps('system') };
     return (text: string, subject: AdvancedRuleSubject) =>
       runAdvancedRules(text, bySubject[subject], regex);
@@ -82,8 +85,13 @@ export function assembleAdvancedPrompt(input: AdvancedAssembleInput): AdvancedAs
     expand(prompt.output_format),
   ];
   const before = expand(prompt.pre_prompt);
+  const worldBook = [
+    ...prompt.world_book,
+    ...(mods?.world_book ?? []),
+    ...(input.chatWorldBook ?? []),
+  ];
   // 世界书只扫卡自己的提示词：玩家给本对话加的不算，续写时也不扫正在续写的那条回复（都是实测）
-  const hits = matchAdvancedWorldBook([...prompt.world_book, ...(input.chatWorldBook ?? [])], {
+  const hits = matchAdvancedWorldBook(worldBook, {
     messages: toMessages([...turns, { user: userInput, assistant: '' }]),
     systemText: joinParts(system),
     beforeText: before,
@@ -103,6 +111,7 @@ export function assembleAdvancedPrompt(input: AdvancedAssembleInput): AdvancedAs
   const systemMessage = rules(
     joinParts([
       ...system,
+      ...(mods?.system_prompt ?? []).map(expand),
       expand(input.chat?.system_prompt ?? ''),
       input.storyMemory ?? '',
       ...at(ADVANCED_INSERT_POSITION.system),
@@ -111,11 +120,13 @@ export function assembleAdvancedPrompt(input: AdvancedAssembleInput): AdvancedAs
   );
   const userMessage = joinParts([
     before,
+    ...(mods?.pre_prompt ?? []).map(expand),
     expand(input.chat?.pre_prompt ?? ''),
     ...at(ADVANCED_INSERT_POSITION.before),
     // 继续剧情：玩家那句的位置放一段让对方接着写的话，有没有前后置词都放（春水实测如此）
     rules(userInput, 'user') || CONTINUE_STORY,
     expand(prompt.post_prompt),
+    ...(mods?.post_prompt ?? []).map(expand),
     expand(input.chat?.post_prompt ?? ''),
     ...at(ADVANCED_INSERT_POSITION.after),
   ]);

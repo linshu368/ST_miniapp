@@ -5,14 +5,13 @@ import { ImagePlus, Loader2, Sparkles, Upload, X } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ADVANCED_IMAGE_ASSET_PREFIX,
+  ADVANCED_IMAGE_SLOTS,
   advancedImageAssetId,
   advancedImageSlot,
   type AdvancedImageSlot,
 } from '@miniapp/shared';
-import { advancedEditorPath } from '@/components/advanced-card/paths';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { transferAdvancedImage } from '@/lib/api/advanced-cards';
 import { useCreateCreatorCoverMutation, useCreatorCoverQuery } from '@/lib/api/creator-characters';
 import {
   useCreateImagePlazaConversationMutation,
@@ -24,7 +23,7 @@ import { createUuid } from '@/lib/uuid';
 import { EditorSheet } from './editor-sheet';
 import { Label, Panel, TextField } from './fields';
 import { readLocal, writeLocal } from './local-settings';
-import type { AdvancedEditorModel } from './use-advanced-editor';
+import type { ImageEditor } from './use-editor-session';
 
 const SLOT_TEXT: Record<AdvancedImageSlot, { name: string; ratio: string }> = {
   cover: { name: '封面图', ratio: '2:3' },
@@ -35,7 +34,7 @@ const SLOT_TEXT: Record<AdvancedImageSlot, { name: string; ratio: string }> = {
 const BACKGROUND_MAX_EDGE = 2_048;
 
 /** 三个图位的动作：上传、去生图页、用链接、移除。一次只做一件。 */
-function useImageActions(editor: AdvancedEditorModel) {
+function useImageActions(editor: ImageEditor) {
   const router = useRouter();
   const upload = useCreateCreatorCoverMutation();
   const createStudio = useCreateImagePlazaConversationMutation();
@@ -66,7 +65,7 @@ function useImageActions(editor: AdvancedEditorModel) {
   };
   const use = (slot: AdvancedImageSlot, assetId: string, url: string) => {
     editor.addImageUrl(assetId, url);
-    editor.patchDisplay({ [slot]: ADVANCED_IMAGE_ASSET_PREFIX + assetId });
+    editor.setImage(slot, ADVANCED_IMAGE_ASSET_PREFIX + assetId);
   };
   const ensureSaved = async () => {
     if (!(await editor.flush())) throw new Error('草稿还没存上，稍后再试');
@@ -76,7 +75,7 @@ function useImageActions(editor: AdvancedEditorModel) {
     busy,
     failed,
     use,
-    remove: (slot: AdvancedImageSlot) => editor.patchDisplay({ [slot]: '' }),
+    remove: (slot: AdvancedImageSlot) => editor.setImage(slot, ''),
     upload: (slot: AdvancedImageSlot, file: File) =>
       run(slot, 'upload', async () => {
         validateImagePlazaReference(file);
@@ -94,7 +93,7 @@ function useImageActions(editor: AdvancedEditorModel) {
     fromUrl: (slot: AdvancedImageSlot, url: string) =>
       run(slot, 'url', async () => {
         await ensureSaved();
-        const image = await transferAdvancedImage(editor.id, url);
+        const image = await editor.transferImage(url);
         use(slot, image.asset_id, image.image_url);
       }),
     generate: (slot: AdvancedImageSlot) =>
@@ -104,38 +103,45 @@ function useImageActions(editor: AdvancedEditorModel) {
         const key = `advanced-editor:studio:${editor.id}:${slot}`;
         const studioId = readLocal(key) ?? (await createStudio.mutateAsync({})).conversation.id;
         writeLocal(key, studioId);
-        const back = `${advancedEditorPath(editor.id)}?slot=${slot}`;
+        const { returnPath } = editor;
+        const back = `${returnPath}${returnPath.includes('?') ? '&' : '?'}slot=${slot}`;
         router.push(`/create/studio/${studioId}?creator_return=${encodeURIComponent(back)}`);
       }),
   };
 }
 
 /** 从生图页带着选好的图回来：填进对应图位，再把地址里的参数清掉。 */
-export function useStudioImageReturn(editor: AdvancedEditorModel) {
+export function useStudioImageReturn(editor: ImageEditor) {
   const router = useRouter();
   const search = useSearchParams();
   const slot = advancedImageSlot(search.get('slot'));
   const assetId = slot ? search.get('cover_asset_id') : null;
   const asset = useCreatorCoverQuery(assetId).data?.asset;
   const adopted = useRef<string | null>(null);
-  const { addImageUrl, patchDisplay, id } = editor;
+  const { addImageUrl, setImage, returnPath } = editor;
   useEffect(() => {
     if (!slot) return;
     if (assetId) {
       if (asset?.id !== assetId || adopted.current === assetId) return;
       adopted.current = assetId;
       addImageUrl(asset.id, asset.image_url);
-      patchDisplay({ [slot]: ADVANCED_IMAGE_ASSET_PREFIX + asset.id });
+      setImage(slot, ADVANCED_IMAGE_ASSET_PREFIX + asset.id);
     }
-    router.replace(advancedEditorPath(id), { scroll: false });
-  }, [slot, assetId, asset, addImageUrl, patchDisplay, id, router]);
+    router.replace(returnPath, { scroll: false });
+  }, [slot, assetId, asset, addImageUrl, setImage, returnPath, router]);
 }
 
-export function VisualResources({ editor }: { editor: AdvancedEditorModel }) {
+const nameOf = (editor: ImageEditor, slot: AdvancedImageSlot) =>
+  editor.imageNames?.[slot] ?? SLOT_TEXT[slot].name;
+const slotsOf = ({ images }: ImageEditor) => ADVANCED_IMAGE_SLOTS.filter((slot) => slot in images);
+
+/** 有封面的是卡；MOD 只有两张背景。 */
+export function VisualResources({ editor }: { editor: ImageEditor }) {
   const actions = useImageActions(editor);
   const [urlSlot, setUrlSlot] = useState<AdvancedImageSlot | null>(null);
   const [zoom, setZoom] = useState<string | null>(null);
   const hovered = usePasteImage(editor, actions);
+  const hasCover = 'cover' in editor.images;
   const slot = (name: AdvancedImageSlot) => (
     <ImageSlot
       key={name}
@@ -152,16 +158,21 @@ export function VisualResources({ editor }: { editor: AdvancedEditorModel }) {
   return (
     <Panel title="视觉资源">
       {/* 电脑上三张并排，外层这一格让开，里面两张直接排进来 */}
-      <div className="roomy:grid roomy:grid-cols-3 roomy:gap-4">
-        {slot('cover')}
-        <div className="mt-4 grid grid-cols-2 gap-3 roomy:contents">
+      <div
+        className={cn(
+          'roomy:grid roomy:gap-4',
+          hasCover ? 'roomy:grid-cols-3' : 'roomy:grid-cols-2'
+        )}
+      >
+        {hasCover ? slot('cover') : null}
+        <div className={cn('grid grid-cols-2 gap-3 roomy:contents', hasCover && 'mt-4')}>
           {slot('background_desktop')}
           {slot('background_mobile')}
         </div>
       </div>
       {urlSlot ? (
         <UrlSheet
-          title={SLOT_TEXT[urlSlot].name}
+          title={nameOf(editor, urlSlot)}
           busy={actions.busy !== null}
           error={actions.failed?.slot === urlSlot ? actions.failed.message : ''}
           onClose={() => setUrlSlot(null)}
@@ -184,12 +195,11 @@ export function VisualResources({ editor }: { editor: AdvancedEditorModel }) {
 }
 
 /** 粘贴图片：鼠标停在哪张就给哪张，没停在图上就给第一张空着的。粘贴文字不受影响。 */
-function usePasteImage(editor: AdvancedEditorModel, actions: ReturnType<typeof useImageActions>) {
+function usePasteImage(editor: ImageEditor, actions: ReturnType<typeof useImageActions>) {
   const hovered = useRef<AdvancedImageSlot | null>(null);
   const paste = useRef<(file: File) => void>(() => undefined);
   paste.current = (file) => {
-    const slots: AdvancedImageSlot[] = ['cover', 'background_desktop', 'background_mobile'];
-    const slot = hovered.current ?? slots.find((name) => !editor.content.display[name]);
+    const slot = hovered.current ?? slotsOf(editor).find((name) => !editor.images[name]);
     if (slot && !actions.busy) void actions.upload(slot, file);
   };
   useEffect(() => {
@@ -260,7 +270,7 @@ function ImageSlot({
   onHover,
 }: {
   slot: AdvancedImageSlot;
-  editor: AdvancedEditorModel;
+  editor: ImageEditor;
   actions: ReturnType<typeof useImageActions>;
   onUrl: () => void;
   onZoom: (url: string) => void;
@@ -268,8 +278,9 @@ function ImageSlot({
 }) {
   const picker = useRef<HTMLInputElement>(null);
   const drop = useFileDrop((file) => void actions.upload(slot, file));
-  const { name, ratio } = SLOT_TEXT[slot];
-  const ref = editor.content.display[slot];
+  const { ratio } = SLOT_TEXT[slot];
+  const name = nameOf(editor, slot);
+  const ref = editor.images[slot] ?? '';
   const assetId = advancedImageAssetId(ref);
   const url = assetId ? editor.imageUrls[assetId] : ref;
   const busy = actions.busy?.slot === slot ? actions.busy.kind : null;

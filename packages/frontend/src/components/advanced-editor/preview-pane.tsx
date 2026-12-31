@@ -6,7 +6,7 @@ import { chatEntryPath } from '@/lib/chat-entry';
 import { EMBEDDED_TEST_NAME } from '@/lib/embedded-test';
 import { cn } from '@/lib/utils';
 import { Empty } from './fields';
-import { StagePreview, type Device } from './stage-preview';
+import { cardStage, StagePreview, type Device } from './stage-preview';
 import type { AdvancedEditorModel } from './use-advanced-editor';
 import { PANE, type EditorPane, type PaneView } from './use-editor-pane';
 
@@ -33,14 +33,8 @@ export function PreviewPane({
   /** 不能内嵌时跳过去试聊 */
   onTest: () => void;
 }) {
-  const { view, split, open, close } = pane;
+  const { view, open } = pane;
   const [tested, setTested] = useState(false);
-  useEffect(() => {
-    if (split || !open) return;
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && close();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [split, open, close]);
   const choose = (next: PaneView) => {
     if (next === '试聊') {
       if (!pane.canEmbedTest) return onTest();
@@ -48,6 +42,74 @@ export function PreviewPane({
     }
     pane.setView(next);
   };
+  const drawn = view === '引导页' || view === '对话页';
+  return (
+    <SidePane label="预览和试聊" pane={pane} views={VIEWS} sized={drawn} onChoose={choose}>
+      {open && drawn ? (
+        <PaneStage busy={busy}>
+          {view === '引导页' && !editor.content.display.guide_html.trim() ? (
+            <Empty>还没有引导页</Empty>
+          ) : (
+            <StagePreview
+              key={view}
+              stage={cardStage(editor)}
+              show={view === '引导页' ? 'guide' : 'chat'}
+              device={pane.device}
+            />
+          )}
+        </PaneStage>
+      ) : null}
+      {view === '笔记' ? (
+        <textarea
+          aria-label="笔记"
+          placeholder="只有自己看得到"
+          value={editor.content.info.author_notes ?? ''}
+          onChange={(event) => editor.patchInfo({ author_notes: event.target.value })}
+          className="mx-3 mb-3 mt-1 min-h-0 flex-1 resize-none rounded-xl border border-border bg-black/20 px-4 py-3 text-sm leading-relaxed outline-none focus:border-primary/50 [html:not(.dark)_&]:bg-card"
+        />
+      ) : null}
+      {tested ? <TestChat editor={editor} shown={view === '试聊'} /> : null}
+    </SidePane>
+  );
+}
+
+export function PaneStage({ busy = false, children }: { busy?: boolean; children: ReactNode }) {
+  return (
+    <div
+      className={cn(
+        'min-h-0 flex-1 p-3 pt-1',
+        busy && 'pointer-events-none opacity-45 transition-opacity'
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** 右边这一栏的外壳：宽窄、滑出、页签、手机和电脑大小。 */
+export function SidePane({
+  label,
+  pane,
+  views,
+  sized,
+  onChoose,
+  children,
+}: {
+  label: string;
+  pane: EditorPane;
+  views: readonly PaneView[];
+  /** 现在这一页能不能换手机、电脑大小 */
+  sized: boolean;
+  onChoose: (view: PaneView) => void;
+  children: ReactNode;
+}) {
+  const { view, split, open, close } = pane;
+  useEffect(() => {
+    if (split || !open) return;
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && close();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [split, open, close]);
   return (
     <>
       {split && open ? <Divider pane={pane} /> : null}
@@ -55,7 +117,7 @@ export function PreviewPane({
         <div aria-hidden onClick={close} className="fixed inset-0 z-30 bg-overlay" />
       ) : null}
       <aside
-        aria-label="预览和试聊"
+        aria-label={label}
         hidden={!open}
         style={split ? { width: pane.width } : undefined}
         className={cn(
@@ -66,13 +128,13 @@ export function PreviewPane({
       >
         <div className="flex h-12 shrink-0 items-center gap-1 px-3">
           <div role="tablist" aria-label="右侧内容" className="flex gap-0.5">
-            {VIEWS.map((name) => (
+            {views.map((name) => (
               <button
                 key={name}
                 type="button"
                 role="tab"
                 aria-selected={name === view}
-                onClick={() => choose(name)}
+                onClick={() => onChoose(name)}
                 className={cn(
                   'h-8 rounded-full px-3 text-[13px] text-muted-foreground hover:text-foreground',
                   name === view && 'bg-foreground/[0.12] font-medium text-foreground'
@@ -83,11 +145,11 @@ export function PreviewPane({
             ))}
           </div>
           <div className="ml-auto flex gap-0.5">
-            {view === '引导页' || view === '对话页'
-              ? DEVICES.map(({ value, label, icon: Icon }) => (
+            {sized
+              ? DEVICES.map(({ value, label: name, icon: Icon }) => (
                   <PaneIcon
                     key={value}
-                    label={label}
+                    label={name}
                     pressed={pane.device === value}
                     onClick={() => pane.setDevice(value)}
                   >
@@ -102,35 +164,7 @@ export function PreviewPane({
             )}
           </div>
         </div>
-        {open && (view === '引导页' || view === '对话页') ? (
-          <div
-            className={cn(
-              'min-h-0 flex-1 p-3 pt-1',
-              busy && 'pointer-events-none opacity-45 transition-opacity'
-            )}
-          >
-            {view === '引导页' && !editor.content.display.guide_html.trim() ? (
-              <Empty>还没有引导页</Empty>
-            ) : (
-              <StagePreview
-                key={view}
-                editor={editor}
-                show={view === '引导页' ? 'guide' : 'chat'}
-                device={pane.device}
-              />
-            )}
-          </div>
-        ) : null}
-        {view === '笔记' ? (
-          <textarea
-            aria-label="笔记"
-            placeholder="只有自己看得到"
-            value={editor.content.info.author_notes ?? ''}
-            onChange={(event) => editor.patchInfo({ author_notes: event.target.value })}
-            className="mx-3 mb-3 mt-1 min-h-0 flex-1 resize-none rounded-xl border border-border bg-black/20 px-4 py-3 text-sm leading-relaxed outline-none focus:border-primary/50 [html:not(.dark)_&]:bg-card"
-          />
-        ) : null}
-        {tested ? <TestChat editor={editor} shown={view === '试聊'} /> : null}
+        {children}
       </aside>
     </>
   );
@@ -212,7 +246,7 @@ function TestChat({ editor, shown }: { editor: AdvancedEditorModel; shown: boole
   const open = async () => {
     setFailed(false);
     if (!(await flush())) return setFailed(true);
-    const revision = session.getState().card?.revision ?? null;
+    const revision = session.getState().item?.revision ?? null;
     setRun((now) => ({ count: (now?.count ?? 0) + 1, revision }));
   };
   const first = useRef(open);

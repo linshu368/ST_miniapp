@@ -1,22 +1,14 @@
 /**
  * 影像广场分享前纯 Prompt 审核：只审提示词文本、不传图片，控制 token 成本。
  *
- * 复用记忆栏同款 Surplus DeepSeek V4.1 Flash 通道（deepseek-v4.1-flash-1017，非流式、关闭思考、
- * deepseek 优先排序并继承畅聊屏蔽渠道）。不走用户计费，平台承担极低文本成本。
- * 错误只携带安全错误码，不附带 prompt 或供应商响应体。
+ * 模型通道见 moderation-call.ts，和 MOD 公开前的检查共用。
  */
-import {
-  surplusRouteBody,
-  surplusRouteHeaders,
-  type SurplusRoute,
-} from '../providers/surplus-route.js';
+import { askModerationModel, MODERATION_MODEL, parseModerationAnswer } from './moderation-call.js';
 
-export const SHARE_MODERATION_MODEL = 'deepseek-v4.1-flash-1017';
-const MODERATION_TIMEOUT_MS = 15_000;
-const MAX_RESPONSE_BYTES = 32_768;
+export const SHARE_MODERATION_MODEL = MODERATION_MODEL;
+const ERROR_PREFIX = 'image_plaza_moderation';
 const MAX_PROMPT_CHARS = 1_500;
 const MAX_TITLE_CHARS = 120;
-const MAX_OUTPUT_TOKENS = 160;
 
 export type ShareModerationReasonCode =
   | 'ok'
@@ -59,159 +51,41 @@ const SYSTEM_PROMPT = [
   '{"approved": false, "reason_code": "underage" | "gore_extreme" | "unappealing_aesthetic" | "non_image_prompt"}',
 ].join('\n');
 
-async function moderationSurplusRoute(): Promise<SurplusRoute> {
-  try {
-    const { fetchFreeZoneConfig } = await import('../../free-zone/config.js');
-    const zone = await fetchFreeZoneConfig();
-    const blocked = zone.screening.blocked_providers;
-    return {
-      providerOrder: ['deepseek'],
-      objective: 'latency',
-      tolerancePct: 20,
-      ...(blocked.length ? { blocked: [...blocked] } : {}),
-    };
-  } catch {
-    return {
-      providerOrder: ['deepseek'],
-      objective: 'latency',
-      tolerancePct: 20,
-    };
-  }
-}
-
 export async function requestImagePlazaShareModeration(input: {
   prompt: string;
   title?: string;
   mediaType: 'image' | 'video';
 }): Promise<ShareModerationVerdict> {
-  const { forwardToUpstream, resolveProviderUpstream } = await import('../upstream.js');
-  const upstream = resolveProviderUpstream('surplus', SHARE_MODERATION_MODEL);
-  if (!upstream.apiKey) {
-    throw new Error('image_plaza_moderation_unconfigured');
-  }
-
-  const signal = AbortSignal.timeout(MODERATION_TIMEOUT_MS);
-  const route = await moderationSurplusRoute();
-  let response: Response;
-  try {
-    response = await forwardToUpstream({
-      ...upstream,
-      method: 'POST',
-      signal,
-      headers: surplusRouteHeaders(route),
-      body: JSON.stringify({
-        model: SHARE_MODERATION_MODEL,
-        stream: false,
-        temperature: 0,
-        max_tokens: MAX_OUTPUT_TOKENS,
-        reasoning: { effort: 'none' },
-        ...surplusRouteBody(route),
-        messages: [
-          { role: 'system', content: SYSTEM_PROMPT },
-          {
-            role: 'user',
-            content: JSON.stringify({
-              media_type: input.mediaType,
-              title: (input.title ?? '').slice(0, MAX_TITLE_CHARS),
-              prompt: input.prompt.slice(0, MAX_PROMPT_CHARS),
-            }),
-          },
-        ],
-      }),
-    });
-  } catch {
-    throw new Error(
-      signal.aborted ? 'image_plaza_moderation_timeout' : 'image_plaza_moderation_transport'
-    );
-  }
-
-  if (!response.ok) {
-    await response.body?.cancel();
-    throw new Error(`image_plaza_moderation_http_${response.status}`);
-  }
-  if (!response.body) {
-    throw new Error('image_plaza_moderation_empty_response');
-  }
-
-  const payload = await readBoundedJson(response);
-  const content = extractMessageContent(payload);
-  return parseModerationVerdict(content);
+  const answer = await askModerationModel({
+    prefix: ERROR_PREFIX,
+    system: SYSTEM_PROMPT,
+    content: {
+      media_type: input.mediaType,
+      title: (input.title ?? '').slice(0, MAX_TITLE_CHARS),
+      prompt: input.prompt.slice(0, MAX_PROMPT_CHARS),
+    },
+  });
+  return verdictOf(answer);
 }
 
-async function readBoundedJson(response: Response): Promise<unknown> {
-  const reader = response.body!.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > MAX_RESPONSE_BYTES) {
-        await reader.cancel();
-        throw new Error('image_plaza_moderation_response_too_large');
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  try {
-    return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
-  } catch {
-    throw new Error('image_plaza_moderation_bad_response');
-  }
-}
+const invalid = (code: string) => new Error(`${ERROR_PREFIX}_${code}`);
 
-function extractMessageContent(body: unknown): string {
-  if (!isRecord(body) || !Array.isArray(body.choices)) {
-    throw new Error('image_plaza_moderation_bad_response');
-  }
-  const first: unknown = body.choices[0];
-  const message = isRecord(first) ? first.message : null;
-  if (!isRecord(message) || typeof message.content !== 'string') {
-    throw new Error('image_plaza_moderation_bad_response');
-  }
-  return message.content;
-}
+export const parseModerationVerdict = (raw: string): ShareModerationVerdict =>
+  verdictOf(parseModerationAnswer(raw, invalid));
 
-export function parseModerationVerdict(raw: string): ShareModerationVerdict {
-  const cleaned = raw
-    .trim()
-    .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/i, '')
-    .trim();
-  const jsonStart = cleaned.indexOf('{');
-  const jsonEnd = cleaned.lastIndexOf('}');
-  const candidate =
-    jsonStart >= 0 && jsonEnd > jsonStart ? cleaned.slice(jsonStart, jsonEnd + 1) : cleaned;
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(candidate) as unknown;
-  } catch {
-    throw new Error('image_plaza_moderation_invalid_verdict');
-  }
-  if (!isRecord(parsed) || typeof parsed.approved !== 'boolean') {
-    throw new Error('image_plaza_moderation_invalid_verdict');
-  }
-
-  const rawReason = typeof parsed.reason_code === 'string' ? parsed.reason_code.trim() : '';
+function verdictOf(answer: Record<string, unknown>): ShareModerationVerdict {
+  if (typeof answer.approved !== 'boolean') throw invalid('invalid_verdict');
+  const rawReason = typeof answer.reason_code === 'string' ? answer.reason_code.trim() : '';
   const reasonCode: ShareModerationReasonCode = ALLOWED_REASON_CODES.has(
     rawReason as ShareModerationReasonCode
   )
     ? (rawReason as ShareModerationReasonCode)
-    : parsed.approved
+    : answer.approved
       ? 'ok'
       : 'unappealing_aesthetic';
-
   return {
-    approved: parsed.approved,
-    reasonCode: parsed.approved ? 'ok' : reasonCode,
+    approved: answer.approved,
+    reasonCode: answer.approved ? 'ok' : reasonCode,
     model: SHARE_MODERATION_MODEL,
   };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

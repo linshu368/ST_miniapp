@@ -5,7 +5,7 @@ import {
 } from '@miniapp/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiClientError } from '@/lib/api/client';
-import { AdvancedEditorSession, EDITOR_SAVE_DELAY_MS } from './editor-session';
+import { EditorSession, EDITOR_SAVE_DELAY_MS } from './editor-session';
 
 const cardOf = (revision: number, content = emptyAdvancedCardContent()): AdvancedCard => ({
   id: 'c1',
@@ -26,16 +26,23 @@ const titled = (title: string) => (content: AdvancedCardContent) => ({
 function setup(initial: AdvancedCard | null, autoSave = true) {
   let server = initial;
   const api = {
-    create: vi.fn(async () => ({ card: (server ??= cardOf(1)) })),
+    create: vi.fn(async () => (server ??= cardOf(1))),
     save: vi.fn(async (_id: string, revision: number, content: AdvancedCardContent) => {
       if (revision !== server!.revision) throw new ApiClientError('已更新', 409, 'CONFLICT');
       server = cardOf(revision + 1, content);
-      return { card: server };
+      return server;
     }),
-    fetch: vi.fn(async () => ({ card: server! })),
+    fetch: vi.fn(async () => server!),
   };
   const onSaved = vi.fn();
-  const session = new AdvancedEditorSession('c1', initial, api, autoSave, onSaved);
+  const session = new EditorSession<AdvancedCard>(
+    'c1',
+    initial,
+    api,
+    autoSave,
+    onSaved,
+    emptyAdvancedCardContent()
+  );
   return { session, api, onSaved, remote: (card: AdvancedCard) => (server = card) };
 }
 const settle = () => vi.advanceTimersByTimeAsync(EDITOR_SAVE_DELAY_MS);
@@ -43,7 +50,7 @@ const settle = () => vi.advanceTimersByTimeAsync(EDITOR_SAVE_DELAY_MS);
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
-describe('AdvancedEditorSession', () => {
+describe('EditorSession', () => {
   it('连续输入停手后只存一次，没改过的字段原样送回去', async () => {
     const content = emptyAdvancedCardContent();
     content.prompt.world_book = [{ name: '灯室', constant: true, futureKey: 1 } as never];
@@ -56,7 +63,7 @@ describe('AdvancedEditorSession', () => {
       ...content,
       info: { ...content.info, title: '雾港' },
     });
-    expect(session.getState()).toMatchObject({ status: 'saved', card: { revision: 4 } });
+    expect(session.getState()).toMatchObject({ status: 'saved', item: { revision: 4 } });
   });
 
   it('新建的卡没动过就不建；第一次有内容时先建再存', async () => {
@@ -66,7 +73,7 @@ describe('AdvancedEditorSession', () => {
     session.update(titled('雾港'));
     await settle();
     expect([api.create.mock.calls.length, api.save.mock.calls.length]).toEqual([1, 1]);
-    expect(session.getState().card?.revision).toBe(2);
+    expect(session.getState().item?.revision).toBe(2);
   });
 
   it('保存途中继续输入：不覆盖新内容，之后再存一次', async () => {
@@ -88,7 +95,7 @@ describe('AdvancedEditorSession', () => {
     });
     await settle();
     expect(api.save).toHaveBeenLastCalledWith('c1', 2, expect.objectContaining({}));
-    expect(session.getState()).toMatchObject({ status: 'saved', card: { revision: 3 } });
+    expect(session.getState()).toMatchObject({ status: 'saved', item: { revision: 3 } });
   });
 
   it('断网时留着内容并标出来，手动存成功后恢复', async () => {
@@ -115,7 +122,7 @@ describe('AdvancedEditorSession', () => {
     expect(await mine.session.keepMine()).toBe(true);
     expect(mine.session.getState()).toMatchObject({
       status: 'saved',
-      card: { revision: 6 },
+      item: { revision: 6 },
       content: { info: { title: '这里再改' } },
     });
 

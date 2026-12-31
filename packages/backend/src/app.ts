@@ -75,6 +75,7 @@ import creatorCharacterRoutes from './routes/creator-characters.js';
 import advancedCardRoutes from './routes/advanced-cards.js';
 import advancedCardAssistRoutes from './routes/advanced-card-assist.js';
 import advancedChatRoutes from './routes/advanced-chat.js';
+import cardModRoutes from './routes/card-mods.js';
 import creatorToolsRoutes from './routes/creator-tools.js';
 import novelRoutes from './routes/novels.js';
 import favoriteRoutes from './routes/favorites.js';
@@ -269,6 +270,7 @@ const APPLICATION_ROUTES: readonly ((app: FastifyInstance) => Promise<void>)[] =
   advancedCardRoutes,
   advancedCardAssistRoutes,
   advancedChatRoutes,
+  cardModRoutes,
   characterWishRoutes,
   creatorAnalyticsRoutes,
   favoriteRoutes,
