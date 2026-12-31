@@ -8,6 +8,7 @@ import { advancedImageAssetId, type AdvancedImportNote } from '@miniapp/shared';
 import { advancedCardKeys } from '@/lib/api/advanced-cards';
 import { creatorCharacterKeys } from '@/lib/api/creator-characters';
 import { chatEntryPath } from '@/lib/chat-entry';
+import { rememberCardKind } from '@/components/creation/card-kind';
 import { CARD_FILE_ACCEPT } from '@/lib/advanced-card/read-card-file';
 import { usePageReady } from '@/lib/perf/page-ready';
 import { useTelegramBackButton } from '@/lib/telegram';
@@ -51,6 +52,7 @@ export function AdvancedImport() {
   );
   useTelegramBackButton(back);
   useEffect(() => {
+    rememberCardKind('created', 'world');
     mounted.current = true;
     return () => {
       mounted.current = false;

@@ -167,7 +167,7 @@ test('@creator @layout 私密发布、本人试聊、编辑与可见性切换连
   });
   await preview.scenario('creation');
   await page.goto('/creation');
-  await page.getByRole('button', { name: '开始创作角色', exact: true }).click();
+  await page.getByRole('button', { name: '开始创作', exact: true }).click();
   await expect(page.getByRole('navigation', { name: '主导航', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: '保存到我的空间', exact: true }).click();
   await expect(page.getByText(/请补全必填项/).first()).toBeVisible();
@@ -251,7 +251,7 @@ test('@creator @creator-review 新建公开和发布更新审核通过后静默�
     .getByRole('navigation', { name: '主导航', exact: true })
     .getByRole('link', { name: '创作', exact: true })
     .click();
-  await page.getByRole('button', { name: '开始创作角色', exact: true }).click();
+  await page.getByRole('button', { name: '开始创作', exact: true }).click();
   await fillCharacter(page);
   await page.getByText('公开', { exact: true }).click();
   await page.getByRole('button', { name: '公开角色', exact: true }).click();

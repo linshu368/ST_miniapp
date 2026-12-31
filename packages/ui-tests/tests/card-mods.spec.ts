@@ -304,7 +304,8 @@ test('@advanced @creator @layout 编辑页：默认只给自己用，存了就�
   preview,
 }) => {
   await page.goto('/creation');
-  await button(page, '新建 MOD').click();
+  await page.getByRole('button', { name: /^MOD/ }).click();
+  await button(page, '新建').click();
   await expect(tab(page, '提示词')).toHaveAttribute('aria-selected', 'true');
   await button(page, '完成').click();
   await expect(page.getByText('至少写一项内容')).toBeVisible();
@@ -344,7 +345,8 @@ test('@advanced @creator @layout 超过 3 万字能存草稿不能发布；复�
   preview,
 }) => {
   await page.goto('/creation');
-  await button(page, '新建 MOD').click();
+  await page.getByRole('button', { name: /^MOD/ }).click();
+  await button(page, '新建').click();
   await tab(page, '基本信息').click();
   await field(page, '名称').fill('很长的设定');
   await tab(page, '提示词').click();
@@ -381,7 +383,7 @@ test('@advanced @creator @layout 市场页：搜索、排序、按内容挑，�
   preview,
 }) => {
   await page.goto('/creation');
-  await button(page, 'MOD 市场').click();
+  await page.getByRole('button', { name: /^MOD/ }).click();
   await expect(page).toHaveURL(/\/creation\/mods$/);
   await expect(page.getByRole('article')).toHaveCount(4);
   await expectMobileLayout(page);
@@ -412,7 +414,8 @@ test('@advanced @creator @desktop 电脑上写 MOD：左边写、右边一直看
   preview,
 }) => {
   await page.goto('/creation');
-  await button(page, '新建 MOD').click();
+  await page.getByRole('button', { name: /^MOD/ }).click();
+  await button(page, '新建').click();
   await tab(page, '基本信息').click();
   await field(page, '名称').fill('夜读');
   await preview.screenshot('电脑-MOD-基本信息', { fullPage: false });
