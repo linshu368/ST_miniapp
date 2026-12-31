@@ -23,7 +23,7 @@ import { throwConversationRpcError } from '../../infrastructure/repositories/con
 import { callDbFunction, queryRestShapedRows } from '../../lib/db.js';
 import { isOfficialCreator } from '../creator/official.js';
 import { publicAuthorName } from '../creator/public-author.js';
-import { cardModFailure } from './repository.js';
+import { cardModFailure, UNPUBLISHED_CHANGES } from './repository.js';
 import { choicesOf, ENABLED_IN_SESSION, FACT_COLUMNS, factsOf, VISIBLE_MOD } from './runtime.js';
 
 const TIMEOUT_MS = 6_000;
@@ -43,6 +43,7 @@ interface ItemRow extends CardModFacts {
   tags: string[];
   recommended_model: string;
   owned: boolean;
+  unpublished_changes: boolean;
   used_count: number;
   active_count: number;
 }
@@ -51,6 +52,7 @@ interface ItemRow extends CardModFacts {
 const itemColumns = (userId: string) => Prisma.sql`m.id, m.owner_user_id, author.display_name,
   author.tg_first_name, m.visibility, m.character_id, c.name as character_name,
   v.title, v.summary, v.tags, v.recommended_model, ${FACT_COLUMNS},
+  case when m.owner_user_id = ${userId}::uuid then ${UNPUBLISHED_CHANGES} else false end as unpublished_changes,
   (m.owner_user_id = ${userId}::uuid or exists (
     select 1 from experience.user_card_mods mine
     where mine.mod_id = m.id and mine.user_id = ${userId}::uuid and mine.removed_at is null
@@ -77,6 +79,7 @@ const toItem = (row: ItemRow, userId: string): CardModItem => ({
   mine: row.owner_user_id === userId,
   owned: row.owned,
   state: 'ready',
+  unpublished_changes: row.unpublished_changes,
   visibility: row.visibility,
   character: row.character_id ? { id: row.character_id, name: row.character_name ?? '' } : null,
   facts: factsOf(row),
@@ -198,6 +201,7 @@ function draftItem(id: string, detail: unknown): CardModItem {
     mine: true,
     owned: true,
     state: 'draft',
+    unpublished_changes: false,
     visibility: 'private',
     character: null,
     facts: cardModFacts(content),

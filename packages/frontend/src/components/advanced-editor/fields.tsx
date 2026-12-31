@@ -94,8 +94,11 @@ export function TextArea({
   code,
   extra,
   hideLabel,
+  hint,
   readOnly,
 }: TextProps & {
+  /** 标题下面一行小字 */
+  hint?: string;
   rows?: number;
   code?: boolean;
   extra?: ReactNode;
@@ -136,6 +139,7 @@ export function TextArea({
           {label}
         </Label>
       )}
+      {hint ? <p className="-mt-1.5 mb-1.5 text-xs text-muted-foreground">{hint}</p> : null}
       <textarea
         id={id}
         rows={rows}

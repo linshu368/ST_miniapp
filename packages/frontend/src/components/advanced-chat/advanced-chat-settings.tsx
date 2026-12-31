@@ -71,7 +71,7 @@ export function AdvancedChatSettingsSheet({
               />
               <LinkRow label="删除对话" danger onClick={leave(onDeleteConversation)} />
             </Card>
-            <ChatSetup sessionId={sessionId} view={view} />
+            <ChatSetup sessionId={sessionId} characterId={m.entry.characterId} view={view} />
           </>
         ) : null}
         {tab === '模型' ? (

@@ -13,6 +13,7 @@ import {
   CardModMarketQuerySchema,
   type CardModScope,
   CreateCardModSchema,
+  AssistCardModSchema,
   PublishCardModSchema,
   PutCardModChoicesSchema,
   SaveCardModSchema,
@@ -87,6 +88,7 @@ export function createCardModFixture(cardName: (id: string) => string | undefine
       id,
       revision: 1,
       state: 'ready',
+      unpublished_changes: false,
       visibility: 'public',
       character: null,
       content,
@@ -168,6 +170,7 @@ export function createCardModFixture(cardName: (id: string) => string | undefine
       mine,
       owned: mine || owned.has(mod.id),
       state: mod.state,
+      unpublished_changes: mine && mod.unpublished_changes,
       visibility: mod.visibility,
       character: mod.character,
       facts: cardModFacts(content),
@@ -289,6 +292,7 @@ export function createCardModFixture(cardName: (id: string) => string | undefine
     if (problem) return failure(400, 'MISSING_FIELDS', `请先填写${problem}`);
     Object.assign(mod, {
       state: 'ready',
+      unpublished_changes: false,
       visibility,
       character: character_id && { id: character_id, name: cardName(character_id) ?? '' },
     });
@@ -310,7 +314,17 @@ export function createCardModFixture(cardName: (id: string) => string | undefine
       const { expected_revision, content } = SaveCardModSchema.parse(body);
       if (expected_revision !== stored.mod.revision)
         return failure(409, 'CONFLICT', '这个 MOD 在别处改过，请重新加载');
-      stored.mod = { ...stored.mod, content, revision: expected_revision + 1, updated_at: stamp() };
+      const { state, visibility } = stored.mod;
+      // 私有的存了就生效
+      const live = state === 'ready' && visibility === 'private' && !cardModPublishProblem(content);
+      if (live) stored.live = content;
+      stored.mod = {
+        ...stored.mod,
+        content,
+        unpublished_changes: state === 'ready' && !live,
+        revision: expected_revision + 1,
+        updated_at: stamp(),
+      };
     }
     return { mod: stored.mod };
   }
@@ -344,6 +358,7 @@ export function createCardModFixture(cardName: (id: string) => string | undefine
     }
     if (path === '/api/card-mods/image-transfers')
       return failure(422, 'ADVANCED_IMAGE_UNAVAILABLE', '这张图片没能存下来，请换一张');
+    if (path === '/api/card-mods/assist') return assist(body);
     if (path === '/api/card-mods') return create(body);
     const match = path.match(/^\/api\/card-mods\/(library\/)?([^/]+)(?:\/(scope|publish))?$/);
     if (!match) return failure(404, 'NOT_FOUND', '没有这个接口');
@@ -356,6 +371,21 @@ export function createCardModFixture(cardName: (id: string) => string | undefine
     return action === 'scope' ? setScope(id!, body, sessions) : author(method, id!, action, body);
   }
 
+  /** 真的由模型写；这里从头写的放前后两处，接着说的加在后置里 */
+  function assist(body: unknown) {
+    const { ask, current } = AssistCardModSchema.parse(body);
+    if (ask.includes('写不了'))
+      return failure(422, 'CARD_MOD_ASSIST_REFUSED', '这个写不了，换个别的效果吧');
+    if (Object.values(current).some((text) => text.trim()))
+      return { title: '', ...current, post_prompt: `${current.post_prompt}\n${ask}。`.trim() };
+    return {
+      title: '慢一点',
+      system_prompt: `一次只推进一小步。\n${ask}。`,
+      pre_prompt: '',
+      post_prompt: '结尾停在角色的动作上。',
+    };
+  }
+
   function create(body: unknown) {
     const { id, content = emptyCardModContent() } = CreateCardModSchema.parse(body);
     if (!mods.has(id))
@@ -364,6 +394,7 @@ export function createCardModFixture(cardName: (id: string) => string | undefine
           id,
           revision: 1,
           state: 'draft',
+          unpublished_changes: false,
           visibility: 'private',
           character: null,
           content,

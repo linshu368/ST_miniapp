@@ -3,12 +3,40 @@
 import { useEffect, useRef } from 'react';
 import { ArrowUp, Check, Loader2 } from 'lucide-react';
 import { ADVANCED_ASSIST_LIMITS } from '@miniapp/shared';
-import type { CardAssist } from './use-card-assist';
+
+export interface Assist {
+  text: string;
+  busy: boolean;
+  error: string;
+  /** 改好了但还有没解决的地方 */
+  note: string;
+  /** 作者自己手写之后量出来的问题 */
+  warning: string;
+  /** 当前内容就是上一句改出来的，可以撤回 */
+  canUndo: boolean;
+  setText: (text: string) => void;
+  say: () => void;
+  undo: () => void;
+}
+interface Words {
+  label: string;
+  placeholder: string;
+  send: string;
+  busy: string;
+  done: string;
+}
+const LOOK_WORDS: Words = {
+  label: '想要的样子',
+  placeholder: '想要什么样子，说一句就行',
+  send: '照着改',
+  busy: '正在改…',
+  done: '改好了，不满意接着说',
+};
 
 const MAX_HEIGHT = 110;
 
 /** 说一句就改：打字、等、看结果都在这一处，不满意接着说或撤回。 */
-export function AssistBox({ assist }: { assist: CardAssist }) {
+export function AssistBox({ assist, words = LOOK_WORDS }: { assist: Assist; words?: Words }) {
   const { text, busy, error, note, warning, canUndo } = assist;
   const input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -28,8 +56,8 @@ export function AssistBox({ assist }: { assist: CardAssist }) {
         <textarea
           ref={input}
           rows={1}
-          aria-label="想要的样子"
-          placeholder={busy ? '' : '想要什么样子，说一句就行'}
+          aria-label={words.label}
+          placeholder={busy ? '' : words.placeholder}
           value={text}
           readOnly={busy}
           maxLength={ADVANCED_ASSIST_LIMITS.askChars}
@@ -44,7 +72,7 @@ export function AssistBox({ assist }: { assist: CardAssist }) {
         />
         <button
           type="button"
-          aria-label="照着改"
+          aria-label={words.send}
           disabled={busy || !text.trim()}
           onClick={say}
           className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground disabled:opacity-45"
@@ -58,7 +86,7 @@ export function AssistBox({ assist }: { assist: CardAssist }) {
       </div>
       {busy ? (
         <p role="status" className="px-1 pt-2 text-[12.5px] text-muted-foreground">
-          正在改…
+          {words.busy}
         </p>
       ) : error ? (
         <p role="alert" className="px-1 pt-2 text-[12.5px] text-destructive">
@@ -68,7 +96,7 @@ export function AssistBox({ assist }: { assist: CardAssist }) {
         <div className="flex items-center gap-1.5 px-1 text-[12.5px] text-muted-foreground">
           <p role="status" className="flex min-w-0 items-center gap-1.5">
             {note ? null : <Check className="size-3.5 shrink-0 text-primary" aria-hidden />}
-            {note ? `改好了，但${note}，可以接着说` : '改好了，不满意接着说'}
+            {note ? `改好了，但${note}，可以接着说` : words.done}
           </p>
           <button
             type="button"
