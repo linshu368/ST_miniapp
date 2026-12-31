@@ -37,6 +37,7 @@ export const PAYMENT_LAUNCH_MODES = [
   'deeplink',
   'form_submit',
   'wechat_deeplink',
+  'wechat_intent',
   'desktop_qr',
   'return_tg',
   'return_android',
@@ -46,6 +47,27 @@ export const PAYMENT_LAUNCH_MODES = [
 ] as const;
 export type PaymentLaunchMode = (typeof PAYMENT_LAUNCH_MODES)[number];
 export const PaymentLaunchModeSchema = z.enum(PAYMENT_LAUNCH_MODES);
+
+/** 桥接页/回跳页浏览器归类（有界低基数枚举，仅进 Loki 事件属性用于排查国产浏览器拦唤起，不进 Prometheus 标签）。 */
+export const PAYMENT_BROWSER_FAMILIES = [
+  'chrome',
+  'miui',
+  'huawei',
+  'oppo',
+  'vivo',
+  'quark',
+  'uc',
+  'qq',
+  'edge',
+  'safari',
+  'wechat',
+  'alipay',
+  'android_webview',
+  'other',
+  'unknown',
+] as const;
+export type PaymentBrowserFamily = (typeof PAYMENT_BROWSER_FAMILIES)[number];
+export const PaymentBrowserFamilySchema = z.enum(PAYMENT_BROWSER_FAMILIES);
 
 export const PAYMENT_TELEMETRY_OUTCOMES = [
   'succeeded',

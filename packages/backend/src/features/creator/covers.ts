@@ -195,6 +195,54 @@ export async function resolveCreatorCoverUrl(assetId: string): Promise<string | 
   return data.signedUrl;
 }
 
+/** Batch-sign owner original covers for creator lists; reuses the 30m originalSigned cache. */
+export async function resolveCreatorCoverUrls(assetIds: string[]): Promise<Map<string, string>> {
+  const urls = new Map<string, string>();
+  const misses: string[] = [];
+  const now = Date.now();
+  for (const id of new Set(assetIds)) {
+    const hit = originalSigned.get(id);
+    if (hit && hit.expires > now) urls.set(id, hit.url);
+    else if (/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(id)) misses.push(id);
+  }
+  if (!misses.length) return urls;
+
+  const assets = await queryRestShapedRows<{ id: string; storage_path: string }>(
+    Prisma.sql`select id, storage_path from app_core.character_cover_assets where id = any(${misses}::uuid[])`,
+    AbortSignal.timeout(5_000)
+  );
+  if (!assets.length) return urls;
+
+  const byPath = new Map<string, string[]>();
+  for (const asset of assets) {
+    const list = byPath.get(asset.storage_path);
+    if (list) list.push(asset.id);
+    else byPath.set(asset.storage_path, [asset.id]);
+  }
+
+  const uniquePaths = [...byPath.keys()];
+  const storage = getSupabaseClient().storage.from(BUCKET);
+  for (let offset = 0; offset < uniquePaths.length; offset += PUBLIC_COVER_BATCH_CHUNK_SIZE) {
+    const chunk = uniquePaths.slice(offset, offset + PUBLIC_COVER_BATCH_CHUNK_SIZE);
+    const result = await bounded(
+      storage.createSignedUrls(chunk, ORIGINAL_COVER_TTL_SECONDS),
+      10_000
+    );
+    if (result.error) throw new Error('creator_cover_sign_failed', { cause: result.error });
+    for (const item of result.data ?? []) {
+      const ids = item.path ? byPath.get(item.path) : undefined;
+      if (!ids || item.error || !item.signedUrl) {
+        throw new Error('creator_cover_sign_failed', { cause: item.error });
+      }
+      for (const id of ids) {
+        writeCache(originalSigned, id, item.signedUrl, ORIGINAL_COVER_CACHE_MS);
+        urls.set(id, item.signedUrl);
+      }
+    }
+  }
+  return urls;
+}
+
 export async function getCreatorCoverAsset(
   assetId: string,
   userId: string
@@ -253,6 +301,63 @@ export async function createCreatorCoverAsset(
   );
 }
 
+async function uploadOriginalAndThumb(
+  id: string,
+  storagePath: string,
+  bytes: Buffer,
+  mimeType: string
+): Promise<string | null> {
+  const storage = getSupabaseClient().storage.from(BUCKET);
+  let thumb: { bytes: Buffer; mimeType: string } | null = null;
+  try {
+    thumb = await generateCoverThumbnail(bytes);
+  } catch (err) {
+    log.warn(
+      { err, event: 'creator_cover.thumb_generate_degraded', asset_id: id },
+      'Creator cover static thumbnail generation degraded to original'
+    );
+  }
+  const candidateThumbPath = thumb ? toStaticThumbPath(storagePath) : null;
+  const uploadOriginal = bounded(
+    storage.upload(storagePath, bytes, {
+      contentType: mimeType,
+      upsert: false,
+      cacheControl: '31536000',
+    })
+  );
+  const uploadThumb =
+    thumb && candidateThumbPath
+      ? bounded(
+          storage.upload(candidateThumbPath, thumb.bytes, {
+            contentType: thumb.mimeType,
+            upsert: false,
+            cacheControl: '31536000',
+          }),
+          15_000
+        )
+          .then(({ error }) => {
+            if (error) throw error;
+            return candidateThumbPath;
+          })
+          .catch((err: unknown) => {
+            log.warn(
+              { err, event: 'creator_cover.thumb_generate_degraded', asset_id: id },
+              'Creator cover static thumbnail generation degraded to original'
+            );
+            return null;
+          })
+      : Promise.resolve(null);
+
+  const [originalResult, thumbStoragePath] = await Promise.all([uploadOriginal, uploadThumb]);
+  if (originalResult.error) {
+    if (thumbStoragePath) {
+      await bounded(storage.remove([thumbStoragePath])).catch(() => undefined);
+    }
+    throw new Error('creator_cover_upload_failed', { cause: originalResult.error });
+  }
+  return thumbStoragePath;
+}
+
 /** 同一个编号只存一次；已存在时直接返回原来那张（别人的编号按不存在处理）。 */
 export async function storeCreatorCoverBytes(
   id: string,
@@ -265,58 +370,46 @@ export async function storeCreatorCoverBytes(
   // Independent immutable object for concurrent/retried uploads; cleanup never touches the winner.
   const storagePath = `${userId}/${id}/${randomUUID()}.${ext}`;
   const storage = getSupabaseClient().storage.from(BUCKET);
-  const { error: uploadError } = await bounded(
-    storage.upload(storagePath, bytes, {
-      contentType: validated.mimeType,
-      upsert: false,
-      cacheControl: '31536000',
-    })
-  );
-  if (uploadError) throw new Error('creator_cover_upload_failed', { cause: uploadError });
+  const thumbStoragePath = await uploadOriginalAndThumb(id, storagePath, bytes, validated.mimeType);
 
-  // 缩略图生成/上传失败只降级为 null 回落原图，不阻断主封面创建。
-  let thumbStoragePath: string | null = null;
+  let insertError: unknown = null;
   try {
-    const thumb = await generateCoverThumbnail(bytes);
-    const candidateThumbPath = toStaticThumbPath(storagePath);
-    const { error: thumbError } = await bounded(
-      storage.upload(candidateThumbPath, thumb.bytes, {
-        contentType: thumb.mimeType,
-        upsert: false,
-        cacheControl: '31536000',
-      }),
-      15_000
+    await queryRestShapedRows<{ id: string }>(
+      Prisma.sql`insert into app_core.character_cover_assets (
+        id, owner_user_id, storage_path, thumb_storage_path, mime_type, byte_size, width, height
+      ) values (
+        ${id}::uuid, ${userId}::uuid, ${storagePath}, ${thumbStoragePath},
+        ${validated.mimeType}, ${bytes.byteLength}, ${validated.width}, ${validated.height}
+      ) returning id`,
+      AbortSignal.timeout(10_000)
     );
-    if (thumbError) throw thumbError;
-    thumbStoragePath = candidateThumbPath;
   } catch (err) {
-    log.warn(
-      { err, event: 'creator_cover.thumb_generate_degraded', asset_id: id },
-      'Creator cover static thumbnail generation degraded to original'
-    );
+    insertError = err;
   }
 
-  const { error } = await getDomainDb('app_core')
-    .from('character_cover_assets')
-    .insert({
-      id,
-      owner_user_id: userId,
-      storage_path: storagePath,
-      thumb_storage_path: thumbStoragePath,
-      mime_type: validated.mimeType,
-      byte_size: bytes.byteLength,
-      width: validated.width,
-      height: validated.height,
-    })
-    .abortSignal(AbortSignal.timeout(10_000));
-  if (error) {
+  if (insertError) {
     // A timeout may have committed. Re-read before compensating, retaining the file if ambiguous.
     const committed = await findAsset(id);
     if (!committed || committed.storage_path !== storagePath) {
       const cleanupPaths = thumbStoragePath ? [storagePath, thumbStoragePath] : [storagePath];
       await bounded(storage.remove(cleanupPaths)).catch(() => undefined);
     }
-    if (!committed) throw new Error('creator_cover_save_failed', { cause: error });
+    if (!committed) throw new Error('creator_cover_save_failed', { cause: insertError });
+    return getCreatorCoverAsset(id, userId);
   }
-  return getCreatorCoverAsset(id, userId);
+
+  const { data: signed, error: signError } = await bounded(
+    storage.createSignedUrl(storagePath, ORIGINAL_COVER_TTL_SECONDS),
+    10_000
+  );
+  if (signError || !signed?.signedUrl) {
+    throw new Error('creator_cover_sign_failed', { cause: signError });
+  }
+  writeCache(originalSigned, id, signed.signedUrl, ORIGINAL_COVER_CACHE_MS);
+  return {
+    id,
+    image_url: signed.signedUrl,
+    width: validated.width,
+    height: validated.height,
+  };
 }

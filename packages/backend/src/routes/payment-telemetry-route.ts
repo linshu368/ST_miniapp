@@ -11,6 +11,7 @@ import {
   returnTelemetrySecret,
 } from '../infrastructure/payment/payment-return-telemetry-token.js';
 import {
+  classifyPaymentBrowserFamily,
   classifyPaymentOs,
   observePaymentDegrade,
   observePaymentStage,
@@ -67,6 +68,7 @@ export function createBridgeTelemetryHooks(): BridgeRouteHooks {
           ? info.request.headers['user-agent']
           : '';
       const os = classifyPaymentOs(ua);
+      const browserFamily = classifyPaymentBrowserFamily(ua);
       const surface = info.returnSurface ?? 'unknown';
       const paymentType = info.paymentType ?? 'alipay';
       const productType = info.productType ?? 'credits';
@@ -87,6 +89,7 @@ export function createBridgeTelemetryHooks(): BridgeRouteHooks {
         durationMs: createToBridgeMs,
         orderId: info.orderId,
         cacheHit: info.cacheHit,
+        browserFamily,
       });
       if (info.cacheHit === false) {
         observePaymentDegrade({
@@ -97,6 +100,7 @@ export function createBridgeTelemetryHooks(): BridgeRouteHooks {
           reason: 'cache_miss',
           orderId: info.orderId,
           durationMs: info.durationMs,
+          browserFamily,
         });
       }
       if (info.status === 'fallback') {
@@ -108,6 +112,7 @@ export function createBridgeTelemetryHooks(): BridgeRouteHooks {
           reason: info.reason ?? 'bridge_fallback',
           orderId: info.orderId,
           durationMs: info.durationMs,
+          browserFamily,
         });
       }
     },
@@ -185,6 +190,7 @@ export function registerPaymentTelemetryRoute(app: FastifyInstance, bridge: Paym
     const ua =
       typeof request.headers['user-agent'] === 'string' ? request.headers['user-agent'] : '';
     const os = classifyPaymentOs(ua);
+    const browserFamily = classifyPaymentBrowserFamily(ua);
     const surface = inspected.returnSurface ?? 'telegram';
     const productType = inspected.productType ?? 'credits';
 
@@ -199,6 +205,7 @@ export function registerPaymentTelemetryRoute(app: FastifyInstance, bridge: Paym
       orderId: inspected.orderId,
       launchMode: launch_mode,
       page: isReturnToken ? 'return' : 'bridge',
+      browserFamily,
       timing,
     });
 
@@ -217,6 +224,7 @@ export function registerPaymentTelemetryRoute(app: FastifyInstance, bridge: Paym
         durationMs: Math.max(0, Date.now() - inspected.createdAt),
         orderId: inspected.orderId,
         launchMode: launch_mode,
+        browserFamily,
       });
     }
 
@@ -229,6 +237,7 @@ export function registerPaymentTelemetryRoute(app: FastifyInstance, bridge: Paym
         reason: outcome === 'stalled' ? 'bridge_stalled' : 'wechat_blocked',
         orderId: inspected.orderId,
         durationMs: duration_ms,
+        browserFamily,
       });
     }
 

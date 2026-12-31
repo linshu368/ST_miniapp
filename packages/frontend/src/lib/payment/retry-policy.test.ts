@@ -104,6 +104,16 @@ describe('countRecentUnpaidOrders', () => {
     expect(shouldSuggestSupport(orders, NOW)).toBe(false);
   });
 
+  it('counts superseded retry attempts so repeated stuck retries escalate guidance', () => {
+    const orders = [
+      order({ id: '3', status: 'pending', payment_type: 'wxpay', created_at: minutesAgo(1) }),
+      order({ id: '2', status: 'superseded', payment_type: 'wxpay', created_at: minutesAgo(2) }),
+      order({ id: '1', status: 'creating', payment_type: 'wxpay', created_at: minutesAgo(3) }),
+    ];
+    expect(countRecentUnpaidOrders(orders, NOW)).toBe(2);
+    expect(shouldSuggestSupport(orders, NOW)).toBe(true);
+  });
+
   it('does not suggest support right after a successful payment', () => {
     const orders = [order({ status: 'completed', created_at: minutesAgo(1) })];
     expect(shouldSuggestSupport(orders, NOW)).toBe(false);

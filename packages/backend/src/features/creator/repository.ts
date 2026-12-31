@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import {
   checkStatusBarTemplate,
   CharacterDraftSchema,
@@ -12,9 +13,9 @@ import {
   type CreatorReviewStatus,
   type CreatorVisibility,
 } from '@miniapp/shared';
-import { getDomainDb } from '../../lib/supabase.js';
+import { callDbFunction, queryRestShapedRows } from '../../lib/db.js';
 import type { CreatorReviewMaterial } from '../generation/tasks/creator-review.js';
-import { resolveCreatorCoverUrl } from './covers.js';
+import { resolveCreatorCoverUrl, resolveCreatorCoverUrls } from './covers.js';
 import { resolveCreatorPresets } from './preset-catalog.js';
 
 const TIMEOUT_MS = 8_000;
@@ -40,8 +41,6 @@ interface SummaryRow extends Omit<CreationRow, 'draft'> {
   description: string;
   tags: string[];
 }
-const SUMMARY_COLUMNS =
-  'character_id,owner_user_id,name:draft->>name,description:draft->>description,tags:draft->tags,cover_asset_id,state,visibility,review_status,review_message,revision,submitted_revision,published_revision,approved_revision,card_format,created_at,updated_at';
 
 export async function creatorRuntime(draft: CharacterDraft) {
   const selected = await resolveCreatorPresets(draft.selectedPresetIds);
@@ -59,7 +58,7 @@ export async function creatorRuntime(draft: CharacterDraft) {
     reply_guide: draft.replyGuide?.trim() || null,
   };
 }
-async function summary(row: SummaryRow): Promise<CreatorCharacterSummary> {
+function buildSummary(row: SummaryRow, coverUrl: string | null): CreatorCharacterSummary {
   return {
     id: row.character_id,
     owner_user_id: row.owner_user_id,
@@ -67,7 +66,7 @@ async function summary(row: SummaryRow): Promise<CreatorCharacterSummary> {
     description: row.description,
     tags: row.tags,
     cover_asset_id: row.cover_asset_id,
-    cover_url: row.cover_asset_id ? await resolveCreatorCoverUrl(row.cover_asset_id) : null,
+    cover_url: coverUrl,
     state: row.state,
     visibility: row.visibility,
     review_status: row.review_status,
@@ -83,44 +82,83 @@ async function summary(row: SummaryRow): Promise<CreatorCharacterSummary> {
 }
 async function detail(row: CreationRow): Promise<CreatorCharacter> {
   const draft = CharacterDraftSchema.parse(row.draft);
+  const coverUrl = row.cover_asset_id ? await resolveCreatorCoverUrl(row.cover_asset_id) : null;
   return {
-    ...(await summary({
-      ...row,
-      name: draft.name,
-      description: draft.description,
-      tags: draft.tags,
-    })),
+    ...buildSummary(
+      {
+        ...row,
+        name: draft.name,
+        description: draft.description,
+        tags: draft.tags,
+      },
+      coverUrl
+    ),
     draft,
   };
 }
 
 export class CreatorCharacterRepository {
-  private get db() {
-    return getDomainDb('app_core');
-  }
   async list(ownerId: string): Promise<CreatorCharacterSummary[]> {
-    const { data, error } = await this.db
-      .from('character_creations')
-      .select(SUMMARY_COLUMNS)
-      .eq('owner_user_id', ownerId)
-      .is('deleted_at', null)
-      .order('updated_at', { ascending: false })
-      .limit(200)
-      .abortSignal(AbortSignal.timeout(TIMEOUT_MS));
-    if (error) throw error;
-    return Promise.all(((data ?? []) as unknown as SummaryRow[]).map(summary));
+    const rows = await queryRestShapedRows<SummaryRow>(
+      Prisma.sql`select
+        character_id,
+        owner_user_id,
+        draft->>'name' as name,
+        draft->>'description' as description,
+        draft->'tags' as tags,
+        cover_asset_id,
+        state,
+        visibility,
+        review_status,
+        review_message,
+        revision,
+        submitted_revision,
+        published_revision,
+        approved_revision,
+        card_format,
+        created_at,
+        updated_at
+      from app_core.character_creations
+      where owner_user_id = ${ownerId}::uuid and deleted_at is null
+      order by updated_at desc
+      limit 200`,
+      AbortSignal.timeout(TIMEOUT_MS)
+    );
+    const assetIds = rows
+      .map((row) => row.cover_asset_id)
+      .filter((id): id is string => typeof id === 'string' && id.length > 0);
+    const coverMap = assetIds.length > 0 ? await resolveCreatorCoverUrls(assetIds) : new Map();
+    return rows.map((row) =>
+      buildSummary(row, row.cover_asset_id ? (coverMap.get(row.cover_asset_id) ?? null) : null)
+    );
   }
   async get(id: string, ownerId?: string): Promise<CreatorCharacter> {
-    let query = this.db
-      .from('character_creations')
-      .select('*')
-      .eq('character_id', id)
-      .is('deleted_at', null);
-    if (ownerId) query = query.eq('owner_user_id', ownerId);
-    const { data, error } = await query.abortSignal(AbortSignal.timeout(TIMEOUT_MS)).maybeSingle();
-    if (error) throw error;
-    if (!data) throw Object.assign(new Error('角色不存在'), { code: 'P0404' });
-    return detail(data as CreationRow);
+    const ownerFilter = ownerId ? Prisma.sql`and owner_user_id = ${ownerId}::uuid` : Prisma.empty;
+    const rows = await queryRestShapedRows<CreationRow>(
+      Prisma.sql`select
+        character_id,
+        owner_user_id,
+        draft,
+        cover_asset_id,
+        state,
+        visibility,
+        review_status,
+        review_message,
+        revision,
+        submitted_revision,
+        published_revision,
+        approved_revision,
+        card_format,
+        created_at,
+        updated_at
+      from app_core.character_creations
+      where character_id = ${id}::uuid and deleted_at is null ${ownerFilter}
+      limit 1`,
+      AbortSignal.timeout(TIMEOUT_MS)
+    );
+    const row = rows[0];
+    if (!row) throw Object.assign(new Error('角色不存在'), { code: 'P0404' });
+    return detail(row);
   }
   /** Keep audit material server-only and pinned to the exact draft revision being published. */
   async getReviewMaterial(
@@ -128,16 +166,19 @@ export class CreatorCharacterRepository {
     ownerId: string,
     expectedRevision: number
   ): Promise<CreatorReviewMaterial> {
-    const { data, error } = await this.db
-      .from('character_creations')
-      .select('revision,draft,draft_runtime')
-      .eq('character_id', id)
-      .eq('owner_user_id', ownerId)
-      .abortSignal(AbortSignal.timeout(TIMEOUT_MS))
-      .maybeSingle();
-    if (error) throw error;
-    if (!data) throw Object.assign(new Error('角色不存在'), { code: 'P0404' });
-    const row = data as { revision: number; draft: unknown; draft_runtime: unknown };
+    const rows = await queryRestShapedRows<{
+      revision: number;
+      draft: unknown;
+      draft_runtime: unknown;
+    }>(
+      Prisma.sql`select revision, draft, draft_runtime
+      from app_core.character_creations
+      where character_id = ${id}::uuid and owner_user_id = ${ownerId}::uuid
+      limit 1`,
+      AbortSignal.timeout(TIMEOUT_MS)
+    );
+    const row = rows[0];
+    if (!row) throw Object.assign(new Error('角色不存在'), { code: 'P0404' });
     if (row.revision !== expectedRevision)
       throw Object.assign(new Error('角色版本已变化'), { code: 'P0409' });
     const runtime = row.draft_runtime;
@@ -171,15 +212,16 @@ export class CreatorCharacterRepository {
   }
   /** Soft delete through the same locked RPC as every other owner write; repeats are no-ops. */
   async remove(id: string, ownerId: string): Promise<void> {
-    const { error } = await this.db
-      .rpc('mutate_creator_character', {
-        p_user_id: ownerId,
-        p_character_id: id,
-        p_action: 'delete',
-        p_expected_revision: null,
-        p_payload: {},
-      })
-      .abortSignal(AbortSignal.timeout(TIMEOUT_MS));
+    const { error } = await callDbFunction<CreationRow>(
+      Prisma.sql`app_core.mutate_creator_character(
+        ${ownerId}::uuid,
+        ${id}::uuid,
+        ${'delete'}::text,
+        ${null}::integer,
+        ${JSON.stringify({})}::jsonb
+      )`,
+      AbortSignal.timeout(TIMEOUT_MS)
+    );
     if (error) throw error;
   }
   async mutate(input: {
@@ -202,16 +244,18 @@ export class CreatorCharacterRepository {
             cover_asset_id: input.coverAssetId ?? null,
           }
         : { visibility: input.visibility, ...(input.review ? { review: input.review } : {}) };
-    const { data, error } = await this.db
-      .rpc('mutate_creator_character', {
-        p_user_id: input.ownerId,
-        p_character_id: input.id,
-        p_action: input.action,
-        p_expected_revision: input.expectedRevision ?? null,
-        p_payload: payload,
-      })
-      .abortSignal(AbortSignal.timeout(TIMEOUT_MS));
+    const { data, error } = await callDbFunction<CreationRow>(
+      Prisma.sql`app_core.mutate_creator_character(
+        ${input.ownerId}::uuid,
+        ${input.id}::uuid,
+        ${input.action}::text,
+        ${input.expectedRevision ?? null}::integer,
+        ${JSON.stringify(payload)}::jsonb
+      )`,
+      AbortSignal.timeout(TIMEOUT_MS)
+    );
     if (error) throw error;
-    return detail(data as CreationRow);
+    if (!data) throw new Error('Creator mutation returned empty row');
+    return detail(data);
   }
 }

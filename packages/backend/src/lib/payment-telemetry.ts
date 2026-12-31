@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import * as Sentry from '@sentry/node';
 import type {
+  PaymentBrowserFamily,
   PaymentClientTiming,
   PaymentLaunchMode,
   PaymentProductType,
@@ -41,6 +42,28 @@ export function classifyPaymentOs(userAgent: string | undefined): PaymentTelemet
   if (/Android/i.test(userAgent)) return 'android';
   if (/Windows NT|Macintosh|Linux x86_64|CrOS/i.test(userAgent)) return 'desktop';
   return 'unknown';
+}
+
+/**
+ * 从 User-Agent 归类有界低基数浏览器家族（不保留原始 UA），仅进 Loki 事件属性，严禁进 Prometheus 标签。
+ * 匹配顺序先国产浏览器与 App 内置壳，再兜底 Chrome / Safari，避免国产浏览器 UA 里的 Chrome/Safari 字样抢匹配。
+ */
+export function classifyPaymentBrowserFamily(userAgent: string | undefined): PaymentBrowserFamily {
+  if (!userAgent) return 'unknown';
+  if (/MicroMessenger/i.test(userAgent)) return 'wechat';
+  if (/AlipayClient|AliApp\(AP/i.test(userAgent)) return 'alipay';
+  if (/MiuiBrowser|XiaoMi/i.test(userAgent)) return 'miui';
+  if (/HuaweiBrowser|HarmonyOS.*Browser/i.test(userAgent)) return 'huawei';
+  if (/HeyTapBrowser|OPPOBrowser/i.test(userAgent)) return 'oppo';
+  if (/VivoBrowser/i.test(userAgent)) return 'vivo';
+  if (/Quark/i.test(userAgent)) return 'quark';
+  if (/UCBrowser/i.test(userAgent)) return 'uc';
+  if (/MQQBrowser|QQBrowser/i.test(userAgent)) return 'qq';
+  if (/EdgA\/|EdgiOS\/|Edg\//i.test(userAgent)) return 'edge';
+  if (/Android/i.test(userAgent) && /;\s*wv\b/i.test(userAgent)) return 'android_webview';
+  if (/Chrome\/|CriOS\//i.test(userAgent)) return 'chrome';
+  if (/Safari\//i.test(userAgent)) return 'safari';
+  return 'other';
 }
 
 /** 仅用于 Loki/Sentry 单笔排障关联的脱敏订单指纹（12 位 hex），严禁进入 Prometheus 标签。 */
@@ -95,6 +118,8 @@ export interface ObservePaymentStageInput {
   cacheHit?: boolean;
   /** 浏览器端上报来源页；只进 Loki 事件属性，不进指标标签。 */
   page?: 'bridge' | 'return';
+  /** 有界低基数浏览器家族；只进 Loki 事件属性，不进 Prometheus 指标标签。 */
+  browserFamily?: PaymentBrowserFamily;
   /** 浏览器端页面加载分段；数值高基数，只进 Loki 事件属性。 */
   timing?: PaymentClientTiming;
 }
@@ -129,6 +154,7 @@ export function observePaymentStage(input: ObservePaymentStageInput): void {
     ...(orderKey ? { order_key: orderKey } : {}),
     ...(retryOfOrderKey ? { retry_of_order_key: retryOfOrderKey } : {}),
     ...(input.page ? { page: input.page } : {}),
+    ...(input.browserFamily ? { browser_family: input.browserFamily } : {}),
     ...timingAttrs(input.timing),
   };
   eventEngineering('payment.stage', eventAttrs);
@@ -154,6 +180,8 @@ export interface ObservePaymentDegradeInput {
   reason: string;
   orderId?: string | null;
   durationMs?: number;
+  /** 有界低基数浏览器家族；只进 Loki / Sentry 详情，不进 Prometheus 指标标签。 */
+  browserFamily?: PaymentBrowserFamily;
 }
 
 /** 桥接解包/回跳/收银台拉起降级事件（Prometheus + Loki + Sentry Metrics & Logs）。 */
@@ -173,6 +201,7 @@ export function observePaymentDegrade(input: ObservePaymentDegradeInput): void {
     ...attrs,
     ...(durationMs !== undefined ? { duration_ms: Math.round(durationMs) } : {}),
     ...(orderKey ? { order_key: orderKey } : {}),
+    ...(input.browserFamily ? { browser_family: input.browserFamily } : {}),
   };
   eventEngineering('payment.bridge.degrade', detail);
 
@@ -217,6 +246,7 @@ export function observePaymentReturn(input: {
   const paymentType = input.order?.payment_type ?? meta?.paymentType ?? 'alipay';
   const productType = input.order?.product_type ?? meta?.productType ?? 'credits';
   const os = classifyPaymentOs(input.userAgent);
+  const browserFamily = classifyPaymentBrowserFamily(input.userAgent);
   const outcome: PaymentTelemetryOutcome = input.timedOut
     ? 'timeout'
     : input.orderId
@@ -232,6 +262,7 @@ export function observePaymentReturn(input: {
     outcome,
     durationMs: input.durationMs,
     orderId: input.orderId,
+    browserFamily,
   });
 
   if (input.timedOut) {
@@ -243,6 +274,7 @@ export function observePaymentReturn(input: {
       reason: 'return_reconcile_timeout',
       orderId: input.orderId,
       durationMs: input.durationMs,
+      browserFamily,
     });
   }
 
@@ -257,6 +289,7 @@ export function observePaymentReturn(input: {
       outcome: 'succeeded',
       durationMs: Math.max(0, Date.now() - createdMs),
       orderId: input.orderId,
+      browserFamily,
     });
   }
 }

@@ -154,6 +154,19 @@ export function buildAlipayAndroidIntentUrl(wapPayUrl: string): string | undefin
   return intentUrl.length <= MAX_ANDROID_INTENT_URL_LENGTH ? intentUrl : undefined;
 }
 
+/**
+ * 为纯 Android Chrome / Custom Tabs 构造微信支付 intent:// 兜底链接：
+ * 首次自动拉起仍走裸 weixin:// 兼容国产 ROM 微信双开；当 Chrome 拦截裸 scheme 或首次手点未跳走时，
+ * 切到 intent:// 由用户手势直唤 com.tencent.mm。
+ */
+export function buildWechatAndroidIntentUrl(deeplink: string): string | undefined {
+  if (!deeplink.startsWith(WECHAT_DEEPLINK_PREFIX)) return undefined;
+  if (/[\r\n\t"'<>\\]/.test(deeplink)) return undefined;
+  const tail = deeplink.slice('weixin://'.length);
+  const intentUrl = `intent://${tail}#Intent;scheme=weixin;package=com.tencent.mm;end`;
+  return intentUrl.length <= MAX_ANDROID_INTENT_URL_LENGTH ? intentUrl : undefined;
+}
+
 function extractJsStringAssignment(html: string, varName: string): string | null {
   const pattern = new RegExp(`\\bvar\\s+${varName}\\s*=\\s*(['"])`);
   const match = pattern.exec(html);

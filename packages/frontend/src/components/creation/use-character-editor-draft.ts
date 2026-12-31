@@ -2,19 +2,44 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  consumeFreshDraftId,
   deleteCharacterDraft,
   loadCharacterDraft,
   saveCharacterDraft,
   type CharacterDraftScope,
   type CharacterEditorDraft,
+  type StoredCharacterDraft,
 } from './character-editor-draft';
 
+function bindDraftFlushListeners(flush: () => Promise<boolean>): () => void {
+  const onHidden = () => {
+    if (document.visibilityState === 'hidden') void flush();
+  };
+  const onLeave = () => {
+    void flush();
+  };
+  document.addEventListener('visibilitychange', onHidden);
+  window.addEventListener('pagehide', onLeave);
+  window.addEventListener('beforeunload', onLeave);
+  return () => {
+    document.removeEventListener('visibilitychange', onHidden);
+    window.removeEventListener('pagehide', onLeave);
+    window.removeEventListener('beforeunload', onLeave);
+  };
+}
+
 /** The caller keys the editor by owner and draft identity; no draft can hydrate into another form. */
-export function useCharacterEditorDraft(scope: CharacterDraftScope, initial: CharacterEditorDraft) {
+export function useCharacterEditorDraft(
+  scope: CharacterDraftScope,
+  initial: CharacterEditorDraft,
+  preloaded?: Promise<StoredCharacterDraft | null>
+) {
   const scopeRef = useRef(scope);
   const initialRef = useRef(initial);
+  const preloadedRef = useRef(preloaded);
+  const freshRef = useRef(!scope.characterId && consumeFreshDraftId(scope.draftId));
   const [value, setValue] = useState(initial);
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(freshRef.current);
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [conflict, setConflict] = useState(false);
   const latest = useRef(initial);
@@ -45,43 +70,36 @@ export function useCharacterEditorDraft(scope: CharacterDraftScope, initial: Cha
   useEffect(() => {
     let cancelled = false;
     mounted.current = true;
-    loadCharacterDraft(scopeRef.current)
-      .then((saved) => {
-        if (cancelled) return;
-        if (saved) {
-          latest.current = saved;
-          setValue(saved);
-          setStatus('saved');
-          if (
-            initialRef.current.serverRevision !== null &&
-            saved.serverRevision !== initialRef.current.serverRevision
-          )
-            setConflict(true);
-        }
-        setReady(true);
-      })
-      .catch(() => {
-        if (!cancelled) {
+    if (!freshRef.current) {
+      const readDraft = preloadedRef.current ?? loadCharacterDraft(scopeRef.current);
+      readDraft
+        .then((saved) => {
+          if (cancelled) return;
+          if (saved) {
+            latest.current = saved;
+            setValue(saved);
+            setStatus('saved');
+            if (
+              initialRef.current.serverRevision !== null &&
+              saved.serverRevision !== initialRef.current.serverRevision
+            )
+              setConflict(true);
+          }
           setReady(true);
-          setStatus('error');
-        }
-      });
-    const onHidden = () => {
-      if (document.visibilityState === 'hidden') void flush();
-    };
-    const onLeave = () => {
-      void flush();
-    };
-    document.addEventListener('visibilitychange', onHidden);
-    window.addEventListener('pagehide', onLeave);
-    window.addEventListener('beforeunload', onLeave);
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setReady(true);
+            setStatus('error');
+          }
+        });
+    }
+    const unbind = bindDraftFlushListeners(flush);
     return () => {
       cancelled = true;
       mounted.current = false;
       void flush();
-      document.removeEventListener('visibilitychange', onHidden);
-      window.removeEventListener('pagehide', onLeave);
-      window.removeEventListener('beforeunload', onLeave);
+      unbind();
     };
   }, [flush]);
 

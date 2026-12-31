@@ -4,6 +4,7 @@ import {
   WECHAT_CHECKMWEB_HOST,
   buildAlipayAndroidIntentUrl,
   buildAlipayAppDeeplink,
+  buildWechatAndroidIntentUrl,
   parseAlipayBridgeHtml,
   parseWechatCheckmwebUrl,
   parseWechatDeeplink,
@@ -191,6 +192,7 @@ async function unwrapWechat(
     }
   }
 
+  const intentUrl = buildWechatAndroidIntentUrl(deeplink);
   return {
     ok: true,
     targetHost: WECHAT_CHECKMWEB_HOST,
@@ -202,6 +204,7 @@ async function unwrapWechat(
       orderId: input.orderId,
       amountCents: input.amountCents,
       deeplink,
+      ...(intentUrl ? { intentUrl } : {}),
       ...(input.returnSurface ? { returnSurface: input.returnSurface } : {}),
       expiresAt: deps.now() + WECHAT_BRIDGE_TTL_MS,
     },

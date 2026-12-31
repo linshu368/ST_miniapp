@@ -10,6 +10,7 @@ import {
   type GenerationConfigOverride,
 } from '@/lib/api/generation-config';
 import { accountScope } from '@/lib/auth/session';
+import { usePageReady } from '@/lib/perf/page-ready';
 import { choiceButtonsDisabled } from '@/lib/text-postprocess/choice-gate';
 import { planMessageReply } from '@/lib/text-postprocess/reply-plan';
 import { lobbyImageUrl } from '@/components/characters/character-card';
@@ -84,6 +85,12 @@ export function CreatorTestChatPage({ characterId }: { characterId: string }) {
 function CreatorTestChat({ characterId }: { characterId: string }) {
   const m = useCreatorTestChat(characterId);
   const [engineOpen, setEngineOpen] = useState(false);
+  usePageReady(
+    '/chat/:id/test',
+    m.ready || (m.session.missing.length > 0 && !m.session.sessionId),
+    false,
+    Boolean(m.session.error)
+  );
   useSyncTestChatAssistantContext({
     pathname: `/chat/${encodeURIComponent(characterId)}/test`,
     roundsUsed: m.rounds,
