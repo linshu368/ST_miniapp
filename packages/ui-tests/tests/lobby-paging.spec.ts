@@ -48,8 +48,9 @@ test('@lobby-paging 打开一个榜只取首屏，另外两个榜提前备好，
     .poll(() => reads.filter((read) => read.path === '/directory').length)
     .toBeGreaterThanOrEqual(3);
   await page.waitForTimeout(500);
-  // 没往下滑就只有首屏，不多下载
-  expect(reads.filter((read) => read.path === '/cards')).toEqual([]);
+  // 没往下滑就只有首屏，不多下载；电脑一屏放得下整个首屏，要接一页才铺得满
+  const pagesBeforeScroll = page.viewportSize()!.width >= 900 ? 1 : 0;
+  expect(reads.filter((read) => read.path === '/cards')).toHaveLength(pagesBeforeScroll);
   const directories = reads.filter((read) => read.path === '/directory');
   expect(Math.max(...directories.map((read) => read.bytes))).toBeLessThan(80_000);
 
