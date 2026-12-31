@@ -18,7 +18,10 @@ vi.mock('../conversations/turn-repositories.js', () => ({
 }));
 vi.mock('../advanced-chat/repository.js', () => ({
   readCardFormat: cardFormat,
-  readAdvancedTurnContent: async () => ({ prompt: { text_rules: [] } }),
+  readAdvancedTurnContent: async () => ({
+    prompt: { text_rules: [] },
+    mods: { text_rules: [] },
+  }),
 }));
 
 import { compressChunk, runStoryMemoryJob, StoryMemoryJobError } from './compress-job.js';

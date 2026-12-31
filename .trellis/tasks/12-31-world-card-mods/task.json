@@ -1,0 +1,123 @@
+{
+  "id": "world-card-mods",
+  "name": "world-card-mods",
+  "title": "大世界卡：可选 MOD（制作、发布、市场、启用）",
+  "description": "一小份提示词、世界书、规则、样式和参数，玩家可以叠在任意大世界卡上；内容格式和编辑组件与卡共用",
+  "status": "in_progress",
+  "dev_type": "fullstack",
+  "scope": null,
+  "package": "shared,backend,frontend",
+  "priority": "P1",
+  "creator": "qianpeijia",
+  "assignee": "qianpeijia",
+  "createdAt": "2026-12-31",
+  "completedAt": null,
+  "branch": "codex/world-card-mods",
+  "base_branch": "main",
+  "worktree_path": "worktrees/advanced-card",
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "module_impact": {
+      "schema_version": 1,
+      "mode": "changes",
+      "modules": [
+        "backend.business.conversation-generation",
+        "frontend.business.conversation-ui",
+        "shared.business.conversation-contracts",
+        "database.business.conversation-storage"
+      ]
+    },
+    "mobile_performance": {
+      "schema_version": 1,
+      "mode": "required",
+      "pages": ["/chat/:characterId", "/creation/mods", "/creation/mods/:id"],
+      "apis": ["GET /api/v1/conversations/:id/advanced-view", "GET /api/card-mods/market"],
+      "android": {
+        "page_p95_baseline_ms": 1435,
+        "page_p95_target_ms": 3000,
+        "baseline_route": "/chat/:characterId",
+        "baseline_measurement": "grafana loki st_page_ready",
+        "note": "2026-12-21 至 12-28 生产口径。对话页首屏不多发请求，MOD 弹层点开才加载；发布后不得比基线高 5%。两个新页面没有基线"
+      },
+      "ios": {
+        "page_p95_baseline_ms": 1837,
+        "page_p95_target_ms": 3000,
+        "baseline_route": "/chat/:characterId",
+        "baseline_measurement": "grafana loki st_page_ready",
+        "note": "口径同 Android"
+      },
+      "api": {
+        "p95_baseline_ms": null,
+        "p95_target_ms": 800,
+        "endpoint": "GET /api/card-mods/market",
+        "baseline_platform": "all",
+        "reason": "新接口没有基线"
+      },
+      "measurement": {
+        "source": "Grafana st_http_server_duration_seconds 按 route；日志 advanced_card.assist.finished 的 durationMs；st_page_ready 按 context_route × 平台",
+        "window": "页面基线 2026-12-21 至 12-28；发布后 24–48 小时同口径",
+        "post_release_check": "对话页就绪 P95 不超过基线 +5%；市场接口 P95；每轮首字不因多读一次清单变慢"
+      },
+      "notes": "显示接口多一次清单查询，与原查询同时发出"
+    },
+    "logging_integration": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": ["/api/card-mods/*", "大世界卡每轮拼提示词"],
+      "integration_points": [
+        "routes/card-mods.ts 发布与图片转存各一条结果摘要",
+        "advanced_chat.prompt.assembled 多记启用的 MOD 数",
+        "复用 platform/observability/http.ts 的 HTTP 终态"
+      ],
+      "events": [
+        {
+          "event": "card_mod.publish.finished",
+          "operation": "card_mod.publish",
+          "levels": ["info", "warn"],
+          "outcomes": ["succeeded", "rejected", "failed"],
+          "fields": ["mod_id", "visibility", "prompt_chars", "review", "duration_ms"]
+        }
+      ],
+      "failure_paths": [
+        "没登录 401、不是作者 404、别处改过 409、超过字数 413、内容检查没通过 422、检查没答上来 503"
+      ],
+      "correlation": "沿用请求 ALS 的 request_id / trace_id",
+      "redaction": "不记名称、简介、提示词、样式和搜索词；只记长度、条数、结果",
+      "alerting": "不新增告警",
+      "verification": ["pnpm lint:backend-logging"]
+    },
+    "surface_policy": {
+      "schema_version": 1,
+      "mode": "required",
+      "scope": "shared_all",
+      "surfaces": {
+        "telegram": "enabled",
+        "web": "enabled",
+        "android": "enabled"
+      },
+      "confirmed_with_user": true,
+      "affected_tabs": [],
+      "affected_routes": [
+        "/chat/:characterId",
+        "/creation",
+        "/creation/mods",
+        "/creation/mods/:id"
+      ],
+      "affected_features": ["creation.advanced"],
+      "identity_constraints": "要登录；游客点 MOD 提示登录",
+      "notes": "用户 2026-12-31：先紧着移动端，电脑端只把创作过程做好"
+    },
+    "player_assistant_docs": {
+      "schema_version": 1,
+      "mode": "not_applicable",
+      "confirmed_with_user": true,
+      "reason": "手册由用户自己补（2026-12-28 定），上线汇报时提醒要补 MOD"
+    }
+  }
+}

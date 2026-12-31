@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/frontend/app/index.md", "reason": "编辑组件共用、对话页弹层"}
+{"file": ".trellis/spec/backend/app/index.md", "reason": "新接口与每轮读取"}
+{"file": ".trellis/spec/shared/contracts/index.md", "reason": "请求与返回契约先进 shared"}
+{"file": ".trellis/spec/database/supabase/index.md", "reason": "新表、写入函数和开分支复制"}

@@ -34,6 +34,8 @@ Supabase Auth 平台主体与受保护认证来源
 - `character_versions` E：不可变卡内容版本；会话按版本绑定
 - `advanced_card_drafts` S：高级创作的当前草稿，一张卡一行
 - `advanced_card_versions` E：高级卡的不可变内容，与 character_versions 一对一
+- `card_mods` E：大世界卡的可选 MOD，一个一行
+- `card_mod_versions` E：MOD 每次发布的不可变内容，外加列表排序筛选用的字数、条数
 - `character_cover_assets` E：创作者私有封面资产；thumb_storage_path 存静态 360x480 WebP 缩略图路径
 - `character_creations` S：作者草稿与审核状态；发布 CAS 同事务写 characters/versions，故留在 app_core
 - `character_access_grants` S
@@ -59,6 +61,9 @@ Supabase Auth 平台主体与受保护认证来源
 - `continuation_seed_sessions` S：接手时给接手者建的隐藏种子会话，可见会话是它的普通分支
 - `advanced_chat_settings` S：高级卡对话里玩家给这段对话做的设置，最多一行
 - `advanced_chat_world_books` S：玩家给一段大世界卡对话单独加的世界书，最多一行，没有行 = 没加
+- `advanced_chat_mod_choices` S：一段大世界卡对话里 MOD 九项内容各用谁的，最多一行，没有行 = 默认规则
+- `card_mod_enables` S：MOD 启用在哪，有行就是启用
+- `user_card_mods` S：玩家用过的、别人做的 MOD
 - `chat_branch_turns` S
 - `chat_folders` E
 - `chat_history_display_metadata` E：每轮的 request_id 与首轮开场白

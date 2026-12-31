@@ -74,11 +74,11 @@ export async function loadStoryContext(job: {
   ]);
   if (format !== 'advanced')
     return { userName: displayName, charName: card.name, toMaterial: (turn: StoryTurn) => turn };
-  const { prompt } = await readAdvancedTurnContent(job);
+  const { prompt, mods } = await readAdvancedTurnContent(job);
   return {
     userName: ADVANCED_USER_NAME,
     charName: card.name,
-    toMaterial: advancedStoryTurns(prompt.text_rules),
+    toMaterial: advancedStoryTurns([...prompt.text_rules, ...mods.text_rules]),
   };
 }
 

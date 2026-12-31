@@ -10,8 +10,8 @@ import {
   type CreatorVisibility,
 } from '@miniapp/shared';
 import { callDbFunction, queryRestShapedRows } from '../../lib/db.js';
-import { hasCreatorCoverAsset, resolveCreatorCoverUrl } from '../creator/covers.js';
 import { assertContentSize } from './convert/index.js';
+import { assertImagesOwned, imageUrlsOf } from './image-refs.js';
 import { advancedCardShell } from './shell.js';
 
 const TIMEOUT_MS = 8_000;
@@ -28,31 +28,11 @@ interface CardRow {
   updated_at: string;
 }
 
-function imageAssetIds(content: AdvancedCardContent): string[] {
-  const { cover, background_desktop, background_mobile } = content.display;
-  const ids = [cover, background_desktop, background_mobile].map(advancedImageAssetId);
-  return [...new Set(ids.filter((id): id is string => id !== null))];
-}
-
-/** 签名失败只少一张图，不能让作者打不开自己的卡。 */
-async function imageUrls(content: AdvancedCardContent): Promise<Record<string, string>> {
-  const entries = await Promise.all(
-    imageAssetIds(content).map(
-      async (id) => [id, await resolveCreatorCoverUrl(id).catch(() => null)] as const
-    )
-  );
-  return Object.fromEntries(entries.filter((entry): entry is [string, string] => !!entry[1]));
-}
-
-/** 内容里的图片编号是前端传来的：必须都是作者自己的，否则能借它看到别人没公开的图。 */
-async function assertImagesOwned(content: AdvancedCardContent, ownerId: string): Promise<void> {
-  const ids = imageAssetIds(content);
-  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  const owned = await Promise.all(
-    ids.map((id) => (uuid.test(id) ? hasCreatorCoverAsset(id, ownerId) : false))
-  );
-  if (owned.includes(false)) throw failure('P0404', 'image unavailable');
-}
+const imageRefs = ({ display }: AdvancedCardContent): string[] => [
+  display.cover,
+  display.background_desktop,
+  display.background_mobile,
+];
 
 export class AdvancedCardRepository {
   async get(id: string, ownerId: string): Promise<AdvancedCard> {
@@ -75,7 +55,7 @@ export class AdvancedCardRepository {
       visibility: row.visibility,
       import_source: row.import_source,
       content,
-      image_urls: await imageUrls(content),
+      image_urls: await imageUrlsOf(imageRefs(content)),
       created_at: row.created_at,
       updated_at: row.updated_at,
     };
@@ -150,7 +130,7 @@ export class AdvancedCardRepository {
   }
 
   private async contentPayload(content: AdvancedCardContent, ownerId: string) {
-    await assertImagesOwned(content, ownerId);
+    await assertImagesOwned(imageRefs(content), ownerId);
     return {
       ...advancedCardShell(content),
       cover_asset_id: advancedImageAssetId(content.display.cover),

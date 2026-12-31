@@ -288,6 +288,18 @@ tables:
     status: active
     keep: [version_id, prompt_snapshot, display_snapshot, created_at]
     note: 高级卡的不可变内容，与 character_versions 一对一（同 id）；会话仍绑 chat_sessions.character_version_id。prompt_snapshot 每轮读，display_snapshot 进聊天页才读（20261228_advanced_cards.sql）
+  app_core.card_mods:
+    nature: E
+    owner: rpc:app_core.mutate_card_mod（backend/src/features/card-mods）
+    status: active
+    keys:
+      content_detail: [schema_version, info, prompt, display]
+    note: 大世界卡的可选 MOD，一个一行；content_detail = 作者草稿，结构见 shared CardModContentSchema（从卡的内容里取栏目）。published_version_id = 作者自己用的，shared_version_id = 最后一次公开、别人用的，转私有或删除后仍留着给已经在用的人。只软删除（20261231_card_mods.sql）
+  app_core.card_mod_versions:
+    nature: E
+    owner: rpc:app_core.mutate_card_mod（发布时）
+    status: active
+    note: MOD 每次发布的不可变内容，外加列表排序筛选用的字数、条数；后端按 id 缓存（20261231_card_mods.sql）
   app_core.character_cover_assets:
     {
       nature: E,
@@ -553,6 +565,24 @@ tables:
     status: active
     keep: [session_id, entries_detail, updated_at]
     note: 玩家给一段大世界卡对话单独加的世界书，最多一行，没有行 = 没加；和卡里的条目按优先级一起排，相同时排在卡的后面。只整份替换。开分支由触发器 inherit_advanced_chat_settings 复制（20261231_advanced_chat_world_book.sql）
+  experience.advanced_chat_mod_choices:
+    nature: S
+    owner: rpc:experience.save_advanced_chat_mod_choices（backend/src/features/card-mods）
+    status: active
+    keep: [session_id, choices_detail, updated_at]
+    keys:
+      choices_detail: [pick, skip, order]
+    note: 一段大世界卡对话里 MOD 九项内容各用谁的，最多一行，没有行 = 默认规则（shared resolveCardMods）。只整份替换。开分支由触发器 inherit_advanced_chat_settings 复制（20261231_card_mods.sql）
+  experience.card_mod_enables:
+    nature: S
+    owner: rpc:experience.set_card_mod_scope（backend/src/features/card-mods）
+    status: active
+    note: MOD 启用在哪（global / character / session），有行就是启用；同一段对话里一个 MOD 只有一行管到它。mod_id soft ref → app_core.card_mods。session 行开分支时复制（20261231_card_mods.sql）
+  experience.user_card_mods:
+    nature: S
+    owner: rpc:experience.set_card_mod_scope / drop_card_mod（backend/src/features/card-mods）
+    status: active
+    note: 玩家用过的、别人做的 MOD；移出只写 removed_at，「多少人用过」按行数现算。mod_id soft ref → app_core.card_mods（20261231_card_mods.sql）
   experience.chat_branch_turns:
     { nature: S, owner: rpc:experience.fork_chat_session, status: active }
   experience.chat_folders:
