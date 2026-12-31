@@ -2,12 +2,16 @@
  * MOD 发布没有审核，只守一条线：涉及未成年人的色情内容不能公开（私有不拦）。
  * 先按字眼筛，一个都没碰到就直接过，绝大多数 MOD 不多花时间；碰到了再交给模型分辨，
  * 因为「禁止描写未成年人」这种规则不该被拦。
+ * 运营平台能关掉它（换成别的检查时用）；读不到配置或格式不对都当开着。
  */
 import {
   CARD_MOD_BLOCKED,
+  CARD_MOD_CONFIG_KEY,
   CARD_MOD_REVIEW_UNAVAILABLE,
+  CardModConfigSchema,
   type CardModContent,
 } from '@miniapp/shared';
+import { fetchRuntimeConfigEntry } from '../../platform/runtime-config.js';
 import { requestCardModReview } from '../generation/tasks/card-mod-review.js';
 import { cardModFailure } from './repository.js';
 
@@ -44,13 +48,21 @@ export function reviewExcerpts(text: string): string[] {
     .map(([start, end]) => text.slice(start, end));
 }
 
-export type CardModReview = 'skipped' | 'approved';
+/** skipped：没碰到相关字眼；off：运营平台关着 */
+export type CardModReview = 'skipped' | 'approved' | 'off';
+
+async function reviewIsOff(): Promise<boolean> {
+  const entry = await fetchRuntimeConfigEntry(CARD_MOD_CONFIG_KEY);
+  const config = CardModConfigSchema.safeParse(entry?.value);
+  return config.success && !config.data.public_review_enabled;
+}
 
 export async function reviewCardMod(content: CardModContent): Promise<CardModReview> {
   const { title, summary, tags } = content.info;
   const body = textsOf(content).filter(Boolean).join('\n\n');
   const excerpts = reviewExcerpts([title, summary, tags.join(' '), body].join('\n\n'));
   if (!excerpts.length) return 'skipped';
+  if (await reviewIsOff()) return 'off';
   let approved: boolean;
   try {
     approved = await requestCardModReview({

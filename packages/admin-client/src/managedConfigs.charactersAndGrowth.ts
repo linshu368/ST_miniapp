@@ -1,4 +1,7 @@
 import {
+  CARD_MOD_CONFIG_KEY,
+  CardModConfigSchema,
+  DEFAULT_CARD_MOD_CONFIG,
   ANDROID_CLIENT_UPDATE_CONFIG_KEY,
   AndroidClientUpdateConfigSchema,
   BIO_LINK_CONFIG_KEY,
@@ -79,6 +82,16 @@ export const CHARACTERS_MONETIZATION_GROWTH_CONFIGS = [
       '维护公开角色卡的审核标准正文。公开和公开更新使用已发布版本，未发布草稿不影响当前审核。输出结构由系统固定。',
     defaultValue: DEFAULT_CREATOR_REVIEW_PROMPT,
     menu: { group: 'characters', label: '角色卡审核' },
+  }),
+  defineManagedConfig({
+    key: CARD_MOD_CONFIG_KEY,
+    kind: 'json',
+    schema: CardModConfigSchema,
+    label: 'MOD 公开检查',
+    description:
+      '玩家公开大世界卡 MOD 时，拦下涉及未成年人的色情内容；其他内容一律放行，私有的不检查。默认开着，自己的检查上线后再关。',
+    defaultValue: DEFAULT_CARD_MOD_CONFIG,
+    menu: { group: 'characters', label: 'MOD 公开检查' },
   }),
   defineManagedConfig({
     key: CREATOR_ASSISTANT_PROMPT_KEY,
