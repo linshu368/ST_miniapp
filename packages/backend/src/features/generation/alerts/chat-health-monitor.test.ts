@@ -7,10 +7,12 @@ import { isNewer, transitionFor, type IncidentRow } from '../../alerting/semanti
 import type { ListedFreeModel } from '../../free-zone/zone-view.js';
 import { ChatHealthMonitor, loadTurnCounts, type ChatHealthDeps } from './chat-health-monitor.js';
 import {
+  buildCard,
   buildCostTargets,
   evaluateCost,
   evaluateStability,
   type ChatCostRow,
+  type ChatHealthProblem,
   type ChatTurnCount,
 } from './chat-health-rules.js';
 
@@ -23,8 +25,9 @@ const turns = (input: Partial<ChatTurnCount> & { calls: number }): ChatTurnCount
   reason: 'none',
   ...input,
 });
-const summaryOf = (counts: ChatTurnCount[], id: string) =>
-  evaluateStability(counts).find((rule) => rule.id === id)?.summary ?? null;
+const titles = (counts: ChatTurnCount[]) => evaluateStability(counts).map(({ title }) => title);
+const linesOf = (counts: ChatTurnCount[], title: string) =>
+  evaluateStability(counts).find((problem) => problem.title === title)?.lines;
 
 describe('evaluateStability', () => {
   it('leaves minor refusals out of both sides of the primary failure rate', () => {
@@ -34,26 +37,37 @@ describe('evaluateStability', () => {
       turns({ calls: 20, primaryOutcome: 'refused', reason: 'minor' }),
       turns({ calls: 20, primaryOutcome: 'timeout' }),
     ];
-    expect(summaryOf(counts, 'chat_primary_failure:chat')).toBeNull();
+    expect(titles(counts)).toEqual([]);
     // 内容过滤也是拒答，但不剔除：40/100
     const filtered = counts.map((row) =>
       row.reason === 'minor' ? { ...row, reason: 'content_filter' } : row
     );
-    expect(summaryOf(filtered, 'chat_primary_failure:chat')).toContain(
-      'Surplus gemini-3.1-flash-lite：40.0%（100 次）'
-    );
+    expect(linesOf(filtered, '付费模型失败率异常')).toEqual([
+      'Surplus gemini-3.1-flash-lite：40.0%（100 次）',
+    ]);
   });
 
-  it('judges each lane and each metric on its own', () => {
+  it('judges user success on the whole lane, not per model', () => {
+    // 一个模型成功率只有 80%，但付费大盘 960/1000 = 96%，不算退化
+    const counts = [
+      turns({ model: 'deepseek/deepseek-v4-flash', platform: 'openrouter', calls: 800 }),
+      turns({ calls: 160 }),
+      turns({ calls: 40, outcome: 'timeout', primaryOutcome: 'timeout' }),
+    ];
+    expect(titles(counts)).toEqual([]);
+    expect(
+      linesOf([...counts, turns({ calls: 20, outcome: 'error' })], '付费用户成功率退化')
+    ).toEqual(['94.1%（1020 次）']);
+  });
+
+  it('judges the two lanes separately', () => {
     const counts = [
       turns({ calls: 90 }),
       turns({ calls: 10, outcome: 'timeout', primaryOutcome: 'timeout' }),
       turns({ lane: 'free_zone', calls: 60 }),
       turns({ lane: 'free_zone', calls: 40, primaryOutcome: 'timeout' }),
     ];
-    const fired = evaluateStability(counts).filter((rule) => rule.summary);
-    expect(fired.map((rule) => rule.title)).toEqual(['付费用户成功率退化', '畅聊模型失败率异常']);
-    expect(fired[0]!.summary).toContain('90.0%');
+    expect(titles(counts)).toEqual(['付费用户成功率退化', '畅聊模型失败率异常']);
   });
 
   it('does not fire on the threshold itself or on fewer than 30 calls', () => {
@@ -62,33 +76,81 @@ describe('evaluateStability', () => {
       turns({ calls: 25, primaryOutcome: 'error' }),
       turns({ calls: 5, primaryOutcome: 'error', outcome: 'error' }),
     ];
-    expect(evaluateStability(atThreshold).every((rule) => rule.summary === null)).toBe(true);
-    const tooFew = [turns({ calls: 29, outcome: 'error', primaryOutcome: 'error' })];
-    expect(evaluateStability(tooFew).every((rule) => rule.summary === null)).toBe(true);
+    expect(titles(atThreshold)).toEqual([]);
+    expect(titles([turns({ calls: 29, outcome: 'error', primaryOutcome: 'error' })])).toEqual([]);
   });
 
-  it('skips the excluded models only in the lane they were excluded from', () => {
-    const broken = (lane: 'chat' | 'free_zone', platform: string, model: string) =>
-      turns({ lane, platform, model, calls: 50, outcome: 'error', primaryOutcome: 'error' });
-    const excluded = [
-      broken('free_zone', 'surplus', 'gemini-3-flash-preview'),
-      broken('chat', 'surplus', 'gemini-helium'),
-      broken('chat', 'surplus', 'glm-5.3'),
-      broken('chat', 'openrouter', 'deepseek/deepseek-v4-pro-0813'),
+  it('skips free-zone preview only for primary failures and keeps the cost-only exclusions', () => {
+    const preview = [
+      turns({
+        lane: 'free_zone',
+        model: 'gemini-3-flash-preview',
+        calls: 50,
+        outcome: 'error',
+        primaryOutcome: 'error',
+      }),
     ];
-    expect(evaluateStability(excluded).every((rule) => rule.summary === null)).toBe(true);
-    expect(
-      summaryOf([broken('chat', 'surplus', 'gemini-3-flash-preview')], 'chat_primary_failure:chat')
-    ).toContain('Surplus gemini-3-flash-preview：100.0%');
+    // 大盘照旧含它，才和看板一致
+    expect(titles(preview)).toEqual(['畅聊用户成功率退化']);
+    const costOnly = [
+      turns({ model: 'gemini-helium', calls: 50, primaryOutcome: 'error' }),
+      turns({ model: 'glm-5.3', calls: 50, primaryOutcome: 'error' }),
+      turns({
+        platform: 'openrouter',
+        model: 'deepseek/deepseek-v4-pro-0813',
+        calls: 50,
+        primaryOutcome: 'error',
+      }),
+      turns({ model: 'gemini-3-flash-preview', calls: 50, primaryOutcome: 'error' }),
+    ];
+    expect(linesOf(costOnly, '付费模型失败率异常')).toHaveLength(4);
+  });
+});
+
+describe('buildCard', () => {
+  const failure: ChatHealthProblem = {
+    title: '付费模型失败率异常',
+    intro: '首发失败率（剔除未成年）超过 30%',
+    lines: ['模型甲：53.0%（132 次）'],
+  };
+  const cost: ChatHealthProblem = {
+    title: '模型成本异常升高',
+    intro: '每千次调用成本超过警戒线',
+    lines: ['付费 模型乙：$15.75（警戒线 $15，46 次）'],
+  };
+
+  it('writes one card for one or several problems and nothing when all is well', () => {
+    expect(buildCard([])).toBeNull();
+    expect(buildCard([], ['成本'])).toBeNull();
+    expect(buildCard([failure])).toEqual({
+      title: '付费模型失败率异常',
+      summary: '近 24 小时首发失败率（剔除未成年）超过 30%：\n模型甲：53.0%（132 次）',
+    });
+    expect(buildCard([failure, cost], ['成本'])).toEqual({
+      title: '付费模型失败率异常、模型成本异常升高',
+      summary: [
+        '近 24 小时有 2 项异常：',
+        '【付费模型失败率异常】首发失败率（剔除未成年）超过 30%\n模型甲：53.0%（132 次）',
+        '【模型成本异常升高】每千次调用成本超过警戒线\n付费 模型乙：$15.75（警戒线 $15，46 次）',
+        '本次未查到数据：成本',
+      ].join('\n\n'),
+    });
   });
 
-  it('keeps the summary inside the shared 500-character limit', () => {
-    const many = Array.from({ length: 30 }, (_, index) =>
-      turns({ model: `vendor/some-long-model-name-${index}`, calls: 50, primaryOutcome: 'error' })
-    );
-    const summary = summaryOf(many, 'chat_primary_failure:chat')!;
+  it('fits every problem into the 500-character limit, keeping the worst model of each', () => {
+    const long = (problem: ChatHealthProblem) => ({
+      ...problem,
+      lines: Array.from(
+        { length: 10 },
+        (_, i) => `OpenRouter vendor/a-long-model-name-${i}：90.0%`
+      ),
+    });
+    const problems = [failure, { ...failure, title: '畅聊模型失败率异常' }, cost].map(long);
+    const { summary } = buildCard(problems)!;
     expect(summary.length).toBeLessThanOrEqual(500);
-    expect(summary).toMatch(/另有 \d+ 个模型未列出$/);
+    expect(summary.match(/【/g)).toHaveLength(3);
+    expect(summary.match(/model-name-0：/g)).toHaveLength(3);
+    expect(summary).toMatch(/另有 \d+ 个模型/);
   });
 });
 
@@ -126,8 +188,7 @@ describe('evaluateCost', () => {
     costPerThousandUsd: number,
     calls = 100
   ): ChatCostRow => ({ lane, platform, modelId, costPerThousandUsd, calls });
-  const evaluate = (rows: ChatCostRow[]) =>
-    evaluateCost(rows, buildCostTargets(catalog, free)).summary;
+  const evaluate = (rows: ChatCostRow[]) => evaluateCost(rows, buildCostTargets(catalog, free));
 
   it('applies the tier limit, the flash-preview override and the free-zone limit', () => {
     expect(
@@ -138,16 +199,16 @@ describe('evaluateCost', () => {
         row('chat', 'openrouter', 'google/gemini-4-hydrogen', 27),
         row('free_zone', 'surplus', 'free-gemini-3-1-flash-lite', 0.7),
       ])
-    ).toBeNull();
-    const summary = evaluate([
+    ).toEqual([]);
+    const [problem] = evaluate([
       row('chat', 'surplus', 'gemini-3-flash-preview', 4.2),
       row('chat', 'surplus', 'gemini-3.1-flash-lite', 5.5),
       row('chat', 'openrouter', 'google/gemini-3-flash-preview', 15.75),
       row('chat', 'openrouter', 'google/gemini-4-hydrogen', 27.5),
       row('free_zone', 'surplus', 'free-gemini-3-1-flash-lite', 0.9),
-    ])!;
+    ]);
     // 按超出倍数排，畅聊候选 id 换成上游模型 id
-    expect(summary.split('\n').slice(1)).toEqual([
+    expect(problem?.lines).toEqual([
       '畅聊 Surplus gemini-3.1-flash-lite：$0.90（警戒线 $0.7，100 次）',
       '付费 Surplus gemini-3.1-flash-lite：$5.50（警戒线 $5，100 次）',
       '付费 Surplus gemini-3-flash-preview：$4.20（警戒线 $4，100 次）',
@@ -165,7 +226,7 @@ describe('evaluateCost', () => {
         row('free_zone', 'openrouter', 'exp-premium-first20', 9.5),
         row('chat', 'openrouter', 'google/gemini-4-hydrogen', 70, 29),
       ])
-    ).toBeNull();
+    ).toEqual([]);
   });
 });
 
@@ -202,14 +263,15 @@ describe('ChatHealthMonitor', () => {
     biz: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     sys: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   } as never;
-  const costOk = { id: 'chat_model_cost', title: '模型成本异常升高', summary: null };
-  const costBad = { ...costOk, summary: '近 24 小时每千次调用成本超过警戒线：\n某模型：$9.00' };
+  const costBad: ChatHealthProblem[] = [
+    { title: '模型成本异常升高', intro: '每千次调用成本超过警戒线', lines: ['某模型：$9.00'] },
+  ];
   const failing = [turns({ calls: 50 }), turns({ calls: 50, primaryOutcome: 'timeout' })];
   const setup = (overrides: Partial<ChatHealthDeps> = {}) => {
     const { persistence, sent } = memoryPersistence();
     const deps = {
       loadTurnCounts: vi.fn(async () => ({ kind: 'ok' as const, data: failing })),
-      loadCostRule: vi.fn(async () => costOk),
+      loadCostProblems: vi.fn(async () => [] as ChatHealthProblem[]),
       ...overrides,
     };
     const create = (enabled = true) =>
@@ -233,11 +295,17 @@ describe('ChatHealthMonitor', () => {
     expect(sent.map((card) => card.transition)).toEqual(['firing', 'firing']);
   });
 
+  it('merges every problem of one check into a single card', async () => {
+    const { sent, create } = setup({ loadCostProblems: async () => costBad });
+    await create().runOnce(at('04:05'));
+    expect(sent.map((card) => card.title)).toEqual(['P1 付费模型失败率异常、模型成本异常升高']);
+  });
+
   it('stays silent when nothing is wrong, including right after an anomaly', async () => {
-    const loadCostRule = vi.fn().mockResolvedValueOnce(costBad).mockResolvedValue(costOk);
+    const loadCostProblems = vi.fn().mockResolvedValueOnce(costBad).mockResolvedValue([]);
     const { sent, create } = setup({
       loadTurnCounts: async () => ({ kind: 'ok', data: [turns({ calls: 100 })] }),
-      loadCostRule,
+      loadCostProblems,
     });
     const monitor = create();
     await monitor.runOnce(at('04:05'));
@@ -252,24 +320,39 @@ describe('ChatHealthMonitor', () => {
     expect(sent).toHaveLength(1);
   });
 
-  it('retries a failed query without treating it as healthy or repeating the other check', async () => {
+  it('waits for a failed query so the retry still produces one merged card', async () => {
     const loadTurnCounts = vi
       .fn()
       .mockRejectedValueOnce(new Error('timeout'))
       .mockResolvedValue({ kind: 'ok', data: failing });
-    const { sent, deps, create } = setup({ loadTurnCounts });
+    const loadCostProblems = vi.fn(async () => costBad);
+    const { sent, create } = setup({ loadTurnCounts, loadCostProblems });
     const monitor = create();
     await expect(monitor.runOnce(at('04:05'))).resolves.toBe('partial');
     expect(sent).toHaveLength(0);
     await expect(monitor.runOnce(at('04:06'))).resolves.toBe('success');
-    expect(sent).toHaveLength(1);
-    expect(deps.loadCostRule).toHaveBeenCalledTimes(1);
+    expect(sent.map((card) => card.title)).toEqual(['P1 付费模型失败率异常、模型成本异常升高']);
+    expect(loadCostProblems).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps cost alerts working without Grafana credentials', async () => {
+  it('sends what it has after 30 minutes and says which data is missing', async () => {
+    const loadTurnCounts = vi.fn().mockRejectedValue(new Error('timeout'));
+    const { sent, create } = setup({ loadTurnCounts, loadCostProblems: async () => costBad });
+    const monitor = create();
+    await monitor.runOnce(at('04:05'));
+    await monitor.runOnce(at('04:34'));
+    expect(sent).toHaveLength(0);
+    await expect(monitor.runOnce(at('04:35'))).resolves.toBe('partial');
+    await monitor.runOnce(at('04:36'));
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.summary).toContain('本次未查到数据：用户成功率、首发失败率');
+    expect(loadTurnCounts).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps cost alerts working at once without Grafana credentials', async () => {
     const { sent, create } = setup({
       loadTurnCounts: async () => ({ kind: 'skipped', reason: 'missing_grafana_credentials' }),
-      loadCostRule: async () => costBad,
+      loadCostProblems: async () => costBad,
     });
     await expect(create().runOnce(at('04:05'))).resolves.toBe('success');
     expect(sent.map((card) => card.title)).toEqual(['P1 模型成本异常升高']);

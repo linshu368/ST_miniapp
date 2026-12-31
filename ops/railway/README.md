@@ -148,7 +148,7 @@ Surplus Intelligence 使用 `SURPLUS_API_BASE_URL` 下的 `GET /payments/balance
 任一余额探针失败（超时/网络/5xx/401 或响应不合法）只把本轮标为 partial，不关闭既有余额事故，也不阻断
 支付监控、另一个供应商探针与 outbox。
 同一服务还每 4 小时（北京 0/4/8/12/16/20 点）巡检文本对话模型过去 24 小时的首发失败率、用户成功率和每千次成本，
-有异常就发卡，持续异常每次都发，不发恢复卡；口径与排除名单见 `packages/backend/src/features/generation/alerts/chat-health-rules.ts`。
+有异常就发卡，同一次检查的多个问题合成一张，持续异常每次都发，不发恢复卡；口径与排除名单见 `packages/backend/src/features/generation/alerts/chat-health-rules.ts`。
 稳定性两项查 Grafana，需在本服务单独配置 `GRAFANA_METRICS_QUERY_URL` 与只读的 `GRAFANA_METRICS_QUERY_TOKEN`，缺失时只跳过这两项。
 Start Command 为
 `./node_modules/.bin/tsx src/scripts/payment-alert-monitor.ts`，Restart Policy 为 `Always`，
