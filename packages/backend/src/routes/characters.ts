@@ -372,8 +372,11 @@ function registerCharacterDetail(app: FastifyInstance): void {
     },
     async (request, reply) => {
       const { id } = request.params as { id: string };
-      const viewerId = request.user ? (await getOrCreateDbUser(request.user)).id : null;
       reply.header('Cache-Control', 'private, no-store');
+      // 格式不对的编号拿去查库会直接报错
+      if (!CreatorCharacterIdSchema.safeParse(id).success)
+        return reply.status(404).send(fail('NOT_FOUND', 'Character not found'));
+      const viewerId = request.user ? (await getOrCreateDbUser(request.user)).id : null;
       // 续章没有上架行，走自己的详情；和权限判断并行，普通卡只多一次按主键查不到的读取、不加等待。
       const [usable, continuation] = await Promise.all([
         canUseCharacter(viewerId, id),

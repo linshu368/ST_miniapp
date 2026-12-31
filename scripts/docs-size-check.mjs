@@ -18,6 +18,8 @@ const repoRoot = join(fileURLToPath(import.meta.url), '..', '..');
 export const LIMITS = [
   { path: 'AGENTS.md', kb: 10 },
   { path: 'docs/ARCHITECTURE.md', kb: 15 },
+  // 聊天和大世界卡、MOD 都写在这一份里（用户 2026-12-31 同意放宽）
+  { path: 'docs/architecture/conversation.md', kb: 12 },
   { path: 'docs/architecture', kb: 8 },
   { path: '.trellis/spec', kb: 5 },
 ];

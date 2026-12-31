@@ -112,6 +112,7 @@ import productAuthRoutes from './routes/product-auth.js';
 import clientPolicyRoutes from './routes/client-policy.js';
 import clientUpdateRoutes from './routes/client-update.js';
 import { startProductAuthCleanup } from './features/product-auth/cleanup.js';
+import { registerErrorFallback } from './lib/error-fallback.js';
 
 export async function buildApp() {
   const stopLogAlerts = startLogAlerts();
@@ -142,6 +143,7 @@ export async function buildApp() {
       (config.database.target === 'test' && config.devAuthBypass),
   });
 
+  registerErrorFallback(app);
   await registerApplicationRoutes(app);
 
   app.addContentTypeParser(
