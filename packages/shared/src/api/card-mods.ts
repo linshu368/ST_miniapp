@@ -340,7 +340,6 @@ export interface AssistCardModData extends CardModPrompts {
   title: string;
 }
 
-export const CARD_MOD_ASSIST_REFUSED = 'CARD_MOD_ASSIST_REFUSED';
 export const CARD_MOD_TOO_LONG = 'CARD_MOD_TOO_LONG';
 export const CARD_MOD_BLOCKED = 'CARD_MOD_BLOCKED';
 export const CARD_MOD_REVIEW_UNAVAILABLE = 'CARD_MOD_REVIEW_UNAVAILABLE';

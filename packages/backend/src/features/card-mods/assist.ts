@@ -1,6 +1,5 @@
 /** 玩家说一句想要的效果，帮他写成三种提示词。写法和写卡辅助一样：空的从头写，有内容就只改要改的地方。 */
 import {
-  CARD_MOD_ASSIST_REFUSED,
   CARD_MOD_LIMITS,
   type AssistCardModData,
   type AssistCardModRequest,
@@ -8,7 +7,6 @@ import {
 } from '@miniapp/shared';
 import { callAssist, type AssistReport } from '../advanced-card/assist/calls.js';
 import { applyEdits, AssistOutputError, EDIT_FORMAT } from '../advanced-card/assist/edits.js';
-import { cardModFailure } from './repository.js';
 
 const PARTS = [
   ['system_prompt', '系统提示词'],
@@ -17,8 +15,6 @@ const PARTS = [
 ] as const;
 const TITLE = '名称';
 const TITLE_CHARS = 20;
-/** 不用中文记号：写成「写不了」时，模型会拿它去填用不到的位置，正常要求也被当成拒绝 */
-const REFUSED = 'REFUSE_MINOR';
 
 const WRITE = `你帮玩家写 MOD：一小份附加要求，叠在角色扮演故事上，写故事的模型每一轮都会读到。玩家只说得出大概想要的效果，你把它写成模型照着就能做到的要求。
 
@@ -80,8 +76,6 @@ export function readModAssist(
   current: CardModPrompts,
   output: string
 ): AssistCardModData & { edits: number } {
-  // 改已有内容时，模型会把记号写进修改块里，所以不要求整份只有它
-  if (output.includes(REFUSED)) throw cardModFailure(CARD_MOD_ASSIST_REFUSED);
   const { content, edits } = isBlank(current)
     ? { content: output.replace(/\r\n?/g, '\n'), edits: 0 }
     : applyEdits(sheetOf(current), output);
