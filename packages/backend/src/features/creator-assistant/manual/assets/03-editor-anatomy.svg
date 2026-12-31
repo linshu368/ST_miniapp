@@ -18,7 +18,7 @@
 
   <rect width="600" height="940" rx="22" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="2"/>
   <text x="28" y="48" class="h1">角色卡编辑页 · 结构与必填分布图</text>
-  <text x="28" y="76" class="sub">从上到下照着填：标红 * 为发布必填 7 项，紫色为免费 AI 工具</text>
+  <text x="28" y="76" class="sub">从上到下照着填：标红 * 为发布必填 6 项，紫色为免费 AI 工具</text>
 
   <!-- Phone Frame -->
   <g filter="url(#sh)">
@@ -29,7 +29,7 @@
   <rect x="44" y="114" width="512" height="46" rx="14" fill="#F1F5F9"/>
   <rect x="50" y="120" width="248" height="34" rx="10" fill="#FFFFFF"/>
   <text x="174" y="143" text-anchor="middle" font-size="16.5" font-weight="700" fill="#4F46E5">编辑（当前页）</text>
-  <text x="426" y="143" text-anchor="middle" font-size="16.5" font-weight="600" fill="#64748B">试聊（保存后可用）</text>
+  <text x="426" y="143" text-anchor="middle" font-size="16.5" font-weight="600" fill="#64748B">试聊（填好即可测）</text>
 
   <!-- Cover -->
   <rect x="44" y="174" width="112" height="134" rx="14" fill="#EEF2FF" stroke="#818CF8" stroke-width="1.8" stroke-dasharray="5,4"/>
@@ -73,8 +73,8 @@
 
   <!-- Preset -->
   <rect x="44" y="564" width="512" height="52" rx="12" fill="#FDF2F8" stroke="#F472B6" stroke-width="1.6"/>
-  <text x="60" y="596" class="sec" fill="#9D174D">预设（破甲）🔥</text>
-  <text x="200" y="596" class="opt">选填 · 4套官方模板 + 自写/导入</text>
+  <text x="60" y="596" class="sec" fill="#9D174D">预设 / 回复要求 🔥</text>
+  <text x="226" y="596" class="opt">选填 · 官方模板/自写 + 每轮偏好</text>
 
   <!-- Status Bar + Tags -->
   <rect x="44" y="626" width="250" height="48" rx="12" fill="#F8FAFC" stroke="#CBD5E1"/>

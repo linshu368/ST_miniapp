@@ -56,7 +56,7 @@
   <text x="82" y="447" text-anchor="middle" class="badge" fill="#047857">状态 3</text>
   <text x="134" y="449" class="st">已公开（大厅上架）</text>
   <text x="44" y="480" class="body">• 全站大厅可搜索展示 + 展示在个人作者主页</text>
-  <text x="44" y="506" class="body">• <tspan font-weight="700" fill="#059669">作者自用全模型 6 折 ＋ 他人付费赚 40% 奖励</tspan></text>
+  <text x="44" y="506" class="body">• <tspan font-weight="700" fill="#059669">作者自用 6 折（不含旗舰）＋ 他人付费赚 40%</tspan></text>
   <text x="44" y="530" font-size="14.5" fill="#475569">• 再次编辑或更新待审时，大厅继续挂旧版，6 折与收益不断档</text>
 
   <line x1="300" y1="546" x2="300" y2="578" stroke="#E11D48" stroke-width="2.5" marker-end="url(#arrRed)"/>
