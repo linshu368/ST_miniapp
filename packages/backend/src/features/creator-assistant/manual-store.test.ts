@@ -18,14 +18,18 @@ describe('creator-assistant manual-store & pageContext', () => {
     setCreatorManualManagedConfigFetcherForTests(async () => null);
   });
 
-  it('loads all 10 modules and excludes rag_include=false docs from RAG knowledge base', async () => {
+  it('loads all 11 modules and excludes rag_include=false docs from RAG knowledge base', async () => {
     const manual = await getCreatorManual();
     expect(manual.sourceKind).toBe('builtin');
     expect(manual.tree.assistant_name).toBe('写卡助手');
-    expect(manual.tree.modules).toHaveLength(12);
+    expect(manual.tree.modules).toHaveLength(11);
     expect(manual.docTitles.size).toBe(33);
     expect(manual.assetPaths.size).toBe(9);
     expect(manual.ragKnowledgeBase).toContain('40%');
+    expect(manual.ragKnowledgeBase).toContain('回复要求与偏好');
+    expect(manual.ragKnowledgeBase).toContain('不含旗舰模型');
+    expect(manual.ragKnowledgeBase).toContain('大世界卡创作、导入与 MOD');
+    expect(manual.ragKnowledgeBase).toContain('完全隔离');
     expect(manual.ragKnowledgeBase).toContain('角色卡生态构建与定期质量评估');
     expect(manual.ragKnowledgeBase).not.toContain('=== 文档：4 套官方内置预设模板原文');
     expect(manual.ragKnowledgeBase).not.toContain(
