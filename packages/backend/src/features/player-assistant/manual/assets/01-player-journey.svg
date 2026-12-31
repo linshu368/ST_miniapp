@@ -80,7 +80,7 @@
   <text x="84" y="565" text-anchor="middle" class="step">STEP 4</text>
   <text x="136" y="567" class="ct">用「自定义」&amp;「工具箱」调成你的菜</text>
   <text x="46" y="598" class="body">自定义：调剧情模式、人称、字数、风格与高优先级手写要求</text>
-  <text x="46" y="622" class="body">工具箱：配我的人设、补充设定、AI 定制状态栏与语音背景</text>
+  <text x="46" y="622" class="body">工具箱：配我的人设、补充设定、AI 定制状态栏与聊天背景</text>
 
   <line x1="300" y1="652" x2="300" y2="676" stroke="#6366F1" stroke-width="2.5" marker-end="url(#arr1)"/>
 

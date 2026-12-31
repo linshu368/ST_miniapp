@@ -2,7 +2,7 @@
   "schema_version": 1,
   "doc_id": "player-manual",
   "title": "秘境玩家游玩手册",
-  "updated_at": "2026-12-29",
+  "updated_at": "2026-12-31",
   "source_ref": "origin/dev",
   "assistant_policy": {
     "name": "AI玩法助手",
@@ -72,6 +72,16 @@
       "id": "08-site-ecosystem-map",
       "title": "秘境全站五大底栏与日常玩法全景地图",
       "path": "assets/08-site-ecosystem-map.svg"
+    },
+    {
+      "id": "09-world-card-vs-character-card",
+      "title": "纯文本角色卡 vs 大世界卡 · 完全隔离对照图",
+      "path": "assets/09-world-card-vs-character-card.svg"
+    },
+    {
+      "id": "10-prompt-injection-comparison",
+      "title": "两大引擎 · 提示词注入链路对照图",
+      "path": "assets/10-prompt-injection-comparison.svg"
     }
   ],
   "modules": [
@@ -124,7 +134,7 @@
         },
         {
           "id": "chat-voice-image-look",
-          "title": "【工具箱】语音设置、界面设置、听 TA 说、画这一幕与纯净模式",
+          "title": "【工具箱】界面设置、画这一幕、纯净模式与旧语音说明",
           "path": "02-chat-experience/voice-image-and-appearance.md"
         },
         {
@@ -198,6 +208,28 @@
       "title": "05 · 高频问题、端差异与人工支持分流",
       "path": "05-faq-and-support/index.md",
       "children": []
+    },
+    {
+      "id": "06-world-card",
+      "title": "06 · 大世界卡完全指南（与纯文本角色卡完全隔离）",
+      "path": "06-world-card/index.md",
+      "children": [
+        {
+          "id": "world-card-chat-prompt",
+          "title": "大世界卡对话界面与完整提示词注入链路",
+          "path": "06-world-card/world-card-chat-and-prompt.md"
+        },
+        {
+          "id": "world-card-mods",
+          "title": "大世界卡 MOD 完全指南：市场、叠放规则与自建",
+          "path": "06-world-card/world-card-mods.md"
+        },
+        {
+          "id": "world-card-creation-isolation",
+          "title": "大厅大世界分区、创作与导入（隔离说明）",
+          "path": "06-world-card/world-card-creation-and-isolation.md"
+        }
+      ]
     }
   ]
 }

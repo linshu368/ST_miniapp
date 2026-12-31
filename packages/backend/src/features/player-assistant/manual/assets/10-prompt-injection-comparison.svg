@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900" viewBox="0 0 600 900" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif">
+  <defs>
+    <linearGradient id="bg10" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="100%" stop-color="#F1F5F9"/>
+    </linearGradient>
+    <filter id="sh10" x="-6%" y="-6%" width="112%" height="112%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <style>
+      .h1 { font-size: 23px; font-weight: 800; fill: #0F172A; }
+      .sub { font-size: 14px; fill: #475569; }
+      .secT { font-size: 16.5px; font-weight: 800; }
+      .step { font-size: 13px; fill: #1E293B; }
+      .num { font-size: 11.5px; font-weight: 800; fill: #FFFFFF; }
+      .note { font-size: 12px; fill: #64748B; }
+    </style>
+  </defs>
+
+  <rect width="600" height="900" rx="22" fill="url(#bg10)" stroke="#CBD5E1" stroke-width="2"/>
+  <text x="28" y="46" class="h1">两大引擎 · 提示词注入链路对照图</text>
+  <text x="28" y="72" class="sub">完全隔离的两条组装流水线 · 一眼看清每一段话放哪儿</text>
+
+  <!-- Panel 1: Simple Card -->
+  <rect x="24" y="92" width="552" height="270" rx="18" fill="#FFFFFF" stroke="#818CF8" stroke-width="2" filter="url(#sh10)"/>
+  <rect x="24" y="92" width="552" height="44" rx="18" fill="#EEF2FF"/>
+  <rect x="24" y="120" width="552" height="16" fill="#EEF2FF"/>
+  <text x="44" y="120" class="secT" fill="#3730A3">① 纯文本角色卡 · 注入顺序与优先级</text>
+
+  <rect x="44" y="148" width="512" height="34" rx="8" fill="#F8FAFC" stroke="#C7D2FE"/>
+  <text x="58" y="170" class="step" font-weight="700" fill="#4338CA">1. 角色卡背景 + 预设 + 我的人设 / 补充设定（冲突时以玩家为准）</text>
+
+  <rect x="44" y="190" width="512" height="34" rx="8" fill="#F0FDF4" stroke="#BBF7D0"/>
+  <text x="58" y="212" class="step" font-weight="700" fill="#166534">2. 独立「长期记忆」摘要（定期自动压缩，先压缩后截断）</text>
+
+  <rect x="44" y="232" width="512" height="34" rx="8" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="58" y="254" class="step">3. 近期对话历史（开场白仅在历史出现一次）+ 本轮输入（{{user}}=故事名）</text>
+
+  <rect x="44" y="274" width="512" height="40" rx="8" fill="#FEF3C7" stroke="#FCD34D"/>
+  <text x="58" y="294" class="step" font-weight="700" fill="#92400E">4. 压轴规则：沉浸保护 &gt; 选项规则 &gt; 玩家手写要求 &gt; 底线/人称 &gt; 剧情模式</text>
+  <text x="58" y="309" class="note">　 &gt; 本卡回复要求(只读可关) &gt; 官方勾选风格 &gt; 感官特写 &gt; 默认规范</text>
+
+  <text x="44" y="344" class="note">注：自建风格仅注入具体要求（标签名不发给模型）；拒答/过滤自动擦除重写一次。</text>
+
+  <!-- Panel 2: Advanced World Card -->
+  <rect x="24" y="382" width="552" height="492" rx="18" fill="#FFFFFF" stroke="#D97706" stroke-width="2" filter="url(#sh10)"/>
+  <rect x="24" y="382" width="552" height="44" rx="18" fill="#FFFBEB"/>
+  <rect x="24" y="410" width="552" height="16" fill="#FFFBEB"/>
+  <text x="44" y="410" class="secT" fill="#92400E">② 大世界卡 · 纯净还原注入链路（无平台规则/人设/状态栏）</text>
+
+  <!-- System Block -->
+  <rect x="44" y="440" width="512" height="158" rx="12" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="58" y="464" font-size="13.5" font-weight="800" fill="#334155">System 消息区（按顺序 1 → 7）</text>
+  <circle cx="66" cy="485" r="9" fill="#475569"/><text x="66" y="489" text-anchor="middle" class="num">1</text>
+  <text x="82" y="489" class="step">破甲词（开启时）　② 人设与规则　③ 输出格式</text>
+  <circle cx="66" cy="511" r="9" fill="#D97706"/><text x="66" y="515" text-anchor="middle" class="num">4</text>
+  <text x="82" y="515" class="step">已启用 MOD 系统提示词（默认 本对话 → 本作品 → 全局）</text>
+  <circle cx="66" cy="537" r="9" fill="#0284C7"/><text x="66" y="541" text-anchor="middle" class="num">5</text>
+  <text x="82" y="541" class="step">玩家「本对话的设定 → 系统提示词」（≤20,000 字）</text>
+  <circle cx="66" cy="563" r="9" fill="#059669"/><text x="66" y="567" text-anchor="middle" class="num">6</text>
+  <text x="82" y="567" class="step">更早剧情长期记忆摘要　⑦ 命中的系统位世界书（本对话同权排最后）</text>
+
+  <!-- History Block -->
+  <rect x="44" y="610" width="512" height="44" rx="10" fill="#EEF2FF" stroke="#C7D2FE"/>
+  <text x="58" y="637" class="step" font-weight="700" fill="#3730A3">对话历史区（History）：近期原话 · HTML 原样保留（不带当时前后置词）</text>
+
+  <!-- User Block -->
+  <rect x="44" y="666" width="512" height="132" rx="12" fill="#FFF7ED" stroke="#FDBA74" stroke-width="1.5"/>
+  <text x="58" y="690" font-size="13.5" font-weight="800" fill="#9A3412">当前 User 消息区（合成一条 · 1 → 9）</text>
+  <text x="58" y="714" class="step">1. 卡前置词 → 2. MOD 前置词 → 3. 玩家本对话前置词 → 4. 前置世界书</text>
+  <rect x="58" y="726" width="484" height="28" rx="7" fill="#EA580C"/>
+  <text x="300" y="745" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">5. 你本轮输入（空着点发送 =「继续剧情」）</text>
+  <text x="58" y="778" class="step">6. 卡后置词 → 7. MOD 后置词 → 8. 玩家本对话后置词 → 9. 后置世界书</text>
+
+  <!-- Bottom Notes -->
+  <rect x="44" y="810" width="512" height="48" rx="10" fill="#F1F5F9"/>
+  <text x="58" y="831" class="note" font-weight="700" fill="#334155">世界书触发源：仅扫卡自身提示词 + 历史(≤100轮) + 本轮输入（本对话提示词不作触发源）</text>
+  <text x="58" y="848" class="note">续写模式：末尾接已写回复与续写要求（不带前后置词，也不扫正在续写的这条回复）。</text>
+</svg>
