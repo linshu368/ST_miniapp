@@ -304,7 +304,10 @@ test('@advanced @creator @layout 编辑页：默认只给自己用，存了就�
   preview,
 }) => {
   await page.goto('/creation');
-  await button(page, '新建 MOD').click();
+  await page.getByRole('button', { name: /^MOD/ }).click();
+  // 创作页的大世界卡上也有「新建」，进了市场页再点
+  await expect(page).toHaveURL(/\/creation\/mods/);
+  await button(page, '新建').click();
   await expect(tab(page, '提示词')).toHaveAttribute('aria-selected', 'true');
   await button(page, '完成').click();
   await expect(page.getByText('至少写一项内容')).toBeVisible();
@@ -319,7 +322,9 @@ test('@advanced @creator @layout 编辑页：默认只给自己用，存了就�
   await expect(settings.getByRole('radio', { name: '私有' })).toBeChecked();
   await preview.screenshot('MOD-发布设置', { fullPage: false });
   await button(settings, '保存').click();
-  await expect(page).toHaveURL(/made=mods$/);
+  await expect(page).toHaveURL(/\/creation\/mods\?tab=mine$/); // 从市场页新建的，写完回市场页
+  await expect(mod(page, '慢慢来')).toBeVisible();
+  await page.goto('/creation?tab=created&made=mods');
   await button(mod(page, '慢慢来'), '编辑').click();
   await field(page, '系统提示词').fill('再慢一点。');
   await expect(page.getByText('改动已经生效')).toBeVisible();
@@ -344,7 +349,10 @@ test('@advanced @creator @layout 超过 3 万字能存草稿不能发布；复�
   preview,
 }) => {
   await page.goto('/creation');
-  await button(page, '新建 MOD').click();
+  await page.getByRole('button', { name: /^MOD/ }).click();
+  // 创作页的大世界卡上也有「新建」，进了市场页再点
+  await expect(page).toHaveURL(/\/creation\/mods/);
+  await button(page, '新建').click();
   await tab(page, '基本信息').click();
   await field(page, '名称').fill('很长的设定');
   await tab(page, '提示词').click();
@@ -362,7 +370,8 @@ test('@advanced @creator @layout 超过 3 万字能存草稿不能发布；复�
   await tab(page, '基本信息').click();
   await expect(field(page, '名称')).toHaveValue('很长的设定 副本');
   await button(page, '返回').click();
-  await expect(page).toHaveURL(/\/creation\?tab=created&made=mods$/);
+  await expect(page).toHaveURL(/\/creation\/mods\?tab=mine$/);
+  await page.goto('/creation?tab=created&made=mods');
   await expect(mod(page, '很长的设定')).toContainText('草稿');
   await mod(page, '很长的设定 副本')
     .getByRole('button', { name: /很长的设定 副本/ })
@@ -381,7 +390,7 @@ test('@advanced @creator @layout 市场页：搜索、排序、按内容挑，�
   preview,
 }) => {
   await page.goto('/creation');
-  await button(page, 'MOD 市场').click();
+  await page.getByRole('button', { name: /^MOD/ }).click();
   await expect(page).toHaveURL(/\/creation\/mods$/);
   await expect(page.getByRole('article')).toHaveCount(4);
   await expectMobileLayout(page);
@@ -412,7 +421,10 @@ test('@advanced @creator @desktop 电脑上写 MOD：左边写、右边一直看
   preview,
 }) => {
   await page.goto('/creation');
-  await button(page, '新建 MOD').click();
+  await page.getByRole('button', { name: /^MOD/ }).click();
+  // 创作页的大世界卡上也有「新建」，进了市场页再点
+  await expect(page).toHaveURL(/\/creation\/mods/);
+  await button(page, '新建').click();
   await tab(page, '基本信息').click();
   await field(page, '名称').fill('夜读');
   await preview.screenshot('电脑-MOD-基本信息', { fullPage: false });

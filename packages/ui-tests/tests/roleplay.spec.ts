@@ -417,7 +417,7 @@ test('@navigation @phone @layout 五入口跨模块保持统一，末项与操�
   await nav.getByRole('link', { name: '创作', exact: true }).click();
   await expect(page).toHaveURL(/\/creation$/);
   await checkNav('创作');
-  await expect(page.getByRole('button', { name: /图片与视频/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: '开始创作', exact: true })).toBeVisible();
   // 底栏「小说」回到上次停的影像
   await nav.getByRole('link', { name: '小说', exact: true }).click();
   await expect(page).toHaveURL(/\/create$/);
