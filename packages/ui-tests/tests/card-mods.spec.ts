@@ -168,6 +168,8 @@ test('@advanced @advanced-chat @layout 在对话里写一个 MOD：点三下写�
   await expect(tab(sheet(page), '生效中 1')).toHaveAttribute('aria-selected', 'true');
   const mine = sheet(page).getByRole('article', { name: /^自定义 MOD/ });
   await expect(mine).toBeVisible();
+  await expect(sheet(page).getByText('只在这段对话里')).toBeInViewport();
+  expect(await sheet(page).evaluate((node) => node.scrollTop)).toBe(0);
   await expectMobileLayout(page);
   await preview.screenshot('MOD-写完就生效', { fullPage: false });
 

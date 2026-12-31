@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { usePullDownToClose } from '@/components/chat/use-pull-down-close';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
@@ -50,6 +50,11 @@ export function ModSheet({
 
 function SheetBody({ chat, cardTitle, firstTab, returnTo }: ModSheetProps) {
   const [tab, setTab] = useState<ModTab>(firstTab);
+  // 三栏共用一个滚动区，换栏要从头看起
+  const list = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    list.current?.closest('[role="dialog"]')?.scrollTo({ top: 0 });
+  }, [tab]);
   const [search, setSearch] = useState('');
   const [pick, setPick] = useState<MarketPick>(FIRST_PICK);
   const desk = useModDesk({ chat, cardTitle, from: returnTo, onWritten: setTab });
@@ -89,7 +94,7 @@ function SheetBody({ chat, cardTitle, firstTab, returnTo }: ModSheetProps) {
         </div>
         <ModTabs label="MOD 分类" tabs={tabs} tab={tab} onTab={setTab} />
       </div>
-      <div className="flex-1 pb-4">
+      <div ref={list} className="flex-1 pb-4">
         {tab === 'market' ? (
           <ModMarket
             desk={desk}
