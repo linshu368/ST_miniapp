@@ -41,6 +41,8 @@ import {
   prunePersistedStreamingTurns,
   mergeStreamingMessages,
   optimisticUserMessage,
+  turnToWrite,
+  withoutDeletedTail,
   type StreamingTurn,
 } from '@/lib/merge-streaming-messages';
 import {
@@ -330,7 +332,7 @@ export function useConversationTurn({
   const serverBusy = persistedMessages.some((message) => message.status === 'streaming');
   const activeStreaming = streaming?.status ? null : streaming;
   const generating = activeStreaming !== null || serverBusy || cancelling;
-  const lastMessage = messages.at(-1);
+  const lastMessage = withoutDeletedTail(messages).at(-1);
   const lastThinking = lastMessage ? thinkingByMessage[messageThinkingKey(lastMessage)] : undefined;
   const replyProgressKey = activeStreaming
     ? `local:${activeStreaming.assistantMessageId ?? 'waiting'}:${activeStreaming.text.length}:${lastThinking?.length ?? 0}`
@@ -520,11 +522,9 @@ export function useConversationTurn({
       requestRef.current = request;
       settledRef.current = false;
       const isCurrent = () => requestRef.current === request && sessionRef.current === sessionId;
-      const last = messagesRef.current.at(-1);
       pendingRef.current = {
         sessionId,
-        turnIndex: input.mode === 'send' ? (last?.turn_index ?? 0) + 1 : (last?.turn_index ?? 1),
-        revision: input.mode === 'send' ? 0 : (last?.revision ?? 0) + 1,
+        ...turnToWrite(messagesRef.current, input.mode),
         assistantMessageId: null,
         requestId,
       };

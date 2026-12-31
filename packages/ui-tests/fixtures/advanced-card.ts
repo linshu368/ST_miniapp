@@ -7,6 +7,7 @@ import {
   type AdvancedChatSettings,
   type AdvancedChatView,
   type AdvancedImportNote,
+  type AdvancedWorldBookEntry,
   type AssistAdvancedCardRequest,
   AssistAdvancedCardSchema,
   type ChatSession,
@@ -16,6 +17,7 @@ import {
   PatchAdvancedChatPreferencesSchema,
   PatchAdvancedChatSettingsSchema,
   PublishAdvancedCardSchema,
+  PutAdvancedChatWorldBookSchema,
   SaveAdvancedCardSchema,
   TransferAdvancedImageSchema,
   advancedImageAssetId,
@@ -49,6 +51,7 @@ export function createAdvancedCardFixture(api: string, ownerId: string) {
   /** 每次导入请求的编号；断言重试没有换编号 */
   const imports: string[] = [];
   const settings = new Map<string, AdvancedChatSettings>();
+  const worldBooks = new Map<string, AdvancedWorldBookEntry[]>();
   let playerParams = emptyAdvancedModelParams();
   const stamp = () => new Date().toISOString();
 
@@ -248,7 +251,9 @@ export function createAdvancedCardFixture(api: string, ownerId: string) {
       playerParams = { ...playerParams, ...PatchAdvancedChatPreferencesSchema.parse(body) };
       return { player_params: playerParams };
     }
-    const match = path.match(/^\/api\/v1\/conversations\/([^/]+)\/advanced-(view|settings)$/);
+    const match = path.match(
+      /^\/api\/v1\/conversations\/([^/]+)\/advanced-(view|settings|world-book)$/
+    );
     const card = sessionCard(sessions.find((session) => session.id === match?.[1]));
     if (!match || !card) return undefined;
     if (match[2] === 'settings' && method === 'PATCH') {
@@ -258,6 +263,11 @@ export function createAdvancedCardFixture(api: string, ownerId: string) {
       };
       settings.set(match[1]!, saved);
       return { settings: saved };
+    }
+    if (match[2] === 'world-book' && method === 'PUT') {
+      const { entries } = PutAdvancedChatWorldBookSchema.parse(body);
+      worldBooks.set(match[1]!, entries);
+      return { world_book: entries };
     }
     const { display, prompt, info } = card.content;
     const chat = settingsOf(match[1]!);
@@ -272,6 +282,7 @@ export function createAdvancedCardFixture(api: string, ownerId: string) {
       display_rules: prompt.text_rules,
       recommended_model: display.recommended_model,
       settings: chat,
+      world_book: worldBooks.get(match[1]!) ?? [],
       player_params: playerParams,
       card_params: prompt.model_params,
     };
@@ -307,6 +318,7 @@ export function createAdvancedCardFixture(api: string, ownerId: string) {
     reset: () => {
       cards.clear();
       settings.clear();
+      worldBooks.clear();
       playerParams = emptyAdvancedModelParams();
       imports.length = 0;
     },

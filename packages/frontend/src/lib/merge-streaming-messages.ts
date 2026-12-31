@@ -129,6 +129,26 @@ export function prunePersistedStreamingTurns(
     : next;
 }
 
+/** 末尾整轮都删掉的不算：删到哪里，哪里就是最后一轮，可以从那里重新生成（与后端 start_chat_history_regeneration 一致）。 */
+export function withoutDeletedTail(messages: ChatMessage[]): ChatMessage[] {
+  let end = messages.length;
+  while (end > 0 && messages[end - 1]!.deleted) {
+    const turn = messages[end - 1]!.turn_index;
+    let start = end;
+    while (start > 0 && messages[start - 1]!.turn_index === turn) start -= 1;
+    if (!messages.slice(start, end).every(({ deleted }) => deleted)) break;
+    end = start;
+  }
+  return end === messages.length ? messages : messages.slice(0, end);
+}
+
+/** 重新生成写的是没删掉的最后一轮；新的一轮从用过的编号后面接着编，删掉的也占着编号。 */
+export function turnToWrite(messages: ChatMessage[], mode: 'send' | 'regenerate') {
+  if (mode === 'send') return { turnIndex: (messages.at(-1)?.turn_index ?? 0) + 1, revision: 0 };
+  const last = withoutDeletedTail(messages).at(-1);
+  return { turnIndex: last?.turn_index ?? 1, revision: (last?.revision ?? 0) + 1 };
+}
+
 export function mergeStreamingMessages(
   persisted: ChatMessage[],
   streaming: StreamingTurn | null,
@@ -145,14 +165,16 @@ export function mergeStreamingMessages(
   }
 
   // 重生成写的是同一轮的新版本，落库的旧版本要让位，否则会并排出现两条 assistant
+  const kept = withoutDeletedTail(persisted);
+  const rewritten = kept.at(-1);
   const base =
     streaming.mode === 'regenerate' &&
     !(streaming.continuing && !streaming.assistantMessageId) &&
-    persisted.at(-1)?.role === 'assistant' &&
-    (persisted.at(-1)!.revision < streaming.revision ||
-      persisted.at(-1)!.id === streaming.assistantMessageId ||
-      (streaming.requestId && persisted.at(-1)!.request_id === streaming.requestId))
-      ? persisted.slice(0, -1)
+    rewritten?.role === 'assistant' &&
+    (rewritten.revision < streaming.revision ||
+      rewritten.id === streaming.assistantMessageId ||
+      (streaming.requestId && rewritten.request_id === streaming.requestId))
+      ? kept.slice(0, -1)
       : persisted;
 
   const persistedAssistant = persisted.find(

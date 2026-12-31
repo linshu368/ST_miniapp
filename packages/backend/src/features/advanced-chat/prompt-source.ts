@@ -62,7 +62,7 @@ export async function loadAdvancedTurnPrompt(input: {
   if (read.status === 'rejected') throw read.reason;
   input.signal.throwIfAborted();
 
-  const { prompt, settings, playerParams, turns } = read.value;
+  const { prompt, settings, worldBook, playerParams, turns } = read.value;
   // 记忆在准备阶段就开始读，到这里基本已经读完；最多再等一小会儿
   const memory = await awaitStoryMemory(input.storyMemory);
   const windowed = applyStoryMemoryWindow({
@@ -84,6 +84,7 @@ export async function loadAdvancedTurnPrompt(input: {
     userInput: turn.userInput,
     continues: turn.continues,
     chat: settings,
+    chatWorldBook: worldBook,
     historyRounds,
     storyMemory: storyMemoryBlock(session.id, windowed, memory, input),
     now: new Date(),
@@ -127,7 +128,10 @@ async function readTurnInputs({
     characterId: session.character_id,
     knownVersionId: session.character_version_id,
   });
-  const scanTurns = Math.min(MAX_SCAN_TURNS, advancedScanDepth(content.prompt.world_book));
+  const scanTurns = Math.min(
+    MAX_SCAN_TURNS,
+    advancedScanDepth([...content.prompt.world_book, ...content.worldBook])
+  );
   const startTurn = Math.max(1, Math.min(turn.contextWindowStartTurn, turn.turnIndex - scanTurns));
   if (startTurn >= turn.turnIndex) return { ...content, turns: [] };
   const { turns } = await historyRecords().getContextBeforeTurn(

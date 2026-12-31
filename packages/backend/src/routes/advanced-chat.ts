@@ -1,17 +1,20 @@
 import {
   PatchAdvancedChatPreferencesSchema,
   PatchAdvancedChatSettingsSchema,
+  PutAdvancedChatWorldBookSchema,
   fail,
   ok,
   type GetAdvancedChatViewData,
   type PatchAdvancedChatPreferencesData,
   type PatchAdvancedChatSettingsData,
+  type PutAdvancedChatWorldBookData,
 } from '@miniapp/shared';
 import type { FastifyInstance } from 'fastify';
 import {
   readAdvancedChatView,
   saveAdvancedChatPreferences,
   saveAdvancedChatSettings,
+  saveAdvancedChatWorldBook,
 } from '../features/advanced-chat/repository.js';
 import { sendConversationError } from '../features/conversations/index.js';
 import { getOrCreateDbUser } from '../lib/user.js';
@@ -51,6 +54,26 @@ export default async function advancedChatRoutes(app: FastifyInstance) {
         patch: body.data,
       });
       return reply.send(ok<PatchAdvancedChatSettingsData>({ settings }));
+    } catch (error) {
+      if (sendConversationError(reply, error)) return;
+      throw error;
+    }
+  });
+
+  app.put('/api/v1/conversations/:id/advanced-world-book', options, async (request, reply) => {
+    if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
+    const sessionId = (request.params as { id?: string }).id;
+    const body = PutAdvancedChatWorldBookSchema.safeParse(request.body);
+    if (!sessionId || !UUID_PATTERN.test(sessionId) || !body.success)
+      return reply.status(400).send(fail('BAD_REQUEST', '世界书内容无效或太长'));
+    try {
+      const user = await getOrCreateDbUser(request.user);
+      const world_book = await saveAdvancedChatWorldBook({
+        sessionId,
+        userId: user.id,
+        entries: body.data.entries,
+      });
+      return reply.send(ok<PutAdvancedChatWorldBookData>({ world_book }));
     } catch (error) {
       if (sendConversationError(reply, error)) return;
       throw error;

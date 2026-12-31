@@ -87,6 +87,12 @@
 
 迁移五 `20261229_creator_hourly_limit.sql`：每人每小时最多新建或导入的卡从 30 张改成 50 张（用户 2026-12-29 定，方便作者搬卡），简洁卡和高级卡一起数。官方发布的卡不受这个限制（用户 2026-12-30 定，`20261230_creator_hourly_limit_official.sql`）。
 
+2026-12-31 对照春水手机版补的三样（用户定：点选项只填不发、编辑里查找替换和删后续、每段对话单独的世界书；不显示每条回复的模型名和消耗）：
+
+- `20261231_chat_trim_following.sql`：`edit_chat_message_and_trim` 在一个事务里改一条并把更后面的各轮标成删除，任何一步失败都整体不生效。删掉的行还在，编号也占着，所以「重新生成」改成找没删掉的最后一轮。没有走「前端逐条删」：中途失败会留下半截对话。
+- `20261231_advanced_chat_world_book.sql`：`experience.advanced_chat_world_books`（S），一段对话最多一行，只整份替换。没有并进 `advanced_chat_settings`：那张表按补丁改、每轮都读，条目可能很大。先后照春水实测：和卡里的条目按优先级一起排，数字相同时排在卡的后面。
+- 选项没有统一写法。作者写明 `data-action` 的一律认；其余只认最后一条回复里「连着的编号短行、附近有选项字样」或类名带 option / choice 的，宁可漏认，不能把正文当成选项。
+
 不往 `chat_history`、`users` 加列。
 
 ## 3. 接口（契约先放 `packages/shared/src/api/advanced-cards.ts`）
@@ -103,6 +109,7 @@
 | `DELETE /api/creator/characters/:id`                | 沿用                                                                             |
 | `GET /api/v1/conversations/:id/advanced-view`       | 聊天页要的显示内容；已有消息时不带引导页                                         |
 | `PATCH /api/v1/conversations/:id/advanced-settings` | 本对话的提示词和模型参数                                                         |
+| `PUT /api/v1/conversations/:id/advanced-world-book` | 本对话的世界书，整份替换，空数组就是清空                                         |
 | `POST /api/v1/conversations/:id/messages`           | 沿用，加可选 `opening_index`：点开场白时由服务端取原文，不受 8000 字输入上限影响 |
 
 卡片列表、详情、会话列表的返回加可选 `card_format`，缺省视为 `simple`。

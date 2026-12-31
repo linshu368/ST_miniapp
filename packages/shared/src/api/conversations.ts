@@ -399,6 +399,8 @@ export const ChangeChatMessageRequestSchema = z
          * 高级卡交整条原文。卡片类型只有服务端知道，所以这条由服务端判断。
          */
         content: z.string().min(1).max(65_536),
+        /** 同时删掉更后面的各轮；同一轮的回复不动 */
+        delete_following: z.boolean().optional(),
       })
       .strict(),
     z

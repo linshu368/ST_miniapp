@@ -7,6 +7,8 @@ import {
   hasPersistedStreamReplacement,
   mergeStreamingMessages,
   prunePersistedStreamingTurns,
+  turnToWrite,
+  withoutDeletedTail,
   type StreamingTurn,
 } from './merge-streaming-messages';
 
@@ -328,4 +330,40 @@ it('重新生成换了编号，没等到确认的旧版也要作废；改动新�
   ];
   expect(prunePersistedStreamingTurns(second, saved, 's1')).toBeNull();
   expect(mergeStreamingMessages(saved, second, 's1')).toEqual(saved);
+});
+
+describe('删掉后面的几轮以后', () => {
+  const gone = [
+    message({ id: 'a2:user', role: 'user', turn_index: 2, deleted: true, content: '' }),
+    message({ id: 'a2', turn_index: 2, revision: 3, deleted: true, content: '' }),
+  ];
+  it('最后一轮是没删掉的那一轮；只删了一边的不算删掉', () => {
+    expect(withoutDeletedTail([user, assistant, ...gone])).toEqual([user, assistant]);
+    const half = [user, assistant, { ...gone[0]!, deleted: false }, gone[1]!];
+    expect(withoutDeletedTail(half)).toBe(half);
+    expect(withoutDeletedTail(gone)).toEqual([]);
+  });
+
+  it('重新生成写回那一轮；新发的接着用过的编号往后编', () => {
+    const all = [user, assistant, ...gone];
+    expect(turnToWrite(all, 'regenerate')).toEqual({
+      turnIndex: assistant.turn_index,
+      revision: assistant.revision + 1,
+    });
+    expect(turnToWrite(all, 'send')).toEqual({ turnIndex: 3, revision: 0 });
+    expect(turnToWrite([], 'send')).toEqual({ turnIndex: 1, revision: 0 });
+  });
+
+  it('从那里重新生成时换掉的是它，不会新旧两条并排', () => {
+    const rewriting = streaming({
+      mode: 'regenerate',
+      userMessage: null,
+      assistantMessageId: 'a1b',
+      turnIndex: 1,
+      revision: 1,
+      text: '重写',
+    });
+    const result = mergeStreamingMessages([user, assistant, ...gone], rewriting, 's1');
+    expect(result.map(({ id }) => id)).toEqual([user.id, 'a1b']);
+  });
 });
