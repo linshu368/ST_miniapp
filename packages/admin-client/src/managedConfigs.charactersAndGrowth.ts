@@ -87,11 +87,11 @@ export const CHARACTERS_MONETIZATION_GROWTH_CONFIGS = [
     key: CARD_MOD_CONFIG_KEY,
     kind: 'json',
     schema: CardModConfigSchema,
-    label: 'MOD 公开检查',
+    label: 'MOD 未成年内容拦截',
     description:
-      '玩家公开大世界卡 MOD 时，拦下涉及未成年人的色情内容；其他内容一律放行，私有的不检查。默认开着，自己的检查上线后再关。',
+      '大世界卡 MOD 里所有和未成年人色情内容有关的拦截都在这一页。公开前检查默认开着，自己的检查上线后再关。',
     defaultValue: DEFAULT_CARD_MOD_CONFIG,
-    menu: { group: 'characters', label: 'MOD 公开检查' },
+    menu: { group: 'characters', label: 'MOD 未成年内容拦截' },
   }),
   defineManagedConfig({
     key: CREATOR_ASSISTANT_PROMPT_KEY,

@@ -103,8 +103,14 @@ const enable = async (
   userId = player
 ) => {
   await setCardModScope({ userId, modId, scope, sessionId: chat });
-  // PGlite 的时钟只到毫秒，连着启用会撞在一起，先后就随机了
-  await new Promise((resolve) => setTimeout(resolve, 3));
+  // PGlite 的时钟只到毫秒，连着启用会撞在一起，先后就随机了：等它真的走过最近一次启用
+  await vi.waitFor(async () => {
+    const { rows } = await pg.db.query<{ passed: boolean }>(
+      `SELECT coalesce(max(enabled_at) < date_trunc('milliseconds', clock_timestamp()), true) AS passed
+         FROM experience.card_mod_enables`
+    );
+    expect(rows[0]!.passed).toBe(true);
+  });
 };
 
 beforeAll(async () => {
