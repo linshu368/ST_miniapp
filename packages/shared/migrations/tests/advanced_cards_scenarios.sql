@@ -164,3 +164,6 @@ UPDATE app_core.character_creations SET created_at = now() - interval '61 minute
 SET ROLE service_role;
 SELECT app_core.mutate_advanced_card(:q, gen_random_uuid(), 'create', NULL, t.shell('高', NULL, 'h52', '一'));
 SELECT t.ok((SELECT count(*) = 51 FROM app_core.character_creations WHERE owner_user_id = :q), '过了一小时可以接着建');
+-- 官方发布不受这个上限
+SELECT count(app_core.mutate_advanced_card('c0f1c1a1-1230-4000-8000-000000000000', gen_random_uuid(), 'create', NULL, t.shell('官', NULL, 'o' || n, '一'))) FROM generate_series(1, 60) n;
+SELECT t.ok((SELECT count(*) = 61 FROM app_core.character_creations WHERE owner_user_id = 'c0f1c1a1-1230-4000-8000-000000000000' AND created_at > now() - interval '1 hour'), '官方发布不受每小时上限');

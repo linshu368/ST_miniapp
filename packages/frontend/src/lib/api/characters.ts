@@ -24,22 +24,29 @@ import {
 import { getMobilePerformancePolicy } from '@/lib/mobile-performance';
 import { createRequestId, timedFetch } from '@/lib/perf/request-timing';
 import { accountScope } from '@/lib/auth/session';
+import { isWorldCard } from '@/lib/lobby-zone';
 import { isStandaloneSpaSurface } from '@/lib/policy/runtime-surface';
 import { isExpiredSignedAvatarUrl } from '@/lib/supabase-image';
 
 import { API_URL, apiClient, type ApiRequestInit } from './client';
 import { useRefetchOnForeground } from './use-refetch-on-foreground';
 
+interface CharactersFetchOptions {
+  headOnly?: boolean;
+  ids?: readonly string[];
+  /** 大世界分区：只要大世界卡 */
+  worldOnly?: boolean;
+}
+
 // ==== 纯 fetch 函数（私有，不导出给业务）====
 async function fetchCharacters(
   sort: LobbySort,
   signal?: AbortSignal,
-  headOnly = false,
-  ids?: readonly string[]
+  { headOnly = false, ids, worldOnly = false }: CharactersFetchOptions = {}
 ): Promise<GetCharactersData> {
   // 大厅经 Vercel 同源代理，不走 apiClient；仍占 critical 槽，避免与直连 Railway 旁路齐射。
   const publicLatest = sort === 'latest' && !headOnly && !ids?.length;
-  const query = `?sort=${sort}${headOnly ? `&limit=${LOBBY_ROTATION_HEAD_SIZE}` : ''}${ids?.length ? `&ids=${ids.join(',')}` : ''}`;
+  const query = `?sort=${sort}${headOnly ? `&limit=${LOBBY_ROTATION_HEAD_SIZE}` : ''}${ids?.length ? `&ids=${ids.join(',')}` : ''}${worldOnly ? '&format=advanced' : ''}`;
   // Backend publishes the same public directory/cache headers; static Web/Android has no Next proxy.
   const endpoint = isStandaloneSpaSurface()
     ? `${API_URL}/api/characters${query}`
@@ -72,6 +79,8 @@ async function fetchCharacters(
         };
         return head;
       }
+      // 后端还没更新时会忽略 format、返回整份目录
+      if (worldOnly) return { characters: json.data.characters.filter(isWorldCard) };
       return json.data;
     }
   );
@@ -79,7 +88,7 @@ async function fetchCharacters(
   // A late body must not overwrite cached cards after its total deadline expired.
   if (headOnly) {
     if (!ids?.length) persistPublicLobbyHead(data);
-  } else persistCharacters(sort, data);
+  } else persistCharacters(cacheKey(sort, worldOnly), data);
   return data;
 }
 
@@ -101,6 +110,7 @@ export const characterKeys = {
   all: ['characters'] as const,
   lists: () => [...characterKeys.all, 'list'] as const,
   list: (sort: LobbySort) => [...characterKeys.all, 'list', sort] as const,
+  worlds: (sort: LobbySort) => [...characterKeys.all, 'worlds', sort] as const,
   detail: (id: string, sessionId?: string | null) =>
     [...characterKeys.all, 'detail', id, accountScope(), sessionId ?? null] as const,
   publicHead: (ids?: readonly string[]) =>
@@ -113,7 +123,8 @@ const CHARACTER_CACHE_KEY_PREFIX = 'miniapp:lobby-characters:v4';
 const CHARACTER_CACHE_MAX_AGE_MS = 24 * 60 * 60_000;
 const PUBLIC_HEAD_CACHE_KEY = 'miniapp:lobby-public-head:v1';
 
-function cacheKey(sort: LobbySort): string {
+function cacheKey(sort: LobbySort, worldOnly = false): string {
+  if (worldOnly) return `miniapp:lobby-worlds:v1:${sort}`;
   return sort === 'recommended'
     ? 'miniapp:lobby-characters:v5:recommended'
     : `${CHARACTER_CACHE_KEY_PREFIX}:${sort}`;
@@ -153,23 +164,26 @@ function readPersistedCatalogue(
   }
 }
 
-function readPersistedCharacters(sort: LobbySort): GetCharactersData | undefined {
-  return readPersistedCatalogue(cacheKey(sort))?.data;
+function readPersistedCharacters(
+  sort: LobbySort,
+  worldOnly = false
+): GetCharactersData | undefined {
+  return readPersistedCatalogue(cacheKey(sort, worldOnly))?.data;
 }
 
 function readPersistedPublicLobbyHead(): GetCharactersData | undefined {
   return readPersistedCatalogue(PUBLIC_HEAD_CACHE_KEY)?.data;
 }
 
-const pendingPersist = new Map<LobbySort, GetCharactersData>();
+const pendingPersist = new Map<string, GetCharactersData>();
 let persistScheduled = false;
 let pendingPublicHead: GetCharactersData | undefined;
 
 function flushPersistedCharacters(): void {
   persistScheduled = false;
-  for (const [sort, data] of pendingPersist) {
+  for (const [key, data] of pendingPersist) {
     try {
-      window.localStorage.setItem(cacheKey(sort), JSON.stringify({ savedAt: Date.now(), data }));
+      window.localStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), data }));
     } catch {
       // 隐私模式或 quota 满时只使用 React Query 内存缓存。
     }
@@ -190,9 +204,9 @@ function flushPersistedCharacters(): void {
 
 // 整表 stringify + 同步写 localStorage 是主线程长任务；放在响应回调里会和列表渲染、
 // tab 切换动画挤在同一帧（Sentry 里 Response.json.then 长帧 p50 约 190ms）。
-// 推迟到空闲帧，同一 sort 的多次响应只写最后一份。
-function persistCharacters(sort: LobbySort, data: GetCharactersData): void {
-  pendingPersist.set(sort, data);
+// 推迟到空闲帧，同一份列表的多次响应只写最后一份。
+function persistCharacters(key: string, data: GetCharactersData): void {
+  pendingPersist.set(key, data);
   schedulePersistedCharacters();
 }
 
@@ -230,7 +244,7 @@ export function cachedLobbyCharacterQueries(includePersisted = true) {
     {
       queryKey: characterKeys.publicHead(),
       queryFn: ({ signal }: { signal: AbortSignal }) =>
-        fetchCharacters('recommended', signal, true),
+        fetchCharacters('recommended', signal, { headOnly: true }),
       initialData: head?.data,
       initialDataUpdatedAt: head?.savedAt,
       enabled: false,
@@ -263,12 +277,16 @@ export function useCachedLobbyCharacters(includePersisted = true): GetCharacters
   }, [recommendedData, latestData, headData, recommendedAt, latestAt, headAt]);
 }
 
-export function useCharactersQuery(sort: LobbySort = DEFAULT_LOBBY_SORT, enabled = true) {
+export function useCharactersQuery(
+  sort: LobbySort = DEFAULT_LOBBY_SORT,
+  enabled = true,
+  worldOnly = false
+) {
   return useQuery<GetCharactersData>({
-    queryKey: characterKeys.list(sort),
-    queryFn: ({ signal }) => fetchCharacters(sort, signal),
+    queryKey: worldOnly ? characterKeys.worlds(sort) : characterKeys.list(sort),
+    queryFn: ({ signal }) => fetchCharacters(sort, signal, { worldOnly }),
     enabled,
-    initialData: () => (enabled ? readPersistedCharacters(sort) : undefined),
+    initialData: () => (enabled ? readPersistedCharacters(sort, worldOnly) : undefined),
     // Persisted data keeps the lobby instant, but every mount must reconcile with
     // the database so reordering, delisting, and archival appear immediately.
     staleTime: 0,
@@ -293,6 +311,16 @@ export function prefetchCharactersQuery(
   });
 }
 
+/** 手指刚碰到「大世界」就开始取，切过去时多半已经到了。 */
+export function prefetchWorldCharacters(queryClient: QueryClient): Promise<void> {
+  return queryClient.prefetchQuery({
+    queryKey: characterKeys.worlds('recommended'),
+    queryFn: ({ signal }) => fetchCharacters('recommended', signal, { worldOnly: true }),
+    staleTime: 30_000,
+    gcTime: CHARACTER_CACHE_MAX_AGE_MS,
+  });
+}
+
 /**
  * 纯公开大厅头预取（credentials: 'omit'）：供冷启动期与 /api/auth/session 并行起飞，
  * 不携带任何用户凭据；大厅挂载后 usePublicLobbyHead 复用同一缓存与在途请求，无重复发包。
@@ -300,7 +328,7 @@ export function prefetchCharactersQuery(
 export function prefetchPublicLobbyHead(queryClient: QueryClient): Promise<void> {
   return queryClient.prefetchQuery({
     queryKey: characterKeys.publicHead(),
-    queryFn: ({ signal }) => fetchCharacters('recommended', signal, true),
+    queryFn: ({ signal }) => fetchCharacters('recommended', signal, { headOnly: true }),
     staleTime: 30_000,
   });
 }
@@ -321,7 +349,7 @@ export async function readLegacyHeadCards(client: QueryClient, order: string[]) 
 export function usePublicLobbyHead(enabled: boolean, ids?: readonly string[], forceFresh = false) {
   return useQuery({
     queryKey: characterKeys.publicHead(ids),
-    queryFn: ({ signal }) => fetchCharacters('recommended', signal, true, ids),
+    queryFn: ({ signal }) => fetchCharacters('recommended', signal, { headOnly: true, ids }),
     enabled,
     initialData: () =>
       enabled && !forceFresh && !ids?.length ? readPersistedPublicLobbyHead() : undefined,

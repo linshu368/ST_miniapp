@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { Loader2 } from 'lucide-react';
 import type { AdvancedChatView } from '@miniapp/shared';
 import { ChatSecondaryReadyProvider } from '@/components/chat/chat-entry-readiness';
@@ -11,6 +11,7 @@ import type { ChatPageModel } from '@/hooks/use-chat-page';
 import { useAdvancedChatViewQuery } from '@/lib/api/advanced-chat';
 import { requireAccount } from '@/lib/auth/login-sheet';
 import { playDoneSound, unlockDoneSound } from '@/lib/advanced-chat/done-sound';
+import { isEmbeddedTest } from '@/lib/embedded-test';
 import { useSelectedEngine } from '@/hooks/use-selected-engine';
 import { useAdvancedChatStore } from '@/stores/advanced-chat-store';
 import { AdvancedChatHeader } from './advanced-chat-header';
@@ -22,7 +23,7 @@ import {
   GuideCollapsed,
 } from './advanced-chat-start';
 import { AdvancedComposer, fillAdvancedDraft } from './advanced-composer';
-import { AdvancedMessageList } from './advanced-message-list';
+import { AdvancedMessageList, type JumpHandle } from './advanced-message-list';
 import { AdvancedChatSettingsSheet } from './advanced-chat-settings';
 import { AdvancedStage } from './advanced-stage';
 import { DeleteConversationDialog } from './delete-conversation-dialog';
@@ -30,8 +31,8 @@ import { RecommendedModelTip } from './recommended-model-tip';
 import { useSpendConfirm, type AskBeforeSpend } from './spend-confirm';
 
 /**
- * 高级卡的对话页。会话、发送、停止、重新生成都沿用简洁模式的 useChatPage，
- * 这里只负责按作者的内容来显示：部件名和层级与春水手机版一致，作者的 CSS 能改到整页。
+ * 大世界卡的对话页。会话、发送、停止、重新生成都沿用简洁模式的 useChatPage，
+ * 这里只负责按作者的内容来显示：部件名和层级与春水手机版一致，作者的 CSS 管到哪里见 stage-css.ts。
  */
 export function AdvancedChatPage({ model: m }: { model: ChatPageModel }) {
   const e = m.entry;
@@ -45,6 +46,7 @@ export function AdvancedChatPage({ model: m }: { model: ChatPageModel }) {
   });
   const spend = useSpendConfirm(engine.credits);
   const unlockSound = useDoneSound(m);
+  const jumpRef = useRef<JumpHandle>(null);
   const start = useConversationStart(m, Boolean(view?.guide_html));
 
   const newConversation = () => {
@@ -59,9 +61,10 @@ export function AdvancedChatPage({ model: m }: { model: ChatPageModel }) {
         // 跟着可视区域走：iOS 弹键盘时 100dvh 不变，整页会被顶上去
         height={m.viewportHeight ? `${m.viewportHeight}px` : '100dvh'}
         customCss={view?.custom_css ?? ''}
+        origin={view?.origin ?? null}
         backgroundUrl={view?.background_url ?? null}
         backLabel={backLabel(e.session.backHref)}
-        onBack={m.goBack}
+        onBack={isEmbeddedTest() ? null : m.goBack}
         onClickCapture={unlockSound}
         header={
           <AdvancedChatHeader
@@ -80,7 +83,9 @@ export function AdvancedChatPage({ model: m }: { model: ChatPageModel }) {
             }}
           />
         }
-        content={<ContentArea model={m} view={view} start={start} ask={spend.ask} />}
+        content={
+          <ContentArea model={m} view={view} start={start} ask={spend.ask} jumpRef={jumpRef} />
+        }
         footer={
           <>
             <ChatPageNotice model={m} />
@@ -97,6 +102,8 @@ export function AdvancedChatPage({ model: m }: { model: ChatPageModel }) {
               ask={spend.ask}
               onOpenSettings={() => view && setSheet('settings')}
               onOpenShortcuts={view?.shortcut_commands.length ? () => setSheet('shortcuts') : null}
+              onJump={(to) => jumpRef.current?.jump(to)}
+              onSearch={() => jumpRef.current?.search()}
             />
           </>
         }
@@ -194,11 +201,13 @@ function ContentArea({
   view,
   start,
   ask,
+  jumpRef,
 }: {
   model: ChatPageModel;
   view: AdvancedChatView | undefined;
   start: ReturnType<typeof useConversationStart>;
   ask: AskBeforeSpend;
+  jumpRef: RefObject<JumpHandle>;
 }) {
   const sessionId = m.entry.activeSessionId;
   const started = m.turn.messages.length > 0;
@@ -215,6 +224,7 @@ function ContentArea({
           view={view}
           ask={ask}
           onCopy={start.copyFromMessage}
+          jumpRef={jumpRef}
         />
       );
     if (view.guide_html) return start.guideOpen ? null : <GuideCollapsed onExpand={start.expand} />;

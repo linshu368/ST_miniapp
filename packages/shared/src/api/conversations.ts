@@ -86,7 +86,7 @@ export interface ChatSession {
   folder_id?: string | null;
   /** 角色卡试聊（作者调试）会话；缺省 = 普通会话。见 creator-test-chat.ts */
   creator_test?: boolean;
-  /** 卡的类型；只在新建和打开会话时返回，缺省 = simple。advanced 用高级卡对话页 */
+  /** 卡的类型；缺省 = simple。advanced 用大世界卡对话页，对话列表里显示完整名字 */
   card_format?: CardFormat;
   created_at: string;
   updated_at: string;
@@ -424,4 +424,12 @@ export interface ChangeChatMessageData {
   content: string;
   deleted: boolean;
   edit_version: number;
+}
+
+/**
+ * 同一轮写过的各版回复，从早到晚，内容相同的只留一条。换一版 = 把当前这条改成那一版的原文（走改消息的接口），
+ * 所以当前显示的是哪一版按内容对；对不上就是玩家自己改过。
+ */
+export interface GetReplyVersionsData {
+  versions: string[];
 }

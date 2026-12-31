@@ -10,7 +10,7 @@ import { requestLogger } from '../lib/logger.js';
 import { getOrCreateDbUser } from '../lib/user.js';
 import { requireProductAuth } from '../middleware/product-auth.js';
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 /** 图片按 base64 放在 JSON 里，比原图大三分之一，再留一点余量 */
 const IMAGE_BODY_LIMIT = Math.ceil((MAX_SUPPORT_IMAGE_BYTES * 4) / 3) + 64 * 1024;

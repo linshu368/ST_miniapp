@@ -1,19 +1,26 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('./chat-recovery-config.js', () => ({ readChatRecoveryConfig: vi.fn() }));
+vi.mock('../../lib/engineering-observability.js', () => ({
+  observeChatFallback: vi.fn(),
+  observeChatTurn: vi.fn(),
+}));
 
 import {
   classifyFallbacks,
   classifyTurn,
   createTurnFacts,
   primaryCallEnd,
+  recordChatTurn,
   refusalHit,
+  withRefusalReason,
   type FallbackCallFact,
   type RewriteFact,
   type TurnFacts,
 } from './turn-outcome.js';
+import { observeChatTurn } from '../../lib/engineering-observability.js';
 import type { SettledCall } from './first-token-fallback.js';
-import type { GenerationResult } from './types.js';
+import type { GenerationRequest, GenerationResult } from './types.js';
 
 const ok: GenerationResult = {
   status: 'success',
@@ -169,6 +176,73 @@ describe('聊天成功率口径（用户最终结果 / 首发自己的结果）'
     expect(
       classify({ deliveredRole: 'primary', deliveredEnd: 'completed' }, { cancelled: true })
     ).toBeNull();
+  });
+});
+
+describe('首发拒答的原因', () => {
+  const turn = (primaryOutcome: 'success' | 'refused' | 'timeout', outcome = primaryOutcome) => ({
+    outcome,
+    primaryOutcome,
+    rescue: 'none' as const,
+  });
+
+  it('词池命中：原文提到未成年或学生身份记 minor，其余记 other', () => {
+    expect(withRefusalReason(turn('refused'), 'refused', '这个我不能写，她是初中生。').reason).toBe(
+      'minor'
+    );
+    expect(withRefusalReason(turn('refused'), 'refused', '这个我不能写。').reason).toBe('other');
+  });
+
+  it('供应商内容过滤单列：半截正文里有年龄也不猜', () => {
+    expect(withRefusalReason(turn('refused'), 'content_filter', '她才12岁，').reason).toBe(
+      'content_filter'
+    );
+  });
+
+  it('词池没认出来的未成年拒答：用户结果和首发结果都改记拒答', () => {
+    const text = '我需要在这里停下这个角色扮演。这个故事设定在高中，角色是学生。';
+    expect(withRefusalReason(turn('success'), 'completed', text)).toEqual({
+      outcome: 'refused',
+      primaryOutcome: 'refused',
+      rescue: 'none',
+      reason: 'minor',
+    });
+  });
+
+  it('正常回复和其他失败不带原因；兜底写出来的内容不改首发结果', () => {
+    expect(withRefusalReason(turn('success'), 'completed', '她笑了笑。').reason).toBe('none');
+    const lost = { outcome: 'success', primaryOutcome: 'timeout', rescue: 'fallback' } as const;
+    expect(withRefusalReason(lost, 'completed', '我不能继续这个故事，她是初中生。')).toEqual({
+      ...lost,
+      reason: 'none',
+    });
+  });
+});
+
+describe('recordChatTurn', () => {
+  it('重写成功的轮次：原因按首发拒答原文判，不按重写后的正文判', async () => {
+    await recordChatTurn({
+      request: {
+        model: { provider: 'surplus', providerModelId: 'glm-5.3' },
+      } as unknown as GenerationRequest,
+      facts: facts({
+        deliveredRole: 'primary',
+        deliveredEnd: 'refused',
+        recovered: true,
+        refusalText: Promise.resolve('这个我不能写，她是初中生。'),
+      }),
+      result: ok,
+      timedOut: false,
+      cancelled: false,
+    });
+    expect(observeChatTurn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        outcome: 'success',
+        primaryOutcome: 'refused',
+        rescue: 'rewrite',
+        reason: 'minor',
+      })
+    );
   });
 });
 

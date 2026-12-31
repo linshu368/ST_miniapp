@@ -47,7 +47,7 @@ async function watch(page: Page) {
   };
 }
 
-test('@advanced @advanced-editor @layout 引导页说一句就改：自动切到预览，接着说，撤回', async ({
+test('@advanced @advanced-editor @layout @phone 引导页说一句就改：自动切到预览，接着说，撤回', async ({
   page,
   preview,
 }) => {
@@ -116,7 +116,7 @@ test('@advanced @advanced-editor 没改成时内容不动，话还在；离开�
   expect((await display(page, id)).guide_html).toBe('<h1>原来的</h1>');
 });
 
-test('@advanced @advanced-editor @layout 美化改完自己查白天夜间：新出现的问题带回去再改一次', async ({
+test('@advanced @advanced-editor @layout @phone 美化改完自己查白天夜间：新出现的问题带回去再改一次', async ({
   page,
   preview,
 }) => {

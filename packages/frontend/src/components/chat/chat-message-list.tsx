@@ -144,7 +144,7 @@ export function ChatMessageList(props: ChatMessageListProps) {
           pure ? 'pt-[calc(env(safe-area-inset-top)+0.75rem)]' : 'pt-3'
         )}
       >
-        <div ref={scroll.contentRef}>
+        <div ref={scroll.contentRef} className="pc:mx-auto pc:max-w-[50rem]">
           {hasMore ? (
             <EarlierMessagesButton loading={loadingEarlier} onLoadEarlier={scroll.loadEarlier} />
           ) : (

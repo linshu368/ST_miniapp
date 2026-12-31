@@ -38,7 +38,7 @@ import { CreatorStatusBarError } from '../features/generation/tasks/creator-stat
 import { acquireStatusBarAi } from '../features/generation/tasks/status-bar-ai-gate.js';
 import { StatusBarSessionNotFoundError } from '../infrastructure/repositories/StatusBarRepository.js';
 
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const AUTH = { preHandler: [requireProductAuth] };
 
 const STATUS_HTTP: Record<StatusBarError['code'], number> = {

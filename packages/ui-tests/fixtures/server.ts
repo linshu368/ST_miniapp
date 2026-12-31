@@ -126,6 +126,7 @@ import {
   FREE_ZONE_KEEPS_THINKING_ID,
   selectFreeZonePreviewModel,
 } from './free-zone.js';
+import { lobbyWorldCards } from './lobby-worlds.js';
 
 const HOST = '127.0.0.1';
 export const PREVIEW_PROTOCOL = 'st-miniapp-ui-v1';
@@ -314,6 +315,8 @@ export function createPreviewServer(apiPort: number, appPort: number) {
   const requests: { method: string; path: string; thinking_enabled?: boolean }[] = [];
   const preflights: string[] = [];
   const unhandled: string[] = [];
+  /** 玩家改过的回复，改之前的原文 */
+  const originalReplies = new Map<string, string>();
   const branchRequests = new Map<
     string,
     { sourceSessionId: string; messageId: string; sessionId: string }
@@ -416,14 +419,15 @@ export function createPreviewServer(apiPort: number, appPort: number) {
             creation.approved_revision !== null)
         );
       })
-      .map(({ id, name, description, avatar_url, personality_tags, author_name, is_featured }) => ({
-        id,
-        name,
-        description,
-        avatar_url,
-        personality_tags,
-        author_name,
-        is_featured,
+      .map((card) => ({
+        id: card.id,
+        name: card.name,
+        description: card.description,
+        avatar_url: card.avatar_url,
+        personality_tags: card.personality_tags,
+        author_name: card.author_name,
+        is_featured: card.is_featured,
+        ...(card.card_format ? { card_format: card.card_format } : {}),
       }));
   }
 
@@ -443,6 +447,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
     for (const stream of streams) stream.end();
     streams.clear();
     data = makeData(api, next.startsWith('lobby-rotation') ? lobbyCardCount : 18);
+    if (next === 'lobby-rotation-worlds') data.characters.push(...lobbyWorldCards(api));
     if (next === 'chat-surplus' || next === 'chat-surplus-fallback') useSurplusPreviewCatalog(data);
     // 试聊只用畅聊模型：试聊场景按畅聊开放准备模型目录
     applyFreeZoneScenario(data, isCreatorTestScenario(next) ? 'free-zone' : next);
@@ -557,6 +562,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
     creatorFailureDelivered = false;
     creatorReviewFailureDelivered = false;
     branchRequests.clear();
+    originalReplies.clear();
     branchFailureDelivered = false;
     messageLikes.clear();
     replyFeedback.reset();
@@ -1456,7 +1462,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
       }
       if (path === '/api/characters/social' && method === 'GET') {
         const ids = (url.searchParams.get('ids') ?? '').split(',').filter(Boolean);
-        const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+        const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
         if (!ids.length || ids.length > 40 || ids.some((id) => !uuid.test(id))) {
           fail(res, 400, 'BAD_REQUEST', '角色查询参数无效');
           return;
@@ -1921,7 +1927,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
           !lobbyCurrent ||
           (lobbyCurrent.batch_id !== input.request_id && (canRefresh || expired))
         ) {
-          const ids = data.characters.map((card) => card.id);
+          const ids = data.characters.filter((card) => !card.card_format).map((card) => card.id);
           // Deliberately deterministic UI fixture; production weighted selection has separate real tests.
           const offset = (lobbyBatchCount * 12) % Math.max(ids.length, 1);
           const ordered = [...ids.slice(offset), ...ids.slice(0, offset)];
@@ -1980,9 +1986,12 @@ export function createPreviewServer(apiPort: number, appPort: number) {
         return;
       }
       if (path === '/api/characters' && method === 'GET') {
-        const cards = visibleLobbyCards();
         const sort = url.searchParams.get('sort');
         const head = sort === 'recommended' && url.searchParams.get('limit') === '12';
+        const worldOnly = url.searchParams.get('format') === 'advanced';
+        const cards = visibleLobbyCards().filter((card) =>
+          worldOnly ? card.card_format : !head || !card.card_format
+        );
         if (url.searchParams.has('ids')) {
           const ids = PublicLobbyHeadIdsSchema.safeParse(url.searchParams.get('ids'));
           if (!head || url.searchParams.getAll('ids').length !== 1 || !ids.success) {
@@ -2260,6 +2269,9 @@ export function createPreviewServer(apiPort: number, appPort: number) {
           (item) => item.session_id === sessionId && item.id === message.id
         );
         const saved = stored.find((item) => item.revision === message.revision) ?? stored.at(-1)!;
+        const version = `${saved.id}:${saved.revision}`;
+        if (saved.role === 'assistant' && !originalReplies.has(version))
+          originalReplies.set(version, saved.content);
         saved.content =
           parsed.data.action === 'edit'
             ? parsed.data.content +
@@ -2277,6 +2289,25 @@ export function createPreviewServer(apiPort: number, appPort: number) {
           deleted: saved.deleted,
           edit_version: saved.edit_version,
         });
+        return;
+      }
+      const versionsMatch = path.match(
+        /^\/api\/v1\/conversations\/([^/]+)\/messages\/([^/]+)\/versions$/
+      );
+      if (versionsMatch && method === 'GET') {
+        const [, sessionId, messageId] = versionsMatch;
+        const replies = data.messages.filter(
+          (item) => item.session_id === sessionId && item.role === 'assistant'
+        );
+        const shown = replies.filter((item) => item.id === messageId).at(-1);
+        const written = replies
+          .filter((item) => item.turn_index === shown?.turn_index && item.status !== 'streaming')
+          .sort((a, b) => a.revision - b.revision)
+          .flatMap((item) => [
+            originalReplies.get(`${item.id}:${item.revision}`) ?? item.content,
+            ...(item === shown || item.deleted ? [] : [item.content]),
+          ]);
+        ok(res, { versions: [...new Set(written.filter((text) => text.trim()))] });
         return;
       }
       const feedbackMatch = path.match(
@@ -2621,7 +2652,13 @@ export function createPreviewServer(apiPort: number, appPort: number) {
             if (!res.writableEnded) res.end();
             return;
           }
-          if (scenario === 'chat-error' || scenario === 'chat-partial-error') {
+          const asked =
+            currentConversationMessages(session.id)
+              .filter((item) => item.role === 'user')
+              .at(-1)?.content ?? '';
+          // 切场景会清掉整段对话；要先写成几版再失败一次的，用这句话触发
+          const failsOnce = asked === '这一轮写不出来';
+          if (scenario === 'chat-error' || scenario === 'chat-partial-error' || failsOnce) {
             if (scenario === 'chat-partial-error') {
               message.content = '旅人已经说出口的话会留在这里。';
               write({ type: 'delta', text: message.content });
@@ -2630,13 +2667,7 @@ export function createPreviewServer(apiPort: number, appPort: number) {
             message.error_code = 'upstream_error';
             write({ type: 'error', code: 'upstream_error', message: '本次回复暂未完成，请重试' });
           } else {
-            const scripted = advancedCards.reply(
-              session,
-              currentConversationMessages(session.id)
-                .filter((item) => item.role === 'user')
-                .at(-1)?.content ?? '',
-              Boolean(continued)
-            );
+            const scripted = advancedCards.reply(session, asked, Boolean(continued));
             for (const text of scripted ?? [
               '「那就出发吧。」',
               '旅人轻轻合上地图，',

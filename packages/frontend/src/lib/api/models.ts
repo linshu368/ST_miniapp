@@ -25,17 +25,24 @@ export const modelCatalogKeys = {
     ] as const,
 };
 
+/** worldCard：编辑大世界卡时用，列出大世界卡里能选的引擎（新建时还没有角色编号）。 */
 export function useModelCatalogQuery({
   enabled = true,
-  characterId,
-}: { enabled?: boolean; characterId?: string } = {}) {
+  characterId: ofCharacter,
+  worldCard = false,
+}: { enabled?: boolean; characterId?: string; worldCard?: boolean } = {}) {
   const userId = accountScope();
+  const characterId = worldCard ? 'world-card' : ofCharacter;
   return useQuery<GetModelCatalogData>({
     queryKey: modelCatalogKeys.context(userId, characterId),
     enabled,
     queryFn: async ({ signal }) => {
       try {
-        const suffix = characterId ? `?character_id=${encodeURIComponent(characterId)}` : '';
+        const suffix = worldCard
+          ? '?card_format=advanced'
+          : characterId
+            ? `?character_id=${encodeURIComponent(characterId)}`
+            : '';
         const data = await apiClient<GetModelCatalogData>(`/api/v1/models/config${suffix}`, {
           signal,
           timeoutMs: 10_000,

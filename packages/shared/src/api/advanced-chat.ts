@@ -27,6 +27,8 @@ export interface AdvancedChatView {
   openings: AdvancedOpening[];
   shortcut_commands: AdvancedShortcut[];
   custom_css: string;
+  /** 按哪家平台的习惯显示回复，见 AdvancedCardContent；null = 春水 */
+  origin: 'fengyue' | null;
   /** 约 30～60 分钟后失效，不要存 */
   background_url: string | null;
   /** 启用的规则，去掉只改发给模型的；改写存储和映射隐藏也会影响显示 */

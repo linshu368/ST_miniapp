@@ -3,11 +3,12 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
   type MouseEvent,
+  type RefObject,
 } from 'react';
 import { CHAT_MESSAGE_EDIT_ROUNDS, type AdvancedChatView, type ChatMessage } from '@miniapp/shared';
 import {
@@ -21,10 +22,8 @@ import {
   LatestJumpButton,
 } from '@/components/chat/chat-message-list-overlays';
 import { canBranchFromMessage } from '@/components/chat/chat-reply-presentation';
-import { useChatMessageScroll } from '@/components/chat/use-chat-message-scroll';
 import type { ChatPageModel } from '@/hooks/use-chat-page';
 import { displayRuleSteps, DisplayRuleRunner } from '@/lib/advanced-chat/display-rules';
-import { messageThinkingKey } from '@/lib/chat-thinking';
 import { openExternalUrl } from '@/lib/telegram/hooks';
 import { cn } from '@/lib/utils';
 import { useAdvancedChatStore } from '@/stores/advanced-chat-store';
@@ -34,26 +33,38 @@ import {
   type AdvancedMessageActions,
 } from './advanced-message';
 import { AdvancedMessageRow, MESSAGE_LIST_CLASS } from './advanced-message-row';
-import { fillAdvancedDraft } from './advanced-composer';
-import { AI_BUBBLE_CLASS } from './bubble-style';
+import { fillAdvancedDraft, type ReadingJump } from './advanced-composer';
+import { OutsideContent } from './advanced-stage';
+import { ConversationSearch } from './conversation-search';
+import { AdvancedWaiting } from './advanced-waiting';
+import { aiBubbleClass, replyLook, type ReplyLook } from './bubble-style';
 import type { AskBeforeSpend } from './spend-confirm';
+import { useFollowingScroll } from './use-following-scroll';
 
 /** 最后几条不卸载，出字和重新生成时不会闪 */
 const PINNED_MESSAGES = 2;
 
+export interface JumpHandle {
+  jump: (to: ReadingJump) => void;
+  search: () => void;
+}
+
 /**
- * 高级卡的消息列表。不用简洁模式的虚拟列表：那边靠 transform 定位，会困住作者贴屏幕的面板。
+ * 大世界卡的消息列表。不用简洁模式的虚拟列表：那边靠 transform 定位，会困住作者贴屏幕的面板。
  */
 export function AdvancedMessageList({
   model: m,
   view,
   ask,
   onCopy,
+  jumpRef,
 }: {
   model: ChatPageModel;
   view: AdvancedChatView;
   ask: AskBeforeSpend;
   onCopy: (text: string) => void;
+  /** 输入栏上的搜索和上下箭头用 */
+  jumpRef: RefObject<JumpHandle>;
 }) {
   const { entry: e, turn: t, history: h, branch, guard } = m;
   const messages = useMemo(() => t.messages.filter(isShown), [t.messages]);
@@ -67,14 +78,14 @@ export function AdvancedMessageList({
       if (!blocked) void branch.fork(message);
     },
   });
-  const scroll = useFollowingScroll(t.streaming?.requestId, {
+  const scroll = useFollowingScroll(t.streaming, {
     messages,
     hasMore: h.hasMoreEarlier,
     loadingEarlier: h.loadingEarlier,
     onLoadEarlier: () => void h.handleLoadEarlier(),
     awaitingFirstToken: waiting,
-    thinkingByMessage: t.thinkingByMessage,
   });
+  const { searching, closeSearch } = useComposerButtons(jumpRef, scroll);
   const menuTarget = useMessageListMenuTarget({
     menuMessageId: actions.menuState?.messageId ?? null,
     visibleMessages: messages,
@@ -84,14 +95,9 @@ export function AdvancedMessageList({
   });
 
   const context = useDisplayContext(view, onCopy);
-  const messageActions = useMessageActions(actions, guard, ask);
-  const editAndRegenerate: RegenerateEdited = (...edited) =>
-    ask('edit', () => {
-      void saveEdit(actions, ...edited).then((saved) => {
-        if (saved) void guard.runTurn({ mode: 'regenerate' });
-      });
-    });
-  const timer = <ReplyTimer turn={t.streaming?.requestId ?? 'server'} />;
+  const messageActions = useMessageActions(actions, guard, ask, scroll.showMessage);
+  const editAndRegenerate = regenerateEdited(actions, guard, ask);
+  const turnKey = t.streaming?.requestId ?? 'server';
 
   return (
     <>
@@ -134,8 +140,7 @@ export function AdvancedMessageList({
               ) : (
                 <AdvancedMessage
                   message={message}
-                  thinking={t.thinkingByMessage[messageThinkingKey(message)]}
-                  waiting={index === messages.length - 1 ? timer : undefined}
+                  turn={index === messages.length - 1 ? turnKey : undefined}
                   editable={isEditable(message, latestTurn)}
                   canBranch={canBranchFromMessage(message)}
                   canRegenerate={
@@ -149,36 +154,69 @@ export function AdvancedMessageList({
               )}
             </AdvancedMessageRow>
           ))}
-          {waiting ? <div className={cn('bd-ai-msg', AI_BUBBLE_CLASS)}>{timer}</div> : null}
+          {waiting ? <WaitingBubble turn={turnKey} look={context.look} /> : null}
           <RefusalTip last={messages.at(-1)} />
         </div>
       </div>
-      {scroll.showLatestJump && !actions.editing ? (
-        <LatestJumpButton
-          unseen={scroll.hasUnseenReply}
-          avatarUrl={m.characterAvatarUrl}
-          onClick={scroll.returnToLatest}
-        />
-      ) : null}
+      <FloatingBars
+        model={m}
+        messages={messages}
+        scroll={scroll}
+        editing={actions.editing}
+        searching={searching}
+        onCloseSearch={closeSearch}
+      />
       <MessageMenu actions={actions} target={menuTarget} disabled={blocked} />
     </>
   );
 }
 
-/** 玩家自己发起的每一轮（发送、继续剧情、续写、重新生成）都回到最新，之后没往上翻就一直跟着 */
-function useFollowingScroll(
-  requestId: string | undefined,
-  options: Parameters<typeof useChatMessageScroll>[0]
-) {
-  const scroll = useChatMessageScroll(options);
-  useLayoutEffect(() => scroll.absorbShrink());
-  const toLatest = useRef(scroll.returnToLatest);
-  toLatest.current = scroll.returnToLatest;
-  useEffect(() => {
-    if (requestId) toLatest.current();
-  }, [requestId]);
-  return scroll;
+/** 浮在消息上面、不归作者的样式管的两样：搜索条、有新回复时的提醒 */
+function FloatingBars({
+  model: { history, turn, characterAvatarUrl },
+  messages,
+  scroll,
+  editing,
+  searching,
+  onCloseSearch,
+}: {
+  model: ChatPageModel;
+  messages: ChatMessage[];
+  scroll: ReturnType<typeof useFollowingScroll>;
+  editing: boolean;
+  searching: boolean;
+  onCloseSearch: () => void;
+}) {
+  // 平时用输入栏上的箭头，不挡正文；有新回复时才浮出来提醒
+  const remind = scroll.showLatestJump && (scroll.hasUnseenReply || turn.generating) && !editing;
+  return (
+    <OutsideContent place="overlay">
+      {remind ? (
+        <LatestJumpButton
+          unseen={scroll.hasUnseenReply}
+          avatarUrl={characterAvatarUrl}
+          onClick={scroll.jumpToLatest}
+        />
+      ) : null}
+      {searching ? (
+        <ConversationSearch
+          messages={messages}
+          hasMore={history.hasMoreEarlier}
+          loading={history.loadingEarlier}
+          onLoadEarlier={scroll.loadEarlier}
+          onShow={scroll.showMessage}
+          onClose={onCloseSearch}
+        />
+      ) : null}
+    </OutsideContent>
+  );
 }
+
+const WaitingBubble = ({ turn, look }: { turn: string; look: ReplyLook }) => (
+  <div className={cn('bd-ai-msg', aiBubbleClass(look))}>
+    <AdvancedWaiting turn={turn} />
+  </div>
+);
 
 /** blocked：正在出字或切分支，消息不能改；waiting：已经发出去，新内容还没来（续写时原回复还在上面） */
 function turnState({ entry, turn, branch }: ChatPageModel) {
@@ -195,7 +233,8 @@ function turnState({ entry, turn, branch }: ChatPageModel) {
 const REFUSED = new Set(['content_filter', 'refusal']);
 function RefusalTip({ last }: { last: ChatMessage | undefined }) {
   const enabled = useAdvancedChatStore((state) => state.prefs.refusalTip);
-  if (!enabled || !REFUSED.has(last?.finish_reason ?? '')) return null;
+  // 改过或切回了别的版本，显示的已经不是拒答那一版
+  if (!enabled || last?.edit_version || !REFUSED.has(last?.finish_reason ?? '')) return null;
   return (
     <p role="status" className="py-2 text-[12.5px] text-muted-foreground">
       模型拒答了这一轮，可以重新生成或换个引擎
@@ -238,10 +277,13 @@ function MessageMenu({
 
 /** 引用保持不变，历史消息不会跟着每次出字重画 */
 function useMessageActions(
-  { openMenu, setMenuMode, startInlineEdit }: ListActions,
+  { openMenu, setMenuMode, startInlineEdit, submitEdit }: ListActions,
   { runTurn }: ChatPageModel['guard'],
-  ask: AskBeforeSpend
+  ask: AskBeforeSpend,
+  showMessage: (id: string) => void
 ): AdvancedMessageActions {
+  const latest = useRef({ submitEdit, showMessage });
+  latest.current = { submitEdit, showMessage };
   return useMemo(
     () => ({
       onEdit: startInlineEdit,
@@ -253,10 +295,38 @@ function useMessageActions(
       onRegenerate: () => ask('regenerate', () => void runTurn({ mode: 'regenerate' })),
       onContinue: () =>
         ask('continue_reply', () => void runTurn({ mode: 'regenerate', continueReply: true })),
+      onPickVersion: async (message, content) => {
+        const done = await latest.current.submitEdit(message, content, message.edit_version ?? 0);
+        // 各版长短不一，从头看起
+        if (done) window.requestAnimationFrame(() => latest.current.showMessage(message.id));
+        return done;
+      },
     }),
     [openMenu, setMenuMode, startInlineEdit, runTurn, ask]
   );
 }
+
+/** 输入栏上的「搜索」和上下箭头，动的是这里的列表 */
+function useComposerButtons(
+  ref: RefObject<JumpHandle>,
+  { jumpToStart, jumpToLatest }: ReturnType<typeof useFollowingScroll>
+) {
+  const [searching, setSearching] = useState(false);
+  useImperativeHandle(ref, () => ({
+    jump: (to) => (to === 'start' ? jumpToStart() : jumpToLatest()),
+    search: () => setSearching(true),
+  }));
+  return { searching, closeSearch: () => setSearching(false) };
+}
+
+const regenerateEdited =
+  (actions: ListActions, guard: ChatPageModel['guard'], ask: AskBeforeSpend): RegenerateEdited =>
+  (...edited) =>
+    ask('edit', () => {
+      void saveEdit(actions, ...edited).then((saved) => {
+        if (saved) void guard.runTurn({ mode: 'regenerate' });
+      });
+    });
 
 /** 内容没变就不存，直接当作存好了 */
 async function saveEdit(
@@ -284,19 +354,24 @@ function WholeReplyEditor({
   onRegenerate?: RegenerateEdited;
 }) {
   return (
-    <ChatMessageInlineEditor
-      message={message}
-      wholeReply
-      enabled
-      disabled={disabled}
-      viewportHeight={viewportHeight}
-      pending={actions.pending}
-      error={actions.error}
-      onValidationError={actions.setError}
-      onSave={(content, version) => void actions.submitEdit(message, content, version)}
-      onRegenerate={onRegenerate && ((content, version) => onRegenerate(message, content, version))}
-      onCancel={actions.cancelInlineEdit}
-    />
+    // 编辑框本身半透明，垫一层底色，不然字压在作者的背景图上看不清
+    <div className="rounded-2xl bg-background text-foreground">
+      <ChatMessageInlineEditor
+        message={message}
+        wholeReply
+        enabled
+        disabled={disabled}
+        viewportHeight={viewportHeight}
+        pending={actions.pending}
+        error={actions.error}
+        onValidationError={actions.setError}
+        onSave={(content, version) => void actions.submitEdit(message, content, version)}
+        onRegenerate={
+          onRegenerate && ((content, version) => onRegenerate(message, content, version))
+        }
+        onCancel={actions.cancelInlineEdit}
+      />
+    </div>
   );
 }
 
@@ -318,16 +393,17 @@ function useDisplayContext(
   const copyRef = useRef(onCopy);
   copyRef.current = onCopy;
   const stableCopy = useCallback((text: string) => copyRef.current(text), []);
-  const { display_rules: rules, title } = view;
+  const { display_rules: rules, title, origin, custom_css: css } = view;
   return useMemo(
     () => ({
       title,
+      look: replyLook(origin, css),
       userSteps: displayRuleSteps(rules, 'user'),
       aiSteps: displayRuleSteps(rules, 'ai'),
       runner,
       onCopy: stableCopy,
     }),
-    [rules, title, runner, stableCopy]
+    [rules, title, origin, css, runner, stableCopy]
   );
 }
 
@@ -355,21 +431,4 @@ function openMessageLink(event: MouseEvent<HTMLElement>): void {
   const href = link.getAttribute('href')!;
   if (href.startsWith('#')) document.getElementById(href.slice(1))?.scrollIntoView();
   else if (/^https?:/i.test(link.href)) openExternalUrl(link.href);
-}
-
-/** 回复开始前的计时，和春水一样从 0s 往上数；同一轮里换位置不重新计。 */
-const startedTurns = { turn: '', at: 0 };
-function ReplyTimer({ turn }: { turn: string }) {
-  if (startedTurns.turn !== turn) Object.assign(startedTurns, { turn, at: Date.now() });
-  const elapsed = () => Math.max(0, Math.floor((Date.now() - startedTurns.at) / 1000));
-  const [seconds, setSeconds] = useState(elapsed);
-  useEffect(() => {
-    const timer = window.setInterval(() => setSeconds(elapsed()), 1000);
-    return () => window.clearInterval(timer);
-  });
-  return (
-    <span role="status" aria-label="正在回复" className="text-[13px] text-muted-foreground">
-      {seconds}s
-    </span>
-  );
 }

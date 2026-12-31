@@ -6,7 +6,7 @@ import { queryRestShapedRows } from '../../lib/db.js';
 import { config } from '../../platform/config.js';
 import { resolvePublicCreatorCoverUrls } from '../creator/covers.js';
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const CHARACTER_STORAGE_BUCKET = 'character-images';
 const CREATOR_COVER_PREFIX = 'creator-cover:';
 
@@ -14,6 +14,7 @@ interface SummaryRow {
   id: string;
   name: string | null;
   avatar_url: string | null;
+  is_advanced?: boolean;
 }
 
 function resolveStaticAvatarUrl(characterId: string, avatarUrl: string | null | undefined): string {
@@ -46,7 +47,9 @@ export async function enrichSessionsWithCharacterSummary(
   try {
     const [charRows, versionRows] = await Promise.all([
       queryRestShapedRows<SummaryRow>(
-        Prisma.sql`select id, name, avatar_url from app_core.characters where id = any(${characterIds}::uuid[])`,
+        Prisma.sql`select c.id, c.name, c.avatar_url,
+            exists(select 1 from app_core.advanced_card_drafts d where d.character_id = c.id) as is_advanced
+          from app_core.characters c where c.id = any(${characterIds}::uuid[])`,
         AbortSignal.timeout(5_000)
       ),
       versionIds.length > 0
@@ -87,6 +90,7 @@ export async function enrichSessionsWithCharacterSummary(
 
       return {
         ...session,
+        ...(base?.is_advanced ? { card_format: 'advanced' as const } : {}),
         character_name: rawName,
         character_avatar_url: resolvedAvatar || null,
       };

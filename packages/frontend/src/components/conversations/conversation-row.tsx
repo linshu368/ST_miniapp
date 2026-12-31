@@ -102,9 +102,11 @@ export const ConversationRow = memo(function ConversationRow({
   const actions = useSessionRowActions(session);
   const avatarUrl = character?.avatar_url ? lobbyImageUrl(character.avatar_url) : null;
   // 展开在角色组里时角色名已在上面，标题是区分各段的唯一线索，不按 7 字截断。
-  const name = nested
-    ? session.title?.trim() || character?.name || '对话'
-    : resolveSessionTitle(session.title, character?.name ?? '对话');
+  // 大世界卡的名字多是一句话，截 7 个字常停在半个括号上，整句交给省略号
+  const name =
+    nested || session.card_format === 'advanced'
+      ? session.title?.trim() || character?.name || '对话'
+      : resolveSessionTitle(session.title, character?.name ?? '对话');
 
   if (actions.editing) {
     return (

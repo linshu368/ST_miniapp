@@ -33,7 +33,7 @@ export function LobbySearchBar({
           type="text"
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}
-          placeholder="角色、标签或作者"
+          placeholder="名字、标签或作者"
           aria-label="搜索角色"
           className="h-full min-w-0 flex-1 bg-transparent pl-2.5 pr-3 text-sm tracking-[0.02em] text-foreground outline-none placeholder:text-muted-foreground/70"
         />

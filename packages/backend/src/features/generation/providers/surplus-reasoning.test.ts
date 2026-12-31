@@ -7,6 +7,7 @@ import {
   noteSurplusReasoningRejected,
   surplusReasoningAccepted,
   surplusReasoningBody,
+  withDirectOutputHint,
 } from './surplus-reasoning.js';
 import {
   getProviderModelDirectory,
@@ -190,5 +191,27 @@ describe('strict upstream providers', () => {
     expect(surplusReasoningAccepted('novel-provider', Date.now() + 7 * 60 * 60 * 1000)).toBe(true);
     noteSurplusReasoningRejected('other', 0);
     expect(surplusReasoningAccepted('other', 1)).toBe(false);
+  });
+});
+
+describe('withDirectOutputHint', () => {
+  const messages = [
+    { role: 'system', content: '角色卡' },
+    { role: 'user', content: '上一轮' },
+    { role: 'assistant', content: '回复' },
+    { role: 'user', content: '本轮输入' },
+  ];
+
+  it('asks gemini-helium for direct output only on the last user message', () => {
+    const sent = withDirectOutputHint(messages, 'gemini-helium', false);
+    expect(sent.slice(0, -1)).toEqual(messages.slice(0, -1));
+    expect(sent.at(-1)!.content).toBe('本轮输入\n\n直接输出正文，不要预先分析、规划或推理。');
+    // 历史和落库用的是原消息，不能被改
+    expect(messages.at(-1)!.content).toBe('本轮输入');
+  });
+
+  it('leaves the request alone when the user turned thinking on, or for other models', () => {
+    expect(withDirectOutputHint(messages, 'gemini-helium', true)).toBe(messages);
+    expect(withDirectOutputHint(messages, 'gemini-4-hydrogen', false)).toBe(messages);
   });
 });

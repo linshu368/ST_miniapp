@@ -20,6 +20,9 @@ const mocks = vi.hoisted(() => ({
   checkpoint: vi.fn(),
   begin: vi.fn(),
   promptSnapshot: vi.fn(),
+  cardFormat: vi.fn(),
+  advancedPrompt: vi.fn(),
+  modelOptions: vi.fn(),
 }));
 vi.mock('../../infrastructure/repositories/GenerationObservationRepository.js', () => ({
   GenerationObservationRepository: class {
@@ -44,7 +47,10 @@ vi.mock('../../infrastructure/repositories/ConversationHistoryRepository.js', ()
     requireTurnState = mocks.find;
   },
 }));
-vi.mock('../advanced-chat/repository.js', () => ({ readCardFormat: async () => 'simple' }));
+vi.mock('../advanced-chat/repository.js', () => ({ readCardFormat: mocks.cardFormat }));
+vi.mock('../advanced-chat/prompt-source.js', () => ({
+  loadAdvancedTurnPrompt: mocks.advancedPrompt,
+}));
 vi.mock('../../infrastructure/repositories/CharacterCardRepository.js', () => ({
   CharacterCardRepository: class {
     requireCard = mocks.card;
@@ -74,14 +80,17 @@ vi.mock('../engine/index.js', () => ({
 vi.mock('../generation/index.js', () => ({
   execute: mocks.execute,
   prepareGeneration: mocks.prepare,
-  resolveModelForUser: async () => ({
-    modelId: 'model',
-    provider: 'openrouter',
-    providerModelId: 'model',
-    openRouterModelId: 'model',
-    tier: 'light',
-    entitlement: { active: false, validUntil: null },
-  }),
+  resolveModelForUser: async (_userId: string, options: unknown) => {
+    mocks.modelOptions(options);
+    return {
+      modelId: 'model',
+      provider: 'openrouter',
+      providerModelId: 'model',
+      openRouterModelId: 'model',
+      tier: 'light',
+      entitlement: { active: false, validUntil: null },
+    };
+  },
 }));
 vi.mock('../story-memory/config.js', async () => {
   const { DEFAULT_STORY_MEMORY_CONFIG } = await import('@miniapp/shared');
@@ -116,6 +125,7 @@ function input(mode: { kind: 'send'; content: string } | { kind: 'regenerate' })
 beforeEach(() => {
   Object.values(mocks).forEach((mock) => mock.mockReset());
   mocks.prepare.mockResolvedValue({});
+  mocks.cardFormat.mockResolvedValue('simple');
   mocks.card.mockResolvedValue({ name: 'role', first_mes: 'hello' });
   mocks.buildPrompt.mockReturnValue({ messages: [], sampling: {} });
   mocks.checkpoint.mockResolvedValue(undefined);
@@ -544,6 +554,22 @@ describe('turn lifecycle recovery', () => {
       ).toBe(true);
     }
   );
+
+  it('大世界卡不开放思考：玩家开着也按关发', async () => {
+    mocks.cardFormat.mockResolvedValue('advanced');
+    mocks.advancedPrompt.mockResolvedValue({
+      prompt: { messages: [], sampling: {} },
+      truncatedTurns: 0,
+    });
+    await runConversationTurn({
+      ...input({ kind: 'send', content: 'original' }),
+      thinkingEnabled: true,
+    });
+    expect(mocks.advancedPrompt).toHaveBeenCalledTimes(1);
+    // 选引擎时要知道是大世界卡，有的引擎不给用
+    await expect(mocks.modelOptions.mock.calls[0]![0].cardFormat).resolves.toBe('advanced');
+    expect(mocks.execute.mock.calls[0]![0].thinkingEnabled).toBe(false);
+  });
 
   it.each(['send', 'regenerate'] as const)(
     'explicit off for %s still shows reasoning the model could not turn off',

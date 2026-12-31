@@ -619,6 +619,7 @@ describe('creator polish log fields', () => {
           refused: false,
           refusalKeyword: null,
           refusalOpening: null,
+          refusedMinor: false,
           generationId: null,
           dispatchedAt: 0,
           maxGapMs: 300,

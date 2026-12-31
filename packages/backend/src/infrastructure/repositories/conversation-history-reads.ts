@@ -103,6 +103,37 @@ export class ConversationHistoryReads {
     return data as unknown as ConversationHistoryRow | null;
   }
 
+  /**
+   * 同一轮的各版回复原文。旧版玩家改过的，原文和改后的都在；当前这条改过的只给原文，改后的页面上就有。
+   */
+  async listReplyVersions(input: {
+    userId: string;
+    sessionId: string;
+    messageId: string;
+  }): Promise<string[]> {
+    const rows = await queryRestShapedRows<{
+      revision: number;
+      reply: string | null;
+      edited: string | null;
+    }>(
+      Prisma.sql`select h.revision, h.assistant_reply as reply,
+          case when h.id <> shown.id and not o.deleted then o.content end as edited
+        from experience.chat_history shown
+        join experience.chat_sessions s on s.id = shown.session_id and s.deleted_at is null
+        join experience.chat_history h
+          on h.session_id = shown.session_id and h.turn_index = shown.turn_index
+        left join experience.chat_message_overrides o
+          on o.session_id = h.session_id and o.message_id = h.id and o.role = 'assistant'
+        where shown.id = ${input.messageId}::uuid and shown.session_id = ${input.sessionId}::uuid
+          and s.user_id = ${input.userId}::uuid and h.status <> 'streaming'`,
+      AbortSignal.timeout(5_000)
+    );
+    const written = rows
+      .sort((a, b) => a.revision - b.revision)
+      .flatMap(({ reply, edited }) => [reply, edited]);
+    return [...new Set(written.filter((text): text is string => Boolean(text?.trim())))];
+  }
+
   /** 试聊轮数上限用：本段已生成的全部不同轮数（含已删除，不含重写增量），防止删老留新无限续聊。 */
   async countGeneratedRounds(sessionId: string, signal: AbortSignal): Promise<number> {
     try {

@@ -1,4 +1,7 @@
-import { STREAMING_STALE_SECONDS } from './conversation-history-types.js';
+import {
+  ADVANCED_STREAMING_STALE_SECONDS,
+  STREAMING_STALE_SECONDS,
+} from './conversation-history-types.js';
 // Public conversation repository facade; generation identity is written by the atomic admission RPC, which also
 // derives the display projection from the frozen prompt (the prompt itself is not stored). Display reads never require
 // provider snapshots.
@@ -370,12 +373,15 @@ export class ConversationHistoryRepository {
   }
 
   async recoverStaleStreaming(sessionId: string): Promise<void> {
-    const cutoff = new Date(Date.now() - STREAMING_STALE_SECONDS * 1000).toISOString();
+    const before = (seconds: number) => new Date(Date.now() - seconds * 1000).toISOString();
     // 每轮对话准备阶段都要查，几乎总是空：查询走直连（见 lib/db.ts），命中后的认领与收尾照旧。
     const candidates = await queryRestShapedRows<{ id: string }>(
-      Prisma.sql`select id from experience.chat_history
-        where session_id = ${sessionId}::uuid and status = 'streaming'
-          and created_at < ${cutoff}::timestamptz`,
+      Prisma.sql`select h.id from experience.chat_history h
+        where h.session_id = ${sessionId}::uuid and h.status = 'streaming'
+          and h.created_at < ${before(STREAMING_STALE_SECONDS)}::timestamptz
+          and (h.created_at < ${before(ADVANCED_STREAMING_STALE_SECONDS)}::timestamptz
+            or not exists (select 1 from app_core.advanced_card_drafts d
+              where d.character_id = h.character_id))`,
       AbortSignal.timeout(5_000)
     ).catch((error: unknown) => {
       throw new Error(`读取超时对话回复失败：${(error as Error).message}`, { cause: error });
@@ -450,6 +456,10 @@ export class ConversationHistoryRepository {
 
   findCurrentTurnById(...args: Parameters<ConversationHistoryReads['findCurrentTurnById']>) {
     return this.reads.findCurrentTurnById(...args);
+  }
+
+  listReplyVersions(...args: Parameters<ConversationHistoryReads['listReplyVersions']>) {
+    return this.reads.listReplyVersions(...args);
   }
 
   countGeneratedRounds(...args: Parameters<ConversationHistoryReads['countGeneratedRounds']>) {

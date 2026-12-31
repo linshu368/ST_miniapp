@@ -57,6 +57,8 @@ export async function GET(request: Request) {
       ? `&limit=${LOBBY_ROTATION_HEAD_SIZE}`
       : '';
 
+  const format = params.get('format') === 'advanced' && !limit ? '&format=advanced' : '';
+
   let selection = '';
   if (params.has('ids')) {
     const ids = PublicLobbyHeadIdsSchema.safeParse(params.get('ids'));
@@ -81,11 +83,14 @@ export async function GET(request: Request) {
   const upstreamStartedAt = performance.now();
   const deadline = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS);
   try {
-    const upstream = await fetch(`${BACKEND_URL}/api/characters?sort=${sort}${limit}${selection}`, {
-      cache: 'no-store',
-      signal: AbortSignal.any([request.signal, deadline]),
-      headers: { 'X-Request-Id': observation.requestId },
-    });
+    const upstream = await fetch(
+      `${BACKEND_URL}/api/characters?sort=${sort}${limit}${format}${selection}`,
+      {
+        cache: 'no-store',
+        signal: AbortSignal.any([request.signal, deadline]),
+        headers: { 'X-Request-Id': observation.requestId },
+      }
+    );
     observation.upstream(upstream.headers);
     const body = await upstream.text();
     const upstreamMs = performance.now() - upstreamStartedAt;

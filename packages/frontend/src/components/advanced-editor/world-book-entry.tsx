@@ -1,7 +1,7 @@
 'use client';
 
-import { memo } from 'react';
-import { ChevronDown, X } from 'lucide-react';
+import { memo, type DragEvent } from 'react';
+import { ChevronDown, GripVertical, X } from 'lucide-react';
 import type { AdvancedWorldBookEntry, AdvancedWorldBookGroup } from '@miniapp/shared';
 import { readTrigger, triggerSummary, writeTrigger } from '@/lib/advanced-card/world-book-trigger';
 import { cn } from '@/lib/utils';
@@ -20,6 +20,9 @@ export interface WorldBookRowActions {
   onRemove: (index: number) => void;
   onPickGroup: (index: number) => void;
   onSelect: (index: number) => void;
+  onDragStart: (index: number, event: DragEvent) => void;
+  /** 放到这一条的前面 */
+  onDropBefore: (index: number, event: DragEvent) => void;
 }
 
 /** 条目可能上千条，只有改到的那一行重新渲染。 */
@@ -30,10 +33,13 @@ export const WorldBookRow = memo(function WorldBookRow({
   selected,
   group,
   actions,
+  beside,
 }: {
   entry: AdvancedWorldBookEntry;
   index: number;
   open: boolean;
+  /** 电脑上内容开在右边，这一行只是列表，能拖动 */
+  beside: boolean;
   /** null = 不在多选 */
   selected: boolean | null;
   group: AdvancedWorldBookGroup | null;
@@ -44,12 +50,27 @@ export const WorldBookRow = memo(function WorldBookRow({
   const places = POSITIONS.filter(({ value }) => entry.insertionPositions.includes(value));
   return (
     <li
+      onDragOver={beside ? (event) => event.preventDefault() : undefined}
+      onDrop={beside ? (event) => actions.onDropBefore(index, event) : undefined}
       className={cn(
-        'mt-2 overflow-hidden rounded-2xl border border-border/70 bg-card [contain-intrinsic-size:auto_52px] [content-visibility:auto]',
+        'group/row mt-2 overflow-hidden rounded-2xl border border-border/70 bg-card [contain-intrinsic-size:auto_52px] [content-visibility:auto]',
+        beside && 'mt-1 rounded-xl border-transparent bg-transparent hover:bg-foreground/[0.05]',
+        beside && open && 'bg-foreground/[0.1] hover:bg-foreground/[0.1]',
         !entry.enabled && !open && 'opacity-60'
       )}
     >
-      <div className="flex min-h-[52px] items-center gap-2 pl-3 pr-1">
+      <div className={cn('flex min-h-[52px] items-center gap-2 pl-3 pr-1', beside && 'pl-1')}>
+        {beside && selected === null ? (
+          <span
+            draggable
+            aria-hidden
+            title="拖动排序"
+            onDragStart={(event) => actions.onDragStart(index, event)}
+            className="grid h-8 w-4 shrink-0 cursor-grab place-items-center text-muted-foreground opacity-0 group-hover/row:opacity-100"
+          >
+            <GripVertical className="size-4" />
+          </span>
+        ) : null}
         {selected === null ? null : (
           <input
             type="checkbox"
@@ -78,7 +99,7 @@ export const WorldBookRow = memo(function WorldBookRow({
               {summary} · {places.map(({ short }) => short).join('、') || '系统'}
             </span>
           </span>
-          {selected === null ? (
+          {selected === null && !beside ? (
             <ChevronDown
               className={cn(
                 'size-4 shrink-0 text-muted-foreground transition-transform',
@@ -94,7 +115,7 @@ export const WorldBookRow = memo(function WorldBookRow({
           onChange={(enabled) => actions.onChange(index, { ...entry, enabled })}
         />
       </div>
-      {open ? (
+      {open && !beside ? (
         <EntryForm
           entry={entry}
           group={group}
@@ -107,7 +128,8 @@ export const WorldBookRow = memo(function WorldBookRow({
   );
 });
 
-function EntryForm({
+/** 一条的全部内容。电脑上按右边的宽度排成两列，尽量一屏看完。 */
+export function EntryForm({
   entry,
   group,
   onChange,
@@ -121,14 +143,14 @@ function EntryForm({
   onRemove: () => void;
 }) {
   return (
-    <div className="space-y-3 border-t border-border/60 px-3 pb-2 pt-2">
+    <div className="space-y-3 border-t border-border/60 px-3 pb-2 pt-2 pc:border-0 pc:p-0 roomy:grid roomy:grid-cols-2 roomy:gap-x-5 roomy:gap-y-4 roomy:space-y-0">
       <TextField
         label="名称"
         value={entry.name}
         onChange={(name) => onChange({ ...entry, name })}
       />
-      <div className="flex items-center justify-between">
-        <span className="text-[13px] font-semibold">分组</span>
+      <div className="flex items-center justify-between roomy:items-end roomy:pb-1">
+        <span className="text-[13px] font-semibold roomy:pb-3">分组</span>
         <button type="button" onClick={onPickGroup} className="min-h-11 text-[13px] text-primary">
           {group?.name || '未分组'}
         </button>
@@ -172,14 +194,16 @@ function EntryForm({
           onChange={(insertionOrder) => onChange({ ...entry, insertionOrder })}
         />
       </div>
-      <TextArea
-        label="内容"
-        rows={6}
-        placeholder="当关键词被触发时插入的内容"
-        value={entry.content}
-        onChange={(content) => onChange({ ...entry, content })}
-      />
-      <div className="flex justify-end">
+      <div className="roomy:col-span-2 pc:[&_textarea]:min-h-[max(12rem,calc(100dvh-34rem))]">
+        <TextArea
+          label="内容"
+          rows={6}
+          placeholder="当关键词被触发时插入的内容"
+          value={entry.content}
+          onChange={(content) => onChange({ ...entry, content })}
+        />
+      </div>
+      <div className="flex justify-end roomy:col-span-2">
         <DeleteText onClick={onRemove} />
       </div>
     </div>

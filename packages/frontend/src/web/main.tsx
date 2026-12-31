@@ -20,9 +20,11 @@ import { PagePerfTracker } from '@/lib/perf/PagePerfTracker';
 import { initializeEngineeringTelemetry } from '@/lib/perf/grafana';
 import { afterFirstScreen } from '@/lib/after-first-screen';
 import { ensureEntryPhaseWatching, useEntryBackgroundReady } from '@/lib/entry-phase';
+import { isEmbeddedTest } from '@/lib/embedded-test';
 import { bindNavigationQuietWindow } from '@/lib/navigation-quiet-window';
 import '@/lib/sentry/initialize';
 import '@/app/globals.css';
+import '@/app/desktop.css';
 import { readBrowserLandingPath } from '@/lib/landing-route';
 import { detectRuntimeClientSurface } from '@/lib/policy/runtime-surface';
 import { AndroidShellHost } from '@/components/native/android-shell-host';
@@ -81,7 +83,8 @@ function BusinessEffects() {
     };
   }, []);
   // 游客没有账号：进群/礼券弹窗、后台回复、入口统计都不跑，省掉一批注定被拦的请求。
-  if (path.startsWith('/auth/') || guest) return null;
+  // 编辑页里内嵌的试聊也不跑，外层那一份已经在跑了。
+  if (path.startsWith('/auth/') || guest || isEmbeddedTest()) return null;
   if (!ready && !playerAssistantOpen) return null;
   return (
     <Suspense fallback={null}>
@@ -157,6 +160,7 @@ function App() {
   useEffect(() => bindNavigationQuietWindow(), []);
   // 放在根级初始化工程遥测，避免登录门禁（ProductAuthGate）或游客态阻塞 Web 端上报队列冲洗。
   useEffect(() => {
+    if (isEmbeddedTest()) return;
     let cancelled = false;
     void afterFirstScreen().then(() => {
       if (!cancelled) void initializeEngineeringTelemetry();
@@ -168,7 +172,7 @@ function App() {
   return (
     <QueryClientProvider client={getQueryClient()}>
       <AppearanceSync telegramReady={false} />
-      <PagePerfTracker pathname={pathname} />
+      {isEmbeddedTest() ? null : <PagePerfTracker pathname={pathname} />}
       <ErrorBoundary
         fallback={
           <main className="grid min-h-dvh place-items-center p-8">

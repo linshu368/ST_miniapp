@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { ImagePlus, Loader2, Sparkles, Upload, X } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -135,6 +135,7 @@ export function VisualResources({ editor }: { editor: AdvancedEditorModel }) {
   const actions = useImageActions(editor);
   const [urlSlot, setUrlSlot] = useState<AdvancedImageSlot | null>(null);
   const [zoom, setZoom] = useState<string | null>(null);
+  const hovered = usePasteImage(editor, actions);
   const slot = (name: AdvancedImageSlot) => (
     <ImageSlot
       key={name}
@@ -143,14 +144,20 @@ export function VisualResources({ editor }: { editor: AdvancedEditorModel }) {
       actions={actions}
       onUrl={() => setUrlSlot(name)}
       onZoom={setZoom}
+      onHover={(over) => {
+        hovered.current = over ? name : null;
+      }}
     />
   );
   return (
     <Panel title="视觉资源">
-      {slot('cover')}
-      <div className="mt-4 grid grid-cols-2 gap-3">
-        {slot('background_desktop')}
-        {slot('background_mobile')}
+      {/* 电脑上三张并排，外层这一格让开，里面两张直接排进来 */}
+      <div className="roomy:grid roomy:grid-cols-3 roomy:gap-4">
+        {slot('cover')}
+        <div className="mt-4 grid grid-cols-2 gap-3 roomy:contents">
+          {slot('background_desktop')}
+          {slot('background_mobile')}
+        </div>
       </div>
       {urlSlot ? (
         <UrlSheet
@@ -176,20 +183,91 @@ export function VisualResources({ editor }: { editor: AdvancedEditorModel }) {
   );
 }
 
+/** 粘贴图片：鼠标停在哪张就给哪张，没停在图上就给第一张空着的。粘贴文字不受影响。 */
+function usePasteImage(editor: AdvancedEditorModel, actions: ReturnType<typeof useImageActions>) {
+  const hovered = useRef<AdvancedImageSlot | null>(null);
+  const paste = useRef<(file: File) => void>(() => undefined);
+  paste.current = (file) => {
+    const slots: AdvancedImageSlot[] = ['cover', 'background_desktop', 'background_mobile'];
+    const slot = hovered.current ?? slots.find((name) => !editor.content.display[name]);
+    if (slot && !actions.busy) void actions.upload(slot, file);
+  };
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent) => {
+      const file = [...(event.clipboardData?.files ?? [])].find(({ type }) =>
+        type.startsWith('image/')
+      );
+      if (!file) return;
+      event.preventDefault();
+      paste.current(file);
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, []);
+  return hovered;
+}
+
+function UrlButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="-my-2 min-h-10 shrink-0 whitespace-nowrap text-xs text-primary"
+    >
+      URL 输入
+    </button>
+  );
+}
+
+function EmptySlot({ ratio }: { ratio: string }) {
+  return (
+    <span className="absolute inset-0 grid place-content-center justify-items-center gap-2 text-xs text-muted-foreground">
+      <ImagePlus className="size-7" strokeWidth={1.3} aria-hidden />
+      {ratio}
+      <span className="hidden roomy:block">拖入或粘贴</span>
+    </span>
+  );
+}
+
+function useFileDrop(onFile: (file: File) => void) {
+  const [over, setOver] = useState(false);
+  return {
+    over,
+    handlers: {
+      onDragOver: (event: DragEvent) => {
+        if (!event.dataTransfer.types.includes('Files')) return;
+        event.preventDefault();
+        setOver(true);
+      },
+      onDragLeave: () => setOver(false),
+      onDrop: (event: DragEvent) => {
+        const file = event.dataTransfer.files[0];
+        setOver(false);
+        if (!file) return;
+        event.preventDefault();
+        onFile(file);
+      },
+    },
+  };
+}
+
 function ImageSlot({
   slot,
   editor,
   actions,
   onUrl,
   onZoom,
+  onHover,
 }: {
   slot: AdvancedImageSlot;
   editor: AdvancedEditorModel;
   actions: ReturnType<typeof useImageActions>;
   onUrl: () => void;
   onZoom: (url: string) => void;
+  onHover: (over: boolean) => void;
 }) {
   const picker = useRef<HTMLInputElement>(null);
+  const drop = useFileDrop((file) => void actions.upload(slot, file));
   const { name, ratio } = SLOT_TEXT[slot];
   const ref = editor.content.display[slot];
   const assetId = advancedImageAssetId(ref);
@@ -198,26 +276,23 @@ function ImageSlot({
   const cover = slot === 'cover';
   const failed = actions.failed?.slot === slot ? actions.failed.message : '';
   return (
-    <div role="group" aria-label={name}>
-      <Label
-        required={cover}
-        extra={
-          <button
-            type="button"
-            onClick={onUrl}
-            className="-my-2 min-h-10 shrink-0 whitespace-nowrap text-xs text-primary"
-          >
-            URL 输入
-          </button>
-        }
-      >
+    <div
+      role="group"
+      aria-label={name}
+      onPointerEnter={() => onHover(true)}
+      onPointerLeave={() => onHover(false)}
+      {...drop.handlers}
+    >
+      <Label required={cover} extra={<UrlButton onClick={onUrl} />}>
         {name}
       </Label>
-      <div className={cn(cover && 'mx-auto w-[206px]')}>
+      <div className={cn(cover && 'mx-auto w-[206px] roomy:w-full')}>
         <div
           className={cn(
             'relative overflow-hidden rounded-2xl border border-border bg-background',
-            cover ? 'aspect-[3/4]' : 'h-[132px]'
+            cover ? 'aspect-[3/4]' : 'h-[132px]',
+            'roomy:aspect-auto roomy:h-[17rem]',
+            drop.over && 'border-primary ring-2 ring-primary/40'
           )}
         >
           {busy && busy !== 'generate' ? (
@@ -249,10 +324,7 @@ function ImageSlot({
               )}
             </>
           ) : (
-            <span className="absolute inset-0 grid place-content-center justify-items-center gap-2 text-xs text-muted-foreground">
-              <ImagePlus className="size-7" strokeWidth={1.3} aria-hidden />
-              {ratio}
-            </span>
+            <EmptySlot ratio={ratio} />
           )}
         </div>
         <div className="mt-2 grid grid-cols-2 gap-2">

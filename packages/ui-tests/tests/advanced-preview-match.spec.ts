@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Page } from '@playwright/test';
+import type { Frame, Page } from '@playwright/test';
 import { replied, say } from './advanced-chat.js';
 import { expect, previewApiUrl, test } from './fixtures.js';
 
@@ -30,6 +30,20 @@ const CSS = `#advanced-chat{font-family:serif}
 const GUIDE =
   '<style>body{margin:0}.p{height:100vh;background:#234}@media(max-width:380px){.p{background:#a33}}</style><div class="p">引导</div>';
 
+const STATE_RULE = {
+  id: 'r1',
+  name: '状态',
+  enabled: true,
+  kind: 'replace',
+  target: ['ai'],
+  layer: 'display',
+  pattern: '<state>(.*?)\\|(.*?)</state>',
+  replacement: '<details open><summary>状态</summary>$1 $2</details>',
+  dialect: 'js',
+  flags: 'g',
+  first_only: false,
+};
+
 async function importCard(page: Page, card: object): Promise<string> {
   const id = randomUUID();
   const raw = { version: 2, ns: 'taberna', braindance: { title: '雾港灯塔', ...card } };
@@ -40,7 +54,7 @@ async function importCard(page: Page, card: object): Promise<string> {
   return id;
 }
 
-async function measure(page: Page) {
+async function measure(page: Page | Frame) {
   return page.evaluate((parts) => {
     const root = document.querySelector('#advanced-chat')!;
     const look = (node: Element) => {
@@ -104,25 +118,14 @@ async function guideSize(page: Page) {
   return null;
 }
 
-test('@advanced @advanced-editor 编辑页的预览和玩家看到的逐项一致', async ({ page, preview }) => {
+test('@advanced @advanced-editor @phone 编辑页的预览和玩家看到的逐项一致', async ({
+  page,
+  preview,
+}) => {
   const id = await importCard(page, {
     assets: { customCss: CSS, background: { mobile: `${previewApiUrl}/assets/scene.svg?tone=1` } },
     openings: [{ user: `照着回复：${REPLY}`, ai: REPLY }],
-    text_rules: [
-      {
-        id: 'r1',
-        name: '状态',
-        enabled: true,
-        kind: 'replace',
-        target: ['ai'],
-        layer: 'display',
-        pattern: '<state>(.*?)\\|(.*?)</state>',
-        replacement: '<details open><summary>状态</summary>$1 $2</details>',
-        dialect: 'js',
-        flags: 'g',
-        first_only: false,
-      },
-    ],
+    text_rules: [STATE_RULE],
   });
   const openPreview = async () => {
     await page.goto(`/creation/advanced/${id}`);
@@ -170,4 +173,31 @@ test('@advanced @advanced-editor 编辑页的预览和玩家看到的逐项一�
     // 玩家气泡的宽度跟着字数走，示例和真实的话不一样长
     if (!part.includes('.bd-user-')) expect.soft(sample[part], part).toEqual(real[part]);
   }
+});
+
+test('@desktop 电脑上编辑时，右边的手机预览和真手机上看到的一致', async ({ page }) => {
+  const id = await importCard(page, {
+    // 作者按屏幕宽度写的样式，也要按手机算
+    assets: { customCss: `${CSS}\n@media(min-width:900px){.bd-topbar{background:rgb(250,0,0)}}` },
+    openings: [{ user: `照着回复：${REPLY}`, ai: REPLY }],
+    text_rules: [STATE_RULE],
+  });
+  await page.goto(`/creation/advanced/${id}`);
+  await page.getByRole('tab', { name: '试聊', exact: true }).click();
+  const chat = page.frameLocator('iframe[title="试聊"]');
+  await chat.locator('.bd-opening').first().click();
+  await expect(chat.locator('.bd-ai-msg .bd-msg-actions')).toHaveCount(1);
+  // 试聊过以后，预览里就是最近一轮的真实对话
+  await page.getByRole('tab', { name: '对话页', exact: true }).click();
+  const preview = page.locator('iframe[title="对话页预览"]');
+  await expect(preview.contentFrame().locator('.bd-ai-msg details')).toHaveText('状态体力 80');
+  const phone = (await (await preview.elementHandle())!.contentFrame())!;
+  const shown = await measure(phone);
+
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.goto(`/chat/${id}`);
+  await page.locator('.bd-opening').first().click();
+  await replied(page);
+  const real = await measure(page);
+  for (const part of Object.keys(real)) expect.soft(shown[part], part).toEqual(real[part]);
 });

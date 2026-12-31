@@ -14,7 +14,7 @@ import { compressCover } from '../../lib/image-thumbnail.js';
 import { hasCreatorCoverAsset, storeCreatorCoverBytes } from '../creator/covers.js';
 import { officialCreatorId } from '../creator/official.js';
 import { convertCard, storableJson } from './convert/index.js';
-import { hashedUuid, transferCardImage } from './images.js';
+import { hashedUuid, imageUnavailable, transferCardImage } from './images.js';
 import { AdvancedCardRepository } from './repository.js';
 
 const failure = (code: string, message: string) => Object.assign(new Error(message), { code });
@@ -38,6 +38,7 @@ export async function importPurchasedCard(
   if (!card) {
     const display = await storeOwnImages(converted.content.display, ownerId);
     if (!advancedImageAssetId(display.cover)) {
+      if (!input.cover_base64) throw imageUnavailable('cover');
       display.cover = `asset:${await storeCover(id, ownerId, Buffer.from(input.cover_base64, 'base64'))}`;
       coverUsed = true;
     }
@@ -87,7 +88,11 @@ async function storeOwnImages(display: AdvancedCardContent['display'], ownerId: 
   const stored = { ...display };
   for (const slot of IMAGE_SLOTS) {
     if (!display[slot] || advancedImageAssetId(display[slot])) continue;
-    const image = await transferCardImage(ownerId, display[slot]).catch(() => null);
+    const store = () => transferCardImage(ownerId, display[slot]);
+    // 对方图床偶尔断一下，再取一次
+    const image = await store()
+      .catch(store)
+      .catch(() => null);
     if (image) stored[slot] = `asset:${image.asset_id}`;
   }
   return stored;

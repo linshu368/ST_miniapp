@@ -1,0 +1,173 @@
+/*
+  电脑宽屏。手机样式是默认值，这里只做加法：没有专门适配过的新页面，
+  自动得到左侧导航、居中内容和居中弹窗。条件与 tailwind.config.ts 的 PC_MEDIA 一致。
+*/
+.side-nav-when-mini {
+  display: none;
+}
+
+@media (min-width: 900px) and (min-height: 480px) {
+  /* —— 夜间配色：茄紫、暗红、墨绿晕开的底色，彩色只给最重要的操作 —— */
+  html.dark {
+    --background: 322 17% 11.5%;
+    --foreground: 330 24% 95%;
+    --card: 324 14% 16.5%;
+    --card-foreground: 330 24% 95%;
+    --popover: 322 16% 15%;
+    --popover-foreground: 330 24% 95%;
+    --secondary: 325 12% 21%;
+    --muted: 322 14% 14%;
+    --muted-foreground: 326 10% 71%;
+    --accent: 350 20% 21%;
+    --accent-foreground: 8 78% 77%;
+    --border: 326 10% 25%;
+    --input: 326 10% 27%;
+    --primary: 8 78% 77%;
+    --primary-fill: 3 48% 47%;
+    --primary-foreground: 20 60% 98%;
+    --ring: 8 60% 66%;
+    --glow: 3 60% 60%;
+    --bubble-user: 340 22% 22%;
+    --page: transparent;
+    --surface: hsl(var(--card));
+    --surface-2: hsl(var(--card));
+    --overlay: rgb(14 8 12 / 0.66);
+  }
+  /* 单独一层、固定不动：写在 body 背景里滚动时要整屏重画 */
+  html.dark body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background:
+      radial-gradient(56rem 40rem at 96% -6%, hsl(311 32% 21% / 0.9), transparent 72%),
+      radial-gradient(60rem 40rem at 46% 46%, hsl(6 40% 16% / 0.7), transparent 72%),
+      radial-gradient(58rem 38rem at 90% 108%, hsl(100 18% 15% / 0.8), transparent 72%),
+      hsl(var(--background));
+  }
+  /* 页面自己铺的底色让开，晕开的底色才透得出来 */
+  html.dark [data-main-content] :is(main, .bg-page) {
+    background-color: transparent;
+  }
+
+  /* —— 左侧导航 —— */
+  :root {
+    --app-nav-height: 0px;
+  }
+  .side-nav {
+    width: var(--side-nav-width);
+    background: hsl(312 21% 13% / 0.72);
+    border-right: 1px solid hsl(var(--foreground) / 0.07);
+  }
+  html:not(.dark) .side-nav {
+    background: hsl(var(--card));
+  }
+  .side-nav-create,
+  .create-pill {
+    background: linear-gradient(90deg, hsl(309 50% 30% / 0.75), hsl(28 50% 28% / 0.55));
+    color: hsl(var(--foreground));
+  }
+  html:not(.dark) :is(.side-nav-create, .create-pill) {
+    background: hsl(var(--accent));
+  }
+  .create-pill {
+    border-color: transparent;
+    box-shadow: none;
+  }
+  html {
+    --side-nav-width: 13.5rem;
+  }
+  html[data-side-nav='mini'] {
+    --side-nav-width: 4.25rem;
+  }
+  html[data-side-nav='mini'] :is(.side-nav-label, .side-nav-when-full) {
+    display: none;
+  }
+  html[data-side-nav='mini'] .side-nav-when-mini {
+    display: block;
+  }
+  /* 盖过 globals.css 里网页版 72rem 的限宽 */
+  html:root [data-main-content] {
+    max-width: none;
+  }
+  html:root [data-main-content][data-side-nav-on] {
+    --side-nav: var(--side-nav-width);
+    padding-left: var(--side-nav);
+    overflow-x: clip;
+  }
+  /* 创作、聊天这类占满整屏的页面不留边 */
+  html:root [data-main-content]:not([data-side-nav-on]) {
+    padding-inline: 0;
+  }
+
+  /* —— 以下几条替没有适配过的手机页面兜底，新页面不用逐个改 —— */
+  /* 单列的窄页放宽一些；自己写了 `pc:max-w-*` 的听它自己的 */
+  html:root
+    [data-side-nav-on]
+    :is(main, .fixed):is(.max-w-md, .max-w-lg):not([class*='pc:max-w-']) {
+    max-width: 44rem;
+  }
+  /* 贴着屏幕边的条和提示让开侧栏，按内容区居中 */
+  [data-side-nav-on] .fixed:is(.inset-x-0, .inset-x-3, .inset-x-4) {
+    left: calc(var(--side-nav) + 1rem);
+  }
+  [data-side-nav-on] .fixed.left-1\/2 {
+    margin-left: calc(var(--side-nav) / 2);
+  }
+  /* 整屏高的页面自带的头尾，底色跟着页面走 */
+  html.dark [data-side-nav-on] main > :is(header, footer) {
+    background-color: transparent;
+  }
+  /* 吸顶条只有内容那么宽，底色铺满整行才不会露出两边 */
+  [data-side-nav-on] .sticky:not([class*='bottom-']) {
+    background: transparent;
+    border-color: transparent;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+  [data-side-nav-on] .sticky:not([class*='bottom-'])::before {
+    content: '';
+    position: absolute;
+    inset: 0 -100vmax;
+    z-index: -1;
+    background: hsl(var(--background) / 0.94);
+    border-bottom: 1px solid hsl(var(--foreground) / 0.07);
+  }
+
+  /* 里面的 `roomy:` 按这一栏的宽度排；手机上不设，那些样式就不会生效 */
+  .room {
+    container-type: inline-size;
+  }
+
+  /* —— 底部抽屉改成居中弹窗。`:where` 不占优先级，调用方自己写的宽度照样有效 —— */
+  :where([data-sheet='bottom']) {
+    width: 100%;
+    max-width: 32rem;
+    height: fit-content;
+  }
+  [data-sheet='bottom'][data-sheet] {
+    inset: 0;
+    margin: auto;
+    max-height: min(86dvh, 52rem);
+    border: 1px solid hsl(var(--border));
+    border-radius: 1.125rem;
+    box-shadow: 0 24px 80px rgb(0 0 0 / 0.5);
+    --tw-enter-translate-y: 0.75rem;
+    --tw-exit-translate-y: 0.75rem;
+    --tw-enter-opacity: 0;
+    --tw-exit-opacity: 0;
+  }
+}
+
+/* 窗口不太宽时侧栏默认只留图标，内容优先；用户自己展开过就听用户的 */
+@media (min-width: 900px) and (max-width: 1179.98px) and (min-height: 480px) {
+  html:not([data-side-nav='full']) {
+    --side-nav-width: 4.25rem;
+  }
+  html:not([data-side-nav='full']) :is(.side-nav-label, .side-nav-when-full) {
+    display: none;
+  }
+  html:not([data-side-nav='full']) .side-nav-when-mini {
+    display: block;
+  }
+}

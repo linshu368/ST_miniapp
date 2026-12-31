@@ -88,7 +88,8 @@ export const LOBBY_PRIMARY_CATEGORIES: readonly LobbyCategoryDefinition[] = [
   },
   {
     id: 'world',
-    label: '大世界',
+    // 不叫「大世界」：那是大厅另一个分区的名字，这里收的是玩法偏冒险的纯文本卡
+    label: '冒险',
     tier: 'primary',
     matchTags: [
       '大世界',
@@ -246,7 +247,16 @@ export const LOBBY_SECONDARY_CATEGORIES: readonly LobbyCategoryDefinition[] = [
   { id: 'yiban', label: '一般向', tier: 'secondary', matchTags: ['一般向', '剧情向'] },
 ];
 
+/** 「续章」不按标签筛，选中时列表换成玩家分享的续章；放进分类里是为了返回、切分区时一样记得住。 */
+export const LOBBY_CONTINUATION_CATEGORY: LobbyCategoryDefinition = {
+  id: 'continuation',
+  label: '续章',
+  tier: 'primary',
+  matchTags: [],
+};
+
 export const ALL_LOBBY_CATEGORIES: readonly LobbyCategoryDefinition[] = [
+  LOBBY_CONTINUATION_CATEGORY,
   ...LOBBY_PRIMARY_CATEGORIES,
   ...LOBBY_SECONDARY_CATEGORIES,
 ];

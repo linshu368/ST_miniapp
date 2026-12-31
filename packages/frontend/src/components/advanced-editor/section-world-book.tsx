@@ -1,19 +1,20 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type DragEvent } from 'react';
 import type { AdvancedWorldBookEntry, AdvancedWorldBookGroup } from '@miniapp/shared';
 import { Button } from '@/components/ui/button';
 import { saveJsonFile } from './save-file';
 import { exportWorldBook, parseWorldBook } from '@/lib/advanced-card/world-book-json';
 import { newWorldBookEntry } from '@/lib/advanced-card/world-book-trigger';
+import { useWide } from '@/lib/use-wide';
+import { cn } from '@/lib/utils';
 import { createUuid } from '@/lib/uuid';
 import { EditorSheet, SheetRow } from './editor-sheet';
-import { AddButton, Empty, removeAt, replaceAt, SmallButton, TextField } from './fields';
+import { AddButton, Empty, SmallButton, TextField } from './fields';
 import type { AdvancedEditorModel } from './use-advanced-editor';
-import { WorldBookRow, type WorldBookRowActions } from './world-book-entry';
+import { EntryForm, WorldBookRow, type WorldBookRowActions } from './world-book-entry';
+import { draggedRow, groupIdOf, moveEntry, useRowActions, type Panel } from './use-world-book-rows';
 
-const groupIdOf = (entry: AdvancedWorldBookEntry) =>
-  typeof entry.categoryId === 'string' ? entry.categoryId : '';
 const withGroup = ({ categoryId: _old, ...entry }: AdvancedWorldBookEntry, id: string) =>
   (id ? { ...entry, categoryId: id } : entry) as AdvancedWorldBookEntry;
 
@@ -42,10 +43,37 @@ function groupRows(
   ].filter(({ group, rows }) => rows.length || (group && !word));
 }
 
-type Panel =
-  | { kind: 'group'; indexes: number[] }
-  | { kind: 'name'; group: AdvancedWorldBookGroup | null }
-  | null;
+/** 电脑上右边那一栏：正在编辑的那一条 */
+function EntryPane({
+  index,
+  entry,
+  group,
+  empty,
+  actions,
+}: {
+  index: number | null;
+  entry: AdvancedWorldBookEntry | undefined;
+  group: AdvancedWorldBookGroup | null;
+  empty: boolean;
+  actions: WorldBookRowActions;
+}) {
+  return (
+    <div className="room min-h-0 overflow-y-auto border-l border-foreground/10 pl-5">
+      {entry && index !== null ? (
+        <EntryForm
+          key={index}
+          entry={entry}
+          group={group}
+          onChange={(next) => actions.onChange(index, next)}
+          onPickGroup={() => actions.onPickGroup(index)}
+          onRemove={() => actions.onRemove(index)}
+        />
+      ) : empty ? null : (
+        <Empty>选一条来编辑</Empty>
+      )}
+    </div>
+  );
+}
 
 export function WorldBookSection({
   editor,
@@ -60,31 +88,14 @@ export function WorldBookSection({
   const [open, setOpen] = useState<number | null>(null);
   const [selection, setSelection] = useState<ReadonlySet<number> | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
-
-  // 传给每一行的回调不能变，否则改一个字整列重画；所以从最新内容里取，不用渲染时的值
-  const actions = useMemo<WorldBookRowActions>(() => {
-    const change = (recipe: (list: AdvancedWorldBookEntry[]) => AdvancedWorldBookEntry[]) =>
-      update((content) => ({
-        ...content,
-        prompt: { ...content.prompt, world_book: recipe(content.prompt.world_book) },
-      }));
-    return {
-      onToggleOpen: (index) => setOpen((current) => (current === index ? null : index)),
-      onChange: (index, entry) => change((list) => replaceAt(list, index, entry)),
-      onRemove: (index) => {
-        setOpen(null);
-        change((list) => removeAt(list, index));
-      },
-      onPickGroup: (index) => setPanel({ kind: 'group', indexes: [index] }),
-      onSelect: (index) =>
-        setSelection((current) => {
-          const next = new Set(current);
-          if (!next.delete(index)) next.add(index);
-          return next;
-        }),
-    };
-  }, [update]);
-
+  const wide = useWide();
+  const actions = useRowActions(update, wide, { setOpen, setSelection, setPanel });
+  const dropInGroup = (group: AdvancedWorldBookGroup | null, event: DragEvent) => {
+    const from = draggedRow(event);
+    if (from === null) return;
+    patchPrompt({ world_book: moveEntry(entries, from, entries.length, group?.id ?? '') });
+    setOpen(entries.length - 1);
+  };
   const sections = useMemo(() => groupRows(entries, groups, query), [entries, groups, query]);
 
   const addEntry = () => {
@@ -97,8 +108,9 @@ export function WorldBookSection({
       world_book: entries.map((entry, index) => (selection?.has(index) ? recipe(entry) : entry)),
     });
 
-  return (
-    <div>
+  const shown = open === null ? undefined : entries[open];
+  const list = (
+    <>
       <WorldBookToolbar
         editor={editor}
         notify={notify}
@@ -131,6 +143,8 @@ export function WorldBookSection({
           open={open}
           selection={selection}
           actions={actions}
+          beside={wide}
+          onDropInGroup={(event) => dropInGroup(group, event)}
           onEditGroup={() => setPanel({ kind: 'name', group })}
         />
       ))}
@@ -143,6 +157,20 @@ export function WorldBookSection({
             patchPrompt({ world_book: entries.filter((_, index) => !selection.has(index)) });
             setSelection(null);
           }}
+        />
+      ) : null}
+    </>
+  );
+  return (
+    <div className={cn(wide && 'grid h-full grid-cols-[minmax(15rem,20rem)_minmax(0,1fr)] gap-5')}>
+      {wide ? <div className="min-h-0 overflow-y-auto pr-1">{list}</div> : list}
+      {wide ? (
+        <EntryPane
+          index={open}
+          entry={shown}
+          group={groups.find(({ id }) => shown && id === groupIdOf(shown)) ?? null}
+          empty={!entries.length}
+          actions={actions}
         />
       ) : null}
       <GroupPanels
@@ -162,8 +190,12 @@ function GroupRows({
   open,
   selection,
   actions,
+  beside,
+  onDropInGroup,
   onEditGroup,
 }: Section & {
+  beside: boolean;
+  onDropInGroup: (event: DragEvent) => void;
   titled: boolean;
   open: number | null;
   selection: ReadonlySet<number> | null;
@@ -173,7 +205,11 @@ function GroupRows({
   return (
     <section aria-label={group?.name || '未分组'} className="mt-4">
       {titled ? (
-        <h3 className="flex min-h-9 items-center justify-between text-[13px] font-semibold">
+        <h3
+          onDragOver={beside ? (event) => event.preventDefault() : undefined}
+          onDrop={beside ? onDropInGroup : undefined}
+          className="flex min-h-9 items-center justify-between text-[13px] font-semibold"
+        >
           {group ? (
             <button
               type="button"
@@ -199,6 +235,7 @@ function GroupRows({
             selected={selection ? selection.has(index) : null}
             group={open === index ? group : null}
             actions={actions}
+            beside={beside}
           />
         ))}
       </ul>
@@ -293,7 +330,7 @@ function SelectionBar({
     <div
       role="toolbar"
       aria-label="批量操作"
-      className="sticky bottom-20 z-10 mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-primary/30 bg-card p-2.5 shadow-lg"
+      className="sticky bottom-20 pc:bottom-2 z-10 mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-primary/30 bg-card p-2.5 shadow-lg"
     >
       <span className="px-1 text-xs text-muted-foreground">已选 {count}</span>
       <SmallButton disabled={none} onClick={() => onEnable(true)}>

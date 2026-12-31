@@ -206,12 +206,15 @@ export interface ListCharacterContinuationsData {
   has_more: boolean;
 }
 
-// ==== GET /api/continuations?q= 搜索（大厅搜索框有词时和本地卡的结果合在一起，类型筛选在前端） ====
+// ==== GET /api/continuations 大厅里的续章 ====
+// 带 q 是搜索（和本地卡的结果合在一起，类型筛选在前端）；不带 q 是分类条「续章」，给出全部公开续章。
 export const CONTINUATION_SEARCH_QUERY_MAX_LENGTH = 40;
+export const CONTINUATION_LOBBY_LIMIT = 100;
 export const SearchContinuationsQuerySchema = z
   .object({
-    q: z.string().trim().min(1).max(CONTINUATION_SEARCH_QUERY_MAX_LENGTH),
-    limit: z.coerce.number().int().min(1).max(30).default(30),
+    q: z.string().trim().min(1).max(CONTINUATION_SEARCH_QUERY_MAX_LENGTH).optional(),
+    sort: z.enum(['hot', 'new']).default('hot'),
+    limit: z.coerce.number().int().min(1).max(CONTINUATION_LOBBY_LIMIT).default(30),
   })
   .strict();
 export type SearchContinuationsQuery = z.infer<typeof SearchContinuationsQuerySchema>;

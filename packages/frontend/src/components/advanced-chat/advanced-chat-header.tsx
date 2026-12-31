@@ -3,7 +3,7 @@
 import { ChevronDown, History, Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-/** 顶栏在作者 CSS 的范围里；最左边空出的位置留给范围外的返回键。 */
+/** 作者点名 `.bd-topbar` 才改得到；最左边空出的位置留给范围外的返回键。 */
 export function AdvancedChatHeader({
   title,
   engineLabel,

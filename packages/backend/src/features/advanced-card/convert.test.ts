@@ -356,26 +356,6 @@ describe('导出再导入', () => {
   });
 });
 
-describe('风月', () => {
-  it('同一含义有两个别名时取有内容的那个', () => {
-    const { content } = convertCard(fengyue({ opening: '', opening_statement: '开始' }));
-    expect(content.display.openings).toEqual([{ user: '开始', ai: '' }]);
-  });
-
-  it('带几条历史由我们的会话记忆决定，原来的设置不带也不提示', () => {
-    expect(convertCard(fengyue({ default_msg_count: 6 })).notes).toEqual([]);
-  });
-
-  it('还没确认写法的内容只报条数，不猜着转', () => {
-    const { content, notes } = convertCard(fengyue({ world_book: [{}, {}], cgb: [{}] }));
-    expect(content.prompt.world_book).toEqual([]);
-    expect(notes).toEqual([
-      { kind: 'cg', count: 1 },
-      { kind: 'world_book', count: 2 },
-    ]);
-  });
-});
-
 describe('酒馆', () => {
   it('第一版平铺卡也能导入', () => {
     const { source, content } = convertCard({ name: '灯塔', first_mes: '你来了', scenario: '夜' });

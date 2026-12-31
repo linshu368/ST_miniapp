@@ -62,8 +62,10 @@ export function AdvancedFrame({
         copyRef.current(data.value.slice(0, MAX_COPY_CHARS));
       }
     };
-    window.addEventListener('message', receive);
-    return () => window.removeEventListener('message', receive);
+    // 消息发给装着它的那个窗口：编辑页的预览画在内嵌的小窗口里，不是最外层
+    const host = ref.current?.ownerDocument.defaultView ?? window;
+    host.addEventListener('message', receive);
+    return () => host.removeEventListener('message', receive);
   }, [fit, frameKey]);
 
   const sendZoom = useCallback(() => {

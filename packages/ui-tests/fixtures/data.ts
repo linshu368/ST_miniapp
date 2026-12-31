@@ -152,6 +152,11 @@ export const scenarios = {
     description: '36张虚构角色，24小时轮换、换一批、撤回与试聊返回',
     path: '/characters',
   },
+  'lobby-rotation-worlds': {
+    label: '大厅两个分区',
+    path: '/characters',
+    description: '角色和大世界各一个分区；大世界卡的名字按真实长度，多是一整句话',
+  },
   'lobby-rotation-error': {
     label: '换批失败恢复',
     description: '首次手动换批失败，保留原列表并可重试',

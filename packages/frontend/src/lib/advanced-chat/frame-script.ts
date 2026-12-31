@@ -184,8 +184,46 @@ const FIT_STYLE =
 
 const script = (code: string) => `<script>${code}</script>`;
 
+const STYLE_BLOCK = /(<style\b[^>]*>)([\s\S]*?)(<\/style>)/gi;
+/** 网址里可能带分号（`wght@400;700`），引号和括号里的要整个跳过 */
+const IMPORT = /@import\s+(?:url\(\s*(["']?)(.*?)\1\s*\)|(["'])(.*?)\3)[^;]*;?/gi;
+const LINK = /<link\b[^>]*>/gi;
+
+/**
+ * 作者引的网上字体挪到整页画完以后再要。浏览器会等样式表到齐才画，国内连 Google 字体常要十几秒，
+ * 这段时间引导页是一片空白，或者先露出没有样式的黑字。只挪字体：别的外链样式多半管排版，照旧先等。
+ */
+function lateFonts(html: string): { html: string; load: string } {
+  const fonts: string[] = [];
+  const take = (href: string): boolean => {
+    if (!/^(?:https?:)?\/\/\S*font/i.test(href)) return false;
+    const google = /^(?:https?:)?\/\/fonts\.googleapis\.com\/[^#]*\?/i.test(href);
+    fonts.push(google && !/[?&]display=/i.test(href) ? `${href}&display=swap` : href);
+    return true;
+  };
+  const rest = html
+    .replace(STYLE_BLOCK, (_, open: string, css: string, close: string) => {
+      const kept = css.replace(IMPORT, (rule, _q, url?: string, _q2?: string, quoted?: string) =>
+        take((url ?? quoted ?? '').trim()) ? '' : rule
+      );
+      return open + kept + close;
+    })
+    .replace(LINK, (tag) => {
+      if (!/\brel\s*=\s*["']?stylesheet/i.test(tag)) return tag;
+      const href = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag);
+      const url = (href?.[1] ?? href?.[2] ?? href?.[3] ?? '').replace(/&amp;/gi, '&').trim();
+      return take(url) ? '' : tag;
+    });
+  if (!fonts.length) return { html, load: '' };
+  const list = JSON.stringify(fonts).replace(/</g, '\\u003c');
+  // 先按打印样式要，到了再换成正式的：有的内核后插的样式表也会挡住画面
+  const code = `window.addEventListener('load',function(){${list}.forEach(function(href){var link=document.createElement('link');link.rel='stylesheet';link.media='print';link.onload=function(){link.media='all'};link.href=href;document.head.appendChild(link)})});`;
+  return { html: rest, load: script(code) };
+}
+
 /** zoom 是玩家字号的倍数，只有高度跟着内容走的小网页才有；引导页传 null */
 export function advancedInnerPage(html: string, zoom: number | null): string {
+  const page = lateFonts(html);
   const head = [
     '<meta charset="utf-8">',
     VIEWPORT,
@@ -194,9 +232,10 @@ export function advancedInnerPage(html: string, zoom: number | null): string {
     script(GUARD),
     script(`${zoom ? `window.__ADVANCED_ZOOM__=${zoom};` : ''}${BRIDGE}`),
     zoom ? FIT_STYLE : '',
+    page.load,
   ].join('');
   // 作者自己的 <!DOCTYPE> 去掉换成我们的，后面的 <html>、<head>、<body> 浏览器会并进来
-  return `<!DOCTYPE html>${head}${html.replace(/^\s*<!doctype[^>]*>/i, '')}`;
+  return `<!DOCTYPE html>${head}${page.html.replace(/^\s*<!doctype[^>]*>/i, '')}`;
 }
 
 export const ADVANCED_FRAME_SANDBOX = 'allow-scripts allow-forms allow-modals allow-pointer-lock';

@@ -8,6 +8,12 @@ import { z } from 'zod';
 import type { CreatorVisibility } from './creator-characters';
 import { CreatorVisibilitySchema } from './creator-characters';
 
+/**
+ * 大世界卡一轮最多写多久。世界书多的卡写得长，有的模型关不掉思考，普通聊天的 110 秒可能不够。
+ * 前端断流、后端总时限和残留回收都要比它晚，见各处用到它的地方。
+ */
+export const ADVANCED_CHAT_TURN_LIMIT_MS = 180_000;
+
 /** 只防误传和撑爆服务，远高于真卡（引导页约 14 万字）；超限明确拒绝，绝不截断作者内容。 */
 export const ADVANCED_CARD_LIMITS = {
   /** 请求体（原始 JSON，不含 PNG 像素） */
@@ -142,6 +148,8 @@ export const AdvancedCardContentSchema = z
         /** 内容分级（春水 contentRating 原值），取值见 ADVANCED_CONTENT_RATINGS；没选为 null */
         content_rating: z.number().int().min(1).max(3).nullable(),
         content_warnings: z.array(ShortText).max(50),
+        /** 作者写给自己看的：不发给模型，玩家看不到，导出也不带 */
+        author_notes: LongText.optional(),
       })
       .strict(),
     prompt: z
@@ -166,6 +174,8 @@ export const AdvancedCardContentSchema = z
         guide_html: LongText,
         custom_css: LongText,
         css_compat_mode: z.string().max(40),
+        /** 按哪家平台的习惯显示回复；没写 = 春水。风月留着 `<font color>`，样式多半只按浅色底设计 */
+        origin: z.literal('fengyue').optional(),
         cover: ImageRef,
         background_desktop: ImageRef,
         background_mobile: ImageRef,

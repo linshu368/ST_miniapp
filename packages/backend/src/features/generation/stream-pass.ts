@@ -33,6 +33,8 @@ export interface StreamPass {
   tailGapMs: number;
   /** 拒答关键词命中过 */
   refusalHit: boolean;
+  /** 命中拒答时的原文（传了 refusalTail 时含旁听到的后续），只用于判断拒答原因；不会 reject */
+  refusalText?: Promise<string>;
 }
 
 /** 正文前 checkChars 个字里找拒答关键词（子串、不区分大小写）；只判定，不影响输出。 */
@@ -96,6 +98,39 @@ export function createStallWatchdog(stallMs: number | null, onStall: () => void)
   };
 }
 
+/** 命中拒答后的旁听：记住命中那一刻的内容，后续只数字数，够了或到时限就断开上游。 */
+function createRefusalListener(tail: StreamPassInput['refusalTail'], disconnect: () => void) {
+  let cut: SseTapResult | null = null;
+  let chars = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let release: () => void = () => undefined;
+  const started = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const enough = () => !tail || chars >= tail.maxChars;
+  return {
+    started,
+    /** 命中那一刻的快照：交付与落库只认用户看到的这部分 */
+    get cut(): SseTapResult | null {
+      return cut;
+    },
+    start(snapshot: SseTapResult): void {
+      if (enough()) return disconnect();
+      cut = snapshot;
+      timer = setTimeout(disconnect, tail?.maxMs);
+      release();
+    },
+    /** 已在旁听：这段正文不再转发 */
+    takes(delta: string): boolean {
+      chars += delta.length;
+      if (!cut) return false;
+      if (enough()) disconnect();
+      return true;
+    },
+    stop: (): void => clearTimeout(timer),
+  };
+}
+
 /** 正文已经正常写完：有 stop，或没给结束原因但见到了 [DONE]；有错误块、声明截断的不算 */
 function finishedNormally(result: SseTapResult, truncated: boolean): boolean {
   if (result.streamError || truncated) return false;
@@ -154,7 +189,7 @@ export interface StreamPassInput {
   body: ReadableStream<Uint8Array>;
   /** 本轮的中止信号（用户停止、执行截止） */
   signal: AbortSignal;
-  /** 我方 5400 字上限 */
+  /** 我方的正文字数上限 */
   outputCap: AbortSignal;
   generationId: string | null;
   onGenerationId?: (generationId: string) => Promise<void>;
@@ -170,6 +205,11 @@ export interface StreamPassInput {
   stallMs: number | null;
   refusal: RefusalRule | null;
   /**
+   * 命中拒答后本函数立刻返回（不耽误重写），上游在后台再旁听到够 maxChars 字或 maxMs 毫秒才断开：
+   * 命中时往往只出了「这个我不能写」几个字，原因在后面。旁听的内容不转发。不传则命中即断开。
+   */
+  refusalTail?: { maxChars: number; maxMs: number };
+  /**
    * 兜底那一路：signal 触发时还没出字就放弃；第一次出字时调用 onFirstOutput 撤掉时限。首发已出过字，不传。
    * 「出字」与首发同口径：正文，或要显示给用户的思考（传了 onReasoning、且 reasoningCountsAsOutput 不为 false 才算）。
    */
@@ -184,6 +224,7 @@ export async function runStreamPass(input: StreamPassInput): Promise<StreamPass>
   const upstreamFailed = new AbortController();
   const watchdog = createStallWatchdog(input.stallMs, () => stall.abort());
   let refusalHit = false;
+  const listener = createRefusalListener(input.refusalTail, () => refusal.abort());
   let outputSeen = false;
   const detector = input.refusal?.keywords.length ? createRefusalDetector(input.refusal) : null;
   const noteOutput = (delta: string) => {
@@ -202,19 +243,21 @@ export async function runStreamPass(input: StreamPassInput): Promise<StreamPass>
   if (!input.firstToken) watchdog.start();
   const onRefused = () => {
     refusalHit = true;
-    refusal.abort();
+    listener.start(tap.snapshot());
   };
   const tap = createSseTap({
     generationId: input.generationId,
     onGenerationId: input.onGenerationId,
     onReasoningDelta: input.onReasoning
       ? (delta) => {
+          if (listener.cut) return;
           if (input.reasoningCountsAsOutput !== false) noteOutput(delta);
           progress();
           input.onReasoning?.(delta);
         }
       : undefined,
     onDelta: (delta) => {
+      if (listener.takes(delta)) return;
       noteOutput(delta);
       progress();
       input.onContent(delta);
@@ -224,7 +267,7 @@ export async function runStreamPass(input: StreamPassInput): Promise<StreamPass>
     onEnd: () => undefined,
   });
 
-  const caught = await pump(
+  const pumping = pump(
     input.body,
     tap,
     AbortSignal.any([
@@ -235,10 +278,12 @@ export async function runStreamPass(input: StreamPassInput): Promise<StreamPass>
       upstreamFailed.signal,
       ...(input.firstToken ? [input.firstToken.signal] : []),
     ])
-  );
+  ).finally(() => listener.stop());
+  const caught = await Promise.race([pumping, listener.started]);
   watchdog.stop();
   // 我方主动掐断的（卡顿、拒答、收到上游报错）不算读流错误
-  const cutByUs = [stall, refusal, upstreamFailed].some(({ signal }) => signal.aborted);
+  const cutByUs =
+    refusalHit || [stall, refusal, upstreamFailed].some(({ signal }) => signal.aborted);
   const error: unknown = cutByUs ? undefined : caught;
 
   // 流在看满 checkChars 个字之前就结束（或断开）：按已看到的判；用户已停止的不再判。
@@ -249,9 +294,10 @@ export async function runStreamPass(input: StreamPassInput): Promise<StreamPass>
     !input.outputCap.aborted &&
     detector.settle() === 'refused'
   )
-    onRefused();
+    // 流已经结束，没有后续可旁听
+    refusalHit = true;
 
-  const snapshot = tap.snapshot();
+  const snapshot: SseTapResult = listener.cut ?? tap.snapshot();
   const truncated = input.truncated ?? false;
   const lateClose = stall.signal.aborted && finishedNormally(snapshot, truncated);
   const result = lateClose ? { ...snapshot, completed: true } : snapshot;
@@ -260,7 +306,7 @@ export async function runStreamPass(input: StreamPassInput): Promise<StreamPass>
     end: classifyEnd(
       { signal: input.signal, outputCap: input.outputCap, error },
       {
-        refused: refusalHit && refusal.signal.aborted,
+        refused: refusalHit,
         // 报错与卡顿撞在一起按报错算：内容过滤不能当成卡顿绕过未成年人判断
         stalled: stall.signal.aborted && !lateClose && !upstreamFailed.signal.aborted,
         firstTokenMissed: Boolean(input.firstToken?.signal.aborted && !outputSeen),
@@ -273,5 +319,6 @@ export async function runStreamPass(input: StreamPassInput): Promise<StreamPass>
     maxGapMs: watchdog.maxGapMs,
     tailGapMs: watchdog.tailGapMs,
     refusalHit,
+    ...(refusalHit ? { refusalText: pumping.then(() => tap.snapshot().content) } : {}),
   };
 }

@@ -30,7 +30,7 @@ import {
   UserPersonaRepository,
 } from '../infrastructure/repositories/UserPersonaRepository.js';
 
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const REPOSITORY_ERRORS = {
   PERSONA_LIMIT: { status: 409, message: '人设库最多 50 个，请先删除一个' },

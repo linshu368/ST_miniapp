@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { AdvancedFrame } from './advanced-frame';
+import { OutsideContent } from './advanced-stage';
 
 /** 引导页单独一层：发送失败会回到这里，填好的内容必须还在，所以只隐藏、不卸载。 */
 export function AdvancedGuide({
@@ -29,38 +30,45 @@ export function AdvancedGuide({
   onStart: (text: string) => void;
 }) {
   return (
-    <div className={cn('absolute inset-0 z-10', hidden && 'hidden')} data-testid="advanced-guide">
+    <div
+      // 引导页自己没铺满的地方（比如滚动条那一条）不能透出对话的背景图
+      className={cn('absolute inset-0 z-10 flex flex-col bg-background', hidden && 'hidden')}
+      data-testid="advanced-guide"
+    >
       <AdvancedFrame
         fit={false}
         html={html}
         title="引导页"
         frameKey={`guide-${sessionId}`}
         onCopy={onCopy}
-        className="h-full"
+        className="min-h-0 flex-1"
       />
-      {copied ? (
-        <div
-          role="status"
-          className="absolute inset-x-2.5 bottom-2.5 flex items-center gap-2 rounded-2xl border border-primary/30 bg-card py-2 pl-3.5 pr-1.5 text-[13px] shadow-[0_10px_30px_rgb(0_0_0/0.35)]"
-        >
-          <span className="min-w-0 flex-1">已复制开始信息</span>
-          <Button
-            type="button"
-            className="min-h-10 rounded-xl px-3.5 text-[13px]"
-            disabled={sending}
-            onClick={() => onStart(copied)}
+      {copied && !hidden ? (
+        // 排在引导页下面，不盖住它：作者自己的「已复制」提示也多半贴着底
+        <OutsideContent place="dock">
+          <div
+            role="status"
+            className="mx-2.5 mt-2 flex items-center gap-2 rounded-2xl border border-primary/30 bg-card py-2 pl-3.5 pr-1.5 text-[13px] text-card-foreground"
           >
-            发送并开始游戏
-          </Button>
-          <button
-            type="button"
-            aria-label="关闭"
-            onClick={onDismiss}
-            className="flex size-10 items-center justify-center text-muted-foreground"
-          >
-            <X className="size-4" aria-hidden />
-          </button>
-        </div>
+            <span className="min-w-0 flex-1">已复制开始信息</span>
+            <Button
+              type="button"
+              className="min-h-10 rounded-xl px-3.5 text-[13px]"
+              disabled={sending}
+              onClick={() => onStart(copied)}
+            >
+              发送并开始游戏
+            </Button>
+            <button
+              type="button"
+              aria-label="关闭"
+              onClick={onDismiss}
+              className="flex size-10 items-center justify-center text-muted-foreground"
+            >
+              <X className="size-4" aria-hidden />
+            </button>
+          </div>
+        </OutsideContent>
       ) : null}
     </div>
   );
@@ -85,7 +93,8 @@ export function CollapseGuideButton({ onCollapse }: { onCollapse: () => void }) 
       <button
         type="button"
         onClick={() => setAsking(true)}
-        className="min-h-11 whitespace-nowrap px-1.5 text-[13px] text-primary"
+        // 作者可能点名改了顶栏底色，字色跟着顶栏走才看得清
+        className="min-h-11 whitespace-nowrap px-1.5 text-[13px] opacity-80"
       >
         收起
       </button>
@@ -147,7 +156,7 @@ export function AdvancedOpenings({
           type="button"
           disabled={disabled}
           onClick={() => onSelect(sent, index)}
-          className="bd-opening mt-2.5 block w-full rounded-2xl border border-border bg-card px-4 py-3.5 text-left text-[14.5px] leading-relaxed active:border-primary/50 disabled:opacity-60"
+          className="bd-opening mt-2.5 block w-full rounded-2xl border border-border bg-card px-4 py-3.5 text-left text-[14.5px] leading-relaxed text-card-foreground active:border-primary/50 disabled:opacity-60"
         >
           <span className="line-clamp-6 whitespace-pre-wrap break-words">{fill(sent)}</span>
           {user.trim() && ai.trim() ? (

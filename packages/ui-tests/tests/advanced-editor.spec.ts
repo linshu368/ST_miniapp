@@ -246,7 +246,7 @@ test('@advanced @advanced-editor @layout 世界书：触发条件、分组、批
   await expect(page.getByText('文件内容不完整，请重新导出后再试')).toBeVisible();
 });
 
-test('@advanced @advanced-editor @layout 平台美化：资源库、预览、文本规则和测试台', async ({
+test('@advanced @advanced-editor @layout @phone 平台美化：资源库、预览、文本规则和测试台', async ({
   page,
   preview,
 }) => {
@@ -328,7 +328,7 @@ test('@advanced @advanced-editor 去生图页给背景图生成一张，回来�
   await expect(button(page, '查看移动端背景图')).toBeVisible();
 });
 
-test('@advanced @advanced-editor @advanced-chat 试聊用的是刚改的内容，返回停在原来的栏目', async ({
+test('@advanced @advanced-editor @advanced-chat @phone 试聊用的是刚改的内容，返回停在原来的栏目', async ({
   page,
   preview,
 }) => {
@@ -352,6 +352,8 @@ test('@advanced @advanced-editor @advanced-chat 试聊用的是刚改的内容�
   await expect(page.getByRole('button', { name: /我推开灯塔的门/ })).toBeVisible();
   const input = field(page, '输入消息');
   await input.fill('这里是哪里？');
+  // 打字时工具行收着，点开别处才回来
+  await input.blur();
   await button(page, '快捷指令').click();
   await page.getByRole('dialog').getByRole('button', { name: '看看四周' }).click();
   await expect(input).toHaveValue('这里是哪里？\n描写一下四周的环境');
@@ -428,6 +430,8 @@ test('@advanced @advanced-editor @layout 人设存成预设，换一张卡能取
   page,
   preview,
 }) => {
+  // 只列大世界卡里能选的引擎
+  const catalog = page.waitForRequest(/\/models\/config\?card_format=advanced$/);
   await openEditor(page, { prompt: { system_prompt: '你是守塔人。' } });
   await section(page, '主提示词').click();
   await section(page, '人设与规则').click();
@@ -438,6 +442,7 @@ test('@advanced @advanced-editor @layout 人设存成预设，换一张卡能取
 
   const id = await openEditor(page);
   await button(page, '推荐模型：不推荐').click();
+  await catalog;
   await page
     .getByRole('dialog')
     .getByRole('button', { name: /林间引擎/ })

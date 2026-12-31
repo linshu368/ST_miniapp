@@ -25,7 +25,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
-    { name: 'android' },
+    { name: 'android', grepInvert: /@desktop/ },
     { name: 'narrow', grep: /@layout/, use: { viewport: { width: 320, height: 568 } } },
   ],
   webServer: {

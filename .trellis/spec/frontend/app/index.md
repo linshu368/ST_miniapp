@@ -4,7 +4,7 @@
 
 ## 安全边界
 
-- 创作者写的脚本只能跑在 `lib/advanced-chat/frame-script.ts` 的双层沙箱里，改它要跑 `packages/ui-tests/tests/advanced-frame.spec.ts`。作者的 CSS 限定在 `#advanced-chat` 里，HTML 片段先过 DOMPurify。
+- 创作者写的脚本只能跑在 `lib/advanced-chat/frame-script.ts` 的双层沙箱里，改它要跑 `packages/ui-tests/tests/advanced-frame.spec.ts`。作者的 CSS 管到哪里、1rem 多大都照春水实测（`stage-css.ts`、`scope-css.ts`），别凭感觉改；HTML 片段先过 DOMPurify。
 - Session Replay 的画面可以有聊天正文（隐私负责人批准过的例外），事件、日志、URL 和标签不可以。`pay_url` 只短期放 sessionStorage，且只接受 https。
 
 ## 旧 WebView 与移动端
@@ -14,6 +14,13 @@
 - iOS 上靠 `onBlur` 关菜单会吞掉菜单项的点击，Chrome 里测不出来。
 - 键盘压缩可视高度时，即使没有新输入也要重算输入框高度。`fieldset` 默认会撑宽整页，加 `min-w-0`。
 - 输入法组字期间不提交。异步提交成功后只清提交时那一版草稿，不清用户后来写的。
+
+## 电脑宽屏
+
+- 照手机写就行。电脑端（窗口宽 900 以上）只做加法：新页面自动得到左侧导航、居中内容、居中弹窗，见 `app/desktop.css`。想让某页在电脑上排得更好，再加 `pc:`；`pc:max-w-*` 会顶掉自动限宽。
+- `pc:` 用插件变体定义，不能挪进 Tailwind 的 `screens`，否则现有的 `max-[350px]:` 会失效。
+- 编辑页的手机预览画在内嵌窗口里（`device-frame.tsx`）。预览会用到的组件不能写死 `window`、`document`，也不能用 `instanceof HTMLElement`，要从元素的 `ownerDocument` 取。
+- 电脑端平时不测，改了外壳或编辑页跑一次 `pnpm test:ui:web --project web-desktop --grep @desktop`。
 
 ## 聊天流式
 

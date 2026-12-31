@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { z } from 'zod';
 import {
   fail,
   GetModelCatalogQuerySchema,
@@ -9,6 +10,7 @@ import {
   SelectModelRequestSchema,
 } from '@miniapp/shared';
 import type {
+  CardFormat,
   GetModelCatalogData,
   ModelCatalog,
   ModelCatalogTierKey,
@@ -39,6 +41,8 @@ import {
   resolveCatalogFreeZone,
   resolveFreeZoneSelection,
 } from '../features/free-zone/selection.js';
+import { readCardFormat } from '../features/advanced-chat/repository.js';
+import { modelsForCard } from '../features/generation/world-card-models.js';
 import { freeModelUpstream } from '../features/free-zone/zone-view.js';
 import { createFreeZoneUsageLoader } from '../features/free-zone/usage-limit.js';
 import {
@@ -48,6 +52,11 @@ import {
   resolveTextModelSelection,
   type TextWalletDenial,
 } from '../features/generation/billing/text-billing.js';
+
+/** 作者编辑大世界卡时可能还没有角色编号，直接说明是哪种卡 */
+const CatalogQuerySchema = GetModelCatalogQuerySchema.extend({
+  card_format: z.literal('advanced').optional(),
+});
 
 export default async function modelsRoutes(app: FastifyInstance) {
   const settings = new MiniappUserSettingsRepository();
@@ -162,17 +171,44 @@ function registerProviderDirectory(app: FastifyInstance) {
   });
 }
 
+/** 选着的模型用不了、已换成别的：写回去。写不上不影响这次返回，下次打开还会再换。 */
+async function saveCorrectedModel(
+  settings: MiniappUserSettingsRepository,
+  log: ReturnType<typeof requestLogger>,
+  change: { userId: string; fromModelId: string | null; toModelId: string; vipFallback: boolean }
+) {
+  const { userId, fromModelId, toModelId, vipFallback } = change;
+  if (fromModelId === toModelId) return;
+  try {
+    await settings.correctSelectedModelId(userId, toModelId);
+    if (vipFallback) {
+      log.biz.info(
+        { event: 'models.config.vip_fallback', userId, fromModelId, toModelId },
+        'VIP 已失效，模型目录回落轻量'
+      );
+    }
+  } catch (err) {
+    log.sys.error(
+      { err, event: 'models.config.persist_failed', userId, toModelId },
+      '回落轻量模型后写回选择失败'
+    );
+  }
+}
+
+const cardFormatOf = (characterId: string | undefined): Promise<CardFormat> =>
+  characterId ? readCardFormat(characterId) : Promise.resolve('simple');
+
 function registerModelCatalog(app: FastifyInstance, deps: ModelDeps) {
   const { settings, wallets, vip, paidSelectionWalletBlock } = deps;
   app.get('/api/v1/models/config', { preHandler: [requireProductAuth] }, async (request, reply) => {
     if (!request.user) return reply.status(401).send(fail('UNAUTHORIZED', 'Unauthorized'));
 
-    const query = GetModelCatalogQuerySchema.safeParse(request.query);
+    const query = CatalogQuerySchema.safeParse(request.query);
     if (!query.success) return reply.status(400).send(fail('INVALID_CHARACTER', '请选择有效角色'));
     const log = requestLogger(request.log, 'models');
     const dbUser = await getOrCreateDbUser(request.user);
     const characterId = query.data.character_id;
-    const [canUse, snapshot, userSettings, entitlement, pricing, strategy, creator] =
+    const [canUse, snapshot, userSettings, entitlement, pricing, strategy, creator, cardFormat] =
       await Promise.all([
         characterId ? canUseCharacter(dbUser.id, characterId) : Promise.resolve(true),
         fetchModelCatalogSnapshot(),
@@ -181,15 +217,21 @@ function registerModelCatalog(app: FastifyInstance, deps: ModelDeps) {
         getPricingConfig(),
         readVipStrategy(),
         getCharacterCreator(characterId ?? null),
+        query.data.card_format ?? cardFormatOf(characterId),
       ]);
     if (!canUse) return reply.status(404).send(fail('CHARACTER_NOT_FOUND', '角色不可用'));
+    const { catalog, selectedModelId, swapped } = modelsForCard(
+      snapshot.catalog,
+      cardFormat,
+      userSettings.selected_model_id
+    );
     // 畅聊「仅限自创」只看是不是作者；自用折扣还要卡在大厅公开。
     const isOwnCard = creator?.ownerUserId === dbUser.id;
     const freeZone = await resolveCatalogFreeZone({
       userId: dbUser.id,
       characterId: characterId ?? null,
-      settingsModelId: userSettings.selected_model_id,
-      catalog: snapshot.catalog,
+      settingsModelId: selectedModelId,
+      catalog,
       isOwnCard,
       pricing: pricing.fixedDeduction,
       loadFacts: createAccessFactsLoader({
@@ -200,11 +242,11 @@ function registerModelCatalog(app: FastifyInstance, deps: ModelDeps) {
       loadUsage: createFreeZoneUsageLoader(dbUser.id, { vipActive: entitlement.active }),
     });
     const selection = resolveTextModelSelection({
-      catalog: snapshot.catalog,
+      catalog,
       persistedModelId: freeZone.usable ? null : freeZone.modelId,
       vipActive: entitlement.active,
     });
-    const catalogModel = resolveEnabledCatalogModel(snapshot.catalog, selection.modelId);
+    const catalogModel = resolveEnabledCatalogModel(catalog, selection.modelId);
     // 畅聊免费模型不在付费目录的档位里，选中时按它自己的上游返回。
     const freeUpstream = freeZone.usable ? freeModelUpstream(freeZone.usable) : null;
     const selectedModel =
@@ -229,38 +271,19 @@ function registerModelCatalog(app: FastifyInstance, deps: ModelDeps) {
       );
     }
 
-    if (userSettings.selected_model_id !== selectedModel.id) {
-      try {
-        await settings.correctSelectedModelId(dbUser.id, selectedModel.id);
-        if (selection.vipFallback) {
-          log.biz.info(
-            {
-              event: 'models.config.vip_fallback',
-              userId: dbUser.id,
-              fromModelId: userSettings.selected_model_id,
-              toModelId: selectedModel.id,
-            },
-            'VIP 已失效，模型目录回落轻量'
-          );
-        }
-      } catch (err) {
-        log.sys.error(
-          {
-            err,
-            event: 'models.config.persist_failed',
-            userId: dbUser.id,
-            toModelId: selectedModel.id,
-          },
-          '回落轻量模型后写回选择失败'
-        );
-      }
-    }
+    if (!swapped)
+      await saveCorrectedModel(settings, log, {
+        userId: dbUser.id,
+        fromModelId: userSettings.selected_model_id,
+        toModelId: selectedModel.id,
+        vipFallback: selection.vipFallback,
+      });
 
     reply.header('Cache-Control', 'private, no-cache');
     return reply.send(
       ok<GetModelCatalogData>({
         catalog: presentTextModelCatalog({
-          catalog: snapshot.catalog,
+          catalog,
           pricing: pricing.fixedDeduction,
           vip: entitlement,
           discountRate: strategy.discountRate,
@@ -332,7 +355,8 @@ function registerModelSelection(
       // 仅模型目录解析失败属于 409 MODEL_UNAVAILABLE；数据库/依赖异常不得吞成 409，须走 5xx 暴露故障。
       let selectedModel: ReturnType<typeof resolveEnabledCatalogModel>;
       try {
-        selectedModel = resolveEnabledCatalogModel(snapshot.catalog, parsed.data.model_id);
+        const { catalog } = modelsForCard(snapshot.catalog, await cardFormatOf(characterId), null);
+        selectedModel = resolveEnabledCatalogModel(catalog, parsed.data.model_id);
       } catch (error) {
         log.sys.warn(
           { event: 'models.select.unavailable', err: error, modelId: parsed.data.model_id },

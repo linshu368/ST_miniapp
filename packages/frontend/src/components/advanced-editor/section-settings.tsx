@@ -40,7 +40,7 @@ export function SettingsSection({ editor }: { editor: AdvancedEditorModel }) {
   const opening = listActions(editor, 'openings');
   const shortcut = listActions(editor, 'shortcut_commands');
   return (
-    <div className="-mt-4">
+    <div className="-mt-4 pc:mx-auto pc:max-w-[72rem] roomy:grid roomy:grid-cols-2 roomy:items-start roomy:gap-x-5">
       <Panel
         title="开场白（最多 40 条）"
         action={
@@ -84,43 +84,45 @@ export function SettingsSection({ editor }: { editor: AdvancedEditorModel }) {
           </div>
         ))}
       </Panel>
-      <Panel
-        title="快捷指令"
-        action={
-          <AddButton onClick={() => shortcut.add({ label: '', command: '' })}>添加指令</AddButton>
-        }
-      >
-        {shortcut_commands.map((item, index) => (
-          <div key={index} className="mt-2 border-t border-border/60 pt-2">
-            <div className="flex items-center gap-1">
-              <TextField
-                label={`指令名称 ${index + 1}`}
-                hideLabel
-                placeholder="指令名称"
-                value={item.label}
-                onChange={(label) => shortcut.change(index, { ...item, label })}
-              />
-              <RowActions
-                name={`快捷指令 ${index + 1}`}
-                first={index === 0}
-                onUp={() => shortcut.up(index)}
-                onRemove={() => shortcut.remove(index)}
-              />
+      <div>
+        <Panel
+          title="快捷指令"
+          action={
+            <AddButton onClick={() => shortcut.add({ label: '', command: '' })}>添加指令</AddButton>
+          }
+        >
+          {shortcut_commands.map((item, index) => (
+            <div key={index} className="mt-2 border-t border-border/60 pt-2">
+              <div className="flex items-center gap-1">
+                <TextField
+                  label={`指令名称 ${index + 1}`}
+                  hideLabel
+                  placeholder="指令名称"
+                  value={item.label}
+                  onChange={(label) => shortcut.change(index, { ...item, label })}
+                />
+                <RowActions
+                  name={`快捷指令 ${index + 1}`}
+                  first={index === 0}
+                  onUp={() => shortcut.up(index)}
+                  onRemove={() => shortcut.remove(index)}
+                />
+              </div>
+              <div className="mt-2">
+                <TextArea
+                  label={`提示词 ${index + 1}`}
+                  hideLabel
+                  rows={2}
+                  placeholder="提示词"
+                  value={item.command}
+                  onChange={(command) => shortcut.change(index, { ...item, command })}
+                />
+              </div>
             </div>
-            <div className="mt-2">
-              <TextArea
-                label={`提示词 ${index + 1}`}
-                hideLabel
-                rows={2}
-                placeholder="提示词"
-                value={item.command}
-                onChange={(command) => shortcut.change(index, { ...item, command })}
-              />
-            </div>
-          </div>
-        ))}
-      </Panel>
-      <ModelParamsPanel editor={editor} />
+          ))}
+        </Panel>
+        <ModelParamsPanel editor={editor} />
+      </div>
     </div>
   );
 }

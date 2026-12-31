@@ -26,7 +26,7 @@ import { getOrCreateDbUser } from '../lib/user.js';
 import { fetchEntryFeedbackCampaigns } from '../features/feedback-campaigns/user-service.js';
 import { requireProductAuth } from '../middleware/product-auth.js';
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const READ_ID_LIMIT = 20;
 const LIST_LIMIT = 50;
 const ENTRY_DIGEST_SCOPE_LIMIT = 20;

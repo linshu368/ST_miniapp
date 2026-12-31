@@ -53,6 +53,7 @@ const KNOWN = new Set([
   'experienceType',
   // 只有我们自己导出的文件才有
   'recommendedModel',
+  'displayOrigin',
   'modelParams',
 ]);
 
@@ -169,6 +170,7 @@ export function convertChunshui(raw: Json): ConvertedCard {
     guide_html: textOf(card.description),
     custom_css: textOf(assets.customCss),
     css_compat_mode: textOf(card.cssCompatMode),
+    ...(card.displayOrigin === 'fengyue' ? { origin: 'fengyue' as const } : {}),
     cover: textOf(cover.desktop) || textOf(cover.mobile),
     background_desktop: textOf(background.desktop),
     background_mobile: textOf(background.mobile),

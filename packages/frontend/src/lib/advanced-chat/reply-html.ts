@@ -2,7 +2,7 @@
 
 import createDOMPurify, { type Config as SanitizeConfig, type DOMPurify } from 'dompurify';
 import { Converter } from 'showdown';
-import { scopeAdvancedCss } from './scope-css';
+import { CHUNSHUI_REM_PX, remToPx, scopeAdvancedCss } from './scope-css';
 
 /**
  * 气泡里的正文和 HTML 片段：排版 → 整理 → 过滤，过滤永远是最后一步。
@@ -23,12 +23,19 @@ const UNWRAPPED_TAGS =
   'form select option optgroup textarea font center ruby rt rp kbd canvas'.split(' ');
 /** 春水也换成 div 的浏览器自带标签；进度条的数值留在 data- 上 */
 const BOXED_TAGS = new Set('marquee progress meter dialog math'.split(' '));
+const FORBID_TAGS = ['style', 'link', 'meta', 'base', 'object', 'embed', ...UNWRAPPED_TAGS];
 const SANITIZE_OPTIONS: SanitizeConfig = {
-  FORBID_TAGS: ['style', 'link', 'meta', 'base', 'object', 'embed', ...UNWRAPPED_TAGS],
+  FORBID_TAGS,
   FORBID_ATTR: ['srcset', 'ping', 'formaction', 'popovertarget', 'commandfor'],
   ADD_ATTR: ['target', 'open', 'name', 'controls', 'loop', 'muted', 'autoplay', 'playsinline'],
   // id、name 全部加了前缀，盖不住页面自己的变量
   SANITIZE_DOM: false,
+};
+
+/** 风月的卡靠 `<font color>` 给对白上色，要留着 */
+const KEEP_FONT_OPTIONS: SanitizeConfig = {
+  ...SANITIZE_OPTIONS,
+  FORBID_TAGS: FORBID_TAGS.filter((tag) => tag !== 'font'),
 };
 
 /** 作者的字可能写在这些容器里，里面的 **加粗**、换行、列表也要排版 */
@@ -46,6 +53,7 @@ const MARKDOWN_HINT = /[*_~`#>|]|^\s*(?:[-+]|\d+\.)\s|\n/m;
 
 let purifier: DOMPurify | null = null;
 let currentPrefix = '';
+let currentRemPx: number | undefined;
 
 function getPurifier(): DOMPurify {
   if (purifier) return purifier;
@@ -63,6 +71,8 @@ function getPurifier(): DOMPurify {
       if (/url\(\s*['"]?#/i.test(value))
         node.setAttribute(name, value.replace(/(url\(\s*['"]?#)/gi, `$1${currentPrefix}`));
     }
+    const style = node.getAttribute('style');
+    if (style?.includes('rem')) node.setAttribute('style', remToPx(style, currentRemPx));
     for (const key of ['href', 'xlink:href']) {
       const href = node.getAttribute(key);
       if (href?.startsWith('#')) node.setAttribute(key, `#${currentPrefix}${href.slice(1)}`);
@@ -120,7 +130,7 @@ function rename(document: Document, node: Element): void {
 }
 
 /** 块里连续的文字和行内标签当成一段来排版；只有一段时不多包一层 <p>，和春水一样 */
-function formatText(container: Element): void {
+function formatText(container: Element, keepFont: boolean): void {
   let run: ChildNode[] = [];
   const flush = () => {
     const nodes = run;
@@ -142,13 +152,28 @@ function formatText(container: Element): void {
     box.replaceWith(...parsed.childNodes);
   };
   for (const node of [...container.childNodes]) {
-    const isInline =
-      node.nodeType === 3 ||
-      (node.nodeType === 1 && INLINE_TAGS.has((node as Element).tagName.toLowerCase()));
+    const tag = node.nodeType === 1 ? (node as Element).tagName.toLowerCase() : '';
+    const isInline = node.nodeType === 3 || INLINE_TAGS.has(tag) || (keepFont && tag === 'font');
     if (isInline) run.push(node);
     else flush();
   }
   flush();
+}
+
+/** 风月的样式给面板里的「块」留边距，模型却常把字直接写在 `<details>` 里，会贴着边框：包一层 div */
+function boxPanelText(panel: Element): void {
+  let box: HTMLElement | null = null;
+  for (const node of [...panel.childNodes]) {
+    const tag = node.nodeType === 1 ? (node as Element).tagName.toLowerCase() : '';
+    const loose = node.nodeType === 3 || INLINE_TAGS.has(tag) || tag === 'font';
+    if (!loose) box = null;
+    else if (box) box.append(node);
+    else if (node.textContent?.trim()) {
+      box = panel.ownerDocument.createElement('div');
+      node.before(box);
+      box.append(node);
+    }
+  }
 }
 
 export interface AdvancedSegmentHtml {
@@ -159,9 +184,10 @@ export interface AdvancedSegmentHtml {
 
 export function renderAdvancedSegment(
   segment: { kind: 'text' | 'html'; source: string },
-  message: { idPrefix: string; scope: string }
+  message: { idPrefix: string; scope: string; keepFont?: boolean }
 ): AdvancedSegmentHtml {
   if (typeof window === 'undefined') return { html: '', css: '' };
+  const keepFont = message.keepFont === true;
   const escaped = segment.source.replace(/<(\/?)(?=[^a-z/!])/gi, '&lt;$1');
   const document = parse(segment.kind === 'text' ? markdownToHtml(segment.source) : escaped);
   const styles: string[] = [];
@@ -174,13 +200,19 @@ export function renderAdvancedSegment(
     const containers = [document.body, ...document.body.querySelectorAll('*')].filter(
       (node) => TEXT_CONTAINERS.has(node.localName) && !node.closest('pre, code, svg, button')
     );
-    for (const container of containers) formatText(container);
+    for (const container of containers) formatText(container, keepFont);
   }
+  if (keepFont) for (const panel of document.querySelectorAll('details')) boxPanelText(panel);
   for (const table of [...document.querySelectorAll('table')]) wrapTable(document, table);
   currentPrefix = message.idPrefix;
+  // 风月自己的 1rem 是多少还不知道，先跟着我们的页面走
+  currentRemPx = keepFont ? undefined : CHUNSHUI_REM_PX;
   return {
-    html: getPurifier().sanitize(document.body.innerHTML, SANITIZE_OPTIONS),
-    css: scopeAdvancedCss(styles.join('\n'), message),
+    html: getPurifier().sanitize(
+      document.body.innerHTML,
+      keepFont ? KEEP_FONT_OPTIONS : SANITIZE_OPTIONS
+    ),
+    css: scopeAdvancedCss(styles.join('\n'), { ...message, remPx: currentRemPx }),
   };
 }
 

@@ -130,6 +130,31 @@ function CreationHeroCard({
   );
 }
 
+function CreationEntries({
+  onBenefits,
+  onWarmNewCharacter,
+  onStartNewCharacter,
+}: {
+  onBenefits: () => void;
+  onWarmNewCharacter: () => void;
+  onStartNewCharacter: () => void;
+}) {
+  return (
+    <section
+      aria-label="创作入口"
+      className="space-y-3 pc:grid pc:grid-cols-[1.15fr_1fr] pc:gap-4 pc:space-y-0 pc:[&>article:first-child]:row-span-2"
+    >
+      <CreationHeroCard
+        onOpenBenefits={onBenefits}
+        onWarmNewCharacter={onWarmNewCharacter}
+        onStartNewCharacter={onStartNewCharacter}
+      />
+      <AdvancedEntryCard />
+      <ImageStudioEntry />
+    </section>
+  );
+}
+
 export function CreationHub() {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -169,20 +194,16 @@ export function CreationHub() {
   const openComments = useCallback((id: string) => setPreview({ id, tab: 'comments' }), []);
 
   return (
-    <main className="mx-auto min-h-[70svh] w-full max-w-lg px-4 pb-7 pt-[calc(1.25rem+env(safe-area-inset-top))] sm:px-5">
+    <main className="mx-auto min-h-[70svh] w-full max-w-lg px-4 pb-7 pt-[calc(1.25rem+env(safe-area-inset-top))] sm:px-5 pc:max-w-[64rem] pc:px-8">
       <header className="mb-5 flex items-center justify-between">
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">创作</h1>
       </header>
 
-      <section aria-label="创作入口" className="space-y-3">
-        <CreationHeroCard
-          onOpenBenefits={() => setBenefitsOpen(true)}
-          onWarmNewCharacter={warmNewCharacter}
-          onStartNewCharacter={startNewCharacter}
-        />
-        <AdvancedEntryCard />
-        <ImageStudioEntry />
-      </section>
+      <CreationEntries
+        onBenefits={() => setBenefitsOpen(true)}
+        onWarmNewCharacter={warmNewCharacter}
+        onStartNewCharacter={startNewCharacter}
+      />
 
       <section aria-labelledby="creation-space-title" className="mt-7">
         <h2
@@ -254,7 +275,11 @@ export function CreationHub() {
         ) : tab === 'favorites' ? (
           <div aria-label="收藏的角色">
             {favorites.isPending ? (
-              <div className="grid grid-cols-2 gap-3" role="status" aria-label="正在读取收藏">
+              <div
+                className="grid grid-cols-2 gap-3 pc:grid-cols-4"
+                role="status"
+                aria-label="正在读取收藏"
+              >
                 {[0, 1, 2, 3].map((key) => (
                   <div
                     key={key}
@@ -277,7 +302,7 @@ export function CreationHub() {
                 </button>
               </div>
             ) : cards.length ? (
-              <div className="grid grid-cols-2 items-start gap-3">
+              <div className="grid grid-cols-2 items-start gap-3 pc:grid-cols-4">
                 {cards.map((character, index) => (
                   <CharacterCard
                     key={character.id}

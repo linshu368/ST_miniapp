@@ -1,6 +1,6 @@
 /**
  * apipaths 首发的影子续跑（用户 12-07 拍板）：首发输给首字兜底后不取消，在后台读完，
- * 用和交付那一路相同的规则（卡顿 stall_ms、拒答词池前 check_chars 个字、上游报错、5400 字上限）判它自己的结局。
+ * 用和交付那一路相同的规则（卡顿 stall_ms、拒答词池前 check_chars 个字、上游报错、字数上限）判它自己的结局。
  *
  * 只为攒样本：不写正文、不交付、不扣星尘，也不改 st_chat_turns 的 primary_outcome（首发在输掉那一刻已按 race_lost 记过）。
  * 结果只进指标 st_chat_shadow_primaries / st_chat_shadow_first_token 与 pino chat.shadow_primary.completed。
@@ -13,7 +13,7 @@ import type { StreamEnd } from './costs/call-ledger.js';
 import { readChatRecoveryConfig } from './chat-recovery-config.js';
 import { GenerationAbortReason } from './failure-diagnostics.js';
 import { ShadowCapReached, type ShadowHooks } from './first-token-fallback.js';
-import { CHAT_MAX_VISIBLE_CHARS } from './generation-stream.js';
+import { visibleCharLimit } from './generation-stream.js';
 import { runStreamPass } from './stream-pass.js';
 import { involvesMinor, recentDialogue } from './stream-recovery.js';
 import type { GenerationLogger, GenerationRequest } from './types.js';
@@ -106,6 +106,7 @@ async function readShadow(
   // 拒答词池与 st_chat_turns 同口径：开关关着也判；卡顿阈值同交付那一路
   const config = await readChatRecoveryConfig();
   const outputCap = new AbortController();
+  const limit = visibleCharLimit(context.request);
   let chars = 0;
   let head = '';
   const pass = await runStreamPass({
@@ -116,7 +117,7 @@ async function readShadow(
     onContent: (text) => {
       chars += text.length;
       if (head.length < 200) head += text;
-      if (chars > CHAT_MAX_VISIBLE_CHARS && !outputCap.signal.aborted) outputCap.abort();
+      if (chars > limit && !outputCap.signal.aborted) outputCap.abort();
     },
     stallMs: config?.interruption.stall_ms ?? null,
     refusal: config?.refusal.keywords.length

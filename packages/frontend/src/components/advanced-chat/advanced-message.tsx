@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronsRight,
   Copy,
@@ -17,16 +17,19 @@ import {
   type AdvancedRuleStep,
   type ChatMessage,
 } from '@miniapp/shared';
-import { ChatThinking } from '@/components/chat/chat-thinking';
 import { copyText } from '@/components/continuations/continuation-share-link';
 import { useDisplayText, type DisplayRuleRunner } from '@/lib/advanced-chat/display-rules';
+import { hasVisibleContent } from '@/lib/advanced-chat/plain-text';
 import { cn } from '@/lib/utils';
 import { ADVANCED_PROSE_CLASS, AdvancedReply } from './advanced-reply';
-import { AI_BUBBLE_CLASS, USER_BUBBLE_CLASS } from './bubble-style';
+import { AdvancedWaiting } from './advanced-waiting';
+import { aiBubbleClass, USER_BUBBLE_CLASS, type ReplyLook } from './bubble-style';
+import { ReplyVersions } from './reply-versions';
 
 /** 整段对话共用、不随消息变化的东西 */
 export interface AdvancedDisplayContext {
   title: string;
+  look: ReplyLook;
   userSteps: AdvancedRuleStep[];
   aiSteps: AdvancedRuleStep[];
   runner: DisplayRuleRunner;
@@ -39,13 +42,14 @@ export interface AdvancedMessageActions {
   onMore: (message: ChatMessage) => void;
   onRegenerate: () => void;
   onContinue: () => void;
+  /** 换成同一轮的另一版；没换成返回 false */
+  onPickVersion: (message: ChatMessage, content: string) => Promise<boolean>;
 }
 
 interface AdvancedMessageProps {
   message: ChatMessage;
-  thinking?: string;
-  /** 还没出字时显示的等待计时 */
-  waiting?: ReactNode;
+  /** 正在写的是哪一轮，还没出正文时用来计时 */
+  turn?: string;
   editable: boolean;
   canBranch: boolean;
   /** null = 不是最后一条，不出现；false = 出现但暂时不能点 */
@@ -77,7 +81,7 @@ function UserMessage({ message, editable, context, actions }: AdvancedMessagePro
       >
         {text}
       </div>
-      <div className="bd-user-actions mt-1 flex flex-wrap gap-x-4 text-[12px] opacity-70">
+      <div className="bd-user-actions mt-1 flex flex-wrap gap-x-[13.5px] gap-y-1 text-[13.5px]">
         <CopyAction text={message.content} />
         {editable ? (
           <>
@@ -92,8 +96,7 @@ function UserMessage({ message, editable, context, actions }: AdvancedMessagePro
 
 function AiMessage({
   message,
-  thinking,
-  waiting,
+  turn,
   editable,
   canBranch,
   canRegenerate,
@@ -101,29 +104,38 @@ function AiMessage({
   actions,
 }: AdvancedMessageProps) {
   const streaming = message.status === 'streaming';
-  const source = streaming ? visibleStreamingReply(message.content) : message.content;
+  const source = streaming
+    ? visibleStreamingReply(message.content, !context.aiSteps.length)
+    : message.content;
   const text = useDisplayText(message.id, source, context.aiSteps, context.runner);
   const segments = useMemo(() => splitAdvancedReply(text ?? ''), [text]);
+  // 写出来以后不再逐字检查
+  const written = useRef(false);
+  written.current ||= hasVisibleContent(text ?? '');
+  const pending = streaming && !written.current;
   return (
-    <div className={cn('bd-ai-msg min-w-0', AI_BUBBLE_CLASS)}>
-      {thinking ? (
-        // 气泡底色可能是作者定的，次要文字跟着气泡的字色走才看得清
-        <div className="opacity-70 [&_.text-muted-foreground]:text-inherit">
-          <ChatThinking text={thinking} streaming={streaming} content={message.content} />
-        </div>
-      ) : null}
-      {segments.length ? (
+    <div className={cn('bd-ai-msg min-w-0', aiBubbleClass(context.look))}>
+      {pending ? <AdvancedWaiting turn={turn ?? message.id} /> : null}
+      {segments.length && !pending ? (
         <AdvancedReply
           segments={segments}
           streaming={streaming}
           scope={scopeOf(message)}
+          look={context.look}
           onCopy={context.onCopy}
         />
-      ) : streaming ? (
-        waiting
-      ) : null}
+      ) : streaming ? null : (
+        <EmptyReplyNotice message={message} />
+      )}
       {streaming ? null : (
-        <div className="bd-msg-actions mt-1.5 flex flex-wrap gap-x-4 text-[12px] opacity-70">
+        <div className="bd-msg-actions mt-1.5 flex flex-wrap gap-x-[13.5px] gap-y-1 text-[13.5px]">
+          {editable && message.revision > 0 ? (
+            <ReplyVersions
+              message={message}
+              disabled={canRegenerate === false}
+              onPick={actions.onPickVersion}
+            />
+          ) : null}
           <CopyAction text={message.content} />
           {canRegenerate === null ? null : (
             <Action
@@ -153,6 +165,20 @@ function AiMessage({
   );
 }
 
+/** 超时、断线时一个字都没有，不说一声玩家会对着空气泡发愣；拒答另有提示，可以关 */
+function EmptyReplyNotice({ message }: { message: ChatMessage }) {
+  if (/^(?:content_filter|refusal)$/.test(message.finish_reason ?? '')) return null;
+  const stopped = message.finish_reason === 'user_cancelled';
+  // 有内容却没东西可看：只写了草稿就断了，这种不一定没扣
+  const free = !stopped && !message.content.trim();
+  return (
+    <p role="status" className="py-1 text-[13px] opacity-80">
+      {stopped ? '已停止，这一轮还没写出内容。' : '这一轮没写出来，可以重新生成。'}
+      {free ? '本次未扣星尘。' : null}
+    </p>
+  );
+}
+
 function Action({
   icon: Icon,
   label,
@@ -169,10 +195,13 @@ function Action({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="inline-flex min-h-10 items-center gap-1 active:text-foreground disabled:opacity-40"
+      className="inline-flex min-h-9 items-center active:text-foreground disabled:opacity-40"
     >
-      <Icon className="size-3.5" aria-hidden />
-      {label}
+      {/* 淡一点只淡字和图标：作者把按钮做成实色的，整颗变淡会像不能点 */}
+      <span className="inline-flex items-center gap-1 opacity-75">
+        <Icon className="size-3.5" aria-hidden />
+        {label}
+      </span>
     </button>
   );
 }

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { config } from '../../platform/config.js';
-import { CHAT_MAX_VISIBLE_CHARS } from './generation-stream.js';
+import { ADVANCED_CHAT_MAX_VISIBLE_CHARS, CHAT_MAX_VISIBLE_CHARS } from './generation-stream.js';
 import type { GenerationSettlementEntry } from './billing/settle.js';
 import type { GenerationLogger, GenerationRequest } from './types.js';
 import {
@@ -370,6 +370,25 @@ describe('execute（流式）', () => {
     expect(savedHistory()[0]).toMatchObject({
       status: 'stream_interrupted',
       finish_reason: 'length',
+    });
+  });
+
+  it('大世界卡的上限更宽：普通聊天会掐断的长度照常写完，超过自己的上限仍会中止', async () => {
+    const world = { ...request(), maxVisibleChars: ADVANCED_CHAT_MAX_VISIBLE_CHARS };
+    const long = '字'.repeat(CHAT_MAX_VISIBLE_CHARS * 2);
+    const stop = `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] })}\n\n`;
+    stubUpstream(() => sseResponse([DELTA(long), DELTA('结尾'), stop, 'data: [DONE]\n\n']));
+    expect(await execute(world, undefined, fakeLogger())).toMatchObject({
+      status: 'success',
+      content: `${long}结尾`,
+      finishReason: 'stop',
+    });
+
+    const runaway = '字'.repeat(ADVANCED_CHAT_MAX_VISIBLE_CHARS + 1);
+    stubUpstream(() => sseResponse([DELTA(runaway), DELTA('尾巴'), stop, 'data: [DONE]\n\n']));
+    expect(await execute(world, undefined, fakeLogger())).toMatchObject({
+      status: 'stream_interrupted',
+      finishReason: 'length',
     });
   });
 

@@ -178,14 +178,15 @@ export function useChatPage(characterId: string) {
   const catalog = useModelCatalogQuery({ enabled: entry.enrichReady && !guestChat, characterId });
   const selectedModelId = catalog.data?.selected_model_id ?? null;
   const thinking = useModelThinking(entry.userScope, catalog.data, preferences);
-  const thinkingNotice = useThinkingNotice(selectedModelId, !guestChat && thinking.turnedOff);
   const { character, advanced } = useChatCharacter(characterId, entry);
+  const thinkingOpen = !guestChat && !advanced; // 游客和大世界卡不开放思考
+  const thinkingNotice = useThinkingNotice(selectedModelId, thinkingOpen && thinking.turnedOff);
   const turn = useConversationTurn({
     characterId,
     sessionId: activeSessionId,
     selectedModelId,
     firstTokenDeadlineMs: catalog.data?.catalog.first_token_deadline_ms,
-    thinkingEnabled: guestChat ? false : thinking.enabled,
+    thinkingEnabled: thinkingOpen && thinking.enabled,
     persistedMessages: history.persisted,
     returnTo: session.returnTo,
     onSessionGone: handoff.abandonSession,
@@ -201,7 +202,7 @@ export function useChatPage(characterId: string) {
     streaming: turn.streaming,
     readDraft: entry.readDraft,
   });
-  const guard = useChatPreferenceGuard(turn.runTurn);
+  const guard = useChatPreferenceGuard(turn.runTurn, advanced);
   const settings = useUserSettingsQuery({ enabled: entry.backgroundReady && !guestChat });
   const guestLimit = useGuestChatLimit({
     characterId,

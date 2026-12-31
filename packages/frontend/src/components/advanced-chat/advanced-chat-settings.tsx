@@ -23,9 +23,10 @@ import { MODEL_PARAM_FIELDS, MODEL_PARAM_STEP, ModelParamValue } from './model-p
 import { SavedSlider, Slider } from './saved-slider';
 import { SPEND_LABELS } from './spend-confirm';
 
-const TABS = ['对话', '模型', '外观'] as const;
+/** 外观放最前：新玩家先看到能随手调的，三个空白的提示词框放到最后 */
+const TABS = ['外观', '模型', '对话'] as const;
 
-/** 高级卡的聊天设置，栏目、名称和范围与春水一致。 */
+/** 高级卡的聊天设置，名称和范围与春水一致，栏目顺序是我们自己排的。 */
 export function AdvancedChatSettingsSheet({
   open,
   onClose,
@@ -41,7 +42,7 @@ export function AdvancedChatSettingsSheet({
   onNewConversation: () => void;
   onDeleteConversation: () => void;
 }) {
-  const [tab, setTab] = useState<(typeof TABS)[number]>('对话');
+  const [tab, setTab] = useState<(typeof TABS)[number]>('外观');
   const sessionId = m.entry.activeSessionId;
   const leave = (action: () => void) => () => {
     onClose();
@@ -51,7 +52,7 @@ export function AdvancedChatSettingsSheet({
     <BottomSheet
       open={open}
       title="聊天设置"
-      description="这段对话的设定、模型和外观"
+      description="外观、模型和这段对话的设定"
       onClose={onClose}
       seeThrough={tab === '外观'}
     >
@@ -59,7 +60,6 @@ export function AdvancedChatSettingsSheet({
         <Segmented label="聊天设置" options={TABS} value={tab} onChange={setTab} />
         {tab === '对话' ? (
           <>
-            <ChatPrompts sessionId={sessionId} view={view} />
             <Card>
               <LinkRow label="新对话" onClick={leave(onNewConversation)} />
               <LinkRow
@@ -71,11 +71,12 @@ export function AdvancedChatSettingsSheet({
               />
               <LinkRow label="删除对话" danger onClick={leave(onDeleteConversation)} />
             </Card>
+            <ChatPrompts sessionId={sessionId} view={view} />
           </>
         ) : null}
         {tab === '模型' ? (
           <>
-            <ReplySwitches model={m} />
+            <ReplySwitches />
             <SpendSwitches />
             <ModelParams sessionId={sessionId} view={view} />
           </>
@@ -180,20 +181,10 @@ function ChatPrompts({ sessionId, view }: { sessionId: string | null; view: Adva
   );
 }
 
-function ReplySwitches({ model: m }: { model: ChatPageModel }) {
+function ReplySwitches() {
   const { prefs, update } = useAdvancedChatStore();
   return (
     <Card>
-      {m.guestChat ? null : (
-        <SwitchRow
-          label="显示思考过程"
-          on={m.thinking.enabled}
-          onChange={(enabled) => {
-            m.thinking.changeEnabled(enabled);
-            m.thinkingNotice.onThinkingToggled(enabled);
-          }}
-        />
-      )}
       <SwitchRow
         label="模型拒答时提示"
         on={prefs.refusalTip}

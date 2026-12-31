@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
+import './desktop.css';
 import { Providers } from './providers';
+import { SIDE_NAV_SCRIPT } from '@/lib/appearance/side-nav';
 import { THEME_SCRIPT } from '@/lib/appearance/theme';
 import { EARLY_STARTUP_SCRIPT } from '@/lib/perf/early-startup';
 
@@ -39,7 +41,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     // 首帧脚本会按本机选择去掉 .dark，与服务端输出不同是预期内的。
     <html lang="zh" className="dark" suppressHydrationWarning>
       <head>
-        <script id="miniapp-theme" dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <script
+          id="miniapp-theme"
+          dangerouslySetInnerHTML={{ __html: `${THEME_SCRIPT};${SIDE_NAV_SCRIPT}` }}
+        />
         {apiOrigin ? <link rel="preconnect" href={apiOrigin} crossOrigin="anonymous" /> : null}
         {storageOrigin && storageOrigin !== apiOrigin ? (
           <link rel="preconnect" href={storageOrigin} crossOrigin="anonymous" />

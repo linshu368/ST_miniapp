@@ -1,3 +1,5 @@
+import { closingBrace, findOutside, skipToken, splitSelectors } from '@miniapp/shared';
+
 /**
  * 把作者写的 CSS 限定在指定范围里，并抬高优先级（春水实测如此）。
  * 只改选择器，花括号里的内容原样保留；按文本处理而不走 CSSOM，
@@ -8,6 +10,31 @@ export interface ScopeCssOptions {
   scope: string;
   /** 本条消息里元素 id 加过的前缀，#id 按它改；作品 CSS 管所有消息，不给就按结尾认（春水同样） */
   idPrefix?: string;
+  /** 整张卡的样式才给，见 stage-css.ts */
+  stage?: StageScope;
+  /** 作者写的 1rem 是多少像素；不给就跟着我们的页面走 */
+  remPx?: number;
+}
+
+/** 春水全站的 1rem 是 18px，不是浏览器默认的 16px，作者的面板是照它排的 */
+export const CHUNSHUI_REM_PX = 18;
+
+export const remToPx = (declarations: string, remPx: number | undefined): string =>
+  remPx === undefined
+    ? declarations
+    : declarations.replace(
+        /(^|[^\w.#-])(-?(?:\d+(?:\.\d+)?|\.\d+))rem(?![\w-])/gi,
+        (_, before: string, value: string) =>
+          `${before}${Number((Number(value) * remPx).toFixed(3))}px`
+      );
+
+export interface StageScope {
+  /** 没点名部件的规则（`button`、`.x`）只管这一块 */
+  area: string;
+  /** `body::before`、`body.x` 这类带条件的整页写法落在这里 */
+  page: string;
+  /** 光写给 `body`、`:root` 的规则 */
+  pageRule: (body: string) => string;
 }
 
 /** 里面还是普通规则，继续往里改 */
@@ -15,84 +42,16 @@ const GROUP_RULES = new Set(['media', 'supports', 'layer', 'starting-style']);
 /** 里面不是选择器，原样放行 */
 const PLAIN_RULES = new Set(['keyframes', '-webkit-keyframes', 'font-face', 'property']);
 
-/** 从 index 处的引号、注释、url(...) 或转义整个跳过去，返回下一个位置；都不是就返回 index。 */
-function skipToken(css: string, index: number): number {
-  const char = css[index];
-  if (char === '\\') return Math.min(index + 2, css.length);
-  if (char === '/' && css[index + 1] === '*') {
-    const end = css.indexOf('*/', index + 2);
-    return end < 0 ? css.length : end + 2;
-  }
-  if (char === '"' || char === "'") {
-    for (let at = index + 1; at < css.length; at += 1) {
-      if (css[at] === '\\') at += 1;
-      else if (css[at] === char) return at + 1;
-      // 没配对的引号到行尾为止，和浏览器一致
-      else if (css[at] === '\n') return at;
-    }
-    return css.length;
-  }
-  if ((char === 'u' || char === 'U') && /^url\(\s*[^\s"']/i.test(css.slice(index, index + 24))) {
-    const end = css.indexOf(')', index);
-    return end < 0 ? css.length : end + 1;
-  }
-  return index;
-}
-
-/** 找到 stops 里的某个字符（不进括号、引号、注释）；没有返回 -1。 */
-function findOutside(css: string, from: number, stops: string): number {
-  let depth = 0;
-  for (let index = from; index < css.length; ) {
-    const next = skipToken(css, index);
-    if (next > index) {
-      index = next;
-      continue;
-    }
-    const char = css[index]!;
-    if (depth === 0 && stops.includes(char)) return index;
-    if (char === '(' || char === '[') depth += 1;
-    else if (char === ')' || char === ']') depth = Math.max(0, depth - 1);
-    index += 1;
-  }
-  return -1;
-}
-
-/** 与 open 处的 `{` 配对的 `}`；没写完就算到结尾。 */
-function closingBrace(css: string, open: number): number {
-  let depth = 0;
-  for (let index = open; index < css.length; ) {
-    const next = skipToken(css, index);
-    if (next > index) {
-      index = next;
-      continue;
-    }
-    if (css[index] === '{') depth += 1;
-    else if (css[index] === '}') {
-      depth -= 1;
-      if (depth === 0) return index;
-    }
-    index += 1;
-  }
-  return css.length;
-}
-
-function splitSelectors(list: string): string[] {
-  const parts: string[] = [];
-  let from = 0;
-  for (let comma = findOutside(list, 0, ','); comma >= 0; comma = findOutside(list, from, ',')) {
-    parts.push(list.slice(from, comma));
-    from = comma + 1;
-  }
-  parts.push(list.slice(from));
-  return parts.map((part) => part.trim()).filter(Boolean);
-}
-
 const ROOT = /^(?::root|html|body)(?![\w-])/i;
+const ONLY_ROOT = /^(?:(?::root|html|body)(?![\w-])[\s>]*)+$/i;
+/** 点名了对话页的部件；输入框的 id 是我们定的，不加前缀 */
+const PART = /^(?:\.bd-|#bd-chat-input(?![\w-]))/;
 
-function scopeSelector(selector: string, { scope, idPrefix }: ScopeCssOptions): string {
+function scopeSelector(selector: string, { scope, idPrefix, stage }: ScopeCssOptions): string {
   // 清零一类的通配规则不抬高优先级，否则顶栏和输入框的间距会一起没掉
   if (/^\*(?:::?[\w-]+)?$/.test(selector)) {
-    return `:where(${scope}) ${selector}${selector === '*' ? `, :where(${scope})` : ''}`;
+    const within = stage?.area ?? scope;
+    return `:where(${within}) ${selector}${selector === '*' ? `, :where(${within})` : ''}`;
   }
   let rest = selector;
   let qualifiers = '';
@@ -105,9 +64,11 @@ function scopeSelector(selector: string, { scope, idPrefix }: ScopeCssOptions): 
     rest = end < 0 ? '' : rest.slice(end).trim();
     if (/^>\s*(?::root|html|body)(?![\w-])/i.test(rest)) rest = rest.slice(1).trim();
   }
+  const home =
+    !stage || PART.test(rest) ? scope : rooted && (qualifiers || !rest) ? stage.page : stage.area;
   rest = rewriteIds(rest, idPrefix);
-  if (!rooted) return `${scope} ${rest}`;
-  return `${scope}${qualifiers}${rest ? ` ${rest}` : ''}`;
+  if (!rooted) return `${home} ${rest}`;
+  return `${home}${qualifiers}${rest ? ` ${rest}` : ''}`;
 }
 
 function rewriteIds(selector: string, prefix?: string): string {
@@ -115,7 +76,7 @@ function rewriteIds(selector: string, prefix?: string): string {
   for (let index = 0; index < selector.length; ) {
     const id = /^#((?:\\.|[\w-]|[^\0-\x7f])+)/.exec(selector.slice(index))?.[1];
     const next = id ? index + id.length + 1 : Math.max(skipToken(selector, index), index + 1);
-    if (!id) result += selector.slice(index, next);
+    if (!id || id === 'bd-chat-input') result += selector.slice(index, next);
     else result += prefix ? `#${prefix}${id}` : `[id$="-${id}" i]`;
     index = next;
   }
@@ -171,11 +132,19 @@ export function scopeAdvancedCss(css: string, options: ScopeCssOptions): string 
       continue;
     }
     const end = closingBrace(css, stop);
-    const body = css.slice(stop + 1, end);
-    index = end + 1;
     const atRule = /^@([\w-]+)/.exec(prelude)?.[1]?.toLowerCase();
+    const inner = css.slice(stop + 1, end);
+    // 里面还是规则的留到下一层再换，`@media` 的条件不跟着换
+    const body = atRule && GROUP_RULES.has(atRule) ? inner : remToPx(inner, options.remPx);
+    index = end + 1;
     if (!atRule) {
-      const selectors = splitSelectors(prelude).map((part) => scopeSelector(part, options));
+      const written = splitSelectors(prelude);
+      const { stage } = options;
+      const isPage = (part: string) => stage !== undefined && ONLY_ROOT.test(part);
+      if (stage && written.some(isPage)) rules.push(stage.pageRule(body));
+      const selectors = written
+        .filter((part) => !isPage(part))
+        .map((part) => scopeSelector(part, options));
       if (selectors.length)
         rules.push(`${selectors.join(', ')} {${nestedBody(body, options.idPrefix)}}`);
     } else if (GROUP_RULES.has(atRule)) {

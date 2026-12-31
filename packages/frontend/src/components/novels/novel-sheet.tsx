@@ -155,6 +155,7 @@ export function NovelSheet({
       />
       <div
         ref={panel}
+        data-sheet="bottom"
         role="dialog"
         aria-modal="true"
         aria-label={label}
@@ -165,7 +166,7 @@ export function NovelSheet({
           className
         )}
       >
-        <div className="flex shrink-0 justify-center pb-1.5 pt-2.5" aria-hidden>
+        <div className="flex shrink-0 justify-center pb-1.5 pt-2.5 pc:invisible" aria-hidden>
           <span className="h-1 w-10 rounded-full bg-foreground/20" />
         </div>
         <div

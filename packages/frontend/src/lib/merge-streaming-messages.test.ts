@@ -309,3 +309,23 @@ it('saved shorter edits and deletion supersede retained streaming text', () => {
     expect(mergeStreamingMessages(saved, stream, 's1')).toEqual(saved);
   }
 });
+
+it('重新生成换了编号，没等到确认的旧版也要作废；改动新版后不会又冒出来', () => {
+  const first = streaming({ status: 'complete', revision: 1, text: '第一版' });
+  const second = streaming({
+    mode: 'regenerate',
+    requestId: 'request-B',
+    userMessage: null,
+    assistantMessageId: 'a3',
+    revision: 2,
+    text: '第二版',
+    status: 'complete',
+    retained: [first],
+  });
+  const saved = [
+    message({ id: 'u2', role: 'user', content: '新问题', turn_index: 2, revision: 2 }),
+    message({ id: 'a3', content: '第一版', turn_index: 2, revision: 2, edit_version: 1 }),
+  ];
+  expect(prunePersistedStreamingTurns(second, saved, 's1')).toBeNull();
+  expect(mergeStreamingMessages(saved, second, 's1')).toEqual(saved);
+});
