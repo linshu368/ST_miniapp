@@ -139,7 +139,7 @@ test('@advanced @advanced-chat @layout 每一项用谁的：只能用一个的�
   await expect(button(sheet(page), /^CSS/)).toContainText('不用');
 });
 
-test('@advanced @advanced-chat @layout 从对话里做一个 MOD：发布时就启用，回来停在「已拥有」', async ({
+test('@advanced @advanced-chat @layout @phone 从对话里做一个 MOD：发布时就启用，回来停在「已拥有」', async ({
   page,
   preview,
 }) => {
@@ -149,7 +149,7 @@ test('@advanced @advanced-chat @layout 从对话里做一个 MOD：发布时就�
   const chat = page.url();
   await modsButton(page).click();
   await tab(sheet(page), /本作品专用/).click();
-  await expect(sheet(page)).toContainText('没有找到');
+  await expect(sheet(page)).toContainText('还没有人发布，来做第一个');
   await button(sheet(page), '新建').click();
   await expect(page).toHaveURL(/\/creation\/mods\/[0-9a-f-]{36}\?new=1/);
   await expectMobileLayout(page);
