@@ -9,7 +9,7 @@ import { CSS_LIBRARY } from './css-library';
 import { EditorSheet, SheetRow } from './editor-sheet';
 import { Segmented } from './choice-fields';
 import { SmallButton, TextArea } from './fields';
-import { StagePreview } from './stage-preview';
+import { cardStage, StagePreview } from './stage-preview';
 import { TextRules } from './text-rules';
 import type { AdvancedEditorModel } from './use-advanced-editor';
 import { EDIT_VIEWS, type CardAssist } from './use-card-assist';
@@ -75,7 +75,7 @@ export function LookSection({
             />
           ) : (
             <div className={cn(assist.busy && 'pointer-events-none opacity-45 transition-opacity')}>
-              <StagePreview editor={editor} show="chat" />
+              <StagePreview stage={cardStage(editor)} show="chat" />
             </div>
           )}
         </>

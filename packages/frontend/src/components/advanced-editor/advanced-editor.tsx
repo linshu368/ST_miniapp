@@ -2,13 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, FileUp } from 'lucide-react';
+import { FileUp } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import type { AdvancedCard, CreatorVisibility } from '@miniapp/shared';
 import { CreationModeSwitch } from '@/components/advanced-card/creation-mode-switch';
 import { ADVANCED_IMPORT_PATH } from '@/components/advanced-card/paths';
-import { Button } from '@/components/ui/button';
 import { useAdvancedCardQuery } from '@/lib/api/advanced-cards';
 import { forgetAdvancedChatViews } from '@/lib/api/advanced-chat';
 import { ApiClientError } from '@/lib/api/client';
@@ -18,6 +17,7 @@ import { useTelegramBackButton } from '@/lib/telegram';
 import { useBoxSize } from '@/lib/use-box-size';
 import { useWide } from '@/lib/use-wide';
 import { EditorBody } from './editor-body';
+import { EditorOpening, Toast, useSaveKey, useToast } from './editor-chrome';
 import {
   ConflictDialog,
   LeaveDialog,
@@ -32,7 +32,7 @@ import { useStudioImageReturn } from './image-slots';
 import { PreviewPane } from './preview-pane';
 import { useAdvancedEditor, type AdvancedEditorModel } from './use-advanced-editor';
 import { useCardAssist } from './use-card-assist';
-import { useEditorPane } from './use-editor-pane';
+import { PANE_VIEW_OF, useEditorPane } from './use-editor-pane';
 
 const ROUTE = '/creation/advanced/:id';
 type PanelName = 'more' | 'visibility' | 'publish' | 'leave' | null;
@@ -48,32 +48,7 @@ export function AdvancedEditorPage({ id }: { id: string }) {
   const card = query.data?.card ?? null;
   usePageReady(ROUTE, Boolean(card) || blank, false, query.isError && !blank);
   if (card || blank) return <AdvancedEditor id={id} card={card} fresh={fresh} />;
-  if (!query.isError)
-    return (
-      <main className="mx-auto max-w-lg px-6 py-10 text-sm text-muted-foreground" role="status">
-        正在打开…
-      </main>
-    );
-  return (
-    <main className="mx-auto max-w-lg px-6 py-10">
-      <Link
-        href="/creation?tab=created"
-        className="flex min-h-11 items-center gap-2 text-sm text-primary"
-      >
-        <ArrowLeft className="size-4" aria-hidden />
-        返回我的创作
-      </Link>
-      <p className="mt-6 text-sm leading-7">{query.error.message}</p>
-      <Button
-        type="button"
-        variant="outline"
-        className="mt-4 min-h-11 rounded-xl"
-        onClick={() => void query.refetch()}
-      >
-        重新加载
-      </Button>
-    </main>
-  );
+  return <EditorOpening error={query.error} onRetry={() => void query.refetch()} />;
 }
 
 function AdvancedEditor({
@@ -122,7 +97,7 @@ function AdvancedEditor({
 
   const wide = useWide();
   const { box, width: room } = useBoxSize();
-  const pane = useEditorPane(place.tab, wide ? room : 0);
+  const pane = useEditorPane(PANE_VIEW_OF[place.tab], wide ? room : 0);
   const assists = useCardAssist(editor, wide);
   const form = useRef<HTMLDivElement>(null);
   useSaveKey(editor.flush);
@@ -190,7 +165,7 @@ function AdvancedEditor({
         onLeave={leave}
         onClose={() => setPanel(null)}
       />
-      <ConflictDialog editor={editor} />
+      <ConflictDialog what="这张卡" editor={editor} />
     </main>
   );
 }
@@ -250,35 +225,10 @@ function usePlace(id: string) {
   return [place, go] as const;
 }
 
-function Toast({ text }: { text: string | null }) {
-  if (!text) return null;
-  return (
-    <p
-      role="status"
-      className="pointer-events-none fixed bottom-28 left-1/2 z-40 -translate-x-1/2 whitespace-nowrap rounded-full bg-foreground px-4 py-2 text-[13px] text-background pc:bottom-8"
-    >
-      {text}
-    </p>
-  );
-}
-
 const countsOf = ({ content }: AdvancedEditorModel): TabCounts => ({
   世界书: content.prompt.world_book.length,
   平台美化: content.prompt.text_rules.length,
 });
-
-/** Ctrl / ⌘ + S 保存，不弹浏览器的「另存网页」。 */
-function useSaveKey(save: () => Promise<boolean>): void {
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== 's' || !(event.ctrlKey || event.metaKey)) return;
-      event.preventDefault();
-      void save();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [save]);
-}
 
 function EditorPanels({
   panel,
@@ -334,14 +284,4 @@ function EditorPanels({
     default:
       return null;
   }
-}
-
-function useToast(): [string | null, (text: string) => void] {
-  const [toast, setToast] = useState<string | null>(null);
-  useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 1_800);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
-  return [toast, setToast];
 }

@@ -42,6 +42,7 @@ export function OutsideContent({ place, children }: { place: Place; children: Re
 export function AdvancedStage({
   height,
   customCss,
+  modCss = '',
   origin,
   backgroundUrl,
   header,
@@ -54,6 +55,8 @@ export function AdvancedStage({
 }: {
   height: string;
   customCss: string;
+  /** 玩家启用的 MOD 的样式，排在卡的后面。都是照春水写的，rem 不跟着卡的来源换。 */
+  modCss?: string;
   /** 卡从哪个平台来的，决定作者写的 rem 有多大 */
   origin: AdvancedChatView['origin'];
   backgroundUrl: string | null;
@@ -68,8 +71,14 @@ export function AdvancedStage({
   children?: ReactNode;
 }) {
   const css = useMemo(
-    () => scopeStageCss(customCss, origin === 'fengyue' ? undefined : CHUNSHUI_REM_PX),
-    [customCss, origin]
+    () =>
+      [
+        scopeStageCss(customCss, origin === 'fengyue' ? undefined : CHUNSHUI_REM_PX),
+        scopeStageCss(modCss, CHUNSHUI_REM_PX),
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    [customCss, modCss, origin]
   );
   const { style, image } = useStageStyle(height, backgroundUrl);
   const page = useRef<HTMLDivElement>(null);

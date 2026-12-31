@@ -61,6 +61,7 @@ export function AdvancedChatPage({ model: m }: { model: ChatPageModel }) {
         // 跟着可视区域走：iOS 弹键盘时 100dvh 不变，整页会被顶上去
         height={m.viewportHeight ? `${m.viewportHeight}px` : '100dvh'}
         customCss={view?.custom_css ?? ''}
+        modCss={view?.mod_css}
         origin={view?.origin ?? null}
         backgroundUrl={view?.background_url ?? null}
         backLabel={backLabel(e.session.backHref)}
