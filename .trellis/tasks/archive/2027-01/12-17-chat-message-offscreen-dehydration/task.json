@@ -3,7 +3,7 @@
   "name": "chat-message-offscreen-dehydration",
   "title": "会话长对话离屏脱水与三端内存优化",
   "description": "面向 Telegram、Web、Android 三端 100-200+ 条多轮长对话场景，落地高度锁定式离屏脱水、ReplyRenderer 编译结果 LRU 缓存、语音播放/编辑/流式豁免与贴底超限软裁剪，压降长会话 DOM 数量与 WebView 排版/内存压力且不破坏左侧进度条、翻页保位与字号切换。",
-  "status": "in_progress",
+  "status": "completed",
   "dev_type": "frontend",
   "scope": "frontend,reply-renderer",
   "package": "frontend",
@@ -11,7 +11,7 @@
   "creator": "cline",
   "assignee": "cline",
   "createdAt": "2026-12-17",
-  "completedAt": null,
+  "completedAt": "2027-01-01",
   "branch": null,
   "base_branch": "dev",
   "worktree_path": null,
@@ -32,7 +32,7 @@
     "packages/frontend/src/hooks/use-chat-history.ts",
     "packages/frontend/src/hooks/use-chat-page.ts"
   ],
-  "notes": "承接 12-17-chat-long-session-render-perf 的 JS 重渲染隔离优化，进一步解决 100-200+ 条多轮长对话在 Telegram（iOS 16/17/18 + Android WebView）、Web 与 Android 独立壳下的 DOM 膨胀、排版掉帧与图片/音频内存压力。",
+  "notes": "承接 12-17-chat-long-session-render-perf 的 JS 重渲染隔离优化，进一步解决 100-200+ 条多轮长对话在 Telegram（iOS 16/17/18 + Android WebView）、Web 与 Android 独立壳下的 DOM 膨胀、排版掉帧与图片/音频内存压力。\n2027-01-01 archive_stale：最后一次提交 2026-12-17，超过 14 天自动归档",
   "meta": {
     "module_impact": {
       "schema_version": 1,
@@ -42,7 +42,9 @@
     "mobile_performance": {
       "schema_version": 1,
       "mode": "required",
-      "pages": ["/chat/:id"],
+      "pages": [
+        "/chat/:id"
+      ],
       "apis": [],
       "android": {
         "page_p95_baseline_ms": 2482,
@@ -78,9 +80,19 @@
         {
           "event": "st_page_navigation",
           "operation": "chat.page.navigation",
-          "levels": ["info"],
-          "outcomes": ["succeeded", "failed"],
-          "fields": ["duration_ms", "context_route", "context_tg_platform", "context_outcome"]
+          "levels": [
+            "info"
+          ],
+          "outcomes": [
+            "succeeded",
+            "failed"
+          ],
+          "fields": [
+            "duration_ms",
+            "context_route",
+            "context_tg_platform",
+            "context_outcome"
+          ]
         }
       ],
       "failure_paths": [
@@ -107,7 +119,9 @@
       },
       "confirmed_with_user": true,
       "affected_tabs": [],
-      "affected_routes": ["/chat/:id"],
+      "affected_routes": [
+        "/chat/:id"
+      ],
       "affected_features": [
         "chat.message_list",
         "chat.reply_renderer",
