@@ -3,7 +3,7 @@
   "name": "paid-model-surplus-fallback",
   "title": "付费模型单独配置 Surplus 兜底",
   "description": "模型目录单个付费模型可选配 Surplus 兜底（复用畅聊兜底字段 + 屏蔽供应商），首个使用者是轻量档 gemini-3-flash-preview",
-  "status": "in_progress",
+  "status": "completed",
   "dev_type": "backend",
   "scope": "shared,backend",
   "package": "backend",
@@ -11,7 +11,7 @@
   "creator": "claude",
   "assignee": "claude",
   "createdAt": "2026-12-18",
-  "completedAt": null,
+  "completedAt": "2027-01-02",
   "branch": null,
   "base_branch": "main",
   "worktree_path": null,
@@ -25,7 +25,7 @@
     "packages/backend/src/features/generation/resolve-model.ts",
     "packages/backend/src/features/generation/resolve-model.test.ts"
   ],
-  "notes": "",
+  "notes": "2027-01-02 archive_stale：最后一次提交 2026-12-18，超过 14 天自动归档",
   "meta": {
     "module_impact": {
       "schema_version": 1,
@@ -40,7 +40,9 @@
     "logging_integration": {
       "schema_version": 1,
       "mode": "required",
-      "scope": ["付费模型配了 surplus_fallback 时，首字兜底与出字后重写改发 Surplus"],
+      "scope": [
+        "付费模型配了 surplus_fallback 时，首字兜底与出字后重写改发 Surplus"
+      ],
       "integration_points": [
         "复用 generation-dispatch 的 Surplus 兜底发送与 surplus-route.ts 的 llm.surplus_floor.relaxed 日志",
         "复用 ops.llm_calls 台账（lane=chat, role=fallback, provider=surplus）与 surplus-call-costs 按请求号补成本",
@@ -50,9 +52,16 @@
         {
           "event": "llm.surplus_floor.relaxed",
           "operation": "llm.surplus.fallback",
-          "levels": ["info"],
-          "outcomes": ["degraded"],
-          "fields": ["http_status", "min_discount_pct"]
+          "levels": [
+            "info"
+          ],
+          "outcomes": [
+            "degraded"
+          ],
+          "fields": [
+            "http_status",
+            "min_discount_pct"
+          ]
         }
       ],
       "failure_paths": [

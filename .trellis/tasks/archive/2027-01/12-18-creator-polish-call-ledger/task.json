@@ -3,7 +3,7 @@
   "name": "creator-polish-call-ledger",
   "title": "润色调用写进 ops.llm_calls 与每次成本视图",
   "description": "润色每一路调用记进 ops.llm_calls（新 lane + task_run_id），复用成本补查，新增每次润色成本视图与看板面板",
-  "status": "in_progress",
+  "status": "completed",
   "dev_type": null,
   "scope": "creation",
   "package": "backend",
@@ -11,7 +11,7 @@
   "creator": "claude",
   "assignee": "claude",
   "createdAt": "2026-12-18",
-  "completedAt": null,
+  "completedAt": "2027-01-02",
   "branch": "feat/creator-polish-call-ledger",
   "base_branch": "main",
   "worktree_path": "/Users/qj/python_project/ST_miniAPP_polish_ledger",
@@ -21,7 +21,7 @@
   "children": [],
   "parent": null,
   "relatedFiles": [],
-  "notes": "",
+  "notes": "2027-01-02 archive_stale：最后一次提交 2026-12-18，超过 14 天自动归档",
   "meta": {
     "module_impact": {
       "schema_version": 1,
@@ -36,7 +36,9 @@
     "logging_integration": {
       "schema_version": 1,
       "mode": "required",
-      "scope": ["POST /api/creator/polish 结束后的调用台账写入"],
+      "scope": [
+        "POST /api/creator/polish 结束后的调用台账写入"
+      ],
       "integration_points": [
         "新增 costs/polish-call-ledger.ts，失败走 observation.emit polish_llm_call.record_failed（同 panel-call-ledger）",
         "creator.polish.finished 加 runId，与 ops.llm_calls.task_run_id 对应"
@@ -45,16 +47,38 @@
         {
           "event": "polish_llm_call.record_failed",
           "operation": "polish_llm_call.record",
-          "levels": ["warn"],
-          "outcomes": ["failed"],
-          "fields": ["provider", "stage", "error_code", "duration_ms"]
+          "levels": [
+            "warn"
+          ],
+          "outcomes": [
+            "failed"
+          ],
+          "fields": [
+            "provider",
+            "stage",
+            "error_code",
+            "duration_ms"
+          ]
         },
         {
           "event": "creator.polish.finished",
           "operation": "creator.polish",
-          "levels": ["info"],
-          "outcomes": ["succeeded", "failed", "interrupted", "cancelled", "timed_out"],
-          "fields": ["runId", "target", "bucket", "primaryGenerationId"]
+          "levels": [
+            "info"
+          ],
+          "outcomes": [
+            "succeeded",
+            "failed",
+            "interrupted",
+            "cancelled",
+            "timed_out"
+          ],
+          "fields": [
+            "runId",
+            "target",
+            "bucket",
+            "primaryGenerationId"
+          ]
         }
       ],
       "failure_paths": [

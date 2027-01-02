@@ -3,7 +3,7 @@
   "name": "creator-status-bar-format-rules",
   "title": "建卡页状态栏格式失败治理",
   "description": "放宽计数类涨跌规则、说明超 200 字截短、日志记录不合格项",
-  "status": "in_progress",
+  "status": "completed",
   "dev_type": "fix",
   "scope": null,
   "package": "backend",
@@ -11,7 +11,7 @@
   "creator": "claude",
   "assignee": "claude",
   "createdAt": "2026-12-18",
-  "completedAt": null,
+  "completedAt": "2027-01-02",
   "branch": "fix/creator-status-bar-format-rules",
   "base_branch": "main",
   "worktree_path": "/Users/qj/python_project/ST_miniAPP_status_bar_format",
@@ -25,7 +25,7 @@
     "packages/backend/src/features/generation/tasks/creator-status-bar.ts",
     "packages/backend/src/features/generation/tasks/creator-status-bar-outcome.ts"
   ],
-  "notes": "",
+  "notes": "2027-01-02 archive_stale：最后一次提交 2026-12-18，超过 14 天自动归档",
   "meta": {
     "module_impact": {
       "schema_version": 1,
@@ -40,7 +40,9 @@
     "logging_integration": {
       "schema_version": 1,
       "mode": "required",
-      "scope": ["POST /api/creator/status-bar/{generate,describe,complete,edit}"],
+      "scope": [
+        "POST /api/creator/status-bar/{generate,describe,complete,edit}"
+      ],
       "integration_points": [
         "复用 routes/creator-status-bar.ts 的 creator_status_bar.ai.finished 业务终态日志，经 statusBarAttemptLogFields 拍平新增字段"
       ],
@@ -48,8 +50,14 @@
         {
           "event": "creator_status_bar.ai.finished",
           "operation": "creator_status_bar.ai",
-          "levels": ["info", "warn"],
-          "outcomes": ["succeeded", "failed"],
+          "levels": [
+            "info",
+            "warn"
+          ],
+          "outcomes": [
+            "succeeded",
+            "failed"
+          ],
           "fields": [
             "mode",
             "itemCount",
